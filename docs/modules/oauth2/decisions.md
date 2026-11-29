@@ -424,3 +424,34 @@ MCP ゲートウェイは、呼び出しごとに主体、操作と対象を評�
 | REQ-MCPGATEWAY-003、REQ-MCPGATEWAY-013 | [セルフホスト型 Gateway](../mcp-gateway/features/runtime.md) |
 | REQ-TOKENVAULT-007 | [本人の接続と解除](../token-vault/features/connection.md) |
 | REQ-TOKENVAULT-016 | [MCP の代理転送](../token-vault/features/execution.md) |
+
+## 別サイトからの POST の認可要求にセッションを届けない
+
+### 背景
+
+セッションの Cookie は `SameSite=Lax` なので、別サイトからトップレベルの POST で送った認可要求には届かない。
+既存のセッションがあっても、利用者はログインをやり直し、`prompt=none` は `login_required` になる。
+
+### 決定
+
+当面は対処せず、この制約を受け入れる。
+影響はトップレベルの POST を使う RP の SSO に限られ、失敗せずにログインから進める。大きな要求には PAR がある。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採らない理由 |
+| --- | --- | --- | --- |
+| セッションの Cookie を `SameSite=None` にする | 主要な製品と同じ扱いで、別サイトの POST にもセッションが届く | セッションの Cookie で動くすべての経路が、別サイトからの要求を受ける | 防御の見直しが全経路に及ぶ |
+| 別サイトからの POST だけ、パラメーターを一時保存し、IdMagic 自身が遷移を始めるページで受け直す | Cookie の方針を広げない | 一時保存、中継のページ、実際のブラウザーでの e2e が要る | 求める RP が確認されていない |
+
+### 結果と再検討の条件
+
+POST を使う RP から SSO の報告があるか、POST でセッションの再利用を求める適合試験が見つかれば、制約を撤廃する。
+撤廃するときは、上の二案から改めて比べる。
+どちらの案も、別サイトからの POST での Cookie の扱いを実際のブラウザーで確かめてから実装する。Go の HTTP クライアントは `SameSite` を扱わないためである。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| OIDC-CORE-CODE-FLOW | [標準仕様](standards.md) |
