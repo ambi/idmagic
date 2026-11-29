@@ -42,7 +42,20 @@ type AuthorizeRequestInput struct {
 	// Resource は RFC 8707 resource indicator。form/query の resource は複数
 	// 指定され得るため slice で受ける (単一値以外は invalid_target)。
 	Resource []string
+	// UnsupportedRequestObject は、要求が対応しない request object を渡したときに返すエラーコード
+	// (OIDC Core §6.1 の request_not_supported、§6.2 の request_uri_not_supported)。渡していなければ空。
+	UnsupportedRequestObject string
 }
+
+// RedirectedAuthorizationError は、登録済みの redirect_uri を確定した後に見つけた拒否である。
+// HTTP の層はこれを state と発行者の識別子付きで RedirectURI へ返す。
+type RedirectedAuthorizationError struct {
+	*OAuthError
+	RedirectURI string
+	State       *string
+}
+
+func (e *RedirectedAuthorizationError) Unwrap() error { return e.OAuthError }
 
 type AuthorizeRequestOutput struct {
 	Request *oauthdomain.AuthorizationRequest
@@ -87,6 +100,12 @@ func Authorize(ctx context.Context, deps AuthorizeDeps, in AuthorizeRequestInput
 		client.RedirectURIs, in.RedirectURI, slices.Contains(requestedScopes, "openid"))
 	if err != nil {
 		return nil, NewOAuthError("invalid_request", err.Error())
+	}
+	if in.UnsupportedRequestObject != "" {
+		return nil, &RedirectedAuthorizationError{
+			OAuthError:  NewOAuthError(in.UnsupportedRequestObject, "request objects are not supported"),
+			RedirectURI: redirectURI, State: optional(in.StateParam),
+		}
 	}
 	if !slices.Contains(client.GrantTypes, spec.GrantAuthorizationCode) {
 		return nil, NewOAuthError("unauthorized_client", "authorization_code grant is not declared")

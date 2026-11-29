@@ -12,6 +12,10 @@ import (
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
+// PARRequestURIPrefix は PAR が発行する request_uri の接頭辞 (RFC 9126 §2.2)。認可要求は、
+// これで始まらない request_uri を request object の参照として扱う。
+const PARRequestURIPrefix = "urn:ietf:params:oauth:request_uri:"
+
 type PARInput struct {
 	ClientID   string
 	Parameters map[string]string
@@ -45,6 +49,10 @@ func PushAuthorizationRequest(ctx context.Context, deps PARDeps, in PARInput, no
 	if client == nil {
 		return nil, NewOAuthError("invalid_client", "unknown client_id")
 	}
+	// OIDC Core §6.1: 保存すると /authorize で初めて拒否されるので、push の時点で拒否する。
+	if _, ok := in.Parameters["request"]; ok {
+		return nil, NewOAuthError("request_not_supported", "request objects are not supported")
+	}
 	// RFC 9396 — authorization_details があれば push 時点で fail-closed 検証する。
 	if _, err := acceptAuthorizationDetails(ctx, deps.AuthzDetailTypeRepo, deps.Emit, detailsRequest{
 		ClientID: in.ClientID, Raw: in.Parameters["authorization_details"], Now: now,
@@ -61,7 +69,7 @@ func PushAuthorizationRequest(ctx context.Context, deps PARDeps, in PARInput, no
 	if err != nil {
 		return nil, err
 	}
-	requestURI := "urn:ietf:params:oauth:request_uri:" + id
+	requestURI := PARRequestURIPrefix + id
 	rec := &oauthdomain.PARRecord{
 		TenantID:   tenantID,
 		RequestURI: requestURI,

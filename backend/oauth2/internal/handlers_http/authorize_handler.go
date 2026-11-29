@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
@@ -27,7 +28,18 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 	if err := validateAuthorizationParameterCardinality(q); err != nil {
 		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
 	}
+	// OIDC Core §6.1、§6.2: request object には対応しない。PAR が発行した値でない request_uri は
+	// request object の参照なので、PAR ストアを引かずに拒否する。拒否は use case が redirect_uri を
+	// 確定してから返す。
+	unsupportedRequestObject := ""
 	requestURI := q.Get("request_uri")
+	if requestURI != "" && !strings.HasPrefix(requestURI, authorizationusecases.PARRequestURIPrefix) {
+		unsupportedRequestObject = "request_uri_not_supported"
+		requestURI = ""
+	}
+	if q.Has("request") {
+		unsupportedRequestObject = "request_not_supported"
+	}
 	parUsed := false
 	if requestURI != "" {
 		// RFC 9101 §6.3: request_uri と client_id 以外にクエリへ重ねた値は拒否せず使わない。
@@ -69,9 +81,10 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		StateParam: request.StateParam, Nonce: request.Nonce,
 		CodeChallenge: request.CodeChallenge, CodeChallengeMethod: request.CodeChallengeMethod,
 		Prompt: request.Prompt, MaxAge: request.MaxAge, ACRValues: request.AcrValues, ParUsed: parUsed,
-		AuthorizationDetailsRaw: q.Get("authorization_details"),
-		Resource:                q["resource"],
-		ParRequestURI:           requestURI,
+		AuthorizationDetailsRaw:  q.Get("authorization_details"),
+		Resource:                 q["resource"],
+		ParRequestURI:            requestURI,
+		UnsupportedRequestObject: unsupportedRequestObject,
 	}
 	out, err := authorizationusecases.Authorize(c.Request().Context(), authorizationusecases.AuthorizeDeps{
 		ClientRepo:            d.ClientRepo,
@@ -80,6 +93,11 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		McpResourceServerRepo: d.McpResourceServerRepo,
 		Emit:                  d.Emit,
 	}, in)
+	if redirected, ok := errors.AsType[*authorizationusecases.RedirectedAuthorizationError](err); ok {
+		return d.redirectAuthorizationError(c, &oauthdomain.AuthorizationRequest{
+			RedirectURI: redirected.RedirectURI, StateParam: redirected.State,
+		}, redirected.Code, redirected.Description)
+	}
 	if err != nil {
 		return writeOAuthError(c, err)
 	}

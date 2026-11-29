@@ -10,6 +10,7 @@ package handlers_http_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -442,4 +443,105 @@ func stringList(t *testing.T, value any) []string {
 		out = append(out, text)
 	}
 	return out
+}
+
+// 試験モジュール oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported、
+// oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported ほか。IdMagic は request object
+// に対応しないので、Core §6.1 は request を、§6.2 は request_uri を、それぞれ request_not_supported と
+// request_uri_not_supported で拒否するよう求める。PAR が発行した request_uri（RFC 9126 の URN）は
+// 対象外で、無効なら RFC 9126 §4 の invalid_request_uri のままである。拒否は redirect_uri を安全に
+// 確定できたときだけ、state と発行者の識別子を添えて redirect_uri へ返す。
+//
+//spec:covers OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED: request と PAR 以外の request_uri を、確定した redirect_uri へ request_not_supported と request_uri_not_supported で返し、確定できなければリダイレクトしない。
+func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
+	const unsignedRequestObject = "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Im9wYXF1ZS1zdGF0ZSJ9."
+
+	for _, test := range []struct {
+		name  string
+		extra map[string]string
+		want  string
+	}{
+		{"request", map[string]string{"request": unsignedRequestObject}, "request_not_supported"},
+		{"request_uri that PAR did not issue", map[string]string{"request_uri": "https://client.example.org/request.jwt"}, "request_uri_not_supported"},
+	} {
+		t.Run(test.name+" over GET", func(t *testing.T) {
+			s := stack.New(t, stack.WithBrowserFlow())
+			browser := s.Browser(t, tenancydomain.DefaultRealm)
+			assertAuthorizationErrorAtRedirectURI(t, browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, test.extra)), test.want)
+			s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
+		})
+		t.Run(test.name+" over POST", func(t *testing.T) {
+			s := stack.New(t, stack.WithBrowserFlow())
+			browser := s.Browser(t, tenancydomain.DefaultRealm)
+			assertAuthorizationErrorAtRedirectURI(t, browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, test.extra)), test.want)
+		})
+		t.Run(test.name+" with an unregistered redirect_uri", func(t *testing.T) {
+			s := stack.New(t, stack.WithBrowserFlow())
+			browser := s.Browser(t, tenancydomain.DefaultRealm)
+			extra := map[string]string{"redirect_uri": "https://evil.example.com/callback"}
+			maps.Copy(extra, test.extra)
+			response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, extra))
+			if location := response.Header.Get("Location"); location != "" || response.StatusCode < http.StatusBadRequest {
+				t.Fatalf("status=%d Location=%q, want a direct error without a redirect", response.StatusCode, location)
+			}
+		})
+	}
+
+	t.Run("an unknown PAR request_uri stays invalid_request_uri", func(t *testing.T) {
+		s := stack.New(t, stack.WithBrowserFlow())
+		browser := s.Browser(t, tenancydomain.DefaultRealm)
+		response := browser.Authorize(t, url.Values{
+			"client_id":   {stack.BrowserClientID},
+			"request_uri": {"urn:ietf:params:oauth:request_uri:unknown"},
+		})
+		var body map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != http.StatusBadRequest || body["error"] != "invalid_request_uri" {
+			t.Fatalf("status=%d body=%v, want 400 invalid_request_uri", response.StatusCode, body)
+		}
+	})
+
+	t.Run("PAR refuses a request object", func(t *testing.T) {
+		s := stack.New(t, stack.WithBrowserFlow())
+		browser := s.Browser(t, tenancydomain.DefaultRealm)
+		status, body := browser.PushAuthorizationRequest(t,
+			stack.AuthorizationQuery(codeVerifier, map[string]string{"request": unsignedRequestObject}))
+		if status != http.StatusBadRequest || body["error"] != "request_not_supported" {
+			t.Fatalf("/par status=%d body=%v, want 400 request_not_supported", status, body)
+		}
+	})
+}
+
+// Discovery 1.0 §3 は request_parameter_supported の省略を false、request_uri_parameter_supported の
+// 省略を true と読ませる。後者を省けば、拒否する request_uri に対応すると宣言することになる。
+//
+//spec:covers OIDC-DISCOVERY-CONFIGURATION: request object を受け取らないことを request_parameter_supported と request_uri_parameter_supported の false で示す。
+func TestOIDCDiscoveryDeclaresThatRequestObjectsAreUnsupported(t *testing.T) {
+	s := stack.New(t, stack.WithBrowserFlow())
+	discovery := discoveryDocument(t, s.Browser(t, tenancydomain.DefaultRealm))
+	for _, field := range []string{"request_parameter_supported", "request_uri_parameter_supported"} {
+		if value, present := discovery[field]; !present || value != false {
+			t.Errorf("%s=%v (present=%t), want an explicit false", field, value, present)
+		}
+	}
+}
+
+// assertAuthorizationErrorAtRedirectURI は、認可要求が登録済みの redirect_uri へ want のエラーを、
+// state と発行者の識別子を添えて、コードなしで返したことを確かめる。
+func assertAuthorizationErrorAtRedirectURI(t *testing.T, response *http.Response, want string) {
+	t.Helper()
+	location := response.Header.Get("Location")
+	if !strings.HasPrefix(location, stack.BrowserRedirectURI) {
+		t.Fatalf("status=%d Location=%q, want %s at the registered redirect_uri", response.StatusCode, location, want)
+	}
+	redirect, err := url.Parse(location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := redirect.Query()
+	if query.Get("error") != want || query.Get("state") != "opaque-state" || query.Get("iss") == "" || query.Has("code") {
+		t.Fatalf("Location=%q, want error=%s with state and iss and no code", location, want)
+	}
 }

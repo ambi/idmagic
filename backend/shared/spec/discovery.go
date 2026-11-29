@@ -74,6 +74,10 @@ func (c *RuntimeContract) BuildDiscoveryDocument(issuer string) (map[string]any,
 	// draft-ietf-oauth-spiffe-client-auth-03 の 4 節: spiffe_jwt はイントロスペクションと失効でも広告する。
 	doc["introspection_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt"}
 	doc["revocation_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "none"}
+	// OIDC Discovery §3: request_uri_parameter_supported の省略は true を意味する。request object には
+	// 対応しないので両方を false で示す。PAR の request_uri は pushed_authorization_request_endpoint が示す。
+	doc["request_parameter_supported"] = false
+	doc["request_uri_parameter_supported"] = false
 	doc["require_pushed_authorization_requests"] = false
 	doc["require_pkce"] = false
 	doc["tls_client_certificate_bound_access_tokens"] = true

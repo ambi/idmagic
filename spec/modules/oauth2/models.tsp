@@ -172,6 +172,8 @@ enum OAuthErrorCode {
   UnsupportedResponseType: "unsupported_response_type",
   LoginRequired: "login_required",
   InvalidRequestUri: "invalid_request_uri",
+  RequestNotSupported: "request_not_supported",
+  RequestUriNotSupported: "request_uri_not_supported",
   InvalidClientMetadata: "invalid_client_metadata",
   InvalidRedirectUri: "invalid_redirect_uri",
   InvalidAuthorizationDetails: "invalid_authorization_details",
@@ -1483,6 +1485,9 @@ model AuthorizeParameters {
   max_age?: int64;
   id_token_hint?: string;
   acr_values?: string;
+  @doc("request object には対応しない（OpenID Connect Core の 6.1 節）。値の有無によらず、このパラメーターを含む要求を `request_not_supported` で拒否する。")
+  request?: string;
+  @doc("PAR が発行した `urn:ietf:params:oauth:request_uri:` の値だけを受け付ける。未知、期限切れ、使用済みの PAR の値は `invalid_request_uri`、それ以外の値は request object の参照として `request_uri_not_supported` で拒否する（OpenID Connect Core の 6.2 節）。")
   request_uri?: string;
   authorization_details?: string;
   @doc("RFC 8707 のリソースインジケーター。登録済みで有効な McpResourceServer のどれにも一致しないときは `invalid_target` で拒否し、パラメーターを複数回指定したときも同じである。")
@@ -1613,6 +1618,10 @@ model InvalidScopeError is OAuthError;
 
 @doc("`resource` パラメーターが、未登録、無効、または複数回指定されている（RFC 8707 の 2 節、invalid_target）。フェイルクローズで拒否する。")
 model InvalidTargetError is OAuthError;
+
+
+@doc("要求が request object を `request` パラメーターで渡したが、認可サーバーは request object に対応しない（OpenID Connect Core の 6.1 節、request_not_supported）。")
+model RequestNotSupportedError is OAuthError;
 
 
 @doc("アクセストークンが、期限切れ、改ざん、形式の誤り、または失効済みである（RFC 6750 の 3.1 節、invalid_token）。")

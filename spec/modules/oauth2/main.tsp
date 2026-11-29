@@ -94,7 +94,7 @@ model AuthorizeSuccess_303 {
   @statusCode statusCode: 303;
 }
 
-@doc("認可エンドポイント（RFC 6749 の 4.1.1 節）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。")
+@doc("認可エンドポイント（RFC 6749 の 4.1.1 節）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。request object には対応せず、`request` と PAR 以外の `request_uri` を、登録済みの `redirect_uri` を確定した後に `request_not_supported` と `request_uri_not_supported` のリダイレクトで拒否する（OpenID Connect Core の 6.1 節と 6.2 節）。")
 @useAuth(NoAuth)
 @TypeSpec.OpenAPI.operationId("Authorize")
 @route("/authorize")
@@ -346,6 +346,7 @@ op CheckSessionIframe(
 union PushAuthorizationRequestError400Body {
   IdMagic.Contract.OAuthInvalidRequestError,
   IdMagic.Contract.InvalidTargetError,
+  IdMagic.Contract.RequestNotSupportedError,
 }
 
 model PushAuthorizationRequestError400 {
@@ -381,7 +382,7 @@ model PushAuthorizationRequestSuccess_201 {
   @body body: IdMagic.Contract.ParResponse;
 }
 
-@doc("Pushed Authorization Request（RFC 9126）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。")
+@doc("Pushed Authorization Request（RFC 9126）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。request object には対応せず、`request` を含む要求を `request_not_supported` で拒否する。")
 @TypeSpec.OpenAPI.operationId("PushAuthorizationRequest")
 @route("/par")
 @post
