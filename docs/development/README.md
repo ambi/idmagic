@@ -18,6 +18,7 @@
 | 管理画面で、文書操作の許可と対象別制限、承認、停止を実演する | [社内文書アシスタントのデモ](ai-agent-demo-walkthrough.md) | 手引き |
 | CI の一次情報と失敗時の切り分け | [継続的インテグレーション](continuous-integration.md) | 参照、解説 |
 | テスト水準、主要ユースケースの境界選択、作用の観測、race 検査、プロパティテスト、ミューテーションテスト、テストダブル | [テスト方針](testing.md) | 参照 |
+| OpenID Foundation の適合試験スイートを手元で実行し、結果を読む | [OpenID Foundation の適合試験スイート](conformance-suite.md) | 手順 |
 | ブラウザー E2E の実行基盤（Bun.WebView と Playwright Test）の比較 | [ブラウザー E2E の実行基盤の比較](e2e-runner-comparison.md) | 解説 |
 | バージョン付け、成果物、段階的な展開 | [リリース](release.md) | 手順 |
 | 開発プロセス指標の採否 | [開発プロセスの計測](process-metrics.md) | 解説、参照 |

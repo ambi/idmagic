@@ -1,0 +1,20 @@
+[
+  {
+    "test-name": "oidcc-idtoken-unsigned",
+    "variant": "*",
+    "configuration-filename": "*",
+    "comment": "採らない任意の機能。IdMagic は alg=none の ID トークンを発行せず、id_token_signing_alg_values_supported に none を載せない。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*",
+    "comment": "採らない任意の機能。request object を参照する request_uri に対応せず、request_uri_parameter_supported を false にする（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*",
+    "comment": "採らない任意の機能。request object に対応せず、request_parameter_supported を false にする（wi-293）。"
+  }
+]

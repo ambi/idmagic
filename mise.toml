@@ -1124,6 +1124,13 @@ mise exec "$server" -- go run ./backend/shared/testing_transitrecord -product "$
 description = "Guide an operator through Kerberos trust and browser setup"
 run = "bash scripts/setup-kerberos.sh"
 
+[tasks.test-conformance]
+description = "Run the OpenID Foundation conformance suite against a disposable IdMagic stack (requires Docker and Chrome)"
+# リリースの前などに手で実行し、CI のゲートには入れない。Docker、localhost の待受け、Chrome を使うので、
+# サンドボックスの外で実行する。手順と結果の読み方は docs/development/conformance-suite.md に書く。
+depends = ["setup-tools"]
+run = 'bash scripts/test-conformance.sh "$@"'
+
 [tasks.test-envoy-mcp-gateway]
 description = "Verify the MCP gateway behind a real Envoy loaded with the distributed example configuration"
 depends = ["setup-tools"]

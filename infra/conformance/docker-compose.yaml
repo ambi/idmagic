@@ -1,0 +1,102 @@
+# OpenID Foundation の適合試験スイートと、試験の相手の IdMagic を一つのネットワークで起動する。
+# mise run test-conformance が使い捨てで起動し、終わると破棄する。
+#
+# IdMagic の発行者は https://idmagic.test:9443/realms/default、スイートは https://localhost.emobix.co.uk:8443 である。
+# コンテナの中ではネットワークの別名で、ホストの Chrome（tools/conformance）からは公開したポートで、
+# 同じ名前と同じポートに届く。発行者の URL を、どちらから見ても同じにするためである。
+name: idmagic-conformance
+
+services:
+  mongodb:
+    image: mongo:6.0.13
+    tmpfs:
+      - /data/db
+
+  server:
+    image: registry.gitlab.com/openid/conformance-suite:${CONFORMANCE_SUITE_TAG}
+    environment:
+      BASE_URL: https://localhost.emobix.co.uk:8443
+      BASE_MTLS_URL: https://localhost.emobix.co.uk:8444
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: dev
+      # 開発用の構成が要求する値。dev の構成は利用者のログインを求めないので使われない。
+      OIDC_GOOGLE_CLIENTID: unused
+      OIDC_GOOGLE_SECRET: unused
+      OIDC_GITLAB_CLIENTID: unused
+      OIDC_GITLAB_SECRET: unused
+    depends_on:
+      - mongodb
+
+  nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:${CONFORMANCE_SUITE_TAG}
+    ports:
+      - "127.0.0.1:8443:8443"
+    networks:
+      default:
+        aliases:
+          # スイートが自分の公開名へ送る要求を、コンテナの中でも nginx へ届ける。
+          - localhost.emobix.co.uk
+    depends_on:
+      - server
+
+  idmagic-api:
+    image: gcr.io/distroless/static-debian13:nonroot
+    working_dir: /app
+    entrypoint: ["/app/idmagic"]
+    environment:
+      ADDR: :8081
+      ISSUER: https://idmagic.test:9443
+      PERSISTENCE: memory
+      SEED_ENVIRONMENT: development
+      SEED_PROFILE: development
+      DEMO_CLIENT_SECRET: ${CONFORMANCE_CLIENT_SECRET}
+      DEMO_USER_PASSWORD: ${CONFORMANCE_USER_PASSWORD}
+      WEBAUTHN_RP_ID: idmagic.test
+      WEBAUTHN_RP_ORIGINS: https://idmagic.test:9443
+      WEBAUTHN_RP_DISPLAY_NAME: IdMagic Conformance
+    volumes:
+      - ${CONFORMANCE_BIN_DIR}/idmagic:/app/idmagic:ro
+      - ../../seed:/app/seed:ro
+      - ../../spec:/app/spec:ro
+
+  idmagic-ui:
+    image: caddy:2.11.9-alpine
+    environment:
+      BACKEND_ADDRESS: http://idmagic-api:8081
+    volumes:
+      - ../../frontend/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CONFORMANCE_UI_DIR}:/srv:ro
+    depends_on:
+      - idmagic-api
+
+  # 本番の配置と同じく TLS を前段で終端する。証明書は Caddy の内部 CA が発行し、スイートも Chrome も検証しない。
+  idmagic:
+    image: caddy:2.11.9-alpine
+    command: ["caddy", "reverse-proxy", "--from", "https://idmagic.test:9443", "--to", "idmagic-ui:8080", "--internal-certs"]
+    ports:
+      - "127.0.0.1:9443:9443"
+    networks:
+      default:
+        # WebAuthn の RP ID はドメインの形を求めるので、サービス名ではなくこの名前を発行者に使う。
+        aliases:
+          - idmagic.test
+    depends_on:
+      - idmagic-ui
+
+  runner:
+    image: python:3.13-slim
+    working_dir: /suite/scripts
+    environment:
+      CONFORMANCE_SERVER: https://localhost.emobix.co.uk:8443/
+      CONFORMANCE_DEV_MODE: "1"
+      DISABLE_SSL_VERIFY: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    volumes:
+      - ${CONFORMANCE_SUITE_DIR}:/suite:ro
+      - ./:/conformance:ro
+      - ${CONFORMANCE_RESULTS_DIR}:/results
+    entrypoint: ["sh", "/conformance/run-plans.sh"]
+    profiles: [runner]
+    depends_on:
+      - nginx
+      - idmagic

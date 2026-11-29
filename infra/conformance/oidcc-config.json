@@ -1,0 +1,13 @@
+{
+  "alias": "idmagic",
+  "description": "IdMagic OIDC OP (disposable conformance stack)",
+  "server": {
+    "discoveryUrl": "https://idmagic.test:9443/realms/default/.well-known/openid-configuration"
+  },
+  "client": {
+    "client_name": "conformance-client-1"
+  },
+  "client2": {
+    "client_name": "conformance-client-2"
+  }
+}

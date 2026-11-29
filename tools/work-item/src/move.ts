@@ -167,6 +167,8 @@ async function relocateWorkItems(root: string, moves: ReadonlyMap<string, string
   for (const path of await snapshot.files('', [
     '.git',
     '.worktrees',
+    // mise run test-conformance が取得するスイートの複製を含む。
+    '.conformance',
     'node_modules',
     'site',
     'generated',

@@ -10,6 +10,9 @@ coverage.out
 # Git revision と作業ツリーに結び付けた検証結果。
 /.verification/
 
+# mise run test-conformance が作る適合試験スイートの複製、試験用のバイナリ、結果。
+/.conformance/
+
 # Node / frontend
 frontend/node_modules/
 frontend/dist/

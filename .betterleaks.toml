@@ -23,6 +23,10 @@ paths = [
 ]
 
 [[allowlists]]
+description = "mise run test-conformance が作る Git の対象外の作業領域。OpenID Foundation の適合試験スイートの複製（スイート自身の試験用の鍵を含む）と、使い捨てのスタックの結果を置く。リポジトリの外に対して何の権限も持たない。"
+paths = ['''^\.conformance/''']
+
+[[allowlists]]
 description = "work item 実装用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。"
 paths = ['''^\.worktrees/''']
 
