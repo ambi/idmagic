@@ -6,7 +6,7 @@ RFC 6749 — https://www.rfc-editor.org/rfc/rfc6749.html
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| RFC6749-AUTHORIZATION-CODE | required | MUST | Authorization Code Grant を認可エンドポイントとトークンエンドポイントで提供し、単一値であるべきセキュリティパラメーターが認可リクエスト内で重複していれば `invalid_request` として拒否する。 |
+| RFC6749-AUTHORIZATION-CODE | required | MUST | Authorization Code Grant を認可エンドポイントとトークンエンドポイントで提供し、単一値であるべきセキュリティパラメーターが認可リクエスト内で重複していれば `invalid_request` として拒否する。`redirect_uri` を確定した後の認可エンドポイントのエラーは、`state` とともに `redirect_uri` へ返す（§4.1.2.1）。 |
 | RFC6749-REDIRECT-URI-OPTIONAL | required | MUST | 登録した `redirect_uri` が一件のクライアントが、`openid` を含まない認可要求で `redirect_uri` を省いたら、登録値を配送先として受け入れる。`openid` を含む要求と、登録が一件でないクライアントの要求で省いたら、リダイレクトせずに `invalid_request` で拒否する。値のない `redirect_uri=` は省いたものとして扱う。 |
 | RFC6749-TOKEN-REDIRECT-URI | required | MUST | 認可要求で `redirect_uri` を示したコードの交換では、`redirect_uri` を省いた要求を `invalid_request`、異なる値を `invalid_grant` で拒否する。認可要求で省いたコードは、`redirect_uri` を省いた交換を受け入れ、送られた値は登録値と一致を検査する。拒否した交換はコードを消費しない。 |
 | RFC6749-CLIENT-CREDENTIALS | optional | MAY | Client Credentials Grant は `confidential` クライアントに限って許可する。 |
@@ -253,7 +253,7 @@ RFC 9126 — https://www.rfc-editor.org/rfc/rfc9126.html
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| RFC9126-PAR | optional | MAY | クライアント認証済みの PAR を保存し、短命な `request_uri` を返す。 |
+| RFC9126-PAR | optional | MAY | クライアント認証済みの PAR を保存し、短命な `request_uri` を返す。`request_uri` を含む PAR の要求は `invalid_request` で拒否する（§2.1）。 |
 | RFC9126-SINGLE-USE | required | SHOULD | `request_uri` は短命かつ一度だけ使用可能とする。 |
 
 ## OAuth 2.0 Authorization Server Issuer Identification

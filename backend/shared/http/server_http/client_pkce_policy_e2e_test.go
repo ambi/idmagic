@@ -3,6 +3,7 @@ package server_http_test
 import (
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
@@ -41,9 +42,7 @@ func TestRegisteredConfidentialClientUsesPKCEPolicy(t *testing.T) {
 	})
 	refused := f.s.Browser(t, "default").Authorize(t, query)
 	defer refused.Body.Close()
-	if refused.StatusCode != http.StatusBadRequest {
-		t.Fatalf("authorization without required PKCE status=%d, want 400", refused.StatusCode)
-	}
+	assertRefusedAtSetupRedirect(t, refused, "invalid_request")
 	code, _ = f.login(t, "pkce-policy-user", clientID, "openid profile", map[string]string{"prompt": "login consent"})
 	tokens = f.signedForm(t, key, clientID, "/token", url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {setupRedirect}, "code_verifier": {setupVerifier},
@@ -92,10 +91,21 @@ func TestClientPKCESettingsAreReturnedByRegistration(t *testing.T) {
 				query := stack.AuthorizationQuery(setupVerifier, map[string]string{"client_id": clientID, "redirect_uri": setupRedirect, "code_challenge": "", "code_challenge_method": ""})
 				response := f.s.Browser(t, "default").Authorize(t, query)
 				defer response.Body.Close()
-				if response.StatusCode != http.StatusBadRequest {
-					t.Fatalf("authorization without required PKCE status=%d", response.StatusCode)
-				}
+				assertRefusedAtSetupRedirect(t, response, "invalid_request")
 			}
 		})
+	}
+}
+
+// assertRefusedAtSetupRedirect は、redirect_uri を確定した後の拒否が、認可コードを運ばずに error を
+// 登録済みの redirect_uri へ返したことを確かめる（REQ-OAUTH2-005）。
+func assertRefusedAtSetupRedirect(t *testing.T, response *http.Response, want string) {
+	t.Helper()
+	location, err := url.Parse(response.Header.Get("Location"))
+	if response.StatusCode != http.StatusSeeOther || err != nil || !strings.HasPrefix(location.String(), setupRedirect) {
+		t.Fatalf("status=%d Location=%q、期待は redirect_uri への %s", response.StatusCode, response.Header.Get("Location"), want)
+	}
+	if location.Query().Get("error") != want || location.Query().Has("code") {
+		t.Fatalf("Location=%q、期待は error=%s で code なし", location, want)
 	}
 }

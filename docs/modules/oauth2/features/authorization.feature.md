@@ -31,13 +31,19 @@
   | --- | --- | --- |
   | EX-OAUTH2-005-02 | 認可リクエストの redirect_uri が未登録である | リダイレクトは行われず IdP がエラーページを表示する |
 
-### Example: EX-OAUTH2-005-03 単一値の認可パラメーターが重複する、`prompt` に重複または未対応のトークンがある、または `none` がほかの `prompt` トークンと併用される
+### Example: EX-OAUTH2-005-03 `redirect_uri` が決まった要求で、単一値の認可パラメーターが重複する、`prompt` に重複または未対応のトークンがある、または `none` がほかの `prompt` トークンと併用される
 
 - When "web-app" として scope "openid プロファイル offline_access" で認可リクエストを送る
-- But 単一値の認可パラメーターが重複する、`prompt` に重複または未対応のトークンがある、または `none` がほかの `prompt` トークンと併用される
+- But `client_id`、`redirect_uri`、`state` 以外の単一値の認可パラメーターが重複する、`prompt` に重複または未対応のトークンがある、または `none` がほかの `prompt` トークンと併用される
 - Then 認可コードは発行されない
-- And 安全に確定した登録済みの `redirect_uri` があれば `state` と発行者の識別子を含む `invalid_request` を返す
-- And それ以外はリダイレクトせず IdP がエラーページを表示する
+- And `state` と発行者の識別子を含む `invalid_request` を登録済みの `redirect_uri` へ返す
+
+### Example: EX-OAUTH2-005-10 `client_id`、`redirect_uri`、`state` が重複する
+
+- When "web-app" として scope "openid プロファイル offline_access" で認可リクエストを送る
+- But `client_id`、`redirect_uri`、`state` のいずれかが重複する
+- Then 認可コードは発行されない
+- And リダイレクトせず IdP がエラーページを表示する
 
 ### Example: EX-OAUTH2-005-05 `prompt=none` で既存セッションまたは必要な同意がない
 

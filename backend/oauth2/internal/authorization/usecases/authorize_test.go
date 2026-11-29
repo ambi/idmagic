@@ -187,3 +187,47 @@ func TestAuthorizeRequiresPARFromFapi2Clients(t *testing.T) {
 		t.Fatalf("プロファイルを選んでいないクライアントまで PAR を求められた: %v", err)
 	}
 }
+
+//spec:covers REQ-OAUTH2-005: redirect_uri が登録値に決まった後の拒否だけを、redirect_uri と state を持つ RedirectedAuthorizationError で返す。
+func TestAuthorizeRedirectsOnlyRefusalsAfterTheRedirectURIIsKnown(t *testing.T) {
+	ctx := testing_tenant.Default(t.Context())
+	for _, tt := range []struct {
+		name         string
+		mutate       func(*AuthorizeRequestInput)
+		wantCode     string
+		wantRedirect bool
+	}{
+		{name: "client_id がない", mutate: func(in *AuthorizeRequestInput) { in.ClientID = "" }, wantCode: "invalid_request"},
+		{name: "未知のクライアント", mutate: func(in *AuthorizeRequestInput) { in.ClientID = "unknown" }, wantCode: "invalid_client"},
+		{name: "未登録の redirect_uri", mutate: func(in *AuthorizeRequestInput) { in.RedirectURI = "https://evil.example/cb" }, wantCode: "invalid_request"},
+		{name: "未登録の redirect_uri は先に渡された拒否より先に判定する", mutate: func(in *AuthorizeRequestInput) {
+			in.RedirectURI = "https://evil.example/cb"
+			in.Rejection = NewOAuthError("invalid_request", "nonce must occur exactly once")
+		}, wantCode: "invalid_request"},
+		{name: "先に渡された拒否", mutate: func(in *AuthorizeRequestInput) {
+			in.Rejection = NewOAuthError("invalid_request", "nonce must occur exactly once")
+		}, wantCode: "invalid_request", wantRedirect: true},
+		{name: "response_type が code でない", mutate: func(in *AuthorizeRequestInput) { in.ResponseType = "token" }, wantCode: "unsupported_response_type", wantRedirect: true},
+		{name: "PKCE の method が S256 でない", mutate: func(in *AuthorizeRequestInput) { in.CodeChallengeMethod = "plain" }, wantCode: "invalid_request", wantRedirect: true},
+		{name: "登録していないスコープ", mutate: func(in *AuthorizeRequestInput) { in.Scope = "openid phone" }, wantCode: "invalid_scope", wantRedirect: true},
+		{name: "prompt の誤り", mutate: func(in *AuthorizeRequestInput) { in.Prompt = "none login" }, wantCode: "invalid_request", wantRedirect: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			in := validAuthorizeInput()
+			in.StateParam = "opaque-state"
+			tt.mutate(&in)
+			_, err := Authorize(ctx, newAuthorizeDeps(false), in)
+			var oauthErr *OAuthError
+			if !errors.As(err, &oauthErr) || oauthErr.Code != tt.wantCode {
+				t.Fatalf("err=%v, want %s", err, tt.wantCode)
+			}
+			redirected, ok := errors.AsType[*RedirectedAuthorizationError](err)
+			if ok != tt.wantRedirect {
+				t.Fatalf("redirected=%v, want %v (err=%v)", ok, tt.wantRedirect, err)
+			}
+			if ok && (redirected.RedirectURI != "https://client.example/cb" || redirected.State == nil || *redirected.State != "opaque-state") {
+				t.Fatalf("redirect_uri=%q state=%v", redirected.RedirectURI, redirected.State)
+			}
+		})
+	}
+}

@@ -25,20 +25,20 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 	if err != nil {
 		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
 	}
-	if err := validateAuthorizationParameterCardinality(q); err != nil {
+	if err := validateRedirectionParameterCardinality(q); err != nil {
 		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
 	}
 	// OIDC Core §6.1、§6.2: request object には対応しない。PAR が発行した値でない request_uri は
-	// request object の参照なので、PAR ストアを引かずに拒否する。拒否は use case が redirect_uri を
-	// 確定してから返す。
-	unsupportedRequestObject := ""
+	// request object の参照なので、PAR ストアを引かずに拒否する。
+	// ここから先の解析の拒否は、use case が redirect_uri を確定してから返す（REQ-OAUTH2-005）。
+	var rejection *authorizationusecases.OAuthError
 	requestURI := q.Get("request_uri")
 	if requestURI != "" && !strings.HasPrefix(requestURI, authorizationusecases.PARRequestURIPrefix) {
-		unsupportedRequestObject = "request_uri_not_supported"
+		rejection = authorizationusecases.NewOAuthError("request_uri_not_supported", "request objects are not supported")
 		requestURI = ""
 	}
 	if q.Has("request") {
-		unsupportedRequestObject = "request_not_supported"
+		rejection = authorizationusecases.NewOAuthError("request_not_supported", "request objects are not supported")
 	}
 	parUsed := false
 	if requestURI != "" {
@@ -65,9 +65,10 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		parUsed = true
 	}
 
+	// 解析に失敗しても、読めた client_id と redirect_uri で返す先を確定できるので use case へ進む。
 	request, err := parseAuthorizeRequest(q)
-	if err != nil {
-		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
+	if err != nil && rejection == nil {
+		rejection = authorizationusecases.NewOAuthError("invalid_request", err.Error())
 	}
 	clientIP := c.RealIP()
 	if blocked, err := support.CheckRateLimit(c, d.RateLimiter, d.Metrics, "authorize", clientIP+"|"+request.ClientID); err != nil {
@@ -81,10 +82,10 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		StateParam: request.StateParam, Nonce: request.Nonce,
 		CodeChallenge: request.CodeChallenge, CodeChallengeMethod: request.CodeChallengeMethod,
 		Prompt: request.Prompt, MaxAge: request.MaxAge, ACRValues: request.AcrValues, ParUsed: parUsed,
-		AuthorizationDetailsRaw:  q.Get("authorization_details"),
-		Resource:                 q["resource"],
-		ParRequestURI:            requestURI,
-		UnsupportedRequestObject: unsupportedRequestObject,
+		AuthorizationDetailsRaw: q.Get("authorization_details"),
+		Resource:                q["resource"],
+		ParRequestURI:           requestURI,
+		Rejection:               rejection,
 	}
 	out, err := authorizationusecases.Authorize(c.Request().Context(), authorizationusecases.AuthorizeDeps{
 		ClientRepo:            d.ClientRepo,
@@ -115,7 +116,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 			prompt, _ := oauthdomain.ParsePromptTokens(in.Prompt)
 			if authn.AuthenticationPending {
 				if prompt.None {
-					return writeOAuthError(c, authorizationusecases.NewOAuthError("login_required", "additional factor verification required"))
+					return d.redirectAuthorizationError(c, out.Request, "login_required", "additional factor verification required")
 				}
 				return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
 			}
@@ -147,7 +148,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 					return err
 				}
 				if pending == nil {
-					return writeOAuthError(c, authorizationusecases.NewOAuthError("login_required", "The existing session does not satisfy the authentication requirements."))
+					return d.redirectAuthorizationError(c, out.Request, "login_required", "The existing session does not satisfy the authentication requirements.")
 				}
 				return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
 			}
@@ -158,7 +159,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 				}
 				if redirected {
 					if prompt.None {
-						return writeOAuthError(c, authorizationusecases.NewOAuthError("login_required", "The existing session does not satisfy the authentication requirements."))
+						return d.redirectAuthorizationError(c, out.Request, "login_required", "The existing session does not satisfy the authentication requirements.")
 					}
 					return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
 				}

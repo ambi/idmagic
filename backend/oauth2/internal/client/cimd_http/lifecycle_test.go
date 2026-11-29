@@ -85,8 +85,10 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	withoutPKCE.Del("code_challenge_method")
 	refused := browser.Authorize(t, withoutPKCE)
 	_ = refused.Body.Close()
-	if refused.StatusCode != http.StatusBadRequest {
-		t.Fatalf("PKCE なしの認可を受理した: %d", refused.StatusCode)
+	// redirect_uri は CIMD の文書で確定するので、拒否は redirect_uri へ返る（REQ-OAUTH2-005）。
+	if location := refused.Header.Get("Location"); refused.StatusCode != http.StatusSeeOther ||
+		!strings.HasPrefix(location, redirect) || !strings.Contains(location, "error=invalid_request") {
+		t.Fatalf("PKCE なしの認可を invalid_request で拒否しなかった: status=%d Location=%q", refused.StatusCode, location)
 	}
 	pushed := cimdSignedForm(t, s, "/par", query, clientID, key, http.StatusCreated)
 	requestURI, _ := pushed["request_uri"].(string)

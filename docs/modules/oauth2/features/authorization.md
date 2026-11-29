@@ -144,8 +144,13 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - `prompt=none` でセッションがない場合、OAuth2 は、画面もログインへのリダイレクトも出さずに、`state` と発行者の識別子を含む `login_required` を登録済みの `redirect_uri` へ返す。
 - 未登録の `redirect_uri` か `client_id` のない要求を受けた場合、OAuth2 は、リダイレクトせずに `invalid_request` のエラーの画面を返す。
 - `openid` を含む要求か、登録した `redirect_uri` が一件でないクライアントの要求で `redirect_uri` を省いた場合、OAuth2 は、リダイレクトせずに `invalid_request` のエラーの画面を返し、認可リクエストを保存しない。
-- 単一値の認可のパラメーターが重複するか、`prompt` に重複か未対応のトークンがあるか、`none` がほかの `prompt` のトークンと併用され、登録済みの `redirect_uri` を安全に確定できる場合、OAuth2 は、認可コードを発行せずに、`state` と発行者の識別子を含む `invalid_request` を `redirect_uri` へ返す。
-- 単一値の認可のパラメーターが重複するか、`prompt` に重複か未対応のトークンがあるか、`none` がほかの `prompt` のトークンと併用され、登録済みの `redirect_uri` を安全に確定できない場合、OAuth2 は、認可コードを発行せずに、リダイレクトしないで `invalid_request` のエラーの画面を返す。
+- `client_id`、`redirect_uri`、`state` のいずれかが重複した要求を受けた場合、OAuth2 は、認可コードを発行せずに、リダイレクトしないで `invalid_request` のエラーの画面を返す。
+- ほかの単一値の認可のパラメーターが重複するか、`prompt` に重複か未対応のトークンがあるか、`none` がほかの `prompt` のトークンと併用された要求を受けた場合、OAuth2 は、`invalid_request` で拒否する。
+- `response_type` のない要求を受けた場合、OAuth2 は、`invalid_request` で拒否する。
+- `client_id` が既知のクライアントを指し、`redirect_uri` が登録値に決まり、`state` が一つ以下の要求を拒否する場合、OAuth2 は、認可コードを発行せずに、`state` と発行者の識別子を含むエラーを `redirect_uri` へ返す。
+- PAR の `request_uri` から組み直した要求を拒否する場合、OAuth2 は、PAR に保存した `client_id`、`redirect_uri`、`state` で、`redirect_uri` へ返すかを決める。
+- `redirect_uri` を決める前に認可の要求を拒否する場合、OAuth2 は、リダイレクトせずにエラーの画面を返す。
+- **判断**：重複した `state` は、どちらの値を返してもクライアントの照合を誤らせ得るので、`redirect_uri` が決まってもリダイレクトしない。
 - PKCE が必須なのに `code_challenge` がない要求、または `code_challenge` と `code_challenge_method` の一方でも指定したのに challenge が空か method が `S256` でない要求を受けたとき、OAuth2 は、認可リクエストを保存せずに `invalid_request` で拒否する。
 - PKCE を使ったコードの交換で `code_verifier` がない場合、OAuth2 は、400 と `invalid_request` で拒否し、コードを消費せず、トークンを発行しない。
 - PKCE を使わなかったコードの交換で `code_verifier` が指定された場合、OAuth2 は、400 と `invalid_grant` で拒否し、コードを消費せず、トークンを発行しない。
@@ -158,7 +163,7 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - 引き換え済みの認可コードの交換を受けた場合、OAuth2 は、400 と `invalid_grant` で拒否し、そのコードから発行したファミリーのトークンをすべて失効させ、`RefreshTokenReuseDetected` と `TokenRevoked` を発行する。
 - 発行から 60 秒を超えた認可コードの交換を受けた場合、OAuth2 は、コードを `Expired` にし、400 と `invalid_grant` で拒否する。
 - 交換の時点で利用者が `Active` でない場合、OAuth2 は、400 と `invalid_grant` で拒否する。
-- **例**：EX-OAUTH2-005-01、EX-OAUTH2-005-02、EX-OAUTH2-005-03、EX-OAUTH2-005-05、EX-OAUTH2-005-06、EX-OAUTH2-005-07、EX-OAUTH2-005-08、EX-OAUTH2-005-09
+- **例**：EX-OAUTH2-005-01、EX-OAUTH2-005-02、EX-OAUTH2-005-03、EX-OAUTH2-005-05、EX-OAUTH2-005-06、EX-OAUTH2-005-07、EX-OAUTH2-005-08、EX-OAUTH2-005-09、EX-OAUTH2-005-10
 
 #### REQ-OAUTH2-022 認可リクエストの nonce は ID トークンに伝播する
 
@@ -180,6 +185,7 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - 使用済みか期限切れか別のテナントの `request_uri` を受けた場合、OAuth2 は、`invalid_request_uri` で拒否する。
 - `client_id` が PAR と一致しない要求を受けた場合、OAuth2 は、認可コードを発行せずに `invalid_request` で拒否する。
 - PAR を必須とする FAPI のクライアントが PAR なしで `/authorize` を要求した場合、OAuth2 は、`invalid_request` で拒否する。
+- `request_uri` を含む PAR の要求を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、パラメーターを保存しない。
 - **例**：EX-OAUTH2-009-01、EX-OAUTH2-009-02、EX-OAUTH2-009-03
 
 ### クライアントと利用者による構造化された権限の要求
@@ -189,7 +195,8 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - クライアントがテナントに登録した種類の `authorization_details` を含む認可を要求したとき、OAuth2 は、種類の規則で検証した要求を保存し、要求した種類を載せた `AuthorizationDetailsRequested` を発行する。
 - `authorization_details` を含む認可を受けたとき、OAuth2 は、過去のスコープの同意で同意の画面を省かずに、明示の同意を求める。
 - 利用者が `authorization_details` を含む要求に同意したとき、OAuth2 は、同意した内容を認可コードとアクセストークンへ引き継ぎ、`AuthorizationDetailsConsented` を発行する。
-- `type` のない要素、登録していない種類、種類の規則を満たさない要素を含む `authorization_details` を受けた場合、OAuth2 は、400 と `invalid_authorization_details` で拒否する。
+- `type` のない要素、登録していない種類、種類の規則を満たさない要素を含む `authorization_details` を PAR の要求で受けた場合、OAuth2 は、400 と `invalid_authorization_details` で拒否する。
+- `type` のない要素、登録していない種類、種類の規則を満たさない要素を含む `authorization_details` を認可の要求で受けた場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_authorization_details` を `redirect_uri` へ返す。
 - 登録済みのクライアントからの認可か PAR の要求の `authorization_details` を拒否したとき、OAuth2 は、理由 `invalid_authorization_details` の `AuthorizationDetailsRejected` を発行する。
 
 ### クライアントによるリソースの指定
@@ -198,9 +205,11 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 
 - クライアントがテナントに登録した `Active` な MCP のリソースサーバーを `resource` に一つだけ指定して認可、PAR、トークンを要求したとき、OAuth2 は、アクセストークンの audience をその `resource` だけにし、`ResourceScopedTokenIssued` を発行する。
 - リフレッシュトークンをローテーションするとき、OAuth2 は、初回の発行で結び付けた `resource` を引き継ぐ。
-- 二つ以上の `resource`、登録していないか無効な `resource` を受けた場合、OAuth2 は、400 と `invalid_target` で拒否し、`ResourceAudienceRejected` を発行する。
+- 二つ以上の `resource`、登録していないか無効な `resource` を PAR かトークンの要求で受けた場合、OAuth2 は、400 と `invalid_target` で拒否し、`ResourceAudienceRejected` を発行する。
+- 二つ以上の `resource`、登録していないか無効な `resource` を認可の要求で受けた場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_target` を `redirect_uri` へ返し、`ResourceAudienceRejected` を発行する。
 - トークンの要求の `resource` が認可の要求で結び付けた `resource` と異なる場合、OAuth2 は、400 と `invalid_target` で拒否し、`ResourceAudienceRejected` を発行する。
-- リソースサーバーが許可するスコープを超える要求を受けた場合、OAuth2 は、400 と `invalid_scope` で拒否する。
+- リソースサーバーが許可するスコープを超える PAR かトークンの要求を受けた場合、OAuth2 は、400 と `invalid_scope` で拒否する。
+- リソースサーバーが許可するスコープを超える認可の要求を受けた場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_scope` を `redirect_uri` へ返す。
 
 ## セキュリティ上の考慮
 

@@ -6,6 +6,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -42,13 +43,15 @@ type AuthorizeRequestInput struct {
 	// Resource は RFC 8707 resource indicator。form/query の resource は複数
 	// 指定され得るため slice で受ける (単一値以外は invalid_target)。
 	Resource []string
-	// UnsupportedRequestObject は、要求が対応しない request object を渡したときに返すエラーコード
-	// (OIDC Core §6.1 の request_not_supported、§6.2 の request_uri_not_supported)。渡していなければ空。
-	UnsupportedRequestObject string
+	// Rejection は、呼び出し元が要求の解析で見つけた拒否である（単一値のパラメーターの重複、
+	// max_age の解析、対応しない request object など）。redirect_uri を確定してから返すので、
+	// client_id か redirect_uri の誤りがあればそちらを先に返す。なければ nil。
+	Rejection *OAuthError
 }
 
 // RedirectedAuthorizationError は、登録済みの redirect_uri を確定した後に見つけた拒否である。
-// HTTP の層はこれを state と発行者の識別子付きで RedirectURI へ返す。
+// RFC 6749 §4.1.2.1 に従い、HTTP の層はこれを state と発行者の識別子付きで RedirectURI へ返す。
+// 確定する前の拒否は、リダイレクト先を信頼できないので素の OAuthError で返す。
 type RedirectedAuthorizationError struct {
 	*OAuthError
 	RedirectURI string
@@ -76,24 +79,12 @@ func Authorize(ctx context.Context, deps AuthorizeDeps, in AuthorizeRequestInput
 	if in.ClientID == "" {
 		return nil, NewOAuthError("invalid_request", "client_id is required")
 	}
-	if in.ResponseType != "code" {
-		return nil, NewOAuthError("unsupported_response_type", "only code is supported")
-	}
-	tenantID := tenantports.TenantID(ctx)
-	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)
+	client, err := deps.ClientRepo.FindByID(ctx, tenantports.TenantID(ctx), in.ClientID)
 	if err != nil {
 		return nil, err
 	}
 	if client == nil {
 		return nil, NewOAuthError("invalid_client", "unknown client_id")
-	}
-	if client.MustUsePKCE() || in.CodeChallenge != "" || in.CodeChallengeMethod != "" {
-		if in.CodeChallenge == "" {
-			return nil, NewOAuthError("invalid_request", "code_challenge is required")
-		}
-		if in.CodeChallengeMethod != "S256" {
-			return nil, NewOAuthError("invalid_request", "code_challenge_method must be S256")
-		}
 	}
 	requestedScopes := strings.Fields(defaultScope(in.Scope))
 	redirectURI, err := authorizationdomain.ResolveRedirectURI(
@@ -101,10 +92,32 @@ func Authorize(ctx context.Context, deps AuthorizeDeps, in AuthorizeRequestInput
 	if err != nil {
 		return nil, NewOAuthError("invalid_request", err.Error())
 	}
-	if in.UnsupportedRequestObject != "" {
-		return nil, &RedirectedAuthorizationError{
-			OAuthError:  NewOAuthError(in.UnsupportedRequestObject, "request objects are not supported"),
-			RedirectURI: redirectURI, State: optional(in.StateParam),
+	out, err := authorizeForKnownRedirectURI(ctx, deps, in, client, redirectURI, requestedScopes)
+	if oauthErr, ok := errors.AsType[*OAuthError](err); ok {
+		return nil, &RedirectedAuthorizationError{OAuthError: oauthErr, RedirectURI: redirectURI, State: optional(in.StateParam)}
+	}
+	return out, err
+}
+
+// authorizeForKnownRedirectURI は、redirect_uri を確定した後の検証と保存である。ここで返す OAuthError は、
+// 呼び出し元がすべて redirect_uri へのリダイレクトにする。
+func authorizeForKnownRedirectURI(
+	ctx context.Context, deps AuthorizeDeps, in AuthorizeRequestInput,
+	client *oauthdomain.OAuth2Client, redirectURI string, requestedScopes []string,
+) (*AuthorizeRequestOutput, error) {
+	tenantID := tenantports.TenantID(ctx)
+	if in.Rejection != nil {
+		return nil, in.Rejection
+	}
+	if in.ResponseType != "code" {
+		return nil, NewOAuthError("unsupported_response_type", "only code is supported")
+	}
+	if client.MustUsePKCE() || in.CodeChallenge != "" || in.CodeChallengeMethod != "" {
+		if in.CodeChallenge == "" {
+			return nil, NewOAuthError("invalid_request", "code_challenge is required")
+		}
+		if in.CodeChallengeMethod != "S256" {
+			return nil, NewOAuthError("invalid_request", "code_challenge_method must be S256")
 		}
 	}
 	if !slices.Contains(client.GrantTypes, spec.GrantAuthorizationCode) {

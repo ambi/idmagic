@@ -256,6 +256,31 @@ func (f *arFixture) assertAuthorizationRefused(
 	return response, body
 }
 
+// assertAuthorizationRedirectedRefusal は、client_id と redirect_uri が登録に決まった後の拒否が、
+// 認可コードを運ばずに error と state と発行者の識別子を登録済みの redirect_uri へ返し、認可要求を保存
+// しないことを確かめる（RFC 6749 §4.1.2.1、REQ-OAUTH2-005）。確定する前の拒否は assertAuthorizationRefused で読む。
+func (f *arFixture) assertAuthorizationRedirectedRefusal(t *testing.T, query url.Values, want, what string) {
+	t.Helper()
+	before := f.requests.saves.Load()
+	response := f.authorize(t, query)
+	location := response.Header.Get("Location")
+	if response.StatusCode != http.StatusSeeOther || !strings.HasPrefix(location, query.Get("redirect_uri")+"?") {
+		t.Fatalf("%s: redirect_uri へのリダイレクトを期待した status=%d Location=%q body=%s",
+			what, response.StatusCode, location, readBody(t, response))
+	}
+	redirect, err := url.Parse(location)
+	if err != nil {
+		t.Fatalf("%s: Location を読めない %q: %v", what, location, err)
+	}
+	params := redirect.Query()
+	if params.Get("error") != want || params.Has("code") || redirect.Fragment != "" || params.Get("state") != query.Get("state") || params.Get("iss") == "" {
+		t.Fatalf("%s: error=%s、code なし、state と iss ありを期待した Location=%q", what, want, location)
+	}
+	if got := f.requests.saves.Load() - before; got != 0 {
+		t.Fatalf("%s: 拒否したのに認可リクエストが %d 件保存された", what, got)
+	}
+}
+
 // accessTokenClaims は発行されたアクセストークンの payload を読む。
 // authorization_details は署名済みトークンの中にしか現れないので、/token の応答本文を
 // 眺めるだけでは、詳細を落として発行した実装と区別できない。
@@ -386,7 +411,7 @@ func assertNoCredentialIssued(t *testing.T, what, body string) {
 // 交換できて初めて、2 つの入口の両方で提供されていると言える。
 //
 //spec:covers RFC6749-AUTHORIZATION-CODE / RFC9700-AUTHORIZATION-CODE:
-//verify:operation Authorize: 重複パラメーターへの 400 invalid_request と認可要求を保存しないこと
+//verify:operation Authorize: 重複パラメーターへの invalid_request（返す先を決める値の重複は 400、ほかは redirect_uri へのリダイレクト）と認可要求を保存しないこと
 func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 
@@ -406,7 +431,8 @@ func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(
 
 	// 重複した単一値パラメーターは、値が両方とも妥当でも拒否する。攻撃者は 2 つ目を
 	// 足すだけで、検証を通す値と実際に使われる値を食い違わせられる。
-	for _, key := range []string{"client_id", "redirect_uri", "response_type", "scope", "state"} {
+	// 返す先を決める client_id、redirect_uri、state の重複は、どの値でもリダイレクトしない。
+	for _, key := range []string{"client_id", "redirect_uri", "state"} {
 		t.Run("重複した "+key, func(t *testing.T) {
 			query := arQuery(nil)
 			query.Add(key, query.Get(key))
@@ -416,10 +442,18 @@ func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(
 			}
 		})
 	}
+	// ほかの重複は、返す先が決まっているので redirect_uri へ返す。
+	for _, key := range []string{"response_type", "scope"} {
+		t.Run("重複した "+key, func(t *testing.T) {
+			query := arQuery(nil)
+			query.Add(key, query.Get(key))
+			fixture.assertAuthorizationRedirectedRefusal(t, query, "invalid_request", key)
+		})
+	}
 
 	// PKCE の無いリダイレクトフローは受け付けない。
 	t.Run("code_challenge が無い", func(t *testing.T) {
-		fixture.assertAuthorizationRefused(t, arQuery(map[string]string{"code_challenge": ""}), "code_challenge なし")
+		fixture.assertAuthorizationRedirectedRefusal(t, arQuery(map[string]string{"code_challenge": ""}), "invalid_request", "code_challenge なし")
 	})
 }
 
@@ -448,12 +482,9 @@ func TestImplicitAndHybridResponseTypesAreRefused(t *testing.T) {
 		"code id_token token", // OIDC Hybrid
 	} {
 		t.Run("response_type="+responseType, func(t *testing.T) {
-			response, body := fixture.assertAuthorizationRefused(t,
-				arQuery(map[string]string{"response_type": responseType}), responseType)
-			assertNoCredentialIssued(t, responseType, body)
-			if location := response.Header.Get("Location"); location != "" {
-				t.Fatalf("%s: 拒否が Location=%q を返した", responseType, location)
-			}
+			// エラーはクエリで返り、トークンを載せるフラグメントは使わない。
+			fixture.assertAuthorizationRedirectedRefusal(t,
+				arQuery(map[string]string{"response_type": responseType}), "unsupported_response_type", responseType)
 		})
 	}
 }
@@ -494,7 +525,7 @@ func TestPKCEVerifierIsCheckedAtTheTokenEndpointAndDuplicatesAreRefused(t *testi
 		t.Run("重複した "+key, func(t *testing.T) {
 			query := arQuery(nil)
 			query.Add(key, query.Get(key))
-			fixture.assertAuthorizationRefused(t, query, key)
+			fixture.assertAuthorizationRedirectedRefusal(t, query, "invalid_request", key)
 		})
 	}
 }
@@ -520,8 +551,7 @@ func TestOnlyS256CodeChallengeMethodIsAccepted(t *testing.T) {
 		"method 無し":               {"code_challenge_method": ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, body := fixture.assertAuthorizationRefused(t, arQuery(overrides), name)
-			assertNoCredentialIssued(t, name, body)
+			fixture.assertAuthorizationRedirectedRefusal(t, arQuery(overrides), "invalid_request", name)
 		})
 	}
 }
@@ -682,9 +712,8 @@ func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 	}
 	for name, details := range refused {
 		t.Run(name, func(t *testing.T) {
-			_, body := fixture.assertAuthorizationRefused(t,
-				arQuery(map[string]string{"authorization_details": details}), name)
-			assertNoCredentialIssued(t, name, body)
+			fixture.assertAuthorizationRedirectedRefusal(t,
+				arQuery(map[string]string{"authorization_details": details}), "invalid_authorization_details", name)
 		})
 	}
 

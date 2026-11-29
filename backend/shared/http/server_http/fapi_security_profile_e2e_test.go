@@ -190,16 +190,21 @@ func (f *fpFixture) authorize(t *testing.T, clientID string) (int, string) {
 		t.Fatalf("GET /authorize: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	// redirect_uri を確定した後の拒否は、エラーをリダイレクト先のクエリで返す（REQ-OAUTH2-005）。
+	if location := response.Header.Get("Location"); strings.HasPrefix(location, fpRedirectURI) {
+		return response.StatusCode, location
+	}
 	body, _ := io.ReadAll(response.Body)
 	return response.StatusCode, string(body)
 }
 
 // fpProceeded は `/authorize` が拒否ではなく認証の続きへ進んだかを返す。製品は
 // ログイン画面へ 303 で送るが、既にセッションがあれば 302 で戻し、画面を直接
-// 返す経路では 200 になる。拒否は OAuth のエラー本文を持つ 4xx なので、この 3 つ
-// のいずれでもない。
-func fpProceeded(status int) bool {
-	return status == http.StatusOK || status == http.StatusFound || status == http.StatusSeeOther
+// 返す経路では 200 になる。拒否は OAuth のエラー本文を持つ 4xx か、error を載せた
+// redirect_uri へのリダイレクトである。
+func fpProceeded(status int, body string) bool {
+	refusedAtRedirectURI := strings.HasPrefix(body, fpRedirectURI) && strings.Contains(body, "error=")
+	return !refusedAtRedirectURI && (status == http.StatusOK || status == http.StatusFound || status == http.StatusSeeOther)
 }
 
 // clientAssertion は private_key_jwt のアサーションを 1 通署名する。
@@ -269,6 +274,10 @@ func (f *fpFixture) postToken(t *testing.T, clientID, proof string) (int, string
 		t.Fatalf("POST /token: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	// redirect_uri を確定した後の拒否は、エラーをリダイレクト先のクエリで返す（REQ-OAUTH2-005）。
+	if location := response.Header.Get("Location"); strings.HasPrefix(location, fpRedirectURI) {
+		return response.StatusCode, location
+	}
 	body, _ := io.ReadAll(response.Body)
 	return response.StatusCode, string(body)
 }
@@ -317,6 +326,10 @@ func (f *fpFixture) register(t *testing.T, metadata map[string]any) (int, string
 		t.Fatalf("POST /register: %v", err)
 	}
 	defer func() { _ = response.Body.Close() }()
+	// redirect_uri を確定した後の拒否は、エラーをリダイレクト先のクエリで返す（REQ-OAUTH2-005）。
+	if location := response.Header.Get("Location"); strings.HasPrefix(location, fpRedirectURI) {
+		return response.StatusCode, location
+	}
 	body, _ := io.ReadAll(response.Body)
 	return response.StatusCode, string(body)
 }
@@ -357,7 +370,7 @@ func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
 	fixture := newFapiProfileFixture(t)
 
 	status, body := fixture.authorize(t, fpFapiClientID)
-	if fpProceeded(status) {
+	if fpProceeded(status, body) {
 		t.Fatalf("プロファイルを選んだクライアントの直接の /authorize が通った: status=%d body=%s", status, body)
 	}
 	if !strings.Contains(body, "invalid_request") {
@@ -368,7 +381,7 @@ func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
 	// ログインへ進む。ここが落ちるなら、制約は FAPI ではなく全クライアントに
 	// 掛かっている。
 	controlStatus, controlBody := fixture.authorize(t, fpPlainClientID)
-	if !fpProceeded(controlStatus) {
+	if !fpProceeded(controlStatus, controlBody) {
 		t.Fatalf("プロファイルを選んでいないクライアントまで拒否された: status=%d body=%s", controlStatus, controlBody)
 	}
 }
@@ -482,7 +495,7 @@ func TestNonFapi2ClientKeepsWorkingWithoutTheProfileConstraints(t *testing.T) {
 
 	// PAR を経由しない認可リクエストが通る。
 	status, body := fixture.authorize(t, fpPlainClientID)
-	if !fpProceeded(status) {
+	if !fpProceeded(status, body) {
 		t.Fatalf("PAR 無しの /authorize が拒否された: status=%d body=%s", status, body)
 	}
 

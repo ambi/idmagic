@@ -239,9 +239,7 @@ func TestAuthorizeWithoutRequiredPARCreatesNoAuthorizationCode(t *testing.T) {
 		t.Fatalf("PAR 必須クライアントの直接送信が認可コードへ進んだ: Location=%q",
 			response.Header().Get("Location"))
 	}
-	if !strings.Contains(response.Body.String(), "invalid_request") {
-		t.Fatalf("status=%d body=%s、期待は invalid_request", response.Code, response.Body.String())
-	}
+	assertRedirectedRefusal(t, response, "invalid_request")
 	if fixture.codes.saved != 0 {
 		t.Fatalf("拒否された認可リクエストが認可コードを %d 件作った", fixture.codes.saved)
 	}
@@ -370,9 +368,7 @@ func TestAuthorizeWithUndeclaredAccountScopeIssuesNoAccountScope(t *testing.T) {
 		t.Fatalf("未宣言の account スコープが認可コードへ進んだ: Location=%q",
 			response.Header().Get("Location"))
 	}
-	if !strings.Contains(response.Body.String(), "invalid_scope") {
-		t.Fatalf("status=%d body=%s、期待は invalid_scope", response.Code, response.Body.String())
-	}
+	assertRedirectedRefusal(t, response, "invalid_scope")
 	if fixture.codes.saved != 0 {
 		t.Fatalf("拒否された認可リクエストが認可コードを %d 件作った", fixture.codes.saved)
 	}
@@ -387,5 +383,19 @@ func TestAuthorizeWithUndeclaredAccountScopeIssuesNoAccountScope(t *testing.T) {
 		if strings.HasPrefix(scope, "account:") {
 			t.Fatalf("発行された認可コードが account スコープを持つ: %v", control.codes.lastSavedScopes)
 		}
+	}
+}
+
+// assertRedirectedRefusal は、redirect_uri を確定した後の拒否が、認可コードではなく error を redirect_uri へ
+// 返したことを確かめる（REQ-OAUTH2-005）。
+func assertRedirectedRefusal(t *testing.T, response *httptest.ResponseRecorder, want string) {
+	t.Helper()
+	location, err := url.Parse(response.Header().Get("Location"))
+	if response.Code != http.StatusSeeOther || err != nil {
+		t.Fatalf("status=%d Location=%q body=%s、期待は %s のリダイレクト",
+			response.Code, response.Header().Get("Location"), response.Body.String(), want)
+	}
+	if got := location.Query().Get("error"); got != want || location.Query().Has("code") {
+		t.Fatalf("Location=%q、期待は error=%s で code なし", location, want)
 	}
 }

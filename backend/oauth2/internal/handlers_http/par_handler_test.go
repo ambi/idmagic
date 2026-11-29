@@ -221,3 +221,29 @@ func (s *ctxCheckingPARStore) Save(ctx context.Context, rec *oauthdomain.PARReco
 	s.saveCtxErr = ctx.Err()
 	return s.PARStore.Save(ctx, rec)
 }
+
+//spec:covers REQ-OAUTH2-009: RFC 9126 §2.1 は PAR の要求に request_uri を含めることを禁じる。含めた要求は保存せずに 400 と invalid_request で拒否する。
+func TestPARRefusesRequestURI(t *testing.T) {
+	e := newPARTestServer(t)
+	form := url.Values{
+		"response_type": {"code"}, "redirect_uri": {parRedirectURI}, "scope": {"openid"},
+		"code_challenge": {"abcdef0123456789abcdef0123456789abcdef0123ab"}, "code_challenge_method": {"S256"},
+		"request_uri": {"urn:ietf:params:oauth:request_uri:nested"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/realms/default/par", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth(parClientID, parClientSecret)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	var body struct {
+		Error      string `json:"error"`
+		RequestURI string `json:"request_uri"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode PAR body: %v (status=%d body=%s)", err, rec.Code, rec.Body.String())
+	}
+	if rec.Code != http.StatusBadRequest || body.Error != "invalid_request" || body.RequestURI != "" {
+		t.Fatalf("PAR with request_uri: status=%d body=%s, want 400 invalid_request without request_uri", rec.Code, rec.Body.String())
+	}
+}

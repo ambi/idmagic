@@ -33,6 +33,20 @@ var singleValueAuthorizationParameters = map[string]struct{}{
 	"request_uri": {}, "authorization_details": {},
 }
 
+// redirectionParameters は、認可のエラーを返す先を決めるパラメーターである。重複すると、どの値で
+// リダイレクトしてもクライアントか攻撃者の一方の意図に従うことになるので、リダイレクトせずに拒否する
+// (REQ-OAUTH2-005)。request_uri は、保存した PAR の値で返す先を決めるので同じく扱う。
+var redirectionParameters = []string{"client_id", "redirect_uri", "state", "request_uri"}
+
+func validateRedirectionParameterCardinality(values url.Values) error {
+	for _, key := range redirectionParameters {
+		if len(values[key]) > 1 {
+			return fmt.Errorf("authorization parameter %s must occur exactly once", key)
+		}
+	}
+	return nil
+}
+
 func validateAuthorizationParameterCardinality(values url.Values) error {
 	for key, values := range values {
 		if _, securitySensitive := singleValueAuthorizationParameters[key]; securitySensitive && len(values) != 1 {
@@ -44,11 +58,12 @@ func validateAuthorizationParameterCardinality(values url.Values) error {
 
 // parseAuthorizeRequest は要求に現れた parameter だけを読む。必須の判定は parameter の
 // 有無で行い、空の値は現れたものとして扱う。
+// 失敗しても読めた値を返すのは、呼び出し元が client_id と redirect_uri でエラーを返す先を決めるためである。
 func parseAuthorizeRequest(values url.Values) (authorizeRequest, error) {
-	if err := validateAuthorizationParameterCardinality(values); err != nil {
-		return authorizeRequest{}, err
-	}
 	var issues validationIssues
+	if err := validateAuthorizationParameterCardinality(values); err != nil {
+		issues.add("", err.Error())
+	}
 	required := func(key string) string {
 		if !values.Has(key) {
 			issues.add(key, "is required")

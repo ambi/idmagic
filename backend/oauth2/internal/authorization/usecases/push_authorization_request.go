@@ -53,6 +53,11 @@ func PushAuthorizationRequest(ctx context.Context, deps PARDeps, in PARInput, no
 	if _, ok := in.Parameters["request"]; ok {
 		return nil, NewOAuthError("request_not_supported", "request objects are not supported")
 	}
+	// RFC 9126 §2.1: PAR の要求は request_uri を含めてはならない。保存すると、/authorize が
+	// 組み直した要求に別の request_uri が残る。
+	if _, ok := in.Parameters["request_uri"]; ok {
+		return nil, NewOAuthError("invalid_request", "request_uri must not be sent to the pushed authorization request endpoint")
+	}
 	// RFC 9396 — authorization_details があれば push 時点で fail-closed 検証する。
 	if _, err := acceptAuthorizationDetails(ctx, deps.AuthzDetailTypeRepo, deps.Emit, detailsRequest{
 		ClientID: in.ClientID, Raw: in.Parameters["authorization_details"], Now: now,
