@@ -973,8 +973,15 @@ func AuthorizationQuery(verifier string, overrides map[string]string) url.Values
 // Location も本文も読める。
 func (b *Browser) Authorize(t *testing.T, query url.Values) *http.Response {
 	t.Helper()
+	return b.AuthorizeRawQuery(t, query.Encode())
+}
+
+// AuthorizeRawQuery は問い合わせの文字列をそのまま送る。url.Values.Encode はキーを並べ替えるので、
+// パラメーターの順序に依存しないことを確かめる要求は、この入口でしか作れない。
+func (b *Browser) AuthorizeRawQuery(t *testing.T, rawQuery string) *http.Response {
+	t.Helper()
 	request, err := http.NewRequestWithContext(
-		t.Context(), http.MethodGet, b.base+"/authorize?"+query.Encode(), http.NoBody)
+		t.Context(), http.MethodGet, b.base+"/authorize?"+rawQuery, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1109,6 +1116,28 @@ func (b *Browser) ExchangeCode(t *testing.T, code, verifier string) (int, map[st
 		"code_verifier": {verifier},
 		"redirect_uri":  {BrowserRedirectURI},
 	})
+}
+
+// UserInfo は `/userinfo` へ、アクセストークンを Authorization ヘッダーの Bearer で送る。
+// method は GET か POST で、OIDC Core §5.3 はどちらも受け付けることを求める。
+func (b *Browser) UserInfo(t *testing.T, method, accessToken string) (int, map[string]any) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), method, b.base+"/userinfo", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+accessToken)
+	response, err := b.client.Do(request)
+	if err != nil {
+		t.Fatalf("%s /userinfo: %v", method, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	raw, _ := io.ReadAll(response.Body)
+	body := map[string]any{}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &body)
+	}
+	return response.StatusCode, body
 }
 
 // PostToken は `/token` へフォームを 1 通送る。クライアント認証は WithBrowserFlow が

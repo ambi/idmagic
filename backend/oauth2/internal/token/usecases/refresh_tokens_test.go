@@ -191,3 +191,36 @@ func TestRefreshTokensReuseRevokesFamilyAndNotifiesTokenRevoked(t *testing.T) {
 		t.Fatalf("再利用の検出で TokenRevoked が発行されていない: %v", types)
 	}
 }
+
+// OpenID の適合試験 oidcc-refresh-token が確かめる、リフレッシュトークンとクライアントの結び付き。
+// RFC 6749 §6 は、リフレッシュトークンが認証したクライアントに発行されたものであることの検証を求める。
+// 別のクライアントが提示したトークンでは、新しいトークンを発行しない。
+func TestRefreshTokensRejectsATokenPresentedByAnotherClient(t *testing.T) {
+	now := time.Now().UTC()
+	f := newRefreshFixture(t, nil, now, time.Hour)
+	ctx := testing_tenant.Default(context.Background())
+	if err := f.deps.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
+		TenantID: f.record.TenantID, ClientID: "other-client", ClientType: spec.ClientConfidential,
+		RedirectURIs:             []string{"https://other.example/cb"},
+		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},
+		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
+		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
+		Scope:                    "openid offline_access",
+		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
+		FapiProfile:              oauthdomain.FapiNone,
+		CreatedAt:                now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := RefreshTokens(ctx, f.deps, RefreshInput{
+		ClientID: "other-client", RefreshToken: f.token,
+	}, now)
+	var oe *OAuthError
+	if !errors.As(err, &oe) || oe.Code != "invalid_grant" {
+		t.Fatalf("expected invalid_grant for another client's refresh token, got result=%v err=%v", result, err)
+	}
+	if result != nil {
+		t.Fatalf("tokens were issued to another client: %v", result)
+	}
+}
