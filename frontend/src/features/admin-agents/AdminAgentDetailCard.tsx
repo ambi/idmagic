@@ -13,6 +13,15 @@ import { kindLabel, StatusBadge } from './AdminAgentsShared'
 import { agentResourcesDictionary } from './agentResources.i18n'
 import { agentAccessDictionary } from './AdminAgentAccessPage.i18n'
 
+// accessDecisionsURL は、この Agent の評価の記録に絞った監査の検索を指す。絞り込みは監査の検索に任せ、
+// 停止した後も過去の判定を辿れるよう状態によらず同じ条件にする (REQ-IDMANAGEMENT-107)。
+function accessDecisionsURL(agentID: string): string {
+  const query = new URLSearchParams()
+  query.append('filter', `agent.id:eq:${agentID}`)
+  query.append('filter', 'event.type:eq:ResourceAccessEvaluated')
+  return tenantURL(`/admin/audit_events?${query.toString()}`)
+}
+
 // 資格情報のバインドと解除は専用の管理画面に置き、
 // この一覧右ペイン/詳細画面カードは読み取り専用 (policy #1, wi-314 T012)。
 // confirmDelete 等のローカル state を選択エージェント切り替え時にリセットするため、
@@ -182,6 +191,13 @@ export function AgentDetailCard({
             }
           >
             {t.manageCredentials}
+          </Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={accessDecisionsURL(agent.id)} />}
+          >
+            {t.accessDecisions}
           </Button>
         </div>
         <h3 className="text-xs font-bold uppercase tracking-normal text-slate-400">

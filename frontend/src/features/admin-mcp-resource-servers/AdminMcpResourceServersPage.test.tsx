@@ -32,8 +32,14 @@ describe('AdminMcpResourceServersPage', () => {
         name: adminMcpResourceServersDictionary.en.registerResourceServer,
       }),
     ).toBeInTheDocument()
-    expect(screen.getByText(resourceServer.resource)).toBeInTheDocument()
+    expect(within(screen.getByRole('table')).getByText(resourceServer.resource)).toBeInTheDocument()
     expect(screen.getByText(resourceServer.scopes[0])).toBeInTheDocument()
+    // 選んだセルフホスト型の詳細にも、配る接続 URL を示す (REQ-OAUTH2-102)。
+    expect(
+      within(
+        screen.getByRole('region', { name: adminMcpResourceServersDictionary.en.connectionGuide }),
+      ).getByText(resourceServer.resource),
+    ).toBeInTheDocument()
   })
 
   it('renders in Japanese when explicitly selected', async () => {

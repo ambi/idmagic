@@ -46,6 +46,7 @@ export const adminAgentsDictionary = defineDictionary(
     edit: '編集',
     editBasicInfo: '基本情報を編集',
     manageCredentials: 'クレデンシャルを管理',
+    accessDecisions: 'アクセス判定の記録',
     copyID: 'ID をコピー',
     credentialsImmediate: '追加と解除は、それぞれの操作で即時に反映されます。',
     credentialsReloadFailed:
@@ -159,6 +160,7 @@ export const adminAgentsDictionary = defineDictionary(
     edit: 'Edit',
     editBasicInfo: 'Edit basic information',
     manageCredentials: 'Manage credentials',
+    accessDecisions: 'Access decision records',
     copyID: 'Copy ID',
     credentialsImmediate: 'Each addition and removal takes effect immediately.',
     credentialsReloadFailed:

@@ -190,10 +190,10 @@ CIBA は、ブラウザーを操作していない Agent などが本人に承�
 拒否や期限切れでは処理を終え、成功後は同じ `auth_req_id` を再利用しない。
 監督下 Agent に発行するトークンには refresh token がなく、Token Exchange で承認を引き継ぐこともできない。
 
-画面で試す場合は[デモの緊急時の手順](demo.md#4-緊急時)を使う。
 汎用 CIBA クライアントの対話例は、`mise run dev-memory` を起動した別の端末で `mise run demo-ciba` を実行できる。
-後者はローカルの共有シークレットを持つデモ用クライアントであり、Agent に紐付ける公開鍵認証の例とは異なる。
-いずれも、トークン発行の確認だけで業務操作一回の実行を検証したことにはならない。
+これはローカルの共有シークレットを持つデモ用クライアントであり、Agent に紐付ける公開鍵認証の例とは異なる。
+トークン発行の確認だけで業務操作一回の実行を検証したことにはならない。
+Agent が CIBA で操作の明細を承認してもらい、ゲートウェイ越しに一回だけ実行する例は、[デモの一回の操作の承認](demo.md#5-一回の操作の承認)で画面から試せる。
 承認対象のリソース向けに発行する場合は、`authorization_details.locations` に登録済みの対象を含める。
 契約の詳細は [CIBA と承認](../../modules/oauth2/features/approval.md)を参照する。
 
@@ -234,6 +234,10 @@ Agent から本人を指定して依頼する場合は、評価応答の `author
 承認後に取得したトークンを、その操作の評価に提示する。
 引数を変えると `approved_operation_mismatch`、別の実行への再利用は `approval_already_used` で拒否される。
 単なるスコープへの同意や、明細の一致しない CIBA トークンでは、この操作は許されない。
+承認を経たトークンは承認した本人を主体にし、Agent を行為者にする。
+人の承認は操作割当の不足を上書きしないので、本人にもその操作の割当が要る。
+主体が Agent のトークンでは Gateway が起票しないため、自律 Agent はこの手順を使う。
+MCP Gateway は明細を JSON-RPC のエラーの `data.authorization_remediation` にも載せるので、HTTP のヘッダーを読めないクライアントもこの値を使える。
 
 MCP Gateway は許可された要求の転送を最大一回に限定し、タイムアウト時に自動再送しない。
 独自 PEP が同じ `operation_key` の再送を受け入れる場合は、業務結果を保存して重複実行を防ぐ。
@@ -248,6 +252,7 @@ IdMagic の許可の消費だけでは、業務の成功やちょうど一回の
 | 発行ガードレール | `mise run test-go-one -- ./backend/shared/http/server_http TestAgentGuardrailLimitsIssuanceThroughToken` |
 | 利用者の操作から承認を起票し、実行する | `mise run test-go-one -- ./backend/shared/http/server_http TestMcpGatewayLeadsAGenericClientThroughHumanApproval` |
 | 承認による転送を一回に限る | `mise run test-go-one -- ./backend/shared/http/server_http TestMcpGatewayForwardsAnApprovalAtMostOnce` |
+| 自律 Agent が CIBA の明細で承認を得て、ゲートウェイ越しに一回だけ削除する | `mise run test-ui-e2e-file -- tests/e2e/agent-demo-preconfigured.spec.ts` |
 
 これらの統合テストはテスト用の鍵、通知先、MCP サーバーを使う。
 実際の業務の完了を確認する際は、上流の更新結果と重複排除の記録まで照合する。

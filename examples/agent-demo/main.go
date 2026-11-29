@@ -57,6 +57,8 @@ type step struct {
 	Evidence string   `json:"evidence,omitempty"`
 	Specs    []string `json:"specs,omitempty"`
 	Executed bool     `json:"executed"`
+	// Tools は tools/list の場面でだけ、ゲートウェイが返したツールの名前を持つ。
+	Tools []string `json:"tools,omitempty"`
 }
 
 type documentInput struct {
@@ -168,6 +170,8 @@ type demo struct {
 	gateway   http.Handler
 	token     string
 	authReqID string
+	// approver は承認を依頼する所有者のユーザー名である。設定済みの開始点ではログインした管理者になる。
+	approver string
 }
 
 // publicPEM は管理画面へ貼り付ける公開鍵を返す。
@@ -272,69 +276,96 @@ func (d *demo) issueToken(ctx context.Context) (string, step) {
 	return token, base
 }
 
-// callTool は Streamable HTTP の tools/call を一つ送り、上流で実行されたかを観測する。
-func (d *demo) callTool(ctx context.Context, target, credentialHeader, credential, tool string, arguments map[string]string) (int, string, bool, error) {
-	body, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{
-			"name": tool, "arguments": arguments,
-			"_meta": map[string]any{
-				"io.modelcontextprotocol/protocolVersion":    protocolVersion,
-				"io.modelcontextprotocol/clientCapabilities": map[string]any{},
-			},
-		},
-	})
+// clientCapabilities は、実在の MCP クライアントと同じく URL の elicitation を扱えることを宣言する。
+// 利用者が前にいるクライアントなら、ゲートウェイはこの宣言を見て人の承認へ導く (REQ-MCPGATEWAY-014)。
+var clientCapabilities = map[string]any{"elicitation": map[string]any{"url": map[string]any{}}}
+
+// rpcResponse は MCP の JSON-RPC 応答のうち、デモが画面に示す部分である。
+type rpcResponse struct {
+	Result struct {
+		StructuredContent documentOutput `json:"structuredContent"`
+		IsError           bool           `json:"isError"`
+		Content           []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+	} `json:"result"`
+	Error struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Data    struct {
+			AuthorizationRemediation json.RawMessage `json:"authorization_remediation"`
+		} `json:"data"`
+	} `json:"error"`
+}
+
+// toolCall はゲートウェイか MCP サーバーへの一回の要求の結果と、上流で実行されたかの観測である。
+type toolCall struct {
+	status   int
+	response rpcResponse
+	raw      string
+	executed bool
+}
+
+// mcpRequest は Streamable HTTP の要求を一つ送る。tool が空なら tools/list を送る。
+func (d *demo) mcpRequest(ctx context.Context, target, credentialHeader, credential, tool string, arguments map[string]string) (toolCall, error) {
+	method, params := "tools/list", map[string]any{}
+	if tool != "" {
+		method, params = "tools/call", map[string]any{"name": tool, "arguments": arguments}
+	}
+	params["_meta"] = map[string]any{
+		"io.modelcontextprotocol/protocolVersion":    protocolVersion,
+		"io.modelcontextprotocol/clientCapabilities": clientCapabilities,
+	}
+	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
-		return 0, "", false, err
+		return toolCall{}, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(string(body)))
 	if err != nil {
-		return 0, "", false, err
+		return toolCall{}, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	request.Header.Set("Mcp-Protocol-Version", protocolVersion)
-	request.Header.Set("Mcp-Method", "tools/call")
-	request.Header.Set("Mcp-Name", tool)
+	request.Header.Set("Mcp-Method", method)
+	if tool != "" {
+		request.Header.Set("Mcp-Name", tool)
+	}
 	if credential != "" {
 		request.Header.Set(credentialHeader, credential)
 	}
 	before := d.docs.count()
 	response, err := d.http.Do(request)
 	if err != nil {
-		return 0, "", false, err
+		return toolCall{}, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, maxResponse))
 	if err != nil {
-		return response.StatusCode, "", false, err
+		return toolCall{status: response.StatusCode}, err
 	}
-	return response.StatusCode, toolText(raw), d.docs.count() > before, nil
+	call := toolCall{status: response.StatusCode, raw: lastEvent(raw), executed: d.docs.count() > before}
+	_ = json.Unmarshal([]byte(call.raw), &call.response)
+	return call, nil
 }
 
-// toolText は JSON-RPC の応答か SSE のイベントから、ツールの結果の文章を取り出す。
-func toolText(raw []byte) string {
+// lastEvent は JSON の本文か SSE の最後の data を返す。
+func lastEvent(raw []byte) string {
 	text := strings.TrimSpace(string(raw))
 	for line := range strings.SplitSeq(text, "\n") {
 		if data, ok := strings.CutPrefix(strings.TrimSpace(line), "data:"); ok {
 			text = strings.TrimSpace(data)
 		}
 	}
-	var message struct {
-		Result struct {
-			StructuredContent documentOutput `json:"structuredContent"`
-			IsError           bool           `json:"isError"`
-			Content           []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-		} `json:"result"`
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal([]byte(text), &message); err != nil {
-		return text
-	}
+	return text
+}
+
+// text はツールの結果か拒否の文章を返す。
+func (c toolCall) text() string {
+	message := c.response
 	if message.Error.Message != "" {
 		return message.Error.Message
 	}
@@ -342,20 +373,53 @@ func toolText(raw []byte) string {
 	if message.Result.IsError && len(message.Result.Content) > 0 {
 		return message.Result.Content[0].Text
 	}
-	return strings.TrimSpace(message.Result.StructuredContent.Title + " " + message.Result.StructuredContent.Body)
+	if text := strings.TrimSpace(message.Result.StructuredContent.Title + " " + message.Result.StructuredContent.Body); text != "" {
+		return text
+	}
+	return c.raw
+}
+
+// refusal はゲートウェイの拒否の意味を、Agent が受け取った値から説明する。拒否の理由は応答に含まれない。
+func (c toolCall) refusal() string {
+	switch {
+	case c.status == http.StatusForbidden && len(c.response.Error.Data.AuthorizationRemediation) > 0:
+		return "ゲートウェイが止めました。この操作には人の承認が必要で、応答に承認を求める明細が付いています。文書サーバーには要求が届いていません。"
+	case c.response.Error.Code == -32004:
+		return "ゲートウェイが止めました。この承認はすでに一度使われています。文書サーバーには要求が届いていません。"
+	default:
+		return "ゲートウェイが止めました。文書サーバーには要求が届いていません。理由は Agent に返らず、管理者が IdMagic のアクセス判定の記録で確かめます。"
+	}
+}
+
+// remediationDetails は拒否に付いた承認の明細を返す。明細がなければ nil を返す。
+func (c toolCall) remediationDetails() json.RawMessage {
+	var remediation struct {
+		AuthorizationDetails json.RawMessage `json:"authorization_details"`
+	}
+	if err := json.Unmarshal(c.response.Error.Data.AuthorizationRemediation, &remediation); err != nil || len(remediation.AuthorizationDetails) == 0 {
+		return nil
+	}
+	return remediation.AuthorizationDetails
 }
 
 func (d *demo) toolStep(ctx context.Context, title, target, header, credential, tool string, arguments map[string]string, specs []string) step {
-	status, text, executed, err := d.callTool(ctx, target, header, credential, tool, arguments)
-	result := step{Title: title, Specs: specs, Executed: executed, Detail: text, Evidence: fmt.Sprintf("HTTP %d / 文書サーバーでの実行: %s", status, yesNo(executed))}
+	call, err := d.mcpRequest(ctx, target, header, credential, tool, arguments)
+	return callStep(title, specs, call, err)
+}
+
+func callStep(title string, specs []string, call toolCall, err error) step {
+	result := step{Title: title, Specs: specs, Executed: call.executed, Detail: call.text(), Evidence: fmt.Sprintf("HTTP %d / 文書サーバーでの実行: %s", call.status, yesNo(call.executed))}
+	if call.response.Error.Code != 0 {
+		result.Evidence += fmt.Sprintf(" / JSON-RPC %d %s", call.response.Error.Code, call.response.Error.Message)
+	}
 	switch {
 	case err != nil:
 		result.Outcome, result.Detail = "denied", err.Error()
-	case status == http.StatusOK && executed:
+	case call.status == http.StatusOK && call.executed:
 		result.Outcome = "allowed"
 	default:
 		result.Outcome = "denied"
-		result.Detail = "ゲートウェイが止めました。文書サーバーには要求が届いていません。"
+		result.Detail = call.refusal()
 	}
 	return result
 }
@@ -415,10 +479,48 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 		}
 		request := governedRequests[scenario]
 		return append(steps, d.toolStep(ctx, request.title, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments, gatewaySpecs)), nil
+	case "list-tools":
+		if !d.connected() {
+			return nil, errors.New("先に「接続」の手順で接続してください。")
+		}
+		token, steps := d.currentToken(ctx)
+		if token == "" {
+			return steps, nil
+		}
+		return append(steps, d.listToolsStep(ctx, token)), nil
 	case "after-stop":
 		return d.runAfterStop(ctx)
 	}
 	return nil, fmt.Errorf("未知のシナリオです: %s", scenario)
+}
+
+// listToolsStep は、Agent がゲートウェイから受け取るツールの一覧を示す。一覧は現在の割当で絞られる (REQ-MCPGATEWAY-015)。
+func (d *demo) listToolsStep(ctx context.Context, token string) step {
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, "", nil)
+	result := step{
+		Title: "ゲートウェイにツールの一覧を求める", Specs: []string{"MCP tools/list", "Model Context Protocol 2026-07-28"},
+		Evidence: fmt.Sprintf("HTTP %d", call.status),
+	}
+	if err != nil {
+		result.Outcome, result.Detail = "denied", err.Error()
+		return result
+	}
+	if call.status != http.StatusOK {
+		result.Outcome = "denied"
+		result.Detail = "一覧を受け取れません。使えるツールが一つも割り当てられていないと、接続の準備から拒否されます。"
+		return result
+	}
+	names := make([]string, 0, len(call.response.Result.Tools))
+	for _, tool := range call.response.Result.Tools {
+		names = append(names, tool.Name)
+	}
+	result.Outcome = "info"
+	result.Detail = "見えるツール: " + strings.Join(names, "、")
+	if len(names) == 0 {
+		result.Detail = "見えるツールはありません。"
+	}
+	result.Tools = names
+	return result
 }
 
 func (d *demo) runUnmanaged(ctx context.Context) []step {
@@ -462,24 +564,42 @@ func (d *demo) connected() bool {
 	return d.gateway != nil
 }
 
+// approvalRequest は承認の場面で Agent が実行したい一回の操作である。所有者が承認するのはこの組だけである。
+var approvalRequest = governedRequests["delete"]
+
+var approvalSpecs = []string{"OpenID Connect CIBA", "Rich Authorization Requests (RFC 9396)", "承認した操作の一回の実行"}
+
+// startApproval は、Agent が削除を呼び、承認が必要と分かったら、応答の明細のまま所有者へ CIBA で依頼する。
+// 主体が Agent のトークンはゲートウェイが承認を起票しないので、Agent が自分で依頼する (REQ-OAUTH2-065、REQ-OAUTH2-093)。
 func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	if !d.connected() {
 		return nil, errors.New("先に「接続」の手順で接続してください。")
 	}
-	clientID, form := d.clientCredentials()
-	specs := []string{"OpenID Connect CIBA"}
-	refused := step{Title: "承認なしでトークンを要求", Specs: []string{"監督下の Agent の発行制限"}}
-	status, result, err := d.authenticated(ctx, clientID, "token", form)
+	token, steps := d.currentToken(ctx)
+	if token == "" {
+		return map[string]any{"steps": steps}, nil
+	}
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, approvalRequest.tool, approvalRequest.arguments)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("ゲートウェイを呼べません: %w", err)
 	}
-	if status == http.StatusOK {
-		return nil, errors.New("この Agent はまだ自律の区分です。IdMagic の画面で「監督下」へ変えてください。")
+	steps = append(steps, callStep(approvalRequest.title, gatewaySpecs, call, nil))
+	if call.executed {
+		return map[string]any{"steps": steps}, nil
 	}
-	refused.Outcome = "denied"
-	refused.Detail = fmt.Sprintf("IdMagic は拒否しました（%v）。", result["error"])
-	status, result, err = d.authenticated(ctx, clientID, "bc-authorize", url.Values{
-		"scope": {"openid profile"}, "login_hint": {"alice"}, "binding_message": {"就業規則の更新を承認してください"},
+	details := call.remediationDetails()
+	if details == nil {
+		return map[string]any{"steps": append(steps, step{
+			Title: "承認を依頼できません", Outcome: "denied", Specs: approvalSpecs,
+			Detail: "応答に承認を求める明細がありません。「文書の削除」に人の承認と認可詳細の種類を設定し、Agent に削除を割り当てたか確かめてください。",
+		})}, nil
+	}
+	d.mu.Lock()
+	clientID, approver := d.clientID, d.approver
+	d.mu.Unlock()
+	status, result, err := d.authenticated(ctx, clientID, "bc-authorize", url.Values{
+		"scope": {"openid mcp"}, "login_hint": {approver}, "binding_message": {"就業規則の削除を承認してください"},
+		"authorization_details": {string(details)},
 	})
 	if err != nil {
 		return nil, err
@@ -492,14 +612,15 @@ func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	d.authReqID = authReqID
 	d.mu.Unlock()
 	return map[string]any{
-		"steps": []step{refused, {
-			Title: "所有者 alice に帯域外で承認を依頼", Outcome: "info", Specs: specs,
-			Detail: "承認の画面で alice が判断するまで、エージェントは待ちます。",
-		}},
+		"steps": append(steps, step{
+			Title: "応答の明細のまま、所有者 " + approver + " に承認を依頼", Outcome: "info", Specs: approvalSpecs,
+			Detail: "承認の画面には、依頼した Agent、削除する文書、「取り消せない変更」の影響が出ます。判断が済むまで Agent は待ちます。",
+		}),
 		"interval": result["interval"],
 	}, nil
 }
 
+// pollApproval は承認を待ち、承認のトークンで同じ操作を一回だけ実行し、同じ要求の再送が拒否されることを示す。
 func (d *demo) pollApproval(ctx context.Context) (map[string]any, error) {
 	d.mu.Lock()
 	clientID, authReqID := d.clientID, d.authReqID
@@ -519,15 +640,22 @@ func (d *demo) pollApproval(ctx context.Context) (map[string]any, error) {
 	d.mu.Lock()
 	d.authReqID = ""
 	d.mu.Unlock()
-	done := step{Title: "承認の結果を受け取る", Specs: []string{"OpenID Connect CIBA"}}
-	if status == http.StatusOK {
-		done.Outcome = "allowed"
-		done.Detail = "alice の承認を経てトークンが発行されました。"
-	} else {
-		done.Outcome = "denied"
-		done.Detail = fmt.Sprintf("トークンは発行されませんでした（%v）。", result["error"])
+	approved, _ := result["access_token"].(string)
+	if status != http.StatusOK || approved == "" {
+		return map[string]any{"pending": false, "steps": []step{{
+			Title: "承認の結果を受け取る", Outcome: "denied", Specs: approvalSpecs,
+			Detail: fmt.Sprintf("承認されませんでした（%v）。削除は実行されません。", result["error"]),
+		}}}, nil
 	}
-	return map[string]any{"pending": false, "steps": []step{done}}, nil
+	// 文書を元に戻してから終えるので、続く場面も同じ文書で試せる。
+	defer d.docs.restore()
+	steps := []step{{Title: "承認の結果を受け取る", Outcome: "allowed", Specs: approvalSpecs, Detail: "この一回の削除だけに使える承認のトークンを受け取りました。"}}
+	executed := d.toolStep(ctx, "承認した"+approvalRequest.title, d.gatewayURL, "Authorization", "Bearer "+approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
+	if executed.Executed {
+		executed.Detail = "ゲートウェイが一回だけ転送し、文書サーバーで削除されました。デモの文書は場面の後に元へ戻します。"
+	}
+	replayed := d.toolStep(ctx, "同じ要求をもう一度送る", d.gatewayURL, "Authorization", "Bearer "+approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
+	return map[string]any{"pending": false, "steps": append(steps, executed, replayed)}, nil
 }
 
 type connectInput struct {
@@ -729,7 +857,7 @@ func newDemo(realm, workDir string, key *rsa.PrivateKey, upstreamURL, gatewayURL
 	return &demo{
 		realm: strings.TrimRight(realm, "/"), resource: gatewayResource, key: key, workDir: workDir,
 		docs: newDocuments(), upstreamURL: upstreamURL, gatewayURL: gatewayURL,
-		proxyURL: proxyURL, caFile: caFile, http: &http.Client{Timeout: 15 * time.Second},
+		proxyURL: proxyURL, caFile: caFile, http: &http.Client{Timeout: 15 * time.Second}, approver: "alice",
 	}
 }
 

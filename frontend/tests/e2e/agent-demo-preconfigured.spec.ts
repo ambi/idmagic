@@ -22,19 +22,24 @@ const demoOrigin = 'http://127.0.0.1:5187'
 // ほかのデモの例と同じテナントへ登録するため、接続先の URI を分ける。
 const resource = 'https://docs-mcp-preconfigured.agent-demo.example/'
 
-type Step = { title: string; outcome: string; executed: boolean }
+type Step = { title: string; outcome: string; executed: boolean; tools?: string[] }
 
-async function last(scenario: string): Promise<Step | undefined> {
-  const response = await fetch(`${demoOrigin}/api/run`, {
+async function post(path: string, body: unknown = {}): Promise<unknown> {
+  const response = await fetch(`${demoOrigin}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ scenario }),
+    body: JSON.stringify(body),
   })
-  expect(response.status).toBe(200)
-  return ((await response.json()) as { steps: Step[] }).steps.at(-1)
+  const result = await response.json()
+  expect(response.status, JSON.stringify(result)).toBe(200)
+  return result
 }
 
-//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-AUTHORIZATION-017, REQ-OAUTH2-083: 管理者のログインだけで設定済みの開始点を作り、作ったものと出所を示し、文書ごとに絞ると未指定の文書を止める。
+async function last(scenario: string): Promise<Step | undefined> {
+  return ((await post('/api/run', { scenario })) as { steps: Step[] }).steps.at(-1)
+}
+
+//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-AUTHORIZATION-017, REQ-OAUTH2-083, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、文書ごとに絞ると未指定の文書を止め、一覧を割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
 test('administrator starts the agent demo preconfigured and narrows it to one document', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-preconfigured-${process.pid}`)
@@ -95,6 +100,8 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     }
     expect(await view.evaluate(`document.querySelector('#admin-password').value`)).toBe('')
 
+    // ゲートウェイの tools/list は、割り当てた閲覧だけを返す。
+    expect((await last('list-tools'))?.tools).toEqual(['read_document'])
     expect(await last('read-public')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('read-secret')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
@@ -156,6 +163,64 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
 
     expect(await last('read-public')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('read-secret')).toMatchObject({ outcome: 'denied', executed: false })
+
+    // 削除に人の承認を求める。明細の種類は設定済みの開始点が「取り消せない変更」の影響で作った。
+    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/${serverID}/edit`)
+    await waitForPage(view, 'admin-mcp-resource-server-edit')
+    const deleteRow = Number(
+      await view.evaluate(
+        `[...document.querySelectorAll('[id^="tool-name-"]')].findIndex((node) => node.value === 'delete_document')`,
+      ),
+    )
+    await view.evaluate(`document.querySelector('#rule-approval-${deleteRow}').click()`)
+    await setInputValue(view, `#rule-detail-type-${deleteRow}`, 'document_deletion')
+    await clickButtonByText(view, 'Update')
+    await waitForPage(view, 'admin-mcp-resource-servers')
+
+    // Agent に削除を割り当てると、トークンを取り直さずに一覧へ削除が加わる。
+    await view.navigate(agentResourcesURL)
+    await waitForPage(view, 'admin-agent-resources')
+    await clickLinkByText(view, 'Edit MCP resource servers and operations')
+    await waitForPage(view, 'admin-agent-resources-edit')
+    await setSelectValue(view, '#resource-connection', serverID)
+    await view.evaluate(
+      `[...document.querySelectorAll('label')].find(node=>node.querySelector('.font-medium')?.textContent==='文書の削除')?.querySelector('input[type=checkbox]')?.click()`,
+    )
+    await clickButtonByText(view, 'Save')
+    await waitForPage(view, 'admin-agent-detail')
+    expect((await last('list-tools'))?.tools).toEqual(['delete_document', 'read_document'])
+
+    // 割り当てても、承認のない削除は文書サーバーへ届かない。
+    expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
+
+    // Agent は拒否の明細のまま所有者へ依頼し、所有者は承認画面で影響を見て承認する。
+    const started = (await post('/api/approval/start')) as { steps: Step[]; interval: number }
+    expect(started.steps.at(-2)).toMatchObject({ outcome: 'denied', executed: false })
+    expect(started.steps.at(-1)).toMatchObject({ outcome: 'info' })
+    await view.navigate(`${uiOrigin}/realms/default/account/approvals`)
+    await waitForText(view, 'Approve')
+    expect(String(await view.evaluate(`document.body.innerText`))).toContain('Irreversible changes')
+    await clickButtonByText(view, 'Approve')
+    await waitForText(view, 'Approved the request')
+
+    // 承認した削除は一度だけ届き、同じ要求の再送は文書サーバーへ届かない。
+    let decided: { pending: boolean; steps: Step[] } = { pending: true, steps: [] }
+    for (let attempt = 0; attempt < 10 && decided.pending; attempt++) {
+      await Bun.sleep((started.interval + 1) * 1000)
+      decided = (await post('/api/approval/poll')) as { pending: boolean; steps: Step[] }
+    }
+    expect(decided.steps.map(({ outcome, executed }) => ({ outcome, executed }))).toEqual([
+      { outcome: 'allowed', executed: false },
+      { outcome: 'allowed', executed: true },
+      { outcome: 'denied', executed: false },
+    ])
+
+    // Agent の詳細から、この Agent の判定だけに絞った監査の検索へ移る。
+    await view.navigate(agentResourcesURL.replace(/\/resources$/, ''))
+    await waitForPage(view, 'admin-agent-detail')
+    await clickLinkByText(view, 'Access decision records')
+    await waitForPage(view, 'admin-audit-events')
+    await waitForText(view, 'ResourceAccessEvaluated')
   } finally {
     await view.close?.()
     demo.kill()

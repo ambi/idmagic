@@ -33,6 +33,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       '2025 版、legacy SSE、prompts、resources、MCP Apps には対応していません。任意のデスクトップクライアントでの接続を保証するものではありません。',
     connectionCredentials:
       '評価用クライアントの資格情報は MCP クライアントへ配らないでください。URL の配布だけでは実行権限は付与されません。',
+    selfHostedConnectionURL:
+      'Gateway をこの URL で公開します。MCP クライアントは、この URL を接続先と認可の resource の両方に使います。',
+    selfHostedConnectionModes:
+      'MCP 2026-07-28 の stateless HTTP に対応したクライアントを使います。tools/list を現在の割当で絞ることと、URL の elicitation を宣言したクライアントを人の承認へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
+    selfHostedConnectionPublish: '編集画面でツールを公開し、Agent と本人に利用を割り当てます。',
     publicKey: 'Gateway の専用公開鍵（JWK）',
     exchangeBypassHelp:
       '上流では、この公開鍵のサムプリント（JKT）に束縛したトークンだけを受け付けてください。',
@@ -251,6 +256,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       '2025 versions, legacy SSE, prompts, resources, and MCP Apps are not supported. Connectivity with arbitrary desktop clients is not guaranteed.',
     connectionCredentials:
       'Do not distribute the evaluator client credentials to MCP clients. Sharing the URL does not grant execution permissions.',
+    selfHostedConnectionURL:
+      'Publish your gateway at this URL. MCP clients use it as both the endpoint and the authorization resource.',
+    selfHostedConnectionModes:
+      'Use a client supporting MCP 2026-07-28 stateless HTTP. Only in proxy mode does the gateway narrow tools/list to current assignments and lead clients that declare URL elicitation to human approval. Neither works in envoy_ext_authz mode.',
+    selfHostedConnectionPublish:
+      'Publish the tools on the edit page, then assign access to the agent and the user.',
     publicKey: 'Dedicated gateway public key (JWK)',
     exchangeBypassHelp:
       'Configure the upstream to accept only tokens bound to this public key’s thumbprint (JKT).',

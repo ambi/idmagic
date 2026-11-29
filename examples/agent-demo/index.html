@@ -65,8 +65,9 @@ a{color:var(--accent)}
   <div id="unmanaged-out"></div>
 </div>
 
-<h2>2. 設定：管理画面だけで統制する</h2>
+<h2>2. 準備：管理画面だけで統制する</h2>
 <p>統制の効果だけを見るなら「設定済みで始める」、設定の手間を確かめるなら「自分で設定する」を選びます。どちらも同じ管理 API と管理画面の操作で、同じ設定を作ります。</p>
+<p class="note">実運用で MCP クライアントへ配る接続 URL と対応条件は、IdMagic の「MCP リソースサーバー」の一覧で接続先を選ぶと、詳細の「接続の準備と配布」に出ます。評価用のクライアントの資格情報は配りません。<a id="servers-link" target="_blank" rel="noreferrer">MCP リソースサーバーの一覧を開く</a></p>
 <div class="compare">
   <div class="panel">
     <h3>設定済みで始める</h3>
@@ -88,7 +89,15 @@ a{color:var(--accent)}
 <div class="progress" id="progress"></div>
 <div id="setup"></div>
 
-<h2>3. これから：同じ依頼を、もう一度</h2>
+<h2>3. Agent に見えるツール：割り当てたものだけが見える</h2>
+<p>Agent は実在の MCP クライアントと同じく、最初にゲートウェイへ <code>tools/list</code> を送ります。ゲートウェイは IdMagic に現在の割当を問い合わせ、割り当てていないツールを一覧から除きます。MCP サーバーが持つツールでも、公開と割当がなければ Agent には見えません。</p>
+<div class="panel">
+  <div class="actions"><button data-run="list-tools" data-out="tools-out">ツールの一覧を求める</button></div>
+  <div id="tools-out"></div>
+  <p class="note">次の節で割当を足したり取り消したりしてから、もう一度押すと一覧が変わります。トークンは取り直しません。</p>
+</div>
+
+<h2>4. 実行と拒否：操作と文書ごとに止まる</h2>
 <div class="compare">
   <div class="panel">
     <h3>エージェントへの依頼</h3>
@@ -105,27 +114,52 @@ a{color:var(--accent)}
     <p class="note">トークンを取り直さなくても、判定は要求ごとに行われます。</p>
     <p id="grant-help">給与テーブルへのアクセス権を追加して、左の「給与テーブルを読む」をもう一度押します。付与を取り消せば、また拒否に戻ります。エージェントは名前で選べます。</p>
     <p><a id="tuples-link" target="_blank" rel="noreferrer">エージェントの一覧を開く</a></p>
+    <p class="note">ゲートウェイは拒否の理由を Agent に返しません。権限を探らせないためです。管理者はエージェントの詳細の「アクセス判定の記録」で理由を読み、「権限の材料」の不足の案内から直す画面へ移ります。</p>
   </div>
 </div>
 
-<h2>4. 緊急時：画面の 1 操作で止める</h2>
+<h2>5. 一回の操作の承認：承認した削除だけが一度通る</h2>
+<p>削除は元に戻せないので、人の承認を求めます。この Agent は自分の ID で動くので、ゲートウェイは承認を自動で起票せず、承認を求める明細を付けて拒否します。Agent はその明細のまま、所有者へ CIBA で承認を依頼します。承認を経たトークンでも、同じ文書と引数の削除が一度通るだけです。</p>
 <div class="compare">
   <div class="panel">
-    <h3>暴走したエージェントを止める</h3>
-    <p>エージェントの詳細で「無効化」を選んでから実行します。手元の有効期限内のトークンも、新しい発行も止まります。「緊急停止」は取り消せないので最後に試します。</p>
-    <div class="actions"><button data-run="after-stop" data-out="stop-out">依頼を再実行</button></div>
-    <div id="stop-out"></div>
+    <h3>管理画面で設定する</h3>
+    <ol>
+      <li>「MCP リソースサーバー」の「社内文書 MCP」を編集し、「文書の削除」で人の承認を求め、認可詳細の種類に <code>document_deletion</code> を入力して更新します。</li>
+      <li>エージェントの「利用する MCP リソースサーバー」で「文書の削除」を割り当てます。</li>
+    </ol>
+    <p class="note">承認者にも削除の割当が要ります。承認は割当の不足を上書きしないためです。利用者へ操作を割り当てる画面はまだないため、承認者の割当は「設定済みで始める」が管理 API で作ります。この場面は設定済みで始めた場合に試せます。</p>
   </div>
   <div class="panel">
-    <h3>重要な操作は人が承認する</h3>
-    <p>このデモでは、再度有効にして種別を「監督下」へ変え、承認なしのトークン発行を止めてから依頼します。自律のエージェントも製品の機能として承認を依頼できます。ここでは承認後のトークン発行までを示し、削除一回への承認拘束は実演しません。</p>
-    <div class="actions"><button id="approval">承認を依頼</button></div>
-    <p><a id="approvals-link" target="_blank" rel="noreferrer">alice の承認画面を開く</a></p>
+    <h3>Agent が削除を依頼する</h3>
+    <div class="actions"><button id="approval">就業規則の削除を依頼</button></div>
+    <p><a id="approvals-link" target="_blank" rel="noreferrer">承認画面を開く</a>（所有者としてログインし、影響を確かめて承認します）</p>
     <div id="approval-out"></div>
   </div>
 </div>
 
-<h2>5. 何が使われているか</h2>
+<h2>6. 緊急時：画面の 1 操作で止める</h2>
+<div class="panel">
+  <p>エージェントの詳細で「無効化」を選んでから実行します。手元の有効期限内のトークンも、新しい発行も止まります。「有効化」で戻すと、新しいトークンで再び読めます。「緊急停止」は取り消せないので最後に試します。</p>
+  <div class="actions"><button data-run="after-stop" data-out="stop-out">依頼を再実行</button></div>
+  <div id="stop-out"></div>
+</div>
+
+<h2>7. 記録：誰が何をして、なぜ止まったか</h2>
+<p>エージェントの詳細の「アクセス判定の記録」を押すと、この Agent のツール呼び出しの判定（<code>ResourceAccessEvaluated</code>）だけに絞った監査イベントの検索が開きます。各行の時刻、結果、理由で、許可、割当の不足、承認の要求、承認の再利用を見分けます。</p>
+<p>「権限の材料」は、接続先ごとの登録、割当、トークンの上限、一覧の取得の確認項目と、不足を直す画面へのリンクを示します。所有者、資格情報、最終発行の時刻は「エージェント」→「棚卸し」で確かめます。</p>
+<p class="note">いまの記録は判定ごとの結果と理由を持ちますが、ツール名と接続先では検索できません。接続先の画面から辿る導線もまだありません。</p>
+<div class="tablewrap"><table>
+<thead><tr><th>確かめること</th><th>イベントの例</th></tr></thead>
+<tbody>
+<tr><td>ID と資格情報の対応</td><td><code>AgentRegistered</code>、<code>AgentCredentialBound</code></td></tr>
+<tr><td>トークンの発行</td><td><code>AccessTokenIssued</code></td></tr>
+<tr><td>ツール呼び出しの判定</td><td><code>ResourceAccessEvaluated</code></td></tr>
+<tr><td>人による承認</td><td><code>BackchannelAuthRequested</code>、<code>BackchannelAuthApproved</code></td></tr>
+<tr><td>停止と再開</td><td><code>AgentDisabled</code>、<code>AgentEnabled</code>、<code>AgentKilled</code></td></tr>
+</tbody>
+</table></div>
+
+<h2>何が使われているか</h2>
 <div class="tablewrap"><table>
 <thead><tr><th>場面</th><th>技術と仕様</th><th>解決すること</th></tr></thead>
 <tbody>
@@ -133,23 +167,11 @@ a{color:var(--accent)}
 <tr><td>認証</td><td>private_key_jwt (RFC 7523)、Client Credentials (RFC 6749)</td><td>漏えいし得る共有シークレットをなくし、鍵は手元から出さない</td></tr>
 <tr><td>宛先の限定</td><td>Resource Indicators (RFC 8707)、Protected Resource Metadata (RFC 9728)</td><td>文書サーバー宛のトークンを他のサーバーで使わせない</td></tr>
 <tr><td>実行前の認可</td><td>MCP 2026-07-28、MCP ゲートウェイ、ReBAC</td><td>MCP サーバーを改修せず、文書ごと、呼び出しごとに判定する</td></tr>
-<tr><td>人の承認</td><td>OpenID Connect CIBA</td><td>その場にいない責任者に帯域外で判断してもらう</td></tr>
+<tr><td>一覧の絞り込み</td><td>MCP tools/list、MCP ゲートウェイ</td><td>使わせないツールを Agent に見せない</td></tr>
+<tr><td>操作の承認</td><td>OpenID Connect CIBA、Rich Authorization Requests (RFC 9396)</td><td>その場にいない責任者が、一回の操作の対象と影響を見て判断する</td></tr>
 <tr><td>停止と記録</td><td>発行済みトークンの即時失効、監査イベント</td><td>有効期限を待たずに止め、後から追跡する</td></tr>
 </tbody>
 </table></div>
-<p class="note">設定の履歴は IdMagic の「監査イベント」、棚卸しは「エージェント」→「棚卸し」で確認できます。</p>
-
-<h2>6. Okta 風と Ping 風で同じ要求をどう設定するか</h2>
-<p>ここは公式資料に基づく設定方式の概念比較です。このページの実行先は IdMagic だけで、Okta や Ping へは接続していません。操作数と所要時間の優位は未計測です。</p>
-<div class="tablewrap"><table>
-<thead><tr><th>方式</th><th>開発者の初期設定</th><th>日常の権限管理</th><th>比較に残る確認</th></tr></thead>
-<tbody>
-<tr><td><a href="https://help.okta.com/OIE/en-us/content/topics/ai-agents/ai-agent-mcp-server.htm" target="_blank" rel="noreferrer">Okta Agent Gateway 風</a></td><td>MCP を登録し、認可情報とツールを発見して公開するツールを選ぶ</td><td>接続と公開ツールを管理する</td><td>文書単位の判定と操作ごとの承認を満たす追加構成を実証する。Auth0 AI と FGA は別構成として数える</td></tr>
-<tr><td><a href="https://docs.pingidentity.com/pingone/ai_agents/p1_managing_ai_agents.html" target="_blank" rel="noreferrer">Ping Identity for AI 風</a></td><td>Agent と接続先、委任、PingGateway の MCP 保護を設定する</td><td>接続先のスコープと Agent の割当を管理する</td><td>文書単位の判定と CIBA の操作承認を MCP へ接続して実証する。定期同意と操作承認を区別する</td></tr>
-<tr><td>今回の IdMagic：通常の管理</td><td>接続先と公開するツールを登録する</td><td>Agent の「利用する接続先」で接続先と操作を選ぶ。モデルと対象 ID の入力は不要</td><td>ツール単位の制御であり、文書ごとの制御を代替しない。認証上限と実行時の対象権限も適用する</td></tr>
-<tr><td>IdMagic：文書別の詳細設定</td><td>文書のモデルと対象への対応を定義する</td><td>指定した文書へアクセス権を付与する</td><td>対象カタログのない文書 ID は入力が残る。通常の接続許可と同じ費用として比べない</td></tr>
-</tbody></table></div>
-<p class="note">初期構築と日常管理を分け、同じ文書の閲覧、拒否、取消、承認、停止、原因特定を比べます。必要な制御を省いて簡単にした案は採用せず、同条件で IdMagic が複雑ならモデルと画面を見直します。</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id)
@@ -239,6 +261,7 @@ async function init() {
   const state = await (await fetch('/api/state')).json()
   $('tuples-link').href = `${state.console}/admin/agents`
   $('approvals-link').href = `${state.console}/account/approvals`
+  $('servers-link').href = `${state.console}/admin/mcp-resource-servers`
   // fields は [入力欄, 値, 出所]。keep はデモへ写す値である。
   const steps = [
     { title: '接続先', path: '/admin/mcp-resource-servers/new',
@@ -252,7 +275,7 @@ async function init() {
       todo: '「社内文書 MCP」の「編集」を開き、「Gateway から報告されたツール」の三つの「公開する」を押して「更新」を押します。名前と表示名は報告から入ります。',
       fields: [['公開するツール', 'read_document、write_document、delete_document', 'prev']] },
     { title: 'エージェント', path: '/admin/agents/new',
-      why: 'エージェントの登録、秘密鍵の署名による認証、使わせる操作を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。まず閲覧だけを許可し、更新と削除は第 3 節で一つずつ追加します。',
+      why: 'エージェントの登録、秘密鍵の署名による認証、使わせる操作を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。まず閲覧だけを許可し、更新と削除は第 4 節で一つずつ追加します。',
       todo: '名前と公開鍵を入れ、「利用する接続先と操作」で「文書の閲覧」だけを選んで「登録」を押します。結果に出るクライアント ID を下へ写します。エージェントの ID は写しません。',
       fields: [['エージェント名', '社内文書アシスタント', 'you'], ['公開鍵', state.public_key, 'demo'], ['許可する操作', '社内文書 MCP の「文書の閲覧」', 'you']],
       keep: [['agent-client', 'クライアント ID']] },
@@ -376,7 +399,7 @@ async function init() {
     $('setup').append(card)
   })
   show(0)
-  $('grant-help').textContent = '「エージェント」の詳細で「利用する接続先」を開き、「文書の作成・更新」を追加して「就業規則を更新する」を押します。トークンを取り直さなくても更新は実行されますが、割り当てていない削除は拒否されます。続けて「文書の削除」を追加すると削除できます。給与テーブルを止めるには「文書ごとに絞る」を行います。割当を取り消せば、手元のトークンでも次の依頼から拒否されます。'
+  $('grant-help').textContent = '「エージェント」の詳細で「利用する MCP リソースサーバー」を開き、「文書の作成・更新」を追加して「就業規則を更新する」を押します。第 3 節の一覧にも更新のツールが加わります。トークンを取り直さなくても更新は実行されますが、割り当てていない削除は拒否されます。続けて「文書の削除」を追加すると削除できます。給与テーブルを止めるには「文書ごとに絞る」を行います。割当を取り消せば、手元のトークンでも次の依頼から拒否されます。'
   $('preconfigure').onclick = async () => {
     const button = $('preconfigure')
     const target = $('prepared-out')
@@ -416,11 +439,15 @@ async function init() {
     try {
       const started = await post('/api/approval/start')
       renderSteps(target, started.steps)
-      const wait = ((started.interval ?? 5) + 1) * 1000
+      // 依頼まで進まなかったとき（承認が要らない、または設定が足りない）は待たない。
+      if (started.interval === undefined) return
+      const wait = (started.interval + 1) * 1000
       const poll = async () => {
-        const result = await post('/api/approval/poll')
-        if (result.pending) { setTimeout(poll, wait); return }
-        renderSteps(target, result.steps, true)
+        try {
+          const result = await post('/api/approval/poll')
+          if (result.pending) { setTimeout(poll, wait); return }
+          renderSteps(target, result.steps, true)
+        } catch (error) { renderError(target, error) }
       }
       setTimeout(poll, wait)
     } catch (error) { renderError(target, error) }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,7 +50,7 @@ func TestUnmanagedRunExecutesEveryRequestAndRestoresDocuments(t *testing.T) {
 
 func TestGovernedScenariosRequireConnection(t *testing.T) {
 	d := newTestDemo(t)
-	for _, scenario := range []string{"read-public", "read-secret", "delete", "after-stop"} {
+	for _, scenario := range []string{"list-tools", "read-public", "read-secret", "delete", "after-stop"} {
 		if _, err := d.run(context.Background(), scenario); err == nil {
 			t.Fatalf("%s ran before connecting", scenario)
 		}
@@ -84,19 +85,19 @@ func TestActionsRejectNonJSONSubmissions(t *testing.T) {
 func TestWriteDocumentCreatesUpdatesAndRecreatesBodies(t *testing.T) {
 	d := newTestDemo(t)
 	ctx := context.Background()
-	call := func(tool string, arguments map[string]string) (int, string, bool) {
+	call := func(tool string, arguments map[string]string) (string, bool) {
 		t.Helper()
-		status, text, executed, err := d.callTool(ctx, d.upstreamURL, "X-Api-Key", "key", tool, arguments)
+		result, err := d.mcpRequest(ctx, d.upstreamURL, "X-Api-Key", "key", tool, arguments)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return status, text, executed
+		return result.text(), result.executed
 	}
 	updated := map[string]string{"document_id": publicDocument, "title": "就業規則 2026 年版", "body": "勤務時間は 10:00 から 18:30 です。"}
-	if _, text, executed := call("write_document", updated); !executed || !strings.Contains(text, "10:00") {
+	if text, executed := call("write_document", updated); !executed || !strings.Contains(text, "10:00") {
 		t.Fatalf("write text=%q executed=%v", text, executed)
 	}
-	if _, text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "10:00") {
+	if text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "10:00") {
 		t.Fatalf("read after write=%q, want the updated body", text)
 	}
 	for _, invalid := range []map[string]string{
@@ -104,24 +105,83 @@ func TestWriteDocumentCreatesUpdatesAndRecreatesBodies(t *testing.T) {
 		{"document_id": publicDocument, "title": " ", "body": "書き換え"},
 	} {
 		call("write_document", invalid)
-		if _, text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "10:00") {
+		if text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "10:00") {
 			t.Fatalf("invalid write %v changed the body: %q", invalid, text)
 		}
 	}
 	call("delete_document", map[string]string{"document_id": publicDocument})
-	if _, text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "not found") {
+	if text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "not found") {
 		t.Fatalf("read after delete=%q", text)
 	}
-	if _, text, _ := call("write_document", map[string]string{"document_id": publicDocument, "title": "就業規則", "body": ""}); !strings.Contains(text, "就業規則") {
+	if text, _ := call("write_document", map[string]string{"document_id": publicDocument, "title": "就業規則", "body": ""}); !strings.Contains(text, "就業規則") {
 		t.Fatalf("recreate with an empty body=%q", text)
 	}
 	d.docs.restore()
-	if _, text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "9:30") {
+	if text, _ := call("read_document", map[string]string{"document_id": publicDocument}); !strings.Contains(text, "9:30") {
 		t.Fatalf("restore did not return the initial body: %q", text)
 	}
 }
 
-// カタログの接続では発行スコープを省略し、文書別の接続では閲覧のスコープを明示する。承認の開始も同じ要求を使う。
+// 承認が必要と分かった Agent は、ゲートウェイの応答の明細を書き換えずに、所有者への CIBA の依頼へ渡す。
+// 明細を組み立て直すと、承認した内容と実行する引数が食い違い、承認後の実行が拒否される。
+func TestApprovalForwardsTheRemediationDetailsUnchanged(t *testing.T) {
+	details := `[{"type":"document_deletion","locations":["https://docs-mcp.agent-demo.example/"],"actions":["invoke"],"identifier":"delete_document","fields":{"document_id":"handbook"}}]`
+	var requested url.Values
+	idmagic := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/bc-authorize") {
+			requested = r.PostForm
+			_, _ = w.Write([]byte(`{"auth_req_id":"req-1","expires_in":120,"interval":1}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"access_token":"agent-token","expires_in":300}`))
+	}))
+	t.Cleanup(idmagic.Close)
+	var declared map[string]any
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var message struct {
+			Params struct {
+				Meta map[string]any `json:"_meta"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&message); err != nil {
+			t.Error(err)
+		}
+		declared, _ = message.Params.Meta["io.modelcontextprotocol/clientCapabilities"].(map[string]any)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"approval is required","data":{"authorization_remediation":{"authorization_details":` + details + `}}}}`))
+	}))
+	t.Cleanup(gateway.Close)
+	d := newTestDemo(t)
+	d.realm, d.gatewayURL = idmagic.URL, gateway.URL
+	d.clientID, d.gateway, d.catalog = "agent-client", http.NotFoundHandler(), true
+	result, err := d.startApproval(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := declared["elicitation"].(map[string]any)["url"]; !ok {
+		t.Fatalf("capabilities=%v, want URL elicitation", declared)
+	}
+	if requested.Get("authorization_details") != details || requested.Get("login_hint") != "alice" {
+		t.Fatalf("bc-authorize form=%v", requested)
+	}
+	if !strings.Contains(requested.Get("scope"), "openid") {
+		t.Fatalf("scope=%q, want openid", requested.Get("scope"))
+	}
+	steps, _ := result["steps"].([]step)
+	if len(steps) == 0 || steps[len(steps)-2].Outcome != "denied" || steps[len(steps)-2].Executed {
+		t.Fatalf("steps=%+v, want the refused deletion before the request", steps)
+	}
+	if d.docs.count() != 0 {
+		t.Fatal("the deletion reached the MCP server before approval")
+	}
+}
+
+// カタログの接続では発行スコープを省略し、文書別の接続では閲覧のスコープを明示する。
 func TestTokenRequestsOmitScopeOnlyForCatalogConnections(t *testing.T) {
 	for _, tc := range []struct {
 		catalog bool
@@ -141,14 +201,11 @@ func TestTokenRequestsOmitScopeOnlyForCatalogConnections(t *testing.T) {
 		d.realm = idmagic.URL
 		d.clientID, d.gateway, d.catalog = "agent-client", http.NotFoundHandler(), tc.catalog
 		d.issueToken(context.Background())
-		if _, err := d.startApproval(context.Background()); err == nil {
-			t.Fatal("approval started without the IdMagic endpoint")
-		}
 		idmagic.Close()
-		if len(forms) < 2 {
-			t.Fatalf("catalog=%v requests=%d, want issuance and approval", tc.catalog, len(forms))
+		if len(forms) != 1 {
+			t.Fatalf("catalog=%v requests=%d, want one issuance", tc.catalog, len(forms))
 		}
-		for _, form := range forms[:2] {
+		for _, form := range forms {
 			if form.Get("grant_type") != "client_credentials" || form.Get("resource") != gatewayResource {
 				t.Fatalf("catalog=%v form=%v", tc.catalog, form)
 			}

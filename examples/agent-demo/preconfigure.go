@@ -24,6 +24,7 @@ const (
 	adminConsoleScope    = "openid profile idmagic.admin"
 	demoConnectionName   = "社内文書 MCP"
 	demoAgentName        = "社内文書アシスタント"
+	deletionDetailType   = "document_deletion"
 	maxLoginRedirects    = 10
 )
 
@@ -286,8 +287,10 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	if err := admin.call(ctx, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"name": demoConnectionName, "access_rules": tools}, &published); err != nil {
 		return nil, nil, err
 	}
+	// 所有者はログインした管理者になり、承認の場面ではその管理者が承認者になる。
 	var agent struct {
-		ID string `json:"id"`
+		ID          string `json:"id"`
+		OwnerUserID string `json:"owner_user_id"`
 	}
 	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/agents", map[string]any{"name": demoAgentName, "kind": "autonomous"}, &agent); err != nil {
 		return nil, nil, err
@@ -308,15 +311,35 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/agents/"+agent.ID+"/credentials", map[string]string{"client_id": client.Client.ClientID}, nil); err != nil {
 		return nil, nil, err
 	}
-	readAssignment := ""
+	// Agent にはまず閲覧だけを割り当てる。承認を経た CIBA のトークンは承認者を主体とし、人の承認は割当の不足を
+	// 上書きしないので、承認者にも三つの操作を割り当てる。利用者への割当を作る画面はまだないため、Agent と同じ
+	// 管理 API の関係の書き込みを使う。
+	writes := []map[string]string{}
 	for _, rule := range published.AccessRules {
+		writes = append(writes, map[string]string{
+			"resource_type": "idmagic_mcp_operation", "resource_id": rule.Tool.AssignmentResourceID, "relation": "invoke", "subject_type": "user", "subject_id": agent.OwnerUserID,
+		})
 		if rule.Tool.Name == "read_document" {
-			readAssignment = rule.Tool.AssignmentResourceID
+			writes = append(writes, map[string]string{
+				"resource_type": "idmagic_mcp_operation", "resource_id": rule.Tool.AssignmentResourceID, "relation": "invoke", "subject_type": "agent", "subject_id": agent.ID,
+			})
 		}
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []map[string]string{{
-		"resource_type": "idmagic_mcp_operation", "resource_id": readAssignment, "relation": "invoke", "subject_type": "agent", "subject_id": agent.ID,
-	}}}, nil); err != nil {
+	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": writes}, nil); err != nil {
+		return nil, nil, err
+	}
+	// 承認の場面で削除の明細を受け付ける種類。影響の申告は承認画面に「元に戻せない」として出る (REQ-OAUTH2-098)。
+	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization-detail-types", map[string]any{
+		"type": deletionDetailType, "description": "社内文書の削除",
+		"display_template": "{identifier} で {fields.document_id} を削除する",
+		"impact":           map[string]any{"changes": "irreversible", "personal_data": false},
+		"schema": map[string]any{"rules": []map[string]any{
+			{"name": "actions", "semantics": "set", "required": true},
+			{"name": "locations", "semantics": "set", "required": true},
+			{"name": "identifier", "semantics": "exact"},
+			{"name": "document_id", "semantics": "exact", "required": true},
+		}},
+	}, nil); err != nil {
 		return nil, nil, err
 	}
 	connected, err := d.connect(ctx, connectInput{Catalog: true, AgentClientID: client.Client.ClientID})
@@ -325,6 +348,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	}
 	d.mu.Lock()
 	d.prepared = true
+	d.approver = strings.TrimSpace(username)
 	d.mu.Unlock()
 	items := []preparedItem{
 		{Item: "接続先", Value: demoConnectionName + "（" + d.resource + "）", Origin: "fixed", Why: "Agent が接続する Gateway の公開 URL。トークンの宛先になる", Path: "/admin/mcp-resource-servers"},
@@ -332,7 +356,10 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 		{Item: "公開したツール", Value: "read_document、write_document、delete_document", Origin: "reported", Why: "Gateway が報告した一覧から公開した。名前と表示名は報告の値", Path: "/admin/mcp-resource-servers/" + url.PathEscape(server.ID) + "/edit"},
 		{Item: "エージェント", Value: demoAgentName, Origin: "fixed", Why: "ログインした管理者が責任者になる", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 		{Item: "認証用クライアント", Value: client.Client.ClientID, Origin: "generated", Why: "このデモの公開鍵で認証する。秘密鍵はデモのプロセスのメモリだけにある", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/credentials"},
-		{Item: "許可した操作", Value: "文書の閲覧", Origin: "chosen", Why: "まず閲覧だけを許可した。更新と削除は第 3 節で一つずつ追加する", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/resources"},
+		{Item: "許可した操作", Value: "文書の閲覧", Origin: "chosen", Why: "まず閲覧だけを許可した。更新と削除は第 4 節で一つずつ追加する", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/resources"},
+		{Item: "承認者の操作", Value: strings.TrimSpace(username) + " に閲覧、更新、削除", Origin: "fixed", Why: "承認を経たトークンは承認者を主体にし、承認者にも操作の割当が要る。利用者へ割り当てる画面がないため、管理 API の関係の書き込みで作った"},
+		{Item: "承認の明細の種類", Value: deletionDetailType + "（元に戻せない、個人情報なし）", Origin: "fixed", Why: "第 5 節で削除に人の承認を求めるときに選ぶ。影響は承認画面に表示される", Path: "/admin/authorization-detail-types"},
+		{Item: "アクセス判定の記録", Value: "エージェントの詳細の「アクセス判定の記録」", Origin: "fixed", Why: "この Agent のツール呼び出しの判定だけを監査イベントから一覧する", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 	}
 	return items, append(steps, connected...), nil
 }

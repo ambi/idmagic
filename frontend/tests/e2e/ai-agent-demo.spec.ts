@@ -47,17 +47,6 @@ async function run(scenario: string): Promise<Step[]> {
   return body.steps
 }
 
-async function action(path: string): Promise<unknown> {
-  const response = await fetch(`${demoOrigin}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
-  })
-  const body = await response.json()
-  expect(response.status, JSON.stringify(body)).toBe(200)
-  return body
-}
-
 function fieldValue(view: Bun.WebView, label: string): Promise<string> {
   return view.evaluate(`(() => {
     const node = [...document.querySelectorAll('label')].find((item) => item.textContent?.trim() === ${JSON.stringify(label)})
@@ -243,26 +232,14 @@ test('administrator governs a real agent from the console', async () => {
     expect(stopped[1]).toMatchObject({ outcome: 'denied' })
     expect(stopped).toHaveLength(2)
 
-    // 有効に戻して監督下へ変えると、人の承認を経て初めてトークンが出る。
+    // 有効に戻すと、新しいトークンで再び読める。
     await clickElementByAriaLabel(view, 'Agent actions')
     await clickMenuItemByText(view, 'Enable')
     await waitForText(view, 'Active')
-    await clickLinkByText(view, 'Edit basic information')
-    await waitForPage(view, 'admin-agent-edit')
-    await setSelectValue(view, '#agent-editor-kind', 'supervised')
-    await clickButtonByText(view, 'Save')
-    await waitForPage(view, 'admin-agent-detail')
-    const started = (await action('/api/approval/start')) as { steps: Step[]; interval: number }
-    expect(started.steps[0]).toMatchObject({ outcome: 'denied' })
-    expect(await action('/api/approval/poll')).toMatchObject({ pending: true })
-    await view.navigate(`${uiOrigin}/realms/default/account/approvals`)
-    await waitForText(view, 'Approve')
-    await clickButtonByText(view, 'Approve')
-    await waitForText(view, 'Approved the request')
-    await Bun.sleep((started.interval + 1) * 1000)
-    const decided = (await action('/api/approval/poll')) as { pending: boolean; steps: Step[] }
-    expect(decided.pending).toBe(false)
-    expect(decided.steps[0]).toMatchObject({ outcome: 'allowed' })
+    // iat は秒単位なので、無効化の時刻と同じ秒に発行したトークンは失効の側に数えられる。次の秒まで待つ。
+    await Bun.sleep(1100)
+    const resumed = await run('after-stop')
+    expect(resumed.at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
   } finally {
     await view.close?.()
     demo.kill()

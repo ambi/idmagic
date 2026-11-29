@@ -31,7 +31,7 @@ flowchart LR
 
 | ページ | 前提にするもの | 作るもの、確かめること | 次に読む |
 | --- | --- | --- | --- |
-| [社内文書アシスタントのデモ](demo.md) | [ローカル開発の環境](../local-development.md#環境の準備) | 接続先、公開ツール、Agent、操作と対象の割当を作り、許可、拒否、停止、承認、記録を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md)、[運用](operations.md) |
+| [社内文書アシスタントのデモ](demo.md) | [ローカル開発の環境](../local-development.md#環境の準備) | 接続先、公開ツール、Agent、操作と対象の割当を作り、ツールの一覧の絞り込み、許可と拒否、一回の削除の承認、停止、記録を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md)、[運用](operations.md) |
 | [Agent の ID と認証](identity.md) | ローカル開発の環境 | Agent、認証用クライアント、ワークロードの信頼設定、Agent 自身のトークン | [委任](delegation.md)、[接続](connections.md) |
 | [利用者からの委任とトークン](delegation.md) | ID と認証の Agent と認証用クライアント | 本人の委任、代理実行のトークン、複数 Agent の `act`、ID-JAG、トークンの更新 | [接続](connections.md)、[認可と人の承認](authorization.md) |
 | [MCP と外部サービスの接続](connections.md) | Agent と認証用クライアント。本人の外部接続を使うなら委任 | MCP リソースサーバー、Gateway、公開ツール、TokenVault のコネクタと本人の接続、Envoy と業務 API の PEP | [認可と人の承認](authorization.md) |
@@ -42,7 +42,7 @@ flowchart LR
 
 | やりたいこと | 実行する主体と認証 | 進むページ |
 | --- | --- | --- |
-| 画面だけで、文書の閲覧、更新、削除の許可と停止を試す | 台本で動く自律 Agent、公開鍵認証 | [社内文書アシスタントのデモ](demo.md) |
+| 画面だけで、文書の閲覧、更新、削除の許可、一回の削除の承認、停止を試す | 台本で動く自律 Agent、公開鍵認証、CIBA の操作承認 | [社内文書アシスタントのデモ](demo.md) |
 | 夜間の集計やバッチを Agent 自身の権限で動かす | 自律 Agent、`client_credentials` | [ID と認証](identity.md#自律エージェントの公開鍵認証)、[認可](authorization.md) |
 | CI、コンテナー、SPIFFE の ID を Agent の ID に結び付ける | 外部 OIDC/JWT または JWT-SVID | [ワークロードによる認証](identity.md#ワークロードによる認証) |
 | ログインした本人の代理で操作する | 利用者と Agent、本人の委任と Token Exchange | [利用者からの委任](delegation.md#利用者の代理実行) |
@@ -81,8 +81,8 @@ flowchart LR
 | 発行の制限 | テナントのデフォルトと Agent 個別のガードレール、発行頻度、期限、リソース、明細の種類、委任の深さ、トークン有効期間、承認 | [認可と人の承認](authorization.md) |
 | 実行の認可 | 公開する MCP ツール、Agent ごとの操作と対象の割当、ReBAC、CEL 条件、回数制限、操作一回の承認 | [認可と人の承認](authorization.md) |
 | 権限の説明 | スコープ、RAR の種類、ツールに登録した変更の影響と個人情報の有無を、同意、委任、承認の前に表示 | [認可と人の承認](authorization.md#権限の影響の説明) |
-| 接続 | MCP のツール発見とカタログ報告、マネージド型 Gateway、上流への Token Exchange、TokenVault、Envoy、独自 PEP | [接続](connections.md) |
-| 運用 | 所有者が停止した Agent の停止、既発行トークンのオンライン失効、棚卸し、外部観測の照合と確認、権限資料、監査 | [停止、棚卸し、監査](operations.md) |
+| 接続 | MCP のツール発見とカタログ報告、割当による `tools/list` の絞り込み、配置方法ごとの接続 URL と対応条件の案内、マネージド型 Gateway、上流への Token Exchange、TokenVault、Envoy、独自 PEP | [接続](connections.md) |
+| 運用 | 所有者が停止した Agent の停止、既発行トークンのオンライン失効、棚卸し、外部観測の照合と確認、権限資料、Agent の詳細から辿るアクセス判定の記録、監査 | [停止、棚卸し、監査](operations.md) |
 
 ## 識別子と役割
 
@@ -146,15 +146,18 @@ Gateway を迂回して上流を直接呼べる構成では、この流れによ
 
 ## 参照した公式ドキュメント
 
-2026年11月23日に確認した次の公式資料を、機能の分類と手順の導線の参考にした。
+次の公式資料を、機能の分類、手順の導線、デモの筋書きの参考にした。
 このガイドのコマンドと期待結果は IdMagic の実装と仕様に基づく。
-以下は製品間の機能の同等性や設定作業数の比較ではない。
+以下は公式資料の本文から読んだ扱いであり、製品間の機能の同等性や設定作業数を実測した比較ではない。
 
-| 公式資料 | このガイドに取り入れた説明の組み立て |
-| --- | --- |
-| [Okta Agent Gateway](https://help.okta.com/OIE/en-us/content/topics/ai-agents/agent-gateway.htm) | MCP サーバー登録、Gateway 構成、クライアント接続、活動の確認を一続きにする |
-| [PingOne: Managing AI agents](https://docs.pingidentity.com/pingone/ai_agents/p1_managing_ai_agents.html) | Agent の登録、認証方式、利用するリソースとスコープを分けて示す |
-| [Microsoft Entra Agent ID: Key concepts](https://learn.microsoft.com/en-us/entra/agent-id/key-concepts) | ID と OAuth 識別子、管理上の役割、自律実行と利用者の代理実行を区別する |
+| 公式資料と確認日 | 資料が示す扱い | このガイドとデモへの取り入れ |
+| --- | --- | --- |
+| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)（2026-11-30） | 複数の MCP サーバーを一つのポータルに集め、ツールは接続時に取得して新しいものをデフォルトで有効にする。利用者はポータルのホームページで接続 URL を得る | IdMagic はカタログと公開を分け、割当のないツールを `tools/list` から除く。デモの第 3 節で見せる |
+| [Okta Agent Gateway](https://help.okta.com/OIE/en-us/content/topics/ai-agents/agent-gateway.htm)、[View Agent Gateway activity](https://help.okta.com/OIE/en-us/content/topics/ai-agents/agent-gateway-activity.htm)（2026-11-30） | ゲートウェイの画面に 30 日分のツール呼び出しを並べる。接続はクライアントの設定にゲートウェイの URL を足す | Agent の詳細からアクセス判定の記録へ移る導線と、接続先の詳細の接続 URL の案内 |
+| [PingOne: Managing AI agents](https://docs.pingidentity.com/pingone/ai_agents/p1_managing_ai_agents.html)（2026-11-30） | Agent を OAuth クライアントとして登録し、CIBA を含むグラントと認証方式を選ぶ | Agent の登録、認証方式、利用するリソースとスコープを分けて示す |
+| [Microsoft Entra Agent ID: Key concepts](https://learn.microsoft.com/en-us/entra/agent-id/key-concepts)（2026-11-30） | 利用者の代理で動く対話型 Agent と、自分の ID で動く自律型 Agent を区別し、所有者とスポンサーの役割を分ける | 自律型の Agent は承認者がクライアントの前にいないので、デモの承認は所有者への CIBA で行う |
+
+読んだ資料のいずれも、操作ごとに人の承認を得る手順は示していなかった。
 
 ## 仕様と検証の入口
 

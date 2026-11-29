@@ -16,7 +16,7 @@ import { useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { ManagedMcpConnectionGuide } from './ManagedMcpConnectionGuide'
+import { McpConnectionGuide } from './McpConnectionGuide'
 import {
   editURL,
   emptyForm,
@@ -231,7 +231,7 @@ export function AdminMcpResourceServerCreatePage({
               </dd>
             </dl>
           )}
-          <ManagedMcpConnectionGuide server={registered} />
+          <McpConnectionGuide server={registered} />
           <p className="mt-3 text-sm text-slate-600">
             {registered.hosting ? t.managedResultNext : t.resultNext}
           </p>

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { ManagedMcpConnectionGuide } from './ManagedMcpConnectionGuide'
+import { McpConnectionGuide } from './McpConnectionGuide'
 
 //spec:covers REQ-OAUTH2-100: 本人の連携が必要な構成だけに、本人向けの入口とコネクタを示す。
 test('managed vault guide points users to their own connections', async () => {
@@ -23,11 +23,34 @@ test('managed vault guide points users to their own connections', async () => {
       connector_id: 'documents-connector',
     },
   }
-  await renderWithRouter(<ManagedMcpConnectionGuide server={server} />)
+  await renderWithRouter(<McpConnectionGuide server={server} />)
   expect(screen.getByRole('link', { name: t.connectionServices }).getAttribute('href')).toMatch(
     /\/account\/connections$/,
   )
   expect(screen.getByText(`${t.connectorID}: documents-connector`)).toBeInTheDocument()
   expect(screen.getByText(server.resource)).toBeInTheDocument()
   expect(screen.queryByText(server.hosting!.upstream_url)).toBeNull()
+})
+
+//spec:covers REQ-OAUTH2-102: セルフホスト型でも、Gateway の公開 URL と proxy のモードでだけ働く条件を配る値として示す。
+test('guides self-hosted connections with the gateway URL and proxy conditions', async () => {
+  const t = adminMcpResourceServersDictionary.en
+  const server: McpResourceServer = {
+    id: 's2',
+    tenant_id: 'example',
+    name: 'Documents',
+    resource: 'https://docs-mcp.example/',
+    scopes: ['mcp'],
+    client_id: 'gateway-evaluator',
+    state: 'active',
+    created_at: '2026-11-30T00:00:00Z',
+    updated_at: '2026-11-30T00:00:00Z',
+  }
+  await renderWithRouter(<McpConnectionGuide server={server} />)
+  expect(screen.getByRole('region', { name: t.connectionGuide })).toBeInTheDocument()
+  expect(screen.getByText(server.resource)).toBeInTheDocument()
+  expect(screen.getByText(t.selfHostedConnectionURL)).toBeInTheDocument()
+  expect(screen.getByText(t.selfHostedConnectionModes)).toBeInTheDocument()
+  expect(screen.getByText(t.connectionCredentials)).toBeInTheDocument()
+  expect(screen.queryByText('gateway-evaluator')).toBeNull()
 })

@@ -7,7 +7,7 @@
 ## 登録前の準備
 
 ローカルでは `mise run dev-memory` を起動し、<http://localhost:5173/realms/default/admin> に管理者でログインする。
-画面で動く完成例を使う場合は、代わりに `mise run demo-agent` と[デモの設定手順](demo.md#2-設定)を使う。
+画面で動く完成例を使う場合は、代わりに `mise run demo-agent` と[デモの設定手順](demo.md#2-準備)を使う。
 
 | 決めるもの | 選択の目安 |
 | --- | --- |
