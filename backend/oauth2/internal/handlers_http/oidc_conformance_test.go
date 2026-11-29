@@ -224,6 +224,127 @@ func TestOIDCUserInfoAnswersGETAndPOSTWithTheIDTokenSubject(t *testing.T) {
 	}
 }
 
+// 試験モジュール oidcc-ensure-post-request-succeeds。Core §3.1.2.1 は認可エンドポイントに GET と POST の
+// 両方を求め、POST ではパラメーターをフォームの本文で送る。
+//
+//spec:covers OIDC-CORE-CODE-FLOW: フォームの本文で POST した認可要求が、ログインと同意を経て登録済みの redirect_uri へ交換できるコードを返す。
+//verify:operation PostAuthorize: フォームの本文の認可要求からログインへの 303 と、同意の後のコードと state
+func TestOIDCPostAuthorizationRequestIssuesAnExchangeableCode(t *testing.T) {
+	s := stack.New(t, stack.WithBrowserFlow())
+	browser := s.Browser(t, tenancydomain.DefaultRealm)
+
+	response := browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, nil))
+	if response.StatusCode != http.StatusSeeOther || !strings.HasSuffix(response.Header.Get("Location"), "/login") {
+		t.Fatalf("status=%d Location=%q, want 303 to the sign-in page", response.StatusCode, response.Header.Get("Location"))
+	}
+	browser.SignIn(t, "user", stack.UserPassword)
+	redirect := browser.Consent(t, "allow")
+	if !strings.HasPrefix(redirect, stack.BrowserRedirectURI) {
+		t.Fatalf("redirect_to=%q does not point at the registered redirect_uri", redirect)
+	}
+	parsed, err := url.Parse(redirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parsed.Query().Get("state"); got != "opaque-state" {
+		t.Fatalf("state=%q, want the value sent in the body", got)
+	}
+	exchangeOrFail(t, browser, parsed.Query().Get("code"))
+}
+
+// POST の認可要求は本文だけを読み、問い合わせ文字列の値を使わない（Keycloak、node-oidc-provider、
+// Spring Authorization Server と同じ扱い）。本文はフォームの形式で送る（Core §3.1.2.1）。
+//
+//spec:covers OIDC-CORE-CODE-FLOW: POST の認可要求は本文のフォームだけから読み、問い合わせ文字列の値で要求の意味を変えず、フォームでない本文を invalid_request で拒否する。
+//spec:covers RFC6749-AUTHORIZATION-CODE: POST の本文で重ねた単一値のパラメーターを invalid_request で拒否する。
+//verify:operation PostAuthorize: 問い合わせだけの値、フォームでない本文、本文の重複への 400 JSON の invalid_request
+func TestOIDCPostAuthorizationRequestReadsOnlyTheFormBody(t *testing.T) {
+	t.Run("query values do not override the body", func(t *testing.T) {
+		s := stack.New(t, stack.WithBrowserFlow())
+		browser := s.Browser(t, tenancydomain.DefaultRealm)
+		overriding := url.Values{
+			"response_type": {"token"},
+			"redirect_uri":  {"https://attacker.example/cb"},
+			"state":         {"from-the-query"},
+		}
+		body := stack.AuthorizationQuery(codeVerifier, nil).Encode()
+		_ = browser.AuthorizePost(t, "application/x-www-form-urlencoded", body, overriding.Encode()).Body.Close()
+		browser.SignIn(t, "user", stack.UserPassword)
+		redirect, err := url.Parse(browser.Consent(t, "allow"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(redirect.String(), stack.BrowserRedirectURI) || redirect.Query().Get("state") != "opaque-state" {
+			t.Fatalf("redirect=%s, want the body's redirect_uri and state", redirect)
+		}
+		exchangeOrFail(t, browser, redirect.Query().Get("code"))
+	})
+
+	duplicated := stack.AuthorizationQuery(codeVerifier, nil)
+	duplicated.Add("client_id", stack.BrowserClientID)
+	for name, request := range map[string]struct{ contentType, body, query string }{
+		"parameters only in the query": {
+			"application/x-www-form-urlencoded", "", stack.AuthorizationQuery(codeVerifier, nil).Encode(),
+		},
+		"JSON body": {
+			"application/json", `{"client_id":"` + stack.BrowserClientID + `","response_type":"code"}`, "",
+		},
+		"duplicated client_id in the body": {
+			"application/x-www-form-urlencoded", duplicated.Encode(), "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := stack.New(t, stack.WithBrowserFlow())
+			browser := s.Browser(t, tenancydomain.DefaultRealm)
+			response := browser.AuthorizePost(t, request.contentType, request.body, request.query)
+			if response.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status=%d Location=%q, want 400", response.StatusCode, response.Header.Get("Location"))
+			}
+			var body map[string]any
+			if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			if body["error"] != "invalid_request" {
+				t.Fatalf("error=%v, want invalid_request", body["error"])
+			}
+			s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
+		})
+	}
+}
+
+// POST の本文で送った PAR の request_uri と prompt=none は、GET と同じ処理を通る（RFC 9126 §4、Core §3.1.2.1）。
+//
+//spec:covers RFC6749-AUTHORIZATION-CODE: POST の本文の request_uri が事前送信した要求を引き、prompt=none がセッションのない要求に login_required を、セッションと同意のある要求にコードを返す。
+func TestOIDCPostAuthorizationRequestHonorsPARAndPromptNone(t *testing.T) {
+	s := stack.New(t, stack.WithBrowserFlow())
+	browser := s.Browser(t, tenancydomain.DefaultRealm)
+
+	response := browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
+	location, err := url.Parse(response.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(location.String(), stack.BrowserRedirectURI) || location.Query().Get("error") != "login_required" {
+		t.Fatalf("status=%d Location=%s, want login_required at the redirect_uri", response.StatusCode, location)
+	}
+
+	status, pushed := browser.PushAuthorizationRequest(t, stack.AuthorizationQuery(codeVerifier, nil))
+	if status != http.StatusCreated {
+		t.Fatalf("/par status=%d body=%v", status, pushed)
+	}
+	requestURI, _ := pushed["request_uri"].(string)
+	_ = browser.AuthorizeForm(t, url.Values{"client_id": {stack.BrowserClientID}, "request_uri": {requestURI}}).Body.Close()
+	browser.SignIn(t, "user", stack.UserPassword)
+	redirect, err := url.Parse(browser.Consent(t, "allow"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exchangeOrFail(t, browser, redirect.Query().Get("code"))
+
+	response = browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
+	exchangeOrFail(t, browser, codeAtRedirectURI(t, response))
+}
+
 func exchangeOrFail(t *testing.T, browser *stack.Browser, code string) (int, map[string]any) {
 	t.Helper()
 	status, body := browser.ExchangeCode(t, code, codeVerifier)

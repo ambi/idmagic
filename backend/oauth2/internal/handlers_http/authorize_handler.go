@@ -4,6 +4,8 @@
 package handlers_http
 
 import (
+	"errors"
+	"mime"
 	"net/http"
 	"net/url"
 	"time"
@@ -18,12 +20,16 @@ import (
 )
 
 func (d Deps) handleAuthorize(c *echo.Context) error {
-	q := c.QueryParams()
+	q, err := authorizationRequestParameters(c.Request())
+	if err != nil {
+		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
+	}
 	if err := validateAuthorizationParameterCardinality(q); err != nil {
 		return writeOAuthError(c, authorizationusecases.NewOAuthError("invalid_request", err.Error()))
 	}
+	requestURI := q.Get("request_uri")
 	parUsed := false
-	if requestURI := q.Get("request_uri"); requestURI != "" {
+	if requestURI != "" {
 		// RFC 9101 §6.3: request_uri と client_id 以外にクエリへ重ねた値は拒否せず使わない。
 		// 下で PAR に保存した値だけから q を作り直す。
 		consumed, err := d.PARStore.Consume(c.Request().Context(), requestURI, time.Now().UTC())
@@ -65,9 +71,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		Prompt: request.Prompt, MaxAge: request.MaxAge, ACRValues: request.AcrValues, ParUsed: parUsed,
 		AuthorizationDetailsRaw: q.Get("authorization_details"),
 		Resource:                q["resource"],
-	}
-	if requestURI := c.QueryParam("request_uri"); requestURI != "" {
-		in.ParRequestURI = requestURI
+		ParRequestURI:           requestURI,
 	}
 	out, err := authorizationusecases.Authorize(c.Request().Context(), authorizationusecases.AuthorizeDeps{
 		ClientRepo:            d.ClientRepo,
@@ -158,6 +162,23 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		}
 	}
 	return c.Redirect(http.StatusSeeOther, support.TenantRoute(c, "/login"))
+}
+
+// authorizationRequestParameters は認可要求のパラメーターを一つの出所から読む。GET は問い合わせ、
+// POST はフォームの本文であり（OIDC Core §3.1.2.1）、POST の問い合わせ文字列は使わない。
+// 出所を併合すると、同じ要求の意味が二つの出所の組み合わせで変わるためである。
+func authorizationRequestParameters(r *http.Request) (url.Values, error) {
+	if r.Method != http.MethodPost {
+		return r.URL.Query(), nil
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get(echo.HeaderContentType))
+	if err != nil || mediaType != echo.MIMEApplicationForm {
+		return nil, errors.New("authorization request body must be application/x-www-form-urlencoded")
+	}
+	if err := r.ParseForm(); err != nil {
+		return nil, errors.New("authorization request body is not a valid form")
+	}
+	return r.PostForm, nil
 }
 
 func (d Deps) redirectAuthorizationError(c *echo.Context, req *oauthdomain.AuthorizationRequest, code, description string) error {

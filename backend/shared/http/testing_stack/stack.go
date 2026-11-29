@@ -993,6 +993,33 @@ func (b *Browser) AuthorizeRawQuery(t *testing.T, rawQuery string) *http.Respons
 	return response
 }
 
+// AuthorizePost は `/authorize` へ本文つきの POST を 1 回送る。rawQuery が空でなければ
+// 問い合わせ文字列として添えるので、POST が本文だけを読むことを確かめられる。
+func (b *Browser) AuthorizePost(t *testing.T, contentType, body, rawQuery string) *http.Response {
+	t.Helper()
+	target := b.base + "/authorize"
+	if rawQuery != "" {
+		target += "?" + rawQuery
+	}
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", contentType)
+	response, err := b.client.Do(request)
+	if err != nil {
+		t.Fatalf("POST /authorize: %v", err)
+	}
+	t.Cleanup(func() { _ = response.Body.Close() })
+	return response
+}
+
+// AuthorizeForm は認可要求をフォームの本文で `/authorize` へ POST する（OIDC Core §3.1.2.1）。
+func (b *Browser) AuthorizeForm(t *testing.T, form url.Values) *http.Response {
+	t.Helper()
+	return b.AuthorizePost(t, "application/x-www-form-urlencoded", form.Encode(), "")
+}
+
 // Transaction は現在の認可トランザクションを返す。`kind` が login と consent のどちらで
 // あるかが、同意画面を出し分ける規則の観測点になる。
 func (b *Browser) Transaction(t *testing.T) map[string]any {

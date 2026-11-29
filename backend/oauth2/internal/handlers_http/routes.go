@@ -169,6 +169,7 @@ type ClientDisplayNameResolver interface {
 // 登録する。パス・メソッド・middleware は分割前と一致する。
 func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/authorize", d.handleAuthorize)
+	g.POST("/authorize", d.handleAuthorize)
 	g.GET("/authorize/resume", d.handleFederatedResume)
 	g.GET("/end_session", d.handleEndSession)
 	g.POST("/end_session", d.handleEndSession)

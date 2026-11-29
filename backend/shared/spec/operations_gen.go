@@ -288,6 +288,7 @@ var generatedOperations = map[string]Operation{
 	"PatchScimGroup": {Method: "PATCH", Path: "/scim/v2/Groups/{id}", Deprecated: false, ApiTokenScopes: nil},
 	"PatchScimUser": {Method: "PATCH", Path: "/scim/v2/Users/{id}", Deprecated: false, ApiTokenScopes: nil},
 	"PollDirectoryPasswordChallenge": {Method: "POST", Path: "/directory-connector/v1/password-challenges", Deprecated: false, ApiTokenScopes: nil},
+	"PostAuthorize": {Method: "POST", Path: "/authorize", Deprecated: false, ApiTokenScopes: nil},
 	"PostEndSession": {Method: "POST", Path: "/end_session", Deprecated: false, ApiTokenScopes: nil},
 	"PostSamlSingleLogout": {Method: "POST", Path: "/saml/idp/{profile_id}/slo", Deprecated: false, ApiTokenScopes: nil},
 	"PostSamlSingleLogoutDefault": {Method: "POST", Path: "/saml/slo", Deprecated: false, ApiTokenScopes: nil},

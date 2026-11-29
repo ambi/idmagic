@@ -103,6 +103,16 @@ op Authorize(
   @query params: IdMagic.Contract.AuthorizeParameters
 ): AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
 
+@doc("認可エンドポイントの POST バインディング（OpenID Connect Core の 3.1.2.1 節）。パラメーターはフォームの本文だけから読み、問い合わせ文字列の値は使わない。検証、PAR の `request_uri`、`prompt`、ログインと同意への遷移は GET と同じである。本文がフォームの形式でなければ `invalid_request` を返す。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("PostAuthorize")
+@route("/authorize")
+@post
+op AuthorizeWithForm(
+  @header contentType: "application/x-www-form-urlencoded",
+  @body body: IdMagic.Contract.AuthorizeParameters
+): AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
+
 model ResumeFederatedAuthorizationSuccess_302 {
   @statusCode statusCode: 302;
 }

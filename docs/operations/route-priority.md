@@ -344,7 +344,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/auth/webauthn` | POST |
 | `/api/auth/webauthn/challenge` | POST |
 | `/api/branding` | GET |
-| `/authorize` | GET |
+| `/authorize` | GET, POST |
 | `/authorize/resume` | GET |
 | `/bc-authorize` | POST |
 | `/device_authorization` | POST |
