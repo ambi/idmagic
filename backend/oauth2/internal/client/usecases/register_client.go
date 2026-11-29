@@ -102,7 +102,7 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 	}
 	scope := in.Scope
 	if scope == "" {
-		scope = "openid profile email"
+		scope = defaultRegisteredScope(in.GrantTypes)
 	}
 	c := &oauthdomain.OAuth2Client{
 		TenantID:                           tenantports.TenantID(ctx),
@@ -184,4 +184,15 @@ func CreateSeedClient(ctx context.Context, deps RegisterClientDeps, c *oauthdoma
 	}
 	emit(deps.Emit, &oauthdomain.AdminOAuth2ClientCreated{At: c.CreatedAt, TenantID: c.TenantID, ActorUserID: "seed", ClientID: c.ClientID})
 	return nil
+}
+
+// defaultRegisteredScope は scope を省いた登録に保存するスコープである（REQ-OAUTH2-016）。discovery が広告する
+// OIDC Core §5.4 の利用者情報のスコープと、リフレッシュトークンを使えるクライアントの offline_access（§11）に
+// 限る。IdMagic 固有の idmagic.* と account:* は管理と本人の操作の権限なので、任意の登録者に既定で与えない。
+func defaultRegisteredScope(grants []spec.GrantType) string {
+	scope := "openid profile email address phone"
+	if slices.Contains(grants, spec.GrantRefreshToken) {
+		scope += " offline_access"
+	}
+	return scope
 }

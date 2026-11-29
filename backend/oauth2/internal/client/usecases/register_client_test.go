@@ -126,3 +126,18 @@ func TestRegisterClientRejectedMetadataDoesNotConsumeQuota(t *testing.T) {
 		t.Fatalf("valid registration within the limit: %v", err)
 	}
 }
+
+//spec:covers REQ-OAUTH2-016: scope を省いた登録の既定は標準の利用者情報のスコープで、offline_access は refresh_token のグラントがあるときだけ足す。
+func TestDefaultRegisteredScope(t *testing.T) {
+	for _, tt := range []struct {
+		grants []spec.GrantType
+		want   string
+	}{
+		{grants: []spec.GrantType{spec.GrantAuthorizationCode}, want: "openid profile email address phone"},
+		{grants: []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken}, want: "openid profile email address phone offline_access"},
+	} {
+		if got := defaultRegisteredScope(tt.grants); got != tt.want {
+			t.Errorf("defaultRegisteredScope(%v)=%q, want %q", tt.grants, got, tt.want)
+		}
+	}
+}

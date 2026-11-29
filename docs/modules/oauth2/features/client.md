@@ -58,6 +58,8 @@
 - 動的クライアント登録が `client_secret` を発行したとき、OAuth2 は、その資格情報に期限を付けず、`client_secret_expires_at` を 0 で返す。
 - クライアントが登録時に `require_pkce` を指定したとき、OAuth2 は、その値を保存して返す。
 - クライアントが登録時に `require_pkce` を省いたとき、OAuth2 は、false を保存して返す。
+- クライアントが `scope` を省いて動的クライアント登録を要求したとき、OAuth2 は、`openid profile email address phone` と、`refresh_token` のグラントを登録したクライアントには `offline_access` を、クライアントのスコープとして保存して返す。
+- **判断**：discovery が広告する標準の利用者情報のスコープを、登録し直さずに使えるようにする。IdMagic 固有の `idmagic.*` と `account:*` は管理と本人の操作の権限なので、デフォルトに含めない。
 - public または FAPI 2.0 のクライアントを登録したとき、OAuth2 は、保存した `require_pkce` の値によらず、認可に PKCE を必須とする（REQ-OAUTH2-005）。
 - 読めない本文を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - `redirect_uris` のない登録か、検証を通らないメタデータか `jwks_uri` を受けた場合、OAuth2 は、400 と `invalid_client_metadata` で拒否し、クライアントを登録しない。
@@ -110,6 +112,7 @@
 
 - 管理者が `require_pkce` を指定してクライアントを作成または更新したとき、OAuth2 は、その値を保存し、作成、取得、一覧、更新のレスポンスに含める。
 - 管理者が `require_pkce` を省いて作成したとき、OAuth2 は、false を保存する。
+- 管理者が `scope` を省いてクライアントを作成したとき、OAuth2 は、REQ-OAUTH2-016 と同じデフォルトのスコープを保存する。
 - 管理者が `require_pkce` を省いて更新したとき、OAuth2 は、保存値を維持する。
 - public または FAPI 2.0 のクライアントを管理者が更新したとき、OAuth2 は、`require_pkce=false` でも認可の PKCE を必須とする（REQ-OAUTH2-005）。
 - 管理者がクライアントを作成したとき、OAuth2 は、201 と、confidential のクライアントには一度だけ `client_secret` を返し、`AdminOAuth2ClientCreated` を発行する。

@@ -109,3 +109,44 @@ func assertRefusedAtSetupRedirect(t *testing.T, response *http.Response, want st
 		t.Fatalf("Location=%q、期待は error=%s で code なし", location, want)
 	}
 }
+
+//spec:covers REQ-OAUTH2-016, REQ-OAUTH2-035: scope を省いて動的登録か管理 API で作成したクライアントは、discovery が広告する標準の利用者情報のスコープと、refresh_token のグラントがあれば offline_access を、登録し直さずに要求できる。IdMagic 固有のスコープは既定に入らない。
+func TestDynamicClientWithoutScopeMayRequestTheStandardScopes(t *testing.T) {
+	f := newPublicSetupPath(t)
+	f.user(t, "default-scope-user")
+	registered := f.request(t, http.MethodPost, "/register", map[string]any{
+		"client_type": "public", "redirect_uris": []string{setupRedirect},
+		"grant_types": []string{"authorization_code", "refresh_token"},
+	}, nil, http.StatusCreated)
+	if got := registered["scope"]; got != "openid profile email address phone offline_access" {
+		t.Fatalf("registered scope=%v", got)
+	}
+	clientID := setupString(t, registered, "client_id")
+
+	code, _ := f.login(t, "default-scope-user", clientID, "openid address phone offline_access", map[string]string{"prompt": "consent"})
+	if code == "" {
+		t.Fatal("既定のスコープで認可コードが返らない")
+	}
+	refused := f.s.Browser(t, "default").Authorize(t, stack.AuthorizationQuery(setupVerifier, map[string]string{
+		"client_id": clientID, "redirect_uri": setupRedirect, "scope": "openid idmagic.admin",
+	}))
+	defer refused.Body.Close()
+	assertRefusedAtSetupRedirect(t, refused, "invalid_scope")
+
+	// refresh_token のグラントがなければ offline_access は既定に入らない。
+	withoutRefresh := f.request(t, http.MethodPost, "/register", map[string]any{
+		"client_type": "public", "redirect_uris": []string{setupRedirect},
+	}, nil, http.StatusCreated)
+	if got := withoutRefresh["scope"]; got != "openid profile email address phone" {
+		t.Fatalf("registered scope without refresh_token=%v", got)
+	}
+
+	// 管理 API の作成も同じ既定を使う。
+	created := f.request(t, http.MethodPost, "/api/admin/v1/clients", map[string]any{
+		"client_type": "public", "redirect_uris": []string{setupRedirect},
+		"grant_types": []string{"authorization_code", "refresh_token"},
+	}, f.admin, http.StatusCreated)
+	if client, _ := created["client"].(map[string]any); client["scope"] != "openid profile email address phone offline_access" {
+		t.Fatalf("admin-created scope=%v", client["scope"])
+	}
+}
