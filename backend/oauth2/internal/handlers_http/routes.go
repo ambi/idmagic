@@ -165,6 +165,19 @@ type ClientDisplayNameResolver interface {
 	ResolveAll(ctx context.Context, tenantID string, clientIDs []string) map[string]string
 }
 
+// forbidCaching は、資格情報か利用者の情報を返すプロトコルの入口の応答を、中継と端末に
+// 保存させない (RFC6749-TOKEN-NO-STORE ほか、standards.md の *-NO-STORE)。
+// ハンドラーより前に付けるので、成功、OAuth のエラー、レート制限、Echo のエラー処理へ
+// 返す経路のすべてが同じ指示を持ち、ハンドラーごとの書き忘れが起きない。
+func forbidCaching(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		header := c.Response().Header()
+		header.Set("Cache-Control", "no-store")
+		header.Set("Pragma", "no-cache")
+		return next(c)
+	}
+}
+
 // RegisterRoutes はテナント解決済みグループに oauth2 コンテキストのエンドポイントを
 // 登録する。パス・メソッド・middleware は分割前と一致する。
 func RegisterRoutes(g *echo.Group, d Deps) {
@@ -177,19 +190,19 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/auth/consent", d.handleConsentAPI)
 	g.GET("/api/auth/device", d.handleDeviceContext)
 	g.POST("/api/auth/device", d.handleDeviceAPI)
-	g.POST("/token", d.handleToken)
-	g.POST("/revoke", d.handleRevoke)
-	g.POST("/introspect", d.handleIntrospect)
+	g.POST("/token", d.handleToken, forbidCaching)
+	g.POST("/revoke", d.handleRevoke, forbidCaching)
+	g.POST("/introspect", d.handleIntrospect, forbidCaching)
 	g.POST("/resource-access/evaluate", d.handleEvaluateResourceAccess)
 	g.POST("/resource-access/tools", d.handlePutResourceToolCatalog)
 	g.POST("/mcp/:server_id", d.handleHostedMcp)
 	g.GET("/.well-known/oauth-protected-resource/mcp/:server_id", d.handleHostedMcpMetadata)
-	g.GET("/userinfo", d.handleUserInfo)
-	g.POST("/userinfo", d.handleUserInfo)
-	g.POST("/register", d.handleRegisterClient)
-	g.POST("/par", d.handlePAR)
-	g.POST("/device_authorization", d.handleDeviceAuthorization)
-	g.POST("/bc-authorize", d.handleBackchannelAuthenticate)
+	g.GET("/userinfo", d.handleUserInfo, forbidCaching)
+	g.POST("/userinfo", d.handleUserInfo, forbidCaching)
+	g.POST("/register", d.handleRegisterClient, forbidCaching)
+	g.POST("/par", d.handlePAR, forbidCaching)
+	g.POST("/device_authorization", d.handleDeviceAuthorization, forbidCaching)
+	g.POST("/bc-authorize", d.handleBackchannelAuthenticate, forbidCaching)
 	g.GET("/api/account/v1/consents", d.handleListMyConsents)
 	g.POST("/api/account/v1/consents/:client_id/revoke", d.handleRevokeMyConsent)
 	g.GET("/api/account/v1/delegable-agents", d.handleListDelegableAgents)

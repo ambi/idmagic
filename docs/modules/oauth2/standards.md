@@ -43,6 +43,7 @@ RFC 7009 — https://www.rfc-editor.org/rfc/rfc7009.html
 | RFC7009-REVOCATION-ENDPOINT | required | MUST | 認証済みクライアントへトークン失効エンドポイントを提供する。 |
 | RFC7009-UNKNOWN-TOKEN | required | MUST | 無効または他クライアント所有のトークンに対しても成功応答を返し情報を漏らさない。 |
 | RFC7009-TOKEN-TYPE-HINT | required | MUST | `token_type_hint` で探すトークンの種類を絞らない。ヒントを省いた要求も、トークンと異なる種類のヒントや未知の値のヒントを付けた要求も拒否せず、アクセストークンとリフレッシュトークンの両方から探して失効する。 |
+| RFC7009-NO-STORE | required | MUST | 失効エンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 
 ## JSON Web Key
 
@@ -93,6 +94,7 @@ RFC 7591 — https://www.rfc-editor.org/rfc/rfc7591.html
 |---|---|---|---|
 | RFC7591-REGISTER | optional | MAY | クライアントメタデータを受け取り、`client_id` と登録結果を返す。 |
 | RFC7591-REDIRECT-URI | required | MUST | Authorization Code Grant を利用するクライアントには `redirect_uri` の登録を要求する。 |
+| RFC7591-NO-STORE | optional | MUST | 登録エンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 
 ## OAuth Client ID Metadata Document
 
@@ -131,6 +133,7 @@ RFC 7662 — https://www.rfc-editor.org/rfc/rfc7662.html
 | RFC7662-INACTIVE | required | MUST | 無効なトークンには `active=false` だけを返す。 |
 | RFC7662-HINT-MISS | required | MUST | `token_type_hint` が示す種類にトークンが見つからなければ、ほかの種類も探し、見つかったトークンの `active` とメタデータを返す。`access_token` のヒントを付けたリフレッシュトークンも、`refresh_token` のヒントを付けたアクセストークンも、ヒントが正しい要求と同じ応答になる。 |
 | RFC7662-HINT-UNKNOWN | required | MUST | 未知の値の `token_type_hint` を付けた要求を拒否せず、ヒントを省いた要求と同じくすべての種類を探す。 |
+| RFC7662-NO-STORE | required | MUST | イントロスペクションエンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。保護リソースが応答を手元に保存することは妨げない。 |
 
 ## Proof-of-Possession Key Semantics for JSON Web Tokens
 
@@ -174,6 +177,7 @@ RFC 8628 — https://www.rfc-editor.org/rfc/rfc8628.html
 | RFC8628-DEVICE-AUTHORIZATION | optional | MUST | `device_code`、`user_code`、`verification_uri` を発行し、ResourceOwner の判断を受け付ける。 |
 | RFC8628-SCOPE-DEFAULT | optional | MUST | §3.1 のデバイス認可要求で `scope` を省けば、`openid` を要求したものとして扱う。クライアントの登録が `openid` を含まなければ `invalid_scope` で拒否し、デバイスコードを発行しない。 |
 | RFC8628-POLLING | required | MUST | `authorization_pending`、`slow_down`、`expired_token` のポーリングセマンティクスを守る。 |
+| RFC8628-NO-STORE | optional | MUST | デバイス認可エンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 
 ## OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens
 
@@ -256,6 +260,7 @@ RFC 9126 — https://www.rfc-editor.org/rfc/rfc9126.html
 |---|---|---|---|
 | RFC9126-PAR | optional | MAY | クライアント認証済みの PAR を保存し、短命な `request_uri` を返す。`request_uri` を含む PAR の要求は `invalid_request` で拒否する（§2.1）。 |
 | RFC9126-SINGLE-USE | required | SHOULD | `request_uri` は短命かつ一度だけ使用可能とする。 |
+| RFC9126-NO-STORE | optional | MUST | PAR エンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 
 ## OAuth 2.0 Authorization Server Issuer Identification
 
@@ -310,6 +315,7 @@ Final — https://openid.net/specs/openid-connect-core-1_0-18.html
 | OIDC-CORE-TOKEN-REDIRECT-URI | required | MUST | §3.1.3.2 に従い、トークン要求の `redirect_uri` が認証要求の値と同一であることを検査する。`redirect_uri` を省いた交換を `invalid_request`、異なる値を `invalid_grant` で拒否する。 |
 | OIDC-CORE-ID-TOKEN | required | MUST | ID トークンに `iss`、`sub`、`aud`、`exp`、`iat` と認証コンテキストを含める。 |
 | OIDC-CORE-USERINFO | required | SHOULD | `openid` スコープのアクセストークンに対して、`sub` を含む UserInfo を返す。 |
+| OIDC-CORE-USERINFO-NO-STORE | required | MUST | UserInfo エンドポイントは、GET と POST の成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 | OIDC-CORE-HYBRID-IMPLICIT | excluded | MAY | Implicit Flow および Hybrid Flow を提供する。 |
 
 ## OpenID Connect Core Error Code unmet_authentication_requirements
@@ -329,6 +335,7 @@ Final — https://openid.net/specs/openid-client-initiated-backchannel-authentic
 | CIBA-CORE-BACKCHANNEL-REQUEST | optional | MUST | クライアント認証済みのバックチャネル認証リクエストを受け付ける。`scope` は必須で `openid` を含み、`login_hint` または `id_token_hint` のちょうど一方から承認対象の User を解決し、`auth_req_id`、`expires_in`、`interval` を返す。解決できなければ `unknown_user_id` で拒否する。 |
 | CIBA-CORE-POLL-MODE | optional | MUST | トークンエンドポイントの CIBA グラントで `authorization_pending`、`slow_down`、`access_denied`、`expired_token` のポーリングセマンティクスを守り、承認成立後の `auth_req_id` をちょうど一度だけトークン化する。 |
 | CIBA-CORE-BINDING-MESSAGE | optional | SHOULD | `binding_message` を承認画面に表示し、クライアント、要求スコープ、`authorization_details` と併せて承認内容を示す。 |
+| CIBA-CORE-NO-STORE | optional | MUST | バックチャネル認証エンドポイントは、成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 | CIBA-CORE-PING-PUSH | excluded | MAY | `ping` および `push` のトークン配信モードを提供する。 |
 | CIBA-CORE-USER-CODE | excluded | MAY | `user_code` パラメーターによる認証デバイス側の本人確認補助を受け付ける。 |
 | CIBA-CORE-SIGNED-REQUEST | excluded | MAY | 署名済み JWT によるバックチャネル認証リクエストを受け付ける。 |

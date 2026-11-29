@@ -990,3 +990,104 @@ func TestSignedBackchannelRequestObjectIsNotAccepted(t *testing.T) {
 		t.Fatalf("binding_message = %v, want 平文側の from-the-form", pending[0].BindingMessage)
 	}
 }
+
+// 資格情報か利用者の情報を返す入口は、どの応答も中継と端末に保存させない。
+//
+// 指示はルートに付けたミドルウェアが付けるので、付け忘れはルート単位で起きる。
+// そのため入口ごとに成功とエラーの両方を正式な入口で読む。成功だけでは、ハンドラーが
+// 早期のエラーの return で別の書き方をする経路を、エラーだけでは、成功の書き方が指示を
+// 上書きする経路を見分けられない。値が一つだけであることも読み、別の指示と重ねる実装を
+// 区別する。
+//
+//spec:covers RFC7591-NO-STORE, OIDC-CORE-USERINFO-NO-STORE, RFC8628-NO-STORE, CIBA-CORE-NO-STORE, RFC9126-NO-STORE, RFC7662-NO-STORE, RFC7009-NO-STORE: 七つの入口の成功とエラーの応答が、no-store と no-cache を一つずつ持つ。
+func TestCredentialResponsesForbidCaching(t *testing.T) {
+	fixture := newNonInteractiveGrantFixture(t)
+	type sent struct {
+		status int
+		body   map[string]any
+	}
+	send := func(t *testing.T, what string, wantStatus int, method, path, contentType, payload string, decorate func(*http.Request)) sent {
+		t.Helper()
+		request, err := http.NewRequest(method, fixture.base+path, strings.NewReader(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		decorate(request)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer response.Body.Close()
+		raw := readBody(t, response)
+		if response.StatusCode != wantStatus {
+			t.Fatalf("%s status=%d, want %d body=%s", what, response.StatusCode, wantStatus, raw)
+		}
+		if got := response.Header.Values("Cache-Control"); !slices.Equal(got, []string{"no-store"}) {
+			t.Errorf("%s Cache-Control=%q, want [no-store]", what, got)
+		}
+		if got := response.Header.Values("Pragma"); !slices.Equal(got, []string{"no-cache"}) {
+			t.Errorf("%s Pragma=%q, want [no-cache]", what, got)
+		}
+		body := map[string]any{}
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &body)
+		}
+		return sent{status: response.StatusCode, body: body}
+	}
+	const form = "application/x-www-form-urlencoded"
+	authenticated := func(request *http.Request) { request.SetBasicAuth(nigClientID, nigClientSecret) }
+	wrongSecret := func(request *http.Request) { request.SetBasicAuth(nigClientID, "wrong-secret") }
+	anonymous := func(*http.Request) {}
+
+	send(t, "登録", http.StatusCreated, http.MethodPost, "/register", "application/json",
+		`{"client_name":"cache-client","client_type":"confidential","grant_types":["authorization_code"],`+
+			`"redirect_uris":["https://cache.example/cb"],"token_endpoint_auth_method":"client_secret_basic","scope":"openid"}`, anonymous)
+	send(t, "壊れた登録", http.StatusBadRequest, http.MethodPost, "/register", "application/json", `{`, anonymous)
+
+	send(t, "PAR", http.StatusCreated, http.MethodPost, "/par", form, url.Values{
+		"response_type": {"code"}, "redirect_uri": {nigRedirectURI}, "scope": {"openid profile"},
+		"state": {"opaque-state"}, "code_challenge": {nigChallenge()}, "code_challenge_method": {"S256"},
+	}.Encode(), authenticated)
+	send(t, "誤ったシークレットの PAR", http.StatusUnauthorized, http.MethodPost, "/par", form,
+		url.Values{"response_type": {"code"}, "redirect_uri": {nigRedirectURI}}.Encode(), wrongSecret)
+
+	send(t, "CIBA", http.StatusOK, http.MethodPost, "/bc-authorize", form,
+		url.Values{"login_hint": {nigUsername}, "scope": {"openid profile"}}.Encode(), authenticated)
+	send(t, "誤ったシークレットの CIBA", http.StatusUnauthorized, http.MethodPost, "/bc-authorize", form,
+		url.Values{"login_hint": {nigUsername}, "scope": {"openid profile"}}.Encode(), wrongSecret)
+
+	issued := send(t, "デバイス認可", http.StatusOK, http.MethodPost, "/device_authorization", form,
+		url.Values{"scope": {"openid profile"}}.Encode(), authenticated)
+	send(t, "誤ったシークレットのデバイス認可", http.StatusUnauthorized, http.MethodPost, "/device_authorization", form,
+		url.Values{"scope": {"openid profile"}}.Encode(), wrongSecret)
+
+	// 残りの入口はアクセストークンを要るので、デバイス認可を人の承認まで進めて得る。
+	browser, _ := fixture.signIn(t)
+	userCode, _ := issued.body["user_code"].(string)
+	deviceCode, _ := issued.body["device_code"].(string)
+	fixture.decideUserCode(t, browser, userCode, "approve")
+	status, tokens := fixture.exchangeDeviceCode(t, deviceCode)
+	accessToken, _ := tokens["access_token"].(string)
+	if status != http.StatusOK || accessToken == "" {
+		t.Fatalf("前提が壊れている: 承認済みの device_code の交換 status=%d body=%v", status, tokens)
+	}
+	bearer := func(request *http.Request) { request.Header.Set("Authorization", "Bearer "+accessToken) }
+
+	send(t, "GET の UserInfo", http.StatusOK, http.MethodGet, "/userinfo", "", "", bearer)
+	send(t, "POST の UserInfo", http.StatusOK, http.MethodPost, "/userinfo", form, "", bearer)
+	send(t, "トークンのない GET の UserInfo", http.StatusUnauthorized, http.MethodGet, "/userinfo", "", "", anonymous)
+	send(t, "トークンのない POST の UserInfo", http.StatusUnauthorized, http.MethodPost, "/userinfo", form, "", anonymous)
+
+	send(t, "イントロスペクション", http.StatusOK, http.MethodPost, "/introspect", form,
+		url.Values{"token": {accessToken}}.Encode(), authenticated)
+	send(t, "誤ったシークレットのイントロスペクション", http.StatusUnauthorized, http.MethodPost, "/introspect", form,
+		url.Values{"token": {accessToken}}.Encode(), wrongSecret)
+
+	send(t, "誤ったシークレットの失効", http.StatusUnauthorized, http.MethodPost, "/revoke", form,
+		url.Values{"token": {accessToken}}.Encode(), wrongSecret)
+	send(t, "失効", http.StatusOK, http.MethodPost, "/revoke", form,
+		url.Values{"token": {accessToken}}.Encode(), authenticated)
+}

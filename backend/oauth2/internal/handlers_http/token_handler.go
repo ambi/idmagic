@@ -29,14 +29,8 @@ import (
 // exactly once per call, regardless of which branch or error path the grant
 // dispatch takes, by observing the final response status after dispatchToken
 // returns rather than instrumenting every return statement individually.
-//
-// キャッシュの指示も同じ理由で分岐の前に一度だけ付ける。グラントの分岐とエラーの
-// 経路はそれぞれ応答を書くので、分岐ごとに付けると書き忘れた経路だけ資格情報が
-// 中継に残り得る (RFC6749-TOKEN-NO-STORE)。
+// キャッシュの指示はルートの forbidCaching が付ける。
 func (d Deps) handleToken(c *echo.Context) error {
-	header := c.Response().Header()
-	header.Set("Cache-Control", "no-store")
-	header.Set("Pragma", "no-cache")
 	grantType := c.Request().PostFormValue("grant_type")
 	start := time.Now()
 	err := d.dispatchToken(c)

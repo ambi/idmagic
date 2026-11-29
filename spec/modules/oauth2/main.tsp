@@ -14,6 +14,8 @@ union RegisterClientError400Body {
 
 model RegisterClientError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: RegisterClientError400Body;
 }
@@ -24,12 +26,16 @@ union RegisterClientError422Body {
 
 model RegisterClientError422 {
   @statusCode statusCode: 422;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/problem+json";
   @body body: RegisterClientError422Body;
 }
 
 model RegisterClientSuccess_201 {
   @statusCode statusCode: 201;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.ClientRegistrationResponse;
 }
 
@@ -350,6 +356,8 @@ union PushAuthorizationRequestError400Body {
 
 model PushAuthorizationRequestError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: PushAuthorizationRequestError400Body;
 }
@@ -360,6 +368,8 @@ union PushAuthorizationRequestError401Body {
 
 model PushAuthorizationRequestError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: PushAuthorizationRequestError401Body;
 }
@@ -370,6 +380,8 @@ union PushAuthorizationRequestError429Body {
 
 model PushAuthorizationRequestError429 {
   @statusCode statusCode: 429;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @doc("クライアントが再試行の前に待たなければならない秒数。ボディの `retry_after_seconds` と同じ値である。")
   @header("Retry-After") retryAfter: int32;
@@ -378,6 +390,8 @@ model PushAuthorizationRequestError429 {
 
 model PushAuthorizationRequestSuccess_201 {
   @statusCode statusCode: 201;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.ParResponse;
 }
 
@@ -466,6 +480,8 @@ op Token(
 
 model IntrospectSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.IntrospectionResponse;
 }
 
@@ -476,6 +492,8 @@ union IntrospectError401Body {
 
 model IntrospectError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: IntrospectError401Body;
 }
@@ -486,6 +504,8 @@ union IntrospectError400Body {
 
 model IntrospectError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: IntrospectError400Body;
 }
@@ -562,6 +582,8 @@ op PutResourceToolCatalog(
 
 model RevokeSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
 }
 
 union RevokeError401Body {
@@ -570,6 +592,8 @@ union RevokeError401Body {
 
 model RevokeError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: RevokeError401Body;
 }
@@ -580,6 +604,8 @@ union RevokeError400Body {
 
 model RevokeError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: RevokeError400Body;
 }
@@ -594,6 +620,8 @@ op Revoke(
 
 model UserInfoSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.UserInfoResponse;
 }
 
@@ -603,6 +631,8 @@ union UserInfoError401Body {
 
 model UserInfoError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @header("WWW-Authenticate") wwwAuthenticate: string;
   @body body: UserInfoError401Body;
@@ -614,6 +644,8 @@ union UserInfoError403Body {
 
 model UserInfoError403 {
   @statusCode statusCode: 403;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: UserInfoError403Body;
 }
@@ -624,6 +656,8 @@ union UserInfoError422Body {
 
 model UserInfoError422 {
   @statusCode statusCode: 422;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: UserInfoError422Body;
 }
@@ -638,6 +672,8 @@ op UserInfo(
 
 model PostUserInfoSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.UserInfoResponse;
 }
 
@@ -647,6 +683,8 @@ union PostUserInfoError401Body {
 
 model PostUserInfoError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @header("WWW-Authenticate") wwwAuthenticate: string;
   @body body: PostUserInfoError401Body;
@@ -658,6 +696,8 @@ union PostUserInfoError403Body {
 
 model PostUserInfoError403 {
   @statusCode statusCode: 403;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: PostUserInfoError403Body;
 }
@@ -668,6 +708,8 @@ union PostUserInfoError422Body {
 
 model PostUserInfoError422 {
   @statusCode statusCode: 422;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: PostUserInfoError422Body;
 }
@@ -682,6 +724,8 @@ op PostUserInfo(
 
 model DeviceAuthorizationSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.DeviceAuthorizationResponse;
 }
 
@@ -691,6 +735,8 @@ union DeviceAuthorizationError400Body {
 
 model DeviceAuthorizationError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: DeviceAuthorizationError400Body;
 }
@@ -701,6 +747,8 @@ union DeviceAuthorizationError401Body {
 
 model DeviceAuthorizationError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: DeviceAuthorizationError401Body;
 }
@@ -711,6 +759,8 @@ union DeviceAuthorizationError429Body {
 
 model DeviceAuthorizationError429 {
   @statusCode statusCode: 429;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @doc("クライアントが再試行の前に待たなければならない秒数。ボディの `retry_after_seconds` と同じ値である。")
   @header("Retry-After") retryAfter: int32;
@@ -727,6 +777,8 @@ op DeviceAuthorization(
 
 model BackchannelAuthenticateSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.BackchannelAuthenticationResponse;
 }
 
@@ -740,6 +792,8 @@ union BackchannelAuthenticateError400Body {
 
 model BackchannelAuthenticateError400 {
   @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: BackchannelAuthenticateError400Body;
 }
@@ -750,6 +804,8 @@ union BackchannelAuthenticateError401Body {
 
 model BackchannelAuthenticateError401 {
   @statusCode statusCode: 401;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @body body: BackchannelAuthenticateError401Body;
 }
@@ -760,6 +816,8 @@ union BackchannelAuthenticateError429Body {
 
 model BackchannelAuthenticateError429 {
   @statusCode statusCode: 429;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @header contentType: "application/json";
   @doc("クライアントが再試行の前に待たなければならない秒数。ボディの `retry_after_seconds` と同じ値である。")
   @header("Retry-After") retryAfter: int32;
