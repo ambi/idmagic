@@ -62,6 +62,7 @@ OAuth 2.0 Form Post Response Mode の実装を前提にした広告であり、�
 
 - discovery が広告する `response_modes_supported` の各値で、成功とエラーの応答がその形で返ること。
 - 広告しない `response_mode` の扱いが要件どおりであること。
+- 実装を選んだ場合は、`oidcc-formpost-basic-certification-test-plan` を `infra/conformance/plans.txt` に足し、`mise run test-conformance` で最後まで実行する。
 
 ## リスク
 
