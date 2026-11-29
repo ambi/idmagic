@@ -391,6 +391,8 @@ op PushAuthorizationRequest(
 
 model TokenSuccess_200 {
   @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: IdMagic.Contract.TokenResponse;
 }
 
@@ -410,6 +412,8 @@ union TokenError400Body {
 model TokenError400 {
   @statusCode statusCode: 400;
   @header contentType: "application/json";
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: TokenError400Body;
 }
 
@@ -421,6 +425,8 @@ union TokenError401Body {
 model TokenError401 {
   @statusCode statusCode: 401;
   @header contentType: "application/json";
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: TokenError401Body;
 }
 
@@ -431,6 +437,8 @@ union TokenError422Body {
 model TokenError422 {
   @statusCode statusCode: 422;
   @header contentType: "application/json";
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @body body: TokenError422Body;
 }
 
@@ -441,6 +449,8 @@ union TokenError429Body {
 model TokenError429 {
   @statusCode statusCode: 429;
   @header contentType: "application/json";
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
   @doc("クライアントが再試行の前に待たなければならない秒数。ボディの `retry_after_seconds` と同じ値である。")
   @header("Retry-After") retryAfter: int32;
   @body body: TokenError429Body;

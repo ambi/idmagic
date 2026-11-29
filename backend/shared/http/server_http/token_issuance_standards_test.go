@@ -237,6 +237,15 @@ func (f *tiFixture) postToken(
 	t *testing.T, form url.Values, decorate ...func(*http.Request),
 ) (int, string) {
 	t.Helper()
+	status, _, body := f.postTokenWithHeaders(t, form, decorate...)
+	return status, body
+}
+
+// postTokenWithHeaders は postToken と同じ要求を送り、応答のヘッダーも返す。
+func (f *tiFixture) postTokenWithHeaders(
+	t *testing.T, form url.Values, decorate ...func(*http.Request),
+) (int, http.Header, string) {
+	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, f.base+"/token", strings.NewReader(form.Encode()))
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +263,7 @@ func (f *tiFixture) postToken(
 	}
 	defer func() { _ = response.Body.Close() }()
 	body, _ := io.ReadAll(response.Body)
-	return response.StatusCode, string(body)
+	return response.StatusCode, response.Header, string(body)
 }
 
 // tokenResponse は成功した `/token` 応答を読む。
@@ -508,6 +517,60 @@ func TestClientCredentialsWithoutScopeUsesTheRegisteredScope(t *testing.T) {
 	if response, token := scopes(omitted); !slices.Equal(response, want) || !slices.Equal(token, want) {
 		t.Fatalf("scope を省いた要求の応答=%v トークン=%v, want 登録した %v", response, token, want)
 	}
+}
+
+// RFC 6749 §5.1 は、トークンを含む応答を中継や利用者の端末に保存させないよう求める。
+//
+// ヘッダーは各グラントの分岐とエラーの経路が別々に書く応答に現れるので、成功は
+// グラントごとに、エラーは認証の前と後の両方で読む。値が一つだけであることも読み、
+// 別の指示と重ねて送る実装を区別する。
+//
+//spec:covers RFC6749-TOKEN-NO-STORE: 認可コード、リフレッシュ、client_credentials、トークン交換の成功と、400 と 401 のエラーが、no-store と no-cache を一つずつ持つ。
+func TestEveryTokenResponseForbidsCaching(t *testing.T) {
+	fixture := newTokenIssuanceFixture(t)
+	assertNoStore := func(t *testing.T, what string, wantStatus int, form url.Values, decorate ...func(*http.Request)) string {
+		t.Helper()
+		status, header, body := fixture.postTokenWithHeaders(t, form, decorate...)
+		if status != wantStatus {
+			t.Fatalf("%s status=%d, want %d body=%s", what, status, wantStatus, body)
+		}
+		if got := header.Values("Cache-Control"); !slices.Equal(got, []string{"no-store"}) {
+			t.Errorf("%s Cache-Control=%q, want [no-store]", what, got)
+		}
+		if got := header.Values("Pragma"); !slices.Equal(got, []string{"no-cache"}) {
+			t.Errorf("%s Pragma=%q, want [no-cache]", what, got)
+		}
+		return body
+	}
+	decodeToken := func(t *testing.T, body string) tiTokenResponse {
+		t.Helper()
+		var parsed tiTokenResponse
+		if err := json.Unmarshal([]byte(body), &parsed); err != nil {
+			t.Fatalf("/token 応答が JSON ではない: %v body=%s", err, body)
+		}
+		return parsed
+	}
+
+	code := fixture.authorizationCode(t, nil)
+	issued := decodeToken(t, assertNoStore(t, "authorization_code", http.StatusOK, fixture.codeExchangeForm(code, nil)))
+	if issued.RefreshToken == "" {
+		t.Fatal("前提が壊れている: offline_access の交換がリフレッシュトークンを返さない")
+	}
+	assertNoStore(t, "refresh_token", http.StatusOK, url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {issued.RefreshToken},
+	})
+	assertNoStore(t, "client_credentials", http.StatusOK, url.Values{"grant_type": {"client_credentials"}},
+		func(request *http.Request) { request.SetBasicAuth(tiM2MClientID, tiClientSecret) })
+	assertNoStore(t, "token-exchange", http.StatusOK, url.Values{
+		"grant_type":         {"urn:ietf:params:oauth:grant-type:token-exchange"},
+		"subject_token":      {issued.AccessToken},
+		"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
+		"resource":           {tiResource}, "scope": {"profile"},
+	})
+
+	assertNoStore(t, "使用済みの認可コード", http.StatusBadRequest, fixture.codeExchangeForm(code, nil))
+	assertNoStore(t, "誤ったシークレット", http.StatusUnauthorized, url.Values{"grant_type": {"client_credentials"}},
+		func(request *http.Request) { request.SetBasicAuth(tiM2MClientID, "wrong-secret") })
 }
 
 // RFC9068-CLAIMS / RFC9068-ASYMMETRIC-SIGNATURE / RFC7518-SIGNATURE-ALGORITHMS /

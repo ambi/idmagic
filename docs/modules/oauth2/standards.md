@@ -12,6 +12,7 @@ RFC 6749 — https://www.rfc-editor.org/rfc/rfc6749.html
 | RFC6749-CLIENT-CREDENTIALS | optional | MAY | Client Credentials Grant は `confidential` クライアントに限って許可する。 |
 | RFC6749-CLIENT-CREDENTIALS-SCOPE | optional | MUST | §4.4.2 の `client_credentials` の要求で `scope` を省けば拒否せず、クライアントに登録したスコープを要求したものとして扱い、そのスコープのアクセストークンを発行する。 |
 | RFC6749-REFRESH-SCOPE | required | MUST | §6 のリフレッシュ要求で `scope` を省けば元の付与のスコープを使い、指定すればその部分集合だけをアクセストークンへ載せ、超えた要求を `invalid_scope` で拒否する。新しく発行するリフレッシュトークンのスコープは親と同じに保つ。 |
+| RFC6749-TOKEN-NO-STORE | required | MUST | トークンエンドポイントは、グラントと成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける（§5.1）。 |
 | RFC6749-IMPLICIT | excluded | MAY | Implicit Grant を提供する。 |
 | RFC6749-PASSWORD-GRANT | excluded | MAY | Resource Owner Password Credentials Grant を提供する。 |
 
