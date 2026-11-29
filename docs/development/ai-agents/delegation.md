@@ -1,8 +1,8 @@
 # 利用者からの委任とトークン
 
 この文書は、利用者の代理実行、複数 Agent の委任、アプリ間の ID-JAG、トークンの更新を説明する。
-Agent の認証用クライアントは[ID と認証](ai-agent-demo-identity.md)で準備する。
-[ガイドの入口](ai-agent-demo.md)に利用パターンの一覧がある。
+Agent の認証用クライアントは[ID と認証](identity.md)で準備する。
+[ガイドの入口](README.md)に利用パターンの一覧がある。
 
 ## 利用者の代理実行
 
@@ -103,7 +103,7 @@ Agent 自体の公開鍵認証とは分けて、利用者がログインする�
 承認前は `authorization_pending`、間隔が短ければ `slow_down`、拒否時は `access_denied`、期限切れは `expired_token` になる。
 成功済みのコードを使い回さない。
 この端末のログイン承認だけでは、指定した業務操作を一回承認したことにはならない。
-契約は[デバイス認可](../modules/oauth2/features/device.md)が定める。
+契約は[デバイス認可](../../modules/oauth2/features/device.md)が定める。
 
 ## 複数エージェントの委任
 
@@ -122,7 +122,7 @@ Agent 自体の公開鍵認証とは分けて、利用者がログインする�
 スコープや明細を段階的に狭めても、この深さの上限を超える交換は許されない。
 
 DPoP や mTLS に束縛されたトークンを別の Agent に渡す場合、そのトークンの鍵の証明も必要になる。
-鍵を共有しない上流接続には、認可評価が発行する一回限りの交換許可を使う[Gateway の上流 Token Exchange](ai-agent-demo-connections.md#上流が-idmagic-のトークンを受け入れる構成)を選ぶ。
+鍵を共有しない上流接続には、認可評価が発行する一回限りの交換許可を使う[Gateway の上流 Token Exchange](connections.md#上流が-idmagic-のトークンを受け入れる構成)を選ぶ。
 
 ## アプリをまたぐアクセス
 
@@ -220,4 +220,4 @@ Token Exchange でも、通常は元のトークンと同じ送信者の証明�
 
 これらはテスト用の利用者、鍵、連携先で契約を検証する。
 実際の二つの認可サーバーで試す場合は、上の準備手順でポリシー、連携 ID、鍵の到達性をそれぞれ設定する。
-契約の詳細は[トークン](../modules/oauth2/features/token.md)と[同意と本人の付与](../modules/oauth2/features/consent.md)を参照する。
+契約の詳細は[トークン](../../modules/oauth2/features/token.md)と[同意と本人の付与](../../modules/oauth2/features/consent.md)を参照する。

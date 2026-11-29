@@ -1,8 +1,8 @@
 # 操作の認可と人の承認
 
 この文書は、MCP ツールと対象の割当、実行条件、回数制限、発行ガードレール、権限の影響表示、人の承認の設定と確認を説明する。
-[ID と認証](ai-agent-demo-identity.md)で Agent を準備し、利用者の権限を使う場合は[本人の委任](ai-agent-demo-delegation.md)も先に行う。
-[ガイドの入口](ai-agent-demo.md)に利用パターンの一覧がある。
+[ID と認証](identity.md)で Agent を、[接続](connections.md#配置の選択)で接続先を準備し、利用者の権限を使う場合は[本人の委任](delegation.md)も先に行う。
+[ガイドの入口](README.md)に利用パターンの一覧がある。
 
 ## 判定の流れ
 
@@ -24,7 +24,7 @@ HTTP 200 の応答にも `decision=false` があるため、呼び出す側は `
 
 ## MCP の操作と対象の割当
 
-画面から試す完成例は[社内文書アシスタントのデモ](ai-agent-demo-walkthrough.md)である。
+画面から試す完成例は[社内文書アシスタントのデモ](demo.md)である。
 自分の MCP サーバーでも次の順に設定する。
 
 1. MCP リソースサーバーを登録し、Gateway からカタログを報告するか、公開された MCP サーバーから取得する。
@@ -142,7 +142,7 @@ API ではまず `GET /api/admin/v1/agents/{agent_id}/guardrail-policy` で二�
 
 超過を `require_approval` にした項目を超えられるのは、Agent の現在の有効な所有者が承認した CIBA 発行だけである。
 別の利用者の承認や、`deny` にした項目の超過は許されない。
-停止したいときはポリシーを書き換えるだけで済ませず、[Agent の無効化](ai-agent-demo-operations.md)を行う。
+停止したいときはポリシーを書き換えるだけで済ませず、[Agent の無効化](operations.md)を行う。
 
 ## 権限の影響の説明
 
@@ -190,12 +190,12 @@ CIBA は、ブラウザーを操作していない Agent などが本人に承�
 拒否や期限切れでは処理を終え、成功後は同じ `auth_req_id` を再利用しない。
 監督下 Agent に発行するトークンには refresh token がなく、Token Exchange で承認を引き継ぐこともできない。
 
-画面で試す場合は[デモの緊急時の手順](ai-agent-demo-walkthrough.md#4-緊急時)を使う。
+画面で試す場合は[デモの緊急時の手順](demo.md#4-緊急時)を使う。
 汎用 CIBA クライアントの対話例は、`mise run dev-memory` を起動した別の端末で `mise run demo-ciba` を実行できる。
 後者はローカルの共有シークレットを持つデモ用クライアントであり、Agent に紐付ける公開鍵認証の例とは異なる。
 いずれも、トークン発行の確認だけで業務操作一回の実行を検証したことにはならない。
 承認対象のリソース向けに発行する場合は、`authorization_details.locations` に登録済みの対象を含める。
-契約の詳細は [CIBA と承認](../modules/oauth2/features/approval.md)を参照する。
+契約の詳細は [CIBA と承認](../../modules/oauth2/features/approval.md)を参照する。
 
 ## 一回の操作の承認
 
@@ -251,4 +251,4 @@ IdMagic の許可の消費だけでは、業務の成功やちょうど一回の
 
 これらの統合テストはテスト用の鍵、通知先、MCP サーバーを使う。
 実際の業務の完了を確認する際は、上流の更新結果と重複排除の記録まで照合する。
-契約の詳細は[リソースアクセス](../modules/oauth2/features/resource-access.md)、[ガードレール](../modules/oauth2/features/guardrail.md)、[同意と影響表示](../modules/oauth2/features/consent.md)を参照する。
+契約の詳細は[リソースアクセス](../../modules/oauth2/features/resource-access.md)、[ガードレール](../../modules/oauth2/features/guardrail.md)、[同意と影響表示](../../modules/oauth2/features/consent.md)を参照する。

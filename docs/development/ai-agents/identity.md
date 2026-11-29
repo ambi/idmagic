@@ -1,13 +1,13 @@
 # Agent の ID と認証
 
 この文書は、Agent の登録、資格情報の紐付け、自律実行のトークン取得、ワークロードの信頼設定を説明する。
-利用者の代理実行は[委任とトークン](ai-agent-demo-delegation.md)、操作の許可は[認可と人の承認](ai-agent-demo-authorization.md)で設定する。
-[ガイドの入口](ai-agent-demo.md)に機能の全体像がある。
+利用者の代理実行は[委任とトークン](delegation.md)、操作の許可は[認可と人の承認](authorization.md)で設定する。
+[ガイドの入口](README.md)に機能の全体像がある。
 
 ## 登録前の準備
 
 ローカルでは `mise run dev-memory` を起動し、<http://localhost:5173/realms/default/admin> に管理者でログインする。
-画面で動く完成例を使う場合は、代わりに `mise run demo-agent` と[デモの設定手順](ai-agent-demo-walkthrough.md#2-設定)を使う。
+画面で動く完成例を使う場合は、代わりに `mise run demo-agent` と[デモの設定手順](demo.md#2-設定)を使う。
 
 | 決めるもの | 選択の目安 |
 | --- | --- |
@@ -41,7 +41,7 @@ Agent にロールを付けて権限をまとめる方式ではなく、操作�
 
 公開メタデータ `<issuer>/.well-known/openid-configuration` の `token_endpoint` に、フォーム形式で次を送る。
 表の値はクライアントが送信前に URL エンコードする。
-以下の要求例は自分のクライアントを実装するためのものであり、実行済みの値は[デモ](ai-agent-demo-walkthrough.md)または [MCP SDK の自動検証](../../examples/mcp-client-walkthrough/README.md)で確認できる。
+以下の要求例は自分のクライアントを実装するためのものであり、実行済みの値は[デモ](demo.md)または [MCP SDK の自動検証](../../../examples/mcp-client-walkthrough/README.md)で確認できる。
 
 | フィールド | 値 |
 | --- | --- |
@@ -54,7 +54,7 @@ Agent にロールを付けて権限をまとめる方式ではなく、操作�
 
 `private_key_jwt` のクライアントアサーションは、`iss` と `sub` をクライアント ID、`aud` をトークンエンドポイントにし、短い `exp`、現在の `iat`、要求ごとに異なる `jti` を持たせる。
 デモは `PS256` で署名し、有効期間を 60 秒にする。
-要求の組み立てと署名の実装は [`examples/agent-demo/main.go`](../../examples/agent-demo/main.go) の `assertion` と `authenticated` にある。
+要求の組み立てと署名の実装は [`examples/agent-demo/main.go`](../../../examples/agent-demo/main.go) の `assertion` と `authenticated` にある。
 
 成功時は `access_token`、`token_type`、`expires_in`、許可された `scope` を受け取る。
 このフローには refresh token がないため、期限が来たら新しいクライアントアサーションで発行を要求する。
@@ -70,7 +70,7 @@ Agent にロールを付けて権限をまとめる方式ではなく、操作�
 
 署名が通っても、Agent、所有者、クライアント、対象の状態、発行ガードレールの条件を満たさなければ発行されない。
 「監督下」に変更した Agent は、この通常の発行では `unauthorized_client` になる。
-その場合は [CIBA](ai-agent-demo-authorization.md#発行前の人の承認) を使う。
+その場合は [CIBA](authorization.md#発行前の人の承認) を使う。
 
 ## mTLS と送信者の束縛
 
@@ -84,7 +84,7 @@ DPoP を使う場合は、クライアント認証に加えてトークン要求
 `private_key_jwt` の署名だけではアクセストークンはその鍵に束縛されない。
 クライアント認証の鍵と、トークンの所持を証明する鍵の役割を分けて確認する。
 
-証明書の照合と送信者の束縛は[トークンの仕様](../modules/oauth2/features/token.md#リソースサーバーによるトークンの検証)に従う。
+証明書の照合と送信者の束縛は[トークンの仕様](../../modules/oauth2/features/token.md#リソースサーバーによるトークンの検証)に従う。
 ローカルの HTTP 管理画面を起動しただけでは、mTLS の接続試験にはならない。
 
 ## ワークロードによる認証
@@ -163,4 +163,4 @@ SPIFFE の鍵は `iss` から任意に探索せず、`sub` のトラストドメ
 ワークロードの検証器は `mise run test-go-package -- ./backend/workloadidentity/internal/usecases` で確認できる。
 これはテスト用の署名と信頼設定による検証であり、外部の CI や SPIFFE サーバーに接続する試験ではない。
 
-契約の詳細は [Agent](../modules/identity-management/features/agent.md)、[トークン](../modules/oauth2/features/token.md)、[ワークロード証明の交換](../modules/workloadidentity/features/attestation-exchange.md)を参照する。
+契約の詳細は [Agent](../../modules/identity-management/features/agent.md)、[トークン](../../modules/oauth2/features/token.md)、[ワークロード証明の交換](../../modules/workloadidentity/features/attestation-exchange.md)を参照する。

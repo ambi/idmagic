@@ -1,7 +1,8 @@
 # Agent の停止、棚卸し、監査
 
 この文書は、Agent の停止と復旧、所有者の変更、資格情報の交換、棚卸し、外部観測の照合、監査と障害時の確認を説明する。
-[ガイドの入口](ai-agent-demo.md)から、認証、委任、認可、接続の各手順へ進める。
+対象は、[ID と認証](identity.md)、[委任](delegation.md)、[接続](connections.md)、[認可](authorization.md)の各ページで作った Agent、委任、接続である。
+[ガイドの入口](README.md)の文書の関係に、各ページの前提と読む順序がある。
 
 ## 停止と復旧
 
@@ -155,7 +156,7 @@ Shared Signals の送信ストリームを設定すると、Agent の失効を�
 送信では配送先の HTTPS URL と audience、`session-revoked` など購読するイベントを指定し、受信では `trusted_issuer`、JWKS、`accepted_audiences` とイベントを指定する。
 作成した `stream_id` の `/deliveries` で配送状況を確認し、必要なら `/deliveries/redeliver` で再配送する。
 外部への配送成功だけで、受信先のすべての業務操作が即時停止したとは判断しない。
-設定と検証の契約は [Shared Signals](../modules/sharedsignals/README.md)にある。
+設定と検証の契約は [Shared Signals](../../modules/sharedsignals/README.md)にある。
 
 ## 期待する結果にならない場合
 
@@ -192,4 +193,4 @@ Shared Signals の送信ストリームを設定すると、Agent の失効を�
 ブラウザーと HTTP 統合テストには localhost の待受けが必要であり、実行環境のサンドボックスが禁止する場合は、その外で実行する。
 テスト用 IdP や上流の合格と、実際の外部サービスへ接続した結果は区別して記録する。
 
-契約の詳細は [Agent](../modules/identity-management/features/agent.md)、[外部観測](../modules/identity-management/features/agent-observation.md)、[トークンの失効](../modules/oauth2/features/token.md)、[失効エポック](../modules/sharedsignals/features/revocation.md)を参照する。
+契約の詳細は [Agent](../../modules/identity-management/features/agent.md)、[外部観測](../../modules/identity-management/features/agent-observation.md)、[トークンの失効](../../modules/oauth2/features/token.md)、[失効エポック](../../modules/sharedsignals/features/revocation.md)を参照する。

@@ -1,8 +1,8 @@
 # MCP と外部サービスの接続
 
 この文書は、Agent から MCP や業務 API へ接続する構成の選び方、ツール発見、上流の資格情報、外部 OAuth 連携を説明する。
-[ID と認証](ai-agent-demo-identity.md)、[本人の委任](ai-agent-demo-delegation.md)、[認可と人の承認](ai-agent-demo-authorization.md)と組み合わせて使う。
-[ガイドの入口](ai-agent-demo.md)に利用パターンの一覧がある。
+[ID と認証](identity.md)、[本人の委任](delegation.md)、[認可と人の承認](authorization.md)と組み合わせて使う。
+[ガイドの入口](README.md)に利用パターンの一覧がある。
 
 ## 配置の選択
 
@@ -179,21 +179,21 @@ HTTPS の公開アドレスだけに接続し、リダイレクトを追わず�
 | 更新が `invalid_grant` になる | 接続を再認可待ちにし、本人の再接続が必要になる |
 
 コネクタの削除は関連する接続も削除し、外部の失効処理を自動では行わない。
-接続を取り消す範囲の違いは[運用](ai-agent-demo-operations.md)も参照する。
+接続を取り消す範囲の違いは[運用](operations.md)も参照する。
 
 ## Envoy と業務 API
 
 ### Envoy の前段
 
 1. Gateway の `mode` を `envoy_ext_authz` にし、`upstream` と `downstream` は指定しない。
-2. `resource` を Envoy の公開 URL にし、[配布する Envoy 設定](../../examples/envoy-mcp-gateway/envoy.yaml)の宛先、経路、本文の上限を配置先に合わせる。
+2. `resource` を Envoy の公開 URL にし、[配布する Envoy 設定](../../../examples/envoy-mcp-gateway/envoy.yaml)の宛先、経路、本文の上限を配置先に合わせる。
 3. Envoy が評価不能時に通さず、上流への再試行や hedging を行わず、呼び出し元の再試行指示ヘッダーを除去することを確認する。
 4. 上流を Envoy からだけ到達可能にし、トークンなし、許可外 Origin、クエリ付き URL、Gateway 停止時の要求が上流へ届かないことを試す。
 
 この構成は Gateway が判定し、Envoy が転送する。
 Gateway の監査の `permitted` は上流の成功を意味しない。
 実在の Envoy と配布設定の確認には、Docker を準備して `mise run test-envoy-mcp-gateway` を実行する。
-[Envoy の手順](../../examples/envoy-mcp-gateway/README.md)に期待する HTTP 応答も記載する。
+[Envoy の手順](../../../examples/envoy-mcp-gateway/README.md)に期待する HTTP 応答も記載する。
 
 ### 業務 API の PEP
 
@@ -215,7 +215,7 @@ Gateway の監査の `permitted` は上流の成功を意味しない。
 
 DPoP ではリソースが受け取った `dpop_proof`、実際の `htm` と `htu`、mTLS では検証済み接続の証明書の拇印も渡す。
 通信失敗、200 以外の応答、不正な判定応答では業務処理を始めない。
-実装の最小例は[参照 PEP](../../examples/resource-server-pep/README.md)であり、`Enforcer.Protect` と操作結果を保持する `OperationLedger` を含む。
+実装の最小例は[参照 PEP](../../../examples/resource-server-pep/README.md)であり、`Enforcer.Protect` と操作結果を保持する `OperationLedger` を含む。
 
 ## MCP クライアントと確認
 
@@ -224,7 +224,7 @@ Agent の MCP クライアントは Gateway の公開 URL に接続し、その�
 任意の MCP クライアントへ URL を貼れば Agent の登録や本人の付与まで自動で完了するわけではない。
 
 現行 Gateway は MCP の `2026-07-28` の構文と必要なメタデータを検査する。
-接続確認には `mise run test-mcp-client-walkthrough` を使い、[公式 SDK のサンプル](../../examples/mcp-client-walkthrough/README.md)の `PrivateKeyJwtProvider` と設定ファイルを自分のクライアントの参考にする。
+接続確認には `mise run test-mcp-client-walkthrough` を使い、[公式 SDK のサンプル](../../../examples/mcp-client-walkthrough/README.md)の `PrivateKeyJwtProvider` と設定ファイルを自分のクライアントの参考にする。
 この自動検証は読み取りの許可、未割当の削除、条件、承認不足の拒否、取消と停止を扱い、外部 SaaS や実際の LLM の判断は扱わない。
 
 | 追加の構成 | 自動確認のコマンド |
@@ -235,4 +235,4 @@ Agent の MCP クライアントは Gateway の公開 URL に接続し、その�
 | 切断後の実行を拒否する | `mise run test-go-one -- ./backend/shared/http/server_http TestDisconnectRefusesLaterExecution` |
 
 これらはテスト用の上流で検証するため、外部 SaaS では実際のアプリ登録、コールバック、付与スコープ、切断までを別途確認する。
-契約の詳細は [Gateway 実行環境](../modules/mcp-gateway/features/runtime.md)、[マネージド MCP](../modules/oauth2/features/hosted-mcp.md)、[TokenVault](../modules/token-vault/README.md)を参照する。
+契約の詳細は [Gateway 実行環境](../../modules/mcp-gateway/features/runtime.md)、[マネージド MCP](../../modules/oauth2/features/hosted-mcp.md)、[TokenVault](../../modules/token-vault/README.md)を参照する。

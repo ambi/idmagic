@@ -2,7 +2,7 @@
 
 この文書は、社内文書アシスタントという AI エージェントを、管理画面の設定で統制する手順を示す。
 デモの画面と IdMagic の管理画面をブラウザーで操作し、シェルは起動の一度だけ使う。
-[ガイドの入口](ai-agent-demo.md)では、ほかの利用パターンと機能の全体像を説明する。
+[ガイドの入口](README.md)では、ほかの利用パターンと機能の全体像を説明する。
 
 ## 伝えること
 
@@ -20,13 +20,13 @@
 | 文書の内容 | 架空のデータ |
 | エージェントの判断 | 台本。LLM を使わず、ボタンの依頼をそのまま実行する |
 
-デモの実装は [`examples/agent-demo`](../../examples/agent-demo/main.go) にある。
+デモの実装は [`examples/agent-demo`](../../../examples/agent-demo/main.go) にある。
 秘密鍵はプロセスのメモリだけに置き、本番の構成の例として流用しない。
 ゲートウェイが求める `https://` の接続は、デモ専用の TLS の前段で満たしている。
 
 ## 起動
 
-リポジトリのルートで、[ローカル開発](local-development.md#環境の準備)の準備の後に実行する。
+リポジトリのルートで、[ローカル開発](../local-development.md#環境の準備)の準備の後に実行する。
 
 ```zsh
 mise run demo-agent
@@ -138,7 +138,7 @@ MCP の定義では `mapping.catalog: true` によって接続先の操作カタ
 この影響情報は、利用者が同意、委任、承認する画面に表示する説明である。
 不明な操作は注意を要するものとして扱われる。
 影響を登録しただけで削除を禁止したり承認を必須にしたりはしない。
-その制御は[認可と人の承認](ai-agent-demo-authorization.md)で設定する。
+その制御は[認可と人の承認](authorization.md)で設定する。
 
 ### 4. 緊急時
 
@@ -150,7 +150,7 @@ MCP の定義では `mapping.catalog: true` によって接続先の操作カタ
 これはデモで通常のトークン発行を先に止めるための手順であり、自律の Agent も製品の CIBA で承認を依頼できる。
 ステップアップ認証を求められたら `demo-password-1234` を入力する。
 ここで見せるのは人の承認を経たトークンの発行までであり、そのトークンでのゲートウェイの呼び出しは含まない。
-業務操作を一回に制限する契約は[承認した操作の評価](../modules/oauth2/features/resource-access.md#承認した操作の評価)が定める。
+業務操作を一回に制限する契約は[承認した操作の評価](../../modules/oauth2/features/resource-access.md#承認した操作の評価)が定める。
 
 「緊急停止 (kill)」は取り消せないので、最後に試す。
 
@@ -178,7 +178,7 @@ MCP の定義では `mapping.catalog: true` によって接続先の操作カタ
 実行ボタンが呼ぶのは IdMagic であり、競合製品のテナントには接続しない。
 この手順で実証するのは、セルフホスト型 Gateway、公開鍵による Agent の認証、操作と対象の割当、停止、および CIBA によるトークン発行である。
 利用者からの委任、ワークロード認証、外部サービスとの OAuth 連携、マネージド型 Gateway、業務操作一回の承認は、それぞれ別の設定と検証を要する。
-[ガイドの利用パターン](ai-agent-demo.md#利用パターン)から該当する手順へ進む。
+[ガイドの利用パターン](README.md#利用パターン)から該当する手順へ進む。
 
 ## 期待する結果にならない場合
 
@@ -193,6 +193,6 @@ MCP の定義では `mapping.catalog: true` によって接続先の操作カタ
 | `unauthorized_client` | Agent の種別が「監督下」のままである |
 | 「まだ自律の区分です」 | 承認を見せる前に、種別を「監督下」へ変える |
 
-ゲートウェイの運用は [MCP Gateway の実行環境](../modules/mcp-gateway/features/runtime.md)と [Envoy の構成例](../../examples/envoy-mcp-gateway/README.md)を参照する。
+ゲートウェイの運用は [MCP Gateway の実行環境](../../modules/mcp-gateway/features/runtime.md)と [Envoy の構成例](../../../examples/envoy-mcp-gateway/README.md)を参照する。
 デモのエージェントは JSON-RPC を自分で組み立てる。
-公式の MCP SDK のクライアントで同じ統制を確かめる手順は、[実在の MCP クライアントで確かめる MCP の執行](../../examples/mcp-client-walkthrough/README.md)にある。
+公式の MCP SDK のクライアントで同じ統制を確かめる手順は、[実在の MCP クライアントで確かめる MCP の執行](../../../examples/mcp-client-walkthrough/README.md)にある。
