@@ -23,14 +23,16 @@ import (
 // =====================================================================
 
 type ExchangeCodeDeps struct {
-	ClientRepo         oauthports.OAuth2ClientRepository
-	UserRepo           userports.UserRepository
-	RequestStore       oauthports.AuthorizationRequestStore
-	CodeStore          oauthports.AuthorizationCodeStore
-	RefreshStore       oauthports.RefreshTokenStore
-	TokenIssuer        oauthports.TokenIssuer
-	ClientSessionStore logoutports.ClientSessionStore
-	Emit               func(spec.DomainEvent)
+	ClientRepo   oauthports.OAuth2ClientRepository
+	UserRepo     userports.UserRepository
+	RequestStore oauthports.AuthorizationRequestStore
+	CodeStore    oauthports.AuthorizationCodeStore
+	RefreshStore oauthports.RefreshTokenStore
+	// AccessTokenDenylist は再提示で最初のアクセストークンを失効させる。nil なら失効させない。
+	AccessTokenDenylist oauthports.AccessTokenDenylist
+	TokenIssuer         oauthports.TokenIssuer
+	ClientSessionStore  logoutports.ClientSessionStore
+	Emit                func(spec.DomainEvent)
 	// ResolveAttributeDefs は ID Token の属性 claim 生成用 (wi-19)。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
@@ -72,46 +74,34 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		return nil, NewOAuthError("invalid_grant", "The authorization code is invalid.")
 	}
 	now := time.Now().UTC()
-	if rec.State != spec.AuthCodeRecordIssued || !now.Before(rec.ExpiresAt) {
+	if !now.Before(rec.ExpiresAt) {
 		// issued のまま期限切れになったコードが提示されたときだけ expired へ遷移させる
-		// (EX-OAUTH2-005-08)。既に redeemed / expired の行は replay であり、状態はもう
-		// 変わらない。一度も提示されなかった期限切れコードはここを通らないので issued の
-		// まま残り、housekeeping の DeleteExpiredBatch が cutoff を超えたときに削除する
-		// (wi-566 Design)。
+		// (EX-OAUTH2-005-08)。既に redeemed / expired の行は状態がもう変わらない。期限の
+		// 後の再提示では失効させない (EX-OAUTH2-005-11)。一度も提示されなかった期限切れ
+		// コードはここを通らないので issued のまま残り、housekeeping の DeleteExpiredBatch が
+		// cutoff を超えたときに削除する (wi-566 Design)。
 		if rec.State == spec.AuthCodeRecordIssued {
 			_, _ = deps.CodeStore.MarkExpired(ctx, in.Code)
 		}
-		revokeReplayedFamily(ctx, deps, rec, now, tenantID)
-		return nil, NewOAuthError("invalid_grant", "The authorization code has been used or has expired.")
+		return nil, errCodeUsedOrExpired()
 	}
-	if rec.ClientID != in.ClientID {
-		return nil, NewOAuthError("invalid_grant", "The authorization code is not bound to the client.")
-	}
-	// RFC 6749 4.1.3: 認可リクエストで示した redirect_uri は再送を必須にする。省いた
-	// 認可リクエストのコードだけ省いた交換を受け入れ、送られた値は配送先と照合する。
-	if in.RedirectURI == "" {
-		if !rec.RedirectURIOmitted {
-			return nil, NewOAuthError("invalid_request", "redirect_uri is required because the authorization request included it")
+	bindingErr := codeBindingError(rec, in)
+	if rec.State != spec.AuthCodeRecordIssued {
+		// 照合を通った再提示だけを、コードの盗用の兆候として失効させる。照合に失敗した
+		// 再提示で失効させると、使用済みのコードを拾った第三者が正当な利用者のトークンを
+		// 止められる (OAuth 2.1 §7.5.3)。応答は照合の結果によらず同じにする。
+		if bindingErr == nil {
+			if err := revokeReplayedGrant(ctx, deps, rec, now, tenantID); err != nil {
+				return nil, err
+			}
 		}
-	} else if rec.RedirectURI != in.RedirectURI {
-		return nil, NewOAuthError("invalid_grant", "The redirect_uri does not match.")
+		return nil, errCodeUsedOrExpired()
 	}
-	if rec.CodeChallenge != "" && in.CodeVerifier == "" {
-		return nil, NewOAuthError("invalid_request", "code_verifier is required")
-	}
-	if rec.CodeChallenge == "" && in.CodeVerifier != "" {
-		return nil, NewOAuthError("invalid_grant", "code_verifier was not bound to the authorization code")
-	}
-	if rec.CodeChallenge != "" && !oauthdomain.VerifyPKCES256(in.CodeVerifier, rec.CodeChallenge) {
-		return nil, NewOAuthError("invalid_grant", "PKCE verification failed")
-	}
-	// RFC 8707 §2 — /token に resource が再指定された場合、/authorize 時に束縛された
-	// resource と一致しなければならない。新規 resource の後付け指定は拒否する。
-	if requested := nonEmpty(in.Resource); len(requested) > 0 {
-		if len(requested) > 1 || rec.Resource == nil || requested[0] != *rec.Resource {
-			emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: time.Now().UTC(), TenantID: tenantID, ClientID: in.ClientID, Reason: "invalid_target"})
-			return nil, NewOAuthError("invalid_target", "token request resource does not match authorization request")
+	if bindingErr != nil {
+		if bindingErr.Code == "invalid_target" {
+			emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: now, TenantID: tenantID, ClientID: in.ClientID, Reason: "invalid_target"})
 		}
+		return nil, bindingErr
 	}
 
 	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)
@@ -139,7 +129,14 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		return nil, err
 	}
 	if redeemed == nil {
-		revokeReplayedFamily(ctx, deps, rec, now, tenantID)
+		// 照合を通った要求が並行する交換に先を越された。再提示と同じく失効させる。先の
+		// 交換が結び付けたトークンを読むため、記録を読み直す。
+		if latest, err := deps.CodeStore.Find(ctx, in.Code); err == nil && latest != nil {
+			rec = latest
+		}
+		if err := revokeReplayedGrant(ctx, deps, rec, now, tenantID); err != nil {
+			return nil, err
+		}
 		return nil, NewOAuthError("invalid_grant", "The authorization code was used by a concurrent request.")
 	}
 	rec = redeemed
@@ -168,6 +165,10 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		Audiences:            audiences,
 	})
 	if err != nil {
+		return nil, err
+	}
+	// 再提示で失効させるため、ID トークンやリフレッシュトークンより先に結び付ける。
+	if err := deps.CodeStore.LinkAccessToken(ctx, rec.Code, jti); err != nil {
 		return nil, err
 	}
 	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: scopes, SenderConstraint: senderConstraintTag(sc)})
@@ -245,21 +246,74 @@ func optionalValue(value *string) string {
 	return *value
 }
 
-// revokeReplayedFamily は、使用済みまたは期限切れの認可コードが再び提示されたときに
-// 発行ファミリーを失効させ、検出を通知する (RFC 9700 §4.10、REQ-OAUTH2-005)。
+func errCodeUsedOrExpired() *OAuthError {
+	return NewOAuthError("invalid_grant", "The authorization code has been used or has expired.")
+}
+
+// codeBindingError は交換の要求がコードに束縛されたクライアント、redirect_uri、PKCE、
+// resource と一致するかを判定し、一致しなければ返すべき拒否を返す。
+func codeBindingError(rec *oauthdomain.AuthorizationCodeRecord, in ExchangeCodeInput) *OAuthError {
+	if rec.ClientID != in.ClientID {
+		return NewOAuthError("invalid_grant", "The authorization code is not bound to the client.")
+	}
+	// RFC 6749 4.1.3: 認可リクエストで示した redirect_uri は再送を必須にする。省いた
+	// 認可リクエストのコードだけ省いた交換を受け入れ、送られた値は配送先と照合する。
+	if in.RedirectURI == "" {
+		if !rec.RedirectURIOmitted {
+			return NewOAuthError("invalid_request", "redirect_uri is required because the authorization request included it")
+		}
+	} else if rec.RedirectURI != in.RedirectURI {
+		return NewOAuthError("invalid_grant", "The redirect_uri does not match.")
+	}
+	if rec.CodeChallenge != "" && in.CodeVerifier == "" {
+		return NewOAuthError("invalid_request", "code_verifier is required")
+	}
+	if rec.CodeChallenge == "" && in.CodeVerifier != "" {
+		return NewOAuthError("invalid_grant", "code_verifier was not bound to the authorization code")
+	}
+	if rec.CodeChallenge != "" && !oauthdomain.VerifyPKCES256(in.CodeVerifier, rec.CodeChallenge) {
+		return NewOAuthError("invalid_grant", "PKCE verification failed")
+	}
+	// RFC 8707 §2 — /token に resource が再指定された場合、/authorize 時に束縛された
+	// resource と一致しなければならない。新規 resource の後付け指定は拒否する。
+	if requested := nonEmpty(in.Resource); len(requested) > 0 {
+		if len(requested) > 1 || rec.Resource == nil || requested[0] != *rec.Resource {
+			return NewOAuthError("invalid_target", "token request resource does not match authorization request")
+		}
+	}
+	return nil
+}
+
+// revokeReplayedGrant は、期限内の使用済みの認可コードが照合を通る要求で再び提示された
+// ときに、最初の交換で発行したアクセストークンと発行ファミリーを失効させ、検出を通知する
+// (RFC 6749 §4.1.2、REQ-OAUTH2-005)。
 //
-// 通知は refresh トークンの再利用検出と同じ意味を持つので、失効と TokenRevoked の
+// アクセストークンの失効の一覧の期限は、失効させる時刻に寿命を足した時刻にする。最初の
+// アクセストークンは今より前に発行しているので、その exp より後になる。一覧への登録の
+// 失敗は返す。失効したと思わせて有効なトークンを残さないためである。
+//
+// ファミリーの通知は refresh トークンの再利用検出と同じ意味を持つので、失効と TokenRevoked の
 // 組み立ては revokeFamilyAndNotify (refresh_tokens.go) を共有する。RefreshTokenReuseDetected
 // はこの経路固有の検出通知としてここで発行する。
-func revokeReplayedFamily(
+func revokeReplayedGrant(
 	ctx context.Context, deps ExchangeCodeDeps, rec *oauthdomain.AuthorizationCodeRecord,
 	now time.Time, tenantID string,
-) {
+) error {
+	if rec.IssuedAccessJTI != nil && deps.AccessTokenDenylist != nil {
+		expiresAt := now.Add(time.Duration(deps.TokenIssuer.AccessTokenTTLSeconds()) * time.Second)
+		if err := deps.AccessTokenDenylist.Add(ctx, *rec.IssuedAccessJTI, expiresAt); err != nil {
+			return err
+		}
+		emit(deps.Emit, &oauthdomain.TokenRevoked{
+			At: now, TenantID: tenantID, TokenType: "access_token", TokenID: *rec.IssuedAccessJTI, Reason: "reuse_detected",
+		})
+	}
 	if rec.IssuedFamilyID == nil || deps.RefreshStore == nil {
-		return
+		return nil
 	}
 	revokeFamilyAndNotify(ctx, deps.RefreshStore, deps.Emit, *rec.IssuedFamilyID, tenantID, now)
 	emit(deps.Emit, &oauthdomain.RefreshTokenReuseDetected{
 		At: now, TenantID: tenantID, FamilyID: *rec.IssuedFamilyID, ClientID: rec.ClientID, UserID: rec.UserID,
 	})
+	return nil
 }

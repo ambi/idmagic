@@ -94,6 +94,9 @@ type AuthorizationCodeRecord struct {
 	ExpiresAt      time.Time                         `json:"expires_at"`
 	RedeemedAt     *time.Time                        `json:"redeemed_at,omitempty"`
 	IssuedFamilyID *string                           `json:"issued_family_id,omitempty"`
+	// IssuedAccessJTI は最初の交換で発行したアクセストークンの jti。再提示で失効させるために
+	// コードの有効期間のあいだだけ持つ (REQ-OAUTH2-005)。
+	IssuedAccessJTI *string `json:"issued_access_jti,omitempty"`
 }
 
 func (a AuthorizationCodeRecord) Validate() error {

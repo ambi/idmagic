@@ -49,6 +49,7 @@ type exchangeFixture struct {
 	deps         ExchangeCodeDeps
 	codeStore    *oauth2memory.AuthorizationCodeStore
 	refreshStore *oauth2memory.RefreshTokenStore
+	denylist     *oauth2memory.AccessTokenDenylist
 	code         *oauthdomain.AuthorizationCodeRecord
 	issuer       *fakeTokenIssuer
 	events       *[]spec.DomainEvent
@@ -103,13 +104,14 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	// 具体例が `Then` にイベントの発行を並べているので、fixture は発行されたイベントを
 	// 保持する。応答だけを読むと、失効の記録は残しつつ通知を出さない実装を見分けられない。
 	events := &[]spec.DomainEvent{}
+	denylist := oauth2memory.NewAccessTokenDenylist()
 	return exchangeFixture{
 		deps: ExchangeCodeDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo, CodeStore: codeStore,
-			RefreshStore: refreshStore, TokenIssuer: issuer,
+			RefreshStore: refreshStore, AccessTokenDenylist: denylist, TokenIssuer: issuer,
 			Emit: func(event spec.DomainEvent) { *events = append(*events, event) },
 		},
-		codeStore: codeStore, refreshStore: refreshStore, code: code, issuer: issuer,
+		codeStore: codeStore, refreshStore: refreshStore, denylist: denylist, code: code, issuer: issuer,
 		events: events,
 	}
 }
@@ -221,7 +223,7 @@ func TestExchangeCodePKCEFailureDoesNotConsumeCode(t *testing.T) {
 // RefreshTokenReuseDetected (検出の通知) と TokenRevoked (失効した token の記録) の
 // 両方が揃うことを読む。
 //
-//spec:covers EX-OAUTH2-005-07: 同じ認可コードを 2 回交換すると 1 回目のレスポンスだけが access_token を含み、2 回目は InvalidGrantError で拒否され、発行ファミリーのトークンがすべて失効して RefreshTokenReuseDetected と TokenRevoked が発行される。
+//spec:covers EX-OAUTH2-005-07: 同じ認可コードを照合の通る要求で 2 回交換すると 1 回目のレスポンスだけが access_token を含み、2 回目は InvalidGrantError で拒否され、1 回目の access_token の jti がその寿命の終わりまで失効の一覧に載り、発行ファミリーのトークンがすべて失効して RefreshTokenReuseDetected と TokenRevoked が発行される。
 func TestExchangeCodeReplayRevokesRefreshFamily(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid", "offline_access"})
 	out, err := ExchangeCodeForToken(
@@ -255,12 +257,85 @@ func TestExchangeCodeReplayRevokesRefreshFamily(t *testing.T) {
 	if rec == nil || !rec.Revoked {
 		t.Fatal("refresh family was not revoked")
 	}
+	// 失効の一覧の期限が最初のアクセストークンの寿命の途中で切れると、失効が途中で外れる。
+	if revoked, err := f.denylist.IsRevoked(context.Background(), "jti-1", time.Now().Add(599*time.Second)); err != nil || !revoked {
+		t.Fatalf("1 回目のアクセストークンが寿命の終わりまで失効していない: revoked=%v err=%v", revoked, err)
+	}
 	emitted := f.emitted()
 	if !slices.Contains(emitted, "RefreshTokenReuseDetected") {
 		t.Fatalf("再交換の検出で RefreshTokenReuseDetected が発行されていない: %v", emitted)
 	}
 	if !slices.Contains(emitted, "TokenRevoked") {
 		t.Fatalf("再交換の検出で TokenRevoked が発行されていない: %v", emitted)
+	}
+}
+
+// 使用済みのコードを拾っただけの第三者や、期限の後に届いた再提示に、正当な利用者の
+// トークンを失効させない。応答はどれも同じ invalid_grant なので、応答からは照合の結果を
+// 読み取れないことも合わせて確かめる。
+//
+//spec:covers REQ-OAUTH2-005, EX-OAUTH2-005-11: 誤った PKCE verifier、別のクライアント、別の redirect_uri、期限の後の再提示は InvalidGrantError で拒否され、1 回目の access_token とリフレッシュトークンを失効させず、RefreshTokenReuseDetected と TokenRevoked を発行しない。
+func TestExchangeCodeReplayRevokesOnlyForAValidRequestWithinTheCodeLifetime(t *testing.T) {
+	const verifier = "verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	for _, tt := range []struct {
+		name   string
+		replay func(f exchangeFixture) ExchangeCodeInput
+	}{
+		{name: "wrong verifier", replay: func(exchangeFixture) ExchangeCodeInput {
+			return exchangeInput("wrong-verifier")
+		}},
+		{name: "missing verifier", replay: func(exchangeFixture) ExchangeCodeInput {
+			return exchangeInput("")
+		}},
+		{name: "other client", replay: func(exchangeFixture) ExchangeCodeInput {
+			in := exchangeInput(verifier)
+			in.ClientID = "other-client"
+			return in
+		}},
+		{name: "other redirect_uri", replay: func(exchangeFixture) ExchangeCodeInput {
+			in := exchangeInput(verifier)
+			in.RedirectURI = "https://client.example/other"
+			return in
+		}},
+		{name: "after expiry", replay: func(f exchangeFixture) ExchangeCodeInput {
+			ctx := testing_tenant.Default(context.Background())
+			redeemed, err := f.codeStore.Find(ctx, f.code.Code)
+			if err != nil || redeemed == nil {
+				t.Fatalf("redeemed code=%+v err=%v", redeemed, err)
+			}
+			// 境界ちょうどは期限の後として扱う。
+			redeemed.ExpiresAt = time.Now().UTC().Truncate(time.Second)
+			if err := f.codeStore.Save(ctx, redeemed); err != nil {
+				t.Fatal(err)
+			}
+			return exchangeInput(verifier)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newExchangeFixture(t, []string{"openid", "offline_access"})
+			ctx := testing_tenant.Default(context.Background())
+			out, err := ExchangeCodeForToken(ctx, f.deps, exchangeInput(verifier))
+			if err != nil {
+				t.Fatal(err)
+			}
+			*f.events = nil
+
+			_, err = ExchangeCodeForToken(ctx, f.deps, tt.replay(f))
+			oauth, ok := errors.AsType[*OAuthError](err)
+			if !ok || oauth.Code != "invalid_grant" {
+				t.Fatalf("再提示の拒否が invalid_grant ではない: %v", err)
+			}
+			if revoked, err := f.denylist.IsRevoked(ctx, "jti-1", time.Now()); err != nil || revoked {
+				t.Fatalf("1 回目のアクセストークンが失効した: revoked=%v err=%v", revoked, err)
+			}
+			rec, err := f.refreshStore.FindByHash(ctx, oauthdomain.HashRefreshToken(out.RefreshToken))
+			if err != nil || rec == nil || rec.Revoked {
+				t.Fatalf("1 回目のリフレッシュトークンが失効した: %+v err=%v", rec, err)
+			}
+			if emitted := f.emitted(); len(emitted) != 0 {
+				t.Fatalf("失効させない再提示がイベントを発行した: %v", emitted)
+			}
+		})
 	}
 }
 
@@ -386,7 +461,7 @@ func TestExchangeCodeIssuesTokensByScope(t *testing.T) {
 	}
 }
 
-// 認可コードの再提示 (revokeReplayedFamily) と refresh トークンの再利用
+// 認可コードの再提示 (revokeReplayedGrant) と refresh トークンの再利用
 // (RefreshTokens の IsRefreshTokenReplay 分岐) は、どちらも「発行ファミリーの盗用を
 // 検知した」という同じ状況を表す。片方だけを直すと、また片方が黙る (wi-566) ので、
 // 検出時に発行するイベントの種別集合が経路をまたいで一致することをここで固定する。

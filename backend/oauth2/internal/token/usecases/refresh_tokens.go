@@ -251,7 +251,7 @@ func evaluateRefreshPolicy(
 
 // revokeFamilyAndNotify は再利用検出で発行ファミリーを失効させ、実際に Revoked へ
 // 遷移した token ごとに TokenRevoked を発行する (RFC 9700 §4.10)。認可コード再提示
-// (exchange_code.go の revokeReplayedFamily) と refresh トークン再利用 (このファイル) は
+// (exchange_code.go の revokeReplayedGrant) と refresh トークン再利用 (このファイル) は
 // 同じ状況を表すので、通知の組み立てを 1 か所にまとめて両者が同じ形で黙らないようにする。
 func revokeFamilyAndNotify(ctx context.Context, store oauthports.RefreshTokenStore, emitFn func(spec.DomainEvent), familyID, tenantID string, now time.Time) {
 	if store == nil {

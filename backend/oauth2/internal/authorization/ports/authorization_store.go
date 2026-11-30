@@ -31,6 +31,9 @@ type AuthorizationCodeStore interface {
 	MarkExpired(ctx context.Context, code string) (*oauthdomain.AuthorizationCodeRecord, error)
 	// LinkFamily は成功交換時の refresh family を逆引きインデックスに紐付ける。
 	LinkFamily(ctx context.Context, code, familyID string) error
+	// LinkAccessToken は成功交換で発行したアクセストークンの jti を code に紐付ける。
+	// code がなければエラーを返す。
+	LinkAccessToken(ctx context.Context, code, jti string) error
 }
 
 type PARStore interface {

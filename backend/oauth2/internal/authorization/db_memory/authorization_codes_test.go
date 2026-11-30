@@ -161,4 +161,21 @@ func TestAuthorizationCodeStore(t *testing.T) {
 			t.Error("expected error for linking family on non-existing code")
 		}
 	})
+
+	t.Run("LinkAccessToken", func(t *testing.T) {
+		_ = store.Save(ctx, &oauthdomain.AuthorizationCodeRecord{Code: "auth-code-jti", State: spec.AuthCodeRecordIssued})
+		if err := store.LinkAccessToken(ctx, "auth-code-jti", "jti-999"); err != nil {
+			t.Fatal(err)
+		}
+		found, err := store.Find(ctx, "auth-code-jti")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found.IssuedAccessJTI == nil || *found.IssuedAccessJTI != "jti-999" {
+			t.Errorf("expected IssuedAccessJTI to be 'jti-999', got %v", found.IssuedAccessJTI)
+		}
+		if err := store.LinkAccessToken(ctx, "auth-code-none", "jti-000"); err == nil {
+			t.Error("expected error for linking access token on non-existing code")
+		}
+	})
 }

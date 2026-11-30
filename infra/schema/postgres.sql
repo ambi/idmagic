@@ -1950,6 +1950,7 @@ CREATE UNLOGGED TABLE oauth2_authorization_codes (
     state TEXT NOT NULL,
     redeemed_at TIMESTAMPTZ,
     issued_family_id TEXT,
+    issued_access_jti TEXT,
     expires_at TIMESTAMPTZ NOT NULL,
     payload JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

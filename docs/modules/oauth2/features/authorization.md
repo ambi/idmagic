@@ -160,10 +160,12 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - クライアントに登録していないスコープの要求を受けた場合、OAuth2 は、`invalid_scope` で拒否する。
 - 一致しない `code_verifier`、異なるクライアントか `redirect_uri`、未知の認可コードの交換を受けた場合、OAuth2 は、400 と `invalid_grant` で拒否し、トークンを発行しない。
 - 認可リクエストで示した `redirect_uri` を省いた交換を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、トークンを発行せず、コードを `Issued` のまま残す。
-- 引き換え済みの認可コードの交換を受けた場合、OAuth2 は、400 と `invalid_grant` で拒否し、そのコードから発行したファミリーのトークンをすべて失効させ、`RefreshTokenReuseDetected` と `TokenRevoked` を発行する。
+- 期限内の引き換え済みの認可コードを、同じクライアント、同じ `redirect_uri` と PKCE の照合を通る要求で交換された場合、OAuth2 は、400 と `invalid_grant` で拒否し、最初の交換で発行したアクセストークンとリフレッシュトークンのファミリーを失効させ、`RefreshTokenReuseDetected` と `TokenRevoked` を発行する。
+- 照合に失敗した要求か、期限の後の要求で引き換え済みの認可コードを交換された場合、OAuth2 は、400 と `invalid_grant` で拒否し、トークンを失効させない。
+- **判断**：再提示による失効は、コードの有効期間の中で照合を通った要求に限る。使用済みのコードを拾っただけの第三者に、正当な利用者のトークンを失効させないためである。
 - 発行から 60 秒を超えた認可コードの交換を受けた場合、OAuth2 は、コードを `Expired` にし、400 と `invalid_grant` で拒否する。
 - 交換の時点で利用者が `Active` でない場合、OAuth2 は、400 と `invalid_grant` で拒否する。
-- **例**：EX-OAUTH2-005-01、EX-OAUTH2-005-02、EX-OAUTH2-005-03、EX-OAUTH2-005-05、EX-OAUTH2-005-06、EX-OAUTH2-005-07、EX-OAUTH2-005-08、EX-OAUTH2-005-09、EX-OAUTH2-005-10
+- **例**：EX-OAUTH2-005-01、EX-OAUTH2-005-02、EX-OAUTH2-005-03、EX-OAUTH2-005-05、EX-OAUTH2-005-06、EX-OAUTH2-005-07、EX-OAUTH2-005-08、EX-OAUTH2-005-09、EX-OAUTH2-005-10、EX-OAUTH2-005-11
 
 #### REQ-OAUTH2-103 認可の応答は要求した応答方式で redirect_uri へ返す
 

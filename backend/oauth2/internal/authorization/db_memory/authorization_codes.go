@@ -87,6 +87,18 @@ func (s *AuthorizationCodeStore) LinkFamily(_ context.Context, code, familyID st
 	return nil
 }
 
+func (s *AuthorizationCodeStore) LinkAccessToken(_ context.Context, code, jti string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok := s.codes[code]
+	if !ok {
+		return errors.New("code not found")
+	}
+	id := jti
+	rec.IssuedAccessJTI = &id
+	return nil
+}
+
 func cloneAuthorizationCode(in *oauthdomain.AuthorizationCodeRecord) *oauthdomain.AuthorizationCodeRecord {
 	if in == nil {
 		return nil

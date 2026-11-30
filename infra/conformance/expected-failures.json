@@ -18,15 +18,6 @@
     "comment": "違反（wi-19032）。OIDC Core 3.1.3.7 は id_token_signed_response_alg を省いた登録に RS256 を求めるが、IdMagic は PS256 で署名する。"
   },
   {
-    "test-name": "oidcc-codereuse-30seconds",
-    "variant": "*",
-    "configuration-filename": "*",
-    "current-block": "*",
-    "condition": "EnsureHttpStatusCodeIs4xx",
-    "expected-result": "warning",
-    "comment": "違反（wi-71512）。認可コードの再利用の後も、そのコードから発行したアクセストークンで UserInfo を呼べる。REQ-OAUTH2-005 はファミリーのトークンの失効を求める。"
-  },
-  {
     "test-name": "oidcc-server",
     "variant": "*",
     "configuration-filename": "*",

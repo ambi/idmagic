@@ -154,9 +154,9 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		out, err := tokenusecases.ExchangeCodeForToken(ctx, tokenusecases.ExchangeCodeDeps{
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			RequestStore: d.RequestStore, CodeStore: d.CodeStore,
-			RefreshStore: d.RefreshStore, TokenIssuer: d.TokenIssuer,
-			ClientSessionStore: d.ClientSessionStore,
-			Emit:               d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
+			RefreshStore: d.RefreshStore, AccessTokenDenylist: d.AccessTokenDenylist,
+			TokenIssuer: d.TokenIssuer, ClientSessionStore: d.ClientSessionStore,
+			Emit: d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, tokenusecases.ExchangeCodeInput{
 			ClientID: clientStub.ID, Code: c.Request().PostFormValue("code"),
 			CodeVerifier: c.Request().PostFormValue("code_verifier"),

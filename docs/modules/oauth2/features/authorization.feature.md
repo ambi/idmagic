@@ -66,12 +66,22 @@
 
 - When "web-app" として scope "openid プロファイル offline_access" で認可リクエストを送る
 - When クライアントが発行された認可コードを正しい PKCE verifier で交換する
-- But 同じ認可コードを 2 回交換する
+- But 同じ認可コードを、期限内に同じクライアント、redirect_uri、PKCE verifier で 2 回交換する
 - Then 1 回目のレスポンスには access_token が含まれる
 - And 2 回目はエラー "InvalidGrantError"
-- And 発行ファミリーのトークンがすべて失効する
+- And 1 回目の access_token で UserInfo を呼ぶと 401 と `invalid_token` になる
+- And 発行ファミリーのリフレッシュトークンがすべて失効する
 - And "RefreshTokenReuseDetected" が発行される
 - And "TokenRevoked" が発行される
+
+### Example: EX-OAUTH2-005-11 照合に失敗した再提示と期限の後の再提示はトークンを失効させない
+
+- When "web-app" として scope "openid プロファイル offline_access" で認可リクエストを送る
+- When クライアントが発行された認可コードを正しい PKCE verifier で交換する
+- But 同じ認可コードを、誤った PKCE verifier、別のクライアント、別の redirect_uri のいずれかで、またはコードの期限の後に再び交換する
+- Then 再提示はエラー "InvalidGrantError"
+- And 1 回目の access_token とリフレッシュトークンは失効しない
+- And "RefreshTokenReuseDetected" と "TokenRevoked" は発行されない
 
 ### Example: EX-OAUTH2-005-08 認可コードが発行から 60 秒を超えている
 

@@ -50,7 +50,7 @@ type Querier interface {
 	ExpireApprovalRequest(ctx context.Context, arg ExpireApprovalRequestParams) (*ExpireApprovalRequestRow, error)
 	FindApprovalRequestByAuthReqIDHash(ctx context.Context, arg FindApprovalRequestByAuthReqIDHashParams) (*FindApprovalRequestByAuthReqIDHashRow, error)
 	FindApprovalRequestByID(ctx context.Context, arg FindApprovalRequestByIDParams) (*FindApprovalRequestByIDRow, error)
-	// 期限フィルタなし (parity)。state / redeemed_at / issued_family_id は read で payload に overlay。
+	// 期限フィルタなし (parity)。state / redeemed_at / issued_family_id / issued_access_jti は read で payload に overlay。
 	FindAuthorizationCode(ctx context.Context, arg FindAuthorizationCodeParams) (*FindAuthorizationCodeRow, error)
 	// 期限フィルタなし (parity)。tenant_id は fail-closed 述語。
 	FindAuthorizationRequest(ctx context.Context, arg FindAuthorizationRequestParams) ([]byte, error)
@@ -85,6 +85,7 @@ type Querier interface {
 	// 期限切れマーカーは revoked とみなさない (正しさは expires_at > now が担保、GC は空間回収のみ)。
 	IsOauth2AccessTokenRevoked(ctx context.Context, arg IsOauth2AccessTokenRevokedParams) (bool, error)
 	LinkApplication(ctx context.Context, arg LinkApplicationParams) error
+	LinkAuthorizationCodeAccessToken(ctx context.Context, arg LinkAuthorizationCodeAccessTokenParams) (int64, error)
 	LinkAuthorizationCodeFamily(ctx context.Context, arg LinkAuthorizationCodeFamilyParams) (int64, error)
 	ListAgentDelegationsByTenantPage(ctx context.Context, arg ListAgentDelegationsByTenantPageParams) ([]*ListAgentDelegationsByTenantPageRow, error)
 	ListAgentDelegationsByTenantPageAfter(ctx context.Context, arg ListAgentDelegationsByTenantPageAfterParams) ([]*ListAgentDelegationsByTenantPageAfterRow, error)

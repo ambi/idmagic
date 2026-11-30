@@ -33,7 +33,7 @@ func (q *Queries) DeleteExpiredAuthorizationCodesBatch(ctx context.Context, arg 
 }
 
 const findAuthorizationCode = `-- name: FindAuthorizationCode :one
-SELECT payload, state, redeemed_at, issued_family_id FROM oauth2_authorization_codes
+SELECT payload, state, redeemed_at, issued_family_id, issued_access_jti FROM oauth2_authorization_codes
 WHERE code = $1 AND tenant_id = $2
 `
 
@@ -43,13 +43,14 @@ type FindAuthorizationCodeParams struct {
 }
 
 type FindAuthorizationCodeRow struct {
-	Payload        []byte
-	State          string
-	RedeemedAt     pgtype.Timestamptz
-	IssuedFamilyID pgtype.Text
+	Payload         []byte
+	State           string
+	RedeemedAt      pgtype.Timestamptz
+	IssuedFamilyID  pgtype.Text
+	IssuedAccessJti pgtype.Text
 }
 
-// 期限フィルタなし (parity)。state / redeemed_at / issued_family_id は read で payload に overlay。
+// 期限フィルタなし (parity)。state / redeemed_at / issued_family_id / issued_access_jti は read で payload に overlay。
 func (q *Queries) FindAuthorizationCode(ctx context.Context, arg FindAuthorizationCodeParams) (*FindAuthorizationCodeRow, error) {
 	row := q.db.QueryRow(ctx, findAuthorizationCode, arg.Code, arg.TenantID)
 	var i FindAuthorizationCodeRow
@@ -58,8 +59,29 @@ func (q *Queries) FindAuthorizationCode(ctx context.Context, arg FindAuthorizati
 		&i.State,
 		&i.RedeemedAt,
 		&i.IssuedFamilyID,
+		&i.IssuedAccessJti,
 	)
 	return &i, err
+}
+
+const linkAuthorizationCodeAccessToken = `-- name: LinkAuthorizationCodeAccessToken :execrows
+UPDATE oauth2_authorization_codes
+SET issued_access_jti = $1, updated_at = now()
+WHERE code = $2 AND tenant_id = $3
+`
+
+type LinkAuthorizationCodeAccessTokenParams struct {
+	IssuedAccessJti pgtype.Text
+	Code            string
+	TenantID        string
+}
+
+func (q *Queries) LinkAuthorizationCodeAccessToken(ctx context.Context, arg LinkAuthorizationCodeAccessTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkAuthorizationCodeAccessToken, arg.IssuedAccessJti, arg.Code, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const linkAuthorizationCodeFamily = `-- name: LinkAuthorizationCodeFamily :execrows
@@ -86,7 +108,7 @@ const markAuthorizationCodeExpired = `-- name: MarkAuthorizationCodeExpired :one
 UPDATE oauth2_authorization_codes
 SET state = 'expired', updated_at = now()
 WHERE code = $1 AND tenant_id = $2 AND state = 'issued'
-RETURNING payload, state, redeemed_at, issued_family_id
+RETURNING payload, state, redeemed_at, issued_family_id, issued_access_jti
 `
 
 type MarkAuthorizationCodeExpiredParams struct {
@@ -95,10 +117,11 @@ type MarkAuthorizationCodeExpiredParams struct {
 }
 
 type MarkAuthorizationCodeExpiredRow struct {
-	Payload        []byte
-	State          string
-	RedeemedAt     pgtype.Timestamptz
-	IssuedFamilyID pgtype.Text
+	Payload         []byte
+	State           string
+	RedeemedAt      pgtype.Timestamptz
+	IssuedFamilyID  pgtype.Text
+	IssuedAccessJti pgtype.Text
 }
 
 // 単発 expire の CAS。state='issued' の行だけを expired にして 1 行返す。
@@ -111,6 +134,7 @@ func (q *Queries) MarkAuthorizationCodeExpired(ctx context.Context, arg MarkAuth
 		&i.State,
 		&i.RedeemedAt,
 		&i.IssuedFamilyID,
+		&i.IssuedAccessJti,
 	)
 	return &i, err
 }
@@ -119,7 +143,7 @@ const redeemAuthorizationCode = `-- name: RedeemAuthorizationCode :one
 UPDATE oauth2_authorization_codes
 SET state = 'redeemed', redeemed_at = $1, updated_at = now()
 WHERE code = $2 AND tenant_id = $3 AND state = 'issued'
-RETURNING payload, state, redeemed_at, issued_family_id
+RETURNING payload, state, redeemed_at, issued_family_id, issued_access_jti
 `
 
 type RedeemAuthorizationCodeParams struct {
@@ -129,10 +153,11 @@ type RedeemAuthorizationCodeParams struct {
 }
 
 type RedeemAuthorizationCodeRow struct {
-	Payload        []byte
-	State          string
-	RedeemedAt     pgtype.Timestamptz
-	IssuedFamilyID pgtype.Text
+	Payload         []byte
+	State           string
+	RedeemedAt      pgtype.Timestamptz
+	IssuedFamilyID  pgtype.Text
+	IssuedAccessJti pgtype.Text
 }
 
 // 単発 redeem の CAS。state='issued' の行だけを redeemed にして 1 行返す。既 redeemed は 0 行。
@@ -144,27 +169,30 @@ func (q *Queries) RedeemAuthorizationCode(ctx context.Context, arg RedeemAuthori
 		&i.State,
 		&i.RedeemedAt,
 		&i.IssuedFamilyID,
+		&i.IssuedAccessJti,
 	)
 	return &i, err
 }
 
 const saveAuthorizationCode = `-- name: SaveAuthorizationCode :exec
-INSERT INTO oauth2_authorization_codes (code, tenant_id, state, redeemed_at, issued_family_id, expires_at, payload)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO oauth2_authorization_codes (code, tenant_id, state, redeemed_at, issued_family_id, issued_access_jti, expires_at, payload)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (code) DO UPDATE
     SET tenant_id = EXCLUDED.tenant_id, state = EXCLUDED.state, redeemed_at = EXCLUDED.redeemed_at,
-        issued_family_id = EXCLUDED.issued_family_id, expires_at = EXCLUDED.expires_at,
+        issued_family_id = EXCLUDED.issued_family_id, issued_access_jti = EXCLUDED.issued_access_jti,
+        expires_at = EXCLUDED.expires_at,
         payload = EXCLUDED.payload, updated_at = now()
 `
 
 type SaveAuthorizationCodeParams struct {
-	Code           string
-	TenantID       string
-	State          string
-	RedeemedAt     pgtype.Timestamptz
-	IssuedFamilyID pgtype.Text
-	ExpiresAt      time.Time
-	Payload        []byte
+	Code            string
+	TenantID        string
+	State           string
+	RedeemedAt      pgtype.Timestamptz
+	IssuedFamilyID  pgtype.Text
+	IssuedAccessJti pgtype.Text
+	ExpiresAt       time.Time
+	Payload         []byte
 }
 
 func (q *Queries) SaveAuthorizationCode(ctx context.Context, arg SaveAuthorizationCodeParams) error {
@@ -174,6 +202,7 @@ func (q *Queries) SaveAuthorizationCode(ctx context.Context, arg SaveAuthorizati
 		arg.State,
 		arg.RedeemedAt,
 		arg.IssuedFamilyID,
+		arg.IssuedAccessJti,
 		arg.ExpiresAt,
 		arg.Payload,
 	)

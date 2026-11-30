@@ -878,7 +878,7 @@ func TestExpiredAuthorizationCodeExchangeIsRejectedAtTheRealEntryPoint(t *testin
 
 // REQ-OAUTH2-005。
 //
-//spec:covers EX-OAUTH2-005-07: 同じ認可コードを正式な入口 (/token) から 2 回交換すると、2 回目は InvalidGrantError で拒否され、発行ファミリーの refresh token がすべて失効して RefreshTokenReuseDetected と TokenRevoked が発行される。
+//spec:covers REQ-OAUTH2-005, EX-OAUTH2-005-07, REQ-OAUTH2-020: 同じ認可コードを正式な入口 (/token) から照合の通る要求で 2 回交換すると、2 回目は InvalidGrantError で拒否され、1 回目のアクセストークンでの UserInfo が 401 と invalid_token になり、発行ファミリーの refresh token がすべて失効して RefreshTokenReuseDetected と TokenRevoked が発行される。
 func TestAuthorizationCodeReplayAtTheRealEntryPointRevokesAndNotifies(t *testing.T) {
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
@@ -886,6 +886,10 @@ func TestAuthorizationCodeReplayAtTheRealEntryPointRevokesAndNotifies(t *testing
 	first := fixture.mustToken(t, form)
 	if first.RefreshToken == "" {
 		t.Fatal("offline_access を要求したのにリフレッシュトークンが返らない")
+	}
+	// 再提示の前に使えることを確かめておかないと、別の理由で拒否される実装と区別できない。
+	if status, challenge := fixture.userInfo(t, first.AccessToken); status != http.StatusOK {
+		t.Fatalf("再提示の前の UserInfo が失敗した status=%d challenge=%s", status, challenge)
 	}
 
 	status, body := fixture.postToken(t, form)
@@ -898,7 +902,28 @@ func TestAuthorizationCodeReplayAtTheRealEntryPointRevokesAndNotifies(t *testing
 	if record := fixture.refreshRecord(t.Context(), t, first.RefreshToken); !record.Revoked {
 		t.Fatalf("発行ファミリーの refresh token が失効していない: %+v", record)
 	}
+	status, challenge := fixture.userInfo(t, first.AccessToken)
+	if status != http.StatusUnauthorized || !strings.Contains(challenge, `error="invalid_token"`) {
+		t.Fatalf("再提示の後も 1 回目のアクセストークンが使える status=%d challenge=%s", status, challenge)
+	}
 	fixture.events.assertEmitted(t, "RefreshTokenReuseDetected", "TokenRevoked")
+}
+
+// userInfo は `/userinfo` を Bearer で 1 回叩き、状態コードと WWW-Authenticate を返す。
+func (f *tiFixture) userInfo(t *testing.T, accessToken string) (int, string) {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodGet, f.base+"/userinfo", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+accessToken)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("GET /userinfo: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	_, _ = io.Copy(io.Discard, response.Body)
+	return response.StatusCode, response.Header.Get("WWW-Authenticate")
 }
 
 // RFC8693-DELEGATION-DEFAULT / RFC8693-IMPERSONATION (optional) /

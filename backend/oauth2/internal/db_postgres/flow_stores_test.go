@@ -164,6 +164,16 @@ func TestAuthorizationCodeStore(t *testing.T) {
 	if err := store.LinkFamily(ctx, "missing", "fam-x"); err == nil {
 		t.Fatal("link family on missing code: want error")
 	}
+	// 再提示で最初のアクセストークンを失効させるため、jti を昇格列に結び付けて読み戻す (REQ-OAUTH2-005)。
+	if err := store.LinkAccessToken(ctx, "code-1", "jti-1"); err != nil {
+		t.Fatalf("link access token: %v", err)
+	}
+	if got, err := store.Find(ctx, "code-1"); err != nil || got == nil || got.IssuedAccessJTI == nil || *got.IssuedAccessJTI != "jti-1" || got.IssuedFamilyID == nil {
+		t.Fatalf("find after link access token=%+v err=%v (want jti-1 with fam-1 kept)", got, err)
+	}
+	if err := store.LinkAccessToken(ctx, "missing", "jti-x"); err == nil {
+		t.Fatal("link access token on missing code: want error")
+	}
 
 	// state='issued' の行だけが expired へ遷移する CAS (wi-566, EX-OAUTH2-005-08)。
 	if again, err := store.MarkExpired(ctx, "code-1"); err != nil || again != nil {
