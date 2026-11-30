@@ -25,12 +25,13 @@ enum KeyProvider {
 }
 
 
-@doc("鍵の用途。Signing は OAuth 2.0 と OpenID Connect の JWT 署名を、XmlFederationSigning は SAML 2.0、WS-Federation、WS-Trust の XML 署名と、それらとともに公開する X.509 のメタデータを扱う。一つのテナントの中でも、用途ごとに有効な鍵は別である。")
+@doc("鍵の用途。Signing は PS256 の OAuth 2.0 と OIDC の JWT 署名、OidcSigning は RS256 の ID トークンと同じ登録方式のログアウトトークン、IdJagSigning は ID-JAG、XmlFederationSigning は XML 署名と X.509 のメタデータを扱う。一つのテナントの中でも、用途ごとに有効な鍵は別である。")
 enum KeyUsage {
   McpGatewayDPoP: "mcp_gateway_dpop",
   Signing: "signing",
   XmlFederationSigning: "xml_federation_signing",
   IdJagSigning: "id_jag_signing",
+  OidcSigning: "oidc_signing",
 }
 
 
@@ -40,7 +41,7 @@ model SigningKey {
   tenant_id: string = "default";
   @minLength(1)
   kid: string;
-  alg: SignatureAlgorithm;
+  alg: SignatureAlgorithm | "RS256";
   @doc("暗号鍵の保管場所と、署名を行う主体。")
   provider: KeyProvider;
   @doc("鍵の用途。")
@@ -93,8 +94,8 @@ model AdminKeyResponse {
   expires_at?: utcDateTime;
   @doc("JWK の鍵 ID。JWKS が公開するものと同じである。")
   kid: string;
-  @doc("署名アルゴリズム。現在は PS256 だけである。")
-  alg: SignatureAlgorithm;
+  @doc("用途ごとの署名方式。通常の署名鍵は PS256、OIDC と ID-JAG の専用鍵は RS256 である。")
+  alg: SignatureAlgorithm | "RS256";
   @doc("新しい ID トークンとアクセストークンに署名する鍵では true。ローテーション後の重複期間に発行済みのトークンを検証するためだけに JWKS に残る鍵では false。")
   active: boolean;
   @doc("鍵を生成した時刻。SigningKeyMaxAge と SigningKeyMinJwksOverlap はここから測る。")

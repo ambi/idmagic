@@ -1,6 +1,46 @@
 # SigningKeys の重要な設計判断
 
 この文書は、SigningKeys の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
+
+## 通常の OIDC の RS256 に専用の鍵を使う
+
+### 背景
+
+[OIDC Core §15.1](https://openid.net/specs/openid-connect-core-1_0.html#Mandatory) は RS256 の署名への対応を要求し、[OIDC Registration §2](https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata) は方式の省略時を RS256 とする。
+一方、[FAPI 2.0 §5.4.1](https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.4.1) は RS256 を認めない。
+既存の PS256 の鍵には JWK の `alg` があり、方式だけを RS256 に変えると RP の鍵選択と食い違う。
+
+### 決定
+
+通常の OIDC は RS256 をデフォルトとし、PS256 の明示指定も受け入れる。
+FAPI 2.0 は PS256 の明示指定を必須とし、省略を PS256 に読み替えない。
+RS256 の ID トークンには、`oidc_signing` の専用鍵を使う。
+ログアウトトークンも、[Back-Channel Logout §2.6](https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation) に従って、同じクライアントの ID トークンと同じ方式と用途の鍵を使う。
+方式を保存する前のキュー済みの配信だけは、当時の PS256 を維持する。
+
+### 検討した代替案
+
+| 案 | 利点 | 採らない理由 |
+| --- | --- | --- |
+| PS256 だけで発行する | 既存の鍵を使える | OIDC の必須方式と登録のデフォルトを満たさず、RS256 を期待する RP と相互運用できない |
+| 同じ RSA 鍵を二つの方式で使う | 鍵の集合が増えない | 一つの鍵を一つの方式へ束縛できず、公開 JWK の宣言が二重になる |
+| ID-JAG の RS256 鍵を共用する | 新しい鍵の用途が不要 | ID-JAG の鍵を OIDC の検証候補へ混ぜ、用途ごとの分離を崩す |
+
+### 結果と再検討の条件
+
+鍵の提供元、テナント分離、永続化、公開の猶予と周期のバッチは既存の用途分離を使う。
+PostgreSQL の構成で Vault を使う OIDC の鍵は、XML と同じ公開状態の保存先を使い、プロセス内のキャッシュだけに依存しない。
+これにより別の API またはバッチのプロセスによる回転と無効化を読み直し、再起動後も発行済みの ID トークンを検証できる。
+既存の PS256 の登録値を一括変更せず、新規の登録で省略したときの選択を変える。
+ES256 の発行を追加するときは、対応する鍵の提供と保管を先に整え、Discovery の広告と登録の受け入れを同時に変える。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-SIGNINGKEYS-015 | [テナントと用途による鍵の分離](features/separation.md) |
+| REQ-OAUTH2-104 | [クライアント](../oauth2/features/client.md) |
+| REQ-OAUTH2-025 | [ログアウト](../oauth2/features/logout.md) |
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
 ## 署名鍵を差し替えられる KeyProvider の背後でテナントごとに分離する

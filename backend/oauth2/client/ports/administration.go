@@ -8,6 +8,7 @@ import (
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 )
 
 // ErrClientSecretLimitExceeded は、有効なシークレットが上限に達したクライアントへシークレットを発行しようとしたことを表す。
@@ -71,6 +72,7 @@ type RegisterClientInput struct {
 	JWKS                              map[string]any
 	JwksURI                           *string
 	TlsClientAuthSubjectDN            *string
+	IDTokenSignedResponseAlg          *signingdomain.SignatureAlgorithm
 	RequirePAR                        bool
 	RequirePKCE                       bool
 	DpopBoundAccessTokens             bool

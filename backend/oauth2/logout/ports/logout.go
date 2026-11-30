@@ -5,6 +5,7 @@ import (
 	"time"
 
 	logoutdomain "github.com/ambi/idmagic/backend/oauth2/internal/logout/domain"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 )
 
 type ClientSessionStore interface {
@@ -18,12 +19,13 @@ type LogoutNotificationStore interface {
 }
 
 type LogoutTokenInput struct {
-	Issuer   string
-	Subject  string
-	Audience string
-	Sid      string
-	JTI      string
-	IssuedAt time.Time
+	Issuer           string
+	Subject          string
+	Audience         string
+	Sid              string
+	JTI              string
+	IssuedAt         time.Time
+	SigningAlgorithm signingdomain.SignatureAlgorithm
 }
 
 type LogoutTokenSigner interface {
@@ -35,7 +37,8 @@ type BackChannelLogoutClient interface {
 }
 
 type BackChannelLogoutJobParams struct {
-	NotificationID string `json:"notification_id"`
-	Subject        string `json:"sub"`
-	Issuer         string `json:"iss"`
+	NotificationID   string                           `json:"notification_id"`
+	Subject          string                           `json:"sub"`
+	Issuer           string                           `json:"iss"`
+	SigningAlgorithm signingdomain.SignatureAlgorithm `json:"id_token_signed_response_alg,omitempty"`
 }

@@ -6,6 +6,7 @@ package domain
 // shared に残置し、本パッケージからは spec 経由で参照する (wi-173 Plan 参照)。
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"time"
@@ -147,7 +148,23 @@ func ValidateLogoutURI(raw string) bool {
 	return err == nil && parsed.Scheme == "https" && parsed.Host != "" && parsed.User == nil && parsed.Fragment == ""
 }
 
+// IDTokenSigningAlgorithm は、OIDC の省略時の RS256 と FAPI の PS256 制約を一か所で解決する。
+func (c OAuth2Client) IDTokenSigningAlgorithm() (signingdomain.SignatureAlgorithm, error) {
+	alg := c.IDTokenSignedResponseAlg
+	if alg == "" {
+		alg = signingdomain.SigAlgRS256
+	}
+	if alg != signingdomain.SigAlgRS256 && alg != signingdomain.SigAlgPS256 {
+		return "", errors.New("unsupported id_token_signed_response_alg")
+	}
+	if c.UsesFapi2SecurityProfile() && alg != signingdomain.SigAlgPS256 {
+		return "", errors.New("fapi_2_security_profile requires explicit PS256 for ID tokens")
+	}
+	return alg, nil
+}
+
 func (c OAuth2Client) Validate() error {
+	_, signingErr := c.IDTokenSigningAlgorithm()
 	return spec.All(
 		spec.Required("ClientID", c.ClientID, spec.Chars(1, spec.LengthClientID)),
 		spec.OptionalPtr("ClientName", c.ClientName, spec.Chars(1, spec.LengthDisplayName)),
@@ -165,8 +182,8 @@ func (c OAuth2Client) Validate() error {
 		spec.Each("ResponseTypes", c.ResponseTypes, spec.Must(spec.ResponseType.Valid, "response_type is not in enum")),
 		spec.Required("TokenEndpointAuthMethod", c.TokenEndpointAuthMethod,
 			spec.Must(TokenEndpointAuthMethod.Valid, "token_endpoint_auth_method is not in enum")),
-		spec.Required("IDTokenSignedResponseAlg", c.IDTokenSignedResponseAlg,
-			spec.Must(signingdomain.SignatureAlgorithm.Valid, "id_token_signed_response_alg is not in enum")),
+		spec.Required("IDTokenSignedResponseAlg", c.IDTokenSignedResponseAlg),
+		spec.Condition(signingErr == nil, "id_token_signed_response_alg is unsupported or incompatible with fapi_profile"),
 		spec.Required("FapiProfile", c.FapiProfile, spec.Must(FapiProfile.Valid, "fapi_profile is not in enum")),
 		spec.Required("CreatedAt", c.CreatedAt),
 		spec.Required("UpdatedAt", c.UpdatedAt),

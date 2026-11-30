@@ -25,6 +25,9 @@ func TestSignLogoutToken_REQ_OAUTH2_025(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if header := idTokenHeader(t, token); header["alg"] != "PS256" {
+		t.Fatalf("legacy logout job algorithm: %v", header)
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		t.Fatalf("parts=%d", len(parts))

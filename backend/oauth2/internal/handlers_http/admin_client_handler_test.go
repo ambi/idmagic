@@ -81,7 +81,7 @@ func TestAdminOAuth2ClientCRUD(t *testing.T) {
 	if clientBody["client_id"] != created.Client.ClientID || clientBody["tenant_id"] != tenancydomain.DefaultTenantID || clientBody["client_name"] != "Portal" || clientBody["client_type"] != "confidential" || clientBody["token_endpoint_auth_method"] != "client_secret_basic" || !reflect.DeepEqual(clientBody["redirect_uris"], []any{"https://portal.example/callback"}) || !reflect.DeepEqual(clientBody["grant_types"], []any{"authorization_code"}) || !reflect.DeepEqual(clientBody["response_types"], []any{"code"}) {
 		t.Fatalf("created client=%v", clientBody)
 	}
-	if clientBody["id_token_signed_response_alg"] != "PS256" || clientBody["fapi_profile"] != "none" || clientBody["require_pushed_authorization_requests"] != false || clientBody["dpop_bound_access_tokens"] != false {
+	if clientBody["id_token_signed_response_alg"] != "RS256" || clientBody["fapi_profile"] != "none" || clientBody["require_pushed_authorization_requests"] != false || clientBody["dpop_bound_access_tokens"] != false {
 		t.Fatalf("created metadata=%v", clientBody)
 	}
 	if _, ok := clientBody["scope"].(string); !ok {
@@ -156,6 +156,23 @@ func TestAdminOAuth2ClientCRUD(t *testing.T) {
 	wantEvents := []string{"AdminOAuth2ClientCreated", "AdminOAuth2ClientUpdated", "AdminOAuth2ClientDeleted"}
 	if strings.Join(gotEvents, ",") != strings.Join(wantEvents, ",") {
 		t.Fatalf("events=%v want=%v", gotEvents, wantEvents)
+	}
+}
+
+//spec:covers REQ-OAUTH2-104: 管理者の作成 API も明示した PS256 を読み捨てず、応答と保存に反映すること。
+func TestAdminClientCreationPreservesRequestedIDTokenAlgorithm(t *testing.T) {
+	e, clients, _ := newAdminOAuth2ClientHandler(t)
+	csrf, cookie := adminCSRF(t, e)
+	rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/clients", csrf, cookie, map[string]any{
+		"redirect_uris": []string{"https://rp.example/callback"}, "grant_types": []string{"authorization_code"},
+		"id_token_signed_response_alg": "PS256",
+	})
+	body := oauthContractJSON(t, rec, http.StatusCreated)
+	client := body["client"].(map[string]any)
+	clientID, _ := client["client_id"].(string)
+	stored, err := clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
+	if err != nil || stored == nil || stored.IDTokenSignedResponseAlg != "PS256" || client["id_token_signed_response_alg"] != "PS256" {
+		t.Fatalf("admin requested PS256: body=%v stored=%v err=%v", body, stored, err)
 	}
 }
 

@@ -290,7 +290,7 @@ func verifyJWTSignature(parts []string, alg string, pub crypto.PublicKey) error 
 	case "RS256":
 		// 外部 workload attestation issuer (Kubernetes projected ServiceAccount token、
 		// クラウド instance identity token) は既定で RS256 を使うことが多い。本アプリが
-		// 自己発行する JWT は PS256/ES256 に限定するが、外部 issuer の検証はその制約を
+		// 発行する DPoP の方式は PS256/ES256 に限定するが、外部 issuer の検証はその制約を
 		// 課さない ([[wi-54-workload-identity-federation-spiffe]])。
 		rsaPub, ok := pub.(*rsa.PublicKey)
 		if !ok {

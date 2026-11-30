@@ -38,6 +38,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		JWKS:                              req.JWKS,
 		JwksURI:                           req.JwksURI,
 		TlsClientAuthSubjectDN:            req.TlsClientAuthSubjectDN,
+		IDTokenSignedResponseAlg:          req.IDTokenSignedResponseAlg,
 		RequirePAR:                        req.RequirePAR,
 		RequirePKCE:                       req.RequirePKCE,
 		DpopBoundAccessTokens:             req.DpopBoundAccessTokens,
@@ -69,6 +70,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 	}
 	resp := map[string]any{
 		"client_id":                             result.Client.ClientID,
+		"id_token_signed_response_alg":          result.Client.IDTokenSignedResponseAlg,
 		"client_id_issued_at":                   result.Client.CreatedAt.Unix(),
 		"client_type":                           result.Client.ClientType,
 		"redirect_uris":                         result.Client.RedirectURIs,

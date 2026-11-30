@@ -28,6 +28,61 @@ type registerFixture struct {
 	events     *[]spec.DomainEvent
 }
 
+//spec:covers REQ-OAUTH2-104: 不適合な方式の登録を 400 invalid_client_metadata で拒否し、保存と登録イベントを残さず、FAPI の PS256 は受け入れること。
+//verify:operation RegisterClient: 未対応方式と FAPI の不適合な方式の 400 JSON エラー、PS256 の 201 と保存した方式
+func TestRegisterClientRejectsIncompatibleIDTokenAlgorithms(t *testing.T) {
+	for _, tc := range []struct {
+		name, alg, profile string
+		omit, accept       bool
+	}{
+		{name: "empty"},
+		{name: "unsigned", alg: "none"},
+		{name: "symmetric", alg: "HS256"},
+		{name: "unsupported-ec", alg: "ES256"},
+		{name: "case-sensitive", alg: "rs256"},
+		{name: "fapi-default", profile: "fapi_2_security_profile", omit: true},
+		{name: "fapi-rs256", alg: "RS256", profile: "fapi_2_security_profile"},
+		{name: "fapi-ps256", alg: "PS256", profile: "fapi_2_security_profile", accept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fix := newRegisterServer()
+			metadata := map[string]any{
+				"redirect_uris":              []string{"https://app.example/cb"},
+				"token_endpoint_auth_method": "tls_client_auth", "tls_client_auth_subject_dn": "CN=rp",
+			}
+			if !tc.omit {
+				metadata["id_token_signed_response_alg"] = tc.alg
+			}
+			if tc.profile != "" {
+				metadata["fapi_profile"] = tc.profile
+			}
+			raw, err := json.Marshal(metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/realms/default/register", strings.NewReader(string(raw)))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			fix.e.ServeHTTP(rec, req)
+			clients, err := fix.clientRepo.ListPage(t.Context(), tenancydomain.DefaultTenantID, "", 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.accept {
+				body := oauthContractJSON(t, rec, http.StatusCreated)
+				if body["id_token_signed_response_alg"] != "PS256" || len(clients) != 1 || clients[0].IDTokenSignedResponseAlg != "PS256" {
+					t.Fatalf("accepted FAPI metadata: body=%v clients=%v", body, clients)
+				}
+				return
+			}
+			body := oauthContractJSON(t, rec, http.StatusBadRequest)
+			if body["error"] != "invalid_client_metadata" || len(clients) != 0 || len(*fix.events) != 0 {
+				t.Fatalf("rejected registration: body=%v clients=%v events=%v", body, clients, *fix.events)
+			}
+		})
+	}
+}
+
 func newRegisterServer() registerFixture {
 	clientRepo := oauth2memory.NewClientRepository()
 	events := &[]spec.DomainEvent{}

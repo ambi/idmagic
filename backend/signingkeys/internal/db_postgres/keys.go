@@ -416,6 +416,7 @@ func (s *KeyStore) rotateForTenant(ctx context.Context, tenantID string, now tim
 
 	if err := q.InsertSigningKey(ctx, InsertSigningKeyParams{
 		Kid:            kid,
+		Alg:            string(signingdomain.AlgorithmFor(usage)),
 		TenantID:       tenantID,
 		KeyUsage:       string(usage),
 		ScopeID:        scopeID,

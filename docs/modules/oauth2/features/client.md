@@ -65,6 +65,16 @@
 - `redirect_uris` のない登録か、検証を通らないメタデータか `jwks_uri` を受けた場合、OAuth2 は、400 と `invalid_client_metadata` で拒否し、クライアントを登録しない。
 - **例**：EX-OAUTH2-016-01、EX-OAUTH2-016-02
 
+#### REQ-OAUTH2-104 ID トークンの署名方式は登録したプロファイルと整合する
+
+- クライアントが動的登録または管理者による作成で `id_token_signed_response_alg` に RS256 または PS256 を指定したとき、OAuth2 は、その方式を保存し、登録結果として返す。
+- クライアントが `id_token_signed_response_alg` を省いて登録したとき、OAuth2 は、OIDC Registration §2 に従って RS256 を選ぶ。
+- FAPI 2.0 のクライアントが PS256 を明示して登録したとき、OAuth2 は、その方式を保存して返す。
+- FAPI 2.0 のクライアントが方式を省くか RS256 を指定した場合、OAuth2 は、400 と `invalid_client_metadata` で拒否し、クライアントを保存せず、登録イベントを発行しない。
+- 空文字、署名なしの `none`、対称方式、ES256 を含む未対応の方式を指定した場合、OAuth2 は、400 と `invalid_client_metadata` で拒否し、クライアントを保存せず、登録イベントを発行しない。
+- ID トークンを発行するとき、OAuth2 は、クライアントに登録した方式で署名し、FAPI 2.0 のクライアントへ RS256 の ID トークンを発行しない。
+- **判断**：通常の OIDC の RP が期待する RS256 のデフォルトと、FAPI 2.0 §5.4.1 が許す PS256 を、明示した登録値で両立させる。ES256 の鍵の提供には対応していないため、発行方式として広告せず登録も受け付けない。
+
 #### REQ-OAUTH2-017 クライアントメタデータの取得では公開 IP へ直接接続する
 
 - 登録のない HTTPS の URL の形式の `client_id` を受けたとき、OAuth2 は、環境のプロキシを使わずに、DNS で検査した公開 IP へ直接接続して Client ID Metadata Document を取得し、検証に成功した文書をクライアントとして使い、`ClientIdMetadataDocumentResolved` を発行する。

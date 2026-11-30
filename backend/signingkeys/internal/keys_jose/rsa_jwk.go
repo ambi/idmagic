@@ -45,7 +45,7 @@ func GenerateRSAJWKPairFor(alg signingdomain.SignatureAlgorithm) (*rsa.PrivateKe
 }
 
 func ImportRSAJWK(publicJWK, privateJWK map[string]any) (crypto.PublicKey, crypto.PrivateKey, error) {
-	pub, err := publicKeyFromJWK(publicJWK)
+	pub, err := PublicKeyFromJWK(publicJWK)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -81,7 +81,8 @@ func ImportRSAJWK(publicJWK, privateJWK map[string]any) (crypto.PublicKey, crypt
 	return rsaPub, priv, nil
 }
 
-func publicKeyFromJWK(jwk map[string]any) (crypto.PublicKey, error) {
+// PublicKeyFromJWK は、保存した RSA の公開 JWK から検証鍵を復元する。
+func PublicKeyFromJWK(jwk map[string]any) (crypto.PublicKey, error) {
 	if kty, _ := jwk["kty"].(string); kty != "RSA" {
 		return nil, errors.New("public JWK is not RSA")
 	}

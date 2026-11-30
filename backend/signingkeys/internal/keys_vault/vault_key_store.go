@@ -2,7 +2,7 @@
 //
 // 秘密鍵マテリアルは Vault 外に出ない。署名は Vault の transit/sign へ委譲し、
 // アプリは公開鍵 (JWKS 用) のミラーだけを保持する。tenant scope は ctx
-// (tenantports.TenantID) から解決し、Vault の key name は prefix + tenantID とする。
+// (tenantports.TenantID) から解決し、Vault の鍵名は prefix、tenantID、用途とスコープから作る。
 package keys_vault
 
 import (
@@ -37,7 +37,7 @@ type TransitEngine interface {
 	RotateKey(ctx context.Context, name string) error
 	// LatestPublicKey は最新バージョンの公開鍵 (PKIX PEM) と version を返す。
 	LatestPublicKey(ctx context.Context, name string) (pubPEM string, version int, err error)
-	// Sign は prehashed digest に PSS(sha2-256) で署名し raw signature を返す。
+	// Sign は prehashed digest に、opts が選ぶ PSS または PKCS1 v1.5 で署名して raw signature を返す。
 	Sign(ctx context.Context, name string, version int, digest []byte, opts crypto.SignerOpts) ([]byte, error)
 	// Healthy は Vault が到達可能かを返す。
 	Healthy(ctx context.Context) bool
@@ -72,8 +72,8 @@ func vaultSetID(tenantID string, usage signingdomain.KeyUsage, scopeID string) s
 }
 
 func (s *VaultKeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		return s.xmlActive(ctx)
+	if usesStoredKeys(ctx) {
+		return s.storedActive(ctx, now)
 	}
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)
@@ -93,8 +93,8 @@ func (s *VaultKeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signi
 }
 
 func (s *VaultKeyStore) GetAllKeys(ctx context.Context) ([]*signingdomain.SigningKey, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		return s.xmlKeys(ctx)
+	if usesStoredKeys(ctx) {
+		return s.storedKeys(ctx)
 	}
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)
@@ -125,8 +125,8 @@ func (s *VaultKeyStore) ListPublicKeys(ctx context.Context, now time.Time) ([]*s
 }
 
 func (s *VaultKeyStore) FindByKID(ctx context.Context, kid string) (*signingdomain.SigningKey, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		keys, err := s.xmlKeys(ctx)
+	if usesStoredKeys(ctx) {
+		keys, err := s.storedKeys(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -155,7 +155,7 @@ func (s *VaultKeyStore) FindByKID(ctx context.Context, kid string) (*signingdoma
 }
 
 func (s *VaultKeyStore) KeyScopes(ctx context.Context) ([]string, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
+	if usesStoredKeys(ctx) {
 		return s.states.Scopes(ctx)
 	}
 	s.mu.RLock()
@@ -164,8 +164,8 @@ func (s *VaultKeyStore) KeyScopes(ctx context.Context) ([]string, error) {
 }
 
 func (s *VaultKeyStore) Rotate(ctx context.Context, now time.Time, grace time.Duration) (*signingdomain.SigningKey, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		result, err := s.changeXML(ctx, "rotate", "", now, grace)
+	if usesStoredKeys(ctx) {
+		result, err := s.changeStoredKeys(ctx, "rotate", "", now, grace)
 		return result.Next, err
 	}
 	tenantID := tenantports.TenantID(ctx)
@@ -178,8 +178,8 @@ func (s *VaultKeyStore) Rotate(ctx context.Context, now time.Time, grace time.Du
 }
 
 func (s *VaultKeyStore) Disable(ctx context.Context, kid string) (*signingdomain.SigningKey, bool, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		return s.disableXML(ctx, kid)
+	if usesStoredKeys(ctx) {
+		return s.disableStoredKey(ctx, kid)
 	}
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)
@@ -211,8 +211,8 @@ func (s *VaultKeyStore) Disable(ctx context.Context, kid string) (*signingdomain
 }
 
 func (s *VaultKeyStore) ArchiveExpired(ctx context.Context, before time.Time) ([]*signingdomain.SigningKey, error) {
-	if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
-		return s.archiveXML(ctx, before)
+	if usesStoredKeys(ctx) {
+		return s.archiveStoredKeys(ctx, before)
 	}
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)

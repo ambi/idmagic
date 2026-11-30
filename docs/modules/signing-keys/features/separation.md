@@ -43,6 +43,15 @@ XML フェデレーションの鍵には、その公開鍵を含む自己署名�
 - OAuth2 がアクセストークンと ID Token を検証するとき、SigningKeys は、`id_jag_signing` の鍵を候補に含めない。
 - **判断**：既存の鍵は JWKS で PS256 と宣言しており、ID-JAG の必須実装である RS256 を同じ `kid` で使えない。鍵を分けると、ID-JAG をほかの種類のトークンとして受理する経路もなくなる。
 
+#### REQ-SIGNINGKEYS-015 RS256 の ID トークンは専用の鍵を使う
+
+- OAuth2 が RS256 の ID トークンを発行するとき、SigningKeys は、テナントごとの `oidc_signing` の専用鍵を使い、PS256 の `signing` と ID-JAG の `id_jag_signing` の鍵を共用しない。
+- クライアントがテナントの JWKS を取得したとき、SigningKeys は、公開中の `oidc_signing` の鍵を `alg` が RS256、`use` が sig の JWK として返す。
+- 周期のバッチを実行するとき、SigningKeys は、作成済みの `oidc_signing` の鍵を、`signing` と同じ周期と猶予で独立にローテーションし、期限まで旧鍵を公開する。
+- 管理者が `usage` に `oidc_signing` を指定したとき、SigningKeys は、その用途の一覧、ローテーション、無効化を行う。
+- PostgreSQL または Vault の提供元から鍵を読み直したとき、SigningKeys は、同じ用途と方式を保つ。
+- OAuth2 がアクセストークンを検証するとき、SigningKeys は、`oidc_signing` の鍵を検証の候補に含めない。
+
 ### テナントによる XML の署名
 
 #### REQ-SIGNINGKEYS-005 XML フェデレーション署名資格情報はテナントと用途で分離される

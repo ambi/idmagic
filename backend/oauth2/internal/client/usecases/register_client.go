@@ -100,6 +100,10 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 	if fapiProfile == "" {
 		fapiProfile = oauthdomain.FapiNone
 	}
+	idTokenAlg := signingdomain.SigAlgRS256
+	if in.IDTokenSignedResponseAlg != nil {
+		idTokenAlg = *in.IDTokenSignedResponseAlg
+	}
 	scope := in.Scope
 	if scope == "" {
 		scope = defaultRegisteredScope(in.GrantTypes)
@@ -117,7 +121,7 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 		JWKS:                               in.JWKS,
 		JwksURI:                            in.JwksURI,
 		TlsClientAuthSubjectDN:             in.TlsClientAuthSubjectDN,
-		IDTokenSignedResponseAlg:           signingdomain.SigAlgPS256,
+		IDTokenSignedResponseAlg:           idTokenAlg,
 		RequirePushedAuthorizationRequests: in.RequirePAR,
 		RequirePKCE:                        in.RequirePKCE,
 		DpopBoundAccessTokens:              in.DpopBoundAccessTokens,

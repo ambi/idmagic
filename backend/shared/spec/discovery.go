@@ -62,7 +62,7 @@ func (c *RuntimeContract) BuildDiscoveryDocument(issuer string) (map[string]any,
 	// CIBA Core section 4: only poll mode is implemented and user_code is unsupported.
 	doc["backchannel_token_delivery_modes_supported"] = []string{"poll"}
 	doc["backchannel_user_code_parameter_supported"] = false
-	doc["id_token_signing_alg_values_supported"] = []string{"PS256", "ES256"}
+	doc["id_token_signing_alg_values_supported"] = []string{"RS256", "PS256"}
 	doc["token_endpoint_auth_signing_alg_values_supported"] = []string{"PS256", "ES256", "PS384"}
 	doc["code_challenge_methods_supported"] = []string{string(CodeChallengeMethodS256)}
 	doc["dpop_signing_alg_values_supported"] = []string{"PS256", "ES256"}

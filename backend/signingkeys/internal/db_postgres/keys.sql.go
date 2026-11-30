@@ -346,7 +346,7 @@ const insertSigningKey = `-- name: InsertSigningKey :exec
 INSERT INTO signing_keys (
   kid, tenant_id, alg, provider, key_usage, scope_id, public_jwk, private_jwk, certificate_der, active, prepared, created_at
 ) VALUES (
-  $1, $2, 'PS256', 'database', $3, $4, $5, $6, $7, $8, $9, $10
+  $1, $2, $11, 'database', $3, $4, $5, $6, $7, $8, $9, $10
 )
 `
 
@@ -361,6 +361,7 @@ type InsertSigningKeyParams struct {
 	Active         bool
 	Prepared       bool
 	CreatedAt      time.Time
+	Alg            string
 }
 
 func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyParams) error {
@@ -375,6 +376,7 @@ func (q *Queries) InsertSigningKey(ctx context.Context, arg InsertSigningKeyPara
 		arg.Active,
 		arg.Prepared,
 		arg.CreatedAt,
+		arg.Alg,
 	)
 	return err
 }

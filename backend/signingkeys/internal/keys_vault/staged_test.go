@@ -25,6 +25,73 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
+//spec:covers REQ-SIGNINGKEYS-015: Vault の OIDC の鍵が用途と方式、署名とローテーションの共有契約を満たすこと。
+func TestOIDCSigningKeyContract(t *testing.T) {
+	contract.RunOIDC(t, func(t *testing.T) contract.Fixture {
+		t.Helper()
+		return contract.Fixture{Store: adaptercrypto.NewVaultKeyStore(newFakeTransit(), "oidc-test-"), Context: tenantCtx()}
+	})
+}
+
+//spec:covers REQ-SIGNINGKEYS-015: 別の API プロセス相当の Vault ストアが、発行済みの鍵と公開の猶予、別プロセスでの回転と無効化を永続状態から読み直せること。
+func TestVaultOIDCSigningKeySurvivesAnotherProcess(t *testing.T) {
+	db := pgtest.Require(t)
+	now := pgtest.Now()
+	tenantID := uuid.NewV4().String()
+	tenant := &tenancydomain.Tenant{ID: tenantID, Realm: "oidc-" + tenantID, DisplayName: "OIDC", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
+	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(t.Context(), tenant); err != nil {
+		t.Fatal(err)
+	}
+	engine := newFakeTransit()
+	states := signingpostgres.VaultKeyStateStore{Pool: db}
+	first := adaptercrypto.NewVaultKeyStoreWithState(engine, "oidc-restart-", states)
+	ctx := signingports.WithKeyUsage(tenantports.WithTenant(t.Context(), tenant, "", ""), signingdomain.KeyUsageOIDCSigning)
+	old, err := first.GetActiveKey(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := adaptercrypto.NewVaultKeyStoreWithState(engine, "oidc-restart-", states)
+	if keys, err := second.ListPublicKeys(ctx, now); err != nil || len(keys) != 1 || keys[0].Kid != old.Kid {
+		t.Fatalf("another process lost issued OIDC key: %+v err=%v", keys, err)
+	}
+	next, err := first.Rotate(ctx, now.Add(time.Hour), time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := second.GetActiveKey(ctx, now.Add(time.Hour))
+	if err != nil || active.Kid != next.Kid || active.Alg != "RS256" || len(active.CertificateDER) != 0 {
+		t.Fatalf("another process missed rotation: %+v err=%v", active, err)
+	}
+	if keys, err := second.ListPublicKeys(ctx, now.Add(90*time.Minute)); err != nil || len(keys) != 2 {
+		t.Fatalf("another process lost the overlap: %+v err=%v", keys, err)
+	}
+	stored, err := second.FindByKID(ctx, old.Kid)
+	if err != nil || stored == nil || stored.Alg != "RS256" {
+		t.Fatalf("another process lost old key metadata: %+v err=%v", stored, err)
+	}
+	signer, ok := stored.PrivateKey.(crypto.Signer)
+	if !ok {
+		t.Fatal("restored OIDC key has no signer")
+	}
+	digest := sha256.Sum256([]byte("restored OIDC key"))
+	sig, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rsa.VerifyPKCS1v15(stored.PublicKey.(*rsa.PublicKey), crypto.SHA256, digest[:], sig); err != nil {
+		t.Fatalf("restored signer used the wrong Vault version: %v", err)
+	}
+	if scopes, err := second.KeyScopes(ctx); err != nil || len(scopes) != 1 || scopes[0] != signingports.DefaultKeyScope {
+		t.Fatalf("another process cannot enumerate OIDC key sets: %v err=%v", scopes, err)
+	}
+	if _, changed, err := second.Disable(ctx, old.Kid); err != nil || !changed {
+		t.Fatalf("disable stored OIDC key: changed=%v err=%v", changed, err)
+	}
+	if keys, err := first.ListPublicKeys(ctx, now.Add(90*time.Minute)); err != nil || len(keys) != 1 || keys[0].Kid != next.Kid {
+		t.Fatalf("first process kept the disabled OIDC key: %+v err=%v", keys, err)
+	}
+}
+
 //spec:covers REQ-SIGNINGKEYS-007: PostgreSQL の公開状態から再構築した Vault ストアが、最新バージョンを署名用にせず、有効と準備済みの選択を共有すること。
 func TestVaultPreparedSelectionSurvivesRestart(t *testing.T) {
 	db := pgtest.Require(t)

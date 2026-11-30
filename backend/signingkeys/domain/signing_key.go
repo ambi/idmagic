@@ -14,8 +14,7 @@ type SignatureAlgorithm string
 const (
 	SigAlgPS256 SignatureAlgorithm = "PS256"
 	SigAlgES256 SignatureAlgorithm = "ES256"
-	// SigAlgRS256 は ID-JAG の専用鍵だけが使う (REQ-SIGNINGKEYS-013)。クライアントが選べる
-	// ID Token の署名方式ではないので、Valid には含めない。
+	// SigAlgRS256 は OIDC と ID-JAG の専用鍵が使う。FAPI の方式を表す Valid には含めない。
 	SigAlgRS256 SignatureAlgorithm = "RS256"
 )
 
@@ -41,15 +40,16 @@ const (
 	// KeyUsageIdJagSigning は ID-JAG の署名に使う。
 	KeyUsageIdJagSigning   KeyUsage = "id_jag_signing"
 	KeyUsageMcpGatewayDPoP KeyUsage = "mcp_gateway_dpop"
+	KeyUsageOIDCSigning    KeyUsage = "oidc_signing"
 )
 
 func (u KeyUsage) Valid() bool {
-	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP
+	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP || u == KeyUsageOIDCSigning
 }
 
 // AlgorithmFor は用途の鍵が宣言する署名方式を返す。
 func AlgorithmFor(usage KeyUsage) SignatureAlgorithm {
-	if usage == KeyUsageIdJagSigning {
+	if usage == KeyUsageIdJagSigning || usage == KeyUsageOIDCSigning {
 		return SigAlgRS256
 	}
 	return SigAlgPS256

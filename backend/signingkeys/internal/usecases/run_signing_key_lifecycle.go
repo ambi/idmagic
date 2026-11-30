@@ -27,18 +27,21 @@ func RunSigningKeyLifecycle(ctx context.Context, deps SigningKeyLifecycleDeps, n
 	if _, err := ArchiveExpiredSigningKeys(signing, archive, now); err != nil {
 		return err
 	}
-	// ID-JAG の鍵は発行で初めて作るので、鍵を持たないテナントでは作らない。
-	idJag := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageIdJagSigning)
-	idJagScopes, err := deps.KeyStore.KeyScopes(idJag)
-	if err != nil {
-		return err
-	}
-	if len(idJagScopes) > 0 {
-		if _, err := RotateSigningKeyIfDue(idJag, RotateSigningKeyDeps{KeyStore: deps.KeyStore, Emit: deps.Emit, Grace: grace}, now, cadence); err != nil {
+	// 専用の鍵は発行で初めて作るので、鍵を持たないテナントでは作らない。
+	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning} {
+		scoped := signingports.WithKeyUsage(ctx, usage)
+		scopes, err := deps.KeyStore.KeyScopes(scoped)
+		if err != nil {
 			return err
 		}
-		if _, err := ArchiveExpiredSigningKeys(idJag, archive, now); err != nil {
-			return err
+		for _, scopeID := range scopes {
+			keySet := signingports.WithKeyScope(scoped, scopeID)
+			if _, err := RotateSigningKeyIfDue(keySet, RotateSigningKeyDeps{KeyStore: deps.KeyStore, Emit: deps.Emit, Grace: grace}, now, cadence); err != nil {
+				return err
+			}
+			if _, err := ArchiveExpiredSigningKeys(keySet, archive, now); err != nil {
+				return err
+			}
 		}
 	}
 	xml := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning)

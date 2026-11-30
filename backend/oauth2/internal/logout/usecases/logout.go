@@ -49,6 +49,10 @@ func StartBackChannelLogout(ctx context.Context, deps StartBackChannelLogoutDeps
 		if client == nil || client.BackChannelLogoutURI == nil {
 			continue
 		}
+		alg, err := client.IDTokenSigningAlgorithm()
+		if err != nil {
+			return nil, fmt.Errorf("logout: client signing algorithm: %w", err)
+		}
 		notificationID, idErr := newID()
 		if idErr != nil {
 			return nil, fmt.Errorf("logout: create notification id: %w", idErr)
@@ -65,7 +69,7 @@ func StartBackChannelLogout(ctx context.Context, deps StartBackChannelLogoutDeps
 		if saveErr := deps.Notifications.Save(ctx, notification); saveErr != nil {
 			return nil, fmt.Errorf("logout: save notification: %w", saveErr)
 		}
-		params, marshalErr := json.Marshal(logoutports.BackChannelLogoutJobParams{NotificationID: notification.ID, Subject: subject, Issuer: issuer})
+		params, marshalErr := json.Marshal(logoutports.BackChannelLogoutJobParams{NotificationID: notification.ID, Subject: subject, Issuer: issuer, SigningAlgorithm: alg})
 		if marshalErr != nil {
 			return nil, fmt.Errorf("logout: encode job params: %w", marshalErr)
 		}
@@ -153,7 +157,7 @@ func BackChannelLogoutHandler(deps BackChannelLogoutHandlerDeps) func(context.Co
 		if deps.Now != nil {
 			now = deps.Now().UTC()
 		}
-		token, deliveryErr := deps.Signer.SignLogoutToken(ctx, logoutports.LogoutTokenInput{Issuer: params.Issuer, Subject: params.Subject, Audience: notification.ClientID, Sid: notification.Sid, JTI: notification.LogoutTokenJTI, IssuedAt: now})
+		token, deliveryErr := deps.Signer.SignLogoutToken(ctx, logoutports.LogoutTokenInput{Issuer: params.Issuer, Subject: params.Subject, Audience: notification.ClientID, Sid: notification.Sid, JTI: notification.LogoutTokenJTI, IssuedAt: now, SigningAlgorithm: params.SigningAlgorithm})
 		if deliveryErr == nil {
 			deliveryErr = deps.Client.Deliver(ctx, notification.TargetURI, token)
 		}

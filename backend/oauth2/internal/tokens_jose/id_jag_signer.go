@@ -93,11 +93,7 @@ func (s *JWTSigner) VerifyIDTokenAssertion(ctx context.Context, token string) (*
 	if _, typed := header["typ"]; typed {
 		return nil, errors.New("id token: the typ identifies another kind of token")
 	}
-	keys, err := s.KeyStore.GetAllKeys(ctx)
-	if err != nil {
-		return nil, err
-	}
-	payload, err := verifyPS256AnyKey(token, keys)
+	payload, err := s.verifyIDToken(ctx, token)
 	if err != nil {
 		return nil, err
 	}

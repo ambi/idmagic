@@ -70,6 +70,8 @@ LogoutNotification のライフサイクル。Deliver で成功確定、Exhaust 
 
 - `/end_session` でセッションを終えたとき、OAuth2 は、そのセッションで認可した `backchannel_logout_uri` を登録済みの RP ごとに `Pending` の LogoutNotification を作り、配信のジョブを登録する。
 - 配信のジョブを実行したとき、OAuth2 は、署名済みのログアウトトークンを `backchannel_logout_uri` へ送り、RP が 2xx を返した通知を `Delivered` にする。
+- 配信のジョブを作成するとき、OAuth2 は、RP に登録した ID トークンの署名方式を保存し、配信時も同じ方式と用途の鍵でログアウトトークンへ署名する。
+- 方式の追加前にキューへ保存したジョブに署名方式がないとき、OAuth2 は、変更前の発行方式の PS256 を使う。
 - 配信が一時的に失敗した場合、OAuth2 は、通知を `Pending` のまま試行の回数を増やして再試行し、ローカルのセッションとリフレッシュトークンの失効を取り消さない。
 - `max_attempts` まで再試行しても配信に成功しない場合、OAuth2 は、通知を `Failed` にし、ローカルの失効を取り消さない。
 - 配信のジョブを登録できない場合、OAuth2 は、エラーを記録し、ログアウトの応答を失敗させない。

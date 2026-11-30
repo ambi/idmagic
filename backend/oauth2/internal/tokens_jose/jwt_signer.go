@@ -1,4 +1,4 @@
-// Package crypto: JWT 署名・検証 (PS256)。
+// Package tokens_jose は、用途ごとの JWT の署名と検証を扱う。
 // TokenIssuer + TokenIntrospector の両ポートを 1 つの型で実装する。
 package tokens_jose
 
@@ -52,7 +52,12 @@ func (s *JWTSigner) AccessTokenTTLSeconds() int { return accessTokenTTLSeconds }
 func (s *JWTSigner) IDTokenTTLSeconds() int     { return idTokenTTLSeconds }
 
 func (s *JWTSigner) SignLogoutToken(ctx context.Context, in logoutports.LogoutTokenInput) (string, error) {
-	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	alg := in.SigningAlgorithm
+	if alg == "" {
+		// 方式を保存する前にキューへ入れたジョブは、当時の PS256 を使う。
+		alg = signingdomain.SigAlgPS256
+	}
+	key, err := s.idTokenSigningKey(ctx, alg)
 	if err != nil {
 		return "", err
 	}
@@ -64,7 +69,7 @@ func (s *JWTSigner) SignLogoutToken(ctx context.Context, in logoutports.LogoutTo
 	if in.Sid != "" {
 		claims["sid"] = in.Sid
 	}
-	return SignPS256(key, map[string]string{"typ": "logout+jwt"}, claims)
+	return jose.SignJWT(key.PrivateKey, string(alg), map[string]any{"kid": key.Kid, "typ": "logout+jwt"}, claims)
 }
 
 func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTokenInput) (string, string, error) {
@@ -158,7 +163,11 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 }
 
 func (s *JWTSigner) SignIDToken(ctx context.Context, in oauthports.IDTokenInput) (string, error) {
-	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	alg, err := in.Client.IDTokenSigningAlgorithm()
+	if err != nil {
+		return "", err
+	}
+	key, err := s.idTokenSigningKey(ctx, alg)
 	if err != nil {
 		return "", err
 	}
@@ -232,18 +241,34 @@ func (s *JWTSigner) SignIDToken(ctx context.Context, in oauthports.IDTokenInput)
 			}
 		}
 	}
-	return SignPS256(key, nil, claims)
+	return jose.SignJWT(key.PrivateKey, string(alg), map[string]any{"kid": key.Kid}, claims)
+}
+
+func (s *JWTSigner) idTokenSigningKey(ctx context.Context, alg signingdomain.SignatureAlgorithm) (*signingdomain.SigningKey, error) {
+	var usage signingdomain.KeyUsage
+	switch alg {
+	case signingdomain.SigAlgPS256:
+		usage = signingdomain.KeyUsageSigning
+	case signingdomain.SigAlgRS256:
+		usage = signingdomain.KeyUsageOIDCSigning
+	default:
+		return nil, errors.New("unsupported ID token signing algorithm")
+	}
+	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if key.Alg != alg {
+		return nil, errors.New("ID token signing key algorithm mismatch")
+	}
+	return key, nil
 }
 
 // VerifyIDTokenHint verifies the signature and issuer while exposing claims
 // for endpoint-specific checks. Logout may accept an expired hint, whereas
 // CIBA checks ExpiresAt before resolving the subject.
 func (s *JWTSigner) VerifyIDTokenHint(ctx context.Context, token string) (*oauthports.IDTokenHintClaims, error) {
-	keys, err := s.KeyStore.GetAllKeys(ctx)
-	if err != nil {
-		return nil, err
-	}
-	payload, err := verifyPS256AnyKey(token, keys)
+	payload, err := s.verifyIDToken(ctx, token)
 	if err != nil {
 		return nil, err
 	}
@@ -419,6 +444,31 @@ func SignPS256(key *signingdomain.SigningKey, extraHeader map[string]string, cla
 }
 
 func verifyPS256AnyKey(token string, keys []*signingdomain.SigningKey) (map[string]any, error) {
+	return verifyAnyKey(token, keys, "PS256")
+}
+
+// verifyIDToken は ID トークンだけの候補を読む。アクセストークンと ID-JAG の検証へ
+// RS256 の許可を広げず、期限切れの hint を許すかどうかは呼び出し元で判断する。
+func (s *JWTSigner) verifyIDToken(ctx context.Context, token string) (map[string]any, error) {
+	for _, candidate := range []struct {
+		usage signingdomain.KeyUsage
+		alg   string
+	}{
+		{signingdomain.KeyUsageSigning, "PS256"},
+		{signingdomain.KeyUsageOIDCSigning, "RS256"},
+	} {
+		keys, err := s.KeyStore.GetAllKeys(signingports.WithKeyUsage(ctx, candidate.usage))
+		if err != nil {
+			return nil, err
+		}
+		if payload, err := verifyAnyKey(token, keys, candidate.alg); err == nil {
+			return payload, nil
+		}
+	}
+	return nil, errors.New("ID token signature verification failed")
+}
+
+func verifyAnyKey(token string, keys []*signingdomain.SigningKey, expectedAlg string) (map[string]any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return nil, errors.New("malformed JWT")
@@ -432,7 +482,7 @@ func verifyPS256AnyKey(token string, keys []*signingdomain.SigningKey) (map[stri
 		return nil, err
 	}
 	alg, _ := header["alg"].(string)
-	if alg != "PS256" {
+	if alg != expectedAlg {
 		return nil, fmt.Errorf("alg %q not allowed", alg)
 	}
 	kid, _ := header["kid"].(string)
@@ -445,11 +495,23 @@ func verifyPS256AnyKey(token string, keys []*signingdomain.SigningKey) (map[stri
 		if kid != "" && k.Kid != kid {
 			continue
 		}
+		if string(k.Alg) != expectedAlg {
+			continue
+		}
 		pub, ok := k.PublicKey.(*rsa.PublicKey)
 		if !ok {
 			continue
 		}
-		if err := rsa.VerifyPSS(pub, crypto.SHA256, digest[:], sig, &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash}); err == nil {
+		var verifyErr error
+		switch expectedAlg {
+		case "PS256":
+			verifyErr = rsa.VerifyPSS(pub, crypto.SHA256, digest[:], sig, &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash})
+		case "RS256":
+			verifyErr = rsa.VerifyPKCS1v15(pub, crypto.SHA256, digest[:], sig)
+		default:
+			return nil, errors.New("unsupported signing algorithm")
+		}
+		if verifyErr == nil {
 			pb, err := base64.RawURLEncoding.DecodeString(parts[1])
 			if err != nil {
 				return nil, err

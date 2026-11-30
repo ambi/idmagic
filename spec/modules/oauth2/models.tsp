@@ -205,7 +205,7 @@ model OAuth2Client {
   jwks_uri?: url;
   jwks?: JWKS;
   tls_client_auth_subject_dn?: string;
-  id_token_signed_response_alg: SignatureAlgorithm = SignatureAlgorithm.PS256;
+  id_token_signed_response_alg: IDTokenSigningAlgorithm = IDTokenSigningAlgorithm.RS256;
   require_pushed_authorization_requests: boolean = false;
   @doc("PKCE を必須にする明示設定。デフォルトは false。public、認証方式 none、FAPI 2.0 はこの値によらず必須である。")
   require_pkce: boolean = false;
@@ -773,7 +773,7 @@ model DiscoveryDocument {
   token_endpoint_auth_signing_alg_values_supported: string[] = #["PS256", "ES256", "PS384"];
   introspection_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt];
   revocation_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt, TokenEndpointAuthMethod.None];
-  id_token_signing_alg_values_supported: SignatureAlgorithm[];
+  id_token_signing_alg_values_supported: IDTokenSigningAlgorithm[];
   code_challenge_methods_supported: CodeChallengeMethod[];
   require_pushed_authorization_requests: boolean;
   require_pkce: boolean;
@@ -797,7 +797,13 @@ model DiscoveryDocument {
 }
 
 
-@doc("`/register` への動的クライアント登録のリクエストのボディ（RFC 7591）。結果の OAuth2Client はここから導く。サーバーは PS256 で発行しクライアントの希望を受け取らないので `id_token_signed_response_alg` は含まない。`require_pkce` は PKCE の追加の必須化を指定でき、public と FAPI 2.0 の必須条件を解除しない。")
+@doc("ID トークンとして発行できる署名方式。通常の OIDC は RS256 または PS256、FAPI 2.0 は PS256 の明示指定だけを受け入れる。DPoP と client assertion の方式はこの列挙で決めない。")
+enum IDTokenSigningAlgorithm {
+  RS256: "RS256",
+  PS256: "PS256",
+}
+
+@doc("`/register` への動的クライアント登録のリクエストのボディ（RFC 7591）。結果の OAuth2Client はここから導く。ID トークンの方式は省略時に RS256 とし、FAPI 2.0 では PS256 の明示指定を必須とする。`require_pkce` は PKCE の追加の必須化を指定でき、public と FAPI 2.0 の必須条件を解除しない。")
 model ClientRegistrationRequest {
   redirect_uris: url[];
   client_name?: string;
@@ -810,6 +816,8 @@ model ClientRegistrationRequest {
   jwks_uri?: url;
   jwks?: JWKS;
   tls_client_auth_subject_dn?: string;
+  @doc("省略時は RS256。FAPI 2.0 は PS256 だけを受け入れ、未対応方式は invalid_client_metadata で拒否する。")
+  id_token_signed_response_alg?: IDTokenSigningAlgorithm;
   fapi_profile?: FapiProfile;
   require_pkce?: boolean;
   require_pushed_authorization_requests?: boolean;
@@ -905,6 +913,8 @@ model AdminOAuth2ClientCreateRequest {
   jwks_uri?: url;
   jwks?: JWKS;
   tls_client_auth_subject_dn?: string;
+  @doc("省略時は RS256。FAPI 2.0 は PS256 の明示指定を必須とする。")
+  id_token_signed_response_alg?: IDTokenSigningAlgorithm;
   fapi_profile?: FapiProfile;
   require_pkce?: boolean;
   require_pushed_authorization_requests?: boolean;
@@ -949,7 +959,7 @@ model AdminOAuth2ClientResponse {
   jwks_uri?: url;
   jwks?: JWKS;
   tls_client_auth_subject_dn?: string;
-  id_token_signed_response_alg: SignatureAlgorithm;
+  id_token_signed_response_alg: IDTokenSigningAlgorithm;
   require_pushed_authorization_requests: boolean;
   dpop_bound_access_tokens: boolean;
   fapi_profile: FapiProfile;
@@ -2429,6 +2439,8 @@ model AdminRoleInterface {
 @doc("Dynamic Client Registration のクライアント情報のレスポンス（RFC 7591 の 3.2.1 節）。登録したメタデータをサーバーが保存したとおりに繰り返し、confidential のクライアントでは登録時にちょうど一度だけ `client_secret` を含む。")
 model ClientRegistrationResponse {
   client_id: string;
+  @doc("保存した ID トークンの署名方式。発行した ID トークンの alg と一致する。")
+  id_token_signed_response_alg: IDTokenSigningAlgorithm;
   @doc("`client_id` を発行した時刻。UNIX 時刻の秒である。")
   client_id_issued_at: int64;
   @doc("confidential のクライアントで、このレスポンスでだけ返す。後から読み直すことはできない。")

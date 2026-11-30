@@ -2,6 +2,7 @@ package keys_vault
 
 import (
 	"context"
+	"crypto"
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
@@ -13,18 +14,34 @@ import (
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
+// usesStoredKeys は、プロセスの再起動と別プロセスの更新を永続状態から読み直す用途を選ぶ。
+func usesStoredKeys(ctx context.Context) bool {
+	usage := signingports.KeyUsage(ctx)
+	return usage == signingdomain.KeyUsageXMLFederationSigning || usage == signingdomain.KeyUsageOIDCSigning
+}
+
 func (s *VaultKeyStore) stateKeys(ctx context.Context, state KeySetState) ([]*signingdomain.SigningKey, error) {
 	keys := make([]*signingdomain.SigningKey, 0, len(state.Records))
 	for _, record := range state.Records {
 		key := record.Key
-		cert, err := x509.ParseCertificate(key.CertificateDER)
-		if err != nil {
-			return nil, err
+		var public crypto.PublicKey
+		if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
+			cert, err := x509.ParseCertificate(key.CertificateDER)
+			if err != nil {
+				return nil, err
+			}
+			public = cert.PublicKey
+		} else {
+			var err error
+			public, err = keysJOSE.PublicKeyFromJWK(key.PublicJWK)
+			if err != nil {
+				return nil, err
+			}
 		}
-		key.PublicKey = cert.PublicKey
-		pub, ok := cert.PublicKey.(*rsa.PublicKey)
+		key.PublicKey = public
+		pub, ok := public.(*rsa.PublicKey)
 		if !ok || record.Version < 1 {
-			return nil, errors.New("invalid Vault XML public key metadata")
+			return nil, errors.New("invalid Vault public key metadata")
 		}
 		key.PrivateKey = vaultSigner{engine: s.engine, name: s.keyName(tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx)), version: record.Version, pub: pub}
 		keys = append(keys, &key)
@@ -32,7 +49,7 @@ func (s *VaultKeyStore) stateKeys(ctx context.Context, state KeySetState) ([]*si
 	return keys, nil
 }
 
-func (s *VaultKeyStore) xmlKeys(ctx context.Context) ([]*signingdomain.SigningKey, error) {
+func (s *VaultKeyStore) storedKeys(ctx context.Context) ([]*signingdomain.SigningKey, error) {
 	state, err := s.states.Load(ctx)
 	if err != nil {
 		return nil, err
@@ -40,15 +57,18 @@ func (s *VaultKeyStore) xmlKeys(ctx context.Context) ([]*signingdomain.SigningKe
 	return s.stateKeys(ctx, state)
 }
 
-func (s *VaultKeyStore) xmlActive(ctx context.Context) (*signingdomain.SigningKey, error) {
-	keys, err := s.xmlKeys(ctx)
+func (s *VaultKeyStore) storedActive(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+	keys, err := s.storedKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if active := signingdomain.ActiveKey(keys); active != nil {
 		return active, nil
 	}
-	result, err := s.changeXML(ctx, "initialize", "", time.Now().UTC(), 0)
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	result, err := s.changeStoredKeys(ctx, "initialize", "", now, 0)
 	return result.Next, err
 }
 
@@ -56,20 +76,20 @@ func (s *VaultKeyStore) Prepare(ctx context.Context, now time.Time) (signingdoma
 	if signingports.KeyUsage(ctx) != signingdomain.KeyUsageXMLFederationSigning {
 		return signingdomain.RotationResult{}, signingdomain.ErrKeyNotPrepared
 	}
-	if _, err := s.xmlActive(ctx); err != nil {
+	if _, err := s.storedActive(ctx, now); err != nil {
 		return signingdomain.RotationResult{}, err
 	}
-	return s.changeXML(ctx, "prepare", "", now, 0)
+	return s.changeStoredKeys(ctx, "prepare", "", now, 0)
 }
 
 func (s *VaultKeyStore) Activate(ctx context.Context, kid string, now time.Time, grace time.Duration) (signingdomain.RotationResult, error) {
 	if signingports.KeyUsage(ctx) != signingdomain.KeyUsageXMLFederationSigning {
 		return signingdomain.RotationResult{}, signingdomain.ErrKeyNotPrepared
 	}
-	return s.changeXML(ctx, "activate", kid, now, grace)
+	return s.changeStoredKeys(ctx, "activate", kid, now, grace)
 }
 
-func (s *VaultKeyStore) changeXML(ctx context.Context, action, kid string, now time.Time, grace time.Duration) (signingdomain.RotationResult, error) {
+func (s *VaultKeyStore) changeStoredKeys(ctx context.Context, action, kid string, now time.Time, grace time.Duration) (signingdomain.RotationResult, error) {
 	var result signingdomain.RotationResult
 	if grace < 0 {
 		return result, errors.New("signing key grace period must not be negative")
@@ -124,13 +144,17 @@ func (s *VaultKeyStore) changeXML(ctx context.Context, action, kid string, now t
 			if err != nil {
 				return err
 			}
-			jwk["kid"], jwk["alg"], jwk["use"] = newKid, string(signingdomain.SigAlgPS256), "sig"
+			alg := signingdomain.AlgorithmFor(signingports.KeyUsage(ctx))
+			jwk["kid"], jwk["alg"], jwk["use"] = newKid, string(alg), "sig"
 			signer := vaultSigner{engine: s.engine, name: name, version: version, pub: pub}
-			certificate, err := keysJOSE.NewFederationCertificate(tenantports.TenantID(ctx), newKid, signer, now)
-			if err != nil {
-				return err
+			var certificate []byte
+			if signingports.KeyUsage(ctx) == signingdomain.KeyUsageXMLFederationSigning {
+				certificate, err = keysJOSE.NewFederationCertificate(tenantports.TenantID(ctx), newKid, signer, now)
+				if err != nil {
+					return err
+				}
 			}
-			key := &signingdomain.SigningKey{TenantID: tenantports.TenantID(ctx), Kid: newKid, Usage: signingports.KeyUsage(ctx), ScopeID: signingports.KeyScope(ctx), Alg: signingdomain.SigAlgPS256, Provider: signingdomain.KeyProviderVaultTransit, Prepared: true, CreatedAt: now, PublicJWK: jwk, PublicKey: pub, PrivateKey: signer, CertificateDER: certificate}
+			key := &signingdomain.SigningKey{TenantID: tenantports.TenantID(ctx), Kid: newKid, Usage: signingports.KeyUsage(ctx), ScopeID: signingports.KeyScope(ctx), Alg: alg, Provider: signingdomain.KeyProviderVaultTransit, Prepared: true, CreatedAt: now, PublicJWK: jwk, PublicKey: pub, PrivateKey: signer, CertificateDER: certificate}
 			keys = append(keys, key)
 			state.Records = append(state.Records, KeyRecord{Key: *key, Version: version})
 			if action == "prepare" {
@@ -150,7 +174,7 @@ func (s *VaultKeyStore) changeXML(ctx context.Context, action, kid string, now t
 	return result, err
 }
 
-func (s *VaultKeyStore) disableXML(ctx context.Context, kid string) (*signingdomain.SigningKey, bool, error) {
+func (s *VaultKeyStore) disableStoredKey(ctx context.Context, kid string) (*signingdomain.SigningKey, bool, error) {
 	var disabled *signingdomain.SigningKey
 	changed := false
 	err := s.states.Update(ctx, func(state *KeySetState) error {
@@ -179,7 +203,7 @@ func (s *VaultKeyStore) disableXML(ctx context.Context, kid string) (*signingdom
 	return disabled, changed, nil
 }
 
-func (s *VaultKeyStore) archiveXML(ctx context.Context, before time.Time) ([]*signingdomain.SigningKey, error) {
+func (s *VaultKeyStore) archiveStoredKeys(ctx context.Context, before time.Time) ([]*signingdomain.SigningKey, error) {
 	var archived []*signingdomain.SigningKey
 	err := s.states.Update(ctx, func(state *KeySetState) error {
 		for i := range state.Records {

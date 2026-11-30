@@ -66,6 +66,7 @@ func (s *KeyStore) Prepare(ctx context.Context, now time.Time) (signingdomain.Ro
 	}
 	if err := q.InsertSigningKey(ctx, InsertSigningKeyParams{
 		Kid: kid, TenantID: key.TenantID, KeyUsage: string(key.Usage), ScopeID: key.ScopeID,
+		Alg:       string(key.Alg),
 		PublicJwk: publicJSON, PrivateJwk: privateJSON, CertificateDer: certificate, Prepared: true, CreatedAt: now,
 	}); err != nil {
 		return signingdomain.RotationResult{}, err

@@ -400,10 +400,11 @@ func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testin
 
 	status, body := fixture.register(t, map[string]any{
 		"client_name": "fapi with shared secret", "client_type": "confidential",
-		"redirect_uris":              []string{fpRedirectURI},
-		"grant_types":                []string{"authorization_code"},
-		"token_endpoint_auth_method": "client_secret_basic",
-		"fapi_profile":               "fapi_2_security_profile",
+		"redirect_uris":                []string{fpRedirectURI},
+		"grant_types":                  []string{"authorization_code"},
+		"token_endpoint_auth_method":   "client_secret_basic",
+		"fapi_profile":                 "fapi_2_security_profile",
+		"id_token_signed_response_alg": "PS256",
 	})
 	if status == http.StatusOK || status == http.StatusCreated {
 		t.Fatalf("共有シークレットの FAPI クライアントが登録された: status=%d body=%s", status, body)
@@ -415,11 +416,12 @@ func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testin
 	// 対照 1: 同じメタデータの認証方式だけを非対称に変えると登録できる。
 	asymmetric, asymmetricBody := fixture.register(t, map[string]any{
 		"client_name": "fapi with private_key_jwt", "client_type": "confidential",
-		"redirect_uris":              []string{fpRedirectURI},
-		"grant_types":                []string{"authorization_code"},
-		"token_endpoint_auth_method": "private_key_jwt",
-		"jwks":                       jwks,
-		"fapi_profile":               "fapi_2_security_profile",
+		"redirect_uris":                []string{fpRedirectURI},
+		"grant_types":                  []string{"authorization_code"},
+		"token_endpoint_auth_method":   "private_key_jwt",
+		"jwks":                         jwks,
+		"fapi_profile":                 "fapi_2_security_profile",
+		"id_token_signed_response_alg": "PS256",
 	})
 	if asymmetric != http.StatusOK && asymmetric != http.StatusCreated {
 		t.Fatalf("非対称認証の FAPI クライアントが登録できなかった: status=%d body=%s", asymmetric, asymmetricBody)
@@ -432,10 +434,11 @@ func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testin
 	// invalid_client_metadata で落ちていた。
 	keyless, keylessBody := fixture.register(t, map[string]any{
 		"client_name": "fapi without keys", "client_type": "confidential",
-		"redirect_uris":              []string{fpRedirectURI},
-		"grant_types":                []string{"authorization_code"},
-		"token_endpoint_auth_method": "private_key_jwt",
-		"fapi_profile":               "fapi_2_security_profile",
+		"redirect_uris":                []string{fpRedirectURI},
+		"grant_types":                  []string{"authorization_code"},
+		"token_endpoint_auth_method":   "private_key_jwt",
+		"fapi_profile":                 "fapi_2_security_profile",
+		"id_token_signed_response_alg": "PS256",
 	})
 	if keyless == http.StatusOK || keyless == http.StatusCreated {
 		t.Fatalf("鍵の無い private_key_jwt クライアントが登録された: status=%d body=%s", keyless, keylessBody)

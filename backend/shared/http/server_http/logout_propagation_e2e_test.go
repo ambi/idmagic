@@ -84,7 +84,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	signer := oauth2.NewJWTSigner(logoutE2EIssuer, keyStore)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})}})
+	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})}})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return logoutE2EFixture{server: server, sessionID: authn.SessionID, clientID: client.ClientID, notifications: notifications, jobs: jobRepo, signer: signer, sessions: sessionStore, refresh: refreshStore}
@@ -241,6 +241,13 @@ func TestEndSessionBackChannelDeliveryExhausted_OIDC_BACKCHANNEL_DELIVERY_RETRY(
 //spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: 本番配線の end_session が TLS の RP へ署名済み logout token を配送し、LogoutNotification は Delivered になる。
 //spec:covers OIDC-BACKCHANNEL-LOGOUT-TOKEN: RP が受け取った logout token が OP の署名鍵で検証できる。
 func TestEndSessionBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
+	for _, alg := range []signingdomain.SignatureAlgorithm{signingdomain.SigAlgPS256, signingdomain.SigAlgRS256} {
+		t.Run(string(alg), func(t *testing.T) { testEndSessionBackChannelAlgorithm(t, alg) })
+	}
+}
+
+func testEndSessionBackChannelAlgorithm(t *testing.T, alg signingdomain.SignatureAlgorithm) {
+	t.Helper()
 	tokenCh := make(chan string, 1)
 	rp := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if err := request.ParseForm(); err != nil {
@@ -254,11 +261,17 @@ func TestEndSessionBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
 	fixture := newLogoutE2EFixture(t, func(client *oauthdomain.OAuth2Client) {
 		client.BackChannelLogoutURI = &rp.URL
 		client.BackChannelLogoutSessionRequired = true
+		client.IDTokenSignedResponseAlg = alg
 	})
 	fixture.runDeliveryWorker(t, oauth2.NewBackChannelLogoutClient(rp.Client()))
 	fixture.endSession(t).Body.Close()
 	select {
 	case token := <-tokenCh:
+		if header := jwtHeader(t, token); header["alg"] != string(alg) {
+			t.Fatalf("logout token algorithm = %v, want %s", header, alg)
+		}
+		jwks := getJSON[map[string]any](t, http.DefaultClient, fixture.server.URL+"/realms/default/jwks")
+		verifyRegisteredIDToken(t, jwks, token, string(alg))
 		assertLogoutToken(t, fixture.signer, token, fixture.clientID, fixture.sessionID)
 	case <-time.After(2 * time.Second):
 		t.Fatal("RP did not receive a logout token")

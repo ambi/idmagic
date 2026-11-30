@@ -59,7 +59,7 @@ RFC 7518 — https://www.rfc-editor.org/rfc/rfc7518.html
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| RFC7518-SIGNATURE-ALGORITHMS | required | MUST | アクセストークンと ID トークンの署名は PS256 または ES256 とし、対称鍵署名を使わない。client assertion の検証は PS256、ES256、PS384 を受け入れる。DPoP の方式は変えない。 |
+| RFC7518-SIGNATURE-ALGORITHMS | required | MUST | アクセストークンの署名は PS256 とし、ID トークンの署名は登録した RS256 または PS256 とする。FAPI 2.0 の ID トークンは PS256 とし、対称鍵署名と署名なしの発行を認めない。client assertion の検証は PS256、ES256、PS384 を受け入れる。DPoP の方式は変えない。 |
 
 ## JSON Web Token
 
@@ -313,7 +313,7 @@ Final — https://openid.net/specs/openid-connect-core-1_0-18.html
 | OIDC-CORE-CODE-FLOW | required | MUST | `code` レスポンスタイプによる OpenID Connect Authentication を提供し、認可エンドポイントで GET の問い合わせと POST のフォームの本文のどちらの認可要求も受け付ける。`prompt` を空白区切りの重複しないトークン集合として検証する。`login` と `consent` をそれぞれ適用し、`none` はほかのトークンと併用せず UI を表示しない。 |
 | OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED | required | MUST | request object に対応しないので、§6.1 の `request` を含む認可要求を `request_not_supported`、§6.2 の `request_uri` のうち PAR が発行した `urn:ietf:params:oauth:request_uri:` で始まらない値を含む要求を `request_uri_not_supported` で拒否し、認可コードを発行しない。拒否は、登録済みのクライアントと `redirect_uri` を確定できれば `state` と発行者の識別子とともに `redirect_uri` へ返し、確定できなければリダイレクトしない。PAR も `request` を含む要求を 400 の `request_not_supported` で拒否する。 |
 | OIDC-CORE-TOKEN-REDIRECT-URI | required | MUST | §3.1.3.2 に従い、トークン要求の `redirect_uri` が認証要求の値と同一であることを検査する。`redirect_uri` を省いた交換を `invalid_request`、異なる値を `invalid_grant` で拒否する。 |
-| OIDC-CORE-ID-TOKEN | required | MUST | ID トークンに `iss`、`sub`、`aud`、`exp`、`iat` と認証コンテキストを含める。 |
+| OIDC-CORE-ID-TOKEN | required | MUST | ID トークンに `iss`、`sub`、`aud`、`exp`、`iat` と認証コンテキストを含める。§15.1 に従って RS256 の署名に対応し、登録した方式で発行する。 |
 | OIDC-CORE-USERINFO | required | SHOULD | `openid` スコープのアクセストークンに対して、`sub` を含む UserInfo を返す。 |
 | OIDC-CORE-USERINFO-NO-STORE | required | MUST | UserInfo エンドポイントは、GET と POST の成否を問わず、すべての応答に `Cache-Control: no-store` と `Pragma: no-cache` を付ける。 |
 | OIDC-CORE-HYBRID-IMPLICIT | excluded | MAY | Implicit Flow および Hybrid Flow を提供する。 |
@@ -363,7 +363,7 @@ Final — https://openid.net/specs/openid-connect-discovery-1_0-21.html
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| OIDC-DISCOVERY-CONFIGURATION | required | MUST | well-known 設定から発行者、エンドポイント、対応機能を Discovery Metadata として公開する。request object に対応しないことを、`request_parameter_supported` と `request_uri_parameter_supported` の false で示す。 |
+| OIDC-DISCOVERY-CONFIGURATION | required | MUST | well-known 設定から発行者、エンドポイント、対応機能を Discovery Metadata として公開する。`id_token_signing_alg_values_supported` には実際に発行できる RS256 と PS256 を載せる。request object に対応しないことを、`request_parameter_supported` と `request_uri_parameter_supported` の false で示す。 |
 
 ## OpenID Connect RP-Initiated Logout 1.0
 
@@ -390,7 +390,7 @@ Final — https://openid.net/specs/openid-connect-backchannel-1_0.html
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| OIDC-BACKCHANNEL-LOGOUT-TOKEN | required | MUST | ログアウトトークンに `iss`、`sub`、`aud`、`iat`、`jti`、イベント（`http://schemas.openid.net/event/backchannel-logout`）を含め、対象がブラウザーセッションに由来する場合は `sid` も含めて署名する。 |
+| OIDC-BACKCHANNEL-LOGOUT-TOKEN | required | MUST | ログアウトトークンに `iss`、`sub`、`aud`、`iat`、`jti`、イベント（`http://schemas.openid.net/event/backchannel-logout`）を含め、対象がブラウザーセッションに由来する場合は `sid` も含める。ID トークンに登録した方式と用途の鍵で署名する。 |
 | OIDC-BACKCHANNEL-DELIVERY-RETRY | required | MUST | `backchannel_logout_uri` への配信失敗を再試行可能なジョブとして扱い、ローカルセッションやリフレッシュトークンの失効を配信結果に依存させない。 |
 | OIDC-BACKCHANNEL-REPLAY | required | MUST | ログアウトトークンの `jti` により RP 側でリプレイを検出できる一意な値を発行する。 |
 

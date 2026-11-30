@@ -144,8 +144,9 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 			RedirectURIs: req.RedirectURIs, TokenEndpointAuthMethod: oauthdomain.TokenEndpointAuthMethod(req.TokenEndpointAuthMethod),
 			Scope: req.Scope, JWKS: req.JWKS, JwksURI: req.JwksURI,
 			TlsClientAuthSubjectDN: req.TlsClientAuthSubjectDN, RequirePAR: req.RequirePAR,
-			RequirePKCE:           req.RequirePKCE,
-			DpopBoundAccessTokens: req.DpopBoundAccessTokens, FapiProfile: oauthdomain.FapiProfile(req.FapiProfile),
+			IDTokenSignedResponseAlg: req.IDTokenSignedResponseAlg,
+			RequirePKCE:              req.RequirePKCE,
+			DpopBoundAccessTokens:    req.DpopBoundAccessTokens, FapiProfile: oauthdomain.FapiProfile(req.FapiProfile),
 			BackChannelLogoutURI: req.BackChannelLogoutURI, BackChannelLogoutSessionRequired: req.BackChannelLogoutSessionRequired,
 			FrontChannelLogoutURI: req.FrontChannelLogoutURI, FrontChannelLogoutSessionRequired: req.FrontChannelLogoutSessionRequired,
 		}

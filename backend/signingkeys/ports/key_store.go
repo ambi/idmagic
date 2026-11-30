@@ -15,7 +15,7 @@ type (
 const DefaultKeyScope = "default"
 
 // WithKeyUsage selects the isolated key lifecycle used by a caller.
-// Callers that do not opt in retain the OAuth/OIDC Signing lifecycle.
+// 用途を指定しない呼び出し元は、PS256 の Signing のライフサイクルを使う。
 func WithKeyUsage(ctx context.Context, usage signingdomain.KeyUsage) context.Context {
 	return context.WithValue(ctx, keyUsageContextKey{}, usage)
 }
@@ -42,9 +42,9 @@ func KeyScope(ctx context.Context) string {
 	return DefaultKeyScope
 }
 
-// SigningKey は本実装では RSA を想定。alg=PS256 のみ。
+// SigningKey は RSA を使い、通常の Signing は PS256、OIDC と ID-JAG の専用用途は RS256 とする。
 // 公開鍵 JWK は JWKS 配布用。鍵はテナントに帰属する (TenantID)。
-// VaultTransit provider では PrivateKey は nil で、署名は provider が担う。
+// VaultTransit provider では PrivateKey に crypto.Signer を保持し、署名を provider に委ねる。
 // KeyStore はテナント帰属の署名鍵を扱う。tenant scope は ctx (tenantports.TenantID)
 // から解決し、列挙・検索・回転・署名鍵選択はすべて ctx のテナントに閉じる。
 type KeyStore interface {

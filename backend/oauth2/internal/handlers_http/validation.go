@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 )
 
 type authorizeRequest struct {
@@ -118,24 +119,25 @@ func parseAuthorizeRequest(values url.Values) (authorizeRequest, error) {
 }
 
 type registerClientRequest struct {
-	ClientName                        string         `json:"client_name"`
-	ClientType                        string         `json:"client_type"`
-	RedirectURIs                      []string       `json:"redirect_uris"`
-	GrantTypes                        []string       `json:"grant_types"`
-	ResponseTypes                     []string       `json:"response_types"`
-	TokenEndpointAuthMethod           string         `json:"token_endpoint_auth_method"`
-	Scope                             string         `json:"scope"`
-	JWKS                              map[string]any `json:"jwks"`
-	JwksURI                           *string        `json:"jwks_uri"`
-	TlsClientAuthSubjectDN            *string        `json:"tls_client_auth_subject_dn"`
-	RequirePAR                        bool           `json:"require_pushed_authorization_requests"`
-	RequirePKCE                       bool           `json:"require_pkce"`
-	DpopBoundAccessTokens             bool           `json:"dpop_bound_access_tokens"`
-	FapiProfile                       string         `json:"fapi_profile"`
-	BackChannelLogoutURI              *string        `json:"backchannel_logout_uri"`
-	BackChannelLogoutSessionRequired  bool           `json:"backchannel_logout_session_required"`
-	FrontChannelLogoutURI             *string        `json:"frontchannel_logout_uri"`
-	FrontChannelLogoutSessionRequired bool           `json:"frontchannel_logout_session_required"`
+	ClientName                        string                            `json:"client_name"`
+	ClientType                        string                            `json:"client_type"`
+	RedirectURIs                      []string                          `json:"redirect_uris"`
+	GrantTypes                        []string                          `json:"grant_types"`
+	ResponseTypes                     []string                          `json:"response_types"`
+	TokenEndpointAuthMethod           string                            `json:"token_endpoint_auth_method"`
+	Scope                             string                            `json:"scope"`
+	JWKS                              map[string]any                    `json:"jwks"`
+	JwksURI                           *string                           `json:"jwks_uri"`
+	TlsClientAuthSubjectDN            *string                           `json:"tls_client_auth_subject_dn"`
+	IDTokenSignedResponseAlg          *signingdomain.SignatureAlgorithm `json:"id_token_signed_response_alg"`
+	RequirePAR                        bool                              `json:"require_pushed_authorization_requests"`
+	RequirePKCE                       bool                              `json:"require_pkce"`
+	DpopBoundAccessTokens             bool                              `json:"dpop_bound_access_tokens"`
+	FapiProfile                       string                            `json:"fapi_profile"`
+	BackChannelLogoutURI              *string                           `json:"backchannel_logout_uri"`
+	BackChannelLogoutSessionRequired  bool                              `json:"backchannel_logout_session_required"`
+	FrontChannelLogoutURI             *string                           `json:"frontchannel_logout_uri"`
+	FrontChannelLogoutSessionRequired bool                              `json:"frontchannel_logout_session_required"`
 }
 
 var (
