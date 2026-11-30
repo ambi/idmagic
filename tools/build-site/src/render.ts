@@ -240,10 +240,19 @@ function documentMetadata(document: SourceDocument, index: number): RenderedDocu
   if (/^docs\/runbooks\/[^/]+$/.test(document.path)) {
     return { ...base, id: `runbook-${slug(stem)}`, category: 'runbook', order: index }
   }
-  if (/^docs\/development\/[^/]+$/.test(document.path)) {
-    return isIndex
+  if (document.path.startsWith('docs/development/')) {
+    // 下位ディレクトリの文書は、ディレクトリ名を含めて識別子を作り、同名の文書と区別する。
+    const relative = document.path
+      .slice('docs/development/'.length)
+      .replace(/(?:\/README)?\.md$/, '')
+    return relative === 'README'
       ? { ...base, id: 'development', category: 'development', order: 0 }
-      : { ...base, id: `development-${slug(stem)}`, category: 'development-child', order: index }
+      : {
+          ...base,
+          id: `development-${slug(relative)}`,
+          category: 'development-child',
+          order: index,
+        }
   }
   if (document.path === 'docs/modules/README.md') {
     return { ...base, id: 'modules', category: 'modules', order: 0 }
@@ -905,7 +914,15 @@ function navigation(page: string, documents: RenderedDocument[]): string {
     designNode ? group('全体設計文書', divisionBody(designNode), designNode.document) : '',
     modulesBody ? group('モジュール設計文書', modulesBody, index('modules')) : '',
     development
-      ? group('開発文書', inGroup(documents, 'development-child').map(leaf).join(''), development)
+      ? group(
+          '開発文書',
+          divisionBody(
+            documentTree(inGroup(documents, 'development-child')).directories.find(
+              (node) => node.name === 'development',
+            ),
+          ),
+          development,
+        )
       : '',
     operations ? group('運用文書', operationsBody, operations) : '',
     group(

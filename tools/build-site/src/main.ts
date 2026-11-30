@@ -33,10 +33,13 @@ async function canonicalDocuments(directory: string, names: readonly string[]): 
   return names.filter((name) => files.has(name)).map((name) => `${directory}/${name}`)
 }
 
-/** Procedures form an open set; README stays first and the remaining subjects sort by file name. */
+/**
+ * Procedures form an open set; README stays first and the remaining subjects sort by file name.
+ * A subdirectory groups related guides, so its documents follow the files beside it in the same order.
+ */
 async function procedureDocuments(directory: string): Promise<string[]> {
   const entries = await readdir(resolve(root, directory), { withFileTypes: true })
-  return entries
+  const files = entries
     .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
     .map((entry) => entry.name)
     .sort((left, right) => {
@@ -45,6 +48,13 @@ async function procedureDocuments(directory: string): Promise<string[]> {
       return left.localeCompare(right)
     })
     .map((name) => `${directory}/${name}`)
+  const subdirectories = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+    .sort((left, right) => left.localeCompare(right))
+  for (const name of subdirectories)
+    files.push(...(await procedureDocuments(`${directory}/${name}`)))
+  return files
 }
 
 const paths: string[] = []

@@ -396,6 +396,37 @@ describe('renderDocumentationSite', () => {
     expect(sidebar(result.files['docs/development/index.html'])).toContain('>リリース</a>')
   })
 
+  it('renders development documents in a subdirectory as a nested branch', () => {
+    const result = renderDocumentationSite({
+      documents: [
+        rootDocument,
+        developmentDocument,
+        releaseDocument,
+        {
+          path: 'docs/development/agents/README.md',
+          source: '# エージェントの手引き\n\n[デモ](demo.md)と[リリース](../release.md)を読む。\n',
+        },
+        { path: 'docs/development/agents/demo.md', source: '# エージェントのデモ\n\n動かす。\n' },
+      ],
+      repositoryRoot: '/repo',
+      outputDirectory: '/repo/site',
+      openapiFileName: 'example.openapi.json',
+      openapi: {},
+      models: [],
+    })
+
+    const index = result.files['docs/development/agents/index.html'] ?? ''
+    expect(index).toContain('href="demo.html"')
+    expect(index).toContain('href="../release.html"')
+    expect(result.files['docs/development/agents/demo.html']).toContain('エージェントのデモ')
+    const nav = sidebar(result.files['docs/development/agents/demo.html'])
+    expect(nav).toContain(
+      '<li class="nav-branch"><details class="nav-directory" open><summary><a data-site-link class="nav-link" href="index.html">エージェントの手引き</a></summary>',
+    )
+    expect(nav).toContain('aria-current="page" href="#">エージェントのデモ</a>')
+    expect(nav.indexOf('>リリース</a>')).toBeLessThan(nav.indexOf('>エージェントの手引き</a>'))
+  })
+
   it('renders a linked multi-page documentation site', () => {
     const result = site()
 
