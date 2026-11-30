@@ -39,9 +39,15 @@ type AuthorizationRequest struct {
 	AuthorizationDetails []spec.AuthorizationDetail `json:"authorization_details,omitempty"`
 	// Resource は RFC 8707 resource indicator。非nil のとき、発行トークンの
 	// aud をこの McpResourceServer の resource URI に厳格限定する。
-	Resource  *string   `json:"resource,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	ExpiresAt time.Time `json:"expires_at"`
+	Resource *string `json:"resource,omitempty"`
+	// ResponseMode は認可の応答の返し方である。空は query を表し、この項目を持たない保存済みの
+	// 記録も query として読む。
+	ResponseMode spec.ResponseMode `json:"response_mode,omitempty"`
+	// PendingResponse は、ブラウザーの API の続きが form_post で返すために保存した応答の
+	// パラメーターである。/authorize/response が一度だけ取り出して消す (REQ-OAUTH2-103)。
+	PendingResponse map[string]string `json:"pending_response,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+	ExpiresAt       time.Time         `json:"expires_at"`
 }
 
 func (a AuthorizationRequest) Validate() error {

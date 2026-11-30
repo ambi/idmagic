@@ -165,6 +165,16 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - 交換の時点で利用者が `Active` でない場合、OAuth2 は、400 と `invalid_grant` で拒否する。
 - **例**：EX-OAUTH2-005-01、EX-OAUTH2-005-02、EX-OAUTH2-005-03、EX-OAUTH2-005-05、EX-OAUTH2-005-06、EX-OAUTH2-005-07、EX-OAUTH2-005-08、EX-OAUTH2-005-09、EX-OAUTH2-005-10
 
+#### REQ-OAUTH2-103 認可の応答は要求した応答方式で redirect_uri へ返す
+
+- `response_mode` を省いた要求か `response_mode=query` の要求を受けたとき、OAuth2 は、認可コードと、`redirect_uri` を確定した後のエラーを、`redirect_uri` のクエリで返す。
+- クライアントが `response_mode=form_post` で認可を要求したとき、OAuth2 は、認可コードと、`redirect_uri` を確定した後のエラーを、`state` と発行者の識別子とともに、`redirect_uri` へ POST する自動送信の HTML フォームとして 200 で返す。
+- フォームの応答を返すとき、OAuth2 は、`Cache-Control: no-store` を付け、CSP の `form-action` に `redirect_uri` のオリジンだけを、`script-src` に固定の自動送信のスクリプトのハッシュだけを許す。
+- ログイン、第二要素、同意の API の続きでフォームの応答を返すとき、OAuth2 は、応答を認可リクエストに保存して `redirect_to` に `/authorize/response` を返し、そのトランザクションの最初の `/authorize/response` の取得だけにフォームを返す。
+- `query` と `form_post` 以外の `response_mode` か、重複した `response_mode` を受けた場合、OAuth2 は、認可コードを発行せずに、`state` と発行者の識別子を含む `invalid_request` を `redirect_uri` のクエリで返す。
+- 保存した応答のないトランザクションで `/authorize/response` を受けた場合、OAuth2 は、401 と `transaction_unavailable` で拒否する。
+- **判断**：エラーのフォームも 200 で返す。HTML は応答をブラウザーに送らせる手段であり、OAuth のエラーはフォームのフィールドが運ぶためである。
+
 #### REQ-OAUTH2-022 認可リクエストの nonce は ID トークンに伝播する
 
 - `nonce` を含む認可リクエストから発行した認可コードを交換したとき、OAuth2 は、同じ値の `nonce` のクレームを ID トークンに載せる。

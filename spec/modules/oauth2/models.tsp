@@ -1485,6 +1485,8 @@ model AuthorizeParameters {
   max_age?: int64;
   id_token_hint?: string;
   acr_values?: string;
+  @doc("認可の応答の返し方（OAuth 2.0 Multiple Response Type Encoding Practices の 2.1 節）。省くと `query` である。ほかの値と重複は、`invalid_request` を `redirect_uri` のクエリで返す。")
+  response_mode?: ResponseMode;
   @doc("request object には対応しない（OpenID Connect Core の 6.1 節）。値の有無によらず、このパラメーターを含む要求を `request_not_supported` で拒否する。")
   request?: string;
   @doc("PAR が発行した `urn:ietf:params:oauth:request_uri:` の値だけを受け付ける。未知、期限切れ、使用済みの PAR の値は `invalid_request_uri`、それ以外の値は request object の参照として `request_uri_not_supported` で拒否する（OpenID Connect Core の 6.2 節）。")

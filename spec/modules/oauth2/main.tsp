@@ -99,6 +99,13 @@ model AuthorizeSuccess_303 {
   @statusCode statusCode: 303;
 }
 
+@doc("`response_mode=form_post` の認可の応答（OAuth 2.0 Form Post Response Mode の 2 節）。認可コードかエラーのパラメーターを hidden の入力に持ち、`redirect_uri` へ POST する自動送信の HTML フォームである。`Cache-Control: no-store` を付け、CSP の `form-action` を `redirect_uri` のオリジンに限る。")
+model AuthorizationFormPostResponse {
+  @statusCode statusCode: 200;
+  @header contentType: "text/html";
+  @body body: string;
+}
+
 @doc("認可エンドポイント（RFC 6749 の 4.1.1 節）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。`client_id` が既知のクライアントを指し、`redirect_uri` が登録値に決まり、`state` が一つ以下の要求の拒否は、`state` と発行者の識別子を含むエラーのリダイレクトで返し（RFC 6749 の 4.1.2.1 節）、それより前の拒否だけをこの操作の 4xx の応答で返す。request object には対応せず、`request` と PAR 以外の `request_uri` を `request_not_supported` と `request_uri_not_supported` のリダイレクトで拒否する（OpenID Connect Core の 6.1 節と 6.2 節）。")
 @useAuth(NoAuth)
 @TypeSpec.OpenAPI.operationId("Authorize")
@@ -106,7 +113,7 @@ model AuthorizeSuccess_303 {
 @get
 op Authorize(
   @query params: IdMagic.Contract.AuthorizeParameters
-): AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
+): AuthorizationFormPostResponse | AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
 
 @doc("認可エンドポイントの POST バインディング（OpenID Connect Core の 3.1.2.1 節）。パラメーターはフォームの本文だけから読み、問い合わせ文字列の値は使わない。検証、PAR の `request_uri`、`prompt`、ログインと同意への遷移は GET と同じである。本文がフォームの形式でなければ `invalid_request` を返す。")
 @useAuth(NoAuth)
@@ -116,7 +123,7 @@ op Authorize(
 op AuthorizeWithForm(
   @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.AuthorizeParameters
-): AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
+): AuthorizationFormPostResponse | AuthorizeSuccess_302 | AuthorizeSuccess_303 | AuthorizeError400 | AuthorizeError401 | AuthorizeError403 | AuthorizeError429;
 
 model ResumeFederatedAuthorizationSuccess_302 {
   @statusCode statusCode: 302;
@@ -152,7 +159,16 @@ model ResumeFederatedAuthorizationSuccess_303 {
 @get
 op ResumeFederatedAuthorization(
 
-): ResumeFederatedAuthorizationSuccess_302 | ResumeFederatedAuthorizationSuccess_303 | ResumeFederatedAuthorizationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ResumeFederatedAuthorizationError403;
+): AuthorizationFormPostResponse | ResumeFederatedAuthorizationSuccess_302 | ResumeFederatedAuthorizationSuccess_303 | ResumeFederatedAuthorizationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ResumeFederatedAuthorizationError403;
+
+@doc("ログイン、第二要素、同意の API が `response_mode=form_post` の認可の応答を保存したとき、SPA が `redirect_to` で移動する先。HttpOnly のトランザクションの Cookie が指す認可リクエストから保存した応答を一度だけ取り出し、自動送信の HTML フォームで返して Cookie を消す。保存した応答がなければ 401 の `transaction_unavailable` を返す。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("DeliverAuthorizationResponse")
+@route("/authorize/response")
+@get
+op DeliverAuthorizationResponse(
+
+): AuthorizationFormPostResponse | IdMagic.Contract.AuthenticationRequiredResponse;
 
 model GetBrowserTransactionSuccess_200 {
   @statusCode statusCode: 200;

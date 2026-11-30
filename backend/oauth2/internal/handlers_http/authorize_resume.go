@@ -54,7 +54,7 @@ func (d Deps) handleFederatedResume(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if next.RedirectTo != "" {
+	if next.ends() {
 		d.clearTransactionCookie(c)
 	}
 	return redirectAuthorizationNext(c, next)

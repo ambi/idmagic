@@ -37,6 +37,8 @@ type AuthorizeRequestInput struct {
 	ACRValues           string
 	ParUsed             bool
 	ParRequestURI       string
+	// ResponseMode は呼び出し元が検証した応答方式である。空は query を表す。
+	ResponseMode spec.ResponseMode
 	// AuthorizationDetailsRaw は RFC 9396 の authorization_details の JSON 文字列。
 	// 拒否を登録済みのクライアントの名で記録するため、クライアントを確かめた後で解析する。
 	AuthorizationDetailsRaw string
@@ -183,6 +185,7 @@ func authorizeForKnownRedirectURI(
 		ParRequestURI:        optional(in.ParRequestURI),
 		AuthorizationDetails: details,
 		Resource:             resource,
+		ResponseMode:         in.ResponseMode,
 		CreatedAt:            now,
 		ExpiresAt:            now.Add(10 * time.Minute),
 	}

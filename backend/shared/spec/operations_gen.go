@@ -85,6 +85,7 @@ var generatedOperations = map[string]Operation{
 	"DeleteTokenVaultConnector": {Method: "DELETE", Path: "/api/admin/v1/token-vault/connectors/{id}", Deprecated: false, ApiTokenScopes: []string{"connectors:write"}},
 	"DeleteWorkloadTrustBundle": {Method: "DELETE", Path: "/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}", Deprecated: false, ApiTokenScopes: []string{"workload-identity:write"}},
 	"DeleteWsFedRelyingParty": {Method: "DELETE", Path: "/api/admin/v1/wsfed/relying-parties", Deprecated: false, ApiTokenScopes: []string{"wsfed:write"}},
+	"DeliverAuthorizationResponse": {Method: "GET", Path: "/authorize/response", Deprecated: false, ApiTokenScopes: nil},
 	"DeviceAuthorization": {Method: "POST", Path: "/device_authorization", Deprecated: false, ApiTokenScopes: nil},
 	"DisableAdminUser": {Method: "POST", Path: "/api/admin/v1/users/{user_id}/disable", Deprecated: false, ApiTokenScopes: []string{"users:write"}},
 	"DisableAgent": {Method: "POST", Path: "/api/admin/v1/agents/{agent_id}/disable", Deprecated: false, ApiTokenScopes: []string{"agents:write"}},

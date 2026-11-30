@@ -2,6 +2,7 @@ package db_postgres_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -62,6 +63,44 @@ func TestAuthorizationRequestStore(t *testing.T) {
 	// tenant isolation
 	if got, err := store.Find(otherCtx, "req-1"); err != nil || got != nil {
 		t.Fatalf("cross-tenant find=%+v err=%v (want nil)", got, err)
+	}
+	// pending response: 保存した応答は一度だけ取り出せ、別のテナントからは取り出せない。
+	if err := store.SetPendingResponse(ctx, "missing", map[string]string{"code": "c"}); err == nil {
+		t.Fatal("set pending on missing: want error")
+	}
+	if err := store.SetPendingResponse(ctx, "req-1", map[string]string{"code": "c-1", "state": "s"}); err != nil {
+		t.Fatalf("set pending: %v", err)
+	}
+	if taken, err := store.TakePendingResponse(otherCtx, "req-1"); err != nil || taken != nil {
+		t.Fatalf("cross-tenant take=%v err=%v (want nil)", taken, err)
+	}
+	if got, err := store.Find(ctx, "req-1"); err != nil || got == nil || got.State != spec.AuthFlowAuthenticationPending || got.UserID == nil {
+		t.Fatalf("set pending must keep the rest of the record: %+v err=%v", got, err)
+	}
+	var wg sync.WaitGroup
+	results := make([]map[string]string, 4)
+	errs := make([]error, len(results))
+	for i := range results {
+		wg.Go(func() { results[i], errs[i] = store.TakePendingResponse(ctx, "req-1") })
+	}
+	wg.Wait()
+	delivered := 0
+	for i, taken := range results {
+		if errs[i] != nil {
+			t.Fatalf("concurrent take: %v", errs[i])
+		}
+		if taken != nil {
+			delivered++
+			if taken["code"] != "c-1" || taken["state"] != "s" {
+				t.Fatalf("take=%v, want the saved parameters", taken)
+			}
+		}
+	}
+	if delivered != 1 {
+		t.Fatalf("concurrent takes delivered the response %d times, want exactly once", delivered)
+	}
+	if taken, err := store.TakePendingResponse(ctx, "missing"); err != nil || taken != nil {
+		t.Fatalf("take on missing=%v err=%v (want nil)", taken, err)
 	}
 	// GC
 	expired := &oauthdomain.AuthorizationRequest{ID: "req-exp", TenantID: tenant.ID, State: spec.AuthFlowReceived, ClientID: "c", ExpiresAt: now.Add(-time.Second)}

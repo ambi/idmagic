@@ -80,8 +80,8 @@ func (p *pendingAuthorization) EnrollmentPolicy(c *echo.Context, applicationID s
 	return p.d.applicationMfaEnrollmentPolicy(c, applicationID)
 }
 
-func (p *pendingAuthorization) DeniedRedirect(c *echo.Context, code, description string) string {
-	return authorizationErrorURL(p.req, support.RequestIssuer(c, p.d.Issuer), code, description)
+func (p *pendingAuthorization) DeniedRedirect(c *echo.Context, code, description string) (string, error) {
+	return p.d.browserRedirectTarget(c, p.req.ID, authorizationErrorResponse(p.req, support.RequestIssuer(c, p.d.Issuer), code, description))
 }
 
 func (p *pendingAuthorization) ContinueAfterPassword(c *echo.Context, authn *authdomain.AuthenticationContext) error {
@@ -101,10 +101,7 @@ func (p *pendingAuthorization) continueAuthorization(c *echo.Context, client *oa
 	if err != nil {
 		return err
 	}
-	if next.RedirectTo != "" {
-		p.d.clearTransactionCookie(c)
-	}
-	return writeAuthorizationNext(c, next)
+	return p.d.writeAuthorizationNext(c, p.req.ID, next)
 }
 
 // applicationMfaEnrollmentPolicy は、アプリケーションの実効のサインインポリシーから、第二要素を

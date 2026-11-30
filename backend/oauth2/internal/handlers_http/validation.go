@@ -25,12 +25,15 @@ type authorizeRequest struct {
 	Prompt              string
 	MaxAge              *int
 	AcrValues           string
+	// ResponseMode は対応する一つの値のときだけ入る。空は query であり、拒否も query で返す
+	// (REQ-OAUTH2-103)。
+	ResponseMode spec.ResponseMode
 }
 
 var singleValueAuthorizationParameters = map[string]struct{}{
 	"client_id": {}, "redirect_uri": {}, "response_type": {}, "scope": {}, "state": {}, "nonce": {},
 	"code_challenge": {}, "code_challenge_method": {}, "prompt": {}, "max_age": {}, "acr_values": {},
-	"request_uri": {}, "authorization_details": {},
+	"request_uri": {}, "authorization_details": {}, "response_mode": {},
 }
 
 // redirectionParameters は、認可のエラーを返す先を決めるパラメーターである。重複すると、どの値で
@@ -90,6 +93,14 @@ func parseAuthorizeRequest(values url.Values) (authorizeRequest, error) {
 	// 省けるかは登録件数と openid の有無で決まるので、use case が判断する。
 	if values.Has("redirect_uri") && !spec.IsURL(request.RedirectURI) {
 		issues.add("redirect_uri", "must be a valid URL")
+	}
+	// 重複は上の単一値の検査が報告する。fragment は Implicit と Hybrid を提供しないので受け付けない。
+	if modes := values["response_mode"]; len(modes) == 1 {
+		if mode := spec.ResponseMode(modes[0]); mode.Valid() {
+			request.ResponseMode = mode
+		} else {
+			issues.add("response_mode", fmt.Sprintf("must be one of [%s %s]", spec.ResponseModeQuery, spec.ResponseModeFormPost))
+		}
 	}
 	if values.Has("max_age") {
 		maxAge, err := strconv.Atoi(values.Get("max_age"))

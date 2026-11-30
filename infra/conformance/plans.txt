@@ -1,3 +1,4 @@
 # mise run test-conformance が実行する OpenID Foundation の試験計画。一行に一つ、計画名と変種を書く。
 # 計画名の後に「:モジュール,…」を付けると、その試験だけを実行する（調査のための一回だけの実行に使う）。
 oidcc-basic-certification-test-plan[server_metadata=discovery][client_registration=dynamic_client]
+oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=dynamic_client]

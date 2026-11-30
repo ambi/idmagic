@@ -722,10 +722,10 @@ HTML の `maxLength` は UTF-16 のコードユニット数を数え、基本多
 ### インラインスクリプト
 
 CSP では `'unsafe-inline'` を用いない。
-IdMagic が出力するインラインスクリプトは、SAML ACS と WS-Federation の POST バインディングで用いる固定の自動送信処理のみであるため、レスポンスごとに `script-src 'sha256-…'` で許可し、`form-action` も送信先エンドポイントに限定する。
+IdMagic が出力するインラインスクリプトは、SAML ACS と WS-Federation の POST バインディング、OAuth 2.0 Form Post Response Mode で用いる固定の自動送信処理のみであるため、レスポンスごとに `script-src 'sha256-…'` で許可し、`form-action` も送信先エンドポイントに限定する。
 
 - **目的**：注入されたスクリプトによるセッションとトークンの持ち出しを防ぐ。
-- **担保手段**：SAML と WS-Federation のレスポンスの生成処理。
+- **担保手段**：SAML、WS-Federation、OAuth2 の `form_post` のレスポンスの生成処理。
 - **適用状況**：全面適用。
 
 ### CSP の設定主体

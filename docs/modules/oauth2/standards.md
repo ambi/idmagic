@@ -326,6 +326,23 @@ Draft 01 — https://openid.net/specs/openid-connect-unmet-authentication-requir
 |---|---|---|---|
 | OIDC-UNMET-AUTHENTICATION-REQUIREMENTS | required | MAY | 認可の要求が `acr_values` で求めた認証の水準を満たせない場合、認可コードを発行せずに、認可エンドポイントのエラー応答として `unmet_authentication_requirements` を返す。仕様は必須のクレームの `acr` に SHALL を、それ以外の要求に「適切なら MAY」を定めており、`acr_values` で求めた水準にはこの MAY を適用する。 |
 
+## OAuth 2.0 Multiple Response Type Encoding Practices
+
+Final — https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html
+
+| ID | Adoption | Strength | Statement |
+|---|---|---|---|
+| OAUTH-MULTIPLE-RESPONSE-MODE | required | MUST | §2.1 の `response_mode` を認可要求で受け付ける。省いた要求の `code` の応答は `query` で返す。対応しない値か重複した値を受けたら、認可コードを発行せずに `invalid_request` を `redirect_uri` のクエリで返す。 |
+| OAUTH-MULTIPLE-RESPONSE-FRAGMENT | excluded | MAY | §2.1 の `fragment` で認可の応答を返す。 |
+
+## OAuth 2.0 Form Post Response Mode
+
+Final — https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html
+
+| ID | Adoption | Strength | Statement |
+|---|---|---|---|
+| OAUTH-FORM-POST-RESPONSE | optional | MUST | `response_mode=form_post` の要求には、認可コードと `redirect_uri` を確定した後のエラーを、`redirect_uri` を `action` とし応答のパラメーターを hidden の入力に持つ、自動送信の HTML フォームで返す（§2）。値は HTML の属性として escape し、応答に `Cache-Control: no-store` を付ける。 |
+
 ## OpenID Connect Client-Initiated Backchannel Authentication Flow Core 1.0
 
 Final — https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html

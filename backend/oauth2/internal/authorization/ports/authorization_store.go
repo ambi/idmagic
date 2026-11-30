@@ -13,6 +13,11 @@ type AuthorizationRequestStore interface {
 	Find(ctx context.Context, id string) (*oauthdomain.AuthorizationRequest, error)
 	UpdateState(ctx context.Context, id string, state spec.AuthorizationCodeFlowState) error
 	AttachAuthentication(ctx context.Context, id, sub string, authTime int64, amr []string, acr, sid string) error
+	// SetPendingResponse は form_post で返す応答のパラメーターを保存する。
+	SetPendingResponse(ctx context.Context, id string, parameters map[string]string) error
+	// TakePendingResponse は保存した応答のパラメーターを原子的に取り出して消す。なければ nil。
+	// 並行に呼ばれても、一つの応答を返すのは一度だけである。
+	TakePendingResponse(ctx context.Context, id string) (map[string]string, error)
 }
 
 type AuthorizationCodeStore interface {

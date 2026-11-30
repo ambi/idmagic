@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 // AttachAuthentication) は tx + SELECT FOR UPDATE の read-modify-write で直列化する。
 // tenant は ctx から解決し fail-closed 述語に含める。
 type AuthorizationRequestStore struct{ Pool sharedpg.DB }
+
+var errAuthorizationRequestNotFound = errors.New("authorization request not found")
 
 func (s *AuthorizationRequestStore) Save(ctx context.Context, req *oauthdomain.AuthorizationRequest) error {
 	req.TenantID = tenantports.TenantID(ctx)
@@ -64,7 +67,7 @@ func (s *AuthorizationRequestStore) mutate(ctx context.Context, id string, chang
 	q := New(tx)
 	payload, err := q.LockAuthorizationRequest(ctx, LockAuthorizationRequestParams{ID: id, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("authorization request %q not found", id)
+		return fmt.Errorf("%w: %q", errAuthorizationRequestNotFound, id)
 	}
 	if err != nil {
 		return err
@@ -112,6 +115,27 @@ func (s *AuthorizationRequestStore) AttachAuthentication(ctx context.Context, id
 		}
 		return nil
 	})
+}
+
+func (s *AuthorizationRequestStore) SetPendingResponse(ctx context.Context, id string, parameters map[string]string) error {
+	return s.mutate(ctx, id, func(req *oauthdomain.AuthorizationRequest) error {
+		req.PendingResponse = maps.Clone(parameters)
+		return nil
+	})
+}
+
+// TakePendingResponse は行ロックの下で応答を読み、消してから返す。並行の取り出しは同じ行の
+// ロックで直列化され、後の側は消された後の空を読む。
+func (s *AuthorizationRequestStore) TakePendingResponse(ctx context.Context, id string) (map[string]string, error) {
+	var taken map[string]string
+	err := s.mutate(ctx, id, func(req *oauthdomain.AuthorizationRequest) error {
+		taken, req.PendingResponse = req.PendingResponse, nil
+		return nil
+	})
+	if errors.Is(err, errAuthorizationRequestNotFound) {
+		return nil, nil
+	}
+	return taken, err
 }
 
 func (s *AuthorizationRequestStore) DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error) {

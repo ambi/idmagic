@@ -41,8 +41,7 @@ func (d Deps) handleConsentAPI(c *echo.Context) error {
 		if err := d.RequestStore.UpdateState(ctx, req.ID, spec.AuthFlowRejected); err != nil {
 			return err
 		}
-		d.clearTransactionCookie(c)
-		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: authorizationErrorURL(req, support.RequestIssuer(c, d.Issuer), "access_denied", "")})
+		return d.writeBrowserAuthorizationResponse(c, req.ID, authorizationErrorResponse(req, support.RequestIssuer(c, d.Issuer), "access_denied", ""))
 	}
 
 	if d.ConsentRepo != nil {
@@ -56,10 +55,9 @@ func (d Deps) handleConsentAPI(c *echo.Context) error {
 	if err := d.RequestStore.UpdateState(ctx, req.ID, spec.AuthFlowConsented); err != nil {
 		return err
 	}
-	redirectTo, err := d.issueCodeURL(ctx, c, req, authn, time.Unix(authn.AuthTime, 0))
+	next, err := d.issueCode(ctx, c, req, authn, time.Unix(authn.AuthTime, 0))
 	if err != nil {
 		return err
 	}
-	d.clearTransactionCookie(c)
-	return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: redirectTo})
+	return d.writeAuthorizationNext(c, req.ID, next)
 }

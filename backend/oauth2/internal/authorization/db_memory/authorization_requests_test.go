@@ -107,4 +107,25 @@ func TestAuthorizationRequestStore(t *testing.T) {
 			t.Error("expected error for unknown target state")
 		}
 	})
+
+	t.Run("SetPendingResponse and TakePendingResponse", func(t *testing.T) {
+		if err := store.SetPendingResponse(ctx, "auth-req-none", map[string]string{"code": "c"}); err == nil {
+			t.Error("expected error for non-existing ID in SetPendingResponse")
+		}
+		if taken, err := store.TakePendingResponse(ctx, "auth-req-none"); err != nil || taken != nil {
+			t.Fatalf("take on a missing request=%v err=%v, want nil", taken, err)
+		}
+		parameters := map[string]string{"code": "c-1", "state": "s"}
+		if err := store.SetPendingResponse(ctx, "auth-req-123", parameters); err != nil {
+			t.Fatal(err)
+		}
+		parameters["code"] = "changed-after-save"
+		taken, err := store.TakePendingResponse(ctx, "auth-req-123")
+		if err != nil || taken["code"] != "c-1" || taken["state"] != "s" {
+			t.Fatalf("take=%v err=%v, want the saved parameters", taken, err)
+		}
+		if again, err := store.TakePendingResponse(ctx, "auth-req-123"); err != nil || again != nil {
+			t.Fatalf("second take=%v err=%v, want nil", again, err)
+		}
+	})
 }

@@ -148,9 +148,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 					} else if begun {
 						return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: support.TenantRoute(c, "/mfa-enrollment")})
 					}
-					return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-						RedirectTo: authorization.DeniedRedirect(c, "access_denied", "The application's sign-in policy requirements were not met."),
-					})
+					return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
 				}
 				pending, err := d.requireSecondFactor(c.Request().Context(), c, authn.SessionID)
 				if err != nil {
@@ -164,9 +162,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 			}
 		}
 		if !decision.Allowed {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-				RedirectTo: authorization.DeniedRedirect(c, "access_denied", "The user is not allowed to access this application."),
-			})
+			return writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
 		}
 	}
 	if decision.TenantDefault {

@@ -3,7 +3,6 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"net/url"
 	"strings"
 	"time"
 
@@ -85,7 +84,7 @@ func (d Deps) completeAfterAuthn(
 		}
 		if !covered {
 			if prompt.None {
-				return authorizationNext{RedirectTo: authorizationErrorURL(req, tenantports.Issuer(c.Request().Context(), d.Issuer), "consent_required", "Existing consent is required.")}, nil
+				return respondNext(authorizationErrorResponse(req, tenantports.Issuer(c.Request().Context(), d.Issuer), "consent_required", "Existing consent is required.")), nil
 			}
 			if err := d.RequestStore.UpdateState(ctx, req.ID, spec.AuthFlowConsentPending); err != nil {
 				return authorizationNext{}, err
@@ -94,8 +93,7 @@ func (d Deps) completeAfterAuthn(
 			return authorizationNext{Path: support.TenantRoute(c, "/consent")}, nil
 		}
 	}
-	redirectTo, err := d.issueCodeURL(ctx, c, req, authn, time.Unix(authn.AuthTime, 0))
-	return authorizationNext{RedirectTo: redirectTo}, err
+	return d.issueCode(ctx, c, req, authn, time.Unix(authn.AuthTime, 0))
 }
 
 // clientIsFirstParty は client_id が first-party クライアントかを返す。解決不能なら false
@@ -108,13 +106,15 @@ func (d Deps) clientIsFirstParty(ctx context.Context, clientID string) bool {
 	return err == nil && client != nil && client.FirstParty
 }
 
-func (d Deps) issueCodeURL(
+// issueCode は割当ゲートを通った利用者に認可コードを発行し、クライアントへの応答を返す。
+// 第二要素が要るときだけ、IdMagic の画面への遷移を返す。
+func (d Deps) issueCode(
 	ctx context.Context,
 	c *echo.Context,
 	req *oauthdomain.AuthorizationRequest,
 	authn *authdomain.AuthenticationContext,
 	authTime time.Time,
-) (string, error) {
+) (authorizationNext, error) {
 	iss := tenantports.Issuer(ctx, d.Issuer)
 	tenantID := tenantports.TenantID(ctx)
 	// 割当ゲート (wi-69): client が Application binding に属する場合、未割当 subject には
@@ -126,7 +126,7 @@ func (d Deps) issueCodeURL(
 			ctx, tenantID, appdomain.ApplicationProtocolOIDC, req.ClientID, authn.UserID, authn, c.RealIP(),
 		)
 		if err != nil {
-			return "", err
+			return authorizationNext{}, err
 		}
 		if decision.StepUpRequired {
 			if d.Emit != nil {
@@ -138,14 +138,14 @@ func (d Deps) issueCodeURL(
 			if len(d.SignIn.SecondFactorMethods(c, authn.UserID)) > 0 {
 				pending, err := d.SignIn.RequireSecondFactor(ctx, c, authn.SessionID)
 				if err != nil {
-					return "", err
+					return authorizationNext{}, err
 				}
 				if pending == nil {
-					return authorizationErrorURL(req, iss, "login_required", "The existing session does not satisfy the authentication requirements."), nil
+					return respondNext(authorizationErrorResponse(req, iss, "login_required", "The existing session does not satisfy the authentication requirements.")), nil
 				}
-				return support.TenantRoute(c, "/totp"), nil //nolint:contextcheck // Redirect URL is derived from the Echo request.
+				return authorizationNext{RedirectTo: support.TenantRoute(c, "/totp")}, nil //nolint:contextcheck // Redirect URL is derived from the Echo request.
 			}
-			return authorizationErrorURL(req, iss, "access_denied", "The application's sign-in policy requirements were not met."), nil
+			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The application's sign-in policy requirements were not met.")), nil
 		}
 		if !decision.Allowed {
 			reason := decision.Reason
@@ -158,7 +158,7 @@ func (d Deps) issueCodeURL(
 					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: reason,
 				})
 			}
-			return authorizationErrorURL(req, iss, "access_denied", "The user is not allowed to access this application."), nil
+			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to access this application.")), nil
 		}
 	}
 	out, err := authorizationusecases.CompleteLogin(ctx, authorizationusecases.CompleteLoginDeps{
@@ -174,9 +174,9 @@ func (d Deps) issueCodeURL(
 	})
 	if err != nil {
 		if oauthErr, ok := errors.AsType[*authorizationusecases.OAuthError](err); ok {
-			return authorizationErrorURL(req, iss, oauthErr.Code, oauthErr.Description), nil
+			return respondNext(authorizationErrorResponse(req, iss, oauthErr.Code, oauthErr.Description)), nil
 		}
-		return "", err
+		return authorizationNext{}, err
 	}
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.AuthorizationCodeIssued{
@@ -184,32 +184,5 @@ func (d Deps) issueCodeURL(
 			Scopes: out.Code.Scopes, CodeChallengeMethod: req.CodeChallengeMethod,
 		})
 	}
-	u, _ := url.Parse(out.Request.RedirectURI)
-	query := u.Query()
-	query.Set("code", out.Code.Code)
-	if out.Request.StateParam != nil {
-		query.Set("state", *out.Request.StateParam)
-	}
-	// RFC 9207 §2: Authorization Server Issuer Identification (mix-up 攻撃対策)。
-	query.Set("iss", iss)
-	u.RawQuery = query.Encode()
-	return u.String(), nil
-}
-
-func authorizationErrorURL(req *oauthdomain.AuthorizationRequest, iss, code, description string) string {
-	u, _ := url.Parse(req.RedirectURI)
-	query := u.Query()
-	query.Set("error", code)
-	if description != "" {
-		query.Set("error_description", description)
-	}
-	if req.StateParam != nil {
-		query.Set("state", *req.StateParam)
-	}
-	// RFC 9207 §2: error response も含めて iss を必須にする。
-	if iss != "" {
-		query.Set("iss", iss)
-	}
-	u.RawQuery = query.Encode()
-	return u.String()
+	return respondNext(authorizationCodeResponse(out.Request, iss, out.Code.Code)), nil
 }

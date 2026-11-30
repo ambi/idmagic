@@ -18,15 +18,6 @@
     "comment": "違反（wi-19032）。OIDC Core 3.1.3.7 は id_token_signed_response_alg を省いた登録に RS256 を求めるが、IdMagic は PS256 で署名する。"
   },
   {
-    "test-name": "oidcc-refresh-token",
-    "variant": "*",
-    "configuration-filename": "*",
-    "current-block": "*",
-    "condition": "CheckTokenEndpointCacheHeaders",
-    "expected-result": "failure",
-    "comment": "違反（wi-62776）。RFC 6749 5.1 はトークンの応答に Cache-Control: no-store を求めるが、トークンエンドポイントは付けない。"
-  },
-  {
     "test-name": "oidcc-codereuse-30seconds",
     "variant": "*",
     "configuration-filename": "*",

@@ -85,6 +85,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		AuthorizationDetailsRaw: q.Get("authorization_details"),
 		Resource:                q["resource"],
 		ParRequestURI:           requestURI,
+		ResponseMode:            request.ResponseMode,
 		Rejection:               rejection,
 	}
 	out, err := authorizationusecases.Authorize(c.Request().Context(), authorizationusecases.AuthorizeDeps{
@@ -95,8 +96,9 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		Emit:                  d.Emit,
 	}, in)
 	if redirected, ok := errors.AsType[*authorizationusecases.RedirectedAuthorizationError](err); ok {
+		// response_mode の拒否は ResponseMode を空のまま返すので、query で届く (REQ-OAUTH2-103)。
 		return d.redirectAuthorizationError(c, &oauthdomain.AuthorizationRequest{
-			RedirectURI: redirected.RedirectURI, StateParam: redirected.State,
+			RedirectURI: redirected.RedirectURI, StateParam: redirected.State, ResponseMode: request.ResponseMode,
 		}, redirected.Code, redirected.Description)
 	}
 	if err != nil {
@@ -168,7 +170,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 			if err != nil {
 				return err
 			}
-			if next.RedirectTo != "" {
+			if next.ends() {
 				d.clearTransactionCookie(c)
 			}
 			return redirectAuthorizationNext(c, next)
@@ -201,5 +203,5 @@ func authorizationRequestParameters(r *http.Request) (url.Values, error) {
 }
 
 func (d Deps) redirectAuthorizationError(c *echo.Context, req *oauthdomain.AuthorizationRequest, code, description string) error {
-	return c.Redirect(http.StatusSeeOther, authorizationErrorURL(req, tenantports.Issuer(c.Request().Context(), d.Issuer), code, description))
+	return writeAuthorizationResponse(c, authorizationErrorResponse(req, tenantports.Issuer(c.Request().Context(), d.Issuer), code, description), http.StatusSeeOther)
 }

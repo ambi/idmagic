@@ -25,6 +25,19 @@ func TestDiscoverySeparatesClientAssertionAlgorithms(t *testing.T) {
 	}
 }
 
+// 省略は OIDC Discovery §3 で ["query", "fragment"] を意味するので、明示の値が要る。
+//
+//spec:covers REQ-OAUTH2-014: response_modes_supported に query と form_post だけを広告し、提供しない fragment を含めない。
+func TestDiscoveryAdvertisesOnlyTheServedResponseModes(t *testing.T) {
+	doc, err := spec.CurrentRuntimeContract().BuildDiscoveryDocument("https://idp.example/realms/acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := doc["response_modes_supported"]; !reflect.DeepEqual(got, []string{"query", "form_post"}) {
+		t.Fatalf("response_modes_supported=%v, want [query form_post]", got)
+	}
+}
+
 func TestBuildDiscoveryDocument_AdvertisesClientIDMetadataDocumentSupport(t *testing.T) {
 	contract := spec.CurrentRuntimeContract()
 	doc, err := contract.BuildDiscoveryDocument("https://idp.example.com")

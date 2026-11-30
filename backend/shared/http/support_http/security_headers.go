@@ -11,8 +11,8 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// AutoSubmitScript is the exact inline script body used by the SAML / WS-Fed
-// auto-POST forms. It is fixed, so its CSP hash (autoSubmitScriptHash) can pin
+// AutoSubmitScript is the exact inline script body used by the SAML / WS-Fed /
+// OAuth form_post auto-POST forms. It is fixed, so its CSP hash (autoSubmitScriptHash) can pin
 // it in a strict script-src without 'unsafe-inline' or a per-request nonce. Any
 // handler that renders this script must emit exactly these bytes.
 const AutoSubmitScript = "document.forms[0].submit()"

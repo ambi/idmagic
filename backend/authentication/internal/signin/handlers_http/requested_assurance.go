@@ -37,10 +37,8 @@ func (d Deps) enforceRequestedAssurance(
 		}
 	}
 	if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
-		return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-			RedirectTo: authorization.DeniedRedirect(c, "unmet_authentication_requirements",
-				"The requested authentication level cannot be met because no second factor is enrolled."),
-		})
+		return true, writeDeniedAuthorization(c, authorization, "unmet_authentication_requirements",
+			"The requested authentication level cannot be met because no second factor is enrolled.")
 	}
 	pending, err := d.requireSecondFactor(c.Request().Context(), c, authn.SessionID)
 	if err != nil {
@@ -51,4 +49,13 @@ func (d Deps) enforceRequestedAssurance(
 	}
 	d.setSessionCookie(c, pending.SessionID)
 	return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+}
+
+// writeDeniedAuthorization は認可の拒否をクライアントへ戻す redirect_to を JSON で返す。
+func writeDeniedAuthorization(c *echo.Context, authorization signinports.Authorization, code, description string) error {
+	redirectTo, err := authorization.DeniedRedirect(c, code, description)
+	if err != nil {
+		return err
+	}
+	return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: redirectTo})
 }

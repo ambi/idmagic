@@ -311,7 +311,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `interactive_auth`
 
-経路の数：56
+経路の数：57
 
 | 経路 | メソッド |
 | --- | --- |
@@ -345,6 +345,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/auth/webauthn/challenge` | POST |
 | `/api/branding` | GET |
 | `/authorize` | GET, POST |
+| `/authorize/response` | GET |
 | `/authorize/resume` | GET |
 | `/bc-authorize` | POST |
 | `/device_authorization` | POST |

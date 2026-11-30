@@ -3,6 +3,7 @@ package db_memory
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -76,6 +77,29 @@ func (s *AuthorizationRequestStore) AttachAuthentication(
 		req.Sid = &sid
 	}
 	return nil
+}
+
+func (s *AuthorizationRequestStore) SetPendingResponse(_ context.Context, id string, parameters map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	req, ok := s.requests[id]
+	if !ok {
+		return fmt.Errorf("authorization request %q not found", id)
+	}
+	req.PendingResponse = maps.Clone(parameters)
+	return nil
+}
+
+func (s *AuthorizationRequestStore) TakePendingResponse(_ context.Context, id string) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	req, ok := s.requests[id]
+	if !ok {
+		return nil, nil
+	}
+	parameters := req.PendingResponse
+	req.PendingResponse = nil
+	return parameters, nil
 }
 
 func eventForTargetState(_, to spec.AuthorizationCodeFlowState) spec.AuthorizationCodeFlowEvent {
