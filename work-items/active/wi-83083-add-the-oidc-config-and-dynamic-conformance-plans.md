@@ -4,7 +4,7 @@ authors: [tn]
 risk: low
 reversibility: reversible
 created_at: 2026-11-29
-priority: p3
+priority: p2
 group: development-process
 depends_on: []
 change_kind: tooling
@@ -14,6 +14,10 @@ spec_impact: { kind: none, reason: "mise run test-conformance に OpenID Foundat
 # OIDC の config と dynamic の認定計画を、適合試験に足す
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+既存のスイートと駆動を使い、実装済みの Discovery と動的登録を独立した実装で検査する。
+リリースの有無に関係なく欠陥を発見できる検証の強化であり、新しい機能領域の追加とは分けて扱う。
 
 [[wi-56538-run-the-openid-conformance-suite-on-demand]] は OIDC の basic の計画だけを実行する。
 IdMagic は OpenID Connect Discovery と Dynamic Client Registration を提供するので（`docs/modules/oauth2/standards.md` の OIDC Discovery と RFC 7591）、スイートの `oidcc-config-certification-test-plan` と `oidcc-dynamic-certification-test-plan` も当たる。

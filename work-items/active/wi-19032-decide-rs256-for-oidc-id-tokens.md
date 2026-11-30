@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: medium
 created_at: 2026-11-29
-priority: p2
+priority: p1
 group: spec-conformance
 depends_on: []
 change_kind: bugfix
@@ -18,6 +18,10 @@ affected_spec:
 # OIDC が必須とする RS256 の ID トークンの扱いを決める
 
 ## 動機
+
+2026-12-01 の棚卸しで p1 に上げた。
+OIDC の必須の署名方式と Discovery および登録のデフォルトに実装が反し、適合試験も失敗している。
+対応方法の判断は必要だが、判断が残ることだけを理由に規範への違反の是正を後回しにしない。
 
 `docs/modules/oauth2/standards.md` の `RFC7518-SIGNATURE-ALGORITHMS` は、ID トークンの署名を PS256 または ES256 に限る。
 Discovery の文書は `id_token_signing_alg_values_supported` に `["PS256", "ES256"]` を返す（`backend/shared/spec/discovery.go`）。

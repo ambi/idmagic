@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: medium
 created_at: 2026-11-29
-priority: p2
+priority: p1
 group: spec-conformance
 depends_on: []
 change_kind: bugfix
@@ -15,6 +15,10 @@ affected_spec:
 # 最初の署名より前に取得した JWKS にも、署名に使う鍵を載せる
 
 ## 動機
+
+2026-12-01 の棚卸しで p1 に上げた。
+適合試験で、初回に取得した JWKS に鍵がなく、その後に発行した ID トークンを検証できないことを確認している。
+予防的な改善ではなく、RP が認証結果を受け取れない既存経路の欠陥として扱う。
 
 2026-11-29 に [[wi-56538-run-the-openid-conformance-suite-on-demand]] で、起動したばかりの IdMagic（メモリーの永続化）に OpenID Foundation の適合試験スイートを当てた。
 最初の試験（`oidcc-server`）が discovery の後に取得した JWKS は `{"keys":[]}` で、その後に発行された ID トークンを `ValidateIdTokenSignature` が検証できなかった（`server JWKS does not contain a key with the correct kid`）。

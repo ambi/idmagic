@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: medium
 created_at: 2026-11-29
-priority: p3
+priority: p2
 group: spec-conformance
 depends_on: []
 change_kind: bugfix
@@ -15,6 +15,10 @@ affected_spec:
 # ID トークンの種類の目印（token_use）と、スコープに応じた ID トークンのクレームを決めて要件に書く
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+新しいプロトコルの採否ではなく、発行済みの ID トークンと既存のトークン交換が依存する判断を要件へ反映する作業である。
+適合試験の警告を許容する根拠を明確にし、後続の署名方式や相互運用の変更が誤った前提を引き継ぐのを防ぐ。
 
 2026-11-29 に [[wi-56538-run-the-openid-conformance-suite-on-demand]] で、OpenID Foundation の適合試験スイートが ID トークンについて二つの警告を出した。
 どちらも、`infra/conformance/expected-failures.json` に「IdMagic の選択」として書いてある。

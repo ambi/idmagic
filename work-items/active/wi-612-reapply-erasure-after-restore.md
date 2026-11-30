@@ -4,7 +4,7 @@ authors: [tn]
 risk: high
 reversibility: reversible
 created_at: 2026-09-18
-priority: p2
+priority: p1
 group: retention-and-audit
 depends_on: []
 change_kind: bugfix
@@ -15,6 +15,10 @@ affected_spec:
 # バックアップから復元すると、消去した利用者と破棄した DEK が戻る
 
 ## Motivation
+
+2026-12-01 の棚卸しで p1 に上げた。
+復元の後に消去済みの利用者と破棄済みの DEK が戻り、消去の保証が失われる既知の防御の穴である。
+本番での発生を確認した記録はないが、復元環境を再開する前に塞ぐべき欠陥として、通常の保持機能の補完より先に扱う。
 
 バックアップは取得した時点のデータを保持する。
 取得より後に利用者を消去したり DEK を破棄したりしても、そのバックアップから復元すると、消去前の行と `wrapped_dek` が戻る。

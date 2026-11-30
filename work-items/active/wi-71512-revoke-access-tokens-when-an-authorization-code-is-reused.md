@@ -5,7 +5,7 @@ risk: medium
 risk_notes: |
   失効の範囲を広げるので、再利用を誤検出すると正当な利用者のアクセストークンが使えなくなる。失効の一覧の保持期間がアクセストークンの寿命より短いと、失効が途中で外れる。
 created_at: 2026-11-29
-priority: p2
+priority: p0
 group: spec-conformance
 depends_on: []
 change_kind: bugfix
@@ -17,6 +17,10 @@ affected_spec:
 # 認可コードの再利用で、そのコードから発行したアクセストークンも失効させる
 
 ## 動機
+
+2026-12-01 の棚卸しで p0 に上げた。
+適合試験で、認可コードの再利用を検出した後にも発行済みアクセストークンが使えることを確認しており、失効の安全性の欠陥である。
+未リリースでも、認証や委譲を広げる前に修正する。
 
 2026-11-29 に [[wi-56538-run-the-openid-conformance-suite-on-demand]] で、OpenID Foundation の適合試験スイートの `oidcc-codereuse-30seconds` が警告を出した。
 コードを交換してアクセストークンを受け取り、30 秒後に同じコードを再び交換すると、IdMagic は `invalid_grant` で拒否したが、最初のアクセストークンで UserInfo をまだ呼べた（`EnsureHttpStatusCodeIs4xx`）。

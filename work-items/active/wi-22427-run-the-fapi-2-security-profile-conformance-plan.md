@@ -4,7 +4,7 @@ authors: [tn]
 risk: low
 reversibility: reversible
 created_at: 2026-11-29
-priority: p3
+priority: p2
 group: development-process
 depends_on: []
 change_kind: tooling
@@ -14,6 +14,10 @@ spec_impact: { kind: none, reason: "mise run test-conformance に OpenID Foundat
 # FAPI 2.0 Security Profile の適合試験を、手元で手動実行できるようにする
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+実装済みの FAPI 2.0 のクライアント認証と送信者への束縛を独立したスイートで検査する。
+mTLS の前提の準備は必要だが、外部の実テナントや初回リリースを待つ理由はなく、検証の強化として扱う。
 
 [[wi-33-protocol-conformance-ci]] の起票は、OIDC Core と OAuth の基本のエンドポイントに加えて、FAPI 2.0 Security Profile の smoke と夜間の試験を対象にしていた。
 [[wi-56538-run-the-openid-conformance-suite-on-demand]] は、mTLS の証明書と鍵の準備が要ることを理由に FAPI 2.0 を対象外にし、OIDC の basic の計画だけを `mise run test-conformance` にした。

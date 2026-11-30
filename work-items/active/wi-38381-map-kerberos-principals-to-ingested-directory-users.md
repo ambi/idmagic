@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: high
 created_at: 2026-10-24
-priority: p3
+priority: p2
 group: directory-and-entra
 depends_on: []
 change_kind: feature
@@ -15,6 +15,10 @@ affected_spec:
 # Directory Connector で取り込んだ AD の User を、Kerberos の principal に対応付ける
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+実装済みの AD の取り込みと Kerberos のサインインを結び、入退社のたびの人数分の手動対応をなくす。
+新しい認証方式の追加ではなく既存機能間の欠けた接続であり、wi-79 の通し検証の前提にもなる。
 
 Kerberos による無音のサインイン（REQ-AUTHENTICATION-042）は、運用者が設定ファイルに書いた principal の名前から User ID への対応だけを使う。
 Directory Connector で AD から取り込んだ User は、この対応と連動しない。

@@ -5,7 +5,7 @@ risk: medium
 reversibility: irreversible
 created_at: 2026-11-14
 change_kind: feature
-priority: p3
+priority: p2
 group: authentication
 depends_on: [wi-23765-enforce-requested-mfa-on-reauthorization]
 affected_spec:
@@ -17,6 +17,10 @@ affected_spec:
 # 認証の水準の組み込みの語彙を定め、すべての経路から同じ名前で参照する
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+既存の再認可、RFC 9470、サインインポリシーの水準を統一し、実装済みの WebAuthn などを必要な強さとして指定できるようにする。
+新しい認証手段の追加ではなく既存経路の補完であり、wi-88709 の前提にもなる。
 
 認証の水準は `urn:idmagic:acr:pwd` と `urn:idmagic:acr:mfa` の二つしかなく、方式で絞れない。
 フィッシング耐性のある方式だけを求めることができない。

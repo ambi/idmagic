@@ -4,7 +4,7 @@ authors: [tn]
 risk: low
 reversibility: reversible
 created_at: 2026-11-29
-priority: p3
+priority: p2
 group: development-process
 depends_on: []
 change_kind: tooling
@@ -14,6 +14,10 @@ spec_impact: { kind: none, reason: "mise run test-conformance に、IdMagic が 
 # 外部の OIDC IdP を使う RP としての IdMagic を、適合試験で確かめる
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+既存の外部 IdP によるサインインについて、実装者と独立したスイートで不正な ID トークンの拒否を検査する。
+署名や主体の検証の漏れを発見する効果があり、未リリースの間から実施する価値がある。
 
 IdMagic は外部の OIDC IdP によるサインインを提供し、RP として ID トークンを検証する（`docs/modules/authentication/standards.md` の OIDC-CORE-CODE-FLOW、OIDC-CORE-ID-TOKEN-RS256 など）。
 スイートの `oidcc-client-basic-certification-test-plan` は、スイートが OP を演じて RP の検証の漏れ（署名、`iss`、`aud`、`nonce`、有効期限、`kid` の扱い）を確かめる。

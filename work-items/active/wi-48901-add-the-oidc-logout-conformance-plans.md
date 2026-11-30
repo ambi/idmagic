@@ -4,7 +4,7 @@ authors: [tn]
 risk: low
 reversibility: reversible
 created_at: 2026-11-29
-priority: p3
+priority: p2
 group: development-process
 depends_on: []
 change_kind: tooling
@@ -14,6 +14,10 @@ spec_impact: { kind: none, reason: "mise run test-conformance に OpenID Foundat
 # OIDC のログアウトの認定計画を、適合試験に足す
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+実装済みで required と宣言したログアウトを独立した実装で検査し、セッションの終了と配送の不備を発見する。
+外部の実テナントを要する確認ではなく、手元の適合試験の拡張なので、検証の強化として扱う。
 
 IdMagic は OpenID Connect RP-Initiated Logout、Front-Channel Logout、Back-Channel Logout を required として宣言している（`docs/modules/oauth2/standards.md` の OIDC-LOGOUT-*、OIDC-FRONTCHANNEL-*、OIDC-BACKCHANNEL-*）。
 スイートには対応する `oidcc-rp-initiated-logout-certification-test-plan`、`oidcc-frontchannel-rp-initiated-logout-certification-test-plan`、`oidcc-backchannel-rp-initiated-logout-certification-test-plan` があるが、[[wi-56538-run-the-openid-conformance-suite-on-demand]] は basic の計画だけを実行する。

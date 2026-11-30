@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: medium
 created_at: 2026-11-27
-priority: p3
+priority: p2
 group: federation-protocols
 depends_on: [wi-65625-verify-upstream-oidc-identity-providers-with-recordings]
 change_kind: feature
@@ -18,6 +18,10 @@ affected_spec:
 # 上流の OIDC 接続ごとにトークンエンドポイントのクライアント認証の方式を選べるようにする
 
 ## 動機
+
+2026-12-01 の棚卸しで p2 に上げた。
+既存の外部 OIDC 連携に、相手が受け付ける認証方式を選ぶ操作を補う。
+利用者が既存の IdP へ接続できない場合を解消する作業なので、新しいプロトコルの追加より先に扱う。
 
 [wi-65625](../done/wi-65625-verify-upstream-oidc-identity-providers-with-recordings.md) で、上流のトークン要求の認証を常に `client_secret_basic` にした（OIDC-CORE-CLIENT-SECRET-BASIC）。
 Discovery §3 のデフォルトであり、RFC 6749 §2.3.1 で認可サーバーが必ず受け付ける方式だからである。

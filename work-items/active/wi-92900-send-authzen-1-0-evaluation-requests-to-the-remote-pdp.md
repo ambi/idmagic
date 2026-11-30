@@ -3,7 +3,7 @@ status: pending
 authors: [tn]
 risk: medium
 created_at: 2026-11-28
-priority: p2
+priority: p1
 group: spec-conformance
 depends_on: []
 change_kind: bugfix
@@ -15,6 +15,10 @@ affected_spec:
 # リモートの AuthZEN の判定点へ、AuthZEN 1.0 の形の評価要求を送る
 
 ## 動機
+
+2026-12-01 の棚卸しで p1 に上げた。
+実装済みのリモート認可が標準と異なる要求を送り、標準に従う判定点では正規の操作を拒否し得る。
+新しい連携の追加ではなく、既存の構成が成り立たない契約の欠陥として扱う。
 
 `AUTHZEN=remote` のとき、`backend/shared/policy/authorization_http` は判定を外部の判定点へ委ねる（[構成](../../docs/operations/configuration.md)）。
 2026-11-28 に [AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0.html)（Final、2026-01-11 公開）の本文を読み、実装と比べると、次の点で食い違っていた。
