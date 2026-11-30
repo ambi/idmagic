@@ -1,5 +1,5 @@
 ---
-depends_on: []
+depends_on: [wi-68421-custom-admin-roles]
 status: pending
 authors: ["tn"]
 risk: high
@@ -22,7 +22,7 @@ Microsoft Entra の管理単位、Okta の admin role と resource set、Keycloa
 
 ## 対象範囲
 
-- 「対象のリソースの集合 × 管理の権限」で表す範囲付きの管理者ロールと、その割り当てを持つ。対象の次元は Group、Application、User の属性の集合から選ぶ。
+- 「対象のリソースの集合 × 管理の権限」で表す範囲付きの管理者ロールと、その割り当てを持つ。対象の次元は Group、Application、User の属性の集合から選ぶ。管理の権限の集合（カスタム管理者ロール）とテナント全体の割り当ては [wi-68421](wi-68421-custom-admin-roles.md) が先に持ち、この項目は割り当てに対象の範囲を足す。
 - 管理 API の各操作の認可に範囲を反映し、範囲の外のリソースへの管理の操作を拒否する。デフォルトは拒否とする。
 - 割り当ての作成と取り消しをドメインイベントとして記録し、管理コンソールで扱う。
 
