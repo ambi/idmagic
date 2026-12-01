@@ -81,6 +81,8 @@ type RegisterClientInput struct {
 	BackChannelLogoutSessionRequired  bool
 	FrontChannelLogoutURI             *string
 	FrontChannelLogoutSessionRequired bool
+	// PostLogoutRedirectURIs は RP-Initiated Logout の戻り先である。空の一覧はドメインで nil に揃える。
+	PostLogoutRedirectURIs []string
 }
 
 type RegisterClientResult struct {

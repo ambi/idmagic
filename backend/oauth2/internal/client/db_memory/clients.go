@@ -31,6 +31,7 @@ func cloneClient(client *oauthdomain.OAuth2Client) *oauthdomain.OAuth2Client {
 	}
 	cloned := *client
 	cloned.RedirectURIs = slices.Clone(client.RedirectURIs)
+	cloned.PostLogoutRedirectURIs = slices.Clone(client.PostLogoutRedirectURIs)
 	cloned.GrantTypes = slices.Clone(client.GrantTypes)
 	cloned.ResponseTypes = slices.Clone(client.ResponseTypes)
 	cloned.JWKS = maps.Clone(client.JWKS)

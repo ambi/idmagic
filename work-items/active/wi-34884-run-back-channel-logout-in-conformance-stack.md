@@ -28,7 +28,7 @@ spec_impact: { kind: none, reason: "適合試験のスタックにバックチ�
 ## 対象外
 
 - 製品の非公開 IP の保護や TLS 検証を緩める変更。
-- ログアウト後の戻り先の動的登録は [wi-88700](wi-88700-register-post-logout-redirect-uris.md)、計画の組み込みは [wi-48901](wi-48901-add-the-oidc-logout-conformance-plans.md) で扱う。
+- ログアウト後の戻り先の動的登録は [wi-88700](../done/wi-88700-register-post-logout-redirect-uris.md)、計画の組み込みは [wi-48901](wi-48901-add-the-oidc-logout-conformance-plans.md) で扱う。
 
 ## 設計
 

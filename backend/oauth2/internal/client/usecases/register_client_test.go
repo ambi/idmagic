@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -139,5 +140,69 @@ func TestDefaultRegisteredScope(t *testing.T) {
 		if got := defaultRegisteredScope(tt.grants); got != tt.want {
 			t.Errorf("defaultRegisteredScope(%v)=%q, want %q", tt.grants, got, tt.want)
 		}
+	}
+}
+
+//spec:covers REQ-OAUTH2-016: ログアウト用の戻り先は登録した順序のまま保存し、省いた登録は空の一覧にする。
+func TestRegisterClientStoresPostLogoutRedirectURIs(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	repo := oauth2memory.NewClientRepository()
+	deps := RegisterClientDeps{ClientRepo: repo}
+	logoutURIs := []string{"https://client.example/logged-out", "https://client.example/bye"}
+
+	registered, err := RegisterClient(ctx, deps, RegisterClientInput{
+		ClientType: spec.ClientPublic, RedirectURIs: []string{"https://client.example/cb"},
+		PostLogoutRedirectURIs: logoutURIs,
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := repo.FindByID(ctx, registered.Client.TenantID, registered.Client.ClientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(stored.PostLogoutRedirectURIs, logoutURIs) {
+		t.Fatalf("stored post_logout_redirect_uris = %v, want %v", stored.PostLogoutRedirectURIs, logoutURIs)
+	}
+
+	omitted, err := RegisterClient(ctx, deps, RegisterClientInput{
+		ClientType: spec.ClientPublic, RedirectURIs: []string{"https://client.example/cb"},
+	}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(omitted.Client.PostLogoutRedirectURIs) != 0 {
+		t.Fatalf("omitted post_logout_redirect_uris = %#v, want an empty list", omitted.Client.PostLogoutRedirectURIs)
+	}
+}
+
+//spec:covers REQ-OAUTH2-016: ホストのある HTTPS でないか、利用者情報かフラグメントを持つログアウトの戻り先を拒否する。
+func TestRegisterClientRejectsInvalidPostLogoutRedirectURIs(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	for _, uri := range []string{
+		"http://client.example/logged-out",
+		"https:///logged-out",
+		"https://user@client.example/logged-out",
+		"https://client.example/logged-out#fragment",
+		"com.example.app:/logged-out",
+	} {
+		t.Run(uri, func(t *testing.T) {
+			repo := oauth2memory.NewClientRepository()
+			_, err := RegisterClient(ctx, RegisterClientDeps{ClientRepo: repo}, RegisterClientInput{
+				ClientType: spec.ClientPublic, RedirectURIs: []string{"https://client.example/cb"},
+				PostLogoutRedirectURIs: []string{"https://client.example/ok", uri},
+			}, time.Now())
+			var oauthErr *OAuthError
+			if !errors.As(err, &oauthErr) || oauthErr.Code != "invalid_client_metadata" {
+				t.Fatalf("expected invalid_client_metadata, got %v", err)
+			}
+			clients, err := repo.FindAll(ctx, tenancydomain.DefaultTenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(clients) != 0 {
+				t.Fatalf("rejected registration stored %d client(s)", len(clients))
+			}
+		})
 	}
 }

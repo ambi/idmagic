@@ -51,9 +51,11 @@ LogoutNotification のライフサイクル。Deliver で成功確定、Exhaust 
 #### REQ-OAUTH2-023 RP-Initiated Logout は登録済み post_logout_redirect_uri にだけ戻す
 
 - クライアントが登録済みの `post_logout_redirect_uri` を指定して `/end_session` を GET か POST で呼んだとき、OAuth2 は、ローカルのセッションを終えた後に、`state` を付けた `post_logout_redirect_uri` へ 302 でリダイレクトする。
+- OAuth2 は、`post_logout_redirect_uri` を、クライアントの `post_logout_redirect_uris` の値とだけバイト単位の完全一致で照合し、認可用の `redirect_uris` とは照合しない。
+- **判断**：認可用の URI をログアウトの戻り先に兼ねると、ログアウト用に足した URI が認可コードの送信先にもなる。既存のクライアントは、移行時に旧版が許していた `redirect_uris` を一度だけ `post_logout_redirect_uris` へ複製し、その後は二つを独立に扱う。
 - クライアントを特定できない `/end_session` を受けたとき、OAuth2 は、ローカルのセッションを終えた後に、サインアウトの状態の画面へ 303 でリダイレクトする。
 - 同じセッションにフロントチャネルのログアウトを登録した RP があるとき、OAuth2 は、各 RP のログアウトの URI を隠れた iframe で読み込み、その後に戻り先へ遷移させる 200 の HTML を返す。
-- 登録していない `post_logout_redirect_uri` を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、リダイレクトしない。
+- 登録していない `post_logout_redirect_uri` を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、リダイレクトせず、セッションもリフレッシュトークンも失効させない。
 - **例**：EX-OAUTH2-023-01、EX-OAUTH2-023-02
 
 #### REQ-OAUTH2-024 RP-Initiated Logout は id_token_hint からセッションとクライアントを特定する

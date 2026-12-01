@@ -9,10 +9,13 @@ package server_http_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +65,7 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: hintE2EClientID, ClientType: spec.ClientPublic,
 		RedirectURIs:             []string{"https://rp.example/callback"},
+		PostLogoutRedirectURIs:   []string{"https://rp.example/logged-out"},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
 		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
 		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,
@@ -116,8 +120,14 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 // signHint は sub と sid を指定した ID Token を発行する。sid が空なら `sid` claim は付かない。
 func (f hintE2EFixture) signHint(t *testing.T, subject, sid string) string {
 	t.Helper()
+	return f.signHintFor(t, hintE2EClientID, subject, sid)
+}
+
+// signHintFor は aud を clientID にした ID Token を発行する。
+func (f hintE2EFixture) signHintFor(t *testing.T, clientID, subject, sid string) string {
+	t.Helper()
 	token, err := f.signer.SignIDToken(testing_tenant.Default(context.Background()), oauthports.IDTokenInput{
-		Client: &oauthdomain.OAuth2Client{ClientID: hintE2EClientID}, User: &userdomain.User{ID: subject},
+		Client: &oauthdomain.OAuth2Client{ClientID: clientID}, User: &userdomain.User{ID: subject},
 		Scopes: []string{"openid"}, Sid: sid,
 	})
 	if err != nil {
@@ -212,11 +222,11 @@ func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *te
 	}
 	query := url.Values{
 		"id_token_hint":            {fixture.signHint(t, "alice", fixture.sessionID)},
-		"post_logout_redirect_uri": {"https://rp.example/callback"},
+		"post_logout_redirect_uri": {"https://rp.example/logged-out"},
 	}
 	response := fixture.endSession(t, other.SessionID, query)
 
-	if response.status != http.StatusFound || response.location != "https://rp.example/callback" {
+	if response.status != http.StatusFound || response.location != "https://rp.example/logged-out" {
 		t.Fatalf("status=%d location=%q body=%s", response.status, response.location, response.body)
 	}
 	hinted, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, time.Now().UTC())
@@ -260,4 +270,67 @@ func TestEndSessionRefusesIDTokenHintForAnotherSubject(t *testing.T) {
 		t.Fatalf("status=%d body=%s, want 400", response.status, response.body)
 	}
 	fixture.assertNothingRevoked(t)
+}
+
+// 動的登録で送った post_logout_redirect_uris を、登録の応答とログアウトの照合の両方へ届ける。
+// 認可用にだけ登録した URI は 400 で拒否し、そのときセッションを失効させない。
+// 登録した戻り先では state を付けて戻り、ヒントが指すセッションを失効させる。
+//
+//spec:covers REQ-OAUTH2-016 REQ-OAUTH2-023 OIDC-LOGOUT-REDIRECT
+func TestDynamicallyRegisteredLogoutRedirect(t *testing.T) {
+	const (
+		authorizationRedirect = "https://registered-rp.example/callback"
+		logoutRedirect        = "https://registered-rp.example/logged-out"
+	)
+	fixture := newHintE2EFixture(t)
+
+	request, err := http.NewRequest(http.MethodPost, fixture.server.URL+"/realms/default/register", strings.NewReader(`{
+		"client_type": "public",
+		"redirect_uris": ["`+authorizationRedirect+`"],
+		"post_logout_redirect_uris": ["`+logoutRedirect+`"],
+		"scope": "openid"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var registered struct {
+		ClientID               string   `json:"client_id"`
+		PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&registered); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusCreated || registered.ClientID == "" ||
+		!slices.Equal(registered.PostLogoutRedirectURIs, []string{logoutRedirect}) {
+		t.Fatalf("status=%d registered=%+v", response.StatusCode, registered)
+	}
+	hint := fixture.signHintFor(t, registered.ClientID, "alice", fixture.sessionID)
+
+	rejected := fixture.endSession(t, fixture.sessionID, url.Values{
+		"id_token_hint": {hint}, "post_logout_redirect_uri": {authorizationRedirect}, "state": {"s1"},
+	})
+	if rejected.status != http.StatusBadRequest || rejected.location != "" || !strings.Contains(rejected.body, "invalid_request") {
+		t.Fatalf("authorization-only redirect: status=%d location=%q body=%s", rejected.status, rejected.location, rejected.body)
+	}
+	fixture.assertNothingRevoked(t)
+
+	accepted := fixture.endSession(t, fixture.sessionID, url.Values{
+		"id_token_hint": {hint}, "post_logout_redirect_uri": {logoutRedirect}, "state": {"s1"},
+	})
+	if accepted.status != http.StatusFound || accepted.location != logoutRedirect+"?state=s1" {
+		t.Fatalf("registered logout redirect: status=%d location=%q body=%s", accepted.status, accepted.location, accepted.body)
+	}
+	session, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session != nil {
+		t.Fatal("登録した戻り先へのログアウトで LoginSession が失効していない")
+	}
 }

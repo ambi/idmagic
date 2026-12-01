@@ -39,7 +39,8 @@ func newEndSessionServer(t *testing.T) *echo.Echo {
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID,
 		ClientID: logoutClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:             []string{logoutRedirectURI},
+		RedirectURIs:             []string{"https://app.example.com/callback"},
+		PostLogoutRedirectURIs:   []string{logoutRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
 		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
 		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,

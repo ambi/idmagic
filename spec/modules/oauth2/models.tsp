@@ -827,6 +827,8 @@ model ClientRegistrationRequest {
   backchannel_logout_session_required?: boolean;
   frontchannel_logout_uri?: url;
   frontchannel_logout_session_required?: boolean;
+  @doc("RP-Initiated Logout の戻り先（OpenID Connect RP-Initiated Logout 1.0 の 3.1 節）。ホストのある HTTPS の URL だけを受け付け、利用者情報とフラグメントを拒否する。省くと空の一覧を保存し、`redirect_uris` を戻り先に使わない。")
+  post_logout_redirect_uris?: url[];
 }
 
 
@@ -1565,7 +1567,7 @@ model BrowserDeviceContextResponse {
 }
 
 
-@doc("RP-Initiated Logout v1 のクエリまたはフォームのパラメーター。`post_logout_redirect_uri` は client_id に照らして検証する。`id_token_hint` はこの OP が発行した ID トークンのときだけ受け付け、署名、`iss`、`aud`（client_id と矛盾するときは拒否する）、`sub`、`sid` をすべて検証する。ログアウトの時点ですでに期限切れの ID トークンを送るのは通常の RP の実装の振る舞いなので、`exp` は検証しない。")
+@doc("RP-Initiated Logout v1 のクエリまたはフォームのパラメーター。`post_logout_redirect_uri` は、client_id または `id_token_hint` の `aud` が示すクライアントの `post_logout_redirect_uris` とバイト単位で完全一致するときだけ受け付け、`redirect_uris` とは照合しない。`id_token_hint` はこの OP が発行した ID トークンのときだけ受け付け、署名、`iss`、`aud`（client_id と矛盾するときは拒否する）、`sub`、`sid` をすべて検証する。ログアウトの時点ですでに期限切れの ID トークンを送るのは通常の RP の実装の振る舞いなので、`exp` は検証しない。")
 model EndSessionParameters {
   client_id?: string;
   id_token_hint?: string;
@@ -2478,6 +2480,8 @@ model ClientRegistrationResponse {
   backchannel_logout_session_required: boolean;
   frontchannel_logout_uri?: url;
   frontchannel_logout_session_required: boolean;
+  @doc("保存した RP-Initiated Logout の戻り先。登録で省いたときは空の一覧である。")
+  post_logout_redirect_uris: url[];
 }
 
 

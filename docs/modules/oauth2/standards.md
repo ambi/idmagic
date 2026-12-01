@@ -373,7 +373,7 @@ Final — https://openid.net/specs/openid-connect-rpinitiated-1_0.html
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
 | OIDC-LOGOUT-ENDPOINT | required | MUST | `end_session_endpoint` を公開し、RP からのログアウトリクエストを受け付ける。 |
-| OIDC-LOGOUT-REDIRECT | required | MUST | `post_logout_redirect_uri` はクライアントに登録済みの値だけを許可する。 |
+| OIDC-LOGOUT-REDIRECT | required | MUST | `post_logout_redirect_uri` は、クライアントの `post_logout_redirect_uris` に登録した値と完全一致するときだけ許可する。 |
 | OIDC-LOGOUT-ID-TOKEN-HINT | required | SHOULD | `id_token_hint` が与えられた場合は、署名、発行者、audience、subject、`sid` を検証してログアウト対象のセッションとクライアントを解決し、`client_id` パラメーターと矛盾するヒントを拒否する。 |
 
 ## OpenID Connect Front-Channel Logout 1.0

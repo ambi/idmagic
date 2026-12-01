@@ -16,12 +16,19 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
+// dynamicRegistrationRequest は /register だけが受け付けるメタデータを、管理 API と共有する項目に足す。
+// post_logout_redirect_uris は管理 API の契約にないので、共有の型へ置かない。
+type dynamicRegistrationRequest struct {
+	registerClientRequest
+	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris"`
+}
+
 func (d Deps) handleRegisterClient(c *echo.Context) error {
-	var req registerClientRequest
+	var req dynamicRegistrationRequest
 	if err := c.Bind(&req); err != nil {
 		return writeOAuthError(c, clientusecases.NewOAuthError("invalid_request", err.Error()))
 	}
-	if err := validateRegisterClientRequest(&req); err != nil {
+	if err := validateRegisterClientRequest(&req.registerClientRequest); err != nil {
 		return writeOAuthError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
 	}
 	if req.JwksURI != nil {
@@ -47,6 +54,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		BackChannelLogoutSessionRequired:  req.BackChannelLogoutSessionRequired,
 		FrontChannelLogoutURI:             req.FrontChannelLogoutURI,
 		FrontChannelLogoutSessionRequired: req.FrontChannelLogoutSessionRequired,
+		PostLogoutRedirectURIs:            req.PostLogoutRedirectURIs,
 	}
 	for _, g := range req.GrantTypes {
 		in.GrantTypes = append(in.GrantTypes, spec.GrantType(g))
@@ -84,6 +92,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		"fapi_profile":                          result.Client.FapiProfile,
 		"backchannel_logout_session_required":   result.Client.BackChannelLogoutSessionRequired,
 		"frontchannel_logout_session_required":  result.Client.FrontChannelLogoutSessionRequired,
+		"post_logout_redirect_uris":             emptyIfNil(result.Client.PostLogoutRedirectURIs),
 	}
 	if result.Client.ClientName != nil {
 		resp["client_name"] = *result.Client.ClientName
@@ -109,4 +118,12 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		resp["client_secret_expires_at"] = 0
 	}
 	return c.JSON(http.StatusCreated, resp)
+}
+
+// emptyIfNil は省いた一覧を応答で null でなく [] と書く。契約がこの項目を必須の配列とするためである。
+func emptyIfNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }

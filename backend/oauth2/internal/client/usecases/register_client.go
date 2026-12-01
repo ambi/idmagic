@@ -14,6 +14,7 @@ import (
 
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	clientdomain "github.com/ambi/idmagic/backend/oauth2/internal/client/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -80,6 +81,19 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 			return nil, NewOAuthError("invalid_client_metadata", "private_key_jwt requires non-empty inline jwks")
 		}
 	}
+	// 空の一覧はドメインで nil に揃える。応答と保存の列が `[]` を書く。
+	var postLogoutRedirectURIs []string
+	if len(in.PostLogoutRedirectURIs) > 0 {
+		postLogoutRedirectURIs = slices.Clone(in.PostLogoutRedirectURIs)
+	}
+	// 新しい登録には HTTPS の戻り先だけを許す。保存値の不変条件は URL の形だけなので、
+	// 移行で複製した既存の値はこの検査を経ない (REQ-OAUTH2-016)。
+	for _, uri := range postLogoutRedirectURIs {
+		if !clientdomain.ValidateLogoutURI(uri) {
+			return nil, NewOAuthError("invalid_client_metadata",
+				"post_logout_redirect_uris must be https with a host and must not contain userinfo or fragment")
+		}
+	}
 	clientID, err := spec.NewUUIDv4()
 	if err != nil {
 		return nil, err
@@ -131,6 +145,7 @@ func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterCli
 		BackChannelLogoutSessionRequired:   in.BackChannelLogoutSessionRequired,
 		FrontChannelLogoutURI:              in.FrontChannelLogoutURI,
 		FrontChannelLogoutSessionRequired:  in.FrontChannelLogoutSessionRequired,
+		PostLogoutRedirectURIs:             postLogoutRedirectURIs,
 		CreatedAt:                          now,
 		UpdatedAt:                          now,
 	}

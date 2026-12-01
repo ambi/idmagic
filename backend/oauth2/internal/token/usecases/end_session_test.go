@@ -22,11 +22,15 @@ func (s staticHintVerifier) VerifyIDTokenHint(context.Context, string) (*oauthpo
 	return s.claims, s.err
 }
 
-func seedEndSessionClient(t *testing.T, repo *memory.OAuth2ClientRepository, clientID string, redirectURIs []string) {
+// endSessionAuthorizationRedirectURI は認可にだけ登録した URI である。ログアウトの戻り先には使えない。
+const endSessionAuthorizationRedirectURI = "https://app.example.com/callback"
+
+func seedEndSessionClient(t *testing.T, repo *memory.OAuth2ClientRepository, clientID string, postLogoutRedirectURIs []string) {
 	t.Helper()
 	repo.Seed(&oauthdomain.OAuth2Client{
 		ClientID: clientID, ClientType: spec.ClientPublic,
-		RedirectURIs:            redirectURIs,
+		RedirectURIs:            []string{endSessionAuthorizationRedirectURI},
+		PostLogoutRedirectURIs:  postLogoutRedirectURIs,
 		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
 		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
@@ -67,6 +71,22 @@ func TestResolveEndSessionValidatesRegisteredRedirectURI(t *testing.T) {
 	var oerr *OAuthError
 	if !errors.As(err, &oerr) || oerr.Code != "invalid_request" {
 		t.Fatalf("expected invalid_request for unregistered redirect, got %v", err)
+	}
+}
+
+// 認可用の redirect_uris にだけある URI は、ログアウトの戻り先として受け付けない。
+//
+//spec:covers REQ-OAUTH2-023 OIDC-LOGOUT-REDIRECT
+func TestResolveEndSessionRejectsAuthorizationOnlyRedirectURI(t *testing.T) {
+	repo := memory.NewClientRepository()
+	seedEndSessionClient(t, repo, "web-app", []string{"https://app.example.com/post-logout"})
+
+	target, err := ResolveEndSession(testing_tenant.Default(context.Background()), EndSessionDeps{ClientRepo: repo}, EndSessionInput{
+		ClientID: "web-app", PostLogoutRedirectURI: endSessionAuthorizationRedirectURI,
+	})
+	var oerr *OAuthError
+	if target != nil || !errors.As(err, &oerr) || oerr.Code != "invalid_request" {
+		t.Fatalf("expected invalid_request for an authorization-only redirect_uri, got target=%#v err=%v", target, err)
 	}
 }
 

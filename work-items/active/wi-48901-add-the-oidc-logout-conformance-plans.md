@@ -47,7 +47,7 @@ IdMagic は OpenID Connect RP-Initiated Logout、Front-Channel Logout、Back-Cha
 
 ### 完走の前提
 
-- [wi-88700](wi-88700-register-post-logout-redirect-uris.md) で、動的に登録された `post_logout_redirect_uris` をログアウト時の照合に使う。現行の正常系では `end_session` が `400 invalid_request` を返し、スイートは戻り先を待つ。
+- [wi-88700](../done/wi-88700-register-post-logout-redirect-uris.md) で、動的に登録された `post_logout_redirect_uris` をログアウト時の照合に使う。現行の正常系では `end_session` が `400 invalid_request` を返し、スイートは戻り先を待つ。
 - [wi-79907](wi-79907-allow-front-channel-logout-under-csp.md) で、Chrome が CSP を強制した状態で iframe の読み込みと戻り先への遷移を確かめる。
 - [wi-34884](wi-34884-run-back-channel-logout-in-conformance-stack.md) で、キューの共有、worker の実行、配送先の名前解決と TLS の信頼を構成する。
 

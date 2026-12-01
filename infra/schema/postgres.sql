@@ -934,6 +934,7 @@ CREATE TABLE oauth2_clients (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     first_party BOOLEAN NOT NULL DEFAULT FALSE,
     claim_policy JSONB,
+    post_logout_redirect_uris JSONB,
     CONSTRAINT oauth2_clients_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT oauth2_clients_application_fkey

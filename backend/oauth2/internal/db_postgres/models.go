@@ -89,6 +89,7 @@ type Oauth2Client struct {
 	UpdatedAt                          time.Time
 	FirstParty                         bool
 	ClaimPolicy                        []byte
+	PostLogoutRedirectUris             []byte
 }
 
 type Oauth2ClientSecret struct {

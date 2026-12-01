@@ -322,3 +322,23 @@ func assertRegisteredEvent(t *testing.T, events []spec.DomainEvent, clientID str
 	}
 	t.Fatalf("client_id=%q の ClientRegistered が発行されていない: %v", clientID, events)
 }
+
+//spec:covers REQ-OAUTH2-016: post_logout_redirect_uris を省いた登録の応答は、null でなく空の配列を返す。
+func TestRegisterClientReturnsEmptyPostLogoutRedirectURIs(t *testing.T) {
+	fix := newRegisterServer()
+	req := httptest.NewRequest(http.MethodPost, "/realms/default/register", strings.NewReader(`{
+		"client_type": "public",
+		"redirect_uris": ["https://app.example/cb"]
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	fix.e.ServeHTTP(rec, req)
+
+	var resp map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusCreated || string(resp["post_logout_redirect_uris"]) != "[]" {
+		t.Fatalf("status=%d post_logout_redirect_uris=%s body=%s", rec.Code, resp["post_logout_redirect_uris"], rec.Body.String())
+	}
+}

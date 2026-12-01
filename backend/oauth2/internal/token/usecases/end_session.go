@@ -88,8 +88,9 @@ func ResolveEndSession(ctx context.Context, deps EndSessionDeps, in EndSessionIn
 	if client == nil {
 		return nil, NewOAuthError("invalid_request", "The post_logout_redirect_uri is not registered.")
 	}
-	// post_logout_redirect_uri も認可の redirect_uri と同じ完全一致規則で照合する。
-	if !oauthdomain.RedirectURIAllowed(client.RedirectURIs, in.PostLogoutRedirectURI) {
+	// ログアウト用に登録した値とだけ、認可の redirect_uri と同じ完全一致規則で照合する。
+	// 認可用の RedirectURIs は照合しない (REQ-OAUTH2-023, OIDC-LOGOUT-REDIRECT)。
+	if !oauthdomain.RedirectURIAllowed(client.PostLogoutRedirectURIs, in.PostLogoutRedirectURI) {
 		return nil, NewOAuthError("invalid_request", "The post_logout_redirect_uri is not registered.")
 	}
 	target.Client = client

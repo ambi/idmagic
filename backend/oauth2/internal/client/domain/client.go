@@ -72,6 +72,9 @@ type OAuth2Client struct {
 	BackChannelLogoutSessionRequired   bool                             `json:"backchannel_logout_session_required"`
 	FrontChannelLogoutURI              *string                          `json:"frontchannel_logout_uri,omitempty"`
 	FrontChannelLogoutSessionRequired  bool                             `json:"frontchannel_logout_session_required"`
+	// PostLogoutRedirectURIs は RP-Initiated Logout の戻り先である。認可用の RedirectURIs とは
+	// 独立に照合し、片方の変更がもう片方の許可を広げないようにする (REQ-OAUTH2-023)。
+	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris"`
 	// FirstParty は IdP 自身が所有する信頼済みクライアント (管理コンソール /
 	// アカウントポータル) を表す。resource owner が IdP 利用者自身であるため、
 	// authorization_code フローで consent 画面をスキップする。
@@ -173,6 +176,9 @@ func (c OAuth2Client) Validate() error {
 		spec.OptionalPtr("TlsClientAuthSubjectDN", c.TlsClientAuthSubjectDN, spec.CharsAtMost(spec.LengthSubjectDN)),
 		spec.Required("ClientType", c.ClientType, spec.Must(spec.ClientType.Valid, "client_type is not in enum")),
 		spec.Each("RedirectURIs", c.RedirectURIs, spec.URL()),
+		// HTTPS の制約は登録の入口が掛ける。移行で redirect_uris から複製した既存の値は
+		// http の開発用 URI を含み得るので、読み出しを壊さないよう URL の形だけを検査する。
+		spec.Each("PostLogoutRedirectURIs", c.PostLogoutRedirectURIs, spec.URL()),
 		spec.OptionalPtr("BackChannelLogoutURI", c.BackChannelLogoutURI, spec.URL(), spec.Must(ValidateLogoutURI,
 			"backchannel_logout_uri must be https and must not contain userinfo or fragment")),
 		spec.OptionalPtr("FrontChannelLogoutURI", c.FrontChannelLogoutURI, spec.URL(), spec.Must(ValidateLogoutURI,
