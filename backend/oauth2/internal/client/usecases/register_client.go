@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -160,6 +161,9 @@ func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain
 	if err := c.Validate(); err != nil {
 		return NewOAuthError("invalid_client_metadata", err.Error())
 	}
+	if err := validateRedirectURIFragments(c.RedirectURIs); err != nil {
+		return err
+	}
 	reservation, err := tenantports.ReserveQuota(ctx, deps.QuotaRepo, c.TenantID, tenancydomain.ResourceOAuth2Clients, 1)
 	if qErr, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
 		emit(deps.Emit, &tenancydomain.QuotaExceeded{At: c.CreatedAt, TenantID: c.TenantID, Resource: qErr.Resource, HardLimit: true})
@@ -172,6 +176,17 @@ func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain
 		return err
 	}
 	reservation.Keep()
+	return nil
+}
+
+// 保存時に入力の区切り文字を調べると、空のフラグメントも検出できる。
+// 既存のクライアントは読み出して修正できるようにする。
+func validateRedirectURIFragments(redirectURIs []string) error {
+	for _, redirectURI := range redirectURIs {
+		if strings.ContainsRune(redirectURI, '#') {
+			return NewOAuthError("invalid_client_metadata", "redirect_uris must not contain a fragment")
+		}
+	}
 	return nil
 }
 

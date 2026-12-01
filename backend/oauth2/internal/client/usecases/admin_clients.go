@@ -82,9 +82,15 @@ func UpdateAdminOAuth2Client(ctx context.Context, deps AdminOAuth2ClientDeps, in
 			updated.ClientName = in.ClientName
 			changed = append(changed, "client_name")
 		}
-		if in.RedirectURIs != nil && !slices.Equal(client.RedirectURIs, *in.RedirectURIs) {
-			updated.RedirectURIs = slices.Clone(*in.RedirectURIs)
-			changed = append(changed, "redirect_uris")
+		if in.RedirectURIs != nil {
+			redirectURIs := *in.RedirectURIs
+			if err := validateRedirectURIFragments(redirectURIs); err != nil {
+				return nil, err
+			}
+			if !slices.Equal(client.RedirectURIs, redirectURIs) {
+				updated.RedirectURIs = slices.Clone(redirectURIs)
+				changed = append(changed, "redirect_uris")
+			}
 		}
 		if in.GrantTypes != nil && !slices.Equal(client.GrantTypes, *in.GrantTypes) {
 			updated.GrantTypes = slices.Clone(*in.GrantTypes)

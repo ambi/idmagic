@@ -805,6 +805,7 @@ enum IDTokenSigningAlgorithm {
 
 @doc("`/register` への動的クライアント登録のリクエストのボディ（RFC 7591）。結果の OAuth2Client はここから導く。ID トークンの方式は省略時に RS256 とし、FAPI 2.0 では PS256 の明示指定を必須とする。`require_pkce` は PKCE の追加の必須化を指定でき、public と FAPI 2.0 の必須条件を解除しない。")
 model ClientRegistrationRequest {
+  @doc("認可のリダイレクト URI。空のフラグメントも許さず、クエリは保持する。")
   redirect_uris: url[];
   client_name?: string;
   client_type?: ClientType;
@@ -902,6 +903,7 @@ model AuthorizationDetailTypeListResponse {
 
 @doc("管理者が、自身のテナントに OAuth のクライアントを作成する。生成した `client_secret` は作成のレスポンスで一度だけ返す。")
 model AdminOAuth2ClientCreateRequest {
+  @doc("認可のリダイレクト URI。空のフラグメントも許さず、クエリは保持する。")
   redirect_uris: url[];
   @maxLength(200)
   client_name?: string;
@@ -930,6 +932,7 @@ model AdminOAuth2ClientCreateRequest {
 model AdminOAuth2ClientUpdateRequest {
   @maxLength(200)
   client_name?: string;
+  @doc("認可のリダイレクト URI。指定された URI は、空のフラグメントも許さず、クエリは保持する。省略時は保存済みの値を保持する。")
   redirect_uris?: url[];
   grant_types?: GrantType[];
   response_types?: ResponseType[];
@@ -1589,6 +1592,9 @@ model UserInfoResponse {
 
 @doc("リクエストに必須のパラメーターがない、パラメーターが重複している、または不正な値を含む（RFC 6749 の 5.2 節、invalid_request）。OAuth 2.0 と OpenID Connect のエンドポイントは、この条件を OAuthError のボディで報告する。汎用の API は同じ条件を、RFC 9457 の Problem Details のボディである InvalidRequestError として報告する。")
 model OAuthInvalidRequestError is OAuthError;
+
+@doc("検証を通らないクライアントメタデータを受けた（RFC 7591 の 3.2.2 節、invalid_client_metadata）。フラグメント付きの認可リダイレクト URI を含む登録にもこのエラーを返す。")
+model OAuthInvalidClientMetadataError is OAuthError;
 
 
 @doc("リソースオーナーまたは認可サーバーがリクエストを拒否した（RFC 6749 の 5.2 節、access_denied）。RFC 6749 の 5.2 節はトークンエンドポイントのエラーのステータスを 400 と定め、401 は invalid_client にだけ許すので、ユーザーが CIBA やデバイスフローで示した拒否は、`/token` には 403 ではなく 400 として届く。汎用の API は同じ条件を RFC 9457 の Problem Details のボディである AccessDeniedError として報告し、`/authorize` がリダイレクトせずにブラウザーへ書く唯一の拒否も同じである。")

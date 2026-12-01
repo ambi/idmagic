@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -25,7 +27,62 @@ import (
 type registerFixture struct {
 	e          *echo.Echo
 	clientRepo *oauth2memory.OAuth2ClientRepository
+	quotaRepo  tenantports.QuotaRepository
 	events     *[]spec.DomainEvent
+}
+
+//spec:covers REQ-OAUTH2-105, RFC6749-REDIRECT-URI-FRAGMENT: フラグメント付きの登録を保存、計上、イベントの発行前に拒否し、クエリと %23 を保持する。
+//verify:operation RegisterClient: フラグメント付き URI の 400 invalid_client_metadata と正しい URI の 201
+func TestRegisterClientRedirectURIFragments(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		redirect   string
+		wantStatus int
+	}{
+		{name: "fragment", redirect: "https://app.example/cb?x=1#section", wantStatus: http.StatusBadRequest},
+		{name: "empty_fragment", redirect: "https://app.example/cb#", wantStatus: http.StatusBadRequest},
+		{name: "encoded_number_sign", redirect: "https://app.example/cb%23path?x=%23query&y=1", wantStatus: http.StatusCreated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fix := newRegisterServer()
+			tenantID := tenancydomain.DefaultTenantID
+			redirectURIs := []string{"https://app.example/another", tc.redirect}
+			payload, err := json.Marshal(map[string][]string{"redirect_uris": redirectURIs})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/realms/default/register", strings.NewReader(string(payload)))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			fix.e.ServeHTTP(rec, req)
+
+			body := oauthContractJSON(t, rec, tc.wantStatus)
+			clients, err := fix.clientRepo.FindAll(t.Context(), tenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			usage, err := fix.quotaRepo.GetUsage(t.Context(), tenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantStatus == http.StatusBadRequest {
+				if body["error"] != "invalid_client_metadata" || len(clients) != 0 || usage.OAuth2Clients != 0 || len(*fix.events) != 0 {
+					t.Fatalf("rejected registration: body=%v clients=%v usage=%d events=%v", body, clients, usage.OAuth2Clients, *fix.events)
+				}
+				return
+			}
+			var response struct {
+				RedirectURIs []string `json:"redirect_uris"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(response.RedirectURIs, redirectURIs) || len(clients) != 1 ||
+				!slices.Equal(clients[0].RedirectURIs, redirectURIs) || usage.OAuth2Clients != 1 {
+				t.Fatalf("accepted registration: body=%v clients=%v usage=%d", body, clients, usage.OAuth2Clients)
+			}
+		})
+	}
 }
 
 //spec:covers REQ-OAUTH2-104: 不適合な方式の登録を 400 invalid_client_metadata で拒否し、保存と登録イベントを残さず、FAPI の PS256 は受け入れること。
@@ -85,11 +142,13 @@ func TestRegisterClientRejectsIncompatibleIDTokenAlgorithms(t *testing.T) {
 
 func newRegisterServer() registerFixture {
 	clientRepo := oauth2memory.NewClientRepository()
+	tenantModule := tenancy.NewMemoryModule()
 	events := &[]spec.DomainEvent{}
 	e := echo.New()
 	deps := httpadapter.Deps{
 		Issuer:     "http://test",
-		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
+		TenantRepo: tenantModule.TenantRepo,
+		Tenancy:    tenantModule,
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		OAuth2:     oauth2.Module{ClientRepo: clientRepo},
 	}
@@ -104,6 +163,7 @@ func newRegisterServer() registerFixture {
 	return registerFixture{
 		e:          e,
 		clientRepo: clientRepo,
+		quotaRepo:  tenantModule.QuotaRepo,
 		events:     events,
 	}
 }

@@ -162,24 +162,6 @@
     "comment": "採らない任意の機能。OIDC Discovery 3 の UserInfo の署名方式を広告せず、UserInfo は JSON で返す。"
   },
   {
-    "test-name": "oidcc-redirect-uri-regfrag",
-    "variant": { "client_auth_type": "private_key_jwt" },
-    "configuration-filename": "*",
-    "current-block": "",
-    "condition": "EnsureHttpStatusCodeIs400",
-    "expected-result": "failure",
-    "comment": "違反（wi-31535）。フラグメントを含むリダイレクト URI の登録を受け付けてしまう。"
-  },
-  {
-    "test-name": "oidcc-redirect-uri-regfrag",
-    "variant": { "client_auth_type": "private_key_jwt" },
-    "configuration-filename": "*",
-    "current-block": "",
-    "condition": "CheckErrorFromDynamicRegistrationEndpointIsInvalidRedirectUriOrInvalidClientMetadata",
-    "expected-result": "warning",
-    "comment": "違反（wi-31535）。フラグメントを含むリダイレクト URI の登録を受け付けてしまう。"
-  },
-  {
     "test-name": "oidcc-discovery-endpoint-verification",
     "variant": { "client_registration": "dynamic_client" },
     "configuration-filename": "*",

@@ -10,6 +10,7 @@ namespace IdMagic.OAuth2 {
 namespace Operations {
 union RegisterClientError400Body {
   IdMagic.Contract.OAuthInvalidRequestError,
+  IdMagic.Contract.OAuthInvalidClientMetadataError,
 }
 
 model RegisterClientError400 {

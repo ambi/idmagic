@@ -78,6 +78,63 @@ func TestOAuth2ClientRepositoryListPage(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-105: 管理者によるフラグメント付き URI の作成と更新を拒否し、既存の PostgreSQL の行を取得、部分更新、修正できる。
+func TestAdminOAuth2ClientRedirectURIWrites(t *testing.T) {
+	db := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, db)
+	repo := &db_postgres.OAuth2ClientRepository{Pool: db}
+	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
+	var events []spec.DomainEvent
+	deps := clientusecases.AdminOAuth2ClientDeps{
+		ClientRepo: repo,
+		Emit:       func(event spec.DomainEvent) { events = append(events, event) },
+	}
+	client := pgfixtures.SeedClient(t, repo, tenant.ID)
+	legacyRedirectURIs := []string{"https://client.example/cb#old"}
+	client.RedirectURIs = legacyRedirectURIs
+	if err := repo.Save(ctx, client); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := clientusecases.CreateAdminOAuth2Client(ctx, deps, clientports.CreateAdminOAuth2ClientInput{
+		Registration: clientports.RegisterClientInput{RedirectURIs: legacyRedirectURIs},
+	})
+	if metadata, ok := errors.AsType[*clientusecases.OAuthError](err); !ok || metadata.Code != "invalid_client_metadata" {
+		t.Errorf("create with a fragment: err=%v, want invalid_client_metadata", err)
+	}
+	for _, redirectURIs := range [][]string{legacyRedirectURIs, {"https://client.example/other#"}} {
+		_, err = clientusecases.UpdateAdminOAuth2Client(ctx, deps, clientports.UpdateAdminOAuth2ClientInput{
+			ClientID: client.ClientID, ClientName: new("Rejected"), RedirectURIs: &redirectURIs,
+		})
+		if metadata, ok := errors.AsType[*clientusecases.OAuthError](err); !ok || metadata.Code != "invalid_client_metadata" {
+			t.Errorf("update with %v: err=%v, want invalid_client_metadata", redirectURIs, err)
+		}
+	}
+	clients, err := repo.FindAll(ctx, tenant.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clients) != 1 || !slices.Equal(clients[0].RedirectURIs, legacyRedirectURIs) ||
+		!reflect.DeepEqual(clients[0].ClientName, client.ClientName) || len(events) != 0 {
+		t.Fatalf("rejected writes changed clients or events: clients=%v events=%v", clients, events)
+	}
+
+	updated, err := clientusecases.UpdateAdminOAuth2Client(ctx, deps, clientports.UpdateAdminOAuth2ClientInput{
+		ClientID: client.ClientID, ClientName: new("Renamed"),
+	})
+	if err != nil || updated == nil || updated.ClientName == nil || *updated.ClientName != "Renamed" ||
+		!slices.Equal(updated.RedirectURIs, legacyRedirectURIs) {
+		t.Fatalf("partial update: client=%v err=%v", updated, err)
+	}
+	repairedURIs := []string{"https://client.example/cb?value=%23"}
+	updated, err = clientusecases.UpdateAdminOAuth2Client(ctx, deps, clientports.UpdateAdminOAuth2ClientInput{
+		ClientID: client.ClientID, RedirectURIs: &repairedURIs,
+	})
+	if err != nil || updated == nil || !slices.Equal(updated.RedirectURIs, repairedURIs) {
+		t.Fatalf("repair: client=%v err=%v", updated, err)
+	}
+}
+
 //spec:covers REQ-OAUTH2-035: PKCE の明示設定を更新しても、取得と全一覧の読み出しで保持する。
 func TestOAuth2ClientRepositoryPreservesPKCEPolicy(t *testing.T) {
 	db := pgtest.Require(t)
