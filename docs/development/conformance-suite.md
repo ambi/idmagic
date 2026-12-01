@@ -26,6 +26,7 @@ Docker、localhost の待受け、Chrome の起動を使うので、エージェ
 利用者のパスワードとクライアントのシークレットは実行ごとに乱数で作り、残さない。
 IdMagic の発行者は `https://idmagic.test:9443/realms/default`、スイートは `https://localhost.emobix.co.uk:8443` で、どちらもホストの `127.0.0.1` へ公開する。
 二つのポートを別の用途で使っていると起動に失敗する。
+別の worktree から同時に実行すると、同じ Compose プロジェクト名を使うため、後から起動した実行が先に動いていたスタックを破棄する。
 
 basic の計画の 38 の試験は、イメージとスイートの複製がそろっていれば 3 分ほどで終わる（2026-11-29 の計測で 163 秒）。
 初回はイメージの取得と Go と UI のビルドの分だけ長い。
@@ -77,6 +78,28 @@ IdMagic が提供していない振る舞いは、認定条件との差として
 | `infra/conformance/oidcc-config.json` | 計画に渡す試験の構成 |
 | `infra/conformance/expected-failures.json`、`expected-skips.json` | 期待どおりの失敗と省略 |
 | `tools/conformance/` | ブラウザーの駆動 |
+
+## ログアウトの計画
+
+手元で OP のログアウトを試すときは、認可コードフローと動的クライアント登録を使う。
+スイートは `post_logout_redirect_uris` と、計画に応じた通知先を RP の登録時に指定する。
+ログアウト後の戻り先に加え、フロントチャネルでは iframe が RP に届いたこと、バックチャネルでは RP が `logout_token` を受け取ったことを確認する。 [OpenID Foundation の OP ログアウト試験](https://openid.net/certification/connect_op_logout_testing/)
+
+ローカルで再現するときは、次の行を `infra/conformance/plans.txt` に一時的に追加して `mise run test-conformance` を実行する。
+対象の試験だけを調べるときは、計画名と変種の後に `:モジュール名` を付ける。
+
+```text
+oidcc-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
+oidcc-frontchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
+oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
+```
+
+通常の実行への追加は [wi-48901](../../work-items/active/wi-48901-add-the-oidc-logout-conformance-plans.md) で扱う。
+動的登録で指定したログアウト専用の戻り先を現行の IdMagic が `400 invalid_request` で拒否するため、スイートの正常系は戻り先への遷移を待ってタイムアウトする。
+フロントチャネルは、Chrome が CSP を強制した状態で通知先の iframe を読み込める必要がある。
+バックチャネルは、worker がジョブを実行し、証明書を検証できる試験 RP に接続できる必要がある。
+Compose の別名は非公開 IP に解決され、製品の配送用 HTTP クライアントはその接続を拒否する。
+Session Management の計画は、`session_state` の照合を実装してから扱う。
 
 ## 期待どおりの失敗と省略
 
