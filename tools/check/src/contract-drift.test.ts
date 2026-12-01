@@ -303,6 +303,31 @@ type b struct {
     expect(structs.get('a')).toEqual(['x'])
     expect(structs.get('b')).toEqual(['y'])
   })
+
+  // encoding/json は埋め込んだ構造体の項目を外側の項目として読む。辿らないと、
+  // 共有の型に一項目を足しただけの要求を、ほぼ全項目の欠落として報告する。
+  it('promotes the json fields of an embedded struct, declared before or after it', () => {
+    const structs = collectGoStructs([
+      {
+        path: 's.go',
+        source: `
+type outer struct {
+	shared
+	*pointerShared
+	Extra string \`json:"extra"\`
+}
+
+type shared struct {
+	X string \`json:"x"\`
+}
+
+type pointerShared struct {
+	Y string \`json:"y"\`
+}`,
+      },
+    ])
+    expect(structs.get('outer')?.toSorted()).toEqual(['extra', 'x', 'y'])
+  })
 })
 
 /** A minimal compiled-OpenAPI shape carrying one operation. */

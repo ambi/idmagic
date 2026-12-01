@@ -283,6 +283,7 @@ export function collectGoStructs(files: GoFile[]): Map<string, string[]> {
  */
 export function collectGoStructFields(files: GoFile[]): Map<string, Map<string, string>> {
   const structs = new Map<string, Map<string, string>>()
+  const embeddedBy = new Map<string, string[]>()
   const pattern = /type\s+(\w+)\s+struct\s*\{/g
   for (const file of files) {
     for (const match of file.source.matchAll(pattern)) {
@@ -301,9 +302,28 @@ export function collectGoStructFields(files: GoFile[]): Map<string, Map<string, 
           .trim()
         fields.set(tag, type)
       }
+      // A tagless line holding only a type name is an embedded struct. encoding/json
+      // promotes its fields, so they belong to this struct's decoded shape too.
+      const embedded = [...body.matchAll(/^\s*\*?(?:\w+\.)?(\w+)\s*$/gm)].flatMap((line) =>
+        line[1] ? [line[1]] : [],
+      )
+      if (embedded.length > 0) embeddedBy.set(name, embedded)
       structs.set(name, fields)
     }
   }
+  const promote = (name: string, visiting: Set<string>): Map<string, string> => {
+    const own = structs.get(name) ?? new Map<string, string>()
+    if (visiting.has(name)) return own
+    visiting.add(name)
+    for (const inner of embeddedBy.get(name) ?? []) {
+      for (const [tag, type] of promote(inner, visiting)) {
+        if (!own.has(tag)) own.set(tag, type)
+      }
+    }
+    embeddedBy.delete(name)
+    return own
+  }
+  for (const name of [...embeddedBy.keys()]) promote(name, new Set())
   return structs
 }
 
