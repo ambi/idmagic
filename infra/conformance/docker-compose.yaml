@@ -89,6 +89,8 @@ services:
     environment:
       CONFORMANCE_SERVER: https://localhost.emobix.co.uk:8443/
       CONFORMANCE_DEV_MODE: "1"
+      # Dynamic の末尾には依存する機能が重なる試験が 6 件続く。後続の結果と zip を残す。
+      CONFORMANCE_MAX_CONSECUTIVE_FAILURES: "7"
       DISABLE_SSL_VERIFY: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     volumes:

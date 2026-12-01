@@ -6,7 +6,6 @@ set -eu
 
 pip install --quiet --root-user-action=ignore -r /suite/scripts/requirements.txt
 
-set --
 while IFS= read -r plan; do
   case "$plan" in '' | '#'*) continue ;; esac
   set -- "$@" "$plan" /conformance/oidcc-config.json

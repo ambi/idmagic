@@ -7,14 +7,26 @@
   },
   {
     "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
-    "variant": "*",
+    "variant": { "response_mode": "default" },
     "configuration-filename": "*",
     "comment": "採らない任意の機能。request object を参照する request_uri に対応せず、request_uri_parameter_supported を false にする（wi-293）。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
-    "variant": "*",
+    "variant": { "response_mode": "default" },
     "configuration-filename": "*",
     "comment": "採らない任意の機能。request object に対応せず、request_parameter_supported を false にする（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-registration-sector-uri",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "comment": "採らない任意の機能。pairwise subject type を広告しない（OIDC Core 8、wi-298）。"
+  },
+  {
+    "test-name": "oidcc-registration-sector-bad",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "comment": "採らない任意の機能。pairwise subject type を広告しない（OIDC Core 8、wi-298）。"
   }
 ]

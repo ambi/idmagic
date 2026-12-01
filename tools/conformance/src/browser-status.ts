@@ -14,6 +14,7 @@ export type BrowserStatus = {
 export type ImageEntry = {
   upload?: string
   img?: string
+  src?: string
 }
 
 // login と consent は駆動が操作する画面、idmagic-page はそれ以外の IdMagic の応答（SPA のエラーの画面や、
@@ -42,6 +43,15 @@ export function pendingVisits(status: BrowserStatus): string[] {
 
 export function pendingPlaceholders(entries: ImageEntry[]): string[] {
   return entries.flatMap((entry) => (entry.upload === undefined ? [] : [entry.upload]))
+}
+
+export function finishesWithLoginScreenshot(entry: ImageEntry): boolean {
+  return (
+    entry.upload !== undefined &&
+    (entry.src === 'ExpectLoginPageWithLogo' ||
+      entry.src === 'ExpectLoginPageWithPolicyLink' ||
+      entry.src === 'ExpectLoginPageWithTosLink')
+  )
 }
 
 export function classifyPage(state: PageState, suiteBaseUrl: string): PageKind {

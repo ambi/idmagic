@@ -1,25 +1,7 @@
 [
   {
     "test-name": "oidcc-server",
-    "variant": "*",
-    "configuration-filename": "*",
-    "current-block": "Verify authorization endpoint response",
-    "condition": "ValidateIdTokenSignature",
-    "expected-result": "failure",
-    "comment": "違反（wi-80700）。テナントの JWKS は最初の署名まで空で、計画の最初の試験は空の JWKS で ID トークンを検証する。"
-  },
-  {
-    "test-name": "oidcc-idtoken-signature",
-    "variant": "*",
-    "configuration-filename": "*",
-    "current-block": "Verify authorization endpoint response",
-    "condition": "EnsureIdTokenSignatureIsRS256",
-    "expected-result": "failure",
-    "comment": "違反（wi-19032）。OIDC Core 3.1.3.7 は id_token_signed_response_alg を省いた登録に RS256 を求めるが、IdMagic は PS256 で署名する。"
-  },
-  {
-    "test-name": "oidcc-server",
-    "variant": "*",
+    "variant": { "client_auth_type": "client_secret_basic" },
     "configuration-filename": "*",
     "current-block": "*",
     "condition": "EnsureIdTokenDoesNotContainNonRequestedClaims",
@@ -97,5 +79,266 @@
     "condition": "EnsureUserInfoContainsName",
     "expected-result": "warning",
     "comment": "試験の構成。開発のシードの利用者 alice は name を持たない。"
+  },
+  {
+    "test-name": "oidcc-idtoken-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-userinfo-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-redirect-uri-query-OK",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-server",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-registration-jwks-uri",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-refresh-token-rp-key-rotation",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-refresh-token",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckTokenEndpointHttpStatus200",
+    "expected-result": "failure",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-ensure-client-assertion-with-iss-aud-succeeds",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfTokenEndpointResponseError",
+    "expected-result": "warning",
+    "comment": "互換性の課題（wi-54381）。スイートが RS256 で署名したクライアントアサーションを IdMagic が受け入れない。"
+  },
+  {
+    "test-name": "oidcc-userinfo-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "CheckDiscEndpointUserinfoSigningAlgValuesSupportedContainsRS256",
+    "expected-result": "failure",
+    "comment": "採らない任意の機能。OIDC Discovery 3 の UserInfo の署名方式を広告せず、UserInfo は JSON で返す。"
+  },
+  {
+    "test-name": "oidcc-redirect-uri-regfrag",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "EnsureHttpStatusCodeIs400",
+    "expected-result": "failure",
+    "comment": "違反（wi-31535）。フラグメントを含むリダイレクト URI の登録を受け付けてしまう。"
+  },
+  {
+    "test-name": "oidcc-redirect-uri-regfrag",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "CheckErrorFromDynamicRegistrationEndpointIsInvalidRedirectUriOrInvalidClientMetadata",
+    "expected-result": "warning",
+    "comment": "違反（wi-31535）。フラグメントを含むリダイレクト URI の登録を受け付けてしまう。"
+  },
+  {
+    "test-name": "oidcc-discovery-endpoint-verification",
+    "variant": { "client_registration": "dynamic_client" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "OIDCCCheckDiscEndpointResponseTypesSupportedDynamic",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。OIDC Core 15.2 は Implicit の応答タイプを求める。IdMagic は Implicit を提供しない（RFC6749-IMPLICIT、OIDC-CORE-HYBRID-IMPLICIT）。"
+  },
+  {
+    "test-name": "oidcc-discovery-endpoint-verification",
+    "variant": { "client_registration": "dynamic_client" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "OIDCCCheckDiscEndpointGrantTypesSupportedDynamic",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。OIDC Core 15.2 は Implicit の応答タイプを求める。IdMagic は Implicit を提供しない（RFC6749-IMPLICIT、OIDC-CORE-HYBRID-IMPLICIT）。"
+  },
+  {
+    "test-name": "oidcc-server-rotate-keys",
+    "variant": { "server_metadata": "discovery" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "VerifyNewJwksHasNewSigningKey",
+    "expected-result": "failure",
+    "comment": "試験の構成。固定版の実行器は OP の鍵を回転させずに試験を開始する。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "CheckDiscEndpointRequestUriParameterSupported",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。IdMagic は request object に対応していない（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。IdMagic は request object に対応していない（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-request-uri-signed-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "CheckDiscEndpointRequestUriParameterSupported",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。IdMagic は request object に対応していない（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-request-uri-signed-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "",
+    "condition": "CheckDiscEndpointRequestObjectSigningAlgValuesSupportedContainsRS256",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。IdMagic は request object に対応していない（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-request-uri-signed-rs256",
+    "variant": { "client_auth_type": "private_key_jwt" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "Dynamic の認定条件。IdMagic は request object に対応していない（wi-293）。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckCallbackHttpMethodIsPost",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "RejectErrorInUrlQuery",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "ValidateIssIfPresentInAuthorizationResponse",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckDiscEndpointRequestUriParameterSupported",
+    "expected-result": "warning",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckCallbackHttpMethodIsPost",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "RejectErrorInUrlQuery",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "ValidateIssIfPresentInAuthorizationResponse",
+    "expected-result": "failure",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": { "response_mode": "form_post" },
+    "configuration-filename": "*",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckDiscEndpointRequestParameterSupported",
+    "expected-result": "warning",
+    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
   }
 ]

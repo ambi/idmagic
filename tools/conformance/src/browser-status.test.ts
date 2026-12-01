@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   classifyPage,
+  finishesWithLoginScreenshot,
   isScreenshotTarget,
   type PageState,
   pendingPlaceholders,
@@ -38,6 +39,16 @@ describe('pendingPlaceholders', () => {
     ).toEqual(['p1', 'p2'])
     expect(pendingPlaceholders([])).toEqual([])
   })
+})
+
+test('finishes login visits that only request registration metadata screenshots', () => {
+  expect(finishesWithLoginScreenshot({ upload: 'p', src: 'ExpectLoginPageWithLogo' })).toBe(true)
+  expect(finishesWithLoginScreenshot({ upload: 'p', src: 'ExpectLoginPageWithPolicyLink' })).toBe(
+    true,
+  )
+  expect(finishesWithLoginScreenshot({ upload: 'p', src: 'ExpectLoginPageWithTosLink' })).toBe(true)
+  expect(finishesWithLoginScreenshot({ img: 'image', src: 'ExpectLoginPageWithLogo' })).toBe(false)
+  expect(finishesWithLoginScreenshot({ upload: 'p', src: 'ExpectLoginPage' })).toBe(false)
 })
 
 describe('classifyPage', () => {

@@ -5,12 +5,12 @@
 // （GET /api/runner/browser/{id}）が示す URL をこの駆動が訪問し、訪問済みを通知する。
 // 利用者が手で試験を進めるときと同じ経路である。
 //
-// 一つの試験の間は Cookie を保ち（prompt=none などがセッションを前提にする）、試験が変わったら
-// Chrome を起動し直して消す。
+// 一つの試験の間は Cookie を保ち（prompt=none などがセッションを前提にする）、試験が変わったら消す。
 
 import {
   type BrowserStatus,
   classifyPage,
+  finishesWithLoginScreenshot,
   type ImageEntry,
   isScreenshotTarget,
   type PageKind,
@@ -42,20 +42,24 @@ export async function runBrowserDriver(options: DriverOptions): Promise<void> {
         const status = await suiteJson<BrowserStatus>(options, `/api/runner/browser/${testId}`)
         if (status === undefined) continue
         for (const url of pendingVisits(status)) {
-          if (view === undefined || currentTest !== testId) {
-            view?.close()
-            view = openView(options)
-            currentTest = testId
-          }
           try {
+            if (view === undefined || currentTest !== testId) {
+              view?.close()
+              view = openView(options)
+              currentTest = testId
+              // Chrome は Bun プロセス内で Cookie を共有する。空のページで CDP を接続し、
+              // 試験先を初めて訪問する前に前回の Cookie を消す。
+              await view.navigate('about:blank')
+              await view.cdp('Network.clearBrowserCookies')
+            }
             await visit(options, view, testId, url)
           } catch (error) {
             // 駆動の失敗で計画全体を止めない。スイートはこの試験の訪問を待って時間切れにし、
-            // 実行器が未知の失敗として報告する。次の訪問は新しい Chrome で始める。
+            // 実行器が未知の失敗として報告する。次の訪問は新しいビューで始める。
             options.log(
               `${testId}: DRIVER FAILED on ${url}: ${error instanceof Error ? error.message : String(error)}`,
             )
-            view.close()
+            view?.close()
             view = undefined
           }
         }
@@ -105,10 +109,9 @@ async function visit(
     lastKind = kind
     if (kind === 'suite-complete') return
     // スクリーンショットを求める試験（エラーの画面、再ログインの画面）には、操作の前に撮って送る。
-    // エラーの画面ではそれ以上の操作がないので、送ったら訪問を終える。
+    // 画像だけで終わる試験では、次の試験に前のコールバックが届かないよう、訪問を終える。
     if (kind !== 'navigating' && isScreenshotTarget(kind)) {
-      const uploaded = await uploadScreenshots(options, view, testId)
-      if (uploaded && kind === 'idmagic-page') return
+      if (await uploadScreenshots(options, view, testId, kind)) return
     }
     if (kind === 'login') await login(view, options)
     if (kind === 'consent') await clickAndWait(view, 'button.tenant-primary-cta')
@@ -118,15 +121,16 @@ async function visit(
   options.log(`${testId}: stayed on ${lastKind} after ${VISIT_TIMEOUT_MS} ms`)
 }
 
-// 埋まっていないプレースホルダーのすべてへ、今の画面のスクリーンショットを送る。送ったかを返す。
+// 埋まっていないプレースホルダーのすべてへ、今の画面の画像を送る。訪問を終えるかを返す。
 // 画像を受けた試験の結果は REVIEW になり、スクリーンショットの内容は人が結果の zip で確かめる。
 async function uploadScreenshots(
   options: DriverOptions,
   view: Bun.WebView,
   testId: string,
+  kind: PageKind,
 ): Promise<boolean> {
-  const entries = await suiteJson<ImageEntry[]>(options, `/api/log/${testId}/images`)
-  const placeholders = pendingPlaceholders(entries ?? [])
+  const entries = (await suiteJson<ImageEntry[]>(options, `/api/log/${testId}/images`)) ?? []
+  const placeholders = pendingPlaceholders(entries)
   if (placeholders.length === 0) return false
   const image = `data:image/png;base64,${await view.screenshot({ encoding: 'base64', format: 'png' })}`
   for (const placeholder of placeholders) {
@@ -142,7 +146,7 @@ async function uploadScreenshots(
         `screenshot upload to ${placeholder} failed: ${response?.status ?? 'no response'}`,
       )
   }
-  return true
+  return kind === 'idmagic-page' || entries.some(finishesWithLoginScreenshot)
 }
 
 async function login(view: Bun.WebView, options: DriverOptions): Promise<void> {

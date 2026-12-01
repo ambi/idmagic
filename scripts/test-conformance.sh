@@ -6,7 +6,10 @@
 # 手順と結果の読み方は docs/development/conformance-suite.md が定める。
 set -euo pipefail
 
-if [[ $# -gt 0 ]]; then echo 'usage: mise run test-conformance' >&2; exit 2; fi
+if [[ $# -ne 0 && ( $# -ne 2 || $1 != --rerun || -z $2 ) ]]; then
+  echo 'usage: mise run test-conformance [-- --rerun <plan-number>]' >&2
+  exit 2
+fi
 
 # スイートのイメージの版と、イメージに入っていない実行器（scripts/run-test-plan.py）を取るリポジトリの commit。
 # 二つは同じ版を指す。版を上げるときは両方を変え、期待どおりの失敗と省略の一覧を見直す。
@@ -88,7 +91,7 @@ bun run "$repo_root/tools/conformance/src/main.ts" "$stop_file" 2>&1 | tee "$res
 driver_pid=$!
 
 status=0
-"${compose[@]}" --profile runner run --rm runner || status=$?
+"${compose[@]}" --profile runner run --rm runner "$@" || status=$?
 # 途中で失敗したときと中断されたときは trap が後片付けをする。正常の終わりでは直接呼ぶ。
 trap - EXIT
 cleanup

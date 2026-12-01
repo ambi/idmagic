@@ -2,7 +2,13 @@
   "alias": "idmagic",
   "description": "IdMagic OIDC OP (disposable conformance stack)",
   "server": {
-    "discoveryUrl": "https://idmagic.test:9443/realms/default/.well-known/openid-configuration"
+    "discoveryUrl": "https://idmagic.test:9443/realms/default/.well-known/openid-configuration",
+    "allow_unexpected_metadata_fields": [
+      "authorization_grant_profiles_supported",
+      "id_jag_signing_alg_values_supported",
+      "identity_chaining_requested_token_types_supported",
+      "require_pkce"
+    ]
   },
   "client": {
     "client_name": "conformance-client-1"
