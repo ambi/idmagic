@@ -1,4 +1,4 @@
-# PostgreSQL バックアップ・復元スクリプト
+# PostgreSQL のバックアップと復元のスクリプト
 
 ここにあるスクリプトは、バックアップと災害復旧戦略のうち、`pg_dump` と論理復元の経路を実装する。手順、災害復旧のシナリオ、検証チェックリストは [`docs/runbooks/backup-restore-dr.md`](../../docs/runbooks/backup-restore-dr.md) にあり、この README はスクリプトの実行方法だけを扱う。
 
@@ -29,13 +29,16 @@ export PGDATABASE=idmagic
 
 ```bash
 # バックアップを取得する（pg_dump カスタム形式と SHA-256 チェックサム）。
-mise run backup-postgres <output-dir>
+mise run backup-postgres -- <output-dir>
 
-# 空の対象データベースへバックアップを復元する。本番環境以外であることを保証するため、データベース名を明示的に入力しなければならない。
-mise run restore-postgres <backup-file> <db-name>
+# 空の対象データベースへバックアップを復元する。対象の取り違えを減らすため、PGDATABASE と同じデータベース名を入力する。
+mise run restore-postgres -- <backup-file> <db-name>
 
-# 使い捨ての Docker Compose プロジェクトに対して、ローカルバックアップ、損失の模擬、復元、整合性検査からなる訓練全体を実行する。
+# 使い捨ての Docker Compose プロジェクトで、バックアップ、損失の模擬、復元、整合性検査の復元試験を実行する。
 mise run restore-drill
 ```
 
 `restore-postgres.sh` は、テナントの行がすでにあるデータベースに対する実行を拒否する。新しく作った空のデータベースへ復元すること。最初に `psqldef` で `infra/schema/postgres.sql` を適用し、データを復元し、一時的な `UNLOGGED` / `LOGGED` テーブルを空にして、最後に `idmagic-batch restore-consistency-check` を実行する。
+
+保持期限と期限切れの削除は、[運用者による保持期限の設定](../../docs/runbooks/backup-restore-dr.md#保持期限の設定)に従う。
+復元コマンドの正常終了後も、通常利用を再開する前に[復元時の消去の確認](../../docs/runbooks/backup-restore-dr.md#復元時の消去の確認)を行う。

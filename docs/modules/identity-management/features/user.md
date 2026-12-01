@@ -72,6 +72,9 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 削除のデフォルトは予約であり、`PendingDeletion` に入ってから猶予期間の 30 日の間は `Active` へ戻せる。
 `Deleted` は、Tombstone へ置き換えて匿名化した終端状態であり、復元できない。
 
+この状態機械の復元は、稼働中のデータベースで削除予約を取り消す操作を指す。
+バックアップから削除前のデータを戻す操作は含まず、その操作で PII が戻らないことも保証しない（[バックアップとの相互作用](../../../design/data/lifecycle.md#バックアップとの相互作用)）。
+
 <!-- spec:state-machine backend/idmanagement/internal/handlers_http/testdata/UserLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
