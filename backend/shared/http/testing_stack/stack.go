@@ -724,6 +724,10 @@ func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
 	created := time.Now().UTC()
 
+	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	if err != nil {
+		t.Fatalf("key store: %v", err)
+	}
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
@@ -737,6 +741,10 @@ func New(t *testing.T, options ...Option) *Stack {
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
 			t.Fatalf("seed tenant %s: %v", tenant.Realm, err)
+		}
+		// 本番のテナントの作成と同じ SigningKeys の操作で、テナントの鍵の集合を始める。
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenant.ID, created); err != nil {
+			t.Fatalf("seed tenant %s keys: %v", tenant.Realm, err)
 		}
 	}
 
@@ -756,10 +764,6 @@ func New(t *testing.T, options ...Option) *Stack {
 	})
 	groups := idmModule.GroupRepo
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
 	signer := oauth2.NewJWTSigner(Issuer, keyStore)
 
 	stack := &Stack{

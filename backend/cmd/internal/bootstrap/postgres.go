@@ -65,16 +65,20 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		AuditInTx:   audit.RecordWriterInTxCapturing(captureAuditRecordInTx),
 		HistoryInTx: authentication.PasswordHistoryWriterInTx,
 	})
-	// NewKeyStore bootstraps the default tenant signing key, whose FK requires
-	// the tenant row to exist first. Fresh databases (including `mise run dev`) must
-	// establish this root aggregate before assembling dependent adapters.
-	if err := tenancyModule.EnsureDefault(ctx, time.Now().UTC()); err != nil {
+	keyStore, err := signingkeys.NewKeyStore(ctx, resilientDB)
+	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-
-	keyStore, err := signingkeys.NewKeyStore(ctx, resilientDB)
-	if err != nil {
+	selectedKeyStore := keyStore
+	if cfg.KeyProvider == "vault" {
+		selectedKeyStore = signingkeys.NewPostgresVaultKeyStore(resilientDB, cfg.VaultAddr, cfg.VaultToken.Value(), cfg.VaultTransitMount, cfg.VaultKeyPrefix)
+	}
+	signingKeysModule := signingkeys.Module{KeyStore: selectedKeyStore}
+	// The default tenant is the root aggregate that tenant-scoped rows reference, and its
+	// signing keys reference the tenant row. Fresh databases (including `mise run dev`) must
+	// establish both before assembling dependent adapters (REQ-SIGNINGKEYS-016).
+	if err := tenancyModule.EnsureDefault(ctx, signingKeysModule, time.Now().UTC()); err != nil {
 		pool.Close()
 		return nil, err
 	}
@@ -123,10 +127,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	idmModule.UserMutationCommitter = governanceModule.UserMutationCommitter
 	idmModule.ProvisioningNotifier = provisioningModule.UserNotifier(assignmentRepo)
 	idmModule.GroupProvisioningNotifier = provisioningModule.GroupNotifier(assignmentRepo)
-	selectedKeyStore := keyStore
-	if cfg.KeyProvider == "vault" {
-		selectedKeyStore = signingkeys.NewPostgresVaultKeyStore(resilientDB, cfg.VaultAddr, cfg.VaultToken.Value(), cfg.VaultTransitMount, cfg.VaultKeyPrefix)
-	}
 
 	return &Dependencies{
 		Idempotency:      idempotencyLedger,
@@ -136,7 +136,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		IdGovernance:     governanceModule,
 		Authentication:   authnModule,
 		OAuth2:           oauth2Module,
-		SigningKeys:      signingkeys.Module{KeyStore: selectedKeyStore},
+		SigningKeys:      signingKeysModule,
 		DataKeys:         dataKeysModule,
 		Audit:            audit.NewPostgresModule(resilientDB).WithCapture(captureAuditRecordInTx, nil),
 		WsFederation:     wsfederation.NewPostgresModule(resilientDB),

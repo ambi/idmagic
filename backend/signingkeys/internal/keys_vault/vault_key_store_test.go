@@ -73,7 +73,7 @@ func (f *fakeTransit) LatestPublicKey(_ context.Context, name string) (string, i
 	defer f.mu.Unlock()
 	versions := f.keys[name]
 	if len(versions) == 0 {
-		return "", 0, errors.New("no key")
+		return "", 0, adaptercrypto.ErrTransitKeyNotFound
 	}
 	version := len(versions)
 	der, err := x509.MarshalPKIXPublicKey(&versions[version-1].PublicKey)
@@ -102,11 +102,11 @@ func TestVaultKeyStoreSeparatesXMLFederationUsage(t *testing.T) {
 	engine := newFakeTransit()
 	ks := adaptercrypto.NewVaultKeyStore(engine, "idmagic-signing-")
 	ctx := tenantCtx()
-	jwtKey, err := ks.GetActiveKey(ctx, time.Now().UTC())
+	jwtKey, err := ks.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	xmlKey, err := ks.GetActiveKey(signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning), time.Now().UTC())
+	xmlKey, err := ks.Provision(signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,12 @@ func TestVaultXMLFederationCertificateIsStableAcrossStoreRestart(t *testing.T) {
 	ctx := tenantCtx()
 	fingerprints := func(store *adaptercrypto.VaultKeyStore) [][32]byte {
 		t.Helper()
-		certificates, err := signingkeys.Module{KeyStore: store}.FederationSigner().Certificates(ctx, time.Now().UTC())
+		// 起動時の default テナントの確認と同じく、各プロセスはまず鍵の集合を作る（作成済みなら Vault の鍵を使う）。
+		signer := signingkeys.Module{KeyStore: store}.FederationSigner()
+		if err := signer.Provision(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		certificates, err := signer.Certificates(ctx, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +155,7 @@ func TestVaultKeyStoreSignsViaEngineAndVerifies(t *testing.T) {
 	ks := adaptercrypto.NewVaultKeyStore(engine, "idmagic-signing-")
 	ctx := tenantCtx()
 
-	key, err := ks.GetActiveKey(ctx, time.Now().UTC())
+	key, err := ks.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +189,7 @@ func TestVaultKeyStoreRotateAdvancesVersion(t *testing.T) {
 	ks := adaptercrypto.NewVaultKeyStore(engine, "idmagic-signing-")
 	ctx := tenantCtx()
 
-	first, err := ks.GetActiveKey(ctx, time.Now().UTC())
+	first, err := ks.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +237,7 @@ func TestVaultKeyStore_RotateFailsWhenVaultDeniesRotation(t *testing.T) {
 	defer server.Close()
 	store := adaptercrypto.NewVaultKeyStore(adaptercrypto.NewHTTPTransitEngine(server.URL, recordedToken, ""), "")
 	ctx := tenantCtx()
-	before, err := store.GetActiveKey(ctx, time.Now().UTC())
+	before, err := store.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

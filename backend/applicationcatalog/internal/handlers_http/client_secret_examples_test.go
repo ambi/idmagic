@@ -80,7 +80,7 @@ func newSecretExampleFixtureWithPolicy(t *testing.T, quota tenantports.QuotaRepo
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

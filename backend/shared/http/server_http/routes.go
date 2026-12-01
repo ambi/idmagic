@@ -167,6 +167,7 @@ func Register(e *echo.Echo, d Deps) {
 		Authenticator:         authenticator,
 		TenantRepo:            d.TenantRepo,
 		TestNotificationActor: tenancydeps.TestNotificationActors(d.IdManagement.UserRepo),
+		KeyProvisioner:        d.SigningKeys,
 	})
 
 	e.GET("/health", d.handleHealth)

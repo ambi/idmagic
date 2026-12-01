@@ -200,7 +200,7 @@ func newIdmRefusalServer(t *testing.T) *idmRefusalFixture {
 
 	// 本物の署名器を使う。API アクセストークンのテナント束縛は `aud` と `jti` の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと消える。
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

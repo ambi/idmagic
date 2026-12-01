@@ -216,7 +216,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 		CreatedAt:               now,
 	})
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

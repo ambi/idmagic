@@ -121,6 +121,18 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 			TenantID: support.RequestTenantID(c), ProfileID: uuid.NewV4().String(),
 			Name: strings.TrimSpace(req.Name), Mode: req.Mode, CreatedAt: now, UpdatedAt: now,
 		}
+		// 新しいプロファイルに関連付けた SP はない。不正な入力では鍵を作らない。
+		if err := profile.Validate(0); err != nil {
+			return d.writeIDPProfileError(c, err)
+		}
+		// プロファイルの鍵の集合は、保存する前に始める。最初の署名とメタデータの取得は鍵を作らない
+		// (REQ-SIGNINGKEYS-016)。保存が失敗すると、どこからも参照されない集合が残る。
+		if d.FederationSigner == nil {
+			return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key store is not configured.")
+		}
+		if err := d.FederationSigner.Provision(idpProfileSigningContext(c, profile.ProfileID), now); err != nil {
+			return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key provider could not create the profile's signing key.")
+		}
 		if err := d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile); err != nil {
 			return d.writeIDPProfileError(c, err)
 		}

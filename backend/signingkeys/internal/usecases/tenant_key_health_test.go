@@ -104,3 +104,7 @@ func TestListTenantKeyHealth(t *testing.T) {
 		}
 	})
 }
+
+func (f *fakeKeyStore) Provision(context.Context, time.Time) (*signingdomain.SigningKey, error) {
+	return nil, errors.New("unimplemented")
+}

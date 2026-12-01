@@ -118,6 +118,10 @@ func (d Deps) handleRotateTenantKey(c *echo.Context) error {
 	defer cancel()
 	ctx = signingports.WithKeyScope(signingports.WithKeyUsage(ctx, req.Usage), req.ScopeID)
 	prev, err := d.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	if errors.Is(err, signingdomain.ErrNoActiveKey) {
+		// 鍵の集合は主体の作成で始めるので、ローテーションでは集合を作らない (REQ-SIGNINGKEYS-001)。
+		return support.WriteProblem(c, http.StatusNotFound, "key_not_found", "The signing key set does not exist.")
+	}
 	if err != nil {
 		return err
 	}

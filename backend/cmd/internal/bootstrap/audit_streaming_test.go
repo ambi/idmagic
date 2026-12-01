@@ -52,7 +52,10 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	if err := module.TransmitterConfigRepo.Save(ctx, tenantID, &ssdomain.SsfTransmitterConfig{StreamID: "s1", DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := signingkeys.NewInMemoryKeyStore()
+	if err := deps.SigningKeys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := signingkeys.NewDefaultTenantKeyStore(tenantID)
 	if err != nil {
 		t.Fatal(err)
 	}

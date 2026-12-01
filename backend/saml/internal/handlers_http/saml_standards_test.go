@@ -688,7 +688,7 @@ func newServerRequiringSignedRequests(t *testing.T, signingCertificatePEM, sloUR
 	})
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

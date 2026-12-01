@@ -113,7 +113,7 @@ func newRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *refusal
 		})
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore(refusalOtherTenant)
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

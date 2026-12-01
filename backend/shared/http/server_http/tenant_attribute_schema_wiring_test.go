@@ -13,6 +13,7 @@ import (
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -24,7 +25,7 @@ func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	tenants := tenancy.NewMemoryModule()
-	if err := tenants.EnsureDefault(ctx, now); err != nil {
+	if err := tenants.EnsureDefault(ctx, signingkeys.NewMemoryModule(), now); err != nil {
 		t.Fatal(err)
 	}
 	identity := idmanagement.NewMemoryModule()

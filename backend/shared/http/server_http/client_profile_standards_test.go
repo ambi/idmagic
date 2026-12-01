@@ -101,16 +101,14 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
+	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
+	tenancyModule := tenancy.NewMemoryModule()
+	tenants := tenancyModule.TenantRepo
 	keyStore, err := signingkeys.NewInMemoryKeyStore()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, now); err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(cpIssuer, keyStore)

@@ -90,14 +90,16 @@ func newProfileBoundServerWithRepository(t *testing.T) (*echo.Echo, *samlmemory.
 func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository) {
 	t.Helper()
 
+	memoryKeys, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
 	spRepo := samlmemory.NewSamlServiceProviderRepository()
 	for _, profileID := range []string{refusalProfileA, refusalProfileB} {
-		if err := spRepo.SaveIDPProfile(context.Background(), &samldomain.SamlIdentityProviderProfile{
+		saveProvisionedProfile(t, spRepo, memoryKeys, &samldomain.SamlIdentityProviderProfile{
 			TenantID: tenancydomain.DefaultTenantID, ProfileID: profileID,
 			Name: profileID, Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 	}
 	spRepo.Seed(&samldomain.SamlServiceProvider{
 		TenantID:      tenancydomain.DefaultTenantID,
@@ -115,10 +117,6 @@ func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
 
-	memoryKeys, err := signingkeys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
 	var keyStore signingports.KeyStore = memoryKeys
 	if !reachableKeys {
 		keyStore = unreachableKeyStore{KeyStore: memoryKeys}

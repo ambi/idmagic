@@ -35,23 +35,31 @@ func NewInMemoryKeyStore() (*InMemoryKeyStore, error) {
 	return &InMemoryKeyStore{byTenant: map[string]*tenantKeys{}}, nil
 }
 
-func (s *InMemoryKeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
-	tenantID := tenantports.TenantID(ctx)
-	usage := signingports.KeyUsage(ctx)
-	scopeID := signingports.KeyScope(ctx)
+func (s *InMemoryKeyStore) GetActiveKey(ctx context.Context, _ time.Time) (*signingdomain.SigningKey, error) {
 	s.mu.RLock()
-	if tk := s.byTenant[keySetID(tenantID, usage, scopeID)]; tk != nil {
-		for _, k := range tk.keys {
-			if k.Kid == tk.active {
-				s.mu.RUnlock()
-				return k, nil
-			}
+	defer s.mu.RUnlock()
+	if key := s.activeLocked(ctx); key != nil {
+		return key, nil
+	}
+	return nil, signingdomain.ErrNoActiveKey
+}
+
+func (s *InMemoryKeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+	result, err := s.createKey(tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx), now, 7*24*time.Hour, false, true)
+	return result.Next, err
+}
+
+func (s *InMemoryKeyStore) activeLocked(ctx context.Context) *signingdomain.SigningKey {
+	tk := s.byTenant[keySetID(tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx))]
+	if tk == nil {
+		return nil
+	}
+	for _, k := range tk.keys {
+		if k.Kid == tk.active {
+			return k
 		}
 	}
-	s.mu.RUnlock()
-	// まだ鍵の無いテナントは初回に遅延生成する。
-	result, err := s.createKey(tenantID, usage, scopeID, now, 7*24*time.Hour, false, true)
-	return result.Next, err
+	return nil
 }
 
 func (s *InMemoryKeyStore) GetAllKeys(ctx context.Context) ([]*signingdomain.SigningKey, error) {
@@ -192,6 +200,10 @@ func (s *InMemoryKeyStore) createKey(tenantID string, usage signingdomain.KeyUsa
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tk := s.byTenant[keySetID(tenantID, usage, scopeID)]
+	if !initialize && (tk == nil || signingdomain.ActiveKey(tk.keys) == nil) {
+		// ローテーションと準備は作成済みの集合だけを変え、集合を始めない。
+		return signingdomain.RotationResult{}, signingdomain.ErrNoActiveKey
+	}
 	if tk == nil {
 		tk = &tenantKeys{}
 		s.byTenant[keySetID(tenantID, usage, scopeID)] = tk

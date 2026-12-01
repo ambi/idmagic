@@ -76,7 +76,7 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	_ = users.Save(context.Background(), actor)
 	resolver := &fixedAuthnResolver{sub: actor.ID}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

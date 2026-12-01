@@ -91,9 +91,14 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	events := make([]spec.DomainEvent, 0)
 	server.events = &events
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, tenantID := range []string{"acme", "beta"} {
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(ctx, tenantID, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	templates := memory.NewNotificationTemplateRepository()

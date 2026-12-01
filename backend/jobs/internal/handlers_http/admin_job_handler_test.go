@@ -830,3 +830,5 @@ func TestGetJobReturnsOperationalDetailWithoutHandlerInputOrOutput(t *testing.T)
 		t.Fatalf("handler params leaked into the detail: %s", rec.Body.String())
 	}
 }
+
+func (jobsTenantRepo) Discard(context.Context, string) error { return nil }

@@ -25,6 +25,11 @@ func TestKeyStoreSignerProviderResolvesTenantXMLCredential(t *testing.T) {
 	provider := KeyStoreSignerProvider{KeyStore: store}
 	ctxA := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
 	ctxB := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", "")
+	for _, ctx := range []context.Context{ctxA, ctxB, samltoken.WithSignerScope(ctxA, "profile-a")} {
+		if err := provider.Provision(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	signerA, err := provider.Resolve(ctxA)
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +75,9 @@ func TestPreparedCertificateUsesTheRequestedScope(t *testing.T) {
 		t.Fatalf("unexpected candidate: %v %v", cert, err)
 	}
 	profile := samltoken.WithSignerScope(ctx, "profile-a")
+	if err := provider.Provision(profile, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	prepared, err := store.Prepare(provider.xmlContext(profile), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

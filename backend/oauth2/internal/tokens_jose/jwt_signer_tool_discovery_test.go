@@ -13,7 +13,7 @@ import (
 
 //spec:covers REQ-OAUTH2-096: 一覧取得用のトークンは印を持ち、署名と期限が正しくても IdMagic の検証では無効になる。
 func TestToolDiscoveryTokenIsInactiveAtIdMagic(t *testing.T) {
-	ks, err := signingkeys.NewInMemoryKeyStore()
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

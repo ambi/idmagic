@@ -12,6 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const discardTenant = `-- name: DiscardTenant :exec
+DELETE FROM tenants WHERE id = $1
+`
+
+func (q *Queries) DiscardTenant(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, discardTenant, id)
+	return err
+}
+
 const findAllTenants = `-- name: FindAllTenants :many
 SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
 ORDER BY id

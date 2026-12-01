@@ -48,7 +48,11 @@ func KeyScope(ctx context.Context) string {
 // KeyStore はテナント帰属の署名鍵を扱う。tenant scope は ctx (tenantports.TenantID)
 // から解決し、列挙・検索・回転・署名鍵選択はすべて ctx のテナントに閉じる。
 type KeyStore interface {
-	// GetActiveKey は ctx の用途とスコープで有効な鍵を返す。まだ鍵がなければ now に作成した鍵を作る。
+	// Provision は ctx の用途とスコープの鍵の集合を始める。Active の鍵がなければ now に作り、
+	// あればそれを返す。鍵を使う主体の作成だけが呼ぶ (REQ-SIGNINGKEYS-016)。
+	Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error)
+	// GetActiveKey は ctx の用途とスコープで有効な鍵を返す。鍵を作らず、なければ
+	// signingdomain.ErrNoActiveKey を返す。
 	GetActiveKey(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error)
 	GetAllKeys(ctx context.Context) ([]*signingdomain.SigningKey, error)
 	ListPublicKeys(ctx context.Context, now time.Time) ([]*signingdomain.SigningKey, error)

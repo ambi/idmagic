@@ -35,3 +35,8 @@ func memoryFixture(t *testing.T) contract.Fixture {
 	}
 	return contract.Fixture{Store: store, Context: tenantCtx("tenant-a")}
 }
+
+//spec:covers REQ-SIGNINGKEYS-016: メモリの提供元は読み取りで鍵を作らず、作成の操作だけが鍵の集合を始めること。
+func TestProvisionContract(t *testing.T) {
+	contract.RunProvision(t, memoryFixture)
+}

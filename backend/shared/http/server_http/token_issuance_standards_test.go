@@ -184,7 +184,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

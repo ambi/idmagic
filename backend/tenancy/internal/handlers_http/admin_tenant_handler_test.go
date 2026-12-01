@@ -21,6 +21,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/tenancydeps"
+	"github.com/ambi/idmagic/backend/signingkeys"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -128,6 +129,7 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: tenancydeps.TestNotificationActors(userRepo),
 		QuotaRepo:             quotas,
+		KeyProvisioner:        signingkeys.NewMemoryModule(),
 	})
 	return &quotaTestServer{e: e, quotas: quotas, authn: authn}
 }

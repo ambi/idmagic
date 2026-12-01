@@ -20,6 +20,7 @@ import (
 	"github.com/ambi/idmagic/backend/cmd/internal/bootstrap"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	httpsupport "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/tenancy"
 
 	"github.com/labstack/echo/v5"
@@ -97,7 +98,7 @@ func TestAdmissionMiddlewareShedsLowerPriorityFirst(t *testing.T) {
 
 	tenancyModule := tenancy.NewMemoryModule()
 	tenantRepo := tenancyModule.TenantRepo
-	if err := tenancyModule.EnsureDefault(context.Background(), time.Now().UTC()); err != nil {
+	if err := tenancyModule.EnsureDefault(context.Background(), signingkeys.NewMemoryModule(), time.Now().UTC()); err != nil {
 		t.Fatalf("ensure default tenant: %v", err)
 	}
 

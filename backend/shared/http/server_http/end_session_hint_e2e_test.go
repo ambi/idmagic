@@ -90,7 +90,7 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

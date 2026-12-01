@@ -57,7 +57,7 @@ func (s *VaultKeyStore) storedKeys(ctx context.Context) ([]*signingdomain.Signin
 	return s.stateKeys(ctx, state)
 }
 
-func (s *VaultKeyStore) storedActive(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+func (s *VaultKeyStore) storedActive(ctx context.Context, _ time.Time) (*signingdomain.SigningKey, error) {
 	keys, err := s.storedKeys(ctx)
 	if err != nil {
 		return nil, err
@@ -65,6 +65,10 @@ func (s *VaultKeyStore) storedActive(ctx context.Context, now time.Time) (*signi
 	if active := signingdomain.ActiveKey(keys); active != nil {
 		return active, nil
 	}
+	return nil, signingdomain.ErrNoActiveKey
+}
+
+func (s *VaultKeyStore) provisionStored(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -103,6 +107,10 @@ func (s *VaultKeyStore) changeStoredKeys(ctx context.Context, action, kid string
 		if action == "initialize" && active != nil {
 			result.Next = active
 			return nil
+		}
+		if (action == "rotate" || action == "prepare") && active == nil {
+			// ローテーションと準備は作成済みの集合だけを変え、集合を始めない。
+			return signingdomain.ErrNoActiveKey
 		}
 		if action == "prepare" {
 			if key := signingdomain.PreparedKey(keys); key != nil {

@@ -20,3 +20,17 @@ func TestOIDCSigningKeyContract(t *testing.T) {
 		return contract.Fixture{Store: store, Context: ctx}
 	})
 }
+
+//spec:covers REQ-SIGNINGKEYS-016: PostgreSQL の提供元は読み取りで鍵を作らず、作成の操作だけが鍵の集合を始めること。
+func TestProvisionContract(t *testing.T) {
+	contract.RunProvision(t, func(t *testing.T) contract.Fixture {
+		t.Helper()
+		db := pgtest.Require(t)
+		ctx := newContractTenant(t, db)
+		store, err := NewKeyStore(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return contract.Fixture{Store: store, Context: ctx}
+	})
+}

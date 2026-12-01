@@ -23,7 +23,7 @@ func TestRotateSigningKeyKeepsPreviousKidInJWKS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), time.Now().UTC())
+	prev, err := keyStore.Provision(testing_tenant.Default(context.Background()), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,9 @@ func TestRotateSigningKeyIfDueSkipsFreshActiveKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
+	if _, err := keyStore.Provision(testing_tenant.Default(context.Background()), now); err != nil {
+		t.Fatal(err)
+	}
 	rotated, err := RotateSigningKeyIfDue(testing_tenant.Default(context.Background()), RotateSigningKeyDeps{
 		KeyStore: keyStore,
 		Grace:    7 * 24 * time.Hour,

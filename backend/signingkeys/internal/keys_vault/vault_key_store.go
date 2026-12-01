@@ -36,12 +36,28 @@ type TransitEngine interface {
 	// RotateKey は鍵バージョンを 1 つ進める。
 	RotateKey(ctx context.Context, name string) error
 	// LatestPublicKey は最新バージョンの公開鍵 (PKIX PEM) と version を返す。
+	// 鍵がなければ ErrTransitKeyNotFound を包んだエラーを返す。
 	LatestPublicKey(ctx context.Context, name string) (pubPEM string, version int, err error)
 	// Sign は prehashed digest に、opts が選ぶ PSS または PKCS1 v1.5 で署名して raw signature を返す。
 	Sign(ctx context.Context, name string, version int, digest []byte, opts crypto.SignerOpts) ([]byte, error)
 	// Healthy は Vault が到達可能かを返す。
 	Healthy(ctx context.Context) bool
 }
+
+// ErrTransitKeyNotFound は、Transit に指定名の鍵がないことを表す。
+var ErrTransitKeyNotFound = errors.New("vault: transit key not found")
+
+// vaultLoad は、Transit の鍵を読むときに鍵を作るか、版を進めるかを選ぶ。
+type vaultLoad int
+
+const (
+	// vaultReadExisting は作成済みの鍵だけを読む。鍵がなければ ErrNoActiveKey を返す。
+	vaultReadExisting vaultLoad = iota
+	// vaultProvision は鍵がなければ作ってから読む。
+	vaultProvision
+	// vaultAdvance は作成済みの鍵の版を一つ進めてから読む。
+	vaultAdvance
+)
 
 // VaultKeyStore は TransitEngine を背にした tenant-aware な KeyStore。
 type VaultKeyStore struct {
@@ -75,21 +91,39 @@ func (s *VaultKeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signi
 	if usesStoredKeys(ctx) {
 		return s.storedActive(ctx, now)
 	}
-	tenantID := tenantports.TenantID(ctx)
-	usage := signingports.KeyUsage(ctx)
-	scopeID := signingports.KeyScope(ctx)
+	tenantID, usage, scopeID := tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx)
+	if key := s.cachedActive(tenantID, usage, scopeID); key != nil {
+		return key, nil
+	}
+	// プロセスにまだ取り込んでいない集合は Vault の最新鍵を読む。鍵は作らない。
+	return s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultReadExisting, time.Now().UTC(), 7*24*time.Hour)
+}
+
+func (s *VaultKeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+	if usesStoredKeys(ctx) {
+		return s.provisionStored(ctx, now)
+	}
+	tenantID, usage, scopeID := tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx)
+	if key := s.cachedActive(tenantID, usage, scopeID); key != nil {
+		return key, nil
+	}
+	// EnsureKey は Vault の既存の鍵を変えないので、別プロセスが作った鍵もそのまま取り込む。
+	return s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultProvision, now, 7*24*time.Hour)
+}
+
+func (s *VaultKeyStore) cachedActive(tenantID string, usage signingdomain.KeyUsage, scopeID string) *signingdomain.SigningKey {
 	s.mu.RLock()
-	if tk := s.byTenant[vaultSetID(tenantID, usage, scopeID)]; tk != nil {
-		for _, k := range tk.keys {
-			if k.Kid == tk.active {
-				s.mu.RUnlock()
-				return k, nil
-			}
+	defer s.mu.RUnlock()
+	tk := s.byTenant[vaultSetID(tenantID, usage, scopeID)]
+	if tk == nil {
+		return nil
+	}
+	for _, k := range tk.keys {
+		if k.Kid == tk.active {
+			return k
 		}
 	}
-	s.mu.RUnlock()
-	// 未取得のテナントは Vault の最新鍵を取り込む (無ければ作成)。
-	return s.loadOrRotate(ctx, tenantID, usage, scopeID, false, time.Now().UTC(), 7*24*time.Hour)
+	return nil
 }
 
 func (s *VaultKeyStore) GetAllKeys(ctx context.Context) ([]*signingdomain.SigningKey, error) {
@@ -168,13 +202,12 @@ func (s *VaultKeyStore) Rotate(ctx context.Context, now time.Time, grace time.Du
 		result, err := s.changeStoredKeys(ctx, "rotate", "", now, grace)
 		return result.Next, err
 	}
-	tenantID := tenantports.TenantID(ctx)
-	usage := signingports.KeyUsage(ctx)
-	scopeID := signingports.KeyScope(ctx)
-	s.mu.RLock()
-	had := s.byTenant[vaultSetID(tenantID, usage, scopeID)] != nil && len(s.byTenant[vaultSetID(tenantID, usage, scopeID)].keys) > 0
-	s.mu.RUnlock()
-	return s.loadOrRotate(ctx, tenantID, usage, scopeID, had, now, grace)
+	// 作成済みの集合だけを回す。Vault の現在の版を読んで鍵があることを確かめ、旧版を検証用に残す。
+	tenantID, usage, scopeID := tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx)
+	if _, err := s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultReadExisting, now, grace); err != nil {
+		return nil, err
+	}
+	return s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultAdvance, now, grace)
 }
 
 func (s *VaultKeyStore) Disable(ctx context.Context, kid string) (*signingdomain.SigningKey, bool, error) {
@@ -244,7 +277,7 @@ func (s *VaultKeyStore) Healthy(ctx context.Context) bool {
 
 // loadOrRotate は Vault の鍵を用意し、最新公開鍵をミラーに取り込んで active にする。
 // advance=true のときは新しいバージョンへ回転してから取り込む。
-func (s *VaultKeyStore) loadOrRotate(ctx context.Context, tenantID string, usage signingdomain.KeyUsage, scopeID string, advance bool, now time.Time, grace time.Duration) (*signingdomain.SigningKey, error) {
+func (s *VaultKeyStore) loadOrRotate(ctx context.Context, tenantID string, usage signingdomain.KeyUsage, scopeID string, mode vaultLoad, now time.Time, grace time.Duration) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -252,15 +285,21 @@ func (s *VaultKeyStore) loadOrRotate(ctx context.Context, tenantID string, usage
 		return nil, errors.New("signing key grace period must not be negative")
 	}
 	name := s.keyName(tenantID, usage, scopeID)
-	if err := s.engine.EnsureKey(ctx, name); err != nil {
-		return nil, err
-	}
-	if advance {
+	switch mode {
+	case vaultProvision:
+		if err := s.engine.EnsureKey(ctx, name); err != nil {
+			return nil, err
+		}
+	case vaultAdvance:
 		if err := s.engine.RotateKey(ctx, name); err != nil {
 			return nil, err
 		}
+	case vaultReadExisting:
 	}
 	pubPEM, version, err := s.engine.LatestPublicKey(ctx, name)
+	if errors.Is(err, ErrTransitKeyNotFound) {
+		return nil, signingdomain.ErrNoActiveKey
+	}
 	if err != nil {
 		return nil, err
 	}

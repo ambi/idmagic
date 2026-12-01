@@ -76,7 +76,7 @@ func Run() error {
 	defer stop()
 
 	hasher := passwordsArgon2id.NewArgon2idPasswordHasher()
-	if err := deps.Tenancy.EnsureDefault(ctx, time.Now().UTC()); err != nil {
+	if err := deps.Tenancy.EnsureDefault(ctx, deps.SigningKeys, time.Now().UTC()); err != nil {
 		return fmt.Errorf("ensure default tenant: %w", err)
 	}
 	if seed.Configured() {

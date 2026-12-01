@@ -385,7 +385,7 @@ func newRevocationFixture(t *testing.T) *revocationFixture {
 	if err := saveWorkflowFixture(ctx, t, governance, &workflowFixture{ID: "workflow-1", TenantID: "tenant-a", Name: "Leaver", Status: "enabled", CurrentRevision: 1, EnabledRevision: new(int64(1)), CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatal(err)
 	}

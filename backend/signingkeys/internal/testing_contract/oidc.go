@@ -22,7 +22,7 @@ func RunOIDC(t *testing.T, newFixture func(*testing.T) Fixture) {
 	f := newFixture(t)
 	ctx := signingports.WithKeyUsage(f.Context, signingdomain.KeyUsage("oidc_signing"))
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	key, err := f.Store.GetActiveKey(ctx, now)
+	key, err := f.Store.Provision(ctx, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func RunOIDC(t *testing.T, newFixture func(*testing.T) Fixture) {
 	}
 	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageIdJagSigning} {
 		otherCtx := signingports.WithKeyUsage(f.Context, usage)
-		other, err := f.Store.GetActiveKey(otherCtx, now)
+		other, err := f.Store.Provision(otherCtx, now)
 		if err != nil || other.Kid == key.Kid {
 			t.Fatalf("key reused across usages: %v err=%v", other, err)
 		}

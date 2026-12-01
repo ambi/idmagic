@@ -142,6 +142,8 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | Provisioning | Application | 使う | 割り当てを照会 |
 | Provisioning | IdManagement | 変換 | User と Group を読み下流向けに変換 |
 | Saml | ClaimMapping | 変換 | クレームを Assertion へ変換 |
+| Saml | SigningKeys | 使う | XML の署名器と証明書を利用し、IdP プロファイルの作成で鍵の集合を始める。共有ライブラリの署名器のインターフェースを組み立て地点が結ぶ |
+| Tenancy | SigningKeys | 使う | テナントの作成と起動時の default テナントの確認で鍵の集合を始める。Tenancy が宣言するポートを組み立て地点が結ぶ |
 | SharedSignals | IdManagement | 使う | Agent と資格情報の束縛を照会 |
 | Sourcing | IdManagement | 使う | 外部の属性と操作を User と Group の公開操作へ渡す |
 | WorkloadIdentity | IdManagement | 使う | 外部の主体を Agent へ対応付け |

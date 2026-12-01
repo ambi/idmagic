@@ -1,5 +1,14 @@
 # Feature: 署名鍵のライフサイクルの例
 
+## Rule: REQ-SIGNINGKEYS-016 鍵は、それを使う主体と同時に作り、最初の署名より前から公開する
+
+### Example: EX-SIGNINGKEYS-016-01 起動直後に取得した JWKS で最初の ID トークンを検証する
+
+- Given IdP が起動し、default テナントはまだ何にも署名していない
+- When RP が default テナントの JWKS を取得して保持する
+- And RP が認可コードフローで RS256 の ID トークンと PS256 のアクセストークンを受け取る
+- Then 保持した JWKS の公開鍵で、ID トークンとアクセストークンの署名を検証できる
+
 ## Rule: REQ-SIGNINGKEYS-001 署名鍵をローテーションしても以前の kid は JWKS に残る
 
 ### Example: EX-SIGNINGKEYS-001-01 通常経路

@@ -109,14 +109,20 @@ model CreateTenantError409 {
   @body body: CreateTenantError409Body;
 }
 
-@doc("system_admin がテナントを作成する。")
+model CreateTenantError503 {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.KeyStoreUnavailableError;
+}
+
+@doc("system_admin がテナントを作成する。テナントを保存してから署名鍵を作り、鍵の提供元が鍵を作れなければテナントを取り消して 503 key_store_unavailable で拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["tenants:write"])
 @TypeSpec.OpenAPI.operationId("CreateTenant")
 @route("/api/admin/v1/tenants")
 @post
 op CreateTenant(
   @body body: IdMagic.Contract.TenantCreateRequest
-): CreateTenantSuccess_201 | CreateTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | CreateTenantError403 | CreateTenantError409;
+): CreateTenantSuccess_201 | CreateTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | CreateTenantError403 | CreateTenantError409 | CreateTenantError503;
 
 model UpdateTenantSuccess_200 {
   @statusCode statusCode: 200;

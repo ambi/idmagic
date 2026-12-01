@@ -113,7 +113,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	})
 	store := approvalmemory.NewApprovalRequestStore()
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

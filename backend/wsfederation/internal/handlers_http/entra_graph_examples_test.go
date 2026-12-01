@@ -29,7 +29,7 @@ import (
 //verify:operation ConfigureEntraFederation: domain と sourceAnchor の要求で、作成の 201 と更新の 200、Graph の設定、コマンド、制限のコードを持つ応答を返すこと。
 //spec:covers ENTRA-GRAPH-PASSIVE-PROTOCOL, ENTRA-GRAPH-SIGNING-CERTIFICATE, ENTRA-GRAPH-SIGN-OUT, ENTRA-GRAPH-MFA-BEHAVIOR: 構成の結果が、wsFed のプロトコル、
 func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
-	store, err := signingkeys.NewInMemoryKeyStore()
+	store, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,6 +136,8 @@ func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
 }
 
 type unavailableEntraSigner struct{ err error }
+
+func (s unavailableEntraSigner) Provision(context.Context, time.Time) error { return s.err }
 
 func (s unavailableEntraSigner) Resolve(context.Context) (*samltoken.Signer, error) {
 	return nil, s.err

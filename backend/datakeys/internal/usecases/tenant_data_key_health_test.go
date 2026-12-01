@@ -103,3 +103,5 @@ type unhealthyCrypto struct {
 }
 
 func (unhealthyCrypto) Healthy(ctx context.Context) bool { return false }
+
+func (f *fakeTenantRepo) Discard(context.Context, string) error { return nil }

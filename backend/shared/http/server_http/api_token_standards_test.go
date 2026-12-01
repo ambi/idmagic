@@ -129,7 +129,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		})
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore(apiTokenOtherRealm, apiTokenHostRealm)
 	if err != nil {
 		t.Fatal(err)
 	}

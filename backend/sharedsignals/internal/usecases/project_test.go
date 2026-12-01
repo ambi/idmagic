@@ -16,7 +16,7 @@ import (
 
 func newProjectorDeps(t *testing.T) (ssusecases.ProjectorDeps, *ssmemory.SsfStreamRepository, *ssmemory.SsfTransmitterConfigRepository, *ssmemory.SecurityEventDeliveryRepository) {
 	t.Helper()
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", err)
 	}

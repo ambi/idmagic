@@ -27,7 +27,8 @@
 | User の使用量の再集計 | 保持期限バッチ | System が IdManagement の件数を渡し、Tenancy が使用量の行を固定したまま件数で置き換える | [User の使用量の再集計](features/quota.md#req-tenancy-049-user-の使用量の再集計は使用量を占める-user-の件数で使用量を置き換える) |
 | セッションの使用量の再集計 | 保持期限バッチ | System が Authentication の有効なセッションの件数を渡し、Tenancy が使用量の行を固定したまま件数で置き換える | [セッションの使用量の再集計](features/quota.md#req-tenancy-051-セッションの使用量の再集計は有効なセッションの件数で使用量を置き換える) |
 | Soft Quota の照合 | 保持期限バッチ | System が各保存先の使用量を測り、Tenancy が使用量の保存と超過の警告を行う | [Soft Quota の照合](features/quota.md#req-tenancy-048-soft-quota-の照合は実データの使用量を保存し超過を警告する) |
-| デフォルトテナントの作成 | プロセスの起動 | 起動処理が、存在しなければ作成する | [テナントのライフサイクル](features/lifecycle.md) |
+| デフォルトテナントの作成 | プロセスの起動 | 起動処理が、存在しなければ作成し、欠けた署名鍵の集合を作る | [テナントのライフサイクル](features/lifecycle.md) |
+| テナントの署名鍵の作成 | テナントの作成と起動時の確認 | Tenancy がテナントを保存した後、`TenantKeyProvisioner` のポートを通じて SigningKeys の作成の操作を同期的に呼ぶ。作れなければテナントを取り消す | [鍵の集合のライフサイクル](../signing-keys/data.md#鍵の集合のライフサイクル) |
 
 ## 設計の要点
 

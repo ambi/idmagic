@@ -49,7 +49,7 @@ type hintTestServer struct {
 
 func newHintTestServer(t *testing.T) hintTestServer {
 	t.Helper()
-	ks, err := signingkeys.NewInMemoryKeyStore()
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
 
-	otherKS, err := signingkeys.NewInMemoryKeyStore()
+	otherKS, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

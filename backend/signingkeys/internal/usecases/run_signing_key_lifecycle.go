@@ -19,16 +19,9 @@ type SigningKeyLifecycleDeps struct {
 // ローテーションし、XML 鍵は鍵を持つスコープごとに次の鍵を準備するだけで有効にしない。連携先が
 // 新しい証明書を登録したかを、バッチは確かめられないからである。
 func RunSigningKeyLifecycle(ctx context.Context, deps SigningKeyLifecycleDeps, now time.Time, cadence, grace time.Duration) error {
-	signing := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageSigning)
-	if _, err := RotateSigningKeyIfDue(signing, RotateSigningKeyDeps{KeyStore: deps.KeyStore, Emit: deps.Emit, Grace: grace}, now, cadence); err != nil {
-		return err
-	}
 	archive := ArchiveExpiredSigningKeysDeps(deps)
-	if _, err := ArchiveExpiredSigningKeys(signing, archive, now); err != nil {
-		return err
-	}
-	// 専用の鍵は発行で初めて作るので、鍵を持たないテナントでは作らない。
-	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning} {
+	// 鍵の集合は主体の作成で始めるので、バッチは鍵を持つ集合だけを回し、集合を作らない。
+	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning} {
 		scoped := signingports.WithKeyUsage(ctx, usage)
 		scopes, err := deps.KeyStore.KeyScopes(scoped)
 		if err != nil {

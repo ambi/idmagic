@@ -31,6 +31,8 @@ type Deps struct {
 	QuotaRepo             tenantports.QuotaRepository
 	// FederationSigner resolves the request tenant's active public XML credential.
 	FederationSigner samltoken.SignerProvider
+	// KeyProvisioner はテナントの作成で署名鍵の集合を始める (REQ-SIGNINGKEYS-016)。
+	KeyProvisioner tenantports.TenantKeyProvisioner
 }
 
 // RegisterRoutes はテナント解決済みグループに、テナント単位の admin 設定と

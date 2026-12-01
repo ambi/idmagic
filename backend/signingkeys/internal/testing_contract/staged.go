@@ -31,11 +31,11 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 	f := newFixture(t)
 	ctx := signingports.WithKeyUsage(f.Context, signingdomain.KeyUsageXMLFederationSigning)
 	now := time.Date(2026, 10, 24, 0, 0, 0, 0, time.UTC)
-	old, err := f.Store.GetActiveKey(ctx, time.Now().UTC())
+	old, err := f.Store.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwt, err := f.Store.GetActiveKey(f.Context, time.Now().UTC())
+	jwt, err := f.Store.Provision(f.Context, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +145,9 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 	}
 	if key, err := f.Store.GetActiveKey(f.Context, time.Now().UTC()); err != nil || key.Kid != jwt.Kid {
 		t.Fatal("XML rotation changed JWT key")
+	}
+	if _, err := f.Store.Provision(otherScope, before); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := f.Store.Rotate(otherScope, before, time.Hour); err != nil {
 		t.Fatal(err)

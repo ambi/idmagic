@@ -124,7 +124,7 @@ func newFapiProfileFixture(t *testing.T) *fpFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

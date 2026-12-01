@@ -69,6 +69,7 @@
 - realm に `admin`、`www`、`api`、`login`、`id`、`sso`、`mail`、`smtp`、`status`、`docs`、`app`、`static`、`cdn`、`auth`、`account` のどれかを指定された場合、Tenancy は、400 と `invalid_request` で拒否する。
 - 空の表示名を指定された場合、Tenancy は、400 と `invalid_request` で拒否する。
 - 既存のテナントと同じ realm を指定された場合、Tenancy は、409 と `tenant_conflict` で拒否する。
+- 鍵の提供元がテナントの署名鍵を作れない場合、Tenancy は、503 と `key_store_unavailable` で拒否する。
 - 作成を拒否した場合、Tenancy は、テナントを作らず、イベントを発行しない。
 - **例**：EX-TENANCY-025-01、EX-TENANCY-025-02、EX-TENANCY-025-03、EX-TENANCY-025-04、EX-TENANCY-025-05
 

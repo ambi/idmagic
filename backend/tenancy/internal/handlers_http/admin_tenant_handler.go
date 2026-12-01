@@ -101,7 +101,7 @@ func (d Deps) handleCreateTenant(c *echo.Context) error {
 	}
 	now := time.Now().UTC()
 	tenant, err := tenancyusecases.Create(
-		c.Request().Context(), d.TenantRepo, input.Realm, input.DisplayName, now,
+		c.Request().Context(), d.TenantRepo, d.KeyProvisioner, input.Realm, input.DisplayName, now,
 	)
 	if err != nil {
 		return d.writeTenantError(c, err)
@@ -254,6 +254,8 @@ func (d Deps) writeTenantError(c *echo.Context, err error) error {
 		return support.WriteProblem(c, http.StatusNotFound, "tenant_not_found", "The tenant does not exist.")
 	case errors.Is(err, tenancyusecases.ErrTenantConflict):
 		return support.WriteProblem(c, http.StatusConflict, "tenant_conflict", "The tenant ID is already in use.")
+	case errors.Is(err, tenancyusecases.ErrTenantKeysUnavailable):
+		return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key provider could not create the tenant's signing keys.")
 	case errors.Is(err, tenancyusecases.ErrInvalidTenantID),
 		errors.Is(err, tenancyusecases.ErrDisplayNameEmpty),
 		errors.Is(err, tenancyusecases.ErrDefaultTenant),

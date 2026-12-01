@@ -82,6 +82,9 @@ func (e *HTTPTransitEngine) LatestPublicKey(ctx context.Context, name string) (s
 	if err != nil {
 		return "", 0, err
 	}
+	if status == http.StatusNotFound {
+		return "", 0, fmt.Errorf("%w: %s", ErrTransitKeyNotFound, name)
+	}
 	if status != http.StatusOK {
 		return "", 0, fmt.Errorf("vault: unexpected status %d reading key", status)
 	}

@@ -37,6 +37,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	memory "github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
@@ -52,6 +53,8 @@ type rulesOptions struct {
 	sender           notificationports.EmailSender
 	signer           samltoken.SignerProvider
 	tenantBaseDomain string
+	// keys はテナントの作成が鍵を作る SigningKeys。KeyStore がなければメモリの鍵ストアを使う。
+	keys signingkeys.Module
 	// amr はセッションの認証の方式。空なら MFA で成立した認証にする。
 	amr []string
 }
@@ -100,6 +103,10 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 	if sender == nil {
 		sender = &recordingSender{}
 	}
+	keys := options.keys
+	if keys.KeyStore == nil {
+		keys = signingkeys.NewMemoryModule()
+	}
 	notifier := &template.Notifier{
 		Sender: sender,
 		Tenant: tenancyusecases.TenantNotificationSource{
@@ -119,6 +126,7 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: amr,
 		}},
 		FederationSigner: options.signer,
+		SigningKeys:      keys,
 		Notification:     notificationports.Module{EmailSender: sender, Notifier: notifier},
 		Tenancy: tenancy.Module{
 			TenantRepo:            s.tenants,

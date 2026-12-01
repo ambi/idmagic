@@ -22,7 +22,7 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 	if err := l.Err(); err != nil {
 		return nil, nil, err
 	}
-	persisted, storeErr := signingkeys.NewInMemoryKeyStore()
+	persisted, storeErr := signingkeys.NewDefaultTenantKeyStore()
 	if storeErr != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", storeErr)
 	}

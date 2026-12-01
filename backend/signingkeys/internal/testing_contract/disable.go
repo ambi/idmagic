@@ -20,7 +20,7 @@ func RunDisable(t *testing.T, newFixture func(*testing.T) Fixture) {
 			f := newFixture(t)
 			ctx := signingports.WithKeyScope(signingports.WithKeyUsage(f.Context, usage), "disable-contract")
 			now := time.Now().UTC().Truncate(time.Microsecond)
-			old, err := f.Store.GetActiveKey(ctx, time.Now().UTC())
+			old, err := f.Store.Provision(ctx, time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,6 +72,9 @@ func RunDisable(t *testing.T, newFixture func(*testing.T) Fixture) {
 	t.Run("prepared", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := signingports.WithKeyUsage(f.Context, signingdomain.KeyUsageXMLFederationSigning)
+		if _, err := f.Store.Provision(ctx, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
 		prepared, err := f.Store.Prepare(ctx, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
@@ -87,7 +90,7 @@ func RunDisable(t *testing.T, newFixture func(*testing.T) Fixture) {
 	})
 	t.Run("retired", func(t *testing.T) {
 		f := newFixture(t)
-		old, err := f.Store.GetActiveKey(f.Context, time.Now().UTC())
+		old, err := f.Store.Provision(f.Context, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +104,7 @@ func RunDisable(t *testing.T, newFixture func(*testing.T) Fixture) {
 	})
 	t.Run("concurrent", func(t *testing.T) {
 		f := newFixture(t)
-		old, err := f.Store.GetActiveKey(f.Context, time.Now().UTC())
+		old, err := f.Store.Provision(f.Context, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
 		}

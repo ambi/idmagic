@@ -61,7 +61,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 	deviceStore := oauth2memory.NewDeviceCodeStore()
 	refreshStore := oauth2memory.NewRefreshTokenStore()
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

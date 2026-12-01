@@ -21,12 +21,12 @@ func TestOIDCKeyLifecycleRotatesOnlyExistingKeys(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	oidc := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageOIDCSigning)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	old, err := store.GetActiveKey(oidc, now.Add(-100*24*time.Hour))
+	old, err := store.Provision(oidc, now.Add(-100*24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	idJag := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageIdJagSigning)
-	jag, err := store.GetActiveKey(idJag, now)
+	jag, err := store.Provision(idJag, now)
 	if err != nil {
 		t.Fatal(err)
 	}

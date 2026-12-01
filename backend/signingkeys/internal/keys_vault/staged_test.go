@@ -46,7 +46,7 @@ func TestVaultOIDCSigningKeySurvivesAnotherProcess(t *testing.T) {
 	states := signingpostgres.VaultKeyStateStore{Pool: db}
 	first := adaptercrypto.NewVaultKeyStoreWithState(engine, "oidc-restart-", states)
 	ctx := signingports.WithKeyUsage(tenantports.WithTenant(t.Context(), tenant, "", ""), signingdomain.KeyUsageOIDCSigning)
-	old, err := first.GetActiveKey(ctx, now)
+	old, err := first.Provision(ctx, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestVaultPreparedSelectionSurvivesRestart(t *testing.T) {
 		return adaptercrypto.NewVaultKeyStoreWithState(engine, "idmagic-signing-", signingpostgres.VaultKeyStateStore{Pool: db})
 	}
 	first := newStore()
-	old, err := first.GetActiveKey(ctx, time.Now().UTC())
+	old, err := first.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestVaultPreparationPersistenceFailureKeepsTheSigningKey(t *testing.T) {
 	engine := newFakeTransit()
 	ctx := signingports.WithKeyUsage(tenantCtx(), signingdomain.KeyUsageXMLFederationSigning)
 	store := adaptercrypto.NewVaultKeyStoreWithState(engine, "idmagic-signing-", state)
-	old, err := store.GetActiveKey(ctx, time.Now().UTC())
+	old, err := store.Provision(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,4 +252,28 @@ func TestVaultPreparationPersistenceFailureKeepsTheSigningKey(t *testing.T) {
 	if err != nil || current.Kid != old.Kid {
 		t.Fatal("orphaned Vault version became active")
 	}
+}
+
+//spec:covers REQ-SIGNINGKEYS-016: Vault の提供元は、メモリと PostgreSQL のどちらの状態保存先でも、読み取りで鍵を作らず、作成の操作だけが鍵の集合を始めること。
+func TestVaultProvisionContract(t *testing.T) {
+	t.Run("memory state", func(t *testing.T) {
+		contract.RunProvision(t, func(t *testing.T) contract.Fixture {
+			t.Helper()
+			return contract.Fixture{Store: adaptercrypto.NewVaultKeyStore(newFakeTransit(), "idmagic-signing-"), Context: tenantCtx()}
+		})
+	})
+	t.Run("postgres state", func(t *testing.T) {
+		contract.RunProvision(t, func(t *testing.T) contract.Fixture {
+			t.Helper()
+			db := pgtest.Require(t)
+			now := pgtest.Now()
+			id := uuid.NewV4().String()
+			tenant := &tenancydomain.Tenant{ID: id, Realm: "provision-" + id, DisplayName: "Provision", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
+			if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
+				t.Fatal(err)
+			}
+			store := adaptercrypto.NewVaultKeyStoreWithState(newFakeTransit(), "idmagic-signing-", signingpostgres.VaultKeyStateStore{Pool: db})
+			return contract.Fixture{Store: store, Context: tenantports.WithTenant(context.Background(), tenant, "", "")}
+		})
+	})
 }

@@ -13,7 +13,7 @@ import (
 func newTrustedDeviceTenant(t *testing.T) (*memory.TenantRepository, string) {
 	t.Helper()
 	repo := memory.NewTenantRepository()
-	created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

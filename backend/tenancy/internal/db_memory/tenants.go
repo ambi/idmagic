@@ -80,3 +80,10 @@ func (r *TenantRepository) Update(_ context.Context, id string, change func(*ten
 	r.tenants[id] = &cloned
 	return updated, nil
 }
+
+func (r *TenantRepository) Discard(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.tenants, id)
+	return nil
+}

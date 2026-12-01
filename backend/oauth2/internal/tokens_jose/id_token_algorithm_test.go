@@ -19,7 +19,7 @@ import (
 
 //spec:covers REQ-OAUTH2-104, REQ-SIGNINGKEYS-015: 発行時にもプロファイルを強制し、RS256 の ID トークンを hint と交換だけが受け入れ、用途や方式の異なる鍵では検証しないこと。
 func TestIDTokenAlgorithmsAreBoundToClientProfileAndKeyUsage(t *testing.T) {
-	store, err := signingkeys.NewInMemoryKeyStore()
+	store, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

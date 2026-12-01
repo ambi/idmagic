@@ -85,10 +85,17 @@ func (p KeyStoreSignerProvider) Certificates(ctx context.Context, now time.Time)
 		out = append(out, cert)
 	}
 	if len(out) == 0 {
-		if _, err := p.Resolve(ctx); err != nil {
-			return nil, err
-		}
-		return p.Certificates(ctx, now)
+		// 鍵の集合は主体の作成で始めるので、公開する証明書がないのは不変条件の違反である。
+		return nil, fmt.Errorf("samltoken: no published federation credential: %w", signingdomain.ErrNoActiveKey)
 	}
 	return out, nil
+}
+
+// Provision は文脈のスコープの XML 連携署名の鍵の集合を始める (REQ-SIGNINGKEYS-016)。
+func (p KeyStoreSignerProvider) Provision(ctx context.Context, now time.Time) error {
+	if p.KeyStore == nil {
+		return fmt.Errorf("samltoken: federation key store is required")
+	}
+	_, err := p.KeyStore.Provision(p.xmlContext(ctx), now)
+	return err
 }

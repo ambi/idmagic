@@ -78,7 +78,7 @@ func newTokenServer(t *testing.T) tokenFixture {
 		CreatedAt:               time.Now().UTC(),
 	})
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

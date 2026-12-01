@@ -32,12 +32,12 @@ func TestKeyStoreRotateAndLookup(t *testing.T) {
 		t.Fatalf("new key store: %v", err)
 	}
 
-	active, err := store.GetActiveKey(ctx, time.Now().UTC())
+	active, err := store.Provision(ctx, time.Now().UTC())
 	if err != nil || active == nil || !active.Active {
 		t.Fatalf("get active key: %v %+v", err, active)
 	}
 	xmlCtx := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning)
-	xmlActive, err := store.GetActiveKey(xmlCtx, time.Now().UTC())
+	xmlActive, err := store.Provision(xmlCtx, time.Now().UTC())
 	if err != nil || xmlActive == nil || len(xmlActive.CertificateDER) == 0 {
 		t.Fatalf("get XML federation active key: %v %+v", err, xmlActive)
 	}

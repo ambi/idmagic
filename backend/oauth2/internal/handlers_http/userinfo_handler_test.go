@@ -575,3 +575,5 @@ func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 		t.Fatalf("wrong ES256 jkt: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func (r *singleTenantRepo) Discard(context.Context, string) error { return nil }

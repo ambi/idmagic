@@ -198,7 +198,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		}
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

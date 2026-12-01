@@ -16,7 +16,7 @@ import (
 func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
 	repo := memory.NewTenantRepository()
 	now := time.Now().UTC()
-	if err := EnsureDefault(context.Background(), repo, now); err != nil {
+	if err := EnsureDefault(context.Background(), repo, &recordingKeys{}, now); err != nil {
 		t.Fatal(err)
 	}
 	tenant, err := repo.FindByID(context.Background(), tenancydomain.DefaultTenantID)
@@ -45,7 +45,7 @@ func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
 
 func TestTenantLifecycle(t *testing.T) {
 	repo := memory.NewTenantRepository()
-	tenant, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	tenant, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestTenantLifecycle(t *testing.T) {
 
 	// realm は Tenant の正規ロケーションを決めるので、既存 realm との衝突は
 	// 作成時に拒否されなければならない。
-	if _, err := Create(context.Background(), repo, "acme", "Acme Duplicate", time.Now().UTC()); !errors.Is(err, ErrTenantConflict) {
+	if _, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme Duplicate", time.Now().UTC()); !errors.Is(err, ErrTenantConflict) {
 		t.Fatalf("duplicate realm err = %v, want ErrTenantConflict", err)
 	}
 }
@@ -81,7 +81,7 @@ func TestTenantLifecycle(t *testing.T) {
 func TestSetEndpointStyle(t *testing.T) {
 	ctx := context.Background()
 	repo := memory.NewTenantRepository()
-	tenant, err := Create(ctx, repo, "acme", "Acme", time.Now().UTC())
+	tenant, err := Create(ctx, repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSetEndpointStyle(t *testing.T) {
 //spec:covers EX-TENANCY-019-01: 管理者が保存したパスワードポリシー上書きを更新後のテナントへ反映する。
 func TestUpdateAppliesDisplayNameAndPolicyOverride(t *testing.T) {
 	repo := memory.NewTenantRepository()
-	created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := memory.NewTenantRepository()
-			created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+			created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -174,7 +174,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-024: the override change time is recorded because expiry is
 func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
 	repo := memory.NewTenantRepository()
-	created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
 
 func TestUpdatePreservesUnsetFields(t *testing.T) {
 	repo := memory.NewTenantRepository()
-	created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestUpdatePreservesUnsetFields(t *testing.T) {
 
 func TestUpdateClearsOverrideWhenAllFieldsZero(t *testing.T) {
 	repo := memory.NewTenantRepository()
-	created, err := Create(context.Background(), repo, "acme", "Acme", time.Now().UTC())
+	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -356,7 +356,7 @@ func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.Mcp
 		return support.ErrResponseWritten
 	}
 	if m.Hosting != nil {
-		if _, err := d.mcpGatewayKey(c.Request().Context(), m.ID); err != nil {
+		if err := d.provisionMcpGatewayKey(c.Request().Context(), m.ID); err != nil {
 			_ = support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The gateway signing key is unavailable.")
 			return support.ErrResponseWritten
 		}

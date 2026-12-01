@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/signingkeys"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -57,21 +60,28 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 各テナントで token 発行相当 (GetActiveKey) を起こし鍵を作る。
-	ctxA := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
-	ctxB := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", "")
-	keyA, err := keyStore.GetActiveKey(ctxA, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
+	// テナントの作成と同じ操作で、各テナントの鍵の集合を作る。
+	publishedKids := func(tenantID string) map[string]bool {
+		t.Helper()
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenantID, time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenantID}, "", "")
+		kids := map[string]bool{}
+		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning} {
+			key, err := keyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
+			if err != nil {
+				t.Fatal(err)
+			}
+			kids[key.Kid] = true
+		}
+		return kids
 	}
-	keyB, err := keyStore.GetActiveKey(ctxB, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
+	ownA, ownB := publishedKids("tenant-a"), publishedKids("tenant-b")
 
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
@@ -80,15 +90,17 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 	})
 
 	kidsA := jwksKids(t, e, "/realms/tenant-a/jwks")
-	if len(kidsA) != 1 || kidsA[keyA.Kid] != true {
-		t.Fatalf("tenant-a jwks must contain only its own kid: %v", kidsA)
-	}
-	if kidsA[keyB.Kid] {
-		t.Fatalf("tenant-a jwks leaked tenant-b kid %s", keyB.Kid)
+	if !maps.Equal(kidsA, ownA) {
+		t.Fatalf("tenant-a jwks = %v, want only its own signing, OIDC, and ID-JAG kids %v", kidsA, ownA)
 	}
 	kidsB := jwksKids(t, e, "/realms/tenant-b/jwks")
-	if kidsB[keyA.Kid] {
-		t.Fatalf("tenant-b jwks leaked tenant-a kid %s", keyA.Kid)
+	if !maps.Equal(kidsB, ownB) {
+		t.Fatalf("tenant-b jwks = %v, want only its own kids %v", kidsB, ownB)
+	}
+	for kid := range ownB {
+		if kidsA[kid] {
+			t.Fatalf("tenant-a jwks leaked tenant-b kid %s", kid)
+		}
 	}
 }
 

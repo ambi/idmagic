@@ -22,6 +22,7 @@ type Querier interface {
 	DecrementTenantUsageUsers(ctx context.Context, arg DecrementTenantUsageUsersParams) error
 	DeleteNotificationTemplate(ctx context.Context, arg DeleteNotificationTemplateParams) (int64, error)
 	DeleteTenantBrandingAssetsByKind(ctx context.Context, arg DeleteTenantBrandingAssetsByKindParams) error
+	DiscardTenant(ctx context.Context, id string) error
 	EnsureTenantUsage(ctx context.Context, tenantID string) error
 	FindAllTenants(ctx context.Context) ([]*Tenant, error)
 	FindNotificationTemplate(ctx context.Context, arg FindNotificationTemplateParams) (*NotificationTemplate, error)

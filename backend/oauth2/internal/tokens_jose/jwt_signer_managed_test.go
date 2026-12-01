@@ -12,7 +12,7 @@ import (
 )
 
 func TestManagedAccessTokenUsesRFC9068ProfileAndExplicitExpiry(t *testing.T) {
-	ks, err := signingkeys.NewInMemoryKeyStore()
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

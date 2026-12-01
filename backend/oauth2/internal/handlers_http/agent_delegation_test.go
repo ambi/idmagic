@@ -104,7 +104,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		ID: "rs-orders", Resource: delegationResource, Name: "Orders API", TenantID: tenancydomain.DefaultTenantID,
 		Scopes: []string{"read", "write"}, State: oauthdomain.McpResourceServerActive,
 	})
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

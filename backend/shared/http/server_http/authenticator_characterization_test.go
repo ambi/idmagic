@@ -141,7 +141,7 @@ func newAuthCharacterization(t *testing.T) *authCharacterization {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

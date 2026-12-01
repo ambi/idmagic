@@ -20,14 +20,14 @@ func TestManagedMcpKeysAreIsolatedByTenantAndRegistration(t *testing.T) {
 	seen := map[string]bool{}
 	for _, tenant := range []string{"one", "two"} {
 		base := tenantports.WithTenantID(context.Background(), tenant)
-		signing, err := store.GetActiveKey(base, time.Now().UTC())
+		signing, err := store.Provision(base, time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
 		}
 		seen[signing.Kid] = true
 		for _, scope := range []string{"first", "second"} {
 			ctx := signingports.WithKeyScope(signingports.WithKeyUsage(base, signingdomain.KeyUsageMcpGatewayDPoP), scope)
-			key, err := store.GetActiveKey(ctx, time.Now().UTC())
+			key, err := store.Provision(ctx, time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
 			}

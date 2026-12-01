@@ -78,7 +78,7 @@ func TestSeedUsesTenantInitialPasswordPolicy(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
 	deps := newSeedRefusalDeps(t)
-	if err := deps.Tenancy.EnsureDefault(t.Context(), time.Now().UTC()); err != nil {
+	if err := deps.Tenancy.EnsureDefault(t.Context(), deps.SigningKeys, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	tenant, err := deps.Tenancy.TenantRepo.FindByID(t.Context(), tenancydomain.DefaultTenantID)

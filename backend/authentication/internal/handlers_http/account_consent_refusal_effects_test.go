@@ -70,7 +70,7 @@ func newConsentRefusalFixture(t *testing.T) *consentRefusalFixture {
 	// 本物の署名器を使う。トークンのテナント束縛は iss の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
 	// 消えてしまう。
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
 	if err != nil {
 		t.Fatal(err)
 	}

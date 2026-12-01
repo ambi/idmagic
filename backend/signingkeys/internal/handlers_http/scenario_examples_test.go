@@ -424,6 +424,11 @@ func TestRotationWithXmlFederationUsageRotatesOnlyTheXmlKey(t *testing.T) {
 func TestAdminCanReadAndCancelPreparedXMLProfileKey(t *testing.T) {
 	s := newExampleStack(t)
 	admin := signedInAdmin(t, s)
+	// プロファイルの作成と同じく、プロファイルのスコープの鍵の集合を先に始める。
+	profileKeys := signingports.WithKeyScope(signingports.WithKeyUsage(s.RealmContext(t, realm), signingdomain.KeyUsageXMLFederationSigning), "profile")
+	if _, err := s.KeyStore.Provision(profileKeys, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	prepared := decodeRotation(t, admin.post(t, rotatePath, `{"usage":"xml_federation_signing","scope_id":"profile","action":"prepare"}`))
 	const query = "?usage=xml_federation_signing&scope_id=profile"
 	get := func(path string) *httptest.ResponseRecorder {
@@ -603,5 +608,27 @@ func TestAdminKeyEnumsUseLowerSnakeCase(t *testing.T) {
 	}
 	if key := activeKid(t, s, realm, signingdomain.KeyUsageSigning); key != rotation.Next.Kid {
 		t.Fatalf("legacy usage changed active kid to %s", key)
+	}
+}
+
+// 鍵の集合は主体の作成で始めるので、主体のないスコープのローテーションは集合を作らずに拒否する。
+// 拒否だけを見ると、集合を作ってから失敗する実装を見分けられないので、拒否の後に鍵がないことも読む。
+//
+//spec:covers REQ-SIGNINGKEYS-001: Active の鍵を持たない用途とスコープの組のローテーションは 404 key_not_found で拒否し、鍵を作らないこと。
+func TestRotationOfUnprovisionedKeySetIsRejected(t *testing.T) {
+	s := newExampleStack(t)
+	admin := signedInAdmin(t, s)
+
+	refused := admin.post(t, rotatePath, `{"usage":"xml_federation_signing","scope_id":"no-such-profile","action":"rotate"}`)
+	if refused.Code != http.StatusNotFound || !strings.Contains(refused.Body.String(), "key_not_found") {
+		t.Fatalf("rotation of an unprovisioned set status=%d body=%s, want 404 key_not_found", refused.Code, refused.Body.String())
+	}
+	unprovisioned := signingports.WithKeyScope(signingports.WithKeyUsage(s.RealmContext(t, realm), signingdomain.KeyUsageXMLFederationSigning), "no-such-profile")
+	if keys, err := s.KeyStore.GetAllKeys(unprovisioned); err != nil || len(keys) != 0 {
+		t.Fatalf("keys after the refused rotation = %d err=%v, want none", len(keys), err)
+	}
+	// 対照: テナントの作成で作った集合は同じ要求で回る。
+	if accepted := admin.post(t, rotatePath, `{"usage":"signing","action":"rotate"}`); accepted.Code != http.StatusOK {
+		t.Fatalf("rotation of the tenant's set status=%d body=%s, want 200", accepted.Code, accepted.Body.String())
 	}
 }

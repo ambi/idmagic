@@ -7,7 +7,12 @@ import (
 	"time"
 )
 
-var ErrActiveSigningKeyCannotBeDisabled = errors.New("active signing key cannot be disabled")
+var (
+	ErrActiveSigningKeyCannotBeDisabled = errors.New("active signing key cannot be disabled")
+	// ErrNoActiveKey は、鍵の集合を作っていない組で鍵を求めたことを表す。鍵の集合は主体の作成で
+	// 作るので、主体のある組でこれが返るのは不変条件の違反である (REQ-SIGNINGKEYS-016)。
+	ErrNoActiveKey = errors.New("signing key set has no active key")
+)
 
 type SignatureAlgorithm string
 
@@ -46,6 +51,10 @@ const (
 func (u KeyUsage) Valid() bool {
 	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP || u == KeyUsageOIDCSigning
 }
+
+// TenantKeyUsages は、テナントがデフォルトのスコープに持つ鍵の集合の用途である。
+// テナントの作成で、すべての集合の鍵を作る (REQ-SIGNINGKEYS-016)。
+var TenantKeyUsages = []KeyUsage{KeyUsageSigning, KeyUsageOIDCSigning, KeyUsageIdJagSigning, KeyUsageXMLFederationSigning}
 
 // AlgorithmFor は用途の鍵が宣言する署名方式を返す。
 func AlgorithmFor(usage KeyUsage) SignatureAlgorithm {

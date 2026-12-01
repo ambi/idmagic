@@ -18,6 +18,7 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/signinpolicy"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -76,7 +77,7 @@ func TestConditionalAdminResources(t *testing.T) {
 				})
 			}
 			now := time.Now().UTC().Truncate(time.Microsecond)
-			if err := tenants.EnsureDefault(t.Context(), now); err != nil {
+			if err := tenants.EnsureDefault(t.Context(), signingkeys.NewMemoryModule(), now); err != nil {
 				t.Fatal(err)
 			}
 			const actorID = "00000000-0000-4000-8000-000000000605"

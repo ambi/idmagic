@@ -396,7 +396,7 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 		tb.Fatal(err)
 	}
 	tb.Cleanup(deps.Close)
-	if err := deps.Tenancy.EnsureDefault(context.Background(), time.Now().UTC()); err != nil {
+	if err := deps.Tenancy.EnsureDefault(context.Background(), deps.SigningKeys, time.Now().UTC()); err != nil {
 		tb.Fatal(err)
 	}
 	tenant, err := deps.Tenancy.TenantRepo.FindByRealm(context.Background(), "default")

@@ -462,7 +462,13 @@ model CreateSamlIdentityProviderProfileError403 {
   @body body: CreateSamlIdentityProviderProfileError403Body;
 }
 
-@doc("テナントの管理者が、追加の共有または専用の SAML IdP プロファイルを作成する。デフォルトのプロファイルはこの方法では作成できない。")
+model CreateSamlIdentityProviderProfileError503 {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.KeyStoreUnavailableError;
+}
+
+@doc("テナントの管理者が、追加の共有または専用の SAML IdP プロファイルを作成する。デフォルトのプロファイルはこの方法では作成できない。プロファイルの署名鍵を作ってから保存し、鍵の提供元が鍵を作れなければ 503 key_store_unavailable で拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["saml:write"])
 @TypeSpec.OpenAPI.operationId("CreateSamlIdentityProviderProfile")
 @route("/api/admin/v1/saml/idp-profiles")
@@ -470,7 +476,7 @@ model CreateSamlIdentityProviderProfileError403 {
 op CreateSamlIdentityProviderProfile(
   ...IdMagic.Contract.IdempotencyHeaders,
   @body body: IdMagic.Contract.SamlIdentityProviderProfileRequest
-): CreateSamlIdentityProviderProfileSuccess_201 | CreateSamlIdentityProviderProfileError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateSamlIdentityProviderProfileError403 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): CreateSamlIdentityProviderProfileSuccess_201 | CreateSamlIdentityProviderProfileError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateSamlIdentityProviderProfileError403 | CreateSamlIdentityProviderProfileError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
 
 model ListSamlIdentityProviderProfilesHttpResponse {
   profiles: IdMagic.Contract.SamlIdentityProviderProfileAdminResponse[];

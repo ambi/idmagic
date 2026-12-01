@@ -268,6 +268,9 @@ func SignerScope(ctx context.Context) (scopeID string, ok bool) {
 
 // SignerProvider は、要求の文脈に合う署名器と、メタデータに載せる署名証明書を解決する。
 type SignerProvider interface {
+	// Provision は、文脈のスコープの署名の資格情報がなければ作る。資格情報を使う主体
+	// （SAML の IdP プロファイルなど）の作成だけが呼び、Resolve と Certificates は作らない。
+	Provision(ctx context.Context, now time.Time) error
 	Resolve(ctx context.Context) (*Signer, error)
 	Certificates(ctx context.Context, now time.Time) ([]*x509.Certificate, error)
 	PreparedCertificate(ctx context.Context) (*x509.Certificate, error)
@@ -279,6 +282,9 @@ type Signer struct {
 	cert *x509.Certificate
 	key  crypto.Signer
 }
+
+// 静的な署名器は資格情報を作らない。作成済みの一つの資格情報だけを持つ。
+func (s *Signer) Provision(context.Context, time.Time) error { return nil }
 
 // 静的な署名器はローテーションを提供しない。
 func (s *Signer) PreparedCertificate(context.Context) (*x509.Certificate, error) {

@@ -153,7 +153,7 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

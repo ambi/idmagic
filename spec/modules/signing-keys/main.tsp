@@ -137,14 +137,14 @@ model RotateTenantSigningKeyError503 {
   @body body: RotateTenantSigningKeyError503Body;
 }
 
-@doc("action で即時のローテーション、XML 鍵の準備、確認付きの切り替えを選ぶ。共有 XML 鍵では即時切り替えを拒否し、省略時は prepare を選ぶ。準備では旧鍵を有効に保ち、確認付きの切り替えで旧鍵の 7 日の猶予を開始する。準備済みでない kid と確認のない activate は 400 invalid_request で拒否する。")
+@doc("action で即時のローテーション、XML 鍵の準備、確認付きの切り替えを選ぶ。共有 XML 鍵では即時切り替えを拒否し、省略時は prepare を選ぶ。準備では旧鍵を有効に保ち、確認付きの切り替えで旧鍵の 7 日の猶予を開始する。準備済みでない kid と確認のない activate は 400 invalid_request で拒否する。Active の鍵を持たない用途とスコープの組は 404 key_not_found で拒否し、鍵を作らない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["signing-keys:write"])
 @TypeSpec.OpenAPI.operationId("RotateTenantSigningKey")
 @route("/api/admin/v1/keys/rotate")
 @post
 op RotateTenantSigningKey(
   @body body?: IdMagic.Contract.AdminRotateKeyRequest
-): RotateTenantSigningKeySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RotateTenantSigningKeyError400 | RotateTenantSigningKeyError403 | RotateTenantSigningKeyError503;
+): RotateTenantSigningKeySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RotateTenantSigningKeyError400 | RotateTenantSigningKeyError403 | GetAdminKeyError404 | RotateTenantSigningKeyError503;
 
 model DisableTenantKeySuccess_200 {
   @statusCode statusCode: 200;

@@ -42,7 +42,11 @@ func timeToPg(t *time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 
-func (s *KeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+func (s *KeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+	return s.rotateForTenant(ctx, tenantports.TenantID(ctx), now, 7*24*time.Hour, nil, true)
+}
+
+func (s *KeyStore) GetActiveKey(ctx context.Context, _ time.Time) (*signingdomain.SigningKey, error) {
 	tenantID := tenantports.TenantID(ctx)
 	usage := signingports.KeyUsage(ctx)
 	scopeID := signingports.KeyScope(ctx)
@@ -53,7 +57,7 @@ func (s *KeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signingdom
 		ScopeID:  scopeID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.rotateForTenant(ctx, tenantID, now, 7*24*time.Hour, nil, true)
+		return nil, signingdomain.ErrNoActiveKey
 	}
 	if err != nil {
 		return nil, err
@@ -382,6 +386,10 @@ func (s *KeyStore) rotateForTenant(ctx context.Context, tenantID string, now tim
 	active := signingdomain.ActiveKey(keys)
 	if initialize && active != nil {
 		return active, nil
+	}
+	if !initialize && active == nil {
+		// ローテーションは作成済みの集合だけを変え、集合を始めない。
+		return nil, signingdomain.ErrNoActiveKey
 	}
 	if active != nil && (signingdomain.RequiresPrepublication(usage, scopeID) || signingdomain.PreparedKey(keys) != nil) {
 		return nil, signingdomain.ErrPrepublicationRequired

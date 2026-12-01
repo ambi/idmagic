@@ -20,7 +20,7 @@ import (
 //spec:covers REQ-SIGNINGKEYS-006: 共有 XML 鍵の準備は署名鍵を変えず、全連携先への登録を確認した切り替えでだけ新しい署名を使うこと。
 //spec:covers REQ-WSFEDERATION-001: 有効と準備済みの証明書を SigningCertificate と NextSigningCertificate に分けて返すこと。
 func TestEntraRotationPublishesBeforeSwitchingTheSignature(t *testing.T) {
-	store, err := signingkeys.NewInMemoryKeyStore()
+	store, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

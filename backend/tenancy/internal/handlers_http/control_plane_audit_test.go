@@ -21,6 +21,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/tenancydeps"
+	"github.com/ambi/idmagic/backend/signingkeys"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -102,6 +103,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: tenancydeps.TestNotificationActors(userRepo),
 		QuotaRepo:             memory.NewQuotaRepository(),
+		KeyProvisioner:        signingkeys.NewMemoryModule(),
 	}
 	if opts.failQuotaSave {
 		deps.QuotaRepo = quotaSaveFailingRepository{QuotaRepository: memory.NewQuotaRepository()}

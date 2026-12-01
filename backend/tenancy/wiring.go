@@ -51,9 +51,9 @@ func QuotaRepositoryInTx(tx pgx.Tx) tenantports.QuotaRepository {
 	return db_postgres.QuotaRepositoryInTx(tx)
 }
 
-// EnsureDefault は default テナントがなければ作る。
-func (m Module) EnsureDefault(ctx context.Context, now time.Time) error {
-	return tenancyusecases.EnsureDefault(ctx, m.TenantRepo, now)
+// EnsureDefault は default テナントがなければ作り、欠けた署名鍵の集合を keys で作る。
+func (m Module) EnsureDefault(ctx context.Context, keys tenantports.TenantKeyProvisioner, now time.Time) error {
+	return tenancyusecases.EnsureDefault(ctx, m.TenantRepo, keys, now)
 }
 
 // HTTPMiddleware は公開経路の組み立てにテナントの解決器を渡す。
@@ -86,6 +86,8 @@ type RouteDeps struct {
 	TestNotificationActor tenantports.TestNotificationActorReader
 	// FederationSigner は要求テナントの有効な公開 XML 資格情報を解決する。
 	FederationSigner tenancyhttp.FederationSigner
+	// KeyProvisioner はテナントの作成で署名鍵の集合を始める。組み立て地点が SigningKeys を結ぶ。
+	KeyProvisioner tenantports.TenantKeyProvisioner
 }
 
 // RegisterControlPlaneRoutes は、テナントを横断する制御面の経路を登録する。
@@ -110,5 +112,6 @@ func (m Module) httpDeps(d RouteDeps) tenancyhttp.Deps {
 		TestNotificationActor:    d.TestNotificationActor,
 		QuotaRepo:                m.QuotaRepo,
 		FederationSigner:         d.FederationSigner,
+		KeyProvisioner:           d.KeyProvisioner,
 	}
 }

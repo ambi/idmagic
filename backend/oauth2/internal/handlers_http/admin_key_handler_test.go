@@ -47,7 +47,7 @@ func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signin
 	if actor != nil {
 		_ = userRepo.Save(context.Background(), actor)
 	}
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore("acme")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,9 +137,7 @@ func TestAdminKeysListReturnsAllKeys(t *testing.T) {
 	// acme テナントの鍵を 2 本作り JWKS 上に active+verifying を作る。
 	// KeyStore は tenant-aware なので acme の ctx で回転する。
 	acmeCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
-	if _, err := keyStore.Rotate(acmeCtx, time.Now().UTC(), 7*24*time.Hour); err != nil {
-		t.Fatal(err)
-	}
+	// テナントの作成で作った鍵を 1 回回し、active と verifying の 2 本にする。
 	if _, err := keyStore.Rotate(acmeCtx, time.Now().UTC(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}

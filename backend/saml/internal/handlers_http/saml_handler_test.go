@@ -37,6 +37,7 @@ import (
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
 
 	"github.com/beevik/etree"
 	"github.com/labstack/echo/v5"
@@ -107,6 +108,13 @@ func newServer(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Ech
 
 func newServerWithRepository(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository) {
 	t.Helper()
+	e, captured, spRepo, _ := newServerWithKeys(t, authn)
+	return e, captured, spRepo
+}
+
+// newServerWithKeys は newServerWithRepository と同じ組み立てで、プロファイルの鍵を作るための鍵ストアも返す。
+func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository, signingports.KeyStore) {
+	t.Helper()
 
 	captured := &[]spec.DomainEvent{}
 
@@ -125,7 +133,7 @@ func newServerWithRepository(t *testing.T, authn *authdomain.AuthenticationConte
 
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +148,7 @@ func newServerWithRepository(t *testing.T, authn *authdomain.AuthenticationConte
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver:    stubResolver{ctx: authn},
 	})
-	return e, captured, spRepo
+	return e, captured, spRepo, keyStore
 }
 
 func hasEvent(events []spec.DomainEvent, eventType string) bool {
@@ -556,14 +564,12 @@ func TestSamlSigningCertificateDownloadMatchesMetadata(t *testing.T) {
 }
 
 func TestSamlIDPProfilePublishesIsolatedMetadataAndRejectsCrossProfileRequest(t *testing.T) {
-	e, _, repo := newServerWithRepository(t, nil)
+	e, _, repo, keys := newServerWithKeys(t, nil)
 	profile := &samldomain.SamlIdentityProviderProfile{
 		TenantID: tenancydomain.DefaultTenantID, ProfileID: "partner-a",
 		Name: "Partner A", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 	}
-	if err := repo.SaveIDPProfile(context.Background(), profile); err != nil {
-		t.Fatal(err)
-	}
+	saveProvisionedProfile(t, repo, keys, profile)
 
 	defaultMetadata := get(e, "/saml/metadata")
 	profileMetadata := get(e, "/saml/idp/partner-a/metadata")
@@ -615,6 +621,16 @@ func newAdminServer(t *testing.T) *echo.Echo {
 // newAdminServerWith は、テストが SP を直接置いた保存先で管理 API を組み立てる。
 func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderRepository) *echo.Echo {
 	t.Helper()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newAdminServerWithKeys(t, spRepo, keyStore)
+}
+
+// newAdminServerWithKeys は、プロファイルの作成が鍵を作る鍵ストアを指定して管理 API を組み立てる。
+func newAdminServerWithKeys(t *testing.T, spRepo samlports.SamlServiceProviderRepository, keyStore signingports.KeyStore) *echo.Echo {
+	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{
 		ID:                "admin-1",
@@ -622,10 +638,6 @@ func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderReposi
 		PreferredUsername: "admin@example.com",
 		Roles:             []string{"admin"},
 	})
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer:   "https://idp.example",

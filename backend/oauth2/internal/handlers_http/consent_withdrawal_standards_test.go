@@ -92,7 +92,7 @@ func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 
 	// 本物の署名器を使う。撤回の入口はアクセストークンの検証を通るので、偽の
 	// イントロスペクターに差し替えると入口ごと消える。
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

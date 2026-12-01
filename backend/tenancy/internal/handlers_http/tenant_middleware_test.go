@@ -333,3 +333,10 @@ func (erroringTenantRepo) FindAll(context.Context) ([]*tenancydomain.Tenant, err
 func (erroringTenantRepo) Save(context.Context, *tenancydomain.Tenant) error {
 	return errors.New("boom")
 }
+
+func (r tenantsByID) Discard(_ context.Context, id string) error {
+	delete(r, id)
+	return nil
+}
+
+func (erroringTenantRepo) Discard(context.Context, string) error { return errors.New("boom") }

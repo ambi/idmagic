@@ -182,7 +182,7 @@ func newEntraVerificationServer(t *testing.T) (entraServer, entraKeys) {
 // newEntraVerificationServerWith は、XML 署名鍵を持つ鍵ストアの署名器で、users を保存したサーバーを返す。
 func newEntraVerificationServerWith(t *testing.T, configure func(*httpadapter.Deps), users ...entraUser) (entraServer, entraKeys) {
 	t.Helper()
-	store, err := signingkeys.NewInMemoryKeyStore()
+	store, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

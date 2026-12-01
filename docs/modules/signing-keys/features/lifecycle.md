@@ -12,8 +12,17 @@
 
 ## モデル
 
-鍵は、使うテナント、用途、スコープが確定した時点で作る。
-デフォルトテナントだけに初期の鍵を事前に作ることはしない。
+鍵の集合（テナント、用途、スコープの組）は、それを使う主体と同時に作り、主体が存在する間は必ず `Active` の鍵を一つ持つ。
+JWKS、メタデータ、署名の入口は鍵を作らない。
+RP と SP は公開鍵か証明書を最初の署名より前に取得して保持するので、最初の署名で鍵を作ると、保持した鍵の集合でその署名を検証できない。
+
+| 主体 | 鍵を作る時点 | 用途とスコープ |
+| --- | --- | --- |
+| テナント | System 管理者によるテナントの作成と、IdP の起動時の default テナントの確認 | `signing`、`oidc_signing`、`id_jag_signing`、`xml_federation_signing` の `default` |
+| SAML の追加の IdP プロファイル | 管理者によるプロファイルの作成 | `xml_federation_signing` のプロファイル ID |
+| マネージド型 Gateway の資源登録 | 管理者によるマネージド型の登録 | `mcp_gateway_dpop` の資源登録 ID |
+
+SAML の `default` のプロファイルと WS-Federation は、テナントの `xml_federation_signing` の `default` を使う。
 
 ローテーションは、古い有効な鍵を同じ処理の中で検証用に降格させ、重複期間を設ける。
 JWKS の利用者と RP は、ローテーションの直前に発行されたメッセージも検証できる。
@@ -76,17 +85,29 @@ SAML 専用プロファイルのスコープでは、即時のローテーショ
 
 ## 操作
 
+### 主体の作成による鍵の作成
+
+#### REQ-SIGNINGKEYS-016 鍵は、それを使う主体と同時に作り、最初の署名より前から公開する
+
+- System 管理者がテナントを作成したとき、SigningKeys は、作成の応答を返す前に、そのテナントの `signing`、`oidc_signing`、`id_jag_signing`、`xml_federation_signing` の `default` のスコープの `Active` の鍵を作る。
+- IdP が起動したとき、SigningKeys は、default テナントの同じ四つの用途の `default` のスコープのうち、`Active` の鍵がないものの鍵を作る。
+- 管理者が SAML の追加の IdP プロファイルを作成したとき、SigningKeys は、プロファイルを保存する前に、`xml_federation_signing` のそのプロファイルのスコープの `Active` の鍵を作る。
+- 管理者がマネージド型の接続先を登録したとき、SigningKeys は、登録を保存する前に、`mcp_gateway_dpop` のその登録のスコープの `Active` の鍵を作る。
+- クライアントが JWKS、SAML のメタデータ、署名証明書を取得したとき、SigningKeys は、鍵を作らずに作成済みの鍵だけを返す。
+- `Active` の鍵がない用途とスコープの組で署名を要求された場合、SigningKeys は、鍵を作らずに署名を失敗させる。
+- **例**：EX-SIGNINGKEYS-016-01
+
 ### 管理者による署名鍵のローテーション
 
 #### REQ-SIGNINGKEYS-001 署名鍵をローテーションしても以前の kid は JWKS に残る
 
-- テナント、用途、スコープの組に有効な鍵がない間、その組の鍵で初めて署名するとき、SigningKeys は、その組の `Active` の鍵を作る。
 - 事前公開を要求しない鍵の集合では、管理者が署名鍵をローテーションしたとき、SigningKeys は、指定した用途（省略時は `signing`、または `xml_federation_signing`）の新しい鍵を `Active` にし、それまでの `Active` の鍵を同じ処理の中で `Verifying` にして `expires_at` を重複期間（7 日）の後にし、200 と新旧の鍵を返し、`SigningKeyRotated` を発行する。
 - 管理者が XML 鍵の準備または確認付きの切り替えを要求したとき、SigningKeys は、[事前公開の規則](separation.md#req-signingkeys-006-xml-フェデレーション鍵のローテーション中も既存の信頼関係を検証できる)に従い、200 と新旧の鍵を返す。
 - クライアントが JWKS を取得したとき、SigningKeys は、`Active` の鍵と、`expires_at` を過ぎていない `Verifying` の鍵の公開鍵を返し、`Retired` と `Archived` の鍵を返さない。
 - 管理者が署名鍵を一覧または取得したとき、SigningKeys は、`kid`、状態、有効期間、証明書、フィンガープリントを返し、秘密鍵の素材を返さない。
 - `signing` と `xml_federation_signing` 以外の用途のローテーションを要求された場合、SigningKeys は、400 と `invalid_request` で拒否し、鍵を変えない。
 - 存在しない `kid` の取得を要求された場合、SigningKeys は、404 と `key_not_found` で拒否する。
+- `Active` の鍵を持たない用途とスコープの組のローテーションを要求された場合、SigningKeys は、404 と `key_not_found` で拒否し、鍵を作らない。
 - 鍵の保管先を構成していない場合、SigningKeys は、ローテーションと無効化を 503 と `key_store_unavailable` で拒否する。
 - **例**：EX-SIGNINGKEYS-001-01
 

@@ -23,7 +23,27 @@ var (
 	// ErrUnsupportedDefaultLocale はカタログが同梱翻訳を持たない locale の指定。
 	// 通知が空の本文で届くより先に、保存時点で拒否する。
 	ErrUnsupportedDefaultLocale = errors.New("tenant default locale has no bundled translation")
+	// ErrTenantKeysUnavailable は、鍵の提供元がテナントの署名鍵を作れなかったことを表す。
+	ErrTenantKeysUnavailable = errors.New("tenant signing keys are unavailable")
+
+	errTenantKeyProvisionerMissing = errors.New("tenant key provisioner is not configured")
 )
+
+// provisionSavedTenant は保存したテナントの署名鍵の集合を始める。鍵は tenants を参照するので、
+// テナントの行の後に作る。作れなければテナントを取り消し、鍵のないテナントを残さない (REQ-SIGNINGKEYS-016)。
+func provisionSavedTenant(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, tenantID string, now time.Time) error {
+	err := errTenantKeyProvisionerMissing
+	if keys != nil {
+		err = keys.ProvisionTenantKeys(ctx, tenantID, now)
+	}
+	if err == nil {
+		return nil
+	}
+	if discardErr := repo.Discard(ctx, tenantID); discardErr != nil {
+		return errors.Join(ErrTenantKeysUnavailable, err, discardErr)
+	}
+	return errors.Join(ErrTenantKeysUnavailable, err)
+}
 
 // UpdateInput はテナント設定の部分更新を表す。nil のフィールドは現状維持。
 // PasswordPolicyOverride にゼロ値を渡すと override を解除する (global default 継承)。
@@ -64,24 +84,36 @@ const (
 	PasswordMaxAgeDaysCeiling = 3650
 )
 
-func EnsureDefault(ctx context.Context, repo tenantports.TenantRepository, now time.Time) error {
+// EnsureDefault は default テナントがなければ作り、欠けた署名鍵の集合を作る。
+// 既存の default テナントは変えず、鍵の集合だけを補う (REQ-TENANCY-003、REQ-SIGNINGKEYS-016)。
+func EnsureDefault(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, now time.Time) error {
 	tenant, err := repo.FindByID(ctx, tenancydomain.DefaultTenantID)
 	if err != nil {
 		return err
 	}
+	now = normalizeNow(now)
 	if tenant != nil {
+		if keys == nil {
+			return errors.Join(ErrTenantKeysUnavailable, errTenantKeyProvisionerMissing)
+		}
+		if err := keys.ProvisionTenantKeys(ctx, tenant.ID, now); err != nil {
+			return errors.Join(ErrTenantKeysUnavailable, err)
+		}
 		return nil
 	}
-	now = normalizeNow(now)
-	return repo.Save(ctx, &tenancydomain.Tenant{
+	if err := repo.Save(ctx, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		return err
+	}
+	return provisionSavedTenant(ctx, repo, keys, tenancydomain.DefaultTenantID, now)
 }
 
 // Create は admin が指定した realm (URL slug) で新規テナントを作成する。不変 UUID キー
-// (id) はサーバが採番する。realm の重複は ErrTenantConflict。
-func Create(ctx context.Context, repo tenantports.TenantRepository, realm, displayName string, now time.Time) (*tenancydomain.Tenant, error) {
+// (id) はサーバが採番する。realm の重複は ErrTenantConflict。テナントの署名鍵を作れなければ
+// テナントを残さず ErrTenantKeysUnavailable を返す。
+func Create(ctx context.Context, repo tenantports.TenantRepository, keys tenantports.TenantKeyProvisioner, realm, displayName string, now time.Time) (*tenancydomain.Tenant, error) {
 	displayName = strings.TrimSpace(displayName)
 	if displayName == "" {
 		return nil, ErrDisplayNameEmpty
@@ -111,6 +143,9 @@ func Create(ctx context.Context, repo tenantports.TenantRepository, realm, displ
 		return nil, ErrTenantConflict
 	}
 	if err := repo.Save(ctx, tenant); err != nil {
+		return nil, err
+	}
+	if err := provisionSavedTenant(ctx, repo, keys, tenant.ID, tenant.CreatedAt); err != nil {
 		return nil, err
 	}
 	return tenant, nil

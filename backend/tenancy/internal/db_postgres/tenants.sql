@@ -20,3 +20,6 @@ password_policy_updated_at=EXCLUDED.password_policy_updated_at,
 max_delegation_depth=EXCLUDED.max_delegation_depth,
 trusted_device_max_age_seconds=EXCLUDED.trusted_device_max_age_seconds,
 updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at;
+
+-- name: DiscardTenant :exec
+DELETE FROM tenants WHERE id = $1;

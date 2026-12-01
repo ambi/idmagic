@@ -798,3 +798,5 @@ func TestAdminAuditEventsExportSetsAttachment(t *testing.T) {
 		t.Fatalf("export must return 1 event, got %d", len(body.Events))
 	}
 }
+
+func (r *singleTenantRepo) Discard(context.Context, string) error { return nil }
