@@ -27,7 +27,14 @@ func NewRemote(endpoint string) *Remote {
 }
 
 func (r *Remote) Authorize(ctx context.Context, input spec.AuthZRequest) (spec.AuthZResponse, error) {
-	body, err := json.Marshal(input)
+	body, err := json.Marshal(evaluationRequest{
+		Subject: input.Subject,
+		Action:  evaluationAction{Name: input.Action},
+		Resource: evaluationResource{
+			Type: input.Resource.Type, ID: input.Resource.ID, Properties: input.Resource.Properties,
+		},
+		Context: input.Context,
+	})
 	if err != nil {
 		return spec.AuthZResponse{}, err
 	}
@@ -46,22 +53,34 @@ func (r *Remote) Authorize(ctx context.Context, input spec.AuthZRequest) (spec.A
 		return spec.AuthZResponse{}, fmt.Errorf("authzen response %d: %s", resp.StatusCode, strings.TrimSpace(string(message)))
 	}
 	var wire struct {
-		Decision bool     `json:"decision"`
-		Permit   *bool    `json:"permit"`
-		Reasons  []string `json:"reasons"`
+		Decision *bool `json:"decision"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&wire); err != nil {
 		return spec.AuthZResponse{}, fmt.Errorf("authzen decode: %w", err)
 	}
-	permit := wire.Decision
-	if wire.Permit != nil {
-		permit = *wire.Permit
+	if wire.Decision == nil {
+		return spec.AuthZResponse{}, errors.New("authzen response missing boolean decision")
 	}
-	if !permit && len(wire.Reasons) == 0 {
-		wire.Reasons = []string{"remote_policy_denied"}
+	if !*wire.Decision {
+		return spec.AuthZResponse{Reasons: []string{"remote_policy_denied"}}, nil
 	}
-	if permit && len(wire.Reasons) > 0 {
-		return spec.AuthZResponse{}, errors.New("authzen returned permit with denial reasons")
-	}
-	return spec.AuthZResponse{Permit: permit, Reasons: wire.Reasons}, nil
+	return spec.AuthZResponse{Permit: true}, nil
+}
+
+// 外部の表現はここに閉じ、ローカル評価器と共有するポートへ持ち込まない。
+type evaluationRequest struct {
+	Subject  spec.AuthZSubject  `json:"subject"`
+	Action   evaluationAction   `json:"action"`
+	Resource evaluationResource `json:"resource"`
+	Context  spec.AuthZContext  `json:"context,omitzero"`
+}
+
+type evaluationAction struct {
+	Name string `json:"name"`
+}
+
+type evaluationResource struct {
+	Type       string                  `json:"type"`
+	ID         string                  `json:"id"`
+	Properties spec.AuthZResourceProps `json:"properties,omitzero"`
 }

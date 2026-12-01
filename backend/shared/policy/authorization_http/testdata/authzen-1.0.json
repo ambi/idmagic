@@ -1,0 +1,54 @@
+{
+  "counterpart": "OpenID AuthZEN Authorization API",
+  "counterpart_version": "1.0 Final (2026-01-11)",
+  "retrieved_at": "2026-12-02",
+  "method": "https://openid.net/specs/authorization-api-1_0.html の §10.1.4 図28、図29と §5.5.2.1 図11を転記。接続先の製品が指定されていないため標準の例を記録する。HTTP の任意の Authorization と X-Request-ID は対象外。図28の任意の context.time は内部ポートが持たないため再生時に要求の比較から省く。特定製品の認証方式や拡張は保証しない。",
+  "exchanges": [
+    {
+      "name": "allow",
+      "source": "https://openid.net/specs/authorization-api-1_0.html#section-10.1.4 図28の要求本文と Content-Type、図29の応答本文と Content-Type。図29の状態行 HTTP/1.1 OK は §10.1.2 の成功状態200として記録。",
+      "request": {
+        "method": "POST",
+        "path": "/access/v1/evaluation",
+        "headers": {"Content-Type": "application/json"},
+        "body": {
+          "subject": {"type": "user", "id": "alice@example.com"},
+          "resource": {"type": "todo", "id": "1"},
+          "action": {"name": "can_read"},
+          "context": {"time": "1985-10-26T01:22-07:00"}
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": {"decision": true}
+      }
+    },
+    {
+      "name": "deny-with-context",
+      "source": "要求は https://openid.net/specs/authorization-api-1_0.html#section-10.1.4 図28、応答本文は §5.5.2.1 図11。応答状態と Content-Type は §10.1.2 の拒否も200のJSONで返す規定に従い組み合わせた。",
+      "request": {
+        "method": "POST",
+        "path": "/access/v1/evaluation",
+        "headers": {"Content-Type": "application/json"},
+        "body": {
+          "subject": {"type": "user", "id": "alice@example.com"},
+          "resource": {"type": "todo", "id": "1"},
+          "action": {"name": "can_read"},
+          "context": {"time": "1985-10-26T01:22-07:00"}
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": {
+          "decision": false,
+          "context": {
+            "reason_admin": {"403": "Request failed policy C076E82F"},
+            "reason_user": {"403": "Insufficient privileges. Contact your administrator"}
+          }
+        }
+      }
+    }
+  ]
+}
