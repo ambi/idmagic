@@ -20,7 +20,7 @@ spec_impact: { kind: none, reason: "既存の利用経路の検査を、定期 C
 
 共有契約では捕まえられない故障が残る。
 
-- PostgreSQL の構成で、どのアダプターを結ぶか、必須の依存を渡すかといった組み立ての誤り。2026-12-03 に適合試験のスタックを PostgreSQL へ移したとき、メモリの構成では worker が配線されていなかった（[wi-34884](wi-34884-run-back-channel-logout-in-conformance-stack.md)）。
+- PostgreSQL の構成で、どのアダプターを結ぶか、必須の依存を渡すかといった組み立ての誤り。2026-12-03 に適合試験のスタックを PostgreSQL へ移したとき、メモリの構成では worker が配線されていなかった（[wi-34884](../done/wi-34884-run-back-channel-logout-in-conformance-stack.md)）。
 - ポートの約束に書かれていない、ユースケースが暗黙に頼る前提。
 - 複数のモジュールにまたがる作用の組み合わせ。
 

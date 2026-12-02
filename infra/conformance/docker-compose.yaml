@@ -2,6 +2,7 @@
 # mise run test-conformance が使い捨てで起動し、終わると破棄する。
 #
 # IdMagic の発行者は https://idmagic.test:9443/realms/default、スイートは https://localhost.emobix.co.uk:8443 である。
+# API と worker は PostgreSQL のジョブのキューを共有し、worker がバックチャネルのログアウトを配送する。
 # コンテナの中ではネットワークの別名で、ホストの Chrome（tools/conformance）からは公開したポートで、
 # 同じ名前と同じポートに届く。発行者の URL を、どちらから見ても同じにするためである。
 name: idmagic-conformance
@@ -39,6 +40,34 @@ services:
     depends_on:
       - server
 
+  # API と worker がジョブのキューと署名鍵を共有するよう、本番と同じく PostgreSQL を使う。
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: idmagic
+      POSTGRES_USER: idmagic
+      POSTGRES_PASSWORD: ${CONFORMANCE_DB_PASSWORD}
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idmagic"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks:
+      - default
+      - delivery
+
+  schema:
+    image: sqldef/psqldef:3.11.30
+    environment:
+      PGPASSWORD: ${CONFORMANCE_DB_PASSWORD}
+    volumes:
+      - ../schema:/schema:ro
+    command: ["-U", "idmagic", "-h", "postgres", "-p", "5432", "idmagic", "--apply", "--file", "/schema/postgres.sql"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
   idmagic-api:
     image: gcr.io/distroless/static-debian13:nonroot
     working_dir: /app
@@ -46,7 +75,9 @@ services:
     environment:
       ADDR: :8081
       ISSUER: https://idmagic.test:9443
-      PERSISTENCE: memory
+      PERSISTENCE: postgres
+      KEY_PROVIDER: local
+      DATABASE_URL: postgres://idmagic:${CONFORMANCE_DB_PASSWORD}@postgres:5432/idmagic?sslmode=disable
       SEED_ENVIRONMENT: development
       SEED_PROFILE: development
       DEMO_CLIENT_SECRET: ${CONFORMANCE_CLIENT_SECRET}
@@ -58,6 +89,60 @@ services:
       - ${CONFORMANCE_BIN_DIR}/idmagic:/app/idmagic:ro
       - ../../seed:/app/seed:ro
       - ../../spec:/app/spec:ro
+    depends_on:
+      schema: { condition: service_completed_successfully }
+
+  # バックチャネルのログアウトのジョブを配送する。配送専用のネットワークにだけ参加し、
+  # そこでは localhost.emobix.co.uk が TLS の中継へ解決される。製品の配送クライアントの
+  # 非公開 IP の保護と TLS 検証は、そのまま働く。
+  idmagic-worker:
+    image: gcr.io/distroless/static-debian13:nonroot
+    entrypoint: ["/app/idmagic-worker"]
+    environment:
+      ISSUER: https://idmagic.test:9443
+      PERSISTENCE: postgres
+      KEY_PROVIDER: local
+      DATABASE_URL: postgres://idmagic:${CONFORMANCE_DB_PASSWORD}@postgres:5432/idmagic?sslmode=disable
+      # 中継の内部 CA のルートだけを信頼する。Go は最初の TLS 接続でこのファイルを読む。
+      SSL_CERT_FILE: /relay-ca/root.crt
+    volumes:
+      - ${CONFORMANCE_BIN_DIR}/idmagic-worker:/app/idmagic-worker:ro
+      - relay-ca:/relay-ca:ro
+    networks:
+      - delivery
+    depends_on:
+      schema: { condition: service_completed_successfully }
+      delivery-relay: { condition: service_healthy }
+
+  # worker から見たスイートの公開名で TLS を終端し、スイートの nginx へ中継する。nginx の自己署名の
+  # 証明書は SAN を持たず Go が検証できないので、検証を省くのはスイート側のこの一区間だけにする。
+  # Caddy の CA のディレクトリは root だけが読めるので、非 root の worker が読めるようにルート証明書を
+  # 別のボリュームへ書き出す。書き出しを終えるまで worker を起動しない。
+  delivery-relay:
+    image: caddy:2.11.9-alpine
+    command:
+      - sh
+      - -c
+      - >-
+        caddy reverse-proxy --from https://localhost.emobix.co.uk:8443 --to https://nginx:8443
+        --internal-certs --insecure & proxy=$$!;
+        until [ -f /data/caddy/pki/authorities/local/root.crt ]; do sleep 0.2; done;
+        install -m 0644 /data/caddy/pki/authorities/local/root.crt /relay-ca/root.crt;
+        wait $$proxy
+    healthcheck:
+      test: ["CMD", "test", "-f", "/relay-ca/root.crt"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+    volumes:
+      - relay-ca:/relay-ca
+    networks:
+      default: {}
+      delivery:
+        aliases:
+          - localhost.emobix.co.uk
+    depends_on:
+      - nginx
 
   idmagic-ui:
     image: caddy:2.11.9-alpine
@@ -102,3 +187,15 @@ services:
     depends_on:
       - nginx
       - idmagic
+
+networks:
+  default: {}
+  # 製品の配送クライアントは非公開 IP へ接続しない。配送の経路には、IsPublicIP が拒まない
+  # 文書用のアドレス範囲（RFC 5737 の TEST-NET-3）を割り当てる。
+  delivery:
+    ipam:
+      config:
+        - subnet: 203.0.113.0/24
+
+volumes:
+  relay-ca: {}

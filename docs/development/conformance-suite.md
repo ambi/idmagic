@@ -73,7 +73,7 @@ IdMagic が提供していない振る舞いは、認定条件との差として
 | ファイル | 役割 |
 | --- | --- |
 | `scripts/test-conformance.sh` | スイートのバージョンと実行器の commit を固定し、ビルド、起動、実行、破棄を行う |
-| `infra/conformance/docker-compose.yaml` | スタックの構成。発行者の名前とポートを、コンテナの中とホストの Chrome の両方から同じに見せる |
+| `infra/conformance/docker-compose.yaml` | スタックの構成。発行者の名前とポートを、コンテナの中とホストの Chrome の両方から同じに見せる。API と worker は PostgreSQL のキューを共有する |
 | `infra/conformance/plans.txt` | 実行する計画と変種。一行に一つ書く |
 | `infra/conformance/oidcc-config.json` | 計画に渡す試験の構成 |
 | `infra/conformance/expected-failures.json`、`expected-skips.json` | 期待どおりの失敗と省略 |
@@ -97,8 +97,13 @@ oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=code
 通常の実行への追加は [wi-48901](../../work-items/active/wi-48901-add-the-oidc-logout-conformance-plans.md) で扱う。
 動的登録で指定したログアウト専用の戻り先を現行の IdMagic が `400 invalid_request` で拒否するため、スイートの正常系は戻り先への遷移を待ってタイムアウトする。
 フロントチャネルは、Chrome が CSP を強制した状態で通知先の iframe を読み込める必要がある。
-バックチャネルは、worker がジョブを実行し、証明書を検証できる試験 RP に接続できる必要がある。
-Compose の別名は非公開 IP に解決され、製品の配送用 HTTP クライアントはその接続を拒否する。
+
+バックチャネルの `logout_token` は、本番と同じ `idmagic-worker` が PostgreSQL のキューから取り出して配送する。
+製品の配送クライアントは、非公開 IP へ接続せず、TLS の証明書を検証する。
+そこで worker だけを、文書用のアドレス範囲 `203.0.113.0/24` を使う配送専用のネットワークに置く。
+このネットワークでは、スイートの公開名 `localhost.emobix.co.uk` が TLS の中継（`delivery-relay`）へ解決される。
+中継は Caddy の内部 CA の証明書で TLS を終端し、worker はそのルート証明書だけを信頼する。
+スイートの nginx の自己署名の証明書は SAN を持たず Go が検証できないため、中継から nginx への一区間だけが検証を省く。
 Session Management の計画は、`session_state` の照合を実装してから扱う。
 
 ## 期待どおりの失敗と省略

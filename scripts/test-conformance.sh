@@ -25,9 +25,9 @@ compose=(docker compose -f "$repo_root/infra/conformance/docker-compose.yaml")
 
 mkdir -p "$work_dir/bin" "$results_dir"
 
-echo '==> build the IdMagic API for the container'
+echo '==> build the IdMagic API and worker for the container'
 arch=$(docker version --format '{{.Server.Arch}}')
-GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$work_dir/bin/idmagic" "$repo_root/backend/cmd/idmagic"
+GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$work_dir/bin/" "$repo_root/backend/cmd/idmagic" "$repo_root/backend/cmd/idmagic-worker"
 
 echo '==> build the UI'
 mise run build-ui
@@ -49,8 +49,9 @@ CONFORMANCE_RESULTS_DIR=$results_dir
 # 使い捨てのスタックだけで使う値なので、実行ごとに作り、残さない。
 CONFORMANCE_CLIENT_SECRET=$(openssl rand -hex 24)
 CONFORMANCE_USER_PASSWORD=$(openssl rand -hex 24)
+CONFORMANCE_DB_PASSWORD=$(openssl rand -hex 24)
 export CONFORMANCE_SUITE_TAG CONFORMANCE_SUITE_DIR CONFORMANCE_BIN_DIR CONFORMANCE_UI_DIR \
-  CONFORMANCE_RESULTS_DIR CONFORMANCE_CLIENT_SECRET CONFORMANCE_USER_PASSWORD
+  CONFORMANCE_RESULTS_DIR CONFORMANCE_CLIENT_SECRET CONFORMANCE_USER_PASSWORD CONFORMANCE_DB_PASSWORD
 
 stop_file="$results_dir/.stop-browser"
 driver_pid=''
