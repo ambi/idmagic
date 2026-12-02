@@ -165,11 +165,16 @@ func endSessionRedirect(c *echo.Context, target *tokenusecases.EndSessionTarget)
 	return u.String(), http.StatusFound, nil
 }
 
+// frontChannelLogoutTemplate は RP の iframe を読み込み、すべて読み終えた後に「続ける」
+// リンクの先へ遷移する (REQ-OAUTH2-023)。戻り先はリンクの href にだけ置き、スクリプトは
+// 固定の support.FrontChannelLogoutScript にする。応答ごとに変わる値をスクリプトへ埋め込むと、
+// CSP の静的なハッシュで許可できなくなる。
 var frontChannelLogoutTemplate = template.Must(template.New("front-channel-logout").Parse(`<!doctype html>
 <html><head><meta charset="utf-8"><title>Signing out</title></head>
 <body>
 {{range .Targets}}<iframe title="Sign out {{.ClientID}}" src="{{.IframeURI}}" hidden></iframe>{{end}}
-<script>setTimeout(function(){window.location.replace({{.RedirectURI}})},500)</script>
+<p><a id="continue" href="{{.RedirectURI}}">Continue</a></p>
+<script>{{.Script}}</script>
 </body></html>`))
 
 func renderFrontChannelLogout(c *echo.Context, targets []logoutdomain.FrontChannelLogoutTarget, redirectURI string) error {
@@ -177,8 +182,14 @@ func renderFrontChannelLogout(c *echo.Context, targets []logoutdomain.FrontChann
 	if err := frontChannelLogoutTemplate.Execute(&body, struct {
 		Targets     []logoutdomain.FrontChannelLogoutTarget
 		RedirectURI string
-	}{Targets: targets, RedirectURI: redirectURI}); err != nil {
+		Script      template.JS
+	}{Targets: targets, RedirectURI: redirectURI, Script: template.JS(support.FrontChannelLogoutScript)}); err != nil {
 		return err
 	}
+	iframeURIs := make([]string, 0, len(targets))
+	for _, target := range targets {
+		iframeURIs = append(iframeURIs, target.IframeURI)
+	}
+	support.SetFrontChannelLogoutCSP(c, iframeURIs)
 	return c.HTML(http.StatusOK, body.String())
 }

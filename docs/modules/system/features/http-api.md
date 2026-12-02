@@ -138,14 +138,14 @@ Problem Details の `instance` は再送の相関 ID に合わせる。
 
 #### REQ-SYSTEM-029 バックエンドの応答はセキュリティヘッダーを伴う
 
-- 自動送信のフォーム以外の応答を返すとき、System は、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` と、`default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'` を方針とする `Content-Security-Policy` を付ける。
+- 自動送信のフォームとフロントチャネルのログアウト以外の応答を返すとき、System は、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` と、`default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'` を方針とする `Content-Security-Policy` を付ける。
 - HSTS を有効にした構成では、System は、`max-age` に `HSTS_MAX_AGE_SECONDS` の値を入れた `Strict-Transport-Security` を付ける。
 - HSTS とサブドメインへの適用を有効にした構成では、System は、`Strict-Transport-Security` に `includeSubDomains` を加える。
 - HSTS を無効にした構成では、System は、`Strict-Transport-Security` を付けない。
 - CSP の報告専用を有効にした構成では、System は、`Content-Security-Policy` の代わりに、同じ方針の `Content-Security-Policy-Report-Only` を付ける。
 - CSP の報告先を設定した構成では、System は、方針に `report-uri` と `CSP_REPORT_URI` の値を加える。
 - **判断**：HSTS のデフォルトは無効である。平文の `http` を使う開発環境に影響させず、TLS を終端する側が有効にする。
-- **判断**：SAML と WS-Federation の自動送信のフォームの方針は、送信先と固定のスクリプトのハッシュだけを許す形で、それぞれの応答が上書きする。
+- **判断**：SAML と WS-Federation の自動送信のフォームの方針は、送信先と固定のスクリプトのハッシュだけを許す形で、それぞれの応答が上書きする。フロントチャネルのログアウトの方針は、RP の iframe のオリジンと固定の遷移スクリプトのハッシュだけを許す形で、その応答が上書きする（REQ-OAUTH2-023）。
 
 ### API の利用者によるレートリミットを超えた要求
 

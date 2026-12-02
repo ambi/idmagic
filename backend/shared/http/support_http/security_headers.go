@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -21,6 +22,15 @@ const AutoSubmitScript = "document.forms[0].submit()"
 // exactly AutoSubmitScript. Because the script is a fixed literal, a static hash
 // is as strict as a nonce here while needing no per-request state.
 var autoSubmitScriptHash = cspSHA256(AutoSubmitScript)
+
+// FrontChannelLogoutScript is the exact inline script body of the front-channel
+// logout page. It waits for the window load event, which fires only after every
+// RP iframe has loaded, then follows the page's "continue" link. The redirect
+// target lives in that link's href, so the script stays a fixed literal whose
+// hash (frontChannelLogoutScriptHash) can pin it.
+const FrontChannelLogoutScript = "addEventListener('load',function(){location.replace(document.getElementById('continue').href)})"
+
+var frontChannelLogoutScriptHash = cspSHA256(FrontChannelLogoutScript)
 
 // SecurityHeadersConfig configures the security response headers applied to every
 // backend response (SecurityResponseHeaders / FrameAncestorsPolicy objectives).
@@ -101,26 +111,53 @@ func SecurityHeadersMiddleware(cfg SecurityHeadersConfig) echo.MiddlewareFunc {
 // middleware chose.
 func SetAutoPostFormCSP(c *echo.Context, actionURL string) {
 	st, _ := c.Request().Context().Value(cspContextKey{}).(cspContext)
-	headerName := st.headerName
-	if headerName == "" {
-		// Middleware inactive (e.g. in isolated tests): fall back to enforce.
-		headerName = "Content-Security-Policy"
-	}
 	policy := buildCSP("form-action "+cspFormActionSource(actionURL), "script-src "+autoSubmitScriptHash, st.reportURI)
-	c.Response().Header().Set(headerName, policy)
+	c.Response().Header().Set(cspHeaderName(st), policy)
+}
+
+// SetFrontChannelLogoutCSP overrides the response CSP for the front-channel
+// logout page (OIDC Front-Channel Logout 1.0). Only the origins of the RP iframe
+// URIs are framable, and only the pinned FrontChannelLogoutScript may run; the
+// rest of the secure base (frame-ancestors 'none', form-action 'self') is kept.
+// An iframe URI that is not an absolute URL contributes no source, so it stays
+// blocked by default-src 'none' rather than widening the policy to 'self'.
+func SetFrontChannelLogoutCSP(c *echo.Context, iframeURIs []string) {
+	st, _ := c.Request().Context().Value(cspContextKey{}).(cspContext)
+	var origins []string
+	for _, raw := range iframeURIs {
+		if origin, ok := cspOrigin(raw); ok && !slices.Contains(origins, origin) {
+			origins = append(origins, origin)
+		}
+	}
+	slices.Sort(origins)
+	extra := []string{"script-src " + frontChannelLogoutScriptHash}
+	if len(origins) > 0 {
+		extra = append([]string{"frame-src " + strings.Join(origins, " ")}, extra...)
+	}
+	c.Response().Header().Set(cspHeaderName(st), buildCSP("form-action 'self'", strings.Join(extra, "; "), st.reportURI))
+}
+
+// cspHeaderName returns the header the middleware chose (enforce or
+// report-only), falling back to enforce when the middleware is inactive (e.g.
+// in isolated tests).
+func cspHeaderName(st cspContext) string {
+	if st.headerName == "" {
+		return "Content-Security-Policy"
+	}
+	return st.headerName
 }
 
 // buildCSP assembles the policy from the always-on secure base plus the given
-// form-action and optional script-src directives, appending report-uri last.
-func buildCSP(formAction, scriptSrc, reportURI string) string {
+// form-action and optional extra directives, appending report-uri last.
+func buildCSP(formAction, extra, reportURI string) string {
 	directives := []string{
 		"default-src 'none'",
 		"base-uri 'none'",
 		"frame-ancestors 'none'",
 		formAction,
 	}
-	if scriptSrc != "" {
-		directives = append(directives, scriptSrc)
+	if extra != "" {
+		directives = append(directives, extra)
 	}
 	if reportURI != "" {
 		directives = append(directives, "report-uri "+reportURI)
@@ -149,11 +186,20 @@ func (cfg SecurityHeadersConfig) hstsValue() string {
 // (scheme://host[:port]); a malformed or relative value degrades to 'self'
 // rather than widening the policy.
 func cspFormActionSource(actionURL string) string {
-	u, err := url.Parse(strings.TrimSpace(actionURL))
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "'self'"
+	if origin, ok := cspOrigin(actionURL); ok {
+		return origin
 	}
-	return u.Scheme + "://" + u.Host
+	return "'self'"
+}
+
+// cspOrigin reduces an absolute URL to its CSP source expression
+// (scheme://host[:port]); ok is false for a malformed or relative value.
+func cspOrigin(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", false
+	}
+	return u.Scheme + "://" + u.Host, true
 }
 
 // cspSHA256 returns the CSP source expression ('sha256-…' base64) for an inline

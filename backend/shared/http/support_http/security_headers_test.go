@@ -146,3 +146,56 @@ func TestCSPFormActionSource_DegradesToSelf(t *testing.T) {
 		t.Errorf("origin extraction = %q", got)
 	}
 }
+
+//spec:covers REQ-OAUTH2-023 REQ-SYSTEM-029: フロントチャネルのログアウトの CSP は、RP の iframe のオリジンと固定の遷移スクリプトだけを既定の方針に加える。
+func TestSetFrontChannelLogoutCSP_AllowsFrameOriginsAndPinnedScriptHash(t *testing.T) {
+	rec := serveWithSecurityHeaders(t, SecurityHeadersConfig{ReportURI: "/csp-report"}, func(c *echo.Context) error {
+		SetFrontChannelLogoutCSP(c, []string{
+			"https://rp-b.example:8443/logout?iss=x&sid=y",
+			"https://rp-a.example/frontchannel",
+			"https://rp-a.example/other",
+			"/relative",
+		})
+		return c.HTML(http.StatusOK, "<html></html>")
+	})
+	csp := rec.Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"default-src 'none'",
+		"base-uri 'none'",
+		"frame-ancestors 'none'",
+		"form-action 'self'",
+		"frame-src https://rp-a.example https://rp-b.example:8443",
+		"script-src " + frontChannelLogoutScriptHash,
+		"report-uri /csp-report",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %q", want, csp)
+		}
+	}
+	for _, unwanted := range []string{"logout?", "/frontchannel", "'self' https", "unsafe-inline", "*"} {
+		if strings.Contains(csp, unwanted) {
+			t.Errorf("CSP should not contain %q: %q", unwanted, csp)
+		}
+	}
+}
+
+// 有効なオリジンが一つも無ければ frame-src を足さず、default-src 'none' が埋め込みを拒む。
+func TestSetFrontChannelLogoutCSP_WithoutValidOriginsKeepsFramesDenied(t *testing.T) {
+	rec := serveWithSecurityHeaders(t, SecurityHeadersConfig{ReportOnly: true}, func(c *echo.Context) error {
+		SetFrontChannelLogoutCSP(c, []string{"", "/relative", "://nohost"})
+		return c.HTML(http.StatusOK, "<html></html>")
+	})
+	csp := rec.Header().Get("Content-Security-Policy-Report-Only")
+	if strings.Contains(csp, "frame-src") || !strings.Contains(csp, "script-src "+frontChannelLogoutScriptHash) {
+		t.Fatalf("unexpected report-only CSP: %q", csp)
+	}
+	if got := rec.Header().Get("Content-Security-Policy"); got != "" {
+		t.Errorf("enforce header should stay absent in report-only mode, got %q", got)
+	}
+}
+
+func TestFrontChannelLogoutScriptHash_PinsExactScript(t *testing.T) {
+	if frontChannelLogoutScriptHash != cspSHA256(FrontChannelLogoutScript) {
+		t.Fatalf("hash %q does not pin FrontChannelLogoutScript", frontChannelLogoutScriptHash)
+	}
+}

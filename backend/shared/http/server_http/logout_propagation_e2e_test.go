@@ -2,6 +2,8 @@ package server_http_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"html"
 	"io"
@@ -26,6 +28,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
@@ -291,4 +294,42 @@ func assertLogoutToken(t *testing.T, signer *oauth2.JWTSigner, token, audience, 
 	if claims.Subject != "alice" || claims.Audience != audience || claims.Sid != sid {
 		t.Fatalf("claims=%+v", claims)
 	}
+}
+
+// ブラウザーが強制する CSP の下でも通知と遷移が成り立つ応答を返し、通知の到達を待たずに
+// ローカルの失効を確定させる。応答の HTML だけを読むと、CSP が iframe とスクリプトを
+// 拒む実装を通してしまうので、ヘッダーと本文の両方を読む。
+//
+//spec:covers REQ-OAUTH2-023 OIDC-FRONTCHANNEL-IFRAME OIDC-FRONTCHANNEL-BEST-EFFORT
+func TestEndSessionFrontChannelLogoutAllowsFramesAndRedirectUnderCSP(t *testing.T) {
+	fixture := newLogoutE2EFixture(t, func(client *oauthdomain.OAuth2Client) {
+		uri := "https://rp.example:8443/frontchannel-logout"
+		client.FrontChannelLogoutURI = &uri
+		client.FrontChannelLogoutSessionRequired = true
+	})
+	response := fixture.endSession(t)
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(body)
+	csp := response.Header.Get("Content-Security-Policy")
+	scriptHash := sha256.Sum256([]byte(support.FrontChannelLogoutScript))
+	for _, want := range []string{
+		"default-src 'none'",
+		"frame-ancestors 'none'",
+		"frame-src https://rp.example:8443",
+		"script-src 'sha256-" + base64.StdEncoding.EncodeToString(scriptHash[:]) + "'",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP lacks %q: %q", want, csp)
+		}
+	}
+	if response.StatusCode != http.StatusOK ||
+		!strings.Contains(page, "<script>"+support.FrontChannelLogoutScript+"</script>") ||
+		!strings.Contains(page, `id="continue" href="/status?state=signed-out"`) {
+		t.Fatalf("status=%d body=%s", response.StatusCode, page)
+	}
+	fixture.assertLocalLogoutSettled(t)
 }
