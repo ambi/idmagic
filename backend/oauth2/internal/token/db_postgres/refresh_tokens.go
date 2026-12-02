@@ -96,7 +96,7 @@ func (s *RefreshTokenStore) DeleteAllForSub(ctx context.Context, sub string) err
 
 func refreshFromRow(row *oauth2pg.GetRefreshTokenByHashRow) (*oauthdomain.RefreshTokenRecord, error) {
 	rec := &oauthdomain.RefreshTokenRecord{
-		ID: row.ID, Hash: row.Hash, FamilyID: row.FamilyID,
+		ID: row.ID, TenantID: row.TenantID, Hash: row.Hash, FamilyID: row.FamilyID,
 		ClientID: row.ClientID, UserID: row.UserID, IssuedAt: row.IssuedAt, ExpiresAt: row.ExpiresAt,
 		AbsoluteExpiresAt: row.AbsoluteExpiresAt, Revoked: row.Revoked, Rotated: row.Rotated,
 	}

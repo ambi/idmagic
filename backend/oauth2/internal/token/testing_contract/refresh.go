@@ -32,6 +32,11 @@ func RunRefresh(t *testing.T, newFixture NewRefreshFixture) {
 	if err != nil || got == nil || got.ID != record.ID {
 		t.Fatalf("FindByHash = (%+v, %v)", got, err)
 	}
+	// リフレッシュはトークンのテナントと要求のテナントを照合する (REQ-OAUTH2-034)。
+	// 読み出しでテナントを落とすアダプターでは、正当なリフレッシュがすべて拒否される。
+	if got.TenantID != f.TenantID {
+		t.Fatalf("FindByHash tenant = %q, want %q", got.TenantID, f.TenantID)
+	}
 	if got.AuthTime != nil || got.AMR != nil || got.ACR != nil {
 		t.Fatalf("認証の値のない記録に値が現れた: %+v", got)
 	}

@@ -74,6 +74,8 @@ type Querier interface {
 	GetMcpResourceServerByClientID(ctx context.Context, arg GetMcpResourceServerByClientIDParams) (*McpResourceServer, error)
 	GetMcpResourceServerByResource(ctx context.Context, arg GetMcpResourceServerByResourceParams) (*McpResourceServer, error)
 	GetMcpToolCatalog(ctx context.Context, arg GetMcpToolCatalogParams) (*GetMcpToolCatalogRow, error)
+	// refresh_tokens has no tenant_id; the owning client (client_id is unique
+	// across tenants and guaranteed by the foreign key) supplies it.
 	GetRefreshTokenByHash(ctx context.Context, hash string) (*GetRefreshTokenByHashRow, error)
 	GetRefreshTokenRotationState(ctx context.Context, id string) (*GetRefreshTokenRotationStateRow, error)
 	InsertAgentGuardrailPolicy(ctx context.Context, arg InsertAgentGuardrailPolicyParams) (int64, error)
