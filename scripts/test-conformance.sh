@@ -87,6 +87,14 @@ wait_for() {
 wait_for 'IdMagic' 'https://idmagic.test:9443/realms/default/.well-known/openid-configuration'
 wait_for 'the conformance suite' 'https://localhost.emobix.co.uk:8443/api/runner/available'
 
+# 全計画の試験は、動的登録で 100 を超えるクライアントをデフォルトのテナントに作る。製品のデフォルトの上限（テナントあたり
+# 100）に達すると、後半の計画の登録が quota_exceeded で拒否され、試験が中断する。使い捨てのスタックなので、
+# 試験の前にデフォルトのテナントの上限だけを上書きする。シードと設定には上限を変える経路がない。
+echo '==> raise the OAuth2 client quota of the default tenant'
+"${compose[@]}" exec -T postgres psql -U idmagic -d idmagic -v ON_ERROR_STOP=1 --quiet -c \
+  "INSERT INTO tenant_quotas (tenant_id, oauth2_clients) VALUES ('00000000-0000-4000-8000-000000000000', 1000)
+   ON CONFLICT (tenant_id) DO UPDATE SET oauth2_clients = EXCLUDED.oauth2_clients"
+
 echo '==> drive the browser and run the test plans'
 bun run "$repo_root/tools/conformance/src/main.ts" "$stop_file" 2>&1 | tee "$results_dir/browser.log" &
 driver_pid=$!

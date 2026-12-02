@@ -35,7 +35,7 @@ Ctrl-C で止めてもスタックを破棄する。
 
 ## 試験計画の選択
 
-引数を省くと、`infra/conformance/plans.txt` にある四つの試験計画を順に実行する。
+引数を省くと、`infra/conformance/plans.txt` にある七つの試験計画を順に実行する。
 計画番号は、このファイルの空行とコメントを除いた行の順番である。
 
 | 番号 | 計画 | 主に検査する振る舞い |
@@ -44,6 +44,9 @@ Ctrl-C で止めてもスタックを破棄する。
 | 2 | `oidcc-formpost-basic-certification-test-plan` | `response_mode=form_post` による認可応答 |
 | 3 | `oidcc-config-certification-test-plan` | Discovery 文書と公開 JWKS |
 | 4 | `oidcc-dynamic-certification-test-plan` | 動的登録と `private_key_jwt` を使う認可コードフロー |
+| 5 | `oidcc-rp-initiated-logout-certification-test-plan` | RP-Initiated Logout の戻り先、`state`、`id_token_hint` の拒否 |
+| 6 | `oidcc-frontchannel-rp-initiated-logout-certification-test-plan` | ログアウトの画面から RP の iframe への通知 |
+| 7 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | worker から RP への `logout_token` の配送 |
 
 Config だけを実行するときは、`--rerun` に `3` を渡す。
 
@@ -81,22 +84,16 @@ IdMagic が提供していない振る舞いは、認定条件との差として
 
 ## ログアウトの計画
 
-手元で OP のログアウトを試すときは、認可コードフローと動的クライアント登録を使う。
+ログアウトの三つの計画（5 から 7）は、認可コードフローと動的クライアント登録を使う。
 スイートは `post_logout_redirect_uris` と、計画に応じた通知先を RP の登録時に指定する。
 ログアウト後の戻り先に加え、フロントチャネルでは iframe が RP に届いたこと、バックチャネルでは RP が `logout_token` を受け取ったことを確認する。 [OpenID Foundation の OP ログアウト試験](https://openid.net/certification/connect_op_logout_testing/)
+三つだけを実行するときは `--rerun 5,6,7` を渡す。
+全計画の試験は、動的登録で 100 を超えるクライアントをデフォルトのテナントに作り、製品のデフォルトの上限（テナントあたり 100）を超える。
+そこでタスクは、試験の前に使い捨てのスタックのデフォルトのテナントの上限を 1000 に上書きする。
 
-ローカルで再現するときは、次の行を `infra/conformance/plans.txt` に一時的に追加して `mise run test-conformance` を実行する。
-対象の試験だけを調べるときは、計画名と変種の後に `:モジュール名` を付ける。
-
-```text
-oidcc-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
-oidcc-frontchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
-oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
-```
-
-通常の実行への追加は [wi-48901](../../work-items/active/wi-48901-add-the-oidc-logout-conformance-plans.md) で扱う。
-動的登録で指定したログアウト専用の戻り先を現行の IdMagic が `400 invalid_request` で拒否するため、スイートの正常系は戻り先への遷移を待ってタイムアウトする。
-フロントチャネルは、Chrome が CSP を強制した状態で通知先の iframe を読み込める必要がある。
+RP-Initiated Logout の拒否の試験と、パラメーターのない試験は、画面のスクリーンショットを求めるので結果が `REVIEW` になる。
+拒否の試験では IdMagic がエラーを示し、パラメーターのない試験ではサインアウトした画面を示すことを、結果の zip の画像で確かめる。
+フロントチャネルの通知は、Chrome が強制する CSP の下で iframe を読み込み、読み込みを終えてから戻り先へ遷移する。駆動は戻り先への到達まで同じ Chrome を使う。
 
 バックチャネルの `logout_token` は、本番と同じ `idmagic-worker` が PostgreSQL のキューから取り出して配送する。
 製品の配送クライアントは、非公開 IP へ接続せず、TLS の証明書を検証する。

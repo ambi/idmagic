@@ -4,3 +4,6 @@ oidcc-basic-certification-test-plan[server_metadata=discovery][client_registrati
 oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=dynamic_client]
 oidcc-config-certification-test-plan
 oidcc-dynamic-certification-test-plan[response_type=code]
+oidcc-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
+oidcc-frontchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
+oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=code][client_registration=dynamic_client]
