@@ -23,7 +23,8 @@ Docker、localhost の待受け、Chrome の起動を使うので、エージェ
 3. `infra/conformance/docker-compose.yaml` のスタック（スイート、MongoDB、IdMagic、UI、TLS の前段）を起動し、IdMagic の discovery とスイートの API が応答するまで待つ。
 4. ホストの Chrome でブラウザーの駆動（`tools/conformance/`）を起動し、`infra/conformance/plans.txt` の計画を実行器で実行する。
 
-利用者のパスワードとクライアントのシークレットは実行ごとに乱数で作り、残さない。
+利用者のパスワードとクライアントのシークレットは実行ごとに乱数で作る。
+RP の実行器に渡すシークレットの一時ファイルは、スタックとともに破棄する。
 IdMagic の発行者は `https://idmagic.test:9443/realms/default`、スイートは `https://localhost.emobix.co.uk:8443` で、どちらもホストの `127.0.0.1` へ公開する。
 二つのポートを別の用途で使っていると起動に失敗する。
 別の worktree から同時に実行すると、同じ Compose プロジェクト名を使うため、後から起動した実行が先に動いていたスタックを破棄する。
@@ -35,7 +36,7 @@ Ctrl-C で止めてもスタックを破棄する。
 
 ## 試験計画の選択
 
-引数を省くと、`infra/conformance/plans.txt` にある七つの試験計画を順に実行する。
+引数を省くと、`infra/conformance/plans.txt` にある八つの試験計画を順に実行する。
 計画番号は、このファイルの空行とコメントを除いた行の順番である。
 
 | 番号 | 計画 | 主に検査する振る舞い |
@@ -47,6 +48,7 @@ Ctrl-C で止めてもスタックを破棄する。
 | 5 | `oidcc-rp-initiated-logout-certification-test-plan` | RP-Initiated Logout の戻り先、`state`、`id_token_hint` の拒否 |
 | 6 | `oidcc-frontchannel-rp-initiated-logout-certification-test-plan` | ログアウトの画面から RP の iframe への通知 |
 | 7 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | worker から RP への `logout_token` の配送 |
+| 8 | `oidcc-client-basic-certification-test-plan` | 外部 IdP を使う認可コードフローと上流の ID トークンの検証 |
 
 Config だけを実行するときは、`--rerun` に `3` を渡す。
 
@@ -79,6 +81,8 @@ IdMagic が提供していない振る舞いは、認定条件との差として
 | `infra/conformance/docker-compose.yaml` | スタックの構成。発行者の名前とポートを、コンテナの中とホストの Chrome の両方から同じに見せる。API と worker は PostgreSQL のキューを共有する |
 | `infra/conformance/plans.txt` | 実行する計画と変種。一行に一つ書く |
 | `infra/conformance/oidcc-config.json` | 計画に渡す試験の構成 |
+| `infra/conformance/oidcc-rp-config.json` | RP の計画に渡す発行者の alias と静的なクライアント登録 |
+| `infra/conformance/run-suite.py` | ブラウザーでサインインを確認して中断した試験を、実行器の照合で省略として扱う |
 | `infra/conformance/expected-failures.json`、`expected-skips.json` | 期待どおりの失敗と省略 |
 | `tools/conformance/` | ブラウザーの駆動 |
 
@@ -97,11 +101,39 @@ RP-Initiated Logout の拒否の試験と、パラメーターのない試験は
 
 バックチャネルの `logout_token` は、本番と同じ `idmagic-worker` が PostgreSQL のキューから取り出して配送する。
 製品の配送クライアントは、非公開 IP へ接続せず、TLS の証明書を検証する。
-そこで worker だけを、文書用のアドレス範囲 `203.0.113.0/24` を使う配送専用のネットワークに置く。
+そこで worker を、文書用のアドレス範囲 `203.0.113.0/24` を使う中継用のネットワークに置く。
 このネットワークでは、スイートの公開名 `localhost.emobix.co.uk` が TLS の中継（`delivery-relay`）へ解決される。
 中継は Caddy の内部 CA の証明書で TLS を終端し、worker はそのルート証明書だけを信頼する。
 スイートの nginx の自己署名の証明書は SAN を持たず Go が検証できないため、中継から nginx への一区間だけが検証を省く。
 Session Management の計画は、`session_state` の照合を実装してから扱う。
+
+## 外部 IdP を使う RP の計画
+
+RP の Basic 計画だけを実行するときは `--rerun 8` を渡す。
+
+```sh
+mise run test-conformance -- --rerun 8
+```
+
+スイートが OP を演じ、IdMagic は静的に登録した RP として認可コードを交換する。
+駆動は管理 API で発行者 `https://localhost.emobix.co.uk:8443/test/a/idmagic-rp/` の接続を作って有効にする。
+トークンエンドポイントのクライアント認証は `client_secret_basic` を使う。
+上流の `sub` を利用者名にも割り当て、試験用の利用者を初回のサインインで作る。
+IdMagic の API からスイートへの通信はログアウトの試験と同じ TLS 中継を使う。
+アカウントポータルのクライアントには、試験スタックの公開 URL をコールバック先としてシードで登録する。
+
+駆動は試験ごとに新しいブラウザーの状態でアカウントポータルを開き、ログイン画面で外部 IdP を選ぶ。
+サインインの成立は、アカウントポータルに着き、試験の利用者としてアカウントを読めることで確かめる。
+拒否は、OIDC コールバックが `federation_failed` を返し、未認証のままであることで確かめる。
+この判定により、スイートが上流の UserInfo 要求を受けずに拒否と判定したときも、IdMagic 側の結果を確認できる。
+ブラウザーで見つかった規範違反は、作業項目への参照を付けて `oidcc-rp-config.json` の `browser_expected_failures` に記録する。
+
+固定版の計画には 14 件あり、Basic RP の認定では、認可コードを交換した後に UserInfo を呼ぶ試験がある。
+IdMagic は上流の ID トークンから利用者のクレームを得る。
+UserInfo を待つ試験では、駆動がブラウザーでサインインを確認した後に待機を中断する。
+実行器はその中断を `expected-skips.json` と照合する。
+結果の zip にはスイートが記録した状態と結果が残り、`browser.log` にブラウザーの判定が残る。
+この計画には有効期限だけを変える試験はない。
 
 ## 期待どおりの失敗と省略
 

@@ -71,3 +71,36 @@ export function classifyPage(state: PageState, suiteBaseUrl: string): PageKind {
 export function isScreenshotTarget(kind: PageKind): boolean {
   return kind === 'login' || kind === 'idmagic-page'
 }
+
+export type RPSignInOutcome = 'signed-in' | 'rejected'
+
+export function rpSignInOutcome(
+  state: { href: string; page: string | null; body: string },
+  realmUrl: string,
+  accountStatus: number,
+  username: string | undefined,
+): RPSignInOutcome | undefined {
+  const url = new URL(state.href)
+  if (url.origin !== new URL(realmUrl).origin) return undefined
+  if (
+    state.page === 'account-home' &&
+    accountStatus === 200 &&
+    username === 'user-subject-1234531'
+  ) {
+    return 'signed-in'
+  }
+  if (
+    url.pathname !== new URL(`${realmUrl}/api/auth/federation/oidc/callback`).pathname ||
+    accountStatus !== 401
+  ) {
+    return undefined
+  }
+  try {
+    const problem = JSON.parse(state.body) as { status?: number; type?: string }
+    if (problem?.status === 401 && problem.type === 'urn:idmagic:error:federation_failed')
+      return 'rejected'
+  } catch {
+    // Chrome の通信エラーや中継のエラーは、コールバックの拒否と区別する。
+  }
+  return undefined
+}

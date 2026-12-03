@@ -28,5 +28,47 @@
     "variant": { "client_auth_type": "private_key_jwt" },
     "configuration-filename": "*",
     "comment": "採らない任意の機能。pairwise subject type を広告しない（OIDC Core 8、wi-298）。"
+  },
+  {
+    "test-name": "oidcc-client-test",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "Basic RP の認定との差。ブラウザーで認可コードフローによるサインインを確認した後、UserInfo 待ちを中断する。"
+  },
+  {
+    "test-name": "oidcc-client-test-kid-absent-single-jwks",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "公開鍵が一つで kid を省略した場合のサインインをブラウザーで確認した後、UserInfo 待ちを中断する。"
+  },
+  {
+    "test-name": "oidcc-client-test-idtoken-sig-rs256",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "RS256 の ID トークンでサインインを確認した後、UserInfo 待ちを中断する。"
+  },
+  {
+    "test-name": "oidcc-client-test-idtoken-sig-none",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "採らない任意の機能。IdMagic は alg=none を拒否し、スイートも未サポートを省略として扱う。"
+  },
+  {
+    "test-name": "oidcc-client-test-userinfo-invalid-sub",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "Basic RP の認定との差。IdMagic は上流の UserInfo を読まないため、その sub の照合は適用されない（OIDC Core 5.3.2）。"
+  },
+  {
+    "test-name": "oidcc-client-test-scope-userinfo-claims",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "Basic RP の認定との差。認可要求の scope の検査の後、スイートが期待する UserInfo の呼び出しは行われない。"
+  },
+  {
+    "test-name": "oidcc-client-test-client-secret-basic",
+    "variant": "*",
+    "configuration-filename": "/rp-config/oidcc-rp-config.json",
+    "comment": "client_secret_basic の検査後にサインインを確認する。UserInfo の呼び出しは行われない。"
   }
 ]

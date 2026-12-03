@@ -7,13 +7,18 @@ set -eu
 pip install --quiet --root-user-action=ignore -r /suite/scripts/requirements.txt
 
 while IFS= read -r plan; do
-  case "$plan" in '' | '#'*) continue ;; esac
-  set -- "$@" "$plan" /conformance/oidcc-config.json
+  case "$plan" in
+    '' | '#'*) continue ;;
+    oidcc-client-basic-certification-test-plan*)
+      set -- "$@" "$plan" /rp-config/oidcc-rp-config.json ;;
+    *) set -- "$@" "$plan" /conformance/oidcc-config.json ;;
+  esac
 done </conformance/plans.txt
 
 # sh には pipefail がないので、tee を挟まずに終了コードを保つ。
 status=0
-python3 -u run-test-plan.py \
+PYTHONPATH=/suite/scripts python3 -u /conformance/run-suite.py \
+  --no-parallel \
   --export-dir /results \
   --expected-failures-file /conformance/expected-failures.json \
   --expected-skips-file /conformance/expected-skips.json \

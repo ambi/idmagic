@@ -53,19 +53,27 @@ CONFORMANCE_DB_PASSWORD=$(openssl rand -hex 24)
 export CONFORMANCE_SUITE_TAG CONFORMANCE_SUITE_DIR CONFORMANCE_BIN_DIR CONFORMANCE_UI_DIR \
   CONFORMANCE_RESULTS_DIR CONFORMANCE_CLIENT_SECRET CONFORMANCE_USER_PASSWORD CONFORMANCE_DB_PASSWORD
 
+CONFORMANCE_RP_CONFIG_DIR=$(mktemp -d "$work_dir/rp-config.XXXXXX")
+export CONFORMANCE_RP_CONFIG_DIR
 stop_file="$results_dir/.stop-browser"
 driver_pid=''
+driver_status=0
 cleanup() {
   touch "$stop_file"
-  if [[ -n "$driver_pid" ]]; then wait "$driver_pid" || true; fi
+  if [[ -n "$driver_pid" ]]; then wait "$driver_pid" || driver_status=$?; fi
   "${compose[@]}" logs --no-color >"$results_dir/stack.log" 2>&1 || true
   "${compose[@]}" --profile runner down --volumes --remove-orphans >/dev/null 2>&1 || true
   rm -f "$stop_file"
+  rm -f "$CONFORMANCE_RP_CONFIG_DIR/oidcc-rp-config.json"
+  rmdir "$CONFORMANCE_RP_CONFIG_DIR"
   echo "results: $results_dir (${SECONDS}s)"
 }
 # 中断されてもスタックを残さない。INT と TERM は EXIT の後片付けへ進める。
 trap 'exit 130' INT TERM
 trap cleanup EXIT
+
+jq --arg secret "$CONFORMANCE_CLIENT_SECRET" 'del(.browser_expected_failures) | .client.client_secret = $secret' \
+  "$repo_root/infra/conformance/oidcc-rp-config.json" >"$CONFORMANCE_RP_CONFIG_DIR/oidcc-rp-config.json"
 
 echo '==> start the stack'
 # 強制終了した前回の実行が残したスタックがあれば、ポートを塞がないよう先に消す。
@@ -104,4 +112,5 @@ status=0
 # 途中で失敗したときと中断されたときは trap が後片付けをする。正常の終わりでは直接呼ぶ。
 trap - EXIT
 cleanup
+if [[ $status -eq 0 ]]; then status=$driver_status; fi
 exit "$status"

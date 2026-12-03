@@ -80,19 +80,25 @@ services:
       DATABASE_URL: postgres://idmagic:${CONFORMANCE_DB_PASSWORD}@postgres:5432/idmagic?sslmode=disable
       SEED_ENVIRONMENT: development
       SEED_PROFILE: development
+      SEED_FIRST_PARTY_REDIRECT_URIS: https://idmagic.test:9443/realms/default/callback
       DEMO_CLIENT_SECRET: ${CONFORMANCE_CLIENT_SECRET}
       DEMO_USER_PASSWORD: ${CONFORMANCE_USER_PASSWORD}
       WEBAUTHN_RP_ID: idmagic.test
       WEBAUTHN_RP_ORIGINS: https://idmagic.test:9443
       WEBAUTHN_RP_DISPLAY_NAME: IdMagic Conformance
+      SSL_CERT_FILE: /relay-ca/root.crt
     volumes:
       - ${CONFORMANCE_BIN_DIR}/idmagic:/app/idmagic:ro
       - ../../seed:/app/seed:ro
       - ../../spec:/app/spec:ro
+      - relay-ca:/relay-ca:ro
+    networks:
+      - delivery
     depends_on:
       schema: { condition: service_completed_successfully }
+      delivery-relay: { condition: service_healthy }
 
-  # バックチャネルのログアウトのジョブを配送する。配送専用のネットワークにだけ参加し、
+  # バックチャネルのログアウトのジョブを配送する。中継用のネットワークに参加し、
   # そこでは localhost.emobix.co.uk が TLS の中継へ解決される。製品の配送クライアントの
   # 非公開 IP の保護と TLS 検証は、そのまま働く。
   idmagic-worker:
@@ -114,10 +120,10 @@ services:
       schema: { condition: service_completed_successfully }
       delivery-relay: { condition: service_healthy }
 
-  # worker から見たスイートの公開名で TLS を終端し、スイートの nginx へ中継する。nginx の自己署名の
+  # API と worker から見たスイートの公開名で TLS を終端し、スイートの nginx へ中継する。nginx の自己署名の
   # 証明書は SAN を持たず Go が検証できないので、検証を省くのはスイート側のこの一区間だけにする。
-  # Caddy の CA のディレクトリは root だけが読めるので、非 root の worker が読めるようにルート証明書を
-  # 別のボリュームへ書き出す。書き出しを終えるまで worker を起動しない。
+  # Caddy の CA のディレクトリは root だけが読めるので、非 root の API と worker が読めるように
+  # ルート証明書を別のボリュームへ書き出す。書き出しを終えてから両方を起動する。
   delivery-relay:
     image: caddy:2.11.9-alpine
     command:
@@ -151,6 +157,9 @@ services:
     volumes:
       - ../../frontend/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CONFORMANCE_UI_DIR}:/srv:ro
+    networks:
+      - default
+      - delivery
     depends_on:
       - idmagic-api
 
@@ -181,6 +190,7 @@ services:
     volumes:
       - ${CONFORMANCE_SUITE_DIR}:/suite:ro
       - ./:/conformance:ro
+      - ${CONFORMANCE_RP_CONFIG_DIR}:/rp-config:ro
       - ${CONFORMANCE_RESULTS_DIR}:/results
     entrypoint: ["sh", "/conformance/run-plans.sh"]
     profiles: [runner]
@@ -190,8 +200,8 @@ services:
 
 networks:
   default: {}
-  # 製品の配送クライアントは非公開 IP へ接続しない。配送の経路には、IsPublicIP が拒まない
-  # 文書用のアドレス範囲（RFC 5737 の TEST-NET-3）を割り当てる。
+  # 上流の OIDC クライアントとログアウトの配送クライアントは非公開 IP へ接続しない。
+  # 中継への経路に文書用のアドレス範囲（RFC 5737 の TEST-NET-3）を割り当てる。
   delivery:
     ipam:
       config:

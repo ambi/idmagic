@@ -6,6 +6,7 @@ import {
   type PageState,
   pendingPlaceholders,
   pendingVisits,
+  rpSignInOutcome,
 } from './browser-status'
 
 const suite = 'https://localhost.emobix.co.uk:8443/'
@@ -93,4 +94,34 @@ describe('isScreenshotTarget', () => {
     expect(isScreenshotTarget('loading')).toBe(false)
     expect(isScreenshotTarget('suite-other')).toBe(false)
   })
+})
+
+test('observes RP sign-in only from the account page and the expected authenticated account', () => {
+  const realm = 'https://idmagic.test:9443/realms/default'
+  const account = { href: `${realm}/account`, page: 'account-home', body: '' }
+  expect(rpSignInOutcome(account, realm, 200, 'user-subject-1234531')).toBe('signed-in')
+  expect(rpSignInOutcome(account, realm, 401, undefined)).toBeUndefined()
+  expect(rpSignInOutcome(account, realm, 200, 'alice')).toBeUndefined()
+})
+
+test('recognizes a refused RP callback only if the browser has no authenticated session', () => {
+  const realm = 'https://idmagic.test:9443/realms/default'
+  const callback = {
+    href: `${realm}/api/auth/federation/oidc/callback?state=state&code=code`,
+    page: null,
+    body: '{"type":"urn:idmagic:error:federation_failed","status":401}',
+  }
+  expect(rpSignInOutcome(callback, realm, 401, undefined)).toBe('rejected')
+  expect(rpSignInOutcome(callback, realm, 200, 'alice')).toBeUndefined()
+  expect(
+    rpSignInOutcome(
+      { ...callback, href: `${realm}/api/auth/federation/start` },
+      realm,
+      401,
+      undefined,
+    ),
+  ).toBeUndefined()
+  expect(
+    rpSignInOutcome({ ...callback, body: '502 Bad Gateway' }, realm, 401, undefined),
+  ).toBeUndefined()
 })
