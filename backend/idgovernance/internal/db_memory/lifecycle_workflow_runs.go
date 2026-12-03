@@ -174,10 +174,12 @@ func (r *LifecycleWorkflowRunRepository) ListUnenqueuedRuns(_ context.Context, l
 	for _, run := range r.runs {
 		if run.Status == igdomain.WorkflowRunQueued && run.JobID == nil {
 			out = append(out, cloneRun(run))
-			if limit > 0 && len(out) >= limit {
-				break
-			}
 		}
+	}
+	// 発火の古い順に返す。上限があっても、最も長く待っている実行から投入を回復する。
+	sort.Slice(out, func(i, j int) bool { return out[i].TriggeredAt.Before(out[j].TriggeredAt) })
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
 	}
 	return out, nil
 }
@@ -186,7 +188,8 @@ func (r *LifecycleWorkflowRunRepository) AttachJob(_ context.Context, tenantID, 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	run := r.runs[runKey(tenantID, runID)]
-	if run == nil || run.JobID != nil {
+	// ジョブは待機中の実行にだけ割り当てる。一覧の後に取り消した実行へは投入しない。
+	if run == nil || run.Status != igdomain.WorkflowRunQueued || run.JobID != nil {
 		return false, nil
 	}
 	run.JobID = &jobID

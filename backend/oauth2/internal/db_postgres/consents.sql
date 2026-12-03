@@ -1,7 +1,8 @@
 -- name: GetConsent :one
 SELECT user_id, client_id, scopes, created_at, updated_at, granted_at, expires_at, revoked_at
 FROM consents
-WHERE user_id = $1 AND client_id = $2;
+WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id)
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
 
 -- name: ListConsentsByTenant :many
 SELECT c.user_id, c.client_id, c.scopes, c.created_at, c.updated_at, c.granted_at, c.expires_at, c.revoked_at
@@ -51,8 +52,9 @@ ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
   updated_at = now();
 
 -- name: RevokeConsent :exec
-UPDATE consents SET revoked_at = $3, updated_at = $3
-WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL;
+UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
+WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND revoked_at IS NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
 
 -- name: DeleteConsentsForSub :one
 -- 本人の同意と Agent への代行を消し、消した行のうち撤回していない行の件数を返す。
@@ -64,12 +66,14 @@ SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS unrevoked FROM deleted
 -- name: GetAgentDelegation :one
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
-WHERE user_id = $1 AND agent_id = $2;
+WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id)
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
 
 -- name: ListAgentDelegationsForUser :many
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
-WHERE user_id = $1 AND agent_id IS NOT NULL
+WHERE user_id = sqlc.arg(user_id) AND agent_id IS NOT NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id))
 ORDER BY agent_id;
 
 -- name: ListDelegationsForAgent :many
@@ -118,9 +122,11 @@ ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
   updated_at = now();
 
 -- name: RevokeAgentDelegation :exec
-UPDATE consents SET revoked_at = $3, updated_at = $3
-WHERE user_id = $1 AND agent_id = $2 AND revoked_at IS NULL;
+UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
+WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id) AND revoked_at IS NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
 
 -- name: TouchAgentDelegation :exec
-UPDATE consents SET last_used_at = $3
-WHERE user_id = $1 AND agent_id = $2;
+UPDATE consents SET last_used_at = sqlc.arg(last_used_at)
+WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id)
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));

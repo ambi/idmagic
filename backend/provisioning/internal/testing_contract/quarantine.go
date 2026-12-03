@@ -37,6 +37,7 @@ func runQuarantineTasks(t *testing.T, f Fixture) {
 			t.Fatalf("Save=%v error=%v", created, err)
 		}
 	}
+	checkTaskPages(t, f, ids, createdAt)
 	jobID, otherJobID := newID(), newID()
 	if changed, err := f.Tasks.AttachJob(ctx, f.TenantA, ids[0], jobID, nil); err != nil || !changed {
 		t.Fatalf("AttachJob=%v error=%v", changed, err)
@@ -100,5 +101,42 @@ func runQuarantineTasks(t *testing.T, f Fixture) {
 	stored, err = f.Tasks.Find(ctx, f.TenantA, ids[0])
 	if err != nil || stored.Status != provisioningdomain.TaskInFlight || stored.JobID == nil || *stored.JobID != otherJobID {
 		t.Fatalf("reattached task=%+v error=%v", stored, err)
+	}
+}
+
+//spec:covers REQ-PROVISIONING-015: 接続のタスク一覧と前ページの読み出しは同じテナントと接続に閉じる。
+//spec:covers REQ-SYSTEM-026: タスクの前ページはカーソルを除き、同時刻の ID も比較して直前の行を選ぶ。
+func checkTaskPages(t *testing.T, f Fixture, ids []string, createdAt time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	pending, succeeded := provisioningdomain.TaskPending, provisioningdomain.TaskSucceeded
+	user, group := provisioningdomain.SourceTypeUser, provisioningdomain.SourceTypeGroup
+	listed, err := f.Tasks.ListByConnection(ctx, f.TenantA, f.Application, &pending, 1)
+	if err != nil || len(listed) != 1 || listed[0].ID != ids[2] {
+		t.Fatalf("ListByConnection = (%+v, %v), want newest task %s", listed, err, ids[2])
+	}
+	page, err := f.Tasks.ListPageBeforeByConnection(ctx, f.TenantA, f.Application, &pending, &user, createdAt, ids[0], 1)
+	if err != nil || len(page) != 1 || page[0].ID != ids[1] {
+		t.Fatalf("ListPageBeforeByConnection = (%+v, %v), want predecessor %s", page, err, ids[1])
+	}
+	for _, selection := range []struct {
+		tenant, connection string
+		status             provisioningdomain.ProvisioningTaskStatus
+	}{
+		{f.TenantB, f.Application, pending},
+		{f.TenantA, f.SiblingApplication, pending},
+		{f.TenantA, f.Application, succeeded},
+	} {
+		items, err := f.Tasks.ListByConnection(ctx, selection.tenant, selection.connection, &selection.status, 10)
+		if err != nil || len(items) != 0 {
+			t.Fatalf("ListByConnection(%+v) = (%+v, %v), want empty", selection, items, err)
+		}
+		items, err = f.Tasks.ListPageBeforeByConnection(ctx, selection.tenant, selection.connection, &selection.status, &user, createdAt, ids[0], 10)
+		if err != nil || len(items) != 0 {
+			t.Fatalf("ListPageBeforeByConnection(%+v) = (%+v, %v), want empty", selection, items, err)
+		}
+	}
+	if items, err := f.Tasks.ListPageBeforeByConnection(ctx, f.TenantA, f.Application, &pending, &group, createdAt, ids[0], 10); err != nil || len(items) != 0 {
+		t.Fatalf("group task page = (%+v, %v), want empty", items, err)
 	}
 }

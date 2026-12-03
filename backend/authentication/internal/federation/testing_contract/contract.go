@@ -9,22 +9,27 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 type Fixture struct {
-	Attempts   federationports.AttemptStore
-	Replay     federationports.ReplayStore
-	TenantA    string
-	TenantB    string
-	ProviderID string
-	State      string
-	Now        time.Time
+	Connections federationports.ConnectionRepository
+	Attempts    federationports.AttemptStore
+	Replay      federationports.ReplayStore
+	TenantA     string
+	TenantB     string
+	ProviderID  string
+	State       string
+	Now         time.Time
 }
 
 type NewFixture func(t *testing.T) Fixture
 
 func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
+	t.Run("connection list and deletion are scoped", func(t *testing.T) {
+		checkConnections(t, newFixture(t))
+	})
 	t.Run("consume once and isolate tenants", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := context.Background()
@@ -102,4 +107,45 @@ func Run(t *testing.T, newFixture NewFixture) {
 			t.Fatalf("after rejected input: Reserve = (%v, %v), want (true, nil)", ok, err)
 		}
 	})
+}
+
+//spec:covers REQ-AUTHENTICATION-025: 接続の一覧は管理者が指定されたテナントの接続の状態を読み戻す。
+//spec:covers REQ-AUTHENTICATION-037: 削除した接続を以後の一覧から外し、存在しない接続の削除は無作用とする。
+func checkConnections(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	id, err := spec.NewUUIDv4()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Fixture の接続と別のテナントの接続を置き、一覧と削除の両方で境界を観測する。
+	foreign := &federationdomain.IdentityProviderConnection{
+		ID: id, TenantID: f.TenantB, DisplayName: "Foreign OIDC",
+		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
+		Issuer: "https://foreign.example", ClientID: "foreign-client", AuthorizationEndpoint: "https://foreign.example/auth",
+		TokenEndpoint: "https://foreign.example/token", JWKSURI: "https://foreign.example/jwks",
+		ClaimMapping: federationdomain.ClaimMapping{Subject: "sub", Username: "email"}, LinkingPolicy: federationdomain.LinkingNone,
+		CreatedAt: f.Now, UpdatedAt: f.Now,
+	}
+	if err := f.Connections.Save(ctx, foreign); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Connections.Delete(ctx, f.TenantB, f.ProviderID); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.Connections.List(ctx, f.TenantA)
+	if err != nil || len(listed) != 1 || listed[0].ID != f.ProviderID || listed[0].Status != federationdomain.ConnectionActive {
+		t.Fatalf("List after foreign Delete = (%+v, %v), want the active connection", listed, err)
+	}
+	for range 2 {
+		if err := f.Connections.Delete(ctx, f.TenantA, f.ProviderID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if listed, err := f.Connections.List(ctx, f.TenantA); err != nil || len(listed) != 0 {
+		t.Fatalf("List after Delete = (%+v, %v), want empty", listed, err)
+	}
+	if listed, err := f.Connections.List(ctx, f.TenantB); err != nil || len(listed) != 1 || listed[0].ID != foreign.ID {
+		t.Fatalf("other tenant List after Delete = (%+v, %v), want the foreign connection", listed, err)
+	}
 }

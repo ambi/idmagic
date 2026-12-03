@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 // AgentGuardrailFixture は二つのテナントと、最初のテナントの Agent を渡す。
@@ -55,6 +56,26 @@ func RunAgentGuardrail(t *testing.T, f AgentGuardrailFixture) {
 	if err := f.Repo.Save(f.Context, second, first.Version()); err != nil {
 		t.Fatal(err)
 	}
+	// トークンの発行は読み出した制限のすべてで要求を絞るので、すべての制限を読み戻す。
+	depth, expiresAt := 3, f.Now.Add(time.Hour)
+	full := &oauthdomain.AgentGuardrailPolicy{
+		TenantID: f.TenantID, AgentID: f.AgentID, UpdatedAt: f.Now.Add(time.Minute),
+		AllowedResources: []string{"https://rs.example/"}, AllowedAuthorizationDetailTypes: []string{"payment"},
+		IssuanceRate:       &oauthdomain.AgentGuardrailIssuanceRate{MaxIssuances: 10, WindowSeconds: 60},
+		MaxTokenTTLSeconds: &ttl, ExpiresAt: &expiresAt, MaxDelegationDepth: &depth, RequireApproval: true,
+		OnViolation: oauthdomain.AgentGuardrailOnViolation{
+			AllowedResources: oauthdomain.AgentGuardrailDeny, AllowedAuthorizationDetailTypes: oauthdomain.AgentGuardrailRequireApproval,
+			IssuanceRate: oauthdomain.AgentGuardrailDeny, ExpiresAt: oauthdomain.AgentGuardrailRequireApproval,
+		},
+	}
+	testing_roundtrip.RequireFullyPopulated(t, *full)
+	if err := f.Repo.Save(f.Context, full, second.Version()); err != nil {
+		t.Fatalf("save every limit: %v", err)
+	}
+	if found, err = f.Repo.Find(f.Context, f.TenantID, f.AgentID); err != nil || found == nil {
+		t.Fatalf("find every limit = (%+v, %v)", found, err)
+	}
+	testing_roundtrip.AssertEqual(t, *full, *found)
 
 	tenantDefault := &oauthdomain.AgentGuardrailPolicy{TenantID: f.TenantID, UpdatedAt: f.Now, RequireApproval: true}
 	if err := f.Repo.Save(f.Context, tenantDefault, ""); err != nil {

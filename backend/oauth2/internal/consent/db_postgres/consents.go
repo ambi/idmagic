@@ -94,7 +94,7 @@ func (r *ConsentRepository) Find(ctx context.Context, tenantID, sub, clientID st
 	if err != nil {
 		return nil, err
 	}
-	row, err := oauth2pg.New(r.Pool).GetConsent(ctx, oauth2pg.GetConsentParams{UserID: sub, ClientID: client})
+	row, err := oauth2pg.New(r.Pool).GetConsent(ctx, oauth2pg.GetConsentParams{UserID: sub, ClientID: client, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -202,7 +202,7 @@ func (r *ConsentRepository) Revoke(ctx context.Context, tenantID, sub, clientID 
 	if err != nil {
 		return err
 	}
-	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{UserID: sub, ClientID: client, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: client, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
 }
 
 func (r *ConsentRepository) DeleteAllForSub(ctx context.Context, sub string) (int, error) {
@@ -217,7 +217,7 @@ func (r *ConsentRepository) FindAgentDelegation(ctx context.Context, tenantID, s
 	if err != nil {
 		return nil, nil //nolint:nilerr // 上のコメントのとおり
 	}
-	row, err := oauth2pg.New(r.Pool).GetAgentDelegation(ctx, oauth2pg.GetAgentDelegationParams{UserID: sub, AgentID: agent})
+	row, err := oauth2pg.New(r.Pool).GetAgentDelegation(ctx, oauth2pg.GetAgentDelegationParams{UserID: sub, AgentID: agent, TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -231,7 +231,7 @@ func (r *ConsentRepository) FindAgentDelegation(ctx context.Context, tenantID, s
 }
 
 func (r *ConsentRepository) ListAgentDelegations(ctx context.Context, tenantID, sub string) ([]*oauthdomain.Consent, error) {
-	rows, err := oauth2pg.New(r.Pool).ListAgentDelegationsForUser(ctx, sub)
+	rows, err := oauth2pg.New(r.Pool).ListAgentDelegationsForUser(ctx, oauth2pg.ListAgentDelegationsForUserParams{UserID: sub, TenantID: tenantID})
 	if err != nil {
 		return nil, err
 	}
@@ -328,7 +328,7 @@ func (r *ConsentRepository) RevokeAgentDelegation(ctx context.Context, tenantID,
 	if err != nil {
 		return err
 	}
-	return oauth2pg.New(r.Pool).RevokeAgentDelegation(ctx, oauth2pg.RevokeAgentDelegationParams{UserID: sub, AgentID: agent, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return oauth2pg.New(r.Pool).RevokeAgentDelegation(ctx, oauth2pg.RevokeAgentDelegationParams{TenantID: tenantID, UserID: sub, AgentID: agent, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
 }
 
 func (r *ConsentRepository) TouchAgentDelegation(ctx context.Context, tenantID, sub, agentID string, at time.Time) error {
@@ -337,6 +337,6 @@ func (r *ConsentRepository) TouchAgentDelegation(ctx context.Context, tenantID, 
 		return err
 	}
 	return oauth2pg.New(r.Pool).TouchAgentDelegation(ctx, oauth2pg.TouchAgentDelegationParams{
-		UserID: sub, AgentID: agent, LastUsedAt: pgtype.Timestamptz{Time: at, Valid: true},
+		TenantID: tenantID, UserID: sub, AgentID: agent, LastUsedAt: pgtype.Timestamptz{Time: at, Valid: true},
 	})
 }

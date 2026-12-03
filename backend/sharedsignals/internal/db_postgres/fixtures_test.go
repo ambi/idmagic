@@ -79,20 +79,3 @@ func newStream(t *testing.T, tenantID string, direction ssdomain.SsfStreamDirect
 		Status:     ssdomain.SsfStreamStatusEnabled, CreatedAt: now,
 	}
 }
-
-func newSecurityEventToken(agentID, tenantID string) ssdomain.SecurityEventToken {
-	now := testClock()
-	return ssdomain.SecurityEventToken{
-		JTI: uniqueID("jti"), Issuer: "https://idmagic.example", Audience: "https://receiver.example",
-		IssuedAt: now,
-		Event: ssdomain.CaepEvent{
-			EventType: ssdomain.CaepEventTypeSessionRevoked,
-			Subject: ssdomain.SsfSubject{
-				SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: tenantID, PrincipalID: agentID,
-			},
-			EventTimestamp:   now,
-			InitiatingEntity: ssdomain.InitiatingEntityAdmin,
-		},
-		Compact: "eyJ.test.compact",
-	}
-}

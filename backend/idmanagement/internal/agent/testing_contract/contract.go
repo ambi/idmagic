@@ -8,6 +8,7 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 type Fixture struct {
@@ -89,5 +90,39 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID); err != nil || got != nil {
 		t.Fatalf("FindByID after delete = (%+v, %v)", got, err)
+	}
+	t.Run("previous page and total are scoped to the tenant", func(t *testing.T) { agentListContract(t, f) })
+}
+
+//spec:covers REQ-SYSTEM-025, REQ-SYSTEM-026: Agent 一覧の件数と前ページは指定テナント内の行だけで決まる。
+func agentListContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	rows := make([]agentdomain.Agent, 0, 3)
+	for _, name := range []string{"alpha", "bravo", "charlie"} {
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := *f.Agent
+		row.ID, row.Name = id, name
+		if err := f.Repository.Save(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	if count, err := f.Repository.Count(ctx, f.TenantID); err != nil || count != 3 {
+		t.Fatalf("Count = (%d, %v), want 3", count, err)
+	}
+	page, err := f.Repository.ListPageBefore(ctx, f.TenantID, rows[2].Name, rows[2].ID, 1)
+	if err != nil || len(page) != 1 || page[0].ID != rows[1].ID {
+		t.Fatalf("ListPageBefore = (%+v, %v), want bravo", page, err)
+	}
+	const otherTenant = "00000000-0000-4000-8000-ffffffffffff"
+	if count, err := f.Repository.Count(ctx, otherTenant); err != nil || count != 0 {
+		t.Fatalf("other tenant Count = (%d, %v), want 0", count, err)
+	}
+	if page, err := f.Repository.ListPageBefore(ctx, otherTenant, rows[2].Name, rows[2].ID, 1); err != nil || len(page) != 0 {
+		t.Fatalf("other tenant ListPageBefore = (%+v, %v), want empty", page, err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/internal/testing_contract"
@@ -11,10 +12,17 @@ import (
 
 func TestPersistenceContract(t *testing.T) {
 	db := pgtest.Require(t)
-	now := pgtest.Now()
-	tenant := &tenancydomain.Tenant{ID: "44444444-4444-4444-4444-444444444441", Realm: "contract-realm", DisplayName: "Contract Tenant", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
-	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
-		return testing_contract.Fixture{Repository: &TenantRepository{Pool: db}, Tenant: tenant}
+	testing_contract.Run(t, func(t *testing.T) testing_contract.Fixture {
+		t.Helper()
+		now := pgtest.Now()
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return testing_contract.Fixture{Repository: &TenantRepository{Pool: db}, Tenant: &tenancydomain.Tenant{
+			ID: id, Realm: "contract-" + id[:8], DisplayName: "Contract Tenant",
+			Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now,
+		}}
 	})
 }
 
@@ -35,5 +43,31 @@ func TestSoftQuotaContract(t *testing.T) {
 		t.Helper()
 		tenant := seedQuotaTenant(context.Background(), t, db)
 		return testing_contract.QuotaFixture{Repository: NewQuotaRepository(db), TenantID: tenant.ID}
+	})
+}
+
+func TestSettingsContract(t *testing.T) {
+	db := pgtest.Require(t)
+	newTenant := func(t *testing.T) string {
+		t.Helper()
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return seedTestTenant(t, db, id).ID
+	}
+	testing_contract.RunSettings(t, func(t *testing.T) testing_contract.SettingsFixture {
+		t.Helper()
+		return testing_contract.SettingsFixture{
+			Templates: &NotificationTemplateRepository{Pool: db}, Branding: &TenantBrandingRepository{Pool: db}, Assets: &TenantBrandingAssetStore{Pool: db},
+			TenantA: newTenant(t), TenantB: newTenant(t), Now: pgtest.Now(),
+			NewID: func() string {
+				id, err := spec.NewUUIDv4()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return id
+			},
+		}
 	})
 }

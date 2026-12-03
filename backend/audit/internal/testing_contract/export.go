@@ -19,6 +19,17 @@ func RunExport(t *testing.T, store auditports.ExportArtifactStore, tenantA, tena
 	t.Helper()
 	ctx := context.Background()
 	data := bytes.Repeat([]byte("audit-event\n"), 200000)
+	baseline, err := store.TotalBytes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// メトリクスは、公開済みの成果物が使用する全テナントのバイト数を読む。
+	checkTotal := func(want int64) {
+		t.Helper()
+		if size, err := store.TotalBytes(ctx); err != nil || size != want {
+			t.Fatalf("TotalBytes = (%d, %v), want %d", size, err, want)
+		}
+	}
 	failed := errors.New("build interrupted")
 	for _, beforePublish := range []bool{false, true} {
 		_, err := store.Write(ctx, tenantA, jobID, func(out io.Writer) (auditports.ExportCompletion, error) {
@@ -43,6 +54,7 @@ func RunExport(t *testing.T, store auditports.ExportArtifactStore, tenantA, tena
 		if size, err := store.Usage(ctx, tenantA); err != nil || size != 0 {
 			t.Fatalf("partial Usage=%d %v", size, err)
 		}
+		checkTotal(baseline)
 	}
 	meta, err := store.Write(ctx, tenantA, jobID, func(out io.Writer) (auditports.ExportCompletion, error) {
 		_, err := out.Write(data)
@@ -82,6 +94,7 @@ func RunExport(t *testing.T, store auditports.ExportArtifactStore, tenantA, tena
 	if size, err := store.Usage(ctx, tenantA); err != nil || size != meta.ByteSize {
 		t.Fatalf("usage=%d %v", size, err)
 	}
+	checkTotal(baseline + meta.ByteSize)
 	if removed, err := store.Expire(ctx, meta.ExpiresAt.Add(-time.Microsecond)); err != nil || len(removed) != 0 {
 		t.Fatalf("early expiry=%+v %v", removed, err)
 	}
@@ -91,4 +104,5 @@ func RunExport(t *testing.T, store auditports.ExportArtifactStore, tenantA, tena
 	if size, err := store.Usage(ctx, tenantA); err != nil || size != 0 {
 		t.Fatalf("expired usage=%d %v", size, err)
 	}
+	checkTotal(baseline)
 }

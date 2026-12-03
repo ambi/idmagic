@@ -22,7 +22,7 @@ func TestWebAuthnSessionStoreContract(t *testing.T) {
 }
 
 func TestWebAuthnCredentialRepositoryContract(t *testing.T) {
-	testing_contract.RunCredentialRepository(t, func(*testing.T) testing_contract.CredentialFixture {
+	newFixture := func(*testing.T) testing_contract.CredentialFixture {
 		tenant := &tenancydomain.Tenant{ID: "tenant-a"}
 		return testing_contract.CredentialFixture{
 			Repo:    NewWebAuthnCredentialRepository(),
@@ -31,5 +31,7 @@ func TestWebAuthnCredentialRepositoryContract(t *testing.T) {
 			Other:   "user-other",
 			Now:     time.Now().UTC().Truncate(time.Microsecond),
 		}
-	})
+	}
+	testing_contract.RunCredentialRepository(t, newFixture)
+	t.Run("資格情報の往復と削除", func(t *testing.T) { testing_contract.RunCredentialLifecycle(t, newFixture) })
 }

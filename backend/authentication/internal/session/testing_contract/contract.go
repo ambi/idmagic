@@ -9,6 +9,7 @@ import (
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 type Fixture struct {
@@ -70,6 +71,66 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("cross-tenant Revoke = (%v, %v), want (false, nil)", revoked, err)
 	}
 	runCountActive(t, f)
+	runRoundTrip(t, f)
+}
+
+// runRoundTrip は、保存したセッションのすべての項目を読み戻すことを確かめる。認証の解決は、読み出した
+// セッションの認証時刻、方式、保留の目的、登録の期限、段階昇格の時刻で判定する。
+func runRoundTrip(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	deadline, revokedAt, reason := f.Now.Add(2*time.Hour), f.Now.Add(-time.Minute), spec.SessionEndAdminRevoke
+	full := &sessiondomain.LoginSession{
+		ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Add(-time.Hour).Unix(), AMR: []string{"pwd", "otp"},
+		ACR: "urn:idmagic:acr:mfa", AuthenticationPending: true, PendingPurpose: sessiondomain.LoginPendingEnrollment,
+		EnrollmentDeadline: &deadline, EnrollmentBypassID: newID(t), ExpiresAt: f.Now.Add(time.Hour),
+		StepUpAt: f.Now.Add(-time.Minute).Unix(), LastSeenAt: f.Now.Add(-30 * time.Second), RevokedAt: &revokedAt, RevokeReason: &reason,
+	}
+	testing_roundtrip.RequireFullyPopulated(t, *full)
+	if err := f.Store.Save(ctx, full); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := f.Store.FindOwned(ctx, full.ID, f.UserID)
+	if err != nil || got == nil {
+		t.Fatalf("FindOwned = (%+v, %v)", got, err)
+	}
+	testing_roundtrip.AssertEqual(t, *full, *got,
+		testing_roundtrip.Except("LastSeenAt", "保存は利用の時刻を保存した時刻にし、以後は Touch だけが進める"),
+		testing_roundtrip.Except("RevokedAt", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"),
+		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"))
+	runSaveKeepsRevocation(t, f)
+}
+
+// runSaveKeepsRevocation は、失効の後に失効前の値で保存しても、セッションが失効したままであることを確かめる。
+// 段階昇格や第二要素の完了は読み出したセッションを書き戻すので、並行のサインアウトや管理者の失効の後に
+// 書き戻しが届いても、失効を取り消してはならない。
+//
+//spec:covers REQ-AUTHENTICATION-035: 失効したセッションは、失効前の値の書き戻しを受けても認証に使えないこと。
+func runSaveKeepsRevocation(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	session := &sessiondomain.LoginSession{
+		ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
+		ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
+	}
+	if err := f.Store.Save(ctx, session); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	stale := *session
+	if revoked, err := f.Store.Revoke(ctx, session.ID, spec.SessionEndLogout, f.Now); err != nil || !revoked {
+		t.Fatalf("Revoke = (%v, %v)", revoked, err)
+	}
+	stale.StepUpAt = f.Now.Unix()
+	if err := f.Store.Save(ctx, &stale); err != nil {
+		t.Fatalf("Save after Revoke: %v", err)
+	}
+	if got, err := f.Store.Find(ctx, session.ID, f.Now); err != nil || got != nil {
+		t.Fatalf("失効後の書き戻しでセッションが有効に戻った: (%+v, %v)", got, err)
+	}
+	owned, err := f.Store.FindOwned(ctx, session.ID, f.UserID)
+	if err != nil || owned == nil || owned.RevokedAt == nil || owned.RevokeReason == nil || *owned.RevokeReason != spec.SessionEndLogout {
+		t.Fatalf("FindOwned = (%+v, %v)、最初の失効を保つはず", owned, err)
+	}
 }
 
 // runCountActive は、有効なセッションの件数が確認待ちを含み、失効と期限切れ (expires_at が

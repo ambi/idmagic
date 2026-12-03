@@ -55,7 +55,14 @@ func (r *SsfStreamRepository) FindByID(_ context.Context, tenantID, id string) (
 func (r *SsfStreamRepository) Save(_ context.Context, s *ssdomain.SsfStream) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.streams[sharedmem.ScopedKey(s.TenantID, s.ID, kernel.DefaultTenantID)] = cloneStream(s)
+	key := sharedmem.ScopedKey(s.TenantID, s.ID, kernel.DefaultTenantID)
+	// 連続の失敗の記録は配送の結果だけが更新する。保存は既存の記録を保ち、新しいストリームは記録なしで始める。
+	saved := cloneStream(s)
+	saved.ConsecutiveFailures, saved.FirstFailureAt = 0, nil
+	if existing := r.streams[key]; existing != nil {
+		saved.ConsecutiveFailures, saved.FirstFailureAt = existing.ConsecutiveFailures, existing.FirstFailureAt
+	}
+	r.streams[key] = saved
 	return nil
 }
 

@@ -16,13 +16,20 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
-//spec:covers REQ-OAUTH2-006: リフレッシュトークンの記録が認証の auth_time、amr、acr を保存して読み戻し、値のない記録は値のないまま読めることを PostgreSQL で固定する。
 func TestRefreshPersistenceContract(t *testing.T) {
 	db := pgtest.Require(t)
-	tenant := pgfixtures.SeedTenant(t, db)
-	user := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
-	client := pgfixtures.SeedClient(t, &clientpostgres.OAuth2ClientRepository{Pool: db}, tenant.ID)
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	clients := &clientpostgres.OAuth2ClientRepository{Pool: db}
+	grantee := func() testing_contract.RefreshGrantee {
+		tenant := pgfixtures.SeedTenant(t, db)
+		return testing_contract.RefreshGrantee{
+			TenantID: tenant.ID,
+			ClientID: pgfixtures.SeedClient(t, clients, tenant.ID).ClientID,
+			UserID:   pgfixtures.SeedUser(t, users, tenant.ID).ID,
+		}
+	}
+	owner, other := grantee(), grantee()
 	testing_contract.RunRefresh(t, func(*testing.T) testing_contract.RefreshFixture {
-		return testing_contract.RefreshFixture{Store: &RefreshTokenStore{Pool: db}, TenantID: tenant.ID, ClientID: client.ClientID, UserID: user.ID, Now: pgfixtures.TestClock().Add(1000 * 24 * time.Hour)}
+		return testing_contract.RefreshFixture{Store: &RefreshTokenStore{Pool: db}, Owner: owner, Other: other, Now: pgfixtures.TestClock().Add(1000 * 24 * time.Hour)}
 	})
 }

@@ -10,7 +10,7 @@ import (
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
 )
 
-func TestRepositoriesEnforceTenantAndLinkUniqueness(t *testing.T) {
+func TestConnectionRepositoryIsolatesTenants(t *testing.T) {
 	ctx := context.Background()
 	repos := NewRepositories()
 	now := time.Now().UTC()
@@ -28,22 +28,6 @@ func TestRepositoriesEnforceTenantAndLinkUniqueness(t *testing.T) {
 	}
 	if got, _ := repos.Connections.Find(ctx, "tenant-b", "provider"); got != nil {
 		t.Fatal("connection must not cross tenant boundary")
-	}
-
-	first := &federationdomain.FederatedIdentity{
-		TenantID: "tenant-a", ProviderID: "provider", ExternalSubject: "external",
-		LocalUserID: "user-1", LinkedAt: now,
-	}
-	if err := repos.Identities.Create(ctx, first); err != nil {
-		t.Fatalf("Create first link: %v", err)
-	}
-	for _, conflict := range []*federationdomain.FederatedIdentity{
-		{TenantID: "tenant-a", ProviderID: "provider", ExternalSubject: "external", LocalUserID: "user-2", LinkedAt: now},
-		{TenantID: "tenant-a", ProviderID: "provider", ExternalSubject: "other", LocalUserID: "user-1", LinkedAt: now},
-	} {
-		if err := repos.Identities.Create(ctx, conflict); !errors.Is(err, federationports.ErrLinkConflict) {
-			t.Fatalf("conflict err=%v, want ErrLinkConflict", err)
-		}
 	}
 }
 

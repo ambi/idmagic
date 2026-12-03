@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 // CrossAppAccessFixture は ID-JAG の許可の保存先と、二つのテナントである。
@@ -40,11 +41,11 @@ func RunCrossAppAccess(t *testing.T, fixture CrossAppAccessFixture) {
 		t.Fatalf("CreateIssuePolicy: %v", err)
 	}
 	found, err := repo.FindIssuePolicy(ctx, fixture.TenantA, issueID)
-	if err != nil || found == nil || found.Audience != issue.Audience || found.TargetClientID != "target" ||
-		found.RelyingPartyClientID != "rp" || len(found.Resources) != 1 || found.Scopes[0] != "read" ||
-		found.AuthorizationDetailTypes[0] != "payment" || !found.ReleaseEmail || !found.CreatedAt.Equal(fixture.Now) {
+	if err != nil || found == nil {
 		t.Fatalf("FindIssuePolicy = (%+v, %v)", found, err)
 	}
+	testing_roundtrip.RequireFullyPopulated(t, *issue)
+	testing_roundtrip.AssertEqual(t, *issue, *found)
 	duplicate := *issue
 	duplicate.ID = issueDupID
 	if err := repo.CreateIssuePolicy(ctx, &duplicate); !errors.Is(err, oauthports.ErrCrossAppAccessPolicyExists) {
@@ -82,9 +83,12 @@ func RunCrossAppAccess(t *testing.T, fixture CrossAppAccessFixture) {
 	if err := repo.CreateRedeemPolicy(ctx, redeem); err != nil {
 		t.Fatalf("CreateRedeemPolicy: %v", err)
 	}
-	if found, err := repo.FindRedeemPolicy(ctx, fixture.TenantA, redeemID); err != nil || found == nil || found.ProviderID != "idp" || found.Scopes[0] != "read" {
-		t.Fatalf("FindRedeemPolicy = (%+v, %v)", found, err)
+	foundRedeem, err := repo.FindRedeemPolicy(ctx, fixture.TenantA, redeemID)
+	if err != nil || foundRedeem == nil {
+		t.Fatalf("FindRedeemPolicy = (%+v, %v)", foundRedeem, err)
 	}
+	testing_roundtrip.RequireFullyPopulated(t, *redeem)
+	testing_roundtrip.AssertEqual(t, *redeem, *foundRedeem)
 	if found, err := repo.FindRedeemPolicyFor(ctx, fixture.TenantA, "idp", "client"); err != nil || found == nil || found.ID != redeemID {
 		t.Fatalf("FindRedeemPolicyFor = (%+v, %v)", found, err)
 	}

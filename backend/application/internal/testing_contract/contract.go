@@ -1,4 +1,5 @@
 // Package testing_contract defines the shared application persistence contract.
+// 約束ごとに関数を分け、頼るユースケースの判定と支える要件を各関数の注記に書く。
 package testing_contract
 
 import (
@@ -10,20 +11,52 @@ import (
 	appports "github.com/ambi/idmagic/backend/application/ports"
 )
 
+// Fixture の ClientID は TenantA の、どのアプリケーションにも結び付いていない OIDC クライアントである。UserID と GroupID は
+// TenantA の主体である。NewID はアプリケーションとアイコンの ID に使う UUID を返す。
 type Fixture struct {
-	Categories appports.ApplicationCategoryRepository
-	TenantA    string
-	TenantB    string
-	CategoryA  string
-	CategoryB  string
-	Now        time.Time
+	Applications appports.ApplicationRepository
+	Icons        appports.ApplicationIconStore
+	Assignments  appports.AssignmentRepository
+	Orderings    appports.ApplicationOrderingRepository
+	Categories   appports.ApplicationCategoryRepository
+	TenantA      string
+	TenantB      string
+	CategoryA    string
+	CategoryB    string
+	ClientID     string
+	UserID       string
+	GroupID      string
+	Now          time.Time
+	NewID        func() string
 }
 
 type NewFixture func(t *testing.T) Fixture
 
 func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
-	f := newFixture(t)
+	for _, p := range []struct {
+		name  string
+		check func(*testing.T, Fixture)
+	}{
+		{"カテゴリ", categories},
+		{"アプリケーションの往復", applicationRoundTrip},
+		{"アプリケーションのテナント", applicationTenant},
+		{"アプリケーションの更新", applicationUpdate},
+		{"アプリケーションの一覧", applicationPages},
+		{"カテゴリの除去", applicationRemoveCategory},
+		{"アイコン", iconStore},
+		{"割り当て", assignments},
+		{"並び順", orderings},
+	} {
+		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
+	}
+}
+
+// categories は、カテゴリの並び、テナントの分離、複製、削除を確かめる。
+//
+//spec:covers REQ-APPLICATION-015: カテゴリを位置の順に一覧し、別のテナントからは見つからず、削除の後は見つからないこと。
+func categories(t *testing.T, f Fixture) {
+	t.Helper()
 	ctx := context.Background()
 	categories := []*appdomain.ApplicationCategory{
 		{TenantID: f.TenantA, ID: f.CategoryA, Name: "Beta", Position: 2, CreatedAt: f.Now, UpdatedAt: f.Now},

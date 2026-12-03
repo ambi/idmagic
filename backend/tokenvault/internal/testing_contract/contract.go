@@ -3,6 +3,7 @@ package testing_contract
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -43,6 +44,8 @@ func linked(f Fixture, connectorID, access, refresh string) *tokenvaultdomain.Co
 func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 	t.Helper()
 	t.Run("connector tenant isolation and optimistic update", func(t *testing.T) { connectorContract(t, newFixture(t)) })
+	t.Run("connector list is scoped and ordered", func(t *testing.T) { connectorListContract(t, newFixture(t)) })
+	t.Run("connection usage timestamp is scoped", func(t *testing.T) { lastUsedContract(t, newFixture(t)) })
 	t.Run("connection relink keeps identity", func(t *testing.T) { relinkContract(t, newFixture(t)) })
 	t.Run("refresh lease and version guard", func(t *testing.T) { leaseContract(t, newFixture(t)) })
 	t.Run("reauthorization clears tokens", func(t *testing.T) { reauthorizationContract(t, newFixture(t)) })
@@ -78,6 +81,58 @@ func connectorContract(t *testing.T, f Fixture) {
 	}
 	if err := f.Connectors.Update(ctx, &stale); err != tokenvaultports.ErrConnectorConflict { //nolint:errorlint // 同上。
 		t.Fatalf("stale update: %v", err)
+	}
+}
+
+//spec:covers REQ-TOKENVAULT-001: 管理用のコネクタ一覧は指定テナントの行だけを名前順で返す。
+func connectorListContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	first, last := connector(f, "alpha"), connector(f, "zulu")
+	foreign := connector(f, "foreign")
+	foreign.TenantID = f.TenantB
+	for _, c := range []*tokenvaultdomain.Connector{last, foreign, first} {
+		if err := f.Connectors.Create(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := f.Connectors.List(ctx, f.TenantA)
+	if err != nil || len(items) != 2 || items[0].ID != first.ID || items[1].ID != last.ID {
+		t.Fatalf("List = (%+v, %v), want alpha then zulu", items, err)
+	}
+	last.Name = first.Name
+	if err := f.Connectors.Update(ctx, last); !errors.Is(err, tokenvaultports.ErrConnectorConflict) {
+		t.Fatalf("rename to existing name = %v, want a connector conflict", err)
+	}
+	saved, err := f.Connectors.Find(ctx, f.TenantA, last.ID)
+	if err != nil || saved == nil || saved.Name != "zulu" {
+		t.Fatalf("Find after conflicting rename = (%+v, %v), want zulu", saved, err)
+	}
+}
+
+//spec:covers REQ-TOKENVAULT-006: 本人の接続一覧に、指定テナントで記録された最終利用時刻が現れる。
+func lastUsedContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	c := connector(f, "last-used")
+	if err := f.Connectors.Create(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	conn := linked(f, c.ID, "a1", "r1")
+	if err := f.Connections.SaveLinked(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	usedAt := f.Now.Add(time.Minute)
+	if err := f.Connections.TouchLastUsed(ctx, f.TenantA, conn.ID, usedAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Connections.TouchLastUsed(ctx, f.TenantB, conn.ID, usedAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := f.Connections.ListByUser(ctx, f.TenantA, f.UserA)
+	if err != nil || len(items) != 1 || items[0].ID != conn.ID ||
+		items[0].LastUsedAt == nil || !items[0].LastUsedAt.Equal(usedAt) || items[0].TokenVersion != 1 {
+		t.Fatalf("ListByUser = (%+v, %v), want the owner's timestamp %v and unchanged token version", items, err, usedAt)
 	}
 }
 

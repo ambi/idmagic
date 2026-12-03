@@ -92,7 +92,7 @@ type Querier interface {
 	ListAgentDelegationsByTenantPage(ctx context.Context, arg ListAgentDelegationsByTenantPageParams) ([]*ListAgentDelegationsByTenantPageRow, error)
 	ListAgentDelegationsByTenantPageAfter(ctx context.Context, arg ListAgentDelegationsByTenantPageAfterParams) ([]*ListAgentDelegationsByTenantPageAfterRow, error)
 	ListAgentDelegationsByTenantPageBefore(ctx context.Context, arg ListAgentDelegationsByTenantPageBeforeParams) ([]*ListAgentDelegationsByTenantPageBeforeRow, error)
-	ListAgentDelegationsForUser(ctx context.Context, userID string) ([]*ListAgentDelegationsForUserRow, error)
+	ListAgentDelegationsForUser(ctx context.Context, arg ListAgentDelegationsForUserParams) ([]*ListAgentDelegationsForUserRow, error)
 	ListAuthorizationDetailTypesByTenant(ctx context.Context, tenantID string) ([]*AuthorizationDetailType, error)
 	ListClientSecretCredentials(ctx context.Context, clientID string) ([]*Oauth2ClientSecret, error)
 	ListClientSessionsBySid(ctx context.Context, arg ListClientSessionsBySidParams) ([]*Oauth2ClientSession, error)

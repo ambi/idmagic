@@ -33,8 +33,14 @@ func Run(t *testing.T, newFixture NewFixture) {
 	f := newFixture(t)
 	ctx := context.Background()
 	first := &auditports.AuditEventRecord{ID: newID(t), TenantID: f.TenantA, Type: "user.created", OccurredAt: f.Now, Payload: map[string]any{"user": "alice"}}
-	second := &auditports.AuditEventRecord{ID: newID(t), TenantID: f.TenantA, Type: "user.disabled", OccurredAt: f.Now.Add(time.Minute), Payload: map[string]any{"user": "alice"}}
-	other := &auditports.AuditEventRecord{ID: newID(t), TenantID: f.TenantB, Type: "user.created", OccurredAt: f.Now.Add(2 * time.Minute)}
+	second := &auditports.AuditEventRecord{
+		ID: newID(t), TenantID: f.TenantA, Type: "user.disabled", OccurredAt: f.Now.Add(time.Minute),
+		Payload: map[string]any{"user": "alice"}, SearchAttributes: map[string][]string{"outcome": {"alice-blocked"}},
+	}
+	other := &auditports.AuditEventRecord{
+		ID: newID(t), TenantID: f.TenantB, Type: "user.created", OccurredAt: f.Now.Add(2 * time.Minute),
+		SearchAttributes: map[string][]string{"outcome": {"alice-created"}},
+	}
 	for _, event := range []*auditports.AuditEventRecord{first, second, other} {
 		if err := f.Repository.Append(ctx, event); err != nil {
 			t.Fatalf("Append: %v", err)
@@ -59,8 +65,23 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || count != 2 {
 		t.Fatalf("duplicate append changed count = (%d, %v)", count, err)
 	}
+	checkFreeText(t, f, second.ID)
 	runLatestByAgent(ctx, t, f)
 	runDeleteOlderThan(ctx, t, f)
+}
+
+//spec:covers REQ-AUDIT-001, REQ-AUDIT-004: q はテナント内の検索属性の部分一致で行を選び、同じ条件で総件数を数える。
+func checkFreeText(t *testing.T, f Fixture, wantID string) {
+	t.Helper()
+	ctx := t.Context()
+	query := auditports.AuditEventQuery{TenantID: f.TenantA, Q: "ALICE", Limit: 10}
+	events, err := f.Repository.List(ctx, query)
+	if err != nil || len(events) != 1 || events[0].ID != wantID {
+		t.Fatalf("List with q = (%+v, %v), want only %s", events, err, wantID)
+	}
+	if count, err := f.Repository.Count(ctx, query); err != nil || count != 1 {
+		t.Fatalf("Count with q = (%d, %v), want 1", count, err)
+	}
 }
 
 type eventPurger interface {

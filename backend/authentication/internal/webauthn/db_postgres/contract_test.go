@@ -29,7 +29,7 @@ func TestWebAuthnSessionStoreContract(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-038: 既に保存された credential ID の保存を、本人か他人かを問わず ErrWebAuthnCredentialExists で拒否し、既存の行を変えないこと
 func TestWebAuthnCredentialRepositoryContract(t *testing.T) {
-	testing_contract.RunCredentialRepository(t, func(t *testing.T) testing_contract.CredentialFixture {
+	newFixture := func(t *testing.T) testing_contract.CredentialFixture {
 		t.Helper()
 		db := pgtest.Require(t)
 		tenant := pgfixtures.SeedTenant(t, db)
@@ -41,5 +41,7 @@ func TestWebAuthnCredentialRepositoryContract(t *testing.T) {
 			Other:   pgfixtures.SeedUser(t, users, tenant.ID).ID,
 			Now:     pgtest.Now(),
 		}
-	})
+	}
+	testing_contract.RunCredentialRepository(t, newFixture)
+	t.Run("資格情報の往復と削除", func(t *testing.T) { testing_contract.RunCredentialLifecycle(t, newFixture) })
 }

@@ -24,3 +24,19 @@ func TestResourceServerStartContract(t *testing.T) {
 		}
 	})
 }
+
+func TestApprovalRequestContract(t *testing.T) {
+	db := pgtest.Require(t)
+	testing_contract.RunApprovalRequests(t, func(t *testing.T) testing_contract.ApprovalFixture {
+		t.Helper()
+		tenant := seedTenant(t, db)
+		return testing_contract.ApprovalFixture{
+			Store:   &oauth2postgres.ApprovalRequestStore{Pool: db},
+			Context: tenantports.WithTenant(t.Context(), tenant, "", ""),
+			Other:   tenantports.WithTenant(t.Context(), seedTenant(t, db), "", ""),
+			UserID:  seedUser(t, db, tenant.ID).ID, ClientID: seedClient(t, db, tenant.ID).ClientID,
+			OtherUser: seedUser(t, db, tenant.ID).ID,
+			NewID:     func() string { return newUUID(t) },
+		}
+	})
+}

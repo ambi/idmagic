@@ -16,7 +16,7 @@ spec_impact: { kind: none, reason: "既存の利用経路の検査を、定期 C
 ## 動機
 
 2026-12-03 に [wi-75482](../done/wi-75482-restore-refresh-token-tenant-on-postgres.md) で直した欠陥では、PostgreSQL の構成で `refresh_token` のグラントが約 5 か月、常に拒否されていた。
-この種のアダプターの欠陥の主な防御は、永続化の共有契約に呼び出し側が頼る約束を検査させる [wi-38815](wi-38815-verify-caller-promises-in-persistence-contracts.md) が担う。
+この種のアダプターの欠陥の主な防御は、永続化の共有契約に呼び出し側が頼る約束を検査させる [wi-38815](../done/wi-38815-verify-caller-promises-in-persistence-contracts.md) が担う。
 
 共有契約では捕まえられない故障が残る。
 
@@ -38,7 +38,7 @@ spec_impact: { kind: none, reason: "既存の利用経路の検査を、定期 C
 
 ## 対象外
 
-- 永続化の共有契約の強化は [wi-38815](wi-38815-verify-caller-promises-in-persistence-contracts.md) で扱う。アダプターの属性や約束の欠落はそちらで、取り込みの前に捕まえる。
+- 永続化の共有契約の強化は [wi-38815](../done/wi-38815-verify-caller-promises-in-persistence-contracts.md) で扱う。アダプターの属性や約束の欠落はそちらで、取り込みの前に捕まえる。
 - 普段の CI での PostgreSQL の経路の実行。wi-38815 が主な防御を担うので、この項目の結果で検出が翌日では遅い故障が見つかった場合に見直す。
 - メモリの実装の廃止や、全テストの PostgreSQL への移行。
 

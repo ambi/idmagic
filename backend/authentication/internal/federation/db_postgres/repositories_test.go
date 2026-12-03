@@ -7,14 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/idmanagement"
-
 	"github.com/ambi/idmagic/backend/authentication/internal/federation/db_postgres"
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
 	"github.com/ambi/idmagic/backend/datakeys"
-	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
@@ -132,55 +128,17 @@ func TestConnectionRepositoryPreservesLegacyReferenceAcrossUnrelatedSave(t *test
 	}
 }
 
-func TestConnectionAndIdentityRepositoriesRoundTrip(t *testing.T) {
+func TestConnectionRepositoryRoundTrip(t *testing.T) {
 	pool := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, pool)
 	ctx, now := context.Background(), pgtest.Now()
 	connections := &db_postgres.ConnectionRepository{Pool: pool}
-	identities := &db_postgres.IdentityRepository{Pool: pool}
 	connection := testConnection(t, tenant.ID, now)
 	if err := connections.Save(ctx, connection); err != nil {
 		t.Fatalf("Save connection: %v", err)
 	}
 	if found, err := connections.Find(ctx, tenant.ID, connection.ID); err != nil || found == nil || found.SecretReference != connection.SecretReference {
 		t.Fatalf("Find connection=(%+v,%v)", found, err)
-	}
-
-	userID := pgfixtures.NewUUID(t)
-	user := &userdomain.User{
-		ID: userID, TenantID: tenant.ID, PreferredUsername: "federated-user",
-		PasswordHash: "!", Roles: []string{},
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: now, UpdatedAt: now,
-	}
-	if err := idmanagement.NewPostgresModule(pool).UserRepo.Save(ctx, user); err != nil {
-		t.Fatalf("Save user: %v", err)
-	}
-	link := &federationdomain.FederatedIdentity{
-		TenantID: tenant.ID, ProviderID: connection.ID, ExternalSubject: "external",
-		LocalUserID: userID, LinkedAt: now,
-	}
-	if err := identities.Create(ctx, link); err != nil {
-		t.Fatalf("Create link: %v", err)
-	}
-	conflict := *link
-	conflict.ExternalSubject = "other"
-	if err := identities.Create(ctx, &conflict); !errors.Is(err, federationports.ErrLinkConflict) {
-		t.Fatalf("conflict err=%v", err)
-	}
-	if found, err := identities.FindBySubject(ctx, tenant.ID, connection.ID, "external"); err != nil || found == nil || found.LocalUserID != userID {
-		t.Fatalf("FindBySubject=(%+v,%v)", found, err)
-	}
-
-	// 削除の拒否はこの問い合わせに依存する。連携がある間は true、解除した後は false に戻る。
-	if exists, err := identities.ExistsForProvider(ctx, tenant.ID, connection.ID); err != nil || !exists {
-		t.Fatalf("ExistsForProvider with a link=(%v,%v), want true", exists, err)
-	}
-	if err := identities.Delete(ctx, tenant.ID, connection.ID, userID); err != nil {
-		t.Fatalf("Delete link: %v", err)
-	}
-	if exists, err := identities.ExistsForProvider(ctx, tenant.ID, connection.ID); err != nil || exists {
-		t.Fatalf("ExistsForProvider after unlinking=(%v,%v), want false", exists, err)
 	}
 }
 

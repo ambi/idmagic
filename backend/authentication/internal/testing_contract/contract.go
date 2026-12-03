@@ -61,4 +61,34 @@ func Run(t *testing.T, newFixture NewFixture) {
 			t.Fatalf("next page = (%+v, %v)", next, err)
 		}
 	})
+	t.Run("previous bucket page uses the full cursor", func(t *testing.T) {
+		checkPreviousBucketPage(t, newFixture(t))
+	})
+}
+
+//spec:covers REQ-SYSTEM-025, REQ-SYSTEM-026: 認証イベント集計の前ページはテナント内で同一窓のキーも比べ、カーソルを除いた直前の行を選ぶ。
+func checkPreviousBucketPage(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	const kind = authnports.AuthEventBucketFailedLogin
+	cursor, err := f.Store.Record(ctx, kind, f.TenantA, "key-a", f.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []struct {
+		tenant, key string
+		at          time.Time
+	}{
+		{f.TenantA, "key-c", f.Now},
+		{f.TenantB, "key-b", f.Now},
+		{f.TenantA, "newer", f.Now.Add(authnports.AuthEventBucketWindow)},
+	} {
+		if _, err := f.Store.Record(ctx, kind, record.tenant, record.key, record.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := f.Store.ListBefore(ctx, f.TenantA, cursor.Bucket.WindowStart, string(kind)+"|key-a", 1)
+	if err != nil || len(page) != 1 || page[0].TenantID != f.TenantA || page[0].KeyHash != "key-c" {
+		t.Fatalf("ListBefore = (%+v, %v), want key-c from the cursor's window", page, err)
+	}
 }

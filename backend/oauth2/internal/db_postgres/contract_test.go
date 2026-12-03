@@ -8,6 +8,7 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2/internal/testing_contract"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 func TestPersistenceContract(t *testing.T) {
@@ -54,4 +55,28 @@ func TestAgentGuardrailPolicyRepositoryContract(t *testing.T) {
 	if found, err := repo.Find(ctx, tenant.ID, agentID); err != nil || found != nil {
 		t.Fatalf("policy must follow the agent deletion: (%+v, %v)", found, err)
 	}
+}
+
+func TestReplayContract(t *testing.T) {
+	db := pgtest.Require(t)
+	ctx := tenantports.WithTenant(context.Background(), seedTenant(t, db), "", "")
+	for _, kind := range []string{"dpop", "client_assertion"} {
+		t.Run(kind, func(t *testing.T) {
+			testing_contract.RunReplay(t, func(*testing.T) testing_contract.ReplayFixture {
+				return testing_contract.ReplayFixture{Store: &oauth2postgres.ReplayStore{Pool: db, Kind: kind}, Context: ctx, Now: pgtest.Now()}
+			})
+		})
+	}
+}
+
+func TestTokenExchangeGrantContract(t *testing.T) {
+	db := pgtest.Require(t)
+	testing_contract.RunTokenExchangeGrants(t, func(*testing.T) testing_contract.TokenExchangeGrantFixture {
+		return testing_contract.TokenExchangeGrantFixture{
+			Store:   &oauth2postgres.TokenExchangeGrantStore{Pool: db},
+			Context: tenantports.WithTenant(context.Background(), seedTenant(t, db), "", ""),
+			Other:   tenantports.WithTenant(context.Background(), seedTenant(t, db), "", ""),
+			Now:     pgtest.Now(),
+		}
+	})
 }

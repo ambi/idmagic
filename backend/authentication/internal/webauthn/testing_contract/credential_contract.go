@@ -8,6 +8,7 @@ import (
 
 	webauthndomain "github.com/ambi/idmagic/backend/authentication/webauthn/domain"
 	webauthnports "github.com/ambi/idmagic/backend/authentication/webauthn/ports"
+	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 // CredentialFixture は資格情報の保存先と、記録を持てる二人のユーザーを渡す。
@@ -69,5 +70,64 @@ func RunCredentialRepository(t *testing.T, newFixture NewCredentialFixture) {
 	}
 	if claimed, err := f.Repo.ListBySub(ctx, f.Other); err != nil || len(claimed) != 0 {
 		t.Fatalf("other user's credentials=%v err=%v, want none", claimed, err)
+	}
+}
+
+// RunCredentialLifecycle は、資格情報のすべての項目を読み戻し、署名の回数と最後の利用を記録し、本人の削除と利用者の
+// すべての削除がほかの利用者の資格情報に届かないことを検査する。認証は読み出した公開鍵と署名の回数で応答を検証し、
+// 回数の後退を複製の兆候として拒む。
+//
+//spec:covers REQ-AUTHENTICATION-040, REQ-AUTHENTICATION-038: 資格情報の公開鍵、署名の回数、転送、AAGUID、表示名、バックアップの状態、時刻を読み戻し、署名の回数と最後の利用を記録し、削除は指定した利用者の資格情報だけを消すこと。
+func RunCredentialLifecycle(t *testing.T, newFixture NewCredentialFixture) {
+	t.Helper()
+	f := newFixture(t)
+	ctx := f.Context(context.Background())
+	aaguid, label, lastUsed := "aaguid-1", "Laptop", f.Now.Add(time.Second)
+	full := &webauthndomain.WebAuthnCredential{
+		CredentialID: "bGlmZWN5Y2xlLTE", UserID: f.Owner, PublicKey: "cHVibGljLWtleQ", SignCount: 3, Transports: []string{"usb", "nfc"},
+		AAGUID: &aaguid, Label: &label, BackupEligible: true, BackupState: true, CreatedAt: f.Now, LastUsedAt: &lastUsed,
+	}
+	testing_roundtrip.RequireFullyPopulated(t, *full)
+	second := &webauthndomain.WebAuthnCredential{CredentialID: "bGlmZWN5Y2xlLTI", UserID: f.Owner, PublicKey: "a2V5LTI", Transports: []string{}, CreatedAt: f.Now}
+	others := &webauthndomain.WebAuthnCredential{CredentialID: "bGlmZWN5Y2xlLTM", UserID: f.Other, PublicKey: "a2V5LTM", Transports: []string{}, CreatedAt: f.Now}
+	for _, credential := range []*webauthndomain.WebAuthnCredential{full, second, others} {
+		if err := f.Repo.Save(ctx, credential); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+	got, err := f.Repo.FindByCredentialID(ctx, full.CredentialID)
+	if err != nil || got == nil {
+		t.Fatalf("FindByCredentialID = (%+v, %v)", got, err)
+	}
+	testing_roundtrip.AssertEqual(t, *full, *got)
+
+	used := f.Now.Add(time.Minute)
+	if err := f.Repo.UpdateSignCount(ctx, full.CredentialID, 9, used); err != nil {
+		t.Fatalf("UpdateSignCount: %v", err)
+	}
+	if got, err := f.Repo.FindByCredentialID(ctx, full.CredentialID); err != nil || got == nil || got.SignCount != 9 || got.LastUsedAt == nil || !got.LastUsedAt.Equal(used) {
+		t.Fatalf("署名の回数を記録した資格情報 = (%+v, %v)", got, err)
+	}
+
+	if err := f.Repo.Delete(ctx, f.Other, full.CredentialID); err != nil {
+		t.Fatalf("ほかの利用者の Delete: %v", err)
+	}
+	if got, err := f.Repo.FindByCredentialID(ctx, full.CredentialID); err != nil || got == nil {
+		t.Fatalf("ほかの利用者の Delete の後の資格情報 = (%+v, %v)、残るはず", got, err)
+	}
+	if err := f.Repo.Delete(ctx, f.Owner, full.CredentialID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if got, err := f.Repo.FindByCredentialID(ctx, full.CredentialID); err != nil || got != nil {
+		t.Fatalf("削除した資格情報 = (%+v, %v)", got, err)
+	}
+	if err := f.Repo.DeleteAllForSub(ctx, f.Owner); err != nil {
+		t.Fatalf("DeleteAllForSub: %v", err)
+	}
+	if listed, err := f.Repo.ListBySub(ctx, f.Owner); err != nil || len(listed) != 0 {
+		t.Fatalf("DeleteAllForSub の後の資格情報 = (%+v, %v)", listed, err)
+	}
+	if listed, err := f.Repo.ListBySub(ctx, f.Other); err != nil || len(listed) != 1 {
+		t.Fatalf("ほかの利用者の資格情報 = (%+v, %v)、残るはず", listed, err)
 	}
 }

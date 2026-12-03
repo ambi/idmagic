@@ -1,4 +1,5 @@
 // Package testing_contract defines the shared logout persistence contract.
+// 約束ごとに関数を分け、頼るユースケースの判定と支える要件を各関数の注記に書く。
 package testing_contract
 
 import (
@@ -8,40 +9,172 @@ import (
 
 	logoutdomain "github.com/ambi/idmagic/backend/oauth2/internal/logout/domain"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
+	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
+// Fixture の Sid と OtherSid は TenantID のログインセッション、ClientID と OtherClientID は TenantID のクライアントである。
+// アダプターが外部キーを持つなら、組み立て側が存在する主体を渡す。NewID は UUID を返す。
 type Fixture struct {
 	Sessions      logoutports.ClientSessionStore
 	Notifications logoutports.LogoutNotificationStore
 	TenantID      string
+	OtherTenantID string
+	Sid           string
+	OtherSid      string
 	ClientID      string
+	OtherClientID string
 	Now           time.Time
+	NewID         func() string
 }
 
 type NewFixture func(t *testing.T) Fixture
 
+// clientCleaner は、アプリケーションの削除がストアに求める操作である（oauth2.ApplicationDeletion）。
+type clientCleaner interface {
+	DeleteForClient(ctx context.Context, tenantID, clientID string) error
+}
+
 func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
-	f := newFixture(t)
+	for _, p := range []struct {
+		name  string
+		check func(*testing.T, Fixture)
+	}{
+		{"セッションの記録", sessionUpsert},
+		{"セッションの絞り込み", sessionListBySid},
+		{"クライアントの削除", sessionDeleteForClient},
+		{"通知の往復", notificationRoundTrip},
+		{"通知のテナント", notificationTenant},
+	} {
+		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
+	}
+}
+
+func upsert(t *testing.T, f Fixture, sid, clientID string, issuedAt time.Time) {
+	t.Helper()
+	if err := f.Sessions.Upsert(context.Background(), &logoutdomain.ClientSession{
+		TenantID: f.TenantID, Sid: sid, ClientID: clientID, FirstIssuedAt: issuedAt, LastIssuedAt: issuedAt,
+	}); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+}
+
+func listBySid(t *testing.T, f Fixture, tenantID, sid string) []*logoutdomain.ClientSession {
+	t.Helper()
+	got, err := f.Sessions.ListBySid(context.Background(), tenantID, sid)
+	if err != nil {
+		t.Fatalf("ListBySid: %v", err)
+	}
+	return got
+}
+
+// sessionUpsert は、同じセッションとクライアントへの再発行が、最初の発行の時刻を保って最後の発行の時刻を進めることを確かめる。
+//
+//spec:covers REQ-OAUTH2-025: ID トークンを発行したクライアントをログインセッションごとに一件だけ記録し、最初と最後の発行の時刻を読み戻すこと。
+func sessionUpsert(t *testing.T, f Fixture) {
+	t.Helper()
+	later := f.Now.Add(time.Minute)
+	upsert(t, f, f.Sid, f.ClientID, f.Now)
+	upsert(t, f, f.Sid, f.ClientID, later)
+	got := listBySid(t, f, f.TenantID, f.Sid)
+	if len(got) != 1 {
+		t.Fatalf("ListBySid = %+v、1 件のはず", got)
+	}
+	testing_roundtrip.AssertEqual(t, logoutdomain.ClientSession{
+		TenantID: f.TenantID, Sid: f.Sid, ClientID: f.ClientID, FirstIssuedAt: f.Now, LastIssuedAt: later,
+	}, *got[0])
+}
+
+// sessionListBySid は、バックチャネルログアウトの配信先が、そのテナントのそのセッションのクライアントに限られることを確かめる。
+//
+//spec:covers REQ-OAUTH2-025: セッションの失効で通知するクライアントは、そのテナントのそのセッションで ID トークンを受け取ったクライアントだけであること。
+func sessionListBySid(t *testing.T, f Fixture) {
+	t.Helper()
+	upsert(t, f, f.Sid, f.ClientID, f.Now)
+	upsert(t, f, f.Sid, f.OtherClientID, f.Now)
+	upsert(t, f, f.OtherSid, f.ClientID, f.Now)
+	got := listBySid(t, f, f.TenantID, f.Sid)
+	clients := map[string]bool{}
+	for _, session := range got {
+		if session.Sid != f.Sid || session.TenantID != f.TenantID {
+			t.Fatalf("ほかのセッションの記録が現れた: %+v", session)
+		}
+		clients[session.ClientID] = true
+	}
+	if len(got) != 2 || !clients[f.ClientID] || !clients[f.OtherClientID] {
+		t.Fatalf("ListBySid = %+v、二つのクライアントのはず", got)
+	}
+	if other := listBySid(t, f, f.OtherTenantID, f.Sid); len(other) != 0 {
+		t.Fatalf("別のテナントの ListBySid = %+v、空のはず", other)
+	}
+}
+
+// sessionDeleteForClient は、アプリケーションの削除が、そのクライアントの記録だけを消すことを確かめる。
+//
+//spec:covers REQ-OAUTH2-035: クライアントの削除はそのクライアントのセッションの記録を消し、ほかのクライアントの記録を残すこと。
+func sessionDeleteForClient(t *testing.T, f Fixture) {
+	t.Helper()
+	cleaner, ok := f.Sessions.(clientCleaner)
+	if !ok {
+		t.Fatalf("%T はアプリケーションの削除に要る DeleteForClient を持たない", f.Sessions)
+	}
+	upsert(t, f, f.Sid, f.ClientID, f.Now)
+	upsert(t, f, f.Sid, f.OtherClientID, f.Now)
+	if err := cleaner.DeleteForClient(context.Background(), f.TenantID, f.ClientID); err != nil {
+		t.Fatalf("DeleteForClient: %v", err)
+	}
+	got := listBySid(t, f, f.TenantID, f.Sid)
+	if len(got) != 1 || got[0].ClientID != f.OtherClientID {
+		t.Fatalf("削除の後の ListBySid = %+v、ほかのクライアントだけのはず", got)
+	}
+}
+
+func notification(f Fixture) *logoutdomain.LogoutNotification {
+	return &logoutdomain.LogoutNotification{
+		ID: f.NewID(), TenantID: f.TenantID, Sid: f.Sid, ClientID: f.ClientID, LogoutTokenJTI: f.NewID(),
+		TargetURI: "https://client.example/logout", State: logoutdomain.LogoutNotificationPending, CreatedAt: f.Now,
+	}
+}
+
+// notificationRoundTrip は、配信の記録の保存と更新を、すべての項目で読み戻すことを確かめる。配信のジョブは読み出した
+// 通知の宛先と jti でログアウトトークンを作り、状態と試行の回数で再試行を決める。
+//
+//spec:covers REQ-OAUTH2-025: ログアウトの通知の宛先、jti、状態、試行の回数、最後のエラー、ジョブ、配信の時刻を、保存と更新のどちらの後もすべて読み戻すこと。
+func notificationRoundTrip(t *testing.T, f Fixture) {
+	t.Helper()
 	ctx := context.Background()
-	clientID := f.ClientID
-	if clientID == "" {
-		clientID = "client-contract"
+	n := notification(f)
+	if err := f.Notifications.Save(ctx, n); err != nil {
+		t.Fatalf("Save: %v", err)
 	}
-	session := &logoutdomain.ClientSession{TenantID: f.TenantID, Sid: "00000000-0000-0000-0000-000000000002", ClientID: clientID, FirstIssuedAt: f.Now, LastIssuedAt: f.Now}
-	if err := f.Sessions.Upsert(ctx, session); err != nil {
-		t.Fatalf("Sessions.Upsert: %v", err)
+	got, err := f.Notifications.FindByID(ctx, f.TenantID, n.ID)
+	if err != nil || got == nil {
+		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
-	sessions, err := f.Sessions.ListBySid(ctx, f.TenantID, session.Sid)
-	if err != nil || len(sessions) != 1 || sessions[0].ClientID != session.ClientID {
-		t.Fatalf("Sessions.ListBySid = (%+v, %v)", sessions, err)
+	testing_roundtrip.AssertEqual(t, *n, *got)
+	lastError, jobID, deliveredAt := "timeout", f.NewID(), f.Now.Add(time.Minute)
+	n.State, n.Attempts, n.LastError, n.JobID, n.DeliveredAt = logoutdomain.LogoutNotificationDelivered, 2, &lastError, &jobID, &deliveredAt
+	testing_roundtrip.RequireFullyPopulated(t, *n)
+	if err := f.Notifications.Save(ctx, n); err != nil {
+		t.Fatalf("Save again: %v", err)
 	}
-	notification := &logoutdomain.LogoutNotification{ID: "00000000-0000-0000-0000-000000000001", TenantID: f.TenantID, Sid: session.Sid, ClientID: session.ClientID, LogoutTokenJTI: "00000000-0000-0000-0000-000000000003", TargetURI: "https://client.example/logout", State: logoutdomain.LogoutNotificationPending, CreatedAt: f.Now}
-	if err := f.Notifications.Save(ctx, notification); err != nil {
-		t.Fatalf("Notifications.Save: %v", err)
+	got, err = f.Notifications.FindByID(ctx, f.TenantID, n.ID)
+	if err != nil || got == nil {
+		t.Fatalf("更新の後の FindByID = (%+v, %v)", got, err)
 	}
-	got, err := f.Notifications.FindByID(ctx, f.TenantID, notification.ID)
-	if err != nil || got == nil || got.TargetURI != notification.TargetURI {
-		t.Fatalf("Notifications.FindByID = (%+v, %v)", got, err)
+	testing_roundtrip.AssertEqual(t, *n, *got)
+}
+
+// notificationTenant は、別のテナントからは通知を引けないことを確かめる。配信のジョブはジョブのテナントで通知を引く。
+//
+//spec:covers REQ-OAUTH2-025: 別のテナントを指定したログアウトの通知の取得は見つからないこと。
+func notificationTenant(t *testing.T, f Fixture) {
+	t.Helper()
+	n := notification(f)
+	if err := f.Notifications.Save(context.Background(), n); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, err := f.Notifications.FindByID(context.Background(), f.OtherTenantID, n.ID); err != nil || got != nil {
+		t.Fatalf("別のテナントの FindByID = (%+v, %v)、nil のはず", got, err)
 	}
 }

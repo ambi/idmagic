@@ -10,6 +10,7 @@ import (
 
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 type Fixture struct {
@@ -64,6 +65,34 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.Group.ID); err != nil || got != nil {
 		t.Fatalf("FindByID after delete = (%+v, %v)", got, err)
+	}
+	t.Run("previous page stays in the tenant", func(t *testing.T) { groupListContract(t, f) })
+}
+
+//spec:covers REQ-SYSTEM-025, REQ-SYSTEM-026: グループ一覧の前ページはカーソルを除き、同じテナントの直前の行を返す。
+func groupListContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	rows := make([]groupdomain.Group, 0, 3)
+	for _, name := range []string{"alpha", "bravo", "charlie"} {
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := *f.Group
+		row.ID, row.Name = id, name
+		if err := f.Repository.Save(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	page, err := f.Repository.ListPageBefore(ctx, f.TenantID, rows[2].Name, rows[2].ID, 1)
+	if err != nil || len(page) != 1 || page[0].ID != rows[1].ID {
+		t.Fatalf("ListPageBefore = (%+v, %v), want bravo", page, err)
+	}
+	const otherTenant = "00000000-0000-4000-8000-ffffffffffff"
+	if page, err := f.Repository.ListPageBefore(ctx, otherTenant, rows[2].Name, rows[2].ID, 1); err != nil || len(page) != 0 {
+		t.Fatalf("other tenant ListPageBefore = (%+v, %v), want empty", page, err)
 	}
 }
 

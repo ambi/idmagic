@@ -14,8 +14,10 @@ func TestPersistenceContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewDataKeyRepository: %v", err)
 	}
-	tenant := seedTenant(t, repo)
-	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
-		return testing_contract.Fixture{Repository: repo, TenantID: tenant.ID, Now: pgtest.Now()}
+	testing_contract.Run(t, func(t *testing.T) testing_contract.Fixture {
+		t.Helper()
+		return testing_contract.Fixture{
+			Repository: repo, TenantID: seedTenant(t, repo).ID, OtherTenantID: seedTenant(t, repo).ID, Now: pgtest.Now(),
+		}
 	})
 }

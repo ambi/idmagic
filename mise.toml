@@ -841,6 +841,22 @@ bun run tools/verification/src/main.ts --report .verification/test-go-cover.json
 go tool cover -func=coverage.out
 '''
 
+[tasks.report-uncovered-postgres-adapters]
+description = "List PostgreSQL adapter functions that no Go test executes, measured across packages"
+depends = ["compile-spec"]
+# アダプターのメソッドは別のパッケージのテストから呼ばれることがあるので、-coverpkg で全テストの実行を合わせて数える。
+# 欠落した代入は実行される行に現れないため、ここで分かるのは一度も呼ばれない関数だけである。
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -le 1 || { echo "usage: mise run report-uncovered-postgres-adapters -- [package-pattern]" >&2; exit 2; }
+adapters=$(go list ./backend/... | rg '/db_postgres$' | paste -sd, -)
+profile=.verification/postgres-adapters.coverprofile
+bun run tools/verification/src/main.ts --report .verification/report-uncovered-postgres-adapters.json -- -coverpkg="$adapters" -coverprofile="$profile" "${1:-./backend/...}"
+coverage=$(go tool cover -func="$profile")
+printf '%s\n' "$coverage" | rg -v '\.sql\.go:|/(db|models)\.go:|^total:' | rg '\s0\.0%$' || echo "every PostgreSQL adapter function runs in some test"
+'''
+
 [tasks.test-go-one]
 # context: targets=backend
 description = "Run one Go test by name in one package"

@@ -29,3 +29,22 @@ func TestResourceServerStartContract(t *testing.T) {
 		}
 	})
 }
+
+func TestApprovalRequestContract(t *testing.T) {
+	testing_contract.RunApprovalRequests(t, func(t *testing.T) testing_contract.ApprovalFixture {
+		t.Helper()
+		return testing_contract.ApprovalFixture{
+			Store:   approvaldb.NewApprovalRequestStore(),
+			Context: tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-contract"}, "", ""),
+			Other:   tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-other"}, "", ""),
+			UserID:  "alice", ClientID: "client-contract", OtherUser: "bob",
+			NewID: func() string {
+				id, err := approvaldomain.NewApprovalRequestID()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return id
+			},
+		}
+	})
+}

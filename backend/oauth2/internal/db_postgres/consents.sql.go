@@ -31,11 +31,13 @@ const getAgentDelegation = `-- name: GetAgentDelegation :one
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
 WHERE user_id = $1 AND agent_id = $2
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $3)
 `
 
 type GetAgentDelegationParams struct {
-	UserID  string
-	AgentID pgtype.UUID
+	UserID   string
+	AgentID  pgtype.UUID
+	TenantID string
 }
 
 type GetAgentDelegationRow struct {
@@ -49,7 +51,7 @@ type GetAgentDelegationRow struct {
 }
 
 func (q *Queries) GetAgentDelegation(ctx context.Context, arg GetAgentDelegationParams) (*GetAgentDelegationRow, error) {
-	row := q.db.QueryRow(ctx, getAgentDelegation, arg.UserID, arg.AgentID)
+	row := q.db.QueryRow(ctx, getAgentDelegation, arg.UserID, arg.AgentID, arg.TenantID)
 	var i GetAgentDelegationRow
 	err := row.Scan(
 		&i.UserID,
@@ -67,11 +69,13 @@ const getConsent = `-- name: GetConsent :one
 SELECT user_id, client_id, scopes, created_at, updated_at, granted_at, expires_at, revoked_at
 FROM consents
 WHERE user_id = $1 AND client_id = $2
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $3)
 `
 
 type GetConsentParams struct {
 	UserID   string
 	ClientID pgtype.UUID
+	TenantID string
 }
 
 type GetConsentRow struct {
@@ -86,7 +90,7 @@ type GetConsentRow struct {
 }
 
 func (q *Queries) GetConsent(ctx context.Context, arg GetConsentParams) (*GetConsentRow, error) {
-	row := q.db.QueryRow(ctx, getConsent, arg.UserID, arg.ClientID)
+	row := q.db.QueryRow(ctx, getConsent, arg.UserID, arg.ClientID, arg.TenantID)
 	var i GetConsentRow
 	err := row.Scan(
 		&i.UserID,
@@ -277,8 +281,14 @@ const listAgentDelegationsForUser = `-- name: ListAgentDelegationsForUser :many
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
 WHERE user_id = $1 AND agent_id IS NOT NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $2)
 ORDER BY agent_id
 `
+
+type ListAgentDelegationsForUserParams struct {
+	UserID   string
+	TenantID string
+}
 
 type ListAgentDelegationsForUserRow struct {
 	UserID     string
@@ -290,8 +300,8 @@ type ListAgentDelegationsForUserRow struct {
 	LastUsedAt pgtype.Timestamptz
 }
 
-func (q *Queries) ListAgentDelegationsForUser(ctx context.Context, userID string) ([]*ListAgentDelegationsForUserRow, error) {
-	rows, err := q.db.Query(ctx, listAgentDelegationsForUser, userID)
+func (q *Queries) ListAgentDelegationsForUser(ctx context.Context, arg ListAgentDelegationsForUserParams) ([]*ListAgentDelegationsForUserRow, error) {
+	rows, err := q.db.Query(ctx, listAgentDelegationsForUser, arg.UserID, arg.TenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -602,50 +612,71 @@ func (q *Queries) ListDelegationsForAgent(ctx context.Context, arg ListDelegatio
 }
 
 const revokeAgentDelegation = `-- name: RevokeAgentDelegation :exec
-UPDATE consents SET revoked_at = $3, updated_at = $3
-WHERE user_id = $1 AND agent_id = $2 AND revoked_at IS NULL
+UPDATE consents SET revoked_at = $1, updated_at = $1
+WHERE user_id = $2 AND agent_id = $3 AND revoked_at IS NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $4)
 `
 
 type RevokeAgentDelegationParams struct {
+	RevokedAt pgtype.Timestamptz
 	UserID    string
 	AgentID   pgtype.UUID
-	RevokedAt pgtype.Timestamptz
+	TenantID  string
 }
 
 func (q *Queries) RevokeAgentDelegation(ctx context.Context, arg RevokeAgentDelegationParams) error {
-	_, err := q.db.Exec(ctx, revokeAgentDelegation, arg.UserID, arg.AgentID, arg.RevokedAt)
+	_, err := q.db.Exec(ctx, revokeAgentDelegation,
+		arg.RevokedAt,
+		arg.UserID,
+		arg.AgentID,
+		arg.TenantID,
+	)
 	return err
 }
 
 const revokeConsent = `-- name: RevokeConsent :exec
-UPDATE consents SET revoked_at = $3, updated_at = $3
-WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL
+UPDATE consents SET revoked_at = $1, updated_at = $1
+WHERE user_id = $2 AND client_id = $3 AND revoked_at IS NULL
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $4)
 `
 
 type RevokeConsentParams struct {
+	RevokedAt pgtype.Timestamptz
 	UserID    string
 	ClientID  pgtype.UUID
-	RevokedAt pgtype.Timestamptz
+	TenantID  string
 }
 
 func (q *Queries) RevokeConsent(ctx context.Context, arg RevokeConsentParams) error {
-	_, err := q.db.Exec(ctx, revokeConsent, arg.UserID, arg.ClientID, arg.RevokedAt)
+	_, err := q.db.Exec(ctx, revokeConsent,
+		arg.RevokedAt,
+		arg.UserID,
+		arg.ClientID,
+		arg.TenantID,
+	)
 	return err
 }
 
 const touchAgentDelegation = `-- name: TouchAgentDelegation :exec
-UPDATE consents SET last_used_at = $3
-WHERE user_id = $1 AND agent_id = $2
+UPDATE consents SET last_used_at = $1
+WHERE user_id = $2 AND agent_id = $3
+  AND user_id IN (SELECT id FROM users WHERE tenant_id = $4)
 `
 
 type TouchAgentDelegationParams struct {
+	LastUsedAt pgtype.Timestamptz
 	UserID     string
 	AgentID    pgtype.UUID
-	LastUsedAt pgtype.Timestamptz
+	TenantID   string
 }
 
 func (q *Queries) TouchAgentDelegation(ctx context.Context, arg TouchAgentDelegationParams) error {
-	_, err := q.db.Exec(ctx, touchAgentDelegation, arg.UserID, arg.AgentID, arg.LastUsedAt)
+	_, err := q.db.Exec(ctx, touchAgentDelegation,
+		arg.LastUsedAt,
+		arg.UserID,
+		arg.AgentID,
+		arg.TenantID,
+	)
 	return err
 }
 

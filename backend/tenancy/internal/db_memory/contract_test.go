@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/internal/testing_contract"
 )
@@ -14,7 +15,7 @@ func TestPersistenceContract(t *testing.T) {
 		now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 		return testing_contract.Fixture{
 			Repository: NewTenantRepository(),
-			Tenant:     &tenancydomain.Tenant{ID: "tenant-contract", Realm: "contract-realm", DisplayName: "Contract Tenant", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
+			Tenant:     &tenancydomain.Tenant{ID: "tenant-contract", Realm: "contract-realm", DisplayName: "Contract Tenant", Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now},
 		}
 	})
 }
@@ -33,5 +34,22 @@ func TestSoftQuotaContract(t *testing.T) {
 	testing_contract.RunSoftQuota(t, func(*testing.T) testing_contract.QuotaFixture {
 		next++
 		return testing_contract.QuotaFixture{Repository: repository, TenantID: "soft-quota-" + strconv.Itoa(next)}
+	})
+}
+
+func TestSettingsContract(t *testing.T) {
+	testing_contract.RunSettings(t, func(t *testing.T) testing_contract.SettingsFixture {
+		t.Helper()
+		return testing_contract.SettingsFixture{
+			Templates: NewNotificationTemplateRepository(), Branding: NewTenantBrandingRepository(), Assets: NewTenantBrandingAssetStore(),
+			TenantA: "tenant-a", TenantB: "tenant-b", Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+			NewID: func() string {
+				id, err := spec.NewUUIDv4()
+				if err != nil {
+					t.Fatal(err)
+				}
+				return id
+			},
+		}
 	})
 }

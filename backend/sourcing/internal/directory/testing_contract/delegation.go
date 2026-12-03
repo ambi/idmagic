@@ -97,6 +97,7 @@ func RunPasswordChallenges(t *testing.T, f PasswordFixture) {
 	if got, err := f.Store.Find(ctx, f.TenantID, item.ID); err != nil || got != nil {
 		t.Fatalf("expired item: %+v %v", got, err)
 	}
+	checkPasswordChallengeDeletion(t, f, makeItem(), now)
 	for range directorydomain.MaxPasswordChallenges {
 		if err := f.Store.Enqueue(ctx, makeItem(), now); err != nil {
 			t.Fatal(err)
@@ -104,5 +105,30 @@ func RunPasswordChallenges(t *testing.T, f PasswordFixture) {
 	}
 	if err := f.Store.Enqueue(ctx, makeItem(), now); !errors.Is(err, directoryinternalports.ErrDelegationUnavailable) {
 		t.Fatalf("queue limit: %v", err)
+	}
+}
+
+// 委譲の呼び出し側は結果を返すときに要求を片付け、待ち行列の枠を空ける。
+//
+//spec:covers REQ-SOURCING-026: 要求を削除すると再配送されず、別テナントの削除は要求に届かない。
+func checkPasswordChallengeDeletion(t *testing.T, f PasswordFixture, item directorydomain.PasswordChallenge, now time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	if err := f.Store.Enqueue(ctx, item, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Store.Delete(ctx, f.OtherTenantID, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Store.Find(ctx, f.TenantID, item.ID); err != nil || got == nil {
+		t.Fatalf("Find after foreign Delete = (%+v, %v), want the queued challenge", got, err)
+	}
+	for range 2 {
+		if err := f.Store.Delete(ctx, f.TenantID, item.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := f.Store.Claim(ctx, f.TenantID, f.ConnectorID, item.Revision, now); err != nil || got != nil {
+		t.Fatalf("Claim after Delete = (%+v, %v), want no challenge", got, err)
 	}
 }

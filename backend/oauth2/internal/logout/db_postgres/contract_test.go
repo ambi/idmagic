@@ -1,7 +1,6 @@
 package db_postgres
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -19,14 +18,26 @@ import (
 
 func TestPersistenceContract(t *testing.T) {
 	db := pgtest.Require(t)
-	tenant := pgfixtures.SeedTenant(t, db)
-	user := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
-	client := pgfixtures.SeedClient(t, &clientpostgres.OAuth2ClientRepository{Pool: db}, tenant.ID)
-	now := pgtest.Now()
-	if err := authentication.NewPostgresModule(db, nil, nil).SessionStore.Save(context.Background(), &sessiondomain.LoginSession{ID: "00000000-0000-0000-0000-000000000002", TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{}, ACR: "", ExpiresAt: now.Add(time.Hour), LastSeenAt: now}); err != nil {
-		t.Fatalf("seed authentication session: %v", err)
-	}
-	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
-		return testing_contract.Fixture{Sessions: &ClientSessionStore{Pool: db}, Notifications: &NotificationStore{Pool: db}, TenantID: tenant.ID, Now: now, ClientID: client.ClientID}
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	sessions := authentication.NewPostgresModule(db, nil, nil).SessionStore
+	clients := &clientpostgres.OAuth2ClientRepository{Pool: db}
+	testing_contract.Run(t, func(t *testing.T) testing_contract.Fixture {
+		t.Helper()
+		tenant := pgfixtures.SeedTenant(t, db)
+		user := pgfixtures.SeedUser(t, users, tenant.ID)
+		now := pgtest.Now()
+		seedSession := func() string {
+			id := pgfixtures.NewUUID(t)
+			if err := sessions.Save(t.Context(), &sessiondomain.LoginSession{ID: id, TenantID: tenant.ID, UserID: user.ID, AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now}); err != nil {
+				t.Fatalf("seed authentication session: %v", err)
+			}
+			return id
+		}
+		return testing_contract.Fixture{
+			Sessions: &ClientSessionStore{Pool: db}, Notifications: &NotificationStore{Pool: db},
+			TenantID: tenant.ID, OtherTenantID: pgfixtures.SeedTenant(t, db).ID, Sid: seedSession(), OtherSid: seedSession(),
+			ClientID: pgfixtures.SeedClient(t, clients, tenant.ID).ClientID, OtherClientID: pgfixtures.SeedClient(t, clients, tenant.ID).ClientID,
+			Now: now, NewID: func() string { return pgfixtures.NewUUID(t) },
+		}
 	})
 }

@@ -9,6 +9,11 @@ import (
 
 func TestRefreshPersistenceContract(t *testing.T) {
 	testing_contract.RunRefresh(t, func(*testing.T) testing_contract.RefreshFixture {
-		return testing_contract.RefreshFixture{Store: NewRefreshTokenStore(), TenantID: "tenant-contract", ClientID: "client-contract", UserID: "user-contract", Now: time.Now().UTC()}
+		return testing_contract.RefreshFixture{
+			Store: NewRefreshTokenStore(),
+			Owner: testing_contract.RefreshGrantee{TenantID: "tenant-contract", ClientID: "client-contract", UserID: "user-contract"},
+			Other: testing_contract.RefreshGrantee{TenantID: "tenant-other", ClientID: "client-other", UserID: "user-other"},
+			Now:   time.Now().UTC().Truncate(time.Microsecond),
+		}
 	})
 }

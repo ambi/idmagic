@@ -46,4 +46,14 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if got, err := f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP); err != nil || got != nil {
 		t.Fatalf("Find after Delete = (%+v, %v)", got, err)
 	}
+	// 利用者の匿名化は、利用者のすべての要素を消す。
+	if err := f.Repository.Save(ctx, factor); err != nil {
+		t.Fatalf("Save again: %v", err)
+	}
+	if err := f.Repository.DeleteAllForSub(ctx, f.UserID); err != nil {
+		t.Fatalf("DeleteAllForSub: %v", err)
+	}
+	if list, err := f.Repository.ListBySub(ctx, f.UserID); err != nil || len(list) != 0 {
+		t.Fatalf("ListBySub after DeleteAllForSub = (%+v, %v)", list, err)
+	}
 }

@@ -21,3 +21,19 @@ func TestPersistenceContract(t *testing.T) {
 		}
 	})
 }
+
+func TestStreamContract(t *testing.T) {
+	db := pgtest.Require(t)
+	testing_contract.RunStreams(t, func(t *testing.T) testing_contract.StreamFixture {
+		t.Helper()
+		tenantA := seedTenant(t, db)
+		agent := seedAgent(t, db, tenantA.ID)
+		return testing_contract.StreamFixture{
+			Streams: &SsfStreamRepository{Pool: db}, Transmitters: &SsfTransmitterConfigRepository{Pool: db},
+			Receivers: &SsfReceiverConfigRepository{Pool: db}, Deliveries: &SecurityEventDeliveryRepository{Pool: db},
+			Received: &ReceivedSecurityEventRepository{Pool: db}, UserEpochs: &UserRevocationEpochRepository{Pool: db},
+			TenantA: tenantA.ID, TenantB: seedTenant(t, db).ID, UserID: agent.OwnerUserID, Now: testClock(),
+			NewID: func() string { return newUUID(t) },
+		}
+	})
+}

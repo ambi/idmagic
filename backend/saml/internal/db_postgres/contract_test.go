@@ -20,3 +20,14 @@ func TestPersistenceContract(t *testing.T) {
 		}
 	})
 }
+
+func TestServiceProviderContract(t *testing.T) {
+	db := pgtest.Require(t)
+	testing_contract.RunServiceProviders(t, func(t *testing.T) testing_contract.ServiceProviderFixture {
+		t.Helper()
+		return testing_contract.ServiceProviderFixture{
+			Providers: &SamlServiceProviderRepository{Pool: db}, TenantA: pgfixtures.SeedTenant(t, db).ID,
+			TenantB: pgfixtures.SeedTenant(t, db).ID, Now: pgfixtures.TestClock(),
+		}
+	})
+}

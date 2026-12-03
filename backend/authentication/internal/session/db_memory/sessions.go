@@ -32,7 +32,14 @@ func (s *SessionStore) Save(_ context.Context, sess *sessiondomain.LoginSession)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sharedmem.DefaultScope(&sess.TenantID, kernel.DefaultTenantID)
-	s.sessions[sess.ID] = sess
+	stored := *sess
+	// 失効は Revoke だけが記録する。失効前に読んだ値の書き戻しが、並行の失効を取り消さないようにする。
+	if existing, ok := s.sessions[sess.ID]; ok {
+		stored.RevokedAt, stored.RevokeReason = existing.RevokedAt, existing.RevokeReason
+	} else {
+		stored.RevokedAt, stored.RevokeReason = nil, nil
+	}
+	s.sessions[sess.ID] = &stored
 	return nil
 }
 

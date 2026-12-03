@@ -7,6 +7,7 @@ import (
 	"time"
 
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 type loginCounter struct {
@@ -28,14 +29,14 @@ func NewLoginAttemptThrottle(configs sessionports.LoginThrottleConfigs) *LoginAt
 }
 
 func (t *LoginAttemptThrottle) TryAcquire(
-	_ context.Context,
+	ctx context.Context,
 	kind sessionports.LoginThrottleKind,
 	key string,
 	now time.Time,
 ) (sessionports.LoginThrottleResult, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	lockKey := throttleKey(kind, key)
+	lockKey := throttleKey(ctx, kind, key)
 	expiresAt, ok := t.locks[lockKey]
 	if !ok {
 		return sessionports.LoginThrottleResult{Allowed: true}, nil
@@ -52,7 +53,7 @@ func (t *LoginAttemptThrottle) TryAcquire(
 }
 
 func (t *LoginAttemptThrottle) RecordFailure(
-	_ context.Context,
+	ctx context.Context,
 	kind sessionports.LoginThrottleKind,
 	key string,
 	now time.Time,
@@ -60,7 +61,7 @@ func (t *LoginAttemptThrottle) RecordFailure(
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	config := t.config(kind)
-	counterKey := throttleKey(kind, key)
+	counterKey := throttleKey(ctx, kind, key)
 	counter, ok := t.counters[counterKey]
 	if !ok || !now.Before(counter.expiresAt) {
 		counter = loginCounter{failures: 1, expiresAt: now.Add(time.Duration(config.WindowSeconds) * time.Second)}
@@ -79,13 +80,13 @@ func (t *LoginAttemptThrottle) RecordFailure(
 }
 
 func (t *LoginAttemptThrottle) RecordSuccess(
-	_ context.Context,
+	ctx context.Context,
 	kind sessionports.LoginThrottleKind,
 	key string,
 ) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	key = throttleKey(kind, key)
+	key = throttleKey(ctx, kind, key)
 	delete(t.counters, key)
 	delete(t.locks, key)
 	return nil
@@ -98,6 +99,7 @@ func (t *LoginAttemptThrottle) config(kind sessionports.LoginThrottleKind) sessi
 	return t.configs.Account
 }
 
-func throttleKey(kind sessionports.LoginThrottleKind, key string) string {
-	return string(kind) + ":" + key
+// throttleKey はテナントごとに数える。別のテナントの同じ識別子の失敗でロックしない。
+func throttleKey(ctx context.Context, kind sessionports.LoginThrottleKind, key string) string {
+	return tenantports.TenantID(ctx) + ":" + string(kind) + ":" + key
 }
