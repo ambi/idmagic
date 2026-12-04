@@ -73,9 +73,17 @@ Microsoft 365 のアプリが連携を所有するモデルを採る（2026-12-0
 
 出典：[Okta: Use Okta MFA for Microsoft Entra ID](https://help.okta.com/en-us/content/topics/apps/office365/use_okta_mfa_azure_ad_mfa.htm)、[Okta: Federate multiple Office 365 domains in a single app instance](https://help.okta.com/en-us/content/topics/apps/office365/multiple-domains-support.htm)、[Okta: Deleting the Microsoft Office 365 Application without Removing the Federation](https://support.okta.com/help/s/article/What-Occurs-if-the-Office-Application-is-Deleted-Without-Removing-the-Federation?language=en_US)、[OneLogin: configuring multiple Microsoft 365 tenants](https://support.oneidentity.com/onelogin/kb/4383118/onelogin-configuring-multiple-microsoft-365-tenants-or-domains-within-one-onelogin-account)、[Microsoft: Federating multiple Microsoft Entra IDs with single AD FS](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-single-adfs-multitenant-federation)。
 
+### 画面の入口
+
+連携の設定はアプリの詳細の中に置く（2026-12-05、利用者と合意）。
+
+- アプリの詳細の Microsoft 365 の節に、Entra のテナント、ドメインと確認の状態の一覧、ドメインの追加を置く。OIDC や WS-Fed のアプリがプロトコルの設定をアプリの詳細の節に示すのと同じ形であり、アプリが連携を所有する関係が画面に表れる。
+- ドメインの追加、詳細、編集、解除は手順が多いので、アプリの下の画面（`/admin/applications/<アプリ ID>/...`）にする。
+- サイドバーの「Microsoft Entra ID 連携」は外す。同じ設定への入口を二つにすると、アプリの管理と連携の管理が別の作業に見えるためである。Okta も Office 365 の連携をアプリのサインオンの設定に置く。未リリースなので、旧 URL の互換は持たない。
+- 採らない案：連携の画面をサイドバーに残し、アプリごとの一覧にする案。改修は少ないが、上の理由で採らない。
+
 ### 着手時に決める細部
 
-- 画面の入口：サイドバーの「Microsoft Entra ID 連携」を Microsoft 365 のアプリの一覧にするか、アプリの詳細の中の連携のタブへ移すか。
 - WS-Fed の RP の保存の一意性（今はテナントと realm）を、Entra ではアプリごとにする方法。
 
 ## 計画
