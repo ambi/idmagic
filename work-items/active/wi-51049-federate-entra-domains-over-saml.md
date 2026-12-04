@@ -29,7 +29,7 @@ Microsoft が OIDC の IdP を受け付けるのは External ID と、MFA だけ
 ## 対象範囲
 
 - SAML 2.0 による Entra のドメインフェデレーションで、使えなくなるクライアントと機能（WS-Trust を使うリッチクライアント、ハイブリッド参加など）を Microsoft の文書で確かめ、採否を判断する。
-- 採る場合は、プロトコルを選ぶ単位（ドメインか、[[wi-30759-one-microsoft-365-application-per-entra-tenant]] が決めるアプリか）で、SAML の発行と PowerShell の設定値を用意する。
+- 採る場合は、[[wi-30759-one-microsoft-365-application-per-entra-tenant]] が決めたとおりアプリが連携を所有するので、Okta と同じくアプリごとのサインインの方式として WS-Federation と SAML 2.0 を選べるようにし、SAML の発行と PowerShell の設定値を用意する。
 - 採らない場合は、WS-Federation を使う理由を画面と文書に短く示す。
 
 ## 対象外
