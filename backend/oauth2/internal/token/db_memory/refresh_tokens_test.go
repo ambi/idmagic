@@ -108,10 +108,10 @@ func TestRefreshTokenStore(t *testing.T) {
 			t.Error("expected nil when rotating already rotated token")
 		}
 
-		// 存在しないトークンを親にして rotate (エラーを返すはず)
-		_, err = store.Rotate(ctx, "token-none", againRec)
-		if err == nil {
-			t.Error("expected error when rotating non-existing parent token")
+		// 存在しないトークンを親にして rotate した場合 (nil, nil を返すはず)
+		missing, err := store.Rotate(ctx, "token-none", againRec)
+		if err != nil || missing != nil {
+			t.Errorf("expected (nil, nil) when rotating non-existing parent token, got (%v, %v)", missing, err)
 		}
 	})
 

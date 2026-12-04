@@ -10,6 +10,8 @@ type RefreshTokenStore interface {
 	FindByHash(ctx context.Context, hash string) (*oauthdomain.RefreshTokenRecord, error)
 	Save(ctx context.Context, rec *oauthdomain.RefreshTokenRecord) error
 	// Rotate は parentId を rotated にしつつ新レコードを atomic に保存。
+	// 親が Rotated、Revoked、または存在しない場合は新レコードを保存せず (nil, nil) を返す。
+	// エラーはストレージ障害だけに使う。
 	Rotate(ctx context.Context, parentID string, newRec *oauthdomain.RefreshTokenRecord) (*oauthdomain.RefreshTokenRecord, error)
 	// RevokeFamily は family 内のまだ Revoked でない RefreshTokenRecord を Revoked にし、
 	// この呼び出しで新たに Revoked へ遷移した TokenID の一覧を返す。既に Revoked だった

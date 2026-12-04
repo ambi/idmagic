@@ -153,10 +153,10 @@ func refreshTenant(t *testing.T, f RefreshFixture) {
 }
 
 // refreshRotationConsumesOnce は、ローテーションが親を一度だけ消費することを確かめる。
-// リフレッシュは、Rotate が nil を返したら並行のローテーションに後れたとみなしてファミリーを失効させ、
-// 読み出した Rotated で再利用を検出する。
+// リフレッシュは、Rotate が nil を返したら並行のローテーションに後れたか、読み出した後に親が削除されたとみなして
+// ファミリーを失効させ、読み出した Rotated で再利用を検出する。エラーはストレージ障害として扱う。
 //
-//spec:covers REQ-OAUTH2-006: ローテーションは親を Rotated にして子を保存し、Rotated または Revoked の親の再ローテーションは子を保存せず nil を返すこと。
+//spec:covers REQ-OAUTH2-006: ローテーションは親を Rotated にして子を保存し、Rotated、Revoked、または存在しない親のローテーションはエラーなしに nil を返して子を保存しないこと。
 func refreshRotationConsumesOnce(t *testing.T, f RefreshFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -196,6 +196,16 @@ func refreshRotationConsumesOnce(t *testing.T, f RefreshFixture) {
 	}
 	if got := findRefresh(t, f, orphan.Hash); got != nil {
 		t.Fatalf("失効した親から子が保存された: %+v", got)
+	}
+
+	missingParentID := newUUID(t)
+	fatherless := newRefresh(t, f, f.Owner, "")
+	fatherless.ParentID = &missingParentID
+	if again, err := f.Store.Rotate(ctx, missingParentID, fatherless); err != nil || again != nil {
+		t.Fatalf("存在しない親の Rotate = (%+v, %v)、エラーなしの nil のはず", again, err)
+	}
+	if got := findRefresh(t, f, fatherless.Hash); got != nil {
+		t.Fatalf("存在しない親から子が保存された: %+v", got)
 	}
 }
 

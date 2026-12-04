@@ -2,7 +2,6 @@ package db_memory
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sort"
 	"sync"
@@ -62,10 +61,7 @@ func (s *RefreshTokenStore) Rotate(_ context.Context, parentID string, newRec *o
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	parent, ok := s.byID[parentID]
-	if !ok {
-		return nil, errors.New("parent refresh token not found")
-	}
-	if parent.Rotated || parent.Revoked {
+	if !ok || parent.Rotated || parent.Revoked {
 		return nil, nil
 	}
 	parent.Rotated = true
