@@ -46,6 +46,8 @@ SimpleSAMLphp（PHP）も試したが、PHP の SP は今後の利用が広が�
 | 別の IdP を信頼する SP が受けた Response | Issuer で拒否 | saml-profiles-2.0-os 4.1.4.2 |
 | SP が送っていない要求への Response | InResponseTo で拒否 | saml-profiles-2.0-os 4.1.4.3 |
 | HTTP-Redirect の LogoutResponse を、クエリの署名を検証して受理する | 受理 | saml-bindings-2.0-os 3.4.4.1、saml-profiles-2.0-os 4.4.4.2 |
+| 別の IdP を信頼する SP が受けた LogoutResponse | Issuer で拒否 | saml-profiles-2.0-os 4.4.4.2 |
+| SP が送っていない要求への LogoutResponse | InResponseTo で拒否 | saml-core-2.0-os 3.2.2 |
 
 ### 判定から外す点
 
@@ -72,8 +74,4 @@ node-saml が一次資料より緩い点と、node-saml が扱わない出力は
 node-saml の癖なら、その点を[判定から外す点](#判定から外す点)へ移す。
 Go のテストが出力を書き出せなかったときも、終了コードは 3 になる。
 
-既知の違反は次のとおりである。
-
-| 項目 | 違反 | 直す作業項目 |
-| --- | --- | --- |
-| HTTP-Redirect の LogoutResponse | 署名を XML の中に置き、クエリに `SigAlg` と `Signature` を付けない | [wi-29807](../../work-items/active/wi-29807-sign-redirect-logout-responses-in-the-query-string.md) |
+既知の違反は現在ない。

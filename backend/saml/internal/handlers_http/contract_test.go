@@ -2,8 +2,13 @@ package handlers_http_test
 
 import (
 	"context"
+	"crypto"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -267,7 +272,8 @@ func TestSamlSSOBindingHTTPContracts(t *testing.T) {
 //verify:operation PostSamlSingleLogoutDefault: 各 binding の LogoutResponse の署名、返送先、セッション失効および拒否
 //verify:operation SamlSingleLogout: 各 binding の LogoutResponse の署名、返送先、セッション失効および拒否
 //verify:operation PostSamlSingleLogout: 各 binding の LogoutResponse の署名、返送先、セッション失効および拒否
-//spec:covers REQ-SAML-009: GET と POST の LogoutResponse はプロファイルの公開証明書で署名を検証できる。
+//spec:covers REQ-SAML-009: GET と POST の LogoutRequest に返す LogoutResponse はプロファイルの公開証明書で署名を検証できる。
+//spec:covers SAML2BINDINGS-REDIRECT-SIGNING: Redirect の LogoutResponse は XML に署名を持たず、送った綴りの `SAMLResponse&RelayState&SigAlg` の連結への rsa-sha256 の署名をクエリの `Signature` に持つ。
 func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 	for _, profile := range []string{"default", refusalProfileA} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
@@ -309,8 +315,11 @@ func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 				if root.Tag != "LogoutResponse" || root.SelectAttrValue("InResponseTo", "") != "_logout-contract" || root.SelectAttrValue("Destination", "") != sp.SLOURL {
 					t.Fatalf("LogoutResponse=%s", response)
 				}
-				if err := validateAgainst(root, profileCertificate(t, e, certificatePath)); err != nil {
-					t.Fatalf("logout signature: %v", err)
+				if root.FindElement("./Signature") != nil {
+					t.Fatalf("Redirect LogoutResponse carries an XML signature: %s", response)
+				}
+				if err := validateRedirectQuerySignature(location.RawQuery, profileCertificate(t, e, certificatePath)); err != nil {
+					t.Fatalf("logout query signature: %v (query=%s)", err, location.RawQuery)
 				}
 				if !hasEvent(*events, "SamlLogout") {
 					t.Fatal("SamlLogout missing")
@@ -326,4 +335,41 @@ func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 			})
 		}
 	}
+}
+
+// validateRedirectQuerySignature は、Bindings 3.4.4.1 に従って、受け取ったクエリの綴りのまま
+// `SAMLResponse=値&RelayState=値&SigAlg=値` を連結し、rsa-sha256 の Signature を証明書で検証する。
+// 本番の受ける側の検証は SAMLRequest だけを扱うので、送る側の出力を同じ実装で判定しないよう、ここで独立に組む。
+func validateRedirectQuerySignature(rawQuery string, certificate *x509.Certificate) error {
+	values := map[string]string{}
+	for pair := range strings.SplitSeq(rawQuery, "&") {
+		name, value, _ := strings.Cut(pair, "=")
+		if _, seen := values[name]; seen {
+			return fmt.Errorf("query repeats %s", name)
+		}
+		values[name] = value
+	}
+	sigAlg, err := url.QueryUnescape(values["SigAlg"])
+	if err != nil || sigAlg != "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" {
+		return fmt.Errorf("SigAlg=%q err=%w", sigAlg, err)
+	}
+	encodedSignature, err := url.QueryUnescape(values["Signature"])
+	if err != nil {
+		return err
+	}
+	signature, err := base64.StdEncoding.DecodeString(encodedSignature)
+	if err != nil || len(signature) == 0 {
+		return fmt.Errorf("Signature=%q err=%w", values["Signature"], err)
+	}
+	signed := "SAMLResponse=" + values["SAMLResponse"]
+	if relayState, ok := values["RelayState"]; ok {
+		signed += "&RelayState=" + relayState
+	}
+	signed += "&SigAlg=" + values["SigAlg"]
+	publicKey, ok := certificate.PublicKey.(*rsa.PublicKey)
+	if !ok {
+		return fmt.Errorf("certificate key is %T", certificate.PublicKey)
+	}
+	sum := sha256.Sum256([]byte(signed))
+	return rsa.VerifyPKCS1v15(publicKey, crypto.SHA256, sum[:], signature)
 }

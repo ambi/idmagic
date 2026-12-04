@@ -164,24 +164,41 @@ for (const response of expect.responses) {
 }
 
 const logoutQuery = readFileSync(join(out, expect.logout_response_query), 'utf8').trim()
-checks.push({
-  name: 'LogoutResponse（HTTP-Redirect）: SP が署名を検証して受理し、要求に対応する応答と読む',
-  basis: 'saml-bindings-2.0-os 3.4.4.1、saml-profiles-2.0-os 4.4.4.2、saml-core-2.0-os 3.7.2',
-  expectation: { want: 'accept' },
-  // IdMagic は HTTP-Redirect の LogoutResponse の署名を XML の中に置き、クエリの Signature を付けない。
-  known: { workItem: 'wi-29807', reason: /The query string has no Signature parameter/ },
-  run: async () => {
-    const sp = await serviceProvider({
-      signedResponse: true,
-      pendingRequestIDs: [expect.logout_request_id],
-    })
-    const { profile, loggedOut, relayState } = await sp.validateRedirectAsync(logoutQuery)
-    same('loggedOut', true, loggedOut)
-    same('Issuer', expect.idp_entity_id, profile?.issuer)
-    same('RelayState', expect.relay_state, relayState)
-    return 'signed in the query string'
+
+// node-saml は LogoutResponse の Issuer と InResponseTo を SP の設定と照合し、profile を返さない。
+// 照合を見ていることは、設定を変えた拒否の項目で確かめる。
+async function processLogoutResponse(options: Partial<SPOptions> = {}): Promise<string> {
+  const sp = await serviceProvider({
+    signedResponse: true,
+    pendingRequestIDs: [expect.logout_request_id],
+    ...options,
+  })
+  const { loggedOut, relayState } = await sp.validateRedirectAsync(logoutQuery)
+  same('loggedOut', true, loggedOut)
+  same('RelayState', expect.relay_state, relayState)
+  return 'signed in the query string'
+}
+
+checks.push(
+  {
+    name: 'LogoutResponse（HTTP-Redirect）: SP が署名を検証して受理し、要求に対応する応答と読む',
+    basis: 'saml-bindings-2.0-os 3.4.4.1、saml-profiles-2.0-os 4.4.4.2、saml-core-2.0-os 3.7.2',
+    expectation: { want: 'accept' },
+    run: () => processLogoutResponse(),
   },
-})
+  {
+    name: 'LogoutResponse（HTTP-Redirect）: 別の IdP を信頼する SP は拒否する',
+    basis: 'saml-profiles-2.0-os 4.4.4.2',
+    expectation: { want: 'reject', reason: /Unknown SAML issuer/ },
+    run: () => processLogoutResponse({ idpIssuer: 'https://other-idp.example' }),
+  },
+  {
+    name: 'LogoutResponse（HTTP-Redirect）: SP が送っていない要求への応答は拒否する',
+    basis: 'saml-core-2.0-os 3.2.2',
+    expectation: { want: 'reject', reason: /InResponseTo is not valid/ },
+    run: () => processLogoutResponse({ pendingRequestIDs: [] }),
+  },
+)
 
 const verdicts: Verdict[] = []
 for (const check of checks) {

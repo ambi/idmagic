@@ -97,30 +97,45 @@ func (d Deps) handleSamlLogoutRequest(c *echo.Context, encodedRequest, relayStat
 	}
 	d.clearSessionCookie(c)
 	d.emit(&samldomain.SamlLogout{At: now, TenantID: tenantID, EntityID: req.Issuer})
-	response, err := d.buildLogoutResponse(c, *sp, req.ID, now)
+	target, err := d.logoutResponseRedirect(c, *sp, req.ID, relayState, now)
 	if err != nil {
 		return err
-	}
-	encoded, err := samldomain.EncodeRedirect(response)
-	if err != nil {
-		return err
-	}
-	target := sp.SLOURL + "?SAMLResponse=" + url.QueryEscape(encoded)
-	if relayState != "" {
-		target += "&RelayState=" + url.QueryEscape(relayState)
 	}
 	return c.Redirect(http.StatusSeeOther, target)
 }
 
-func (d Deps) buildLogoutResponse(c *echo.Context, sp samldomain.SamlServiceProvider, inResponseTo string, now time.Time) ([]byte, error) {
+// logoutResponseRedirect は、LogoutResponse を SP の SLO の URL へ HTTP-Redirect binding で返す URL を作る。
+// Bindings 3.4.4.1 に従い、XML には署名を置かず、クエリの SigAlg と Signature で署名する。
+func (d Deps) logoutResponseRedirect(c *echo.Context, sp samldomain.SamlServiceProvider, inResponseTo, relayState string, now time.Time) (string, error) {
 	if d.FederationSigner == nil {
-		return nil, fmt.Errorf("SAML signer is required")
+		return "", fmt.Errorf("SAML signer is required")
 	}
-	profileID := requestedIDPProfileID(c)
-	signer, err := d.FederationSigner.Resolve(idpProfileSigningContext(c, profileID))
+	signer, err := d.FederationSigner.Resolve(idpProfileSigningContext(c, requestedIDPProfileID(c)))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
+	response, err := d.buildLogoutResponse(c, sp, inResponseTo, now)
+	if err != nil {
+		return "", err
+	}
+	encoded, err := samldomain.EncodeRedirect(response)
+	if err != nil {
+		return "", err
+	}
+	query := "SAMLResponse=" + url.QueryEscape(encoded)
+	if relayState != "" {
+		query += "&RelayState=" + url.QueryEscape(relayState)
+	}
+	signed, err := signer.SignRedirectQuery(query)
+	if err != nil {
+		return "", err
+	}
+	return sp.SLOURL + "?" + signed, nil
+}
+
+// buildLogoutResponse は、署名を持たない LogoutResponse の XML を組み立てる。
+func (d Deps) buildLogoutResponse(c *echo.Context, sp samldomain.SamlServiceProvider, inResponseTo string, now time.Time) ([]byte, error) {
+	profileID := requestedIDPProfileID(c)
 	doc := etree.NewDocument()
 	resp := doc.CreateElement("samlp:LogoutResponse")
 	resp.CreateAttr("xmlns:samlp", "urn:oasis:names:tc:SAML:2.0:protocol")
@@ -133,11 +148,6 @@ func (d Deps) buildLogoutResponse(c *echo.Context, sp samldomain.SamlServiceProv
 	resp.CreateElement("saml:Issuer").SetText(d.idpProfileEntityID(c, profileID))
 	status := resp.CreateElement("samlp:Status")
 	status.CreateElement("samlp:StatusCode").CreateAttr("Value", "urn:oasis:names:tc:SAML:2.0:status:Success")
-	signed, err := signer.Sign(resp, "ID")
-	if err != nil {
-		return nil, err
-	}
-	doc.SetRoot(signed)
 	var b strings.Builder
 	if _, err := doc.WriteTo(&b); err != nil {
 		return nil, err
