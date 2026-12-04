@@ -50,14 +50,22 @@ func (s *DeviceCodeStore) FindByUserCode(_ context.Context, userCode string) (*o
 	return cloneDeviceAuthorization(s.byUserCode[userCode]), nil
 }
 
-func (s *DeviceCodeStore) Update(_ context.Context, rec *oauthdomain.DeviceAuthorization) error {
+func (s *DeviceCodeStore) Update(_ context.Context, deviceCodeHash string, change func(*oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error)) (*oauthdomain.DeviceAuthorization, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sharedmem.DefaultScope(&rec.TenantID, kernel.DefaultTenantID)
-	stored := cloneDeviceAuthorization(rec)
+	current := s.byHash[deviceCodeHash]
+	if current == nil {
+		return nil, nil
+	}
+	updated, err := change(cloneDeviceAuthorization(current))
+	if err != nil {
+		return nil, err
+	}
+	sharedmem.DefaultScope(&updated.TenantID, kernel.DefaultTenantID)
+	stored := cloneDeviceAuthorization(updated)
 	s.byHash[stored.DeviceCodeHash] = stored
 	s.byUserCode[stored.UserCode] = stored
-	return nil
+	return cloneDeviceAuthorization(stored), nil
 }
 
 func (s *DeviceCodeStore) Exchange(_ context.Context, deviceCodeHash string) (*oauthdomain.DeviceAuthorization, error) {

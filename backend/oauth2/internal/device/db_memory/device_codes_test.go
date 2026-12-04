@@ -60,12 +60,12 @@ func TestDeviceCodeStore(t *testing.T) {
 	})
 
 	t.Run("Update", func(t *testing.T) {
-		rec, _ := store.FindByDeviceCodeHash(ctx, "hash-123")
 		sub := "user-123"
-		rec.UserID = &sub
-		rec.State = spec.DeviceFlowApproved
-
-		err := store.Update(ctx, rec)
+		_, err := store.Update(ctx, "hash-123", func(rec *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+			rec.UserID = &sub
+			rec.State = spec.DeviceFlowApproved
+			return rec, nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

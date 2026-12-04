@@ -8,6 +8,7 @@ import (
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 )
 
+//spec:covers REQ-OAUTH2-027: PostgreSQL の保存先が、行の固定で並行した更新を失わず、最新の記録に変更を当て、単回の交換とテナントの束縛を守る。
 func TestDeviceCodeContract(t *testing.T) {
 	db := pgtest.Require(t)
 	owner, other := seedTenant(t, db), seedTenant(t, db)

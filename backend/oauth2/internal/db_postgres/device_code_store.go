@@ -16,7 +16,8 @@ import (
 // DeviceCodeStore は RFC 8628 device authorization を PostgreSQL に保持する。
 // full record を payload JSONB に持ち、device_code_hash を PK、(tenant_id,user_code) を
 // UNIQUE 鍵、state を Exchange の CAS 述語、user_id を DeleteAllForSub の索引に昇格する。
-// Save / Update は同一 upsert。read では state を payload に overlay する。
+// Save は upsert、Update は行を FOR UPDATE で固定して読み直した記録に変更を当てて同じ upsert で書く。
+// read では state を payload に overlay する。
 type DeviceCodeStore struct{ Pool sharedpg.DB }
 
 func deviceFromPayload(payload []byte, state string) (*oauthdomain.DeviceAuthorization, error) {
@@ -28,13 +29,13 @@ func deviceFromPayload(payload []byte, state string) (*oauthdomain.DeviceAuthori
 	return &rec, nil
 }
 
-func (s *DeviceCodeStore) upsert(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error {
+func upsertDeviceCode(ctx context.Context, queries *Queries, rec *oauthdomain.DeviceAuthorization) error {
 	rec.TenantID = tenantports.TenantID(ctx)
 	payload, err := json.Marshal(rec)
 	if err != nil {
 		return err
 	}
-	return New(s.Pool).SaveDeviceCode(ctx, SaveDeviceCodeParams{
+	return queries.SaveDeviceCode(ctx, SaveDeviceCodeParams{
 		DeviceCodeHash: rec.DeviceCodeHash,
 		TenantID:       rec.TenantID,
 		UserCode:       rec.UserCode,
@@ -46,11 +47,35 @@ func (s *DeviceCodeStore) upsert(ctx context.Context, rec *oauthdomain.DeviceAut
 }
 
 func (s *DeviceCodeStore) Save(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error {
-	return s.upsert(ctx, rec)
+	return upsertDeviceCode(ctx, New(s.Pool), rec)
 }
 
-func (s *DeviceCodeStore) Update(ctx context.Context, rec *oauthdomain.DeviceAuthorization) error {
-	return s.upsert(ctx, rec)
+func (s *DeviceCodeStore) Update(ctx context.Context, deviceCodeHash string, change func(*oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error)) (*oauthdomain.DeviceAuthorization, error) {
+	return sharedpg.InTransaction(ctx, s.Pool, func(tx pgx.Tx) (*oauthdomain.DeviceAuthorization, error) {
+		queries := New(tx)
+		row, err := queries.LockDeviceCodeByHash(ctx, LockDeviceCodeByHashParams{
+			DeviceCodeHash: deviceCodeHash,
+			TenantID:       tenantports.TenantID(ctx),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		current, err := deviceFromPayload(row.Payload, row.State)
+		if err != nil {
+			return nil, err
+		}
+		updated, err := change(current)
+		if err != nil {
+			return nil, err
+		}
+		if err := upsertDeviceCode(ctx, queries, updated); err != nil {
+			return nil, err
+		}
+		return updated, nil
+	})
 }
 
 func (s *DeviceCodeStore) FindByDeviceCodeHash(ctx context.Context, hash string) (*oauthdomain.DeviceAuthorization, error) {

@@ -143,16 +143,8 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 		return refused, NewOAuthError("expired_token", "user_code expired")
 	}
 	// 遷移と関門の両方が成立するまで、保存したコードと本人を結び付けない。
-	state := rec.State
-	if state == spec.DeviceFlowIssued {
-		state, err = spec.TransitionDeviceCodeFlow(state, spec.DeviceEventEnterUserCode)
-		if err != nil {
-			return refused, err
-		}
-	}
-	approved, err := spec.TransitionDeviceCodeFlow(state, spec.DeviceEventApprove)
-	if err != nil {
-		return refused, NewOAuthError("invalid_request", err.Error())
+	if _, err := decideUserCode(rec.State, spec.DeviceEventApprove); err != nil {
+		return refused, err
 	}
 	decision, err := gate.EvaluateApplicationAccess(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
 		rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
@@ -174,12 +166,23 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 		}
 		return decision, nil
 	}
-	rec.State = approved
+	// 関門の評価の間に確定した拒否やポーリングを保つため、遷移は最新の記録から計算し直す。
 	authTime := now.Unix()
 	sub := in.Authn.UserID
-	rec.UserID, rec.AuthTime = &sub, &authTime
-	if err := deps.DeviceCodeStore.Update(ctx, rec); err != nil {
+	rec, err = deps.DeviceCodeStore.Update(ctx, rec.DeviceCodeHash, func(latest *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+		approved, err := decideUserCode(latest.State, spec.DeviceEventApprove)
+		if err != nil {
+			return nil, err
+		}
+		latest.State = approved
+		latest.UserID, latest.AuthTime = &sub, &authTime
+		return latest, nil
+	})
+	if err != nil {
 		return refused, err
+	}
+	if rec == nil {
+		return refused, NewOAuthError("invalid_request", "unknown user_code")
 	}
 	emit(deps.Emit, &oauthdomain.DeviceAuthorizationApproved{At: now, TenantID: rec.TenantID, ClientID: rec.ClientID, UserID: sub})
 	return decision, nil
@@ -202,21 +205,58 @@ func DenyUserCode(ctx context.Context, deps VerifyUserCodeDeps, userCode, sub st
 	if oauthdomain.IsDeviceExpired(rec, now) {
 		return NewOAuthError("expired_token", "user_code expired")
 	}
-	if rec.State == spec.DeviceFlowIssued {
-		if next, err := spec.TransitionDeviceCodeFlow(rec.State, spec.DeviceEventEnterUserCode); err == nil {
-			rec.State = next
+	rec, err = deps.DeviceCodeStore.Update(ctx, rec.DeviceCodeHash, func(latest *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+		denied, err := decideUserCode(latest.State, spec.DeviceEventDeny)
+		if err != nil {
+			return nil, err
 		}
-	}
-	denied, err := spec.TransitionDeviceCodeFlow(rec.State, spec.DeviceEventDeny)
+		latest.State = denied
+		return latest, nil
+	})
 	if err != nil {
-		return NewOAuthError("invalid_request", err.Error())
-	}
-	rec.State = denied
-	if err := deps.DeviceCodeStore.Update(ctx, rec); err != nil {
 		return err
+	}
+	if rec == nil {
+		return NewOAuthError("invalid_request", "unknown user_code")
 	}
 	emit(deps.Emit, &oauthdomain.DeviceAuthorizationDenied{At: now, TenantID: rec.TenantID, ClientID: rec.ClientID, UserID: sub})
 	return nil
+}
+
+// decideUserCode は、利用者の承認か拒否による遷移先を返す。Issued の記録は、同じ要求の中でユーザーコードの入力を経て遷移する。
+func decideUserCode(state spec.DeviceCodeFlowState, event spec.DeviceCodeFlowEvent) (spec.DeviceCodeFlowState, error) {
+	if state == spec.DeviceFlowIssued {
+		entered, err := spec.TransitionDeviceCodeFlow(state, spec.DeviceEventEnterUserCode)
+		if err != nil {
+			return "", err
+		}
+		state = entered
+	}
+	next, err := spec.TransitionDeviceCodeFlow(state, event)
+	if err != nil {
+		return "", NewOAuthError("invalid_request", err.Error())
+	}
+	return next, nil
+}
+
+func isAwaitingApproval(state spec.DeviceCodeFlowState) bool {
+	return state == spec.DeviceFlowIssued || state == spec.DeviceFlowUserCodeEntered
+}
+
+// recordPoll は、承認を待つ記録にポーリングの時刻を書き、間隔より短ければ間隔を延ばして slow_down、そうでなければ
+// authorization_pending を返す。承認を待たない記録は変えずに nil を返す。
+func recordPoll(rec *oauthdomain.DeviceAuthorization, now time.Time) error {
+	if !isAwaitingApproval(rec.State) {
+		return nil
+	}
+	tooSoon := rec.LastPolledAt != nil && now.Sub(*rec.LastPolledAt) < time.Duration(rec.IntervalSeconds)*time.Second
+	polled := now
+	rec.LastPolledAt = &polled
+	if tooSoon {
+		rec.IntervalSeconds += spec.DefaultDeviceCodePolling().SlowDownIncrementSeconds
+		return NewOAuthError("slow_down", "polling interval is too short")
+	}
+	return NewOAuthError("authorization_pending", "authorization pending")
 }
 
 // =====================================================================
@@ -276,23 +316,25 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	if oauthdomain.IsDeviceExpired(rec, now) {
 		return nil, NewOAuthError("expired_token", "The device_code has expired.")
 	}
-	switch rec.State {
-	case spec.DeviceFlowIssued, spec.DeviceFlowUserCodeEntered:
-		if rec.LastPolledAt != nil && now.Sub(*rec.LastPolledAt) < time.Duration(rec.IntervalSeconds)*time.Second {
-			rec.IntervalSeconds += spec.DefaultDeviceCodePolling().SlowDownIncrementSeconds
-			t := now
-			rec.LastPolledAt = &t
-			if err := deps.DeviceCodeStore.Update(ctx, rec); err != nil {
-				return nil, err
-			}
-			return nil, NewOAuthError("slow_down", "polling interval is too short")
-		}
-		t := now
-		rec.LastPolledAt = &t
-		if err := deps.DeviceCodeStore.Update(ctx, rec); err != nil {
+	if isAwaitingApproval(rec.State) {
+		// 読み出しの後に確定した承認、拒否、別のポーリングを書き戻さないよう、判定は最新の記録で行い、
+		// 承認を待たなくなっていればその状態に従って応答する。
+		var polled error
+		rec, err = deps.DeviceCodeStore.Update(ctx, hash, func(latest *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+			polled = recordPoll(latest, now)
+			return latest, nil
+		})
+		if err != nil {
 			return nil, err
 		}
-		return nil, NewOAuthError("authorization_pending", "authorization pending")
+		if rec == nil {
+			return nil, NewOAuthError("invalid_grant", "unknown device_code")
+		}
+		if polled != nil {
+			return nil, polled
+		}
+	}
+	switch rec.State {
 	case spec.DeviceFlowDenied:
 		return nil, NewOAuthError("access_denied", "user denied")
 	case spec.DeviceFlowExchanged:
@@ -385,8 +427,10 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		}
 		emit(deps.Emit, &oauthdomain.RefreshTokenIssued{At: now, TenantID: tenantID, TokenID: refresh.Record.ID, FamilyID: refresh.Record.FamilyID, ClientID: client.ClientID, UserID: user.ID})
 		fam := refresh.Record.FamilyID
-		rec.IssuedFamilyID = &fam
-		_ = deps.DeviceCodeStore.Update(ctx, rec)
+		_, _ = deps.DeviceCodeStore.Update(ctx, hash, func(latest *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+			latest.IssuedFamilyID = &fam
+			return latest, nil
+		})
 		refreshToken = refresh.Token
 	}
 

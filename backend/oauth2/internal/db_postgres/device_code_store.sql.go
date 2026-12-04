@@ -116,6 +116,30 @@ func (q *Queries) FindDeviceCodeByUserCode(ctx context.Context, arg FindDeviceCo
 	return &i, err
 }
 
+const lockDeviceCodeByHash = `-- name: LockDeviceCodeByHash :one
+SELECT payload, state FROM oauth2_device_codes
+WHERE device_code_hash = $1 AND tenant_id = $2
+FOR UPDATE
+`
+
+type LockDeviceCodeByHashParams struct {
+	DeviceCodeHash string
+	TenantID       string
+}
+
+type LockDeviceCodeByHashRow struct {
+	Payload []byte
+	State   string
+}
+
+// Update が最新の記録に変更を当てる間、行を固定する。
+func (q *Queries) LockDeviceCodeByHash(ctx context.Context, arg LockDeviceCodeByHashParams) (*LockDeviceCodeByHashRow, error) {
+	row := q.db.QueryRow(ctx, lockDeviceCodeByHash, arg.DeviceCodeHash, arg.TenantID)
+	var i LockDeviceCodeByHashRow
+	err := row.Scan(&i.Payload, &i.State)
+	return &i, err
+}
+
 const saveDeviceCode = `-- name: SaveDeviceCode :exec
 INSERT INTO oauth2_device_codes (device_code_hash, tenant_id, user_code, user_id, state, expires_at, payload)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

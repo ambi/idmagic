@@ -4,6 +4,8 @@ package testing_contract
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,6 +42,7 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 		{"往復", roundTrip},
 		{"発行したテナント", tenant},
 		{"承認とポーリングの記録", update},
+		{"並行した更新", concurrentUpdates},
 		{"単回の交換", exchangeOnce},
 		{"利用者の削除", deleteForSub},
 	} {
@@ -137,30 +140,94 @@ func tenant(t *testing.T, f Fixture) {
 	}
 }
 
-// update は、承認とポーリングの更新を読み戻すことを確かめる。
+func updateWith(t *testing.T, f Fixture, hash string, change func(*devicedomain.DeviceAuthorization)) *devicedomain.DeviceAuthorization {
+	t.Helper()
+	got, err := f.Store.Update(f.in(f.Owner), hash, func(latest *devicedomain.DeviceAuthorization) (*devicedomain.DeviceAuthorization, error) {
+		change(latest)
+		return latest, nil
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	return got
+}
+
+// update は、承認とポーリングの更新が保存先の最新の記録に当たり、先に確定した更新を保って読み戻すことを確かめる。
+// 承認、拒否、ポーリングは、読み出しの後に確定した別の更新を書き戻さないために、この操作だけで記録を変える。
 //
-//spec:covers REQ-OAUTH2-027: 承認で結び付けた利用者と認証の時刻、ポーリングの時刻と延ばした間隔を更新して読み戻すこと。
+//spec:covers REQ-OAUTH2-027: ポーリングの時刻と延ばした間隔、承認で結び付けた利用者と認証の時刻を最新の記録へ当てて読み戻し、後の更新が先の更新を保ち、拒否した変更と未知の記録には何も書かないこと。
 func update(t *testing.T, f Fixture) {
 	t.Helper()
+	ctx := f.in(f.Owner)
+	called := false
+	if got, err := f.Store.Update(ctx, "device-hash-unknown", func(rec *devicedomain.DeviceAuthorization) (*devicedomain.DeviceAuthorization, error) {
+		called = true
+		return rec, nil
+	}); err != nil || got != nil || called {
+		t.Fatalf("未知の記録の Update = (%+v, %v)、change の呼び出し = %v", got, err, called)
+	}
+
 	rec := newDevice(t, f)
 	save(t, f, rec)
 	polled := f.Now.Add(time.Second)
-	rec.State, rec.LastPolledAt, rec.IntervalSeconds = spec.DeviceFlowUserCodeEntered, &polled, 10
-	if err := f.Store.Update(f.in(f.Owner), rec); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	if got := byHash(t, f, rec.DeviceCodeHash); got == nil || got.State != spec.DeviceFlowUserCodeEntered || got.LastPolledAt == nil || !got.LastPolledAt.Equal(polled) || got.IntervalSeconds != 10 {
-		t.Fatalf("ポーリングを記録した記録 = %+v", got)
-	}
-	approve(f, rec, f.UserID)
-	if err := f.Store.Update(f.in(f.Owner), rec); err != nil {
-		t.Fatalf("Update approved: %v", err)
-	}
+	updateWith(t, f, rec.DeviceCodeHash, func(latest *devicedomain.DeviceAuthorization) {
+		latest.State, latest.LastPolledAt, latest.IntervalSeconds = spec.DeviceFlowUserCodeEntered, &polled, 10
+	})
+	approved := updateWith(t, f, rec.DeviceCodeHash, func(latest *devicedomain.DeviceAuthorization) {
+		if latest.LastPolledAt == nil || !latest.LastPolledAt.Equal(polled) || latest.IntervalSeconds != 10 {
+			t.Errorf("change に渡した記録が先のポーリングを持たない: %+v", latest)
+		}
+		approve(f, latest, f.UserID)
+	})
 	got := byHash(t, f, rec.DeviceCodeHash)
-	if got == nil {
-		t.Fatal("承認した記録を読めない")
+	if approved == nil || got == nil || got.State != spec.DeviceFlowApproved || got.LastPolledAt == nil || !got.LastPolledAt.Equal(polled) || got.IntervalSeconds != 10 {
+		t.Fatalf("承認した記録 = %+v、Update の戻り値 = %+v", got, approved)
 	}
-	testing_roundtrip.AssertEqual(t, *rec, *got)
+	testing_roundtrip.AssertEqual(t, *approved, *got)
+
+	refused := errors.New("refused")
+	if _, err := f.Store.Update(ctx, rec.DeviceCodeHash, func(latest *devicedomain.DeviceAuthorization) (*devicedomain.DeviceAuthorization, error) {
+		latest.State = spec.DeviceFlowDenied
+		return nil, refused
+	}); !errors.Is(err, refused) {
+		t.Fatalf("拒否した Update = %v、%v のはず", err, refused)
+	}
+	testing_roundtrip.AssertEqual(t, *got, *byHash(t, f, rec.DeviceCodeHash))
+}
+
+// concurrentUpdates は、同じ記録への並行した更新が、どれも先に確定した更新の結果に当たることを確かめる。
+// 同じポーリング履歴から二つの呼び出しが間隔を延ばしても、両方の延長が残る。
+//
+//spec:covers REQ-OAUTH2-027: 並行して間隔を延ばした更新が、どれも失われずに記録へ残ること。
+func concurrentUpdates(t *testing.T, f Fixture) {
+	t.Helper()
+	rec := newDevice(t, f)
+	save(t, f, rec)
+	const writers = 4
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for range writers {
+		wg.Go(func() {
+			_, err := f.Store.Update(f.in(f.Owner), rec.DeviceCodeHash, func(latest *devicedomain.DeviceAuthorization) (*devicedomain.DeviceAuthorization, error) {
+				interval := latest.IntervalSeconds
+				// 読んだ値を書くまでの間に、ほかの更新が同じ行を読める時間を置く。
+				time.Sleep(20 * time.Millisecond)
+				latest.IntervalSeconds = interval + 1
+				return latest, nil
+			})
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+	}
+	if got := byHash(t, f, rec.DeviceCodeHash); got == nil || got.IntervalSeconds != rec.IntervalSeconds+writers {
+		t.Fatalf("並行して延ばした記録 = %+v、間隔 %d のはず", got, rec.IntervalSeconds+writers)
+	}
 }
 
 // exchangeOnce は、承認済みの記録だけが一度だけ交換されることを確かめる。交換は、nil を受け取れば並行の交換に後れたと

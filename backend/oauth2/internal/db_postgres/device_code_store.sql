@@ -11,6 +11,12 @@ ON CONFLICT (device_code_hash) DO UPDATE
 SELECT payload, state FROM oauth2_device_codes
 WHERE device_code_hash = @device_code_hash AND tenant_id = @tenant_id;
 
+-- name: LockDeviceCodeByHash :one
+-- Update が最新の記録に変更を当てる間、行を固定する。
+SELECT payload, state FROM oauth2_device_codes
+WHERE device_code_hash = @device_code_hash AND tenant_id = @tenant_id
+FOR UPDATE;
+
 -- name: FindDeviceCodeByUserCode :one
 SELECT payload, state FROM oauth2_device_codes
 WHERE user_code = @user_code AND tenant_id = @tenant_id;

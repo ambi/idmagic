@@ -126,6 +126,8 @@ type Querier interface {
 	LockClientForApplicationDeletion(ctx context.Context, arg LockClientForApplicationDeletionParams) (bool, error)
 	LockClientForSecretIssuance(ctx context.Context, clientID string) (string, error)
 	LockClientForStandaloneDeletion(ctx context.Context, arg LockClientForStandaloneDeletionParams) (*LockClientForStandaloneDeletionRow, error)
+	// Update が最新の記録に変更を当てる間、行を固定する。
+	LockDeviceCodeByHash(ctx context.Context, arg LockDeviceCodeByHashParams) (*LockDeviceCodeByHashRow, error)
 	// 単発 expire の CAS。state='issued' の行だけを expired にして 1 行返す。
 	// 既に redeemed または expired の行は対象にしない (0 行)。
 	MarkAuthorizationCodeExpired(ctx context.Context, arg MarkAuthorizationCodeExpiredParams) (*MarkAuthorizationCodeExpiredRow, error)

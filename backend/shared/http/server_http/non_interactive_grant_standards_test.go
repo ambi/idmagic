@@ -407,13 +407,15 @@ func (f *nigFixture) advanceDeviceClock(t *testing.T, userCode string, d time.Du
 	if err != nil || rec == nil {
 		t.Fatalf("device record for %q: %v", userCode, err)
 	}
-	rec.IssuedAt = rec.IssuedAt.Add(-d)
-	rec.ExpiresAt = rec.ExpiresAt.Add(-d)
-	if rec.LastPolledAt != nil {
-		polled := rec.LastPolledAt.Add(-d)
-		rec.LastPolledAt = &polled
-	}
-	if err := f.devices.Update(ctx, rec); err != nil {
+	if _, err := f.devices.Update(ctx, rec.DeviceCodeHash, func(rec *oauthdomain.DeviceAuthorization) (*oauthdomain.DeviceAuthorization, error) {
+		rec.IssuedAt = rec.IssuedAt.Add(-d)
+		rec.ExpiresAt = rec.ExpiresAt.Add(-d)
+		if rec.LastPolledAt != nil {
+			polled := rec.LastPolledAt.Add(-d)
+			rec.LastPolledAt = &polled
+		}
+		return rec, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
