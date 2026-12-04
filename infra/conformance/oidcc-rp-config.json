@@ -5,7 +5,5 @@
     "client_id": "idmagic-conformance-rp",
     "redirect_uri": "https://idmagic.test:9443/realms/default/api/auth/federation/oidc/callback"
   },
-  "browser_expected_failures": {
-    "oidcc-client-test-missing-iat": "wi-49700。iat を欠く ID トークンでサインインが成立する。"
-  }
+  "browser_expected_failures": {}
 }

@@ -83,7 +83,7 @@ func TestVerifyUpstreamIDTokenSelectsOnlyAnUnambiguousSigningKey(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			claims := map[string]any{
 				"iss": connection.Issuer, "aud": connection.ClientID, "sub": "upstream-user",
-				"nonce": attempt.Nonce, "exp": now.Add(time.Minute).Unix(),
+				"nonce": attempt.Nonce, "exp": now.Add(time.Minute).Unix(), "iat": now.Unix(),
 			}
 			if tc.mutate != nil {
 				tc.mutate(claims)

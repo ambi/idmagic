@@ -85,7 +85,7 @@ func TestOIDCCallbackWithoutKIDIssuesFederatedSession(t *testing.T) {
 			// Core §10.1 が許す kid の省略を、製品のトークン生成補助を使わず再現する。
 			signed := signRS256WithoutKID(t, key, map[string]any{
 				"iss": "https://idp.example", "aud": "client", "sub": "external-user", "email": "alice@example.com",
-				"nonce": authorization.Get("nonce"), "exp": now.Add(time.Minute).Unix(),
+				"nonce": authorization.Get("nonce"), "exp": now.Add(time.Minute).Unix(), "iat": now.Unix(),
 			})
 			body = map[string]any{"id_token": signed, "token_type": "Bearer"}
 		case "https://idp.example/jwks":

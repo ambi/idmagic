@@ -130,13 +130,14 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 func upstreamClaims(nonce string) map[string]any {
 	return map[string]any{
 		"iss": "https://idp.example", "aud": "client", "sub": "external-user", "email": "alice@example.com",
-		"nonce": nonce, "exp": time.Now().Add(time.Minute).Unix(),
+		"nonce": nonce, "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix(),
 	}
 }
 
-func rsaJWK(key *rsa.PrivateKey, kid string) map[string]any {
+// rsaJWK は、ID Token のヘッダーが指す kid `signing` の RS256 署名鍵を JWK にする。
+func rsaJWK(key *rsa.PrivateKey) map[string]any {
 	return map[string]any{
-		"kty": "RSA", "kid": kid, "alg": "RS256", "use": "sig",
+		"kty": "RSA", "kid": "signing", "alg": "RS256", "use": "sig",
 		"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
 	}
 }
@@ -183,7 +184,7 @@ func TestOIDCCallbackAcceptsATokenResponseWithOnlyAnIDToken(t *testing.T) {
 				})
 			return map[string]any{"id_token": signed}
 		},
-		jwks: map[string]any{"keys": []any{rsaJWK(key, "signing")}},
+		jwks: map[string]any{"keys": []any{rsaJWK(key)}},
 	})
 	if completed.Code != http.StatusSeeOther || completed.Header().Get("Location") != "/authorize/resume" {
 		t.Fatalf("callback status=%d headers=%v body=%s", completed.Code, completed.Header(), completed.Body.String())
@@ -228,13 +229,49 @@ func TestOIDCCallbackRejectsAnIDTokenSignedWithES256(t *testing.T) {
 				})
 			return map[string]any{"id_token": signed, "token_type": "Bearer"}
 		},
-		jwks: map[string]any{"keys": []any{ecJWK, rsaJWK(rsaKey, "signing")}},
+		jwks: map[string]any{"keys": []any{ecJWK, rsaJWK(rsaKey)}},
 	})
 	if completed.Header().Get("Location") == "/authorize/resume" {
 		t.Fatalf("ES256 の ID Token でサインインが完了した: status=%d headers=%v", completed.Code, completed.Header())
 	}
 	if authn != nil {
 		t.Fatalf("ES256 の ID Token でセッションが発行された: %+v", authn)
+	}
+}
+
+// OpenID Connect Core §2 は ID Token に数値の `iat` を要求する。共有の JWT 検証は `iat` を
+// 判定しないので、上流の ID Token の検証が欠落を拒否しなければ、ここでセッションが発行される。
+//
+//spec:covers REQ-AUTHENTICATION-001: iat を欠く上流の ID Token では、callback が 401 と federation_failed を返し、セッションを発行しない。
+func TestOIDCCallbackRejectsAnIDTokenWithoutIAT(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed, authn := federatedCallback(t, upstreamIdP{
+		tokenResponse: func(t *testing.T, nonce string) map[string]any {
+			t.Helper()
+			claims := upstreamClaims(nonce)
+			delete(claims, "iat")
+			signed := signJWS(t, map[string]any{"alg": "RS256", "kid": "signing", "typ": "JWT"}, claims,
+				func(digest []byte) []byte {
+					signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest)
+					if err != nil {
+						t.Fatal(err)
+					}
+					return signature
+				})
+			return map[string]any{"id_token": signed, "token_type": "Bearer"}
+		},
+		jwks: map[string]any{"keys": []any{rsaJWK(key)}},
+	})
+	var problem map[string]any
+	if err := json.Unmarshal(completed.Body.Bytes(), &problem); err != nil ||
+		completed.Code != http.StatusUnauthorized || problem["type"] != "urn:idmagic:error:federation_failed" {
+		t.Fatalf("callback status=%d body=%s err=%v, want 401 federation_failed", completed.Code, completed.Body.String(), err)
+	}
+	if authn != nil || len(completed.Result().Cookies()) != 0 {
+		t.Fatalf("iat のない ID Token でセッションが発行された: authn=%+v cookies=%v", authn, completed.Result().Cookies())
 	}
 }
 
@@ -250,7 +287,7 @@ func TestOIDCCallbackAcceptsAJWKWithoutAlg(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withoutAlg := rsaJWK(key, "signing")
+	withoutAlg := rsaJWK(key)
 	delete(withoutAlg, "alg")
 	completed, authn := federatedCallback(t, upstreamIdP{
 		tokenResponse: func(t *testing.T, nonce string) map[string]any {

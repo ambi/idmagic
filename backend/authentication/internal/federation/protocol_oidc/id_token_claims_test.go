@@ -8,12 +8,12 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
-//spec:covers REQ-AUTHENTICATION-001: ID Token の署名方式を RS256 に限り、exp を必須にし、exp、nbf、issuer、audience を秒単位の境界で判定する。
+//spec:covers REQ-AUTHENTICATION-001: ID Token の署名方式を RS256 に限り、exp と数値の iat を必須にし、exp、nbf、issuer、audience を秒単位の境界で判定する。
 func TestVerifyUpstreamIDTokenChecksAlgorithmTimeIssuerAndAudience(t *testing.T) {
 	connection, attempt, key, keySet, now := fuzzIDTokenFixture(t)
 	base := map[string]any{
 		"iss": connection.Issuer, "aud": connection.ClientID, "sub": "upstream-user",
-		"nonce": attempt.Nonce, "exp": now.Add(time.Minute).Unix(),
+		"nonce": attempt.Nonce, "exp": now.Add(time.Minute).Unix(), "iat": now.Unix(),
 	}
 	sign := tokens_jose.SignRS256
 	for _, tc := range []struct {
@@ -29,6 +29,10 @@ func TestVerifyUpstreamIDTokenChecksAlgorithmTimeIssuerAndAudience(t *testing.T)
 		{name: "exp within the current second", mutate: func(c map[string]any) { c["exp"] = float64(now.Unix()) + 0.9 }},
 		{name: "exp one second later", mutate: func(c map[string]any) { c["exp"] = now.Unix() + 1 }, accept: true},
 		{name: "exp is not a number", mutate: func(c map[string]any) { c["exp"] = "2030-01-01" }},
+		{name: "missing iat", mutate: func(c map[string]any) { delete(c, "iat") }},
+		{name: "iat is not a number", mutate: func(c map[string]any) { c["iat"] = "2030-01-01" }},
+		{name: "iat is null", mutate: func(c map[string]any) { c["iat"] = nil }},
+		{name: "fractional iat", mutate: func(c map[string]any) { c["iat"] = float64(now.Unix()) + 0.5 }, accept: true},
 		{name: "nbf equals now", mutate: func(c map[string]any) { c["nbf"] = now.Unix() }, accept: true},
 		{name: "nbf one second later", mutate: func(c map[string]any) { c["nbf"] = now.Unix() + 1 }},
 		{name: "nbf is not a number", mutate: func(c map[string]any) { c["nbf"] = "now" }},

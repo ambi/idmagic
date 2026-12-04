@@ -368,7 +368,7 @@ func unsafeIP(ip net.IP) bool {
 //
 // 署名アルゴリズムは RS256 に限り、kid が JWKS の鍵と一致するか、kid の省略時には署名用の
 // 鍵が一つだけであることを要求する。issuer、audience、有効期限、nonce も接続と試行に
-// 一致することを要求する。ここを緩めると、上流を名乗る
+// 一致することを要求し、数値の iat を必須にする。ここを緩めると、上流を名乗る
 // 任意の相手が任意のローカルユーザーとして認証を通せる (REQ-AUTHENTICATION-001)。
 //
 // HTTP からは切り離してあり、鍵集合と時刻を引数で受け取る。
@@ -403,6 +403,10 @@ func verifyUpstreamIDToken(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("validate ID token: %w", err)
+	}
+	// VerifyJWT は iat を判定しないが、Core §2 は ID Token に数値の iat を要求する。
+	if _, ok := claims["iat"].(float64); !ok {
+		return nil, errors.New("ID token iat claim is missing or not a number")
 	}
 	if nonce, _ := claims["nonce"].(string); nonce == "" || nonce != attempt.Nonce {
 		return nil, errors.New("ID token nonce mismatch")
