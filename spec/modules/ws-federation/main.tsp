@@ -119,6 +119,45 @@ op WsTrustMetadataExchange(
 
 ): WsTrustMetadataExchangeSuccess_200;
 
+@doc("Microsoft 365 の Application のパッシブのエンドポイント。Entra はどのテナントでも `wtrealm` に `urn:federation:MicrosoftOnline` を送るので、経路のアプリの Entra の連携で発行し、そのアプリの割り当てとサインインポリシーで判定する。アプリが存在しないか Microsoft 365 の Application でないか、`wtrealm` が Entra の realm でなければ拒否する。そのほかの意味は WsFederationSignIn と同じである。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("EntraWsFederationSignIn")
+@route("/wsfed/entra/{application_id}")
+@get
+op EntraWsFederationSignIn(
+  @path application_id: string,
+  @query wa: string,
+  @query wtrealm: string,
+  @query wreply?: string,
+  @query wctx?: string,
+  @query wfresh?: string,
+  @query wauth?: string,
+  @query whr?: string
+): WsFederationSignInSuccess_200 | WsFederationSignInSuccess_303 | WsFederationSignInError400 | WsFederationSignInError403 | WsFederationNegotiateChallenge | WsFederationPolicyForbidden | WsFederationRateLimited | WsFederationQuotaExceeded | IdMagic.Contract.AuthenticationRequiredResponse;
+
+@doc("Microsoft 365 の Application の WS-Trust の Issue エンドポイント。`To` はこのエンドポイントに限り、`AppliesTo` が `urn:federation:MicrosoftOnline` の RST を経路のアプリの Entra の連携と関門で判定する。そのほかの意味は WsTrustIssue と同じである。")
+@TypeSpec.OpenAPI.operationId("EntraWsTrustIssue")
+@route("/wsfed/entra/{application_id}/trust/usernamemixed")
+@post
+op EntraWsTrustIssue(
+  @path application_id: string,
+  @header contentType: "application/soap+xml",
+  @body body: string
+): WsTrustIssueSuccess_200 | WsTrustIssueError400 | IdMagic.Contract.AuthenticationRequiredResponse | WsTrustIssueError401 | WsTrustIssueError403;
+
+model EntraWsTrustMetadataExchangeError404 {
+  @statusCode statusCode: 404;
+  @header contentType: "text/plain";
+  @body body: string;
+}
+
+@doc("Microsoft 365 の Application の MEX エンドポイント。WsTrustMetadataExchange と同じ文書を、そのアプリの WS-Trust のエンドポイントを示して返す。アプリが Microsoft 365 の Application でなければ 404 を返す。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("EntraWsTrustMetadataExchange")
+@route("/wsfed/entra/{application_id}/trust/mex")
+@get
+op EntraWsTrustMetadataExchange(@path application_id: string): WsTrustMetadataExchangeSuccess_200 | EntraWsTrustMetadataExchangeError404;
+
 model PublishWsFederationMetadataSuccess_200 {
   @statusCode statusCode: 200;
   @header contentType: "application/xml; charset=utf-8";
@@ -144,8 +183,6 @@ model ConfigureEntraFederationHttpRequest {
   source_anchor_attribute: string;
   @doc("Entra が `wreply` として使う URL。空のままにすると、Microsoft Online のデフォルトの URL を使う。")
   reply_url?: string;
-  @doc("このドメインを持つ Entra のテナントの ID（GUID）。省くと、ドメインの組はテナント ID を持たない。")
-  entra_tenant_id?: string;
 }
 
 model ConfigureEntraFederationHttpResponse {
@@ -217,14 +254,15 @@ model ConfigureEntraFederationError422 {
   @body body: ConfigureEntraFederationError422Body;
 }
 
-@doc("Microsoft Entra のドメインフェデレーションの定型設定を構成する。確認済みのドメイン、IssuerUri、sourceAnchor の属性を受け取り、属性が unique で本人が編集できないこと、対象の利用者の sourceAnchor の値、IssuerUri の重複を確かめる。テナントに一つの Entra の RP にドメインと IssuerUri を追加または置き換え、Microsoft Graph PowerShell の設定値と作成と更新のコマンドを返す。SigningCertificate は署名器の有効な証明書の公開部分の base64 とする。制限はコードで返す。")
+@doc("Microsoft Entra のドメインフェデレーションの定型設定を構成する。確認済みのドメイン、IssuerUri、sourceAnchor の属性を受け取り、属性が unique で本人が編集できないこと、対象の利用者の sourceAnchor の値、IssuerUri の重複を確かめる。経路の Microsoft 365 の Application の Entra の RP にドメインと IssuerUri を追加または置き換え、ほかのアプリの連携と重なるドメインと IssuerUri を拒否し、Microsoft Graph PowerShell の設定値と作成と更新のコマンドを返す。SigningCertificate は署名器の有効な証明書の公開部分の base64 とする。制限はコードで返す。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("ConfigureEntraFederation")
-@route("/api/admin/v1/wsfed/entra-federation")
+@route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains")
 @post
 op ConfigureEntraFederation(
+  @path application_id: string,
   @body body: ConfigureEntraFederationHttpRequest
-): ConfigureEntraFederationSuccess_201 | ConfigureEntraFederationSuccess_200 | ConfigureEntraFederationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ConfigureEntraFederationError403 | ConfigureEntraFederationError422;
+): ConfigureEntraFederationSuccess_201 | ConfigureEntraFederationSuccess_200 | ConfigureEntraFederationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ConfigureEntraFederationError403 | EntraFederationDomainError404 | ConfigureEntraFederationError422;
 
 union EntraFederationAdminError403Body {
   IdMagic.Contract.InsufficientScopeError,
@@ -237,10 +275,15 @@ model EntraFederationAdminError403 {
   @body body: EntraFederationAdminError403Body;
 }
 
+union EntraFederationDomainError404Body {
+  IdMagic.Contract.EntraFederationDomainNotFoundError,
+  IdMagic.Contract.EntraFederationApplicationNotFoundError,
+}
+
 model EntraFederationDomainError404 {
   @statusCode statusCode: 404;
   @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.EntraFederationDomainNotFoundError;
+  @body body: EntraFederationDomainError404Body;
 }
 
 model EntraFederationDomainSummary {
@@ -249,7 +292,9 @@ model EntraFederationDomainSummary {
 }
 
 model ListEntraFederationDomainsHttpResponse {
-  @doc("構成済みのドメイン。ドメインの順に並べる。Entra の構成がなければ空である。")
+  @doc("アプリが対応する Entra のテナントの ID。")
+  entra_tenant_id: string;
+  @doc("構成済みのドメイン。ドメインの順に並べる。ドメインを構成していなければ空である。")
   domains: EntraFederationDomainSummary[];
 }
 
@@ -261,11 +306,11 @@ model ListEntraFederationDomainsSuccess_200 {
 @doc("Entra のドメインフェデレーションで構成したドメインを、確認の状態とともに一覧する。RP と観測記録を変えない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:read"])
 @TypeSpec.OpenAPI.operationId("ListEntraFederationDomains")
-@route("/api/admin/v1/wsfed/entra-federation/domains")
+@route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains")
 @get
 op ListEntraFederationDomains(
-
-): ListEntraFederationDomainsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | EntraFederationAdminError403;
+  @path application_id: string
+): ListEntraFederationDomainsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | EntraFederationAdminError403 | EntraFederationDomainError404;
 
 model EntraFederationDomainHttpResponse {
   domain: IdMagic.Contract.EntraDomainFederation;
@@ -279,7 +324,7 @@ model EntraFederationDomainHttpResponse {
     create: string;
     update: string;
   };
-  @doc("Graph PowerShell の手順。`connect` は `Domain.Read.All` と `Domain-InternalFederation.ReadWrite.All` で、`connect_read_only` は `Domain.Read.All` と `Domain-InternalFederation.Read.All` で接続し、ドメインの組が Entra のテナント ID を持てばそのテナントに限る。`backup` はフェデレーションの構成だけを書き出し、`compare` は期待値との差分を表示し、`apply` は既存の構成があれば更新し、なければ作成し、`read_back` は観測文書を書き出す。")
+  @doc("Graph PowerShell の手順。`connect` は `Domain.Read.All` と `Domain-InternalFederation.ReadWrite.All` で、`connect_read_only` は `Domain.Read.All` と `Domain-InternalFederation.Read.All` で接続し、アプリの Entra のテナントに限る。`backup` はフェデレーションの構成だけを書き出し、`compare` は期待値との差分を表示し、`apply` は既存の構成があれば更新し、なければ作成し、`read_back` は観測文書を書き出す。")
   procedure: {
     connect: string;
     connect_read_only: string;
@@ -293,8 +338,6 @@ model EntraFederationDomainHttpResponse {
     apply: string;
     verify: string;
   };
-  @doc("Microsoft 365 のアプリの登録後に返す Application ID。")
-  application_id?: string;
   certificates: {
     signing: IdMagic.Contract.EntraCertificateSummary;
     next?: IdMagic.Contract.EntraCertificateSummary;
@@ -322,9 +365,10 @@ model GetEntraFederationDomainSuccess_200 {
 @doc("Entra のドメインフェデレーションで構成した一つのドメインの、保存した設定、Graph の期待値、証明書、コマンド、PowerShell の手順、確認の状態を返す。RP と観測記録を変えないので、何度でも再取得できる。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:read"])
 @TypeSpec.OpenAPI.operationId("GetEntraFederationDomain")
-@route("/api/admin/v1/wsfed/entra-federation/domains/{domain_name}")
+@route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}")
 @get
 op GetEntraFederationDomain(
+  @path application_id: string,
   @path domain_name: string
 ): GetEntraFederationDomainSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | EntraFederationAdminError403 | EntraFederationDomainError404;
 
@@ -356,9 +400,10 @@ model RecordEntraFederationObservationError409 {
 @doc("Graph PowerShell の読み戻しの手順が書き出した観測文書を取り込み、現在の期待値と比べ、テナントとドメインごとに最新の一件の観測記録として保存する。RP を変えない。本文は 64 KiB までで、未知の項目、形式の違い、必須の項目の欠落、異なるドメイン、5 件以上の構成、確認時刻より 5 分を超えて後の取得時刻を拒否する。保存済みの記録より前の取得時刻は 409 で拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("RecordEntraFederationObservation")
-@route("/api/admin/v1/wsfed/entra-federation/domains/{domain_name}/observations")
+@route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}/observations")
 @post
 op RecordEntraFederationObservation(
+  @path application_id: string,
   @path domain_name: string,
   @body body: IdMagic.Contract.EntraFederationObservation
 ): RecordEntraFederationObservationSuccess_200 | RecordEntraFederationObservationError400 | IdMagic.Contract.AuthenticationRequiredResponse | EntraFederationAdminError403 | EntraFederationDomainError404 | RecordEntraFederationObservationError409;
@@ -379,12 +424,6 @@ model RemoveEntraFederationDomainError422 {
   @body body: RemoveEntraFederationDomainError422Body;
 }
 
-model RemoveEntraFederationDomainError409 {
-  @statusCode statusCode: 409;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.EntraRelyingPartyError;
-}
-
 union RemoveEntraFederationDomainError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -398,16 +437,15 @@ model RemoveEntraFederationDomainError403 {
   @body body: RemoveEntraFederationDomainError403Body;
 }
 
-@doc("Entra のドメインフェデレーションから一つのドメインを解除する。構成済みのドメインなら、Microsoft のレルム探索にドメインの送り先を問い合わせる。探索が `Federated` で受動のエンドポイントへ送ると答えたら EntraFederationStillActiveError で拒否する。`Managed` か IdMagic を指さない `Federated` なら解除する。探索が失敗するか、無効か、ほかの値を答えたら、取り込み済みの観測記録が `stale` でなく切り戻しを示すときだけ解除し、そうでなければ EntraRollbackUnconfirmedError で拒否する。解除は、行を固定して読み直した RP からそのドメインの組だけを外して保存し、ほかのドメインの組、sourceAnchor の属性、エンドポイント、署名鍵は変えない。最後のドメインなら RP を削除する。解除したドメインの観測記録を消し、EntraFederationDomainRemoved を発行する。構成していないドメインは探索を呼ばずに 404 で拒否する。")
+@doc("Entra のドメインフェデレーションから一つのドメインを解除する。構成済みのドメインなら、Microsoft のレルム探索にドメインの送り先を問い合わせる。探索が `Federated` で受動のエンドポイントへ送ると答えたら EntraFederationStillActiveError で拒否する。`Managed` か IdMagic を指さない `Federated` なら解除する。探索が失敗するか、無効か、ほかの値を答えたら、取り込み済みの観測記録が `stale` でなく切り戻しを示すときだけ解除し、そうでなければ EntraRollbackUnconfirmedError で拒否する。解除は、行を固定して読み直した RP からそのドメインの組だけを外して保存し、ほかのドメインの組、sourceAnchor の属性、エンドポイント、署名鍵は変えない。最後のドメインでも RP と Application を残す。解除したドメインの観測記録を消し、EntraFederationDomainRemoved を発行する。構成していないドメインは探索を呼ばずに 404 で拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("RemoveEntraFederationDomain")
-@route("/api/admin/v1/wsfed/entra-federation/domains/{domain_name}")
+@route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}")
 @delete
 op RemoveEntraFederationDomain(
-  @path domain_name: string,
-  @doc("最後のドメインの解除で削除されることを管理者が確認した Microsoft 365 の Application ID。API アクセストークンでこの ID を指定する場合は applications:write も求める。")
-  @query application_id?: string
-): RemoveEntraFederationDomainSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveEntraFederationDomainError403 | EntraFederationDomainError404 | RemoveEntraFederationDomainError409 | RemoveEntraFederationDomainError422;
+  @path application_id: string,
+  @path domain_name: string
+): RemoveEntraFederationDomainSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveEntraFederationDomainError403 | EntraFederationDomainError404 | RemoveEntraFederationDomainError422;
 
 model RegisterWsFedRelyingPartySuccess_201 {
   @statusCode statusCode: 201;
@@ -440,18 +478,13 @@ model RegisterWsFedRelyingPartyError403 {
   @body body: RegisterWsFedRelyingPartyError403Body;
 }
 
-union RegisterWsFedRelyingPartyError409Body {
-  IdMagic.Contract.EntraRelyingPartyError,
-  IdMagic.Contract.ApplicationOwnedProtocolError,
-}
-
 model RegisterWsFedRelyingPartyError409 {
   @statusCode statusCode: 409;
   @header contentType: "application/problem+json";
-  @body body: RegisterWsFedRelyingPartyError409Body;
+  @body body: IdMagic.Contract.ApplicationOwnedProtocolError;
 }
 
-@doc("管理者が、WS-Federation の Relying Party の信頼を登録または更新する。`wtrealm`、`reply_urls`、`audience`、`token_type`、`claim_policy` を契約として保存し、`reply_urls` は空でない閉じた集合である。同じ `wtrealm` の RP が Entra の定型設定を持てば EntraRelyingPartyError（HTTP 409）で、`application_id` が null でなければ ApplicationOwnedProtocolError（HTTP 409）で拒否する。この操作は AdminFederationTrustsManage が守る。")
+@doc("管理者が、WS-Federation の Relying Party の信頼を登録または更新する。`wtrealm`、`reply_urls`、`audience`、`token_type`、`claim_policy` を契約として保存し、`reply_urls` は空でない閉じた集合である。`wtrealm` が Entra の realm（`urn:federation:MicrosoftOnline`）なら HTTP 400 で、同じ `wtrealm` の RP の `application_id` が null でなければ ApplicationOwnedProtocolError（HTTP 409）で拒否する。Entra の連携は Microsoft 365 の Application が所有し、この操作は扱わない。この操作は AdminFederationTrustsManage が守る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("RegisterWsFedRelyingParty")
 @route("/api/admin/v1/wsfed/relying-parties")
@@ -514,18 +547,13 @@ model DeleteWsFedRelyingPartyError403 {
   @body body: DeleteWsFedRelyingPartyError403Body;
 }
 
-union DeleteWsFedRelyingPartyError409Body {
-  IdMagic.Contract.ApplicationOwnedProtocolError,
-  IdMagic.Contract.EntraRelyingPartyError,
-}
-
 model DeleteWsFedRelyingPartyError409 {
   @statusCode statusCode: 409;
   @header contentType: "application/problem+json";
-  @body body: DeleteWsFedRelyingPartyError409Body;
+  @body body: IdMagic.Contract.ApplicationOwnedProtocolError;
 }
 
-@doc("管理者が、自身のテナントの、カタログの外にある WS-Federation の Relying Party の信頼を `wtrealm` で削除する。`application_id` が null でない RP は ApplicationOwnedProtocolError（HTTP 409）で拒否する。Entra のドメインフェデレーションの定型設定を持つ RP は、すべてのドメインのサインインを止めるので EntraRelyingPartyError（HTTP 409）で拒否し、RemoveEntraFederationDomain でドメインごとに解除させる。")
+@doc("管理者が、自身のテナントの、カタログの外にある WS-Federation の Relying Party の信頼を `wtrealm` で削除する。`application_id` が null でない RP は ApplicationOwnedProtocolError（HTTP 409）で拒否する。Microsoft 365 の Application の Entra の連携は対象にせず、`urn:federation:MicrosoftOnline` を指定しても消さない。Entra のドメインは RemoveEntraFederationDomain でドメインごとに解除する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("DeleteWsFedRelyingParty")
 @route("/api/admin/v1/wsfed/relying-parties")

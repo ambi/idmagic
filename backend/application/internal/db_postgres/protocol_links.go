@@ -13,8 +13,8 @@ type ProtocolLinkers struct {
 	OIDC  func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, clientID string) error
 	SAML  func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, entityID string) error
 	WsFed func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, wtrealm string) error
-	// LockEntra は設定済み RP の行を固定して、そのドメインと関連付け済みのアプリを読む。
-	LockEntra func(ctx context.Context, tx pgx.Tx, tenantID string) (domains []string, applicationID string, err error)
+	// CreateEntra は Microsoft 365 のアプリのドメインのない Entra ID の連携を作る。
+	CreateEntra func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, entraTenantID string) error
 	// DeleteOIDC はクライアントを固定し、保護を確認して専用の参照状態を削除する。
 	DeleteOIDC func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error)
 	QuotaInTx  func(pgx.Tx) tenantports.QuotaRepository

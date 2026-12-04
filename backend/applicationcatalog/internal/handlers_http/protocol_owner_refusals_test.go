@@ -42,16 +42,15 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 			name: "entra relying party",
 			seed: func(t *testing.T, _ func(map[string]any) string, _ saml.Module, rps wsfederation.Module) map[string]any {
 				t.Helper()
-				saveRelyingParty(t, rps, &wsfeddomain.WsFedRelyingParty{
-					TenantID: tenantID, Wtrealm: wsfeddomain.EntraRealm, ReplyURLs: []string{"https://login.microsoftonline.com/login.srf"},
-					EntraProfile: &wsfeddomain.EntraFederationProfile{SourceAnchorAttribute: "object_guid"},
-				})
+				if err := rps.CreateMemoryEntra(context.Background(), tenantID, "m365-app", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"); err != nil {
+					t.Fatal(err)
+				}
 				return map[string]any{"name": "Fake Entra", "type": "wsfed", "wtrealm": wsfeddomain.EntraRealm, "reply_urls": []string{"https://attacker.example/reply"}}
 			},
 			unchanged: func(t *testing.T, _ saml.Module, rps wsfederation.Module) {
 				t.Helper()
-				rp := findRelyingParty(t, rps, wsfeddomain.EntraRealm)
-				if rp.EntraProfile == nil || !slices.Equal(rp.ReplyURLs, []string{"https://login.microsoftonline.com/login.srf"}) {
+				rp, err := rps.RPRepo.FindEntra(context.Background(), tenantID, "m365-app")
+				if err != nil || rp == nil || rp.EntraProfile == nil || !slices.Equal(rp.ReplyURLs, []string{"https://login.microsoftonline.com/login.srf"}) {
 					t.Fatalf("entra relying party changed: %+v", rp)
 				}
 			},

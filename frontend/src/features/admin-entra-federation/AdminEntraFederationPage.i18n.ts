@@ -1,17 +1,22 @@
 import { defineDictionary } from '../../lib/i18n'
-import { shellDictionary } from '../../components/shell.i18n'
 
 export const adminEntraFederationDictionary = defineDictionary(
   {
     federationMetadataLabel: 'Federation metadata',
     wsTrustMexLabel: 'WS-Trust MEX',
     wsTrustUsernamemixedLabel: 'WS-Trust usernamemixed',
-    pageTitle: shellDictionary.ja.entraFederation,
-    pageDescription: 'Microsoft 365 のサインインに IdMagic を使うドメインを設定します。',
-    addDomainFederation: 'ドメインフェデレーションを追加',
+    registerPageTitle: 'Microsoft 365 を登録',
+    registerPageDescription:
+      'Microsoft 365 のサインインに IdMagic を使う Entra のテナントを登録します。Entra のテナントごとにアプリを一つ登録します。',
+    microsoft365Heading: 'Microsoft 365 の連携',
+    microsoft365Description:
+      'この Entra のテナントで、Microsoft 365 のサインインに IdMagic を使うドメインです。割り当てとサインインポリシーは、すべてのドメインに適用されます。',
+    addDomainFederation: 'ドメインを追加',
+    refresh: '再読み込み',
+    refreshFailedError: '連携の状態を読み込めませんでした。',
     rolloverSigningKey: '署名鍵を更新',
     noFederationsNotice:
-      'まだ構成したドメインがありません。「ドメインフェデレーションを追加」から作成してください。',
+      'まだ連携したドメインがありません。「ドメインを追加」から、Microsoft Entra 管理センターで確認済みのドメインを追加してください。',
     federationSavedNotice: '{domain} のドメインフェデレーションを保存しました。',
     federationSaveFailedError: 'Entra federation の保存に失敗しました。',
     sourceAnchorNotUniqueError: 'sourceAnchor 属性を一意の属性に設定してください。',
@@ -22,9 +27,9 @@ export const adminEntraFederationDictionary = defineDictionary(
     sourceAnchorSampleUsers: '対象のユーザー（先頭の 5 人まで）: {users}',
     unfederatedSourceUsersNotice:
       '取り込んだユーザーのうち {count} 人は、UPN がフェデレーションしたドメインに属さないため、Entra にサインインできません。',
-    addPageTitle: 'ドメインフェデレーションを追加',
+    addPageTitle: 'ドメインを追加',
     addPageDescription: 'Microsoft Entra 管理センターで確認済みのドメインを入力してください。',
-    federationList: 'フェデレーション一覧',
+    backToMicrosoft365: 'Microsoft 365 アプリへ戻る',
     verifiedDomainLabel: '検証済みドメイン',
     domainNotUrlError:
       'contoso.com のように、https:// を付けずにドメイン名だけを入力してください。',
@@ -71,16 +76,11 @@ export const adminEntraFederationDictionary = defineDictionary(
     pasteObservation: 'ファイルをこの端末へ移せない場合は、内容を貼り付ける',
     signInCheck: '対象ユーザーで Microsoft 365 にサインインし、利用できることを確認してください。',
     removalOpen: '連携を解除',
-    removalAppImpact:
-      '最後のドメインを解除すると、Microsoft 365 のアプリと割り当ても削除されます。',
-    removalApplicationChanged:
-      '連携の構成が変わりました。画面を再読み込みし、解除の影響を確認してください。',
-    manageMicrosoft365: 'Microsoft 365 アプリを開く',
     registerMicrosoft365: 'Microsoft 365 アプリを登録',
-    registrationScope:
-      'ここで設定する割り当てとサインインポリシーは、次のすべてのドメインに適用されます。',
     registrationHint:
-      'Microsoft 365 アプリで、サインインポリシー、利用者の割り当て、ポータルの表示を管理できます。新規連携では Entra ID に設定を適用する前に登録してください。',
+      '登録した後、アプリの詳細でドメインを追加し、表示する手順で Entra ID に設定を適用します。',
+    entraTenantInUseError:
+      'この Entra のテナントには、すでに Microsoft 365 のアプリがあります。そのアプリにドメインを追加してください。',
     registrationImpact:
       '切り替え後は、割り当てたユーザーかグループのメンバーだけがサインインできます。現在利用している人も含めて割り当てを確認してください。',
     defaultPolicy: '最初に適用されるサインインポリシー',
@@ -95,10 +95,9 @@ export const adminEntraFederationDictionary = defineDictionary(
       'コピーできませんでした。表示したコマンドを選択してコピーしてください。',
     hybridJoinNotProvidedNotice:
       'Microsoft Entra hybrid join の即時の登録は提供しません。Windows 10 1803 以降の端末は、Microsoft Entra Connect がコンピューターを同期した後に登録されます。',
-    backToFederationList: 'フェデレーション一覧へ戻る',
-    entraTenantIdLabel: 'テナント ID',
+    entraTenantIdLabel: 'Entra のテナント ID',
     entraTenantIdHint:
-      'Microsoft Entra 管理センターの概要で確認できます。空欄の場合は PowerShell で接続したテナントに適用し、照合時はテナント ID の比較を省きます。',
+      'Microsoft Entra 管理センターの概要で確認できます。スクリプトはこのテナントに接続し、照合でもこのテナント ID と比べます。登録した後は変更できません。',
     entraTenantIdInvalidError:
       '00000000-0000-0000-0000-000000000000 の形の GUID を入力してください。',
     cancel: 'キャンセル',
@@ -171,7 +170,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       '解除しても Entra の設定は変わりません。先に Entra 側でこのドメインを次のどちらかの方法で切り戻してから解除してください。解除するとき、IdMagic は Microsoft に問い合わせ、Entra がまだこのドメインを IdMagic へ送っていれば解除しません。',
     removalRemainingDomains: '解除した後も {domains} のサインインは続きます。',
     removalLastDomain:
-      'このドメインは最後のドメインです。解除すると Entra の relying party も削除します。署名鍵は残ります。',
+      'このドメインは最後のドメインです。解除しても、Microsoft 365 のアプリ、割り当て、署名鍵は残ります。',
     removalTargetManaged: 'Managed（Microsoft Entra の認証）に切り替える',
     removalTargetPreviousIdp: '変更前に保存した以前の IdP の構成に戻す',
     removalManagedNotice:
@@ -195,11 +194,18 @@ export const adminEntraFederationDictionary = defineDictionary(
     federationMetadataLabel: 'Federation metadata',
     wsTrustMexLabel: 'WS-Trust MEX',
     wsTrustUsernamemixedLabel: 'WS-Trust usernamemixed',
-    pageTitle: shellDictionary.en.entraFederation,
-    pageDescription: 'Choose the domains that use IdMagic to sign in to Microsoft 365.',
-    addDomainFederation: 'Add domain federation',
+    registerPageTitle: 'Register Microsoft 365',
+    registerPageDescription:
+      'Register the Entra tenant that signs in to Microsoft 365 with IdMagic. Register one app for each Entra tenant.',
+    microsoft365Heading: 'Microsoft 365 integration',
+    microsoft365Description:
+      'Domains of this Entra tenant that sign in to Microsoft 365 with IdMagic. The assignments and sign-in policy apply to all of them.',
+    addDomainFederation: 'Add domain',
+    refresh: 'Reload',
+    refreshFailedError: 'Could not load the integration status.',
     rolloverSigningKey: 'Update the signing key',
-    noFederationsNotice: 'No domains are configured yet. Create one from "Add domain federation."',
+    noFederationsNotice:
+      'No domains are federated yet. Use "Add domain" to add a domain verified in the Microsoft Entra admin center.',
     federationSavedNotice: 'Saved the domain federation for {domain}.',
     federationSaveFailedError: 'Failed to save the Entra federation.',
     sourceAnchorNotUniqueError: 'Configure the sourceAnchor attribute as unique.',
@@ -210,10 +216,10 @@ export const adminEntraFederationDictionary = defineDictionary(
     sourceAnchorSampleUsers: 'Affected users (first 5): {users}',
     unfederatedSourceUsersNotice:
       '{count} ingested users cannot sign in to Entra because their UPN is not in a federated domain.',
-    addPageTitle: 'Add domain federation',
+    addPageTitle: 'Add domain',
     addPageDescription:
       'Enter a domain that has been verified in the Microsoft Entra admin center.',
-    federationList: 'Federation list',
+    backToMicrosoft365: 'Back to the Microsoft 365 app',
     verifiedDomainLabel: 'Verified domain',
     domainNotUrlError: 'Enter only the domain name without https://, such as contoso.com.',
     sourceAnchorChange: 'Change',
@@ -260,15 +266,11 @@ export const adminEntraFederationDictionary = defineDictionary(
     pasteObservation: 'If you cannot move the file to this device, paste its contents',
     signInCheck: 'Sign in to Microsoft 365 as a test user to verify access.',
     removalOpen: 'Disconnect',
-    removalAppImpact:
-      'Disconnecting the last domain also deletes the Microsoft 365 app and its assignments.',
-    removalApplicationChanged:
-      'The integration changed. Reload this page and review the effect before disconnecting.',
-    manageMicrosoft365: 'Open the Microsoft 365 app',
     registerMicrosoft365: 'Register the Microsoft 365 app',
-    registrationScope: 'The assignments and sign-in policy apply to all of these domains.',
     registrationHint:
-      'Use the app to manage sign-in policy, assignments, and portal visibility. For a new integration, register the app before applying settings in Entra ID.',
+      'After registering, add domains on the app detail and apply the settings in Entra ID with the procedure shown there.',
+    entraTenantInUseError:
+      'This Entra tenant already has a Microsoft 365 app. Add the domain to that app.',
     registrationImpact:
       'After switching, only assigned users and group members can sign in. Include everyone who still needs access.',
     defaultPolicy: 'Initial sign-in policy',
@@ -283,10 +285,9 @@ export const adminEntraFederationDictionary = defineDictionary(
     commandCopyFailedError: 'Could not copy. Select the displayed command and copy it manually.',
     hybridJoinNotProvidedNotice:
       'Immediate Microsoft Entra hybrid join registration is not provided. Devices running Windows 10 1803 or later register after Microsoft Entra Connect syncs their computer objects.',
-    backToFederationList: 'Back to federation list',
-    entraTenantIdLabel: 'Tenant ID',
+    entraTenantIdLabel: 'Entra tenant ID',
     entraTenantIdHint:
-      'Find the ID on the Microsoft Entra admin center overview. If blank, the script uses the tenant you connect to and verification skips the tenant ID comparison.',
+      'Find the ID on the Microsoft Entra admin center overview. The scripts connect to this tenant and verification compares against it. It cannot be changed after registration.',
     entraTenantIdInvalidError: 'Enter a GUID such as 00000000-0000-0000-0000-000000000000.',
     cancel: 'Cancel',
     edit: 'Edit',
@@ -359,7 +360,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       'Removing does not change Entra. Roll the domain back in Entra with one of the methods below first. When you remove the domain, IdMagic asks Microsoft and does not remove it while Entra still sends the domain to IdMagic.',
     removalRemainingDomains: 'Sign-in keeps working for {domains} after the removal.',
     removalLastDomain:
-      'This is the last domain. Removing it also deletes the Entra relying party. The signing key is kept.',
+      'This is the last domain. The Microsoft 365 app, its assignments, and the signing key are kept after removing it.',
     removalTargetManaged: 'Switch to Managed (Microsoft Entra authentication)',
     removalTargetPreviousIdp: 'Restore the previous IdP configuration saved before the change',
     removalManagedNotice:

@@ -10,15 +10,20 @@ import (
 
 type Querier interface {
 	DeleteEntraFederationObservation(ctx context.Context, arg DeleteEntraFederationObservationParams) error
+	DeleteEntraRelyingParty(ctx context.Context, arg DeleteEntraRelyingPartyParams) error
 	DeleteWsFedRelyingParty(ctx context.Context, arg DeleteWsFedRelyingPartyParams) error
 	GetEntraFederationObservation(ctx context.Context, arg GetEntraFederationObservationParams) (*WsfedEntraFederationObservation, error)
-	GetWsFedRelyingParty(ctx context.Context, arg GetWsFedRelyingPartyParams) (*WsfedRelyingParty, error)
-	GetWsFedRelyingPartyForUpdate(ctx context.Context, arg GetWsFedRelyingPartyForUpdateParams) (*WsfedRelyingParty, error)
+	GetEntraRelyingParty(ctx context.Context, arg GetEntraRelyingPartyParams) (*GetEntraRelyingPartyRow, error)
+	GetWsFedRelyingParty(ctx context.Context, arg GetWsFedRelyingPartyParams) (*GetWsFedRelyingPartyRow, error)
+	GetWsFedRelyingPartyForUpdate(ctx context.Context, arg GetWsFedRelyingPartyForUpdateParams) (*GetWsFedRelyingPartyForUpdateRow, error)
+	InsertEntraRelyingParty(ctx context.Context, arg InsertEntraRelyingPartyParams) error
 	LinkApplication(ctx context.Context, arg LinkApplicationParams) error
 	ListEntraFederationObservations(ctx context.Context, tenantID string) ([]*WsfedEntraFederationObservation, error)
-	ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID string) ([]*WsfedRelyingParty, error)
+	ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID string) ([]*ListWsFedRelyingPartiesByTenantRow, error)
+	LockEntraRelyingParties(ctx context.Context, tenantID string) ([]*LockEntraRelyingPartiesRow, error)
 	// 保存済みの記録より前に取得した観測では更新しない。影響行数 0 が古い観測を表す。
 	SaveEntraFederationObservation(ctx context.Context, arg SaveEntraFederationObservationParams) (int64, error)
+	UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRelyingPartyParams) error
 	UpsertWsFedRelyingParty(ctx context.Context, arg UpsertWsFedRelyingPartyParams) error
 }
 

@@ -57,7 +57,7 @@ type TokenDecision struct {
 // attrSchemaRepo は attribute visibility floor を強制するための tenant custom
 // attribute schema 解決に使う。nil なら builtin 定義のみを floor とする。
 func (s WsTrustService) IssueToken(ctx context.Context, tenantID string, attrSchemaRepo claimports.TenantAttributeSchemaRepo, req TokenRequest) (TokenDecision, error) {
-	reason, err := enforceApplicationAccess(ctx, s.Gate, s.Emit, tenantID, req.RP.Wtrealm, req.User.ID,
+	reason, err := enforceApplicationAccess(ctx, s.Gate, s.Emit, tenantID, &req.RP, req.User.ID,
 		passwordAuthentication(req.User.ID, req.AuthenticatedAt), req.ClientIP, req.AuthenticatedAt)
 	if err != nil {
 		return TokenDecision{}, err

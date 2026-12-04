@@ -17,17 +17,20 @@ model AdminApplicationPages {
     @transition(#{event: "編集"}, AdminApplicationPages.edit) edit: unknown;
     @transition(#{...update, event: "削除を確認", result: "対象を削除して一覧を再取得する"}, AdminApplicationPages.list) @uses(IdMagic.Application.Operations.DeleteAdminApplication) delete: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-application-detail", name: "アプリケーション詳細", entry: "対象アプリケーションへの直接アクセス", purpose: "プロトコル、利用者への割り当てと資格情報の状態を確認する", content: #["基本情報、接続情報とセットアップ案内", "ユーザーとグループへの割り当ての一覧", "割り当て済みのカテゴリ", "編集、プロビジョニング、起動と削除の入口"]}) @category(Category.applications)
+  @page(#{...adminContext, id: "admin-application-detail", name: "アプリケーション詳細", entry: "対象アプリケーションへの直接アクセス", purpose: "プロトコル、利用者への割り当てと資格情報の状態を確認する", content: #["基本情報、接続情報とセットアップ案内", "Microsoft 365 のアプリでは Entra のテナントと連携したドメインの一覧", "ユーザーとグループへの割り当ての一覧", "割り当て済みのカテゴリ", "編集、プロビジョニング、起動と削除の入口"]}) @category(Category.applications)
   detail: PageData<{
     @transition(#{event: "編集"}, AdminApplicationPages.edit) edit: unknown;
     @transition(#{event: "プロビジョニング"}, ApplicationProvisioningPages.detail) provisioning: unknown;
+    @transition(#{...update, event: "Microsoft 365 の連携を再取得", condition: "Microsoft 365 のアプリ", result: "Entra のテナント ID とドメインごとの確認の状態を表示する"}, AdminApplicationPages.detail) @uses(IdMagic.WsFederation.Operations.ListEntraFederationDomains) entraDomains: unknown;
+    @transition(#{event: "ドメインを追加", condition: "Microsoft 365 のアプリ"}, EntraFederationPages.create) addEntraDomain: unknown;
+    @transition(#{event: "ドメインを開く", condition: "Microsoft 365 のアプリ", data: "ドメイン"}, EntraFederationPages.detail) entraDomain: unknown;
     @transition(#{event: "アプリを開く", condition: "起動 URL がある", result: "別タブで開く", toState: "external"}, Destinations.client) launch: unknown;
     @transition(#{event: "削除を確認", condition: "削除が成功", result: "一覧へ戻る"}, AdminApplicationPages.list) @uses(IdMagic.Application.Operations.DeleteAdminApplication) delete: unknown;
     @transition(#{event: "戻る"}, AdminApplicationPages.list) back: unknown;
   }, FormStates>;
   @page(#{...adminContext, id: "admin-application-create", name: "アプリケーションを作成", entry: "アプリケーション一覧", purpose: "接続方式に応じたアプリケーションを登録する", content: #["OIDC、SAML、WS-Federation、Web リンクとサービスの選択", "方式に応じた接続設定", "生成したシークレットの一度だけの表示"]}) @category(Category.applications)
   create: PageData<{
-    @transition(#{event: "Microsoft 365 を選択"}, EntraFederationPages.list) microsoft365: unknown;
+    @transition(#{event: "Microsoft 365 を選択"}, EntraFederationPages.register) microsoft365: unknown;
     @transition(#{...update, event: "作成", condition: "資格情報が発行された", result: "シークレットを一度だけ表示する", toState: "secret"}, AdminApplicationPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication) createSecret: unknown;
     @transition(#{event: "作成", condition: "シークレットの表示が不要", result: "作成した対象の詳細へ進む"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication) create: unknown;
     @transition(#{event: "控えたことを確認", from: "secret", result: "作成した詳細へ進む"}, AdminApplicationPages.detail) continue: unknown;

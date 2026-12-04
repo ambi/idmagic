@@ -15,7 +15,7 @@ model FrontendPages {
   admin: PageData<{
     @transition(#{...navigation, event: "管理メニューのユーザー", result: "ユーザー管理へ進む"}, AdminUserPages.users) users: unknown;
     @transition(#{...navigation, event: "サインインポリシーを設定", result: "MFA を求める規則を設定する"}, SignInPolicyPages.policy) signInPolicy: unknown;
-    @transition(#{...navigation, event: "フェデレーションを設定", result: "Entra とのフェデレーションを設定する"}, EntraFederationPages.list) federation: unknown;
+    @transition(#{...navigation, event: "フェデレーションを設定", result: "Microsoft 365 のアプリを作成する"}, AdminApplicationPages.create) federation: unknown;
   }>;
   @page(#{...browserContext, id: "callback", name: "認証コールバック", entry: "OIDC の認可応答", purpose: "ポータルの認証応答を処理し、処理できない応答の結果を表示する", content: #["認可コードの交換中は遷移を継続する", "デモの成功、拒否、MFA 要件不足の表示", "ポータルと再試行の入口"]}) @category(Category.navigation)
   callback: PageData<{

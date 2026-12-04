@@ -5,13 +5,14 @@ import (
 	"net/http"
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
-	appports "github.com/ambi/idmagic/backend/application/ports"
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	"github.com/labstack/echo/v5"
 )
 
+// handleRegisterMicrosoft365 は、Entra のテナント ID と最初の割り当てで Microsoft 365 のアプリと、ドメインの
+// ない Entra ID の連携を作る（REQ-APPLICATION-019）。
 func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
@@ -21,14 +22,18 @@ func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var req struct {
-		Domains     []string            `json:"domains"`
-		Assignments []assignmentRequest `json:"assignments"`
+		EntraTenantID string              `json:"entra_tenant_id"`
+		Assignments   []assignmentRequest `json:"assignments"`
 	}
-	if err := support.DecodeJSON(c.Request(), &req); err != nil || len(req.Domains) == 0 || len(req.Assignments) == 0 {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Confirm the domains and assign at least one user or group.")
+	if err := support.DecodeJSON(c.Request(), &req); err != nil || len(req.Assignments) == 0 {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Enter the Entra tenant ID and assign at least one user or group.")
+	}
+	entraTenantID, err := wsfeddomain.NormalizeEntraTenantID(req.EntraTenantID)
+	if err != nil || entraTenantID == "" {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The Entra tenant ID must be a GUID.")
 	}
 	input := appusecases.Microsoft365Registration{
-		ActorID: actor.ID, Domains: req.Domains,
+		ActorID: actor.ID, EntraTenantID: entraTenantID,
 		Protocol: appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wsfeddomain.EntraRealm},
 	}
 	for _, subject := range req.Assignments {
@@ -36,18 +41,14 @@ func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 			SubjectID: subject.SubjectID, SubjectType: subject.SubjectType, Visibility: subject.Visibility,
 		})
 	}
-	id, created, err := appusecases.RegisterMicrosoft365(c.Request().Context(), d.RegisterMicrosoft365, appusecases.AssignmentDeps{
+	id, err := appusecases.RegisterMicrosoft365(c.Request().Context(), d.RegisterMicrosoft365, appusecases.AssignmentDeps{
 		SubjectDirectory: d.AssignmentSubjectDirectory, Emit: d.Emit, ProvisioningNotifier: d.ProvisioningNotifier,
 	}, input)
-	if errors.Is(err, appports.ErrMicrosoft365DomainsChanged) {
-		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "The Entra ID domains changed. Reload and confirm the current domains.")
+	if errors.Is(err, wsfeddomain.ErrEntraTenantInUse) {
+		return support.WriteProblem(c, http.StatusConflict, "entra_tenant_in_use", "A Microsoft 365 application already uses this Entra tenant.")
 	}
 	if err != nil {
 		return d.writeApplicationError(c, err)
 	}
-	status := http.StatusOK
-	if created {
-		status = http.StatusCreated
-	}
-	return support.NoStoreJSON(c, status, map[string]string{"application_id": id})
+	return support.NoStoreJSON(c, http.StatusCreated, map[string]string{"application_id": id})
 }

@@ -853,7 +853,9 @@ func wsTrustRST(now time.Time, messageID, appliesTo string) string {
 
 func newAdminServer(t *testing.T) *echo.Echo {
 	t.Helper()
-	return newAdminServerWith(t, wsfederation.NewMemoryModule())
+	module := wsfederation.NewMemoryModule()
+	seedEntraRelyingParty(t, module.RPRepo)
+	return newAdminServerWith(t, module)
 }
 
 // newAdminServerWith は、テストが RP を直接置いたモジュールで管理 API を組み立てる。
@@ -969,7 +971,7 @@ func TestAdminRelyingParty_ForbiddenForNonAdmin(t *testing.T) {
 func TestAdminConfigureEntraFederation_CreatesPresetRelyingParty(t *testing.T) {
 	e := newAdminServer(t)
 	body := `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`
-	rec := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", body)
+	rec := doJSON(e, http.MethodPost, entraDomainsAPI, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -978,7 +980,7 @@ func TestAdminConfigureEntraFederation_CreatesPresetRelyingParty(t *testing.T) {
 		`"source_anchor_attribute":"object_guid"`,
 		`"claim_type":"http://schemas.xmlsoap.org/claims/UPN"`,
 		`"claim_type":"http://schemas.xmlsoap.org/claims/nameidentifier"`,
-		`"ActiveSignInUri":"https://idp.example/realms/default/trust/usernamemixed"`,
+		`"ActiveSignInUri":"https://idp.example/realms/default` + entraPassivePath + `/trust/usernamemixed"`,
 		`"code":"hybrid_join_not_supported"`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
@@ -986,10 +988,10 @@ func TestAdminConfigureEntraFederation_CreatesPresetRelyingParty(t *testing.T) {
 		}
 	}
 	list := get(e, "/api/admin/v1/wsfed/relying-parties")
-	if !strings.Contains(list.Body.String(), `"entra_profile"`) {
-		t.Fatalf("configured RP missing entra_profile: %s", list.Body.String())
+	if !strings.Contains(list.Body.String(), `"domain":"contoso.com"`) {
+		t.Fatalf("configured RP missing the domain: %s", list.Body.String())
 	}
-	updated := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", body)
+	updated := doJSON(e, http.MethodPost, entraDomainsAPI, body)
 	if updated.Code != http.StatusOK {
 		t.Fatalf("replacement status=%d body=%s, want 200", updated.Code, updated.Body.String())
 	}
@@ -1002,7 +1004,7 @@ func TestAdminConfigureEntraFederation_CreatesPresetRelyingParty(t *testing.T) {
 	if err := json.Unmarshal(updated.Body.Bytes(), &updatedBody); err != nil {
 		t.Fatal(err)
 	}
-	if len(updatedBody.Profile.Domains) != 1 || updatedBody.Profile.Domains[0] != (wsfeddomain.EntraDomainFederation{Domain: "contoso.com", IssuerURI: "urn:idmagic:entra:contoso.com"}) ||
+	if len(updatedBody.Profile.Domains) != 1 || updatedBody.Profile.Domains[0] != (wsfeddomain.EntraDomainFederation{Domain: "contoso.com", IssuerURI: "urn:idmagic:entra:contoso.com", EntraTenantID: contosoTenantID}) ||
 		updatedBody.Profile.SourceAnchorAttribute != "object_guid" || updatedBody.RelyingParty.Wtrealm != wsfeddomain.EntraRealm || updatedBody.PowerShell["IssuerUri"] != "urn:idmagic:entra:contoso.com" || len(updatedBody.KnownLimits) == 0 {
 		t.Fatalf("replacement=%+v, want stored Entra trust and configuration", updatedBody)
 	}
@@ -1012,7 +1014,7 @@ func TestAdminConfigureEntraFederation_CreatesPresetRelyingParty(t *testing.T) {
 func TestAdminConfigureEntraFederation_RejectsMissingSourceAnchor(t *testing.T) {
 	e := newAdminServer(t)
 	body := `{"domain":"contoso.com"}`
-	rec := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", body)
+	rec := doJSON(e, http.MethodPost, entraDomainsAPI, body)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -1024,7 +1026,7 @@ func TestAdminConfigureEntraFederation_RejectsMissingSourceAnchor(t *testing.T) 
 		t.Fatalf("problem=%+v, want 400 invalid_request", problem)
 	}
 	list := get(e, "/api/admin/v1/wsfed/relying-parties")
-	if strings.Contains(list.Body.String(), "contoso.com") || strings.Contains(list.Body.String(), "entra_profile") {
+	if strings.Contains(list.Body.String(), `"domain":"contoso.com"`) {
 		t.Fatalf("refused federation configuration was stored: %s", list.Body.String())
 	}
 }

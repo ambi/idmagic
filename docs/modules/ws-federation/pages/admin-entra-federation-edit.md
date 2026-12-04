@@ -8,7 +8,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 
-`admin-entra-federation-edit`　`/admin/federation/entra/$domain/edit`
+`admin-entra-federation-edit`　`/admin/applications/$applicationId/entra/$domain/edit`
 
 ドメインの信頼設定を更新する
 

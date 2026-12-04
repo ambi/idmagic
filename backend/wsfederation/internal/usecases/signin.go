@@ -43,6 +43,12 @@ type ApplicationGate interface {
 		authn *authdomain.AuthenticationContext,
 		clientIP string,
 	) (ApplicationAccessDecision, error)
+	EvaluateAccessToApplication(
+		ctx context.Context,
+		tenantID, applicationID, sub string,
+		authn *authdomain.AuthenticationContext,
+		clientIP string,
+	) (ApplicationAccessDecision, error)
 }
 
 // SignInService は WS-Federation passive sign-in の発行判断を所有する。
@@ -93,9 +99,12 @@ type SignInOutcome struct {
 // SignInInput は adapter が組み立てて渡す passive sign-in 判断入力。
 type SignInInput struct {
 	TenantID string
-	Request  wsfeddomain.WsFedSignInRequest
-	Authn    *authdomain.AuthenticationContext // adapter が header から解決済み。
-	ClientIP string
+	// EntraApplicationID は、Microsoft 365 のアプリのエンドポイントが受けた要求のアプリである。空なら共通の
+	// エンドポイントであり、wtrealm から通常の RP を引く。
+	EntraApplicationID string
+	Request            wsfeddomain.WsFedSignInRequest
+	Authn              *authdomain.AuthenticationContext // adapter が header から解決済み。
+	ClientIP           string
 }
 
 // Issue は passive form を発行してよいかを判断する。挙動は旧 HTTP ハンドラの
@@ -109,7 +118,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 		return SignInOutcome{Kind: SignInRejected, Message: "wtrealm is required", Status: 400}, nil
 	}
 
-	rp, err := s.RPRepo.FindByWtrealm(ctx, tenantID, req.Wtrealm)
+	rp, err := FindRelyingParty(ctx, s.RPRepo, tenantID, in.EntraApplicationID, req.Wtrealm)
 	if err != nil {
 		return SignInOutcome{}, err
 	}
@@ -150,7 +159,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 
 	// 割当ゲート (wi-69): RP が Application binding に属する場合、未割当 subject には
 	// assertion を発行しない (fail-closed, AssignmentGatesProtocol)。
-	reason, err := enforceApplicationAccess(ctx, s.Gate, s.Emit, tenantID, rp.Wtrealm, authn.UserID, authn, in.ClientIP, now)
+	reason, err := enforceApplicationAccess(ctx, s.Gate, s.Emit, tenantID, rp, authn.UserID, authn, in.ClientIP, now)
 	if err != nil {
 		return SignInOutcome{}, err
 	}
@@ -253,9 +262,16 @@ func (s SignInService) emit(event spec.DomainEvent) {
 // AppStepUpRequired と AppAccessDeniedByPolicy を発行して理由を返し、許可したときは空の理由を返す。
 func enforceApplicationAccess(
 	ctx context.Context, gate ApplicationGate, emit func(spec.DomainEvent),
-	tenantID, wtrealm, sub string, authn *authdomain.AuthenticationContext, clientIP string, now time.Time,
+	tenantID string, rp *wsfeddomain.WsFedRelyingParty, sub string, authn *authdomain.AuthenticationContext, clientIP string, now time.Time,
 ) (string, error) {
-	decision, err := gate.EvaluateApplicationAccess(ctx, tenantID, appdomain.ApplicationProtocolWsFed, wtrealm, sub, authn, clientIP)
+	var decision ApplicationAccessDecision
+	var err error
+	if rp.EntraProfile != nil {
+		// Entra の連携は Microsoft 365 のアプリが所有し、realm はアプリをまたいで同じなので、アプリで判定する。
+		decision, err = gate.EvaluateAccessToApplication(ctx, tenantID, rp.ApplicationID, sub, authn, clientIP)
+	} else {
+		decision, err = gate.EvaluateApplicationAccess(ctx, tenantID, appdomain.ApplicationProtocolWsFed, rp.Wtrealm, sub, authn, clientIP)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -278,4 +294,17 @@ func enforceApplicationAccess(
 		send(&appdomain.AppAccessDeniedByPolicy{At: now, TenantID: tenantID, ApplicationID: decision.ApplicationID, Protocol: string(appdomain.ApplicationProtocolWsFed), Subject: sub, Reason: reason})
 	}
 	return reason, nil
+}
+
+// FindRelyingParty は、要求を受けたエンドポイントの RP を返す。Microsoft 365 のアプリのエンドポイントでは、
+// そのアプリの Entra の連携を、wtrealm が Entra の realm のときだけ返す。共通のエンドポイントでは wtrealm の
+// 通常の RP を返し、Entra の連携は返さない。どれにも当たらなければ (nil, nil) を返す。
+func FindRelyingParty(ctx context.Context, repo wsfedports.WsFedRelyingPartyRepository, tenantID, entraApplicationID, wtrealm string) (*wsfeddomain.WsFedRelyingParty, error) {
+	if entraApplicationID == "" {
+		return repo.FindByWtrealm(ctx, tenantID, wtrealm)
+	}
+	if wtrealm != wsfeddomain.EntraRealm {
+		return nil, nil //nolint:nilnil // リポジトリの検索と同じく、不在を nil で表す。
+	}
+	return repo.FindEntra(ctx, tenantID, entraApplicationID)
 }

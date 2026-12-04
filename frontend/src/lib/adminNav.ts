@@ -18,7 +18,6 @@ import {
   IconUsersGroup,
   IconUserShield,
   IconUsers,
-  IconWorldShare,
 } from '@tabler/icons-react'
 import { tenantURL } from '../api'
 import type { Locale } from './i18n'
@@ -36,7 +35,6 @@ export type AdminNavKey =
   | 'provisioning'
   | 'directory-connectors'
   | 'sign-in-policy'
-  | 'entra-federation'
   | 'identity-providers'
   | 'authorization'
   | 'authz-detail-types'
@@ -230,13 +228,6 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
     active: active === 'tenant-group-attributes',
   })
   items.push({
-    key: 'entra-federation',
-    label: t.entraFederation,
-    icon: IconWorldShare,
-    href: tenantURL('/admin/federation/entra'),
-    active: active === 'entra-federation',
-  })
-  items.push({
     key: 'identity-providers',
     label: t.identityProviders,
     icon: IconNetwork,
@@ -281,7 +272,6 @@ const navGroup: Record<AdminNavKey, AdminNavGroupKey> = {
   provisioning: 'integrations',
   'directory-connectors': 'integrations',
   'token-vault': 'agents',
-  'entra-federation': 'integrations',
   'identity-providers': 'integrations',
   roles: 'access',
   'sign-in-policy': 'access',

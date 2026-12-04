@@ -72,10 +72,10 @@ func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
 		}
 		want := map[string]string{
 			"IssuerUri":                       contosoIssuer,
-			"PassiveSignInUri":                "https://idp.example/realms/default/wsfed",
-			"ActiveSignInUri":                 "https://idp.example/realms/default/trust/usernamemixed",
-			"MetadataExchangeUri":             "https://idp.example/realms/default/trust/mex",
-			"SignOutUri":                      "https://idp.example/realms/default/wsfed?wa=wsignout1.0",
+			"PassiveSignInUri":                "https://idp.example/realms/default" + entraPassivePath,
+			"ActiveSignInUri":                 "https://idp.example/realms/default" + entraPassivePath + "/trust/usernamemixed",
+			"MetadataExchangeUri":             "https://idp.example/realms/default" + entraPassivePath + "/trust/mex",
+			"SignOutUri":                      "https://idp.example/realms/default" + entraPassivePath + "?wa=wsignout1.0",
 			"PreferredAuthenticationProtocol": "wsFed",
 			"FederatedIdpMfaBehavior":         "acceptIfMfaDoneByFederatedIdp",
 			"SigningCertificate":              base64.StdEncoding.EncodeToString(current.CertificateDER),
@@ -119,7 +119,7 @@ func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
 		}
 	}
 	s.actAs(entraAlice.id)
-	issued := get(s.e, "/wsfed?wa=wsignin1.0&wtrealm="+entraRealm)
+	issued := get(s.e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+entraRealm)
 	if issued.Code != http.StatusOK {
 		t.Fatalf("issue: %d %s", issued.Code, issued.Body.String())
 	}

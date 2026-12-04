@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 import { useLocale } from '../lib/i18n'
-import { shellDictionary } from '../components/shell.i18n'
 
 // markPage は描画したページ種別を <meta name="idmagic:page"> で DOM に表明する。
 // SPA dispatcher の分岐を E2E から機械的に検証するための不変条件マーカー (wi-22)。
@@ -98,10 +97,10 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-saml-idp-profile-create': `SAML IdPプロファイルを作成 | ${ADMIN}`,
   'admin-saml-idp-profile-edit': `SAML IdPプロファイルを編集 | ${ADMIN}`,
   'admin-sign-in-policy': `サインインポリシー | ${ADMIN}`,
-  'admin-entra-federation': `${shellDictionary.ja.entraFederation} | ${ADMIN}`,
-  'admin-entra-federation-add': `ドメインを追加 | ${shellDictionary.ja.entraFederation} | ${ADMIN}`,
-  'admin-entra-federation-domain': `ドメインの詳細 | ${shellDictionary.ja.entraFederation} | ${ADMIN}`,
-  'admin-entra-federation-edit': `ドメインを編集 | ${shellDictionary.ja.entraFederation} | ${ADMIN}`,
+  'admin-microsoft-365-register': `Microsoft 365 を登録 | ${ADMIN}`,
+  'admin-entra-federation-add': `ドメインを追加 | Microsoft 365 | ${ADMIN}`,
+  'admin-entra-federation-domain': `ドメインの詳細 | Microsoft 365 | ${ADMIN}`,
+  'admin-entra-federation-edit': `ドメインを編集 | Microsoft 365 | ${ADMIN}`,
   'admin-identity-providers': `外部 ID プロバイダー | ${ADMIN}`,
   'admin-identity-provider-detail': `外部 ID プロバイダー詳細 | ${ADMIN}`,
   'admin-identity-provider-create': `外部 ID プロバイダーを追加 | ${ADMIN}`,
@@ -146,10 +145,10 @@ const PAGE_TITLES_JA: Record<string, string> = {
 const PAGE_TITLES_EN: Record<string, string> = {
   ...Object.fromEntries(Object.keys(PAGE_TITLES_JA).map((kind) => [kind, `${kind} | ${BRAND}`])),
   'admin-directory-delegated-authentication': `Delegated authentication | ${BRAND} Admin Console`,
-  'admin-entra-federation': `${shellDictionary.en.entraFederation} | ${BRAND} Admin Console`,
-  'admin-entra-federation-add': `Add domain | ${shellDictionary.en.entraFederation} | ${BRAND} Admin Console`,
-  'admin-entra-federation-domain': `Domain details | ${shellDictionary.en.entraFederation} | ${BRAND} Admin Console`,
-  'admin-entra-federation-edit': `Edit domain | ${shellDictionary.en.entraFederation} | ${BRAND} Admin Console`,
+  'admin-microsoft-365-register': `Register Microsoft 365 | ${BRAND} Admin Console`,
+  'admin-entra-federation-add': `Add domain | Microsoft 365 | ${BRAND} Admin Console`,
+  'admin-entra-federation-domain': `Domain details | Microsoft 365 | ${BRAND} Admin Console`,
+  'admin-entra-federation-edit': `Edit domain | Microsoft 365 | ${BRAND} Admin Console`,
   'admin-saml-idp-profiles': `SAML IdP profiles | ${BRAND} Admin Console`,
   'admin-agent-guardrail-edit': `Edit guardrails | ${BRAND} Admin Console`,
   'admin-agent-credentials': `Manage credentials | ${BRAND} Admin Console`,

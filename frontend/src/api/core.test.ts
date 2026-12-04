@@ -136,6 +136,7 @@ describe('core api utils', () => {
       expect(validReturnTo('/realms/test-tenant/admin')).toBe(true)
       expect(validReturnTo('/realms/test-tenant/admin/users')).toBe(true)
       expect(validReturnTo('/realms/test-tenant/wsfed')).toBe(true)
+      expect(validReturnTo('/realms/test-tenant/wsfed/entra/app-1?wa=wsignin1.0')).toBe(true)
     })
 
     it('should reject invalid paths or external URLs', () => {
@@ -143,6 +144,8 @@ describe('core api utils', () => {
       expect(validReturnTo('/realms/test-tenant/other')).toBe(false)
       expect(validReturnTo('/realms/test-tenant/admin\\escaped')).toBe(false)
       expect(validReturnTo('//malicious.com/admin')).toBe(false)
+      expect(validReturnTo('/realms/test-tenant/wsfed/entra/')).toBe(false)
+      expect(validReturnTo('/realms/test-tenant/wsfed/entra/app-1/trust/mex')).toBe(false)
     })
   })
 

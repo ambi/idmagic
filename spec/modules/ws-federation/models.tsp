@@ -34,10 +34,12 @@ model WsFedRelyingParty {
 }
 
 
-@doc("Microsoft Entra のドメインフェデレーションのプロファイル。テナントに一つの `urn:federation:MicrosoftOnline` の RP に、構成したドメインと IssuerUri の組、sourceAnchor の属性、パッシブ、アクティブ、MEX のエンドポイントをまとめ、UPN、ImmutableID、永続的な NameID のクレームのプリセットを適用する。")
+@doc("Microsoft Entra のドメインフェデレーションのプロファイル。Microsoft 365 の Application ごとの `urn:federation:MicrosoftOnline` の RP に、Entra のテナント ID、構成したドメインと IssuerUri の組、sourceAnchor の属性、パッシブ、アクティブ、MEX のエンドポイントをまとめ、UPN、ImmutableID、永続的な NameID のクレームのプリセットを適用する。")
 model EntraFederationProfile {
-  @doc("構成したドメインと IssuerUri の組。発行するトークンの発行者は、利用者の UPN のドメインに最も長く一致する組の IssuerUri である。")
-  @minItems(1)
+  @doc("アプリが対応する Entra のテナントの ID。GUID を小文字で保存する。Graph への接続をこのテナントに限り、観測値のテナントと比べる。")
+  @pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+  entra_tenant_id: string;
+  @doc("構成したドメインと IssuerUri の組。発行するトークンの発行者は、利用者の UPN のドメインに最も長く一致する組の IssuerUri である。アプリを登録した直後は空である。")
   domains: EntraDomainFederation[];
   @doc("ImmutableID と同じ文字列を保存するユーザーの属性。属性スキーマで `unique` で、`editable_by_user` でない属性に限る。objectGUID を使う場合は、取り込みの側で base64 に符号化した値を保存する。Directory Connector は AD の値を組み込みの属性 `on_premises_immutable_id` に保存する。")
   @minLength(1)
@@ -45,11 +47,11 @@ model EntraFederationProfile {
   @doc("sourceAnchor の値を変えずに ImmutableID として保存する合成の属性名。デフォルトは `entra_immutable_id` である。")
   @minLength(1)
   immutable_id_attribute: string;
-  @doc("Entra の PassiveLogOnUri。通常は `/wsfed` である。")
+  @doc("Entra の PassiveLogOnUri。アプリのエンドポイント `/wsfed/entra/<アプリ ID>` である。ドメインを構成するまでは空である。")
   passive_logon_uri: string;
-  @doc("Entra の ActiveLogOnUri。通常は `/trust/usernamemixed` である。")
+  @doc("Entra の ActiveLogOnUri。`/wsfed/entra/<アプリ ID>/trust/usernamemixed` である。ドメインを構成するまでは空である。")
   active_logon_uri: string;
-  @doc("Entra の MetadataExchangeUri。通常は `/trust/mex` である。")
+  @doc("Entra の MetadataExchangeUri。`/wsfed/entra/<アプリ ID>/trust/mex` である。ドメインを構成するまでは空である。")
   metadata_exchange_uri: string;
 }
 
@@ -61,7 +63,7 @@ model EntraDomainFederation {
   @doc("このドメインに Entra で設定した IssuerUri。ドメインの間で重ならない。")
   @minLength(1)
   issuer_uri: string;
-  @doc("このドメインを持つ Entra のテナントの ID。GUID を小文字で保存する。持つときは、Graph への接続をこのテナントに限り、観測値のテナントと比べる。持たないときは観測したテナントを記録するだけで比べない。")
+  @doc("このドメインを持つ Entra のテナントの ID。アプリの Entra のテナント ID と同じ値である。")
   @pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
   entra_tenant_id?: string;
 }
@@ -306,8 +308,8 @@ model SourceAnchorValueError {
   sample_usernames: string[];
 }
 
-@doc("登録または削除しようとした RP の `wtrealm` は、Entra のドメインフェデレーションの定型設定を持つ RP のものである。定型設定と固定のクレームは Entra の構成の操作だけが変え、ドメインはドメインごとの解除だけが外す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:entra_relying_party` である。")
-model EntraRelyingPartyError is ProblemDetails;
+@doc("指定した Application が存在しないか、Microsoft 365 の Application でない。ほかのテナントのアプリも存在しないものとして扱う。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:not_found` である。")
+model EntraFederationApplicationNotFoundError is ProblemDetails;
 
 @doc("Entra のドメインの解除を許した根拠。`realm_discovery` は解除の時点の Microsoft のレルム探索が `Managed` か IdMagic を指さない `Federated` と答えたこと、`observation` は探索で確かめられず、取り込み済みの観測記録が切り戻しを示したことを表す。")
 enum EntraReleaseEvidence {
@@ -321,8 +323,6 @@ model RemoveEntraFederationDomainResponse {
   domain: string;
   @doc("解除の後に残る構成済みのドメイン。ドメインの順に並べる。")
   remaining_domains: string[];
-  @doc("最後のドメインを解除して Entra の RP を削除したなら true である。署名鍵は破棄しない。")
-  relying_party_deleted: boolean;
   @doc("解除を許した根拠。")
   confirmed_by: EntraReleaseEvidence;
 }
@@ -333,7 +333,7 @@ model EntraFederationStillActiveError is ProblemDetails;
 @doc("Microsoft のレルム探索で切り戻しを確かめられず（失敗、無効化、`Managed` と `Federated` 以外の答え）、取り込み済みの観測記録も切り戻しを示さない。読み戻しを取り込めば、その結果で解除できる。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:entra_rollback_unconfirmed` である。")
 model EntraRollbackUnconfirmedError is ProblemDetails;
 
-@doc("Microsoft Entra のドメインフェデレーションから一つのドメインを解除した。最後のドメインなら Entra の RP も削除した。")
+@doc("Microsoft Entra のドメインフェデレーションから一つのドメインを解除した。最後のドメインでも Entra の RP と Application は残る。")
 model EntraFederationDomainRemoved {
   occurredAt: utcDateTime;
   @doc("解除したテナント。")
@@ -344,8 +344,8 @@ model EntraFederationDomainRemoved {
   issuerUri: string;
   @doc("解除を許した根拠。")
   confirmedBy: EntraReleaseEvidence;
-  @doc("最後のドメインを解除して Entra の RP を削除したなら true である。")
-  relyingPartyDeleted: boolean;
+  @doc("ドメインを外した Microsoft 365 の Application。")
+  applicationId: string;
 }
 
 }

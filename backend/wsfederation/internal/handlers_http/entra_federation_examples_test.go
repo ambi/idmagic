@@ -13,6 +13,8 @@ import (
 
 	"github.com/beevik/etree"
 
+	"github.com/ambi/idmagic/backend/application"
+	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -20,6 +22,7 @@ import (
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -30,6 +33,13 @@ const (
 	fabrikamIssuer   = "http://fabrikam.com/adfs/services/trust/"
 	contosoIssuer    = "urn:idmagic:entra:contoso.com"
 	immutableIDClaim = "ImmutableID"
+	// entraAppID は、テストの Microsoft 365 のアプリである。連携はアプリが所有するので、サーバーは最初から
+	// このアプリのドメインのない連携を持つ。
+	entraAppID = "3f6e3d0a-5b1c-4c8e-9a2d-7e5f6a1b2c3d"
+	// entraPassivePath は、テストのアプリの受動のエンドポイントである。
+	entraPassivePath = "/wsfed/entra/" + entraAppID
+	// entraDomainsAPI は、テストのアプリの連携のドメインの管理 API である。
+	entraDomainsAPI = "/api/admin/v1/wsfed/entra-federations/" + entraAppID + "/domains"
 )
 
 // switchResolver は、テストが行為者を差し替えられる AuthnResolver である。
@@ -120,6 +130,7 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 		d.AttrSchemaRepo = identity.AttrSchemaRepo
 		d.UserRepo = identity.UserRepo
 		d.AuthnResolver = switchResolver{current: &current}
+		seedEntraApplication(ctx, t, d, append([]entraUser{entraAdmin}, users...))
 		if configure != nil {
 			configure(d)
 		}
@@ -133,7 +144,46 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 }
 
 func configureEntra(e *echo.Echo, body string) *httptest.ResponseRecorder {
-	return doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", body)
+	return doJSON(e, http.MethodPost, entraDomainsAPI, body)
+}
+
+// seedEntraApplication は、Microsoft 365 のアプリの登録が作るアプリ、ドメインのない連携、割り当てを保存する。
+// 登録は Application が所有するので、このモジュールのテストは保存先へ直接置く。アクセス条件の判定は
+// Application の判定を使い、users をアプリに割り当てる。
+func seedEntraApplication(ctx context.Context, t *testing.T, d *httpadapter.Deps, users []entraUser) {
+	t.Helper()
+	now := time.Now().UTC()
+	d.Application = application.NewMemoryModule()
+	if err := d.Application.Repo.Save(ctx, &appdomain.Application{
+		ID: entraAppID, TenantID: tenancydomain.DefaultTenantID, Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
+		Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
+		Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: entraRealm},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range users {
+		if err := d.Application.AssignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{
+			TenantID: tenancydomain.DefaultTenantID, ApplicationID: entraAppID, SubjectType: appdomain.AssignmentSubjectUser,
+			SubjectID: user.id, Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedEntraRelyingParty(t, d.WsFederation.RPRepo)
+}
+
+// seedEntraRelyingParty は、テストのアプリのドメインのない Entra の連携を保存先へ置く。
+func seedEntraRelyingParty(t *testing.T, repo any) {
+	t.Helper()
+	seeder, ok := repo.(interface {
+		InsertEntra(*wsfeddomain.WsFedRelyingParty) error
+	})
+	if !ok {
+		t.Fatalf("the relying party repository %T cannot seed an Entra application", repo)
+	}
+	if err := seeder.InsertEntra(wsfeddomain.NewEntraRelyingParty(tenancydomain.DefaultTenantID, entraAppID, contosoTenantID, time.Now().UTC())); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // newEntraServer は、contoso.com と fabrikam.com を管理 API でフェデレーションしたサーバーと、
@@ -156,7 +206,8 @@ func newEntraServer(t *testing.T) (*echo.Echo, *[]spec.DomainEvent, func(userID 
 // entraRST は、Entra のリッチクライアントが送る AppliesTo の RST を作る。
 func entraRST(t *testing.T, messageID, upn string) string {
 	t.Helper()
-	out := wsTrustRST(time.Now().UTC(), messageID, entraRealm)
+	out := strings.Replace(wsTrustRST(time.Now().UTC(), messageID, entraRealm),
+		"https://idp.example/realms/default/trust/usernamemixed", "https://idp.example/realms/default"+entraPassivePath+"/trust/usernamemixed", 1)
 	if !strings.Contains(out, "<o:Username>alice</o:Username>") {
 		t.Fatal("RST にユーザー名の要素が無い")
 	}
@@ -214,7 +265,7 @@ func TestEntraFederation_IssuesForTheRealmEntraSendsWithTheDomainIssuer(t *testi
 				actAs(tc.user.id)
 				var body string
 				if passive {
-					rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm="+entraRealm+"&wctx=entra-ctx")
+					rec := get(e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+entraRealm+"&wctx=entra-ctx")
 					if rec.Code != http.StatusOK {
 						t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 					}
@@ -223,7 +274,7 @@ func TestEntraFederation_IssuesForTheRealmEntraSendsWithTheDomainIssuer(t *testi
 					}
 					body = rec.Body.String()
 				} else {
-					rec := postWsTrustSOAP(e, entraRST(t, "urn:uuid:entra-"+tc.user.id, tc.user.upn))
+					rec := postWsTrustSOAPTo(e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:entra-"+tc.user.id, tc.user.upn))
 					if rec.Code != http.StatusOK {
 						t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 					}
@@ -255,12 +306,12 @@ func TestEntraFederation_IssuesForTheRealmEntraSendsWithTheDomainIssuer(t *testi
 func TestEntraFederation_RefusesAUserOutsideTheFederatedDomains(t *testing.T) {
 	e, events, actAs := newEntraServer(t)
 	actAs(entraEve.id)
-	passive := get(e, "/wsfed?wa=wsignin1.0&wtrealm="+entraRealm)
+	passive := get(e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+entraRealm)
 	if passive.Code != http.StatusInternalServerError || !hasEvent(*events, "WsFedSignInRejected") {
 		t.Fatalf("passive status=%d body=%s events=%v, want 500 and WsFedSignInRejected", passive.Code, passive.Body.String(), *events)
 	}
 	assertNoPassiveTokenIssued(t, passive, *events)
-	active := postWsTrustSOAP(e, entraRST(t, "urn:uuid:entra-eve", entraEve.upn))
+	active := postWsTrustSOAPTo(e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:entra-eve", entraEve.upn))
 	if active.Code != http.StatusInternalServerError || !hasEvent(*events, "WsTrustTokenRejected") {
 		t.Fatalf("active status=%d body=%s, want 500 and WsTrustTokenRejected", active.Code, active.Body.String())
 	}
@@ -271,11 +322,11 @@ func TestEntraFederation_RefusesAUserOutsideTheFederatedDomains(t *testing.T) {
 //spec:covers ENTRA-MULTIDOMAIN-ISSUER-URI: 別のドメインと同じ IssuerUri の構成を拒否し、既存のドメインを残すこと。
 func TestEntraFederation_KeepsOneRelyingPartyWithADomainPerIssuer(t *testing.T) {
 	e, _, _ := newEntraServer(t)
-	again := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", `{"domain":"fabrikam.com","issuer_uri":"`+fabrikamIssuer+`","source_anchor_attribute":"object_guid"}`)
+	again := doJSON(e, http.MethodPost, entraDomainsAPI, `{"domain":"fabrikam.com","issuer_uri":"`+fabrikamIssuer+`","source_anchor_attribute":"object_guid"}`)
 	if again.Code != http.StatusOK {
 		t.Fatalf("reconfigure status=%d body=%s, want 200", again.Code, again.Body.String())
 	}
-	clash := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/entra-federation", `{"domain":"northwind.com","issuer_uri":"`+fabrikamIssuer+`","source_anchor_attribute":"object_guid"}`)
+	clash := doJSON(e, http.MethodPost, entraDomainsAPI, `{"domain":"northwind.com","issuer_uri":"`+fabrikamIssuer+`","source_anchor_attribute":"object_guid"}`)
 	if clash.Code != http.StatusBadRequest || !strings.Contains(clash.Body.String(), "urn:idmagic:error:invalid_request") {
 		t.Fatalf("clash status=%d body=%s, want 400 invalid_request", clash.Code, clash.Body.String())
 	}

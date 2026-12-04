@@ -3,7 +3,6 @@ package usecases
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
@@ -14,22 +13,22 @@ import (
 )
 
 type Microsoft365Registration struct {
-	ActorID     string
-	Protocol    appdomain.ApplicationProtocol
-	Domains     []string
-	Assignments []AssignApplicationInput
+	ActorID       string
+	Protocol      appdomain.ApplicationProtocol
+	EntraTenantID string
+	Assignments   []AssignApplicationInput
 }
 
-func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicrosoft365, deps AssignmentDeps, in Microsoft365Registration) (string, bool, error) {
-	if len(in.Domains) == 0 || len(in.Assignments) == 0 {
-		return "", false, ErrSubjectRequired
+func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicrosoft365, deps AssignmentDeps, in Microsoft365Registration) (string, error) {
+	if in.EntraTenantID == "" || len(in.Assignments) == 0 {
+		return "", ErrSubjectRequired
 	}
 	if register == nil {
-		return "", false, errors.New("missing Microsoft 365 registration configuration")
+		return "", errors.New("missing Microsoft 365 registration configuration")
 	}
 	id, err := spec.NewUUIDv4()
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	now := time.Now().UTC()
 	tenantID := tenantports.TenantID(ctx)
@@ -39,7 +38,7 @@ func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicroso
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := appdomain.ValidateApplication(app); err != nil {
-		return "", false, err
+		return "", err
 	}
 	assignments := make([]*appdomain.ApplicationAssignment, 0, len(in.Assignments))
 	bySubject := make(map[appports.SubjectRef]appdomain.AssignmentVisibility)
@@ -48,33 +47,28 @@ func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicroso
 		input.Now = now
 		assignment, err := prepareApplicationAssignment(ctx, deps.SubjectDirectory, tenantID, input)
 		if err != nil {
-			return "", false, err
+			return "", err
 		}
 		subject := appports.SubjectRef{Type: assignment.SubjectType, ID: assignment.SubjectID}
 		if visibility, exists := bySubject[subject]; exists {
 			if visibility != assignment.Visibility {
-				return "", false, ErrInvalidVisibility
+				return "", ErrInvalidVisibility
 			}
 			continue
 		}
 		bySubject[subject] = assignment.Visibility
 		assignments = append(assignments, assignment)
 	}
-	domains := slices.Clone(in.Domains)
-	slices.Sort(domains)
-	applicationID, err := register(ctx, app, domains, assignments)
+	err = register(ctx, app, in.EntraTenantID, assignments)
 	if quota, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
 		emit(deps.Emit, &tenancydomain.QuotaExceeded{At: now, TenantID: tenantID, Resource: quota.Resource, HardLimit: true})
 	}
 	if err != nil {
-		return "", false, err
-	}
-	if applicationID != id {
-		return applicationID, false, nil
+		return "", err
 	}
 	emit(deps.Emit, &appdomain.ApplicationCreated{At: now, TenantID: tenantID, ActorUserID: in.ActorID, ApplicationID: id})
 	for _, assignment := range assignments {
 		emitApplicationAssignment(ctx, deps, in.ActorID, assignment)
 	}
-	return id, true, nil
+	return id, nil
 }

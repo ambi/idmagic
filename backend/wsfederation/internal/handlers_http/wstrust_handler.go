@@ -40,7 +40,7 @@ func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "replayed MessageID")
 	}
 
-	rp, err := d.WsFedRPRepo.FindByWtrealm(c.Request().Context(), tenantID, rst.AppliesTo)
+	rp, err := wsfedusecases.FindRelyingParty(c.Request().Context(), d.WsFedRPRepo, tenantID, c.Param("application_id"), rst.AppliesTo)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,7 @@ function snapshot(nextThumbprint: string, keys: AdminKey[] = [active, prepared])
     keys,
     entraDomains: [
       {
+        applicationID: 'app-1',
         domain: 'contoso.com',
         verification: { status: 'matched', next_signing_certificate_thumbprint: nextThumbprint },
         updateCommand: "Update-MgDomainFederationConfiguration -DomainId 'contoso.com'",
@@ -63,7 +64,7 @@ function stubAdminAPI(state: () => RolloverSnapshot) {
       return json({ next: { ...next, active: true, prepared: false } })
     }
     if (url.includes('/api/admin/v1/keys')) return json({ keys: current.keys })
-    if (url.includes('/entra-federation/domains/')) {
+    if (url.includes('/entra-federations/app-1/domains/')) {
       const domain = current.entraDomains[0]
       return json({
         domain: { domain: domain.domain },
@@ -71,11 +72,17 @@ function stubAdminAPI(state: () => RolloverSnapshot) {
         commands: { create: '', update: domain.updateCommand },
       })
     }
-    if (url.includes('/entra-federation/domains')) {
-      return json({ domains: current.entraDomains.map((d) => ({ domain: d.domain })) })
-    }
     if (url.includes('/wsfed/relying-parties')) {
-      return json({ relying_parties: [{ wtrealm: 'urn:app', display_name: 'Payroll' }] })
+      return json({
+        relying_parties: [
+          { wtrealm: 'urn:app', display_name: 'Payroll' },
+          {
+            wtrealm: 'urn:federation:MicrosoftOnline',
+            application_id: 'app-1',
+            entra_profile: { domains: current.entraDomains.map((d) => ({ domain: d.domain })) },
+          },
+        ],
+      })
     }
     if (url.includes('/saml/service-providers')) {
       return json({

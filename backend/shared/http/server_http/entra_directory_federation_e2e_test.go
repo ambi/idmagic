@@ -51,7 +51,18 @@ func TestEntraSignInForADirectoryIngestedUser(t *testing.T) {
 		t.Fatalf("ingested user = %v, %v body=%s", alice, err, batch.Body.String())
 	}
 
-	configured := adminPost(t, s, "/api/admin/v1/wsfed/entra-federation",
+	// Entra の連携は Microsoft 365 のアプリが所有するので、取り込んだ User を割り当てたアプリを登録してから構成する。
+	registered := adminPost(t, s, "/api/admin/v1/applications/microsoft-365", map[string]any{
+		"entra_tenant_id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+		"assignments":     []any{map[string]any{"subject_type": "user", "subject_id": alice.ID}},
+	})
+	var application struct {
+		ApplicationID string `json:"application_id"`
+	}
+	if err := json.Unmarshal(registered.Body.Bytes(), &application); registered.Code != http.StatusCreated || err != nil {
+		t.Fatalf("register status = %d body=%s", registered.Code, registered.Body.String())
+	}
+	configured := adminPost(t, s, "/api/admin/v1/wsfed/entra-federations/"+application.ApplicationID+"/domains",
 		map[string]any{"domain": "contoso.com", "source_anchor_attribute": "on_premises_immutable_id"})
 	if configured.Code != http.StatusCreated {
 		t.Fatalf("configure status = %d body=%s", configured.Code, configured.Body.String())
@@ -61,7 +72,7 @@ func TestEntraSignInForADirectoryIngestedUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := httptest.NewRequest(http.MethodGet, testing_stack.Issuer+"/realms/default/wsfed?wa=wsignin1.0&wtrealm="+
+	request := httptest.NewRequest(http.MethodGet, testing_stack.Issuer+"/realms/default/wsfed/entra/"+application.ApplicationID+"?wa=wsignin1.0&wtrealm="+
 		url.QueryEscape("urn:federation:MicrosoftOnline"), http.NoBody)
 	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
 	recorder := httptest.NewRecorder()

@@ -74,10 +74,11 @@ func (d Deps) handleWsFedSignIn(c *echo.Context, req wsfeddomain.WsFedSignInRequ
 	authn, _ := d.AuthnResolver.Resolve(ctx, authdomain.HTTPHeadersAdapter{H: c.Request().Header})
 
 	outcome, err := d.signInService().Issue(ctx, wsfedusecases.SignInInput{
-		TenantID: support.RequestTenantID(c),
-		Request:  req,
-		Authn:    authn,
-		ClientIP: c.RealIP(),
+		TenantID:           support.RequestTenantID(c),
+		EntraApplicationID: c.Param("application_id"),
+		Request:            req,
+		Authn:              authn,
+		ClientIP:           c.RealIP(),
 	})
 	if err != nil {
 		return err
@@ -185,7 +186,7 @@ func (d Deps) handleWsFedSignOut(c *echo.Context, req wsfeddomain.WsFedSignInReq
 	d.emit(&wsfeddomain.WsFedSignOut{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm})
 
 	if req.Wa == wsfeddomain.WaSignOut {
-		if target := d.signOutService().ResolveReply(ctx, tenantID, req); target != "" {
+		if target := d.signOutService().ResolveReply(ctx, tenantID, c.Param("application_id"), req); target != "" {
 			return c.Redirect(http.StatusSeeOther, target)
 		}
 	}

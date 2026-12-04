@@ -43,6 +43,10 @@ func (a RelyingPartyAdministration) CreateSeed(ctx context.Context, rp *wsfeddom
 	if err := rp.Validate(); err != nil {
 		return err
 	}
+	// Entra の realm は Microsoft 365 のアプリが使うので、汎用の作成では登録済みとして扱う（REQ-APPLICATION-007）。
+	if rp.Wtrealm == wsfeddomain.EntraRealm {
+		return wsfedports.ErrRelyingPartyAlreadyRegistered
+	}
 	existing, err := a.RPRepo.FindByWtrealm(ctx, rp.TenantID, rp.Wtrealm)
 	if err != nil {
 		return err
@@ -89,8 +93,9 @@ func (a RelyingPartyAdministration) Update(ctx context.Context, in wsfedports.Up
 var (
 	// ErrApplicationOwned は、Application に属する RP を管理 API から上書きまたは削除しようとしたことを表す。
 	ErrApplicationOwned = errors.New("relying party is owned by an application")
-	// ErrEntraRelyingParty は、Entra の定型設定を持つ RP を汎用の管理 API から上書きまたは削除しようとしたことを表す。
-	ErrEntraRelyingParty = errors.New("relying party carries the Entra federation profile")
+	// ErrEntraRealmReserved は、Entra の realm を通常の RP として登録しようとしたことを表す。共通のエンド
+	// ポイントは Entra の realm を受けないので、その RP は使えない。
+	ErrEntraRealmReserved = errors.New("the Entra realm is reserved for Microsoft 365 applications")
 )
 
 // RegisterRelyingPartyInput は、管理 API の登録が RP を置き換える内容である。
@@ -105,10 +110,12 @@ type RegisterRelyingPartyInput struct {
 }
 
 // Register は管理 API の登録（REQ-WSFEDERATION-001）で、同じ wtrealm の RP を作成時刻を保って置き換えるか作る。
-// Entra の定型設定を持つ RP は ErrEntraRelyingParty で、Application に属する RP は ErrApplicationOwned で、
-// 長さの違反は Validate のエラーで拒否する。汎用の登録は Entra の定型設定と固定のクレームを捨てて
-// 置き換えるので、Entra の RP には届かせない。
+// Entra の realm は ErrEntraRealmReserved で、Application に属する RP は ErrApplicationOwned で、長さの違反は
+// Validate のエラーで拒否する。
 func (a RelyingPartyAdministration) Register(ctx context.Context, in RegisterRelyingPartyInput) (*wsfeddomain.WsFedRelyingParty, bool, error) {
+	if in.Wtrealm == wsfeddomain.EntraRealm {
+		return nil, false, ErrEntraRealmReserved
+	}
 	existing, err := a.RPRepo.FindByWtrealm(ctx, in.TenantID, in.Wtrealm)
 	if err != nil {
 		return nil, false, err
@@ -132,8 +139,9 @@ func (a RelyingPartyAdministration) Register(ctx context.Context, in RegisterRel
 	return rp, existing == nil, nil
 }
 
-// DeleteStandalone は管理 API の削除で、カタログの外の RP を冪等に消す。Entra の RP は
-// ErrEntraRelyingParty で、Application に属する RP は ErrApplicationOwned で拒否して残す。
+// DeleteStandalone は管理 API の削除で、カタログの外の RP を冪等に消す。Application に属する RP は
+// ErrApplicationOwned で拒否して残す。Microsoft 365 の Application の Entra の連携は通常の RP ではないので、
+// 見つからず消さない。
 func (a RelyingPartyAdministration) DeleteStandalone(ctx context.Context, tenantID, wtrealm string) error {
 	rp, err := a.RPRepo.FindByWtrealm(ctx, tenantID, wtrealm)
 	if err != nil {
@@ -145,22 +153,9 @@ func (a RelyingPartyAdministration) DeleteStandalone(ctx context.Context, tenant
 	return a.RPRepo.Delete(ctx, tenantID, wtrealm)
 }
 
-// SaveEntra は、Entra のドメインフェデレーションの構成が組み立てた RP を、Validate の後に保存する。
-func (a RelyingPartyAdministration) SaveEntra(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error {
-	if err := rp.Validate(); err != nil {
-		return err
-	}
-	return a.RPRepo.Save(ctx, rp)
-}
-
-// refuseOwned は、汎用の管理 API が変えてはならない RP を拒否する。Entra の RP を先に判定する。
+// refuseOwned は、汎用の管理 API が変えてはならない、Application に属する RP を拒否する。
 func refuseOwned(rp *wsfeddomain.WsFedRelyingParty) error {
-	switch {
-	case rp == nil:
-		return nil
-	case rp.EntraProfile != nil:
-		return ErrEntraRelyingParty
-	case rp.ApplicationID != "":
+	if rp != nil && rp.ApplicationID != "" {
 		return ErrApplicationOwned
 	}
 	return nil
@@ -177,6 +172,16 @@ func (a RelyingPartyAdministration) BindApplication(ctx context.Context, tenantI
 
 func (a RelyingPartyAdministration) DeleteForApplication(ctx context.Context, tenantID, wtrealm string) error {
 	return a.RPRepo.Delete(ctx, tenantID, wtrealm)
+}
+
+// FindEntra は、Microsoft 365 の Application の Entra の連携を返す。存在しなければ (nil, nil)。
+func (a RelyingPartyAdministration) FindEntra(ctx context.Context, tenantID, applicationID string) (*wsfeddomain.WsFedRelyingParty, error) {
+	return a.RPRepo.FindEntra(ctx, tenantID, applicationID)
+}
+
+// DeleteEntraForApplication は、Microsoft 365 の Application の削除の後に Entra の連携を消す。
+func (a RelyingPartyAdministration) DeleteEntraForApplication(ctx context.Context, tenantID, applicationID string) error {
+	return a.RPRepo.DeleteEntra(ctx, tenantID, applicationID)
 }
 
 func nonEmpty(value, fallback string) string {

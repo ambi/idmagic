@@ -794,6 +794,7 @@ export type EntraFederationVerification = {
 }
 
 export type EntraFederationProfile = {
+  entra_tenant_id: string
   domains: EntraDomainFederation[]
   source_anchor_attribute: string
   immutable_id_attribute: string
@@ -809,6 +810,8 @@ export type WsFedTokenType =
 export type WsFedRelyingParty = {
   tenant_id: string
   wtrealm: string
+  // application_id は、Application に属する RP のアプリである。Entra の連携では Microsoft 365 のアプリである。
+  application_id?: string
   display_name?: string
   reply_urls: string[]
   audience?: string

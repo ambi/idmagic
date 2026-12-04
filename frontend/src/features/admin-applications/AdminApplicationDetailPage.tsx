@@ -1,13 +1,13 @@
 import { IconExternalLink, IconKey, IconTrash, IconWorldShare } from '@tabler/icons-react'
 import { useState } from 'react'
-import { deleteAdminApplication, tenantURL } from '../../api'
+import { deleteAdminApplication } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import { shellDictionary } from '../../components/shell.i18n'
-import { ENTRA_LIST_PATH } from '../admin-entra-federation/entraNavigation'
+import { Microsoft365Federation } from '../admin-entra-federation/AdminEntraFederationPage'
+import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import { AssignmentList } from './AdminApplicationAssignments'
 import { AdminApplicationDetailActions } from './AdminApplicationDetailActions'
 import { IdMagicSetupCard } from './IdMagicSetupCard'
@@ -29,6 +29,7 @@ import {
   UriList,
   wsfedTokenTypeOptions,
 } from './AdminApplicationsShared'
+import type { EntraFederationDomains } from '../../api'
 import type {
   AdminApplicationDetail,
   AdminIntegrationEndpointCatalog,
@@ -41,21 +42,22 @@ export function AdminApplicationDetailPage({
   detail,
   integrationEndpoints,
   samlIDPProfiles = [],
+  entraFederation,
 }: {
   csrfToken: string
   actorUsername?: string
   detail: AdminApplicationDetail
   integrationEndpoints: AdminIntegrationEndpointCatalog
   samlIDPProfiles?: AdminSamlIDPProfile[]
+  // entraFederation は、Microsoft 365 のアプリの Entra のテナントと連携したドメインである。
+  entraFederation?: EntraFederationDomains
 }) {
   const app = detail.application
-  const microsoft365 =
-    app.deletion_protected && detail.wsfed?.wtrealm === 'urn:federation:MicrosoftOnline'
+  const microsoft365 = detail.wsfed?.wtrealm === ENTRA_REALM
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
-  const shell = useDictionary(shellDictionary)
   const { formatDateTimeWithSeconds } = useFormatters()
 
   async function handleDelete() {
@@ -102,17 +104,9 @@ export function AdminApplicationDetailPage({
       ) : null}
 
       <div className="grid max-w-3xl gap-6">
-        {microsoft365 ? (
-          <div>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
-            >
-              {shell.entraFederation}
-            </Button>
-          </div>
-        ) : (
+        {microsoft365 && entraFederation ? (
+          <Microsoft365Federation applicationID={app.id} federation={entraFederation} />
+        ) : microsoft365 ? null : (
           <IdMagicSetupCard
             detail={detail}
             integrationEndpoints={integrationEndpoints}

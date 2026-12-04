@@ -86,7 +86,6 @@ import { Route as AdminCrossAppAccessNewIssueRouteImport } from './routes/admin/
 import { Route as AdminCrossAppAccessNewRedeemRouteImport } from './routes/admin/cross-app-access_/new-redeem'
 import { Route as AdminDirectoryConnectorsConnectorIdRouteImport } from './routes/admin/directory-connectors_/$connectorId'
 import { Route as AdminDirectoryConnectorsNewRouteImport } from './routes/admin/directory-connectors_/new'
-import { Route as AdminFederationEntraRouteImport } from './routes/admin/federation/entra'
 import { Route as AdminGroupsGroupIdRouteImport } from './routes/admin/groups_/$groupId'
 import { Route as AdminGroupsExportsRouteImport } from './routes/admin/groups_/exports'
 import { Route as AdminGroupsImportRouteImport } from './routes/admin/groups_/import'
@@ -118,14 +117,13 @@ import { Route as AdminAgentsAgentIdResourcesRouteImport } from './routes/admin/
 import { Route as AdminApplicationsApplicationIdIndexRouteImport } from './routes/admin/applications_/$applicationId.index'
 import { Route as AdminApplicationsApplicationIdEditRouteImport } from './routes/admin/applications_/$applicationId.edit'
 import { Route as AdminApplicationsApplicationIdProvisioningRouteImport } from './routes/admin/applications_/$applicationId.provisioning'
+import { Route as AdminApplicationsMicrosoft365NewRouteImport } from './routes/admin/applications_/microsoft-365.new'
 import { Route as AdminAuthorizationDetailTypesTypeEditRouteImport } from './routes/admin/authorization-detail-types_/$type.edit'
 import { Route as AdminAuthorizationAccessNewRouteImport } from './routes/admin/authorization/access_/new'
 import { Route as AdminAuthorizationModelEditRouteImport } from './routes/admin/authorization/model_/edit'
 import { Route as AdminAuthorizationModelNewRouteImport } from './routes/admin/authorization/model_/new'
 import { Route as AdminAuthorizationRelationTuplesNewRouteImport } from './routes/admin/authorization/relation-tuples_/new'
 import { Route as AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRouteImport } from './routes/admin/directory-connectors_/$connectorId_.delegated-authentication'
-import { Route as AdminFederationEntraDomainRouteImport } from './routes/admin/federation/entra_/$domain'
-import { Route as AdminFederationEntraNewRouteImport } from './routes/admin/federation/entra_/new'
 import { Route as AdminGroupsGroupIdIndexRouteImport } from './routes/admin/groups_/$groupId.index'
 import { Route as AdminGroupsGroupIdEditRouteImport } from './routes/admin/groups_/$groupId.edit'
 import { Route as AdminIdentityProvidersIdIndexRouteImport } from './routes/admin/identity-providers_/$id.index'
@@ -147,11 +145,13 @@ import { Route as SystemTenantsRealmEndpointStyleRouteImport } from './routes/sy
 import { Route as SystemTenantsRealmQuotaRouteImport } from './routes/system/tenants_/$realm.quota'
 import { Route as AdminAgentsAgentIdGuardrailEditRouteImport } from './routes/admin/agents_/$agentId.guardrail.edit'
 import { Route as AdminAgentsAgentIdResourcesEditRouteImport } from './routes/admin/agents_/$agentId.resources_.edit'
-import { Route as AdminFederationEntraDomainEditRouteImport } from './routes/admin/federation/entra_/$domain_.edit'
+import { Route as AdminApplicationsApplicationIdEntraDomainRouteImport } from './routes/admin/applications_/$applicationId.entra.$domain'
+import { Route as AdminApplicationsApplicationIdEntraNewRouteImport } from './routes/admin/applications_/$applicationId.entra.new'
 import { Route as AdminGroupsGroupIdMembersExportsRouteImport } from './routes/admin/groups_/$groupId.members.exports'
 import { Route as AdminGroupsGroupIdMembersImportRouteImport } from './routes/admin/groups_/$groupId.members.import'
 import { Route as AdminSettingsSamlIdpProfilesProfileIdIndexRouteImport } from './routes/admin/settings_/saml-idp-profiles_/$profileId.index'
 import { Route as AdminSettingsSamlIdpProfilesProfileIdEditRouteImport } from './routes/admin/settings_/saml-idp-profiles_/$profileId.edit'
+import { Route as AdminApplicationsApplicationIdEntraDomainEditRouteImport } from './routes/admin/applications_/$applicationId.entra.$domain_.edit'
 import { Route as AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRouteImport } from './routes/admin/workload-identity_/$trustBundleId.bindings.$bindingId.edit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -550,11 +550,6 @@ const AdminDirectoryConnectorsNewRoute =
     path: '/directory-connectors/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminFederationEntraRoute = AdminFederationEntraRouteImport.update({
-  id: '/federation/entra',
-  path: '/federation/entra',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminGroupsGroupIdRoute = AdminGroupsGroupIdRouteImport.update({
   id: '/groups_/$groupId',
   path: '/groups/$groupId',
@@ -726,6 +721,12 @@ const AdminApplicationsApplicationIdProvisioningRoute =
     path: '/provisioning',
     getParentRoute: () => AdminApplicationsApplicationIdRoute,
   } as any)
+const AdminApplicationsMicrosoft365NewRoute =
+  AdminApplicationsMicrosoft365NewRouteImport.update({
+    id: '/applications_/microsoft-365/new',
+    path: '/applications/microsoft-365/new',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 const AdminAuthorizationDetailTypesTypeEditRoute =
   AdminAuthorizationDetailTypesTypeEditRouteImport.update({
     id: '/authorization-detail-types_/$type/edit',
@@ -762,17 +763,6 @@ const AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute =
     path: '/directory-connectors/$connectorId/delegated-authentication',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminFederationEntraDomainRoute =
-  AdminFederationEntraDomainRouteImport.update({
-    id: '/federation/entra_/$domain',
-    path: '/federation/entra/$domain',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminFederationEntraNewRoute = AdminFederationEntraNewRouteImport.update({
-  id: '/federation/entra_/new',
-  path: '/federation/entra/new',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminGroupsGroupIdIndexRoute = AdminGroupsGroupIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -892,11 +882,17 @@ const AdminAgentsAgentIdResourcesEditRoute =
     path: '/resources/edit',
     getParentRoute: () => AdminAgentsAgentIdRoute,
   } as any)
-const AdminFederationEntraDomainEditRoute =
-  AdminFederationEntraDomainEditRouteImport.update({
-    id: '/federation/entra_/$domain_/edit',
-    path: '/federation/entra/$domain/edit',
-    getParentRoute: () => AdminRouteRoute,
+const AdminApplicationsApplicationIdEntraDomainRoute =
+  AdminApplicationsApplicationIdEntraDomainRouteImport.update({
+    id: '/entra/$domain',
+    path: '/entra/$domain',
+    getParentRoute: () => AdminApplicationsApplicationIdRoute,
+  } as any)
+const AdminApplicationsApplicationIdEntraNewRoute =
+  AdminApplicationsApplicationIdEntraNewRouteImport.update({
+    id: '/entra/new',
+    path: '/entra/new',
+    getParentRoute: () => AdminApplicationsApplicationIdRoute,
   } as any)
 const AdminGroupsGroupIdMembersExportsRoute =
   AdminGroupsGroupIdMembersExportsRouteImport.update({
@@ -921,6 +917,12 @@ const AdminSettingsSamlIdpProfilesProfileIdEditRoute =
     id: '/edit',
     path: '/edit',
     getParentRoute: () => AdminSettingsSamlIdpProfilesProfileIdRoute,
+  } as any)
+const AdminApplicationsApplicationIdEntraDomainEditRoute =
+  AdminApplicationsApplicationIdEntraDomainEditRouteImport.update({
+    id: '/entra/$domain_/edit',
+    path: '/entra/$domain/edit',
+    getParentRoute: () => AdminApplicationsApplicationIdRoute,
   } as any)
 const AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRoute =
   AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRouteImport.update({
@@ -1006,7 +1008,6 @@ export interface FileRoutesByFullPath {
   '/admin/cross-app-access/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
   '/admin/directory-connectors/new': typeof AdminDirectoryConnectorsNewRoute
-  '/admin/federation/entra': typeof AdminFederationEntraRoute
   '/admin/groups/$groupId': typeof AdminGroupsGroupIdRouteWithChildren
   '/admin/groups/exports': typeof AdminGroupsExportsRoute
   '/admin/groups/import': typeof AdminGroupsImportRoute
@@ -1036,14 +1037,13 @@ export interface FileRoutesByFullPath {
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
+  '/admin/applications/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
   '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
   '/admin/authorization/model/new': typeof AdminAuthorizationModelNewRoute
   '/admin/authorization/relation-tuples/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors/$connectorId/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
-  '/admin/federation/entra/$domain': typeof AdminFederationEntraDomainRoute
-  '/admin/federation/entra/new': typeof AdminFederationEntraNewRoute
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
@@ -1068,11 +1068,13 @@ export interface FileRoutesByFullPath {
   '/system/tenants/$realm/': typeof SystemTenantsRealmIndexRoute
   '/admin/agents/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
   '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
-  '/admin/federation/entra/$domain/edit': typeof AdminFederationEntraDomainEditRoute
+  '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
+  '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/groups/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings/saml-idp-profiles/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
   '/admin/settings/saml-idp-profiles/$profileId/': typeof AdminSettingsSamlIdpProfilesProfileIdIndexRoute
+  '/admin/applications/$applicationId/entra/$domain/edit': typeof AdminApplicationsApplicationIdEntraDomainEditRoute
   '/admin/workload-identity/$trustBundleId/bindings/$bindingId/edit': typeof AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -1146,7 +1148,6 @@ export interface FileRoutesByTo {
   '/admin/cross-app-access/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
   '/admin/directory-connectors/new': typeof AdminDirectoryConnectorsNewRoute
-  '/admin/federation/entra': typeof AdminFederationEntraRoute
   '/admin/groups/exports': typeof AdminGroupsExportsRoute
   '/admin/groups/import': typeof AdminGroupsImportRoute
   '/admin/groups/new': typeof AdminGroupsNewRoute
@@ -1170,14 +1171,13 @@ export interface FileRoutesByTo {
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
+  '/admin/applications/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
   '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
   '/admin/authorization/model/new': typeof AdminAuthorizationModelNewRoute
   '/admin/authorization/relation-tuples/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors/$connectorId/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
-  '/admin/federation/entra/$domain': typeof AdminFederationEntraDomainRoute
-  '/admin/federation/entra/new': typeof AdminFederationEntraNewRoute
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
@@ -1201,11 +1201,13 @@ export interface FileRoutesByTo {
   '/system/tenants/$realm': typeof SystemTenantsRealmIndexRoute
   '/admin/agents/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
   '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
-  '/admin/federation/entra/$domain/edit': typeof AdminFederationEntraDomainEditRoute
+  '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
+  '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/groups/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings/saml-idp-profiles/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
   '/admin/settings/saml-idp-profiles/$profileId': typeof AdminSettingsSamlIdpProfilesProfileIdIndexRoute
+  '/admin/applications/$applicationId/entra/$domain/edit': typeof AdminApplicationsApplicationIdEntraDomainEditRoute
   '/admin/workload-identity/$trustBundleId/bindings/$bindingId/edit': typeof AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRoute
 }
 export interface FileRoutesById {
@@ -1286,7 +1288,6 @@ export interface FileRoutesById {
   '/admin/cross-app-access_/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors_/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
   '/admin/directory-connectors_/new': typeof AdminDirectoryConnectorsNewRoute
-  '/admin/federation/entra': typeof AdminFederationEntraRoute
   '/admin/groups_/$groupId': typeof AdminGroupsGroupIdRouteWithChildren
   '/admin/groups_/exports': typeof AdminGroupsExportsRoute
   '/admin/groups_/import': typeof AdminGroupsImportRoute
@@ -1316,14 +1317,13 @@ export interface FileRoutesById {
   '/admin/agents_/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications_/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications_/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
+  '/admin/applications_/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
   '/admin/authorization-detail-types_/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access_/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model_/edit': typeof AdminAuthorizationModelEditRoute
   '/admin/authorization/model_/new': typeof AdminAuthorizationModelNewRoute
   '/admin/authorization/relation-tuples_/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors_/$connectorId_/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
-  '/admin/federation/entra_/$domain': typeof AdminFederationEntraDomainRoute
-  '/admin/federation/entra_/new': typeof AdminFederationEntraNewRoute
   '/admin/groups_/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers_/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows_/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
@@ -1348,11 +1348,13 @@ export interface FileRoutesById {
   '/system/tenants_/$realm/': typeof SystemTenantsRealmIndexRoute
   '/admin/agents_/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
   '/admin/agents_/$agentId/resources_/edit': typeof AdminAgentsAgentIdResourcesEditRoute
-  '/admin/federation/entra_/$domain_/edit': typeof AdminFederationEntraDomainEditRoute
+  '/admin/applications_/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
+  '/admin/applications_/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/groups_/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups_/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings_/saml-idp-profiles_/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
   '/admin/settings_/saml-idp-profiles_/$profileId/': typeof AdminSettingsSamlIdpProfilesProfileIdIndexRoute
+  '/admin/applications_/$applicationId/entra/$domain_/edit': typeof AdminApplicationsApplicationIdEntraDomainEditRoute
   '/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit': typeof AdminWorkloadIdentityTrustBundleIdBindingsBindingIdEditRoute
 }
 export interface FileRouteTypes {
@@ -1434,7 +1436,6 @@ export interface FileRouteTypes {
     | '/admin/cross-app-access/new-redeem'
     | '/admin/directory-connectors/$connectorId'
     | '/admin/directory-connectors/new'
-    | '/admin/federation/entra'
     | '/admin/groups/$groupId'
     | '/admin/groups/exports'
     | '/admin/groups/import'
@@ -1464,14 +1465,13 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources'
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
+    | '/admin/applications/microsoft-365/new'
     | '/admin/authorization-detail-types/$type/edit'
     | '/admin/authorization/access/new'
     | '/admin/authorization/model/edit'
     | '/admin/authorization/model/new'
     | '/admin/authorization/relation-tuples/new'
     | '/admin/directory-connectors/$connectorId/delegated-authentication'
-    | '/admin/federation/entra/$domain'
-    | '/admin/federation/entra/new'
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
     | '/admin/lifecycle-workflows/$workflowId/edit'
@@ -1496,11 +1496,13 @@ export interface FileRouteTypes {
     | '/system/tenants/$realm/'
     | '/admin/agents/$agentId/guardrail/edit'
     | '/admin/agents/$agentId/resources/edit'
-    | '/admin/federation/entra/$domain/edit'
+    | '/admin/applications/$applicationId/entra/$domain'
+    | '/admin/applications/$applicationId/entra/new'
     | '/admin/groups/$groupId/members/exports'
     | '/admin/groups/$groupId/members/import'
     | '/admin/settings/saml-idp-profiles/$profileId/edit'
     | '/admin/settings/saml-idp-profiles/$profileId/'
+    | '/admin/applications/$applicationId/entra/$domain/edit'
     | '/admin/workload-identity/$trustBundleId/bindings/$bindingId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1574,7 +1576,6 @@ export interface FileRouteTypes {
     | '/admin/cross-app-access/new-redeem'
     | '/admin/directory-connectors/$connectorId'
     | '/admin/directory-connectors/new'
-    | '/admin/federation/entra'
     | '/admin/groups/exports'
     | '/admin/groups/import'
     | '/admin/groups/new'
@@ -1598,14 +1599,13 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources'
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
+    | '/admin/applications/microsoft-365/new'
     | '/admin/authorization-detail-types/$type/edit'
     | '/admin/authorization/access/new'
     | '/admin/authorization/model/edit'
     | '/admin/authorization/model/new'
     | '/admin/authorization/relation-tuples/new'
     | '/admin/directory-connectors/$connectorId/delegated-authentication'
-    | '/admin/federation/entra/$domain'
-    | '/admin/federation/entra/new'
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
     | '/admin/lifecycle-workflows/$workflowId/edit'
@@ -1629,11 +1629,13 @@ export interface FileRouteTypes {
     | '/system/tenants/$realm'
     | '/admin/agents/$agentId/guardrail/edit'
     | '/admin/agents/$agentId/resources/edit'
-    | '/admin/federation/entra/$domain/edit'
+    | '/admin/applications/$applicationId/entra/$domain'
+    | '/admin/applications/$applicationId/entra/new'
     | '/admin/groups/$groupId/members/exports'
     | '/admin/groups/$groupId/members/import'
     | '/admin/settings/saml-idp-profiles/$profileId/edit'
     | '/admin/settings/saml-idp-profiles/$profileId'
+    | '/admin/applications/$applicationId/entra/$domain/edit'
     | '/admin/workload-identity/$trustBundleId/bindings/$bindingId/edit'
   id:
     | '__root__'
@@ -1713,7 +1715,6 @@ export interface FileRouteTypes {
     | '/admin/cross-app-access_/new-redeem'
     | '/admin/directory-connectors_/$connectorId'
     | '/admin/directory-connectors_/new'
-    | '/admin/federation/entra'
     | '/admin/groups_/$groupId'
     | '/admin/groups_/exports'
     | '/admin/groups_/import'
@@ -1743,14 +1744,13 @@ export interface FileRouteTypes {
     | '/admin/agents_/$agentId/resources'
     | '/admin/applications_/$applicationId/edit'
     | '/admin/applications_/$applicationId/provisioning'
+    | '/admin/applications_/microsoft-365/new'
     | '/admin/authorization-detail-types_/$type/edit'
     | '/admin/authorization/access_/new'
     | '/admin/authorization/model_/edit'
     | '/admin/authorization/model_/new'
     | '/admin/authorization/relation-tuples_/new'
     | '/admin/directory-connectors_/$connectorId_/delegated-authentication'
-    | '/admin/federation/entra_/$domain'
-    | '/admin/federation/entra_/new'
     | '/admin/groups_/$groupId/edit'
     | '/admin/identity-providers_/$id/edit'
     | '/admin/lifecycle-workflows_/$workflowId/edit'
@@ -1775,11 +1775,13 @@ export interface FileRouteTypes {
     | '/system/tenants_/$realm/'
     | '/admin/agents_/$agentId/guardrail/edit'
     | '/admin/agents_/$agentId/resources_/edit'
-    | '/admin/federation/entra_/$domain_/edit'
+    | '/admin/applications_/$applicationId/entra/$domain'
+    | '/admin/applications_/$applicationId/entra/new'
     | '/admin/groups_/$groupId/members/exports'
     | '/admin/groups_/$groupId/members/import'
     | '/admin/settings_/saml-idp-profiles_/$profileId/edit'
     | '/admin/settings_/saml-idp-profiles_/$profileId/'
+    | '/admin/applications_/$applicationId/entra/$domain_/edit'
     | '/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit'
   fileRoutesById: FileRoutesById
 }
@@ -2340,13 +2342,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDirectoryConnectorsNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/federation/entra': {
-      id: '/admin/federation/entra'
-      path: '/federation/entra'
-      fullPath: '/admin/federation/entra'
-      preLoaderRoute: typeof AdminFederationEntraRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/admin/groups_/$groupId': {
       id: '/admin/groups_/$groupId'
       path: '/groups/$groupId'
@@ -2564,6 +2559,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminApplicationsApplicationIdProvisioningRouteImport
       parentRoute: typeof AdminApplicationsApplicationIdRoute
     }
+    '/admin/applications_/microsoft-365/new': {
+      id: '/admin/applications_/microsoft-365/new'
+      path: '/applications/microsoft-365/new'
+      fullPath: '/admin/applications/microsoft-365/new'
+      preLoaderRoute: typeof AdminApplicationsMicrosoft365NewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/authorization-detail-types_/$type/edit': {
       id: '/admin/authorization-detail-types_/$type/edit'
       path: '/authorization-detail-types/$type/edit'
@@ -2604,20 +2606,6 @@ declare module '@tanstack/react-router' {
       path: '/directory-connectors/$connectorId/delegated-authentication'
       fullPath: '/admin/directory-connectors/$connectorId/delegated-authentication'
       preLoaderRoute: typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/federation/entra_/$domain': {
-      id: '/admin/federation/entra_/$domain'
-      path: '/federation/entra/$domain'
-      fullPath: '/admin/federation/entra/$domain'
-      preLoaderRoute: typeof AdminFederationEntraDomainRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/federation/entra_/new': {
-      id: '/admin/federation/entra_/new'
-      path: '/federation/entra/new'
-      fullPath: '/admin/federation/entra/new'
-      preLoaderRoute: typeof AdminFederationEntraNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/groups_/$groupId/': {
@@ -2767,12 +2755,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAgentsAgentIdResourcesEditRouteImport
       parentRoute: typeof AdminAgentsAgentIdRoute
     }
-    '/admin/federation/entra_/$domain_/edit': {
-      id: '/admin/federation/entra_/$domain_/edit'
-      path: '/federation/entra/$domain/edit'
-      fullPath: '/admin/federation/entra/$domain/edit'
-      preLoaderRoute: typeof AdminFederationEntraDomainEditRouteImport
-      parentRoute: typeof AdminRouteRoute
+    '/admin/applications_/$applicationId/entra/$domain': {
+      id: '/admin/applications_/$applicationId/entra/$domain'
+      path: '/entra/$domain'
+      fullPath: '/admin/applications/$applicationId/entra/$domain'
+      preLoaderRoute: typeof AdminApplicationsApplicationIdEntraDomainRouteImport
+      parentRoute: typeof AdminApplicationsApplicationIdRoute
+    }
+    '/admin/applications_/$applicationId/entra/new': {
+      id: '/admin/applications_/$applicationId/entra/new'
+      path: '/entra/new'
+      fullPath: '/admin/applications/$applicationId/entra/new'
+      preLoaderRoute: typeof AdminApplicationsApplicationIdEntraNewRouteImport
+      parentRoute: typeof AdminApplicationsApplicationIdRoute
     }
     '/admin/groups_/$groupId/members/exports': {
       id: '/admin/groups_/$groupId/members/exports'
@@ -2801,6 +2796,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/settings/saml-idp-profiles/$profileId/edit'
       preLoaderRoute: typeof AdminSettingsSamlIdpProfilesProfileIdEditRouteImport
       parentRoute: typeof AdminSettingsSamlIdpProfilesProfileIdRoute
+    }
+    '/admin/applications_/$applicationId/entra/$domain_/edit': {
+      id: '/admin/applications_/$applicationId/entra/$domain_/edit'
+      path: '/entra/$domain/edit'
+      fullPath: '/admin/applications/$applicationId/entra/$domain/edit'
+      preLoaderRoute: typeof AdminApplicationsApplicationIdEntraDomainEditRouteImport
+      parentRoute: typeof AdminApplicationsApplicationIdRoute
     }
     '/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit': {
       id: '/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit'
@@ -2899,6 +2901,9 @@ interface AdminApplicationsApplicationIdRouteChildren {
   AdminApplicationsApplicationIdEditRoute: typeof AdminApplicationsApplicationIdEditRoute
   AdminApplicationsApplicationIdProvisioningRoute: typeof AdminApplicationsApplicationIdProvisioningRoute
   AdminApplicationsApplicationIdIndexRoute: typeof AdminApplicationsApplicationIdIndexRoute
+  AdminApplicationsApplicationIdEntraDomainRoute: typeof AdminApplicationsApplicationIdEntraDomainRoute
+  AdminApplicationsApplicationIdEntraNewRoute: typeof AdminApplicationsApplicationIdEntraNewRoute
+  AdminApplicationsApplicationIdEntraDomainEditRoute: typeof AdminApplicationsApplicationIdEntraDomainEditRoute
 }
 
 const AdminApplicationsApplicationIdRouteChildren: AdminApplicationsApplicationIdRouteChildren =
@@ -2909,6 +2914,12 @@ const AdminApplicationsApplicationIdRouteChildren: AdminApplicationsApplicationI
       AdminApplicationsApplicationIdProvisioningRoute,
     AdminApplicationsApplicationIdIndexRoute:
       AdminApplicationsApplicationIdIndexRoute,
+    AdminApplicationsApplicationIdEntraDomainRoute:
+      AdminApplicationsApplicationIdEntraDomainRoute,
+    AdminApplicationsApplicationIdEntraNewRoute:
+      AdminApplicationsApplicationIdEntraNewRoute,
+    AdminApplicationsApplicationIdEntraDomainEditRoute:
+      AdminApplicationsApplicationIdEntraDomainEditRoute,
   }
 
 const AdminApplicationsApplicationIdRouteWithChildren =
@@ -3043,7 +3054,6 @@ interface AdminRouteRouteChildren {
   AdminCrossAppAccessNewRedeemRoute: typeof AdminCrossAppAccessNewRedeemRoute
   AdminDirectoryConnectorsConnectorIdRoute: typeof AdminDirectoryConnectorsConnectorIdRoute
   AdminDirectoryConnectorsNewRoute: typeof AdminDirectoryConnectorsNewRoute
-  AdminFederationEntraRoute: typeof AdminFederationEntraRoute
   AdminGroupsGroupIdRoute: typeof AdminGroupsGroupIdRouteWithChildren
   AdminGroupsExportsRoute: typeof AdminGroupsExportsRoute
   AdminGroupsImportRoute: typeof AdminGroupsImportRoute
@@ -3064,14 +3074,13 @@ interface AdminRouteRouteChildren {
   AdminUsersNewRoute: typeof AdminUsersNewRoute
   AdminWorkloadIdentityTrustBundleIdRoute: typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   AdminWorkloadIdentityNewRoute: typeof AdminWorkloadIdentityNewRoute
+  AdminApplicationsMicrosoft365NewRoute: typeof AdminApplicationsMicrosoft365NewRoute
   AdminAuthorizationDetailTypesTypeEditRoute: typeof AdminAuthorizationDetailTypesTypeEditRoute
   AdminAuthorizationAccessNewRoute: typeof AdminAuthorizationAccessNewRoute
   AdminAuthorizationModelEditRoute: typeof AdminAuthorizationModelEditRoute
   AdminAuthorizationModelNewRoute: typeof AdminAuthorizationModelNewRoute
   AdminAuthorizationRelationTuplesNewRoute: typeof AdminAuthorizationRelationTuplesNewRoute
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute: typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
-  AdminFederationEntraDomainRoute: typeof AdminFederationEntraDomainRoute
-  AdminFederationEntraNewRoute: typeof AdminFederationEntraNewRoute
   AdminLifecycleWorkflowsWorkflowIdEditRoute: typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
   AdminMcpResourceServersResourceServerIdAccessRoute: typeof AdminMcpResourceServersResourceServerIdAccessRoute
   AdminMcpResourceServersResourceServerIdEditRoute: typeof AdminMcpResourceServersResourceServerIdEditRoute
@@ -3079,7 +3088,6 @@ interface AdminRouteRouteChildren {
   AdminSettingsSamlIdpProfilesNewRoute: typeof AdminSettingsSamlIdpProfilesNewRoute
   AdminTenantAttributesNewRoute: typeof AdminTenantAttributesNewRoute
   AdminTenantGroup_attributesNewRoute: typeof AdminTenantGroup_attributesNewRoute
-  AdminFederationEntraDomainEditRoute: typeof AdminFederationEntraDomainEditRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
@@ -3125,7 +3133,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminDirectoryConnectorsConnectorIdRoute:
     AdminDirectoryConnectorsConnectorIdRoute,
   AdminDirectoryConnectorsNewRoute: AdminDirectoryConnectorsNewRoute,
-  AdminFederationEntraRoute: AdminFederationEntraRoute,
   AdminGroupsGroupIdRoute: AdminGroupsGroupIdRouteWithChildren,
   AdminGroupsExportsRoute: AdminGroupsExportsRoute,
   AdminGroupsImportRoute: AdminGroupsImportRoute,
@@ -3147,6 +3154,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminWorkloadIdentityTrustBundleIdRoute:
     AdminWorkloadIdentityTrustBundleIdRouteWithChildren,
   AdminWorkloadIdentityNewRoute: AdminWorkloadIdentityNewRoute,
+  AdminApplicationsMicrosoft365NewRoute: AdminApplicationsMicrosoft365NewRoute,
   AdminAuthorizationDetailTypesTypeEditRoute:
     AdminAuthorizationDetailTypesTypeEditRoute,
   AdminAuthorizationAccessNewRoute: AdminAuthorizationAccessNewRoute,
@@ -3156,8 +3164,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
     AdminAuthorizationRelationTuplesNewRoute,
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute:
     AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute,
-  AdminFederationEntraDomainRoute: AdminFederationEntraDomainRoute,
-  AdminFederationEntraNewRoute: AdminFederationEntraNewRoute,
   AdminLifecycleWorkflowsWorkflowIdEditRoute:
     AdminLifecycleWorkflowsWorkflowIdEditRoute,
   AdminMcpResourceServersResourceServerIdAccessRoute:
@@ -3169,7 +3175,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminSettingsSamlIdpProfilesNewRoute: AdminSettingsSamlIdpProfilesNewRoute,
   AdminTenantAttributesNewRoute: AdminTenantAttributesNewRoute,
   AdminTenantGroup_attributesNewRoute: AdminTenantGroup_attributesNewRoute,
-  AdminFederationEntraDomainEditRoute: AdminFederationEntraDomainEditRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

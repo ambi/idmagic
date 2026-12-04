@@ -48,6 +48,38 @@ func (g *AccessGate) EvaluateApplicationAccess(
 	if app == nil {
 		return appdomain.ApplicationAccessDecision{Allowed: true}, nil
 	}
+	return g.evaluate(ctx, tenantID, app, sub, authn, clientIP)
+}
+
+// EvaluateAccessToApplication は、経路がアプリを直接指すフェデレーション開始（Entra の Microsoft 365 の
+// アプリ）を判定する。アプリが見つからなければ、カタログ外として許可せず拒否する。
+func (g *AccessGate) EvaluateAccessToApplication(
+	ctx context.Context,
+	tenantID, applicationID, sub string,
+	authn policydomain.SignInAuthentication,
+	clientIP string,
+) (appdomain.ApplicationAccessDecision, error) {
+	if g.ApplicationRepo == nil {
+		return appdomain.ApplicationAccessDecision{Reason: "applications are unavailable"}, nil
+	}
+	app, err := g.ApplicationRepo.FindByID(ctx, tenantID, applicationID)
+	if err != nil {
+		return appdomain.ApplicationAccessDecision{}, err
+	}
+	if app == nil {
+		return appdomain.ApplicationAccessDecision{Reason: "application not found"}, nil
+	}
+	return g.evaluate(ctx, tenantID, app, sub, authn, clientIP)
+}
+
+func (g *AccessGate) evaluate(
+	ctx context.Context,
+	tenantID string,
+	app *appdomain.Application,
+	sub string,
+	authn policydomain.SignInAuthentication,
+	clientIP string,
+) (appdomain.ApplicationAccessDecision, error) {
 	if app.Status != appdomain.ApplicationActive {
 		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: "application is disabled"}, nil
 	}

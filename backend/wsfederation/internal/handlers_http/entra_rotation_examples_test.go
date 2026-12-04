@@ -91,7 +91,7 @@ func TestEntraRotationPublishesBeforeSwitchingTheSignature(t *testing.T) {
 	assertSignature := func(cert *x509.Certificate) {
 		t.Helper()
 		s.actAs(entraAlice.id)
-		r := get(s.e, "/wsfed?wa=wsignin1.0&wtrealm="+entraRealm)
+		r := get(s.e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+entraRealm)
 		if r.Code != 200 {
 			t.Fatalf("issue: %d %s", r.Code, r.Body.String())
 		}

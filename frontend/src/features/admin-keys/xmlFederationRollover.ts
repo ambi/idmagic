@@ -2,6 +2,8 @@ import type { AdminKey, EntraFederationVerification } from '../../types'
 
 // RolloverEntraDomain は、共有 XML 鍵を信頼する一つの Entra のドメインと、その照合の記録である。
 export type RolloverEntraDomain = {
+  // applicationID は、ドメインを連携する Microsoft 365 のアプリである。
+  applicationID: string
   domain: string
   verification: EntraFederationVerification
   updateCommand: string

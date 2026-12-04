@@ -788,6 +788,17 @@ func New(t *testing.T, options ...Option) *Stack {
 	for _, option := range options {
 		option(b)
 	}
+	if b.deps.WsFederation.RPRepo != nil {
+		// 本番の組み立てと同じく、Microsoft 365 のアプリの登録が Entra の連携を作れるようにする。
+		if b.stack.Applications == nil {
+			WithApplicationApi()(b)
+		}
+		if b.deps.Tenancy.QuotaRepo == nil {
+			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			b.stack.Quotas = b.deps.Tenancy.QuotaRepo
+		}
+		b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
+	}
 	if b.deps.Sourcing.ScimRepo != nil {
 		// 本番の sourcingModule と同じく、オプションがそろった後に所有者の操作と失効を接続する。
 		lifecycle := idmanagement.LifecycleDeps{

@@ -83,6 +83,17 @@ SCIM 対応表にある Group だけを上流管理として記録し、既存�
 適用前に新しい API を起動すると、未移行のクライアントはログアウト後に戻れず、`/end_session` が `invalid_request` を返す。
 旧版へ戻すと `redirect_uris` との照合に戻るだけなので、移行を戻す手順は要らない。
 
+## Entra の連携を Microsoft 365 のアプリへ移すデータ移行
+
+`wsfed_relying_parties` の主キーに `entra_application_key` を加えるときは、旧版の API を止め、スキーマを適用する前に[Entra の連携のアプリへの移行](data-migrations/2026-12-05-entra-federation-owned-by-microsoft-365-application.sql)を適用する。
+新しいスキーマは、Entra の連携に Microsoft 365 のアプリと Entra のテナント ID を求めるためである。
+アプリのない Entra の連携には、割り当てのない Microsoft 365 のアプリを作るので、管理者が割り当てるまでそのアプリからのサインインは拒否される。
+どのドメインの組も Entra のテナント ID を持たない連携があれば、移行は何も変えずに止まり、該当するテナントを表示する。
+その連携の `entra_profile.domains[*].entra_tenant_id` に管理者が確かめた値を書いてから再実行する。
+移行の後、Entra に登録するエンドポイントはアプリごとの URI に変わるので、管理コンソールが示すコマンドでドメインごとに Graph の構成を更新する。
+このデータ移行は再実行でき、作ったアプリと写した値は旧版も読めるので、旧版へ戻すときに移行を戻す手順は要らない。
+ただし、同じテナントに二つ目の Microsoft 365 のアプリを作った後は、旧版の主キー `(tenant_id, wtrealm)` に戻せない。
+
 ## Docker を使ったローカル開発
 
 開発用 Compose ファイルには、1 回だけ実行する `schema` サービスがある:

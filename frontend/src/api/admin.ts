@@ -830,7 +830,6 @@ export type ConfigureEntraFederationInput = {
   issuer_uri?: string
   source_anchor_attribute: string
   reply_url?: string
-  entra_tenant_id?: string
 }
 
 export type ConfigureEntraFederationResponse = {
@@ -842,11 +841,13 @@ export type ConfigureEntraFederationResponse = {
   unfederated_source_users?: { user_count: number; sample_usernames: string[] }
 }
 
+// configureEntraFederation は、Microsoft 365 のアプリの連携にドメインを追加するか置き換える。
 export async function configureEntraFederation(
   csrfToken: string,
+  applicationID: string,
   input: ConfigureEntraFederationInput,
 ): Promise<ConfigureEntraFederationResponse> {
-  return request('/api/admin/v1/wsfed/entra-federation', adminRequest(csrfToken, 'POST', input))
+  return request(entraDomainsPath(applicationID), adminRequest(csrfToken, 'POST', input))
 }
 
 // Consents 一覧画面はまだ「さらに読み込む」UI に移行しておらず (T007 follow-up)、当面は
@@ -2850,14 +2851,20 @@ export type EntraFederationDomainSummary = EntraDomainFederation & {
   verification: EntraFederationVerification
 }
 
-export async function listEntraFederationDomains(): Promise<EntraFederationDomainSummary[]> {
-  return (
-    (
-      await request<{ domains: EntraFederationDomainSummary[] | null }>(
-        '/api/admin/v1/wsfed/entra-federation/domains',
-      )
-    ).domains ?? []
-  )
+export type EntraFederationDomains = {
+  entra_tenant_id: string
+  domains: EntraFederationDomainSummary[]
+}
+
+// listEntraFederationDomains は、Microsoft 365 のアプリの Entra のテナント ID と、連携したドメインを返す。
+export async function listEntraFederationDomains(
+  applicationID: string,
+): Promise<EntraFederationDomains> {
+  const body = await request<{
+    entra_tenant_id: string
+    domains: EntraFederationDomainSummary[] | null
+  }>(entraDomainsPath(applicationID))
+  return { entra_tenant_id: body.entra_tenant_id, domains: body.domains ?? [] }
 }
 
 export type EntraCertificateSummary = { sha256_thumbprint: string; not_after: string }
@@ -2879,63 +2886,63 @@ export type EntraFederationDomainDetail = {
   commands: { create: string; update: string }
   procedure: EntraPowerShellProcedure
   scripts: { apply: string; verify: string }
-  application_id?: string
   certificates: { signing: EntraCertificateSummary; next?: EntraCertificateSummary }
   verification: EntraFederationVerification
   known_limitations: { code: 'hybrid_join_not_supported' }[]
   unfederated_source_users?: { user_count: number; sample_usernames: string[] }
 }
 
-function entraDomainPath(domain: string, suffix = ''): string {
-  return `/api/admin/v1/wsfed/entra-federation/domains/${encodeURIComponent(domain)}${suffix}`
+function entraDomainsPath(applicationID: string): string {
+  return `/api/admin/v1/wsfed/entra-federations/${encodeURIComponent(applicationID)}/domains`
+}
+
+function entraDomainPath(applicationID: string, domain: string, suffix = ''): string {
+  return `${entraDomainsPath(applicationID)}/${encodeURIComponent(domain)}${suffix}`
 }
 
 export async function getEntraFederationDomain(
+  applicationID: string,
   domain: string,
 ): Promise<EntraFederationDomainDetail> {
-  return request(entraDomainPath(domain))
+  return request(entraDomainPath(applicationID, domain))
 }
 
 export async function registerMicrosoft365Application(
   csrfToken: string,
-  domains: string[],
+  entraTenantID: string,
   assignments: { subject_type: 'user' | 'group'; subject_id: string }[],
 ): Promise<{ application_id: string }> {
   return request(
     '/api/admin/v1/applications/microsoft-365',
-    adminRequest(csrfToken, 'POST', { domains, assignments }),
+    adminRequest(csrfToken, 'POST', { entra_tenant_id: entraTenantID, assignments }),
   )
 }
 
 export type RemoveEntraFederationDomainResponse = {
   domain: string
   remaining_domains: string[]
-  relying_party_deleted: boolean
   confirmed_by: 'realm_discovery' | 'observation'
 }
 
 // removeEntraFederationDomain は一つのドメインを解除する。サーバーが Microsoft のレルム探索で、Entra が
-// もうそのドメインを IdMagic へ送らないことを確かめてから外す。
+// もうそのドメインを IdMagic へ送らないことを確かめてから外す。最後のドメインを外してもアプリと連携は残る。
 export async function removeEntraFederationDomain(
   csrfToken: string,
+  applicationID: string,
   domain: string,
-  applicationID?: string,
 ): Promise<RemoveEntraFederationDomainResponse> {
-  const path = entraDomainPath(
-    domain,
-    applicationID ? `?application_id=${encodeURIComponent(applicationID)}` : '',
-  )
-  return request(path, adminRequest(csrfToken, 'DELETE'))
+  return request(entraDomainPath(applicationID, domain), adminRequest(csrfToken, 'DELETE'))
 }
 
 // recordEntraFederationObservation は、読み戻しの手順が書き出した観測文書をそのまま送る。
 export async function recordEntraFederationObservation(
   csrfToken: string,
+  applicationID: string,
   domain: string,
   observation: unknown,
 ): Promise<{ verification: EntraFederationVerification }> {
   return request(
-    entraDomainPath(domain, '/observations'),
+    entraDomainPath(applicationID, domain, '/observations'),
     adminRequest(csrfToken, 'POST', observation),
   )
 }

@@ -5,7 +5,6 @@ import {
   AuthenticationAPIError,
   cancelPreparedXmlFederationKey,
   getEntraFederationDomain,
-  listEntraFederationDomains,
   listSamlServiceProviders,
   listWsFedRelyingParties,
   listXmlFederationKeys,
@@ -21,7 +20,7 @@ import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type { AdminKey } from '../../types'
 import { EntraVerificationStatusBadge } from '../admin-entra-federation/EntraVerificationStatusBadge'
-import { ENTRA_LIST_PATH, entraDomainURL } from '../admin-entra-federation/entraNavigation'
+import { entraDomainURL } from '../admin-entra-federation/entraNavigation'
 import {
   type ActivationBlocker,
   activationBlockers,
@@ -38,21 +37,32 @@ import {
 } from './XmlFederationKeyPage.i18n'
 
 // loadRolloverSnapshot は、共有 XML 鍵と、それを信頼する連携先を既存の管理 API から読む。Entra の
-// 更新のコマンドはドメインごとの詳細にしかないので、ドメインの数だけ詳細を読む。
+// 更新のコマンドはドメインごとの詳細にしかないので、Microsoft 365 のアプリの連携のドメインの数だけ詳細を読む。
 export async function loadRolloverSnapshot(): Promise<RolloverSnapshot> {
-  const [keys, domains, relyingParties, serviceProviders] = await Promise.all([
+  const [keys, relyingParties, serviceProviders] = await Promise.all([
     listXmlFederationKeys(),
-    listEntraFederationDomains(),
     listWsFedRelyingParties(),
     listSamlServiceProviders(),
   ])
+  const federated = relyingParties.flatMap((rp) =>
+    rp.entra_profile && rp.application_id
+      ? rp.entra_profile.domains.map((domain) => ({
+          applicationID: rp.application_id as string,
+          domain: domain.domain,
+        }))
+      : [],
+  )
   const details = await Promise.all(
-    domains.map((domain) => getEntraFederationDomain(domain.domain)),
+    federated.map(async ({ applicationID, domain }) => ({
+      applicationID,
+      detail: await getEntraFederationDomain(applicationID, domain),
+    })),
   )
   return {
     keys,
     entraDomains: details
-      .map((detail) => ({
+      .map(({ applicationID, detail }) => ({
+        applicationID,
         domain: detail.domain.domain,
         verification: detail.verification,
         updateCommand: detail.commands.update,
@@ -208,13 +218,6 @@ export function XmlFederationKeyPage({
             <IconArrowLeft size={16} aria-hidden="true" />
             {t.signingKeysLink}
           </Button>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
-          >
-            {t.entraLink}
-          </Button>
         </div>
       }
     >
@@ -267,7 +270,7 @@ export function XmlFederationKeyPage({
                 ) : null}
                 <a
                   className="font-semibold text-accent-foreground hover:underline"
-                  href={entraDomainURL(domain.domain)}
+                  href={entraDomainURL(domain.applicationID, domain.domain)}
                 >
                   {t.openDomain}
                 </a>

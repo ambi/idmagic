@@ -70,7 +70,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：235
+経路の数：234
 
 | 経路 | メソッド |
 | --- | --- |
@@ -283,10 +283,9 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/disable` | POST |
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/enable` | POST |
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/refresh` | POST |
-| `/api/admin/v1/wsfed/entra-federation` | POST |
-| `/api/admin/v1/wsfed/entra-federation/domains` | GET |
-| `/api/admin/v1/wsfed/entra-federation/domains/{domain_name}` | DELETE, GET |
-| `/api/admin/v1/wsfed/entra-federation/domains/{domain_name}/observations` | POST |
+| `/api/admin/v1/wsfed/entra-federations/{application_id}/domains` | GET, POST |
+| `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}` | DELETE, GET |
+| `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}/observations` | POST |
 | `/api/admin/v1/wsfed/relying-parties` | DELETE, GET, POST |
 | `/api/token-vault/v1/callback/{connector_id}` | GET |
 | `/api/token-vault/v1/connectors/{connector_id}/execute` | POST |
@@ -312,7 +311,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `interactive_auth`
 
-経路の数：57
+経路の数：60
 
 | 経路 | メソッド |
 | --- | --- |
@@ -373,6 +372,9 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/trust/usernamemixed` | POST |
 | `/userinfo` | GET, POST |
 | `/wsfed` | GET |
+| `/wsfed/entra/{application_id}` | GET |
+| `/wsfed/entra/{application_id}/trust/mex` | GET |
+| `/wsfed/entra/{application_id}/trust/usernamemixed` | POST |
 
 ## `infrastructure`
 

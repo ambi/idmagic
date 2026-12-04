@@ -2,6 +2,7 @@ package domain
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -69,7 +70,7 @@ type EntraExpectedSettings struct {
 // ExpectedEntraSettings は、定型設定に保存したエンドポイントとドメインの組、署名証明書から期待値を作る。
 func ExpectedEntraSettings(profile EntraFederationProfile, domain EntraDomainFederation, signing, next *x509.Certificate) EntraExpectedSettings {
 	return EntraExpectedSettings{
-		Domain: domain.Domain, EntraTenantID: domain.EntraTenantID, IssuerURI: domain.IssuerURI,
+		Domain: domain.Domain, EntraTenantID: cmp.Or(profile.EntraTenantID, domain.EntraTenantID), IssuerURI: domain.IssuerURI,
 		PassiveSignInURI: profile.PassiveLogOnURI, ActiveSignInURI: profile.ActiveLogOnURI,
 		MetadataExchangeURI: profile.MetadataExchangeURI, SignOutURI: profile.PassiveLogOnURI + "?wa=wsignout1.0",
 		SigningCertificate: signing, NextSigningCertificate: next,

@@ -27,7 +27,7 @@ import (
 const (
 	fabrikamDomainPath = entraDomainsPath + "/fabrikam.com"
 	// idmagicPassive は、テストのサーバーが Entra に登録させる受動のエンドポイントである。
-	idmagicPassive    = "https://idp.example/realms/default/wsfed"
+	idmagicPassive    = "https://idp.example/realms/default" + entraPassivePath
 	previousIdPSignIn = "https://adfs.fabrikam.com/adfs/ls/"
 )
 
@@ -82,10 +82,9 @@ func managedRollbackObservation(t *testing.T, retrievedAt time.Time) string {
 }
 
 type removalResult struct {
-	Domain              string   `json:"domain"`
-	RemainingDomains    []string `json:"remaining_domains"`
-	RelyingPartyDeleted bool     `json:"relying_party_deleted"`
-	ConfirmedBy         string   `json:"confirmed_by"`
+	Domain           string   `json:"domain"`
+	RemainingDomains []string `json:"remaining_domains"`
+	ConfirmedBy      string   `json:"confirmed_by"`
 }
 
 // listedEntraRP は、RP の一覧から読む Entra の RP の保存値である。
@@ -134,7 +133,7 @@ func entraRemovalServer(t *testing.T) (entraServer, entraKeys, wsfedports.EntraF
 		d.WsFederation.RealmDiscovery = realms
 	}, entraAlice, entraDave)
 	for _, body := range []string{
-		`{"domain":"contoso.com","source_anchor_attribute":"object_guid","entra_tenant_id":"` + contosoTenantID + `"}`,
+		`{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`,
 		`{"domain":"fabrikam.com","issuer_uri":"` + fabrikamIssuer + `","source_anchor_attribute":"object_guid"}`,
 	} {
 		if rec := configureEntra(s.e, body); rec.Code != http.StatusCreated {
@@ -173,15 +172,15 @@ func removedEvent(t *testing.T, events []spec.DomainEvent) map[string]any {
 
 func issueTo(t *testing.T, s entraServer, user entraUser) (int, string) {
 	t.Helper()
-	rec := postWsTrustSOAP(s.e, entraRST(t, "urn:uuid:removal-"+user.id+"-"+time.Now().Format(time.RFC3339Nano), user.upn))
+	rec := postWsTrustSOAPTo(s.e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:removal-"+user.id+"-"+time.Now().Format(time.RFC3339Nano), user.upn))
 	return rec.Code, rec.Body.String()
 }
 
 // Microsoft のレルム探索が Managed と答える contoso.com だけを外し、fabrikam.com は同じ設定で署名とサインインを
 // 続ける。探索が以前の IdP へ送ると答える最後の fabrikam.com を外すと、RP を消し、署名鍵は残す。
 //
-//spec:covers REQ-WSFEDERATION-001: ドメインの解除が、探索の Managed か IdMagic を指さない Federated を根拠に、そのドメインの組だけを外してほかの組、sourceAnchor、エンドポイント、返信先、クレーム、作成時刻を保ち、観測記録を消し、確認の根拠を持つ EntraFederationDomainRemoved を発行し、残るドメインを返すこと。最後のドメインの解除が RP を削除し、署名鍵を残すこと。解除したドメインの利用者への発行を拒否すること。
-//verify:operation RemoveEntraFederationDomain: 探索で切り戻しを確かめたドメインだけを解除し、残るドメイン、RP の削除の有無、確認の根拠を返すこと。
+//spec:covers REQ-WSFEDERATION-001: ドメインの解除が、探索の Managed か IdMagic を指さない Federated を根拠に、そのドメインの組だけを外してほかの組、sourceAnchor、エンドポイント、返信先、クレーム、作成時刻を保ち、観測記録を消し、確認の根拠を持つ EntraFederationDomainRemoved を発行し、残るドメインを返すこと。最後のドメインの解除がドメインのない連携とアプリを残し、署名鍵を残すこと。解除したドメインの利用者への発行を拒否すること。
+//verify:operation RemoveEntraFederationDomain: 探索で切り戻しを確かめたドメインだけを解除し、残るドメインと確認の根拠を返すこと。
 func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 	s, keys, observations, realms := entraRemovalServer(t)
 	before := entraRelyingParty(t, s)
@@ -195,7 +194,7 @@ func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 	rec := doJSON(s.e, http.MethodDelete, contosoDomainPath, "")
 	removed := decodeBody[removalResult](t, rec, http.StatusOK)
 	if removed.Domain != "contoso.com" || !slices.Equal(removed.RemainingDomains, []string{"fabrikam.com"}) ||
-		removed.RelyingPartyDeleted || removed.ConfirmedBy != "realm_discovery" {
+		removed.ConfirmedBy != "realm_discovery" {
 		t.Fatalf("removal = %+v, want contoso.com removed by realm discovery with fabrikam.com remaining", removed)
 	}
 
@@ -220,7 +219,7 @@ func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 	}
 	wire := removedEvent(t, *s.events)
 	if wire == nil || wire["tenantId"] != tenancydomain.DefaultTenantID || wire["domain"] != "contoso.com" ||
-		wire["issuerUri"] != contosoIssuer || wire["confirmedBy"] != "realm_discovery" || wire["relyingPartyDeleted"] != false {
+		wire["issuerUri"] != contosoIssuer || wire["confirmedBy"] != "realm_discovery" || wire["applicationId"] != entraAppID {
 		t.Fatalf("EntraFederationDomainRemoved = %v", wire)
 	}
 
@@ -241,17 +240,17 @@ func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 		t.Fatalf("repeated removal status=%d calls %d -> %d, want 404 without a lookup", rec.Code, calls, len(realms.calls))
 	}
 
-	// 最後のドメインは、探索が以前の IdP へ送ると答えた後に外し、RP を消す。署名鍵は残る。
+	// 最後のドメインは、探索が以前の IdP へ送ると答えた後に外す。ドメインのない連携とアプリは残り、署名鍵も残る。
 	*s.events = nil
 	realms.answer("fabrikam.com", federatedRealm(previousIdPSignIn, "fabrikam.com"))
 	last := decodeBody[removalResult](t, doJSON(s.e, http.MethodDelete, fabrikamDomainPath, ""), http.StatusOK)
-	if last.Domain != "fabrikam.com" || len(last.RemainingDomains) != 0 || !last.RelyingPartyDeleted || last.ConfirmedBy != "realm_discovery" {
-		t.Fatalf("last removal = %+v, want the RP deleted", last)
+	if last.Domain != "fabrikam.com" || len(last.RemainingDomains) != 0 || last.ConfirmedBy != "realm_discovery" {
+		t.Fatalf("last removal = %+v, want no domains remaining", last)
 	}
-	if rp := entraRelyingParty(t, s); rp != nil {
-		t.Fatalf("Entra RP after the last removal = %+v, want deleted", rp)
+	if rp := entraRelyingParty(t, s); rp == nil || len(rp.Profile.Domains) != 0 {
+		t.Fatalf("Entra RP after the last removal = %+v, want kept without domains", rp)
 	}
-	if wire := removedEvent(t, *s.events); wire == nil || wire["relyingPartyDeleted"] != true {
+	if wire := removedEvent(t, *s.events); wire == nil || wire["applicationId"] != entraAppID {
 		t.Fatalf("last EntraFederationDomainRemoved = %v", wire)
 	}
 	if status, body := issueTo(t, s, entraDave); status == http.StatusOK {
@@ -389,7 +388,7 @@ func TestEntraDomainRemovalFollowsTheGranularScopes(t *testing.T) {
 	}
 	domains := func() int {
 		t.Helper()
-		rp, err := s.WsFedRPs.FindByWtrealm(s.RealmContext(t, realm), s.TenantID(t, realm), wsfedScopeEntraRP)
+		rp, err := s.WsFedRPs.FindEntra(s.RealmContext(t, realm), s.TenantID(t, realm), entraAppID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -407,26 +406,26 @@ func TestEntraDomainRemovalFollowsTheGranularScopes(t *testing.T) {
 		t.Fatalf("wsfed:write removal: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := domains(); got != 0 {
-		t.Fatalf("removal kept %d domains, want the RP deleted", got)
+		t.Fatalf("removal kept %d domains, want none", got)
 	}
 }
 
-// 汎用の削除は Entra の RP を消さず、全ドメインの信頼を残す。
+// 汎用の削除は通常の RP だけを扱い、Microsoft 365 のアプリの連携と全ドメインの信頼を残す。
 //
-//spec:covers REQ-WSFEDERATION-001: Entra の定型設定を持つ RP の汎用の削除を 409 の entra_relying_party で拒否し、RP と観測記録を残すこと。
-//verify:operation DeleteWsFedRelyingParty: Entra の RP の削除を拒否すること。
-func TestDeleteWsFedRelyingPartyRefusesTheEntraRelyingParty(t *testing.T) {
+//spec:covers REQ-WSFEDERATION-001: `urn:federation:MicrosoftOnline` を指定した汎用の削除が、Microsoft 365 の Application の Entra の連携と観測記録を残して 204 を返すこと。
+//verify:operation DeleteWsFedRelyingParty: Entra の realm を指定した削除が Entra の連携を消さないこと。
+func TestDeleteWsFedRelyingPartyKeepsTheEntraFederation(t *testing.T) {
 	s, _, observations, _ := entraRemovalServer(t)
 	recordObservation(t, s, managedRollbackObservation(t, time.Now().UTC()))
 	rec := doJSON(s.e, http.MethodDelete, "/api/admin/v1/wsfed/relying-parties?wtrealm="+entraRealm, "")
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "urn:idmagic:error:entra_relying_party") {
-		t.Fatalf("status=%d body=%s, want 409 entra_relying_party", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status=%d body=%s, want 204", rec.Code, rec.Body.String())
 	}
 	if rp := entraRelyingParty(t, s); rp == nil || len(rp.Profile.Domains) != 2 {
-		t.Fatalf("Entra RP after the refused delete = %+v, want both domains", rp)
+		t.Fatalf("Entra RP after the delete = %+v, want both domains", rp)
 	}
 	if record, err := observations.Find(context.Background(), tenancydomain.DefaultTenantID, "contoso.com"); err != nil || record == nil {
-		t.Fatalf("observation record after the refused delete = %+v, %v; want kept", record, err)
+		t.Fatalf("observation record after the delete = %+v, %v; want kept", record, err)
 	}
 }
 
@@ -436,9 +435,9 @@ type failingRemovalRPs struct {
 	fail error
 }
 
-func (r *failingRemovalRPs) Update(ctx context.Context, tenantID, realm string, change wsfedports.RelyingPartyChange) error {
-	return r.WsFedRelyingPartyRepository.Update(ctx, tenantID, realm, func(rp *wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
-		outcome, err := change(rp)
+func (r *failingRemovalRPs) UpdateEntra(ctx context.Context, tenantID, applicationID string, change wsfedports.EntraChange) error {
+	return r.WsFedRelyingPartyRepository.UpdateEntra(ctx, tenantID, applicationID, func(rp *wsfeddomain.WsFedRelyingParty, others []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		outcome, err := change(rp, others)
 		if err == nil && outcome != wsfedports.RelyingPartyUnchanged && r.fail != nil {
 			return wsfedports.RelyingPartyUnchanged, r.fail
 		}
@@ -500,7 +499,7 @@ func TestEntraDomainRemovalCanResumeAfterStorageFailure(t *testing.T) {
 			rps.fail, observations.failDelete = nil, nil
 			realms.answer("contoso.com", managedRealm)
 			removed := decodeBody[removalResult](t, doJSON(s.e, http.MethodDelete, contosoDomainPath, ""), http.StatusOK)
-			if !removed.RelyingPartyDeleted || entraRelyingParty(t, s) != nil || removedEvent(t, *s.events) == nil {
+			if rp := entraRelyingParty(t, s); len(removed.RemainingDomains) != 0 || rp == nil || len(rp.Profile.Domains) != 0 || removedEvent(t, *s.events) == nil {
 				t.Fatalf("retry did not complete the removal: %+v", removed)
 			}
 		})
@@ -530,7 +529,7 @@ func TestEntraDomainRemovalPreservesAConfigurationSavedDuringDiscovery(t *testin
 	}
 	removed := decodeBody[removalResult](t, doJSON(s.e, http.MethodDelete, contosoDomainPath, ""), http.StatusOK)
 	rp := entraRelyingParty(t, s)
-	if removed.RelyingPartyDeleted || !slices.Equal(removed.RemainingDomains, []string{"fabrikam.com"}) ||
+	if !slices.Equal(removed.RemainingDomains, []string{"fabrikam.com"}) ||
 		rp == nil || len(rp.Profile.Domains) != 1 || rp.Profile.Domains[0].IssuerURI != fabrikamIssuer {
 		t.Fatalf("removal lost the concurrent configuration: removal=%+v RP=%+v", removed, rp)
 	}

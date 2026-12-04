@@ -53,12 +53,12 @@ func TestEntraIssuanceRefusesAnUnprotectedSourceAnchor(t *testing.T) {
 			*s.events = nil
 			s.actAs(entraAlice.id)
 
-			passive := get(s.e, "/wsfed?wa=wsignin1.0&wtrealm="+entraRealm)
+			passive := get(s.e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+entraRealm)
 			if passive.Code != http.StatusInternalServerError || !hasEvent(*s.events, "WsFedSignInRejected") {
 				t.Fatalf("passive status=%d body=%s, want 500 and WsFedSignInRejected", passive.Code, passive.Body.String())
 			}
 			assertNoPassiveTokenIssued(t, passive, *s.events)
-			active := postWsTrustSOAP(s.e, entraRST(t, "urn:uuid:unprotected-"+name, entraAlice.upn))
+			active := postWsTrustSOAPTo(s.e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:unprotected-"+name, entraAlice.upn))
 			if active.Code != http.StatusInternalServerError || !hasEvent(*s.events, "WsTrustTokenRejected") {
 				t.Fatalf("active status=%d body=%s, want 500 and WsTrustTokenRejected", active.Code, active.Body.String())
 			}
@@ -73,8 +73,8 @@ func TestEntraConfigurationChecksOnlyTheFederatedUsers(t *testing.T) {
 	const contoso = `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`
 	assertNotConfigured := func(t *testing.T, s entraServer) {
 		t.Helper()
-		if list := get(s.e, "/api/admin/v1/wsfed/relying-parties").Body.String(); strings.Contains(list, "entra_profile") {
-			t.Fatalf("refused configuration stored the Entra RP: %s", list)
+		if rp := entraRelyingParty(t, s); rp == nil || len(rp.Profile.Domains) != 0 {
+			t.Fatalf("refused configuration added a domain: %+v", rp)
 		}
 	}
 
@@ -177,14 +177,14 @@ func TestEntraConfigurationReportsUnfederatedSourceUsers(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-WSFEDERATION-001: Entra の定型設定を持つ RP と同じ wtrealm の汎用の RP の登録を 409 と entra_relying_party で拒否し、定型設定を残すこと。
-//verify:operation RegisterWsFedRelyingParty: Entra の RP を上書きする登録への 409 entra_relying_party の Problem Details と、定型設定が残ること
-func TestRegisterWsFedRelyingPartyRefusesToOverwriteTheEntraRelyingParty(t *testing.T) {
+//spec:covers REQ-WSFEDERATION-001: `wtrealm` を `urn:federation:MicrosoftOnline` とする RP の登録を 400 と invalid_request で拒否し、Microsoft 365 のアプリの連携を残すこと。
+//verify:operation RegisterWsFedRelyingParty: Entra の realm の登録への 400 invalid_request の Problem Details と、Entra の連携が残ること
+func TestRegisterWsFedRelyingPartyRefusesTheEntraRealm(t *testing.T) {
 	e, _, _ := newEntraServer(t)
 	rec := doJSON(e, http.MethodPost, "/api/admin/v1/wsfed/relying-parties", `{"wtrealm":"`+entraRealm+`","reply_urls":["https://login.microsoftonline.com/login.srf"],`+
 		`"claim_policy":{"name_id":{"format":"urn:oasis:names:tc:SAML:2.0:nameid-format:persistent","source_attribute":"user_id"}}}`)
-	if p := decodeSourceAnchorProblem(t, rec.Body.Bytes()); rec.Code != http.StatusConflict || p.Type != "urn:idmagic:error:entra_relying_party" {
-		t.Fatalf("status=%d body=%s, want 409 entra_relying_party", rec.Code, rec.Body.String())
+	if p := decodeSourceAnchorProblem(t, rec.Body.Bytes()); rec.Code != http.StatusBadRequest || p.Type != "urn:idmagic:error:invalid_request" {
+		t.Fatalf("status=%d body=%s, want 400 invalid_request", rec.Code, rec.Body.String())
 	}
 	if list := get(e, "/api/admin/v1/wsfed/relying-parties").Body.String(); !strings.Contains(list, `"entra_profile"`) {
 		t.Fatalf("the Entra profile was replaced: %s", list)

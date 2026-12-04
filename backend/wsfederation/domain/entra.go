@@ -4,15 +4,19 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 )
 
-// EntraFederationProfile は、テナントに一つの Entra の RP の定型設定である。Entra はどのドメインの
-// 要求でも同じ realm を送るので、ドメインごとの IssuerUri をこの中に持つ。
+// EntraFederationProfile は、Microsoft 365 の Application ごとの Entra の RP の定型設定である。Entra は
+// どのテナントとドメインの要求でも同じ realm を送るので、RP はアプリのエンドポイントで区別し、ドメイン
+// ごとの IssuerUri をこの中に持つ。一つのアプリは一つの Entra のテナントに対応する。
 type EntraFederationProfile struct {
+	// EntraTenantID は、アプリが対応する Entra のテナントの GUID の小文字である。
+	EntraTenantID         string                  `json:"entra_tenant_id"`
 	Domains               []EntraDomainFederation `json:"domains"`
 	SourceAnchorAttribute string                  `json:"source_anchor_attribute"`
 	ImmutableIDAttribute  string                  `json:"immutable_id_attribute"`
@@ -25,7 +29,8 @@ type EntraFederationProfile struct {
 type EntraDomainFederation struct {
 	Domain    string `json:"domain"`
 	IssuerURI string `json:"issuer_uri"`
-	// EntraTenantID は、ドメインを持つ Entra のテナントの GUID の小文字である。空なら照合でテナントを比べない。
+	// EntraTenantID は、ドメインを持つ Entra のテナントの GUID の小文字であり、プロファイルの値を写す。
+	// 空なら照合でテナントを比べない。移行の前に保存した組だけが空であり得る。
 	EntraTenantID string `json:"entra_tenant_id,omitempty"`
 }
 
@@ -47,6 +52,10 @@ var (
 	// ErrEntraIssuerInUse は、IssuerUri がほかのドメインで使われていることを表す。Entra は同じ
 	// IssuerUri を二つのドメインに設定できない。
 	ErrEntraIssuerInUse = errors.New("entra federation: the IssuerUri is used by another domain")
+	// ErrEntraDomainInUse は、ほかのアプリの連携が同じドメインを持つことを表す。
+	ErrEntraDomainInUse = errors.New("entra federation: the domain is federated by another application")
+	// ErrEntraTenantInUse は、同じ Entra のテナントのアプリが既にあることを表す。
+	ErrEntraTenantInUse = errors.New("entra federation: another Microsoft 365 application uses the Entra tenant")
 	// ErrEntraSourceAnchorChanged は、ほかのドメインを構成している間に sourceAnchor の属性を変える
 	// 要求を表す。変えると、そのドメインの利用者の ImmutableID が変わる。
 	ErrEntraSourceAnchorChanged = errors.New("entra federation: the sourceAnchor attribute differs from the configured domains")
@@ -90,11 +99,47 @@ func (p EntraFederationProfile) WithDomain(domain EntraDomainFederation, sourceA
 		}
 		domains = append(domains, d)
 	}
+	domain.EntraTenantID = p.EntraTenantID
 	domains = append(domains, domain)
 	out := p
 	out.Domains = domains
 	out.SourceAnchorAttribute = sourceAnchorAttribute
 	return out, added, nil
+}
+
+// CheckEntraDomainAvailable は、ほかのアプリの連携が、構成するドメインか IssuerUri を持たないことを
+// 確かめる。Entra は同じ IssuerUri を二つのドメインに設定できず、一つのドメインは一つの IdP にしか
+// フェデレーションできないので、どちらもテナントの中でアプリをまたいで一意にする。
+func CheckEntraDomainAvailable(domain EntraDomainFederation, others []EntraFederationProfile) error {
+	for _, other := range others {
+		for _, d := range other.Domains {
+			if d.Domain == domain.Domain {
+				return ErrEntraDomainInUse
+			}
+			if d.IssuerURI == domain.IssuerURI {
+				return ErrEntraIssuerInUse
+			}
+		}
+	}
+	return nil
+}
+
+// DefaultEntraReplyURL は、Entra が wreply に使う Microsoft Online の URL である。
+const DefaultEntraReplyURL = "https://login.microsoftonline.com/login.srf"
+
+// NewEntraRelyingParty は、Microsoft 365 の Application を登録するときに作る、ドメインのない Entra の
+// RP である。エンドポイントは、最初のドメインを構成するときに要求の発行者から決める。
+func NewEntraRelyingParty(tenantID, applicationID, entraTenantID string, now time.Time) *WsFedRelyingParty {
+	return &WsFedRelyingParty{
+		TenantID: tenantID, Wtrealm: EntraRealm, ApplicationID: applicationID,
+		DisplayName: "Microsoft Entra federation", ReplyURLs: []string{DefaultEntraReplyURL},
+		Audience: EntraRealm, TokenType: TokenTypeSAML11, ClaimPolicy: BuildEntraClaimPolicy(),
+		EntraProfile: &EntraFederationProfile{
+			EntraTenantID: entraTenantID, Domains: []EntraDomainFederation{},
+			SourceAnchorAttribute: DefaultEntraSourceAnchorAttr, ImmutableIDAttribute: EntraImmutableIDAttribute,
+		},
+		CreatedAt: now, UpdatedAt: now,
+	}
 }
 
 // EntraAttributeDefs は、sourceAnchor の属性を公開できるときだけ、合成の ImmutableID の属性を公開

@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [SAML IdP プロファイルを作成](../../../../../modules/saml/pages/admin-saml-idp-profile-create.md) | `/admin/settings/saml-idp-profiles/new` | 名前と共有方式を指定してプロファイルを作る |
 | [SAML IdP プロファイルの詳細](../../../../../modules/saml/pages/admin-saml-idp-profile-detail.md) | `/admin/settings/saml-idp-profiles/$profileId` | 識別子、接続先と利用状態を確認する |
 | [SAML IdP プロファイルを編集](../../../../../modules/saml/pages/admin-saml-idp-profile-edit.md) | `/admin/settings/saml-idp-profiles/$profileId/edit` | プロファイルの名前を変更する |
-| [Microsoft Entra ID 連携](../../../../../modules/ws-federation/pages/admin-entra-federation.md) | `/admin/federation/entra` | Microsoft 365 のサインインに使うドメインを管理する |
-| [Entra ドメインを追加](../../../../../modules/ws-federation/pages/admin-entra-federation-add.md) | `/admin/federation/entra/new` | ドメインの信頼を登録する |
-| [ドメインの詳細](../../../../../modules/ws-federation/pages/admin-entra-federation-domain.md) | `/admin/federation/entra/$domain` | 設定を適用し、確認ファイルを照合してサインインを確認する |
-| [Entra ドメインを編集](../../../../../modules/ws-federation/pages/admin-entra-federation-edit.md) | `/admin/federation/entra/$domain/edit` | ドメインの信頼設定を更新する |
+| [Microsoft 365 を登録](../../../../../modules/ws-federation/pages/admin-microsoft-365-register.md) | `/admin/applications/microsoft-365/new` | Entra のテナントに対応する Microsoft 365 のアプリを登録する |
+| [Entra ドメインを追加](../../../../../modules/ws-federation/pages/admin-entra-federation-add.md) | `/admin/applications/$applicationId/entra/new` | ドメインの信頼を登録する |
+| [ドメインの詳細](../../../../../modules/ws-federation/pages/admin-entra-federation-domain.md) | `/admin/applications/$applicationId/entra/$domain` | 設定を適用し、確認ファイルを照合してサインインを確認する |
+| [Entra ドメインを編集](../../../../../modules/ws-federation/pages/admin-entra-federation-edit.md) | `/admin/applications/$applicationId/entra/$domain/edit` | ドメインの信頼設定を更新する |

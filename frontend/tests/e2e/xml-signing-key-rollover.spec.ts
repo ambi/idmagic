@@ -3,6 +3,7 @@ import {
   clickButtonByText,
   navigateAndLogin,
   openWebView,
+  registerMicrosoft365InPage,
   removeEntraFederationInPage,
   setInputValue,
   uiOrigin,
@@ -33,10 +34,10 @@ async function xmlKeys(view: Bun.WebView): Promise<ListedKey[]> {
 
 // readBackObservation は、Graph の読み戻しが書き出す観測文書を、ドメインの詳細が示す期待値から作る。
 // 実テナントの代わりに、管理者が更新のコマンドを Entra に適用した結果を表す。
-async function readBackObservation(view: Bun.WebView): Promise<string> {
+async function readBackObservation(view: Bun.WebView, applicationID: string): Promise<string> {
   return (await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')
-    const detail = await api.getEntraFederationDomain(${JSON.stringify(domain)})
+    const detail = await api.getEntraFederationDomain(${JSON.stringify(applicationID)}, ${JSON.stringify(domain)})
     const p = detail.powershell
     return JSON.stringify({
       format: 'idmagic.entra-federation-observation.v1',
@@ -71,7 +72,8 @@ test('administrator prepares the shared XML key and activates it after every tru
   try {
     await navigateAndLogin(view, rolloverPath, 'admin-xml-federation-key')
     await clickButtonByText(view, '日本語')
-    originalAttributes = (await view.evaluate(`(async () => {
+    const setup = JSON.parse(
+      (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
       const schema = await api.getTenantUserAttributeSchema()
@@ -84,12 +86,14 @@ test('administrator prepares the shared XML key and activates it after every tru
         key: 'xml_rollover_anchor', type: 'string', multi_valued: false, required: false,
         editable_by_user: false, unique: true, visibility: 'admin_readable', pii: false,
       }])
-      await api.configureEntraFederation(account.csrf_token, {
+      const applicationID = ${registerMicrosoft365InPage(tenantID)}
+      await api.configureEntraFederation(account.csrf_token, applicationID, {
         domain: ${JSON.stringify(domain)}, source_anchor_attribute: 'xml_rollover_anchor',
-        entra_tenant_id: ${JSON.stringify(tenantID)},
       })
-      return JSON.stringify(schema.attributes)
-    })()`)) as string
+      return JSON.stringify({ attributes: schema.attributes, applicationID })
+    })()`)) as string,
+    ) as { attributes: unknown; applicationID: string }
+    originalAttributes = JSON.stringify(setup.attributes)
     const before = (await xmlKeys(view)).find((key) => key.active)
     expect(before).toBeDefined()
 
@@ -108,11 +112,11 @@ test('administrator prepares the shared XML key and activates it after every tru
     expect(await activateDisabled(view)).toBe(true)
 
     // Entra へ更新のコマンドを適用した読み戻しを、ドメインの詳細で取り込んで照合する。
-    const observation = await readBackObservation(view)
+    const observation = await readBackObservation(view, setup.applicationID)
     expect(JSON.parse(observation).federation_configurations[0].next_signing_certificate).not.toBe(
       '',
     )
-    await view.navigate(`${uiOrigin}/admin/federation/entra/${domain}`)
+    await view.navigate(`${uiOrigin}/admin/applications/${setup.applicationID}/entra/${domain}`)
     await waitForPage(view, 'admin-entra-federation-domain')
     await setInputValue(view, '#entra_observation', observation)
     await clickButtonByText(view, '取り込んで照合')

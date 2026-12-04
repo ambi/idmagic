@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	entraDomainsPath   = "/api/admin/v1/wsfed/entra-federation/domains"
+	entraDomainsPath   = entraDomainsAPI
 	contosoDomainPath  = entraDomainsPath + "/contoso.com"
 	contosoObservePath = contosoDomainPath + "/observations"
 	contosoTenantID    = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
@@ -38,10 +38,10 @@ type observedConfig map[string]string
 func appliedContosoConfig(signingDER []byte) observedConfig {
 	return observedConfig{
 		"issuer_uri":                        contosoIssuer,
-		"passive_sign_in_uri":               "https://idp.example/realms/default/wsfed",
-		"active_sign_in_uri":                "https://idp.example/realms/default/trust/usernamemixed",
-		"metadata_exchange_uri":             "https://idp.example/realms/default/trust/mex",
-		"sign_out_uri":                      "https://idp.example/realms/default/wsfed?wa=wsignout1.0",
+		"passive_sign_in_uri":               "https://idp.example/realms/default" + entraPassivePath,
+		"active_sign_in_uri":                "https://idp.example/realms/default" + entraPassivePath + "/trust/usernamemixed",
+		"metadata_exchange_uri":             "https://idp.example/realms/default" + entraPassivePath + "/trust/mex",
+		"sign_out_uri":                      "https://idp.example/realms/default" + entraPassivePath + "?wa=wsignout1.0",
 		"signing_certificate":               base64.StdEncoding.EncodeToString(signingDER),
 		"next_signing_certificate":          "",
 		"preferred_authentication_protocol": "wsFed",
@@ -211,7 +211,7 @@ func newEntraVerificationServerWith(t *testing.T, configure func(*httpadapter.De
 //verify:operation RecordEntraFederationObservation: 観測文書の取り込みが、比べた状態と差分を返すこと。
 func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	s, keys := newEntraVerificationServer(t)
-	configure := `{"domain":"contoso.com","source_anchor_attribute":"object_guid","entra_tenant_id":"` + strings.ToUpper(contosoTenantID) + `"}`
+	configure := `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`
 	if rec := configureEntra(s.e, configure); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -320,31 +320,11 @@ func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	}
 
 	// 構成を変えると、前の観測は今の期待値と比べたものではない。
-	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid","entra_tenant_id":"`+contosoTenantID+`","issuer_uri":"urn:contoso:new"}`); rec.Code != http.StatusOK {
+	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid","issuer_uri":"urn:contoso:new"}`); rec.Code != http.StatusOK {
 		t.Fatalf("reconfigure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := listedStatus(t, s, "contoso.com"); got != "stale" {
 		t.Fatalf("status after reconfiguration = %q, want stale", got)
-	}
-}
-
-// テナント ID を持たないドメインは、観測したテナントを記録するだけで比べない。
-//
-//spec:covers REQ-WSFEDERATION-001: テナント ID を持たない組では観測したテナントを比べずに記録すること。
-func TestEntraVerificationWithoutTenantRecordsTheObservedTenant(t *testing.T) {
-	s, keys := newEntraVerificationServer(t)
-	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`); rec.Code != http.StatusCreated {
-		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	detail := decodeBody[entraDomainDetail](t, get(s.e, contosoDomainPath), http.StatusOK)
-	if strings.Contains(detail.Procedure["connect"], "-TenantId") || detail.Domain.EntraTenantID != "" {
-		t.Fatalf("connect without a tenant = %s", detail.Procedure["connect"])
-	}
-	recorded := decodeBody[struct {
-		Verification entraVerificationBody `json:"verification"`
-	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", time.Now().UTC(), appliedContosoConfig(keys.current))), http.StatusOK)
-	if recorded.Verification.Status != "matched" || recorded.Verification.ObservedEntraTenantID != contosoTenantID {
-		t.Fatalf("verification = %+v", recorded.Verification)
 	}
 }
 
@@ -353,7 +333,7 @@ func TestEntraVerificationWithoutTenantRecordsTheObservedTenant(t *testing.T) {
 //spec:covers REQ-WSFEDERATION-001: 形式の不正、別のドメイン、上限、未来の取得時刻の 400、古い取得時刻の 409、未構成のドメインの 404、GUID でないテナント ID の 400、管理者でない利用者の 403 が観測記録と RP を変えないこと。
 func TestEntraObservationRefusalsKeepTheRecord(t *testing.T) {
 	s, keys := newEntraVerificationServer(t)
-	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid","entra_tenant_id":"`+contosoTenantID+`"}`); rec.Code != http.StatusCreated {
+	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	applied := appliedContosoConfig(keys.current)
@@ -399,10 +379,6 @@ func TestEntraObservationRefusalsKeepTheRecord(t *testing.T) {
 
 	problemOf(t, get(s.e, entraDomainsPath+"/fabrikam.com"), http.StatusNotFound, "not_found")
 	problemOf(t, doJSON(s.e, http.MethodPost, entraDomainsPath+"/fabrikam.com/observations", observationDocument(t, contosoTenantID, "fabrikam.com", now, applied)), http.StatusNotFound, "not_found")
-	problemOf(t, configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid","entra_tenant_id":"contoso"}`), http.StatusBadRequest, "invalid_request")
-	if got := decodeBody[entraDomainDetail](t, get(s.e, contosoDomainPath), http.StatusOK).Domain.EntraTenantID; got != contosoTenantID {
-		t.Fatalf("refused tenant ID replaced the saved one: %q", got)
-	}
 
 	s.actAs(entraAlice.id)
 	problemOf(t, get(s.e, contosoDomainPath), http.StatusForbidden, "access_denied")

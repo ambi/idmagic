@@ -1,6 +1,7 @@
 package handlers_http
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,18 +14,16 @@ import (
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
+	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 
 	"github.com/labstack/echo/v5"
 )
-
-const defaultEntraReplyURL = "https://login.microsoftonline.com/login.srf"
 
 type configureEntraRequest struct {
 	Domain                string `json:"domain"`
 	IssuerURI             string `json:"issuer_uri"`
 	SourceAnchorAttribute string `json:"source_anchor_attribute"`
 	ReplyURL              string `json:"reply_url"`
-	EntraTenantID         string `json:"entra_tenant_id"`
 }
 
 func (r configureEntraRequest) validate() error {
@@ -43,9 +42,6 @@ func (r configureEntraRequest) validate() error {
 			return errBadRequest("reply_url must be an absolute URL")
 		}
 	}
-	if _, err := wsfeddomain.NormalizeEntraTenantID(r.EntraTenantID); err != nil {
-		return errBadRequest("entra_tenant_id must be a GUID")
-	}
 	return nil
 }
 
@@ -63,66 +59,17 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
+	applicationID := c.Param("application_id")
 	sourceAttr := strings.TrimSpace(req.SourceAnchorAttribute)
-
-	passive := support.TenantURL(c, "/wsfed", d.Issuer)
-	active := support.TenantURL(c, "/trust/usernamemixed", d.Issuer)
-	mex := support.TenantURL(c, "/trust/mex", d.Issuer)
+	endpoints := entraEndpoints(c, d.Issuer, applicationID)
 	domain := strings.ToLower(strings.TrimSpace(req.Domain))
 	issuerURI := strings.TrimSpace(req.IssuerURI)
 	if issuerURI == "" {
 		issuerURI = "urn:idmagic:entra:" + domain
 	}
-	entraTenantID, _ := wsfeddomain.NormalizeEntraTenantID(req.EntraTenantID)
 	replyURL := strings.TrimSpace(req.ReplyURL)
 	if replyURL == "" {
-		replyURL = defaultEntraReplyURL
-	}
-
-	now := time.Now().UTC()
-	existing, err := d.WsFedRPRepo.FindByWtrealm(ctx, tenantID, wsfeddomain.EntraRealm)
-	if err != nil {
-		return err
-	}
-	domainPair := wsfeddomain.EntraDomainFederation{Domain: domain, IssuerURI: issuerURI, EntraTenantID: entraTenantID}
-	var configured wsfeddomain.EntraFederationProfile
-	if existing != nil && existing.EntraProfile != nil {
-		configured = *existing.EntraProfile
-	}
-	profile, added, err := configured.WithDomain(domainPair, sourceAttr)
-	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
-	}
-	if handled, err := d.refuseUnusableSourceAnchors(c, profile); handled {
-		return err
-	}
-	unfederated, err := d.unfederatedSourceUsers(c, profile)
-	if err != nil {
-		return err
-	}
-	profile.ImmutableIDAttribute = wsfeddomain.EntraImmutableIDAttribute
-	profile.PassiveLogOnURI = passive
-	profile.ActiveLogOnURI = active
-	profile.MetadataExchangeURI = mex
-	rp := &wsfeddomain.WsFedRelyingParty{
-		TenantID:     tenantID,
-		Wtrealm:      wsfeddomain.EntraRealm,
-		DisplayName:  "Microsoft Entra federation",
-		ReplyURLs:    []string{replyURL},
-		Audience:     wsfeddomain.EntraRealm,
-		TokenType:    wsfeddomain.TokenTypeSAML11,
-		ClaimPolicy:  wsfeddomain.BuildEntraClaimPolicy(),
-		EntraProfile: &profile,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
-	if existing != nil {
-		rp.ApplicationID = existing.ApplicationID
-		rp.CreatedAt = existing.CreatedAt
-	}
-	status := http.StatusOK
-	if added {
-		status = http.StatusCreated
+		replyURL = wsfeddomain.DefaultEntraReplyURL
 	}
 	if d.FederationSigner == nil {
 		return fmt.Errorf("federation signing certificate unavailable")
@@ -138,22 +85,84 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	settings := wsfeddomain.ExpectedEntraSettings(profile, domainPair, signer.Certificate(), preparedCertificate).GraphParameters()
-	// 新しく加えたドメインに、RP を削除する前の観測を一致として示さない。RP の保存より先に消すので、
-	// 保存に失敗しても未確認へ倒れる。
-	if added {
-		if err := d.EntraObservations.Delete(ctx, tenantID, domain); err != nil {
-			return err
+
+	now := time.Now().UTC()
+	var (
+		saved       *wsfeddomain.WsFedRelyingParty
+		domainPair  wsfeddomain.EntraDomainFederation
+		added       bool
+		unfederated unfederatedSourceUsersBody
+	)
+	err = d.WsFedRPRepo.UpdateEntra(ctx, tenantID, applicationID, func(rp *wsfeddomain.WsFedRelyingParty, others []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		if rp == nil || rp.EntraProfile == nil {
+			return wsfedports.RelyingPartyUnchanged, errEntraApplicationNotFound
 		}
-	}
-	if err := d.relyingParties().SaveEntra(ctx, rp); err != nil {
+		pair := wsfeddomain.EntraDomainFederation{Domain: domain, IssuerURI: issuerURI}
+		otherProfiles := make([]wsfeddomain.EntraFederationProfile, 0, len(others))
+		for _, other := range others {
+			otherProfiles = append(otherProfiles, *other.EntraProfile)
+		}
+		if err := wsfeddomain.CheckEntraDomainAvailable(pair, otherProfiles); err != nil {
+			return wsfedports.RelyingPartyUnchanged, err
+		}
+		profile, isNew, err := rp.EntraProfile.WithDomain(pair, sourceAttr)
+		if err != nil {
+			return wsfedports.RelyingPartyUnchanged, err
+		}
+		if err := d.checkSourceAnchors(ctx, tenantID, profile); err != nil {
+			return wsfedports.RelyingPartyUnchanged, err
+		}
+		if unfederated, err = d.unfederatedSourceUsers(ctx, tenantID, profile); err != nil {
+			return wsfedports.RelyingPartyUnchanged, err
+		}
+		profile.ImmutableIDAttribute = wsfeddomain.EntraImmutableIDAttribute
+		profile.PassiveLogOnURI = endpoints.passive
+		profile.ActiveLogOnURI = endpoints.active
+		profile.MetadataExchangeURI = endpoints.mex
+		rp.EntraProfile = &profile
+		rp.ReplyURLs = []string{replyURL}
+		rp.ClaimPolicy = wsfeddomain.BuildEntraClaimPolicy()
+		rp.UpdatedAt = now
+		if err := rp.Validate(); err != nil {
+			return wsfedports.RelyingPartyUnchanged, err
+		}
+		// 新しく加えたドメインに、以前に構成したときの観測を一致として示さない。保存より先に消すので、
+		// 保存に失敗しても未確認へ倒れる。
+		if isNew {
+			if err := d.EntraObservations.Delete(ctx, tenantID, domain); err != nil {
+				return wsfedports.RelyingPartyUnchanged, err
+			}
+		}
+		for _, configured := range profile.Domains {
+			if configured.Domain == domain {
+				domainPair = configured
+			}
+		}
+		saved, added = rp, isNew
+		return wsfedports.RelyingPartySaved, nil
+	})
+	var refusal *sourceAnchorRefusal
+	switch {
+	case errors.As(err, &refusal):
+		return refusal.write(c)
+	case errors.Is(err, errEntraApplicationNotFound):
+		return writeEntraApplicationNotFound(c)
+	case errors.Is(err, wsfeddomain.ErrEntraDomainInUse), errors.Is(err, wsfeddomain.ErrEntraIssuerInUse),
+		errors.Is(err, wsfeddomain.ErrEntraSourceAnchorChanged):
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+	case err != nil:
 		return err
 	}
 	d.emit(&wsfeddomain.EntraFederationConfigured{At: now, TenantID: tenantID, Domain: domain, IssuerURI: issuerURI})
 
+	settings := wsfeddomain.ExpectedEntraSettings(*saved.EntraProfile, domainPair, signer.Certificate(), preparedCertificate).GraphParameters()
+	status := http.StatusOK
+	if added {
+		status = http.StatusCreated
+	}
 	body := map[string]any{
-		"profile":           rp.EntraProfile,
-		"relying_party":     rp,
+		"profile":           saved.EntraProfile,
+		"relying_party":     saved,
 		"powershell":        settings,
 		"commands":          entraPowerShellCommands(domain, settings),
 		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},
@@ -164,6 +173,26 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 	return support.NoStoreJSON(c, status, body)
 }
 
+// errEntraApplicationNotFound は、経路のアプリが Microsoft 365 の Application でないことを表す。
+var errEntraApplicationNotFound = errors.New("entra federation: the application is not a Microsoft 365 application")
+
+func writeEntraApplicationNotFound(c *echo.Context) error {
+	return support.WriteProblem(c, http.StatusNotFound, "not_found", "The application is not a Microsoft 365 application.")
+}
+
+// entraEndpointSet は、Microsoft 365 の Application ごとの受動、能動、MEX のエンドポイントである。
+type entraEndpointSet struct{ passive, active, mex string }
+
+// entraEndpoints は、Entra はどのテナントでも同じ realm を送るので、アプリの ID を経路に含むエンドポイントを返す。
+func entraEndpoints(c *echo.Context, issuer, applicationID string) entraEndpointSet {
+	base := "/wsfed/entra/" + url.PathEscape(applicationID)
+	return entraEndpointSet{
+		passive: support.TenantURL(c, base, issuer),
+		active:  support.TenantURL(c, base+"/trust/usernamemixed", issuer),
+		mex:     support.TenantURL(c, base+"/trust/mex", issuer),
+	}
+}
+
 // unfederatedSourceUsersBody は、UPN がフェデレーションしない取り込み元の User の件数と先頭のユーザー名である。
 type unfederatedSourceUsersBody struct {
 	UserCount       int      `json:"user_count"`
@@ -172,12 +201,10 @@ type unfederatedSourceUsersBody struct {
 
 // unfederatedSourceUsers は、取り込み元の管理下の User のうち、構成した後の profile で UPN がどの
 // ドメインにも属さない User を数える。取り込み元が配線されていなければ 0 件を返す。
-func (d Deps) unfederatedSourceUsers(c *echo.Context, profile wsfeddomain.EntraFederationProfile) (unfederatedSourceUsersBody, error) {
+func (d Deps) unfederatedSourceUsers(ctx context.Context, tenantID string, profile wsfeddomain.EntraFederationProfile) (unfederatedSourceUsersBody, error) {
 	if d.SourceOwnership == nil {
 		return unfederatedSourceUsersBody{}, nil
 	}
-	ctx := c.Request().Context()
-	tenantID := support.RequestTenantID(c)
 	users, err := d.UserRepo.FindAll(ctx, tenantID)
 	if err != nil {
 		return unfederatedSourceUsersBody{}, err
@@ -207,36 +234,50 @@ type sourceAnchorValueProblem struct {
 	SampleUsernames []string `json:"sample_usernames"`
 }
 
-// refuseUnusableSourceAnchors は、構成した後の profile の sourceAnchor の属性の定義と、UPN が
-// フェデレーションするドメインの利用者の値を確かめ、使えなければ 422 を書いて handled を返す。
-func (d Deps) refuseUnusableSourceAnchors(c *echo.Context, profile wsfeddomain.EntraFederationProfile) (bool, error) {
-	ctx := c.Request().Context()
-	tenantID := support.RequestTenantID(c)
+// sourceAnchorRefusal は、sourceAnchor が ImmutableID に使えないことを表す 422 の拒否である。構成は
+// 行を固定した更新の中で確かめるので、応答は更新を終えた後に書く。
+type sourceAnchorRefusal struct {
+	code, detail string
+	values       *wsfeddomain.SourceAnchorValueProblem
+}
+
+func (r *sourceAnchorRefusal) Error() string { return r.code }
+
+func (r *sourceAnchorRefusal) write(c *echo.Context) error {
+	if r.values == nil {
+		return support.WriteProblem(c, http.StatusUnprocessableEntity, r.code, r.detail)
+	}
+	return support.WriteProblemBody(c, http.StatusUnprocessableEntity, sourceAnchorValueProblem{
+		Problem:         support.NewProblem(c, http.StatusUnprocessableEntity, r.code, r.detail),
+		UserCount:       r.values.UserCount,
+		SampleUsernames: r.values.SampleUsernames,
+	})
+}
+
+// checkSourceAnchors は、構成した後の profile の sourceAnchor の属性の定義と、UPN がフェデレーション
+// するドメインの利用者の値を確かめ、使えなければ sourceAnchorRefusal を返す。
+func (d Deps) checkSourceAnchors(ctx context.Context, tenantID string, profile wsfeddomain.EntraFederationProfile) error {
 	defs, err := claimports.ResolveTenantAttributeDefs(ctx, tenantID, d.AttrSchemaRepo)
 	if err != nil {
-		return true, err
+		return err
 	}
 	switch err := wsfeddomain.CheckEntraSourceAnchorAttribute(defs, &profile); {
 	case errors.Is(err, wsfeddomain.ErrSourceAnchorNotUnique):
-		return true, support.WriteProblem(c, http.StatusUnprocessableEntity, "source_anchor_not_unique", "The sourceAnchor attribute must be unique in the attribute schema.")
+		return &sourceAnchorRefusal{code: "source_anchor_not_unique", detail: "The sourceAnchor attribute must be unique in the attribute schema."}
 	case errors.Is(err, wsfeddomain.ErrSourceAnchorEditable):
-		return true, support.WriteProblem(c, http.StatusUnprocessableEntity, "source_anchor_editable", "The sourceAnchor attribute must not be editable by the user.")
+		return &sourceAnchorRefusal{code: "source_anchor_editable", detail: "The sourceAnchor attribute must not be editable by the user."}
 	}
 	users, err := d.UserRepo.FindAll(ctx, tenantID)
 	if err != nil {
-		return true, err
+		return err
 	}
 	problem := wsfeddomain.CheckEntraSourceAnchorValues(profile, users)
 	if problem == nil {
-		return false, nil
+		return nil
 	}
-	code, detail := "source_anchor_invalid", "Some federated users have a sourceAnchor value that cannot be an ImmutableID."
+	refusal := &sourceAnchorRefusal{code: "source_anchor_invalid", detail: "Some federated users have a sourceAnchor value that cannot be an ImmutableID.", values: problem}
 	if errors.Is(problem.Err, wsfeddomain.ErrSourceAnchorMissing) {
-		code, detail = "source_anchor_missing", "Some federated users have no sourceAnchor value."
+		refusal.code, refusal.detail = "source_anchor_missing", "Some federated users have no sourceAnchor value."
 	}
-	return true, support.WriteProblemBody(c, http.StatusUnprocessableEntity, sourceAnchorValueProblem{
-		Problem:         support.NewProblem(c, http.StatusUnprocessableEntity, code, detail),
-		UserCount:       problem.UserCount,
-		SampleUsernames: problem.SampleUsernames,
-	})
+	return refusal
 }

@@ -45,7 +45,7 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - 別のテナントの主体か存在しない主体の割り当てを要求された場合、Application は、400 と `invalid_request` で拒否し、割り当てを作らない。
 - 存在しないか別のテナントのアプリケーションを指定された場合、Application は、存在しない ID と同じ 404 と `application_not_found` で拒否し、名前もプロトコル設定も返さない。
 - 不正なアプリケーションの作成または更新を要求された場合、Application は、400 と `invalid_request` で拒否し、Application を変えない。
-- **判断**：汎用の作成で既存の RP や SP を引き取ると、登録済みの設定を作成の入力で置き換えるため拒否する。Entra ID の定型 RP だけは、REQ-APPLICATION-019 の専用操作で既存の設定を保ったまま関連付ける。
+- **判断**：汎用の作成で既存の RP や SP を引き取ると、登録済みの設定を作成の入力で置き換えるため拒否する。Microsoft 365 のアプリは、REQ-APPLICATION-019 の専用操作でアプリと Entra ID の連携を同時に作る。
 - **例**：EX-APPLICATION-007-01、EX-APPLICATION-007-02、EX-APPLICATION-007-03
 
 #### REQ-APPLICATION-013 admin ロールを持たない利用者は Application を操作できない
@@ -55,16 +55,20 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 
 ### 管理者による Microsoft 365 のアプリケーションの登録
 
-#### REQ-APPLICATION-019 Microsoft 365 の登録はアプリ、Entra ID の信頼との関連付け、初期割り当てを同時に公開する
+#### REQ-APPLICATION-019 Microsoft 365 の登録はアプリ、Entra ID の連携、初期割り当てを同時に公開する
 
-- 管理者が確認したドメインと一つ以上の割り当てを指定したとき、Application は、既存の Entra ID の RP に Microsoft 365 の Application を一つ関連付け、Application と最初の割り当てを同じ確定で公開する。
-- RP を関連付けている間、Application は、既存の割り当て、サインインポリシー、アイコン管理、ポータルの表示規則を Microsoft 365 に適用する。
+- 管理者が Entra のテナント ID と一つ以上の割り当てを指定して登録したとき、Application は、Microsoft 365 の Application、そのアプリのドメインのない Entra ID の連携、最初の割り当てを同じ確定で作り、201 とアプリの ID を返す。
+- 管理者が登録したとき、Application は、Entra のテナント ID を小文字で保存する。
+- Microsoft 365 の Application がある間、Application は、既存の割り当て、サインインポリシー、アイコン管理、ポータルの表示規則を Microsoft 365 に適用する。
 - 個別ポリシーがない間、Application は、テナントのデフォルトを使う。
-- 確認したドメインが現在の RP と異なる場合、Application は、作成を拒否する。
-- 同じ RP に関連付け済みの場合、Application は、既存の Application の ID を返す。
-- Entra ID の RP が存在しないか、割り当てる主体の所属テナント、種別、存在を確かめられない場合、Application は、登録を拒否する。
-- 作成または関連付けが失敗した場合、Application は、割り当て、アプリ、既存の Entra ID の信頼と照合記録を変えない。
-- Entra ID の RP が関連付いている場合、Application は、汎用の Application 削除およびアプリからのプロトコル設定の変更を拒否する。
+- 連携したドメインのない Microsoft 365 の Application を削除したとき、Application は、REQ-APPLICATION-018 の関連状態とともに、Entra ID の連携を同じ確定で削除する。
+- 同じテナントに同じ Entra のテナント ID の Microsoft 365 の Application がある場合、Application は、409 と `entra_tenant_in_use` で登録を拒否する。
+- Entra のテナント ID が GUID でない場合、Application は、400 と `invalid_request` で登録を拒否する。
+- 割り当てる主体の所属テナント、種別、存在を確かめられない場合、Application は、登録を拒否する。
+- 作成が失敗した場合、Application は、アプリ、連携、割り当て、使用量を変えない。
+- 連携したドメインがある間、管理者が Microsoft 365 の Application を削除した場合、Application は、409 と `entra_relying_party` で拒否し、アプリ、連携、割り当てを変えない。
+- 管理者が Microsoft 365 の Application のプロトコル設定をアプリから変更した場合、Application は、409 と `entra_relying_party` で拒否する。
+- **判断**：Entra はどのテナントの要求でも同じ realm を送るので、アプリはエンドポイントで区別する。一つの Entra のテナントのドメインは一つのアプリにまとめ、同じテナントに二つのアプリを作らせない。
 
 ### 管理者によるアプリケーションの削除
 

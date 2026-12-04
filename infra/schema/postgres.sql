@@ -1296,11 +1296,17 @@ CREATE TABLE wsfed_relying_parties (
     token_type TEXT NOT NULL DEFAULT '',
     claim_policy JSONB NOT NULL,
     entra_profile JSONB,
+    -- Entra はどのテナントでも同じ wtrealm を送るので、Entra の連携はアプリで区別する。通常の RP では空文字である。
+    entra_application_key TEXT NOT NULL GENERATED ALWAYS AS (
+        CASE WHEN entra_profile IS NULL THEN '' ELSE COALESCE(application_id::text, '') END
+    ) STORED,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (tenant_id, wtrealm),
+    PRIMARY KEY (tenant_id, wtrealm, entra_application_key),
     CONSTRAINT wsfed_relying_parties_wtrealm_length
         CHECK (char_length(wtrealm) <= 2048 AND octet_length(wtrealm) <= 2048),
+    CONSTRAINT wsfed_relying_parties_entra_application_check
+        CHECK (entra_profile IS NULL OR application_id IS NOT NULL),
     CONSTRAINT wsfed_relying_parties_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT wsfed_relying_parties_application_fkey
@@ -1310,6 +1316,9 @@ CREATE TABLE wsfed_relying_parties (
 
 CREATE INDEX wsfed_relying_parties_application_id_idx
     ON wsfed_relying_parties (application_id) WHERE application_id IS NOT NULL;
+
+CREATE UNIQUE INDEX wsfed_relying_parties_entra_tenant_key
+    ON wsfed_relying_parties (tenant_id, (entra_profile ->> 'entra_tenant_id')) WHERE entra_profile IS NOT NULL;
 
 CREATE TABLE wsfed_entra_federation_observations (
     tenant_id UUID NOT NULL,

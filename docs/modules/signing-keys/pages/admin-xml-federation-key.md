@@ -31,7 +31,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | prepare | ready | 次の鍵を準備 | 常時 | IdMagic.SigningKeys.Operations.RotateTenantSigningKey | 準備した鍵と信頼先を再取得する | [XML フェデレーションの署名鍵](admin-xml-federation-key.md) / prepared | 対象の識別子と操作の入力値 |
 | activate | prepared | 切り替えを確認 | 全信頼先の更新確認があり再取得した内容が一致 | IdMagic.SigningKeys.Operations.RotateTenantSigningKey | 準備した鍵を署名に使い、表示を再取得する | [XML フェデレーションの署名鍵](admin-xml-federation-key.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | prepared | 準備の取消を確認 | 常時 | IdMagic.SigningKeys.Operations.DisableTenantKey | 準備した鍵を無効にして再取得する | [XML フェデレーションの署名鍵](admin-xml-federation-key.md) / ready | 対象の識別子と操作の入力値 |
-| entra | ready | Entra の設定 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID 連携](../../ws-federation/pages/admin-entra-federation.md) / ready | なし |
+| entra | ready | Microsoft 365 のアプリ | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | アプリ |
 | domain | ready | 信頼先のドメインを開く | 常時 | UI 内の操作 | 移動先を表示する | [ドメインの詳細](../../ws-federation/pages/admin-entra-federation-domain.md) / ready | ドメイン |
 | back | ready | 署名鍵へ戻る | 常時 | UI 内の操作 | 移動先を表示する | [署名鍵](admin-keys.md) / ready | なし |
 

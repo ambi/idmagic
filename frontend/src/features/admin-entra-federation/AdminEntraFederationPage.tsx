@@ -1,19 +1,11 @@
-import {
-  IconArrowLeft,
-  IconDownload,
-  IconKey,
-  IconPlus,
-  IconServerBolt,
-  IconWorldShare,
-} from '@tabler/icons-react'
+import { IconArrowLeft, IconKey, IconPlus, IconWorldShare } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import {
   AuthenticationAPIError,
   configureEntraFederation,
-  type EntraFederationDomainSummary,
+  type EntraFederationDomains,
   listEntraFederationDomains,
-  listWsFedRelyingParties,
-  tenantURL,
+  registerMicrosoft365Application,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
@@ -34,11 +26,9 @@ import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
-import type {
-  AdminIntegrationEndpointCatalog,
-  EntraDomainFederation,
-  WsFedRelyingParty,
-} from '../../types'
+import type { AdminGroup, AdminUser, EntraDomainFederation, SignInRule } from '../../types'
+import { adminApplicationsDictionary } from '../admin-applications/AdminApplicationsPage.i18n'
+import { newURL, summarizeSignInRule } from '../admin-applications/AdminApplicationsShared'
 import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,
@@ -46,81 +36,53 @@ import {
 import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
 import {
-  ENTRA_ADD_PATH,
-  ENTRA_LIST_PATH,
+  entraDomainAddURL,
   entraDomainURL,
+  microsoft365ApplicationURL,
   returnToEntraDomain,
-  takeEntraListNotice,
+  takeMicrosoft365ApplicationNotice,
 } from './entraNavigation'
 import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
 
-// Entra domain federation は検証済みドメイン単位の操作。個別アプリの設定ではなく、テナント配下の
-// ドメインをまとめて外部 IdP へ向ける設定なので、Application 編集とは別のテナント設定画面で扱う。
-//
-// 一覧はドメインごとの反映の確認の状態を示し、詳細（読み取り専用）、追加、編集を別の画面に分ける。
+// Entra のドメインフェデレーションは Microsoft 365 のアプリが所有する。Entra はどのテナントからも同じ
+// realm で要求するので、Entra のテナントごとにアプリを一つ登録し、ドメインはそのアプリの下で追加する。
 // 保存しただけのドメインを反映済みとして見せないため、状態は管理者が取り込んだ照合の結果だけから示す。
-function endpointLinks(
-  t: AdminEntraFederationDictionary,
-  endpoints: AdminIntegrationEndpointCatalog['ws_federation'],
-) {
-  return [
-    {
-      label: t.federationMetadataLabel,
-      href: endpoints.metadata_url,
-      value: endpoints.metadata_url,
-      icon: IconDownload,
-    },
-    {
-      label: t.wsTrustMexLabel,
-      href: endpoints.metadata_exchange_url,
-      value: endpoints.metadata_exchange_url,
-      icon: IconServerBolt,
-    },
-    {
-      label: t.wsTrustUsernamemixedLabel,
-      href: endpoints.active_logon_url,
-      value: endpoints.active_logon_url,
-      icon: IconServerBolt,
-    },
-  ]
-}
 
-export function AdminEntraFederationPage({
-  actorUsername,
-  relyingParties,
-  domains,
-  integrationEndpoints,
+// Microsoft365Federation は、Microsoft 365 のアプリの詳細に置く連携の節である。Entra のテナント ID と、
+// 連携したドメインごとの確認の状態を示し、ドメインの追加と詳細、署名鍵の管理へ移る。
+export function Microsoft365Federation({
+  applicationID,
+  federation,
 }: {
-  actorUsername?: string
-  relyingParties: WsFedRelyingParty[]
-  domains: EntraFederationDomainSummary[]
-  integrationEndpoints: AdminIntegrationEndpointCatalog
+  applicationID: string
+  federation: EntraFederationDomains
 }) {
-  const [items, setItems] = useState(relyingParties.filter((rp) => rp.entra_profile))
-  const [summaries, setSummaries] = useState(domains)
-  // 解除はドメインの詳細で切り戻しを確かめてから行う。一覧は RP 全体を消す操作を持たない。
-  const [notice, setNotice] = useState(takeEntraListNotice)
   const t = useDictionary(adminEntraFederationDictionary)
+  const [current, setCurrent] = useState(federation)
+  const [notice, setNotice] = useState(() => takeMicrosoft365ApplicationNotice(applicationID))
+  const [error, setError] = useState('')
+
+  async function refresh() {
+    setError('')
+    try {
+      setCurrent(await listEntraFederationDomains(applicationID))
+    } catch {
+      setError(t.refreshFailedError)
+    }
+  }
 
   return (
-    <AdminShell
-      active="entra-federation"
-      actorUsername={actorUsername}
-      title={t.pageTitle}
-      description={t.pageDescription}
-      list={{
-        displayed: items.reduce((count, rp) => count + (rp.entra_profile?.domains.length ?? 0), 0),
-        onRefresh: async () => {
-          const [rps, refreshed] = await Promise.all([
-            listWsFedRelyingParties(),
-            listEntraFederationDomains(),
-          ])
-          setItems(rps.filter((rp) => rp.entra_profile))
-          setSummaries(refreshed)
-        },
-      }}
-      actions={
+    <Card className="grid gap-3 p-4" data-testid="microsoft-365-federation">
+      <Toast message={notice} onDismiss={() => setNotice('')} />
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-950">{t.microsoft365Heading}</h2>
+          <p className="text-xs text-slate-600">{t.microsoft365Description}</p>
+        </div>
         <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => void refresh()}>
+            {t.refresh}
+          </Button>
           <Button
             variant="outline"
             nativeButton={false}
@@ -129,96 +91,47 @@ export function AdminEntraFederationPage({
             <IconKey size={16} aria-hidden="true" />
             {t.rolloverSigningKey}
           </Button>
-          <Button nativeButton={false} render={<a href={tenantURL(ENTRA_ADD_PATH)} />}>
+          <Button nativeButton={false} render={<a href={entraDomainAddURL(applicationID)} />}>
             <IconPlus size={16} aria-hidden="true" />
             {t.addDomainFederation}
           </Button>
         </div>
-      }
-    >
-      <Toast message={notice} onDismiss={() => setNotice('')} />
-
-      <EntraFederationList items={items} summaries={summaries} />
-      <details className="rounded-md border border-slate-200 p-3">
-        <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {endpointLinks(t, integrationEndpoints.ws_federation).map(
-            ({ label, href, value, icon: Icon }) => (
+      </div>
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      <dl className="grid gap-1 text-xs">
+        <dt className="font-semibold text-slate-800">{t.entraTenantIdLabel}</dt>
+        <dd className="font-mono text-slate-600">{current.entra_tenant_id}</dd>
+      </dl>
+      {current.domains.length === 0 ? (
+        <p className="text-sm text-slate-500">{t.noFederationsNotice}</p>
+      ) : (
+        <ul className="grid gap-1.5">
+          {current.domains.map((federated) => (
+            <li
+              key={federated.domain}
+              className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs"
+              data-domain={federated.domain}
+            >
+              <IconWorldShare size={16} className="shrink-0 text-blue-600" aria-hidden="true" />
               <a
-                key={value}
-                className="flex min-w-0 items-start gap-2 rounded-md border border-slate-200 bg-white p-2.5 text-xs text-slate-600 hover:border-blue-300 hover:text-accent-foreground"
-                href={href}
+                className="font-semibold text-accent-foreground hover:underline"
+                href={entraDomainURL(applicationID, federated.domain)}
+                aria-label={t.viewDomainDetail.replace('{domain}', federated.domain)}
               >
-                <Icon size={16} className="mt-0.5 shrink-0 text-blue-600" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block font-semibold text-slate-800">{label}</span>
-                  <span className="block truncate font-mono">{value}</span>
-                </span>
+                {federated.domain}
               </a>
-            ),
-          )}
-        </div>
-      </details>
-    </AdminShell>
+              <EntraVerificationStatusBadge status={federated.verification.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
-
-export function EntraFederationList({
-  items,
-  summaries,
-}: {
-  items: WsFedRelyingParty[]
-  summaries: EntraFederationDomainSummary[]
-}) {
-  const t = useDictionary(adminEntraFederationDictionary)
-  if (items.length === 0) {
-    return <Card className="p-8 text-center text-sm text-slate-500">{t.noFederationsNotice}</Card>
-  }
-  const statusOf = (domain: string) =>
-    summaries.find((summary) => summary.domain === domain)?.verification.status ?? 'unverified'
-  return (
-    <div className="flex flex-col gap-3">
-      {items.map((relyingParty) => (
-        <Card key={relyingParty.wtrealm} className="flex items-start gap-3 p-4">
-          <div className="flex min-w-0 items-start gap-2">
-            <IconWorldShare
-              size={16}
-              className="mt-0.5 shrink-0 text-blue-600"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 text-xs leading-5 text-slate-600">
-              <ul className="my-1 grid gap-1.5">
-                {relyingParty.entra_profile?.domains.map((federated) => (
-                  <li
-                    key={federated.domain}
-                    className="flex min-w-0 flex-wrap items-center gap-x-2"
-                    data-domain={federated.domain}
-                  >
-                    <a
-                      className="font-semibold text-accent-foreground hover:underline"
-                      href={entraDomainURL(federated.domain)}
-                      aria-label={t.viewDomainDetail.replace('{domain}', federated.domain)}
-                    >
-                      {federated.domain}
-                    </a>
-                    <EntraVerificationStatusBadge status={statusOf(federated.domain)} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-const ENTRA_TENANT_ID =
-  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 // 規則は admin_entra_handler.go の configureEntraRequest.validate に従う。domain は URL ではない
-// DNS 名、source anchor の属性は必須、reply URL はスキームとホストを持つ絶対 URL、Entra のテナント ID は GUID である。
-function entraSchema(domainNotUrl: string, tenantIdInvalid: string) {
+// DNS 名、source anchor の属性は必須、reply URL はスキームとホストを持つ絶対 URL である。
+function entraSchema(domainNotUrl: string) {
   return formSchema({
     domain: rule(requiredText(), (value) =>
       value.includes('://') ? { kind: 'message', text: domainNotUrl } : undefined,
@@ -226,11 +139,6 @@ function entraSchema(domainNotUrl: string, tenantIdInvalid: string) {
     issuer: optionalText(),
     sourceAnchor: requiredText(),
     replyURL: optionalUrl(),
-    entraTenantID: rule(optionalText(), (value) =>
-      value !== undefined && !ENTRA_TENANT_ID.test(value)
-        ? { kind: 'message', text: tenantIdInvalid }
-        : undefined,
-    ),
   })
 }
 
@@ -239,7 +147,6 @@ type EntraFormInitial = {
   issuer: string
   sourceAnchor: string
   replyURL: string
-  entraTenantID: string
 }
 
 const ADD_INITIAL: EntraFormInitial = {
@@ -247,18 +154,19 @@ const ADD_INITIAL: EntraFormInitial = {
   issuer: '',
   sourceAnchor: 'on_premises_immutable_id',
   replyURL: 'https://login.microsoftonline.com/login.srf',
-  entraTenantID: '',
 }
 
 // EntraFederationForm は追加と編集の共通のフォームである。保存に成功したらドメインの詳細へ移り、
 // 失敗したら入力を残して近くに Alert を出す。
 function EntraFederationForm({
   csrfToken,
+  applicationID,
   initial,
   lockDomain,
   cancelHref,
 }: {
   csrfToken: string
+  applicationID: string
   initial: EntraFormInitial
   lockDomain: boolean
   cancelHref: string
@@ -268,22 +176,12 @@ function EntraFederationForm({
   const [sourceAnchor, setSourceAnchor] = useState(initial.sourceAnchor)
   const [editingSourceAnchor, setEditingSourceAnchor] = useState(false)
   const [replyURL, setReplyURL] = useState(initial.replyURL)
-  const [entraTenantID, setEntraTenantID] = useState(initial.entraTenantID)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const t = useDictionary(adminEntraFederationDictionary)
   const { locale } = useLocale()
-  const schema = useMemo(
-    () => entraSchema(t.domainNotUrlError, t.entraTenantIdInvalidError),
-    [t.domainNotUrlError, t.entraTenantIdInvalidError],
-  )
-  const validation = useFormValidation(schema, {
-    domain,
-    issuer,
-    sourceAnchor,
-    replyURL,
-    entraTenantID,
-  })
+  const schema = useMemo(() => entraSchema(t.domainNotUrlError), [t.domainNotUrlError])
+  const validation = useFormValidation(schema, { domain, issuer, sourceAnchor, replyURL })
 
   async function handleConfigure(event: FormEvent) {
     event.preventDefault()
@@ -296,14 +194,14 @@ function EntraFederationForm({
     setSaving(true)
     try {
       const requestedDomain = data.domain.toLowerCase()
-      await configureEntraFederation(csrfToken, {
+      await configureEntraFederation(csrfToken, applicationID, {
         domain: requestedDomain,
         issuer_uri: data.issuer,
         source_anchor_attribute: data.sourceAnchor,
         reply_url: data.replyURL,
-        entra_tenant_id: data.entraTenantID,
       })
       returnToEntraDomain(
+        applicationID,
         requestedDomain,
         t.federationSavedNotice.replace('{domain}', requestedDomain),
       )
@@ -318,7 +216,7 @@ function EntraFederationForm({
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card className="grid gap-4 p-4">
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={handleConfigure}>
-          <div className="grid gap-1.5">
+          <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="entra_domain" required>
               {t.verifiedDomainLabel}
             </Label>
@@ -332,20 +230,6 @@ function EntraFederationForm({
               {...validation.fieldProps('domain')}
             />
             <FieldError form={validation} name="domain" />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="entra_tenant_id" optional>
-              {t.entraTenantIdLabel}
-            </Label>
-            <Input
-              id="entra_tenant_id"
-              value={entraTenantID}
-              placeholder="00000000-0000-0000-0000-000000000000"
-              onChange={(e) => setEntraTenantID(e.target.value)}
-              {...validation.fieldProps('entraTenantID')}
-            />
-            <p className="text-xs text-slate-500">{t.entraTenantIdHint}</p>
-            <FieldError form={validation} name="entraTenantID" />
           </div>
           <p className="text-sm text-slate-600 sm:col-span-2">{t.identityCheck}</p>
           <details className="rounded-md border border-slate-200 p-3 sm:col-span-2">
@@ -460,21 +344,23 @@ function configureErrorMessage(
   }
 }
 
-// AdminEntraFederationAddPage はドメインの追加の画面 (/admin/federation/entra/new)。保存すると
+// AdminEntraFederationAddPage は、Microsoft 365 のアプリにドメインを追加する画面である。保存すると
 // 追加したドメインの詳細へ移り、そこで Graph PowerShell の手順と反映の確認を案内する。
 export function AdminEntraFederationAddPage({
   csrfToken,
   actorUsername,
+  applicationID,
   sourceAnchorAttribute,
 }: {
   csrfToken: string
   actorUsername?: string
+  applicationID: string
   sourceAnchorAttribute?: string
 }) {
   const t = useDictionary(adminEntraFederationDictionary)
   return (
     <AdminShell
-      active="entra-federation"
+      active="applications"
       actorUsername={actorUsername}
       title={t.addPageTitle}
       description={t.addPageDescription}
@@ -482,21 +368,22 @@ export function AdminEntraFederationAddPage({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
+          render={<a href={microsoft365ApplicationURL(applicationID)} />}
         >
           <IconArrowLeft size={16} aria-hidden="true" />
-          {t.federationList}
+          {t.backToMicrosoft365}
         </Button>
       }
     >
       <EntraFederationForm
         csrfToken={csrfToken}
+        applicationID={applicationID}
         initial={{
           ...ADD_INITIAL,
-          sourceAnchor: sourceAnchorAttribute ?? ADD_INITIAL.sourceAnchor,
+          sourceAnchor: sourceAnchorAttribute || ADD_INITIAL.sourceAnchor,
         }}
         lockDomain={false}
-        cancelHref={tenantURL(ENTRA_LIST_PATH)}
+        cancelHref={microsoft365ApplicationURL(applicationID)}
       />
     </AdminShell>
   )
@@ -506,12 +393,14 @@ export function AdminEntraFederationAddPage({
 export function AdminEntraFederationEditPage({
   csrfToken,
   actorUsername,
+  applicationID,
   domain,
   sourceAnchorAttribute,
   replyURL,
 }: {
   csrfToken: string
   actorUsername?: string
+  applicationID: string
   domain: EntraDomainFederation
   sourceAnchorAttribute: string
   replyURL: string
@@ -519,7 +408,7 @@ export function AdminEntraFederationEditPage({
   const t = useDictionary(adminEntraFederationDictionary)
   return (
     <AdminShell
-      active="entra-federation"
+      active="applications"
       actorUsername={actorUsername}
       title={t.editPageTitle.replace('{domain}', domain.domain)}
       description={t.editPageDescription}
@@ -527,7 +416,7 @@ export function AdminEntraFederationEditPage({
         <Button
           variant="outline"
           nativeButton={false}
-          render={<a href={entraDomainURL(domain.domain)} />}
+          render={<a href={entraDomainURL(applicationID, domain.domain)} />}
         >
           <IconArrowLeft size={16} aria-hidden="true" />
           {t.viewDomainDetail.replace('{domain}', domain.domain)}
@@ -536,16 +425,188 @@ export function AdminEntraFederationEditPage({
     >
       <EntraFederationForm
         csrfToken={csrfToken}
+        applicationID={applicationID}
         initial={{
           domain: domain.domain,
           issuer: domain.issuer_uri,
           sourceAnchor: sourceAnchorAttribute,
           replyURL,
-          entraTenantID: domain.entra_tenant_id ?? '',
         }}
         lockDomain
-        cancelHref={entraDomainURL(domain.domain)}
+        cancelHref={entraDomainURL(applicationID, domain.domain)}
       />
     </AdminShell>
   )
+}
+
+type Subject = { type: 'user' | 'group'; id: string; name: string }
+
+const ENTRA_TENANT_ID =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+
+// 規則は microsoft365.go の登録の検査に従う。Entra のテナント ID は GUID で、割り当ては一つ以上である。
+function registrationSchema(tenantIdInvalid: string) {
+  return formSchema({
+    entraTenantID: rule(requiredText(), (value) =>
+      ENTRA_TENANT_ID.test(value) ? undefined : { kind: 'message', text: tenantIdInvalid },
+    ),
+  })
+}
+
+// AdminMicrosoft365RegisterPage は、Entra のテナントに対応する Microsoft 365 のアプリを登録する画面で
+// ある。最初の割り当てと、適用されるテナントのデフォルトのサインインポリシーを確かめてから登録し、
+// 登録したアプリの詳細へ移る。ドメインはアプリの詳細で追加する。
+export function AdminMicrosoft365RegisterPage({
+  csrfToken,
+  actorUsername,
+  users,
+  groups,
+  rules,
+}: {
+  csrfToken: string
+  actorUsername?: string
+  users: AdminUser[]
+  groups: AdminGroup[]
+  rules: SignInRule[]
+}) {
+  const t = useDictionary(adminEntraFederationDictionary)
+  const applications = useDictionary(adminApplicationsDictionary)
+  const { locale } = useLocale()
+  const [entraTenantID, setEntraTenantID] = useState('')
+  const [selected, setSelected] = useState<Subject[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const schema = useMemo(
+    () => registrationSchema(t.entraTenantIdInvalidError),
+    [t.entraTenantIdInvalidError],
+  )
+  const validation = useFormValidation(schema, { entraTenantID })
+  const subjects: Subject[] = [
+    ...users.map((user): Subject => ({ type: 'user', id: user.id, name: user.preferred_username })),
+    ...groups.map((group): Subject => ({ type: 'group', id: group.id, name: group.name })),
+  ]
+
+  async function register(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    const data = validation.data
+    if (!data) {
+      validation.revealAll()
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await registerMicrosoft365Application(
+        csrfToken,
+        data.entraTenantID.toLowerCase(),
+        selected.map((subject) => ({ subject_type: subject.type, subject_id: subject.id })),
+      )
+      window.location.assign(microsoft365ApplicationURL(result.application_id))
+    } catch (cause) {
+      setBusy(false)
+      setError(registrationError(t, locale, cause))
+    }
+  }
+
+  return (
+    <AdminShell
+      active="applications"
+      actorUsername={actorUsername}
+      title={t.registerPageTitle}
+      description={t.registerPageDescription}
+    >
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      <Card className="grid gap-4 p-4">
+        <form onSubmit={register} className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="entra_tenant_id" required>
+              {t.entraTenantIdLabel}
+            </Label>
+            <Input
+              id="entra_tenant_id"
+              value={entraTenantID}
+              placeholder="00000000-0000-0000-0000-000000000000"
+              onChange={(e) => setEntraTenantID(e.target.value.trim())}
+              required
+              {...validation.fieldProps('entraTenantID')}
+            />
+            <p className="text-xs text-slate-500">{t.entraTenantIdHint}</p>
+            <FieldError form={validation} name="entraTenantID" />
+          </div>
+          <h3 className="text-sm font-medium">{t.defaultPolicy}</h3>
+          {rules.length > 0 ? (
+            <ul className="list-disc pl-5 text-sm">
+              {rules.map((signInRule) => (
+                <li key={signInRule.rule_id}>{summarizeSignInRule(signInRule, applications)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm">{t.noPolicyRules}</p>
+          )}
+          <p className="text-sm">{t.activeSignInPolicyHint}</p>
+          <label className="grid gap-1 text-sm">
+            {applications.targetFieldLabel}
+            <select
+              value=""
+              className="rounded-md border border-slate-300 bg-white p-2"
+              onChange={(event) => {
+                const subject = subjects.find(
+                  (candidate) => subjectKey(candidate) === event.target.value,
+                )
+                if (subject) setSelected([...selected, subject])
+              }}
+            >
+              <option value="">{applications.selectPlaceholder}</option>
+              {subjects
+                .filter(
+                  (candidate) => !selected.some((s) => subjectKey(s) === subjectKey(candidate)),
+                )
+                .map((subject) => (
+                  <option key={subjectKey(subject)} value={subjectKey(subject)}>
+                    {subject.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <ul className="grid gap-1">
+            {selected.map((subject) => (
+              <li
+                key={subjectKey(subject)}
+                className="flex items-center justify-between gap-4 text-sm"
+              >
+                {subject.name}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSelected(selected.filter((item) => item !== subject))}
+                >
+                  {t.removeInitialAssignment}
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm">{t.registrationImpact}</p>
+          <p className="text-sm text-slate-600">{t.registrationHint}</p>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={busy || selected.length === 0 || !validation.data}>
+              {t.confirmRegistration}
+            </Button>
+            <Button variant="outline" nativeButton={false} render={<a href={newURL()} />}>
+              {t.cancel}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </AdminShell>
+  )
+}
+
+function registrationError(t: AdminEntraFederationDictionary, locale: Locale, cause: unknown) {
+  if (!(cause instanceof AuthenticationAPIError)) return t.registrationFailed
+  if (cause.code === 'entra_tenant_in_use') return t.entraTenantInUseError
+  return localizedErrorMessage(locale, cause.code, cause.message)
+}
+
+function subjectKey(subject: Subject) {
+  return `${subject.type}:${subject.id}`
 }

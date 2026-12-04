@@ -72,7 +72,7 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 	})
 	if err != nil {
 		// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる。
-		return writeRelyingPartyError(c, err, "The Entra federation relying party is changed only through the Entra federation configuration.")
+		return writeRelyingPartyError(c, err)
 	}
 	status := http.StatusOK
 	if created {
@@ -81,16 +81,17 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 	return support.NoStoreJSON(c, status, rp)
 }
 
-// relyingParties は、管理 API の登録と削除と Entra の構成が通る RP の管理操作を組み立てる。
+// relyingParties は、管理 API の登録と削除が通る RP の管理操作を組み立てる。
 func (d Deps) relyingParties() wsfedusecases.RelyingPartyAdministration {
 	return wsfedusecases.RelyingPartyAdministration{RPRepo: d.WsFedRPRepo}
 }
 
-// writeRelyingPartyError は、汎用の管理 API が変えてはならない RP の拒否を 409 に写し、それ以外を返す。
-func writeRelyingPartyError(c *echo.Context, err error, entraDetail string) error {
+// writeRelyingPartyError は、Entra の realm の登録を 400 に、Application に属する RP の変更を 409 に写し、
+// それ以外を返す。
+func writeRelyingPartyError(c *echo.Context, err error) error {
 	switch {
-	case errors.Is(err, wsfedusecases.ErrEntraRelyingParty):
-		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", entraDetail)
+	case errors.Is(err, wsfedusecases.ErrEntraRealmReserved):
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Configure Microsoft Entra ID federation from a Microsoft 365 application.")
 	case errors.Is(err, wsfedusecases.ErrApplicationOwned):
 		return support.WriteProblem(c, http.StatusConflict, "application_owned_protocol", "Change or delete the Application to change its associated relying party.")
 	}
@@ -105,10 +106,8 @@ func (d Deps) handleDeleteRelyingParty(c *echo.Context) error {
 	if wtrealm == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "wtrealm query parameter is required")
 	}
-	// Entra の RP はすべてのドメインの信頼を持つ。消すと Entra 側の設定を残したまま全ドメインのサインインが
-	// 止まるので、切り戻しを確かめるドメインごとの解除だけが外す。
 	if err := d.relyingParties().DeleteStandalone(c.Request().Context(), support.RequestTenantID(c), wtrealm); err != nil {
-		return writeRelyingPartyError(c, err, "Remove the Entra federation one domain at a time after rolling it back in Entra.")
+		return writeRelyingPartyError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }

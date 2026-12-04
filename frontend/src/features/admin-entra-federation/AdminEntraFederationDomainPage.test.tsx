@@ -11,6 +11,7 @@ function detail(overrides: Partial<EntraFederationDomainDetail> = {}): EntraFede
     domain: { domain: 'contoso.com', issuer_uri: 'urn:contoso', entra_tenant_id: 'tenant-guid' },
     profile: {
       domains: [{ domain: 'contoso.com', issuer_uri: 'urn:contoso' }],
+      entra_tenant_id: 'tenant-guid',
       source_anchor_attribute: 'on_premises_immutable_id',
       immutable_id_attribute: 'entra_immutable_id',
     },
@@ -50,6 +51,7 @@ describe('ドメインの詳細', () => {
       await renderWithRouter(
         <AdminEntraFederationDomainPage
           csrfToken="csrf"
+          applicationID="app-1"
           detail={detail({
             unfederated_source_users: { user_count: 1234, sample_usernames: ['frank'] },
           })}
@@ -76,7 +78,7 @@ describe('ドメインの詳細', () => {
       ).toBeInTheDocument()
       expect(screen.getByText(dictionary.edit).closest('a')).toHaveAttribute(
         'href',
-        '/admin/federation/entra/contoso.com/edit',
+        '/admin/applications/app-1/entra/contoso.com/edit',
       )
       expect(screen.getByRole('status')).toHaveTextContent(dictionary.commandCopiedNotice)
     })
@@ -87,7 +89,9 @@ describe('ドメインの詳細', () => {
     const t = adminEntraFederationDictionary.en
     const copy = mock(async (_value: string) => {})
     stubGlobal('navigator', { clipboard: { writeText: copy } })
-    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+    )
     fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
     const scripts = within(screen.getByTestId('entra-procedure'))
     expect(scripts.getByText('Apply-Script')).toBeInTheDocument()
@@ -113,6 +117,7 @@ describe('ドメインの詳細', () => {
     await renderWithRouter(
       <AdminEntraFederationDomainPage
         csrfToken="csrf"
+        applicationID="app-1"
         detail={detail({
           verification: {
             status: 'mismatched',
@@ -155,12 +160,14 @@ describe('観測文書の取り込み', () => {
         ),
     )
     stubGlobal('fetch', fetch)
-    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+    )
     fireEvent.change(screen.getByLabelText(t.observationLabel), { target: { value: observation } })
     fireEvent.click(screen.getByRole('button', { name: t.importObservation }))
     await waitFor(() => expect(screen.getByText(t.statusMatched)).toBeInTheDocument())
     expect(String(fetch.mock.calls[0][0])).toContain(
-      '/api/admin/v1/wsfed/entra-federation/domains/contoso.com/observations',
+      '/api/admin/v1/wsfed/entra-federations/app-1/domains/contoso.com/observations',
     )
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(JSON.parse(observation))
     expect(screen.getByRole('status')).toHaveTextContent(t.observationRecordedNotice)
@@ -185,7 +192,9 @@ describe('観測文書の取り込み', () => {
             ),
         ),
       )
-      await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+      await renderWithRouter(
+        <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+      )
       const input = screen.getByLabelText(t.observationLabel)
       fireEvent.change(input, { target: { value: observation } })
       fireEvent.click(screen.getByRole('button', { name: t.importObservation }))
@@ -209,7 +218,9 @@ describe('観測文書の取り込み', () => {
         }),
     )
     stubGlobal('fetch', fetch)
-    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+    )
     const importGroup = within(screen.getByRole('group', { name: t.importHeading }))
     expect(importGroup.getByLabelText(t.observationFileLabel)).toHaveAttribute('type', 'file')
     fireEvent.click(importGroup.getByText(t.pasteObservation, { selector: 'summary' }))
@@ -224,7 +235,9 @@ describe('観測文書の取り込み', () => {
   it('does not send text that is not JSON', async () => {
     const fetch = mock(() => Promise.resolve(new Response('{}')))
     stubGlobal('fetch', fetch)
-    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+    )
     const input = screen.getByLabelText(t.observationLabel)
     fireEvent.change(input, { target: { value: '{"format":' } })
     expect(input.getAttribute('aria-invalid')).toBe('true')
@@ -242,16 +255,21 @@ describe('ドメインの解除', () => {
       { domain: 'contoso.com', issuer_uri: 'urn:contoso' },
       { domain: 'fabrikam.com', issuer_uri: 'urn:fabrikam' },
     ],
+    entra_tenant_id: 'tenant-guid',
     source_anchor_attribute: 'on_premises_immutable_id',
     immutable_id_attribute: 'entra_immutable_id',
   }
 
-  //spec:covers REQ-WSFEDERATION-001: 解除の項目が残るドメイン、Managed への切り替えのコマンド、以前の構成の復元の説明、移行の手順への入口を示し、観測の取り込みなしに解除を要求できること。最後のドメインでは RP の削除を示すこと。
+  //spec:covers REQ-WSFEDERATION-001: 解除の項目が残るドメイン、Managed への切り替えのコマンド、以前の構成の復元の説明、移行の手順への入口を示し、観測の取り込みなしに解除を要求できること。最後のドメインでは、アプリと割り当てと署名鍵が残ることを示すこと。
   it('shows the remaining domains and both ways to roll back', async () => {
     const fetch = mock(() => Promise.resolve(new Response('{}')))
     stubGlobal('fetch', fetch)
     await renderWithRouter(
-      <AdminEntraFederationDomainPage csrfToken="csrf" detail={detail({ profile: twoDomains })} />,
+      <AdminEntraFederationDomainPage
+        csrfToken="csrf"
+        applicationID="app-1"
+        detail={detail({ profile: twoDomains })}
+      />,
     )
     fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     const section = within(screen.getByTestId('entra-removal'))
@@ -270,8 +288,10 @@ describe('ドメインの解除', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('marks the last domain as deleting the relying party', async () => {
-    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+  it('says the application and the signing key stay after the last domain', async () => {
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage csrfToken="csrf" applicationID="app-1" detail={detail()} />,
+    )
     fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     expect(
       within(screen.getByTestId('entra-removal')).getByText(t.removalLastDomain),
@@ -282,6 +302,7 @@ describe('ドメインの解除', () => {
     await renderWithRouter(
       <AdminEntraFederationDomainPage
         csrfToken="csrf"
+        applicationID="app-1"
         detail={detail({
           domain: { domain: "contoso'; Write-Host 'x", issuer_uri: 'urn:contoso' },
         })}
@@ -296,8 +317,8 @@ describe('ドメインの解除', () => {
     ).toBeInTheDocument()
   })
 
-  //spec:covers REQ-WSFEDERATION-001: 確認の画面で対象と残るドメインを示した後に DELETE で解除を要求し、成功したら一覧へ移ること。
-  it('confirms the target and the remaining domains, then deletes and moves to the list', async () => {
+  //spec:covers REQ-WSFEDERATION-001: 確認の画面で対象と残るドメインを示した後に DELETE で解除を要求し、成功したらアプリの詳細へ移ること。
+  it('confirms the target and the remaining domains, then deletes and moves to the application', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const fetch = mock(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -305,7 +326,6 @@ describe('ドメインの解除', () => {
           JSON.stringify({
             domain: 'contoso.com',
             remaining_domains: ['fabrikam.com'],
-            relying_party_deleted: false,
             confirmed_by: 'realm_discovery',
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -313,7 +333,11 @@ describe('ドメインの解除', () => {
     )
     stubGlobal('fetch', fetch)
     await renderWithRouter(
-      <AdminEntraFederationDomainPage csrfToken="csrf" detail={detail({ profile: twoDomains })} />,
+      <AdminEntraFederationDomainPage
+        csrfToken="csrf"
+        applicationID="app-1"
+        detail={detail({ profile: twoDomains })}
+      />,
     )
     fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     fireEvent.click(screen.getByRole('button', { name: t.removeDomain }))
@@ -322,10 +346,10 @@ describe('ドメインの解除', () => {
     expect(dialog).toHaveTextContent(t.removalRemainingDomains.replace('{domains}', 'fabrikam.com'))
     fireEvent.click(within(dialog).getByRole('button', { name: t.removeDomain }))
     await waitFor(() =>
-      expect(window.location.assign).toHaveBeenCalledWith('/admin/federation/entra'),
+      expect(window.location.assign).toHaveBeenCalledWith('/admin/applications/app-1'),
     )
     expect(String(fetch.mock.calls[0][0])).toMatch(
-      /\/api\/admin\/v1\/wsfed\/entra-federation\/domains\/contoso\.com$/,
+      /\/api\/admin\/v1\/wsfed\/entra-federations\/app-1\/domains\/contoso\.com$/,
     )
     expect(fetch.mock.calls[0][1]?.method).toBe('DELETE')
   })
@@ -350,6 +374,7 @@ describe('ドメインの解除', () => {
       await renderWithRouter(
         <AdminEntraFederationDomainPage
           csrfToken="csrf"
+          applicationID="app-1"
           detail={detail({ profile: twoDomains })}
         />,
       )

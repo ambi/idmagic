@@ -67,8 +67,7 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 	governanceModule := idgovernance.NewMemoryModule(userRepo)
 	wsFedModule := wsfederation.NewMemoryModule()
 	signInPolicyModule := signinpolicy.NewMemoryModule()
-	applicationModule := application.NewMemoryModule().WithMemoryMicrosoft365(wsFedModule.WithMemoryEntraDomains, tenancyModule.QuotaRepo)
-	wsFedModule = wsFedModule.WithMemoryEntraApplicationDeletion(applicationModule.DeleteMemoryMicrosoft365(signInPolicyModule.ApplicationRepo, tenancyModule.QuotaRepo))
+	applicationModule := application.NewMemoryModule().WithMemoryMicrosoft365(wsFedModule.CreateMemoryEntra, tenancyModule.QuotaRepo)
 	assignmentRepo := applicationModule.AssignmentRepo
 	provisioningModule := provisioning.NewMemoryModule()
 	applicationModule.ProvisioningNotifier = provisioningModule.AssignmentNotifier(assignmentRepo)

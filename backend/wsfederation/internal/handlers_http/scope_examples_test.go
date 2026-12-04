@@ -25,9 +25,8 @@ import (
 
 const (
 	wsfedScopeRPPath    = "/api/admin/v1/wsfed/relying-parties"
-	wsfedScopeEntraPath = "/api/admin/v1/wsfed/entra-federation"
+	wsfedScopeEntraPath = entraDomainsAPI
 	wsfedScopeWtrealm   = "urn:idmagic:scoped-rp"
-	wsfedScopeEntraRP   = "urn:federation:MicrosoftOnline"
 )
 
 func wsfedScopeRPBody() string {
@@ -63,6 +62,7 @@ func newWsFedScopeStack(t *testing.T) *stack.Stack {
 		}
 		_ = s.Users.Save(context.Background(), user)
 	}
+	seedEntraRelyingParty(t, s.WsFedRPs)
 	return s
 }
 
@@ -143,7 +143,7 @@ func TestWsFedAdminOperationsFollowTheGranularScopes(t *testing.T) {
 	if recorder := wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, write, wsfedScopeEntraBody()); recorder.Code != http.StatusCreated {
 		t.Fatalf("wsfed:write の Entra 構成 status=%d body=%s, want 201", recorder.Code, recorder.Body.String())
 	}
-	entra, err := s.WsFedRPs.FindByWtrealm(s.RealmContext(t, realm), s.TenantID(t, realm), wsfedScopeEntraRP)
+	entra, err := s.WsFedRPs.FindEntra(s.RealmContext(t, realm), s.TenantID(t, realm), entraAppID)
 	if err != nil || entra == nil || entra.EntraProfile == nil || len(entra.EntraProfile.Domains) != 1 || entra.EntraProfile.Domains[0].Domain != "contoso.com" {
 		t.Fatalf("Entra の構成が保存されていない: rp=%+v err=%v", entra, err)
 	}

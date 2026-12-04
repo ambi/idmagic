@@ -285,7 +285,12 @@ func (d Deps) resolveProtocolConfig(c *echo.Context, app *appdomain.Application)
 			if d.RelyingParties == nil {
 				break
 			}
-			if rp, err := d.RelyingParties.Find(ctx, tenantID, protocol.Wtrealm); err == nil && rp != nil {
+			find := d.RelyingParties.Find
+			key := protocol.Wtrealm
+			if isMicrosoft365(app) {
+				find, key = d.RelyingParties.FindEntra, app.ID
+			}
+			if rp, err := find(ctx, tenantID, key); err == nil && rp != nil {
 				wsfed = &wsfedConfig{
 					Wtrealm: rp.Wtrealm, ReplyURLs: rp.ReplyURLs,
 					Audience: rp.Audience, TokenType: rp.EffectiveTokenType(),
@@ -461,14 +466,14 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 	if wtrealm == "" || d.RelyingParties == nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The WS-Federation binding does not exist.")
 	}
+	if isMicrosoft365(app) {
+		return d.writeApplicationError(c, errEntraApplicationProtected)
+	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	rp, err := d.RelyingParties.Find(ctx, tenantID, wtrealm)
 	if err != nil || rp == nil {
 		return writeRelyingPartyNotFound(c)
-	}
-	if rp.EntraProfile != nil {
-		return d.writeApplicationError(c, errEntraApplicationProtected)
 	}
 	var req updateWsFedRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {

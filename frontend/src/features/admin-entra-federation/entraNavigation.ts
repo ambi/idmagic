@@ -1,46 +1,57 @@
 import { tenantURL } from '../../api'
 
-export const ENTRA_LIST_PATH = '/admin/federation/entra'
-export const ENTRA_ADD_PATH = '/admin/federation/entra/new'
+// Entra の連携は Microsoft 365 のアプリが所有するので、ドメインの画面はアプリの下に置く。
+export const MICROSOFT_365_REGISTER_PATH = '/admin/applications/microsoft-365/new'
 
-export function entraDomainURL(domain: string): string {
-  return tenantURL(`${ENTRA_LIST_PATH}/${encodeURIComponent(domain)}`)
+export const ENTRA_REALM = 'urn:federation:MicrosoftOnline'
+
+function applicationPath(applicationID: string): string {
+  return `/admin/applications/${encodeURIComponent(applicationID)}`
 }
 
-export function entraDomainEditURL(domain: string): string {
-  return tenantURL(`${ENTRA_LIST_PATH}/${encodeURIComponent(domain)}/edit`)
+export function microsoft365ApplicationURL(applicationID: string): string {
+  return tenantURL(applicationPath(applicationID))
 }
 
-const noticeKey = (domain: string) => `idmagic:entra-domain-notice:${entraDomainURL(domain)}`
+export function entraDomainAddURL(applicationID: string): string {
+  return tenantURL(`${applicationPath(applicationID)}/entra/new`)
+}
+
+export function entraDomainURL(applicationID: string, domain: string): string {
+  return tenantURL(`${applicationPath(applicationID)}/entra/${encodeURIComponent(domain)}`)
+}
+
+export function entraDomainEditURL(applicationID: string, domain: string): string {
+  return tenantURL(`${applicationPath(applicationID)}/entra/${encodeURIComponent(domain)}/edit`)
+}
+
+const noticeKey = (url: string) => `idmagic:entra-notice:${url}`
 
 // 保存が確定した後だけ通知を預け、ドメインの詳細へページ全体で移る。詳細が一度だけ読む。
-export function returnToEntraDomain(domain: string, message: string) {
+export function returnToEntraDomain(applicationID: string, domain: string, message: string) {
+  leaveWithNotice(entraDomainURL(applicationID, domain), message)
+}
+
+export function takeEntraDomainNotice(applicationID: string, domain: string): string {
+  return takeNotice(noticeKey(entraDomainURL(applicationID, domain)))
+}
+
+// 解除が確定した後だけ通知を預け、アプリの詳細へページ全体で移る。解除したドメインの詳細はもうないためである。
+export function returnToMicrosoft365Application(applicationID: string, message: string) {
+  leaveWithNotice(microsoft365ApplicationURL(applicationID), message)
+}
+
+export function takeMicrosoft365ApplicationNotice(applicationID: string): string {
+  return takeNotice(noticeKey(microsoft365ApplicationURL(applicationID)))
+}
+
+function leaveWithNotice(url: string, message: string) {
   try {
-    sessionStorage.setItem(noticeKey(domain), message)
+    sessionStorage.setItem(noticeKey(url), message)
   } catch {
-    // 通知を預けられなくても、保存は済んでいるので詳細へ移る。
+    // 通知を預けられなくても、変更は済んでいるので移る。
   }
-  window.location.assign(entraDomainURL(domain))
-}
-
-export function takeEntraDomainNotice(domain: string): string {
-  return takeNotice(noticeKey(domain))
-}
-
-const listNoticeKey = () => `idmagic:entra-list-notice:${tenantURL(ENTRA_LIST_PATH)}`
-
-// 解除が確定した後だけ通知を預け、一覧へページ全体で移る。解除したドメインの詳細はもうないためである。
-export function returnToEntraList(message: string) {
-  try {
-    sessionStorage.setItem(listNoticeKey(), message)
-  } catch {
-    // 通知を預けられなくても、解除は済んでいるので一覧へ移る。
-  }
-  window.location.assign(tenantURL(ENTRA_LIST_PATH))
-}
-
-export function takeEntraListNotice(): string {
-  return takeNotice(listNoticeKey())
+  window.location.assign(url)
 }
 
 function takeNotice(key: string): string {

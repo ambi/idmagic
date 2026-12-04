@@ -28,7 +28,9 @@ import (
 const (
 	adminJSONBodyIssuer       = "https://idp.example"
 	adminJSONBodyTargetTenant = "acme"
-	adminJSONBodySeededUsers  = 100
+	// adminJSONBodyEntraApplication は、本文の上限で拒む要求のパスに置くだけのアプリの ID である。
+	adminJSONBodyEntraApplication = "3f6e3d0a-5b1c-4c8e-9a2d-7e5f6a1b2c3d"
+	adminJSONBodySeededUsers      = 100
 )
 
 type adminJSONBodyFixture struct {
@@ -137,7 +139,7 @@ func TestE2EAdminJSONBodiesRejectOversizedRequests_REQ_PLATFORM_005(t *testing.T
 			},
 		},
 		{
-			name: "Entra federation", path: "/realms/default/api/admin/v1/wsfed/entra-federation",
+			name: "Entra federation", path: "/realms/default/api/admin/v1/wsfed/entra-federations/" + adminJSONBodyEntraApplication + "/domains",
 			body: `{"domain":"contoso.example","source_anchor_attribute":"object_guid"}`,
 			assertUnchanged: func(t *testing.T, f *adminJSONBodyFixture) {
 				t.Helper()

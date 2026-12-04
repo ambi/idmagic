@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"time"
 
-	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedusecases "github.com/ambi/idmagic/backend/wsfederation/internal/usecases"
@@ -69,7 +68,10 @@ func (d Deps) handleListEntraFederationDomains(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	views, err := d.entraVerification().Domains(c.Request().Context(), support.RequestTenantID(c))
+	rp, views, err := d.entraVerification().Domains(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"))
+	if errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound) {
+		return writeEntraApplicationNotFound(c)
+	}
 	if err != nil {
 		return err
 	}
@@ -77,7 +79,7 @@ func (d Deps) handleListEntraFederationDomains(c *echo.Context) error {
 	for _, view := range views {
 		domains = append(domains, entraDomainSummary{EntraDomainFederation: view.Domain, Verification: view.Verification})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"domains": domains})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"entra_tenant_id": rp.EntraProfile.EntraTenantID, "domains": domains})
 }
 
 type entraCertificateSummary struct {
@@ -98,14 +100,18 @@ func (d Deps) handleGetEntraFederationDomain(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	view, err := d.entraVerification().Domain(c.Request().Context(), support.RequestTenantID(c), c.Param("domain_name"))
+	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
+	view, err := d.entraVerification().Domain(ctx, tenantID, c.Param("application_id"), c.Param("domain_name"))
+	if errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound) {
+		return writeEntraApplicationNotFound(c)
+	}
 	if errors.Is(err, wsfedusecases.ErrEntraDomainNotConfigured) {
 		return writeEntraDomainNotFound(c)
 	}
 	if err != nil {
 		return err
 	}
-	unfederated, err := d.unfederatedSourceUsers(c, *view.RelyingParty.EntraProfile)
+	unfederated, err := d.unfederatedSourceUsers(ctx, tenantID, *view.RelyingParty.EntraProfile)
 	if err != nil {
 		return err
 	}
@@ -124,14 +130,11 @@ func (d Deps) handleGetEntraFederationDomain(c *echo.Context) error {
 		"reply_url":         replyURL,
 		"powershell":        settings,
 		"commands":          entraPowerShellCommands(view.Domain.Domain, settings),
-		"procedure":         entraPowerShellProcedure(view.Domain.Domain, view.Domain.EntraTenantID, settings),
-		"scripts":           entraGuidedScripts(view.Domain.Domain, view.Domain.EntraTenantID, settings),
+		"procedure":         entraPowerShellProcedure(view.Domain.Domain, view.Expected.EntraTenantID, settings),
+		"scripts":           entraGuidedScripts(view.Domain.Domain, view.Expected.EntraTenantID, settings),
 		"certificates":      certificates,
 		"verification":      view.Verification,
 		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},
-	}
-	if view.RelyingParty.ApplicationID != "" {
-		body["application_id"] = view.RelyingParty.ApplicationID
 	}
 	if unfederated.UserCount > 0 {
 		body["unfederated_source_users"] = unfederated
@@ -154,8 +157,10 @@ func (d Deps) handleRecordEntraFederationObservation(c *echo.Context) error {
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 	}
-	verification, err := d.entraVerification().Record(c.Request().Context(), support.RequestTenantID(c), c.Param("domain_name"), observation, time.Now().UTC())
+	verification, err := d.entraVerification().Record(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), observation, time.Now().UTC())
 	switch {
+	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound):
+		return writeEntraApplicationNotFound(c)
 	case errors.Is(err, wsfedusecases.ErrEntraDomainNotConfigured):
 		return writeEntraDomainNotFound(c)
 	case errors.Is(err, wsfeddomain.ErrInvalidEntraObservation):
@@ -169,24 +174,15 @@ func (d Deps) handleRecordEntraFederationObservation(c *echo.Context) error {
 }
 
 func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {
-	applicationID := c.QueryParam("application_id")
-	var scopes []string
-	if applicationID != "" {
-		if err := d.VerifyBrowserRequest(c); err != nil {
-			return err
-		}
-		scopes = []string{"applications:write"}
-	}
-	actor, err := d.RequireAdminWithAdditionalScopes(c, scopes...)
-	if err != nil {
+	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("domain_name"), applicationID, time.Now().UTC())
+	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), time.Now().UTC())
 	switch {
+	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound):
+		return writeEntraApplicationNotFound(c)
 	case errors.Is(err, wsfedusecases.ErrEntraDomainNotConfigured):
 		return writeEntraDomainNotFound(c)
-	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotConfirmed):
-		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "Confirm the application that will be deleted when disconnecting the last domain.")
 	case errors.Is(err, wsfeddomain.ErrEntraFederationStillActive):
 		return support.WriteProblem(c, http.StatusUnprocessableEntity, "entra_federation_still_active",
 			"Microsoft still sends this domain to IdMagic. Roll the domain back in Entra and retry; the conversion to Managed can take up to 60 minutes.")
@@ -197,12 +193,9 @@ func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {
 		return err
 	}
 	d.emit(result.Event)
-	if result.ApplicationID != "" {
-		d.emit(&appdomain.ApplicationDeleted{At: result.Event.At, TenantID: result.Event.TenantID, ActorUserID: actor.ID, ApplicationID: result.ApplicationID})
-	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"domain": result.Domain.Domain, "remaining_domains": result.RemainingDomains,
-		"relying_party_deleted": result.RelyingPartyDeleted, "confirmed_by": result.ConfirmedBy,
+		"confirmed_by": result.ConfirmedBy,
 	})
 }
 

@@ -3,155 +3,206 @@ import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { LocaleProvider } from '../../lib/i18n'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminIntegrationEndpointCatalog } from '../../types'
 import {
   AdminEntraFederationAddPage,
   AdminEntraFederationEditPage,
-  AdminEntraFederationPage,
-  EntraFederationList,
+  AdminMicrosoft365RegisterPage,
+  Microsoft365Federation,
 } from './AdminEntraFederationPage'
 import { adminEntraFederationDictionary } from './AdminEntraFederationPage.i18n'
 
 const t = adminEntraFederationDictionary.en
-
-const integrationEndpoints: AdminIntegrationEndpointCatalog = {
-  issuer: 'https://login.idmagic.example/realms/acme',
-  oauth: {
-    openid_configuration: '',
-    oauth_authorization_server: '',
-    authorization_endpoint: '',
-    token_endpoint: '',
-    userinfo_endpoint: '',
-    jwks_uri: '',
-    revocation_endpoint: '',
-    introspection_endpoint: '',
-    end_session_endpoint: '',
-    registration_endpoint: '',
-    pushed_authorization_request_endpoint: '',
-    device_authorization_endpoint: '',
-  },
-  saml: {
-    entity_id: '',
-    metadata_url: '',
-    sso_url: '',
-    slo_url: '',
-    signing_certificate: {
-      download_url: '',
-      fingerprint_sha256: '',
-      not_before: '',
-      not_after: '',
-    },
-  },
-  ws_federation: {
-    realm: 'https://login.idmagic.example/realms/acme',
-    metadata_url:
-      'https://login.idmagic.example/realms/acme/federationmetadata/2007-06/federationmetadata.xml',
-    passive_logon_url: 'https://login.idmagic.example/realms/acme/wsfed',
-    active_logon_url: 'https://login.idmagic.example/realms/acme/trust/usernamemixed',
-    metadata_exchange_url: 'https://login.idmagic.example/realms/acme/trust/mex',
-  },
-  apis: { management_api_base_url: '', scim_base_url: '', account_api_base_url: '' },
-}
+const APP = 'app-1'
+const ENTRA_TENANT = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
 
 function renderEn(ui: Parameters<typeof render>[0]) {
   return render(<LocaleProvider initialLocale="en">{ui}</LocaleProvider>)
 }
 
-describe('locale', () => {
+describe('Microsoft365Federation', () => {
   afterEach(() => restoreGlobals())
 
-  it('renders the entra federation page in English by default', async () => {
-    await renderWithRouter(
-      <AdminEntraFederationPage
-        actorUsername="admin"
-        relyingParties={[]}
-        domains={[]}
-        integrationEndpoints={integrationEndpoints}
-      />,
+  it('renders in English by default and in Japanese when selected', async () => {
+    const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
+    const { unmount } = renderEn(
+      <Microsoft365Federation applicationID={APP} federation={federation} />,
     )
-    expect(screen.getByRole('heading', { name: t.pageTitle })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: t.microsoft365Heading })).toBeInTheDocument()
     expect(screen.getByText(t.noFederationsNotice)).toBeInTheDocument()
-  })
-
-  it('renders the entra federation page in Japanese when explicitly selected', async () => {
-    await renderWithRouter(
-      <AdminEntraFederationPage
-        actorUsername="admin"
-        relyingParties={[]}
-        domains={[]}
-        integrationEndpoints={integrationEndpoints}
-      />,
-      { locale: 'ja' },
-    )
+    unmount()
+    await renderWithRouter(<Microsoft365Federation applicationID={APP} federation={federation} />, {
+      locale: 'ja',
+    })
     expect(
-      screen.getByRole('heading', { name: adminEntraFederationDictionary.ja.pageTitle }),
+      screen.getByRole('heading', { name: adminEntraFederationDictionary.ja.microsoft365Heading }),
     ).toBeInTheDocument()
   })
 
-  it('uses catalog URLs for Entra federation endpoints', async () => {
-    await renderWithRouter(
-      <AdminEntraFederationPage
-        actorUsername="admin"
-        relyingParties={[]}
-        domains={[]}
-        integrationEndpoints={integrationEndpoints}
+  //spec:covers REQ-WSFEDERATION-001: アプリの連携の節がドメインごとの確認の状態を示し、照合のないドメインを反映済みとして示さず、アプリの下のドメインの詳細へ案内すること。
+  it('shows the Entra tenant and each domain with its verification status', () => {
+    renderEn(
+      <Microsoft365Federation
+        applicationID={APP}
+        federation={{
+          entra_tenant_id: ENTRA_TENANT,
+          domains: [
+            {
+              domain: 'contoso.com',
+              issuer_uri: 'urn:contoso',
+              verification: { status: 'unverified' },
+            },
+            {
+              domain: 'fabrikam.com',
+              issuer_uri: 'urn:fabrikam',
+              verification: { status: 'stale' },
+            },
+          ],
+        }}
       />,
     )
-
+    expect(screen.getByText(ENTRA_TENANT)).toBeInTheDocument()
+    const contoso = screen.getByRole('link', {
+      name: t.viewDomainDetail.replace('{domain}', 'contoso.com'),
+    })
+    expect(contoso).toHaveAttribute('href', `/admin/applications/${APP}/entra/contoso.com`)
+    expect(contoso.closest('li')).toHaveTextContent(t.statusUnverified)
     expect(
-      screen.getByText(integrationEndpoints.ws_federation.metadata_url).closest('a'),
-    ).toHaveAttribute('href', integrationEndpoints.ws_federation.metadata_url)
-    expect(
-      screen.getByText(integrationEndpoints.ws_federation.metadata_exchange_url),
-    ).toBeInTheDocument()
+      screen
+        .getByRole('link', { name: t.viewDomainDetail.replace('{domain}', 'fabrikam.com') })
+        .closest('li'),
+    ).toHaveTextContent(t.statusStale)
+    expect(screen.getByText(t.addDomainFederation).closest('a')).toHaveAttribute(
+      'href',
+      `/admin/applications/${APP}/entra/new`,
+    )
+    // 解除は切り戻しを確かめるドメインの詳細だけが行う。
+    expect(screen.queryByRole('button', { name: t.removalOpen })).toBeNull()
   })
 })
 
-describe('EntraFederationList', () => {
-  //spec:covers REQ-WSFEDERATION-001: 一覧が Entra の RP 全体を削除する操作を置かないこと。
-  it('renders an empty state and offers no deletion of the whole relying party', () => {
-    const { rerender } = renderEn(<EntraFederationList items={[]} summaries={[]} />)
-    expect(screen.getByText(t.noFederationsNotice)).toBeInTheDocument()
+describe('保存の後の遷移', () => {
+  const originalLocation = window.location
+  afterEach(() => restoreGlobals())
 
-    rerender(
-      <LocaleProvider initialLocale="en">
-        <EntraFederationList
-          items={[
-            {
-              tenant_id: 'tenant-a',
-              wtrealm: 'urn:contoso',
-              reply_urls: ['https://contoso.example.test/reply'],
-              claim_policy: { name_id: { format: 'persistent', source_attribute: 'sub' } },
-              created_at: '2026-01-01T00:00:00Z',
-              entra_profile: {
-                domains: [
-                  { domain: 'contoso.com', issuer_uri: 'urn:idmagic:entra:contoso.com' },
-                  {
-                    domain: 'fabrikam.com',
-                    issuer_uri: 'http://fabrikam.com/adfs/services/trust/',
-                  },
-                ],
-                source_anchor_attribute: 'object_guid',
-                immutable_id_attribute: 'object_guid',
-              },
-            },
-          ]}
-          summaries={[
-            {
-              domain: 'contoso.com',
-              issuer_uri: 'urn:idmagic:entra:contoso.com',
-              verification: { status: 'matched' },
-            },
-          ]}
-        />
-      </LocaleProvider>,
+  //spec:covers REQ-WSFEDERATION-001: 保存に成功したらアプリの連携へドメインを送り、アプリの下のドメインの詳細へ移ること。
+  it('saves the domain on the application and moves to its detail', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetch = mock(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response('{}', { status: 201, headers: { 'Content-Type': 'application/json' } }),
     )
-    // 一つの Entra の RP に構成した、すべてのドメインとその確認状態を示す。
-    expect(screen.getByText('contoso.com')).toBeInTheDocument()
-    expect(screen.getByText('fabrikam.com')).toBeInTheDocument()
-    expect(screen.getByText(t.statusMatched)).toBeInTheDocument()
-    // 解除は切り戻しを確かめるドメインの詳細だけが行う。
-    expect(screen.queryByRole('button')).toBeNull()
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" applicationID={APP} />)
+    expect(screen.queryByLabelText(t.entraTenantIdLabel)).toBeNull()
+    fireEvent.change(screen.getByLabelText(t.verifiedDomainLabel), {
+      target: { value: 'Contoso.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await waitFor(() =>
+      expect(window.location.assign).toHaveBeenCalledWith(
+        `/admin/applications/${APP}/entra/contoso.com`,
+      ),
+    )
+    expect(String(fetch.mock.calls[0][0])).toContain(
+      `/api/admin/v1/wsfed/entra-federations/${APP}/domains`,
+    )
+    const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
+    expect(body.domain).toBe('contoso.com')
+    expect(body.source_anchor_attribute).toBe('on_premises_immutable_id')
+    expect(body.entra_tenant_id).toBeUndefined()
+  })
+
+  it('starts a further domain with the configured sourceAnchor attribute', async () => {
+    await renderWithRouter(
+      <AdminEntraFederationAddPage
+        csrfToken="csrf"
+        applicationID={APP}
+        sourceAnchorAttribute="object_guid"
+      />,
+    )
+    expect(screen.getByLabelText(t.immutableIdStorageLabel)).toHaveValue('object_guid')
+  })
+})
+
+describe('Microsoft 365 の登録', () => {
+  const originalLocation = window.location
+  afterEach(() => restoreGlobals())
+
+  const users = [
+    {
+      id: 'user-1',
+      preferred_username: 'ann',
+    },
+  ] as Parameters<typeof AdminMicrosoft365RegisterPage>[0]['users']
+
+  async function fillAndSubmit(tenantID: string) {
+    fireEvent.change(screen.getByLabelText(t.entraTenantIdLabel), { target: { value: tenantID } })
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user:user-1' } })
+    fireEvent.click(screen.getByRole('button', { name: t.confirmRegistration }))
+  }
+
+  //spec:covers REQ-WSFEDERATION-001: Entra のテナント ID と最初の割り当てを送って Microsoft 365 のアプリを登録し、そのアプリの詳細へ移ること。
+  it('registers the Entra tenant with the first assignments and opens the application', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetch = mock(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ application_id: 'app-9' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(
+      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
+    )
+    await fillAndSubmit(ENTRA_TENANT.toUpperCase())
+    await waitFor(() =>
+      expect(window.location.assign).toHaveBeenCalledWith('/admin/applications/app-9'),
+    )
+    const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
+    expect(body).toEqual({
+      entra_tenant_id: ENTRA_TENANT,
+      assignments: [{ subject_type: 'user', subject_id: 'user-1' }],
+    })
+  })
+
+  it('rejects a tenant ID that is not a GUID without registering', async () => {
+    const fetch = mock(() => Promise.resolve(new Response('{}')))
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(
+      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
+    )
+    const tenant = screen.getByLabelText(t.entraTenantIdLabel)
+    fireEvent.change(tenant, { target: { value: 'contoso' } })
+    expect(tenant).toHaveAccessibleDescription(t.entraTenantIdInvalidError)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user:user-1' } })
+    expect(screen.getByRole('button', { name: t.confirmRegistration })).toBeDisabled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  //spec:covers REQ-WSFEDERATION-001: 同じ Entra のテナントのアプリがあれば、既存のアプリへドメインを追加するよう案内すること。
+  it('explains that the Entra tenant already has an application', async () => {
+    stubGlobal(
+      'fetch',
+      mock(
+        async () =>
+          new Response(
+            JSON.stringify({
+              type: 'urn:idmagic:error:entra_tenant_in_use',
+              status: 409,
+              detail: 'Internal English detail must not be shown',
+            }),
+            { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+      ),
+    )
+    await renderWithRouter(
+      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
+    )
+    await fillAndSubmit(ENTRA_TENANT)
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(t.entraTenantInUseError),
+    )
   })
 })
 
@@ -186,7 +237,10 @@ describe('Entra の構成の拒否', () => {
               ),
           ),
         )
-        await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />, { locale })
+        await renderWithRouter(
+          <AdminEntraFederationAddPage csrfToken="csrf" applicationID={APP} />,
+          { locale },
+        )
         fireEvent.change(
           screen.getByLabelText(adminEntraFederationDictionary[locale].verifiedDomainLabel),
           { target: { value: 'contoso.com' } },
@@ -229,89 +283,6 @@ describe('Entra の構成の拒否', () => {
   }
 })
 
-describe('ドメインの一覧の確認の状態', () => {
-  //spec:covers REQ-WSFEDERATION-001: 一覧がドメインごとの確認の状態を示し、照合のないドメインを反映済みとして示さないこと。
-  it('shows each domain with its verification status and links to its detail', () => {
-    renderEn(
-      <EntraFederationList
-        items={[
-          {
-            tenant_id: 'tenant-a',
-            wtrealm: 'urn:federation:MicrosoftOnline',
-            reply_urls: [],
-            claim_policy: { name_id: { format: 'persistent', source_attribute: 'sub' } },
-            created_at: '2026-01-01T00:00:00Z',
-            entra_profile: {
-              domains: [
-                { domain: 'contoso.com', issuer_uri: 'urn:contoso' },
-                { domain: 'fabrikam.com', issuer_uri: 'urn:fabrikam' },
-              ],
-              source_anchor_attribute: 'object_guid',
-              immutable_id_attribute: 'entra_immutable_id',
-            },
-          },
-        ]}
-        summaries={[
-          { domain: 'fabrikam.com', issuer_uri: 'urn:fabrikam', verification: { status: 'stale' } },
-        ]}
-      />,
-    )
-    const contoso = screen.getByRole('link', {
-      name: t.viewDomainDetail.replace('{domain}', 'contoso.com'),
-    })
-    expect(contoso).toHaveAttribute('href', '/admin/federation/entra/contoso.com')
-    expect(contoso.closest('li')).toHaveTextContent(t.statusUnverified)
-    expect(
-      screen
-        .getByRole('link', { name: t.viewDomainDetail.replace('{domain}', 'fabrikam.com') })
-        .closest('li'),
-    ).toHaveTextContent(t.statusStale)
-  })
-})
-
-describe('保存の後の遷移', () => {
-  const originalLocation = window.location
-  afterEach(() => restoreGlobals())
-
-  //spec:covers REQ-WSFEDERATION-001: 保存に成功したらテナント ID と組み込みの sourceAnchor を送り、ドメインの詳細へ移ること。
-  it('sends the tenant ID and moves to the domain detail after saving', async () => {
-    stubGlobal('location', { ...originalLocation, assign: mock() })
-    const fetch = mock(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response('{}', { status: 201, headers: { 'Content-Type': 'application/json' } }),
-    )
-    stubGlobal('fetch', fetch)
-    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
-    fireEvent.change(screen.getByLabelText(t.verifiedDomainLabel), {
-      target: { value: 'Contoso.com' },
-    })
-    fireEvent.change(screen.getByLabelText(t.entraTenantIdLabel), {
-      target: { value: '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: t.save }))
-    await waitFor(() =>
-      expect(window.location.assign).toHaveBeenCalledWith('/admin/federation/entra/contoso.com'),
-    )
-    const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
-    expect(body.source_anchor_attribute).toBe('on_premises_immutable_id')
-    expect(body.entra_tenant_id).toBe('0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0')
-  })
-
-  it('rejects a tenant ID that is not a GUID without saving', async () => {
-    const fetch = mock(() => Promise.resolve(new Response('{}')))
-    stubGlobal('fetch', fetch)
-    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
-    fireEvent.change(screen.getByLabelText(t.verifiedDomainLabel), {
-      target: { value: 'contoso.com' },
-    })
-    const tenant = screen.getByLabelText(t.entraTenantIdLabel)
-    fireEvent.change(tenant, { target: { value: 'contoso' } })
-    expect(tenant).toHaveAccessibleDescription(t.entraTenantIdInvalidError)
-    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
-    expect(fetch).not.toHaveBeenCalled()
-  })
-})
-
 describe('Entra の構成の入力', () => {
   afterEach(() => restoreGlobals())
 
@@ -326,6 +297,7 @@ describe('Entra の構成の入力', () => {
     await renderWithRouter(
       <AdminEntraFederationEditPage
         csrfToken="csrf"
+        applicationID={APP}
         domain={{ domain: 'contoso.com', issuer_uri: 'urn:contoso' }}
         sourceAnchorAttribute="legacy_anchor"
         replyURL="https://login.microsoftonline.com/login.srf"
@@ -352,7 +324,7 @@ describe('Entra の構成の入力', () => {
     )
     stubGlobal('fetch', fetch)
     stubGlobal('location', { ...window.location, assign: mock() })
-    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
+    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" applicationID={APP} />)
     fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
     const storage = screen.getByLabelText(t.immutableIdStorageLabel)
     expect(storage).toHaveAttribute('readonly')
@@ -373,7 +345,7 @@ describe('Entra の構成の入力', () => {
 
   //spec:covers REQ-WSFEDERATION-001: ImmutableID の保存先を、ほかの詳細設定と同じラベルと説明の付いた入力欄として読み取り専用で示し、確認手順を開いた範囲を枠で示すこと。
   it('shows the ImmutableID storage as a locked field beside the other settings', async () => {
-    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
+    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" applicationID={APP} />)
     fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
     const storage = screen.getByLabelText(t.immutableIdStorageLabel)
     expect(storage.tagName).toBe('INPUT')
@@ -388,7 +360,7 @@ describe('Entra の構成の入力', () => {
   it('rejects a domain written as a URL and a reply URL without a host', async () => {
     const fetchMock = mock(() => Promise.resolve(new Response('{}')))
     stubGlobal('fetch', fetchMock)
-    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
+    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" applicationID={APP} />)
 
     const domain = screen.getByLabelText(t.verifiedDomainLabel)
     fireEvent.change(domain, { target: { value: 'https://contoso.com' } })

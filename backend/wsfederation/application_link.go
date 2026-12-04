@@ -2,15 +2,18 @@ package wsfederation
 
 import (
 	"context"
+	"time"
 
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	"github.com/ambi/idmagic/backend/wsfederation/internal/db_postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// LockEntraDomainsInTx は Application が関連付ける前に Entra ID の構成を固定する。
-func LockEntraDomainsInTx(ctx context.Context, tx pgx.Tx, tenantID string) ([]string, string, error) {
-	return db_postgres.LockEntraDomains(ctx, tx, tenantID)
+// CreateEntraInTx は、Application が Microsoft 365 のアプリを作る確定の中で、ドメインのない Entra の連携を
+// 作る。同じテナントに同じ Entra のテナント ID の連携があれば wsfeddomain.ErrEntraTenantInUse を返す。
+func CreateEntraInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID, entraTenantID string) error {
+	return db_postgres.InsertEntraRelyingParty(ctx, tx, wsfeddomain.NewEntraRelyingParty(tenantID, applicationID, entraTenantID, time.Now().UTC()))
 }
 
 // LinkApplicationInTx は未結合の RP を、呼び出し側が作る Application へ同じ Tx で結ぶ。

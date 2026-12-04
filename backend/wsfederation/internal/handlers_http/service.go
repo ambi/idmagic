@@ -21,6 +21,13 @@ type ApplicationGate interface {
 		authn policydomain.SignInAuthentication,
 		clientIP string,
 	) (appdomain.ApplicationAccessDecision, error)
+	// EvaluateAccessToApplication は、Microsoft 365 のアプリのエンドポイントの要求をアプリで判定する。
+	EvaluateAccessToApplication(
+		ctx context.Context,
+		tenantID, applicationID, sub string,
+		authn policydomain.SignInAuthentication,
+		clientIP string,
+	) (appdomain.ApplicationAccessDecision, error)
 }
 
 // signInService は Deps の依存から passive sign-in usecase を組み立てる。
@@ -56,7 +63,19 @@ func (g gateAdapter) EvaluateApplicationAccess(
 	authn *authdomain.AuthenticationContext,
 	clientIP string,
 ) (wsfedusecases.ApplicationAccessDecision, error) {
-	dec, err := g.ApplicationGate.EvaluateApplicationAccess(ctx, tenantID, bindingType, bindingKey, sub, authn, clientIP)
+	return accessDecision(g.ApplicationGate.EvaluateApplicationAccess(ctx, tenantID, bindingType, bindingKey, sub, authn, clientIP))
+}
+
+func (g gateAdapter) EvaluateAccessToApplication(
+	ctx context.Context,
+	tenantID, applicationID, sub string,
+	authn *authdomain.AuthenticationContext,
+	clientIP string,
+) (wsfedusecases.ApplicationAccessDecision, error) {
+	return accessDecision(g.ApplicationGate.EvaluateAccessToApplication(ctx, tenantID, applicationID, sub, authn, clientIP))
+}
+
+func accessDecision(dec appdomain.ApplicationAccessDecision, err error) (wsfedusecases.ApplicationAccessDecision, error) {
 	// 項目ごとに写す。このモジュールには step-up の遷移先が無く、信頼済みデバイスの判定も
 	// 使わないので、共有の判定に項目が増えてもここは follow しない。
 	return wsfedusecases.ApplicationAccessDecision{

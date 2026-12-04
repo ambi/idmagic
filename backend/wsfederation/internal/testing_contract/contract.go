@@ -127,3 +127,113 @@ func runUpdate(t *testing.T, f Fixture, stored wsfeddomain.WsFedRelyingParty) {
 		t.Fatalf("Find after an Update delete = (%+v, %v)", got, err)
 	}
 }
+
+// EntraFixture は、Entra の連携の保存の契約の準備である。NewApplication は、テナントに Microsoft 365 の
+// Application を作って ID を返す。Insert は、Application の登録が作るドメインのない連携を保存する。
+type EntraFixture struct {
+	Repository     wsfedports.WsFedRelyingPartyRepository
+	TenantA        string
+	TenantB        string
+	Now            time.Time
+	NewApplication func(t *testing.T, tenantID string) string
+	Insert         func(t *testing.T, rp *wsfeddomain.WsFedRelyingParty) error
+}
+
+// RunEntra は、Entra の連携がアプリごとに保存され、同じ realm の通常の RP と混ざらず、ほかのテナントから
+// 読めず、UpdateEntra がほかのアプリの連携を渡して対象だけを保存し、Entra のテナントごとに一つに限られる
+// ことを確かめる。
+func RunEntra(t *testing.T, newFixture func(t *testing.T) EntraFixture) {
+	t.Helper()
+	f := newFixture(t)
+	ctx := context.Background()
+	const tenantX, tenantY = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+	appA, appB := f.NewApplication(t, f.TenantA), f.NewApplication(t, f.TenantA)
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got != nil {
+		t.Fatalf("missing FindEntra = (%+v, %v)", got, err)
+	}
+	for app, entraTenant := range map[string]string{appA: tenantX, appB: tenantY} {
+		if err := f.Insert(t, wsfeddomain.NewEntraRelyingParty(f.TenantA, app, entraTenant, f.Now)); err != nil {
+			t.Fatalf("Insert %s: %v", app, err)
+		}
+	}
+	other := f.NewApplication(t, f.TenantA)
+	if err := f.Insert(t, wsfeddomain.NewEntraRelyingParty(f.TenantA, other, tenantX, f.Now)); !errors.Is(err, wsfeddomain.ErrEntraTenantInUse) {
+		t.Fatalf("Insert for an Entra tenant in use = %v, want ErrEntraTenantInUse", err)
+	}
+	got, err := f.Repository.FindEntra(ctx, f.TenantA, appA)
+	if err != nil || got == nil || got.ApplicationID != appA || got.Wtrealm != wsfeddomain.EntraRealm || got.EntraProfile == nil ||
+		got.EntraProfile.EntraTenantID != tenantX {
+		t.Fatalf("FindEntra = (%+v, %v), want the federation of application A", got, err)
+	}
+	if plain, err := f.Repository.FindByWtrealm(ctx, f.TenantA, wsfeddomain.EntraRealm); err != nil || plain != nil {
+		t.Fatalf("FindByWtrealm of the Entra realm = (%+v, %v), want no plain relying party", plain, err)
+	}
+	if leaked, err := f.Repository.FindEntra(ctx, f.TenantB, appA); err != nil || leaked != nil {
+		t.Fatalf("other tenant FindEntra = (%+v, %v)", leaked, err)
+	}
+	if list, err := f.Repository.ListAll(ctx, f.TenantA); err != nil || len(list) != 2 {
+		t.Fatalf("ListAll = (%+v, %v), want both federations", list, err)
+	}
+
+	refused := errors.New("refused")
+	if err := f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(rp *wsfeddomain.WsFedRelyingParty, others []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		if rp == nil || rp.ApplicationID != appA || len(others) != 1 || others[0].ApplicationID != appB {
+			t.Fatalf("UpdateEntra passed rp=%+v others=%+v, want A and the other application B", rp, others)
+		}
+		addContoso(t, rp)
+		return wsfedports.RelyingPartySaved, refused
+	}); !errors.Is(err, refused) {
+		t.Fatalf("UpdateEntra with an error = %v, want the change's error", err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 {
+		t.Fatalf("FindEntra after a refused UpdateEntra = (%+v, %v), want unchanged", got, err)
+	}
+	if err := f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		addContoso(t, rp)
+		return wsfedports.RelyingPartySaved, nil
+	}); err != nil {
+		t.Fatalf("UpdateEntra: %v", err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got == nil || len(got.EntraProfile.Domains) != 1 ||
+		got.EntraProfile.Domains[0].EntraTenantID != tenantX {
+		t.Fatalf("FindEntra after UpdateEntra = (%+v, %v), want contoso.com with the tenant of A", got, err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 {
+		t.Fatalf("application B after updating A = (%+v, %v), want unchanged", got, err)
+	}
+	if err := f.Repository.UpdateEntra(ctx, f.TenantA, other, func(rp *wsfeddomain.WsFedRelyingParty, others []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		if rp != nil || len(others) != 2 {
+			t.Fatalf("UpdateEntra of an application without a federation passed rp=%+v others=%d", rp, len(others))
+		}
+		return wsfedports.RelyingPartyUnchanged, nil
+	}); err != nil {
+		t.Fatalf("UpdateEntra without a federation: %v", err)
+	}
+
+	if err := f.Repository.DeleteEntra(ctx, f.TenantA, appA); err != nil {
+		t.Fatalf("DeleteEntra: %v", err)
+	}
+	if err := f.Repository.DeleteEntra(ctx, f.TenantA, appA); err != nil {
+		t.Fatalf("repeated DeleteEntra: %v", err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got != nil {
+		t.Fatalf("FindEntra after DeleteEntra = (%+v, %v)", got, err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil {
+		t.Fatalf("application B after deleting A = (%+v, %v), want kept", got, err)
+	}
+	// 消した連携の Entra のテナントは、ほかのアプリが使える。
+	if err := f.Insert(t, wsfeddomain.NewEntraRelyingParty(f.TenantA, other, tenantX, f.Now)); err != nil {
+		t.Fatalf("Insert for a released Entra tenant: %v", err)
+	}
+}
+
+// addContoso は、連携に contoso.com の組を足す。
+func addContoso(t *testing.T, rp *wsfeddomain.WsFedRelyingParty) {
+	t.Helper()
+	profile, _, err := rp.EntraProfile.WithDomain(wsfeddomain.EntraDomainFederation{Domain: "contoso.com", IssuerURI: "urn:contoso"}, wsfeddomain.DefaultEntraSourceAnchorAttr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp.EntraProfile = &profile
+}

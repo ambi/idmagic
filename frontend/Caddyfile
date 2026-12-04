@@ -21,6 +21,7 @@
  /application-icons/* \
  /federationmetadata/* \
  /wsfed \
+ /wsfed/entra/* \
  /trust/* \
  /authorize \
  /authorize/* \

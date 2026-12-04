@@ -1181,23 +1181,33 @@ export async function publishDocumentViewerModel(view: Bun.WebView): Promise<voi
   await waitForPage(view, 'admin-authorization-model')
 }
 
+// registerMicrosoft365InPage は、ページの中で評価して Microsoft 365 のアプリを登録し、その ID を返す式を
+// 作る。`api` と `account` を宣言した非同期の関数の中に埋め込む。Entra の連携はアプリが所有するので、
+// ドメインを構成する spec はまずアプリを登録する。最初の割り当てには管理者自身を選ぶ。
+export function registerMicrosoft365InPage(entraTenantID: string): string {
+  return `(await api.registerMicrosoft365Application(account.csrf_token, ${JSON.stringify(entraTenantID)}, [
+    { subject_type: 'user', subject_id: account.id },
+  ])).application_id`
+}
+
 // removeEntraFederationInPage は、ページの中で評価する後始末の文である。`api` と `account` を宣言した
-// 非同期の関数の中に埋め込む。Entra の RP は汎用の削除を受け付けないので、構成したドメインごとに
-// Managed への切り戻しの観測を取り込んでから解除する。レルム探索のスタブは答えのないドメインに Unknown を
-// 返すので、解除はこの観測で判定される。スタブへ答えを与えた spec は、後始末の前に answerEntraRealm で戻す。
+// 非同期の関数の中に埋め込む。Microsoft 365 のアプリごとに、構成したドメインへ Managed への切り戻しの
+// 観測を取り込んでから解除し、ドメインがなくなったアプリを削除する。レルム探索のスタブは答えのないドメインに
+// Unknown を返すので、解除はこの観測で判定される。スタブへ答えを与えた spec は、後始末の前に
+// answerEntraRealm で戻す。
 export const removeEntraFederationInPage = `
-  const configuredDomains = await api.listEntraFederationDomains()
-  for (const [index, configured] of configuredDomains.entries()) {
-    const retrievedAt = new Date().toISOString()
-    await api.recordEntraFederationObservation(account.csrf_token, configured.domain, {
-      format: 'idmagic.entra-federation-observation.v1',
-      entra_tenant_id: configured.entra_tenant_id ?? '00000000-0000-0000-0000-000000000000',
-      domain: configured.domain, authentication_type: 'Managed', retrieved_at: retrievedAt,
-      federation_configurations: [],
-    })
-    const applicationID = index === configuredDomains.length - 1
-      ? (await api.getEntraFederationDomain(configured.domain)).application_id
-      : undefined
-    await api.removeEntraFederationDomain(account.csrf_token, configured.domain, applicationID)
+  const entraApplications = (await api.listWsFedRelyingParties())
+    .filter(rp => rp.entra_profile && rp.application_id)
+  for (const rp of entraApplications) {
+    for (const configured of rp.entra_profile.domains) {
+      await api.recordEntraFederationObservation(account.csrf_token, rp.application_id, configured.domain, {
+        format: 'idmagic.entra-federation-observation.v1',
+        entra_tenant_id: rp.entra_profile.entra_tenant_id,
+        domain: configured.domain, authentication_type: 'Managed', retrieved_at: new Date().toISOString(),
+        federation_configurations: [],
+      })
+      await api.removeEntraFederationDomain(account.csrf_token, rp.application_id, configured.domain)
+    }
+    await api.deleteAdminApplication(account.csrf_token, rp.application_id)
   }
 `

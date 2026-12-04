@@ -6,8 +6,6 @@ package db_postgres
 
 import (
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type WsfedEntraFederationObservation struct {
@@ -21,19 +19,4 @@ type WsfedEntraFederationObservation struct {
 	Differences                      []byte
 	RetrievedAt                      time.Time
 	CheckedAt                        time.Time
-}
-
-type WsfedRelyingParty struct {
-	TenantID                string
-	Wtrealm                 string
-	ApplicationID           pgtype.UUID
-	ApplicationProtocolType string
-	DisplayName             string
-	ReplyUrls               []byte
-	Audience                string
-	TokenType               string
-	ClaimPolicy             []byte
-	EntraProfile            []byte
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
 }

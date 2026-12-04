@@ -5,7 +5,6 @@ import {
   type EntraFederationDomainDetail,
   recordEntraFederationObservation,
   removeEntraFederationDomain,
-  tenantURL,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
@@ -26,12 +25,11 @@ import {
 } from './AdminEntraFederationPage.i18n'
 import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
-import { Microsoft365Registration } from './Microsoft365Registration'
 import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
 import {
-  ENTRA_LIST_PATH,
   entraDomainEditURL,
-  returnToEntraList,
+  microsoft365ApplicationURL,
+  returnToMicrosoft365Application,
   takeEntraDomainNotice,
 } from './entraNavigation'
 
@@ -44,22 +42,23 @@ const observationSchema = formSchema({ observation: requiredJson() })
 export function AdminEntraFederationDomainPage({
   csrfToken,
   actorUsername,
+  applicationID,
   detail,
 }: {
   csrfToken: string
   actorUsername?: string
+  applicationID: string
   detail: EntraFederationDomainDetail
 }) {
   const t = useDictionary(adminEntraFederationDictionary)
   const { locale } = useLocale()
   const domain = detail.domain.domain
   const [verification, setVerification] = useState(detail.verification)
-  const [notice, setNotice] = useState(() => takeEntraDomainNotice(domain))
+  const [notice, setNotice] = useState(() => takeEntraDomainNotice(applicationID, domain))
   const [error, setError] = useState('')
   const [importError, setImportError] = useState('')
   const [importing, setImporting] = useState(false)
   const [showRemoval, setShowRemoval] = useState(false)
-  const [applicationID, setApplicationID] = useState(detail.application_id)
   const form = useForm(observationSchema, { observation: '' })
 
   async function copy(value: string) {
@@ -89,7 +88,12 @@ export function AdminEntraFederationDomainPage({
     }
     setImporting(true)
     try {
-      const recorded = await recordEntraFederationObservation(csrfToken, domain, data.observation)
+      const recorded = await recordEntraFederationObservation(
+        csrfToken,
+        applicationID,
+        domain,
+        data.observation,
+      )
       setVerification(recorded.verification)
       form.setValue('observation', '')
       setNotice(t.observationRecordedNotice)
@@ -103,7 +107,7 @@ export function AdminEntraFederationDomainPage({
 
   return (
     <AdminShell
-      active="entra-federation"
+      active="applications"
       actorUsername={actorUsername}
       title={domain}
       description={t.domainDetailDescription}
@@ -112,10 +116,10 @@ export function AdminEntraFederationDomainPage({
           <Button
             variant="outline"
             nativeButton={false}
-            render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
+            render={<a href={microsoft365ApplicationURL(applicationID)} />}
           >
             <IconArrowLeft size={16} aria-hidden="true" />
-            {t.federationList}
+            {t.backToMicrosoft365}
           </Button>
           <Button
             variant="outline"
@@ -125,7 +129,10 @@ export function AdminEntraFederationDomainPage({
             <IconKey size={16} aria-hidden="true" />
             {t.rolloverSigningKey}
           </Button>
-          <Button nativeButton={false} render={<a href={entraDomainEditURL(domain)} />}>
+          <Button
+            nativeButton={false}
+            render={<a href={entraDomainEditURL(applicationID, domain)} />}
+          >
             <IconPencil size={16} aria-hidden="true" />
             {t.edit}
           </Button>
@@ -148,7 +155,8 @@ export function AdminEntraFederationDomainPage({
         <div id="entra-removal-panel">
           <RemovalSection
             csrfToken={csrfToken}
-            detail={{ ...detail, application_id: applicationID }}
+            applicationID={applicationID}
+            detail={detail}
             onCopy={copy}
           />
         </div>
@@ -156,11 +164,6 @@ export function AdminEntraFederationDomainPage({
 
       <Section title={t.verificationHeading} testId="entra-verification">
         <VerificationSummary verification={verification} />
-        <Microsoft365Registration
-          csrfToken={csrfToken}
-          detail={detail}
-          onRegistered={setApplicationID}
-        />
         {verification.status === 'matched' ? <p className="text-sm">{t.signInCheck}</p> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={() => void copy(detail.scripts.apply)}>
@@ -326,10 +329,12 @@ function managedCommand(domain: string): string {
 // レルム探索で確かめるので、画面は解除を要求し、拒否されたら理由を示して詳細に留まる。
 function RemovalSection({
   csrfToken,
+  applicationID,
   detail,
   onCopy,
 }: {
   csrfToken: string
+  applicationID: string
   detail: EntraFederationDomainDetail
   onCopy: (value: string) => Promise<void>
 }) {
@@ -352,12 +357,11 @@ function RemovalSection({
     setBusy(true)
     setError('')
     try {
-      await removeEntraFederationDomain(
-        csrfToken,
-        domain,
-        remaining.length === 0 ? detail.application_id : undefined,
+      await removeEntraFederationDomain(csrfToken, applicationID, domain)
+      returnToMicrosoft365Application(
+        applicationID,
+        t.removalRemovedNotice.replace('{domain}', domain),
       )
-      returnToEntraList(t.removalRemovedNotice.replace('{domain}', domain))
     } catch (cause) {
       // 拒否されたら詳細に留まる。ドメインは構成されたままなので、切り戻しの後に再実行できる。
       setBusy(false)
@@ -407,11 +411,7 @@ function RemovalSection({
         <ConfirmActionDialog
           title={t.removalConfirmTitle.replace('{domain}', domain)}
           target={impact}
-          description={
-            remaining.length === 0 && detail.application_id
-              ? `${t.removalConfirmDescription} ${t.removalAppImpact}`
-              : t.removalConfirmDescription
-          }
+          description={t.removalConfirmDescription}
           confirmLabel={t.removeDomain}
           busy={busy}
           onClose={() => setConfirming(false)}
@@ -433,8 +433,6 @@ function removalErrorMessage(
       return t.removalStillActiveError
     case 'entra_rollback_unconfirmed':
       return t.removalUnconfirmedError
-    case 'entra_relying_party':
-      return t.removalApplicationChanged
     default:
       return localizedErrorMessage(locale, cause.code, cause.message)
   }

@@ -109,8 +109,8 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	governanceModule := idgovernance.NewPostgresModule(resilientDB, userRepo, idmanagement.UserWriterInTx)
 	applicationModule := application.NewPostgresModule(resilientDB, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
-		LockEntra:  wsfederation.LockEntraDomainsInTx,
-		DeleteOIDC: deleteApplicationClientInTx, QuotaInTx: tenancy.QuotaRepositoryInTx,
+		CreateEntra: wsfederation.CreateEntraInTx,
+		DeleteOIDC:  deleteApplicationClientInTx, QuotaInTx: tenancy.QuotaRepositoryInTx,
 	})
 	assignmentRepo := applicationModule.AssignmentRepo
 	provisioningModule := provisioning.NewPostgresModule(resilientDB)
@@ -130,18 +130,17 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	idmModule.GroupProvisioningNotifier = provisioningModule.GroupNotifier(assignmentRepo)
 
 	return &Dependencies{
-		Idempotency:     idempotencyLedger,
-		SeedRequestLock: seeding.PostgresRequestLock(pool),
-		Tenancy:         tenancyModule,
-		IdManagement:    idmModule,
-		IdGovernance:    governanceModule,
-		Authentication:  authnModule,
-		OAuth2:          oauth2Module,
-		SigningKeys:     signingKeysModule,
-		DataKeys:        dataKeysModule,
-		Audit:           audit.NewPostgresModule(resilientDB).WithCapture(captureAuditRecordInTx, nil),
-		WsFederation: wsfederation.NewPostgresModule(resilientDB).
-			WithPostgresEntraApplicationDeletion(resilientDB, application.DeleteMicrosoft365InTx(tenancy.QuotaRepositoryInTx)),
+		Idempotency:      idempotencyLedger,
+		SeedRequestLock:  seeding.PostgresRequestLock(pool),
+		Tenancy:          tenancyModule,
+		IdManagement:     idmModule,
+		IdGovernance:     governanceModule,
+		Authentication:   authnModule,
+		OAuth2:           oauth2Module,
+		SigningKeys:      signingKeysModule,
+		DataKeys:         dataKeysModule,
+		Audit:            audit.NewPostgresModule(resilientDB).WithCapture(captureAuditRecordInTx, nil),
+		WsFederation:     wsfederation.NewPostgresModule(resilientDB),
 		Saml:             saml.NewPostgresModule(resilientDB),
 		Sourcing:         sourcing.NewPostgresModule(resilientDB),
 		ApiTokens:        apitoken.NewPostgresModule(resilientDB),

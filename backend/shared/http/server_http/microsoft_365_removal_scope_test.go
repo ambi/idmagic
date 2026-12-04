@@ -9,18 +9,17 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
-//spec:covers REQ-WSFEDERATION-001: アプリを同時に削除する解除では連携とアプリを変更する権限の両方を求める。
+//spec:covers REQ-WSFEDERATION-001: ドメインの解除はアプリを消さないので、連携を変更する権限だけを求める。
 func TestMicrosoft365ApplicationRemovalScopes(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation())
-	path := "/realms/default/api/admin/v1/wsfed/entra-federation/domains/contoso.example?application_id=app-id"
+	path := "/realms/default/api/admin/v1/wsfed/entra-federations/app-id/domains/contoso.example"
 	for _, test := range []struct {
 		name   string
 		scopes []apitokendomain.Scope
 		want   int
 	}{
-		{"federation only", []apitokendomain.Scope{apitokendomain.ScopeWsFedWrite}, http.StatusForbidden},
+		{"federation only", []apitokendomain.Scope{apitokendomain.ScopeWsFedWrite}, http.StatusNotFound},
 		{"applications only", []apitokendomain.Scope{apitokendomain.ScopeApplicationsWrite}, http.StatusForbidden},
-		{"both scopes", []apitokendomain.Scope{apitokendomain.ScopeWsFedWrite, apitokendomain.ScopeApplicationsWrite}, http.StatusNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			token, _ := s.IssueApiToken(t, "default", test.scopes...)

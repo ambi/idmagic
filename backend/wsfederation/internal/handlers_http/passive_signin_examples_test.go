@@ -265,3 +265,54 @@ func TestWsFedPassiveSignIn_FailsClosedOnEveryUntrustedDimension(t *testing.T) {
 		}
 	})
 }
+
+// Entra はどのテナントからも同じ realm で要求するので、Microsoft 365 のアプリのエンドポイントだけが Entra の
+// 要求を受け、経路のアプリの連携で発行する。共通のエンドポイント、ほかのアプリ、ほかの realm は拒否し、
+// WS-Trust と MEX もアプリのエンドポイントを指す。
+//
+//spec:covers REQ-WSFEDERATION-002: Microsoft 365 のアプリのエンドポイントへの Entra の要求を、そのアプリのドメインの IssuerUri で発行し、共通のエンドポイントへの Entra の realm の要求と、Microsoft 365 のアプリでない経路と、Entra の realm でない wtrealm を 400 で拒否すること。
+//spec:covers REQ-WSFEDERATION-004: アプリのエンドポイントの WS-Trust が、そのエンドポイントを To とする要求だけを受け、MEX がそのアプリの usernamemixed を示し、Microsoft 365 のアプリでない経路の MEX を 404 で拒否すること。
+//verify:operation EntraWsFederationSignIn: アプリのエンドポイントで、そのアプリのドメインの IssuerUri で発行し、ほかの経路と realm を拒否すること。
+//verify:operation EntraWsTrustIssue: アプリのエンドポイントを To とする RST にだけ発行すること。
+//verify:operation EntraWsTrustMetadataExchange: アプリの usernamemixed を示し、Microsoft 365 のアプリでない経路を 404 で拒否すること。
+func TestEntraPassiveSignInUsesTheApplicationEndpoint(t *testing.T) {
+	e, events, actAs := newEntraServer(t)
+	actAs(entraAlice.id)
+
+	issued := get(e, entraPassivePath+"?wa=wsignin1.0&wtrealm="+url.QueryEscape(entraRealm))
+	if issued.Code != http.StatusOK {
+		t.Fatalf("application endpoint: status=%d body=%s", issued.Code, issued.Body.String())
+	}
+	if got := entraAssertion(t, issued.Body.String(), true).SelectAttrValue("Issuer", ""); got != contosoIssuer {
+		t.Fatalf("Issuer = %q, want %q", got, contosoIssuer)
+	}
+
+	for name, path := range map[string]string{
+		"shared endpoint":        "/wsfed?wa=wsignin1.0&wtrealm=" + url.QueryEscape(entraRealm),
+		"another application":    "/wsfed/entra/7d1c5e2b-0a4f-4b6e-8c3d-2f1e0a9b8c7d?wa=wsignin1.0&wtrealm=" + url.QueryEscape(entraRealm),
+		"realm other than Entra": entraPassivePath + "?wa=wsignin1.0&wtrealm=" + url.QueryEscape(passiveRealm),
+	} {
+		*events = nil
+		rec := get(e, path)
+		if rec.Code != http.StatusBadRequest || !hasEvent(*events, "WsFedSignInRejected") || strings.Contains(rec.Body.String(), "Assertion") {
+			t.Fatalf("%s: status=%d body=%s events=%v, want 400 and WsFedSignInRejected", name, rec.Code, rec.Body.String(), *events)
+		}
+	}
+
+	active := postWsTrustSOAPTo(e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:endpoint-alice", entraAlice.upn))
+	if active.Code != http.StatusOK {
+		t.Fatalf("application WS-Trust: status=%d body=%s", active.Code, active.Body.String())
+	}
+	sharedTo := wsTrustRST(time.Now().UTC(), "urn:uuid:endpoint-shared-to", entraRealm)
+	if rec := postWsTrustSOAPTo(e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), sharedTo); rec.Code != http.StatusBadRequest {
+		t.Fatalf("WS-Trust with the shared To: status=%d body=%s, want 400", rec.Code, rec.Body.String())
+	}
+
+	mex := get(e, entraPassivePath+"/trust/mex")
+	if want := "https://idp.example/realms/default" + entraPassivePath + "/trust/usernamemixed"; mex.Code != http.StatusOK || !strings.Contains(mex.Body.String(), want) {
+		t.Fatalf("application MEX: status=%d body=%s, want %s", mex.Code, mex.Body.String(), want)
+	}
+	if rec := get(e, "/wsfed/entra/7d1c5e2b-0a4f-4b6e-8c3d-2f1e0a9b8c7d/trust/mex"); rec.Code != http.StatusNotFound {
+		t.Fatalf("MEX of another application: status=%d, want 404", rec.Code)
+	}
+}

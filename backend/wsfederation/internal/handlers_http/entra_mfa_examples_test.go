@@ -118,7 +118,7 @@ func entraSignInPath(wauth string) string {
 	if wauth != "" {
 		query.Set("wauth", wauth)
 	}
-	return defaultRealmPath("/wsfed?" + query.Encode())
+	return defaultRealmPath(entraPassivePath + "?" + query.Encode())
 }
 
 func authenticationMethod(t *testing.T, body string) string {

@@ -4,47 +4,26 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 )
 
-func LockEntraDomains(ctx context.Context, tx pgx.Tx, tenantID string) ([]string, string, error) {
-	row, err := New(tx).GetWsFedRelyingPartyForUpdate(ctx, GetWsFedRelyingPartyForUpdateParams{
-		TenantID: tenantID, Wtrealm: wsfeddomain.EntraRealm,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, "", nil
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	rp, err := relyingPartyFromRow(row)
-	if err != nil || rp.EntraProfile == nil {
-		return nil, "", err
-	}
-	domains := make([]string, 0, len(rp.EntraProfile.Domains))
-	for _, domain := range rp.EntraProfile.Domains {
-		domains = append(domains, domain.Domain)
-	}
-	slices.Sort(domains)
-	return domains, rp.ApplicationID, nil
-}
-
 var _ wsfedports.WsFedRelyingPartyRepository = (*WsFedRelyingPartyRepository)(nil)
 
 // WsFedRelyingPartyRepository は WS-Federation RP trust の PostgreSQL 実装。
 // クエリは sqlc 生成で管理する (wi-174)。
 type WsFedRelyingPartyRepository struct {
-	Pool                   sharedpg.DB
-	DeleteEntraApplication func(context.Context, pgx.Tx, string, string) error
+	Pool sharedpg.DB
 }
 
-func relyingPartyFromRow(row *WsfedRelyingParty) (*wsfeddomain.WsFedRelyingParty, error) {
+func relyingPartyFromRow[R relyingPartyRow](r *R) (*wsfeddomain.WsFedRelyingParty, error) {
+	row := GetWsFedRelyingPartyRow(*r)
 	rp := &wsfeddomain.WsFedRelyingParty{
 		TenantID: row.TenantID, Wtrealm: row.Wtrealm, DisplayName: row.DisplayName,
 		ApplicationID: sharedpg.UUIDString(row.ApplicationID),
@@ -124,14 +103,6 @@ func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtre
 	case outcome == wsfedports.RelyingPartySaved && current != nil:
 		err = writeRelyingParty(ctx, tx, current)
 	case outcome == wsfedports.RelyingPartyDeleted:
-		if current != nil && current.EntraProfile != nil && current.ApplicationID != "" {
-			if r.DeleteEntraApplication == nil {
-				return errors.New("missing configuration for Entra application deletion")
-			}
-			if err := r.DeleteEntraApplication(ctx, tx, tenantID, current.ApplicationID); err != nil {
-				return err
-			}
-		}
 		err = New(tx).DeleteWsFedRelyingParty(ctx, DeleteWsFedRelyingPartyParams{TenantID: tenantID, Wtrealm: wtrealm})
 	default:
 		return nil
@@ -151,20 +122,141 @@ func writeRelyingParty(ctx context.Context, db DBTX, rp *wsfeddomain.WsFedRelyin
 	if err != nil {
 		return err
 	}
-	var entraProfile []byte
 	if rp.EntraProfile != nil {
-		entraProfile, err = json.Marshal(rp.EntraProfile)
-		if err != nil {
-			return err
-		}
+		return errors.New("entra federation: save the Entra profile through UpdateEntra")
 	}
 	return New(db).UpsertWsFedRelyingParty(ctx, UpsertWsFedRelyingPartyParams{
 		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, DisplayName: rp.DisplayName, ReplyUrls: replyURLs,
-		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy, EntraProfile: entraProfile,
+		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy,
 		CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
 	})
 }
 
 func (r *WsFedRelyingPartyRepository) Delete(ctx context.Context, tenantID, wtrealm string) error {
 	return New(r.Pool).DeleteWsFedRelyingParty(ctx, DeleteWsFedRelyingPartyParams{TenantID: tenantID, Wtrealm: wtrealm})
+}
+
+// FindEntra は、Microsoft 365 の Application の Entra の連携を返す。
+func (r *WsFedRelyingPartyRepository) FindEntra(ctx context.Context, tenantID, applicationID string) (*wsfeddomain.WsFedRelyingParty, error) {
+	appID, ok := parseUUID(applicationID)
+	if !ok {
+		return nil, nil
+	}
+	row, err := New(r.Pool).GetEntraRelyingParty(ctx, GetEntraRelyingPartyParams{TenantID: tenantID, ApplicationID: appID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return relyingPartyFromRow(row)
+}
+
+// UpdateEntra は、テナントの Entra の連携をアプリの ID の順に固定して読み直す。順序を揃えるのは、
+// 二つのアプリへの並行する構成が互いを待たないためである。
+func (r *WsFedRelyingPartyRepository) UpdateEntra(ctx context.Context, tenantID, applicationID string, change wsfedports.EntraChange) error {
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := New(tx).LockEntraRelyingParties(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	var current *wsfeddomain.WsFedRelyingParty
+	others := make([]*wsfeddomain.WsFedRelyingParty, 0, len(rows))
+	for _, row := range rows {
+		rp, err := relyingPartyFromRow(row)
+		if err != nil {
+			return err
+		}
+		if rp.ApplicationID == applicationID {
+			current = rp
+			continue
+		}
+		others = append(others, rp)
+	}
+	outcome, err := change(current, others)
+	if err != nil || outcome != wsfedports.RelyingPartySaved || current == nil {
+		return err
+	}
+	params, err := entraRowParams(current)
+	if err != nil {
+		return err
+	}
+	if err := New(tx).UpdateEntraRelyingParty(ctx, UpdateEntraRelyingPartyParams{
+		TenantID: params.TenantID, ApplicationID: params.ApplicationID, DisplayName: params.DisplayName,
+		ReplyUrls: params.ReplyUrls, Audience: params.Audience, TokenType: params.TokenType,
+		ClaimPolicy: params.ClaimPolicy, EntraProfile: params.EntraProfile, UpdatedAt: params.UpdatedAt,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// InsertEntraRelyingParty は、呼び出し側の確定の中で Microsoft 365 の Application の Entra の連携を作る。
+// 同じテナントに同じ Entra のテナント ID の連携があれば ErrEntraTenantInUse を返す。
+func InsertEntraRelyingParty(ctx context.Context, tx pgx.Tx, rp *wsfeddomain.WsFedRelyingParty) error {
+	params, err := entraRowParams(rp)
+	if err != nil {
+		return err
+	}
+	err = New(tx).InsertEntraRelyingParty(ctx, params)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "wsfed_relying_parties_entra_tenant_key" {
+		return wsfeddomain.ErrEntraTenantInUse
+	}
+	return err
+}
+
+func entraRowParams(rp *wsfeddomain.WsFedRelyingParty) (InsertEntraRelyingPartyParams, error) {
+	if rp.EntraProfile == nil {
+		return InsertEntraRelyingPartyParams{}, errors.New("entra federation: the relying party has no Entra profile")
+	}
+	appID, ok := parseUUID(rp.ApplicationID)
+	if !ok {
+		return InsertEntraRelyingPartyParams{}, errors.New("entra federation: the application ID is not a UUID")
+	}
+	replyURLs, err := json.Marshal(rp.ReplyURLs)
+	if err != nil {
+		return InsertEntraRelyingPartyParams{}, err
+	}
+	claimPolicy, err := json.Marshal(rp.ClaimPolicy)
+	if err != nil {
+		return InsertEntraRelyingPartyParams{}, err
+	}
+	profile, err := json.Marshal(rp.EntraProfile)
+	if err != nil {
+		return InsertEntraRelyingPartyParams{}, err
+	}
+	return InsertEntraRelyingPartyParams{
+		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, ApplicationID: appID, DisplayName: rp.DisplayName,
+		ReplyUrls: replyURLs, Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy,
+		EntraProfile: profile, CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
+	}, nil
+}
+
+func parseUUID(value string) (pgtype.UUID, bool) {
+	var out pgtype.UUID
+	if !sharedpg.IsUUIDText(value) || out.Scan(value) != nil {
+		return pgtype.UUID{}, false
+	}
+	return out, true
+}
+
+// relyingPartyRow は、列が同じ RP の読み取りのクエリごとに sqlc が生成する行の型である。
+type relyingPartyRow interface {
+	GetWsFedRelyingPartyRow | GetWsFedRelyingPartyForUpdateRow | GetEntraRelyingPartyRow |
+		ListWsFedRelyingPartiesByTenantRow | LockEntraRelyingPartiesRow
+}
+
+// DeleteEntra は、Microsoft 365 の Application の Entra の連携を消す (冪等)。Application の削除が外部キーで
+// 連鎖して消した後に呼ばれても何もしない。
+func (r *WsFedRelyingPartyRepository) DeleteEntra(ctx context.Context, tenantID, applicationID string) error {
+	appID, ok := parseUUID(applicationID)
+	if !ok {
+		return nil
+	}
+	return New(r.Pool).DeleteEntraRelyingParty(ctx, DeleteEntraRelyingPartyParams{TenantID: tenantID, ApplicationID: appID})
 }

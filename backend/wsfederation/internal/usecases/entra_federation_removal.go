@@ -2,7 +2,6 @@ package usecases
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -10,27 +9,23 @@ import (
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 )
 
-var ErrEntraApplicationNotConfirmed = errors.New("deletion of the Entra application was not confirmed")
-
 // EntraRemovalResult は、ドメインの解除の結果と、発行するイベントである。
 type EntraRemovalResult struct {
 	Domain wsfeddomain.EntraDomainFederation
 	// RemainingDomains は、解除の後に残るドメインをドメインの順で並べる。
-	RemainingDomains    []string
-	RelyingPartyDeleted bool
-	ApplicationID       string
-	ConfirmedBy         wsfeddomain.EntraReleaseEvidence
-	Event               *wsfeddomain.EntraFederationDomainRemoved
+	RemainingDomains []string
+	ConfirmedBy      wsfeddomain.EntraReleaseEvidence
+	Event            *wsfeddomain.EntraFederationDomainRemoved
 }
 
 // Remove は、Entra がもうドメインの利用者を IdMagic へ送らないことを確かめたときだけ、ドメインの組を
-// Entra の RP から外す。最後の組なら RP を削除する。署名鍵には触れない。
+// Microsoft 365 の Application の Entra の RP から外す。最後の組でも RP とアプリを残す。署名鍵には触れない。
 //
 // 構成していなければ探索を呼ばずに ErrEntraDomainNotConfigured を返す。レルム探索は RP の行の固定の外で
 // 呼び、判定は固定の中で読み直した RP の期待値に対して行う。確かめられなければ
 // feddomain.ErrEntraFederationStillActive か feddomain.ErrEntraRollbackUnconfirmed を返し、RP と観測記録を変えない。
-func (v EntraFederationVerification) Remove(ctx context.Context, tenantID, domainName, confirmedApplicationID string, now time.Time) (EntraRemovalResult, error) {
-	rp, err := v.entraRelyingParty(ctx, tenantID)
+func (v EntraFederationVerification) Remove(ctx context.Context, tenantID, applicationID, domainName string, now time.Time) (EntraRemovalResult, error) {
+	rp, err := v.entraRelyingParty(ctx, tenantID, applicationID)
 	if err != nil {
 		return EntraRemovalResult{}, err
 	}
@@ -49,18 +44,15 @@ func (v EntraFederationVerification) Remove(ctx context.Context, tenantID, domai
 	}
 
 	var result EntraRemovalResult
-	err = v.RPRepo.Update(ctx, tenantID, wsfeddomain.EntraRealm, func(rp *wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+	err = v.RPRepo.UpdateEntra(ctx, tenantID, applicationID, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
 		if rp == nil || rp.EntraProfile == nil {
-			return wsfedports.RelyingPartyUnchanged, ErrEntraDomainNotConfigured
+			return wsfedports.RelyingPartyUnchanged, ErrEntraApplicationNotFound
 		}
 		domain, ok := configuredDomain(rp, domainName)
 		if !ok {
 			return wsfedports.RelyingPartyUnchanged, ErrEntraDomainNotConfigured
 		}
-		remaining, last, _ := rp.EntraProfile.WithoutDomain(domain.Domain)
-		if last && rp.ApplicationID != "" && rp.ApplicationID != confirmedApplicationID {
-			return wsfedports.RelyingPartyUnchanged, ErrEntraApplicationNotConfirmed
-		}
+		remaining, _, _ := rp.EntraProfile.WithoutDomain(domain.Domain)
 		record, err := v.Observations.Find(ctx, tenantID, domain.Domain)
 		if err != nil {
 			return wsfedports.RelyingPartyUnchanged, err
@@ -75,13 +67,7 @@ func (v EntraFederationVerification) Remove(ctx context.Context, tenantID, domai
 		if err := v.Observations.Delete(ctx, tenantID, domain.Domain); err != nil {
 			return wsfedports.RelyingPartyUnchanged, err
 		}
-		result = EntraRemovalResult{
-			Domain: domain, RemainingDomains: domainNames(remaining), RelyingPartyDeleted: last, ConfirmedBy: evidence,
-		}
-		if last {
-			result.ApplicationID = rp.ApplicationID
-			return wsfedports.RelyingPartyDeleted, nil
-		}
+		result = EntraRemovalResult{Domain: domain, RemainingDomains: domainNames(remaining), ConfirmedBy: evidence}
 		rp.EntraProfile = &remaining
 		rp.UpdatedAt = now
 		return wsfedports.RelyingPartySaved, nil
@@ -91,7 +77,7 @@ func (v EntraFederationVerification) Remove(ctx context.Context, tenantID, domai
 	}
 	result.Event = &wsfeddomain.EntraFederationDomainRemoved{
 		At: now, TenantID: tenantID, Domain: result.Domain.Domain, IssuerURI: result.Domain.IssuerURI,
-		ConfirmedBy: result.ConfirmedBy, RelyingPartyDeleted: result.RelyingPartyDeleted,
+		ConfirmedBy: result.ConfirmedBy, ApplicationID: applicationID,
 	}
 	return result, nil
 }

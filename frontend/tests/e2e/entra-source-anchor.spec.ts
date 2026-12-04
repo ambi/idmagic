@@ -4,6 +4,7 @@ import {
   navigateAndLogin,
   waitForPage,
   clickButtonByText,
+  registerMicrosoft365InPage,
   removeEntraFederationInPage,
   setInputValue,
   waitForText,
@@ -16,18 +17,48 @@ const sourceAnchorField = `(() => {
   return field && { value: field.value, readOnly: field.readOnly }
 })()`
 
+const entraTenantID = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e'
+
+// registerApplication は、ページの中で Microsoft 365 のアプリを登録し、その ID を返す。Entra の連携は
+// アプリが所有するので、ドメインの追加の画面はアプリの下にある。
+async function registerApplication(view: Bun.WebView): Promise<string> {
+  return (await view.evaluate(`(async () => {
+    const api = await import('/src/api.ts')
+    const account = await api.request('/api/auth/account')
+    return ${registerMicrosoft365InPage(entraTenantID)}
+  })()`)) as string
+}
+
+// openAddPage は、ログインして Microsoft 365 のアプリを登録し、そのアプリのドメインの追加の画面を開く。
+async function openAddPage(view: Bun.WebView): Promise<string> {
+  await navigateAndLogin(view, '/admin/applications', 'admin-applications')
+  await clickButtonByText(view, '日本語')
+  const applicationID = await registerApplication(view)
+  await view.navigate(`${uiOrigin}/admin/applications/${applicationID}/entra/new`)
+  await waitForPage(view, 'admin-entra-federation-add')
+  return applicationID
+}
+
+// cleanUpEntra は、spec が登録した Microsoft 365 のアプリを、構成したドメインとともに外す。
+async function cleanUpEntra(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(async () => {
+    const api = await import('/src/api.ts')
+    const account = await api.request('/api/auth/account')
+    ${removeEntraFederationInPage}
+  })()`)
+}
+
 //spec:covers REQ-WSFEDERATION-001: 正式な追加と編集の経路で、内部キーの入力なしに保存し、既存の独自属性を保持すること。
 test('Entra の通常設定と既存の独自属性を保持する', async () => {
   const view = await openWebView({ width: 1280, height: 1400 })
   let originalAttributes: string | undefined
   try {
-    await navigateAndLogin(view, '/admin/federation/entra/new', 'admin-entra-federation-add')
-    await clickButtonByText(view, '日本語')
+    const applicationID = await openAddPage(view)
     originalAttributes = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const schema = await api.getTenantUserAttributeSchema()
       const rps = await api.listWsFedRelyingParties()
-      if (rps.some(rp => rp.entra_profile)) throw new Error('Entra fixture already exists')
+      if (rps.some(rp => rp.entra_profile?.domains?.length)) throw new Error('Entra fixture already exists')
       return JSON.stringify(schema.attributes)
     })()`)) as string
     // 保存先は読み取り専用の入力欄に初期値を示し、変更の操作なしには編集できない。
@@ -45,22 +76,27 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
     expect(
       await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
-      return (await api.getEntraFederationDomain('immutable-default.example.test')).profile.source_anchor_attribute
+      return (await api.getEntraFederationDomain(${JSON.stringify(applicationID)}, 'immutable-default.example.test')).profile.source_anchor_attribute
     })()`),
     ).toBe('on_premises_immutable_id')
-    await view.evaluate(`(async () => {
+    // 既存の独自属性で構成した連携を、新しく登録したアプリで用意する。
+    await cleanUpEntra(view)
+    const legacyApplicationID = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
-      ${removeEntraFederationInPage}
       await api.updateTenantUserAttributeSchema(account.csrf_token, [...${originalAttributes}, {
         key: 'legacy_anchor', type: 'string', multi_valued: false, required: false,
         editable_by_user: false, unique: true, visibility: 'admin_readable', pii: false,
       }])
-      await api.configureEntraFederation(account.csrf_token, {
+      const applicationID = ${registerMicrosoft365InPage(entraTenantID)}
+      await api.configureEntraFederation(account.csrf_token, applicationID, {
         domain: 'immutable-legacy.example.test', source_anchor_attribute: 'legacy_anchor',
       })
-    })()`)
-    await view.navigate(`${uiOrigin}/admin/federation/entra/immutable-legacy.example.test/edit`)
+      return applicationID
+    })()`)) as string
+    await view.navigate(
+      `${uiOrigin}/admin/applications/${legacyApplicationID}/entra/immutable-legacy.example.test/edit`,
+    )
     await waitForPage(view, 'admin-entra-federation-edit')
     expect(await view.evaluate(sourceAnchorField)).toEqual({
       value: 'legacy_anchor',
@@ -71,7 +107,7 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
     await waitForPage(view, 'admin-entra-federation-domain')
     await waitForText(view, 'legacy_anchor')
     await waitForText(view, 'urn:immutable:updated')
-    await view.navigate(`${uiOrigin}/admin/federation/entra/new`)
+    await view.navigate(`${uiOrigin}/admin/applications/${legacyApplicationID}/entra/new`)
     await waitForPage(view, 'admin-entra-federation-add')
     expect(await view.evaluate(sourceAnchorField)).toEqual({
       value: 'legacy_anchor',
@@ -82,7 +118,7 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
     await waitForPage(view, 'admin-entra-federation-domain')
     const profile = await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
-      return (await api.getEntraFederationDomain('immutable-second.example.test')).profile
+      return (await api.getEntraFederationDomain(${JSON.stringify(legacyApplicationID)}, 'immutable-second.example.test')).profile
     })()`)
     expect(profile).toMatchObject({ source_anchor_attribute: 'legacy_anchor' })
     expect((profile as { domains: unknown[] }).domains).toHaveLength(2)
@@ -107,8 +143,7 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
   const view = await openWebView({ width: 1280, height: 1400 })
   let userID: string | undefined
   try {
-    await navigateAndLogin(view, '/admin/federation/entra/new', 'admin-entra-federation-add')
-    await clickButtonByText(view, '日本語')
+    const applicationID = await openAddPage(view)
     userID = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
@@ -148,11 +183,12 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
     expect(
       await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
-      return (await api.listEntraFederationDomains()).length
+      return (await api.listEntraFederationDomains(${JSON.stringify(applicationID)})).domains.length
     })()`),
     ).toBe(0)
   } finally {
     try {
+      await cleanUpEntra(view)
       if (userID !== undefined) {
         await view.evaluate(`(async () => {
           const api = await import('/src/api.ts')
@@ -171,8 +207,7 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
 test('Entra configuration displays a localized sourceAnchor refusal', async () => {
   const view = await openWebView({ width: 1280, height: 1200 })
   try {
-    await navigateAndLogin(view, '/admin/federation/entra/new', 'admin-entra-federation-add')
-    await clickButtonByText(view, '日本語')
+    await openAddPage(view)
     await setInputValue(view, '#entra_domain', 'contoso.com')
     await view.evaluate(`document.querySelector('summary').click()`)
     await clickButtonByText(view, '変更')
@@ -182,7 +217,11 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
     const alert = await view.evaluate(`document.querySelector('[role="alert"]')?.textContent ?? ''`)
     expect(alert).toBe('sourceAnchor 属性を一意の属性に設定してください。')
   } finally {
-    view.close()
+    try {
+      await cleanUpEntra(view)
+    } finally {
+      view.close()
+    }
   }
 }, 60_000)
 
@@ -191,14 +230,13 @@ test('Entra configuration displays Graph commands with the real signing certific
   const view = await openWebView({ width: 1280, height: 1200 })
   let originalAttributes: string | undefined
   try {
-    await navigateAndLogin(view, '/admin/federation/entra/new', 'admin-entra-federation-add')
-    await clickButtonByText(view, '日本語')
+    const applicationID = await openAddPage(view)
     originalAttributes = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
       const schema = await api.getTenantUserAttributeSchema()
       const rps = await api.listWsFedRelyingParties()
-      if (rps.some(rp => rp.entra_profile)) throw new Error('Entra fixture already exists')
+      if (rps.some(rp => rp.entra_profile?.domains?.length)) throw new Error('Entra fixture already exists')
       await api.updateTenantUserAttributeSchema(account.csrf_token, [...schema.attributes, {
         key: 'entra_graph_anchor', type: 'string', multi_valued: false, required: false,
         editable_by_user: false, unique: true, visibility: 'admin_readable', pii: false,
@@ -240,7 +278,7 @@ test('Entra configuration displays Graph commands with the real signing certific
     for (const command of commands) {
       expect(command).toContain("-PreferredAuthenticationProtocol 'wsFed'")
       expect(command).toContain("-FederatedIdpMfaBehavior 'acceptIfMfaDoneByFederatedIdp'")
-      expect(command).toContain("/realms/default/wsfed?wa=wsignout1.0'")
+      expect(command).toContain(`/realms/default/wsfed/entra/${applicationID}?wa=wsignout1.0'`)
       expect(command).toMatch(/-SigningCertificate '[A-Za-z0-9+/=]{500,}'/)
       expect(command).toMatch(/-NextSigningCertificate '[A-Za-z0-9+/=]{500,}'/)
     }

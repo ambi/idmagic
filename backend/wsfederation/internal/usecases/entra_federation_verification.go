@@ -15,6 +15,9 @@ import (
 // ErrEntraDomainNotConfigured は、指定したドメインを Entra の定型設定で構成していないことを表す。
 var ErrEntraDomainNotConfigured = errors.New("entra federation: the domain is not configured")
 
+// ErrEntraApplicationNotFound は、指定したアプリが Microsoft 365 の Application でないことを表す。
+var ErrEntraApplicationNotFound = errors.New("entra federation: the application is not a Microsoft 365 application")
+
 // EntraSigningCertificates は、Entra に登録すべき現在と次の XML 署名証明書を返す。次がなければ nil である。
 type EntraSigningCertificates interface {
 	Current(ctx context.Context) (*x509.Certificate, error)
@@ -39,19 +42,20 @@ type EntraDomainView struct {
 	Verification wsfeddomain.EntraVerification
 }
 
-// Domains は、構成済みのドメインをドメインの順で返す。Entra の構成がなければ空を返す。
-func (v EntraFederationVerification) Domains(ctx context.Context, tenantID string) ([]EntraDomainView, error) {
-	rp, err := v.entraRelyingParty(ctx, tenantID)
-	if err != nil || rp == nil {
-		return nil, err
+// Domains は、Microsoft 365 の Application の連携と、構成済みのドメインをドメインの順で返す。アプリが
+// Microsoft 365 の Application でなければ ErrEntraApplicationNotFound を返す。
+func (v EntraFederationVerification) Domains(ctx context.Context, tenantID, applicationID string) (*wsfeddomain.WsFedRelyingParty, []EntraDomainView, error) {
+	rp, err := v.entraRelyingParty(ctx, tenantID, applicationID)
+	if err != nil {
+		return nil, nil, err
 	}
 	current, next, err := v.certificates(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	records, err := v.Observations.ListAll(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byDomain := map[string]*wsfeddomain.EntraFederationObservationRecord{}
 	for _, record := range records {
@@ -62,12 +66,12 @@ func (v EntraFederationVerification) Domains(ctx context.Context, tenantID strin
 		views = append(views, view(rp, domain, current, next, byDomain[domain.Domain]))
 	}
 	slices.SortFunc(views, func(a, b EntraDomainView) int { return strings.Compare(a.Domain.Domain, b.Domain.Domain) })
-	return views, nil
+	return rp, views, nil
 }
 
 // Domain は、一つのドメインの詳細を返す。構成していなければ ErrEntraDomainNotConfigured を返す。
-func (v EntraFederationVerification) Domain(ctx context.Context, tenantID, domainName string) (EntraDomainView, error) {
-	rp, err := v.entraRelyingParty(ctx, tenantID)
+func (v EntraFederationVerification) Domain(ctx context.Context, tenantID, applicationID, domainName string) (EntraDomainView, error) {
+	rp, err := v.entraRelyingParty(ctx, tenantID, applicationID)
 	if err != nil {
 		return EntraDomainView{}, err
 	}
@@ -89,8 +93,8 @@ func (v EntraFederationVerification) Domain(ctx context.Context, tenantID, domai
 // Record は、観測を現在の期待値と比べて最新の記録として残し、記録から見た状態を返す。
 // 文書が不正なら feddomain.ErrInvalidEntraObservation を、古い観測なら
 // wsfedports.ErrEntraObservationOutdated を返し、どちらも記録を変えない。
-func (v EntraFederationVerification) Record(ctx context.Context, tenantID, domainName string, observation wsfeddomain.EntraFederationObservation, now time.Time) (wsfeddomain.EntraVerification, error) {
-	current, err := v.Domain(ctx, tenantID, domainName)
+func (v EntraFederationVerification) Record(ctx context.Context, tenantID, applicationID, domainName string, observation wsfeddomain.EntraFederationObservation, now time.Time) (wsfeddomain.EntraVerification, error) {
+	current, err := v.Domain(ctx, tenantID, applicationID, domainName)
 	if err != nil {
 		return wsfeddomain.EntraVerification{}, err
 	}
@@ -104,10 +108,14 @@ func (v EntraFederationVerification) Record(ctx context.Context, tenantID, domai
 	return wsfeddomain.EntraVerificationFor(&record, current.Expected), nil
 }
 
-func (v EntraFederationVerification) entraRelyingParty(ctx context.Context, tenantID string) (*wsfeddomain.WsFedRelyingParty, error) {
-	rp, err := v.RPRepo.FindByWtrealm(ctx, tenantID, wsfeddomain.EntraRealm)
-	if err != nil || rp == nil || rp.EntraProfile == nil {
+// entraRelyingParty は、Microsoft 365 の Application の連携を返す。なければ ErrEntraApplicationNotFound を返す。
+func (v EntraFederationVerification) entraRelyingParty(ctx context.Context, tenantID, applicationID string) (*wsfeddomain.WsFedRelyingParty, error) {
+	rp, err := v.RPRepo.FindEntra(ctx, tenantID, applicationID)
+	if err != nil {
 		return nil, err
+	}
+	if rp == nil || rp.EntraProfile == nil {
+		return nil, ErrEntraApplicationNotFound
 	}
 	return rp, nil
 }

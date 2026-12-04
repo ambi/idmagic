@@ -43,7 +43,7 @@ type browserFlowResponse struct {
 }
 
 // validReturnTo は、直接のログインの後に戻す先が同じテナントの管理コンソール、デバイス承認か WS-Federation の
-// 相対パスであるかを返す。
+// 相対パス（共通のエンドポイントと、Microsoft 365 のアプリのエンドポイント）であるかを返す。
 func validReturnTo(c *echo.Context, returnTo string) bool {
 	if strings.Contains(returnTo, "\\") {
 		return false
@@ -53,7 +53,9 @@ func validReturnTo(c *echo.Context, returnTo string) bool {
 		return false
 	}
 	adminRoot, wsfedRoot := support.TenantRoute(c, "/admin"), support.TenantRoute(c, "/wsfed")
-	return parsed.Path == adminRoot || strings.HasPrefix(parsed.Path, adminRoot+"/") || parsed.Path == wsfedRoot || parsed.Path == support.TenantRoute(c, "/device")
+	entraApplication, isEntra := strings.CutPrefix(parsed.Path, wsfedRoot+"/entra/")
+	return parsed.Path == adminRoot || strings.HasPrefix(parsed.Path, adminRoot+"/") || parsed.Path == wsfedRoot ||
+		(isEntra && entraApplication != "" && !strings.Contains(entraApplication, "/")) || parsed.Path == support.TenantRoute(c, "/device")
 }
 
 func (d Deps) setSessionCookie(c *echo.Context, sessionID string) {

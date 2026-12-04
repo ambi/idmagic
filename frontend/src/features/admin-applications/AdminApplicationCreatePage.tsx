@@ -39,7 +39,7 @@ import {
   SourceAttributeSelect,
 } from './AdminApplicationsShared'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import { ENTRA_LIST_PATH } from '../admin-entra-federation/entraNavigation'
+import { MICROSOFT_365_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'
 
 // AdminApplicationCreatePage はアプリケーション登録の専用画面 (wi-314 T013)。従来
 // CreateApplicationDialog がモーダルとして担っていたものを専用ルートへ移す。
@@ -172,7 +172,7 @@ export function AdminApplicationCreatePage({
           <Button
             variant="outline"
             nativeButton={false}
-            render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
+            render={<a href={tenantURL(MICROSOFT_365_REGISTER_PATH)} />}
           >
             Microsoft 365
           </Button>

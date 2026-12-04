@@ -360,7 +360,8 @@ export function tenantURL(path: string): string {
 }
 
 // validReturnTo は login 後に戻ってよい同一オリジンの内部パスかを判定する。
-// 管理 UI (/admin 配下) と WS-Federation passive エンドポイント (/wsfed) を許可する (wi-61)。
+// 管理 UI (/admin 配下) と WS-Federation passive エンドポイント (/wsfed と、Microsoft 365 のアプリの
+// /wsfed/entra/<アプリ>) を許可する (wi-61)。
 export function validReturnTo(returnTo: string): boolean {
   if (!returnTo.startsWith('/') || returnTo.includes('\\')) return false
   const parsed = new URL(returnTo, window.location.origin)
@@ -370,8 +371,16 @@ export function validReturnTo(returnTo: string): boolean {
   return (
     parsed.pathname === adminRoot ||
     parsed.pathname.startsWith(`${adminRoot}/`) ||
-    parsed.pathname === wsfedPath
+    parsed.pathname === wsfedPath ||
+    isEntraApplicationPath(parsed.pathname, `${wsfedPath}/entra/`)
   )
+}
+
+// isEntraApplicationPath は、pathname が prefix の直下の 1 階層（アプリの ID）であるかを返す。
+function isEntraApplicationPath(pathname: string, prefix: string): boolean {
+  if (!pathname.startsWith(prefix)) return false
+  const application = pathname.slice(prefix.length)
+  return application !== '' && !application.includes('/')
 }
 
 export function base64URL(value: Uint8Array) {
