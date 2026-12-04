@@ -41,6 +41,7 @@ import { AssignmentManager } from './AdminApplicationAssignments'
 import { CategoryManager } from './AdminApplicationCategories'
 import { AdminApplicationSamlFormSection } from './AdminApplicationSamlFormSection'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { adminEntraFederationDictionary } from '../admin-entra-federation/AdminEntraFederationPage.i18n'
 import { ProvisioningNavButton } from './AdminApplicationProvisioningShared'
 import { ClientSecretRotationPanel } from './ClientSecretRotationPanel'
 import {
@@ -89,6 +90,11 @@ export function AdminApplicationEditPage({
   samlIDPProfiles?: AdminSamlIDPProfile[]
 }) {
   const app = detail.application
+  const entra = useDictionary(adminEntraFederationDictionary)
+  const editableWsFed =
+    app.deletion_protected && detail.wsfed?.wtrealm === 'urn:federation:MicrosoftOnline'
+      ? undefined
+      : detail.wsfed
   const [name, setName] = useState(app.name)
   const [iconFile, setIconFile] = useState<File | null>(null)
   const [iconPreviewURL, setIconPreviewURL] = useState('')
@@ -167,14 +173,14 @@ export function AdminApplicationEditPage({
           urlList(parseList, { required: true }),
         ),
         scope: when(Boolean(detail.oidc), scopeText()),
-        replies: when(Boolean(detail.wsfed), urlList(parseList, { required: true })),
+        replies: when(Boolean(editableWsFed), urlList(parseList, { required: true })),
         acs: when(Boolean(detail.saml), urlList(parseList, { required: true })),
         slo: when(Boolean(detail.saml), optionalUrl({}, LENGTH.uri)),
         signingCert: when(Boolean(detail.saml), pemText(samlWantSignedRequests)),
         reauth: when(signInEnabled, optionalPositiveInteger()),
         cidrs: when(signInEnabled, cidrList()),
       }),
-    [app.kind, detail.oidc, detail.wsfed, detail.saml, samlWantSignedRequests, signInEnabled],
+    [app.kind, detail.oidc, editableWsFed, detail.saml, samlWantSignedRequests, signInEnabled],
   )
   const form = useFormValidation(schema, {
     name,
@@ -288,15 +294,15 @@ export function AdminApplicationEditPage({
           })
         }
       }
-      if (detail.wsfed) {
+      if (editableWsFed) {
         const nextReplies = data.replies ?? []
         const changed =
-          nextReplies.join(',') !== detail.wsfed.reply_urls.join(',') ||
-          audience.trim() !== detail.wsfed.audience ||
-          tokenType !== detail.wsfed.token_type ||
-          nameIDFormat !== detail.wsfed.name_id_format ||
-          nameIDSource.trim() !== detail.wsfed.name_id_source ||
-          JSON.stringify(wsfedRules) !== JSON.stringify(detail.wsfed.rules ?? [])
+          nextReplies.join(',') !== editableWsFed.reply_urls.join(',') ||
+          audience.trim() !== editableWsFed.audience ||
+          tokenType !== editableWsFed.token_type ||
+          nameIDFormat !== editableWsFed.name_id_format ||
+          nameIDSource.trim() !== editableWsFed.name_id_source ||
+          JSON.stringify(wsfedRules) !== JSON.stringify(editableWsFed.rules ?? [])
         if (changed) {
           await updateApplicationWsFedConfig(csrfToken, app.id, {
             reply_urls: nextReplies,
@@ -600,13 +606,13 @@ export function AdminApplicationEditPage({
                 <ClaimReleaseAttributesPreview />
               </section>
             ) : null}
-            {detail.wsfed ? (
+            {editableWsFed ? (
               <section className="grid gap-4 border-t border-slate-200 pt-5">
                 <div className="flex items-center gap-2">
                   <IconWorldShare size={16} className="text-slate-400" aria-hidden="true" />
                   <SectionTitle>{t.wsFedSectionHeading}</SectionTitle>
                 </div>
-                <CopyableField label={t.wtrealmFieldLabel} value={detail.wsfed.wtrealm} />
+                <CopyableField label={t.wtrealmFieldLabel} value={editableWsFed.wtrealm} />
                 <div className="grid gap-1.5">
                   <Label htmlFor="edit-replies" required>
                     {t.replyUrlFieldLabel}
@@ -726,6 +732,9 @@ export function AdminApplicationEditPage({
                   <IconKey size={16} className="text-slate-400" aria-hidden="true" />
                   <SectionTitle>{t.signInPolicySectionHeading}</SectionTitle>
                 </div>
+                {detail.wsfed && !editableWsFed ? (
+                  <p className="text-sm text-slate-600">{entra.activeSignInPolicyHint}</p>
+                ) : null}
                 <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
                   <input
                     type="checkbox"

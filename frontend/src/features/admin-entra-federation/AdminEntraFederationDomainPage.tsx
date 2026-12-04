@@ -27,6 +27,7 @@ import {
 } from './AdminEntraFederationPage.i18n'
 import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
+import { Microsoft365Registration } from './Microsoft365Registration'
 import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
 import {
   ENTRA_LIST_PATH,
@@ -69,6 +70,8 @@ export function AdminEntraFederationDomainPage({
   const [error, setError] = useState('')
   const [importError, setImportError] = useState('')
   const [importing, setImporting] = useState(false)
+  const [showRemoval, setShowRemoval] = useState(false)
+  const [applicationID, setApplicationID] = useState(detail.application_id)
   const form = useForm(observationSchema, { observation: '' })
 
   async function copy(value: string) {
@@ -138,25 +141,52 @@ export function AdminEntraFederationDomainPage({
             <IconPencil size={16} aria-hidden="true" />
             {t.edit}
           </Button>
+          <Button
+            variant="outline"
+            aria-expanded={showRemoval}
+            aria-controls="entra-removal-panel"
+            onClick={() => setShowRemoval((open) => !open)}
+          >
+            <IconUnlink size={16} aria-hidden="true" />
+            {t.removalOpen}
+          </Button>
         </div>
       }
     >
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Toast message={notice} onDismiss={() => setNotice('')} />
 
+      {showRemoval ? (
+        <div id="entra-removal-panel">
+          <RemovalSection
+            csrfToken={csrfToken}
+            detail={{ ...detail, application_id: applicationID }}
+            onCopy={copy}
+          />
+        </div>
+      ) : null}
+
       <Section title={t.verificationHeading} testId="entra-verification">
         <VerificationSummary verification={verification} />
+        <Microsoft365Registration
+          csrfToken={csrfToken}
+          detail={detail}
+          onRegistered={setApplicationID}
+        />
+        {verification.status === 'matched' ? <p className="text-sm">{t.signInCheck}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => void copy(detail.scripts.apply)}>
+            <IconCopy size={16} aria-hidden="true" />
+            {t.copySetupScript}
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void copy(detail.scripts.verify)}>
+            <IconCopy size={16} aria-hidden="true" />
+            {t.copyVerifyScript}
+          </Button>
+        </div>
+        <p className="text-sm text-slate-600">{t.setupScriptHint}</p>
         <form className="grid gap-2" onSubmit={handleImport}>
-          <Label htmlFor="entra_observation" required>
-            {t.observationLabel}
-          </Label>
-          <textarea
-            id="entra_observation"
-            className="min-h-32 w-full rounded-md border border-slate-300 bg-white p-2 font-mono text-xs"
-            required
-            {...form.input('observation')}
-          />
-          <FieldError form={form} name="observation" />
+          <p className="text-sm text-slate-600">{t.importFileHint}</p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="text-xs text-slate-600">
               {t.observationFileLabel}{' '}
@@ -166,114 +196,142 @@ export function AdminEntraFederationDomainPage({
               {importing ? t.importingObservation : t.importObservation}
             </Button>
           </div>
+          <details>
+            <summary className="cursor-pointer text-sm">{t.pasteObservation}</summary>
+            <Label htmlFor="entra_observation">{t.observationLabel}</Label>
+            <textarea
+              id="entra_observation"
+              className="min-h-32 w-full rounded-md border border-slate-300 bg-white p-2 font-mono text-xs"
+              {...form.input('observation')}
+            />
+            <FieldError form={form} name="observation" />
+          </details>
           {importError ? <Alert variant="destructive">{importError}</Alert> : null}
         </form>
       </Section>
 
-      <Section title={t.savedSettingsHeading}>
-        <dl className="grid gap-2 text-xs sm:grid-cols-2">
-          <Item label={t.verifiedDomainLabel} value={domain} />
-          <Item label={t.issuerUriLabel} value={detail.domain.issuer_uri} />
-          <Item
-            label={t.entraTenantIdLabel}
-            value={detail.domain.entra_tenant_id ?? t.notSpecified}
-          />
-          <Item label={t.immutableIdStorageLabel} value={detail.profile.source_anchor_attribute} />
-          <Item label={t.replyUrlLabel} value={detail.reply_url} />
-        </dl>
-        <EntraImmutableIdGuide />
-      </Section>
+      <details className="rounded-md border border-slate-200 p-3">
+        <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
+        <div className="mt-3 grid gap-3">
+          <Section title={t.savedSettingsHeading}>
+            <dl className="grid gap-2 text-xs sm:grid-cols-2">
+              <Item label={t.verifiedDomainLabel} value={domain} />
+              <Item label={t.issuerUriLabel} value={detail.domain.issuer_uri} />
+              <Item
+                label={t.entraTenantIdLabel}
+                value={detail.domain.entra_tenant_id ?? t.notSpecified}
+              />
+              <Item
+                label={t.immutableIdStorageLabel}
+                value={detail.profile.source_anchor_attribute}
+              />
+              <Item label={t.replyUrlLabel} value={detail.reply_url} />
+            </dl>
+            <EntraImmutableIdGuide />
+          </Section>
 
-      <Section title={t.expectedSettingsHeading}>
-        <dl className="grid gap-2 text-xs sm:grid-cols-2">
-          {Object.entries(detail.powershell)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([key, value]) => (
-              <Item key={key} label={key} value={value} />
+          <Section title={t.expectedSettingsHeading}>
+            <dl className="grid gap-2 text-xs sm:grid-cols-2">
+              {Object.entries(detail.powershell)
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([key, value]) => (
+                  <Item key={key} label={key} value={value} />
+                ))}
+            </dl>
+          </Section>
+
+          <Section title={t.certificatesHeading}>
+            <dl className="grid gap-2 text-xs sm:grid-cols-2">
+              <Item
+                label={`${t.currentCertificateLabel} ${t.thumbprintLabel}`}
+                value={detail.certificates.signing.sha256_thumbprint}
+              />
+              <Item
+                label={`${t.currentCertificateLabel} ${t.notAfterLabel}`}
+                value={new Date(detail.certificates.signing.not_after).toLocaleString(locale)}
+              />
+              {detail.certificates.next ? (
+                <>
+                  <Item
+                    label={`${t.nextCertificateLabel} ${t.thumbprintLabel}`}
+                    value={detail.certificates.next.sha256_thumbprint}
+                  />
+                  <Item
+                    label={`${t.nextCertificateLabel} ${t.notAfterLabel}`}
+                    value={new Date(detail.certificates.next.not_after).toLocaleString(locale)}
+                  />
+                </>
+              ) : null}
+            </dl>
+          </Section>
+
+          <Section title={t.prerequisitesHeading}>
+            <ul className="list-disc pl-5 text-xs leading-5 text-slate-700">
+              <li>{t.prerequisiteAdDelegation}</li>
+              <li>{t.prerequisiteUpnImmutableId}</li>
+              <li>{t.prerequisiteConnectComputers}</li>
+              <li>{t.prerequisiteScp}</li>
+              <li>{t.prerequisiteSystemNetwork}</li>
+            </ul>
+          </Section>
+
+          <Section title={t.procedureHeading} testId="entra-procedure">
+            <p className="text-xs text-slate-600">{t.procedureNotice}</p>
+            <Script
+              title={t.setupScript}
+              value={detail.scripts.apply}
+              copyLabel={`${t.copy}: ${t.setupScript}`}
+              onCopy={copy}
+            />
+            <Script
+              title={t.verifyScript}
+              value={detail.scripts.verify}
+              copyLabel={`${t.copy}: ${t.verifyScript}`}
+              onCopy={copy}
+            />
+            {PROCEDURE_STEPS.map(({ key, label }) => (
+              <Script
+                key={key}
+                title={t[label]}
+                value={detail.procedure[key]}
+                copyLabel={`${t.copy}: ${t[label]}`}
+                onCopy={copy}
+              />
             ))}
-        </dl>
-      </Section>
+            <h3 className="mt-2 text-sm font-semibold">{t.commandsHeading}</h3>
+            <Script
+              title={t.createCommandLabel}
+              value={detail.commands.create}
+              copyLabel={t.copyCreateCommand}
+              onCopy={copy}
+            />
+            <Script
+              title={t.updateCommandLabel}
+              value={detail.commands.update}
+              copyLabel={t.copyUpdateCommand}
+              onCopy={copy}
+            />
+          </Section>
 
-      <Section title={t.certificatesHeading}>
-        <dl className="grid gap-2 text-xs sm:grid-cols-2">
-          <Item
-            label={`${t.currentCertificateLabel} ${t.thumbprintLabel}`}
-            value={detail.certificates.signing.sha256_thumbprint}
-          />
-          <Item
-            label={`${t.currentCertificateLabel} ${t.notAfterLabel}`}
-            value={new Date(detail.certificates.signing.not_after).toLocaleString(locale)}
-          />
-          {detail.certificates.next ? (
-            <>
-              <Item
-                label={`${t.nextCertificateLabel} ${t.thumbprintLabel}`}
-                value={detail.certificates.next.sha256_thumbprint}
-              />
-              <Item
-                label={`${t.nextCertificateLabel} ${t.notAfterLabel}`}
-                value={new Date(detail.certificates.next.not_after).toLocaleString(locale)}
-              />
-            </>
-          ) : null}
-        </dl>
-      </Section>
-
-      <Section title={t.prerequisitesHeading}>
-        <ul className="list-disc pl-5 text-xs leading-5 text-slate-700">
-          <li>{t.prerequisiteAdDelegation}</li>
-          <li>{t.prerequisiteUpnImmutableId}</li>
-          <li>{t.prerequisiteConnectComputers}</li>
-          <li>{t.prerequisiteScp}</li>
-          <li>{t.prerequisiteSystemNetwork}</li>
-        </ul>
-      </Section>
-
-      <Section title={t.procedureHeading} testId="entra-procedure">
-        <p className="text-xs text-slate-600">{t.procedureNotice}</p>
-        {PROCEDURE_STEPS.map(({ key, label }) => (
-          <Script
-            key={key}
-            title={t[label]}
-            value={detail.procedure[key]}
-            copyLabel={`${t.copy}: ${t[label]}`}
-            onCopy={copy}
-          />
-        ))}
-        <h3 className="mt-2 text-sm font-semibold">{t.commandsHeading}</h3>
-        <Script
-          title={t.createCommandLabel}
-          value={detail.commands.create}
-          copyLabel={t.copyCreateCommand}
-          onCopy={copy}
-        />
-        <Script
-          title={t.updateCommandLabel}
-          value={detail.commands.update}
-          copyLabel={t.copyUpdateCommand}
-          onCopy={copy}
-        />
-      </Section>
-
-      <RemovalSection csrfToken={csrfToken} detail={detail} onCopy={copy} />
-
-      <Section title={t.postChecksHeading}>
-        <p className="text-xs text-slate-600">{t.postChecksNotice}</p>
-        <ul className="list-disc pl-5 text-xs leading-5 text-slate-700">
-          <li>{t.postCheckSyncJoin}</li>
-          <li>{t.postCheckDeviceJoin}</li>
-          <li>{t.postCheckPrt}</li>
-          <li>{t.postCheckAppSso}</li>
-        </ul>
-        {detail.known_limitations.map((limitation) => (
-          <Alert variant="destructive" key={limitation.code}>
-            {t.hybridJoinNotProvidedNotice}
-          </Alert>
-        ))}
-        {detail.unfederated_source_users ? (
-          <Alert variant="destructive">{`${t.unfederatedSourceUsersNotice.replace('{count}', detail.unfederated_source_users.user_count.toLocaleString(locale))} ${t.sourceAnchorSampleUsers.replace('{users}', detail.unfederated_source_users.sample_usernames.join(', '))}`}</Alert>
-        ) : null}
-      </Section>
+          <Section title={t.postChecksHeading}>
+            <p className="text-xs text-slate-600">{t.postChecksNotice}</p>
+            <ul className="list-disc pl-5 text-xs leading-5 text-slate-700">
+              <li>{t.postCheckSyncJoin}</li>
+              <li>{t.postCheckDeviceJoin}</li>
+              <li>{t.postCheckPrt}</li>
+              <li>{t.postCheckAppSso}</li>
+            </ul>
+            {detail.known_limitations.map((limitation) => (
+              <Alert variant="destructive" key={limitation.code}>
+                {t.hybridJoinNotProvidedNotice}
+              </Alert>
+            ))}
+          </Section>
+        </div>
+      </details>
+      {detail.unfederated_source_users ? (
+        <Alert variant="destructive">{`${t.unfederatedSourceUsersNotice.replace('{count}', detail.unfederated_source_users.user_count.toLocaleString(locale))} ${t.sourceAnchorSampleUsers.replace('{users}', detail.unfederated_source_users.sample_usernames.join(', '))}`}</Alert>
+      ) : null}
     </AdminShell>
   )
 }
@@ -323,7 +381,11 @@ function RemovalSection({
     setBusy(true)
     setError('')
     try {
-      await removeEntraFederationDomain(csrfToken, domain)
+      await removeEntraFederationDomain(
+        csrfToken,
+        domain,
+        remaining.length === 0 ? detail.application_id : undefined,
+      )
       returnToEntraList(t.removalRemovedNotice.replace('{domain}', domain))
     } catch (cause) {
       // 拒否されたら詳細に留まる。ドメインは構成されたままなので、切り戻しの後に再実行できる。
@@ -374,7 +436,11 @@ function RemovalSection({
         <ConfirmActionDialog
           title={t.removalConfirmTitle.replace('{domain}', domain)}
           target={impact}
-          description={t.removalConfirmDescription}
+          description={
+            remaining.length === 0 && detail.application_id
+              ? `${t.removalConfirmDescription} ${t.removalAppImpact}`
+              : t.removalConfirmDescription
+          }
           confirmLabel={t.removeDomain}
           busy={busy}
           onClose={() => setConfirming(false)}
@@ -396,6 +462,8 @@ function removalErrorMessage(
       return t.removalStillActiveError
     case 'entra_rollback_unconfirmed':
       return t.removalUnconfirmedError
+    case 'entra_relying_party':
+      return t.removalApplicationChanged
     default:
       return localizedErrorMessage(locale, cause.code, cause.message)
   }

@@ -214,7 +214,7 @@ model TenantDefaultSignInPolicy {
 @doc("管理 API での Application の表現。")
 model AdminApplicationResponse {
   id: string;
-  @doc("関連する OAuth2 クライアントが first_party のとき真。真のアプリケーションは削除できない。省略時は偽として扱う。")
+  @doc("組み込みの OAuth2 クライアントか Microsoft Entra ID の RP を持ち、汎用のアプリ削除を拒否する場合に真。省略時は偽として扱う。")
   deletion_protected?: boolean;
   name: string;
   kind: ApplicationKind;

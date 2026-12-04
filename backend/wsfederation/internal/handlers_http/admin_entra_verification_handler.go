@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedusecases "github.com/ambi/idmagic/backend/wsfederation/internal/usecases"
@@ -124,9 +125,13 @@ func (d Deps) handleGetEntraFederationDomain(c *echo.Context) error {
 		"powershell":        settings,
 		"commands":          entraPowerShellCommands(view.Domain.Domain, settings),
 		"procedure":         entraPowerShellProcedure(view.Domain.Domain, view.Domain.EntraTenantID, settings),
+		"scripts":           entraGuidedScripts(view.Domain.Domain, view.Domain.EntraTenantID, settings),
 		"certificates":      certificates,
 		"verification":      view.Verification,
 		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},
+	}
+	if view.RelyingParty.ApplicationID != "" {
+		body["application_id"] = view.RelyingParty.ApplicationID
 	}
 	if unfederated.UserCount > 0 {
 		body["unfederated_source_users"] = unfederated
@@ -164,13 +169,24 @@ func (d Deps) handleRecordEntraFederationObservation(c *echo.Context) error {
 }
 
 func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {
-	if _, err := d.RequireAdmin(c); err != nil {
+	applicationID := c.QueryParam("application_id")
+	var scopes []string
+	if applicationID != "" {
+		if err := d.VerifyBrowserRequest(c); err != nil {
+			return err
+		}
+		scopes = []string{"applications:write"}
+	}
+	actor, err := d.RequireAdminWithAdditionalScopes(c, scopes...)
+	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("domain_name"), time.Now().UTC())
+	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("domain_name"), applicationID, time.Now().UTC())
 	switch {
 	case errors.Is(err, wsfedusecases.ErrEntraDomainNotConfigured):
 		return writeEntraDomainNotFound(c)
+	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotConfirmed):
+		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "Confirm the application that will be deleted when disconnecting the last domain.")
 	case errors.Is(err, wsfeddomain.ErrEntraFederationStillActive):
 		return support.WriteProblem(c, http.StatusUnprocessableEntity, "entra_federation_still_active",
 			"Microsoft still sends this domain to IdMagic. Roll the domain back in Entra and retry; the conversion to Managed can take up to 60 minutes.")
@@ -181,6 +197,9 @@ func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {
 		return err
 	}
 	d.emit(result.Event)
+	if result.ApplicationID != "" {
+		d.emit(&appdomain.ApplicationDeleted{At: result.Event.At, TenantID: result.Event.TenantID, ActorUserID: actor.ID, ApplicationID: result.ApplicationID})
+	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"domain": result.Domain.Domain, "remaining_domains": result.RemainingDomains,
 		"relying_party_deleted": result.RelyingPartyDeleted, "confirmed_by": result.ConfirmedBy,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,11 +13,36 @@ import (
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 )
 
+func LockEntraDomains(ctx context.Context, tx pgx.Tx, tenantID string) ([]string, string, error) {
+	row, err := New(tx).GetWsFedRelyingPartyForUpdate(ctx, GetWsFedRelyingPartyForUpdateParams{
+		TenantID: tenantID, Wtrealm: wsfeddomain.EntraRealm,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	rp, err := relyingPartyFromRow(row)
+	if err != nil || rp.EntraProfile == nil {
+		return nil, "", err
+	}
+	domains := make([]string, 0, len(rp.EntraProfile.Domains))
+	for _, domain := range rp.EntraProfile.Domains {
+		domains = append(domains, domain.Domain)
+	}
+	slices.Sort(domains)
+	return domains, rp.ApplicationID, nil
+}
+
 var _ wsfedports.WsFedRelyingPartyRepository = (*WsFedRelyingPartyRepository)(nil)
 
 // WsFedRelyingPartyRepository は WS-Federation RP trust の PostgreSQL 実装。
 // クエリは sqlc 生成で管理する (wi-174)。
-type WsFedRelyingPartyRepository struct{ Pool sharedpg.DB }
+type WsFedRelyingPartyRepository struct {
+	Pool                   sharedpg.DB
+	DeleteEntraApplication func(context.Context, pgx.Tx, string, string) error
+}
 
 func relyingPartyFromRow(row *WsfedRelyingParty) (*wsfeddomain.WsFedRelyingParty, error) {
 	rp := &wsfeddomain.WsFedRelyingParty{
@@ -98,6 +124,14 @@ func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtre
 	case outcome == wsfedports.RelyingPartySaved && current != nil:
 		err = writeRelyingParty(ctx, tx, current)
 	case outcome == wsfedports.RelyingPartyDeleted:
+		if current != nil && current.EntraProfile != nil && current.ApplicationID != "" {
+			if r.DeleteEntraApplication == nil {
+				return errors.New("missing configuration for Entra application deletion")
+			}
+			if err := r.DeleteEntraApplication(ctx, tx, tenantID, current.ApplicationID); err != nil {
+				return err
+			}
+		}
 		err = New(tx).DeleteWsFedRelyingParty(ctx, DeleteWsFedRelyingPartyParams{TenantID: tenantID, Wtrealm: wtrealm})
 	default:
 		return nil

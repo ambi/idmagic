@@ -163,7 +163,8 @@ type accessTokenAuthentication struct {
 	amr      []string
 	acr      string
 	// apiTokenID は管理発行の API アクセストークンの記録の ID である。ほかのトークンでは空である。
-	apiTokenID string
+	apiTokenID     string
+	apiTokenScopes []string
 }
 
 func (a accessTokenAuthentication) Subject() string        { return a.subject }
@@ -385,6 +386,7 @@ func (a *Authenticator) authenticateAccessToken(c *echo.Context, raw, scheme str
 	}
 	if apiToken != nil {
 		result.apiTokenID = apiToken.TokenID
+		result.apiTokenScopes = apiToken.Scopes
 	}
 	return result, nil
 }
@@ -469,9 +471,21 @@ func authorizationToken(c *echo.Context) (string, string) {
 // RequireAdmin は認証済み + 有効ロールに admin を含む主体を要求する。
 // グループ由来ロールを含めた有効ロールで判定し、主体は直接のロールのまま返す。
 func (a *Authenticator) RequireAdmin(c *echo.Context) (*Principal, error) {
+	return a.RequireAdminWithAdditionalScopes(c)
+}
+
+// RequireAdminWithAdditionalScopes は操作の通常の認可に加え、管理発行の API アクセストークンにすべての追加スコープを求める。
+func (a *Authenticator) RequireAdminWithAdditionalScopes(c *echo.Context, scopes ...string) (*Principal, error) {
 	authn, err := a.Authenticate(c)
 	if err != nil {
 		return nil, err
+	}
+	if token, ok := authn.(accessTokenAuthentication); ok && token.apiTokenID != "" {
+		for _, scope := range scopes {
+			if !slices.Contains(token.apiTokenScopes, scope) {
+				return nil, &InsufficientScopeError{Required: scope}
+			}
+		}
 	}
 	return a.requireAdminPrincipal(c, authn)
 }

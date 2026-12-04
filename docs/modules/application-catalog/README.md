@@ -19,6 +19,8 @@ Application と各プロトコルの公開する入力型と操作を使い、HT
 管理 API はテナント、認証、認可とブラウザーの要求を検証してから、Application の公開ユースケースと各プロトコルの操作を呼ぶ。
 ポータルの一覧、カテゴリと並び順は同じ Application の状態を読み、アイコンの配信もここで行う。
 フェデレーションの開始は Catalog を通らず、各プロトコルから Application の割り当てとポリシーの関門を呼ぶ。
+Microsoft 365 の登録では、現在の Entra ID の連携ドメインと管理者が選んだ初期割り当てを Application の登録操作へ渡す。
+既存の RP と Application を関連付ける確定は保存先に委ねる。 [Microsoft 365 の登録](../application/features/catalog.md#管理者による-microsoft-365-のアプリケーションの登録)
 
 ## 設計の要点
 

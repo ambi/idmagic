@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 保存が成功 | IdMagic.WsFederation.Operations.ConfigureEntraFederation | 登録したドメインへ進む | [Entra ドメインの詳細](admin-entra-federation-domain.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [Entra フェデレーション](admin-entra-federation.md) / ready | なし |
+| save | ready | 登録 | 保存が成功 | IdMagic.WsFederation.Operations.ConfigureEntraFederation | 登録したドメインへ進む | [ドメインの詳細](admin-entra-federation-domain.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID 連携](admin-entra-federation.md) / ready | なし |
 
 ## 表示状態
 

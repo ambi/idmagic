@@ -28,6 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| microsoft365 | ready | Microsoft 365 を選択 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID 連携](../../ws-federation/pages/admin-entra-federation.md) / ready | なし |
 | createSecret | ready | 作成 | 資格情報が発行された | IdMagic.Application.Operations.CreateAdminApplication | シークレットを一度だけ表示する | [アプリケーションを作成](admin-application-create.md) / secret | 対象の識別子と操作の入力値 |
 | create | ready | 作成 | シークレットの表示が不要 | IdMagic.Application.Operations.CreateAdminApplication | 作成した対象の詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
 | continue | secret | 控えたことを確認 | 常時 | UI 内の操作 | 作成した詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |

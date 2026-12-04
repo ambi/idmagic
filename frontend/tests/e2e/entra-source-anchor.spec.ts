@@ -163,6 +163,7 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
     await navigateAndLogin(view, '/admin/federation/entra/new', 'admin-entra-federation-add')
     await clickButtonByText(view, '日本語')
     await setInputValue(view, '#entra_domain', 'contoso.com')
+    await view.evaluate(`document.querySelector('summary').click()`)
     await clickButtonByText(view, 'ImmutableID の詳細設定')
     await setInputValue(view, '#entra_source_anchor', 'undefined_source_anchor')
     await clickButtonByText(view, '保存')
@@ -198,6 +199,7 @@ test('Entra configuration displays Graph commands with the real signing certific
       return JSON.stringify(schema.attributes)
     })()`)) as string
     await setInputValue(view, '#entra_domain', 'entra-graph.example.test')
+    await view.evaluate(`document.querySelector('summary').click()`)
     await clickButtonByText(view, 'ImmutableID の詳細設定')
     await setInputValue(view, '#entra_source_anchor', 'entra_graph_anchor')
     await clickButtonByText(view, '保存')

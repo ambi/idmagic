@@ -56,6 +56,18 @@ func AssignApplication(ctx context.Context, deps AssignmentDeps, in AssignApplic
 	if app == nil {
 		return nil, ErrApplicationNotFound
 	}
+	assignment, err := prepareApplicationAssignment(ctx, deps.SubjectDirectory, tenantID, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := deps.AssignmentRepo.Save(ctx, assignment); err != nil {
+		return nil, err
+	}
+	emitApplicationAssignment(ctx, deps, in.ActorUserID, assignment)
+	return assignment, nil
+}
+
+func prepareApplicationAssignment(ctx context.Context, subjects appports.SubjectDirectory, tenantID string, in AssignApplicationInput) (*appdomain.ApplicationAssignment, error) {
 	if !in.SubjectType.Valid() {
 		return nil, ErrInvalidSubjectType
 	}
@@ -70,17 +82,17 @@ func AssignApplication(ctx context.Context, deps AssignmentDeps, in AssignApplic
 	if !visibility.Valid() {
 		return nil, ErrInvalidVisibility
 	}
-	if deps.SubjectDirectory == nil {
+	if subjects == nil {
 		return nil, ErrSubjectNotFound
 	}
-	subjectExists, err := deps.SubjectDirectory.SubjectExists(ctx, tenantID, in.SubjectType, subjectID)
+	subjectExists, err := subjects.SubjectExists(ctx, tenantID, in.SubjectType, subjectID)
 	if err != nil {
 		return nil, err
 	}
 	if !subjectExists {
 		return nil, ErrSubjectNotFound
 	}
-	assignment := &appdomain.ApplicationAssignment{
+	return &appdomain.ApplicationAssignment{
 		TenantID:      tenantID,
 		ApplicationID: in.ApplicationID,
 		SubjectType:   in.SubjectType,
@@ -88,18 +100,17 @@ func AssignApplication(ctx context.Context, deps AssignmentDeps, in AssignApplic
 		Visibility:    visibility,
 		CreatedAt:     adminNow(in.Now),
 		UpdatedAt:     adminNow(in.Now),
-	}
-	if err := deps.AssignmentRepo.Save(ctx, assignment); err != nil {
-		return nil, err
-	}
+	}, nil
+}
+
+func emitApplicationAssignment(ctx context.Context, deps AssignmentDeps, actorID string, assignment *appdomain.ApplicationAssignment) {
 	emit(deps.Emit, &appdomain.ApplicationAssigned{
-		At: assignment.CreatedAt, TenantID: tenantID, ActorUserID: in.ActorUserID, ApplicationID: in.ApplicationID,
-		SubjectType: string(in.SubjectType), SubjectID: subjectID,
+		At: assignment.CreatedAt, TenantID: assignment.TenantID, ActorUserID: actorID, ApplicationID: assignment.ApplicationID,
+		SubjectType: string(assignment.SubjectType), SubjectID: assignment.SubjectID,
 	})
-	if in.SubjectType == appdomain.AssignmentSubjectUser {
-		notifyProvisioning(ctx, deps, tenantID, in.ApplicationID, subjectID, appports.ProvisioningAssignmentAdded, assignment.CreatedAt)
+	if assignment.SubjectType == appdomain.AssignmentSubjectUser {
+		notifyProvisioning(ctx, deps, assignment.TenantID, assignment.ApplicationID, assignment.SubjectID, appports.ProvisioningAssignmentAdded, assignment.CreatedAt)
 	}
-	return assignment, nil
 }
 
 func UnassignApplication(ctx context.Context, deps AssignmentDeps, actorUserID, applicationID string, subjectType appdomain.AssignmentSubjectType, subjectID string, now time.Time) error {

@@ -1,19 +1,17 @@
 import { defineDictionary } from '../../lib/i18n'
+import { shellDictionary } from '../../components/shell.i18n'
 
 export const adminEntraFederationDictionary = defineDictionary(
   {
     federationMetadataLabel: 'Federation metadata',
     wsTrustMexLabel: 'WS-Trust MEX',
     wsTrustUsernamemixedLabel: 'WS-Trust usernamemixed',
-    pageTitle: 'Entra ドメインフェデレーション',
-    pageDescription:
-      '検証済みドメインを Microsoft Entra から本 IdP へフェデレーションします。UPN / ImmutableID / persistent NameID の claim preset を持つ Entra の relying party を一つ作り、ドメインごとに IssuerUri を持ちます。',
+    pageTitle: shellDictionary.ja.entraFederation,
+    pageDescription: 'Microsoft 365 のサインインに IdMagic を使うドメインを設定します。',
     addDomainFederation: 'ドメインフェデレーションを追加',
     rolloverSigningKey: '署名鍵を更新',
     noFederationsNotice:
       'まだ構成したドメインがありません。「ドメインフェデレーションを追加」から作成してください。',
-    sourceAnchorPrefix: 'sourceAnchor: ',
-    issuerUriPrefix: 'IssuerUri: ',
     federationSavedNotice: '{domain} のドメインフェデレーションを保存しました。',
     federationSaveFailedError: 'Entra federation の保存に失敗しました。',
     sourceAnchorNotUniqueError: 'sourceAnchor 属性を一意の属性に設定してください。',
@@ -25,10 +23,9 @@ export const adminEntraFederationDictionary = defineDictionary(
     unfederatedSourceUsersNotice:
       '取り込んだユーザーのうち {count} 人は、UPN がフェデレーションしたドメインに属さないため、Entra にサインインできません。',
     addPageTitle: 'ドメインフェデレーションを追加',
-    addPageDescription:
-      'Microsoft 365 のドメインフェデレーションに、検証済みドメインとその IssuerUri を追加します。構成済みのドメインを指定すると IssuerUri を置き換えます。',
+    addPageDescription: 'Microsoft Entra 管理センターで確認済みのドメインを入力してください。',
     federationList: 'フェデレーション一覧',
-    verifiedDomainLabel: '検証済み domain',
+    verifiedDomainLabel: '検証済みドメイン',
     domainNotUrlError:
       'contoso.com のように、https:// を付けずにドメイン名だけを入力してください。',
     sourceAnchorAttributeLabel: 'IdMagic の保存先の属性名',
@@ -54,7 +51,42 @@ export const adminEntraFederationDictionary = defineDictionary(
       '対象ユーザーの IdMagic の保存先「{attribute}」を確認してください。取り込んだユーザーは Connector の ldap.attributes の対応付けと AD の元の値を確認し、完全な再同期の後に Entra の実値と比較してください。',
     issuerUriLabel: 'IssuerUri',
     issuerUriPlaceholder: '空なら自動生成',
-    replyUrlLabel: 'wreply URL',
+    replyUrlLabel: 'サインイン後の返信先（wreply）',
+    issuerUriHint: '通常はドメインから自動生成します。既存の発行者を引き継ぐときに指定します。',
+    replyUrlHint: '空欄の場合は Microsoft の標準の返信先を使います。',
+    advancedSettings: '詳細設定',
+    identityCheck:
+      '同じユーザーを識別できるよう、IdMagic と Microsoft Entra ID の ImmutableID を合わせます。',
+    identityGuide: 'ユーザー識別子の確認手順',
+    setupScript: '設定用スクリプト',
+    copySetupScript: '設定用スクリプトをコピー',
+    verifyScript: '確認専用スクリプト',
+    copyVerifyScript: '確認専用スクリプトをコピー',
+    setupScriptHint:
+      '対象ドメインを変更できる管理者が PowerShell で実行し、接続先と変更内容を確認します。',
+    importFileHint:
+      'PowerShell の確認ファイルを取り込むと、Microsoft Entra ID の登録値を IdMagic の設定と照合できます。',
+    pasteObservation: '確認結果を貼り付ける（JSON）',
+    signInCheck: '対象ユーザーで Microsoft 365 にサインインし、利用できることを確認してください。',
+    removalOpen: '連携を解除',
+    removalAppImpact:
+      '最後のドメインを解除すると、Microsoft 365 のアプリと割り当ても削除されます。',
+    removalApplicationChanged:
+      '連携の構成が変わりました。画面を再読み込みし、解除の影響を確認してください。',
+    manageMicrosoft365: 'Microsoft 365 アプリを開く',
+    registerMicrosoft365: 'Microsoft 365 アプリを登録',
+    registrationScope:
+      'ここで設定する割り当てとサインインポリシーは、次のすべてのドメインに適用されます。',
+    registrationHint:
+      'Microsoft 365 アプリで、サインインポリシー、利用者の割り当て、ポータルの表示を管理できます。新規連携では Entra ID に設定を適用する前に登録してください。',
+    registrationImpact:
+      '切り替え後は、割り当てたユーザーかグループのメンバーだけがサインインできます。現在利用している人も含めて割り当てを確認してください。',
+    defaultPolicy: '最初に適用されるサインインポリシー',
+    noPolicyRules: 'テナントのデフォルトに追加のルールはありません。',
+    activeSignInPolicyHint: '追加認証が必要な場合、WS-Trust ではサインインできません。',
+    confirmRegistration: '割り当てを確認して登録',
+    registrationFailed: 'Microsoft 365 アプリを登録できませんでした。',
+    removeInitialAssignment: '選択を外す',
     save: '保存',
     graphCommandsNotice:
       'Microsoft Graph PowerShell に接続し、新規の構成には作成コマンド、既存の構成には更新コマンドを実行してください。',
@@ -68,9 +100,9 @@ export const adminEntraFederationDictionary = defineDictionary(
     hybridJoinNotProvidedNotice:
       'Microsoft Entra hybrid join の即時の登録は提供しません。Windows 10 1803 以降の端末は、Microsoft Entra Connect がコンピューターを同期した後に登録されます。',
     backToFederationList: 'フェデレーション一覧へ戻る',
-    entraTenantIdLabel: 'Entra テナント ID',
+    entraTenantIdLabel: 'テナント ID',
     entraTenantIdHint:
-      '指定すると、手順はこのテナントにだけ接続し、取り込んだ登録値のテナントも照合します。',
+      'Microsoft Entra 管理センターの概要で確認できます。空欄の場合は PowerShell で接続したテナントに適用し、照合時はテナント ID の比較を省きます。',
     entraTenantIdInvalidError:
       '00000000-0000-0000-0000-000000000000 の形の GUID を入力してください。',
     cancel: 'キャンセル',
@@ -78,19 +110,18 @@ export const adminEntraFederationDictionary = defineDictionary(
     editPageTitle: '{domain} のフェデレーションを編集',
     editPageDescription:
       '保存すると IdMagic の設定だけが変わります。Entra への反映は、詳細の手順で適用して確認してください。',
-    domainDetailDescription:
-      'IdMagic に保存した設定と、Entra に登録すべき値、適用と確認の手順です。この画面は設定を変えません。',
+    domainDetailDescription: 'Microsoft Entra ID の状態と、サインインまでの手順を確認します。',
     viewDomainDetail: '{domain} の詳細',
     statusUnverified: '未確認',
-    statusMatched: '一致',
-    statusMismatched: '不一致',
+    statusMatched: '設定は一致',
+    statusMismatched: '設定に差分あり',
     statusStale: '再確認が必要',
     statusUnverifiedDescription: 'IdMagic に保存しただけで、Entra への反映はまだ確かめていません。',
     statusMatchedDescription: '取り込んだ Entra の登録値が、現在の期待値とすべて一致しました。',
     statusMismatchedDescription: '取り込んだ Entra の登録値に、期待値と異なる項目があります。',
     statusStaleDescription:
       '前回の確認の後に IdMagic の設定か署名鍵が変わりました。もう一度読み戻して取り込んでください。',
-    verificationHeading: 'Entra への反映の確認',
+    verificationHeading: '連携の状態',
     verificationManualNotice:
       '管理者が取り込んだ時点の登録値との照合です。その後の Entra の変更は監視しません。',
     retrievedAtLabel: 'Graph から取得',
@@ -99,8 +130,8 @@ export const adminEntraFederationDictionary = defineDictionary(
     differenceFieldLabel: '項目',
     differenceExpectedLabel: '期待値',
     differenceObservedLabel: '登録値',
-    observationLabel: '読み戻しの結果（JSON）',
-    observationFileLabel: 'ファイルから読み込む',
+    observationLabel: '確認結果（JSON）',
+    observationFileLabel: '確認ファイルを選ぶ',
     observationInvalidJsonError:
       'JSON として読めません。読み戻しの手順が書き出したファイルの内容を貼り付けてください。',
     observationOutdatedError:
@@ -175,14 +206,11 @@ export const adminEntraFederationDictionary = defineDictionary(
     federationMetadataLabel: 'Federation metadata',
     wsTrustMexLabel: 'WS-Trust MEX',
     wsTrustUsernamemixedLabel: 'WS-Trust usernamemixed',
-    pageTitle: 'Entra domain federation',
-    pageDescription:
-      'Federate verified domains from Microsoft Entra to this IdP. Creates one Entra relying party with a UPN / ImmutableID / persistent NameID claim preset that holds an IssuerUri per domain.',
+    pageTitle: shellDictionary.en.entraFederation,
+    pageDescription: 'Choose the domains that use IdMagic to sign in to Microsoft 365.',
     addDomainFederation: 'Add domain federation',
     rolloverSigningKey: 'Update the signing key',
     noFederationsNotice: 'No domains are configured yet. Create one from "Add domain federation."',
-    sourceAnchorPrefix: 'sourceAnchor: ',
-    issuerUriPrefix: 'IssuerUri: ',
     federationSavedNotice: 'Saved the domain federation for {domain}.',
     federationSaveFailedError: 'Failed to save the Entra federation.',
     sourceAnchorNotUniqueError: 'Configure the sourceAnchor attribute as unique.',
@@ -195,7 +223,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       '{count} ingested users cannot sign in to Entra because their UPN is not in a federated domain.',
     addPageTitle: 'Add domain federation',
     addPageDescription:
-      'Adds a verified domain and its IssuerUri to the Microsoft 365 domain federation. A configured domain has its IssuerUri replaced.',
+      'Enter a domain that has been verified in the Microsoft Entra admin center.',
     federationList: 'Federation list',
     verifiedDomainLabel: 'Verified domain',
     domainNotUrlError: 'Enter only the domain name without https://, such as contoso.com.',
@@ -222,7 +250,43 @@ export const adminEntraFederationDictionary = defineDictionary(
       'Check the affected users’ IdMagic storage attribute “{attribute}”. For imported users, check the Connector ldap.attributes mapping and original AD values, run a full sync, and compare with the actual Entra values.',
     issuerUriLabel: 'IssuerUri',
     issuerUriPlaceholder: 'Auto-generated if blank',
-    replyUrlLabel: 'wreply URL',
+    replyUrlLabel: 'Sign-in reply URL (wreply)',
+    issuerUriHint:
+      'Generated from the domain by default. Enter a value to retain an existing issuer.',
+    replyUrlHint: 'Leave blank to use the standard Microsoft reply URL.',
+    advancedSettings: 'Advanced settings',
+    identityCheck:
+      'Use the same ImmutableID in IdMagic and Microsoft Entra ID to identify each user.',
+    identityGuide: 'How to verify user identifiers',
+    setupScript: 'Setup script',
+    copySetupScript: 'Copy setup script',
+    verifyScript: 'Read-only verification script',
+    copyVerifyScript: 'Copy read-only verification script',
+    setupScriptHint:
+      'Run in PowerShell as a domain administrator. Confirm the tenant and review the changes.',
+    importFileHint:
+      'Import the file generated by PowerShell to compare Microsoft Entra ID settings with IdMagic.',
+    pasteObservation: 'Paste the verification result (JSON)',
+    signInCheck: 'Sign in to Microsoft 365 as a test user to verify access.',
+    removalOpen: 'Disconnect',
+    removalAppImpact:
+      'Disconnecting the last domain also deletes the Microsoft 365 app and its assignments.',
+    removalApplicationChanged:
+      'The integration changed. Reload this page and review the effect before disconnecting.',
+    manageMicrosoft365: 'Open the Microsoft 365 app',
+    registerMicrosoft365: 'Register the Microsoft 365 app',
+    registrationScope: 'The assignments and sign-in policy apply to all of these domains.',
+    registrationHint:
+      'Use the app to manage sign-in policy, assignments, and portal visibility. For a new integration, register the app before applying settings in Entra ID.',
+    registrationImpact:
+      'After switching, only assigned users and group members can sign in. Include everyone who still needs access.',
+    defaultPolicy: 'Initial sign-in policy',
+    noPolicyRules: 'The tenant default has no additional rules.',
+    activeSignInPolicyHint:
+      'WS-Trust sign-in is denied when the policy requires another authentication factor.',
+    confirmRegistration: 'Confirm assignments and register',
+    registrationFailed: 'Could not register the Microsoft 365 app.',
+    removeInitialAssignment: 'Remove selection',
     save: 'Save',
     graphCommandsNotice:
       'Connect to Microsoft Graph PowerShell, then run the create command for a new configuration or the update command for an existing configuration.',
@@ -235,9 +299,9 @@ export const adminEntraFederationDictionary = defineDictionary(
     hybridJoinNotProvidedNotice:
       'Immediate Microsoft Entra hybrid join registration is not provided. Devices running Windows 10 1803 or later register after Microsoft Entra Connect syncs their computer objects.',
     backToFederationList: 'Back to federation list',
-    entraTenantIdLabel: 'Entra tenant ID',
+    entraTenantIdLabel: 'Tenant ID',
     entraTenantIdHint:
-      'When set, the procedure connects only to this tenant, and imported values are checked against it.',
+      'Find the ID on the Microsoft Entra admin center overview. If blank, the script uses the tenant you connect to and verification skips the tenant ID comparison.',
     entraTenantIdInvalidError: 'Enter a GUID such as 00000000-0000-0000-0000-000000000000.',
     cancel: 'Cancel',
     edit: 'Edit',
@@ -245,18 +309,18 @@ export const adminEntraFederationDictionary = defineDictionary(
     editPageDescription:
       'Saving changes only the IdMagic settings. Apply and verify them in Entra with the procedure on the detail page.',
     domainDetailDescription:
-      'The settings saved in IdMagic, the values to register in Entra, and the procedure to apply and verify them. This page does not change settings.',
+      'Review the Microsoft Entra ID connection and the steps to verify sign-in.',
     viewDomainDetail: 'Details of {domain}',
     statusUnverified: 'Unverified',
-    statusMatched: 'Matched',
-    statusMismatched: 'Mismatched',
+    statusMatched: 'Settings match',
+    statusMismatched: 'Settings differ',
     statusStale: 'Needs re-verification',
     statusUnverifiedDescription: 'Saved in IdMagic only. Entra has not been checked yet.',
     statusMatchedDescription: 'The imported Entra values match all current expected values.',
     statusMismatchedDescription: 'Some imported Entra values differ from the expected values.',
     statusStaleDescription:
       'The IdMagic settings or signing key changed after the last check. Read the values back and import them again.',
-    verificationHeading: 'Verification in Entra',
+    verificationHeading: 'Connection status',
     verificationManualNotice:
       'This compares the values an administrator imported at one point in time. Later changes in Entra are not monitored.',
     retrievedAtLabel: 'Retrieved from Graph',
@@ -265,8 +329,8 @@ export const adminEntraFederationDictionary = defineDictionary(
     differenceFieldLabel: 'Setting',
     differenceExpectedLabel: 'Expected',
     differenceObservedLabel: 'Registered',
-    observationLabel: 'Read-back result (JSON)',
-    observationFileLabel: 'Load from file',
+    observationLabel: 'Verification result (JSON)',
+    observationFileLabel: 'Choose verification file',
     observationInvalidJsonError:
       'This is not valid JSON. Paste the contents of the file that the read-back step wrote.',
     observationOutdatedError:

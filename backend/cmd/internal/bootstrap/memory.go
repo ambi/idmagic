@@ -65,7 +65,10 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 	idmModule = idmModule.WithMemoryImports(authnModule.PasswordHistoryRepo, tenancyModule.QuotaRepo, auditModule.AuditEventRepo)
 	userRepo := idmModule.UserRepo
 	governanceModule := idgovernance.NewMemoryModule(userRepo)
-	applicationModule := application.NewMemoryModule()
+	wsFedModule := wsfederation.NewMemoryModule()
+	signInPolicyModule := signinpolicy.NewMemoryModule()
+	applicationModule := application.NewMemoryModule().WithMemoryMicrosoft365(wsFedModule.WithMemoryEntraDomains, tenancyModule.QuotaRepo)
+	wsFedModule = wsFedModule.WithMemoryEntraApplicationDeletion(applicationModule.DeleteMemoryMicrosoft365(signInPolicyModule.ApplicationRepo, tenancyModule.QuotaRepo))
 	assignmentRepo := applicationModule.AssignmentRepo
 	provisioningModule := provisioning.NewMemoryModule()
 	applicationModule.ProvisioningNotifier = provisioningModule.AssignmentNotifier(assignmentRepo)
@@ -89,13 +92,13 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 		SigningKeys:      signingkeys.Module{KeyStore: selectKeyStore(cfg, keyStore)},
 		DataKeys:         dataKeysModule,
 		Audit:            auditModule,
-		WsFederation:     wsfederation.NewMemoryModule(),
+		WsFederation:     wsFedModule,
 		Saml:             saml.NewMemoryModule(),
 		Sourcing:         sourcing.NewMemoryModule(),
 		ApiTokens:        apitoken.NewMemoryModule(),
 		Jobs:             jobs.NewMemoryModule(),
 		Application:      applicationModule,
-		SignInPolicy:     signinpolicy.NewMemoryModule(),
+		SignInPolicy:     signInPolicyModule,
 		Provisioning:     provisioningModule,
 		TokenVault:       tokenvault.NewMemoryModule(),
 		WorkloadIdentity: workloadidentity.NewMemoryModule(),

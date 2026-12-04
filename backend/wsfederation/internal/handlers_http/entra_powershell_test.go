@@ -6,6 +6,41 @@ import (
 	"unicode/utf8"
 )
 
+//spec:covers REQ-WSFEDERATION-007: 適用スクリプトは接続先の確認、バックアップ、差分の表示と承認を更新より前に置き、確認スクリプトは読み取りだけを行う。
+func TestEntraGuidedScripts(t *testing.T) {
+	scripts := entraGuidedScripts("contoso.example", "", map[string]string{"IssuerUri": "urn:contoso"})
+	remaining := scripts.Apply
+	for _, fragment := range []string{
+		"$ErrorActionPreference = 'Stop'",
+		"Connect-MgGraph",
+		"if (-not $target.IsVerified)",
+		"Get-MgContext).TenantId",
+		"-before-",
+		"$expected.Keys",
+		"Read-Host",
+		"Update-MgDomainFederationConfiguration",
+		"-observation.json",
+	} {
+		_, after, found := strings.Cut(remaining, fragment)
+		if !found {
+			t.Fatalf("script lacks ordered step %q", fragment)
+		}
+		remaining = after
+	}
+	// ドメイン名は大文字と小文字を区別しないため、承認の入力は大文字と小文字を区別せずに比べる。
+	if !strings.Contains(scripts.Apply, "to apply these changes')) -ne 'contoso.example'") {
+		t.Fatal("approval must compare the typed domain name case-insensitively")
+	}
+	for _, fragment := range []string{"ReadWrite.All", "New-MgDomainFederationConfiguration", "Update-MgDomainFederationConfiguration"} {
+		if strings.Contains(scripts.Verify, fragment) {
+			t.Fatalf("verification script can write: %q", fragment)
+		}
+	}
+	if !strings.Contains(scripts.Verify, graphReadOnlyScopes) || !strings.Contains(scripts.Verify, "-observation.json") {
+		t.Fatal("verification must read with the dedicated scope and write the observation")
+	}
+}
+
 //spec:covers REQ-WSFEDERATION-001: コマンドの値を PowerShell のリテラルとして保存し、引用符、変数、改行を実行されるコードにしないこと。
 func TestEntraPowerShellCommandsPreserveLiteralValues(t *testing.T) {
 	value := "urn:O'Brien:‘left’‚base‛:$env:HOME;$(throw 'bad')`\nnext"

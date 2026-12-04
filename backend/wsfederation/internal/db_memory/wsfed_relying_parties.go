@@ -16,8 +16,9 @@ import (
 var _ wsfedports.WsFedRelyingPartyRepository = (*WsFedRelyingPartyRepository)(nil)
 
 type WsFedRelyingPartyRepository struct {
-	mu    sync.RWMutex
-	parts map[string]*wsfeddomain.WsFedRelyingParty
+	mu                     sync.RWMutex
+	parts                  map[string]*wsfeddomain.WsFedRelyingParty
+	DeleteEntraApplication func(context.Context, string, string) error
 }
 
 func NewWsFedRelyingPartyRepository() *WsFedRelyingPartyRepository {
@@ -67,7 +68,12 @@ func (r *WsFedRelyingPartyRepository) Save(_ context.Context, rp *wsfeddomain.Ws
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	sharedmem.DefaultScope(&rp.TenantID, kernel.DefaultTenantID)
-	r.parts[sharedmem.ScopedKey(rp.TenantID, rp.Wtrealm, kernel.DefaultTenantID)] = cloneRelyingParty(rp)
+	key := sharedmem.ScopedKey(rp.TenantID, rp.Wtrealm, kernel.DefaultTenantID)
+	cloned := cloneRelyingParty(rp)
+	if existing := r.parts[key]; existing != nil && existing.EntraProfile != nil && cloned.EntraProfile != nil && cloned.ApplicationID == "" {
+		cloned.ApplicationID = existing.ApplicationID
+	}
+	r.parts[key] = cloned
 	return nil
 }
 
@@ -79,7 +85,7 @@ func (r *WsFedRelyingPartyRepository) Delete(_ context.Context, tenantID, wtreal
 }
 
 // Update は排他ロックの間に最新の RP を読み、change の結果を当てる。
-func (r *WsFedRelyingPartyRepository) Update(_ context.Context, tenantID, wtrealm string, change wsfedports.RelyingPartyChange) error {
+func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtrealm string, change wsfedports.RelyingPartyChange) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key := sharedmem.ScopedKey(tenantID, wtrealm, kernel.DefaultTenantID)
@@ -97,6 +103,11 @@ func (r *WsFedRelyingPartyRepository) Update(_ context.Context, tenantID, wtreal
 			r.parts[key] = cloneRelyingParty(current)
 		}
 	case wsfedports.RelyingPartyDeleted:
+		if current != nil && current.EntraProfile != nil && current.ApplicationID != "" && r.DeleteEntraApplication != nil {
+			if err := r.DeleteEntraApplication(ctx, tenantID, current.ApplicationID); err != nil {
+				return err
+			}
+		}
 		delete(r.parts, key)
 	}
 	return nil

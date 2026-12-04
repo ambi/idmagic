@@ -1513,7 +1513,17 @@ export async function setAdminTenantEndpointStyle(
   )
 }
 
-export async function listAdminGroups(): Promise<AdminGroup[]> {
+export async function listAdminGroups({ all = false } = {}): Promise<AdminGroup[]> {
+  if (all) {
+    const groups: AdminGroup[] = []
+    let cursor: string | undefined
+    do {
+      const page = await listAdminGroupsPage({ limit: PICKER_LIST_LIMIT, cursor })
+      groups.push(...page.groups)
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    return groups
+  }
   return (
     await request<{ groups: AdminGroup[] }>(`/api/admin/v1/groups?limit=${PICKER_LIST_LIMIT}`)
   ).groups
@@ -2868,6 +2878,8 @@ export type EntraFederationDomainDetail = {
   powershell: Record<string, string>
   commands: { create: string; update: string }
   procedure: EntraPowerShellProcedure
+  scripts: { apply: string; verify: string }
+  application_id?: string
   certificates: { signing: EntraCertificateSummary; next?: EntraCertificateSummary }
   verification: EntraFederationVerification
   known_limitations: { code: 'hybrid_join_not_supported' }[]
@@ -2884,6 +2896,17 @@ export async function getEntraFederationDomain(
   return request(entraDomainPath(domain))
 }
 
+export async function registerMicrosoft365Application(
+  csrfToken: string,
+  domains: string[],
+  assignments: { subject_type: 'user' | 'group'; subject_id: string }[],
+): Promise<{ application_id: string }> {
+  return request(
+    '/api/admin/v1/applications/microsoft-365',
+    adminRequest(csrfToken, 'POST', { domains, assignments }),
+  )
+}
+
 export type RemoveEntraFederationDomainResponse = {
   domain: string
   remaining_domains: string[]
@@ -2896,8 +2919,13 @@ export type RemoveEntraFederationDomainResponse = {
 export async function removeEntraFederationDomain(
   csrfToken: string,
   domain: string,
+  applicationID?: string,
 ): Promise<RemoveEntraFederationDomainResponse> {
-  return request(entraDomainPath(domain), adminRequest(csrfToken, 'DELETE'))
+  const path = entraDomainPath(
+    domain,
+    applicationID ? `?application_id=${encodeURIComponent(applicationID)}` : '',
+  )
+  return request(path, adminRequest(csrfToken, 'DELETE'))
 }
 
 // recordEntraFederationObservation は、読み戻しの手順が書き出した観測文書をそのまま送る。

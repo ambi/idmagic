@@ -117,6 +117,7 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 		UpdatedAt:    now,
 	}
 	if existing != nil {
+		rp.ApplicationID = existing.ApplicationID
 		rp.CreatedAt = existing.CreatedAt
 	}
 	status := http.StatusOK

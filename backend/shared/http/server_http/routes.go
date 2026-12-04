@@ -517,6 +517,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	applicationcatalog.Register(g, applicationcatalog.Dependencies{
 		Deps: d.Deps, Authenticator: authenticator,
 		ApplicationRepo:             d.Application.Repo,
+		RegisterMicrosoft365:        d.Application.RegisterMicrosoft365,
 		ApplicationIconStore:        d.Application.IconStore,
 		ApplicationAssignmentRepo:   d.Application.AssignmentRepo,
 		ApplicationOrderingRepo:     d.Application.OrderingRepo,

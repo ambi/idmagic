@@ -22,6 +22,9 @@
 | メタデータと MEX | RP と Entra の取得 | `api` が、要求のたびにテナントの証明書から組み立てる | [フェデレーションメタデータ](#フェデレーションメタデータ) |
 | 管理 API | 解決済みのテナントの `/api/admin/v1/wsfed/...` への要求 | `api` が、ハンドラーから同期的に保存する | [RP と Entra フェデレーションの管理](features/relying-party.md) |
 
+Microsoft 365 のアプリ登録は、組み立て地点が接続した Application の操作と、固定した Entra ID の RP で確定する。
+最後のドメインを解除するときは WsFederation が切り戻しと削除対象を確認し、組み立て地点が提供する Application の削除を同じ PostgreSQL トランザクションで実行する。
+
 ### フェデレーションメタデータ
 
 WsFederation が公開する `federationmetadata.xml` と MEX は、パッシブサインインと能動的な STS の両方の利用者が使う。

@@ -467,6 +467,9 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 	if err != nil || rp == nil {
 		return writeRelyingPartyNotFound(c)
 	}
+	if rp.EntraProfile != nil {
+		return d.writeApplicationError(c, errEntraApplicationProtected)
+	}
 	var req updateWsFedRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")

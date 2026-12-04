@@ -1,11 +1,13 @@
 import { IconExternalLink, IconKey, IconTrash, IconWorldShare } from '@tabler/icons-react'
 import { useState } from 'react'
-import { deleteAdminApplication } from '../../api'
+import { deleteAdminApplication, tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters } from '../../lib/i18n'
+import { shellDictionary } from '../../components/shell.i18n'
+import { ENTRA_LIST_PATH } from '../admin-entra-federation/entraNavigation'
 import { AssignmentList } from './AdminApplicationAssignments'
 import { AdminApplicationDetailActions } from './AdminApplicationDetailActions'
 import { IdMagicSetupCard } from './IdMagicSetupCard'
@@ -47,10 +49,13 @@ export function AdminApplicationDetailPage({
   samlIDPProfiles?: AdminSamlIDPProfile[]
 }) {
   const app = detail.application
+  const microsoft365 =
+    app.deletion_protected && detail.wsfed?.wtrealm === 'urn:federation:MicrosoftOnline'
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
+  const shell = useDictionary(shellDictionary)
   const { formatDateTimeWithSeconds } = useFormatters()
 
   async function handleDelete() {
@@ -97,14 +102,26 @@ export function AdminApplicationDetailPage({
       ) : null}
 
       <div className="grid max-w-3xl gap-6">
-        <IdMagicSetupCard
-          detail={detail}
-          integrationEndpoints={integrationEndpoints}
-          samlIDPProfile={samlIDPProfiles.find(
-            ({ profile }) => profile.profile_id === detail.saml?.idp_profile_id,
-          )}
-          t={t}
-        />
+        {microsoft365 ? (
+          <div>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
+            >
+              {shell.entraFederation}
+            </Button>
+          </div>
+        ) : (
+          <IdMagicSetupCard
+            detail={detail}
+            integrationEndpoints={integrationEndpoints}
+            samlIDPProfile={samlIDPProfiles.find(
+              ({ profile }) => profile.profile_id === detail.saml?.idp_profile_id,
+            )}
+            t={t}
+          />
+        )}
 
         <Card className="overflow-hidden">
           <div className="flex items-start gap-3 border-b border-slate-200 p-5">
@@ -246,7 +263,7 @@ export function AdminApplicationDetailPage({
               </section>
             ) : null}
 
-            {detail.wsfed ? (
+            {detail.wsfed && !microsoft365 ? (
               <section className="grid gap-3 border-t border-slate-100 pt-5">
                 <div className="flex items-center gap-2">
                   <IconWorldShare size={16} className="text-slate-400" aria-hidden="true" />

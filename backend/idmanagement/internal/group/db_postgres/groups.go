@@ -146,6 +146,9 @@ func (r *GroupRepository) Count(ctx context.Context, tenantID string) (int64, er
 }
 
 func (r *GroupRepository) FindByID(ctx context.Context, tenantID, id string) (*groupdomain.Group, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindGroupByID(ctx, FindGroupByIDParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

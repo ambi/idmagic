@@ -288,6 +288,13 @@ model EntraFederationDomainHttpResponse {
     apply: string;
     read_back: string;
   };
+  @doc("確認を挟んで適用する PowerShell と、読み取り専用で確認ファイルを生成する PowerShell。")
+  scripts: {
+    apply: string;
+    verify: string;
+  };
+  @doc("Microsoft 365 のアプリの登録後に返す Application ID。")
+  application_id?: string;
   certificates: {
     signing: IdMagic.Contract.EntraCertificateSummary;
     next?: IdMagic.Contract.EntraCertificateSummary;
@@ -372,14 +379,35 @@ model RemoveEntraFederationDomainError422 {
   @body body: RemoveEntraFederationDomainError422Body;
 }
 
+model RemoveEntraFederationDomainError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.EntraRelyingPartyError;
+}
+
+union RemoveEntraFederationDomainError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InvalidOriginError,
+}
+
+model RemoveEntraFederationDomainError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: RemoveEntraFederationDomainError403Body;
+}
+
 @doc("Entra のドメインフェデレーションから一つのドメインを解除する。構成済みのドメインなら、Microsoft のレルム探索にドメインの送り先を問い合わせる。探索が `Federated` で受動のエンドポイントへ送ると答えたら EntraFederationStillActiveError で拒否する。`Managed` か IdMagic を指さない `Federated` なら解除する。探索が失敗するか、無効か、ほかの値を答えたら、取り込み済みの観測記録が `stale` でなく切り戻しを示すときだけ解除し、そうでなければ EntraRollbackUnconfirmedError で拒否する。解除は、行を固定して読み直した RP からそのドメインの組だけを外して保存し、ほかのドメインの組、sourceAnchor の属性、エンドポイント、署名鍵は変えない。最後のドメインなら RP を削除する。解除したドメインの観測記録を消し、EntraFederationDomainRemoved を発行する。構成していないドメインは探索を呼ばずに 404 で拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("RemoveEntraFederationDomain")
 @route("/api/admin/v1/wsfed/entra-federation/domains/{domain_name}")
 @delete
 op RemoveEntraFederationDomain(
-  @path domain_name: string
-): RemoveEntraFederationDomainSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | EntraFederationAdminError403 | EntraFederationDomainError404 | RemoveEntraFederationDomainError422;
+  @path domain_name: string,
+  @doc("最後のドメインの解除で削除されることを管理者が確認した Microsoft 365 の Application ID。API アクセストークンでこの ID を指定する場合は applications:write も求める。")
+  @query application_id?: string
+): RemoveEntraFederationDomainSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveEntraFederationDomainError403 | EntraFederationDomainError404 | RemoveEntraFederationDomainError409 | RemoveEntraFederationDomainError422;
 
 model RegisterWsFedRelyingPartySuccess_201 {
   @statusCode statusCode: 201;

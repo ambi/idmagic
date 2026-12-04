@@ -11,6 +11,11 @@ import (
 
 var ErrApplicationNotFound = errors.New("application not found")
 
+var ErrMicrosoft365DomainsChanged = errors.New("the confirmed Entra ID domains do not match the current integration")
+
+// RegisterMicrosoft365 は対象ドメインの照合、アプリ、関連付け、初期割り当てを一つの確定で扱う。
+type RegisterMicrosoft365 func(ctx context.Context, app *appdomain.Application, domains []string, assignments []*appdomain.ApplicationAssignment) (applicationID string, err error)
+
 // ApplicationRepository は Application aggregate の永続境界 (wi-69)。
 type ApplicationRepository interface {
 	// ListAll はテナント内の Application を name 昇順で返す。

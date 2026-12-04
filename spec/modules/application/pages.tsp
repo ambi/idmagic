@@ -27,6 +27,7 @@ model AdminApplicationPages {
   }, FormStates>;
   @page(#{...adminContext, id: "admin-application-create", name: "アプリケーションを作成", entry: "アプリケーション一覧", purpose: "接続方式に応じたアプリケーションを登録する", content: #["OIDC、SAML、WS-Federation、Web リンクとサービスの選択", "方式に応じた接続設定", "生成したシークレットの一度だけの表示"]}) @category(Category.applications)
   create: PageData<{
+    @transition(#{event: "Microsoft 365 を選択"}, EntraFederationPages.list) microsoft365: unknown;
     @transition(#{...update, event: "作成", condition: "資格情報が発行された", result: "シークレットを一度だけ表示する", toState: "secret"}, AdminApplicationPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication) createSecret: unknown;
     @transition(#{event: "作成", condition: "シークレットの表示が不要", result: "作成した対象の詳細へ進む"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication) create: unknown;
     @transition(#{event: "控えたことを確認", from: "secret", result: "作成した詳細へ進む"}, AdminApplicationPages.detail) continue: unknown;

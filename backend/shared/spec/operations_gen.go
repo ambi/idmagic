@@ -318,6 +318,7 @@ var generatedOperations = map[string]Operation{
 	"RegisterAgent": {Method: "POST", Path: "/api/admin/v1/agents", Deprecated: false, ApiTokenScopes: []string{"agents:write"}},
 	"RegisterClient": {Method: "POST", Path: "/register", Deprecated: false, ApiTokenScopes: nil},
 	"RegisterDirectoryEncryptionCapability": {Method: "PUT", Path: "/directory-connector/v1/encryption-capability", Deprecated: false, ApiTokenScopes: nil},
+	"RegisterMicrosoft365Application": {Method: "POST", Path: "/api/admin/v1/applications/microsoft-365", Deprecated: false, ApiTokenScopes: []string{"applications:write"}},
 	"RegisterProvisioningConnection": {Method: "POST", Path: "/api/admin/v1/applications/{id}/provisioning", Deprecated: false, ApiTokenScopes: []string{"provisioning:write"}},
 	"RegisterSamlServiceProvider": {Method: "POST", Path: "/api/admin/v1/saml/service-providers", Deprecated: false, ApiTokenScopes: []string{"saml:write"}},
 	"RegisterSsfReceiverStream": {Method: "POST", Path: "/api/admin/v1/shared-signals/streams/receiver", Deprecated: false, ApiTokenScopes: []string{"shared-signals:write"}},

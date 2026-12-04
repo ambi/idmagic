@@ -1,24 +1,24 @@
-# Entra フェデレーション
+# Microsoft Entra ID 連携
 
-この文書は、Entra フェデレーションの操作と状態を示す。
+この文書は、Microsoft Entra ID 連携の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WsFederation](../README.md) / [ページ一覧](README.md) / Entra フェデレーション
+[WsFederation](../README.md) / [ページ一覧](README.md) / Microsoft Entra ID 連携
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 
 `admin-entra-federation`　`/admin/federation/entra`
 
-ドメインの信頼状態と署名鍵の適用状況を確認する
+Microsoft 365 のサインインに使うドメインを管理する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [WsFederation](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 管理メニュー |
+| 入口 | 管理メニューまたはアプリケーションの作成 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | ドメインごとの設定と観測結果、署名鍵の更新への案内、登録と再取得 |
+| 表示内容 | ドメインごとの連携状態、署名鍵の更新への案内、ドメインの追加と再取得 |
 
 利用手順は[WsFederation のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得 | 常時 | IdMagic.WsFederation.Operations.ListEntraFederationDomains | ドメインと信頼先の情報を更新する | [Entra フェデレーション](admin-entra-federation.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得 | 常時 | IdMagic.WsFederation.Operations.ListEntraFederationDomains | ドメインと信頼先の情報を更新する | [Microsoft Entra ID 連携](admin-entra-federation.md) / ready | 対象の識別子と操作の入力値 |
 | create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [Entra ドメインを追加](admin-entra-federation-add.md) / ready | なし |
-| detail | ready | ドメインを開く | 常時 | UI 内の操作 | 移動先を表示する | [Entra ドメインの詳細](admin-entra-federation-domain.md) / ready | なし |
+| detail | ready | ドメインを開く | 常時 | UI 内の操作 | 移動先を表示する | [ドメインの詳細](admin-entra-federation-domain.md) / ready | なし |
 | keys | ready | 署名鍵を管理 | 常時 | UI 内の操作 | 移動先を表示する | [XML フェデレーションの署名鍵](../../signing-keys/pages/admin-xml-federation-key.md) / ready | なし |
 
 ## 表示状態

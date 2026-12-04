@@ -109,7 +109,7 @@ export function AdminEntraFederationPage({
       title={t.pageTitle}
       description={t.pageDescription}
       list={{
-        displayed: items.length,
+        displayed: items.reduce((count, rp) => count + (rp.entra_profile?.domains.length ?? 0), 0),
         onRefresh: async () => {
           const [rps, refreshed] = await Promise.all([
             listWsFedRelyingParties(),
@@ -138,25 +138,27 @@ export function AdminEntraFederationPage({
     >
       <Toast message={notice} onDismiss={() => setNotice('')} />
 
-      <div className="grid gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
-        {endpointLinks(t, integrationEndpoints.ws_federation).map(
-          ({ label, href, value, icon: Icon }) => (
-            <a
-              key={value}
-              className="flex min-w-0 items-start gap-2 rounded-md border border-slate-200 bg-white p-2.5 text-xs text-slate-600 hover:border-blue-300 hover:text-accent-foreground"
-              href={href}
-            >
-              <Icon size={16} className="mt-0.5 shrink-0 text-blue-600" aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block font-semibold text-slate-800">{label}</span>
-                <span className="block truncate font-mono">{value}</span>
-              </span>
-            </a>
-          ),
-        )}
-      </div>
-
       <EntraFederationList items={items} summaries={summaries} />
+      <details className="rounded-md border border-slate-200 p-3">
+        <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          {endpointLinks(t, integrationEndpoints.ws_federation).map(
+            ({ label, href, value, icon: Icon }) => (
+              <a
+                key={value}
+                className="flex min-w-0 items-start gap-2 rounded-md border border-slate-200 bg-white p-2.5 text-xs text-slate-600 hover:border-blue-300 hover:text-accent-foreground"
+                href={href}
+              >
+                <Icon size={16} className="mt-0.5 shrink-0 text-blue-600" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block font-semibold text-slate-800">{label}</span>
+                  <span className="block truncate font-mono">{value}</span>
+                </span>
+              </a>
+            ),
+          )}
+        </div>
+      </details>
     </AdminShell>
   )
 }
@@ -185,7 +187,6 @@ export function EntraFederationList({
               aria-hidden="true"
             />
             <div className="min-w-0 text-xs leading-5 text-slate-600">
-              <p className="truncate font-mono">{relyingParty.wtrealm}</p>
               <ul className="my-1 grid gap-1.5">
                 {relyingParty.entra_profile?.domains.map((federated) => (
                   <li
@@ -201,17 +202,9 @@ export function EntraFederationList({
                       {federated.domain}
                     </a>
                     <EntraVerificationStatusBadge status={statusOf(federated.domain)} />
-                    <span className="block w-full truncate font-mono">
-                      {t.issuerUriPrefix}
-                      {federated.issuer_uri}
-                    </span>
                   </li>
                 ))}
               </ul>
-              <p>
-                {t.sourceAnchorPrefix}
-                {relyingParty.entra_profile?.source_anchor_attribute}
-              </p>
             </div>
           </div>
         </Card>
@@ -341,7 +334,9 @@ function EntraFederationForm({
             <FieldError form={validation} name="domain" />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="entra_tenant_id">{t.entraTenantIdLabel}</Label>
+            <Label htmlFor="entra_tenant_id" optional>
+              {t.entraTenantIdLabel}
+            </Label>
             <Input
               id="entra_tenant_id"
               value={entraTenantID}
@@ -352,60 +347,78 @@ function EntraFederationForm({
             <p className="text-xs text-slate-500">{t.entraTenantIdHint}</p>
             <FieldError form={validation} name="entraTenantID" />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="entra_issuer">{t.issuerUriLabel}</Label>
-            <Input
-              id="entra_issuer"
-              value={issuer}
-              placeholder={t.issuerUriPlaceholder}
-              onChange={(e) => setIssuer(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5 sm:col-span-2">
-            <Label htmlFor="entra_reply">{t.replyUrlLabel}</Label>
-            <Input
-              id="entra_reply"
-              type="url"
-              value={replyURL}
-              onChange={(e) => setReplyURL(e.target.value)}
-              {...validation.fieldProps('replyURL')}
-            />
-            <FieldError form={validation} name="replyURL" />
-          </div>
-          <div className="grid gap-3 sm:col-span-2">
-            <EntraImmutableIdGuide />
-            <dl className="text-sm">
-              <dt>{t.immutableIdStorageLabel}</dt>
-              <dd className="break-all font-mono">{sourceAnchor}</dd>
-            </dl>
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                aria-expanded={editingSourceAnchor}
-                aria-controls="entra_source_anchor_settings"
-                onClick={() => setEditingSourceAnchor((open) => !open)}
-              >
-                {t.sourceAnchorAdvancedSettings}
-              </Button>
-            </div>
-            {editingSourceAnchor ? (
-              <div id="entra_source_anchor_settings" className="grid gap-1.5">
-                <Label htmlFor="entra_source_anchor" required>
-                  {t.sourceAnchorAttributeLabel}
-                </Label>
-                <p className="text-xs text-slate-500">{t.sourceAnchorAdvancedHint}</p>
+          <p className="text-sm text-slate-600 sm:col-span-2">{t.identityCheck}</p>
+          <details className="rounded-md border border-slate-200 p-3 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
+            <div className="mt-3 grid gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="entra_issuer">{t.issuerUriLabel}</Label>
                 <Input
-                  id="entra_source_anchor"
-                  value={sourceAnchor}
-                  onChange={(e) => setSourceAnchor(e.target.value)}
-                  required
-                  {...validation.fieldProps('sourceAnchor')}
+                  id="entra_issuer"
+                  value={issuer}
+                  placeholder={
+                    domain
+                      ? `urn:idmagic:entra:${domain.trim().toLowerCase()}`
+                      : t.issuerUriPlaceholder
+                  }
+                  onChange={(e) => setIssuer(e.target.value)}
                 />
-                <FieldError form={validation} name="sourceAnchor" />
+                <p className="text-xs text-slate-500">{t.issuerUriHint}</p>
               </div>
-            ) : null}
-          </div>
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="entra_reply">{t.replyUrlLabel}</Label>
+                <Input
+                  id="entra_reply"
+                  type="url"
+                  value={replyURL}
+                  placeholder="https://login.microsoftonline.com/login.srf"
+                  onChange={(e) => setReplyURL(e.target.value)}
+                  {...validation.fieldProps('replyURL')}
+                />
+                <p className="text-xs text-slate-500">{t.replyUrlHint}</p>
+                <FieldError form={validation} name="replyURL" />
+              </div>
+              <div className="grid gap-3 sm:col-span-2">
+                <details>
+                  <summary className="cursor-pointer text-sm font-medium">
+                    {t.identityGuide}
+                  </summary>
+                  <EntraImmutableIdGuide />
+                </details>
+                <dl className="text-sm">
+                  <dt>{t.immutableIdStorageLabel}</dt>
+                  <dd className="break-all font-mono">{sourceAnchor}</dd>
+                </dl>
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-expanded={editingSourceAnchor}
+                    aria-controls="entra_source_anchor_settings"
+                    onClick={() => setEditingSourceAnchor((open) => !open)}
+                  >
+                    {t.sourceAnchorAdvancedSettings}
+                  </Button>
+                </div>
+                {editingSourceAnchor ? (
+                  <div id="entra_source_anchor_settings" className="grid gap-1.5">
+                    <Label htmlFor="entra_source_anchor" required>
+                      {t.sourceAnchorAttributeLabel}
+                    </Label>
+                    <p className="text-xs text-slate-500">{t.sourceAnchorAdvancedHint}</p>
+                    <Input
+                      id="entra_source_anchor"
+                      value={sourceAnchor}
+                      onChange={(e) => setSourceAnchor(e.target.value)}
+                      required
+                      {...validation.fieldProps('sourceAnchor')}
+                    />
+                    <FieldError form={validation} name="sourceAnchor" />
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </details>
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit" disabled={!validation.data || saving}>
               {t.save}

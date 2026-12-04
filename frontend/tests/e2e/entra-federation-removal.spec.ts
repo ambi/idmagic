@@ -35,6 +35,7 @@ async function confirmInDialog(view: Bun.WebView, text: string): Promise<void> {
 async function removeFromDetail(view: Bun.WebView): Promise<void> {
   await view.navigate(`${uiOrigin}/admin/federation/entra/${removed}`)
   await waitForPage(view, 'admin-entra-federation-domain')
+  await clickEnabledButtonByText(view, '連携を解除')
   await clickEnabledButtonByText(view, 'ドメインを解除')
   await confirmInDialog(view, 'ドメインを解除')
 }

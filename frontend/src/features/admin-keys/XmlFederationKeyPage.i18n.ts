@@ -1,4 +1,5 @@
 import { defineDictionary } from '../../lib/i18n'
+import { shellDictionary } from '../../components/shell.i18n'
 
 export const xmlFederationKeyDictionary = defineDictionary(
   {
@@ -6,7 +7,7 @@ export const xmlFederationKeyDictionary = defineDictionary(
     pageDescription:
       'WS-Federation、Entra のドメインフェデレーション、デフォルトの SAML IdP が共有する XML 署名鍵を、次の証明書の準備、信頼先への登録、確認付きの切り替えの順に更新します。',
     signingKeysLink: '署名鍵',
-    entraLink: 'Entra ドメインフェデレーション',
+    entraLink: shellDictionary.ja.entraFederation,
     certificatesHeading: '証明書',
     kidLabel: 'Kid',
     stateLabel: '状態',
@@ -86,7 +87,7 @@ export const xmlFederationKeyDictionary = defineDictionary(
     pageDescription:
       'Update the XML signing key that WS-Federation, Entra domain federation, and the default SAML IdP share: prepare the next certificate, register it with every trust, and switch after confirming.',
     signingKeysLink: 'Signing keys',
-    entraLink: 'Entra domain federation',
+    entraLink: shellDictionary.en.entraFederation,
     certificatesHeading: 'Certificates',
     kidLabel: 'Kid',
     stateLabel: 'State',

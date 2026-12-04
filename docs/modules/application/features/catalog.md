@@ -45,13 +45,26 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - 別のテナントの主体か存在しない主体の割り当てを要求された場合、Application は、400 と `invalid_request` で拒否し、割り当てを作らない。
 - 存在しないか別のテナントのアプリケーションを指定された場合、Application は、存在しない ID と同じ 404 と `application_not_found` で拒否し、名前もプロトコル設定も返さない。
 - 不正なアプリケーションの作成または更新を要求された場合、Application は、400 と `invalid_request` で拒否し、Application を変えない。
-- **判断**：既存の RP と SP は、Entra の RP、別の Application に属するもの、どの Application にも属さないものを区別せずに拒否する。引き取ると、管理 API で登録した設定を作成の入力で置き換えるためである。
+- **判断**：汎用の作成で既存の RP や SP を引き取ると、登録済みの設定を作成の入力で置き換えるため拒否する。Entra ID の定型 RP だけは、REQ-APPLICATION-019 の専用操作で既存の設定を保ったまま関連付ける。
 - **例**：EX-APPLICATION-007-01、EX-APPLICATION-007-02、EX-APPLICATION-007-03
 
 #### REQ-APPLICATION-013 admin ロールを持たない利用者は Application を操作できない
 
 - `admin` のロールを持たない利用者がアプリケーション、プロトコル設定、カテゴリ、割り当て、サインインポリシー、テナントのデフォルトのサインインポリシーの管理 API を要求した場合、Application は、403 と `access_denied` で拒否し、どれも変えない。
 - **例**：EX-APPLICATION-013-01
+
+### 管理者による Microsoft 365 のアプリケーションの登録
+
+#### REQ-APPLICATION-019 Microsoft 365 の登録はアプリ、Entra ID の信頼との関連付け、初期割り当てを同時に公開する
+
+- 管理者が確認したドメインと一つ以上の割り当てを指定したとき、Application は、既存の Entra ID の RP に Microsoft 365 の Application を一つ関連付け、Application と最初の割り当てを同じ確定で公開する。
+- RP を関連付けている間、Application は、既存の割り当て、サインインポリシー、アイコン管理、ポータルの表示規則を Microsoft 365 に適用する。
+- 個別ポリシーがない間、Application は、テナントのデフォルトを使う。
+- 確認したドメインが現在の RP と異なる場合、Application は、作成を拒否する。
+- 同じ RP に関連付け済みの場合、Application は、既存の Application の ID を返す。
+- Entra ID の RP が存在しないか、割り当てる主体の所属テナント、種別、存在を確かめられない場合、Application は、登録を拒否する。
+- 作成または関連付けが失敗した場合、Application は、割り当て、アプリ、既存の Entra ID の信頼と照合記録を変えない。
+- Entra ID の RP が関連付いている場合、Application は、汎用の Application 削除およびアプリからのプロトコル設定の変更を拒否する。
 
 ### 管理者によるアプリケーションの削除
 

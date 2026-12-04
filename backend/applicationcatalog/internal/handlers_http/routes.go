@@ -24,6 +24,7 @@ type Deps struct {
 	*support.Authenticator
 
 	ApplicationRepo             appports.ApplicationRepository
+	RegisterMicrosoft365        appports.RegisterMicrosoft365
 	ApplicationIconStore        appports.ApplicationIconStore
 	ApplicationAssignmentRepo   appports.AssignmentRepository
 	ApplicationOrderingRepo     appports.ApplicationOrderingRepository
@@ -54,6 +55,7 @@ type Deps struct {
 func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/applications", d.handleListApplications)
 	g.POST("/api/admin/v1/applications", d.handleCreateApplication)
+	g.POST("/api/admin/v1/applications/microsoft-365", d.handleRegisterMicrosoft365)
 	g.GET("/api/admin/v1/applications/:id", d.handleGetApplication)
 	g.PATCH("/api/admin/v1/applications/:id", d.handleUpdateApplication)
 	g.DELETE("/api/admin/v1/applications/:id", d.handleDeleteApplication)

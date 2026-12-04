@@ -19,6 +19,7 @@ import (
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -418,6 +419,13 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 			return d.writeApplicationError(c, clientports.ErrFirstPartyClientProtected)
 		}
 	}
+	protected, err := d.microsoft365Protected(c.Request().Context(), app)
+	if err != nil {
+		return err
+	}
+	if protected {
+		return d.writeApplicationError(c, errEntraApplicationProtected)
+	}
 	check, err := d.applicationCondition(c)
 	if err != nil {
 		return err
@@ -703,6 +711,9 @@ func (d Deps) signInPolicyDeps() policyusecases.SignInPolicyDeps {
 }
 
 func (d Deps) writeApplicationError(c *echo.Context, err error) error {
+	if errors.Is(err, errEntraApplicationProtected) {
+		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "Manage this application's trust and removal from Microsoft Entra ID integration.")
+	}
 	if errors.Is(err, clientports.ErrFirstPartyClientProtected) {
 		return support.WriteProblem(c, http.StatusConflict, "first_party_client_protected", "IdMagic's built-in applications cannot be deleted.")
 	}
@@ -749,6 +760,9 @@ func (d Deps) writeApplicationError(c *echo.Context, err error) error {
 }
 
 func (d Deps) applicationDeletionProtected(ctx context.Context, tenantID string, app *appdomain.Application) bool {
+	if protected, err := d.microsoft365Protected(ctx, app); protected || err != nil {
+		return true
+	}
 	if app.Protocol == nil || app.Protocol.Type != appdomain.ApplicationProtocolOIDC {
 		return false
 	}
@@ -758,6 +772,16 @@ func (d Deps) applicationDeletionProtected(ctx context.Context, tenantID string,
 	client, err := d.ClientRepo.FindByID(ctx, tenantID, app.Protocol.ClientID)
 	// 保護の状態を解決できない間は、画面から削除を選べないようにする。
 	return err != nil || client != nil && client.FirstParty
+}
+
+var errEntraApplicationProtected = errors.New("application is managed by Microsoft Entra ID integration")
+
+func (d Deps) microsoft365Protected(ctx context.Context, app *appdomain.Application) (bool, error) {
+	if bindingKeyOf(app, appdomain.ApplicationProtocolWsFed) != wsfeddomain.EntraRealm || d.RelyingParties == nil {
+		return false, nil
+	}
+	rp, err := d.RelyingParties.Find(ctx, app.TenantID, wsfeddomain.EntraRealm)
+	return rp != nil && rp.EntraProfile != nil, err
 }
 
 func (d Deps) buildApplicationResponse(ctx context.Context, tenantID string, app *appdomain.Application) applicationResponse {

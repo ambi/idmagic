@@ -1186,7 +1186,8 @@ export async function publishDocumentViewerModel(view: Bun.WebView): Promise<voi
 // Managed への切り戻しの観測を取り込んでから解除する。レルム探索のスタブは答えのないドメインに Unknown を
 // 返すので、解除はこの観測で判定される。スタブへ答えを与えた spec は、後始末の前に answerEntraRealm で戻す。
 export const removeEntraFederationInPage = `
-  for (const configured of await api.listEntraFederationDomains()) {
+  const configuredDomains = await api.listEntraFederationDomains()
+  for (const [index, configured] of configuredDomains.entries()) {
     const retrievedAt = new Date().toISOString()
     await api.recordEntraFederationObservation(account.csrf_token, configured.domain, {
       format: 'idmagic.entra-federation-observation.v1',
@@ -1194,6 +1195,9 @@ export const removeEntraFederationInPage = `
       domain: configured.domain, authentication_type: 'Managed', retrieved_at: retrievedAt,
       federation_configurations: [],
     })
-    await api.removeEntraFederationDomain(account.csrf_token, configured.domain)
+    const applicationID = index === configuredDomains.length - 1
+      ? (await api.getEntraFederationDomain(configured.domain)).application_id
+      : undefined
+    await api.removeEntraFederationDomain(account.csrf_token, configured.domain, applicationID)
   }
 `

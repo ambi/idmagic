@@ -56,11 +56,12 @@ func (d idManagementSubjectDirectory) SubjectExists(
 // Module は application context が所有する repository の束。bootstrap は永続化 backend
 // (memory / postgres) に応じてこれらを組み立て、Module へ渡すだけでよい。
 type Module struct {
-	Repo           appports.ApplicationRepository
-	IconStore      appports.ApplicationIconStore
-	AssignmentRepo appports.AssignmentRepository
-	OrderingRepo   appports.ApplicationOrderingRepository
-	CategoryRepo   appports.ApplicationCategoryRepository
+	Repo                 appports.ApplicationRepository
+	IconStore            appports.ApplicationIconStore
+	AssignmentRepo       appports.AssignmentRepository
+	OrderingRepo         appports.ApplicationOrderingRepository
+	CategoryRepo         appports.ApplicationCategoryRepository
+	RegisterMicrosoft365 appports.RegisterMicrosoft365
 	// ProvisioningNotifier is the outbound Provisioning boundary port (wi-45). nil means outbound provisioning is not wired.
 	ProvisioningNotifier appports.ProvisioningNotifier
 }

@@ -1,6 +1,6 @@
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
-import { createAdminApplication } from '../../api'
+import { createAdminApplication, tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
@@ -39,6 +39,7 @@ import {
   SourceAttributeSelect,
 } from './AdminApplicationsShared'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { ENTRA_LIST_PATH } from '../admin-entra-federation/entraNavigation'
 
 // AdminApplicationCreatePage はアプリケーション登録の専用画面 (wi-314 T013)。従来
 // CreateApplicationDialog がモーダルとして担っていたものを専用ルートへ移す。
@@ -166,6 +167,17 @@ export function AdminApplicationCreatePage({
         </Button>
       }
     >
+      {!secret ? (
+        <div>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<a href={tenantURL(ENTRA_LIST_PATH)} />}
+          >
+            Microsoft 365
+          </Button>
+        </div>
+      ) : null}
       <Card className="w-full admin-form overflow-hidden">
         {secret ? (
           <div className="grid gap-4 p-6">

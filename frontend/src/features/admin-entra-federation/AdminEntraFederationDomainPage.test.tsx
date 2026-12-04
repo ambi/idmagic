@@ -28,6 +28,7 @@ function detail(overrides: Partial<EntraFederationDomainDetail> = {}): EntraFede
       apply: 'Apply-Step',
       read_back: 'ReadBack-Step',
     },
+    scripts: { apply: 'Apply-Script', verify: 'Verify-Script' },
     certificates: { signing: { sha256_thumbprint: 'abc123', not_after: '2027-01-01T00:00:00Z' } },
     verification: { status: 'unverified' },
     known_limitations: [{ code: 'hybrid_join_not_supported' }],
@@ -56,6 +57,9 @@ describe('ドメインの詳細', () => {
         { locale },
       )
       expect(screen.getByText(dictionary.statusUnverified)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: dictionary.copySetupScript }))
+      await waitFor(() => expect(copy).toHaveBeenLastCalledWith('Apply-Script'))
+      fireEvent.click(screen.getByText(dictionary.advancedSettings, { selector: 'summary' }))
       expect(screen.getByText(dictionary.statusUnverifiedDescription)).toBeInTheDocument()
       expect(screen.getByText(dictionary.verificationManualNotice)).toBeInTheDocument()
       expect(screen.getByText('tenant-guid')).toBeInTheDocument()
@@ -214,6 +218,7 @@ describe('ドメインの解除', () => {
     await renderWithRouter(
       <AdminEntraFederationDomainPage csrfToken="csrf" detail={detail({ profile: twoDomains })} />,
     )
+    fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     const section = within(screen.getByTestId('entra-removal'))
     expect(
       section.getByText(t.removalRemainingDomains.replace('{domains}', 'fabrikam.com')),
@@ -232,6 +237,7 @@ describe('ドメインの解除', () => {
 
   it('marks the last domain as deleting the relying party', async () => {
     await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     expect(
       within(screen.getByTestId('entra-removal')).getByText(t.removalLastDomain),
     ).toBeInTheDocument()
@@ -246,6 +252,7 @@ describe('ドメインの解除', () => {
         })}
       />,
     )
+    fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     expect(
       within(screen.getByTestId('entra-removal')).getByText(
         "Update-MgDomain -DomainId 'contoso''; Write-Host ''x' -AuthenticationType 'Managed'",
@@ -273,6 +280,7 @@ describe('ドメインの解除', () => {
     await renderWithRouter(
       <AdminEntraFederationDomainPage csrfToken="csrf" detail={detail({ profile: twoDomains })} />,
     )
+    fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
     fireEvent.click(screen.getByRole('button', { name: t.removeDomain }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent(t.removalConfirmTitle.replace('{domain}', 'contoso.com'))
@@ -310,6 +318,7 @@ describe('ドメインの解除', () => {
           detail={detail({ profile: twoDomains })}
         />,
       )
+      fireEvent.click(screen.getByRole('button', { name: t.removalOpen }))
       fireEvent.click(screen.getByRole('button', { name: t.removeDomain }))
       const dialog = await screen.findByRole('dialog')
       fireEvent.click(within(dialog).getByRole('button', { name: t.removeDomain }))

@@ -116,6 +116,10 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 - **判断**：レルム探索は、Microsoft のサインインの画面が利用者のドメインから送り先を決める公開のエンドポイントであり、解除の時点の実際の送り先を返す。探索が IdMagic を指すと答えたら、取り込んだ観測より新しい事実なので観測記録を問わずに拒否する。`Unknown` は Entra に登録のないドメインでも、Microsoft が情報を絞った場合にも返り得るので、解除の根拠にしない。
 - 管理者が Entra のドメインを解除したとき、WsFederation は、行を固定して読み直した RP からそのドメインの組だけを外し、ほかのドメインの組、sourceAnchor の属性、エンドポイント、返信先、クレームのポリシー、作成時刻を変えずに保存し、そのドメインの観測記録を消し、`EntraFederationDomainRemoved` を発行し、ドメイン、残るドメイン、`relying_party_deleted` に false、`confirmed_by` を 200 で返す。
 - 最後のドメインを解除したとき、WsFederation は、Entra の RP を削除し、観測記録を消し、`EntraFederationDomainRemoved` を発行し、空の残るドメインと `relying_party_deleted` に true を 200 で返す。
+- 最後のドメインの RP に Microsoft 365 の Application が関連付いている場合、WsFederation は、その Application と割り当て、個別ポリシー、アイコンと使用量を RP と同じ確定で削除する。
+- 最後のドメインの解除で指定した Application ID が関連付け済みの ID と一致しないか省略された場合、WsFederation は、409 と `entra_relying_party` で拒否し、ドメイン、アプリ、観測記録を保つ。
+- 管理発行の API アクセストークンを使う解除で Application ID を指定し、トークンが `applications:write` を持たない場合、WsFederation は、403 と `insufficient_scope` で拒否する。
+- ブラウザーから Application ID を指定した解除の要求が Origin または CSRF の検証に失敗した場合、WsFederation は、403 で拒否する。
 - Entra のドメインを解除したとき、WsFederation は、署名鍵を破棄せず、残るドメインと、その後に構成するドメインへ同じ鍵で発行する。
 - 解除したドメインの UPN の利用者が Entra の発行を要求した場合、WsFederation は、構成していないドメインの利用者と同じく発行を拒否する。
 - **判断**：外部の切り戻しとローカルの解除は一つの原子的な操作にならない。切り戻しだけが成功した間はドメインが構成されたまま残るので、管理者は解除を再実行して完了できる。解除の後に Entra が IdMagic へ戻された場合も、外したドメインへ発行しないので失敗はサインインの拒否に倒れる。
@@ -170,6 +174,15 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 - IssuerUri がほかの構成済みのドメインの IssuerUri と同じか、ほかのドメインを構成している間に構成済みのものと異なる sourceAnchor の属性を指定された場合、WsFederation は、Entra の構成を 400 と `invalid_request` で拒否し、RP を変えない。
 - `admin` のロールを持たない利用者が RP か Entra のドメインフェデレーションの管理 API を要求した場合、WsFederation は、403 と `access_denied` で拒否し、RP を変えない。
 - **例**：EX-WSFEDERATION-001-01、EX-WSFEDERATION-001-02、EX-WSFEDERATION-001-03、EX-WSFEDERATION-001-04
+
+### 管理者によるスクリプトの取得
+
+#### REQ-WSFEDERATION-007 ドメイン詳細は適用用と確認用の PowerShell スクリプトを返す
+
+- 管理者がドメイン詳細を取得したとき、WsFederation は、既存の個別コマンドに加え、適用用と確認用のスクリプトを返す。
+- 適用用のスクリプトでは、WsFederation は、接続先と検証済みドメインを表示し、変更前の設定を保存して期待値と比較する処理を組み立てる。
+- 設定の適用用のスクリプトでは、WsFederation は、接続と検証の成功、差分の承認、設定の作成または更新、読み取った設定の確認ファイルへの出力をこの順で要求する処理を組み立てる。
+- 確認用のスクリプトでは、WsFederation は、読み取りの権限で接続し、同じ形式の確認ファイルを書き出す処理を組み立てる。
 
 ## セキュリティ上の考慮
 

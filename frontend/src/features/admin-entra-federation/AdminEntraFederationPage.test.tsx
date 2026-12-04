@@ -146,12 +146,10 @@ describe('EntraFederationList', () => {
         />
       </LocaleProvider>,
     )
-    // 一つの Entra の RP に構成した、すべてのドメインとその IssuerUri を示す。
+    // 一つの Entra の RP に構成した、すべてのドメインとその確認状態を示す。
     expect(screen.getByText('contoso.com')).toBeInTheDocument()
     expect(screen.getByText('fabrikam.com')).toBeInTheDocument()
-    expect(
-      screen.getByText(`${t.issuerUriPrefix}http://fabrikam.com/adfs/services/trust/`),
-    ).toBeInTheDocument()
+    expect(screen.getByText(t.statusMatched)).toBeInTheDocument()
     // 解除は切り戻しを確かめるドメインの詳細だけが行う。
     expect(screen.queryByRole('button')).toBeNull()
   })
@@ -355,6 +353,7 @@ describe('Entra の構成の入力', () => {
     stubGlobal('location', { ...window.location, assign: mock() })
     await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
     expect(screen.queryByLabelText(t.sourceAnchorAttributeLabel) === null).toBe(true)
+    fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
     fireEvent.click(screen.getByRole('button', { name: t.sourceAnchorAdvancedSettings }))
     expect(screen.getByText(t.sourceAnchorAdvancedHint)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(t.sourceAnchorAttributeLabel), {

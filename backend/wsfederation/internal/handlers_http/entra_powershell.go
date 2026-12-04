@@ -44,6 +44,29 @@ type entraProcedure struct {
 	ReadBack        string `json:"read_back"`
 }
 
+type entraScripts struct {
+	Apply  string `json:"apply"`
+	Verify string `json:"verify"`
+}
+
+func entraGuidedScripts(domain, tenantID string, settings map[string]string) entraScripts {
+	procedure := entraPowerShellProcedure(domain, tenantID, settings)
+	domainLiteral := powerShellLiteral(domain)
+	checkTarget := lines(
+		"$target = Get-MgDomain -DomainId "+domainLiteral,
+		"if (-not $target.IsVerified) { throw 'The domain is not verified.' }",
+		"$target | Select-Object Id, AuthenticationType, IsVerified | Out-Host",
+		"Write-Host ('Microsoft Entra tenant: ' + (Get-MgContext).TenantId)",
+	)
+	const start = "& {\n$ErrorActionPreference = 'Stop'"
+	return entraScripts{
+		Apply: lines(start, procedure.Connect, checkTarget, procedure.Backup, procedure.Compare,
+			"if ((Read-Host ('Type the domain name '+ "+domainLiteral+" +' to apply these changes')) -ne "+domainLiteral+") { return }",
+			procedure.Apply, procedure.ReadBack, "}"),
+		Verify: lines(start, procedure.ConnectReadOnly, checkTarget, procedure.ReadBack, "}"),
+	}
+}
+
 // Graph の最小権限は Microsoft Learn の各 API の Permissions の表に合わせる。構成の作成と更新は
 // Domain-InternalFederation.ReadWrite.All、構成の一覧は .Read.All、ドメインの取得は Domain.Read.All を求める。
 const (
@@ -92,9 +115,9 @@ func entraPowerShellProcedure(domain, entraTenantID string, settings map[string]
 		Apply: lines(
 			existing,
 			"if ($existing.Count -gt 0) {",
-			"  Update-MgDomainFederationConfiguration -DomainId "+domainID+" -InternalDomainFederationId $existing[0].Id"+parameters.String(),
+			"  Update-MgDomainFederationConfiguration -DomainId "+domainID+" -InternalDomainFederationId $existing[0].Id"+parameters.String()+" -ErrorAction Stop",
 			"} else {",
-			"  New-MgDomainFederationConfiguration -DomainId "+domainID+parameters.String(),
+			"  New-MgDomainFederationConfiguration -DomainId "+domainID+parameters.String()+" -ErrorAction Stop",
 			"}",
 		),
 		ReadBack: lines(
