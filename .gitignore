@@ -12,6 +12,8 @@ coverage.out
 
 # mise run test-conformance が作る適合試験スイートの複製、試験用のバイナリ、結果。
 /.conformance/
+# mise run test-saml-consumers が書き出す SAML の出力と判定の結果。
+/.saml-consumers/
 
 # Node / frontend
 frontend/node_modules/

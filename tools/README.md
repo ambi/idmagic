@@ -12,6 +12,7 @@
 | 照会 | `brief/`、`changed-packages/`、`task-timing/`、`spec-diff/`、`spec-review-candidates/`、`security-test-gap-report/`、`agent-friction/` | 作業対象、差分、時間、未検査の拒否、仕様漏れの候補、エージェントが繰り返し迷う対象を人へ報告する |
 | 作業記録の操作 | `work-item/`、`work-item-number/` | 作業項目の移動と参照更新、未使用番号の選択 |
 | 検証実行と報告 | `verification/` | Go の実行イベント、操作ごとの静的解析、引用の存在を別々の事実として保存する。CI の変更入力から検査群を計画し、必要な結果と証拠の欠落を判定する |
+| 相互運用の判定 | `conformance/`、`saml-consumers/` | IdMagic と実装を共有しない実物の相手（適合試験スイート、SAML の SP）に IdMagic の出力を判定させる |
 | 共有 | `workspace/` | リポジトリを発見して一度だけ読み、上のモジュールへ渡す |
 
 検査の実行方式と採否の基準は[リポジトリ検査](check/README.md)が定める。
