@@ -25,6 +25,9 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
+	"github.com/ambi/idmagic/backend/wsfederation"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
+	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -260,4 +263,86 @@ func deletionState(t *testing.T, db sharedpg.DB, appID, clientID string) [8]int 
 		t.Fatal(err)
 	}
 	return counts
+}
+
+// ドメインを足す確定が連携を固定している間に削除を始めると、削除は連携の固定を待ち、確定したドメインを読んで
+// 拒否する。判定が確定の外にあると、削除はドメインのない連携を読み、確定したドメインごとアプリを消す。
+//
+//spec:covers REQ-APPLICATION-019: ドメインの有無を削除の確定の中で連携を固定して判定し、並行して確定したドメインの追加で削除を拒否してアプリ、割り当て、連携を残すこと。
+func TestMicrosoft365DeletionWaitsForConcurrentDomain(t *testing.T) {
+	db := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, db)
+	user := pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(db).UserRepo, tenant.ID)
+	linkers := testProtocolLinkers()
+	linkers.CreateEntra = wsfederation.CreateEntraInTx
+	repo := NewApplicationRepository(db, linkers)
+	now := pgfixtures.TestClock()
+	app := &appdomain.Application{
+		TenantID: tenant.ID, ID: pgfixtures.NewUUID(t), Name: "Microsoft 365",
+		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
+		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wsfeddomain.EntraRealm},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	assignment := &appdomain.ApplicationAssignment{
+		TenantID: tenant.ID, ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: user.ID,
+		Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.RegisterMicrosoft365(t.Context(), app, "7d2c9a4e-1b3f-4e5d-8c6b-0a9f8e7d6c5b", []*appdomain.ApplicationAssignment{assignment}); err != nil {
+		t.Fatal(err)
+	}
+	relyingParties := wsfederation.NewPostgresModule(db).RPRepo
+	locked, release := make(chan struct{}), make(chan struct{})
+	added := make(chan error, 1)
+	go func() {
+		added <- relyingParties.UpdateEntra(t.Context(), tenant.ID, app.ID, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+			close(locked)
+			<-release
+			profile, _, err := rp.EntraProfile.WithDomain(wsfeddomain.EntraDomainFederation{
+				Domain: "concurrent-deletion.example", IssuerURI: "urn:idmagic:entra:concurrent-deletion.example",
+			}, wsfeddomain.DefaultEntraSourceAnchorAttr)
+			rp.EntraProfile = &profile
+			return wsfedports.RelyingPartySaved, err
+		})
+	}()
+	<-locked
+	deleted := make(chan error, 1)
+	ctx := tenantports.WithTenantID(t.Context(), tenant.ID)
+	go func() {
+		deleted <- appusecases.DeleteApplication(ctx, appusecases.ApplicationDeps{Repo: repo, AssignmentRepo: &ApplicationAssignmentRepository{Pool: db}}, user.ID, app.ID, now)
+	}()
+	waitForBlockedDeletion(t, db)
+	close(release)
+	if err := <-added; err != nil {
+		t.Fatalf("add the domain: %v", err)
+	}
+	if err := <-deleted; !errors.Is(err, wsfeddomain.ErrEntraFederationDomainsRemain) {
+		t.Fatalf("deletion = %v, want ErrEntraFederationDomainsRemain", err)
+	}
+	if stored, err := repo.FindByID(ctx, tenant.ID, app.ID); err != nil || stored == nil {
+		t.Fatalf("application after the refusal = %+v (%v)", stored, err)
+	}
+	if assignments, err := (&ApplicationAssignmentRepository{Pool: db}).ListByApplication(ctx, tenant.ID, app.ID); err != nil || len(assignments) != 1 {
+		t.Fatalf("assignments after the refusal = %v (%v)", assignments, err)
+	}
+	if rp, err := relyingParties.FindEntra(ctx, tenant.ID, app.ID); err != nil || rp == nil || len(rp.EntraProfile.Domains) != 1 {
+		t.Fatalf("federation after the refusal = %+v (%v), want the added domain", rp, err)
+	}
+}
+
+// waitForBlockedDeletion は、削除の確定が行の固定を待つまで待つ。
+func waitForBlockedDeletion(t *testing.T, db sharedpg.DB) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var blocked int
+		if err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked > 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the deletion never waited for the federation being changed")
 }

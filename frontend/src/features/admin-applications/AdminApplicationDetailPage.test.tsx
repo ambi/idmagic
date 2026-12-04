@@ -1,9 +1,12 @@
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminApplicationDetailPage } from './AdminApplicationDetailPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { editURL } from './AdminApplicationsShared'
+import { ENTRA_REALM, entraDomainURL } from '../admin-entra-federation/entraNavigation'
+import type { EntraFederationDomains } from '../../api'
 import type { AdminApplication, AdminApplicationDetail } from '../../types'
 
 const t = adminApplicationsDictionary.en
@@ -220,5 +223,94 @@ describe('AdminApplicationDetailPage', () => {
       'href',
       dedicatedProfile.signing_certificate_url,
     )
+  })
+})
+
+describe('AdminApplicationDetailPage for Microsoft 365', () => {
+  afterEach(() => restoreGlobals())
+
+  const microsoft365: AdminApplicationDetail = {
+    application: {
+      ...app,
+      id: 'm365-app',
+      name: 'Microsoft 365',
+      protocol: { type: 'wsfed', wtrealm: ENTRA_REALM },
+    },
+    wsfed: { wtrealm: ENTRA_REALM } as AdminApplicationDetail['wsfed'],
+  }
+  const contoso: EntraFederationDomains['domains'][number] = {
+    domain: 'contoso.com',
+    issuer_uri: 'urn:contoso',
+    verification: { status: 'matched' },
+  }
+
+  //spec:covers REQ-APPLICATION-019: 連携したドメインが残る間に削除を選ぶと、削除を要求せず、ドメインの解除の入口と無効化の案内を表示すること。
+  it('explains why a Microsoft 365 application with domains cannot be deleted', async () => {
+    const fetch = mock((url: string, _init?: RequestInit) => assignmentFetch(url))
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(
+      <AdminApplicationDetailPage
+        csrfToken="csrf"
+        detail={microsoft365}
+        integrationEndpoints={integrationEndpoints}
+        entraFederation={{ entra_tenant_id: 'tenant', domains: [contoso] }}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: t.delete }))
+
+    const guidance = screen.getByTestId('microsoft-365-deletion-blocked')
+    expect(guidance).toHaveTextContent(t.microsoft365DeletionBlocked)
+    expect(guidance).toHaveTextContent(t.microsoft365DisableInstead)
+    expect(within(guidance).getByRole('link', { name: 'contoso.com' })).toHaveAttribute(
+      'href',
+      entraDomainURL('m365-app', 'contoso.com'),
+    )
+    expect(within(guidance).getByRole('link', { name: t.edit })).toHaveAttribute(
+      'href',
+      editURL('m365-app'),
+    )
+    expect(screen.queryByRole('button', { name: t.confirmDelete })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+  })
+
+  //spec:covers REQ-APPLICATION-019: 削除が entra_relying_party で拒否されたら、同じ案内を表示し、連携したドメインを取り直すこと。
+  it('shows the same guidance and reloads the domains when the deletion is refused', async () => {
+    stubGlobal(
+      'fetch',
+      mock((url: string, init?: RequestInit) => {
+        if (init?.method === 'DELETE') {
+          return Promise.resolve(
+            response(409, {
+              type: 'urn:idmagic:error:entra_relying_party',
+              title: 'Entra relying party',
+              status: 409,
+            }),
+          )
+        }
+        if (url.includes('/domains')) {
+          return Promise.resolve(response(200, { entra_tenant_id: 'tenant', domains: [contoso] }))
+        }
+        if (url.endsWith('/applications/m365-app')) {
+          return Promise.resolve(response(200, { application: microsoft365.application }))
+        }
+        return assignmentFetch(url)
+      }),
+    )
+    await renderWithRouter(
+      <AdminApplicationDetailPage
+        csrfToken="csrf"
+        detail={microsoft365}
+        integrationEndpoints={integrationEndpoints}
+        entraFederation={{ entra_tenant_id: 'tenant', domains: [] }}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: t.delete }))
+    fireEvent.click(screen.getByRole('button', { name: t.confirmDelete }))
+
+    const guidance = await screen.findByTestId('microsoft-365-deletion-blocked')
+    expect(await within(guidance).findByRole('link', { name: 'contoso.com' })).toBeInTheDocument()
+    expect(screen.getByTestId('microsoft-365-federation')).toHaveTextContent('contoso.com')
   })
 })

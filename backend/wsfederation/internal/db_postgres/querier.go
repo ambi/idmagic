@@ -21,6 +21,7 @@ type Querier interface {
 	ListEntraFederationObservations(ctx context.Context, tenantID string) ([]*WsfedEntraFederationObservation, error)
 	ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID string) ([]*ListWsFedRelyingPartiesByTenantRow, error)
 	LockEntraRelyingParties(ctx context.Context, tenantID string) ([]*LockEntraRelyingPartiesRow, error)
+	LockEntraRelyingParty(ctx context.Context, arg LockEntraRelyingPartyParams) (*LockEntraRelyingPartyRow, error)
 	// 保存済みの記録より前に取得した観測では更新しない。影響行数 0 が古い観測を表す。
 	SaveEntraFederationObservation(ctx context.Context, arg SaveEntraFederationObservationParams) (int64, error)
 	UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRelyingPartyParams) error

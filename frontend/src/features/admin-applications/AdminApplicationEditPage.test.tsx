@@ -4,6 +4,7 @@ import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import type { AdminApplication, AdminApplicationDetail } from '../../types'
 
 const t = adminApplicationsDictionary.en
@@ -158,5 +159,35 @@ describe('AdminApplicationEditPage', () => {
     expect(settingsForm).not.toContainElement(secretRegion)
     expect(clientID.closest('form')).toBe(settingsForm)
     expect(secretRegion).not.toBe(settingsForm?.parentElement)
+  })
+})
+
+describe('AdminApplicationEditPage for Microsoft 365', () => {
+  beforeEach(() => {
+    stubGlobal(
+      'fetch',
+      mock().mockResolvedValue(
+        response(200, { assignments: [], categories: [], groups: [], users: [] }),
+      ),
+    )
+  })
+  afterEach(() => restoreGlobals())
+
+  //spec:covers REQ-APPLICATION-019: 削除の保護と無関係に、Microsoft 365 のアプリの WS-Fed の設定を編集の画面で変えさせないこと。
+  it('does not offer the WS-Fed settings of a Microsoft 365 application without domains', async () => {
+    await renderWithRouter(
+      <AdminApplicationEditPage
+        csrfToken="csrf"
+        detail={{
+          application: { ...app, protocol: { type: 'wsfed', wtrealm: ENTRA_REALM } },
+          wsfed: {
+            wtrealm: ENTRA_REALM,
+            reply_urls: [],
+          } as unknown as AdminApplicationDetail['wsfed'],
+        }}
+      />,
+    )
+
+    expect(screen.queryByLabelText(t.replyUrlFieldLabel)).not.toBeInTheDocument()
   })
 })

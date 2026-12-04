@@ -22,7 +22,8 @@ import (
 func testProtocolLinkers() ProtocolLinkers {
 	return ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
-		QuotaInTx: tenancy.QuotaRepositoryInTx,
+		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+		QuotaInTx:            tenancy.QuotaRepositoryInTx,
 		DeleteOIDC: func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error) {
 			count, err := oauth2.PrepareApplicationDeletionInTx(ctx, tx, tenantID, clientID)
 			if err != nil {

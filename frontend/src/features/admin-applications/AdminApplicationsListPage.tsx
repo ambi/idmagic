@@ -1,6 +1,10 @@
 import { IconApps, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
-import { deleteAdminApplication, listAdminApplicationsPage } from '../../api'
+import {
+  AuthenticationAPIError,
+  deleteAdminApplication,
+  listAdminApplicationsPage,
+} from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
@@ -87,7 +91,12 @@ export function AdminApplicationsPage({
       await action()
       setNotice(success)
     } catch (cause) {
-      setError(messageOf(cause, t.genericOpError))
+      // 連携したドメインが残る Microsoft 365 のアプリは、詳細の画面で解除の入口とともに案内する。
+      setError(
+        cause instanceof AuthenticationAPIError && cause.code === 'entra_relying_party'
+          ? t.microsoft365DeletionBlocked
+          : messageOf(cause, t.genericOpError),
+      )
     } finally {
       setBusy(false)
     }

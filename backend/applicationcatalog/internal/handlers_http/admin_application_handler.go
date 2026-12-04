@@ -419,13 +419,6 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 			return d.writeApplicationError(c, clientports.ErrFirstPartyClientProtected)
 		}
 	}
-	protected, err := d.microsoft365Protected(c.Request().Context(), app)
-	if err != nil {
-		return err
-	}
-	if protected {
-		return d.writeApplicationError(c, errEntraApplicationProtected)
-	}
 	check, err := d.applicationCondition(c)
 	if err != nil {
 		return err
@@ -714,7 +707,8 @@ func (d Deps) signInPolicyDeps() policyusecases.SignInPolicyDeps {
 }
 
 func (d Deps) writeApplicationError(c *echo.Context, err error) error {
-	if errors.Is(err, errEntraApplicationProtected) {
+	// 連携したドメインの有無は、削除の確定の中で WsFederation が判定する（REQ-APPLICATION-019）。
+	if errors.Is(err, errEntraApplicationProtected) || errors.Is(err, wsfeddomain.ErrEntraFederationDomainsRemain) {
 		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "Manage this application's trust and removal from Microsoft Entra ID integration.")
 	}
 	if errors.Is(err, clientports.ErrFirstPartyClientProtected) {
@@ -763,9 +757,6 @@ func (d Deps) writeApplicationError(c *echo.Context, err error) error {
 }
 
 func (d Deps) applicationDeletionProtected(ctx context.Context, tenantID string, app *appdomain.Application) bool {
-	if protected, err := d.microsoft365Protected(ctx, app); protected || err != nil {
-		return true
-	}
 	if app.Protocol == nil || app.Protocol.Type != appdomain.ApplicationProtocolOIDC {
 		return false
 	}
@@ -778,16 +769,6 @@ func (d Deps) applicationDeletionProtected(ctx context.Context, tenantID string,
 }
 
 var errEntraApplicationProtected = errors.New("application is managed by Microsoft Entra ID integration")
-
-// microsoft365Protected は、連携したドメインが残る Microsoft 365 のアプリの削除を拒否する（REQ-APPLICATION-019）。
-// 判定は確定の外で読むので、並行するドメインの追加と競合し得る。確定の中の判定は wi-96392 が扱う。
-func (d Deps) microsoft365Protected(ctx context.Context, app *appdomain.Application) (bool, error) {
-	if !isMicrosoft365(app) || d.RelyingParties == nil {
-		return false, nil
-	}
-	rp, err := d.RelyingParties.FindEntra(ctx, app.TenantID, app.ID)
-	return rp != nil && rp.EntraProfile != nil && len(rp.EntraProfile.Domains) > 0, err
-}
 
 // isMicrosoft365 は、アプリが Microsoft 365 の登録で作られた、Entra の realm に結び付くアプリかを返す。
 func isMicrosoft365(app *appdomain.Application) bool {

@@ -179,7 +179,8 @@ func (a RelyingPartyAdministration) FindEntra(ctx context.Context, tenantID, app
 	return a.RPRepo.FindEntra(ctx, tenantID, applicationID)
 }
 
-// DeleteEntraForApplication は、Microsoft 365 の Application の削除の後に Entra の連携を消す。
+// DeleteEntraForApplication は、Microsoft 365 の Application の削除に合わせて Entra の連携を消す。ドメインが
+// 残れば消さずに wsfeddomain.ErrEntraFederationDomainsRemain を返す。
 func (a RelyingPartyAdministration) DeleteEntraForApplication(ctx context.Context, tenantID, applicationID string) error {
 	return a.RPRepo.DeleteEntra(ctx, tenantID, applicationID)
 }

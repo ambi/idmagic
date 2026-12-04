@@ -16,6 +16,13 @@ func CreateEntraInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID, en
 	return db_postgres.InsertEntraRelyingParty(ctx, tx, wsfeddomain.NewEntraRelyingParty(tenantID, applicationID, entraTenantID, time.Now().UTC()))
 }
 
+// PrepareApplicationDeletionInTx は、Application がアプリを削除する確定の中で、そのアプリの Entra の連携を
+// 固定する。ドメインが残れば wsfeddomain.ErrEntraFederationDomainsRemain を返す。連携は、Application の削除が
+// 外部キーで連鎖して消す。
+func PrepareApplicationDeletionInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID string) error {
+	return db_postgres.LockEntraForDeletion(ctx, tx, tenantID, applicationID)
+}
+
 // LinkApplicationInTx は未結合の RP を、呼び出し側が作る Application へ同じ Tx で結ぶ。
 func LinkApplicationInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID, wtrealm string) error {
 	var id pgtype.UUID

@@ -34,7 +34,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | addEntraDomain | ready | ドメインを追加 | Microsoft 365 のアプリ | UI 内の操作 | 移動先を表示する | [Entra ドメインを追加](../../ws-federation/pages/admin-entra-federation-add.md) / ready | なし |
 | entraDomain | ready | ドメインを開く | Microsoft 365 のアプリ | UI 内の操作 | 移動先を表示する | [ドメインの詳細](../../ws-federation/pages/admin-entra-federation-domain.md) / ready | ドメイン |
 | launch | ready | アプリを開く | 起動 URL がある | UI 内の操作 | 別タブで開く | 呼び出し元アプリケーション / external | なし |
+| deleteBlocked | ready | 削除を選択 | 連携したドメインが残る Microsoft 365 のアプリ | UI 内の操作 | ドメインの解除と無効化を案内する | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.Application.Operations.DeleteAdminApplication | 一覧へ戻る | [アプリケーション一覧](admin-applications.md) / ready | なし |
+| deleteRefused | ready | 削除を確認 | 連携したドメインが残り拒否された | IdMagic.Application.Operations.DeleteAdminApplication、IdMagic.WsFederation.Operations.ListEntraFederationDomains | ドメインの解除と無効化を案内し、ドメインを取り直す | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション一覧](admin-applications.md) / ready | なし |
 
 ## 表示状態

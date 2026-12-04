@@ -42,6 +42,7 @@ import { CategoryManager } from './AdminApplicationCategories'
 import { AdminApplicationSamlFormSection } from './AdminApplicationSamlFormSection'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { adminEntraFederationDictionary } from '../admin-entra-federation/AdminEntraFederationPage.i18n'
+import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import { ProvisioningNavButton } from './AdminApplicationProvisioningShared'
 import { ClientSecretRotationPanel } from './ClientSecretRotationPanel'
 import {
@@ -91,10 +92,8 @@ export function AdminApplicationEditPage({
 }) {
   const app = detail.application
   const entra = useDictionary(adminEntraFederationDictionary)
-  const editableWsFed =
-    app.deletion_protected && detail.wsfed?.wtrealm === 'urn:federation:MicrosoftOnline'
-      ? undefined
-      : detail.wsfed
+  // Microsoft 365 の WS-Fed の設定は Entra ID の連携が持ち、アプリからは変えられない（REQ-APPLICATION-019）。
+  const editableWsFed = detail.wsfed?.wtrealm === ENTRA_REALM ? undefined : detail.wsfed
   const [name, setName] = useState(app.name)
   const [iconFile, setIconFile] = useState<File | null>(null)
   const [iconPreviewURL, setIconPreviewURL] = useState('')

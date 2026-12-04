@@ -27,7 +27,8 @@ type WsFedRelyingPartyRepository interface {
 	// 連携とほかのアプリの連携を change に渡す。対象がなければ change に nil を渡す。change が
 	// RelyingPartySaved を返したときだけ、対象の連携を保存する。
 	UpdateEntra(ctx context.Context, tenantID, applicationID string, change EntraChange) error
-	// DeleteEntra は、Microsoft 365 の Application の Entra の連携を消す (冪等)。
+	// DeleteEntra は、Microsoft 365 の Application の Entra の連携を消す (冪等)。ドメインが残れば消さずに
+	// wsfeddomain.ErrEntraFederationDomainsRemain を返す。
 	DeleteEntra(ctx context.Context, tenantID, applicationID string) error
 }
 

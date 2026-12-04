@@ -317,6 +317,51 @@ func (q *Queries) LockEntraRelyingParties(ctx context.Context, tenantID string) 
 	return items, nil
 }
 
+const lockEntraRelyingParty = `-- name: LockEntraRelyingParty :one
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+FROM wsfed_relying_parties WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2 FOR UPDATE
+`
+
+type LockEntraRelyingPartyParams struct {
+	TenantID      string
+	ApplicationID pgtype.UUID
+}
+
+type LockEntraRelyingPartyRow struct {
+	TenantID                string
+	Wtrealm                 string
+	ApplicationID           pgtype.UUID
+	ApplicationProtocolType string
+	DisplayName             string
+	ReplyUrls               []byte
+	Audience                string
+	TokenType               string
+	ClaimPolicy             []byte
+	EntraProfile            []byte
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+}
+
+func (q *Queries) LockEntraRelyingParty(ctx context.Context, arg LockEntraRelyingPartyParams) (*LockEntraRelyingPartyRow, error) {
+	row := q.db.QueryRow(ctx, lockEntraRelyingParty, arg.TenantID, arg.ApplicationID)
+	var i LockEntraRelyingPartyRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.Wtrealm,
+		&i.ApplicationID,
+		&i.ApplicationProtocolType,
+		&i.DisplayName,
+		&i.ReplyUrls,
+		&i.Audience,
+		&i.TokenType,
+		&i.ClaimPolicy,
+		&i.EntraProfile,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 const updateEntraRelyingParty = `-- name: UpdateEntraRelyingParty :exec
 UPDATE wsfed_relying_parties SET display_name=$3, reply_urls=$4, audience=$5, token_type=$6, claim_policy=$7, entra_profile=$8, updated_at=$9
 WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2

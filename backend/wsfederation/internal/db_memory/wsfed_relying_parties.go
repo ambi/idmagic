@@ -182,9 +182,14 @@ func (r *WsFedRelyingPartyRepository) InsertEntra(rp *wsfeddomain.WsFedRelyingPa
 }
 
 // DeleteEntra は、Application の削除に合わせて Entra の連携を消す。PostgreSQL の外部キーの連鎖に当たる。
+// ドメインが残れば消さずに ErrEntraFederationDomainsRemain を返し、Application の削除を止める。
 func (r *WsFedRelyingPartyRepository) DeleteEntra(_ context.Context, tenantID, applicationID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.entra, entraKey(tenantID, applicationID))
+	key := entraKey(tenantID, applicationID)
+	if rp := r.entra[key]; rp != nil && rp.EntraProfile != nil && len(rp.EntraProfile.Domains) > 0 {
+		return wsfeddomain.ErrEntraFederationDomainsRemain
+	}
+	delete(r.entra, key)
 	return nil
 }

@@ -42,6 +42,10 @@ export const adminApplicationsDictionary = defineDictionary(
     selectApplicationPrompt: 'アプリケーションを選択してください。',
     deleteApplication: '削除',
     confirmDeleteAppPrompt: 'このアプリケーションを削除しますか？割り当ても解除されます。',
+    microsoft365DeletionBlocked:
+      'Entra ID と連携したドメインが残っているため、このアプリは削除できません。先に各ドメインの詳細で連携を解除してください。解除では、Entra でドメインを Managed へ戻したことを確かめます。',
+    microsoft365DisableInstead:
+      'サインインを一時的に止めるだけなら、編集で状態を「無効」にします。全員のサインインを拒否し、連携と割り当ては残ります。',
     dismissConfirm: '取消',
     confirmDelete: '削除を確定',
     kindFieldLabel: '種別',
@@ -359,6 +363,10 @@ export const adminApplicationsDictionary = defineDictionary(
     selectApplicationPrompt: 'Select an application.',
     deleteApplication: 'Delete',
     confirmDeleteAppPrompt: 'Delete this application? Its assignments will also be removed.',
+    microsoft365DeletionBlocked:
+      'This application cannot be deleted while domains are still federated with Entra ID. First remove the federation in each domain’s details; the removal checks that the domain was switched back to Managed in Entra.',
+    microsoft365DisableInstead:
+      'To stop sign-in only for a while, set the status to Disabled in Edit. Everyone’s sign-in is refused, and the federation and assignments are kept.',
     dismissConfirm: 'Cancel',
     confirmDelete: 'Confirm deletion',
     kindFieldLabel: 'Kind',

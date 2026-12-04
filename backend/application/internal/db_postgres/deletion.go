@@ -38,6 +38,15 @@ func (r *ApplicationRepository) DeleteWithRelated(ctx context.Context, app *appd
 			return err
 		}
 	}
+	// Application の行の後に連携の行を固定する。ドメインの構成は連携の行だけを固定するので、互いを待たない。
+	if app.Protocol != nil && app.Protocol.Type == appdomain.ApplicationProtocolWsFed {
+		if r.ProtocolLinkers.PrepareWsFedDeletion == nil {
+			return errors.New("application deletion is not wired to the WS-Federation owner")
+		}
+		if err := r.ProtocolLinkers.PrepareWsFedDeletion(ctx, tx, app.TenantID, app.ID); err != nil {
+			return err
+		}
+	}
 	consents := 0
 	if app.Protocol != nil && app.Protocol.Type == appdomain.ApplicationProtocolOIDC {
 		if r.ProtocolLinkers.DeleteOIDC == nil {

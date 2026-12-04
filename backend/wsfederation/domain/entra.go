@@ -56,6 +56,9 @@ var (
 	ErrEntraDomainInUse = errors.New("entra federation: the domain is federated by another application")
 	// ErrEntraTenantInUse は、同じ Entra のテナントのアプリが既にあることを表す。
 	ErrEntraTenantInUse = errors.New("entra federation: another Microsoft 365 application uses the Entra tenant")
+	// ErrEntraFederationDomainsRemain は、連携したドメインが残る Microsoft 365 のアプリの削除を表す。
+	// 連携ごと消すと、Entra がまだ送る利用者のサインインの行き場がなくなる。
+	ErrEntraFederationDomainsRemain = errors.New("entra federation: the application still federates domains")
 	// ErrEntraSourceAnchorChanged は、ほかのドメインを構成している間に sourceAnchor の属性を変える
 	// 要求を表す。変えると、そのドメインの利用者の ImmutableID が変わる。
 	ErrEntraSourceAnchorChanged = errors.New("entra federation: the sourceAnchor attribute differs from the configured domains")

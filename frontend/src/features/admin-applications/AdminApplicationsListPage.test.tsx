@@ -128,6 +128,37 @@ describe('AdminApplicationsPage', () => {
     expect(screen.getByText(t.selectApplicationPrompt)).toBeInTheDocument()
   })
 
+  //spec:covers REQ-APPLICATION-019: 連携したドメインが残る削除の拒否を、API の英文ではなく解除が必要なことの案内で示すこと。
+  it('explains a refused deletion of a Microsoft 365 application with domains', async () => {
+    stubGlobal(
+      'fetch',
+      mock((url: string, init?: RequestInit) => {
+        if (url.includes('/api/admin/v1/applications') && init?.method === 'DELETE') {
+          return Promise.resolve(
+            response(409, {
+              type: 'urn:idmagic:error:entra_relying_party',
+              title: 'Entra relying party',
+              status: 409,
+              detail:
+                "Manage this application's trust and removal from Microsoft Entra ID integration.",
+            }),
+          )
+        }
+        if (url.endsWith(`/applications/${app.id}`) && !init?.method)
+          return Promise.resolve(response(200, { application: app }))
+        throw new Error(`unexpected fetch ${url}`)
+      }),
+    )
+    await renderWithRouter(
+      <AdminApplicationsPage csrfToken="csrf" applications={[app]} nextCursor={null} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: t.deleteApplication }))
+    fireEvent.click(screen.getByRole('button', { name: t.confirmDelete }))
+
+    expect(await screen.findByText(t.microsoft365DeletionBlocked)).toBeInTheDocument()
+  })
+
   it('shows an error when deleting an application fails', async () => {
     stubGlobal(
       'fetch',

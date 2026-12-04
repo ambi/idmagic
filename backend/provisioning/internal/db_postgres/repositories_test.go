@@ -46,6 +46,7 @@ func seedApplication(tb testing.TB, pool *pgxpool.Pool, tenantID string) *appdom
 	}
 	if err := application.NewPostgresModule(pool, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
+		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
 	}).Repo.Save(context.Background(), app); err != nil {
 		tb.Fatalf("seed application: %v", err)
 	}

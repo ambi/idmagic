@@ -89,7 +89,8 @@ func newMicrosoft365Server(t *testing.T, adminID string, users ...microsoft365Us
 	}
 	apps := application.NewPostgresModule(db, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
-		QuotaInTx: tenancy.QuotaRepositoryInTx, CreateEntra: wsfederation.CreateEntraInTx,
+		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+		QuotaInTx:            tenancy.QuotaRepositoryInTx, CreateEntra: wsfederation.CreateEntraInTx,
 	})
 	ws := wsfederation.NewPostgresModule(db)
 	ws.RealmDiscovery = managedMicrosoft365Realm{}
@@ -170,8 +171,9 @@ func microsoft365Registration(entraTenantID string, assignments ...string) strin
 // アプリを作る、ドメインを足す、ドメインが残る間は削除できない、最後のドメインを外してもアプリは残る、
 // その後の削除でアプリ、割り当て、連携が消える、の順に一つのアプリを辿る。
 //
-//spec:covers REQ-APPLICATION-019: Entra のテナント ID と初期割り当てで Microsoft 365 のアプリと連携を作り、GUID でないテナント ID と無効な割り当てで何も作らず、連携したドメインが残る間の削除とプロトコル設定の変更を 409 で拒否し、ドメインがないときの削除でアプリ、割り当て、連携を消すこと。
+//spec:covers REQ-APPLICATION-019: Entra のテナント ID と初期割り当てで Microsoft 365 のアプリと連携を作り、GUID でないテナント ID と無効な割り当てで何も作らず、連携したドメインが残る間の削除を 409 の entra_relying_party で拒否して割り当てとドメインを残し、プロトコル設定の変更を 409 で拒否し、ドメインがないときの削除でアプリ、割り当て、連携を消すこと。
 //spec:covers REQ-WSFEDERATION-001: 最後のドメインの解除がドメインのない連携とアプリを残すこと。
+//spec:covers REQ-APPLICATION-017: Microsoft 365 のアプリは連携したドメインが残る間も deletion_protected を偽で返すこと。
 //verify:operation RegisterMicrosoft365Application: Entra のテナント ID と割り当てでアプリを作って 201 と ID を返し、無効なテナント ID と割り当てを 400 で拒否すること。
 func TestMicrosoft365ApplicationLifecycle(t *testing.T) {
 	const (
@@ -220,7 +222,25 @@ func TestMicrosoft365ApplicationLifecycle(t *testing.T) {
 	}
 
 	s.configure(applicationID, "m365-lifecycle.example", http.StatusCreated)
-	s.admin(http.MethodDelete, "/applications/"+applicationID, "", http.StatusConflict)
+	// 削除の手段を隠さないよう、ドメインが残る間も組み込みのアプリと同じ削除の保護にはしない。
+	var detail struct {
+		Application struct {
+			DeletionProtected bool `json:"deletion_protected"`
+		} `json:"application"`
+	}
+	if body := s.admin(http.MethodGet, "/applications/"+applicationID, "", http.StatusOK); json.Unmarshal(body, &detail) != nil || detail.Application.DeletionProtected {
+		t.Fatalf("application detail = %s, want deletion_protected false", body)
+	}
+	refusal := s.admin(http.MethodDelete, "/applications/"+applicationID, "", http.StatusConflict)
+	if !strings.Contains(string(refusal), `"urn:idmagic:error:entra_relying_party"`) {
+		t.Fatalf("deletion refusal = %s, want entra_relying_party", refusal)
+	}
+	if assignments, err := s.apps.AssignmentRepo.ListByApplication(ctx, tenantID, applicationID); err != nil || len(assignments) != 2 {
+		t.Fatalf("assignments after the refused deletion = %v (%v), want both kept", assignments, err)
+	}
+	if rp, err := s.ws.RPRepo.FindEntra(ctx, tenantID, applicationID); err != nil || rp == nil || len(rp.EntraProfile.Domains) != 1 {
+		t.Fatalf("federation after the refused deletion = %+v (%v), want the domain kept", rp, err)
+	}
 	s.admin(http.MethodPatch, "/applications/"+applicationID+"/wsfed", `{}`, http.StatusConflict)
 
 	s.admin(http.MethodDelete, "/wsfed/entra-federations/"+applicationID+"/domains/m365-lifecycle.example", "", http.StatusOK)

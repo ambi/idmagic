@@ -1,6 +1,10 @@
 import { IconExternalLink, IconKey, IconTrash, IconWorldShare } from '@tabler/icons-react'
 import { useState } from 'react'
-import { deleteAdminApplication } from '../../api'
+import {
+  AuthenticationAPIError,
+  deleteAdminApplication,
+  listEntraFederationDomains,
+} from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -11,6 +15,7 @@ import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import { AssignmentList } from './AdminApplicationAssignments'
 import { AdminApplicationDetailActions } from './AdminApplicationDetailActions'
 import { IdMagicSetupCard } from './IdMagicSetupCard'
+import { Microsoft365DeletionBlocked } from './Microsoft365DeletionBlocked'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import {
   AppIcon,
@@ -55,10 +60,24 @@ export function AdminApplicationDetailPage({
   const app = detail.application
   const microsoft365 = detail.wsfed?.wtrealm === ENTRA_REALM
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deletionBlocked, setDeletionBlocked] = useState(false)
+  // federation は削除の判定と案内に使う連携の最新の読み取りで、取り直すと連携の節も描き直す。
+  const [federation, setFederation] = useState(entraFederation)
+  const [federationVersion, setFederationVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
   const { formatDateTimeWithSeconds } = useFormatters()
+
+  // 連携したドメインが残る間は削除を要求せず、解除と無効化を案内する。
+  function startDelete() {
+    setError('')
+    if (microsoft365 && (federation?.domains.length ?? 0) > 0) {
+      setDeletionBlocked(true)
+      return
+    }
+    setConfirmDelete(true)
+  }
 
   async function handleDelete() {
     setBusy(true)
@@ -67,6 +86,23 @@ export function AdminApplicationDetailPage({
       await deleteAdminApplication(csrfToken, app.id, app)
       window.location.assign(listURL())
     } catch (cause) {
+      if (
+        microsoft365 &&
+        cause instanceof AuthenticationAPIError &&
+        cause.code === 'entra_relying_party'
+      ) {
+        // 表示していた一覧の後にドメインが構成された。案内を出し、入口に使うドメインを取り直す。
+        setConfirmDelete(false)
+        setDeletionBlocked(true)
+        setBusy(false)
+        try {
+          setFederation(await listEntraFederationDomains(app.id))
+          setFederationVersion((version) => version + 1)
+        } catch {
+          // 取り直せなくても案内は表示できる。連携の節の再取得で読み直せる。
+        }
+        return
+      }
       setError(messageOf(cause, t.applicationDeleteFailedError))
       setBusy(false)
     }
@@ -78,16 +114,17 @@ export function AdminApplicationDetailPage({
       actorUsername={actorUsername}
       title={app.name}
       description={kindLabel(app, t)}
-      actions={
-        <AdminApplicationDetailActions
-          app={app}
-          busy={busy}
-          onDelete={() => setConfirmDelete(true)}
-          t={t}
-        />
-      }
+      actions={<AdminApplicationDetailActions app={app} busy={busy} onDelete={startDelete} t={t} />}
     >
       {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {deletionBlocked ? (
+        <Microsoft365DeletionBlocked
+          applicationID={app.id}
+          federation={federation}
+          onDismiss={() => setDeletionBlocked(false)}
+          t={t}
+        />
+      ) : null}
       {confirmDelete ? (
         <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2">
           <span>{t.confirmDeleteAppPrompt}</span>
@@ -104,8 +141,12 @@ export function AdminApplicationDetailPage({
       ) : null}
 
       <div className="grid max-w-3xl gap-6">
-        {microsoft365 && entraFederation ? (
-          <Microsoft365Federation applicationID={app.id} federation={entraFederation} />
+        {microsoft365 && federation ? (
+          <Microsoft365Federation
+            key={federationVersion}
+            applicationID={app.id}
+            federation={federation}
+          />
         ) : microsoft365 ? null : (
           <IdMagicSetupCard
             detail={detail}

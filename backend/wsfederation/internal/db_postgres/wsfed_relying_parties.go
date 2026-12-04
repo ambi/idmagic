@@ -247,16 +247,47 @@ func parseUUID(value string) (pgtype.UUID, bool) {
 
 // relyingPartyRow は、列が同じ RP の読み取りのクエリごとに sqlc が生成する行の型である。
 type relyingPartyRow interface {
-	GetWsFedRelyingPartyRow | GetWsFedRelyingPartyForUpdateRow | GetEntraRelyingPartyRow |
+	GetWsFedRelyingPartyRow | GetWsFedRelyingPartyForUpdateRow | GetEntraRelyingPartyRow | LockEntraRelyingPartyRow |
 		ListWsFedRelyingPartiesByTenantRow | LockEntraRelyingPartiesRow
 }
 
 // DeleteEntra は、Microsoft 365 の Application の Entra の連携を消す (冪等)。Application の削除が外部キーで
-// 連鎖して消した後に呼ばれても何もしない。
+// 連鎖して消した後に呼ばれても何もしない。ドメインが残れば消さずに ErrEntraFederationDomainsRemain を返す。
 func (r *WsFedRelyingPartyRepository) DeleteEntra(ctx context.Context, tenantID, applicationID string) error {
 	appID, ok := parseUUID(applicationID)
 	if !ok {
 		return nil
 	}
-	return New(r.Pool).DeleteEntraRelyingParty(ctx, DeleteEntraRelyingPartyParams{TenantID: tenantID, ApplicationID: appID})
+	_, err := sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (struct{}, error) {
+		if err := LockEntraForDeletion(ctx, tx, tenantID, applicationID); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, New(tx).DeleteEntraRelyingParty(ctx, DeleteEntraRelyingPartyParams{TenantID: tenantID, ApplicationID: appID})
+	})
+	return err
+}
+
+// LockEntraForDeletion は、呼び出し側の確定の中でアプリの Entra の連携を固定し、ドメインが残れば
+// ErrEntraFederationDomainsRemain を返す。連携がなければ何もしない。固定は確定まで続くので、判定の後に
+// ドメインの構成が確定することはない。
+func LockEntraForDeletion(ctx context.Context, tx pgx.Tx, tenantID, applicationID string) error {
+	appID, ok := parseUUID(applicationID)
+	if !ok {
+		return nil
+	}
+	row, err := New(tx).LockEntraRelyingParty(ctx, LockEntraRelyingPartyParams{TenantID: tenantID, ApplicationID: appID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rp, err := relyingPartyFromRow(row)
+	if err != nil {
+		return err
+	}
+	if rp.EntraProfile != nil && len(rp.EntraProfile.Domains) > 0 {
+		return wsfeddomain.ErrEntraFederationDomainsRemain
+	}
+	return nil
 }

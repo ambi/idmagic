@@ -28,7 +28,7 @@ func TestEntraObservationPersistenceContract(t *testing.T) {
 	})
 }
 
-//spec:covers REQ-WSFEDERATION-001: Entra の連携が Microsoft 365 のアプリごとに保存され、Entra のテナントごとに一つに限られ、構成がほかのアプリの連携を変えないこと。
+//spec:covers REQ-WSFEDERATION-001: Entra の連携が Microsoft 365 のアプリごとに保存され、Entra のテナントごとに一つに限られ、構成がほかのアプリの連携を変えず、ドメインが残る連携を消さないこと。
 func TestEntraPersistenceContract(t *testing.T) {
 	testing_contract.RunEntra(t, func(*testing.T) testing_contract.EntraFixture {
 		repo := NewWsFedRelyingPartyRepository()

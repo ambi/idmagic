@@ -33,7 +33,8 @@ type RelyingPartyAdministration interface {
 	DeleteForApplication(ctx context.Context, tenantID, wtrealm string) error
 	// FindEntra は、Microsoft 365 の Application の Entra の連携を返す。存在しなければ (nil, nil)。
 	FindEntra(ctx context.Context, tenantID, applicationID string) (*wsfeddomain.WsFedRelyingParty, error)
-	// DeleteEntraForApplication は、Microsoft 365 の Application の削除の後に Entra の連携を消す。
+	// DeleteEntraForApplication は、Microsoft 365 の Application の削除に合わせて Entra の連携を消す。ドメインが
+	// 残れば消さずに wsfeddomain.ErrEntraFederationDomainsRemain を返す。
 	DeleteEntraForApplication(ctx context.Context, tenantID, applicationID string) error
 }
 

@@ -210,6 +210,19 @@ func RunEntra(t *testing.T, newFixture func(t *testing.T) EntraFixture) {
 		t.Fatalf("UpdateEntra without a federation: %v", err)
 	}
 
+	// ドメインが残る連携は消さない。
+	if err := f.Repository.DeleteEntra(ctx, f.TenantA, appA); !errors.Is(err, wsfeddomain.ErrEntraFederationDomainsRemain) {
+		t.Fatalf("DeleteEntra with a domain = %v, want ErrEntraFederationDomainsRemain", err)
+	}
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got == nil || len(got.EntraProfile.Domains) != 1 {
+		t.Fatalf("FindEntra after a refused DeleteEntra = (%+v, %v), want kept with its domain", got, err)
+	}
+	if err := f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		rp.EntraProfile.Domains = nil
+		return wsfedports.RelyingPartySaved, nil
+	}); err != nil {
+		t.Fatalf("UpdateEntra removing the domain: %v", err)
+	}
 	if err := f.Repository.DeleteEntra(ctx, f.TenantA, appA); err != nil {
 		t.Fatalf("DeleteEntra: %v", err)
 	}

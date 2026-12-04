@@ -15,6 +15,8 @@ type ProtocolLinkers struct {
 	WsFed func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, wtrealm string) error
 	// CreateEntra は Microsoft 365 のアプリのドメインのない Entra ID の連携を作る。
 	CreateEntra func(ctx context.Context, tx pgx.Tx, tenantID, applicationID, entraTenantID string) error
+	// PrepareWsFedDeletion は WS-Fed のアプリの Entra ID の連携を固定し、連携したドメインが残れば削除を拒否する。
+	PrepareWsFedDeletion func(ctx context.Context, tx pgx.Tx, tenantID, applicationID string) error
 	// DeleteOIDC はクライアントを固定し、保護を確認して専用の参照状態を削除する。
 	DeleteOIDC func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error)
 	QuotaInTx  func(pgx.Tx) tenantports.QuotaRepository

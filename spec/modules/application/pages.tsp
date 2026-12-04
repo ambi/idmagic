@@ -25,7 +25,9 @@ model AdminApplicationPages {
     @transition(#{event: "ドメインを追加", condition: "Microsoft 365 のアプリ"}, EntraFederationPages.create) addEntraDomain: unknown;
     @transition(#{event: "ドメインを開く", condition: "Microsoft 365 のアプリ", data: "ドメイン"}, EntraFederationPages.detail) entraDomain: unknown;
     @transition(#{event: "アプリを開く", condition: "起動 URL がある", result: "別タブで開く", toState: "external"}, Destinations.client) launch: unknown;
+    @transition(#{...update, event: "削除を選択", condition: "連携したドメインが残る Microsoft 365 のアプリ", result: "ドメインの解除と無効化を案内する"}, AdminApplicationPages.detail) deleteBlocked: unknown;
     @transition(#{event: "削除を確認", condition: "削除が成功", result: "一覧へ戻る"}, AdminApplicationPages.list) @uses(IdMagic.Application.Operations.DeleteAdminApplication) delete: unknown;
+    @transition(#{...update, event: "削除を確認", condition: "連携したドメインが残り拒否された", result: "ドメインの解除と無効化を案内し、ドメインを取り直す"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.DeleteAdminApplication, IdMagic.WsFederation.Operations.ListEntraFederationDomains) deleteRefused: unknown;
     @transition(#{event: "戻る"}, AdminApplicationPages.list) back: unknown;
   }, FormStates>;
   @page(#{...adminContext, id: "admin-application-create", name: "アプリケーションを作成", entry: "アプリケーション一覧", purpose: "接続方式に応じたアプリケーションを登録する", content: #["OIDC、SAML、WS-Federation、Web リンクとサービスの選択", "方式に応じた接続設定", "生成したシークレットの一度だけの表示"]}) @category(Category.applications)

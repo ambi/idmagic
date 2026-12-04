@@ -35,6 +35,7 @@ Application が開始したトランザクションに、OAuth2、Saml、WsFeder
 
 Application の削除は REQ-APPLICATION-018 に従い、関連状態と使用量を同じ PostgreSQL トランザクションで確定する。
 Application とクライアントを固定し、組み立て地点が渡す OAuth2 と IdManagement の操作が、同じ Tx で専用トークン、同意と資格情報の束縛を消す。
+WS-Fed のアプリでは、組み立て地点が渡す WsFederation の操作が同じ Tx で Entra ID の連携の行を固定し、連携したドメインが残れば削除を拒否する（REQ-APPLICATION-019）。
 Application を消す外部キーの連鎖で、プロトコル設定、資格情報、セッションの関連付け、割り当て、アイコンとポリシーを削除する。
 Tenancy の使用量の操作も同じ Tx に束縛し、同意の削除件数だけ使用量を解放する。
 個別のクリーンアップを HTTP ハンドラーで確定したり、クライアントを削除する前に成功イベントを発行したりしない。
