@@ -41,7 +41,7 @@ test('administrator saves a domain and revisits its unverified guidance', async 
     })()`)) as string
     await setInputValue(view, '#entra_domain', domain)
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, 'ImmutableID の詳細設定')
+    await clickButtonByText(view, '変更')
     await setInputValue(view, '#entra_source_anchor', 'entra_setup_anchor')
     await setInputValue(view, '#entra_tenant_id', tenantID)
     await clickButtonByText(view, '保存')
@@ -61,9 +61,7 @@ test('administrator saves a domain and revisits its unverified guidance', async 
     expect(scripts.some((s) => s.includes(`Connect-MgGraph -TenantId '${tenantID}'`))).toBe(true)
     expect(scripts.some((s) => s.includes('idmagic.entra-federation-observation.v1'))).toBe(true)
     expect(
-      scripts.some((s) =>
-        s.startsWith(`New-MgDomainFederationConfiguration -DomainId '${domain}'`),
-      ),
+      scripts.some((s) => s.includes(`New-MgDomainFederationConfiguration -DomainId '${domain}'`)),
     ).toBe(true)
 
     // 形式の違う文書は拒否され、入力に残る。

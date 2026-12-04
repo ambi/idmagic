@@ -378,45 +378,38 @@ function EntraFederationForm({
                 <p className="text-xs text-slate-500">{t.replyUrlHint}</p>
                 <FieldError form={validation} name="replyURL" />
               </div>
-              <div className="grid gap-3 sm:col-span-2">
-                <details>
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {t.identityGuide}
-                  </summary>
-                  <EntraImmutableIdGuide />
-                </details>
-                <dl className="text-sm">
-                  <dt>{t.immutableIdStorageLabel}</dt>
-                  <dd className="break-all font-mono">{sourceAnchor}</dd>
-                </dl>
-                <div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-expanded={editingSourceAnchor}
-                    aria-controls="entra_source_anchor_settings"
-                    onClick={() => setEditingSourceAnchor((open) => !open)}
-                  >
-                    {t.sourceAnchorAdvancedSettings}
-                  </Button>
+              {/* 保存先を変えると全ドメインの利用者の ImmutableID が変わるため、読み取り専用で示し、
+                  明示的な変更の操作の後にだけ編集できるようにする（REQ-WSFEDERATION-001）。 */}
+              <div className="grid gap-1.5 sm:col-span-2">
+                <Label htmlFor="entra_source_anchor" required>
+                  {t.immutableIdStorageLabel}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="entra_source_anchor"
+                    value={sourceAnchor}
+                    readOnly={!editingSourceAnchor}
+                    className={editingSourceAnchor ? undefined : 'bg-slate-50 text-slate-600'}
+                    onChange={(e) => setSourceAnchor(e.target.value)}
+                    required
+                    {...validation.fieldProps('sourceAnchor')}
+                  />
+                  {editingSourceAnchor ? null : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setEditingSourceAnchor(true)}
+                    >
+                      {t.sourceAnchorChange}
+                    </Button>
+                  )}
                 </div>
-                {editingSourceAnchor ? (
-                  <div id="entra_source_anchor_settings" className="grid gap-1.5">
-                    <Label htmlFor="entra_source_anchor" required>
-                      {t.sourceAnchorAttributeLabel}
-                    </Label>
-                    <p className="text-xs text-slate-500">{t.sourceAnchorAdvancedHint}</p>
-                    <Input
-                      id="entra_source_anchor"
-                      value={sourceAnchor}
-                      onChange={(e) => setSourceAnchor(e.target.value)}
-                      required
-                      {...validation.fieldProps('sourceAnchor')}
-                    />
-                    <FieldError form={validation} name="sourceAnchor" />
-                  </div>
-                ) : null}
+                <p className="text-xs text-slate-500">
+                  {editingSourceAnchor ? t.sourceAnchorAdvancedHint : t.immutableIdStorageHint}
+                </p>
+                <FieldError form={validation} name="sourceAnchor" />
               </div>
+              <EntraImmutableIdGuide className="sm:col-span-2" />
             </div>
           </details>
           <div className="flex gap-2 sm:col-span-2">

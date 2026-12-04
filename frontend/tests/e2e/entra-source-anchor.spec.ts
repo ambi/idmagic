@@ -10,6 +10,12 @@ import {
   uiOrigin,
 } from './fixtures'
 
+// sourceAnchorField は、ImmutableID の保存先の入力欄の値と、読み取り専用かどうかを返す。
+const sourceAnchorField = `(() => {
+  const field = document.querySelector('#entra_source_anchor')
+  return field && { value: field.value, readOnly: field.readOnly }
+})()`
+
 //spec:covers REQ-WSFEDERATION-001: 正式な追加と編集の経路で、内部キーの入力なしに保存し、既存の独自属性を保持すること。
 test('Entra の通常設定と既存の独自属性を保持する', async () => {
   const view = await openWebView({ width: 1280, height: 1400 })
@@ -24,9 +30,11 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
       if (rps.some(rp => rp.entra_profile)) throw new Error('Entra fixture already exists')
       return JSON.stringify(schema.attributes)
     })()`)) as string
-    expect(await view.evaluate(`document.querySelector('#entra_source_anchor') === null`)).toBe(
-      true,
-    )
+    // 保存先は読み取り専用の入力欄に初期値を示し、変更の操作なしには編集できない。
+    expect(await view.evaluate(sourceAnchorField)).toEqual({
+      value: 'on_premises_immutable_id',
+      readOnly: true,
+    })
     await waitForText(view, 'Entra のユーザー識別子（ImmutableID）')
     await waitForText(view, 'mS-DS-ConsistencyGuid')
     await waitForText(view, 'objectGUID')
@@ -54,10 +62,10 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
     })()`)
     await view.navigate(`${uiOrigin}/admin/federation/entra/immutable-legacy.example.test/edit`)
     await waitForPage(view, 'admin-entra-federation-edit')
-    expect(await view.evaluate(`document.querySelector('#entra_source_anchor') === null`)).toBe(
-      true,
-    )
-    await waitForText(view, 'legacy_anchor')
+    expect(await view.evaluate(sourceAnchorField)).toEqual({
+      value: 'legacy_anchor',
+      readOnly: true,
+    })
     await setInputValue(view, '#entra_issuer', 'urn:immutable:updated')
     await clickButtonByText(view, '保存')
     await waitForPage(view, 'admin-entra-federation-domain')
@@ -65,7 +73,10 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
     await waitForText(view, 'urn:immutable:updated')
     await view.navigate(`${uiOrigin}/admin/federation/entra/new`)
     await waitForPage(view, 'admin-entra-federation-add')
-    await waitForText(view, 'legacy_anchor')
+    expect(await view.evaluate(sourceAnchorField)).toEqual({
+      value: 'legacy_anchor',
+      readOnly: true,
+    })
     await setInputValue(view, '#entra_domain', 'immutable-second.example.test')
     await clickButtonByText(view, '保存')
     await waitForPage(view, 'admin-entra-federation-domain')
@@ -164,7 +175,7 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
     await clickButtonByText(view, '日本語')
     await setInputValue(view, '#entra_domain', 'contoso.com')
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, 'ImmutableID の詳細設定')
+    await clickButtonByText(view, '変更')
     await setInputValue(view, '#entra_source_anchor', 'undefined_source_anchor')
     await clickButtonByText(view, '保存')
     await waitForText(view, 'sourceAnchor 属性を一意の属性に設定してください。')
@@ -175,7 +186,7 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
   }
 }, 60_000)
 
-//spec:covers REQ-WSFEDERATION-001: 正式な追加画面が構成 API と署名器につながり、保存後のドメインの詳細が Graph の作成と更新のコマンドと制限の日本語を表示すること。
+//spec:covers REQ-WSFEDERATION-001: 正式な追加画面が構成 API と署名器につながり、保存後のドメインの詳細が、実際の署名証明書で作成と更新を行う設定用スクリプトと制限の日本語を表示すること。
 test('Entra configuration displays Graph commands with the real signing certificate', async () => {
   const view = await openWebView({ width: 1280, height: 1200 })
   let originalAttributes: string | undefined
@@ -200,24 +211,32 @@ test('Entra configuration displays Graph commands with the real signing certific
     })()`)) as string
     await setInputValue(view, '#entra_domain', 'entra-graph.example.test')
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, 'ImmutableID の詳細設定')
+    await clickButtonByText(view, '変更')
     await setInputValue(view, '#entra_source_anchor', 'entra_graph_anchor')
     await clickButtonByText(view, '保存')
     await waitForPage(view, 'admin-entra-federation-domain')
     await waitForText(view, 'New-MgDomainFederationConfiguration')
-    const commands = (
+    const scripts = (
       (await view.evaluate(
         `Array.from(document.querySelectorAll('pre code'), node => node.textContent)`,
       )) as string[]
-    ).filter((command) => /^(New|Update)-MgDomainFederationConfiguration/.test(command))
-    expect(commands).toHaveLength(2)
-    expect(commands[0]).toContain(
+    ).filter((script) => script.includes('New-MgDomainFederationConfiguration'))
+    // 画面は設定用スクリプトだけで作成と更新を示し、単発コマンドを別に並べない。
+    expect(scripts).toHaveLength(1)
+    const [apply] = scripts
+    expect(apply).toContain(
       "New-MgDomainFederationConfiguration -DomainId 'entra-graph.example.test'",
     )
-    expect(commands[1]).toContain(
+    expect(apply).toContain(
       "Update-MgDomainFederationConfiguration -DomainId 'entra-graph.example.test'",
     )
-    expect(commands[1]).toContain('Get-MgDomainFederationConfiguration')
+    expect(apply).toContain('Get-MgDomainFederationConfiguration')
+    // 作成と更新のそれぞれが同じ設定値と実際の署名証明書を渡す。
+    const commands = apply
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^(New|Update)-MgDomainFederationConfiguration /.test(line))
+    expect(commands).toHaveLength(2)
     for (const command of commands) {
       expect(command).toContain("-PreferredAuthenticationProtocol 'wsFed'")
       expect(command).toContain("-FederatedIdpMfaBehavior 'acceptIfMfaDoneByFederatedIdp'")
@@ -225,7 +244,7 @@ test('Entra configuration displays Graph commands with the real signing certific
       expect(command).toMatch(/-SigningCertificate '[A-Za-z0-9+/=]{500,}'/)
       expect(command).toMatch(/-NextSigningCertificate '[A-Za-z0-9+/=]{500,}'/)
     }
-    for (const label of ['作成コマンドをコピー', '更新コマンドをコピー']) {
+    for (const label of ['コピー: 設定用スクリプト', 'コピー: 確認専用スクリプト']) {
       expect(
         await view.evaluate(`Boolean(document.querySelector('button[aria-label="${label}"]'))`),
       ).toBe(true)

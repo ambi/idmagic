@@ -3,7 +3,6 @@ import { type ChangeEvent, type FormEvent, type ReactNode, useState } from 'reac
 import {
   AuthenticationAPIError,
   type EntraFederationDomainDetail,
-  type EntraPowerShellProcedure,
   recordEntraFederationObservation,
   removeEntraFederationDomain,
   tenantURL,
@@ -38,20 +37,9 @@ import {
 
 const observationSchema = formSchema({ observation: requiredJson() })
 
-const PROCEDURE_STEPS: {
-  key: keyof EntraPowerShellProcedure
-  label: keyof AdminEntraFederationDictionary
-}[] = [
-  { key: 'connect', label: 'procedureConnect' },
-  { key: 'backup', label: 'procedureBackup' },
-  { key: 'compare', label: 'procedureCompare' },
-  { key: 'apply', label: 'procedureApply' },
-  { key: 'read_back', label: 'procedureReadBack' },
-  { key: 'connect_read_only', label: 'procedureConnectReadOnly' },
-]
-
 // AdminEntraFederationDomainPage は一つのドメインの読み取り専用の詳細である。保存した設定、Entra に
-// 登録する値、手順、反映の確認の状態を変更の操作なしに再取得して示し、編集は別の画面へ移る。
+// 登録する値、スクリプト、反映の確認の状態を変更の操作なしに再取得して示し、編集は別の画面へ移る。
+// 個別の手順と単発コマンドはスクリプトの部品なので、API の応答にあっても表示しない。
 // 観測の取り込みは IdMagic の照合の記録だけを書く独立した操作なので、この画面に置く。
 export function AdminEntraFederationDomainPage({
   csrfToken,
@@ -185,28 +173,33 @@ export function AdminEntraFederationDomainPage({
           </Button>
         </div>
         <p className="text-sm text-slate-600">{t.setupScriptHint}</p>
-        <form className="grid gap-2" onSubmit={handleImport}>
-          <p className="text-sm text-slate-600">{t.importFileHint}</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="text-xs text-slate-600">
-              {t.observationFileLabel}{' '}
+        <form onSubmit={handleImport}>
+          <fieldset className="grid gap-3 rounded-md border border-slate-200 p-3">
+            <legend className="px-1 text-sm font-semibold text-slate-900">{t.importHeading}</legend>
+            <p className="text-sm text-slate-600">{t.importFileHint}</p>
+            <label className="grid gap-1 text-xs text-slate-600">
+              {t.observationFileLabel}
               <input type="file" accept="application/json,.json" onChange={loadFile} />
             </label>
-            <Button type="submit" disabled={!form.data || importing}>
-              {importing ? t.importingObservation : t.importObservation}
-            </Button>
-          </div>
-          <details>
-            <summary className="cursor-pointer text-sm">{t.pasteObservation}</summary>
-            <Label htmlFor="entra_observation">{t.observationLabel}</Label>
-            <textarea
-              id="entra_observation"
-              className="min-h-32 w-full rounded-md border border-slate-300 bg-white p-2 font-mono text-xs"
-              {...form.input('observation')}
-            />
-            <FieldError form={form} name="observation" />
-          </details>
-          {importError ? <Alert variant="destructive">{importError}</Alert> : null}
+            <details className="rounded-md border border-slate-200 px-3 py-2">
+              <summary className="cursor-pointer text-sm">{t.pasteObservation}</summary>
+              <div className="mt-2 grid gap-1.5">
+                <Label htmlFor="entra_observation">{t.observationLabel}</Label>
+                <textarea
+                  id="entra_observation"
+                  className="min-h-32 w-full rounded-md border border-slate-300 bg-white p-2 font-mono text-xs"
+                  {...form.input('observation')}
+                />
+                <FieldError form={form} name="observation" />
+              </div>
+            </details>
+            <div>
+              <Button type="submit" disabled={!form.data || importing}>
+                {importing ? t.importingObservation : t.importObservation}
+              </Button>
+            </div>
+            {importError ? <Alert variant="destructive">{importError}</Alert> : null}
+          </fieldset>
         </form>
       </Section>
 
@@ -287,28 +280,6 @@ export function AdminEntraFederationDomainPage({
               title={t.verifyScript}
               value={detail.scripts.verify}
               copyLabel={`${t.copy}: ${t.verifyScript}`}
-              onCopy={copy}
-            />
-            {PROCEDURE_STEPS.map(({ key, label }) => (
-              <Script
-                key={key}
-                title={t[label]}
-                value={detail.procedure[key]}
-                copyLabel={`${t.copy}: ${t[label]}`}
-                onCopy={copy}
-              />
-            ))}
-            <h3 className="mt-2 text-sm font-semibold">{t.commandsHeading}</h3>
-            <Script
-              title={t.createCommandLabel}
-              value={detail.commands.create}
-              copyLabel={t.copyCreateCommand}
-              onCopy={copy}
-            />
-            <Script
-              title={t.updateCommandLabel}
-              value={detail.commands.update}
-              copyLabel={t.copyUpdateCommand}
               onCopy={copy}
             />
           </Section>

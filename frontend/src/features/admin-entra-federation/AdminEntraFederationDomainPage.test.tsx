@@ -41,9 +41,9 @@ const observation = JSON.stringify({ format: 'idmagic.entra-federation-observati
 describe('ドメインの詳細', () => {
   afterEach(() => restoreGlobals())
 
-  //spec:covers REQ-WSFEDERATION-001: 詳細が変更の操作なしに保存した設定、期待値、証明書、手順とコマンドを示し、それぞれをコピーでき、制限を選択した言語で示し、編集への入口を置くこと。
+  //spec:covers REQ-WSFEDERATION-001: 詳細が変更の操作なしに保存した設定、期待値、証明書、前提と事後確認を示し、スクリプトをコピーでき、制限を選択した言語で示し、編集への入口を置くこと。
   for (const locale of ['ja', 'en'] as const) {
-    it(`${locale}: shows the saved settings, procedure and commands for copying`, async () => {
+    it(`${locale}: shows the saved settings and copies the setup script`, async () => {
       const dictionary = adminEntraFederationDictionary[locale]
       const copy = mock(async (_value: string) => {})
       stubGlobal('navigator', { clipboard: { writeText: copy } })
@@ -78,21 +78,34 @@ describe('ドメインの詳細', () => {
         'href',
         '/admin/federation/entra/contoso.com/edit',
       )
-      fireEvent.click(screen.getByRole('button', { name: dictionary.copyCreateCommand }))
-      await waitFor(() =>
-        expect(copy).toHaveBeenLastCalledWith('New-MgDomainFederationConfiguration X'),
-      )
-      fireEvent.click(screen.getByRole('button', { name: dictionary.copyUpdateCommand }))
-      await waitFor(() =>
-        expect(copy).toHaveBeenLastCalledWith('Update-MgDomainFederationConfiguration X'),
-      )
-      fireEvent.click(
-        screen.getByRole('button', { name: `${dictionary.copy}: ${dictionary.procedureReadBack}` }),
-      )
-      await waitFor(() => expect(copy).toHaveBeenLastCalledWith('ReadBack-Step'))
       expect(screen.getByRole('status')).toHaveTextContent(dictionary.commandCopiedNotice)
     })
   }
+
+  //spec:covers REQ-WSFEDERATION-001: 詳細が適用用と確認用のスクリプトの全文をコピーできる形で示し、その部品である個別の手順と単発コマンドを示さないこと。
+  it('shows the apply and verify scripts without the separate steps', async () => {
+    const t = adminEntraFederationDictionary.en
+    const copy = mock(async (_value: string) => {})
+    stubGlobal('navigator', { clipboard: { writeText: copy } })
+    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
+    const scripts = within(screen.getByTestId('entra-procedure'))
+    expect(scripts.getByText('Apply-Script')).toBeInTheDocument()
+    expect(scripts.getByText('Verify-Script')).toBeInTheDocument()
+    fireEvent.click(scripts.getByRole('button', { name: `${t.copy}: ${t.verifyScript}` }))
+    await waitFor(() => expect(copy).toHaveBeenLastCalledWith('Verify-Script'))
+    for (const step of [
+      'Connect-MgGraph -TenantId tenant-guid',
+      'Backup-Step',
+      'Compare-Step',
+      'Apply-Step',
+      'ReadBack-Step',
+      'New-MgDomainFederationConfiguration X',
+      'Update-MgDomainFederationConfiguration X',
+    ]) {
+      expect(screen.queryByText(step)).not.toBeInTheDocument()
+    }
+  })
 
   //spec:covers REQ-WSFEDERATION-001: 不一致の差分、取得時刻、確認時刻、確認したテナントを示すこと。
   it('shows the differences and the times of a mismatched check', async () => {
@@ -185,6 +198,28 @@ describe('観測文書の取り込み', () => {
       expect(screen.getByText(t.statusUnverified)).toBeInTheDocument()
     })
   }
+
+  //spec:covers REQ-FRONTEND-006: ファイルの選択と、ファイルを持ち出せない環境のための貼り付けを、一つの取り込みの操作の中に示すこと。
+  it('offers pasting as the alternative to choosing the observation file', async () => {
+    const fetch = mock(
+      async () =>
+        new Response(JSON.stringify({ verification: { status: 'matched', differences: [] } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    )
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(<AdminEntraFederationDomainPage csrfToken="csrf" detail={detail()} />)
+    const importGroup = within(screen.getByRole('group', { name: t.importHeading }))
+    expect(importGroup.getByLabelText(t.observationFileLabel)).toHaveAttribute('type', 'file')
+    fireEvent.click(importGroup.getByText(t.pasteObservation, { selector: 'summary' }))
+    fireEvent.change(importGroup.getByLabelText(t.observationLabel), {
+      target: { value: observation },
+    })
+    expect(importGroup.getAllByRole('button', { name: t.importObservation })).toHaveLength(1)
+    fireEvent.click(importGroup.getByRole('button', { name: t.importObservation }))
+    await waitFor(() => expect(screen.getByText(t.statusMatched)).toBeInTheDocument())
+  })
 
   it('does not send text that is not JSON', async () => {
     const fetch = mock(() => Promise.resolve(new Response('{}')))

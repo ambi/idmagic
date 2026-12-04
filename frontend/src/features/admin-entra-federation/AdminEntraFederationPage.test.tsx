@@ -331,8 +331,9 @@ describe('Entra の構成の入力', () => {
         replyURL="https://login.microsoftonline.com/login.srf"
       />,
     )
-    expect(screen.queryByLabelText(t.sourceAnchorAttributeLabel) === null).toBe(true)
-    expect(screen.getByText('legacy_anchor')).toBeInTheDocument()
+    const storage = screen.getByLabelText(t.immutableIdStorageLabel)
+    expect(storage).toHaveValue('legacy_anchor')
+    expect(storage).toHaveAttribute('readonly')
     fireEvent.change(screen.getByLabelText(t.issuerUriLabel), {
       target: { value: 'urn:contoso:updated' },
     })
@@ -343,8 +344,8 @@ describe('Entra の構成の入力', () => {
     expect(body.issuer_uri).toBe('urn:contoso:updated')
   })
 
-  //spec:covers REQ-WSFEDERATION-001: 詳細設定を明示して変更した保存先は、閉じても保持し、一意性と本人の編集禁止の説明を表示すること。
-  it('詳細設定で変更した属性を閉じても保持する', async () => {
+  //spec:covers REQ-WSFEDERATION-001: 明示的な変更の操作の後にだけ保存先を編集でき、一意性と本人の編集禁止の説明を表示して、変更した値を保存すること。
+  it('詳細設定で明示的に変更した属性を保存する', async () => {
     const fetch = mock(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response('{}', { status: 201, headers: { 'Content-Type': 'application/json' } }),
@@ -352,16 +353,14 @@ describe('Entra の構成の入力', () => {
     stubGlobal('fetch', fetch)
     stubGlobal('location', { ...window.location, assign: mock() })
     await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
-    expect(screen.queryByLabelText(t.sourceAnchorAttributeLabel) === null).toBe(true)
     fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
-    fireEvent.click(screen.getByRole('button', { name: t.sourceAnchorAdvancedSettings }))
+    const storage = screen.getByLabelText(t.immutableIdStorageLabel)
+    expect(storage).toHaveAttribute('readonly')
+    expect(screen.queryByText(t.sourceAnchorAdvancedHint)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: t.sourceAnchorChange }))
+    expect(storage).not.toHaveAttribute('readonly')
     expect(screen.getByText(t.sourceAnchorAdvancedHint)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText(t.sourceAnchorAttributeLabel), {
-      target: { value: 'custom_anchor' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: t.sourceAnchorAdvancedSettings }))
-    expect(screen.queryByLabelText(t.sourceAnchorAttributeLabel) === null).toBe(true)
-    expect(screen.getByText('custom_anchor')).toBeInTheDocument()
+    fireEvent.change(storage, { target: { value: 'custom_anchor' } })
     fireEvent.change(screen.getByLabelText(t.verifiedDomainLabel), {
       target: { value: 'contoso.com' },
     })
@@ -370,6 +369,19 @@ describe('Entra の構成の入力', () => {
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).source_anchor_attribute).toBe(
       'custom_anchor',
     )
+  })
+
+  //spec:covers REQ-WSFEDERATION-001: ImmutableID の保存先を、ほかの詳細設定と同じラベルと説明の付いた入力欄として読み取り専用で示し、確認手順を開いた範囲を枠で示すこと。
+  it('shows the ImmutableID storage as a locked field beside the other settings', async () => {
+    await renderWithRouter(<AdminEntraFederationAddPage csrfToken="csrf" />)
+    fireEvent.click(screen.getByText(t.advancedSettings, { selector: 'summary' }))
+    const storage = screen.getByLabelText(t.immutableIdStorageLabel)
+    expect(storage.tagName).toBe('INPUT')
+    expect(storage).toHaveValue('on_premises_immutable_id')
+    expect(storage).toHaveAttribute('readonly')
+    expect(screen.getByText(t.immutableIdStorageHint)).toBeInTheDocument()
+    const guide = screen.getByText(t.identityGuide, { selector: 'summary' }).closest('details')
+    expect(guide?.className).toContain('border')
   })
 
   //spec:covers WCAG22-LABELS-ERRORS: サーバーが拒む domain と reply URL を欄のエラー文で示し、保存しないこと
