@@ -10,7 +10,7 @@
 #
 # Order: refuse a non-empty target -> apply schema
 # (infra/schema/postgres.sql) -> pg_restore data -> truncate ephemeral
-# UNLOGGED/LOGGED tables -> idmagic-batch restore-consistency-check.
+# tables -> idmagic-batch restore-consistency-check.
 #
 # Usage: restore-postgres.sh <backup-file> --yes-restore-into-this-database <db-name>
 set -euo pipefail
@@ -75,7 +75,7 @@ echo "== pg_restore <- ${BACKUP_FILE} ==" >&2
 # created them.
 pg_restore -d "$PGDATABASE" --data-only --disable-triggers --no-owner --no-privileges "$BACKUP_FILE"
 
-echo "== truncating ephemeral UNLOGGED/LOGGED tables ==" >&2
+echo "== truncating ephemeral tables ==" >&2
 psql -Atqc "
   TRUNCATE
     oauth2_authorization_requests,

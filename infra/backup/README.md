@@ -38,7 +38,7 @@ mise run restore-postgres -- <backup-file> <db-name>
 mise run restore-drill
 ```
 
-`restore-postgres.sh` は、テナントの行がすでにあるデータベースに対する実行を拒否する。新しく作った空のデータベースへ復元すること。最初に `psqldef` で `infra/schema/postgres.sql` を適用し、データを復元し、一時的な `UNLOGGED` / `LOGGED` テーブルを空にして、最後に `idmagic-batch restore-consistency-check` を実行する。
+`restore-postgres.sh` は、テナントの行がすでにあるデータベースに対する実行を拒否する。新しく作った空のデータベースへ復元すること。最初に `psqldef` で `infra/schema/postgres.sql` を適用し、データを復元し、期限付きの状態を置く一時テーブルを空にして、最後に `idmagic-batch restore-consistency-check` を実行する。
 
 保持期限と期限切れの削除は、[運用者による保持期限の設定](../../docs/runbooks/backup-restore-dr.md#保持期限の設定)に従う。
 復元コマンドの正常終了後も、通常利用を再開する前に[復元時の消去の確認](../../docs/runbooks/backup-restore-dr.md#復元時の消去の確認)を行う。

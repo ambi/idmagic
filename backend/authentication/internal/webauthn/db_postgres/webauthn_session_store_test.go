@@ -55,3 +55,32 @@ func TestWebAuthnSessionStore(t *testing.T) {
 		t.Fatalf("gc n=%d err=%v (want >=1)", n, err)
 	}
 }
+
+// TestWebAuthnSessionStoreSurvivesCrashRecovery は、期限内の WebAuthn のチャレンジが
+// PostgreSQL のクラッシュ復旧を越えて残り、アサーションの検証を続けられることを確かめる。
+//
+//spec:covers REQ-AUTHENTICATION-040: 発行したチャレンジは、クラッシュ復旧の後も期限内なら検証に使える。
+func TestWebAuthnSessionStoreSurvivesCrashRecovery(t *testing.T) {
+	db := pgtest.StartCrashable(t)
+	tenant := pgfixtures.SeedTenant(t, db.Pool())
+	ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
+	now := pgtest.Now()
+	data := webauthnports.WebAuthnSession{Payload: json.RawMessage(`{"challenge":"crash","user_id":"dXNlci0x"}`)}
+
+	store := &webauthnpg.WebAuthnSessionStore{Pool: db.Pool()}
+	if err := store.Save(ctx, "key-crash", data, now.Add(5*time.Minute)); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	db.CrashAndRecover(t)
+
+	store = &webauthnpg.WebAuthnSessionStore{Pool: db.Pool()}
+	got, err := store.Take(ctx, "key-crash", now.Add(time.Second))
+	if err != nil || got == nil {
+		t.Fatalf("take after recovery=%+v err=%v (want the saved challenge)", got, err)
+	}
+	var stored map[string]string
+	if err := json.Unmarshal(got.Payload, &stored); err != nil || stored["challenge"] != "crash" {
+		t.Fatalf("payload after recovery=%s (%v), want the saved challenge", got.Payload, err)
+	}
+}

@@ -3,7 +3,7 @@
 ## スキーマの読み方
 
 現行の物理スキーマは [`infra/schema/postgres.sql`](../../../infra/schema/postgres.sql) が一次情報である。
-同ファイルは、WAL に記録する `LOGGED` テーブルと、クラッシュ復旧で内容が消えてもよい `UNLOGGED` テーブルを宣言する。
+同ファイルは、テーブルごとに、WAL に記録する `LOGGED` か、クラッシュ復旧で内容が消える `UNLOGGED` かを宣言する。
 カラム、索引、検査制約、外部キー、削除規則の完全な定義は同ファイルで確認する。
 テーブルごとに一覧するには、同ファイルから生成した[スキーマリファレンス](../../../infra/schema/schema.json)を文書サイトで読む。
 リファレンスは、`postgres.sql` を適用した PostgreSQL から tbls で抽出したカラム、制約、索引、参照元と参照先、隣接するテーブルの ER 図に、本節のテーブル一覧の所有モジュールと役割を合わせて示す。
@@ -112,7 +112,7 @@ erDiagram
 | `audit_export_chunks` | Audit | `LOGGED` | なし | 公開前後の監査成果物を構成する固定サイズのチャンク |
 | `audit_event_search_attributes` | Audit | `LOGGED` | 非キーカラム | 監査イベントの検索属性の索引。個人識別情報は変換済みの値だけを置く |
 | `tenant_correlation_salts` | 共通基盤 | `LOGGED` | 単独主キー | 利用者名や IP アドレスを相関用にハッシュするときのテナントごとのソルト |
-| `endpoint_rate_limit_counters` | 共通基盤 | `UNLOGGED` | 複合主キーの一部 | エンドポイントごとの流量制御の回数 |
+| `endpoint_rate_limit_counters` | 共通基盤 | `LOGGED` | 複合主キーの一部 | エンドポイントごとの流量制御の回数 |
 | `http_idempotency_records` | 共通基盤 | `LOGGED` | 非キーカラム | テナント、主体、キーのハッシュの組による受付と暗号化した応答。保持期間は REQ-SYSTEM-036 が定める |
 
 `audit_events`、`tenant_correlation_salts`、`audit_event_search_attributes` と、認証と認可の節の `authentication_event_buckets` は、監査データの保持や匿名化を独立して制御するため、`tenants` テーブルへの外部キーを置かない。
@@ -393,7 +393,7 @@ erDiagram
 | `federated_login_attempts` | Authentication | `LOGGED` | 複合主キーの一部 | 外部 IdP へ送り出したサインインの state、nonce、PKCE。戻ってきた応答を照合するまで保持する |
 | `federated_response_replays` | Authentication | `LOGGED` | 複合主キーの一部 | 受け取った外部 IdP の応答の ID。同じ応答の再送を拒否する |
 | `authentication_event_buckets` | Authentication | `LOGGED` | 複合主キーの一部 | 同じ鍵から続く認証失敗を 5 分の時間枠で数える集計。攻撃による急増で監査イベントのレコードを増やさない |
-| `webauthn_sessions` | Authentication | `UNLOGGED` | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
+| `webauthn_sessions` | Authentication | `LOGGED` | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
 | `login_throttle_counters` | Authentication | `LOGGED` | 複合主キーの一部 | サインイン失敗の回数とロックアウトの期限 |
 | `authorization_models` | AccessControl | `LOGGED` | 非キーカラム | テナントの関係ベース認可のモデル定義と、そのバージョン |
 | `authorization_relation_tuples` | AccessControl | `LOGGED` | 複合主キーの一部 | リソースと主体の関係 |
@@ -553,17 +553,17 @@ erDiagram
 | `consents` | OAuth2 | `LOGGED` | なし | 利用者がクライアントに与えた同意と、Agent に与えた代行の付与。スコープを持つ |
 | `refresh_tokens` | OAuth2 | `LOGGED` | なし | リフレッシュトークンのハッシュ。ローテーションの系譜をたどって再利用を検知する |
 | `oauth2_logout_notifications` | OAuth2 | `LOGGED` | 非キーカラム | バックチャネルログアウト通知の一件ごとの配送状態 |
-| `oauth2_authorization_requests` | OAuth2 | `UNLOGGED` | 非キーカラム | 認可エンドポイントで受け付け、サインインの完了を待っている要求 |
-| `oauth2_authorization_codes` | OAuth2 | `UNLOGGED` | 非キーカラム | 発行した認可コードと、交換済みかどうか |
-| `oauth2_par_requests` | OAuth2 | `UNLOGGED` | 非キーカラム | PAR で先に預かった認可要求 |
-| `oauth2_device_codes` | OAuth2 | `UNLOGGED` | 非キーカラム | デバイス認可フローのコードと承認の状態 |
-| `oauth2_approval_requests` | OAuth2 | `UNLOGGED` | 非キーカラム | CIBA と評価が起票した承認要求と、CIBA のクライアントのポーリングの状態 |
-| `oauth2_replay_jtis` | OAuth2 | `UNLOGGED` | 複合主キーの一部 | 一度だけ受け付ける JWT の `jti`。同じ JWT の再送を拒否する |
-| `oauth2_token_exchange_grants` | OAuth2 | `UNLOGGED` | 複合主キーの一部 | 評価が発行した一回限りの交換の許可のハッシュ。別の鍵への束縛の根拠を一度だけ受け付ける |
+| `oauth2_authorization_requests` | OAuth2 | `LOGGED` | 非キーカラム | 認可エンドポイントで受け付け、サインインの完了を待っている要求 |
+| `oauth2_authorization_codes` | OAuth2 | `LOGGED` | 非キーカラム | 発行した認可コードと、交換済みかどうか |
+| `oauth2_par_requests` | OAuth2 | `LOGGED` | 非キーカラム | PAR で先に預かった認可要求 |
+| `oauth2_device_codes` | OAuth2 | `LOGGED` | 非キーカラム | デバイス認可フローのコードと承認の状態 |
+| `oauth2_approval_requests` | OAuth2 | `LOGGED` | 非キーカラム | CIBA と評価が起票した承認要求と、CIBA のクライアントのポーリングの状態 |
+| `oauth2_replay_jtis` | OAuth2 | `LOGGED` | 複合主キーの一部 | 一度だけ受け付ける JWT の `jti`。同じ JWT の再送を拒否する |
+| `oauth2_token_exchange_grants` | OAuth2 | `LOGGED` | 複合主キーの一部 | 評価が発行した一回限りの交換の許可のハッシュ。別の鍵への束縛の根拠を一度だけ受け付ける |
 | `oauth2_access_token_denylist` | OAuth2 | `LOGGED` | 複合主キーの一部 | 失効させたアクセストークンの `jti`。トークンの期限まで拒否する |
 | `saml_identity_provider_profiles` | Saml | `LOGGED` | 複合主キーの一部 | SAML IdP として名乗る設定の組。SP ごとに選ぶ |
 | `saml_service_providers` | Saml | `LOGGED` | 複合主キーの一部 | SAML SP の登録内容 |
-| `saml_authnrequest_replays` | Saml | `UNLOGGED` | 複合主キーの一部 | 受け取った SAML AuthnRequest の ID。同じ要求の再送を拒否する |
+| `saml_authnrequest_replays` | Saml | `LOGGED` | 複合主キーの一部 | 受け取った SAML AuthnRequest の ID。同じ要求の再送を拒否する |
 | `wsfed_relying_parties` | WsFederation | `LOGGED` | 複合主キーの一部 | WS-Federation の Relying Party の登録内容 |
 | `wsfed_entra_federation_observations` | WsFederation | `LOGGED` | 複合主キーの一部 | 管理者が取り込んだ Entra のドメインフェデレーションの登録値と、期待値と比べた結果。ドメインごとに最新の一件 |
 | `agent_revocation_epochs` | SharedSignals | `LOGGED` | 非キーカラム | エージェントの失効世代。世代を進めると、それより前に発行したトークンを受け付けない。削除の確定後に記録するので `agents` への外部キーを持たず、削除したエージェントの行も保持する |
@@ -695,13 +695,25 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 ## テーブル種別の選択
 
 認証リクエスト、短命なコード、再送検知、流量制御、冪等要求の受付のように、期限付きで正本の業務状態から切り離せるデータを置くテーブルがある。
-これらは所有モジュールの節に分かれて現れ、どれを `UNLOGGED` にしたかはテーブル一覧のテーブル種別が示す。
+これらは所有モジュールの節に分かれて現れ、テーブル種別はテーブル一覧が示す。
 
-失われても利用者が操作をやり直せば済むテーブルは、`UNLOGGED` にする。
-クラッシュ復旧後やフェイルオーバー後に内容が失われ得るが、WAL への書き込みの費用を払わずに済む。
+期限付きの状態も `LOGGED` にする。
+`UNLOGGED` テーブルはクラッシュ復旧で空になり、レプリカにも複製されない。
+Cloud SQL for PostgreSQL では、通常の計画メンテナンスでも空になる。
+[Google Cloud のメンテナンス仕様](https://docs.cloud.google.com/sql/docs/postgres/maintenance#maintenance_impact)
+進行中の認証や認可の状態が消えると、利用者は期限内の操作を続けられない。
+再送の記録や流量制限のカウンタが消えると、拒否すべき要求を受け付ける。
+たとえば `saml_authnrequest_replays` が空になれば発行済みの AuthnRequest に Assertion を再発行し、`endpoint_rate_limit_counters` が空になれば上限に達したキーに新しい枠を与える。
 
-同じ種類の短命な状態でも、失われるとフェイルクローズの前提が崩れるテーブルは `LOGGED` にする。
-`oauth2_access_token_denylist` が失われると失効させたアクセストークンが期限まで再び通り、`login_throttle_counters` が失われるとロックアウトが解ける。
+`UNLOGGED` は、空になっても進行中の操作と許可や拒否の判定に影響せず、必要なら元のデータから作り直せるキャッシュに限る。
+現在のスキーマに該当するテーブルはない。
+負荷の抑制だけを目的とする流量制限のカウンタを設ける場合は、利用者への制限を保証するカウンタと分け、消失後に新しい枠を与える挙動を仕様で決めてから `UNLOGGED` にする。
+
+`LOGGED` にした分、WAL の書き込みとコミットの待ちが増え、同じキーのカウンタの更新は行ロックで直列化される。
+性能目標を下回った場合は、まず PostgreSQL の中で対策する。
+一文の UPSERT による往復とロック保持時間の削減、DB のサイジング、期限切れの掃除と autovacuum の調整を、測定で特定した原因に応じて選ぶ。
+Valkey などの別ストアへの分離は、それでも目標を満たせず、切り出す経路を測定で特定できた場合に限る。
+移す状態ごとに、切り替え時の確認済みの書き込みの保持、期限前の追い出しの防止、ストアに到達できないときの拒否、PostgreSQL とまたがる更新の整合性を確かめる。
 
 ## カラム型の選択
 

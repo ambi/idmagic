@@ -163,3 +163,31 @@ func TestRateLimiterFirstBurstOnNewKeysStaysWithinLimit(t *testing.T) {
 		}
 	}
 }
+
+// TestRateLimiterSurvivesCrashRecovery は、上限に達したカウンタが PostgreSQL のクラッシュ復旧を
+// 越えて残り、同じ時間枠の次の要求を拒否し続けることを確かめる。
+//
+//spec:covers REQ-AUTHENTICATION-008: 上限に達した識別子と IP の組は、クラッシュ復旧の後も同じ時間枠の中で拒否される。
+func TestRateLimiterSurvivesCrashRecovery(t *testing.T) {
+	db := pgtest.StartCrashable(t)
+	tenant := pgfixtures.SeedTenant(t, db.Pool())
+	configs := rlports.RateLimitConfigs{"password_reset": {MaxRequests: 2, WindowSeconds: 600}}
+	ctx := withTenant(context.Background(), tenant)
+	now := pgtest.Now()
+	const key = "alice@example.com|203.0.113.1"
+
+	limiter := &RateLimiter{Pool: db.Pool(), Configs: configs}
+	for i := range 2 {
+		if r, err := limiter.Allow(ctx, "password_reset", key, now); err != nil || !r.Allowed {
+			t.Fatalf("request %d=%+v err=%v (want allowed)", i+1, r, err)
+		}
+	}
+
+	db.CrashAndRecover(t)
+
+	limiter = &RateLimiter{Pool: db.Pool(), Configs: configs}
+	r, err := limiter.Allow(ctx, "password_reset", key, now.Add(time.Second))
+	if err != nil || r.Allowed {
+		t.Fatalf("request after recovery=%+v err=%v (want blocked within the window)", r, err)
+	}
+}

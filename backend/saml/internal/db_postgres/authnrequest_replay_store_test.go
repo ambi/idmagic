@@ -79,3 +79,26 @@ func TestAuthnRequestReplayStore(t *testing.T) {
 		}
 	})
 }
+
+// TestAuthnRequestReplayStoreSurvivesCrashRecovery は、Assertion を発行した AuthnRequest の記録が
+// PostgreSQL のクラッシュ復旧を越えて残り、同じ組の再送を受け付けないことを確かめる。
+//
+//spec:covers REQ-SAML-006: Assertion を発行済みの同じテナント、SP、AuthnRequest の ID の組は、クラッシュ復旧の後も受け付けない。
+func TestAuthnRequestReplayStoreSurvivesCrashRecovery(t *testing.T) {
+	db := pgtest.StartCrashable(t)
+	tenant := pgfixtures.SeedTenant(t, db.Pool())
+	ctx := context.Background()
+	now := pgtest.Now()
+
+	store := &AuthnRequestReplayStore{Pool: db.Pool()}
+	if ok, err := store.RecordIfNew(ctx, tenant.ID, "sp", "req-crash", 10*time.Minute, now); err != nil || !ok {
+		t.Fatalf("first reservation ok=%v err=%v (want true)", ok, err)
+	}
+
+	db.CrashAndRecover(t)
+
+	store = &AuthnRequestReplayStore{Pool: db.Pool()}
+	if ok, err := store.RecordIfNew(ctx, tenant.ID, "sp", "req-crash", 10*time.Minute, now.Add(time.Second)); err != nil || ok {
+		t.Fatalf("replay after recovery ok=%v err=%v (want false)", ok, err)
+	}
+}

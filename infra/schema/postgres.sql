@@ -1840,7 +1840,7 @@ CREATE TABLE provisioning_full_resync_tasks (
 
 CREATE INDEX provisioning_full_resync_tasks_resync_idx ON provisioning_full_resync_tasks (full_resync_id);
 
-CREATE UNLOGGED TABLE oauth2_authorization_requests (
+CREATE TABLE oauth2_authorization_requests (
     id TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
@@ -1853,7 +1853,7 @@ CREATE UNLOGGED TABLE oauth2_authorization_requests (
 CREATE INDEX oauth2_authorization_requests_expires_at_idx
     ON oauth2_authorization_requests (expires_at);
 
-CREATE UNLOGGED TABLE oauth2_authorization_codes (
+CREATE TABLE oauth2_authorization_codes (
     code TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,
     state TEXT NOT NULL,
@@ -1870,7 +1870,7 @@ CREATE UNLOGGED TABLE oauth2_authorization_codes (
 CREATE INDEX oauth2_authorization_codes_expires_at_idx
     ON oauth2_authorization_codes (expires_at);
 
-CREATE UNLOGGED TABLE oauth2_par_requests (
+CREATE TABLE oauth2_par_requests (
     request_uri TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,
     used BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1884,7 +1884,7 @@ CREATE UNLOGGED TABLE oauth2_par_requests (
 CREATE INDEX oauth2_par_requests_expires_at_idx
     ON oauth2_par_requests (expires_at);
 
-CREATE UNLOGGED TABLE oauth2_device_codes (
+CREATE TABLE oauth2_device_codes (
     device_code_hash TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,
     user_code TEXT NOT NULL,
@@ -1905,7 +1905,7 @@ CREATE INDEX oauth2_device_codes_expires_at_idx
 CREATE INDEX oauth2_device_codes_user_idx
     ON oauth2_device_codes (tenant_id, user_id) WHERE user_id IS NOT NULL;
 
-CREATE UNLOGGED TABLE oauth2_approval_requests (
+CREATE TABLE oauth2_approval_requests (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     auth_req_id_hash TEXT UNIQUE,
@@ -1926,7 +1926,7 @@ CREATE INDEX oauth2_approval_requests_pending_user_idx
     ON oauth2_approval_requests (tenant_id, user_id, created_at) WHERE state = 'pending';
 CREATE INDEX oauth2_approval_requests_expires_at_idx ON oauth2_approval_requests (expires_at);
 
-CREATE UNLOGGED TABLE oauth2_replay_jtis (
+CREATE TABLE oauth2_replay_jtis (
     tenant_id UUID NOT NULL,
     kind TEXT NOT NULL,
     jti TEXT NOT NULL,
@@ -1941,7 +1941,7 @@ CREATE UNLOGGED TABLE oauth2_replay_jtis (
 CREATE INDEX oauth2_replay_jtis_expires_at_idx
     ON oauth2_replay_jtis (expires_at);
 
-CREATE UNLOGGED TABLE oauth2_token_exchange_grants (
+CREATE TABLE oauth2_token_exchange_grants (
     tenant_id UUID NOT NULL,
     grant_hash TEXT NOT NULL,
     client_id TEXT NOT NULL,
@@ -1970,7 +1970,7 @@ CREATE TABLE oauth2_access_token_denylist (
 CREATE INDEX oauth2_access_token_denylist_expires_at_idx
     ON oauth2_access_token_denylist (expires_at);
 
-CREATE UNLOGGED TABLE webauthn_sessions (
+CREATE TABLE webauthn_sessions (
     tenant_id UUID NOT NULL,
     session_key TEXT NOT NULL,
     data JSONB NOT NULL,
@@ -2000,7 +2000,7 @@ CREATE TABLE login_throttle_counters (
 CREATE INDEX login_throttle_counters_gc_idx
     ON login_throttle_counters (window_expires_at);
 
-CREATE UNLOGGED TABLE endpoint_rate_limit_counters (
+CREATE TABLE endpoint_rate_limit_counters (
     tenant_id UUID NOT NULL,
     policy_id TEXT NOT NULL,
     key_hash TEXT NOT NULL,
@@ -2015,7 +2015,7 @@ CREATE UNLOGGED TABLE endpoint_rate_limit_counters (
 CREATE INDEX endpoint_rate_limit_counters_gc_idx
     ON endpoint_rate_limit_counters (window_expires_at);
 
-CREATE UNLOGGED TABLE saml_authnrequest_replays (
+CREATE TABLE saml_authnrequest_replays (
     tenant_id UUID NOT NULL,
     entity_id TEXT NOT NULL,
     request_id TEXT NOT NULL,

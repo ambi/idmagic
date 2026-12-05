@@ -28,9 +28,9 @@ depends_on: []
 ## 対象範囲
 
 - k6 のシナリオを、認可コードの交換までの経路、イントロスペクションの高い流量、デバイス認可、PAR、WebAuthn の登録と認証、ログインの失敗の連続（流量制限）、管理 API の同期、SCIM の全件同期へ広げる。
-- PostgreSQL の統計（`pg_stat_user_tables`、`pg_stat_statements`、`pg_stat_wal`）とアプリケーションの指標を、試験の結果と一緒に集める手順を用意する。
+- PostgreSQL の統計（`pg_stat_user_tables`、`pg_stat_statements`、`pg_stat_wal`、`pg_stat_io`）、ロック待ち、期限切れ行の残りと、API の p99 などのアプリケーションの指標を、試験の結果と一緒に集める手順を用意する。
 - 測った値を、キャパシティ設計の仮定値と実測値の規則に従って記録する。仮定値と違う場合は、仮定値の根拠の節で扱う。
-- [wi-65236](wi-65236-preserve-short-lived-postgresql-state.md) が扱う短命な認証状態と判定記録は `LOGGED` で測る。カウンタに使うキーが分散する場合と同じキーに更新が集中する場合を含める。結果に応じて `fillfactor`、テーブルごとの autovacuum の設定、短命な状態の掃除の間隔を見直す。
+- [wi-65236](../done/wi-65236-preserve-short-lived-postgresql-state.md) が扱う短命な認証状態と判定記録は `LOGGED` で測る。カウンタに使うキーが分散する場合と同じキーに更新が集中する場合を含め、上限を超えて拒否した要求は成功した処理の件数から除いてキャパシティ目標と照合する。結果に応じて `fillfactor`、テーブルごとの autovacuum の設定、短命な状態の掃除の間隔を見直す。
 
 ## 対象外
 

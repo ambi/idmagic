@@ -46,63 +46,84 @@ func Main(m *testing.M) int {
 
 func start() (*pgxpool.Pool, func()) {
 	noop := func() {}
+	inst, err := startInstance()
+	if err != nil {
+		warn("embedded-postgres unavailable", err)
+		return nil, noop
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool, err := inst.connect(ctx)
+	if err != nil {
+		warn("connect failed", err)
+		return nil, inst.stopAndRemove
+	}
+	if err := loadSchema(ctx, pool); err != nil {
+		warn("schema load failed", err)
+		pool.Close()
+		return nil, inst.stopAndRemove
+	}
+	return pool, func() {
+		pool.Close()
+		inst.stopAndRemove()
+	}
+}
+
+// instance は、このプロセスが持ち主として記録した実行時ディレクトリで動く embedded-postgres である。
+type instance struct {
+	dir string
+	pg  *embeddedpostgres.EmbeddedPostgres
+	dsn string
+}
+
+// startInstance は新しい実行時ディレクトリを作って embedded-postgres を起動する。
+// 失敗した場合は作ったディレクトリを消す。
+func startInstance() (*instance, error) {
 	instanceDir, err := os.MkdirTemp("", runtimeDirPattern)
 	if err != nil {
-		warn("cannot create isolated runtime directory", err)
-		return nil, noop
+		return nil, fmt.Errorf("cannot create isolated runtime directory: %w", err)
 	}
-	runtimePath := filepath.Join(instanceDir, runtimeSubdir)
-	removeRuntimePath := func() {
-		if err := os.RemoveAll(instanceDir); err != nil {
-			fmt.Fprintf(os.Stderr, "pgtest: cannot remove runtime directory %s: %v\n", instanceDir, err)
-		}
+	inst := &instance{dir: instanceDir}
+	if err := inst.launch(); err != nil {
+		inst.remove()
+		return nil, err
 	}
+	return inst, nil
+}
+
+func (i *instance) launch() error {
 	// 強制終了で後始末が飛んだとき、次の起動がこのディレクトリを回収できるように
 	// 持ち主を残す (reclaimAbandonedInstances)。データの配置は v1 の残骸と共通にする。
-	if err := os.WriteFile(filepath.Join(instanceDir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
-		warn("cannot record runtime directory owner", err)
-		removeRuntimePath()
-		return nil, noop
+	if err := os.WriteFile(filepath.Join(i.dir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		return fmt.Errorf("cannot record runtime directory owner: %w", err)
 	}
-
 	port, err := freePort(context.Background())
 	if err != nil {
-		warn("cannot allocate port", err)
-		removeRuntimePath()
-		return nil, noop
+		return fmt.Errorf("cannot allocate port: %w", err)
 	}
-	binariesPath := postgresBinariesPath()
-	pg := embeddedpostgres.NewDatabase(
+	runtimePath := filepath.Join(i.dir, runtimeSubdir)
+	i.pg = embeddedpostgres.NewDatabase(
 		embeddedpostgres.DefaultConfig().
 			Port(port).
 			Storage(embeddedpostgres.Storage{
-				CacheDir: binariesPath,
+				CacheDir: postgresBinariesPath(),
 				WorkDir:  runtimePath,
-				DataDir:  filepath.Join(runtimePath, "data"),
+				DataDir:  dataDir(i.dir),
 			}).
 			Logger(nil).
 			StartTimeout(90 * time.Second),
 	)
-	if err := pg.Start(); err != nil {
-		warn("embedded-postgres unavailable", err)
-		removeRuntimePath()
-		return nil, noop
+	if err := i.pg.Start(); err != nil {
+		return err
 	}
-	stopAndRemove := func() {
-		if err := pg.Stop(); err != nil {
-			fmt.Fprintf(os.Stderr, "pgtest: cannot stop embedded-postgres: %v; preserving runtime directory %s\n", err, instanceDir)
-			return
-		}
-		removeRuntimePath()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+	i.dsn = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres?sslmode=disable", port)
+	return nil
+}
 
-	dsn := fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres?sslmode=disable", port)
-	poolConfig, err := pgxpool.ParseConfig(dsn)
+func (i *instance) connect(ctx context.Context) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(i.dsn)
 	if err != nil {
-		warn("parse config failed", err)
-		return nil, stopAndRemove
+		return nil, err
 	}
 	// 本番の Open と同じく uuid 列を string で扱えるよう codec を登録する。
 	// sharedpg.RegisterUUIDAsText と同一ロジックをここに持つ (import cycle 回避のため
@@ -115,19 +136,20 @@ func start() (*pgxpool.Pool, func()) {
 		})
 		return nil
 	}
-	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
-	if err != nil {
-		warn("connect failed", err)
-		return nil, stopAndRemove
+	return pgxpool.NewWithConfig(ctx, poolConfig)
+}
+
+func (i *instance) stopAndRemove() {
+	if err := i.pg.Stop(); err != nil {
+		fmt.Fprintf(os.Stderr, "pgtest: cannot stop embedded-postgres: %v; preserving runtime directory %s\n", err, i.dir)
+		return
 	}
-	if err := loadSchema(ctx, pool); err != nil {
-		warn("schema load failed", err)
-		pool.Close()
-		return nil, stopAndRemove
-	}
-	return pool, func() {
-		pool.Close()
-		stopAndRemove()
+	i.remove()
+}
+
+func (i *instance) remove() {
+	if err := os.RemoveAll(i.dir); err != nil {
+		fmt.Fprintf(os.Stderr, "pgtest: cannot remove runtime directory %s: %v\n", i.dir, err)
 	}
 }
 
@@ -191,13 +213,19 @@ func freePort(ctx context.Context) (uint32, error) {
 func Require(tb testing.TB) *pgxpool.Pool {
 	tb.Helper()
 	if Pool == nil {
-		// Go の結果キャッシュが許可の変更を追跡できるよう、テスト内で環境を読む。
-		if os.Getenv("PGTEST_ALLOW_SKIP") == "1" {
-			tb.Skip("embedded-postgres unavailable; skipping DB-backed test (PGTEST_ALLOW_SKIP=1)")
-		}
-		tb.Fatal("embedded-postgres unavailable; run DB-backed tests outside the sandbox (PGTEST_ALLOW_SKIP=1 allows skipping)")
+		unavailable(tb, "embedded-postgres unavailable")
 	}
 	return Pool
+}
+
+// unavailable は DB を使えないテストを失敗にし、PGTEST_ALLOW_SKIP=1 のときだけスキップする。
+func unavailable(tb testing.TB, reason string) {
+	tb.Helper()
+	// Go の結果キャッシュが許可の変更を追跡できるよう、テスト内で環境を読む。
+	if os.Getenv("PGTEST_ALLOW_SKIP") == "1" {
+		tb.Skip(reason + "; skipping DB-backed test (PGTEST_ALLOW_SKIP=1)")
+	}
+	tb.Fatal(reason + "; run DB-backed tests outside the sandbox (PGTEST_ALLOW_SKIP=1 allows skipping)")
 }
 
 // Now は TIMESTAMPTZ の分解能 (マイクロ秒) に切り捨てた現在時刻を返す。
