@@ -6,7 +6,7 @@
 
 このモジュールは Aggregate を定義しない。
 業務状態の正は各モジュールに残る。
-共通基盤の受付記録は業務の Aggregate と分け、[HTTP API の共通の振る舞い](features/http-api.md#api-の利用者への応答)と[データベース設計](../../design/data/database.md#再生成可能な認証状態と流量制御)が冪等要求の識別と保存を扱う。
+共通基盤の受付記録は業務の Aggregate と分け、[HTTP API の共通の振る舞い](features/http-api.md#api-の利用者への応答)と[データベース設計](../../design/data/database.md#テーブル種別の選択)が冪等要求の識別と保存を扱う。
 
 | 概念 | 内容 |
 | --- | --- |

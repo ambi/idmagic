@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { compareTables, declaredTables, describedTables, tableOwners } from './schema-tables.ts'
+import {
+  compareTables,
+  declaredTables,
+  describedTables,
+  misplacedTables,
+  SHARED_INFRASTRUCTURE_OWNER,
+  tableOwners,
+} from './schema-tables.ts'
 
 const SQL = [
   'CREATE TABLE tenants (',
@@ -93,14 +100,29 @@ describe('describedTables', () => {
     ])
   })
 
-  it('records the source line, the owner, and the classification cells', () => {
+  it('records the source line, the owner, the role, and the classification cells', () => {
     expect(describedTables(DOC)[0]).toEqual({
       name: 'tenants',
       line: 5,
+      area: '',
       owner: 'Tenancy',
       kind: '`LOGGED`',
       tenantId: 'なし',
+      role: 'テナントそのもの',
     })
+  })
+
+  it('records the nearest third-level heading above the table as its area', () => {
+    const sectioned = DOC.replace('本文の表は対象にしない。', '### 外部 ID と回数\n\n#### 補足')
+
+    expect(describedTables(sectioned).map((table) => table.area)).toEqual([
+      '',
+      '',
+      '',
+      '外部 ID と回数',
+      '外部 ID と回数',
+      '外部 ID と回数',
+    ])
   })
 
   it('does not read the retired 所有 Context header as the owner column', () => {
@@ -151,6 +173,48 @@ describe('tableOwners', () => {
       'line 17: scim_user_refs is owned by Unknown, which is neither a module nor 共通基盤',
       'line 18: users has more than one owning module row',
     ])
+  })
+})
+
+describe('misplacedTables', () => {
+  const categories = new Map([
+    ['Tenancy', '基盤'],
+    ['IdManagement', 'アイデンティティ'],
+  ])
+  const row = (name: string, owner: string, area: string) => ({
+    name,
+    line: 9,
+    area,
+    owner,
+    kind: '`LOGGED`',
+    tenantId: 'なし',
+    role: '',
+  })
+
+  it('accepts rows under the category of their owning module, shared infrastructure under 基盤', () => {
+    expect(
+      misplacedTables(
+        [
+          row('tenants', 'Tenancy', '基盤'),
+          row('users', 'IdManagement', 'アイデンティティ'),
+          row('http_idempotency_records', SHARED_INFRASTRUCTURE_OWNER, '基盤'),
+        ],
+        categories,
+      ),
+    ).toEqual([])
+  })
+
+  it('reports a row under another category', () => {
+    expect(misplacedTables([row('users', 'IdManagement', '基盤')], categories)).toEqual([
+      {
+        message:
+          'line 9: users is owned by IdManagement in the アイデンティティ category but is placed under 基盤',
+      },
+    ])
+  })
+
+  it('leaves an unknown owner to the owner check', () => {
+    expect(misplacedTables([row('users', 'Unknown', '基盤')], categories)).toEqual([])
   })
 })
 

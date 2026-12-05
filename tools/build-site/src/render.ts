@@ -22,6 +22,11 @@ import {
   modulePageDocument,
 } from '../../workspace/src/document-layout.ts'
 import { earsChildren } from './ears.ts'
+import {
+  neighbourDiagram,
+  type SchemaForeignKey,
+  type SchemaReferenceTable,
+} from './schema-reference.ts'
 import type { CatalogProperty, CatalogSymbol } from './typespec-catalog.ts'
 
 export type SourceDocument = {
@@ -458,7 +463,10 @@ export function addDerivedStateDiagrams(source: string): string {
  * 文書が一次情報へ張ったリンクのうち、生成サイトでは生成したビューを開くもの。
  * リポジトリで読む人は TypeSpec へ、サイトで読む人はそこから作ったリファレンスへ着く。
  */
-const GENERATED_VIEWS = new Map([['spec/main.tsp', 'reference/index.html']])
+const GENERATED_VIEWS = new Map([
+  ['spec/main.tsp', 'reference/index.html'],
+  ['infra/schema/schema.json', 'schema/index.html'],
+])
 
 /**
  * 文書のコードブロックが宣言する言語だけを登録する。`console` は対話の記録なので、
@@ -927,7 +935,7 @@ function navigation(page: string, documents: RenderedDocument[]): string {
     operations ? group('運用文書', operationsBody, operations) : '',
     group(
       'リファレンス',
-      `${referenceLink('api/index.html', 'API リファレンス')}${referenceLink('models/index.html', 'モデルカタログ')}`,
+      `${referenceLink('api/index.html', 'API リファレンス')}${referenceLink('models/index.html', 'モデルカタログ')}${referenceLink('schema/index.html', 'スキーマリファレンス')}`,
       'reference/index.html',
     ),
     group('フォーマット', formats.map(leaf).join(''), index('format-index')),
@@ -1153,7 +1161,7 @@ function propertyRows(
   return properties
     .map(
       (property) =>
-        `<tr><th scope="row"><code>${escapeHtml(property.name)}</code>${property.optional ? '<span class="optional">任意</span>' : '<span class="required">必須</span>'}</th><td><code>${escapeHtml(property.type)}</code>${property.default ? `<div class="meta">既定値: <code>${escapeHtml(property.default)}</code></div>` : ''}</td><td>${renderDoc(property.doc, propertyDescription(property))}${property.constraints.length ? `<ul class="compact">${property.constraints.map((constraint) => `<li><code>${escapeHtml(constraint)}</code></li>`).join('')}</ul>` : ''}${property.references.length ? `<div class="meta">参照: ${referenceList(page, property.references, symbols)}</div>` : ''}</td></tr>`,
+        `<tr><th scope="row"><code>${escapeHtml(property.name)}</code>${property.optional ? '<span class="optional">任意</span>' : '<span class="required">必須</span>'}</th><td><code>${escapeHtml(property.type)}</code>${property.default ? `<div class="meta">デフォルト値: <code>${escapeHtml(property.default)}</code></div>` : ''}</td><td>${renderDoc(property.doc, propertyDescription(property))}${property.constraints.length ? `<ul class="compact">${property.constraints.map((constraint) => `<li><code>${escapeHtml(constraint)}</code></li>`).join('')}</ul>` : ''}${property.references.length ? `<div class="meta">参照: ${referenceList(page, property.references, symbols)}</div>` : ''}</td></tr>`,
     )
     .join('')
 }
@@ -1487,6 +1495,149 @@ function modelPage(
   })
 }
 
+const SCHEMA_INDEX = 'schema/index.html'
+const DATABASE_DESIGN = 'docs/design/data/database.md'
+
+function schemaTablePath(name: string): string {
+  return `schema/${name}.html`
+}
+
+function schemaTableLink(page: string, name: string): string {
+  return `<a data-site-link href="${escapeHtml(pageHref(page, schemaTablePath(name)))}"><code>${escapeHtml(name)}</code></a>`
+}
+
+function schemaAreaId(area: string): string {
+  return `area-${slug(area || 'その他')}`
+}
+
+/**
+ * データベース設計と同じ区分（所有モジュールの区分）で分け、区分とその中のテーブルを設計の一覧の順に並べる。
+ * 節は設計の同じ見出しの節と一対一に対応し、領域の ER 図とテーブルごとの詳細を行き来できる。
+ */
+function schemaAreas(
+  tables: SchemaReferenceTable[],
+): { area: string; tables: SchemaReferenceTable[] }[] {
+  const areas: { area: string; tables: SchemaReferenceTable[] }[] = []
+  for (const table of tables) {
+    const group = areas.find((entry) => entry.area === table.area)
+    if (group) group.tables.push(table)
+    else areas.push({ area: table.area, tables: [table] })
+  }
+  return areas
+}
+
+/**
+ * 所有者はモジュールの文書へつなぐ。所有者の名前はモジュールの文書の題名と一致する
+ * （`check-boundaries` が責務表と照合する）。モジュールでない所有者（共通基盤）は文字だけにする。
+ */
+function schemaOwner(page: string, owner: string, documents: RenderedDocument[]): string {
+  const module = inGroup(documents, 'module').find((document) => document.title === owner)
+  return module ? siteLink(page, module.outputPath, owner) : escapeHtml(owner)
+}
+
+/** 区分ごとに、テーブル、所有モジュール、役割を並べる。 */
+function schemaIndex(tables: SchemaReferenceTable[], documents: RenderedDocument[]): string {
+  const page = SCHEMA_INDEX
+  const design = documents.find((document) => document.path === DATABASE_DESIGN)
+  const sections = schemaAreas(tables)
+    .map(
+      ({ area, tables: entries }) =>
+        `<section><h2 id="${escapeHtml(schemaAreaId(area))}">${escapeHtml(area || 'その他')}</h2>${design && area ? `<p>テーブルの関係は${siteLink(page, design.outputPath, `${design.title}の同じ節`, `${design.id}-${slug(area)}`)}の ER 図が示す。</p>` : ''}<div class="table-wrap"><table><thead><tr><th scope="col">テーブル</th><th scope="col">所有モジュール</th><th scope="col">役割</th></tr></thead><tbody>${entries
+          .map(
+            (table) =>
+              `<tr><th scope="row">${schemaTableLink(page, table.name)}</th><td>${schemaOwner(page, table.owner, documents)}</td><td>${renderDoc(table.role)}</td></tr>`,
+          )
+          .join('')}</tbody></table></div></section>`,
+    )
+    .join('')
+  const designLink = design ? siteLink(page, design.outputPath, design.title) : 'データベース設計'
+  const body = `<article class="document"><header class="reference-header"><p class="eyebrow">infra/schema/postgres.sql</p><h1>スキーマリファレンス</h1><p>物理スキーマの ${tables.length} 個のテーブルの、カラム、制約、索引、外部キーを、${designLink}と同じく、所有モジュールの区分ごとに示す。<code>postgres.sql</code> を適用した PostgreSQL から tbls で抽出した <code>infra/schema/schema.json</code> に、同文書のテーブル一覧が書く区分、所有モジュール、役割を合わせて生成する。内容を直すには生成元を直す。</p></header>${sections}</article>`
+  return shell({
+    page,
+    title: 'スキーマリファレンス',
+    current: 'スキーマリファレンス',
+    body,
+    documents,
+  })
+}
+
+function schemaForeignKeyRows(
+  page: string,
+  keys: SchemaForeignKey[],
+  other: (key: SchemaForeignKey) => string,
+): string {
+  return keys
+    .map(
+      (key) =>
+        `<tr><th scope="row">${schemaTableLink(page, other(key))}</th><td><code>${escapeHtml(key.columns.join(', '))}</code> → <code>${escapeHtml(key.parentColumns.join(', '))}</code></td><td><code>${escapeHtml(key.definition)}</code></td></tr>`,
+    )
+    .join('')
+}
+
+function schemaDefinitionSection(
+  title: string,
+  entries: { name: string; kind?: string; definition: string }[],
+): string {
+  if (entries.length === 0) return ''
+  const kinds = entries.some((entry) => entry.kind !== undefined)
+  return `<section><h2>${escapeHtml(title)}</h2><div class="table-wrap"><table><thead><tr><th scope="col">名前</th>${kinds ? '<th scope="col">種別</th>' : ''}<th scope="col">定義</th></tr></thead><tbody>${entries
+    .map(
+      (entry) =>
+        `<tr><th scope="row"><code>${escapeHtml(entry.name)}</code></th>${kinds ? `<td><span class="kind">${escapeHtml(entry.kind ?? '')}</span></td>` : ''}<td><code>${escapeHtml(entry.definition)}</code></td></tr>`,
+    )
+    .join('')}</tbody></table></div></section>`
+}
+
+function schemaTablePage(
+  table: SchemaReferenceTable,
+  documents: RenderedDocument[],
+  mermaidSources: string[],
+): string {
+  const page = schemaTablePath(table.name)
+  const design = documents.find((document) => document.path === DATABASE_DESIGN)
+  const area =
+    design && table.area
+      ? siteLink(page, design.outputPath, table.area, `${design.id}-${slug(table.area)}`)
+      : escapeHtml(table.area || 'その他')
+  const owner = schemaOwner(page, table.owner, documents)
+  const none = '<span class="muted">—</span>'
+  const columns = `<section><h2>カラム</h2><div class="table-wrap"><table><thead><tr><th scope="col">名前</th><th scope="col">型</th><th scope="col">NULL</th><th scope="col">デフォルト値または生成式</th></tr></thead><tbody>${table.columns
+    .map(
+      (column) =>
+        `<tr><th scope="row"><code>${escapeHtml(column.name)}</code></th><td><code>${escapeHtml(column.type)}</code></td><td>${column.nullable ? none : '<span class="required">NOT NULL</span>'}</td><td>${column.generated ? `<code>${escapeHtml(column.generated)}</code>` : column.default ? `<code>${escapeHtml(column.default)}</code>` : none}</td></tr>`,
+    )
+    .join('')}</tbody></table></div></section>`
+  const keyTable = (title: string, header: string, rows: string) =>
+    rows
+      ? `<section><h2>${title}</h2><div class="table-wrap"><table><thead><tr><th scope="col">${header}</th><th scope="col">カラム</th><th scope="col">定義</th></tr></thead><tbody>${rows}</tbody></table></div></section>`
+      : ''
+  const references = keyTable(
+    '参照先',
+    '参照先のテーブル',
+    schemaForeignKeyRows(page, table.references, (key) => key.parentTable),
+  )
+  const referencedBy = keyTable(
+    '参照元',
+    '参照元のテーブル',
+    schemaForeignKeyRows(page, table.referencedBy, (key) => key.table),
+  )
+  const hasNeighbours = table.references.length > 0 || table.referencedBy.length > 0
+  let diagram = ''
+  if (hasNeighbours) {
+    const source = neighbourDiagram(table)
+    mermaidSources.push(source)
+    diagram = `<section><h2>ER 図</h2><p>このテーブルと、外部キーで直接つながるテーブルだけを描く。線のラベルは参照する側のカラムである。</p><div class="diagram-shell"><button type="button" class="diagram-zoom" data-diagram-zoom>拡大表示</button><pre class="mermaid">${escapeHtml(source)}</pre></div></section>`
+  }
+  const body = `<article class="model-detail"><header><p class="eyebrow">${area} · ${owner}</p><h1>${escapeHtml(table.name)}</h1><div class="badges"><span class="kind">${escapeHtml(table.kind)}</span><span class="kind">tenant_id: ${escapeHtml(table.tenantId)}</span></div><p>${renderDoc(table.role)}</p><p>${siteLink(page, SCHEMA_INDEX, 'スキーマリファレンス', schemaAreaId(table.area))}へ戻る</p></header>${columns}${schemaDefinitionSection(
+    '制約',
+    table.constraints,
+  )}${schemaDefinitionSection('索引', table.indexes)}${schemaDefinitionSection('トリガー', table.triggers)}${references}${referencedBy}${diagram}</article>`
+  const scripts = hasNeighbours
+    ? `<script src="${escapeHtml(assetHref(page, 'mermaid.min.js'))}"></script><script src="${escapeHtml(assetHref(page, 'site.js'))}"></script>`
+    : ''
+  return shell({ page, title: table.name, current: table.name, body, documents, scripts })
+}
+
 type ApiOperation = {
   method: string
   path: string
@@ -1593,7 +1744,7 @@ code{padding:.1em .34em;border:1px solid var(--line);border-radius:4px;backgroun
 .scenario-keyword{display:inline-block;min-width:58px;margin-right:5px;padding:1px 7px;border:1px solid currentColor;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center}.scenario-keyword.given,.scenario-keyword.and{color:var(--given)}.scenario-keyword.when,.scenario-keyword.but{color:var(--when)}.scenario-keyword.then{color:var(--then)}.scenario-keyword:is(.ears-where,.ears-while){color:var(--given)}.scenario-keyword.ears-when{color:var(--when)}.scenario-keyword.ears-if{color:var(--refuse)}.scenario-keyword.ears-then{color:var(--refuse)}.scenario-keyword.ears-shall{color:var(--then)}.ears-clause{display:block;margin:.15em 0}li:has(.ears-clause){margin:.6em 0}li:has(>.scenario-keyword){margin:.45em 0}.scenario-actor{display:inline-block;margin-right:6px;padding:1px 9px;border:1px dashed currentColor;border-radius:999px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.04em}p:has(>.scenario-actor){margin:.35em 0 .9em}
 .reference-header{margin-bottom:26px}.reference-page{max-width:none}.swagger-shell{color-scheme:light;margin:24px 0 0;padding:20px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;color:#3b4151}.swagger-shell .swagger-ui .wrapper{max-width:none;padding-inline:0}
 .model-group{margin-top:34px}.model-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.model-list article{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg-soft)}.model-list h3{margin:.4em 0}.model-list p{color:var(--muted)}.model-search{display:grid;max-width:520px;gap:6px;margin-top:22px;font-weight:700}.model-search input{width:100%;padding:10px 12px;color:var(--text);background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;font:inherit}
-.kind,.api-exposed,.not-exposed,.required,.optional{display:inline-block;margin:0 6px 4px 0;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:800}.kind,.optional{color:var(--muted);background:var(--code)}.api-exposed,.required{color:#fff;background:#28664b}.not-exposed{color:var(--muted);border:1px solid var(--line)}.qualified{padding:12px;border-radius:8px;background:var(--bg-soft)}.badges{margin:.5em 0}.module-reference{margin-top:44px;padding-top:10px;border-top:1px solid var(--line)}.symbol-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:.6em 0;padding:0;list-style:none}.meta{margin-top:7px;color:var(--muted);font-size:13px}.compact{margin:.5em 0;padding-left:20px}.muted{color:var(--muted)}[hidden]{display:none!important}
+.kind,.api-exposed,.not-exposed,.required,.optional{display:inline-block;white-space:nowrap;margin:0 6px 4px 0;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:800}.kind,.optional{color:var(--muted);background:var(--code)}.api-exposed,.required{color:#fff;background:#28664b}.not-exposed{color:var(--muted);border:1px solid var(--line)}.qualified{padding:12px;border-radius:8px;background:var(--bg-soft)}.badges{margin:.5em 0}.module-reference{margin-top:44px;padding-top:10px;border-top:1px solid var(--line)}.symbol-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:.6em 0;padding:0;list-style:none}.meta{margin-top:7px;color:var(--muted);font-size:13px}.compact{margin:.5em 0;padding-left:20px}.muted{color:var(--muted)}[hidden]{display:none!important}
 @media(max-width:1200px){.page{grid-template-columns:minmax(0,1fr)}.page-toc{display:none}}
 @media(max-width:900px){.sidebar{display:none}.mobile-header{display:flex;position:sticky;z-index:10;top:0;justify-content:space-between;align-items:flex-start;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--bg)}.mobile-header>details{position:relative}.mobile-header details>nav{position:absolute;right:0;width:min(86vw,320px);max-height:75vh;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);box-shadow:0 12px 32px rgba(20,23,28,.18)}main{margin:0;padding:20px 18px 80px}main:has(.swagger-shell){padding-inline:18px}.hero h1{font-size:28px}.diagram-shell .mermaid{min-width:480px}}
 @media print{.sidebar,.mobile-header,.breadcrumbs,.skip-link,.page-toc{display:none}main{margin:0;padding:0}.page{display:block}a{color:inherit;text-decoration:none}}
@@ -1815,6 +1966,8 @@ export function renderDocumentationSite(args: {
   models: CatalogSymbol[]
   moduleTags?: Record<string, string[]>
   moduleContextMap?: string
+  /** データベース設計の一覧の順のテーブル。省くと、スキーマリファレンスはテーブルのない索引だけになる。 */
+  schema?: SchemaReferenceTable[]
 }): RenderedDocumentationSite {
   const documents = inResponsibilityOrder(
     args.documents.map((document, index) => {
@@ -1849,6 +2002,7 @@ export function renderDocumentationSite(args: {
     modelPaths.set(path, model.name)
   }
   const symbols = new Map(args.models.map((model) => [model.name, model]))
+  const schema = args.schema ?? []
   const mermaidSources: string[] = []
   const markdown = markdownRenderer(
     documents,
@@ -1874,9 +2028,20 @@ export function renderDocumentationSite(args: {
           label: 'モデルカタログ',
           content: `HTTP に公開しないものを含む、リポジトリ所有の TypeSpec シンボル ${args.models.length} 個`,
         },
+        {
+          path: SCHEMA_INDEX,
+          label: 'スキーマリファレンス',
+          content: `物理スキーマのテーブル ${schema.length} 個のカラム、制約、索引、外部キー`,
+        },
       ],
       documents,
     }),
+    [SCHEMA_INDEX]: schemaIndex(schema, documents),
+  }
+  for (const table of schema) {
+    const path = schemaTablePath(table.name)
+    if (files[path]) throw new Error(`schema table ${table.name} collides with ${path}`)
+    files[path] = schemaTablePage(table, documents, mermaidSources)
   }
   const rules = declaredRules(documents)
   for (const document of documents) {

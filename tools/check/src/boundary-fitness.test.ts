@@ -4,6 +4,7 @@ import {
   goImportPaths,
   parseLogicalArchitecture,
   reconcileBoundaryDebt,
+  responsibilityCategories,
   type BoundaryDebtEntry,
   type GoSource,
 } from './boundary-fitness.ts'
@@ -60,6 +61,39 @@ function goFile(path: string, ...imports: string[]): GoSource {
 function kinds(sources: GoSource[], rows?: string[]): string[] {
   return analyze(sources, rows).violations.map((violation) => violation.kind)
 }
+
+describe('responsibilityCategories', () => {
+  it('maps each module to the third-level heading above its responsibility table row', () => {
+    const markdown = [
+      '## モジュール',
+      '',
+      '### 基盤',
+      '',
+      '前置き。',
+      '',
+      HEADER,
+      '| --- | --- | --- | --- | --- |',
+      '| [Tenancy](tenancy/README.md) | `internal` | なし | `backend/tenancy` | Tenants |',
+      '',
+      '### 連携プロトコル',
+      '',
+      HEADER,
+      '| --- | --- | --- | --- | --- |',
+      '| [OAuth2](oauth2/README.md) | `internal` | なし | `backend/oauth2` | OAuth |',
+      '| [Saml](saml/README.md) | `internal` | なし | `backend/saml` | SAML |',
+      '',
+      '| 区分 | 説明 |',
+      '| --- | --- |',
+      '| [NotAModule](x/README.md) | 責務表ではない |',
+    ].join('\n')
+
+    expect([...responsibilityCategories(markdown)]).toEqual([
+      ['Tenancy', '基盤'],
+      ['OAuth2', '連携プロトコル'],
+      ['Saml', '連携プロトコル'],
+    ])
+  })
+})
 
 describe('parseLogicalArchitecture', () => {
   const frontendRow =

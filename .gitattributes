@@ -1,0 +1,2 @@
+# mise run generate-schema-reference が postgres.sql から作る。差分はスキーマの差分と並べて読むので、既定の表示では畳む。
+infra/schema/schema.json linguist-generated=true

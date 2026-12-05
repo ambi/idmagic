@@ -21,9 +21,13 @@ export interface DeclaredTable {
 export interface DescribedTable {
   name: string
   line: number
+  /** 表の直前の `###` 見出し。データベース設計はこの見出しをモジュールの区分に揃える。 */
+  area: string
   owner: string
   kind: string
   tenantId: string
+  /** 役割の列の Markdown。 */
+  role: string
 }
 
 export interface Finding {
@@ -37,6 +41,7 @@ const OWNER_HEADER = '所有モジュール'
 /** モジュールに属さず、共有ライブラリだけが書き込むテーブルの所有者。 */
 export const SHARED_INFRASTRUCTURE_OWNER = '共通基盤'
 const TENANT_ID_HEADER = '`tenant_id` カラム'
+const ROLE_HEADER = '役割'
 
 const TENANT_ID_LABELS: Record<TenantIdPlacement, string> = {
   'primary-key': '単独主キー',
@@ -87,12 +92,15 @@ function tenantIdPlacement(body: readonly string[]): TenantIdPlacement {
 /** 先頭の見出しが「テーブル」である Markdown 表から行を集める。 */
 export function describedTables(markdown: string): DescribedTable[] {
   const rows: DescribedTable[] = []
-  let columns: { owner: number; kind: number; tenantId: number } | undefined
+  let columns: { owner: number; kind: number; tenantId: number; role: number } | undefined
   let inTable = false
+  let area = ''
   markdown.split('\n').forEach((line, index) => {
     if (!line.trimStart().startsWith('|')) {
       inTable = false
       columns = undefined
+      const heading = line.match(/^(#{1,3}) (.*)$/)
+      if (heading) area = heading[1] === '###' ? (heading[2] ?? '').trim() : ''
       return
     }
     const row = tableRowCells(line)
@@ -104,6 +112,7 @@ export function describedTables(markdown: string): DescribedTable[] {
               owner: row.indexOf(OWNER_HEADER),
               kind: row.indexOf(KIND_HEADER),
               tenantId: row.indexOf(TENANT_ID_HEADER),
+              role: row.indexOf(ROLE_HEADER),
             }
           : undefined
       return
@@ -112,9 +121,11 @@ export function describedTables(markdown: string): DescribedTable[] {
     rows.push({
       name: (row[0] ?? '').replace(/`/g, ''),
       line: index + 1,
+      area,
       owner: row[columns.owner] ?? '',
       kind: row[columns.kind] ?? '',
       tenantId: row[columns.tenantId] ?? '',
+      role: row[columns.role] ?? '',
     })
   })
   return rows
@@ -158,6 +169,31 @@ export function compareTables(
     }
   }
   return findings
+}
+
+/** 共通基盤のテーブルを置く区分。共有ライブラリは、ほかのモジュールが前提にする基盤に当たる。 */
+export const SHARED_INFRASTRUCTURE_CATEGORY = '基盤'
+
+/**
+ * テーブル一覧の各行が、所有モジュールの区分（責務表の `###` 見出し）と同じ見出しの下にあるかを確かめる。
+ * 所有者が責務表にない行は、所有者の検査（`tableOwners`）が報告するので、ここでは扱わない。
+ */
+export function misplacedTables(
+  described: readonly DescribedTable[],
+  categories: ReadonlyMap<string, string>,
+): Finding[] {
+  return described.flatMap((row) => {
+    const category =
+      row.owner === SHARED_INFRASTRUCTURE_OWNER
+        ? SHARED_INFRASTRUCTURE_CATEGORY
+        : categories.get(row.owner)
+    if (category === undefined || row.area === category) return []
+    return [
+      {
+        message: `line ${row.line}: ${row.name} is owned by ${row.owner} in the ${category} category but is placed under ${row.area || 'no category heading'}`,
+      },
+    ]
+  })
 }
 
 /**

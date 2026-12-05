@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { type HTMLButtonElement, type HTMLDialogElement, type HTMLElement, Window } from 'happy-dom'
 import { renderDocumentationSite } from './render.ts'
+import type { SchemaReferenceTable } from './schema-reference.ts'
 import type { CatalogSymbol } from './typespec-catalog.ts'
 
 const rootDocument = {
@@ -465,6 +466,7 @@ describe('renderDocumentationSite', () => {
       'models/example-demo-internalrecord.html',
       'models/index.html',
       'reference/index.html',
+      'schema/index.html',
     ])
     // トップページは docs/README.md そのものである。同じ案内をレンダラー側に書かない。
     expect(result.files['index.html']).toContain(
@@ -1262,6 +1264,125 @@ describe('renderDocumentationSite', () => {
     expect(result.files['docs/requirements/index.html']).toContain(
       'href="../../reference/index.html"',
     )
+  })
+
+  describe('schema reference', () => {
+    const tenants: SchemaReferenceTable = {
+      name: 'tenants',
+      area: 'テナント、利用者',
+      owner: 'Demo',
+      kind: 'LOGGED',
+      tenantId: 'なし',
+      role: 'テナントそのもの。`realm` を記録する',
+      columns: [
+        { name: 'id', type: 'uuid', nullable: false },
+        { name: 'endpoint_style', type: 'text', nullable: false, default: "'path'::text" },
+        {
+          name: 'search_text',
+          type: 'text',
+          nullable: true,
+          generated: 'GENERATED ALWAYS AS lower(x) STORED',
+        },
+      ],
+      indexes: [
+        {
+          name: 'tenants_pkey',
+          definition: 'CREATE UNIQUE INDEX tenants_pkey ON public.tenants USING btree (id)',
+        },
+      ],
+      constraints: [{ name: 'tenants_pkey', kind: 'PRIMARY KEY', definition: 'PRIMARY KEY (id)' }],
+      triggers: [],
+      references: [],
+      referencedBy: [],
+    }
+    const key = {
+      table: 'users',
+      columns: ['tenant_id'],
+      parentTable: 'tenants',
+      parentColumns: ['id'],
+      parentCardinality: 'exactly_one' as const,
+      cardinality: 'zero_or_more' as const,
+      definition: 'FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE',
+    }
+    const users: SchemaReferenceTable = {
+      ...tenants,
+      name: 'users',
+      area: '流量制御',
+      owner: '共通基盤',
+      tenantId: '非キーカラム',
+      role: '利用者',
+      columns: [{ name: 'tenant_id', type: 'uuid', nullable: false }],
+      indexes: [],
+      constraints: [],
+      references: [key],
+    }
+    const render = () =>
+      renderDocumentationSite({
+        documents: [
+          {
+            path: 'docs/README.md',
+            source: '# システム文書\n\n[スキーマ](../infra/schema/schema.json)\n',
+          },
+          {
+            path: 'docs/design/data/database.md',
+            source:
+              '# データベース設計\n\n## スキーマの読み方\n\n### テナント、利用者\n\n表。\n\n### 流量制御\n\n表。\n',
+          },
+          moduleDocument,
+        ],
+        repositoryRoot: '/repo',
+        outputDirectory: '/repo/site',
+        openapiFileName: 'example.openapi.json',
+        openapi: {},
+        models: [],
+        schema: [users, { ...tenants, referencedBy: [key] }],
+      })
+
+    it('groups the tables by the design areas in the order the design lists them', () => {
+      const result = render()
+      const index = result.files['schema/index.html'] ?? ''
+
+      expect(index.indexOf('<h2 id="area-流量制御">流量制御</h2>')).toBeGreaterThan(-1)
+      expect(index.indexOf('<h2 id="area-流量制御">')).toBeLessThan(
+        index.indexOf('<h2 id="area-テナント-利用者">テナント、利用者</h2>'),
+      )
+      expect(index).toContain('href="../docs/design/data/database.html#')
+      expect(index).toContain(
+        '<a data-site-link href="tenants.html"><code>tenants</code></a></th><td><a data-site-link href="../docs/modules/demo/index.html">Demo</a></td><td>テナントそのもの。<code>realm</code> を記録する</td>',
+      )
+      expect(index).toContain('<code>users</code></a></th><td>共通基盤</td>')
+      expect(result.files['index.html']).toContain('href="schema/index.html"')
+      expect(result.files['reference/index.html']).toContain('物理スキーマのテーブル 2 個')
+    })
+
+    it('renders a table page with columns, constraints, indexes, both directions of keys, and its diagram', () => {
+      const result = render()
+      const page = result.files['schema/tenants.html'] ?? ''
+
+      expect(page).toContain('href="../docs/modules/demo/index.html">Demo</a>')
+      expect(page).toContain('href="../docs/design/data/database.html#')
+      expect(page).toContain(
+        'href="index.html#area-テナント-利用者">スキーマリファレンス</a>へ戻る',
+      )
+      expect(page).toContain(
+        '<code>endpoint_style</code></th><td><code>text</code></td><td><span class="required">NOT NULL</span></td><td><code>&#39;path&#39;::text</code>',
+      )
+      expect(page).toContain(
+        '<code>search_text</code></th><td><code>text</code></td><td><span class="muted">—</span></td><td><code>GENERATED ALWAYS AS lower(x) STORED</code>',
+      )
+      expect(page).toContain('<th scope="col">デフォルト値または生成式</th>')
+      expect(page).toContain('<td><span class="kind">PRIMARY KEY</span></td>')
+      expect(result.files['schema/users.html']).toContain('href="index.html#area-流量制御"')
+      expect(page).toContain('<h2>制約</h2>')
+      expect(page).toContain('<h2>索引</h2>')
+      expect(page).not.toContain('<h2>トリガー</h2>')
+      expect(page).not.toContain('<h2>参照先</h2>')
+      expect(page).toContain('<h2>参照元</h2>')
+      expect(page).toContain('<a data-site-link href="users.html"><code>users</code></a>')
+      expect(page).toContain('tenants ||--o{ users : &quot;tenant_id&quot;')
+      expect(result.files['schema/users.html']).toContain('<h2>参照先</h2>')
+      expect(result.mermaidSources).toHaveLength(2)
+    })
   })
 
   it('renders doc comments as the Markdown they are written in', () => {

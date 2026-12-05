@@ -117,6 +117,35 @@ function responsibilityRows(markdown: string): string[] | undefined {
 }
 
 /**
+ * 責務表の各モジュールを、その行の表の直前の `###` 見出し（基盤、アイデンティティなどの区分）に対応させる。
+ * データベース設計はテーブル一覧をこの区分で分ける。
+ */
+export function responsibilityCategories(markdown: string): Map<string, string> {
+  const categories = new Map<string, string>()
+  let category = ''
+  let inTable = false
+  for (const line of markdown.split(/\r?\n/)) {
+    const heading = line.match(/^(#{1,3}) (.*)$/)
+    if (heading) category = heading[1] === '###' ? (heading[2] ?? '').trim() : ''
+    if (isResponsibilityHeader(line)) {
+      inTable = true
+      continue
+    }
+    if (!line.trim().startsWith('|')) {
+      inTable = false
+      continue
+    }
+    const name = inTable
+      ? tableRowCells(line)[0]
+          ?.match(/^\[([^\]]+)\]/)?.[1]
+          ?.trim()
+      : undefined
+    if (name && category) categories.set(name, category)
+  }
+  return categories
+}
+
+/**
  * 責務表の行が入口として張ったモジュール設計文書のディレクトリを、表の順に返す。
  * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順にモジュールを並べる。
  */

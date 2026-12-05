@@ -26,7 +26,7 @@ spec_impact: { kind: none, reason: "カラムの意味と設計の理由を書�
 [コーディングスタイル](../../docs/development/coding-style.md#コードから復元できない情報を伝えるコメント)の一般則は、コードから復元できない理由と前提をコメントに書くと定めており、DDL もこれに当たる。
 食い違っているのはスキーマ管理の表の一行である。
 
-[wi-85807](wi-85807-generate-schema-reference-with-tbls.md) が tbls でスキーマのリファレンスを生成すると、`COMMENT ON` の内容はテーブルごとの文書に表示されるが、`--` のコメントは表示されない。
+[wi-85807](../done/wi-85807-generate-schema-reference-with-tbls.md) が tbls でスキーマのリファレンスを生成すると、`COMMENT ON` の内容はテーブルごとの文書に表示されるが、`--` のコメントは表示されない。
 書く場所の選択が、生成した文書に意味が載るかを決める。
 
 ## 対象範囲
@@ -45,7 +45,7 @@ spec_impact: { kind: none, reason: "カラムの意味と設計の理由を書�
 ## 対象外
 
 - すべてのカラムへの `COMMENT ON` の網羅。名前と型で足りるカラムにはコメントを書かない。`tbls lint` の `requireColumnComment` は採らない。
-- スキーマリファレンスの生成そのもの。[wi-85807](wi-85807-generate-schema-reference-with-tbls.md) が扱う。
+- スキーマリファレンスの生成そのもの。[wi-85807](../done/wi-85807-generate-schema-reference-with-tbls.md) が扱う。
 
 ## 設計
 

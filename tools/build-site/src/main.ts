@@ -14,7 +14,9 @@ import {
 } from '../../workspace/src/document-layout.ts'
 import { createWorkspaceSnapshot, discoverGeneratedOpenApi } from '../../workspace/src/workspace.ts'
 import { generatedModuleDependencies } from '../../check/src/check-module-dependencies.ts'
+import { describedTables } from '../../check/src/schema-tables.ts'
 import { renderDocumentationSite, type SourceDocument } from './render.ts'
+import { parseTblsSchema, schemaReference } from './schema-reference.ts'
 import { extractTypeSpecCatalog } from './typespec-catalog.ts'
 
 const root = resolve(import.meta.dir, '../../..')
@@ -135,6 +137,12 @@ const program = await compile(NodeHost, typespecPath, { noEmit: true })
 if (program.hasError()) {
   throw new Error(program.diagnostics.map((diagnostic) => formatDiagnostic(diagnostic)).join('\n'))
 }
+// スキーマリファレンスはコミットした JSON から作るので、サイトの構築に DB は要らない。
+// JSON が postgres.sql に追いついていることは check-schema が確かめる。
+const schema = schemaReference(
+  parseTblsSchema(JSON.parse(await readFile(resolve(root, 'infra/schema/schema.json'), 'utf8'))),
+  describedTables(await readFile(resolve(root, 'docs/design/data/database.md'), 'utf8')),
+)
 const apiSchemas = new Set<string>(Object.keys(openapi.components?.schemas ?? {}))
 const catalog = extractTypeSpecCatalog(program, apiSchemas, root)
 const result = renderDocumentationSite({
@@ -146,6 +154,7 @@ const result = renderDocumentationSite({
   models: catalog.symbols,
   moduleTags: catalog.moduleTags,
   moduleContextMap: await generatedModuleDependencies(createWorkspaceSnapshot(root)),
+  schema,
 })
 
 const validationWindow = new Window()
@@ -203,5 +212,5 @@ if (!checkOnly) {
   console.log(`wrote ${Object.keys(result.files).length} page(s) to ${outputDirectory}`)
 }
 console.log(
-  `ok  ${documents.length} document(s), ${result.operations} operation(s), ${result.tags.length} API tag(s), ${result.models} TypeSpec symbol(s)`,
+  `ok  ${documents.length} document(s), ${result.operations} operation(s), ${result.tags.length} API tag(s), ${result.models} TypeSpec symbol(s), ${schema.length} schema table(s)`,
 )

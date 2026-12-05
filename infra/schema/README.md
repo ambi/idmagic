@@ -66,6 +66,15 @@ psqldef -U "$PGUSER" -h "$PGHOST" -p "$PGPORT" "$PGDATABASE" \
 ```
 
 7. 生成した計画と、最後のプレビューが空だったことを作業項目の完了記録またはリリース証跡に残す。
+8. 文書サイトのスキーマリファレンスの元になる `schema.json` を作り直し、`postgres.sql` と同じ変更に含める:
+
+```bash
+mise run generate-schema-reference
+```
+
+`schema.json` は、`postgres.sql` を `psqldef` で適用した空の組込み PostgreSQL から、`mise.toml` が固定した版の tbls で抽出する。
+手で編集しない。
+構築環境に依存する値と、カラムの `NULL` 許容と重複する `NOT NULL` 制約を除き、配列を名前順に並べてあるので、macOS と Linux で同じ内容になる。
 
 ## 自動所属からのロール付与を制限するデータ移行
 
@@ -119,7 +128,7 @@ psqldef -U idmagic -h localhost -p 5432 idmagic \
 
 ## CI での収束検査
 
-CI はプッシュとプルリクエストのたびに `mise run check-schema` を実行する。破棄可能な空の PostgreSQL データベース (開発スタックではなく、`idmagic-dev-infra --empty` が空いているポートで起動する組込み PostgreSQL) へ、`mise.toml` が固定したバージョンの `psqldef` で `postgres.sql` を適用し、「適用 → プレビュー (何もしないこと) → 再適用 → プレビュー (引き続き何もしないこと)」の順で収束を検証する。これは `work-items/done/wi-308-reconsider-psqldef-adoption.md` に記録した psqldef の不具合群に対する、恒久的かつ機械検査可能な防御である。特に、対応する `ADD` を伴わない暗黙の `DROP CONSTRAINT` (下の Rules を参照) は、1 回のプレビューを人が確認するだけでは見落としやすい。Go の DB テストは `postgres.sql` を PostgreSQL へ直接流すため、`psqldef` だけが読めない DDL はこの検査でしか見つからない。ローカルでも Docker なしで次のコマンドで実行する:
+CI はプッシュとプルリクエストのたびに `mise run check-schema` を実行する。破棄可能な空の PostgreSQL データベース (開発スタックではなく、`idmagic-dev-infra --empty` が空いているポートで起動する組込み PostgreSQL) へ、`mise.toml` が固定したバージョンの `psqldef` で `postgres.sql` を適用し、「適用 → プレビュー (何もしないこと) → 再適用 → プレビュー (引き続き何もしないこと)」の順で収束を検証する。これは `work-items/done/wi-308-reconsider-psqldef-adoption.md` に記録した psqldef の不具合群に対する、恒久的かつ機械検査可能な防御である。特に、対応する `ADD` を伴わない暗黙の `DROP CONSTRAINT` (下の Rules を参照) は、1 回のプレビューを人が確認するだけでは見落としやすい。Go の DB テストは `postgres.sql` を PostgreSQL へ直接流すため、`psqldef` だけが読めない DDL はこの検査でしか見つからない。続けて、収束を確かめた同じデータベースから `schema.json` を作り直し、コミットしたものと違えば失敗する。ローカルでも Docker なしで次のコマンドで実行する:
 
 ```bash
 mise run check-schema
