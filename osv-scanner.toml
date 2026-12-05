@@ -3,3 +3,11 @@
 # 各項目は reason と effectiveUntil を必ず持つ。OSV-Scanner はどちらも任意として扱うが、
 # effectiveUntil の無い抑止は永久に見直されないので、`mise run check-vulnerability-suppressions`
 # が両方を必須にして期限切れを拒否する。運用は SECURITY.md に書いてある。
+
+[[PackageOverrides]]
+name = "tar"
+version = "7.5.24"
+ecosystem = "npm"
+ignore = true
+effectiveUntil = 2027-01-05
+reason = "tools/bun.lock の tar は @typespec/compiler 1.18.0 (最新安定版) の ^7.5.22 要求で入り、修正版の 8.0.0 はその範囲外にある。compiler の中で tar を読むのは package-manger/npm-package-download.js だけで、それを呼ぶのは tsp install の install/install.js である。リポジトリのタスクは tsp compile しか呼ばないので、tar は実行されない。@typespec/compiler が tar 8 を許す版を出したら上げて、この抑止を消す。"
