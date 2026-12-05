@@ -16,7 +16,7 @@ bun = "1.4.5"
 "aqua:google/osv-scanner" = "2.7.1"
 # 変異テストは局所的に走らせる道具で、ゲートには入っていない。それでもバージョンを固定するのは、
 # 生成される変異の集合がバージョンで変わり、work item に残した一覧が再現できなくなるためである。
-"go:github.com/ambi/gamut/cmd/gamut" = "0.1.0"
+"go:github.com/ambi/gamut/cmd/gamut" = "0.2.0"
 # AGENTS.md のツール表が指定する CLI と、タスクが呼ぶ検索と GitHub の CLI。
 # 実行環境ごとに別の経路で入れると版と実装がずれるので、取得元、版、対応 OS をここで固定する。
 "aqua:BurntSushi/ripgrep" = "16.0.0"
