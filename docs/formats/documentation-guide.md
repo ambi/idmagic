@@ -118,7 +118,7 @@ docs/
       standards.md
       quality.md                # 割り当てを受けた品質要件
       application.md            # 設計領域ごとの設計。モジュールはアーキテクチャ設計の文書を持たない
-      data.md                   # 集約（Aggregate と値オブジェクト）、永続化
+      data.md                   # 集約（Aggregate と値オブジェクト）、永続化、テーブルの説明
       infrastructure.md
       security.md
       reliability.md
@@ -342,7 +342,7 @@ requirement は「要件」と訳し、文書の区分にも機能仕様の `REQ
 | `design/application/backend.md`、`frontend.md` | パッケージの分類、層構成、アダプターの命名、モジュール間の依存規則と公開範囲、イベント、起動時の組み立て。フロントエンドはルーティング、状態の置き場所、ビルドと配信 | 通すだけの層を構造の改善と呼ぶこと |
 | `design/application/api-guidelines.md` | 操作をまたいで同じでなければならない規則（命名、値の表現、メソッド、状態コード、エラー、ページング、冪等性、条件付き要求、長時間の操作、上限、互換性、非推奨）と、各規則が守っているもの | 個々の操作の形（TypeSpec が定める） |
 | `design/application/user-interface.md` | どの画面にも適用する情報の順序、操作、表示状態、エラーの文言、国際化、アクセシビリティの実装手段 | 画面ごとの文言と見た目、アクセシビリティの規範（`standards.md` が定める） |
-| `design/data/` | `database.md` に型の選択と制約の置き場所とテーブル一覧つきの ER 図、`schema-management.md` に拡張と縮小の段階による変更、`lifecycle.md` にデータが消えるまでの横断的な扱い | カラムと索引（スキーマファイルが定める） |
+| `design/data/` | `database.md` に型の選択と制約の置き場所とテーブル一覧つきの ER 図、`schema-management.md` に拡張と縮小の段階による変更、`lifecycle.md` にデータが消えるまでの横断的な扱い | カラムと索引（スキーマファイルが定める）、テーブルごとの説明（所有モジュールの `data.md` が書く） |
 | `design/infrastructure/` | `platform.md` にコンピューティング、ストレージ、環境差、構成管理、`network.md` に入口、出口、名前解決、TLS 終端、隔離 | 信頼境界（セキュリティ設計が定める） |
 | `design/security/` | `authorization.md` に主体、境界ごとの受け入れ、スコープ、テナント境界の規則とその検証手段、`threat-model.md` に信頼境界、資産、脅威と応える統制、`secrets.md` に鍵と証明書のライフサイクル | 操作とスコープの割り当て表（TypeSpec が定める）、是正を担う work item |
 | `design/reliability/`、`design/performance/` | 障害単位、冗長化、復旧の順序、過負荷時の振る舞いと再試行の層、利用規模の見積もり、スケーリングの単位と律速点 | 目標値（品質要件が定める）、上限値だけを集めた一覧 |

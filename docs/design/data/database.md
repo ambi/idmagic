@@ -677,6 +677,21 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 - バージョンによる検出を持つ管理 API は、ライフサイクルワークフローの `expected_revision` だけである。ほかの Aggregate の編集は後勝ちである。
 - IdP の Discovery は、保存を伴わない設定の入力支援である。取得処理は接続の書き手ではなく、管理者による通常の作成と編集だけが設定を保存する。
 
+## キーセット方式の一覧の索引
+
+[キーセット方式](../application/api-guidelines.md#ページング方式)でページングする一覧は、先頭のページと続きのページの両方のクエリの `WHERE` と `ORDER BY` に一致する索引を持つ。
+部分索引の条件は、クエリの述語と同じ式（`IS DISTINCT FROM` を含む）で書く。式が違うと、プランナーが部分索引を使えない。
+並びのキーがテナントの中で一意でなければ、一意なカラムを索引の末尾に置き、同じ値の行の順序を決める。
+
+| 索引 | 並び | 末尾で順序を決めるカラム |
+| --- | --- | --- |
+| `users_tenant_username_id_active_idx` | 削除されていない User のユーザー名 | `id` |
+| `applications_tenant_name_id_idx` | Application の名前。名前はテナントの中で一意ではない | `id` |
+| `oauth2_clients_tenant_client_id_idx` | `client_id`。管理画面が従来から使う並び | なし（`client_id` が一意） |
+| `audit_events_tenant_occurred_idx` | 発生時刻の降順 | `id`。同じ時刻のイベントを並べる |
+| `authentication_event_buckets_window_idx` | 集計の窓の開始時刻の降順 | `kind` と `key_hash`。件数は一意ではないので使わない |
+| `provisioning_tasks_connection_idx` | 接続ごとの作成時刻の降順 | `id` |
+
 ## テーブル種別の選択
 
 認証リクエスト、短命なコード、再送検知、流量制御、冪等要求の受付のように、期限付きで正本の業務状態から切り離せるデータを置くテーブルがある。
@@ -697,6 +712,7 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 | 長さに上限がない自由形式の文字列 | `TEXT` | 制約のない `varchar` | `TEXT` と同じ意味の型を二通りに書かない |
 | 長さに上限がある文字列 | `TEXT` + `CHECK (char_length(col) <= N)`。フォーマットが固定された識別子は `CHECK (... ~ regex)` を併せて置く | `varchar(N)` | 上限を型宣言へ分けず、他の `CHECK` と同じ書き方で並べる。`N` の決め方は[文字列長の上限](../application/api-guidelines.md#文字列長の上限)に従う |
 | IdMagic が採番する UUID バージョン 4 の ID | `UUID` | `TEXT` | Go 側は `string` で保持し、pgx に登録するテキスト用符号器が両者を変換する |
+| `kid`、`scim_id`、発行したトークンの `jti` など、IdMagic が生成する文字列の ID | `TEXT` + `CHECK (char_length(col) <= N AND octet_length(col) <= N)` を 1 つの制約として置く | `UUID` | 上限は外部の入力を拒否するためではなく、生成が壊れたことを検知するためのものであり、生成する値の長さより余裕を持たせる |
 | `entity_id` や `wtrealm` など、外部が値を決める ID | `TEXT`。索引の鍵の成分になる場合は `CHECK (char_length(col) <= N AND octet_length(col) <= M)` を 1 つの制約として置く | `UUID` | IdMagic が採番する値ではなく、UUID とも限らない。同じカラムに `CHECK` を 2 つ並べると psqldef の差分が収束しない |
 | 時刻 | `TIMESTAMPTZ`。マイクロ秒の精度を正とし、スキーマで丸めない | タイムゾーンのない `TIMESTAMP` | タイムゾーンの解釈を読み手に委ねない |
 | 有限の値集合 | `TEXT` + `CHECK (col IN (...))` | PostgreSQL の列挙型 | 値の追加に `ALTER TYPE` が必要で、[宣言的なスキーマ](schema-management.md#宣言的スキーマ)の差分取りと相性が悪い |

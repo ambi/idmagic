@@ -17,3 +17,21 @@
 | `CrossAppAccessIssuePolicy`、`CrossAppAccessRedeemPolicy` | ID-JAG の発行と受け入れの許可 | `Tenant` を `tenant_id` で参照する。クライアントは `client_id` で、接続は Authentication の `IdentityProviderConnection` を `provider_id` で参照する |
 
 `ClaimMappingPolicy` は `OAuth2Client` の内側の値であり、独立した Aggregate ではない。
+
+## テーブルの説明
+
+### `mcp_tool_catalogs`
+
+MCP のリソースサーバーから受け取った最新のツールカタログ（REQ-OAUTH2-086）。
+公開の候補にだけ使い、登録の更新時刻と独立して置き換える。
+
+- `fingerprint`：内容の比較に使う指紋。空文字はカラムを追加する前の行を表し、比べずに置き換える。
+- `previous_tools`、`previous_complete`：内容が変わる直前の一覧。
+- `changed_at`：最新の内容を初めて受信した時刻。
+- `previous_tools`、`previous_complete`、`changed_at` の三つは、揃って `NULL` か非 `NULL` になる。
+
+### `agent_guardrail_policies`
+
+Agent のガードレール（REQ-OAUTH2-077）。
+
+- `scope_key`：Agent の `id`。テナントのデフォルトは空文字である。

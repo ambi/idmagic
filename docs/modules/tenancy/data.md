@@ -64,3 +64,11 @@ Soft の値は各保存先を読んだ時点の測定であり、全保存先の
 
 `TenantUserAttributeSchema` と `TenantGroupAttributeSchema` は、IdManagement が管理と保存を担当する独立した Aggregate である。
 `Tenant` との関係は [IdManagement のデータ](../identity-management/data.md#テナントの属性スキーマ)が扱う。
+
+## テーブルの説明
+
+### `tenants`
+
+- `password_policy_override`：パスワードポリシーの上書き。規則ごとのカラムではなく一つの `JSONB` に置く。省略できる設定の集まりで、テナントと一緒に丸ごと読み書きし、単独で検索や集計をしないためである。
+- `password_policy_updated_at`：上書きを最後に変えた時刻。パスワードの有効期限を数え始める下限に使い、`max_age_days` を有効にしても既存のパスワードが一斉に期限切れにならないようにする。
+- `trusted_device_max_age_seconds`：`0` と `NULL` は、どちらも信頼済み端末の無効を表す。上限は 90 日である。

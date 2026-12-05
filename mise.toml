@@ -450,7 +450,7 @@ bun test $(fd -e ts -g '*.repository.ts' . --exclude node_modules | sed 's#^#./#
 '''
 
 [tasks.check-schema-tables]
-description = "Check the table descriptions in the database design against the schema"
+description = "Check the table descriptions in the database design against the schema, and reject SQL comments in it"
 depends = ["setup-tools"]
 dir = "tools"
 run = "bun run check/src/runner.ts schema-tables"

@@ -20,3 +20,9 @@
 | `ReceivedSecurityEvent` | 受信したストリーム、`jti`、検証の結果 | `SsfStream` を参照する |
 
 - **判断**：失効を一つの時刻に畳む理由は、[失効を Agent ごとの一つの時刻に集約する](decisions.md#失効を-agent-ごとの一つの時刻に集約する)。
+
+## テーブルの説明
+
+### `security_event_deliveries`
+
+- `audit_event`：監査の配送は送信時に署名するので、内容を `set_payload` ではなくこのカラムに持つ。

@@ -8,12 +8,7 @@ CREATE TABLE tenants (
     default_locale TEXT,
     endpoint_style TEXT NOT NULL DEFAULT 'path'
         CHECK (endpoint_style IN ('path', 'subdomain')),
-    -- Tenant password policy overrides. One JSONB column rather than a column per
-    -- rule: the set is a bag of optional settings read and written whole with the
-    -- tenant, never searched or aggregated on its own.
     password_policy_override JSONB,
-    -- When the override last changed. The lower bound for password expiry, so
-    -- enabling max_age_days does not expire every existing password at once.
     password_policy_updated_at TIMESTAMPTZ,
     max_delegation_depth INTEGER,
     trusted_device_max_age_seconds INTEGER,
@@ -23,7 +18,6 @@ CREATE TABLE tenants (
     CONSTRAINT tenants_realm_unique UNIQUE (realm),
     CONSTRAINT tenants_max_delegation_depth_positive
         CHECK (max_delegation_depth IS NULL OR max_delegation_depth >= 1),
-    -- 0 and NULL both mean "trusted devices are disabled"; the ceiling is 90 days.
     CONSTRAINT tenants_trusted_device_max_age_range
         CHECK (trusted_device_max_age_seconds IS NULL
             OR (trusted_device_max_age_seconds >= 0 AND trusted_device_max_age_seconds <= 7776000)),
@@ -174,8 +168,6 @@ CREATE TABLE users (
         lower(preferred_username || ' ' || coalesce(name, '') || ' ' ||
               coalesce(email, '') || ' ' || id::text || ' ' || roles::text)
     ) STORED,
-    -- 比較キーは Go の idmdomain.NameKey と EmailKey が作る。lower() はロケールで結果が変わり、
-    -- アプリケーションの判定と食い違うので、一意性と検索はこの列で行う。
     preferred_username_key TEXT NOT NULL,
     email_key TEXT,
     CONSTRAINT users_tenant_id_fkey
@@ -199,21 +191,14 @@ CREATE INDEX users_email_key_active_idx
     ON users (tenant_id, email_key)
     WHERE lifecycle->>'status' IS DISTINCT FROM 'deleted';
 
--- Backs ListAdminUsers keyset pagination (wi-159): tenant_id equality +
--- (preferred_username, id) range scan matching ListUsersByTenantPage/-PageAfter's
--- WHERE/ORDER BY exactly, including the IS DISTINCT FROM predicate so the
--- partial index qualifies for both queries.
 CREATE INDEX users_tenant_username_id_active_idx
     ON users (tenant_id, preferred_username, id)
     WHERE lifecycle->>'status' IS DISTINCT FROM 'deleted';
 
--- Backs exact status-filtered pagination counts (wi-347).
--- 状態が未設定の User は lifecycle に空文字の status を持つので、空文字も active として扱う。
 CREATE INDEX users_tenant_lifecycle_status_active_idx
     ON users (tenant_id, (coalesce(nullif(lifecycle->>'status', ''), 'active')))
     WHERE lifecycle->>'status' IS DISTINCT FROM 'deleted';
 
--- 保持期限の削除が引く完全削除の候補（ListUserPurgeCandidates）に限る。
 CREATE INDEX users_tenant_purge_candidates_idx
     ON users (tenant_id, id)
     WHERE lifecycle->>'status' = 'pending_deletion' OR lifecycle ? 'pending_purge';
@@ -222,8 +207,6 @@ CREATE INDEX users_search_text_trgm_idx
     ON users USING gin (search_text gin_trgm_ops)
     WHERE lifecycle->>'status' IS DISTINCT FROM 'deleted';
 
--- 属性スキーマで unique と定義した属性の、削除されていない User の値。User の保存と同じ
--- トランザクションで書き、主キーが同じテナントの同じ属性の値の重なりを拒否する。
 CREATE TABLE user_unique_attribute_values (
     tenant_id UUID NOT NULL,
     attribute_key TEXT NOT NULL,
@@ -286,8 +269,6 @@ CREATE TABLE webauthn_credentials (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at TIMESTAMPTZ,
-    -- credential_id は authenticator が決める。WebAuthn は credential ID を
-    -- 1023 バイト以下と定めるので base64url で 1364 文字になる。
     CONSTRAINT webauthn_credentials_credential_id_length
         CHECK (char_length(credential_id) <= 2048 AND octet_length(credential_id) <= 2048),
     CONSTRAINT webauthn_credentials_user_id_fkey
@@ -334,10 +315,6 @@ CREATE INDEX trusted_devices_active_user_idx
     ON trusted_devices (tenant_id, user_id, last_used_at DESC)
     WHERE revoked_at IS NULL;
 
--- Security notification preferences (wi-90). Only the categories the user turned
--- off are stored, so a category added later stays enabled for existing rows. An
--- absent row means "every category enabled"; the row is created on first change.
--- No tenant_id: users.id is globally unique and the row hangs off it.
 CREATE TABLE notification_preferences (
     user_id UUID PRIMARY KEY,
     disabled_categories TEXT[] NOT NULL DEFAULT '{}',
@@ -348,10 +325,6 @@ CREATE TABLE notification_preferences (
         CHECK (disabled_categories <@ ARRAY['new_device_sign_in', 'session_revoked'])
 );
 
--- Browsers this user has signed in from before (wi-90). The insert-or-touch is
--- what decides "new device", so it is both the judgement and the deduplication
--- for new_device_sign_in notifications. device_hash is SaltedHash(tenant salt,
--- User-Agent); neither the raw User-Agent nor the IP is stored.
 CREATE TABLE known_sign_in_devices (
     user_id UUID NOT NULL,
     device_hash TEXT NOT NULL,
@@ -363,8 +336,6 @@ CREATE TABLE known_sign_in_devices (
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- The retention sweep drops devices idle past the sign-in history window, so a
--- browser that fell out of the history is not still called "known".
 CREATE INDEX known_sign_in_devices_idle_idx
     ON known_sign_in_devices (last_seen_at);
 
@@ -385,8 +356,6 @@ CREATE TABLE signing_keys (
     retired_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ,
     archived_at TIMESTAMPTZ,
-    -- kid は IdMagic が生成する RFC 7638 の JWK thumbprint (base64url 43 文字)。
-    -- 外部入力に対する拒否ではなく、生成が壊れたことを検知するための上限。
     CONSTRAINT signing_keys_kid_length
         CHECK (char_length(kid) <= 64 AND octet_length(kid) <= 64),
     CONSTRAINT signing_keys_tenant_id_fkey
@@ -443,11 +412,6 @@ CREATE TABLE password_history (
 CREATE INDEX password_history_user_id_created_at_idx
     ON password_history (user_id, created_at DESC, id DESC);
 
--- パスワード再設定のアクショントークン。保存するのは生トークンではなく、その
--- SHA-256 を 16 進で表したダイジェストだけである。purpose を行に持たせるのは、
--- 用途の束縛をどの表を引いたかではなく保存された値で決めるためである。消費は
--- 行の削除ではなく used_at の設定なので、作用が失敗して巻き戻したとき
--- 「トークンは未使用のまま残る」を表現できる。
 CREATE TABLE password_reset_tokens (
     token_hash TEXT PRIMARY KEY,
     id UUID NOT NULL,
@@ -596,7 +560,6 @@ CREATE TABLE groups (
     membership_type TEXT NOT NULL DEFAULT 'manual' CHECK (membership_type IN ('manual','dynamic')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    -- Go の idmdomain.NameKey が作る比較キー。
     name_key TEXT NOT NULL,
     upstream_managed BOOLEAN NOT NULL DEFAULT FALSE,
     role_delegation JSONB,
@@ -656,8 +619,6 @@ CREATE TABLE tenant_group_attribute_schemas (
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
 
--- メールアドレス変更の確認トークン。password_reset_tokens と同じ規範に従う。
--- new_email は用途別ペイロードで、共通核は中身を解釈しない。
 CREATE TABLE email_change_tokens (
     token_hash TEXT PRIMARY KEY,
     id UUID NOT NULL,
@@ -685,9 +646,6 @@ CREATE TABLE audit_events (
     payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
--- (tenant_id, occurred_at DESC, id DESC) backs ListAdminAuditEvents keyset
--- pagination (wi-159): id is the tie-break for the rare case of
--- multiple events sharing the same occurred_at.
 CREATE INDEX audit_events_tenant_occurred_idx
     ON audit_events (tenant_id, occurred_at DESC, id DESC);
 CREATE INDEX audit_events_type_idx ON audit_events (type);
@@ -706,9 +664,6 @@ CREATE TABLE authentication_event_buckets (
     PRIMARY KEY (tenant_id, kind, key_hash, window_start)
 );
 
--- (tenant_id, window_start DESC, kind DESC, key_hash DESC) backs
--- ListAuthenticationEventBuckets keyset pagination (wi-159);
--- kind/key_hash is the tie-break (not count, which isn't unique).
 CREATE INDEX authentication_event_buckets_window_idx
     ON authentication_event_buckets (tenant_id, window_start DESC, kind DESC, key_hash DESC);
 
@@ -724,11 +679,6 @@ CREATE TABLE audit_event_search_attributes (
     attr_name TEXT NOT NULL,
     attr_value TEXT NOT NULL,
     occurred_at TIMESTAMPTZ NOT NULL,
-    -- attr_value is part of the key so one event can carry several values on one
-    -- axis. A delegation chain names every principal that took part in it, and a
-    -- filter matches when any of them matches; every other axis simply holds one
-    -- row. The sidecar is derived from audit_events.payload, so widening the key
-    -- does not touch the append-only record itself.
     PRIMARY KEY (event_id, attr_name, attr_value)
 );
 
@@ -740,8 +690,6 @@ CREATE TABLE agents (
     tenant_id UUID NOT NULL,
     name TEXT NOT NULL,
     description TEXT,
-    -- 区分は既定値を持たない。承認なしでトークンを発行してよいかを決めるため
-    -- (REQ-OAUTH2-050)、省略を既定値で補うとどちらへ倒しても誤る。登録時に必ず与える。
     kind TEXT NOT NULL,
     owner_user_id UUID NOT NULL,
     status TEXT NOT NULL DEFAULT 'active'
@@ -750,7 +698,6 @@ CREATE TABLE agents (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     disabled_at TIMESTAMPTZ,
     killed_at TIMESTAMPTZ,
-    -- Go の idmdomain.NameKey が作る比較キー。
     name_key TEXT NOT NULL,
     CONSTRAINT agents_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
@@ -806,16 +753,13 @@ CREATE TABLE mcp_resource_servers (
     CONSTRAINT mcp_resource_servers_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
 );
 
--- MCP リソースサーバーから受け取った最新のツールカタログ (REQ-OAUTH2-086)。公開の候補にだけ使い、登録の更新時刻と独立して置き換える。
 CREATE TABLE mcp_tool_catalogs (
     tenant_id UUID NOT NULL,
     resource_server_id UUID PRIMARY KEY,
     tools JSONB NOT NULL,
     complete BOOLEAN NOT NULL,
     received_at TIMESTAMPTZ NOT NULL,
-    -- 内容の比較に使う指紋。空は列の追加前の行で、比べずに置き換える。
     fingerprint TEXT NOT NULL DEFAULT '',
-    -- 内容の変わった直前の一覧と、最新の内容を初めて受信した時刻。三つは揃って NULL か非 NULL になる。
     previous_tools JSONB,
     previous_complete BOOLEAN,
     changed_at TIMESTAMPTZ,
@@ -826,7 +770,6 @@ CREATE TABLE mcp_tool_catalogs (
         FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE CASCADE
 );
 
--- Agent のガードレール (REQ-OAUTH2-077)。scope_key は Agent の id で、テナントのデフォルトは空文字列である。
 CREATE TABLE agent_guardrail_policies (
     tenant_id UUID NOT NULL,
     scope_key TEXT NOT NULL,
@@ -898,10 +841,6 @@ CREATE TABLE applications (
         UNIQUE (id, tenant_id, protocol_type)
 );
 
--- Backs ListAdminApplications keyset pagination (wi-159): tenant_id
--- equality + (name, id) range scan matching ListApplicationsByTenantPage/
--- -PageAfter's WHERE/ORDER BY. Application names aren't unique per tenant
--- (unlike users/groups/agents), so id is a load-bearing tie-break here.
 CREATE INDEX applications_tenant_name_id_idx ON applications (tenant_id, name, id);
 
 CREATE TABLE oauth2_clients (
@@ -949,10 +888,6 @@ CREATE TABLE oauth2_clients (
 CREATE INDEX oauth2_clients_application_id_idx
     ON oauth2_clients (application_id) WHERE application_id IS NOT NULL;
 
--- Backs ListAdminOAuth2Clients keyset pagination (wi-159): tenant_id
--- equality + client_id range scan matching ListClientsByTenantPage/
--- -PageAfter's WHERE/ORDER BY (the admin handler has always displayed
--- clients in client_id order, layered on top of FindAll's created_at order).
 CREATE INDEX oauth2_clients_tenant_client_id_idx
     ON oauth2_clients (tenant_id, client_id);
 
@@ -1069,8 +1004,6 @@ CREATE TABLE agent_credential_bindings (
 CREATE INDEX agent_credential_bindings_client_idx
     ON agent_credential_bindings (client_id);
 
--- 外部の発見器がカタログした未確認の観測 (wi-39443)。Agent の第二の正本ではなく、認可とトークンの発行は
--- この表を読まない。確認は confirmed_agent_id の有無で表し、Agent の削除と同じ確定で解除する。
 CREATE TABLE agent_observations (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
@@ -1103,12 +1036,10 @@ CREATE INDEX agent_observations_confirmed_agent_idx
 CREATE INDEX agent_observations_unconfirmed_observed_at_idx
     ON agent_observations (observed_at) WHERE confirmed_agent_id IS NULL;
 
--- Workload identity federation for agent runtimes (wi-54).
 CREATE TABLE workload_trust_bundles (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     name TEXT NOT NULL,
-    -- wi-77559: 検証の種別。既存の行は oidc とみなす。spiffe では発行者を省ける。
     profile TEXT NOT NULL DEFAULT 'oidc'
         CHECK (profile IN ('oidc', 'spiffe')),
     trust_domain TEXT NOT NULL,
@@ -1122,7 +1053,6 @@ CREATE TABLE workload_trust_bundles (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     jwks_cached_at TIMESTAMPTZ,
-    -- wi-41950: 現在の jwks_uri から最後に取得できた鍵の集合 (JWK の配列)。取得時刻は jwks_cached_at。
     jwks_cached JSONB,
     CONSTRAINT workload_trust_bundles_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
@@ -1266,9 +1196,6 @@ CREATE TABLE saml_service_providers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, entity_id),
-    -- entity_id は主キーの成分なので、契約の上限 (コードポイント) と、btree の索引行に
-    -- 収まることを保証する資源の上限 (バイト) の両方を課す。1 列に CHECK を 2 つ並べると
-    -- psqldef の差分が収束しないため、1 つの制約にまとめる。
     CONSTRAINT saml_service_providers_entity_id_length
         CHECK (char_length(entity_id) <= 2048 AND octet_length(entity_id) <= 2048),
     CONSTRAINT saml_service_providers_tenant_id_fkey
@@ -1296,7 +1223,6 @@ CREATE TABLE wsfed_relying_parties (
     token_type TEXT NOT NULL DEFAULT '',
     claim_policy JSONB NOT NULL,
     entra_profile JSONB,
-    -- Entra はどのテナントでも同じ wtrealm を送るので、Entra の連携はアプリで区別する。通常の RP では空文字である。
     entra_application_key TEXT NOT NULL GENERATED ALWAYS AS (
         CASE WHEN entra_profile IS NULL THEN '' ELSE COALESCE(application_id::text, '') END
     ) STORED,
@@ -1415,8 +1341,6 @@ CREATE TABLE scim_user_refs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, scim_id),
-    -- scim_id は IdMagic が採番する (RFC 7643 の id は service provider が割り当てる)。
-    -- 外部入力に対する拒否ではなく、採番が壊れたことを検知するための上限。
     CONSTRAINT scim_user_refs_scim_id_length
         CHECK (char_length(scim_id) <= 64 AND octet_length(scim_id) <= 64),
     CONSTRAINT scim_user_refs_tenant_id_fkey
@@ -1445,7 +1369,6 @@ CREATE TABLE directory_connectors (
     tenant_id UUID NOT NULL,
     display_name TEXT NOT NULL,
     status TEXT NOT NULL,
-    -- 未使用の登録トークンの SHA-256 の 16 進表記。登録と無効化で NULL にする。
     enrollment_token_hash TEXT,
     enrollment_expires_at TIMESTAMPTZ,
     public_key JSONB,
@@ -1486,10 +1409,8 @@ CREATE UNIQUE INDEX directory_connectors_enrollment_token_hash_key
 CREATE TABLE directory_user_correlations (
     tenant_id UUID NOT NULL,
     connector_id UUID NOT NULL,
-    -- objectGUID や entryUUID のような外部の不変 ID。正規化せずに比べる。
     external_id TEXT NOT NULL,
     user_id UUID NOT NULL,
-    -- 対応が最後に現れた取り込みの実行。完全な再同期の完了が、現れなかった対応を探すのに使う。
     last_seen_run_id UUID NOT NULL,
     PRIMARY KEY (tenant_id, connector_id, external_id),
     CONSTRAINT directory_user_correlations_external_id_length
@@ -1501,7 +1422,6 @@ CREATE TABLE directory_user_correlations (
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 認証用の短命な配送状態。平文とパスワードのハッシュを持たず、配信時に暗号文を消す。
 CREATE TABLE directory_password_challenges (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -1523,7 +1443,6 @@ CREATE TABLE directory_ingestion_runs (
     status TEXT NOT NULL,
     started_at TIMESTAMPTZ NOT NULL,
     completed_at TIMESTAMPTZ,
-    -- 記録したバッチの結果の和。バッチを記録するときに同じトランザクションで足す。
     batches INTEGER NOT NULL DEFAULT 0,
     items INTEGER NOT NULL DEFAULT 0,
     created INTEGER NOT NULL DEFAULT 0,
@@ -1546,12 +1465,9 @@ CREATE TABLE directory_ingestion_batches (
     tenant_id UUID NOT NULL,
     run_id UUID NOT NULL,
     batch_id TEXT NOT NULL,
-    -- 項目の SHA-256 の 16 進表記。同じ ID で項目の違う再送を拒否するのに使う。
     digest TEXT NOT NULL,
-    -- 項目ごとの外部の不変 ID、結果、エラーコードの配列。
     results JSONB NOT NULL,
     recorded_at TIMESTAMPTZ NOT NULL,
-    -- 記録した順に並べるための値。
     recorded_sequence BIGINT NOT NULL GENERATED ALWAYS AS IDENTITY,
     PRIMARY KEY (run_id, batch_id),
     CONSTRAINT directory_ingestion_batches_batch_id_length CHECK (char_length(batch_id) BETWEEN 1 AND 128),
@@ -1751,7 +1667,6 @@ CREATE TABLE token_vault_connections (
     user_id UUID NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('active', 'reauthorization_required')),
     granted_scopes JSONB NOT NULL,
-    -- 保存の版は同じ DEK で 2 項目を暗号化するので 1 列で足りる。トークンを消した行は NULL である。
     token_key_version INTEGER,
     access_token_ciphertext BYTEA,
     refresh_token_ciphertext BYTEA,
@@ -1766,7 +1681,6 @@ CREATE TABLE token_vault_connections (
     CONSTRAINT token_vault_connections_user_fkey
         FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT token_vault_connections_owner_key UNIQUE (tenant_id, connector_id, user_id),
-    -- 再認可を待つ行にトークンを残さない。
     CONSTRAINT token_vault_connections_tokens_check
         CHECK (status = 'active' AND access_token_ciphertext IS NOT NULL AND token_key_version IS NOT NULL
             OR status = 'reauthorization_required' AND access_token_ciphertext IS NULL
@@ -1802,9 +1716,6 @@ CREATE TABLE provisioning_connections (
     credential_id UUID NOT NULL,
     auth_method TEXT NOT NULL CHECK (auth_method IN ('bearer_token', 'oauth2_client_credentials')),
     credential_secret TEXT NOT NULL,
-    -- auth_method='oauth2_client_credentials' のトークン取得に要る設定。秘密ではない
-    -- (秘密は client_secret で、credential_secret として暗号化して入る)。
-    -- bearer_token の接続では空文字。
     credential_oauth2_token_url TEXT NOT NULL DEFAULT '',
     credential_oauth2_client_id TEXT NOT NULL DEFAULT '',
     credential_oauth2_scope TEXT NOT NULL DEFAULT '',
@@ -1834,13 +1745,8 @@ CREATE TABLE provisioning_connections (
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT provisioning_connections_quarantine_check
         CHECK ((health = 'quarantined' AND quarantined_at IS NOT NULL) OR (health <> 'quarantined' AND quarantined_at IS NULL)),
-    -- 連携先が返したエラー文。書き込み側が切り詰めるので、ここで落ちるのは
-    -- 切り詰めを通らない経路ができたときだけである。
     CONSTRAINT provisioning_connections_quarantine_reason_length
         CHECK (quarantine_reason IS NULL OR char_length(quarantine_reason) <= 500),
-    -- oauth2_client_credentials はトークン取得に token URL と client_id を要する。
-    -- 揃わない接続は active になれない —— 有効なまま置くと、動かない設定が
-    -- 「プロビジョニングタスクの失敗」としてしか現れず、原因が自分を名乗らないまま残る。
     CONSTRAINT provisioning_connections_oauth2_credential_check
         CHECK (auth_method <> 'oauth2_client_credentials' OR status <> 'active'
                OR (credential_oauth2_token_url <> '' AND credential_oauth2_client_id <> ''))
@@ -1854,7 +1760,6 @@ CREATE TABLE provisioning_remote_links (
     remote_id TEXT NOT NULL,
     external_id TEXT NOT NULL,
     etag TEXT,
-    -- active は下流のリソースを有効として反映したかを表す。照合が User の有効状態と比べる。
     active BOOLEAN NOT NULL DEFAULT true,
     last_synced_version BIGINT NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1884,11 +1789,8 @@ CREATE TABLE provisioning_tasks (
 );
 
 CREATE INDEX provisioning_tasks_unenqueued_idx ON provisioning_tasks (created_at, id) WHERE status = 'pending';
--- id DESC tie-break backs ListProvisioningTasks keyset pagination
--- (wi-159): created_at alone isn't unique enough for a stable cursor.
 CREATE INDEX provisioning_tasks_connection_idx ON provisioning_tasks (connection_id, created_at DESC, id DESC);
 
--- 猶予期間つき User 削除の予約。期限が来るまでプロビジョニングタスクを作らず、再割り当てで取り消せる。
 CREATE TABLE provisioning_scheduled_deprovisions (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
@@ -1906,13 +1808,11 @@ CREATE TABLE provisioning_scheduled_deprovisions (
         CHECK ((status = 'materialized' AND task_id IS NOT NULL) OR (status <> 'materialized' AND task_id IS NULL))
 );
 
--- 同じ接続と User に有効な予約を一つだけ置き、再度の削除通知が期限を延ばさないようにする。
 CREATE UNIQUE INDEX provisioning_scheduled_deprovisions_active_unique
     ON provisioning_scheduled_deprovisions (tenant_id, connection_id, user_id) WHERE status = 'scheduled';
 CREATE INDEX provisioning_scheduled_deprovisions_due_idx
     ON provisioning_scheduled_deprovisions (due_at) WHERE status = 'scheduled';
 
--- Full Resync の一回分。開始時に対象数を確定し、対象のプロビジョニングタスクがすべて終端になると完了する。
 CREATE TABLE provisioning_full_resyncs (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
@@ -1929,7 +1829,6 @@ CREATE TABLE provisioning_full_resyncs (
         CHECK ((status = 'completed' AND completed_at IS NOT NULL) OR (status <> 'completed' AND completed_at IS NULL))
 );
 
--- Full Resync が作ったプロビジョニングタスクの関連付け。一つのプロビジョニングタスクは高々一つの Full Resync に属する。
 CREATE TABLE provisioning_full_resync_tasks (
     task_id UUID PRIMARY KEY,
     full_resync_id UUID NOT NULL,
@@ -2063,8 +1962,6 @@ CREATE TABLE oauth2_access_token_denylist (
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, jti),
-    -- IdMagic が発行した token の jti なので、外部入力に対する拒否ではなく
-    -- 採番が壊れたことを検知するための上限。
     CONSTRAINT oauth2_access_token_denylist_jti_length
         CHECK (char_length(jti) <= 64 AND octet_length(jti) <= 64),
     CONSTRAINT oauth2_access_token_denylist_tenant_fkey
@@ -2125,8 +2022,6 @@ CREATE UNLOGGED TABLE saml_authnrequest_replays (
     expires_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, entity_id, request_id),
-    -- 複合鍵は成分ごとではなく索引行 1 件として制限されるので、合計を予算内に
-    -- 収める。16 + 2048 + 256 = 2320 バイト。
     CONSTRAINT saml_authnrequest_replays_entity_id_length
         CHECK (char_length(entity_id) <= 2048 AND octet_length(entity_id) <= 2048),
     CONSTRAINT saml_authnrequest_replays_request_id_length
@@ -2136,9 +2031,6 @@ CREATE UNLOGGED TABLE saml_authnrequest_replays (
 );
 CREATE INDEX saml_authnrequest_replays_expires_at_idx
     ON saml_authnrequest_replays (expires_at);
-
--- SharedSignals (wi-58): CAEP/SSF continuous access evaluation and
--- near-real-time agent revocation.
 
 CREATE TABLE agent_revocation_epochs (
     agent_id UUID PRIMARY KEY,
@@ -2229,7 +2121,6 @@ CREATE TABLE security_event_deliveries (
     last_error TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     delivered_at TIMESTAMPTZ,
-    -- 監査の配送は送信時に署名するので、set_payload ではなくここに内容を持つ。
     audit_event JSONB,
     CONSTRAINT security_event_deliveries_tenant_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,

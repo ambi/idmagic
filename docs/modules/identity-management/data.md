@@ -101,3 +101,29 @@ Agent を変える操作（管理者の更新、無効化と再有効化、停�
 User のスライスは `tenant_user_attribute_schemas`、Group のスライスは `tenant_group_attribute_schemas` の型、検証、保存と管理ユースケースを担当する。
 HTTP はそれらのユースケースを呼び、Tenancy の管理用の型や保存先の変換を経由しない。
 参照の照会とスキーマの保存を新しいトランザクションへまとめず、既存値の一意性の検査とテナント削除の cascade は保存先が担う。
+
+## テーブルの説明
+
+### `users`
+
+- `lifecycle`：状態を設定していない User は、空文字の `status` を持つ。
+- `users_tenant_lifecycle_status_active_idx`：状態で絞り込んだ件数の索引。空文字の `status` を `active` として扱う。
+- `users_tenant_purge_candidates_idx`：保持期限の削除が読む完全削除の候補（`pending_deletion` の User と、`pending_purge` を持つ User）に限る索引。
+
+### `email_change_tokens`
+
+メールアドレス変更の確認トークン。
+Authentication の `password_reset_tokens` と同じ規範に従う。
+
+- `new_email`：用途ごとのペイロード。トークンの共通の処理は中身を解釈しない。
+
+### `agents`
+
+- `kind`：デフォルト値を持たない。区分は承認なしでトークンを発行してよいかを決める（REQ-OAUTH2-050）ので、省略をデフォルト値で補うとどちらへ倒しても誤る。登録時に必ず与える。
+
+### `agent_observations`
+
+外部の発見器がカタログした未確認の観測。
+Agent の第二の正本ではなく、認可とトークンの発行はこの表を読まない。
+
+- `confirmed_agent_id`：値があれば確認済みを表す。Agent の削除と同じ確定で解除する。

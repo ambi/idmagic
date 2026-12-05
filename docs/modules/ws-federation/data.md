@@ -14,3 +14,9 @@ Entra の連携はどのテナントでも同じ `wtrealm` を使うので、所
 
 RP のトークンの型は、指定がなければ SAML 1.1 とする。
 Entra と AD FS の WS-Fed のデフォルトに合わせるためである。
+
+## テーブルの説明
+
+### `wsfed_relying_parties`
+
+- `entra_application_key`：生成カラム。Entra の連携では所有する `Application` の ID、通常の RP では空文字になる。Entra の連携を `wtrealm` ではなく Application で区別するための値である。

@@ -5,6 +5,7 @@ import {
   describedTables,
   misplacedTables,
   SHARED_INFRASTRUCTURE_OWNER,
+  sqlComments,
   tableOwners,
 } from './schema-tables.ts'
 
@@ -279,5 +280,50 @@ describe('compareTables', () => {
     expect(compareTables([], []).map((finding) => finding.message)).toEqual([
       'the schema declares no table',
     ])
+  })
+})
+
+describe('sqlComments', () => {
+  const lines = (sql: string) => sqlComments(sql).map((finding) => finding.message)
+
+  it('reports line and block comments by the line they start on', () => {
+    expect(
+      lines(
+        [
+          '-- テーブルの説明',
+          'CREATE TABLE t (',
+          '    id UUID PRIMARY KEY, -- 末尾の注記',
+          '    /* 複数行の',
+          '       注記 */ v TEXT',
+          ');',
+        ].join('\n'),
+      ),
+    ).toEqual(['line 1: SQL comment', 'line 3: SQL comment', 'line 4: SQL comment'])
+  })
+
+  it('accepts a schema without comments', () => {
+    expect(lines(SQL.replace(/ *--.*\n/, ''))).toEqual([])
+  })
+
+  it('ignores comment markers inside strings, quoted identifiers and dollar quotes', () => {
+    expect(
+      lines(
+        [
+          "CREATE TABLE t (v TEXT NOT NULL DEFAULT '--', w TEXT DEFAULT 'it''s -- /*');",
+          'CREATE TABLE "a--b" (id UUID);',
+          'CREATE FUNCTION f() RETURNS TRIGGER AS $$',
+          'BEGIN',
+          '    -- 関数のソースの一部',
+          '    RETURN NEW;',
+          'END;',
+          '$$ LANGUAGE plpgsql;',
+          'CREATE FUNCTION g() RETURNS TEXT AS $body$ SELECT $$--$$ $body$ LANGUAGE sql;',
+        ].join('\n'),
+      ),
+    ).toEqual([])
+  })
+
+  it('does not take a positional parameter for a dollar quote', () => {
+    expect(lines('SELECT $1 -- 注記\n')).toEqual(['line 1: SQL comment'])
   })
 })

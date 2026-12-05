@@ -226,3 +226,44 @@ export function tableOwners(
   }
   return { owners, diagnostics }
 }
+
+/**
+ * スキーマの文字列と識別子の外にある SQL コメント（`--` と `/* *\/`）を、始まる行で報告する。
+ * psqldef はコメントの文面で DDL の順序を変えたことがあるので、`postgres.sql` はコメントを持たない。
+ * 単一引用符の文字列、二重引用符の識別子、ドル引用符の文字列（関数本体を含む）の中は読み飛ばす。
+ */
+export function sqlComments(sql: string): Finding[] {
+  const findings: Finding[] = []
+  let line = 1
+  let index = 0
+  /** `from` から `terminator` の終わりまで進め、行番号を数える。閉じなければ末尾まで進める。 */
+  const skipTo = (terminator: string, from: number) => {
+    const end = sql.indexOf(terminator, from)
+    const stop = end === -1 ? sql.length : end + terminator.length
+    for (let at = index; at < stop; at++) if (sql[at] === '\n') line++
+    index = stop
+  }
+  while (index < sql.length) {
+    const char = sql[index]
+    const pair = sql.slice(index, index + 2)
+    if (pair === '--' || pair === '/*') {
+      findings.push({ message: `line ${line}: SQL comment` })
+      skipTo(pair === '--' ? '\n' : '*/', index + 2)
+      continue
+    }
+    if (char === "'" || char === '"') {
+      // `''` と `""` は閉じてすぐ開き直すのと同じなので、一つずつ閉じれば足りる。
+      skipTo(char, index + 1)
+      continue
+    }
+    const dollarTag =
+      char === '$' ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(index)) : null
+    if (dollarTag) {
+      skipTo(dollarTag[0], index + dollarTag[0].length)
+      continue
+    }
+    if (char === '\n') line++
+    index++
+  }
+  return findings
+}

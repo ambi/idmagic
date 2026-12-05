@@ -20,3 +20,29 @@
 
 - **判断**：`DirectoryUserCorrelation` は `ScimUserRef` とテーブルを共有しない。SCIM の対応は IdMagic が採番した ID を鍵とし、Directory の対応は Connector と外部の不変 ID の組を鍵とし、完全な再同期のために最後に現れた実行を持つ。共通するのは User を指すことだけである。
 モジュールのルートにはファサードと組み立てだけを置き、複数の取り込み元に実在する共通点が判明するまでは、共通の機構を作らない。
+
+## テーブルの説明
+
+### `directory_connectors`
+
+- `enrollment_token_hash`：未使用の登録トークンの SHA-256 の 16 進表記。登録と無効化で `NULL` にする。
+
+### `directory_user_correlations`
+
+- `external_id`：`objectGUID` や `entryUUID` のような外部の不変 ID。正規化せずに比べる。
+- `last_seen_run_id`：対応が最後に現れた取り込みの実行。完全な再同期の完了が、現れなかった対応を探すのに使う。
+
+### `directory_password_challenges`
+
+認証用の短命な配送状態。
+平文とパスワードのハッシュを持たず、配信時に暗号文を消す。
+
+### `directory_ingestion_runs`
+
+- `batches`、`items`：記録したバッチの結果の和。バッチを記録するときに同じトランザクションで足す。
+
+### `directory_ingestion_batches`
+
+- `digest`：項目の SHA-256 の 16 進表記。同じ ID で項目の違う再送を拒否するのに使う。
+- `results`：項目ごとの外部の不変 ID、結果、エラーコードの配列。
+- `recorded_sequence`：記録した順に並べるための値。
