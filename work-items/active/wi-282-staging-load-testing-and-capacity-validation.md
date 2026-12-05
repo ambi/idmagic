@@ -17,7 +17,7 @@ depends_on: []
 
 [キャパシティ設計](../../docs/design/performance/capacity.md)の値はすべて仮定値で、実測値はまだない。
 `/token` 250 rps、`/authorize` 100 rps、`/introspect` 1,000 rps という一レプリカ当たりの処理能力も仮定であり、管理 API による同期と SCIM の全件同期は「最初に実測する」と書かれている。
-回転の速い `UNLOGGED` のテーブルの書き込みの増幅、autovacuum の負荷、不要な行の増え方も、実際の負荷でしか測れない。
+回転の速い状態テーブルの WAL 量、コミットと行ロックの待ち時間、autovacuum の負荷、不要な行の増え方も、実際の負荷でしか測れない。
 
 負荷試験の土台として、`mise run test-k6-smoke` が OAuth2 の短い smoke を k6 で流している。
 この項目は、その上に主な経路のシナリオと測定の手順を足し、測った値をキャパシティ設計へ実測値として記録する。
@@ -30,7 +30,7 @@ depends_on: []
 - k6 のシナリオを、認可コードの交換までの経路、イントロスペクションの高い流量、デバイス認可、PAR、WebAuthn の登録と認証、ログインの失敗の連続（流量制限）、管理 API の同期、SCIM の全件同期へ広げる。
 - PostgreSQL の統計（`pg_stat_user_tables`、`pg_stat_statements`、`pg_stat_wal`）とアプリケーションの指標を、試験の結果と一緒に集める手順を用意する。
 - 測った値を、キャパシティ設計の仮定値と実測値の規則に従って記録する。仮定値と違う場合は、仮定値の根拠の節で扱う。
-- 結果から `UNLOGGED` と `LOGGED` の選択、`fillfactor`、テーブルごとの autovacuum の設定、短命な状態の掃除の間隔を見直す必要があれば、宣言的スキーマと設定を改める。
+- [wi-65236](wi-65236-preserve-short-lived-postgresql-state.md) が扱う短命な認証状態と判定記録は `LOGGED` で測る。カウンタに使うキーが分散する場合と同じキーに更新が集中する場合を含める。結果に応じて `fillfactor`、テーブルごとの autovacuum の設定、短命な状態の掃除の間隔を見直す。
 
 ## 対象外
 
