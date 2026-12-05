@@ -59,7 +59,7 @@ services:
       - delivery
 
   schema:
-    image: sqldef/psqldef:3.11.30
+    image: sqldef/psqldef:3.11.31
     environment:
       PGPASSWORD: ${CONFORMANCE_DB_PASSWORD}
     volumes:
