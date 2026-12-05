@@ -12,6 +12,7 @@ export const accountApplicationsDictionary = defineDictionary(
     granted: '{date} に許可',
     revoking: '取り消し中…',
     revoke: 'アクセスを取り消す',
+    revokeLabel: '「{name}」へのアクセスを取り消す',
   },
   {
     revokeNotice:
@@ -24,5 +25,6 @@ export const accountApplicationsDictionary = defineDictionary(
     granted: 'Granted {date}',
     revoking: 'Revoking…',
     revoke: 'Revoke access',
+    revokeLabel: 'Revoke access for “{name}”',
   },
 )

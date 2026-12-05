@@ -89,6 +89,20 @@ describe('AccountApplicationsPresentation', () => {
     expect(onRevoke).toHaveBeenCalledWith(consent)
   })
 
+  it('names each revoke button after its application so they can be told apart', async () => {
+    const onRevoke = mock()
+    const other: AccountConsent = { ...consent, client_id: 'client-2', client_name: 'Other App' }
+    await renderWithRouter(
+      <AccountApplicationsPresentation
+        {...baseProps}
+        consents={[consent, other]}
+        onRevoke={onRevoke}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '「Other App」へのアクセスを取り消す' }))
+    expect(onRevoke).toHaveBeenCalledWith(other)
+  })
+
   it('disables the revoke button while pending for that client', async () => {
     await renderWithRouter(<AccountApplicationsPresentation {...baseProps} pending="client-1" />)
     expect(screen.getByRole('button', { name: /取り消し中/ })).toBeDisabled()

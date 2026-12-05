@@ -156,6 +156,12 @@ export function AccountApplicationsPresentation({
                 variant="outline"
                 className="text-red-700 hover:bg-red-50"
                 disabled={pending === consent.client_id}
+                // 行ごとのボタンは表示文言が同じなので、アプリ名を名前に含めて区別できるようにする。
+                aria-label={
+                  pending === consent.client_id
+                    ? undefined
+                    : t.revokeLabel.replace('{name}', consent.client_name)
+                }
                 onClick={() => onRevoke(consent)}
               >
                 <IconTrash size={16} aria-hidden="true" />
