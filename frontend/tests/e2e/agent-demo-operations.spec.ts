@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -183,5 +184,7 @@ test('administrator enables writing and deletion independently in the agent demo
   } finally {
     await view.close?.()
     demo.kill()
+    await demo.exited
+    rmSync(binary, { force: true })
   }
 }, 240_000)

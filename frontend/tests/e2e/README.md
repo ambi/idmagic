@@ -67,6 +67,11 @@ Chrome を入れれば、この欠陥を避けられる。
 
 `openWebView` が返す WebView は期限付きである。期限は待ちを短くするためではなく、返らない呼び出しがテストの持ち時間を丸ごと使って原因を名乗らずに落ちるのを防ぐためにある。
 
+Chrome バックエンドは Chrome を起動するたびに `$TMPDIR` へプロファイル（`.<乱数>-<連番>.bun-chrome`）を作り、Bun はそれを消さない。
+`chrome-profiles.ts` が、生きているどのプロセスの引数にも現れないプロファイルを実行の開始時と終了時に消す。
+同時に走る別の実行の Chrome は自分のプロファイルを引数に持つので、その分は残る。
+ビルドした Go の実行ファイルも終了時に消し、ログだけを残す。
+
 失敗を追うときは、`WebViewCallExpired` の本文が挙げる Go と Vite のログ（`$TMPDIR/idmagic-e2e-api-<pid>.log`、`idmagic-e2e-vite-<pid>.log`）とページ側 `console` の最後の 30 行を読む。
 
 ## 構成

@@ -8,9 +8,16 @@
 // 分けるのをやめると、spec 間の状態が独立しているという暗黙の保証も無くなる。各 spec は自分が
 // 操作する対象を自分で用意し、共有フィクスチャ (`demo`) を書き換えないこと。
 import { afterAll, beforeAll } from 'bun:test'
-import { detectWebViewSupport, startE2EEnvironment, stopE2EEnvironment } from './fixtures'
+import {
+  detectWebViewSupport,
+  removeLeftoverChromeProfiles,
+  startE2EEnvironment,
+  stopE2EEnvironment,
+} from './fixtures'
 
 beforeAll(async () => {
+  // タイムアウトで打ち切られた実行は afterAll を通らず、Chrome のプロファイルを残す。
+  removeLeftoverChromeProfiles()
   // WebView の能力判定はスタックの起動より先に終える。並べると、スタックの起動が Go のビルドを
   // spawnSync で待つ間はイベントループが止まり、判定の期限だけが進む。ビルドが 5 秒を超えた回は
   // Chrome が応答済みでも「応答なし」と判定され、黙って別のバックエンドで走っていた。

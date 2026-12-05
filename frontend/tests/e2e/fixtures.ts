@@ -1,11 +1,17 @@
 import { createHash, createHmac } from 'node:crypto'
-import { closeSync, openSync } from 'node:fs'
+import { closeSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, type Server, type Socket } from 'node:net'
 import { spawn, spawnSync, type Subprocess } from 'bun'
 import { WebViewCallExpired, withCallDeadlines } from './webview-deadline'
+import {
+  liveProcesses,
+  ownChromeProfiles,
+  ownsChromeProcess,
+  removeStaleChromeProfiles,
+} from './chrome-profiles'
 import { createWebViewProcessLease } from './webview-process-lease'
 import { POLL_INTERVAL_MS } from './polling'
 
@@ -354,6 +360,7 @@ export async function openWebView(options: {
       if (pageLog.length > PAGE_LOG_LIMIT) pageLog.shift()
     },
   })
+  if (usesChrome) rememberOwnChromeProfiles()
   const bounded = withCallDeadlines(view, CALL_BUDGETS, () => diagnosticContext(pageLog))
   return usesChrome ? chromeProcessLease.hold(bounded) : bounded
 }
@@ -443,6 +450,41 @@ export async function startE2EEnvironment(): Promise<void> {
   await waitForUp(uiOrigin)
 }
 
+// releaseChromeProfiles は Chrome を閉じ、その終了を待ってからプロファイルを消す。生きている
+// Chrome のプロファイルは引数に名前が出るので消されない。待っても終わらなければ、次の実行の
+// 開始時に回収される。
+async function releaseChromeProfiles(): Promise<void> {
+  rememberOwnChromeProfiles()
+  Bun.WebView.closeAll()
+  const deadline = Date.now() + CHROME_EXIT_BUDGET_MS
+  while (Date.now() < deadline) {
+    const processes = liveProcesses()
+    if (processes === undefined || !ownsChromeProcess(processes)) break
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  for (const path of ownProfiles) rmSync(path, { recursive: true, force: true })
+  ownProfiles.clear()
+  removeStaleChromeProfiles(tmpdir())
+}
+
+// ownProfiles はこの実行の Chrome が使ったプロファイル。Chrome はテストの間に起動し直される
+// ことがあり、終わった直後のプロファイルは猶予の内にあって removeStaleChromeProfiles では
+// 消えない。view を開くたびに記録し、終了時に猶予を置かずに消す。
+const ownProfiles = new Set<string>()
+
+function rememberOwnChromeProfiles(): void {
+  const processes = liveProcesses()
+  if (processes === undefined) return
+  for (const path of ownChromeProfiles(processes)) ownProfiles.add(path)
+}
+
+const CHROME_EXIT_BUDGET_MS = 5_000
+
+// removeLeftoverChromeProfiles は、後始末が走らずに終わった前の実行のプロファイルを回収する。
+export function removeLeftoverChromeProfiles(): void {
+  removeStaleChromeProfiles(tmpdir())
+}
+
 export async function stopE2EEnvironment(): Promise<void> {
   const servers = [goServer, viteServer].filter(
     (server): server is Subprocess => server !== undefined,
@@ -461,7 +503,11 @@ export async function stopE2EEnvironment(): Promise<void> {
   entraRealmStub = undefined
   entraRealmAnswers.clear()
   // ログのファイルは消さない。失敗した実行の記録は、実行が終わった後に読むものである。
+  // ビルドした実行ファイル (60 MB 前後) は記録ではないので消す。
   for (const fd of [apiLogFd, uiLogFd]) if (fd !== undefined) closeSync(fd)
+  if (goBinary !== undefined) rmSync(goBinary, { force: true })
+  goBinary = undefined
+  await releaseChromeProfiles()
   apiLogFd = undefined
   uiLogFd = undefined
   goServer = undefined
