@@ -103,6 +103,37 @@ Entra 以外にも定型設定が要る RP が増えた場合に、定型設定�
 | --- | --- |
 | REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
 
+## Entra のドメインフェデレーションを SAML 2.0 で構成させない
+
+### 背景
+
+Entra のドメインフェデレーションは、`preferredAuthenticationProtocol` に `wsFed` と `saml` を受け付ける。
+Microsoft の [SAML 2.0 IdP の文書](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-saml-idp)によれば、SAML 2.0 の構成で使えるのは Web のクライアントと、ECP の拡張を置いた基本認証のメールクライアントだけである。
+Exchange Online の基本認証は廃止済みで、WS-Trust の能動的な要求は SAML 2.0 の構成では使われない。
+同じ文書は、Assertion の署名に `rsa-sha1` と `sha1` だけを求める。
+
+### 決定
+
+Entra のドメインフェデレーションは、WS-Federation と WS-Trust だけで構成する。
+管理画面の Microsoft 365 の連携の節は、SAML 2.0 を提供しない理由を一文で示す。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採らない理由 |
+| --- | --- | --- | --- |
+| アプリごとに WS-Federation と SAML 2.0 を選ばせる | PingFederate や Shibboleth と同じ構成の手順を使える | 使えるクライアントが WS-Federation と WS-Trust の部分集合になる。Entra のためだけに SHA-1 の署名を発行する | 選んでも得るものがなく、弱い構成を選ぶ余地だけが増える。両方を実装する Okta も WS-Federation だけを提供する |
+
+### 結果と再検討の条件
+
+管理者がプロトコルを選ぶ必要はなく、`XmlFederationSigning` の鍵の署名の方式を Entra のために弱めない。
+Microsoft が SAML 2.0 の構成で SHA-256 の署名と、ブラウザー以外のクライアントへの対応を文書で示した場合に再検討する。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
+
 ## フェデレーションメタデータの公開とクレームの対応付けの担当を分ける
 
 ### 背景

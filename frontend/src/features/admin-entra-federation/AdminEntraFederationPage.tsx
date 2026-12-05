@@ -78,6 +78,7 @@ export function Microsoft365Federation({
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-slate-950">{t.microsoft365Heading}</h2>
           <p className="text-xs text-slate-600">{t.microsoft365Description}</p>
+          <p className="text-xs text-slate-500">{t.protocolReasonNotice}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => void refresh()}>

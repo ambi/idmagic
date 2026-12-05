@@ -11,6 +11,8 @@ export const adminEntraFederationDictionary = defineDictionary(
     microsoft365Heading: 'Microsoft 365 の連携',
     microsoft365Description:
       'この Entra のテナントで、Microsoft 365 のサインインに IdMagic を使うドメインです。割り当てとサインインポリシーは、すべてのドメインに適用されます。',
+    protocolReasonNotice:
+      'Entra とは WS-Federation と WS-Trust で連携します。Entra の SAML 2.0 の連携は、使えるクライアントがブラウザーなどに限られ、SHA-1 の署名を求めるため提供しません。',
     addDomainFederation: 'ドメインを追加',
     refresh: '再読み込み',
     refreshFailedError: '連携の状態を読み込めませんでした。',
@@ -200,6 +202,8 @@ export const adminEntraFederationDictionary = defineDictionary(
     microsoft365Heading: 'Microsoft 365 integration',
     microsoft365Description:
       'Domains of this Entra tenant that sign in to Microsoft 365 with IdMagic. The assignments and sign-in policy apply to all of them.',
+    protocolReasonNotice:
+      'IdMagic federates with Entra over WS-Federation and WS-Trust. SAML 2.0 federation is not offered because Entra limits it mostly to browser clients and requires SHA-1 signatures.',
     addDomainFederation: 'Add domain',
     refresh: 'Reload',
     refreshFailedError: 'Could not load the integration status.',

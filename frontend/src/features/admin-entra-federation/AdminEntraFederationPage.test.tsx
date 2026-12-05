@@ -38,6 +38,21 @@ describe('Microsoft365Federation', () => {
     ).toBeInTheDocument()
   })
 
+  it('explains why Entra federates over WS-Federation instead of SAML 2.0', async () => {
+    const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
+    const { unmount } = renderEn(
+      <Microsoft365Federation applicationID={APP} federation={federation} />,
+    )
+    expect(screen.getByText(t.protocolReasonNotice)).toBeInTheDocument()
+    unmount()
+    await renderWithRouter(<Microsoft365Federation applicationID={APP} federation={federation} />, {
+      locale: 'ja',
+    })
+    expect(
+      screen.getByText(adminEntraFederationDictionary.ja.protocolReasonNotice),
+    ).toBeInTheDocument()
+  })
+
   //spec:covers REQ-WSFEDERATION-001: アプリの連携の節がドメインごとの確認の状態を示し、照合のないドメインを反映済みとして示さず、アプリの下のドメインの詳細へ案内すること。
   it('shows the Entra tenant and each domain with its verification status', () => {
     renderEn(
