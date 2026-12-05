@@ -1227,17 +1227,19 @@ export async function publishDocumentViewerModel(view: Bun.WebView): Promise<voi
   await waitForPage(view, 'admin-authorization-model')
 }
 
-// registerMicrosoft365InPage は、ページの中で評価して Microsoft 365 のアプリを登録し、その ID を返す式を
+// registerMicrosoft365InPage は、ページの中で評価して Microsoft Entra ID のアプリを登録し、その ID を返す式を
 // 作る。`api` と `account` を宣言した非同期の関数の中に埋め込む。Entra の連携はアプリが所有するので、
-// ドメインを構成する spec はまずアプリを登録する。最初の割り当てには管理者自身を選ぶ。
+// ドメインを構成する spec はまずアプリを登録する。登録は割り当てを求めないので、続けて管理者自身を割り当てる。
 export function registerMicrosoft365InPage(entraTenantID: string): string {
-  return `(await api.registerMicrosoft365Application(account.csrf_token, ${JSON.stringify(entraTenantID)}, [
-    { subject_type: 'user', subject_id: account.id },
-  ])).application_id`
+  return `await (async () => {
+    const id = (await api.registerMicrosoft365Application(account.csrf_token, ${JSON.stringify(entraTenantID)})).application_id
+    await api.assignApplication(account.csrf_token, id, { subject_type: 'user', subject_id: account.id })
+    return id
+  })()`
 }
 
 // removeEntraFederationInPage は、ページの中で評価する後始末の文である。`api` と `account` を宣言した
-// 非同期の関数の中に埋め込む。Microsoft 365 のアプリごとに、構成したドメインへ Managed への切り戻しの
+// 非同期の関数の中に埋め込む。Microsoft Entra ID のアプリごとに、構成したドメインへ Managed への切り戻しの
 // 観測を取り込んでから解除し、ドメインがなくなったアプリを削除する。レルム探索のスタブは答えのないドメインに
 // Unknown を返すので、解除はこの観測で判定される。スタブへ答えを与えた spec は、後始末の前に
 // answerEntraRealm で戻す。

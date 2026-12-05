@@ -5,7 +5,7 @@ import type { EntraFederationDomains } from '../../api'
 import type { AdminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL } from './AdminApplicationsShared'
 
-// Microsoft365DeletionBlocked は、連携したドメインが残る Microsoft 365 のアプリを削除できない理由と、
+// Microsoft365DeletionBlocked は、連携したドメインが残る Microsoft Entra ID のアプリを削除できない理由と、
 // 先に行う解除と、一時的に止めるための無効化を案内する（REQ-APPLICATION-019）。
 export function Microsoft365DeletionBlocked({
   applicationID,

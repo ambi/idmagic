@@ -261,6 +261,45 @@ func TestMicrosoft365ApplicationLifecycle(t *testing.T) {
 	s.register(entraTenantID, "user:"+assignedID)
 }
 
+// 登録の時点ではドメインがなく誰のサインインも変わらないので、割り当ての省略と空の配列のどちらでも
+// アプリと連携を作り、割り当ては作らない。割り当てのないアプリはどの利用者も通さない。
+//
+//spec:covers REQ-APPLICATION-019: 割り当てを省略した登録と空の配列の登録が、それぞれ割り当てのないアプリとドメインのない連携を 201 で作り、割り当てのないアプリの関門がどの利用者も拒否すること。
+func TestMicrosoft365ApplicationRegistersWithoutAssignments(t *testing.T) {
+	const (
+		adminID = "00000000-0000-4000-8000-000000080171"
+		userID  = "00000000-0000-4000-8000-000000080172"
+		omitted = "8017a000-0000-4000-8000-000000080171"
+		empty   = "8017b000-0000-4000-8000-000000080172"
+	)
+	s := newMicrosoft365Server(t, adminID, microsoft365User{id: userID, username: "m365-unassigned"})
+	ctx := t.Context()
+	tenantID := tenancydomain.DefaultTenantID
+	gate := s.apps.Gate(s.identity.GroupRepo, s.policies.ApplicationRepo, s.policies.DefaultRepo)
+	for _, tc := range []struct{ entraTenantID, body string }{
+		{omitted, `{"entra_tenant_id":"` + omitted + `"}`},
+		{empty, microsoft365Registration(empty)},
+	} {
+		var result struct {
+			ApplicationID string `json:"application_id"`
+		}
+		body := s.admin(http.MethodPost, "/applications/microsoft-365", tc.body, http.StatusCreated)
+		if err := json.Unmarshal(body, &result); err != nil || result.ApplicationID == "" {
+			t.Fatalf("registration of %s = %s (%v)", tc.entraTenantID, body, err)
+		}
+		if rp, err := s.ws.RPRepo.FindEntra(ctx, tenantID, result.ApplicationID); err != nil || rp == nil || rp.EntraProfile == nil || rp.EntraProfile.EntraTenantID != tc.entraTenantID {
+			t.Fatalf("federation of %s = %+v (%v), want created", tc.entraTenantID, rp, err)
+		}
+		if assignments, err := s.apps.AssignmentRepo.ListByApplication(ctx, tenantID, result.ApplicationID); err != nil || len(assignments) != 0 {
+			t.Fatalf("assignments of %s = %v (%v), want none", tc.entraTenantID, assignments, err)
+		}
+		decision, err := gate.EvaluateAccessToApplication(ctx, tenantID, result.ApplicationID, userID, nil, "192.0.2.1")
+		if err != nil || decision.Allowed {
+			t.Fatalf("access to the unassigned application %s: decision=%+v err=%v, want denied", tc.entraTenantID, decision, err)
+		}
+	}
+}
+
 // 二つの Entra のテナントにアプリを一つずつ作ると、どちらも同じ realm で要求されるが、それぞれのアプリの
 // エンドポイントからのサインインには、そのアプリの割り当てだけが適用される。
 //

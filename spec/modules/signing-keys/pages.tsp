@@ -19,7 +19,7 @@ model XmlFederationKeyPages {
     @transition(#{...update, event: "次の鍵を準備", result: "準備した鍵と信頼先を再取得する", toState: "prepared"}, XmlFederationKeyPages.keys) @uses(IdMagic.SigningKeys.Operations.RotateTenantSigningKey) prepare: unknown;
     @transition(#{...update, event: "切り替えを確認", from: "prepared", condition: "全信頼先の更新確認があり再取得した内容が一致", result: "準備した鍵を署名に使い、表示を再取得する"}, XmlFederationKeyPages.keys) @uses(IdMagic.SigningKeys.Operations.RotateTenantSigningKey) activate: unknown;
     @transition(#{...update, event: "準備の取消を確認", from: "prepared", result: "準備した鍵を無効にして再取得する"}, XmlFederationKeyPages.keys) @uses(IdMagic.SigningKeys.Operations.DisableTenantKey) cancel: unknown;
-    @transition(#{event: "Microsoft 365 のアプリ", data: "アプリ"}, AdminApplicationPages.detail) entra: unknown;
+    @transition(#{event: "Microsoft Entra ID のアプリ", data: "アプリ"}, AdminApplicationPages.detail) entra: unknown;
     @transition(#{event: "信頼先のドメインを開く", data: "ドメイン"}, EntraFederationPages.detail) domain: unknown;
     @transition(#{event: "署名鍵へ戻る"}, SigningKeyPages.keys) back: unknown;
   }, { ...FormStates; prepared: "次の鍵と各信頼先の更新確認を表示する。"; }>;

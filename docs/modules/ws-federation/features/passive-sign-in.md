@@ -32,7 +32,7 @@
 - `wsignin1.0` にトークンを発行するとき、WsFederation は、RP に設定したトークンの型（SAML 1.1 または SAML 2.0。設定がない RP では SAML 1.1）の Assertion を返し、応答に `Cache-Control: no-store` を付ける。
 - Entra の定型設定を持つ RP にトークンを発行するとき、WsFederation は、Assertion の発行者を、利用者の UPN のドメインに最も長く一致する構成済みのドメインの IssuerUri にする。
 - Entra の定型設定を持たない RP にトークンを発行するとき、WsFederation は、Assertion の発行者をテナントの発行者にする。
-- 利用者が Microsoft 365 の Application のエンドポイントで `wtrealm` を `urn:federation:MicrosoftOnline` とする要求を送ったとき、WsFederation は、そのアプリの Entra の連携でトークンを発行し、そのアプリの割り当てとサインインポリシーで判定する。
+- 利用者が Microsoft Entra ID の Application のエンドポイントで `wtrealm` を `urn:federation:MicrosoftOnline` とする要求を送ったとき、WsFederation は、そのアプリの Entra の連携でトークンを発行し、そのアプリの割り当てとサインインポリシーで判定する。
 - ログインセッションが記憶済みの端末を除く第二要素で認証している間、Entra の定型設定を持つ RP にトークンを発行するとき、WsFederation は、Assertion の認証方式を `http://schemas.microsoft.com/claims/multipleauthn` にする。
 - ログインセッションがないか、認証が完了していないか、User が `Active` でない間、`wsignin1.0` を受けたとき、WsFederation は、トークンを発行せず、元の要求を `return_to` に持つログイン画面へ 303 でリダイレクトする。
 - `wfresh` の分数（30 秒未満は 30 秒とする）より前に認証したログインセッションの間、`wsignin1.0` を受けたとき、WsFederation は、トークンを発行せず、元の要求を `return_to` に持つログイン画面へ 303 でリダイレクトする。
@@ -50,7 +50,7 @@
 
 - `wtrealm` がないか、テナントに登録した RP の `wtrealm` でない `wsignin1.0` を受けた場合、WsFederation は、400 で拒否し、`WsFedSignInRejected` を発行し、トークンを発行しない。
 - 共通のエンドポイントで `wtrealm` を `urn:federation:MicrosoftOnline` とする `wsignin1.0` を受けた場合、WsFederation は、登録した RP の `wtrealm` でない要求と同じく拒否する。
-- Microsoft 365 の Application のエンドポイントで、アプリが存在しないか Microsoft 365 の Application でないか、`wtrealm` が `urn:federation:MicrosoftOnline` でない `wsignin1.0` を受けた場合、WsFederation は、400 で拒否し、`WsFedSignInRejected` を発行し、トークンを発行しない。
+- Microsoft Entra ID の Application のエンドポイントで、アプリが存在しないか Microsoft Entra ID の Application でないか、`wtrealm` が `urn:federation:MicrosoftOnline` でない `wsignin1.0` を受けた場合、WsFederation は、400 で拒否し、`WsFedSignInRejected` を発行し、トークンを発行しない。
 - RP に登録した返信先と完全には一致しない `wreply` を受けたか、返信先を一つも登録していない RP の場合、WsFederation は、400 で拒否し、`WsFedSignInRejected` を発行し、トークンを発行しない。
 - RP が属する Application に利用者が割り当てられていないか、Application のサインインポリシーを満たさない場合、WsFederation は、403 で拒否し、`WsFedSignInRejected` を発行し、トークンを発行しない。
 - `wsignin1.0`、`wsignout1.0`、`wsignoutcleanup1.0` のどれでもない `wa` を受けた場合、WsFederation は、400 で拒否する。

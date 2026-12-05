@@ -91,7 +91,7 @@ export function AdminApplicationsPage({
       await action()
       setNotice(success)
     } catch (cause) {
-      // 連携したドメインが残る Microsoft 365 のアプリは、詳細の画面で解除の入口とともに案内する。
+      // 連携したドメインが残る Microsoft Entra ID のアプリは、詳細の画面で解除の入口とともに案内する。
       setError(
         cause instanceof AuthenticationAPIError && cause.code === 'entra_relying_party'
           ? t.microsoft365DeletionBlocked

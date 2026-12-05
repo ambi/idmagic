@@ -40,8 +40,8 @@ RSTR は SOAP 1.2 で署名した SAML Assertion を返す。
 - RST が SAML 1.1 または SAML 2.0 のトークンの型を指定したとき、WsFederation は、その型の Assertion を返す。
 - RST がトークンの型を指定しないとき、WsFederation は、RP に設定した型（設定がない RP では SAML 1.1）の Assertion を返す。
 - RST にトークンを発行するとき、WsFederation は、パッシブサインイン（REQ-WSFEDERATION-002）と同じ規則で Assertion の発行者を決める。
-- クライアントが Microsoft 365 の Application の WS-Trust のエンドポイントへ `AppliesTo` を `urn:federation:MicrosoftOnline` とする RST を送ったとき、WsFederation は、そのアプリの Entra の連携と関門で判定し、共通のエンドポイントでは同じ `AppliesTo` を未登録の RP として扱う。
-- クライアントが Microsoft 365 の Application の MEX のエンドポイントを要求したとき、WsFederation は、そのアプリの WS-Trust のエンドポイントを示す文書を返す。
+- クライアントが Microsoft Entra ID の Application の WS-Trust のエンドポイントへ `AppliesTo` を `urn:federation:MicrosoftOnline` とする RST を送ったとき、WsFederation は、そのアプリの Entra の連携と関門で判定し、共通のエンドポイントでは同じ `AppliesTo` を未登録の RP として扱う。
+- クライアントが Microsoft Entra ID の Application の MEX のエンドポイントを要求したとき、WsFederation は、そのアプリの WS-Trust のエンドポイントを示す文書を返す。
 - SAML 1.1 と SAML 2.0 以外のトークンの型を指定された場合、WsFederation は、400 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。
 - Assertion の有効期間（5 分）の間に同じ `MessageID` の RST を再び受けた場合、WsFederation は、400 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。
 - UsernameToken のパスワードを照合するとき、WsFederation は、ログインの API と同じアカウント単位と IP 単位の試行の制限、失敗の数え方と集約、`AuthenticationFailed` と `LoginThrottled` の発行（[サインイン](../../authentication/features/sign-in.md)の REQ-AUTHENTICATION-007 と REQ-AUTHENTICATION-009）を使う。

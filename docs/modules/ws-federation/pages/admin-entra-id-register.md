@@ -1,16 +1,16 @@
-# Microsoft 365 を登録
+# Microsoft Entra ID を登録
 
-この文書は、Microsoft 365 を登録の操作と状態を示す。
+この文書は、Microsoft Entra ID を登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WsFederation](../README.md) / [ページ一覧](README.md) / Microsoft 365 を登録
+[WsFederation](../README.md) / [ページ一覧](README.md) / Microsoft Entra ID を登録
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 
-`admin-microsoft-365-register`　`/admin/applications/microsoft-365/new`
+`admin-entra-id-register`　`/admin/applications/entra-id/new`
 
-Entra のテナントに対応する Microsoft 365 のアプリを登録する
+Entra のテナントに対応する Microsoft Entra ID のアプリを登録する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ Entra のテナントに対応する Microsoft 365 のアプリを登録する
 | 利用者 | テナント管理者 |
 | 入口 | アプリケーションの作成 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | Entra のテナント ID、最初の割り当てと適用されるサインインポリシー |
+| 表示内容 | Entra のテナント ID、Microsoft 365 などへのサインインに使うことの説明 |
 
 利用手順は[WsFederation のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ Entra のテナントに対応する Microsoft 365 のアプリを登録する
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| register | ready | 割り当てを確認して登録 | 登録が成功 | IdMagic.Application.Operations.RegisterMicrosoft365Application | 登録したアプリの詳細へ進む | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
+| register | ready | 登録 | 登録が成功 | IdMagic.Application.Operations.RegisterMicrosoft365Application | 登録したアプリの詳細へ進む | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを作成](../../application/pages/admin-application-create.md) / ready | なし |
 
 ## 表示状態

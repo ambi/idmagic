@@ -25,8 +25,8 @@ func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 		EntraTenantID string              `json:"entra_tenant_id"`
 		Assignments   []assignmentRequest `json:"assignments"`
 	}
-	if err := support.DecodeJSON(c.Request(), &req); err != nil || len(req.Assignments) == 0 {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Enter the Entra tenant ID and assign at least one user or group.")
+	if err := support.DecodeJSON(c.Request(), &req); err != nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Enter the Entra tenant ID.")
 	}
 	entraTenantID, err := wsfeddomain.NormalizeEntraTenantID(req.EntraTenantID)
 	if err != nil || entraTenantID == "" {
@@ -45,7 +45,7 @@ func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 		SubjectDirectory: d.AssignmentSubjectDirectory, Emit: d.Emit, ProvisioningNotifier: d.ProvisioningNotifier,
 	}, input)
 	if errors.Is(err, wsfeddomain.ErrEntraTenantInUse) {
-		return support.WriteProblem(c, http.StatusConflict, "entra_tenant_in_use", "A Microsoft 365 application already uses this Entra tenant.")
+		return support.WriteProblem(c, http.StatusConflict, "entra_tenant_in_use", "A Microsoft Entra ID application already uses this Entra tenant.")
 	}
 	if err != nil {
 		return d.writeApplicationError(c, err)

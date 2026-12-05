@@ -42,6 +42,37 @@ const observation = JSON.stringify({ format: 'idmagic.entra-federation-observati
 describe('ドメインの詳細', () => {
   afterEach(() => restoreGlobals())
 
+  //spec:covers REQ-FRONTEND-006: 割り当てのないアプリのドメインの詳細が、適用の手順と同じ画面で、適用すると全員がサインインできなくなることを警告すること。
+  it('warns before applying when the application has no assignments', async () => {
+    const dictionary = adminEntraFederationDictionary.en
+    const { unmount } = await renderWithRouter(
+      <AdminEntraFederationDomainPage
+        csrfToken="csrf"
+        applicationID="app-1"
+        detail={detail()}
+        assigned={false}
+      />,
+      { locale: 'en' },
+    )
+    expect(screen.getByTestId('entra-unassigned-warning')).toHaveTextContent(
+      dictionary.unassignedWarning,
+    )
+    expect(screen.getByText(dictionary.openAssignments).closest('a')).toHaveAttribute(
+      'href',
+      '/admin/applications/app-1/edit#assignments',
+    )
+    unmount()
+    await renderWithRouter(
+      <AdminEntraFederationDomainPage
+        csrfToken="csrf"
+        applicationID="app-1"
+        detail={detail()}
+        assigned
+      />,
+    )
+    expect(screen.queryByTestId('entra-unassigned-warning')).toBeNull()
+  })
+
   //spec:covers REQ-WSFEDERATION-001: 詳細が変更の操作なしに保存した設定、期待値、証明書、前提と事後確認を示し、スクリプトをコピーでき、制限を選択した言語で示し、編集への入口を置くこと。
   for (const locale of ['ja', 'en'] as const) {
     it(`${locale}: shows the saved settings and copies the setup script`, async () => {

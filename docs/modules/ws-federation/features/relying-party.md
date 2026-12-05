@@ -15,7 +15,7 @@
 `EntraFederationProfile` は、WS-Fed の RP のための定型設定である。
 Entra はどのドメインの要求でも、自身の識別子 `urn:federation:MicrosoftOnline` を `wtrealm` と `AppliesTo` に使う。
 そのため IdMagic は、要求の `wtrealm` ではなく受けたエンドポイントで連携を区別する。
-Microsoft 365 の Application がそれぞれ、`wtrealm` と audience を `urn:federation:MicrosoftOnline` とする `WsFedRelyingParty` を一つ持ち、その中に Entra のテナント ID と、構成したドメインごとの IssuerUri を持つ。
+Microsoft Entra ID の Application がそれぞれ、`wtrealm` と audience を `urn:federation:MicrosoftOnline` とする `WsFedRelyingParty` を一つ持ち、その中に Entra のテナント ID と、構成したドメインごとの IssuerUri を持つ。
 受動、能動、MEX、サインアウトの各エンドポイントは、アプリの ID を経路に含む。
 一つの Entra のテナントは IdMagic のテナントの中で一つのアプリだけに対応し、ドメインと IssuerUri はアプリをまたいで重ならない。
 
@@ -69,7 +69,7 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 - 同じ `wtrealm` の RP がある間、管理者が RP を登録したとき、WsFederation は、作成時刻を保って RP を置き換え、200 と保存した RP を返す。
 - 管理者が RP を一覧したとき、WsFederation は、テナントのすべての RP を 200 で返す。
 - 管理者が `wtrealm` を指定して Entra の定型設定を持たない RP を削除したとき、WsFederation は、その RP を消して 204 を返す。
-- 管理者が Microsoft 365 の Application を指定して Entra のドメインフェデレーションを構成したとき、WsFederation は、そのアプリの SAML 1.1 の RP に、ドメインと IssuerUri（省略時は `urn:idmagic:entra:<ドメイン>`）の組を追加または置き換え、`EntraFederationConfigured` を発行し、PowerShell に渡す設定値とともに返す。
+- 管理者が Microsoft Entra ID の Application を指定して Entra のドメインフェデレーションを構成したとき、WsFederation は、そのアプリの SAML 1.1 の RP に、ドメインと IssuerUri（省略時は `urn:idmagic:entra:<ドメイン>`）の組を追加または置き換え、`EntraFederationConfigured` を発行し、PowerShell に渡す設定値とともに返す。
 - 管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、受動、能動、MEX、サインアウトの URI に、アプリの ID を含むそのアプリのエンドポイントを返す。
 - 管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、Microsoft Graph PowerShell の名前を持つ設定値、有効な XML 署名証明書の公開部分の base64、値を埋めた `New-MgDomainFederationConfiguration` と `Update-MgDomainFederationConfiguration` のコマンドを返す。
 - 準備済みの XML 鍵がある間、管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、その証明書の公開部分の base64 を `NextSigningCertificate` として設定値とコマンドに含める。
@@ -77,9 +77,9 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 - 取り込み元の管理下の User のうち、構成した後の定型設定で UPN がどの構成済みのドメインにも属さない削除されていない User がいる間、管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、構成を拒否せず、該当する User の数（`unfederated_source_users.user_count`）と、ユーザー名の順で先頭の 5 人までのユーザー名（`unfederated_source_users.sample_usernames`）を返す。
 - 該当する取り込み元の管理下の User がいない間、管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、`unfederated_source_users` を返さない。
 - 管理者が Entra のドメインフェデレーションを構成したとき、WsFederation は、そのドメインの組にアプリの Entra のテナント ID を保存する。
-- 管理者がほかの Microsoft 365 の Application の連携と同じドメインを構成した場合、WsFederation は、400 と `invalid_request` で拒否し、どの連携も変えない。
+- 管理者がほかの Microsoft Entra ID の Application の連携と同じドメインを構成した場合、WsFederation は、400 と `invalid_request` で拒否し、どの連携も変えない。
 - 管理者がほかのドメインの組と同じ IssuerUri を構成した場合、WsFederation は、そのドメインの組が別の Application の連携にあっても、400 と `invalid_request` で拒否する。
-- 管理者が Entra の連携の操作で指定した Application が存在しないか、ほかのテナントのものか、Microsoft 365 の Application でない場合、WsFederation は、404 で拒否する。
+- 管理者が Entra の連携の操作で指定した Application が存在しないか、ほかのテナントのものか、Microsoft Entra ID の Application でない場合、WsFederation は、404 で拒否する。
 - 管理者が `wtrealm` を `urn:federation:MicrosoftOnline` とする RP を登録した場合、WsFederation は、400 と `invalid_request` で拒否する。
 - **判断**：共通の受動のエンドポイントは Entra の realm の要求を受けないので、その RP を登録しても使えない。通常の RP の登録と削除は Entra の連携を扱わず、一覧は Entra の連携も Application ID と定型設定とともに返す。
 - 管理者が Entra のドメインを一覧したとき、WsFederation は、構成済みのドメインごとに、IssuerUri、Entra のテナント ID、確認の状態をドメインの順で 200 で返す。
@@ -161,7 +161,7 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 - 2,048 文字または 2,048 バイトを超える `wtrealm` の RP の登録を要求された場合、WsFederation は、422 と `field_length_exceeded` で拒否し、RP を変えない。
 - `wtrealm` を指定しない削除を要求された場合、WsFederation は、400 と `invalid_request` で拒否する。
 - Application に属する RP の削除を要求された場合、WsFederation は、409 と `application_owned_protocol` で拒否し、RP を残す。
-- 管理者が `wtrealm` に `urn:federation:MicrosoftOnline` を指定して RP を削除したとき、WsFederation は、Microsoft 365 の Application の Entra の連携と観測記録を残して 204 を返す。
+- 管理者が `wtrealm` に `urn:federation:MicrosoftOnline` を指定して RP を削除したとき、WsFederation は、Microsoft Entra ID の Application の Entra の連携と観測記録を残して 204 を返す。
 - 構成していないドメインか、解除を済ませたドメインの解除を要求された場合、WsFederation は、レルム探索を呼ばずに 404 と `not_found` で拒否する。
 - 解除を `entra_federation_still_active` か `entra_rollback_unconfirmed` で拒否した場合、WsFederation は、RP、観測記録を変えず、`EntraFederationDomainRemoved` を発行しない。
 - ドメインがないか URL の形であるか、sourceAnchor の属性がないか、返信先が絶対 URL でない Entra の構成を要求された場合、WsFederation は、400 と `invalid_request` で拒否し、RP を変えない。

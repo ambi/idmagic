@@ -810,7 +810,7 @@ export type WsFedTokenType =
 export type WsFedRelyingParty = {
   tenant_id: string
   wtrealm: string
-  // application_id は、Application に属する RP のアプリである。Entra の連携では Microsoft 365 のアプリである。
+  // application_id は、Application に属する RP のアプリである。Entra の連携では Microsoft Entra ID のアプリである。
   application_id?: string
   display_name?: string
   reply_urls: string[]

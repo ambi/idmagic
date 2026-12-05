@@ -117,7 +117,7 @@ import { Route as AdminAgentsAgentIdResourcesRouteImport } from './routes/admin/
 import { Route as AdminApplicationsApplicationIdIndexRouteImport } from './routes/admin/applications_/$applicationId.index'
 import { Route as AdminApplicationsApplicationIdEditRouteImport } from './routes/admin/applications_/$applicationId.edit'
 import { Route as AdminApplicationsApplicationIdProvisioningRouteImport } from './routes/admin/applications_/$applicationId.provisioning'
-import { Route as AdminApplicationsMicrosoft365NewRouteImport } from './routes/admin/applications_/microsoft-365.new'
+import { Route as AdminApplicationsEntraIdNewRouteImport } from './routes/admin/applications_/entra-id.new'
 import { Route as AdminAuthorizationDetailTypesTypeEditRouteImport } from './routes/admin/authorization-detail-types_/$type.edit'
 import { Route as AdminAuthorizationAccessNewRouteImport } from './routes/admin/authorization/access_/new'
 import { Route as AdminAuthorizationModelEditRouteImport } from './routes/admin/authorization/model_/edit'
@@ -721,10 +721,10 @@ const AdminApplicationsApplicationIdProvisioningRoute =
     path: '/provisioning',
     getParentRoute: () => AdminApplicationsApplicationIdRoute,
   } as any)
-const AdminApplicationsMicrosoft365NewRoute =
-  AdminApplicationsMicrosoft365NewRouteImport.update({
-    id: '/applications_/microsoft-365/new',
-    path: '/applications/microsoft-365/new',
+const AdminApplicationsEntraIdNewRoute =
+  AdminApplicationsEntraIdNewRouteImport.update({
+    id: '/applications_/entra-id/new',
+    path: '/applications/entra-id/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminAuthorizationDetailTypesTypeEditRoute =
@@ -1037,7 +1037,7 @@ export interface FileRoutesByFullPath {
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
-  '/admin/applications/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
+  '/admin/applications/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
   '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
@@ -1171,7 +1171,7 @@ export interface FileRoutesByTo {
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
-  '/admin/applications/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
+  '/admin/applications/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
   '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
@@ -1317,7 +1317,7 @@ export interface FileRoutesById {
   '/admin/agents_/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
   '/admin/applications_/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications_/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
-  '/admin/applications_/microsoft-365/new': typeof AdminApplicationsMicrosoft365NewRoute
+  '/admin/applications_/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
   '/admin/authorization-detail-types_/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
   '/admin/authorization/access_/new': typeof AdminAuthorizationAccessNewRoute
   '/admin/authorization/model_/edit': typeof AdminAuthorizationModelEditRoute
@@ -1465,7 +1465,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources'
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
-    | '/admin/applications/microsoft-365/new'
+    | '/admin/applications/entra-id/new'
     | '/admin/authorization-detail-types/$type/edit'
     | '/admin/authorization/access/new'
     | '/admin/authorization/model/edit'
@@ -1599,7 +1599,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources'
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
-    | '/admin/applications/microsoft-365/new'
+    | '/admin/applications/entra-id/new'
     | '/admin/authorization-detail-types/$type/edit'
     | '/admin/authorization/access/new'
     | '/admin/authorization/model/edit'
@@ -1744,7 +1744,7 @@ export interface FileRouteTypes {
     | '/admin/agents_/$agentId/resources'
     | '/admin/applications_/$applicationId/edit'
     | '/admin/applications_/$applicationId/provisioning'
-    | '/admin/applications_/microsoft-365/new'
+    | '/admin/applications_/entra-id/new'
     | '/admin/authorization-detail-types_/$type/edit'
     | '/admin/authorization/access_/new'
     | '/admin/authorization/model_/edit'
@@ -2559,11 +2559,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminApplicationsApplicationIdProvisioningRouteImport
       parentRoute: typeof AdminApplicationsApplicationIdRoute
     }
-    '/admin/applications_/microsoft-365/new': {
-      id: '/admin/applications_/microsoft-365/new'
-      path: '/applications/microsoft-365/new'
-      fullPath: '/admin/applications/microsoft-365/new'
-      preLoaderRoute: typeof AdminApplicationsMicrosoft365NewRouteImport
+    '/admin/applications_/entra-id/new': {
+      id: '/admin/applications_/entra-id/new'
+      path: '/applications/entra-id/new'
+      fullPath: '/admin/applications/entra-id/new'
+      preLoaderRoute: typeof AdminApplicationsEntraIdNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/authorization-detail-types_/$type/edit': {
@@ -3074,7 +3074,7 @@ interface AdminRouteRouteChildren {
   AdminUsersNewRoute: typeof AdminUsersNewRoute
   AdminWorkloadIdentityTrustBundleIdRoute: typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   AdminWorkloadIdentityNewRoute: typeof AdminWorkloadIdentityNewRoute
-  AdminApplicationsMicrosoft365NewRoute: typeof AdminApplicationsMicrosoft365NewRoute
+  AdminApplicationsEntraIdNewRoute: typeof AdminApplicationsEntraIdNewRoute
   AdminAuthorizationDetailTypesTypeEditRoute: typeof AdminAuthorizationDetailTypesTypeEditRoute
   AdminAuthorizationAccessNewRoute: typeof AdminAuthorizationAccessNewRoute
   AdminAuthorizationModelEditRoute: typeof AdminAuthorizationModelEditRoute
@@ -3154,7 +3154,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminWorkloadIdentityTrustBundleIdRoute:
     AdminWorkloadIdentityTrustBundleIdRouteWithChildren,
   AdminWorkloadIdentityNewRoute: AdminWorkloadIdentityNewRoute,
-  AdminApplicationsMicrosoft365NewRoute: AdminApplicationsMicrosoft365NewRoute,
+  AdminApplicationsEntraIdNewRoute: AdminApplicationsEntraIdNewRoute,
   AdminAuthorizationDetailTypesTypeEditRoute:
     AdminAuthorizationDetailTypesTypeEditRoute,
   AdminAuthorizationAccessNewRoute: AdminAuthorizationAccessNewRoute,

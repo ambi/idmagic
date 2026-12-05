@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   getAdminApplication,
   getAdminIntegrationEndpoints,
+  listApplicationAssignments,
   listEntraFederationDomains,
   listSamlIDPProfiles,
 } from '../../../api/admin'
@@ -18,16 +19,20 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/')({
       getAdminIntegrationEndpoints(),
       listSamlIDPProfiles(),
     ])
-    // Microsoft 365 のアプリは、Entra のテナントと連携したドメインを詳細に示す。
-    const entraFederation =
+    // Microsoft Entra ID のアプリは、Entra のテナントと連携したドメインと、割り当てがないことの警告を示す。
+    const [entraFederation, entraAssignments] =
       detail.wsfed?.wtrealm === ENTRA_REALM
-        ? await listEntraFederationDomains(params.applicationId)
-        : undefined
+        ? await Promise.all([
+            listEntraFederationDomains(params.applicationId),
+            listApplicationAssignments(params.applicationId),
+          ])
+        : [undefined, undefined]
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       detail,
       entraFederation,
+      entraAssigned: entraAssignments ? entraAssignments.length > 0 : undefined,
       integrationEndpoints,
       samlIDPProfiles,
     }

@@ -16,9 +16,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WsFederation](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | Microsoft 365 のアプリの詳細 |
+| 入口 | Microsoft Entra ID のアプリの詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 連携の状態と次の操作、適用用と確認専用のスクリプトのコピー、確認ファイルの取り込み、解除時の切り戻しと影響の確認 |
+| 表示内容 | アプリに割り当てがないときの警告、連携の状態と次の操作、適用用と確認専用のスクリプトのコピー、確認ファイルの取り込み、解除時の切り戻しと影響の確認 |
 
 利用手順は[WsFederation のページ一覧](README.md)にまとめる。
 
@@ -32,7 +32,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Entra ドメインを編集](admin-entra-federation-edit.md) / ready | なし |
 | remove | ready | 登録解除を確認 | 解除が成功 | IdMagic.WsFederation.Operations.RemoveEntraFederationDomain | アプリの詳細へ戻る | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
 | keys | ready | 署名鍵を管理 | 常時 | UI 内の操作 | 移動先を表示する | [XML フェデレーションの署名鍵](../../signing-keys/pages/admin-xml-federation-key.md) / ready | なし |
-| back | ready | Microsoft 365 アプリへ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
+| back | ready | Microsoft Entra ID のアプリへ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
 
 ## 表示状態
 

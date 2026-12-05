@@ -37,7 +37,7 @@ import {
 } from './XmlFederationKeyPage.i18n'
 
 // loadRolloverSnapshot は、共有 XML 鍵と、それを信頼する連携先を既存の管理 API から読む。Entra の
-// 更新のコマンドはドメインごとの詳細にしかないので、Microsoft 365 のアプリの連携のドメインの数だけ詳細を読む。
+// 更新のコマンドはドメインごとの詳細にしかないので、Microsoft Entra ID のアプリの連携のドメインの数だけ詳細を読む。
 export async function loadRolloverSnapshot(): Promise<RolloverSnapshot> {
   const [keys, relyingParties, serviceProviders] = await Promise.all([
     listXmlFederationKeys(),

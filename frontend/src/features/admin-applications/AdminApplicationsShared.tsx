@@ -14,6 +14,7 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { safeApplicationIconURL } from '../../lib/applicationIcon'
+import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import { useDictionary } from '../../lib/i18n'
 import {
   adminApplicationsDictionary,
@@ -250,6 +251,8 @@ export function kindLabel(app: AdminApplication, t: AdminApplicationsDictionary)
   if (app.kind === 'weblink') return t.weblinkTypeLabel
   if (app.kind === 'service') return t.serviceTypeLabel
   const protocol = app.protocol?.type
+  // Entra のドメインフェデレーションは WS-Federation で動くが、何と連携するかを示すため種別を分ける。
+  if (protocol === 'wsfed' && app.protocol?.wtrealm === ENTRA_REALM) return t.entraIdKindLabel
   if (protocol === 'wsfed') return t.wsfedTypeLabel
   if (protocol === 'saml') return t.samlKindLabel
   if (protocol === 'oidc') return t.oidcKindLabel

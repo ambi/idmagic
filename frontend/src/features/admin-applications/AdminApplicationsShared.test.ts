@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import { AuthenticationAPIError } from '../../api'
-import type { SignInRule } from '../../types'
+import type { AdminApplication, SignInRule } from '../../types'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import {
   appRuleFromInputs,
   initials,
+  kindLabel,
   messageOf,
   parseList,
   signInRuleWeakerThanDefault,
@@ -23,6 +24,22 @@ function rule(overrides: Partial<SignInRule> = {}): SignInRule {
     ...overrides,
   }
 }
+
+describe('kindLabel', () => {
+  //spec:covers REQ-FRONTEND-006: Entra の realm を持つ WS-Federation のアプリを Microsoft Entra ID と示し、ほかの WS-Federation のアプリは WS-Federation のまま示すこと。
+  it('names the Entra domain federation application Microsoft Entra ID', () => {
+    const app = (wtrealm: string) =>
+      ({
+        id: 'a',
+        name: 'a',
+        kind: 'federated',
+        status: 'active',
+        protocol: { type: 'wsfed', wtrealm },
+      }) as AdminApplication
+    expect(kindLabel(app('urn:federation:MicrosoftOnline'), t)).toBe(t.entraIdKindLabel)
+    expect(kindLabel(app('urn:example:rp'), t)).toBe(t.wsfedTypeLabel)
+  })
+})
 
 describe('messageOf', () => {
   it('uses the API error message when the cause is an AuthenticationAPIError', () => {

@@ -42,7 +42,7 @@ async function removeFromDetail(view: Bun.WebView, applicationID: string): Promi
   await confirmInDialog(view, 'ドメインを解除')
 }
 
-//spec:covers REQ-WSFEDERATION-001: 画面の解除が、レルム探索がまだ IdMagic を指すと答える間は拒否されて設定を残し、探索が Managed と答えるようになった後の再実行で対象のドメインだけを外して Microsoft 365 のアプリの詳細へ移ること。
+//spec:covers REQ-WSFEDERATION-001: 画面の解除が、レルム探索がまだ IdMagic を指すと答える間は拒否されて設定を残し、探索が Managed と答えるようになった後の再実行で対象のドメインだけを外して Microsoft Entra ID のアプリの詳細へ移ること。
 test('administrator removes one domain only after Entra stops sending it to IdMagic', async () => {
   const view = await openWebView({ width: 1280, height: 1600 })
   let originalAttributes: string | undefined

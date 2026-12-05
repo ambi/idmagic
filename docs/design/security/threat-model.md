@@ -336,8 +336,8 @@ IdMagic に Graph の資格情報を持たせず、Entra へ書き込まない�
 照合を Entra の状態の保証として表示せず、手動で取り込んだ時点の事実として、取得時刻、確認時刻、観測したテナントとともに示す。
 取り込みは `wsfed:write` を持つ管理者に限り、取り込み自体は信頼設定を変えない。
 ドメインの解除は、レルム探索で確かめられないときだけ観測記録を根拠にし、探索が IdMagic を指すと答えれば観測記録を問わずに拒否する。
-Microsoft 365 のアプリ登録は、確認した全ドメインをロックした RP と照合し、初期割り当てと同時に確定する。
-連携した RP は汎用のアプリ削除から保護し、最後のドメインを解除する場合は、RP を固定して管理者が確認した Application ID と照合する。 [Microsoft 365 の登録](../../modules/application/features/catalog.md#管理者による-microsoft-365-のアプリケーションの登録) [ドメインの解除](../../modules/ws-federation/features/relying-party.md#操作)
+Microsoft Entra ID のアプリ登録は、確認した全ドメインをロックした RP と照合し、初期割り当てと同時に確定する。
+連携した RP は汎用のアプリ削除から保護し、最後のドメインを解除する場合は、RP を固定して管理者が確認した Application ID と照合する。 [Microsoft 365 の登録](../../modules/application/features/catalog.md#管理者による-microsoft-entra-id-のアプリケーションの登録) [ドメインの解除](../../modules/ws-federation/features/relying-party.md#操作)
 観測を偽って通せるのは、同じ権限で解除を要求できる管理者自身なので、権限の昇格にはならず、自分のテナントの利用者の締め出しに留まる。
 再検討の条件は、照合の結果をほかの自動の判断（署名鍵の切り替えの許可など）の入力にするとき、または Graph を IdMagic から読む方式を採るときである。
 

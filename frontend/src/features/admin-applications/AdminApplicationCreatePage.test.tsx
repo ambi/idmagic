@@ -17,6 +17,16 @@ describe('AdminApplicationCreatePage', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
+  //spec:covers REQ-FRONTEND-006: 作成の画面が Microsoft Entra ID の連携の入口を、見出しと何に使うかの説明とともに示し、登録の画面へ導くこと。
+  it('offers the Microsoft Entra ID integration with a heading and an explanation', async () => {
+    await renderWithRouter(<AdminApplicationCreatePage csrfToken="csrf" />)
+    const heading = screen.getByRole('heading', { name: t.commonIntegrationsHeading })
+    const entrance = screen.getByRole('link', { name: new RegExp(t.entraIdEntryLabel) })
+    expect(heading.closest('section')).toContainElement(entrance)
+    expect(entrance).toHaveTextContent(t.entraIdEntryDescription)
+    expect(entrance).toHaveAttribute('href', '/admin/applications/entra-id/new')
+  })
+
   //spec:covers EX-APPLICATION-001-01: 作成に成功したときのレスポンスがクライアントシークレットを運び、
   // 画面はその値を確認ダイアログで一度だけ示す。詳細画面が二度と示さないことは同じ id の
   // AdminApplicationDetailPage.test.tsx が固定する。

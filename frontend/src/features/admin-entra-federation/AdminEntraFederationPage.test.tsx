@@ -25,14 +25,17 @@ describe('Microsoft365Federation', () => {
   it('renders in English by default and in Japanese when selected', async () => {
     const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
     const { unmount } = renderEn(
-      <Microsoft365Federation applicationID={APP} federation={federation} />,
+      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
     )
     expect(screen.getByRole('heading', { name: t.microsoft365Heading })).toBeInTheDocument()
     expect(screen.getByText(t.noFederationsNotice)).toBeInTheDocument()
     unmount()
-    await renderWithRouter(<Microsoft365Federation applicationID={APP} federation={federation} />, {
-      locale: 'ja',
-    })
+    await renderWithRouter(
+      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
+      {
+        locale: 'ja',
+      },
+    )
     expect(
       screen.getByRole('heading', { name: adminEntraFederationDictionary.ja.microsoft365Heading }),
     ).toBeInTheDocument()
@@ -41,13 +44,16 @@ describe('Microsoft365Federation', () => {
   it('explains why Entra federates over WS-Federation instead of SAML 2.0', async () => {
     const federation = { entra_tenant_id: ENTRA_TENANT, domains: [] }
     const { unmount } = renderEn(
-      <Microsoft365Federation applicationID={APP} federation={federation} />,
+      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
     )
     expect(screen.getByText(t.protocolReasonNotice)).toBeInTheDocument()
     unmount()
-    await renderWithRouter(<Microsoft365Federation applicationID={APP} federation={federation} />, {
-      locale: 'ja',
-    })
+    await renderWithRouter(
+      <Microsoft365Federation applicationID={APP} federation={federation} assigned />,
+      {
+        locale: 'ja',
+      },
+    )
     expect(
       screen.getByText(adminEntraFederationDictionary.ja.protocolReasonNotice),
     ).toBeInTheDocument()
@@ -58,6 +64,7 @@ describe('Microsoft365Federation', () => {
     renderEn(
       <Microsoft365Federation
         applicationID={APP}
+        assigned
         federation={{
           entra_tenant_id: ENTRA_TENANT,
           domains: [
@@ -92,6 +99,26 @@ describe('Microsoft365Federation', () => {
     )
     // 解除は切り戻しを確かめるドメインの詳細だけが行う。
     expect(screen.queryByRole('button', { name: t.removalOpen })).toBeNull()
+    // 確認の状態は取り込んだ照合でしか変わらないので、再取得の操作は置かない。
+    expect(screen.queryByRole('button', { name: /reload/i })).toBeNull()
+    expect(screen.getByRole('link', { name: t.rolloverSigningKey })).toBeInTheDocument()
+    expect(screen.queryByTestId('entra-unassigned-warning')).toBeNull()
+  })
+
+  //spec:covers REQ-FRONTEND-006: 割り当てのないアプリの連携の節が、適用すると全員がサインインできなくなることと、割り当ての節への入口を示すこと。
+  it('warns that applying a domain of an unassigned application locks everyone out', () => {
+    renderEn(
+      <Microsoft365Federation
+        applicationID={APP}
+        assigned={false}
+        federation={{ entra_tenant_id: ENTRA_TENANT, domains: [] }}
+      />,
+    )
+    expect(screen.getByTestId('entra-unassigned-warning')).toHaveTextContent(t.unassignedWarning)
+    expect(screen.getByText(t.openAssignments).closest('a')).toHaveAttribute(
+      'href',
+      `/admin/applications/${APP}/edit#assignments`,
+    )
   })
 })
 
@@ -139,25 +166,18 @@ describe('保存の後の遷移', () => {
   })
 })
 
-describe('Microsoft 365 の登録', () => {
+describe('Microsoft Entra ID の登録', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
-  const users = [
-    {
-      id: 'user-1',
-      preferred_username: 'ann',
-    },
-  ] as Parameters<typeof AdminMicrosoft365RegisterPage>[0]['users']
-
   async function fillAndSubmit(tenantID: string) {
     fireEvent.change(screen.getByLabelText(t.entraTenantIdLabel), { target: { value: tenantID } })
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user:user-1' } })
     fireEvent.click(screen.getByRole('button', { name: t.confirmRegistration }))
   }
 
-  //spec:covers REQ-WSFEDERATION-001: Entra のテナント ID と最初の割り当てを送って Microsoft 365 のアプリを登録し、そのアプリの詳細へ移ること。
-  it('registers the Entra tenant with the first assignments and opens the application', async () => {
+  //spec:covers REQ-WSFEDERATION-001: Entra のテナント ID だけを送って Microsoft Entra ID のアプリを登録し、そのアプリの詳細へ移ること。
+  //spec:covers REQ-FRONTEND-006: 登録の画面が割り当ての選択を求めず、Entra のテナント ID だけで登録できること。
+  it('registers the Entra tenant without choosing assignments and opens the application', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const fetch = mock(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -167,30 +187,23 @@ describe('Microsoft 365 の登録', () => {
         }),
     )
     stubGlobal('fetch', fetch)
-    await renderWithRouter(
-      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
-    )
+    await renderWithRouter(<AdminMicrosoft365RegisterPage csrfToken="csrf" />)
     await fillAndSubmit(ENTRA_TENANT.toUpperCase())
     await waitFor(() =>
       expect(window.location.assign).toHaveBeenCalledWith('/admin/applications/app-9'),
     )
     const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
-    expect(body).toEqual({
-      entra_tenant_id: ENTRA_TENANT,
-      assignments: [{ subject_type: 'user', subject_id: 'user-1' }],
-    })
+    expect(body).toEqual({ entra_tenant_id: ENTRA_TENANT })
+    expect(screen.queryByRole('combobox')).toBeNull()
   })
 
   it('rejects a tenant ID that is not a GUID without registering', async () => {
     const fetch = mock(() => Promise.resolve(new Response('{}')))
     stubGlobal('fetch', fetch)
-    await renderWithRouter(
-      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
-    )
+    await renderWithRouter(<AdminMicrosoft365RegisterPage csrfToken="csrf" />)
     const tenant = screen.getByLabelText(t.entraTenantIdLabel)
     fireEvent.change(tenant, { target: { value: 'contoso' } })
     expect(tenant).toHaveAccessibleDescription(t.entraTenantIdInvalidError)
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'user:user-1' } })
     expect(screen.getByRole('button', { name: t.confirmRegistration })).toBeDisabled()
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -211,9 +224,7 @@ describe('Microsoft 365 の登録', () => {
           ),
       ),
     )
-    await renderWithRouter(
-      <AdminMicrosoft365RegisterPage csrfToken="csrf" users={users} groups={[]} rules={[]} />,
-    )
+    await renderWithRouter(<AdminMicrosoft365RegisterPage csrfToken="csrf" />)
     await fillAndSubmit(ENTRA_TENANT)
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(t.entraTenantInUseError),

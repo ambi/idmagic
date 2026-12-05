@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | アプリケーション一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | OIDC、SAML、WS-Federation、Web リンクとサービスの選択、方式に応じた接続設定、生成したシークレットの一度だけの表示 |
+| 表示内容 | Microsoft Entra ID の連携の入口と説明、OIDC、SAML、WS-Federation、Web リンクとサービスの選択、方式に応じた接続設定、生成したシークレットの一度だけの表示 |
 
 利用手順は[Application のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| microsoft365 | ready | Microsoft 365 を選択 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft 365 を登録](../../ws-federation/pages/admin-microsoft-365-register.md) / ready | なし |
+| microsoft365 | ready | Microsoft Entra ID を選択 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID を登録](../../ws-federation/pages/admin-entra-id-register.md) / ready | なし |
 | createSecret | ready | 作成 | 資格情報が発行された | IdMagic.Application.Operations.CreateAdminApplication | シークレットを一度だけ表示する | [アプリケーションを作成](admin-application-create.md) / secret | 対象の識別子と操作の入力値 |
 | create | ready | 作成 | シークレットの表示が不要 | IdMagic.Application.Operations.CreateAdminApplication | 作成した対象の詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
 | continue | secret | 控えたことを確認 | 常時 | UI 内の操作 | 作成した詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |

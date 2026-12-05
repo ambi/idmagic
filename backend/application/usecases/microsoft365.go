@@ -20,8 +20,10 @@ type Microsoft365Registration struct {
 }
 
 func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicrosoft365, deps AssignmentDeps, in Microsoft365Registration) (string, error) {
-	if in.EntraTenantID == "" || len(in.Assignments) == 0 {
-		return "", ErrSubjectRequired
+	// 割り当ては任意である。登録の時点ではドメインがなく、誰のサインインも変わらない（REQ-APPLICATION-019）。
+	// テナント ID の形は入口が確かめるので、空はここまで届かない呼び出しの誤りである。
+	if in.EntraTenantID == "" {
+		return "", errors.New("missing Entra tenant ID")
 	}
 	if register == nil {
 		return "", errors.New("missing Microsoft 365 registration configuration")

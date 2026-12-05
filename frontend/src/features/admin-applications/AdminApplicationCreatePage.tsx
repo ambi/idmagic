@@ -39,7 +39,7 @@ import {
   SourceAttributeSelect,
 } from './AdminApplicationsShared'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import { MICROSOFT_365_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'
+import { ENTRA_ID_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'
 
 // AdminApplicationCreatePage はアプリケーション登録の専用画面 (wi-314 T013)。従来
 // CreateApplicationDialog がモーダルとして担っていたものを専用ルートへ移す。
@@ -168,15 +168,19 @@ export function AdminApplicationCreatePage({
       }
     >
       {!secret ? (
-        <div>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<a href={tenantURL(MICROSOFT_365_REGISTER_PATH)} />}
+        // 専用の登録を持つ連携の入口。テンプレートのカタログ（wi-72）ができたら、その一覧に置き換える。
+        <section aria-labelledby="common-integrations" className="grid w-full gap-2">
+          <h2 id="common-integrations" className="text-sm font-semibold text-slate-950">
+            {t.commonIntegrationsHeading}
+          </h2>
+          <a
+            href={tenantURL(ENTRA_ID_REGISTER_PATH)}
+            className="grid gap-0.5 rounded-md border border-slate-200 bg-white p-3 hover:border-slate-300 hover:bg-slate-50 sm:max-w-md"
           >
-            Microsoft 365
-          </Button>
-        </div>
+            <span className="text-sm font-semibold text-slate-950">{t.entraIdEntryLabel}</span>
+            <span className="text-xs text-slate-600">{t.entraIdEntryDescription}</span>
+          </a>
+        </section>
       ) : null}
       <Card className="w-full admin-form overflow-hidden">
         {secret ? (

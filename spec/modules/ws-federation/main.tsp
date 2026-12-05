@@ -119,7 +119,7 @@ op WsTrustMetadataExchange(
 
 ): WsTrustMetadataExchangeSuccess_200;
 
-@doc("Microsoft 365 の Application のパッシブのエンドポイント。Entra はどのテナントでも `wtrealm` に `urn:federation:MicrosoftOnline` を送るので、経路のアプリの Entra の連携で発行し、そのアプリの割り当てとサインインポリシーで判定する。アプリが存在しないか Microsoft 365 の Application でないか、`wtrealm` が Entra の realm でなければ拒否する。そのほかの意味は WsFederationSignIn と同じである。")
+@doc("Microsoft Entra ID の Application のパッシブのエンドポイント。Entra はどのテナントでも `wtrealm` に `urn:federation:MicrosoftOnline` を送るので、経路のアプリの Entra の連携で発行し、そのアプリの割り当てとサインインポリシーで判定する。アプリが存在しないか Microsoft Entra ID の Application でないか、`wtrealm` が Entra の realm でなければ拒否する。そのほかの意味は WsFederationSignIn と同じである。")
 @useAuth(NoAuth)
 @TypeSpec.OpenAPI.operationId("EntraWsFederationSignIn")
 @route("/wsfed/entra/{application_id}")
@@ -135,7 +135,7 @@ op EntraWsFederationSignIn(
   @query whr?: string
 ): WsFederationSignInSuccess_200 | WsFederationSignInSuccess_303 | WsFederationSignInError400 | WsFederationSignInError403 | WsFederationNegotiateChallenge | WsFederationPolicyForbidden | WsFederationRateLimited | WsFederationQuotaExceeded | IdMagic.Contract.AuthenticationRequiredResponse;
 
-@doc("Microsoft 365 の Application の WS-Trust の Issue エンドポイント。`To` はこのエンドポイントに限り、`AppliesTo` が `urn:federation:MicrosoftOnline` の RST を経路のアプリの Entra の連携と関門で判定する。そのほかの意味は WsTrustIssue と同じである。")
+@doc("Microsoft Entra ID の Application の WS-Trust の Issue エンドポイント。`To` はこのエンドポイントに限り、`AppliesTo` が `urn:federation:MicrosoftOnline` の RST を経路のアプリの Entra の連携と関門で判定する。そのほかの意味は WsTrustIssue と同じである。")
 @TypeSpec.OpenAPI.operationId("EntraWsTrustIssue")
 @route("/wsfed/entra/{application_id}/trust/usernamemixed")
 @post
@@ -151,7 +151,7 @@ model EntraWsTrustMetadataExchangeError404 {
   @body body: string;
 }
 
-@doc("Microsoft 365 の Application の MEX エンドポイント。WsTrustMetadataExchange と同じ文書を、そのアプリの WS-Trust のエンドポイントを示して返す。アプリが Microsoft 365 の Application でなければ 404 を返す。")
+@doc("Microsoft Entra ID の Application の MEX エンドポイント。WsTrustMetadataExchange と同じ文書を、そのアプリの WS-Trust のエンドポイントを示して返す。アプリが Microsoft Entra ID の Application でなければ 404 を返す。")
 @useAuth(NoAuth)
 @TypeSpec.OpenAPI.operationId("EntraWsTrustMetadataExchange")
 @route("/wsfed/entra/{application_id}/trust/mex")
@@ -254,7 +254,7 @@ model ConfigureEntraFederationError422 {
   @body body: ConfigureEntraFederationError422Body;
 }
 
-@doc("Microsoft Entra のドメインフェデレーションの定型設定を構成する。確認済みのドメイン、IssuerUri、sourceAnchor の属性を受け取り、属性が unique で本人が編集できないこと、対象の利用者の sourceAnchor の値、IssuerUri の重複を確かめる。経路の Microsoft 365 の Application の Entra の RP にドメインと IssuerUri を追加または置き換え、ほかのアプリの連携と重なるドメインと IssuerUri を拒否し、Microsoft Graph PowerShell の設定値と作成と更新のコマンドを返す。SigningCertificate は署名器の有効な証明書の公開部分の base64 とする。制限はコードで返す。")
+@doc("Microsoft Entra のドメインフェデレーションの定型設定を構成する。確認済みのドメイン、IssuerUri、sourceAnchor の属性を受け取り、属性が unique で本人が編集できないこと、対象の利用者の sourceAnchor の値、IssuerUri の重複を確かめる。経路の Microsoft Entra ID の Application の Entra の RP にドメインと IssuerUri を追加または置き換え、ほかのアプリの連携と重なるドメインと IssuerUri を拒否し、Microsoft Graph PowerShell の設定値と作成と更新のコマンドを返す。SigningCertificate は署名器の有効な証明書の公開部分の base64 とする。制限はコードで返す。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("ConfigureEntraFederation")
 @route("/api/admin/v1/wsfed/entra-federations/{application_id}/domains")
@@ -484,7 +484,7 @@ model RegisterWsFedRelyingPartyError409 {
   @body body: IdMagic.Contract.ApplicationOwnedProtocolError;
 }
 
-@doc("管理者が、WS-Federation の Relying Party の信頼を登録または更新する。`wtrealm`、`reply_urls`、`audience`、`token_type`、`claim_policy` を契約として保存し、`reply_urls` は空でない閉じた集合である。`wtrealm` が Entra の realm（`urn:federation:MicrosoftOnline`）なら HTTP 400 で、同じ `wtrealm` の RP の `application_id` が null でなければ ApplicationOwnedProtocolError（HTTP 409）で拒否する。Entra の連携は Microsoft 365 の Application が所有し、この操作は扱わない。この操作は AdminFederationTrustsManage が守る。")
+@doc("管理者が、WS-Federation の Relying Party の信頼を登録または更新する。`wtrealm`、`reply_urls`、`audience`、`token_type`、`claim_policy` を契約として保存し、`reply_urls` は空でない閉じた集合である。`wtrealm` が Entra の realm（`urn:federation:MicrosoftOnline`）なら HTTP 400 で、同じ `wtrealm` の RP の `application_id` が null でなければ ApplicationOwnedProtocolError（HTTP 409）で拒否する。Entra の連携は Microsoft Entra ID の Application が所有し、この操作は扱わない。この操作は AdminFederationTrustsManage が守る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("RegisterWsFedRelyingParty")
 @route("/api/admin/v1/wsfed/relying-parties")
@@ -553,7 +553,7 @@ model DeleteWsFedRelyingPartyError409 {
   @body body: IdMagic.Contract.ApplicationOwnedProtocolError;
 }
 
-@doc("管理者が、自身のテナントの、カタログの外にある WS-Federation の Relying Party の信頼を `wtrealm` で削除する。`application_id` が null でない RP は ApplicationOwnedProtocolError（HTTP 409）で拒否する。Microsoft 365 の Application の Entra の連携は対象にせず、`urn:federation:MicrosoftOnline` を指定しても消さない。Entra のドメインは RemoveEntraFederationDomain でドメインごとに解除する。")
+@doc("管理者が、自身のテナントの、カタログの外にある WS-Federation の Relying Party の信頼を `wtrealm` で削除する。`application_id` が null でない RP は ApplicationOwnedProtocolError（HTTP 409）で拒否する。Microsoft Entra ID の Application の Entra の連携は対象にせず、`urn:federation:MicrosoftOnline` を指定しても消さない。Entra のドメインは RemoveEntraFederationDomain でドメインごとに解除する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["wsfed:write"])
 @TypeSpec.OpenAPI.operationId("DeleteWsFedRelyingParty")
 @route("/api/admin/v1/wsfed/relying-parties")

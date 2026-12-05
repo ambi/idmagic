@@ -148,9 +148,8 @@ op CreateAdminApplication(
 model Microsoft365ApplicationRequest {
   @doc("アプリが対応する Entra のテナントの ID（GUID）。大文字と小文字を区別せず、小文字で保存する。")
   entra_tenant_id: string;
-  @doc("Application と一緒に確定する最初の割り当て。")
-  @minItems(1)
-  assignments: IdMagic.Contract.ApplicationAssignmentRequest[];
+  @doc("Application と一緒に確定する最初の割り当て。省略と空の配列は、割り当てのないアプリを作る。")
+  assignments?: IdMagic.Contract.ApplicationAssignmentRequest[];
 }
 
 model Microsoft365ApplicationResponse {
@@ -169,7 +168,7 @@ model RegisterMicrosoft365ApplicationConflict {
   @body body: IdMagic.Contract.EntraTenantInUseError;
 }
 
-@doc("Entra のテナント ID と最初の割り当てで、Microsoft 365 のアプリ、ドメインのない Microsoft Entra ID の連携、割り当てを同じ確定で作る。同じ Entra のテナント ID のアプリがあれば拒否する。")
+@doc("Entra のテナント ID と任意の最初の割り当てで、Microsoft Entra ID のアプリ、ドメインのない Microsoft Entra ID の連携、割り当てを同じ確定で作る。同じ Entra のテナント ID のアプリがあれば拒否する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["applications:write"])
 @TypeSpec.OpenAPI.operationId("RegisterMicrosoft365Application")
 @route("/api/admin/v1/applications/microsoft-365")
@@ -400,7 +399,7 @@ model DeleteAdminApplicationError409 {
   @body body: IdMagic.Contract.FirstPartyClientProtectedError | IdMagic.Contract.EntraRelyingPartyError;
 }
 
-@doc("管理者が、Application を削除する。専用のリフレッシュトークン、同意、資格情報の束縛、プロトコル設定、割り当て、アイコン、ポリシーと使用量を同じトランザクションで削除する（REQ-APPLICATION-018）。first_party クライアントに結び付く Application は、関連状態の変更前に HTTP 409 と FirstPartyClientProtectedError で拒否する。Microsoft 365 のアプリは、連携したドメインが残る間 EntraRelyingPartyError で拒否し、ないときは Entra ID の連携も削除する（REQ-APPLICATION-019）。")
+@doc("管理者が、Application を削除する。専用のリフレッシュトークン、同意、資格情報の束縛、プロトコル設定、割り当て、アイコン、ポリシーと使用量を同じトランザクションで削除する（REQ-APPLICATION-018）。first_party クライアントに結び付く Application は、関連状態の変更前に HTTP 409 と FirstPartyClientProtectedError で拒否する。Microsoft Entra ID のアプリは、連携したドメインが残る間 EntraRelyingPartyError で拒否し、ないときは Entra ID の連携も削除する（REQ-APPLICATION-019）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["applications:write"])
 @TypeSpec.OpenAPI.operationId("DeleteAdminApplication")
 @route("/api/admin/v1/applications/{id}")

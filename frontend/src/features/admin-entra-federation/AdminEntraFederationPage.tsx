@@ -4,7 +4,6 @@ import {
   AuthenticationAPIError,
   configureEntraFederation,
   type EntraFederationDomains,
-  listEntraFederationDomains,
   registerMicrosoft365Application,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -26,9 +25,8 @@ import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
-import type { AdminGroup, AdminUser, EntraDomainFederation, SignInRule } from '../../types'
-import { adminApplicationsDictionary } from '../admin-applications/AdminApplicationsPage.i18n'
-import { newURL, summarizeSignInRule } from '../admin-applications/AdminApplicationsShared'
+import type { EntraDomainFederation } from '../../types'
+import { newURL } from '../admin-applications/AdminApplicationsShared'
 import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,
@@ -39,37 +37,53 @@ import {
   entraDomainAddURL,
   entraDomainURL,
   microsoft365ApplicationURL,
+  microsoft365AssignmentsURL,
   returnToEntraDomain,
   takeMicrosoft365ApplicationNotice,
 } from './entraNavigation'
 import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
 
-// Entra のドメインフェデレーションは Microsoft 365 のアプリが所有する。Entra はどのテナントからも同じ
+// Entra のドメインフェデレーションは Microsoft Entra ID のアプリが所有する。Entra はどのテナントからも同じ
 // realm で要求するので、Entra のテナントごとにアプリを一つ登録し、ドメインはそのアプリの下で追加する。
 // 保存しただけのドメインを反映済みとして見せないため、状態は管理者が取り込んだ照合の結果だけから示す。
 
-// Microsoft365Federation は、Microsoft 365 のアプリの詳細に置く連携の節である。Entra のテナント ID と、
-// 連携したドメインごとの確認の状態を示し、ドメインの追加と詳細、署名鍵の管理へ移る。
+// UnassignedEntraWarning は、割り当てのないアプリのドメインを Entra に適用すると全員が締め出されることを
+// 警告し、割り当ての節へ導く。登録では割り当てを求めないので、適用の手順を示す画面がこの危険を示す。
+export function UnassignedEntraWarning({ applicationID }: { applicationID: string }) {
+  const t = useDictionary(adminEntraFederationDictionary)
+  return (
+    <div
+      role="status"
+      data-testid="entra-unassigned-warning"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+    >
+      <span className="min-w-0 flex-1">{t.unassignedWarning}</span>
+      <Button
+        variant="outline"
+        nativeButton={false}
+        render={<a href={microsoft365AssignmentsURL(applicationID)} />}
+      >
+        {t.openAssignments}
+      </Button>
+    </div>
+  )
+}
+
+// Microsoft365Federation は、Microsoft Entra ID のアプリの詳細に置く連携の節である。Entra のテナント ID と、
+// 連携したドメインごとの確認の状態を示し、ドメインの追加と詳細、署名鍵の管理へ移る。確認の状態は取り込んだ
+// 照合の結果からしか変わらないので、再取得の操作は置かない。
 export function Microsoft365Federation({
   applicationID,
   federation,
+  assigned,
 }: {
   applicationID: string
   federation: EntraFederationDomains
+  // assigned は、アプリに割り当てが一つ以上あるかである。
+  assigned: boolean
 }) {
   const t = useDictionary(adminEntraFederationDictionary)
-  const [current, setCurrent] = useState(federation)
   const [notice, setNotice] = useState(() => takeMicrosoft365ApplicationNotice(applicationID))
-  const [error, setError] = useState('')
-
-  async function refresh() {
-    setError('')
-    try {
-      setCurrent(await listEntraFederationDomains(applicationID))
-    } catch {
-      setError(t.refreshFailedError)
-    }
-  }
 
   return (
     <Card className="grid gap-3 p-4" data-testid="microsoft-365-federation">
@@ -80,34 +94,32 @@ export function Microsoft365Federation({
           <p className="text-xs text-slate-600">{t.microsoft365Description}</p>
           <p className="text-xs text-slate-500">{t.protocolReasonNotice}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => void refresh()}>
-            {t.refresh}
-          </Button>
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<a href={xmlFederationKeyURL()} />}
-          >
-            <IconKey size={16} aria-hidden="true" />
-            {t.rolloverSigningKey}
-          </Button>
-          <Button nativeButton={false} render={<a href={entraDomainAddURL(applicationID)} />}>
-            <IconPlus size={16} aria-hidden="true" />
-            {t.addDomainFederation}
-          </Button>
-        </div>
+        <Button nativeButton={false} render={<a href={entraDomainAddURL(applicationID)} />}>
+          <IconPlus size={16} aria-hidden="true" />
+          {t.addDomainFederation}
+        </Button>
       </div>
-      {error ? <Alert variant="destructive">{error}</Alert> : null}
-      <dl className="grid gap-1 text-xs">
+      {assigned ? null : <UnassignedEntraWarning applicationID={applicationID} />}
+      <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[max-content_1fr]">
         <dt className="font-semibold text-slate-800">{t.entraTenantIdLabel}</dt>
-        <dd className="font-mono text-slate-600">{current.entra_tenant_id}</dd>
+        <dd className="font-mono text-slate-600">{federation.entra_tenant_id}</dd>
+        <dt className="font-semibold text-slate-800">{t.signingKeyLabel}</dt>
+        <dd className="text-slate-600">
+          {t.signingKeyHint}{' '}
+          <a
+            className="inline-flex items-center gap-1 font-semibold text-accent-foreground hover:underline"
+            href={xmlFederationKeyURL()}
+          >
+            <IconKey size={14} aria-hidden="true" />
+            {t.rolloverSigningKey}
+          </a>
+        </dd>
       </dl>
-      {current.domains.length === 0 ? (
+      {federation.domains.length === 0 ? (
         <p className="text-sm text-slate-500">{t.noFederationsNotice}</p>
       ) : (
         <ul className="grid gap-1.5">
-          {current.domains.map((federated) => (
+          {federation.domains.map((federated) => (
             <li
               key={federated.domain}
               className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs"
@@ -345,7 +357,7 @@ function configureErrorMessage(
   }
 }
 
-// AdminEntraFederationAddPage は、Microsoft 365 のアプリにドメインを追加する画面である。保存すると
+// AdminEntraFederationAddPage は、Microsoft Entra ID のアプリにドメインを追加する画面である。保存すると
 // 追加したドメインの詳細へ移り、そこで Graph PowerShell の手順と反映の確認を案内する。
 export function AdminEntraFederationAddPage({
   csrfToken,
@@ -440,12 +452,10 @@ export function AdminEntraFederationEditPage({
   )
 }
 
-type Subject = { type: 'user' | 'group'; id: string; name: string }
-
 const ENTRA_TENANT_ID =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
-// 規則は microsoft365.go の登録の検査に従う。Entra のテナント ID は GUID で、割り当ては一つ以上である。
+// 規則は microsoft365.go の登録の検査に従う。Entra のテナント ID は GUID である。
 function registrationSchema(tenantIdInvalid: string) {
   return formSchema({
     entraTenantID: rule(requiredText(), (value) =>
@@ -454,27 +464,20 @@ function registrationSchema(tenantIdInvalid: string) {
   })
 }
 
-// AdminMicrosoft365RegisterPage は、Entra のテナントに対応する Microsoft 365 のアプリを登録する画面で
-// ある。最初の割り当てと、適用されるテナントのデフォルトのサインインポリシーを確かめてから登録し、
-// 登録したアプリの詳細へ移る。ドメインはアプリの詳細で追加する。
+// AdminMicrosoft365RegisterPage は、Entra のテナントに対応する Microsoft Entra ID のアプリを登録する画面で
+// ある。Entra のテナント ID だけで登録し、登録したアプリの詳細へ移る。割り当てとドメインはアプリの詳細で
+// 扱う。登録の時点ではドメインがなく誰のサインインも変わらないので、ここでは割り当てを求めない
+// （REQ-APPLICATION-019）。利用者とグループを全件読み込まないので、大きなテナントでも開ける。
 export function AdminMicrosoft365RegisterPage({
   csrfToken,
   actorUsername,
-  users,
-  groups,
-  rules,
 }: {
   csrfToken: string
   actorUsername?: string
-  users: AdminUser[]
-  groups: AdminGroup[]
-  rules: SignInRule[]
 }) {
   const t = useDictionary(adminEntraFederationDictionary)
-  const applications = useDictionary(adminApplicationsDictionary)
   const { locale } = useLocale()
   const [entraTenantID, setEntraTenantID] = useState('')
-  const [selected, setSelected] = useState<Subject[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const schema = useMemo(
@@ -482,10 +485,6 @@ export function AdminMicrosoft365RegisterPage({
     [t.entraTenantIdInvalidError],
   )
   const validation = useFormValidation(schema, { entraTenantID })
-  const subjects: Subject[] = [
-    ...users.map((user): Subject => ({ type: 'user', id: user.id, name: user.preferred_username })),
-    ...groups.map((group): Subject => ({ type: 'group', id: group.id, name: group.name })),
-  ]
 
   async function register(event: FormEvent) {
     event.preventDefault()
@@ -500,7 +499,6 @@ export function AdminMicrosoft365RegisterPage({
       const result = await registerMicrosoft365Application(
         csrfToken,
         data.entraTenantID.toLowerCase(),
-        selected.map((subject) => ({ subject_type: subject.type, subject_id: subject.id })),
       )
       window.location.assign(microsoft365ApplicationURL(result.application_id))
     } catch (cause) {
@@ -534,62 +532,9 @@ export function AdminMicrosoft365RegisterPage({
             <p className="text-xs text-slate-500">{t.entraTenantIdHint}</p>
             <FieldError form={validation} name="entraTenantID" />
           </div>
-          <h3 className="text-sm font-medium">{t.defaultPolicy}</h3>
-          {rules.length > 0 ? (
-            <ul className="list-disc pl-5 text-sm">
-              {rules.map((signInRule) => (
-                <li key={signInRule.rule_id}>{summarizeSignInRule(signInRule, applications)}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm">{t.noPolicyRules}</p>
-          )}
-          <p className="text-sm">{t.activeSignInPolicyHint}</p>
-          <label className="grid gap-1 text-sm">
-            {applications.targetFieldLabel}
-            <select
-              value=""
-              className="rounded-md border border-slate-300 bg-white p-2"
-              onChange={(event) => {
-                const subject = subjects.find(
-                  (candidate) => subjectKey(candidate) === event.target.value,
-                )
-                if (subject) setSelected([...selected, subject])
-              }}
-            >
-              <option value="">{applications.selectPlaceholder}</option>
-              {subjects
-                .filter(
-                  (candidate) => !selected.some((s) => subjectKey(s) === subjectKey(candidate)),
-                )
-                .map((subject) => (
-                  <option key={subjectKey(subject)} value={subjectKey(subject)}>
-                    {subject.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <ul className="grid gap-1">
-            {selected.map((subject) => (
-              <li
-                key={subjectKey(subject)}
-                className="flex items-center justify-between gap-4 text-sm"
-              >
-                {subject.name}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelected(selected.filter((item) => item !== subject))}
-                >
-                  {t.removeInitialAssignment}
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm">{t.registrationImpact}</p>
           <p className="text-sm text-slate-600">{t.registrationHint}</p>
           <div className="flex gap-2">
-            <Button type="submit" disabled={busy || selected.length === 0 || !validation.data}>
+            <Button type="submit" disabled={busy || !validation.data}>
               {t.confirmRegistration}
             </Button>
             <Button variant="outline" nativeButton={false} render={<a href={newURL()} />}>
@@ -606,8 +551,4 @@ function registrationError(t: AdminEntraFederationDictionary, locale: Locale, ca
   if (!(cause instanceof AuthenticationAPIError)) return t.registrationFailed
   if (cause.code === 'entra_tenant_in_use') return t.entraTenantInUseError
   return localizedErrorMessage(locale, cause.code, cause.message)
-}
-
-function subjectKey(subject: Subject) {
-  return `${subject.type}:${subject.id}`
 }

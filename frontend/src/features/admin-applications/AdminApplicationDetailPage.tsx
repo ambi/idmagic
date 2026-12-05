@@ -48,14 +48,17 @@ export function AdminApplicationDetailPage({
   integrationEndpoints,
   samlIDPProfiles = [],
   entraFederation,
+  entraAssigned = true,
 }: {
   csrfToken: string
   actorUsername?: string
   detail: AdminApplicationDetail
   integrationEndpoints: AdminIntegrationEndpointCatalog
   samlIDPProfiles?: AdminSamlIDPProfile[]
-  // entraFederation は、Microsoft 365 のアプリの Entra のテナントと連携したドメインである。
+  // entraFederation は、Microsoft Entra ID のアプリの Entra のテナントと連携したドメインである。
   entraFederation?: EntraFederationDomains
+  // entraAssigned は、Microsoft Entra ID のアプリに割り当てが一つ以上あるかである。
+  entraAssigned?: boolean
 }) {
   const app = detail.application
   const microsoft365 = detail.wsfed?.wtrealm === ENTRA_REALM
@@ -146,6 +149,7 @@ export function AdminApplicationDetailPage({
             key={federationVersion}
             applicationID={app.id}
             federation={federation}
+            assigned={entraAssigned}
           />
         ) : microsoft365 ? null : (
           <IdMagicSetupCard

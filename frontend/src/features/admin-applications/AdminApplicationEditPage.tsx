@@ -92,7 +92,7 @@ export function AdminApplicationEditPage({
 }) {
   const app = detail.application
   const entra = useDictionary(adminEntraFederationDictionary)
-  // Microsoft 365 の WS-Fed の設定は Entra ID の連携が持ち、アプリからは変えられない（REQ-APPLICATION-019）。
+  // Microsoft Entra ID のアプリの WS-Fed の設定は Entra ID の連携が持ち、アプリからは変えられない（REQ-APPLICATION-019）。
   const editableWsFed = detail.wsfed?.wtrealm === ENTRA_REALM ? undefined : detail.wsfed
   const [name, setName] = useState(app.name)
   const [iconFile, setIconFile] = useState<File | null>(null)
@@ -866,7 +866,7 @@ export function AdminApplicationEditPage({
         ) : null}
 
         {app.kind !== 'service' ? (
-          <Card className="p-6">
+          <Card className="p-6" id="assignments">
             <AssignmentManager appID={app.id} csrfToken={csrfToken} onError={setError} />
           </Card>
         ) : null}

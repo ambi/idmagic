@@ -8,6 +8,11 @@ export const adminApplicationsDictionary = defineDictionary(
     oidcTypeDescription: 'OpenID Connect / OAuth2 でログインする最新のアプリ。',
     wsfedTypeLabel: 'WS-Federation',
     wsfedTypeDescription: 'WS-Fed / SAML トークンを使う従来型のアプリ。',
+    entraIdKindLabel: 'Microsoft Entra ID',
+    commonIntegrationsHeading: 'よく使う連携',
+    entraIdEntryLabel: 'Microsoft Entra ID',
+    entraIdEntryDescription:
+      'Entra のドメインの利用者が Microsoft 365 などへサインインするとき、IdMagic で認証します。',
     samlTypeLabel: 'SAML 2.0',
     samlTypeDescription: 'SAML 2.0 Web Browser SSO に対応するエンタープライズ向けアプリ。',
     weblinkTypeLabel: 'Web リンク',
@@ -330,6 +335,11 @@ export const adminApplicationsDictionary = defineDictionary(
     oidcTypeDescription: 'Modern apps that sign in with OpenID Connect / OAuth2.',
     wsfedTypeLabel: 'WS-Federation',
     wsfedTypeDescription: 'Legacy apps that use WS-Fed / SAML tokens.',
+    entraIdKindLabel: 'Microsoft Entra ID',
+    commonIntegrationsHeading: 'Common integrations',
+    entraIdEntryLabel: 'Microsoft Entra ID',
+    entraIdEntryDescription:
+      'Authenticate users of your Entra domains with IdMagic when they sign in to Microsoft 365 and other Entra services.',
     samlTypeLabel: 'SAML 2.0',
     samlTypeDescription: 'Enterprise apps that support SAML 2.0 Web Browser SSO.',
     weblinkTypeLabel: 'Web link',

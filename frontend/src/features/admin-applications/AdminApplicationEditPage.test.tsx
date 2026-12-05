@@ -173,7 +173,7 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
   })
   afterEach(() => restoreGlobals())
 
-  //spec:covers REQ-APPLICATION-019: 削除の保護と無関係に、Microsoft 365 のアプリの WS-Fed の設定を編集の画面で変えさせないこと。
+  //spec:covers REQ-APPLICATION-019: 削除の保護と無関係に、Microsoft Entra ID のアプリの WS-Fed の設定を編集の画面で変えさせないこと。
   it('does not offer the WS-Fed settings of a Microsoft 365 application without domains', async () => {
     await renderWithRouter(
       <AdminApplicationEditPage

@@ -25,6 +25,7 @@ import {
 } from './AdminEntraFederationPage.i18n'
 import { EntraVerificationStatusBadge } from './EntraVerificationStatusBadge'
 import { EntraImmutableIdGuide } from './EntraImmutableIdGuide'
+import { UnassignedEntraWarning } from './AdminEntraFederationPage'
 import { xmlFederationKeyURL } from '../admin-keys/xmlFederationNavigation'
 import {
   entraDomainEditURL,
@@ -44,11 +45,14 @@ export function AdminEntraFederationDomainPage({
   actorUsername,
   applicationID,
   detail,
+  assigned = true,
 }: {
   csrfToken: string
   actorUsername?: string
   applicationID: string
   detail: EntraFederationDomainDetail
+  // assigned は、アプリに割り当てが一つ以上あるかである。ないまま適用すると全員が締め出される。
+  assigned?: boolean
 }) {
   const t = useDictionary(adminEntraFederationDictionary)
   const { locale } = useLocale()
@@ -150,6 +154,7 @@ export function AdminEntraFederationDomainPage({
     >
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Toast message={notice} onDismiss={() => setNotice('')} />
+      {assigned ? null : <UnassignedEntraWarning applicationID={applicationID} />}
 
       {showRemoval ? (
         <div id="entra-removal-panel">

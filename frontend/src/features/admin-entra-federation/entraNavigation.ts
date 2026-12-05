@@ -1,7 +1,7 @@
 import { tenantURL } from '../../api'
 
-// Entra の連携は Microsoft 365 のアプリが所有するので、ドメインの画面はアプリの下に置く。
-export const MICROSOFT_365_REGISTER_PATH = '/admin/applications/microsoft-365/new'
+// Entra の連携は Microsoft Entra ID のアプリが所有するので、ドメインの画面はアプリの下に置く。
+export const ENTRA_ID_REGISTER_PATH = '/admin/applications/entra-id/new'
 
 export const ENTRA_REALM = 'urn:federation:MicrosoftOnline'
 
@@ -11,6 +11,11 @@ function applicationPath(applicationID: string): string {
 
 export function microsoft365ApplicationURL(applicationID: string): string {
   return tenantURL(applicationPath(applicationID))
+}
+
+// microsoft365AssignmentsURL は、アプリの編集の画面の割り当ての節である。
+export function microsoft365AssignmentsURL(applicationID: string): string {
+  return tenantURL(`${applicationPath(applicationID)}/edit#assignments`)
 }
 
 export function entraDomainAddURL(applicationID: string): string {

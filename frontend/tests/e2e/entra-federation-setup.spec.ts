@@ -15,18 +15,18 @@ import {
 const domain = 'entra-setup.example.test'
 const tenantID = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
 
-//spec:covers REQ-FRONTEND-006: ドメインの作成と再訪で未確認の状態を見せ、適用用のスクリプトと照合の操作を案内すること。
-//spec:covers REQ-WSFEDERATION-001: Microsoft 365 のアプリを登録してアプリの詳細へ移り、そこから追加したドメインの詳細で、再読み込みしても未確認の状態と手順を示し、アプリの詳細も未確認と示し、拒否された観測文書を入力に残すこと。
-test('administrator registers Microsoft 365, adds a domain and revisits its unverified guidance', async () => {
+//spec:covers REQ-FRONTEND-006: 作成の画面の入口から割り当てなしで登録でき、割り当てのない間はアプリとドメインの詳細で適用の危険を警告し、ドメインの作成と再訪で未確認の状態を見せ、適用用のスクリプトと照合の操作を案内すること。
+//spec:covers REQ-WSFEDERATION-001: Microsoft Entra ID のアプリを登録してアプリの詳細へ移り、そこから追加したドメインの詳細で、再読み込みしても未確認の状態と手順を示し、アプリの詳細も未確認と示し、拒否された観測文書を入力に残すこと。
+test('administrator registers Microsoft Entra ID, adds a domain and revisits its unverified guidance', async () => {
   const view = await openWebView({ width: 1280, height: 1400 })
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications/new', 'admin-application-create')
     await clickButtonByText(view, '日本語')
     await view.evaluate(
-      `Array.from(document.links).find(link => link.textContent.trim() === 'Microsoft 365').click()`,
+      `Array.from(document.links).find(link => link.getAttribute('href')?.endsWith('/admin/applications/entra-id/new')).click()`,
     )
-    await waitForPage(view, 'admin-microsoft-365-register')
+    await waitForPage(view, 'admin-entra-id-register')
     originalAttributes = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
@@ -40,18 +40,13 @@ test('administrator registers Microsoft 365, adds a domain and revisits its unve
       return JSON.stringify(schema.attributes)
     })()`)) as string
     await setInputValue(view, '#entra_tenant_id', tenantID)
-    await waitForText(view, '最初に適用されるサインインポリシー')
-    await view.evaluate(`(() => {
-      const select = document.querySelector('select')
-      const user = Array.from(select.options).find(option => option.value.startsWith('user:'))
-      select.value = user.value
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
-    await clickEnabledButtonByText(view, '割り当てを確認して登録')
+    await clickEnabledButtonByText(view, '登録')
     await waitForPage(view, 'admin-application-detail')
     const applicationPath = new URL(view.url).pathname
-    await waitForText(view, 'Microsoft 365 の連携')
+    await waitForText(view, 'Microsoft Entra ID の連携')
     await waitForText(view, tenantID)
+    // 登録は割り当てを求めないので、割り当てるまで適用の危険を警告する。
+    await waitForText(view, 'このアプリにはまだ割り当てがありません。')
 
     await clickLinkByText(view, 'ドメインを追加')
     await waitForPage(view, 'admin-entra-federation-add')
@@ -63,6 +58,7 @@ test('administrator registers Microsoft 365, adds a domain and revisits its unve
     await waitForPage(view, 'admin-entra-federation-domain')
     expect(new URL(view.url).pathname).toBe(`${applicationPath}/entra/${domain}`)
     await waitForText(view, `${domain} のドメインフェデレーションを保存しました。`)
+    await waitForText(view, 'このアプリにはまだ割り当てがありません。')
 
     // 再訪問しても、保存し直さずに同じ状態と手順を読める。
     await view.navigate(`${uiOrigin}${applicationPath}/entra/${domain}`)

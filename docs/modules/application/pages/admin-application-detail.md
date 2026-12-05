@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 対象アプリケーションへの直接アクセス |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報、接続情報とセットアップ案内、Microsoft 365 のアプリでは Entra のテナントと連携したドメインの一覧、ユーザーとグループへの割り当ての一覧、割り当て済みのカテゴリ、編集、プロビジョニング、起動と削除の入口 |
+| 表示内容 | 基本情報、接続情報とセットアップ案内、Microsoft Entra ID のアプリでは Entra のテナント、連携したドメインの一覧と、割り当てがないときの警告、ユーザーとグループへの割り当ての一覧、割り当て済みのカテゴリ、編集、プロビジョニング、起動と削除の入口 |
 
 利用手順は[Application のページ一覧](README.md)にまとめる。
 
@@ -30,11 +30,10 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを編集](admin-application-edit.md) / ready | なし |
 | provisioning | ready | プロビジョニング | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションのプロビジョニング](../../provisioning/pages/admin-application-provisioning.md) / ready | なし |
-| entraDomains | ready | Microsoft 365 の連携を再取得 | Microsoft 365 のアプリ | IdMagic.WsFederation.Operations.ListEntraFederationDomains | Entra のテナント ID とドメインごとの確認の状態を表示する | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
-| addEntraDomain | ready | ドメインを追加 | Microsoft 365 のアプリ | UI 内の操作 | 移動先を表示する | [Entra ドメインを追加](../../ws-federation/pages/admin-entra-federation-add.md) / ready | なし |
-| entraDomain | ready | ドメインを開く | Microsoft 365 のアプリ | UI 内の操作 | 移動先を表示する | [ドメインの詳細](../../ws-federation/pages/admin-entra-federation-domain.md) / ready | ドメイン |
+| addEntraDomain | ready | ドメインを追加 | Microsoft Entra ID のアプリ | UI 内の操作 | 移動先を表示する | [Entra ドメインを追加](../../ws-federation/pages/admin-entra-federation-add.md) / ready | なし |
+| entraDomain | ready | ドメインを開く | Microsoft Entra ID のアプリ | UI 内の操作 | 移動先を表示する | [ドメインの詳細](../../ws-federation/pages/admin-entra-federation-domain.md) / ready | ドメイン |
 | launch | ready | アプリを開く | 起動 URL がある | UI 内の操作 | 別タブで開く | 呼び出し元アプリケーション / external | なし |
-| deleteBlocked | ready | 削除を選択 | 連携したドメインが残る Microsoft 365 のアプリ | UI 内の操作 | ドメインの解除と無効化を案内する | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
+| deleteBlocked | ready | 削除を選択 | 連携したドメインが残る Microsoft Entra ID のアプリ | UI 内の操作 | ドメインの解除と無効化を案内する | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.Application.Operations.DeleteAdminApplication | 一覧へ戻る | [アプリケーション一覧](admin-applications.md) / ready | なし |
 | deleteRefused | ready | 削除を確認 | 連携したドメインが残り拒否された | IdMagic.Application.Operations.DeleteAdminApplication、IdMagic.WsFederation.Operations.ListEntraFederationDomains | ドメインの解除と無効化を案内し、ドメインを取り直す | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション一覧](admin-applications.md) / ready | なし |

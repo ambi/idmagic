@@ -34,7 +34,7 @@ model WsFedRelyingParty {
 }
 
 
-@doc("Microsoft Entra のドメインフェデレーションのプロファイル。Microsoft 365 の Application ごとの `urn:federation:MicrosoftOnline` の RP に、Entra のテナント ID、構成したドメインと IssuerUri の組、sourceAnchor の属性、パッシブ、アクティブ、MEX のエンドポイントをまとめ、UPN、ImmutableID、永続的な NameID のクレームのプリセットを適用する。")
+@doc("Microsoft Entra のドメインフェデレーションのプロファイル。Microsoft Entra ID の Application ごとの `urn:federation:MicrosoftOnline` の RP に、Entra のテナント ID、構成したドメインと IssuerUri の組、sourceAnchor の属性、パッシブ、アクティブ、MEX のエンドポイントをまとめ、UPN、ImmutableID、永続的な NameID のクレームのプリセットを適用する。")
 model EntraFederationProfile {
   @doc("アプリが対応する Entra のテナントの ID。GUID を小文字で保存する。Graph への接続をこのテナントに限り、観測値のテナントと比べる。")
   @pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -308,7 +308,7 @@ model SourceAnchorValueError {
   sample_usernames: string[];
 }
 
-@doc("指定した Application が存在しないか、Microsoft 365 の Application でない。ほかのテナントのアプリも存在しないものとして扱う。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:not_found` である。")
+@doc("指定した Application が存在しないか、Microsoft Entra ID の Application でない。ほかのテナントのアプリも存在しないものとして扱う。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:not_found` である。")
 model EntraFederationApplicationNotFoundError is ProblemDetails;
 
 @doc("Entra のドメインの解除を許した根拠。`realm_discovery` は解除の時点の Microsoft のレルム探索が `Managed` か IdMagic を指さない `Federated` と答えたこと、`observation` は探索で確かめられず、取り込み済みの観測記録が切り戻しを示したことを表す。")
@@ -344,7 +344,7 @@ model EntraFederationDomainRemoved {
   issuerUri: string;
   @doc("解除を許した根拠。")
   confirmedBy: EntraReleaseEvidence;
-  @doc("ドメインを外した Microsoft 365 の Application。")
+  @doc("ドメインを外した Microsoft Entra ID の Application。")
   applicationId: string;
 }
 

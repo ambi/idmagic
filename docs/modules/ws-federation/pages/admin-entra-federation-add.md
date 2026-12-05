@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WsFederation](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | Microsoft 365 のアプリの詳細 |
+| 入口 | Microsoft Entra ID のアプリの詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | ドメインと信頼先の設定、Immutable ID と移行の案内 |
 

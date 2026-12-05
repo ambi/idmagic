@@ -19,7 +19,7 @@ const sourceAnchorField = `(() => {
 
 const entraTenantID = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e'
 
-// registerApplication は、ページの中で Microsoft 365 のアプリを登録し、その ID を返す。Entra の連携は
+// registerApplication は、ページの中で Microsoft Entra ID のアプリを登録し、その ID を返す。Entra の連携は
 // アプリが所有するので、ドメインの追加の画面はアプリの下にある。
 async function registerApplication(view: Bun.WebView): Promise<string> {
   return (await view.evaluate(`(async () => {
@@ -29,7 +29,7 @@ async function registerApplication(view: Bun.WebView): Promise<string> {
   })()`)) as string
 }
 
-// openAddPage は、ログインして Microsoft 365 のアプリを登録し、そのアプリのドメインの追加の画面を開く。
+// openAddPage は、ログインして Microsoft Entra ID のアプリを登録し、そのアプリのドメインの追加の画面を開く。
 async function openAddPage(view: Bun.WebView): Promise<string> {
   await navigateAndLogin(view, '/admin/applications', 'admin-applications')
   await clickButtonByText(view, '日本語')
@@ -39,7 +39,7 @@ async function openAddPage(view: Bun.WebView): Promise<string> {
   return applicationID
 }
 
-// cleanUpEntra は、spec が登録した Microsoft 365 のアプリを、構成したドメインとともに外す。
+// cleanUpEntra は、spec が登録した Microsoft Entra ID のアプリを、構成したドメインとともに外す。
 async function cleanUpEntra(view: Bun.WebView): Promise<void> {
   await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')

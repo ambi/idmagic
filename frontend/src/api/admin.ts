@@ -841,7 +841,7 @@ export type ConfigureEntraFederationResponse = {
   unfederated_source_users?: { user_count: number; sample_usernames: string[] }
 }
 
-// configureEntraFederation は、Microsoft 365 のアプリの連携にドメインを追加するか置き換える。
+// configureEntraFederation は、Microsoft Entra ID のアプリの連携にドメインを追加するか置き換える。
 export async function configureEntraFederation(
   csrfToken: string,
   applicationID: string,
@@ -2856,7 +2856,7 @@ export type EntraFederationDomains = {
   domains: EntraFederationDomainSummary[]
 }
 
-// listEntraFederationDomains は、Microsoft 365 のアプリの Entra のテナント ID と、連携したドメインを返す。
+// listEntraFederationDomains は、Microsoft Entra ID のアプリの Entra のテナント ID と、連携したドメインを返す。
 export async function listEntraFederationDomains(
   applicationID: string,
 ): Promise<EntraFederationDomains> {
@@ -2910,11 +2910,10 @@ export async function getEntraFederationDomain(
 export async function registerMicrosoft365Application(
   csrfToken: string,
   entraTenantID: string,
-  assignments: { subject_type: 'user' | 'group'; subject_id: string }[],
 ): Promise<{ application_id: string }> {
   return request(
     '/api/admin/v1/applications/microsoft-365',
-    adminRequest(csrfToken, 'POST', { entra_tenant_id: entraTenantID, assignments }),
+    adminRequest(csrfToken, 'POST', { entra_tenant_id: entraTenantID }),
   )
 }
 

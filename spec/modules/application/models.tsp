@@ -12,7 +12,7 @@ model ProtocolAlreadyRegisteredError is ProblemDetails;
 @doc("操作しようとした Application は Entra のドメインフェデレーションの連携を持ち、連携したドメインが残っているか、プロトコル設定を Entra の構成の操作だけが変える。ドメインはドメインごとの解除で外す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:entra_relying_party` である。")
 model EntraRelyingPartyError is ProblemDetails;
 
-@doc("同じ Entra のテナント ID の Microsoft 365 の Application がこのテナントにある。一つの Entra のテナントのドメインは一つのアプリにまとめる。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:entra_tenant_in_use` である。")
+@doc("同じ Entra のテナント ID の Microsoft Entra ID の Application がこのテナントにある。一つの Entra のテナントのドメインは一つのアプリにまとめる。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:entra_tenant_in_use` である。")
 model EntraTenantInUseError is ProblemDetails;
 
 @doc("OAuth2 モジュールが所有するクライアントの種類を、公開契約として写したもの。送受信の値は RFC 6749 の 2.1 節に従う。")

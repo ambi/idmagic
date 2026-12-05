@@ -24,7 +24,7 @@ IdMagic では Application、OIDC、SAML、WS-Fed のバインディング、下
 - リポジトリに同梱する、テナントに依存しない読み取り専用のテンプレートのカタログを持つ。テンプレートは、推奨のバインディングの種類、デフォルトのクレームの開示、アイコン、必要な入力の定義、必要ならプロビジョニングのデフォルトを持つ。
 - テンプレートと管理者の入力から、Application とバインディングとクレームの開示を一度に作る操作を加える。作成の後は通常の Application と同じに扱う。
 - 管理コンソールに、テンプレートの一覧と、テンプレートからの作成の画面を加える。
-- 作成の画面にある Microsoft Entra ID の連携の入口（[wi-80171](wi-80171-present-the-microsoft-365-application-as-entra-id-federation.md) が見出しと説明を付けたもの）を、テンプレートの一覧の一項目に置き換える。
+- 作成の画面にある Microsoft Entra ID の連携の入口（[wi-80171](../done/wi-80171-present-the-microsoft-365-application-as-entra-id-federation.md) が見出しと説明を付けたもの）を、テンプレートの一覧の一項目に置き換える。
 
 ## 対象外
 

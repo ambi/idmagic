@@ -360,7 +360,7 @@ export function tenantURL(path: string): string {
 }
 
 // validReturnTo は login 後に戻ってよい同一オリジンの内部パスかを判定する。
-// 管理 UI (/admin 配下) と WS-Federation passive エンドポイント (/wsfed と、Microsoft 365 のアプリの
+// 管理 UI (/admin 配下) と WS-Federation passive エンドポイント (/wsfed と、Microsoft Entra ID のアプリの
 // /wsfed/entra/<アプリ>) を許可する (wi-61)。
 export function validReturnTo(returnTo: string): boolean {
   if (!returnTo.startsWith('/') || returnTo.includes('\\')) return false
