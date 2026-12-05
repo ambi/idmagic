@@ -7,6 +7,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -17,21 +18,21 @@ import (
 )
 
 type AccountProfileResponse struct {
-	ID                string                               `json:"id"`
-	PreferredUsername string                               `json:"preferred_username"`
-	Name              *string                              `json:"name,omitempty"`
-	GivenName         *string                              `json:"given_name,omitempty"`
-	FamilyName        *string                              `json:"family_name,omitempty"`
-	Email             *string                              `json:"email,omitempty"`
-	EmailVerified     bool                                 `json:"email_verified"`
-	MfaEnrolled       bool                                 `json:"mfa_enrolled"`
-	Status            idmdomain.UserStatus                 `json:"status"`
-	Attributes        map[string]userdomain.AttributeValue `json:"attributes"`
+	ID                string                                     `json:"id"`
+	PreferredUsername string                                     `json:"preferred_username"`
+	Name              *string                                    `json:"name,omitempty"`
+	GivenName         *string                                    `json:"given_name,omitempty"`
+	FamilyName        *string                                    `json:"family_name,omitempty"`
+	Email             *string                                    `json:"email,omitempty"`
+	EmailVerified     bool                                       `json:"email_verified"`
+	MfaEnrolled       bool                                       `json:"mfa_enrolled"`
+	Status            idmdomain.UserStatus                       `json:"status"`
+	Attributes        map[string]httpdeps.AttributeValueResponse `json:"attributes"`
 	// ReadableAttributes は self が参照できる属性定義。
-	ReadableAttributes []userdomain.UserAttributeDef `json:"readable_attributes"`
+	ReadableAttributes []httpdeps.UserAttributeDefResponse `json:"readable_attributes"`
 	// EditableAttributes は self が編集できる属性定義 (editable_by_user=true)。
 	// UI がフォームを描画するために型・multi_valued 等のメタを併せて返す。
-	EditableAttributes []userdomain.UserAttributeDef `json:"editable_attributes"`
+	EditableAttributes []httpdeps.UserAttributeDefResponse `json:"editable_attributes"`
 }
 
 // accountSummaryResponse は portal home 用のアカウント概要 (self-service)。
@@ -62,9 +63,9 @@ func toAccountProfileResponse(user *userdomain.User, defs []userdomain.UserAttri
 		Name: user.Name, GivenName: user.GivenName, FamilyName: user.FamilyName,
 		Email: user.Email, EmailVerified: user.EmailVerified, MfaEnrolled: user.MfaEnrolled,
 		Status:             user.Lifecycle.EffectiveStatus(),
-		Attributes:         userusecases.SelfReadableAttributes(user.Attributes, defs),
-		ReadableAttributes: userusecases.SelfReadableAttributeDefs(defs),
-		EditableAttributes: userusecases.EditableAttributeDefs(defs),
+		Attributes:         httpdeps.ToAttributeValuesResponse(userusecases.SelfReadableAttributes(user.Attributes, defs)),
+		ReadableAttributes: httpdeps.ToUserAttributeDefsResponse(userusecases.SelfReadableAttributeDefs(defs)),
+		EditableAttributes: httpdeps.ToUserAttributeDefsResponse(userusecases.EditableAttributeDefs(defs)),
 	}
 }
 

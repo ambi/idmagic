@@ -63,37 +63,28 @@ type createApplicationRequest struct {
 }
 
 type wsfedConfig struct {
-	Wtrealm      string                         `json:"wtrealm"`
-	ReplyURLs    []string                       `json:"reply_urls"`
-	Audience     string                         `json:"audience"`
-	TokenType    wsfeddomain.WsFedTokenType     `json:"token_type"`
-	NameIDFormat string                         `json:"name_id_format"`
-	NameIDSource string                         `json:"name_id_source"`
-	Rules        []claimdomain.ClaimMappingRule `json:"rules"`
+	Wtrealm      string                     `json:"wtrealm"`
+	ReplyURLs    []string                   `json:"reply_urls"`
+	Audience     string                     `json:"audience"`
+	TokenType    wsfeddomain.WsFedTokenType `json:"token_type"`
+	NameIDFormat string                     `json:"name_id_format"`
+	NameIDSource string                     `json:"name_id_source"`
+	Rules        []claimMappingRuleResponse `json:"rules"`
 }
 
 type samlConfig struct {
-	IDPProfileID                      string                         `json:"idp_profile_id"`
-	EntityID                          string                         `json:"entity_id"`
-	ACSURLs                           []string                       `json:"acs_urls"`
-	SLOURL                            string                         `json:"slo_url"`
-	Audience                          string                         `json:"audience"`
-	NameIDFormat                      string                         `json:"name_id_format"`
-	NameIDSource                      string                         `json:"name_id_source"`
-	SignAssertion                     bool                           `json:"sign_assertion"`
-	SignResponse                      bool                           `json:"sign_response"`
-	WantAuthnRequestsSigned           bool                           `json:"want_authn_requests_signed"`
-	AuthnRequestSigningCertificatePEM string                         `json:"authn_request_signing_certificate_pem"`
-	Rules                             []claimdomain.ClaimMappingRule `json:"rules"`
-}
-
-// nonNilRules は nil スライスを空スライスに正規化する。claim 規則を持たない RP/SP の
-// JSON が null ではなく [] になり、UI 側の .length 参照が安全になる。
-func nonNilRules(rules []claimdomain.ClaimMappingRule) []claimdomain.ClaimMappingRule {
-	if rules == nil {
-		return []claimdomain.ClaimMappingRule{}
-	}
-	return rules
+	IDPProfileID                      string                     `json:"idp_profile_id"`
+	EntityID                          string                     `json:"entity_id"`
+	ACSURLs                           []string                   `json:"acs_urls"`
+	SLOURL                            string                     `json:"slo_url"`
+	Audience                          string                     `json:"audience"`
+	NameIDFormat                      string                     `json:"name_id_format"`
+	NameIDSource                      string                     `json:"name_id_source"`
+	SignAssertion                     bool                       `json:"sign_assertion"`
+	SignResponse                      bool                       `json:"sign_response"`
+	WantAuthnRequestsSigned           bool                       `json:"want_authn_requests_signed"`
+	AuthnRequestSigningCertificatePEM string                     `json:"authn_request_signing_certificate_pem"`
+	Rules                             []claimMappingRuleResponse `json:"rules"`
 }
 
 // resolveClaimAttributeDefs はこのテナントの属性可視性 floor 判定用に builtin +

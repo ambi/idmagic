@@ -8,14 +8,13 @@ import (
 
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 
-	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
-
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"

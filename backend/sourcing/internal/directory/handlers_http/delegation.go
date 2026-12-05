@@ -53,7 +53,7 @@ func (h handler) pollPasswordChallenge(c *echo.Context) error {
 	if challenge == nil {
 		return c.NoContent(http.StatusNoContent)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, challenge)
+	return support.NoStoreJSON(c, http.StatusOK, toPasswordChallengeResponse(challenge))
 }
 
 func (h handler) completePasswordChallenge(c *echo.Context) error {

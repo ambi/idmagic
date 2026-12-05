@@ -53,7 +53,7 @@ func (d Deps) startExport(c *echo.Context, system bool) error {
 	if err != nil {
 		return exportProblem(c, err)
 	}
-	return support.NoStoreJSON(c, 202, view)
+	return support.NoStoreJSON(c, 202, toExportResponse(view))
 }
 
 func (d Deps) readExport(c *echo.Context, system bool, operation string) error {
@@ -68,19 +68,19 @@ func (d Deps) readExport(c *echo.Context, system bool, operation string) error {
 		if err != nil {
 			return exportProblem(c, err)
 		}
-		return support.NoStoreJSON(c, 200, map[string]any{"exports": views})
+		return support.NoStoreJSON(c, 200, map[string]any{"exports": toExportResponses(views)})
 	case "get":
 		view, err := auditusecases.GetExport(ctx, d.Exports, scope, c.Param("export_id"))
 		if err != nil {
 			return exportProblem(c, err)
 		}
-		return support.NoStoreJSON(c, 200, view)
+		return support.NoStoreJSON(c, 200, toExportResponse(view))
 	case "cancel":
 		view, err := auditusecases.CancelExport(ctx, d.Exports, scope, c.Param("export_id"))
 		if err != nil {
 			return exportProblem(c, err)
 		}
-		return support.NoStoreJSON(c, 200, view)
+		return support.NoStoreJSON(c, 200, toExportResponse(view))
 	case "download":
 		reader, artifact, err := auditusecases.DownloadExport(ctx, d.Exports, scope, c.Param("export_id"))
 		if err != nil {

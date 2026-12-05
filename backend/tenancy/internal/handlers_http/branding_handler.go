@@ -15,30 +15,23 @@ import (
 // 安全な projection (SCL TenantBrandingResponse の双子定義)。未設定フィールドは省略し、
 // クライアント側でシステム既定 (IdMagic) に解決する。
 type BrandingResponse struct {
-	ProductName  string                          `json:"product_name,omitempty"`
-	LogoURL      string                          `json:"logo_url,omitempty"`
-	FaviconURL   string                          `json:"favicon_url,omitempty"`
-	PrimaryColor string                          `json:"primary_color,omitempty"`
-	AccentColor  string                          `json:"accent_color,omitempty"`
-	FooterLink1  *tenancydomain.TenantFooterLink `json:"footer_link_1,omitempty"`
-	FooterLink2  *tenancydomain.TenantFooterLink `json:"footer_link_2,omitempty"`
-	FooterText   string                          `json:"footer_text,omitempty"`
-	UpdatedAt    *time.Time                      `json:"updated_at,omitempty"`
+	ProductName  string              `json:"product_name,omitempty"`
+	LogoURL      string              `json:"logo_url,omitempty"`
+	FaviconURL   string              `json:"favicon_url,omitempty"`
+	PrimaryColor string              `json:"primary_color,omitempty"`
+	AccentColor  string              `json:"accent_color,omitempty"`
+	FooterLink1  *footerLinkResponse `json:"footer_link_1,omitempty"`
+	FooterLink2  *footerLinkResponse `json:"footer_link_2,omitempty"`
+	FooterText   string              `json:"footer_text,omitempty"`
+	UpdatedAt    *time.Time          `json:"updated_at,omitempty"`
 }
 
 func toBrandingResponse(b *tenancydomain.TenantBranding) BrandingResponse {
 	resp := BrandingResponse{
 		ProductName: b.ProductName, LogoURL: b.LogoURL, FaviconURL: b.FaviconURL,
 		PrimaryColor: b.PrimaryColor, AccentColor: b.AccentColor,
+		FooterLink1: toFooterLinkResponse(b.FooterLink1), FooterLink2: toFooterLinkResponse(b.FooterLink2),
 		FooterText: b.FooterText,
-	}
-	if b.FooterLink1.IsSet() {
-		link := b.FooterLink1
-		resp.FooterLink1 = &link
-	}
-	if b.FooterLink2.IsSet() {
-		link := b.FooterLink2
-		resp.FooterLink2 = &link
 	}
 	if b.IsConfigured() && !b.UpdatedAt.IsZero() {
 		updatedAt := b.UpdatedAt

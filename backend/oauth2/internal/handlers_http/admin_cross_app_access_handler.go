@@ -44,7 +44,7 @@ func (d Deps) handleListAdminCrossAppAccessIssuePolicies(c *echo.Context) error 
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"policies": policies})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"policies": toCrossAppAccessIssuePolicyResponses(policies)})
 }
 
 func (d Deps) handleCreateAdminCrossAppAccessIssuePolicy(c *echo.Context) error {
@@ -93,7 +93,7 @@ func (d Deps) handleCreateAdminCrossAppAccessIssuePolicy(c *echo.Context) error 
 		return err
 	}
 	d.emitCrossAppAccessCreated(c, policy.ID, oauthdomain.CrossAppAccessDirectionIssue, policy.ClientID)
-	return support.NoStoreJSON(c, http.StatusCreated, policy)
+	return support.NoStoreJSON(c, http.StatusCreated, toCrossAppAccessIssuePolicyResponse(policy))
 }
 
 func (d Deps) handleDeleteAdminCrossAppAccessIssuePolicy(c *echo.Context) error {
@@ -127,7 +127,7 @@ func (d Deps) handleListAdminCrossAppAccessRedeemPolicies(c *echo.Context) error
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"policies": policies})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"policies": toCrossAppAccessRedeemPolicyResponses(policies)})
 }
 
 func (d Deps) handleCreateAdminCrossAppAccessRedeemPolicy(c *echo.Context) error {
@@ -174,7 +174,7 @@ func (d Deps) handleCreateAdminCrossAppAccessRedeemPolicy(c *echo.Context) error
 		return err
 	}
 	d.emitCrossAppAccessCreated(c, policy.ID, oauthdomain.CrossAppAccessDirectionRedeem, policy.ClientID)
-	return support.NoStoreJSON(c, http.StatusCreated, policy)
+	return support.NoStoreJSON(c, http.StatusCreated, toCrossAppAccessRedeemPolicyResponse(policy))
 }
 
 func (d Deps) handleDeleteAdminCrossAppAccessRedeemPolicy(c *echo.Context) error {

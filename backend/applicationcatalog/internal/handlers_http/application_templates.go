@@ -20,9 +20,9 @@ type applicationTemplateResponse struct {
 	Kind         templates.Kind               `json:"kind"`
 	Name         string                       `json:"name"`
 	Publisher    string                       `json:"publisher"`
-	Description  templates.Text               `json:"description"`
+	Description  templateTextResponse         `json:"description"`
 	Protocol     string                       `json:"protocol,omitempty"`
-	Inputs       []templates.Input            `json:"inputs"`
+	Inputs       []templateInputResponse      `json:"inputs"`
 	SAML         *applicationTemplateSAMLView `json:"saml,omitempty"`
 	VerifiedAt   string                       `json:"verified_at"`
 	Verification string                       `json:"verification"`
@@ -30,23 +30,21 @@ type applicationTemplateResponse struct {
 }
 
 type applicationTemplateSAMLView struct {
-	EntityID     string                         `json:"entity_id"`
-	ACSURL       string                         `json:"acs_url"`
-	LaunchURL    string                         `json:"launch_url,omitempty"`
-	NameIDFormat string                         `json:"name_id_format"`
-	NameIDSource string                         `json:"name_id_source"`
-	SignResponse bool                           `json:"sign_response"`
-	Rules        []claimdomain.ClaimMappingRule `json:"rules"`
+	EntityID     string                     `json:"entity_id"`
+	ACSURL       string                     `json:"acs_url"`
+	LaunchURL    string                     `json:"launch_url,omitempty"`
+	NameIDFormat string                     `json:"name_id_format"`
+	NameIDSource string                     `json:"name_id_source"`
+	SignResponse bool                       `json:"sign_response"`
+	Rules        []claimMappingRuleResponse `json:"rules"`
 }
 
 func toApplicationTemplateResponse(item templates.Item) applicationTemplateResponse {
 	out := applicationTemplateResponse{
-		ID: item.ID, Kind: item.Kind, Name: item.Name, Publisher: item.Publisher, Description: item.Description,
-		Protocol: item.Protocol, Inputs: item.Inputs, VerifiedAt: item.VerifiedAt, Verification: item.Verification,
+		ID: item.ID, Kind: item.Kind, Name: item.Name, Publisher: item.Publisher,
+		Description: toTemplateTextResponse(item.Description), Protocol: item.Protocol,
+		Inputs: toTemplateInputResponses(item.Inputs), VerifiedAt: item.VerifiedAt, Verification: item.Verification,
 		Sources: item.Sources,
-	}
-	if out.Inputs == nil {
-		out.Inputs = []templates.Input{}
 	}
 	if saml := item.SAML; saml != nil {
 		out.SAML = &applicationTemplateSAMLView{

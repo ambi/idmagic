@@ -200,7 +200,7 @@ func (d Deps) listLinked(c *echo.Context) error {
 	for _, identity := range identities {
 		identity.ExternalSubject = ""
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"identities": identities})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"identities": toFederatedIdentityResponses(identities)})
 }
 
 func (d Deps) unlink(c *echo.Context) error {
@@ -249,7 +249,7 @@ func (d Deps) listAdmin(c *echo.Context) error {
 	for _, connection := range connections {
 		withSecretPresence(connection)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connections": connections})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connections": toConnectionResponses(connections)})
 }
 
 // withSecretPresence sets ClientSecretConfigured from whatever secret value the connection
@@ -292,7 +292,7 @@ func (d Deps) createAdmin(c *echo.Context) error {
 		if err := d.Broker.Connections.Save(c.Request().Context(), &connection); err != nil {
 			return err
 		}
-		return support.NoStoreJSON(c, http.StatusCreated, withSecretPresence(&connection))
+		return support.NoStoreJSON(c, http.StatusCreated, toConnectionResponse(withSecretPresence(&connection)))
 	})
 }
 
@@ -324,7 +324,7 @@ func (d Deps) updateAdmin(c *echo.Context) error {
 	if err := d.Broker.Connections.Save(c.Request().Context(), &connection); err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, withSecretPresence(&connection))
+	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(withSecretPresence(&connection)))
 }
 
 func (d Deps) deleteAdmin(c *echo.Context) error {
@@ -389,7 +389,7 @@ func (d Deps) previewMetadata(c *echo.Context) error {
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "metadata_invalid", "The identity provider metadata was rejected.")
 	}
-	return support.NoStoreJSON(c, http.StatusOK, metadata)
+	return support.NoStoreJSON(c, http.StatusOK, toMetadataPreviewResponse(metadata))
 }
 
 type connectionTestResult struct {
@@ -448,7 +448,7 @@ func (d Deps) previewMapping(c *echo.Context) error {
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_mapping", err.Error())
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"preview": preview})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"preview": toNormalizedClaimsResponse(preview)})
 }
 
 func validReturnTo(c *echo.Context, raw string) bool {

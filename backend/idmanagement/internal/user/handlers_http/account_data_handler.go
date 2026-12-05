@@ -15,9 +15,30 @@ import (
 )
 
 type accountDataExport struct {
-	ExportedAt time.Time                  `json:"exported_at"`
-	Profile    AccountProfileResponse     `json:"profile"`
-	Consents   []userports.AccountConsent `json:"consents"`
+	ExportedAt time.Time                `json:"exported_at"`
+	Profile    AccountProfileResponse   `json:"profile"`
+	Consents   []accountConsentResponse `json:"consents"`
+}
+
+type accountConsentResponse struct {
+	ClientID  string    `json:"client_id"`
+	Scopes    []string  `json:"scopes"`
+	State     string    `json:"state"`
+	GrantedAt time.Time `json:"granted_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func toAccountConsentResponses(consents []userports.AccountConsent) []accountConsentResponse {
+	if consents == nil {
+		return nil
+	}
+	out := make([]accountConsentResponse, len(consents))
+	for i, c := range consents {
+		out[i] = accountConsentResponse{
+			ClientID: c.ClientID, Scopes: c.Scopes, State: c.State, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
+		}
+	}
+	return out
 }
 
 func HandleExportAccountData(d Deps, c *echo.Context) error {
@@ -36,6 +57,6 @@ func HandleExportAccountData(d Deps, c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, accountDataExport{
 		ExportedAt: time.Now().UTC(),
 		Profile:    toAccountProfileResponse(user, defs),
-		Consents:   consents,
+		Consents:   toAccountConsentResponses(consents),
 	})
 }

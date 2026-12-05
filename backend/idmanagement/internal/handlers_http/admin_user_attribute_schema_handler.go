@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -16,11 +17,11 @@ import (
 )
 
 type UserAttributeSchemaResponse struct {
-	TenantID   string                        `json:"tenant_id"`
-	Attributes []userdomain.UserAttributeDef `json:"attributes"`
-	Builtin    []userdomain.UserAttributeDef `json:"builtin"`
-	CreatedAt  time.Time                     `json:"created_at"`
-	UpdatedAt  time.Time                     `json:"updated_at"`
+	TenantID   string                              `json:"tenant_id"`
+	Attributes []httpdeps.UserAttributeDefResponse `json:"attributes"`
+	Builtin    []httpdeps.UserAttributeDefResponse `json:"builtin"`
+	CreatedAt  time.Time                           `json:"created_at"`
+	UpdatedAt  time.Time                           `json:"updated_at"`
 }
 
 type userAttributeSchemaUpdateRequest struct {
@@ -34,8 +35,8 @@ func toUserAttributeSchemaResponse(schema *userdomain.TenantUserAttributeSchema)
 	}
 	return UserAttributeSchemaResponse{
 		TenantID:   schema.TenantID,
-		Attributes: attributes,
-		Builtin:    userdomain.BuiltinUserAttributeDefs(),
+		Attributes: httpdeps.ToUserAttributeDefsResponse(attributes),
+		Builtin:    httpdeps.ToUserAttributeDefsResponse(userdomain.BuiltinUserAttributeDefs()),
 		CreatedAt:  schema.CreatedAt,
 		UpdatedAt:  schema.UpdatedAt,
 	}

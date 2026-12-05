@@ -9,6 +9,7 @@ import (
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
+	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -50,21 +51,21 @@ type roleDelegationRequest struct {
 }
 
 type groupSummaryResponse struct {
-	ID              string                               `json:"id"`
-	TenantID        string                               `json:"tenant_id"`
-	Name            string                               `json:"name"`
-	Description     *string                              `json:"description,omitempty"`
-	Email           *string                              `json:"email,omitempty"`
-	Attributes      map[string]userdomain.AttributeValue `json:"attributes"`
-	Roles           []string                             `json:"roles"`
-	MemberCount     int                                  `json:"member_count"`
-	CreatedAt       time.Time                            `json:"created_at"`
-	UpdatedAt       time.Time                            `json:"updated_at"`
-	ScimSource      *string                              `json:"scim_source,omitempty"`
-	MembershipType  groupdomain.GroupMembershipType      `json:"membership_type"`
-	DynamicRule     *groupdomain.DynamicGroupRule        `json:"dynamic_rule,omitempty"`
-	UpstreamManaged bool                                 `json:"upstream_managed"`
-	RoleDelegation  *groupdomain.GroupRoleDelegation     `json:"role_delegation,omitempty"`
+	ID              string                                     `json:"id"`
+	TenantID        string                                     `json:"tenant_id"`
+	Name            string                                     `json:"name"`
+	Description     *string                                    `json:"description,omitempty"`
+	Email           *string                                    `json:"email,omitempty"`
+	Attributes      map[string]httpdeps.AttributeValueResponse `json:"attributes"`
+	Roles           []string                                   `json:"roles"`
+	MemberCount     int                                        `json:"member_count"`
+	CreatedAt       time.Time                                  `json:"created_at"`
+	UpdatedAt       time.Time                                  `json:"updated_at"`
+	ScimSource      *string                                    `json:"scim_source,omitempty"`
+	MembershipType  groupdomain.GroupMembershipType            `json:"membership_type"`
+	DynamicRule     *dynamicGroupRuleResponse                  `json:"dynamic_rule,omitempty"`
+	UpstreamManaged bool                                       `json:"upstream_managed"`
+	RoleDelegation  *groupRoleDelegationResponse               `json:"role_delegation,omitempty"`
 }
 
 type groupMemberResponse struct {
@@ -168,7 +169,7 @@ func groupDetail(c *echo.Context, d Deps, group *groupdomain.Group, members []*g
 		if err != nil {
 			return nil, err
 		}
-		res.DynamicRule = rule
+		res.DynamicRule = toDynamicGroupRuleResponse(rule)
 	}
 	if d.SCIMGroups != nil {
 		managed, _ := d.SCIMGroups.IsSCIMGroup(c.Request().Context(), group.TenantID, group.ID)
@@ -204,7 +205,7 @@ func groupCondition(c *echo.Context, d Deps) (func(*groupdomain.Group, []*groupd
 		summary := toGroupSummaryResponse(current, len(members))
 		summary.ScimSource = metadata.ScimSource
 		if current.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
-			summary.DynamicRule = rule
+			summary.DynamicRule = toDynamicGroupRuleResponse(rule)
 		}
 		projected := make([]groupMemberResponse, 0, len(members))
 		for _, member := range members {
@@ -273,7 +274,7 @@ func HandleUpdateDynamicGroupRule(d Deps, c *echo.Context) error {
 	if err != nil {
 		return writeAdminGroupError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, rule)
+	return support.NoStoreJSON(c, http.StatusOK, toDynamicGroupRuleResponse(rule))
 }
 
 func HandlePreviewDynamicGroupRule(d Deps, c *echo.Context) error {
@@ -291,7 +292,7 @@ func HandlePreviewDynamicGroupRule(d Deps, c *echo.Context) error {
 	if err != nil {
 		return writeAdminGroupError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"results": preview})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"results": toDynamicGroupPreviewResponses(preview)})
 }
 
 func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool) error {
@@ -306,7 +307,7 @@ func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool) err
 	if err != nil {
 		return writeAdminGroupError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, rule)
+	return support.NoStoreJSON(c, http.StatusOK, toDynamicGroupRuleResponse(rule))
 }
 
 func HandleEnableDynamicGroupRule(d Deps, c *echo.Context) error {
@@ -491,9 +492,9 @@ func toGroupSummaryResponse(group *groupdomain.Group, memberCount int) groupSumm
 	}
 	return groupSummaryResponse{
 		ID: group.ID, TenantID: group.TenantID, Name: group.Name, Description: group.Description,
-		Email: group.Email, Attributes: attributes,
+		Email: group.Email, Attributes: httpdeps.ToAttributeValuesResponse(attributes),
 		Roles: slices.Clone(group.Roles), MemberCount: memberCount,
-		UpstreamManaged: group.UpstreamManaged, RoleDelegation: group.RoleDelegation,
+		UpstreamManaged: group.UpstreamManaged, RoleDelegation: toGroupRoleDelegationResponse(group.RoleDelegation),
 		MembershipType: group.MembershipType.Effective(), CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
 	}
 }

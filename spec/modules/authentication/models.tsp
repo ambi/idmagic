@@ -138,9 +138,7 @@ model IdentityProviderConnection {
   status: IdentityProviderConnectionStatus;
   issuer: string;
   client_id?: string;
-  @doc("クライアントシークレットそのものを運ぶ書き込み専用のフィールド。データベースには DataKeys のテナントごとの DEK でエンベロープ暗号化した暗号文だけを保存し、値も暗号文も API のレスポンスには現れない。フィールド名は、置き換えた `env:` の参照方式から引き継いでいる。")
-  secret_reference?: string;
-  @doc("`secret_reference` を設定しているかどうかを示す、読み取り専用の導出したフィールド。値や暗号文を運ぶ書き込みには使わず、管理コンソールの詳細の表示が、設定済みか未設定かだけを示すのに使う。")
+  @doc("書き込み専用の `secret_reference`（IdentityProviderConnectionRequest）を設定しているかどうかを示す、読み取り専用の導出したフィールド。値や暗号文を運ぶ書き込みには使わず、管理コンソールの詳細の表示が、設定済みか未設定かだけを示すのに使う。")
   client_secret_configured: boolean;
   authorization_endpoint?: string;
   token_endpoint?: string;

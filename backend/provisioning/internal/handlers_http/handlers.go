@@ -61,7 +61,7 @@ func (d Deps) handleRegisterConnection(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, conn)
+	return support.NoStoreJSON(c, http.StatusCreated, toConnectionResponse(conn))
 }
 
 func (d Deps) handleGetConnection(c *echo.Context) error {
@@ -75,7 +75,7 @@ func (d Deps) handleGetConnection(c *echo.Context) error {
 	if conn == nil {
 		return support.WriteProblem(c, http.StatusNotFound, "provisioning_not_found", "The connection was not found.")
 	}
-	return support.NoStoreJSON(c, http.StatusOK, conn)
+	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
 }
 
 type updateConnectionRequest struct {
@@ -121,7 +121,7 @@ func (d Deps) handleUpdateConnection(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, conn)
+	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
 }
 
 func (d Deps) handleDeleteConnection(c *echo.Context) error {
@@ -148,7 +148,7 @@ func (d Deps) handleTestConnection(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, result)
+	return support.NoStoreJSON(c, http.StatusOK, toTestConnectionResponse(result))
 }
 
 type onDemandRequest struct {
@@ -171,7 +171,7 @@ func (d Deps) handleProvisionOnDemand(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, task)
+	return support.NoStoreJSON(c, http.StatusCreated, toTaskResponse(task))
 }
 
 func (d Deps) handleStartFullResync(c *echo.Context) error {
@@ -199,7 +199,7 @@ func (d Deps) handleResumeConnection(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, conn)
+	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
 }
 
 const (
@@ -270,7 +270,7 @@ func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
 			return err
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tasks": tasks})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tasks": toTaskResponses(tasks)})
 }
 
 func (d Deps) handleGetTask(c *echo.Context) error {
@@ -281,7 +281,7 @@ func (d Deps) handleGetTask(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, task)
+	return support.NoStoreJSON(c, http.StatusOK, toTaskResponse(task))
 }
 
 func (d Deps) handleRetryTask(c *echo.Context) error {
@@ -295,7 +295,7 @@ func (d Deps) handleRetryTask(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, task)
+	return support.NoStoreJSON(c, http.StatusOK, toTaskResponse(task))
 }
 
 func (d Deps) handleListTenantConnections(c *echo.Context) error {
@@ -306,5 +306,5 @@ func (d Deps) handleListTenantConnections(c *echo.Context) error {
 	if err != nil {
 		return d.writeError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connections": connections})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connections": toConnectionResponses(connections)})
 }

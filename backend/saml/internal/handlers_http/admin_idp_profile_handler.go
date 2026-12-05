@@ -20,14 +20,14 @@ type idpProfileRequest struct {
 }
 
 type idpProfileAdminResponse struct {
-	Profile                             *samldomain.SamlIdentityProviderProfile `json:"profile"`
-	EntityID                            string                                  `json:"entity_id"`
-	MetadataURL                         string                                  `json:"metadata_url"`
-	SSOURL                              string                                  `json:"sso_url"`
-	SLOURL                              string                                  `json:"slo_url"`
-	SigningCertificateURL               string                                  `json:"signing_certificate_url"`
-	SigningCertificateFingerprintSHA256 string                                  `json:"signing_certificate_fingerprint_sha256"`
-	ServiceProviderCount                int                                     `json:"service_provider_count"`
+	Profile                             *idpProfileResponseBody `json:"profile"`
+	EntityID                            string                  `json:"entity_id"`
+	MetadataURL                         string                  `json:"metadata_url"`
+	SSOURL                              string                  `json:"sso_url"`
+	SLOURL                              string                  `json:"slo_url"`
+	SigningCertificateURL               string                  `json:"signing_certificate_url"`
+	SigningCertificateFingerprintSHA256 string                  `json:"signing_certificate_fingerprint_sha256"`
+	ServiceProviderCount                int                     `json:"service_provider_count"`
 }
 
 func (d Deps) idpProfileResponse(c *echo.Context, profile *samldomain.SamlIdentityProviderProfile, count int) (idpProfileAdminResponse, error) {
@@ -48,7 +48,7 @@ func (d Deps) idpProfileResponse(c *echo.Context, profile *samldomain.SamlIdenti
 		fingerprintParts[i] = fmt.Sprintf("%02X", value)
 	}
 	return idpProfileAdminResponse{
-		Profile:                             profile,
+		Profile:                             toIDPProfileResponseBody(profile),
 		EntityID:                            d.idpProfileEntityID(c, profile.ProfileID),
 		MetadataURL:                         d.idpProfileURL(c, profile.ProfileID, "metadata"),
 		SSOURL:                              d.idpProfileURL(c, profile.ProfileID, "sso"),

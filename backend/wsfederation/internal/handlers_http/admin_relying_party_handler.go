@@ -51,7 +51,7 @@ func (d Deps) handleListRelyingParties(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"relying_parties": parts})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"relying_parties": toRelyingPartyResponses(parts)})
 }
 
 func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
@@ -78,7 +78,7 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 	if created {
 		status = http.StatusCreated
 	}
-	return support.NoStoreJSON(c, status, rp)
+	return support.NoStoreJSON(c, status, toRelyingPartyResponse(rp))
 }
 
 // relyingParties は、管理 API の登録と削除が通る RP の管理操作を組み立てる。

@@ -20,7 +20,7 @@ type agentGuardrailRequest struct {
 }
 
 type agentGuardrailResponse struct {
-	oauthdomain.AgentGuardrailLimits
+	agentGuardrailLimitsResponse
 	AgentID   string    `json:"agent_id,omitempty"`
 	Version   string    `json:"version"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -35,7 +35,7 @@ func toAgentGuardrailResponse(policy *oauthdomain.AgentGuardrailPolicy) *agentGu
 	if policy == nil {
 		return nil
 	}
-	return &agentGuardrailResponse{AgentGuardrailLimits: policy.AgentGuardrailLimits, AgentID: policy.AgentID, Version: policy.Version(), UpdatedAt: policy.UpdatedAt}
+	return &agentGuardrailResponse{agentGuardrailLimitsResponse: toAgentGuardrailLimitsResponse(policy.AgentGuardrailLimits), AgentID: policy.AgentID, Version: policy.Version(), UpdatedAt: policy.UpdatedAt}
 }
 
 // agentInTenant は対象の Agent が要求のテナントにあるかを返す。別のテナントの Agent は存在しないものとして扱う。

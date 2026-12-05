@@ -54,7 +54,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 type handler struct{ deps Deps }
 
 type connectorResponse struct {
-	directorydomain.DisableThresholds
+	disableThresholdsResponse
 	ID                      string     `json:"id"`
 	DisplayName             string     `json:"display_name"`
 	Status                  string     `json:"status"`
@@ -72,8 +72,8 @@ type connectorResponse struct {
 // 鍵の ID は Active の間だけ、登録トークンの有効期限は登録待ちの間だけ返す。
 func connectorJSON(c directorydomain.Connector) connectorResponse {
 	response := connectorResponse{
-		DisableThresholds: c.Thresholds,
-		ID:                c.ID, DisplayName: c.DisplayName, Status: string(c.Status), CreatedAt: c.CreatedAt,
+		disableThresholdsResponse: toDisableThresholdsResponse(c.Thresholds),
+		ID:                        c.ID, DisplayName: c.DisplayName, Status: string(c.Status), CreatedAt: c.CreatedAt,
 		EnrolledAt: c.EnrolledAt, LastSeenAt: c.LastSeenAt, DisabledAt: c.DisabledAt,
 		DelegatedAuthentication: c.DelegatedAuthentication,
 	}

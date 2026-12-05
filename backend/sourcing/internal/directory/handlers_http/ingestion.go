@@ -24,7 +24,7 @@ type runResponse struct {
 }
 
 type protectionResponse struct {
-	directorydomain.DisableThresholds
+	disableThresholdsResponse
 	CandidateCount int        `json:"candidate_count"`
 	ActiveCount    int        `json:"active_count"`
 	HeldAt         time.Time  `json:"held_at"`
@@ -58,7 +58,7 @@ type failureResponse struct {
 func runJSON(run directorydomain.IngestionRun) runResponse {
 	r := runResponse{ID: run.ID, Mode: string(run.Mode), Status: string(run.Status), StartedAt: run.StartedAt, CompletedAt: run.CompletedAt}
 	if p := run.Protection; p != nil {
-		r.Protection = &protectionResponse{DisableThresholds: p.Thresholds, CandidateCount: len(p.Candidates), ActiveCount: p.ActiveCount, HeldAt: p.HeldAt, ApprovedAt: p.ApprovedAt, ApprovedBy: p.ApprovedBy, DiscardedAt: p.DiscardedAt}
+		r.Protection = &protectionResponse{disableThresholdsResponse: toDisableThresholdsResponse(p.Thresholds), CandidateCount: len(p.Candidates), ActiveCount: p.ActiveCount, HeldAt: p.HeldAt, ApprovedAt: p.ApprovedAt, ApprovedBy: p.ApprovedBy, DiscardedAt: p.DiscardedAt}
 	}
 	return r
 }
@@ -119,7 +119,7 @@ func (h handler) sendUserBatch(c *echo.Context) error {
 	if err != nil {
 		return writeIngestionError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"batch_id": request.BatchID, "results": results})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"batch_id": request.BatchID, "results": toItemResultResponses(results)})
 }
 
 func (h handler) completeIngestionRun(c *echo.Context) error {

@@ -60,8 +60,8 @@ func (s signerCertificates) Next(ctx context.Context) (*x509.Certificate, error)
 }
 
 type entraDomainSummary struct {
-	wsfeddomain.EntraDomainFederation
-	Verification wsfeddomain.EntraVerification `json:"verification"`
+	entraDomainFederationResponse
+	Verification entraVerificationResponse `json:"verification"`
 }
 
 func (d Deps) handleListEntraFederationDomains(c *echo.Context) error {
@@ -77,7 +77,10 @@ func (d Deps) handleListEntraFederationDomains(c *echo.Context) error {
 	}
 	domains := make([]entraDomainSummary, 0, len(views))
 	for _, view := range views {
-		domains = append(domains, entraDomainSummary{EntraDomainFederation: view.Domain, Verification: view.Verification})
+		domains = append(domains, entraDomainSummary{
+			entraDomainFederationResponse: toEntraDomainFederationResponse(view.Domain),
+			Verification:                  toEntraVerificationResponse(view.Verification),
+		})
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"entra_tenant_id": rp.EntraProfile.EntraTenantID, "domains": domains})
 }
@@ -125,15 +128,15 @@ func (d Deps) handleGetEntraFederationDomain(c *echo.Context) error {
 		certificates["next"] = next
 	}
 	body := map[string]any{
-		"domain":            view.Domain,
-		"profile":           view.RelyingParty.EntraProfile,
+		"domain":            toEntraDomainFederationResponse(view.Domain),
+		"profile":           toEntraFederationProfileResponse(view.RelyingParty.EntraProfile),
 		"reply_url":         replyURL,
 		"powershell":        settings,
 		"commands":          entraPowerShellCommands(view.Domain.Domain, settings),
 		"procedure":         entraPowerShellProcedure(view.Domain.Domain, view.Expected.EntraTenantID, settings),
 		"scripts":           entraGuidedScripts(view.Domain.Domain, view.Expected.EntraTenantID, settings),
 		"certificates":      certificates,
-		"verification":      view.Verification,
+		"verification":      toEntraVerificationResponse(view.Verification),
 		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},
 	}
 	if unfederated.UserCount > 0 {
@@ -170,7 +173,7 @@ func (d Deps) handleRecordEntraFederationObservation(c *echo.Context) error {
 	case err != nil:
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"verification": verification})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"verification": toEntraVerificationResponse(verification)})
 }
 
 func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {

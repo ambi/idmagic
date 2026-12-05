@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -15,10 +16,18 @@ import (
 )
 
 type GroupAttributeSchemaResponse struct {
-	TenantID   string                          `json:"tenant_id"`
-	Attributes []groupdomain.GroupAttributeDef `json:"attributes"`
-	CreatedAt  time.Time                       `json:"created_at"`
-	UpdatedAt  time.Time                       `json:"updated_at"`
+	TenantID   string                      `json:"tenant_id"`
+	Attributes []groupAttributeDefResponse `json:"attributes"`
+	CreatedAt  time.Time                   `json:"created_at"`
+	UpdatedAt  time.Time                   `json:"updated_at"`
+}
+
+type groupAttributeDefResponse struct {
+	Key         string                  `json:"key"`
+	Label       string                  `json:"label,omitempty"`
+	Type        idmdomain.AttributeType `json:"type"`
+	MultiValued bool                    `json:"multi_valued"`
+	Required    bool                    `json:"required"`
 }
 
 type groupAttributeSchemaUpdateRequest struct {
@@ -30,9 +39,15 @@ func toGroupAttributeSchemaResponse(schema *groupdomain.TenantGroupAttributeSche
 	if attributes == nil {
 		attributes = []groupdomain.GroupAttributeDef{}
 	}
+	response := make([]groupAttributeDefResponse, len(attributes))
+	for i, def := range attributes {
+		response[i] = groupAttributeDefResponse{
+			Key: def.Key, Label: def.Label, Type: def.Type, MultiValued: def.MultiValued, Required: def.Required,
+		}
+	}
 	return GroupAttributeSchemaResponse{
 		TenantID:   schema.TenantID,
-		Attributes: attributes,
+		Attributes: response,
 		CreatedAt:  schema.CreatedAt,
 		UpdatedAt:  schema.UpdatedAt,
 	}

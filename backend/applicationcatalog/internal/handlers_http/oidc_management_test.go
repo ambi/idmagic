@@ -39,7 +39,7 @@ func TestOIDCConfigurationPreservesManagedValues(t *testing.T) {
 		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, Scope: "openid custom",
 		TokenEndpointAuthMethod: "client_secret_post", RequirePAR: true, DpopBoundAccessTokens: true,
 		FapiProfile: "fapi_2_security_profile", ClientSecretRotatable: true,
-		SecretCredentials: []clientSecretMetadata{}, SubSourceAttribute: "employee_id", Rules: []claimdomain.ClaimMappingRule{},
+		SecretCredentials: []clientSecretMetadata{}, SubSourceAttribute: "employee_id", Rules: []claimMappingRuleResponse{},
 	}
 	got, err := (Deps{ClientRepo: repo}).oidcConfiguration(ctx, "tenant", "client", now)
 	if err != nil || !reflect.DeepEqual(got, want) {

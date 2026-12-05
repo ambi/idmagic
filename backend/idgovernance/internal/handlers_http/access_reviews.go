@@ -37,7 +37,7 @@ func (d Deps) handleListAccessReviewPlans(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"plans": plans})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"plans": toAccessReviewPlanResponses(plans)})
 }
 
 func (d Deps) handleCreateAccessReviewPlan(c *echo.Context) error {
@@ -56,7 +56,7 @@ func (d Deps) handleCreateAccessReviewPlan(c *echo.Context) error {
 	if err != nil {
 		return writeAccessReviewError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, p)
+	return support.NoStoreJSON(c, http.StatusCreated, toAccessReviewPlanResponse(p))
 }
 
 func (d Deps) handleUpdateAccessReviewPlan(c *echo.Context) error {
@@ -78,7 +78,7 @@ func (d Deps) handleUpdateAccessReviewPlan(c *echo.Context) error {
 	if err != nil {
 		return writeAccessReviewError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, p)
+	return support.NoStoreJSON(c, http.StatusOK, toAccessReviewPlanResponse(p))
 }
 
 func (d Deps) handleListAccessReviews(c *echo.Context) error {
@@ -98,7 +98,7 @@ func (d Deps) handleListAccessReviews(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": reviews})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": toAccessReviewResponses(reviews)})
 }
 
 func (d Deps) handleListMyAccessReviews(c *echo.Context) error {
@@ -110,7 +110,7 @@ func (d Deps) handleListMyAccessReviews(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": reviews})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": toAccessReviewResponses(reviews)})
 }
 
 func (d Deps) handleDecideAccessReview(c *echo.Context) error {
@@ -131,5 +131,5 @@ func (d Deps) handleDecideAccessReview(c *echo.Context) error {
 	if err != nil {
 		return writeAccessReviewError(c, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, r)
+	return support.NoStoreJSON(c, http.StatusOK, toAccessReviewResponse(r))
 }

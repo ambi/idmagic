@@ -47,7 +47,7 @@ func HandleIssueMfaEnrollmentBypass(d httpdeps.Deps, c *echo.Context) error {
 		if err != nil {
 			return writeMfaEnrollmentAdminError(c, err)
 		}
-		return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"bypass": bypass})
+		return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"bypass": toMfaEnrollmentBypassResponse(bypass)})
 	})
 }
 

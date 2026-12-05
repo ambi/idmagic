@@ -533,9 +533,9 @@ func signInPolicyResponse(policy *policydomain.AppSignInPolicy, defaultPolicy *p
 		effective = []policydomain.SignInRule{}
 	}
 	return map[string]any{
-		"policy":              policy,
-		"tenant_default":      defaultPolicy,
-		"effective_rules":     effective,
+		"policy":              toAppSignInPolicyResponse(policy),
+		"tenant_default":      toTenantDefaultSignInPolicyResponse(defaultPolicy),
+		"effective_rules":     toSignInRuleResponses(effective),
 		"weaker_than_default": policyusecases.AppPolicyWeakerThanDefault(defaultPolicy, policy),
 	}
 }
@@ -603,7 +603,7 @@ func (d Deps) handleGetDefaultSignInPolicy(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.ETagJSON(c, http.StatusOK, map[string]any{"policy": policy, "unenrolled_user_count": count})
+	return support.ETagJSON(c, http.StatusOK, map[string]any{"policy": toTenantDefaultSignInPolicyResponse(policy), "unenrolled_user_count": count})
 }
 
 func (d Deps) handleUpdateDefaultSignInPolicy(c *echo.Context) error {
@@ -628,7 +628,7 @@ func (d Deps) handleUpdateDefaultSignInPolicy(c *echo.Context) error {
 	}
 	policy, err := policyusecases.UpdateDefaultSignInPolicy(c.Request().Context(), d.signInPolicyDeps(), policyusecases.UpdateDefaultSignInPolicyInput{
 		CheckCurrent: func(current *policydomain.TenantDefaultSignInPolicy) error {
-			return condition.Check(map[string]any{"policy": current, "unenrolled_user_count": count})
+			return condition.Check(map[string]any{"policy": toTenantDefaultSignInPolicyResponse(current), "unenrolled_user_count": count})
 		},
 		ActorUserID: actor.ID, Rules: req.Rules, Now: time.Now().UTC(),
 	})
@@ -639,7 +639,7 @@ func (d Deps) handleUpdateDefaultSignInPolicy(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.ETagJSON(c, http.StatusOK, map[string]any{"policy": policy, "unenrolled_user_count": count})
+	return support.ETagJSON(c, http.StatusOK, map[string]any{"policy": toTenantDefaultSignInPolicyResponse(policy), "unenrolled_user_count": count})
 }
 
 func (d Deps) unenrolledUserCount(c *echo.Context) (int, error) {

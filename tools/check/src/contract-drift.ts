@@ -443,7 +443,10 @@ function responseStructs(
   )
 }
 
-/** Resolve a schema through `$ref` and flatten a single-level `allOf`. */
+/**
+ * Resolve a schema through `$ref` and flatten a single-level `allOf`, keeping the
+ * properties the schema declares beside it (how TypeSpec emits `extends`).
+ */
 function resolveSchema(
   schema: OpenAPISchema | undefined,
   document: OpenAPIDocument,
@@ -461,6 +464,7 @@ function resolveSchema(
     for (const part of schema.allOf) {
       Object.assign(properties, resolveSchema(part, document, seen)?.properties ?? {})
     }
+    Object.assign(properties, schema.properties ?? {})
     return { type: 'object', properties }
   }
   return schema

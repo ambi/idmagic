@@ -32,11 +32,11 @@ func (d Deps) requireTenantAdmin(c *echo.Context) (*support.Principal, error) {
 }
 
 type AdminSettingsResponse struct {
-	TenantID               string                                `json:"tenant_id"`
-	Realm                  string                                `json:"realm"`
-	DisplayName            string                                `json:"display_name"`
-	PasswordPolicyOverride *tenancydomain.PasswordPolicyOverride `json:"password_policy_override,omitempty"`
-	PasswordPolicyDefaults passwordPolicyDefaults                `json:"password_policy_defaults"`
+	TenantID               string                          `json:"tenant_id"`
+	Realm                  string                          `json:"realm"`
+	DisplayName            string                          `json:"display_name"`
+	PasswordPolicyOverride *passwordPolicyOverrideResponse `json:"password_policy_override,omitempty"`
+	PasswordPolicyDefaults passwordPolicyDefaults          `json:"password_policy_defaults"`
 	// MaxDelegationDepth はテナント上書き (未設定なら省略)、MaxDelegationDepthDefault は
 	// 上書きが無いときに適用される値であり、同時に上書きが超えられない上限でもある。
 	// 管理 UI が具体数字を示し、超過を送る前に弾けるよう両方返す。
@@ -50,10 +50,10 @@ type AdminSettingsResponse struct {
 	// DefaultLocale は通知の locale 解決の第 2 段。空文字列はシステム既定を使う意味。
 	// SupportedLocales はカタログが同梱翻訳を持つ locale で、UI の選択肢になる
 	// (wi-288, 決定 7)。
-	DefaultLocale    string                     `json:"default_locale,omitempty"`
-	SupportedLocales []string                   `json:"supported_locales"`
-	Quota            *tenancydomain.TenantQuota `json:"quota,omitempty"`
-	Usage            *tenancydomain.TenantUsage `json:"usage,omitempty"`
+	DefaultLocale    string               `json:"default_locale,omitempty"`
+	SupportedLocales []string             `json:"supported_locales"`
+	Quota            *tenantQuotaResponse `json:"quota,omitempty"`
+	Usage            *tenantUsageResponse `json:"usage,omitempty"`
 }
 
 type passwordPolicyDefaults struct {
@@ -96,8 +96,6 @@ func (d Deps) handleGetAdminSettings(c *echo.Context) error {
 		}
 	}
 	resp := d.toAdminSettingsResponse(tenant)
-	resp.Quota = tenant.Quota
-	resp.Usage = tenant.Usage
 	return support.ETagJSON(c, http.StatusOK, resp)
 }
 
@@ -125,7 +123,7 @@ func (d Deps) handleUpdateAdminSettings(c *echo.Context) error {
 	}
 	view := func(current *tenancydomain.Tenant) AdminSettingsResponse {
 		response := d.toAdminSettingsResponse(current)
-		response.Quota, response.Usage = quota, usage
+		response.Quota, response.Usage = toTenantQuotaResponse(quota), toTenantUsageResponse(usage)
 		return response
 	}
 	now := time.Now().UTC()
@@ -166,7 +164,7 @@ func (d Deps) toAdminSettingsResponse(t *tenancydomain.Tenant) AdminSettingsResp
 		TenantID:               t.ID,
 		Realm:                  t.Realm,
 		DisplayName:            t.DisplayName,
-		PasswordPolicyOverride: t.PasswordPolicyOverride,
+		PasswordPolicyOverride: toPasswordPolicyOverrideResponse(t.PasswordPolicyOverride),
 		PasswordPolicyDefaults: passwordPolicyDefaults{
 			MinLength:    floor.MinLength,
 			MaxLength:    floor.MaxLength,
@@ -178,8 +176,8 @@ func (d Deps) toAdminSettingsResponse(t *tenancydomain.Tenant) AdminSettingsResp
 		TrustedDeviceMaxAgeSeconds:        t.TrustedDeviceMaxAgeSeconds,
 		TrustedDeviceMaxAgeSecondsCeiling: tenancydomain.TrustedDeviceMaxAgeCeilingSeconds,
 		SupportedLocales:                  template.SupportedLocales(),
-		Quota:                             t.Quota,
-		Usage:                             t.Usage,
+		Quota:                             toTenantQuotaResponse(t.Quota),
+		Usage:                             toTenantUsageResponse(t.Usage),
 	}
 	if t.DefaultLocale != nil {
 		response.DefaultLocale = *t.DefaultLocale

@@ -27,8 +27,8 @@ type lifecycleWorkflowResponse struct {
 	Status          igdomain.LifecycleWorkflowStatus `json:"status"`
 	CurrentRevision int64                            `json:"current_revision"`
 	EnabledRevision *int64                           `json:"enabled_revision,omitempty"`
-	Trigger         igdomain.WorkflowTrigger         `json:"trigger"`
-	Actions         []igdomain.WorkflowAction        `json:"actions"`
+	Trigger         workflowTriggerResponse          `json:"trigger"`
+	Actions         []workflowActionResponse         `json:"actions"`
 	CreatedAt       time.Time                        `json:"created_at"`
 	UpdatedAt       time.Time                        `json:"updated_at"`
 }
@@ -87,7 +87,7 @@ func (d Deps) workflowResponse(c *echo.Context, workflow *igdomain.LifecycleWork
 	if revision == nil {
 		return nil, errors.New("workflow revision not found")
 	}
-	return &lifecycleWorkflowResponse{ID: workflow.ID, Name: workflow.Name, Description: workflow.Description, Status: workflow.Status, CurrentRevision: workflow.CurrentRevision, EnabledRevision: workflow.EnabledRevision, Trigger: revision.Trigger, Actions: revision.Actions, CreatedAt: workflow.CreatedAt, UpdatedAt: workflow.UpdatedAt}, nil
+	return &lifecycleWorkflowResponse{ID: workflow.ID, Name: workflow.Name, Description: workflow.Description, Status: workflow.Status, CurrentRevision: workflow.CurrentRevision, EnabledRevision: workflow.EnabledRevision, Trigger: toWorkflowTriggerResponse(revision.Trigger), Actions: toWorkflowActionResponses(revision.Actions), CreatedAt: workflow.CreatedAt, UpdatedAt: workflow.UpdatedAt}, nil
 }
 
 func (d Deps) requireWorkflowAdmin(c *echo.Context, browser bool) error {

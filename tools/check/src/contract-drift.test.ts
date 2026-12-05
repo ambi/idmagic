@@ -447,6 +447,36 @@ describe('diffContract', () => {
     expect(result.findings.some((f) => f.message.includes('description'))).toBe(true)
   })
 
+  it('keeps the properties a schema declares beside its allOf', () => {
+    // TypeSpec emits `model B extends A { ... }` as allOf [A] plus B's own properties.
+    const go = goSources(
+      `
+	var req createThingRequest
+	_ = support.DecodeJSON(c.Request(), &req)
+	return nil`,
+      `type createThingRequest struct {
+	Name     string \`json:"name"\`
+	Revision int64  \`json:"revision"\`
+}`,
+    )
+    const document = documentWith({
+      requestBody: {
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              allOf: [{ $ref: '#/components/schemas/ThingInput' }],
+              properties: { revision: {} },
+            },
+          },
+        },
+      },
+    })
+    document.components = { schemas: { ThingInput: { type: 'object', properties: { name: {} } } } }
+    const result = diffContract(document, go.routes, [...go.handlers, ...go.structs])
+    expect(result.findings.map((f) => f.message)).toEqual([])
+  })
+
   it('passes when the property sets match', () => {
     const go = goSources(
       `

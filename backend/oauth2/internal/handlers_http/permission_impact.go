@@ -49,26 +49,28 @@ func (d Deps) emitPermissionImpact(c *echo.Context, actor, kind, id string, befo
 	d.Emit(&oauthdomain.PermissionImpactChanged{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), ActorUserID: actor, TargetKind: kind, TargetID: id, Before: before, After: after})
 }
 
-func (d Deps) scopeHints(c *echo.Context, resource string) map[string]*oauthdomain.PermissionImpact {
+// scopeHints はスコープごとの権限の影響を同意や承認の画面へ返す外部形で得る。
+func (d Deps) scopeHints(c *echo.Context, resource string) map[string]*permissionImpactResponse {
 	if d.McpResourceServerRepo == nil {
-		return map[string]*oauthdomain.PermissionImpact{}
+		return map[string]*permissionImpactResponse{}
 	}
 	servers, err := d.McpResourceServerRepo.ListAll(c.Request().Context(), support.RequestTenantID(c))
 	if err != nil {
-		return map[string]*oauthdomain.PermissionImpact{}
+		return map[string]*permissionImpactResponse{}
 	}
-	return oauthdomain.ScopeHints(servers, resource)
+	return toPermissionImpactResponses(oauthdomain.ScopeHints(servers, resource))
 }
 
-func (d Deps) detailImpacts(c *echo.Context, details []spec.AuthorizationDetail) map[string]*oauthdomain.PermissionImpact {
-	out := map[string]*oauthdomain.PermissionImpact{}
+// detailImpacts は authorization_details の型ごとの権限の影響を外部形で得る。
+func (d Deps) detailImpacts(c *echo.Context, details []spec.AuthorizationDetail) map[string]*permissionImpactResponse {
+	out := map[string]*permissionImpactResponse{}
 	if d.AuthzDetailTypeRepo == nil {
 		return out
 	}
 	for _, detail := range details {
 		registered, err := d.AuthzDetailTypeRepo.FindByType(c.Request().Context(), support.RequestTenantID(c), detail.Type)
 		if err == nil && registered != nil && registered.Impact != nil && registered.Impact.Validate() == nil {
-			out[detail.Type] = registered.Impact
+			out[detail.Type] = toPermissionImpactResponse(registered.Impact)
 		}
 	}
 	return out

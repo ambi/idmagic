@@ -29,7 +29,7 @@ spec_impact: { kind: none, reason: "既存の HTTP ステータスと TypeSpec �
 ## 対象外
 
 - HTTP の振る舞いおよび TypeSpec の変更。新たな不一致を検出した場合は、該当する操作と条件を別の作業項目に記録する。
-- 本文の解析器の拡張。HTTP 応答型の整理に伴う本文側の再集計は [wi-84348](wi-84348-separate-http-response-shapes-from-domain-models.md) が扱う。
+- 本文の解析器の拡張。HTTP 応答型の整理に伴う本文側の再集計は [wi-84348](../done/wi-84348-separate-http-response-shapes-from-domain-models.md) が扱う。
 - ルートの発見と、上記の方式が届かない解析漏れの調査。
 
 ## 設計

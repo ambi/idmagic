@@ -66,7 +66,7 @@ func (d Deps) handleListServiceProviders(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"service_providers": sps})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"service_providers": toServiceProviderResponses(sps)})
 }
 
 func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
@@ -107,7 +107,7 @@ func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
 	if created {
 		status = http.StatusCreated
 	}
-	return support.NoStoreJSON(c, status, sp)
+	return support.NoStoreJSON(c, status, toServiceProviderResponse(sp))
 }
 
 func writeApplicationOwned(c *echo.Context) error {

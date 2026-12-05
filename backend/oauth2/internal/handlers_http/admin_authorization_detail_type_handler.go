@@ -42,14 +42,14 @@ func toAuthorizationDetailTypeResponse(t *oauthdomain.AuthorizationDetailType) m
 		"tenant_id":        t.TenantID,
 		"type":             t.Type,
 		"description":      t.Description,
-		"schema":           t.Schema,
+		"schema":           toAuthorizationDetailsSchemaResponse(t.Schema),
 		"display_template": t.DisplayTemplate,
 		"state":            t.State,
 		"created_at":       t.CreatedAt,
 		"updated_at":       t.UpdatedAt,
 	}
 	if t.Impact != nil {
-		response["impact"] = t.Impact
+		response["impact"] = toPermissionImpactResponse(t.Impact)
 	}
 	return response
 }

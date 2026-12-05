@@ -124,7 +124,8 @@ func HandleGetAdminGroupImport(d Deps, c *echo.Context) error {
 		return err
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
-		"id": job.ID, "status": job.Status, "mode": mode, "result": result, "errors": errorsPage,
+		"id": job.ID, "status": job.Status, "mode": mode,
+		"result": toGroupImportResultResponse(result), "errors": toGroupImportRowErrorResponses(errorsPage),
 	})
 }
 

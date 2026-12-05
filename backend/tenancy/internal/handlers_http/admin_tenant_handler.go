@@ -49,7 +49,7 @@ func (d Deps) handleListTenants(c *echo.Context) error {
 			}
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tenants": tenants})
+	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tenants": toTenantResponses(tenants)})
 }
 
 func (d Deps) handleGetTenant(c *echo.Context) error {
@@ -71,7 +71,7 @@ func (d Deps) handleGetTenant(c *echo.Context) error {
 			tenant.Usage = u
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, tenant)
+	return support.NoStoreJSON(c, http.StatusOK, toTenantResponse(tenant))
 }
 
 // resolveTenantByRealm は admin API path の realm slug を UUID キーのテナントへ解決する。
@@ -109,7 +109,7 @@ func (d Deps) handleCreateTenant(c *echo.Context) error {
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantCreated{At: now, ActorUserID: actor.ID, TenantID: tenant.ID})
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, tenant)
+	return support.NoStoreJSON(c, http.StatusCreated, toTenantResponse(tenant))
 }
 
 func (d Deps) handleUpdateTenant(c *echo.Context) error {
@@ -149,7 +149,7 @@ func (d Deps) handleUpdateTenant(c *echo.Context) error {
 			ChangedFields: tenantChangedFields(input),
 		})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, tenant)
+	return support.NoStoreJSON(c, http.StatusOK, toTenantResponse(tenant))
 }
 
 // handleSetTenantEndpointStyle は issuer / WebAuthn RP ID / cookie scope を変えるため、
@@ -350,7 +350,7 @@ func (d Deps) handleUpdateTenantQuota(c *echo.Context) error {
 		})
 	}
 
-	return support.NoStoreJSON(c, http.StatusOK, quota)
+	return support.NoStoreJSON(c, http.StatusOK, toTenantQuotaResponse(quota))
 }
 
 // quotaChangedFields は要求に含まれたリソースの名前を、要求の項目の宣言順に返す。

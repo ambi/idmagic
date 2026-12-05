@@ -161,8 +161,8 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 		status = http.StatusCreated
 	}
 	body := map[string]any{
-		"profile":           saved.EntraProfile,
-		"relying_party":     saved,
+		"profile":           toEntraFederationProfileResponse(saved.EntraProfile),
+		"relying_party":     toRelyingPartyResponse(saved),
 		"powershell":        settings,
 		"commands":          entraPowerShellCommands(domain, settings),
 		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},

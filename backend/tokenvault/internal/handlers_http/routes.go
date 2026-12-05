@@ -56,9 +56,31 @@ type connectorResponse struct {
 	TokenEndpointAuthMethod tokenvaultdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 	ClientSecretConfigured  bool                                     `json:"client_secret_configured"`
 	AllowedScopes           []string                                 `json:"allowed_scopes"`
-	Rules                   []tokenvaultdomain.ExecutionRule         `json:"rules"`
+	Rules                   []executionRuleResponse                  `json:"rules"`
 	CreatedAt               time.Time                                `json:"created_at"`
 	UpdatedAt               time.Time                                `json:"updated_at"`
+}
+
+type executionRuleResponse struct {
+	ID             string   `json:"id"`
+	Method         string   `json:"method"`
+	Origin         string   `json:"origin"`
+	PathPrefix     string   `json:"path_prefix"`
+	RequiredScopes []string `json:"required_scopes"`
+}
+
+func toExecutionRuleResponses(rules []tokenvaultdomain.ExecutionRule) []executionRuleResponse {
+	if rules == nil {
+		return nil
+	}
+	out := make([]executionRuleResponse, len(rules))
+	for i, rule := range rules {
+		out[i] = executionRuleResponse{
+			ID: rule.ID, Method: rule.Method, Origin: rule.Origin, PathPrefix: rule.PathPrefix,
+			RequiredScopes: rule.RequiredScopes,
+		}
+	}
+	return out
 }
 
 func toConnectorResponse(c *tokenvaultdomain.Connector) connectorResponse {
@@ -66,7 +88,7 @@ func toConnectorResponse(c *tokenvaultdomain.Connector) connectorResponse {
 		ID: c.ID, TenantID: c.TenantID, Name: c.Name, Status: c.Status, AuthorizationEndpoint: c.AuthorizationEndpoint,
 		TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID,
 		TokenEndpointAuthMethod: c.TokenEndpointAuthMethod, ClientSecretConfigured: c.ClientSecret != "",
-		AllowedScopes: c.AllowedScopes, Rules: c.Rules, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		AllowedScopes: c.AllowedScopes, Rules: toExecutionRuleResponses(c.Rules), CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 

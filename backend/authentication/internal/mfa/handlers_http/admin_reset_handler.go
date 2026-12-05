@@ -46,7 +46,7 @@ func HandleResetUserAuthenticators(d httpdeps.Deps, c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"mfa_enrolled":          result.MfaEnrolled,
 		"reenrollment_required": result.ReenrollmentRequired,
-		"bypass":                result.Bypass,
+		"bypass":                toMfaEnrollmentBypassResponse(result.Bypass),
 	})
 }
 

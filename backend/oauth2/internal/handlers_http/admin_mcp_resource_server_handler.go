@@ -30,17 +30,13 @@ type mcpResourceServerRequest struct {
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
-	rules := m.AccessRules
-	if rules == nil {
-		rules = []oauthdomain.ResourceAccessRule{}
-	}
-	// 保存表現のキー規約を画面へ持ち出さず、割当先を不透明な参照として返す。
-	rules = slices.Clone(rules)
-	for i := range rules {
-		if rules[i].Tool != nil {
-			tool := *rules[i].Tool
-			tool.AssignmentResourceID = m.OperationResourceID(rules[i])
-			rules[i].Tool = &tool
+	// 規則を持たない登録も null でなく空の配列で返す。
+	accessRules := make([]resourceAccessRuleResponse, len(m.AccessRules))
+	for i, rule := range m.AccessRules {
+		accessRules[i] = toResourceAccessRuleResponse(rule)
+		// 保存表現のキー規約を画面へ持ち出さず、割当先を不透明な参照として返す。
+		if accessRules[i].Tool != nil {
+			accessRules[i].Tool.AssignmentResourceID = m.OperationResourceID(rule)
 		}
 	}
 	response := map[string]any{
@@ -49,19 +45,19 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		"resource":     m.Resource,
 		"name":         m.Name,
 		"scopes":       m.Scopes,
-		"access_rules": rules,
+		"access_rules": accessRules,
 		"state":        m.State,
 		"created_at":   m.CreatedAt,
 		"updated_at":   m.UpdatedAt,
 	}
 	if len(m.ScopeHints) > 0 {
-		response["scope_hints"] = m.ScopeHints
+		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
 	}
 	if m.ClientID != "" {
 		response["client_id"] = m.ClientID
 	}
 	if m.Hosting != nil {
-		response["hosting"] = m.Hosting
+		response["hosting"] = toHostedMcpConfigurationResponse(m.Hosting)
 	}
 	return response
 }
@@ -113,13 +109,13 @@ func (d Deps) handleGetAdminMcpToolCatalog(c *echo.Context) error {
 	if m == nil {
 		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
 	}
-	response := map[string]any{"tools": []oauthdomain.CatalogTool{}, "complete": false}
+	response := map[string]any{"tools": []catalogToolResponse{}, "complete": false}
 	catalog, err := d.McpToolCatalogRepo.Find(ctx, tenantID, m.ID)
 	if err != nil {
 		return err
 	}
 	if catalog != nil {
-		response["tools"], response["complete"], response["received_at"] = catalog.Tools, catalog.Complete, catalog.ReceivedAt
+		response["tools"], response["complete"], response["received_at"] = toCatalogToolResponses(catalog.Tools), catalog.Complete, catalog.ReceivedAt
 		if changes := catalog.Changes(); changes != nil {
 			response["changes"] = toToolCatalogChangesResponse(changes)
 		}
@@ -136,15 +132,15 @@ type toolCatalogChangesResponse struct {
 }
 
 type catalogToolModificationResponse struct {
-	Name     string                  `json:"name"`
-	Fields   []string                `json:"fields"`
-	Previous oauthdomain.CatalogTool `json:"previous"`
+	Name     string              `json:"name"`
+	Fields   []string            `json:"fields"`
+	Previous catalogToolResponse `json:"previous"`
 }
 
 func toToolCatalogChangesResponse(changes *oauthdomain.ToolCatalogChanges) toolCatalogChangesResponse {
 	modified := make([]catalogToolModificationResponse, len(changes.Modified))
 	for index, tool := range changes.Modified {
-		modified[index] = catalogToolModificationResponse{Name: tool.Name, Fields: tool.Fields, Previous: tool.Previous}
+		modified[index] = catalogToolModificationResponse{Name: tool.Name, Fields: tool.Fields, Previous: toCatalogToolResponse(tool.Previous)}
 	}
 	return toolCatalogChangesResponse{ChangedAt: changes.ChangedAt, Added: changes.Added, Removed: changes.Removed, Modified: modified}
 }

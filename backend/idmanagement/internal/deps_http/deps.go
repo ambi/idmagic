@@ -1,4 +1,5 @@
-// Package httpdeps holds the IdManagement HTTP layer's Deps type. It is a
+// Package httpdeps holds the IdManagement HTTP layer's Deps type and the response
+// shapes that more than one of its handler packages return. It is a
 // leaf package (no dependency on the feature handlers_http packages) so that
 // user/group/agent handlers_http can depend on it without an import cycle
 // back to the context-root handlers_http package that wires routes (

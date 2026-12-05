@@ -46,7 +46,7 @@ func FuzzOIDCProjection(f *testing.F) {
 		if sub == "" {
 			wantSub = "user_id"
 		}
-		if got.ClientID != id || got.ClientType != client.ClientType || got.TokenEndpointAuthMethod != method || got.Scope != sub || got.FapiProfile != sub || got.SubSourceAttribute != wantSub || !slices.Equal(got.RedirectURIs, client.RedirectURIs) || !slices.Equal(got.GrantTypes, client.GrantTypes) || !slices.Equal(got.ResponseTypes, client.ResponseTypes) || !reflect.DeepEqual(got.Rules, client.ClaimPolicy.Rules) {
+		if got.ClientID != id || got.ClientType != client.ClientType || got.TokenEndpointAuthMethod != method || got.Scope != sub || got.FapiProfile != sub || got.SubSourceAttribute != wantSub || !slices.Equal(got.RedirectURIs, client.RedirectURIs) || !slices.Equal(got.GrantTypes, client.GrantTypes) || !slices.Equal(got.ResponseTypes, client.ResponseTypes) || !reflect.DeepEqual(got.Rules, []claimMappingRuleResponse{{ClaimType: id, SourceKey: sub, FixedValue: method, Required: true}}) {
 			t.Fatalf("projection=%+v input=%+v", got, client)
 		}
 		// 契約の配列は必須なので、値がなくても null にしない。

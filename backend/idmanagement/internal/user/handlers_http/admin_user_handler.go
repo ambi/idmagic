@@ -9,6 +9,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -52,20 +53,20 @@ type adminUserDeleteRequest struct {
 }
 
 type adminUserResponse struct {
-	ID                string                               `json:"id"`
-	PreferredUsername string                               `json:"preferred_username"`
-	Name              *string                              `json:"name,omitempty"`
-	GivenName         *string                              `json:"given_name,omitempty"`
-	FamilyName        *string                              `json:"family_name,omitempty"`
-	Email             *string                              `json:"email,omitempty"`
-	EmailVerified     bool                                 `json:"email_verified"`
-	MfaEnrolled       bool                                 `json:"mfa_enrolled"`
-	Roles             []string                             `json:"roles"`
-	Status            idmdomain.UserStatus                 `json:"status"`
-	Attributes        map[string]userdomain.AttributeValue `json:"attributes,omitempty"`
-	RequiredActions   []idmdomain.RequiredAction           `json:"required_actions,omitempty"`
-	LastLoginAt       *time.Time                           `json:"last_login_at,omitempty"`
-	PasswordChangedAt *time.Time                           `json:"password_changed_at,omitempty"`
+	ID                string                                     `json:"id"`
+	PreferredUsername string                                     `json:"preferred_username"`
+	Name              *string                                    `json:"name,omitempty"`
+	GivenName         *string                                    `json:"given_name,omitempty"`
+	FamilyName        *string                                    `json:"family_name,omitempty"`
+	Email             *string                                    `json:"email,omitempty"`
+	EmailVerified     bool                                       `json:"email_verified"`
+	MfaEnrolled       bool                                       `json:"mfa_enrolled"`
+	Roles             []string                                   `json:"roles"`
+	Status            idmdomain.UserStatus                       `json:"status"`
+	Attributes        map[string]httpdeps.AttributeValueResponse `json:"attributes,omitempty"`
+	RequiredActions   []idmdomain.RequiredAction                 `json:"required_actions,omitempty"`
+	LastLoginAt       *time.Time                                 `json:"last_login_at,omitempty"`
+	PasswordChangedAt *time.Time                                 `json:"password_changed_at,omitempty"`
 	// DisabledAt は status から導出した後方互換フィールド (現行 UI 用)。
 	DisabledAt *time.Time `json:"disabled_at,omitempty"`
 	// PendingDeletionAt は status == PendingDeletion のとき soft-delete された時刻
@@ -453,8 +454,8 @@ func toAdminUserResponse(user *userdomain.User) adminUserResponse {
 		GivenName: user.GivenName, FamilyName: user.FamilyName,
 		Email: user.Email, EmailVerified: user.EmailVerified, MfaEnrolled: user.MfaEnrolled,
 		Roles: slices.Clone(user.Roles), Status: user.Lifecycle.EffectiveStatus(),
-		Attributes:        user.Attributes,
-		RequiredActions:   slices.Clone(user.Lifecycle.RequiredActions),
+		Attributes:        httpdeps.ToAttributeValuesResponse(user.Attributes),
+		RequiredActions:   user.Lifecycle.RequiredActions,
 		LastLoginAt:       user.Lifecycle.LastLoginAt,
 		PasswordChangedAt: user.Lifecycle.PasswordChangedAt,
 		DisabledAt:        disabledAt,

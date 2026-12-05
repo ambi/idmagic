@@ -587,12 +587,16 @@ model TenantSummaryResponse {
   display_name: string;
   status: TenantStatus;
   password_policy_override?: PasswordPolicyOverride;
+  @doc("`password_policy_override` を最後に変えた時刻。パスワードの有効期限の起算点の下限であり、ポリシーの変更で既存の利用者のパスワードが一斉に期限切れにならないようにする。一度も変えていなければ省く。")
+  password_policy_updated_at?: utcDateTime;
   @minValue(1)
   max_delegation_depth?: int64;
   @doc("信頼済みデバイスが有効な秒数。0 または省略はこの機能を無効にする。")
   @minValue(0)
   trusted_device_max_age_seconds?: int64;
   default_locale?: string;
+  @doc("テナントの正規ロケーションの形。省略は `path` として扱う。")
+  endpoint_style?: TenantEndpointStyle;
   quota: TenantQuota;
   usage: TenantUsage;
   created_at: utcDateTime;
