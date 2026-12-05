@@ -1,0 +1,40 @@
+{
+  "id": "github-enterprise-cloud-organization",
+  "kind": "template",
+  "name": "GitHub Enterprise Cloud",
+  "publisher": "GitHub",
+  "description": {
+    "ja": "GitHub Enterprise Cloud の組織に、SAML のシングルサインオンでサインインします。組織ごとに一つのアプリケーションを作ります。",
+    "en": "Sign in to a GitHub Enterprise Cloud organization with SAML single sign-on. Create one application per organization."
+  },
+  "protocol": "saml",
+  "inputs": [
+    {
+      "key": "organization",
+      "label": { "ja": "組織の名前", "en": "Organization name" },
+      "help": {
+        "ja": "組織の URL https://github.com/<組織の名前> の名前の部分です。",
+        "en": "The name part of the organization URL https://github.com/<organization>."
+      },
+      "format": "dns_label",
+      "example": "octo-org"
+    }
+  ],
+  "saml": {
+    "entity_id": "https://github.com/orgs/{organization}",
+    "acs_url": "https://github.com/orgs/{organization}/saml/consume",
+    "launch_url": "https://github.com/orgs/{organization}/sso",
+    "name_id_format": "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+    "name_id_source": "user_id",
+    "sign_response": false,
+    "rules": [
+      { "claim_type": "full_name", "source": "user_attribute", "source_key": "name" },
+      { "claim_type": "emails", "source": "user_attribute", "source_key": "email" }
+    ]
+  },
+  "verified_at": "2026-12-05",
+  "verification": "documentation",
+  "sources": [
+    "https://docs.github.com/en/enterprise-cloud@latest/admin/identity-and-access-management/iam-configuration-reference/saml-configuration-reference"
+  ]
+}

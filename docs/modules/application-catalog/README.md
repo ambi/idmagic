@@ -32,6 +32,8 @@ OIDC 管理では OAuth2 の公開管理操作とその入力、結果とエラ�
 資格情報の状態は OAuth2 の判定を使い、表示へ渡すのは識別子、作成時刻、期限、失効時刻と状態だけである。
 SAML と WS-Fed の設定も、Saml の `ServiceProviderAdministration` と WsFederation の `RelyingPartyAdministration` で作成、更新、関連付け、削除する。
 デフォルト値、署名の設定と値の検査は各所有者が保ち、Catalog は所有者の保存型を組み立てず、Repository と直接の SQL を持たない。
+統合テンプレートのカタログは、Catalog がバイナリに埋め込むテナントによらない静的なデータで、状態を持たない。
+テンプレートからの作成は、テンプレートを Saml の作成入力へ展開し、以後は汎用の作成と同じ経路を通る。 [統合テンプレートからの作成](../application/features/catalog.md#管理者による統合テンプレートからのアプリケーションの作成)
 
 ## 機能一覧
 

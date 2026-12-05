@@ -147,6 +147,7 @@ import { Route as AdminAgentsAgentIdGuardrailEditRouteImport } from './routes/ad
 import { Route as AdminAgentsAgentIdResourcesEditRouteImport } from './routes/admin/agents_/$agentId.resources_.edit'
 import { Route as AdminApplicationsApplicationIdEntraDomainRouteImport } from './routes/admin/applications_/$applicationId.entra.$domain'
 import { Route as AdminApplicationsApplicationIdEntraNewRouteImport } from './routes/admin/applications_/$applicationId.entra.new'
+import { Route as AdminApplicationsTemplatesTemplateIdNewRouteImport } from './routes/admin/applications_/templates.$templateId.new'
 import { Route as AdminGroupsGroupIdMembersExportsRouteImport } from './routes/admin/groups_/$groupId.members.exports'
 import { Route as AdminGroupsGroupIdMembersImportRouteImport } from './routes/admin/groups_/$groupId.members.import'
 import { Route as AdminSettingsSamlIdpProfilesProfileIdIndexRouteImport } from './routes/admin/settings_/saml-idp-profiles_/$profileId.index'
@@ -894,6 +895,12 @@ const AdminApplicationsApplicationIdEntraNewRoute =
     path: '/entra/new',
     getParentRoute: () => AdminApplicationsApplicationIdRoute,
   } as any)
+const AdminApplicationsTemplatesTemplateIdNewRoute =
+  AdminApplicationsTemplatesTemplateIdNewRouteImport.update({
+    id: '/applications_/templates/$templateId/new',
+    path: '/applications/templates/$templateId/new',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 const AdminGroupsGroupIdMembersExportsRoute =
   AdminGroupsGroupIdMembersExportsRouteImport.update({
     id: '/members/exports',
@@ -1070,6 +1077,7 @@ export interface FileRoutesByFullPath {
   '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
+  '/admin/applications/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
   '/admin/groups/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings/saml-idp-profiles/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
@@ -1203,6 +1211,7 @@ export interface FileRoutesByTo {
   '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
+  '/admin/applications/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
   '/admin/groups/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings/saml-idp-profiles/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
@@ -1350,6 +1359,7 @@ export interface FileRoutesById {
   '/admin/agents_/$agentId/resources_/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications_/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications_/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
+  '/admin/applications_/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
   '/admin/groups_/$groupId/members/exports': typeof AdminGroupsGroupIdMembersExportsRoute
   '/admin/groups_/$groupId/members/import': typeof AdminGroupsGroupIdMembersImportRoute
   '/admin/settings_/saml-idp-profiles_/$profileId/edit': typeof AdminSettingsSamlIdpProfilesProfileIdEditRoute
@@ -1498,6 +1508,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources/edit'
     | '/admin/applications/$applicationId/entra/$domain'
     | '/admin/applications/$applicationId/entra/new'
+    | '/admin/applications/templates/$templateId/new'
     | '/admin/groups/$groupId/members/exports'
     | '/admin/groups/$groupId/members/import'
     | '/admin/settings/saml-idp-profiles/$profileId/edit'
@@ -1631,6 +1642,7 @@ export interface FileRouteTypes {
     | '/admin/agents/$agentId/resources/edit'
     | '/admin/applications/$applicationId/entra/$domain'
     | '/admin/applications/$applicationId/entra/new'
+    | '/admin/applications/templates/$templateId/new'
     | '/admin/groups/$groupId/members/exports'
     | '/admin/groups/$groupId/members/import'
     | '/admin/settings/saml-idp-profiles/$profileId/edit'
@@ -1777,6 +1789,7 @@ export interface FileRouteTypes {
     | '/admin/agents_/$agentId/resources_/edit'
     | '/admin/applications_/$applicationId/entra/$domain'
     | '/admin/applications_/$applicationId/entra/new'
+    | '/admin/applications_/templates/$templateId/new'
     | '/admin/groups_/$groupId/members/exports'
     | '/admin/groups_/$groupId/members/import'
     | '/admin/settings_/saml-idp-profiles_/$profileId/edit'
@@ -2769,6 +2782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminApplicationsApplicationIdEntraNewRouteImport
       parentRoute: typeof AdminApplicationsApplicationIdRoute
     }
+    '/admin/applications_/templates/$templateId/new': {
+      id: '/admin/applications_/templates/$templateId/new'
+      path: '/applications/templates/$templateId/new'
+      fullPath: '/admin/applications/templates/$templateId/new'
+      preLoaderRoute: typeof AdminApplicationsTemplatesTemplateIdNewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/groups_/$groupId/members/exports': {
       id: '/admin/groups_/$groupId/members/exports'
       path: '/members/exports'
@@ -3088,6 +3108,7 @@ interface AdminRouteRouteChildren {
   AdminSettingsSamlIdpProfilesNewRoute: typeof AdminSettingsSamlIdpProfilesNewRoute
   AdminTenantAttributesNewRoute: typeof AdminTenantAttributesNewRoute
   AdminTenantGroup_attributesNewRoute: typeof AdminTenantGroup_attributesNewRoute
+  AdminApplicationsTemplatesTemplateIdNewRoute: typeof AdminApplicationsTemplatesTemplateIdNewRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
@@ -3175,6 +3196,8 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminSettingsSamlIdpProfilesNewRoute: AdminSettingsSamlIdpProfilesNewRoute,
   AdminTenantAttributesNewRoute: AdminTenantAttributesNewRoute,
   AdminTenantGroup_attributesNewRoute: AdminTenantGroup_attributesNewRoute,
+  AdminApplicationsTemplatesTemplateIdNewRoute:
+    AdminApplicationsTemplatesTemplateIdNewRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

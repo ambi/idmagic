@@ -1,0 +1,50 @@
+{
+  "id": "atlassian-cloud",
+  "kind": "template",
+  "name": "Atlassian Cloud",
+  "publisher": "Atlassian",
+  "description": {
+    "ja": "Jira や Confluence などの Atlassian Cloud の製品に、SAML のシングルサインオンでサインインします。Atlassian Guard の契約と、確認済みのドメインが必要です。",
+    "en": "Sign in to Atlassian Cloud products such as Jira and Confluence with SAML single sign-on. Requires an Atlassian Guard subscription and verified domains."
+  },
+  "protocol": "saml",
+  "inputs": [
+    {
+      "key": "entity_id",
+      "label": { "ja": "サービスプロバイダーのエンティティ URL", "en": "Service provider entity URL" },
+      "help": {
+        "ja": "Atlassian Administration で SAML のシングルサインオンを設定するときに表示される「Service provider entity URL」を写します。",
+        "en": "Copy the Service provider entity URL shown when you set up SAML single sign-on in Atlassian Administration."
+      },
+      "format": "https_url",
+      "example": "https://sp.example.com/saml/entity"
+    },
+    {
+      "key": "acs_url",
+      "label": { "ja": "サービスプロバイダーの ACS URL", "en": "Service provider assertion consumer service URL" },
+      "help": {
+        "ja": "同じ画面に表示される「Service provider assertion consumer service URL」を写します。",
+        "en": "Copy the Service provider assertion consumer service URL shown on the same screen."
+      },
+      "format": "https_url",
+      "example": "https://sp.example.com/saml/acs"
+    }
+  ],
+  "saml": {
+    "entity_id": "{entity_id}",
+    "acs_url": "{acs_url}",
+    "name_id_format": "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
+    "name_id_source": "email",
+    "sign_response": true,
+    "rules": [
+      { "claim_type": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name", "source": "user_attribute", "source_key": "user_id", "required": true },
+      { "claim_type": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname", "source": "user_attribute", "source_key": "given_name" },
+      { "claim_type": "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname", "source": "user_attribute", "source_key": "family_name" }
+    ]
+  },
+  "verified_at": "2026-12-05",
+  "verification": "documentation",
+  "sources": [
+    "https://support.atlassian.com/security-and-access-policies/docs/configure-saml-single-sign-on-with-an-identity-provider/"
+  ]
+}

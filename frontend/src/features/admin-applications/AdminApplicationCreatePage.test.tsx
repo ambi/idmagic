@@ -4,8 +4,36 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminApplicationCreatePage } from './AdminApplicationCreatePage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
+import { applicationTemplatesDictionary } from './ApplicationTemplates.i18n'
 
 const t = adminApplicationsDictionary.en
+const templatesT = applicationTemplatesDictionary.en
+
+const catalogTemplates = [
+  {
+    id: 'github-enterprise-cloud-organization',
+    kind: 'template',
+    name: 'GitHub Enterprise Cloud',
+    publisher: 'GitHub',
+    description: { ja: 'GitHub の組織', en: 'A GitHub organization.' },
+    protocol: 'saml',
+    inputs: [],
+    verified_at: '2026-12-05',
+    verification: 'documentation',
+    sources: ['https://docs.github.com'],
+  },
+  {
+    id: 'microsoft-entra-id',
+    kind: 'dedicated_registration',
+    name: 'Microsoft Entra ID',
+    publisher: 'Microsoft',
+    description: { ja: 'Microsoft 365 へサインイン', en: 'Sign in to Microsoft 365 with IdMagic.' },
+    inputs: [],
+    verified_at: '2026-10-24',
+    verification: 'documentation',
+    sources: ['https://learn.microsoft.com'],
+  },
+]
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -17,14 +45,43 @@ describe('AdminApplicationCreatePage', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
-  //spec:covers REQ-FRONTEND-006: 作成の画面が Microsoft Entra ID の連携の入口を、見出しと何に使うかの説明とともに示し、登録の画面へ導くこと。
-  it('offers the Microsoft Entra ID integration with a heading and an explanation', async () => {
+  //spec:covers REQ-FRONTEND-006: 作成の画面が Microsoft Entra ID の連携を、統合テンプレートのカタログの一項目として何に使うかの説明とともに示し、登録の画面へ導くこと。
+  //spec:covers REQ-APPLICATION-020: カタログのテンプレートの項目がテンプレートからの作成の画面へ、Microsoft Entra ID の項目が専用の登録の画面へ進ませること。
+  it('lists the integration templates and leads each item to its creation screen', async () => {
+    stubGlobal(
+      'fetch',
+      mock((url: string) => {
+        if (url.includes('/api/admin/v1/application-templates')) {
+          return Promise.resolve(response(200, { templates: catalogTemplates }))
+        }
+        throw new Error(`unexpected fetch ${url}`)
+      }),
+    )
     await renderWithRouter(<AdminApplicationCreatePage csrfToken="csrf" />)
-    const heading = screen.getByRole('heading', { name: t.commonIntegrationsHeading })
-    const entrance = screen.getByRole('link', { name: new RegExp(t.entraIdEntryLabel) })
-    expect(heading.closest('section')).toContainElement(entrance)
-    expect(entrance).toHaveTextContent(t.entraIdEntryDescription)
-    expect(entrance).toHaveAttribute('href', '/admin/applications/entra-id/new')
+
+    const heading = await screen.findByRole('heading', { name: templatesT.catalogHeading })
+    const entra = await screen.findByRole('link', { name: /Microsoft Entra ID/ })
+    expect(heading.closest('section')).toContainElement(entra)
+    expect(entra).toHaveTextContent('Sign in to Microsoft 365 with IdMagic.')
+    expect(entra).toHaveAttribute('href', '/admin/applications/entra-id/new')
+    expect(screen.getByRole('link', { name: /GitHub Enterprise Cloud/ })).toHaveAttribute(
+      'href',
+      '/admin/applications/templates/github-enterprise-cloud-organization/new',
+    )
+    // テンプレートを使わない作成のフォームは同じ画面に残る。
+    expect(screen.getByLabelText(t.nameFieldLabel)).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-APPLICATION-020: カタログを読み込めないとき、その旨を示し、テンプレートを使わない作成を続けさせること。
+  it('explains a catalog that cannot be loaded and keeps the custom form', async () => {
+    stubGlobal(
+      'fetch',
+      mock(() => Promise.resolve(response(500, {}))),
+    )
+    await renderWithRouter(<AdminApplicationCreatePage csrfToken="csrf" />)
+
+    expect(await screen.findByText(templatesT.catalogLoadFailed)).toBeInTheDocument()
+    expect(screen.getByLabelText(t.nameFieldLabel)).toBeEnabled()
   })
 
   //spec:covers EX-APPLICATION-001-01: 作成に成功したときのレスポンスがクライアントシークレットを運び、

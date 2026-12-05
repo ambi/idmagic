@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,7 +32,7 @@ func (a ServiceProviderAdministration) CreateForApplication(ctx context.Context,
 		ACSURLs:      in.ACSURLs, SLOURL: strings.TrimSpace(in.SLOURL),
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
 			Format: nonEmpty(in.NameIDFormat, samldomain.SamlNameIDFormatPersistent), SourceAttribute: nonEmpty(in.NameIDSource, defaultNameIDSource),
-		}},
+		}, Rules: slices.Clone(in.Rules)},
 		SignAssertion: true, SignResponse: in.SignResponse,
 		WantAuthnRequestsSigned:           in.WantAuthnRequestsSigned,
 		AuthnRequestSigningCertificatePEM: strings.TrimSpace(in.AuthnRequestSigningCertificatePEM),

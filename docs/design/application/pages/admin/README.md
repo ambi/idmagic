@@ -12,7 +12,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | [API トークン](api-tokens/README.md) | 2 |
 | [セキュリティ](security/README.md) | 1 |
-| [アプリケーション](applications/README.md) | 4 |
+| [アプリケーション](applications/README.md) | 5 |
 | [監査](audit/README.md) | 1 |
 | [フェデレーション](federation/README.md) | 12 |
 | [認可](authorization/README.md) | 16 |

@@ -70,7 +70,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：234
+経路の数：236
 
 | 経路 | メソッド |
 | --- | --- |
@@ -138,7 +138,9 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/api-tokens/{id}` | DELETE |
 | `/api/admin/v1/application-categories` | GET, POST |
 | `/api/admin/v1/application-categories/{id}` | DELETE, PATCH |
+| `/api/admin/v1/application-templates` | GET |
 | `/api/admin/v1/applications` | GET, POST |
+| `/api/admin/v1/applications/from-template` | POST |
 | `/api/admin/v1/applications/microsoft-365` | POST |
 | `/api/admin/v1/applications/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/applications/{id}/assignments` | GET, POST |

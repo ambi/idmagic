@@ -1,0 +1,71 @@
+import { defineDictionary } from '../../lib/i18n'
+
+export const applicationTemplatesDictionary = defineDictionary(
+  {
+    catalogHeading: '統合テンプレート',
+    catalogDescription:
+      '連携先を選ぶと、推奨のプロトコルとクレームの開示を備えたアプリケーションを作れます。一覧にない連携先は、下のフォームで作成します。',
+    catalogLoading: '統合テンプレートを読み込んでいます…',
+    catalogLoadFailed:
+      '統合テンプレートを読み込めませんでした。下のフォームで、テンプレートを使わずにアプリケーションを作成できます。',
+    templateCreateHeading: 'テンプレートからアプリケーションを作成',
+    templateNotFound: 'このテンプレートは見つかりませんでした。',
+    templateLoadFailed: 'テンプレートを読み込めませんでした。',
+    backToCreate: 'アプリケーションの作成へ戻る',
+    nameFieldLabel: 'アプリケーション名',
+    nameFieldHelp: '空のときはテンプレートの名前を使います。',
+    connectionSectionHeading: '連携先の値',
+    dnsLabelInvalid: '英数字とハイフンの 63 文字以内で、英数字で始めて英数字で終えてください。',
+    previewSectionHeading: '作成する設定',
+    entityIdLabel: 'エンティティ ID',
+    acsUrlLabel: 'ACS URL',
+    launchUrlLabel: '起動の URL',
+    nameIdLabel: 'NameID',
+    claimsLabel: '開示するクレーム',
+    noClaims: 'NameID のほかに開示するクレームはありません。',
+    signResponseOn: 'レスポンス全体に署名します。',
+    verificationSectionHeading: '確認の状況',
+    verifiedAtLabel: '確認日',
+    verificationDocumentation:
+      'このテンプレートは連携先の公式の文書だけで確かめたもので、実際の連携先ではまだ確かめていません。作成した後、連携先でサインインを試してください。',
+    verificationLive: 'このテンプレートは実際の連携先でサインインを確かめています。',
+    sourcesLabel: '出典',
+    create: '作成',
+    creating: '作成中…',
+    createFailed: 'アプリケーションを作成できませんでした。',
+  },
+  {
+    catalogHeading: 'Integration templates',
+    catalogDescription:
+      'Choose a service to create an application with the recommended protocol and claim release. For services not listed, use the form below.',
+    catalogLoading: 'Loading integration templates…',
+    catalogLoadFailed:
+      'Could not load the integration templates. You can still create an application without a template using the form below.',
+    templateCreateHeading: 'Create an application from a template',
+    templateNotFound: 'This template was not found.',
+    templateLoadFailed: 'Could not load the template.',
+    backToCreate: 'Back to creating an application',
+    nameFieldLabel: 'Application name',
+    nameFieldHelp: 'Leave empty to use the template name.',
+    connectionSectionHeading: 'Values from the service',
+    dnsLabelInvalid:
+      'Use up to 63 letters, digits and hyphens, starting and ending with a letter or digit.',
+    previewSectionHeading: 'Settings to create',
+    entityIdLabel: 'Entity ID',
+    acsUrlLabel: 'ACS URL',
+    launchUrlLabel: 'Launch URL',
+    nameIdLabel: 'NameID',
+    claimsLabel: 'Released claims',
+    noClaims: 'No claims are released besides the NameID.',
+    signResponseOn: 'The whole response is signed.',
+    verificationSectionHeading: 'Verification',
+    verifiedAtLabel: 'Verified on',
+    verificationDocumentation:
+      'This template was checked only against the official documentation of the service, not against the service itself. After creating the application, try signing in to the service.',
+    verificationLive: 'Sign-in to the service itself was confirmed with this template.',
+    sourcesLabel: 'Sources',
+    create: 'Create',
+    creating: 'Creating…',
+    createFailed: 'Could not create the application.',
+  },
+)

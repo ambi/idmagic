@@ -53,7 +53,7 @@
 
 #### REQ-FRONTEND-006 Microsoft Entra ID 連携の画面は保存、外部への適用、サインインの確認を順に案内する
 
-- 管理者がアプリケーションの作成を開いたとき、System は、Microsoft Entra ID の連携の入口を、連携したドメインの利用者の Entra へのサインイン（Microsoft 365 を含む）に使うことを示す説明とともに表示する。
+- 管理者がアプリケーションの作成を開いたとき、System は、Microsoft Entra ID の連携を、統合テンプレートのカタログの一項目として、連携したドメインの利用者の Entra へのサインイン（Microsoft 365 を含む）に使うことを示す説明とともに表示する。
 - 管理者がアプリケーションの作成で Microsoft Entra ID を選んだとき、System は、Entra のテナント ID だけを入力する登録の画面を表示し、利用者とグループの一覧を読み込まない。
 - 管理者が Microsoft Entra ID のアプリの詳細を開いたとき、System は、Entra のテナント ID、連携したドメインと確認の状態、ドメインの追加への入口、署名鍵の管理への入口を、アプリの Microsoft Entra ID の連携の節に表示する。
 - 管理者が Microsoft Entra ID のアプリの一覧か詳細を開いたとき、System は、アプリの種別を Microsoft Entra ID と表示する。

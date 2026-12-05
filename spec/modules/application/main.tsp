@@ -178,6 +178,28 @@ op RegisterMicrosoft365Application(@body body: Microsoft365ApplicationRequest): 
   @body body: Microsoft365ApplicationResponse;
 } | CreateAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminApplicationError403 | RegisterMicrosoft365ApplicationConflict | CreateAdminApplicationError422;
 
+model ListApplicationTemplatesSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.ApplicationTemplateListResponse;
+}
+
+@doc("管理者が、同梱の統合テンプレートのカタログの全項目を名前の順に一覧する。項目はテナントによらない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["applications:read"])
+@TypeSpec.OpenAPI.operationId("ListApplicationTemplates")
+@route("/api/admin/v1/application-templates")
+@get
+op ListApplicationTemplates(): ListApplicationTemplatesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminApplicationsError403;
+
+@doc("管理者が、統合テンプレートと連携先の値から、SAML の SP とクレームの開示を持つ Application を作る。SP は規則を含めて一度に保存し、その後 Application と関連付ける。拒否、重複、長さの上限、クォータは `CreateAdminApplication` と同じに扱う。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["applications:write"])
+@TypeSpec.OpenAPI.operationId("CreateApplicationFromTemplate")
+@route("/api/admin/v1/applications/from-template")
+@post
+op CreateApplicationFromTemplate(
+  ...IdMagic.Contract.IdempotencyHeaders,
+  @body body: IdMagic.Contract.ApplicationFromTemplateRequest
+): CreateAdminApplicationSuccess_201 | CreateAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminApplicationError403 | CreateAdminApplicationError409 | CreateAdminApplicationError422 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+
 model UpdateAdminApplicationSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;
   @statusCode statusCode: 200;

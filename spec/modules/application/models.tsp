@@ -324,6 +324,88 @@ model AdminApplicationCreateRequest {
 }
 
 
+@doc("UI の対応言語ごとの文言。")
+model ApplicationTemplateText {
+  ja: string;
+  en: string;
+}
+
+@doc("統合テンプレートのカタログの項目の種類。`template` は汎用の作成へ展開するテンプレート、`dedicated_registration` は専用の登録の操作と画面を持つ連携（Microsoft Entra ID）である。")
+enum ApplicationTemplateKind {
+  template: "template",
+  dedicated_registration: "dedicated_registration",
+}
+
+@doc("テンプレートの入力の形式。`dns_label` は英数字で始まり英数字で終わる、英数字とハイフンの 1〜63 文字。`https_url` は 2,048 バイト以下の `https` の絶対 URL で、ホストを持ち、利用者情報とフラグメントを持たないもの。どちらも前後の空白を除いてから検査する。")
+enum ApplicationTemplateInputFormat {
+  dns_label: "dns_label",
+  https_url: "https_url",
+}
+
+@doc("テンプレートの確認の方法。`documentation` は連携先の公式の文書だけで確かめたこと、`live` は実際の連携先でサインインを確かめたことを表す。")
+enum ApplicationTemplateVerification {
+  documentation: "documentation",
+  live: "live",
+}
+
+@doc("テンプレートが管理者に求める一つの入力。すべて必須である。")
+model ApplicationTemplateInput {
+  @doc("`inputs` のキーと、雛形の `{key}` の名前。")
+  key: string;
+  label: ApplicationTemplateText;
+  @doc("連携先のどこで値を得るかの案内。")
+  help: ApplicationTemplateText;
+  format: ApplicationTemplateInputFormat;
+  @doc("入力の例。")
+  example: string;
+}
+
+@doc("テンプレートが作る SAML の SP の設定。URL は `{key}` で入力を埋め込む雛形である。")
+model ApplicationTemplateSaml {
+  entity_id: string;
+  acs_url: string;
+  @doc("ポータルのタイルが開く起動の URL の雛形。ないときは省く。")
+  launch_url?: string;
+  name_id_format: string;
+  name_id_source: string;
+  sign_response: boolean;
+  rules: ClaimMappingRule[];
+}
+
+@doc("統合テンプレートのカタログの一つの項目。`kind=template` のときだけ `protocol`、`inputs`、`saml` を持つ。")
+model ApplicationTemplate {
+  @doc("不変の識別子。小文字、数字、ハイフンだけからなる。")
+  id: string;
+  kind: ApplicationTemplateKind;
+  @doc("連携先の名前。固有名なので訳さない。")
+  name: string;
+  publisher: string;
+  description: ApplicationTemplateText;
+  protocol?: "saml";
+  inputs: ApplicationTemplateInput[];
+  saml?: ApplicationTemplateSaml;
+  @doc("項目の値を確かめた日付。")
+  verified_at: plainDate;
+  verification: ApplicationTemplateVerification;
+  @doc("確認に使った連携先の公式の文書。")
+  sources: url[];
+}
+
+model ApplicationTemplateListResponse {
+  @doc("同梱の全項目。名前の順である。")
+  templates: ApplicationTemplate[];
+}
+
+@doc("統合テンプレートから SAML のアプリケーションを作るリクエスト。")
+model ApplicationFromTemplateRequest {
+  @doc("`kind=template` の項目の ID。")
+  template_id: string;
+  @doc("アプリケーションの名前。省略するか空白だけなら、テンプレートの名前を使う。")
+  name?: string;
+  @doc("テンプレートが宣言する入力のキーと値。宣言しないキーは拒否する。")
+  inputs: Record<string>;
+}
+
 @doc("一括作成の結果。`type=oidc` のときは、作成した OAuth2 クライアントの `client_id` と `client_secret` を一度だけ返す。シークレットは再び読めない。")
 model AdminApplicationCreateResponse {
   application: AdminApplicationResponse;

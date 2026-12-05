@@ -1,0 +1,15 @@
+{
+  "id": "microsoft-entra-id",
+  "kind": "dedicated_registration",
+  "name": "Microsoft Entra ID",
+  "publisher": "Microsoft",
+  "description": {
+    "ja": "連携したドメインの利用者を、IdMagic で認証して Microsoft Entra ID（Microsoft 365 を含む）へサインインさせます。Entra のテナント ID で登録し、ドメインを後から追加します。",
+    "en": "Authenticate users of federated domains with IdMagic for sign-in to Microsoft Entra ID, including Microsoft 365. Register with the Entra tenant ID and add domains afterwards."
+  },
+  "verified_at": "2026-10-24",
+  "verification": "documentation",
+  "sources": [
+    "https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-azure-ad-trust"
+  ]
+}

@@ -1,6 +1,6 @@
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
-import { createAdminApplication, tenantURL } from '../../api'
+import { createAdminApplication } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
@@ -39,7 +39,7 @@ import {
   SourceAttributeSelect,
 } from './AdminApplicationsShared'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import { ENTRA_ID_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'
+import { ApplicationTemplateCatalog } from './ApplicationTemplateCatalog'
 
 // AdminApplicationCreatePage はアプリケーション登録の専用画面 (wi-314 T013)。従来
 // CreateApplicationDialog がモーダルとして担っていたものを専用ルートへ移す。
@@ -167,21 +167,7 @@ export function AdminApplicationCreatePage({
         </Button>
       }
     >
-      {!secret ? (
-        // 専用の登録を持つ連携の入口。テンプレートのカタログ（wi-72）ができたら、その一覧に置き換える。
-        <section aria-labelledby="common-integrations" className="grid w-full gap-2">
-          <h2 id="common-integrations" className="text-sm font-semibold text-slate-950">
-            {t.commonIntegrationsHeading}
-          </h2>
-          <a
-            href={tenantURL(ENTRA_ID_REGISTER_PATH)}
-            className="grid gap-0.5 rounded-md border border-slate-200 bg-white p-3 hover:border-slate-300 hover:bg-slate-50 sm:max-w-md"
-          >
-            <span className="text-sm font-semibold text-slate-950">{t.entraIdEntryLabel}</span>
-            <span className="text-xs text-slate-600">{t.entraIdEntryDescription}</span>
-          </a>
-        </section>
-      ) : null}
+      {!secret ? <ApplicationTemplateCatalog /> : null}
       <Card className="w-full admin-form overflow-hidden">
         {secret ? (
           <div className="grid gap-4 p-6">

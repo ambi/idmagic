@@ -1,0 +1,47 @@
+{
+  "id": "aws-iam-identity-center",
+  "kind": "template",
+  "name": "AWS IAM Identity Center",
+  "publisher": "Amazon Web Services",
+  "description": {
+    "ja": "AWS IAM Identity Center の外部 ID プロバイダーとして、AWS のアクセスポータルとアカウントへサインインさせます。利用者は IAM Identity Center へ先にプロビジョニングし、ユーザー名をメールアドレスと一致させます。",
+    "en": "Act as the external identity provider of AWS IAM Identity Center for the AWS access portal and accounts. Provision users to IAM Identity Center first, with user names that match their email addresses."
+  },
+  "protocol": "saml",
+  "inputs": [
+    {
+      "key": "issuer_url",
+      "label": { "ja": "IAM Identity Center の発行者 URL", "en": "IAM Identity Center issuer URL" },
+      "help": {
+        "ja": "IAM Identity Center のコンソールで ID ソースを外部 ID プロバイダーに変えるときに表示される、サービスプロバイダーのメタデータの発行者 URL を写します。",
+        "en": "Copy the issuer URL from the service provider metadata shown when you change the identity source to an external identity provider in the IAM Identity Center console."
+      },
+      "format": "https_url",
+      "example": "https://sp.example.com/saml/issuer"
+    },
+    {
+      "key": "acs_url",
+      "label": { "ja": "IAM Identity Center の ACS URL", "en": "IAM Identity Center ACS URL" },
+      "help": {
+        "ja": "同じ画面に表示される Assertion Consumer Service（ACS）の URL を写します。",
+        "en": "Copy the assertion consumer service (ACS) URL shown on the same screen."
+      },
+      "format": "https_url",
+      "example": "https://sp.example.com/saml/acs"
+    }
+  ],
+  "saml": {
+    "entity_id": "{issuer_url}",
+    "acs_url": "{acs_url}",
+    "name_id_format": "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress",
+    "name_id_source": "email",
+    "sign_response": false,
+    "rules": []
+  },
+  "verified_at": "2026-12-05",
+  "verification": "documentation",
+  "sources": [
+    "https://docs.aws.amazon.com/singlesignon/latest/userguide/manage-your-identity-source-idp.html",
+    "https://docs.aws.amazon.com/singlesignon/latest/userguide/other-idps.html"
+  ]
+}

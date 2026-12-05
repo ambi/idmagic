@@ -29,14 +29,23 @@ model AdminApplicationPages {
     @transition(#{...update, event: "削除を確認", condition: "連携したドメインが残り拒否された", result: "ドメインの解除と無効化を案内し、ドメインを取り直す"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.DeleteAdminApplication, IdMagic.WsFederation.Operations.ListEntraFederationDomains) deleteRefused: unknown;
     @transition(#{event: "戻る"}, AdminApplicationPages.list) back: unknown;
   }, FormStates>;
-  @page(#{...adminContext, id: "admin-application-create", name: "アプリケーションを作成", entry: "アプリケーション一覧", purpose: "接続方式に応じたアプリケーションを登録する", content: #["Microsoft Entra ID の連携の入口と説明", "OIDC、SAML、WS-Federation、Web リンクとサービスの選択", "方式に応じた接続設定", "生成したシークレットの一度だけの表示"]}) @category(Category.applications)
+  @page(#{...adminContext, id: "admin-application-create", name: "アプリケーションを作成", entry: "アプリケーション一覧", purpose: "接続方式に応じたアプリケーションを登録する", content: #["統合テンプレートのカタログ（Microsoft Entra ID の連携の入口と説明を含む）と、読み込めないときの案内", "OIDC、SAML、WS-Federation、Web リンクとサービスの選択", "方式に応じた接続設定", "生成したシークレットの一度だけの表示"]}) @category(Category.applications)
   create: PageData<{
+    @transition(#{...update, event: "表示", result: "統合テンプレートのカタログを表示する"}, AdminApplicationPages.create) @uses(IdMagic.Application.Operations.ListApplicationTemplates) catalog: unknown;
+    @transition(#{event: "テンプレートを選択", data: "テンプレートの ID"}, AdminApplicationPages.templateCreate) template: unknown;
     @transition(#{event: "Microsoft Entra ID を選択"}, EntraFederationPages.register) microsoft365: unknown;
     @transition(#{...update, event: "作成", condition: "資格情報が発行された", result: "シークレットを一度だけ表示する", toState: "secret"}, AdminApplicationPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication) createSecret: unknown;
     @transition(#{event: "作成", condition: "シークレットの表示が不要", result: "作成した対象の詳細へ進む"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication) create: unknown;
     @transition(#{event: "控えたことを確認", from: "secret", result: "作成した詳細へ進む"}, AdminApplicationPages.detail) continue: unknown;
     @transition(#{event: "キャンセルまたは一覧へ戻る"}, AdminApplicationPages.list) cancel: unknown;
   }, { ...FormStates; secret: "発行した資格情報を表示し、控えたことを確認する。"; }>;
+  @page(#{...adminContext, id: "admin-application-template-create", name: "テンプレートからアプリケーションを作成", entry: "アプリケーションの作成の統合テンプレートのカタログ", purpose: "連携先の値を入れて、統合テンプレートから SAML のアプリケーションを作成する", content: #["テンプレートの名前、発行者と説明", "名前と連携先の値の入力と案内", "入力から作る entityID と ACS URL、開示するクレーム", "確認日、確認の方法と出典、実機で確かめていないときの案内"]}) @category(Category.applications)
+  templateCreate: PageData<{
+    @transition(#{...update, event: "表示", result: "テンプレートを表示する"}, AdminApplicationPages.templateCreate) @uses(IdMagic.Application.Operations.ListApplicationTemplates) load: unknown;
+    @transition(#{event: "作成", condition: "作成が成功", result: "作成したアプリケーションの詳細へ進む"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.CreateApplicationFromTemplate) create: unknown;
+    @transition(#{...update, event: "作成", condition: "作成が拒否された", result: "入力を保持して理由を表示する", toState: "error"}, AdminApplicationPages.templateCreate) failure: unknown;
+    @transition(#{event: "キャンセルまたは作成へ戻る"}, AdminApplicationPages.create) cancel: unknown;
+  }, FormStates>;
   @page(#{...adminContext, id: "admin-application-edit", name: "アプリケーションを編集", entry: "一覧または詳細", purpose: "アプリケーションの表示情報、接続・認証設定、資格情報、割り当てとカテゴリを管理する", content: #["基本情報とアイコンの追加・削除", "方式別の接続設定と SAML 専用 IdP プロファイルの作成", "サインイン規則", "複数の保存先の検査と失敗時の入力保持", "ローテーションできる OIDC シークレットの発行、初回だけの表示と失効確認", "ユーザーとグループへの割り当ての追加と解除", "カテゴリの作成・削除と割り当て"]}) @category(Category.applications)
   edit: PageData<{
     @transition(#{...update, event: "専用の IdP プロファイルを作成", condition: "SAML アプリケーション", result: "作成したプロファイルを選択肢に加えて選ぶ"}, AdminApplicationPages.edit) @uses(IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile) samlProfile: unknown;

@@ -213,29 +213,36 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 			if strings.TrimSpace(req.EntityID) == "" || len(req.ACSURLs) == 0 {
 				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify an entity ID and an ACS URL.")
 			}
-			if d.ServiceProviders == nil {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
-			}
-			if err := d.ServiceProviders.CreateForApplication(ctx, samlports.CreateApplicationServiceProviderInput{
+			return d.createSAMLApplication(c, actor.ID, req.LaunchURL, samlports.CreateApplicationServiceProviderInput{
 				TenantID: support.RequestTenantID(c), EntityID: req.EntityID, DisplayName: req.Name,
 				IDPProfileID: req.IDPProfileID, ACSURLs: req.ACSURLs, SLOURL: req.SLOURL,
 				NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource,
 				SignResponse: req.SignResponse, WantAuthnRequestsSigned: req.WantAuthnRequestsSigned,
 				AuthnRequestSigningCertificatePEM: req.AuthnRequestSigningCertificatePEM, Now: now,
-			}); err != nil {
-				return writeServiceProviderError(c, err)
-			}
-			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
-				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: req.EntityID})
-			if err != nil {
-				return d.writeApplicationError(c, err)
-			}
-			return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"application": d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)})
+			})
 
 		default:
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The type must be oidc, wsfed, saml, or weblink.")
 		}
 	})
+}
+
+// createSAMLApplication は、Saml に SP を作らせてから、その SP と関連付けた federated の Application を作り、
+// 汎用の作成と同じ 201 の応答を書く。SP の名前は sp.DisplayName をアプリケーションの名前にも使う。
+func (d Deps) createSAMLApplication(c *echo.Context, actorUserID, launchURL string, sp samlports.CreateApplicationServiceProviderInput) error {
+	if d.ServiceProviders == nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+	}
+	ctx := c.Request().Context()
+	if err := d.ServiceProviders.CreateForApplication(ctx, sp); err != nil {
+		return writeServiceProviderError(c, err)
+	}
+	app, err := d.createCatalogApp(ctx, actorUserID, createApplicationRequest{Name: sp.DisplayName, LaunchURL: launchURL}, sp.Now, appdomain.ApplicationFederated,
+		appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: sp.EntityID})
+	if err != nil {
+		return d.writeApplicationError(c, err)
+	}
+	return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"application": d.buildApplicationResponse(ctx, sp.TenantID, app)})
 }
 
 // createCatalogApp は指定 kind の Application と不変な単一 protocol relation を作成する。

@@ -2032,6 +2032,52 @@ export async function getAdminApplication(id: string): Promise<AdminApplicationD
   return request<AdminApplicationDetail>(`/api/admin/v1/applications/${encodeURIComponent(id)}`)
 }
 
+// 統合テンプレートのカタログ（REQ-APPLICATION-020）。文言は UI の対応言語の組で返る。
+export type ApplicationTemplateText = { ja: string; en: string }
+
+export type ApplicationTemplateInput = {
+  key: string
+  label: ApplicationTemplateText
+  help: ApplicationTemplateText
+  format: 'dns_label' | 'https_url'
+  example: string
+}
+
+export type ApplicationTemplate = {
+  id: string
+  kind: 'template' | 'dedicated_registration'
+  name: string
+  publisher: string
+  description: ApplicationTemplateText
+  protocol?: 'saml'
+  inputs: ApplicationTemplateInput[]
+  saml?: {
+    entity_id: string
+    acs_url: string
+    launch_url?: string
+    name_id_format: string
+    name_id_source: string
+    sign_response: boolean
+    rules: WsFedClaimMappingRule[]
+  }
+  verified_at: string
+  verification: 'documentation' | 'live'
+  sources: string[]
+}
+
+export async function listApplicationTemplates(): Promise<ApplicationTemplate[]> {
+  return (
+    await request<{ templates: ApplicationTemplate[] }>('/api/admin/v1/application-templates')
+  ).templates
+}
+
+export async function createApplicationFromTemplate(
+  csrfToken: string,
+  input: { template_id: string; name?: string; inputs: Record<string, string> },
+): Promise<CreateAdminApplicationResult> {
+  return request('/api/admin/v1/applications/from-template', adminRequest(csrfToken, 'POST', input))
+}
+
 export async function createAdminApplication(
   csrfToken: string,
   input: CreateAdminApplicationInput,

@@ -35,6 +35,7 @@ type ServiceProviderAdministration interface {
 }
 
 // CreateApplicationServiceProviderInput の IdP プロファイルと NameID の項目は、空なら Saml の既定値を使う。
+// Rules はクレームの開示の規則で、呼び出し側がクレームの開示の下限を検査してから渡す。
 type CreateApplicationServiceProviderInput struct {
 	TenantID                          string
 	EntityID                          string
@@ -47,6 +48,7 @@ type CreateApplicationServiceProviderInput struct {
 	SignResponse                      bool
 	WantAuthnRequestsSigned           bool
 	AuthnRequestSigningCertificatePEM string
+	Rules                             []claimdomain.ClaimMappingRule
 	Now                               time.Time
 }
 
