@@ -16,6 +16,8 @@
  * check: it answers a question it never asked.
  */
 
+import { goDirectory, maskGoNonCode, splitGoArguments, withoutGoComments } from './go-source.ts'
+
 export type GoFile = { path: string; source: string }
 
 /**
@@ -77,8 +79,12 @@ export function collectRoutes(files: GoFile[]): Map<string, string> {
   const delegating =
     /\.(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\(\s*"([^"]+)"\s*,\s*func\s*\([^)]*\)\s*error\s*\{\s*return\s+(?:[\w.]+\.)?(\w+)\s*\(/g
   for (const file of files) {
+    if (!/\.(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\(/.test(file.source)) continue
+    const source = withoutGoComments(file.source)
+    const code = maskGoNonCode(source)
     for (const pattern of [direct, delegating]) {
-      for (const match of file.source.matchAll(pattern)) {
+      for (const match of source.matchAll(pattern)) {
+        if (code[match.index] !== '.') continue
         const [, method, path, handler] = match
         if (!method || !path || !handler) continue
         const key = `${method} ${normalizePath(path)}`
@@ -107,13 +113,22 @@ function pathShape(key: string): string {
   return key.replace(/\{[^}]*\}/g, '{}')
 }
 
-function shapeIndex(routes: Map<string, string>): Map<string, string[]> {
+export function shapeIndex(routes: ReadonlyMap<string, string>): Map<string, string[]> {
   const index = new Map<string, string[]>()
   for (const [key, handler] of routes) {
     const shape = pathShape(key)
     index.set(shape, [...(index.get(shape) ?? []), handler])
   }
   return index
+}
+
+export function routeHandler(
+  key: string,
+  routes: ReadonlyMap<string, string>,
+  shapes: ReadonlyMap<string, string[]>,
+): string | undefined {
+  const byShape = shapes.get(pathShape(key))
+  return routes.get(key) ?? (byShape?.length === 1 ? byShape[0] : undefined)
 }
 
 export type GoHandler = {
@@ -134,31 +149,55 @@ export type GoHandler = {
  */
 export function collectGoHandlers(files: GoFile[]): Map<string, GoHandler> {
   const handlers = new Map<string, GoHandler>()
+  const ambiguous = new Set<string>()
+  const returnTypes = responseFunctionTypes(files)
   // Both `func (d Deps) handleX(c *echo.Context) error` and
   // `func handleX(d Deps, c *echo.Context) error`. The latter is what the
   // delegating registrations call.
   const pattern =
-    /func\s+(?:\([^)]*\)\s*)?(\w+)\s*\((?:[^)]*,\s*)?c\s+\*echo\.Context\s*\)\s*error\s*\{/g
+    /func\s+(?:\((\w+)\s+\*?(\w+)\)\s*)?(\w+)\s*\((?:[^)]*,\s*)?c\s+\*echo\.Context\s*\)\s*error\s*\{/g
   for (const file of files) {
-    for (const match of file.source.matchAll(pattern)) {
-      const name = match[1]
+    if (!file.source.includes('*echo.Context')) continue
+    const source = withoutGoComments(file.source)
+    const code = maskGoNonCode(source)
+    for (const match of code.matchAll(pattern)) {
+      const [, receiver, receiverType, name] = match
       if (!name) continue
+      if (handlers.has(name)) ambiguous.add(name)
       const openIndex = match.index + match[0].length - 1
-      const body = sliceBalanced(file.source, openIndex)
-      if (body === undefined) continue
-      handlers.set(name, { path: file.path, body, ...readBodyShapes(body) })
+      const maskedBody = sliceBalanced(code, openIndex)
+      if (maskedBody === undefined) continue
+      const body = source.slice(openIndex + 1, openIndex + 1 + maskedBody.length)
+      const typeOfCall = (expression: string) => {
+        const call = /^(?:(\w+)\.)?(\w+)\s*\(/.exec(expression)
+        if (!call?.[2] || (call[1] && call[1] !== receiver)) return undefined
+        const args = sliceBalanced(maskGoNonCode(expression), call[0].length - 1, '()')
+        if (args === undefined || call[0].length + args.length + 1 !== expression.length) {
+          return undefined
+        }
+        const name = call[1] ? receiverType + '.' + call[2] : call[2]
+        const types = returnTypes.get(goDirectory(file.path) + '/' + name)
+        return types?.length === 1 ? types[0] : undefined
+      }
+      handlers.set(name, {
+        path: file.path,
+        body,
+        requestType: readRequestType(body),
+        ...readResponseShape(body, maskedBody, typeOfCall),
+      })
     }
   }
+  for (const name of ambiguous) handlers.delete(name)
   return handlers
 }
 
 /** The text between `source[open]` and its matching brace, braces excluded. */
-function sliceBalanced(source: string, open: number): string | undefined {
+function sliceBalanced(source: string, open: number, pair = '{}'): string | undefined {
   let depth = 0
   for (let i = open; i < source.length; i++) {
     const ch = source[i]
-    if (ch === '{') depth++
-    else if (ch === '}') {
+    if (ch === pair[0]) depth++
+    else if (ch === pair[1]) {
       depth--
       if (depth === 0) return source.slice(open + 1, i)
     }
@@ -166,11 +205,17 @@ function sliceBalanced(source: string, open: number): string | undefined {
   return undefined
 }
 
-function readBodyShapes(body: string): Omit<GoHandler, 'path' | 'body'> {
-  return {
-    requestType: readRequestType(body),
-    ...readResponseShape(body),
+function responseFunctionTypes(files: GoFile[]): Map<string, Array<string | undefined>> {
+  const types = new Map<string, Array<string | undefined>>()
+  const signature = /^func\s+(?:\(\w+\s+\*?(\w+)\)\s*)?(\w+)\s*\([^)]*\)\s*([^{\n]*)\{/gm
+  for (const file of files) {
+    for (const [, receiverType, name, result] of maskGoNonCode(file.source).matchAll(signature)) {
+      const key = goDirectory(file.path) + '/' + (receiverType ? receiverType + '.' : '') + name
+      const type = /^\*?([A-Za-z_]\w*)$/.exec(result?.trim() ?? '')?.[1]
+      types.set(key, [...(types.get(key) ?? []), type])
+    }
   }
+  return types
 }
 
 /**
@@ -186,8 +231,9 @@ function readRequestType(body: string): string | undefined {
   return declaration?.[1]
 }
 
-/** The 2xx statuses a handler writes a success body with. */
-const SUCCESS_STATUS = /^http\.Status(OK|Created|Accepted|NonAuthoritativeInfo|NoContent)$/
+const SUCCESS_STATUS =
+  /^(?:2[0-9]{2}|http\.Status(?:OK|Created|Accepted|NonAuthoritativeInfo|NoContent|ResetContent|PartialContent|MultiStatus|AlreadyReported|IMUsed))$/
+const OTHER_STATUS = /^(?:[1345][0-9]{2}|http\.Status\w+)$/
 
 /**
  * The success response body's first-level shape.
@@ -199,29 +245,56 @@ const SUCCESS_STATUS = /^http\.Status(OK|Created|Accepted|NonAuthoritativeInfo|N
  * shape is left unresolved rather than picked, because choosing between them
  * would make the finding depend on which branch the reader happened to see.
  *
- * A variable is not followed either: naming its type needs inference this does
- * not do, and guessing would be the silent-wrong-answer this check exists to
- * avoid.
+ * 変換関数の明示された戻り値型と、同じ本体の一意なローカル宣言だけをたどる。
+ * 式の型やステータスが動的であれば解析漏れとして残す。
  */
-function readResponseShape(body: string): { responseKeys?: string[]; responseType?: string } {
+function readResponseShape(
+  body: string,
+  code: string,
+  typeOfCall: (expression: string) => string | undefined,
+): { responseKeys?: string[]; responseType?: string } {
   const shapes: Array<{ responseKeys?: string[]; responseType?: string }> = []
-  const call = /(?:NoStoreJSON|\.JSON)\(\s*(?:c\s*,\s*)?([\w.]+)\s*,\s*/g
-  for (const match of body.matchAll(call)) {
-    if (!SUCCESS_STATUS.test(match[1] ?? '')) continue
-    const rest = body.slice(match.index + match[0].length)
+  const call = /\b(NoStoreJSON|ETagJSON|c\.JSON)\s*\(/g
+  for (const match of code.matchAll(call)) {
+    const start = match.index + match[0].length
+    const rawArgs = sliceBalanced(code, start - 1, '()')
+    if (rawArgs === undefined) return {}
+    const args = splitGoArguments(body.slice(start, start + rawArgs.length))
+    const offset = match[1] === 'c.JSON' ? 0 : 1
+    const status = args[offset] ?? ''
+    if (!SUCCESS_STATUS.test(status)) {
+      if (OTHER_STATUS.test(status)) continue
+      return {}
+    }
+    const expression = args[offset + 1] ?? ''
 
     // Any element type: the keys are what the contract compares, and reading
     // only `map[string]any` left every `map[string]string` response unchecked.
-    const mapLiteral = rest.match(/^map\[string\](?:interface\{\}|[\w.[\]*]+)\{/)
+    const mapLiteral = expression.match(/^map\[string\](?:interface\{\}|[\w.[\]*]+)\{/)
     if (mapLiteral) {
-      const inner = sliceBalanced(rest, mapLiteral[0].length - 1)
-      if (inner === undefined) return {}
-      shapes.push({ responseKeys: topLevelMapKeys(inner) })
+      const open = mapLiteral[0].length - 1
+      const inner = sliceBalanced(maskGoNonCode(expression), open)
+      if (inner === undefined || open + 2 + inner.length !== expression.length) return {}
+      shapes.push({
+        responseKeys: topLevelMapKeys(expression.slice(open + 1, open + 1 + inner.length)),
+      })
       continue
     }
-    const structLiteral = rest.match(/^([A-Za-z_]\w*)\{/)
-    if (structLiteral?.[1]) {
-      shapes.push({ responseType: structLiteral[1] })
+    const literal = /^&?([A-Za-z_]\w*)\{/.exec(expression)
+    const literalBody = literal && sliceBalanced(maskGoNonCode(expression), literal[0].length - 1)
+    const literalType =
+      literal &&
+      typeof literalBody === 'string' &&
+      literal[0].length + literalBody.length + 1 === expression.length
+        ? literal[1]
+        : undefined
+    const variable = /^(\w+)$/.exec(expression)?.[1]
+    const type =
+      literalType ??
+      typeOfCall(expression) ??
+      (variable ? localResponseType(variable, code, match.index, typeOfCall) : undefined)
+    if (type) {
+      shapes.push({ responseType: type })
       continue
     }
     // A success write whose body is a variable makes the whole handler
@@ -231,6 +304,30 @@ function readResponseShape(body: string): { responseKeys?: string[]; responseTyp
   if (shapes.length === 0) return {}
   const first = JSON.stringify(shapes[0])
   return shapes.every((shape) => JSON.stringify(shape) === first) ? (shapes[0] as object) : {}
+}
+
+function localResponseType(
+  name: string,
+  code: string,
+  before: number,
+  typeOfCall: (expression: string) => string | undefined,
+): string | undefined {
+  const declarations = [
+    ...code.matchAll(
+      new RegExp(
+        String.raw`(?:^|[;{}\n])\s*(?:var\s+${name}\s+\*?(\w+)\b|${name}\s*:=\s*([^\n;]+))`,
+        'g',
+      ),
+    ),
+  ]
+  const [declaration] = declarations
+  if (!declaration || declarations.length !== 1 || declaration.index >= before) return undefined
+  // ブロックの内外で同名のローカルを取り違えないよう、本体直下の宣言だけを使う。
+  const offset = declaration.index + (/^[;{}\n]/.test(declaration[0]) ? 1 : 0)
+  const braces = code.slice(0, offset).match(/[{}]/g) ?? []
+  if (braces.reduce((depth, brace) => depth + (brace === '{' ? 1 : -1), 0) !== 0) return undefined
+  const initial = declaration[2]?.trim() ?? ''
+  return declaration[1] ?? /^&?([A-Za-z_]\w*)\{/.exec(initial)?.[1] ?? typeOfCall(initial)
 }
 
 /**
@@ -281,7 +378,10 @@ export function collectGoStructs(files: GoFile[]): Map<string, string[]> {
  * wi-381's defect was in `UserAttributeDef`, which is nested inside another
  * model rather than being a request body of its own.
  */
-export function collectGoStructFields(files: GoFile[]): Map<string, Map<string, string>> {
+export function collectGoStructFields(
+  files: GoFile[],
+  otherPackages?: ReadonlyMap<string, Map<string, string>>,
+): Map<string, Map<string, string>> {
   const structs = new Map<string, Map<string, string>>()
   const embeddedBy = new Map<string, string[]>()
   const pattern = /type\s+(\w+)\s+struct\s*\{/g
@@ -312,7 +412,7 @@ export function collectGoStructFields(files: GoFile[]): Map<string, Map<string, 
     }
   }
   const promote = (name: string, visiting: Set<string>): Map<string, string> => {
-    const own = structs.get(name) ?? new Map<string, string>()
+    const own = structs.get(name) ?? otherPackages?.get(name) ?? new Map<string, string>()
     if (visiting.has(name)) return own
     visiting.add(name)
     for (const inner of embeddedBy.get(name) ?? []) {
@@ -325,6 +425,22 @@ export function collectGoStructFields(files: GoFile[]): Map<string, Map<string, 
   }
   for (const name of [...embeddedBy.keys()]) promote(name, new Set())
   return structs
+}
+
+function responseStructs(
+  files: GoFile[],
+  otherPackages: ReadonlyMap<string, Map<string, string>>,
+): Map<string, Map<string, Map<string, string>>> {
+  const packages = new Map<string, GoFile[]>()
+  for (const file of files) {
+    const directory = goDirectory(file.path)
+    const own = packages.get(directory) ?? []
+    own.push(file)
+    packages.set(directory, own)
+  }
+  return new Map(
+    [...packages].map(([directory, own]) => [directory, collectGoStructFields(own, otherPackages)]),
+  )
 }
 
 /** Resolve a schema through `$ref` and flatten a single-level `allOf`. */
@@ -470,7 +586,7 @@ export function diffContract(
 ): DriftResult {
   const handlers = collectGoHandlers(goFiles)
   const structFields = collectGoStructFields(goFiles)
-  const structs = collectGoStructs(goFiles)
+  const structs = responseStructs(goFiles, structFields)
   const shapes = shapeIndex(routes)
   const findings: Finding[] = []
   const unresolved: Unresolved[] = []
@@ -482,8 +598,7 @@ export function diffContract(
       if (!operationId) continue
       const key = `${method.toUpperCase()} ${path}`
 
-      const byShape = shapes.get(pathShape(key)) ?? []
-      const handlerName = routes.get(key) ?? (byShape.length === 1 ? byShape[0] : undefined)
+      const handlerName = routeHandler(key, routes, shapes)
       if (!handlerName) {
         unresolved.push({ operationId, reason: 'route-not-found', detail: key })
         continue
@@ -546,9 +661,11 @@ export function diffContract(
       const responseSchema = successResponseSchema(operation, document)
       if (responseSchema) {
         const declaredKeys = Object.keys(responseSchema.properties ?? {})
+        const responseFields = handler.responseType
+          ? structs.get(goDirectory(handler.path))?.get(handler.responseType)
+          : undefined
         const actualKeys =
-          handler.responseKeys ??
-          (handler.responseType ? structs.get(handler.responseType) : undefined)
+          handler.responseKeys ?? (responseFields ? [...responseFields.keys()] : undefined)
         if (!actualKeys) {
           unresolved.push({
             operationId,

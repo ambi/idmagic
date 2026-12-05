@@ -18,6 +18,14 @@ import {
 const responders = (source: string) => collectResponders([{ path: 'h.go', source }])
 
 describe('collectResponders', () => {
+  it('reads the literal status argument of a shared writer', () => {
+    const found = responders(
+      'func handleGet(c *echo.Context) error { return support.ETagJSON(c, 201, body) }',
+    )
+    expect(found.get('handleGet')?.statuses).toEqual(new Set([201]))
+    expect(found.get('handleGet')?.unread).toEqual([])
+  })
+
   it('reads the constant status of an echo write', () => {
     const found = responders(`
 func (d Deps) handleGet(c *echo.Context) error {

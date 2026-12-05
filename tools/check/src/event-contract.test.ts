@@ -6,7 +6,9 @@ import {
   collectDeclaredEvents,
   diffEventFieldVocabulary,
   findEventsWithoutEmission,
+  findEmittedEventsWithoutModel,
 } from './event-contract.ts'
+import { declaredEventModels } from './typespec-vocabulary.ts'
 
 const DECLARATION = [
   'namespace IdMagic.Contract {',
@@ -172,4 +174,24 @@ describe('findEventsWithoutEmission', () => {
     const all = new Set(['TenantQuotaUpdated', 'TenantCreated', 'ProvisioningTaskEvent'])
     expect(findEventsWithoutEmission(declared, all)).toEqual([])
   })
+})
+
+it('requires a model for each constructed event by its public name', () => {
+  const models = new Set(
+    declaredEventModels(`
+namespace Contract {
+  model TenantCreated { tenantId: string; }
+  // model GroupMembershipPushed { id: string; }
+  model ProvisioningTaskEvent { occurredAt: utcDateTime; }
+}
+`),
+  )
+  const constructed = collectConstructedTypes(`
+    emit(TenantCreated{})
+    emit(new(domain.ProvisioningTaskEvent))
+    // emit(TenantQuotaUpdated{})
+  `)
+  expect(findEmittedEventsWithoutModel(collectDeclaredEvents(EVENTS), constructed, models)).toEqual(
+    ['GroupMembershipPushed'],
+  )
 })

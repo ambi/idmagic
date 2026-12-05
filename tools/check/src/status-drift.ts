@@ -26,7 +26,8 @@
  */
 
 import type { GoFile } from './contract-drift.ts'
-import { collectRoutes } from './contract-drift.ts'
+import { collectRoutes, routeHandler, shapeIndex } from './contract-drift.ts'
+import { goDirectory, maskGoNonCode, splitGoArguments, withoutGoComments } from './go-source.ts'
 
 export type { GoFile }
 
@@ -120,6 +121,7 @@ const STATUS: Record<string, number> = {
 const STATUS_ARGUMENT = new Set([
   'WriteProblem',
   'NoStoreJSON',
+  'ETagJSON',
   'JSON',
   'JSONBlob',
   'JSONPretty',
@@ -146,7 +148,12 @@ const STATUS_ARGUMENT = new Set([
  * locally; following it costs nothing because 500 is not declared anywhere (see
  * PIPELINE below) and refusing to follow it would cost the operation its S2.
  */
-const FOLLOWED = new Set(['WriteAdminAccessError', 'WriteAccessTokenError', 'WriteServerError'])
+const FOLLOWED = new Set([
+  'WriteAdminAccessError',
+  'WriteAccessTokenError',
+  'WriteControlPlaneAccessError',
+  'WriteServerError',
+])
 
 /**
  * 500 is the shared error handler's answer to an error no handler mapped. It is
@@ -228,14 +235,18 @@ type Definition = {
 function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
   const definitions = new Map<string, Definition[]>()
   for (const file of files) {
-    for (const match of file.source.matchAll(/^func\s+(?:\(([^)]*)\)\s*)?(\w+)/gm)) {
+    if (!file.source.includes('*echo.Context')) continue
+    const source = withoutGoComments(file.source)
+    const code = maskGoNonCode(source)
+    for (const match of code.matchAll(/^func\s+(?:\(([^)]*)\)\s*)?(\w+)/gm)) {
       const name = match[2]
       if (!name) continue
-      const open = bodyBrace(file.source, match.index + match[0].length)
+      const open = bodyBrace(code, match.index + match[0].length)
       if (open === undefined) continue
-      const body = sliceBalanced(file.source, open)
-      if (body === undefined) continue
-      const signature = file.source.slice(match.index, open)
+      const maskedBody = sliceBalanced(code, open)
+      if (maskedBody === undefined) continue
+      const body = source.slice(open + 1, open + 1 + maskedBody.length)
+      const signature = code.slice(match.index, open)
       if (!signature.includes('*echo.Context')) continue
       const parametersAt = signature.indexOf('(', match[0].length - name.length)
       const parameters =
@@ -245,7 +256,7 @@ function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
         {
           name,
           path: file.path,
-          directory: file.path.slice(0, Math.max(0, file.path.lastIndexOf('/'))),
+          directory: goDirectory(file.path),
           receiver: match[1] === undefined ? undefined : /^\s*(\w+)\s+\*?\w/.exec(match[1])?.[1],
           body,
           parameters,
@@ -267,12 +278,16 @@ type CallSite = { name: string; qualifier: string; args: string }
 
 function callSites(body: string): CallSite[] {
   const sites: CallSite[] = []
-  for (const match of body.matchAll(/([\w.]*\.)?(\w+)\s*\(/g)) {
+  const code = maskGoNonCode(body)
+  for (const match of code.matchAll(/([\w.]*\.)?(\w+)\s*\(/g)) {
     const name = match[2]
     if (!name) continue
     const open = match.index + match[0].length - 1
     const qualifier = match[1] === undefined ? '' : match[1].slice(0, -1) || '.'
-    sites.push({ name, qualifier, args: sliceBalanced(body, open, '()') ?? '' })
+    const maskedArgs = sliceBalanced(code, open, '()')
+    if (maskedArgs !== undefined) {
+      sites.push({ name, qualifier, args: body.slice(open + 1, open + 1 + maskedArgs.length) })
+    }
   }
   return sites
 }
@@ -295,6 +310,98 @@ function candidatesFor(
   if (call.qualifier === '') return local
   if (call.qualifier === caller.receiver && local.length > 0) return local
   return named
+}
+
+/**
+ * エラー値を受け取る変換もたどる。操作ごとの到達性を判定するステータス検査と異なり、
+ * ここで照合するのは Context 全体が持つコードの語彙である。
+ */
+export function collectReturnedProblemCodes(
+  document: OpenAPIDocument,
+  files: GoFile[],
+): Map<string, Set<string>> {
+  const routes = collectRoutes(files)
+  const shapes = shapeIndex(routes)
+  const definitions = collectDefinitions(files)
+  const { constants, tables } = problemCodeValues(files)
+  const traced = new Map<Definition, Set<string>>()
+  function trace(definition: Definition): Set<string> {
+    const cached = traced.get(definition)
+    if (cached) return cached
+    const codes = new Set<string>()
+    const pending = [definition]
+    const seen = new Set<Definition>()
+    while (pending.length > 0) {
+      const caller = pending.pop()
+      if (!caller || seen.has(caller)) continue
+      seen.add(caller)
+      for (const call of callSites(caller.body)) {
+        if (call.name === 'WriteProblem' || call.name === 'NewProblem') {
+          const expression = splitGoArguments(call.args)[2] ?? ''
+          const literal = problemCodeLiteral(expression)
+          if (literal) codes.add(literal)
+          const values = constants.get(caller.directory + '/' + expression)
+          if (values?.size === 1) for (const code of values) codes.add(code)
+          const table = /^(\w+)\s*\[[^\]]+\]$/.exec(expression)?.[1]
+          if (table)
+            for (const code of tables.get(caller.directory + '/' + table) ?? []) codes.add(code)
+          continue
+        }
+        const candidates = candidatesFor(call, caller, definitions)
+        if (candidates.length === 1 && candidates[0]) pending.push(candidates[0])
+      }
+    }
+    traced.set(definition, codes)
+    return codes
+  }
+  const returned = new Map<string, Set<string>>()
+  for (const [path, item] of Object.entries(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!operation.operationId || !HTTP_METHODS.includes(method)) continue
+      const handler = routeHandler(method.toUpperCase() + ' ' + path, routes, shapes)
+      const candidates = handler ? definitions.get(handler) : undefined
+      if (candidates?.length === 1 && candidates[0]) {
+        returned.set(operation.operationId, trace(candidates[0]))
+      }
+    }
+  }
+  return returned
+}
+
+function problemCodeLiteral(expression: string): string | undefined {
+  return /^(["`])([a-z0-9_]+)\1$/.exec(expression)?.[2]
+}
+
+function problemCodeValues(files: GoFile[]): {
+  constants: Map<string, Set<string>>
+  tables: Map<string, Set<string>>
+} {
+  const constants = new Map<string, Set<string>>()
+  const tables = new Map<string, Set<string>>()
+  for (const file of files) {
+    const directory = goDirectory(file.path)
+    const source = withoutGoComments(file.source)
+    for (const match of source.matchAll(/^const +(\w+)(?: +string)? *= *"([a-z0-9_]+)" *$/gm)) {
+      const key = directory + '/' + match[1]
+      const values = constants.get(key) ?? new Set<string>()
+      if (match[2]) values.add(match[2])
+      constants.set(key, values)
+    }
+    const code = maskGoNonCode(source)
+    for (const match of code.matchAll(/^var\s+(\w+)\s*=\s*map\[error\]string\s*\{/gm)) {
+      const open = match.index + match[0].length - 1
+      const body = sliceBalanced(code, open)
+      if (!body) continue
+      const entries = splitGoArguments(source.slice(open + 1, open + 1 + body.length))
+      const values = entries.flatMap((entry) => {
+        const rhs = /^[\w.]+\s*:\s*(.+)$/.exec(entry)?.[1]
+        const literal = rhs && problemCodeLiteral(rhs)
+        return literal ? [literal] : []
+      })
+      tables.set(directory + '/' + match[1], new Set(values))
+    }
+  }
+  return { constants, tables }
 }
 
 function statusesIn(args: string): number[] {
@@ -320,6 +427,14 @@ function statusesIn(args: string): number[] {
     if (code) found.push(code)
   }
   return found
+}
+
+function literalStatusArgument(call: CallSite): number | undefined {
+  if (!STATUS_ARGUMENT.has(call.name)) return undefined
+  const [first, second] = splitGoArguments(call.args)
+  // Echo 自身のメソッドは第 1 引数、共有の書き込み関数は context の直後に受け取る。
+  const arg = ['WriteProblem', 'NoStoreJSON', 'ETagJSON'].includes(call.name) ? second : first
+  return /^[1-5][0-9]{2}$/.test(arg ?? '') ? Number(arg) : undefined
 }
 
 /** Literal Problem Details codes whose status is settled at a WriteProblem call. */
@@ -415,7 +530,8 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
         continue
       }
       if (!writes(call)) continue
-      const constants = statusesIn(call.args)
+      const numeric = literalStatusArgument(call)
+      const constants = numeric === undefined ? statusesIn(call.args) : [numeric]
       if (constants.length > 0) {
         for (const status of constants) statuses.add(status)
         continue
@@ -428,7 +544,11 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
       const [callee] = callees
       if (callee === undefined) continue
       if (callees.length === 1) {
-        if (isGuard(callee)) followed.add(callee)
+        // 監査のように真偽値で制御面とテナント管理の入口を共用する前提判定では、
+        // 呼び出し元で値が決まるまで制御面固有の拒否を帰属できない。
+        const conditionalControlPlane =
+          call.name === 'WriteControlPlaneAccessError' && /\bbool\b/.test(definition.parameters)
+        if (isGuard(callee) && !conditionalControlPlane) followed.add(callee)
         else unread.add(call.name)
         continue
       }
@@ -513,10 +633,6 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
 }
 
 /** `/things/:id` and `/things/{id}` are the same route written twice. */
-function pathShape(key: string): string {
-  return key.replace(/\{[^}]*\}/g, '{}')
-}
-
 const sortNumbers = (values: Iterable<number>) => [...values].sort((a, b) => a - b)
 
 function collectDeclaredProblemCodes(
@@ -538,12 +654,8 @@ function collectDeclaredProblemCodes(
     const name = ref.slice('#/components/schemas/'.length)
     collectDeclaredProblemCodes(document.components?.schemas?.[name], document, codes, seenRefs)
   }
-  const description = record.description
-  if (typeof description === 'string') {
-    for (const match of description.matchAll(/urn:idmagic:error:([a-z0-9_]+)/g)) {
-      const code = match[1]
-      if (code) codes.add(code)
-    }
+  if (typeof record.description === 'string') {
+    for (const code of documentedProblemCodes(record.description)) codes.add(code)
   }
   for (const [key, value] of Object.entries(record)) {
     if (key !== '$ref' && key !== 'description') {
@@ -553,7 +665,14 @@ function collectDeclaredProblemCodes(
   return codes
 }
 
-function declared403ProblemCodes(
+export function documentedProblemCodes(description: string): string[] {
+  return Array.from(
+    description.matchAll(/(?:urn:idmagic:error:|コードは\s*`?)([a-z0-9_]+)/g),
+    (match) => match[1] ?? '',
+  )
+}
+
+export function responseProblemCodes(
   response: unknown,
   document: OpenAPIDocument,
 ): Set<string> | undefined {
@@ -574,11 +693,7 @@ function declared403ProblemCodes(
 export function diffStatusCodes(document: OpenAPIDocument, goFiles: GoFile[]): StatusDriftResult {
   const routes = collectRoutes(goFiles)
   const responders = collectResponders(goFiles)
-  const shapes = new Map<string, string[]>()
-  for (const [key, handler] of routes) {
-    const shape = pathShape(key)
-    shapes.set(shape, [...(shapes.get(shape) ?? []), handler])
-  }
+  const shapes = shapeIndex(routes)
 
   const findings: Finding[] = []
   const unresolved: Unresolved[] = []
@@ -591,8 +706,7 @@ export function diffStatusCodes(document: OpenAPIDocument, goFiles: GoFile[]): S
       if (!operationId) continue
       const key = `${method.toUpperCase()} ${path}`
 
-      const byShape = shapes.get(pathShape(key)) ?? []
-      const handlerName = routes.get(key) ?? (byShape.length === 1 ? byShape[0] : undefined)
+      const handlerName = routeHandler(key, routes, shapes)
       if (!handlerName) {
         unresolved.push({ operationId, reason: 'route-not-found', detail: key })
         continue
@@ -651,7 +765,7 @@ export function diffStatusCodes(document: OpenAPIDocument, goFiles: GoFile[]): S
 
       const response403 = operation.responses?.['403']
       if (response403) {
-        const declaredCodes = declared403ProblemCodes(response403, document)
+        const declaredCodes = responseProblemCodes(response403, document)
         if (declaredCodes) {
           const missingCodes = [...(responder.problemCodes.get(403) ?? [])]
             .filter((code) => !declaredCodes.has(code))

@@ -513,8 +513,8 @@ dir = "tools"
 run = "bun run check/src/runner.ts terminology"
 
 [tasks.check-unspecified-vocabulary]
-description = "Check that every declared error code and domain event appears in a requirement"
-depends = ["setup-tools"]
+description = "Check vocabulary in requirements and response problem codes in their TypeSpec Context"
+depends = ["compile-spec"]
 dir = "tools"
 run = "bun run check/src/runner.ts unspecified-vocabulary"
 

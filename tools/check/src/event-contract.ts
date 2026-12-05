@@ -11,6 +11,8 @@
  * 外部の消費者がいない契約にリリースベースラインを敷いても守る相手がいないからである。
  */
 
+import { maskGoNonCode, withoutGoComments } from './go-source.ts'
+
 /** 宣言と実際の読み取りの差。両側とも安定した並びで返す。 */
 export interface VocabularyDiff {
   /** Go が読んでいるのに TypeSpec が宣言していない項目。 */
@@ -87,10 +89,11 @@ export function diffEventFieldVocabulary(
  * 発行は型の値を作ることでしか起きないので、照合には型名を使い、報告には公開名を使う。
  */
 const EVENT_DECLARATION =
-  /func\s*\(\s*\w+\s+\*?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*EventType\(\)\s+string\s*\{\s*return\s+"([A-Za-z_][A-Za-z0-9_]*)"/g
+  /^\s*func\s*\(\s*(?:\w+\s+)?\*?([A-Za-z_][A-Za-z0-9_]*)\s*\)\s*EventType\(\)\s+string\s*\{\s*return\s+"([A-Za-z_][A-Za-z0-9_]*)"/gm
 
 /** 合成リテラル `T{` の型名。`&domain.T{` も `T{` の部分で一致する。 */
 const COMPOSITE_LITERAL = /(?<![A-Za-z0-9_])([A-Z][A-Za-z0-9_]*)\{/g
+const NEW_EVENT = /\bnew\(\s*(?:\w+\.)?([A-Z]\w*)\s*\)/g
 
 export interface DeclaredEvent {
   typeName: string
@@ -99,17 +102,23 @@ export interface DeclaredEvent {
 
 /** Go のソースから、`EventType()` を実装するイベント型を集める。 */
 export function collectDeclaredEvents(source: string): DeclaredEvent[] {
-  return [...source.matchAll(EVENT_DECLARATION)].map((match) => ({
-    typeName: match[1] ?? '',
-    eventType: match[2] ?? '',
-  }))
+  const code = maskGoNonCode(source)
+  return [...withoutGoComments(source).matchAll(EVENT_DECLARATION)]
+    .filter((match) => code.startsWith('func', match.index + match[0].search(/\S/)))
+    .map((match) => ({
+      typeName: match[1] ?? '',
+      eventType: match[2] ?? '',
+    }))
 }
 
 /** Go のソースから、合成リテラルで値を作っている型名を集める。 */
 export function collectConstructedTypes(source: string): Set<string> {
   const names = new Set<string>()
-  for (const match of source.matchAll(COMPOSITE_LITERAL)) {
-    if (match[1]) names.add(match[1])
+  const code = maskGoNonCode(source)
+  for (const pattern of [COMPOSITE_LITERAL, NEW_EVENT]) {
+    for (const match of code.matchAll(pattern)) {
+      if (match[1]) names.add(match[1])
+    }
   }
   return names
 }
@@ -126,6 +135,20 @@ export function findEventsWithoutEmission(
   return [
     ...new Set(
       declared.filter((event) => !constructed.has(event.typeName)).map((event) => event.eventType),
+    ),
+  ].sort()
+}
+
+export function findEmittedEventsWithoutModel(
+  declared: readonly DeclaredEvent[],
+  constructed: ReadonlySet<string>,
+  models: ReadonlySet<string>,
+): string[] {
+  return [
+    ...new Set(
+      declared
+        .filter((event) => constructed.has(event.typeName) && !models.has(event.eventType))
+        .map((event) => event.eventType),
     ),
   ].sort()
 }

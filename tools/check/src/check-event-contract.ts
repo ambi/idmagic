@@ -6,9 +6,11 @@ import {
   collectDeclaredEvents,
   type DeclaredEvent,
   diffEventFieldVocabulary,
+  findEmittedEventsWithoutModel,
   findEventsWithoutEmission,
 } from './event-contract.ts'
 import type { CheckOutcome } from './runner.ts'
+import { declaredEventModels } from './typespec-vocabulary.ts'
 
 const DECLARATION = 'spec/modules/system/models.tsp'
 const CONSUMERS = [
@@ -19,6 +21,7 @@ const CONSUMERS = [
 
 /** 発行経路を持たないイベントの導入時点の一覧。減る方向にしか動かさない。 */
 const EMISSION_DEBT = 'tools/check/event-emission-debt.json'
+const EVENT_MODEL_DEBT = 'tools/check/event-model-debt.json'
 
 export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const declared = collectDeclaredEventFields(await snapshot.read(DECLARATION))
@@ -46,7 +49,7 @@ export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<C
       lines.length > 0
         ? lines
         : [
-            `ok  ${declared.size} published event payload field(s), ${CONSUMERS.length} consumer(s), ${emission.events} event type(s) with an emission path`,
+            `ok  ${declared.size} published event payload field(s), ${CONSUMERS.length} consumer(s), ${emission.events} constructed event type(s) checked against TypeSpec`,
           ],
   }
 }
@@ -70,6 +73,15 @@ async function checkEmission(
     ? JSON.parse(await snapshot.read(EMISSION_DEBT))
     : []
   const unemitted = findEventsWithoutEmission(declared, constructed)
+  const models = new Set<string>()
+  for (const path of await snapshot.files('spec/modules')) {
+    if (!path.endsWith('.tsp')) continue
+    for (const event of declaredEventModels(await snapshot.read(path))) models.add(event)
+  }
+  const withoutModel = findEmittedEventsWithoutModel(declared, constructed, models)
+  const modelDebt: string[] = snapshot.exists(EVENT_MODEL_DEBT)
+    ? JSON.parse(await snapshot.read(EVENT_MODEL_DEBT))
+    : []
   return {
     events: new Set(declared.map((event) => event.eventType)).size - unemitted.length,
     lines: [
@@ -83,6 +95,15 @@ async function checkEmission(
         .map(
           (event) =>
             `fail  ${EMISSION_DEBT}: ${event} now has an emission path or is gone; remove it from the debt`,
+        ),
+      ...withoutModel
+        .filter((event) => !modelDebt.includes(event))
+        .map((event) => `fail  backend: event ${event} has no TypeSpec event model`),
+      ...modelDebt
+        .filter((event) => !withoutModel.includes(event))
+        .map(
+          (event) =>
+            `fail  ${EVENT_MODEL_DEBT}: remove ${event}; its model exists or it is no longer constructed`,
         ),
     ],
   }

@@ -27,6 +27,12 @@ func (d Deps) handleCreate(c *echo.Context) error {
 }
 `
     await writeFile(handlerPath, handler)
+    // 既知の解析漏れを残し、同じ実行の契約テストを求める条件を検査する。
+    await mkdir(join(root, 'tools/check'), { recursive: true })
+    await writeFile(
+      join(root, 'tools/check/operation-drift-debt.json'),
+      JSON.stringify({ contract: { gaps: ['Create response-not-a-literal'], findings: [] } }),
+    )
     await writeFile(
       join(root, 'spec/generated/openapi/api.json'),
       JSON.stringify({

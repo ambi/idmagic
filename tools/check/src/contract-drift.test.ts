@@ -267,6 +267,42 @@ func (d Deps) handleA(c *echo.Context) error {
     expect(handler?.responseKeys).toBeUndefined()
     expect(handler?.responseType).toBeUndefined()
   })
+
+  it('reads an ETag JSON body built by a typed converter in the handler package', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'handlers/routes.go',
+        source: `func handleA(c *echo.Context) error {
+          result := toResponse(entity)
+          return support.ETagJSON(c, http.StatusOK, result)
+        }`,
+      },
+      {
+        path: 'handlers/response.go',
+        source: 'func toResponse(entity Entity) *outputResponse { return &outputResponse{} }',
+      },
+      {
+        path: 'other/response.go',
+        source: 'func toResponse(entity Entity) otherResponse { return otherResponse{} }',
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBe('outputResponse')
+  })
+
+  it('leaves a handler with an unknown JSON status unresolved even when another write is readable', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `func handleA(c *echo.Context) error {
+          if condition {
+            return c.JSON(status, body)
+          }
+          return c.JSON(http.StatusOK, response{ID: id})
+        }`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBeUndefined()
+  })
 })
 
 describe('collectGoStructs', () => {

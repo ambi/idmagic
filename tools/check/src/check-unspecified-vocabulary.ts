@@ -1,6 +1,13 @@
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
+import { repositoryGoFiles } from './repository-inputs.ts'
 import type { CheckOutcome } from './runner.ts'
 import { documentKind } from './specification-doc.ts'
+import {
+  collectReturnedProblemCodes,
+  type OpenAPIDocument,
+  responseProblemCodes,
+} from './status-drift.ts'
+import { declaredOperationIds } from './typespec-vocabulary.ts'
 import {
   collectErrorCodes,
   collectEventTypes,
@@ -46,6 +53,7 @@ const MODULES = [
 
 /** 導入時点の違反の一覧。モジュールごとに持ち、減る方向にしか動かさない。 */
 const DEBT = 'tools/check/unspecified-vocabulary-debt.json'
+const RETURNED_PROBLEM_DEBT = 'tools/check/returned-problem-debt.json'
 
 /**
  * どのモジュールにも属さない共通の宣言を持つモジュール。共通のエラーは、各モジュールの経路へ
@@ -99,12 +107,90 @@ export async function checkUnspecifiedVocabulary(
       ),
     )
   }
+  const returned = await checkReturnedProblems(snapshot)
+  return {
+    ok: lines.length === 0 && returned.ok,
+    lines:
+      lines.length > 0
+        ? [...lines, ...returned.lines]
+        : [
+            `ok  ${terms} error code(s) and domain event(s) checked against the requirements`,
+            ...returned.lines,
+          ],
+  }
+}
+
+async function checkReturnedProblems(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
+  const document = JSON.parse(
+    await snapshot.read(await snapshot.generatedOpenApi()),
+  ) as OpenAPIDocument
+  const returned = collectReturnedProblemCodes(document, await repositoryGoFiles(snapshot))
+  const moduleByOperation = new Map<string, string>()
+  const declared = new Map<string, Set<string>>()
+  for (const path of await snapshot.files('spec/modules')) {
+    if (!path.endsWith('.tsp')) continue
+    const module = path.split('/')[2]
+    if (!module) continue
+    const source = await snapshot.read(path)
+    for (const id of declaredOperationIds(source)) {
+      const previous = moduleByOperation.get(id)
+      if (previous && previous !== module) throw new Error(`Ambiguous TypeSpec operation ID ${id}`)
+      moduleByOperation.set(id, module)
+    }
+    const codes = declared.get(module) ?? new Set<string>()
+    for (const code of collectErrorCodes(source).keys()) codes.add(code)
+    declared.set(module, codes)
+  }
+
+  const used = new Map<string, Map<string, string[]>>()
+  for (const item of Object.values(document.paths ?? {})) {
+    for (const operation of Object.values(item)) {
+      if (!operation?.operationId) continue
+      const owner = moduleByOperation.get(operation.operationId)
+      if (!owner) throw new Error(`Cannot locate TypeSpec Context for ${operation.operationId}`)
+      const codes = declared.get(owner) ?? new Set<string>()
+      for (const response of Object.values(operation.responses ?? {})) {
+        for (const code of responseProblemCodes(response, document) ?? []) codes.add(code)
+      }
+      declared.set(owner, codes)
+      const operationsByCode = used.get(owner) ?? new Map<string, string[]>()
+      for (const code of returned.get(operation.operationId) ?? []) {
+        operationsByCode.set(code, [...(operationsByCode.get(code) ?? []), operation.operationId])
+      }
+      used.set(owner, operationsByCode)
+    }
+  }
+
+  const debt: Record<string, VocabularyDebt> = snapshot.exists(RETURNED_PROBLEM_DEBT)
+    ? JSON.parse(await snapshot.read(RETURNED_PROBLEM_DEBT))
+    : {}
+  const lines: string[] = []
+  let terms = 0
+  for (const module of [...new Set([...used.keys(), ...Object.keys(debt)])].sort()) {
+    const operations = used.get(module) ?? new Map<string, string[]>()
+    const found: UnspecifiedTerm[] = [...operations.keys()]
+      .filter((code) => !declared.get(module)?.has(code))
+      .sort()
+      .map((name) => ({ kind: 'error', name }))
+    terms += operations.size
+    const { fresh, stale } = compareWithDebt(found, debt[module] ?? { errors: [], events: [] })
+    lines.push(
+      ...fresh.map(
+        ({ name }) =>
+          `fail  ${module}: Problem Details code ${name} is not declared (${operations.get(name)?.join(', ')})`,
+      ),
+      ...stale.map(
+        ({ name }) =>
+          `fail  ${module}: remove ${name} from ${RETURNED_PROBLEM_DEBT}; it is declared or no longer written`,
+      ),
+    )
+  }
   return {
     ok: lines.length === 0,
     lines:
       lines.length > 0
         ? lines
-        : [`ok  ${terms} error code(s) and domain event(s) checked against the requirements`],
+        : [`ok  ${terms} returned Problem Details code(s) checked by Context`],
   }
 }
 

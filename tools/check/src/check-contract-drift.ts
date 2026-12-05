@@ -1,5 +1,6 @@
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { collectRoutes, diffContract, type OpenAPIDocument } from './contract-drift.ts'
+import { checkOperationDriftDebt } from './operation-drift-debt.ts'
 import { repositoryGoFiles } from './repository-inputs.ts'
 import type { CheckOptions, CheckOutcome } from './runner.ts'
 import {
@@ -25,7 +26,14 @@ export async function checkContractDrift(
       reason: `${entry.reason}: ${entry.detail}`,
     })),
   )
-  const lines = findings.map((finding) => `fail  ${finding.message}`)
+  const lines = await checkOperationDriftDebt(
+    snapshot,
+    'contract',
+    options.baseRevision,
+    unresolved.map(({ operationId, reason }) => `${operationId} ${reason}`),
+    findings,
+  )
+  const ok = lines.length === 0
   if (options.listUnresolved) {
     lines.push(
       ...unresolved.map(
@@ -34,5 +42,5 @@ export async function checkContractDrift(
     )
   }
   lines.push(verificationSummary('contract body drift', operations))
-  return { ok: findings.length === 0, lines, operations }
+  return { ok, lines, operations }
 }
