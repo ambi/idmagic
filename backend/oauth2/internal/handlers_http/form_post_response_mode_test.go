@@ -1,6 +1,7 @@
 package handlers_http_test
 
 import (
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -187,6 +188,59 @@ func TestAuthorizeAnswersUnsupportedResponseModesInTheQuery(t *testing.T) {
 			if location.Scheme+"://"+location.Host+location.Path != authRedirectURI || location.Fragment != "" ||
 				q.Get("error") != tc.wantError || q.Get("state") != "st" || q.Get("iss") != "http://test/realms/default" || q.Has("code") {
 				t.Fatalf("Location=%q, want %s with state and iss in the query", location, tc.wantError)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-103: request object の拒否を、request object の中の response_mode を読まずに外側の response_mode で返すこと
+//spec:covers OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED: 拒否の応答方式と state を外側のパラメーターだけで決め、request object の中を読まないこと
+func TestAuthorizeAnswersRequestObjectRejectionsInTheOuterResponseMode(t *testing.T) {
+	// 署名のない request object。中の値は外側と異なるので、読めば応答方式か state が変わる。
+	unsignedRequestObject := func(claims string) string {
+		encode := base64.RawURLEncoding.EncodeToString
+		return encode([]byte(`{"alg":"none"}`)) + "." + encode([]byte(claims)) + "."
+	}
+	formPostInside := unsignedRequestObject(`{"response_mode":"form_post","state":"inner"}`)
+	queryInside := unsignedRequestObject(`{"response_mode":"query","state":"inner"}`)
+	const externalRequestURI = "https://client.example.org/request.jwt"
+
+	for _, tc := range []struct {
+		name      string
+		extra     url.Values
+		wantError string
+		wantForm  bool
+	}{
+		{"request with form_post only inside", url.Values{"request": {formPostInside}}, "request_not_supported", false},
+		{"request with form_post outside", url.Values{"request": {queryInside}, "response_mode": {"form_post"}}, "request_not_supported", true},
+		{"request_uri without response_mode", url.Values{"request_uri": {externalRequestURI}}, "request_uri_not_supported", false},
+		{"request_uri with form_post outside", url.Values{"request_uri": {externalRequestURI}, "response_mode": {"form_post"}}, "request_uri_not_supported", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := newAuthorizeTestServer(t, nil, nil)
+			tc.extra.Set("state", "st")
+			rec := runAuthorize(t, e, authorizeQuery(tc.extra))
+			var fields url.Values
+			if tc.wantForm {
+				if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" {
+					t.Fatalf("status=%d Location=%q, want a 200 form", rec.Code, rec.Header().Get("Location"))
+				}
+				form := parsePostedForm(t, rec.Body.String())
+				if form.Action != authRedirectURI {
+					t.Fatalf("form action=%q, want %q", form.Action, authRedirectURI)
+				}
+				fields = form.Fields
+			} else {
+				location, err := url.Parse(rec.Header().Get("Location"))
+				if rec.Code != http.StatusSeeOther || err != nil ||
+					location.Scheme+"://"+location.Host+location.Path != authRedirectURI {
+					t.Fatalf("status=%d Location=%q body=%s, want a redirect in the query", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+				}
+				fields = location.Query()
+			}
+			if fields.Get("error") != tc.wantError || fields.Get("state") != "st" ||
+				fields.Get("iss") != "http://test/realms/default" || fields.Has("code") {
+				t.Fatalf("response fields=%v, want %s with the outer state and iss", fields, tc.wantError)
 			}
 		})
 	}

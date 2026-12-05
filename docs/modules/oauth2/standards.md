@@ -312,7 +312,7 @@ Final — https://openid.net/specs/openid-connect-core-1_0-18.html
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
 | OIDC-CORE-CODE-FLOW | required | MUST | `code` レスポンスタイプによる OpenID Connect Authentication を提供し、認可エンドポイントで GET の問い合わせと POST のフォームの本文のどちらの認可要求も受け付ける。`prompt` を空白区切りの重複しないトークン集合として検証する。`login` と `consent` をそれぞれ適用し、`none` はほかのトークンと併用せず UI を表示しない。 |
-| OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED | required | MUST | request object に対応しないので、§6.1 の `request` を含む認可要求を `request_not_supported`、§6.2 の `request_uri` のうち PAR が発行した `urn:ietf:params:oauth:request_uri:` で始まらない値を含む要求を `request_uri_not_supported` で拒否し、認可コードを発行しない。拒否は、登録済みのクライアントと `redirect_uri` を確定できれば `state` と発行者の識別子とともに `redirect_uri` へ返し、確定できなければリダイレクトしない。PAR も `request` を含む要求を 400 の `request_not_supported` で拒否する。 |
+| OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED | required | MUST | request object に対応しないので、§6.1 の `request` を含む認可要求を `request_not_supported`、§6.2 の `request_uri` のうち PAR が発行した `urn:ietf:params:oauth:request_uri:` で始まらない値を含む要求を `request_uri_not_supported` で拒否し、認可コードを発行しない。拒否は、登録済みのクライアントと `redirect_uri` を確定できれば `state` と発行者の識別子とともに `redirect_uri` へ返し、確定できなければリダイレクトしない。返す先、`state`、応答方式は外側のパラメーターだけで決め、request object の中を読まない。PAR も `request` を含む要求を 400 の `request_not_supported` で拒否する。 |
 | OIDC-CORE-TOKEN-REDIRECT-URI | required | MUST | §3.1.3.2 に従い、トークン要求の `redirect_uri` が認証要求の値と同一であることを検査する。`redirect_uri` を省いた交換を `invalid_request`、異なる値を `invalid_grant` で拒否する。 |
 | OIDC-CORE-ID-TOKEN | required | MUST | ID トークンに `iss`、`sub`、`aud`、`exp`、`iat` と認証コンテキストを含める。§15.1 に従って RS256 の署名に対応し、登録した方式で発行する。 |
 | OIDC-CORE-USERINFO | required | SHOULD | `openid` スコープのアクセストークンに対して、`sub` を含む UserInfo を返す。 |

@@ -240,7 +240,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckCallbackHttpMethodIsPost",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
@@ -249,7 +249,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
@@ -258,7 +258,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "RejectErrorInUrlQuery",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
@@ -267,7 +267,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "ValidateIssIfPresentInAuthorizationResponse",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-request-uri-unsigned-supported-correctly-or-rejected-as-unsupported",
@@ -276,7 +276,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckDiscEndpointRequestUriParameterSupported",
     "expected-result": "warning",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
@@ -285,7 +285,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckCallbackHttpMethodIsPost",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
@@ -294,7 +294,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckCallbackContentTypeIsFormUrlEncoded",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
@@ -303,7 +303,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "RejectErrorInUrlQuery",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
@@ -312,7 +312,7 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "ValidateIssIfPresentInAuthorizationResponse",
     "expected-result": "failure",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
@@ -321,6 +321,6 @@
     "current-block": "Verify authorization endpoint response",
     "condition": "CheckDiscEndpointRequestParameterSupported",
     "expected-result": "warning",
-    "comment": "既知の中断（wi-85599）。request object 内だけに指定された form_post に対し、拒否が query で届く。"
+    "comment": "条文が許す IdMagic の選択。対応しない request object の中を読まず、拒否を外側の response_mode（省略なので query）で返す（REQ-OAUTH2-103、OIDC Core §6）。スイートは request object の中だけに書いた form_post での配送を求めて中断する。request object への対応は wi-293。"
   }
 ]

@@ -107,7 +107,7 @@ model AuthorizationFormPostResponse {
   @body body: string;
 }
 
-@doc("認可エンドポイント（RFC 6749 の 4.1.1 節）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。`client_id` が既知のクライアントを指し、`redirect_uri` が登録値に決まり、`state` が一つ以下の要求の拒否は、`state` と発行者の識別子を含むエラーのリダイレクトで返し（RFC 6749 の 4.1.2.1 節）、それより前の拒否だけをこの操作の 4xx の応答で返す。request object には対応せず、`request` と PAR 以外の `request_uri` を `request_not_supported` と `request_uri_not_supported` のリダイレクトで拒否する（OpenID Connect Core の 6.1 節と 6.2 節）。")
+@doc("認可エンドポイント（RFC 6749 の 4.1.1 節）。`client_id` は、登録済みの Client としても、Client ID Metadata Document の URL としても受け付け、リクエストのたびに解決する。`client_id` が既知のクライアントを指し、`redirect_uri` が登録値に決まり、`state` が一つ以下の要求の拒否は、`state` と発行者の識別子を含むエラーのリダイレクトで返し（RFC 6749 の 4.1.2.1 節）、それより前の拒否だけをこの操作の 4xx の応答で返す。request object には対応せず、`request` と PAR 以外の `request_uri` を `request_not_supported` と `request_uri_not_supported` のリダイレクトで拒否する（OpenID Connect Core の 6.1 節と 6.2 節）。この拒否の応答方式は外側の `response_mode` で決め、request object の中を読まない。")
 @useAuth(NoAuth)
 @TypeSpec.OpenAPI.operationId("Authorize")
 @route("/authorize")

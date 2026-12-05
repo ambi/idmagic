@@ -173,9 +173,11 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - クライアントが `response_mode=form_post` で認可を要求したとき、OAuth2 は、認可コードと、`redirect_uri` を確定した後のエラーを、`state` と発行者の識別子とともに、`redirect_uri` へ POST する自動送信の HTML フォームとして 200 で返す。
 - フォームの応答を返すとき、OAuth2 は、`Cache-Control: no-store` を付け、CSP の `form-action` に `redirect_uri` のオリジンだけを、`script-src` に固定の自動送信のスクリプトのハッシュだけを許す。
 - ログイン、第二要素、同意の API の続きでフォームの応答を返すとき、OAuth2 は、応答を認可リクエストに保存して `redirect_to` に `/authorize/response` を返し、そのトランザクションの最初の `/authorize/response` の取得だけにフォームを返す。
+- `request` か、PAR が発行していない `request_uri` を含む要求を拒否するとき、OAuth2 は、request object の中を読まず、外側のパラメーターの `response_mode` で拒否を返す。
 - `query` と `form_post` 以外の `response_mode` か、重複した `response_mode` を受けた場合、OAuth2 は、認可コードを発行せずに、`state` と発行者の識別子を含む `invalid_request` を `redirect_uri` のクエリで返す。
 - 保存した応答のないトランザクションで `/authorize/response` を受けた場合、OAuth2 は、401 と `transaction_unavailable` で拒否する。
 - **判断**：エラーのフォームも 200 で返す。HTML は応答をブラウザーに送らせる手段であり、OAuth のエラーはフォームのフィールドが運ぶためである。
+- **判断**：拒否する request object の `response_mode` は読まない。OIDC Core §6 が payload の値を使うのは request object を処理する場合であり、`request_uri` の payload は外部の取得なしには読めないためである。node-oidc-provider も、request object を無効にした設定では payload を読まずに外側の値で拒否を返す。
 
 #### REQ-OAUTH2-022 認可リクエストの nonce は ID トークンに伝播する
 
