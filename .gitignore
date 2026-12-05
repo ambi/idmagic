@@ -10,6 +10,9 @@ coverage.out
 # Git revision と作業ツリーに結び付けた検証結果。
 /.verification/
 
+# mise run test-go-mutation が作業ツリーごとに残す変異テストの判定と被覆の記録。
+/.gamut/
+
 # mise run test-conformance が作る適合試験スイートの複製、試験用のバイナリ、結果。
 /.conformance/
 # mise run test-saml-consumers が書き出す SAML の出力と判定の結果。

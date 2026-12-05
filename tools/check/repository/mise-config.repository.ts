@@ -228,11 +228,14 @@ describe('mise mutation testing boundary', () => {
     }
   })
 
-  /** 同一変更の反復だけでキャッシュを明示し、通常実行は判定を再利用しない。 */
-  it('uses conservative worker and cache defaults', () => {
+  /**
+   * 調べ直しの反復を速くするため、判定はデフォルトで作業ツリーごとのキャッシュから再利用する。
+   * 証拠として記録する実行は `off` を渡してキャッシュを使わない。
+   */
+  it('reuses verdicts from a per-worktree cache unless told off', () => {
     expect(mutation).toContain('$' + '{2:-2}')
-    expect(mutation).toContain('$' + '{3:-off}')
-    expect(mutation).toContain('-no-cache')
+    expect(mutation).toContain('$' + '{3:-.gamut/cache.json}')
+    expect(mutation).toContain('off) set -- -no-cache')
     expect(mutation).toContain('-cache "$cache"')
   })
 
