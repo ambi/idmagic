@@ -70,6 +70,7 @@
 - テナント管理の経路で作成したとき、Audit は、認証したテナントの監査読出し権限を求め、範囲を所属テナントに固定する。
 - 不正な検索条件を指定された場合、Audit は、400 と `invalid_request` で拒否し、ジョブを作らない。
 - `active_jobs` の上限を超える場合、Audit は、429 と `active_job_quota_exceeded` で拒否し、ジョブを作らない。
+- ジョブまたは成果物のストアが未配線の場合、Audit は、503 と `temporarily_unavailable` で拒否し、ジョブを作らない。
 
 ### ワーカーによる生成
 
@@ -88,6 +89,7 @@
 #### REQ-AUDIT-011 状態と成果物の取得は現在の権限と所有者を確認する
 
 - 要求者が状態、一覧、取消しまたはダウンロードを要求したとき、Audit は、要求時と同じ経路の範囲と現在の権限を検査する。
+- ジョブまたは成果物のストアが未配線の場合、Audit は、503 と `temporarily_unavailable` で応答する。
 - 別の要求者、別テナントまたは異なる範囲の ID を指定された場合、Audit は、404 と `audit_export_not_found` で拒否し、状態の変更と成果物の返却を行わない。
 - 成功かつ期限内の成果物をダウンロードされたとき、Audit は、`Content-Disposition: attachment` と `Cache-Control: no-store` の JSON を返し、`AuditExportDownloaded` を発行する。
 - 未完了、失敗、取消しまたは期限切れの成果物を要求された場合、Audit は、409 と `audit_export_unavailable` で拒否し、成果物を返さない。

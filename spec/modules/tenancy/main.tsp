@@ -331,7 +331,7 @@ op UpdateTenantQuota(
   @doc("対象テナントの realm。内部 UUID ではない。")
   @path tenant_id: string,
   @body body: IdMagic.Contract.TenantQuotaUpdateRequest
-): UpdateTenantQuotaSuccess_200 | UpdateTenantQuotaError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UpdateTenantQuotaError403 | UpdateTenantQuotaError404;
+): UpdateTenantQuotaSuccess_200 | UpdateTenantQuotaError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UpdateTenantQuotaError403 | UpdateTenantQuotaError404 | IdMagic.Contract.InternalServerErrorResponse;
 
 model GetAdminSettingsSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -290,7 +291,7 @@ func (*failingArtifacts) Write(context.Context, string, string, func(io.Writer) 
 	return auditports.ExportArtifact{}, errors.New("secret database details")
 }
 
-//spec:covers REQ-AUDIT-011: 所有者、範囲、成功、期限を毎回照合する。
+//spec:covers REQ-AUDIT-009, REQ-AUDIT-011: 所有者と範囲を照合し、作成、ダウンロードと期限切れを送信表現で識別できる。
 func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 	f := newExportFixture(t, 1)
 	job := f.start(t, auditdomain.DefaultExportPolicy())
@@ -303,6 +304,13 @@ func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 		if _, _, err := DownloadExport(context.Background(), f.deps, wrong, job.ID); !errors.Is(err, auditusecases.ErrExportNotFound) {
 			t.Fatalf("scope=%+v err=%v", wrong, err)
 		}
+	}
+	reader, _, err := DownloadExport(t.Context(), f.deps, scope, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
 	}
 	f.now = meta.ExpiresAt
 	view, err := GetExport(context.Background(), f.deps, scope, job.ID)
@@ -318,6 +326,33 @@ func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 	usage, err := f.module.ExportUsage(context.Background(), "a")
 	if err != nil || usage != 0 {
 		t.Fatalf("usage=%d err=%v", usage, err)
+	}
+	var types []string
+	for _, event := range f.events {
+		if !strings.HasPrefix(event.EventType(), "AuditExport") {
+			continue
+		}
+		wire, err := spec.MarshalDomainEvent(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(wire, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["tenantId"] != "a" || payload["exportId"] != job.ID ||
+			payload["actorUserId"] != "owner" || payload["scope"] != "tenant" ||
+			payload["occurredAt"] != event.OccurredAt().UTC().Format(time.RFC3339Nano) {
+			t.Fatalf("event payload = %s", wire)
+		}
+		kind, ok := payload["type"].(string)
+		if !ok {
+			t.Fatalf("event type missing: %s", wire)
+		}
+		types = append(types, kind)
+	}
+	if want := []string{"AuditExportRequested", "AuditExportDownloaded", "AuditExportExpired"}; !slices.Equal(types, want) {
+		t.Fatalf("event types = %v, want %v", types, want)
 	}
 }
 

@@ -642,7 +642,8 @@ model DirectoryPasswordResponseSuccess_200 {
 model DirectoryDelegationRateLimited429 {
   @statusCode statusCode: 429;
   @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
+  @header("Retry-After") retryAfter: int32;
+  @body body: IdMagic.Contract.DirectoryDelegationRateLimitedError;
 }
 
 @doc("署名 JWT で現在の登録へ暗号化用公開鍵を束縛する。署名用の鍵との共用を拒否する。")

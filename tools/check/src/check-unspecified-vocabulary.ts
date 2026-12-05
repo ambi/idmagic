@@ -53,7 +53,6 @@ const MODULES = [
 
 /** 導入時点の違反の一覧。モジュールごとに持ち、減る方向にしか動かさない。 */
 const DEBT = 'tools/check/unspecified-vocabulary-debt.json'
-const RETURNED_PROBLEM_DEBT = 'tools/check/returned-problem-debt.json'
 
 /**
  * どのモジュールにも属さない共通の宣言を持つモジュール。共通のエラーは、各モジュールの経路へ
@@ -161,29 +160,20 @@ async function checkReturnedProblems(snapshot: WorkspaceSnapshot): Promise<Check
     }
   }
 
-  const debt: Record<string, VocabularyDebt> = snapshot.exists(RETURNED_PROBLEM_DEBT)
-    ? JSON.parse(await snapshot.read(RETURNED_PROBLEM_DEBT))
-    : {}
   const lines: string[] = []
   let terms = 0
-  for (const module of [...new Set([...used.keys(), ...Object.keys(debt)])].sort()) {
-    const operations = used.get(module) ?? new Map<string, string[]>()
-    const found: UnspecifiedTerm[] = [...operations.keys()]
-      .filter((code) => !declared.get(module)?.has(code))
-      .sort()
-      .map((name) => ({ kind: 'error', name }))
+  for (const [module, operations] of [...used].sort(([a], [b]) => a.localeCompare(b))) {
+    const codes = declared.get(module)
     terms += operations.size
-    const { fresh, stale } = compareWithDebt(found, debt[module] ?? { errors: [], events: [] })
-    lines.push(
-      ...fresh.map(
-        ({ name }) =>
-          `fail  ${module}: Problem Details code ${name} is not declared (${operations.get(name)?.join(', ')})`,
-      ),
-      ...stale.map(
-        ({ name }) =>
-          `fail  ${module}: remove ${name} from ${RETURNED_PROBLEM_DEBT}; it is declared or no longer written`,
-      ),
-    )
+    for (const [code, operationIds] of [...operations.entries()].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      if (!codes?.has(code)) {
+        lines.push(
+          `fail  ${module}: Problem Details code ${code} is not declared (${operationIds.join(', ')})`,
+        )
+      }
+    }
   }
   return {
     ok: lines.length === 0,

@@ -973,6 +973,7 @@ model AdminOAuth2ClientResponse {
   frontchannel_logout_uri?: url;
   frontchannel_logout_session_required: boolean;
   created_at: utcDateTime;
+  updated_at: utcDateTime;
 }
 
 
@@ -1534,6 +1535,10 @@ model BrowserTransactionResponse {
   @doc("描画する画面。login、totp、consent、device で、要素が加わればさらに増える。")
   kind: string;
   csrf_token: string;
+  @doc("第二要素を待つ間に使用できる方法。")
+  second_factor_methods?: ("totp" | "webauthn" | "recovery_code")[];
+  @doc("第二要素の確認後にこのデバイスを記憶できるときに返す。")
+  can_remember_device?: true;
   @doc("同意の画面に示すクライアントの読める名前。`OAuth2Client.client_name`、Application のカタログの名前、client_id の順に解決する。client_id は UUID なので、そのままの形では示さないようにする。")
   client_name?: string;
   scopes?: string[];
@@ -2508,8 +2513,29 @@ model ConsentNotFoundError is ProblemDetails;
 @doc("同じ `resource` が、このテナントの MCP のリソースサーバーとしてすでに登録されている。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:resource_exists` である。")
 model McpResourceServerExistsError is ProblemDetails;
 
-@doc("読み取り後に接続先が変更され、古い更新を保存できない。")
+@doc("読み取り後に接続先が変更され、古い更新を保存できない。型は urn:idmagic:error:resource_server_conflict。")
 model McpResourceServerConflictError is ProblemDetails;
+
+@doc("クライアントの登録メタデータが無効である。型は urn:idmagic:error:invalid_client_metadata。")
+model AdminInvalidClientMetadataError is ProblemDetails;
+
+@doc("MCP リソースサーバーの設定または操作対象が無効である。型は urn:idmagic:error:invalid_resource_server。")
+model InvalidMcpResourceServerError is ProblemDetails;
+
+@doc("MCP リソースサーバーのゲートウェイ署名鍵またはツール検出を利用できない。型は urn:idmagic:error:temporarily_unavailable。")
+model McpResourceServerTemporarilyUnavailableError is ProblemDetails;
+
+@doc("認可トランザクションが参照するクライアントが存在しない。型は urn:idmagic:error:invalid_transaction。")
+model InvalidTransactionError is ProblemDetails;
+
+@doc("操作に必要な認可トランザクションまたはその応答を利用できない。型は urn:idmagic:error:transaction_unavailable。")
+model TransactionUnavailableError is ProblemDetails;
+
+model TransactionUnavailableResponse {
+  @TypeSpec.Http.statusCode statusCode: 401;
+  @TypeSpec.Http.header contentType: "application/problem+json";
+  @TypeSpec.Http.body body: TransactionUnavailableError;
+}
 
 
 @doc("ガードレールの超過の扱い。`deny` は拒否し、`require_approval` は Agent の所有者の承認へ降格する。")

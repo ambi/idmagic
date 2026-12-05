@@ -16,6 +16,7 @@ import (
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -208,5 +209,50 @@ func TestAuditExportCreationIsAsynchronous(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status=%d body=%s, want 202", rec.Code, rec.Body.String())
+	}
+}
+
+//spec:covers REQ-AUDIT-009, REQ-AUDIT-011: ジョブと成果物の両方を使えるまでエクスポートの操作を受け付けない。
+func TestAuditExportUnavailable(t *testing.T) {
+	for _, scope := range []struct {
+		name, tenant, realm, path, role string
+	}{
+		{"tenant", "acme", "acme", "/api/admin/v1/audit-events/exports", "admin"},
+		{"system", tenancydomain.DefaultTenantID, tenancydomain.DefaultRealm, "/api/admin/v1/system/audit-events/exports", "system_admin"},
+	} {
+		t.Run(scope.name, func(t *testing.T) {
+			actor := auditUser("owner", scope.tenant, []string{scope.role})
+			users := idmanagement.NewMemoryModule().UserRepo
+			if err := users.Save(t.Context(), actor); err != nil {
+				t.Fatal(err)
+			}
+			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
+				UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+			}}
+			module := audit.NewMemoryModule(0)
+			module.ExportArtifacts = nil
+			e := echo.New()
+			httpadapter.Register(e, httpadapter.Deps{
+				Issuer: "http://test", TenantRepo: newSingleTenantRepo(), UserRepo: users,
+				AuthnResolver: resolver, Audit: module, Jobs: jobs.NewMemoryModule(),
+			})
+			for _, operation := range []struct{ method, suffix string }{
+				{http.MethodPost, ""},
+				{http.MethodGet, ""},
+				{http.MethodGet, "/export-id"},
+				{http.MethodPost, "/export-id/cancel"},
+				{http.MethodGet, "/export-id/download"},
+			} {
+				rec := exportRequest(e, operation.method, "/realms/"+scope.realm+scope.path+operation.suffix)
+				var problem support.Problem
+				if rec.Code != http.StatusServiceUnavailable ||
+					rec.Header().Get("Content-Type") != "application/problem+json" ||
+					json.Unmarshal(rec.Body.Bytes(), &problem) != nil ||
+					problem.Type != "urn:idmagic:error:temporarily_unavailable" ||
+					problem.Status != http.StatusServiceUnavailable {
+					t.Errorf("%s %s = %d %s %s", operation.method, operation.suffix, rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+				}
+			}
+		})
 	}
 }

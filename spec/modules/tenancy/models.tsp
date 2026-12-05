@@ -1,5 +1,13 @@
 namespace IdMagic.Contract {
 
+@doc("Hard Quota による作成の拒否、または Soft Quota の超過を記録する。")
+model QuotaExceeded {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  resource: string;
+  hardLimit: boolean;
+}
+
 @doc("テナントごとのリソースの上限。ハードの上限とソフトの上限がある。システム管理者はテナントごとに上書きできる。")
 model TenantQuota {
   users: int64;

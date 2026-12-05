@@ -61,7 +61,7 @@ model AccessReviewResponse {
 model AccessReviewListResponse { reviews: AccessReviewResponse[]; }
 @doc("本人による項目の回答。")
 model AccessReviewDecisionRequest { decision: AccessReviewDecision; }
-@doc("見直しの期限後、確定済みの判断の変更、古い計画の更新を拒否する。")
+@doc("見直しの期限後、確定済みの判断の変更、古い計画の更新を拒否する。型は urn:idmagic:error:access_review_conflict。")
 model AccessReviewConflictError is ProblemDetails;
 @doc("見直しの計画、開始、判断、完了を監査へ記録する。")
 model AccessReviewChanged {

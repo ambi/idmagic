@@ -136,6 +136,7 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - `scope` のない認可の要求を受けたとき、OAuth2 は、`openid` を要求したものとして扱う。
 - 登録した `redirect_uri` が一件のクライアントが `openid` を含まない要求で `redirect_uri` を省いたとき、OAuth2 は、登録値を `redirect_uri` として認可リクエストを保存する。
 - 認証済みの利用者が Application の割り当てと実効のサインインポリシーを満たし、要求したスコープを同意が覆うとき、OAuth2 は、60 秒以下の有効期間の認可コードを発行し、`state` と発行者の識別子とともに `redirect_uri` へ返し、`AuthorizationCodeIssued` を発行する。
+- 認可のトランザクションの参照またはフェデレーション後の再開で、保存したクライアントが存在しない場合、OAuth2 は、400 と `invalid_transaction` で拒否する。
 - クライアントが期限内の認可コードを、同じクライアント、同じ `redirect_uri` と、PKCE を使ったコードでは一致する `code_verifier`、使わなかったコードでは `code_verifier` を省いて交換したとき、OAuth2 は、コードを `Redeemed` にし、アクセストークンと、`openid` のスコープには ID トークンを返し、`refresh_token` のグラントを許可したクライアントの `offline_access` のスコープにはリフレッシュトークンを返し、`AuthorizationCodeRedeemed`、`AccessTokenIssued` を発行する。
 - `redirect_uri` を省いた認可リクエストのコードを、クライアントが `redirect_uri` を省いて交換したとき、OAuth2 は、登録値と同じ `redirect_uri` で交換したものとして扱う。
 - `acr_values` が MFA の水準だけを受け入れる要求を受けたとき、OAuth2 は、既存のセッションでもログインの後でも、実効のサインインポリシーによらず、認証が MFA の水準を満たすまで認可コードを発行しない。

@@ -381,18 +381,6 @@
       "WriteRelationTuples unread writer writeAuthorizationError",
       "WsFederationSignIn unread writer String",
       "WsTrustIssue unread writer String"
-    ],
-    "findings": [
-      "S1 CancelAdminAuditExport: cancelAdminExport writes 503, which the contract does not declare",
-      "S1 CancelSystemAuditExport: cancelSystemExport writes 503, which the contract does not declare",
-      "S1 DownloadAdminAuditExport: downloadAdminExport writes 503, which the contract does not declare",
-      "S1 DownloadSystemAuditExport: downloadSystemExport writes 503, which the contract does not declare",
-      "S1 GetAdminAuditExport: getAdminExport writes 503, which the contract does not declare",
-      "S1 GetSystemAuditExport: getSystemExport writes 503, which the contract does not declare",
-      "S1 ListAdminAuditExports: listAdminExports writes 503, which the contract does not declare",
-      "S1 ListSystemAuditExports: listSystemExports writes 503, which the contract does not declare",
-      "S1 StartAdminAuditExport: startAdminExport writes 503, which the contract does not declare",
-      "S1 StartSystemAuditExport: startSystemExport writes 503, which the contract does not declare"
     ]
   },
   "contract": {
@@ -566,22 +554,6 @@
       "UpdateTenant response-not-a-literal",
       "UpdateTenantQuota response-not-a-literal",
       "UserInfo response-not-a-literal"
-    ],
-    "findings": [
-      "D3 AssignApplication: the handler writes response keys the contract does not declare: updated_at",
-      "D3 ClearUserRequiredAction: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 CreateAdminUser: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 CreateGroup: the handler writes response keys the contract does not declare: scim_source",
-      "D3 GetAdminOAuth2Client: the handler writes response keys the contract does not declare: updated_at",
-      "D3 GetAdminUser: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 GetBrowserTransaction: the handler writes response keys the contract does not declare: can_remember_device, second_factor_methods",
-      "D3 GetUserProfile: the handler writes response keys the contract does not declare: readable_attributes",
-      "D3 RestoreAdminUser: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 SetGroupRoleDelegation: the handler writes response keys the contract does not declare: scim_source",
-      "D3 SetUserRequiredAction: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 UpdateAdminOAuth2Client: the handler writes response keys the contract does not declare: updated_at",
-      "D3 UpdateAdminUser: the handler writes response keys the contract does not declare: attributes, family_name, given_name, pending_deletion_at, purge_after, scim_source, status",
-      "D3 UpdateUserProfile: the handler writes response keys the contract does not declare: readable_attributes"
     ]
   }
 }

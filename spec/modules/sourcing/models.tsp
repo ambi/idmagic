@@ -280,6 +280,9 @@ model DirectoryConnectorInvalidTokenError is ProblemDetails;
 @doc("委譲の設定または要求の状態が操作を許さない。RFC 9457 の Problem Details で type は urn:idmagic:error:delegation_unavailable。")
 model DelegationUnavailableError is ProblemDetails;
 
+@doc("委譲診断の試行がレート制限に達した。型は urn:idmagic:error:rate_limited。")
+model DirectoryDelegationRateLimitedError is ProblemDetails;
+
 @doc("Connector が登録する暗号化用 P-256 公開鍵。署名鍵とは異なり、秘密鍵の成分を含まない。")
 model DirectoryEncryptionCapability {
   jwk: Record<unknown>;

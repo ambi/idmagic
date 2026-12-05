@@ -78,16 +78,37 @@ func writeJobError(c *echo.Context, err error) error {
   expect(outcome.lines.join('\n')).not.toMatch(/comment_only|not_problem_details/)
 
   await Bun.write(
-    join(root, 'tools/check/returned-problem-debt.json'),
-    JSON.stringify({ jobs: { errors: ['job_busy', 'job_missing', 'system_only'], events: [] } }),
+    join(root, 'spec/generated/openapi/test.json'),
+    JSON.stringify({
+      paths: {
+        '/jobs': {
+          get: {
+            operationId: 'ListJobs',
+            responses: {
+              404: {
+                content: {
+                  'application/problem+json': {
+                    schema: {
+                      anyOf: [
+                        { description: 'コードは job_missing。' },
+                        { description: 'コードは system_only。' },
+                      ],
+                    },
+                  },
+                },
+              },
+              503: {
+                content: {
+                  'application/problem+json': {
+                    schema: { description: 'コードは job_busy。' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
   )
   expect((await check()).ok).toBe(true)
-
-  await Bun.write(
-    join(root, 'backend/jobs/routes.go'),
-    files['backend/jobs/routes.go'].replace('"system_only"', '"job_missing"'),
-  )
-  const stale = await check()
-  expect(stale.ok).toBe(false)
-  expect(stale.lines.join('\n')).toContain('remove system_only')
 })

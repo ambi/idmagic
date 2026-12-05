@@ -46,7 +46,7 @@
 #### REQ-IDMANAGEMENT-016 本人によるプロフィールの更新は表示名を変え、本人が編集できない属性を拒否する
 
 - 本人が表示名を更新したとき、IdManagement は、新しい表示名を保存し、更新後のプロフィールに新しい表示名を返す。
-- `editable_by_user` が `false` の属性の更新を要求された場合、IdManagement は、拒否する。
+- `editable_by_user` が `false` の属性の更新を要求された場合、IdManagement は、403 と `attribute_not_editable` で拒否し、プロフィールを変えない。
 - **例**：EX-IDMANAGEMENT-016-01
 
 #### REQ-IDMANAGEMENT-051 本人によるプロフィールの更新は、属性をキーごとに併合する

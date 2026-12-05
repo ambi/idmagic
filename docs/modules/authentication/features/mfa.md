@@ -36,7 +36,7 @@
 - 管理者が登録の許可を取り消したとき、Authentication は、204 を返し、`MfaEnrollmentBypassRevoked` を発行する。
 - 登録の許可が期限を過ぎたとき、Authentication は、`MfaEnrollmentBypassExpired` を発行し、その許可を使わせない。
 - MFA の強制の開始の後、登録の許可がないか、取り消されたか、消費されたか、期限を過ぎた未登録の User が正しいパスワードを送った場合、Authentication は、ログインを完了させずにアクセスを拒否する。
-- 登録の期限を過ぎた確定を受けた場合、Authentication は、403 と `mfa_enrollment_expired` で拒否し、認証の要素を保存しない。
+- 登録の期限を過ぎた開始か確定を受けた場合、Authentication は、403 と `mfa_enrollment_expired` で拒否し、認証の要素を保存せず、セッションを昇格させない。
 - 誤った TOTP のコードで登録の確定を受けた場合、Authentication は、400 と `invalid_totp` で拒否し、認証の要素を保存しない。
 - すでに TOTP を登録した User の登録を受けた場合、Authentication は、409 と `mfa_already_enrolled` で拒否する。
 - 登録を始められない User の登録か許可の発行を要求された場合、Authentication は、`mfa_enrollment_not_allowed`（ブラウザーの経路では 403、管理 API では 422）で拒否する。

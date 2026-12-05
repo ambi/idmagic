@@ -59,10 +59,9 @@ Git への登録前でも通常の文書は検査するため、検査対象を�
 `check-event-contract` は、本番 Go コードで値を生成するイベント型の公開名に、同名の TypeSpec モデルがあるかを調べる。
 イベントの型の生成箇所は、発行経路の静的な手がかりとして扱う。
 
-`check-status-drift` と `check-contract-drift` の解析漏れは、操作 ID と読めなかった理由を `operation-drift-debt.json` に記録する。
-導入時に検出した既知の契約差分も、検査の所見をそのまま記録する。
-検査は解析漏れと差分の追加、解消した項目の残存、基準リビジョンの台帳への書き足しを拒否する。
-許容した操作にも、検証結果の `unverified` または `failed` が残る。
+`check-status-drift` と `check-contract-drift` は、契約の不一致が一件でもあれば失敗する。
+解析漏れは、操作 ID と読めなかった理由を `operation-drift-debt.json` に記録し、検証結果を `unverified` とする。
+検査は、新しい解析漏れ、解消した項目の残存、基準リビジョンの台帳への書き足しを拒否する。
 
 ## 検査の判定基準
 

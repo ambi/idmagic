@@ -51,7 +51,7 @@
 ### Example: EX-IDMANAGEMENT-051-02 本人が編集できない属性を含む更新
 
 - When ユーザー "alice" が `employee_number` を含めて更新する
-- Then 更新は `attribute_not_editable` で拒否され、どの項目も変わらない
+- Then 更新は 403 と AttributeNotEditableError で拒否され、どの項目も変わらない
 
 ### Example: EX-IDMANAGEMENT-051-03 値の変わらない属性を送る更新
 

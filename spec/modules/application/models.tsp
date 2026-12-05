@@ -596,6 +596,7 @@ model ApplicationAssignmentResponse {
   subject_id: string;
   visibility: AssignmentVisibility;
   created_at: utcDateTime;
+  updated_at: utcDateTime;
 }
 
 

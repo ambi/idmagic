@@ -13,6 +13,7 @@ package server_http_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/authentication"
 
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -179,8 +181,11 @@ func TestBrowserEnrollmentAfterTheDeadlineSavesNoFactorAndDoesNotPromote(t *test
 	refused := postAuthJSON(t, client, srv.URL+"/realms/default/api/auth/mfa/enrollment/totp/confirm",
 		transaction.CSRFToken, map[string]string{"secret": start.Secret, "code": code})
 	defer refused.Body.Close()
-	if refused.StatusCode == http.StatusOK {
-		t.Fatalf("登録期限を過ぎた確定が成立した: status=%d", refused.StatusCode)
+	var problem support.Problem
+	if refused.StatusCode != http.StatusForbidden ||
+		json.NewDecoder(refused.Body).Decode(&problem) != nil ||
+		problem.Type != "urn:idmagic:error:mfa_enrollment_expired" {
+		t.Fatalf("登録期限を過ぎた確定の応答: status=%d problem=%+v", refused.StatusCode, problem)
 	}
 
 	// 昇格していないので、通常のリソースへは届かない。

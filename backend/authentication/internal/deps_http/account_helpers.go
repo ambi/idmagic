@@ -135,8 +135,6 @@ func WriteAccountMfaError(c *echo.Context, err error) (handled bool, result erro
 		return true, support.WriteProblem(c, http.StatusServiceUnavailable, "webauthn_unavailable", "Passkey authentication is unavailable.")
 	case errors.Is(err, webauthnusecases.ErrWebAuthnChallengeMissing):
 		return true, support.WriteProblem(c, http.StatusBadRequest, "webauthn_challenge_expired", "Restart passkey enrollment.")
-	case errors.Is(err, webauthnusecases.ErrWebAuthnCredentialCloned):
-		return true, support.WriteProblem(c, http.StatusUnauthorized, "webauthn_cloned", "This passkey cannot be used.")
 	case errors.Is(err, webauthnusecases.ErrWebAuthnVerification):
 		return true, support.WriteProblem(c, http.StatusBadRequest, "invalid_webauthn", "Passkey verification failed.")
 	case errors.Is(err, webauthnusecases.ErrWebAuthnCredentialNotFound):

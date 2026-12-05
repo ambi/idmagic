@@ -1,5 +1,47 @@
 namespace IdMagic.Contract {
 
+@doc("外部 IdP での手続きの開始または応答の検証に失敗した。型は urn:idmagic:error:federation_failed。")
+model FederationFailedError is ProblemDetails;
+
+@doc("ユーザー名またはパスワードを確認できなかった。型は urn:idmagic:error:invalid_credentials。")
+model InvalidCredentialsError is ProblemDetails;
+
+@doc("外部 IdP の属性マッピングをプレビューできない。型は urn:idmagic:error:invalid_mapping。")
+model InvalidIdentityProviderMappingError is ProblemDetails;
+
+@doc("外部 IdP の接続が指定された状態へ遷移できない。型は urn:idmagic:error:invalid_state。")
+model InvalidIdentityProviderStateError is ProblemDetails;
+
+@doc("復旧コードが無効である。型は urn:idmagic:error:invalid_recovery_code。")
+model InvalidRecoveryCodeError is ProblemDetails;
+
+@doc("TOTP コードを検証できなかった。型は urn:idmagic:error:invalid_totp。")
+model InvalidTotpError is ProblemDetails;
+
+@doc("パスキーの応答を検証できなかった。型は urn:idmagic:error:invalid_webauthn。")
+model InvalidWebAuthnError is ProblemDetails;
+
+@doc("必須の種別の通知を停止しようとした。型は urn:idmagic:error:mandatory_notification_category。")
+model MandatoryNotificationCategoryError is ProblemDetails;
+
+@doc("MFA を登録できる期限が過ぎた。型は urn:idmagic:error:mfa_enrollment_expired。")
+model MfaEnrollmentExpiredError is ProblemDetails;
+
+@doc("解除する認証アプリが登録されていない。型は urn:idmagic:error:mfa_not_enrolled。")
+model MfaNotEnrolledError is ProblemDetails;
+
+@doc("ステップアップ認証で提示された資格情報を確認できなかった。型は urn:idmagic:error:step_up_failed。")
+model StepUpFailedError is ProblemDetails;
+
+@doc("失効の対象となる信頼済みデバイスが見つからない。型は urn:idmagic:error:trusted_device_not_found。")
+model TrustedDeviceNotFoundError is ProblemDetails;
+
+@doc("パスキー登録の challenge を使用できないため、登録をやり直す必要がある。型は urn:idmagic:error:webauthn_challenge_expired。")
+model WebAuthnChallengeExpiredError is ProblemDetails;
+
+@doc("解除するパスキーが見つからない。型は urn:idmagic:error:webauthn_not_found。")
+model WebAuthnNotFoundError is ProblemDetails;
+
 @doc("ブラウザーから受け取る SPNEGO の資格情報。トークンはログと監査に記録しない。")
 model SpnegoCredential {
   token: string;

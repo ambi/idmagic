@@ -265,6 +265,7 @@ func TestStepUpCompleteFlipsGateForStaleSession(t *testing.T) {
 	}
 }
 
+//spec:covers EX-AUTHENTICATION-039-01: 誤ったパスワードは 403 step_up_failed で拒否され、同じセッションで機微操作は引き続き拒否される。
 func TestStepUpCompleteWrongPasswordFails(t *testing.T) {
 	e, store, _ := newStepUpServer(t)
 	stale := seedSession(t, store, "sess-stale", time.Now().Add(-10*time.Minute))
@@ -275,5 +276,9 @@ func TestStepUpCompleteWrongPasswordFails(t *testing.T) {
 	}
 	if code := errorCode(t, rec); code != "step_up_failed" {
 		t.Fatalf("error=%q, want step_up_failed", code)
+	}
+	rec = postAccount(t, e, "/realms/default/api/account/v1/mfa/totp/remove", stale, map[string]any{"code": "000000"})
+	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "step_up_required" {
+		t.Fatalf("after refused step-up: status=%d body=%s", rec.Code, rec.Body)
 	}
 }

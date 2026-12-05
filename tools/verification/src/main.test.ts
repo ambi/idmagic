@@ -31,7 +31,7 @@ func (d Deps) handleCreate(c *echo.Context) error {
     await mkdir(join(root, 'tools/check'), { recursive: true })
     await writeFile(
       join(root, 'tools/check/operation-drift-debt.json'),
-      JSON.stringify({ contract: { gaps: ['Create response-not-a-literal'], findings: [] } }),
+      JSON.stringify({ contract: { gaps: ['Create response-not-a-literal'] } }),
     )
     await writeFile(
       join(root, 'spec/generated/openapi/api.json'),

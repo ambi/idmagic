@@ -27,6 +27,25 @@ model AuditExportBusyError is ProblemDetails;
 @doc("同期エクスポートが 16 MiB を超えた。コードは audit_export_limit_exceeded。")
 model AuditExportLimitExceededError is ProblemDetails;
 
+@doc("ジョブまたは成果物のストアが利用できない。型は urn:idmagic:error:temporarily_unavailable。")
+model AuditExportTemporarilyUnavailableError is ProblemDetails;
+
+model AuditExportEvent {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  exportId: string;
+  actorUserId?: string;
+  scope: "tenant" | "system";
+}
+
+model AuditExportRequested extends AuditExportEvent {}
+model AuditExportStarted extends AuditExportEvent {}
+model AuditExportSucceeded extends AuditExportEvent {}
+model AuditExportFailed extends AuditExportEvent {}
+model AuditExportCanceled extends AuditExportEvent {}
+model AuditExportDownloaded extends AuditExportEvent {}
+model AuditExportExpired extends AuditExportEvent {}
+
 @doc("ListAdminAuditEvents のクエリパラメーター。`tenant_id` はコンテキストから得るので、ここのフィールドではない。`type` は `DomainEventEnvelope.type`、すなわち発行するモジュールがイベントに付けた種類の名前である。")
 model AuditEventQuery {
   @doc("`type` の完全一致。機械向けの低水準の絞り込みである。たとえば `AccessTokenIssued`。")

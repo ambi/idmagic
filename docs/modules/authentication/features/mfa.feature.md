@@ -38,8 +38,8 @@
 
   | example_id | condition | result | result_2 |
   | --- | --- | --- | --- |
-  | EX-AUTHENTICATION-018-03 | 登録期限を過ぎている | 認証要素を保存せずアクセスを拒否する | LoginSession を認証完了へ昇格させない |
-  | EX-AUTHENTICATION-018-04 | TOTP コードが不正である | 認証要素を保存せず InvalidRequestError を返す | LoginSession は `Enrollment` の保留状態のままである |
+  | EX-AUTHENTICATION-018-03 | 登録期限を過ぎている | 403 と MfaEnrollmentExpiredError を返し、認証要素を保存しない | LoginSession を認証完了へ昇格させない |
+  | EX-AUTHENTICATION-018-04 | TOTP コードが不正である | 400 と InvalidTotpError を返し、認証要素を保存しない | LoginSession は `Enrollment` の保留状態のままである |
 
 ## Rule: REQ-AUTHENTICATION-019 MFA の強制開始前は、未登録のユーザーもログインできるが登録を促される
 

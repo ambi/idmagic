@@ -54,7 +54,7 @@ func TestReconcileSoftQuota(t *testing.T) {
 				if err := json.Unmarshal(wire, &payload); err != nil {
 					t.Fatal(err)
 				}
-				if payload["tenantId"] != "tenant" || payload["resource"] != resource || payload["hardLimit"] != false || payload["occurredAt"] != "2026-10-25T00:00:00Z" {
+				if payload["type"] != "QuotaExceeded" || payload["tenantId"] != "tenant" || payload["resource"] != resource || payload["hardLimit"] != false || payload["occurredAt"] != "2026-10-25T00:00:00Z" {
 					t.Fatalf("wire=%s", wire)
 				}
 			}

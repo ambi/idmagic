@@ -117,8 +117,11 @@ func TestDelegationHTTPContracts(t *testing.T) {
 		t.Fatalf("conflicting completion=%d", rec.Code)
 	}
 	s.diagnosticGate.retry = 60
-	if rec := s.do(call{method: http.MethodPost, path: adminPath + "/test", body: diagnosticBody, user: "admin"}); rec.Code != 429 || rec.Header().Get("Retry-After") != "60" {
-		t.Fatalf("diagnostic throttle=%d %s", rec.Code, rec.Body.String())
+	throttled := s.do(call{method: http.MethodPost, path: adminPath + "/test", body: diagnosticBody, user: "admin"})
+	if throttled.Code != 429 || throttled.Header().Get("Retry-After") != "60" ||
+		throttled.Header().Get("Content-Type") != "application/problem+json" ||
+		decode[map[string]any](t, throttled)["type"] != "urn:idmagic:error:rate_limited" {
+		t.Fatalf("diagnostic throttle=%d %s", throttled.Code, throttled.Body.String())
 	}
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()

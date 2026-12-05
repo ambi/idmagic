@@ -6,7 +6,7 @@ it('rejects new gaps and stale allowances even when the number of gaps stays the
     compareOperationDriftDebt(
       ['Create request-type-not-found', 'List response-not-a-literal'],
       [{ message: 'D3 List: fields differ' }],
-      { gaps: ['Create response-not-a-literal', 'List response-not-a-literal'], findings: [] },
+      { gaps: ['Create response-not-a-literal', 'List response-not-a-literal'] },
     ),
   ).toEqual([
     'fail  new analysis gap: Create request-type-not-found',
@@ -15,18 +15,10 @@ it('rejects new gaps and stale allowances even when the number of gaps stays the
   ])
 })
 
-it('requires drift allowances to be removed as the findings disappear', () => {
-  expect(
-    compareOperationDriftDebt([], [], { gaps: [], findings: ['D3 List: fields differ'] }),
-  ).toEqual(['fail  remove stale drift finding from debt: D3 List: fields differ'])
-})
-
 it('rejects an addition even when the new gap is added to the debt file', () => {
-  const base = { gaps: ['Get route-not-found'], findings: [] }
-  expect(addedOperationDriftDebt({ gaps: [], findings: [] }, base)).toEqual([])
-  expect(
-    addedOperationDriftDebt({ gaps: ['Create request-type-not-found'], findings: [] }, base),
-  ).toEqual([
+  const base = { gaps: ['Get route-not-found'] }
+  expect(addedOperationDriftDebt({ gaps: [] }, base)).toEqual([])
+  expect(addedOperationDriftDebt({ gaps: ['Create request-type-not-found'] }, base)).toEqual([
     'fail  cannot add to tools/check/operation-drift-debt.json: Create request-type-not-found',
   ])
 })

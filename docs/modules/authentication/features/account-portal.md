@@ -62,6 +62,7 @@ Cookie の要求は認証済みだが、この操作に必要な直近の認証�
 - `auth_time` が 5 分の内にあるアクセストークンでステップアップ認証を求める操作を受けたとき、Authentication は、ステップアップ認証を済ませたものとして操作を受け付ける。
 - `auth_time` が 5 分を過ぎたか `auth_time` を持たないアクセストークンでステップアップ認証を求める操作を受けた場合、Authentication は、401 と `insufficient_user_authentication` で拒否し、`WWW-Authenticate` に `error="insufficient_user_authentication"` と `max_age="300"` を示し、操作の対象を変えない。
 - Authentication は、アクセストークンの要求のステップアップ認証の判定に、トークンの発行時刻とセッションの `step_up_at` を使わない。
+- **例**：EX-AUTHENTICATION-039-01
 - **判断**：ポータルは自身の IdP の OAuth クライアントとして Bearer で API を呼ぶので、リソース側の判断をトークンで完結させ、RFC 9470 の再認可でトークンの認証を新しくする。セッションの記録をトークンの判定へ持ち込む案と、アクセストークンにセッションを結び付ける案は採らない。前者は二つの資格情報の整合を自前で保つことになり、後者はセッションの Cookie の値をリソースサーバーへ渡すことになる。
 
 ## セキュリティ上の考慮

@@ -132,6 +132,7 @@ model ResumeFederatedAuthorizationSuccess_302 {
 
 union ResumeFederatedAuthorizationError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model ResumeFederatedAuthorizationError400 {
@@ -160,7 +161,7 @@ model ResumeFederatedAuthorizationSuccess_303 {
 @get
 op ResumeFederatedAuthorization(
 
-): AuthorizationFormPostResponse | ResumeFederatedAuthorizationSuccess_302 | ResumeFederatedAuthorizationSuccess_303 | ResumeFederatedAuthorizationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ResumeFederatedAuthorizationError403;
+): AuthorizationFormPostResponse | ResumeFederatedAuthorizationSuccess_302 | ResumeFederatedAuthorizationSuccess_303 | ResumeFederatedAuthorizationError400 | IdMagic.Contract.AuthenticationRequiredResponse | ResumeFederatedAuthorizationError403 | IdMagic.Contract.TransactionUnavailableResponse;
 
 @doc("ログイン、第二要素、同意の API が `response_mode=form_post` の認可の応答を保存したとき、SPA が `redirect_to` で移動する先。HttpOnly のトランザクションの Cookie が指す認可リクエストから保存した応答を一度だけ取り出し、自動送信の HTML フォームで返して Cookie を消す。保存した応答がなければ 401 の `transaction_unavailable` を返す。")
 @useAuth(NoAuth)
@@ -169,7 +170,7 @@ op ResumeFederatedAuthorization(
 @get
 op DeliverAuthorizationResponse(
 
-): AuthorizationFormPostResponse | IdMagic.Contract.AuthenticationRequiredResponse;
+): AuthorizationFormPostResponse | IdMagic.Contract.TransactionUnavailableResponse;
 
 model GetBrowserTransactionSuccess_200 {
   @statusCode statusCode: 200;
@@ -178,6 +179,7 @@ model GetBrowserTransactionSuccess_200 {
 
 union GetBrowserTransactionError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model GetBrowserTransactionError400 {
@@ -193,7 +195,7 @@ model GetBrowserTransactionError400 {
 @get
 op GetBrowserTransaction(
 
-): GetBrowserTransactionSuccess_200 | GetBrowserTransactionError400 | IdMagic.Contract.AuthenticationRequiredResponse;
+): GetBrowserTransactionSuccess_200 | GetBrowserTransactionError400 | IdMagic.Contract.TransactionUnavailableResponse;
 
 model SubmitBrowserConsentSuccess_200 {
   @statusCode statusCode: 200;
@@ -238,7 +240,7 @@ model SubmitBrowserConsentError422 {
 @post
 op SubmitBrowserConsent(
   @body body: IdMagic.Contract.BrowserConsentRequest
-): SubmitBrowserConsentSuccess_200 | SubmitBrowserConsentError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserConsentError403 | SubmitBrowserConsentError422;
+): SubmitBrowserConsentSuccess_200 | SubmitBrowserConsentError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserConsentError403 | SubmitBrowserConsentError422 | IdMagic.Contract.TransactionUnavailableResponse;
 
 model SubmitBrowserDeviceSuccess_200 {
   @statusCode statusCode: 200;
@@ -1230,6 +1232,7 @@ model CreateAdminOAuth2ClientSuccess_201 {
 
 union CreateAdminOAuth2ClientError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.AdminInvalidClientMetadataError,
 }
 
 model CreateAdminOAuth2ClientError400 {
@@ -1279,6 +1282,7 @@ model UpdateAdminOAuth2ClientSuccess_200 {
 
 union UpdateAdminOAuth2ClientError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.AdminInvalidClientMetadataError,
 }
 
 model UpdateAdminOAuth2ClientError400 {
@@ -1430,6 +1434,12 @@ model GetAdminMcpResourceServerError404 {
   @body body: GetAdminMcpResourceServerError404Body;
 }
 
+model McpResourceServerTemporarilyUnavailable {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.McpResourceServerTemporarilyUnavailableError;
+}
+
 @doc("管理者が、自身のテナントの McpResourceServer を読む。他のテナントの登録は存在しないものとして扱う。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:read"])
 @TypeSpec.OpenAPI.operationId("GetAdminMcpResourceServer")
@@ -1437,11 +1447,7 @@ model GetAdminMcpResourceServerError404 {
 @get
 op GetAdminMcpResourceServer(
   @path id: string
-): GetAdminMcpResourceServerSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminMcpResourceServerError403 | GetAdminMcpResourceServerError404 | {
-  @statusCode statusCode: 503;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
-};
+): GetAdminMcpResourceServerSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminMcpResourceServerError403 | GetAdminMcpResourceServerError404 | McpResourceServerTemporarilyUnavailable;
 
 model GetAdminMcpResourceServerToolCatalogSuccess_200 {
   @statusCode statusCode: 200;
@@ -1479,11 +1485,7 @@ model DiscoverAdminMcpResourceServerToolsError429 {
 @post
 op DiscoverAdminMcpResourceServerTools(
   @path id: string
-): DiscoverAdminMcpResourceServerToolsSuccess_200 | UpdateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminMcpResourceServerError403 | UpdateAdminMcpResourceServerError404 | DiscoverAdminMcpResourceServerToolsError429 | {
-  @statusCode statusCode: 503;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
-};
+): DiscoverAdminMcpResourceServerToolsSuccess_200 | UpdateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminMcpResourceServerError403 | UpdateAdminMcpResourceServerError404 | DiscoverAdminMcpResourceServerToolsError429 | McpResourceServerTemporarilyUnavailable;
 
 model CreateAdminMcpResourceServerSuccess_201 {
   @statusCode statusCode: 201;
@@ -1492,6 +1494,7 @@ model CreateAdminMcpResourceServerSuccess_201 {
 
 union CreateAdminMcpResourceServerError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidMcpResourceServerError,
 }
 
 model CreateAdminMcpResourceServerError400 {
@@ -1534,11 +1537,7 @@ op CreateAdminMcpResourceServer(
   @statusCode statusCode: 422;
   @header contentType: "application/problem+json";
   @body body: IdMagic.Contract.ProblemDetails;
-} | {
-  @statusCode statusCode: 503;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
-};
+} | McpResourceServerTemporarilyUnavailable;
 
 model UpdateAdminMcpResourceServerSuccess_200 {
   @statusCode statusCode: 200;
@@ -1547,6 +1546,7 @@ model UpdateAdminMcpResourceServerSuccess_200 {
 
 union UpdateAdminMcpResourceServerError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidMcpResourceServerError,
 }
 
 model UpdateAdminMcpResourceServerError400 {
@@ -1590,11 +1590,7 @@ op UpdateAdminMcpResourceServer(
   @statusCode statusCode: 422;
   @header contentType: "application/problem+json";
   @body body: IdMagic.Contract.ProblemDetails;
-} | {
-  @statusCode statusCode: 503;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
-};
+} | McpResourceServerTemporarilyUnavailable;
 
 model UpdateAdminMcpResourceServerError409 {
   @statusCode statusCode: 409;

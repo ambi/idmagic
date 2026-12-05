@@ -9,6 +9,54 @@ namespace IdMagic.Authentication {
 
 namespace Operations {
 
+model BrowserLoginCredentialsRejected {
+  @statusCode statusCode: 401;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidCredentialsError;
+}
+
+model BrowserTotpRejected {
+  @statusCode statusCode: 401;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidTotpError;
+}
+
+model BrowserWebAuthnRejected {
+  @statusCode statusCode: 401;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidWebAuthnError;
+}
+
+model BrowserRecoveryCodeRejected {
+  @statusCode statusCode: 401;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRecoveryCodeError;
+}
+
+model FederationResponseRejected {
+  @statusCode statusCode: 401;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.FederationFailedError;
+}
+
+model TotpFactorMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.MfaNotEnrolledError;
+}
+
+model WebAuthnCredentialMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WebAuthnNotFoundError;
+}
+
+model TrustedDeviceMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.TrustedDeviceNotFoundError;
+}
+
 model NegotiateRequest {
   return_to?: string;
 }
@@ -180,6 +228,7 @@ model SubmitBrowserLoginSuccess_200 {
 
 union SubmitBrowserLoginError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model SubmitBrowserLoginError400 {
@@ -229,7 +278,7 @@ model SubmitBrowserLoginError429 {
 @post
 op SubmitBrowserLogin(
   @body body: SubmitBrowserLoginHttpRequest
-): SubmitBrowserLoginSuccess_200 | SubmitBrowserLoginError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserLoginError403 | SubmitBrowserLoginError422 | SubmitBrowserLoginError429;
+): SubmitBrowserLoginSuccess_200 | SubmitBrowserLoginError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserLoginError403 | SubmitBrowserLoginError422 | SubmitBrowserLoginError429 | BrowserLoginCredentialsRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 model StartBrowserMfaEnrollmentSuccess_200 {
   @statusCode statusCode: 200;
@@ -251,6 +300,7 @@ union StartBrowserMfaEnrollmentError403Body {
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
   IdMagic.Contract.MfaEnrollmentNotAllowedError,
+  IdMagic.Contract.MfaEnrollmentExpiredError,
 }
 
 model StartBrowserMfaEnrollmentError403 {
@@ -285,6 +335,8 @@ model ConfirmBrowserMfaEnrollmentSuccess_200 {
 
 union ConfirmBrowserMfaEnrollmentError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTotpError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model ConfirmBrowserMfaEnrollmentError400 {
@@ -298,6 +350,7 @@ union ConfirmBrowserMfaEnrollmentError403Body {
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
   IdMagic.Contract.MfaEnrollmentNotAllowedError,
+  IdMagic.Contract.MfaEnrollmentExpiredError,
 }
 
 model ConfirmBrowserMfaEnrollmentError403 {
@@ -323,7 +376,7 @@ model ConfirmBrowserMfaEnrollmentError409 {
 @post
 op ConfirmBrowserMfaEnrollment(
   @body body: IdMagic.Contract.BrowserMfaEnrollmentConfirmRequest
-): ConfirmBrowserMfaEnrollmentSuccess_200 | ConfirmBrowserMfaEnrollmentError400 | IdMagic.Contract.AuthenticationRequiredResponse | ConfirmBrowserMfaEnrollmentError403 | ConfirmBrowserMfaEnrollmentError409;
+): ConfirmBrowserMfaEnrollmentSuccess_200 | ConfirmBrowserMfaEnrollmentError400 | IdMagic.Contract.AuthenticationRequiredResponse | ConfirmBrowserMfaEnrollmentError403 | ConfirmBrowserMfaEnrollmentError409 | IdMagic.Contract.TransactionUnavailableResponse;
 
 model SubmitBrowserTotpSuccess_200 {
   @statusCode statusCode: 200;
@@ -332,6 +385,7 @@ model SubmitBrowserTotpSuccess_200 {
 
 union SubmitBrowserTotpError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model SubmitBrowserTotpError400 {
@@ -369,7 +423,7 @@ model SubmitBrowserTotpError503 {
 @post
 op SubmitBrowserTotp(
   @body body: IdMagic.Contract.BrowserTotpRequest
-): SubmitBrowserTotpSuccess_200 | SubmitBrowserTotpError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserTotpError403 | SubmitBrowserTotpError503;
+): SubmitBrowserTotpSuccess_200 | SubmitBrowserTotpError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserTotpError403 | SubmitBrowserTotpError503 | BrowserTotpRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 union ChangePasswordError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -480,6 +534,7 @@ model UpdateMyNotificationPreferencesSuccess_200 {
 
 union UpdateMyNotificationPreferencesError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.MandatoryNotificationCategoryError,
 }
 
 model UpdateMyNotificationPreferencesError400 {
@@ -545,6 +600,7 @@ op StartTotpEnrollment(
 
 union ConfirmTotpEnrollmentError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTotpError,
 }
 
 model ConfirmTotpEnrollmentError400 {
@@ -579,6 +635,7 @@ op ConfirmTotpEnrollment(
 
 union RemoveTotpFactorError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTotpError,
 }
 
 model RemoveTotpFactorError400 {
@@ -609,7 +666,7 @@ model RemoveTotpFactorSuccess_204 {
 @post
 op RemoveTotpFactor(
   @body body: IdMagic.Contract.MfaFactorRemoveRequest
-): RemoveTotpFactorSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveTotpFactorError400 | RemoveTotpFactorError403;
+): RemoveTotpFactorSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveTotpFactorError400 | RemoveTotpFactorError403 | TotpFactorMissing;
 
 model StartWebAuthnRegistrationSuccess_200 {
   @statusCode statusCode: 200;
@@ -648,6 +705,8 @@ op StartWebAuthnRegistration(
 
 union FinishWebAuthnRegistrationError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.WebAuthnChallengeExpiredError,
+  IdMagic.Contract.InvalidWebAuthnError,
 }
 
 model FinishWebAuthnRegistrationError400 {
@@ -722,7 +781,7 @@ model RemoveWebAuthnCredentialError503 {
 @post
 op RemoveWebAuthnCredential(
   @body body: IdMagic.Contract.WebAuthnCredentialRemoveRequest
-): RemoveWebAuthnCredentialSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveWebAuthnCredentialError400 | RemoveWebAuthnCredentialError403 | RemoveWebAuthnCredentialError503;
+): RemoveWebAuthnCredentialSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveWebAuthnCredentialError400 | RemoveWebAuthnCredentialError403 | RemoveWebAuthnCredentialError503 | WebAuthnCredentialMissing;
 
 model StartBrowserWebAuthnSuccess_200 {
   @statusCode statusCode: 200;
@@ -777,6 +836,7 @@ model SubmitBrowserWebAuthnSuccess_200 {
 
 union SubmitBrowserWebAuthnError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model SubmitBrowserWebAuthnError400 {
@@ -814,7 +874,7 @@ model SubmitBrowserWebAuthnError503 {
 @post
 op SubmitBrowserWebAuthn(
   @body body: IdMagic.Contract.BrowserWebAuthnRequest
-): SubmitBrowserWebAuthnSuccess_200 | SubmitBrowserWebAuthnError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserWebAuthnError403 | SubmitBrowserWebAuthnError503;
+): SubmitBrowserWebAuthnSuccess_200 | SubmitBrowserWebAuthnError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserWebAuthnError403 | SubmitBrowserWebAuthnError503 | BrowserWebAuthnRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 model SubmitBrowserRecoveryCodeSuccess_200 {
   @statusCode statusCode: 200;
@@ -823,6 +883,7 @@ model SubmitBrowserRecoveryCodeSuccess_200 {
 
 union SubmitBrowserRecoveryCodeError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
 }
 
 model SubmitBrowserRecoveryCodeError400 {
@@ -860,7 +921,7 @@ model SubmitBrowserRecoveryCodeError503 {
 @post
 op SubmitBrowserRecoveryCode(
   @body body: IdMagic.Contract.BrowserRecoveryCodeRequest
-): SubmitBrowserRecoveryCodeSuccess_200 | SubmitBrowserRecoveryCodeError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserRecoveryCodeError403 | SubmitBrowserRecoveryCodeError503;
+): SubmitBrowserRecoveryCodeSuccess_200 | SubmitBrowserRecoveryCodeError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserRecoveryCodeError403 | SubmitBrowserRecoveryCodeError503 | BrowserRecoveryCodeRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 model GenerateRecoveryCodesSuccess_200 {
   @statusCode statusCode: 200;
@@ -1183,7 +1244,7 @@ model RevokeMyTrustedDeviceError403 {
 @post
 op RevokeMyTrustedDevice(
   @path id: string
-): RevokeMyTrustedDeviceSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeMyTrustedDeviceError400 | RevokeMyTrustedDeviceError403;
+): RevokeMyTrustedDeviceSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeMyTrustedDeviceError400 | RevokeMyTrustedDeviceError403 | TrustedDeviceMissing;
 
 model RevokeMyTrustedDevicesSuccess_204 {
   @statusCode statusCode: 204;
@@ -1334,6 +1395,7 @@ union CompleteStepUpAuthenticationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpFailedError,
 }
 
 model CompleteStepUpAuthenticationError403 {
@@ -1606,6 +1668,7 @@ op DiscoverIdentityProviders(
 
 union StartFederatedLoginError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.FederationFailedError,
 }
 
 model StartFederatedLoginError400 {
@@ -1685,7 +1748,7 @@ op CompleteFederatedLogin1(
   @query state: string,
   @doc("上流の認可コード（RFC 6749 の 4.1.2 節）。")
   @query code: string
-): CompleteFederatedLogin1Success_303 | CompleteFederatedLogin1Error400 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteFederatedLogin1Error403 | CompleteFederatedLogin1Error422;
+): CompleteFederatedLogin1Success_303 | CompleteFederatedLogin1Error400 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteFederatedLogin1Error403 | CompleteFederatedLogin1Error422 | FederationResponseRejected;
 
 union CompleteFederatedLogin2Error400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -1734,7 +1797,7 @@ op CompleteFederatedLogin2(
     @doc("AuthnRequest が運んだ RelayState。このコールバックを一回限りの FederatedLoginAttempt と照合する。")
     RelayState?: string;
   }
-): CompleteFederatedLogin2Success_303 | CompleteFederatedLogin2Error400 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteFederatedLogin2Error403 | CompleteFederatedLogin2Error422;
+): CompleteFederatedLogin2Success_303 | CompleteFederatedLogin2Error400 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteFederatedLogin2Error403 | CompleteFederatedLogin2Error422 | FederationResponseRejected;
 
 model ListLinkedExternalIdentitiesHttpResponse {
   identities: IdMagic.Contract.LinkedExternalIdentity[];
@@ -1765,6 +1828,7 @@ op ListLinkedExternalIdentities(
 
 union LinkExternalIdentityError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.FederationFailedError,
 }
 
 model LinkExternalIdentityError400 {
@@ -1988,6 +2052,7 @@ model ActivateIdentityProviderConnectionSuccess_204 {
 
 union ActivateIdentityProviderConnectionError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidIdentityProviderStateError,
 }
 
 model ActivateIdentityProviderConnectionError400 {
@@ -2046,6 +2111,7 @@ model DisableIdentityProviderConnectionError403 {
 
 union DisableIdentityProviderConnectionError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidIdentityProviderStateError,
 }
 
 model DisableIdentityProviderConnectionError400 {
@@ -2165,6 +2231,7 @@ model PreviewIdentityProviderMappingSuccess_200 {
 
 union PreviewIdentityProviderMappingError400Body {
   IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidIdentityProviderMappingError,
 }
 
 model PreviewIdentityProviderMappingError400 {

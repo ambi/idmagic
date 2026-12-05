@@ -25,3 +25,11 @@
   | EX-AUTHENTICATION-004-02 | 対応しないスコープで機密操作の変更を要求する | 操作は 403 と `insufficient_scope` で拒否される |
   | EX-AUTHENTICATION-004-03 | トークンのテナントまたは `user_id` が操作対象と一致しない | 操作は拒否され、操作対象は変わらない |
   | EX-AUTHENTICATION-004-04 | API トークンでステップアップ認証のエンドポイントを要求する | 操作は 403 と `insufficient_scope` で拒否され、必要な資格として対話のセッションが示される |
+
+## Rule: REQ-AUTHENTICATION-039 本人は利用できる手段で再認証し、セッションをステップアップ認証済みにできる
+
+### Example: EX-AUTHENTICATION-039-01 誤ったパスワードで再認証する
+
+- Given 本人のセッションはステップアップ認証をまだ済ませていない
+- When 本人が誤ったパスワードでステップアップ認証の完了を要求する
+- Then Authentication は 403 と StepUpFailedError を返し、セッションの `step_up_at` を変えない

@@ -109,6 +109,7 @@ union UpdateUserProfileError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.AttributeNotEditableError,
 }
 
 model UpdateUserProfileError403 {
@@ -632,7 +633,7 @@ model StartUserCsvExportError503 {
 op StartUserCsvExport(
   ...IdMagic.Contract.IdempotencyHeaders,
   @body body: IdMagic.Contract.DataExportRequest
-): StartUserCsvExportSuccess_202 | StartUserCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartUserCsvExportError403 | StartUserCsvExportError422 | StartUserCsvExportError429 | StartUserCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): StartUserCsvExportSuccess_202 | StartUserCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartUserCsvExportError403 | StartUserCsvExportError422 | StartUserCsvExportError429 | StartUserCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse | IdMagic.Contract.InternalServerErrorResponse;
 
 model ListUserExportsHttpResponse {
   exports: IdMagic.Contract.DataExportJob[];
@@ -671,7 +672,7 @@ model ListUserExportsError503 {
 @get
 op ListUserExports(
 
-): ListUserExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserExportsError403 | ListUserExportsError503;
+): ListUserExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserExportsError403 | ListUserExportsError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model GetUserExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -716,7 +717,7 @@ model GetUserExportError503 {
 @get
 op GetUserExport(
   @path export_id: string
-): GetUserExportSuccess_200 | GetUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserExportError403 | DataExportNotFoundResponse | GetUserExportError503;
+): GetUserExportSuccess_200 | GetUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserExportError403 | DataExportNotFoundResponse | GetUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadUserExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -766,7 +767,7 @@ model DownloadUserExportFileError503 {
 @get
 op DownloadUserExportFile(
   @path export_id: string
-): DownloadUserExportFileSuccess_200 | DownloadUserExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadUserExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadUserExportFileError503;
+): DownloadUserExportFileSuccess_200 | DownloadUserExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadUserExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadUserExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelUserExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -812,7 +813,7 @@ model CancelUserExportError503 {
 @route("/api/admin/v1/users/exports/{export_id}/cancel")
 @post
 op CancelUserExport(
-  @path export_id: string,): CancelUserExportSuccess_200 | CancelUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelUserExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelUserExportError503;
+  @path export_id: string,): CancelUserExportSuccess_200 | CancelUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelUserExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model StartGroupCsvExportSuccess_202 {
   @statusCode statusCode: 202;
@@ -881,7 +882,7 @@ model StartGroupCsvExportError503 {
 op StartGroupCsvExport(
   ...IdMagic.Contract.IdempotencyHeaders,
   @body body: IdMagic.Contract.DataExportRequest
-): StartGroupCsvExportSuccess_202 | StartGroupCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartGroupCsvExportError403 | StartGroupCsvExportError422 | StartGroupCsvExportError429 | StartGroupCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): StartGroupCsvExportSuccess_202 | StartGroupCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartGroupCsvExportError403 | StartGroupCsvExportError422 | StartGroupCsvExportError429 | StartGroupCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse | IdMagic.Contract.InternalServerErrorResponse;
 
 model ImportAdminGroupsSuccess_202 {
   @statusCode statusCode: 202;
@@ -1066,7 +1067,7 @@ model ListGroupExportsError503 {
 @get
 op ListGroupExports(
 
-): ListGroupExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListGroupExportsError403 | ListGroupExportsError503;
+): ListGroupExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListGroupExportsError403 | ListGroupExportsError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model GetGroupExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -1111,7 +1112,7 @@ model GetGroupExportError503 {
 @get
 op GetGroupExport(
   @path export_id: string
-): GetGroupExportSuccess_200 | GetGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupExportError403 | DataExportNotFoundResponse | GetGroupExportError503;
+): GetGroupExportSuccess_200 | GetGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupExportError403 | DataExportNotFoundResponse | GetGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadGroupExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -1161,7 +1162,7 @@ model DownloadGroupExportFileError503 {
 @get
 op DownloadGroupExportFile(
   @path export_id: string
-): DownloadGroupExportFileSuccess_200 | DownloadGroupExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupExportFileError503;
+): DownloadGroupExportFileSuccess_200 | DownloadGroupExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelGroupExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -1207,7 +1208,7 @@ model CancelGroupExportError503 {
 @route("/api/admin/v1/groups/exports/{export_id}/cancel")
 @post
 op CancelGroupExport(
-  @path export_id: string,): CancelGroupExportSuccess_200 | CancelGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupExportError503;
+  @path export_id: string,): CancelGroupExportSuccess_200 | CancelGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model StartGroupMemberCsvExportSuccess_202 {
   @statusCode statusCode: 202;
@@ -1277,7 +1278,7 @@ op StartGroupMemberCsvExport(
   ...IdMagic.Contract.IdempotencyHeaders,
   @path group_id: string,
   @body body: IdMagic.Contract.DataExportRequest
-): StartGroupMemberCsvExportSuccess_202 | StartGroupMemberCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartGroupMemberCsvExportError403 | StartGroupMemberCsvExportError422 | StartGroupMemberCsvExportError429 | StartGroupMemberCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): StartGroupMemberCsvExportSuccess_202 | StartGroupMemberCsvExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | StartGroupMemberCsvExportError403 | StartGroupMemberCsvExportError422 | StartGroupMemberCsvExportError429 | StartGroupMemberCsvExportError503 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse | IdMagic.Contract.InternalServerErrorResponse;
 
 model ListGroupMemberExportsHttpResponse {
   exports: IdMagic.Contract.DataExportJob[];
@@ -1316,7 +1317,7 @@ model ListGroupMemberExportsError503 {
 @get
 op ListGroupMemberExports(
   @path group_id: string
-): ListGroupMemberExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListGroupMemberExportsError403 | ListGroupMemberExportsError503;
+): ListGroupMemberExportsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListGroupMemberExportsError403 | ListGroupMemberExportsError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model GetGroupMemberExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -1362,7 +1363,7 @@ model GetGroupMemberExportError503 {
 op GetGroupMemberExport(
   @path group_id: string,
   @path export_id: string
-): GetGroupMemberExportSuccess_200 | GetGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupMemberExportError403 | DataExportNotFoundResponse | GetGroupMemberExportError503;
+): GetGroupMemberExportSuccess_200 | GetGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupMemberExportError403 | DataExportNotFoundResponse | GetGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadGroupMemberExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -1413,7 +1414,7 @@ model DownloadGroupMemberExportFileError503 {
 op DownloadGroupMemberExportFile(
   @path group_id: string,
   @path export_id: string
-): DownloadGroupMemberExportFileSuccess_200 | DownloadGroupMemberExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupMemberExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupMemberExportFileError503;
+): DownloadGroupMemberExportFileSuccess_200 | DownloadGroupMemberExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupMemberExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupMemberExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelGroupMemberExportSuccess_200 {
   @statusCode statusCode: 200;
@@ -1460,7 +1461,7 @@ model CancelGroupMemberExportError503 {
 @post
 op CancelGroupMemberExport(
   @path group_id: string,
-  @path export_id: string,): CancelGroupMemberExportSuccess_200 | CancelGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupMemberExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupMemberExportError503;
+  @path export_id: string,): CancelGroupMemberExportSuccess_200 | CancelGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupMemberExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model ImportAdminGroupMembersSuccess_202 {
   @statusCode statusCode: 202;
@@ -2228,6 +2229,12 @@ union AddGroupMemberError400Body {
   IdMagic.Contract.InvalidRequestError,
 }
 
+model DynamicMembershipConflict {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.DynamicMembershipManagedByRuleError;
+}
+
 model AddGroupMemberError400 {
   @statusCode statusCode: 400;
   @header contentType: "application/problem+json";
@@ -2255,7 +2262,7 @@ model AddGroupMemberError403 {
 op AddGroupMember(
   @path group_id: string,
   @path user_id: string
-): AddGroupMemberSuccess_204 | AddGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403;
+): AddGroupMemberSuccess_204 | AddGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | DynamicMembershipConflict;
 
 model RemoveGroupMemberSuccess_204 {
   @statusCode statusCode: 204;
@@ -2292,7 +2299,7 @@ model RemoveGroupMemberError403 {
 op RemoveGroupMember(
   @path group_id: string,
   @path user_id: string
-): RemoveGroupMemberSuccess_204 | RemoveGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403;
+): RemoveGroupMemberSuccess_204 | RemoveGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403 | DynamicMembershipConflict;
 
 model UpdateDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;
@@ -2340,7 +2347,7 @@ model UpdateDynamicGroupRuleError422 {
 op UpdateDynamicGroupRule(
   @path group_id: string,
   @body body: IdMagic.Contract.DynamicGroupRuleRequest
-): UpdateDynamicGroupRuleSuccess_200 | UpdateDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateDynamicGroupRuleError403 | UpdateDynamicGroupRuleError422;
+): UpdateDynamicGroupRuleSuccess_200 | UpdateDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateDynamicGroupRuleError403 | UpdateDynamicGroupRuleError422 | DynamicMembershipConflict;
 
 model PreviewDynamicGroupRuleHttpResponse {
   results: IdMagic.Contract.DynamicGroupPreviewResult[];
@@ -2428,7 +2435,7 @@ model EnableDynamicGroupRuleError403 {
 @route("/api/admin/v1/groups/{group_id}/dynamic-rule/enable")
 @post
 op EnableDynamicGroupRule(
-  @path group_id: string,): EnableDynamicGroupRuleSuccess_200 | EnableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableDynamicGroupRuleError403;
+  @path group_id: string,): EnableDynamicGroupRuleSuccess_200 | EnableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableDynamicGroupRuleError403 | DynamicMembershipConflict;
 
 model DisableDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;
@@ -2464,7 +2471,7 @@ model DisableDynamicGroupRuleError403 {
 @route("/api/admin/v1/groups/{group_id}/dynamic-rule/disable")
 @post
 op DisableDynamicGroupRule(
-  @path group_id: string,): DisableDynamicGroupRuleSuccess_200 | DisableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableDynamicGroupRuleError403;
+  @path group_id: string,): DisableDynamicGroupRuleSuccess_200 | DisableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableDynamicGroupRuleError403 | DynamicMembershipConflict;
 
 model ListUserGroupsSuccess_200 {
   @statusCode statusCode: 200;

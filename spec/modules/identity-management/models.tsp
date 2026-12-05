@@ -306,10 +306,14 @@ model AdminUserResponse {
   id: string;
   preferred_username: string;
   name?: string;
+  given_name?: string;
+  family_name?: string;
   email?: string;
   email_verified: boolean;
   mfa_enrolled: boolean;
   roles: string[] | null;
+  status: UserStatus;
+  attributes?: Record<AttributeValue>;
   @doc("次のサインインで強制するアクション。")
   required_actions?: RequiredAction[];
   @doc("認証が最後に完了した時刻。")
@@ -318,9 +322,15 @@ model AdminUserResponse {
   password_changed_at?: utcDateTime;
   @doc("ユーザーを無効にした時刻を保持する旧世代のフィールド。`User.lifecycle.status` と `status_changed_at` が唯一の情報源で、このフィールドは現在のレスポンスの後方互換のためだけに残る。この移行の範囲外の、個別の整理が必要な既存の隙間である。")
   disabled_at?: utcDateTime;
+  @doc("削除猶予に入った時刻。")
+  pending_deletion_at?: utcDateTime;
+  @doc("削除猶予が終わり、完全削除の対象となる時刻。")
+  purge_after?: utcDateTime;
   created_at: utcDateTime;
   @doc("作成時は `created_at` と等しく、以降は管理操作のたびに更新する。")
   updated_at: utcDateTime;
+  @doc("SCIM で取り込んだときのソース。")
+  scim_source?: string;
 }
 
 
@@ -342,6 +352,8 @@ model AccountProfileResponse {
   mfa_enrolled: boolean;
   status: UserStatus;
   attributes: Record<AttributeValue>;
+  @doc("本人が参照できる属性の定義。")
+  readable_attributes: UserAttributeDef[];
   editable_attributes: UserAttributeDef[];
 }
 
@@ -872,10 +884,18 @@ model GroupSummaryResponse {
   membership_type: GroupMembershipType;
   dynamic_rule?: DynamicGroupRule;
   upstream_managed?: boolean;
+  @doc("SCIM で取り込んだときのソース。")
+  scim_source?: string;
   role_delegation?: GroupRoleDelegation;
   created_at: utcDateTime;
   updated_at?: utcDateTime;
 }
+
+@doc("本人が編集できない属性を指定した。型は urn:idmagic:error:attribute_not_editable。")
+model AttributeNotEditableError is ProblemDetails;
+
+@doc("動的な Group の所属を手動で変更しようとした。型は urn:idmagic:error:dynamic_membership_managed_by_rule。")
+model DynamicMembershipManagedByRuleError is ProblemDetails;
 
 
 @doc("管理 API のグループの一覧。")
