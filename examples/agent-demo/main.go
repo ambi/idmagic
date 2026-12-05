@@ -27,9 +27,11 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -861,9 +863,13 @@ func newDemo(realm, workDir string, key *rsa.PrivateKey, upstreamURL, gatewayURL
 	}
 }
 
-func serve(listener net.Listener, handler http.Handler) {
+// serve は ctx が終わると待ち受けを閉じて戻る。
+func serve(ctx context.Context, listener net.Listener, handler http.Handler) {
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
-	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
+	err := server.Serve(listener)
+	stop()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
 }
@@ -874,12 +880,17 @@ func main() {
 	// 同じテナントで別々の例を並べて登録できるように、接続先の URI を変えられる。
 	resource := flag.String("resource", gatewayResource, "ゲートウェイが名乗る接続先の URI")
 	flag.Parse()
-	if err := start(*realm, *listen, *resource); err != nil {
+	// SIGTERM と Ctrl-C で start から戻り、作業ディレクトリを消す。既定の動作のまま殺されると
+	// defer が走らず、ゲートウェイの秘密を含む一時ディレクトリが残る。
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := start(ctx, *realm, *listen, *resource)
+	stop()
+	if err != nil {
 		log.Fatal(err)
 	}
 }
 
-func start(realm, listen, resource string) error {
+func start(ctx context.Context, realm, listen, resource string) error {
 	target, err := url.Parse(realm)
 	if err != nil || target.Host == "" {
 		return fmt.Errorf("realm の URL が不正です: %q", realm)
@@ -909,23 +920,23 @@ func start(realm, listen, resource string) error {
 	}
 
 	var listenConfig net.ListenConfig
-	upstreamListener, err := listenConfig.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	upstreamListener, err := listenConfig.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
-	gatewayListener, err := listenConfig.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	gatewayListener, err := listenConfig.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
-	consoleListener, err := listenConfig.Listen(context.Background(), "tcp", listen)
+	consoleListener, err := listenConfig.Listen(ctx, "tcp", listen)
 	if err != nil {
 		return err
 	}
 	d := newDemo(realm, workDir, key, "http://"+upstreamListener.Addr().String()+"/", "http://"+gatewayListener.Addr().String()+"/", tlsFront.URL, caFile)
 	d.resource = resource
-	go serve(upstreamListener, d.docs.handler())
-	go serve(gatewayListener, d.gatewayHandler())
+	go serve(ctx, upstreamListener, d.docs.handler())
+	go serve(ctx, gatewayListener, d.gatewayHandler())
 	log.Printf("デモの画面: http://%s/", consoleListener.Addr())
-	serve(consoleListener, d.routes())
+	serve(ctx, consoleListener, d.routes())
 	return nil
 }
