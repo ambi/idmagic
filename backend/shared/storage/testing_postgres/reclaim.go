@@ -104,7 +104,7 @@ func reclaimAbandonedInstances(tempDir string) {
 		case leaveAlone:
 			continue
 		case stopPostmaster:
-			if err := stopOrphanedPostmaster(dir); err != nil {
+			if err := stopImmediately(dir); err != nil {
 				fmt.Fprintf(os.Stderr, "pgtest: cannot stop orphaned postmaster %d in %s: %v\n", inst.postmaster, dir, err)
 				continue
 			}
@@ -140,8 +140,9 @@ func processAlive(pid int) bool {
 	return err == nil || err == syscall.EPERM
 }
 
-// stopOrphanedPostmaster は pg_ctl の即時停止で孤児の postmaster を止める。
-func stopOrphanedPostmaster(dir string) error {
+// stopImmediately は実行時ディレクトリ dir の postmaster を pg_ctl で即時停止させる。
+// 孤児の回収と Crashable のクラッシュの再現が使う。次の起動はクラッシュ復旧を行う。
+func stopImmediately(dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	pgCtl, err := postgresControlPath(dir)
@@ -162,12 +163,10 @@ func postgresControlPath(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	command := strings.TrimSpace(string(opts))
-	if !strings.HasPrefix(command, `"`) {
-		return "", fmt.Errorf("postmaster.opts does not start with a quoted executable path")
-	}
-	executable, _, ok := strings.Cut(command[1:], `"`)
-	if !ok || !filepath.IsAbs(executable) || filepath.Base(executable) != "postgres" {
+	// postgres は実行ファイルの絶対パスを引用符なしで書き、続く引数をそれぞれ ` "…"` で囲む
+	// (postmaster.c の CreateOptsFile)。パスが空白を含んでも、最初の ` "` までがパスである。
+	executable, _, _ := strings.Cut(strings.TrimSpace(string(opts)), ` "`)
+	if !filepath.IsAbs(executable) || filepath.Base(executable) != "postgres" {
 		return "", fmt.Errorf("postmaster.opts does not name an absolute postgres executable")
 	}
 	return filepath.Join(filepath.Dir(executable), "pg_ctl"), nil

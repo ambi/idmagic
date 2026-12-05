@@ -2,10 +2,6 @@ package testing_postgres
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
@@ -57,7 +53,7 @@ func (c *Crashable) Pool() *pgxpool.Pool { return c.pool }
 func (c *Crashable) CrashAndRecover(tb testing.TB) {
 	tb.Helper()
 	c.pool.Close()
-	if err := c.inst.crash(); err != nil {
+	if err := stopImmediately(c.inst.dir); err != nil {
 		tb.Fatalf("pgtest: immediate shutdown failed: %v", err)
 	}
 	// embedded-postgres は管理していたプロセスの予期しない終了を停止の失敗として返す。
@@ -70,31 +66,6 @@ func (c *Crashable) CrashAndRecover(tb testing.TB) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	c.reconnect(ctx, tb)
-}
-
-// crash は postmaster に SIGQUIT（即時停止）を送り、終了を待つ。
-// embedded-postgres v2 は pg_ctl を介さずに起動し、postmaster.opts から pg_ctl を
-// 選べないため、シグナルを直接送る。
-func (i *instance) crash() error {
-	pidFile, err := os.ReadFile(filepath.Join(dataDir(i.dir), "postmaster.pid"))
-	if err != nil {
-		return err
-	}
-	pid, _ := parsePostmasterPID(string(pidFile))
-	if pid <= 0 {
-		return fmt.Errorf("postmaster.pid does not name a process")
-	}
-	if err := syscall.Kill(pid, syscall.SIGQUIT); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(30 * time.Second)
-	for processAlive(pid) {
-		if time.Now().After(deadline) {
-			return fmt.Errorf("postmaster %d did not exit after SIGQUIT", pid)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return nil
 }
 
 func (c *Crashable) reconnect(ctx context.Context, tb testing.TB) {

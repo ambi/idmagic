@@ -18,7 +18,7 @@ func TestPostgresControlPathUsesRecordedDistribution(t *testing.T) {
 			if err := os.MkdirAll(dataDir(dir), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dataDir(dir), "postmaster.opts"), []byte(`"`+executable+`" "-D" "/data"`), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dataDir(dir), "postmaster.opts"), []byte(executable+` "-D" "/data" "-p" "5432"`+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			got, err := postgresControlPath(dir)
@@ -38,7 +38,7 @@ func TestPostgresControlPathRejectsUnusableRecord(t *testing.T) {
 	if err := os.MkdirAll(dataDir(dir), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, opts := range []string{"", "postgres -D /data", `"relative/bin/postgres"`, `"/cache/bin/other"`, `"/cache/bin/postgres`} {
+	for _, opts := range []string{"", `relative/bin/postgres "-D" "/data"`, `/cache/bin/other "-D" "/data"`, `"/cache/bin/postgres" "-D" "/data"`} {
 		if err := os.WriteFile(filepath.Join(dataDir(dir), "postmaster.opts"), []byte(opts), 0o600); err != nil {
 			t.Fatal(err)
 		}
