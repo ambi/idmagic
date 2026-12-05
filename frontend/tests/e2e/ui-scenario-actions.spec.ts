@@ -351,9 +351,19 @@ test('account connected application consent can be revoked from the browser', as
     // demo-client は client_name を持たないため、Application カタログ名 "Demo Client" へ
     // 解決される (wi-141)。UUID は補助表記に留まる。
     await waitForText(view, 'Demo Client')
-    await clickButtonByText(view, 'Revoke access')
+    // 同じ利用者で同意する他の spec (front-channel-logout など) の同意も一覧に残るので、
+    // 先頭のボタンではなく demo-client の行のボタンを押し、一覧の空表示ではなくその行の消失を確かめる。
+    const demoRow = `document.querySelector(${JSON.stringify(`p[title="${demo.clientId}"]`)})?.closest('.grid > *')`
+    expect(
+      await view.evaluate<boolean>(`(() => {
+        const button = ${demoRow}?.querySelector('button')
+        if (!(button instanceof HTMLElement)) return false
+        button.click()
+        return true
+      })()`),
+    ).toBe(true)
     await waitForText(view, 'Access for “Demo Client” has been revoked.')
-    await waitForText(view, 'No applications have been granted access.')
+    expect(await view.evaluate<boolean>(`${demoRow} == null`)).toBe(true)
   } finally {
     view.close()
   }
