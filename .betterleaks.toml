@@ -27,6 +27,10 @@ description = "mise run test-conformance が作る Git の対象外の作業領�
 paths = ['''^\.conformance/''']
 
 [[allowlists]]
+description = "mise run test-go-mutation が作業ツリーごとに残す、Git の対象外の変異テストの判定と被覆の記録。キーは入力から導いたハッシュであり、資格情報ではない。"
+paths = ['''^\.gamut/''']
+
+[[allowlists]]
 description = "work item 実装用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。"
 paths = ['''^\.worktrees/''']
 
