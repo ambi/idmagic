@@ -98,6 +98,7 @@ spec_impact:
 ## 検証
 
 - `mise run report-contract-evidence` をタスク定義の引数に従って実行し、変更予定の HTTP 契約と未解析の証拠を着手前に照合する。
+- 着手前後の `check-contract-drift` の出力を操作 ID と理由で比べ、応答型の整理で解消した本文の解析漏れと残る解析漏れを集計する。
 - `mise run test-go-one -- <package> <test>` または `mise run test-go-package -- <package>` を、実際の引数を確認して選ぶ。
 - 正式な HTTP 入口で TypeSpec に対応するフィールドと値を比較し、変換の omission 条件、列挙値、入れ子の欠落を検出する。
 - `mise run check-contract-drift`、`mise run check-status-drift`、`mise run check-boundaries` で公開形と境界の整合を確認する。
