@@ -74,5 +74,7 @@ DB を起動できなければ、DB を使うテストはデフォルトで失�
 | HTML ページの読み取りと抽出 | `ax` | `curl` と解析スクリプト |
 | GitHub の Pull Request、Issue、API | `gh` | GitHub API への `curl` |
 
-置換する値にバックスラッシュを含めるときは、[srgn の引数の解釈](docs/development/agent-guidance.md#srgn-の引数の解釈)を読む。
+置換する値にバックスラッシュを含めるとき、または `-` で始めるときは、[srgn の引数の解釈](docs/development/agent-guidance.md#srgn-の引数の解釈)を読む。
+ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-grep のパターンの解析](docs/development/agent-guidance.md#ast-grep-のパターンの解析)を読む。
+表のツールが失敗したら、エラーと引数の解析を確かめて同じツールで直し、原因を確かめないまま表の「使用しないもの」や編集ツールへ切り替えない。
 必要な CLI がなければ `mise install` を実行する。
