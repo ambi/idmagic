@@ -128,7 +128,7 @@ func (u *Usecases) PatchUser(ctx context.Context, tenantID, scimID string, body 
 	}
 	user = editableCopy(user)
 
-	ops, err := scimdomain.ParseUserPatchOps(body)
+	ops, err := scimdomain.ParseUserPatchOps(scimID, body)
 	if err != nil {
 		return nil, err
 	}

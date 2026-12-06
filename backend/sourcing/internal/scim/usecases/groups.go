@@ -300,7 +300,7 @@ func (u *Usecases) PatchGroup(ctx context.Context, tenantID, scimID string, body
 		return nil, ErrNotFound
 	}
 
-	ops, err := scimdomain.ParseGroupPatchOps(body)
+	ops, err := scimdomain.ParseGroupPatchOps(scimID, body)
 	if err != nil {
 		return nil, err
 	}

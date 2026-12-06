@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	scimdomain "github.com/ambi/idmagic/backend/sourcing/internal/scim/domain"
@@ -320,7 +321,7 @@ func TestParseUserPatchOpsProjectsCanonicalEmail(t *testing.T) {
 			},
 		}},
 	}
-	ops, err := scimdomain.ParseUserPatchOps(body)
+	ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -336,7 +337,7 @@ func TestParseUserPatchOpsAllowedPath(t *testing.T) {
 			map[string]any{"op": "replace", "path": "active", "value": false},
 		},
 	}
-	ops, err := scimdomain.ParseUserPatchOps(body)
+	ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -352,7 +353,7 @@ func TestParseUserPatchOpsRejectsUnknownPath(t *testing.T) {
 			map[string]any{"op": "replace", "path": "nickName", "value": "x"},
 		},
 	}
-	_, err := scimdomain.ParseUserPatchOps(body)
+	_, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 	assertMutationError(t, err, "invalidPath")
 }
 
@@ -364,7 +365,7 @@ func TestParseUserPatchOpsRejectsReadOnlyPath(t *testing.T) {
 				map[string]any{"op": "replace", "path": path, "value": "x"},
 			},
 		}
-		_, err := scimdomain.ParseUserPatchOps(body)
+		_, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		assertMutationError(t, err, "mutability")
 	}
 }
@@ -376,7 +377,7 @@ func TestParseUserPatchOpsRejectsUnknownOp(t *testing.T) {
 			map[string]any{"op": "delete", "path": "active", "value": true},
 		},
 	}
-	_, err := scimdomain.ParseUserPatchOps(body)
+	_, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 	assertMutationError(t, err, "invalidValue")
 }
 
@@ -401,7 +402,7 @@ func TestParseUserPatchOpsEnterpriseExtensionPaths(t *testing.T) {
 					map[string]any{"op": "replace", "path": tt.path, "value": "x"},
 				},
 			}
-			ops, err := scimdomain.ParseUserPatchOps(body)
+			ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -422,7 +423,7 @@ func TestParseUserPatchOpsProjectsManagerValue(t *testing.T) {
 				map[string]any{"op": "replace", "path": "manager", "value": map[string]any{"value": "scim_manager1"}},
 			},
 		}
-		ops, err := scimdomain.ParseUserPatchOps(body)
+		ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -437,7 +438,7 @@ func TestParseUserPatchOpsProjectsManagerValue(t *testing.T) {
 				map[string]any{"op": "replace", "path": scimdomain.EnterpriseUserSchemaURN + ":manager", "value": "scim_manager1"},
 			},
 		}
-		ops, err := scimdomain.ParseUserPatchOps(body)
+		ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -452,7 +453,7 @@ func TestParseUserPatchOpsProjectsManagerValue(t *testing.T) {
 				map[string]any{"op": "remove", "path": "manager"},
 			},
 		}
-		ops, err := scimdomain.ParseUserPatchOps(body)
+		ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -467,7 +468,7 @@ func TestParseUserPatchOpsProjectsManagerValue(t *testing.T) {
 				map[string]any{"op": "replace", "path": "manager", "value": map[string]any{}},
 			},
 		}
-		_, err := scimdomain.ParseUserPatchOps(body)
+		_, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		assertMutationError(t, err, "invalidValue")
 	})
 }
@@ -479,7 +480,7 @@ func TestParseUserPatchOpsRejectsWrongValueType(t *testing.T) {
 			map[string]any{"op": "replace", "path": "active", "value": "yes"},
 		},
 	}
-	_, err := scimdomain.ParseUserPatchOps(body)
+	_, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 	assertMutationError(t, err, "invalidValue")
 }
 
@@ -555,7 +556,7 @@ func TestParseGroupPatchOpsRejectsGroupMemberType(t *testing.T) {
 			"value": []any{map[string]any{"value": "scim_g1", "type": "Group"}},
 		}},
 	}
-	_, err := scimdomain.ParseGroupPatchOps(body)
+	_, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
 	assertMutationError(t, err, "invalidValue")
 }
 
@@ -568,7 +569,7 @@ func TestParseGroupPatchOpsAllowedPath(t *testing.T) {
 			}},
 		},
 	}
-	ops, err := scimdomain.ParseGroupPatchOps(body)
+	ops, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -583,7 +584,7 @@ func TestParseGroupPatchOpsRejectsUnknownPath(t *testing.T) {
 			map[string]any{"op": "replace", "path": "description", "value": "x"},
 		},
 	}
-	_, err := scimdomain.ParseGroupPatchOps(body)
+	_, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
 	assertMutationError(t, err, "invalidPath")
 }
 
@@ -593,7 +594,7 @@ func TestParseGroupPatchOpsRejectsReadOnlyPath(t *testing.T) {
 			map[string]any{"op": "replace", "path": "meta", "value": "x"},
 		},
 	}
-	_, err := scimdomain.ParseGroupPatchOps(body)
+	_, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
 	assertMutationError(t, err, "mutability")
 }
 
@@ -662,7 +663,7 @@ func TestParseUserPatchOpsWithoutPathExpandsTheValue(t *testing.T) {
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			ops, err := scimdomain.ParseUserPatchOps(pathless(test.value))
+			ops, err := scimdomain.ParseUserPatchOps(testResourceID, pathless(test.value))
 			if err != nil || !reflect.DeepEqual(ops, test.want) {
 				t.Fatalf("ops=%+v error=%v, want %+v", ops, err, test.want)
 			}
@@ -687,8 +688,8 @@ func TestParsePatchOpsWithoutPathRefusals(t *testing.T) {
 		{"empty path is not omitted", map[string]any{"op": "replace", "path": "", "value": map[string]any{"displayName": "x"}}, "invalidPath"},
 	} {
 		body := map[string]any{"Operations": []any{test.op}}
-		_, userErr := scimdomain.ParseUserPatchOps(body)
-		_, groupErr := scimdomain.ParseGroupPatchOps(body)
+		_, userErr := scimdomain.ParseUserPatchOps(testResourceID, body)
+		_, groupErr := scimdomain.ParseGroupPatchOps(testResourceID, body)
 		for kind, err := range map[string]error{"User": userErr, "Group": groupErr} {
 			var mutation *scimdomain.MutationError
 			if !errors.As(err, &mutation) || mutation.ScimType != test.wantScimType {
@@ -700,7 +701,7 @@ func TestParsePatchOpsWithoutPathRefusals(t *testing.T) {
 
 func TestParseGroupPatchOpsWithoutPathExpandsTheValue(t *testing.T) {
 	members := []any{map[string]any{"value": "u1"}}
-	ops, err := scimdomain.ParseGroupPatchOps(map[string]any{"Operations": []any{
+	ops, err := scimdomain.ParseGroupPatchOps(testResourceID, map[string]any{"Operations": []any{
 		map[string]any{"op": "add", "value": map[string]any{"members": members, "displayName": "G"}},
 	}})
 	want := []scimdomain.GroupPatchOp{
@@ -710,4 +711,56 @@ func TestParseGroupPatchOpsWithoutPathExpandsTheValue(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(ops, want) {
 		t.Fatalf("ops=%+v error=%v, want %+v", ops, err, want)
 	}
+}
+
+// testResourceID は PATCH の対象の資源の SCIM の id として解析へ渡す値である。
+const testResourceID = "abf4dd94-a4c0-4f67-89c9-76b03340cb9b"
+
+// Okta が Group の名前の変更で送る形。今と同じ id のメンバーは無視し、残りを path 付きの操作へ展開する。
+//
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
+func TestParsePatchOpsWithoutPathDropsTheResourcesOwnID(t *testing.T) {
+	pathless := func(value map[string]any) map[string]any {
+		return map[string]any{"Operations": []any{map[string]any{"op": "replace", "value": value}}}
+	}
+	groupOps, err := scimdomain.ParseGroupPatchOps(testResourceID, pathless(map[string]any{"id": testResourceID, "displayName": "Test SCIMv2"}))
+	wantGroup := []scimdomain.GroupPatchOp{{Op: "replace", Attr: scimdomain.GroupAttrDisplayName, Value: "Test SCIMv2"}}
+	if err != nil || !reflect.DeepEqual(groupOps, wantGroup) {
+		t.Errorf("Group ops=%+v error=%v, want %+v", groupOps, err, wantGroup)
+	}
+	userOps, err := scimdomain.ParseUserPatchOps(testResourceID, pathless(map[string]any{"Id": testResourceID, "active": false}))
+	wantUser := []scimdomain.UserPatchOp{{Op: "replace", Attr: scimdomain.UserAttrActive, Value: false}}
+	if err != nil || !reflect.DeepEqual(userOps, wantUser) {
+		t.Errorf("User ops=%+v error=%v, want %+v", userOps, err, wantUser)
+	}
+
+	onlyOwnID := pathless(map[string]any{"id": testResourceID})
+	if ops, err := scimdomain.ParseUserPatchOps(testResourceID, onlyOwnID); err != nil || len(ops) != 0 {
+		t.Errorf("User own id alone: ops=%+v error=%v, want no operation", ops, err)
+	}
+	if ops, err := scimdomain.ParseGroupPatchOps(testResourceID, onlyOwnID); err != nil || len(ops) != 0 {
+		t.Errorf("Group own id alone: ops=%+v error=%v, want no operation", ops, err)
+	}
+
+	for name, id := range map[string]any{
+		"another id":                  "taken-over",
+		"id differing only in case":   strings.ToUpper(testResourceID),
+		"id with surrounding spaces":  " " + testResourceID,
+		"id that is not a string":     42.0,
+		"id that is null":             nil,
+		"id as a single-element list": []any{testResourceID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := pathless(map[string]any{"id": id, "displayName": "x"})
+			_, userErr := scimdomain.ParseUserPatchOps(testResourceID, body)
+			assertMutationError(t, userErr, "mutability")
+			_, groupErr := scimdomain.ParseGroupPatchOps(testResourceID, body)
+			assertMutationError(t, groupErr, "mutability")
+		})
+	}
+
+	// path に id を名指した操作は、今と同じ値でも拒否する。
+	withPath := map[string]any{"Operations": []any{map[string]any{"op": "replace", "path": "id", "value": testResourceID}}}
+	_, err = scimdomain.ParseGroupPatchOps(testResourceID, withPath)
+	assertMutationError(t, err, "mutability")
 }

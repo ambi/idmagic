@@ -1,9 +1,11 @@
 package handlers_http_test
 
 import (
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -251,5 +253,80 @@ func TestScimPatchWithoutPath_RefusesAndLeavesTheResourceUnchanged(t *testing.T)
 				assertScimResourceUnchanged(t, h, tokenStr, resourcePath, before)
 			})
 		}
+	}
+}
+
+// Okta は Group の名前を変える replace の value に今の id を含めて送る。今と同じ id は変更ではないので、
+// 残りのメンバーだけを適用する。大文字と小文字だけが違う id は別の値として拒否し、資源を変えない。
+//
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
+func TestScimPatchWithoutPath_IgnoresTheResourcesOwnID(t *testing.T) {
+	cases := []struct {
+		name     string
+		idMember string
+		change   bool
+	}{
+		{name: "own id beside a supported attribute", idMember: "id", change: true},
+		{name: "own id under an upper-case member name", idMember: "ID", change: true},
+		{name: "own id alone", idMember: "id", change: false},
+	}
+	// 各資源で、ほかの属性を巻き込まずに一つだけ変わる属性を選ぶ。User の displayName は name.formatted も変える。
+	changes := map[string]map[string]any{"User": {"active": false}, "Group": {"displayName": "Renamed"}}
+	for _, target := range scimPatchTargets() {
+		change := changes[target.name]
+		for _, tc := range cases {
+			t.Run(target.name+" "+tc.name, func(t *testing.T) {
+				h := newScimHarness()
+				tokenStr := issueAllScimToken(t, h.apiTokens)
+				resourcePath := target.create(t, h, tokenStr)
+				_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
+				id, _ := before["id"].(string)
+
+				value := map[string]any{tc.idMember: id}
+				changed := map[string]any{}
+				if tc.change {
+					maps.Copy(value, change)
+					changed = change
+				}
+
+				rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, resourcePath, pathlessPatchOp("replace", value))
+				if rec.Code != http.StatusOK {
+					t.Fatalf("expected 200, got %d body=%v", rec.Code, body)
+				}
+				_, after := doScimGet(t, h.echo, tokenStr, resourcePath)
+				for attr, value := range before {
+					want, isChanged := changed[attr]
+					if attr == "meta" {
+						continue
+					}
+					if !isChanged {
+						want = value
+					}
+					if !reflect.DeepEqual(after[attr], want) {
+						t.Errorf("%s = %v, want %v", attr, after[attr], want)
+					}
+				}
+			})
+		}
+		t.Run(target.name+" id differing only in case", func(t *testing.T) {
+			h := newScimHarness()
+			tokenStr := issueAllScimToken(t, h.apiTokens)
+			resourcePath := target.create(t, h, tokenStr)
+			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
+			id, _ := before["id"].(string)
+			other := strings.ToUpper(id)
+			if other == id {
+				t.Fatalf("setup: id %q has no letter to change the case of", id)
+			}
+
+			value := map[string]any{"id": other}
+			maps.Copy(value, change)
+
+			rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, resourcePath, pathlessPatchOp("replace", value))
+			if rec.Code != http.StatusBadRequest || body["scimType"] != "mutability" {
+				t.Fatalf("expected 400 mutability, got %d body=%v", rec.Code, body)
+			}
+			assertScimResourceUnchanged(t, h, tokenStr, resourcePath, before)
+		})
 	}
 }

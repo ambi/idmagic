@@ -304,7 +304,7 @@ type UserPatchOp struct {
 // attribute allowlist. Unknown paths are invalidPath, readOnly attribute
 // paths (id/meta/schemas) are mutability, and unknown ops or
 // type-incompatible values are invalidValue (RFC 7644 §3.12 Table 9).
-func ParseUserPatchOps(body map[string]any) ([]UserPatchOp, error) {
+func ParseUserPatchOps(resourceID string, body map[string]any) ([]UserPatchOp, error) {
 	rawOps, _ := body["Operations"].([]any)
 	if len(rawOps) == 0 {
 		return nil, newMutationError("invalidValue", "Operations must be a non-empty array")
@@ -322,7 +322,7 @@ func ParseUserPatchOps(body map[string]any) ([]UserPatchOp, error) {
 			return nil, newMutationError("invalidValue", "unsupported PATCH op %q", opMap["op"])
 		}
 
-		targets, err := patchTargets(op, opMap)
+		targets, err := patchTargets(op, opMap, resourceID)
 		if err != nil {
 			return nil, err
 		}
@@ -476,7 +476,7 @@ type GroupPatchOp struct {
 
 // ParseGroupPatchOps validates a PATCH body's Operations against the Group
 // attribute allowlist, mirroring ParseUserPatchOps.
-func ParseGroupPatchOps(body map[string]any) ([]GroupPatchOp, error) {
+func ParseGroupPatchOps(resourceID string, body map[string]any) ([]GroupPatchOp, error) {
 	rawOps, _ := body["Operations"].([]any)
 	if len(rawOps) == 0 {
 		return nil, newMutationError("invalidValue", "Operations must be a non-empty array")
@@ -494,7 +494,7 @@ func ParseGroupPatchOps(body map[string]any) ([]GroupPatchOp, error) {
 			return nil, newMutationError("invalidValue", "unsupported PATCH op %q", opMap["op"])
 		}
 
-		targets, err := patchTargets(op, opMap)
+		targets, err := patchTargets(op, opMap, resourceID)
 		if err != nil {
 			return nil, err
 		}
@@ -520,7 +520,10 @@ type patchTarget struct {
 // name were the path (RFC 7644 §3.5.2.1, §3.5.2.3); the members of the
 // Enterprise extension object become URN-qualified paths. A remove needs a
 // path (RFC 7644 §3.5.2.2). Only an absent or null path counts as omitted.
-func patchTargets(op string, opMap map[string]any) ([]patchTarget, error) {
+// An id member equal to resourceID, the id of the resource the PATCH
+// targets, changes nothing and is dropped (Okta sends it when renaming a
+// Group); any other id stays a write to a readOnly attribute.
+func patchTargets(op string, opMap map[string]any, resourceID string) ([]patchTarget, error) {
 	if rawPath := opMap["path"]; rawPath != nil {
 		path, _ := rawPath.(string)
 		return []patchTarget{{path: path, value: opMap["value"]}}, nil
@@ -534,7 +537,12 @@ func patchTargets(op string, opMap map[string]any) ([]patchTarget, error) {
 	}
 
 	targets := make([]patchTarget, 0, len(value))
+	namesOwnID := false
 	for name, member := range value {
+		if strings.EqualFold(name, "id") && member == any(resourceID) {
+			namesOwnID = true
+			continue
+		}
 		if !strings.EqualFold(name, EnterpriseUserSchemaURN) {
 			targets = append(targets, patchTarget{path: name, value: member})
 			continue
@@ -547,7 +555,7 @@ func patchTargets(op string, opMap map[string]any) ([]patchTarget, error) {
 			targets = append(targets, patchTarget{path: name + ":" + subName, value: subValue})
 		}
 	}
-	if len(targets) == 0 {
+	if len(targets) == 0 && !namesOwnID {
 		return nil, newMutationError("invalidValue", "value of an operation without a path must name at least one attribute")
 	}
 	sortPathlessTargets(targets, value)

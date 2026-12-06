@@ -59,6 +59,8 @@ func FuzzParseUserPatchOps(f *testing.F) {
 	f.Add(`{"Operations":[]}`)
 	f.Add(`{"Operations":[{"op":"remove","path":"emails"}]}`)
 	f.Add(`{"Operations":[{"op":"Replace","value":{"active":false,"id":"x"}}]}`)
+	f.Add(`{"Operations":[{"op":"Replace","value":{"active":false,"id":"` + testResourceID + `"}}]}`)
+	f.Add(`{"Operations":[{"op":"replace","value":{"ID":"` + testResourceID + `"}}]}`)
 	f.Add(`{"Operations":[{"op":"add","value":{"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"d"}}}]}`)
 
 	f.Fuzz(func(t *testing.T, raw string) {
@@ -66,15 +68,15 @@ func FuzzParseUserPatchOps(f *testing.F) {
 		if !ok {
 			return
 		}
-		ops, err := scimdomain.ParseUserPatchOps(body)
+		ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
 		if err != nil {
 			if ops != nil {
 				t.Fatalf("ParseUserPatchOps returned %d operations together with an error", len(ops))
 			}
 			return
 		}
-		if len(ops) == 0 {
-			t.Fatalf("ParseUserPatchOps accepted an empty operation list from %q", raw)
+		if operations, _ := body["Operations"].([]any); len(operations) == 0 {
+			t.Fatalf("ParseUserPatchOps accepted an empty Operations array from %q", raw)
 		}
 		for _, op := range ops {
 			if !slices.Contains([]string{"add", "replace", "remove"}, op.Op) {
@@ -100,15 +102,15 @@ func FuzzParseGroupPatchOps(f *testing.F) {
 		if !ok {
 			return
 		}
-		ops, err := scimdomain.ParseGroupPatchOps(body)
+		ops, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
 		if err != nil {
 			if ops != nil {
 				t.Fatalf("ParseGroupPatchOps returned %d operations together with an error", len(ops))
 			}
 			return
 		}
-		if len(ops) == 0 {
-			t.Fatalf("ParseGroupPatchOps accepted an empty operation list from %q", raw)
+		if operations, _ := body["Operations"].([]any); len(operations) == 0 {
+			t.Fatalf("ParseGroupPatchOps accepted an empty Operations array from %q", raw)
 		}
 		for _, op := range ops {
 			if !slices.Contains([]string{"add", "replace", "remove"}, op.Op) {

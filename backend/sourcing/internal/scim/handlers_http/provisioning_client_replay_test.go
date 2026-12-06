@@ -289,7 +289,6 @@ func TestEntraProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 
 // oktaNotReplayed は、Okta の記録のうち再生しない往復と、その理由である。
 var oktaNotReplayed = map[string]string{
-	"rename-group-patch":      "path を省いた replace の value に今と同じ値の id を含めた要求を受け付けるのは wi-41091 が扱う",
 	"update-membership-patch": "path の members[value eq \"...\"] は wi-248 が対応する",
 }
 
@@ -300,6 +299,7 @@ var oktaNotReplayed = map[string]string{
 //
 //spec:covers RFC7644-RESOURCE-OPERATIONS: Okta が送る形の User の作成と置換、Group の作成、置換、削除が、作成した資源を返し、読み直した資源に反映されること,
 //spec:covers RFC7644-PATCH: path を省いた replace の active と、members の replace を、読み直した資源に反映すること,
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた replace の value に今の id と displayName を並べた要求で、displayName だけを変えること,
 //spec:covers RFC7644-FILTERING: startIndex と count を伴う userName と displayName の eq の照会が、一致を ListResponse で返し、一致がなければ totalResults 0 を返すこと,
 //spec:covers RFC7644-ERROR-RESPONSE: 同じ userName の作成に、scimType が uniqueness の 409 を返すこと
 func TestOktaProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
@@ -395,6 +395,13 @@ func TestOktaProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	expectStatus(t, "rename-group-put", w, http.StatusOK)
 	if _, got := r.read("/scim/v2/Groups/" + gid); got["displayName"] != "Tour Guides" || !sameMembers(memberValues(got), babsID, otherID) {
 		t.Fatalf("rename-group-put: %v after the PUT, want displayName Tour Guides with the two sent members", got)
+	}
+
+	// Okta は path を省いた replace の value に、今の id を displayName と並べて送る。
+	w, _ = r.send("rename-group-patch", groupIDs)
+	expectStatus(t, "rename-group-patch", w, http.StatusOK, http.StatusNoContent)
+	if _, got := r.read("/scim/v2/Groups/" + gid); got["id"] != gid || got["displayName"] != "Test SCIMv2" || !sameMembers(memberValues(got), babsID, otherID) {
+		t.Fatalf("rename-group-patch: %v after the PATCH, want displayName Test SCIMv2 with the id and members unchanged", got)
 	}
 
 	w, _ = r.send("update-membership-put", groupIDs)
