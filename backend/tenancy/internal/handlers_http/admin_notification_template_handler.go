@@ -2,9 +2,9 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
@@ -81,30 +81,30 @@ func (d Deps) notificationTemplateDeps() tenancyusecases.NotificationTemplateDep
 	}
 }
 
-func (d Deps) writeNotificationTemplateError(c *echo.Context, err error) error {
+// notificationTemplateRejected は、テンプレートの鍵、内容、テスト送信の宛先の誤りを 400 の本文にする。
+func notificationTemplateRejected(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, tenancyusecases.ErrUnknownNotificationTemplate):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-			"The notification template key or locale does not exist.")
+		return contract.Problem("invalid_request", "The notification template key or locale does not exist."), true
 	case errors.Is(err, tenancyusecases.ErrInvalidNotificationTemplate):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_notification_template",
-			"The template must set a subject, a text body, and an HTML body, and may only use the listed placeholders.")
+		return contract.Problem("invalid_notification_template",
+			"The template must set a subject, a text body, and an HTML body, and may only use the listed placeholders."), true
 	case errors.Is(err, tenancyusecases.ErrTestNotificationRecipient):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-			"A test message is only sent to your own verified email address, and your account has none.")
-	default:
-		return err
+		return contract.Problem("invalid_request",
+			"A test message is only sent to your own verified email address, and your account has none."), true
 	}
+	return contract.Body{}, false
 }
 
 func (d Deps) handleListNotificationTemplates(c *echo.Context) error {
+	r := contract.ListNotificationTemplates{}
 	actor, err := d.requireTenantAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	summaries, err := tenancyusecases.ListNotificationTemplates(c.Request().Context(), d.notificationTemplateDeps(), actor.TenantID)
 	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+		return err
 	}
 	response := notificationTemplateListResponse{
 		Templates:        make([]notificationTemplateSummaryResponse, 0, len(summaries)),
@@ -116,23 +116,28 @@ func (d Deps) handleListNotificationTemplates(c *echo.Context) error {
 			Customized: summary.Customized, Subject: summary.Subject, UpdatedAt: summary.UpdatedAt,
 		})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, response)
+	return r.Status200(c, contract.JSON(response))
 }
 
 func (d Deps) handleGetNotificationTemplate(c *echo.Context) error {
+	r := contract.GetNotificationTemplate{}
 	actor, err := d.requireTenantAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	detail, err := tenancyusecases.GetNotificationTemplate(c.Request().Context(), d.notificationTemplateDeps(),
 		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"))
-	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+	if body, ok := notificationTemplateRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.ETagJSON(c, http.StatusOK, toNotificationTemplateDetailResponse(detail))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.ETagJSON(toNotificationTemplateDetailResponse(detail)))
 }
 
 func (d Deps) handleUpdateNotificationTemplate(c *echo.Context) error {
+	r := contract.UpdateNotificationTemplate{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -142,7 +147,7 @@ func (d Deps) handleUpdateNotificationTemplate(c *echo.Context) error {
 	}
 	var input notificationTemplateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	key, locale := notificationTemplateKeyParam(c), c.Param("locale")
 	now := time.Now().UTC()
@@ -156,8 +161,11 @@ func (d Deps) handleUpdateNotificationTemplate(c *echo.Context) error {
 	}
 	detail, err := tenancyusecases.UpdateNotificationTemplate(c.Request().Context(), d.notificationTemplateDeps(),
 		actor.TenantID, key, locale, update, now)
+	if body, ok := notificationTemplateRejected(err); ok {
+		return r.Status400(c, body)
+	}
 	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.NotificationTemplateUpdated{
@@ -165,10 +173,11 @@ func (d Deps) handleUpdateNotificationTemplate(c *echo.Context) error {
 			TemplateKey: string(key), Locale: locale,
 		})
 	}
-	return support.ETagJSON(c, http.StatusOK, toNotificationTemplateDetailResponse(detail))
+	return r.Status200(c, contract.ETagJSON(toNotificationTemplateDetailResponse(detail)))
 }
 
 func (d Deps) handleResetNotificationTemplate(c *echo.Context) error {
+	r := contract.ResetNotificationTemplate{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -185,8 +194,11 @@ func (d Deps) handleResetNotificationTemplate(c *echo.Context) error {
 		actor.TenantID, key, locale, func(current *tenancyusecases.NotificationTemplateDetail) error {
 			return condition.Check(toNotificationTemplateDetailResponse(current))
 		})
+	if body, ok := notificationTemplateRejected(err); ok {
+		return r.Status400(c, body)
+	}
 	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.NotificationTemplateReset{
@@ -194,10 +206,11 @@ func (d Deps) handleResetNotificationTemplate(c *echo.Context) error {
 			TemplateKey: string(key), Locale: locale,
 		})
 	}
-	return support.ETagJSON(c, http.StatusOK, toNotificationTemplateDetailResponse(detail))
+	return r.Status200(c, contract.ETagJSON(toNotificationTemplateDetailResponse(detail)))
 }
 
 func (d Deps) handlePreviewNotificationTemplate(c *echo.Context) error {
+	r := contract.PreviewNotificationTemplate{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -207,23 +220,28 @@ func (d Deps) handlePreviewNotificationTemplate(c *echo.Context) error {
 	}
 	var input notificationTemplateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	preview, err := tenancyusecases.PreviewNotificationTemplate(c.Request().Context(), d.notificationTemplateDeps(),
 		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), input.toInput())
-	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+	if body, ok := notificationTemplateRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, notificationTemplatePreviewResponse{
+	if err != nil {
+		return err
+	}
+	body := notificationTemplatePreviewResponse{
 		Subject: preview.Subject, BodyText: preview.BodyText, BodyHTML: preview.BodyHTML,
 		FromDisplayName: preview.FromDisplayName,
-	})
+	}
+	return r.Status200(c, contract.JSON(body))
 }
 
 // handleSendTestNotification は宛先をリクエストから一切読まない。操作者本人の検証済み
 // アドレスに固定することで、管理者権限が任意宛先メール送信の踏み台になる経路を構造的に
 // 作らない。
 func (d Deps) handleSendTestNotification(c *echo.Context) error {
+	r := contract.SendTestNotification{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -243,12 +261,14 @@ func (d Deps) handleSendTestNotification(c *echo.Context) error {
 	recipient := tenancyusecases.TestNotificationActor{DisplayName: operator.DisplayName, Email: operator.Email}
 	result, err := tenancyusecases.SendTestNotification(c.Request().Context(), d.notificationTemplateDeps(),
 		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), recipient)
-	if err != nil {
-		return d.writeNotificationTemplateError(c, err)
+	if body, ok := notificationTemplateRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, notificationTemplateTestSendResponse{
-		Delivered: result.Delivered, To: result.To,
-	})
+	if err != nil {
+		return err
+	}
+	body := notificationTemplateTestSendResponse{Delivered: result.Delivered, To: result.To}
+	return r.Status200(c, contract.JSON(body))
 }
 
 func notificationTemplateKeyParam(c *echo.Context) notificationports.TemplateKey {

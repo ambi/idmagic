@@ -2,11 +2,11 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	igdomain "github.com/ambi/idmagic/backend/idgovernance/internal/domain"
 	igusecases "github.com/ambi/idmagic/backend/idgovernance/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/labstack/echo/v5"
@@ -16,20 +16,34 @@ func (d Deps) accessReviewDeps() igusecases.AccessReviewDeps {
 	return igusecases.AccessReviewDeps{Plans: d.AccessReviewPlans, Reviews: d.AccessReviews, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, AgentRepo: d.AgentRepo, ApplicationRepo: d.ApplicationRepo, AssignmentRepo: d.AssignmentRepo, Emit: d.Emit}
 }
 
-func writeAccessReviewError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, igdomain.ErrAccessReviewInvalid):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The access review input or reference is invalid.")
-	case errors.Is(err, igdomain.ErrAccessReviewConflict):
-		return support.WriteProblem(c, http.StatusConflict, "access_review_conflict", "The access review has expired, a decision is final, or the plan revision changed.")
-	case errors.Is(err, igdomain.ErrAccessReviewDenied):
-		return support.WriteProblem(c, http.StatusForbidden, "access_denied", "This review item is assigned to another user.")
-	default:
-		return err
+var problemInvalidReviewBody = contract.Problem("invalid_request", "A valid JSON body is required.")
+
+// reviewInvalid は、レビューの入力か参照が誤っていれば、その本文を返す。
+func reviewInvalid(err error) (contract.Body, bool) {
+	if errors.Is(err, igdomain.ErrAccessReviewInvalid) {
+		return contract.Problem("invalid_request", "The access review input or reference is invalid."), true
 	}
+	return contract.Body{}, false
+}
+
+// reviewConflict は、レビューの期限切れ、決定済み、計画の版の変化で操作できなければ、その本文を返す。
+func reviewConflict(err error) (contract.Body, bool) {
+	if errors.Is(err, igdomain.ErrAccessReviewConflict) {
+		return contract.Problem("access_review_conflict", "The access review has expired, a decision is final, or the plan revision changed."), true
+	}
+	return contract.Body{}, false
+}
+
+// reviewDenied は、レビューの項目がほかの利用者に割り当てられていれば、その本文を返す。
+func reviewDenied(err error) (contract.Body, bool) {
+	if errors.Is(err, igdomain.ErrAccessReviewDenied) {
+		return contract.Problem("access_denied", "This review item is assigned to another user."), true
+	}
+	return contract.Body{}, false
 }
 
 func (d Deps) handleListAccessReviewPlans(c *echo.Context) error {
+	r := contract.ListAccessReviewPlans{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -37,10 +51,11 @@ func (d Deps) handleListAccessReviewPlans(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"plans": toAccessReviewPlanResponses(plans)})
+	return r.Status200(c, contract.JSON(map[string]any{"plans": toAccessReviewPlanResponses(plans)}))
 }
 
 func (d Deps) handleCreateAccessReviewPlan(c *echo.Context) error {
+	r := contract.CreateAccessReviewPlan{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -50,16 +65,20 @@ func (d Deps) handleCreateAccessReviewPlan(c *echo.Context) error {
 	}
 	var input igdomain.AccessReviewPlanInput
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "A valid JSON body is required.")
+		return r.Status400(c, problemInvalidReviewBody)
 	}
 	p, err := igusecases.CreateAccessReviewPlan(c.Request().Context(), d.accessReviewDeps(), tenantports.TenantID(c.Request().Context()), actor.ID, input, time.Now().UTC())
-	if err != nil {
-		return writeAccessReviewError(c, err)
+	if body, ok := reviewInvalid(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toAccessReviewPlanResponse(p))
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toAccessReviewPlanResponse(p)))
 }
 
 func (d Deps) handleUpdateAccessReviewPlan(c *echo.Context) error {
+	r := contract.UpdateAccessReviewPlan{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -72,16 +91,23 @@ func (d Deps) handleUpdateAccessReviewPlan(c *echo.Context) error {
 		ExpectedRevision int64 `json:"expected_revision"`
 	}
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "A valid JSON body is required.")
+		return r.Status400(c, problemInvalidReviewBody)
 	}
 	p, err := igusecases.UpdateAccessReviewPlan(c.Request().Context(), d.accessReviewDeps(), tenantports.TenantID(c.Request().Context()), actor.ID, c.Param("plan_id"), input.ExpectedRevision, input.AccessReviewPlanInput, time.Now().UTC())
-	if err != nil {
-		return writeAccessReviewError(c, err)
+	if body, ok := reviewInvalid(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAccessReviewPlanResponse(p))
+	if body, ok := reviewConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAccessReviewPlanResponse(p)))
 }
 
 func (d Deps) handleListAccessReviews(c *echo.Context) error {
+	r := contract.ListAccessReviews{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -92,16 +118,17 @@ func (d Deps) handleListAccessReviews(c *echo.Context) error {
 		return err
 	}
 	if p == nil {
-		return writeAccessReviewError(c, igdomain.ErrAccessReviewInvalid)
+		return r.Status400(c, contract.Problem("invalid_request", "The access review input or reference is invalid."))
 	}
 	reviews, err := d.AccessReviews.ListByPlan(ctx, tenant, p.ID)
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": toAccessReviewResponses(reviews)})
+	return r.Status200(c, contract.JSON(map[string]any{"reviews": toAccessReviewResponses(reviews)}))
 }
 
 func (d Deps) handleListMyAccessReviews(c *echo.Context) error {
+	r := contract.ListMyAccessReviews{}
 	actor, err := d.Authenticate(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -110,10 +137,11 @@ func (d Deps) handleListMyAccessReviews(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"reviews": toAccessReviewResponses(reviews)})
+	return r.Status200(c, contract.JSON(map[string]any{"reviews": toAccessReviewResponses(reviews)}))
 }
 
 func (d Deps) handleDecideAccessReview(c *echo.Context) error {
+	r := contract.DecideAccessReview{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -125,11 +153,20 @@ func (d Deps) handleDecideAccessReview(c *echo.Context) error {
 		Decision string `json:"decision"`
 	}
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "A valid JSON body is required.")
+		return r.Status400(c, problemInvalidReviewBody)
 	}
-	r, err := igusecases.DecideAccessReview(c.Request().Context(), d.accessReviewDeps(), tenantports.TenantID(c.Request().Context()), c.Param("review_id"), c.Param("item_id"), actor.Subject(), input.Decision, time.Now().UTC())
+	review, err := igusecases.DecideAccessReview(c.Request().Context(), d.accessReviewDeps(), tenantports.TenantID(c.Request().Context()), c.Param("review_id"), c.Param("item_id"), actor.Subject(), input.Decision, time.Now().UTC())
+	if body, ok := reviewInvalid(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := reviewDenied(err); ok {
+		return r.Status403(c, body)
+	}
+	if body, ok := reviewConflict(err); ok {
+		return r.Status409(c, body)
+	}
 	if err != nil {
-		return writeAccessReviewError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAccessReviewResponse(r))
+	return r.Status200(c, contract.JSON(toAccessReviewResponse(review)))
 }

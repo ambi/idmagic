@@ -5,12 +5,12 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	securitynotificationdomain "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/domain"
 	securitynotificationusecases "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -31,9 +31,10 @@ type updateNotificationPreferencesRequest struct {
 }
 
 func HandleGetNotificationPreferences(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.GetMyNotificationPreferences{}
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	preferences, err := securitynotificationusecases.GetPreferences(
 		c.Request().Context(), d.NotificationPreferenceDeps(), sub,
@@ -41,21 +42,22 @@ func HandleGetNotificationPreferences(d httpdeps.Deps, c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toResponse(preferences))
+	return r.Status200(c, contract.JSON(toResponse(preferences)))
 }
 
 func HandleUpdateNotificationPreferences(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.UpdateMyNotificationPreferences{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	// 通知を止めることは、乗っ取りに気づく手立てを外すことでもある。
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	var input updateNotificationPreferencesRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	disabled := make([]securitynotificationdomain.Category, 0, len(input.DisabledCategories))
 	for _, value := range input.DisabledCategories {
@@ -64,10 +66,17 @@ func HandleUpdateNotificationPreferences(d httpdeps.Deps, c *echo.Context) error
 	preferences, err := securitynotificationusecases.UpdatePreferences(
 		c.Request().Context(), d.NotificationPreferenceDeps(), sub, disabled, time.Now().UTC(),
 	)
-	if err != nil {
-		return writeNotificationPreferenceError(c, err)
+	switch {
+	case errors.Is(err, securitynotificationdomain.ErrMandatoryCategory):
+		return r.Status400(c, contract.Problem("mandatory_notification_category",
+			"This security notification cannot be turned off."))
+	case errors.Is(err, securitynotificationdomain.ErrUnknownCategory):
+		return r.Status400(c, contract.Problem("invalid_request",
+			"The request names a notification category that does not exist."))
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toResponse(preferences))
+	return r.Status200(c, contract.JSON(toResponse(preferences)))
 }
 
 func toResponse(preferences []securitynotificationusecases.CategoryPreference) notificationPreferencesResponse {
@@ -80,17 +89,4 @@ func toResponse(preferences []securitynotificationusecases.CategoryPreference) n
 		})
 	}
 	return notificationPreferencesResponse{Categories: categories}
-}
-
-func writeNotificationPreferenceError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, securitynotificationdomain.ErrMandatoryCategory):
-		return support.WriteProblem(c, http.StatusBadRequest, "mandatory_notification_category",
-			"This security notification cannot be turned off.")
-	case errors.Is(err, securitynotificationdomain.ErrUnknownCategory):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-			"The request names a notification category that does not exist.")
-	default:
-		return httpdeps.WriteAccountError(c, err)
-	}
 }

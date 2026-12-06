@@ -216,21 +216,31 @@ type StepUpChallenge struct {
 // RFC 9470 の 401 と `insufficient_user_authentication` を、条件の `acr_values` と `max_age` とともに返す。
 // ログインセッションの Cookie の要求には 403 の `step_up_required` を返す。
 func WriteStepUpChallenge(c *echo.Context, required StepUpChallenge) error {
-	if token, _ := authorizationToken(c); token != "" {
-		challenge := `Bearer error="insufficient_user_authentication"`
-		if required.ACRValues != "" {
-			challenge += ", acr_values=" + strconv.Quote(required.ACRValues)
-		}
-		if required.MaxAgeSeconds > 0 {
-			challenge += `, max_age="` + strconv.Itoa(required.MaxAgeSeconds) + `"`
-		}
-		if metadataURL := protectedResourceMetadataURL(c); metadataURL != "" {
-			challenge += ", resource_metadata=" + strconv.Quote(metadataURL)
-		}
-		c.Response().Header().Set("WWW-Authenticate", challenge)
+	if SetStepUpChallenge(c, required) {
 		return WriteProblem(c, http.StatusUnauthorized, "insufficient_user_authentication", "A more recent authentication is required.")
 	}
 	return WriteProblem(c, http.StatusForbidden, "step_up_required", "This operation requires reauthentication.")
+}
+
+// SetStepUpChallenge は、Authorization の資格情報を持つ要求に RFC 9470 の `WWW-Authenticate` を付け、
+// true を返す。ログインセッションの Cookie の要求には何も付けず、false を返す。
+// 状態コードを選ぶ呼び出し側は、true なら 401、false なら 403 を書く。
+func SetStepUpChallenge(c *echo.Context, required StepUpChallenge) bool {
+	if token, _ := authorizationToken(c); token == "" {
+		return false
+	}
+	challenge := `Bearer error="insufficient_user_authentication"`
+	if required.ACRValues != "" {
+		challenge += ", acr_values=" + strconv.Quote(required.ACRValues)
+	}
+	if required.MaxAgeSeconds > 0 {
+		challenge += `, max_age="` + strconv.Itoa(required.MaxAgeSeconds) + `"`
+	}
+	if metadataURL := protectedResourceMetadataURL(c); metadataURL != "" {
+		challenge += ", resource_metadata=" + strconv.Quote(metadataURL)
+	}
+	c.Response().Header().Set("WWW-Authenticate", challenge)
+	return true
 }
 
 func protectedResourceMetadataURL(c *echo.Context) string {
@@ -244,6 +254,8 @@ func protectedResourceMetadataURL(c *echo.Context) string {
 
 // WriteAccessTokenError maps RFC 6750 bearer-token failures to their resource
 // server response. It returns handled=false for non-token errors.
+//
+//status:follow
 func WriteAccessTokenError(c *echo.Context, err error) (handled bool, result error) {
 	if _, ok := errors.AsType[*InvalidTokenError](err); ok {
 		SetBearerChallenge(c, "invalid_token", "")
@@ -579,6 +591,8 @@ func (a *Authenticator) requireControlPlane(c *echo.Context, level ControlPlaneA
 // ならない。この関数を包んで拒否を判定するヘルパーがあり、そこへ nil を返すと
 // `if err != nil { return err }` が素通りし、403 を書いた後も操作が実行される。
 // 写像できないエラーはそのまま返し、呼び出し元とエラーハンドラーに委ねる。
+//
+//status:follow
 func (a *Authenticator) WriteAdminAccessError(c *echo.Context, err error) error {
 	if handled, result := WriteAccessTokenError(c, err); handled {
 		return refused(result)
@@ -596,6 +610,8 @@ func (a *Authenticator) WriteAdminAccessError(c *echo.Context, err error) error 
 // 認証の保証の不足をステップアップの要求へ写す (REQ-SYSTEM-033)。RequireControlPlaneUser と
 // RequireControlPlaneChange の失敗だけをこの関数で書く。共有の WriteAdminAccessError に
 // 含めると、制御面でない操作も step_up_required を書けることになり、契約と食い違う。
+//
+//status:follow
 func (a *Authenticator) WriteControlPlaneAccessError(c *echo.Context, err error) error {
 	if assurance, ok := errors.AsType[*ControlPlaneAssuranceError](err); ok {
 		challenge := StepUpChallenge{ACRValues: controlPlaneACR}

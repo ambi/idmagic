@@ -2,13 +2,12 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
 	datakeysdomain "github.com/ambi/idmagic/backend/datakeys/internal/domain"
 	datakeysusecases "github.com/ambi/idmagic/backend/datakeys/internal/usecases"
-	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	"github.com/labstack/echo/v5"
 )
 
@@ -20,6 +19,7 @@ type RotateTenantDataKeyResponse struct {
 }
 
 func (d Deps) handleRotateTenantDataKey(c *echo.Context) error {
+	r := contract.RotateTenantDataKey{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -33,18 +33,25 @@ func (d Deps) handleRotateTenantDataKey(c *echo.Context) error {
 		return err
 	}
 	if tenant == nil {
-		return writeTenantNotFound(c)
+		return r.Status404(c, problemTenantNotFound)
 	}
 	next, err := datakeysusecases.RotateTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, time.Now().UTC())
-	if err != nil {
-		return writeLifecycleError(c, err)
+	if body, ok := dataKeyRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, RotateTenantDataKeyResponse{
+	if body, ok := dataKeyMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(RotateTenantDataKeyResponse{
 		TenantID: tenant.ID, ActiveVersion: next.Version, PreviousVersion: next.Version - 1,
-	})
+	}))
 }
 
 func (d Deps) handleDisableTenantDataKey(c *echo.Context) error {
+	r := contract.DisableTenantDataKey{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -54,7 +61,7 @@ func (d Deps) handleDisableTenantDataKey(c *echo.Context) error {
 	}
 	version, err := strconv.Atoi(c.Param("version"))
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The version must be an integer.")
+		return r.Status400(c, contract.Problem("invalid_request", "The version must be an integer."))
 	}
 	ctx := c.Request().Context()
 	tenant, err := d.TenantRepo.FindByID(ctx, c.Param("target_tenant_id"))
@@ -62,12 +69,19 @@ func (d Deps) handleDisableTenantDataKey(c *echo.Context) error {
 		return err
 	}
 	if tenant == nil {
-		return writeTenantNotFound(c)
+		return r.Status404(c, problemTenantNotFound)
 	}
-	if err := datakeysusecases.DisableTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, version, time.Now().UTC()); err != nil {
-		return writeLifecycleError(c, err)
+	err = datakeysusecases.DisableTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, version, time.Now().UTC())
+	if body, ok := dataKeyRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := dataKeyMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func (d Deps) lifecycleDeps(actorUserID string) datakeysusecases.Deps {
@@ -77,21 +91,26 @@ func (d Deps) lifecycleDeps(actorUserID string) datakeysusecases.Deps {
 	}
 }
 
-func writeTenantNotFound(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusNotFound, "tenant_not_found", "The tenant does not exist.")
-}
+var problemTenantNotFound = contract.Problem("tenant_not_found", "The tenant does not exist.")
 
-// writeLifecycleError は状態による拒否だけを応答へ写す。プロバイダーの失敗などの
-// DataKeyUnavailableError は汎用の 500 にする。
-func writeLifecycleError(c *echo.Context, err error) error {
+// 鍵の状態による拒否だけを分類する。プロバイダーの失敗などの DataKeyUnavailableError は
+// 分類せず、共通のエラーハンドラーが汎用の 500 にする。
+
+// dataKeyRejected は、有効な鍵がないか、退役中でない版を無効にしようとしていれば、その本文を返す。
+func dataKeyRejected(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, datakeysdomain.ErrNoActiveDataKey):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The tenant has no data encryption key.")
+		return contract.Problem("invalid_request", "The tenant has no data encryption key."), true
 	case errors.Is(err, datakeysdomain.ErrDataKeyIsActive), errors.Is(err, datakeysdomain.ErrDataKeyNotDisableable):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Only a retiring version can be disabled.")
-	case errors.Is(err, datakeysdomain.ErrDataKeyNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "data_key_version_not_found", "The data encryption key version does not exist.")
-	default:
-		return err
+		return contract.Problem("invalid_request", "Only a retiring version can be disabled."), true
 	}
+	return contract.Body{}, false
+}
+
+// dataKeyMissing は、指定した鍵の版がなければ、その本文を返す。
+func dataKeyMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, datakeysdomain.ErrDataKeyNotFound) {
+		return contract.Problem("data_key_version_not_found", "The data encryption key version does not exist."), true
+	}
+	return contract.Body{}, false
 }

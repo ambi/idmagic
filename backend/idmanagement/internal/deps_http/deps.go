@@ -16,6 +16,7 @@ import (
 	idmports "github.com/ambi/idmagic/backend/idmanagement/internal/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -25,7 +26,9 @@ import (
 // AccountIdentity は、認証の所有者が提供する本人の再認証と、認証エラーの表示である。
 type AccountIdentity interface {
 	RequireStepUpSub(c *echo.Context) (string, error)
-	WriteAuthenticationError(c *echo.Context, err error) (bool, error)
+	// RefuseStepUpSub は、RequireStepUpSub が返した未認証と再認証の不足を、操作が宣言した拒否で書く。
+	// ほかのエラーはそのまま返す。
+	RefuseStepUpSub(c *echo.Context, err error, r contract.Refusals) error
 }
 
 // Deps は identity management HTTP ハンドラが必要とする依存。

@@ -7,6 +7,7 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	tenancyusecases "github.com/ambi/idmagic/backend/tenancy/internal/usecases"
@@ -103,13 +104,14 @@ func (d Deps) handleUpdateAdminSettings(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateAdminSettings{}
 	actor, err := d.requireTenantAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input adminSettingsUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	condition, err := support.ReadIfMatch(c)
 	if err != nil {
@@ -146,8 +148,14 @@ func (d Deps) handleUpdateAdminSettings(c *echo.Context) error {
 		d.tenantPolicyFloor(),
 		now,
 	)
+	if invalid, ok := invalidTenantRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
+	if weaker, ok := d.policyOverrideWeaker(err); ok {
+		return r.Status422(c, weaker)
+	}
 	if err != nil {
-		return d.writeTenantError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantUpdated{
@@ -155,7 +163,7 @@ func (d Deps) handleUpdateAdminSettings(c *echo.Context) error {
 			ChangedFields: adminSettingsChangedFields(input),
 		})
 	}
-	return support.ETagJSON(c, http.StatusOK, view(tenant))
+	return r.Status200(c, contract.ETagJSON(view(tenant)))
 }
 
 func (d Deps) toAdminSettingsResponse(t *tenancydomain.Tenant) AdminSettingsResponse {

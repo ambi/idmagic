@@ -4,11 +4,11 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -47,11 +47,22 @@ func (d Deps) agentInTenant(ctx context.Context, tenantID, agentID string) (bool
 	return agent != nil, err
 }
 
-func writeAgentNotFound(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusNotFound, "agent_not_found", "The agent does not exist.")
+var problemAgentNotFound = contract.Problem("agent_not_found", "The agent does not exist.")
+
+// guardrailSaveResponses は、ガードレールを保存する操作の型が満たす。
+type guardrailSaveResponses interface {
+	Status200(c *echo.Context, body contract.Body) error
+	Status400(c *echo.Context, body contract.Body) error
+	Status409(c *echo.Context, body contract.Body) error
+}
+
+// guardrailDeleteResponses は、ガードレールを削除する操作の型が満たす。
+type guardrailDeleteResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
 }
 
 func (d Deps) handleGetAdminAgentGuardrailPolicy(c *echo.Context) error {
+	r := contract.GetAdminAgentGuardrailPolicy{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -61,7 +72,7 @@ func (d Deps) handleGetAdminAgentGuardrailPolicy(c *echo.Context) error {
 		return err
 	}
 	if !found {
-		return writeAgentNotFound(c)
+		return r.Status404(c, problemAgentNotFound)
 	}
 	policy, err := d.AgentGuardrailPolicies.Find(ctx, tenantID, agentID)
 	if err != nil {
@@ -71,10 +82,11 @@ func (d Deps) handleGetAdminAgentGuardrailPolicy(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, agentGuardrailSetResponse{Agent: toAgentGuardrailResponse(policy), TenantDefault: toAgentGuardrailResponse(tenantDefault)})
+	return r.Status200(c, contract.JSON(agentGuardrailSetResponse{Agent: toAgentGuardrailResponse(policy), TenantDefault: toAgentGuardrailResponse(tenantDefault)}))
 }
 
 func (d Deps) handleGetAdminAgentGuardrailDefault(c *echo.Context) error {
+	r := contract.GetAdminAgentGuardrailDefault{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -82,10 +94,11 @@ func (d Deps) handleGetAdminAgentGuardrailDefault(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, agentGuardrailSetResponse{TenantDefault: toAgentGuardrailResponse(tenantDefault)})
+	return r.Status200(c, contract.JSON(agentGuardrailSetResponse{TenantDefault: toAgentGuardrailResponse(tenantDefault)}))
 }
 
 func (d Deps) handlePutAdminAgentGuardrailPolicy(c *echo.Context) error {
+	r := contract.PutAdminAgentGuardrailPolicy{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -99,12 +112,13 @@ func (d Deps) handlePutAdminAgentGuardrailPolicy(c *echo.Context) error {
 		return err
 	}
 	if !found {
-		return writeAgentNotFound(c)
+		return r.Status404(c, problemAgentNotFound)
 	}
-	return d.saveAgentGuardrail(c, principal.ID, agentID)
+	return d.saveAgentGuardrail(c, r, principal.ID, agentID)
 }
 
 func (d Deps) handlePutAdminAgentGuardrailDefault(c *echo.Context) error {
+	r := contract.PutAdminAgentGuardrailDefault{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -112,23 +126,23 @@ func (d Deps) handlePutAdminAgentGuardrailDefault(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.saveAgentGuardrail(c, principal.ID, "")
+	return d.saveAgentGuardrail(c, r, principal.ID, "")
 }
 
-func (d Deps) saveAgentGuardrail(c *echo.Context, actorUserID, agentID string) error {
+func (d Deps) saveAgentGuardrail(c *echo.Context, r guardrailSaveResponses, actorUserID, agentID string) error {
 	var req agentGuardrailRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil || req.ExpectedVersion == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body with expected_version is required.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body with expected_version is required."))
 	}
 	if err := req.Validate(); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_agent_guardrail", "The guardrail policy is invalid.")
+		return r.Status400(c, contract.Problem("invalid_agent_guardrail", "The guardrail policy is invalid."))
 	}
 	tenantID := support.RequestTenantID(c)
 	now := time.Now().UTC()
 	policy := &oauthdomain.AgentGuardrailPolicy{TenantID: tenantID, AgentID: agentID, AgentGuardrailLimits: req.AgentGuardrailLimits, UpdatedAt: now}
 	err := d.AgentGuardrailPolicies.Save(c.Request().Context(), policy, *req.ExpectedVersion)
 	if errors.Is(err, oauthports.ErrAgentGuardrailConflict) {
-		return support.WriteProblem(c, http.StatusConflict, "agent_guardrail_conflict", "The guardrail policy was changed by another request.")
+		return r.Status409(c, contract.Problem("agent_guardrail_conflict", "The guardrail policy was changed by another request."))
 	}
 	if err != nil {
 		return err
@@ -136,10 +150,11 @@ func (d Deps) saveAgentGuardrail(c *echo.Context, actorUserID, agentID string) e
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.AgentGuardrailPolicyChanged{At: now, TenantID: tenantID, AgentID: agentID, ActorUserID: actorUserID, Version: policy.Version(), Limits: &policy.AgentGuardrailLimits})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentGuardrailResponse(policy))
+	return r.Status200(c, contract.JSON(toAgentGuardrailResponse(policy)))
 }
 
 func (d Deps) handleDeleteAdminAgentGuardrailPolicy(c *echo.Context) error {
+	r := contract.DeleteAdminAgentGuardrailPolicy{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -153,12 +168,13 @@ func (d Deps) handleDeleteAdminAgentGuardrailPolicy(c *echo.Context) error {
 		return err
 	}
 	if !found {
-		return writeAgentNotFound(c)
+		return r.Status404(c, problemAgentNotFound)
 	}
-	return d.deleteAgentGuardrail(c, principal.ID, agentID)
+	return d.deleteAgentGuardrail(c, r, principal.ID, agentID)
 }
 
 func (d Deps) handleDeleteAdminAgentGuardrailDefault(c *echo.Context) error {
+	r := contract.DeleteAdminAgentGuardrailDefault{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -166,10 +182,10 @@ func (d Deps) handleDeleteAdminAgentGuardrailDefault(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.deleteAgentGuardrail(c, principal.ID, "")
+	return d.deleteAgentGuardrail(c, r, principal.ID, "")
 }
 
-func (d Deps) deleteAgentGuardrail(c *echo.Context, actorUserID, agentID string) error {
+func (d Deps) deleteAgentGuardrail(c *echo.Context, r guardrailDeleteResponses, actorUserID, agentID string) error {
 	tenantID := support.RequestTenantID(c)
 	if err := d.AgentGuardrailPolicies.Delete(c.Request().Context(), tenantID, agentID); err != nil {
 		return err
@@ -177,5 +193,5 @@ func (d Deps) deleteAgentGuardrail(c *echo.Context, actorUserID, agentID string)
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.AgentGuardrailPolicyChanged{At: time.Now().UTC(), TenantID: tenantID, AgentID: agentID, ActorUserID: actorUserID})
 	}
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }

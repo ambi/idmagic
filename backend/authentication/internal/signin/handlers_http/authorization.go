@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
+//status:follow
 func (d Deps) authorizationOrDirectLogin(c *echo.Context, returnTo string) (signinports.Authorization, bool, error) {
 	authorization, err := d.Authorizations.Find(c)
 	if err == nil {

@@ -11,6 +11,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	trusteddeviceusecases "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/usecases"
 	trusteddevicedomain "github.com/ambi/idmagic/backend/authentication/trusteddevice/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -65,7 +66,7 @@ func trustedDeviceMaxAgeSeconds(d httpdeps.Deps, c *echo.Context) int {
 func HandleListTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, contract.ListMyTrustedDevices{})
 	}
 	devices, err := trusteddeviceusecases.ListActive(
 		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, time.Now().UTC(),
@@ -93,18 +94,22 @@ func HandleRevokeTrustedDevice(d httpdeps.Deps, c *echo.Context) error {
 		return err
 	}
 	// 記憶の取り消しは認証強度に関わる機微操作。step-up 再認証を要求する。
+	r := contract.RevokeMyTrustedDevice{}
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
-	if err := trusteddeviceusecases.RevokeOne(
+	err = trusteddeviceusecases.RevokeOne(
 		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub,
 		c.Param("id"), spec.TrustedDeviceSelfRevoke, time.Now().UTC(),
-	); err != nil {
-		return writeTrustedDeviceError(c, err)
+	)
+	switch {
+	case errors.Is(err, trusteddeviceusecases.ErrTrustedDeviceNotFound):
+		return r.Status404(c, contract.Problem("trusted_device_not_found", "The trusted device does not exist."))
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleRevokeAllTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
@@ -113,7 +118,7 @@ func HandleRevokeAllTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
 	}
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, contract.RevokeMyTrustedDevices{})
 	}
 	if err := trusteddeviceusecases.RevokeAllForUser(
 		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, spec.TrustedDeviceSelfRevoke, time.Now().UTC(),
@@ -122,13 +127,4 @@ func HandleRevokeAllTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
-}
-
-func writeTrustedDeviceError(c *echo.Context, err error) error {
-	if errors.Is(err, trusteddeviceusecases.ErrTrustedDeviceNotFound) {
-		return support.WriteProblem(
-			c, http.StatusNotFound, "trusted_device_not_found", "The trusted device does not exist.",
-		)
-	}
-	return httpdeps.WriteAccountError(c, err)
 }

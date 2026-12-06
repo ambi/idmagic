@@ -201,6 +201,7 @@ func (d Deps) buildAssertion(c *echo.Context, sp samldomain.SamlServiceProvider,
 	return assertion, err
 }
 
+//status:follow
 func (d Deps) rejectSSO(c *echo.Context, entityID, reason string, cause error) error {
 	msg := reason
 	if cause != nil {

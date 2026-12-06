@@ -10,7 +10,6 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -18,6 +17,7 @@ import (
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -102,6 +102,8 @@ func toDataExportResponse(v *idmusecases.DataExportView) dataExportResponse {
 }
 
 type startDataExportRequest struct {
+	// Format は出力の形式で、省略は CSV である。CSV のほかの形式は受け付けない。
+	Format  string            `json:"format,omitempty"`
 	Columns []string          `json:"columns"`
 	Filter  map[string]string `json:"filter,omitempty"`
 }
@@ -109,7 +111,7 @@ type startDataExportRequest struct {
 // handleStartExport is the shared body of the per-type start handlers. For
 // group_membership the group is fixed from the path (the request body's filter
 // cannot widen the scope).
-func handleStartExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind) error {
+func handleStartExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind, r startExportResponses) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -119,78 +121,97 @@ func handleStartExport(d Deps, c *echo.Context, target idmdomain.DataExportTarge
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		if d.JobRepo == nil {
-			return support.WriteProblem(c, http.StatusServiceUnavailable, "jobs_unavailable", "The job service is unavailable.")
+			return r.Status503(c, problemJobsUnavailable)
 		}
 		var in startDataExportRequest
 		if err := support.DecodeJSON(c.Request(), &in); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The export request is invalid.")
+			return r.Status400(c, contract.Problem("invalid_request", "The export request is invalid."))
+		}
+		if in.Format != "" && in.Format != "csv" {
+			return r.Status400(c, contract.Problem("invalid_request", "The export format must be csv."))
 		}
 		filter := in.Filter
 		if target == idmdomain.ExportTargetGroupMembership {
 			filter = map[string]string{"group_id": c.Param("group_id")}
 		}
 		view, err := idmusecases.StartDataExport(c.Request().Context(), exportUsecaseDeps(d), actor.ID, string(target), in.Columns, filter, time.Now().UTC())
-		if err != nil {
-			return writeDataExportError(c, err)
+		switch {
+		case errors.Is(err, idmdomain.ErrInvalidExportColumns):
+			return r.Status422(c, contract.Problem("invalid_columns", "The selected columns are not allowed for this target."))
+		case errors.Is(err, idmusecases.ErrInvalidExportFilter):
+			return r.Status422(c, contract.Problem("invalid_filter", "The export filter is not allowed."))
+		case activeJobQuotaExceeded(err):
+			return r.Status429(c, contract.Problem("active_job_quota_exceeded", "The active job quota has been exceeded."))
+		case err != nil:
+			// ほかの資源のクォータは、共通のエラーハンドラーが 422 quota_exceeded と指標の記録にする。
+			return err
 		}
-		return support.NoStoreJSON(c, http.StatusAccepted, toDataExportResponse(view))
+		return r.Status202(c, contract.JSON(toDataExportResponse(view)))
 	})
 }
 
-func handleListExports(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind) error {
+func handleListExports(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind, r listExportResponses) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.JobRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "jobs_unavailable", "The job service is unavailable.")
+		return r.Status503(c, problemJobsUnavailable)
 	}
 	views, err := idmusecases.ListDataExports(c.Request().Context(), exportUsecaseDeps(d), scopeFor(c, target))
 	if err != nil {
-		return writeDataExportError(c, err)
+		return err
 	}
 	out := make([]dataExportResponse, len(views))
 	for i, v := range views {
 		out[i] = toDataExportResponse(v)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"exports": out})
+	return r.Status200(c, contract.JSON(map[string]any{"exports": out}))
 }
 
-func handleGetExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind) error {
+func handleGetExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind, r getExportResponses) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.JobRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "jobs_unavailable", "The job service is unavailable.")
+		return r.Status503(c, problemJobsUnavailable)
 	}
 	view, err := idmusecases.GetDataExport(c.Request().Context(), exportUsecaseDeps(d), scopeFor(c, target), c.Param("export_id"))
-	if err != nil {
-		return writeDataExportError(c, err)
+	switch {
+	case errors.Is(err, idmusecases.ErrExportNotFound):
+		return r.Status404(c, problemDataExportNotFound)
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toDataExportResponse(view))
+	return r.Status200(c, contract.JSON(toDataExportResponse(view)))
 }
 
-func handleDownloadExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind) error {
+func handleDownloadExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind, r exportConflicts) error {
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.JobRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "jobs_unavailable", "The job service is unavailable.")
+		return r.Status503(c, problemJobsUnavailable)
 	}
 	file, err := idmusecases.DownloadDataExport(c.Request().Context(), exportUsecaseDeps(d), scopeFor(c, target), actor.ID, c.Param("export_id"))
-	if err != nil {
-		return writeDataExportError(c, err)
+	switch {
+	case errors.Is(err, idmusecases.ErrExportNotFound):
+		return r.Status404(c, problemDataExportNotFound)
+	case errors.Is(err, idmusecases.ErrExportNotDownloadable):
+		return r.Status409(c, contract.Problem("data_export_not_downloadable", "The export is not available for download."))
+	case err != nil:
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+file.Filename+"\"")
 	if file.Reader != nil {
 		defer func() { _ = file.Reader.Close() }()
-		return c.Stream(http.StatusOK, file.ContentType, file.Reader)
+		return r.Status200(c, contract.Stream(file.ContentType, file.Reader))
 	}
-	return c.Blob(http.StatusOK, file.ContentType, file.Content)
+	return r.Status200(c, contract.Blob(file.ContentType, file.Content))
 }
 
-func handleCancelExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind) error {
+func handleCancelExport(d Deps, c *echo.Context, target idmdomain.DataExportTargetKind, r exportConflicts) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -199,103 +220,125 @@ func handleCancelExport(d Deps, c *echo.Context, target idmdomain.DataExportTarg
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.JobRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "jobs_unavailable", "The job service is unavailable.")
+		return r.Status503(c, problemJobsUnavailable)
 	}
 	view, err := idmusecases.CancelDataExport(c.Request().Context(), exportUsecaseDeps(d), scopeFor(c, target), actor.ID, c.Param("export_id"))
-	if err != nil {
-		return writeDataExportError(c, err)
+	switch {
+	case errors.Is(err, idmusecases.ErrExportNotFound):
+		return r.Status404(c, problemDataExportNotFound)
+	case errors.Is(err, jobsports.ErrJobAlreadyTerminal):
+		return r.Status409(c, contract.Problem("data_export_not_cancelable", "The export has already finished."))
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toDataExportResponse(view))
+	return r.Status200(c, contract.JSON(toDataExportResponse(view)))
 }
 
 // Per-type user export handlers.
 func HandleStartUserExport(d Deps, c *echo.Context) error {
-	return handleStartExport(d, c, idmdomain.ExportTargetUser)
+	return handleStartExport(d, c, idmdomain.ExportTargetUser, contract.StartUserCsvExport{})
 }
 
 func HandleListUserExports(d Deps, c *echo.Context) error {
-	return handleListExports(d, c, idmdomain.ExportTargetUser)
+	return handleListExports(d, c, idmdomain.ExportTargetUser, contract.ListUserExports{})
 }
 
 func HandleGetUserExport(d Deps, c *echo.Context) error {
-	return handleGetExport(d, c, idmdomain.ExportTargetUser)
+	return handleGetExport(d, c, idmdomain.ExportTargetUser, contract.GetUserExport{})
 }
 
 func HandleDownloadUserExportFile(d Deps, c *echo.Context) error {
-	return handleDownloadExport(d, c, idmdomain.ExportTargetUser)
+	return handleDownloadExport(d, c, idmdomain.ExportTargetUser, contract.DownloadUserExportFile{})
 }
 
 func HandleCancelUserExport(d Deps, c *echo.Context) error {
-	return handleCancelExport(d, c, idmdomain.ExportTargetUser)
+	return handleCancelExport(d, c, idmdomain.ExportTargetUser, contract.CancelUserExport{})
 }
 
 // Per-type group export handlers.
 func HandleStartGroupExport(d Deps, c *echo.Context) error {
-	return handleStartExport(d, c, idmdomain.ExportTargetGroup)
+	return handleStartExport(d, c, idmdomain.ExportTargetGroup, contract.StartGroupCsvExport{})
 }
 
 func HandleListGroupExports(d Deps, c *echo.Context) error {
-	return handleListExports(d, c, idmdomain.ExportTargetGroup)
+	return handleListExports(d, c, idmdomain.ExportTargetGroup, contract.ListGroupExports{})
 }
 
 func HandleGetGroupExport(d Deps, c *echo.Context) error {
-	return handleGetExport(d, c, idmdomain.ExportTargetGroup)
+	return handleGetExport(d, c, idmdomain.ExportTargetGroup, contract.GetGroupExport{})
 }
 
 func HandleDownloadGroupExportFile(d Deps, c *echo.Context) error {
-	return handleDownloadExport(d, c, idmdomain.ExportTargetGroup)
+	return handleDownloadExport(d, c, idmdomain.ExportTargetGroup, contract.DownloadGroupExportFile{})
 }
 
 func HandleCancelGroupExport(d Deps, c *echo.Context) error {
-	return handleCancelExport(d, c, idmdomain.ExportTargetGroup)
+	return handleCancelExport(d, c, idmdomain.ExportTargetGroup, contract.CancelGroupExport{})
 }
 
 // Per-group member export handlers (nested under a specific group).
 func HandleStartGroupMemberExport(d Deps, c *echo.Context) error {
-	return handleStartExport(d, c, idmdomain.ExportTargetGroupMembership)
+	return handleStartExport(d, c, idmdomain.ExportTargetGroupMembership, contract.StartGroupMemberCsvExport{})
 }
 
 func HandleListGroupMemberExports(d Deps, c *echo.Context) error {
-	return handleListExports(d, c, idmdomain.ExportTargetGroupMembership)
+	return handleListExports(d, c, idmdomain.ExportTargetGroupMembership, contract.ListGroupMemberExports{})
 }
 
 func HandleGetGroupMemberExport(d Deps, c *echo.Context) error {
-	return handleGetExport(d, c, idmdomain.ExportTargetGroupMembership)
+	return handleGetExport(d, c, idmdomain.ExportTargetGroupMembership, contract.GetGroupMemberExport{})
 }
 
 func HandleDownloadGroupMemberExportFile(d Deps, c *echo.Context) error {
-	return handleDownloadExport(d, c, idmdomain.ExportTargetGroupMembership)
+	return handleDownloadExport(d, c, idmdomain.ExportTargetGroupMembership, contract.DownloadGroupMemberExportFile{})
 }
 
 func HandleCancelGroupMemberExport(d Deps, c *echo.Context) error {
-	return handleCancelExport(d, c, idmdomain.ExportTargetGroupMembership)
+	return handleCancelExport(d, c, idmdomain.ExportTargetGroupMembership, contract.CancelGroupMemberExport{})
 }
 
-func writeDataExportError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, idmdomain.ErrInvalidExportColumns):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_columns", "The selected columns are not allowed for this target.")
-	case errors.Is(err, idmusecases.ErrInvalidExportFilter):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_filter", "The export filter is not allowed.")
-	case errors.Is(err, idmusecases.ErrExportNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "data_export_not_found", "The export does not exist.")
-	case errors.Is(err, idmusecases.ErrExportNotDownloadable):
-		return support.WriteProblem(c, http.StatusConflict, "data_export_not_downloadable", "The export is not available for download.")
-	case errors.Is(err, jobsports.ErrJobAlreadyTerminal):
-		return support.WriteProblem(c, http.StatusConflict, "data_export_not_cancelable", "The export has already finished.")
-	}
-	// 実行中ジョブ数の上限とテナント資源クォータは別の概念である。前者は待てば通る
-	// 一時的な状態 (RFC 6585 の 429)、後者は解析できた内容の業務規則違反 (422) で、
-	// 再試行すべきかの判断が逆になる。code を共有すると、その判断が code だけでは
-	// できない。資源で分け、上限に固有の code を与える。
-	// 他の資源のクォータはこの接点からは起きないので、ここでは扱わずに共通のエラー
-	// ハンドラーへ委ねる。そちらが 422 quota_exceeded と指標の記録を持っている。
-	if qErr, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok &&
-		qErr.Resource == tenancydomain.ResourceActiveJobs {
-		return support.WriteProblem(c, http.StatusTooManyRequests, "active_job_quota_exceeded", "The active job quota has been exceeded.")
-	}
-	if _, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
-		return err
-	}
-	return support.WriteServerError(c, err)
+var (
+	problemDataExportNotFound = contract.Problem("data_export_not_found", "The export does not exist.")
+	problemJobsUnavailable    = contract.Problem("jobs_unavailable", "The job service is unavailable.")
+)
+
+// 対象ごとの操作（ユーザー、グループ、グループのメンバー）は同じ本体を共有する。
+// 本体は操作の型を次のインターフェースで受け取り、どの対象の操作も同じ応答を宣言していることを
+// コンパイラーに確かめさせる。
+
+// listExportResponses は、エクスポートを一覧する操作の型が満たす。
+type listExportResponses interface {
+	Status200(c *echo.Context, body contract.Body) error
+	Status503(c *echo.Context, body contract.Body) error
+}
+
+// getExportResponses は、エクスポートを指定する操作の型が満たす。
+type getExportResponses interface {
+	listExportResponses
+	Status404(c *echo.Context, body contract.Body) error
+}
+
+// exportConflicts は、エクスポートの状態によって拒否する操作（ダウンロードと取り消し）の型が満たす。
+type exportConflicts interface {
+	getExportResponses
+	Status409(c *echo.Context, body contract.Body) error
+}
+
+// startExportResponses は、エクスポートを開始する操作の型が満たす。
+type startExportResponses interface {
+	Status202(c *echo.Context, body contract.Body) error
+	Status400(c *echo.Context, body contract.Body) error
+	Status422(c *echo.Context, body contract.Body) error
+	Status429(c *echo.Context, body contract.Body) error
+	Status503(c *echo.Context, body contract.Body) error
+}
+
+// activeJobQuotaExceeded は、実行中のジョブ数の上限による拒否かを判定する。
+// 実行中ジョブ数の上限とテナント資源クォータは別の概念である。前者は待てば通る
+// 一時的な状態 (RFC 6585 の 429)、後者は解析できた内容の業務規則違反 (422) で、
+// 再試行すべきかの判断が逆になる。code を共有すると、その判断が code だけでは
+// できない。資源で分け、上限に固有の code を与える。
+func activeJobQuotaExceeded(err error) bool {
+	qErr, ok := errors.AsType[*tenancydomain.QuotaExceededError](err)
+	return ok && qErr.Resource == tenancydomain.ResourceActiveJobs
 }

@@ -126,25 +126,25 @@ func TestManagedMcpTransferBudgets(t *testing.T) {
 	for tenant := range 8 {
 		for range 8 {
 			release, status := runtime.acquire(string(rune('a' + tenant)))
-			if status != 0 {
+			if status != hostedMcpAvailable {
 				t.Fatalf("early refusal: %d", status)
 			}
 			releases = append(releases, release)
 		}
 		if tenant == 0 {
-			if _, status := runtime.acquire("a"); status != 429 {
+			if _, status := runtime.acquire("a"); status != hostedMcpTenantFull {
 				t.Fatalf("tenant overflow=%d", status)
 			}
 		}
 	}
-	if _, status := runtime.acquire("new"); status != 503 {
+	if _, status := runtime.acquire("new"); status != hostedMcpGatewayFull {
 		t.Fatalf("global overflow=%d", status)
 	}
 	for _, release := range releases {
 		release()
 	}
 	release, status := runtime.acquire("new")
-	if status != 0 {
+	if status != hostedMcpAvailable {
 		t.Fatalf("capacity was not returned: %d", status)
 	}
 	release()

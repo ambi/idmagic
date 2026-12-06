@@ -44,10 +44,10 @@ func (d Deps) handleEndSession(c *echo.Context) error {
 		SessionOwner: loginSessionOwner{sessions: d.LoginSessions},
 	}, tokenusecases.EndSessionInput{ClientID: clientID, PostLogoutRedirectURI: post, IDTokenHint: idTokenHint})
 	if err != nil {
-		return writeOAuthError(c, err)
+		return writeOAuthRequestError(c, err)
 	}
 
-	redirectURI, redirectStatus, err := endSessionRedirect(c, target)
+	redirectURI, toClient, err := endSessionRedirect(c, target)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,11 @@ func (d Deps) handleEndSession(c *echo.Context) error {
 	if len(targets) > 0 {
 		return renderFrontChannelLogout(c, targets, redirectURI)
 	}
-	return c.Redirect(redirectStatus, redirectURI)
+	// RP の post_logout_redirect_uri へは 302、RP がなければ IdMagic の状態画面へ 303 で送る。
+	if toClient {
+		return c.Redirect(http.StatusFound, redirectURI)
+	}
+	return c.Redirect(http.StatusSeeOther, redirectURI)
 }
 
 // LoginSessions は、ログアウトでログインセッションを解決して終わらせる。Authentication が
@@ -145,13 +149,14 @@ func (d Deps) propagateLogout(c *echo.Context, logout settledLogout) []logoutdom
 	return targets
 }
 
-func endSessionRedirect(c *echo.Context, target *tokenusecases.EndSessionTarget) (string, int, error) {
+// endSessionRedirect は、ログアウト後の戻り先と、それが RP の post_logout_redirect_uri であるかを返す。
+func endSessionRedirect(c *echo.Context, target *tokenusecases.EndSessionTarget) (string, bool, error) {
 	if target.Client == nil {
-		return "/status?state=signed-out", http.StatusSeeOther, nil
+		return "/status?state=signed-out", false, nil
 	}
 	u, err := url.Parse(target.RedirectURI)
 	if err != nil {
-		return "", 0, writeOAuthError(c, tokenusecases.NewOAuthError("invalid_request", "invalid post_logout_redirect_uri"))
+		return "", false, writeOAuthRequestError(c, tokenusecases.NewOAuthError("invalid_request", "invalid post_logout_redirect_uri"))
 	}
 	query := u.Query()
 	state := c.QueryParam("state")
@@ -162,7 +167,7 @@ func endSessionRedirect(c *echo.Context, target *tokenusecases.EndSessionTarget)
 		query.Set("state", state)
 	}
 	u.RawQuery = query.Encode()
-	return u.String(), http.StatusFound, nil
+	return u.String(), true, nil
 }
 
 // frontChannelLogoutTemplate は RP の iframe を読み込み、すべて読み終えた後に「続ける」

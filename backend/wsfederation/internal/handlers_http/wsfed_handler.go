@@ -85,8 +85,8 @@ func (d Deps) handleWsFedSignIn(c *echo.Context, req wsfeddomain.WsFedSignInRequ
 	}
 	switch outcome.Kind {
 	case wsfedusecases.SignInNeedLogin, wsfedusecases.SignInNeedKerberos:
-		if d.Negotiate != nil {
-			if handled, err := d.Negotiate(c, c.Request().URL.RequestURI(), wsfeddomain.RequiresKerberos(req.Wauth)); handled || err != nil {
+		if d.NegotiatePassive != nil {
+			if handled, err := d.NegotiatePassive(c, c.Request().URL.RequestURI(), wsfeddomain.RequiresKerberos(req.Wauth)); handled || err != nil {
 				return err
 			}
 		}
@@ -98,7 +98,9 @@ func (d Deps) handleWsFedSignIn(c *echo.Context, req wsfeddomain.WsFedSignInRequ
 	case wsfedusecases.SignInNeedSecondFactor:
 		return d.requireSecondFactor(c, outcome)
 	case wsfedusecases.SignInRejected:
-		return c.String(outcome.Status, outcome.Message)
+		return c.String(http.StatusBadRequest, outcome.Message)
+	case wsfedusecases.SignInIssuanceFailed:
+		return c.String(http.StatusInternalServerError, outcome.Message)
 	case wsfedusecases.SignInForbidden:
 		return c.String(http.StatusForbidden, outcome.Message)
 	default:

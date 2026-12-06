@@ -19,6 +19,7 @@ import (
 
 	auditusecases "github.com/ambi/idmagic/backend/audit/internal/usecases"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -312,7 +313,7 @@ func (d Deps) handleExportAdminAuditEvents(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.exportAuditEvents(c, actor, tenantAuditScope(actor.TenantID))
+	return d.exportAuditEvents(c, actor, tenantAuditScope(actor.TenantID), contract.ExportAdminAuditEvents{})
 }
 
 func (d Deps) handleExportSystemAuditEvents(c *echo.Context) error {
@@ -320,19 +321,27 @@ func (d Deps) handleExportSystemAuditEvents(c *echo.Context) error {
 	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	return d.exportAuditEvents(c, actor, systemAuditScope())
+	return d.exportAuditEvents(c, actor, systemAuditScope(), contract.ExportSystemAuditEvents{})
 }
 
-func (d Deps) exportAuditEvents(c *echo.Context, actor *support.Principal, scope auditScope) error {
+// syncExportResponses は、監査イベントを同期でエクスポートする操作（テナントと制御面）の型が満たす。
+type syncExportResponses interface {
+	Status200(c *echo.Context, body contract.Body) error
+	Status400(c *echo.Context, body contract.Body) error
+	Status422(c *echo.Context, body contract.Body) error
+	Status429(c *echo.Context, body contract.Body) error
+}
+
+func (d Deps) exportAuditEvents(c *echo.Context, actor *support.Principal, scope auditScope, r syncExportResponses) error {
 	query, noMatch, err := d.parseAuditEventQuery(c, actor, scope)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 	select {
 	case legacyExportSlots <- struct{}{}:
 		defer func() { <-legacyExportSlots }()
 	default:
-		return support.WriteProblem(c, 429, "audit_export_busy", "The synchronous export is busy; use an asynchronous export.")
+		return r.Status429(c, contract.Problem("audit_export_busy", "The synchronous export is busy; use an asynchronous export."))
 	}
 	var response bytes.Buffer
 	p := auditports.ExportParams{Query: query, NoMatch: noMatch || d.AuditEventRepo == nil, RequestedBy: actor.ID, Format: "json", Policy: d.ExportPolicy}
@@ -340,13 +349,13 @@ func (d Deps) exportAuditEvents(c *echo.Context, actor *support.Principal, scope
 	p.Policy.MaxBytes = 16 << 20
 	if _, err := auditusecases.StreamExport(c.Request().Context(), d.Exports, p, &response, nil, true); err != nil {
 		if errors.Is(err, auditusecases.ErrByteLimit) {
-			return support.WriteProblem(c, 422, "audit_export_limit_exceeded", "The synchronous export exceeds its byte limit; use an asynchronous export.")
+			return r.Status422(c, contract.Problem("audit_export_limit_exceeded", "The synchronous export exceeds its byte limit; use an asynchronous export."))
 		}
 		return support.WriteServerError(c, err)
 	}
 	c.Response().Header().Set("Content-Disposition", "attachment; filename=\"audit_events.json\"")
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.Blob(http.StatusOK, "application/json", response.Bytes())
+	return r.Status200(c, contract.Blob("application/json", response.Bytes()))
 }
 
 var legacyExportSlots = make(chan struct{}, 2)

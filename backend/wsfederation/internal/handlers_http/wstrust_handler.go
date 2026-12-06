@@ -78,7 +78,14 @@ func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
 	}
 	if decision.RejectReason != "" {
 		d.emit(&wsfeddomain.WsTrustTokenRejected{At: now, TenantID: tenantID, AppliesTo: rst.AppliesTo, Reason: decision.RejectReason})
-		return c.String(decision.RejectStatus, decision.RejectReason)
+		switch decision.RejectKind {
+		case wsfedusecases.TokenRejectForbidden:
+			return c.String(http.StatusForbidden, decision.RejectReason)
+		case wsfedusecases.TokenRejectUnsupported:
+			return c.String(http.StatusBadRequest, decision.RejectReason)
+		default:
+			return c.String(http.StatusInternalServerError, decision.RejectReason)
+		}
 	}
 	result := decision.ClaimResult
 	tokenType := decision.TokenType

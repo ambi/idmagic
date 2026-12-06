@@ -226,6 +226,37 @@ func TestUserExportWithDisallowedColumnCreatesNoExport(t *testing.T) {
 	}
 }
 
+// CSV のほかの形式を求めるエクスポートは 400 で拒否し、ジョブを作らない。契約の format は csv だけの列挙で、
+// 黙って CSV を作ると、求めた形式で受け取ったと利用者が誤解する。省略と csv は受け付ける。
+func TestUserExportWithUnsupportedFormatCreatesNoExport(t *testing.T) {
+	fixture := newIdmRefusalServer(t)
+	admin := fixture.seedSession(t, "sess-admin-format", tenancydomain.DefaultTenantID, idmRefusalAdmin)
+
+	refused := fixture.send(t, idmRefusalRequest{
+		method: http.MethodPost, path: "/api/admin/v1/users/exports", sessionID: admin, csrf: idmRefusalCSRF,
+		body: map[string]any{"format": "xlsx", "columns": []string{"preferred_username"}},
+	})
+	if refused.Code != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s, want 400", refused.Code, refused.Body.String())
+	}
+	if code := idmProblemCode(t, refused); code != "invalid_request" {
+		t.Fatalf("error code=%q, want invalid_request", code)
+	}
+	if ids := fixture.exportIDs(t, admin, "/api/admin/v1/users/exports"); len(ids) != 0 {
+		t.Fatalf("拒否されたのにエクスポートが %d 件ある: %v", len(ids), ids)
+	}
+
+	// 対照: format に csv を明示した同じ要求は通る。
+	accepted := fixture.send(t, idmRefusalRequest{
+		method: http.MethodPost, path: "/api/admin/v1/users/exports", sessionID: admin, csrf: idmRefusalCSRF,
+		body: map[string]any{"format": "csv", "columns": []string{"preferred_username"}},
+	})
+	if ids := fixture.exportIDs(t, admin, "/api/admin/v1/users/exports"); len(ids) != 1 ||
+		ids[0] != startedExportID(t, accepted) {
+		t.Fatalf("format=csv のエクスポートができない: %v", ids)
+	}
+}
+
 // `downloadable` は false、ダウンロードは拒否される。
 //
 // 「拒否が変えなかったもの」は CSV の中身である。期限切れを応答に書きながら本体を

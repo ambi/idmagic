@@ -4,6 +4,7 @@ export type OpenAPIOperation = {
   'x-api-token-scopes'?: string[]
   'x-deprecated-since'?: string
   'x-sunset-at'?: string
+  responses?: Record<string, unknown>
 }
 
 export type OpenAPIDocument = {
@@ -18,6 +19,8 @@ export type ContractOperation = {
   apiTokenScopes: string[]
   deprecatedSince?: string
   sunsetAt?: string
+  /** 宣言した状態コード。`default` のような数値でない応答は含めない。 */
+  statuses: number[]
 }
 
 const HTTP_METHODS = new Set(['delete', 'get', 'head', 'options', 'patch', 'post', 'put'])
@@ -60,6 +63,10 @@ export function collectOperations(document: OpenAPIDocument): ContractOperation[
         apiTokenScopes: operation['x-api-token-scopes'] ?? [],
         deprecatedSince: since,
         sunsetAt: sunset,
+        statuses: Object.keys(operation.responses ?? {})
+          .filter((status) => /^[1-5][0-9]{2}$/.test(status))
+          .map(Number)
+          .sort((left, right) => left - right),
       })
     }
   }
@@ -88,4 +95,23 @@ export function renderContract(operations: ContractOperation[]): string {
     )
     .join('\n')
   return `// Code generated from spec/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage spec\n\nvar generatedOperations = map[string]Operation{\n${entries}\n}\n\nvar generatedDeprecations = map[string]Deprecation{\n${deprecations}\n}\n`
+}
+
+/**
+ * 操作ごとに、宣言した状態コードの応答だけを書けるメソッドを持つ型を作る。
+ * 宣言にない状態コードのメソッドは生成しないので、ハンドラーはそれを書く呼び出しをコンパイルできない。
+ */
+export function renderResponses(operations: ContractOperation[]): string {
+  const types = operations
+    .map(({ name, statuses }) => {
+      const methods = statuses
+        .map(
+          (status) =>
+            `func (${name}) Status${status}(c *echo.Context, body Body) error {\n\treturn body.writeWith(c, ${status})\n}\n`,
+        )
+        .join('\n')
+      return `// ${name} は操作 ${name} が宣言した状態コードの応答だけを書く。\ntype ${name} struct{}\n${methods ? `\n${methods}` : ''}`
+    })
+    .join('\n')
+  return `// Code generated from spec/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage contract_http\n\nimport "github.com/labstack/echo/v5"\n\n${types}`
 }

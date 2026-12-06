@@ -4,11 +4,12 @@
 package handlers_http
 
 import (
-	"net/http"
+	"errors"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/backend/authentication/internal/mfa/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -38,63 +39,81 @@ func accountMfaDeps(d httpdeps.Deps) mfausecases.AccountMfaDeps {
 }
 
 func HandleStartTotpEnrollment(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.StartTotpEnrollment{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	start, err := mfausecases.StartTOTPEnrollment(c.Request().Context(), accountMfaDeps(d), sub)
-	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	switch {
+	case errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled):
+		return r.Status409(c, httpdeps.ProblemMfaAlreadyEnrolled)
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, totpEnrollmentStartResponse{
+	return r.Status200(c, contract.JSON(totpEnrollmentStartResponse{
 		Secret: start.Secret, OTPAuthURI: start.OTPAuthURI,
 		AccountName: start.AccountName, Issuer: start.Issuer,
-	})
+	}))
 }
 
 func HandleConfirmTotpEnrollment(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.ConfirmTotpEnrollment{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	// TOTP factor の確定は認証強度を変更する高 sensitivity 操作。
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	var input totpEnrollmentConfirmRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	if err := mfausecases.ConfirmTOTPEnrollment(c.Request().Context(), accountMfaDeps(d),
+	err = mfausecases.ConfirmTOTPEnrollment(c.Request().Context(), accountMfaDeps(d),
 		mfausecases.ConfirmTOTPEnrollmentInput{
 			Sub: sub, Secret: input.Secret, Code: input.Code, Now: time.Now().UTC(),
-		}); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		})
+	switch {
+	case errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled):
+		return r.Status409(c, httpdeps.ProblemMfaAlreadyEnrolled)
+	case errors.Is(err, mfausecases.ErrInvalidTOTPCode):
+		return r.Status400(c, httpdeps.ProblemInvalidTOTP)
+	case errors.Is(err, mfausecases.ErrInvalidTOTPSecret):
+		return r.Status400(c, httpdeps.ProblemInvalidTOTPSecret)
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleRemoveTotpFactor(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.RemoveTotpFactor{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	// MFA factor の解除は高 sensitivity 操作。step-up 再認証を要求する。
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	var input mfaFactorRemoveRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	if err := mfausecases.RemoveTOTPFactor(c.Request().Context(), accountMfaDeps(d),
-		mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: time.Now().UTC()}); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	err = mfausecases.RemoveTOTPFactor(c.Request().Context(), accountMfaDeps(d),
+		mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: time.Now().UTC()})
+	switch {
+	case errors.Is(err, mfausecases.ErrMfaNotEnrolled):
+		return r.Status404(c, httpdeps.ProblemMfaNotEnrolled)
+	case errors.Is(err, mfausecases.ErrInvalidTOTPCode):
+		return r.Status400(c, httpdeps.ProblemInvalidTOTP)
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }

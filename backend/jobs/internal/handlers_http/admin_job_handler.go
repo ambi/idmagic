@@ -6,14 +6,13 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsusecases "github.com/ambi/idmagic/backend/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	"github.com/labstack/echo/v5"
 )
 
@@ -72,37 +71,53 @@ func (d Deps) handleListJobs(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.listJobs(c, jobsusecases.TenantScope{TenantID: actor.TenantID})
+	return d.listJobs(c, contract.ListJobs{}, jobsusecases.TenantScope{TenantID: actor.TenantID})
 }
 
 func (d Deps) handleListSystemJobs(c *echo.Context) error {
 	if _, err := d.RequireControlPlaneUser(c); err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	return d.listJobs(c, jobsusecases.TenantScope{AllTenants: true})
+	return d.listJobs(c, contract.ListSystemJobs{}, jobsusecases.TenantScope{AllTenants: true})
 }
 
-func (d Deps) listJobs(c *echo.Context, scope jobsusecases.TenantScope) error {
+// テナントの経路と制御面の経路は、同じ応答を宣言した別々の操作である。次の型は両方の操作の型が満たす。
+type (
+	listJobsResponses interface {
+		Status200(c *echo.Context, body contract.Body) error
+		Status400(c *echo.Context, body contract.Body) error
+	}
+	getJobResponses interface {
+		Status200(c *echo.Context, body contract.Body) error
+		Status404(c *echo.Context, body contract.Body) error
+	}
+	cancelJobResponses interface {
+		getJobResponses
+		Status409(c *echo.Context, body contract.Body) error
+	}
+)
+
+func (d Deps) listJobs(c *echo.Context, r listJobsResponses, scope jobsusecases.TenantScope) error {
 	if d.Repo == nil {
-		return support.NoStoreJSON(c, http.StatusOK, adminJobListResponse{Jobs: []adminJobResponse{}})
+		return r.Status200(c, contract.JSON(adminJobListResponse{Jobs: []adminJobResponse{}}))
 	}
 	in, err := parseListJobsQuery(c, scope)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 	page, err := jobsusecases.ListJobsForAdmin(c.Request().Context(), d.adminDeps(), in)
+	if errors.Is(err, jobsusecases.ErrJobCursorMismatch) {
+		return r.Status400(c, contract.Problem("invalid_request",
+			"The cursor was issued for a different tenant or filter. Start again from the first page."))
+	}
 	if err != nil {
-		if errors.Is(err, jobsusecases.ErrJobCursorMismatch) {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-				"The cursor was issued for a different tenant or filter. Start again from the first page.")
-		}
 		return err
 	}
 	out := make([]adminJobResponse, len(page.Jobs))
 	for i, job := range page.Jobs {
 		out[i] = toAdminJobResponse(job)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, adminJobListResponse{Jobs: out, NextCursor: page.NextCursor})
+	return r.Status200(c, contract.JSON(adminJobListResponse{Jobs: out, NextCursor: page.NextCursor}))
 }
 
 func (d Deps) handleGetJob(c *echo.Context) error {
@@ -110,28 +125,28 @@ func (d Deps) handleGetJob(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.getJob(c, jobsusecases.TenantScope{TenantID: actor.TenantID})
+	return d.getJob(c, contract.GetJob{}, jobsusecases.TenantScope{TenantID: actor.TenantID})
 }
 
 func (d Deps) handleGetSystemJob(c *echo.Context) error {
 	if _, err := d.RequireControlPlaneUser(c); err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	return d.getJob(c, jobsusecases.TenantScope{AllTenants: true})
+	return d.getJob(c, contract.GetSystemJob{}, jobsusecases.TenantScope{AllTenants: true})
 }
 
-func (d Deps) getJob(c *echo.Context, scope jobsusecases.TenantScope) error {
+func (d Deps) getJob(c *echo.Context, r getJobResponses, scope jobsusecases.TenantScope) error {
 	if d.Repo == nil {
-		return writeJobNotFound(c)
+		return r.Status404(c, problemJobNotFound)
 	}
 	job, err := jobsusecases.GetJobForAdmin(c.Request().Context(), d.adminDeps(), c.Param("job_id"), scope)
+	if errors.Is(err, jobsports.ErrJobNotFound) {
+		return r.Status404(c, problemJobNotFound)
+	}
 	if err != nil {
-		if errors.Is(err, jobsports.ErrJobNotFound) {
-			return writeJobNotFound(c)
-		}
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAdminJobResponse(job))
+	return r.Status200(c, contract.JSON(toAdminJobResponse(job)))
 }
 
 func (d Deps) handleCancelJob(c *echo.Context) error {
@@ -143,7 +158,7 @@ func (d Deps) handleCancelJob(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.cancelJob(c, jobsusecases.TenantScope{TenantID: actor.TenantID})
+	return d.cancelJob(c, contract.CancelJob{}, jobsusecases.TenantScope{TenantID: actor.TenantID})
 }
 
 func (d Deps) handleCancelSystemJob(c *echo.Context) error {
@@ -155,38 +170,36 @@ func (d Deps) handleCancelSystemJob(c *echo.Context) error {
 	if _, err := d.RequireControlPlaneChange(c); err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	return d.cancelJob(c, jobsusecases.TenantScope{AllTenants: true})
+	return d.cancelJob(c, contract.CancelSystemJob{}, jobsusecases.TenantScope{AllTenants: true})
 }
 
-func (d Deps) cancelJob(c *echo.Context, scope jobsusecases.TenantScope) error {
+func (d Deps) cancelJob(c *echo.Context, r cancelJobResponses, scope jobsusecases.TenantScope) error {
 	if d.Repo == nil {
-		return writeJobNotFound(c)
+		return r.Status404(c, problemJobNotFound)
 	}
 	job, err := jobsusecases.CancelJobForAdmin(c.Request().Context(), d.adminDeps(),
 		c.Param("job_id"), scope, time.Now().UTC())
 	switch {
 	case errors.Is(err, jobsports.ErrJobNotFound):
-		return writeJobNotFound(c)
+		return r.Status404(c, problemJobNotFound)
 	case errors.Is(err, jobsports.ErrJobAlreadyTerminal):
 		// 成功として黙認しない。止めるよう頼んだ運用者にとって、すでに終わっていたのか
 		// 止まったのかは別の事実である。
-		return support.WriteProblem(c, http.StatusConflict, "job_not_cancelable",
-			"The job has already reached a terminal state and cannot be canceled.")
+		return r.Status409(c, contract.Problem("job_not_cancelable",
+			"The job has already reached a terminal state and cannot be canceled."))
 	case err != nil:
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAdminJobResponse(job))
+	return r.Status200(c, contract.JSON(toAdminJobResponse(job)))
 }
 
 func (d Deps) adminDeps() jobsusecases.AdminJobDeps {
 	return jobsusecases.AdminJobDeps{Repo: d.Repo, Canceler: d.Canceler}
 }
 
-// writeJobNotFound は「他テナントの Job」と「存在しない Job」を同じ応答にする。
+// problemJobNotFound は「他テナントの Job」と「存在しない Job」を同じ応答にする。
 // 区別できる応答を返すと、id を総当たりするだけで他テナントに Job があることが分かる。
-func writeJobNotFound(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusNotFound, "job_not_found", "The job does not exist.")
-}
+var problemJobNotFound = contract.Problem("job_not_found", "The job does not exist.")
 
 // parseListJobsQuery は query string を一覧の入力へ変換する。テナントの範囲は呼んだ経路が
 // 決めて引数で渡り、クエリが動かせるのは絞り込みだけである。未知の状態・種別・レーンは

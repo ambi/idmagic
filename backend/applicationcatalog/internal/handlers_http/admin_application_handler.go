@@ -16,9 +16,9 @@ import (
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 
 	"github.com/labstack/echo/v5"
@@ -235,11 +235,14 @@ func (d Deps) handleGetApplication(c *echo.Context) error {
 		return err
 	}
 	if app == nil {
-		return d.writeApplicationError(c, appusecases.ErrApplicationNotFound)
+		return contract.GetAdminApplication{}.Status404(c, problemApplicationNotFound)
 	}
 	view, err := d.applicationDetail(c, app)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return contract.GetAdminApplication{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	return support.ETagJSON(c, http.StatusOK, view)
 }
@@ -308,8 +311,14 @@ func (d Deps) handleUpdateApplication(c *echo.Context) error {
 		ActorUserID:  actor.ID, ApplicationID: c.Param("id"),
 		Name: req.Name, Status: req.Status, LaunchURL: req.LaunchURL, Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	if invalid, ok := invalidApplicationRequest(err); ok {
+		return contract.UpdateAdminApplication{}.Status400(c, invalid)
+	}
+	switch {
+	case applicationMissing(err):
+		return contract.UpdateAdminApplication{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	view, err := d.applicationDetail(c, app)
 	if err != nil {
@@ -354,8 +363,14 @@ func (d Deps) handleUploadApplicationIcon(c *echo.Context) error {
 		ActorUserID: actor.ID, ApplicationID: c.Param("id"), ObjectKey: objectKey,
 		Data: data, IconURL: iconURL, Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	if invalid, ok := invalidApplicationIcon(err); ok {
+		return contract.UploadApplicationIcon{}.Status400(c, invalid)
+	}
+	switch {
+	case applicationMissing(err):
+		return contract.UploadApplicationIcon{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"application": d.buildApplicationResponse(c.Request().Context(), support.RequestTenantID(c), app)})
 }
@@ -371,8 +386,11 @@ func (d Deps) handleDeleteApplicationIcon(c *echo.Context) error {
 	app, err := appusecases.DeleteApplicationIcon(
 		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), time.Now().UTC(),
 	)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return contract.DeleteApplicationIcon{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"application": d.buildApplicationResponse(c.Request().Context(), support.RequestTenantID(c), app)})
 }
@@ -404,9 +422,13 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.DeleteAdminApplication{}
 	app, err := d.requireApp(c)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	// Application の削除は PostgreSQL でプロトコル設定へ連鎖するため、
 	// 割り当てやポリシーを変更する前に所有クライアントの保護を確かめる。
@@ -416,7 +438,7 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 			return err
 		}
 		if client != nil && client.FirstParty {
-			return d.writeApplicationError(c, clientports.ErrFirstPartyClientProtected)
+			return r.Status409(c, problemFirstPartyClientProtected)
 		}
 	}
 	check, err := d.applicationCondition(c)
@@ -427,10 +449,18 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 	if check != nil {
 		checks = append(checks, check)
 	}
-	if err := appusecases.DeleteApplication(
+	err = appusecases.DeleteApplication(
 		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), time.Now().UTC(), checks...,
-	); err != nil {
-		return d.writeApplicationError(c, err)
+	)
+	switch {
+	case entraManaged(err):
+		return r.Status409(c, problemEntraRelyingParty)
+	case errors.Is(err, clientports.ErrFirstPartyClientProtected):
+		return r.Status409(c, problemFirstPartyClientProtected)
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
@@ -457,8 +487,11 @@ func (d Deps) handleListAssignments(c *echo.Context) error {
 	} else {
 		assignments, err = appusecases.ListAssignments(c.Request().Context(), d.assignmentDeps(), c.Param("id"), page.AfterPrimary, page.AfterID, page.Limit+1)
 	}
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return contract.ListApplicationAssignments{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	assignments, hasPrevious, hasNext := support.TrimPage(assignments, page)
 	out := make([]assignmentResponse, len(assignments))
@@ -492,8 +525,14 @@ func (d Deps) handleAssignApplication(c *echo.Context) error {
 		ActorUserID: actor.ID, ApplicationID: c.Param("id"),
 		SubjectType: req.SubjectType, SubjectID: req.SubjectID, Visibility: req.Visibility, Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	if invalid, ok := invalidApplicationRequest(err); ok {
+		return contract.AssignApplication{}.Status400(c, invalid)
+	}
+	switch {
+	case applicationMissing(err):
+		return contract.AssignApplication{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusCreated, toAssignmentResponse(assignment))
 }
@@ -510,7 +549,7 @@ func (d Deps) handleUnassignApplication(c *echo.Context) error {
 		c.Request().Context(), d.assignmentDeps(), actor.ID, c.Param("id"),
 		appdomain.AssignmentSubjectType(c.Param("subject_type")), c.Param("subject_id"), time.Now().UTC(),
 	); err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
@@ -545,12 +584,15 @@ func (d Deps) handleGetSignInPolicy(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	policy, err := policyusecases.GetSignInPolicy(c.Request().Context(), d.signInPolicyDeps(), c.Param("id"))
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return contract.GetAppSignInPolicy{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	view, err := d.signInPolicyView(c, policy)
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	return support.ETagJSON(c, http.StatusOK, view)
 }
@@ -571,9 +613,10 @@ func (d Deps) handleUpdateSignInPolicy(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	r := contract.UpdateAppSignInPolicy{}
 	defaultPolicy, err := policyusecases.GetDefaultSignInPolicy(c.Request().Context(), d.signInPolicyDeps())
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	policy, err := policyusecases.UpdateSignInPolicy(c.Request().Context(), d.signInPolicyDeps(), policyusecases.UpdateSignInPolicyInput{
 		CheckCurrent: func(current *policydomain.AppSignInPolicy) error {
@@ -581,12 +624,18 @@ func (d Deps) handleUpdateSignInPolicy(c *echo.Context) error {
 		},
 		ActorUserID: actor.ID, ApplicationID: c.Param("id"), Rules: req.Rules, Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	if invalid, ok := invalidSignInPolicy(err); ok {
+		return r.Status400(c, invalid)
+	}
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	view, err := d.signInPolicyView(c, policy)
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	return support.ETagJSON(c, http.StatusOK, view)
 }
@@ -597,7 +646,7 @@ func (d Deps) handleGetDefaultSignInPolicy(c *echo.Context) error {
 	}
 	policy, err := policyusecases.GetDefaultSignInPolicy(c.Request().Context(), d.signInPolicyDeps())
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	count, err := d.unenrolledUserCount(c)
 	if err != nil {
@@ -632,8 +681,11 @@ func (d Deps) handleUpdateDefaultSignInPolicy(c *echo.Context) error {
 		},
 		ActorUserID: actor.ID, Rules: req.Rules, Now: time.Now().UTC(),
 	})
+	if invalid, ok := invalidSignInPolicy(err); ok {
+		return contract.UpdateTenantDefaultSignInPolicy{}.Status400(c, invalid)
+	}
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	count, err = d.unenrolledUserCount(c)
 	if err != nil {
@@ -704,56 +756,6 @@ func (d Deps) signInPolicyDeps() policyusecases.SignInPolicyDeps {
 		AppRepo: d.PolicyApplications, PolicyRepo: d.ApplicationSignInPolicyRepo,
 		DefaultRepo: d.DefaultSignInPolicyRepo, Emit: d.Emit,
 	}
-}
-
-func (d Deps) writeApplicationError(c *echo.Context, err error) error {
-	// 連携したドメインの有無は、削除の確定の中で WsFederation が判定する（REQ-APPLICATION-019）。
-	if errors.Is(err, errEntraApplicationProtected) || errors.Is(err, wsfeddomain.ErrEntraFederationDomainsRemain) {
-		return support.WriteProblem(c, http.StatusConflict, "entra_relying_party", "Manage this application's trust and removal from Microsoft Entra ID integration.")
-	}
-	if errors.Is(err, clientports.ErrFirstPartyClientProtected) {
-		return support.WriteProblem(c, http.StatusConflict, "first_party_client_protected", "IdMagic's built-in applications cannot be deleted.")
-	}
-	if errors.Is(err, appusecases.ErrApplicationNotFound) || errors.Is(err, policyusecases.ErrApplicationNotFound) {
-		return support.WriteProblem(c, http.StatusNotFound, "application_not_found", "The application does not exist.")
-	}
-	if errors.Is(err, appusecases.ErrApplicationIconRequired) ||
-		errors.Is(err, appusecases.ErrApplicationIconTooLarge) ||
-		errors.Is(err, appusecases.ErrApplicationIconFormat) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_icon", err.Error())
-	}
-	if errors.Is(err, policyusecases.ErrInvalidSignInPolicy) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_sign_in_policy", err.Error())
-	}
-	if errors.Is(err, clientports.ErrClientSecretLimitExceeded) {
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "client_secret_limit_exceeded", "The client already has two active secrets.")
-	}
-	// QuotaExceededError (wi-160) falls through to support_http.ErrorHandler
-	// instead of being flattened into invalid_request/400 below, so it gets the same
-	// stable quota_exceeded/422 response, logging, and metrics as every other create path.
-	if _, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
-		return err
-	}
-	for _, invalid := range []error{
-		appdomain.ErrNameRequired, appdomain.ErrInvalidKind, appdomain.ErrInvalidStatus,
-		appdomain.ErrWeblinkLaunchURL, appdomain.ErrWeblinkHasProtocol, appdomain.ErrProtocolRequired,
-		appdomain.ErrServiceRequiresOIDC, appdomain.ErrInvalidProtocolType, appdomain.ErrOIDCClientID,
-		appdomain.ErrWsFedWtrealm, appdomain.ErrSAMLEntityID,
-		appusecases.ErrInvalidSubjectType, appusecases.ErrSubjectRequired,
-		appusecases.ErrSubjectNotFound, appusecases.ErrInvalidVisibility,
-	} {
-		if errors.Is(err, invalid) {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", invalid.Error())
-		}
-	}
-	// OAuth2 の所有する型を import せず、入力検証として分類済みのエラーだけを公開する。
-	if metadata, ok := errors.AsType[interface {
-		error
-		IsInvalidClientMetadata() bool
-	}](err); ok && metadata.IsInvalidClientMetadata() {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", metadata.Error())
-	}
-	return err
 }
 
 func (d Deps) applicationDeletionProtected(ctx context.Context, tenantID string, app *appdomain.Application) bool {

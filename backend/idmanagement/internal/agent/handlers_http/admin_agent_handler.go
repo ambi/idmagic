@@ -10,6 +10,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	agentusecases "github.com/ambi/idmagic/backend/idmanagement/internal/agent/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -108,17 +109,22 @@ func HandleListAgents(d Deps, c *echo.Context) error {
 }
 
 func HandleGetAgent(d Deps, c *echo.Context) error {
+	r := contract.GetAgent{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	view, err := agentusecases.GetAgent(c.Request().Context(), adminAgentDeps(d), c.Param("agent_id"))
-	if err != nil {
-		return writeAdminAgentError(c, err)
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentSummaryResponse(view.Agent, view.ClientIDs))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAgentSummaryResponse(view.Agent, view.ClientIDs)))
 }
 
 func HandleRegisterAgent(d Deps, c *echo.Context) error {
+	r := contract.RegisterAgent{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -128,7 +134,7 @@ func HandleRegisterAgent(d Deps, c *echo.Context) error {
 	}
 	var input agentRegisterRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	ownerUserID := ""
 	if input.OwnerUserID != nil {
@@ -144,13 +150,20 @@ func HandleRegisterAgent(d Deps, c *echo.Context) error {
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
 		Kind: kind, OwnerUserID: ownerUserID, Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return writeAdminAgentError(c, err)
+	if body, ok := agentConflict(err); ok {
+		return r.Status409(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toAgentSummaryResponse(agent, []string{}))
+	if body, ok := invalidAgent(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toAgentSummaryResponse(agent, []string{})))
 }
 
 func HandleUpdateAgent(d Deps, c *echo.Context) error {
+	r := contract.UpdateAgent{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -160,51 +173,65 @@ func HandleUpdateAgent(d Deps, c *echo.Context) error {
 	}
 	var input agentUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	agentID := c.Param("agent_id")
-	if _, err := agentusecases.UpdateAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.UpdateAgentInput{
+	_, err = agentusecases.UpdateAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.UpdateAgentInput{
 		ActorUserID: actor.ID, ID: agentID,
 		Name: input.Name, Description: input.Description, Kind: input.Kind,
 		OwnerUserID: input.OwnerUserID, Now: time.Now().UTC(),
-	}); err != nil {
-		return writeAdminAgentError(c, err)
+	})
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := agentConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidAgent(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	view, err := agentusecases.GetAgent(c.Request().Context(), adminAgentDeps(d), agentID)
-	if err != nil {
-		return writeAdminAgentError(c, err)
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentSummaryResponse(view.Agent, view.ClientIDs))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAgentSummaryResponse(view.Agent, view.ClientIDs)))
 }
 
 func HandleDisableAgent(d Deps, c *echo.Context) error {
-	return changeAgentStatus(d, c, func(actorUserID, id string) error {
+	return changeAgentStatus(d, c, contract.DisableAgent{}, func(actorUserID, id string) error {
 		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, true, time.Now().UTC())
 		return err
 	})
 }
 
 func HandleEnableAgent(d Deps, c *echo.Context) error {
-	return changeAgentStatus(d, c, func(actorUserID, id string) error {
+	return changeAgentStatus(d, c, contract.EnableAgent{}, func(actorUserID, id string) error {
 		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, false, time.Now().UTC())
 		return err
 	})
 }
 
 func HandleKillAgent(d Deps, c *echo.Context) error {
-	return changeAgentStatus(d, c, func(actorUserID, id string) error {
+	return changeAgentStatus(d, c, contract.KillAgent{}, func(actorUserID, id string) error {
 		_, err := agentusecases.KillAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, time.Now().UTC())
 		return err
 	})
 }
 
 func HandleDeleteAgent(d Deps, c *echo.Context) error {
-	return changeAgentStatus(d, c, func(actorUserID, id string) error {
+	return changeAgentStatus(d, c, contract.DeleteAgent{}, func(actorUserID, id string) error {
 		return agentusecases.DeleteAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, time.Now().UTC())
 	})
 }
 
 func HandleBindAgentCredential(d Deps, c *echo.Context) error {
+	r := contract.BindAgentCredential{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -214,16 +241,26 @@ func HandleBindAgentCredential(d Deps, c *echo.Context) error {
 	}
 	var input agentCredentialBindRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
-	if err := agentusecases.BindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), input.ClientID, time.Now().UTC()); err != nil {
-		return writeAdminAgentError(c, err)
+	err = agentusecases.BindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), input.ClientID, time.Now().UTC())
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := agentConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidAgent(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleUnbindAgentCredential(d Deps, c *echo.Context) error {
+	r := contract.UnbindAgentCredential{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -231,16 +268,26 @@ func HandleUnbindAgentCredential(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), c.Param("client_id"), time.Now().UTC()); err != nil {
-		return writeAdminAgentError(c, err)
+	err = agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), c.Param("client_id"), time.Now().UTC())
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 // changeAgentStatus は disable / enable / kill / delete の共通処理 (verify + admin gate
 // + 204)。
-func changeAgentStatus(d Deps, c *echo.Context, action func(actorUserID, id string) error) error {
+// agentStatusResponses は、エージェントを無効、有効、停止、削除にする操作の型が満たす。
+type agentStatusResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+	Status409(c *echo.Context, body contract.Body) error
+}
+
+func changeAgentStatus(d Deps, c *echo.Context, r agentStatusResponses, action func(actorUserID, id string) error) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -248,11 +295,17 @@ func changeAgentStatus(d Deps, c *echo.Context, action func(actorUserID, id stri
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := action(actor.ID, c.Param("agent_id")); err != nil {
-		return writeAdminAgentError(c, err)
+	err = action(actor.ID, c.Param("agent_id"))
+	if body, ok := agentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := agentConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func adminAgentDeps(d Deps) agentusecases.AdminAgentDeps {
@@ -276,36 +329,49 @@ func toAgentSummaryResponse(agent *agentdomain.Agent, clientIDs []string) agentS
 	}
 }
 
-func writeAdminAgentError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, agentusecases.ErrAgentNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "agent_not_found", "The agent does not exist.")
-	case errors.Is(err, agentusecases.ErrAgentClientNotFound):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "client_not_found", "The client does not exist.")
-	case errors.Is(err, agentusecases.ErrAgentNameConflict):
-		return support.WriteProblem(c, http.StatusConflict, "agent_name_conflict", "The agent name is already in use.")
-	case errors.Is(err, agentusecases.ErrAgentNameEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_name_required", "The agent name is required.")
-	case errors.Is(err, agentusecases.ErrAgentOwnerRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_owner_required", "An owner is required.")
-	case errors.Is(err, agentusecases.ErrAgentOwnerNotFound):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_owner_not_found", "The owner user does not exist.")
-	case errors.Is(err, agentusecases.ErrAgentKindRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_kind_required", "The agent kind is required.")
-	case errors.Is(err, agentusecases.ErrAgentKindInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_agent_kind", "The agent kind is invalid.")
-	case errors.Is(err, agentusecases.ErrAgentKilled):
-		return support.WriteProblem(c, http.StatusConflict, "agent_killed", "A stopped agent cannot be modified.")
-	case errors.Is(err, agentusecases.ErrAgentOwnerInactive):
-		return support.WriteProblem(c, http.StatusConflict, "agent_owner_inactive", "The agent owner is not active.")
-	case errors.Is(err, agentusecases.ErrAgentClientBound):
-		return support.WriteProblem(c, http.StatusConflict, "agent_client_already_bound", "The client is already bound to another agent.")
-	case errors.Is(err, agentusecases.ErrAgentClientAuthMethodNotAllowed):
-		return support.WriteProblem(
-			c, http.StatusUnprocessableEntity, "agent_client_auth_method_not_allowed",
-			"An agent can only be bound to a client that authenticates with private_key_jwt, tls_client_auth, or spiffe_jwt.",
-		)
-	default:
-		return err
+var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
+
+// agentMissing は、対象のエージェントがなければ、その本文を返す。
+func agentMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, agentusecases.ErrAgentNotFound) {
+		return contract.Problem("agent_not_found", "The agent does not exist."), true
 	}
+	return contract.Body{}, false
+}
+
+// agentConflict は、エージェントの現在の状態か、ほかのエージェントとの重なりで操作できなければ、その本文を返す。
+func agentConflict(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, agentusecases.ErrAgentNameConflict):
+		return contract.Problem("agent_name_conflict", "The agent name is already in use."), true
+	case errors.Is(err, agentusecases.ErrAgentKilled):
+		return contract.Problem("agent_killed", "A stopped agent cannot be modified."), true
+	case errors.Is(err, agentusecases.ErrAgentOwnerInactive):
+		return contract.Problem("agent_owner_inactive", "The agent owner is not active."), true
+	case errors.Is(err, agentusecases.ErrAgentClientBound):
+		return contract.Problem("agent_client_already_bound", "The client is already bound to another agent."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidAgent は、エージェントの内容か結び付けるクライアントが意味の検証に失敗していれば、その本文を返す。
+func invalidAgent(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, agentusecases.ErrAgentClientNotFound):
+		return contract.Problem("client_not_found", "The client does not exist."), true
+	case errors.Is(err, agentusecases.ErrAgentNameEmpty):
+		return contract.Problem("agent_name_required", "The agent name is required."), true
+	case errors.Is(err, agentusecases.ErrAgentOwnerRequired):
+		return contract.Problem("agent_owner_required", "An owner is required."), true
+	case errors.Is(err, agentusecases.ErrAgentOwnerNotFound):
+		return contract.Problem("agent_owner_not_found", "The owner user does not exist."), true
+	case errors.Is(err, agentusecases.ErrAgentKindRequired):
+		return contract.Problem("agent_kind_required", "The agent kind is required."), true
+	case errors.Is(err, agentusecases.ErrAgentKindInvalid):
+		return contract.Problem("invalid_agent_kind", "The agent kind is invalid."), true
+	case errors.Is(err, agentusecases.ErrAgentClientAuthMethodNotAllowed):
+		return contract.Problem("agent_client_auth_method_not_allowed",
+			"An agent can only be bound to a client that authenticates with private_key_jwt, tls_client_auth, or spiffe_jwt."), true
+	}
+	return contract.Body{}, false
 }

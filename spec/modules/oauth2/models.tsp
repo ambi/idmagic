@@ -1212,6 +1212,8 @@ model IntrospectionResponse {
   act?: Record<unknown>;
   @doc("有効なトークンが、自律的な実行、代理の実行、直接の実行のどれを表すか。リソースサーバーが `act` と主体の種類の規則を実装し直さずに済むように、認可サーバーが導出した値を返す。値は、監査イベントと同じ導出の関数が生成する。")
   delegation_mode?: DelegationMode;
+  @doc("RFC 9396 の 9.1 節の、トークンに結び付いた細かい権限。トークンが authorization_details を持つときだけ含む。")
+  authorization_details?: AuthorizationDetail[];
 }
 
 

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tokenvaultdomain "github.com/ambi/idmagic/backend/tokenvault/internal/domain"
 	tokenvaultports "github.com/ambi/idmagic/backend/tokenvault/internal/ports"
@@ -104,29 +105,40 @@ type connectorCreateRequest struct {
 	Rules                   []tokenvaultdomain.ExecutionRule         `json:"rules"`
 }
 
-func (d Deps) writeConnectorError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, tokenvaultdomain.ErrInvalidConnector):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The connector definition is invalid.")
-	case errors.Is(err, tokenvaultports.ErrConnectorConflict):
-		return support.WriteProblem(c, http.StatusConflict, "connector_conflict", "The connector conflicts with an existing one.")
-	case errors.Is(err, tokenvaultusecases.ErrConnectorNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "connector_not_found", "The connector does not exist.")
-	default:
-		return err
+// invalidConnector、connectorConflict、connectorMissing は、Connector の管理の操作が返すエラーを
+// 分類して本文を返す。どの状態コードで書くかは、操作が宣言した型のメソッドで選ぶ。
+func invalidConnector(err error) (contract.Body, bool) {
+	if errors.Is(err, tokenvaultdomain.ErrInvalidConnector) {
+		return contract.Problem("invalid_request", "The connector definition is invalid."), true
 	}
+	return contract.Body{}, false
+}
+
+func connectorConflict(err error) (contract.Body, bool) {
+	if errors.Is(err, tokenvaultports.ErrConnectorConflict) {
+		return contract.Problem("connector_conflict", "The connector conflicts with an existing one."), true
+	}
+	return contract.Body{}, false
+}
+
+func connectorMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, tokenvaultusecases.ErrConnectorNotFound) {
+		return contract.Problem("connector_not_found", "The connector does not exist."), true
+	}
+	return contract.Body{}, false
 }
 
 func (d Deps) handleCreateConnector(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.CreateTokenVaultConnector{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var req connectorCreateRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	connector, err := tokenvaultusecases.CreateConnector(c.Request().Context(), d.UseCases, tokenvaultdomain.Connector{
 		TenantID: support.RequestTenantID(c), Name: req.Name, AuthorizationEndpoint: req.AuthorizationEndpoint,
@@ -134,13 +146,20 @@ func (d Deps) handleCreateConnector(c *echo.Context) error {
 		TokenEndpointAuthMethod: req.TokenEndpointAuthMethod, ClientSecret: req.ClientSecret,
 		AllowedScopes: req.AllowedScopes, Rules: req.Rules,
 	})
-	if err != nil {
-		return d.writeConnectorError(c, err)
+	if body, ok := invalidConnector(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toConnectorResponse(connector))
+	if body, ok := connectorConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toConnectorResponse(connector)))
 }
 
 func (d Deps) handleListConnectors(c *echo.Context) error {
+	r := contract.ListTokenVaultConnectors{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -152,18 +171,22 @@ func (d Deps) handleListConnectors(c *echo.Context) error {
 	for i, connector := range connectors {
 		items[i] = toConnectorResponse(connector)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"items": items})
+	return r.Status200(c, contract.JSON(map[string]any{"items": items}))
 }
 
 func (d Deps) handleGetConnector(c *echo.Context) error {
+	r := contract.GetTokenVaultConnector{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	connector, err := tokenvaultusecases.GetConnector(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("id"))
-	if err != nil {
-		return d.writeConnectorError(c, err)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectorResponse(connector))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toConnectorResponse(connector)))
 }
 
 type connectorUpdateRequest struct {
@@ -183,35 +206,50 @@ func (d Deps) handleUpdateConnector(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateTokenVaultConnector{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var req connectorUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	connector, err := tokenvaultusecases.UpdateConnector(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("id"), tokenvaultusecases.ConnectorChanges{
 		Name: req.Name, Status: req.Status, AuthorizationEndpoint: req.AuthorizationEndpoint, TokenEndpoint: req.TokenEndpoint,
 		RevocationEndpoint: req.RevocationEndpoint, ClientID: req.ClientID, TokenEndpointAuthMethod: req.TokenEndpointAuthMethod,
 		ClientSecret: req.ClientSecret, AllowedScopes: req.AllowedScopes, Rules: req.Rules,
 	})
-	if err != nil {
-		return d.writeConnectorError(c, err)
+	if body, ok := invalidConnector(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectorResponse(connector))
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := connectorConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toConnectorResponse(connector)))
 }
 
 func (d Deps) handleDeleteConnector(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.DeleteTokenVaultConnector{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := tokenvaultusecases.DeleteConnector(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("id")); err != nil {
-		return d.writeConnectorError(c, err)
+	err := tokenvaultusecases.DeleteConnector(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("id"))
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func (d Deps) requireAccountSub(c *echo.Context) (string, error) {
@@ -225,16 +263,6 @@ func (d Deps) requireAccountSub(c *echo.Context) (string, error) {
 	return authn.Subject(), nil
 }
 
-func writeAccountSubError(c *echo.Context, err error) error {
-	if handled, result := support.WriteAccessTokenError(c, err); handled {
-		return result
-	}
-	if errors.Is(err, support.ErrAdminAuthenticationRequired) {
-		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "Authentication is required.")
-	}
-	return err
-}
-
 type myConnectionResponse struct {
 	ConnectorID     string                            `json:"connector_id"`
 	ConnectorName   string                            `json:"connector_name"`
@@ -245,9 +273,10 @@ type myConnectionResponse struct {
 }
 
 func (d Deps) handleListMyConnections(c *echo.Context) error {
+	r := contract.ListMyTokenVaultConnections{}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	mine, err := tokenvaultusecases.ListMyConnections(c.Request().Context(), d.UseCases, support.RequestTenantID(c), sub)
 	if err != nil {
@@ -263,13 +292,13 @@ func (d Deps) handleListMyConnections(c *echo.Context) error {
 			items[i].Status, items[i].GrantedScopes, items[i].LastUsedAt = connection.Status, connection.GrantedScopes, connection.LastUsedAt
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"items": items})
+	return r.Status200(c, contract.JSON(map[string]any{"items": items}))
 }
 
 // トークンで連携、解除できると、account:write を持つ Agent が自分で接続を作れる (REQ-TOKENVAULT-005)。
 // ブラウザーの検証はトークンを素通しするので、先に拒否する。
-func refuseTokenAuthorization(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusForbidden, "access_denied", "This operation requires a browser session.")
+func refuseTokenAuthorization(c *echo.Context, r contract.Refusals) error {
+	return r.Status403(c, contract.Problem("access_denied", "This operation requires a browser session."))
 }
 
 func hasTokenAuthorization(c *echo.Context) bool {
@@ -281,21 +310,22 @@ func (d Deps) callbackURI(c *echo.Context, connectorID string) string {
 }
 
 func (d Deps) handleStartLink(c *echo.Context) error {
+	r := contract.AuthorizeMyTokenVaultConnection{}
 	if hasTokenAuthorization(c) {
-		return refuseTokenAuthorization(c)
+		return refuseTokenAuthorization(c, r)
 	}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	var req struct {
 		Scopes []string `json:"scopes"`
 	}
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	connectorID := c.Param("connector_id")
 	authorizationURL, err := tokenvaultusecases.StartLink(c.Request().Context(), d.UseCases, tokenvaultusecases.StartLinkInput{
@@ -304,34 +334,35 @@ func (d Deps) handleStartLink(c *echo.Context) error {
 	})
 	switch {
 	case errors.Is(err, tokenvaultusecases.ErrInvalidScope):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_scope", "The connector does not allow the requested scope.")
+		return r.Status400(c, contract.Problem("invalid_scope", "The connector does not allow the requested scope."))
 	case errors.Is(err, tokenvaultusecases.ErrConnectorNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "connector_not_found", "The connector does not exist.")
+		return r.Status404(c, contract.Problem("connector_not_found", "The connector does not exist."))
 	case err != nil:
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]string{"authorization_url": authorizationURL})
+	return r.Status200(c, contract.JSON(map[string]string{"authorization_url": authorizationURL}))
 }
 
 func (d Deps) handleUnlink(c *echo.Context) error {
+	r := contract.UnlinkMyTokenVaultConnection{}
 	if hasTokenAuthorization(c) {
-		return refuseTokenAuthorization(c)
+		return refuseTokenAuthorization(c, r)
 	}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	err = tokenvaultusecases.Unlink(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("connector_id"), sub)
 	if errors.Is(err, tokenvaultusecases.ErrConnectionNotFound) {
-		return support.WriteProblem(c, http.StatusNotFound, "connection_not_found", "The connection does not exist.")
+		return r.Status404(c, contract.Problem("connection_not_found", "The connection does not exist."))
 	}
 	if err != nil {
 		return err
 	}
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 // handleCallback は上流からの戻りを処理する。セッションの本人を連携の本人と照合するので、
@@ -364,21 +395,22 @@ type executeRequest struct {
 }
 
 func (d Deps) handleExecute(c *echo.Context) error {
+	r := contract.ExecuteTokenVaultRequest{}
 	raw, scheme := bearerOrDPoP(c)
 	if raw == "" {
 		return writeInvalidToken(c)
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, maxExecuteEnvelopeBytes))
 	if err != nil {
-		return support.WriteProblem(c, http.StatusRequestEntityTooLarge, "request_too_large", "The request body is too large.")
+		return r.Status413(c, contract.Problem("request_too_large", "The request body is too large."))
 	}
 	var req executeRequest
 	if err := json.Unmarshal(body, &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	decoded, err := base64.StdEncoding.DecodeString(req.BodyBase64)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "body_base64 is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "body_base64 is invalid."))
 	}
 	response, err := tokenvaultusecases.Execute(c.Request().Context(), d.UseCases, tokenvaultusecases.ExecuteInput{
 		TenantID: support.RequestTenantID(c), ConnectorID: c.Param("connector_id"),
@@ -390,12 +422,12 @@ func (d Deps) handleExecute(c *echo.Context) error {
 		},
 	})
 	if err != nil {
-		return writeExecuteError(c, err)
+		return writeExecuteError(c, r, err)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	return r.Status200(c, contract.JSON(map[string]any{
 		"status": response.Status, "content_type": response.ContentType,
 		"body_base64": base64.StdEncoding.EncodeToString(response.Body),
-	})
+	}))
 }
 
 func bearerOrDPoP(c *echo.Context) (token, scheme string) {
@@ -414,27 +446,29 @@ func writeInvalidToken(c *echo.Context) error {
 	return support.WriteProblem(c, http.StatusUnauthorized, "invalid_token", "The access token is invalid.")
 }
 
-func writeExecuteError(c *echo.Context, err error) error {
+// writeExecuteError は、実行の失敗を ExecuteTokenVaultRequest の宣言した状態コードで書く。分類しないエラーは、
+// 上流の呼び出しを再試行できる 503 にする。
+func writeExecuteError(c *echo.Context, r contract.ExecuteTokenVaultRequest, err error) error {
 	switch {
 	case errors.Is(err, tokenvaultusecases.ErrInvalidToken):
 		return writeInvalidToken(c)
 	case errors.Is(err, tokenvaultdomain.ErrInvalidExecutionRequest):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The request is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The request is invalid."))
 	case errors.Is(err, tokenvaultusecases.ErrRequestTooLarge):
-		return support.WriteProblem(c, http.StatusRequestEntityTooLarge, "request_too_large", "The request body is too large.")
+		return r.Status413(c, contract.Problem("request_too_large", "The request body is too large."))
 	case errors.Is(err, tokenvaultusecases.ErrAccessDenied):
-		return support.WriteProblem(c, http.StatusForbidden, "connector_access_denied", "The request is not permitted.")
+		return r.Status403(c, contract.Problem("connector_access_denied", "The request is not permitted."))
 	case errors.Is(err, tokenvaultusecases.ErrConnectorNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "connector_not_found", "The connector does not exist.")
+		return r.Status404(c, contract.Problem("connector_not_found", "The connector does not exist."))
 	case errors.Is(err, tokenvaultusecases.ErrConnectionNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "connection_not_found", "The connection does not exist.")
+		return r.Status404(c, contract.Problem("connection_not_found", "The connection does not exist."))
 	case errors.Is(err, tokenvaultusecases.ErrReauthorizationRequired):
-		return support.WriteProblem(c, http.StatusConflict, "connection_reauthorization_required", "The connection must be linked again.")
+		return r.Status409(c, contract.Problem("connection_reauthorization_required", "The connection must be linked again."))
 	case errors.Is(err, tokenvaultports.ErrUpstreamUnreachable):
-		return support.WriteProblem(c, http.StatusBadGateway, "upstream_unreachable", "The upstream could not be reached.")
+		return r.Status502(c, contract.Problem("upstream_unreachable", "The upstream could not be reached."))
 	case errors.Is(err, tokenvaultports.ErrUpstreamResponseTooLarge):
-		return support.WriteProblem(c, http.StatusBadGateway, "upstream_response_too_large", "The upstream response is too large.")
+		return r.Status502(c, contract.Problem("upstream_response_too_large", "The upstream response is too large."))
 	default:
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The request cannot be processed now.")
+		return r.Status503(c, contract.Problem("temporarily_unavailable", "The request cannot be processed now."))
 	}
 }

@@ -11,8 +11,8 @@ import (
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
-	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -143,18 +143,22 @@ func HandleListGroups(d Deps, c *echo.Context) error {
 }
 
 func HandleGetGroup(d Deps, c *echo.Context) error {
+	r := contract.GetGroup{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	group, members, err := groupusecases.GetGroup(c.Request().Context(), adminGroupDeps(d), c.Param("group_id"))
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeAdminGroupError(c, err)
+		return err
 	}
 	view, err := groupDetail(c, d, group, members)
 	if err != nil {
 		return err
 	}
-	return support.ETagJSON(c, http.StatusOK, view)
+	return r.Status200(c, contract.ETagJSON(view))
 }
 
 type groupDetailResponse struct {
@@ -219,13 +223,14 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.CreateGroup{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input groupCreateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	if input.MembershipType.Effective() == groupdomain.GroupMembershipDynamic && input.DynamicRule != nil {
 		defs := userdomain.BuiltinUserAttributeDefs()
@@ -239,7 +244,7 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 			}
 		}
 		if _, compileErr := groupdomain.CompileDynamicGroupRule(input.DynamicRule.Expression, defs); compileErr != nil {
-			return writeAdminGroupError(c, errors.Join(groupusecases.ErrInvalidDynamicGroupRule, compileErr))
+			return r.Status422(c, contract.Problem("invalid_dynamic_group_rule", errors.Join(groupusecases.ErrInvalidDynamicGroupRule, compileErr).Error()))
 		}
 	}
 	group, err := groupusecases.CreateGroup(c.Request().Context(), adminGroupDeps(d), groupusecases.CreateGroupInput{
@@ -247,55 +252,82 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 		Email: input.Email, Attributes: input.Attributes,
 		Roles: input.Roles, MembershipType: input.MembershipType, Now: time.Now().UTC(),
 	})
+	if input.DynamicRule != nil && err == nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
+		_, err = groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, time.Now().UTC())
+	}
+	if body, ok := groupConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
+	}
 	if err != nil {
-		return writeAdminGroupError(c, err)
+		return err
 	}
-	if input.DynamicRule != nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
-		if _, err := groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, time.Now().UTC()); err != nil {
-			return writeAdminGroupError(c, err)
-		}
-	}
-	return support.NoStoreJSON(c, http.StatusCreated, toGroupSummaryResponse(group, 0))
+	return r.Status201(c, contract.JSON(toGroupSummaryResponse(group, 0)))
 }
 
 func HandleUpdateDynamicGroupRule(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateDynamicGroupRule{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input dynamicRuleRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	rule, err := groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), input.Expression, time.Now().UTC())
-	if err != nil {
-		return writeAdminGroupError(c, err)
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toDynamicGroupRuleResponse(rule))
+	if body, ok := groupConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toDynamicGroupRuleResponse(rule)))
 }
 
 func HandlePreviewDynamicGroupRule(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.PreviewDynamicGroupRule{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input dynamicRulePreviewRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	preview, err := groupusecases.PreviewDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), c.Param("group_id"), input.Expression, input.UserIDs)
-	if err != nil {
-		return writeAdminGroupError(c, err)
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"results": toDynamicGroupPreviewResponses(preview)})
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"results": toDynamicGroupPreviewResponses(preview)}))
 }
 
-func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool) error {
+// dynamicRuleStatusResponses は、動的な所属の規則を有効にする操作と無効にする操作の型が満たす。
+type dynamicRuleStatusResponses interface {
+	Status200(c *echo.Context, body contract.Body) error
+	Status422(c *echo.Context, body contract.Body) error
+}
+
+func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool, r dynamicRuleStatusResponses) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -304,31 +336,35 @@ func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool) err
 		return d.WriteAdminAccessError(c, err)
 	}
 	rule, err := groupusecases.SetDynamicGroupRuleEnabled(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), enabled, time.Now().UTC())
-	if err != nil {
-		return writeAdminGroupError(c, err)
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toDynamicGroupRuleResponse(rule))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toDynamicGroupRuleResponse(rule)))
 }
 
 func HandleEnableDynamicGroupRule(d Deps, c *echo.Context) error {
-	return handleSetDynamicGroupRuleEnabled(d, c, true)
+	return handleSetDynamicGroupRuleEnabled(d, c, true, contract.EnableDynamicGroupRule{})
 }
 
 func HandleDisableDynamicGroupRule(d Deps, c *echo.Context) error {
-	return handleSetDynamicGroupRuleEnabled(d, c, false)
+	return handleSetDynamicGroupRuleEnabled(d, c, false, contract.DisableDynamicGroupRule{})
 }
 
 func HandleUpdateGroup(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateGroup{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input groupUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	check, err := groupCondition(c, d)
 	if err != nil {
@@ -341,8 +377,17 @@ func HandleUpdateGroup(d Deps, c *echo.Context) error {
 		Email: input.Email, Attributes: input.Attributes,
 		Roles: input.Roles, Now: time.Now().UTC(),
 	})
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := groupConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
+	}
 	if err != nil {
-		return writeAdminGroupError(c, err)
+		return err
 	}
 	members, err := d.GroupRepo.ListMembersByGroup(c.Request().Context(), group.TenantID, group.ID)
 	if err != nil {
@@ -356,36 +401,44 @@ func HandleUpdateGroup(d Deps, c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.ETagJSON(c, http.StatusOK, view.Group, tag)
+	return r.Status200(c, contract.ETagJSON(view.Group, tag))
 }
 
 func HandleSetGroupRoleDelegation(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.SetGroupRoleDelegation{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input roleDelegationRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil || input.Roles == nil || input.Expression == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Roles and expression are required.")
+		return r.Status400(c, contract.Problem("invalid_request", "Roles and expression are required."))
 	}
 	group, err := groupusecases.SetGroupRoleDelegation(c.Request().Context(), adminGroupDeps(d), groupusecases.SetGroupRoleDelegationInput{ActorUserID: actor.ID, GroupID: c.Param("group_id"), Roles: *input.Roles, Expression: *input.Expression, Now: time.Now().UTC()})
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := invalidGroup(err); ok {
+		return r.Status422(c, body)
+	}
 	if err != nil {
-		return writeAdminGroupError(c, err)
+		return err
 	}
 	count, err := d.GroupRepo.CountMembers(c.Request().Context(), group.TenantID, group.ID)
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toGroupSummaryResponse(group, count))
+	return r.Status200(c, contract.JSON(toGroupSummaryResponse(group, count)))
 }
 
 func HandleDeleteGroup(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.DeleteGroup{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -398,50 +451,74 @@ func HandleDeleteGroup(d Deps, c *echo.Context) error {
 	if check != nil {
 		checks = append(checks, check)
 	}
-	if err := groupusecases.DeleteGroup(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), time.Now().UTC(), checks...); err != nil {
-		return writeAdminGroupError(c, err)
+	err = groupusecases.DeleteGroup(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), time.Now().UTC(), checks...)
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleAddGroupMember(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.AddGroupMember{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := groupusecases.AddMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC()); err != nil {
-		return writeAdminGroupError(c, err)
+	err = groupusecases.AddMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC())
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := groupConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleRemoveGroupMember(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.RemoveGroupMember{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := groupusecases.RemoveMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC()); err != nil {
-		return writeAdminGroupError(c, err)
+	err = groupusecases.RemoveMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC())
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := groupConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleListUserGroups(d Deps, c *echo.Context) error {
+	r := contract.ListUserGroups{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	view, err := groupusecases.UserGroups(c.Request().Context(), adminGroupDeps(d), c.Param("sub"))
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeAdminGroupError(c, err)
+		return err
 	}
 	groups := make([]groupSummaryResponse, len(view.Groups))
 	for i, group := range view.Groups {
@@ -451,12 +528,12 @@ func HandleListUserGroups(d Deps, c *echo.Context) error {
 		}
 		groups[i] = toGroupSummaryResponse(group, count)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, userGroupsResponse{
+	return r.Status200(c, contract.JSON(userGroupsResponse{
 		Groups:         groups,
 		DirectRoles:    view.DirectRoles,
 		GroupRoles:     view.GroupRoles,
 		EffectiveRoles: view.EffectiveRoles,
-	})
+	}))
 }
 
 func adminGroupDeps(d Deps) groupusecases.AdminGroupDeps {
@@ -496,36 +573,6 @@ func toGroupSummaryResponse(group *groupdomain.Group, memberCount int) groupSumm
 		Roles: slices.Clone(group.Roles), MemberCount: memberCount,
 		UpstreamManaged: group.UpstreamManaged, RoleDelegation: toGroupRoleDelegationResponse(group.RoleDelegation),
 		MembershipType: group.MembershipType.Effective(), CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
-	}
-}
-
-func writeAdminGroupError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, groupusecases.ErrGroupNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "group_not_found", "The group does not exist.")
-	case errors.Is(err, idmusecases.ErrUserNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "user_not_found", "The user does not exist.")
-	case errors.Is(err, groupusecases.ErrGroupNameConflict):
-		return support.WriteProblem(c, http.StatusConflict, "group_name_conflict", "The group name is already in use.")
-	case errors.Is(err, groupusecases.ErrGroupNameEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "group_name_required", "The group name is required.")
-	case errors.Is(err, idmusecases.ErrReservedRole):
-		return support.WriteProblem(
-			c, http.StatusUnprocessableEntity, "invalid_role",
-			"The role system_admin is reserved for control plane users.",
-		)
-	case errors.Is(err, idmusecases.ErrInvalidRole):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_role", "The role is invalid.")
-	case errors.Is(err, groupusecases.ErrDynamicMembershipManaged):
-		return support.WriteProblem(c, http.StatusConflict, "dynamic_membership_managed_by_rule", "Dynamic group membership is managed by its rule.")
-	case errors.Is(err, groupusecases.ErrInvalidDynamicGroupRule):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_dynamic_group_rule", err.Error())
-	case errors.Is(err, groupusecases.ErrInvalidEmail):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_email", "The email address is not valid.")
-	case errors.Is(err, groupusecases.ErrInvalidAttribute):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_attribute", "The attribute does not conform to the schema.")
-	default:
-		return err
 	}
 }
 

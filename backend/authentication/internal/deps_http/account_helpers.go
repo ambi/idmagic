@@ -1,17 +1,13 @@
 package deps_http
 
 import (
-	"errors"
-	"net/http"
 	"time"
 
 	mfadomain "github.com/ambi/idmagic/backend/authentication/mfa/domain"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	mfausecases "github.com/ambi/idmagic/backend/authentication/internal/mfa/usecases"
-	recoveryusecases "github.com/ambi/idmagic/backend/authentication/internal/recovery/usecases"
-	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
-	webauthnusecases "github.com/ambi/idmagic/backend/authentication/internal/webauthn/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -66,20 +62,6 @@ func RequireAuthenticatedAuthn(d Deps, c *echo.Context) (*authdomain.Authenticat
 	return authn, nil
 }
 
-// WriteAccountError は self-service account 系ハンドラ共通のエラー → HTTP 応答マッピング。
-func WriteAccountError(c *echo.Context, err error) error {
-	if handled, result := support.WriteAccessTokenError(c, err); handled {
-		return result
-	}
-	if handled, result := WriteAccountMfaError(c, err); handled {
-		return result
-	}
-	if handled, result := WriteAuthenticationError(c, err); handled {
-		return result
-	}
-	return err
-}
-
 // AccountIdentity は、本人の属性を管理する側へ、認証情報の型を渡さずに再認証と拒否の表示を提供する。
 type AccountIdentity struct {
 	Authenticator *support.Authenticator
@@ -100,48 +82,8 @@ func (a AccountIdentity) RequireStepUpSub(c *echo.Context) (string, error) {
 	return authn.Subject(), nil
 }
 
-func (a AccountIdentity) WriteAuthenticationError(c *echo.Context, err error) (bool, error) {
-	return WriteAuthenticationError(c, err)
-}
-
-// WriteAuthenticationError は、本人認証の拒否だけを表示し、業務固有のエラーは呼び出し側へ残す。
-func WriteAuthenticationError(c *echo.Context, err error) (bool, error) {
-	switch {
-	case errors.Is(err, support.ErrAdminAuthenticationRequired):
-		return true, support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
-	case errors.Is(err, mfausecases.ErrStepUpRequired):
-		return true, support.WriteStepUpRequired(c)
-	case errors.Is(err, sessionusecases.ErrSessionNotFound):
-		return true, support.WriteProblem(c, http.StatusNotFound, "session_not_found", "The session does not exist.")
-	default:
-		return false, nil
-	}
-}
-
-// WriteAccountMfaError は MFA (totp/webauthn/recovery) self-service 固有のエラーを HTTP に
-// 写す。該当した場合は handled=true と書き込み結果を返し、それ以外は handled=false で
-// WriteAccountError に委ねる。
-func WriteAccountMfaError(c *echo.Context, err error) (handled bool, result error) {
-	switch {
-	case errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled):
-		return true, support.WriteProblem(c, http.StatusConflict, "mfa_already_enrolled", "An authenticator app is already enrolled.")
-	case errors.Is(err, mfausecases.ErrMfaNotEnrolled):
-		return true, support.WriteProblem(c, http.StatusNotFound, "mfa_not_enrolled", "No authenticator app is enrolled.")
-	case errors.Is(err, mfausecases.ErrInvalidTOTPCode):
-		return true, support.WriteProblem(c, http.StatusBadRequest, "invalid_totp", "Check the authentication code.")
-	case errors.Is(err, mfausecases.ErrInvalidTOTPSecret):
-		return true, support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Restart the enrollment process.")
-	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
-		return true, support.WriteProblem(c, http.StatusServiceUnavailable, "webauthn_unavailable", "Passkey authentication is unavailable.")
-	case errors.Is(err, webauthnusecases.ErrWebAuthnChallengeMissing):
-		return true, support.WriteProblem(c, http.StatusBadRequest, "webauthn_challenge_expired", "Restart passkey enrollment.")
-	case errors.Is(err, webauthnusecases.ErrWebAuthnVerification):
-		return true, support.WriteProblem(c, http.StatusBadRequest, "invalid_webauthn", "Passkey verification failed.")
-	case errors.Is(err, webauthnusecases.ErrWebAuthnCredentialNotFound):
-		return true, support.WriteProblem(c, http.StatusNotFound, "webauthn_not_found", "The requested passkey was not found.")
-	case errors.Is(err, recoveryusecases.ErrRecoveryCodeInvalid):
-		return true, support.WriteProblem(c, http.StatusBadRequest, "invalid_recovery_code", "Check the recovery code.")
-	default:
-		return false, nil
-	}
+// RefuseStepUpSub は、RequireStepUpSub が返したエラーを、操作が宣言した拒否で書く。
+// ほかのエラーはそのまま返す。
+func (a AccountIdentity) RefuseStepUpSub(c *echo.Context, err error, r contract.Refusals) error {
+	return RefuseWithoutStepUp(c, err, r)
 }

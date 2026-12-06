@@ -8,11 +8,11 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"time"
 
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
@@ -88,14 +88,22 @@ func (d Deps) handleReceiveSecurityEvent(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// 拒否の本文は RFC 8935 の 2.3 節が定める err と description である。この接点を Problem Details の外に
+	// 置いている理由がその標準なので、欄の名前も標準どおりでなければ、例外扱いの根拠が成り立たない。
+	r := contract.ReceiveSecurityEvent{}
 	if len(body) > maxSecurityEventTokenBytes {
-		return writeSecurityEventReceiverError(c, http.StatusRequestEntityTooLarge, "security_event_token_too_large", "The Security Event Token exceeds the accepted size.")
+		return r.Status413(c, contract.JSON(map[string]string{"err": "security_event_token_too_large", "description": "The Security Event Token exceeds the accepted size."}))
 	}
-	if err := ssusecases.ReceiveSecurityEvent(c.Request().Context(), d.receiveDeps(), c.Param("stream_id"), string(body), time.Now().UTC()); err != nil {
-		return writeReceivedSecurityEventError(c, err)
+	err = ssusecases.ReceiveSecurityEvent(c.Request().Context(), d.receiveDeps(), c.Param("stream_id"), string(body), time.Now().UTC())
+	switch {
+	case errors.Is(err, ssusecases.ErrStreamNotFound):
+		return r.Status404(c, contract.JSON(map[string]string{"err": "ssf_stream_not_found", "description": "The SSF stream does not exist."}))
+	case errors.Is(err, ssusecases.ErrSecurityEventRejected):
+		return r.Status400(c, contract.JSON(map[string]string{"err": "security_event_rejected", "description": "The Security Event Token was rejected."}))
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusAccepted)
+	return r.Status202(c, contract.NoContent())
 }
 
 // ---- SsfStream ----
@@ -162,32 +170,38 @@ type updateStreamRequest struct {
 }
 
 func (d Deps) handleListStreams(c *echo.Context) error {
+	r := contract.ListSsfStreams{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	streams, err := ssusecases.ListSsfStreams(c.Request().Context(), d.adminDeps())
 	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+		return err
 	}
 	out := make([]ssfStreamResponse, len(streams))
 	for i, s := range streams {
 		out[i] = toSsfStreamResponse(s)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"streams": out})
+	return r.Status200(c, contract.JSON(map[string]any{"streams": out}))
 }
 
 func (d Deps) handleGetStream(c *echo.Context) error {
+	r := contract.GetSsfStream{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	stream, err := ssusecases.GetSsfStream(c.Request().Context(), d.adminDeps(), c.Param("stream_id"))
-	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	if body, ok := streamMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toSsfStreamResponse(stream))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toSsfStreamResponse(stream)))
 }
 
 func (d Deps) handleRegisterTransmitterStream(c *echo.Context) error {
+	r := contract.RegisterSsfTransmitterStream{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -196,19 +210,23 @@ func (d Deps) handleRegisterTransmitterStream(c *echo.Context) error {
 	}
 	var req registerTransmitterStreamRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	stream, err := ssusecases.RegisterSsfTransmitterStream(c.Request().Context(), d.adminDeps(), ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: caepEventTypesFromStrings(req.EventTypes), AuditEventTypes: req.AuditEventTypes, DeliveryEndpoint: req.DeliveryEndpoint,
 		Audience: req.Audience, DeliveryAuthorization: req.DeliveryAuthorization, MaxDeliveryAttempts: req.MaxDeliveryAttempts,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	if body, ok := invalidStream(err); ok {
+		return r.Status422(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toSsfStreamResponse(stream))
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toSsfStreamResponse(stream)))
 }
 
 func (d Deps) handleRegisterReceiverStream(c *echo.Context) error {
+	r := contract.RegisterSsfReceiverStream{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -217,19 +235,23 @@ func (d Deps) handleRegisterReceiverStream(c *echo.Context) error {
 	}
 	var req registerReceiverStreamRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	stream, err := ssusecases.RegisterSsfReceiverStream(c.Request().Context(), d.adminDeps(), ssusecases.RegisterSsfReceiverStreamInput{
 		EventTypes: caepEventTypesFromStrings(req.EventTypes), TrustedIssuer: req.TrustedIssuer,
 		JWKSURI: req.JWKSURI, JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	if body, ok := invalidStream(err); ok {
+		return r.Status422(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toSsfStreamResponse(stream))
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toSsfStreamResponse(stream)))
 }
 
 func (d Deps) handleUpdateStream(c *echo.Context) error {
+	r := contract.UpdateSsfStream{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -238,7 +260,7 @@ func (d Deps) handleUpdateStream(c *echo.Context) error {
 	}
 	var req updateStreamRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	var eventTypes *[]ssdomain.CaepEventType
 	if req.EventTypes != nil {
@@ -248,44 +270,59 @@ func (d Deps) handleUpdateStream(c *echo.Context) error {
 	stream, err := ssusecases.UpdateSsfStream(c.Request().Context(), d.adminDeps(), c.Param("stream_id"), ssusecases.UpdateSsfStreamInput{
 		EventTypes: eventTypes, AuditEventTypes: req.AuditEventTypes,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	if body, ok := streamMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toSsfStreamResponse(stream))
+	if body, ok := invalidStream(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toSsfStreamResponse(stream)))
 }
 
 func (d Deps) handleDisableStream(c *echo.Context) error {
-	return d.changeStreamStatus(c, func(id string, now time.Time) error {
+	return d.changeStreamStatus(c, contract.DisableSsfStream{}, func(id string, now time.Time) error {
 		_, err := ssusecases.DisableSsfStream(c.Request().Context(), d.adminDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleEnableStream(c *echo.Context) error {
-	return d.changeStreamStatus(c, func(id string, now time.Time) error {
+	return d.changeStreamStatus(c, contract.EnableSsfStream{}, func(id string, now time.Time) error {
 		_, err := ssusecases.EnableSsfStream(c.Request().Context(), d.adminDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleDeleteStream(c *echo.Context) error {
-	return d.changeStreamStatus(c, func(id string, now time.Time) error {
+	return d.changeStreamStatus(c, contract.DeleteSsfStream{}, func(id string, now time.Time) error {
 		return ssusecases.DeleteSsfStream(c.Request().Context(), d.adminDeps(), id, now)
 	})
 }
 
-func (d Deps) changeStreamStatus(c *echo.Context, action func(id string, now time.Time) error) error {
+// statusChangeResponses は、ストリームを無効、有効、削除にする操作の型が満たす。
+type statusChangeResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+}
+
+func (d Deps) changeStreamStatus(c *echo.Context, r statusChangeResponses, action func(id string, now time.Time) error) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := action(c.Param("stream_id"), time.Now().UTC()); err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	err := action(c.Param("stream_id"), time.Now().UTC())
+	if body, ok := streamMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 // ---- SecurityEventDelivery ----
@@ -312,21 +349,26 @@ func toSecurityEventDeliveryResponse(d *ssdomain.SecurityEventDelivery) security
 }
 
 func (d Deps) handleListSecurityEventDeliveries(c *echo.Context) error {
+	r := contract.ListSecurityEventDeliveries{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	deliveries, err := ssusecases.ListSecurityEventDeliveries(c.Request().Context(), d.adminDeps(), c.Param("stream_id"))
+	if body, ok := streamMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+		return err
 	}
 	out := make([]securityEventDeliveryResponse, len(deliveries))
 	for i, del := range deliveries {
 		out[i] = toSecurityEventDeliveryResponse(del)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"deliveries": out})
+	return r.Status200(c, contract.JSON(map[string]any{"deliveries": out}))
 }
 
 func (d Deps) handleRedeliverDeadLetteredDeliveries(c *echo.Context) error {
+	r := contract.RedeliverDeadLetteredDeliveries{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -334,59 +376,61 @@ func (d Deps) handleRedeliverDeadLetteredDeliveries(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	count, err := ssusecases.RedeliverDeadLetteredDeliveries(c.Request().Context(), d.adminDeps(), c.Param("stream_id"), time.Now().UTC())
-	if err != nil {
-		return writeAdminSharedSignalsError(c, err)
+	if body, ok := streamMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"redelivered_count": count})
-}
-
-// writeAdminSharedSignalsError は管理 API のエラーを返す。管理 API は汎用 API なので
-// 既定の envelope である RFC 9457 Problem Details を使う (docs/design/application/api-guidelines.md
-// の「エラーレスポンスの形式」)。inbound SET receiver は形式が違うので
-// writeSecurityEventReceiverError を使うこと。
-func writeAdminSharedSignalsError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, ssusecases.ErrStreamNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "ssf_stream_not_found", "The SSF stream does not exist.")
-	case errors.Is(err, ssusecases.ErrStreamDisabled):
-		return support.WriteProblem(c, http.StatusConflict, "ssf_stream_disabled", "The SSF stream is disabled.")
-	case errors.Is(err, ssusecases.ErrEventTypesEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_stream_event_types_required", "event_types must not be empty.")
-	case errors.Is(err, ssusecases.ErrEventTypeInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_stream_event_type_invalid", "event_types contains an unknown CAEP event type.")
-	case errors.Is(err, ssusecases.ErrDeliveryEndpointInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_transmitter_delivery_endpoint_invalid", "delivery_endpoint is required and must be an https URL.")
-	case errors.Is(err, ssusecases.ErrAudienceRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_transmitter_audience_required", "audience is required.")
-	case errors.Is(err, ssusecases.ErrTrustedIssuerInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_receiver_trusted_issuer_invalid", "trusted_issuer is required and must be an https URL.")
-	case errors.Is(err, ssusecases.ErrJWKSSourceRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_receiver_jwks_required", "jwks_uri or jwks is required.")
-	case errors.Is(err, ssusecases.ErrAcceptedAudiencesEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "ssf_receiver_accepted_audiences_required", "accepted_audiences must not be empty.")
-	default:
+	if body, ok := streamDisabled(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
 		return err
 	}
+	return r.Status200(c, contract.JSON(map[string]any{"redelivered_count": count}))
+}
+
+// 管理 API は汎用 API なので、既定の envelope である RFC 9457 Problem Details を使う
+// (docs/design/application/api-guidelines.md の「エラーレスポンスの形式」)。inbound SET receiver は形式が違うので
+// writeReceivedSecurityEventError を使う。どの状態コードで書くかは、操作が宣言した型のメソッドで選ぶ。
+var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
+
+// streamMissing は、対象の SSF ストリームがなければ、その本文を返す。
+func streamMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, ssusecases.ErrStreamNotFound) {
+		return contract.Problem("ssf_stream_not_found", "The SSF stream does not exist."), true
+	}
+	return contract.Body{}, false
+}
+
+// streamDisabled は、SSF ストリームが無効にされていれば、その本文を返す。
+func streamDisabled(err error) (contract.Body, bool) {
+	if errors.Is(err, ssusecases.ErrStreamDisabled) {
+		return contract.Problem("ssf_stream_disabled", "The SSF stream is disabled."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidStream は、ストリームの設定が意味の検証に失敗していれば、その本文を返す。
+func invalidStream(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, ssusecases.ErrEventTypesEmpty):
+		return contract.Problem("ssf_stream_event_types_required", "event_types must not be empty."), true
+	case errors.Is(err, ssusecases.ErrEventTypeInvalid):
+		return contract.Problem("ssf_stream_event_type_invalid", "event_types contains an unknown CAEP event type."), true
+	case errors.Is(err, ssusecases.ErrDeliveryEndpointInvalid):
+		return contract.Problem("ssf_transmitter_delivery_endpoint_invalid", "delivery_endpoint is required and must be an https URL."), true
+	case errors.Is(err, ssusecases.ErrAudienceRequired):
+		return contract.Problem("ssf_transmitter_audience_required", "audience is required."), true
+	case errors.Is(err, ssusecases.ErrTrustedIssuerInvalid):
+		return contract.Problem("ssf_receiver_trusted_issuer_invalid", "trusted_issuer is required and must be an https URL."), true
+	case errors.Is(err, ssusecases.ErrJWKSSourceRequired):
+		return contract.Problem("ssf_receiver_jwks_required", "jwks_uri or jwks is required."), true
+	case errors.Is(err, ssusecases.ErrAcceptedAudiencesEmpty):
+		return contract.Problem("ssf_receiver_accepted_audiences_required", "accepted_audiences must not be empty."), true
+	}
+	return contract.Body{}, false
 }
 
 // writeSecurityEventReceiverError は inbound SET receiver
 // (POST /ssf/streams/:stream_id/events) のエラーを返す。この endpoint の応答形式は
 // RFC 8935 §2.3 が固定しており、汎用 API の Problem Details を適用しない
 // (docs/design/application/api-guidelines.md の「標準準拠の例外」)。
-// writeSecurityEventReceiverError は RFC 8935 §2.3 が定める拒否の応答本体を書く。
-// この接点を Problem Details の外に置いている理由がその標準なので、欄の名前も
-// 標準どおり `err` と `description` でなければ、例外扱いの根拠が成り立たない。
-func writeSecurityEventReceiverError(c *echo.Context, status int, code, description string) error {
-	return support.NoStoreJSON(c, status, map[string]string{"err": code, "description": description})
-}
-
-func writeReceivedSecurityEventError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, ssusecases.ErrStreamNotFound):
-		return writeSecurityEventReceiverError(c, http.StatusNotFound, "ssf_stream_not_found", "The SSF stream does not exist.")
-	case errors.Is(err, ssusecases.ErrSecurityEventRejected):
-		return writeSecurityEventReceiverError(c, http.StatusBadRequest, "security_event_rejected", "The Security Event Token was rejected.")
-	default:
-		return err
-	}
-}

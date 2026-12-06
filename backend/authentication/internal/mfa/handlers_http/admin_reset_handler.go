@@ -2,11 +2,11 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/backend/authentication/internal/mfa/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -26,6 +26,7 @@ func authenticatorResetDeps(d httpdeps.Deps) mfausecases.AuthenticatorResetDeps 
 }
 
 func HandleResetUserAuthenticators(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.ResetUserAuthenticators{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -35,24 +36,28 @@ func HandleResetUserAuthenticators(d httpdeps.Deps, c *echo.Context) error {
 	}
 	var input resetAuthenticatorsRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	result, err := mfausecases.ResetUserAuthenticators(
 		c.Request().Context(), authenticatorResetDeps(d), actor.ID, c.Param("sub"), input.Targets, time.Now().UTC(),
 	)
-	if err != nil {
-		return writeAuthenticatorResetError(c, err)
+	if body, ok := resetNotAllowed(err); ok {
+		return r.Status422(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{
 		"mfa_enrolled":          result.MfaEnrolled,
 		"reenrollment_required": result.ReenrollmentRequired,
 		"bypass":                toMfaEnrollmentBypassResponse(result.Bypass),
-	})
+	}))
 }
 
-func writeAuthenticatorResetError(c *echo.Context, err error) error {
+// resetNotAllowed は、対象の利用者の認証器を初期化できなければ、その本文を返す。
+func resetNotAllowed(err error) (contract.Body, bool) {
 	if errors.Is(err, mfausecases.ErrAuthenticatorResetNotAllowed) {
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "authenticator_reset_not_allowed", "The authenticator reset cannot be performed.")
+		return contract.Problem("authenticator_reset_not_allowed", "The authenticator reset cannot be performed."), true
 	}
-	return err
+	return contract.Body{}, false
 }

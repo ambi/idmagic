@@ -11,6 +11,7 @@ import (
 	auditdomain "github.com/ambi/idmagic/backend/audit/domain"
 	auditusecases "github.com/ambi/idmagic/backend/audit/internal/usecases"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -36,7 +37,7 @@ func TestLegacyAuditExportConcurrencyAndByteBounds(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(httptest.NewRequest("GET", "/api/admin/v1/audit-events/export", http.NoBody), rec)
-	err := deps.exportAuditEvents(c, actor, tenantAuditScope("a"))
+	err := deps.exportAuditEvents(c, actor, tenantAuditScope("a"), contract.ExportAdminAuditEvents{})
 	for range 2 {
 		<-legacyExportSlots
 	}
@@ -45,7 +46,7 @@ func TestLegacyAuditExportConcurrencyAndByteBounds(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	c = echo.New().NewContext(httptest.NewRequest("GET", "/api/admin/v1/audit-events/export", http.NoBody), rec)
-	if err := deps.exportAuditEvents(c, actor, tenantAuditScope("a")); err != nil {
+	if err := deps.exportAuditEvents(c, actor, tenantAuditScope("a"), contract.ExportAdminAuditEvents{}); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Code != 422 || strings.Contains(rec.Body.String(), `"events"`) {

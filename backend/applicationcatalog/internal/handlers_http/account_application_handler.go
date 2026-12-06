@@ -5,13 +5,13 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	appports "github.com/ambi/idmagic/backend/application/ports"
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -39,9 +39,10 @@ type reorderMyApplicationsRequest struct {
 var errPortalUnauthorized = errors.New("portal unauthorized")
 
 func (d Deps) handleListMyApplications(c *echo.Context) error {
+	r := contract.ListMyApplications{}
 	user, err := d.resolvePortalUser(c)
 	if err != nil {
-		return d.writePortalAuthError(c, err)
+		return refusePortalUser(c, err, r)
 	}
 	ctx := c.Request().Context()
 	subjects := d.subjectsForUser(ctx, user)
@@ -69,7 +70,7 @@ func (d Deps) handleListMyApplications(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"applications": out, "categories": categories})
+	return r.Status200(c, contract.JSON(map[string]any{"applications": out, "categories": categories}))
 }
 
 // portalCategories は tenant のカテゴリ定義を position 昇順でポータル用に整形する (wi-70)。
@@ -106,40 +107,42 @@ func (d Deps) subjectsForUser(ctx context.Context, user *userdomain.User) []appp
 
 // handleGetMyApplicationOrder は利用者の保存済み手動並び順を返す (wi-70)。
 func (d Deps) handleGetMyApplicationOrder(c *echo.Context) error {
+	r := contract.GetMyApplicationOrder{}
 	user, err := d.resolvePortalUser(c)
 	if err != nil {
-		return d.writePortalAuthError(c, err)
+		return refusePortalUser(c, err, r)
 	}
 	order, err := appusecases.GetMyApplicationOrder(c.Request().Context(), d.ApplicationOrderingRepo, user.ID)
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"application_ids": order})
+	return r.Status200(c, contract.JSON(map[string]any{"application_ids": order}))
 }
 
 // handleReorderMyApplications は利用者の手動並び順を検証して保存する (wi-70)。
 func (d Deps) handleReorderMyApplications(c *echo.Context) error {
+	r := contract.ReorderMyApplications{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	user, err := d.resolvePortalUser(c)
 	if err != nil {
-		return d.writePortalAuthError(c, err)
+		return refusePortalUser(c, err, r)
 	}
 	var req reorderMyApplicationsRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	ctx := c.Request().Context()
 	subjects := d.subjectsForUser(ctx, user)
 	saved, err := appusecases.SaveMyApplicationOrder(ctx, d.assignmentDeps(), user.ID, subjects, req.ApplicationIDs, time.Now().UTC())
+	if errors.Is(err, appusecases.ErrUnassignedInOrder) {
+		return r.Status400(c, contract.Problem("invalid_request", "Unassigned applications cannot be included in the ordering."))
+	}
 	if err != nil {
-		if errors.Is(err, appusecases.ErrUnassignedInOrder) {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Unassigned applications cannot be included in the ordering.")
-		}
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"application_ids": saved})
+	return r.Status200(c, contract.JSON(map[string]any{"application_ids": saved}))
 }
 
 // resolvePortalUser は認証済み (pending でない) active な利用者本人を解決する。
@@ -162,9 +165,10 @@ func (d Deps) resolvePortalUser(c *echo.Context) (*userdomain.User, error) {
 	return user, nil
 }
 
-func (d Deps) writePortalAuthError(c *echo.Context, err error) error {
+// refusePortalUser は、本人を解決できない要求を 401 にする。ほかのエラーはそのまま返す。
+func refusePortalUser(c *echo.Context, err error, r contract.Unauthorized) error {
 	if errors.Is(err, errPortalUnauthorized) {
-		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
+		return r.Status401(c, contract.Problem("authentication_required", "An authenticated session is required."))
 	}
 	return err
 }

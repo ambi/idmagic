@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -101,6 +102,7 @@ func (d Deps) handleListIDPProfiles(c *echo.Context) error {
 }
 
 func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
+	r := contract.CreateSamlIdentityProviderProfile{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -110,11 +112,11 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		if d.IDPProfileRepo == nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+			return r.Status400(c, problemSamlUnavailable)
 		}
 		var req idpProfileRequest
 		if err := support.DecodeJSON(c.Request(), &req); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
 		now := time.Now().UTC()
 		profile := &samldomain.SamlIdentityProviderProfile{
@@ -123,28 +125,39 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 		}
 		// 新しいプロファイルに関連付けた SP はない。不正な入力では鍵を作らない。
 		if err := profile.Validate(0); err != nil {
-			return d.writeIDPProfileError(c, err)
+			if body, ok := invalidIDPProfile(err); ok {
+				return r.Status400(c, body)
+			}
+			return err
 		}
 		// プロファイルの鍵の集合は、保存する前に始める。最初の署名とメタデータの取得は鍵を作らない
 		// (REQ-SIGNINGKEYS-016)。保存が失敗すると、どこからも参照されない集合が残る。
 		if d.FederationSigner == nil {
-			return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key store is not configured.")
+			return r.Status503(c, contract.Problem("key_store_unavailable", "The signing key store is not configured."))
 		}
 		if err := d.FederationSigner.Provision(idpProfileSigningContext(c, profile.ProfileID), now); err != nil {
-			return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key provider could not create the profile's signing key.")
+			return r.Status503(c, contract.Problem("key_store_unavailable", "The signing key provider could not create the profile's signing key."))
 		}
-		if err := d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile); err != nil {
-			return d.writeIDPProfileError(c, err)
+		err := d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile)
+		if body, ok := invalidIDPProfile(err); ok {
+			return r.Status400(c, body)
+		}
+		if body, ok := idpProfileInUse(err); ok {
+			return r.Status409(c, body)
+		}
+		if err != nil {
+			return err
 		}
 		response, err := d.idpProfileResponse(c, profile, 0)
 		if err != nil {
 			return err
 		}
-		return support.NoStoreJSON(c, http.StatusCreated, response)
+		return r.Status201(c, contract.JSON(response))
 	})
 }
 
 func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
+	r := contract.UpdateSamlIdentityProviderProfile{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -152,22 +165,29 @@ func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.IDPProfileRepo == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+		return r.Status400(c, problemSamlUnavailable)
 	}
 	var req idpProfileRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	profile, err := d.IDPProfileRepo.FindIDPProfileByID(c.Request().Context(), support.RequestTenantID(c), c.Param("profile_id"))
 	if err != nil {
 		return err
 	}
 	if profile == nil {
-		return support.WriteProblem(c, http.StatusNotFound, "not_found", "The SAML identity provider profile does not exist.")
+		return r.Status404(c, contract.Problem("not_found", "The SAML identity provider profile does not exist."))
 	}
 	profile.Name, profile.Mode, profile.UpdatedAt = strings.TrimSpace(req.Name), req.Mode, time.Now().UTC()
-	if err := d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile); err != nil {
-		return d.writeIDPProfileError(c, err)
+	err = d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile)
+	if body, ok := invalidIDPProfile(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := idpProfileInUse(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	counts, err := d.profileBindingCounts(c)
 	if err != nil {
@@ -177,10 +197,11 @@ func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, response)
+	return r.Status200(c, contract.JSON(response))
 }
 
 func (d Deps) handleDeleteIDPProfile(c *echo.Context) error {
+	r := contract.DeleteSamlIdentityProviderProfile{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -188,21 +209,35 @@ func (d Deps) handleDeleteIDPProfile(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.IDPProfileRepo == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+		return r.Status400(c, problemSamlUnavailable)
 	}
-	if err := d.IDPProfileRepo.DeleteIDPProfile(c.Request().Context(), support.RequestTenantID(c), c.Param("profile_id")); err != nil {
-		return d.writeIDPProfileError(c, err)
+	err := d.IDPProfileRepo.DeleteIDPProfile(c.Request().Context(), support.RequestTenantID(c), c.Param("profile_id"))
+	if body, ok := invalidIDPProfile(err); ok {
+		return r.Status400(c, body)
 	}
-	return c.NoContent(http.StatusNoContent)
-}
-
-func (d Deps) writeIDPProfileError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, samldomain.ErrDefaultIDPProfile), errors.Is(err, samldomain.ErrIDPProfileInUse):
-		return support.WriteProblem(c, http.StatusConflict, "profile_in_use", err.Error())
-	case errors.Is(err, samldomain.ErrInvalidIDPProfile), errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
-	default:
+	if body, ok := idpProfileInUse(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
 		return err
 	}
+	return r.Status204(c, contract.NoContent())
+}
+
+var problemSamlUnavailable = contract.Problem("invalid_request", "SAML is unavailable.")
+
+// idpProfileInUse は、既定のプロファイルか、SP が使っているプロファイルを変えようとしていれば、その本文を返す。
+func idpProfileInUse(err error) (contract.Body, bool) {
+	if errors.Is(err, samldomain.ErrDefaultIDPProfile) || errors.Is(err, samldomain.ErrIDPProfileInUse) {
+		return contract.Problem("profile_in_use", err.Error()), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidIDPProfile は、プロファイルの内容か、専用のプロファイルに束ねる SP の数が規則に反していれば、その本文を返す。
+func invalidIDPProfile(err error) (contract.Body, bool) {
+	if errors.Is(err, samldomain.ErrInvalidIDPProfile) || errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality) {
+		return contract.Problem("invalid_request", err.Error()), true
+	}
+	return contract.Body{}, false
 }

@@ -53,6 +53,7 @@ func (h *Handler) authenticate(c *echo.Context, allowedScopes ...apitokendomain.
 	return reqTenantID, nil
 }
 
+//status:follow
 func (h *Handler) writeScimAuthError(c *echo.Context, err error) error {
 	if scopeErr, ok := errors.AsType[*support.InsufficientScopeError](err); ok {
 		support.SetBearerChallenge(c, "insufficient_scope", scopeErr.Required)
@@ -65,6 +66,7 @@ func (h *Handler) writeScimAuthError(c *echo.Context, err error) error {
 	return h.writeScimError(c, http.StatusUnauthorized, apitokendomain.ErrInvalidToken.Error(), "")
 }
 
+//status:follow
 func (h *Handler) writeInternalError(c *echo.Context, err error) error {
 	request := c.Request()
 	logging.Error(request.Context(), "SCIM request failed",
@@ -79,18 +81,29 @@ func (h *Handler) writeScimError(c *echo.Context, status int, detail, scimType s
 	return c.JSON(status, scimdomain.NewScimError(strconv.Itoa(status), detail, scimType))
 }
 
-// writeMutationError maps CreateUser/UpdateUser/PatchUser/CreateGroup/
-// UpdateGroup/PatchGroup errors to the SCIM protocol error RFC 7644 §3.12
-// requires: not found as 404, a uniqueness conflict as 409, a
-// *domain.MutationError as 400 with its carried scimType (invalidValue /
-// invalidPath / mutability), anything else as an internal error.
-func (h *Handler) writeMutationError(c *echo.Context, notFoundDetail string, err error) error {
+// writeCreateError maps CreateUser/CreateGroup errors. Only a create reserves
+// tenant quota, so only a create answers an exhausted quota with 422; the rest
+// follows writeMutationError.
+//
+//status:follow
+func (h *Handler) writeCreateError(c *echo.Context, err error) error {
 	if quota, ok := errors.AsType[interface {
 		error
 		IsQuotaExceeded() bool
 	}](err); ok && quota.IsQuotaExceeded() {
 		return h.writeScimError(c, http.StatusUnprocessableEntity, err.Error(), "")
 	}
+	return h.writeMutationError(c, "", err)
+}
+
+// writeMutationError maps UpdateUser/PatchUser/DeleteUser and the group
+// equivalents to the SCIM protocol error RFC 7644 §3.12 requires: not found as
+// 404, a uniqueness conflict as 409, a *domain.MutationError as 400 with its
+// carried scimType (invalidValue / invalidPath / mutability), anything else as
+// an internal error.
+//
+//status:follow
+func (h *Handler) writeMutationError(c *echo.Context, notFoundDetail string, err error) error {
 	if errors.Is(err, scimusecases.ErrNotFound) {
 		return h.writeScimError(c, http.StatusNotFound, notFoundDetail, "")
 	}
@@ -240,7 +253,7 @@ func (h *Handler) handleCreateUser(c *echo.Context) error {
 
 	res, err := h.deps.Usecases.CreateUser(c.Request().Context(), tenantID, body)
 	if err != nil {
-		return h.writeMutationError(c, "", err)
+		return h.writeCreateError(c, err)
 	}
 
 	c.Response().Header().Set("Content-Type", "application/scim+json")
@@ -372,6 +385,8 @@ func (h *Handler) parseListQuery(c *echo.Context) (scimusecases.ListQuery, error
 // writeListError maps ListUsers/ListGroups errors to the SCIM protocol error
 // RFC 7644 §3.12 requires: invalid filters as invalidFilter, invalid
 // pagination as invalidValue, anything else as an internal error.
+//
+//status:follow
 func (h *Handler) writeListError(c *echo.Context, err error) error {
 	if _, ok := errors.AsType[*scimdomain.FilterError](err); ok {
 		return h.writeScimError(c, http.StatusBadRequest, err.Error(), "invalidFilter")
@@ -412,7 +427,7 @@ func (h *Handler) handleCreateGroup(c *echo.Context) error {
 
 	res, err := h.deps.Usecases.CreateGroup(c.Request().Context(), tenantID, body)
 	if err != nil {
-		return h.writeMutationError(c, "", err)
+		return h.writeCreateError(c, err)
 	}
 
 	c.Response().Header().Set("Content-Type", "application/scim+json")

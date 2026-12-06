@@ -3,7 +3,6 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -12,6 +11,7 @@ import (
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -91,50 +91,57 @@ func toAccountSummaryResponse(user *userdomain.User) accountSummaryResponse {
 }
 
 func HandleGetAccountSummary(d Deps, c *echo.Context) error {
-	sub, err := requireAuthenticatedSub(d, c)
-	if err != nil {
-		return writeAccountError(d, c, err)
+	r := contract.GetAccountSummary{}
+	me, err := readSelf(d, c, r)
+	if me == nil {
+		return err
 	}
-	user, _, err := userusecases.GetUserProfile(c.Request().Context(), accountProfileDeps(d), sub)
-	if err != nil {
-		return writeAccountError(d, c, err)
-	}
-	return support.NoStoreJSON(c, http.StatusOK, toAccountSummaryResponse(user))
+	return r.Status200(c, contract.JSON(toAccountSummaryResponse(me.user)))
 }
 
 func HandleGetAccountProfile(d Deps, c *echo.Context) error {
-	sub, err := requireAuthenticatedSub(d, c)
-	if err != nil {
-		return writeAccountError(d, c, err)
+	r := contract.GetUserProfile{}
+	me, err := readSelf(d, c, r)
+	if me == nil {
+		return err
 	}
-	user, defs, err := userusecases.GetUserProfile(c.Request().Context(), accountProfileDeps(d), sub)
-	if err != nil {
-		return writeAccountError(d, c, err)
-	}
-	return support.NoStoreJSON(c, http.StatusOK, toAccountProfileResponse(user, defs))
+	return r.Status200(c, contract.JSON(toAccountProfileResponse(me.user, me.defs)))
 }
 
 func HandleUpdateAccountProfile(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateUserProfile{}
 	sub, err := requireAuthenticatedSub(d, c)
 	if err != nil {
-		return writeAccountError(d, c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	var input accountProfileUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	user, defs, err := userusecases.UpdateUserProfile(c.Request().Context(), accountProfileDeps(d),
 		userusecases.UpdateUserProfileInput{
 			Sub: sub, Name: input.Name, GivenName: input.GivenName, FamilyName: input.FamilyName,
 			Attributes: input.Attributes, Now: time.Now().UTC(),
 		})
-	if err != nil {
-		return writeAccountError(d, c, err)
+	if body, ok := attributeNotEditable(err); ok {
+		return r.Status403(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAccountProfileResponse(user, defs))
+	if body, ok := selfMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := attributeValueConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidAttribute(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAccountProfileResponse(user, defs)))
 }
 
 // requireAuthenticatedSub は認証済み (pending でない) セッションの sub を返す。
@@ -150,26 +157,71 @@ func requireAuthenticatedSub(d Deps, c *echo.Context) (string, error) {
 	return authn.Subject(), nil
 }
 
-func writeAccountError(d Deps, c *echo.Context, err error) error {
-	if handled, result := d.AccountIdentity.WriteAuthenticationError(c, err); handled {
-		return result
+// 本人の API の use case が返すエラーを、状態コードの種類ごとに分類する。
+// どの状態コードで書くかは、操作が宣言した型のメソッドで選ぶ。
+
+// selfMissing は、要求の本人の利用者がこのテナントになければ、その本文を返す。
+func selfMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, idmusecases.ErrUserNotFound) {
+		return contract.Problem("user_not_found", "The user does not exist."), true
 	}
-	switch {
-	case errors.Is(err, idmusecases.ErrUserNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "user_not_found", "The user does not exist.")
-	case errors.Is(err, userusecases.ErrAttributeNotEditable):
-		return support.WriteProblem(c, http.StatusForbidden, "attribute_not_editable", "This attribute cannot be edited.")
-	case errors.Is(err, userusecases.ErrInvalidAttribute):
-		// docs/design/application/api-guidelines.md は 400 を「リクエストを解析できない」、422 を「解析できた内容が
-		// 業務規則に違反する」と分ける。テナントの属性スキーマへの適合は後者なので 422。
-		// 同じ違反を UpdateAdminUser も 422 で返す。
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_attribute", "The attribute does not conform to the schema.")
-	default:
-		if _, ok := errors.AsType[*userports.UniqueAttributeConflictError](err); ok {
-			return writeAttributeValueConflict(c)
-		}
-		return err
+	return contract.Body{}, false
+}
+
+// attributeNotEditable は、本人が編集できない属性を変えようとしていれば、その本文を返す。
+func attributeNotEditable(err error) (contract.Body, bool) {
+	if errors.Is(err, userusecases.ErrAttributeNotEditable) {
+		return contract.Problem("attribute_not_editable", "This attribute cannot be edited."), true
 	}
+	return contract.Body{}, false
+}
+
+// attributeValueConflict は、一意な属性の値がほかの利用者と重なれば、その本文を返す。
+func attributeValueConflict(err error) (contract.Body, bool) {
+	if _, ok := errors.AsType[*userports.UniqueAttributeConflictError](err); ok {
+		return contract.Problem("attribute_value_conflict", "Another user already has this value for a unique attribute."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidAttribute は、属性の値がテナントの属性スキーマに適合しなければ、その本文を返す。
+// docs/design/application/api-guidelines.md は 400 を「リクエストを解析できない」、422 を「解析できた内容が
+// 業務規則に違反する」と分ける。スキーマへの適合は後者なので、同じ違反を UpdateAdminUser も 422 で返す。
+func invalidAttribute(err error) (contract.Body, bool) {
+	if errors.Is(err, userusecases.ErrInvalidAttribute) {
+		return contract.Problem("invalid_attribute", "The attribute does not conform to the schema."), true
+	}
+	return contract.Body{}, false
+}
+
+// accountReadResponses は、本人の記録を読む操作の型が満たす。
+type accountReadResponses interface {
+	contract.Unauthorized
+	Status200(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+}
+
+// self は、認証済みの本人の sub、利用者、属性の定義である。
+type self struct {
+	sub  string
+	user *userdomain.User
+	defs []userdomain.UserAttributeDef
+}
+
+// readSelf は、認証済みの本人を読む。拒否を書いたときと失敗したときは nil を返す。
+func readSelf(d Deps, c *echo.Context, r accountReadResponses) (*self, error) {
+	sub, err := requireAuthenticatedSub(d, c)
+	if err != nil {
+		return nil, contract.RefuseAccount(c, err, r)
+	}
+	user, defs, err := userusecases.GetUserProfile(c.Request().Context(), accountProfileDeps(d), sub)
+	if body, ok := selfMissing(err); ok {
+		return nil, r.Status404(c, body)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &self{sub: sub, user: user, defs: defs}, nil
 }
 
 // requireStepUpSub は認証済みセッションを解決し、step-up gate を通過した sub を返す

@@ -3,7 +3,6 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	directoryports "github.com/ambi/idmagic/backend/sourcing/directory/ports"
 	"github.com/labstack/echo/v5"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
 	directoryusecases "github.com/ambi/idmagic/backend/sourcing/internal/directory/usecases"
@@ -112,20 +112,21 @@ func (h handler) createConnector(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.CreateDirectoryConnector{}
 	var request struct {
 		DisplayName string `json:"display_name"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid directory connector request")
+		return r.Status400(c, invalidRequest("invalid directory connector request"))
 	}
 	grant, err := h.deps.Service.Create(c.Request().Context(), support.RequestTenantID(c), request.DisplayName)
 	if errors.Is(err, directorydomain.ErrDisplayNameRequired) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, invalidRequest(err.Error()))
 	}
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, grantJSON(grant))
+	return r.Status201(c, contract.JSON(grantJSON(grant)))
 }
 
 func (h handler) listConnectors(c *echo.Context) error {
@@ -140,90 +141,96 @@ func (h handler) listConnectors(c *echo.Context) error {
 	for i, connector := range connectors {
 		result[i] = connectorJSON(connector)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connectors": result})
+	return contract.ListDirectoryConnectors{}.Status200(c, contract.JSON(map[string]any{"connectors": result}))
 }
 
 func (h handler) getConnector(c *echo.Context) error {
 	if err := h.requireAdministrator(c); err != nil {
 		return err
 	}
+	r := contract.GetDirectoryConnector{}
 	connector, err := h.deps.Service.Get(c.Request().Context(), support.RequestTenantID(c), c.Param("connector_id"))
-	if err != nil {
-		return writeAdminError(c, err)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, connectorJSON(connector))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(connectorJSON(connector)))
 }
 
 func (h handler) reissueEnrollment(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.ReissueDirectoryConnectorEnrollment{}
 	grant, err := h.deps.Service.ReissueEnrollment(c.Request().Context(), support.RequestTenantID(c), c.Param("connector_id"))
-	if err != nil {
-		return writeAdminError(c, err)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, grantJSON(grant))
+	if body, ok := connectorDisabled(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(grantJSON(grant)))
 }
 
 func (h handler) disableConnector(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.DisableDirectoryConnector{}
 	connector, err := h.deps.Service.Disable(c.Request().Context(), support.RequestTenantID(c), c.Param("connector_id"))
-	if err != nil {
-		return writeAdminError(c, err)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, connectorJSON(connector))
-}
-
-func writeAdminError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, directoryusecases.ErrNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "directory_connector_not_found", "directory connector not found")
-	case errors.Is(err, directorydomain.ErrConnectorDisabled):
-		return support.WriteProblem(c, http.StatusConflict, "directory_connector_disabled", err.Error())
-	default:
+	if err != nil {
 		return err
 	}
+	return r.Status200(c, contract.JSON(connectorJSON(connector)))
 }
 
 func (h handler) enrollConnector(c *echo.Context) error {
+	r := contract.EnrollDirectoryConnector{}
 	var request struct {
 		EnrollmentToken string         `json:"enrollment_token"`
 		JWK             map[string]any `json:"jwk"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid enrollment request")
+		return r.Status400(c, invalidRequest("invalid enrollment request"))
 	}
 	connector, err := h.deps.Service.Enroll(c.Request().Context(), support.RequestTenantID(c), request.EnrollmentToken, request.JWK)
 	switch {
 	case errors.Is(err, directoryusecases.ErrInvalidToken):
-		return writeInvalidToken(c)
+		return refuseConnector(c, r)
 	case errors.Is(err, directoryusecases.ErrInvalidKey):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "jwk must be a public P-256 or RSA (2048 bits or more) signing key")
+		return r.Status400(c, invalidRequest("jwk must be a public P-256 or RSA (2048 bits or more) signing key"))
 	case err != nil:
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	return r.Status200(c, contract.JSON(map[string]any{
 		"connector_id": connector.ID,
 		"key_id":       connector.KeyID,
 		"audience":     h.audience(c),
-	})
+	}))
 }
 
 func (h handler) reportHeartbeat(c *echo.Context) error {
+	r := contract.ReportDirectoryConnectorHeartbeat{}
 	assertion, ok := bearer(c)
 	if !ok {
-		return writeInvalidToken(c)
+		return refuseConnector(c, r)
 	}
 	err := h.deps.Service.Heartbeat(c.Request().Context(), support.RequestTenantID(c), assertion, h.audience(c))
 	if errors.Is(err, directoryusecases.ErrInvalidToken) {
-		return writeInvalidToken(c)
+		return refuseConnector(c, r)
 	}
 	if err != nil {
 		return err
 	}
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func bearer(c *echo.Context) (string, bool) {
@@ -232,14 +239,14 @@ func bearer(c *echo.Context) (string, bool) {
 }
 
 // authenticateConnector は Connector の JWT を検証し、拒否の応答を書いたかを返す。
-func (h handler) authenticateConnector(c *echo.Context) (directorydomain.Connector, bool, error) {
+func (h handler) authenticateConnector(c *echo.Context, r contract.Unauthorized) (directorydomain.Connector, bool, error) {
 	assertion, ok := bearer(c)
 	if !ok {
-		return directorydomain.Connector{}, false, writeInvalidToken(c)
+		return directorydomain.Connector{}, false, refuseConnector(c, r)
 	}
 	connector, err := h.deps.Service.Authenticate(c.Request().Context(), support.RequestTenantID(c), assertion, h.audience(c))
 	if errors.Is(err, directoryusecases.ErrInvalidToken) {
-		return directorydomain.Connector{}, false, writeInvalidToken(c)
+		return directorydomain.Connector{}, false, refuseConnector(c, r)
 	}
 	return connector, err == nil, err
 }
@@ -247,9 +254,4 @@ func (h handler) authenticateConnector(c *echo.Context) (directorydomain.Connect
 // audience は、要求したテナントの Connector の JWT が aud に持つべき値を返す。
 func (h handler) audience(c *echo.Context) string {
 	return support.TenantURL(c, directoryusecases.AudiencePath, h.deps.Issuer)
-}
-
-func writeInvalidToken(c *echo.Context) error {
-	c.Response().Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-	return support.WriteProblem(c, http.StatusUnauthorized, "invalid_token", "the directory connector credential is not valid")
 }

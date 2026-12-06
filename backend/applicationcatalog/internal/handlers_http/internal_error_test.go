@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -19,11 +20,23 @@ func TestApplicationInternalErrorIsNotDisclosed(t *testing.T) {
 		errors.New("runtime: private-marker\ngoroutine 42\n/internal/library.go:123"),
 		fmt.Errorf("dependency: %w", errors.New("private-marker: library error")),
 	} {
-		for _, writeError := range []func(*echo.Context, error) error{(Deps{}).writeApplicationError, (Deps{}).writeCategoryError} {
+		// Application のハンドラーは、判定の関数が分類しないエラーを共通のエラーハンドラーへそのまま返す。
+		if _, ok := invalidApplicationRequest(failure); ok {
+			t.Fatalf("invalidApplicationRequest classified %v as invalid_request", failure)
+		}
+		for _, classified := range []func(error) (contract.Body, bool){invalidApplicationIcon, invalidSignInPolicy, invalidClientMetadata, categoryMissing, invalidCategory} {
+			if _, ok := classified(failure); ok {
+				t.Fatalf("%v was classified as a client error", failure)
+			}
+		}
+		if applicationMissing(failure) || entraManaged(failure) || clientSecretLimitExceeded(failure) {
+			t.Fatalf("%v was classified as a client error", failure)
+		}
+		{
 			e := echo.New()
 			e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
 			e.DELETE("/probe", func(c *echo.Context) error {
-				return writeError(c, failure)
+				return failure
 			})
 			response := httptest.NewRecorder()
 			e.ServeHTTP(response, httptest.NewRequest(http.MethodDelete, "/probe", http.NoBody))

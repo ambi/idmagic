@@ -12,6 +12,7 @@ import (
 
 	samlusecases "github.com/ambi/idmagic/backend/saml/internal/usecases"
 	samlports "github.com/ambi/idmagic/backend/saml/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -70,18 +71,19 @@ func (d Deps) handleListServiceProviders(c *echo.Context) error {
 }
 
 func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
+	r := contract.RegisterSamlServiceProvider{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	if d.SamlSPRepo == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+		return r.Status400(c, problemSamlUnavailable)
 	}
 	var req serviceProviderRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON body is invalid."))
 	}
 	if err := req.validate(); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 
 	sp, created, err := d.serviceProviders().Register(c.Request().Context(), samlusecases.RegisterServiceProviderInput{
@@ -92,23 +94,31 @@ func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
 		AuthnRequestSigningCertificatePEM: req.SigningCertificatePEM,
 		Now:                               time.Now().UTC(),
 	})
-	switch {
-	case errors.Is(err, samlusecases.ErrApplicationOwned):
-		return writeApplicationOwned(c)
-	case errors.Is(err, samlports.ErrSigningCertificateRequired):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "authn_request_signing_certificate_pem is required when want_authn_requests_signed is true")
-	case err != nil:
-		// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる（wi-128）。
-		// IdP プロファイルの規則違反は、同じプロファイルに束ねられた他の SP を数えて保存の時点で
-		// 初めて分かる。契約はこの拒否を 400 InvalidRequestError と宣言するので、ここで写す。
-		return d.writeIDPProfileError(c, err)
+	if errors.Is(err, samlusecases.ErrApplicationOwned) {
+		return r.Status409(c, problemApplicationOwned)
 	}
-	status := http.StatusOK
+	if errors.Is(err, samlports.ErrSigningCertificateRequired) {
+		return r.Status400(c, contract.Problem("invalid_request", "authn_request_signing_certificate_pem is required when want_authn_requests_signed is true"))
+	}
+	// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる（wi-128）。
+	// IdP プロファイルの規則違反は、同じプロファイルに束ねられた他の SP を数えて保存の時点で
+	// 初めて分かる。契約はこの拒否を 400 InvalidRequestError と宣言するので、ここで写す。
+	if body, ok := invalidIDPProfile(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := idpProfileInUse(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
 	if created {
-		status = http.StatusCreated
+		return r.Status201(c, contract.JSON(toServiceProviderResponse(sp)))
 	}
-	return support.NoStoreJSON(c, status, toServiceProviderResponse(sp))
+	return r.Status200(c, contract.JSON(toServiceProviderResponse(sp)))
 }
+
+var problemApplicationOwned = contract.Problem("application_owned_protocol", "Change or delete the Application to change its associated service provider.")
 
 func writeApplicationOwned(c *echo.Context) error {
 	return support.WriteProblem(c, http.StatusConflict, "application_owned_protocol", "Change or delete the Application to change its associated service provider.")

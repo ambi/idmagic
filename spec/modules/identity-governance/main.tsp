@@ -196,6 +196,13 @@ model UpdateLifecycleWorkflowError403 {
   @body body: UpdateLifecycleWorkflowError403Body;
 }
 
+@doc("`expected_revision` がワークフローの現在の版と一致しない。")
+model WorkflowRevisionConflictResponse {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WorkflowRevisionConflictError;
+}
+
 union UpdateLifecycleWorkflowError409Body {
   IdMagic.Contract.WorkflowRevisionConflictError,
 }
@@ -236,6 +243,9 @@ model EnableLifecycleWorkflowError400 {
 }
 
 union EnableLifecycleWorkflowError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -253,7 +263,7 @@ model EnableLifecycleWorkflowError403 {
 op EnableLifecycleWorkflow(
   @path workflow_id: string,
   @body body: EnableLifecycleWorkflowHttpRequest
-): EnableLifecycleWorkflowSuccess_200 | EnableLifecycleWorkflowError400 | EnableLifecycleWorkflowError403;
+): EnableLifecycleWorkflowSuccess_200 | EnableLifecycleWorkflowError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableLifecycleWorkflowError403 | WorkflowRevisionConflictResponse;
 
 model DisableLifecycleWorkflowHttpRequest {
   expected_revision: int64;
@@ -275,6 +285,9 @@ model DisableLifecycleWorkflowError400 {
 }
 
 union DisableLifecycleWorkflowError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -292,7 +305,7 @@ model DisableLifecycleWorkflowError403 {
 op DisableLifecycleWorkflow(
   @path workflow_id: string,
   @body body: DisableLifecycleWorkflowHttpRequest
-): DisableLifecycleWorkflowSuccess_200 | DisableLifecycleWorkflowError400 | DisableLifecycleWorkflowError403;
+): DisableLifecycleWorkflowSuccess_200 | DisableLifecycleWorkflowError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableLifecycleWorkflowError403 | WorkflowRevisionConflictResponse;
 
 model DeleteLifecycleWorkflowHttpRequest {
   expected_revision: int64;
@@ -333,7 +346,7 @@ model DeleteLifecycleWorkflowError403 {
 op DeleteLifecycleWorkflow(
   @path workflow_id: string,
   @body body: DeleteLifecycleWorkflowHttpRequest
-): DeleteLifecycleWorkflowSuccess_204 | DeleteLifecycleWorkflowError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteLifecycleWorkflowError403;
+): DeleteLifecycleWorkflowSuccess_204 | DeleteLifecycleWorkflowError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteLifecycleWorkflowError403 | WorkflowRevisionConflictResponse;
 
 model DryRunLifecycleWorkflowSuccess_200 {
   @statusCode statusCode: 200;

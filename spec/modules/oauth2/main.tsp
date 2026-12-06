@@ -419,6 +419,7 @@ model PushAuthorizationRequestSuccess_201 {
 @route("/par")
 @post
 op PushAuthorizationRequest(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.ParRequest
 ): PushAuthorizationRequestSuccess_201 | PushAuthorizationRequestError400 | PushAuthorizationRequestError401 | PushAuthorizationRequestError429;
 
@@ -494,6 +495,7 @@ model TokenError429 {
 @route("/token")
 @post
 op Token(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.TokenRequest
 ): TokenSuccess_200 | TokenError400 | TokenError401 | TokenError422 | TokenError429;
 
@@ -534,6 +536,7 @@ model IntrospectError400 {
 @route("/introspect")
 @post
 op Introspect(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.IntrospectionRequest
 ): IntrospectSuccess_200 | IntrospectError400 | IntrospectError401;
 
@@ -634,6 +637,7 @@ model RevokeError400 {
 @route("/revoke")
 @post
 op Revoke(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.RevokeRequest
 ): RevokeSuccess_200 | RevokeError400 | RevokeError401;
 
@@ -642,6 +646,15 @@ model UserInfoSuccess_200 {
   @header cacheControl: "no-store";
   @header pragma: "no-cache";
   @body body: IdMagic.Contract.UserInfoResponse;
+}
+
+@doc("要求の誤り、または利用者を解決できない（RFC 6750 の 3.1 節の invalid_request）。")
+model UserInfoError400 {
+  @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
+  @header contentType: "application/json";
+  @body body: IdMagic.Contract.OAuthError;
 }
 
 union UserInfoError401Body {
@@ -687,13 +700,22 @@ model UserInfoError422 {
 @get
 op UserInfo(
 
-): UserInfoSuccess_200 | UserInfoError401 | UserInfoError403 | UserInfoError422;
+): UserInfoSuccess_200 | UserInfoError400 | UserInfoError401 | UserInfoError403 | UserInfoError422;
 
 model PostUserInfoSuccess_200 {
   @statusCode statusCode: 200;
   @header cacheControl: "no-store";
   @header pragma: "no-cache";
   @body body: IdMagic.Contract.UserInfoResponse;
+}
+
+@doc("要求の誤り、または利用者を解決できない（RFC 6750 の 3.1 節の invalid_request）。")
+model PostUserInfoError400 {
+  @statusCode statusCode: 400;
+  @header cacheControl: "no-store";
+  @header pragma: "no-cache";
+  @header contentType: "application/json";
+  @body body: IdMagic.Contract.OAuthError;
 }
 
 union PostUserInfoError401Body {
@@ -739,7 +761,7 @@ model PostUserInfoError422 {
 @post
 op PostUserInfo(
 
-): PostUserInfoSuccess_200 | PostUserInfoError401 | PostUserInfoError403 | PostUserInfoError422;
+): PostUserInfoSuccess_200 | PostUserInfoError400 | PostUserInfoError401 | PostUserInfoError403 | PostUserInfoError422;
 
 model DeviceAuthorizationSuccess_200 {
   @statusCode statusCode: 200;
@@ -791,6 +813,7 @@ model DeviceAuthorizationError429 {
 @route("/device_authorization")
 @post
 op DeviceAuthorization(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.DeviceAuthorizationRequest
 ): DeviceAuthorizationSuccess_200 | DeviceAuthorizationError400 | DeviceAuthorizationError401 | DeviceAuthorizationError429;
 
@@ -848,6 +871,7 @@ model BackchannelAuthenticateError429 {
 @route("/bc-authorize")
 @post
 op BackchannelAuthenticate(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: IdMagic.Contract.BackchannelAuthenticationRequest
 ): BackchannelAuthenticateSuccess_200 | BackchannelAuthenticateError400 | BackchannelAuthenticateError401 | BackchannelAuthenticateError429;
 
@@ -1185,16 +1209,6 @@ model GetAdminOAuth2ClientSuccess_200 {
   @body body: IdMagic.Contract.AdminOAuth2ClientResponse;
 }
 
-union GetAdminOAuth2ClientError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetAdminOAuth2ClientError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetAdminOAuth2ClientError400Body;
-}
-
 union GetAdminOAuth2ClientError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -1223,7 +1237,7 @@ model GetAdminOAuth2ClientError404 {
 @get
 op GetAdminOAuth2Client(
   @path client_id: string
-): GetAdminOAuth2ClientSuccess_200 | GetAdminOAuth2ClientError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminOAuth2ClientError403 | GetAdminOAuth2ClientError404;
+): GetAdminOAuth2ClientSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminOAuth2ClientError403 | GetAdminOAuth2ClientError404;
 
 model CreateAdminOAuth2ClientSuccess_201 {
   @statusCode statusCode: 201;
@@ -1329,16 +1343,6 @@ model DeleteAdminOAuth2ClientSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DeleteAdminOAuth2ClientError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteAdminOAuth2ClientError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteAdminOAuth2ClientError400Body;
-}
-
 union DeleteAdminOAuth2ClientError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -1381,7 +1385,7 @@ model DeleteAdminOAuth2ClientError409 {
 op DeleteAdminOAuth2Client(
   ...IdMagic.Contract.IfMatchHeaders,
   @path client_id: string
-): DeleteAdminOAuth2ClientSuccess_204 | DeleteAdminOAuth2ClientError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminOAuth2ClientError403 | DeleteAdminOAuth2ClientError404 | DeleteAdminOAuth2ClientError409 | IdMagic.Contract.PreconditionFailedResponse;
+): DeleteAdminOAuth2ClientSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminOAuth2ClientError403 | DeleteAdminOAuth2ClientError404 | DeleteAdminOAuth2ClientError409 | IdMagic.Contract.PreconditionFailedResponse;
 
 model ListAdminMcpResourceServersSuccess_200 {
   @statusCode statusCode: 200;
@@ -1783,16 +1787,6 @@ model GetAdminConsentSuccess_200 {
   @body body: IdMagic.Contract.AdminConsentResponse;
 }
 
-union GetAdminConsentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetAdminConsentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetAdminConsentError400Body;
-}
-
 union GetAdminConsentError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -1822,20 +1816,10 @@ model GetAdminConsentError404 {
 op GetAdminConsent(
   @path user_id: string,
   @path client_id: string
-): GetAdminConsentSuccess_200 | GetAdminConsentError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminConsentError403 | GetAdminConsentError404;
+): GetAdminConsentSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminConsentError403 | GetAdminConsentError404;
 
 model RevokeAdminConsentSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union RevokeAdminConsentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeAdminConsentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeAdminConsentError400Body;
 }
 
 union RevokeAdminConsentError403Body {
@@ -1869,7 +1853,7 @@ model RevokeAdminConsentError404 {
 op RevokeAdminConsent(
   @path user_id: string,
   @path client_id: string
-): RevokeAdminConsentSuccess_204 | RevokeAdminConsentError400 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeAdminConsentError403 | RevokeAdminConsentError404;
+): RevokeAdminConsentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeAdminConsentError403 | RevokeAdminConsentError404;
 
 model ListAdminRolePoliciesHttpResponse {
   roles: IdMagic.Contract.AdminRolePolicy[];
@@ -1927,16 +1911,6 @@ model RevokeMyConsentSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union RevokeMyConsentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeMyConsentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeMyConsentError400Body;
-}
-
 union RevokeMyConsentError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -1964,7 +1938,7 @@ model RevokeMyConsentError404 {
 @route("/api/account/v1/consents/{client_id}/revoke")
 @post
 op RevokeMyConsent(
-  @path client_id: string,): RevokeMyConsentSuccess_204 | RevokeMyConsentError400 | RevokeMyConsentError403 | RevokeMyConsentError404;
+  @path client_id: string,): RevokeMyConsentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeMyConsentError403 | RevokeMyConsentError404;
 
 model ListDelegableAgentsSuccess_200 {
   @statusCode statusCode: 200;
@@ -2317,6 +2291,12 @@ model HostedMcpFailure {
   @body body: unknown;
 }
 
+@doc("公開 URL のメタデータを返せない。登録がないか、ゲートウェイを使えない。")
+model HostedMcpMetadataFailure {
+  @statusCode statusCode: 404 | 503;
+  @body body: unknown;
+}
+
 @doc("マネージド型の MCP の要求を評価し、登録した上流へ一回だけ転送する（REQ-OAUTH2-092）。")
 @TypeSpec.OpenAPI.operationId("HostedMcpRequest")
 @route("/mcp/{server_id}")
@@ -2330,7 +2310,7 @@ op HostedMcpRequest(@path server_id: string, @body body: unknown): HostedMcpSucc
 op HostedMcpMetadata(@path server_id: string): {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.ProtectedResourceMetadata;
-} | HostedMcpFailure;
+} | HostedMcpMetadataFailure;
 
 @doc("経路形式の resource に対応する、origin 直下の RFC 9728 メタデータ。")
 @TypeSpec.OpenAPI.operationId("HostedMcpPathMetadata")
@@ -2339,7 +2319,7 @@ op HostedMcpMetadata(@path server_id: string): {
 op HostedMcpPathMetadata(@path tenant_id: string, @path server_id: string): {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.ProtectedResourceMetadata;
-} | HostedMcpFailure;
+} | HostedMcpMetadataFailure;
 
 }
 

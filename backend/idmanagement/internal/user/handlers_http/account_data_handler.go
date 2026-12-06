@@ -4,12 +4,10 @@
 package handlers_http
 
 import (
-	"net/http"
 	"time"
 
-	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
-	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 
 	"github.com/labstack/echo/v5"
 )
@@ -42,21 +40,19 @@ func toAccountConsentResponses(consents []userports.AccountConsent) []accountCon
 }
 
 func HandleExportAccountData(d Deps, c *echo.Context) error {
-	sub, err := requireAuthenticatedSub(d, c)
-	if err != nil {
-		return writeAccountError(d, c, err)
+	r := contract.ExportAccountData{}
+	me, err := readSelf(d, c, r)
+	if me == nil {
+		return err
 	}
-	user, defs, err := userusecases.GetUserProfile(c.Request().Context(), accountProfileDeps(d), sub)
-	if err != nil {
-		return writeAccountError(d, c, err)
-	}
-	consents, err := d.Consents(c.Request().Context(), sub)
+	consents, err := d.Consents(c.Request().Context(), me.sub)
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, accountDataExport{
+	body := accountDataExport{
 		ExportedAt: time.Now().UTC(),
-		Profile:    toAccountProfileResponse(user, defs),
+		Profile:    toAccountProfileResponse(me.user, me.defs),
 		Consents:   toAccountConsentResponses(consents),
-	})
+	}
+	return r.Status200(c, contract.JSON(body))
 }

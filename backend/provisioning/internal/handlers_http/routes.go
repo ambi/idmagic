@@ -7,9 +7,6 @@
 package handlers_http
 
 import (
-	"errors"
-	"net/http"
-
 	appports "github.com/ambi/idmagic/backend/application/ports"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
@@ -58,20 +55,4 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/applications/:id/provisioning/tasks/:task_id", d.handleGetTask)
 	g.POST("/api/admin/v1/applications/:id/provisioning/tasks/:task_id/retry", d.handleRetryTask)
 	g.GET("/api/admin/v1/provisioning/connections", d.handleListTenantConnections)
-}
-
-func (d Deps) writeError(c *echo.Context, err error) error {
-	var invalid *provisioningusecases.InvalidInputError
-	switch {
-	case isNotFound(err):
-		return support.WriteProblem(c, http.StatusNotFound, "provisioning_not_found", err.Error())
-	case isConflict(err):
-		return support.WriteProblem(c, http.StatusConflict, "provisioning_conflict", err.Error())
-	case errors.As(err, &invalid):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", invalid.Error())
-	case errors.Is(err, provisioningdomain.ErrConnectionNotQuarantined):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", provisioningdomain.ErrConnectionNotQuarantined.Error())
-	default:
-		return err
-	}
 }

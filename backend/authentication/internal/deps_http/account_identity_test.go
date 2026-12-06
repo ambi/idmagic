@@ -10,7 +10,7 @@ import (
 	"time"
 
 	mfadomain "github.com/ambi/idmagic/backend/authentication/mfa/domain"
-	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -75,30 +75,31 @@ func TestAccountIdentityPreservesFreshnessAndAuthenticationErrors(t *testing.T) 
 	}
 }
 
-func TestAccountIdentityMapsOnlyAuthenticationErrors(t *testing.T) {
+func TestAccountIdentityRefusesOnlyAuthenticationErrors(t *testing.T) {
+	other := errors.New("other domain error")
 	for _, tc := range []struct {
-		name   string
-		err    error
-		status int
-		code   string
+		name    string
+		err     error
+		status  int
+		code    string
+		wantErr error
 	}{
-		{"authentication", support.ErrAdminAuthenticationRequired, http.StatusUnauthorized, "authentication_required"},
-		{"step-up", mfadomain.ErrStepUpRequired, http.StatusForbidden, "step_up_required"},
-		{"session", sessiondomain.ErrSessionNotFound, http.StatusNotFound, "session_not_found"},
-		{"other", errors.New("other domain error"), 0, ""},
+		{name: "authentication", err: support.ErrAdminAuthenticationRequired, status: http.StatusUnauthorized, code: "authentication_required"},
+		{name: "step-up", err: mfadomain.ErrStepUpRequired, status: http.StatusForbidden, code: "step_up_required"},
+		{name: "other", err: other, wantErr: other},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", http.NoBody), recorder)
-			handled, err := (AccountIdentity{}).WriteAuthenticationError(c, tc.err)
-			if tc.status == 0 {
-				if handled || err != nil || recorder.Body.Len() != 0 {
-					t.Fatalf("handled=%v error=%v body=%s, want unchanged unknown error", handled, err, recorder.Body.String())
+			err := (AccountIdentity{}).RefuseStepUpSub(c, tc.err, contract.IssuePersonalApiToken{})
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) || recorder.Body.Len() != 0 {
+					t.Fatalf("error=%v body=%s, want the unchanged error", err, recorder.Body.String())
 				}
 				return
 			}
-			if !handled || err != nil || recorder.Code != tc.status || !strings.Contains(recorder.Body.String(), "urn:idmagic:error:"+tc.code) {
-				t.Fatalf("handled=%v error=%v status=%d body=%s, want %d %s", handled, err, recorder.Code, recorder.Body.String(), tc.status, tc.code)
+			if err != nil || recorder.Code != tc.status || !strings.Contains(recorder.Body.String(), "urn:idmagic:error:"+tc.code) {
+				t.Fatalf("error=%v status=%d body=%s, want %d %s", err, recorder.Code, recorder.Body.String(), tc.status, tc.code)
 			}
 			if recorder.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("Cache-Control=%q, want no-store", recorder.Header().Get("Cache-Control"))

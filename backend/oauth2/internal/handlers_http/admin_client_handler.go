@@ -11,11 +11,11 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -102,6 +102,7 @@ func (d Deps) handleListAdminOAuth2Clients(c *echo.Context) error {
 }
 
 func (d Deps) handleGetAdminOAuth2Client(c *echo.Context) error {
+	r := contract.GetAdminOAuth2Client{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -112,12 +113,13 @@ func (d Deps) handleGetAdminOAuth2Client(c *echo.Context) error {
 		return err
 	}
 	if client == nil {
-		return d.writeAdminOAuth2ClientError(c, clientusecases.ErrClientNotFound)
+		return r.Status404(c, contract.Problem("client_not_found", "The client does not exist."))
 	}
-	return support.ETagJSON(c, http.StatusOK, toAdminOAuth2ClientResponse(client))
+	return r.Status200(c, contract.ETagJSON(toAdminOAuth2ClientResponse(client)))
 }
 
 func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
+	r := contract.CreateAdminOAuth2Client{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -128,14 +130,14 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		var req registerClientRequest
 		if err := support.DecodeJSON(c.Request(), &req); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
 		if err := validateRegisterClientRequest(&req); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_client_metadata", err.Error())
+			return r.Status400(c, contract.Problem("invalid_client_metadata", err.Error()))
 		}
 		if req.JwksURI != nil {
 			if err := tokens_jose.ValidateJWKSURI(*req.JwksURI); err != nil {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_client_metadata", err.Error())
+				return r.Status400(c, contract.Problem("invalid_client_metadata", err.Error()))
 			}
 		}
 		registration := clientusecases.RegisterClientInput{
@@ -158,18 +160,22 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 		result, err := clientusecases.CreateAdminOAuth2Client(c.Request().Context(), d.adminClientDeps(), clientusecases.CreateAdminOAuth2ClientInput{
 			ActorUserID: actor.ID, Registration: registration, Now: time.Now().UTC(),
 		})
+		if body, ok := invalidAdminClient(err); ok {
+			return r.Status400(c, body)
+		}
 		if err != nil {
-			return d.writeAdminOAuth2ClientError(c, err)
+			return err
 		}
 		response := map[string]any{"client": toAdminOAuth2ClientResponse(result.Client)}
 		if result.ClientSecret != "" {
 			response["client_secret"] = result.ClientSecret
 		}
-		return support.NoStoreJSON(c, http.StatusCreated, response)
+		return r.Status201(c, contract.JSON(response))
 	})
 }
 
 func (d Deps) handleUpdateAdminOAuth2Client(c *echo.Context) error {
+	r := contract.UpdateAdminOAuth2Client{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -179,7 +185,7 @@ func (d Deps) handleUpdateAdminOAuth2Client(c *echo.Context) error {
 	}
 	var req adminClientUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	condition, err := support.ReadIfMatch(c)
 	if err != nil {
@@ -197,13 +203,20 @@ func (d Deps) handleUpdateAdminOAuth2Client(c *echo.Context) error {
 		FrontChannelLogoutURI: req.FrontChannelLogoutURI, FrontChannelLogoutSessionRequired: req.FrontChannelLogoutSessionRequired,
 		Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeAdminOAuth2ClientError(c, err)
+	if body, ok := invalidAdminClient(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.ETagJSON(c, http.StatusOK, toAdminOAuth2ClientResponse(client))
+	if body, ok := adminClientMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.ETagJSON(toAdminOAuth2ClientResponse(client)))
 }
 
 func (d Deps) handleDeleteAdminOAuth2Client(c *echo.Context) error {
+	r := contract.DeleteAdminOAuth2Client{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -215,43 +228,54 @@ func (d Deps) handleDeleteAdminOAuth2Client(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := clientusecases.DeleteAdminOAuth2Client(
+	err = clientusecases.DeleteAdminOAuth2Client(
 		c.Request().Context(), d.adminClientDeps(), actor.ID, c.Param("client_id"), time.Now().UTC(),
 		func(current *oauthdomain.OAuth2Client) error {
 			return condition.Check(toAdminOAuth2ClientResponse(current))
 		},
-	); err != nil {
-		return d.writeAdminOAuth2ClientError(c, err)
+	)
+	if body, ok := adminClientMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := adminClientProtected(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func (d Deps) adminClientDeps() clientusecases.AdminOAuth2ClientDeps {
 	return clientusecases.AdminOAuth2ClientDeps{ClientRepo: d.ClientRepo, ClientDeletion: d.ClientDeletion, Emit: d.Emit, QuotaRepo: d.QuotaRepo}
 }
 
-func (d Deps) writeAdminOAuth2ClientError(c *echo.Context, err error) error {
-	if errors.Is(err, clientports.ErrFirstPartyClientProtected) {
-		return support.WriteProblem(c, http.StatusConflict, "first_party_client_protected", "IdMagic's built-in applications cannot be deleted.")
-	}
+// adminClientMissing は、対象のクライアントがなければ、その本文を返す。
+func adminClientMissing(err error) (contract.Body, bool) {
 	if errors.Is(err, clientusecases.ErrClientNotFound) {
-		return support.WriteProblem(c, http.StatusNotFound, "client_not_found", "The client does not exist.")
+		return contract.Problem("client_not_found", "The client does not exist."), true
 	}
-	if errors.Is(err, clientusecases.ErrProtocolOwnedByApplication) {
-		return support.WriteProblem(c, http.StatusConflict, "application_owned_protocol", "Delete the Application to remove its associated client.")
+	return contract.Body{}, false
+}
+
+// adminClientProtected は、組み込みのクライアントか、アプリケーションが所有するクライアントを消そうとしていれば、その本文を返す。
+func adminClientProtected(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, clientports.ErrFirstPartyClientProtected):
+		return contract.Problem("first_party_client_protected", "IdMagic's built-in applications cannot be deleted."), true
+	case errors.Is(err, clientusecases.ErrProtocolOwnedByApplication):
+		return contract.Problem("application_owned_protocol", "Delete the Application to remove its associated client."), true
 	}
+	return contract.Body{}, false
+}
+
+// invalidAdminClient は、クライアントのメタデータが OAuth の規則に反していれば、その本文を返す。
+// 割り当て量の超過（QuotaExceededError）は分類せず、共通のエラーハンドラーがほかの作成の経路と同じ 422 にする。
+func invalidAdminClient(err error) (contract.Body, bool) {
 	if oauthErr, ok := errors.AsType[*clientusecases.OAuthError](err); ok {
-		return support.WriteProblem(c, http.StatusBadRequest, oauthErr.Code, oauthErr.Description)
+		return contract.Problem(oauthErr.Code, oauthErr.Description), true
 	}
-	// QuotaExceededError (wi-160) falls through to support_http.ErrorHandler
-	// instead of being flattened into invalid_client_metadata/400 below, so it gets the
-	// same stable quota_exceeded/422 response, logging, and metrics as every other
-	// create path.
-	if _, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
-		return err
-	}
-	return err
+	return contract.Body{}, false
 }
 
 func toAdminOAuth2ClientResponse(client *oauthdomain.OAuth2Client) adminClientResponse {

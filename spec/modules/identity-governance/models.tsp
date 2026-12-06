@@ -273,8 +273,6 @@ model WorkflowRun {
   @doc("ディスパッチャーがキューへ入れた後に付ける `Jobs.JobRef.id`。それまでは設定しない。")
   job_id?: string;
   triggered_at: utcDateTime;
-  started_at?: utcDateTime;
-  completed_at?: utcDateTime;
 }
 
 
@@ -400,8 +398,6 @@ model WorkflowRunResponse {
   job_id?: string;
   steps: WorkflowStepResponse[];
   triggered_at: utcDateTime;
-  started_at?: utcDateTime;
-  completed_at?: utcDateTime;
 }
 
 

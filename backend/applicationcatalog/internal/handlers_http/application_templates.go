@@ -9,6 +9,7 @@ import (
 	"github.com/ambi/idmagic/backend/applicationcatalog/internal/templates"
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	samlports "github.com/ambi/idmagic/backend/saml/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -113,7 +114,7 @@ func (d Deps) handleCreateApplicationFromTemplate(c *echo.Context) error {
 		if name == "" {
 			name = item.Name
 		}
-		return d.createSAMLApplication(c, actor.ID, settings.LaunchURL, samlports.CreateApplicationServiceProviderInput{
+		return d.createSAMLApplication(c, contract.CreateApplicationFromTemplate{}, actor.ID, settings.LaunchURL, samlports.CreateApplicationServiceProviderInput{
 			TenantID: tenantID, EntityID: settings.EntityID, DisplayName: name,
 			ACSURLs: []string{settings.ACSURL}, NameIDFormat: settings.NameIDFormat, NameIDSource: settings.NameIDSource,
 			SignResponse: settings.SignResponse, Rules: settings.Rules, Now: time.Now().UTC(),

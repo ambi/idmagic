@@ -42,16 +42,6 @@ model GetSsfStreamSuccess_200 {
   @body body: IdMagic.Contract.SsfStream;
 }
 
-union GetSsfStreamError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetSsfStreamError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetSsfStreamError400Body;
-}
-
 union GetSsfStreamError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -70,7 +60,7 @@ model GetSsfStreamError403 {
 @get
 op GetSsfStream(
   @path stream_id: string
-): GetSsfStreamSuccess_200 | GetSsfStreamError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetSsfStreamError403;
+): GetSsfStreamSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetSsfStreamError403 | SsfStreamNotFoundResponse;
 
 model RegisterSsfTransmitterStreamSuccess_201 {
   @statusCode statusCode: 201;
@@ -222,23 +212,16 @@ model UpdateSsfStreamError422 {
 op UpdateSsfStream(
   @path stream_id: string,
   @body body: IdMagic.Contract.SsfStreamUpdateRequest
-): UpdateSsfStreamSuccess_200 | UpdateSsfStreamError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateSsfStreamError403 | UpdateSsfStreamError422;
+): UpdateSsfStreamSuccess_200 | UpdateSsfStreamError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateSsfStreamError403 | SsfStreamNotFoundResponse | UpdateSsfStreamError422;
 
 model DisableSsfStreamSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DisableSsfStreamError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableSsfStreamError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableSsfStreamError400Body;
-}
-
 union DisableSsfStreamError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -254,23 +237,16 @@ model DisableSsfStreamError403 {
 @route("/api/admin/v1/shared-signals/streams/{stream_id}/disable")
 @post
 op DisableSsfStream(
-  @path stream_id: string,): DisableSsfStreamSuccess_204 | DisableSsfStreamError400 | DisableSsfStreamError403;
+  @path stream_id: string,): DisableSsfStreamSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DisableSsfStreamError403 | SsfStreamNotFoundResponse;
 
 model EnableSsfStreamSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union EnableSsfStreamError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableSsfStreamError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableSsfStreamError400Body;
-}
-
 union EnableSsfStreamError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -286,23 +262,16 @@ model EnableSsfStreamError403 {
 @route("/api/admin/v1/shared-signals/streams/{stream_id}/enable")
 @post
 op EnableSsfStream(
-  @path stream_id: string,): EnableSsfStreamSuccess_204 | EnableSsfStreamError400 | EnableSsfStreamError403;
+  @path stream_id: string,): EnableSsfStreamSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | EnableSsfStreamError403 | SsfStreamNotFoundResponse;
 
 model DeleteSsfStreamSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DeleteSsfStreamError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteSsfStreamError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteSsfStreamError400Body;
-}
-
 union DeleteSsfStreamError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -319,7 +288,7 @@ model DeleteSsfStreamError403 {
 @delete
 op DeleteSsfStream(
   @path stream_id: string
-): DeleteSsfStreamSuccess_204 | DeleteSsfStreamError400 | DeleteSsfStreamError403;
+): DeleteSsfStreamSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteSsfStreamError403 | SsfStreamNotFoundResponse;
 
 model ListSecurityEventDeliveriesHttpResponse {
   deliveries: IdMagic.Contract.SecurityEventDelivery[];
@@ -328,16 +297,6 @@ model ListSecurityEventDeliveriesHttpResponse {
 model ListSecurityEventDeliveriesSuccess_200 {
   @statusCode statusCode: 200;
   @body body: ListSecurityEventDeliveriesHttpResponse;
-}
-
-union ListSecurityEventDeliveriesError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ListSecurityEventDeliveriesError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ListSecurityEventDeliveriesError400Body;
 }
 
 union ListSecurityEventDeliveriesError403Body {
@@ -358,7 +317,7 @@ model ListSecurityEventDeliveriesError403 {
 @get
 op ListSecurityEventDeliveries(
   @path stream_id: string
-): ListSecurityEventDeliveriesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListSecurityEventDeliveriesError400 | ListSecurityEventDeliveriesError403;
+): ListSecurityEventDeliveriesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListSecurityEventDeliveriesError403 | SsfStreamNotFoundResponse;
 
 model RedeliverDeadLetteredDeliveriesHttpResponse {
   @doc("`pending` に戻した配送の件数。`dead_letter` の配送がなければ 0 である。")
@@ -381,6 +340,13 @@ model RedeliverDeadLetteredDeliveriesError403 {
   @statusCode statusCode: 403;
   @header contentType: "application/problem+json";
   @body body: RedeliverDeadLetteredDeliveriesError403Body;
+}
+
+@doc("対象の SSF ストリームがこのテナントにない。")
+model SsfStreamNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.SsfStreamNotFoundError;
 }
 
 union RedeliverDeadLetteredDeliveriesError404Body {

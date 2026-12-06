@@ -100,6 +100,7 @@ func (d Deps) transactionRequest(c *echo.Context) (*oauthdomain.AuthorizationReq
 	return req, nil
 }
 
+//status:follow
 func writeTransactionError(c *echo.Context, err error) error {
 	if unavailable, ok := errors.AsType[*signinports.AuthorizationUnavailableError](err); ok {
 		return support.WriteProblem(c, http.StatusUnauthorized, "transaction_unavailable", unavailable.Error())

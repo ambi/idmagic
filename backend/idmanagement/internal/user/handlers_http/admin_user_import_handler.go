@@ -11,6 +11,7 @@ import (
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/labstack/echo/v5"
@@ -27,6 +28,7 @@ func userImportStartDeps(d Deps) userusecases.UserImportStartDeps {
 }
 
 func HandleImportAdminUsers(d Deps, c *echo.Context) error {
+	r := contract.ImportAdminUsers{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -36,14 +38,18 @@ func HandleImportAdminUsers(d Deps, c *echo.Context) error {
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		job, err := userusecases.StartUserImportPreview(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Request().Body, time.Now().UTC())
-		if err != nil {
-			return writeUserImportError(c, err)
+		if body, ok := csvRejected(err); ok {
+			return r.Status400(c, body)
 		}
-		return support.NoStoreJSON(c, http.StatusAccepted, map[string]any{"id": job.ID, "status": job.Status, "mode": userusecases.UserImportModePreview})
+		if err != nil {
+			return err
+		}
+		return r.Status202(c, contract.JSON(map[string]any{"id": job.ID, "status": job.Status, "mode": userusecases.UserImportModePreview}))
 	})
 }
 
 func HandleApplyAdminUserImport(d Deps, c *echo.Context) error {
+	r := contract.ApplyAdminUserImport{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -53,10 +59,16 @@ func HandleApplyAdminUserImport(d Deps, c *echo.Context) error {
 	}
 
 	job, err := userusecases.StartUserImportApply(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Param("preview_job_id"), time.Now().UTC())
-	if err != nil {
-		return writeUserImportError(c, err)
+	if body, ok := userImportMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusAccepted, map[string]any{"id": job.ID, "status": job.Status, "mode": userusecases.UserImportModeApply})
+	if body, ok := userImportConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status202(c, contract.JSON(map[string]any{"id": job.ID, "status": job.Status, "mode": userusecases.UserImportModeApply}))
 }
 
 func HandleGetAdminUserImport(d Deps, c *echo.Context) error {
@@ -134,18 +146,29 @@ func parseUserImportErrorKeyset(primary, id, jobID string) (int, error) {
 	return ordinal, nil
 }
 
-func writeUserImportError(c *echo.Context, err error) error {
-	var csvErr *idmdomain.CSVError
-	switch {
-	case errors.Is(err, userusecases.ErrUserImportNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "user_import_not_found", "The preview does not exist.")
-	case errors.Is(err, userusecases.ErrUserImportPreviewNotReady):
-		return support.WriteProblem(c, http.StatusConflict, "preview_not_ready", "The preview has not succeeded.")
-	case errors.Is(err, userusecases.ErrUserImportDigestMismatch):
-		return support.WriteProblem(c, http.StatusConflict, "preview_digest_mismatch", "The preview payload integrity check failed.")
-	case errors.As(err, &csvErr):
-		return support.WriteProblem(c, http.StatusBadRequest, string(csvErr.Code), "The CSV exceeds the configured transfer policy.")
-	default:
-		return err
+// csvRejected は、CSV が転送の方針（大きさ、行数、列）に反していれば、その本文を返す。
+func csvRejected(err error) (contract.Body, bool) {
+	if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); ok {
+		return contract.Problem(string(csvErr.Code), "The CSV exceeds the configured transfer policy."), true
 	}
+	return contract.Body{}, false
+}
+
+// userImportMissing は、適用するプレビューがなければ、その本文を返す。
+func userImportMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, userusecases.ErrUserImportNotFound) {
+		return contract.Problem("user_import_not_found", "The preview does not exist."), true
+	}
+	return contract.Body{}, false
+}
+
+// userImportConflict は、プレビューが成功していないか、プレビューの内容が改ざんされていれば、その本文を返す。
+func userImportConflict(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, userusecases.ErrUserImportPreviewNotReady):
+		return contract.Problem("preview_not_ready", "The preview has not succeeded."), true
+	case errors.Is(err, userusecases.ErrUserImportDigestMismatch):
+		return contract.Problem("preview_digest_mismatch", "The preview payload integrity check failed."), true
+	}
+	return contract.Body{}, false
 }

@@ -1,7 +1,6 @@
 package handlers_http
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -10,10 +9,9 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
-	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -214,13 +212,14 @@ func HandleCreateAdminUser(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.CreateAdminUser{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input adminUserCreateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
@@ -233,23 +232,30 @@ func HandleCreateAdminUser(d Deps, c *echo.Context) error {
 			EmailVerified: input.EmailVerified, Roles: input.Roles, Now: time.Now().UTC(),
 		},
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userConflict(err); ok {
+		return r.Status409(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toAdminUserResponse(user))
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toAdminUserResponse(user)))
 }
 
 func HandleUpdateAdminUser(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateAdminUser{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input adminUserUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
@@ -269,24 +275,47 @@ func HandleUpdateAdminUser(d Deps, c *echo.Context) error {
 			Attributes: input.Attributes, Now: time.Now().UTC(),
 		},
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.ETagJSON(c, http.StatusOK, adminUserDetail(c, d, user))
+	if body, ok := userConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.ETagJSON(adminUserDetail(c, d, user)))
 }
 
 func HandleDisableAdminUser(d Deps, c *echo.Context) error {
-	return handleSetAdminUserDisabled(d, c, true)
+	r := contract.DisableAdminUser{}
+	return handleSetAdminUserDisabled(d, c, true, r, func(err error) error {
+		if body, ok := invalidUser(err); ok {
+			return r.Status422(c, body)
+		}
+		return err
+	})
 }
 
 func HandleEnableAdminUser(d Deps, c *echo.Context) error {
-	return handleSetAdminUserDisabled(d, c, false)
+	return handleSetAdminUserDisabled(d, c, false, contract.EnableAdminUser{}, func(err error) error { return err })
+}
+
+// userStatusResponses は、ユーザーを無効にする操作と有効に戻す操作の型が満たす。
+type userStatusResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+	Status409(c *echo.Context, body contract.Body) error
 }
 
 func HandleDeleteAdminUser(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.DeleteAdminUser{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -294,7 +323,7 @@ func HandleDeleteAdminUser(d Deps, c *echo.Context) error {
 	var input adminUserDeleteRequest
 	if c.Request().ContentLength > 0 {
 		if err := support.DecodeJSON(c.Request(), &input); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+			return r.Status400(c, problemInvalidJSONBody)
 		}
 	}
 	// 既定は soft-delete (削除予約)。?purge=true または body force=true で完全削除
@@ -316,17 +345,23 @@ func HandleDeleteAdminUser(d Deps, c *echo.Context) error {
 			ActorUserID:  actor.ID, Sub: c.Param("sub"), Reason: input.Reason, Now: time.Now().UTC(),
 		})
 	}
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleRestoreAdminUser(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.RestoreAdminUser{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -336,13 +371,23 @@ func HandleRestoreAdminUser(d Deps, c *echo.Context) error {
 	user, err := userusecases.RestoreUser(
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), time.Now().UTC(),
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAdminUserResponse(user))
+	if body, ok := userConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAdminUserResponse(user)))
 }
 
-func handleSetAdminUserDisabled(d Deps, c *echo.Context, disabled bool) error {
+// handleSetAdminUserDisabled は、無効にする操作だけが宣言する拒否（自分自身の無効化の 422）を refuse に任せる。
+func handleSetAdminUserDisabled(d Deps, c *echo.Context, disabled bool, r userStatusResponses, refuse func(error) error) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -355,11 +400,16 @@ func handleSetAdminUserDisabled(d Deps, c *echo.Context, disabled bool) error {
 	_, err = userusecases.SetUserDisabled(
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), disabled, time.Now().UTC(),
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := userConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return refuse(err)
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func adminUserDeps(d Deps) userusecases.AdminUserDeps {
@@ -379,61 +429,10 @@ func adminUserDeps(d Deps) userusecases.AdminUserDeps {
 	return deps
 }
 
-func writeAdminUserError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, idmusecases.ErrUserNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "user_not_found", "The user does not exist.")
-	case errors.Is(err, userusecases.ErrUsernameConflict):
-		return support.WriteProblem(c, http.StatusConflict, "username_conflict", "The username is already in use.")
-	case errors.Is(err, userusecases.ErrEmailTaken):
-		return support.WriteProblem(c, http.StatusConflict, "email_taken", "This email address is already in use.")
-	case errors.Is(err, idmusecases.ErrReservedRole):
-		return support.WriteProblem(
-			c, http.StatusUnprocessableEntity, "invalid_role",
-			"The role system_admin is reserved for control plane users.",
-		)
-	case errors.Is(err, idmusecases.ErrInvalidRole):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_role", "The role is invalid.")
-	case errors.Is(err, userusecases.ErrSelfDeleteForbidden):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "self_delete_forbidden", "Administrators cannot delete themselves.")
-	case errors.Is(err, userusecases.ErrSelfDisableForbidden):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "self_disable_forbidden", "Administrators cannot disable themselves.")
-	case errors.Is(err, userusecases.ErrUserPendingDeletion):
-		return support.WriteProblem(c, http.StatusConflict, "user_pending_deletion", "The user is scheduled for deletion; restore the user instead.")
-	case errors.Is(err, userusecases.ErrUserNotPendingDeletion):
-		return support.WriteProblem(c, http.StatusConflict, "not_pending_deletion", "The user is not scheduled for deletion.")
-	case errors.Is(err, userusecases.ErrRestoreGracePeriodExpired):
-		return support.WriteProblem(c, http.StatusConflict, "restore_grace_expired", "The restoration grace period has expired.")
-	case errors.Is(err, userusecases.ErrInvalidAttribute):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_attribute", "The attribute does not conform to the schema.")
-	case errors.Is(err, userusecases.ErrInvalidRequiredAction):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_required_action", "The required action is invalid.")
-	default:
-		if _, ok := errors.AsType[*userports.UniqueAttributeConflictError](err); ok {
-			return writeAttributeValueConflict(c)
-		}
-		if policyErr, ok := errors.AsType[userports.PasswordPolicyRejection](err); ok {
-			return support.WriteProblemBody(c, http.StatusUnprocessableEntity, passwordPolicyProblem{
-				Problem: support.NewProblem(
-					c, http.StatusUnprocessableEntity, "password_policy", "The password does not meet the security requirements.",
-				),
-				Violations: policyErr.PasswordPolicyViolations(),
-			})
-		}
-		return err
-	}
-}
-
 // passwordPolicyProblem は、Authentication が決めた違反のコードを載せた Problem Details である。
 type passwordPolicyProblem struct {
 	support.Problem
 	Violations []string `json:"violations"`
-}
-
-// writeAttributeValueConflict は、unique の属性の値がほかの User と重なった書き込みを 409 で返す。
-// どの User が値を持つかは返さない。
-func writeAttributeValueConflict(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusConflict, "attribute_value_conflict", "Another user already has this value for a unique attribute.")
 }
 
 func toAdminUserResponse(user *userdomain.User) adminUserResponse {
@@ -469,13 +468,14 @@ func HandleSetUserRequiredAction(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.SetUserRequiredAction{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input adminRequiredActionRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
@@ -483,16 +483,23 @@ func HandleSetUserRequiredAction(d Deps, c *echo.Context) error {
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"),
 		idmdomain.RequiredAction(input.Action), time.Now().UTC(),
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAdminUserResponse(user))
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAdminUserResponse(user)))
 }
 
 func HandleClearUserRequiredAction(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.ClearUserRequiredAction{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -503,8 +510,14 @@ func HandleClearUserRequiredAction(d Deps, c *echo.Context) error {
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"),
 		idmdomain.RequiredAction(c.Param("action")), time.Now().UTC(),
 	)
-	if err != nil {
-		return writeAdminUserError(c, err)
+	if body, ok := userMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAdminUserResponse(user))
+	if body, ok := invalidUser(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAdminUserResponse(user)))
 }

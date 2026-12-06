@@ -2,12 +2,12 @@ package handlers_http
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenancyusecases "github.com/ambi/idmagic/backend/tenancy/internal/usecases"
 
@@ -91,42 +91,54 @@ func (d Deps) handleCreateTenant(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.CreateTenant{}
 	actor, err := d.RequireControlPlaneChange(c)
 	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
 	var input tenantCreateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	now := time.Now().UTC()
 	tenant, err := tenancyusecases.Create(
 		c.Request().Context(), d.TenantRepo, d.KeyProvisioner, input.Realm, input.DisplayName, now,
 	)
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if invalid, ok := invalidTenantRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
+	switch {
+	case errors.Is(err, tenancyusecases.ErrTenantConflict):
+		return r.Status409(c, contract.Problem("tenant_conflict", "The tenant ID is already in use."))
+	case errors.Is(err, tenancyusecases.ErrTenantKeysUnavailable):
+		return r.Status503(c, contract.Problem("key_store_unavailable", "The signing key provider could not create the tenant's signing keys."))
+	case err != nil:
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantCreated{At: now, ActorUserID: actor.ID, TenantID: tenant.ID})
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toTenantResponse(tenant))
+	return r.Status201(c, contract.JSON(toTenantResponse(tenant)))
 }
 
 func (d Deps) handleUpdateTenant(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UpdateTenant{}
 	actor, err := d.RequireControlPlaneChange(c)
 	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
 	var input tenantUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	target, err := d.resolveTenantByRealm(c, c.Param("target_tenant_id"))
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	tenant, err := tenancyusecases.Update(
@@ -140,8 +152,16 @@ func (d Deps) handleUpdateTenant(c *echo.Context) error {
 		d.tenantPolicyFloor(),
 		now,
 	)
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if invalid, ok := invalidTenantRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
+	if weaker, ok := d.policyOverrideWeaker(err); ok {
+		return r.Status422(c, weaker)
+	}
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantUpdated{
@@ -149,7 +169,7 @@ func (d Deps) handleUpdateTenant(c *echo.Context) error {
 			ChangedFields: tenantChangedFields(input),
 		})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTenantResponse(tenant))
+	return r.Status200(c, contract.JSON(toTenantResponse(tenant)))
 }
 
 // handleSetTenantEndpointStyle は issuer / WebAuthn RP ID / cookie scope を変えるため、
@@ -158,24 +178,32 @@ func (d Deps) handleSetTenantEndpointStyle(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.SetTenantEndpointStyle{}
 	actor, err := d.RequireControlPlaneChange(c)
 	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
 	var input tenantEndpointStyleRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	target, err := d.resolveTenantByRealm(c, c.Param("target_tenant_id"))
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	tenant, err := tenancyusecases.SetEndpointStyle(
 		c.Request().Context(), d.TenantRepo, target.ID, input.EndpointStyle, d.TenantBaseDomain, now,
 	)
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if invalid, ok := invalidTenantRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantEndpointStyleChanged{
@@ -183,7 +211,7 @@ func (d Deps) handleSetTenantEndpointStyle(c *echo.Context) error {
 			PreviousEndpointStyle: target.EffectiveEndpointStyle(), EndpointStyle: tenant.EffectiveEndpointStyle(),
 		})
 	}
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func tenantChangedFields(input tenantUpdateRequest) []string {
@@ -212,14 +240,21 @@ func (d Deps) tenantPolicyFloor() tenancyusecases.PolicyFloor {
 }
 
 func (d Deps) handleDisableTenant(c *echo.Context) error {
-	return d.handleSetTenantDisabled(c, true)
+	return d.handleSetTenantDisabled(c, true, contract.DisableTenant{})
 }
 
 func (d Deps) handleEnableTenant(c *echo.Context) error {
-	return d.handleSetTenantDisabled(c, false)
+	return d.handleSetTenantDisabled(c, false, contract.EnableTenant{})
 }
 
-func (d Deps) handleSetTenantDisabled(c *echo.Context, disabled bool) error {
+// tenantStatusResponses は、テナントを無効化する操作と有効化する操作の型が満たす。
+type tenantStatusResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
+	Status400(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+}
+
+func (d Deps) handleSetTenantDisabled(c *echo.Context, disabled bool, r tenantStatusResponses) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -228,15 +263,22 @@ func (d Deps) handleSetTenantDisabled(c *echo.Context, disabled bool) error {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
 	target, err := d.resolveTenantByRealm(c, c.Param("target_tenant_id"))
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	tenant, err := tenancyusecases.SetDisabled(
 		c.Request().Context(), d.TenantRepo, target.ID, disabled, now,
 	)
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if invalid, ok := invalidTenantRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 	if d.Emit != nil {
 		if disabled {
@@ -245,43 +287,7 @@ func (d Deps) handleSetTenantDisabled(c *echo.Context, disabled bool) error {
 			d.Emit(&tenancydomain.TenantEnabled{At: now, ActorUserID: actor.ID, TenantID: tenant.ID})
 		}
 	}
-	return c.NoContent(http.StatusNoContent)
-}
-
-func (d Deps) writeTenantError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, tenancyusecases.ErrTenantNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "tenant_not_found", "The tenant does not exist.")
-	case errors.Is(err, tenancyusecases.ErrTenantConflict):
-		return support.WriteProblem(c, http.StatusConflict, "tenant_conflict", "The tenant ID is already in use.")
-	case errors.Is(err, tenancyusecases.ErrTenantKeysUnavailable):
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "key_store_unavailable", "The signing key provider could not create the tenant's signing keys.")
-	case errors.Is(err, tenancyusecases.ErrInvalidTenantID),
-		errors.Is(err, tenancyusecases.ErrDisplayNameEmpty),
-		errors.Is(err, tenancyusecases.ErrDefaultTenant),
-		errors.Is(err, tenancydomain.ErrEndpointStyleUnknown),
-		errors.Is(err, tenancydomain.ErrSubdomainStyleNoBase):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
-	case errors.Is(err, tenancyusecases.ErrUnsupportedDefaultLocale):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-			"The default locale has no bundled translation for notification emails.")
-	case errors.Is(err, tenancyusecases.ErrPolicyOverrideWeaker):
-		floor := d.tenantPolicyFloor()
-		message := fmt.Sprintf(
-			"A tenant policy override cannot be weaker than the product baseline "+
-				"(min_length≥%d / max_length≤%d / history_depth≥%d), "+
-				"max_age_days must be between %d and %d when set, "+
-				"max_delegation_depth must be between 1 and %d, "+
-				"and trusted_device_max_age_seconds must be between 0 and %d",
-			floor.MinLength, floor.MaxLength, floor.HistoryDepth,
-			tenancyusecases.PasswordMaxAgeDaysFloor, tenancyusecases.PasswordMaxAgeDaysCeiling,
-			tenancydomain.DefaultMaxDelegationDepth,
-			tenancydomain.TrustedDeviceMaxAgeCeilingSeconds,
-		)
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "policy_override_weaker", message)
-	default:
-		return err
-	}
+	return r.Status204(c, contract.NoContent())
 }
 
 type tenantQuotaUpdateRequest struct {
@@ -307,18 +313,21 @@ func (d Deps) handleUpdateTenantQuota(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
+	r := contract.UpdateTenantQuota{}
 	actor, err := d.RequireControlPlaneChange(c)
 	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
 	target, err := d.resolveTenantByRealm(c, c.Param("target_tenant_id"))
-	if err != nil {
-		return d.writeTenantError(c, err)
+	if tenantMissing(err) {
+		return r.Status404(c, problemTenantNotFound)
+	} else if err != nil {
+		return err
 	}
 
 	var req tenantQuotaUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, 400, "invalid_request", "invalid request body: "+err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", "invalid request body: "+err.Error()))
 	}
 
 	quota := &tenancydomain.TenantQuota{
@@ -335,12 +344,12 @@ func (d Deps) handleUpdateTenantQuota(c *echo.Context) error {
 		ExportArtifactsBytes: req.ExportArtifactsBytes,
 	}
 	if quota.HasNegativeLimit() {
-		return support.WriteProblem(c, 400, "invalid_request", "quota limits must not be negative")
+		return r.Status400(c, contract.Problem("invalid_request", "quota limits must not be negative"))
 	}
 
 	if d.QuotaRepo != nil {
 		if err := d.QuotaRepo.SetQuota(ctx, target.ID, quota); err != nil {
-			return support.WriteServerError(c, err)
+			return err
 		}
 	}
 	if d.Emit != nil {
@@ -350,7 +359,7 @@ func (d Deps) handleUpdateTenantQuota(c *echo.Context) error {
 		})
 	}
 
-	return support.NoStoreJSON(c, http.StatusOK, toTenantQuotaResponse(quota))
+	return r.Status200(c, contract.JSON(toTenantQuotaResponse(quota)))
 }
 
 // quotaChangedFields は要求に含まれたリソースの名前を、要求の項目の宣言順に返す。

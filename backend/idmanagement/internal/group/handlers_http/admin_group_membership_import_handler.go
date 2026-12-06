@@ -16,6 +16,7 @@ import (
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
@@ -32,6 +33,7 @@ func groupMembershipImportStartDeps(d Deps) groupusecases.GroupMembershipImportS
 }
 
 func HandleImportAdminGroupMembers(d Deps, c *echo.Context) error {
+	r := contract.ImportAdminGroupMembers{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -43,16 +45,20 @@ func HandleImportAdminGroupMembers(d Deps, c *echo.Context) error {
 		job, err := groupusecases.StartGroupMembershipImportPreview(
 			c.Request().Context(), groupMembershipImportStartDeps(d), actor.ID, c.Param("group_id"),
 			c.Request().Body, time.Now().UTC())
-		if err != nil {
-			return writeGroupMembershipImportError(c, err)
+		if body, ok := csvRejected(err); ok {
+			return r.Status400(c, body)
 		}
-		return support.NoStoreJSON(c, http.StatusAccepted, map[string]any{
+		if err != nil {
+			return err
+		}
+		return r.Status202(c, contract.JSON(map[string]any{
 			"id": job.ID, "status": job.Status, "mode": groupusecases.GroupMembershipImportModePreview,
-		})
+		}))
 	})
 }
 
 func HandleApplyAdminGroupMemberImport(d Deps, c *echo.Context) error {
+	r := contract.ApplyAdminGroupMemberImport{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -64,12 +70,18 @@ func HandleApplyAdminGroupMemberImport(d Deps, c *echo.Context) error {
 	job, err := groupusecases.StartGroupMembershipImportApply(
 		c.Request().Context(), groupMembershipImportStartDeps(d), actor.ID,
 		c.Param("group_id"), c.Param("preview_job_id"), time.Now().UTC())
-	if err != nil {
-		return writeGroupMembershipImportError(c, err)
+	if body, ok := membershipImportMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusAccepted, map[string]any{
+	if body, ok := membershipImportConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status202(c, contract.JSON(map[string]any{
 		"id": job.ID, "status": job.Status, "mode": groupusecases.GroupMembershipImportModeApply,
-	})
+	}))
 }
 
 func HandleGetAdminGroupMemberImport(d Deps, c *echo.Context) error {
@@ -160,25 +172,28 @@ func parseGroupMembershipImportErrorKeyset(primary, id, jobID string) (int, erro
 	return ordinal, nil
 }
 
+var problemGroupMembershipImportNotFound = contract.Problem("group_membership_import_not_found", "The import does not exist for this group.")
+
 func writeGroupMembershipImportNotFound(c *echo.Context) error {
 	return support.WriteProblem(c, http.StatusNotFound,
 		"group_membership_import_not_found", "The import does not exist for this group.")
 }
 
-func writeGroupMembershipImportError(c *echo.Context, err error) error {
-	var csvErr *idmdomain.CSVError
-	switch {
-	case errors.Is(err, groupusecases.ErrGroupMembershipImportNotFound):
-		return writeGroupMembershipImportNotFound(c)
-	case errors.Is(err, groupusecases.ErrGroupMembershipImportPreviewNotReady):
-		return support.WriteProblem(c, http.StatusConflict, "preview_not_ready", "The preview has not succeeded.")
-	case errors.Is(err, groupusecases.ErrGroupMembershipImportDigestMismatch):
-		return support.WriteProblem(c, http.StatusConflict, "preview_digest_mismatch",
-			"The preview payload integrity check failed.")
-	case errors.As(err, &csvErr):
-		return support.WriteProblem(c, http.StatusBadRequest, string(csvErr.Code),
-			"The CSV exceeds the configured transfer policy.")
-	default:
-		return err
+// membershipImportMissing は、適用するプレビューがなければ、その本文を返す。
+func membershipImportMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, groupusecases.ErrGroupMembershipImportNotFound) {
+		return problemGroupMembershipImportNotFound, true
 	}
+	return contract.Body{}, false
+}
+
+// membershipImportConflict は、プレビューが成功していないか、プレビューの内容が改ざんされていれば、その本文を返す。
+func membershipImportConflict(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, groupusecases.ErrGroupMembershipImportPreviewNotReady):
+		return contract.Problem("preview_not_ready", "The preview has not succeeded."), true
+	case errors.Is(err, groupusecases.ErrGroupMembershipImportDigestMismatch):
+		return contract.Problem("preview_digest_mismatch", "The preview payload integrity check failed."), true
+	}
+	return contract.Body{}, false
 }

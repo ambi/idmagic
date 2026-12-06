@@ -2,16 +2,14 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/labstack/echo/v5"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
-	directoryinternalports "github.com/ambi/idmagic/backend/sourcing/internal/directory/ports"
-	directoryusecases "github.com/ambi/idmagic/backend/sourcing/internal/directory/usecases"
 )
 
 type runResponse struct {
@@ -49,6 +47,12 @@ type runSummaryResponse struct {
 	Counts countsResponse `json:"counts"`
 }
 
+// runDetailResponse は一つの実行の取得の応答で、要約に失敗した項目の一覧を足す。
+type runDetailResponse struct {
+	runSummaryResponse
+	Failures []failureResponse `json:"failures"`
+}
+
 type failureResponse struct {
 	BatchID    string `json:"batch_id"`
 	ExternalID string `json:"external_id"`
@@ -78,7 +82,8 @@ type userItemRequest struct {
 }
 
 func (h handler) startIngestionRun(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.StartDirectoryIngestionRun{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -86,20 +91,24 @@ func (h handler) startIngestionRun(c *echo.Context) error {
 		Mode string `json:"mode"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
-		return writeInvalidIngestionRequest(c, "invalid ingestion run request")
+		return r.Status400(c, invalidRequest("invalid ingestion run request"))
 	}
 	run, err := h.deps.Ingestion.StartRun(c.Request().Context(), support.RequestTenantID(c), connector.ID, request.Mode)
 	if errors.Is(err, directorydomain.ErrInvalidMode) {
-		return writeInvalidIngestionRequest(c, "mode must be full or incremental")
+		return r.Status400(c, invalidRequest("mode must be full or incremental"))
+	}
+	if body, ok := runConflict(err); ok {
+		return r.Status409(c, body)
 	}
 	if err != nil {
-		return writeIngestionError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, runJSON(run))
+	return r.Status201(c, contract.JSON(runJSON(run)))
 }
 
 func (h handler) sendUserBatch(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.SendDirectoryUserBatch{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -108,7 +117,7 @@ func (h handler) sendUserBatch(c *echo.Context) error {
 		Items   []userItemRequest `json:"items"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
-		return writeInvalidIngestionRequest(c, "invalid user batch")
+		return r.Status400(c, invalidRequest("invalid user batch"))
 	}
 	items := make([]directorydomain.UserItem, len(request.Items))
 	for n, item := range request.Items {
@@ -116,14 +125,24 @@ func (h handler) sendUserBatch(c *echo.Context) error {
 		items[n].Enabled = item.Enabled == nil || *item.Enabled
 	}
 	results, err := h.deps.Ingestion.ApplyUserBatch(c.Request().Context(), support.RequestTenantID(c), connector.ID, c.Param("run_id"), request.BatchID, items)
-	if err != nil {
-		return writeIngestionError(c, err)
+	if body, ok := invalidBatch(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"batch_id": request.BatchID, "results": toItemResultResponses(results)})
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := runConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"batch_id": request.BatchID, "results": toItemResultResponses(results)}))
 }
 
 func (h handler) completeIngestionRun(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.CompleteDirectoryIngestionRun{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -131,17 +150,24 @@ func (h handler) completeIngestionRun(c *echo.Context) error {
 		ItemCount *int `json:"item_count"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil || request.ItemCount == nil || *request.ItemCount < 0 {
-		return writeInvalidIngestionRequest(c, "item_count must be a non-negative integer")
+		return r.Status400(c, invalidRequest("item_count must be a non-negative integer"))
 	}
 	run, err := h.deps.Ingestion.CompleteRun(c.Request().Context(), support.RequestTenantID(c), connector.ID, c.Param("run_id"), *request.ItemCount)
-	if err != nil {
-		return writeIngestionError(c, err)
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, runJSON(run))
+	if body, ok := runConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(runJSON(run)))
 }
 
 func (h handler) listIngestionRuns(c *echo.Context) error {
-	connectorID, ok, err := h.administeredConnector(c)
+	r := contract.ListDirectoryIngestionRuns{}
+	connectorID, ok, err := h.administeredConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -153,83 +179,85 @@ func (h handler) listIngestionRuns(c *echo.Context) error {
 	for n, run := range runs {
 		result[n] = runSummaryJSON(run)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"runs": result})
+	return r.Status200(c, contract.JSON(map[string]any{"runs": result}))
 }
 
 func (h handler) getIngestionRun(c *echo.Context) error {
-	connectorID, ok, err := h.administeredConnector(c)
+	r := contract.GetDirectoryIngestionRun{}
+	connectorID, ok, err := h.administeredConnector(c, r)
 	if !ok {
 		return err
 	}
 	run, failures, err := h.deps.Ingestion.GetRun(c.Request().Context(), support.RequestTenantID(c), connectorID, c.Param("run_id"))
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeIngestionError(c, err)
+		return err
 	}
 	listed := make([]failureResponse, len(failures))
 	for n, failure := range failures {
 		listed[n] = failureResponse{BatchID: failure.BatchID, ExternalID: failure.ExternalID, Error: failure.Error}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, struct {
-		runSummaryResponse
-		Failures []failureResponse `json:"failures"`
-	}{runSummaryJSON(run), listed})
+	return r.Status200(c, contract.JSON(runDetailResponse{runSummaryJSON(run), listed}))
 }
 
 // administeredConnector は管理者を認可し、要求したテナントの Connector の ID を返す。
-func (h handler) administeredConnector(c *echo.Context) (string, bool, error) {
+func (h handler) administeredConnector(c *echo.Context, r notFoundResponse) (string, bool, error) {
 	if err := h.requireAdministrator(c); err != nil {
 		return "", false, err
 	}
 	connector, err := h.deps.Service.Get(c.Request().Context(), support.RequestTenantID(c), c.Param("connector_id"))
+	if body, ok := connectorMissing(err); ok {
+		return "", false, r.Status404(c, body)
+	}
 	if err != nil {
-		return "", false, writeAdminError(c, err)
+		return "", false, err
 	}
 	return connector.ID, true, nil
-}
-
-func writeIngestionError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, directoryinternalports.ErrRunBusy):
-		return support.WriteProblem(c, http.StatusConflict, "ingestion_run_busy", err.Error())
-	case errors.Is(err, directorydomain.ErrInvalidBatch):
-		return writeInvalidIngestionRequest(c, err.Error())
-	case errors.Is(err, directoryusecases.ErrRunNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "ingestion_run_not_found", "ingestion run not found")
-	case errors.Is(err, directoryusecases.ErrRunClosed):
-		return support.WriteProblem(c, http.StatusConflict, "ingestion_run_closed", "the ingestion run no longer accepts this request")
-	case errors.Is(err, directoryusecases.ErrRunIncomplete):
-		return support.WriteProblem(c, http.StatusConflict, "ingestion_run_incomplete", err.Error())
-	case errors.Is(err, directoryusecases.ErrBatchConflict):
-		return support.WriteProblem(c, http.StatusConflict, "batch_conflict", err.Error())
-	default:
-		return err
-	}
 }
 
 func (h handler) updateThresholds(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.UpdateDirectoryConnectorThresholds{}
 	var request struct {
 		Count   *int `json:"accidental_deletion_count_threshold"`
 		Percent *int `json:"accidental_deletion_percent_threshold"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil || request.Count == nil || request.Percent == nil {
-		return writeInvalidIngestionRequest(c, "both deletion thresholds are required")
+		return r.Status400(c, invalidRequest("both deletion thresholds are required"))
 	}
 	connector, err := h.deps.Service.UpdateThresholds(c.Request().Context(), support.RequestTenantID(c), c.Param("connector_id"), directorydomain.DisableThresholds{Count: *request.Count, Percent: *request.Percent})
 	if errors.Is(err, directorydomain.ErrInvalidThresholds) {
-		return writeInvalidIngestionRequest(c, err.Error())
+		return r.Status400(c, invalidRequest(err.Error()))
+	}
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
 	if err != nil {
-		return writeAdminError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, connectorJSON(connector))
+	return r.Status200(c, contract.JSON(connectorJSON(connector)))
 }
 
-func (h handler) approveRun(c *echo.Context) error { return h.decideRun(c, true) }
-func (h handler) discardRun(c *echo.Context) error { return h.decideRun(c, false) }
-func (h handler) decideRun(c *echo.Context, approve bool) error {
+func (h handler) approveRun(c *echo.Context) error {
+	return h.decideRun(c, true, contract.ApproveDirectoryIngestionRun{})
+}
+
+func (h handler) discardRun(c *echo.Context) error {
+	return h.decideRun(c, false, contract.DiscardDirectoryIngestionRun{})
+}
+
+// runDecisionResponses は、保留した取り込みの実行を承認する操作と破棄する操作の型が満たす。
+type runDecisionResponses interface {
+	notFoundResponse
+	Status200(c *echo.Context, body contract.Body) error
+	Status409(c *echo.Context, body contract.Body) error
+}
+
+func (h handler) decideRun(c *echo.Context, approve bool, r runDecisionResponses) error {
 	if err := h.deps.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -239,8 +267,11 @@ func (h handler) decideRun(c *echo.Context, approve bool) error {
 	}
 	tenantID := support.RequestTenantID(c)
 	connector, err := h.deps.Service.Get(c.Request().Context(), tenantID, c.Param("connector_id"))
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeAdminError(c, err)
+		return err
 	}
 	var run directorydomain.IngestionRun
 	if approve {
@@ -248,14 +279,21 @@ func (h handler) decideRun(c *echo.Context, approve bool) error {
 	} else {
 		run, err = h.deps.Ingestion.DiscardRun(c.Request().Context(), tenantID, connector.ID, c.Param("run_id"), actor.ID)
 	}
-	if err != nil {
-		return writeIngestionError(c, err)
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, runJSON(run))
+	if body, ok := runConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(runJSON(run)))
 }
 
 func (h handler) listCandidates(c *echo.Context) error {
-	connectorID, ok, err := h.administeredConnector(c)
+	r := contract.ListDirectoryIngestionCandidates{}
+	connectorID, ok, err := h.administeredConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -263,18 +301,21 @@ func (h handler) listCandidates(c *echo.Context) error {
 	if value := c.QueryParam("offset"); value != "" {
 		offset, err = strconv.Atoi(value)
 		if err != nil || offset < 0 {
-			return writeInvalidIngestionRequest(c, "invalid offset")
+			return r.Status400(c, invalidRequest("invalid offset"))
 		}
 	}
 	if value := c.QueryParam("limit"); value != "" {
 		limit, err = strconv.Atoi(value)
 		if err != nil || limit < 1 || limit > 100 {
-			return writeInvalidIngestionRequest(c, "invalid limit")
+			return r.Status400(c, invalidRequest("invalid limit"))
 		}
 	}
 	run, _, err := h.deps.Ingestion.GetRun(c.Request().Context(), support.RequestTenantID(c), connectorID, c.Param("run_id"))
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeIngestionError(c, err)
+		return err
 	}
 	type candidate struct {
 		UserID     string `json:"user_id"`
@@ -291,12 +332,8 @@ func (h handler) listCandidates(c *echo.Context) error {
 			listed = append(listed, candidate{UserID: v.UserID, ExternalID: v.ExternalID})
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, struct {
+	return r.Status200(c, contract.JSON(struct {
 		Candidates []candidate `json:"candidates"`
 		Total      int         `json:"total"`
-	}{listed, total})
-}
-
-func writeInvalidIngestionRequest(c *echo.Context, detail string) error {
-	return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", detail)
+	}{listed, total}))
 }

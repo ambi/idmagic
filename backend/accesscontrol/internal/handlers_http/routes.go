@@ -5,7 +5,6 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	accessinternalports "github.com/ambi/idmagic/backend/accesscontrol/internal/ports"
 	accesscontrolusecases "github.com/ambi/idmagic/backend/accesscontrol/internal/usecases"
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -171,6 +171,7 @@ func toActors(wire []actorWire) []accesscontrolusecases.Actor {
 // ---- 認可モデル ----
 
 func (d Deps) handleGetAuthorizationModel(c *echo.Context) error {
+	r := contract.GetAuthorizationModel{}
 	if err := d.requireAuthorizationAdmin(c); err != nil {
 		return err
 	}
@@ -179,13 +180,16 @@ func (d Deps) handleGetAuthorizationModel(c *echo.Context) error {
 		version = 0
 	}
 	published, err := accesscontrolusecases.GetAuthorizationModel(c.Request().Context(), d.usecaseDeps(), support.RequestTenantID(c), version)
-	if err != nil {
-		return writeAuthorizationError(c, err)
+	if body, ok := modelMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{
 		"authorization_model": toModelWire(published.Model),
 		"consistency":         published.Consistency,
-	})
+	}))
 }
 
 type putAuthorizationModelRequest struct {
@@ -195,6 +199,7 @@ type putAuthorizationModelRequest struct {
 }
 
 func (d Deps) handlePutAuthorizationModel(c *echo.Context) error {
+	r := contract.PutAuthorizationModel{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -203,26 +208,33 @@ func (d Deps) handlePutAuthorizationModel(c *echo.Context) error {
 	}
 	var req putAuthorizationModelRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	if req.ExpectedVersion == nil || *req.ExpectedVersion < 0 {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request",
-			"expected_version must be the latest version the model was based on, or 0 when none exists.")
+		return r.Status400(c, contract.Problem("invalid_request",
+			"expected_version must be the latest version the model was based on, or 0 when none exists."))
 	}
 	published, err := accesscontrolusecases.PutAuthorizationModel(c.Request().Context(), d.usecaseDeps(),
 		support.RequestTenantID(c), int(*req.ExpectedVersion), toResourceTypes(req.ResourceTypes), time.Now().UTC())
-	if err != nil {
-		return writeAuthorizationError(c, err)
+	if body, ok := modelConflict(err); ok {
+		return r.Status409(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, map[string]any{
+	if body, ok := invalidAuthorization(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(map[string]any{
 		"authorization_model": toModelWire(published.Model),
 		"consistency":         published.Consistency,
-	})
+	}))
 }
 
 // ---- 関係タプル ----
 
 func (d Deps) handleListRelationTuples(c *echo.Context) error {
+	r := contract.ListRelationTuples{}
 	if err := d.requireAuthorizationAdmin(c); err != nil {
 		return err
 	}
@@ -240,15 +252,15 @@ func (d Deps) handleListRelationTuples(c *echo.Context) error {
 			SubjectID:    query.Get("subject_id"),
 		}, limit)
 	if err != nil {
-		return writeAuthorizationError(c, err)
+		return err
 	}
 	tuples := make([]relationTupleWire, 0, len(listed.Tuples))
 	for _, t := range listed.Tuples {
 		tuples = append(tuples, toTupleWire(t))
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	return r.Status200(c, contract.JSON(map[string]any{
 		"tuples": tuples, "consistency": listed.Consistency,
-	})
+	}))
 }
 
 type writeRelationTuplesRequest struct {
@@ -258,6 +270,7 @@ type writeRelationTuplesRequest struct {
 }
 
 func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
+	r := contract.WriteRelationTuples{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -266,7 +279,7 @@ func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
 	}
 	var req writeRelationTuplesRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	write := accessinternalports.TupleWrite{}
 	for _, t := range req.Writes {
@@ -280,14 +293,20 @@ func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
 	}
 	outcome, err := accesscontrolusecases.WriteRelationTuples(c.Request().Context(), d.usecaseDeps(),
 		support.RequestTenantID(c), write, time.Now().UTC())
-	if err != nil {
-		return writeAuthorizationError(c, err)
+	if body, ok := modelMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
+	if body, ok := invalidAuthorization(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{
 		"written_count": outcome.WrittenCount,
 		"deleted_count": outcome.DeletedCount,
 		"consistency":   outcome.Consistency,
-	})
+	}))
 }
 
 // ---- 判定 ----
@@ -305,6 +324,7 @@ type checkAccessRequest struct {
 }
 
 func (d Deps) handleCheckAccess(c *echo.Context) error {
+	r := contract.CheckAccess{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -313,7 +333,7 @@ func (d Deps) handleCheckAccess(c *echo.Context) error {
 	}
 	var req checkAccessRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	result, err := accesscontrolusecases.CheckAccess(c.Request().Context(), d.usecaseDeps(), accesscontrolusecases.CheckAccessInput{
 		TenantID:           support.RequestTenantID(c),
@@ -325,16 +345,22 @@ func (d Deps) handleCheckAccess(c *echo.Context) error {
 		GrantedScopes:      req.GrantedScopes,
 		RequiredScopes:     req.RequiredScopes,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAuthorizationError(c, err)
+	if body, ok := modelMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"result": map[string]any{
+	if body, ok := invalidAuthorization(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"result": map[string]any{
 		"permitted":     result.Permitted,
 		"model_version": result.ModelVersion,
 		"consistency":   result.Consistency,
 		"relation_path": nonNil(result.RelationPath),
 		"reasons":       nonNil(result.Reasons),
-	}})
+	}}))
 }
 
 type listAccessibleResourcesRequest struct {
@@ -349,6 +375,7 @@ type listAccessibleResourcesRequest struct {
 }
 
 func (d Deps) handleListAccessibleResources(c *echo.Context) error {
+	r := contract.ListAccessibleResources{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -357,7 +384,7 @@ func (d Deps) handleListAccessibleResources(c *echo.Context) error {
 	}
 	var req listAccessibleResourcesRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	listed, err := accesscontrolusecases.ListAccessibleResources(c.Request().Context(), d.usecaseDeps(), accesscontrolusecases.ListAccessibleResourcesInput{
 		TenantID: support.RequestTenantID(c), ResourceType: req.ResourceType, Relation: req.Relation,
@@ -367,15 +394,21 @@ func (d Deps) handleListAccessibleResources(c *echo.Context) error {
 		GrantedScopes:      req.GrantedScopes,
 		RequiredScopes:     req.RequiredScopes,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAuthorizationError(c, err)
+	if body, ok := modelMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"result": map[string]any{
+	if body, ok := invalidAuthorization(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"result": map[string]any{
 		"resource_ids":  nonNil(listed.ResourceIDs),
 		"truncated":     listed.Truncated,
 		"model_version": listed.ModelVersion,
 		"consistency":   listed.Consistency,
-	}})
+	}}))
 }
 
 func nonNil(values []string) []string {
@@ -394,22 +427,35 @@ func (d Deps) requireAuthorizationAdmin(c *echo.Context) error {
 	return nil
 }
 
-func writeAuthorizationError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, accessdomain.ErrModelNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "authorization_model_not_found",
-			"No authorization model has been published for this tenant.")
-	case errors.Is(err, accessdomain.ErrModelVersionConflict):
-		return support.WriteProblem(c, http.StatusConflict, "authorization_model_version_conflict",
-			"Another authorization model version was published first. Reload the latest version and review again.")
-	case errors.Is(err, accessdomain.ErrModelInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "authorization_model_invalid", err.Error())
-	case errors.Is(err, accessdomain.ErrTupleInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "relation_tuple_invalid", err.Error())
-	case errors.Is(err, accessdomain.ErrConsistencyNotSatisfied):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "consistency_not_satisfied",
-			"The store has not caught up with the supplied consistency token.")
-	default:
-		return err
+var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
+
+// modelMissing は、テナントが認可モデルを公開していなければ、その本文を返す。
+func modelMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, accessdomain.ErrModelNotFound) {
+		return contract.Problem("authorization_model_not_found", "No authorization model has been published for this tenant."), true
 	}
+	return contract.Body{}, false
+}
+
+// modelConflict は、ほかの版が先に公開されていれば、その本文を返す。
+func modelConflict(err error) (contract.Body, bool) {
+	if errors.Is(err, accessdomain.ErrModelVersionConflict) {
+		return contract.Problem("authorization_model_version_conflict",
+			"Another authorization model version was published first. Reload the latest version and review again."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidAuthorization は、モデルかタプルが意味の検証に失敗したか、整合性トークンに
+// ストアが追いついていなければ、その本文を返す。
+func invalidAuthorization(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, accessdomain.ErrModelInvalid):
+		return contract.Problem("authorization_model_invalid", err.Error()), true
+	case errors.Is(err, accessdomain.ErrTupleInvalid):
+		return contract.Problem("relation_tuple_invalid", err.Error()), true
+	case errors.Is(err, accessdomain.ErrConsistencyNotSatisfied):
+		return contract.Problem("consistency_not_satisfied", "The store has not caught up with the supplied consistency token."), true
+	}
+	return contract.Body{}, false
 }

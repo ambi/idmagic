@@ -17,12 +17,12 @@ var discoveryCache sync.Map // tenantID -> map[string]any
 
 func (d Deps) handleDiscovery(c *echo.Context) error {
 	if d.Contract == nil {
-		return writeOAuthError(c, oauthusecases.NewOAuthError("server_error", "runtime contract not loaded"))
+		return writeOAuthServerError(c, oauthusecases.NewOAuthError("server_error", "runtime contract not loaded"))
 	}
 	tenantID := support.RequestTenantID(c)
 	doc, err := d.Contract.BuildDiscoveryDocument(support.RequestIssuer(c, d.Issuer))
 	if err != nil {
-		return writeOAuthError(c, err)
+		return writeOAuthServerError(c, err)
 	}
 	// RFC 9396 — テナントで Enabled な authorization_details type を広告する。
 	if d.AuthzDetailTypeRepo != nil {
@@ -34,7 +34,7 @@ func (d Deps) handleDiscovery(c *echo.Context) error {
 					return c.JSON(http.StatusOK, docMap)
 				}
 			}
-			return writeOAuthError(c, err)
+			return writeOAuthServerError(c, err)
 		}
 		supported := make([]string, 0, len(types))
 		for _, t := range types {

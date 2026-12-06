@@ -2,12 +2,12 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"time"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	mfausecases "github.com/ambi/idmagic/backend/authentication/internal/mfa/usecases"
 	mfadomain "github.com/ambi/idmagic/backend/authentication/mfa/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -91,30 +91,44 @@ func (d Deps) handleStartMfaEnrollmentAPI(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.StartBrowserMfaEnrollment{}
 	authn, err := d.requireEnrollmentSession(c)
+	if body, ok := enrollmentRefused(err); ok {
+		return r.Status403(c, body)
+	}
 	if err != nil {
-		return writeBrowserEnrollmentError(c, err)
+		return err
 	}
 	start, err := mfausecases.StartTOTPEnrollment(c.Request().Context(), mfausecases.AccountMfaDeps{
 		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, Emit: d.Emit, Issuer: d.Issuer,
 	}, authn.UserID)
-	if err != nil {
-		return writeBrowserEnrollmentError(c, err)
+	if body, ok := enrollmentRefused(err); ok {
+		return r.Status403(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"secret": start.Secret, "otpauth_uri": start.OTPAuthURI, "account_name": start.AccountName, "issuer": start.Issuer})
+	if body, ok := alreadyEnrolled(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"secret": start.Secret, "otpauth_uri": start.OTPAuthURI, "account_name": start.AccountName, "issuer": start.Issuer}))
 }
 
 func (d Deps) handleConfirmMfaEnrollmentAPI(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.ConfirmBrowserMfaEnrollment{}
 	authn, err := d.requireEnrollmentSession(c)
+	if body, ok := enrollmentRefused(err); ok {
+		return r.Status403(c, body)
+	}
 	if err != nil {
-		return writeBrowserEnrollmentError(c, err)
+		return err
 	}
 	var input mfaEnrollmentConfirmRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	authorization, directAdminLogin, err := d.authorizationOrDirectLogin(c, input.ReturnTo)
 	if err != nil {
@@ -126,7 +140,16 @@ func (d Deps) handleConfirmMfaEnrollmentAPI(c *echo.Context) error {
 		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, TrustedDevices: d.TrustedDeviceRevoker(),
 		Emit: d.Emit, Issuer: d.Issuer,
 	}, mfausecases.ConfirmTOTPEnrollmentInput{Sub: authn.UserID, Secret: input.Secret, Code: input.Code, Now: now}); err != nil {
-		return writeBrowserEnrollmentError(c, err)
+		if body, ok := enrollmentRefused(err); ok {
+			return r.Status403(c, body)
+		}
+		if body, ok := alreadyEnrolled(err); ok {
+			return r.Status409(c, body)
+		}
+		if body, ok := invalidTOTP(err); ok {
+			return r.Status400(c, body)
+		}
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&authdomain.MfaEnrollmentCompleted{At: now, TenantID: tenantports.TenantID(c.Request().Context()), UserID: authn.UserID, SessionID: authn.SessionID, FactorType: "Totp"})
@@ -136,21 +159,33 @@ func (d Deps) handleConfirmMfaEnrollmentAPI(c *echo.Context) error {
 	return d.finishSecondFactor(c, authn.SessionID, authorization, "otp", directAdminLogin, input.ReturnTo, false)
 }
 
-func writeBrowserEnrollmentError(c *echo.Context, err error) error {
+// enrollmentRefused は、登録の期限が過ぎたか、登録を許されていなければ、その本文を返す。
+func enrollmentRefused(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, mfausecases.ErrMfaEnrollmentExpired):
-		return support.WriteProblem(c, http.StatusForbidden, "mfa_enrollment_expired", "The MFA enrollment period has expired. Contact an administrator.")
-	case errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled):
-		// 「既に登録済み」は要求元セッションへの認可判断ではなく現在の状態との衝突なので、
-		// 「登録が許可されていない」とは別の code で返す。管理 API と account API が
-		// 同じ条件に使っている 409 mfa_already_enrolled に揃える。利用者から見て前者は
-		// 何もしなくてよい状況、後者は管理者に問い合わせる状況で、案内が違う。
-		return support.WriteProblem(c, http.StatusConflict, "mfa_already_enrolled", "An authenticator app is already enrolled.")
+		return contract.Problem("mfa_enrollment_expired", "The MFA enrollment period has expired. Contact an administrator."), true
 	case errors.Is(err, mfausecases.ErrMfaEnrollmentNotAllowed):
-		return support.WriteProblem(c, http.StatusForbidden, "mfa_enrollment_not_allowed", "MFA enrollment cannot be started.")
-	case errors.Is(err, mfausecases.ErrInvalidTOTPCode), errors.Is(err, mfausecases.ErrInvalidTOTPSecret):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_totp", "Check the authentication code.")
-	default:
-		return err
+		return contract.Problem("mfa_enrollment_not_allowed", "MFA enrollment cannot be started."), true
 	}
+	return contract.Body{}, false
+}
+
+// alreadyEnrolled は、認証アプリがすでに登録済みであれば、その本文を返す。
+// 「既に登録済み」は要求元セッションへの認可判断ではなく現在の状態との衝突なので、
+// 「登録が許可されていない」とは別の code で返す。管理 API と account API が
+// 同じ条件に使っている 409 mfa_already_enrolled に揃える。利用者から見て前者は
+// 何もしなくてよい状況、後者は管理者に問い合わせる状況で、案内が違う。
+func alreadyEnrolled(err error) (contract.Body, bool) {
+	if errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled) {
+		return contract.Problem("mfa_already_enrolled", "An authenticator app is already enrolled."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidTOTP は、認証コードか秘密鍵が正しくなければ、その本文を返す。
+func invalidTOTP(err error) (contract.Body, bool) {
+	if errors.Is(err, mfausecases.ErrInvalidTOTPCode) || errors.Is(err, mfausecases.ErrInvalidTOTPSecret) {
+		return contract.Problem("invalid_totp", "Check the authentication code."), true
+	}
+	return contract.Body{}, false
 }

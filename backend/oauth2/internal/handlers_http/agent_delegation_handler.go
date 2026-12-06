@@ -12,6 +12,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -76,8 +77,9 @@ func (d Deps) toAccountAgentDelegation(ctx context.Context, tenantID string, gra
 }
 
 func (d Deps) handleListDelegableAgents(c *echo.Context) error {
+	r := contract.ListDelegableAgents{}
 	if _, err := d.requireAccountSub(c); err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	ctx := c.Request().Context()
 	response := []delegableAgentResponse{}
@@ -95,13 +97,14 @@ func (d Deps) handleListDelegableAgents(c *echo.Context) error {
 			}
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"agents": response})
+	return r.Status200(c, contract.JSON(map[string]any{"agents": response}))
 }
 
 func (d Deps) handleListMyAgentDelegations(c *echo.Context) error {
+	r := contract.ListMyAgentDelegations{}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	ctx := c.Request().Context()
 	grants, err := consentusecases.ListGrantedAgentDelegations(ctx, d.ConsentDeps(), sub, time.Now().UTC())
@@ -116,25 +119,26 @@ func (d Deps) handleListMyAgentDelegations(c *echo.Context) error {
 			return err
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"delegations": response, "scope_hints": d.scopeHints(c, "")})
+	return r.Status200(c, contract.JSON(map[string]any{"delegations": response, "scope_hints": d.scopeHints(c, "")}))
 }
 
 func (d Deps) handleGrantMyAgentDelegation(c *echo.Context) error {
 	// トークンで付与できると、account:write を持つ Agent が自分自身に付与できる
 	// (REQ-OAUTH2-057)。ブラウザーの検証はトークンを素通しするので、先に拒否する。
+	r := contract.GrantMyAgentDelegation{}
 	if isTokenAuthorization(c.Request().Header.Get("Authorization")) {
-		return support.WriteProblem(c, http.StatusForbidden, "access_denied", "Delegation can only be granted from a browser session.")
+		return r.Status403(c, contract.Problem("access_denied", "Delegation can only be granted from a browser session."))
 	}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	var req agentDelegationGrantRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The request body is invalid."))
 	}
 	ctx := c.Request().Context()
 	grant, err := consentusecases.GrantAgentDelegation(ctx, consentusecases.AgentDelegationDeps{
@@ -144,9 +148,9 @@ func (d Deps) handleGrantMyAgentDelegation(c *echo.Context) error {
 	}, time.Now().UTC())
 	switch {
 	case errors.Is(err, consentusecases.ErrInvalidDelegationGrant):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The scopes or the expiry are invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The scopes or the expiry are invalid."))
 	case errors.Is(err, consentusecases.ErrDelegationAgentNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "agent_not_found", "The agent does not exist or is not active.")
+		return r.Status404(c, contract.Problem("agent_not_found", "The agent does not exist or is not active."))
 	case err != nil:
 		return err
 	}
@@ -154,7 +158,7 @@ func (d Deps) handleGrantMyAgentDelegation(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, response)
+	return r.Status201(c, contract.JSON(response))
 }
 
 func isTokenAuthorization(authorization string) bool {
@@ -166,16 +170,20 @@ func (d Deps) handleRevokeMyAgentDelegation(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.RevokeMyAgentDelegation{}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	// 対象は自分の sub に固定する。URL の agent_id 以外は信用しない。
-	if err := consentusecases.RevokeAgentDelegation(c.Request().Context(), d.ConsentDeps(), sub, c.Param("agent_id"), time.Now().UTC()); err != nil {
-		return writeConsentError(c, err)
+	err = consentusecases.RevokeAgentDelegation(c.Request().Context(), d.ConsentDeps(), sub, c.Param("agent_id"), time.Now().UTC())
+	if body, ok := consentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func (d Deps) handleListAdminAgentDelegations(c *echo.Context) error {

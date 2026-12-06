@@ -25,7 +25,7 @@ func (d Deps) handleProtectedResourceMetadata(c *echo.Context) error {
 			c.Request().Context(), d.McpResourceServerRepo, tenantID, resource, issuer,
 		)
 		if err != nil {
-			return writeOAuthError(c, err)
+			return writeOAuthRequestError(c, err)
 		}
 	}
 	if d.Emit != nil {

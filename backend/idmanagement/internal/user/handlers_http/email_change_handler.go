@@ -8,6 +8,7 @@ import (
 	"time"
 
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -36,55 +37,84 @@ func HandleRequestEmailChange(d Deps, c *echo.Context) error {
 		return err
 	}
 	// primary email の変更は高 sensitivity 操作。step-up 再認証を要求する。
+	r := contract.RequestEmailChange{}
 	sub, err := requireStepUpSub(d, c)
 	if err != nil {
-		return writeAccountError(d, c, err)
+		return d.AccountIdentity.RefuseStepUpSub(c, err, r)
 	}
 	var input emailChangeRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	err = userusecases.RequestEmailChange(c.Request().Context(), userusecases.RequestEmailChangeDeps{
 		UserRepo: d.UserRepo, TokenStore: d.EmailChangeTokenStore,
 		Notifier: d.Notifier, Emit: d.Emit, Issuer: support.RequestIssuer(c, d.Issuer),
 	}, userusecases.RequestEmailChangeInput{Sub: sub, NewEmail: input.NewEmail, Now: time.Now().UTC()})
-	if err != nil {
-		return writeEmailChangeError(d, c, err)
+	if body, ok := selfMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if body, ok := emailTaken(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidEmailChange(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleConfirmEmailChange(d Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.ConfirmEmailChange{}
 	var input emailChangeVerifyRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	if strings.TrimSpace(input.Token) == "" {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "A token is required.")
+		return r.Status400(c, contract.Problem("invalid_request", "A token is required."))
 	}
-	if _, err := userusecases.ConfirmEmailChange(c.Request().Context(), userusecases.ConfirmEmailChangeDeps{
+	_, err := userusecases.ConfirmEmailChange(c.Request().Context(), userusecases.ConfirmEmailChangeDeps{
 		UserRepo: d.UserRepo, TokenStore: d.EmailChangeTokenStore, Emit: d.Emit,
-	}, userusecases.ConfirmEmailChangeInput{Token: input.Token, Now: time.Now().UTC()}); err != nil {
-		return writeEmailChangeError(d, c, err)
+	}, userusecases.ConfirmEmailChangeInput{Token: input.Token, Now: time.Now().UTC()})
+	if body, ok := emailTaken(err); ok {
+		return r.Status409(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]string{"status": "ok"})
+	if body, ok := emailChangeTokenInvalid(err); ok {
+		return r.Status410(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]string{"status": "ok"}))
 }
 
-func writeEmailChangeError(d Deps, c *echo.Context, err error) error {
+// invalidEmailChange は、新しいアドレスの形式が誤っているか、今のアドレスと同じなら、その本文を返す。
+func invalidEmailChange(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, userusecases.ErrInvalidEmail):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "invalid_email", "The email address format is invalid.")
+		return contract.Problem("invalid_email", "The email address format is invalid."), true
 	case errors.Is(err, userusecases.ErrEmailUnchanged):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "email_unchanged", "The email address is unchanged.")
-	case errors.Is(err, userusecases.ErrEmailTaken):
-		return support.WriteProblem(c, http.StatusConflict, "email_taken", "This email address is already in use.")
-	case errors.Is(err, userusecases.ErrInvalidEmailChangeToken):
-		return support.WriteProblem(c, http.StatusGone, "invalid_email_change_token", "The confirmation link is invalid or expired.")
-	default:
-		return writeAccountError(d, c, err)
+		return contract.Problem("email_unchanged", "The email address is unchanged."), true
 	}
+	return contract.Body{}, false
+}
+
+// emailTaken は、新しいアドレスをほかの利用者が使っていれば、その本文を返す。
+func emailTaken(err error) (contract.Body, bool) {
+	if errors.Is(err, userusecases.ErrEmailTaken) {
+		return contract.Problem("email_taken", "This email address is already in use."), true
+	}
+	return contract.Body{}, false
+}
+
+// emailChangeTokenInvalid は、確認のリンクが無効か期限切れなら、その本文を返す。
+func emailChangeTokenInvalid(err error) (contract.Body, bool) {
+	if errors.Is(err, userusecases.ErrInvalidEmailChangeToken) {
+		return contract.Problem("invalid_email_change_token", "The confirmation link is invalid or expired."), true
+	}
+	return contract.Body{}, false
 }

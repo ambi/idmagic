@@ -1,25 +1,15 @@
 package handlers_http
 
 import (
-	"errors"
-	"net/http"
 	"time"
 
 	provisioningdomain "github.com/ambi/idmagic/backend/provisioning/internal/domain"
-	provisioningports "github.com/ambi/idmagic/backend/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/backend/provisioning/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
 )
-
-func isNotFound(err error) bool {
-	return errors.Is(err, provisioningusecases.ErrConnectionNotFound) || errors.Is(err, provisioningusecases.ErrTaskNotFound)
-}
-
-func isConflict(err error) bool {
-	return errors.Is(err, provisioningports.ErrConnectionAlreadyExists) || errors.Is(err, provisioningusecases.ErrTaskNotRetryable) || errors.Is(err, provisioningusecases.ErrSubjectNotInScope) || errors.Is(err, provisioningusecases.ErrConnectionQuarantined)
-}
 
 type credentialRequest struct {
 	AuthMethod         provisioningdomain.ProvisioningAuthMethod `json:"auth_method"`
@@ -44,6 +34,7 @@ type registerConnectionRequest struct {
 }
 
 func (d Deps) handleRegisterConnection(c *echo.Context) error {
+	r := contract.RegisterProvisioningConnection{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -52,30 +43,40 @@ func (d Deps) handleRegisterConnection(c *echo.Context) error {
 	}
 	var req registerConnectionRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	conn, err := provisioningusecases.RegisterConnection(c.Request().Context(), d.adminDeps(), provisioningusecases.RegisterConnectionInput{
 		TenantID: support.RequestTenantID(c), ApplicationID: c.Param("id"),
 		BaseURL: req.BaseURL, Credential: req.Credential.toDomain(), Now: time.Now().UTC(),
 	})
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := invalidProvisioningRequest(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toConnectionResponse(conn))
+	if body, ok := provisioningConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toConnectionResponse(conn)))
 }
 
 func (d Deps) handleGetConnection(c *echo.Context) error {
+	r := contract.GetProvisioningConnection{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	conn, err := provisioningusecases.GetConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"))
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return d.writeError(c, err)
+		return err
 	}
 	if conn == nil {
-		return support.WriteProblem(c, http.StatusNotFound, "provisioning_not_found", "The connection was not found.")
+		return r.Status404(c, contract.Problem("provisioning_not_found", "The connection was not found."))
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
+	return r.Status200(c, contract.JSON(toConnectionResponse(conn)))
 }
 
 type updateConnectionRequest struct {
@@ -95,6 +96,7 @@ type updateConnectionRequest struct {
 }
 
 func (d Deps) handleUpdateConnection(c *echo.Context) error {
+	r := contract.UpdateProvisioningConnection{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -103,7 +105,7 @@ func (d Deps) handleUpdateConnection(c *echo.Context) error {
 	}
 	var req updateConnectionRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	in := provisioningusecases.UpdateConnectionInput{
 		TenantID: support.RequestTenantID(c), ApplicationID: c.Param("id"),
@@ -118,26 +120,38 @@ func (d Deps) handleUpdateConnection(c *echo.Context) error {
 		in.Credential = &cred
 	}
 	conn, err := provisioningusecases.UpdateConnection(c.Request().Context(), d.adminDeps(), in)
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := invalidProvisioningRequest(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toConnectionResponse(conn)))
 }
 
 func (d Deps) handleDeleteConnection(c *echo.Context) error {
+	r := contract.DeleteProvisioningConnection{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := provisioningusecases.DeleteConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC()); err != nil {
-		return d.writeError(c, err)
+	err := provisioningusecases.DeleteConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func (d Deps) handleTestConnection(c *echo.Context) error {
+	r := contract.TestProvisioningConnection{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -145,10 +159,13 @@ func (d Deps) handleTestConnection(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	result, err := provisioningusecases.TestConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTestConnectionResponse(result))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toTestConnectionResponse(result)))
 }
 
 type onDemandRequest struct {
@@ -157,6 +174,7 @@ type onDemandRequest struct {
 }
 
 func (d Deps) handleProvisionOnDemand(c *echo.Context) error {
+	r := contract.ProvisionOnDemand{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -165,16 +183,26 @@ func (d Deps) handleProvisionOnDemand(c *echo.Context) error {
 	}
 	var req onDemandRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	task, err := provisioningusecases.ProvisionOnDemand(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), req.SubjectType, req.SubjectID, time.Now().UTC())
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := invalidProvisioningRequest(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toTaskResponse(task))
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := provisioningConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toTaskResponse(task)))
 }
 
 func (d Deps) handleStartFullResync(c *echo.Context) error {
+	r := contract.StartFullResync{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -182,13 +210,20 @@ func (d Deps) handleStartFullResync(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	enqueued, err := provisioningusecases.StartFullResync(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]int{"enqueued_count": enqueued})
+	if body, ok := provisioningConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]int{"enqueued_count": enqueued}))
 }
 
 func (d Deps) handleResumeConnection(c *echo.Context) error {
+	r := contract.ResumeProvisioningConnection{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -196,10 +231,16 @@ func (d Deps) handleResumeConnection(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	conn, err := provisioningusecases.ResumeConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := invalidProvisioningRequest(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toConnectionResponse(conn))
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toConnectionResponse(conn)))
 }
 
 const (
@@ -220,6 +261,7 @@ func provisioningTasksQueryHash(c *echo.Context) string {
 }
 
 func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
+	r := contract.ListProvisioningTasks{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -227,7 +269,7 @@ func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
 	if raw := c.QueryParam("status"); raw != "" {
 		s := provisioningdomain.ProvisioningTaskStatus(raw)
 		if !s.Valid() {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "status is invalid")
+			return r.Status400(c, contract.Problem("invalid_request", "status is invalid"))
 		}
 		status = &s
 	}
@@ -235,20 +277,20 @@ func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
 	if raw := c.QueryParam("source_type"); raw != "" {
 		s := provisioningdomain.ProvisioningSourceType(raw)
 		if !s.Valid() {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "source_type is invalid")
+			return r.Status400(c, contract.Problem("invalid_request", "source_type is invalid"))
 		}
 		sourceType = &s
 	}
 	tenantID := support.RequestTenantID(c)
 	page, err := support.ParsePageRequest(c, d.PaginationCodec, tenantID, provisioningTasksQueryHash(c), listProvisioningTasksDefaultLimit, listProvisioningTasksMaxLimit)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 	afterCreatedAt := time.Time{}
 	if page.AfterPrimary != "" {
 		afterCreatedAt, err = time.Parse(time.RFC3339Nano, page.AfterPrimary)
 		if err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "cursor is invalid, expired, or does not match this tenant/query.")
+			return r.Status400(c, contract.Problem("invalid_request", "cursor is invalid, expired, or does not match this tenant/query."))
 		}
 	}
 	var tasks []*provisioningdomain.ProvisioningTask
@@ -258,7 +300,7 @@ func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
 		tasks, err = provisioningusecases.ListTasks(c.Request().Context(), d.adminDeps(), tenantID, c.Param("id"), status, sourceType, afterCreatedAt, page.AfterID, page.Limit+1)
 	}
 	if err != nil {
-		return d.writeError(c, err)
+		return err
 	}
 	tasks, hasPrevious, hasNext := support.TrimPage(tasks, page)
 	if len(tasks) > 0 {
@@ -270,21 +312,26 @@ func (d Deps) handleListProvisioningTasks(c *echo.Context) error {
 			return err
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tasks": toTaskResponses(tasks)})
+	return r.Status200(c, contract.JSON(map[string]any{"tasks": toTaskResponses(tasks)}))
 }
 
 func (d Deps) handleGetTask(c *echo.Context) error {
+	r := contract.GetProvisioningTask{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	task, err := provisioningusecases.GetTask(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), c.Param("task_id"))
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTaskResponse(task))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toTaskResponse(task)))
 }
 
 func (d Deps) handleRetryTask(c *echo.Context) error {
+	r := contract.RetryProvisioningTask{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -292,19 +339,26 @@ func (d Deps) handleRetryTask(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	task, err := provisioningusecases.RetryTask(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), c.Param("task_id"))
-	if err != nil {
-		return d.writeError(c, err)
+	if body, ok := provisioningMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTaskResponse(task))
+	if body, ok := provisioningConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toTaskResponse(task)))
 }
 
 func (d Deps) handleListTenantConnections(c *echo.Context) error {
+	r := contract.ListTenantProvisioningConnections{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	connections, err := provisioningusecases.ListTenantConnections(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c))
 	if err != nil {
-		return d.writeError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"connections": toConnectionResponses(connections)})
+	return r.Status200(c, contract.JSON(map[string]any{"connections": toConnectionResponses(connections)}))
 }

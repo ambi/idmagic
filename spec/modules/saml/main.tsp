@@ -137,6 +137,7 @@ model SamlSingleSignOn3Error404 {
 @route("/saml/idp/{profile_id}/sso")
 @post
 op SamlSingleSignOn3(
+  @header contentType: "application/x-www-form-urlencoded",
   @path profile_id: string,
   @body body: SamlSingleSignOn3HttpRequest
 ): SamlSingleSignOn3Success_200 | SamlSingleSignOn3Success_303 | SamlSingleSignOn3Error400 | SamlSingleSignOn3Error403 | SamlSingleSignOn3Error404;
@@ -188,6 +189,7 @@ model SamlSingleSignOn4Error404 {
 @route("/saml/sso")
 @post
 op SamlSingleSignOn4(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: SamlSingleSignOn4HttpRequest
 ): SamlSingleSignOn4Success_200 | SamlSingleSignOn4Success_303 | SamlSingleSignOn4Error400 | SamlSingleSignOn4Error403 | SamlSingleSignOn4Error404;
 
@@ -264,6 +266,7 @@ model SamlSingleLogout2Error404 {
 @route("/saml/slo")
 @post
 op SamlSingleLogout2(
+  @header contentType: "application/x-www-form-urlencoded",
   @body body: SamlSingleLogout2HttpRequest
 ): SamlSingleLogout2Success_200 | SamlSingleLogout2Success_303 | SamlSingleLogout2Error400 | SamlSingleLogout2Error404;
 
@@ -338,6 +341,7 @@ model SamlSingleLogout4Error404 {
 @route("/saml/idp/{profile_id}/slo")
 @post
 op SamlSingleLogout4(
+  @header contentType: "application/x-www-form-urlencoded",
   @path profile_id: string,
   @body body: SamlSingleLogout4HttpRequest
 ): SamlSingleLogout4Success_200 | SamlSingleLogout4Success_303 | SamlSingleLogout4Error400 | SamlSingleLogout4Error404;

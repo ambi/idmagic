@@ -4,12 +4,11 @@
 package handlers_http
 
 import (
-	"net/http"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	recoveryusecases "github.com/ambi/idmagic/backend/authentication/internal/recovery/usecases"
-	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 
 	"github.com/labstack/echo/v5"
 )
@@ -26,39 +25,42 @@ func recoveryCodesDeps(d httpdeps.Deps) recoveryusecases.RecoveryCodesDeps {
 }
 
 func HandleGenerateRecoveryCodes(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.GenerateRecoveryCodes{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	if d.RecoveryCodeRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "recovery_unavailable", "Recovery codes are unavailable.")
+		return r.Status503(c, problemRecoveryUnavailable)
 	}
 	result, err := recoveryusecases.GenerateRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, time.Now().UTC())
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, recoveryCodesGenerateResponse{
+	return r.Status200(c, contract.JSON(recoveryCodesGenerateResponse{
 		Codes: result.Codes, GeneratedAt: result.GeneratedAt,
-	})
+	}))
 }
 
 func HandleRevokeRecoveryCodes(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.RevokeRecoveryCodes{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	if d.RecoveryCodeRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "recovery_unavailable", "Recovery codes are unavailable.")
+		return r.Status503(c, problemRecoveryUnavailable)
 	}
 	if err := recoveryusecases.RevokeRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, time.Now().UTC()); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
+
+var problemRecoveryUnavailable = contract.Problem("recovery_unavailable", "Recovery codes are unavailable.")

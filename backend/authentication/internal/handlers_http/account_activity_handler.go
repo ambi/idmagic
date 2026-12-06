@@ -10,6 +10,7 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -46,7 +47,7 @@ func parseLimitParam(c *echo.Context, fallback int) int {
 func handleListSignInActivity(d Deps, c *echo.Context) error {
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, contract.ListMySignInActivity{})
 	}
 	limit := parseLimitParam(c, authusecases.SignInActivityDefaultLimit)
 	items, err := authusecases.ListSignInActivity(

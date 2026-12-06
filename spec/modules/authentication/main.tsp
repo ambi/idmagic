@@ -51,6 +51,24 @@ model WebAuthnCredentialMissing {
   @body body: IdMagic.Contract.WebAuthnNotFoundError;
 }
 
+model MfaAlreadyEnrolledConflict {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.MfaAlreadyEnrolledError;
+}
+
+model SessionMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.SessionNotFoundError;
+}
+
+model WebAuthnUnavailable {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WebAuthnUnavailableError;
+}
+
 model TrustedDeviceMissing {
   @statusCode statusCode: 404;
   @header contentType: "application/problem+json";
@@ -174,16 +192,6 @@ model StartStepUpWebAuthnChallengeSuccess_200 {
   @body body: IdMagic.Contract.WebAuthnAssertionOptions;
 }
 
-union StartStepUpWebAuthnChallengeError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model StartStepUpWebAuthnChallengeError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: StartStepUpWebAuthnChallengeError400Body;
-}
-
 union StartStepUpWebAuthnChallengeError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -212,7 +220,7 @@ model StartStepUpWebAuthnChallengeError503 {
 @post
 op StartStepUpWebAuthnChallenge(
 
-): StartStepUpWebAuthnChallengeSuccess_200 | StartStepUpWebAuthnChallengeError400 | StartStepUpWebAuthnChallengeError403 | StartStepUpWebAuthnChallengeError503;
+): StartStepUpWebAuthnChallengeSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartStepUpWebAuthnChallengeError403 | StartStepUpWebAuthnChallengeError503;
 
 model SubmitBrowserLoginHttpRequest {
   username: string;
@@ -285,16 +293,6 @@ model StartBrowserMfaEnrollmentSuccess_200 {
   @body body: IdMagic.Contract.TOTPEnrollmentStart;
 }
 
-union StartBrowserMfaEnrollmentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model StartBrowserMfaEnrollmentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: StartBrowserMfaEnrollmentError400Body;
-}
-
 union StartBrowserMfaEnrollmentError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -326,7 +324,7 @@ model StartBrowserMfaEnrollmentError409 {
 @post
 op StartBrowserMfaEnrollment(
 
-): StartBrowserMfaEnrollmentSuccess_200 | StartBrowserMfaEnrollmentError400 | StartBrowserMfaEnrollmentError403 | StartBrowserMfaEnrollmentError409;
+): StartBrowserMfaEnrollmentSuccess_200 | StartBrowserMfaEnrollmentError403 | StartBrowserMfaEnrollmentError409;
 
 model ConfirmBrowserMfaEnrollmentSuccess_200 {
   @statusCode statusCode: 200;
@@ -547,6 +545,7 @@ union UpdateMyNotificationPreferencesError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model UpdateMyNotificationPreferencesError403 {
@@ -568,16 +567,6 @@ model StartTotpEnrollmentSuccess_200 {
   @body body: IdMagic.Contract.TOTPEnrollmentStart;
 }
 
-union StartTotpEnrollmentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model StartTotpEnrollmentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: StartTotpEnrollmentError400Body;
-}
-
 union StartTotpEnrollmentError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -596,7 +585,7 @@ model StartTotpEnrollmentError403 {
 @post
 op StartTotpEnrollment(
 
-): StartTotpEnrollmentSuccess_200 | StartTotpEnrollmentError400 | StartTotpEnrollmentError403;
+): StartTotpEnrollmentSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartTotpEnrollmentError403 | MfaAlreadyEnrolledConflict;
 
 union ConfirmTotpEnrollmentError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -613,6 +602,7 @@ union ConfirmTotpEnrollmentError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model ConfirmTotpEnrollmentError403 {
@@ -631,7 +621,7 @@ model ConfirmTotpEnrollmentSuccess_204 {
 @post
 op ConfirmTotpEnrollment(
   @body body: IdMagic.Contract.TOTPEnrollmentConfirmRequest
-): ConfirmTotpEnrollmentSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ConfirmTotpEnrollmentError400 | ConfirmTotpEnrollmentError403;
+): ConfirmTotpEnrollmentSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ConfirmTotpEnrollmentError400 | ConfirmTotpEnrollmentError403 | MfaAlreadyEnrolledConflict;
 
 union RemoveTotpFactorError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -648,6 +638,7 @@ union RemoveTotpFactorError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RemoveTotpFactorError403 {
@@ -673,16 +664,6 @@ model StartWebAuthnRegistrationSuccess_200 {
   @body body: IdMagic.Contract.WebAuthnRegistrationOptions;
 }
 
-union StartWebAuthnRegistrationError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model StartWebAuthnRegistrationError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: StartWebAuthnRegistrationError400Body;
-}
-
 union StartWebAuthnRegistrationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -701,7 +682,7 @@ model StartWebAuthnRegistrationError403 {
 @post
 op StartWebAuthnRegistration(
 
-): StartWebAuthnRegistrationSuccess_200 | StartWebAuthnRegistrationError400 | StartWebAuthnRegistrationError403;
+): StartWebAuthnRegistrationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union FinishWebAuthnRegistrationError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -737,7 +718,7 @@ model FinishWebAuthnRegistrationSuccess_204 {
 @post
 op FinishWebAuthnRegistration(
   @body body: IdMagic.Contract.WebAuthnRegistrationRequest
-): FinishWebAuthnRegistrationSuccess_204 | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403;
+): FinishWebAuthnRegistrationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union RemoveWebAuthnCredentialError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -753,6 +734,7 @@ union RemoveWebAuthnCredentialError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RemoveWebAuthnCredentialError403 {
@@ -928,20 +910,11 @@ model GenerateRecoveryCodesSuccess_200 {
   @body body: IdMagic.Contract.RecoveryCodesResponse;
 }
 
-union GenerateRecoveryCodesError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GenerateRecoveryCodesError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GenerateRecoveryCodesError400Body;
-}
-
 union GenerateRecoveryCodesError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model GenerateRecoveryCodesError403 {
@@ -966,22 +939,13 @@ model GenerateRecoveryCodesError503 {
 @post
 op GenerateRecoveryCodes(
 
-): GenerateRecoveryCodesSuccess_200 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | GenerateRecoveryCodesError400 | GenerateRecoveryCodesError403 | GenerateRecoveryCodesError503;
-
-union RevokeRecoveryCodesError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeRecoveryCodesError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeRecoveryCodesError400Body;
-}
+): GenerateRecoveryCodesSuccess_200 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | GenerateRecoveryCodesError403 | GenerateRecoveryCodesError503;
 
 union RevokeRecoveryCodesError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RevokeRecoveryCodesError403 {
@@ -1010,7 +974,7 @@ model RevokeRecoveryCodesError503 {
 @post
 op RevokeRecoveryCodes(
 
-): RevokeRecoveryCodesSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeRecoveryCodesError400 | RevokeRecoveryCodesError403 | RevokeRecoveryCodesError503;
+): RevokeRecoveryCodesSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeRecoveryCodesError403 | RevokeRecoveryCodesError503;
 
 model ListMySignInActivitySuccess_200 {
   @statusCode statusCode: 200;
@@ -1027,23 +991,13 @@ model ListMySignInActivityError403 {
   @body body: ListMySignInActivityError403Body;
 }
 
-union ListMySignInActivityError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ListMySignInActivityError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ListMySignInActivityError400Body;
-}
-
 @doc("認証済みのユーザーが、自身の最近のサインインの履歴を読む（セルフサービス）。対象は `subject.id` に固定される。既存の監査イベントのストアから、UserAuthenticated のイベントを新しい順に最大 `limit` 件返す。`limit` のデフォルトは 10、上限は 50 である。")
 @TypeSpec.OpenAPI.operationId("ListMySignInActivity")
 @route("/api/account/v1/signin-activity")
 @get
 op ListMySignInActivity(
   @query limit?: int64
-): ListMySignInActivitySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListMySignInActivityError403 | ListMySignInActivityError400;
+): ListMySignInActivitySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListMySignInActivityError403;
 
 model ListUserSignInActivitySuccess_200 {
   @statusCode statusCode: 200;
@@ -1135,16 +1089,6 @@ model RevokeMySessionSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union RevokeMySessionError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeMySessionError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeMySessionError400Body;
-}
-
 union RevokeMySessionError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
@@ -1163,7 +1107,7 @@ model RevokeMySessionError403 {
 @post
 op RevokeMySession(
   @path id: string
-): RevokeMySessionSuccess_204 | RevokeMySessionError400 | RevokeMySessionError403;
+): RevokeMySessionSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeMySessionError403 | SessionMissing;
 
 model RevokeMyOtherSessionsSuccess_204 {
   @statusCode statusCode: 204;
@@ -1173,6 +1117,7 @@ union RevokeMyOtherSessionsError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RevokeMyOtherSessionsError403 {
@@ -1216,20 +1161,11 @@ model RevokeMyTrustedDeviceSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union RevokeMyTrustedDeviceError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeMyTrustedDeviceError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeMyTrustedDeviceError400Body;
-}
-
 union RevokeMyTrustedDeviceError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RevokeMyTrustedDeviceError403 {
@@ -1244,7 +1180,7 @@ model RevokeMyTrustedDeviceError403 {
 @post
 op RevokeMyTrustedDevice(
   @path id: string
-): RevokeMyTrustedDeviceSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeMyTrustedDeviceError400 | RevokeMyTrustedDeviceError403 | TrustedDeviceMissing;
+): RevokeMyTrustedDeviceSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RevokeMyTrustedDeviceError403 | TrustedDeviceMissing;
 
 model RevokeMyTrustedDevicesSuccess_204 {
   @statusCode statusCode: 204;
@@ -1254,6 +1190,7 @@ union RevokeMyTrustedDevicesError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model RevokeMyTrustedDevicesError403 {
@@ -1299,16 +1236,6 @@ model RevokeSessionSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union RevokeSessionError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RevokeSessionError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RevokeSessionError400Body;
-}
-
 union RevokeSessionError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -1329,7 +1256,7 @@ model RevokeSessionError403 {
 @post
 op RevokeSession(
   @path user_id: string,
-  @path id: string,): RevokeSessionSuccess_204 | RevokeSessionError400 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeSessionError403;
+  @path id: string,): RevokeSessionSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeSessionError403 | SessionMissing;
 
 model RevokeUserSessionsSuccess_204 {
   @statusCode statusCode: 204;
@@ -1379,7 +1306,7 @@ model StartStepUpAuthenticationError403 {
 @post
 op StartStepUpAuthentication(
 
-): StartStepUpAuthenticationSuccess_200 | StartStepUpAuthenticationError403;
+): StartStepUpAuthenticationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartStepUpAuthenticationError403;
 
 union CompleteStepUpAuthenticationError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -1414,7 +1341,7 @@ model CompleteStepUpAuthenticationSuccess_204 {
 @post
 op CompleteStepUpAuthentication(
   @body body: IdMagic.Contract.StepUpCompleteRequest
-): CompleteStepUpAuthenticationSuccess_204 | CompleteStepUpAuthenticationError400 | CompleteStepUpAuthenticationError403;
+): CompleteStepUpAuthenticationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteStepUpAuthenticationError400 | CompleteStepUpAuthenticationError403 | WebAuthnUnavailable;
 
 union IssueMfaEnrollmentBypassError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -1841,6 +1768,7 @@ union LinkExternalIdentityError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model LinkExternalIdentityError403 {
@@ -1864,21 +1792,12 @@ model UnlinkExternalIdentitySuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union UnlinkExternalIdentityError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model UnlinkExternalIdentityError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: UnlinkExternalIdentityError400Body;
-}
-
 union UnlinkExternalIdentityError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.UnlinkDeniedError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model UnlinkExternalIdentityError403 {
@@ -1893,7 +1812,7 @@ model UnlinkExternalIdentityError403 {
 @delete
 op UnlinkExternalIdentity(
   @path provider_id: string
-): UnlinkExternalIdentitySuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UnlinkExternalIdentityError400 | UnlinkExternalIdentityError403;
+): UnlinkExternalIdentitySuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UnlinkExternalIdentityError403;
 
 model ListIdentityProviderConnectionsHttpResponse {
   connections: IdMagic.Contract.IdentityProviderConnection[];

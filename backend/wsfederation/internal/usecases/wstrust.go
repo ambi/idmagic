@@ -2,7 +2,6 @@ package usecases
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"time"
 
@@ -48,9 +47,21 @@ type TokenDecision struct {
 	// Issuer は Assertion の発行者。空ならテナントの発行者を使う。
 	Issuer       string
 	TokenType    wsfeddomain.WsFedTokenType
-	RejectReason string // 非空なら発行拒否 (WsTrustTokenRejected を発行し RejectStatus を返す)。
-	RejectStatus int
+	RejectReason string // 非空なら発行拒否 (WsTrustTokenRejected を発行し RejectKind に応じて拒否する)。
+	RejectKind   TokenRejectKind
 }
+
+// TokenRejectKind はトークン発行を拒否した理由の種別。
+type TokenRejectKind int
+
+const (
+	// TokenRejectForbidden は割り当てのゲートで拒否されたことを表す。
+	TokenRejectForbidden TokenRejectKind = iota + 1
+	// TokenRejectUnsupported は要求したトークンの種類を扱えないことを表す。
+	TokenRejectUnsupported
+	// TokenRejectIssuanceFailed は RP の設定のためにトークンを発行できないことを表す。
+	TokenRejectIssuanceFailed
+)
 
 // IssueToken は claim を発行し、要求 token type を検証して有効 token type を確定する。
 // 挙動は旧 HTTP ハンドラ handleWsTrustUsernameMixed の claim / token type 決定部と一致する。
@@ -63,19 +74,19 @@ func (s WsTrustService) IssueToken(ctx context.Context, tenantID string, attrSch
 		return TokenDecision{}, err
 	}
 	if reason != "" {
-		return TokenDecision{RejectReason: reason, RejectStatus: http.StatusForbidden}, nil
+		return TokenDecision{RejectReason: reason, RejectKind: TokenRejectForbidden}, nil
 	}
 	issued, reject, err := issueForRelyingParty(ctx, tenantID, attrSchemaRepo, req.RP, req.User)
 	if err != nil {
 		return TokenDecision{}, err
 	}
 	if reject != "" {
-		return TokenDecision{RejectReason: reject, RejectStatus: http.StatusInternalServerError}, nil
+		return TokenDecision{RejectReason: reject, RejectKind: TokenRejectIssuanceFailed}, nil
 	}
 	tokenType := req.RP.EffectiveTokenType()
 	if strings.TrimSpace(req.RequestedTokenType) != "" {
 		if req.RequestedTokenType != string(wsfeddomain.TokenTypeSAML11) && req.RequestedTokenType != string(wsfeddomain.TokenTypeSAML20) {
-			return TokenDecision{RejectReason: "unsupported token type", RejectStatus: 400}, nil
+			return TokenDecision{RejectReason: "unsupported token type", RejectKind: TokenRejectUnsupported}, nil
 		}
 		tokenType = wsfeddomain.WsFedTokenType(req.RequestedTokenType)
 	}

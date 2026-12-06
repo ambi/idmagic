@@ -8,13 +8,14 @@ package handlers_http
 import (
 	"encoding/json"
 	"errors"
-	"net/http"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/backend/authentication/internal/mfa/usecases"
+	recoveryusecases "github.com/ambi/idmagic/backend/authentication/internal/recovery/usecases"
 	webauthnhttp "github.com/ambi/idmagic/backend/authentication/internal/webauthn/handlers_http"
 	webauthnusecases "github.com/ambi/idmagic/backend/authentication/internal/webauthn/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -46,55 +47,61 @@ func stepUpDeps(d httpdeps.Deps, c *echo.Context) mfausecases.StepUpDeps {
 // HandleStepUpWebAuthnChallenge は step-up 再認証用の WebAuthn assertion challenge を発行する。
 // challenge は現在の認証済み session id をキーに保存し、complete で method=webauthn として検証する。
 func HandleStepUpWebAuthnChallenge(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.StartStepUpWebAuthnChallenge{}
 	if webauthnhttp.ResolveRPForRequest(c, d.Deps, d.WebAuthnRP) == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "webauthn_unavailable", "Passkey authentication is unavailable.")
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
 	}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	authn, err := httpdeps.RequireAuthenticatedAuthn(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	assertion, err := webauthnusecases.BeginWebAuthnAssertion(c.Request().Context(), webauthnhttp.WebAuthnAccountDeps(d, c), authn.SessionID, authn.UserID)
-	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	switch {
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, assertion)
+	return r.Status200(c, contract.JSON(assertion))
 }
 
 func HandleStartStepUp(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.StartStepUpAuthentication{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	authn, err := httpdeps.RequireAuthenticatedAuthn(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	methods, err := mfausecases.StepUpStart(c.Request().Context(), stepUpDeps(d, c), authn.UserID, authn.SessionID)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
 	out := make([]string, len(methods))
 	for i, m := range methods {
 		out[i] = string(m)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, StepUpStartResponse{Methods: out})
+	return r.Status200(c, contract.JSON(StepUpStartResponse{Methods: out}))
 }
 
 func HandleCompleteStepUp(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.CompleteStepUpAuthentication{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	authn, err := httpdeps.RequireAuthenticatedAuthn(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	var input stepUpCompleteRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	if err := mfausecases.CompleteStepUp(c.Request().Context(), stepUpDeps(d, c), mfausecases.CompleteStepUpInput{
+	err = mfausecases.CompleteStepUp(c.Request().Context(), stepUpDeps(d, c), mfausecases.CompleteStepUpInput{
 		Sub:       authn.UserID,
 		SessionID: authn.SessionID,
 		Method:    mfausecases.StepUpMethod(input.Method),
@@ -102,20 +109,22 @@ func HandleCompleteStepUp(d httpdeps.Deps, c *echo.Context) error {
 		Code:      input.Code,
 		Assertion: []byte(input.Assertion),
 		Now:       time.Now().UTC(),
-	}); err != nil {
-		return writeStepUpError(c, err)
-	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
-}
-
-func writeStepUpError(c *echo.Context, err error) error {
+	})
 	switch {
 	case errors.Is(err, mfausecases.ErrStepUpFailed):
-		return support.WriteProblem(c, http.StatusForbidden, "step_up_failed", "Reauthentication failed. Check the input.")
+		return r.Status403(c, contract.Problem("step_up_failed", "Reauthentication failed. Check the input."))
 	case errors.Is(err, mfausecases.ErrStepUpUnsupportedMethod):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "This reauthentication method is unavailable.")
-	default:
-		return httpdeps.WriteAccountError(c, err)
+		return r.Status400(c, contract.Problem("invalid_request", "This reauthentication method is unavailable."))
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnChallengeMissing):
+		return r.Status400(c, httpdeps.ProblemWebAuthnChallengeExpired)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnVerification):
+		return r.Status400(c, httpdeps.ProblemInvalidWebAuthn)
+	case errors.Is(err, recoveryusecases.ErrRecoveryCodeInvalid):
+		return r.Status400(c, httpdeps.ProblemInvalidRecoveryCode)
+	case err != nil:
+		return err
 	}
+	return r.Status204(c, contract.NoContent())
 }

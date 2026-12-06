@@ -35,6 +35,8 @@ func WriteRateLimited(c *echo.Context, retryAfterSeconds int) error {
 }
 
 // WriteServerError はサーバー内部エラー (5xx) をロギングし、クライアントに Problem Details エラーレスポンスを返す。
+//
+//status:follow
 func WriteServerError(c *echo.Context, err error) error {
 	logger := logging.Default()
 	req := c.Request()

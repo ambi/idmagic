@@ -11,6 +11,7 @@ import (
 
 	approvalusecases "github.com/ambi/idmagic/backend/oauth2/internal/approval/usecases"
 	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -139,6 +140,7 @@ type accountApprovalDecisionRequest struct {
 }
 
 func (d Deps) handleDecideMyApprovalRequest(c *echo.Context) error {
+	r := contract.DecideMyApprovalRequest{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -147,35 +149,45 @@ func (d Deps) handleDecideMyApprovalRequest(c *echo.Context) error {
 		return err
 	}
 	if authn == nil || authn.AuthenticationPending {
-		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
+		return r.Status401(c, contract.Problem("authentication_required", "An authenticated session is required."))
 	}
 	if !mfadomain.StepUpSatisfied(authn, time.Now().UTC()) {
-		return support.WriteStepUpRequired(c)
+		return contract.RefuseStepUp(c, r)
 	}
 	var input accountApprovalDecisionRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	if input.Decision != "approve" && input.Decision != "deny" {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "decision must be approve or deny")
+		return r.Status400(c, contract.Problem("invalid_request", "decision must be approve or deny"))
 	}
 	err = approvalusecases.DecideApproval(c.Request().Context(), d.ApprovalRequestStore, d.Emit, authn.UserID, c.Param("id"), input.Decision == "approve", time.Now().UTC())
-	if err != nil {
-		return writeAccountApprovalError(c, err)
+	if body, ok := approvalRejected(err); ok {
+		return r.Status400(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
-}
-
-func writeAccountApprovalError(c *echo.Context, err error) error {
-	var oauthErr *oauthusecases.OAuthError
-	if !errors.As(err, &oauthErr) {
+	if body, ok := approvalRefused(err); ok {
+		return r.Status403(c, body)
+	}
+	if err != nil {
 		return err
 	}
-	if oauthErr.Code == "access_denied" {
-		return support.WriteProblem(c, http.StatusForbidden, oauthErr.Code, oauthErr.Description)
+	return r.Status204(c, contract.NoContent())
+}
+
+// approvalRefused は、承認要求が本人のものでなければ、その本文を返す。
+func approvalRefused(err error) (contract.Body, bool) {
+	if oauthErr, ok := errors.AsType[*oauthusecases.OAuthError](err); ok && oauthErr.Code == "access_denied" {
+		return contract.Problem(oauthErr.Code, oauthErr.Description), true
 	}
-	return support.WriteProblem(c, http.StatusBadRequest, oauthErr.Code, oauthErr.Description)
+	return contract.Body{}, false
+}
+
+// approvalRejected は、承認要求の状態か入力で決定できなければ、その本文を返す。
+func approvalRejected(err error) (contract.Body, bool) {
+	if oauthErr, ok := errors.AsType[*oauthusecases.OAuthError](err); ok && oauthErr.Code != "access_denied" {
+		return contract.Problem(oauthErr.Code, oauthErr.Description), true
+	}
+	return contract.Body{}, false
 }
 
 func optionalInt(raw string) (int, bool, error) {

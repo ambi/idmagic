@@ -3,13 +3,12 @@
 package handlers_http
 
 import (
-	"errors"
-	"net/http"
 	"slices"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -38,9 +37,10 @@ func (d Deps) accountConsents() consentusecases.AccountConsents {
 }
 
 func (d Deps) handleListMyConsents(c *echo.Context) error {
+	r := contract.ListMyConsents{}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	ctx := c.Request().Context()
 	consents, err := d.accountConsents().ListGranted(ctx, sub, time.Now().UTC())
@@ -56,23 +56,27 @@ func (d Deps) handleListMyConsents(c *echo.Context) error {
 	for i, consent := range consents {
 		response[i] = toAccountConsentResponse(consent, names[consent.ClientID])
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"consents": response})
+	return r.Status200(c, contract.JSON(map[string]any{"consents": response}))
 }
 
 func (d Deps) handleRevokeMyConsent(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.RevokeMyConsent{}
 	sub, err := d.requireAccountSub(c)
 	if err != nil {
-		return writeAccountSubError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	// 操作者も対象も自分の sub に固定する。URL の client_id 以外は信用しない。
-	if err := d.accountConsents().Revoke(c.Request().Context(), sub, c.Param("client_id"), time.Now().UTC()); err != nil {
-		return writeConsentError(c, err)
+	err = d.accountConsents().Revoke(c.Request().Context(), sub, c.Param("client_id"), time.Now().UTC())
+	if body, ok := consentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 // requireAccountSub は認証済みの本人の sub を返す。認証が完了していなければ
@@ -86,15 +90,4 @@ func (d Deps) requireAccountSub(c *echo.Context) (string, error) {
 		return "", support.ErrAdminAuthenticationRequired
 	}
 	return authn.UserID, nil
-}
-
-// writeAccountSubError は本人の解決の失敗を、アクセストークンの拒否か未認証の応答へ変換する。
-func writeAccountSubError(c *echo.Context, err error) error {
-	if handled, result := support.WriteAccessTokenError(c, err); handled {
-		return result
-	}
-	if errors.Is(err, support.ErrAdminAuthenticationRequired) {
-		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
-	}
-	return err
 }

@@ -12,6 +12,7 @@ import (
 	claimports "github.com/ambi/idmagic/backend/claimmapping/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
@@ -49,12 +50,13 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.ConfigureEntraFederation{}
 	var req configureEntraRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON body is invalid."))
 	}
 	if err := req.validate(); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 
 	ctx := c.Request().Context()
@@ -144,37 +146,48 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 	var refusal *sourceAnchorRefusal
 	switch {
 	case errors.As(err, &refusal):
-		return refusal.write(c)
+		return r.Status422(c, refusal.body())
 	case errors.Is(err, errEntraApplicationNotFound):
-		return writeEntraApplicationNotFound(c)
+		return r.Status404(c, problemEntraApplicationNotFound)
 	case errors.Is(err, wsfeddomain.ErrEntraDomainInUse), errors.Is(err, wsfeddomain.ErrEntraIssuerInUse),
 		errors.Is(err, wsfeddomain.ErrEntraSourceAnchorChanged):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	case err != nil:
 		return err
 	}
 	d.emit(&wsfeddomain.EntraFederationConfigured{At: now, TenantID: tenantID, Domain: domain, IssuerURI: issuerURI})
 
 	settings := wsfeddomain.ExpectedEntraSettings(*saved.EntraProfile, domainPair, signer.Certificate(), preparedCertificate).GraphParameters()
-	status := http.StatusOK
-	if added {
-		status = http.StatusCreated
-	}
-	body := map[string]any{
-		"profile":           toEntraFederationProfileResponse(saved.EntraProfile),
-		"relying_party":     toRelyingPartyResponse(saved),
-		"powershell":        settings,
-		"commands":          entraPowerShellCommands(domain, settings),
-		"known_limitations": []map[string]string{{"code": "hybrid_join_not_supported"}},
+	body := entraFederationConfigured{
+		Profile:          toEntraFederationProfileResponse(saved.EntraProfile),
+		RelyingParty:     toRelyingPartyResponse(saved),
+		PowerShell:       settings,
+		Commands:         entraPowerShellCommands(domain, settings),
+		KnownLimitations: []map[string]string{{"code": "hybrid_join_not_supported"}},
 	}
 	if unfederated.UserCount > 0 {
-		body["unfederated_source_users"] = unfederated
+		body.UnfederatedSourceUsers = &unfederated
 	}
-	return support.NoStoreJSON(c, status, body)
+	if added {
+		return r.Status201(c, contract.JSON(body))
+	}
+	return r.Status200(c, contract.JSON(body))
+}
+
+// entraFederationConfigured は、Entra のフェデレーションを構成した結果である。
+type entraFederationConfigured struct {
+	Profile                *entraFederationProfileResponse `json:"profile"`
+	RelyingParty           *relyingPartyResponse           `json:"relying_party"`
+	PowerShell             map[string]string               `json:"powershell"`
+	Commands               powerShellCommands              `json:"commands"`
+	KnownLimitations       []map[string]string             `json:"known_limitations"`
+	UnfederatedSourceUsers *unfederatedSourceUsersBody     `json:"unfederated_source_users,omitempty"`
 }
 
 // errEntraApplicationNotFound は、経路のアプリが Microsoft 365 の Application でないことを表す。
 var errEntraApplicationNotFound = errors.New("entra federation: the application is not a Microsoft 365 application")
+
+var problemEntraApplicationNotFound = contract.Problem("not_found", "The application is not a Microsoft 365 application.")
 
 func writeEntraApplicationNotFound(c *echo.Context) error {
 	return support.WriteProblem(c, http.StatusNotFound, "not_found", "The application is not a Microsoft 365 application.")
@@ -243,14 +256,13 @@ type sourceAnchorRefusal struct {
 
 func (r *sourceAnchorRefusal) Error() string { return r.code }
 
-func (r *sourceAnchorRefusal) write(c *echo.Context) error {
+func (r *sourceAnchorRefusal) body() contract.Body {
 	if r.values == nil {
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, r.code, r.detail)
+		return contract.Problem(r.code, r.detail)
 	}
-	return support.WriteProblemBody(c, http.StatusUnprocessableEntity, sourceAnchorValueProblem{
-		Problem:         support.NewProblem(c, http.StatusUnprocessableEntity, r.code, r.detail),
-		UserCount:       r.values.UserCount,
-		SampleUsernames: r.values.SampleUsernames,
+	values := r.values
+	return contract.ProblemWith(r.code, r.detail, func(problem support.Problem) any {
+		return sourceAnchorValueProblem{Problem: problem, UserCount: values.UserCount, SampleUsernames: values.SampleUsernames}
 	})
 }
 

@@ -11,6 +11,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	recoveryusecases "github.com/ambi/idmagic/backend/authentication/internal/recovery/usecases"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
@@ -49,16 +50,17 @@ type accountSecurityResponse struct {
 }
 
 func handleGetAccountSecurity(d Deps, c *echo.Context) error {
+	r := contract.GetAccountSecurity{}
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	user, err := authusecases.LoadSelfUser(c.Request().Context(), d.UserRepo, sub)
 	if errors.Is(err, authusecases.ErrUserNotFound) {
-		return support.WriteProblem(c, http.StatusNotFound, "user_not_found", "The user does not exist.")
+		return r.Status404(c, contract.Problem("user_not_found", "The user does not exist."))
 	}
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
 	factors, err := d.MfaFactorRepo.ListBySub(c.Request().Context(), sub)
 	if err != nil {

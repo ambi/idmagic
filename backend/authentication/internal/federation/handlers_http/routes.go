@@ -15,6 +15,7 @@ import (
 	samlprotocol "github.com/ambi/idmagic/backend/authentication/internal/federation/protocol_saml"
 	federationusecases "github.com/ambi/idmagic/backend/authentication/internal/federation/usecases"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -28,7 +29,7 @@ type Deps struct {
 
 func RegisterRoutes(group *echo.Group, deps Deps) {
 	group.GET("/api/auth/federation/providers", deps.listPublicProviders)
-	group.GET("/api/auth/federation/start", func(c *echo.Context) error { return deps.start(c, "", false) })
+	group.GET("/api/auth/federation/start", deps.start)
 	group.GET("/api/auth/federation/oidc/callback", func(c *echo.Context) error {
 		return deps.complete(c, c.QueryParam("state"), c.QueryParam("code"), "/api/auth/federation/oidc/callback")
 	})
@@ -36,7 +37,7 @@ func RegisterRoutes(group *echo.Group, deps Deps) {
 		return deps.complete(c, c.FormValue("RelayState"), c.FormValue("SAMLResponse"), "/api/auth/federation/saml/callback")
 	})
 	group.GET("/api/account/v1/linked-identities", deps.listLinked)
-	group.POST("/api/account/v1/linked-identities/:provider_id", func(c *echo.Context) error { return deps.start(c, c.Param("provider_id"), true) })
+	group.POST("/api/account/v1/linked-identities/:provider_id", deps.startLinking)
 	group.DELETE("/api/account/v1/linked-identities/:provider_id", deps.unlink)
 	group.GET("/api/admin/v1/identity-providers", deps.listAdmin)
 	group.POST("/api/admin/v1/identity-providers", deps.createAdmin)
@@ -118,7 +119,19 @@ func (d Deps) listPublicProviders(c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"providers": providers})
 }
 
-func (d Deps) start(c *echo.Context, providerID string, linking bool) error {
+// start は外部 IdP でのログインを始める（StartFederatedLogin）。
+func (d Deps) start(c *echo.Context) error {
+	returnTo := c.QueryParam("return_to")
+	if returnTo != "" && !validReturnTo(c, returnTo) {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "return_to is invalid.")
+	}
+	return d.redirectToProvider(c, c.QueryParam("provider_id"), returnTo, "")
+}
+
+// startLinking は、ステップアップ認証を済ませた本人の User へ外部 IdP の ID を連携し始める（LinkExternalIdentity）。
+func (d Deps) startLinking(c *echo.Context) error {
+	r := contract.LinkExternalIdentity{}
+	providerID := c.Param("provider_id")
 	if providerID == "" {
 		providerID = c.QueryParam("provider_id")
 	}
@@ -126,17 +139,19 @@ func (d Deps) start(c *echo.Context, providerID string, linking bool) error {
 	if returnTo != "" && !validReturnTo(c, returnTo) {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "return_to is invalid.")
 	}
-	linkUserID := ""
-	if linking {
-		if err := d.Auth.VerifyBrowserRequest(c); err != nil {
-			return err
-		}
-		sub, _, err := httpdeps.RequireStepUpSession(d.Auth, c)
-		if err != nil {
-			return httpdeps.WriteAccountError(c, err)
-		}
-		linkUserID = sub
+	if err := d.Auth.VerifyBrowserRequest(c); err != nil {
+		return err
 	}
+	sub, _, err := httpdeps.RequireStepUpSession(d.Auth, c)
+	if err != nil {
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
+	}
+	return d.redirectToProvider(c, providerID, returnTo, sub)
+}
+
+// redirectToProvider は IdP への要求を作り、利用者を IdP へ送る。linkUserID が空でなければ、
+// 戻ったときにその User へ外部の ID を連携する。
+func (d Deps) redirectToProvider(c *echo.Context, providerID, returnTo, linkUserID string) error {
 	connection, err := d.Broker.Connections.Find(c.Request().Context(), support.RequestTenantID(c), providerID)
 	if err != nil || connection == nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The identity provider is unavailable.")
@@ -189,7 +204,7 @@ func (d Deps) complete(c *echo.Context, state, response, callbackPath string) er
 func (d Deps) listLinked(c *echo.Context) error {
 	authn, err := httpdeps.RequireAuthenticatedAuthn(d.Auth, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, contract.ListLinkedExternalIdentities{})
 	}
 	identities, err := d.Broker.Identities.ListByUser(
 		c.Request().Context(), support.RequestTenantID(c), authn.UserID,
@@ -207,12 +222,13 @@ func (d Deps) unlink(c *echo.Context) error {
 	if err := d.Auth.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.UnlinkExternalIdentity{}
 	if _, _, err := httpdeps.RequireStepUpSession(d.Auth, c); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	authn, err := httpdeps.RequireAuthenticatedAuthn(d.Auth, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	if err := federationusecases.UnlinkIdentity(
 		c.Request().Context(), d.Broker, authn, c.Param("provider_id"), time.Now().UTC(),

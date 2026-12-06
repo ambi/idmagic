@@ -3,9 +3,9 @@ package handlers_http
 import (
 	"errors"
 	"io"
-	"net/http"
 	"time"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -46,25 +46,28 @@ func brandingChangedFields(input brandingUpdateRequest) []string {
 	return fields
 }
 
-func (d Deps) writeBrandingError(c *echo.Context, err error) error {
+var problemInvalidBrandingAssetKind = contract.Problem("invalid_request", "kind must be either logo or favicon.")
+
+// brandingRejected は、ブランディングの設定か画像の誤りを 400 の本文にする。
+func brandingRejected(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, tenancyusecases.ErrInvalidBranding):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_branding",
-			"The branding settings are invalid: colors must use #rrggbb and links must use HTTPS.")
+		return contract.Problem("invalid_branding",
+			"The branding settings are invalid: colors must use #rrggbb and links must use HTTPS."), true
 	case errors.Is(err, tenancyusecases.ErrInvalidBrandingAssetKind):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "kind must be either logo or favicon.")
+		return problemInvalidBrandingAssetKind, true
 	case errors.Is(err, tenancyusecases.ErrBrandingAssetRequired):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify an image file.")
+		return contract.Problem("invalid_request", "Specify an image file."), true
 	case errors.Is(err, tenancyusecases.ErrBrandingAssetTooLarge):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The image must not exceed 256 KiB.")
+		return contract.Problem("invalid_request", "The image must not exceed 256 KiB."), true
 	case errors.Is(err, tenancyusecases.ErrBrandingAssetFormat):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The image must be PNG, JPEG, WebP, or GIF.")
-	default:
-		return err
+		return contract.Problem("invalid_request", "The image must be PNG, JPEG, WebP, or GIF."), true
 	}
+	return contract.Body{}, false
 }
 
 func (d Deps) handleUpdateBranding(c *echo.Context) error {
+	r := contract.UpdateTenantBranding{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -74,7 +77,7 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 	}
 	var input brandingUpdateRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	condition, err := support.ReadIfMatch(c)
 	if err != nil {
@@ -91,8 +94,11 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 		FooterLink2:  input.FooterLink2,
 		FooterText:   input.FooterText,
 	}, time.Now().UTC())
+	if body, ok := brandingRejected(err); ok {
+		return r.Status400(c, body)
+	}
 	if err != nil {
-		return d.writeBrandingError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
@@ -100,10 +106,11 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 			ChangedFields: brandingChangedFields(input),
 		})
 	}
-	return support.ETagJSON(c, http.StatusOK, toBrandingResponse(branding), brandingETag(branding))
+	return r.Status200(c, contract.ETagJSON(toBrandingResponse(branding), brandingETag(branding)))
 }
 
 func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
+	r := contract.UploadTenantBrandingAsset{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -113,11 +120,11 @@ func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
 	}
 	kind := tenancydomain.TenantBrandingAssetKind(c.Param("kind"))
 	if !kind.Valid() {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "kind must be either logo or favicon.")
+		return r.Status400(c, problemInvalidBrandingAssetKind)
 	}
 	file, err := c.FormFile("file")
 	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify an image file.")
+		return r.Status400(c, contract.Problem("invalid_request", "Specify an image file."))
 	}
 	src, err := file.Open()
 	if err != nil {
@@ -138,18 +145,22 @@ func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
 	branding, err := tenancyusecases.UploadBrandingAsset(c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, tenancyusecases.UploadBrandingAssetInput{
 		Kind: kind, ObjectKey: objectKey, Data: data, URL: assetURL, Now: time.Now().UTC(),
 	})
+	if body, ok := brandingRejected(err); ok {
+		return r.Status400(c, body)
+	}
 	if err != nil {
-		return d.writeBrandingError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
 			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
 		})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"branding": toBrandingResponse(branding)})
+	return r.Status200(c, contract.JSON(map[string]any{"branding": toBrandingResponse(branding)}))
 }
 
 func (d Deps) handleDeleteBrandingAsset(c *echo.Context) error {
+	r := contract.DeleteTenantBrandingAsset{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -159,18 +170,21 @@ func (d Deps) handleDeleteBrandingAsset(c *echo.Context) error {
 	}
 	kind := tenancydomain.TenantBrandingAssetKind(c.Param("kind"))
 	if !kind.Valid() {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "kind must be either logo or favicon.")
+		return r.Status400(c, problemInvalidBrandingAssetKind)
 	}
 	branding, err := tenancyusecases.DeleteBrandingAsset(
 		c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, kind, time.Now().UTC(),
 	)
+	if body, ok := brandingRejected(err); ok {
+		return r.Status400(c, body)
+	}
 	if err != nil {
-		return d.writeBrandingError(c, err)
+		return err
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
 			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
 		})
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"branding": toBrandingResponse(branding)})
+	return r.Status200(c, contract.JSON(map[string]any{"branding": toBrandingResponse(branding)}))
 }

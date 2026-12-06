@@ -163,6 +163,13 @@ model UpdateTenantError422 {
   @body body: UpdateTenantError422Body;
 }
 
+@doc("パスで指定したテナントがない。制御面のテナントの操作が共有する。")
+model TargetTenantNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.TenantNotFoundError;
+}
+
 @doc("system_admin がテナントの表示名を更新する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["tenants:write"])
 @TypeSpec.OpenAPI.operationId("UpdateTenant")
@@ -171,7 +178,7 @@ model UpdateTenantError422 {
 op UpdateTenant(
   @path tenant_id: string,
   @body body: IdMagic.Contract.TenantUpdateRequest
-): UpdateTenantSuccess_200 | UpdateTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UpdateTenantError403 | UpdateTenantError422;
+): UpdateTenantSuccess_200 | UpdateTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | UpdateTenantError403 | TargetTenantNotFoundResponse | UpdateTenantError422;
 
 model DisableTenantSuccess_204 {
   @statusCode statusCode: 204;
@@ -207,7 +214,7 @@ model DisableTenantError403 {
 @route("/api/admin/v1/tenants/{tenant_id}/disable")
 @post
 op DisableTenant(
-  @path tenant_id: string,): DisableTenantSuccess_204 | DisableTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | DisableTenantError403;
+  @path tenant_id: string,): DisableTenantSuccess_204 | DisableTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | DisableTenantError403 | TargetTenantNotFoundResponse;
 
 model EnableTenantSuccess_204 {
   @statusCode statusCode: 204;
@@ -243,7 +250,7 @@ model EnableTenantError403 {
 @route("/api/admin/v1/tenants/{tenant_id}/enable")
 @post
 op EnableTenant(
-  @path tenant_id: string,): EnableTenantSuccess_204 | EnableTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | EnableTenantError403;
+  @path tenant_id: string,): EnableTenantSuccess_204 | EnableTenantError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | EnableTenantError403 | TargetTenantNotFoundResponse;
 
 model SetTenantEndpointStyleHttpRequest {
   endpoint_style: IdMagic.Contract.TenantEndpointStyle;
@@ -285,7 +292,7 @@ model SetTenantEndpointStyleError403 {
 op SetTenantEndpointStyle(
   @path tenant_id: string,
   @body body: SetTenantEndpointStyleHttpRequest
-): SetTenantEndpointStyleSuccess_204 | SetTenantEndpointStyleError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | SetTenantEndpointStyleError403;
+): SetTenantEndpointStyleSuccess_204 | SetTenantEndpointStyleError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | SetTenantEndpointStyleError403 | TargetTenantNotFoundResponse;
 
 model UpdateTenantQuotaSuccess_200 {
   @statusCode statusCode: 200;
@@ -433,6 +440,12 @@ model UpdateAdminSettingsError403 {
   @body body: UpdateAdminSettingsError403Body;
 }
 
+model UpdateAdminSettingsError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.PolicyOverrideWeakerError;
+}
+
 @doc("テナントの管理者が、自身のテナントの設定を更新する。`display_name`、`default_locale`、`password_policy_override` を任意のフィールドとして受け取り、対象を `context.tenant_id` に固定してから UpdateTenant の処理を実行する。Authentication モジュールの PasswordPolicy の標準値より弱い `password_policy_override`（より小さい `min_length`、より大きい `max_length`、より小さい `history_depth`）と、システムの上限である 30 から 3650 日の範囲の外の `max_age_days` は、どちらもユースケースで拒否する。`default_locale` はカタログが翻訳を提供するロケールだけを受け付け、空文字列はシステムのデフォルトへ戻す。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["settings:write"])
 @TypeSpec.OpenAPI.operationId("UpdateAdminSettings")
@@ -441,7 +454,7 @@ model UpdateAdminSettingsError403 {
 op UpdateAdminSettings(
   ...IdMagic.Contract.IfMatchHeaders,
   @body body: IdMagic.Contract.AdminSettingsUpdateRequest
-): UpdateAdminSettingsSuccess_200 | UpdateAdminSettingsError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminSettingsError403 | IdMagic.Contract.PreconditionFailedResponse;
+): UpdateAdminSettingsSuccess_200 | UpdateAdminSettingsError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminSettingsError403 | IdMagic.Contract.PreconditionFailedResponse | UpdateAdminSettingsError422;
 
 model GetTenantUserAttributeSchemaSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;

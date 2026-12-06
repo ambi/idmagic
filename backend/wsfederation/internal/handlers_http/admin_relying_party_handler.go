@@ -10,6 +10,7 @@ import (
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfedusecases "github.com/ambi/idmagic/backend/wsfederation/internal/usecases"
 
@@ -58,27 +59,33 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.RegisterWsFedRelyingParty{}
 	var req relyingPartyRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON body is invalid."))
 	}
 	if err := req.validate(); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
 
 	rp, created, err := d.relyingParties().Register(c.Request().Context(), wsfedusecases.RegisterRelyingPartyInput{
 		TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, DisplayName: req.DisplayName,
 		ReplyURLs: req.ReplyURLs, Audience: req.Audience, ClaimPolicy: req.ClaimPolicy, Now: time.Now().UTC(),
 	})
+	if body, ok := entraRealmReserved(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := applicationOwned(err); ok {
+		return r.Status409(c, body)
+	}
 	if err != nil {
 		// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる。
-		return writeRelyingPartyError(c, err)
+		return err
 	}
-	status := http.StatusOK
 	if created {
-		status = http.StatusCreated
+		return r.Status201(c, contract.JSON(toRelyingPartyResponse(rp)))
 	}
-	return support.NoStoreJSON(c, status, toRelyingPartyResponse(rp))
+	return r.Status200(c, contract.JSON(toRelyingPartyResponse(rp)))
 }
 
 // relyingParties は、管理 API の登録と削除が通る RP の管理操作を組み立てる。
@@ -86,28 +93,37 @@ func (d Deps) relyingParties() wsfedusecases.RelyingPartyAdministration {
 	return wsfedusecases.RelyingPartyAdministration{RPRepo: d.WsFedRPRepo}
 }
 
-// writeRelyingPartyError は、Entra の realm の登録を 400 に、Application に属する RP の変更を 409 に写し、
-// それ以外を返す。
-func writeRelyingPartyError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, wsfedusecases.ErrEntraRealmReserved):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Configure Microsoft Entra ID federation from a Microsoft 365 application.")
-	case errors.Is(err, wsfedusecases.ErrApplicationOwned):
-		return support.WriteProblem(c, http.StatusConflict, "application_owned_protocol", "Change or delete the Application to change its associated relying party.")
+// entraRealmReserved は、Entra の realm を通常の RP として登録しようとしていれば、その本文を返す。
+func entraRealmReserved(err error) (contract.Body, bool) {
+	if errors.Is(err, wsfedusecases.ErrEntraRealmReserved) {
+		return contract.Problem("invalid_request", "Configure Microsoft Entra ID federation from a Microsoft 365 application."), true
 	}
-	return err
+	return contract.Body{}, false
+}
+
+// applicationOwned は、Application に属する RP を変えようとしていれば、その本文を返す。
+func applicationOwned(err error) (contract.Body, bool) {
+	if errors.Is(err, wsfedusecases.ErrApplicationOwned) {
+		return contract.Problem("application_owned_protocol", "Change or delete the Application to change its associated relying party."), true
+	}
+	return contract.Body{}, false
 }
 
 func (d Deps) handleDeleteRelyingParty(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.DeleteWsFedRelyingParty{}
 	wtrealm := strings.TrimSpace(c.QueryParam("wtrealm"))
 	if wtrealm == "" {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "wtrealm query parameter is required")
+		return r.Status400(c, contract.Problem("invalid_request", "wtrealm query parameter is required"))
 	}
-	if err := d.relyingParties().DeleteStandalone(c.Request().Context(), support.RequestTenantID(c), wtrealm); err != nil {
-		return writeRelyingPartyError(c, err)
+	err := d.relyingParties().DeleteStandalone(c.Request().Context(), support.RequestTenantID(c), wtrealm)
+	if body, ok := applicationOwned(err); ok {
+		return r.Status409(c, body)
 	}
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }

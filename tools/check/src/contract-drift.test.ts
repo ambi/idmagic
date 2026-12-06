@@ -2,9 +2,12 @@ import { describe, expect, it } from 'bun:test'
 import {
   collectGoHandlers,
   collectGoStructs,
+  collectGroupPrefixes,
   collectRoutes,
   diffContract,
   type OpenAPIDocument,
+  routeHandler,
+  shapeIndex,
 } from './contract-drift.ts'
 
 /**
@@ -141,6 +144,127 @@ func (d Deps) handleA(c *echo.Context) error {
     expect(handlers.get('handleA')?.requestType).toBeUndefined()
   })
 
+  it('reads the keys a converter returns, through a local map and an optional key', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `
+func (d Deps) handleA(c *echo.Context) error {
+	view, err := d.view(c,
+		thing)
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(view))
+}
+
+func (d Deps) view(c *echo.Context, t Thing) (map[string]any, error) {
+	if t == nil {
+		return nil, errMissing
+	}
+	return toView(t), nil
+}
+
+func toView(t Thing) map[string]any {
+	out := map[string]any{"id": t.ID}
+	if t.Name != "" {
+		out["name"] = t.Name
+	}
+	return out
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseKeys).toEqual(['id', 'name'])
+  })
+
+  it('reads the result type of a function literal the handler declares and calls', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `
+func (d Deps) handleA(c *echo.Context) error {
+	view := func(current *Tenant) SettingsResponse {
+		return SettingsResponse{Name: current.Name}
+	}
+	return r.Status200(c, contract.ETagJSON(view(tenant)))
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBe(':SettingsResponse')
+  })
+
+  it('reads the type of a field selected from a local of a known struct type', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `
+type detailResponse struct {
+	Group   *groupResponse    \`json:"group"\`
+	Members []memberResponse \`json:"members"\`
+}
+
+func detail(c *echo.Context) (*detailResponse, error) { return nil, nil }
+
+func (d Deps) handleA(c *echo.Context) error {
+	view, err := detail(c)
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.ETagJSON(view.Group, tag))
+}
+
+func (d Deps) handleB(c *echo.Context) error {
+	view, err := detail(c)
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(view.Members))
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBe(':groupResponse')
+    expect(handlers.get('handleB')?.responseType).toBeUndefined()
+  })
+
+  it('does not read a local map another function may change', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `
+func (d Deps) handleA(c *echo.Context) error {
+	out := map[string]any{"id": id}
+	decorate(out)
+	return r.Status200(c, contract.JSON(out))
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseKeys).toBeUndefined()
+  })
+
+  it('reads an anonymous struct written in place, but not one that embeds a struct', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `
+func (d Deps) handleA(c *echo.Context) error {
+	return r.Status200(c, contract.JSON(struct {
+		Name string \`json:"name"\`
+	}{name}))
+}
+
+func (d Deps) handleB(c *echo.Context) error {
+	return r.Status200(c, contract.JSON(struct {
+		summary
+		Name string \`json:"name"\`
+	}{s, name}))
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseKeys).toEqual(['name'])
+    expect(handlers.get('handleB')?.responseKeys).toBeUndefined()
+    expect(handlers.get('handleB')?.responseType).toBeUndefined()
+  })
+
   it('reads the response keys of a map literal written in place', () => {
     const handlers = collectGoHandlers([
       {
@@ -212,7 +336,7 @@ func (d Deps) handleA(c *echo.Context) error {
 }`,
       },
     ])
-    expect(handlers.get('handleA')?.responseType).toBe('listResponse')
+    expect(handlers.get('handleA')?.responseType).toBe(':listResponse')
   })
 
   it('reads the success write, not whichever write comes first', () => {
@@ -286,7 +410,64 @@ func (d Deps) handleA(c *echo.Context) error {
         source: 'func toResponse(entity Entity) otherResponse { return otherResponse{} }',
       },
     ])
-    expect(handlers.get('handleA')?.responseType).toBe('outputResponse')
+    expect(handlers.get('handleA')?.responseType).toBe('handlers:outputResponse')
+  })
+
+  it('reads the type a function of another package returns, through its import', () => {
+    const handlers = collectGoHandlers([
+      {
+        path: 'module/handlers/routes.go',
+        source: `import (
+	views "example.com/app/module/usecases"
+)
+
+func handleA(c *echo.Context) error {
+	view, err := views.Load(c)
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(view))
+}`,
+      },
+      {
+        path: 'module/usecases/load.go',
+        source: 'func Load(c *echo.Context) (*View, error) { return nil, nil }',
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBe('module/usecases:View')
+  })
+
+  it('reads the JSON body a typed response writes, and ignores its error bodies', () => {
+    // contract_http の型付きの応答は、状態コードをメソッド名で、本文を contract.JSON で渡す。
+    const handlers = collectGoHandlers([
+      {
+        path: 'h.go',
+        source: `func handleA(c *echo.Context) error {
+	r := contract.StartTotpEnrollment{}
+	if enrolled {
+		return r.Status409(c, contract.Problem("mfa_already_enrolled", "x"))
+	}
+	return r.Status200(c, contract.JSON(totpResponse{Secret: secret}))
+}
+
+func handleB(c *echo.Context) error {
+	return contract.GetThing{}.Status200(c, contract.ETagJSON(map[string]any{"id": id}))
+}
+
+func handleC(c *echo.Context) error {
+	return contract.DeleteThing{}.Status204(c, contract.NoContent())
+}
+
+func handleD(c *echo.Context) error {
+	return contract.GetThing{}.Status200(c, contract.ETagJSON(map[string]any{"id": id}, thingTag(id)))
+}`,
+      },
+    ])
+    expect(handlers.get('handleA')?.responseType).toBe(':totpResponse')
+    expect(handlers.get('handleB')?.responseKeys).toEqual(['id'])
+    expect(handlers.get('handleC')?.responseType).toBeUndefined()
+    // 明示したタグ（第 2 引数）は本文の形に含めない。
+    expect(handlers.get('handleD')?.responseKeys).toEqual(['id'])
   })
 
   it('leaves a handler with an unknown JSON status unresolved even when another write is readable', () => {
@@ -342,6 +523,41 @@ type b struct {
 
   // encoding/json は埋め込んだ構造体の項目を外側の項目として読む。辿らないと、
   // 共有の型に一項目を足しただけの要求を、ほぼ全項目の欠落として報告する。
+  it('reads the structs of a grouped type declaration', () => {
+    const structs = collectGoStructs([
+      {
+        path: 's.go',
+        source: `
+type (
+	first struct {
+		ID string \`json:"id"\`
+	}
+	second struct {
+		Name string \`json:"name"\`
+	}
+)`,
+      },
+    ])
+    expect(structs.get('first')).toEqual(['id'])
+    expect(structs.get('second')).toEqual(['name'])
+  })
+
+  it('reads an inline struct-typed field as one field of the outer struct', () => {
+    const structs = collectGoStructs([
+      {
+        path: 's.go',
+        source: `
+type Config struct {
+	Patch struct {
+		Supported bool \`json:"supported"\`
+	} \`json:"patch"\`
+	Name string \`json:"name"\`
+}`,
+      },
+    ])
+    expect(structs.get('Config')).toEqual(['patch', 'name'])
+  })
+
   it('promotes the json fields of an embedded struct, declared before or after it', () => {
     const structs = collectGoStructs([
       {
@@ -427,6 +643,90 @@ describe('diffContract', () => {
     )
     const messages = result.findings.map((f) => f.message)
     expect(messages.some((m) => m.includes('D1') && m.includes('description'))).toBe(true)
+  })
+
+  it('compares a request decoded into an anonymous struct', () => {
+    const go = goSources(
+      `
+	var req struct {
+		Name string \`json:"name"\`
+	}
+	_ = support.DecodeJSON(c.Request(), &req)
+	return nil`,
+      '',
+    )
+    const result = diffContract(
+      documentWith(requestBody({ name: {}, description: {} })),
+      go.routes,
+      [...go.handlers, ...go.structs],
+    )
+    expect(result.unresolved).toEqual([])
+    expect(result.findings.map((f) => f.key)).toEqual(['D1 CreateThing'])
+  })
+
+  it('reads a request decoded by a function the handler passes the request to', () => {
+    const go = goSources(
+      `
+	raw, err := io.ReadAll(c.Request().Body)
+	if err != nil {
+		return err
+	}
+	thing, err := domain.DecodeThing(raw)
+	_ = json.Unmarshal(other, &ignored)
+	return nil`,
+      '',
+    )
+    const result = diffContract(
+      documentWith(requestBody({ name: {}, description: {} })),
+      go.routes,
+      [
+        ...go.handlers,
+        {
+          path: 'domain/thing.go',
+          source: `func DecodeThing(body []byte) (Thing, error) {
+	request := thingRequest{}
+	if err := json.Unmarshal(body, &request); err != nil {
+		return Thing{}, err
+	}
+	return Thing{}, nil
+}
+
+type thingRequest struct {
+	Name string \`json:"name"\`
+}`,
+        },
+      ],
+    )
+    expect(result.unresolved).toEqual([])
+    expect(result.findings.map((f) => f.key)).toEqual(['D1 CreateThing'])
+  })
+
+  it('finds a route handler that takes more than the context', () => {
+    const result = diffContract(
+      documentWith(requestBody({ name: {} })),
+      collectRoutes([
+        {
+          path: 'routes.go',
+          source: `g.POST("/api/admin/v1/things/:id", func(c *echo.Context) error {
+		return d.create(c, "fixed")
+	})`,
+        },
+      ]),
+      [
+        {
+          path: 'h.go',
+          source: `func (d Deps) create(c *echo.Context, mode string) error {
+	var req struct {
+		Name string \`json:"name"\`
+	}
+	_ = support.DecodeJSON(c.Request(), &req)
+	return nil
+}`,
+        },
+      ],
+    )
+    expect(result.unresolved).toEqual([])
+    expect(result.findings).toEqual([])
   })
 
   it('reports a Go field the contract does not declare', () => {
@@ -540,6 +840,177 @@ describe('diffContract', () => {
     expect(
       result.findings.some((f) => f.message.includes('D3') && f.message.includes('response')),
     ).toBe(true)
+  })
+
+  describe('a success response written by a shared body', () => {
+    // ジョブやエクスポートは、操作の型を共有の本体へ渡し、本体が成功応答を書く。
+    const document = documentWith({
+      responses: {
+        '200': {
+          content: {
+            'application/json': { schema: { type: 'object', properties: { job: {} } } },
+          },
+        },
+      },
+    })
+    const shared = (handlerBody: string, extra = '') => [
+      ...goSources(handlerBody, '').handlers,
+      {
+        path: 'shared.go',
+        source: `func (d Deps) getJob(c *echo.Context, r jobResponses) error {
+	return r.Status200(c, contract.JSON(map[string]any{"item": job}))
+}
+${extra}`,
+      },
+    ]
+
+    it('resolves a shared body named like one in another package to the same package', () => {
+      const result = diffContract(document, goSources('', '').routes, [
+        ...shared(`
+	return d.getJob(c, contract.GetJob{})`),
+        {
+          path: 'other/shared.go',
+          source: `func (d Deps) getJob(c *echo.Context, r jobResponses) error {
+	return r.Status200(c, contract.JSON(map[string]any{"job": job}))
+}`,
+        },
+      ])
+      expect(result.unresolved).toEqual([])
+      expect(result.findings.map((f) => f.key)).toEqual(['D3 CreateThing', 'D3 CreateThing'])
+    })
+
+    it('does not compare a type that writes its own JSON', () => {
+      const go = goSources(
+        `
+	return r.Status200(c, contract.JSON(view{}))`,
+        `type view struct {
+	Item string \`json:"item"\`
+}
+
+func (v view) MarshalJSON() ([]byte, error) { return nil, nil }`,
+      )
+      const result = diffContract(document, go.routes, [
+        { path: 'h.go', source: go.handlers[0]?.source ?? '' },
+        { path: 'h.go', source: go.structs[0]?.source ?? '' },
+      ])
+      expect(result.findings).toEqual([])
+      expect(result.unresolved.map((u) => u.reason)).toEqual(['response-not-a-literal'])
+    })
+
+    it('decides a writer that takes the status from the constant each call passes', () => {
+      const writer = {
+        path: 'writer.go',
+        source: `func (d Deps) writeThing(c *echo.Context, status int, t Thing) error {
+	return support.NoStoreJSON(c, status, map[string]any{"item": t})
+}
+
+func (d Deps) writeError(c *echo.Context, status int, message string) error {
+	return c.JSON(status, map[string]any{"detail": message})
+}`,
+      }
+      const created = diffContract(document, goSources('', '').routes, [
+        ...goSources(
+          `
+	if bad {
+		return d.writeError(c, http.StatusBadRequest, "bad")
+	}
+	return d.writeThing(c, http.StatusCreated, thing)`,
+          '',
+        ).handlers,
+        writer,
+      ])
+      expect(created.unresolved).toEqual([])
+      expect(created.findings.map((f) => f.message)).toEqual([
+        'D3 CreateThing: the contract declares response keys the handler does not write: job',
+        'D3 CreateThing: the handler writes response keys the contract does not declare: item',
+      ])
+
+      const dynamic = diffContract(document, goSources('', '').routes, [
+        ...goSources(
+          `
+	return d.writeError(c, code, "bad")`,
+          '',
+        ).handlers,
+        writer,
+      ])
+      expect(dynamic.unresolved.map((u) => u.reason)).toEqual(['response-not-a-literal'])
+    })
+
+    it('carries a status passed through a parameter to the writer that uses it', () => {
+      const writers = {
+        path: 'problem.go',
+        source: `func WriteProblem(c *echo.Context, status int, code string) error {
+	return WriteProblemBody(c, status, code)
+}
+
+func WriteProblemBody(c *echo.Context, status int, body any) error {
+	return NoStoreJSON(c, status, body)
+}`,
+      }
+      const handled = (status: string) =>
+        diffContract(document, goSources('', '').routes, [
+          ...shared(`
+	if bad {
+		return WriteProblem(c, ${status}, "bad")
+	}
+	return d.getJob(c, contract.GetJob{})`),
+          writers,
+        ])
+      expect(handled('http.StatusBadRequest').unresolved).toEqual([])
+      // 成功の状態コードを渡すと、本文の形を読めない書き込みが成功応答になるので判定しない。
+      expect(handled('http.StatusOK').unresolved.map((u) => u.reason)).toEqual([
+        'response-not-a-literal',
+      ])
+    })
+
+    it('reads the response the shared body writes', () => {
+      const result = diffContract(
+        document,
+        goSources('', '').routes,
+        shared(`
+	return d.getJob(c, contract.GetJob{})`),
+      )
+      expect(result.unresolved).toEqual([])
+      expect(result.findings.map((f) => f.message)).toEqual([
+        'D3 CreateThing: the contract declares response keys the handler does not write: job',
+        'D3 CreateThing: the handler writes response keys the contract does not declare: item',
+      ])
+    })
+
+    it('does not decide when another error-returning callee cannot be resolved', () => {
+      // 同じ名前の定義が二つあると引けず、その呼び出し先が成功応答を書くかがわからない。
+      const result = diffContract(
+        document,
+        goSources('', '').routes,
+        shared(
+          `
+	if err := d.refresh(c); err != nil {
+		return err
+	}
+	return d.getJob(c, contract.GetJob{})`,
+          `func (d Deps) refresh(c *echo.Context) error { return nil }
+func (s Store) refresh(c *echo.Context) error { return c.JSON(http.StatusOK, map[string]any{"job": 1}) }`,
+        ),
+      )
+      expect(result.unresolved.map((entry) => entry.reason)).toEqual(['response-not-a-literal'])
+    })
+
+    it('passes over a callee named twice when neither definition writes a success response', () => {
+      const result = diffContract(
+        document,
+        goSources('', '').routes,
+        shared(
+          `
+	if err := d.refresh(c); err != nil {
+		return err
+	}
+	return d.getJob(c, contract.GetJob{})`,
+          `func (d Deps) refresh(c *echo.Context) error { return nil }
+func (s Store) refresh(c *echo.Context) error { return c.JSON(http.StatusBadRequest, nil) }`,
+        ),
+      )
+      expect(result.unresolved).toEqual([])
+    })
   })
 
   it('matches a route whose parameter is spelled differently, when the shape is unique', () => {
@@ -775,5 +1246,32 @@ type credentialRequest struct {
     )
     const result = diffContract(document, go.routes, [...go.handlers, ...go.structs])
     expect(result.findings.some((f) => f.message.includes('extra'))).toBe(true)
+  })
+})
+
+describe('routeHandler', () => {
+  // echo の Group の下に登録した経路は、接頭辞を除いた形でしか collectRoutes に現れない。
+  const files = [
+    {
+      path: 'server.go',
+      source: `tenantGroup := e.Group("/realms/:tenant_id", pathTenant)
+d.SigningKeys.Register(tenantGroup)`,
+    },
+    { path: 'keys.go', source: 'g.GET("/jwks", d.handleJWKS)' },
+  ]
+  const routes = collectRoutes(files)
+  const shapes = shapeIndex(routes)
+
+  it('finds a route registered under a group by removing the group prefix', () => {
+    expect(collectGroupPrefixes(files)).toEqual(['/realms/{tenant_id}'])
+    expect(
+      routeHandler('GET /realms/{tenant_id}/jwks', routes, shapes, collectGroupPrefixes(files)),
+    ).toBe('handleJWKS')
+  })
+
+  it('does not strip a prefix no group declares', () => {
+    expect(
+      routeHandler('GET /tenants/{tenant_id}/jwks', routes, shapes, collectGroupPrefixes(files)),
+    ).toBe(undefined)
   })
 })

@@ -7,7 +7,6 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
 
@@ -22,6 +21,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlports "github.com/ambi/idmagic/backend/saml/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
@@ -93,6 +93,14 @@ func (d Deps) resolveClaimAttributeDefs(ctx context.Context, tenantID string) ([
 	return claimports.ResolveTenantAttributeDefs(ctx, tenantID, d.AttrSchemaRepo)
 }
 
+// createdApplication は作成の応答である。クライアントを生成した種類だけが client_id と、一度だけの
+// client_secret を持つ。シークレットのない public client でも、生成した種類では空の値を返す。
+type createdApplication struct {
+	Application  applicationResponse `json:"application"`
+	ClientID     *string             `json:"client_id,omitempty"`
+	ClientSecret *string             `json:"client_secret,omitempty"`
+}
+
 func (d Deps) handleCreateApplication(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
@@ -101,10 +109,11 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.CreateAdminApplication{}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		var req createApplicationRequest
 		if err := support.DecodeJSON(c.Request(), &req); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
 		ctx := c.Request().Context()
 		now := time.Now().UTC()
@@ -115,14 +124,17 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 				ActorUserID: actor.ID, Name: req.Name, Kind: appdomain.ApplicationWeblink,
 				LaunchURL: req.LaunchURL, Now: now,
 			})
-			if err != nil {
-				return d.writeApplicationError(c, err)
+			if invalid, ok := invalidApplicationRequest(err); ok {
+				return r.Status400(c, invalid)
 			}
-			return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"application": d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)})
+			if err != nil {
+				return err
+			}
+			return r.Status201(c, contract.JSON(createdApplication{Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)}))
 
 		case "oidc":
 			if len(req.RedirectURIs) == 0 {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify at least one redirect URI.")
+				return r.Status400(c, contract.Problem("invalid_request", "Specify at least one redirect URI."))
 			}
 			registration := clientports.RegisterClientInput{
 				ClientName: req.Name, ClientType: req.ClientType, RedirectURIs: req.RedirectURIs,
@@ -141,17 +153,23 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 				Registration: registration,
 				Now:          now,
 			})
+			if invalid, ok := invalidClientMetadata(err); ok {
+				return r.Status400(c, invalid)
+			}
 			if err != nil {
-				return d.writeApplicationError(c, err)
+				return err
 			}
 			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
 				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: result.Client.ClientID})
-			if err != nil {
-				return d.writeApplicationError(c, err)
+			if invalid, ok := invalidApplicationRequest(err); ok {
+				return r.Status400(c, invalid)
 			}
-			return support.NoStoreJSON(c, http.StatusCreated, map[string]any{
-				"application": d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), "client_id": result.Client.ClientID, "client_secret": result.ClientSecret,
-			})
+			if err != nil {
+				return err
+			}
+			return r.Status201(c, contract.JSON(createdApplication{
+				Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), ClientID: &result.Client.ClientID, ClientSecret: &result.ClientSecret,
+			}))
 
 		case "service":
 			// M2M / サービスクライアント (client_credentials)。redirect を持たず、ポータルにも
@@ -165,46 +183,55 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 				},
 				Now: now,
 			})
+			if invalid, ok := invalidClientMetadata(err); ok {
+				return r.Status400(c, invalid)
+			}
 			if err != nil {
-				return d.writeApplicationError(c, err)
+				return err
 			}
 			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationService,
 				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: result.Client.ClientID})
-			if err != nil {
-				return d.writeApplicationError(c, err)
+			if invalid, ok := invalidApplicationRequest(err); ok {
+				return r.Status400(c, invalid)
 			}
-			return support.NoStoreJSON(c, http.StatusCreated, map[string]any{
-				"application": d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), "client_id": result.Client.ClientID, "client_secret": result.ClientSecret,
-			})
+			if err != nil {
+				return err
+			}
+			return r.Status201(c, contract.JSON(createdApplication{
+				Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app), ClientID: &result.Client.ClientID, ClientSecret: &result.ClientSecret,
+			}))
 
 		case "wsfed":
 			if strings.TrimSpace(req.Wtrealm) == "" || len(req.ReplyURLs) == 0 {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify wtrealm and a reply URL.")
+				return r.Status400(c, contract.Problem("invalid_request", "Specify wtrealm and a reply URL."))
 			}
 			if d.RelyingParties == nil {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "WS-Federation is unavailable.")
+				return r.Status400(c, contract.Problem("invalid_request", "WS-Federation is unavailable."))
 			}
 			if err := d.RelyingParties.CreateForApplication(ctx, wsfedports.CreateApplicationRelyingPartyInput{
 				TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, DisplayName: req.Name, ReplyURLs: req.ReplyURLs,
 				NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource, Now: now,
 			}); err != nil {
 				if errors.Is(err, wsfedports.ErrRelyingPartyAlreadyRegistered) {
-					return writeProtocolAlreadyRegistered(c)
+					return r.Status409(c, problemProtocolAlreadyRegistered)
 				}
 				return err
 			}
 			app, err := d.createCatalogApp(ctx, actor.ID, req, now, appdomain.ApplicationFederated,
 				appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: req.Wtrealm})
-			if err != nil {
-				return d.writeApplicationError(c, err)
+			if invalid, ok := invalidApplicationRequest(err); ok {
+				return r.Status400(c, invalid)
 			}
-			return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"application": d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)})
+			if err != nil {
+				return err
+			}
+			return r.Status201(c, contract.JSON(createdApplication{Application: d.buildApplicationResponse(ctx, support.RequestTenantID(c), app)}))
 
 		case "saml":
 			if strings.TrimSpace(req.EntityID) == "" || len(req.ACSURLs) == 0 {
-				return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify an entity ID and an ACS URL.")
+				return r.Status400(c, contract.Problem("invalid_request", "Specify an entity ID and an ACS URL."))
 			}
-			return d.createSAMLApplication(c, actor.ID, req.LaunchURL, samlports.CreateApplicationServiceProviderInput{
+			return d.createSAMLApplication(c, r, actor.ID, req.LaunchURL, samlports.CreateApplicationServiceProviderInput{
 				TenantID: support.RequestTenantID(c), EntityID: req.EntityID, DisplayName: req.Name,
 				IDPProfileID: req.IDPProfileID, ACSURLs: req.ACSURLs, SLOURL: req.SLOURL,
 				NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource,
@@ -213,27 +240,45 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 			})
 
 		default:
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The type must be oidc, wsfed, saml, or weblink.")
+			return r.Status400(c, contract.Problem("invalid_request", "The type must be oidc, wsfed, saml, or weblink."))
 		}
 	})
 }
 
 // createSAMLApplication は、Saml に SP を作らせてから、その SP と関連付けた federated の Application を作り、
 // 汎用の作成と同じ 201 の応答を書く。SP の名前は sp.DisplayName をアプリケーションの名前にも使う。
-func (d Deps) createSAMLApplication(c *echo.Context, actorUserID, launchURL string, sp samlports.CreateApplicationServiceProviderInput) error {
+// r は呼び出し元の操作の型であり、Application の入力検証の失敗をその操作の 400 で書く。
+func (d Deps) createSAMLApplication(c *echo.Context, r applicationCreation, actorUserID, launchURL string, sp samlports.CreateApplicationServiceProviderInput) error {
 	if d.ServiceProviders == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "SAML is unavailable.")
+		return r.Status400(c, contract.Problem("invalid_request", "SAML is unavailable."))
 	}
 	ctx := c.Request().Context()
-	if err := d.ServiceProviders.CreateForApplication(ctx, sp); err != nil {
-		return writeServiceProviderError(c, err)
+	err := d.ServiceProviders.CreateForApplication(ctx, sp)
+	if body, ok := serviceProviderRegistered(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidServiceProvider(err); ok {
+		return r.Status400(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	app, err := d.createCatalogApp(ctx, actorUserID, createApplicationRequest{Name: sp.DisplayName, LaunchURL: launchURL}, sp.Now, appdomain.ApplicationFederated,
 		appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: sp.EntityID})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	if invalid, ok := invalidApplicationRequest(err); ok {
+		return r.Status400(c, invalid)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"application": d.buildApplicationResponse(ctx, sp.TenantID, app)})
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(map[string]any{"application": d.buildApplicationResponse(ctx, sp.TenantID, app)}))
+}
+
+// applicationCreation は、Application を作成する操作（作成と、テンプレートからの作成）の型が満たす。
+type applicationCreation interface {
+	Status201(c *echo.Context, body contract.Body) error
+	Status400(c *echo.Context, body contract.Body) error
+	Status409(c *echo.Context, body contract.Body) error
 }
 
 // createCatalogApp は指定 kind の Application と不変な単一 protocol relation を作成する。
@@ -366,17 +411,21 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.UpdateApplicationOidcConfig{}
 	app, err := d.requireApp(c)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
 	if clientID == "" {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The OIDC binding does not exist.")
+		return r.Status400(c, contract.Problem("invalid_request", "The OIDC binding does not exist."))
 	}
 	var req updateOIDCRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
@@ -386,7 +435,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 			return err
 		}
 		if err := claimdomain.ValidateClaimReleaseRules(*req.Rules, defs); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 		}
 	}
 	if _, err := d.Clients.Update(ctx, clientports.UpdateAdminOAuth2ClientInput{
@@ -395,7 +444,10 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		Scope: req.Scope, RequirePAR: req.RequirePAR, DpopBoundTokens: req.DpopBoundTokens,
 		Now: time.Now().UTC(),
 	}); err != nil {
-		return d.writeApplicationError(c, err)
+		if invalid, ok := invalidClientMetadata(err); ok {
+			return r.Status400(c, invalid)
+		}
+		return err
 	}
 	if req.SubSourceAttribute != nil || req.Rules != nil {
 		now := time.Now().UTC()
@@ -403,7 +455,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 			SubSourceAttribute: req.SubSourceAttribute, Rules: req.Rules, Now: now,
 		}); err != nil {
 			if errors.Is(err, clientports.ErrCatalogClientNotFound) {
-				return support.WriteProblem(c, http.StatusNotFound, "not_found", "The client does not exist.")
+				return r.Status404(c, contract.Problem("not_found", "The client does not exist."))
 			}
 			return err
 		}
@@ -412,7 +464,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		})
 	}
 	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), time.Now().UTC())
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 // emitProtocolConfigUpdated は、成功したプロトコル設定の更新を、要求で指定した項目の
@@ -456,26 +508,30 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.UpdateApplicationWsFedConfig{}
 	app, err := d.requireApp(c)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	wtrealm := bindingKeyOf(app, appdomain.ApplicationProtocolWsFed)
 	if wtrealm == "" || d.RelyingParties == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The WS-Federation binding does not exist.")
+		return r.Status400(c, contract.Problem("invalid_request", "The WS-Federation binding does not exist."))
 	}
 	if isMicrosoft365(app) {
-		return d.writeApplicationError(c, errEntraApplicationProtected)
+		return r.Status409(c, problemEntraRelyingParty)
 	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	rp, err := d.RelyingParties.Find(ctx, tenantID, wtrealm)
 	if err != nil || rp == nil {
-		return writeRelyingPartyNotFound(c)
+		return r.Status404(c, problemRelyingPartyNotFound)
 	}
 	var req updateWsFedRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	if req.Rules != nil {
 		defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
@@ -483,7 +539,7 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 			return err
 		}
 		if err := claimdomain.ValidateClaimReleaseRules(*req.Rules, defs); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 		}
 	}
 	now := time.Now().UTC()
@@ -494,9 +550,9 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 	}); err != nil {
 		switch {
 		case errors.Is(err, wsfedports.ErrInvalidTokenType):
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The token_type is invalid.")
+			return r.Status400(c, contract.Problem("invalid_request", "The token_type is invalid."))
 		case errors.Is(err, wsfedports.ErrRelyingPartyNotFound):
-			return writeRelyingPartyNotFound(c)
+			return r.Status404(c, problemRelyingPartyNotFound)
 		}
 		return err
 	}
@@ -506,7 +562,7 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 		})
 	}
 	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), now)
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 type updateSamlRequest struct {
@@ -541,6 +597,7 @@ func (r updateSamlRequest) specifiedFields() []string {
 }
 
 func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
+	r := contract.UpdateApplicationSamlConfig{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -549,22 +606,25 @@ func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	app, err := d.requireApp(c)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return contract.UpdateApplicationSamlConfig{}.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	entityID := bindingKeyOf(app, appdomain.ApplicationProtocolSAML)
 	if entityID == "" || d.ServiceProviders == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The SAML binding does not exist.")
+		return r.Status400(c, contract.Problem("invalid_request", "The SAML binding does not exist."))
 	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	sp, err := d.ServiceProviders.Find(ctx, tenantID, entityID)
 	if err != nil || sp == nil {
-		return writeServiceProviderNotFound(c)
+		return r.Status404(c, problemServiceProviderNotFound)
 	}
 	var req updateSamlRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	if req.Rules != nil {
 		defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
@@ -572,7 +632,7 @@ func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
 			return err
 		}
 		if err := claimdomain.ValidateClaimReleaseRules(*req.Rules, defs); err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 		}
 	}
 	now := time.Now().UTC()
@@ -586,9 +646,12 @@ func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
 		Rules:                             req.Rules, Now: now,
 	}); err != nil {
 		if errors.Is(err, samlports.ErrServiceProviderNotFound) {
-			return writeServiceProviderNotFound(c)
+			return r.Status404(c, problemServiceProviderNotFound)
 		}
-		return writeServiceProviderError(c, err)
+		if body, ok := invalidServiceProvider(err); ok {
+			return r.Status400(c, body)
+		}
+		return err
 	}
 	if req.NameIDSource != nil || req.Rules != nil {
 		d.Emit(&appdomain.ApplicationClaimMappingUpdated{
@@ -596,35 +659,35 @@ func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
 		})
 	}
 	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), now)
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
-func writeRelyingPartyNotFound(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusNotFound, "not_found", "The relying party does not exist.")
-}
+var (
+	problemRelyingPartyNotFound    = contract.Problem("not_found", "The relying party does not exist.")
+	problemServiceProviderNotFound = contract.Problem("not_found", "The service provider does not exist.")
+	// problemProtocolAlreadyRegistered は、作成しようとした wtrealm または entityID の RP と SP がすでにあることを表す。
+	// Entra の RP か、どの Application に属するかを区別しない。
+	problemProtocolAlreadyRegistered = contract.Problem("protocol_already_registered", "A relying party or service provider with this identifier already exists.")
+)
 
-func writeServiceProviderNotFound(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusNotFound, "not_found", "The service provider does not exist.")
-}
-
-// writeProtocolAlreadyRegistered は、作成しようとした wtrealm または entityID の RP と SP が
-// すでにあることを 409 に写す。Entra の RP か、どの Application に属するかを区別しない。
-func writeProtocolAlreadyRegistered(c *echo.Context) error {
-	return support.WriteProblem(c, http.StatusConflict, "protocol_already_registered", "A relying party or service provider with this identifier already exists.")
-}
-
-// writeServiceProviderError は、Saml が拒否した SP の設定を 400 または 409 に写す。それ以外は大域のエラー写像へ渡す。
-// 長さの上限のエラーは大域のエラー写像が 422 にする。
-func writeServiceProviderError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, samlports.ErrServiceProviderAlreadyRegistered):
-		return writeProtocolAlreadyRegistered(c)
-	case errors.Is(err, samlports.ErrSigningCertificateRequired):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Specify a certificate for AuthnRequest signature verification.")
-	case errors.Is(err, samldomain.ErrInvalidIDPProfile), errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
+// serviceProviderRegistered は、同じ entityID の SP がすでにあれば、その本文を返す。
+func serviceProviderRegistered(err error) (contract.Body, bool) {
+	if errors.Is(err, samlports.ErrServiceProviderAlreadyRegistered) {
+		return problemProtocolAlreadyRegistered, true
 	}
-	return err
+	return contract.Body{}, false
+}
+
+// invalidServiceProvider は、Saml が拒否した SP の設定であれば、その本文を返す。
+// 長さの上限のエラーは分類せず、大域のエラー写像が 422 にする。
+func invalidServiceProvider(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, samlports.ErrSigningCertificateRequired):
+		return contract.Problem("invalid_request", "Specify a certificate for AuthnRequest signature verification."), true
+	case errors.Is(err, samldomain.ErrInvalidIDPProfile), errors.Is(err, samldomain.ErrDedicatedIDPProfileCardinality):
+		return contract.Problem("invalid_request", err.Error()), true
+	}
+	return contract.Body{}, false
 }
 
 func (d Deps) requireApp(c *echo.Context) (*appdomain.Application, error) {

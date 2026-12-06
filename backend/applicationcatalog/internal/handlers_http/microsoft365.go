@@ -6,6 +6,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	"github.com/labstack/echo/v5"
@@ -47,8 +48,11 @@ func (d Deps) handleRegisterMicrosoft365(c *echo.Context) error {
 	if errors.Is(err, wsfeddomain.ErrEntraTenantInUse) {
 		return support.WriteProblem(c, http.StatusConflict, "entra_tenant_in_use", "A Microsoft Entra ID application already uses this Entra tenant.")
 	}
+	if invalid, ok := invalidApplicationRequest(err); ok {
+		return contract.RegisterMicrosoft365Application{}.Status400(c, invalid)
+	}
 	if err != nil {
-		return d.writeApplicationError(c, err)
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusCreated, map[string]string{"application_id": id})
 }

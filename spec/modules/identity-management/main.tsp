@@ -65,7 +65,7 @@ model GetAccountSummaryError403 {
 @get
 op GetAccountSummary(
 
-): GetAccountSummarySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAccountSummaryError403;
+): GetAccountSummarySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAccountSummaryError403 | AccountUserNotFoundResponse;
 
 model GetUserProfileSuccess_200 {
   @statusCode statusCode: 200;
@@ -88,7 +88,7 @@ model GetUserProfileError403 {
 @get
 op GetUserProfile(
 
-): GetUserProfileSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserProfileError403;
+): GetUserProfileSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserProfileError403 | AccountUserNotFoundResponse;
 
 model UpdateUserProfileSuccess_200 {
   @statusCode statusCode: 200;
@@ -126,6 +126,13 @@ model UpdateUserProfileError401 {
   @statusCode statusCode: 401;
   @header contentType: "application/problem+json";
   @body body: UpdateUserProfileError401Body;
+}
+
+@doc("要求の本人の利用者が、このテナントにもうない。")
+model AccountUserNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.UserNotFoundError;
 }
 
 union UpdateUserProfileError404Body {
@@ -219,7 +226,7 @@ model InvalidEmailChangeTokenResponse {
 @post
 op RequestEmailChange(
   @body body: IdMagic.Contract.AccountEmailChangeRequest
-): RequestEmailChangeSuccess_204 | RequestEmailChangeError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RequestEmailChangeError403 | RequestEmailChangeError422 | EmailChangeConflictResponse;
+): RequestEmailChangeSuccess_204 | RequestEmailChangeError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RequestEmailChangeError403 | AccountUserNotFoundResponse | RequestEmailChangeError422 | EmailChangeConflictResponse;
 
 model ConfirmEmailChangeHttpResponse {
   @doc("常に `ok` である。")
@@ -283,7 +290,7 @@ model ExportAccountDataError403 {
 @get
 op ExportAccountData(
 
-): ExportAccountDataSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ExportAccountDataError403;
+): ExportAccountDataSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ExportAccountDataError403 | AccountUserNotFoundResponse;
 
 model ListAdminUsersSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -465,16 +472,6 @@ model ApplyAdminUserImportSuccess_202 {
   @body body: IdMagic.Contract.UserImportJobRef;
 }
 
-union ApplyAdminUserImportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ApplyAdminUserImportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ApplyAdminUserImportError400Body;
-}
-
 union ApplyAdminUserImportError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -516,7 +513,7 @@ model ApplyAdminUserImportError409 {
 @post
 op ApplyAdminUserImport(
   @path preview_job_id: string
-): ApplyAdminUserImportSuccess_202 | ApplyAdminUserImportError400 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminUserImportError403 | ApplyAdminUserImportError404 | ApplyAdminUserImportError409;
+): ApplyAdminUserImportSuccess_202 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminUserImportError403 | ApplyAdminUserImportError404 | ApplyAdminUserImportError409;
 
 model GetAdminUserImportSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -679,16 +676,6 @@ model GetUserExportSuccess_200 {
   @body body: IdMagic.Contract.DataExportJob;
 }
 
-union GetUserExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetUserExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetUserExportError400Body;
-}
-
 union GetUserExportError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -717,7 +704,7 @@ model GetUserExportError503 {
 @get
 op GetUserExport(
   @path export_id: string
-): GetUserExportSuccess_200 | GetUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserExportError403 | DataExportNotFoundResponse | GetUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+): GetUserExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetUserExportError403 | DataExportNotFoundResponse | GetUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadUserExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -727,16 +714,6 @@ model DownloadUserExportFileSuccess_200 {
   @header("Content-Disposition") contentDisposition: string;
   @doc("CSV のバイト列。")
   @body body: bytes;
-}
-
-union DownloadUserExportFileError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DownloadUserExportFileError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DownloadUserExportFileError400Body;
 }
 
 union DownloadUserExportFileError403Body {
@@ -767,21 +744,11 @@ model DownloadUserExportFileError503 {
 @get
 op DownloadUserExportFile(
   @path export_id: string
-): DownloadUserExportFileSuccess_200 | DownloadUserExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadUserExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadUserExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
+): DownloadUserExportFileSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadUserExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadUserExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelUserExportSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.DataExportJob;
-}
-
-union CancelUserExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model CancelUserExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: CancelUserExportError400Body;
 }
 
 union CancelUserExportError403Body {
@@ -813,7 +780,7 @@ model CancelUserExportError503 {
 @route("/api/admin/v1/users/exports/{export_id}/cancel")
 @post
 op CancelUserExport(
-  @path export_id: string,): CancelUserExportSuccess_200 | CancelUserExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelUserExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+  @path export_id: string,): CancelUserExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | CancelUserExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelUserExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model StartGroupCsvExportSuccess_202 {
   @statusCode statusCode: 202;
@@ -929,16 +896,6 @@ model ApplyAdminGroupImportSuccess_202 {
   @body body: IdMagic.Contract.GroupImportJobRef;
 }
 
-union ApplyAdminGroupImportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ApplyAdminGroupImportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ApplyAdminGroupImportError400Body;
-}
-
 union ApplyAdminGroupImportError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -980,7 +937,7 @@ model ApplyAdminGroupImportError409 {
 @post
 op ApplyAdminGroupImport(
   @path preview_job_id: string
-): ApplyAdminGroupImportSuccess_202 | ApplyAdminGroupImportError400 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminGroupImportError403 | ApplyAdminGroupImportError404 | ApplyAdminGroupImportError409;
+): ApplyAdminGroupImportSuccess_202 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminGroupImportError403 | ApplyAdminGroupImportError404 | ApplyAdminGroupImportError409;
 
 model GetAdminGroupImportSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -1074,16 +1031,6 @@ model GetGroupExportSuccess_200 {
   @body body: IdMagic.Contract.DataExportJob;
 }
 
-union GetGroupExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetGroupExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetGroupExportError400Body;
-}
-
 union GetGroupExportError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -1112,7 +1059,7 @@ model GetGroupExportError503 {
 @get
 op GetGroupExport(
   @path export_id: string
-): GetGroupExportSuccess_200 | GetGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupExportError403 | DataExportNotFoundResponse | GetGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+): GetGroupExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupExportError403 | DataExportNotFoundResponse | GetGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadGroupExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -1122,16 +1069,6 @@ model DownloadGroupExportFileSuccess_200 {
   @header("Content-Disposition") contentDisposition: string;
   @doc("CSV のバイト列。")
   @body body: bytes;
-}
-
-union DownloadGroupExportFileError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DownloadGroupExportFileError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DownloadGroupExportFileError400Body;
 }
 
 union DownloadGroupExportFileError403Body {
@@ -1162,21 +1099,11 @@ model DownloadGroupExportFileError503 {
 @get
 op DownloadGroupExportFile(
   @path export_id: string
-): DownloadGroupExportFileSuccess_200 | DownloadGroupExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
+): DownloadGroupExportFileSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelGroupExportSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.DataExportJob;
-}
-
-union CancelGroupExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model CancelGroupExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: CancelGroupExportError400Body;
 }
 
 union CancelGroupExportError403Body {
@@ -1208,7 +1135,7 @@ model CancelGroupExportError503 {
 @route("/api/admin/v1/groups/exports/{export_id}/cancel")
 @post
 op CancelGroupExport(
-  @path export_id: string,): CancelGroupExportSuccess_200 | CancelGroupExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+  @path export_id: string,): CancelGroupExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model StartGroupMemberCsvExportSuccess_202 {
   @statusCode statusCode: 202;
@@ -1324,16 +1251,6 @@ model GetGroupMemberExportSuccess_200 {
   @body body: IdMagic.Contract.DataExportJob;
 }
 
-union GetGroupMemberExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetGroupMemberExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetGroupMemberExportError400Body;
-}
-
 union GetGroupMemberExportError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -1363,7 +1280,7 @@ model GetGroupMemberExportError503 {
 op GetGroupMemberExport(
   @path group_id: string,
   @path export_id: string
-): GetGroupMemberExportSuccess_200 | GetGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupMemberExportError403 | DataExportNotFoundResponse | GetGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+): GetGroupMemberExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupMemberExportError403 | DataExportNotFoundResponse | GetGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model DownloadGroupMemberExportFileSuccess_200 {
   @statusCode statusCode: 200;
@@ -1373,16 +1290,6 @@ model DownloadGroupMemberExportFileSuccess_200 {
   @header("Content-Disposition") contentDisposition: string;
   @doc("CSV のバイト列。")
   @body body: bytes;
-}
-
-union DownloadGroupMemberExportFileError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DownloadGroupMemberExportFileError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DownloadGroupMemberExportFileError400Body;
 }
 
 union DownloadGroupMemberExportFileError403Body {
@@ -1414,21 +1321,11 @@ model DownloadGroupMemberExportFileError503 {
 op DownloadGroupMemberExportFile(
   @path group_id: string,
   @path export_id: string
-): DownloadGroupMemberExportFileSuccess_200 | DownloadGroupMemberExportFileError400 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupMemberExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupMemberExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
+): DownloadGroupMemberExportFileSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | DownloadGroupMemberExportFileError403 | DataExportNotFoundResponse | DataExportNotDownloadableResponse | DownloadGroupMemberExportFileError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model CancelGroupMemberExportSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.DataExportJob;
-}
-
-union CancelGroupMemberExportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model CancelGroupMemberExportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: CancelGroupMemberExportError400Body;
 }
 
 union CancelGroupMemberExportError403Body {
@@ -1461,7 +1358,7 @@ model CancelGroupMemberExportError503 {
 @post
 op CancelGroupMemberExport(
   @path group_id: string,
-  @path export_id: string,): CancelGroupMemberExportSuccess_200 | CancelGroupMemberExportError400 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupMemberExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
+  @path export_id: string,): CancelGroupMemberExportSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | CancelGroupMemberExportError403 | DataExportNotFoundResponse | DataExportNotCancelableResponse | CancelGroupMemberExportError503 | IdMagic.Contract.InternalServerErrorResponse;
 
 model ImportAdminGroupMembersSuccess_202 {
   @statusCode statusCode: 202;
@@ -1509,16 +1406,6 @@ model ApplyAdminGroupMemberImportSuccess_202 {
   @body body: IdMagic.Contract.GroupMembershipImportJobRef;
 }
 
-union ApplyAdminGroupMemberImportError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ApplyAdminGroupMemberImportError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ApplyAdminGroupMemberImportError400Body;
-}
-
 union ApplyAdminGroupMemberImportError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -1561,7 +1448,7 @@ model ApplyAdminGroupMemberImportError409 {
 op ApplyAdminGroupMemberImport(
   @path group_id: string,
   @path preview_job_id: string
-): ApplyAdminGroupMemberImportSuccess_202 | ApplyAdminGroupMemberImportError400 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminGroupMemberImportError403 | ApplyAdminGroupMemberImportError404 | ApplyAdminGroupMemberImportError409;
+): ApplyAdminGroupMemberImportSuccess_202 | IdMagic.Contract.AuthenticationRequiredResponse | ApplyAdminGroupMemberImportError403 | ApplyAdminGroupMemberImportError404 | ApplyAdminGroupMemberImportError409;
 
 model GetAdminGroupMemberImportSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -1673,20 +1560,10 @@ op UpdateAdminUser(
   ...IdMagic.Contract.IfMatchHeaders,
   @path user_id: string,
   @body body: IdMagic.Contract.AdminUserUpdateRequest
-): UpdateAdminUserSuccess_200 | UpdateAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminUserError403 | UpdateAdminUserError409 | UpdateAdminUserError422 | IdMagic.Contract.PreconditionFailedResponse;
+): UpdateAdminUserSuccess_200 | UpdateAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateAdminUserError403 | AdminUserMissingResponse | UpdateAdminUserError409 | UpdateAdminUserError422 | IdMagic.Contract.PreconditionFailedResponse;
 
 model DisableAdminUserSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union DisableAdminUserError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableAdminUserError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableAdminUserError400Body;
 }
 
 union DisableAdminUserError403Body {
@@ -1700,6 +1577,27 @@ model DisableAdminUserError403 {
   @statusCode statusCode: 403;
   @header contentType: "application/problem+json";
   @body body: DisableAdminUserError403Body;
+}
+
+@doc("パスで指定したユーザーがない。")
+model AdminUserMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.UserNotFoundError;
+}
+
+@doc("管理者が、自分自身の削除の予約を取り消そうとした。")
+model RestoreAdminUserError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.SelfDeleteForbiddenError;
+}
+
+@doc("必須のアクションの種類が不正である。")
+model ClearUserRequiredActionError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequiredActionError;
 }
 
 union DisableAdminUserError422Body {
@@ -1728,20 +1626,10 @@ model DisableAdminUserError409 {
 @route("/api/admin/v1/users/{user_id}/disable")
 @post
 op DisableAdminUser(
-  @path user_id: string,): DisableAdminUserSuccess_204 | DisableAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableAdminUserError403 | DisableAdminUserError409 | DisableAdminUserError422;
+  @path user_id: string,): DisableAdminUserSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DisableAdminUserError403 | AdminUserMissingResponse | DisableAdminUserError409 | DisableAdminUserError422;
 
 model EnableAdminUserSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union EnableAdminUserError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableAdminUserError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableAdminUserError400Body;
 }
 
 union EnableAdminUserError403Body {
@@ -1773,7 +1661,7 @@ model EnableAdminUserError409 {
 @route("/api/admin/v1/users/{user_id}/enable")
 @post
 op EnableAdminUser(
-  @path user_id: string,): EnableAdminUserSuccess_204 | EnableAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableAdminUserError403 | EnableAdminUserError409;
+  @path user_id: string,): EnableAdminUserSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | EnableAdminUserError403 | AdminUserMissingResponse | EnableAdminUserError409;
 
 model DeleteAdminUserHttpRequest {
   @doc("`?purge=true` と同じ意味で、論理削除を飛ばして即座に匿名化する。省くと論理削除になる。")
@@ -1830,21 +1718,11 @@ op DeleteAdminUser(
   @doc("`true` は論理削除を飛ばして即座に匿名化する。ボディの `force` と同じである。ボディ自体は任意である。")
   @query purge?: boolean,
   @body body: DeleteAdminUserHttpRequest
-): DeleteAdminUserSuccess_204 | DeleteAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminUserError403 | DeleteAdminUserError422 | IdMagic.Contract.PreconditionFailedResponse;
+): DeleteAdminUserSuccess_204 | DeleteAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminUserError403 | AdminUserMissingResponse | DeleteAdminUserError422 | IdMagic.Contract.PreconditionFailedResponse;
 
 model RestoreAdminUserSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AdminUserResponse;
-}
-
-union RestoreAdminUserError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RestoreAdminUserError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RestoreAdminUserError400Body;
 }
 
 union RestoreAdminUserError403Body {
@@ -1877,7 +1755,7 @@ model RestoreAdminUserError409 {
 @route("/api/admin/v1/users/{user_id}/restore")
 @post
 op RestoreAdminUser(
-  @path user_id: string,): RestoreAdminUserSuccess_200 | RestoreAdminUserError400 | IdMagic.Contract.AuthenticationRequiredResponse | RestoreAdminUserError403 | RestoreAdminUserError409;
+  @path user_id: string,): RestoreAdminUserSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RestoreAdminUserError403 | AdminUserMissingResponse | RestoreAdminUserError409 | RestoreAdminUserError422;
 
 model SetUserRequiredActionSuccess_200 {
   @statusCode statusCode: 200;
@@ -1925,21 +1803,11 @@ model SetUserRequiredActionError422 {
 op SetUserRequiredAction(
   @path user_id: string,
   @body body: IdMagic.Contract.AdminRequiredActionRequest
-): SetUserRequiredActionSuccess_200 | SetUserRequiredActionError400 | IdMagic.Contract.AuthenticationRequiredResponse | SetUserRequiredActionError403 | SetUserRequiredActionError422;
+): SetUserRequiredActionSuccess_200 | SetUserRequiredActionError400 | IdMagic.Contract.AuthenticationRequiredResponse | SetUserRequiredActionError403 | AdminUserMissingResponse | SetUserRequiredActionError422;
 
 model ClearUserRequiredActionSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AdminUserResponse;
-}
-
-union ClearUserRequiredActionError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ClearUserRequiredActionError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ClearUserRequiredActionError400Body;
 }
 
 union ClearUserRequiredActionError403Body {
@@ -1963,7 +1831,7 @@ model ClearUserRequiredActionError403 {
 op ClearUserRequiredAction(
   @path user_id: string,
   @path action: string
-): ClearUserRequiredActionSuccess_200 | ClearUserRequiredActionError400 | IdMagic.Contract.AuthenticationRequiredResponse | ClearUserRequiredActionError403;
+): ClearUserRequiredActionSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ClearUserRequiredActionError403 | AdminUserMissingResponse | ClearUserRequiredActionError422;
 
 model ListGroupsSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -2013,16 +1881,6 @@ model GetGroupSuccess_200 {
   @body body: GetGroupHttpResponse;
 }
 
-union GetGroupError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetGroupError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetGroupError400Body;
-}
-
 union GetGroupError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -2041,7 +1899,7 @@ model GetGroupError403 {
 @get
 op GetGroup(
   @path group_id: string
-): GetGroupSuccess_200 | GetGroupError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupError403;
+): GetGroupSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetGroupError403 | GroupMissingResponse;
 
 model CreateGroupSuccess_201 {
   @statusCode statusCode: 201;
@@ -2166,10 +2024,43 @@ op UpdateGroup(
   ...IdMagic.Contract.IfMatchHeaders,
   @path group_id: string,
   @body body: IdMagic.Contract.GroupUpdateRequest
-): UpdateGroupSuccess_200 | UpdateGroupError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateGroupError403 | UpdateGroupError409 | UpdateGroupError422 | IdMagic.Contract.PreconditionFailedResponse;
+): UpdateGroupSuccess_200 | UpdateGroupError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateGroupError403 | GroupMissingResponse | UpdateGroupError409 | UpdateGroupError422 | IdMagic.Contract.PreconditionFailedResponse;
 
 model DeleteGroupSuccess_204 {
   @statusCode statusCode: 204;
+}
+
+@doc("パスで指定したグループがない。")
+model GroupMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.GroupNotFoundError;
+}
+
+union GroupOrUserNotFoundBody {
+  IdMagic.Contract.GroupNotFoundError,
+  IdMagic.Contract.UserNotFoundError,
+}
+
+@doc("パスで指定したグループか、指定したユーザーがない。")
+model GroupOrUserMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: GroupOrUserNotFoundBody;
+}
+
+@doc("パスで指定したユーザーがない。")
+model GroupUserMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.UserNotFoundError;
+}
+
+@doc("グループに動的な所属の規則がない。")
+model DynamicGroupRuleMissingResponse {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidDynamicGroupRuleError;
 }
 
 model SetGroupRoleDelegationNotFound {
@@ -2187,16 +2078,6 @@ op SetGroupRoleDelegation(
   @path group_id: string,
   @body body: IdMagic.Contract.GroupRoleDelegationRequest
 ): UpdateGroupSuccess_200 | UpdateGroupError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateGroupError403 | SetGroupRoleDelegationNotFound | UpdateGroupError422;
-
-union DeleteGroupError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteGroupError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteGroupError400Body;
-}
 
 union DeleteGroupError403Body {
   IdMagic.Contract.CsrfFailedError,
@@ -2219,7 +2100,7 @@ model DeleteGroupError403 {
 op DeleteGroup(
   ...IdMagic.Contract.IfMatchHeaders,
   @path group_id: string
-): DeleteGroupSuccess_204 | DeleteGroupError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteGroupError403 | IdMagic.Contract.PreconditionFailedResponse;
+): DeleteGroupSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteGroupError403 | GroupMissingResponse | IdMagic.Contract.PreconditionFailedResponse;
 
 model AddGroupMemberSuccess_204 {
   @statusCode statusCode: 204;
@@ -2262,20 +2143,10 @@ model AddGroupMemberError403 {
 op AddGroupMember(
   @path group_id: string,
   @path user_id: string
-): AddGroupMemberSuccess_204 | AddGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | DynamicMembershipConflict;
+): AddGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | GroupOrUserMissingResponse | DynamicMembershipConflict;
 
 model RemoveGroupMemberSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union RemoveGroupMemberError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RemoveGroupMemberError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RemoveGroupMemberError400Body;
 }
 
 union RemoveGroupMemberError403Body {
@@ -2299,7 +2170,7 @@ model RemoveGroupMemberError403 {
 op RemoveGroupMember(
   @path group_id: string,
   @path user_id: string
-): RemoveGroupMemberSuccess_204 | RemoveGroupMemberError400 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403 | DynamicMembershipConflict;
+): RemoveGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403 | GroupOrUserMissingResponse | DynamicMembershipConflict;
 
 model UpdateDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;
@@ -2347,7 +2218,7 @@ model UpdateDynamicGroupRuleError422 {
 op UpdateDynamicGroupRule(
   @path group_id: string,
   @body body: IdMagic.Contract.DynamicGroupRuleRequest
-): UpdateDynamicGroupRuleSuccess_200 | UpdateDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateDynamicGroupRuleError403 | UpdateDynamicGroupRuleError422 | DynamicMembershipConflict;
+): UpdateDynamicGroupRuleSuccess_200 | UpdateDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | UpdateDynamicGroupRuleError403 | GroupMissingResponse | UpdateDynamicGroupRuleError422 | DynamicMembershipConflict;
 
 model PreviewDynamicGroupRuleHttpResponse {
   results: IdMagic.Contract.DynamicGroupPreviewResult[];
@@ -2399,21 +2270,11 @@ model PreviewDynamicGroupRuleError422 {
 op PreviewDynamicGroupRule(
   @path group_id: string,
   @body body: IdMagic.Contract.DynamicGroupPreviewRequest
-): PreviewDynamicGroupRuleSuccess_200 | PreviewDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | PreviewDynamicGroupRuleError403 | PreviewDynamicGroupRuleError422;
+): PreviewDynamicGroupRuleSuccess_200 | PreviewDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | PreviewDynamicGroupRuleError403 | GroupOrUserMissingResponse | PreviewDynamicGroupRuleError422;
 
 model EnableDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.DynamicGroupRule;
-}
-
-union EnableDynamicGroupRuleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableDynamicGroupRuleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableDynamicGroupRuleError400Body;
 }
 
 union EnableDynamicGroupRuleError403Body {
@@ -2435,21 +2296,11 @@ model EnableDynamicGroupRuleError403 {
 @route("/api/admin/v1/groups/{group_id}/dynamic-rule/enable")
 @post
 op EnableDynamicGroupRule(
-  @path group_id: string,): EnableDynamicGroupRuleSuccess_200 | EnableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableDynamicGroupRuleError403 | DynamicMembershipConflict;
+  @path group_id: string,): EnableDynamicGroupRuleSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | EnableDynamicGroupRuleError403 | DynamicGroupRuleMissingResponse;
 
 model DisableDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.DynamicGroupRule;
-}
-
-union DisableDynamicGroupRuleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableDynamicGroupRuleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableDynamicGroupRuleError400Body;
 }
 
 union DisableDynamicGroupRuleError403Body {
@@ -2471,21 +2322,11 @@ model DisableDynamicGroupRuleError403 {
 @route("/api/admin/v1/groups/{group_id}/dynamic-rule/disable")
 @post
 op DisableDynamicGroupRule(
-  @path group_id: string,): DisableDynamicGroupRuleSuccess_200 | DisableDynamicGroupRuleError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableDynamicGroupRuleError403 | DynamicMembershipConflict;
+  @path group_id: string,): DisableDynamicGroupRuleSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | DisableDynamicGroupRuleError403 | DynamicGroupRuleMissingResponse;
 
 model ListUserGroupsSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.UserGroupsResponse;
-}
-
-union ListUserGroupsError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ListUserGroupsError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ListUserGroupsError400Body;
 }
 
 union ListUserGroupsError403Body {
@@ -2506,7 +2347,7 @@ model ListUserGroupsError403 {
 @get
 op ListUserGroups(
   @path user_id: string
-): ListUserGroupsSuccess_200 | ListUserGroupsError400 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserGroupsError403;
+): ListUserGroupsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserGroupsError403 | GroupUserMissingResponse;
 
 model ListAgentsSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;
@@ -2670,7 +2511,7 @@ op ConfirmAgentObservation(
 @post
 op ExcludeAgentObservation(
   @path observation_id: string
-): AgentObservationDecisionSuccess_200 | AgentObservationError400 | IdMagic.Contract.AuthenticationRequiredResponse | AgentObservationError403 | AgentObservationDecisionError404 | AgentObservationDecisionError409;
+): AgentObservationDecisionSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AgentObservationError403 | AgentObservationDecisionError404 | AgentObservationDecisionError409;
 
 @doc("管理者が、確認または除外した観測を未決定へ戻す。既存の権限は増減しない（REQ-IDMANAGEMENT-100、REQ-IDMANAGEMENT-101）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["agents:write"])
@@ -2679,21 +2520,11 @@ op ExcludeAgentObservation(
 @post
 op ReopenAgentObservation(
   @path observation_id: string
-): AgentObservationDecisionSuccess_200 | AgentObservationError400 | IdMagic.Contract.AuthenticationRequiredResponse | AgentObservationError403 | AgentObservationDecisionError404;
+): AgentObservationDecisionSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AgentObservationError403 | AgentObservationDecisionError404;
 
 model GetAgentSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AgentSummaryResponse;
-}
-
-union GetAgentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetAgentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetAgentError400Body;
 }
 
 union GetAgentError403Body {
@@ -2724,7 +2555,7 @@ model GetAgentError404 {
 @get
 op GetAgent(
   @path agent_id: string
-): GetAgentSuccess_200 | GetAgentError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetAgentError403 | GetAgentError404;
+): GetAgentSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAgentError403 | GetAgentError404;
 
 model GetAgentAccessSummarySuccess_200 {
   @statusCode statusCode: 200;
@@ -2878,16 +2709,6 @@ model DisableAgentSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DisableAgentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableAgentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableAgentError400Body;
-}
-
 union DisableAgentError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -2927,20 +2748,10 @@ model DisableAgentError409 {
 @route("/api/admin/v1/agents/{agent_id}/disable")
 @post
 op DisableAgent(
-  @path agent_id: string,): DisableAgentSuccess_204 | DisableAgentError400 | IdMagic.Contract.AuthenticationRequiredResponse | DisableAgentError403 | DisableAgentError404 | DisableAgentError409;
+  @path agent_id: string,): DisableAgentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DisableAgentError403 | DisableAgentError404 | DisableAgentError409;
 
 model EnableAgentSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union EnableAgentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableAgentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableAgentError400Body;
 }
 
 union EnableAgentError403Body {
@@ -2983,20 +2794,10 @@ model EnableAgentError409 {
 @route("/api/admin/v1/agents/{agent_id}/enable")
 @post
 op EnableAgent(
-  @path agent_id: string,): EnableAgentSuccess_204 | EnableAgentError400 | IdMagic.Contract.AuthenticationRequiredResponse | EnableAgentError403 | EnableAgentError404 | EnableAgentError409;
+  @path agent_id: string,): EnableAgentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | EnableAgentError403 | EnableAgentError404 | EnableAgentError409;
 
 model KillAgentSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union KillAgentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model KillAgentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: KillAgentError400Body;
 }
 
 union KillAgentError403Body {
@@ -3038,20 +2839,10 @@ model KillAgentError409 {
 @route("/api/admin/v1/agents/{agent_id}/kill")
 @post
 op KillAgent(
-  @path agent_id: string,): KillAgentSuccess_204 | KillAgentError400 | IdMagic.Contract.AuthenticationRequiredResponse | KillAgentError403 | KillAgentError404 | KillAgentError409;
+  @path agent_id: string,): KillAgentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | KillAgentError403 | KillAgentError404 | KillAgentError409;
 
 model DeleteAgentSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union DeleteAgentError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteAgentError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteAgentError400Body;
 }
 
 union DeleteAgentError403Body {
@@ -3094,7 +2885,7 @@ model DeleteAgentError409 {
 @delete
 op DeleteAgent(
   @path agent_id: string
-): DeleteAgentSuccess_204 | DeleteAgentError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAgentError403 | DeleteAgentError404 | DeleteAgentError409;
+): DeleteAgentSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAgentError403 | DeleteAgentError404 | DeleteAgentError409;
 
 model BindAgentCredentialSuccess_204 {
   @statusCode statusCode: 204;
@@ -3169,16 +2960,6 @@ model UnbindAgentCredentialSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union UnbindAgentCredentialError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model UnbindAgentCredentialError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: UnbindAgentCredentialError400Body;
-}
-
 union UnbindAgentCredentialError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -3210,7 +2991,7 @@ model UnbindAgentCredentialError404 {
 op UnbindAgentCredential(
   @path agent_id: string,
   @path client_id: string
-): UnbindAgentCredentialSuccess_204 | UnbindAgentCredentialError400 | IdMagic.Contract.AuthenticationRequiredResponse | UnbindAgentCredentialError403 | UnbindAgentCredentialError404;
+): UnbindAgentCredentialSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | UnbindAgentCredentialError403 | UnbindAgentCredentialError404;
 }
 
 }

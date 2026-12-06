@@ -26,7 +26,7 @@
  */
 
 import type { GoFile } from './contract-drift.ts'
-import { collectRoutes, routeHandler, shapeIndex } from './contract-drift.ts'
+import { collectGroupPrefixes, collectRoutes, routeHandler, shapeIndex } from './contract-drift.ts'
 import { goDirectory, maskGoNonCode, splitGoArguments, withoutGoComments } from './go-source.ts'
 
 export type { GoFile }
@@ -138,22 +138,36 @@ const STATUS_ARGUMENT = new Set([
 ])
 
 /**
- * Helpers that dispatch on an error value and are followed anyway, because the
- * error comes from the guard standing next to the call rather than from a use
- * case, so both branches are reachable at every call site.
+ * エラー値で分岐しても、前提判定と同じく全分岐を読む定義の印。定義の doc コメントに書く。
  *
- * `WriteAdminAccessError` and `WriteAccessTokenError` answer the two outcomes of
- * `RequireAdmin` and of bearer validation: not authenticated (401) and not
- * permitted (403). `WriteServerError` is the shared 500 fallback written out
- * locally; following it costs nothing because 500 is not declared anywhere (see
- * PIPELINE below) and refusing to follow it would cost the operation its S2.
+ * 写像の分岐がどの呼び出し元からも届くとき、または分岐の表が標準そのものであるときに付ける。
+ * 前者は、隣の前提判定が返すエラーを写す関数（未認証の 401 と権限不足の 403）である。後者は、
+ * エラーコードから状態コードが一つに決まるプロトコルのエラー応答（OAuth の RFC 6749 の 5.2 節、
+ * SCIM の RFC 7644 の 3.12 節など）で、操作が分岐の一部に届かなくても、その状態コードの宣言は
+ * 標準の範囲の宣言になる。検査器は関数の名前を知らず、この印だけを読む。
  */
-const FOLLOWED = new Set([
-  'WriteAdminAccessError',
-  'WriteAccessTokenError',
-  'WriteControlPlaneAccessError',
-  'WriteServerError',
-])
+const FOLLOW_DIRECTIVE = /^\/\/status:follow\b/m
+
+/**
+ * 応答を引数に取っても状態コードを書かない呼び出し。http.MaxBytesReader は本文の読み取りを制限するだけである。
+ * 入れ子の引数（io.ReadAll(http.MaxBytesReader(c.Response(), ...))）にも当てる。
+ */
+const RESPONSE_WITHOUT_WRITE = /\bMaxBytesReader\(c\.Response\(\)/
+
+/** 応答そのものを引数に渡す呼び出し。`c.Response().Header()` から読んだ値を渡すだけのものは含めない。 */
+const HANDS_RESPONSE = /(^|,)\s*c\.Response\(\)\s*(,|$)/
+
+/**
+ * 操作ごとに生成した型付きの応答（backend/shared/http/contract_http）。
+ * その型は宣言した状態コードごとに Status<NNN> のメソッドを持つので、メソッド名が状態コードを決める。
+ */
+const TYPED_RUNTIME = 'backend/shared/http/contract_http/'
+const TYPED_STATUS = /^Status([1-5][0-9]{2})$/
+
+const typedStatus = (name: string): number | undefined => {
+  const code = TYPED_STATUS.exec(name)?.[1]
+  return code === undefined ? undefined : Number(code)
+}
 
 /**
  * 500 is the shared error handler's answer to an error no handler mapped. It is
@@ -224,6 +238,20 @@ type Definition = {
   receiver?: string
   body: string
   parameters: string
+  /** doc コメントに `//status:follow` を持つ。 */
+  follow: boolean
+}
+
+/** doc コメントに FOLLOW_DIRECTIVE を持つ関数とメソッドの名前。doc コメントは func の直前の連続した行コメントである。 */
+function followedNames(source: string): Set<string> {
+  const names = new Set<string>()
+  for (const match of source.matchAll(
+    /((?:^[ \t]*\/\/[^\n]*\n)+)func\s+(?:\([^)]*\)\s*)?(\w+)/gm,
+  )) {
+    const [, doc, name] = match
+    if (doc && name && FOLLOW_DIRECTIVE.test(doc.replace(/^[ \t]+/gm, ''))) names.add(name)
+  }
+  return names
 }
 
 /**
@@ -236,6 +264,8 @@ function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
   const definitions = new Map<string, Definition[]>()
   for (const file of files) {
     if (!file.source.includes('*echo.Context')) continue
+    const typedRuntime = file.path.includes(TYPED_RUNTIME)
+    const follow = followedNames(file.source)
     const source = withoutGoComments(file.source)
     const code = maskGoNonCode(source)
     for (const match of code.matchAll(/^func\s+(?:\(([^)]*)\)\s*)?(\w+)/gm)) {
@@ -251,6 +281,9 @@ function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
       const parametersAt = signature.indexOf('(', match[0].length - name.length)
       const parameters =
         parametersAt === -1 ? '' : (sliceBalanced(signature, parametersAt, '()') ?? '')
+      // 型付きの応答の本文（Problem、JSON など）は、状態コードを受け取って書くクロージャーを返す。
+      // 状態コードは呼び出し側の Status<NNN> が決めるので、Context を引数に取らない定義は読まない。
+      if (typedRuntime && !parameters.includes('*echo.Context')) continue
       definitions.set(name, [
         ...(definitions.get(name) ?? []),
         {
@@ -260,6 +293,7 @@ function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
           receiver: match[1] === undefined ? undefined : /^\s*(\w+)\s+\*?\w/.exec(match[1])?.[1],
           body,
           parameters,
+          follow: follow.has(name),
         },
       ])
     }
@@ -277,19 +311,39 @@ function collectDefinitions(files: GoFile[]): Map<string, Definition[]> {
 type CallSite = { name: string; qualifier: string; args: string }
 
 function callSites(body: string): CallSite[] {
-  const sites: CallSite[] = []
+  const sites: Array<CallSite & { at: number; end: number }> = []
   const code = maskGoNonCode(body)
   for (const match of code.matchAll(/([\w.]*\.)?(\w+)\s*\(/g)) {
     const name = match[2]
     if (!name) continue
     const open = match.index + match[0].length - 1
-    const qualifier = match[1] === undefined ? '' : match[1].slice(0, -1) || '.'
+    // 式の結果のメソッド（`x().M(...)`）は修飾を `.` とする。context の Echo を通したものだけは区別する。
+    const onEcho = match[1] === '.' && code.slice(0, match.index).endsWith('c.Echo()')
+    const qualifier = onEcho
+      ? 'c.Echo()'
+      : match[1] === undefined
+        ? ''
+        : match[1].slice(0, -1) || '.'
     const maskedArgs = sliceBalanced(code, open, '()')
     if (maskedArgs !== undefined) {
-      sites.push({ name, qualifier, args: body.slice(open + 1, open + 1 + maskedArgs.length) })
+      sites.push({
+        name,
+        qualifier,
+        args: body.slice(open + 1, open + 1 + maskedArgs.length),
+        at: match.index,
+        end: open + 1 + maskedArgs.length,
+      })
     }
   }
+  // 型付きの応答の引数は本文の書き方（contract.JSON など）であり、状態コードを書かない。
+  // 状態コードはそれを受け取る Status<NNN> が決めるので、引数の中の呼び出しは書き込みに数えない。
+  const typedArgs = sites.filter((site) => typedStatus(site.name) !== undefined)
   return sites
+    .filter(
+      (site) =>
+        !typedArgs.some((outer) => outer !== site && site.at > outer.at && site.at < outer.end),
+    )
+    .map(({ name, qualifier, args }) => ({ name, qualifier, args }))
 }
 
 /**
@@ -322,6 +376,7 @@ export function collectReturnedProblemCodes(
 ): Map<string, Set<string>> {
   const routes = collectRoutes(files)
   const shapes = shapeIndex(routes)
+  const prefixes = collectGroupPrefixes(files)
   const definitions = collectDefinitions(files)
   const { constants, tables } = problemCodeValues(files)
   const traced = new Map<Definition, Set<string>>()
@@ -358,7 +413,7 @@ export function collectReturnedProblemCodes(
   for (const [path, item] of Object.entries(document.paths ?? {})) {
     for (const [method, operation] of Object.entries(item)) {
       if (!operation.operationId || !HTTP_METHODS.includes(method)) continue
-      const handler = routeHandler(method.toUpperCase() + ' ' + path, routes, shapes)
+      const handler = routeHandler(method.toUpperCase() + ' ' + path, routes, shapes, prefixes)
       const candidates = handler ? definitions.get(handler) : undefined
       if (candidates?.length === 1 && candidates[0]) {
         returned.set(operation.operationId, trace(candidates[0]))
@@ -430,6 +485,8 @@ function statusesIn(args: string): number[] {
 }
 
 function literalStatusArgument(call: CallSite): number | undefined {
+  const typed = typedStatus(call.name)
+  if (typed !== undefined) return typed
   if (!STATUS_ARGUMENT.has(call.name)) return undefined
   const [first, second] = splitGoArguments(call.args)
   // Echo 自身のメソッドは第 1 引数、共有の書き込み関数は context の直後に受け取る。
@@ -439,6 +496,11 @@ function literalStatusArgument(call: CallSite): number | undefined {
 
 /** Literal Problem Details codes whose status is settled at a WriteProblem call. */
 function problemCodesIn(call: { name: string; args: string }): Array<[number, string]> {
+  const typed = typedStatus(call.name)
+  if (typed !== undefined) {
+    const code = /\bProblem\(\s*"([a-z0-9_]+)"/.exec(call.args)?.[1]
+    return code ? [[typed, code]] : []
+  }
   if (call.name !== 'WriteProblem') return []
   const found: Array<[number, string]> = []
   for (const match of call.args.matchAll(/http\.(Status\w+)\s*,\s*"([a-z0-9_]+)"/g)) {
@@ -456,7 +518,7 @@ function problemCodesIn(call: { name: string; args: string }): Array<[number, st
  * `errors.Is`, and is a mapper all the same.
  */
 function isGuard(definition: Definition): boolean {
-  if (FOLLOWED.has(definition.name)) return true
+  if (definition.follow) return true
   return (
     !/(^|[\s,([])error([\s,)]|$)/.test(definition.parameters) &&
     !/\berrors\.(Is|As|AsType)\b/.test(definition.body)
@@ -494,8 +556,11 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
   // echo's primitives until it stops changing, so a call to something that
   // never writes is not mistaken for a silent one that does.
   const writers = new Set<Definition>()
+  // 状態コードを引数に取る書き手は、引数のない同名のメソッド（uuid の String() など）と区別する。
   const writes = (call: CallSite & { candidates: Definition[] }) =>
-    STATUS_ARGUMENT.has(call.name) || call.candidates.some((callee) => writers.has(callee))
+    (STATUS_ARGUMENT.has(call.name) && call.args.trim() !== '') ||
+    typedStatus(call.name) !== undefined ||
+    call.candidates.some((callee) => writers.has(callee))
   for (;;) {
     let grew = false
     for (const [definition, calls] of sites) {
@@ -508,15 +573,52 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
     if (!grew) break
   }
 
+  // 型付きの変換：Status<NNN> か型付きの変換の呼び出しを含み、ほかの書き込みがすべて型付きの変換か前提判定の
+  // 呼び出しである定義。操作の型を受け取って複数の操作が共有するハンドラーの本体もこれに当たる。
+  // 書ける状態コードはコンパイラーが呼び出し元の操作の宣言に限るので、エラー値で分岐していても
+  // 前提判定と同じく分岐をすべて読む。宣言漏れの誤報にはならず、宣言しすぎの判定では多めに数える。
+  const typed = new Set<Definition>()
+  for (;;) {
+    let grew = false
+    for (const [definition, calls] of sites) {
+      if (typed.has(definition) || !writers.has(definition)) continue
+      const written = calls.filter(writes)
+      const settled =
+        written.some(
+          (call) =>
+            typedStatus(call.name) !== undefined ||
+            (call.candidates.length === 1 && typed.has(call.candidates[0] as Definition)),
+        ) &&
+        written.every((call) => {
+          if (typedStatus(call.name) !== undefined) return true
+          const [callee] = call.candidates
+          return (
+            call.candidates.length === 1 &&
+            callee !== undefined &&
+            (typed.has(callee) || isGuard(callee))
+          )
+        })
+      if (settled) {
+        typed.add(definition)
+        grew = true
+      }
+    }
+    if (!grew) break
+  }
+
   const read = new Map<Definition, Responder>()
   const delegates = new Map<Definition, Definition[]>()
   const callers = new Map<Definition, Set<Definition>>()
+  // 呼び出し側が状態コードを渡す前提判定。渡した値は呼び出し側が決めるが、引数によらず定数で書く分岐
+  // （query の応答のリダイレクトに対する form_post の 200 など）の状態コードだけを受け継ぐ。
+  const constantsOf = new Map<Definition, Definition[]>()
   for (const [definition, calls] of sites) {
     const statuses = new Set<number>()
     const problemCodes = new Map<number, Set<string>>()
     const unread = new Set<string>()
     const ambiguous: Ambiguity[] = []
     const followed = new Set<Definition>()
+    const parameterised = new Set<Definition>()
     for (const call of calls) {
       for (const [status, code] of problemCodesIn(call)) {
         problemCodes.set(status, (problemCodes.get(status) ?? new Set()).add(code))
@@ -525,7 +627,24 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
       // ...)` on /metrics — writes a status this reader never sees. Reading the
       // header off the context is not that: there the response object is the
       // receiver, not an argument.
-      if (call.args.includes('c.Response()')) {
+      if (
+        HANDS_RESPONSE.test(call.args) &&
+        !RESPONSE_WITHOUT_WRITE.test(`${call.name}(${call.args}`)
+      ) {
+        unread.add(call.name)
+        continue
+      }
+      // 定義の見つからない呼び出し（関数値のフィールドやインターフェースのメソッド）へ context を
+      // そのまま渡すと、その先が書く状態コードはこの読み手に見えない。ただし、定義の引数で受け取った
+      // 関数（呼び出し側が渡すクロージャーで、本文は呼び出し側で読む）と、context が持つ共有の
+      // エラーハンドラー（`return err` と同じ写像）は除く。
+      if (
+        call.candidates.length === 0 &&
+        !writes(call) &&
+        /(^|,)\s*c\s*(,|$)/.test(call.args) &&
+        !new RegExp(`(^|,)\\s*${call.name}\\s`).test(definition.parameters) &&
+        !call.qualifier.startsWith('c.Echo()')
+      ) {
         unread.add(call.name)
         continue
       }
@@ -534,6 +653,8 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
       const constants = numeric === undefined ? statusesIn(call.args) : [numeric]
       if (constants.length > 0) {
         for (const status of constants) statuses.add(status)
+        const only = call.candidates.filter((callee) => callee !== definition)
+        if (only.length === 1 && only[0] && isGuard(only[0])) parameterised.add(only[0])
         continue
       }
       if (STATUS_ARGUMENT.has(call.name)) {
@@ -544,12 +665,9 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
       const [callee] = callees
       if (callee === undefined) continue
       if (callees.length === 1) {
-        // 監査のように真偽値で制御面とテナント管理の入口を共用する前提判定では、
-        // 呼び出し元で値が決まるまで制御面固有の拒否を帰属できない。
-        const conditionalControlPlane =
-          call.name === 'WriteControlPlaneAccessError' && /\bbool\b/.test(definition.parameters)
-        if (isGuard(callee) && !conditionalControlPlane) followed.add(callee)
-        else unread.add(call.name)
+        if (isGuard(callee) || typed.has(callee)) {
+          followed.add(callee)
+        } else unread.add(call.name)
         continue
       }
       // 候補がすべてエラー値で分岐するなら、1 つに決まっても読まないので結果は変わらない。
@@ -569,7 +687,8 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
       definitions: (definitions.get(definition.name) ?? []).map((found) => found.path),
     })
     delegates.set(definition, [...followed])
-    for (const callee of followed) {
+    constantsOf.set(definition, [...parameterised])
+    for (const callee of [...followed, ...parameterised]) {
       callers.set(callee, (callers.get(callee) ?? new Set()).add(definition))
     }
   }
@@ -605,6 +724,9 @@ export function collectResponders(files: GoFile[]): Map<string, Responder> {
           responder.ambiguous.push(entry)
         }
       }
+    }
+    for (const callee of constantsOf.get(definition) ?? []) {
+      for (const status of read.get(callee)?.statuses ?? []) responder.statuses.add(status)
     }
     if (size(responder) !== before) {
       for (const caller of callers.get(definition) ?? []) work.push(caller)
@@ -694,6 +816,7 @@ export function diffStatusCodes(document: OpenAPIDocument, goFiles: GoFile[]): S
   const routes = collectRoutes(goFiles)
   const responders = collectResponders(goFiles)
   const shapes = shapeIndex(routes)
+  const prefixes = collectGroupPrefixes(goFiles)
 
   const findings: Finding[] = []
   const unresolved: Unresolved[] = []
@@ -706,7 +829,7 @@ export function diffStatusCodes(document: OpenAPIDocument, goFiles: GoFile[]): S
       if (!operationId) continue
       const key = `${method.toUpperCase()} ${path}`
 
-      const handlerName = routeHandler(key, routes, shapes)
+      const handlerName = routeHandler(key, routes, shapes, prefixes)
       if (!handlerName) {
         unresolved.push({ operationId, reason: 'route-not-found', detail: key })
         continue

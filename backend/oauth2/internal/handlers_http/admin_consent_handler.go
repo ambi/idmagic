@@ -10,6 +10,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -78,6 +79,7 @@ func (d Deps) handleListAdminConsents(c *echo.Context) error {
 }
 
 func (d Deps) handleGetAdminConsent(c *echo.Context) error {
+	r := contract.GetAdminConsent{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -85,13 +87,15 @@ func (d Deps) handleGetAdminConsent(c *echo.Context) error {
 	consent, err := consentusecases.GetConsent(
 		ctx, d.ConsentDeps(), c.Param("sub"), c.Param("client_id"),
 	)
+	if body, ok := consentMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeConsentError(c, err)
+		return err
 	}
 	clientName := d.ClientDisplayNameResolver.Resolve(ctx, support.RequestTenantID(c), consent.ClientID)
-	return support.NoStoreJSON(
-		c, http.StatusOK, toAdminConsentResponse(consent, clientName, d.resolveUsername(ctx, map[string]string{}, consent.UserID), time.Now().UTC()),
-	)
+	response := toAdminConsentResponse(consent, clientName, d.resolveUsername(ctx, map[string]string{}, consent.UserID), time.Now().UTC())
+	return r.Status200(c, contract.JSON(response))
 }
 
 // resolveUsername は user_id を preferred_username へ解決し、結果を cache に丸める (wi-141)。
@@ -114,18 +118,22 @@ func (d Deps) handleRevokeAdminConsent(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.RevokeAdminConsent{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := consentusecases.RevokeConsent(
+	err = consentusecases.RevokeConsent(
 		c.Request().Context(), d.ConsentDeps(), actor.ID,
 		c.Param("sub"), c.Param("client_id"), time.Now().UTC(),
-	); err != nil {
-		return writeConsentError(c, err)
+	)
+	if body, ok := consentMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 func toAdminConsentResponse(consent *oauthdomain.Consent, clientName, preferredUsername string, now time.Time) adminConsentResponse {
@@ -137,10 +145,10 @@ func toAdminConsentResponse(consent *oauthdomain.Consent, clientName, preferredU
 	}
 }
 
-// writeConsentError は consent 操作のドメインエラーを HTTP エラーへ変換する。
-func writeConsentError(c *echo.Context, err error) error {
+// consentMissing は、対象の同意がなければ consent_not_found の本文を返す。
+func consentMissing(err error) (contract.Body, bool) {
 	if errors.Is(err, consentusecases.ErrConsentNotFound) {
-		return support.WriteProblem(c, http.StatusNotFound, "consent_not_found", "The consent record does not exist.")
+		return contract.Problem("consent_not_found", "The consent record does not exist."), true
 	}
-	return err
+	return contract.Body{}, false
 }

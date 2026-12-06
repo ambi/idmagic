@@ -81,6 +81,8 @@ func (d Deps) NegotiatePassive(c *echo.Context, returnTo string, required bool) 
 }
 
 // negotiate はチャレンジとセッションの作成を共通化し、JSON とパッシブの継続先だけを呼び出し側へ返す。
+//
+//status:follow
 func (d Deps) negotiate(c *echo.Context, returnTo string) (string, bool, error) {
 	if d.NegotiateService == nil || !d.negotiateEnabled(c) {
 		return "", false, nil

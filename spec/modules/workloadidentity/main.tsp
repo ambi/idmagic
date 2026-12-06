@@ -100,16 +100,6 @@ model GetWorkloadTrustBundleSuccess_200 {
   @body body: IdMagic.Contract.WorkloadTrustBundleResponse;
 }
 
-union GetWorkloadTrustBundleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetWorkloadTrustBundleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetWorkloadTrustBundleError400Body;
-}
-
 union GetWorkloadTrustBundleError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -128,7 +118,7 @@ model GetWorkloadTrustBundleError403 {
 @get
 op GetWorkloadTrustBundle(
   @path trust_bundle_id: string
-): GetWorkloadTrustBundleSuccess_200 | GetWorkloadTrustBundleError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
+): GetWorkloadTrustBundleSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
 
 model RegisterWorkloadTrustBundleSuccess_201 {
   @statusCode statusCode: 201;
@@ -259,17 +249,10 @@ model DisableWorkloadTrustBundleSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DisableWorkloadTrustBundleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableWorkloadTrustBundleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableWorkloadTrustBundleError400Body;
-}
-
 union DisableWorkloadTrustBundleError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -285,23 +268,16 @@ model DisableWorkloadTrustBundleError403 {
 @route("/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/disable")
 @post
 op DisableWorkloadTrustBundle(
-  @path trust_bundle_id: string,): DisableWorkloadTrustBundleSuccess_204 | DisableWorkloadTrustBundleError400 | DisableWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
+  @path trust_bundle_id: string,): DisableWorkloadTrustBundleSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DisableWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
 
 model EnableWorkloadTrustBundleSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union EnableWorkloadTrustBundleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableWorkloadTrustBundleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableWorkloadTrustBundleError400Body;
-}
-
 union EnableWorkloadTrustBundleError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -317,23 +293,16 @@ model EnableWorkloadTrustBundleError403 {
 @route("/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/enable")
 @post
 op EnableWorkloadTrustBundle(
-  @path trust_bundle_id: string,): EnableWorkloadTrustBundleSuccess_204 | EnableWorkloadTrustBundleError400 | EnableWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
+  @path trust_bundle_id: string,): EnableWorkloadTrustBundleSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | EnableWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
 
 model DeleteWorkloadTrustBundleSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DeleteWorkloadTrustBundleError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteWorkloadTrustBundleError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteWorkloadTrustBundleError400Body;
-}
-
 union DeleteWorkloadTrustBundleError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -350,21 +319,11 @@ model DeleteWorkloadTrustBundleError403 {
 @delete
 op DeleteWorkloadTrustBundle(
   @path trust_bundle_id: string
-): DeleteWorkloadTrustBundleSuccess_204 | DeleteWorkloadTrustBundleError400 | DeleteWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
+): DeleteWorkloadTrustBundleSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteWorkloadTrustBundleError403 | WorkloadTrustBundleNotFoundResponse;
 
 model RefreshWorkloadTrustBundleJWKSSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.WorkloadTrustBundleRefreshResponse;
-}
-
-union RefreshWorkloadTrustBundleJWKSError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model RefreshWorkloadTrustBundleJWKSError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: RefreshWorkloadTrustBundleJWKSError400Body;
 }
 
 union RefreshWorkloadTrustBundleJWKSError403Body {
@@ -386,21 +345,11 @@ model RefreshWorkloadTrustBundleJWKSError403 {
 @route("/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/refresh")
 @post
 op RefreshWorkloadTrustBundleJWKS(
-  @path trust_bundle_id: string,): RefreshWorkloadTrustBundleJWKSSuccess_200 | RefreshWorkloadTrustBundleJWKSError400 | IdMagic.Contract.AuthenticationRequiredResponse | RefreshWorkloadTrustBundleJWKSError403 | WorkloadTrustBundleNotFoundResponse;
+  @path trust_bundle_id: string,): RefreshWorkloadTrustBundleJWKSSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | RefreshWorkloadTrustBundleJWKSError403 | WorkloadTrustBundleNotFoundResponse;
 
 model ListAgentWorkloadBindingsSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AgentWorkloadBindingListResponse;
-}
-
-union ListAgentWorkloadBindingsError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model ListAgentWorkloadBindingsError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: ListAgentWorkloadBindingsError400Body;
 }
 
 union ListAgentWorkloadBindingsError403Body {
@@ -421,7 +370,7 @@ model ListAgentWorkloadBindingsError403 {
 @get
 op ListAgentWorkloadBindings(
   @path trust_bundle_id: string
-): ListAgentWorkloadBindingsSuccess_200 | ListAgentWorkloadBindingsError400 | IdMagic.Contract.AuthenticationRequiredResponse | ListAgentWorkloadBindingsError403 | WorkloadTrustBundleNotFoundResponse;
+): ListAgentWorkloadBindingsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAgentWorkloadBindingsError403 | WorkloadTrustBundleNotFoundResponse;
 
 model CreateAgentWorkloadBindingSuccess_201 {
   @statusCode statusCode: 201;
@@ -482,17 +431,10 @@ model DisableAgentWorkloadBindingSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DisableAgentWorkloadBindingError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DisableAgentWorkloadBindingError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DisableAgentWorkloadBindingError400Body;
-}
-
 union DisableAgentWorkloadBindingError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -508,23 +450,16 @@ model DisableAgentWorkloadBindingError403 {
 @route("/api/admin/v1/workload-identity/bindings/{binding_id}/disable")
 @post
 op DisableAgentWorkloadBinding(
-  @path binding_id: string,): DisableAgentWorkloadBindingSuccess_204 | DisableAgentWorkloadBindingError400 | DisableAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
+  @path binding_id: string,): DisableAgentWorkloadBindingSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DisableAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
 
 model EnableAgentWorkloadBindingSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union EnableAgentWorkloadBindingError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model EnableAgentWorkloadBindingError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: EnableAgentWorkloadBindingError400Body;
-}
-
 union EnableAgentWorkloadBindingError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -540,23 +475,16 @@ model EnableAgentWorkloadBindingError403 {
 @route("/api/admin/v1/workload-identity/bindings/{binding_id}/enable")
 @post
 op EnableAgentWorkloadBinding(
-  @path binding_id: string,): EnableAgentWorkloadBindingSuccess_204 | EnableAgentWorkloadBindingError400 | EnableAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
+  @path binding_id: string,): EnableAgentWorkloadBindingSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | EnableAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
 
 model DeleteAgentWorkloadBindingSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DeleteAgentWorkloadBindingError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteAgentWorkloadBindingError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteAgentWorkloadBindingError400Body;
-}
-
 union DeleteAgentWorkloadBindingError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
 }
 
@@ -573,7 +501,7 @@ model DeleteAgentWorkloadBindingError403 {
 @delete
 op DeleteAgentWorkloadBinding(
   @path binding_id: string
-): DeleteAgentWorkloadBindingSuccess_204 | DeleteAgentWorkloadBindingError400 | DeleteAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
+): DeleteAgentWorkloadBindingSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAgentWorkloadBindingError403 | AgentWorkloadBindingNotFoundResponse;
 }
 
 }

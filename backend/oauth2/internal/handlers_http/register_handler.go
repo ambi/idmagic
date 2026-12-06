@@ -26,14 +26,14 @@ type dynamicRegistrationRequest struct {
 func (d Deps) handleRegisterClient(c *echo.Context) error {
 	var req dynamicRegistrationRequest
 	if err := c.Bind(&req); err != nil {
-		return writeOAuthError(c, clientusecases.NewOAuthError("invalid_request", err.Error()))
+		return writeOAuthRequestError(c, clientusecases.NewOAuthError("invalid_request", err.Error()))
 	}
 	if err := validateRegisterClientRequest(&req.registerClientRequest); err != nil {
-		return writeOAuthError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
+		return writeOAuthRequestError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
 	}
 	if req.JwksURI != nil {
 		if err := tokens_jose.ValidateJWKSURI(*req.JwksURI); err != nil {
-			return writeOAuthError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
+			return writeOAuthRequestError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
 		}
 	}
 	in := clientusecases.RegisterClientInput{
@@ -66,7 +66,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		ClientRepo: d.ClientRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo,
 	}, in, time.Now().UTC())
 	if err != nil {
-		// QuotaExceededError bypasses the RFC 7591 error mapping (writeOAuthError
+		// QuotaExceededError bypasses the RFC 7591 error mapping (writeOAuthRequestError
 		// only understands *usecases.OAuthError and would otherwise flatten a
 		// quota rejection into a generic 500) so it gets the same stable
 		// quota_exceeded response, logging, and metrics as every other create
@@ -74,7 +74,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		if _, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
 			return err
 		}
-		return writeOAuthError(c, err)
+		return writeOAuthRequestError(c, err)
 	}
 	resp := map[string]any{
 		"client_id":                             result.Client.ClientID,

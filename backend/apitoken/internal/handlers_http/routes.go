@@ -9,6 +9,7 @@ import (
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	apitokenusecases "github.com/ambi/idmagic/backend/apitoken/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 )
 
@@ -22,7 +23,9 @@ type Deps struct {
 // PersonalTokenIdentity は、機微な account スコープを発行する前の本人再認証を所有者へ委ねる。
 type PersonalTokenIdentity interface {
 	RequireStepUpSub(c *echo.Context) (string, error)
-	WriteAuthenticationError(c *echo.Context, err error) (bool, error)
+	// RefuseStepUpSub は、RequireStepUpSub が返した未認証と再認証の不足を、操作が宣言した拒否で書く。
+	// ほかのエラーはそのまま返す。
+	RefuseStepUpSub(c *echo.Context, err error, r contract.Refusals) error
 }
 
 type issueRequest struct {

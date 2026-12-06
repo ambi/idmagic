@@ -8,6 +8,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	agentusecases "github.com/ambi/idmagic/backend/idmanagement/internal/agent/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -70,6 +71,7 @@ func toAgentObservationResponse(view agentusecases.ObservationView) agentObserva
 // HandleImportAgentObservations は外部の発見器のバッチを取り込む (REQ-IDMANAGEMENT-095)。
 // スコープの判定は認証の部品が契約から行い、ここはセッションからの取り込みを拒否する。
 func HandleImportAgentObservations(d Deps, c *echo.Context) error {
+	r := contract.ImportAgentObservations{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -79,7 +81,7 @@ func HandleImportAgentObservations(d Deps, c *echo.Context) error {
 	}
 	var input importAgentObservationsRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	batch := make([]*agentdomain.AgentObservation, len(input.Observations))
 	for i, item := range input.Observations {
@@ -92,12 +94,18 @@ func HandleImportAgentObservations(d Deps, c *echo.Context) error {
 		}
 	}
 	counts, err := agentusecases.ImportObservations(c.Request().Context(), adminAgentDeps(d), actor.ID, tokenID, batch, time.Now().UTC())
-	if err != nil {
-		return writeAgentObservationError(c, err)
+	if body, ok := observationConflict(err); ok {
+		return r.Status409(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]int{
+	if body, ok := invalidObservation(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]int{
 		"created": counts.Created, "updated": counts.Updated, "unchanged": counts.Unchanged,
-	})
+	}))
 }
 
 // HandleListAgentObservations は観測を候補とともに返す (REQ-IDMANAGEMENT-098)。
@@ -158,6 +166,7 @@ func HandleListAgentObservations(d Deps, c *echo.Context) error {
 
 // HandleConfirmAgentObservation は観測を Agent に結ぶ (REQ-IDMANAGEMENT-099)。
 func HandleConfirmAgentObservation(d Deps, c *echo.Context) error {
+	r := contract.ConfirmAgentObservation{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -169,17 +178,24 @@ func HandleConfirmAgentObservation(d Deps, c *echo.Context) error {
 		AgentID string `json:"agent_id"`
 	}
 	if err := support.DecodeJSON(c.Request(), &input); err != nil || input.AgentID == "" {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	view, err := agentusecases.ConfirmAgentMatch(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), input.AgentID, time.Now().UTC())
-	if err != nil {
-		return writeAgentObservationError(c, err)
+	if body, ok := observationMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentObservationResponse(view))
+	if body, ok := observationConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAgentObservationResponse(view)))
 }
 
 // HandleExcludeAgentObservation は観測を除外する (REQ-IDMANAGEMENT-100)。
 func HandleExcludeAgentObservation(d Deps, c *echo.Context) error {
+	r := contract.ExcludeAgentObservation{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -188,14 +204,21 @@ func HandleExcludeAgentObservation(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	view, err := agentusecases.ExcludeObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), time.Now().UTC())
-	if err != nil {
-		return writeAgentObservationError(c, err)
+	if body, ok := observationMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentObservationResponse(view))
+	if body, ok := observationConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAgentObservationResponse(view)))
 }
 
 // HandleReopenAgentObservation は観測を未決定へ戻す (REQ-IDMANAGEMENT-100)。
 func HandleReopenAgentObservation(d Deps, c *echo.Context) error {
+	r := contract.ReopenAgentObservation{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -204,26 +227,44 @@ func HandleReopenAgentObservation(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	view, err := agentusecases.ReopenObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), time.Now().UTC())
-	if err != nil {
-		return writeAgentObservationError(c, err)
+	if body, ok := observationMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toAgentObservationResponse(view))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toAgentObservationResponse(view)))
 }
 
-func writeAgentObservationError(c *echo.Context, err error) error {
+// observationMissing は、対象の観測か結ぶエージェントがなければ、その本文を返す。
+func observationMissing(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, agentusecases.ErrObservationNotFound):
+		return contract.Problem("agent_observation_not_found", err.Error()), true
+	case errors.Is(err, agentusecases.ErrAgentNotFound):
+		return contract.Problem("agent_not_found", "The agent does not exist."), true
+	}
+	return contract.Body{}, false
+}
+
+// observationConflict は、観測の上限に達したか、観測がすでに決定済みなら、その本文を返す。
+func observationConflict(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, agentports.ErrObservationLimitExceeded):
+		return contract.Problem("agent_observation_limit_exceeded", err.Error()), true
+	case errors.Is(err, agentusecases.ErrObservationAlreadyDecided):
+		return contract.Problem("agent_observation_already_decided", err.Error()), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidObservation は、取り込む観測の束か個々の観測が検証に失敗していれば、その本文を返す。
+func invalidObservation(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, agentusecases.ErrObservationBatchInvalid):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_observation_batch_invalid", err.Error())
+		return contract.Problem("agent_observation_batch_invalid", err.Error()), true
 	case errors.Is(err, agentdomain.ErrInvalidObservation):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_observation_invalid", err.Error())
-	case errors.Is(err, agentports.ErrObservationLimitExceeded):
-		return support.WriteProblem(c, http.StatusConflict, "agent_observation_limit_exceeded", err.Error())
-	case errors.Is(err, agentusecases.ErrObservationNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "agent_observation_not_found", err.Error())
-	case errors.Is(err, agentusecases.ErrObservationAlreadyDecided):
-		return support.WriteProblem(c, http.StatusConflict, "agent_observation_already_decided", err.Error())
-	case errors.Is(err, agentusecases.ErrAgentNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "agent_not_found", "The agent does not exist.")
+		return contract.Problem("agent_observation_invalid", err.Error()), true
 	}
-	return err
+	return contract.Body{}, false
 }

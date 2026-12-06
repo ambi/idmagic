@@ -6,10 +6,10 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/backend/workloadidentity/internal/ports"
@@ -115,6 +115,7 @@ type updateTrustBundleRequest struct {
 }
 
 func (d Deps) handleListTrustBundles(c *echo.Context) error {
+	r := contract.ListWorkloadTrustBundles{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -126,21 +127,26 @@ func (d Deps) handleListTrustBundles(c *echo.Context) error {
 	for i, b := range bundles {
 		out[i] = toTrustBundleResponse(b)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"trust_bundles": out})
+	return r.Status200(c, contract.JSON(map[string]any{"trust_bundles": out}))
 }
 
 func (d Deps) handleGetTrustBundle(c *echo.Context) error {
+	r := contract.GetWorkloadTrustBundle{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	bundle, err := workloadusecases.GetWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"))
-	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTrustBundleResponse(bundle))
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toTrustBundleResponse(bundle)))
 }
 
 func (d Deps) handleRegisterTrustBundle(c *echo.Context) error {
+	r := contract.RegisterWorkloadTrustBundle{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -149,20 +155,30 @@ func (d Deps) handleRegisterTrustBundle(c *echo.Context) error {
 	}
 	var req registerTrustBundleRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), workloadusecases.RegisterWorkloadTrustBundleInput{
 		Name: req.Name, Profile: workloaddomain.WorkloadTrustBundleProfile(req.Profile), TrustDomain: req.TrustDomain,
 		Issuer: req.Issuer, JWKSURI: req.JWKSURI,
 		JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences, MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	if body, ok := workloadRequestInvalid(err); ok {
+		return r.Status400(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toTrustBundleResponse(bundle))
+	if body, ok := workloadConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidWorkload(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toTrustBundleResponse(bundle)))
 }
 
 func (d Deps) handleUpdateTrustBundle(c *echo.Context) error {
+	r := contract.UpdateWorkloadTrustBundle{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -171,50 +187,68 @@ func (d Deps) handleUpdateTrustBundle(c *echo.Context) error {
 	}
 	var req updateTrustBundleRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	bundle, err := workloadusecases.UpdateWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), workloadusecases.UpdateWorkloadTrustBundleInput{
 		Name: req.Name, JWKSURI: req.JWKSURI, JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences,
 		MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toTrustBundleResponse(bundle))
+	if body, ok := workloadConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidWorkload(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(toTrustBundleResponse(bundle)))
 }
 
 func (d Deps) handleDisableTrustBundle(c *echo.Context) error {
-	return d.changeTrustBundleStatus(c, func(id string, now time.Time) error {
+	return d.changeTrustBundleStatus(c, contract.DisableWorkloadTrustBundle{}, func(id string, now time.Time) error {
 		_, err := workloadusecases.DisableWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleEnableTrustBundle(c *echo.Context) error {
-	return d.changeTrustBundleStatus(c, func(id string, now time.Time) error {
+	return d.changeTrustBundleStatus(c, contract.EnableWorkloadTrustBundle{}, func(id string, now time.Time) error {
 		_, err := workloadusecases.EnableWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleDeleteTrustBundle(c *echo.Context) error {
-	return d.changeTrustBundleStatus(c, func(id string, now time.Time) error {
+	return d.changeTrustBundleStatus(c, contract.DeleteWorkloadTrustBundle{}, func(id string, now time.Time) error {
 		return workloadusecases.DeleteWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), id, now)
 	})
 }
 
-func (d Deps) changeTrustBundleStatus(c *echo.Context, action func(id string, now time.Time) error) error {
+// statusChangeResponses は、信頼バンドルと結び付けを無効、有効、削除にする操作の型が満たす。
+type statusChangeResponses interface {
+	Status204(c *echo.Context, body contract.Body) error
+	Status404(c *echo.Context, body contract.Body) error
+}
+
+func (d Deps) changeTrustBundleStatus(c *echo.Context, r statusChangeResponses, action func(id string, now time.Time) error) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := action(c.Param("trust_bundle_id"), time.Now().UTC()); err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	err := action(c.Param("trust_bundle_id"), time.Now().UTC())
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }
 
 type refreshTrustBundleResponse struct {
@@ -224,6 +258,7 @@ type refreshTrustBundleResponse struct {
 }
 
 func (d Deps) handleRefreshTrustBundleJWKS(c *echo.Context) error {
+	r := contract.RefreshWorkloadTrustBundleJWKS{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -231,12 +266,15 @@ func (d Deps) handleRefreshTrustBundleJWKS(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	res, err := workloadusecases.RefreshWorkloadTrustBundleJWKS(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), time.Now().UTC())
-	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, refreshTrustBundleResponse{
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(refreshTrustBundleResponse{
 		Reachable: res.Reachable, KeyCount: res.KeyCount, JWKSCachedAt: res.JWKSCachedAt,
-	})
+	}))
 }
 
 // ---- AgentWorkloadBinding ----
@@ -267,21 +305,26 @@ type createBindingRequest struct {
 }
 
 func (d Deps) handleListBindings(c *echo.Context) error {
+	r := contract.ListAgentWorkloadBindings{}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	bindings, err := workloadusecases.ListAgentWorkloadBindings(c.Request().Context(), d.adminBindingDeps(), c.Param("trust_bundle_id"))
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+		return err
 	}
 	out := make([]bindingResponse, len(bindings))
 	for i, b := range bindings {
 		out[i] = toBindingResponse(b)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"bindings": out})
+	return r.Status200(c, contract.JSON(map[string]any{"bindings": out}))
 }
 
 func (d Deps) handleCreateBinding(c *echo.Context) error {
+	r := contract.CreateAgentWorkloadBinding{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
@@ -290,86 +333,123 @@ func (d Deps) handleCreateBinding(c *echo.Context) error {
 	}
 	var req createBindingRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, problemInvalidJSONBody)
 	}
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), c.Param("trust_bundle_id"), workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: req.SubjectPattern, AgentID: req.AgentID,
 	}, time.Now().UTC())
-	if err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, toBindingResponse(binding))
+	if body, ok := workloadConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if body, ok := invalidWorkload(err); ok {
+		return r.Status422(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status201(c, contract.JSON(toBindingResponse(binding)))
 }
 
 func (d Deps) handleDisableBinding(c *echo.Context) error {
-	return d.changeBindingStatus(c, func(id string, now time.Time) error {
+	return d.changeBindingStatus(c, contract.DisableAgentWorkloadBinding{}, func(id string, now time.Time) error {
 		_, err := workloadusecases.DisableAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleEnableBinding(c *echo.Context) error {
-	return d.changeBindingStatus(c, func(id string, now time.Time) error {
+	return d.changeBindingStatus(c, contract.EnableAgentWorkloadBinding{}, func(id string, now time.Time) error {
 		_, err := workloadusecases.EnableAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), id, now)
 		return err
 	})
 }
 
 func (d Deps) handleDeleteBinding(c *echo.Context) error {
-	return d.changeBindingStatus(c, func(id string, now time.Time) error {
+	return d.changeBindingStatus(c, contract.DeleteAgentWorkloadBinding{}, func(id string, now time.Time) error {
 		return workloadusecases.DeleteAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), id, now)
 	})
 }
 
-func (d Deps) changeBindingStatus(c *echo.Context, action func(id string, now time.Time) error) error {
+func (d Deps) changeBindingStatus(c *echo.Context, r statusChangeResponses, action func(id string, now time.Time) error) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := action(c.Param("binding_id"), time.Now().UTC()); err != nil {
-		return writeAdminWorkloadIdentityError(c, err)
+	err := action(c.Param("binding_id"), time.Now().UTC())
+	if body, ok := workloadMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
-}
-
-func writeAdminWorkloadIdentityError(c *echo.Context, err error) error {
-	switch {
-	case errors.Is(err, workloadusecases.ErrBindingInvalidInput):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The binding pattern or preview input is invalid.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "workload_trust_bundle_not_found", "The workload trust bundle does not exist.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleNameConflict):
-		return support.WriteProblem(c, http.StatusConflict, "workload_trust_bundle_name_conflict", "The trust bundle name is already in use.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleIssuerConflict):
-		return support.WriteProblem(c, http.StatusConflict, "workload_trust_bundle_issuer_conflict", "The issuer is already registered.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleTrustDomainConflict):
-		return support.WriteProblem(c, http.StatusConflict, "workload_trust_bundle_trust_domain_conflict", "The trust domain is already registered for a spiffe trust bundle.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTrustDomain):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_invalid_trust_domain", "trust_domain is not a valid SPIFFE trust domain.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidProfile):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "profile must be oidc or spiffe.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_jwks_required", "jwks_uri or jwks is required.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleNameRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_name_required", "The trust bundle name is required.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleIssuerRequired):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_issuer_required", "The issuer is required.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleAudiencesEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_audiences_required", "accepted_audiences must not be empty.")
-	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTTL):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "workload_trust_bundle_invalid_ttl", "max_subject_token_ttl_seconds must be positive.")
-	case errors.Is(err, workloadusecases.ErrBindingNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "agent_workload_binding_not_found", "The binding does not exist.")
-	case errors.Is(err, workloadusecases.ErrBindingAgentNotFound):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_workload_binding_agent_not_found", "The agent does not exist in this tenant.")
-	case errors.Is(err, workloadusecases.ErrBindingSubjectPatternExists):
-		return support.WriteProblem(c, http.StatusConflict, "agent_workload_binding_pattern_conflict", "subject_pattern is already registered for this trust bundle.")
-	case errors.Is(err, workloadusecases.ErrBindingSubjectPatternEmpty):
-		return support.WriteProblem(c, http.StatusUnprocessableEntity, "agent_workload_binding_pattern_required", "subject_pattern is required.")
-	default:
+	if err != nil {
 		return err
 	}
+	return r.Status204(c, contract.NoContent())
+}
+
+// Workload Identity の管理の操作が返す Problem Details を、状態コードの種類ごとに分類する。
+// どの状態コードで書くかは、操作が宣言した型のメソッドで選ぶ。判定の関数は本文だけを返す。
+var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
+
+// workloadRequestInvalid は、要求の形の誤りを invalid_request の本文にする。
+func workloadRequestInvalid(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, workloadusecases.ErrBindingInvalidInput):
+		return contract.Problem("invalid_request", "The binding pattern or preview input is invalid."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidProfile):
+		return contract.Problem("invalid_request", "profile must be oidc or spiffe."), true
+	}
+	return contract.Body{}, false
+}
+
+// workloadMissing は、対象の信頼バンドルか結び付けがなければ、その本文を返す。
+func workloadMissing(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, workloadusecases.ErrTrustBundleNotFound):
+		return contract.Problem("workload_trust_bundle_not_found", "The workload trust bundle does not exist."), true
+	case errors.Is(err, workloadusecases.ErrBindingNotFound):
+		return contract.Problem("agent_workload_binding_not_found", "The binding does not exist."), true
+	}
+	return contract.Body{}, false
+}
+
+// workloadConflict は、登録済みの名前、発行者、信頼ドメイン、主体のパターンと重なれば、その本文を返す。
+func workloadConflict(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, workloadusecases.ErrTrustBundleNameConflict):
+		return contract.Problem("workload_trust_bundle_name_conflict", "The trust bundle name is already in use."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleIssuerConflict):
+		return contract.Problem("workload_trust_bundle_issuer_conflict", "The issuer is already registered."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleTrustDomainConflict):
+		return contract.Problem("workload_trust_bundle_trust_domain_conflict", "The trust domain is already registered for a spiffe trust bundle."), true
+	case errors.Is(err, workloadusecases.ErrBindingSubjectPatternExists):
+		return contract.Problem("agent_workload_binding_pattern_conflict", "subject_pattern is already registered for this trust bundle."), true
+	}
+	return contract.Body{}, false
+}
+
+// invalidWorkload は、信頼バンドルか結び付けの内容が意味の検証に失敗していれば、その本文を返す。
+func invalidWorkload(err error) (contract.Body, bool) {
+	switch {
+	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTrustDomain):
+		return contract.Problem("workload_trust_bundle_invalid_trust_domain", "trust_domain is not a valid SPIFFE trust domain."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS):
+		return contract.Problem("workload_trust_bundle_jwks_required", "jwks_uri or jwks is required."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleNameRequired):
+		return contract.Problem("workload_trust_bundle_name_required", "The trust bundle name is required."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleIssuerRequired):
+		return contract.Problem("workload_trust_bundle_issuer_required", "The issuer is required."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleAudiencesEmpty):
+		return contract.Problem("workload_trust_bundle_audiences_required", "accepted_audiences must not be empty."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTTL):
+		return contract.Problem("workload_trust_bundle_invalid_ttl", "max_subject_token_ttl_seconds must be positive."), true
+	case errors.Is(err, workloadusecases.ErrBindingAgentNotFound):
+		return contract.Problem("agent_workload_binding_agent_not_found", "The agent does not exist in this tenant."), true
+	case errors.Is(err, workloadusecases.ErrBindingSubjectPatternEmpty):
+		return contract.Problem("agent_workload_binding_pattern_required", "subject_pattern is required."), true
+	}
+	return contract.Body{}, false
 }

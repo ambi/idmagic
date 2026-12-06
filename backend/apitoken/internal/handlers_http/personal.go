@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apitokenusecases "github.com/ambi/idmagic/backend/apitoken/internal/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -40,28 +41,26 @@ func (h handler) issuePersonal(c *echo.Context) error {
 	if err := h.deps.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.IssuePersonalApiToken{}
 	if h.deps.PersonalIdentity == nil {
-		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
+		return r.Status401(c, contract.Problem("authentication_required", "An authenticated session is required."))
 	}
 	subject, err := h.deps.PersonalIdentity.RequireStepUpSub(c)
 	if err != nil {
-		if handled, result := h.deps.PersonalIdentity.WriteAuthenticationError(c, err); handled {
-			return result
-		}
-		return h.deps.WriteAdminAccessError(c, err)
+		return h.deps.PersonalIdentity.RefuseStepUpSub(c, err, r)
 	}
 	var input issueRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid API token request")
+		return r.Status400(c, contract.Problem("invalid_request", "invalid API token request"))
 	}
 	literal, metadata, err := h.deps.Service.IssuePersonal(c.Request().Context(), support.RequestTenantID(c), subject, input.Description, input.Scopes, input.ExpiryDays, input.DPoPJKT)
 	if errors.Is(err, apitokenusecases.ErrInvalidRequest) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid personal API token request")
+		return r.Status400(c, contract.Problem("invalid_request", "invalid personal API token request"))
 	}
 	if err != nil {
 		return err
 	}
-	return support.NoStoreJSON(c, http.StatusCreated, map[string]any{"token": literal, "meta": metadataJSON(metadata)})
+	return r.Status201(c, contract.JSON(map[string]any{"token": literal, "meta": metadataJSON(metadata)}))
 }
 
 func (h handler) revokePersonal(c *echo.Context) error {

@@ -5,12 +5,14 @@
 package handlers_http
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -73,7 +75,7 @@ func requireAuthenticatedSession(d httpdeps.Deps, c *echo.Context) (sub, session
 func HandleListAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 	sub, sessionID, err := requireAuthenticatedSession(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, contract.ListMySessions{})
 	}
 	views, err := sessionusecases.ListSessions(c.Request().Context(), sessionStore(d), sub, sessionID, time.Now().UTC())
 	if err != nil {
@@ -87,24 +89,28 @@ func HandleListAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 }
 
 func HandleRevokeAccountSession(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.RevokeMySession{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, _, err := requireAuthenticatedSession(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	targetSessionID := c.Param("id")
-	if err := sessionusecases.RevokeOwnSession(
+	err = sessionusecases.RevokeOwnSession(
 		c.Request().Context(), accountSessionDeps(d), sub, targetSessionID, time.Now().UTC(),
-	); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	)
+	switch {
+	case errors.Is(err, sessionusecases.ErrSessionNotFound):
+		return r.Status404(c, httpdeps.ProblemSessionNotFound)
+	case err != nil:
+		return err
 	}
 	if err := revokeOAuthSessionTokens(d, c, targetSessionID); err != nil {
 		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 type adminSessionResponse struct {
@@ -158,10 +164,14 @@ func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 	}
 	targetUserID := c.Param("sub")
 	targetSessionID := c.Param("id")
-	if err := sessionusecases.AdminRevokeSession(
+	err = sessionusecases.AdminRevokeSession(
 		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, targetSessionID, time.Now().UTC(),
-	); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	)
+	switch {
+	case errors.Is(err, sessionusecases.ErrSessionNotFound):
+		return contract.RevokeSession{}.Status404(c, httpdeps.ProblemSessionNotFound)
+	case err != nil:
+		return err
 	}
 	if err := revokeOAuthSessionTokens(d, c, targetSessionID); err != nil {
 		return err
@@ -186,7 +196,7 @@ func HandleAdminRevokeAllSessions(d httpdeps.Deps, c *echo.Context) error {
 		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, time.Now().UTC(),
 	)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
 	for _, revokedID := range revokedIDs {
 		if err := revokeOAuthSessionTokens(d, c, revokedID); err != nil {
@@ -204,13 +214,13 @@ func HandleRevokeOtherAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 	// 他の全セッションの失効は高 sensitivity 操作。step-up 再認証を要求する。
 	sub, sessionID, err := httpdeps.RequireStepUpSession(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, contract.RevokeMyOtherSessions{})
 	}
 	revokedIDs, err := sessionusecases.RevokeOtherSessions(
 		c.Request().Context(), accountSessionDeps(d), sub, sessionID, time.Now().UTC(),
 	)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return err
 	}
 	for _, revokedID := range revokedIDs {
 		if err := revokeOAuthSessionTokens(d, c, revokedID); err != nil {

@@ -5,11 +5,12 @@ package handlers_http
 
 import (
 	"encoding/json"
-	"net/http"
+	"errors"
 	"time"
 
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	webauthnusecases "github.com/ambi/idmagic/backend/authentication/internal/webauthn/usecases"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -39,62 +40,80 @@ func WebAuthnAccountDeps(d httpdeps.Deps, c *echo.Context) webauthnusecases.WebA
 }
 
 func HandleStartWebAuthnRegistration(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.StartWebAuthnRegistration{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	creation, err := webauthnusecases.StartWebAuthnRegistration(c.Request().Context(), WebAuthnAccountDeps(d, c), sub)
-	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	switch {
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case err != nil:
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, creation)
+	return r.Status200(c, contract.JSON(creation))
 }
 
 func HandleFinishWebAuthnRegistration(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.FinishWebAuthnRegistration{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return contract.RefuseAccount(c, err, r)
 	}
 	var input webAuthnRegistrationFinishRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	if err := webauthnusecases.FinishWebAuthnRegistration(
+	err = webauthnusecases.FinishWebAuthnRegistration(
 		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, []byte(input.Attestation), input.Label, time.Now().UTC(),
-	); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	)
+	switch {
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnChallengeMissing):
+		return r.Status400(c, httpdeps.ProblemWebAuthnChallengeExpired)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnVerification):
+		return r.Status400(c, httpdeps.ProblemInvalidWebAuthn)
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleRemoveWebAuthnCredential(d httpdeps.Deps, c *echo.Context) error {
+	r := contract.RemoveWebAuthnCredential{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
 	// Passkey の解除は高 sensitivity 操作。step-up 再認証を要求する。
 	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return httpdeps.WriteAccountError(c, err)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	if d.WebAuthnCredentialRepo == nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "webauthn_unavailable", "Passkey authentication is unavailable.")
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
 	}
 	var input webAuthnCredentialRemoveRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	if err := webauthnusecases.RemoveWebAuthnCredential(
+	err = webauthnusecases.RemoveWebAuthnCredential(
 		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, input.CredentialID, time.Now().UTC(),
-	); err != nil {
-		return httpdeps.WriteAccountError(c, err)
+	)
+	switch {
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
+		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnCredentialNotFound):
+		return r.Status404(c, httpdeps.ProblemWebAuthnNotFound)
+	case err != nil:
+		return err
 	}
-	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }

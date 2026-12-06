@@ -7,6 +7,7 @@ import (
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -24,10 +25,14 @@ func (d Deps) handleRotateOIDCClientSecret(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.RotateApplicationClientSecret{}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		app, err := d.requireApp(c)
-		if err != nil {
-			return d.writeApplicationError(c, err)
+		switch {
+		case applicationMissing(err):
+			return r.Status404(c, problemApplicationNotFound)
+		case err != nil:
+			return err
 		}
 		clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
 		if clientID == "" {
@@ -42,8 +47,16 @@ func (d Deps) handleRotateOIDCClientSecret(c *echo.Context) error {
 			graceDays = *req.GraceDays
 		}
 		result, err := d.Clients.RotateSecret(c.Request().Context(), clientports.RotateClientSecretInput{ActorUserID: actor.ID, ClientID: clientID, GraceDays: graceDays, Now: time.Now().UTC()})
-		if err != nil {
-			return d.writeApplicationError(c, err)
+		if invalid, ok := invalidClientMetadata(err); ok {
+			return r.Status400(c, invalid)
+		}
+		switch {
+		case clientSecretLimitExceeded(err):
+			return r.Status422(c, problemClientSecretLimitExceeded)
+		case applicationMissing(err):
+			return r.Status404(c, problemApplicationNotFound)
+		case err != nil:
+			return err
 		}
 		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"client_secret": result.ClientSecret, "grace_until": result.GraceUntil, "credentials": secretMetadata(result.Credentials, time.Now().UTC())})
 	})
@@ -61,10 +74,14 @@ func (d Deps) handleIssueOIDCClientSecret(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.IssueApplicationClientSecret{}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
 		app, err := d.requireApp(c)
-		if err != nil {
-			return d.writeApplicationError(c, err)
+		switch {
+		case applicationMissing(err):
+			return r.Status404(c, problemApplicationNotFound)
+		case err != nil:
+			return err
 		}
 		clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
 		if clientID == "" {
@@ -82,8 +99,16 @@ func (d Deps) handleIssueOIDCClientSecret(c *echo.Context) error {
 		result, err := d.Clients.IssueSecret(c.Request().Context(), clientports.IssueClientSecretInput{
 			ActorUserID: actor.ID, ClientID: clientID, ExpiresInDays: expiresInDays, Now: now,
 		})
-		if err != nil {
-			return d.writeApplicationError(c, err)
+		if invalid, ok := invalidClientMetadata(err); ok {
+			return r.Status400(c, invalid)
+		}
+		switch {
+		case clientSecretLimitExceeded(err):
+			return r.Status422(c, problemClientSecretLimitExceeded)
+		case applicationMissing(err):
+			return r.Status404(c, problemApplicationNotFound)
+		case err != nil:
+			return err
 		}
 		return support.NoStoreJSON(c, http.StatusCreated, map[string]any{
 			"client_secret": result.ClientSecret,
@@ -101,9 +126,13 @@ func (d Deps) handleRevokeOIDCClientSecret(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
+	r := contract.RevokeApplicationClientSecret{}
 	app, err := d.requireApp(c)
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	clientID := bindingKeyOf(app, appdomain.ApplicationProtocolOIDC)
 	if clientID == "" {
@@ -113,8 +142,11 @@ func (d Deps) handleRevokeOIDCClientSecret(c *echo.Context) error {
 	result, err := d.Clients.RevokeSecret(c.Request().Context(), clientports.RevokeClientSecretInput{
 		ActorUserID: actor.ID, ClientID: clientID, CredentialID: c.Param("credential_id"), Now: now,
 	})
-	if err != nil {
-		return d.writeApplicationError(c, err)
+	switch {
+	case applicationMissing(err):
+		return r.Status404(c, problemApplicationNotFound)
+	case err != nil:
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"credentials": secretMetadata(result.Credentials, now),

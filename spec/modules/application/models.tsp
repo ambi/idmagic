@@ -406,6 +406,11 @@ model ApplicationFromTemplateRequest {
   inputs: Record<string>;
 }
 
+@doc("テンプレートから作成した結果。テンプレートは SAML のアプリケーションだけを作るので、クライアントの資格情報を返さない。")
+model ApplicationFromTemplateResponse {
+  application: AdminApplicationResponse;
+}
+
 @doc("一括作成の結果。`type=oidc` のときは、作成した OAuth2 クライアントの `client_id` と `client_secret` を一度だけ返す。シークレットは再び読めない。")
 model AdminApplicationCreateResponse {
   application: AdminApplicationResponse;

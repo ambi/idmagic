@@ -51,16 +51,6 @@ model GetAdminApplicationSuccess_200 {
   @body body: IdMagic.Contract.AdminApplicationDetailResponse;
 }
 
-union GetAdminApplicationError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetAdminApplicationError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetAdminApplicationError400Body;
-}
-
 union GetAdminApplicationError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -89,7 +79,7 @@ model GetAdminApplicationError404 {
 @get
 op GetAdminApplication(
   @path id: string
-): GetAdminApplicationSuccess_200 | GetAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminApplicationError403 | GetAdminApplicationError404;
+): GetAdminApplicationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminApplicationError403 | GetAdminApplicationError404;
 
 model CreateAdminApplicationSuccess_201 {
   @statusCode statusCode: 201;
@@ -198,7 +188,12 @@ op ListApplicationTemplates(): ListApplicationTemplatesSuccess_200 | IdMagic.Con
 op CreateApplicationFromTemplate(
   ...IdMagic.Contract.IdempotencyHeaders,
   @body body: IdMagic.Contract.ApplicationFromTemplateRequest
-): CreateAdminApplicationSuccess_201 | CreateAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminApplicationError403 | CreateAdminApplicationError409 | CreateAdminApplicationError422 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): CreateApplicationFromTemplateSuccess_201 | CreateAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminApplicationError403 | CreateAdminApplicationError409 | CreateAdminApplicationError422 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+
+model CreateApplicationFromTemplateSuccess_201 {
+  @statusCode statusCode: 201;
+  @body body: IdMagic.Contract.ApplicationFromTemplateResponse;
+}
 
 model UpdateAdminApplicationSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;
@@ -308,16 +303,6 @@ model DeleteApplicationIconSuccess_200 {
   @body body: IdMagic.Contract.ApplicationIconUploadResponse;
 }
 
-union DeleteApplicationIconError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteApplicationIconError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteApplicationIconError400Body;
-}
-
 union DeleteApplicationIconError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -348,7 +333,7 @@ model DeleteApplicationIconError404 {
 @delete
 op DeleteApplicationIcon(
   @path id: string
-): DeleteApplicationIconSuccess_200 | DeleteApplicationIconError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteApplicationIconError403 | DeleteApplicationIconError404;
+): DeleteApplicationIconSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteApplicationIconError403 | DeleteApplicationIconError404;
 
 model GetApplicationIconSuccess_200 {
   @statusCode statusCode: 200;
@@ -380,16 +365,6 @@ op GetApplicationIcon(
 
 model DeleteAdminApplicationSuccess_204 {
   @statusCode statusCode: 204;
-}
-
-union DeleteAdminApplicationError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteAdminApplicationError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteAdminApplicationError400Body;
 }
 
 union DeleteAdminApplicationError403Body {
@@ -429,7 +404,7 @@ model DeleteAdminApplicationError409 {
 op DeleteAdminApplication(
   ...IdMagic.Contract.IfMatchHeaders,
   @path id: string
-): DeleteAdminApplicationSuccess_204 | DeleteAdminApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminApplicationError403 | DeleteAdminApplicationError404 | DeleteAdminApplicationError409 | IdMagic.Contract.PreconditionFailedResponse;
+): DeleteAdminApplicationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminApplicationError403 | DeleteAdminApplicationError404 | DeleteAdminApplicationError409 | IdMagic.Contract.PreconditionFailedResponse;
 
 model UpdateApplicationOidcConfigSuccess_204 {
   @statusCode statusCode: 204;
@@ -831,16 +806,6 @@ model UnassignApplicationSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union UnassignApplicationError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model UnassignApplicationError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: UnassignApplicationError400Body;
-}
-
 union UnassignApplicationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -863,22 +828,12 @@ op UnassignApplication(
   @path id: string,
   @path subject_type: string,
   @path subject_id: string
-): UnassignApplicationSuccess_204 | UnassignApplicationError400 | IdMagic.Contract.AuthenticationRequiredResponse | UnassignApplicationError403;
+): UnassignApplicationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | UnassignApplicationError403;
 
 model GetAppSignInPolicySuccess_200 {
   ...IdMagic.Contract.ETagHeaders;
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AppSignInPolicyResponse;
-}
-
-union GetAppSignInPolicyError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model GetAppSignInPolicyError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: GetAppSignInPolicyError400Body;
 }
 
 union GetAppSignInPolicyError403Body {
@@ -909,7 +864,7 @@ model GetAppSignInPolicyError404 {
 @get
 op GetAppSignInPolicy(
   @path id: string
-): GetAppSignInPolicySuccess_200 | GetAppSignInPolicyError400 | IdMagic.Contract.AuthenticationRequiredResponse | GetAppSignInPolicyError403 | GetAppSignInPolicyError404;
+): GetAppSignInPolicySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAppSignInPolicyError403 | GetAppSignInPolicyError404;
 
 model UpdateAppSignInPolicySuccess_200 {
   @statusCode statusCode: 200;
@@ -1169,16 +1124,6 @@ model DeleteApplicationCategorySuccess_204 {
   @statusCode statusCode: 204;
 }
 
-union DeleteApplicationCategoryError400Body {
-  IdMagic.Contract.InvalidRequestError,
-}
-
-model DeleteApplicationCategoryError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: DeleteApplicationCategoryError400Body;
-}
-
 union DeleteApplicationCategoryError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InsufficientScopeError,
@@ -1209,7 +1154,7 @@ model DeleteApplicationCategoryError404 {
 @delete
 op DeleteApplicationCategory(
   @path id: string
-): DeleteApplicationCategorySuccess_204 | DeleteApplicationCategoryError400 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteApplicationCategoryError403 | DeleteApplicationCategoryError404;
+): DeleteApplicationCategorySuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteApplicationCategoryError403 | DeleteApplicationCategoryError404;
 
 model SetApplicationCategoriesSuccess_200 {
   @statusCode statusCode: 200;

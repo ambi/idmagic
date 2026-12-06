@@ -2,25 +2,18 @@ package handlers_http
 
 import (
 	"errors"
-	"net/http"
 	"strconv"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
-	directoryinternalports "github.com/ambi/idmagic/backend/sourcing/internal/directory/ports"
 	directoryusecases "github.com/ambi/idmagic/backend/sourcing/internal/directory/usecases"
 	"github.com/labstack/echo/v5"
 )
 
-func writeDelegationError(c *echo.Context, err error) error {
-	if errors.Is(err, directoryinternalports.ErrDelegationUnavailable) || errors.Is(err, directoryinternalports.ErrRunBusy) || errors.Is(err, directoryinternalports.ErrStaleConnector) {
-		return support.WriteProblem(c, http.StatusConflict, "delegation_unavailable", "directory delegation is unavailable")
-	}
-	return writeAdminError(c, err)
-}
-
 func (h handler) registerEncryption(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.RegisterDirectoryEncryptionCapability{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -28,36 +21,44 @@ func (h handler) registerEncryption(c *echo.Context) error {
 		JWK map[string]any `json:"jwk"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid encryption capability")
+		return r.Status400(c, invalidRequest("invalid encryption capability"))
 	}
 	kid, err := h.deps.Delegation.RegisterEncryption(c.Request().Context(), connector, request.JWK)
 	if errors.Is(err, directoryusecases.ErrInvalidKey) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "a separate public P-256 key is required")
+		return r.Status400(c, invalidRequest("a separate public P-256 key is required"))
+	}
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
 	}
 	if err != nil {
-		return writeDelegationError(c, err)
+		return err
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]string{"key_id": kid})
+	return r.Status200(c, contract.JSON(map[string]string{"key_id": kid}))
 }
 
 func (h handler) pollPasswordChallenge(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.PollDirectoryPasswordChallenge{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
 	challenge, err := h.deps.Delegation.Poll(c.Request().Context(), connector)
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
 	if err != nil {
-		return writeDelegationError(c, err)
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	if challenge == nil {
-		return c.NoContent(http.StatusNoContent)
+		return r.Status204(c, contract.NoContent())
 	}
-	return support.NoStoreJSON(c, http.StatusOK, toPasswordChallengeResponse(challenge))
+	return r.Status200(c, contract.JSON(toPasswordChallengeResponse(challenge)))
 }
 
 func (h handler) completePasswordChallenge(c *echo.Context) error {
-	connector, ok, err := h.authenticateConnector(c)
+	r := contract.CompleteDirectoryPasswordChallenge{}
+	connector, ok, err := h.authenticateConnector(c, r)
 	if !ok {
 		return err
 	}
@@ -65,42 +66,54 @@ func (h handler) completePasswordChallenge(c *echo.Context) error {
 		Result directorydomain.PasswordResult `json:"result"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil || !request.Result.Valid() {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "invalid password result")
+		return r.Status400(c, invalidRequest("invalid password result"))
 	}
-	if err := h.deps.Delegation.Complete(c.Request().Context(), connector, c.Param("challenge_id"), request.Result); err != nil {
-		return writeDelegationError(c, err)
+	err = h.deps.Delegation.Complete(c.Request().Context(), connector, c.Param("challenge_id"), request.Result)
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return c.NoContent(http.StatusNoContent)
+	return r.Status204(c, contract.NoContent())
 }
 
 func (h handler) configureDelegation(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.ConfigureDirectoryDelegation{}
 	var request struct {
 		Enabled *bool `json:"enabled"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil || request.Enabled == nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "enabled is required")
+		return r.Status400(c, invalidRequest("enabled is required"))
 	}
 	connector, err := h.deps.Delegation.Configure(c.Request().Context(), c.Param("connector_id"), *request.Enabled)
-	if err != nil {
-		return writeDelegationError(c, err)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
 	}
-	return support.NoStoreJSON(c, http.StatusOK, connectorJSON(connector))
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(connectorJSON(connector)))
 }
 
 func (h handler) testDelegation(c *echo.Context) error {
 	if err := h.requireAdministratorChange(c); err != nil {
 		return err
 	}
+	r := contract.TestDirectoryDelegation{}
 	var request struct {
 		UserID   string `json:"user_id"`
 		Password string `json:"password"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil || request.UserID == "" || request.Password == "" || len([]rune(request.Password)) > 4096 {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "a user and password are required")
+		return r.Status400(c, invalidRequest("a user and password are required"))
 	}
 	ctx := c.Request().Context()
 	// 所属を検査してから試行を数える。別の Connector の User を試す入口にしない。
@@ -109,17 +122,17 @@ func (h handler) testDelegation(c *echo.Context) error {
 		return err
 	}
 	if corr == nil || corr.ConnectorID != c.Param("connector_id") {
-		return writeAdminError(c, directoryusecases.ErrNotFound)
+		return r.Status404(c, problemConnectorNotFound)
 	}
 	user, err := h.deps.Users.FindBySub(ctx, request.UserID)
 	if err != nil {
 		return err
 	}
 	if user == nil {
-		return writeAdminError(c, directoryusecases.ErrNotFound)
+		return r.Status404(c, problemConnectorNotFound)
 	}
 	if h.deps.DiagnosticGate == nil {
-		return writeDelegationError(c, directoryinternalports.ErrDelegationUnavailable)
+		return r.Status409(c, problemDelegationUnavailable)
 	}
 	retry, err := h.deps.DiagnosticGate.Check(ctx, user.PreferredUsername, c.RealIP())
 	if err != nil {
@@ -127,16 +140,22 @@ func (h handler) testDelegation(c *echo.Context) error {
 	}
 	if retry > 0 {
 		c.Response().Header().Set("Retry-After", strconv.Itoa(retry))
-		return support.WriteProblem(c, http.StatusTooManyRequests, "rate_limited", "password attempts are temporarily limited")
+		return r.Status429(c, contract.Problem("rate_limited", "password attempts are temporarily limited"))
 	}
 	result, err := h.deps.Delegation.Test(ctx, c.Param("connector_id"), request.UserID, request.Password)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
 	if err != nil {
-		return writeDelegationError(c, err)
+		return err
 	}
 	if result != directorydomain.PasswordConnectorUnavailable && result != directorydomain.PasswordDirectoryUnavailable {
 		if err := h.deps.DiagnosticGate.Record(ctx, user.PreferredUsername, c.RealIP(), result == directorydomain.PasswordAccepted); err != nil {
 			return err
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]string{"result": string(result)})
+	return r.Status200(c, contract.JSON(map[string]string{"result": string(result)}))
 }

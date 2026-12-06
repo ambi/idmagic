@@ -130,11 +130,16 @@ func (d Deps) handleCreate(c *echo.Context) error {
 
   it('follows a guard that only delegates to another guard', () => {
     const found = responders(`
+//status:follow
 func (d Deps) WriteAdminAccessError(c *echo.Context, err error) error {
 	if errors.Is(err, ErrAdminAuthenticationRequired) {
 		return WriteProblem(c, http.StatusUnauthorized, "authentication_required", "x")
 	}
 	return WriteProblem(c, http.StatusForbidden, "access_denied", "y")
+}
+
+func (d Deps) RequireAdmin(c *echo.Context) (*Actor, error) {
+	return d.Actors.Find(c.Request().Context())
 }
 
 func (d Deps) requireAdmin(c *echo.Context) error {
@@ -226,6 +231,134 @@ func (d Deps) handleMetrics(c *echo.Context) error {
 }`)
     expect([...(found.get('handleMetrics')?.statuses ?? [])]).toEqual([503])
     expect(found.get('handleMetrics')?.unread).toEqual(['ServeHTTP'])
+  })
+
+  it('reads every branch of a protocol error mapper', () => {
+    const found = responders(`
+//status:follow
+func writeOAuthError(c *echo.Context, err error) error {
+	var oe *OAuthError
+	if !errors.As(err, &oe) {
+		return c.JSON(http.StatusInternalServerError, body)
+	}
+	if oe.Code == "invalid_client" {
+		return c.JSON(http.StatusUnauthorized, body)
+	}
+	return c.JSON(http.StatusBadRequest, body)
+}
+
+func (d Deps) handleToken(c *echo.Context) error {
+	if err := d.exchange(); err != nil {
+		return writeOAuthError(c, err)
+	}
+	return c.JSON(http.StatusOK, res)
+}`)
+    expect(found.get('handleToken')?.unread).toEqual([])
+    expect([...(found.get('handleToken')?.statuses ?? [])].sort()).toEqual([200, 400, 401, 500])
+  })
+
+  it('follows a mapper only when its doc comment carries the directive', () => {
+    const mapper = (doc: string) => `
+${doc}
+func (h *Handler) writeListError(c *echo.Context, err error) error {
+	if errors.Is(err, ErrFilter) {
+		return c.JSON(http.StatusBadRequest, body)
+	}
+	return c.JSON(http.StatusInternalServerError, body)
+}
+
+func (h *Handler) handleList(c *echo.Context) error {
+	if err := h.list(); err != nil {
+		return h.writeListError(c, err)
+	}
+	return c.JSON(http.StatusOK, res)
+}`
+    const marked = responders(mapper('// writeListError maps list errors.\n//\n//status:follow'))
+    expect(marked.get('handleList')?.unread).toEqual([])
+    expect([...(marked.get('handleList')?.statuses ?? [])].sort()).toEqual([200, 400, 500])
+    const unmarked = responders(mapper('// writeListError maps list errors.'))
+    expect(unmarked.get('handleList')?.unread).toEqual(['writeListError'])
+  })
+
+  it('keeps the constant branches of a writer whose caller passes the status', () => {
+    // query の応答は渡された 303 で、form_post は 200 で書く。
+    const found = responders(`
+func writeAuthorizationResponse(c *echo.Context, r response, status int) error {
+	if r.formPost() {
+		return c.HTML(http.StatusOK, page)
+	}
+	return c.Redirect(status, r.url())
+}
+
+func (d Deps) handleAuthorize(c *echo.Context) error {
+	return writeAuthorizationResponse(c, r, http.StatusSeeOther)
+}`)
+    expect(found.get('handleAuthorize')?.unread).toEqual([])
+    expect([...(found.get('handleAuthorize')?.statuses ?? [])].sort()).toEqual([200, 303])
+  })
+
+  it('records handing the context to a function value as unread', () => {
+    // 関数値のフィールドは定義が見つからず、その先が書く状態コードは読めない。
+    const found = responders(`
+func (d Deps) handleSignIn(c *echo.Context) error {
+	if handled, err := d.Negotiate(c, uri); handled || err != nil {
+		return err
+	}
+	return c.Redirect(http.StatusSeeOther, login)
+}`)
+    expect(found.get('handleSignIn')?.unread).toEqual(['Negotiate'])
+  })
+
+  it('does not record the closure a wrapper receives or the shared error handler as unread', () => {
+    // next の本文は呼び出し側で読み、c.Echo().HTTPErrorHandler は return err と同じ写像である。
+    const found = responders(`
+func WithIdempotency(c *echo.Context, principalID string, next echo.HandlerFunc) error {
+	if err := next(c); err != nil {
+		c.Echo().HTTPErrorHandler(c, err)
+	}
+	return nil
+}
+
+func (d Deps) handleCreate(c *echo.Context) error {
+	return WithIdempotency(c, actor, func(c *echo.Context) error {
+		return c.JSON(http.StatusCreated, res)
+	})
+}`)
+    expect(found.get('WithIdempotency')?.unread).toEqual([])
+    expect(found.get('handleCreate')?.unread).toEqual([])
+    expect([...(found.get('handleCreate')?.statuses ?? [])]).toEqual([201])
+  })
+
+  it('does not mistake limiting the request body for handing the response away', () => {
+    const found = responders(`
+func (d Deps) handlePost(c *echo.Context) error {
+	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), c.Request().Body, 1<<20))
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, problem)
+	}
+	return c.JSON(http.StatusOK, body)
+}`)
+    expect(found.get('handlePost')?.unread).toEqual([])
+    expect([...(found.get('handlePost')?.statuses ?? [])].sort()).toEqual([200, 400])
+  })
+
+  it('does not mistake a String method without arguments for a writer', () => {
+    const found = responders(`
+func (d Deps) handleCreate(c *echo.Context) error {
+	id := uuid.NewV4().String()
+	return c.JSON(http.StatusCreated, map[string]string{"id": id})
+}`)
+    expect(found.get('handleCreate')?.unread).toEqual([])
+    expect([...(found.get('handleCreate')?.statuses ?? [])]).toEqual([201])
+  })
+
+  it('does not mistake passing a value read from the response for handing it away', () => {
+    const found = responders(`
+func (d Deps) handleReplay(c *echo.Context) error {
+	maps.Copy(c.Response().Header(), recorded)
+	return c.JSON(http.StatusOK, res)
+}`)
+    expect(found.get('handleReplay')?.unread).toEqual([])
   })
 
   it('does not mistake reading a header for handing the response away', () => {
@@ -335,7 +468,8 @@ describe('S1: the contract does not declare a status the operation writes', () =
     // branches, one of them declared.
     const result = run(
       document('ListThings', [200, 403]),
-      `func (d Deps) WriteAdminAccessError(c *echo.Context, err error) error {
+      `//status:follow
+func (d Deps) WriteAdminAccessError(c *echo.Context, err error) error {
 	if errors.Is(err, ErrAdminAuthenticationRequired) {
 		return WriteProblem(c, http.StatusUnauthorized, "authentication_required", "x")
 	}
@@ -738,5 +872,193 @@ func (d Deps) handleThings(c *echo.Context) error {
     expect(result.findings[0]?.message).toContain(
       'checkAdmin, which is defined at backend/session/a/check.go, backend/session/b/check.go',
     )
+  })
+})
+
+describe('typed responses', () => {
+  // contract_http の生成した型は、宣言した状態コードの Status<NNN> だけを持つ。
+  // 本文は状態コードを受け取って書くので、その定義を読むとすべての操作が部分解析になる。
+  const runtime = {
+    path: 'backend/shared/http/contract_http/body.go',
+    source: `func Problem(code, detail string) Body {
+	return Body{write: func(c *echo.Context, status int) error {
+		return support.WriteProblem(c, status, code, detail)
+	}}
+}
+
+func (StartTotpEnrollment) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func SetStepUpChallenge(c *echo.Context, required StepUpChallenge) bool {
+	c.Response().Header().Set("WWW-Authenticate", required.String())
+	return required.Bearer
+}
+
+func RefuseStepUp(c *echo.Context, r Refusals) error {
+	if support.SetStepUpChallenge(c, challenge) {
+		return r.Status401(c, Problem("insufficient_user_authentication", "x"))
+	}
+	return r.Status403(c, Problem("step_up_required", "x"))
+}`,
+  }
+  const typedRun = (doc: OpenAPIDocument, source: string): StatusDriftResult =>
+    diffStatusCodes(doc, [
+      { path: 'routes.go', source: 'g.POST("/api/account/v1/totp", d.handleStart)' },
+      runtime,
+      { path: 'backend/authentication/h.go', source },
+    ])
+  const typedDocument = (statuses: number[], codes403: string[] = []): OpenAPIDocument => {
+    const doc = document('StartTotpEnrollment', statuses, '/api/account/v1/totp', 'post')
+    const operation = doc.paths?.['/api/account/v1/totp']?.post
+    if (operation?.responses && codes403.length > 0) {
+      operation.responses['403'] = {
+        content: {
+          'application/problem+json': {
+            schema: { description: codes403.map((code) => `urn:idmagic:error:${code}`).join(' ') },
+          },
+        },
+      }
+    }
+    return doc
+  }
+
+  it('reads the status a typed response method names', () => {
+    const result = typedRun(
+      typedDocument([200]),
+      `func (d Deps) handleStart(c *echo.Context) error {
+	r := contract.StartTotpEnrollment{}
+	if enrolled {
+		return r.Status409(c, contract.Problem("mfa_already_enrolled", "x"))
+	}
+	return r.Status200(c, contract.JSON(body))
+}`,
+    )
+    expect(result.unread).toEqual([])
+    expect(result.findings.map((finding) => finding.key)).toEqual(['S1 StartTotpEnrollment'])
+    expect(result.findings[0]?.message).toContain('409')
+  })
+
+  it('follows a typed error mapper, because the compiler already holds its statuses to the declaration', () => {
+    const source = `func WriteAuthenticationRefusal(c *echo.Context, err error, r contract.Refusals) (bool, error) {
+	if errors.Is(err, support.ErrAdminAuthenticationRequired) {
+		return true, r.Status401(c, contract.Problem("authentication_required", "x"))
+	}
+	return false, nil
+}
+
+func (d Deps) require(c *echo.Context) error {
+	return d.Sessions.Check(c.Request().Context())
+}
+
+func (d Deps) handleStart(c *echo.Context) error {
+	r := contract.StartTotpEnrollment{}
+	if err := d.require(c); err != nil {
+		if handled, result := WriteAuthenticationRefusal(c, err, r); handled {
+			return result
+		}
+		return err
+	}
+	if err := contract.RefuseStepUp(c, r); err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(body))
+}`
+    const declared = typedRun(typedDocument([200, 401, 403], ['step_up_required']), source)
+    expect(declared.unread).toEqual([])
+    expect(declared.findings).toEqual([])
+
+    const overDeclared = typedRun(typedDocument([200, 401, 403, 409], ['step_up_required']), source)
+    expect(overDeclared.findings.map((finding) => finding.key)).toEqual(['S2 StartTotpEnrollment'])
+    expect(overDeclared.findings[0]?.message).toContain('409')
+  })
+
+  it('reads the Problem Details code a typed 403 carries', () => {
+    const result = typedRun(
+      typedDocument([200, 403], ['access_denied']),
+      `func (d Deps) handleStart(c *echo.Context) error {
+	r := contract.StartTotpEnrollment{}
+	if denied {
+		return r.Status403(c, contract.Problem("step_up_required", "x"))
+	}
+	return r.Status200(c, contract.JSON(body))
+}`,
+    )
+    expect(result.findings.map((finding) => finding.key)).toEqual(['B1 StartTotpEnrollment'])
+    expect(result.findings[0]?.message).toContain('step_up_required')
+  })
+})
+
+describe('typed handler bodies shared by several operations', () => {
+  it('follows a shared body whose writes are typed or guards, and credits each caller', () => {
+    // データエクスポートは、対象ごとの操作が同じ本体を共有し、操作の型をインターフェースで渡す。
+    const source = `//status:follow
+func WriteAdminAccessError(c *echo.Context, err error) error {
+	if errors.Is(err, ErrAdminAuthenticationRequired) {
+		return WriteProblem(c, http.StatusUnauthorized, "authentication_required", "x")
+	}
+	return WriteProblem(c, http.StatusForbidden, "access_denied", "x")
+}
+
+func (d Deps) RequireAdmin(c *echo.Context) (*Actor, error) {
+	return d.Actors.Find(c.Request().Context())
+}
+
+func handleGetExport(d Deps, c *echo.Context, target string, r exportNotFound) error {
+	if _, err := d.RequireAdmin(c); err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	view, err := d.Get(c.Request().Context())
+	switch {
+	case errors.Is(err, ErrExportNotFound):
+		return r.Status404(c, contract.Problem("data_export_not_found", "x"))
+	case err != nil:
+		return err
+	}
+	return r.Status200(c, contract.JSON(view))
+}
+
+func HandleGetUserExport(d Deps, c *echo.Context) error {
+	return handleGetExport(d, c, "user", contract.GetUserExport{})
+}`
+    const found = responders(source)
+    expect(found.get('HandleGetUserExport')?.unread).toEqual([])
+    expect([...(found.get('HandleGetUserExport')?.statuses ?? [])].sort()).toEqual([
+      200, 401, 403, 404,
+    ])
+  })
+})
+
+describe('typed mappers built from other typed mappers', () => {
+  it('follows a mapper that writes only by calling other typed mappers', () => {
+    // RefuseWithoutStepUp は、型付きの RefuseStepUp と RefuseAccount を呼ぶだけである。
+    const found =
+      responders(`func refuseUnauthenticated(c *echo.Context, err error, r Unauthorized) error {
+	if errors.Is(err, ErrAuthenticationRequired) {
+		return r.Status401(c, contract.Problem("authentication_required", "x"))
+	}
+	return err
+}
+
+func refuseWithoutStepUp(c *echo.Context, err error, r Refusals) error {
+	if errors.Is(err, ErrStepUpRequired) {
+		return refuseUnauthenticated(c, err, r)
+	}
+	return refuseUnauthenticated(c, err, r)
+}
+
+func require(c *echo.Context) error {
+	return check(c.Request().Context())
+}
+
+func handleThing(c *echo.Context) error {
+	r := contract.Thing{}
+	if err := require(c); err != nil {
+		return refuseWithoutStepUp(c, err, r)
+	}
+	return r.Status204(c, contract.NoContent())
+}`)
+    expect(found.get('handleThing')?.unread).toEqual([])
+    expect([...(found.get('handleThing')?.statuses ?? [])].sort()).toEqual([204, 401])
   })
 })

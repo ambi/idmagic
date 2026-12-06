@@ -66,8 +66,10 @@ type SignInOutcomeKind int
 const (
 	// SignInNeedLogin は未認証 / 再認証が必要でログインへ誘導すべきことを表す。
 	SignInNeedLogin SignInOutcomeKind = iota
-	// SignInRejected は検証エラーで Status/Message を返すべきことを表す。イベントは発行済み。
+	// SignInRejected は要求の検証エラーで Message を返すべきことを表す。イベントは発行済み。
 	SignInRejected
+	// SignInIssuanceFailed は RP の設定のためにトークンを発行できないことを表す。イベントは発行済み。
+	SignInIssuanceFailed
 	// SignInForbidden は割当ゲートで拒否され 403 を返すべきことを表す。イベントは発行済み。
 	SignInForbidden
 	// SignInIssued は assertion 発行に進んでよいことを表す。
@@ -82,8 +84,7 @@ const (
 // SignInOutcome は passive sign-in 判断の結果。
 type SignInOutcome struct {
 	Kind    SignInOutcomeKind
-	Message string // Rejected / Forbidden のレスポンスボディ。
-	Status  int    // Rejected の HTTP status (400 / 500)。
+	Message string // Rejected / IssuanceFailed / Forbidden のレスポンスボディ。
 
 	// SignInIssued のときの発行データ。
 	Validated wsfeddomain.ValidatedSignIn
@@ -115,7 +116,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 
 	if req.Wtrealm == "" {
 		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Reason: "wtrealm is required"})
-		return SignInOutcome{Kind: SignInRejected, Message: "wtrealm is required", Status: 400}, nil
+		return SignInOutcome{Kind: SignInRejected, Message: "wtrealm is required"}, nil
 	}
 
 	rp, err := FindRelyingParty(ctx, s.RPRepo, tenantID, in.EntraApplicationID, req.Wtrealm)
@@ -124,14 +125,14 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 	}
 	if rp == nil {
 		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: "unknown relying party"})
-		return SignInOutcome{Kind: SignInRejected, Message: "unknown relying party", Status: 400}, nil
+		return SignInOutcome{Kind: SignInRejected, Message: "unknown relying party"}, nil
 	}
 
 	validated, err := wsfeddomain.ValidateSignIn(req, *rp)
 	if err != nil {
 		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: err.Error()})
 		//nolint:nilerr // 検証エラーは 400 の reject outcome へ変換し、呼び出し側には error を返さない。
-		return SignInOutcome{Kind: SignInRejected, Message: err.Error(), Status: 400}, nil
+		return SignInOutcome{Kind: SignInRejected, Message: err.Error()}, nil
 	}
 
 	// セッション解決。未認証ならログインへ誘導し、認証後に同じ URL へ戻す。
@@ -183,7 +184,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 	if err != nil {
 		s.emit(&wsfeddomain.WsFedSignInRejected{At: now, TenantID: tenantID, Wtrealm: rp.Wtrealm, Reason: err.Error()})
 		//nolint:nilerr // wauth 不適合は 400 の reject outcome へ変換し、呼び出し側には error を返さない。
-		return SignInOutcome{Kind: SignInRejected, Message: err.Error(), Status: 400}, nil
+		return SignInOutcome{Kind: SignInRejected, Message: err.Error()}, nil
 	}
 
 	issued, reject, err := issueForRelyingParty(ctx, tenantID, s.AttrSchemaRepo, *rp, *user)
@@ -192,7 +193,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 	}
 	if reject != "" {
 		s.emit(&wsfeddomain.WsFedSignInRejected{At: now, TenantID: tenantID, Wtrealm: rp.Wtrealm, Reason: reject})
-		return SignInOutcome{Kind: SignInRejected, Message: reject, Status: 500}, nil
+		return SignInOutcome{Kind: SignInIssuanceFailed, Message: reject}, nil
 	}
 
 	return SignInOutcome{

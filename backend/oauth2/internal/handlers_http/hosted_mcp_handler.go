@@ -57,14 +57,25 @@ func NewHostedMcpRuntime(client *http.Client) *HostedMcpRuntime {
 	return &HostedMcpRuntime{client: &cloned, tenants: make(map[string]int)}
 }
 
-func (r *HostedMcpRuntime) acquire(tenant string) (func(), int) {
+// hostedMcpCapacity は、同時に処理する要求の上限に達したかを表す。
+type hostedMcpCapacity int
+
+const (
+	hostedMcpAvailable hostedMcpCapacity = iota
+	// hostedMcpGatewayFull は、ゲートウェイ全体の同時要求が上限に達したことを表す。
+	hostedMcpGatewayFull
+	// hostedMcpTenantFull は、テナントの同時要求が上限に達したことを表す。
+	hostedMcpTenantFull
+)
+
+func (r *HostedMcpRuntime) acquire(tenant string) (func(), hostedMcpCapacity) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.total >= 64 {
-		return nil, http.StatusServiceUnavailable
+		return nil, hostedMcpGatewayFull
 	}
 	if r.tenants[tenant] >= 8 {
-		return nil, http.StatusTooManyRequests
+		return nil, hostedMcpTenantFull
 	}
 	r.total++
 	r.tenants[tenant]++
@@ -76,7 +87,7 @@ func (r *HostedMcpRuntime) acquire(tenant string) (func(), int) {
 		if r.tenants[tenant] == 0 {
 			delete(r.tenants, tenant)
 		}
-	}, 0
+	}, hostedMcpAvailable
 }
 
 func (d Deps) hostedMcpServer(c *echo.Context) (*oauthdomain.McpResourceServer, error) {
@@ -96,13 +107,13 @@ func (d Deps) hostedMcpServer(c *echo.Context) (*oauthdomain.McpResourceServer, 
 func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
 	server, err := d.hostedMcpServer(c)
 	if errors.Is(err, errHostedMcpNotFound) {
-		return hostedMcpError(c, 404, nil, "not found", nil)
+		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	if err != nil {
-		return hostedMcpError(c, 503, nil, "metadata is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "metadata is unavailable", nil)
 	}
 	if server == nil {
-		return hostedMcpError(c, 404, nil, "not found", nil)
+		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"resource": server.Resource, "authorization_servers": []string{support.RequestIssuer(c, d.Issuer)},
@@ -118,57 +129,61 @@ func RegisterHostedMcpPathMetadata(g *echo.Group, d Deps) {
 func (d Deps) handleHostedMcp(c *echo.Context) error {
 	server, err := d.hostedMcpServer(c)
 	if errors.Is(err, errHostedMcpNotFound) {
-		return hostedMcpError(c, 404, nil, "not found", nil)
+		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	if err != nil {
-		return hostedMcpError(c, 503, nil, "gateway is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "gateway is unavailable", nil)
 	}
 	if server == nil {
-		return hostedMcpError(c, 404, nil, "not found", nil)
+		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	request := c.Request()
 	if request.Method != http.MethodPost {
 		c.Response().Header().Set("Allow", "POST")
-		return hostedMcpError(c, 405, nil, "POST is required", nil)
+		return hostedMcpError(c, http.StatusMethodNotAllowed, nil, "POST is required", nil)
 	}
 	if request.URL.RawQuery != "" || request.URL.ForceQuery {
-		return hostedMcpError(c, 400, nil, "query parameters are not supported", nil)
+		return hostedMcpError(c, http.StatusBadRequest, nil, "query parameters are not supported", nil)
 	}
 	if origins := request.Header.Values("Origin"); len(origins) > 1 || (len(origins) == 1 && !slices.Contains(server.Hosting.AllowedOrigins, origins[0])) {
-		return hostedMcpError(c, 403, nil, "origin is not allowed", nil)
+		return hostedMcpError(c, http.StatusForbidden, nil, "origin is not allowed", nil)
 	}
 	content, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	encodings := request.Header.Values("Content-Encoding")
 	if err != nil || content != "application/json" || len(encodings) > 1 || (len(encodings) == 1 && !strings.EqualFold(encodings[0], "identity")) {
-		return hostedMcpError(c, 415, nil, "an uncompressed JSON request is required", nil)
+		return hostedMcpError(c, http.StatusUnsupportedMediaType, nil, "an uncompressed JSON request is required", nil)
 	}
 	if d.HostedMcp == nil || d.RateLimiter == nil || d.Emit == nil {
-		return hostedMcpError(c, 503, nil, "gateway is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "gateway is unavailable", nil)
 	}
-	release, status := d.HostedMcp.acquire(server.TenantID)
-	if status != 0 {
+	release, capacity := d.HostedMcp.acquire(server.TenantID)
+	switch capacity {
+	case hostedMcpGatewayFull:
 		c.Response().Header().Set("Retry-After", "1")
-		return hostedMcpError(c, status, nil, "gateway capacity exceeded", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "gateway capacity exceeded", nil)
+	case hostedMcpTenantFull:
+		c.Response().Header().Set("Retry-After", "1")
+		return hostedMcpError(c, http.StatusTooManyRequests, nil, "gateway capacity exceeded", nil)
 	}
 	defer release()
 	budget, err := d.RateLimiter.AllowWithin(request.Context(), "managed_mcp", fmt.Sprintf("%q:%q", server.TenantID, server.ID), rlports.RateLimitPolicyConfig{MaxRequests: 60, WindowSeconds: 60}, time.Now().UTC())
 	if err != nil {
-		return hostedMcpError(c, 503, nil, "gateway is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "gateway is unavailable", nil)
 	}
 	if !budget.Allowed {
 		c.Response().Header().Set("Retry-After", fmt.Sprint(budget.RetryAfterSeconds))
-		return hostedMcpError(c, 429, nil, "request budget exceeded", nil)
+		return hostedMcpError(c, http.StatusTooManyRequests, nil, "request budget exceeded", nil)
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Response(), request.Body, hostedMcpRequestLimit))
 	if err != nil {
 		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			return hostedMcpError(c, 413, nil, "request body too large", nil)
+			return hostedMcpError(c, http.StatusRequestEntityTooLarge, nil, "request body too large", nil)
 		}
-		return hostedMcpError(c, 400, nil, "request body could not be read", nil)
+		return hostedMcpError(c, http.StatusBadRequest, nil, "request body could not be read", nil)
 	}
 	message, violation := mcp.Inspect(request.Header.Values, body)
 	if violation != nil {
-		return support.NoStoreJSON(c, 400, map[string]any{"jsonrpc": "2.0", "id": violation.ID, "error": map[string]any{"code": violation.Code, "message": violation.Message}})
+		return support.NoStoreJSON(c, http.StatusBadRequest, map[string]any{"jsonrpc": "2.0", "id": violation.ID, "error": map[string]any{"code": violation.Code, "message": violation.Message}})
 	}
 	token, ok := hostedMcpToken(request.Header)
 	proofs := request.Header.Values("DPoP")
@@ -177,13 +192,13 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	}
 	parameters, err := json.Marshal(message.Arguments)
 	if err != nil {
-		return hostedMcpError(c, 400, message.ID, "invalid operation arguments", nil)
+		return hostedMcpError(c, http.StatusBadRequest, message.ID, "invalid operation arguments", nil)
 	}
 	if message.Arguments == nil {
 		parameters = []byte("{}")
 	}
 	if len(parameters) > maxOperationParametersLength {
-		return hostedMcpError(c, 403, message.ID, "operation parameters too large", nil)
+		return hostedMcpError(c, http.StatusForbidden, message.ID, "operation parameters too large", nil)
 	}
 	in := tokenusecases.ResourceAccessRequest{TenantID: server.TenantID, ClientID: server.ClientID, Token: token, DPoPProof: request.Header.Get("DPoP"), HTM: http.MethodPost, HTU: server.Resource, OperationKey: rand.Text(), OperationParameters: string(parameters), RequestID: logging.RequestIDFromContext(request.Context())}
 	in.Attributes = "null"
@@ -196,7 +211,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 		in.ResourceType, in.Relation, in.ResourceID = "idmagic_mcp_operation", "invoke", message.ToolName
 	} else {
 		if !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
-			return hostedMcpError(c, 404, message.ID, "method not found", nil)
+			return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)
 		}
 		in.ResourceType, in.Relation, in.ResourceID = "idmagic_mcp_method", "access", message.Method
 	}
@@ -207,7 +222,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	defer cancel()
 	decision, err := tokenusecases.EvaluateResourceAccess(ctx, tokenusecases.ResourceAccessDeps{Servers: d.McpResourceServerRepo, Tokens: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()}, Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore, Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit}, in, time.Now().UTC())
 	if err != nil {
-		return hostedMcpError(c, 503, message.ID, "authorization is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
 	}
 	if !decision.Permitted || (decision.ApprovedOperation != nil && decision.ApprovedOperation.Replayed) {
 		if slices.Contains(decision.Reasons, oauthdomain.ReasonTokenRejected) || slices.Contains(decision.Reasons, oauthdomain.ReasonSenderProofInvalid) {
@@ -217,7 +232,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 		if len(decision.Remediation) > 0 {
 			data = map[string]any{"authorization_remediation": map[string]any{"authorization_details": decision.Remediation}}
 		}
-		return hostedMcpError(c, 403, message.ID, "forbidden", data)
+		return hostedMcpError(c, http.StatusForbidden, message.ID, "forbidden", data)
 	}
 	headers := http.Header{}
 	for _, name := range []string{"Accept", "Content-Type", "Mcp-Protocol-Version", "Mcp-Method", "Mcp-Name", "Mcp-Session-Id"} {
@@ -228,7 +243,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	var upstream *http.Response
 	if server.Hosting.Authentication == "token_vault" {
 		if d.McpForwarder == nil {
-			return hostedMcpError(c, 503, message.ID, "credentials are unavailable", nil)
+			return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "credentials are unavailable", nil)
 		}
 		upstream, err = d.McpForwarder.ForwardMCP(ctx, oauthports.McpForwardRequest{TenantID: server.TenantID, ConnectorID: server.Hosting.ConnectorID, URL: server.Hosting.UpstreamURL, Caller: decision.Caller, Headers: headers, Body: body})
 		switch {
@@ -240,25 +255,25 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 			return d.hostedMcpConnectionError(c, server, message.ID, "upstream_credentials_rejected", "The upstream rejected its credentials. You can link the service again in External services, or ask an administrator to check its connection settings.")
 		}
 		if errors.Is(err, oauthports.ErrMcpForwardDenied) {
-			return hostedMcpError(c, 403, message.ID, "forbidden", nil)
+			return hostedMcpError(c, http.StatusForbidden, message.ID, "forbidden", nil)
 		}
 	} else {
 		upstream, err = d.openHostedMcpExchange(ctx, server, token, decision.TokenExchangeGrant, headers, body)
 	}
 	if err != nil || upstream == nil {
-		return hostedMcpError(c, 503, message.ID, "upstream is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "upstream is unavailable", nil)
 	}
 	defer func() { _ = upstream.Body.Close() }()
 	if message.Method == mcp.MethodToolsList {
 		if err := mcp.FilterToolsListResponse(upstream, message.ID, decision.AllowedTools); err != nil {
-			return hostedMcpError(c, 502, message.ID, "upstream tool list is not supported", nil)
+			return hostedMcpError(c, http.StatusBadGateway, message.ID, "upstream tool list is not supported", nil)
 		}
 	}
 	return streamHostedMcp(c, upstream, message.ID, hostedMcpResponseLimit)
 }
 
 func (d Deps) hostedMcpConnectionError(c *echo.Context, server *oauthdomain.McpResourceServer, id json.RawMessage, reason, message string) error {
-	return hostedMcpError(c, 403, id, message, map[string]any{
+	return hostedMcpError(c, http.StatusForbidden, id, message, map[string]any{
 		"upstream_connection": map[string]string{
 			"reason": reason, "connector_id": server.Hosting.ConnectorID,
 			"uri": support.RequestIssuer(c, d.Issuer) + "/account/connections",
@@ -279,7 +294,7 @@ func (d Deps) hostedMcpChallenge(c *echo.Context, server *oauthdomain.McpResourc
 	resource, _ := url.Parse(server.Resource)
 	metadata := resource.Scheme + "://" + resource.Host + "/.well-known/oauth-protected-resource" + resource.Path
 	c.Response().Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer resource_metadata=%q", metadata))
-	return hostedMcpError(c, 401, id, "unauthorized", nil)
+	return hostedMcpError(c, http.StatusUnauthorized, id, "unauthorized", nil)
 }
 
 func hostedMcpError(c *echo.Context, status int, id json.RawMessage, message string, data any) error {
@@ -333,7 +348,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 func streamHostedMcp(c *echo.Context, upstream *http.Response, id json.RawMessage, limit int64) error {
 	content, _, err := mime.ParseMediaType(upstream.Header.Get("Content-Type"))
 	if upstream.StatusCode != http.StatusOK || err != nil || (content != "application/json" && content != "text/event-stream") {
-		return hostedMcpError(c, 502, id, "upstream response is not supported", nil)
+		return hostedMcpError(c, http.StatusBadGateway, id, "upstream response is not supported", nil)
 	}
 	writer := c.Response()
 	controller := http.NewResponseController(writer)

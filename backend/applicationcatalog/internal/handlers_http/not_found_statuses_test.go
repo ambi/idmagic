@@ -2,9 +2,9 @@ package handlers_http_test
 
 // Application 管理 API が宣言する 404 を、HTTP の境界で固定する。
 //
-// 404 を書くのは `writeApplicationError` と `writeCategoryError` で、`mise run check-status-drift`
-// はこれらのヘルパーの中まで追跡しない。そこで各 API 操作へ別テナントの id と存在しない id を
-// 送り、宣言どおりの 404 であることと、両者の応答を区別できないことを確かめる。
+// 各 API 操作へ別テナントの id と存在しない id を送り、宣言どおりの 404 であることと、
+// 両者の応答を区別できないことを確かめる。Application の操作の 404 は型付きの応答が宣言に限るが、
+// 別テナントの id を存在しない id と同じに扱うことは型では表せない。
 
 import (
 	"bytes"

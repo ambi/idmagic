@@ -30,7 +30,7 @@ model GetScimServiceProviderConfigError400 {
 @get
 op GetScimServiceProviderConfig(
   @query tenant_id: string
-): GetScimServiceProviderConfigSuccess_200 | GetScimServiceProviderConfigError400;
+): GetScimServiceProviderConfigSuccess_200 | ScimUnauthorizedResponse | ScimForbiddenResponse;
 
 model GetScimResourceTypesSuccess_200 {
   @statusCode statusCode: 200;
@@ -61,7 +61,7 @@ model GetScimResourceTypesError400 {
 op GetScimResourceTypes(
   @query tenant_id: string,
   @query filter?: string
-): GetScimResourceTypesSuccess_200 | GetScimResourceTypesError400 | ScimDiscoveryFilterRefused;
+): GetScimResourceTypesSuccess_200 | ScimDiscoveryFilterRefused | ScimUnauthorizedResponse;
 
 model GetScimSchemasSuccess_200 {
   @statusCode statusCode: 200;
@@ -86,7 +86,7 @@ model GetScimSchemasError400 {
 op GetScimSchemas(
   @query tenant_id: string,
   @query filter?: string
-): GetScimSchemasSuccess_200 | GetScimSchemasError400 | ScimDiscoveryFilterRefused;
+): GetScimSchemasSuccess_200 | ScimDiscoveryFilterRefused | ScimUnauthorizedResponse;
 
 union CreateScimUserError400Body {
   IdMagic.Contract.ScimProtocolError,
@@ -96,6 +96,34 @@ model CreateScimUserError400 {
   @statusCode statusCode: 400;
   @header contentType: "application/scim+json";
   @body body: CreateScimUserError400Body;
+}
+
+@doc("Bearer のアクセストークンが無効である（RFC 6750 の invalid_token）。")
+model ScimUnauthorizedResponse {
+  @statusCode statusCode: 401;
+  @header contentType: "application/scim+json";
+  @body body: IdMagic.Contract.ScimProtocolError;
+}
+
+@doc("アクセストークンが操作のスコープを持たない（RFC 6750 の insufficient_scope）。")
+model ScimForbiddenResponse {
+  @statusCode statusCode: 403;
+  @header contentType: "application/scim+json";
+  @body body: IdMagic.Contract.ScimProtocolError;
+}
+
+@doc("指定した、または参照した SCIM のリソースがこのテナントにない（RFC 7644 の 3.12 節）。")
+model ScimNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/scim+json";
+  @body body: IdMagic.Contract.ScimProtocolError;
+}
+
+@doc("一意であるべき属性の値がほかのリソースと重なる（RFC 7644 の 3.12 節の uniqueness）。")
+model ScimUniquenessConflictResponse {
+  @statusCode statusCode: 409;
+  @header contentType: "application/scim+json";
+  @body body: IdMagic.Contract.ScimProtocolError;
 }
 
 model ScimQuotaExceededResponse {
@@ -117,7 +145,7 @@ model CreateScimUserSuccess_201 {
 op CreateScimUser(
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): CreateScimUserSuccess_201 | CreateScimUserError400 | ScimQuotaExceededResponse;
+): CreateScimUserSuccess_201 | CreateScimUserError400 | ScimQuotaExceededResponse | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimNotFoundResponse | ScimUniquenessConflictResponse;
 
 model ListScimUsersSuccess_200 {
   @statusCode statusCode: 200;
@@ -144,7 +172,7 @@ op ListScimUsers(
   @query filter?: string,
   @query startIndex?: int64,
   @query count?: int64
-): ListScimUsersSuccess_200 | ListScimUsersError400;
+): ListScimUsersSuccess_200 | ListScimUsersError400 | ScimUnauthorizedResponse | ScimForbiddenResponse;
 
 model GetScimUserSuccess_200 {
   @statusCode statusCode: 200;
@@ -179,7 +207,7 @@ model GetScimUserError404 {
 op GetScimUser(
   @query tenant_id: string,
   @path id: string
-): GetScimUserSuccess_200 | GetScimUserError400 | GetScimUserError404;
+): GetScimUserSuccess_200 | GetScimUserError404 | ScimUnauthorizedResponse | ScimForbiddenResponse;
 
 model PatchScimUserSuccess_200 {
   @statusCode statusCode: 200;
@@ -215,7 +243,7 @@ op PatchScimUser(
   @path id: string,
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): PatchScimUserSuccess_200 | PatchScimUserError400 | PatchScimUserError404;
+): PatchScimUserSuccess_200 | PatchScimUserError400 | PatchScimUserError404 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimUniquenessConflictResponse;
 
 model UpdateScimUserSuccess_200 {
   @statusCode statusCode: 200;
@@ -251,7 +279,7 @@ op UpdateScimUser(
   @path id: string,
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): UpdateScimUserSuccess_200 | UpdateScimUserError400 | UpdateScimUserError404;
+): UpdateScimUserSuccess_200 | UpdateScimUserError400 | UpdateScimUserError404 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimUniquenessConflictResponse;
 
 union DeleteScimUserError400Body {
   IdMagic.Contract.ScimProtocolError,
@@ -284,7 +312,7 @@ model DeleteScimUserError404 {
 op DeleteScimUser(
   @query tenant_id: string,
   @path id: string
-): DeleteScimUserSuccess_204 | DeleteScimUserError400 | DeleteScimUserError404;
+): DeleteScimUserSuccess_204 | DeleteScimUserError400 | DeleteScimUserError404 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimUniquenessConflictResponse;
 
 union CreateScimGroupError400Body {
   IdMagic.Contract.ScimProtocolError,
@@ -309,7 +337,7 @@ model CreateScimGroupSuccess_201 {
 op CreateScimGroup(
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): CreateScimGroupSuccess_201 | CreateScimGroupError400 | ScimQuotaExceededResponse;
+): CreateScimGroupSuccess_201 | CreateScimGroupError400 | ScimQuotaExceededResponse | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimNotFoundResponse | ScimUniquenessConflictResponse;
 
 model ListScimGroupsSuccess_200 {
   @statusCode statusCode: 200;
@@ -336,7 +364,7 @@ op ListScimGroups(
   @query filter?: string,
   @query startIndex?: int64,
   @query count?: int64
-): ListScimGroupsSuccess_200 | ListScimGroupsError400;
+): ListScimGroupsSuccess_200 | ListScimGroupsError400 | ScimUnauthorizedResponse | ScimForbiddenResponse;
 
 model GetScimGroupSuccess_200 {
   @statusCode statusCode: 200;
@@ -371,7 +399,7 @@ model GetScimGroupError404 {
 op GetScimGroup(
   @query tenant_id: string,
   @path id: string
-): GetScimGroupSuccess_200 | GetScimGroupError400 | GetScimGroupError404;
+): GetScimGroupSuccess_200 | GetScimGroupError404 | ScimUnauthorizedResponse | ScimForbiddenResponse;
 
 model PatchScimGroupSuccess_200 {
   @statusCode statusCode: 200;
@@ -397,7 +425,7 @@ op PatchScimGroup(
   @path id: string,
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): PatchScimGroupSuccess_200 | PatchScimGroupError400;
+): PatchScimGroupSuccess_200 | PatchScimGroupError400 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimNotFoundResponse | ScimUniquenessConflictResponse;
 
 model UpdateScimGroupSuccess_200 {
   @statusCode statusCode: 200;
@@ -423,7 +451,7 @@ op UpdateScimGroup(
   @path id: string,
   @header contentType: "application/scim+json",
   @body body: IdMagic.Contract.ScimResource
-): UpdateScimGroupSuccess_200 | UpdateScimGroupError400;
+): UpdateScimGroupSuccess_200 | UpdateScimGroupError400 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimNotFoundResponse | ScimUniquenessConflictResponse;
 
 union DeleteScimGroupError400Body {
   IdMagic.Contract.ScimProtocolError,
@@ -456,7 +484,7 @@ model DeleteScimGroupError404 {
 op DeleteScimGroup(
   @query tenant_id: string,
   @path id: string
-): DeleteScimGroupSuccess_204 | DeleteScimGroupError400 | DeleteScimGroupError404;
+): DeleteScimGroupSuccess_204 | DeleteScimGroupError400 | DeleteScimGroupError404 | ScimUnauthorizedResponse | ScimForbiddenResponse | ScimUniquenessConflictResponse;
 
 union DirectoryConnectorAdminReadError403Body {
   IdMagic.Contract.InsufficientScopeError,
