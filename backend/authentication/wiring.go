@@ -313,6 +313,7 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 
 		NotificationPreferenceRepo: m.NotificationPreferenceRepo,
 		DefaultSignInPolicyRepo:    d.DefaultSignInPolicyRepo,
+		Now:                        m.Now,
 	}
 }
 

@@ -21,6 +21,14 @@ type mfaEnrollmentConfirmRequest struct {
 	ReturnTo string `json:"return_to,omitempty"`
 }
 
+// enrollmentNow は MFA の登録期限を決め、確定の時点で期限と TOTP のコードを照らす時刻を返す。
+func (d Deps) enrollmentNow() time.Time {
+	if d.Now != nil {
+		return d.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
 func (d Deps) pendingAuthPath(c *echo.Context, authn *authdomain.AuthenticationContext) string {
 	if authn != nil && authn.PendingPurpose == authdomain.LoginPendingEnrollment {
 		return support.TenantRoute(c, "/mfa-enrollment")
@@ -32,7 +40,7 @@ func (d Deps) beginMfaEnrollment(c *echo.Context, authn *authdomain.Authenticati
 	if policy == nil || policy.EnforcementStartAt == nil || policy.GracePeriodSeconds == nil || d.MfaEnrollmentBypassRepo == nil {
 		return false, nil
 	}
-	now := time.Now().UTC()
+	now := d.enrollmentNow()
 	bypass, err := d.MfaEnrollmentBypassRepo.FindActive(c.Request().Context(), support.RequestTenantID(c), authn.UserID, now)
 	if err != nil {
 		return false, err
@@ -81,7 +89,7 @@ func (d Deps) requireEnrollmentSession(c *echo.Context) (*authdomain.Authenticat
 	if authn == nil || !authn.AuthenticationPending || authn.PendingPurpose != authdomain.LoginPendingEnrollment || authn.EnrollmentDeadline == nil {
 		return nil, mfausecases.ErrMfaEnrollmentNotAllowed
 	}
-	if time.Now().UTC().After(*authn.EnrollmentDeadline) {
+	if d.enrollmentNow().After(*authn.EnrollmentDeadline) {
 		return nil, mfausecases.ErrMfaEnrollmentExpired
 	}
 	return authn, nil
@@ -134,7 +142,7 @@ func (d Deps) handleConfirmMfaEnrollmentAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := d.enrollmentNow()
 	// 登録の迂回で到達する経路でも、アカウントの登録と同じく記憶済みの端末を失効させる。
 	if err := mfausecases.ConfirmTOTPEnrollment(c.Request().Context(), mfausecases.AccountMfaDeps{
 		UserRepo: d.UserRepo, MfaFactorRepo: d.MfaFactorRepo, TrustedDevices: d.TrustedDeviceRevoker(),

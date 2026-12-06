@@ -7,6 +7,7 @@ package deps_http
 
 import (
 	"context"
+	"time"
 
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
@@ -95,6 +96,9 @@ type Deps struct {
 	NegotiateService       *negotiateusecases.Service
 	NegotiateAttemptSecret []byte
 	AutomaticNegotiate     bool
+	// Now は対話のログインが MFA の登録期限を決め、確定の時点で期限と比べる時刻を返す。
+	// nil なら実時計を使う。
+	Now func() time.Time
 }
 
 // PasswordAuthentication は、対話のログインとほかのモジュールが共有するパスワード認証を組み立てる。

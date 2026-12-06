@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -148,10 +149,10 @@ func TestBrowserLoginRefusesTheCorrectPasswordOnceTheEndpointLimitIsReached(t *t
 //
 //spec:covers EX-AUTHENTICATION-018-03: 登録期限を過ぎた確定が拒否され、認証要素が保存されず、LoginSession が認証完了へ昇格しないことを固定する。
 func TestBrowserEnrollmentAfterTheDeadlineSavesNoFactorAndDoesNotPromote(t *testing.T) {
-	const deadlineIn = 300 * time.Millisecond
-	srv := newTOTPServer(t, totpServerOptions{
-		requireMFA: true, enrollment: true, enrollmentDeadlineIn: deadlineIn,
-	})
+	// 時計は実時刻から advance だけ進んだ時刻を返す。登録期限は開始から 1 時間後に来る。
+	var advance atomic.Int64
+	now := func() time.Time { return time.Now().UTC().Add(time.Duration(advance.Load())) }
+	srv := newTOTPServer(t, totpServerOptions{requireMFA: true, enrollment: true, now: now})
 	defer srv.Close()
 	client := browserClient(t)
 
@@ -171,10 +172,10 @@ func TestBrowserEnrollmentAfterTheDeadlineSavesNoFactorAndDoesNotPromote(t *test
 		transaction.CSRFToken, map[string]string{})
 
 	// ここで期限を跨ぐ。登録を始められたことと、始めた登録を確定できないことの差が
-	// この具体例の中身である。
-	time.Sleep(deadlineIn + 100*time.Millisecond)
+	// この具体例の中身である。コードは進めた時計で正しく作り、拒否の理由を期限だけにする。
+	advance.Store(int64(2 * time.Hour))
 
-	code, err := authentication.GenerateTOTP(start.Secret, time.Now().UTC().Unix())
+	code, err := authentication.GenerateTOTP(start.Secret, now().Unix())
 	if err != nil {
 		t.Fatal(err)
 	}

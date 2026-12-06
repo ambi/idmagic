@@ -4,6 +4,8 @@
 package authentication
 
 import (
+	"time"
+
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
 	mfaports "github.com/ambi/idmagic/backend/authentication/internal/mfa/ports"
@@ -60,6 +62,9 @@ type Module struct {
 	SentinelPasswordHash    string
 	SessionManager          *sessionusecases.SessionManager
 	AuthnResolver           authdomain.AuthenticationContextResolver
+	// Now は対話のログインが MFA の登録期限を決め、確定の時点で期限と比べる時刻を返す。
+	// nil なら実時計を使う。
+	Now func() time.Time
 }
 
 // UserDeviceRevoker は、利用者の信頼済みデバイスをまとめて失効させる契約を返す。保存先が

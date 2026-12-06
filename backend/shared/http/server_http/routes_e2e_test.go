@@ -156,10 +156,10 @@ type totpServerOptions struct {
 	trustedDeviceMaxAgeSeconds int
 	// allowTrustedDevice は MFA ルールの allow_trusted_device。nil は既定 (true)。
 	allowTrustedDevice *bool
-	// enrollmentDeadlineIn は、登録期限を「いま」から見てどれだけ先に置くかである。
-	// 0 のときは 1 時間。登録期限を過ぎた確定を観測する具体例は、ログインの時点では
-	// 期限内で、確定の時点では期限外という状態を必要とする (EX-AUTHENTICATION-018-03)。
-	enrollmentDeadlineIn time.Duration
+	// now は対話のログインが MFA の登録期限に使う時計である。nil なら実時計を使う。
+	// 登録期限を過ぎた確定を観測する具体例は、ログインの時点では期限内で、確定の時点では
+	// 期限外という状態を、実時間を待たずに作るために時計を進める (EX-AUTHENTICATION-018-03)。
+	now func() time.Time
 	// firstParty は認可を求めるクライアントを IdMagic 自身の画面 (first-party) として登録する。
 	// first-party のクライアントには、アプリケーションのポリシーではなくテナントのデフォルトが掛かる。
 	firstParty bool
@@ -261,13 +261,8 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		enrollmentEnabled := opts.enrollment
 		var enrollmentPolicy *policydomain.MfaEnrollmentPolicy
 		if enrollmentEnabled {
-			deadlineIn := opts.enrollmentDeadlineIn
-			if deadlineIn == 0 {
-				deadlineIn = time.Hour
-			}
-			// 猶予期間は開始時刻からの長さなので、期限を「いまから deadlineIn 後」へ
-			// 置くには開始時刻を同じだけ過去へ動かす。
-			start := now.Add(deadlineIn - time.Hour)
+			// 猶予期間は開始時刻からの長さなので、登録期限は開始から 1 時間後に来る。
+			start := now
 			grace := 3600
 			enrollmentPolicy = &policydomain.MfaEnrollmentPolicy{EnforcementStartAt: &start, GracePeriodSeconds: &grace, AllowAdminBypass: true}
 			bypassExpiresAt := now.Add(15 * time.Minute)
@@ -333,6 +328,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	authenticationModule := authentication.Module{
 		MfaEnrollmentBypassRepo: mfaEnrollmentBypassRepo,
 		TrustedDeviceRepo:       authentication.NewMemoryModule(nil).TrustedDeviceRepo,
+		Now:                     opts.now,
 	}
 	if opts.recoveryCode {
 		recoveryCodes := authentication.NewMemoryModule(nil).RecoveryCodeRepo
