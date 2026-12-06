@@ -298,7 +298,16 @@ type UserPatchOp struct {
 	Op    string // add | replace | remove
 	Attr  UserAttr
 	Value any
+	// Selection は path が emails の要素を選ぶ valuePath のときの選択であり、
+	// そのとき Value は射影せずに受けた値のままである (PatchSelectedEmails が適用する)。
+	Selection *ValueSelection
 }
+
+// userPatchValuePaths は User の PATCH で valuePath を受け付ける複合の複数値属性である。
+var userPatchValuePaths = AttributeAllowlist{"emails": UserFilterAttributes["emails"]}
+
+// groupPatchValuePaths は Group の PATCH で valuePath を受け付ける複合の複数値属性である。
+var groupPatchValuePaths = AttributeAllowlist{"members": GroupFilterAttributes["members"]}
 
 // ParseUserPatchOps validates a PATCH body's Operations against the User
 // attribute allowlist. Unknown paths are invalidPath, readOnly attribute
@@ -340,6 +349,18 @@ func ParseUserPatchOps(resourceID string, body map[string]any) ([]UserPatchOp, e
 // parseUserPatchOp validates one operation on one path against the User
 // attribute allowlist and projects its value.
 func parseUserPatchOp(op, path string, value any) (UserPatchOp, error) {
+	if isValuePath(path) {
+		sel, err := parseValueSelection(path, userPatchValuePaths, emailPatchSubAttrs)
+		if err != nil {
+			return UserPatchOp{}, err
+		}
+		if op != "remove" {
+			if err := validateEmailSelectionValue(sel, value); err != nil {
+				return UserPatchOp{}, err
+			}
+		}
+		return UserPatchOp{Op: op, Attr: UserAttrEmails, Value: value, Selection: sel}, nil
+	}
 	lowerPath := strings.ToLower(path)
 	if readOnlyResourceAttrs[lowerPath] {
 		return UserPatchOp{}, newMutationError("mutability", "attribute %q is readOnly", path)
@@ -472,6 +493,8 @@ type GroupPatchOp struct {
 	Op    string
 	Attr  GroupAttr
 	Value any
+	// Selection は remove の path が members の要素を選ぶ valuePath のときの選択である。
+	Selection *ValueSelection
 }
 
 // ParseGroupPatchOps validates a PATCH body's Operations against the Group
@@ -597,6 +620,16 @@ func sortPathlessTargets(targets []patchTarget, value map[string]any) {
 // parseGroupPatchOp validates one operation on one path against the Group
 // attribute allowlist.
 func parseGroupPatchOp(op, path string, value any) (GroupPatchOp, error) {
+	if isValuePath(path) {
+		sel, err := parseValueSelection(path, groupPatchValuePaths, nil)
+		if err != nil {
+			return GroupPatchOp{}, err
+		}
+		if op != "remove" {
+			return GroupPatchOp{}, newMutationError("invalidPath", "members[...] supports only remove; add members with the members path")
+		}
+		return GroupPatchOp{Op: op, Attr: GroupAttrMembers, Selection: sel}, nil
+	}
 	lowerPath := strings.ToLower(path)
 	if readOnlyResourceAttrs[lowerPath] {
 		return GroupPatchOp{}, newMutationError("mutability", "attribute %q is readOnly", path)

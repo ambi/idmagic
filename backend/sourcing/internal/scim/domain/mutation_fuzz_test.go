@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -62,6 +63,10 @@ func FuzzParseUserPatchOps(f *testing.F) {
 	f.Add(`{"Operations":[{"op":"Replace","value":{"active":false,"id":"` + testResourceID + `"}}]}`)
 	f.Add(`{"Operations":[{"op":"replace","value":{"ID":"` + testResourceID + `"}}]}`)
 	f.Add(`{"Operations":[{"op":"add","value":{"urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"d"}}}]}`)
+	f.Add(`{"Operations":[{"op":"Replace","path":"emails[type eq \"work\"].value","value":"a@example.com"}]}`)
+	f.Add(`{"Operations":[{"op":"replace","path":"emails[type eq \"home\"]","value":{"value":"h@example.com","primary":true}}]}`)
+	f.Add(`{"Operations":[{"op":"add","path":"emails[value co \"x\"].primary","value":true}]}`)
+	f.Add(`{"Operations":[{"op":"remove","path":"emails[type eq \"work\"].type"}]}`)
 
 	f.Fuzz(func(t *testing.T, raw string) {
 		body, ok := scimBody(raw)
@@ -69,6 +74,20 @@ func FuzzParseUserPatchOps(f *testing.F) {
 			return
 		}
 		ops, err := scimdomain.ParseUserPatchOps(testResourceID, body)
+		// 受理した valuePath の操作は、保存したメールアドレスの有無にかかわらず適用でき、
+		// 適用の失敗は scimType を持つ拒否である。値の型の検査と適用の前提がずれると panic になる。
+		for _, op := range ops {
+			if op.Selection == nil {
+				continue
+			}
+			for _, email := range []string{"", "old@example.com"} {
+				if _, err := scimdomain.PatchSelectedEmails(email, op); err != nil {
+					if _, isMutation := errors.AsType[*scimdomain.MutationError](err); !isMutation {
+						t.Fatalf("PatchSelectedEmails(%q) returned %v, not a MutationError, from %q", email, err, raw)
+					}
+				}
+			}
+		}
 		if err != nil {
 			if ops != nil {
 				t.Fatalf("ParseUserPatchOps returned %d operations together with an error", len(ops))
@@ -96,6 +115,8 @@ func FuzzParseGroupPatchOps(f *testing.F) {
 	f.Add(`{"Operations":[{"op":"delete","path":"members"}]}`)
 	f.Add(`{"Operations":[{"op":"replace","value":{"displayName":"g","members":[{"value":"u1"}]}}]}`)
 	f.Add(`{"Operations":[]}`)
+	f.Add(`{"Operations":[{"op":"remove","path":"members[value eq \"u1\"]"}]}`)
+	f.Add(`{"Operations":[{"op":"add","path":"members[value eq \"u1\"]","value":[{"value":"u1"}]}]}`)
 
 	f.Fuzz(func(t *testing.T, raw string) {
 		body, ok := scimBody(raw)
@@ -103,6 +124,12 @@ func FuzzParseGroupPatchOps(f *testing.F) {
 			return
 		}
 		ops, err := scimdomain.ParseGroupPatchOps(testResourceID, body)
+		// members の valuePath は remove だけを受け付ける。add と replace は解決済みのメンバーの値を前提にする。
+		for _, op := range ops {
+			if op.Selection != nil && op.Op != "remove" {
+				t.Fatalf("ParseGroupPatchOps accepted %s with a value path from %q", op.Op, raw)
+			}
+		}
 		if err != nil {
 			if ops != nil {
 				t.Fatalf("ParseGroupPatchOps returned %d operations together with an error", len(ops))

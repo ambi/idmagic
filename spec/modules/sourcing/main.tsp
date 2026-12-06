@@ -163,7 +163,7 @@ model ListScimUsersError400 {
   @body body: ListScimUsersError400Body;
 }
 
-@doc("`filter`、`startIndex`、`count` で SCIM 2.0 の /Users のコレクションを検索する。RFC 7644 の 3.4.2.2 節の文法のうち、`filter` が受け付けるのは、許可した User の属性に対する比較演算子（userName、active、name.formatted、name.givenName、name.familyName、emails.value、id に対する eq、ne、co、sw、ew、pr と、meta.created と meta.lastModified に対する eq、ne、gt、ge、lt、le、pr。dateTime の比較は実際の RFC 3339 の時点で行う）と、論理演算子の and、or、not と、グループ化の括弧だけである。属性名はスキーマの URN の接頭辞を付けて書いてもよい（urn:ietf:params:scim:schemas:core:2.0:User: など）。許可リストにない属性または演算子、未知の URN の接頭辞、構文の誤り、上限より長いまたは深く入れ子になった入力は、いずれも `invalidFilter` の ScimProtocolError になり、内部エラーには落ちない。")
+@doc("`filter`、`startIndex`、`count` で SCIM 2.0 の /Users のコレクションを検索する。RFC 7644 の 3.4.2.2 節の文法のうち、`filter` が受け付けるのは、許可した User の属性に対する比較演算子（userName、active、name.formatted、name.givenName、name.familyName、emails.value、id に対する eq、ne、co、sw、ew、pr と、meta.created と meta.lastModified に対する eq、ne、gt、ge、lt、le、pr。dateTime の比較は実際の RFC 3339 の時点で行う）と、emails の要素を選ぶ valuePath（`emails[type eq \"work\" and value ew \"@example.com\"]` のように、副属性 value と type に対する eq、ne、co、sw、ew、pr と、primary に対する eq、ne、pr を角括弧の中に書き、どれかの要素が条件を満たせば一致する。RFC7644-VALUE-PATH）と、論理演算子の and、or、not と、グループ化の括弧だけである。属性名はスキーマの URN の接頭辞を付けて書いてもよい（urn:ietf:params:scim:schemas:core:2.0:User: など）。許可リストにない属性または演算子、未知の URN の接頭辞、構文の誤り、上限より長いまたは深く入れ子になった入力は、いずれも `invalidFilter` の ScimProtocolError になり、内部エラーには落ちない。")
 @TypeSpec.OpenAPI.operationId("ListScimUsers")
 @route("/scim/v2/Users")
 @get
@@ -235,7 +235,7 @@ model PatchScimUserError404 {
   @body body: PatchScimUserError404Body;
 }
 
-@doc("SCIM 2.0 の /Users/{id} への PATCH（RFC 7644 の 3.5.2 節）。`Operations` の各要素は、add、replace、remove のいずれかの `op` と `path` を含む。`path` は RFC7644-PATCH が扱う User の属性（userName、name、displayName、name.formatted、name.givenName、name.familyName、emails、active、employeeNumber、department、manager）のいずれかでなければならず、enterprise 拡張の属性は、そのままの名前でも urn:ietf:params:scim:schemas:extension:enterprise:2.0:User で完全修飾した名前でも書ける。phoneNumbers と addresses を含め、それ以外は `invalidPath` になる。displayName と name.formatted は同じ正規の名前を操作列の順に更新し、add と replace は文字列または null（未割当）を受け、remove は空にする。`emails` への add または replace は各要素を検証してから、primary=true、type=work（大文字と小文字を区別しない）、送信された順の優先順位で単一のメールアドレスへ射影し、形式の誤った値は `invalidValue` になる。`manager` への add または replace は値のオブジェクトまたは単純な文字列を受け付け、同じテナントに存在しない SCIM の User を指すと `invalidValue` になる。add、replace、remove 以外の `op` と、対象の属性に合わない型の値も `invalidValue` になる。`id`、`meta`、`schemas` への書き込みは mutability のエラーになる。ただし `path` を省いた add と replace の `value` が含む `id` は、URL の `{id}` と大文字と小文字を含めて一致する文字列なら変更のない項目として無視する（RFC7644-PATCH-PATH-OPTIONAL）。このテナントの User へ解決しない id は、削除済みのものを含めて 404 になる（RFC7644-DELETE-SEMANTICS）。")
+@doc("SCIM 2.0 の /Users/{id} への PATCH（RFC 7644 の 3.5.2 節）。`Operations` の各要素は、add、replace、remove のいずれかの `op` と `path` を含む。`path` は RFC7644-PATCH が扱う User の属性（userName、name、displayName、name.formatted、name.givenName、name.familyName、emails、active、employeeNumber、department、manager）のいずれかでなければならず、enterprise 拡張の属性は、そのままの名前でも urn:ietf:params:scim:schemas:extension:enterprise:2.0:User で完全修飾した名前でも書ける。phoneNumbers と addresses を含め、それ以外は `invalidPath` になる。displayName と name.formatted は同じ正規の名前を操作列の順に更新し、add と replace は文字列または null（未割当）を受け、remove は空にする。`emails` への add または replace は各要素を検証してから、primary=true、type=work（大文字と小文字を区別しない）、送信された順の優先順位で単一のメールアドレスへ射影し、形式の誤った値は `invalidValue` になる。`path` は emails の要素を選ぶ valuePath と副属性（`emails[type eq \"work\"].value` のように、角括弧の中は一覧の filter と同じ条件、後の副属性は value、type、primary）でもよく、返す emails の要素の列に操作を適用してから同じ優先順位で射影し直す。一致する要素のない add と replace は、角括弧の中が eq を and でつないだ条件だけなら、その値を持つ要素を作ってから適用し、そうでなければ `noTarget` になる。一致する要素のない remove は User を変えずに成功する。角括弧の中の誤りは `invalidFilter`、許可にない副属性は `invalidPath` になる（RFC7644-VALUE-PATH）。`manager` への add または replace は値のオブジェクトまたは単純な文字列を受け付け、同じテナントに存在しない SCIM の User を指すと `invalidValue` になる。add、replace、remove 以外の `op` と、対象の属性に合わない型の値も `invalidValue` になる。`id`、`meta`、`schemas` への書き込みは mutability のエラーになる。ただし `path` を省いた add と replace の `value` が含む `id` は、URL の `{id}` と大文字と小文字を含めて一致する文字列なら変更のない項目として無視する（RFC7644-PATCH-PATH-OPTIONAL）。このテナントの User へ解決しない id は、削除済みのものを含めて 404 になる（RFC7644-DELETE-SEMANTICS）。")
 @TypeSpec.OpenAPI.operationId("PatchScimUser")
 @route("/scim/v2/Users/{id}")
 @patch
@@ -355,7 +355,7 @@ model ListScimGroupsError400 {
   @body body: ListScimGroupsError400Body;
 }
 
-@doc("`filter`、`startIndex`、`count` で SCIM 2.0 の /Groups のコレクションを検索する。RFC 7644 の 3.4.2.2 節の文法のうち、`filter` が受け付けるのは、許可した Group の属性に対する比較演算子（displayName と id に対する eq、ne、co、sw、ew、pr と、meta.created と meta.lastModified に対する eq、ne、gt、ge、lt、le、pr。dateTime の比較は実際の RFC 3339 の時点で行う）と、論理演算子の and、or、not と、グループ化の括弧だけである。属性名はスキーマの URN の接頭辞を付けて書いてもよい（urn:ietf:params:scim:schemas:core:2.0:Group: など）。許可リストにない属性または演算子、未知の URN の接頭辞、構文の誤り、上限より長いまたは深く入れ子になった入力は、いずれも `invalidFilter` の ScimProtocolError になり、内部エラーには落ちない。")
+@doc("`filter`、`startIndex`、`count` で SCIM 2.0 の /Groups のコレクションを検索する。RFC 7644 の 3.4.2.2 節の文法のうち、`filter` が受け付けるのは、許可した Group の属性に対する比較演算子（displayName と id に対する eq、ne、co、sw、ew、pr と、meta.created と meta.lastModified に対する eq、ne、gt、ge、lt、le、pr。dateTime の比較は実際の RFC 3339 の時点で行う）と、members の要素を選ぶ valuePath（`members[value eq \"...\"]` のように、副属性 value と type に対する、大文字と小文字を区別しない eq、ne、pr を角括弧の中に書き、どれかのメンバーが条件を満たせば一致する。RFC7644-VALUE-PATH）と、論理演算子の and、or、not と、グループ化の括弧だけである。属性名はスキーマの URN の接頭辞を付けて書いてもよい（urn:ietf:params:scim:schemas:core:2.0:Group: など）。許可リストにない属性または演算子、未知の URN の接頭辞、構文の誤り、上限より長いまたは深く入れ子になった入力は、いずれも `invalidFilter` の ScimProtocolError になり、内部エラーには落ちない。")
 @TypeSpec.OpenAPI.operationId("ListScimGroups")
 @route("/scim/v2/Groups")
 @get
@@ -417,7 +417,7 @@ model PatchScimGroupError400 {
   @body body: PatchScimGroupError400Body;
 }
 
-@doc("SCIM 2.0 の /Groups/{id} への PATCH（RFC 7644 の 3.5.2 節）。`path` は RFC7644-PATCH が扱う Group の属性、`displayName` または `members` のいずれかでなければならず、それ以外は `invalidPath` の ScimProtocolError になる。add、replace、remove 以外の `op` と、対象の属性に合わない型の値は `invalidValue` になる。`members` は、`type` が省略または User（大文字と小文字を区別しない）のメンバーだけを受け付ける。Group の種類のメンバーと、解決しないメンバーは、どちらも `invalidValue` になり、グループは変更しない。`id`、`meta`、`schemas` への書き込みは mutability のエラーになる。ただし `path` を省いた add と replace の `value` が含む `id` は、URL の `{id}` と大文字と小文字を含めて一致する文字列なら変更のない項目として無視する（RFC7644-PATCH-PATH-OPTIONAL）。")
+@doc("SCIM 2.0 の /Groups/{id} への PATCH（RFC 7644 の 3.5.2 節）。`path` は RFC7644-PATCH が扱う Group の属性、`displayName` または `members` のいずれかでなければならず、それ以外は `invalidPath` の ScimProtocolError になる。add、replace、remove 以外の `op` と、対象の属性に合わない型の値は `invalidValue` になる。`members` は、`type` が省略または User（大文字と小文字を区別しない）のメンバーだけを受け付ける。Group の種類のメンバーと、解決しないメンバーは、どちらも `invalidValue` になり、グループは変更しない。remove の `path` は members の要素を選ぶ valuePath（`members[value eq \"...\"]` のように、角括弧の中は一覧の filter と同じ条件）でもよく、条件を満たすメンバーだけを外し、一致するメンバーがなければグループを変えずに成功する。members の valuePath への add と replace、副属性を後に置いた path は `invalidPath`、角括弧の中の誤りは `invalidFilter` になる（RFC7644-VALUE-PATH）。`id`、`meta`、`schemas` への書き込みは mutability のエラーになる。ただし `path` を省いた add と replace の `value` が含む `id` は、URL の `{id}` と大文字と小文字を含めて一致する文字列なら変更のない項目として無視する（RFC7644-PATCH-PATH-OPTIONAL）。")
 @TypeSpec.OpenAPI.operationId("PatchScimGroup")
 @route("/scim/v2/Groups/{id}")
 @patch

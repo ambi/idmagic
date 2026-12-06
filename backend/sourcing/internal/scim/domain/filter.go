@@ -54,6 +54,9 @@ type AttributeSpec struct {
 	Ops  map[string]bool
 	// CaseExact は文字列の比較で大文字と小文字を区別するかである (RFC 7643 §2.2 の caseExact)。
 	CaseExact bool
+	// Sub は複合の複数値属性の副属性の許可表である。nil でなければ、属性は valuePath
+	// (attr[valFilter]) と pr でだけ絞り込める (RFC7644-VALUE-PATH)。
+	Sub AttributeAllowlist
 }
 
 // AttributeAllowlist maps a lower-cased attribute path (e.g. "username",
@@ -92,9 +95,24 @@ func dateTimeAttr(ops ...string) AttributeSpec {
 	return AttributeSpec{Kind: AttrDateTime, Ops: set}
 }
 
+// emailSubAttributes は User の emails の要素の副属性の許可表である。
+var emailSubAttributes = AttributeAllowlist{
+	"value":   stringAttr("eq", "ne", "co", "sw", "ew"),
+	"type":    stringAttr("eq", "ne", "co", "sw", "ew"),
+	"primary": boolAttr("eq", "ne"),
+}
+
+// memberSubAttributes は Group の members の要素の副属性の許可表である。value は User の SCIM id だが、
+// RFC 7643 §8.7.1 のスキーマと /Schemas の広告のとおり caseExact は偽である。
+var memberSubAttributes = AttributeAllowlist{
+	"value": stringAttr("eq", "ne"),
+	"type":  stringAttr("eq", "ne"),
+}
+
 // UserFilterAttributes is the allowlist for ListScimUsers filters
 // (SCL interfaces.ListScimUsers).
 var UserFilterAttributes = AttributeAllowlist{
+	"emails":            {Sub: emailSubAttributes},
 	"username":          stringAttr("eq", "ne", "co", "sw", "ew"),
 	"active":            boolAttr("eq", "ne"),
 	"name.formatted":    stringAttr("eq", "ne", "co", "sw", "ew"),
@@ -109,6 +127,7 @@ var UserFilterAttributes = AttributeAllowlist{
 // GroupFilterAttributes is the allowlist for ListScimGroups filters
 // (SCL interfaces.ListScimGroups).
 var GroupFilterAttributes = AttributeAllowlist{
+	"members":           {Sub: memberSubAttributes},
 	"displayname":       stringAttr("eq", "ne", "co", "sw", "ew"),
 	"id":                caseExactStringAttr("eq", "ne"),
 	"meta.created":      dateTimeAttr("eq", "ne", "gt", "ge", "lt", "le"),
@@ -117,7 +136,9 @@ var GroupFilterAttributes = AttributeAllowlist{
 
 // FilterExpr is a parsed, semantically-validated SCIM filter expression. It
 // evaluates against a flattened, lower-cased attribute map built by the
-// caller (e.g. usecases.userFilterAttrs).
+// caller (e.g. usecases.userFilterAttrs). A complex multi-valued attribute
+// (AttributeSpec.Sub) maps to its elements as []map[string]any, each keyed
+// by lower-cased sub-attribute names.
 type FilterExpr interface {
 	Matches(attrs map[string]any) bool
 }
@@ -147,10 +168,45 @@ func (e *presenceExpr) Matches(attrs map[string]any) bool {
 	if !ok || v == nil {
 		return false
 	}
-	if s, isStr := v.(string); isStr {
-		return s != ""
+	switch value := v.(type) {
+	case string:
+		return value != ""
+	case []map[string]any:
+		return len(value) > 0
 	}
 	return true
+}
+
+// valuePathExpr は attr[inner] であり、attr の要素のどれか一つが inner を満たせば一致する
+// (RFC 7644 §3.4.2.2 の valuePath)。
+type valuePathExpr struct {
+	attr  string
+	inner FilterExpr
+}
+
+func (e *valuePathExpr) Matches(attrs map[string]any) bool {
+	elements, _ := attrs[e.attr].([]map[string]any)
+	return slices.ContainsFunc(elements, e.inner.Matches)
+}
+
+// FilterReferences は expr が属性 attr (小文字) を参照するかを返す。呼び出し元は、
+// 読み出しの費用が大きい属性を、参照する filter のときだけ attrs に載せるために使う。
+func FilterReferences(expr FilterExpr, attr string) bool {
+	switch e := expr.(type) {
+	case *andExpr:
+		return FilterReferences(e.left, attr) || FilterReferences(e.right, attr)
+	case *orExpr:
+		return FilterReferences(e.left, attr) || FilterReferences(e.right, attr)
+	case *notExpr:
+		return FilterReferences(e.inner, attr)
+	case *presenceExpr:
+		return e.attr == attr
+	case *compareExpr:
+		return e.attr == attr
+	case *valuePathExpr:
+		return e.attr == attr
+	}
+	return false
 }
 
 type compareExpr struct {
@@ -262,6 +318,8 @@ const (
 	tokEOF tokenKind = iota
 	tokLParen
 	tokRParen
+	tokLBracket
+	tokRBracket
 	tokIdent
 	tokString
 	tokNumber
@@ -301,6 +359,12 @@ func (l *lexer) next() (token, error) {
 	case c == ')':
 		l.pos++
 		return token{kind: tokRParen}, nil
+	case c == '[':
+		l.pos++
+		return token{kind: tokLBracket}, nil
+	case c == ']':
+		l.pos++
+		return token{kind: tokRBracket}, nil
 	case c == '"':
 		return l.lexString()
 	case isIdentStart(c):
@@ -449,6 +513,9 @@ type parser struct {
 	lex   *lexer
 	cur   token
 	allow AttributeAllowlist
+	// inValuePath は角括弧の中を読んでいることを表す。中の属性名は親の属性からの副属性の名前であり、
+	// スキーマの URN も副属性の段も持たない。
+	inValuePath bool
 }
 
 func (p *parser) advance() error {
@@ -552,10 +619,10 @@ func (p *parser) parsePrimary(depth int) (FilterExpr, error) {
 		}
 		return expr, nil
 	}
-	return p.parseAttrExpr()
+	return p.parseAttrExpr(depth)
 }
 
-func (p *parser) parseAttrExpr() (FilterExpr, error) {
+func (p *parser) parseAttrExpr(depth int) (FilterExpr, error) {
 	if p.cur.kind != tokIdent {
 		return nil, newFilterError("expected attribute name in filter")
 	}
@@ -564,7 +631,8 @@ func (p *parser) parseAttrExpr() (FilterExpr, error) {
 	if !ok {
 		return nil, newFilterError("unknown schema URN prefix in attribute path %q", attrRaw)
 	}
-	if !isValidAttrPath(attr) {
+	hasURNPrefix := !strings.EqualFold(attr, attrRaw)
+	if !isValidAttrPath(attr) || (p.inValuePath && hasURNPrefix) {
 		return nil, newFilterError("invalid attribute path %q", attrRaw)
 	}
 	spec, ok := p.allow[attr]
@@ -575,11 +643,17 @@ func (p *parser) parseAttrExpr() (FilterExpr, error) {
 		return nil, err
 	}
 
+	if p.cur.kind == tokLBracket {
+		return p.parseValuePath(attr, attrRaw, spec, depth)
+	}
 	if p.isKeyword("pr") {
 		if err := p.advance(); err != nil {
 			return nil, err
 		}
 		return &presenceExpr{attr: attr}, nil
+	}
+	if spec.Sub != nil {
+		return nil, newFilterError("attribute %q is multi-valued and must be filtered as %s[...]", attrRaw, attrRaw)
 	}
 
 	if p.cur.kind != tokIdent {
@@ -629,6 +703,37 @@ func (p *parser) parseAttrExpr() (FilterExpr, error) {
 		}
 		return &compareExpr{attr: attr, op: op, kind: AttrString, caseExact: spec.CaseExact, str: val}, nil
 	}
+}
+
+// parseValuePath は p.cur の `[` から閉じ括弧までを、attr の要素に対する valuePath として読む。
+func (p *parser) parseValuePath(attr, attrRaw string, spec AttributeSpec, depth int) (FilterExpr, error) {
+	inner, err := p.parseValueFilter(attrRaw, spec, depth)
+	if err != nil {
+		return nil, err
+	}
+	if p.cur.kind != tokRBracket {
+		return nil, newFilterError(`expected closing "]" after the value filter of %q`, attrRaw)
+	}
+	if err := p.advance(); err != nil {
+		return nil, err
+	}
+	return &valuePathExpr{attr: attr, inner: inner}, nil
+}
+
+// parseValueFilter は p.cur の `[` の後の valFilter を、spec.Sub の副属性に対して読む。
+// 閉じ括弧は読まずに p.cur に残し、その確かめ方は呼び出し元が決める。
+func (p *parser) parseValueFilter(attrRaw string, spec AttributeSpec, depth int) (FilterExpr, error) {
+	if spec.Sub == nil {
+		return nil, newFilterError("attribute %q is not a complex multi-valued attribute", attrRaw)
+	}
+	if err := p.advance(); err != nil {
+		return nil, err
+	}
+	outer := p.allow
+	p.allow, p.inValuePath = spec.Sub, true
+	inner, err := p.parseOr(depth + 1)
+	p.allow, p.inValuePath = outer, false
+	return inner, err
 }
 
 func isComparisonOp(op string) bool {

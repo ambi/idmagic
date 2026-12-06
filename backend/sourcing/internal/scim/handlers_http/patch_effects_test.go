@@ -330,3 +330,188 @@ func TestScimPatchWithoutPath_IgnoresTheResourcesOwnID(t *testing.T) {
 		})
 	}
 }
+
+// scimEmailValues は SCIM の User の emails の value を並べる。
+func scimEmailValues(user map[string]any) []string {
+	emails, _ := user["emails"].([]any)
+	values := make([]string, 0, len(emails))
+	for _, raw := range emails {
+		email, _ := raw.(map[string]any)
+		value, _ := email["value"].(string)
+		values = append(values, value)
+	}
+	return values
+}
+
+// 一致する要素のない replace は、条件が要素を一つに決めるときだけ要素を作る。メールアドレスのない User の
+// 作成直後に Entra ID が送る形と、条件から要素を作れない形を、同じ User の状態から比べる。
+//
+//spec:covers RFC7644-VALUE-PATH: 一致する要素のない add と replace は、eq を and でつないだ条件なら要素を作って適用し、そうでなければ noTarget で拒否して資源を変えない
+func TestScimPatchValuePath_CreatesOrRefusesWithoutAMatch(t *testing.T) {
+	cases := []struct {
+		name string
+		op   string
+		path string
+		// wantEmails は適用した後の emails の value である。nil なら noTarget の拒否を期待する。
+		wantEmails []string
+		value      any
+	}{
+		{name: "replace of a work sub-attribute", op: "Replace", path: `emails[type eq "work"].value`, value: "new@example.com", wantEmails: []string{"new@example.com"}},
+		{name: "add of a work sub-attribute", op: "add", path: `emails[type eq "work"].value`, value: "new@example.com", wantEmails: []string{"new@example.com"}},
+		{name: "replace of an element selected by two equalities", op: "replace", path: `emails[type eq "work" and primary eq true]`, value: map[string]any{"value": "new@example.com"}, wantEmails: []string{"new@example.com"}},
+		{name: "or does not decide one element", op: "replace", path: `emails[type eq "work" or type eq "home"].value`, value: "new@example.com"},
+		{name: "co does not decide one element", op: "replace", path: `emails[value co "example"].value`, value: "new@example.com"},
+		{name: "not does not decide one element", op: "replace", path: `emails[not (type eq "home")].value`, value: "new@example.com"},
+		{name: "two values for one sub-attribute", op: "replace", path: `emails[type eq "work" and type eq "home"].value`, value: "new@example.com"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newScimHarness()
+			tokenStr := issueAllScimToken(t, h.apiTokens)
+			resourcePath := "/scim/v2/Users/" + createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "no-email@example.com"})
+			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
+
+			rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, resourcePath, patchOp(tc.op, tc.path, tc.value))
+			if tc.wantEmails == nil {
+				if rec.Code != http.StatusBadRequest || body["scimType"] != "noTarget" {
+					t.Fatalf("expected 400 noTarget, got %d body=%v", rec.Code, body)
+				}
+				assertScimResourceUnchanged(t, h, tokenStr, resourcePath, before)
+				return
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d body=%v", rec.Code, body)
+			}
+			if _, after := doScimGet(t, h.echo, tokenStr, resourcePath); !slices.Equal(scimEmailValues(after), tc.wantEmails) {
+				t.Errorf("emails = %v after the PATCH, want %v", after["emails"], tc.wantEmails)
+			}
+		})
+	}
+}
+
+// 返す emails の一要素（type=work、primary=true）に操作を適用し、射影し直した結果を読む。
+//
+//spec:covers RFC7644-VALUE-PATH: emails の valuePath の replace、add、remove が、一致した要素だけに適用され、一致のない remove は資源を変えずに成功すること,
+//spec:covers REQ-SOURCING-006: emails の要素を選ぶ PATCH の結果を同じ順位で射影し直し、primary の既存の要素より後の home の要素は User.email を変えないこと
+func TestScimPatchValuePath_AppliesToTheProjectedEmail(t *testing.T) {
+	cases := []struct {
+		name       string
+		op         string
+		path       string
+		value      any
+		wantEmails []string
+	}{
+		{name: "replace of the work value", op: "replace", path: `emails[type eq "work"].value`, value: "next@example.com", wantEmails: []string{"next@example.com"}},
+		{name: "case-insensitive match on the value", op: "replace", path: `emails[value eq "TARGET@example.com"].value`, value: "next@example.com", wantEmails: []string{"next@example.com"}},
+		{name: "replace of the whole element", op: "replace", path: `emails[primary eq true]`, value: map[string]any{"value": "next@example.com", "type": "work"}, wantEmails: []string{"next@example.com"}},
+		{name: "remove of the selected element", op: "remove", path: `emails[type eq "work"]`, wantEmails: []string{}},
+		{name: "remove of the value sub-attribute", op: "remove", path: `emails[type eq "work"].value`, wantEmails: []string{}},
+		{name: "remove without a match", op: "remove", path: `emails[type eq "home"]`, wantEmails: []string{"target@example.com"}},
+		{name: "home element ranks below the primary one", op: "replace", path: `emails[type eq "home"].value`, value: "home@example.com", wantEmails: []string{"target@example.com"}},
+		{name: "a new primary element resets the old primary", op: "replace", path: `emails[type eq "home"]`, value: map[string]any{"value": "home@example.com", "type": "home", "primary": true}, wantEmails: []string{"home@example.com"}},
+		{name: "remove of the type keeps the address", op: "remove", path: `emails[type eq "work"].type`, wantEmails: []string{"target@example.com"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newScimHarness()
+			tokenStr := issueAllScimToken(t, h.apiTokens)
+			resourcePath := scimPatchTargets()[0].create(t, h, tokenStr)
+			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
+
+			rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, resourcePath, patchOp(tc.op, tc.path, tc.value))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d body=%v", rec.Code, body)
+			}
+			_, after := doScimGet(t, h.echo, tokenStr, resourcePath)
+			if got := scimEmailValues(after); !slices.Equal(got, tc.wantEmails) {
+				t.Errorf("emails = %v after the PATCH, want %v", after["emails"], tc.wantEmails)
+			}
+			for attr, value := range before {
+				if attr == "emails" || attr == "meta" {
+					continue
+				}
+				if !reflect.DeepEqual(after[attr], value) {
+					t.Errorf("%s changed from %v to %v by a PATCH of %s", attr, value, after[attr], tc.path)
+				}
+			}
+		})
+	}
+}
+
+// members の valuePath の remove は、条件を満たすメンバーだけを外す。三人のうち二人を名指し、残る一人を読む。
+//
+//spec:covers RFC7644-VALUE-PATH: members の valuePath の remove が条件を満たすメンバーだけを外し、一致のない remove はメンバーを変えずに成功すること
+func TestScimPatchValuePath_RemovesOnlyTheSelectedMembers(t *testing.T) {
+	h := newScimHarness()
+	tokenStr := issueAllScimToken(t, h.apiTokens)
+	a := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "a@example.com"})
+	b := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "b@example.com"})
+	c := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "c@example.com"})
+	groupPath := "/scim/v2/Groups/" + createScimGroupForTest(t, h, tokenStr, map[string]any{
+		"displayName": "Three",
+		"members":     []map[string]any{{"value": a}, {"value": b}, {"value": c}},
+	})
+
+	rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, groupPath, patchOp("remove", `members[value eq "`+a+`" or value eq "`+c+`"]`, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%v", rec.Code, body)
+	}
+	if _, got := doScimGet(t, h.echo, tokenStr, groupPath); !sameMembers(memberValues(got), b) {
+		t.Fatalf("members = %v after the PATCH, want only %s", memberValues(got), b)
+	}
+
+	rec, body = doScimJSON(t, h.echo, http.MethodPatch, tokenStr, groupPath, patchOp("remove", `members[value eq "`+a+`"]`, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remove without a match: expected 200, got %d body=%v", rec.Code, body)
+	}
+	if _, got := doScimGet(t, h.echo, tokenStr, groupPath); !sameMembers(memberValues(got), b) {
+		t.Fatalf("members = %v after a remove without a match, want %s kept", memberValues(got), b)
+	}
+}
+
+// 拒否の応答と、拒否の後に読み直した資源が拒否の前と同じであることを対で読む。
+//
+//spec:covers RFC7644-VALUE-PATH: 角括弧の中の誤りを invalidFilter、許可にない親の属性と副属性、閉じ括弧の後の誤り、members の valuePath への add と replace を invalidPath で拒否し、資源を変えない
+func TestScimPatchValuePath_RefusesMalformedPathsAndLeavesTheResourceUnchanged(t *testing.T) {
+	cases := []struct {
+		target       int
+		name         string
+		op           string
+		path         string
+		value        any
+		wantScimType string
+	}{
+		{target: 0, name: "sub-attribute outside the allowlist in the filter", op: "replace", path: `emails[display eq "x"].value`, value: "x@example.com", wantScimType: "invalidFilter"},
+		{target: 0, name: "unsupported operator in the filter", op: "replace", path: `emails[type gt "work"].value`, value: "x@example.com", wantScimType: "invalidFilter"},
+		{target: 0, name: "malformed filter", op: "replace", path: `emails[type eq].value`, value: "x@example.com", wantScimType: "invalidFilter"},
+		{target: 0, name: "nested value path", op: "replace", path: `emails[type[value eq "x"]].value`, value: "x@example.com", wantScimType: "invalidFilter"},
+		{target: 0, name: "unclosed bracket", op: "replace", path: `emails[type eq "work"`, value: "x@example.com", wantScimType: "invalidPath"},
+		{target: 0, name: "sub-attribute outside the allowlist after the bracket", op: "replace", path: `emails[type eq "work"].display`, value: "x", wantScimType: "invalidPath"},
+		{target: 0, name: "trailing input after the bracket", op: "replace", path: `emails[type eq "work"]value`, value: "x", wantScimType: "invalidPath"},
+		{target: 0, name: "unsupported multi-valued attribute", op: "replace", path: `phoneNumbers[type eq "work"].value`, value: "x", wantScimType: "invalidPath"},
+		{target: 0, name: "single-valued attribute", op: "replace", path: `userName[value eq "x"]`, value: "x", wantScimType: "invalidPath"},
+		{target: 0, name: "non-string value sub-attribute", op: "replace", path: `emails[type eq "work"].value`, value: 42, wantScimType: "invalidValue"},
+		{target: 0, name: "non-boolean primary sub-attribute", op: "replace", path: `emails[type eq "work"].primary`, value: "yes", wantScimType: "invalidValue"},
+		{target: 0, name: "element that is not an object", op: "replace", path: `emails[type eq "work"]`, value: "x@example.com", wantScimType: "invalidValue"},
+		{target: 1, name: "add to selected members", op: "add", path: `members[type eq "User"]`, value: []any{map[string]any{"value": "x"}}, wantScimType: "invalidPath"},
+		{target: 1, name: "replace of selected members", op: "replace", path: `members[type eq "User"]`, value: []any{map[string]any{"value": "x"}}, wantScimType: "invalidPath"},
+		{target: 1, name: "sub-attribute of selected members", op: "remove", path: `members[type eq "User"].value`, wantScimType: "invalidPath"},
+		{target: 1, name: "sub-attribute outside the allowlist in the members filter", op: "remove", path: `members[display eq "x"]`, wantScimType: "invalidFilter"},
+	}
+	targets := scimPatchTargets()
+	for _, tc := range cases {
+		target := targets[tc.target]
+		t.Run(target.name+" "+tc.name, func(t *testing.T) {
+			h := newScimHarness()
+			tokenStr := issueAllScimToken(t, h.apiTokens)
+			resourcePath := target.create(t, h, tokenStr)
+			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
+
+			rec, body := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, resourcePath, patchOp(tc.op, tc.path, tc.value))
+			if rec.Code != http.StatusBadRequest || body["scimType"] != tc.wantScimType {
+				t.Fatalf("expected 400 %s, got %d body=%v", tc.wantScimType, rec.Code, body)
+			}
+			assertScimResourceUnchanged(t, h, tokenStr, resourcePath, before)
+		})
+	}
+}

@@ -98,8 +98,17 @@ func (u *Usecases) ListGroups(ctx context.Context, tenantID string, query ListQu
 			scimID = ref.ScimID
 		}
 
-		if expr != nil && !expr.Matches(groupFilterAttrs(g, scimID)) {
-			continue
+		if expr != nil {
+			attrs := groupFilterAttrs(g, scimID)
+			// メンバーの読み出しはメンバーごとに読むので、filter が参照するときだけ載せる。
+			if scimdomain.FilterReferences(expr, "members") {
+				if attrs["members"], err = u.scimGroupMembers(ctx, g); err != nil {
+					return ListResult{}, err
+				}
+			}
+			if !expr.Matches(attrs) {
+				continue
+			}
 		}
 
 		scimGrp, err := u.toScimGroup(ctx, g, scimID)
@@ -209,6 +218,20 @@ func (u *Usecases) removeMembersLenient(ctx context.Context, tenantID, groupID s
 	if err != nil {
 		return err
 	}
+	return u.removeMemberScimIDs(ctx, tenantID, groupID, scimIDs)
+}
+
+// removeSelectedMembers は、今のメンバーのうち members[...] の選択に一致するものだけを外す
+// (RFC7644-VALUE-PATH)。一致するメンバーがなければ何もしない。
+func (u *Usecases) removeSelectedMembers(ctx context.Context, tenantID string, group *groupdomain.Group, sel *scimdomain.ValueSelection) error {
+	members, err := u.scimGroupMembers(ctx, group)
+	if err != nil {
+		return err
+	}
+	return u.removeMemberScimIDs(ctx, tenantID, group.ID, scimdomain.SelectMembers(members, sel))
+}
+
+func (u *Usecases) removeMemberScimIDs(ctx context.Context, tenantID, groupID string, scimIDs []string) error {
 	for _, scimID := range scimIDs {
 		userRef, err := u.ScimRepo.FindUserRefByScimID(ctx, tenantID, scimID)
 		if err != nil {
@@ -361,6 +384,9 @@ func (u *Usecases) applyGroupPatchOp(ctx context.Context, tenantID string, group
 		case "add":
 			return u.addMembers(ctx, tenantID, group.ID, resolvedUserIDs)
 		case "remove":
+			if op.Selection != nil {
+				return u.removeSelectedMembers(ctx, tenantID, group, op.Selection)
+			}
 			return u.removeMembersLenient(ctx, tenantID, group.ID, op.Value)
 		case "replace":
 			return u.replaceMembers(ctx, tenantID, group.ID, resolvedUserIDs)
@@ -385,6 +411,33 @@ func (u *Usecases) DeleteGroup(ctx context.Context, tenantID, scimID string) err
 }
 
 func (u *Usecases) toScimGroup(ctx context.Context, group *groupdomain.Group, scimID string) (map[string]any, error) {
+	scimMembers, err := u.scimGroupMembers(ctx, group)
+	if err != nil {
+		return nil, err
+	}
+
+	var updatedStr string
+	if !group.UpdatedAt.IsZero() {
+		updatedStr = group.UpdatedAt.Format(time.RFC3339)
+	}
+
+	return map[string]any{
+		"schemas":     []string{"urn:ietf:params:scim:schemas:core:2.0:Group"},
+		"id":          scimID,
+		"displayName": group.Name,
+		"members":     scimMembers,
+		"meta": map[string]any{
+			"resourceType": "Group",
+			"created":      group.CreatedAt.Format(time.RFC3339),
+			"lastModified": updatedStr,
+			"location":     "/scim/v2/Groups/" + scimID,
+		},
+	}, nil
+}
+
+// scimGroupMembers は Group のメンバーを SCIM の members の要素の列として返す。応答、filter の
+// members[...]、PATCH の members[...] の remove は、この同じ列を見る。
+func (u *Usecases) scimGroupMembers(ctx context.Context, group *groupdomain.Group) ([]map[string]any, error) {
 	members, err := u.GroupRepo.ListMembersByGroup(ctx, group.TenantID, group.ID)
 	if err != nil {
 		return nil, err
@@ -414,22 +467,5 @@ func (u *Usecases) toScimGroup(ctx context.Context, group *groupdomain.Group, sc
 			"type":    "User",
 		})
 	}
-
-	var updatedStr string
-	if !group.UpdatedAt.IsZero() {
-		updatedStr = group.UpdatedAt.Format(time.RFC3339)
-	}
-
-	return map[string]any{
-		"schemas":     []string{"urn:ietf:params:scim:schemas:core:2.0:Group"},
-		"id":          scimID,
-		"displayName": group.Name,
-		"members":     scimMembers,
-		"meta": map[string]any{
-			"resourceType": "Group",
-			"created":      group.CreatedAt.Format(time.RFC3339),
-			"lastModified": updatedStr,
-			"location":     "/scim/v2/Groups/" + scimID,
-		},
-	}, nil
+	return scimMembers, nil
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,14 @@ import (
 //   - ATTRNAME は ASCII の英字で始まり、英数字、`-`、`_` が続く。副属性は一段だけである。
 //   - 演算子の意味は表 3 から表 5。`and` は `or` より強く結び付く。
 //   - 文字列の比較は属性の caseExact に従う (RFC 7643 §2.2)。`id` は caseExact が真 (RFC 7643 §3.1)、
-//     そのほかの許可属性は偽である。
+//     そのほかの許可属性は偽である。`members` の `value` も RFC 7643 §8.7.1 のスキーマで偽である。
+//   - valuePath は attrPath "[" valFilter "]" であり、角括弧の中は親の属性の副属性に対する式である。
+//     親の要素のどれかが角括弧の中の式を満たせば一致する (表 5)。valuePath の後に副属性は続かない。
+//   - `pr` は、値が空でないか、複合属性が空でない要素を持てば一致する (表 3)。
+//
+// 文面が決めないので製品と同じにした点には、次も含む。
+//   - どの属性に角括弧を付けられるか。許可表の副属性の表 (AttributeSpec.Sub) を共有する。
+//   - 角括弧の中の属性名にスキーマの URI を付けること。副属性は親からの名前なので拒否する。
 //
 // 文面が決めないので製品と同じにした点は次である。
 //   - どの属性と演算子を許すか。製品の方針なので許可表を共有する。
@@ -44,6 +52,17 @@ type (
 	refOr  struct{ l, r refExpr }
 	refNot struct{ e refExpr }
 )
+
+// refValuePath は attr の要素のどれかが e を満たすときに一致する。
+type refValuePath struct {
+	attr string
+	e    refExpr
+}
+
+func (e refValuePath) match(a map[string]any) bool {
+	elements, _ := a[e.attr].([]map[string]any)
+	return slices.ContainsFunc(elements, e.e.match)
+}
 
 func (e refAnd) match(a map[string]any) bool { return e.l.match(a) && e.r.match(a) }
 func (e refOr) match(a map[string]any) bool  { return e.l.match(a) || e.r.match(a) }
@@ -65,8 +84,11 @@ func (e refCompare) match(attrs map[string]any) bool {
 		return false
 	}
 	if e.op == "pr" {
-		if s, isStr := v.(string); isStr {
-			return s != ""
+		switch value := v.(type) {
+		case string:
+			return value != ""
+		case []map[string]any:
+			return len(value) > 0
 		}
 		return true
 	}
@@ -147,6 +169,8 @@ type refParser struct {
 	in    string
 	pos   int
 	allow scimdomain.AttributeAllowlist
+	// inValuePath は角括弧の中を読んでいることを表す。
+	inValuePath bool
 }
 
 func refParse(filter string, allow scimdomain.AttributeAllowlist) (refExpr, error) {
@@ -236,10 +260,10 @@ func (p *refParser) unary() (refExpr, error) {
 	return p.attrExp()
 }
 
-// token は次の SP、`)`、または入力の終わりまでを読む。
+// token は次の SP、`)`、`[`、`]`、または入力の終わりまでを読む。
 func (p *refParser) token() string {
 	start := p.pos
-	for p.pos < len(p.in) && p.in[p.pos] != ' ' && p.in[p.pos] != ')' {
+	for p.pos < len(p.in) && !strings.ContainsRune(" )[]", rune(p.in[p.pos])) {
 		p.pos++
 	}
 	return p.in[start:p.pos]
@@ -257,7 +281,7 @@ func (p *refParser) attrExp() (refExpr, error) {
 	raw := p.token()
 	name := raw
 	for _, uri := range refSchemaURIs {
-		if len(name) > len(uri) && strings.EqualFold(name[:len(uri)+1], uri+":") {
+		if len(name) > len(uri) && strings.EqualFold(name[:len(uri)+1], uri+":") && !p.inValuePath {
 			name = name[len(uri)+1:]
 			break
 		}
@@ -269,6 +293,9 @@ func (p *refParser) attrExp() (refExpr, error) {
 	spec, ok := p.allow[attr]
 	if !ok {
 		return nil, fmt.Errorf("%w: attribute %q not filterable", errRef, raw)
+	}
+	if p.pos < len(p.in) && p.in[p.pos] == '[' {
+		return p.valuePath(attr, spec)
 	}
 	if !p.sp() {
 		return nil, fmt.Errorf("%w: SP after attrPath", errRef)
@@ -315,6 +342,27 @@ func (p *refParser) attrExp() (refExpr, error) {
 	return e, nil
 }
 
+// valuePath は `[` から `]` までを attr の副属性に対する valFilter として読む。
+// `]` の後は、入力の終わり、SP、`)` のいずれかである。
+func (p *refParser) valuePath(attr string, spec scimdomain.AttributeSpec) (refExpr, error) {
+	if spec.Sub == nil || p.inValuePath {
+		return nil, fmt.Errorf("%w: %q is not a complex multi-valued attribute", errRef, attr)
+	}
+	inner := &refParser{in: p.in, pos: p.pos + 1, allow: spec.Sub, inValuePath: true}
+	e, err := inner.or()
+	if err != nil {
+		return nil, err
+	}
+	if inner.pos >= len(p.in) || p.in[inner.pos] != ']' {
+		return nil, fmt.Errorf("%w: missing ]", errRef)
+	}
+	p.pos = inner.pos + 1
+	if p.pos < len(p.in) && p.in[p.pos] != ' ' && p.in[p.pos] != ')' {
+		return nil, fmt.Errorf("%w: valuePath followed by %q", errRef, p.in[p.pos])
+	}
+	return refValuePath{attr: attr, e: e}, nil
+}
+
 // compValue は RFC 7159 の false、null、true、数値、文字列を一つ読む。
 func (p *refParser) compValue() (any, error) {
 	rest := p.in[p.pos:]
@@ -352,9 +400,9 @@ func (p *refParser) compValue() (any, error) {
 	return s, p.valueEnd()
 }
 
-// valueEnd は値の後が入力の終わり、SP、`)` のいずれかであることを確かめる。
+// valueEnd は値の後が入力の終わり、SP、`)` のいずれかであることを確かめる。角括弧の中では `]` も許す。
 func (p *refParser) valueEnd() error {
-	if p.pos == len(p.in) || p.in[p.pos] == ' ' || p.in[p.pos] == ')' {
+	if p.pos == len(p.in) || p.in[p.pos] == ' ' || p.in[p.pos] == ')' || (p.inValuePath && p.in[p.pos] == ']') {
 		return nil
 	}
 	return fmt.Errorf("%w: value followed by %q", errRef, p.in[p.pos])
@@ -378,6 +426,12 @@ func TestReferenceFilter_FollowsRFC7644Text(t *testing.T) {
 		`(userName eq "a")`,
 		`active eq true`,
 		`userName eq "😀"`,
+		`emails[type eq "work"]`,
+		`emails[type eq "work" and value co "@example.com"]`,
+		`userName eq "a" and emails[not (type eq "home")]`,
+		`(emails[primary eq true])`,
+		`urn:ietf:params:scim:schemas:core:2.0:User:emails[value pr]`,
+		`emails pr`,
 	}
 	reject := []string{
 		`userName  eq "x"`,
@@ -389,7 +443,15 @@ func TestReferenceFilter_FollowsRFC7644Text(t *testing.T) {
 		`userName eq "\x41"`,
 		`userName eq null`,
 		`userName eq 1`,
-		`emails[type eq "work"]`,
+		`emails[type eq "work"].value eq "x"`,
+		`emails [type eq "work"]`,
+		`emails[ type eq "work"]`,
+		`emails eq "x"`,
+		`userName[value eq "x"]`,
+		`emails[urn:ietf:params:scim:schemas:core:2.0:User:type eq "work"]`,
+		`emails[type[value eq "x"]]`,
+		`emails[type eq "work"`,
+		`emails[type eq "work"]x`,
 		`( userName eq "x" )`,
 		`userName eq "x" AND`,
 		`not userName eq "x"`,
@@ -411,6 +473,17 @@ func TestReferenceFilter_FollowsRFC7644Text(t *testing.T) {
 	idExpr, _ := refParse(`id eq "ABC"`, scimdomain.UserFilterAttributes)
 	if idExpr.match(map[string]any{"id": "abc"}) {
 		t.Error("id is caseExact (RFC 7643 §3.1)")
+	}
+	valuePath, _ := refParse(`emails[type eq "home" and value eq "h"]`, scimdomain.UserFilterAttributes)
+	if valuePath.match(map[string]any{"emails": []map[string]any{{"type": "home", "value": "x"}, {"type": "work", "value": "h"}}}) {
+		t.Error("the conditions of a valuePath apply to one element together (RFC 7644 Table 5)")
+	}
+	if !valuePath.match(map[string]any{"emails": []map[string]any{{"type": "work", "value": "x"}, {"type": "HOME", "value": "H"}}}) {
+		t.Error("a valuePath matches when any element satisfies it")
+	}
+	present, _ := refParse(`emails pr`, scimdomain.UserFilterAttributes)
+	if present.match(map[string]any{"emails": []map[string]any{}}) {
+		t.Error("pr does not match a complex attribute without elements (RFC 7644 Table 3)")
 	}
 	emoji, _ := refParse(`userName eq "😀"`, scimdomain.UserFilterAttributes)
 	if !emoji.match(map[string]any{"username": "😀"}) {

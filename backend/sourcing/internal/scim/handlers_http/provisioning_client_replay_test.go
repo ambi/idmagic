@@ -18,7 +18,6 @@ import (
 // entraNotReplayed は、記録のうち再生しない往復と、その理由である。
 // 担当の項目が往復を受け付けるようにしたら、ここから消して再生の列へ入れる。
 var entraNotReplayed = map[string]string{
-	"update-user-multi-valued": "path の emails[type eq \"work\"].value は wi-248 が対応する",
 	"add-manager": "manager は RFC 7643 §4.3 で単一の値の属性であり、配列の value は規範にない形である。" +
 		"文書のこの例は参照実装の節にあり、Entra ID は manager を文字列で送る（mutation.go の parseManagerScimID）。実テナントで配列を観測したら見直す（wi-79）",
 }
@@ -146,7 +145,8 @@ func memberValues(body map[string]any) []string {
 //spec:covers RFC7644-FILTERING: userName と displayName の eq の照会が、一致を ListResponse で返し、一致がなければ totalResults 0 を返すこと,
 //spec:covers RFC7644-ERROR-RESPONSE: 存在しない User の参照に、status が "404" の SCIM エラーを返すこと,
 //spec:covers REQ-SOURCING-029: Discover schema の /Schemas が、対応する三つのスキーマを ListResponse で返すこと,
-//spec:covers REQ-SOURCING-006: null の phoneNumbers と addresses を含む作成を、属性を省いた作成と同じに受け付けること
+//spec:covers REQ-SOURCING-006: null の phoneNumbers と addresses を含む作成を、属性を省いた作成と同じに受け付けること,
+//spec:covers RFC7644-VALUE-PATH: emails[type eq "work"].value の Replace が、読み直した User の work のメールアドレスを置き換えること
 func TestEntraProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	r := newClientReplay(t, "testdata/entra-provisioning.json", "/scim/v2")
 
@@ -224,6 +224,17 @@ func TestEntraProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 		t.Fatalf("disable-user: active = %v after the PATCH, want false", got["active"])
 	}
 
+	// emails[type eq "work"].value は work の要素の value だけを置き換える（RFC 7644 §3.5.2.3）。
+	w, _ = r.send("update-user-multi-valued", map[string]string{"6764549bef60420686bc": uid})
+	expectStatus(t, "update-user-multi-valued", w, http.StatusOK, http.StatusNoContent)
+	_, got = r.read("/scim/v2/Users/" + uid)
+	if emails, _ := got["emails"].([]any); len(emails) != 1 || emails[0].(map[string]any)["value"] != "updatedEmail@microsoft.com" {
+		t.Fatalf("update-user-multi-valued: emails = %v after the PATCH, want the work email replaced", got["emails"])
+	}
+	if name, _ := got["name"].(map[string]any); name["familyName"] != "updatedFamilyName" {
+		t.Fatalf("update-user-multi-valued: name = %v after the PATCH, want familyName updatedFamilyName", got["name"])
+	}
+
 	w, group := r.send("create-group", nil)
 	expectStatus(t, "create-group", w, http.StatusCreated)
 	gid, _ := group["id"].(string)
@@ -288,9 +299,7 @@ func TestEntraProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 }
 
 // oktaNotReplayed は、Okta の記録のうち再生しない往復と、その理由である。
-var oktaNotReplayed = map[string]string{
-	"update-membership-patch": "path の members[value eq \"...\"] は wi-248 が対応する",
-}
+var oktaNotReplayed = map[string]string{}
 
 // 期待値は Okta の SCIM 2.0 protocol reference の文面から書く。
 // 接続の確認と照会は ListResponse を返し、一致がなければ totalResults 0 である。
@@ -301,7 +310,8 @@ var oktaNotReplayed = map[string]string{
 //spec:covers RFC7644-PATCH: path を省いた replace の active と、members の replace を、読み直した資源に反映すること,
 //spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた replace の value に今の id と displayName を並べた要求で、displayName だけを変えること,
 //spec:covers RFC7644-FILTERING: startIndex と count を伴う userName と displayName の eq の照会が、一致を ListResponse で返し、一致がなければ totalResults 0 を返すこと,
-//spec:covers RFC7644-ERROR-RESPONSE: 同じ userName の作成に、scimType が uniqueness の 409 を返すこと
+//spec:covers RFC7644-ERROR-RESPONSE: 同じ userName の作成に、scimType が uniqueness の 409 を返すこと,
+//spec:covers RFC7644-VALUE-PATH: members[value eq "..."] の remove が名指したメンバーだけを外し、同じ要求の add も適用すること
 func TestOktaProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	r := newClientReplay(t, "testdata/okta-provisioning.json", "")
 
@@ -414,6 +424,17 @@ func TestOktaProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	expectStatus(t, "replace-members-patch", w, http.StatusOK, http.StatusNoContent)
 	if _, got := r.read("/scim/v2/Groups/" + gid); !sameMembers(memberValues(got), uid, otherID) {
 		t.Fatalf("replace-members-patch: members = %v after the PATCH, want the two sent members", memberValues(got))
+	}
+
+	// remove の members[value eq "..."] は名指したメンバーだけを外し、同じ要求の add も適用する。
+	// 両方の作用を観測できるよう、外すのは今のメンバーの other、足すのはメンバーでない babs にする。
+	w, _ = r.send("update-membership-patch", map[string]string{
+		"abf4dd94-a4c0-4f67-89c9-76b03340cb9b": gid,
+		"89bb1940-b905-4575-9e7f-6f887cfb368e": otherID, "23a35c27-23d3-4c03-b4c5-6443c09e7173": babsID,
+	})
+	expectStatus(t, "update-membership-patch", w, http.StatusOK, http.StatusNoContent)
+	if _, got := r.read("/scim/v2/Groups/" + gid); !sameMembers(memberValues(got), uid, babsID) {
+		t.Fatalf("update-membership-patch: members = %v after the PATCH, want the untouched member and the added one", memberValues(got))
 	}
 
 	w, _ = r.send("delete-group", groupIDs)

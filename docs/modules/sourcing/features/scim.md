@@ -54,7 +54,7 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 - 100 を超える `count` を受けたとき、Sourcing は、100 件まで返す。
 - `count` に 0 を受けたとき、Sourcing は、リソースを返さず `totalResults` だけを返す。
 - 1 未満の `startIndex` を受けたとき、Sourcing は、1 として扱う。
-- Sourcing は、User の `userName`、`active`、`name.formatted`、`name.givenName`、`name.familyName`、`emails.value`、`id`、`meta.created`、`meta.lastModified` と、Group の `displayName`、`id`、`meta.created`、`meta.lastModified` を、属性ごとに許した演算子と `pr`、`and`、`or` でだけ絞り込む。
+- Sourcing は、User の `userName`、`active`、`name.formatted`、`name.givenName`、`name.familyName`、`emails.value`、`id`、`meta.created`、`meta.lastModified`、`emails` の要素を選ぶ `emails[...]` と、Group の `displayName`、`id`、`meta.created`、`meta.lastModified`、`members` の要素を選ぶ `members[...]` を、属性ごとに許した演算子と `pr`、`and`、`or` でだけ絞り込む（RFC7644-VALUE-PATH）。
 - 許していない属性か演算子を使う `filter`、または構文が不正な `filter` を受けた場合、Sourcing は、400 と scimType `invalidFilter` の SCIM のエラーで拒否する。
 - 整数として読めない `startIndex` か `count`、または負の `count` を受けた場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否する。
 - 失効したか、期限を過ぎたか、別のテナントで発行したトークンを受けた場合、Sourcing は、401 の SCIM のエラーで拒否し、リソースを作成も変更もしない。
@@ -109,12 +109,13 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 - SCIM クライアントが複数の `emails` を送ったとき、Sourcing は、`primary=true` の要素、`type` が大文字と小文字を区別せず `work` の最初の要素、通信上の最初の要素の順に一つを選び、その `value` だけを `User.email` に保存する。
 - User がメールアドレスを持つ間、SCIM の User を返すとき、Sourcing は、`emails` に `type=work`、`primary=true` の要素を一つだけ返す。
 - User がメールアドレスを持たない間、SCIM の User を返すとき、Sourcing は、`emails` を返さない。
+- SCIM クライアントが `emails` の要素を選ぶ `path` の PATCH を送ったとき、Sourcing は、返す `emails` と同じ要素の列（メールアドレスのない User では空の列）に操作を適用し、その結果から同じ順位で一つを選び、`User.email` に保存する。
 - SCIM クライアントがスキーマを取得したとき、Sourcing は、一件のメールアドレスへの投影と User のメンバーだけを広告し、`phoneNumbers`、`addresses`、Group のメンバーを広告しない。
 - `primary=true` の要素が複数ある、要素がオブジェクトでない、`value` が空か文字列でない、`type` が文字列でない、または `primary` が真偽値でない `emails` を受けた場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、User を変えない。
 - 作成または置換で null か空の配列の `phoneNumbers` か `addresses` を受けたとき、Sourcing は、その属性を省いた要求と同じに扱う。
 - 作成または置換で null でも空の配列でもない `phoneNumbers` か `addresses` を受けた場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、User を変えない。
 - PATCH の `path` に `phoneNumbers` か `addresses` を指定された場合、Sourcing は、400 と scimType `invalidPath` の SCIM のエラーで拒否し、User を変えない。
-- **判断**：RFC 7643 の 2.5 節は、未割当、null、空の配列を同じ状態とみなす。値のない `phoneNumbers` と `addresses` は捨てるデータを持たないため、拒否せず省略と同じに扱う。
+- **判断**：RFC 7643 の 2.5 節は、未割当、null、空の配列を同じ状態とみなす。値のない `phoneNumbers` と `addresses` は捨てるデータを持たないため、拒否せず省略と同じに扱う。IdMagic は正規のメールアドレスを一つだけ保存するので、`emails[type eq "home"].value` の PATCH が作る home の要素は、作成と置換で同じ要素を送ったときと同じく、既存の primary の要素より後の順位になり、`User.email` を変えない。
 - **例**：EX-SOURCING-006-01、EX-SOURCING-006-02、EX-SOURCING-006-03、EX-SOURCING-006-04
 
 #### REQ-SOURCING-007 SCIM Enterprise 拡張の User 組織属性に対応する
@@ -141,7 +142,7 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 
 #### REQ-SOURCING-004 外部 IdP による未対応の PATCH パスや読み取り専用属性への書き込みを拒否する
 
-- SCIM クライアントが対応するパス（User の `userName`、`name`、`displayName`、`active`、`emails`、Enterprise 拡張の属性、Group の `displayName`、`members`）への `add`、`replace`、`remove` を送ったとき、Sourcing は、その属性だけを更新し、ほかの属性を変えず、200 と更新後のリソースを返す。
+- SCIM クライアントが対応するパス（User の `userName`、`name`、`displayName`、`active`、`emails`、Enterprise 拡張の属性、Group の `displayName`、`members`）と、その要素を選ぶ `path`（User の `emails[...]`、Group の `members[...]` の remove。RFC7644-VALUE-PATH）への `add`、`replace`、`remove` を送ったとき、Sourcing は、その属性だけを更新し、ほかの属性を変えず、200 と更新後のリソースを返す。
 - User の `displayName` または `name.formatted` への `add` と `replace` を送られたとき、Sourcing は、文字列を正規の名前に保存し、null を空に写し、文字列でも null でもない値を `invalidValue` で拒否する。
 - User の `displayName` または `name.formatted` への `remove` を送られたとき、Sourcing は、正規の名前を空にする。
 - User の `name` オブジェクトの `formatted` が文字列でも null でもない場合、Sourcing は、`invalidValue` で拒否し、User を変更しない。

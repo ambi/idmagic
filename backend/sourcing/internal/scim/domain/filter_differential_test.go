@@ -3,7 +3,9 @@ package domain_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -16,6 +18,13 @@ type filterGen struct {
 	r     *rand.Rand
 	allow scimdomain.AttributeAllowlist
 	attrs []string
+	// inValuePath は角括弧の中の式を作ることを表す。副属性の名前にスキーマの URI を付けない。
+	inValuePath bool
+}
+
+// subGen は複合の複数値属性の副属性に対する式を作る生成器を、同じ乱数列で作る。
+func (g *filterGen) subGen(sub scimdomain.AttributeAllowlist) *filterGen {
+	return &filterGen{r: g.r, allow: sub, attrs: slices.Sorted(maps.Keys(sub)), inValuePath: true}
 }
 
 func newFilterGen(seed uint64, allow scimdomain.AttributeAllowlist) *filterGen {
@@ -76,15 +85,21 @@ func (g *filterGen) jsonLiteral(s string) string {
 	return sb.String()
 }
 
-func (g *filterGen) attrExp() string {
+// attrExp は一つの比較を作る。depth は呼び出し元の filter の深さであり、入れ子の段の数を超えない。
+// 角括弧は製品の上限 (MaxFilterDepth) では括弧と同じ一段に数えるので、valuePath は depth が 1 以下の
+// ときだけ作り、角括弧の中を depth+1 から作る。入れ子は三段までで、上限に届かない。
+func (g *filterGen) attrExp(depth int) string {
 	attr := g.attrs[g.pick(len(g.attrs))]
 	spec := g.allow[attr]
 	name := attr
 	if g.pick(2) == 0 {
 		name = strings.ToUpper(attr[:1]) + attr[1:]
 	}
-	if g.pick(6) == 0 {
+	if g.pick(6) == 0 && !g.inValuePath {
 		name = "urn:ietf:params:scim:schemas:core:2.0:User:" + name
+	}
+	if spec.Sub != nil && depth <= 1 && g.pick(4) > 0 {
+		return name + "[" + g.subGen(spec.Sub).filter(depth+1) + "]"
 	}
 	ops := []string{"pr"}
 	for op := range spec.Ops {
@@ -115,7 +130,7 @@ func (g *filterGen) attrExp() string {
 
 func (g *filterGen) filter(depth int) string {
 	if depth >= 2 {
-		return g.attrExp()
+		return g.attrExp(depth)
 	}
 	switch g.pick(5) {
 	case 0:
@@ -127,7 +142,7 @@ func (g *filterGen) filter(depth int) string {
 	case 3:
 		return "(" + g.filter(depth+1) + ")"
 	default:
-		return g.attrExp()
+		return g.attrExp(depth)
 	}
 }
 
@@ -163,6 +178,14 @@ func (g *filterGen) resource() map[string]any {
 		if g.pick(5) == 0 {
 			continue
 		}
+		if sub := g.allow[a].Sub; sub != nil {
+			elements := []map[string]any{}
+			for range g.pick(3) {
+				elements = append(elements, g.subGen(sub).resource())
+			}
+			attrs[a] = elements
+			continue
+		}
 		switch g.allow[a].Kind {
 		case scimdomain.AttrBoolean:
 			attrs[a] = g.pick(2) == 0
@@ -176,7 +199,7 @@ func (g *filterGen) resource() map[string]any {
 }
 
 // normalizeLenient は、製品が宣言した ABNF からの寛容さ (RFC7644-FILTERING) を参照実装の文法へ写す。
-// 文字列の外を字句に分け、字句の間を SP 一つでつなぎ直す。`(` の後と `)` の前には空白を置かない。
+// 文字列の外を字句に分け、字句の間を SP 一つでつなぎ直す。`(` と `[` の後、`)`、`[`、`]` の前には空白を置かない。
 // 語の `true` と `false` は小文字にする。文字列の中は変えない。
 func normalizeLenient(f string) string {
 	isWord := func(c byte) bool {
@@ -217,7 +240,7 @@ func normalizeLenient(f string) string {
 	}
 	var sb strings.Builder
 	for i, tok := range tokens {
-		if i > 0 && tokens[i-1] != "(" && tok != ")" {
+		if i > 0 && tokens[i-1] != "(" && tokens[i-1] != "[" && !slices.Contains([]string{")", "[", "]"}, tok) {
 			sb.WriteByte(' ')
 		}
 		sb.WriteString(tok)
@@ -273,6 +296,18 @@ func TestParseFilter_AgreesWithRFC7644Reference(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, d := range diffFilters(422, 5000, tc.allow) {
 				t.Errorf("filter %q: %s", d.filter, d.detail)
+			}
+			// 比較が valuePath を含むことを確かめる。生成器が角括弧を作らなければ、比較は valuePath について何も言わない。
+			g, accepted := newFilterGen(422, tc.allow), 0
+			for range 5000 {
+				if f := g.filter(0); strings.Contains(f, "[") {
+					if _, err := scimdomain.ParseFilter(f, tc.allow); err == nil {
+						accepted++
+					}
+				}
+			}
+			if accepted < 100 {
+				t.Errorf("only %d of 5000 generated filters are accepted valuePaths", accepted)
 			}
 		})
 	}

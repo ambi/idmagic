@@ -48,6 +48,14 @@ func FuzzParseFilter(f *testing.F) {
 		// 資源上限の境界 (Risk Notes)。
 		`userName eq "` + strings.Repeat("a", scimdomain.MaxFilterLength) + `"`,
 		strings.Repeat("not (", scimdomain.MaxFilterDepth+5) + `userName eq "x"` + strings.Repeat(")", scimdomain.MaxFilterDepth+5),
+		// valuePath (wi-248)。角括弧の入れ子、閉じ忘れ、後置の副属性。
+		`emails[type eq "work" and value co "@example.com"]`,
+		`members[value eq "x" or not (type eq "User")]`,
+		`emails[type[value eq "x"]]`,
+		`emails[type eq "work"`,
+		`emails[type eq "work"].value eq "x"`,
+		`emails[` + strings.Repeat("(", scimdomain.MaxFilterDepth) + `type eq "x"` + strings.Repeat(")", scimdomain.MaxFilterDepth) + `]`,
+		strings.Repeat("emails[", 20),
 		// 未終端の文字列・escape、不正な unicode escape。
 		`userName eq "unterminated`,
 		`userName eq "bad\`,

@@ -200,6 +200,14 @@ func (u *Usecases) applyUserPatchOp(ctx context.Context, tenantID string, user *
 	case scimdomain.UserAttrFormatted:
 		user.Name = patchStringField(op)
 	case scimdomain.UserAttrEmails:
+		if op.Selection != nil {
+			email, err := scimdomain.PatchSelectedEmails(stringValue(user.Email), op)
+			if err != nil {
+				return err
+			}
+			user.Email = &email
+			return nil
+		}
 		if isRemoveOp {
 			empty := ""
 			user.Email = &empty
@@ -255,6 +263,14 @@ func (u *Usecases) sourceAttributes(ctx context.Context, tenantID string, w scim
 		PreferredUsername: w.UserName, Name: w.Formatted, GivenName: w.GivenName, FamilyName: w.FamilyName, Email: w.Email,
 		EmployeeNumber: w.EmployeeNumber, Department: w.Department, ManagerSub: &managerSub,
 	}, nil
+}
+
+// stringValue は省略された属性 (nil) を空の文字列として読む。
+func stringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func patchStringField(op scimdomain.UserPatchOp) *string {
@@ -373,6 +389,7 @@ func userFilterAttrs(user *userdomain.User, scimID string) map[string]any {
 	}
 	if user.Email != nil {
 		attrs["emails.value"] = *user.Email
+		attrs["emails"] = scimdomain.ProjectedEmails(*user.Email)
 	}
 	return attrs
 }
@@ -446,12 +463,8 @@ func (u *Usecases) toScimUser(ctx context.Context, tenantID string, user *userdo
 	if formattedName != "" {
 		resource["displayName"] = formattedName
 	}
-	if user.Email != nil && strings.TrimSpace(*user.Email) != "" {
-		resource["emails"] = []map[string]any{{
-			"value":   *user.Email,
-			"type":    "work",
-			"primary": true,
-		}}
+	if emails := scimdomain.ProjectedEmails(stringValue(user.Email)); len(emails) > 0 {
+		resource["emails"] = emails
 	}
 	if len(ext) > 0 {
 		resource[scimdomain.EnterpriseUserSchemaURN] = ext

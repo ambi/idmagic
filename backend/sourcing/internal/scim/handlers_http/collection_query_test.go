@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
@@ -182,5 +183,58 @@ func TestScimCollectionQuery_RefusesATokenOfAnotherTenant(t *testing.T) {
 				t.Errorf("the refusal disclosed totalResults %v", body["totalResults"])
 			}
 		})
+	}
+}
+
+// 条件を満たす要素を持つ資源と持たない資源を並べ、valuePath が要素の条件で選ぶことを読む。
+// User は emails の value と type を同じ要素で満たすものだけ、Group は名指したメンバーを持つものだけが一致する。
+//
+//spec:covers RFC7644-VALUE-PATH: /Users の emails[...] と /Groups の members[...] の filter が、条件を満たす要素を持つ資源だけを返し、valuePath の後の副属性を invalidFilter で拒否すること,
+//spec:covers REQ-SOURCING-001: emails[...] と members[...] で絞り込んだ ListResponse を返すこと
+func TestScimCollectionQuery_SelectsByValuePath(t *testing.T) {
+	h := newScimHarness()
+	tokenStr := issueAllScimToken(t, h.apiTokens)
+	withWork := createScimUserForTest(t, h.echo, tokenStr, map[string]any{
+		"userName": "work@example.com",
+		"emails":   []any{map[string]any{"value": "work@example.com", "type": "work"}},
+	})
+	elsewhere := createScimUserForTest(t, h.echo, tokenStr, map[string]any{
+		"userName": "elsewhere@example.org",
+		"emails":   []any{map[string]any{"value": "elsewhere@example.org", "type": "work"}},
+	})
+	withoutEmail := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "no-email@example.com"})
+	withMember := createScimGroupForTest(t, h, tokenStr, map[string]any{"displayName": "With", "members": []map[string]any{{"value": withWork}}})
+	createScimGroupForTest(t, h, tokenStr, map[string]any{"displayName": "Other", "members": []map[string]any{{"value": elsewhere}}})
+	empty := createScimGroupForTest(t, h, tokenStr, map[string]any{"displayName": "Empty"})
+
+	for _, tc := range []struct {
+		path   string
+		filter string
+		want   []string
+	}{
+		{path: "/scim/v2/Users", filter: `emails[type eq "work" and value ew "@example.com"]`, want: []string{withWork}},
+		{path: "/scim/v2/Users", filter: `emails[type eq "WORK"]`, want: []string{withWork, elsewhere}},
+		{path: "/scim/v2/Users", filter: `not (emails[value pr])`, want: []string{withoutEmail}},
+		{path: "/scim/v2/Users", filter: `userName sw "work" and Emails[primary eq true]`, want: []string{withWork}},
+		{path: "/scim/v2/Users", filter: `urn:ietf:params:scim:schemas:core:2.0:User:emails[type eq "home"]`, want: []string{}},
+		{path: "/scim/v2/Groups", filter: `members[value eq "` + withWork + `"]`, want: []string{withMember}},
+		{path: "/scim/v2/Groups", filter: `members[value eq "` + strings.ToUpper(withWork) + `"]`, want: []string{withMember}},
+		{path: "/scim/v2/Groups", filter: `not (members[value pr])`, want: []string{empty}},
+	} {
+		rec, body := doScimGet(t, h.echo, tokenStr, tc.path+"?filter="+url.QueryEscape(tc.filter))
+		if rec.Code != http.StatusOK {
+			t.Errorf("filter %q: expected 200, got %d body=%v", tc.filter, rec.Code, body)
+			continue
+		}
+		if got := scimResourceIDs(t, body); !sameMembers(got, tc.want...) {
+			t.Errorf("filter %q: ids = %v, want %v", tc.filter, got, tc.want)
+		}
+	}
+
+	for _, filter := range []string{`emails[type eq "work"].value eq "work@example.com"`, `emails eq "work@example.com"`, `emails[display eq "x"]`} {
+		rec, body := doScimGet(t, h.echo, tokenStr, "/scim/v2/Users?filter="+url.QueryEscape(filter))
+		if rec.Code != http.StatusBadRequest || body["scimType"] != "invalidFilter" {
+			t.Errorf("filter %q: got %d body=%v, want 400 invalidFilter", filter, rec.Code, body)
+		}
 	}
 }
