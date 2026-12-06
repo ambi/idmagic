@@ -137,7 +137,7 @@ func (d Deps) negotiate(c *echo.Context, returnTo string) (string, bool, error) 
 	if err != nil {
 		return "", true, err
 	}
-	authn, err := d.SessionManager.Create(c.Request().Context(), user.ID, []string{authdomain.AMRKerberos}, now)
+	authn, err := d.CreatePrimarySession(c, user.ID, []string{authdomain.AMRKerberos}, now, 0, 0)
 	if err != nil {
 		return "", true, err
 	}

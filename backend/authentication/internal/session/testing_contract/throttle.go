@@ -29,6 +29,7 @@ func RunThrottle(t *testing.T, newFixture func(*testing.T) ThrottleFixture) {
 		{"テナントと種類の分離", throttleScope},
 		{"成功による解除", throttleSuccess},
 		{"同時の失敗", throttleBurst},
+		{"窓の中の失敗の回数", throttleRecentFailures},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
 	}
@@ -170,5 +171,27 @@ func throttleBurst(t *testing.T, f ThrottleFixture) {
 		if got := locked.Load(); got != 1 {
 			t.Fatalf("%d 回目: ロックを張った失敗 = %d、1 のはず", round, got)
 		}
+	}
+}
+
+// throttleRecentFailures は、許可した試行に現在の窓の失敗の回数を添え、窓が過ぎたら 0 に戻すことを確かめる。
+// サインインのリスクは、成功した試行の直前の失敗の集中をこの値で判定する。
+//
+//spec:covers REQ-AUTHENTICATION-046: 失敗の集中の信号は、抑制の窓の中の失敗の回数を読む。
+func throttleRecentFailures(t *testing.T, f ThrottleFixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	throttle := f.New(throttleConfigs)
+	kind, key := sessionports.LoginThrottleIP, "198.51.100.9"
+	if got := tryAcquire(ctx, t, throttle, kind, key, f.Now); !got.Allowed || got.RecentFailures != 0 {
+		t.Fatalf("失敗の前の TryAcquire = %+v", got)
+	}
+	recordFailure(ctx, t, throttle, kind, key, f.Now)
+	recordFailure(ctx, t, throttle, kind, key, f.Now.Add(time.Second))
+	if got := tryAcquire(ctx, t, throttle, kind, key, f.Now.Add(2*time.Second)); !got.Allowed || got.RecentFailures != 2 {
+		t.Fatalf("窓の中の TryAcquire = %+v、失敗 2 回のはず", got)
+	}
+	if got := tryAcquire(ctx, t, throttle, kind, key, f.Now.Add(121*time.Second)); !got.Allowed || got.RecentFailures != 0 {
+		t.Fatalf("窓の後の TryAcquire = %+v、失敗 0 回のはず", got)
 	}
 }

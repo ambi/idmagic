@@ -90,11 +90,8 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 	user := outcome.User
 
 	authTime := time.Now().UTC()
-	authn, err := d.SessionManager.Create(
-		c.Request().Context(),
-		user.ID,
-		[]string{"pwd"},
-		authTime,
+	authn, err := d.CreatePrimarySession(
+		c, user.ID, []string{"pwd"}, authTime, outcome.AccountRecentFailures, outcome.IPRecentFailures,
 	)
 	if err != nil {
 		return err
@@ -139,6 +136,10 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 				decision.Allowed = true
 			} else {
 				if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
+					// リスクの規則の追加認証では、パスワードを持つ攻撃者に第二要素を登録させない (REQ-APPLICATION-016)。
+					if !decision.EnrollmentAllowed {
+						return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
+					}
 					enrollment, policyErr := authorization.EnrollmentPolicy(c, decision.ApplicationID)
 					if policyErr != nil {
 						return policyErr
@@ -217,9 +218,7 @@ func (d Deps) enforceDefaultSignInPolicy(
 		}
 		// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる (wi-91)。成立すると
 		// authn は tdev 込みへ昇格し、遷移は起きない。
-		trusted, err := d.trustedDeviceSatisfiesSecondFactor(
-			c, policydomain.TrustedDeviceAllowedByRules(policy.Rules), authn,
-		)
+		trusted, err := d.trustedDeviceSatisfiesSecondFactor(c, evaluation.TrustedDeviceAllowed, authn)
 		if err != nil {
 			return false, err
 		}
@@ -227,6 +226,11 @@ func (d Deps) enforceDefaultSignInPolicy(
 			return false, nil
 		}
 		if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
+			// リスクの規則の追加認証では、パスワードを持つ攻撃者に第二要素を登録させない (REQ-APPLICATION-016)。
+			if !evaluation.EnrollmentAllowed {
+				return false, refusedBySignInPolicy(support.WriteProblem(
+					c, http.StatusForbidden, "access_denied", "MFA is required, but no second factor is available."))
+			}
 			enrollment := policydomain.MfaEnrollmentPolicyFromRules(policy.Rules)
 			if begun, err := d.beginMfaEnrollment(c, authn, enrollment); err != nil {
 				return false, err
@@ -263,14 +267,20 @@ func (d Deps) emitAuthenticationSuccess(
 		return
 	}
 	d.recordLoginOutcome("success", "", loginMethod(authn))
+	// 完了したサインインの端末とネットワークだけを見慣れたものにする (REQ-AUTHENTICATION-046)。
+	d.RememberCompletedSignIn(c, user.ID, at)
 	if d.Emit == nil {
 		return
 	}
-	d.Emit(&authdomain.UserAuthenticated{
+	event := &authdomain.UserAuthenticated{
 		At: at, TenantID: user.TenantID, UserID: user.ID,
 		AMR: authn.AMR, SessionID: authn.SessionID, ClientID: clientID, ACR: authn.ACR,
 		IP: c.RealIP(), UserAgent: c.Request().UserAgent(),
-	})
+	}
+	if level, evaluated := authn.SignInRisk(); evaluated {
+		event.RiskLevel, event.RiskSignals = string(level), authn.SignInRiskSignals
+	}
+	d.Emit(event)
 }
 
 // loginMethod returns the just-completed authentication factor (the last AMR

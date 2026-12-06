@@ -3,6 +3,7 @@ package handlers_http
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 
@@ -69,10 +70,23 @@ func (p *pendingAuthorization) Requirement(
 	if err != nil {
 		return signinports.SignInRequirement{}, err
 	}
+	// 認可コードを出さない拒否は、既存のセッションで続ける経路 (issueCode) と同じく記録する
+	// (REQ-APPLICATION-009)。ステップアップは第二要素の後に同じ判定をやり直すので、ここでは記録しない。
+	if !decision.Allowed && !decision.StepUpRequired && decision.ApplicationID != "" && p.d.Emit != nil {
+		reason := decision.Reason
+		if reason == "" {
+			reason = "subject not assigned to application"
+		}
+		p.d.Emit(&appdomain.AppAccessDeniedByPolicy{
+			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), ApplicationID: decision.ApplicationID,
+			Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: reason,
+		})
+	}
 	return signinports.SignInRequirement{
 		Allowed: decision.Allowed, StepUpRequired: decision.StepUpRequired,
-		TrustedDeviceAllowed: decision.TrustedDeviceAllowed, ApplicationID: decision.ApplicationID,
-		Requested: requested,
+		TrustedDeviceAllowed: decision.TrustedDeviceAllowed, EnrollmentAllowed: decision.EnrollmentAllowed,
+		ApplicationID: decision.ApplicationID,
+		Requested:     requested,
 	}, nil
 }
 

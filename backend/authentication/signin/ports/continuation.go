@@ -48,7 +48,9 @@ type SignInRequirement struct {
 	Allowed              bool
 	StepUpRequired       bool
 	TrustedDeviceAllowed bool
-	ApplicationID        string
+	// EnrollmentAllowed は、第二要素を登録していない利用者に MFA の登録を始めさせてよいか。
+	EnrollmentAllowed bool
+	ApplicationID     string
 	// Requested は、認可の要求そのものが求める認証の水準である。サインインポリシーとは別に、
 	// TenantDefault のときも評価する (REQ-OAUTH2-005)。
 	Requested RequestedAssurance

@@ -156,7 +156,7 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 		{
 			name:      "assigned subject",
 			configure: func(*gateFixture) {},
-			want:      "{Allowed:true StepUpRequired:false ApplicationID:app-1 Reason: TrustedDeviceAllowed:false}",
+			want:      "{Allowed:true StepUpRequired:false ApplicationID:app-1 Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false}",
 		},
 		{
 			name: "disabled application",
@@ -165,12 +165,12 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 				app.Status = appdomain.ApplicationDisabled
 				_ = f.apps.Save(context.Background(), app)
 			},
-			want: "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application is disabled TrustedDeviceAllowed:false}",
+			want: "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false}",
 		},
 		{
 			name:      "assignments are not wired",
 			configure: func(f *gateFixture) { f.module.AssignmentRepo = nil },
-			want:      "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application assignments are unavailable TrustedDeviceAllowed:false}",
+			want:      "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application assignments are unavailable TrustedDeviceAllowed:false EnrollmentAllowed:false}",
 		},
 	}
 	for _, tc := range cases {
@@ -198,7 +198,7 @@ func TestCharacterizeApplicationGatePropagatesStoreFailures(t *testing.T) {
 			f := newGateFixture(t)
 			configure(f)
 			got, err := f.evaluate(t)
-			if !errors.Is(err, errCharacterizedStore) || got != "{Allowed:false StepUpRequired:false ApplicationID: Reason: TrustedDeviceAllowed:false}" {
+			if !errors.Is(err, errCharacterizedStore) || got != "{Allowed:false StepUpRequired:false ApplicationID: Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false}" {
 				t.Fatalf("decision=%s err=%v, want the store failure", got, err)
 			}
 		})

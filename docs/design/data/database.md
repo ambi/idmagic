@@ -303,6 +303,8 @@ erDiagram
     }
     known_sign_in_devices {
     }
+    familiar_sign_in_properties {
+    }
     password_history {
     }
     password_reset_tokens {
@@ -353,6 +355,7 @@ erDiagram
     users ||--o{ trusted_devices : 端末を信頼する
     users ||--|| notification_preferences : 通知設定を持つ
     users ||--o{ known_sign_in_devices : 既知端末を持つ
+    users ||--o{ familiar_sign_in_properties : 見慣れた端末とネットワークを持つ
     users ||--o{ password_history : 履歴を持つ
     users ||--o{ password_reset_tokens : 再設定する
     users ||--o{ authentication_sessions : サインインする
@@ -385,9 +388,10 @@ erDiagram
 | `trusted_devices` | Authentication | `LOGGED` | 非キーカラム | MFA を省略できる信頼済み端末。Cookie のセレクターと検証子のハッシュで照合する |
 | `notification_preferences` | Authentication | `LOGGED` | なし | 利用者が受信を止めたセキュリティ通知の分類 |
 | `known_sign_in_devices` | Authentication | `LOGGED` | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
+| `familiar_sign_in_properties` | Authentication | `LOGGED` | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
 | `password_history` | Authentication | `LOGGED` | なし | 再利用を禁じるための過去のパスワードハッシュ |
 | `password_reset_tokens` | Authentication | `LOGGED` | なし | パスワードの再設定と初期設定のリンクに埋める使い捨てトークンのハッシュ |
-| `authentication_sessions` | Authentication | `LOGGED` | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、MFA の登録待ちと段階的な認証の状態を記録する |
+| `authentication_sessions` | Authentication | `LOGGED` | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、一次認証の時点のサインインのリスク、MFA の登録待ちと段階的な認証の状態を記録する |
 | `identity_provider_connections` | Authentication | `LOGGED` | 非キーカラム | 外部 IdP（OIDC、SAML）との接続設定。クレームの対応付け、アカウント連携と JIT 作成の方針を含む |
 | `federated_identities` | Authentication | `LOGGED` | 複合主キーの一部 | 外部 IdP の主体と、このテナントの利用者の対応 |
 | `federated_login_attempts` | Authentication | `LOGGED` | 複合主キーの一部 | 外部 IdP へ送り出したサインインの state、nonce、PKCE。戻ってきた応答を照合するまで保持する |

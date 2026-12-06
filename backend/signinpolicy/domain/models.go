@@ -30,6 +30,47 @@ type AccessCondition struct {
 	// NetworkAllowCIDRs は許可するクライアント IP の CIDR 一覧。空なら制限なし。
 	NetworkAllowCIDRs   []string `json:"network_allow_cidrs,omitempty"`
 	ReauthMaxAgeSeconds *int     `json:"reauth_max_age_seconds,omitempty"`
+	// MinSignInRisk は規則を適用するサインインのリスクの最小の水準。nil はすべての
+	// サインインに適用する (既存の規則の意味)。
+	MinSignInRisk *SignInRiskLevel `json:"min_sign_in_risk,omitempty"`
+}
+
+// SignInRiskLevel は一次認証の時点で算出したサインインのリスクの水準。
+// 信号の種類は Authentication が持ち、ポリシーは水準だけを比べる。
+type SignInRiskLevel string
+
+const (
+	SignInRiskNone   SignInRiskLevel = "none"
+	SignInRiskLow    SignInRiskLevel = "low"
+	SignInRiskMedium SignInRiskLevel = "medium"
+	SignInRiskHigh   SignInRiskLevel = "high"
+)
+
+// rank は水準の順序を返す。未知の値は最も高い水準として扱い、壊れた値で規則を
+// 読み飛ばさない (fail-closed)。
+func (l SignInRiskLevel) rank() int {
+	switch l {
+	case SignInRiskNone:
+		return 0
+	case SignInRiskLow:
+		return 1
+	case SignInRiskMedium:
+		return 2
+	default:
+		return 3
+	}
+}
+
+// AtLeast は l が minimum 以上の水準かを返す。
+func (l SignInRiskLevel) AtLeast(minimum SignInRiskLevel) bool { return l.rank() >= minimum.rank() }
+
+// ValidCondition は規則の条件として指定できる水準 (low、medium、high) かを返す。
+func (l SignInRiskLevel) ValidCondition() bool {
+	switch l {
+	case SignInRiskLow, SignInRiskMedium, SignInRiskHigh:
+		return true
+	}
+	return false
 }
 
 // SignInRule は Application sign-in policy の 1 ルール。
@@ -45,7 +86,13 @@ type SignInRule struct {
 	// この列を知らずに保存された既存ルールが、暗黙に「毎回 MFA」へ倒れないようにする。
 	// テナントが信頼済みデバイスを有効にしていなければ、そもそも発行も評価もされない。
 	AllowTrustedDevice *bool `json:"allow_trusted_device,omitempty"`
+	// BlockAccess は規則を適用したら追加認証の機会を与えずに拒否する。
+	// Condition.MinSignInRisk を持つ規則だけに指定できる。
+	BlockAccess bool `json:"block_access,omitempty"`
 }
+
+// RiskConditioned は、サインインのリスクを条件にした規則かを返す。
+func (r SignInRule) RiskConditioned() bool { return r.Condition.MinSignInRisk != nil }
 
 // TrustedDeviceAllowed は AllowTrustedDevice のゼロ値 (nil) を既定の true として読む。
 func (r SignInRule) TrustedDeviceAllowed() bool {

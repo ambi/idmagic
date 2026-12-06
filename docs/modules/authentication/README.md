@@ -50,6 +50,7 @@ CSV には呼び出し側の Tx に束縛した履歴 writer を渡し、保存�
 | ログインとセッション | [Kerberos による無音サインイン](features/negotiate.md) | keytab での直接検証、社内だけのチャレンジと管理者による利用者の対応付け |
 | ログインとセッション | [ログインセッション](features/session.md) | セッションの保存、一覧、失効、サインアウト |
 | ログインとセッション | [外部 IdP との連携](features/federation.md) | 上流の IdP との接続、外部 subject の関連付け、JIT |
+| ログインとセッション | [サインインのリスク](features/sign-in-risk.md) | 一次認証の時点のリスクの算出、見慣れたサインインの性質の記録 |
 | 認証の要素 | [パスワード](features/password.md) | パスワードのポリシー、変更、有効期限、リセット |
 | 認証の要素 | [多要素認証](features/mfa.md) | 第二要素を求める条件、MFA の強制と登録、認証器のリセット |
 | 認証の要素 | [TOTP](features/totp.md) | TOTP の要素の登録、照合、解除 |

@@ -15,6 +15,7 @@ import (
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -48,8 +49,17 @@ func NewSessionManager(s sessionports.SessionStore) *SessionManager {
 	return &SessionManager{Store: s}
 }
 
+// Create はリスクを算出していないセッションを作る。サインインポリシーはリスクの規則を
+// 条件を満たしたものとして評価する (fail-closed)。一次認証の経路は CreateAssessed を使う。
 func (m *SessionManager) Create(ctx context.Context, sub string, amr []string, now time.Time) (*authdomain.AuthenticationContext, error) {
 	return m.CreateWithPending(ctx, sub, amr, now, false)
+}
+
+// CreateAssessed は一次認証の時点で算出したサインインのリスクを持つセッションを作る (REQ-AUTHENTICATION-046)。
+func (m *SessionManager) CreateAssessed(
+	ctx context.Context, sub string, amr []string, now time.Time, risk authdomain.SignInRisk,
+) (*authdomain.AuthenticationContext, error) {
+	return m.create(ctx, sub, amr, now, false, &risk)
 }
 
 func (m *SessionManager) CreateWithPending(
@@ -58,6 +68,17 @@ func (m *SessionManager) CreateWithPending(
 	amr []string,
 	now time.Time,
 	authenticationPending bool,
+) (*authdomain.AuthenticationContext, error) {
+	return m.create(ctx, sub, amr, now, authenticationPending, nil)
+}
+
+func (m *SessionManager) create(
+	ctx context.Context,
+	sub string,
+	amr []string,
+	now time.Time,
+	authenticationPending bool,
+	risk *authdomain.SignInRisk,
 ) (*authdomain.AuthenticationContext, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -87,6 +108,10 @@ func (m *SessionManager) CreateWithPending(
 		PendingPurpose:        sessiondomain.LoginPendingNone,
 		ExpiresAt:             now.Add(SessionTTLSeconds * time.Second),
 	}
+	if risk != nil {
+		sess.SignInRiskLevel = string(risk.Level)
+		sess.SignInRiskSignals = slices.Clone(risk.Signals)
+	}
 	// 語彙の検査は保存の直前に置く。amr は ID トークンとアクセストークンの amr クレームと
 	// してリライングパーティーまで届くので、語彙を書き込みの側で閉じる
 	// (RFC8176-AMR-VOCABULARY)。
@@ -96,7 +121,7 @@ func (m *SessionManager) CreateWithPending(
 	if err := m.Store.Save(ctx, sess); err != nil {
 		return nil, err
 	}
-	return &authdomain.AuthenticationContext{
+	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID:                sub,
 		AuthTime:              sess.AuthTime,
 		AMR:                   amr,
@@ -104,7 +129,18 @@ func (m *SessionManager) CreateWithPending(
 		SessionID:             id,
 		AuthenticationPending: sess.AuthenticationPending,
 		PendingPurpose:        sess.PendingPurpose,
-	}, nil
+	}, sess), nil
+}
+
+// withSessionRisk はセッションに記録したサインインのリスクを認証の文脈へ写す。
+// セッションから文脈を組み立てるすべての箇所が通し、リスクを落とした文脈を作らない。
+func withSessionRisk(authn *authdomain.AuthenticationContext, sess *sessiondomain.LoginSession) *authdomain.AuthenticationContext {
+	if sess.SignInRiskLevel != "" {
+		authn.SignInRiskLevel = policydomain.SignInRiskLevel(sess.SignInRiskLevel)
+		authn.SignInRiskEvaluated = true
+		authn.SignInRiskSignals = slices.Clone(sess.SignInRiskSignals)
+	}
+	return authn
 }
 
 func (m *SessionManager) CompleteFactor(
@@ -145,7 +181,7 @@ func (m *SessionManager) CompleteFactor(
 	if err := m.Store.Save(ctx, &candidate); err != nil {
 		return nil, err
 	}
-	return &authdomain.AuthenticationContext{
+	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID:                candidate.UserID,
 		AuthTime:              candidate.AuthTime,
 		AMR:                   slices.Clone(candidate.AMR),
@@ -154,7 +190,7 @@ func (m *SessionManager) CompleteFactor(
 		AuthenticationPending: candidate.AuthenticationPending,
 		PendingPurpose:        candidate.PendingPurpose,
 		StepUpAt:              candidate.StepUpAt,
-	}, nil
+	}, &candidate), nil
 }
 
 func (m *SessionManager) RequireFactor(
@@ -173,7 +209,7 @@ func (m *SessionManager) RequireFactor(
 	if err := m.Store.Save(ctx, sess); err != nil {
 		return nil, err
 	}
-	return &authdomain.AuthenticationContext{
+	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID:                sess.UserID,
 		AuthTime:              sess.AuthTime,
 		AMR:                   slices.Clone(sess.AMR),
@@ -181,7 +217,7 @@ func (m *SessionManager) RequireFactor(
 		SessionID:             sess.ID,
 		AuthenticationPending: sess.AuthenticationPending,
 		StepUpAt:              sess.StepUpAt,
-	}, nil
+	}, sess), nil
 }
 
 func (m *SessionManager) RequireEnrollment(
@@ -211,12 +247,12 @@ func (m *SessionManager) RequireEnrollment(
 }
 
 func authenticationContextFromSession(sess *sessiondomain.LoginSession) *authdomain.AuthenticationContext {
-	return &authdomain.AuthenticationContext{
+	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID: sess.UserID, AuthTime: sess.AuthTime, AMR: slices.Clone(sess.AMR), ACR: sess.ACR,
 		SessionID: sess.ID, AuthenticationPending: sess.AuthenticationPending,
 		PendingPurpose: sess.PendingPurpose, EnrollmentDeadline: sess.EnrollmentDeadline,
 		EnrollmentBypassID: sess.EnrollmentBypassID, StepUpAt: sess.StepUpAt,
-	}
+	}, sess)
 }
 
 // RecordStepUp は session に step-up 再認証の成立時刻を刻む。pending な
@@ -240,7 +276,7 @@ func (m *SessionManager) RecordStepUp(
 	if err := m.Store.Save(ctx, sess); err != nil {
 		return nil, err
 	}
-	return &authdomain.AuthenticationContext{
+	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID:                sess.UserID,
 		AuthTime:              sess.AuthTime,
 		AMR:                   slices.Clone(sess.AMR),
@@ -248,7 +284,7 @@ func (m *SessionManager) RecordStepUp(
 		SessionID:             sess.ID,
 		AuthenticationPending: sess.AuthenticationPending,
 		StepUpAt:              sess.StepUpAt,
-	}, nil
+	}, sess), nil
 }
 
 func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers) (*authdomain.AuthenticationContext, error) {

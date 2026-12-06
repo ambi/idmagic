@@ -12,6 +12,8 @@ import (
 	securitynotificationmemory "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/db_memory"
 	securitynotificationports "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/ports"
 	sessionmemory "github.com/ambi/idmagic/backend/authentication/internal/session/db_memory"
+	signinriskmemory "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/db_memory"
+	signinriskports "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/ports"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 )
@@ -120,5 +122,38 @@ func TestRetentionSweepDeletesIdleKnownSignInDevices(t *testing.T) {
 	kept, err := store.Observe(ctx, securitynotificationports.KnownDevice{UserID: "user-1", DeviceHash: "recent", SeenAt: now})
 	if err != nil || kept {
 		t.Errorf("the device within the window = %v, err %v; want it to stay known", kept, err)
+	}
+}
+
+//spec:covers REQ-AUTHENTICATION-046: 見慣れた性質は最後に見た時刻から 90 日で消える。
+func TestRetentionSweepDeletesIdleFamiliarSignInProperties(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	store := signinriskmemory.NewFamiliarPropertyRepository()
+	remember := func(hash string, seenAt time.Time) {
+		t.Helper()
+		if err := store.Remember(ctx, "t", "user-1", []signinriskports.FamiliarProperty{
+			{Kind: signinriskports.PropertyDevice, ValueHash: hash},
+		}, seenAt, 50); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remember("recent", daysAgo(now, 89))
+	remember("idle", daysAgo(now, 91))
+
+	res, err := authusecases.RunRetentionSweep(ctx, authusecases.RetentionStores{FamiliarProperties: store}, authusecases.DefaultRetentionPolicy(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FamiliarProperties != 1 {
+		t.Fatalf("deleted familiar properties=%d, want 1", res.FamiliarProperties)
+	}
+	kept, err := store.Familiarity(ctx, "t", "user-1", "recent", "", time.Time{})
+	if err != nil || !kept.DeviceFamiliar {
+		t.Errorf("the property within the window = %+v, err %v; want it to stay", kept, err)
+	}
+	swept, err := store.Familiarity(ctx, "t", "user-1", "idle", "", time.Time{})
+	if err != nil || swept.DeviceFamiliar {
+		t.Errorf("the idle property = %+v, err %v; want it swept", swept, err)
 	}
 }

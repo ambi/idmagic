@@ -39,6 +39,10 @@ type BrokerDeps struct {
 	Drivers       map[federationdomain.Protocol]ProtocolDriver
 	ProvisionUser func(context.Context, federationdomain.NormalizedClaims, time.Time) (*userdomain.User, error)
 	Emit          func(spec.DomainEvent)
+	// CreatePrimarySession は一次認証の成功でセッションを作る。要求ごとに HTTP 層が渡し、
+	// サインインのリスクを算出して記録する (REQ-AUTHENTICATION-046)。nil なら Sessions.Create で
+	// リスクを算出しないセッションを作る。
+	CreatePrimarySession func(ctx context.Context, userID string, amr []string, now time.Time) (*authdomain.AuthenticationContext, error)
 }
 
 type Completion struct {
@@ -105,7 +109,11 @@ func CompleteIdentity(
 	if user == nil || !user.IsActive() {
 		return nil, ErrUserInactive
 	}
-	authn, err := deps.Sessions.Create(ctx, user.ID, []string{"federated"}, now)
+	createSession := deps.Sessions.Create
+	if deps.CreatePrimarySession != nil {
+		createSession = deps.CreatePrimarySession
+	}
+	authn, err := createSession(ctx, user.ID, []string{"federated"}, now)
 	if err != nil {
 		return nil, err
 	}

@@ -182,6 +182,16 @@ model AccessCondition {
   @doc("クライアントの IP が入ってよい CIDR。空は制限なしを意味する。空でなく、クライアントの IP がどれにも入らないか、IP をまったく判別できないときは、リクエストをフェイルクローズで拒否する。")
   network_allow_cidrs: string[];
   reauth_max_age_seconds?: int64;
+  @doc("この規則を適用するサインインのリスクの最小の水準。Authentication が一次認証の時点で算出した水準がこれ以上のときだけ規則を評価する。省略した規則はすべてのサインインに適用する。リスクを評価していない認証では、条件を満たすものとして扱う。")
+  min_sign_in_risk?: SignInRiskLevelCondition;
+}
+
+
+@doc("サインインのポリシーの規則が条件にできるサインインのリスクの水準。")
+enum SignInRiskLevelCondition {
+  low,
+  medium,
+  high,
 }
 
 
@@ -195,6 +205,8 @@ model SignInRule {
   mfa_enrollment?: MfaEnrollmentPolicy;
   @doc("`required_authn` が `mfa` のとき、記憶した信頼済みデバイス（amr が `tdev` を含む）で MFA の要求を満たしてよいかどうか。false は毎回 MFA を求め、本物の第二要素しか認めない。デフォルトは true だが、テナントが `trusted_device_max_age_seconds` を 0 のままにしている限り、信頼済みデバイスは発行も評価もされないので、実質的なデフォルトは何も記憶しないことである。")
   allow_trusted_device: boolean = true;
+  @doc("規則を適用したら、ステップアップ認証の機会を与えずに拒否する。`condition.min_sign_in_risk` を持つ規則だけに指定でき、それ以外では保存を `invalid_sign_in_policy` で拒否する。")
+  block_access: boolean = false;
 }
 
 

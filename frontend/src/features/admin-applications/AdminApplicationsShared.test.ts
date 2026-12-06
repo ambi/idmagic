@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { AuthenticationAPIError } from '../../api'
+import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import type { AdminApplication, SignInRule } from '../../types'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import {
@@ -13,6 +14,7 @@ import {
 } from './AdminApplicationsShared'
 
 const t = adminApplicationsDictionary.en
+const riskText = signInRiskRuleDictionary.en
 
 function rule(overrides: Partial<SignInRule> = {}): SignInRule {
   return {
@@ -74,7 +76,17 @@ describe('initials', () => {
 
 describe('summarizeSignInRule', () => {
   it('summarizes strength only when no condition is set', () => {
-    expect(summarizeSignInRule(rule(), t)).toBe(t.strengthPasswordLabel)
+    expect(summarizeSignInRule(rule(), t, riskText)).toBe(t.strengthPasswordLabel)
+  })
+
+  //spec:covers REQ-APPLICATION-009: リスクの規則は認証強度ではなく、対象の水準と処置で要約する。
+  it('summarizes a sign-in risk rule by its level and action', () => {
+    const summary = summarizeSignInRule(
+      rule({ condition: { min_sign_in_risk: 'high' }, block_access: true }),
+      t,
+      riskText,
+    )
+    expect(summary).toBe(riskText.summaryBlock.replace('{level}', riskText.levelHigh))
   })
 
   it('appends reauth and network conditions when present', () => {
@@ -84,6 +96,7 @@ describe('summarizeSignInRule', () => {
         condition: { reauth_max_age_seconds: 300, network_allow_cidrs: ['10.0.0.0/8'] },
       }),
       t,
+      riskText,
     )
     expect(summary).toBe(
       [

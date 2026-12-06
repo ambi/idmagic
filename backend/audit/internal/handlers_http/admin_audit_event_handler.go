@@ -41,6 +41,8 @@ type AdminAuditEventResponse struct {
 var auditEventCategoryTypes = map[string][]string{
 	"success": {
 		"UserAuthenticated",
+		// 一次認証は成功し、リスクを算出した。ポリシーで拒否されたサインインもここに残る (wi-150)。
+		"SignInRiskDetected",
 		"MfaChallengeIssued",
 		"MfaChallengeSucceeded",
 		"MfaEnrollmentRequired",

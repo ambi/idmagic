@@ -1,6 +1,7 @@
 -- name: GetThrottleLock :one
--- TryAcquire 用の read-only lookup。locked_until だけ見て allowed / retry を判定する。
-SELECT locked_until FROM login_throttle_counters
+-- TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
+-- サインインのリスクへ返す (wi-150)。
+SELECT locked_until, failures, window_expires_at FROM login_throttle_counters
 WHERE tenant_id = @tenant_id AND kind = @kind AND identifier_hash = @identifier_hash;
 
 -- name: EnsureThrottleCounter :exec

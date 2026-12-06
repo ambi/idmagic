@@ -77,7 +77,7 @@ func (q *Queries) EnsureThrottleCounter(ctx context.Context, arg EnsureThrottleC
 }
 
 const getThrottleLock = `-- name: GetThrottleLock :one
-SELECT locked_until FROM login_throttle_counters
+SELECT locked_until, failures, window_expires_at FROM login_throttle_counters
 WHERE tenant_id = $1 AND kind = $2 AND identifier_hash = $3
 `
 
@@ -87,12 +87,19 @@ type GetThrottleLockParams struct {
 	IdentifierHash string
 }
 
-// TryAcquire 用の read-only lookup。locked_until だけ見て allowed / retry を判定する。
-func (q *Queries) GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (pgtype.Timestamptz, error) {
+type GetThrottleLockRow struct {
+	LockedUntil     pgtype.Timestamptz
+	Failures        int32
+	WindowExpiresAt time.Time
+}
+
+// TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
+// サインインのリスクへ返す (wi-150)。
+func (q *Queries) GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (*GetThrottleLockRow, error) {
 	row := q.db.QueryRow(ctx, getThrottleLock, arg.TenantID, arg.Kind, arg.IdentifierHash)
-	var locked_until pgtype.Timestamptz
-	err := row.Scan(&locked_until)
-	return locked_until, err
+	var i GetThrottleLockRow
+	err := row.Scan(&i.LockedUntil, &i.Failures, &i.WindowExpiresAt)
+	return &i, err
 }
 
 const lockThrottleCounter = `-- name: LockThrottleCounter :one

@@ -69,7 +69,7 @@ func (q *Queries) DeleteExpiredAuthenticationSessionsBatch(ctx context.Context, 
 const findActiveAuthenticationSession = `-- name: FindActiveAuthenticationSession :one
 SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
-       expires_at, last_seen_at, revoked_at, revoke_reason
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
 FROM authentication_sessions
 WHERE id = $1 AND tenant_id = $2 AND revoked_at IS NULL AND expires_at > $3
 `
@@ -92,6 +92,8 @@ type FindActiveAuthenticationSessionRow struct {
 	EnrollmentDeadline    pgtype.Timestamptz
 	EnrollmentBypassID    pgtype.UUID
 	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
 	ExpiresAt             time.Time
 	LastSeenAt            time.Time
 	RevokedAt             pgtype.Timestamptz
@@ -115,6 +117,8 @@ func (q *Queries) FindActiveAuthenticationSession(ctx context.Context, arg FindA
 		&i.EnrollmentDeadline,
 		&i.EnrollmentBypassID,
 		&i.StepUpAt,
+		&i.SignInRiskLevel,
+		&i.SignInRiskSignals,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 		&i.RevokedAt,
@@ -126,7 +130,7 @@ func (q *Queries) FindActiveAuthenticationSession(ctx context.Context, arg FindA
 const findOwnedAuthenticationSession = `-- name: FindOwnedAuthenticationSession :one
 SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
-       expires_at, last_seen_at, revoked_at, revoke_reason
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
 FROM authentication_sessions
 WHERE id = $1 AND tenant_id = $2 AND user_id = $3
 `
@@ -149,6 +153,8 @@ type FindOwnedAuthenticationSessionRow struct {
 	EnrollmentDeadline    pgtype.Timestamptz
 	EnrollmentBypassID    pgtype.UUID
 	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
 	ExpiresAt             time.Time
 	LastSeenAt            time.Time
 	RevokedAt             pgtype.Timestamptz
@@ -171,6 +177,8 @@ func (q *Queries) FindOwnedAuthenticationSession(ctx context.Context, arg FindOw
 		&i.EnrollmentDeadline,
 		&i.EnrollmentBypassID,
 		&i.StepUpAt,
+		&i.SignInRiskLevel,
+		&i.SignInRiskSignals,
 		&i.ExpiresAt,
 		&i.LastSeenAt,
 		&i.RevokedAt,
@@ -182,7 +190,7 @@ func (q *Queries) FindOwnedAuthenticationSession(ctx context.Context, arg FindOw
 const listActiveAuthenticationSessionsByUser = `-- name: ListActiveAuthenticationSessionsByUser :many
 SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
-       expires_at, last_seen_at, revoked_at, revoke_reason
+       sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
 FROM authentication_sessions
 WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL
   AND expires_at > $3 AND authentication_pending = FALSE
@@ -209,6 +217,8 @@ type ListActiveAuthenticationSessionsByUserRow struct {
 	EnrollmentDeadline    pgtype.Timestamptz
 	EnrollmentBypassID    pgtype.UUID
 	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
 	ExpiresAt             time.Time
 	LastSeenAt            time.Time
 	RevokedAt             pgtype.Timestamptz
@@ -243,6 +253,8 @@ func (q *Queries) ListActiveAuthenticationSessionsByUser(ctx context.Context, ar
 			&i.EnrollmentDeadline,
 			&i.EnrollmentBypassID,
 			&i.StepUpAt,
+			&i.SignInRiskLevel,
+			&i.SignInRiskSignals,
 			&i.ExpiresAt,
 			&i.LastSeenAt,
 			&i.RevokedAt,
@@ -317,9 +329,9 @@ const upsertAuthenticationSession = `-- name: UpsertAuthenticationSession :exec
 INSERT INTO authentication_sessions (
     id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
     pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
-    expires_at, last_seen_at, updated_at
+    sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, updated_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now()
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now(), now()
 )
 ON CONFLICT (id) DO UPDATE SET
     amr = EXCLUDED.amr,
@@ -345,9 +357,12 @@ type UpsertAuthenticationSessionParams struct {
 	EnrollmentDeadline    pgtype.Timestamptz
 	EnrollmentBypassID    pgtype.UUID
 	StepUpAt              int64
+	SignInRiskLevel       pgtype.Text
+	SignInRiskSignals     []string
 	ExpiresAt             time.Time
 }
 
+// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。
 func (q *Queries) UpsertAuthenticationSession(ctx context.Context, arg UpsertAuthenticationSessionParams) error {
 	_, err := q.db.Exec(ctx, upsertAuthenticationSession,
 		arg.ID,
@@ -361,6 +376,8 @@ func (q *Queries) UpsertAuthenticationSession(ctx context.Context, arg UpsertAut
 		arg.EnrollmentDeadline,
 		arg.EnrollmentBypassID,
 		arg.StepUpAt,
+		arg.SignInRiskLevel,
+		arg.SignInRiskSignals,
 		arg.ExpiresAt,
 	)
 	return err

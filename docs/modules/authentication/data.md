@@ -57,3 +57,14 @@ User がサインインに使ったことのあるブラウザー。
 
 - `device_hash`：テナントの salt と User-Agent から作る `SaltedHash`。User-Agent そのものと IP アドレスは保存しない。
 - `known_sign_in_devices_idle_idx`：保持期限の削除が、サインイン履歴の期間を過ぎて使われていない端末を消すための索引。履歴から外れたブラウザーを既知として扱い続けない。
+
+### `familiar_sign_in_properties`
+
+User がサインインを完了した端末とネットワーク。
+サインインのリスクの算出が、見慣れない端末と見慣れないネットワークの判定に読む（[サインインのリスク](features/sign-in-risk.md)）。
+`known_sign_in_devices` と違い、User-Agent ではなく端末の識別子の Cookie を照合するので、同じ型のブラウザーを持つ攻撃者を見慣れた端末と取り違えない。
+
+- `kind`：`device` は端末の識別子、`network` は IPv4 の /24 または IPv6 の /48 の接頭辞である。
+- `value_hash`：テナントの salt と種類と値から作る `SaltedHash`。識別子と IP アドレスそのものは保存しない。
+- `last_seen_at`：照合は 90 日より古い行を読まず、保持期限の削除が同じ境界で消す。種類ごとに新しい 50 件だけを残す。
+- `familiar_sign_in_properties_idle_idx`：保持期限の削除が、使われなくなった行を消すための索引。

@@ -37,14 +37,18 @@ func (t *LoginAttemptThrottle) TryAcquire(
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	lockKey := throttleKey(ctx, kind, key)
+	allowed := sessionports.LoginThrottleResult{Allowed: true}
+	if counter, ok := t.counters[lockKey]; ok && now.Before(counter.expiresAt) {
+		allowed.RecentFailures = counter.failures
+	}
 	expiresAt, ok := t.locks[lockKey]
 	if !ok {
-		return sessionports.LoginThrottleResult{Allowed: true}, nil
+		return allowed, nil
 	}
 	remaining := expiresAt.Sub(now)
 	if remaining <= 0 {
 		delete(t.locks, lockKey)
-		return sessionports.LoginThrottleResult{Allowed: true}, nil
+		return allowed, nil
 	}
 	return sessionports.LoginThrottleResult{
 		Allowed: false, Locked: true,

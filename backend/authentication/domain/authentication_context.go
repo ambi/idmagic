@@ -5,6 +5,8 @@ package domain
 import (
 	"context"
 	"time"
+
+	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 )
 
 type AuthenticationContext struct {
@@ -20,6 +22,12 @@ type AuthenticationContext struct {
 	// StepUpAt は直近の step-up 再認証時刻 (Unix 秒、未実施は 0)。高 sensitivity 操作の
 	// recency gate が AuthTime と合わせて評価する。
 	StepUpAt int64
+	// SignInRiskLevel は一次認証の時点で算出したサインインのリスクの水準。
+	// SignInRiskEvaluated=false はリスクを算出していない認証 (セッションを持たない文脈など)。
+	SignInRiskLevel     policydomain.SignInRiskLevel
+	SignInRiskEvaluated bool
+	// SignInRiskSignals は水準の根拠の信号。UserAuthenticated に載せる。
+	SignInRiskSignals []string
 }
 
 // Subject、AuthenticatedAt、Session、Pending は、共有の HTTP 支援が認証の結果として
@@ -46,6 +54,14 @@ func (a *AuthenticationContext) SecondFactorAuthenticated() bool {
 }
 
 func (a *AuthenticationContext) SteppedUpAt() int64 { return a.StepUpAt }
+
+// SignInRisk は一次認証の時点のリスクを返す。nil の文脈はリスクを算出していないものとして扱う。
+func (a *AuthenticationContext) SignInRisk() (policydomain.SignInRiskLevel, bool) {
+	if a == nil || !a.SignInRiskEvaluated {
+		return "", false
+	}
+	return a.SignInRiskLevel, true
+}
 
 // ResolvedAuthentication は、共有の HTTP 支援が返す認証の結果のうち、文脈を組み立て直すのに
 // 読む部分である。

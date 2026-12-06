@@ -339,6 +339,23 @@ CREATE TABLE known_sign_in_devices (
 CREATE INDEX known_sign_in_devices_idle_idx
     ON known_sign_in_devices (last_seen_at);
 
+CREATE TABLE familiar_sign_in_properties (
+    tenant_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('device', 'network')),
+    value_hash TEXT NOT NULL,
+    first_seen_at TIMESTAMPTZ NOT NULL,
+    last_seen_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (tenant_id, user_id, kind, value_hash),
+    CONSTRAINT familiar_sign_in_properties_tenant_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    CONSTRAINT familiar_sign_in_properties_user_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX familiar_sign_in_properties_idle_idx
+    ON familiar_sign_in_properties (last_seen_at);
+
 CREATE TABLE signing_keys (
     kid TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,
@@ -441,6 +458,9 @@ CREATE TABLE authentication_sessions (
     enrollment_deadline TIMESTAMPTZ,
     enrollment_bypass_id UUID,
     step_up_at BIGINT NOT NULL DEFAULT 0,
+    sign_in_risk_level TEXT
+        CHECK (sign_in_risk_level IS NULL OR sign_in_risk_level IN ('none', 'low', 'medium', 'high')),
+    sign_in_risk_signals TEXT[] NOT NULL DEFAULT '{}',
     expires_at TIMESTAMPTZ NOT NULL,
     last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     revoked_at TIMESTAMPTZ,

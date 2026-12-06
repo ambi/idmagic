@@ -39,7 +39,7 @@ func hashThrottleIdentifier(key string) string {
 }
 
 func (t *LoginAttemptThrottle) TryAcquire(ctx context.Context, kind sessionports.LoginThrottleKind, key string, now time.Time) (sessionports.LoginThrottleResult, error) {
-	lockedUntil, err := New(t.Pool).GetThrottleLock(ctx, GetThrottleLockParams{
+	row, err := New(t.Pool).GetThrottleLock(ctx, GetThrottleLockParams{
 		TenantID:       tenantports.TenantID(ctx),
 		Kind:           string(kind),
 		IdentifierHash: hashThrottleIdentifier(key),
@@ -50,12 +50,16 @@ func (t *LoginAttemptThrottle) TryAcquire(ctx context.Context, kind sessionports
 	if err != nil {
 		return sessionports.LoginThrottleResult{}, err
 	}
-	if !lockedUntil.Valid {
-		return sessionports.LoginThrottleResult{Allowed: true}, nil
+	allowed := sessionports.LoginThrottleResult{Allowed: true}
+	if now.Before(row.WindowExpiresAt) {
+		allowed.RecentFailures = int(row.Failures)
 	}
-	remaining := lockedUntil.Time.Sub(now)
+	if !row.LockedUntil.Valid {
+		return allowed, nil
+	}
+	remaining := row.LockedUntil.Time.Sub(now)
 	if remaining <= 0 {
-		return sessionports.LoginThrottleResult{Allowed: true}, nil
+		return allowed, nil
 	}
 	return sessionports.LoginThrottleResult{
 		Allowed: false, Locked: true,

@@ -42,8 +42,26 @@ func (r *SessionRepository) Save(ctx context.Context, sess *sessiondomain.LoginS
 		EnrollmentDeadline:    timestamptzOrNil(sess.EnrollmentDeadline),
 		EnrollmentBypassID:    uuidOrNil(sess.EnrollmentBypassID),
 		StepUpAt:              sess.StepUpAt,
+		SignInRiskLevel:       pgtype.Text{String: sess.SignInRiskLevel, Valid: sess.SignInRiskLevel != ""},
+		SignInRiskSignals:     signalsOrEmpty(sess.SignInRiskSignals),
 		ExpiresAt:             sess.ExpiresAt,
 	})
+}
+
+// signalsOrEmpty は NOT NULL の配列の列へ nil を渡さない。
+func signalsOrEmpty(signals []string) []string {
+	if signals == nil {
+		return []string{}
+	}
+	return signals
+}
+
+// signalsOrNil は空の配列を nil に戻し、保存の前の値と往復で一致させる。
+func signalsOrNil(signals []string) []string {
+	if len(signals) == 0 {
+		return nil
+	}
+	return signals
 }
 
 func (r *SessionRepository) Find(ctx context.Context, sessionID string, now time.Time) (*sessiondomain.LoginSession, error) {
@@ -121,6 +139,7 @@ func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.
 			PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
 			EnrollmentDeadline: timestamptzPtr(row.EnrollmentDeadline), EnrollmentBypassID: uuidPtr(row.EnrollmentBypassID),
 			StepUpAt: row.StepUpAt, ExpiresAt: row.ExpiresAt, LastSeenAt: row.LastSeenAt,
+			SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 			RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
 		})
 	}
@@ -157,6 +176,7 @@ func sessionFromActiveRow(row *FindActiveAuthenticationSessionRow) *sessiondomai
 		PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
 		EnrollmentDeadline: timestamptzPtr(row.EnrollmentDeadline), EnrollmentBypassID: uuidPtr(row.EnrollmentBypassID),
 		StepUpAt: row.StepUpAt, ExpiresAt: row.ExpiresAt, LastSeenAt: row.LastSeenAt,
+		SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 		RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
 	}
 }
@@ -168,6 +188,7 @@ func sessionFromOwnedRow(row *FindOwnedAuthenticationSessionRow) *sessiondomain.
 		PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
 		EnrollmentDeadline: timestamptzPtr(row.EnrollmentDeadline), EnrollmentBypassID: uuidPtr(row.EnrollmentBypassID),
 		StepUpAt: row.StepUpAt, ExpiresAt: row.ExpiresAt, LastSeenAt: row.LastSeenAt,
+		SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 		RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
 	}
 }

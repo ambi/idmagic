@@ -1,6 +1,7 @@
 package handlers_http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	httpdeps "github.com/ambi/idmagic/backend/authentication/internal/deps_http"
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	oidcprotocol "github.com/ambi/idmagic/backend/authentication/internal/federation/protocol_oidc"
@@ -174,8 +176,16 @@ func (d Deps) complete(c *echo.Context, state, response, callbackPath string) er
 	if state == "" || response == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The federation response is incomplete.")
 	}
+	broker := d.Broker
+	// 組み立て地点は Broker.Sessions と同じ SessionManager を Auth へ渡す。Auth が持たない構成
+	// (セッションだけの結合) では、リスクを算出しない Broker.Sessions.Create に任せる。
+	if d.Auth.SessionManager != nil {
+		broker.CreatePrimarySession = func(_ context.Context, userID string, amr []string, now time.Time) (*authdomain.AuthenticationContext, error) {
+			return d.Auth.CreatePrimarySession(c, userID, amr, now, 0, 0) //nolint:contextcheck // The Echo request carries the same context and the device cookie.
+		}
+	}
 	completion, err := federationusecases.CompleteLogin(
-		c.Request().Context(), d.Broker, state, response,
+		c.Request().Context(), broker, state, response,
 		support.TenantURL(c, callbackPath, d.Auth.Issuer), time.Now().UTC(),
 	)
 	if err != nil {

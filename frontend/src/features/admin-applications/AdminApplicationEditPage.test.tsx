@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
 import type { AdminApplication, AdminApplicationDetail } from '../../types'
 
 const t = adminApplicationsDictionary.en
+const risk = signInRiskRuleDictionary.en
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -189,5 +191,62 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
     )
 
     expect(screen.queryByLabelText(t.replyUrlFieldLabel)).not.toBeInTheDocument()
+  })
+
+  //spec:covers REQ-APPLICATION-009: 上書きのリスクの規則は、基本の規則と並べて表示し、変えずに保存しても失われない。
+  it('keeps the sign-in risk rule of an override when nothing changes', async () => {
+    stubGlobal('location', { ...window.location, assign: mock() })
+    const fetchMock = mock((_url: string, _init?: RequestInit) =>
+      Promise.resolve(response(200, { assignments: [], categories: [], groups: [], users: [] })),
+    )
+    stubGlobal('fetch', fetchMock)
+    const policyDetail: AdminApplicationDetail = {
+      application: app,
+      sign_in_policy: {
+        policy: {
+          tenant_id: 't',
+          application_id: 'app-1',
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          rules: [
+            {
+              rule_id: 'base',
+              name: 'app-override',
+              enabled: true,
+              required_authn: { strength: 'password' },
+              condition: {},
+            },
+            {
+              rule_id: 'risk',
+              name: 'sign-in-risk',
+              enabled: true,
+              required_authn: { strength: 'password' },
+              condition: { min_sign_in_risk: 'high' },
+              block_access: true,
+            },
+          ],
+        },
+        tenant_default: {
+          tenant_id: 't',
+          rules: [],
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+        effective_rules: [],
+        weaker_than_default: false,
+      },
+    }
+    await renderWithRouter(<AdminApplicationEditPage csrfToken="csrf" detail={policyDetail} />)
+
+    expect(screen.getByLabelText(risk.actionLabel)).toHaveTextContent(risk.actionBlock)
+    fireEvent.submit(
+      screen.getByRole('button', { name: t.save }).closest('form') as HTMLFormElement,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const policyWrites = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes('sign-in-policy') && init?.method && init.method !== 'GET',
+    )
+    expect(policyWrites).toEqual([])
   })
 })

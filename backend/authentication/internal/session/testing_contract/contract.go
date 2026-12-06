@@ -85,6 +85,7 @@ func runRoundTrip(t *testing.T, f Fixture) {
 		ACR: "urn:idmagic:acr:mfa", AuthenticationPending: true, PendingPurpose: sessiondomain.LoginPendingEnrollment,
 		EnrollmentDeadline: &deadline, EnrollmentBypassID: newID(t), ExpiresAt: f.Now.Add(time.Hour),
 		StepUpAt: f.Now.Add(-time.Minute).Unix(), LastSeenAt: f.Now.Add(-30 * time.Second), RevokedAt: &revokedAt, RevokeReason: &reason,
+		SignInRiskLevel: "medium", SignInRiskSignals: []string{"unfamiliar_device", "unfamiliar_network"},
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *full)
 	if err := f.Store.Save(ctx, full); err != nil {
@@ -99,6 +100,40 @@ func runRoundTrip(t *testing.T, f Fixture) {
 		testing_roundtrip.Except("RevokedAt", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"),
 		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"))
 	runSaveKeepsRevocation(t, f)
+	runSaveKeepsSignInRisk(t, f)
+}
+
+// runSaveKeepsSignInRisk は、セッションを書き戻しても一次認証の時点のリスクが変わらないことを確かめる。
+// 第二要素の完了や段階昇格は読み出したセッションを書き戻すが、リスクはセッションの寿命の間変えない。
+//
+//spec:covers REQ-AUTHENTICATION-046: 一次認証の時点で記録したリスクは、セッションの書き戻しで変わらないこと。
+func runSaveKeepsSignInRisk(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	session := &sessiondomain.LoginSession{
+		ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
+		ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour),
+		SignInRiskLevel: "high", SignInRiskSignals: []string{"ip_failure_burst"},
+	}
+	if err := f.Store.Save(ctx, session); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	rewritten := *session
+	rewritten.AMR = []string{"pwd", "otp"}
+	rewritten.SignInRiskLevel, rewritten.SignInRiskSignals = "none", nil
+	if err := f.Store.Save(ctx, &rewritten); err != nil {
+		t.Fatalf("Save again: %v", err)
+	}
+	got, err := f.Store.Find(ctx, session.ID, f.Now)
+	if err != nil || got == nil {
+		t.Fatalf("Find = (%+v, %v)", got, err)
+	}
+	if got.SignInRiskLevel != "high" || len(got.SignInRiskSignals) != 1 || got.SignInRiskSignals[0] != "ip_failure_burst" {
+		t.Fatalf("risk = %q %v, want the first recorded high [ip_failure_burst]", got.SignInRiskLevel, got.SignInRiskSignals)
+	}
+	if len(got.AMR) != 2 {
+		t.Fatalf("amr = %v, want the rewritten amr", got.AMR)
+	}
 }
 
 // runSaveKeepsRevocation は、失効の後に失効前の値で保存しても、セッションが失効したままであることを確かめる。

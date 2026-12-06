@@ -11,4 +11,8 @@ type ApplicationAccessDecision struct {
 	// 充足を認めるかどうか (wi-91)。StepUpRequired のときだけ意味を持ち、false なら
 	// 呼び出し側は cookie を見ずに本物の第二要素を要求する。
 	TrustedDeviceAllowed bool
+	// EnrollmentAllowed は、第二要素を登録していない利用者に、その場で MFA の登録を始めさせて
+	// よいかどうか。StepUpRequired のときだけ意味を持つ。サインインのリスクの規則が追加の認証を
+	// 求めたときは false で、呼び出し側は登録を始めずに拒否する (REQ-APPLICATION-016)。
+	EnrollmentAllowed bool
 }

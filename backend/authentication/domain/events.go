@@ -20,11 +20,30 @@ type UserAuthenticated struct {
 	UserAgent         string `json:"userAgent,omitempty"`
 	CountryCode       string `json:"countryCode,omitempty"`
 	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`
-	RiskScore         *int   `json:"riskScore,omitempty"`
+	// RiskLevel と RiskSignals は一次認証の時点で算出したサインインのリスク (wi-150)。
+	// リスクを算出しない経路では省く。
+	RiskLevel   string   `json:"riskLevel,omitempty"`
+	RiskSignals []string `json:"riskSignals,omitempty"`
 }
 
-func (e *UserAuthenticated) EventType() string     { return "UserAuthenticated" }
-func (e *UserAuthenticated) OccurredAt() time.Time { return e.At }
+func (e *UserAuthenticated) EventType() string { return "UserAuthenticated" }
+
+// SignInRiskDetected は一次認証の成功の時点で none でないリスクを算出したことを記録する。
+// サインインポリシーで拒否されたサインインも、UserAuthenticated なしにこのイベントで残る。
+type SignInRiskDetected struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	UserID      string    `json:"userId"`
+	SessionID   string    `json:"sessionId"`
+	RiskLevel   string    `json:"riskLevel"`
+	RiskSignals []string  `json:"riskSignals"`
+	IP          string    `json:"ip,omitempty"`
+	UserAgent   string    `json:"userAgent,omitempty"`
+}
+
+func (e *SignInRiskDetected) EventType() string     { return "SignInRiskDetected" }
+func (e *SignInRiskDetected) OccurredAt() time.Time { return e.At }
+func (e *UserAuthenticated) OccurredAt() time.Time  { return e.At }
 
 type AuthenticationFailed struct {
 	At       time.Time `json:"-"`
@@ -38,7 +57,6 @@ type AuthenticationFailed struct {
 	UserAgent         string `json:"userAgent,omitempty"`
 	CountryCode       string `json:"countryCode,omitempty"`
 	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`
-	RiskScore         *int   `json:"riskScore,omitempty"`
 }
 
 func (e *AuthenticationFailed) EventType() string     { return "AuthenticationFailed" }

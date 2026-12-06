@@ -6,8 +6,6 @@ package db_postgres
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -27,8 +25,9 @@ type Querier interface {
 	FindActiveAuthenticationSession(ctx context.Context, arg FindActiveAuthenticationSessionParams) (*FindActiveAuthenticationSessionRow, error)
 	// revoked/expired を含む所有者確認用 lookup。self-service revoke の idempotency 判定に使う。
 	FindOwnedAuthenticationSession(ctx context.Context, arg FindOwnedAuthenticationSessionParams) (*FindOwnedAuthenticationSessionRow, error)
-	// TryAcquire 用の read-only lookup。locked_until だけ見て allowed / retry を判定する。
-	GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (pgtype.Timestamptz, error)
+	// TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
+	// サインインのリスクへ返す (wi-150)。
+	GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (*GetThrottleLockRow, error)
 	// keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
 	// 初期実装は先頭ページのみを返す (wi-253 Plan §2)。
 	ListActiveAuthenticationSessionsByUser(ctx context.Context, arg ListActiveAuthenticationSessionsByUserParams) ([]*ListActiveAuthenticationSessionsByUserRow, error)
@@ -39,6 +38,7 @@ type Querier interface {
 	RevokeAuthenticationSession(ctx context.Context, arg RevokeAuthenticationSessionParams) (int64, error)
 	// LoginSessionTouchInterval 未満の再 touch は更新しない粗粒度な条件更新。
 	TouchAuthenticationSession(ctx context.Context, arg TouchAuthenticationSessionParams) error
+	// サインインのリスクは一次認証の時点の値で、セッションの寿命の間変えないので更新しない。
 	UpsertAuthenticationSession(ctx context.Context, arg UpsertAuthenticationSessionParams) error
 	UpsertThrottleCounter(ctx context.Context, arg UpsertThrottleCounterParams) error
 }

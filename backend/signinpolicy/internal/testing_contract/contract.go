@@ -44,15 +44,20 @@ func Run(t *testing.T, newFixture NewFixture) {
 // trustedDeviceFalse は充填の検査から外す。nil は true と読むので、欠落を検出できる false で往復させる。
 var trustedDeviceFalse = testing_roundtrip.Except("Rules[].AllowTrustedDevice", "nil は true と読むので、欠落を検出できる false で往復させる")
 
-// fullRules は、サインインの評価が読むすべての項目を持つ規則である。
+// fullRules は、サインインの評価が読むすべての項目を持つ規則である。保存は規則の組み合わせを
+// 検証しないので、往復の検査のために、保存の検証が拒否する組み合わせ (リスクの規則と登録の猶予) も一つの規則に入れる。
 func fullRules(f Fixture) []policydomain.SignInRule {
 	maxAge, grace, start := 300, 86400, f.Now.Add(time.Hour)
+	risk := policydomain.SignInRiskMedium
 	return []policydomain.SignInRule{{
 		RuleID: "rule-1", Name: "require mfa", Enabled: true,
-		RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
-		Condition:          policydomain.AccessCondition{NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge},
+		RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
+		Condition: policydomain.AccessCondition{
+			NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge, MinSignInRisk: &risk,
+		},
 		MfaEnrollment:      &policydomain.MfaEnrollmentPolicy{EnforcementStartAt: &start, GracePeriodSeconds: &grace, AllowAdminBypass: true},
 		AllowTrustedDevice: new(false),
+		BlockAccess:        true,
 	}}
 }
 

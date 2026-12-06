@@ -16,6 +16,9 @@ type SignInAuthentication interface {
 	SecondFactorAuthenticated() bool
 	AuthenticatedAt() int64
 	SteppedUpAt() int64
+	// SignInRisk は一次認証の時点で算出したリスクの水準を返す。evaluated=false は
+	// リスクを算出していない認証 (セッションを持たない文脈など) を表す。
+	SignInRisk() (level SignInRiskLevel, evaluated bool)
 }
 
 type PolicyDecision string
@@ -26,9 +29,14 @@ const (
 	PolicyStepUpRequired PolicyDecision = "step_up_required"
 )
 
+// PolicyEvaluation は評価の結果。StepUpRequired のときだけ、追加認証の満たし方を
+// TrustedDeviceAllowed と EnrollmentAllowed が表す。リスクの規則が追加認証を求めた
+// 場合は、記憶済みの端末による省略も、その場での MFA の登録も許さない。
 type PolicyEvaluation struct {
-	Decision PolicyDecision
-	Reason   string
+	Decision             PolicyDecision
+	Reason               string
+	TrustedDeviceAllowed bool
+	EnrollmentAllowed    bool
 }
 
 // Configured は、アプリが独自のポリシーを持つか (有効なルールが 1 つ以上あるか) を返す。
@@ -113,33 +121,75 @@ func EvaluateSignInPolicy(policy *AppSignInPolicy, authn SignInAuthentication, c
 	if authn == nil || authn.Pending() {
 		return PolicyEvaluation{Decision: PolicyDeny, Reason: "authentication context is unavailable"}
 	}
+	// 拒否はどの規則のものでも追加認証より優先する。前の規則の追加認証で評価を打ち切ると、
+	// 追加認証の後に後の規則の拒否を評価する経路がない呼び出し元で拒否を迂回できる。
+	stepUp := PolicyEvaluation{TrustedDeviceAllowed: true, EnrollmentAllowed: true}
 	for _, rule := range policy.Rules {
-		if !rule.Enabled {
+		if !rule.Enabled || !riskConditionMet(rule, authn) {
 			continue
+		}
+		if rule.BlockAccess {
+			return PolicyEvaluation{Decision: PolicyDeny, Reason: "sign-in risk is blocked"}
 		}
 		if len(rule.Condition.NetworkAllowCIDRs) > 0 && !ClientIPAllowed(clientIP, rule.Condition.NetworkAllowCIDRs) {
 			return PolicyEvaluation{Decision: PolicyDeny, Reason: "client network is not allowed"}
 		}
-		mfaEnforced := rule.MfaEnrollment == nil || rule.MfaEnrollment.EnforcementStartAt == nil || !now.Before(*rule.MfaEnrollment.EnforcementStartAt)
-		if rule.RequiredAuthn.Strength == RequiredAuthnMfa && mfaEnforced && !mfaSatisfied(rule, authn) {
-			return PolicyEvaluation{Decision: PolicyStepUpRequired, Reason: "mfa requirement is not satisfied"}
-		}
-		if rule.Condition.ReauthMaxAgeSeconds != nil {
-			recent := max(authn.AuthenticatedAt(), authn.SteppedUpAt())
-			if recent <= 0 || now.Unix()-recent > int64(*rule.Condition.ReauthMaxAgeSeconds) {
-				return PolicyEvaluation{Decision: PolicyStepUpRequired, Reason: "reauth max age exceeded"}
+		if reason, ok := unmetRequirement(rule, authn, now); ok {
+			if stepUp.Decision == "" {
+				stepUp.Decision, stepUp.Reason = PolicyStepUpRequired, reason
+			}
+			if rule.RiskConditioned() {
+				stepUp.TrustedDeviceAllowed, stepUp.EnrollmentAllowed = false, false
+			} else if rule.RequiredAuthn.Strength == RequiredAuthnMfa && !rule.TrustedDeviceAllowed() {
+				stepUp.TrustedDeviceAllowed = false
 			}
 		}
+	}
+	if stepUp.Decision != "" {
+		return stepUp
 	}
 	return PolicyEvaluation{Decision: PolicyAllow}
 }
 
-// mfaSatisfied は、毎回の MFA を求めるルールでは実際の第二要素も要求する。
+// riskConditionMet は、リスクの条件を持たない規則と、リスクがその水準以上の認証で true を返す。
+// リスクを算出していない認証は条件を満たしたものとして扱う (fail-closed)。
+func riskConditionMet(rule SignInRule, authn SignInAuthentication) bool {
+	if !rule.RiskConditioned() {
+		return true
+	}
+	level, evaluated := authn.SignInRisk()
+	return !evaluated || level.AtLeast(*rule.Condition.MinSignInRisk)
+}
+
+// unmetRequirement は、規則の認証の要件のうち満たしていないものの理由を返す。
+func unmetRequirement(rule SignInRule, authn SignInAuthentication, now time.Time) (string, bool) {
+	if rule.RequiredAuthn.Strength == RequiredAuthnMfa && mfaEnforced(rule, now) && !mfaSatisfied(rule, authn) {
+		return "mfa requirement is not satisfied", true
+	}
+	if rule.Condition.ReauthMaxAgeSeconds != nil {
+		recent := max(authn.AuthenticatedAt(), authn.SteppedUpAt())
+		if recent <= 0 || now.Unix()-recent > int64(*rule.Condition.ReauthMaxAgeSeconds) {
+			return "reauth max age exceeded", true
+		}
+	}
+	return "", false
+}
+
+// mfaEnforced は MFA の登録の猶予の適用の開始を過ぎたかを返す。リスクの規則は登録の猶予を
+// 持たず常に強制する。猶予は未登録の利用者のためのもので、リスクの規則は未登録の利用者を拒否する。
+func mfaEnforced(rule SignInRule, now time.Time) bool {
+	if rule.RiskConditioned() {
+		return true
+	}
+	return rule.MfaEnrollment == nil || rule.MfaEnrollment.EnforcementStartAt == nil || !now.Before(*rule.MfaEnrollment.EnforcementStartAt)
+}
+
+// mfaSatisfied は、毎回の MFA を求める規則とリスクの規則では実際の第二要素を要求する。
 func mfaSatisfied(rule SignInRule, authn SignInAuthentication) bool {
 	if !authn.MFAAuthenticated() {
 		return false
 	}
-	if rule.TrustedDeviceAllowed() {
+	if rule.TrustedDeviceAllowed() && !rule.RiskConditioned() {
 		return true
 	}
 	return authn.SecondFactorAuthenticated()

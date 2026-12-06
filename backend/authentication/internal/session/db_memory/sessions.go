@@ -34,8 +34,10 @@ func (s *SessionStore) Save(_ context.Context, sess *sessiondomain.LoginSession)
 	sharedmem.DefaultScope(&sess.TenantID, kernel.DefaultTenantID)
 	stored := *sess
 	// 失効は Revoke だけが記録する。失効前に読んだ値の書き戻しが、並行の失効を取り消さないようにする。
+	// サインインのリスクは一次認証の時点の値で、書き戻しでは変えない (PostgreSQL と同じ)。
 	if existing, ok := s.sessions[sess.ID]; ok {
 		stored.RevokedAt, stored.RevokeReason = existing.RevokedAt, existing.RevokeReason
+		stored.SignInRiskLevel, stored.SignInRiskSignals = existing.SignInRiskLevel, existing.SignInRiskSignals
 	} else {
 		stored.RevokedAt, stored.RevokeReason = nil, nil
 	}

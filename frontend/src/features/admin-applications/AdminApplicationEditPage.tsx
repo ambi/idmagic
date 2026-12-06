@@ -35,7 +35,17 @@ import {
   useFormValidation,
   when,
 } from '../../lib/form'
+import { SignInRiskRuleFields } from '../../components/SignInRiskRuleFields'
+import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { useDictionary } from '../../lib/i18n'
+import {
+  optionalRule,
+  riskRuleFrom,
+  riskRulesWeakerThanDefault,
+  riskSettingOf,
+  type SignInRiskSetting,
+  splitSignInRules,
+} from '../../lib/signInRisk'
 import { LENGTH } from '../../lib/lengthLimits'
 import { AssignmentManager } from './AdminApplicationAssignments'
 import { CategoryManager } from './AdminApplicationCategories'
@@ -146,8 +156,13 @@ export function AdminApplicationEditPage({
   )
   const [samlRules, setSamlRules] = useState<WsFedClaimMappingRule[]>(detail.saml?.rules ?? [])
   const signInView = detail.sign_in_policy
-  const initialSignInRule = signInView?.policy?.rules?.[0]
-  const [signInEnabled, setSignInEnabled] = useState(initialSignInRule?.enabled ?? false)
+  const { base: initialSignInRule, risk: initialRiskRule } = splitSignInRules(
+    signInView?.policy?.rules,
+  )
+  const [signInEnabled, setSignInEnabled] = useState(
+    Boolean(initialSignInRule?.enabled || initialRiskRule?.enabled),
+  )
+  const [signInRisk, setSignInRisk] = useState<SignInRiskSetting>(riskSettingOf(initialRiskRule))
   const [signInStrength, setSignInStrength] = useState<RequiredAuthnStrength>(
     initialSignInRule?.required_authn.strength ?? 'password',
   )
@@ -160,6 +175,7 @@ export function AdminApplicationEditPage({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
+  const riskText = useDictionary(signInRiskRuleDictionary)
   // 種類ごとの欄を送信の前にすべて検査する。どれかが不正なまま途中の API まで進むと、
   // 先に送った基本情報だけが保存された状態で失敗するためである。
   const schema = useMemo(
@@ -361,6 +377,7 @@ export function AdminApplicationEditPage({
                 network_allow_cidrs: networkCIDRs.length > 0 ? networkCIDRs : undefined,
               },
             },
+            ...optionalRule(riskRuleFrom(signInRisk, initialRiskRule?.rule_id)),
           ]
         : []
       const prevSignInRules = signInView?.policy?.rules ?? []
@@ -784,6 +801,11 @@ export function AdminApplicationEditPage({
                       <FieldError form={form} name="cidrs" />
                       <p className="text-xs text-slate-500">{t.allowedNetworksHelp}</p>
                     </div>
+                    <SignInRiskRuleFields
+                      idPrefix="edit-sign-in"
+                      value={signInRisk}
+                      onChange={setSignInRisk}
+                    />
                   </div>
                 ) : null}
                 {(() => {
@@ -793,13 +815,19 @@ export function AdminApplicationEditPage({
                     signInReauthMaxAge,
                     signInNetworkCIDRs,
                   )
+                  const appRiskRules = optionalRule(riskRuleFrom(signInRisk, undefined))
                   const effectiveSummary = signInEnabled
-                    ? summarizeSignInRule(appRule, t)
+                    ? [appRule, ...appRiskRules]
+                        .map((rule) => summarizeSignInRule(rule, t, riskText))
+                        .join('、')
                     : defaultRules
                         .filter((r) => r.enabled)
-                        .map((rule) => summarizeSignInRule(rule, t))
+                        .map((rule) => summarizeSignInRule(rule, t, riskText))
                         .join('、') || t.noAdditionalRequirementsNotice
-                  const weaker = signInEnabled && signInRuleWeakerThanDefault(appRule, defaultRules)
+                  const weaker =
+                    signInEnabled &&
+                    (signInRuleWeakerThanDefault(appRule, defaultRules) ||
+                      riskRulesWeakerThanDefault(appRiskRules, defaultRules))
                   return (
                     <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4">
                       <div className="grid gap-1">
@@ -811,7 +839,7 @@ export function AdminApplicationEditPage({
                             {defaultRules
                               .filter((r) => r.enabled)
                               .map((rule) => (
-                                <li key={rule.rule_id}>{summarizeSignInRule(rule, t)}</li>
+                                <li key={rule.rule_id}>{summarizeSignInRule(rule, t, riskText)}</li>
                               ))}
                           </ul>
                         ) : (

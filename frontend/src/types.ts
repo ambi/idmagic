@@ -326,9 +326,14 @@ export type RequiredAuthnLevel = {
   strength: RequiredAuthnStrength
 }
 
+// サインインのリスクの水準のうち、規則の条件に使えるもの (REQ-APPLICATION-009)。
+export type SignInRiskLevelCondition = 'low' | 'medium' | 'high'
+
 export type AccessCondition = {
   network_allow_cidrs?: string[]
   reauth_max_age_seconds?: number
+  // 指定すると、サインインのリスクがこの水準以上のときだけ規則を評価する。
+  min_sign_in_risk?: SignInRiskLevelCondition
 }
 
 export type MfaEnrollmentPolicy = {
@@ -344,6 +349,9 @@ export type SignInRule = {
   required_authn: RequiredAuthnLevel
   condition: AccessCondition
   mfa_enrollment?: MfaEnrollmentPolicy
+  allow_trusted_device?: boolean
+  // 規則を適用したら追加の認証の機会なしに拒否する。min_sign_in_risk を持つ規則だけに指定できる。
+  block_access?: boolean
 }
 
 export type AppSignInPolicy = {

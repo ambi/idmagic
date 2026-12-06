@@ -2293,6 +2293,17 @@
           "default": "0"
         },
         {
+          "name": "sign_in_risk_level",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "sign_in_risk_signals",
+          "type": "text[]",
+          "nullable": false,
+          "default": "'{}'::text[]"
+        },
+        {
           "name": "expires_at",
           "type": "timestamp with time zone",
           "nullable": false
@@ -2404,6 +2415,16 @@
           "referenced_table": "",
           "columns": [
             "revoke_reason"
+          ]
+        },
+        {
+          "name": "authentication_sessions_sign_in_risk_level_check",
+          "type": "CHECK",
+          "def": "CHECK (((sign_in_risk_level IS NULL) OR (sign_in_risk_level = ANY (ARRAY['none'::text, 'low'::text, 'medium'::text, 'high'::text]))))",
+          "table": "public.authentication_sessions",
+          "referenced_table": "",
+          "columns": [
+            "sign_in_risk_level"
           ]
         },
         {
@@ -4469,6 +4490,114 @@
           "referenced_table": "public.tenants",
           "columns": [
             "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.familiar_sign_in_properties",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "value_hash",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "first_seen_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "familiar_sign_in_properties_idle_idx",
+          "def": "CREATE INDEX familiar_sign_in_properties_idle_idx ON public.familiar_sign_in_properties USING btree (last_seen_at)",
+          "table": "public.familiar_sign_in_properties",
+          "columns": [
+            "last_seen_at"
+          ]
+        },
+        {
+          "name": "familiar_sign_in_properties_pkey",
+          "def": "CREATE UNIQUE INDEX familiar_sign_in_properties_pkey ON public.familiar_sign_in_properties USING btree (tenant_id, user_id, kind, value_hash)",
+          "table": "public.familiar_sign_in_properties",
+          "columns": [
+            "tenant_id",
+            "user_id",
+            "kind",
+            "value_hash"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "familiar_sign_in_properties_kind_check",
+          "type": "CHECK",
+          "def": "CHECK ((kind = ANY (ARRAY['device'::text, 'network'::text])))",
+          "table": "public.familiar_sign_in_properties",
+          "referenced_table": "",
+          "columns": [
+            "kind"
+          ]
+        },
+        {
+          "name": "familiar_sign_in_properties_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (tenant_id, user_id, kind, value_hash)",
+          "table": "public.familiar_sign_in_properties",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "user_id",
+            "kind",
+            "value_hash"
+          ]
+        },
+        {
+          "name": "familiar_sign_in_properties_tenant_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.familiar_sign_in_properties",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "familiar_sign_in_properties_user_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "table": "public.familiar_sign_in_properties",
+          "referenced_table": "public.users",
+          "columns": [
+            "user_id"
           ],
           "referenced_columns": [
             "id"
@@ -15023,6 +15152,32 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.familiar_sign_in_properties",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.familiar_sign_in_properties",
+      "columns": [
+        "user_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.users",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
     },
     {
       "table": "public.federated_identities",

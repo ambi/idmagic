@@ -841,8 +841,44 @@ model UserAuthenticated {
   countryCode?: string;
   @doc("デバイスのフィンガープリント。監査イベントを保持する間、平文で保存する。")
   deviceFingerprint?: string;
-  @doc("リスクのスコア。この work item はフィールドを予約するだけで、値は null である。")
-  riskScore?: int64;
+  @doc("一次認証の時点で算出したサインインのリスクの水準。リスクを算出しない経路では省く。")
+  riskLevel?: SignInRiskLevel;
+  @doc("水準の根拠になった信号の名前。")
+  riskSignals?: SignInRiskSignal[];
+}
+
+
+@doc("サインインのリスクの水準。")
+enum SignInRiskLevel {
+  none,
+  low,
+  medium,
+  high,
+}
+
+
+@doc("サインインのリスクの信号。")
+enum SignInRiskSignal {
+  unfamiliar_device,
+  unfamiliar_network,
+  account_failure_burst,
+  ip_failure_burst,
+}
+
+
+@doc("一次認証の成功の時点で、水準が `none` でないサインインのリスクを算出した。サインインポリシーでブロックされたサインインも記録するので、`UserAuthenticated` を伴わないことがある。管理者は監査の検索で種別により一覧する。")
+model SignInRiskDetected {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  userId: string;
+  @doc("リスクを記録した LoginSession の id。")
+  sessionId: string;
+  riskLevel: SignInRiskLevel;
+  riskSignals: SignInRiskSignal[];
+  @doc("クライアントの IP。監査イベントを保持する間、平文で保存する。")
+  ip?: string;
+  @doc("クライアントの User-Agent。監査イベントを保持する間、平文で保存する。")
+  userAgent?: string;
 }
 
 
@@ -862,7 +898,6 @@ model AuthenticationFailed {
   countryCode?: string;
   @doc("デバイスのフィンガープリント。監査イベントを保持する間、平文で保存する。")
   deviceFingerprint?: string;
-  riskScore?: int64;
 }
 
 

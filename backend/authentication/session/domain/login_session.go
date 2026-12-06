@@ -34,6 +34,10 @@ type LoginSession struct {
 	// StepUpAt は直近で password / MFA による step-up 再認証が成立した時刻 (Unix 秒、
 	// 未実施は 0)。高 sensitivity な self-service 操作の recency 判定に使う。
 	StepUpAt int64 `json:"step_up_at,omitempty"`
+	// SignInRiskLevel と SignInRiskSignals は一次認証の時点で算出したサインインのリスク (wi-150)。
+	// 空の水準はリスクを算出していないセッションを表す。セッションの寿命の間変えない。
+	SignInRiskLevel   string   `json:"sign_in_risk_level,omitempty"`
+	SignInRiskSignals []string `json:"sign_in_risk_signals,omitempty"`
 	// LastSeenAt はセッションが認証結果として意味上利用された直近時刻。
 	// LoginSessionTouchInterval 未満の再 touch では更新しない粗粒度な値で、
 	// idle timeout 判定はこの粒度で近似する (wi-253)。

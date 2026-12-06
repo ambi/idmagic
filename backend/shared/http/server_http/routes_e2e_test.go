@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"slices"
@@ -38,6 +39,7 @@ import (
 	"github.com/ambi/idmagic/backend/authentication"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	mfadomain "github.com/ambi/idmagic/backend/authentication/mfa/domain"
+	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
@@ -166,6 +168,17 @@ type totpServerOptions struct {
 	// recoveryCode は、利用者に未使用の復旧コードを一つ持たせる。TOTP 以外の第二要素だけを
 	// 持つ利用者を作るのに使う。
 	recoveryCode bool
+	// signInRisk は見慣れたサインインの性質の保存先を配線し、127.0.0.1 の代理を信頼して
+	// X-Forwarded-For で送信元を変えられるようにする (wi-150)。
+	signInRisk bool
+	// defaultRules は requireMFA のときのテナントのデフォルトの規則を置き換える。
+	defaultRules []policydomain.SignInRule
+	// extraDefaultRules は requireMFA のときのテナントのデフォルトの規則の後ろに足す規則である。
+	extraDefaultRules []policydomain.SignInRule
+	// appRules は requireMFA のときに Demo App のサインインポリシーとして保存する規則である。
+	appRules []policydomain.SignInRule
+	// loginThrottle はログインの失敗の計数を配線する。閾値は締め出さないよう大きく取る。
+	loginThrottle bool
 }
 
 func newServerWithTOTPPolicy(t *testing.T, totpSecret string, requireMFA bool, enrollment ...bool) *httptest.Server {
@@ -283,16 +296,28 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}); err != nil {
 			t.Fatalf("seed assignment: %v", err)
 		}
+		defaultRules := []policydomain.SignInRule{{
+			RuleID: "default", Name: "Require MFA", Enabled: true,
+			RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
+			MfaEnrollment:      enrollmentPolicy,
+			AllowTrustedDevice: opts.allowTrustedDevice,
+		}}
+		if opts.defaultRules != nil {
+			defaultRules = opts.defaultRules
+		}
+		defaultRules = append(defaultRules, opts.extraDefaultRules...)
 		if err := defaultSignInPolicyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
-			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-			Rules: []policydomain.SignInRule{{
-				RuleID: "default", Name: "Require MFA", Enabled: true,
-				RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
-				MfaEnrollment:      enrollmentPolicy,
-				AllowTrustedDevice: opts.allowTrustedDevice,
-			}},
+			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now, Rules: defaultRules,
 		}); err != nil {
 			t.Fatalf("seed sign-in policy: %v", err)
+		}
+		if opts.appRules != nil {
+			if err := signInPolicyRepo.Save(context.Background(), &policydomain.AppSignInPolicy{
+				TenantID: tenancydomain.DefaultTenantID, ApplicationID: "app-demo", Rules: opts.appRules,
+				CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				t.Fatalf("seed application sign-in policy: %v", err)
+			}
 		}
 	}
 
@@ -326,9 +351,17 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		authenticationModule.WebAuthnRP = rp
 		authenticationModule.WebAuthnSessionStore = authentication.NewMemoryModule(nil).WebAuthnSessionStore
 	}
+	if opts.signInRisk {
+		authenticationModule.FamiliarSignInPropertyRepo = authentication.NewMemoryModule(nil).FamiliarSignInPropertyRepo
+	}
+	if opts.loginThrottle {
+		limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
+		authenticationModule.LoginAttemptThrottle = authentication.NewMemoryModule(nil).NewLoginAttemptThrottle(
+			sessionports.LoginThrottleConfigs{Account: limit, IP: limit})
+	}
 	e := echo.New()
 	events := &[]spec.DomainEvent{}
-	httpadapter.Register(e, httpadapter.Deps{
+	deps := httpadapter.Deps{
 		Issuer:                 "http://test",
 		Emit:                   func(event spec.DomainEvent) { *events = append(*events, event) },
 		WebAuthnCredentialRepo: authentication.NewMemoryModule(nil).WebAuthnCredentialRepo,
@@ -346,7 +379,11 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 			Repo: applicationRepo, AssignmentRepo: assignmentRepo,
 		},
 		SignInPolicy: signinpolicy.Module{ApplicationRepo: signInPolicyRepo, DefaultRepo: defaultSignInPolicyRepo},
-	})
+	}
+	if opts.signInRisk {
+		deps.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	}
+	httpadapter.Register(e, deps)
 	return httptest.NewServer(e), events
 }
 

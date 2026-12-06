@@ -3,6 +3,11 @@ import { type FormEvent, useMemo, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateTenantDefaultSignInPolicy } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
+import { SignInRiskRuleFields, summarizeRiskRule } from '../../components/SignInRiskRuleFields'
+import {
+  type SignInRiskRuleDictionary,
+  signInRiskRuleDictionary,
+} from '../../components/SignInRiskRuleFields.i18n'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -19,6 +24,13 @@ import {
   when,
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
+import {
+  isRiskRule,
+  riskRuleFrom,
+  riskSettingOf,
+  type SignInRiskSetting,
+  splitSignInRules,
+} from '../../lib/signInRisk'
 import type {
   AdminApplication,
   AppSignInPolicyView,
@@ -53,13 +65,20 @@ function strengthLabel(strength: RequiredAuthnStrength, t: AdminSignInPolicyDict
 }
 
 // summarizeRules は実効ルール列を利用者向けの短い文へ要約する。内部ルール名は見せない。
-function summarizeRules(rules: SignInRule[], t: AdminSignInPolicyDictionary): string {
+function summarizeRules(
+  rules: SignInRule[],
+  t: AdminSignInPolicyDictionary,
+  riskText: SignInRiskRuleDictionary,
+): string {
   const enabled = rules.filter((rule) => rule.enabled)
   if (enabled.length === 0) {
     return t.noAdditionalRequirementsNotice
   }
   return enabled
     .map((rule) => {
+      if (isRiskRule(rule)) {
+        return summarizeRiskRule(rule, riskText)
+      }
       const parts: string[] = [strengthLabel(rule.required_authn.strength, t)]
       if (rule.condition.reauth_max_age_seconds) {
         parts.push(
@@ -119,11 +138,13 @@ function DefaultPolicyCard({
   policy: TenantDefaultSignInPolicy
   unenrolledUserCount: number
 }) {
-  const [rule, setRule] = useState<SignInRule | undefined>(initial.rules?.[0])
+  const [rules, setRules] = useState(splitSignInRules(initial.rules))
+  const rule = rules.base
   const [snapshot, setSnapshot] = useState(initial)
   const [currentUnenrolledCount, setCurrentUnenrolledCount] = useState(unenrolledUserCount)
   const [editing, setEditing] = useState(false)
   const t = useDictionary(adminSignInPolicyDictionary)
+  const riskText = useDictionary(signInRiskRuleDictionary)
 
   const strength = rule?.required_authn.strength ?? 'password'
   const reauth = rule?.condition.reauth_max_age_seconds
@@ -167,16 +188,23 @@ function DefaultPolicyCard({
               label={t.allowedNetworksFieldLabel}
               value={cidrs.length > 0 ? cidrs.join(', ') : t.noRestrictionNotice}
             />
+            <ReadField
+              label={riskText.actionLabel}
+              value={
+                rules.risk?.enabled ? summarizeRiskRule(rules.risk, riskText) : riskText.actionOff
+              }
+            />
           </dl>
         ) : (
           <DefaultPolicyForm
             snapshot={snapshot}
             csrfToken={csrfToken}
             rule={rule}
+            riskRule={rules.risk}
             onCancel={() => setEditing(false)}
             onSaved={(next) => {
               setSnapshot(next.policy)
-              setRule(next.policy.rules?.[0])
+              setRules(splitSignInRules(next.policy.rules))
               setCurrentUnenrolledCount(next.unenrolled_user_count)
               setEditing(false)
             }}
@@ -189,17 +217,20 @@ function DefaultPolicyCard({
 
 export function DefaultPolicyFormPresentation({
   rule,
+  riskRule,
   onCancel,
   onSubmit,
   saving,
   error,
 }: {
   rule?: SignInRule
+  riskRule?: SignInRule
   onCancel: () => void
   onSubmit: (rules: SignInRule[]) => Promise<void>
   saving: boolean
   error?: string
 }) {
+  const [risk, setRisk] = useState<SignInRiskSetting>(riskSettingOf(riskRule))
   const [strength, setStrength] = useState<RequiredAuthnStrength>(
     rule?.required_authn.strength ?? 'password',
   )
@@ -266,6 +297,10 @@ export function DefaultPolicyFormPresentation({
             : undefined,
       },
     ]
+    const nextRiskRule = riskRuleFrom(risk, riskRule?.rule_id)
+    if (nextRiskRule) {
+      rules.push(nextRiskRule)
+    }
 
     await onSubmit(rules)
   }
@@ -357,6 +392,7 @@ export function DefaultPolicyFormPresentation({
         <FieldError form={form} name="networkCIDRs" />
         <p className="text-xs text-slate-500">{t.allowedNetworksHelp}</p>
       </div>
+      <SignInRiskRuleFields idPrefix="default" value={risk} onChange={setRisk} />
       <div className="flex items-center gap-2 border-t border-slate-200 pt-5">
         <Button type="submit" disabled={saving || !form.data}>
           {saving ? t.saving : t.save}
@@ -373,12 +409,14 @@ function DefaultPolicyForm({
   csrfToken,
   snapshot,
   rule,
+  riskRule,
   onCancel,
   onSaved,
 }: {
   csrfToken: string
   snapshot: TenantDefaultSignInPolicy
   rule?: SignInRule
+  riskRule?: SignInRule
   onCancel: () => void
   onSaved: (next: TenantDefaultSignInPolicyView) => void
 }) {
@@ -403,6 +441,7 @@ function DefaultPolicyForm({
   return (
     <DefaultPolicyFormPresentation
       rule={rule}
+      riskRule={riskRule}
       onCancel={onCancel}
       onSubmit={handleSubmit}
       saving={saving}
@@ -422,6 +461,7 @@ function ReadField({ label, value }: { label: string; value: string }) {
 
 function ApplicationPolicyList({ apps }: { apps: SignInPolicyAppRow[] }) {
   const t = useDictionary(adminSignInPolicyDictionary)
+  const riskText = useDictionary(signInRiskRuleDictionary)
   return (
     <Card className="p-6">
       <header>
@@ -465,7 +505,7 @@ function ApplicationPolicyList({ apps }: { apps: SignInPolicyAppRow[] }) {
                         )}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600">
-                        {summarizeRules(view.effective_rules ?? [], t)}
+                        {summarizeRules(view.effective_rules ?? [], t, riskText)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <a

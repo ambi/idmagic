@@ -41,6 +41,10 @@ type PasswordOutcome struct {
 	// PasswordChangeRequired は、認証した User のパスワードが期限切れか、User が必須操作
 	// update_password を持つことを表す。User は保存しない。
 	PasswordChangeRequired bool
+	// AccountRecentFailures と IPRecentFailures は、成功の直前の抑制の窓の中の失敗の回数である。
+	// サインインのリスクの失敗の集中の信号が読む (REQ-AUTHENTICATION-046)。
+	AccountRecentFailures int
+	IPRecentFailures      int
 }
 
 // PasswordAuthenticator は、セッションを作らずにユーザー名とパスワードで利用者を認証する。

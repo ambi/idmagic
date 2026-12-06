@@ -198,7 +198,7 @@ type signInSettings struct {
 
 func settingsFromRules(rules []policydomain.SignInRule) signInSettings {
 	for _, rule := range rules {
-		if !rule.Enabled {
+		if !rule.Enabled || rule.RiskConditioned() {
 			continue
 		}
 		return signInSettings{
@@ -239,6 +239,14 @@ func AppPolicyWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, app
 			return true
 		}
 	}
+	// リスクの処置: どれかの水準で、デフォルトより軽い処置 (なし < MFA < ブロック) しか課さない。
+	for _, level := range []policydomain.SignInRiskLevel{
+		policydomain.SignInRiskLow, policydomain.SignInRiskMedium, policydomain.SignInRiskHigh,
+	} {
+		if riskActionAt(app.Rules, level) < riskActionAt(defRules(def), level) {
+			return true
+		}
+	}
 	// 許可ネットワーク: デフォルトが制限しているのにアプリが未制限、またはデフォルト外を許可する。
 	if len(defSettings.cidrs) > 0 {
 		if len(appSettings.cidrs) == 0 {
@@ -251,6 +259,39 @@ func AppPolicyWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, app
 		}
 	}
 	return false
+}
+
+// riskAction はある水準のサインインにリスクの規則が課す処置の強さ。
+type riskAction int
+
+const (
+	riskActionNone riskAction = iota
+	riskActionMfa
+	riskActionBlock
+)
+
+// riskActionAt は、水準 level のサインインに有効なリスクの規則が課す最も強い処置を返す。
+func riskActionAt(rules []policydomain.SignInRule, level policydomain.SignInRiskLevel) riskAction {
+	action := riskActionNone
+	for _, rule := range rules {
+		if !rule.Enabled || !rule.RiskConditioned() || !level.AtLeast(*rule.Condition.MinSignInRisk) {
+			continue
+		}
+		switch {
+		case rule.BlockAccess:
+			action = max(action, riskActionBlock)
+		case rule.RequiredAuthn.Strength == policydomain.RequiredAuthnMfa:
+			action = max(action, riskActionMfa)
+		}
+	}
+	return action
+}
+
+func defRules(def *policydomain.TenantDefaultSignInPolicy) []policydomain.SignInRule {
+	if def == nil {
+		return nil
+	}
+	return def.Rules
 }
 
 func ValidateSignInPolicyRules(rules []policydomain.SignInRule) error {
@@ -291,8 +332,14 @@ func ValidateSignInPolicyRulesAt(rules []policydomain.SignInRule, now time.Time)
 		if r.Condition.ReauthMaxAgeSeconds != nil && *r.Condition.ReauthMaxAgeSeconds <= 0 {
 			return ErrInvalidSignInPolicy
 		}
+		if r.Condition.MinSignInRisk != nil && !r.Condition.MinSignInRisk.ValidCondition() {
+			return ErrInvalidSignInPolicy
+		}
+		if r.BlockAccess && !r.RiskConditioned() {
+			return ErrInvalidSignInPolicy
+		}
 		if r.MfaEnrollment != nil {
-			if r.RequiredAuthn.Strength != policydomain.RequiredAuthnMfa ||
+			if r.RequiredAuthn.Strength != policydomain.RequiredAuthnMfa || r.RiskConditioned() ||
 				r.MfaEnrollment.EnforcementStartAt == nil ||
 				r.MfaEnrollment.GracePeriodSeconds == nil ||
 				*r.MfaEnrollment.GracePeriodSeconds <= 0 {

@@ -9,6 +9,9 @@ import {
 import { type ReactNode, useEffect, useState } from 'react'
 import { AuthenticationAPIError, getTenantUserAttributeSchema, tenantURL } from '../../api'
 import { CopyableValue } from '../../components/CopyableValue'
+import { summarizeRiskRule } from '../../components/SignInRiskRuleFields'
+import type { SignInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
+import { isRiskRule } from '../../lib/signInRisk'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -120,7 +123,14 @@ export function signInStrengthOptions(t: AdminApplicationsDictionary): SelectOpt
 
 // summarizeSignInRule は 1 件のサインインルールを利用者向けの 1 行へ要約する。
 // 内部ルール名は表示せず、テナントデフォルト・実効ポリシーの読み取り専用表示に用いる (wi-115)。
-export function summarizeSignInRule(rule: SignInRule, t: AdminApplicationsDictionary): string {
+export function summarizeSignInRule(
+  rule: SignInRule,
+  t: AdminApplicationsDictionary,
+  riskText: SignInRiskRuleDictionary,
+): string {
+  if (isRiskRule(rule)) {
+    return summarizeRiskRule(rule, riskText)
+  }
   const parts: string[] = [
     rule.required_authn.strength === 'mfa' ? t.strengthMfaLabel : t.strengthPasswordLabel,
   ]
@@ -163,7 +173,8 @@ export function signInRuleWeakerThanDefault(
   appRule: SignInRule,
   defaultRules: SignInRule[],
 ): boolean {
-  const def = defaultRules.find((rule) => rule.enabled)
+  // リスクの規則は riskRulesWeakerThanDefault が水準ごとに比べる。
+  const def = defaultRules.find((rule) => rule.enabled && !isRiskRule(rule))
   if (!def) return false
   if (def.required_authn.strength === 'mfa' && appRule.required_authn.strength !== 'mfa') {
     return true

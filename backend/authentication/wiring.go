@@ -33,6 +33,8 @@ import (
 	sessionpostgres "github.com/ambi/idmagic/backend/authentication/internal/session/db_postgres"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
 	signinhttp "github.com/ambi/idmagic/backend/authentication/internal/signin/handlers_http"
+	signinriskmemory "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/db_memory"
+	signinriskpostgres "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/db_postgres"
 	totpmemory "github.com/ambi/idmagic/backend/authentication/internal/totp/db_memory"
 	totppostgres "github.com/ambi/idmagic/backend/authentication/internal/totp/db_postgres"
 	totpusecases "github.com/ambi/idmagic/backend/authentication/internal/totp/usecases"
@@ -93,6 +95,7 @@ func NewMemoryModule(users userports.UserRepository) Module {
 
 		NotificationPreferenceRepo: securitynotificationmemory.NewPreferenceRepository(),
 		KnownSignInDeviceRepo:      securitynotificationmemory.NewKnownDeviceRepository(),
+		FamiliarSignInPropertyRepo: signinriskmemory.NewFamiliarPropertyRepository(),
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return sessionmemory.NewLoginAttemptThrottle(configs)
 		},
@@ -121,6 +124,7 @@ func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInT
 
 		NotificationPreferenceRepo: &securitynotificationpostgres.PreferenceRepository{Pool: pool},
 		KnownSignInDeviceRepo:      &securitynotificationpostgres.KnownDeviceRepository{Pool: pool},
+		FamiliarSignInPropertyRepo: &signinriskpostgres.FamiliarPropertyRepository{Pool: pool},
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return &sessionpostgres.LoginAttemptThrottle{Pool: pool, Configs: configs}
 		},
@@ -204,8 +208,9 @@ func (m Module) RunRetentionSweep(
 	buckets, _ := m.AuthEventBucketStore.(authusecases.AuthEventBucketPurger)
 	sessions, _ := m.SessionStore.(authusecases.SessionPurger)
 	knownDevices, _ := m.KnownSignInDeviceRepo.(authusecases.KnownDevicePurger)
+	familiar, _ := m.FamiliarSignInPropertyRepo.(authusecases.KnownDevicePurger)
 	stores := authusecases.RetentionStores{
-		Buckets: buckets, Sessions: sessions, KnownDevices: knownDevices,
+		Buckets: buckets, Sessions: sessions, KnownDevices: knownDevices, FamiliarProperties: familiar,
 	}
 	if stores.Empty() {
 		return result, false, nil
@@ -301,8 +306,10 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		RecoveryCodeRepo:        m.RecoveryCodeRepo,
 		TrustedDeviceRepo:       m.TrustedDeviceRepo,
 		LoginAttemptThrottle:    m.LoginAttemptThrottle,
-		SentinelPasswordHash:    m.SentinelPasswordHash,
-		TenantSaltStore:         d.TenantSaltStore,
+
+		FamiliarSignInPropertyRepo: m.FamiliarSignInPropertyRepo,
+		SentinelPasswordHash:       m.SentinelPasswordHash,
+		TenantSaltStore:            d.TenantSaltStore,
 
 		NotificationPreferenceRepo: m.NotificationPreferenceRepo,
 		DefaultSignInPolicyRepo:    d.DefaultSignInPolicyRepo,

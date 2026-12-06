@@ -11,6 +11,7 @@ import (
 	authnports "github.com/ambi/idmagic/backend/authentication/internal/ports"
 	securitynotificationports "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/ports"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	signinriskports "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/ports"
 	trusteddeviceusecases "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/usecases"
 	passwordports "github.com/ambi/idmagic/backend/authentication/password/ports"
 	recoveryports "github.com/ambi/idmagic/backend/authentication/recovery/ports"
@@ -47,6 +48,9 @@ type Module struct {
 	// 通知の配線が無い構成でも認証と資格情報の変更は変わらない。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
 	KnownSignInDeviceRepo      securitynotificationports.KnownDeviceRepository
+	// FamiliarSignInPropertyRepo はサインインのリスクの算出が読む見慣れた性質 (wi-150)。
+	// nil ならリスクを算出しない。
+	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
 	NewLoginAttemptThrottle    func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle
 	AuthEventBucketStore       authnports.AuthEventBucketStore
 

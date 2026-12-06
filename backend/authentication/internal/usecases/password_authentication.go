@@ -56,16 +56,18 @@ func (p PasswordAuthentication) AuthenticatePassword(
 	ctx context.Context, in signinports.PasswordAttempt,
 ) (signinports.PasswordOutcome, error) {
 	normalizedUsername := strings.ToLower(in.Username)
-	if result, err := p.acquireLoginThrottle(ctx, sessionports.LoginThrottleAccount, normalizedUsername); err != nil {
+	accountThrottle, err := p.acquireLoginThrottle(ctx, sessionports.LoginThrottleAccount, normalizedUsername)
+	if err != nil {
 		return signinports.PasswordOutcome{}, err
-	} else if !result.Allowed {
-		return throttled(result), nil
+	} else if !accountThrottle.Allowed {
+		return throttled(accountThrottle), nil
 	}
+	var ipThrottle sessionports.LoginThrottleResult
 	if in.ClientIP != "" {
-		if result, err := p.acquireLoginThrottle(ctx, sessionports.LoginThrottleIP, in.ClientIP); err != nil {
+		if ipThrottle, err = p.acquireLoginThrottle(ctx, sessionports.LoginThrottleIP, in.ClientIP); err != nil {
 			return signinports.PasswordOutcome{}, err
-		} else if !result.Allowed {
-			return throttled(result), nil
+		} else if !ipThrottle.Allowed {
+			return throttled(ipThrottle), nil
 		}
 	}
 
@@ -124,7 +126,10 @@ func (p PasswordAuthentication) AuthenticatePassword(
 			return signinports.PasswordOutcome{}, err
 		}
 	}
-	return signinports.PasswordOutcome{User: user, PasswordChangeRequired: passwordChangeRequired(ctx, user)}, nil
+	return signinports.PasswordOutcome{
+		User: user, PasswordChangeRequired: passwordChangeRequired(ctx, user),
+		AccountRecentFailures: accountThrottle.RecentFailures, IPRecentFailures: ipThrottle.RecentFailures,
+	}, nil
 }
 
 func throttled(result sessionports.LoginThrottleResult) signinports.PasswordOutcome {

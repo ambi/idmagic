@@ -16,6 +16,8 @@ import (
 	securitynotificationports "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/ports"
 	securitynotificationusecases "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/usecases"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	signinriskports "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/ports"
+	signinriskusecases "github.com/ambi/idmagic/backend/authentication/internal/signinrisk/usecases"
 	trusteddeviceusecases "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
 	webauthnusecases "github.com/ambi/idmagic/backend/authentication/internal/webauthn/usecases"
@@ -70,6 +72,10 @@ type Deps struct {
 	// 一括失効に使う (wi-91)。nil なら信頼済みデバイスは存在しないものとして扱う。
 	TrustedDeviceRepo trusteddeviceports.TrustedDeviceRepository
 
+	// FamiliarSignInPropertyRepo は一次認証の時点のサインインのリスクの算出に使う見慣れた性質 (wi-150)。
+	// nil ならリスクを算出せず、サインインポリシーはリスクの規則を条件を満たしたものとして評価する。
+	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
+
 	// NotificationPreferenceRepo は本人によるセキュリティ通知の受信設定 (wi-90)。
 	// nil なら取得は「すべて有効」を返し、更新は保存できないことを明示して失敗する。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
@@ -119,6 +125,11 @@ type SessionTokenRevoker interface {
 // NotificationPreferenceDeps はセキュリティ通知の受信設定の use case へ渡す依存。
 func (d Deps) NotificationPreferenceDeps() securitynotificationusecases.PreferenceDeps {
 	return securitynotificationusecases.PreferenceDeps{Repo: d.NotificationPreferenceRepo}
+}
+
+// SignInRiskDeps はサインインのリスクの算出と記録の use case へ渡す依存を組み立てる。
+func (d Deps) SignInRiskDeps() signinriskusecases.Deps {
+	return signinriskusecases.Deps{Repo: d.FamiliarSignInPropertyRepo, SaltStore: d.TenantSaltStore, Emit: d.Emit}
 }
 
 // TrustedDeviceDeps は信頼済みデバイスの use case へ渡す依存を組み立てる。

@@ -133,7 +133,7 @@ func (g *AccessGate) evaluate(
 	case policydomain.PolicyStepUpRequired:
 		return appdomain.ApplicationAccessDecision{
 			ApplicationID: app.ID, StepUpRequired: true, Reason: evaluation.Reason,
-			TrustedDeviceAllowed: effective != nil && policydomain.TrustedDeviceAllowedByRules(effective.Rules),
+			TrustedDeviceAllowed: evaluation.TrustedDeviceAllowed, EnrollmentAllowed: evaluation.EnrollmentAllowed,
 		}, nil
 	default:
 		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: evaluation.Reason}, nil

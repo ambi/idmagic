@@ -9,6 +9,7 @@ import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { useDictionary, useFormatters } from '../../lib/i18n'
 import { Microsoft365Federation } from '../admin-entra-federation/AdminEntraFederationPage'
 import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
@@ -70,6 +71,7 @@ export function AdminApplicationDetailPage({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
+  const riskText = useDictionary(signInRiskRuleDictionary)
   const { formatDateTimeWithSeconds } = useFormatters()
 
   // 連携したドメインが残る間は削除を要求せず、解除と無効化を案内する。
@@ -438,7 +440,7 @@ export function AdminApplicationDetailPage({
                         <div className="font-sans font-semibold mb-1">
                           {rule.name || t.ruleNameFallback.replace('{id}', rule.rule_id)}
                         </div>
-                        {summarizeSignInRule(rule, t)}
+                        {summarizeSignInRule(rule, t, riskText)}
                       </li>
                     ))}
                   </ul>
