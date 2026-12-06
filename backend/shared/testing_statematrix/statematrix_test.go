@@ -89,3 +89,85 @@ func TestLoadRejectsAMalformedSource(t *testing.T) {
 		})
 	}
 }
+
+func TestCellsListEveryOutcomeOfEveryCell(t *testing.T) {
+	machine, err := testing_statematrix.Load(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, cell := range machine.Cells() {
+		got = append(got, cell.String())
+	}
+	want := []string{"Ready × 実行（）", "Ready × 取り消し（期限内）", "Ready × 取り消し（期限後）", "Done × 実行（）", "Done × 取り消し（）"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Cells()=%v, want %v", got, want)
+	}
+}
+
+func TestPredictNamesTheStateAndEventsTheCellDescribes(t *testing.T) {
+	machine, err := testing_statematrix.Load(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cells := machine.Cells()
+	for _, tc := range []struct {
+		cell  testing_statematrix.Cell
+		event string
+		want  testing_statematrix.Observation
+	}{
+		{cells[0], "", testing_statematrix.Observation{State: "Done", Events: []string{"TaskDone"}}},
+		{cells[0], "TaskDone", testing_statematrix.Observation{State: "Done", Events: []string{"TaskDone"}}},
+		{cells[1], "", testing_statematrix.Observation{State: "Ready"}},
+		{cells[2], "", testing_statematrix.Observation{State: "Ready", Refusal: "409 task_expired"}},
+	} {
+		got, err := machine.Predict(tc.cell, tc.event)
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("Predict(%s, %q)=%+v, %v, want %+v", tc.cell, tc.event, got, err, tc.want)
+		}
+	}
+	if _, err := machine.Predict(cells[0], "TaskCanceled"); err == nil {
+		t.Error("Predict accepted an event the transition table does not list")
+	}
+}
+
+// 同じ二つの状態の間に複数の行がある表では、イベントを選ばずに予測しない。
+func TestPredictRefusesToGuessAmongTransitionsBetweenTheSameStates(t *testing.T) {
+	machine := testing_statematrix.Machine{Transitions: []testing_statematrix.TransitionRow{
+		{From: "Active", Event: "Updated", To: "Active"},
+		{From: "Active", Event: "Enabled", To: "Active"},
+	}}
+	cell := testing_statematrix.Cell{State: "Active", Operation: "再有効化", Outcome: testing_statematrix.Outcome{Kind: testing_statematrix.Transition, To: "Active"}}
+	if _, err := machine.Predict(cell, ""); err == nil {
+		t.Fatal("Predict chose one of two transitions between the same states")
+	}
+	got, err := machine.Predict(cell, "Enabled")
+	if err != nil || !reflect.DeepEqual(got.Events, []string{"Enabled"}) {
+		t.Fatalf("Predict(Enabled)=%+v, %v, want the Enabled event", got, err)
+	}
+}
+
+func TestCompareNamesEachDifferenceAndIgnoresEventsOutsideTheTable(t *testing.T) {
+	machine, err := testing_statematrix.Load(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := testing_statematrix.Observation{State: "Done", Events: []string{"TaskDone"}}
+	if diff := machine.Compare(want, testing_statematrix.Observation{State: "Done", Events: []string{"Audited", "TaskDone"}}); diff != "" {
+		t.Fatalf("Compare reported %q for an event outside the table", diff)
+	}
+	for _, tc := range []struct {
+		name string
+		got  testing_statematrix.Observation
+		want string
+	}{
+		{"refusal", testing_statematrix.Observation{Refusal: "409 task_expired", State: "Done", Events: []string{"TaskDone"}}, "応答"},
+		{"state", testing_statematrix.Observation{State: "Ready", Events: []string{"TaskDone"}}, "状態"},
+		{"missing event", testing_statematrix.Observation{State: "Done"}, "イベント"},
+		{"repeated event", testing_statematrix.Observation{State: "Done", Events: []string{"TaskDone", "TaskDone"}}, "イベント"},
+	} {
+		if diff := machine.Compare(want, tc.got); !strings.Contains(diff, tc.want) {
+			t.Errorf("%s: Compare=%q, want a difference naming %s", tc.name, diff, tc.want)
+		}
+	}
+}

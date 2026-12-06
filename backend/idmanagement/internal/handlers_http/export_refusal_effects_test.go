@@ -42,7 +42,24 @@ func (f *idmRefusalFixture) runExportCompletedAt(t *testing.T, exportID string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := idmusecases.DataExportDeps{
+	deps := f.exportJobDeps()
+	raw, err := idmusecases.DataExportHandler(deps)(ctx, job)
+	if err != nil {
+		t.Fatalf("run export job: %v", err)
+	}
+	if _, err := f.jobs.ClaimBatch(ctx, "w1", jobsdomain.LaneBulk, 10, time.Minute, completedAt); err != nil {
+		t.Fatal(err)
+	}
+	settled, err := f.jobs.Complete(ctx, exportID, "w1", raw, completedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idmusecases.DataExportSettlementHandler(deps)(ctx, settled)
+}
+
+// exportJobDeps は、worker がエクスポートのジョブの生成と確定通知に渡す依存を、fixture の保存層へ向けて作る。
+func (f *idmRefusalFixture) exportJobDeps() idmusecases.DataExportDeps {
+	return idmusecases.DataExportDeps{
 		UserRepo: f.users, GroupRepo: f.groups, JobRepo: f.jobs, CSVArtifacts: f.artifacts,
 		// 生成の 3 段はどれもイベントとしてしか観測できない。ここを配線しないと、
 		// 「状態は変えるが記録を残さない」実装がそのまま通る。
@@ -66,18 +83,6 @@ func (f *idmRefusalFixture) runExportCompletedAt(t *testing.T, exportID string, 
 			Policy: idmdomain.DefaultCSVTransferPolicy(),
 		},
 	}
-	raw, err := idmusecases.DataExportHandler(deps)(ctx, job)
-	if err != nil {
-		t.Fatalf("run export job: %v", err)
-	}
-	if _, err := f.jobs.ClaimBatch(ctx, "w1", jobsdomain.LaneBulk, 10, time.Minute, completedAt); err != nil {
-		t.Fatal(err)
-	}
-	settled, err := f.jobs.Complete(ctx, exportID, "w1", raw, completedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idmusecases.DataExportSettlementHandler(deps)(ctx, settled)
 }
 
 // failExport は生成を失敗させたうえで、worker と同じ手順で failed まで進める。

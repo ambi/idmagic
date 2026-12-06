@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 )
 
 // OutcomeKind は、状態遷移表（マトリクス形式）の一つの結果の種類である。
@@ -76,6 +78,91 @@ func (m Machine) Events() []string {
 		}
 	}
 	return events
+}
+
+// Cell は表の一つのセルが述べる結果の一つである。条件で分かれるセルは、条件ごとに別の Cell になる。
+type Cell struct {
+	State, Operation string
+	Outcome          Outcome
+}
+
+// String は失敗の報告に使う `<State> × <操作>（<条件>）` の形を返す。
+func (c Cell) String() string {
+	return fmt.Sprintf("%s × %s（%s）", c.State, c.Operation, c.Outcome.Condition)
+}
+
+// Cells は表のすべての結果を、状態、操作、セルの中の順に返す。
+func (m Machine) Cells() []Cell {
+	var cells []Cell
+	for _, state := range m.States {
+		for _, operation := range m.Operations {
+			for _, outcome := range m.Outcomes(state, operation) {
+				cells = append(cells, Cell{State: state, Operation: operation, Outcome: outcome})
+			}
+		}
+	}
+	return cells
+}
+
+// Observation は、一つの操作の後の結果を表の語彙で書いたものである。
+type Observation struct {
+	// Refusal は拒否の応答を、表と同じ `<状態コード> <エラーコード>` の書式で書く。成功なら空である。
+	Refusal string
+	// State は操作の後の状態の名前である。
+	State string
+	// Events は操作が発行したイベントの種類である。遷移の表に現れない種類は比べない。
+	Events []string
+}
+
+// Predict は、cell の結果が起きたときに観測するはずの結果を返す。
+//
+// 遷移では、遷移の表のうち cell.State から遷移先への行のイベントを一つ発行すると予測する。
+// 同じ二つの状態の間に複数の行がある状態機械では、呼び出し側が操作に対応するイベントを event に渡す。
+// event が空なら行が一つだけであることを求め、渡した event の行が表になければエラーにする。
+func (m Machine) Predict(cell Cell, event string) (Observation, error) {
+	switch cell.Outcome.Kind {
+	case Transition:
+		var events []string
+		for _, row := range m.Transitions {
+			if row.From == cell.State && row.To == cell.Outcome.To && (event == "" || row.Event == event) {
+				events = append(events, row.Event)
+			}
+		}
+		if len(events) != 1 {
+			return Observation{}, fmt.Errorf("%s: 遷移の表に %s から %s への行（イベント %q）が %d 行ある。一つでなければ予測できない",
+				cell, cell.State, cell.Outcome.To, event, len(events))
+		}
+		return Observation{State: cell.Outcome.To, Events: events}, nil
+	case NoOp:
+		return Observation{State: cell.State}, nil
+	case Refusal:
+		return Observation{State: cell.State, Refusal: cell.Outcome.Refusal}, nil
+	}
+	return Observation{}, fmt.Errorf("%s: 結果の種類 %d を予測できない", cell, cell.Outcome.Kind)
+}
+
+// Compare は、want と got の食い違いを述べる。食い違いがなければ空を返す。
+// got のイベントは遷移の表に現れる種類だけを比べる。表の外の作用（ほかの集約への通知など）は
+// 状態機械の予測の範囲ではない。
+func (m Machine) Compare(want, got Observation) string {
+	var events []string
+	known := m.Events()
+	for _, event := range got.Events {
+		if slices.Contains(known, event) {
+			events = append(events, event)
+		}
+	}
+	var problems []string
+	if got.Refusal != want.Refusal {
+		problems = append(problems, fmt.Sprintf("応答が %q で、表は %q を予測する（空は成功）", got.Refusal, want.Refusal))
+	}
+	if got.State != want.State {
+		problems = append(problems, fmt.Sprintf("状態が %s になり、表は %s を予測する", got.State, want.State))
+	}
+	if !slices.Equal(events, want.Events) {
+		problems = append(problems, fmt.Sprintf("イベント %v を発行し、表は %v を予測する", events, want.Events))
+	}
+	return strings.Join(problems, "。")
 }
 
 // source は一次情報の JSON の形である。表だけに要る列（Meaning、Guard、Effects）も、知らない欄を
