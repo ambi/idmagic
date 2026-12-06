@@ -46,6 +46,8 @@
 
 `mise run test-ui-e2e`、`test-ui-e2e-file`、`verify-full` と Chrome／Bun.WebView の起動確認は、localhost の待受けとブラウザーの起動を必要とするため、初回からサンドボックスの外で実行する。
 `mise run verify`、`check-schema`、`test-mcp-client-walkthrough`、Go の HTTP 統合テストと DB を使うテストも localhost の待受けを使うため、同じ実行方法に従う。
+`git worktree add` と `remove`、`git branch -d` と `-m`、上流の設定（`git push -u`、`git branch --set-upstream-to`）も、`.git/worktrees` または `.git/config` へ書き込むため、同じ実行方法に従う。
+`git branch -d` は、ブランチ名の `branch.<name>.*` の設定があれば、エディターなどのほかの道具が書いたものでも消す。
 権限昇格が必要な実行環境では、最初の呼び出しから実行ツールの権限昇格を指定する。
 DB を起動できなければ、DB を使うテストはデフォルトで失敗する。
 検証を省く必要があるときだけ `PGTEST_ALLOW_SKIP=1` で Skip を許し、その実行は未検証として扱う（[検証結果の区分](docs/development/testing.md#検証結果の区分)）。
