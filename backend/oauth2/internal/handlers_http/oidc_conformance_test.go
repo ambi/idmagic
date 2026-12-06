@@ -9,6 +9,7 @@ package handlers_http_test
 // Discovery の文書から、署名の鍵は jwks_uri から読み、署名した側の鍵を直接使わない。
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -222,6 +223,49 @@ func TestOIDCUserInfoAnswersGETAndPOSTWithTheIDTokenSubject(t *testing.T) {
 				t.Fatalf("%s /userinfo sub=%v, want the ID Token's sub %v", method, body["sub"], want)
 			}
 		})
+	}
+}
+
+// 試験モジュール oidcc-scope-profile と oidcc-scope-email。スイートは UserInfo に返るクレームを読み、
+// ID トークンに載ることを警告するが、IdMagic は両方に同じクレームを載せる。未確認のメールアドレスでは、
+// 省かれた email_verified と false の email_verified を区別できるように、両方が false を返すことも読む。
+//
+//spec:covers REQ-OAUTH2-106: profile と email を許可した認可コードの流れで、ID トークンが UserInfo の返す sub とクレームをすべて同じ値で持つ。
+//spec:covers REQ-OAUTH2-013: 未確認のメールアドレスの email_verified を UserInfo が省かずに false で返す。
+func TestOIDCIDTokenCarriesTheSameScopeClaimsAsUserInfo(t *testing.T) {
+	s := stack.New(t, stack.WithBrowserFlow())
+	user, err := s.Users.FindBySub(context.Background(), stack.UserID)
+	if err != nil || user == nil {
+		t.Fatalf("seeded user: user=%v err=%v", user, err)
+	}
+	user.Name, user.GivenName, user.FamilyName = new("Carol Q"), new("Carol"), new("Q")
+	user.Email, user.EmailVerified = new("carol@example.com"), false
+	if err := s.Users.Save(context.Background(), user); err != nil {
+		t.Fatal(err)
+	}
+	browser := s.Browser(t, tenancydomain.DefaultRealm)
+	discovery := discoveryDocument(t, browser)
+	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "openid profile email"}))
+	_, tokens := exchangeOrFail(t, browser, code)
+	accessToken, _ := tokens["access_token"].(string)
+	idToken := verifyIDToken(t, browser, discovery, tokens["id_token"].(string))
+
+	status, userInfo := browser.UserInfo(t, http.MethodGet, accessToken)
+	if status != http.StatusOK {
+		t.Fatalf("/userinfo status=%d body=%v", status, userInfo)
+	}
+	for _, claim := range []string{"name", "given_name", "family_name", "preferred_username", "updated_at", "email", "email_verified"} {
+		if _, present := userInfo[claim]; !present {
+			t.Fatalf("UserInfo lacks %s for the profile and email scopes: %v", claim, userInfo)
+		}
+	}
+	if userInfo["email_verified"] != false {
+		t.Fatalf("UserInfo email_verified=%v, want false for an unverified address", userInfo["email_verified"])
+	}
+	for claim, want := range userInfo {
+		if got, present := idToken[claim]; !present || got != want {
+			t.Errorf("ID Token %s=%v (present=%v), want the UserInfo value %v", claim, got, present, want)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ambi/idmagic/backend/signingkeys"
 
@@ -204,5 +205,72 @@ func TestSignIDTokenClaimPolicyRejectsPrivateAttribute(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected fail-closed rejection for undefined attribute source, got nil")
+	}
+}
+
+// クレームの対応付けの方針が出す同名のクレームに置き換わらない。
+//
+//spec:covers REQ-OAUTH2-107: ID トークンは typ ヘッダーを持たず、本文の token_use が id_token であり、
+func TestSignIDTokenMarksItsTypeWithTokenUse(t *testing.T) {
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := NewJWTSigner("https://idp.test", ks)
+	resolve := func(_ context.Context, _ string) ([]userdomain.UserAttributeDef, error) {
+		return userdomain.BuiltinUserAttributeDefs(), nil
+	}
+	user := idTokenTestUser()
+	user.Attributes["department"] = userdomain.AttributeValue{Type: idmdomain.AttributeTypeString, String: new("access_token")}
+	policy := claimdomain.ClaimMappingPolicy{
+		NameID: claimdomain.NameIdConfiguration{Format: "sub", SourceAttribute: "user_id"},
+		Rules: []claimdomain.ClaimMappingRule{
+			{ClaimType: "token_use", Source: claimdomain.ClaimSourceUserAttribute, SourceKey: "department", Required: true},
+		},
+	}
+
+	token, err := signer.SignIDToken(testing_tenant.Default(context.Background()), oauthports.IDTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, User: user,
+		Scopes: []string{"openid"}, ResolveAttributeDefs: resolve, ClaimPolicy: &policy,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawHeader, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var header map[string]any
+	if err := json.Unmarshal(rawHeader, &header); err != nil {
+		t.Fatal(err)
+	}
+	if typ, present := header["typ"]; present {
+		t.Fatalf("ID Token header carries typ=%v", typ)
+	}
+	if use := idTokenClaims(t, token)["token_use"]; use != "id_token" {
+		t.Fatalf("token_use=%v, want id_token", use)
+	}
+}
+
+//spec:covers REQ-OAUTH2-106: profile のスコープでは、UserInfo と同じく given_name、family_name、updated_at も載せる。
+func TestSignIDTokenCarriesTheProfileClaimsOfUserInfo(t *testing.T) {
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := NewJWTSigner("https://idp.test", ks)
+	user := idTokenTestUser()
+	user.GivenName, user.FamilyName = new("Carol"), new("Q")
+	user.UpdatedAt = time.Unix(1_700_000_000, 0).UTC()
+
+	token, err := signer.SignIDToken(testing_tenant.Default(context.Background()), oauthports.IDTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, User: user, Scopes: []string{"openid", "profile"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := idTokenClaims(t, token)
+	if claims["given_name"] != "Carol" || claims["family_name"] != "Q" || claims["updated_at"] != float64(1_700_000_000) {
+		t.Fatalf("profile claims differ from UserInfo: %#v", claims)
 	}
 }

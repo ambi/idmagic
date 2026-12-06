@@ -118,6 +118,21 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - テナントの KeyProvider へ到達できない場合、OAuth2 は、新しい署名をせずに 500 と `server_error` で拒否する。
 - **例**：EX-OAUTH2-039-01
 
+#### REQ-OAUTH2-106 ID トークンは UserInfo と同じ規則でスコープのクレームを載せる
+
+- `openid` のスコープで ID トークンを発行するとき、OAuth2 は、同じ利用者、スコープ、クライアントの UserInfo が返す `sub` とクレームを、そのまま ID トークンにも載せる。
+- 許可したスコープが `profile` を含むとき、OAuth2 は、`name`、`given_name`、`family_name`、`preferred_username`、`updated_at` のうち利用者が値を持つものを載せる。
+- 許可したスコープが `email` を含み、利用者がメールアドレスを持つとき、OAuth2 は、`email` と、確認の有無を表す真偽値の `email_verified` を載せる。
+- 許可したスコープが、テナントの属性定義がクレームとして開示する属性のスコープ（組み込みの属性では `profile`、`address`、`phone`）を含むとき、OAuth2 は、値のある属性を定義のクレーム名で載せる。
+- 属性か、クライアントのクレームの対応付けの方針が、ID トークンの登録済みのクレームか、前の箇条のクレームと同じ名前のクレームを出すとき、OAuth2 は、先にある値を保つ。
+- **判断**：OIDC Core §5.4 は、アクセストークンを発行する応答ではスコープのクレームを UserInfo から返すと定めるが、ID トークンに載せることを禁じない。RP が ID トークンだけで利用者を表示できるように、Auth0、Google、Entra ID、Keycloak と同じく両方に載せる。適合試験の `EnsureIdTokenDoesNotContainEmailForScopeEmail` の警告はこの選択による。
+
+#### REQ-OAUTH2-107 ID トークンは本文の token_use で種類を示す
+
+- ID トークンを発行するとき、OAuth2 は、JOSE ヘッダーに `typ` を付けず、本文に `token_use` を値 `id_token` で載せる。
+- 属性か、クライアントのクレームの対応付けの方針が `token_use` という名前のクレームを出すとき、OAuth2 は、`token_use` を `id_token` のまま保つ。
+- **判断**：OIDC Core は ID トークンの `typ` を定めず、ID-JAG の草案 -06 §4.3.3 は、ヘッダーだけでは ID トークンを見分けられないとして、IdP が自身の ID トークンに載せるクレームによる識別を認める。Keycloak（本文の `typ: "ID"`）と Amazon Cognito（`token_use: "id"`）は本文で示し、Auth0、Okta、Entra ID、Google は目印を持たない。本文の `typ` は JOSE ヘッダーの `typ` と紛らわしいので、IdMagic がアクセストークンの種類に使う `token_use` を使い、値はトークン交換の `subject_token_type` の末尾に揃える。適合試験の `EnsureIdTokenDoesNotContainNonRequestedClaims` の警告はこの選択による。
+
 ### クライアントによるリフレッシュトークンのローテーション
 
 #### REQ-OAUTH2-006 リフレッシュトークンをローテーションして新しいトークンを得る
@@ -218,6 +233,7 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - 要求したクライアントに Agent が束縛され、その区分が人間の承認を要する場合、OAuth2 は、REQ-OAUTH2-050 と同じ判定で拒否する。
 - 要求したクライアントに束縛された Agent に本人の代行の付与がない場合、OAuth2 は、400 と `access_denied` で拒否する。
 - 要求を拒否したとき、OAuth2 は、ID-JAG を返さず、`IdJagIssued` を発行せず、理由を載せた `IdJagRejected` を発行する。
+- **判断**：`typ` ヘッダーの不在だけでは、`typ` を持たない JWT を同じ鍵で発行し始めたときに ID トークンと取り違える。REQ-OAUTH2-107 の `token_use` で、自身が発行した ID トークンであることを積極的に確かめる。
 
 #### REQ-OAUTH2-068 ID-JAG の送信者制約は要求の証明から決まる
 
@@ -336,7 +352,8 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 #### REQ-OAUTH2-013 UserInfo は openid スコープのトークンに sub を返す
 
-- `openid` のスコープを持つ有効なアクセストークンで UserInfo を取得されたとき、OAuth2 は、`sub` と、許可したスコープに対応するクレーム（`profile` には `name` と `preferred_username`）を返す。
+- `openid` のスコープを持つ有効なアクセストークンで UserInfo を取得されたとき、OAuth2 は、`sub` と、許可したスコープに対応するクレームを、REQ-OAUTH2-106 の規則で返す。
+- 未確認のメールアドレスを持つ利用者の UserInfo を `email` のスコープで取得されたとき、OAuth2 は、`email_verified` を省かずに `false` で返す。
 - `openid` のスコープを持たないトークンで UserInfo を取得された場合、OAuth2 は、403 と `insufficient_scope` で拒否する。
 - **例**：EX-OAUTH2-013-01、EX-OAUTH2-013-02
 

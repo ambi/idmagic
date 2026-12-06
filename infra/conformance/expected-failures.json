@@ -6,7 +6,7 @@
     "current-block": "*",
     "condition": "EnsureIdTokenDoesNotContainNonRequestedClaims",
     "expected-result": "warning",
-    "comment": "IdMagic の選択。ID トークンに独自のクレーム token_use を載せ、アクセストークンとの取り違えを防ぐ。OIDC Core 5.1 はほかのクレームを許す。"
+    "comment": "条文が許す IdMagic の選択。ID トークンの本文の token_use で種類を示し、トークン交換が自身の ID トークンを積極的に見分ける（REQ-OAUTH2-107、REQ-OAUTH2-067）。OIDC Core §5.1 はほかのクレームを許す。"
   },
   {
     "test-name": "oidcc-scope-email",
@@ -15,7 +15,7 @@
     "current-block": "*",
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
-    "comment": "IdMagic の選択。scope=email の要求でも ID トークンに email を載せる。OIDC Core 5.4 はアクセストークンを発行する応答では UserInfo から返すと定めるが、ID トークンに載せることを禁じない。"
+    "comment": "条文が許す IdMagic の選択。ID トークンに UserInfo と同じスコープのクレームを載せる（REQ-OAUTH2-106）。OIDC Core §5.4 はアクセストークンを発行する応答では UserInfo から返すと定めるが、ID トークンに載せることを禁じない。"
   },
   {
     "test-name": "oidcc-alternate-happy-flow",
@@ -24,7 +24,7 @@
     "current-block": "*",
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
-    "comment": "IdMagic の選択。oidcc-scope-email の項目と同じ理由。"
+    "comment": "条文が許す IdMagic の選択。oidcc-scope-email の項目と同じ理由（REQ-OAUTH2-106）。"
   },
   {
     "test-name": "oidcc-userinfo-post-body",

@@ -18,9 +18,9 @@ import (
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 
-	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	tokendomain "github.com/ambi/idmagic/backend/oauth2/internal/token/domain"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	jose "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
@@ -198,47 +198,22 @@ func (s *JWTSigner) SignIDToken(ctx context.Context, in oauthports.IDTokenInput)
 	if in.Sid != "" {
 		claims["sid"] = in.Sid
 	}
-	if containsString(in.Scopes, "profile") {
-		if in.User.Name != nil {
-			claims["name"] = *in.User.Name
-		}
-		claims["preferred_username"] = in.User.PreferredUsername
-	}
-	if containsString(in.Scopes, "email") && in.User.Email != nil {
-		claims["email"] = *in.User.Email
-		claims["email_verified"] = in.User.EmailVerified
-	}
 	var defs []userdomain.UserAttributeDef
 	if in.ResolveAttributeDefs != nil {
-		var err error
 		defs, err = in.ResolveAttributeDefs(ctx, in.User.TenantID)
 		if err != nil {
 			return "", err
 		}
-		// 標準 claim とキーが衝突した場合は標準 claim を優先する。
-		for key, value := range userdomain.ClaimsForScopes(*in.User, defs, in.Scopes) {
-			if _, exists := claims[key]; !exists {
-				claims[key] = value
-			}
-		}
 	}
-	if in.ClaimPolicy != nil {
-		result, err := claimdomain.IssueClaimsWithFloor(*in.ClaimPolicy, claimdomain.ResolveUserAttributes(*in.User), defs)
-		if err != nil {
-			return "", err
-		}
-		if result.NameIDValue != "" {
-			claims["sub"] = result.NameIDValue
-		}
-		for _, c := range result.Claims {
-			if _, exists := claims[c.ClaimType]; exists {
-				continue
-			}
-			if len(c.Values) == 1 {
-				claims[c.ClaimType] = c.Values[0]
-			} else {
-				claims[c.ClaimType] = c.Values
-			}
+	// UserInfo と同じ規則で選んだクレームを載せ、登録済みのクレームと token_use は上書きしない (REQ-OAUTH2-106、107)。
+	sub, released, err := tokendomain.ReleasedUserClaims(*in.User, defs, in.Scopes, in.ClaimPolicy)
+	if err != nil {
+		return "", err
+	}
+	claims["sub"] = sub
+	for name, value := range released {
+		if _, exists := claims[name]; !exists {
+			claims[name] = value
 		}
 	}
 	return jose.SignJWT(key.PrivateKey, string(alg), map[string]any{"kid": key.Kid}, claims)
@@ -543,8 +518,4 @@ func randomBase64URL(n int) (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-func containsString(ss []string, s string) bool {
-	return slices.Contains(ss, s)
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	tokendomain "github.com/ambi/idmagic/backend/oauth2/internal/token/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -30,39 +32,17 @@ type UserInfoInput struct {
 	ClaimPolicy *claimdomain.ClaimMappingPolicy
 }
 
+// UserInfoResponse は sub と、ID トークンと同じ規則で選んだクレームである (REQ-OAUTH2-106)。
 type UserInfoResponse struct {
-	Sub               string `json:"sub"`
-	Name              string `json:"name,omitempty"`
-	GivenName         string `json:"given_name,omitempty"`
-	FamilyName        string `json:"family_name,omitempty"`
-	PreferredUsername string `json:"preferred_username,omitempty"`
-	Email             string `json:"email,omitempty"`
-	EmailVerified     bool   `json:"email_verified,omitempty"`
-	UpdatedAt         int64  `json:"updated_at,omitempty"`
-	// Extra は scope に応じて開示する属性ベースの追加 claim (OIDC §5.4 / wi-19)。
-	// 標準 claim とキーが衝突した場合は標準 claim を優先する。
-	Extra map[string]any `json:"-"`
+	Sub    string
+	Claims map[string]any
 }
 
 func (r UserInfoResponse) MarshalJSON() ([]byte, error) {
-	type alias UserInfoResponse
-	raw, err := json.Marshal(alias(r))
-	if err != nil {
-		return nil, err
-	}
-	if len(r.Extra) == 0 {
-		return raw, nil
-	}
-	var merged map[string]any
-	if err := json.Unmarshal(raw, &merged); err != nil {
-		return nil, err
-	}
-	for key, value := range r.Extra {
-		if _, exists := merged[key]; !exists {
-			merged[key] = value
-		}
-	}
-	return json.Marshal(merged)
+	body := make(map[string]any, len(r.Claims)+1)
+	maps.Copy(body, r.Claims)
+	body["sub"] = r.Sub
+	return json.Marshal(body)
 }
 
 func UserInfo(
@@ -103,56 +83,16 @@ func UserInfo(
 	if !u.IsActive() {
 		return nil, NewOAuthError("invalid_token", "user is disabled")
 	}
-	res := &UserInfoResponse{Sub: u.ID}
-	if slices.Contains(in.Scopes, "profile") {
-		if u.Name != nil {
-			res.Name = *u.Name
-		}
-		if u.GivenName != nil {
-			res.GivenName = *u.GivenName
-		}
-		if u.FamilyName != nil {
-			res.FamilyName = *u.FamilyName
-		}
-		res.PreferredUsername = u.PreferredUsername
-		res.UpdatedAt = u.UpdatedAt.Unix()
-	}
-	if slices.Contains(in.Scopes, "email") && u.Email != nil {
-		res.Email = *u.Email
-		res.EmailVerified = u.EmailVerified
-	}
 	var defs []userdomain.UserAttributeDef
 	if in.ResolveAttributeDefs != nil {
-		var err error
 		defs, err = in.ResolveAttributeDefs(ctx, u.TenantID)
 		if err != nil {
 			return nil, err
 		}
-		res.Extra = userdomain.ClaimsForScopes(*u, defs, in.Scopes)
 	}
-	if in.ClaimPolicy != nil {
-		result, err := claimdomain.IssueClaimsWithFloor(*in.ClaimPolicy, claimdomain.ResolveUserAttributes(*u), defs)
-		if err != nil {
-			return nil, fmt.Errorf("issue UserInfo claims: %w", err)
-		}
-		if result.NameIDValue != "" {
-			res.Sub = result.NameIDValue
-		}
-		if len(result.Claims) > 0 {
-			if res.Extra == nil {
-				res.Extra = map[string]any{}
-			}
-			for _, c := range result.Claims {
-				if _, exists := res.Extra[c.ClaimType]; exists {
-					continue
-				}
-				if len(c.Values) == 1 {
-					res.Extra[c.ClaimType] = c.Values[0]
-				} else {
-					res.Extra[c.ClaimType] = c.Values
-				}
-			}
-		}
+	sub, claims, err := tokendomain.ReleasedUserClaims(*u, defs, in.Scopes, in.ClaimPolicy)
+	if err != nil {
+		return nil, fmt.Errorf("issue UserInfo claims: %w", err)
 	}
-	return res, nil
+	return &UserInfoResponse{Sub: sub, Claims: claims}, nil
 }

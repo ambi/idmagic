@@ -142,3 +142,33 @@ func TestUserInfo_ClaimPolicyRejectsPrivateAttribute(t *testing.T) {
 		t.Fatal("expected fail-closed rejection for undefined attribute source, got nil")
 	}
 }
+
+//spec:covers REQ-OAUTH2-013: 未確認のメールアドレスの email_verified を、応答の直列化で省かずに false で返す。
+func TestUserInfoReportsAnUnverifiedEmailAsFalse(t *testing.T) {
+	repo := userInfoFixture(t)
+	user, err := repo.FindBySub(context.Background(), "user-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user.EmailVerified = false
+	if err := repo.Save(context.Background(), user); err != nil {
+		t.Fatal(err)
+	}
+	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
+		Scopes: []string{"openid", "email"}, Sub: "user-1", Active: true, ClientID: "c1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if verified, present := got["email_verified"]; !present || verified != false {
+		t.Fatalf("email_verified=%v (present=%v), want false: %s", verified, present, raw)
+	}
+}
