@@ -30,6 +30,23 @@ const (
 	LinkingVerifiedEmail LinkingPolicy = "verified_email"
 )
 
+// TokenEndpointAuthMethod は、上流のトークン要求でクライアントシークレットを送る方式であり、OIDC の接続だけが使う。
+// 空は方式を保存する前の接続を読んだ値であり、Discovery §3 のデフォルトの client_secret_basic として扱う。
+type TokenEndpointAuthMethod string
+
+const (
+	TokenEndpointAuthClientSecretBasic TokenEndpointAuthMethod = "client_secret_basic"
+	TokenEndpointAuthClientSecretPost  TokenEndpointAuthMethod = "client_secret_post"
+)
+
+// Effective は、空をデフォルトの client_secret_basic に置き換えた方式を返す。
+func (m TokenEndpointAuthMethod) Effective() TokenEndpointAuthMethod {
+	if m == "" {
+		return TokenEndpointAuthClientSecretBasic
+	}
+	return m
+}
+
 type ClaimMapping struct {
 	Subject       string `json:"subject"`
 	Username      string `json:"username"`
@@ -46,28 +63,29 @@ func (m ClaimMapping) Validate() error {
 }
 
 type IdentityProviderConnection struct {
-	ID                      string           `json:"id"`
-	TenantID                string           `json:"tenant_id"`
-	DisplayName             string           `json:"display_name"`
-	Protocol                Protocol         `json:"protocol"`
-	Status                  ConnectionStatus `json:"status"`
-	Issuer                  string           `json:"issuer"`
-	ClientID                string           `json:"client_id,omitempty"`
-	SecretReference         string           `json:"-"`
-	ClientSecretConfigured  bool             `json:"client_secret_configured"`
-	AuthorizationEndpoint   string           `json:"authorization_endpoint,omitempty"`
-	TokenEndpoint           string           `json:"token_endpoint,omitempty"`
-	JWKSURI                 string           `json:"jwks_uri,omitempty"`
-	SAMLSSOURL              string           `json:"saml_sso_url,omitempty"`
-	SAMLEntityID            string           `json:"saml_entity_id,omitempty"`
-	SAMLSigningCertificates []string         `json:"saml_signing_certificates,omitempty"`
-	ClaimMapping            ClaimMapping     `json:"claim_mapping"`
-	LinkingPolicy           LinkingPolicy    `json:"linking_policy"`
-	JITProvisioning         bool             `json:"jit_provisioning"`
-	AllowedEmailDomains     []string         `json:"allowed_email_domains,omitempty"`
-	MetadataRefreshedAt     *time.Time       `json:"metadata_refreshed_at,omitempty"`
-	CreatedAt               time.Time        `json:"created_at"`
-	UpdatedAt               time.Time        `json:"updated_at"`
+	ID                      string                  `json:"id"`
+	TenantID                string                  `json:"tenant_id"`
+	DisplayName             string                  `json:"display_name"`
+	Protocol                Protocol                `json:"protocol"`
+	Status                  ConnectionStatus        `json:"status"`
+	Issuer                  string                  `json:"issuer"`
+	ClientID                string                  `json:"client_id,omitempty"`
+	SecretReference         string                  `json:"-"`
+	ClientSecretConfigured  bool                    `json:"client_secret_configured"`
+	AuthorizationEndpoint   string                  `json:"authorization_endpoint,omitempty"`
+	TokenEndpoint           string                  `json:"token_endpoint,omitempty"`
+	TokenEndpointAuthMethod TokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+	JWKSURI                 string                  `json:"jwks_uri,omitempty"`
+	SAMLSSOURL              string                  `json:"saml_sso_url,omitempty"`
+	SAMLEntityID            string                  `json:"saml_entity_id,omitempty"`
+	SAMLSigningCertificates []string                `json:"saml_signing_certificates,omitempty"`
+	ClaimMapping            ClaimMapping            `json:"claim_mapping"`
+	LinkingPolicy           LinkingPolicy           `json:"linking_policy"`
+	JITProvisioning         bool                    `json:"jit_provisioning"`
+	AllowedEmailDomains     []string                `json:"allowed_email_domains,omitempty"`
+	MetadataRefreshedAt     *time.Time              `json:"metadata_refreshed_at,omitempty"`
+	CreatedAt               time.Time               `json:"created_at"`
+	UpdatedAt               time.Time               `json:"updated_at"`
 }
 
 // MetadataPreview は検証済みの入力候補であり、保存済みの接続とは別の値である。
@@ -76,6 +94,8 @@ type MetadataPreview struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JWKSURI               string `json:"jwks_uri"`
+	// TokenEndpointAuthMethod は Discovery から選んだ方式であり、選べなければ空である。
+	TokenEndpointAuthMethod TokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 }
 
 func (c IdentityProviderConnection) Validate() error {
@@ -98,6 +118,9 @@ func (c IdentityProviderConnection) Validate() error {
 	case ProtocolOIDC:
 		if strings.TrimSpace(c.ClientID) == "" {
 			return errors.New("OIDC client id is required")
+		}
+		if method := c.TokenEndpointAuthMethod.Effective(); method != TokenEndpointAuthClientSecretBasic && method != TokenEndpointAuthClientSecretPost {
+			return errors.New("token endpoint auth method must be client_secret_basic or client_secret_post")
 		}
 		for name, raw := range map[string]string{
 			"authorization endpoint": c.AuthorizationEndpoint,

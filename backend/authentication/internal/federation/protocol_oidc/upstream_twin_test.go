@@ -120,6 +120,71 @@ func TestUpstreamTwin_ClientAuthentication(t *testing.T) {
 	})
 }
 
+// 受け付ける方式を一つに絞った OP へ、接続の方式で認証する。方式が合わなければ invalid_client で交換が失敗する。
+//
+//spec:covers OIDC-CORE-CLIENT-SECRET-BASIC, OIDC-CORE-CLIENT-SECRET-POST: 接続の方式に従うトークン要求の認証
+func TestUpstreamTwin_TokenEndpointAuthMethod(t *testing.T) {
+	ctx := context.Background()
+	basic, post := federationdomain.TokenEndpointAuthClientSecretBasic, federationdomain.TokenEndpointAuthClientSecretPost
+	for _, tc := range []struct {
+		name     string
+		accepted string
+		method   federationdomain.TokenEndpointAuthMethod
+		wantOK   bool
+	}{
+		{"Basic だけの OP に Basic", testing_oidctwin.ClientSecretBasic, basic, true},
+		{"Basic だけの OP に省略（Basic）", testing_oidctwin.ClientSecretBasic, "", true},
+		{"Basic だけの OP に Post", testing_oidctwin.ClientSecretBasic, post, false},
+		{"Post だけの OP に Post", testing_oidctwin.ClientSecretPost, post, true},
+		{"Post だけの OP に Basic", testing_oidctwin.ClientSecretPost, basic, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tw := testing_oidctwin.NewTwin(t, testing_oidctwin.RecordedIssuer, "client", "s3:cr t+%&é")
+			tw.AuthMethods = []string{tc.accepted}
+			client := Client{HTTPClient: tw.Client(t)}
+			connection := twinConnection("client", "s3:cr t+%&é")
+			connection.TokenEndpointAuthMethod = tc.method
+			connection.ClaimMapping = federationdomain.ClaimMapping{Subject: "sub", Username: "sub"}
+			code := signIn(t, client.HTTPClient, connection, twinAttempt())
+			_, err := client.ExchangeAndValidate(ctx, connection, twinAttempt(), code, twinRedirectURI, testNow())
+			if (err == nil) != tc.wantOK {
+				t.Errorf("ExchangeAndValidate() error = %v, want success %v", err, tc.wantOK)
+			}
+		})
+	}
+}
+
+// Discovery の token_endpoint_auth_methods_supported から候補の方式を決める。省略は Discovery §3 のデフォルトの Basic である。
+//
+//spec:covers REQ-AUTHENTICATION-041: 候補の認証方式
+func TestUpstreamTwin_DiscoverTokenEndpointAuthMethod(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name      string
+		supported []string
+		want      federationdomain.TokenEndpointAuthMethod
+	}{
+		{"省略", nil, federationdomain.TokenEndpointAuthClientSecretBasic},
+		{"両方", []string{testing_oidctwin.ClientSecretPost, testing_oidctwin.ClientSecretBasic}, federationdomain.TokenEndpointAuthClientSecretBasic},
+		{"Basic だけ", []string{testing_oidctwin.ClientSecretBasic}, federationdomain.TokenEndpointAuthClientSecretBasic},
+		{"Post だけ", []string{"private_key_jwt", testing_oidctwin.ClientSecretPost}, federationdomain.TokenEndpointAuthClientSecretPost},
+		{"どちらもない", []string{"private_key_jwt"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tw := testing_oidctwin.NewTwin(t, testing_oidctwin.RecordedIssuer, "client", "secret")
+			tw.AuthMethods = tc.supported
+			client := Client{HTTPClient: tw.Client(t)}
+			preview, err := client.Discover(ctx, testing_oidctwin.RecordedIssuer)
+			if err != nil {
+				t.Fatalf("Discover() error = %v", err)
+			}
+			if preview.TokenEndpointAuthMethod != tc.want {
+				t.Errorf("TokenEndpointAuthMethod = %q, want %q", preview.TokenEndpointAuthMethod, tc.want)
+			}
+		})
+	}
+}
+
 // 経路ごとの 5xx と不正な本文で、Discovery と交換がどちらも失敗を返し、部分的な結果を返さない。
 //
 //spec:covers REQ-AUTHENTICATION-001, REQ-AUTHENTICATION-041: Discovery、JWK Set、トークンの取得の失敗を候補の取得とコールバックの失敗にする

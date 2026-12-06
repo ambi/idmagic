@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -191,6 +192,87 @@ func TestCreateAdminInitialStatusIsDisabled(t *testing.T) {
 	if created.Status != federationdomain.ConnectionDisabled {
 		t.Fatalf("status=%q, want disabled", created.Status)
 	}
+}
+
+// 方式は省略で client_secret_basic になり、未知の値は保存せずに拒否し、方式だけの更新は Active を保つ。
+//
+//spec:covers REQ-AUTHENTICATION-025: トークンエンドポイントの認証方式の保存、デフォルト、状態を変えない更新
+func TestAdminConnectionTokenEndpointAuthMethod(t *testing.T) {
+	e, repos := newAdminServer(t, nil)
+	oidcBody := func(method string) map[string]any {
+		body := map[string]any{
+			"display_name": "Auth0", "protocol": "oidc", "issuer": "https://tenant.example.com/",
+			"client_id": "client-1", "secret_reference": "secret-1",
+			"authorization_endpoint": "https://tenant.example.com/authorize",
+			"token_endpoint":         "https://tenant.example.com/oauth/token", "jwks_uri": "https://tenant.example.com/jwks",
+			"claim_mapping":  map[string]string{"subject": "sub", "username": "email"},
+			"linking_policy": "none",
+		}
+		if method != "" {
+			body["token_endpoint_auth_method"] = method
+		}
+		return body
+	}
+	send := func(t *testing.T, method, path string, body map[string]any, wantStatus int) map[string]any {
+		t.Helper()
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, adminRequest(t, method, path, body))
+		if response.Code != wantStatus {
+			t.Fatalf("%s %s status=%d body=%s, want %d", method, path, response.Code, response.Body.String(), wantStatus)
+		}
+		var got map[string]any
+		_ = json.Unmarshal(response.Body.Bytes(), &got)
+		return got
+	}
+	stored := func(t *testing.T, id string) *federationdomain.IdentityProviderConnection {
+		t.Helper()
+		connection, err := repos.Connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, id)
+		if err != nil || connection == nil {
+			t.Fatalf("Find(%s) = (%+v, %v)", id, connection, err)
+		}
+		return connection
+	}
+
+	t.Run("省略は client_secret_basic", func(t *testing.T) {
+		got := send(t, http.MethodPost, "/api/admin/v1/identity-providers", oidcBody(""), http.StatusCreated)
+		if got["token_endpoint_auth_method"] != "client_secret_basic" {
+			t.Errorf("token_endpoint_auth_method = %v, want client_secret_basic", got["token_endpoint_auth_method"])
+		}
+	})
+	t.Run("client_secret_post を保存し、方式だけの更新は Active を保つ", func(t *testing.T) {
+		got := send(t, http.MethodPost, "/api/admin/v1/identity-providers", oidcBody("client_secret_post"), http.StatusCreated)
+		id, _ := got["id"].(string)
+		if got["token_endpoint_auth_method"] != "client_secret_post" || stored(t, id).TokenEndpointAuthMethod != federationdomain.TokenEndpointAuthClientSecretPost {
+			t.Fatalf("created = %v, want client_secret_post saved", got["token_endpoint_auth_method"])
+		}
+		send(t, http.MethodPost, "/api/admin/v1/identity-providers/"+id+"/activate", nil, http.StatusNoContent)
+		got = send(t, http.MethodPut, "/api/admin/v1/identity-providers/"+id, oidcBody("client_secret_basic"), http.StatusOK)
+		if got["status"] != "active" || got["token_endpoint_auth_method"] != "client_secret_basic" {
+			t.Errorf("updated status=%v method=%v, want active and client_secret_basic", got["status"], got["token_endpoint_auth_method"])
+		}
+	})
+	t.Run("未知の方式は保存しない", func(t *testing.T) {
+		before, err := repos.Connections.List(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := send(t, http.MethodPost, "/api/admin/v1/identity-providers", oidcBody("private_key_jwt"), http.StatusBadRequest)
+		if !strings.HasSuffix(fmt.Sprint(got["type"]), "invalid_request") {
+			t.Errorf("type = %v, want invalid_request", got["type"])
+		}
+		after, err := repos.Connections.List(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID)
+		if err != nil || len(after) != len(before) {
+			t.Errorf("connections = %d (err %v), want %d", len(after), err, len(before))
+		}
+	})
+	t.Run("SAML の接続は方式を持たない", func(t *testing.T) {
+		body := samlConnectionBody(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: samlCertificateDER(t)})))
+		body["token_endpoint_auth_method"] = "client_secret_post"
+		got := send(t, http.MethodPost, "/api/admin/v1/identity-providers", body, http.StatusCreated)
+		if method, present := got["token_endpoint_auth_method"]; present {
+			t.Errorf("token_endpoint_auth_method = %v, want absent for SAML", method)
+		}
+	})
 }
 
 // samlCertificateDER は、保存の検査が解析する自己署名の証明書の DER である。

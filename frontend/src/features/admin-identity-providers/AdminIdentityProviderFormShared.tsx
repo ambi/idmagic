@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react'
-import type { IdentityProviderConnection, IdentityProviderConnectionInput } from '../../api'
+import type {
+  IdentityProviderConnection,
+  IdentityProviderConnectionInput,
+  IdentityProviderTokenEndpointAuthMethod,
+} from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -23,6 +27,7 @@ export type FormState = {
   secretValue: string
   authorizationEndpoint: string
   tokenEndpoint: string
+  tokenEndpointAuthMethod: IdentityProviderTokenEndpointAuthMethod
   jwksUri: string
   samlEntityId: string
   samlSsoUrl: string
@@ -45,6 +50,7 @@ export const emptyForm: FormState = {
   secretValue: '',
   authorizationEndpoint: '',
   tokenEndpoint: '',
+  tokenEndpointAuthMethod: 'client_secret_basic',
   jwksUri: '',
   samlEntityId: '',
   samlSsoUrl: '',
@@ -70,6 +76,7 @@ export function inputFrom(form: FormState): IdentityProviderConnectionInput {
     authorization_endpoint:
       form.protocol === 'oidc' ? form.authorizationEndpoint.trim() : undefined,
     token_endpoint: form.protocol === 'oidc' ? form.tokenEndpoint.trim() : undefined,
+    token_endpoint_auth_method: form.protocol === 'oidc' ? form.tokenEndpointAuthMethod : undefined,
     jwks_uri: form.protocol === 'oidc' ? form.jwksUri.trim() : undefined,
     saml_entity_id: form.protocol === 'saml' ? form.samlEntityId.trim() : undefined,
     saml_sso_url: form.protocol === 'saml' ? form.samlSsoUrl.trim() : undefined,
@@ -100,6 +107,8 @@ export function formFrom(connection: IdentityProviderConnection): FormState {
     clientId: connection.client_id ?? '',
     authorizationEndpoint: connection.authorization_endpoint ?? '',
     tokenEndpoint: connection.token_endpoint ?? '',
+    tokenEndpointAuthMethod:
+      connection.token_endpoint_auth_method ?? emptyForm.tokenEndpointAuthMethod,
     jwksUri: connection.jwks_uri ?? '',
     samlEntityId: connection.saml_entity_id ?? '',
     samlSsoUrl: connection.saml_sso_url ?? '',

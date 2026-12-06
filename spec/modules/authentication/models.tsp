@@ -104,6 +104,12 @@ enum IdentityProviderProtocol {
   Saml: "saml",
 }
 
+@doc("上流の OIDC のトークンエンドポイントでのクライアント認証の方式。デフォルトは Discovery §3 のデフォルトの `client_secret_basic` である。")
+enum IdentityProviderTokenEndpointAuthMethod {
+  client_secret_basic: "client_secret_basic",
+  client_secret_post: "client_secret_post",
+}
+
 
 @doc("接続のライフサイクルの状態。ディスカバリーとログインの振り分けに使えるのは Active の接続だけである。新たに作成した接続は Disabled で始まる。")
 enum IdentityProviderConnectionStatus {
@@ -142,6 +148,8 @@ model IdentityProviderConnection {
   client_secret_configured: boolean;
   authorization_endpoint?: string;
   token_endpoint?: string;
+  @doc("OIDC の接続だけが持つ、トークン要求でクライアントシークレットを送る方式。")
+  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod;
   jwks_uri?: string;
   saml_sso_url?: string;
   @maxLength(2048)
@@ -1322,6 +1330,8 @@ model IdentityProviderConnectionRequest {
   secret_reference?: string;
   authorization_endpoint?: url;
   token_endpoint?: url;
+  @doc("OIDC では、トークン要求でクライアントシークレットを送る方式。省略すると `client_secret_basic` にする。変更しても接続の状態は変わらない。")
+  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod;
   jwks_uri?: url;
   saml_sso_url?: url;
   saml_entity_id?: string;
@@ -1346,6 +1356,8 @@ model IdentityProviderMetadataPreview {
   authorization_endpoint: url;
   token_endpoint: url;
   jwks_uri: url;
+  @doc("`token_endpoint_auth_methods_supported` から選んだ方式。省略されていれば Discovery §3 のデフォルトの `client_secret_basic` にし、二つの方式のどちらも含まなければ返さない。")
+  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod;
 }
 
 @doc("OIDC のメタデータの取得先、発行者または署名鍵を検証できなかった。接続は保存していない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:metadata_invalid` である。")

@@ -162,6 +162,11 @@ export function AdminIdentityProviderDetailPage({
                   mono
                 />
                 <DetailRow label={t.tokenEndpoint} value={connection.token_endpoint ?? ''} mono />
+                <DetailRow
+                  label={t.tokenEndpointAuthMethod}
+                  value={connection.token_endpoint_auth_method ?? 'client_secret_basic'}
+                  mono
+                />
                 <DetailRow label={t.jwksUri} value={connection.jwks_uri ?? ''} mono />
               </>
             ) : (

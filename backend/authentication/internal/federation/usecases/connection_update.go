@@ -10,8 +10,8 @@ import (
 // connection's status or degrade it to Disabled. Only a change to the trust
 // source (issuer, protocol, or the OIDC/SAML endpoints and certificates that
 // establish it) forces a degrade; non-trust fields (display name, claim
-// mapping, linking policy, JIT provisioning, allowed email domains) never
-// change the status. A connection that is already Disabled stays Disabled.
+// mapping, linking policy, JIT provisioning, allowed email domains, and the
+// client secret and how the token request sends it) never change the status. A connection that is already Disabled stays Disabled.
 func ResolveUpdatedStatus(existing, incoming federationdomain.IdentityProviderConnection) federationdomain.ConnectionStatus {
 	if existing.Status != federationdomain.ConnectionActive {
 		return existing.Status

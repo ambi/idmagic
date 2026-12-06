@@ -228,7 +228,8 @@ secret_key_version, secret_ciphertext,
 COALESCE(authorization_endpoint,'') AS authorization_endpoint,
 COALESCE(token_endpoint,'') AS token_endpoint, COALESCE(jwks_uri,'') AS jwks_uri, COALESCE(saml_sso_url,'') AS saml_sso_url,
 COALESCE(saml_entity_id,'') AS saml_entity_id, saml_signing_certificates, claim_mapping, linking_policy,
-jit_provisioning, allowed_email_domains, metadata_refreshed_at, created_at, updated_at
+jit_provisioning, allowed_email_domains, metadata_refreshed_at, created_at, updated_at,
+COALESCE(token_endpoint_auth_method,'') AS token_endpoint_auth_method
 FROM identity_provider_connections WHERE tenant_id=$1 AND id=$2
 `
 
@@ -261,6 +262,7 @@ type FindIdentityProviderConnectionRow struct {
 	MetadataRefreshedAt     pgtype.Timestamptz
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	TokenEndpointAuthMethod string
 }
 
 func (q *Queries) FindIdentityProviderConnection(ctx context.Context, arg FindIdentityProviderConnectionParams) (*FindIdentityProviderConnectionRow, error) {
@@ -290,6 +292,7 @@ func (q *Queries) FindIdentityProviderConnection(ctx context.Context, arg FindId
 		&i.MetadataRefreshedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TokenEndpointAuthMethod,
 	)
 	return &i, err
 }
@@ -355,7 +358,8 @@ secret_key_version, secret_ciphertext,
 COALESCE(authorization_endpoint,'') AS authorization_endpoint,
 COALESCE(token_endpoint,'') AS token_endpoint, COALESCE(jwks_uri,'') AS jwks_uri, COALESCE(saml_sso_url,'') AS saml_sso_url,
 COALESCE(saml_entity_id,'') AS saml_entity_id, saml_signing_certificates, claim_mapping, linking_policy,
-jit_provisioning, allowed_email_domains, metadata_refreshed_at, created_at, updated_at
+jit_provisioning, allowed_email_domains, metadata_refreshed_at, created_at, updated_at,
+COALESCE(token_endpoint_auth_method,'') AS token_endpoint_auth_method
 FROM identity_provider_connections WHERE tenant_id=$1 ORDER BY display_name, id
 `
 
@@ -383,6 +387,7 @@ type ListIdentityProviderConnectionsRow struct {
 	MetadataRefreshedAt     pgtype.Timestamptz
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	TokenEndpointAuthMethod string
 }
 
 func (q *Queries) ListIdentityProviderConnections(ctx context.Context, tenantID string) ([]*ListIdentityProviderConnectionsRow, error) {
@@ -418,6 +423,7 @@ func (q *Queries) ListIdentityProviderConnections(ctx context.Context, tenantID 
 			&i.MetadataRefreshedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TokenEndpointAuthMethod,
 		); err != nil {
 			return nil, err
 		}
@@ -555,10 +561,10 @@ INSERT INTO identity_provider_connections (
   secret_key_version, secret_ciphertext,
   authorization_endpoint, token_endpoint, jwks_uri, saml_sso_url, saml_entity_id,
   saml_signing_certificates, claim_mapping, linking_policy, jit_provisioning,
-  allowed_email_domains, metadata_refreshed_at, created_at, updated_at
+  allowed_email_domains, metadata_refreshed_at, created_at, updated_at, token_endpoint_auth_method
 ) VALUES ($1,$2,$3,$4,$5,$6,NULLIF($7::text,''),NULLIF($8::text,''),$9,$10,NULLIF($11::text,''),
   NULLIF($12::text,''),NULLIF($13::text,''),NULLIF($14::text,''),NULLIF($15::text,''),
-  $16,$17,$18,$19,$20,$21,$22,$23)
+  $16,$17,$18,$19,$20,$21,$22,$23,NULLIF($24::text,''))
 ON CONFLICT (id) DO UPDATE SET
   display_name=EXCLUDED.display_name, protocol=EXCLUDED.protocol, status=EXCLUDED.status,
   issuer=EXCLUDED.issuer, client_id=EXCLUDED.client_id,
@@ -570,7 +576,8 @@ ON CONFLICT (id) DO UPDATE SET
   saml_signing_certificates=EXCLUDED.saml_signing_certificates,
   claim_mapping=EXCLUDED.claim_mapping, linking_policy=EXCLUDED.linking_policy,
   jit_provisioning=EXCLUDED.jit_provisioning, allowed_email_domains=EXCLUDED.allowed_email_domains,
-  metadata_refreshed_at=EXCLUDED.metadata_refreshed_at, updated_at=EXCLUDED.updated_at
+  metadata_refreshed_at=EXCLUDED.metadata_refreshed_at, updated_at=EXCLUDED.updated_at,
+  token_endpoint_auth_method=EXCLUDED.token_endpoint_auth_method
 `
 
 type SaveIdentityProviderConnectionParams struct {
@@ -597,6 +604,7 @@ type SaveIdentityProviderConnectionParams struct {
 	MetadataRefreshedAt     pgtype.Timestamptz
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	Column24                string
 }
 
 // secret_reference/secret_key_version/secret_ciphertext are always written as an
@@ -628,6 +636,7 @@ func (q *Queries) SaveIdentityProviderConnection(ctx context.Context, arg SaveId
 		arg.MetadataRefreshedAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Column24,
 	)
 	return err
 }

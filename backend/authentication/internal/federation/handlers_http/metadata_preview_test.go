@@ -69,6 +69,8 @@ func TestMetadataPreviewPreservesConcurrentConfigurationChanges(t *testing.T) {
 	want := map[string]any{
 		"issuer": "https://preview.example", "authorization_endpoint": "https://preview.example/new-auth",
 		"token_endpoint": "https://preview.example/new-token", "jwks_uri": "https://preview.example/jwks",
+		// Discovery が token_endpoint_auth_methods_supported を省くので、デフォルトを示す。
+		"token_endpoint_auth_method": "client_secret_basic",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("preview=%v, want %v", got, want)

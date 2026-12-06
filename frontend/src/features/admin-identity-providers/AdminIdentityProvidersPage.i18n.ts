@@ -26,6 +26,11 @@ export const identityProvidersDictionary = defineDictionary(
     secretNotConfigured: '未設定',
     authorizationEndpoint: '認可エンドポイント',
     tokenEndpoint: 'トークンエンドポイント',
+    tokenEndpointAuthMethod: 'トークン要求のクライアント認証',
+    tokenEndpointAuthMethodHelp:
+      '上流の IdP が受け付ける方式を選びます。多くの IdP は client_secret_basic を受け付けます。',
+    authMethodBasic: 'client_secret_basic (Authorization ヘッダー)',
+    authMethodPost: 'client_secret_post (要求の本文)',
     jwksUri: 'JWKS URI',
     samlEntityId: 'SAML Entity ID',
     samlSsoUrl: 'SAML SSO URL',
@@ -102,6 +107,11 @@ export const identityProvidersDictionary = defineDictionary(
     secretNotConfigured: 'Not configured',
     authorizationEndpoint: 'Authorization endpoint',
     tokenEndpoint: 'Token endpoint',
+    tokenEndpointAuthMethod: 'Token endpoint client authentication',
+    tokenEndpointAuthMethodHelp:
+      'Choose the method the upstream IdP accepts. Most IdPs accept client_secret_basic.',
+    authMethodBasic: 'client_secret_basic (Authorization header)',
+    authMethodPost: 'client_secret_post (request body)',
     jwksUri: 'JWKS URI',
     samlEntityId: 'SAML Entity ID',
     samlSsoUrl: 'SAML SSO URL',

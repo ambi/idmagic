@@ -197,6 +197,9 @@ function ConnectionFormShell({
                   authorizationEndpoint: metadata.authorization_endpoint,
                   tokenEndpoint: metadata.token_endpoint,
                   jwksUri: metadata.jwks_uri,
+                  // 候補に方式がなければ、管理者の選んだ方式を保つ。
+                  tokenEndpointAuthMethod:
+                    metadata.token_endpoint_auth_method ?? current.tokenEndpointAuthMethod,
                 }))
               }
             />

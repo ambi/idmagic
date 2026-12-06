@@ -51,6 +51,8 @@ func TestUpstreamReplay_OIDCRecordings(t *testing.T) {
 			AuthorizationEndpoint: "https://server.example.com/connect/authorize",
 			TokenEndpoint:         "https://server.example.com/connect/token",
 			JWKSURI:               "https://server.example.com/jwks.json",
+			// 文書の token_endpoint_auth_methods_supported は client_secret_basic と private_key_jwt である。
+			TokenEndpointAuthMethod: federationdomain.TokenEndpointAuthClientSecretBasic,
 		}
 		if *preview != want {
 			t.Errorf("Discover() = %+v, want %+v", *preview, want)

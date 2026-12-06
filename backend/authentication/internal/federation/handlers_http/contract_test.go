@@ -94,7 +94,7 @@ func TestIdentityProviderAdminHTTPContracts(t *testing.T) {
 		t.Fatalf("preview=%v", preview)
 	}
 	refreshed := federationContractJSON(t, send(http.MethodPost, "/api/admin/v1/identity-providers/metadata-preview", map[string]string{"issuer": "https://contract.example"}), http.StatusOK)
-	if len(refreshed) != 4 || refreshed["issuer"] != "https://contract.example" || refreshed["authorization_endpoint"] != "https://contract.example/new-auth" || refreshed["token_endpoint"] != "https://contract.example/new-token" || refreshed["jwks_uri"] != "https://contract.example/jwks" {
+	if len(refreshed) != 5 || refreshed["token_endpoint_auth_method"] != "client_secret_basic" || refreshed["issuer"] != "https://contract.example" || refreshed["authorization_endpoint"] != "https://contract.example/new-auth" || refreshed["token_endpoint"] != "https://contract.example/new-token" || refreshed["jwks_uri"] != "https://contract.example/jwks" {
 		t.Fatalf("refreshed=%v", refreshed)
 	}
 	stored, err := repos.Connections.Find(testing_tenant.Default(t.Context()), tenancydomain.DefaultTenantID, id)

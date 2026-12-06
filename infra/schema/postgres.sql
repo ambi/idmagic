@@ -499,6 +499,8 @@ CREATE TABLE identity_provider_connections (
     secret_ciphertext BYTEA,
     authorization_endpoint TEXT,
     token_endpoint TEXT,
+    token_endpoint_auth_method TEXT
+        CHECK (token_endpoint_auth_method IN ('client_secret_basic', 'client_secret_post')),
     jwks_uri TEXT,
     saml_sso_url TEXT,
     saml_entity_id TEXT,

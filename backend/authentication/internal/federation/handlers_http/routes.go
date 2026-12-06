@@ -59,21 +59,22 @@ type providerSummary struct {
 }
 
 type connectionInput struct {
-	DisplayName             string                         `json:"display_name"`
-	Protocol                federationdomain.Protocol      `json:"protocol"`
-	Issuer                  string                         `json:"issuer"`
-	ClientID                string                         `json:"client_id"`
-	SecretReference         string                         `json:"secret_reference"`
-	AuthorizationEndpoint   string                         `json:"authorization_endpoint"`
-	TokenEndpoint           string                         `json:"token_endpoint"`
-	JWKSURI                 string                         `json:"jwks_uri"`
-	SAMLSSOURL              string                         `json:"saml_sso_url"`
-	SAMLEntityID            string                         `json:"saml_entity_id"`
-	SAMLSigningCertificates []string                       `json:"saml_signing_certificates"`
-	ClaimMapping            federationdomain.ClaimMapping  `json:"claim_mapping"`
-	LinkingPolicy           federationdomain.LinkingPolicy `json:"linking_policy"`
-	JITProvisioning         bool                           `json:"jit_provisioning"`
-	AllowedEmailDomains     []string                       `json:"allowed_email_domains"`
+	DisplayName             string                                   `json:"display_name"`
+	Protocol                federationdomain.Protocol                `json:"protocol"`
+	Issuer                  string                                   `json:"issuer"`
+	ClientID                string                                   `json:"client_id"`
+	SecretReference         string                                   `json:"secret_reference"`
+	AuthorizationEndpoint   string                                   `json:"authorization_endpoint"`
+	TokenEndpoint           string                                   `json:"token_endpoint"`
+	TokenEndpointAuthMethod federationdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
+	JWKSURI                 string                                   `json:"jwks_uri"`
+	SAMLSSOURL              string                                   `json:"saml_sso_url"`
+	SAMLEntityID            string                                   `json:"saml_entity_id"`
+	SAMLSigningCertificates []string                                 `json:"saml_signing_certificates"`
+	ClaimMapping            federationdomain.ClaimMapping            `json:"claim_mapping"`
+	LinkingPolicy           federationdomain.LinkingPolicy           `json:"linking_policy"`
+	JITProvisioning         bool                                     `json:"jit_provisioning"`
+	AllowedEmailDomains     []string                                 `json:"allowed_email_domains"`
 }
 
 // apply は入力を接続へ写し、SAML の署名の証明書を保存する正規の PEM に揃える。
@@ -95,6 +96,8 @@ func (input connectionInput) apply(connection *federationdomain.IdentityProvider
 	connection.JITProvisioning = input.JITProvisioning
 	connection.AllowedEmailDomains = input.AllowedEmailDomains
 	if connection.Protocol != federationdomain.ProtocolSAML {
+		// 省略は Discovery §3 のデフォルトの client_secret_basic として保存する (REQ-AUTHENTICATION-025)。
+		connection.TokenEndpointAuthMethod = input.TokenEndpointAuthMethod.Effective()
 		return nil
 	}
 	certificates, err := federationdomain.NormalizeSAMLSigningCertificates(input.SAMLSigningCertificates)

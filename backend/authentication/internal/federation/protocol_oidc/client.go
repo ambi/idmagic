@@ -36,6 +36,22 @@ type discoveryDocument struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JWKSURI               string `json:"jwks_uri"`
+	// TokenEndpointAuthMethodsSupported は省略と空の配列を区別するため、nil で省略を表す。
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+}
+
+// preferredTokenEndpointAuthMethod は、OP が示す方式から接続の方式の候補を選ぶ。
+// 省略は Discovery §3 のデフォルトの client_secret_basic であり、両方を受け付ける OP にもデフォルトを選ぶ。
+// どちらの方式も示さなければ候補を返さない (REQ-AUTHENTICATION-041)。
+func preferredTokenEndpointAuthMethod(supported []string) federationdomain.TokenEndpointAuthMethod {
+	switch {
+	case supported == nil || slices.Contains(supported, string(federationdomain.TokenEndpointAuthClientSecretBasic)):
+		return federationdomain.TokenEndpointAuthClientSecretBasic
+	case slices.Contains(supported, string(federationdomain.TokenEndpointAuthClientSecretPost)):
+		return federationdomain.TokenEndpointAuthClientSecretPost
+	default:
+		return ""
+	}
 }
 
 // Discover は設定の入力候補を返す。取得処理に保存済みの接続を渡さない。
@@ -63,6 +79,7 @@ func (c Client) Discover(ctx context.Context, issuer string) (*federationdomain.
 	return &federationdomain.MetadataPreview{
 		Issuer: issuer, AuthorizationEndpoint: document.AuthorizationEndpoint,
 		TokenEndpoint: document.TokenEndpoint, JWKSURI: document.JWKSURI,
+		TokenEndpointAuthMethod: preferredTokenEndpointAuthMethod(document.TokenEndpointAuthMethodsSupported),
 	}, nil
 }
 
@@ -168,16 +185,22 @@ func (c Client) ExchangeAndValidate(
 		"redirect_uri":  {redirectURI},
 		"code_verifier": {attempt.PKCEVerifier},
 	}
-	if secret == "" {
+	basic := secret != "" && connection.TokenEndpointAuthMethod.Effective() == federationdomain.TokenEndpointAuthClientSecretBasic
+	switch {
+	case secret == "":
 		// 公開クライアントは認証せず、client_id を本文で示す（RFC 6749 §4.1.3）。
 		values.Set("client_id", connection.ClientID)
+	case !basic:
+		// client_secret_post は資格情報を本文に入れ、Authorization ヘッダーを送らない (OIDC-CORE-CLIENT-SECRET-POST)。
+		values.Set("client_id", connection.ClientID)
+		values.Set("client_secret", secret)
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, connection.TokenEndpoint, strings.NewReader(values.Encode()))
 	if err != nil {
 		return empty, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if secret != "" {
+	if basic {
 		// client_secret_basic は Discovery §3 のデフォルトで、認可サーバーが必ず受け付ける方式である（RFC 6749 §2.3.1）。
 		// 資格情報は付録 B の form-urlencoded で符号化してから Basic にする (OIDC-CORE-CLIENT-SECRET-BASIC)。
 		request.SetBasicAuth(url.QueryEscape(connection.ClientID), url.QueryEscape(secret))

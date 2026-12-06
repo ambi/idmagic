@@ -30,6 +30,7 @@ const candidates = {
   authorization_endpoint: 'https://preview.example/new-auth',
   token_endpoint: 'https://preview.example/new-token',
   jwks_uri: 'https://preview.example/new-jwks',
+  token_endpoint_auth_method: 'client_secret_post',
 }
 const response = (body: unknown) => ({ ok: true, status: 200, json: async () => body })
 afterEach(restoreGlobals)
@@ -104,6 +105,9 @@ it('取得した候補は適用と保存を明示するまで接続を書き換�
   )
   expect(screen.getByLabelText(t.tokenEndpoint)).toHaveValue(candidates.token_endpoint)
   expect(screen.getByLabelText(t.jwksUri)).toHaveValue(candidates.jwks_uri)
+  expect(screen.getByLabelText(t.tokenEndpointAuthMethod, { exact: false })).toHaveValue(
+    'client_secret_post',
+  )
   expect(fetchMock).toHaveBeenCalledTimes(1)
   fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
@@ -111,6 +115,36 @@ it('取得した候補は適用と保存を明示するまで接続を書き換�
   expect(url).toContain(`/identity-providers/${connection.id}`)
   expect(init?.method).toBe('PUT')
   expect(JSON.parse(String(init?.body))).toMatchObject(candidates)
+})
+
+//spec:covers REQ-AUTHENTICATION-025, REQ-AUTHENTICATION-041: 保存済みの方式を表示し、方式のない候補の適用は選んだ方式を保つ。
+it('方式を選んで保存し、方式のない候補はその選択を変えない', async () => {
+  const fetchMock = mock((url: string, init?: RequestInit) => {
+    if (url.endsWith('/metadata-preview')) {
+      const { token_endpoint_auth_method: _, ...withoutMethod } = candidates
+      return Promise.resolve(response(withoutMethod))
+    }
+    if (init?.method === 'PUT') return new Promise<Response>(() => {})
+    throw new Error(`unexpected request ${url}`)
+  })
+  stubGlobal('fetch', fetchMock)
+  await renderWithRouter(
+    <AdminIdentityProviderEditPage
+      csrfToken="csrf"
+      connection={{ ...connection, token_endpoint_auth_method: 'client_secret_basic' }}
+    />,
+  )
+  const method = screen.getByLabelText(t.tokenEndpointAuthMethod, { exact: false })
+  expect(method).toHaveValue('client_secret_basic')
+  fireEvent.change(method, { target: { value: 'client_secret_post' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Fetch metadata' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply candidates' }))
+  expect(method).toHaveValue('client_secret_post')
+  fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({
+    token_endpoint_auth_method: 'client_secret_post',
+  })
 })
 
 //spec:covers REQ-AUTHENTICATION-041: 取得中に issuer が変わったとき、古い応答をフォームへ適用できない。

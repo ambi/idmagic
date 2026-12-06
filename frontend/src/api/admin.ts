@@ -1210,6 +1210,8 @@ export async function updateAdminSettings(
   )
 }
 
+export type IdentityProviderTokenEndpointAuthMethod = 'client_secret_basic' | 'client_secret_post'
+
 export type IdentityProviderConnection = {
   id: string
   tenant_id: string
@@ -1221,6 +1223,7 @@ export type IdentityProviderConnection = {
   client_secret_configured: boolean
   authorization_endpoint?: string
   token_endpoint?: string
+  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod
   jwks_uri?: string
   saml_sso_url?: string
   saml_entity_id?: string
@@ -1301,6 +1304,8 @@ export type IdentityProviderMetadataPreview = {
   authorization_endpoint: string
   token_endpoint: string
   jwks_uri: string
+  /** Discovery から選べなかったときは省かれる。 */
+  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod
 }
 
 export async function previewIdentityProviderMetadata(

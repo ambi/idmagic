@@ -48,7 +48,7 @@ type Twin struct {
 	faults       map[string][]Fault
 
 	// AuthMethods はトークンエンドポイントが受け付けるクライアント認証の方式であり、Discovery でも示す。
-	// デフォルトは client_secret_basic と client_secret_post である。
+	// デフォルトは client_secret_basic と client_secret_post である。nil なら Discovery から項目を省く。
 	AuthMethods []string
 	// SignedInSubject と SignedInClaims は、認可エンドポイントでログインした利用者の sub と追加のクレームである。
 	SignedInSubject string
@@ -179,16 +179,19 @@ func (tw *Twin) discovery(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	document := map[string]any{
 		"issuer":                                tw.issuer,
 		"authorization_endpoint":                tw.issuer + "/authorize",
 		"token_endpoint":                        tw.issuer + "/token",
 		"jwks_uri":                              tw.issuer + "/jwks.json",
-		"token_endpoint_auth_methods_supported": tw.AuthMethods,
 		"response_types_supported":              []string{"code"},
 		"subject_types_supported":               []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"RS256"},
-	}, false)
+	}
+	if tw.AuthMethods != nil {
+		document["token_endpoint_auth_methods_supported"] = tw.AuthMethods
+	}
+	writeJSON(w, http.StatusOK, document, false)
 }
 
 // authorize は利用者が同意したものとして認可コードを発行し、Core §3.1.2.5 の形で redirect_uri へ戻す。

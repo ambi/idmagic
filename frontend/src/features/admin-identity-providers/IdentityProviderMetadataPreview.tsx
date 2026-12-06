@@ -61,13 +61,16 @@ export function IdentityProviderMetadataPreview({
                 [t.authorizationEndpoint, candidate.authorization_endpoint],
                 [t.tokenEndpoint, candidate.token_endpoint],
                 [t.jwksUri, candidate.jwks_uri],
+                [t.tokenEndpointAuthMethod, candidate.token_endpoint_auth_method],
               ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="font-medium">{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
+            ).map(([label, value]) =>
+              value === undefined ? null : (
+                <div key={label}>
+                  <dt className="font-medium">{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ),
+            )}
           </dl>
           <div>
             <Button

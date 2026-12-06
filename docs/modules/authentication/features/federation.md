@@ -102,6 +102,8 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 - 管理者が接続を一覧したとき、Authentication は、200 と、クライアントシークレットの代わりに設定の有無を示す接続の一覧を返す。
 - 管理者が信頼の根拠を変えずに接続を更新したとき、Authentication は、200 と接続を返し、状態を変えない。
 - 管理者が `Active` の接続の信頼の根拠を更新したとき、Authentication は、200 と接続を返し、接続を `Disabled` にする。
+- 管理者が `token_endpoint_auth_method` を省略して OIDC の接続を作成か更新したとき、Authentication は、`client_secret_basic` として保存して返す。
+- 管理者が `Active` の接続のトークンエンドポイントの認証方式だけを更新したとき、Authentication は、信頼の根拠の更新として扱わず、状態を変えない。
 - 管理者が SAML の署名の証明書を、PEM か、メタデータの `X509Certificate` と同じ見出しのない DER の base64 で送って接続を作成か更新したとき、Authentication は、同じ DER を正規の PEM で包んだ値を保存して返す。
 - 管理者が接続を有効化か無効化したとき、Authentication は、204 を返し、状態遷移表のとおりに状態を変える。
 - 設定が検証を通らない接続か `Active` の接続の有効化を受けた場合、Authentication は、400 と `invalid_state` で拒否する。
@@ -117,7 +119,10 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 
 #### REQ-AUTHENTICATION-041 Discovery は保存を伴わない設定の入力支援とする
 
-- 管理者がブラウザーのログインセッションか管理ポータルのアクセストークンで HTTPS の issuer から OIDC のメタデータの候補を要求したとき、Authentication は、Discovery の文書と JWKS の検証を通った issuer、認可エンドポイント、トークンエンドポイント、JWKS URI を 200 で返し、接続を作成も更新もしない。
+- 管理者がブラウザーのログインセッションか管理ポータルのアクセストークンで HTTPS の issuer から OIDC のメタデータの候補を要求したとき、Authentication は、Discovery の文書と JWKS の検証を通った issuer、認可エンドポイント、トークンエンドポイント、JWKS URI、トークンエンドポイントの認証方式を 200 で返し、接続を作成も更新もしない。
+- Discovery の `token_endpoint_auth_methods_supported` が省略されているか `client_secret_basic` を含む場合、Authentication は、候補の認証方式を `client_secret_basic` にする。
+- Discovery の `token_endpoint_auth_methods_supported` が `client_secret_basic` を含まず `client_secret_post` を含む場合、Authentication は、候補の認証方式を `client_secret_post` にする。
+- Discovery の `token_endpoint_auth_methods_supported` がどちらの方式も含まない場合、Authentication は、候補の認証方式を返さない。
 - JSON として読めない本文か空の issuer を受けた場合、Authentication は、400 と `invalid_request` で拒否する。
 - issuer の完全一致、取得先の検査、Discovery の取得、JWKS の取得、鍵の検証のいずれかが失敗した場合、Authentication は、400 と `metadata_invalid` で拒否し、保存済みの接続を変えない。
 - API アクセストークンから候補の取得を要求された場合、Authentication は、スコープにかかわらず 403 と `insufficient_scope` で拒否する。
@@ -153,7 +158,7 @@ IdManagement は JIT のために資格情報を持たないユーザーを作�
 
 | プロトコル | 検証 |
 | --- | --- |
-| OIDC | 保存済みの HTTPS の discovery のエンドポイント、PKCE 付きの Authorization Code、`client_secret_basic` によるトークン要求の認証、`state`、`nonce`、issuer と audience と時刻の検査、制限した JWK のアルゴリズム |
+| OIDC | 保存済みの HTTPS の discovery のエンドポイント、PKCE 付きの Authorization Code、接続ごとに選ぶ `client_secret_basic`（デフォルト）か `client_secret_post` によるトークン要求の認証、`state`、`nonce`、issuer と audience と時刻の検査、制限した JWK のアルゴリズム |
 | SAML | 相関の取れた AuthnRequest、XML の署名、issuer、destination、audience、subject confirmation、時刻、再送。要求していない IdP 起点のレスポンスと暗号化した Assertion は範囲の外とする |
 
 上流の ID Token の検証は HTTP から切り離してあり、鍵の集合と時刻を引数で受け取る。
