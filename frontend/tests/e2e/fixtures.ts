@@ -362,7 +362,39 @@ export async function openWebView(options: {
   })
   if (usesChrome) rememberOwnChromeProfiles()
   const bounded = withCallDeadlines(view, CALL_BUDGETS, () => diagnosticContext(pageLog))
-  return usesChrome ? chromeProcessLease.hold(bounded) : bounded
+  const opened = usesChrome ? chromeProcessLease.hold(bounded) : bounded
+  pageLogs.set(opened, pageLog)
+  return opened
+}
+
+// pageLogs は openWebView が返した WebView から、そのページの console の輪バッファーを引く。
+// 待ちが期限で落ちたときに、その時点の画面と並べて出すために使う。
+const pageLogs = new WeakMap<object, readonly string[]>()
+
+// 待ちの失敗に添える本文の長さ。画面の種類とエラー表示を読み取れれば足りる。
+const PAGE_TEXT_EXCERPT_LIMIT = 600
+
+// describePageState は、待ちが期限で落ちた時点の画面を説明する。待っていた文言がなかった
+// だけでは、条件の誤り、エラー画面、ログイン画面への遷移を見分けられないため、URL、ページの
+// 種類、本文の抜粋、ページの console を並べる。画面の読み取り自体の失敗は説明に含めて返す。
+async function describePageState(view: Bun.WebView): Promise<string> {
+  const lines: string[] = []
+  try {
+    const state = (await view.evaluate(`({
+      url: location.href,
+      page: document.querySelector('meta[name="idmagic:page"]')?.getAttribute('content') ?? null,
+      text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').trim(),
+    })`)) as { url: string; page: string | null; text: string }
+    lines.push(
+      `url: ${state.url}`,
+      `page: ${state.page ?? 'none'}`,
+      `text: ${state.text.slice(0, PAGE_TEXT_EXCERPT_LIMIT)}`,
+    )
+  } catch (error) {
+    lines.push(`page state unavailable: ${String(error)}`)
+  }
+  lines.push(diagnosticContext(pageLogs.get(view) ?? []))
+  return lines.join('\n  ')
 }
 
 export async function startE2EEnvironment(): Promise<void> {
@@ -779,6 +811,30 @@ export async function clickLinkByText(view: Bun.WebView, text: string): Promise<
   }
 }
 
+// clickLinkByHrefSuffix は、href がその接尾辞で終わるリンクが描かれるまで待ってから押す。
+// ページの種類が切り替わった直後は、一覧の取得や表示言語の切り替えでリンクがまだ無いことがある。
+export async function clickLinkByHrefSuffix(
+  view: Bun.WebView,
+  suffix: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const clicked = await view.evaluate(`(() => {
+      const target = [...document.links]
+        .find((link) => link.getAttribute('href')?.endsWith(${JSON.stringify(suffix)}))
+      if (!target) return false
+      target.click()
+      return true
+    })()`)
+    if (clicked === true) return
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(
+    `timeout waiting for a link ending with: ${suffix}\n  ${await describePageState(view)}`,
+  )
+}
+
 export async function hasText(view: Bun.WebView, text: string): Promise<boolean> {
   return view.evaluate(
     `document.body.textContent?.includes(${JSON.stringify(text)}) ?? false`,
@@ -797,7 +853,7 @@ export async function waitForText(
     }
     await Bun.sleep(POLL_INTERVAL_MS)
   }
-  throw new Error(`timeout waiting for text: ${text}`)
+  throw new Error(`timeout waiting for text: ${text}\n  ${await describePageState(view)}`)
 }
 
 export async function waitForInputValue(

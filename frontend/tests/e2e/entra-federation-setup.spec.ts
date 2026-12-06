@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
   clickEnabledButtonByText,
+  clickLinkByHrefSuffix,
   clickLinkByText,
   navigateAndLogin,
   openWebView,
@@ -23,9 +24,7 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
   try {
     await navigateAndLogin(view, '/admin/applications/new', 'admin-application-create')
     await clickButtonByText(view, '日本語')
-    await view.evaluate(
-      `Array.from(document.links).find(link => link.getAttribute('href')?.endsWith('/admin/applications/entra-id/new')).click()`,
-    )
+    await clickLinkByHrefSuffix(view, '/admin/applications/entra-id/new')
     await waitForPage(view, 'admin-entra-id-register')
     originalAttributes = (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')

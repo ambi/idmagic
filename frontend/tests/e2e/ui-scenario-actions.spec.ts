@@ -443,6 +443,9 @@ test('account session list can revoke a different browser session', async () => 
   }
 }, 60_000)
 
+// 監査一覧が UserAuthenticated の行に出す英語の表示名。
+const USER_AUTHENTICATED_LABEL = 'User authentication succeeded'
+
 test('admin audit log can be filtered and export can be triggered', async () => {
   const view = await openWebView({ width: 1280, height: 2000 })
   try {
@@ -470,13 +473,15 @@ test('admin audit log can be filtered and export can be triggered', async () => 
       '00000000-0000-4000-8000-000000000001',
     )
     await clickButtonByText(view, 'Filter')
-    await waitForText(view, 'UserAuthenticated')
 
     // wi-147: 検索実行後は URL が同期し、共有 URL / reload で同じ検索結果を復元できる。
     const searchURL = await waitForLocationHref(
       view,
       /category=authentication.*sub=00000000-0000-4000-8000-000000000001/,
     )
+    // ログインは UserAuthenticated と SignInRiskDetected を同じ時刻で記録し、同時刻の順は
+    // ID で決まる。先頭の行が選ばれて出る payload ではなく、一覧の行の表示名で確かめる。
+    await waitForText(view, USER_AUTHENTICATED_LABEL)
 
     await clickButtonByText(view, 'Export')
     await waitForText(view, 'Queued')
@@ -489,7 +494,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
 
     await view.navigate(searchURL)
     await waitForPage(view, 'admin-audit-events', 30_000)
-    await waitForText(view, 'UserAuthenticated')
+    await waitForText(view, USER_AUTHENTICATED_LABEL)
   } finally {
     view.close()
   }
