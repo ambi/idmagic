@@ -13,6 +13,7 @@
 | [運用手順](../runbooks/) | 人が手で実行する運用作業と障害対応の手順。作業一つにつき一つ置く |
 | [Kerberos の導入](../runbooks/kerberos-setup.md) | AD の信頼、ブラウザー設定、導入確認と鍵の更新 |
 | [Entra のドメインフェデレーションの導入](../runbooks/entra-domain-federation.md) | Graph PowerShell による適用、読み戻した登録値の照合、端末と SSO の確認 |
+| [MCP ゲートウェイの導入と運用](../runbooks/mcp-gateway.md) | セルフホスト型の構成の選択、配置、上流へ直接届かないことの確認、監査の突き合わせと障害対応 |
 
 ## 関連する一次情報
 

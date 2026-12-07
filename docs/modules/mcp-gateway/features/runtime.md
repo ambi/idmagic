@@ -12,6 +12,7 @@
 
 ゲートウェイは単体のバイナリで、状態を持たない。
 対象は [MCP の 2026-07-28 版](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
+配置、IdMagic 側の準備、障害時の運用の手順は [MCP ゲートウェイの導入と運用](../../../runbooks/mcp-gateway.md)が扱う。
 
 ## モデル
 

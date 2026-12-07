@@ -763,6 +763,16 @@ version=${VERSION:-0.0.0-dev}
 go build -ldflags "-X github.com/ambi/idmagic/backend/shared/version.Version=$version -X github.com/ambi/idmagic/backend/shared/version.GitCommit=$git_commit -X github.com/ambi/idmagic/backend/shared/version.BuildDate=$build_date" ./...
 '''
 
+[tasks.build-mcp-gateway]
+description = "Build a statically linked idmagic-mcp-gateway binary; set GOOS and GOARCH to cross-compile"
+# 運用者が MCP サーバーの近くか専用ホストへ置く成果物を作る。手順は docs/runbooks/mcp-gateway.md にある。
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -eq 1 || { echo "usage: mise run build-mcp-gateway -- <output-file>" >&2; exit 2; }
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$1" ./backend/cmd/idmagic-mcp-gateway
+'''
+
 [tasks.clean-go-test-cache]
 description = "Clear the Go test result cache"
 # Go のテストのタスクは入力が変わらないパッケージの結果を再生する。実際に実行し直したいとき、
