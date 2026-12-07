@@ -12,7 +12,7 @@ import (
 )
 
 func TestPrepareFindsTheDefaultBootstrapManifest(t *testing.T) {
-	manifest, err := seeding.Prepare(seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun}, "", nil)
+	_, manifest, err := seeding.Prepare(t.Context(), seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun}, "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,21 +22,22 @@ func TestPrepareFindsTheDefaultBootstrapManifest(t *testing.T) {
 }
 
 func TestPrepareReturnsTheMissingExplicitManifestError(t *testing.T) {
-	_, err := seeding.Prepare(seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun, ManifestPath: filepath.Join(t.TempDir(), "missing.yaml")}, "", nil)
+	_, _, err := seeding.Prepare(t.Context(), seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun, ManifestPath: filepath.Join(t.TempDir(), "missing.yaml")}, "", nil, nil)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("Prepare = %v; want missing manifest", err)
 	}
 }
 
 func TestPrepareReturnsTheMissingDefaultManifestError(t *testing.T) {
-	_, err := seeding.Prepare(seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: "missing", Mode: seedingdomain.ModeDryRun}, "", nil)
+	t.Chdir(t.TempDir())
+	_, _, err := seeding.Prepare(t.Context(), seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun}, "", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "default seed manifest") || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("Prepare = %v; want default manifest lookup failure", err)
 	}
 }
 
 func TestPrepareUsesTheInjectedEnvironmentSecrets(t *testing.T) {
-	manifest, err := seeding.Prepare(seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeDryRun}, "", func(name string) string { return "fixture:" + name })
+	_, manifest, err := seeding.Prepare(t.Context(), seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeDryRun}, "", func(name string) string { return "fixture:" + name }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

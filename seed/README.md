@@ -13,6 +13,21 @@ seed はサーバーの起動時にはデフォルトで実行されない。次
 | `development` | development / test / staging | ローカルのデモ用ユーザー、グループ、プロトコル例、アプリケーション。 |
 | `test` | test | `development` と同一の決定的なフィクスチャー。 |
 | `performance` | development / test / staging | 決定的に生成する合成ユーザー。通常は最大 10,000 件で、超える場合は `--allow-large` フラグが必要である。 |
+| `configuration` | development / test / staging / production | 運用者が書き出したテナントの Application と連携先。デフォルトのマニフェストを持たず、マニフェストと書き込み先のテナントの realm の指定が必須である。 |
+
+## テナントの構成を別の環境へ移す
+
+`mise run seed-export -- <realm> [output]` は、テナントの Application と連携先（OIDC クライアント、SAML SP、WS-Federation RP）を `configuration` プロファイルのマニフェストとして書き出す。
+書き出しは読み取りだけで、マニフェストを出力先（省略時は標準出力）に、書き出した件数と書き出さなかった構成の一覧を標準エラーに JSON で書く。
+無効の Application、Microsoft 365、デフォルト以外の IdP プロファイルを使う SP、`spiffe_jwt` のクライアント、ファーストパーティーのクライアントは書き出さず、理由とともに一覧に載る。
+
+クライアントシークレットは書き出さない。
+`client_secret_basic` と `client_secret_post` のクライアントは、`file` プロバイダーの `clients/<client_id>` を参照する。
+適用先の環境では、`SEED_SECRET_ROOT` 配下のそのパスに、適用先で使うシークレットを置く。
+
+`mise run seed-configuration -- <environment> <realm> <manifest> [mode]` で適用先のテナントへの変更をプレビューし、モードを `apply` にして作成する。
+適用は存在しない Application と連携先だけを作り、既存の値と異なる要素は上書きせず競合として止まる。
+書き出し元と同じ DB の別のテナントへの適用は、ID が衝突するため拒否する。
 
 `mise run seed development development dry_run` で変更をプレビューし、実行するときはモードを `apply` に変える。seed の出力には論理キーと件数だけを含め、パスワード、クライアントシークレット、TOTP seed、ハッシュ、個人識別情報の完全な値は含めない。
 

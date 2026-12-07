@@ -65,6 +65,9 @@ func (c *seedContributor) Apply(ctx context.Context, request seedingdomain.Reque
 }
 
 func (c *seedContributor) operations(ctx context.Context, request seedingdomain.Request, apply bool) ([]seedingdomain.Operation, error) {
+	if request.Profile == seedingdomain.ProfileConfiguration {
+		return c.configurationOperations(ctx, request, apply)
+	}
 	now := time.Now().UTC()
 	redirectURIs := request.FirstPartyRedirectURIs
 	if len(redirectURIs) == 0 {

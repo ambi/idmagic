@@ -16,7 +16,7 @@ import (
 
 // Seed は環境のシークレットの提供元と各所有者の保存先を Seeding に結ぶ。
 func Seed(ctx context.Context, deps *Dependencies, request seedingdomain.Request, secretRoot string) (seedingdomain.Plan, error) {
-	materialized, err := seeding.Prepare(request, secretRoot, os.Getenv)
+	request, materialized, err := seeding.Prepare(ctx, request, secretRoot, os.Getenv, deps.Tenancy.TenantRepo)
 	if err != nil {
 		return seedingdomain.Plan{}, err
 	}
@@ -53,6 +53,14 @@ func Seed(ctx context.Context, deps *Dependencies, request seedingdomain.Request
 		return plan, err
 	}
 	return seeding.Run(ctx, request, contributor)
+}
+
+// ExportConfiguration は realm のテナントの構成を構成マニフェストの YAML にする。書き込まない。
+func ExportConfiguration(ctx context.Context, deps *Dependencies, realm string) ([]byte, seedingdomain.ExportReport, error) {
+	return seeding.ExportConfiguration(ctx, realm, seeding.ExportDependencies{
+		Tenants: deps.Tenancy.TenantRepo, Applications: deps.Application.Repo,
+		ClientRepo: deps.OAuth2.ClientRepo, SPRepo: deps.Saml.SPRepo, RPRepo: deps.WsFederation.RPRepo,
+	})
 }
 
 // 既存のパッケージ内テストが使う名前を保ち、判断は Seeding に委ねる。

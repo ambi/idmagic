@@ -21,6 +21,14 @@
 | `bootstrap` | ファーストパーティーのクライアントなど、稼働に必要な最小のデータ | 受け付ける |
 | `development`、`test` | 既知のサンプル | 拒否する |
 | `performance` | 機密情報を含まない合成データ | 拒否する |
+| `configuration` | 運用者が[書き出した](configuration-export.md)テナントの Application と連携先。デフォルトのマニフェストを持たず、realm で指定したテナントへ書き込む | 受け付ける |
+
+| マニフェストの要素 | 受け付けるプロファイル |
+| --- | --- |
+| `first_party_clients` | `configuration` 以外 |
+| `development_demo` | `configuration` 以外 |
+| `application` | `configuration` |
+| `source`（書き出し元のテナント） | `configuration` |
 
 | シークレットの提供元 | 開発とテスト | ステージングと本番 |
 | --- | --- | --- |
@@ -36,7 +44,7 @@
 #### REQ-SEEDING-001 環境別の明示プロファイルが選択される
 
 - `SeedOperator` が環境とプロファイルを明示して `dry_run` で `SeedData` を呼んだとき、Seeding は、環境ポリシーが許すマニフェストだけを計画し、シークレットの値を除いた `SeedPlan` を返し、永続状態を変えない。
-- `development`、`test`、`staging`、`production` 以外の環境、`bootstrap`、`development`、`test`、`performance` 以外のプロファイル、`dry_run` と `apply` 以外のモードを指定された場合、Seeding は、`SeedRejectedError` で拒否する。
+- `development`、`test`、`staging`、`production` 以外の環境、`bootstrap`、`development`、`test`、`performance`、`configuration` 以外のプロファイル、`dry_run` と `apply` 以外のモードを指定された場合、Seeding は、`SeedRejectedError` で拒否する。
 - `test` 以外の環境で `test` のプロファイルを指定された場合、Seeding は、`SeedRejectedError` で拒否する。
 - `performance` のプロファイルで件数を指定しないか、100,000 件を超える件数か、`allow-large` なしで 10,000 件を超える件数を指定された場合、Seeding は、`SeedRejectedError` で拒否する。
 - `performance` 以外のプロファイルで件数を指定されたか、0 未満か 1,000 を超えるバッチの大きさを指定された場合、Seeding は、`SeedRejectedError` で拒否する。
@@ -46,6 +54,7 @@
 
 - `SeedOperator` がマニフェストのパスを明示して `SeedData` を呼んだとき、Seeding は、そのマニフェストと、その配下に収まる `include` を厳密にデコードし、記載した型付きの望ましいリソースを計画する。
 - `SeedOperator` がマニフェストのパスを指定せずに `SeedData` を呼んだとき、Seeding は、プロファイルごとのデフォルトのマニフェストを選ぶ。
+- `configuration` のプロファイルでマニフェストのパスを指定されなかった場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否する。
 - **例**：EX-SEEDING-002-01、EX-SEEDING-002-02
 
 #### REQ-SEEDING-003 マニフェストと指定プロファイルの不一致を拒否する
@@ -56,6 +65,7 @@
 #### REQ-SEEDING-004 不正なマニフェストは書き込み前に拒否する
 
 - マニフェストに未知のキー、重複する論理キー、未対応のスキーマバージョン、`include` の循環、ルートの外のパスがある場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否する。
+- マニフェストのプロファイルが受け付けない要素をマニフェストが持つ場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否する。
 - マニフェストを拒否するとき、Seeding は、診断にシークレットの値を含めない。
 - **例**：EX-SEEDING-004-01
 
@@ -67,8 +77,22 @@
 
 #### REQ-SEEDING-007 本番では development または performance プロファイルを拒否する
 
-- 本番の環境で `bootstrap` 以外のプロファイルを指定された場合、Seeding は、書き込みの前に `SeedRejectedError` で拒否し、既知のデモの資格情報を作らない。
+- 本番の環境で `bootstrap` と `configuration` 以外のプロファイルを指定された場合、Seeding は、書き込みの前に `SeedRejectedError` で拒否し、既知のデモの資格情報を作らない。
+- **判断**：`configuration` は運用者が書き出した構成だけを持ち、デモの資格情報を持たない。シークレットは REQ-SEEDING-005 により `file` の提供元に限られる。
 - **例**：EX-SEEDING-007-01
+
+#### REQ-SEEDING-011 configuration の seed の書き込み先は、realm で指定した既存のテナントである
+
+- `SeedOperator` が `configuration` のプロファイルと realm を指定して `SeedData` を呼んだとき、Seeding は、その realm のテナントを書き込み先として計画し、適用する。
+- `configuration` のプロファイルで realm を指定されなかった場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否し、永続状態を変えない。
+- 存在しない realm を指定された場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否し、永続状態を変えない。
+- `configuration` 以外のプロファイルで realm を指定された場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否し、永続状態を変えない。
+- **判断**：テナントの ID は環境ごとに異なるが、realm は環境の間で揃えて運用できるので、環境の昇格では realm で書き込み先を選ぶ。
+
+#### REQ-SEEDING-013 書き出し元と同じ DB の別のテナントへの configuration の seed は拒否する
+
+- マニフェストの書き出し元のテナントが適用先の DB にあり、書き込み先のテナントと異なる場合、Seeding は、`dry_run` と `apply` のどちらでも、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否し、永続状態を変えない。
+- **判断**：書き出したマニフェストは Application と連携先の ID をそのまま持ち、その ID はテナントをまたいで一意である。ID を付け替えないので、同じ DB の別のテナントへ作ると衝突する。書き出し元のテナントの存在で同じ DB を判定し、作成の途中の衝突を計画の前に止める。
 
 ### 運用者による seed の適用
 
@@ -86,6 +110,22 @@
 
 - 一部の操作を完了した後に失敗した適用の後、`SeedOperator` が同じ `SeedRequest` を `apply` したとき、Seeding は、完了済みの論理キーを `noop` とし、未完了の論理キーだけを適用して、重複なく目的の状態にする。
 - **例**：EX-SEEDING-010-01
+
+#### REQ-SEEDING-012 application の要素の適用は、連携先と、それに関連付けた Application を作る
+
+- `application` の要素を持つマニフェストを `apply` したとき、Seeding は、連携先（OIDC クライアント、SAML SP、WS-Federation RP）を所有モジュールの公開操作で作成してから、その連携先と関連付けた Application を作成する。
+- `application` の要素を計画するとき、Seeding は、連携先と Application をそれぞれの論理キーで照会し、次の表の操作を計画に載せる。
+
+| 現在の状態 | 操作 |
+| --- | --- |
+| 存在しない | `create` |
+| 存在し、マニフェストの構成の項目とシークレットの条件が一致する | `noop` |
+| 存在し、構成の項目かシークレットの条件が一致しない | `conflict` |
+
+- **判断**：シークレットの条件は、`client_secret_basic` と `client_secret_post` で認証するクライアントでだけ見る。解決したクライアントシークレットが、保存済みのクライアントの有効なシークレットのどれかと一致することを条件とする。
+- 連携先のない `weblink` の要素を `apply` したとき、Seeding は、連携先を作らずに Application だけを作成する。
+- `client_secret_basic` または `client_secret_post` で認証するクライアントの要素がクライアントシークレットの参照を持たない場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否する。
+- それ以外の認証方式のクライアントの要素がクライアントシークレットの参照を持つ場合、Seeding は、シークレットの解決と書き込みの前に `SeedRejectedError` で拒否する。
 
 #### REQ-SEEDING-009 手動変更によるドリフトは上書きせず競合とする
 

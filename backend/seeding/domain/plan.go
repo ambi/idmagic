@@ -23,6 +23,8 @@ const (
 	ProfileDevelopment Profile = "development"
 	ProfileTest        Profile = "test"
 	ProfilePerformance Profile = "performance"
+	// ProfileConfiguration は運用者が書き出して持ち込むテナントの構成である。既定のマニフェストを持たない。
+	ProfileConfiguration Profile = "configuration"
 )
 
 type Mode string
@@ -33,10 +35,13 @@ const (
 )
 
 type Request struct {
-	Environment            Environment
-	Profile                Profile
-	Mode                   Mode
-	ManifestPath           string
+	Environment  Environment
+	Profile      Profile
+	Mode         Mode
+	ManifestPath string
+	// TenantRealm は configuration の書き込み先のテナントである (REQ-SEEDING-011)。
+	TenantRealm string
+	// TenantID は構成入口が TenantRealm から解決する。運用者は指定しない。
 	TenantID               string
 	GeneratorSeed          string
 	FirstPartyRedirectURIs []string
@@ -69,8 +74,18 @@ func (r Request) Validate() error {
 	if r.BatchSize < 0 || r.BatchSize > MaximumBatchSize {
 		return fmt.Errorf("seed batch size must be between 1 and %d", MaximumBatchSize)
 	}
-	if r.Environment == EnvironmentProduction && r.Profile != ProfileBootstrap {
+	if r.Environment == EnvironmentProduction && r.Profile != ProfileBootstrap && r.Profile != ProfileConfiguration {
 		return fmt.Errorf("seed profile %q is not permitted in production", r.Profile)
+	}
+	if r.Profile == ProfileConfiguration {
+		if strings.TrimSpace(r.TenantRealm) == "" {
+			return fmt.Errorf("configuration seed requires a tenant realm")
+		}
+		if strings.TrimSpace(r.ManifestPath) == "" {
+			return fmt.Errorf("configuration seed requires an explicit manifest path")
+		}
+	} else if r.TenantRealm != "" {
+		return fmt.Errorf("seed tenant realm is only permitted for the configuration profile")
 	}
 	if r.Profile == ProfileTest && r.Environment != EnvironmentTest {
 		return fmt.Errorf("seed profile %q is only permitted in test", r.Profile)
@@ -123,7 +138,7 @@ func validEnvironment(value Environment) bool {
 }
 
 func validProfile(value Profile) bool {
-	return value == ProfileBootstrap || value == ProfileDevelopment || value == ProfileTest || value == ProfilePerformance
+	return value == ProfileBootstrap || value == ProfileDevelopment || value == ProfileTest || value == ProfilePerformance || value == ProfileConfiguration
 }
 
 type OperationKind string

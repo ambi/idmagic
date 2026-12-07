@@ -1420,6 +1420,24 @@ test "$#" -ge 2 || { echo "usage: mise run seed -- <environment> <profile> [mode
 go run ./backend/cmd/idmagic-seed --environment "$1" --profile "$2" --mode "${3:-dry_run}" --manifest "${4:-}" --count "${5:-0}"
 '''
 
+[tasks.seed-configuration]
+description = "Plan or apply an exported configuration manifest to a tenant"
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -ge 3 || { echo "usage: mise run seed-configuration -- <environment> <tenant-realm> <manifest> [mode]" >&2; exit 2; }
+go run ./backend/cmd/idmagic-seed --environment "$1" --profile configuration --tenant "$2" --manifest "$3" --mode "${4:-dry_run}"
+'''
+
+[tasks.seed-export]
+description = "Export a tenant's applications as a configuration manifest"
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -ge 1 || { echo "usage: mise run seed-export -- <tenant-realm> [output]" >&2; exit 2; }
+go run ./backend/cmd/idmagic-seed export --tenant "$1" --output "${2:-}"
+'''
+
 [tasks.seed-throughput]
 description = "Measure seeding throughput; writes real data"
 run = '''

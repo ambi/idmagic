@@ -38,14 +38,28 @@ type ResourceKind string
 const (
 	ResourceKindFirstPartyClients ResourceKind = "first_party_clients"
 	ResourceKindDevelopmentDemo   ResourceKind = "development_demo"
+	ResourceKindApplication       ResourceKind = "application"
 )
 
+// acceptedBy は、その種類の要素を受け付けるプロファイルかを返す。
+// configuration は運用者が書き出した構成だけを持ち、既定テナントに固定された種類を混ぜない。
+func (k ResourceKind) acceptedBy(profile Profile) bool {
+	switch k {
+	case ResourceKindFirstPartyClients, ResourceKindDevelopmentDemo:
+		return profile != ProfileConfiguration
+	case ResourceKindApplication:
+		return profile == ProfileConfiguration
+	}
+	return false
+}
+
 type Resource struct {
-	Kind       ResourceKind               `yaml:"kind" json:"kind"`
-	LogicalKey string                     `yaml:"logical_key" json:"logical_key"`
-	Clients    []FirstPartyClientSeed     `yaml:"clients,omitempty" json:"clients,omitempty"`
-	Demo       *DevelopmentDemoSeed       `yaml:"demo,omitempty" json:"demo,omitempty"`
-	Secrets    map[string]SecretReference `yaml:"secrets,omitempty" json:"secrets,omitempty"`
+	Kind        ResourceKind               `yaml:"kind" json:"kind"`
+	LogicalKey  string                     `yaml:"logical_key" json:"logical_key"`
+	Clients     []FirstPartyClientSeed     `yaml:"clients,omitempty" json:"clients,omitempty"`
+	Demo        *DevelopmentDemoSeed       `yaml:"demo,omitempty" json:"demo,omitempty"`
+	Application *ApplicationSeed           `yaml:"application,omitempty" json:"application,omitempty"`
+	Secrets     map[string]SecretReference `yaml:"secrets,omitempty" json:"secrets,omitempty"`
 }
 
 type FirstPartyClientSeed struct {
@@ -99,11 +113,12 @@ type Generator struct {
 }
 
 type Manifest struct {
-	SchemaVersion string      `yaml:"schema_version" json:"schema_version"`
-	Profile       Profile     `yaml:"profile" json:"profile"`
-	Includes      []string    `yaml:"includes,omitempty" json:"includes,omitempty"`
-	Resources     []Resource  `yaml:"resources,omitempty" json:"resources,omitempty"`
-	Generators    []Generator `yaml:"generators,omitempty" json:"generators,omitempty"`
+	SchemaVersion string               `yaml:"schema_version" json:"schema_version"`
+	Profile       Profile              `yaml:"profile" json:"profile"`
+	Source        *ConfigurationSource `yaml:"source,omitempty" json:"source,omitempty"`
+	Includes      []string             `yaml:"includes,omitempty" json:"includes,omitempty"`
+	Resources     []Resource           `yaml:"resources,omitempty" json:"resources,omitempty"`
+	Generators    []Generator          `yaml:"generators,omitempty" json:"generators,omitempty"`
 }
 
 func (m Manifest) Validate() error {
@@ -113,10 +128,22 @@ func (m Manifest) Validate() error {
 	if !validProfile(m.Profile) {
 		return fmt.Errorf("unsupported seed manifest profile %q", m.Profile)
 	}
+	if m.Source != nil && m.Profile != ProfileConfiguration {
+		return fmt.Errorf("seed manifest source is only permitted for the configuration profile")
+	}
+	if m.Source != nil && (strings.TrimSpace(m.Source.TenantID) == "" || strings.TrimSpace(m.Source.Realm) == "") {
+		return fmt.Errorf("seed manifest source requires tenant_id and realm")
+	}
 	logicalKeys := make(map[string]struct{}, len(m.Resources)+len(m.Generators))
 	for _, resource := range m.Resources {
-		if resource.Kind != ResourceKindFirstPartyClients && resource.Kind != ResourceKindDevelopmentDemo {
+		if resource.Kind != ResourceKindFirstPartyClients && resource.Kind != ResourceKindDevelopmentDemo && resource.Kind != ResourceKindApplication {
 			return fmt.Errorf("unsupported seed resource kind %q", resource.Kind)
+		}
+		if !resource.Kind.acceptedBy(m.Profile) {
+			return fmt.Errorf("seed resource kind %q is not permitted for the %s profile", resource.Kind, m.Profile)
+		}
+		if err := validateApplicationResource(resource); err != nil {
+			return err
 		}
 		if resource.Kind == ResourceKindFirstPartyClients && len(resource.Clients) == 0 {
 			return fmt.Errorf("first_party_clients resource requires clients")
@@ -174,6 +201,33 @@ func (m Manifest) ValidateForRequest(request Request) error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+// validateApplicationResource は、application の要素の形と、クライアントシークレットの参照の有無を検査する。
+func validateApplicationResource(resource Resource) error {
+	if resource.Kind != ResourceKindApplication {
+		if resource.Application != nil {
+			return fmt.Errorf("seed resource kind %q must not have application", resource.Kind)
+		}
+		return nil
+	}
+	if resource.Application == nil {
+		return fmt.Errorf("application resource requires application")
+	}
+	if resource.Clients != nil || resource.Demo != nil {
+		return fmt.Errorf("application resource must not have clients or demo")
+	}
+	if err := resource.Application.Validate(); err != nil {
+		return err
+	}
+	_, hasSecret := resource.Secrets[ClientSecretName]
+	switch {
+	case resource.Application.RequiresClientSecret() && (!hasSecret || len(resource.Secrets) != 1):
+		return fmt.Errorf("application %q requires exactly the %s secret reference", resource.Application.ID, ClientSecretName)
+	case !resource.Application.RequiresClientSecret() && len(resource.Secrets) != 0:
+		return fmt.Errorf("application %q must not have secret references", resource.Application.ID)
 	}
 	return nil
 }

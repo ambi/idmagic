@@ -13,6 +13,7 @@ enum SeedProfileKind {
   development: "development",
   test: "test",
   performance: "performance",
+  configuration: "configuration",
 }
 
 
@@ -53,6 +54,8 @@ model SeedManifest {
   profile: SeedProfileKind;
   @doc("ルートのマニフェストのディレクトリからの相対パス。循環、ルートの外を指すパス、リモートの URL はいずれも拒否する。")
   includes?: string[];
+  @doc("構成マニフェストの書き出し元のテナント。configuration のプロファイルにだけ書け、書き出し元と同じ DB の別のテナントへの適用を拒否するために使う。")
+  source?: SeedConfigurationSource;
   @doc("種類ごとにまとめた望ましいリソース。所有するモジュールの公開コマンドへ渡す。種類ごとにそのモジュールのリクエストの形をとり、種類の集合が閉じていないので、任意の JSON 値とする。未知の種類と、論理キーの重複はどちらも拒否する。Seeding には HTTP の入口がないので、この形はリクエストボディではなくマニフェストのファイルである。")
   resources: unknown;
   @doc("プロファイルと明示的なシードから解決する、上限付きの生成器。`resources` と同じ理由で任意の JSON 値とし、生成器の種類ごとに固有のパラメーターをとる。生成した性能試験用のユーザーはログインを無効にし、シークレットを保持しない。")
@@ -67,6 +70,9 @@ model SeedRequest {
   @doc("明示的に指定するルートのマニフェストのパス。省略すると、そのプロファイルのリポジトリのデフォルトを使う。")
   manifest_path?: string;
   mode: SeedMode;
+  @doc("configuration のプロファイルの書き込み先のテナントの realm。configuration では必須で、ほかのプロファイルでは指定できない。")
+  tenant_realm?: string;
+  @doc("tenant_realm から解決した書き込み先のテナントの ID。運用者は指定せず、構成入口が解決する。")
   tenant_id?: string;
   generator_seed?: string;
   @doc("本番の初期構築でファーストパーティのクライアントに設定する URI。本番の初期構築には一つ以上が必要で、localhost の URI は受け付けない。")
@@ -76,6 +82,38 @@ model SeedRequest {
   allow_large?: boolean;
   @doc("performance プロファイルのメモリ使用量を一定に抑えるため、一つのバッチで適用する記録の数。省略すると安全なデフォルト値を使い、上限を超える値は拒否する。")
   batch_size?: int64;
+}
+
+
+@doc("構成マニフェストの書き出し元のテナント。")
+model SeedConfigurationSource {
+  @minLength(1)
+  tenant_id: string;
+  @minLength(1)
+  realm: string;
+}
+
+
+@doc("構成の書き出しの入力。")
+model SeedExportRequest {
+  @minLength(1)
+  tenant_realm: string;
+}
+
+
+@doc("構成マニフェストに含めなかった構成。")
+model SeedExportOmission {
+  @minLength(1)
+  logical_key: string;
+  @minLength(1)
+  reason: string;
+}
+
+
+@doc("構成の書き出しの報告。シークレットを含まない。マニフェスト自体は別に出力する。")
+model SeedExportReport {
+  applications: int64;
+  omissions: SeedExportOmission[];
 }
 
 

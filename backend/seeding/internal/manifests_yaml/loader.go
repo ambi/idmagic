@@ -10,6 +10,8 @@ import (
 
 	seedingdomain "github.com/ambi/idmagic/backend/seeding/domain"
 	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	"github.com/goccy/go-yaml/parser"
 )
 
 const (
@@ -106,7 +108,7 @@ func (s *loadState) load(path string, depth int) (seedingdomain.Manifest, error)
 	}
 	s.active[canonical] = true
 	defer delete(s.active, canonical)
-	merged := seedingdomain.Manifest{SchemaVersion: current.SchemaVersion, Profile: current.Profile}
+	merged := seedingdomain.Manifest{SchemaVersion: current.SchemaVersion, Profile: current.Profile, Source: current.Source}
 	for _, include := range current.Includes {
 		if filepath.IsAbs(include) || strings.Contains(include, "://") {
 			return seedingdomain.Manifest{}, fmt.Errorf("seed manifest include must be a local relative path")
@@ -117,6 +119,9 @@ func (s *loadState) load(path string, depth int) (seedingdomain.Manifest, error)
 		}
 		if child.SchemaVersion != "" && (child.SchemaVersion != current.SchemaVersion || child.Profile != current.Profile) {
 			return seedingdomain.Manifest{}, fmt.Errorf("included seed manifest schema/profile mismatch")
+		}
+		if child.Source != nil {
+			return seedingdomain.Manifest{}, fmt.Errorf("included seed manifest must not declare a source")
 		}
 		merged.Resources = append(merged.Resources, child.Resources...)
 		merged.Generators = append(merged.Generators, child.Generators...)
@@ -148,13 +153,29 @@ func readBounded(path string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+// hasUnsupportedYAMLFeature は構文木からアンカー、エイリアス、マージキーを探す。
+// 行の文字列から探すと、引用した値の " & " や " * " も拒否するため。解析できない入力は Decode が拒否する。
 func hasUnsupportedYAMLFeature(data []byte) bool {
-	for raw := range strings.SplitSeq(string(data), "\n") {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		if strings.HasPrefix(line, "<<:") || strings.Contains(line, " &") || strings.HasPrefix(line, "&") ||
-			strings.Contains(line, " *") || strings.HasPrefix(line, "*") {
-			return true
+	file, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		return false
+	}
+	finder := &unsupportedNodeFinder{}
+	for _, document := range file.Docs {
+		if document.Body != nil {
+			ast.Walk(finder, document.Body)
 		}
 	}
-	return false
+	return finder.found
+}
+
+type unsupportedNodeFinder struct{ found bool }
+
+func (f *unsupportedNodeFinder) Visit(node ast.Node) ast.Visitor {
+	switch node.(type) {
+	case *ast.AnchorNode, *ast.AliasNode, *ast.MergeKeyNode:
+		f.found = true
+		return nil
+	}
+	return f
 }

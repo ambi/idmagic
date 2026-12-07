@@ -78,6 +78,15 @@ resources:
   - <<: *defaults
     kind: first_party_clients
 `,
+		"alias of a known value": `schema_version: "1"
+profile: bootstrap
+resources:
+  - kind: first_party_clients
+    logical_key: portals
+    clients:
+      - {id: a, name: &name Portal, scope: openid}
+      - {id: b, name: *name, scope: openid}
+`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
