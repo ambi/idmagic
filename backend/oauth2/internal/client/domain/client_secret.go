@@ -45,6 +45,21 @@ func HashClientSecret(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// AcceptsClientSecret は、トークンエンドポイントがこのシークレットでクライアントを認証するかを返す。
+// credential table 未移行の既存 client は legacy hash を読み続ける。全 credential を照合してから
+// 結果を判定し、active credential の数による早期 return を避ける。
+func (c *OAuth2Client) AcceptsClientSecret(credentials []ClientSecretCredential, secret string, now time.Time) bool {
+	matched := false
+	for _, credential := range credentials {
+		verified := VerifyClientSecret(secret, credential.SecretHash)
+		matched = matched || (credential.IsActiveAt(now) && verified)
+	}
+	if len(credentials) == 0 && c.ClientSecretHash != nil {
+		matched = VerifyClientSecret(secret, *c.ClientSecretHash)
+	}
+	return matched
+}
+
 func VerifyClientSecret(secret, encodedHash string) bool {
 	actual := HashClientSecret(secret)
 	if len(actual) != len(encodedHash) {
