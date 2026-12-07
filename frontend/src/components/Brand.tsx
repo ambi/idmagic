@@ -1,7 +1,7 @@
-import { IconFingerprint } from '@tabler/icons-react'
 import { useState } from 'react'
 import { safeTenantBrandingAssetURL } from '../lib/tenantBranding'
 import { cn } from '../lib/utils'
+import { ProductMark } from './ProductMark'
 
 type BrandProps = {
   compact?: boolean
@@ -28,7 +28,7 @@ export function Brand({ compact = false, inverse = false, productName, logoURL }
           'relative flex size-11 items-center justify-center overflow-hidden rounded-lg border shadow-sm',
           inverse
             ? 'border-white/15 bg-white/10 text-white backdrop-blur-sm'
-            : 'border-slate-200 bg-white text-blue-700 shadow-blue-950/5',
+            : 'border-slate-200 bg-white text-[#1e3a5f] shadow-blue-950/5',
         )}
       >
         {safeLogoURL && safeLogoURL !== failedLogoURL ? (
@@ -40,7 +40,7 @@ export function Brand({ compact = false, inverse = false, productName, logoURL }
           />
         ) : (
           <>
-            <IconFingerprint size={25} stroke={1.7} aria-hidden="true" />
+            <ProductMark size={25} />
             <span
               data-slot="brand-dot"
               className={cn(

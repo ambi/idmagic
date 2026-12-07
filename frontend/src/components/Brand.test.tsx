@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'bun:test'
-import { render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { Brand } from './Brand'
+import { productMarkPaths } from './ProductMark'
+
+const frontendRoot = resolve(import.meta.dirname, '../..')
 
 describe('Brand Component', () => {
   it('renders brand name and subtitle by default', () => {
@@ -35,9 +40,57 @@ describe('Brand Component', () => {
     )
   })
 
-  it('falls back to the default mark for an unsafe logo URL', () => {
-    render(<Brand logoURL="https://evil.example/tenant-branding-assets/logo/logo-key" />)
+  it('shows the IdMagic product mark when no tenant logo is set', () => {
+    const { container } = render(<Brand />)
 
-    expect(document.querySelector('img')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-slot="product-mark"]')).toBeInTheDocument()
+    expect(container.querySelector('img')).not.toBeInTheDocument()
+  })
+
+  it('falls back to the product mark for an unsafe logo URL', () => {
+    const { container } = render(
+      <Brand logoURL="https://evil.example/tenant-branding-assets/logo/logo-key" />,
+    )
+
+    expect(container.querySelector('[data-slot="product-mark"]')).toBeInTheDocument()
+    expect(container.querySelector('img')).not.toBeInTheDocument()
+  })
+
+  //spec:covers REQ-FRONTEND-005: ブランドロゴの読み込みに失敗した場合、デフォルトのアイコンとプロダクト名を表示する。
+  it('falls back to the product mark and name when the tenant logo fails to load', () => {
+    const { container } = render(
+      <Brand productName="Acme" logoURL="/realms/acme/tenant-branding-assets/logo/logo-key" />,
+    )
+
+    fireEvent.error(container.querySelector('img') as HTMLImageElement)
+
+    expect(container.querySelector('img')).not.toBeInTheDocument()
+    expect(container.querySelector('[data-slot="product-mark"]')).toBeInTheDocument()
+    expect(screen.getByText('Acme')).toBeInTheDocument()
+  })
+
+  it('gives each product mark its own gradient so two brands on one page do not collide', () => {
+    const { container } = render(
+      <>
+        <Brand inverse />
+        <Brand />
+      </>,
+    )
+
+    const ids = [...container.querySelectorAll('[data-slot="product-mark"] linearGradient')].map(
+      (gradient) => gradient.id,
+    )
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+  })
+
+  it('declares the IdMagic product mark as the default favicon', () => {
+    const html = readFileSync(resolve(frontendRoot, 'index.html'), 'utf8')
+    const favicon = readFileSync(resolve(frontendRoot, 'public/idmagic-mark.svg'), 'utf8')
+
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/idmagic-mark.svg" />')
+    for (const d of Object.values(productMarkPaths)) {
+      expect(favicon).toContain(`d="${d}"`)
+    }
   })
 })
