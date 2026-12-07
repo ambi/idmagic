@@ -164,7 +164,7 @@ export function AdminMcpResourceServersPage({
                   }
                 >
                   {(selected.access_rules ?? []).some((rule) => rule.tool)
-                    ? dict.assignments
+                    ? dict.accessTitle
                     : access.authorization}
                 </Button>
                 <Button

@@ -68,3 +68,10 @@ type AuthorizationModelRepository interface {
 type PrincipalStatusResolver interface {
 	IsPrincipalActive(ctx context.Context, tenantID, principalType, principalID string) (bool, error)
 }
+
+// PrincipalGroupResolver は主体が現在所属する Group の ID を解決する。所属は IdManagement が
+// 正であり、組み込みの操作割当の group#member はこの答えだけで判定する。Group に所属しない
+// 主体型には空を返す。
+type PrincipalGroupResolver interface {
+	GroupIDs(ctx context.Context, tenantID, principalType, principalID string) ([]string, error)
+}

@@ -28,7 +28,15 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
         </>
       )}
       <ol className="list-decimal space-y-2 pl-5">
-        <li>{hosting ? t.connectionPublish : t.selfHostedConnectionPublish}</li>
+        <li>
+          {hosting ? t.connectionPublish : t.selfHostedConnectionPublish}{' '}
+          <a
+            className="text-blue-700 underline"
+            href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}/access`)}
+          >
+            {t.accessTitle}
+          </a>
+        </li>
         {hosting?.authentication === 'token_vault' ? (
           <li>
             {t.connectionVault}{' '}

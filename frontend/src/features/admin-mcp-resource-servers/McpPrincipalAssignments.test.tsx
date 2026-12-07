@@ -1,0 +1,187 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, it, mock } from 'bun:test'
+import { renderWithRouter } from '../../test/renderWithRouter'
+import type { AdminGroup, AdminUser, McpResourceServer, RelationTuple } from '../../types'
+import { McpPrincipalAssignments } from './McpPrincipalAssignments'
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+})
+
+const server: McpResourceServer = {
+  id: 's1',
+  tenant_id: 't',
+  name: 'Documents',
+  resource: 'https://docs.example',
+  scopes: ['read'],
+  state: 'active',
+  created_at: '',
+  updated_at: '',
+  access_rules: [
+    {
+      resource_type: 'idmagic_mcp_operation',
+      relation: 'invoke',
+      scopes: ['read'],
+      tool: {
+        name: 'read_document',
+        display_name: 'Read documents',
+        assignment_resource_id: 'op-read',
+      },
+    },
+    {
+      resource_type: 'idmagic_mcp_operation',
+      relation: 'invoke',
+      scopes: ['read'],
+      tool: {
+        name: 'delete_document',
+        display_name: 'Delete documents',
+        assignment_resource_id: 'op-delete',
+        resource_id_argument: 'document_id',
+      },
+    },
+  ],
+}
+const user = (id: string, name: string, status = 'active') =>
+  ({ id, preferred_username: name, status }) as AdminUser
+const group = (id: string, name: string) => ({ id, name }) as AdminGroup
+const users = [user('u1', 'alice'), user('u2', 'bob'), user('u3', 'carol', 'disabled')]
+const groups = [group('g1', 'Readers'), group('g2', 'Approvers')]
+const operation = (resourceID: string, relation = 'invoke') => ({
+  resource_type: 'idmagic_mcp_operation',
+  resource_id: resourceID,
+  relation,
+})
+const saved: RelationTuple[] = [
+  { ...operation('op-read'), subject_type: 'user', subject_id: 'u1' },
+  {
+    ...operation('op-delete'),
+    subject_type: 'group',
+    subject_id: 'g1',
+    subject_relation: 'member',
+  },
+  {
+    ...operation('op-delete', 'invoke_any_target'),
+    subject_type: 'group',
+    subject_id: 'g1',
+    subject_relation: 'member',
+  },
+  // 別の接続先と Agent の割当は、この一覧に出さない。
+  { ...operation('other-op'), subject_type: 'user', subject_id: 'u2' },
+  { ...operation('op-read'), subject_type: 'agent', subject_id: 'a1' },
+]
+
+function recordRequests() {
+  const bodies: Array<{ writes?: RelationTuple[]; deletes?: RelationTuple[] }> = []
+  globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)))
+    return Response.json({ written_count: 1, deleted_count: 0, consistency: 'c' })
+  }) as unknown as typeof fetch
+  return bodies
+}
+
+async function renderAssignments(tuples = saved, truncated = false) {
+  await renderWithRouter(
+    <McpPrincipalAssignments
+      csrfToken="csrf"
+      server={server}
+      tuples={tuples}
+      truncated={truncated}
+      users={users}
+      groups={groups}
+    />,
+  )
+}
+
+//spec:covers REQ-AUTHORIZATION-019: 操作ごとの利用者と Group の割当を示し、Group を group#member で追加し、取消で範囲もまとめて削除する。
+it('REQ-AUTHORIZATION-019 adds and revokes user and group assignments', async () => {
+  const bodies = recordRequests()
+  await renderAssignments()
+  const table = screen.getByRole('table')
+  expect(within(table).getByText('alice')).toBeTruthy()
+  expect(within(table).getByText('Readers')).toBeTruthy()
+  expect(within(table).queryByText('bob')).toBeNull()
+  expect(screen.getByText(/the agent needs one too/)).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-read' } })
+  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'group' } })
+  const subject = screen.getByLabelText('Assign to') as HTMLSelectElement
+  expect([...subject.options].map((option) => option.textContent)).toEqual([
+    '—',
+    'Readers',
+    'Approvers',
+  ])
+  fireEvent.change(subject, { target: { value: 'g2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  expect(bodies[0]).toEqual({
+    writes: [
+      {
+        ...operation('op-read'),
+        subject_type: 'group',
+        subject_id: 'g2',
+        subject_relation: 'member',
+      },
+    ],
+  })
+  expect(await screen.findByRole('status')).toBeTruthy()
+  expect(within(screen.getByRole('table')).getByText('Approvers')).toBeTruthy()
+
+  const row = within(screen.getByRole('table')).getByText('Readers').closest('tr')!
+  fireEvent.click(within(row).getByRole('button', { name: 'Revoke' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm revocation' }))
+  await waitFor(() => expect(bodies).toHaveLength(2))
+  expect(bodies[1].deletes).toEqual([
+    {
+      ...operation('op-delete'),
+      subject_type: 'group',
+      subject_id: 'g1',
+      subject_relation: 'member',
+    },
+    {
+      ...operation('op-delete', 'invoke_any_target'),
+      subject_type: 'group',
+      subject_id: 'g1',
+      subject_relation: 'member',
+    },
+  ])
+  await waitFor(() => expect(within(screen.getByRole('table')).queryByText('Readers')).toBeNull())
+})
+
+//spec:covers REQ-AUTHORIZATION-019: 対象ごとの操作は範囲を選ぶまで追加できず、選んだ対象だけを書く。選択肢は有効な利用者だけである。
+it('requires a target range before assigning a target-scoped operation', async () => {
+  const bodies = recordRequests()
+  await renderAssignments()
+  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-delete' } })
+  const subject = screen.getByLabelText('Assign to') as HTMLSelectElement
+  expect([...subject.options].map((option) => option.textContent)).toEqual(['—', 'alice', 'bob'])
+  fireEvent.change(subject, { target: { value: 'u2' } })
+  const assign = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement
+  expect(assign.disabled).toBe(true)
+  fireEvent.click(screen.getByLabelText('Only these targets'))
+  fireEvent.change(screen.getByLabelText('Target IDs'), { target: { value: 'd1\nd2' } })
+  fireEvent.click(assign)
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  expect(bodies[0].writes).toEqual([
+    { ...operation('op-delete'), subject_type: 'user', subject_id: 'u2' },
+    { ...operation('op-delete/d1'), subject_type: 'user', subject_id: 'u2' },
+    { ...operation('op-delete/d2'), subject_type: 'user', subject_id: 'u2' },
+  ])
+})
+
+//spec:covers REQ-AUTHORIZATION-019: 打ち切った一覧からは取り消させず、失敗は選択を保ったまま示す。
+it('blocks revocation from a truncated list and keeps the selection on failure', async () => {
+  globalThis.fetch = mock(async () =>
+    Response.json({ error: 'server_error' }, { status: 500 }),
+  ) as unknown as typeof fetch
+  await renderAssignments(saved, true)
+  expect(screen.getByText(/other assignments may exist/)).toBeTruthy()
+  for (const button of screen.getAllByRole('button', { name: 'Revoke' })) {
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+  }
+  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-read' } })
+  fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'u2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect((screen.getByLabelText('Assign to') as HTMLSelectElement).value).toBe('u2')
+})

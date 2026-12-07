@@ -14,6 +14,7 @@ import (
 	accesscontrolusecases "github.com/ambi/idmagic/backend/accesscontrol/internal/usecases"
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -54,6 +55,8 @@ type RouteDeps struct {
 	// Agents と Users は、代行チェーン上のプリンシパルの有効性を判定する記録の正である。
 	Agents agentports.AgentRepository
 	Users  userports.UserRepository
+	// Groups は組み込みの操作割当の group#member を解決する、利用者の所属の記録の正である。
+	Groups groupports.GroupRepository
 	// Authorizer はローカルとリモートを差し替えられる AuthZEN ポート。
 	Authorizer accessports.Authorizer
 }
@@ -65,6 +68,7 @@ type AdminRolePolicyResponse = handlers_http.AdminRolePolicyResponse
 type RelationCheckerDeps struct {
 	Agents     agentports.AgentRepository
 	Users      userports.UserRepository
+	Groups     groupports.GroupRepository
 	Authorizer accessports.Authorizer
 	Emit       func(spec.DomainEvent)
 }
@@ -75,19 +79,21 @@ func (m Module) RelationChecker(d RelationCheckerDeps) accessports.RelationCheck
 	if m.TupleRepo == nil || m.ModelRepo == nil {
 		return nil
 	}
+	principals := principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users, Groups: d.Groups}
 	return accesscontrolusecases.RelationChecker{Deps: accesscontrolusecases.Deps{
 		Tuples: m.TupleRepo, Models: m.ModelRepo,
-		Principals: principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users},
+		Principals: principals, Groups: principals,
 		Authorizer: d.Authorizer, Emit: d.Emit,
 	}}
 }
 
 // RegisterRoutes は認可モデル、関係の判定と管理ロール一覧の経路を登録する。
 func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
+	principals := principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users, Groups: d.Groups}
 	handlers_http.RegisterRoutes(g, handlers_http.Deps{
 		Deps: d.Deps, Authenticator: d.Authenticator,
 		TupleRepo: m.TupleRepo, ModelRepo: m.ModelRepo,
-		Principals: principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users},
+		Principals: principals, Groups: principals,
 		Authorizer: d.Authorizer,
 	})
 }

@@ -7,19 +7,36 @@ import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_OPERATION_TYPE, operationResourceID } from '../../lib/mcpAccess'
-import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
+import type {
+  AdminAgent,
+  AdminGroup,
+  AdminUser,
+  McpResourceServer,
+  RelationTuple,
+} from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
+import { McpPrincipalAssignments } from './McpPrincipalAssignments'
 
 export function AdminMcpAgentAccessPage({
+  csrfToken,
   actorUsername,
   server,
   agents,
   tuples,
+  principalTuples,
+  principalsTruncated,
+  users,
+  groups,
 }: {
+  csrfToken: string
   actorUsername?: string
   server: McpResourceServer
   agents: AdminAgent[]
   tuples: RelationTuple[]
+  principalTuples: RelationTuple[]
+  principalsTruncated: boolean
+  users: AdminUser[]
+  groups: AdminGroup[]
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const [agentID, setAgentID] = useState(
@@ -55,7 +72,7 @@ export function AdminMcpAgentAccessPage({
     <AdminShell
       active="mcp-resource-servers"
       actorUsername={actorUsername}
-      title={t.assignments}
+      title={t.accessTitle}
       description={server.name}
       actions={
         <Button
@@ -68,6 +85,7 @@ export function AdminMcpAgentAccessPage({
       }
     >
       <Card className="space-y-5 p-6">
+        <h2 className="text-lg font-semibold">{t.assignments}</h2>
         {tuples.length >= 1000 || agents.length >= 1000 ? (
           <Alert variant="destructive">{t.assignmentsTruncated}</Alert>
         ) : null}
@@ -124,6 +142,16 @@ export function AdminMcpAgentAccessPage({
             </tbody>
           </table>
         )}
+      </Card>
+      <Card className="mt-5 p-6">
+        <McpPrincipalAssignments
+          csrfToken={csrfToken}
+          server={server}
+          tuples={principalTuples}
+          truncated={principalsTruncated}
+          users={users}
+          groups={groups}
+        />
       </Card>
     </AdminShell>
   )

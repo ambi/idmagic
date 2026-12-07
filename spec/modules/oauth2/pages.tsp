@@ -28,12 +28,12 @@ model CrossAppAccessPages {
 }
 
 model McpResourceServerPages {
-  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP リソースサーバー", entry: "管理メニュー", purpose: "MCP の接続先、認証とアクセス規則を管理する", content: #["接続先と有効状態", "選択した対象の詳細、編集と削除確認", "マネージド型の接続 URL、対応条件と準備手順", "Agent ごとのアクセス概要"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP リソースサーバー", entry: "管理メニュー", purpose: "MCP の接続先、認証とアクセス規則を管理する", content: #["接続先と有効状態", "選択した対象の詳細、編集と削除確認", "マネージド型の接続 URL、対応条件と準備手順", "Agent、利用者、Group の利用割当の概要"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "対象サーバーの一覧を更新する"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpResourceServers, IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer) refresh: unknown;
     @transition(#{event: "作成"}, McpResourceServerPages.create) create: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
-    @transition(#{event: "Agent のアクセス"}, McpResourceServerPages.access) access: unknown;
+    @transition(#{event: "利用割当"}, McpResourceServerPages.access) access: unknown;
   }, ListStates>;
   @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーを登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "ツールとアクセスの規則", "スコープとツールの変更度、個人データの扱いと申告の説明", "登録結果と初期資格情報の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
   create: PageData<{
@@ -47,8 +47,10 @@ model McpResourceServerPages {
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-agent-access", name: "MCP サーバーの Agent アクセス", entry: "リソースサーバー一覧", purpose: "接続可能な Agent とアクセス設定を確認する", content: #["対象サーバーと Agent のアクセス概要", "Agent のリソース割り当ての編集へのリンク"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-agent-access", name: "MCP サーバーの利用割当", entry: "リソースサーバー一覧", purpose: "接続先の操作を使える Agent、利用者、Group を確認し、利用者と Group の割当を管理する", content: #["対象サーバーと Agent のアクセス概要", "Agent のリソース割り当ての編集へのリンク", "操作ごとの利用者と Group の割当と対象の範囲", "利用者や Group の割当だけでは Agent が実行できないことの説明"]}) @category(Category.agents)
   access: PageData<{
+    @transition(#{...update, event: "利用者か Group の割当を追加", result: "操作の割当と対象の範囲を書いて一覧を更新する"}, McpResourceServerPages.access) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) assign: unknown;
+    @transition(#{...update, event: "割当の取消を確定", result: "その主体の操作の割当と対象の範囲を削除して一覧を更新する"}, McpResourceServerPages.access) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) revoke: unknown;
     @transition(#{event: "Agent のアクセスを編集", data: "Agent ID と対象サーバー"}, AdminAgentPages.editResources) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;
   }, ReadStates>;

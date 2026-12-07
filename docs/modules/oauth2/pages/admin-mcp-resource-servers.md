@@ -18,7 +18,7 @@ MCP の接続先、認証とアクセス規則を管理する
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 接続先と有効状態、選択した対象の詳細、編集と削除確認、マネージド型の接続 URL、対応条件と準備手順、Agent ごとのアクセス概要 |
+| 表示内容 | 接続先と有効状態、選択した対象の詳細、編集と削除確認、マネージド型の接続 URL、対応条件と準備手順、Agent、利用者、Group の利用割当の概要 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -31,7 +31,7 @@ MCP の接続先、認証とアクセス規則を管理する
 | refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpResourceServers、IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer | 対象サーバーの一覧を更新する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | 対象の識別子と操作の入力値 |
 | create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーを登録](admin-mcp-resource-server-create.md) / ready | なし |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーを編集](admin-mcp-resource-server-edit.md) / ready | なし |
-| access | ready | Agent のアクセス | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの Agent アクセス](admin-mcp-agent-access.md) / ready | なし |
+| access | ready | 利用割当 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | なし |
 
 ## 表示状態
 

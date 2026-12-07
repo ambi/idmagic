@@ -355,7 +355,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		DefaultSignInPolicyRepo:     d.SignInPolicy.DefaultRepo,
 
 		RelationChecker: d.AccessControl.RelationChecker(accesscontrol.RelationCheckerDeps{
-			Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo,
+			Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo, Groups: d.IdManagement.GroupRepo,
 			Authorizer: d.OAuth2.Authorizer, Emit: d.Emit,
 		}),
 	}
@@ -373,7 +373,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 
 	d.AccessControl.RegisterRoutes(g, accesscontrol.RouteDeps{
 		Deps: d.Deps, Authenticator: authenticator,
-		Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo,
+		Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo, Groups: d.IdManagement.GroupRepo,
 		Authorizer: d.OAuth2.Authorizer,
 	})
 

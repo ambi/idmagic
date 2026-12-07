@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -81,5 +82,60 @@ func TestMcpOperationTargetRangeWithoutPublishedModel(t *testing.T) {
 	}
 	if _, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{{Resource: anyTarget.Resource, Relation: "owner", Subject: subject}}}, now); err == nil {
 		t.Fatal("an undeclared relation on the reserved type was accepted")
+	}
+}
+
+// groupsByPrincipal は IdManagement の所属の解決のダブルである。キーは "<型>:<ID>"。
+type groupsByPrincipal struct {
+	groups map[string][]string
+	err    error
+}
+
+func (g groupsByPrincipal) GroupIDs(_ context.Context, _, principalType, principalID string) ([]string, error) {
+	return g.groups[principalType+":"+principalID], g.err
+}
+
+//spec:covers REQ-AUTHORIZATION-016: Group への割当は判定のたびに IdManagement の現在の所属で解決し、タプルの成員と Agent を数えず、解決の失敗を拒否にする。
+func TestMcpOperationGroupAssignmentUsesCurrentMembership(t *testing.T) {
+	h := newBareHarness()
+	h.deps.Principals = principalsByID{"user:alice": true, "agent:reader": true}
+	ctx := context.Background()
+	operation := accessdomain.ObjectRef{Type: "idmagic_mcp_operation", ID: "server-a/op-read"}
+	groupAssignment := func(groupID string) accessdomain.RelationTuple {
+		return accessdomain.RelationTuple{Resource: operation, Relation: "invoke", Subject: accessdomain.SubjectRef{Type: "group", ID: groupID, Relation: "member"}}
+	}
+	if _, err := accesscontrolusecases.WriteRelationTuples(ctx, h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{groupAssignment("eng")}}, now); err != nil {
+		t.Fatalf("group#member was not accepted on the reserved type: %v", err)
+	}
+	// 管理者が汎用の書き込みで作れる成員のタプルは、IdManagement の所属の代わりにならない。
+	if _, err := h.deps.Tuples.Write(ctx, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{
+		groupAssignment("sales"),
+		{Resource: accessdomain.ObjectRef{Type: "group", ID: "sales"}, Relation: "member", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	decide := func(subject accessports.PrincipalRef, groups groupsByPrincipal) (bool, error) {
+		t.Helper()
+		h.deps.Groups = groups
+		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: operation.Type, ResourceID: operation.ID, Relation: "invoke", Subject: subject})
+		return got.Permitted, err
+	}
+	alice := accessports.PrincipalRef{Type: "user", ID: "alice"}
+	if permitted, err := decide(alice, groupsByPrincipal{groups: map[string][]string{"user:alice": {"eng"}}}); err != nil || !permitted {
+		t.Fatalf("a member of the assigned group was denied: permitted=%v err=%v", permitted, err)
+	}
+	if permitted, err := decide(alice, groupsByPrincipal{groups: map[string][]string{"user:alice": {"other"}}}); err != nil || permitted {
+		t.Fatalf("a stored member tuple or a removed membership was counted: permitted=%v err=%v", permitted, err)
+	}
+	agent := accessports.PrincipalRef{Type: "agent", ID: "reader"}
+	if permitted, err := decide(agent, groupsByPrincipal{groups: map[string][]string{"agent:reader": {"eng"}}}); err != nil || permitted {
+		t.Fatalf("an agent was treated as a group member: permitted=%v err=%v", permitted, err)
+	}
+	if permitted, err := decide(alice, groupsByPrincipal{err: errors.New("directory unavailable")}); err == nil || permitted {
+		t.Fatalf("an unresolved membership did not fail closed: permitted=%v err=%v", permitted, err)
+	}
+	h.deps.Groups = nil
+	if got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: operation.Type, ResourceID: operation.ID, Relation: "invoke", Subject: alice}); err == nil || got.Permitted {
+		t.Fatalf("a missing membership resolver did not fail closed: %+v err=%v", got, err)
 	}
 }

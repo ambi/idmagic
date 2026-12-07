@@ -23,7 +23,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionProtocol:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントと上流を使います。tools/list と tools/call を提供します。',
     connectionPublish:
-      '編集画面で上流のツール名と必要な権限を登録し、本人と Agent に利用を割り当てます。上流のツールの追加や名前の変更も管理者が反映します。',
+      '編集画面で上流のツール名と必要な権限を登録し、Agent と、本人かその所属する Group に利用を割り当てます。上流のツールの追加や名前の変更も管理者が反映します。割当は次の画面で行います：',
     connectionVault:
       '利用者本人が次の画面で対象の外部サービスを連携します。上流が接続を拒否した場合は再連携か、管理者による接続設定の確認を行います。',
     connectionServices: '本人の外部サービス接続',
@@ -37,7 +37,8 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       'Gateway をこの URL で公開します。MCP クライアントは、この URL を接続先と認可の resource の両方に使います。',
     selfHostedConnectionModes:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントを使います。tools/list を現在の割当で絞ることと、URL の elicitation を宣言したクライアントを人の承認へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
-    selfHostedConnectionPublish: '編集画面でツールを公開し、Agent と本人に利用を割り当てます。',
+    selfHostedConnectionPublish:
+      '編集画面でツールを公開し、Agent と、本人かその所属する Group に利用を割り当てます。割当は次の画面で行います：',
     publicKey: 'Gateway の専用公開鍵（JWK）',
     exchangeBypassHelp:
       '上流では、この公開鍵のサムプリント（JKT）に束縛したトークンだけを受け付けてください。',
@@ -86,6 +87,39 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectAgent: 'エージェントを選択',
     noAssignments: '利用割当はまだありません。',
     assignmentsTruncated: '取得上限に達しています。一覧は完全ではありません。',
+    accessTitle: '利用割当',
+    principalAssignments: '利用する利用者と Group',
+    principalAssignmentsHelp:
+      'Agent が本人の代わりに操作するとき、本人かその所属する Group と、Agent の両方に割当が必要です。利用者や Group の割当だけでは Agent は実行できないため、Agent にも割当が必要です。割当と取消はすぐに反映されます。',
+    principalAssignmentsTruncated:
+      '取得上限に達しているため、ほかの割当が存在する可能性があります。取消はできません。',
+    noPrincipalAssignments: '利用者と Group への割当はまだありません。下のフォームから追加します。',
+    principalOperation: '操作',
+    principalKind: '種類',
+    principalUser: '利用者',
+    principalGroup: 'Group',
+    principalName: '割り当てる相手',
+    principalTarget: '対象の範囲',
+    principalTargetService: '対象を限らない操作',
+    principalTargetAny: 'すべての対象',
+    principalTargetSpecific: '指定した対象だけ',
+    principalTargetNone: '範囲を選んでいません。どの対象も許可しません。',
+    principalTargetIDs: '対象 ID',
+    principalTargetIDsHelp: '一行に一つ書きます。「:」と「#」は使えません。',
+    principalInvalidTargets: '使えない対象 ID があります：{targets}',
+    principalAssign: '割り当てる',
+    principalAssigning: '割り当てています…',
+    principalAssigned: '{name} に「{operation}」を割り当てました。',
+    principalAssignFailed: '割り当てられませんでした。選択を確かめて、もう一度試してください。',
+    principalAddHeading: '割当を追加',
+    principalServerDisabled: '接続先が無効のため、新しい割当は追加できません。',
+    principalRevoke: '取り消す',
+    principalRevokeTitle: '割当を取り消しますか',
+    principalRevokeDescription:
+      'この相手のこの操作の割当と、対象の範囲をすべて削除します。次の判定から実行できなくなります。',
+    principalRevokeConfirm: '取消を確定',
+    principalRevoked: '{name} の「{operation}」の割当を取り消しました。',
+    principalRevokeFailed: '取り消せませんでした。もう一度試してください。',
     ruleResourceType: '対象の種類（リソース型）',
     ruleRelation: '必要な関係',
     ruleScopes: '必要なスコープ',
@@ -246,7 +280,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionProtocol:
       'Use a client and upstream supporting MCP 2026-07-28 stateless HTTP. The gateway provides tools/list and tools/call.',
     connectionPublish:
-      'Register the upstream tool names and required permissions on the edit page, then assign access to the user and agent. Administrators also reflect added or renamed upstream tools.',
+      'Register the upstream tool names and required permissions on the edit page, then assign access to the agent and to the user or a group they belong to. Administrators also reflect added or renamed upstream tools. Make assignments on this page:',
     connectionVault:
       'Each user links the upstream service on the page below. If the upstream rejects its credentials, link again or ask an administrator to check the connection settings.',
     connectionServices: 'Your external service connections',
@@ -261,7 +295,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selfHostedConnectionModes:
       'Use a client supporting MCP 2026-07-28 stateless HTTP. Only in proxy mode does the gateway narrow tools/list to current assignments and lead clients that declare URL elicitation to human approval. Neither works in envoy_ext_authz mode.',
     selfHostedConnectionPublish:
-      'Publish the tools on the edit page, then assign access to the agent and the user.',
+      'Publish the tools on the edit page, then assign access to the agent and to the user or a group they belong to. Make assignments on this page:',
     publicKey: 'Dedicated gateway public key (JWK)',
     exchangeBypassHelp:
       'Configure the upstream to accept only tokens bound to this public key’s thumbprint (JKT).',
@@ -310,6 +344,39 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectAgent: 'Select an agent',
     noAssignments: 'No assignments yet.',
     assignmentsTruncated: 'The retrieval limit was reached. This list may be incomplete.',
+    accessTitle: 'Assignments',
+    principalAssignments: 'Assigned users and groups',
+    principalAssignmentsHelp:
+      'When an agent acts for a person, both the person (directly or through a group) and the agent need an assignment. A user or group assignment alone does not let an agent run the operation, so the agent needs one too. Assignments and revocations take effect immediately.',
+    principalAssignmentsTruncated:
+      'The retrieval limit was reached, so other assignments may exist. Revocation is unavailable.',
+    noPrincipalAssignments: 'No user or group assignments yet. Add one with the form below.',
+    principalOperation: 'Operation',
+    principalKind: 'Kind',
+    principalUser: 'User',
+    principalGroup: 'Group',
+    principalName: 'Assign to',
+    principalTarget: 'Target range',
+    principalTargetService: 'Not limited to targets',
+    principalTargetAny: 'All targets',
+    principalTargetSpecific: 'Only these targets',
+    principalTargetNone: 'No range selected. No target is allowed.',
+    principalTargetIDs: 'Target IDs',
+    principalTargetIDsHelp: 'One per line. ":" and "#" are not allowed.',
+    principalInvalidTargets: 'Some target IDs cannot be used: {targets}',
+    principalAssign: 'Assign',
+    principalAssigning: 'Assigning…',
+    principalAssigned: 'Assigned "{operation}" to {name}.',
+    principalAssignFailed: 'The assignment failed. Check the selection and try again.',
+    principalAddHeading: 'Add an assignment',
+    principalServerDisabled: 'The connection is disabled, so new assignments cannot be added.',
+    principalRevoke: 'Revoke',
+    principalRevokeTitle: 'Revoke this assignment?',
+    principalRevokeDescription:
+      'Deletes this assignment of the operation and all of its target ranges. The next decision no longer allows it.',
+    principalRevokeConfirm: 'Confirm revocation',
+    principalRevoked: 'Revoked "{operation}" from {name}.',
+    principalRevokeFailed: 'The revocation failed. Try again.',
     ruleResourceType: 'Kind of target (resource type)',
     ruleRelation: 'Required relation',
     ruleScopes: 'Required scopes',

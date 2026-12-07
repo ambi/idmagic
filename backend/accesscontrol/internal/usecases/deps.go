@@ -14,6 +14,9 @@ type Deps struct {
 	Tuples     accessinternalports.RelationTupleRepository
 	Models     accessinternalports.AuthorizationModelRepository
 	Principals accessinternalports.PrincipalStatusResolver
+	// Groups は組み込みの操作割当の group#member を解決する。nil なら Group への割当に
+	// 出会った判定を評価不能にする。
+	Groups     accessinternalports.PrincipalGroupResolver
 	Authorizer accessports.Authorizer
 	Emit       func(spec.DomainEvent)
 	// MaxDepth は関係グラフをたどる深さの上限。0 なら domain の既定を使う。

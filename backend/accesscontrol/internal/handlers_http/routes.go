@@ -25,6 +25,7 @@ type Deps struct {
 	TupleRepo  accessinternalports.RelationTupleRepository
 	ModelRepo  accessinternalports.AuthorizationModelRepository
 	Principals accessinternalports.PrincipalStatusResolver
+	Groups     accessinternalports.PrincipalGroupResolver
 	// Authorizer は認可の問い合わせの境界で、合成規則はこの先の評価器にある。
 	Authorizer accessports.Authorizer
 	// MaxDepth と MaxEnumeratedResources はゼロなら usecases / domain の既定を使う。
@@ -34,7 +35,7 @@ type Deps struct {
 
 func (d Deps) usecaseDeps() accesscontrolusecases.Deps {
 	return accesscontrolusecases.Deps{
-		Tuples: d.TupleRepo, Models: d.ModelRepo, Principals: d.Principals,
+		Tuples: d.TupleRepo, Models: d.ModelRepo, Principals: d.Principals, Groups: d.Groups,
 		Authorizer: d.Authorizer, Emit: d.Emit,
 		MaxDepth: d.MaxDepth, MaxEnumeratedResources: d.MaxEnumeratedResources,
 	}

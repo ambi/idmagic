@@ -1,16 +1,16 @@
-# MCP サーバーの Agent アクセス
+# MCP サーバーの利用割当
 
-この文書は、MCP サーバーの Agent アクセスの操作と状態を示す。
+この文書は、MCP サーバーの利用割当の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP サーバーの Agent アクセス
+[OAuth2](../README.md) / [ページ一覧](README.md) / MCP サーバーの利用割当
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [Agent 管理](../../../design/application/pages/admin/agents/README.md)
 
 `admin-mcp-agent-access`　`/admin/mcp-resource-servers/$resourceServerId/access`
 
-接続可能な Agent とアクセス設定を確認する
+接続先の操作を使える Agent、利用者、Group を確認し、利用者と Group の割当を管理する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | リソースサーバー一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 対象サーバーと Agent のアクセス概要、Agent のリソース割り当ての編集へのリンク |
+| 表示内容 | 対象サーバーと Agent のアクセス概要、Agent のリソース割り当ての編集へのリンク、操作ごとの利用者と Group の割当と対象の範囲、利用者や Group の割当だけでは Agent が実行できないことの説明 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,6 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| assign | ready | 利用者か Group の割当を追加 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | 操作の割当と対象の範囲を書いて一覧を更新する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | 対象の識別子と操作の入力値 |
+| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | その主体の操作の割当と対象の範囲を削除して一覧を更新する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | 対象の識別子と操作の入力値 |
 | edit | ready | Agent のアクセスを編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースを編集](../../identity-management/pages/admin-agent-resources-edit.md) / ready | Agent ID と対象サーバー |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 
