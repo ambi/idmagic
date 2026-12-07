@@ -40,7 +40,7 @@ export function Brand({ compact = false, inverse = false, productName, logoURL }
           />
         ) : (
           <>
-            <ProductMark size={25} />
+            <ProductMark size={32} />
             <span
               data-slot="brand-dot"
               className={cn(

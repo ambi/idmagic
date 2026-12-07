@@ -8,7 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="24" height="24" rx="5.3" fill="#0d1b36"/>
-  <g transform="translate(2.16 2.16) scale(0.82)" fill="none" stroke-width="2.3" stroke-linecap="round">
+  <g transform="translate(1.44 1.44) scale(0.88)" fill="none" stroke-width="2.3" stroke-linecap="round">
     <path d="M7.77 13.54A4.5 4.5 0 1 1 14.25 15.9" stroke="#ffffff"/>
     <path d="M9.09 19.99A8.5 8.5 0 1 1 19.99 14.91" stroke="url(#hologram)"/>
     <path d="M12 9.7Q12.41 11.59 14.3 12Q12.41 12.41 12 14.3Q11.59 12.41 9.7 12Q11.59 11.59 12 9.7Z" fill="#ffffff"/>
