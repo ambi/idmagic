@@ -8,6 +8,7 @@ import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import {
   MCP_OPERATION_TYPE,
+  type McpSubject,
   assignedOperationIDs,
   operationResourceID,
   operationTuple,
@@ -20,7 +21,7 @@ import {
   savedRange,
   type TargetRange,
   tupleKey,
-} from './targetRange'
+} from '../../lib/mcpTargetRange'
 import { agentResourcesDictionary } from './agentResources.i18n'
 import { returnToAgent } from './agentNavigation'
 
@@ -47,6 +48,7 @@ export function AdminAgentResourcesPage({
   const base = tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/resources`)
   const [saved, setSaved] = useState(tuples)
   const assigned = assignedOperationIDs(saved, agent.id)
+  const agentSubject: McpSubject = { type: 'agent', id: agent.id }
   const servers = resourceServers.filter((server) =>
     (server.access_rules ?? []).some((rule) => rule.tool),
   )
@@ -74,14 +76,14 @@ export function AdminAgentResourcesPage({
       !selected.has(operationResourceID(server!, rule.tool!.name)),
   )
   const [ranges, setRanges] = useState<Record<string, TargetRange>>({})
-  const rangeOf = (id: string) => ranges[id] ?? savedRange(saved, id, agent.id)
+  const rangeOf = (id: string) => ranges[id] ?? savedRange(saved, id, agentSubject)
   // 範囲の差分は、選んだ操作の望む範囲と保存済みの範囲の差である。外した操作は範囲も消す。
   const rangeWrites: RelationTuple[] = []
   const rangeDeletes: RelationTuple[] = []
   for (const rule of rules.filter(isTargetScoped)) {
     const id = operationResourceID(server!, rule.tool!.name)
-    const desired = selected.has(id) ? rangeTuples(id, agent.id, rangeOf(id)) : []
-    const current = rangeTuples(id, agent.id, savedRange(saved, id, agent.id))
+    const desired = selected.has(id) ? rangeTuples(id, agentSubject, rangeOf(id)) : []
+    const current = rangeTuples(id, agentSubject, savedRange(saved, id, agentSubject))
     const desiredKeys = new Set(desired.map(tupleKey))
     const currentKeys = new Set(current.map(tupleKey))
     rangeWrites.push(...desired.filter((tuple) => !currentKeys.has(tupleKey(tuple))))

@@ -23,7 +23,7 @@ import {
   type ConnectionCheckItem,
   type McpConnectionCheck,
 } from './mcpConnectionCheck'
-import { isTargetScoped, savedRange } from './targetRange'
+import { isTargetScoped, savedRange } from '../../lib/mcpTargetRange'
 
 export function AdminAgentAccessPage({
   actorUsername,
@@ -178,7 +178,7 @@ export function AdminAgentAccessPage({
               <tbody>
                 {rules.map(({ server, rule }) => {
                   const id = rule.tool ? operationResourceID(server, rule.tool.name) : ''
-                  const range = savedRange(own, id, agent.id)
+                  const range = savedRange(own, id, { type: 'agent', id: agent.id })
                   return (
                     <tr
                       key={`${server.id}/${rule.tool?.name ?? `${rule.resource_type}#${rule.relation}`}`}

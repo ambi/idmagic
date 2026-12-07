@@ -33,7 +33,7 @@ import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
-import { isTargetScoped } from './targetRange'
+import { isTargetScoped } from '../../lib/mcpTargetRange'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
