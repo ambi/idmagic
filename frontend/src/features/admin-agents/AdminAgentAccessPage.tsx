@@ -323,11 +323,11 @@ function McpConnectionCheckCard({
       case 'token_limits_scope':
         return { text: t.gapTokenLimitsScope, href: agentPage('/credentials') }
       case 'agent_guardrail_resource':
-        return { text: t.gapAgentGuardrailResource, href: agentPage('/guardrail/edit') }
+        return { text: t.gapAgentGuardrailResource, href: agentPage('/edit#agent-guardrails') }
       case 'agent_guardrail_detail_type':
-        return { text: t.gapAgentGuardrailDetailType, href: agentPage('/guardrail/edit') }
+        return { text: t.gapAgentGuardrailDetailType, href: agentPage('/edit#agent-guardrails') }
       case 'agent_guardrail_expired':
-        return { text: t.gapAgentGuardrailExpired, href: agentPage('/guardrail/edit') }
+        return { text: t.gapAgentGuardrailExpired, href: agentPage('/edit#agent-guardrails') }
       case 'tenant_guardrail_resource':
         return { text: t.gapTenantGuardrailResource }
       case 'tenant_guardrail_detail_type':

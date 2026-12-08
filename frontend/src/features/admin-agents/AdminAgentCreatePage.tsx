@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useRef, useState } from 'react'
 import {
@@ -33,6 +34,7 @@ import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
+import { AgentKeyGenerator } from './AgentKeyGenerator'
 import { isTargetScoped } from '../../lib/mcpTargetRange'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
@@ -361,16 +363,16 @@ export function AdminAgentCreatePage({
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="agent-kind">{t.kindLabel}</Label>
-                  <select
+                  <Select
                     id="agent-kind"
                     value={kind}
                     disabled={Boolean(progress.agentID)}
-                    onChange={(e) => setKind(e.target.value as AdminAgent['kind'])}
-                    className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
-                  >
-                    <option value="autonomous">{t.kindAutonomousOption}</option>
-                    <option value="supervised">{t.kindSupervisedOption}</option>
-                  </select>
+                    onValueChange={(next) => setKind(next as AdminAgent['kind'])}
+                    options={[
+                      { value: 'autonomous', label: t.kindAutonomousOption },
+                      { value: 'supervised', label: t.kindSupervisedOption },
+                    ]}
+                  />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="agent-owner" optional>
@@ -426,6 +428,10 @@ export function AdminAgentCreatePage({
                         {...form.fieldProps('publicKey')}
                       />
                       <FieldError form={form} name="publicKey" />
+                      <AgentKeyGenerator
+                        disabled={busy || Boolean(progress.clientID)}
+                        onUsePublicKey={setPublicKey}
+                      />
                     </div>
                   ) : null}
                   {method === 'jwks_uri' ? (

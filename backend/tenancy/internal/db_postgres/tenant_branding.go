@@ -41,8 +41,11 @@ func brandingFromRow(row *TenantBranding, err error) (*tenancydomain.TenantBrand
 		FooterLink1:      tenancydomain.TenantFooterLink{Label: row.FooterLink1Label.String, URL: row.FooterLink1Url.String},
 		FooterLink2:      tenancydomain.TenantFooterLink{Label: row.FooterLink2Label.String, URL: row.FooterLink2Url.String},
 		FooterText:       row.FooterText.String,
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        row.UpdatedAt,
+		SignInAside: tenancydomain.TenantSignInAside{
+			Mode: row.SignInAsideMode.String, Title: row.SignInAsideTitle.String, Text: row.SignInAsideText.String,
+		},
+		CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt,
 	}, nil
 }
 
@@ -102,6 +105,9 @@ func saveBranding(ctx context.Context, q *Queries, branding *tenancydomain.Tenan
 		FooterLink2Label: textOrNil(branding.FooterLink2.Label),
 		FooterLink2Url:   textOrNil(branding.FooterLink2.URL),
 		FooterText:       textOrNil(branding.FooterText),
+		SignInAsideMode:  textOrNil(branding.SignInAside.Mode),
+		SignInAsideTitle: textOrNil(branding.SignInAside.Title),
+		SignInAsideText:  textOrNil(branding.SignInAside.Text),
 		CreatedAt:        branding.CreatedAt,
 		UpdatedAt:        branding.UpdatedAt,
 	})

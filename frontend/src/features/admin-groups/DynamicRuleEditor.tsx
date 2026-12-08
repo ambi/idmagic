@@ -325,23 +325,13 @@ export function DynamicRuleEditor({
         </div>
 
         <Label htmlFor="group-editor-dynamic-preview">{t.previewUsers}</Label>
-        <select
+        <Select
           id="group-editor-dynamic-preview"
           multiple
           value={previewUserIDs}
-          onChange={(event) =>
-            setPreviewUserIDs(
-              Array.from(event.currentTarget.selectedOptions, (option) => option.value),
-            )
-          }
-          className="min-h-24 w-full rounded-md border border-slate-300 bg-white p-2 text-sm"
-        >
-          {allUsers.map((user) => (
-            <option key={user.id} value={user.id}>
-              {user.preferred_username}
-            </option>
-          ))}
-        </select>
+          onValueChange={setPreviewUserIDs}
+          options={allUsers.map((user) => ({ value: user.id, label: user.preferred_username }))}
+        />
         {preview.length > 0 ? (
           <ul className="grid gap-1 text-sm">
             {preview.map((item) => (

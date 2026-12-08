@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { AuthenticationAPIError, createAdminGroup, tenantURL } from '../../api'
@@ -96,17 +97,15 @@ export function AdminGroupCreatePage({
 
               <div className="grid gap-1.5">
                 <Label htmlFor="group-membership-type">{t.membershipType}</Label>
-                <select
+                <Select
                   id="group-membership-type"
                   value={membershipType}
-                  onChange={(event) =>
-                    setMembershipType(event.target.value as 'manual' | 'dynamic')
-                  }
-                  className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
-                >
-                  <option value="manual">{t.manualMembership}</option>
-                  <option value="dynamic">{t.dynamicMembership}</option>
-                </select>
+                  onValueChange={(next) => setMembershipType(next as 'manual' | 'dynamic')}
+                  options={[
+                    { value: 'manual', label: t.manualMembership },
+                    { value: 'dynamic', label: t.dynamicMembership },
+                  ]}
+                />
               </div>
               {membershipType === 'dynamic' ? (
                 <div className="grid gap-1.5">

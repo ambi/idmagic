@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
@@ -296,7 +297,7 @@ describe('AdminSettingsPage', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: t.edit }))
-    fireEvent.change(screen.getByLabelText(t.defaultLocaleLabel), { target: { value: 'ja' } })
+    await chooseSelectValue(screen.getByLabelText(t.defaultLocaleLabel), 'ja')
     fireEvent.click(screen.getByRole('button', { name: t.save }))
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))

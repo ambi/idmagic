@@ -1,4 +1,5 @@
-import { afterEach, describe, it, expect, mock } from 'bun:test'
+import { afterEach, describe, it, expect, mock, spyOn } from 'bun:test'
+import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -93,12 +94,58 @@ describe('AdminAgentCreatePage', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
+  //spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-105: ブラウザーで生成した秘密鍵をダウンロードし、保存後は公開鍵で登録する。
+  it('downloads the generated private key and registers its public key', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const calls = routedFetch()
+    const download = spyOn(URL, 'createObjectURL').mockReturnValue('blob:agent-private-key')
+    const revoke = spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+      fireEvent.change(screen.getByLabelText(t.agentNameLabel), {
+        target: { value: 'generated-key-agent' },
+      })
+      fireEvent.click(screen.getByLabelText(flow.authKey))
+      fireEvent.click(screen.getByRole('button', { name: 'Generate a key pair' }))
+      const downloadButton = await screen.findByRole('button', { name: 'Download private key' })
+      const accept = screen.getByRole<HTMLButtonElement>('button', {
+        name: 'I saved the private key. Use this key.',
+      })
+      expect(accept.disabled).toBe(true)
+      const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
+      expect(submit.disabled).toBe(true)
+      fireEvent.click(downloadButton)
+      await waitFor(() => expect(accept.disabled).toBe(false))
+
+      const file = download.mock.calls[0]?.[0]
+      if (!(file instanceof Blob)) throw new Error('秘密鍵のダウンロードが始まりませんでした。')
+      const pem = await file.text()
+      expect(pem).toStartWith('-----BEGIN PRIVATE KEY-----\n')
+      const key = createPublicKey(createPrivateKey(pem))
+      expect(key.asymmetricKeyDetails?.modulusLength).toBe(3072)
+      expect(calls).toEqual([])
+      fireEvent.click(accept)
+      await waitFor(() => expect(submit.disabled).toBe(false))
+      fireEvent.click(submit)
+      const jwks = { keys: [{ ...key.export({ format: 'jwk' }), alg: 'PS384', use: 'sig' }] }
+      await waitFor(() =>
+        expect(calls.find(({ url }) => url.endsWith('/api/admin/v1/clients'))?.body).toEqual(
+          expect.objectContaining({ jwks }),
+        ),
+      )
+    } finally {
+      click.mockRestore()
+      revoke.mockRestore()
+      download.mockRestore()
+    }
+  })
+
   it('registers an agent and redirects to its detail page', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
 
-    expect(document.querySelector('#agent-roles')).toBeNull()
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'billing-bot' } })
     fireEvent.click(screen.getByLabelText(flow.authLater))
     fireEvent.click(screen.getByRole('button', { name: t.register }))

@@ -145,6 +145,40 @@ func (r *AccessReviewRepository) UpdatePlan(ctx context.Context, tenant, id stri
 	return p, tx.Commit(ctx)
 }
 
+func (r *AccessReviewRepository) DeleteUnstartedPlan(ctx context.Context, tenant, id string, revision int64) error {
+	if !sharedpg.IsUUIDText(id) {
+		return igdomain.ErrAccessReviewInvalid
+	}
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := New(tx)
+	row, err := q.LockAccessReviewPlan(ctx, LockAccessReviewPlanParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return igdomain.ErrAccessReviewInvalid
+	}
+	if err != nil {
+		return err
+	}
+	p, err := decodeReviewPlan(row.TenantID, row.Data)
+	if err != nil {
+		return err
+	}
+	if p.Revision != revision {
+		return igdomain.ErrAccessReviewConflict
+	}
+	deleted, err := q.DeleteUnstartedAccessReviewPlan(ctx, DeleteUnstartedAccessReviewPlanParams{TenantID: tenant, ID: id})
+	if err != nil {
+		return err
+	}
+	if deleted == 0 {
+		return igdomain.ErrAccessReviewPlanStarted
+	}
+	return tx.Commit(ctx)
+}
+
 func (r *AccessReviewRepository) CaptureReview(ctx context.Context, p *igdomain.AccessReviewPlan, review *igdomain.AccessReview, next *time.Time) (bool, error) {
 	tx, err := r.Pool.Begin(ctx)
 	if err != nil {
@@ -153,6 +187,9 @@ func (r *AccessReviewRepository) CaptureReview(ctx context.Context, p *igdomain.
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := New(tx)
 	row, err := q.LockAccessReviewPlan(ctx, LockAccessReviewPlanParams{TenantID: p.TenantID, ID: p.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}

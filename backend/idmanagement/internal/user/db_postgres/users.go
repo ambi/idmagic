@@ -126,6 +126,10 @@ func (r *UserRepository) FindByEmail(ctx context.Context, tenantID, email string
 	return userFromRow(row)
 }
 
+func (r *UserRepository) ListRoleNames(ctx context.Context, tenantID string) ([]string, error) {
+	return New(r.Pool).ListRoleNames(ctx, tenantID)
+}
+
 func (r *UserRepository) FindAll(ctx context.Context, tenantID string) ([]*userdomain.User, error) {
 	rows, err := New(r.Pool).ListUsersByTenant(ctx, tenantID)
 	if err != nil {

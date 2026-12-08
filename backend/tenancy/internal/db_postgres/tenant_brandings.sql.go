@@ -15,7 +15,8 @@ import (
 const findTenantBrandingByTenant = `-- name: FindTenantBrandingByTenant :one
 SELECT tenant_id, product_name, logo_object_key, logo_url, favicon_object_key, favicon_url,
        primary_color, accent_color, footer_link_1_label, footer_link_1_url,
-       footer_link_2_label, footer_link_2_url, footer_text, created_at, updated_at
+       footer_link_2_label, footer_link_2_url, footer_text,
+       sign_in_aside_mode, sign_in_aside_title, sign_in_aside_text, created_at, updated_at
 FROM tenant_brandings
 WHERE tenant_id = $1
 `
@@ -37,6 +38,9 @@ func (q *Queries) FindTenantBrandingByTenant(ctx context.Context, tenantID strin
 		&i.FooterLink2Label,
 		&i.FooterLink2Url,
 		&i.FooterText,
+		&i.SignInAsideMode,
+		&i.SignInAsideTitle,
+		&i.SignInAsideText,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -59,8 +63,9 @@ const saveTenantBranding = `-- name: SaveTenantBranding :exec
 INSERT INTO tenant_brandings (
     tenant_id, product_name, logo_object_key, logo_url, favicon_object_key, favicon_url,
     primary_color, accent_color, footer_link_1_label, footer_link_1_url,
-    footer_link_2_label, footer_link_2_url, footer_text, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+    footer_link_2_label, footer_link_2_url, footer_text,
+    sign_in_aside_mode, sign_in_aside_title, sign_in_aside_text, created_at, updated_at
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 ON CONFLICT (tenant_id) DO UPDATE SET
     product_name = EXCLUDED.product_name,
     logo_object_key = EXCLUDED.logo_object_key,
@@ -74,6 +79,9 @@ ON CONFLICT (tenant_id) DO UPDATE SET
     footer_link_2_label = EXCLUDED.footer_link_2_label,
     footer_link_2_url = EXCLUDED.footer_link_2_url,
     footer_text = EXCLUDED.footer_text,
+    sign_in_aside_mode = EXCLUDED.sign_in_aside_mode,
+    sign_in_aside_title = EXCLUDED.sign_in_aside_title,
+    sign_in_aside_text = EXCLUDED.sign_in_aside_text,
     updated_at = EXCLUDED.updated_at
 `
 
@@ -91,6 +99,9 @@ type SaveTenantBrandingParams struct {
 	FooterLink2Label pgtype.Text
 	FooterLink2Url   pgtype.Text
 	FooterText       pgtype.Text
+	SignInAsideMode  pgtype.Text
+	SignInAsideTitle pgtype.Text
+	SignInAsideText  pgtype.Text
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }
@@ -110,6 +121,9 @@ func (q *Queries) SaveTenantBranding(ctx context.Context, arg SaveTenantBranding
 		arg.FooterLink2Label,
 		arg.FooterLink2Url,
 		arg.FooterText,
+		arg.SignInAsideMode,
+		arg.SignInAsideTitle,
+		arg.SignInAsideText,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)

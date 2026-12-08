@@ -59,6 +59,15 @@ worker の一回の実行が期限処理と処置の適用の両方を行う場�
 - 設定を変えない無効化を除き、同じテナントに存在しない対象、動的または上流管理の Group、同じテナントで有効でない代替担当者、Agent 以外で有効でない確認担当者を指定された場合、IdGovernance は、400 と `invalid_request` で拒否し、計画を保存しない。
 - 古いリビジョンの更新を要求された場合、IdGovernance は、409 と `access_review_conflict` で拒否し、計画を変えない。
 
+### 管理者による見直し計画の削除
+
+#### REQ-IDGOVERNANCE-027 一度も開始していない見直し計画は削除できる
+
+- 管理者が開始した回のない計画の現在のリビジョンを指定して削除したとき、IdGovernance は、計画を削除し、204 を返し、`AccessReviewChanged` を `plan_deleted` として発行する。
+- 計画の現在のリビジョンを指定したときに開始した回がある場合、IdGovernance は、409 と `access_review_plan_started` で拒否し、計画と各回を残し、以後の回を止めるための無効化を案内する。
+- 計画の古いリビジョンが指定された場合、IdGovernance は、409 と `access_review_conflict` で拒否し、計画を残す。
+- 存在しない計画または別のテナントの計画が指定された場合、IdGovernance は、400 と `invalid_request` で拒否する。
+
 ### worker による各回の開始
 
 #### REQ-IDGOVERNANCE-021 各回は開始時点の対象と確認担当者を固定し、所有者不在時は指定した代替担当者を使う

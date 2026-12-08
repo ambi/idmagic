@@ -150,3 +150,7 @@ DELETE FROM user_unique_attribute_values WHERE user_id = $1;
 -- name: InsertUserUniqueAttributeValue :exec
 INSERT INTO user_unique_attribute_values (tenant_id, attribute_key, value, user_id)
 VALUES ($1, $2, $3, $4);
+
+-- name: ListRoleNames :many
+SELECT DISTINCT jsonb_array_elements_text(NULLIF(roles, 'null'::jsonb))::text AS role FROM users
+WHERE tenant_id=$1 AND (lifecycle->>'status' IS DISTINCT FROM 'deleted');

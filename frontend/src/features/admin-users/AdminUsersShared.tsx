@@ -139,30 +139,6 @@ export function UserRequiredActionsSection({
   )
 }
 
-function RoleGroup({
-  label,
-  roles,
-  emphasis = false,
-}: {
-  label: string
-  roles: string[]
-  emphasis?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        'rounded-xl border p-3',
-        emphasis ? 'border-indigo-200 bg-indigo-50/50' : 'border-slate-200 bg-white',
-      )}
-    >
-      <p className="mb-2 text-[0.68rem] font-semibold uppercase tracking-wide text-slate-400">
-        {label}
-      </p>
-      <RoleList roles={roles} />
-    </div>
-  )
-}
-
 // SectionVariant は「他コンテンツの下に積む sub-section」と「単独の card として
 // 独立させる」の2通りの見出しレベルを切り替える。同じ AdminUser* section を、
 // AdminUsersListPage (Profile section の下に積む一覧右ペイン) と
@@ -243,14 +219,13 @@ export function UserGroupsSection({
 
   const memberIDs = new Set(data?.groups.map((g) => g.id) ?? [])
   const addable = allGroups.filter((g) => !memberIDs.has(g.id))
+  const sources = new Map(data?.role_sources?.map((source) => [source.role, source]))
+  const roles = data?.effective_roles ?? user.effective_roles ?? user.roles
 
   return (
     <section className={cn(variant === 'section' && 'border-t border-slate-200 pt-5')}>
       <div className="flex items-center justify-between">
-        <div>
-          <h3 className={sectionHeadingClassName[variant]}>{t.rolesAndGroupsHeading}</h3>
-          <p className="mt-0.5 text-xs text-slate-500">{t.effectiveRolesDescription}</p>
-        </div>
+        <h3 className={sectionHeadingClassName[variant]}>{t.rolesAndGroupsHeading}</h3>
         <IconShield size={18} className="text-slate-400" aria-hidden="true" />
       </div>
 
@@ -260,10 +235,46 @@ export function UserGroupsSection({
         </Alert>
       )}
 
-      <div className="mt-3 space-y-3">
-        <RoleGroup label={t.explicitRoles} roles={user.roles} />
-        <RoleGroup label={t.groupDerivedRoles} roles={data?.group_roles ?? []} />
-        <RoleGroup label={t.effectiveRoles} roles={data?.effective_roles ?? user.roles} emphasis />
+      <div className="mt-3">
+        <h4 className="mb-2 text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
+          {t.effectiveRoles}
+        </h4>
+        {roles.length === 0 ? (
+          <p className="text-xs text-slate-500">{t.roleListEmpty}</p>
+        ) : (
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3">
+            {roles.map((role) => {
+              const source = sources.get(role)
+              return (
+                <li key={role} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
+                  <span className="font-mono text-xs font-semibold text-slate-900">{role}</span>
+                  <span className="flex flex-wrap gap-x-2 text-xs text-slate-500">
+                    {(source?.direct ?? user.roles.includes(role)) && (
+                      <span>{t.directRoleSource}</span>
+                    )}
+                    {source?.groups.map((group) => (
+                      <a
+                        key={group.id}
+                        className="text-indigo-700 hover:underline"
+                        href={tenantURL(`/admin/groups?group=${encodeURIComponent(group.id)}`)}
+                      >
+                        {group.name}
+                      </a>
+                    ))}
+                    {source && source.additional_group_count > 0 && (
+                      <span>
+                        {t.additionalRoleGroups.replace(
+                          '{count}',
+                          String(source.additional_group_count),
+                        )}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
 
       <div className="mt-4">

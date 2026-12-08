@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -44,9 +45,7 @@ describe('AdminAuthorizationDetailTypeEditPage', () => {
     fireEvent.change(screen.getByLabelText(t.descriptionLabel), {
       target: { value: 'Updated' },
     })
-    fireEvent.change(screen.getByLabelText(t.stateLabel), {
-      target: { value: 'disabled' },
-    })
+    await chooseSelectValue(screen.getByLabelText(t.stateLabel), 'disabled')
     fireEvent.click(screen.getByRole('button', { name: t.update }))
 
     await waitFor(() =>

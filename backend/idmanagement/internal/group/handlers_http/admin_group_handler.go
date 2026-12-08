@@ -81,6 +81,23 @@ type userGroupsResponse struct {
 	DirectRoles    []string               `json:"direct_roles"`
 	GroupRoles     []string               `json:"group_roles"`
 	EffectiveRoles []string               `json:"effective_roles"`
+	RoleSources    []roleAssignmentSource `json:"role_sources"`
+}
+
+type roleSourceGroup struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type roleAssignmentSource struct {
+	Role                 string            `json:"role"`
+	Direct               bool              `json:"direct"`
+	Groups               []roleSourceGroup `json:"groups"`
+	AdditionalGroupCount int               `json:"additional_group_count"`
+}
+
+type tenantRoleNamesResponse struct {
+	Roles []string `json:"roles"`
 }
 
 const (
@@ -528,12 +545,32 @@ func HandleListUserGroups(d Deps, c *echo.Context) error {
 		}
 		groups[i] = toGroupSummaryResponse(group, count)
 	}
+	sources := make([]roleAssignmentSource, len(view.RoleSources))
+	for i, source := range view.RoleSources {
+		groups := make([]roleSourceGroup, len(source.Groups))
+		for j, group := range source.Groups {
+			groups[j] = roleSourceGroup{ID: group.ID, Name: group.Name}
+		}
+		sources[i] = roleAssignmentSource{Role: source.Role, Direct: source.Direct, Groups: groups, AdditionalGroupCount: source.Additional}
+	}
 	return r.Status200(c, contract.JSON(userGroupsResponse{
 		Groups:         groups,
 		DirectRoles:    view.DirectRoles,
 		GroupRoles:     view.GroupRoles,
 		EffectiveRoles: view.EffectiveRoles,
+		RoleSources:    sources,
 	}))
+}
+
+func HandleListTenantRoleNames(d Deps, c *echo.Context) error {
+	if _, err := d.RequireAdmin(c); err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	roles, err := groupusecases.TenantRoleNames(c.Request().Context(), adminGroupDeps(d))
+	if err != nil {
+		return err
+	}
+	return contract.ListTenantRoleNames{}.Status200(c, contract.JSON(tenantRoleNamesResponse{Roles: roles}))
 }
 
 func adminGroupDeps(d Deps) groupusecases.AdminGroupDeps {

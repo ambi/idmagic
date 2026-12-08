@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconRefresh, IconSearch, IconX } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { ResourceListToolbar } from '../../components/ResourceListToolbar'
@@ -193,46 +194,37 @@ export function JobsBrowser({
       <Card className="p-5">
         <form onSubmit={handleQuery} className="grid gap-4 lg:grid-cols-4">
           <Field label={t.statusFieldLabel}>
-            <select
+            <Select
+              aria-label={t.statusFieldLabel}
               value={status}
-              onChange={(e) => setStatus(e.target.value as AdminJobStatus | '')}
-              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-            >
-              <option value="">{t.anyOption}</option>
-              {STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {statusLabel(value, t)}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setStatus(next as AdminJobStatus | '')}
+              options={[
+                { value: '', label: t.anyOption },
+                ...STATUSES.map((value) => ({ value: value, label: statusLabel(value, t) })),
+              ]}
+            />
           </Field>
           <Field label={t.kindFieldLabel}>
-            <select
+            <Select
+              aria-label={t.kindFieldLabel}
               value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-            >
-              <option value="">{t.anyOption}</option>
-              {kinds.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setKind(next)}
+              options={[
+                { value: '', label: t.anyOption },
+                ...kinds.map((value) => ({ value: value, label: value })),
+              ]}
+            />
           </Field>
           <Field label={t.laneFieldLabel}>
-            <select
+            <Select
+              aria-label={t.laneFieldLabel}
               value={lane}
-              onChange={(e) => setLane(e.target.value as AdminJobLane | '')}
-              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-            >
-              <option value="">{t.anyOption}</option>
-              {LANES.map((value) => (
-                <option key={value} value={value}>
-                  {laneLabel(value, t)}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setLane(next as AdminJobLane | '')}
+              options={[
+                { value: '', label: t.anyOption },
+                ...LANES.map((value) => ({ value: value, label: laneLabel(value, t) })),
+              ]}
+            />
           </Field>
           <div className="flex items-end">
             <Button type="submit" disabled={busy}>

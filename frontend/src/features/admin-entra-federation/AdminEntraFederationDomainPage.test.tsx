@@ -91,6 +91,7 @@ describe('ドメインの詳細', () => {
       )
       expect(screen.getByText(dictionary.statusUnverified)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: dictionary.copySetupScript }))
+      expect(await screen.findByRole('status')).toHaveTextContent(dictionary.commandCopiedNotice)
       await waitFor(() => expect(copy).toHaveBeenLastCalledWith('Apply-Script'))
       fireEvent.click(screen.getByText(dictionary.advancedSettings, { selector: 'summary' }))
       expect(screen.getByText(dictionary.statusUnverifiedDescription)).toBeInTheDocument()
@@ -111,7 +112,6 @@ describe('ドメインの詳細', () => {
         'href',
         '/admin/applications/app-1/entra/contoso.com/edit',
       )
-      expect(screen.getByRole('status')).toHaveTextContent(dictionary.commandCopiedNotice)
     })
   }
 

@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-agent-edit`　`/admin/agents/$agentId/edit`
 
-表示情報と責任者を更新する
+基本情報とガードレールを一度に保存する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報と責任者の変更、保存と未保存の変更の破棄 |
+| 表示内容 | 基本情報と責任者の変更、デフォルトと Agent 固有のガードレールの変更・削除、部分失敗と残った変更の再試行 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 保存 | 更新が成功 | IdMagic.IdManagement.Operations.UpdateAgent | 詳細へ戻る | [Agent 詳細](admin-agent-detail.md) / ready | なし |
+| save | ready | 保存 | 変更した箇所の更新が成功 | IdMagic.IdManagement.Operations.UpdateAgent、IdMagic.OAuth2.Operations.PutAdminAgentGuardrailPolicy、IdMagic.OAuth2.Operations.DeleteAdminAgentGuardrailPolicy | 詳細へ戻る | [Agent 詳細](admin-agent-detail.md) / ready | なし |
+| retry | ready | 保存を再試行 | 基本情報またはガードレールの保存が失敗 | UI 内の操作 | 未保存の変更だけを要求する | [Agent を編集](admin-agent-edit.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 
 ## 表示状態

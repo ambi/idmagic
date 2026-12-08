@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { type FormEvent, useRef, useState } from 'react'
 import { writeRelationTuples } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
@@ -253,59 +254,49 @@ export function McpPrincipalAssignments({
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1">
             <Label htmlFor="principal-operation">{t.principalOperation}</Label>
-            <select
+            <Select
               id="principal-operation"
-              className="block w-full rounded-md border p-2"
               value={operationID}
               disabled={busy}
-              onChange={(event) => {
-                setOperationID(event.target.value)
+              onValueChange={(next) => {
+                setOperationID(next)
                 setSubjectID('')
                 setRange(NO_RANGE)
               }}
-            >
-              {rules.map((rule) => (
-                <option
-                  key={rule.tool!.assignment_resource_id}
-                  value={rule.tool!.assignment_resource_id}
-                >
-                  {rule.tool!.display_name}
-                </option>
-              ))}
-            </select>
+              options={rules.map((rule) => ({
+                value: rule.tool!.assignment_resource_id!,
+                label: rule.tool!.display_name,
+              }))}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="principal-kind">{t.principalKind}</Label>
-            <select
+            <Select
               id="principal-kind"
-              className="block w-full rounded-md border p-2"
               value={kind}
               disabled={busy}
-              onChange={(event) => {
-                setKind(event.target.value as 'user' | 'group')
+              onValueChange={(next) => {
+                setKind(next as 'user' | 'group')
                 setSubjectID('')
               }}
-            >
-              <option value="user">{t.principalUser}</option>
-              <option value="group">{t.principalGroup}</option>
-            </select>
+              options={[
+                { value: 'user', label: t.principalUser },
+                { value: 'group', label: t.principalGroup },
+              ]}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="principal-subject">{t.principalName}</Label>
-            <select
+            <Select
               id="principal-subject"
-              className="block w-full rounded-md border p-2"
               value={subjectID}
               disabled={busy}
-              onChange={(event) => setSubjectID(event.target.value)}
-            >
-              <option value="">—</option>
-              {options.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setSubjectID(next)}
+              options={[
+                { value: '', label: '—' },
+                ...options.map((option) => ({ value: option.id, label: option.name })),
+              ]}
+            />
           </div>
         </div>
         {scoped ? (

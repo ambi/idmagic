@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { type FormEvent, useRef, useState } from 'react'
 import { tenantURL } from '../../api'
 import { RELATION_TUPLE_LIST_LIMIT, writeRelationTuples } from '../../api/admin'
@@ -16,7 +17,7 @@ import type {
   RelationTuple,
   ResourceTypeDefinition,
 } from '../../types'
-import { authorizationErrorMessage, selectClassName } from './AdminAuthorizationShared'
+import { authorizationErrorMessage } from './AdminAuthorizationShared'
 import { adminAuthorizationDictionary } from './AdminAuthorizationPage.i18n'
 import { agentAccessDictionary } from './agentAccess.i18n'
 
@@ -164,21 +165,17 @@ export function AdminAgentAccessPage({
       <Label htmlFor={id} required>
         {label}
       </Label>
-      <select
+      <Select
         id={id}
         required
         disabled={busy}
-        className={selectClassName}
         value={value}
-        onChange={(event) => change(event.target.value)}
-      >
-        <option value="">{t.choose}</option>
-        {items.map((item) => (
-          <option key={item.value} value={item.value}>
-            {item.label}
-          </option>
-        ))}
-      </select>
+        onValueChange={(next) => change(next)}
+        options={[
+          { value: '', label: t.choose },
+          ...items.map((item) => ({ value: item.value, label: item.label })),
+        ]}
+      />
     </div>
   )
 

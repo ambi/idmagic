@@ -73,6 +73,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/admin/v1/users/:sub/required-actions", func(c *echo.Context) error { return userhttp.HandleSetUserRequiredAction(d, c) })
 	g.DELETE("/api/admin/v1/users/:sub/required-actions/:action", func(c *echo.Context) error { return userhttp.HandleClearUserRequiredAction(d, c) })
 	g.GET("/api/admin/v1/users/:sub/groups", func(c *echo.Context) error { return grouphttp.HandleListUserGroups(d, c) })
+	g.GET("/api/admin/v1/role-names", func(c *echo.Context) error { return grouphttp.HandleListTenantRoleNames(d, c) })
 	g.GET("/api/admin/v1/groups", func(c *echo.Context) error { return grouphttp.HandleListGroups(d, c) })
 	g.GET("/api/admin/v1/groups/:group_id", func(c *echo.Context) error { return grouphttp.HandleGetGroup(d, c) })
 	g.POST("/api/admin/v1/groups", func(c *echo.Context) error { return grouphttp.HandleCreateGroup(d, c) })

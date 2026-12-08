@@ -15,6 +15,8 @@ import {
   publishDocumentViewerModel,
   setInputValue,
   setSelectValue,
+  selectOptionByLabel,
+  selectedOptionLabel,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -115,8 +117,8 @@ test('administrator governs a real agent from the console', async () => {
     await setInputValue(view, '#resource', state.resource)
     await setInputValue(view, '#name', connectionName)
     await setInputValue(view, '#scopes', state.read_scope)
-    // 評価用のクライアントは手順 2 のサービスを名前で選ぶ。一覧の読み込みを待ってから選ぶ。
-    await waitForText(view, gatewayName)
+    // 評価用のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
+    // setSelectValue が開いた一覧に項目が現れるのを待つ。
     await setSelectValue(view, '#evaluator-client', gatewayClientID)
     await view.evaluate(
       `[...document.querySelectorAll('summary')].find(node=>node.textContent==='Add a legacy evaluation rule')?.click()`,
@@ -159,15 +161,10 @@ test('administrator governs a real agent from the console', async () => {
     await waitForPage(view, 'admin-agent-access')
     await clickLinkByText(view, 'Add access')
     await waitForPage(view, 'admin-agent-access-create')
-    const serverID = String(
-      await view.evaluate(
-        `Array.from(document.querySelector('#access-connection').options).find(option => option.text === ${JSON.stringify(connectionName)})?.value`,
-      ),
-    )
-    await setSelectValue(view, '#access-connection', serverID)
+    const serverID = await selectOptionByLabel(view, '#access-connection', connectionName)
     await setSelectValue(view, '#access-permission', 'document:viewer')
     await setInputValue(view, '#access-resource', state.public_document)
-    expect(await view.evaluate(`document.querySelector('#access-agent').value`)).toBe(agentID)
+    expect(await selectedOptionLabel(view, '#access-agent')).toBe(name)
     await clickEnabledButtonByText(view, 'Grant access')
     await waitForPage(view, 'admin-agent-access')
     await waitForText(view, 'Access assignment added.')

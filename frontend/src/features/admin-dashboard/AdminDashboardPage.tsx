@@ -102,12 +102,6 @@ export function AdminDashboardPage({
             href={tenantURL('/admin/sign-in-policy')}
             actionLabel={t.setPolicyAction}
           />
-          <SecurityTaskCard
-            title={t.federationTaskTitle}
-            description={t.federationTaskDescription}
-            href={tenantURL('/admin/federation/entra')}
-            actionLabel={t.configureFederationAction}
-          />
         </ul>
       </Card>
 

@@ -6,6 +6,8 @@ import {
   openWebView,
   setInputValue,
   setSelectValue,
+  selectOptionByLabel,
+  selectedOptionLabel,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -48,12 +50,7 @@ test('administrator assigns registered operations from resource connections', as
     await waitForPage(view, 'admin-agent-resources')
     await clickLinkByText(view, 'Edit MCP resource servers and operations')
     await waitForPage(view, 'admin-agent-resources-edit')
-    const serverID = String(
-      await view.evaluate(
-        `[...document.querySelector('#resource-connection').options].find(option=>option.textContent===${JSON.stringify(connection)})?.value`,
-      ),
-    )
-    await setSelectValue(view, '#resource-connection', serverID)
+    const serverID = await selectOptionByLabel(view, '#resource-connection', connection)
     await view.evaluate(
       `[...document.querySelectorAll('label')].find(node=>node.textContent.includes('Read documents'))?.querySelector('input[type=checkbox]')?.click()`,
     )
@@ -85,9 +82,7 @@ test('administrator assigns registered operations from resource connections', as
     await waitForText(view, agentName)
     await view.evaluate(`document.querySelector('tbody a').click()`)
     await waitForPage(view, 'admin-agent-resources-edit')
-    expect(await view.evaluate(`document.querySelector('#resource-connection').value`)).toBe(
-      serverID,
-    )
+    expect(await selectedOptionLabel(view, '#resource-connection')).toBe(connection)
     await view.evaluate(
       `[...document.querySelectorAll('label')].find(node=>node.textContent.includes('Read documents'))?.querySelector('input[type=checkbox]')?.click()`,
     )

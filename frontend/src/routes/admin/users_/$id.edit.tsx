@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getAdminUser } from '../../../api/admin'
+import { getAdminUser, listTenantRoleNames } from '../../../api/admin'
 import { request } from '../../../api/core'
 import { AdminUserEditPage } from '../../../features/admin-users/AdminUserEditPage'
 import type { TenantUserAttributeSchema } from '../../../types'
@@ -9,15 +9,17 @@ import { PageMarker } from '../../-page'
 export const Route = createFileRoute('/admin/users_/$id/edit')({
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const [user, schema] = await Promise.all([
+    const [user, schema, roleNames] = await Promise.all([
       getAdminUser(params.id),
       request<TenantUserAttributeSchema>('/api/admin/v1/tenant/user-attribute-schema'),
+      listTenantRoleNames(),
     ])
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       user,
       schema,
+      roleNames,
     }
   },
   component: AdminUserEditRoute,

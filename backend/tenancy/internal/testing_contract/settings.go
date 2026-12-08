@@ -145,7 +145,9 @@ func branding(t *testing.T, f SettingsFixture) {
 		FaviconObjectKey: "favicon/1", FaviconURL: "https://cdn.example/favicon.png", PrimaryColor: "#112233", AccentColor: "#445566",
 		FooterLink1: tenancydomain.TenantFooterLink{Label: "Terms", URL: "https://acme.example/terms"},
 		FooterLink2: tenancydomain.TenantFooterLink{Label: "Privacy", URL: "https://acme.example/privacy"},
-		FooterText:  "© Acme", CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second),
+		FooterText:  "© Acme",
+		SignInAside: tenancydomain.TenantSignInAside{Mode: "custom", Title: "Welcome to Acme", Text: "Sign in with your work account."},
+		CreatedAt:   f.Now, UpdatedAt: f.Now.Add(time.Second),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *full)
 	if err := f.Branding.Save(ctx, full); err != nil {

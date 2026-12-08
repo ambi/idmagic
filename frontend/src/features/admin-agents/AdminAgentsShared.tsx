@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent, AdminUser } from '../../types'
 import { adminAgentsDictionary, type AdminAgentsDictionary } from './AdminAgentsPage.i18n'
@@ -28,22 +29,18 @@ export function OwnerSelect({
 }) {
   const missing = value && !users.some((user) => user.id === value)
   return (
-    <select
+    <Select
       id={id}
       name={name}
-      value={value}
-      onChange={onChange ? (event) => onChange(event.target.value) : undefined}
+      value={value ?? ''}
+      onValueChange={onChange}
       disabled={disabled}
-      className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
-    >
-      {emptyLabel !== undefined ? <option value="">{emptyLabel}</option> : null}
-      {missing ? <option value={value}>{value}</option> : null}
-      {users.map((user) => (
-        <option key={user.id} value={user.id}>
-          {user.preferred_username}
-        </option>
-      ))}
-    </select>
+      options={[
+        ...(emptyLabel !== undefined ? [{ value: '', label: emptyLabel }] : []),
+        ...(missing ? [{ value: value, label: value }] : []),
+        ...users.map((user) => ({ value: user.id, label: user.preferred_username })),
+      ]}
+    />
   )
 }
 

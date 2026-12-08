@@ -1,3 +1,9 @@
+import {
+  IconChevronLeft,
+  IconChevronLeftPipe,
+  IconChevronRight,
+  IconChevronRightPipe,
+} from '@tabler/icons-react'
 import { useDictionary } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { Button } from './button'
@@ -39,34 +45,46 @@ export function PageNavigation({
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          aria-label={t.firstPage}
+          title={t.firstPage}
           disabled={!hasFirst}
           onClick={() => onNavigate(null)}
         >
-          {t.firstPage}
+          <IconChevronLeftPipe aria-hidden="true" />
         </Button>
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          aria-label={t.previousPage}
+          title={t.previousPage}
           disabled={!previousCursor}
           onClick={() => previousCursor && onNavigate(previousCursor)}
         >
-          {t.previousPage}
+          <IconChevronLeft aria-hidden="true" />
         </Button>
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          aria-label={t.nextPage}
+          title={t.nextPage}
           disabled={!nextCursor}
           onClick={() => nextCursor && onNavigate(nextCursor)}
         >
-          {t.nextPage}
+          <IconChevronRight aria-hidden="true" />
         </Button>
         <Button
           type="button"
           variant="outline"
+          size="icon"
+          aria-label={t.lastPage}
+          title={t.lastPage}
           disabled={!lastCursor}
           onClick={() => lastCursor && onNavigate(lastCursor)}
         >
-          {t.lastPage}
+          <IconChevronRightPipe aria-hidden="true" />
         </Button>
       </div>
     </div>

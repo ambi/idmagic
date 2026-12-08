@@ -39,16 +39,7 @@ export function Brand({ compact = false, inverse = false, productName, logoURL }
             onError={() => setFailedLogoURL(safeLogoURL)}
           />
         ) : (
-          <>
-            <ProductMark size={32} />
-            <span
-              data-slot="brand-dot"
-              className={cn(
-                'absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 bg-teal-400',
-                inverse ? 'border-[#0a1020]' : 'border-white',
-              )}
-            />
-          </>
+          <ProductMark size={32} />
         )}
       </div>
       <div className="flex flex-col">

@@ -106,6 +106,38 @@ func (d Deps) handleUpdateAccessReviewPlan(c *echo.Context) error {
 	return r.Status200(c, contract.JSON(toAccessReviewPlanResponse(p)))
 }
 
+func (d Deps) handleDeleteAccessReviewPlan(c *echo.Context) error {
+	r := contract.DeleteAccessReviewPlan{}
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	actor, err := d.RequireAdmin(c)
+	if err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	var input struct {
+		ExpectedRevision int64 `json:"expected_revision"`
+	}
+	if err := support.DecodeJSON(c.Request(), &input); err != nil {
+		return r.Status400(c, problemInvalidReviewBody)
+	}
+	ctx := c.Request().Context()
+	err = igusecases.DeleteAccessReviewPlan(ctx, d.accessReviewDeps(), tenantports.TenantID(ctx), actor.ID, c.Param("plan_id"), input.ExpectedRevision, time.Now().UTC())
+	if body, ok := reviewInvalid(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := reviewConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if errors.Is(err, igdomain.ErrAccessReviewPlanStarted) {
+		return r.Status409(c, contract.Problem("access_review_plan_started", "This plan has started. Disable it to prevent future reviews."))
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
+}
+
 func (d Deps) handleListAccessReviews(c *echo.Context) error {
 	r := contract.ListAccessReviews{}
 	if _, err := d.RequireAdmin(c); err != nil {

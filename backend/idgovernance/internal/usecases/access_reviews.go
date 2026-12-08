@@ -189,6 +189,20 @@ func UpdateAccessReviewPlan(ctx context.Context, deps AccessReviewDeps, tenant, 
 	return p, err
 }
 
+func DeleteAccessReviewPlan(ctx context.Context, deps AccessReviewDeps, tenant, actor, id string, revision int64, now time.Time) error {
+	if deps.Emit == nil {
+		return errors.New("access review audit is not configured")
+	}
+	if revision < 1 {
+		return igdomain.ErrAccessReviewInvalid
+	}
+	if err := deps.Plans.DeleteUnstartedPlan(ctx, tenant, id, revision); err != nil {
+		return err
+	}
+	emitReviewEvent(deps, tenant, actor, id, "", "", "plan_deleted", now)
+	return nil
+}
+
 func DecideAccessReview(ctx context.Context, deps AccessReviewDeps, tenant, reviewID, itemID, reviewer, decision string, now time.Time) (*igdomain.AccessReview, error) {
 	if deps.Emit == nil {
 		return nil, errors.New("access review audit is not configured")

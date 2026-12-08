@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import { useState } from 'react'
 import { Button } from '../../components/ui/button'
@@ -6,7 +7,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { adminAuthorizationDictionary } from './AdminAuthorizationPage.i18n'
-import { selectClassName } from './AdminAuthorizationShared'
 import {
   formatSubjectForm,
   isValidName,
@@ -50,19 +50,15 @@ function NameSelect({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select
+      <Select
         id={id}
-        className={selectClassName}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{t.choose}</option>
-        {options.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
+        onValueChange={(next) => onChange(next)}
+        options={[
+          { value: '', label: t.choose },
+          ...options.map((name) => ({ value: name, label: name })),
+        ]}
+      />
     </div>
   )
 }
@@ -98,16 +94,16 @@ function SubjectFormAdder({
     <div className="flex flex-wrap items-end gap-2">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${idPrefix}-kind`}>{t.subjectFormKind}</Label>
-        <select
+        <Select
           id={`${idPrefix}-kind`}
-          className={selectClassName}
           value={kind}
-          onChange={(event) => setKind(event.target.value as SubjectFormDraft['kind'])}
-        >
-          <option value="object">{t.subjectObject}</option>
-          <option value="subject_set">{t.subjectSet}</option>
-          <option value="wildcard">{t.subjectWildcard}</option>
-        </select>
+          onValueChange={(next) => setKind(next as SubjectFormDraft['kind'])}
+          options={[
+            { value: 'object', label: t.subjectObject },
+            { value: 'subject_set', label: t.subjectSet },
+            { value: 'wildcard', label: t.subjectWildcard },
+          ]}
+        />
       </div>
       <NameSelect
         id={`${idPrefix}-type`}
@@ -157,18 +153,16 @@ function RewriteEditor({
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${idPrefix}-rewrite-kind`}>{t.rewriteKind}</Label>
-          <select
+          <Select
             id={`${idPrefix}-rewrite-kind`}
-            className={selectClassName}
             value={rewrite.kind}
-            onChange={(event) =>
-              onChange(REWRITE_DEFAULTS[event.target.value as RewriteDraft['kind']])
-            }
-          >
-            <option value="direct">{t.rewriteDirect}</option>
-            <option value="computed_userset">{t.rewriteComputed}</option>
-            <option value="tuple_to_userset">{t.rewriteTupleToUserset}</option>
-          </select>
+            onValueChange={(next) => onChange(REWRITE_DEFAULTS[next as RewriteDraft['kind']])}
+            options={[
+              { value: 'direct', label: t.rewriteDirect },
+              { value: 'computed_userset', label: t.rewriteComputed },
+              { value: 'tuple_to_userset', label: t.rewriteTupleToUserset },
+            ]}
+          />
         </div>
         <Button type="button" variant="ghost" onClick={onRemove}>
           <IconX size={16} aria-hidden="true" />

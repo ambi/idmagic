@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -178,9 +179,7 @@ describe('SystemTenantEndpointStylePage', () => {
     const fetchMock = stubFetch(204)
     await renderWithRouter(<SystemTenantEndpointStylePage csrfToken="csrf" tenant={tenant} />)
 
-    fireEvent.change(screen.getByLabelText(t.endpointStyleLabel), {
-      target: { value: 'subdomain' },
-    })
+    await chooseSelectValue(screen.getByLabelText(t.endpointStyleLabel), 'subdomain')
     fireEvent.click(screen.getByRole('button', { name: t.save }))
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent(t.endpointStyleWarning)

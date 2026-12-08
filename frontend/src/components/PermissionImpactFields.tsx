@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useDictionary } from '../lib/i18n'
 import type { PermissionImpact } from '../types'
 import { Label } from './ui/label'
@@ -19,40 +20,38 @@ export function PermissionImpactFields({
     <fieldset className="grid gap-2 rounded-md border p-3">
       <legend className="px-1 text-sm font-medium">{label ?? t.impact}</legend>
       <Label htmlFor={`${id}-changes`}>{t.changes}</Label>
-      <select
+      <Select
         id={`${id}-changes`}
-        className="rounded-md border p-2 text-sm"
         value={value?.changes ?? ''}
-        onChange={(event) =>
+        onValueChange={(next) =>
           onChange(
-            event.target.value
+            next
               ? {
-                  changes: event.target.value as PermissionImpact['changes'],
+                  changes: next as PermissionImpact['changes'],
                   personal_data: value?.personal_data ?? true,
                 }
               : null,
           )
         }
-      >
-        <option value="">{t.unknown}</option>
-        <option value="none">{t.none}</option>
-        <option value="reversible">{t.reversible}</option>
-        <option value="irreversible">{t.irreversible}</option>
-      </select>
+        options={[
+          { value: '', label: t.unknown },
+          { value: 'none', label: t.none },
+          { value: 'reversible', label: t.reversible },
+          { value: 'irreversible', label: t.irreversible },
+        ]}
+      />
       {value ? (
         <>
           <Label htmlFor={`${id}-personal-data`}>{t.personalLabel}</Label>
-          <select
+          <Select
             id={`${id}-personal-data`}
-            className="rounded-md border p-2 text-sm"
             value={String(value.personal_data)}
-            onChange={(event) =>
-              onChange({ ...value, personal_data: event.target.value === 'true' })
-            }
-          >
-            <option value="true">{t.yes}</option>
-            <option value="false">{t.no}</option>
-          </select>
+            onValueChange={(next) => onChange({ ...value, personal_data: next === 'true' })}
+            options={[
+              { value: 'true', label: t.yes },
+              { value: 'false', label: t.no },
+            ]}
+          />
         </>
       ) : null}
     </fieldset>

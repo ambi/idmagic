@@ -27,6 +27,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | `/admin/settings_/saml-idp-profiles_/$profileId` | layout | SAML IdP プロファイルの詳細と編集を束ねる Outlet。 |
 | `/admin/identity-providers_/$id` | layout | 外部 IdP の詳細と編集を束ねる Outlet。 |
 | `/admin/agents_/$agentId` | layout | Agent の詳細、編集と個別の管理ページを束ねる Outlet。 |
+| `/admin/agents_/$agentId/guardrail/edit` | redirect | 保存済みのリンクから Agent 編集画面のガードレールへ転送する。 |
+| `/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit` | redirect | 保存済みのリンクから関連付けを保有する Agent の資格情報へ転送する。 |
 | `/admin/groups_/$groupId` | layout | グループの詳細と編集を束ねる Outlet。 |
 | `/admin/applications_/$applicationId` | layout | アプリケーションの詳細、編集と同期管理を束ねる Outlet。 |
 | `/admin/access-reviews_/$planId` | layout | レビュー計画の詳細と編集を束ねる Outlet。 |

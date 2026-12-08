@@ -212,6 +212,18 @@ func (r *UserRepository) FindByEmail(_ context.Context, tenantID, email string) 
 	return nil, nil
 }
 
+func (r *UserRepository) ListRoleNames(_ context.Context, tenantID string) ([]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	roles := []string{}
+	for _, user := range r.bySub {
+		if user.TenantID == tenantID && !user.IsDeleted() {
+			roles = append(roles, user.Roles...)
+		}
+	}
+	return roles, nil
+}
+
 func (r *UserRepository) FindAll(_ context.Context, tenantID string) ([]*userdomain.User, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

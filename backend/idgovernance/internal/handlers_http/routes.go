@@ -47,6 +47,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/access-review-plans", d.handleListAccessReviewPlans)
 	g.POST("/api/admin/v1/access-review-plans", d.handleCreateAccessReviewPlan)
 	g.PUT("/api/admin/v1/access-review-plans/:plan_id", d.handleUpdateAccessReviewPlan)
+	g.DELETE("/api/admin/v1/access-review-plans/:plan_id", d.handleDeleteAccessReviewPlan)
 	g.GET("/api/admin/v1/access-review-plans/:plan_id/reviews", d.handleListAccessReviews)
 	g.GET("/api/account/v1/access-reviews", d.handleListMyAccessReviews)
 	g.POST("/api/account/v1/access-reviews/:review_id/items/:item_id", d.handleDecideAccessReview)

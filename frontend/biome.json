@@ -19,6 +19,12 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "correctness": {
+        "noRestrictedElements": {
+          "level": "error",
+          "options": { "elements": { "select": "Use Select or SearchableSelect." } }
+        }
+      },
       "style": {
         "noNonNullAssertion": "off",
         "useNodejsImportProtocol": "off",

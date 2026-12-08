@@ -126,7 +126,7 @@ export function LoginPage({ csrfToken, returnTo }: { csrfToken: string; returnTo
   }
 
   return (
-    <AuthShell>
+    <AuthShell useSignInAside>
       <div className="flex flex-col gap-7">
         <header className="flex flex-col gap-2.5">
           <p className="eyebrow">{t.eyebrow}</p>

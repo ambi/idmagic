@@ -912,22 +912,20 @@ export async function setInputValue(
   throw new Error(`timeout waiting for input ${selector}, body=${body}, last url=${view.url}`)
 }
 
+// selectedOptionLabel は、共通の選択部品のトリガーが表示する選択中の項目名を返す。トリガーは
+// 開閉の記号も持つので、値の表示部分だけを読む。
+export async function selectedOptionLabel(view: Bun.WebView, selector: string): Promise<string> {
+  return view.evaluate<string>(
+    `document.querySelector(${JSON.stringify(`${selector} [data-slot="select-value"]`)})?.textContent?.trim() ?? ''`,
+  )
+}
+
 export async function setSelectValue(
   view: Bun.WebView,
   selector: string,
   value: string,
 ): Promise<void> {
-  const changed = await view.evaluate(`(() => {
-    const select = document.querySelector(${JSON.stringify(selector)})
-    if (!(select instanceof HTMLSelectElement)) return false
-    select.value = ${JSON.stringify(value)}
-    select.dispatchEvent(new Event('input', { bubbles: true }))
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    return true
-  })()`)
-  if (changed !== true) {
-    throw new Error(`select not found: ${selector}`)
-  }
+  await setSelectValueAt(view, selector, 0, value)
 }
 
 // setSelectValueAt は selector に複数マッチする場合に index 番目 (0 始まり) の
@@ -938,17 +936,49 @@ export async function setSelectValueAt(
   index: number,
   value: string,
 ): Promise<void> {
-  const changed = await view.evaluate(`(() => {
-    const select = document.querySelectorAll(${JSON.stringify(selector)})[${index}]
-    if (!(select instanceof HTMLSelectElement)) return false
-    select.value = ${JSON.stringify(value)}
-    select.dispatchEvent(new Event('input', { bubbles: true }))
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+  await chooseSelectOption(view, selector, index, value, 'value')
+}
+
+export function selectOptionByLabel(
+  view: Bun.WebView,
+  selector: string,
+  label: string,
+): Promise<string> {
+  return chooseSelectOption(view, selector, 0, label, 'label')
+}
+
+async function chooseSelectOption(
+  view: Bun.WebView,
+  selector: string,
+  index: number,
+  expected: string,
+  match: 'label' | 'value',
+): Promise<string> {
+  const opened = await view.evaluate(`(() => {
+    const trigger = document.querySelectorAll(${JSON.stringify(selector)})[${index}]
+    if (!(trigger instanceof HTMLButtonElement) || trigger.disabled) return false
+    trigger.click()
     return true
   })()`)
-  if (changed !== true) {
+  if (!opened) {
     throw new Error(`select not found at index ${index}: ${selector}`)
   }
+  const deadline = Date.now() + 10000
+  while (Date.now() < deadline) {
+    const selected = await view.evaluate<string | null>(`(() => {
+      const trigger = document.querySelectorAll(${JSON.stringify(selector)})[${index}]
+      const list = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+      const option = [...(list?.querySelectorAll('[role="option"][data-value]') ?? [])]
+        .find((item) => ${match === 'label' ? 'item.textContent.trim()' : 'item.dataset.value'} === ${JSON.stringify(expected)})
+      if (!(option instanceof HTMLElement)) return null
+      option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      option.click()
+      return option.dataset.value
+    })()`)
+    if (typeof selected === 'string') return selected
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(`select option ${JSON.stringify(expected)} not found: ${selector}`)
 }
 
 // トリガーは Base UI の Select/DropdownMenu どちらも <button> を描画する。項目は Select が

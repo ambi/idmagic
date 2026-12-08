@@ -1,4 +1,4 @@
-import { IconCircleCheckFilled, IconHelpCircle, IconLock, IconSparkles } from '@tabler/icons-react'
+import { IconHelpCircle, IconLock } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { tenantBrandStyle, useTenantBranding } from '../lib/useTenantBranding'
 import { useDictionary } from '../lib/i18n'
@@ -12,12 +12,21 @@ type AuthShellProps = {
   asideText?: string
   // aside=false で左のプロモ枠を出さない (認証済み self-service 画面向け)。
   aside?: boolean
+  useSignInAside?: boolean
 }
 
-export function AuthShell({ children, asideTitle, asideText, aside = true }: AuthShellProps) {
+export function AuthShell({
+  children,
+  asideTitle,
+  asideText,
+  aside = true,
+  useSignInAside = false,
+}: AuthShellProps) {
   const t = useDictionary(shellDictionary)
-  const assuranceItems = [t.secureSignIn, t.leastPrivilege, t.auditableIdentity]
   const branding = useTenantBranding()
+  const signInAside = useSignInAside ? branding.sign_in_aside : undefined
+  const showAside = aside && signInAside?.mode !== 'hidden'
+  const asideCopy = signInAside?.mode === 'custom' ? signInAside : undefined
   const footerLinks = [branding.footer_link_1, branding.footer_link_2].filter(
     (link): link is { label: string; url: string } => Boolean(link?.label && link.url),
   )
@@ -25,40 +34,18 @@ export function AuthShell({ children, asideTitle, asideText, aside = true }: Aut
   return (
     <div className="auth-background" style={tenantBrandStyle(branding)}>
       <div className="auth-container">
-        <div className={aside ? 'auth-frame' : 'auth-frame auth-frame--solo'}>
-          {aside ? (
+        <div className={showAside ? 'auth-frame' : 'auth-frame auth-frame--solo'}>
+          {showAside ? (
             <aside className="auth-aside">
               <Brand inverse productName={branding.product_name} logoURL={branding.logo_url} />
 
               <div className="auth-aside-copy">
-                <div className="flex w-fit items-center gap-2 text-xs font-semibold uppercase tracking-normal text-teal-300">
-                  <IconSparkles size={14} aria-hidden="true" />
-                  {t.identityControl}
-                </div>
-                <div className="flex flex-col gap-4">
-                  <h1 className="aside-title">{asideTitle ?? t.defaultAuthAsideTitle}</h1>
-                  <p className="aside-text">{asideText ?? t.defaultAuthAsideText}</p>
-                </div>
-                <ul className="grid gap-2.5" aria-label={t.security}>
-                  {assuranceItems.map((item) => (
-                    <li key={item} className="flex items-center gap-2.5 text-sm text-slate-300">
-                      <IconCircleCheckFilled
-                        size={16}
-                        className="shrink-0 text-teal-300"
-                        aria-hidden="true"
-                      />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-white/10 pt-5 text-xs text-slate-400">
-                <span className="flex items-center gap-2">
-                  <IconLock size={14} aria-hidden="true" />
-                  {t.protectedConnection}
-                </span>
-                <span>OpenID Connect / OAuth 2.0</span>
+                <h2 className="aside-title">
+                  {asideCopy?.title ?? asideTitle ?? t.defaultAuthAsideTitle}
+                </h2>
+                <p className="aside-text whitespace-pre-line">
+                  {asideCopy?.text ?? asideText ?? t.defaultAuthAsideText}
+                </p>
               </div>
             </aside>
           ) : null}

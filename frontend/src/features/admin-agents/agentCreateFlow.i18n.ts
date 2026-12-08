@@ -6,7 +6,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     authHeading: '認証',
     authHelp:
       'エージェントが本物であることを、秘密鍵の署名で証明します。IdMagic へ渡すのは公開鍵だけです。登録と同時に認証用クライアントを作成して紐付けます。',
-    authKey: '公開鍵を貼る',
+    authKey: '公開鍵を使う',
     authJwksUri: 'JWKS の URL を指定する',
     authLater: '後で設定する',
     publicKeyLabel: '公開鍵（PEM、JWK、JWKS）',
@@ -45,7 +45,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     authHeading: 'Authentication',
     authHelp:
       'The agent proves itself by signing with its private key. Only the public key is given to IdMagic. An authentication client is created and bound when you register.',
-    authKey: 'Paste a public key',
+    authKey: 'Use a public key',
     authJwksUri: 'Use a JWKS URL',
     authLater: 'Set up later',
     publicKeyLabel: 'Public key (PEM, JWK, or JWKS)',

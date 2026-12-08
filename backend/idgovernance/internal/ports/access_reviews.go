@@ -14,6 +14,7 @@ type AccessReviewPlanRepository interface {
 	ReadyPlans(context.Context, time.Time) ([]*igdomain.AccessReviewPlan, error)
 	FindPlan(context.Context, string, string) (*igdomain.AccessReviewPlan, error)
 	UpdatePlan(context.Context, string, string, func(*igdomain.AccessReviewPlan) error) (*igdomain.AccessReviewPlan, error)
+	DeleteUnstartedPlan(ctx context.Context, tenant, id string, revision int64) error
 	// CaptureReview は読み取った revision と次回時刻が一致するときだけ、回と次回時刻を同時に確定する。
 	CaptureReview(context.Context, *igdomain.AccessReviewPlan, *igdomain.AccessReview, *time.Time) (bool, error)
 }

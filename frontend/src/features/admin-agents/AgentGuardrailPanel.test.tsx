@@ -1,12 +1,25 @@
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import * as api from '../../api'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AgentGuardrailLimits } from '../../types'
+import type { AdminAgent, AgentGuardrailLimits } from '../../types'
 import { AgentGuardrailPanel } from './AgentGuardrailPanel'
+import { AdminAgentEditPage } from './AdminAgentEditPage'
+import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentGuardrailDictionary } from './AgentGuardrailPanel.i18n'
 
 const t = agentGuardrailDictionary.en
+const edit = adminAgentsDictionary.en
+const agent: AdminAgent = {
+  id: 'bot',
+  tenant_id: 'default',
+  name: 'Bot',
+  kind: 'autonomous',
+  owner_user_id: 'owner',
+  status: 'active',
+  client_ids: [],
+  created_at: '2026-01-01T00:00:00Z',
+}
 
 const policy = {
   agent_id: 'bot',
@@ -24,14 +37,14 @@ describe('AgentGuardrailPanel', () => {
       ...policy,
       version: 'version-two',
     })
-    await renderWithRouter(<AgentGuardrailPanel agentID="bot" csrfToken="csrf" />)
+    await renderWithRouter(<AdminAgentEditPage agent={agent} csrfToken="csrf" />)
     await waitFor(() =>
       expect((screen.getByLabelText(t.ttlLabel) as HTMLInputElement).value).toBe('60'),
     )
 
     fireEvent.change(screen.getByLabelText(t.maxIssuancesLabel), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText(t.windowSecondsLabel), { target: { value: '60' } })
-    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    fireEvent.click(screen.getByRole('button', { name: edit.save }))
 
     await waitFor(() => expect(put).toHaveBeenCalled())
     const [, , limits, expected] = put.mock.calls[0] as unknown as [
@@ -44,28 +57,16 @@ describe('AgentGuardrailPanel', () => {
     expect(limits.issuance_rate).toEqual({ max_issuances: 5, window_seconds: 60 })
     // 空の許可は「何も許さない」なので、空欄から送らない。
     expect(limits.allowed_resources).toBeUndefined()
-    expect(await screen.findByRole('status')).toHaveTextContent(t.saved)
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
-
-  it('tells the administrator about a concurrent change', async () => {
-    spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
-    spyOn(api, 'putAgentGuardrailPolicy').mockRejectedValue(
-      new api.AuthenticationAPIError('conflict', 'agent_guardrail_conflict'),
-    )
-    await renderWithRouter(<AgentGuardrailPanel agentID="bot" csrfToken="csrf" />)
-    fireEvent.click(await screen.findByRole('button', { name: t.save }))
-    await screen.findByText(t.conflict)
   })
 
   //spec:covers WCAG22-LABELS-ERRORS: 契約の範囲を外れる値、片方だけの発行の上限、日時でない値を欄のエラー文で示し、保存しないこと
   it('keeps limits the contract rejects from being saved', async () => {
     spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
     const put = spyOn(api, 'putAgentGuardrailPolicy')
-    await renderWithRouter(<AgentGuardrailPanel agentID="bot" csrfToken="csrf" />)
-    const save = await screen.findByRole('button', { name: t.save })
+    await renderWithRouter(<AdminAgentEditPage agent={agent} csrfToken="csrf" />)
+    const save = screen.getByRole('button', { name: edit.save })
 
-    const depth = screen.getByLabelText(t.depthLabel)
+    const depth = await screen.findByLabelText(t.depthLabel)
     fireEvent.change(depth, { target: { value: '17' } })
     expect(depth).toHaveAccessibleDescription('Enter a whole number from 0 to 16.')
     fireEvent.change(depth, { target: { value: '16' } })
@@ -94,21 +95,6 @@ describe('AgentGuardrailPanel', () => {
     spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({ tenant_default: policy })
     await renderWithRouter(<AgentGuardrailPanel agentID="bot" />)
     await screen.findByText(t.agentNone)
-    expect(screen.queryByRole('button', { name: t.save })).toBeNull()
     expect(screen.getByText('60')).toBeTruthy()
-  })
-
-  it('requires confirmation before deleting and keeps a failure in the dialog', async () => {
-    spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({ agent: policy })
-    const remove = spyOn(api, 'deleteAgentGuardrailPolicy').mockRejectedValue(
-      new Error('unavailable'),
-    )
-    await renderWithRouter(<AgentGuardrailPanel agentID="bot" csrfToken="csrf" />)
-    fireEvent.click(await screen.findByRole('button', { name: t.remove }))
-    const dialog = await screen.findByRole('dialog')
-    expect(remove).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: t.remove }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(t.failed)
-    expect(screen.queryByRole('status')).toBeNull()
   })
 })

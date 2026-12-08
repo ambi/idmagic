@@ -36,6 +36,7 @@ type BrandingUpdateInput struct {
 	FooterLink1  *tenancydomain.TenantFooterLink
 	FooterLink2  *tenancydomain.TenantFooterLink
 	FooterText   *string
+	SignInAside  *tenancydomain.TenantSignInAside
 }
 
 // GetBranding は tenant の branding を返す。未設定なら tenant_id だけを持つ空の
@@ -92,6 +93,16 @@ func updateBranding(existing *tenancydomain.TenantBranding, tenantID string, inp
 	}
 	if input.FooterText != nil {
 		branding.FooterText = strings.TrimSpace(*input.FooterText)
+	}
+	if input.SignInAside != nil {
+		if input.SignInAside.Mode == "" {
+			return nil, ErrInvalidBranding
+		}
+		aside, err := input.SignInAside.Normalized()
+		if err != nil {
+			return nil, errors.Join(ErrInvalidBranding, err)
+		}
+		branding.SignInAside = aside
 	}
 	t := normalizeNow(now)
 	branding.UpdatedAt = t

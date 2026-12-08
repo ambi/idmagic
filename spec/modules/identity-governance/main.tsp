@@ -44,6 +44,20 @@ op CreateAccessReviewPlan(@body body: IdMagic.Contract.AccessReviewPlanInput): A
 @operationId("UpdateAccessReviewPlan") @route("/api/admin/v1/access-review-plans/{plan_id}") @put
 op UpdateAccessReviewPlan(@path plan_id: string, @body body: IdMagic.Contract.AccessReviewPlanUpdateRequest): AccessReviewPlanOK | AccessReviewBadRequest | AccessReviewConflict | IdMagic.Contract.AuthenticationRequiredResponse | AccessReviewForbidden;
 
+model DeleteAccessReviewPlanSuccess_204 {
+  @statusCode statusCode: 204;
+}
+model DeleteAccessReviewPlanConflict {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.AccessReviewConflictError | IdMagic.Contract.AccessReviewPlanStartedError;
+}
+
+@doc("管理者が、開始した回のない見直し計画を削除する。")
+@extension("x-api-token-scopes", #["access-reviews:write"])
+@operationId("DeleteAccessReviewPlan") @route("/api/admin/v1/access-review-plans/{plan_id}") @delete
+op DeleteAccessReviewPlan(@path plan_id: string, @body body: IdMagic.Contract.AccessReviewPlanDeleteRequest): DeleteAccessReviewPlanSuccess_204 | AccessReviewBadRequest | DeleteAccessReviewPlanConflict | IdMagic.Contract.AuthenticationRequiredResponse | AccessReviewForbidden;
+
 @doc("管理者が計画の各回の対象、判断、適用と通知の結果を取得する。")
 @extension("x-api-token-scopes", #["access-reviews:read"])
 @operationId("ListAccessReviews") @route("/api/admin/v1/access-review-plans/{plan_id}/reviews") @get

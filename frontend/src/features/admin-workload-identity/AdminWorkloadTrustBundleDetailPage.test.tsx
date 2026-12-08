@@ -69,43 +69,14 @@ function renderDetail(
 describe('AdminWorkloadTrustBundleDetailPage', () => {
   afterEach(() => restoreGlobals())
 
-  //spec:covers REQ-WORKLOADIDENTITY-014, REQ-WORKLOADIDENTITY-016: 試行結果と近似の警告を表示し、未束縛の Agent を区別する。
-  it('previews the subject and warns before saving an overlapping pattern', async () => {
-    const fetchMock = mock((_url: string, _init: RequestInit) =>
-      Promise.resolve(
-        response(200, {
-          matches: [binding],
-          possible_overlaps: [binding],
-          candidate_matches: true,
-        }),
-      ),
-    )
-    stubGlobal('fetch', fetchMock)
-    await renderDetail({})
-    fireEvent.change(screen.getByLabelText(t.subjectPatternLabel), {
-      target: { value: 'spiffe://example.org/ns/prod/sa/worker' },
-    })
-    fireEvent.change(screen.getByLabelText(t.sampleSubject), {
-      target: { value: 'spiffe://example.org/ns/prod/sa/worker' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: t.previewPattern }))
-    expect(await screen.findByText(t.previewOne)).toBeInTheDocument()
-    expect(screen.getByText(t.overlapWarning)).toBeInTheDocument()
-    expect(screen.getByText(t.candidateMatches)).toBeInTheDocument()
-    expect(screen.getByText(t.unboundAgentHelp)).toBeInTheDocument()
-    expect(fetchMock.mock.calls[0]?.[0]).toContain('/bindings/preview')
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1].body))).toEqual({
-      subject: 'spiffe://example.org/ns/prod/sa/worker',
-      subject_pattern: 'spiffe://example.org/ns/prod/sa/worker',
-    })
-  })
-
-  it('reads the subject pattern against the agent it maps to, by name', async () => {
+  it('links the subject pattern to the mapped agent credentials', async () => {
     await renderDetail({})
 
     expect(screen.getByText('spiffe://example.org/ns/prod/sa/*')).toBeInTheDocument()
-    // picker の現在値にも同じ名前が出るため、行と合わせて 2 箇所に現れる。
-    expect(screen.getAllByText('checkout-bot').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'checkout-bot' })).toHaveAttribute(
+      'href',
+      '/admin/agents/agent-1/credentials#workload-bindings',
+    )
   })
 
   it('falls back to the raw agent id when the agent is outside the picker page', async () => {
@@ -234,39 +205,5 @@ describe('AdminWorkloadTrustBundleDetailPage', () => {
     expect(
       await screen.findByText(t.spiffeBundleRefreshedNotice.replace('{count}', '1')),
     ).toBeInTheDocument()
-  })
-
-  it('refuses to offer binding creation when the tenant has no agents to bind to', async () => {
-    await renderDetail({ agents: [], bindings: [] })
-
-    expect(screen.getByText(t.noAgentsNotice)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: new RegExp(t.addBinding) })).toBeDisabled()
-  })
-
-  it('creates a binding for the chosen pattern and agent', async () => {
-    const fetchMock = mock((url: string, _init: RequestInit) =>
-      Promise.resolve(
-        url.endsWith('/preview')
-          ? response(200, { matches: [], possible_overlaps: [] })
-          : _init.method === 'GET'
-            ? response(200, { bindings: [binding] })
-            : response(201, binding),
-      ),
-    )
-    stubGlobal('fetch', fetchMock)
-    await renderDetail({ bindings: [] })
-
-    fireEvent.change(screen.getByLabelText(t.subjectPatternLabel), {
-      target: { value: 'system:serviceaccount:prod:*' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(t.addBinding) }))
-
-    expect(await screen.findByText(t.bindingCreatedNotice)).toBeInTheDocument()
-    const [url, init] = fetchMock.mock.calls[1]
-    expect(url).toContain('/api/admin/v1/workload-identity/trust-bundles/bundle-1/bindings')
-    expect(JSON.parse(String(init.body))).toEqual({
-      subject_pattern: 'system:serviceaccount:prod:*',
-      agent_id: 'agent-1',
-    })
   })
 })

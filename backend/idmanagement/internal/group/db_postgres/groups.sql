@@ -58,14 +58,17 @@ SELECT gm.group_id,gm.user_id,gm.source,gm.rule_version,gm.created_at
 FROM group_members gm JOIN groups g ON g.id=gm.group_id
 WHERE g.tenant_id=$1 AND gm.group_id=$2 ORDER BY gm.user_id;
 
--- name: ListGroupsByUser :many
-SELECT sqlc.embed(g), COALESCE(dgr.expression, '')::text AS dynamic_expression
+-- name: ListGroupsByUsers :many
+SELECT gm.user_id, sqlc.embed(g), COALESCE(dgr.expression, '')::text AS dynamic_expression
 FROM groups g JOIN group_members gm ON gm.group_id=g.id
 LEFT JOIN dynamic_group_rules dgr ON dgr.group_id=g.id AND dgr.tenant_id=g.tenant_id
-WHERE g.tenant_id=$1 AND gm.user_id=$2
+WHERE g.tenant_id=sqlc.arg(tenant_id) AND gm.user_id=ANY(sqlc.arg(user_ids)::text[]::uuid[])
   AND ((g.membership_type='manual' AND gm.source='manual')
     OR (g.membership_type='dynamic' AND dgr.enabled AND gm.source='dynamic_rule' AND gm.rule_version=dgr.version))
-ORDER BY g.name;
+ORDER BY gm.user_id,g.name,g.id;
+
+-- name: ListRoleNames :many
+SELECT DISTINCT jsonb_array_elements_text(roles)::text AS role FROM groups WHERE tenant_id=$1;
 
 -- name: CountGroupMembers :one
 SELECT count(*) FROM group_members gm JOIN groups g ON g.id=gm.group_id

@@ -14,8 +14,6 @@ import { agentAccessDictionary } from './agentAccess.i18n'
 
 type Dictionary = (typeof adminAuthorizationDictionary)['en']
 
-export const selectClassName = 'h-9 rounded-md border border-slate-300 bg-white px-3 text-sm'
-
 export function authorizationErrorMessage(cause: unknown, t: Dictionary): string {
   if (!(cause instanceof AuthenticationAPIError)) return t.genericError
   if (cause.code === 'consistency_not_satisfied') return t.consistencyNotSatisfied

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -60,6 +61,7 @@ type adminUserResponse struct {
 	EmailVerified     bool                                       `json:"email_verified"`
 	MfaEnrolled       bool                                       `json:"mfa_enrolled"`
 	Roles             []string                                   `json:"roles"`
+	EffectiveRoles    *[]string                                  `json:"effective_roles,omitempty"`
 	Status            idmdomain.UserStatus                       `json:"status"`
 	Attributes        map[string]httpdeps.AttributeValueResponse `json:"attributes,omitempty"`
 	RequiredActions   []idmdomain.RequiredAction                 `json:"required_actions,omitempty"`
@@ -87,6 +89,10 @@ func HandleListAdminUsers(d Deps, c *echo.Context) error {
 	}
 	tenantID := support.RequestTenantID(c)
 	query := strings.TrimSpace(c.QueryParam("query"))
+	includeRoles := c.QueryParam("include_effective_roles")
+	if includeRoles != "" && includeRoles != "true" && includeRoles != "false" {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "include_effective_roles is invalid")
+	}
 	var status *idmdomain.UserStatus
 	if rawStatus := strings.TrimSpace(c.QueryParam("status")); rawStatus != "" {
 		parsed := idmdomain.UserStatus(rawStatus)
@@ -138,12 +144,27 @@ func HandleListAdminUsers(d Deps, c *echo.Context) error {
 	if page.Anchor == support.PageAnchorEnd {
 		users = support.TrimEndPage(users, totalItems, page.Limit)
 	}
-	metadata := support.CalculatePaginationMetadata(totalItems, page)
-	support.SetPaginationHeaders(c, metadata)
+	var groups map[string][]*groupdomain.Group
+	if includeRoles == "true" && len(users) > 0 {
+		ids := make([]string, len(users))
+		for i, user := range users {
+			ids[i] = user.ID
+		}
+		groups, err = d.GroupRepo.ListGroupsByUsers(ctx, tenantID, ids)
+		if err != nil {
+			return err
+		}
+	}
 	response := make([]adminUserResponse, len(users))
 	for i, user := range users {
 		response[i] = toAdminUserResponse(user)
+		if includeRoles == "true" {
+			roles := groupdomain.EffectiveRoles(user.Roles, groups[user.ID])
+			response[i].EffectiveRoles = &roles
+		}
 	}
+	metadata := support.CalculatePaginationMetadata(totalItems, page)
+	support.SetPaginationHeaders(c, metadata)
 	var firstPrimary, firstID, lastPrimary, lastID string
 	if len(users) > 0 {
 		first := users[0]

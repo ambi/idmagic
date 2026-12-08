@@ -25,6 +25,7 @@ export type AdminUser = {
   email_verified: boolean
   mfa_enrolled: boolean
   roles: string[]
+  effective_roles?: string[]
   status?: string
   attributes?: Record<string, AttributeValue>
   required_actions?: string[]
@@ -948,6 +949,12 @@ export type AdminUserGroups = {
   direct_roles: string[]
   group_roles: string[]
   effective_roles: string[]
+  role_sources: {
+    role: string
+    direct: boolean
+    groups: { id: string; name: string }[]
+    additional_group_count: number
+  }[]
 }
 
 export type AdminAgent = {
@@ -1222,7 +1229,14 @@ export type Branding = {
   footer_link_1?: FooterLink
   footer_link_2?: FooterLink
   footer_text?: string
+  sign_in_aside?: SignInAside
   updated_at?: string
+}
+
+export type SignInAside = {
+  mode: 'default' | 'custom' | 'hidden'
+  title?: string
+  text?: string
 }
 
 export type FooterLink = {
@@ -1237,6 +1251,7 @@ export type BrandingUpdateInput = {
   footer_link_1?: FooterLink
   footer_link_2?: FooterLink
   footer_text?: string
+  sign_in_aside?: SignInAside
 }
 
 export type TenantBrandingAssetKind = 'logo' | 'favicon'

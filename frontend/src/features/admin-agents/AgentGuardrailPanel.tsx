@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { Select } from '@/components/ui/select'
+import { useEffect, useMemo, useState } from 'react'
 import {
   AuthenticationAPIError,
   deleteAgentGuardrailPolicy,
@@ -11,7 +12,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { Toast } from '../../components/ui/toast'
 import {
   formSchema,
   integerInRange,
@@ -154,43 +154,22 @@ function ActionSelect({
   return (
     <div className="flex items-center gap-2 text-sm">
       <label htmlFor={id}>{t.actionLabel}</label>
-      <select
+      <Select
         id={id}
-        className="rounded border border-slate-300 bg-white px-2 py-1"
         value={value}
-        onChange={(event) => onChange(event.target.value as AgentGuardrailAction)}
-      >
-        <option value="deny">{t.actionDeny}</option>
-        <option value="require_approval">{t.actionApproval}</option>
-      </select>
+        onValueChange={(next) => onChange(next as AgentGuardrailAction)}
+        options={[
+          { value: 'deny', label: t.actionDeny },
+          { value: 'require_approval', label: t.actionApproval },
+        ]}
+      />
     </div>
   )
 }
 
-// AgentGuardrailPanel はエージェントの発行の上限を示す (REQ-OAUTH2-077)。csrfToken がなければ読み取り
-// 専用である。読んだバージョンを保存の expected_version に渡し、同時の編集を上書きしない。
-export function AgentGuardrailPanel({
-  agentID,
-  agentName,
-  csrfToken,
-  cancelHref,
-  editHref,
-  onSaved,
-}: {
-  agentID: string
-  agentName?: string
-  csrfToken?: string
-  cancelHref?: string
-  editHref?: string
-  onSaved?: (result: 'saved' | 'removed') => void
-}) {
-  const t = useDictionary(agentGuardrailDictionary)
+function useAgentGuardrailPolicies(agentID: string) {
   const [policies, setPolicies] = useState<AgentGuardrailPolicySet>()
-  const [form, setForm] = useState<FormState>(toForm())
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -198,15 +177,26 @@ export function AgentGuardrailPanel({
       .then((loaded) => {
         if (!active) return
         setPolicies(loaded)
-        setForm(toForm(loaded.agent))
       })
       .catch(() => {
-        if (active) setError(t.loadFailed)
+        if (active) setLoadFailed(true)
       })
     return () => {
       active = false
     }
-  }, [agentID, t.loadFailed])
+  }, [agentID])
+  return { policies, loadFailed }
+}
+
+export function useAgentGuardrailDraft(agentID: string, csrfToken: string) {
+  const t = useDictionary(agentGuardrailDictionary)
+  const { policies, loadFailed } = useAgentGuardrailPolicies(agentID)
+  const initial = toForm(policies?.agent)
+  const [draft, setDraft] = useState<FormState>()
+  const form = draft ?? initial
+  const [error, setError] = useState('')
+  const [remove, setRemove] = useState(false)
+  const changed = !!policies && (remove || JSON.stringify(form) !== JSON.stringify(initial))
 
   const failure = (cause: unknown) => {
     if (cause instanceof AuthenticationAPIError && cause.code === 'agent_guardrail_conflict')
@@ -229,54 +219,93 @@ export function AgentGuardrailPanel({
     depth: form.depth,
   })
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!checks.data) {
-      checks.revealAll()
-      return
-    }
-    if (!csrfToken || busy || !policies) return
-    setBusy(true)
+  async function save() {
+    if (!changed || !policies) return true
     setError('')
-    setNotice('')
     try {
-      const saved = await putAgentGuardrailPolicy(
-        csrfToken,
-        agentID,
-        toLimits(form),
-        policies?.agent?.version ?? '',
-      )
-      setPolicies({ ...policies, agent: saved })
-      if (onSaved) onSaved('saved')
-      else setNotice(t.saved)
+      if (remove) await deleteAgentGuardrailPolicy(csrfToken, agentID)
+      else
+        await putAgentGuardrailPolicy(
+          csrfToken,
+          agentID,
+          toLimits(form),
+          policies.agent?.version ?? '',
+        )
+      return true
     } catch (cause) {
       setError(failure(cause))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const remove = async () => {
-    if (!csrfToken || busy || !policies) return
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await deleteAgentGuardrailPolicy(csrfToken, agentID)
-      setPolicies({ ...policies, agent: undefined })
-      setForm(toForm())
-      setConfirmRemove(false)
-      if (onSaved) onSaved('removed')
-      else setNotice(t.removed)
-    } catch (cause) {
-      setError(failure(cause))
-    } finally {
-      setBusy(false)
+      return false
     }
   }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-    setForm({ ...form, [key]: value })
+    setDraft((current) => ({ ...(current ?? initial), [key]: value }))
+  return {
+    changed,
+    valid: remove || !!checks.data,
+    policies,
+    error: error || (loadFailed ? t.loadFailed : ''),
+    checks,
+    form,
+    remove,
+    setRemove,
+    save,
+    set,
+  }
+}
+
+export function AgentGuardrailPanel({ agentID }: { agentID: string }) {
+  const t = useDictionary(agentGuardrailDictionary)
+  const { policies, loadFailed } = useAgentGuardrailPolicies(agentID)
+  return (
+    <Card className="w-full max-w-2xl space-y-4 p-6">
+      <div>
+        <h2 className="text-base font-semibold">{t.title}</h2>
+        <p className="text-sm text-slate-600">{t.description}</p>
+      </div>
+      {loadFailed ? <Alert variant="destructive">{t.loadFailed}</Alert> : null}
+      {policies ? (
+        <>
+          <TenantDefault policy={policies.tenant_default} />
+          {policies.agent ? (
+            <PolicySummary policy={policies.agent} />
+          ) : (
+            <p className="text-sm text-slate-600">{t.agentNone}</p>
+          )}
+        </>
+      ) : !loadFailed ? (
+        <p className="text-sm text-slate-500">{t.loading}</p>
+      ) : null}
+    </Card>
+  )
+}
+
+function TenantDefault({ policy }: { policy?: AgentGuardrailPolicy }) {
+  const t = useDictionary(agentGuardrailDictionary)
+  return (
+    <section className="space-y-2">
+      <h3 className="text-sm font-medium">{t.tenantDefaultTitle}</h3>
+      {policy ? (
+        <PolicySummary policy={policy} />
+      ) : (
+        <p className="text-sm text-slate-600">{t.tenantDefaultNone}</p>
+      )}
+    </section>
+  )
+}
+
+export function AgentGuardrailFields({
+  draft,
+  agentName,
+  disabled,
+}: {
+  draft: ReturnType<typeof useAgentGuardrailDraft>
+  agentName: string
+  disabled: boolean
+}) {
+  const t = useDictionary(agentGuardrailDictionary)
+  const { policies, error, form, checks, set, remove, setRemove } = draft
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const text = (
     key: 'maxIssuances' | 'windowSeconds' | 'ttl' | 'expiresAt' | 'depth',
     label: string,
@@ -294,141 +323,118 @@ export function AgentGuardrailPanel({
   )
 
   return (
-    <Card className="w-full max-w-2xl space-y-4 p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          {/* 編集画面ではページの見出しが同じことを述べている。 */}
-          {cancelHref ? null : <h2 className="text-base font-semibold">{t.title}</h2>}
-          <p className="text-sm text-slate-600">{t.description}</p>
-        </div>
-        {editHref ? (
-          <Button variant="outline" nativeButton={false} render={<a href={editHref} />}>
-            {t.edit}
-          </Button>
-        ) : null}
-      </div>
+    <section id="agent-guardrails" className="space-y-4 border-t border-slate-200 pt-5">
+      <h3 className="text-xs font-bold uppercase tracking-normal text-slate-400">{t.title}</h3>
+      <p className="text-sm text-slate-600">{t.description}</p>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
-      <Toast message={notice} onDismiss={() => setNotice('')} />
       {!policies ? (
-        <p className="text-sm text-slate-500">{error ? '' : t.loading}</p>
+        error ? null : (
+          <p className="text-sm text-slate-500">{t.loading}</p>
+        )
       ) : (
         <>
-          <section className="space-y-2">
-            <h3 className="text-sm font-medium">{t.tenantDefaultTitle}</h3>
-            {policies?.tenant_default ? (
-              <PolicySummary policy={policies.tenant_default} />
-            ) : (
-              <p className="text-sm text-slate-600">{t.tenantDefaultNone}</p>
-            )}
-          </section>
-          {!csrfToken ? (
-            policies?.agent ? (
-              <PolicySummary policy={policies.agent} />
-            ) : (
-              <p className="text-sm text-slate-600">{t.agentNone}</p>
-            )
+          <TenantDefault policy={policies.tenant_default} />
+          {remove ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-slate-700">{t.removeOnSave}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={disabled}
+                onClick={() => setRemove(false)}
+              >
+                {t.undoRemove}
+              </Button>
+            </div>
           ) : (
-            <form onSubmit={save}>
-              <fieldset disabled={busy} className="space-y-4">
-                <div className="space-y-1">
-                  <Label htmlFor="guardrail-resources">{t.resourcesLabel}</Label>
-                  <textarea
-                    id="guardrail-resources"
-                    className="w-full rounded border border-slate-300 p-2 text-sm"
-                    value={form.resources}
-                    onChange={(event) => set('resources', event.target.value)}
-                    {...checks.fieldProps('resources')}
-                  />
-                  <FieldError form={checks} name="resources" />
-                  <ActionSelect
-                    id="guardrail-resources-action"
-                    value={form.resourcesAction}
-                    onChange={(v) => set('resourcesAction', v)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="guardrail-detail-types">{t.detailTypesLabel}</Label>
-                  <textarea
-                    id="guardrail-detail-types"
-                    className="w-full rounded border border-slate-300 p-2 text-sm"
-                    value={form.detailTypes}
-                    onChange={(event) => set('detailTypes', event.target.value)}
-                    {...checks.fieldProps('detailTypes')}
-                  />
-                  <FieldError form={checks} name="detailTypes" />
-                  <ActionSelect
-                    id="guardrail-detail-types-action"
-                    value={form.detailTypesAction}
-                    onChange={(v) => set('detailTypesAction', v)}
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {text('maxIssuances', t.maxIssuancesLabel)}
-                  {text('windowSeconds', t.windowSecondsLabel)}
-                </div>
-                <ActionSelect
-                  id="guardrail-rate-action"
-                  value={form.rateAction}
-                  onChange={(v) => set('rateAction', v)}
+            <fieldset disabled={disabled} className="space-y-4">
+              <div className="space-y-1">
+                <Label htmlFor="guardrail-resources">{t.resourcesLabel}</Label>
+                <textarea
+                  id="guardrail-resources"
+                  className="w-full rounded border border-slate-300 p-2 text-sm"
+                  value={form.resources}
+                  onChange={(event) => set('resources', event.target.value)}
+                  {...checks.fieldProps('resources')}
                 />
-                {text('expiresAt', t.expiresAtLabel)}
+                <FieldError form={checks} name="resources" />
                 <ActionSelect
-                  id="guardrail-expires-action"
-                  value={form.expiresAction}
-                  onChange={(v) => set('expiresAction', v)}
+                  id="guardrail-resources-action"
+                  value={form.resourcesAction}
+                  onChange={(v) => set('resourcesAction', v)}
                 />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {text('ttl', t.ttlLabel)}
-                  {text('depth', t.depthLabel)}
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={form.requireApproval}
-                    onChange={(event) => set('requireApproval', event.target.checked)}
-                  />
-                  {t.requireApprovalLabel}
-                </label>
-                <div className="flex justify-end gap-2">
-                  {cancelHref ? (
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      nativeButton={false}
-                      render={<a href={cancelHref} />}
-                    >
-                      {t.cancel}
-                    </Button>
-                  ) : null}
-                  {policies?.agent ? (
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      disabled={busy}
-                      onClick={() => setConfirmRemove(true)}
-                    >
-                      {t.remove}
-                    </Button>
-                  ) : null}
-                  <Button type="submit" disabled={busy || !checks.data}>
-                    {t.save}
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="guardrail-detail-types">{t.detailTypesLabel}</Label>
+                <textarea
+                  id="guardrail-detail-types"
+                  className="w-full rounded border border-slate-300 p-2 text-sm"
+                  value={form.detailTypes}
+                  onChange={(event) => set('detailTypes', event.target.value)}
+                  {...checks.fieldProps('detailTypes')}
+                />
+                <FieldError form={checks} name="detailTypes" />
+                <ActionSelect
+                  id="guardrail-detail-types-action"
+                  value={form.detailTypesAction}
+                  onChange={(v) => set('detailTypesAction', v)}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {text('maxIssuances', t.maxIssuancesLabel)}
+                {text('windowSeconds', t.windowSecondsLabel)}
+              </div>
+              <ActionSelect
+                id="guardrail-rate-action"
+                value={form.rateAction}
+                onChange={(v) => set('rateAction', v)}
+              />
+              {text('expiresAt', t.expiresAtLabel)}
+              <ActionSelect
+                id="guardrail-expires-action"
+                value={form.expiresAction}
+                onChange={(v) => set('expiresAction', v)}
+              />
+              <div className="grid gap-3 sm:grid-cols-2">
+                {text('ttl', t.ttlLabel)}
+                {text('depth', t.depthLabel)}
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.requireApproval}
+                  onChange={(event) => set('requireApproval', event.target.checked)}
+                />
+                {t.requireApprovalLabel}
+              </label>
+              <div className="flex justify-end gap-2">
+                {policies.agent ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={disabled}
+                    onClick={() => setConfirmRemove(true)}
+                  >
+                    {t.remove}
                   </Button>
-                </div>
-              </fieldset>
-            </form>
+                ) : null}
+              </div>
+            </fieldset>
           )}
         </>
       )}
       {confirmRemove ? (
         <AgentActionConfirmation
           title={t.remove}
-          description={`${agentName ?? agentID}: ${t.confirmRemove}`}
-          busy={busy}
-          error={error}
-          onConfirm={() => void remove()}
+          description={`${agentName}: ${t.confirmRemove}`}
+          busy={disabled}
+          onConfirm={() => {
+            setRemove(true)
+            setConfirmRemove(false)
+          }}
           onCancel={() => setConfirmRemove(false)}
         />
       ) : null}
-    </Card>
+    </section>
   )
 }

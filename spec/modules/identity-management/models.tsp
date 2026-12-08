@@ -312,6 +312,8 @@ model AdminUserResponse {
   email_verified: boolean;
   mfa_enrolled: boolean;
   roles: string[] | null;
+  @doc("一覧取得で `include_effective_roles=true` を指定した場合に返す、認可で用いる実効ロール。")
+  effective_roles?: string[];
   status: UserStatus;
   attributes?: Record<AttributeValue>;
   @doc("次のサインインで強制するアクション。")
@@ -918,7 +920,7 @@ model GroupAddMemberRequest {
 }
 
 
-@doc("指定した User が属するグループと、その有効ロールの内訳。管理 UI が有効ロールを追いやすいように、直接のロール（`user.roles`）とグループから継承したロールを、その和集合と並べて別々に返す。`effective_roles` は `direct_roles` と `group_roles` の和集合であり、User と Group の両方にまたがって導くので、User のモデルの制約ではなく、このレスポンスのフィールドとして計算して公開する。")
+@doc("指定した User が属するグループと、認可で用いる実効ロールの付与元。")
 model UserGroupsResponse {
   groups: GroupSummaryResponse[];
   @doc("`user.roles`。")
@@ -927,6 +929,27 @@ model UserGroupsResponse {
   group_roles: string[];
   @doc("`direct_roles` と `group_roles` の和集合。")
   effective_roles: string[];
+  @doc("実効ロールごとの付与元。ロール名の昇順に並ぶ。")
+  role_sources: RoleAssignmentSource[];
+}
+
+model RoleAssignmentSource {
+  role: string;
+  direct: boolean;
+  @doc("ロールを付与するグループを名前と ID の昇順に並べた先頭の三つ。")
+  groups: RoleSourceGroup[];
+  @doc("`groups` に収まらなかったグループの件数。")
+  additional_group_count: int64;
+}
+
+model RoleSourceGroup {
+  id: string;
+  name: string;
+}
+
+model TenantRoleNamesResponse {
+  @doc("同じテナントの未削除の User と Group に保存された、重複のないロール名を昇順に並べたもの。")
+  roles: string[];
 }
 
 

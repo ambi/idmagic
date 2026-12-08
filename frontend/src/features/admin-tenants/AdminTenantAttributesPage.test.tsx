@@ -48,6 +48,18 @@ describe('AdminTenantAttributesPage', () => {
     ).toBeInTheDocument()
   })
 
+  //spec:covers REQ-SYSTEM-010: 属性の型とクレームとして開示するかの表示を、管理者が選んだ言語で読める。
+  it('describes attribute types and claim visibility in Japanese', async () => {
+    await renderWithRouter(
+      <AdminTenantAttributesPage
+        csrfToken="csrf"
+        schema={{ ...schema, attributes: [{ ...attribute, visibility: 'claim_exposed' }] }}
+      />,
+    )
+    expect(screen.getByRole('cell', { name: '文字列' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'クレームとして開示' })).toBeInTheDocument()
+  })
+
   it('links "add attribute" to the dedicated create route instead of a modal', async () => {
     await renderWithRouterBase(<AdminTenantAttributesPage csrfToken="csrf" schema={schema} />)
     expect(

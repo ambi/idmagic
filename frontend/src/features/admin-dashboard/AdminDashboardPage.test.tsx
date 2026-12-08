@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminDashboardPage, DashboardMetricCard, SecurityTaskCard } from './AdminDashboardPage'
-import { adminDashboardDictionary, friendlyEventName } from './AdminDashboardPage.i18n'
+import { adminDashboardDictionary } from './AdminDashboardPage.i18n'
+import { friendlyEventName } from '../admin-audit-events/eventNames'
 
 const baseProps = {
   actorUsername: 'taro',
@@ -33,10 +34,13 @@ describe('AdminDashboardPage', () => {
     expect(screen.getByText(adminDashboardDictionary.ja.totalUsersLabel)).toBeInTheDocument()
   })
 
-  it('does not show a recent-audit-events section (dashboard no longer displays audit events)', async () => {
+  it('links the MFA recommendation to the sign-in policy', async () => {
     await renderWithRouter(<AdminDashboardPage {...baseProps} />)
-    expect(screen.queryByText('Recent audit events')).not.toBeInTheDocument()
-    expect(screen.queryByText('Audit events (24h)')).not.toBeInTheDocument()
+
+    expect(screen.getByRole('link', { name: /Configure policy/ })).toHaveAttribute(
+      'href',
+      '/admin/sign-in-policy',
+    )
   })
 
   it('localizes lifecycle-workflow audit event names without using the fallback formatter', () => {

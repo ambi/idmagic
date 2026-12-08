@@ -29,7 +29,7 @@ export const Route = createFileRoute('/admin/users')({
     const apiStatus = adminUsersAPIStatus(deps.status)
     let page: Awaited<ReturnType<typeof listAdminUsersPage>>
     try {
-      page = await listAdminUsersPage({ ...deps, status: apiStatus })
+      page = await listAdminUsersPage({ ...deps, status: apiStatus, includeEffectiveRoles: true })
     } catch (cause) {
       if (
         !deps.cursor ||
@@ -38,7 +38,11 @@ export const Route = createFileRoute('/admin/users')({
       )
         throw cause
       cursorReset = true
-      page = await listAdminUsersPage({ query: deps.query, status: apiStatus })
+      page = await listAdminUsersPage({
+        query: deps.query,
+        status: apiStatus,
+        includeEffectiveRoles: true,
+      })
     }
     return {
       csrfToken: account.csrf_token,

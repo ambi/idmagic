@@ -1,3 +1,4 @@
+import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -55,11 +56,11 @@ describe('AdminAuthorizationTupleCreatePage', () => {
         onCreated={onCreated}
       />,
     )
-    fireEvent.change(screen.getByLabelText(t.resourceType), { target: { value: 'doc' } })
-    const relation = screen.getByLabelText(t.relation) as HTMLSelectElement
-    expect([...relation.options].map((option) => option.value)).toEqual(['', 'viewer'])
-    fireEvent.change(relation, { target: { value: 'viewer' } })
-    fireEvent.change(screen.getByLabelText(t.subjectForm), { target: { value: 'user:*' } })
+    await chooseSelectValue(screen.getByLabelText(t.resourceType), 'doc')
+    const relation = screen.getByLabelText(t.relation)
+    expect(await selectOptionValues(relation)).toEqual(['', 'viewer'])
+    await chooseSelectValue(relation, 'viewer')
+    await chooseSelectValue(screen.getByLabelText(t.subjectForm), 'user:*')
     fireEvent.change(screen.getByLabelText(t.resourceId), { target: { value: 'd1' } })
     expect(screen.queryByLabelText(t.subjectId)).not.toBeInTheDocument()
 

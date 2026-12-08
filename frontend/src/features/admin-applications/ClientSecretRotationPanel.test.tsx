@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -100,7 +101,7 @@ describe('ClientSecretRotationPanel', () => {
       />,
     )
 
-    fireEvent.change(screen.getByLabelText(t.secretExpiryLabel), { target: { value: '90' } })
+    await chooseSelectValue(screen.getByLabelText(t.secretExpiryLabel), '90')
     fireEvent.click(screen.getByRole('button', { name: t.secretIssueButton }))
 
     expect(await screen.findByText('one-time-secret')).toBeInTheDocument()

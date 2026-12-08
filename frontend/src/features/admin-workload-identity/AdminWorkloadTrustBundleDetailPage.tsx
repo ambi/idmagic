@@ -2,15 +2,11 @@ import { IconArrowLeft, IconRefresh } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import {
   AuthenticationAPIError,
-  createAgentWorkloadBinding,
-  deleteAgentWorkloadBinding,
   deleteWorkloadTrustBundle,
-  disableAgentWorkloadBinding,
   disableWorkloadTrustBundle,
-  enableAgentWorkloadBinding,
   enableWorkloadTrustBundle,
-  listAgentWorkloadBindings,
   refreshWorkloadTrustBundleJWKS,
+  tenantURL,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
@@ -27,12 +23,9 @@ import type {
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { ConfirmDialog, editURL, listURL, EnabledStatusBadge } from './AdminWorkloadIdentityShared'
 import { AttestationRejectionsCard } from './AttestationRejectionsCard'
-import { BindingForm } from './BindingForm'
 import { takeBundleNotice } from './navigation'
-import { detailURL } from './AdminWorkloadIdentityShared'
 import {
   attestationRejections,
-  bindingConfirmation,
   bundleConfirmation,
   formatDateTime,
   displayNameForID,
@@ -52,14 +45,11 @@ type PendingAction = Confirmation & {
   success: string
 }
 
-// AdminWorkloadTrustBundleDetailPage は信頼バンドルの詳細に、配下のバインディングと
-// この発行者に対するアテステーション拒否を同居させる。バインディングは所属する信頼バンドルの
-// 外では意味を持たないため、専用ルートを与えない。
 export function AdminWorkloadTrustBundleDetailPage({
   csrfToken,
   actorUsername,
   trustBundle: initialTrustBundle,
-  bindings: initialBindings,
+  bindings,
   agents,
   rejectionEvents,
   rejectionsUnavailable = false,
@@ -75,7 +65,6 @@ export function AdminWorkloadTrustBundleDetailPage({
   rejectionsTruncated?: boolean
 }) {
   const [bundle, setBundle] = useState(initialTrustBundle)
-  const [bindings, setBindings] = useState(initialBindings)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -101,10 +90,6 @@ export function AdminWorkloadTrustBundleDetailPage({
     } finally {
       setBusy(false)
     }
-  }
-
-  async function reloadBindings() {
-    setBindings(await listAgentWorkloadBindings(bundle.id))
   }
 
   // JWKS の再取得だけは成功の文言が結果 (鍵の本数) に依存するため run() を使わない。
@@ -158,30 +143,6 @@ export function AdminWorkloadTrustBundleDetailPage({
       run: async () => {
         await disableWorkloadTrustBundle(csrfToken, bundle.id)
         setBundle((previous) => ({ ...previous, status: 'disabled' }))
-      },
-    })
-  }
-
-  function askDeleteBinding(binding: AgentWorkloadBinding) {
-    setPending({
-      ...bindingConfirmation('delete', binding.subject_pattern, t),
-      confirmLabel: t.delete,
-      success: t.bindingDeletedNotice,
-      run: async () => {
-        await deleteAgentWorkloadBinding(csrfToken, binding.id)
-        await reloadBindings()
-      },
-    })
-  }
-
-  function askDisableBinding(binding: AgentWorkloadBinding) {
-    setPending({
-      ...bindingConfirmation('disable', binding.subject_pattern, t),
-      confirmLabel: t.disable,
-      success: t.bindingDisabledNotice,
-      run: async () => {
-        await disableAgentWorkloadBinding(csrfToken, binding.id)
-        await reloadBindings()
       },
     })
   }
@@ -288,7 +249,6 @@ export function AdminWorkloadTrustBundleDetailPage({
               <th className="px-4 py-3">{t.tableHeaderSubjectPattern}</th>
               <th className="px-4 py-3">{t.tableHeaderAgent}</th>
               <th className="px-4 py-3">{t.tableHeaderStatus}</th>
-              <th className="px-4 py-3 text-right" />
             </tr>
           </thead>
           <tbody>
@@ -298,7 +258,14 @@ export function AdminWorkloadTrustBundleDetailPage({
                   {binding.subject_pattern}
                 </td>
                 <td className="px-4 py-3 text-slate-800">
-                  {displayNameForID(binding.agent_id, agents)}
+                  <a
+                    className="text-indigo-700 hover:underline"
+                    href={tenantURL(
+                      `/admin/agents/${encodeURIComponent(binding.agent_id)}/credentials#workload-bindings`,
+                    )}
+                  >
+                    {displayNameForID(binding.agent_id, agents)}
+                  </a>
                   {/* 交換は資格情報バインディングの最初の 1 つを採る。規則は決めないが、
                       どれが使われるか定まらない状態そのものは見えるようにする。 */}
                   {multipleCredentialBindings(binding.agent_id, agents) ? (
@@ -310,58 +277,6 @@ export function AdminWorkloadTrustBundleDetailPage({
                 <td className="px-4 py-3">
                   <EnabledStatusBadge status={binding.status} t={t} />
                 </td>
-                <td className="px-4 py-3 text-right">
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={
-                        <a
-                          href={`${detailURL(bundle.id)}/bindings/${encodeURIComponent(binding.id)}/edit`}
-                        />
-                      }
-                      aria-label={`${t.edit}: ${binding.subject_pattern}`}
-                    >
-                      {t.edit}
-                    </Button>
-                    {binding.status === 'enabled' ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`${t.disable}: ${binding.subject_pattern}`}
-                        disabled={busy}
-                        onClick={() => askDisableBinding(binding)}
-                      >
-                        {t.disable}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`${t.enable}: ${binding.subject_pattern}`}
-                        disabled={busy}
-                        onClick={() =>
-                          run(async () => {
-                            await enableAgentWorkloadBinding(csrfToken, binding.id)
-                            await reloadBindings()
-                          }, t.bindingEnabledNotice)
-                        }
-                      >
-                        {t.enable}
-                      </Button>
-                    )}
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      aria-label={`${t.delete}: ${binding.subject_pattern}`}
-                      disabled={busy}
-                      onClick={() => askDeleteBinding(binding)}
-                    >
-                      {t.delete}
-                    </Button>
-                  </div>
-                </td>
               </tr>
             ))}
           </tbody>
@@ -369,25 +284,6 @@ export function AdminWorkloadTrustBundleDetailPage({
         {bindings.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-slate-500">{t.bindingsEmptyNotice}</p>
         ) : null}
-        <BindingForm
-          csrfToken={csrfToken}
-          trustBundleID={bundle.id}
-          agents={agents}
-          busy={busy}
-          saveLabel={t.addBinding}
-          onSave={async (input) => {
-            setBusy(true)
-            setError('')
-            setNotice('')
-            try {
-              await createAgentWorkloadBinding(csrfToken, bundle.id, input)
-              await reloadBindings()
-              setNotice(t.bindingCreatedNotice)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        />
       </Card>
 
       <AttestationRejectionsCard

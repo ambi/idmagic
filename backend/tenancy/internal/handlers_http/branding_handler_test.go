@@ -15,6 +15,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -162,6 +163,51 @@ func TestUpdateBrandingPersistsAndIsPubliclyVisible(t *testing.T) {
 	}
 	if updated.ProductName != body.ProductName || updated.PrimaryColor != body.PrimaryColor || updated.AccentColor != body.AccentColor || updated.FooterText != body.FooterText || updated.FooterLink1 == nil || updated.FooterLink1.Label != body.FooterLink1.Label || updated.FooterLink1.URL != "https://support.example.com" {
 		t.Fatalf("updated branding=%+v, public=%+v", updated, body)
+	}
+}
+
+//spec:covers REQ-TENANCY-052: 側面の枠の文言を保存し、不正な更新で公開する文言や ETag が変わらないことを確認する。
+//verify:operation UpdateTenantBranding: 側面の枠の有効な設定を受理し、見出しが空の設定を拒否する。
+//verify:operation GetTenantBranding: 未認証の取得で保存済みの文言を読み、既定に戻した設定は省略される。
+func TestSignInAsideBrandingRetainsValidSettings(t *testing.T) {
+	e, _, _, events := newBrandingServer(t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"))
+	read := func() (map[string]any, string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/branding", http.NoBody))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("public branding status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var response map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response, rec.Header().Get("ETag")
+	}
+	update := func(aside map[string]any, want int) {
+		t.Helper()
+		resp := patchBranding(t, e, map[string]any{"sign_in_aside": aside})
+		if resp.Code != want {
+			t.Fatalf("branding update status=%d want=%d body=%s", resp.Code, want, resp.Body.String())
+		}
+	}
+
+	_, defaultTag := read()
+	update(map[string]any{"mode": "custom", "title": " Welcome ", "text": " Staff sign-in "}, http.StatusOK)
+	saved, customTag := read()
+	aside, _ := saved["sign_in_aside"].(map[string]any)
+	if aside["mode"] != "custom" || aside["title"] != "Welcome" || aside["text"] != "Staff sign-in" || customTag == defaultTag {
+		t.Fatalf("public branding=%v ETag=%s default=%s", saved, customTag, defaultTag)
+	}
+	update(map[string]any{"mode": "custom", "text": "A title is required"}, http.StatusBadRequest)
+	retained, retainedTag := read()
+	if retainedTag != customTag || !reflect.DeepEqual(retained, saved) || len(*events) != 1 {
+		t.Fatalf("branding after refusal=%v ETag=%s events=%d", retained, retainedTag, len(*events))
+	}
+	update(map[string]any{"mode": "default"}, http.StatusOK)
+	reset, resetTag := read()
+	if reset["sign_in_aside"] != nil || resetTag != defaultTag {
+		t.Fatalf("branding after reset=%v ETag=%s", reset, resetTag)
 	}
 }
 

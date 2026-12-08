@@ -25,7 +25,7 @@ function AdminAgentEditRoute() {
   const data = Route.useLoaderData()
   return (
     <PageMarker kind="admin-agent-edit">
-      <AdminAgentEditPage {...data} />
+      <AdminAgentEditPage key={data.agent.id} {...data} />
     </PageMarker>
   )
 }

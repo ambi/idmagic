@@ -92,6 +92,9 @@ CREATE TABLE tenant_brandings (
     footer_link_2_label TEXT,
     footer_link_2_url TEXT,
     footer_text TEXT,
+    sign_in_aside_mode TEXT,
+    sign_in_aside_title TEXT,
+    sign_in_aside_text TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT tenant_brandings_tenant_id_fkey
@@ -105,7 +108,14 @@ CREATE TABLE tenant_brandings (
     CONSTRAINT tenant_brandings_footer_link_1_url_length CHECK (footer_link_1_url IS NULL OR char_length(footer_link_1_url) <= 2048),
     CONSTRAINT tenant_brandings_footer_link_2_url_length CHECK (footer_link_2_url IS NULL OR char_length(footer_link_2_url) <= 2048),
     CONSTRAINT tenant_brandings_product_name_length CHECK (product_name IS NULL OR char_length(product_name) <= 80),
-    CONSTRAINT tenant_brandings_footer_text_length CHECK (footer_text IS NULL OR char_length(footer_text) <= 280)
+    CONSTRAINT tenant_brandings_footer_text_length CHECK (footer_text IS NULL OR char_length(footer_text) <= 280),
+    CONSTRAINT tenant_brandings_sign_in_aside CHECK (
+        (sign_in_aside_mode IS NULL AND sign_in_aside_title IS NULL AND sign_in_aside_text IS NULL)
+        OR (sign_in_aside_mode IS NOT DISTINCT FROM 'hidden' AND sign_in_aside_title IS NULL AND sign_in_aside_text IS NULL)
+        OR (sign_in_aside_mode IS NOT DISTINCT FROM 'custom'
+            AND sign_in_aside_title IS NOT NULL AND char_length(sign_in_aside_title) BETWEEN 1 AND 80
+            AND sign_in_aside_text IS NOT NULL AND char_length(sign_in_aside_text) BETWEEN 1 AND 280)
+    )
 );
 
 CREATE TABLE notification_templates (

@@ -21,6 +21,7 @@ const CONSUMERS = [
 
 /** 発行経路を持たないイベントの導入時点の一覧。減る方向にしか動かさない。 */
 const EMISSION_DEBT = 'tools/check/event-emission-debt.json'
+const AUDIT_EVENT_NAMES = 'frontend/src/features/admin-audit-events/eventNames.json'
 
 export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const declared = collectDeclaredEventFields(await snapshot.read(DECLARATION))
@@ -78,9 +79,21 @@ async function checkEmission(
     for (const event of declaredEventModels(await snapshot.read(path))) models.add(event)
   }
   const withoutModel = findEmittedEventsWithoutModel(declared, constructed, models)
+  const names: Record<string, Record<string, string> | undefined> = JSON.parse(
+    await snapshot.read(AUDIT_EVENT_NAMES),
+  )
+  const eventTypes = new Set(declared.map(({ eventType }) => eventType))
+  const missingNames = [...eventTypes]
+    .sort()
+    .flatMap((type) =>
+      ['ja', 'en']
+        .filter((locale) => !names[locale]?.[type]?.trim())
+        .map((locale) => `fail  ${AUDIT_EVENT_NAMES}: ${type} has no ${locale} display name`),
+    )
   return {
-    events: new Set(declared.map((event) => event.eventType)).size - unemitted.length,
+    events: eventTypes.size - unemitted.length,
     lines: [
+      ...missingNames,
       ...unemitted
         .filter((event) => !debt.includes(event))
         .map(

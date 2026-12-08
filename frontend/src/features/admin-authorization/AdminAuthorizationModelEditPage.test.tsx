@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { chooseSelectValue } from '../../test/select'
 import type { AuthorizationModel, ResourceTypeDefinition } from '../../types'
 import { AdminAuthorizationModelEditPage } from './AdminAuthorizationModelEditPage'
 import { adminAuthorizationDictionary } from './AdminAuthorizationPage.i18n'
@@ -237,21 +238,19 @@ describe('AdminAuthorizationModelEditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.addRewrite }))
     const prefix = 'type-1-relation-0-rewrite-1'
     const choose = (suffix: string, value: string) =>
-      fireEvent.change(document.getElementById(`${prefix}-${suffix}`) as HTMLElement, {
-        target: { value },
-      })
+      chooseSelectValue(document.getElementById(`${prefix}-${suffix}`)!, value)
     const add = () => {
       const buttons = screen.getAllByRole('button', { name: t.addSubjectForm })
       fireEvent.click(buttons[buttons.length - 1] as HTMLElement)
     }
-    choose('type', 'user')
+    await choose('type', 'user')
     add()
-    choose('kind', 'subject_set')
-    choose('type', 'doc')
-    choose('relation', 'viewer')
+    await choose('kind', 'subject_set')
+    await choose('type', 'doc')
+    await choose('relation', 'viewer')
     add()
-    choose('kind', 'wildcard')
-    choose('type', 'user')
+    await choose('kind', 'wildcard')
+    await choose('type', 'user')
     add()
 
     openJson()

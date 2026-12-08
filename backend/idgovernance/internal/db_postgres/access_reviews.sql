@@ -10,6 +10,14 @@ SELECT tenant_id,data FROM access_review_plans WHERE tenant_id=$1 AND id=$2 FOR 
 -- name: SaveAccessReviewPlan :exec
 UPDATE access_review_plans SET enabled=$3,next_start_at=$4,data=$5 WHERE tenant_id=$1 AND id=$2;
 
+-- name: DeleteUnstartedAccessReviewPlan :execrows
+DELETE FROM access_review_plans AS plan
+WHERE plan.tenant_id=$1 AND plan.id=$2
+AND NOT EXISTS (
+    SELECT 1 FROM access_reviews AS review
+    WHERE review.tenant_id=plan.tenant_id AND review.plan_id=plan.id
+);
+
 -- name: ListAccessReviewPlans :many
 SELECT tenant_id,data FROM access_review_plans WHERE tenant_id=$1 ORDER BY id;
 

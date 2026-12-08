@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import * as api from '../../api'
@@ -74,7 +75,7 @@ describe('AgentObservationsPanel', () => {
     )
     const button = screen.getByRole('button', { name: t.confirmAction }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText(t.agentSelectLabel), { target: { value: 'bot-a' } })
+    await chooseSelectValue(screen.getByLabelText(t.agentSelectLabel), 'bot-a')
     fireEvent.click(button)
     await waitFor(() => expect(confirm).toHaveBeenCalledWith('csrf', 'observation-1', 'bot-a'))
   })

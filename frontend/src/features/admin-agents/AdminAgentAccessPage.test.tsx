@@ -218,7 +218,7 @@ it('shows per-server check states with guidance linking to where each gap is fix
     ['No operations of this connection are assigned.', '/admin/agents/agent-1/resources'],
     [
       'The Agent guardrail denies issuance for this connection.',
-      '/admin/agents/agent-1/guardrail/edit',
+      '/admin/agents/agent-1/edit#agent-guardrails',
     ],
     ['No tool catalog has been received.', serverEdit],
   ] as const) {

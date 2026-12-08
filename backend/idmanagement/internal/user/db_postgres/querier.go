@@ -29,6 +29,7 @@ type Querier interface {
 	FindUserByUsername(ctx context.Context, arg FindUserByUsernameParams) (*User, error)
 	InsertEmailChangeToken(ctx context.Context, arg InsertEmailChangeTokenParams) error
 	InsertUserUniqueAttributeValue(ctx context.Context, arg InsertUserUniqueAttributeValueParams) error
+	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	// Pending deletions and tombstones whose purge has not finished. The grace
 	// period is decided by the caller.
 	ListUserPurgeCandidates(ctx context.Context, tenantID string) ([]*User, error)

@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconPencil } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateAdminSettings } from '../../api'
@@ -145,18 +146,15 @@ export function GeneralTab({
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="default-locale">{t.defaultLocaleLabel}</Label>
-              <select
+              <Select
                 id="default-locale"
                 value={defaultLocale}
-                onChange={(event) => setDefaultLocale(event.target.value)}
-                className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                {localeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(next) => setDefaultLocale(next)}
+                options={localeOptions.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
               <p className="text-xs text-slate-500">{t.defaultLocaleHelp}</p>
             </div>
             <div className="flex items-center gap-2">

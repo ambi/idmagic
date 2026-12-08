@@ -149,6 +149,7 @@ function pageQueryString(params?: {
   limit?: number
   query?: string
   status?: string
+  includeEffectiveRoles?: boolean
 }): string {
   if (!params) return ''
   const query = new URLSearchParams()
@@ -156,6 +157,7 @@ function pageQueryString(params?: {
   if (params.limit) query.set('limit', String(params.limit))
   if (params.query) query.set('query', params.query)
   if (params.status) query.set('status', params.status)
+  if (params.includeEffectiveRoles) query.set('include_effective_roles', 'true')
   const qs = query.toString()
   return qs ? `?${qs}` : ''
 }
@@ -201,6 +203,7 @@ export async function listAdminUsersPage(params?: {
   limit?: number
   query?: string
   status?: string
+  includeEffectiveRoles?: boolean
 }): Promise<AdminUserPage> {
   const page = await requestPage<AdminUserListResponse>(
     `/api/admin/v1/users${pageQueryString(params)}`,
@@ -221,6 +224,10 @@ export async function listAdminUsersPage(params?: {
 
 export async function getAdminUser(id: string): Promise<AdminUser> {
   return request<AdminUser>(`/api/admin/v1/users/${encodeURIComponent(id)}`)
+}
+
+export async function listTenantRoleNames(): Promise<string[]> {
+  return (await request<{ roles: string[] }>('/api/admin/v1/role-names')).roles
 }
 
 export async function createAdminUser(

@@ -11561,6 +11561,21 @@
           "nullable": true
         },
         {
+          "name": "sign_in_aside_mode",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "sign_in_aside_title",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "sign_in_aside_text",
+          "type": "text",
+          "nullable": true
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false,
@@ -11694,6 +11709,18 @@
           "referenced_table": "",
           "columns": [
             "product_name"
+          ]
+        },
+        {
+          "name": "tenant_brandings_sign_in_aside",
+          "type": "CHECK",
+          "def": "CHECK ((((sign_in_aside_mode IS NULL) AND (sign_in_aside_title IS NULL) AND (sign_in_aside_text IS NULL)) OR ((NOT (sign_in_aside_mode IS DISTINCT FROM 'hidden'::text)) AND (sign_in_aside_title IS NULL) AND (sign_in_aside_text IS NULL)) OR ((NOT (sign_in_aside_mode IS DISTINCT FROM 'custom'::text)) AND (sign_in_aside_title IS NOT NULL) AND ((char_length(sign_in_aside_title) >= 1) AND (char_length(sign_in_aside_title) <= 80)) AND (sign_in_aside_text IS NOT NULL) AND ((char_length(sign_in_aside_text) >= 1) AND (char_length(sign_in_aside_text) <= 280)))))",
+          "table": "public.tenant_brandings",
+          "referenced_table": "",
+          "columns": [
+            "sign_in_aside_mode",
+            "sign_in_aside_title",
+            "sign_in_aside_text"
           ]
         },
         {

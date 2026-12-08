@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -85,7 +86,7 @@ describe('AgentDelegationsSection', () => {
         delegableAgents={[{ agent_id: 'agent-1', name: 'Order bot', owner_name: 'owner' }]}
       />,
     )
-    fireEvent.change(screen.getByLabelText('エージェント'), { target: { value: 'agent-1' } })
+    await chooseSelectValue(screen.getByLabelText('エージェント'), 'agent-1')
     fireEvent.change(screen.getByLabelText(/許可するスコープ/), {
       target: { value: 'read  write' },
     })

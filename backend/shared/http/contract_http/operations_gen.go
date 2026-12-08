@@ -1419,6 +1419,29 @@ func (DecideMyApprovalRequest) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+// DeleteAccessReviewPlan は操作 DeleteAccessReviewPlan が宣言した状態コードの応答だけを書く。
+type DeleteAccessReviewPlan struct{}
+
+func (DeleteAccessReviewPlan) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (DeleteAccessReviewPlan) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (DeleteAccessReviewPlan) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DeleteAccessReviewPlan) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (DeleteAccessReviewPlan) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
 // DeleteAdminAgentGuardrailDefault は操作 DeleteAdminAgentGuardrailDefault が宣言した状態コードの応答だけを書く。
 type DeleteAdminAgentGuardrailDefault struct{}
 
@@ -5722,6 +5745,21 @@ func (ListTenantProvisioningConnections) Status401(c *echo.Context, body Body) e
 }
 
 func (ListTenantProvisioningConnections) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+// ListTenantRoleNames は操作 ListTenantRoleNames が宣言した状態コードの応答だけを書く。
+type ListTenantRoleNames struct{}
+
+func (ListTenantRoleNames) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListTenantRoleNames) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListTenantRoleNames) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 

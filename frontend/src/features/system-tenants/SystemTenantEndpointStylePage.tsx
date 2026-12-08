@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, setAdminTenantEndpointStyle } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
@@ -70,15 +71,15 @@ export function SystemTenantEndpointStylePage({
           {error ? <Alert variant="destructive">{error}</Alert> : null}
           <div className="grid gap-1.5">
             <Label htmlFor="tenant-endpoint-style">{t.endpointStyleLabel}</Label>
-            <select
+            <Select
               id="tenant-endpoint-style"
               value={style}
-              onChange={(event) => setStyle(event.target.value as EndpointStyle)}
-              className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
-            >
-              <option value="path">path</option>
-              <option value="subdomain">subdomain</option>
-            </select>
+              onValueChange={(next) => setStyle(next as EndpointStyle)}
+              options={[
+                { value: 'path', label: 'path' },
+                { value: 'subdomain', label: 'subdomain' },
+              ]}
+            />
             <p className="text-xs text-amber-700">{t.endpointStyleHelp}</p>
           </div>
           <div className="flex justify-end gap-2">

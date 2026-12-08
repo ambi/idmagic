@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -100,9 +101,10 @@ describe('AdminMcpResourceServerEditPage', () => {
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
 
+    fireEvent.click(screen.getByLabelText(t.evaluatorLabel))
     await screen.findByRole('option', { name: 'Docs gateway' })
     expect(screen.queryByRole('option', { name: t.evaluatorNew })).toBeNull()
-    fireEvent.change(screen.getByLabelText(t.evaluatorLabel), { target: { value: 'rs-client' } })
+    await chooseSelectValue(screen.getByLabelText(t.evaluatorLabel), 'rs-client')
     fireEvent.change(screen.getByLabelText(t.accessRulesLabel), { target: { value: '{}' } })
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     expect(await screen.findByText(t.accessRulesInvalidError)).toBeInTheDocument()

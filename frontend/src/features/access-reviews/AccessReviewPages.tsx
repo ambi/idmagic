@@ -1,6 +1,8 @@
+import { Select } from '@/components/ui/select'
 import { useState } from 'react'
 import {
   createAccessReviewPlan,
+  deleteAccessReviewPlan,
   updateAccessReviewPlan,
   listAccessReviewPlans,
   listAccessReviews,
@@ -50,12 +52,14 @@ function planURL(id: string) {
 export function AccessReviewPlansPage({
   actorUsername,
   plans: initial,
-}: IdentityProps & { plans: AccessReviewPlan[] }) {
+  deleted = false,
+}: IdentityProps & { plans: AccessReviewPlan[]; deleted?: boolean }) {
   const t = useDictionary(accessReviewsDictionary)
   const { formatDateTime } = useFormatters()
   const [plans, setPlans] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(deleted ? t.deleted : '')
   async function refresh() {
     setBusy(true)
     try {
@@ -74,6 +78,7 @@ export function AccessReviewPlansPage({
       title={t.title}
       description={t.description}
     >
+      <Toast message={notice} onDismiss={() => setNotice('')} />
       {error && <Alert variant="destructive">{error}</Alert>}
       <div className="mb-5 flex gap-3">
         <Button nativeButton={false} render={<a href={tenantURL('/admin/access-reviews/new')} />}>
@@ -252,21 +257,17 @@ export function AccessReviewPlanEditor({
           <Label htmlFor="review-kind" required>
             {t.kind}
           </Label>
-          <select
+          <Select
             id="review-kind"
-            className="w-full rounded border p-2"
             value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as ReviewTargetKind)
+            onValueChange={(next) => {
+              setKind(next as ReviewTargetKind)
               setResources([])
             }}
-          >
-            {(['group_membership', 'application_assignment', 'agent'] as const).map((value) => (
-              <option value={value} key={value}>
-                {t[value]}
-              </option>
-            ))}
-          </select>
+            options={(['group_membership', 'application_assignment', 'agent'] as const).map(
+              (value) => ({ value: value, label: t[value] }),
+            )}
+          />
         </div>
         <fieldset
           className="sm:col-span-2"
@@ -309,21 +310,20 @@ export function AccessReviewPlanEditor({
             <Label htmlFor="review-reviewer" required>
               {t.reviewer}
             </Label>
-            <select
+            <Select
               id="review-reviewer"
-              className="w-full rounded border p-2"
               required
               value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
+              onValueChange={(next) => setReviewer(next)}
               {...validation.fieldProps('reviewer')}
-            >
-              <option value="">{t.reviewer}</option>
-              {activeUsers.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.name ?? user.preferred_username}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: t.reviewer },
+                ...activeUsers.map((user) => ({
+                  value: user.id,
+                  label: user.name ?? user.preferred_username,
+                })),
+              ]}
+            />
             <FieldError form={validation} name="reviewer" />
           </div>
         )}
@@ -331,21 +331,20 @@ export function AccessReviewPlanEditor({
           <Label htmlFor="review-fallback" required>
             {t.fallback}
           </Label>
-          <select
+          <Select
             id="review-fallback"
-            className="w-full rounded border p-2"
             required
             value={fallback}
-            onChange={(e) => setFallback(e.target.value)}
+            onValueChange={(next) => setFallback(next)}
             {...validation.fieldProps('fallback')}
-          >
-            <option value="">{t.fallback}</option>
-            {activeUsers.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.name ?? user.preferred_username}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t.fallback },
+              ...activeUsers.map((user) => ({
+                value: user.id,
+                label: user.name ?? user.preferred_username,
+              })),
+            ]}
+          />
           <FieldError form={validation} name="fallback" />
           {activeUsers.length === 0 && <p>{t.noReviewers}</p>}
         </div>
@@ -399,15 +398,15 @@ export function AccessReviewPlanEditor({
           <Label htmlFor="review-default" required>
             {t.defaultDecision}
           </Label>
-          <select
+          <Select
             id="review-default"
-            className="w-full rounded border p-2"
             value={decision}
-            onChange={(e) => setDecision(e.target.value as ReviewDecision)}
-          >
-            <option value="retain">{t.retain}</option>
-            <option value="revoke">{t.revoke}</option>
-          </select>
+            onValueChange={(next) => setDecision(next as ReviewDecision)}
+            options={[
+              { value: 'retain', label: t.retain },
+              { value: 'revoke', label: t.revoke },
+            ]}
+          />
         </div>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
@@ -461,7 +460,8 @@ export function AccessReviewPlanPage({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(saved ? t.saved : '')
   const [busy, setBusy] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [confirmation, setConfirmation] = useState<'disable' | 'delete' | null>(null)
+  const [started, setStarted] = useState(initialReviews.length > 0)
   const reviewerName = (id: string) =>
     catalogs?.users.find((user) => user.id === id)?.preferred_username ?? id
   const resources =
@@ -476,7 +476,7 @@ export function AccessReviewPlanPage({
       setPlan(await updateAccessReviewPlan(csrfToken, plan, { ...plan, enabled: !plan.enabled }))
       setError('')
       setNotice(t.saved)
-      setConfirming(false)
+      setConfirmation(null)
     } catch {
       setError(t.failed)
     } finally {
@@ -493,10 +493,28 @@ export function AccessReviewPlanPage({
       const next = plans.find((item) => item.id === plan.id)
       if (next) setPlan(next)
       setReviews(results)
+      setStarted(results.length > 0)
       setError('')
     } catch {
       setError(t.failed)
     } finally {
+      setBusy(false)
+    }
+  }
+  async function remove() {
+    setError('')
+    setBusy(true)
+    try {
+      await deleteAccessReviewPlan(csrfToken, plan)
+      window.location.assign(tenantURL('/admin/access-reviews?deleted=1'))
+    } catch (cause) {
+      if (cause instanceof AuthenticationAPIError && cause.code === 'access_review_plan_started') {
+        setStarted(true)
+        setConfirmation(null)
+        setError(t.startedPlanDeleteError)
+      } else {
+        setError(t.failed)
+      }
       setBusy(false)
     }
   }
@@ -528,10 +546,15 @@ export function AccessReviewPlanPage({
         <Button
           variant={plan.enabled ? 'destructive' : 'outline'}
           disabled={busy}
-          onClick={() => (plan.enabled ? setConfirming(true) : void toggle())}
+          onClick={() => (plan.enabled ? setConfirmation('disable') : void toggle())}
         >
           {plan.enabled ? t.disable : t.enable}
         </Button>
+        {!started && (
+          <Button variant="destructive" disabled={busy} onClick={() => setConfirmation('delete')}>
+            {t.deletePlan}
+          </Button>
+        )}
         <Button variant="outline" disabled={busy} onClick={refresh}>
           {busy ? t.working : t.refresh}
         </Button>
@@ -570,16 +593,16 @@ export function AccessReviewPlanPage({
       <h2 className="mb-3 text-lg font-semibold">{t.results}</h2>
       {reviews.length === 0 && <p>{t.emptyReviews}</p>}
       <ReviewResults reviews={reviews} reviewerName={reviewerName} />
-      {confirming && (
+      {confirmation && (
         <ConfirmActionDialog
-          title={t.disable}
+          title={confirmation === 'delete' ? t.deletePlan : t.disable}
           target={plan.name}
-          description={t.confirmDisable}
-          confirmLabel={t.confirm}
+          description={confirmation === 'delete' ? t.confirmDelete : t.confirmDisable}
+          confirmLabel={confirmation === 'delete' ? t.deletePlan : t.confirm}
           busy={busy}
           error={error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() => void toggle()}
+          onClose={() => setConfirmation(null)}
+          onConfirm={() => void (confirmation === 'delete' ? remove() : toggle())}
         />
       )}
     </AdminShell>

@@ -221,33 +221,50 @@ func (r *GroupRepository) ListMembersByGroup(_ context.Context, tenantID, groupI
 	return out, nil
 }
 
-func (r *GroupRepository) ListGroupsByUser(_ context.Context, tenantID, userID string) ([]*groupdomain.Group, error) {
+func (r *GroupRepository) ListRoleNames(_ context.Context, tenantID string) ([]string, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]*groupdomain.Group, 0)
-	for key, members := range r.members {
-		var membership *groupdomain.GroupMember
-		for _, member := range members {
-			if member.UserID == userID {
-				membership = member
-				break
-			}
-		}
-		if membership == nil {
-			continue
-		}
-		group := r.groups[key]
-		if group != nil && group.TenantID == tenantID && r.membershipEffective(key, group, membership) {
-			cloned := cloneGroup(group)
-			expression := ""
-			if rule := r.rules[key]; rule != nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
-				expression = rule.Expression
-			}
-			cloned.Roles = group.RolesForMembership(expression)
-			out = append(out, cloned)
+	roles := []string{}
+	for _, group := range r.groups {
+		if group.TenantID == tenantID {
+			roles = append(roles, group.Roles...)
 		}
 	}
-	slices.SortFunc(out, func(a, b *groupdomain.Group) int { return strings.Compare(a.Name, b.Name) })
+	return roles, nil
+}
+
+func (r *GroupRepository) ListGroupsByUser(ctx context.Context, tenantID, userID string) ([]*groupdomain.Group, error) {
+	groups, err := r.ListGroupsByUsers(ctx, tenantID, []string{userID})
+	return groups[userID], err
+}
+
+func (r *GroupRepository) ListGroupsByUsers(_ context.Context, tenantID string, userIDs []string) (map[string][]*groupdomain.Group, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[string][]*groupdomain.Group, len(userIDs))
+	for _, userID := range userIDs {
+		out[userID] = []*groupdomain.Group{}
+	}
+	for key, members := range r.members {
+		group := r.groups[key]
+		if group == nil || group.TenantID != tenantID {
+			continue
+		}
+		expression := ""
+		if rule := r.rules[key]; rule != nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
+			expression = rule.Expression
+		}
+		for _, member := range members {
+			if groups, requested := out[member.UserID]; requested && r.membershipEffective(key, group, member) {
+				cloned := cloneGroup(group)
+				cloned.Roles = group.RolesForMembership(expression)
+				out[member.UserID] = append(groups, cloned)
+			}
+		}
+	}
+	for _, groups := range out {
+		slices.SortFunc(groups, func(a, b *groupdomain.Group) int { return strings.Compare(a.Name, b.Name) })
+	}
 	return out, nil
 }
 

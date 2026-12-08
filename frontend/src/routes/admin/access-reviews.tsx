@@ -11,6 +11,7 @@ export const Route = createFileRoute('/admin/access-reviews')({
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       plans: await listAccessReviewPlans(),
+      deleted: new URLSearchParams(location.searchStr).get('deleted') === '1',
     }
   },
   component: () => (

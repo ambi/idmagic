@@ -35,6 +35,28 @@ func (q *Queries) CreateAccessReviewPlan(ctx context.Context, arg CreateAccessRe
 	return err
 }
 
+const deleteUnstartedAccessReviewPlan = `-- name: DeleteUnstartedAccessReviewPlan :execrows
+DELETE FROM access_review_plans AS plan
+WHERE plan.tenant_id=$1 AND plan.id=$2
+AND NOT EXISTS (
+    SELECT 1 FROM access_reviews AS review
+    WHERE review.tenant_id=plan.tenant_id AND review.plan_id=plan.id
+)
+`
+
+type DeleteUnstartedAccessReviewPlanParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) DeleteUnstartedAccessReviewPlan(ctx context.Context, arg DeleteUnstartedAccessReviewPlanParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUnstartedAccessReviewPlan, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findAccessReviewPlan = `-- name: FindAccessReviewPlan :one
 SELECT tenant_id,data FROM access_review_plans WHERE tenant_id=$1 AND id=$2
 `

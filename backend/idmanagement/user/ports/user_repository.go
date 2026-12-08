@@ -18,6 +18,7 @@ type UserRepository interface {
 	FindByUsername(ctx context.Context, tenantID, username string) (*userdomain.User, error)
 	FindByEmail(ctx context.Context, tenantID, email string) (*userdomain.User, error)
 	FindAll(ctx context.Context, tenantID string) ([]*userdomain.User, error)
+	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	// ListPage returns up to limit non-deleted users for tenantID ordered by
 	// (preferred_username, id) ascending, strictly after the keyset
 	// (afterUsername, afterID). Pass "", "" for the first page. Backs

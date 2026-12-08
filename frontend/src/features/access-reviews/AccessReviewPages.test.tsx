@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, jest, spyOn } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AccessReview, AccessReviewPlan } from '../../api/accessReviews'
@@ -72,6 +72,30 @@ const review: AccessReview = {
     },
   ],
 }
+
+//spec:covers REQ-IDGOVERNANCE-027: 確認後に削除を要求し、実行開始と競合した場合は今後の予定を停止できると案内する。
+it('削除の確認中に見直しが始まった場合は、次回以降の停止を案内する', async () => {
+  const request = spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify({ type: 'urn:idmagic:error:access_review_plan_started' }), {
+      status: 409,
+      headers: { 'Content-Type': 'application/problem+json' },
+    }),
+  )
+  await renderWithRouter(<AccessReviewPlanPage csrfToken="csrf" plan={plan} reviews={[]} />, {
+    locale: 'ja',
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: '計画を削除' }))
+  expect(request).not.toHaveBeenCalled()
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toHaveTextContent(plan.name)
+  fireEvent.click(within(dialog).getByRole('button', { name: '計画を削除' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'すでに開始した回があります。次回以降の実施は停止できます。',
+  )
+  expect(screen.getByRole('button', { name: '次回以降を停止' })).toBeEnabled()
+})
 
 //spec:covers REQ-IDGOVERNANCE-026: 動的と上流管理の所属は選ばせず、未回答時の失効は確認の前に送信しない。拒否しても入力を保つ。
 it('計画の対象を限定し、未回答時の失効を確認してから保存する', async () => {

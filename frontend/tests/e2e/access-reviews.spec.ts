@@ -1,9 +1,10 @@
-import { expect, test } from 'bun:test'
+import { test } from 'bun:test'
 import {
   clickButtonByText,
   navigateAndLogin,
   openWebView,
   setInputValue,
+  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -27,15 +28,15 @@ test('administrator creates and manages an access review plan', async () => {
       const resource = Array.from(document.querySelectorAll('input[type="checkbox"]')).find(input => input.value === ${JSON.stringify(groupID)})
       if (!resource) throw new Error('Review resource is missing')
       resource.click()
-      for (const id of ['review-reviewer', 'review-fallback']) {
-        const select = document.getElementById(id)
-        select.value = Array.from(select.options).find(option => option.value).value
-        select.dispatchEvent(new Event('change', { bubbles: true }))
-      }
-      const decision = document.getElementById('review-default')
-      decision.value = 'revoke'
-      decision.dispatchEvent(new Event('change', { bubbles: true }))
     })()`)
+    const reviewerID = await view.evaluate<string>(`(async () => {
+      const api = await import('/src/api.ts')
+      const users = await api.listAdminUsers()
+      return users.find(user => user.status === 'active').id
+    })()`)
+    await setSelectValue(view, '#review-reviewer', reviewerID)
+    await setSelectValue(view, '#review-fallback', reviewerID)
+    await setSelectValue(view, '#review-default', 'revoke')
     await clickButtonByText(view, 'Save')
     await waitForText(view, 'Confirm default revocation')
     await clickButtonByText(view, 'Confirm')
@@ -44,7 +45,7 @@ test('administrator creates and manages an access review plan', async () => {
     const detailURL = String(await view.evaluate('window.location.pathname'))
     await view.navigate(`${uiOrigin}${detailURL}`)
     await waitForPage(view, 'admin-access-review-detail')
-    expect(await view.evaluate(`document.querySelector('#review-name') === null`)).toBe(true)
+    await waitForText(view, groupName)
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-access-review-edit')
     await setInputValue(view, '#review-name', `${name}-edited`)

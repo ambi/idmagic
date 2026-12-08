@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { Branding } from '../../src/types'
 import {
+  authorizePath,
   clickButtonByText,
   clickElementByAriaLabel,
   navigateAndLogin,
@@ -14,6 +15,86 @@ import {
   waitForText,
   waitForAnyText,
 } from './fixtures'
+
+//spec:covers REQ-TENANCY-052: 管理画面からサインイン画面の側面を変更し、テナントの文言と非表示の両方でログイン画面を開く。
+test('Tenant branding controls the sign-in aside', async () => {
+  const admin = await openWebView({ width: 1280, height: 960 })
+  let original: Branding['sign_in_aside']
+  let changed = false
+  try {
+    await navigateAndLogin(admin, '/admin/settings', 'admin-settings')
+    await clickButtonByText(admin, 'Branding')
+    original = await admin.evaluate(
+      `import('/src/api.ts').then(async (api) => (await api.getBranding()).sign_in_aside)`,
+    )
+
+    async function selectAside(label: string) {
+      await clickElementByAriaLabel(admin, 'Sign-in side panel')
+      await waitForText(admin, label)
+      await admin.evaluate(
+        `[...document.querySelectorAll('[role="option"]')].find((item) => item.textContent.trim() === ${JSON.stringify(label)}).click()`,
+      )
+    }
+    await selectAside('Tenant text')
+    await setInputValue(admin, '#branding-sign-in-aside-title', 'Staff sign-in')
+    await admin.click('#branding-sign-in-aside-text')
+    await admin.type('Use the account provided by your organization.')
+    await clickButtonByText(admin, 'Save')
+    changed = true
+    await waitForText(admin, 'Updated the branding settings.')
+
+    const brandedLogin = await openWebView({ width: 1280, height: 960 })
+    try {
+      await brandedLogin.navigate(
+        `${uiOrigin}${authorizePath('custom-sign-in-aside')}&prompt=login`,
+      )
+      await waitForPage(brandedLogin, 'login')
+      await waitForText(brandedLogin, 'Staff sign-in')
+      await waitForText(brandedLogin, 'Use the account provided by your organization.')
+    } finally {
+      brandedLogin.close()
+    }
+
+    await selectAside('Hidden')
+    await clickButtonByText(admin, 'Save')
+    await waitForText(admin, 'Updated the branding settings.')
+    const compactLogin = await openWebView({ width: 1280, height: 960 })
+    try {
+      await compactLogin.navigate(
+        `${uiOrigin}${authorizePath('hidden-sign-in-aside')}&prompt=login`,
+      )
+      await waitForPage(compactLogin, 'login')
+      expect(
+        await compactLogin.evaluate(`new Promise((resolve) => {
+          const deadline = performance.now() + 3000
+          function observe() {
+            const { left, width } = document.querySelector('main').getBoundingClientRect()
+            const offset = Math.abs(left + width / 2 - innerWidth / 2)
+            if (offset < 2 || performance.now() >= deadline) resolve(offset)
+            else requestAnimationFrame(observe)
+          }
+          observe()
+        })`),
+      ).toBeLessThan(2)
+      await loginFromCurrentPage(compactLogin)
+      await waitForPage(compactLogin, 'consent')
+    } finally {
+      compactLogin.close()
+    }
+  } finally {
+    try {
+      if (changed) {
+        await admin.evaluate(`(async () => {
+          const api = await import('/src/api.ts')
+          const account = await api.request('/api/auth/account')
+          await api.updateBranding(account.csrf_token, { sign_in_aside: ${JSON.stringify(original ?? { mode: 'default' })} })
+        })()`)
+      }
+    } finally {
+      admin.close()
+    }
+  }
+}, 120_000)
 
 //spec:covers REQ-FRONTEND-005, REQ-TENANCY-004: 管理 API の保存からブラウザーの配色、ロゴ、ポータル、focus とシステム画面の隔離までを観測する。
 test('saved branding themes admin pages and leaves the system console unchanged', async () => {

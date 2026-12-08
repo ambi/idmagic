@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconKey } from '@tabler/icons-react'
 import { useState } from 'react'
 import { issueApplicationClientSecret, revokeApplicationClientSecret } from '../../api'
@@ -96,19 +97,16 @@ export function ClientSecretRotationPanel({
       <div className="mt-6 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
         <div className="grid gap-1.5">
           <Label htmlFor="client-secret-expiry">{t.secretExpiryLabel}</Label>
-          <select
+          <Select
             id="client-secret-expiry"
-            value={expiresInDays}
-            onChange={(event) => setExpiresInDays(Number(event.target.value))}
+            value={String(expiresInDays)}
+            onValueChange={(next) => setExpiresInDays(Number(next))}
             disabled={issuing || atLimit}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-800"
-          >
-            {EXPIRY_DAY_OPTIONS.map((days) => (
-              <option key={days} value={days}>
-                {t.secretExpiryDays.replace('{days}', String(days))}
-              </option>
-            ))}
-          </select>
+            options={EXPIRY_DAY_OPTIONS.map((days) => ({
+              value: String(days),
+              label: t.secretExpiryDays.replace('{days}', String(days)),
+            }))}
+          />
         </div>
         <Button type="button" disabled={issuing || atLimit} onClick={() => void issue()}>
           {t.secretIssueButton}

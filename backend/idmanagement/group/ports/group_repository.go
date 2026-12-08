@@ -12,6 +12,7 @@ import (
 // reject する。
 type GroupRepository interface {
 	ListAll(ctx context.Context, tenantID string) ([]*groupdomain.Group, error)
+	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	// ListPage returns up to limit groups for tenantID ordered by (name, id)
 	// ascending, strictly after the keyset (afterName, afterID). Pass "", ""
 	// for the first page. Backs ListGroups keyset pagination (wi-159).
@@ -31,6 +32,8 @@ type GroupRepository interface {
 	// roles の解決) と admin UI の両方から呼ばれる。Roles は現在の式と承認を照合した
 	// 付与可能なロールであり、管理用の設定値は FindByID で読む。
 	ListGroupsByUser(ctx context.Context, tenantID, userID string) ([]*groupdomain.Group, error)
+	// ListGroupsByUsers は同じ所属とロールの判定を、指定された User の集合に適用する。
+	ListGroupsByUsers(ctx context.Context, tenantID string, userIDs []string) (map[string][]*groupdomain.Group, error)
 	CountMembers(ctx context.Context, tenantID, groupID string) (int, error)
 	// AddMember は membership を追加し、新規追加なら true を返す。既に所属済みなら
 	// false を返し no-op とする (冪等)。

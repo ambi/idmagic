@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useMemo } from 'react'
 import { ImpactDisclaimer } from '../../components/PermissionImpact'
 import { PermissionImpactFields } from '../../components/PermissionImpactFields'
@@ -182,17 +183,18 @@ export function AuthorizationDetailTypeFormFields({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="state">{t.stateLabel}</Label>
-        <select
+        <Select
           id="state"
           value={form.state}
-          onChange={(e) =>
-            onChange({ ...form, state: e.target.value as AuthorizationDetailType['state'] })
+          onValueChange={(next) =>
+            onChange({ ...form, state: next as AuthorizationDetailType['state'] })
           }
-          className="w-40 rounded-md border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-        >
-          <option value="enabled">{t.stateEnabled}</option>
-          <option value="disabled">{t.stateDisabled}</option>
-        </select>
+          className="w-40"
+          options={[
+            { value: 'enabled', label: t.stateEnabled },
+            { value: 'disabled', label: t.stateDisabled },
+          ]}
+        />
       </div>
     </>
   )

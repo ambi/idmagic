@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconRobot, IconTrash } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import {
@@ -142,20 +143,19 @@ export function AgentDelegationsSection({
           <h3 className="text-sm font-semibold text-slate-900">{t.grantHeading}</h3>
           <div className="grid gap-1.5">
             <Label htmlFor="delegation-agent">{t.agentLabel}</Label>
-            <select
+            <Select
               id="delegation-agent"
-              className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
               value={agentId}
               required
-              onChange={(event) => setAgentId(event.target.value)}
-            >
-              <option value="">{t.agentPlaceholder}</option>
-              {delegableAgents.map((agent) => (
-                <option key={agent.agent_id} value={agent.agent_id}>
-                  {agent.owner_name ? `${agent.name} (${agent.owner_name})` : agent.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={(next) => setAgentId(next)}
+              options={[
+                { value: '', label: t.agentPlaceholder },
+                ...delegableAgents.map((agent) => ({
+                  value: agent.agent_id,
+                  label: agent.owner_name ? `${agent.name} (${agent.owner_name})` : agent.name,
+                })),
+              ]}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="delegation-scopes">{t.scopesLabel}</Label>

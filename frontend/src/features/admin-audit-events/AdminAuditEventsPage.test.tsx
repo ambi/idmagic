@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { useState } from 'react'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -6,7 +7,7 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminAuditEventsPage } from './AdminAuditEventsPage'
 import { adminAuditEventsDictionary } from './AdminAuditEventsPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import { friendlyEventName } from '../admin-dashboard/AdminDashboardPage.i18n'
+import { friendlyEventName } from './eventNames'
 import type { AdminAuditEventsSearchParams } from '../../api'
 import type { AdminAuditEvent } from '../../types'
 
@@ -151,6 +152,37 @@ describe('locale', () => {
 describe('AdminAuditEventsPage', () => {
   afterEach(() => restoreGlobals())
 
+  //spec:covers REQ-SYSTEM-010: 種別には利用者向けの名前を出し、検索には同じ種別の識別子を渡す。
+  it('uses the Japanese audit event name in the results and filter', async () => {
+    const onSearch = mock()
+    const type = 'WorkloadAttestationRejected'
+    const name = 'ワークロードの証明の拒否'
+    await renderWithRouter(
+      <AdminAuditEventsPage
+        events={[{ ...event, type }]}
+        nextCursor={null}
+        search={{ filter: [`event.type:eq:${type}`] }}
+        searchOptions={{ event_types: [type], outcomes: [], actor_types: [], delegation_modes: [] }}
+        onSearch={onSearch}
+      />,
+      { locale: 'ja' },
+    )
+    const filterValue = screen.getAllByRole('combobox')[1]!
+    expect(filterValue).toHaveTextContent(name)
+    fireEvent.click(filterValue)
+    const option = await screen.findByRole('option', { name })
+    fireEvent.pointerDown(option)
+    fireEvent.click(option)
+    fireEvent.click(screen.getByRole('cell', { name }))
+    expect(screen.getByText(name, { selector: 'dd' })).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: adminAuditEventsDictionary.ja.filterAction }),
+    )
+    expect(onSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: [`event.type:eq:${type}`] }),
+    )
+  })
+
   //spec:covers REQ-AUDIT-004, REQ-FRONTEND-001: loader の更新後も一覧とページ位置を一致させる。
   it('synchronizes pagination when a route loader finishes without remounting', async () => {
     await renderWithRouter(<PaginationLoaderHarness />)
@@ -243,8 +275,7 @@ describe('AdminAuditEventsPage', () => {
 
     // wi-147: category / sub は他の条件と同じ1つの検索条件一覧の行として表示される。
     expect(screen.getByDisplayValue('usr_from_url')).toBeInTheDocument()
-    const categoryValueSelect = screen.getAllByRole('combobox')[1] as HTMLSelectElement
-    expect(categoryValueSelect.value).toBe('authentication')
+    expect(screen.getAllByRole('combobox')[1]).toHaveTextContent(t.authenticationAllOption)
   })
 
   it('restores search conditions and loader results when browser history changes the URL', async () => {
@@ -280,7 +311,7 @@ describe('AdminAuditEventsPage', () => {
 
     // 既定行の種類を「ユーザー ID (操作者)」に切り替えてから値を入力する。
     const fieldTypeSelect = screen.getAllByRole('combobox')[0] as HTMLSelectElement
-    fireEvent.change(fieldTypeSelect, { target: { value: 'quick.actor_id' } })
+    await chooseSelectValue(fieldTypeSelect, 'quick.actor_id')
     fireEvent.change(screen.getByPlaceholderText(t.actorUserIdFieldPlaceholder), {
       target: { value: 'usr_submitted' },
     })
@@ -306,7 +337,7 @@ describe('AdminAuditEventsPage', () => {
     )
 
     const fieldTypeSelect = screen.getAllByRole('combobox')[0] as HTMLSelectElement
-    fireEvent.change(fieldTypeSelect, { target: { value: 'quick.username' } })
+    await chooseSelectValue(fieldTypeSelect, 'quick.username')
     fireEvent.change(screen.getByPlaceholderText(t.actorUsernameFieldPlaceholder), {
       target: { value: 'alice' },
     })
@@ -332,7 +363,7 @@ describe('AdminAuditEventsPage', () => {
     )
 
     const fieldTypeSelect = screen.getAllByRole('combobox')[0] as HTMLSelectElement
-    fireEvent.change(fieldTypeSelect, { target: { value: 'agent.id' } })
+    await chooseSelectValue(fieldTypeSelect, 'agent.id')
     fireEvent.change(screen.getByPlaceholderText(t.filterFieldAgentIdPlaceholder), {
       target: { value: 'agt_1' },
     })

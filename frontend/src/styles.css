@@ -219,10 +219,6 @@
   color: var(--admin-theme-link);
 }
 
-[data-admin-theme] [data-slot="brand-dot"] {
-  background-color: var(--admin-theme-interactive);
-}
-
 [data-admin-theme] header [aria-pressed="true"] {
   background-color: var(--admin-theme-interactive);
   color: var(--admin-theme-on-color);
@@ -244,6 +240,18 @@
   outline: 2px solid var(--admin-theme-focus);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px #ffffff;
+}
+
+[data-admin-theme] [data-slot="searchable-select"]:has(input:focus-visible) {
+  border-color: var(--admin-theme-focus);
+  outline: 2px solid var(--admin-theme-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+[data-admin-theme] [data-slot="searchable-select"] input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 [data-admin-theme] [data-slot="button"][data-variant="default"]:hover {

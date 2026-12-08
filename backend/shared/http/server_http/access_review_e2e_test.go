@@ -61,3 +61,44 @@ func TestAccessReviewPublicSetupAndReviewerBoundary(t *testing.T) {
 		t.Fatalf("result=%v", result)
 	}
 }
+
+//spec:covers REQ-IDGOVERNANCE-027: 開始前の計画は一覧から除き、開始済みの計画と回を残す。
+//verify:operation DeleteAccessReviewPlan: 開始前は 204、古いリビジョンと開始後は 409 を返す。
+func TestDeleteAccessReviewPlanRejectsStartedPlan(t *testing.T) {
+	f := newPublicSetupPath(t, stack.WithAccessReviews())
+	reviewer := f.user(t, "reviewer")
+	group := f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Review group"}, f.admin, http.StatusCreated)
+	groupID := setupString(t, group, "id")
+	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+groupID+"/members/"+reviewer, nil, f.admin, http.StatusNoContent)
+	const plansPath = "/api/admin/v1/access-review-plans"
+	now := time.Now().UTC()
+	input := map[string]any{
+		"name": "Started", "target_kind": "group_membership", "resource_ids": []string{groupID},
+		"reviewer_id": reviewer, "fallback_reviewer_id": reviewer, "default_decision": "retain",
+		"starts_at": now.Format(time.RFC3339Nano), "duration_days": 1, "recurrence_days": 7, "enabled": true,
+	}
+	started := f.request(t, http.MethodPost, plansPath, input, f.admin, http.StatusCreated)
+	input["name"], input["starts_at"] = "Future", now.Add(time.Hour).Format(time.RFC3339Nano)
+	future := f.request(t, http.MethodPost, plansPath, input, f.admin, http.StatusCreated)
+	if err := f.s.IdGovernance.AdvanceAccessReviews(context.Background(), idgovernance.AccessReviewDeps{
+		UserRepo: f.s.Users, GroupRepo: f.s.Groups, Emit: func(spec.DomainEvent) {},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	startedID, futureID := setupString(t, started, "id"), setupString(t, future, "id")
+	f.request(t, http.MethodDelete, plansPath+"/"+futureID, map[string]any{"expected_revision": 2}, f.admin, http.StatusConflict)
+	f.request(t, http.MethodDelete, plansPath+"/"+futureID, map[string]any{"expected_revision": 1}, f.admin, http.StatusNoContent)
+	refused := f.request(t, http.MethodDelete, plansPath+"/"+startedID, map[string]any{"expected_revision": 1}, f.admin, http.StatusConflict)
+	if refused["type"] != "urn:idmagic:error:access_review_plan_started" {
+		t.Fatalf("started plan refusal = %v", refused)
+	}
+	plans := f.request(t, http.MethodGet, plansPath, nil, f.admin, http.StatusOK)["plans"].([]any)
+	if len(plans) != 1 || plans[0].(map[string]any)["id"] != startedID {
+		t.Fatalf("remaining plans = %v", plans)
+	}
+	reviews := f.request(t, http.MethodGet, plansPath+"/"+startedID+"/reviews", nil, f.admin, http.StatusOK)["reviews"].([]any)
+	if len(reviews) != 1 || reviews[0].(map[string]any)["plan_id"] != startedID {
+		t.Fatalf("remaining reviews = %v", reviews)
+	}
+}

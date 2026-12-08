@@ -4,6 +4,7 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
+  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -15,11 +16,7 @@ test('administrator approves automatic business roles', async () => {
   try {
     await navigateAndLogin(view, '/realms/default/admin/groups/new', 'admin-group-create')
     await setInputValue(view, '#group-name', `delegation-${Date.now()}`)
-    await view.evaluate(`(() => {
-      const select = document.querySelector('#group-membership-type')
-      select.value = 'dynamic'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
+    await setSelectValue(view, '#group-membership-type', 'dynamic')
     await setInputValue(view, '#group-dynamic-rule', 'user.email_verified == true')
     await setInputValue(view, '#group-roles', 'catalog:read')
     await clickButtonByText(view, 'Create')
@@ -52,3 +49,72 @@ test('administrator approves automatic business roles', async () => {
     view.close()
   }
 }, 60_000)
+
+//spec:covers REQ-IDMANAGEMENT-108: グループに加えた利用者の実効ロールを一覧で読み、詳細で付与元をたどる。
+test('group members have a single focus outline and inherited roles', async () => {
+  const view = await openWebView({ width: 1440, height: 1800 })
+  const unique = Date.now()
+  const username = `role-member-${unique}`
+  const groupName = `role-source-${unique}`
+  const role = `${groupName}:read`
+  try {
+    await navigateAndLogin(view, '/realms/default/admin/groups/new', 'admin-group-create')
+    const userID = await view.evaluate<string>(`(async () => {
+      const api = await import('/src/api.ts')
+      const account = await api.request('/api/auth/account')
+      const user = await api.createAdminUser(account.csrf_token, {
+        preferred_username: ${JSON.stringify(username)}, password: 'Example-Password-123!'
+      })
+      return user.id
+    })()`)
+    await setInputValue(view, '#group-name', groupName)
+    await setInputValue(view, '#group-roles', role)
+    await clickButtonByText(view, 'Create')
+    await waitForPage(view, 'admin-group-detail')
+    const groupPath = String(await view.evaluate('window.location.pathname'))
+    const groupID = groupPath.split('/').at(-1)
+    await view.navigate(`${uiOrigin}${groupPath}/edit`)
+    await waitForPage(view, 'admin-group-edit')
+    const picker = '[data-slot="searchable-select"] input'
+    await view.click(picker)
+    expect(
+      await view.evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(picker)})
+      const field = getComputedStyle(input)
+      const outer = getComputedStyle(input.parentElement)
+      return {
+        focused: document.activeElement === input && input.matches(':focus-visible'),
+        fieldOutline: field.outlineStyle,
+        fieldShadow: field.boxShadow,
+        outerOutline: outer.outlineWidth,
+      }
+    })()`),
+    ).toEqual({ focused: true, fieldOutline: 'none', fieldShadow: 'none', outerOutline: '2px' })
+    await view.type(username)
+    await waitForText(view, username)
+    await view.press('ArrowDown')
+    await view.press('Enter')
+    await clickButtonByText(view, 'Add')
+    await waitForText(view, 'Remove')
+
+    await view.navigate(
+      `${uiOrigin}/realms/default/admin/users?query=${encodeURIComponent(username)}`,
+    )
+    await waitForPage(view, 'admin-users')
+    expect(await view.evaluate(`document.querySelector('tbody tr').textContent`)).toContain(role)
+
+    await view.navigate(`${uiOrigin}/realms/default/admin/users/${userID}`)
+    await waitForPage(view, 'admin-user-detail')
+    await waitForText(view, groupName)
+    expect(
+      await view.evaluate(`(() => {
+      const source = [...document.querySelectorAll('li a')].find((link) =>
+        link.textContent.trim() === ${JSON.stringify(groupName)} &&
+        link.closest('li').textContent.includes(${JSON.stringify(role)}))
+      return source ? new URL(source.href).searchParams.get('group') : null
+    })()`),
+    ).toBe(groupID)
+  } finally {
+    view.close()
+  }
+}, 90_000)

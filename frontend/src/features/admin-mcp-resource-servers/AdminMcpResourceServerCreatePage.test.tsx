@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -52,16 +53,12 @@ describe('AdminMcpResourceServerCreatePage', () => {
       }),
     )
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
-    fireEvent.change(screen.getByLabelText(t.hostingMode), { target: { value: 'managed' } })
+    await chooseSelectValue(screen.getByLabelText(t.hostingMode), 'managed')
     expect(screen.queryByLabelText(t.resourceLabel)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(t.connectorID)).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText(t.upstreamAuthentication), {
-      target: { value: 'token_vault' },
-    })
+    await chooseSelectValue(screen.getByLabelText(t.upstreamAuthentication), 'token_vault')
     expect(screen.getByLabelText(t.connectorID)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText(t.upstreamAuthentication), {
-      target: { value: 'token_exchange' },
-    })
+    await chooseSelectValue(screen.getByLabelText(t.upstreamAuthentication), 'token_exchange')
     fireEvent.change(screen.getByLabelText(t.nameLabel), { target: { value: 'Managed documents' } })
     fireEvent.change(screen.getByLabelText(t.upstreamURL), {
       target: { value: 'https://upstream.example/mcp' },
@@ -193,7 +190,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
 
     fill()
-    fireEvent.change(screen.getByLabelText(t.evaluatorLabel), { target: { value: '' } })
+    await chooseSelectValue(screen.getByLabelText(t.evaluatorLabel), '')
     openScopes()
     fireEvent.change(screen.getByLabelText(t.scopesLabel), {
       target: { value: 'mcp.read,  mcp.write profile' },
@@ -272,11 +269,10 @@ describe('AdminMcpResourceServerCreatePage', () => {
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
 
     fill()
+    fireEvent.click(screen.getByLabelText(t.evaluatorLabel))
     await screen.findByRole('option', { name: 'Existing gateway' })
     expect(screen.queryByRole('option', { name: 'Web app' })).toBeNull()
-    fireEvent.change(screen.getByLabelText(t.evaluatorLabel), {
-      target: { value: 'existing-client' },
-    })
+    await chooseSelectValue(screen.getByLabelText(t.evaluatorLabel), 'existing-client')
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
     expect(await screen.findByText(t.resultHeading)).toBeInTheDocument()

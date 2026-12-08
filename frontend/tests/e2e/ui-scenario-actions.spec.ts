@@ -463,10 +463,10 @@ test('admin audit log can be filtered and export can be triggered', async () => 
 
     // wi-147: イベントカテゴリとユーザー ID (操作者) は同じ検索条件一覧の行として操作する。
     // 既定行 (field=quick.category) の値 select は 2 番目の <select>。
-    await setSelectValueAt(view, 'select', 1, 'authentication')
+    await setSelectValueAt(view, '[data-slot="select-trigger"]', 1, 'authentication')
     await clickButtonByText(view, 'Add condition')
     // 追加した行 (既定 field=event.type) の種類 select は 3 番目の <select>。
-    await setSelectValueAt(view, 'select', 2, 'quick.actor_id')
+    await setSelectValueAt(view, '[data-slot="select-trigger"]', 2, 'quick.actor_id')
     await setInputValue(
       view,
       'input[placeholder="e.g., usr_... (the actor\'s user ID)"]',
@@ -523,7 +523,7 @@ test('admin audit pagination preserves addressable history and supports both end
     const totalPages = await waitForPaginationPage(view, 1)
     expect(totalPages).toBeGreaterThan(1)
 
-    await clickEnabledButtonByText(view, 'Next')
+    await clickElementByAriaLabel(view, 'Next')
     const secondURL = await waitForLocationHref(view, /limit=1.*cursor=/)
     await waitForPaginationPage(view, 2)
 
@@ -538,15 +538,16 @@ test('admin audit pagination preserves addressable history and supports both end
     await waitForPage(view, 'admin-audit-events', 30_000)
     await waitForPaginationPage(view, 2)
 
-    await clickEnabledButtonByText(view, 'First')
+    await clickElementByAriaLabel(view, 'First')
     await waitForLocationHref(view, /\/admin\/audit_events\?limit=1$/)
     await waitForPaginationPage(view, 1)
 
-    await clickEnabledButtonByText(view, 'Last')
+    await clickElementByAriaLabel(view, 'Last')
     await waitForLocationHref(view, /limit=1.*cursor=/)
     await waitForPaginationPage(view, totalPages)
-    const lastDisabled = await view.evaluate(`(() => [...document.querySelectorAll('button')]
-      .find((button) => (button.textContent ?? '').trim() === 'Last')?.disabled ?? false)()`)
+    const lastDisabled = await view.evaluate(
+      `document.querySelector('button[aria-label="Last"]').disabled`,
+    )
     expect(lastDisabled).toBe(true)
   } finally {
     view.close()

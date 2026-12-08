@@ -262,6 +262,31 @@ func (q *Queries) InsertUserUniqueAttributeValue(ctx context.Context, arg Insert
 	return err
 }
 
+const listRoleNames = `-- name: ListRoleNames :many
+SELECT DISTINCT jsonb_array_elements_text(NULLIF(roles, 'null'::jsonb))::text AS role FROM users
+WHERE tenant_id=$1 AND (lifecycle->>'status' IS DISTINCT FROM 'deleted')
+`
+
+func (q *Queries) ListRoleNames(ctx context.Context, tenantID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRoleNames, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserPurgeCandidates = `-- name: ListUserPurgeCandidates :many
 SELECT id,tenant_id,preferred_username,password_hash,name,given_name,family_name,email,
 email_verified,mfa_enrolled,created_at,updated_at,roles,lifecycle,attributes,search_text,preferred_username_key,email_key FROM users

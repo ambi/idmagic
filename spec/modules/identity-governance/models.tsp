@@ -26,6 +26,8 @@ model AccessReviewPlanResponse extends AccessReviewPlanInput {
 }
 @doc("計画の更新。実施済みの回は書き換えない。")
 model AccessReviewPlanUpdateRequest extends AccessReviewPlanInput { expected_revision: int64; }
+@doc("計画を確認した時点のリビジョンを指定する。")
+model AccessReviewPlanDeleteRequest { expected_revision: int64; }
 @doc("見直し計画の一覧。")
 model AccessReviewPlanListResponse { plans: AccessReviewPlanResponse[]; }
 @doc("一項目の判断と適用の結果。空の decision は未回答、空の outcome は未適用である。")
@@ -63,6 +65,8 @@ model AccessReviewListResponse { reviews: AccessReviewResponse[]; }
 model AccessReviewDecisionRequest { decision: AccessReviewDecision; }
 @doc("見直しの期限後、確定済みの判断の変更、古い計画の更新を拒否する。型は urn:idmagic:error:access_review_conflict。")
 model AccessReviewConflictError is ProblemDetails;
+@doc("開始した回があるため、計画の削除を拒否する。型は urn:idmagic:error:access_review_plan_started。")
+model AccessReviewPlanStartedError is ProblemDetails;
 @doc("見直しの計画、開始、判断、完了を監査へ記録する。")
 model AccessReviewChanged {
   occurredAt: utcDateTime;

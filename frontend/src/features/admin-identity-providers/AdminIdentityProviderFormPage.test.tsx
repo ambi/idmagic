@@ -1,3 +1,4 @@
+import { chooseSelectValue } from '../../test/select'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import type { IdentityProviderConnection } from '../../api'
@@ -105,8 +106,8 @@ it('取得した候補は適用と保存を明示するまで接続を書き換�
   )
   expect(screen.getByLabelText(t.tokenEndpoint)).toHaveValue(candidates.token_endpoint)
   expect(screen.getByLabelText(t.jwksUri)).toHaveValue(candidates.jwks_uri)
-  expect(screen.getByLabelText(t.tokenEndpointAuthMethod, { exact: false })).toHaveValue(
-    'client_secret_post',
+  expect(screen.getByRole('combobox', { name: t.tokenEndpointAuthMethod })).toHaveTextContent(
+    t.authMethodPost,
   )
   expect(fetchMock).toHaveBeenCalledTimes(1)
   fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
@@ -134,12 +135,12 @@ it('方式を選んで保存し、方式のない候補はその選択を変え�
       connection={{ ...connection, token_endpoint_auth_method: 'client_secret_basic' }}
     />,
   )
-  const method = screen.getByLabelText(t.tokenEndpointAuthMethod, { exact: false })
-  expect(method).toHaveValue('client_secret_basic')
-  fireEvent.change(method, { target: { value: 'client_secret_post' } })
+  const method = screen.getByRole('combobox', { name: t.tokenEndpointAuthMethod })
+  expect(method).toHaveTextContent(t.authMethodBasic)
+  await chooseSelectValue(method, 'client_secret_post')
   fireEvent.click(screen.getByRole('button', { name: 'Fetch metadata' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Apply candidates' }))
-  expect(method).toHaveValue('client_secret_post')
+  expect(method).toHaveTextContent(t.authMethodPost)
   fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
   expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({
@@ -183,9 +184,9 @@ it('取得後にプロトコルを変えたら候補を破棄する', async () =
   await renderWithRouter(<AdminIdentityProviderEditPage csrfToken="csrf" connection={connection} />)
   fireEvent.click(screen.getByRole('button', { name: 'Fetch metadata' }))
   await screen.findByRole('button', { name: 'Apply candidates' })
-  fireEvent.change(screen.getByLabelText(t.protocol), { target: { value: 'saml' } })
+  await chooseSelectValue(screen.getByRole('combobox', { name: t.protocol }), 'saml')
   expect(screen.queryByRole('button', { name: 'Apply candidates' })).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText(t.protocol), { target: { value: 'oidc' } })
+  await chooseSelectValue(screen.getByRole('combobox', { name: t.protocol }), 'oidc')
   expect(screen.queryByRole('button', { name: 'Apply candidates' })).not.toBeInTheDocument()
   expect(screen.getByLabelText(t.authorizationEndpoint)).toHaveValue(
     connection.authorization_endpoint,

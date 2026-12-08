@@ -2,7 +2,6 @@ import { type FormEvent, useState } from 'react'
 import {
   AuthenticationAPIError,
   previewAgentWorkloadBindings,
-  type AgentWorkloadBindingCreateInput,
   type AgentWorkloadBindingPreview,
 } from '../../api'
 import { FieldError } from '../../components/FieldError'
@@ -10,7 +9,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { Select } from '../../components/ui/select'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
@@ -21,34 +19,35 @@ import { displayNameForID } from './presentation'
 export function BindingForm({
   csrfToken,
   trustBundleID,
+  agent,
   agents,
   binding,
   onSave,
   busy = false,
   saveLabel,
+  onCancel,
 }: {
   csrfToken: string
   trustBundleID: string
+  agent: AdminAgent
   agents: AdminAgent[]
   binding?: AgentWorkloadBinding
-  onSave: (input: AgentWorkloadBindingCreateInput) => Promise<void>
+  onSave: (pattern: string) => Promise<void>
   busy?: boolean
   saveLabel: string
+  onCancel?: () => void
 }) {
   const t = useDictionary(adminWorkloadIdentityDictionary)
   const [pattern, setPattern] = useState(binding?.subject_pattern ?? '')
-  const [agentID, setAgentID] = useState(binding?.agent_id ?? agents[0]?.id ?? '')
   const [subject, setSubject] = useState('')
   const [preview, setPreview] = useState<AgentWorkloadBindingPreview | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
   const [reviewedPattern, setReviewedPattern] = useState('')
-  const validation = useFormValidation(
-    formSchema({ pattern: requiredText(LENGTH.description), agentID: requiredText() }),
-    { pattern, agentID },
-  )
+  const validation = useFormValidation(formSchema({ pattern: requiredText(LENGTH.description) }), {
+    pattern,
+  })
   const disabled = busy || checking
-  const selectedAgent = agents.find((agent) => agent.id === agentID)
 
   async function checkPattern() {
     const result = await previewAgentWorkloadBindings(csrfToken, trustBundleID, {
@@ -85,7 +84,7 @@ export function BindingForm({
     try {
       const result = await checkPattern()
       if (result.possible_overlaps.length > 0 && reviewedPattern !== input.pattern) return
-      await onSave({ subject_pattern: input.pattern, agent_id: input.agentID })
+      await onSave(input.pattern)
       if (!binding) {
         setPattern('')
         setPreview(null)
@@ -100,7 +99,7 @@ export function BindingForm({
 
   return (
     <form onSubmit={submit} className="grid gap-4 p-4 md:grid-cols-2">
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5 md:col-span-2">
         <Label htmlFor="subject_pattern" required>
           {t.subjectPatternLabel}
         </Label>
@@ -119,25 +118,9 @@ export function BindingForm({
         />
         <FieldError form={validation} name="pattern" />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="agent_id" required>
-          {t.agentLabel}
-        </Label>
-        <Select
-          id="agent_id"
-          value={agentID}
-          onValueChange={setAgentID}
-          aria-label={t.agentLabel}
-          disabled={disabled || agents.length === 0}
-          options={agents.map((agent) => ({
-            value: agent.id,
-            label: agent.client_ids.length ? agent.name : `${agent.name} (${t.unboundAgent})`,
-          }))}
-        />
-        {selectedAgent?.client_ids.length === 0 ? (
-          <p className="text-xs text-amber-700">{t.unboundAgentHelp}</p>
-        ) : null}
-      </div>
+      {agent.client_ids.length === 0 ? (
+        <p className="text-xs text-amber-700 md:col-span-2">{t.unboundAgentHelp}</p>
+      ) : null}
       <div className="flex flex-col gap-1.5 md:col-span-2">
         <Label htmlFor="sample_subject">{t.sampleSubject}</Label>
         <Input
@@ -204,11 +187,15 @@ export function BindingForm({
           {error}
         </Alert>
       ) : null}
-      <div className="md:col-span-2">
-        <Button type="submit" disabled={disabled || !validation.data || agents.length === 0}>
+      <div className="flex gap-2 md:col-span-2">
+        {onCancel ? (
+          <Button type="button" variant="outline" disabled={disabled} onClick={onCancel}>
+            {t.cancel}
+          </Button>
+        ) : null}
+        <Button type="submit" disabled={disabled || !validation.data}>
           {preview?.possible_overlaps.length ? t.saveWithOverlap : saveLabel}
         </Button>
-        {agents.length === 0 ? <p className="text-xs text-slate-500">{t.noAgentsNotice}</p> : null}
       </div>
     </form>
   )

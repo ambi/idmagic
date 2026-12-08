@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import {
@@ -167,14 +168,15 @@ function ConnectionFormShell({
             />
           </Field>
           <Field label={t.protocol}>
-            <select
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
+            <Select
+              aria-label={t.protocol}
               value={form.protocol}
-              onChange={(event) => field('protocol', event.target.value as 'oidc' | 'saml')}
-            >
-              <option value="oidc">OIDC</option>
-              <option value="saml">SAML</option>
-            </select>
+              onValueChange={(next) => field('protocol', next as 'oidc' | 'saml')}
+              options={[
+                { value: 'oidc', label: 'OIDC' },
+                { value: 'saml', label: 'SAML' },
+              ]}
+            />
           </Field>
           <Field label={t.issuer} error={<FieldError form={validation} name="issuer" />}>
             <Input
@@ -215,16 +217,15 @@ function ConnectionFormShell({
           />
 
           <Field label={t.linkingPolicy}>
-            <select
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
+            <Select
+              aria-label={t.linkingPolicy}
               value={form.linkingPolicy}
-              onChange={(event) =>
-                field('linkingPolicy', event.target.value as 'none' | 'verified_email')
-              }
-            >
-              <option value="none">{t.linkingNone}</option>
-              <option value="verified_email">{t.linkingVerifiedEmail}</option>
-            </select>
+              onValueChange={(next) => field('linkingPolicy', next as 'none' | 'verified_email')}
+              options={[
+                { value: 'none', label: t.linkingNone },
+                { value: 'verified_email', label: t.linkingVerifiedEmail },
+              ]}
+            />
           </Field>
           <Field label={t.allowedDomains}>
             <Input

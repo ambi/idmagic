@@ -85,6 +85,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     seconds: '秒',
 
     bindingsTitle: 'バインディング',
+    agentBindingsTitle: 'ワークロードの関連付け',
+    manageTrustBundles: '信頼バンドルを管理',
+    bindingBundleLabel: '関連付けに使う信頼バンドル',
+    selectBindingBundle: '信頼バンドルを選ぶ',
+    bindingLoading: '関連付けを読み込んでいます…',
+    bindingLoadFailed: 'ワークロードの関連付けを読み込めませんでした。',
+    retryBindingLoad: 'もう一度読み込む',
     bindingsDescription:
       '外部の主体を表す glob パターンを、同じテナントのエージェントへ対応付けます。パターンに一致しない主体と、複数のバインディングに一致して対象を一意に決められない主体は拒否されます。',
     bindingsEmptyNotice: 'まだバインディングがありません。',
@@ -260,6 +267,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     seconds: 'seconds',
 
     bindingsTitle: 'Bindings',
+    agentBindingsTitle: 'Workload bindings',
+    manageTrustBundles: 'Manage trust bundles',
+    bindingBundleLabel: 'Trust bundle for the binding',
+    selectBindingBundle: 'Choose a trust bundle',
+    bindingLoading: 'Loading workload bindings…',
+    bindingLoadFailed: 'Could not load workload bindings.',
+    retryBindingLoad: 'Try loading again',
     bindingsDescription:
       'Map glob patterns over external subjects to agents in the same tenant. Subjects that match no pattern, and subjects that match several bindings so no single agent can be chosen, are rejected.',
     bindingsEmptyNotice: 'No bindings yet.',

@@ -379,23 +379,52 @@ type TenantFooterLink struct {
 
 func (l TenantFooterLink) IsSet() bool { return l.Label != "" || l.URL != "" }
 
+type TenantSignInAside struct {
+	Mode  string `json:"mode"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+}
+
+func (a TenantSignInAside) Normalized() (TenantSignInAside, error) {
+	a.Title, a.Text = strings.TrimSpace(a.Title), strings.TrimSpace(a.Text)
+	switch a.Mode {
+	case "default", "":
+		if a.Title == "" && a.Text == "" {
+			return TenantSignInAside{}, nil
+		}
+	case "hidden":
+		if a.Title == "" && a.Text == "" {
+			return a, nil
+		}
+	case "custom":
+		if err := spec.All(
+			spec.Required("Title", a.Title, spec.CharsAtMost(spec.LengthChromeLabel)),
+			spec.Required("Text", a.Text, spec.CharsAtMost(spec.LengthChromeText)),
+		); err == nil {
+			return a, nil
+		}
+	}
+	return TenantSignInAside{}, errors.New("invalid sign-in aside mode or text")
+}
+
 // TenantBranding はテナント単位の hosted UI ブランディング設定 (wi-89)。SCL
 // `TenantBranding` の双子定義。Tenant aggregate には埋め込まず、TenantUserAttributeSchema
 // と同じ理由で独立 entity として持つ。全フィールドは空文字列 (ゼロ値) を「未設定」として扱う。
 type TenantBranding struct {
-	TenantID         string           `json:"tenant_id"`
-	ProductName      string           `json:"product_name,omitempty"`
-	LogoObjectKey    string           `json:"logo_object_key,omitempty"`
-	LogoURL          string           `json:"logo_url,omitempty"`
-	FaviconObjectKey string           `json:"favicon_object_key,omitempty"`
-	FaviconURL       string           `json:"favicon_url,omitempty"`
-	PrimaryColor     string           `json:"primary_color,omitempty"`
-	AccentColor      string           `json:"accent_color,omitempty"`
-	FooterLink1      TenantFooterLink `json:"footer_link_1"`
-	FooterLink2      TenantFooterLink `json:"footer_link_2"`
-	FooterText       string           `json:"footer_text,omitempty"`
-	CreatedAt        time.Time        `json:"created_at"`
-	UpdatedAt        time.Time        `json:"updated_at"`
+	TenantID         string            `json:"tenant_id"`
+	ProductName      string            `json:"product_name,omitempty"`
+	LogoObjectKey    string            `json:"logo_object_key,omitempty"`
+	LogoURL          string            `json:"logo_url,omitempty"`
+	FaviconObjectKey string            `json:"favicon_object_key,omitempty"`
+	FaviconURL       string            `json:"favicon_url,omitempty"`
+	PrimaryColor     string            `json:"primary_color,omitempty"`
+	AccentColor      string            `json:"accent_color,omitempty"`
+	FooterLink1      TenantFooterLink  `json:"footer_link_1"`
+	FooterLink2      TenantFooterLink  `json:"footer_link_2"`
+	FooterText       string            `json:"footer_text,omitempty"`
+	SignInAside      TenantSignInAside `json:"sign_in_aside,omitzero"`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
 }
 
 func (b TenantBranding) Validate() error {
@@ -417,6 +446,9 @@ func (b TenantBranding) Validate() error {
 	if !validTenantFooterLink(b.FooterLink1) || !validTenantFooterLink(b.FooterLink2) {
 		return errors.New("footer links must be complete plaintext label and https URL pairs")
 	}
+	if _, err := b.SignInAside.Normalized(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -425,7 +457,7 @@ func (b TenantBranding) Validate() error {
 func (b TenantBranding) IsConfigured() bool {
 	return b.ProductName != "" || b.LogoURL != "" || b.FaviconURL != "" ||
 		b.PrimaryColor != "" || b.AccentColor != "" || b.FooterLink1.IsSet() ||
-		b.FooterLink2.IsSet() || b.FooterText != ""
+		b.FooterLink2.IsSet() || b.FooterText != "" || b.SignInAside.Mode != ""
 }
 
 var (

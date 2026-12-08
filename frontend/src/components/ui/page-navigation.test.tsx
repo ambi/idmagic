@@ -5,6 +5,7 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { PageNavigation } from './page-navigation'
 
 test('PageNavigation exposes all addressable directions and exact position', async () => {
+  //spec:covers REQ-FRONTEND-001: ページ送りの四方向のアイコンのボタンに、表示言語の名前とヒントを付ける。
   const onNavigate = mock()
   await renderWithRouter(
     <PageNavigation
@@ -19,10 +20,16 @@ test('PageNavigation exposes all addressable directions and exact position', asy
     />,
   )
 
-  fireEvent.click(screen.getByRole('button', { name: commonDictionary.en.firstPage }))
-  fireEvent.click(screen.getByRole('button', { name: commonDictionary.en.previousPage }))
-  fireEvent.click(screen.getByRole('button', { name: commonDictionary.en.nextPage }))
-  fireEvent.click(screen.getByRole('button', { name: commonDictionary.en.lastPage }))
+  for (const name of [
+    commonDictionary.en.firstPage,
+    commonDictionary.en.previousPage,
+    commonDictionary.en.nextPage,
+    commonDictionary.en.lastPage,
+  ]) {
+    const button = screen.getByRole('button', { name })
+    expect(button.getAttribute('title')).toBe(name)
+    fireEvent.click(button)
+  }
 
   expect(onNavigate).toHaveBeenNthCalledWith(1, null)
   expect(onNavigate).toHaveBeenNthCalledWith(2, 'before')

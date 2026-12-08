@@ -15,15 +15,16 @@ import (
 // 安全な projection (SCL TenantBrandingResponse の双子定義)。未設定フィールドは省略し、
 // クライアント側でシステム既定 (IdMagic) に解決する。
 type BrandingResponse struct {
-	ProductName  string              `json:"product_name,omitempty"`
-	LogoURL      string              `json:"logo_url,omitempty"`
-	FaviconURL   string              `json:"favicon_url,omitempty"`
-	PrimaryColor string              `json:"primary_color,omitempty"`
-	AccentColor  string              `json:"accent_color,omitempty"`
-	FooterLink1  *footerLinkResponse `json:"footer_link_1,omitempty"`
-	FooterLink2  *footerLinkResponse `json:"footer_link_2,omitempty"`
-	FooterText   string              `json:"footer_text,omitempty"`
-	UpdatedAt    *time.Time          `json:"updated_at,omitempty"`
+	ProductName  string                           `json:"product_name,omitempty"`
+	LogoURL      string                           `json:"logo_url,omitempty"`
+	FaviconURL   string                           `json:"favicon_url,omitempty"`
+	PrimaryColor string                           `json:"primary_color,omitempty"`
+	AccentColor  string                           `json:"accent_color,omitempty"`
+	FooterLink1  *footerLinkResponse              `json:"footer_link_1,omitempty"`
+	FooterLink2  *footerLinkResponse              `json:"footer_link_2,omitempty"`
+	FooterText   string                           `json:"footer_text,omitempty"`
+	SignInAside  *tenancydomain.TenantSignInAside `json:"sign_in_aside,omitempty"`
+	UpdatedAt    *time.Time                       `json:"updated_at,omitempty"`
 }
 
 func toBrandingResponse(b *tenancydomain.TenantBranding) BrandingResponse {
@@ -36,6 +37,10 @@ func toBrandingResponse(b *tenancydomain.TenantBranding) BrandingResponse {
 	if b.IsConfigured() && !b.UpdatedAt.IsZero() {
 		updatedAt := b.UpdatedAt
 		resp.UpdatedAt = &updatedAt
+	}
+	if b.SignInAside.Mode != "" {
+		aside := b.SignInAside
+		resp.SignInAside = &aside
 	}
 	return resp
 }

@@ -13,8 +13,10 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
+import { Select } from '../../components/ui/select'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
+import { LENGTH } from '../../lib/lengthLimits'
 import {
   isHTTPSURL,
   isValidHexColor,
@@ -22,7 +24,7 @@ import {
   safeTenantBrandingAssetURL,
   validateTenantBrandingAssetFile,
 } from '../../lib/tenantBranding'
-import type { Branding, TenantBrandingAssetKind } from '../../types'
+import type { Branding, SignInAside, TenantBrandingAssetKind } from '../../types'
 import { brandingTabDictionary, type BrandingTabDictionary } from './BrandingTab.i18n'
 
 export function brandingSupportURLError(value: string, t: BrandingTabDictionary): string | null {
@@ -61,6 +63,9 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
   const [footerLink2Label, setFooterLink2Label] = useState('')
   const [footerLink2URL, setFooterLink2URL] = useState('')
   const [footerText, setFooterText] = useState('')
+  const [asideMode, setAsideMode] = useState<SignInAside['mode']>('default')
+  const [asideTitle, setAsideTitle] = useState('')
+  const [asideText, setAsideText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -96,6 +101,9 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
     setFooterLink2Label(next.footer_link_2?.label ?? '')
     setFooterLink2URL(next.footer_link_2?.url ?? '')
     setFooterText(next.footer_text ?? '')
+    setAsideMode(next.sign_in_aside?.mode ?? 'default')
+    setAsideTitle(next.sign_in_aside?.title ?? '')
+    setAsideText(next.sign_in_aside?.text ?? '')
   }
 
   async function handleSave() {
@@ -103,7 +111,18 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
     const footerLink2Error = brandingFooterLinkError(footerLink2Label, footerLink2URL, t)
     const primaryColorError = brandingColorError(primaryColor, t)
     const accentColorError = brandingColorError(accentColor, t)
-    const firstError = footerLink1Error ?? footerLink2Error ?? primaryColorError ?? accentColorError
+    const title = asideTitle.trim()
+    const text = asideText.trim()
+    const asideError =
+      asideMode === 'custom' &&
+      (!title ||
+        [...title].length > LENGTH.chromeLabel ||
+        !text ||
+        [...text].length > LENGTH.chromeText)
+        ? t.signInAsideError
+        : null
+    const firstError =
+      footerLink1Error ?? footerLink2Error ?? primaryColorError ?? accentColorError ?? asideError
     if (firstError) {
       setError(firstError)
       return
@@ -121,6 +140,12 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
           footer_link_1: { label: footerLink1Label.trim(), url: footerLink1URL.trim() },
           footer_link_2: { label: footerLink2Label.trim(), url: footerLink2URL.trim() },
           footer_text: footerText.trim(),
+          sign_in_aside:
+            asideMode === 'custom'
+              ? { mode: asideMode, title, text }
+              : asideMode !== 'default' || branding?.sign_in_aside
+                ? { mode: asideMode }
+                : undefined,
         },
         branding ?? undefined,
       )
@@ -222,6 +247,43 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
               maxLength={280}
             />
           </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="branding-sign-in-aside">{t.signInAsideLabel}</Label>
+            <Select
+              id="branding-sign-in-aside"
+              aria-label={t.signInAsideLabel}
+              value={asideMode}
+              onValueChange={(value) => setAsideMode(value as SignInAside['mode'])}
+              options={[
+                { value: 'default', label: t.signInAsideDefault },
+                { value: 'custom', label: t.signInAsideCustom },
+                { value: 'hidden', label: t.signInAsideHidden },
+              ]}
+            />
+          </div>
+          {asideMode === 'custom' && (
+            <>
+              <div className="grid gap-1.5">
+                <Label htmlFor="branding-sign-in-aside-title">{t.signInAsideTitle}</Label>
+                <Input
+                  id="branding-sign-in-aside-title"
+                  value={asideTitle}
+                  onChange={(event) => setAsideTitle(event.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="branding-sign-in-aside-text">{t.signInAsideText}</Label>
+                <textarea
+                  id="branding-sign-in-aside-text"
+                  className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                  value={asideText}
+                  onChange={(event) => setAsideText(event.target.value)}
+                  required
+                />
+              </div>
+            </>
+          )}
           <div>
             <Button type="button" disabled={saving} onClick={() => void handleSave()}>
               {saving ? t.saving : t.save}

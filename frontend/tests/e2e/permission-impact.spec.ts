@@ -6,6 +6,7 @@ import {
   clickSummaryByText,
   navigateAndLogin,
   openWebView,
+  selectedOptionLabel,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -37,12 +38,8 @@ test('permission impact is saved and shown before consent', async () => {
     await clickElementByAriaLabel(view, `Show details for ${name}`)
     await clickSelector(view, 'main a[href$="/edit"]')
     await waitForPage(view, 'admin-mcp-resource-server-edit')
-    expect(await view.evaluate("document.querySelector('#scope-impact-0-changes').value")).toBe(
-      'reversible',
-    )
-    expect(
-      await view.evaluate("document.querySelector('#scope-impact-0-personal-data').value"),
-    ).toBe('false')
+    expect(await selectedOptionLabel(view, '#scope-impact-0-changes')).toBe('Reversible changes')
+    expect(await selectedOptionLabel(view, '#scope-impact-0-personal-data')).toBe('No')
     await view.navigate(`${uiOrigin}${authorizePath('impact-consent')}&prompt=consent`)
     await waitForPage(view, 'consent')
     await waitForText(view, 'Reversible changes')

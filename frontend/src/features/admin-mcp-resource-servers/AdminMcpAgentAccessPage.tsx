@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useState } from 'react'
 import { tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -92,21 +93,17 @@ export function AdminMcpAgentAccessPage({
         <div className="flex items-end gap-3">
           <div className="space-y-2">
             <Label htmlFor="assignment-agent">{t.selectAgent}</Label>
-            <select
+            <Select
               id="assignment-agent"
-              className="block rounded-md border p-2"
               value={agentID}
-              onChange={(event) => setAgentID(event.target.value)}
-            >
-              <option value="">—</option>
-              {agents
-                .filter((agent) => agent.status === 'active')
-                .map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.name}
-                  </option>
-                ))}
-            </select>
+              onValueChange={(next) => setAgentID(next)}
+              options={[
+                { value: '', label: '—' },
+                ...agents
+                  .filter((agent) => agent.status === 'active')
+                  .map((agent) => ({ value: agent.id, label: agent.name })),
+              ]}
+            />
           </div>
           {agentID ? (
             <Button nativeButton={false} render={<a href={editURL(agentID)} />}>

@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-workload-trust-bundle-detail`　`/admin/workload-identity/$trustBundleId`
 
-発行者の信頼状態と Agent への関連付けを管理する
+発行者の信頼状態と利用している Agent を確認する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 信頼バンドル一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 信頼情報と JWKS の更新結果、有効化、無効化と削除の確認、関連付けの追加・編集・有効化と解除、対象パターンのプレビューと過大な一致の確認 |
+| 表示内容 | 信頼情報と JWKS の更新結果、有効化、無効化と削除の確認、関連付けの一覧と Agent の資格情報へのリンク |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 
@@ -32,8 +32,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | refresh | ready | 公開鍵を再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.RefreshWorkloadTrustBundleJWKS | JWKS の更新結果を表示する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
 | status | ready | 有効化または無効化を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.EnableWorkloadTrustBundle、IdMagic.WorkloadIdentity.Operations.DisableWorkloadTrustBundle | 信頼バンドルの状態を更新する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.WorkloadIdentity.Operations.DeleteWorkloadTrustBundle | 一覧へ戻る | [ワークロードの信頼バンドル](admin-workload-identity.md) / ready | なし |
-| bindings | ready | 関連付けを試行・追加・有効化または無効化・削除を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding | 対象パターンの結果または関連付けの一覧を更新する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
-| binding | ready | 関連付けを編集 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロードの関連付けを編集](admin-workload-binding-edit.md) / ready | なし |
+| credentials | ready | Agent の資格情報を開く | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](../../identity-management/pages/admin-agent-credentials.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ワークロードの信頼バンドル](admin-workload-identity.md) / ready | なし |
 
 ## 表示状態

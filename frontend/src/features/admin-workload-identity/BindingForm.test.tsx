@@ -44,6 +44,7 @@ it('requires review of an overlap before saving and checks again after a pattern
     <BindingForm
       csrfToken="csrf"
       trustBundleID="bundle"
+      agent={agent}
       agents={[agent]}
       onSave={onSave}
       saveLabel={t.addBinding}
@@ -57,9 +58,7 @@ it('requires review of an overlap before saving and checks again after a pattern
     expect(screen.getByRole('button', { name: t.saveWithOverlap })).not.toBeDisabled(),
   )
   fireEvent.click(screen.getByRole('button', { name: t.saveWithOverlap }))
-  await waitFor(() =>
-    expect(onSave).toHaveBeenCalledWith({ subject_pattern: 'ns/worker', agent_id: 'agent' }),
-  )
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith('ns/worker'))
   await waitFor(() => expect(screen.getByLabelText(t.subjectPatternLabel)).toHaveValue(''))
   fireEvent.change(screen.getByLabelText(t.subjectPatternLabel), { target: { value: 'ns/other' } })
   fireEvent.click(screen.getByRole('button', { name: t.addBinding }))
@@ -83,6 +82,7 @@ it('keeps input and reports a preview failure without saving', async () => {
     <BindingForm
       csrfToken="csrf"
       trustBundleID="bundle"
+      agent={agent}
       agents={[agent]}
       onSave={onSave}
       saveLabel={t.addBinding}

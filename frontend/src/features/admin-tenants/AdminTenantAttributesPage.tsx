@@ -15,6 +15,7 @@ import type { UserAttributeDef, TenantUserAttributeSchema } from '../../types'
 import { adminTenantAttributesDictionary } from './AdminTenantAttributesPage.i18n'
 import {
   AttributeFormFields,
+  attributeTypeLabel,
   newURL,
   normalizeAttribute,
   useAttributeValidation,
@@ -128,7 +129,7 @@ export function AdminTenantAttributesPage({
                         <div className="font-mono text-xs text-slate-500">{def.key}</div>
                       ) : null}
                     </td>
-                    <td className="px-5 py-3 text-slate-600">{def.type}</td>
+                    <td className="px-5 py-3 text-slate-600">{attributeTypeLabel(def.type, t)}</td>
                     <td className="px-5 py-3 text-slate-600">
                       {visibilityLabel(def.visibility, t)}
                     </td>
@@ -269,7 +270,7 @@ function BuiltinReference({ builtin }: { builtin: UserAttributeDef[] }) {
               <tr key={def.key} className="border-b border-slate-100">
                 <td className="py-2 pr-4 text-slate-800">{attributeDisplayName(def, locale)}</td>
                 <td className="py-2 pr-4 font-mono text-slate-600">{def.key}</td>
-                <td className="py-2 pr-4 text-slate-600">{def.type}</td>
+                <td className="py-2 pr-4 text-slate-600">{attributeTypeLabel(def.type, t)}</td>
                 <td className="py-2 pr-4 text-slate-600">{visibilityLabel(def.visibility, t)}</td>
                 <td className="py-2 pr-4 font-mono text-slate-500">{def.oidc_scope ?? '—'}</td>
               </tr>

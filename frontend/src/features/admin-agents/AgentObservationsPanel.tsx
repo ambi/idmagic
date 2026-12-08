@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useState } from 'react'
 import {
   confirmAgentObservation,
@@ -177,21 +178,17 @@ export function AgentObservationsPanel({
                       </Button>
                     ) : (
                       <div className="grid gap-2">
-                        <select
+                        <Select
                           aria-label={t.agentSelectLabel}
-                          className="rounded border border-slate-300 px-2 py-1 text-xs"
                           value={agentID}
-                          onChange={(event) =>
-                            setSelected({ ...selected, [observation.id]: event.target.value })
+                          onValueChange={(next) =>
+                            setSelected({ ...selected, [observation.id]: next })
                           }
-                        >
-                          <option value="">{t.agentSelectPlaceholder}</option>
-                          {agents.map((agent) => (
-                            <option key={agent.id} value={agent.id}>
-                              {agent.name}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { value: '', label: t.agentSelectPlaceholder },
+                            ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
+                          ]}
+                        />
                         <div className="flex flex-wrap gap-2">
                           <Button
                             disabled={busy || !agentID}

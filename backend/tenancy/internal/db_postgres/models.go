@@ -52,6 +52,9 @@ type TenantBranding struct {
 	FooterLink2Label pgtype.Text
 	FooterLink2Url   pgtype.Text
 	FooterText       pgtype.Text
+	SignInAsideMode  pgtype.Text
+	SignInAsideTitle pgtype.Text
+	SignInAsideText  pgtype.Text
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

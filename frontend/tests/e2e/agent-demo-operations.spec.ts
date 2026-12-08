@@ -11,7 +11,8 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
-  setSelectValue,
+  selectOptionByLabel,
+  selectedOptionLabel,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -50,12 +51,7 @@ async function toggleOperation(view: Bun.WebView, agentPath: string, operation: 
   await waitForPage(view, 'admin-agent-resources')
   await clickLinkByText(view, 'Edit MCP resource servers and operations')
   await waitForPage(view, 'admin-agent-resources-edit')
-  const serverID = String(
-    await view.evaluate(
-      `[...document.querySelector('#resource-connection').options].find(option=>option.textContent===${JSON.stringify(connectionName)})?.value`,
-    ),
-  )
-  await setSelectValue(view, '#resource-connection', serverID)
+  await selectOptionByLabel(view, '#resource-connection', connectionName)
   await view.evaluate(
     `[...document.querySelectorAll('label')].find(node=>node.querySelector('.font-medium')?.textContent===${JSON.stringify(operation)})?.querySelector('input[type=checkbox]')?.click()`,
   )
@@ -98,7 +94,7 @@ test('administrator enables writing and deletion independently in the agent demo
     )
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', connectionName)
-    expect(await view.evaluate(`document.querySelector('#evaluator-client').value`)).toBe('__new__')
+    expect(await selectedOptionLabel(view, '#evaluator-client')).toBe('Create a new client')
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForText(view, 'Registered')
     const gatewayClientID = String(

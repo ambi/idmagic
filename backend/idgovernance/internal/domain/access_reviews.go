@@ -9,9 +9,10 @@ import (
 )
 
 var (
-	ErrAccessReviewInvalid  = errors.New("invalid access review request")
-	ErrAccessReviewConflict = errors.New("access review conflict")
-	ErrAccessReviewDenied   = errors.New("access review denied")
+	ErrAccessReviewInvalid     = errors.New("invalid access review request")
+	ErrAccessReviewConflict    = errors.New("access review conflict")
+	ErrAccessReviewDenied      = errors.New("access review denied")
+	ErrAccessReviewPlanStarted = errors.New("access review plan already started")
 )
 
 type AccessReviewPlanInput struct {

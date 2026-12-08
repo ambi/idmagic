@@ -1,18 +1,12 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { getAdminAgent } from '../../../api/admin'
-import { AdminAgentGuardrailEditPage } from '../../../features/admin-agents/AdminAgentGuardrailEditPage'
-import { requirePortalAccount } from '../../-guards'
-import { PageMarker } from '../../-page'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/admin/agents_/$agentId/guardrail/edit')({
-  loader: async ({ location, params }) => {
-    const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const agent = await getAdminAgent(params.agentId)
-    return { csrfToken: account.csrf_token, actorUsername: account.preferred_username, agent }
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/admin/agents/$agentId/edit',
+      params,
+      hash: 'agent-guardrails',
+      replace: true,
+    })
   },
-  component: () => (
-    <PageMarker kind="admin-agent-guardrail-edit">
-      <AdminAgentGuardrailEditPage {...Route.useLoaderData()} />
-    </PageMarker>
-  ),
 })

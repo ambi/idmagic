@@ -56,15 +56,6 @@ model McpResourceServerPages {
   }, ReadStates>;
 }
 
-model AgentGuardrailPages {
-  @page(#{...adminContext, id: "admin-agent-guardrail-edit", name: "Agent のガードレールを編集", entry: "Agent 詳細", purpose: "Agent 固有の制約を保存し、継承するデフォルト値と区別する", content: #["デフォルトのポリシーと個別の上書き", "許可する操作、制約と上限", "変更の保存と個別設定の削除確認"]}) @category(Category.agents)
-  edit: PageData<{
-    @transition(#{event: "保存", condition: "保存が成功", result: "Agent の詳細へ戻る"}, AdminAgentPages.detail) @uses(IdMagic.OAuth2.Operations.PutAdminAgentGuardrailPolicy) save: unknown;
-    @transition(#{event: "個別設定の削除を確認", condition: "削除が成功", result: "デフォルト値を使う詳細へ戻る"}, AdminAgentPages.detail) @uses(IdMagic.OAuth2.Operations.DeleteAdminAgentGuardrailPolicy) delete: unknown;
-    @transition(#{event: "キャンセル"}, AdminAgentPages.detail) cancel: unknown;
-  }>;
-}
-
 model AdminRolePages {
   @page(#{...adminContext, id: "admin-roles", name: "ロール一覧", entry: "管理メニュー", purpose: "定義済みのロールと権限、付与人数を確認する", content: #["ロールの一覧と選択した詳細", "許可する操作と付与されたユーザー", "再取得と詳細への入口"]}) @category(Category.authorization)
   list: PageData<{

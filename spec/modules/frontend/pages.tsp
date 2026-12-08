@@ -37,6 +37,8 @@ model FrontendRouteNotes {
   @route(#{route: "/admin/settings_/saml-idp-profiles_/$profileId", kind: "layout", reason: "SAML IdP プロファイルの詳細と編集を束ねる Outlet。"}) samlProfile: unknown;
   @route(#{route: "/admin/identity-providers_/$id", kind: "layout", reason: "外部 IdP の詳細と編集を束ねる Outlet。"}) identityProvider: unknown;
   @route(#{route: "/admin/agents_/$agentId", kind: "layout", reason: "Agent の詳細、編集と個別の管理ページを束ねる Outlet。"}) agent: unknown;
+  @route(#{route: "/admin/agents_/$agentId/guardrail/edit", kind: "redirect", reason: "保存済みのリンクから Agent 編集画面のガードレールへ転送する。"}) agentGuardrail: unknown;
+  @route(#{route: "/admin/workload-identity_/$trustBundleId/bindings/$bindingId/edit", kind: "redirect", reason: "保存済みのリンクから関連付けを保有する Agent の資格情報へ転送する。"}) workloadBinding: unknown;
   @route(#{route: "/admin/groups_/$groupId", kind: "layout", reason: "グループの詳細と編集を束ねる Outlet。"}) group: unknown;
   @route(#{route: "/admin/applications_/$applicationId", kind: "layout", reason: "アプリケーションの詳細、編集と同期管理を束ねる Outlet。"}) application: unknown;
   @route(#{route: "/admin/access-reviews_/$planId", kind: "layout", reason: "レビュー計画の詳細と編集を束ねる Outlet。"}) accessReview: unknown;

@@ -34,7 +34,6 @@ Agent の責任者、状態と利用を管理する
 | access | ready | アクセス概要 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス概要](admin-agent-access-summary.md) / ready | なし |
 | resources | ready | リソース | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソース](admin-agent-resources.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
-| guardrail | ready | ガードレールを編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のガードレールを編集](../../oauth2/pages/admin-agent-guardrail-edit.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 一覧](admin-agents.md) / ready | なし |
 
 ## 表示状態

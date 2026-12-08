@@ -342,6 +342,7 @@ model TenantBranding {
   @doc("フッターに示す補足のテキスト。たとえば著作権の表示である。プレーンテキストとして描画し、描画器のデフォルトのエスケープ以外の保護はない。")
   @maxLength(280)
   footer_text?: string;
+  sign_in_aside?: TenantSignInAside;
   created_at: utcDateTime;
   @doc("更新のたびに進む。公開のレスポンスのバージョンと ETag に使う。")
   updated_at: utcDateTime;
@@ -358,6 +359,7 @@ model TenantBrandingResponse {
   footer_link_1?: TenantFooterLink;
   footer_link_2?: TenantFooterLink;
   footer_text?: string;
+  sign_in_aside?: TenantSignInAside;
   @doc("ブランディングを一度でも設定した後は、バージョンと ETag に使う。未設定の間は省く。")
   updated_at?: utcDateTime;
 }
@@ -371,8 +373,21 @@ model TenantBrandingUpdateRequest {
   footer_link_1?: TenantFooterLink;
   footer_link_2?: TenantFooterLink;
   footer_text?: string;
+  @doc("側面の枠の表示を置き換える。省略時は保存済みの設定を維持し、default を指定すると未設定に戻る。")
+  sign_in_aside?: TenantSignInAside;
 }
 
+@doc("サインイン画面の側面の枠の表示方法。")
+enum TenantSignInAsideMode { default, custom, hidden }
+
+@doc("custom では見出しと本文を指定し、どちらもプレーンテキストとして表示する。")
+model TenantSignInAside {
+  mode: TenantSignInAsideMode;
+  @maxLength(80)
+  title?: string;
+  @maxLength(280)
+  text?: string;
+}
 
 @doc("画像のアセットをアップロードまたは削除した後のブランディングの表現。")
 model TenantBrandingUploadResponse {

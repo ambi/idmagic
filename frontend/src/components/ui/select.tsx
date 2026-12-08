@@ -192,55 +192,97 @@ function SelectScrollDownButton({
 
 export type SelectOption = { value: string; label: string }
 
+type SelectOptionGroup = { label: string; options: SelectOption[] }
+
 type IdMagicSelectProps = {
-  value: string
-  onValueChange: (value: string) => void
-  options: SelectOption[]
+  options: (SelectOption | SelectOptionGroup)[]
   placeholder?: string
-  className?: string
-  id?: string
+  name?: string
+  required?: boolean
   disabled?: boolean
-  'aria-label'?: string
+} & Pick<
+  React.ComponentProps<typeof SelectTrigger>,
+  'id' | 'className' | 'aria-label' | 'aria-invalid' | 'aria-describedby' | 'onBlur'
+> &
+  (
+    | { multiple?: false; value: string; onValueChange?: (value: string) => void }
+    | { multiple: true; value: string[]; onValueChange: (values: string[]) => void }
+  )
+
+function optionElement(option: SelectOption) {
+  return (
+    <SelectItem key={option.value} value={option.value} data-value={option.value}>
+      {option.label}
+    </SelectItem>
+  )
 }
 
-// idmagic 全体で使う簡易 Select。SelectOption[] を渡すだけで動く薄いラッパー。
-// グループ化・複数選択など複雑な構成が要る画面は、上記の Base UI ベースのプリミティブを直接使う。
 function Select({
-  value,
-  onValueChange,
   options,
   placeholder,
-  className,
-  id,
+  name,
+  required,
   disabled,
   'aria-label': ariaLabel,
+  id,
+  className,
+  'aria-invalid': invalid,
+  'aria-describedby': describedBy,
+  onBlur,
+  ...selection
 }: IdMagicSelectProps) {
   const t = useDictionary(commonDictionary)
   const resolvedPlaceholder = placeholder ?? t.selectPlaceholder
-  const current = options.find((option) => option.value === value)
-  return (
-    <SelectRoot
-      items={options}
-      value={value}
-      onValueChange={(next) => onValueChange(next as string)}
-      disabled={disabled}
-    >
-      {/* role="combobox" は content ベースの accessible name 算出をしないため、
-        現在値/placeholder を aria-label として明示する (未指定時のフォールバック)。 */}
+  const items = options.flatMap((option) => ('options' in option ? option.options : [option]))
+  const current = items.find((option) => option.value === selection.value)
+  const content = (
+    <>
       <SelectTrigger
         id={id}
-        aria-label={ariaLabel ?? current?.label ?? resolvedPlaceholder}
+        aria-label={ariaLabel ?? (id ? undefined : (current?.label ?? resolvedPlaceholder))}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        onBlur={onBlur}
         className={cn('w-full', className)}
       >
         <SelectValue placeholder={resolvedPlaceholder} />
       </SelectTrigger>
       <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
+        {options.map((option) =>
+          'options' in option ? (
+            <SelectGroup key={option.label}>
+              <SelectLabel>{option.label}</SelectLabel>
+              {option.options.map(optionElement)}
+            </SelectGroup>
+          ) : (
+            optionElement(option)
+          ),
+        )}
       </SelectContent>
+    </>
+  )
+  return selection.multiple ? (
+    <SelectRoot<string, true>
+      multiple
+      items={items}
+      value={selection.value}
+      onValueChange={selection.onValueChange}
+      disabled={disabled}
+      required={required}
+      name={name}
+    >
+      {content}
+    </SelectRoot>
+  ) : (
+    <SelectRoot<string>
+      items={items}
+      value={selection.value}
+      onValueChange={(next) => selection.onValueChange?.(next ?? '')}
+      disabled={disabled}
+      required={required}
+      name={name}
+    >
+      {content}
     </SelectRoot>
   )
 }

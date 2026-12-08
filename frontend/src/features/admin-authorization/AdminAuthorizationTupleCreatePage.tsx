@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
@@ -10,7 +11,7 @@ import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import type { RelationDefinition, RelationTuple, ResourceTypeDefinition } from '../../types'
 import { adminAuthorizationDictionary } from './AdminAuthorizationPage.i18n'
-import { authorizationErrorMessage, selectClassName, TextField } from './AdminAuthorizationShared'
+import { authorizationErrorMessage, TextField } from './AdminAuthorizationShared'
 import { parseSubjectForm } from './authorizationModel'
 
 function directForms(relation: RelationDefinition | undefined): string[] {
@@ -37,20 +38,16 @@ function FormSelect({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      <select
+      <Select
         id={id}
-        className={selectClassName}
         required
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{chooseLabel}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+        onValueChange={(next) => onChange(next)}
+        options={[
+          { value: '', label: chooseLabel },
+          ...options.map((option) => ({ value: option, label: option })),
+        ]}
+      />
     </div>
   )
 }

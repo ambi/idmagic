@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconArrowLeft, IconShield } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowLeft, IconShield, IconX } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import {
   AuthenticationAPIError,
@@ -14,6 +14,7 @@ import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { SearchableSelect } from '../../components/ui/combobox'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
@@ -37,7 +38,6 @@ import {
   attributeMapFromDraft,
 } from './AdminUserAttributeEditor'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import { parseRoles } from './AdminUsersPrimitives'
 import {
   UserGroupsSection,
   UserRequiredActionsSection,
@@ -86,11 +86,13 @@ export function AdminUserEditPage({
   actorUsername,
   user,
   schema,
+  roleNames = [],
 }: {
   csrfToken: string
   actorUsername?: string
   user: AdminUser
   schema: TenantUserAttributeSchema
+  roleNames?: string[]
 }) {
   const attributeDefs = [...schema.builtin, ...schema.attributes]
   const detailPath = tenantURL(`/admin/users/${encodeURIComponent(user.id)}`)
@@ -147,7 +149,8 @@ export function AdminUserEditPage({
   const [email, setEmail] = useState(initialEmail)
   const [emailVerified, setEmailVerified] = useState(initialEmailVerified)
   const [emailVerifiedTouched, setEmailVerifiedTouched] = useState(false)
-  const [roles, setRoles] = useState(user.roles.join(', '))
+  const [roles, setRoles] = useState(user.roles)
+  const [newRole, setNewRole] = useState('')
   const [attrDraft, setAttrDraft] = useState<Record<string, string>>(initialAttrDraft)
   const [confirming, setConfirming] = useState(false)
 
@@ -178,7 +181,11 @@ export function AdminUserEditPage({
     emailChanged ||
     effectiveEmailVerified !== initialEmailVerified ||
     attributesChanged
-  const nextRoles = parseRoles(roles)
+  const nextRoles = [...roles].sort()
+  const existingRoleOptions = roleNames
+    .filter((role) => !roles.includes(role))
+    .map((role) => ({ value: role, label: role }))
+  const newRoleName = newRole.trim()
   const addedRoles = nextRoles.filter((role) => !user.roles.includes(role))
   const removedRoles = user.roles.filter((role) => !nextRoles.includes(role))
   const rolesChanged = addedRoles.length > 0 || removedRoles.length > 0
@@ -394,16 +401,70 @@ export function AdminUserEditPage({
                     <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
                       {t.rolesHeading}
                     </h3>
-                    <Label htmlFor="user-editor-roles" className="sr-only">
-                      {t.rolesHeading}
-                    </Label>
-                    <Input
-                      id="user-editor-roles"
-                      value={roles}
-                      onChange={(event) => setRoles(event.target.value)}
-                      placeholder="admin, support"
-                    />
-                    <p className="text-xs leading-5 text-slate-500">{t.rolesHelp}</p>
+                    {roles.length > 0 ? (
+                      <ul className="flex flex-wrap gap-2">
+                        {nextRoles.map((role) => (
+                          <li
+                            key={role}
+                            className="flex items-center gap-1 rounded-md bg-slate-100 pl-2 text-sm text-slate-900"
+                          >
+                            {role}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t.removeRole.replace('{role}', role)}
+                              onClick={() =>
+                                setRoles((current) => current.filter((name) => name !== role))
+                              }
+                            >
+                              <IconX aria-hidden="true" />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {existingRoleOptions.length > 0 ? (
+                      <SearchableSelect
+                        value=""
+                        onValueChange={(role) => {
+                          if (role) setRoles((current) => [...current, role])
+                        }}
+                        options={existingRoleOptions}
+                        placeholder={t.chooseExistingRole}
+                      />
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Label htmlFor="user-editor-new-role" className="sr-only">
+                        {t.newRoleName}
+                      </Label>
+                      <Input
+                        id="user-editor-new-role"
+                        className="min-w-40 flex-1"
+                        value={newRole}
+                        onChange={(event) => setNewRole(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                            event.preventDefault()
+                        }}
+                        placeholder={t.newRoleName}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={
+                          !newRoleName ||
+                          roleNames.includes(newRoleName) ||
+                          roles.includes(newRoleName)
+                        }
+                        onClick={() => {
+                          setRoles((current) => [...current, newRoleName])
+                          setNewRole('')
+                        }}
+                      >
+                        {t.addNewRole}
+                      </Button>
+                    </div>
                   </section>
 
                   <AdminAttributeEditorGroups

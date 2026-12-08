@@ -20,6 +20,7 @@ import { Toast } from '../../components/ui/toast'
 import { formSchema, requiredText, scopeText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent, McpResourceServer } from '../../types'
+import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWorkloadBindingsSection'
 
 const bindCredentialSchema = formSchema({ clientID: requiredText() })
 
@@ -29,6 +30,7 @@ const keyCredentialSchema = formSchema({ publicKey: requiredText(), otherScopes:
 // SPIFFE の JWT-SVID で認証するクライアントは鍵を持たないので、スコープだけを入力する。
 const spiffeCredentialSchema = formSchema({ otherScopes: scopeText() })
 import { AgentActionConfirmation } from './AgentActionConfirmation'
+import { AgentKeyGenerator } from './AgentKeyGenerator'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { parsePublicKey } from './publicKey'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
@@ -326,6 +328,7 @@ export function AdminAgentCredentialsPage({
                   {...keyForm.fieldProps('publicKey')}
                 />
                 <FieldError form={keyForm} name="publicKey" />
+                <AgentKeyGenerator disabled={busy || killed} onUsePublicKey={setPublicKey} />
               </div>
             ) : null}
             <p className="text-sm text-slate-600">{resources.ceiling}</p>
@@ -398,6 +401,11 @@ export function AdminAgentCredentialsPage({
           </form>
         </Card>
       ) : null}
+      <AgentWorkloadBindingsSection
+        key={agent.id}
+        csrfToken={csrfToken}
+        agent={{ ...agent, client_ids: clientIDs }}
+      />
       {removing !== null ? (
         <AgentActionConfirmation
           title={t.unbind}

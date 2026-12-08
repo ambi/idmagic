@@ -1,3 +1,4 @@
+import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -61,12 +62,12 @@ it('grants only the selected resource and agent', async () => {
   await renderWithRouter(
     <AdminAgentAccessPage {...props} selectedAgent="origin-agent" onGranted={onGranted} />,
   )
-  fireEvent.change(screen.getByLabelText('MCP resource server'), { target: { value: 's1' } })
-  const permission = screen.getByLabelText('Permission') as HTMLSelectElement
-  expect([...permission.options].map((option) => option.value)).toEqual(['', 'document:viewer'])
-  fireEvent.change(permission, { target: { value: 'document:viewer' } })
+  await chooseSelectValue(screen.getByLabelText('MCP resource server'), 's1')
+  const permission = screen.getByLabelText('Permission')
+  expect(await selectOptionValues(permission)).toEqual(['', 'document:viewer'])
+  await chooseSelectValue(permission, 'document:viewer')
   fireEvent.change(screen.getByLabelText('Resource ID'), { target: { value: 'handbook' } })
-  fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'a1' } })
+  await chooseSelectValue(screen.getByLabelText('Agent'), 'a1')
   fireEvent.click(screen.getByRole('button', { name: 'Grant access' }))
   await waitFor(() => expect(onGranted).toHaveBeenCalled())
   expect(onGranted).toHaveBeenCalledWith({ server: 's1', agent: 'a1' })
@@ -115,14 +116,14 @@ it('preserves the selected assignment after a failed grant', async () => {
   ) as unknown as typeof fetch
   const onGranted = mock(() => {})
   await renderWithRouter(<AdminAgentAccessPage {...props} onGranted={onGranted} />)
-  fireEvent.change(screen.getByLabelText('MCP resource server'), { target: { value: 's1' } })
-  fireEvent.change(screen.getByLabelText('Permission'), { target: { value: 'document:viewer' } })
+  await chooseSelectValue(screen.getByLabelText('MCP resource server'), 's1')
+  await chooseSelectValue(screen.getByLabelText('Permission'), 'document:viewer')
   fireEvent.change(screen.getByLabelText('Resource ID'), { target: { value: 'handbook' } })
-  fireEvent.change(screen.getByLabelText('Agent'), { target: { value: 'a1' } })
+  await chooseSelectValue(screen.getByLabelText('Agent'), 'a1')
   fireEvent.click(screen.getByRole('button', { name: 'Grant access' }))
   await screen.findByRole('alert')
   expect((screen.getByLabelText('Resource ID') as HTMLInputElement).value).toBe('handbook')
-  expect((screen.getByLabelText('Agent') as HTMLSelectElement).value).toBe('a1')
+  expect(screen.getByLabelText('Agent')).toHaveTextContent(agent.name)
   expect(onGranted).not.toHaveBeenCalled()
 })
 
@@ -143,22 +144,10 @@ it('excludes disabled principals and wildcard-only permissions', async () => {
       ]}
     />,
   )
-  fireEvent.change(screen.getByLabelText('MCP resource server'), { target: { value: 's1' } })
-  expect(
-    [...(screen.getByLabelText('MCP resource server') as HTMLSelectElement).options].map(
-      (option) => option.value,
-    ),
-  ).toEqual(['', 's1'])
-  expect(
-    [...(screen.getByLabelText('Agent') as HTMLSelectElement).options].map(
-      (option) => option.value,
-    ),
-  ).toEqual(['', 'a1'])
-  expect(
-    [...(screen.getByLabelText('Permission') as HTMLSelectElement).options].map(
-      (option) => option.value,
-    ),
-  ).toEqual([''])
+  await chooseSelectValue(screen.getByLabelText('MCP resource server'), 's1')
+  expect(await selectOptionValues(screen.getByLabelText('MCP resource server'))).toEqual(['', 's1'])
+  expect(await selectOptionValues(screen.getByLabelText('Agent'))).toEqual(['', 'a1'])
+  expect(await selectOptionValues(screen.getByLabelText('Permission'))).toEqual([''])
   expect((screen.getByRole('button', { name: 'Grant access' }) as HTMLButtonElement).disabled).toBe(
     true,
   )

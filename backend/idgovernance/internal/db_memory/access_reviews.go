@@ -112,6 +112,25 @@ func (r *AccessReviewRepository) UpdatePlan(_ context.Context, tenant, id string
 	return c, nil
 }
 
+func (r *AccessReviewRepository) DeleteUnstartedPlan(_ context.Context, tenant, id string, revision int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p := r.plans[id]
+	if p == nil || p.TenantID != tenant {
+		return igdomain.ErrAccessReviewInvalid
+	}
+	if p.Revision != revision {
+		return igdomain.ErrAccessReviewConflict
+	}
+	for _, review := range r.reviews {
+		if review.TenantID == tenant && review.PlanID == id {
+			return igdomain.ErrAccessReviewPlanStarted
+		}
+	}
+	delete(r.plans, id)
+	return nil
+}
+
 func (r *AccessReviewRepository) CaptureReview(_ context.Context, p *igdomain.AccessReviewPlan, review *igdomain.AccessReview, next *time.Time) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

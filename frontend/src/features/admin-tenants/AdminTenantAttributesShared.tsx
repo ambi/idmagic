@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useMemo } from 'react'
 import { tenantURL } from '../../api'
 import { FieldError } from '../../components/FieldError'
@@ -28,6 +29,16 @@ export const VISIBILITIES: AttrVisibility[] = [
   'admin_readable',
   'claim_exposed',
 ]
+
+export function attributeTypeLabel(type: AttributeType, t: AdminTenantAttributesDictionary) {
+  return {
+    string: t.attributeTypeString,
+    number: t.attributeTypeNumber,
+    boolean: t.attributeTypeBoolean,
+    date: t.attributeTypeDate,
+    string_array: t.attributeTypeStringArray,
+  }[type]
+}
 
 export function visibilityLabel(
   visibility: AttrVisibility,
@@ -179,33 +190,24 @@ export function AttributeFormFields({
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="attr-type">{t.tableHeaderType}</Label>
-          <select
+          <Select
             id="attr-type"
             value={draft.type}
-            onChange={(event) => onChange({ type: event.target.value as AttributeType })}
-            className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-          >
-            {ATTRIBUTE_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
+            onValueChange={(next) => onChange({ type: next as AttributeType })}
+            options={ATTRIBUTE_TYPES.map((type) => ({
+              value: type,
+              label: attributeTypeLabel(type, t),
+            }))}
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="attr-visibility">{t.tableHeaderVisibility}</Label>
-          <select
+          <Select
             id="attr-visibility"
             value={draft.visibility}
-            onChange={(event) => onChange({ visibility: event.target.value as AttrVisibility })}
-            className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-          >
-            {VISIBILITIES.map((v) => (
-              <option key={v} value={v}>
-                {visibilityLabel(v, t)}
-              </option>
-            ))}
-          </select>
+            onValueChange={(next) => onChange({ visibility: next as AttrVisibility })}
+            options={VISIBILITIES.map((v) => ({ value: v, label: visibilityLabel(v, t) }))}
+          />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="attr-claim">{t.claimNameFieldLabel}</Label>

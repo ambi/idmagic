@@ -144,15 +144,19 @@ describe('AdminUserEditPage', () => {
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ name: 'Jiro' })
   })
 
-  it('requires a confirmation step before submitting a role change', async () => {
+  //spec:covers REQ-IDMANAGEMENT-109: 既存名の選択と新規名の明示的な追加を確認してから保存する。
+  it('confirms existing and new roles before saving them', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    stubGlobal(
-      'fetch',
-      routeFetch(() => response(200, user)),
+    const fetchMock = routeFetch(() => response(200, user))
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(
+      <AdminUserEditPage csrfToken="csrf" user={user} schema={emptySchema} roleNames={['admin']} />,
     )
-    await renderWithRouter(<AdminUserEditPage csrfToken="csrf" user={user} schema={emptySchema} />)
 
-    fireEvent.change(screen.getByLabelText(t.rolesHeading), { target: { value: 'admin' } })
+    fireEvent.click(screen.getByRole('button', { name: t.chooseExistingRole }))
+    fireEvent.click(await screen.findByRole('option', { name: 'admin' }))
+    fireEvent.change(screen.getByLabelText(t.newRoleName), { target: { value: ' receipts ' } })
+    fireEvent.click(screen.getByRole('button', { name: t.addNewRole }))
     fireEvent.click(screen.getByRole('button', { name: t.confirmChangesHeading }))
 
     expect(await screen.findByText(t.roleChangeWarningTitle)).toBeInTheDocument()
@@ -160,6 +164,10 @@ describe('AdminUserEditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.confirmChanges }))
 
     await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/admin/users/user-1'))
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+      roles: ['admin', 'receipts', ...user.roles].sort(),
+    })
   })
 
   it('lets an admin toggle a required action without leaving the edit screen', async () => {

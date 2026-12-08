@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { ResourceListToolbar } from '../../components/ResourceListToolbar'
@@ -19,7 +20,7 @@ import { Toast } from '../../components/ui/toast'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import type { AdminAuditEvent } from '../../types'
-import { friendlyEventName } from '../admin-dashboard/AdminDashboardPage.i18n'
+import { friendlyEventName } from './eventNames'
 import {
   adminAuditEventsDictionary,
   type AdminAuditEventsDictionary,
@@ -421,97 +422,99 @@ export function AuditEventsBrowser({
                     key={filter.id}
                     className="grid gap-2 rounded-md border border-slate-200 p-2 sm:grid-cols-[190px_minmax(0,1fr)_40px]"
                   >
-                    <select
+                    <Select
+                      aria-label={t.searchAttributesLabel}
                       value={filter.field}
-                      onChange={(e) =>
+                      onValueChange={(next) =>
                         updateFilter(filter.id, {
-                          field: e.target.value as AuditFilterField,
+                          field: next as AuditFilterField,
                           value: '',
                         })
                       }
-                      className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                    >
-                      {fields.map((field) => (
-                        <option key={field.value} value={field.value}>
-                          {field.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={fields.map((field) => ({ value: field.value, label: field.label }))}
+                    />
                     {filter.field === 'quick.category' ? (
-                      <select
+                      <Select
+                        aria-label={selectedField.label}
                         value={filter.value}
-                        onChange={(e) => updateFilter(filter.id, { value: e.target.value })}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      >
-                        <option value="">{t.allEventsOption}</option>
-                        <optgroup label={t.authenticationGroupLabel}>
-                          <option value="authentication">{t.authenticationAllOption}</option>
-                          <option value="success">{t.kindSuccess}</option>
-                          <option value="fail">{t.kindFail}</option>
-                          <option value="aggregated">{t.authAggregatedOption}</option>
-                        </optgroup>
-                        <optgroup label={t.adminOperationsGroupLabel}>
-                          <option value="user">{t.userManagementOption}</option>
-                          <option value="group">{t.groupManagementOption}</option>
-                          <option value="client">{t.clientManagementOption}</option>
-                          <option value="consent">{t.consentOption}</option>
-                          <option value="token">{t.tokenFlowOption}</option>
-                          <option value="tenant">{t.tenantManagementOption}</option>
-                          <option value="key">{t.signingKeyOption}</option>
-                        </optgroup>
-                      </select>
+                        onValueChange={(next) => updateFilter(filter.id, { value: next })}
+                        options={[
+                          { value: '', label: t.allEventsOption },
+                          {
+                            label: t.authenticationGroupLabel,
+                            options: [
+                              { value: 'authentication', label: t.authenticationAllOption },
+                              { value: 'success', label: t.kindSuccess },
+                              { value: 'fail', label: t.kindFail },
+                              { value: 'aggregated', label: t.authAggregatedOption },
+                            ],
+                          },
+                          {
+                            label: t.adminOperationsGroupLabel,
+                            options: [
+                              { value: 'user', label: t.userManagementOption },
+                              { value: 'group', label: t.groupManagementOption },
+                              { value: 'client', label: t.clientManagementOption },
+                              { value: 'consent', label: t.consentOption },
+                              { value: 'token', label: t.tokenFlowOption },
+                              { value: 'tenant', label: t.tenantManagementOption },
+                              { value: 'key', label: t.signingKeyOption },
+                            ],
+                          },
+                        ]}
+                      />
                     ) : filter.field === 'event.type' ? (
-                      <select
+                      <Select
+                        aria-label={selectedField.label}
                         value={filter.value}
-                        onChange={(e) => updateFilter(filter.id, { value: e.target.value })}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      >
-                        <option value="">{t.filterFieldAnyOption}</option>
-                        {eventTypeChoices.map((choice) => (
-                          <option key={choice} value={choice}>
-                            {choice}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(next) => updateFilter(filter.id, { value: next })}
+                        options={[
+                          { value: '', label: t.filterFieldAnyOption },
+                          ...eventTypeChoices.map((choice) => ({
+                            value: choice,
+                            label: friendlyEventName(choice, locale),
+                          })),
+                        ]}
+                      />
                     ) : filter.field === 'outcome' ? (
-                      <select
+                      <Select
+                        aria-label={selectedField.label}
                         value={filter.value}
-                        onChange={(e) => updateFilter(filter.id, { value: e.target.value })}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      >
-                        <option value="">{t.filterFieldAnyOption}</option>
-                        {outcomeChoices.map((choice) => (
-                          <option key={choice} value={choice}>
-                            {outcomeLabel(choice, t)}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(next) => updateFilter(filter.id, { value: next })}
+                        options={[
+                          { value: '', label: t.filterFieldAnyOption },
+                          ...outcomeChoices.map((choice) => ({
+                            value: choice,
+                            label: outcomeLabel(choice, t),
+                          })),
+                        ]}
+                      />
                     ) : filter.field === 'actor.type' ? (
-                      <select
+                      <Select
+                        aria-label={selectedField.label}
                         value={filter.value}
-                        onChange={(e) => updateFilter(filter.id, { value: e.target.value })}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      >
-                        <option value="">{t.filterFieldAnyOption}</option>
-                        {actorTypeChoices.map((choice) => (
-                          <option key={choice} value={choice}>
-                            {actorTypeLabel(choice, t)}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(next) => updateFilter(filter.id, { value: next })}
+                        options={[
+                          { value: '', label: t.filterFieldAnyOption },
+                          ...actorTypeChoices.map((choice) => ({
+                            value: choice,
+                            label: actorTypeLabel(choice, t),
+                          })),
+                        ]}
+                      />
                     ) : filter.field === 'delegation.mode' ? (
-                      <select
+                      <Select
+                        aria-label={selectedField.label}
                         value={filter.value}
-                        onChange={(e) => updateFilter(filter.id, { value: e.target.value })}
-                        className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                      >
-                        <option value="">{t.filterFieldAnyOption}</option>
-                        {delegationModeChoices.map((choice) => (
-                          <option key={choice} value={choice}>
-                            {delegationModeLabel(choice, t)}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(next) => updateFilter(filter.id, { value: next })}
+                        options={[
+                          { value: '', label: t.filterFieldAnyOption },
+                          ...delegationModeChoices.map((choice) => ({
+                            value: choice,
+                            label: delegationModeLabel(choice, t),
+                          })),
+                        ]}
+                      />
                     ) : (
                       <Input
                         className="h-9"

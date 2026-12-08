@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { type FormEvent, useRef, useState } from 'react'
 import { tenantURL, writeRelationTuples } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -201,24 +202,20 @@ export function AdminAgentResourcesPage({
           <form onSubmit={(event) => void save(event)} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="resource-connection">{t.server}</Label>
-              <select
+              <Select
                 id="resource-connection"
-                className="w-full rounded-md border p-2"
                 value={serverID}
                 disabled={busy}
-                onChange={(event) => {
-                  setServerID(event.target.value)
+                onValueChange={(next) => {
+                  setServerID(next)
                   setSelected(new Set(assigned))
                   setError('')
                 }}
-              >
-                {servers.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                    {item.state !== 'active' ? ` (${t.disabled})` : ''}
-                  </option>
-                ))}
-              </select>
+                options={servers.map((item) => ({
+                  value: item.id,
+                  label: item.name + (item.state !== 'active' ? ` (${t.disabled})` : ''),
+                }))}
+              />
             </div>
             {!rules.length ? (
               <p>{t.noTools}</p>

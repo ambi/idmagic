@@ -111,6 +111,7 @@ export function AdminUsersPage({
       cursor: new URLSearchParams(window.location.search).get('cursor') ?? undefined,
       query: initialQuery || undefined,
       status: initialStatus === 'all' ? undefined : initialStatus || 'active',
+      includeEffectiveRoles: true,
     })
     setResult({ users: next.users, page: next, totalUsers: next.totalUsers })
     setLastUpdated(new Date().toISOString())
@@ -321,7 +322,7 @@ export function AdminUsersPage({
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <RoleList roles={user.roles} />
+                        <RoleList roles={user.effective_roles ?? user.roles} />
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2 text-xs text-slate-600">

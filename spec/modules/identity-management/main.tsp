@@ -327,9 +327,22 @@ model ListAdminUsersError400 {
 op ListAdminUsers(
   @query query?: string,
   @query status?: IdMagic.Contract.UserStatus,
+  @query include_effective_roles?: boolean,
   @query cursor?: string,
   @query limit?: int64
 ): ListAdminUsersSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminUsersError403 | ListAdminUsersError400;
+
+model ListTenantRoleNamesSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.TenantRoleNamesResponse;
+}
+
+@doc("管理者がテナントのユーザーとグループに保存されたロール名を一覧する（REQ-IDMANAGEMENT-109）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:read"])
+@TypeSpec.OpenAPI.operationId("ListTenantRoleNames")
+@route("/api/admin/v1/role-names")
+@get
+op ListTenantRoleNames(): ListTenantRoleNamesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminUsersError403;
 
 model GetAdminUserSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;
@@ -2340,7 +2353,7 @@ model ListUserGroupsError403 {
   @body body: ListUserGroupsError403Body;
 }
 
-@doc("管理者が、指定した User が属するグループと、その有効ロールの内訳（直接、グループから継承、和集合）を読む。")
+@doc("管理者が、指定した User が属するグループと、実効ロールを付与するグループや直接付与の有無を読む（REQ-IDMANAGEMENT-108）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:read"])
 @TypeSpec.OpenAPI.operationId("ListUserGroups")
 @route("/api/admin/v1/users/{user_id}/groups")

@@ -5,6 +5,7 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
+  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -22,6 +23,7 @@ test('workload identity setup previews and edits bindings', async () => {
     )
     await clickButtonByText(view, 'Register')
     await waitForPage(view, 'admin-agent-detail')
+    const credentialsURL = String(await view.evaluate('window.location.pathname')) + '/credentials'
     await view.navigate(`${uiOrigin}/realms/default/admin/workload-identity/new`)
     await waitForPage(view, 'admin-workload-trust-bundle-create')
     await setInputValue(view, '#name', `Workload ${suffix}`)
@@ -39,21 +41,27 @@ test('workload identity setup previews and edits bindings', async () => {
     await waitForText(view, `Workload ${suffix}`)
     await clickLinkByText(view, 'Details')
     await waitForPage(view, 'admin-workload-trust-bundle-detail')
-    await waitForText(view, 'No OAuth2Client binding')
+    const bundleURL = String(await view.evaluate('window.location.pathname'))
+    const bundleID = bundleURL.split('/').at(-1)!
+    await view.navigate(`${uiOrigin}${credentialsURL}`)
+    await waitForPage(view, 'admin-agent-credentials')
+    await waitForText(view, 'Trust bundle for the binding')
+    await setSelectValue(view, '#workload-binding-bundle', bundleID)
+    await waitForText(view, 'This agent has no OAuth2Client binding and cannot exchange tokens.')
     await setInputValue(view, '#subject_pattern', `ns/${suffix}/*`)
     await clickButtonByText(view, 'Add binding')
     await waitForText(view, 'The binding has been created.')
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
     await clickButtonByText(view, 'Try pattern')
     await waitForText(view, 'One binding matches.')
-    await view.evaluate(`document.querySelector('tbody a[href$="/edit"]').click()`)
-    await waitForPage(view, 'admin-workload-binding-edit')
+    await view.evaluate(
+      `document.querySelector('button[aria-label="Edit: ns/${suffix}/*"]').click()`,
+    )
     expect(await view.evaluate(`document.querySelector('#subject_pattern').value`)).toBe(
       `ns/${suffix}/*`,
     )
     await setInputValue(view, '#subject_pattern', `updated/${suffix}/*`)
     await clickButtonByText(view, 'Update')
-    await waitForPage(view, 'admin-workload-trust-bundle-detail')
     await waitForText(view, 'Binding updated.')
     await waitForText(view, `updated/${suffix}/*`)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
@@ -62,6 +70,11 @@ test('workload identity setup previews and edits bindings', async () => {
     await setInputValue(view, '#sample_subject', `updated/${suffix}/worker`)
     await clickButtonByText(view, 'Try pattern')
     await waitForText(view, 'One binding matches.')
+    await view.navigate(`${uiOrigin}${bundleURL}`)
+    await waitForPage(view, 'admin-workload-trust-bundle-detail')
+    await waitForText(view, `updated/${suffix}/*`)
+    await clickLinkByText(view, `Workload agent ${suffix}`)
+    await waitForPage(view, 'admin-agent-credentials')
   } finally {
     view.close()
   }

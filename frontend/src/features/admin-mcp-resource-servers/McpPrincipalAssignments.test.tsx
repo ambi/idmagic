@@ -1,3 +1,4 @@
+import { chooseSelectValue, openSelectOptions } from '../../test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -103,15 +104,15 @@ it('REQ-AUTHORIZATION-019 adds and revokes user and group assignments', async ()
   expect(within(table).queryByText('bob')).toBeNull()
   expect(screen.getByText(/the agent needs one too/)).toBeTruthy()
 
-  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-read' } })
-  fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'group' } })
-  const subject = screen.getByLabelText('Assign to') as HTMLSelectElement
-  expect([...subject.options].map((option) => option.textContent)).toEqual([
+  await chooseSelectValue(screen.getByLabelText('Operation'), 'op-read')
+  await chooseSelectValue(screen.getByLabelText('Kind'), 'group')
+  const subject = screen.getByLabelText('Assign to')
+  expect((await openSelectOptions(subject)).map((option) => option.textContent)).toEqual([
     '—',
     'Readers',
     'Approvers',
   ])
-  fireEvent.change(subject, { target: { value: 'g2' } })
+  await chooseSelectValue(subject, 'g2')
   fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
   await waitFor(() => expect(bodies).toHaveLength(1))
   expect(bodies[0]).toEqual({
@@ -152,10 +153,14 @@ it('REQ-AUTHORIZATION-019 adds and revokes user and group assignments', async ()
 it('requires a target range before assigning a target-scoped operation', async () => {
   const bodies = recordRequests()
   await renderAssignments()
-  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-delete' } })
-  const subject = screen.getByLabelText('Assign to') as HTMLSelectElement
-  expect([...subject.options].map((option) => option.textContent)).toEqual(['—', 'alice', 'bob'])
-  fireEvent.change(subject, { target: { value: 'u2' } })
+  await chooseSelectValue(screen.getByLabelText('Operation'), 'op-delete')
+  const subject = screen.getByLabelText('Assign to')
+  expect((await openSelectOptions(subject)).map((option) => option.textContent)).toEqual([
+    '—',
+    'alice',
+    'bob',
+  ])
+  await chooseSelectValue(subject, 'u2')
   const assign = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement
   expect(assign.disabled).toBe(true)
   fireEvent.click(screen.getByLabelText('Only these targets'))
@@ -179,9 +184,9 @@ it('blocks revocation from a truncated list and keeps the selection on failure',
   for (const button of screen.getAllByRole('button', { name: 'Revoke' })) {
     expect((button as HTMLButtonElement).disabled).toBe(true)
   }
-  fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'op-read' } })
-  fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'u2' } })
+  await chooseSelectValue(screen.getByLabelText('Operation'), 'op-read')
+  await chooseSelectValue(screen.getByLabelText('Assign to'), 'u2')
   fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect((screen.getByLabelText('Assign to') as HTMLSelectElement).value).toBe('u2')
+  expect(screen.getByLabelText('Assign to')).toHaveTextContent('bob')
 })

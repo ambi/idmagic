@@ -253,19 +253,34 @@ func (r *GroupRepository) ListMembersByGroup(ctx context.Context, tenantID, grou
 	return out, nil
 }
 
+func (r *GroupRepository) ListRoleNames(ctx context.Context, tenantID string) ([]string, error) {
+	return New(r.Pool).ListRoleNames(ctx, tenantID)
+}
+
 func (r *GroupRepository) ListGroupsByUser(ctx context.Context, tenantID, userID string) ([]*groupdomain.Group, error) {
-	rows, err := New(r.Pool).ListGroupsByUser(ctx, ListGroupsByUserParams{TenantID: tenantID, UserID: userID})
+	groups, err := r.ListGroupsByUsers(ctx, tenantID, []string{userID})
+	return groups[userID], err
+}
+
+func (r *GroupRepository) ListGroupsByUsers(ctx context.Context, tenantID string, userIDs []string) (map[string][]*groupdomain.Group, error) {
+	out := make(map[string][]*groupdomain.Group, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	rows, err := New(r.Pool).ListGroupsByUsers(ctx, ListGroupsByUsersParams{TenantID: tenantID, UserIds: userIDs})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*groupdomain.Group, 0, len(rows))
+	for _, userID := range userIDs {
+		out[userID] = []*groupdomain.Group{}
+	}
 	for _, row := range rows {
 		group, err := groupFromRow(&row.Group)
 		if err != nil {
 			return nil, err
 		}
 		group.Roles = group.RolesForMembership(row.DynamicExpression)
-		out = append(out, group)
+		out[row.UserID] = append(out[row.UserID], group)
 	}
 	return out, nil
 }

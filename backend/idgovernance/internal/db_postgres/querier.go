@@ -16,6 +16,7 @@ type Querier interface {
 	CheckpointLifecycleWorkflowStep(ctx context.Context, arg CheckpointLifecycleWorkflowStepParams) error
 	CompleteLifecycleWorkflowRun(ctx context.Context, arg CompleteLifecycleWorkflowRunParams) error
 	CreateAccessReviewPlan(ctx context.Context, arg CreateAccessReviewPlanParams) error
+	DeleteUnstartedAccessReviewPlan(ctx context.Context, arg DeleteUnstartedAccessReviewPlanParams) (int64, error)
 	FindAccessReviewPlan(ctx context.Context, arg FindAccessReviewPlanParams) (*FindAccessReviewPlanRow, error)
 	FindLifecycleWorkflow(ctx context.Context, arg FindLifecycleWorkflowParams) (*LifecycleWorkflow, error)
 	FindLifecycleWorkflowRevision(ctx context.Context, arg FindLifecycleWorkflowRevisionParams) (*LifecycleWorkflowRevision, error)

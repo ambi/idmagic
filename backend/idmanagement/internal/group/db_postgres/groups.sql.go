@@ -449,36 +449,38 @@ func (q *Queries) ListGroupsByTenantPageEnd(ctx context.Context, arg ListGroupsB
 	return items, nil
 }
 
-const listGroupsByUser = `-- name: ListGroupsByUser :many
-SELECT g.id, g.tenant_id, g.name, g.description, g.email, g.attributes, g.roles, g.membership_type, g.created_at, g.updated_at, g.name_key, g.upstream_managed, g.role_delegation, COALESCE(dgr.expression, '')::text AS dynamic_expression
+const listGroupsByUsers = `-- name: ListGroupsByUsers :many
+SELECT gm.user_id, g.id, g.tenant_id, g.name, g.description, g.email, g.attributes, g.roles, g.membership_type, g.created_at, g.updated_at, g.name_key, g.upstream_managed, g.role_delegation, COALESCE(dgr.expression, '')::text AS dynamic_expression
 FROM groups g JOIN group_members gm ON gm.group_id=g.id
 LEFT JOIN dynamic_group_rules dgr ON dgr.group_id=g.id AND dgr.tenant_id=g.tenant_id
-WHERE g.tenant_id=$1 AND gm.user_id=$2
+WHERE g.tenant_id=$1 AND gm.user_id=ANY($2::text[]::uuid[])
   AND ((g.membership_type='manual' AND gm.source='manual')
     OR (g.membership_type='dynamic' AND dgr.enabled AND gm.source='dynamic_rule' AND gm.rule_version=dgr.version))
-ORDER BY g.name
+ORDER BY gm.user_id,g.name,g.id
 `
 
-type ListGroupsByUserParams struct {
+type ListGroupsByUsersParams struct {
 	TenantID string
-	UserID   string
+	UserIds  []string
 }
 
-type ListGroupsByUserRow struct {
+type ListGroupsByUsersRow struct {
+	UserID            string
 	Group             Group
 	DynamicExpression string
 }
 
-func (q *Queries) ListGroupsByUser(ctx context.Context, arg ListGroupsByUserParams) ([]*ListGroupsByUserRow, error) {
-	rows, err := q.db.Query(ctx, listGroupsByUser, arg.TenantID, arg.UserID)
+func (q *Queries) ListGroupsByUsers(ctx context.Context, arg ListGroupsByUsersParams) ([]*ListGroupsByUsersRow, error) {
+	rows, err := q.db.Query(ctx, listGroupsByUsers, arg.TenantID, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*ListGroupsByUserRow
+	var items []*ListGroupsByUsersRow
 	for rows.Next() {
-		var i ListGroupsByUserRow
+		var i ListGroupsByUsersRow
 		if err := rows.Scan(
+			&i.UserID,
 			&i.Group.ID,
 			&i.Group.TenantID,
 			&i.Group.Name,
@@ -497,6 +499,30 @@ func (q *Queries) ListGroupsByUser(ctx context.Context, arg ListGroupsByUserPara
 			return nil, err
 		}
 		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoleNames = `-- name: ListRoleNames :many
+SELECT DISTINCT jsonb_array_elements_text(roles)::text AS role FROM groups WHERE tenant_id=$1
+`
+
+func (q *Queries) ListRoleNames(ctx context.Context, tenantID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRoleNames, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

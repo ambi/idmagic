@@ -42,10 +42,6 @@ describe('AdminAgentEditPage', () => {
     )
     await renderWithRouter(<AdminAgentEditPage csrfToken="csrf" agent={agent} />)
 
-    expect(screen.queryByLabelText(t.bindClientIdAria)).toBeNull()
-    expect(screen.queryByText('Guardrails')).toBeNull()
-    expect(document.querySelector('#agent-editor-roles')).toBeNull()
-
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), {
       target: { value: 'renamed-bot' },
     })
@@ -180,14 +176,14 @@ describe('AdminAgentCredentialsPage', () => {
     ['not json', t.publicKeyInvalid],
     ['{"keys":[]}', t.publicKeyInvalid],
   ])('does not send %s', async (value, message) => {
-    const fetchMock = mock(() => Promise.resolve(response(200)))
+    const fetchMock = mock((_url: string, _init?: RequestInit) => Promise.resolve(response(200)))
     stubGlobal('fetch', fetchMock)
     await renderKeyForm()
 
     submitKey(value)
 
     expect(await screen.findByText(message)).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.map(([, init]) => init?.body).filter(Boolean)).toEqual([])
   })
 
   //spec:covers REQ-IDMANAGEMENT-103: 束縛だけが失敗したら、作成済みの client_id で再試行できる。

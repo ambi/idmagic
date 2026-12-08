@@ -15,12 +15,13 @@ import (
 )
 
 type brandingUpdateRequest struct {
-	ProductName  *string                         `json:"product_name,omitempty"`
-	PrimaryColor *string                         `json:"primary_color,omitempty"`
-	AccentColor  *string                         `json:"accent_color,omitempty"`
-	FooterLink1  *tenancydomain.TenantFooterLink `json:"footer_link_1,omitempty"`
-	FooterLink2  *tenancydomain.TenantFooterLink `json:"footer_link_2,omitempty"`
-	FooterText   *string                         `json:"footer_text,omitempty"`
+	ProductName  *string                          `json:"product_name,omitempty"`
+	PrimaryColor *string                          `json:"primary_color,omitempty"`
+	AccentColor  *string                          `json:"accent_color,omitempty"`
+	FooterLink1  *tenancydomain.TenantFooterLink  `json:"footer_link_1,omitempty"`
+	FooterLink2  *tenancydomain.TenantFooterLink  `json:"footer_link_2,omitempty"`
+	FooterText   *string                          `json:"footer_text,omitempty"`
+	SignInAside  *tenancydomain.TenantSignInAside `json:"sign_in_aside,omitempty"`
 }
 
 func brandingChangedFields(input brandingUpdateRequest) []string {
@@ -43,6 +44,9 @@ func brandingChangedFields(input brandingUpdateRequest) []string {
 	if input.FooterText != nil {
 		fields = append(fields, "footer_text")
 	}
+	if input.SignInAside != nil {
+		fields = append(fields, "sign_in_aside")
+	}
 	return fields
 }
 
@@ -53,7 +57,7 @@ func brandingRejected(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, tenancyusecases.ErrInvalidBranding):
 		return contract.Problem("invalid_branding",
-			"The branding settings are invalid: colors must use #rrggbb and links must use HTTPS."), true
+			"The branding settings are invalid. Check the colors, links, and sign-in panel settings."), true
 	case errors.Is(err, tenancyusecases.ErrInvalidBrandingAssetKind):
 		return problemInvalidBrandingAssetKind, true
 	case errors.Is(err, tenancyusecases.ErrBrandingAssetRequired):
@@ -93,6 +97,7 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 		FooterLink1:  input.FooterLink1,
 		FooterLink2:  input.FooterLink2,
 		FooterText:   input.FooterText,
+		SignInAside:  input.SignInAside,
 	}, time.Now().UTC())
 	if body, ok := brandingRejected(err); ok {
 		return r.Status400(c, body)

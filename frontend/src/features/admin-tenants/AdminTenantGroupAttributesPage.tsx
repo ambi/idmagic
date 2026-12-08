@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { IconPencil, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { AuthenticationAPIError, updateTenantGroupAttributeSchema } from '../../api'
@@ -279,18 +280,12 @@ export function AttributeEditorDialog({
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="group-attr-type">{t.tableHeaderType}</Label>
-                <select
+                <Select
                   id="group-attr-type"
                   value={draft.type}
-                  onChange={(event) => patch({ type: event.target.value as AttributeType })}
-                  className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
-                >
-                  {ATTRIBUTE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(next) => patch({ type: next as AttributeType })}
+                  options={ATTRIBUTE_TYPES.map((type) => ({ value: type, label: type }))}
+                />
               </div>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-5">

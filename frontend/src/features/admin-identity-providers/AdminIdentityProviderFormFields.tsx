@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import type { IdentityProviderConnection } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Input } from '../../components/ui/input'
@@ -69,19 +70,17 @@ export function TrustSourceFields({
             name={'tokenEndpoint'}
           />
           <Field label={t.tokenEndpointAuthMethod} help={t.tokenEndpointAuthMethodHelp}>
-            <select
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
+            <Select
+              aria-label={t.tokenEndpointAuthMethod}
               value={form.tokenEndpointAuthMethod}
-              onChange={(event) =>
-                field(
-                  'tokenEndpointAuthMethod',
-                  event.target.value as FormState['tokenEndpointAuthMethod'],
-                )
+              onValueChange={(next) =>
+                field('tokenEndpointAuthMethod', next as FormState['tokenEndpointAuthMethod'])
               }
-            >
-              <option value="client_secret_basic">{t.authMethodBasic}</option>
-              <option value="client_secret_post">{t.authMethodPost}</option>
-            </select>
+              options={[
+                { value: 'client_secret_basic', label: t.authMethodBasic },
+                { value: 'client_secret_post', label: t.authMethodPost },
+              ]}
+            />
           </Field>
           <URLField
             label={t.jwksUri}

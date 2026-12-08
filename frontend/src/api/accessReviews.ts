@@ -97,6 +97,12 @@ export async function listAccessReviews(planID: string) {
     )
   ).reviews
 }
+export function deleteAccessReviewPlan(csrf: string, plan: AccessReviewPlan) {
+  return request<void>(
+    `/api/admin/v1/access-review-plans/${encodeURIComponent(plan.id)}`,
+    adminRequest(csrf, 'DELETE', { expected_revision: plan.revision }),
+  )
+}
 export async function listMyAccessReviews() {
   return (await request<{ reviews: AccessReview[] }>('/api/account/v1/access-reviews')).reviews
 }

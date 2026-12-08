@@ -492,13 +492,35 @@ func RemoveMember(ctx context.Context, deps AdminGroupDeps, actorUserID, groupID
 	return err
 }
 
-// UserGroupView は ListUserGroups の結果。明示ロール・グループ由来ロール・union を
-// 分けて返し、管理 UI が effective roles を理解しやすくする。
+// UserGroupView は所属するグループと、各ロールの付与元を持つ。
 type UserGroupView struct {
 	Groups         []*groupdomain.Group
 	DirectRoles    []string
 	GroupRoles     []string
 	EffectiveRoles []string
+	RoleSources    []RoleAssignmentSource
+}
+
+type RoleAssignmentSource struct {
+	Role       string
+	Direct     bool
+	Groups     []*groupdomain.Group
+	Additional int
+}
+
+const maxRoleSourceGroups = 3
+
+func TenantRoleNames(ctx context.Context, deps AdminGroupDeps) ([]string, error) {
+	tenantID := tenantports.TenantID(ctx)
+	userRoles, err := deps.UserRepo.ListRoleNames(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	groupRoles, err := deps.GroupRepo.ListRoleNames(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return groupdomain.EffectiveRoles(append(userRoles, groupRoles...), nil), nil
 }
 
 func UserGroups(ctx context.Context, deps AdminGroupDeps, sub string) (*UserGroupView, error) {
@@ -516,12 +538,42 @@ func UserGroups(ctx context.Context, deps AdminGroupDeps, sub string) (*UserGrou
 	}
 	directRoles := groupdomain.EffectiveRoles(user.Roles, nil)
 	groupRoles := groupdomain.EffectiveRoles(nil, groups)
+	effectiveRoles := groupdomain.EffectiveRoles(directRoles, groups)
 	return &UserGroupView{
 		Groups:         groups,
 		DirectRoles:    directRoles,
 		GroupRoles:     groupRoles,
-		EffectiveRoles: groupdomain.EffectiveRoles(user.Roles, groups),
+		EffectiveRoles: effectiveRoles,
+		RoleSources:    roleAssignmentSources(directRoles, effectiveRoles, groups),
 	}, nil
+}
+
+func roleAssignmentSources(directRoles, effectiveRoles []string, groups []*groupdomain.Group) []RoleAssignmentSource {
+	sortedGroups := slices.Clone(groups)
+	slices.SortFunc(sortedGroups, func(a, b *groupdomain.Group) int {
+		if order := strings.Compare(a.Name, b.Name); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	sources := make([]RoleAssignmentSource, len(effectiveRoles))
+	byRole := make(map[string]*RoleAssignmentSource, len(effectiveRoles))
+	for i, role := range effectiveRoles {
+		_, direct := slices.BinarySearch(directRoles, role)
+		sources[i] = RoleAssignmentSource{Role: role, Direct: direct}
+		byRole[role] = &sources[i]
+	}
+	for _, group := range sortedGroups {
+		for _, role := range groupdomain.EffectiveRoles(group.Roles, nil) {
+			source := byRole[role]
+			if len(source.Groups) == maxRoleSourceGroups {
+				source.Additional++
+				continue
+			}
+			source.Groups = append(source.Groups, group)
+		}
+	}
+	return sources
 }
 
 func ensureGroupNameAvailable(ctx context.Context, deps AdminGroupDeps, tenantID, name, excludeID string) error {

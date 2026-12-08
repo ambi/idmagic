@@ -221,14 +221,7 @@ export function AdminAgentDetailPage({
         />
       </div>
       <div className="mt-4 max-w-3xl">
-        <AgentGuardrailPanel
-          agentID={agent.id}
-          editHref={
-            killed
-              ? undefined
-              : tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/guardrail/edit`)
-          }
-        />
+        <AgentGuardrailPanel key={agent.id} agentID={agent.id} />
       </div>
     </AdminShell>
   )

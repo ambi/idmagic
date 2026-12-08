@@ -1,3 +1,4 @@
+import { Select } from '@/components/ui/select'
 import { useEffect, useState } from 'react'
 import { ImpactDisclaimer } from '../../components/PermissionImpact'
 import { PermissionImpactFields } from '../../components/PermissionImpactFields'
@@ -433,18 +434,18 @@ export function McpResourceServerFormFields({
     <>
       <div className="flex flex-col gap-1.5 md:col-span-2">
         <Label htmlFor="hosting-mode">{t.hostingMode}</Label>
-        <select
+        <Select
           id="hosting-mode"
           value={form.hostingMode}
           disabled={locked}
-          onChange={(event) =>
-            onChange({ ...form, hostingMode: event.target.value as FormState['hostingMode'] })
+          onValueChange={(next) =>
+            onChange({ ...form, hostingMode: next as FormState['hostingMode'] })
           }
-          className="rounded-md border border-slate-300 bg-white p-2 text-sm"
-        >
-          <option value="self_hosted">{t.selfHosted}</option>
-          <option value="managed">{t.managed}</option>
-        </select>
+          options={[
+            { value: 'self_hosted', label: t.selfHosted },
+            { value: 'managed', label: t.managed },
+          ]}
+        />
         <p className="text-xs text-slate-500">
           {form.hostingMode === 'managed' ? t.managedHelp : t.selfHostedHelp}
         </p>
@@ -467,20 +468,20 @@ export function McpResourceServerFormFields({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="upstream-authentication">{t.upstreamAuthentication}</Label>
-            <select
+            <Select
               id="upstream-authentication"
               value={form.upstreamAuthentication}
-              onChange={(event) =>
+              onValueChange={(next) =>
                 onChange({
                   ...form,
-                  upstreamAuthentication: event.target.value as FormState['upstreamAuthentication'],
+                  upstreamAuthentication: next as FormState['upstreamAuthentication'],
                 })
               }
-              className="rounded-md border border-slate-300 bg-white p-2 text-sm"
-            >
-              <option value="token_exchange">{t.exchangeAuthentication}</option>
-              <option value="token_vault">{t.vaultAuthentication}</option>
-            </select>
+              options={[
+                { value: 'token_exchange', label: t.exchangeAuthentication },
+                { value: 'token_vault', label: t.vaultAuthentication },
+              ]}
+            />
             <p className="text-xs text-slate-500">
               {form.upstreamAuthentication === 'token_exchange' ? t.exchangeHelp : t.vaultHelp}
             </p>
@@ -605,17 +606,16 @@ export function McpResourceServerFormFields({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="state">{t.stateLabel}</Label>
-        <select
+        <Select
           id="state"
           value={form.state}
-          onChange={(event) =>
-            onChange({ ...form, state: event.target.value as McpResourceServer['state'] })
-          }
-          className="w-40 rounded-md border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-        >
-          <option value="active">{t.statusActive}</option>
-          <option value="disabled">{t.statusDisabled}</option>
-        </select>
+          onValueChange={(next) => onChange({ ...form, state: next as McpResourceServer['state'] })}
+          className="w-40"
+          options={[
+            { value: 'active', label: t.statusActive },
+            { value: 'disabled', label: t.statusDisabled },
+          ]}
+        />
       </div>
     </>
   )
@@ -647,33 +647,36 @@ function EvaluatorClientField({
       active = false
     }
   }, [])
-  const listed = services.filter((app) => app.protocol?.client_id)
+  const listed = services.flatMap((app) => {
+    const clientID = app.protocol?.client_id
+    return clientID ? [{ value: clientID, label: app.name }] : []
+  })
   const unlisted =
     form.clientId !== '' &&
     form.clientId !== NEW_EVALUATOR &&
-    !listed.some((app) => app.protocol?.client_id === form.clientId)
+    !listed.some((option) => option.value === form.clientId)
   return (
     <div className="flex flex-col gap-1.5 md:col-span-2">
       <Label htmlFor="evaluator-client">{t.evaluatorLabel}</Label>
-      <select
+      <Select
         id="evaluator-client"
         value={form.clientId}
-        onChange={(event) => onChange({ ...form, clientId: event.target.value })}
-        className="max-w-md rounded-md border border-slate-300 bg-white p-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-      >
-        {allowCreate ? <option value={NEW_EVALUATOR}>{t.evaluatorNew}</option> : null}
-        {listed.map((app) => (
-          <option key={app.id} value={app.protocol!.client_id}>
-            {app.name}
-          </option>
-        ))}
-        {unlisted ? (
-          <option value={form.clientId}>
-            {t.evaluatorUnlisted.replace('{clientId}', form.clientId)}
-          </option>
-        ) : null}
-        <option value="">{t.evaluatorNone}</option>
-      </select>
+        onValueChange={(next) => onChange({ ...form, clientId: next })}
+        className="max-w-md"
+        options={[
+          ...(allowCreate ? [{ value: NEW_EVALUATOR, label: t.evaluatorNew }] : []),
+          ...listed,
+          ...(unlisted
+            ? [
+                {
+                  value: form.clientId,
+                  label: t.evaluatorUnlisted.replace('{clientId}', form.clientId),
+                },
+              ]
+            : []),
+          { value: '', label: t.evaluatorNone },
+        ]}
+      />
       <p className="text-xs leading-5 text-slate-500">{t.evaluatorHelp}</p>
     </div>
   )

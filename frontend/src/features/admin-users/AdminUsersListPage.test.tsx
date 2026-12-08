@@ -80,7 +80,7 @@ describe('locale', () => {
 describe('AdminUsersPage', () => {
   afterEach(() => restoreGlobals())
 
-  it('uses the exact non-deleted total without page-local metric fallbacks', async () => {
+  it('distinguishes the exact non-deleted total from the displayed count', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { groups: [], group_roles: [] }))),
@@ -97,9 +97,6 @@ describe('AdminUsersPage', () => {
 
     expect(screen.getByText(tCommon.totalCount.replace('{count}', '73'))).toBeInTheDocument()
     expect(screen.getByText(tCommon.displayedCount.replace('{count}', '1'))).toBeInTheDocument()
-    expect(screen.queryByText(t.activeAccounts)).toBeNull()
-    expect(screen.queryByText(t.admins)).toBeNull()
-    expect(screen.queryByText(t.mfaEnrolled)).toBeNull()
   })
 
   it('always renders the exact total metric', async () => {
