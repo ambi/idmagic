@@ -1,6 +1,8 @@
-import { Select } from '@/components/ui/select'
+import { useState } from 'react'
+import { searchAdminUserOptions } from '../../api/admin'
+import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent, AdminUser } from '../../types'
+import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary, type AdminAgentsDictionary } from './AdminAgentsPage.i18n'
 
 const STATUS_STYLES: Record<AdminAgent['status'], string> = {
@@ -9,37 +11,44 @@ const STATUS_STYLES: Record<AdminAgent['status'], string> = {
   killed: 'bg-rose-100 text-rose-700',
 }
 
-// OwnerSelect は所有者を利用者名で選ばせる。一覧にない現在の所有者も、別の値に見せず ID のまま残す。
+// OwnerSelect は所有者を利用者名でテナント全体から検索して選ばせる (REQ-FRONTEND-007)。
+// 名前の分からない現在の所有者も、別の値に見せず ID のまま表示する。
 export function OwnerSelect({
   id,
-  name,
   value,
   onChange,
-  users,
+  ownerName,
   emptyLabel,
   disabled,
 }: {
   id: string
-  name?: string
   value?: string
   onChange?: (value: string) => void
-  users: Pick<AdminUser, 'id' | 'preferred_username'>[]
+  // 現在の所有者の名前。検索の候補に現れなくても表示を保つ。
+  ownerName?: string
+  // 空の値の意味（既定の所有者など）。値を消すと空に戻る。
   emptyLabel?: string
   disabled?: boolean
 }) {
-  const missing = value && !users.some((user) => user.id === value)
+  const [chosen, setChosen] = useState<SearchSelectOption | null>(null)
+  const selected =
+    value && chosen?.value === value
+      ? chosen
+      : value
+        ? { value, label: ownerName || value }
+        : undefined
   return (
-    <Select
+    <RemoteSearchSelect
       id={id}
-      name={name}
       value={value ?? ''}
-      onValueChange={onChange}
+      selectedOption={selected}
+      onValueChange={(next, option) => {
+        setChosen(option)
+        onChange?.(next)
+      }}
+      search={searchAdminUserOptions}
+      placeholder={emptyLabel}
       disabled={disabled}
-      options={[
-        ...(emptyLabel !== undefined ? [{ value: '', label: emptyLabel }] : []),
-        ...(missing ? [{ value: value, label: value }] : []),
-        ...users.map((user) => ({ value: user.id, label: user.preferred_username })),
-      ]}
     />
   )
 }

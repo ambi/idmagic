@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -84,45 +85,56 @@ func (r *GroupRepository) ListAll(ctx context.Context, tenantID string) ([]*grou
 // pagination ordered by (name, id) ascending, strictly after the given
 // keyset ("", "" for the first page).
 func (r *GroupRepository) ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
+	return r.ListPageFiltered(ctx, tenantID, "", afterName, afterID, limit)
+}
+
+func (r *GroupRepository) ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
+	return r.ListPageBeforeFiltered(ctx, tenantID, "", beforeName, beforeID, limit)
+}
+
+func (r *GroupRepository) Count(ctx context.Context, tenantID string) (int64, error) {
+	return r.CountFiltered(ctx, tenantID, "")
+}
+
+func (r *GroupRepository) ListPageFiltered(ctx context.Context, tenantID, query, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
 	q := New(r.Pool)
+	filter := escapeLikePattern(query)
 	var rows []*Group
 	var err error
 	if afterName == "" && afterID == "" {
 		rows, err = q.ListGroupsByTenantPage(ctx, ListGroupsByTenantPageParams{
-			TenantID:  tenantID,
-			PageLimit: int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
+			TenantID:    tenantID,
+			FilterQuery: filter,
+			PageLimit:   int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
 		})
 	} else {
 		rows, err = q.ListGroupsByTenantPageAfter(ctx, ListGroupsByTenantPageAfterParams{
-			TenantID:  tenantID,
-			AfterName: afterName,
-			AfterID:   afterID,
-			PageLimit: int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
+			TenantID:    tenantID,
+			FilterQuery: filter,
+			AfterName:   afterName,
+			AfterID:     afterID,
+			PageLimit:   int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
 		})
 	}
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*groupdomain.Group, 0, len(rows))
-	for _, row := range rows {
-		group, err := groupFromRow(row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, group)
-	}
-	return out, nil
+	return groupsFromRows(rows)
 }
 
-func (r *GroupRepository) ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
+func (r *GroupRepository) ListPageBeforeFiltered(ctx context.Context, tenantID, query, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
 	q := New(r.Pool)
+	filter := escapeLikePattern(query)
 	var rows []*Group
 	var err error
 	if beforeName == "" && beforeID == "" {
-		rows, err = q.ListGroupsByTenantPageEnd(ctx, ListGroupsByTenantPageEndParams{TenantID: tenantID, PageLimit: int32(limit)}) //nolint:gosec // caller clamps limit to a small positive bound
+		rows, err = q.ListGroupsByTenantPageEnd(ctx, ListGroupsByTenantPageEndParams{
+			TenantID: tenantID, FilterQuery: filter,
+			PageLimit: int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
+		})
 	} else {
 		rows, err = q.ListGroupsByTenantPageBefore(ctx, ListGroupsByTenantPageBeforeParams{
-			TenantID: tenantID, BeforeName: beforeName, BeforeID: beforeID,
+			TenantID: tenantID, FilterQuery: filter, BeforeName: beforeName, BeforeID: beforeID,
 			PageLimit: int32(limit), //nolint:gosec // caller clamps limit to a small positive bound
 		})
 	}
@@ -130,6 +142,14 @@ func (r *GroupRepository) ListPageBefore(ctx context.Context, tenantID, beforeNa
 		return nil, err
 	}
 	slices.Reverse(rows)
+	return groupsFromRows(rows)
+}
+
+func (r *GroupRepository) CountFiltered(ctx context.Context, tenantID, query string) (int64, error) {
+	return New(r.Pool).CountGroupsByTenant(ctx, CountGroupsByTenantParams{TenantID: tenantID, FilterQuery: escapeLikePattern(query)})
+}
+
+func groupsFromRows(rows []*Group) ([]*groupdomain.Group, error) {
 	out := make([]*groupdomain.Group, 0, len(rows))
 	for _, row := range rows {
 		group, err := groupFromRow(row)
@@ -141,8 +161,9 @@ func (r *GroupRepository) ListPageBefore(ctx context.Context, tenantID, beforeNa
 	return out, nil
 }
 
-func (r *GroupRepository) Count(ctx context.Context, tenantID string) (int64, error) {
-	return New(r.Pool).CountGroupsByTenant(ctx, tenantID)
+// escapeLikePattern は、query の LIKE の記号を文字そのものとして照合させる。
+func escapeLikePattern(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
 }
 
 func (r *GroupRepository) FindByID(ctx context.Context, tenantID, id string) (*groupdomain.Group, error) {

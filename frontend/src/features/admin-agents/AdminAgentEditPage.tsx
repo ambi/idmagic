@@ -18,7 +18,7 @@ const editAgentSchema = formSchema({
   name: requiredText(LENGTH.name),
   description: text(LENGTH.description),
 })
-import type { AdminAgent, AdminUser } from '../../types'
+import type { AdminAgent } from '../../types'
 import { AgentGuardrailFields, useAgentGuardrailDraft } from './AgentGuardrailPanel'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
@@ -28,12 +28,13 @@ export function AdminAgentEditPage({
   csrfToken,
   actorUsername,
   agent,
-  users = [],
+  ownerName,
 }: {
   csrfToken: string
   actorUsername?: string
   agent: AdminAgent
-  users?: AdminUser[]
+  // 現在の所有者の名前。所有者を引けなければ省き、ID のまま表示する。
+  ownerName?: string
 }) {
   const detailPath = tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}`)
   const [name, setName] = useState(agent.name)
@@ -160,7 +161,7 @@ export function AdminAgentEditPage({
                   id="agent-editor-owner"
                   value={ownerSub}
                   onChange={setOwnerSub}
-                  users={users}
+                  ownerName={ownerName}
                   disabled={disabled}
                 />
                 <p className="text-xs text-slate-500">{t.ownerEditHelp}</p>

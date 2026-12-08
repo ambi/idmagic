@@ -146,6 +146,9 @@ describe('AdminUsersPage', () => {
         if (url.includes('/api/admin/v1/users') && init?.method === 'DELETE') {
           return Promise.resolve(response(204))
         }
+        if (url.endsWith('/groups')) {
+          return Promise.resolve(response(200, { groups: [], effective_roles: [] }))
+        }
         if (url.includes('/api/admin/v1/users')) {
           return Promise.resolve(response(200, { users: [] }))
         }

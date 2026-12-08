@@ -29,7 +29,7 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { operationTuple } from '../../lib/mcpAccess'
-import type { AdminAgent, AdminUser, McpResourceServer } from '../../types'
+import type { AdminAgent, McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
@@ -78,12 +78,10 @@ function publishedOperations(servers: McpResourceServer[]): Operation[] {
 export function AdminAgentCreatePage({
   csrfToken,
   actorUsername,
-  users = [],
   resourceServers = [],
 }: {
   csrfToken: string
   actorUsername?: string
-  users?: AdminUser[]
   resourceServers?: McpResourceServer[]
 }) {
   const listPath = tenantURL('/admin/agents')
@@ -380,8 +378,6 @@ export function AdminAgentCreatePage({
                   </Label>
                   <OwnerSelect
                     id="agent-owner"
-                    name="owner_user_id"
-                    users={users}
                     emptyLabel={t.ownerDefaultOption}
                     value={owner}
                     onChange={setOwner}

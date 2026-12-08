@@ -1,9 +1,10 @@
 import { Select } from '@/components/ui/select'
 import { type FormEvent, useRef, useState } from 'react'
-import { writeRelationTuples } from '../../api'
+import { searchAdminGroupOptions, searchAdminUserOptions, writeRelationTuples } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
+import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
@@ -59,7 +60,10 @@ export function McpPrincipalAssignments({
   const [saved, setSaved] = useState(tuples)
   const [operationID, setOperationID] = useState(rules[0]?.tool?.assignment_resource_id ?? '')
   const [kind, setKind] = useState<'user' | 'group'>('user')
-  const [subjectID, setSubjectID] = useState('')
+  const [subjectOption, setSubjectOption] = useState<SearchSelectOption | null>(null)
+  const subjectID = subjectOption?.value ?? ''
+  // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた主体は選んだ名前で表示する。
+  const [chosenNames, setChosenNames] = useState<Map<string, string>>(new Map())
   const [range, setRange] = useState<TargetRange>(NO_RANGE)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
@@ -71,7 +75,9 @@ export function McpPrincipalAssignments({
   const userName = new Map(users.map((user) => [user.id, user.preferred_username]))
   const groupName = new Map(groups.map((group) => [group.id, group.name]))
   const nameOf = (subject: McpSubject) =>
-    (subject.type === 'user' ? userName : groupName).get(subject.id) ?? subject.id
+    chosenNames.get(`${subject.type}:${subject.id}`) ??
+    (subject.type === 'user' ? userName : groupName).get(subject.id) ??
+    subject.id
 
   const assignments: Assignment[] = rules.flatMap((rule) => {
     const id = rule.tool!.assignment_resource_id!
@@ -95,13 +101,14 @@ export function McpPrincipalAssignments({
       .filter((item) => item.operationID === operationID && item.subject.type === kind)
       .map((item) => item.subject.id),
   )
-  const candidates =
-    kind === 'user'
-      ? users
-          .filter((user) => (user.status ?? 'active') === 'active')
-          .map((user) => ({ id: user.id, name: user.preferred_username }))
-      : groups.map((group) => ({ id: group.id, name: group.name }))
-  const options = candidates.filter((candidate) => !assignedHere.has(candidate.id))
+  // 候補はテナント全体から検索し、この操作に割り当て済みの主体を除く。ユーザーは有効な人だけにする (REQ-FRONTEND-007)。
+  const searchSubjects = async (query: string, limit: number) => {
+    const found =
+      kind === 'user'
+        ? await searchAdminUserOptions(query, limit, { activeOnly: true })
+        : await searchAdminGroupOptions(query, limit)
+    return found.filter((option) => !assignedHere.has(option.value))
+  }
   const canAssign =
     server.state === 'active' &&
     Boolean(selectedRule && subjectID) &&
@@ -120,6 +127,7 @@ export function McpPrincipalAssignments({
     event.preventDefault()
     if (!canAssign || running.current) return
     const subject: McpSubject = { type: kind, id: subjectID }
+    const subjectName = subjectOption?.label ?? nameOf(subject)
     if (scoped && range.mode === 'specific') {
       const invalid = invalidTargets(range.targets)
       if (invalid.length > 0) {
@@ -144,10 +152,13 @@ export function McpPrincipalAssignments({
       setSaved((current) => [...current, ...writes])
       setNotice(
         t.principalAssigned
-          .replace('{name}', nameOf(subject))
+          .replace('{name}', subjectName)
           .replace('{operation}', selectedRule!.tool!.display_name),
       )
-      setSubjectID('')
+      setChosenNames((current) =>
+        new Map(current).set(`${subject.type}:${subject.id}`, subjectName),
+      )
+      setSubjectOption(null)
       setRange(NO_RANGE)
     } catch {
       setError(t.principalAssignFailed)
@@ -260,7 +271,7 @@ export function McpPrincipalAssignments({
               disabled={busy}
               onValueChange={(next) => {
                 setOperationID(next)
-                setSubjectID('')
+                setSubjectOption(null)
                 setRange(NO_RANGE)
               }}
               options={rules.map((rule) => ({
@@ -277,7 +288,7 @@ export function McpPrincipalAssignments({
               disabled={busy}
               onValueChange={(next) => {
                 setKind(next as 'user' | 'group')
-                setSubjectID('')
+                setSubjectOption(null)
               }}
               options={[
                 { value: 'user', label: t.principalUser },
@@ -287,15 +298,14 @@ export function McpPrincipalAssignments({
           </div>
           <div className="space-y-1">
             <Label htmlFor="principal-subject">{t.principalName}</Label>
-            <Select
+            <RemoteSearchSelect
+              key={`${kind}:${operationID}`}
               id="principal-subject"
               value={subjectID}
+              selectedOption={subjectOption ?? undefined}
               disabled={busy}
-              onValueChange={(next) => setSubjectID(next)}
-              options={[
-                { value: '', label: '—' },
-                ...options.map((option) => ({ value: option.id, label: option.name })),
-              ]}
+              onValueChange={(_, option) => setSubjectOption(option)}
+              search={searchSubjects}
             />
           </div>
         </div>

@@ -193,16 +193,20 @@ describe('lifecycle workflow editor', () => {
       created_at: '2026-07-16T00:00:00Z',
       updated_at: '2026-07-16T00:00:00Z',
     }
-    const fetchMock = spyOn(globalThis, 'fetch').mockResolvedValue(
-      Response.json(created, { status: 201 }),
-    )
+    const engineers = group('group-1', 'エンジニア', 'manual')
+    const fetchMock = spyOn(globalThis, 'fetch').mockImplementation((async (
+      input: RequestInfo | URL,
+    ) =>
+      String(input).startsWith('/api/admin/v1/groups')
+        ? Response.json({ groups: [engineers, group('group-dynamic', '全エンジニア', 'dynamic')] })
+        : Response.json(created, { status: 201 })) as typeof fetch)
     const assign = mock()
     stubGlobal('location', { ...window.location, assign })
     await renderWithRouter(
       <AdminLifecycleWorkflowCreatePage
         csrfToken="csrf"
         actorUsername="admin"
-        groups={[group('group-1', 'エンジニア', 'manual')]}
+        groups={[engineers]}
         applications={[]}
       />,
       { locale: 'ja' },
@@ -221,14 +225,19 @@ describe('lifecycle workflow editor', () => {
     fireEvent.click(screen.getByRole('button', { name: form.addAction }))
     await chooseOption(at(form.ariaActionKind, 2), form.action_add_group_member)
     expect(screen.getByText(form.actionDesc_add_group_member)).toBeInTheDocument()
-    await chooseOption(at(form.ariaActionGroup, 2), 'エンジニア')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: at(form.ariaActionGroup, 2) }))
+    // 動的グループはメンバーを直接変えられないので候補に出さない。
+    fireEvent.click(await screen.findByRole('option', { name: 'エンジニア' }))
+    expect(screen.queryByRole('option', { name: '全エンジニア' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: at(form.ariaMoveUp, 2) }))
     expectNoInternalIdentifiers()
 
     fireEvent.click(screen.getByRole('button', { name: form.createDraft }))
 
     await waitFor(() => expect(assign).toHaveBeenCalled())
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const [url, init] = fetchMock.mock.calls.find(
+      ([, requestInit]) => (requestInit as RequestInit | undefined)?.method === 'POST',
+    ) as [string, RequestInit]
     expect(url).toBe('/api/admin/v1/lifecycle-workflows')
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual({

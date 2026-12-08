@@ -33,6 +33,7 @@ affected_spec:
 - 計画の作成を、何を（対象）、誰が（確認担当者と代替担当者）、いつ（一回または周期と期限）、未回答と否認のときにどうするか（処置）の順に設定させる。
 - 画面の冒頭で、見直しの目的と次に取る操作を示す。
 - REQ-IDGOVERNANCE-026 と画面の宣言を、新しい構成に合わせて更新する。
+- 対象のグループ、確認担当者、代替担当者の選択を、サーバーで検索する選択部品（`RemoteSearchSelect`、REQ-FRONTEND-007）へ置き換え、ユーザーとグループの全ページの読み込み（`frontend/src/routes/-access-reviews.ts`）をやめる。[wi-67671](../done/wi-67671-search-users-and-groups-beyond-the-first-page-in-pickers.md) は、作り直す画面の書き換えを避けて全ページの読み込みで先頭の 200 件の打ち切りだけを除いた。
 
 ## 対象外
 

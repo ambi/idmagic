@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { OnDemandAndResyncPanel } from './AdminApplicationProvisioningOnDemand'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
+import { commonDictionary } from '../../lib/i18n/common.i18n'
 import type { AdminGroup, AdminUser } from '../../types'
 
 const t = provisioningDictionary.en
@@ -102,13 +103,14 @@ describe('OnDemandAndResyncPanel', () => {
     expect(screen.queryByText(user.preferred_username)).not.toBeInTheDocument()
   })
 
-  it('shows an error when the user/group lists fail to load', async () => {
+  it('shows an error when the user search fails', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.reject(new Error('network down'))),
     )
     await renderWithRouter(<OnDemandAndResyncPanel csrfToken="csrf" applicationID="app-1" />)
 
-    expect(await screen.findByText(t.onDemandSubjectsLoadFailedError)).toBeInTheDocument()
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: t.onDemandSelectUserPlaceholder }))
+    expect(await screen.findByText(commonDictionary.en.searchFailed)).toBeInTheDocument()
   })
 })

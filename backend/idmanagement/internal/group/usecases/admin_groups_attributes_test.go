@@ -38,7 +38,7 @@ func groupNames(
 	ctx context.Context, t *testing.T, deps groupusecases.AdminGroupDeps,
 ) []string {
 	t.Helper()
-	views, err := groupusecases.ListGroups(ctx, deps, "", "", 100)
+	views, err := groupusecases.ListGroups(ctx, deps, "", "", "", 100)
 	if err != nil {
 		t.Fatalf("ListGroups: %v", err)
 	}

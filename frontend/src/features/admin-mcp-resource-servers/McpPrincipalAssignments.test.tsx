@@ -1,4 +1,4 @@
-import { chooseSelectValue, openSelectOptions } from '../../test/select'
+import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -72,13 +72,40 @@ const saved: RelationTuple[] = [
   { ...operation('op-read'), subject_type: 'agent', subject_id: 'a1' },
 ]
 
-function recordRequests() {
+// answerSearch は選択部品の一覧 API の検索に答える。status=active のときだけ無効な利用者を除く。
+function answerSearch(url: string): Response | undefined {
+  if (url.includes('/api/admin/v1/users')) {
+    const activeOnly = url.includes('status=active')
+    return Response.json({
+      users: users.filter((candidate) => !activeOnly || candidate.status === 'active'),
+    })
+  }
+  if (url.includes('/api/admin/v1/groups')) return Response.json({ groups })
+  return undefined
+}
+
+function recordRequests(
+  answer = () => Response.json({ written_count: 1, deleted_count: 0, consistency: 'c' }),
+) {
   const bodies: Array<{ writes?: RelationTuple[]; deletes?: RelationTuple[] }> = []
-  globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+  globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const searched = answerSearch(String(input))
+    if (searched) return searched
     bodies.push(JSON.parse(String(init?.body)))
-    return Response.json({ written_count: 1, deleted_count: 0, consistency: 'c' })
+    return answer()
   }) as unknown as typeof fetch
   return bodies
+}
+
+async function searchOptionNames(label: string) {
+  fireEvent.mouseDown(screen.getByLabelText(label))
+  await screen.findAllByRole('option')
+  return screen.getAllByRole('option').map((option) => option.textContent)
+}
+
+async function chooseSearchOption(label: string, name: string) {
+  fireEvent.mouseDown(screen.getByLabelText(label))
+  fireEvent.click(await screen.findByRole('option', { name }))
 }
 
 async function renderAssignments(tuples = saved, truncated = false) {
@@ -106,13 +133,8 @@ it('REQ-AUTHORIZATION-019 adds and revokes user and group assignments', async ()
 
   await chooseSelectValue(screen.getByLabelText('Operation'), 'op-read')
   await chooseSelectValue(screen.getByLabelText('Kind'), 'group')
-  const subject = screen.getByLabelText('Assign to')
-  expect((await openSelectOptions(subject)).map((option) => option.textContent)).toEqual([
-    '—',
-    'Readers',
-    'Approvers',
-  ])
-  await chooseSelectValue(subject, 'g2')
+  expect(await searchOptionNames('Assign to')).toEqual(['Readers', 'Approvers'])
+  fireEvent.click(screen.getByRole('option', { name: 'Approvers' }))
   fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
   await waitFor(() => expect(bodies).toHaveLength(1))
   expect(bodies[0]).toEqual({
@@ -154,13 +176,8 @@ it('requires a target range before assigning a target-scoped operation', async (
   const bodies = recordRequests()
   await renderAssignments()
   await chooseSelectValue(screen.getByLabelText('Operation'), 'op-delete')
-  const subject = screen.getByLabelText('Assign to')
-  expect((await openSelectOptions(subject)).map((option) => option.textContent)).toEqual([
-    '—',
-    'alice',
-    'bob',
-  ])
-  await chooseSelectValue(subject, 'u2')
+  expect(await searchOptionNames('Assign to')).toEqual(['alice', 'bob'])
+  fireEvent.click(screen.getByRole('option', { name: 'bob' }))
   const assign = screen.getByRole('button', { name: 'Assign' }) as HTMLButtonElement
   expect(assign.disabled).toBe(true)
   fireEvent.click(screen.getByLabelText('Only these targets'))
@@ -176,17 +193,15 @@ it('requires a target range before assigning a target-scoped operation', async (
 
 //spec:covers REQ-AUTHORIZATION-019: 打ち切った一覧からは取り消させず、失敗は選択を保ったまま示す。
 it('blocks revocation from a truncated list and keeps the selection on failure', async () => {
-  globalThis.fetch = mock(async () =>
-    Response.json({ error: 'server_error' }, { status: 500 }),
-  ) as unknown as typeof fetch
+  recordRequests(() => Response.json({ error: 'server_error' }, { status: 500 }))
   await renderAssignments(saved, true)
   expect(screen.getByText(/other assignments may exist/)).toBeTruthy()
   for (const button of screen.getAllByRole('button', { name: 'Revoke' })) {
     expect((button as HTMLButtonElement).disabled).toBe(true)
   }
   await chooseSelectValue(screen.getByLabelText('Operation'), 'op-read')
-  await chooseSelectValue(screen.getByLabelText('Assign to'), 'u2')
+  await chooseSearchOption('Assign to', 'bob')
   fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
   expect(await screen.findByRole('alert')).toBeTruthy()
-  expect(screen.getByLabelText('Assign to')).toHaveTextContent('bob')
+  expect(screen.getByLabelText('Assign to')).toHaveValue('bob')
 })

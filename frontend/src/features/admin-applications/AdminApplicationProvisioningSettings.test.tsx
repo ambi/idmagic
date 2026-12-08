@@ -98,13 +98,23 @@ describe('ConnectionSettingsForm group push consolidation', () => {
         display_name_source: 'email',
       },
     }
-    stubGlobal('fetch', mock().mockResolvedValue(response(200, explicitConnection)))
+    // 候補はグループ一覧の検索から来る。先頭のページ (groups) には含めない。
+    stubGlobal(
+      'fetch',
+      mock((url: string) =>
+        Promise.resolve(
+          url.startsWith('/api/admin/v1/groups')
+            ? response(200, { groups: [group] })
+            : response(200, explicitConnection),
+        ),
+      ),
+    )
     await renderWithRouter(
       <ConnectionSettingsForm
         csrfToken="csrf"
         applicationID="app-1"
         connection={explicitConnection}
-        groups={[group]}
+        groups={[]}
         onSaved={() => {}}
       />,
     )
@@ -115,11 +125,16 @@ describe('ConnectionSettingsForm group push consolidation', () => {
     const picker = screen.getByRole('combobox', { name: 'Select a group…' })
     fireEvent.mouseDown(picker)
     fireEvent.click(await screen.findByRole('option', { name: group.name }))
-    expect(screen.getByText(group.name)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', {
+        name: t.removeExplicitGroup.replace('{name}', group.name),
+      }),
+    ).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: t.saveButton }))
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    const call = (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]
+    const calls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
+    await waitFor(() => expect(calls().some((c) => (c[1] as RequestInit)?.method)).toBe(true))
+    const call = calls().find((c) => (c[1] as RequestInit | undefined)?.method)!
     const init = call[1] as RequestInit
     const body = JSON.parse(init.body as string) as {
       group_push: { explicit_group_ids: string[] }

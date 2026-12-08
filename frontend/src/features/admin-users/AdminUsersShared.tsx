@@ -10,17 +10,17 @@ import {
   addAdminGroupMember,
   AuthenticationAPIError,
   getAdminUserGroups,
-  listAdminGroups,
   listAdminUserSessions,
   removeAdminGroupMember,
   revokeAdminUserSession,
   revokeAllAdminUserSessions,
+  searchAdminGroupOptions,
   tenantURL,
 } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { Button } from '../../components/ui/button'
-import { SearchableSelect } from '../../components/ui/combobox'
+import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import {
   domainLabelsDictionary,
@@ -29,7 +29,6 @@ import {
 import { attributeGroupKey, attributeGroupTitle, cn } from '../../lib/utils'
 import { REQUIRED_ACTIONS, requiredActionLabel } from '../../types'
 import type {
-  AdminGroup,
   AdminSessionRecord,
   AdminUser,
   AdminUserGroups,
@@ -166,7 +165,6 @@ export function UserGroupsSection({
   allowEditing?: boolean
 }) {
   const [data, setData] = useState<AdminUserGroups | null>(null)
-  const [allGroups, setAllGroups] = useState<AdminGroup[]>([])
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const [removingGroupId, setRemovingGroupId] = useState<string | null>(null)
@@ -176,9 +174,7 @@ export function UserGroupsSection({
 
   const load = useCallback(async () => {
     try {
-      const [groups, all] = await Promise.all([getAdminUserGroups(id), listAdminGroups()])
-      setData(groups)
-      setAllGroups(all)
+      setData(await getAdminUserGroups(id))
       setError('')
     } catch (err) {
       setError(err instanceof AuthenticationAPIError ? err.message : t.groupFetchError)
@@ -218,7 +214,9 @@ export function UserGroupsSection({
   }
 
   const memberIDs = new Set(data?.groups.map((g) => g.id) ?? [])
-  const addable = allGroups.filter((g) => !memberIDs.has(g.id))
+  // 候補はテナント全体から検索し、所属済みの Group を除く (REQ-FRONTEND-007)。
+  const searchAddableGroups = async (query: string, limit: number) =>
+    (await searchAdminGroupOptions(query, limit)).filter((option) => !memberIDs.has(option.value))
   const sources = new Map(data?.role_sources?.map((source) => [source.role, source]))
   const roles = data?.effective_roles ?? user.effective_roles ?? user.roles
 
@@ -323,16 +321,16 @@ export function UserGroupsSection({
             )}
           </div>
 
-          {allowEditing && addable.length > 0 && (
+          {allowEditing && (
             <div className="flex items-center gap-2 border-t border-slate-100 p-3">
-              <SearchableSelect
+              <RemoteSearchSelect
                 value={selectedGroup}
-                onValueChange={setSelectedGroup}
+                onValueChange={(value) => setSelectedGroup(value)}
                 disabled={adding}
                 placeholder={t.selectGroupPlaceholder}
                 aria-label={t.selectGroupPlaceholder}
                 className="h-10 flex-1"
-                options={addable.map((group) => ({ value: group.id, label: group.name }))}
+                search={searchAddableGroups}
               />
               <Button
                 type="button"

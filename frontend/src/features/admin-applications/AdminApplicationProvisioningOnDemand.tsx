@@ -1,20 +1,20 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import {
-  listAdminGroups,
-  listAdminUsers,
   provisionOnDemand,
+  searchAdminGroupOptions,
+  searchAdminUserOptions,
   startAdminApplicationProvisioningFullResync,
 } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { SearchableSelect } from '../../components/ui/combobox'
+import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
-import type { AdminGroup, AdminUser, ProvisioningSourceType } from '../../types'
+import type { ProvisioningSourceType } from '../../types'
 
 export function OnDemandAndResyncPanel({
   csrfToken,
@@ -26,28 +26,10 @@ export function OnDemandAndResyncPanel({
   const t = useDictionary(provisioningDictionary)
   const [subjectType, setSubjectType] = useState<ProvisioningSourceType>('user')
   const [subjectID, setSubjectID] = useState('')
-  const [users, setUsers] = useState<AdminUser[]>([])
-  const [groups, setGroups] = useState<AdminGroup[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [resyncing, setResyncing] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([listAdminUsers(), listAdminGroups()])
-      .then(([nextUsers, nextGroups]) => {
-        if (cancelled) return
-        setUsers(nextUsers)
-        setGroups(nextGroups)
-      })
-      .catch(() => {
-        if (!cancelled) setError(t.onDemandSubjectsLoadFailedError)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [t.onDemandSubjectsLoadFailedError])
 
   async function submitOnDemand(e: FormEvent) {
     e.preventDefault()
@@ -103,17 +85,12 @@ export function OnDemandAndResyncPanel({
           </div>
           <div className="grid min-w-56 gap-1.5">
             <Label>{t.onDemandSubjectIdFieldLabel}</Label>
-            <SearchableSelect
+            {/* 種類を切り替えたら部品を作り直し、前の種類の語と候補を残さない。 */}
+            <RemoteSearchSelect
+              key={subjectType}
               value={subjectID}
-              onValueChange={setSubjectID}
-              options={
-                subjectType === 'user'
-                  ? users.map((user) => ({
-                      value: user.id,
-                      label: user.preferred_username,
-                    }))
-                  : groups.map((group) => ({ value: group.id, label: group.name }))
-              }
+              onValueChange={(value) => setSubjectID(value)}
+              search={subjectType === 'user' ? searchAdminUserOptions : searchAdminGroupOptions}
               placeholder={
                 subjectType === 'user'
                   ? t.onDemandSelectUserPlaceholder

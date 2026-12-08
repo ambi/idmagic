@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from 'react'
-import { updateAdminApplicationProvisioning } from '../../api'
+import { searchAdminGroupOptions, updateAdminApplicationProvisioning } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { SearchableSelect } from '../../components/ui/combobox'
+import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
@@ -303,6 +303,16 @@ function GroupPushSection({
   groups: AdminGroup[]
 }) {
   const t = useDictionary(provisioningDictionary)
+  // groups は先頭のページだけを持つ。この画面で選んだグループは選んだ名前で表示する。
+  const [chosenNames, setChosenNames] = useState<Map<string, string>>(new Map())
+  const explicitIDs = groupPush.explicit_group_ids ?? []
+  const nameOf = (groupID: string) =>
+    chosenNames.get(groupID) ?? groups.find((group) => group.id === groupID)?.name ?? groupID
+  // 候補はテナント全体から検索し、選んだグループを除く (REQ-FRONTEND-007)。
+  const searchUnselectedGroups = async (query: string, limit: number) =>
+    (await searchAdminGroupOptions(query, limit)).filter(
+      (option) => !explicitIDs.includes(option.value),
+    )
   return (
     <section className="grid gap-3 border-t border-slate-100 pt-5">
       <SectionTitle>{t.groupPushHeading}</SectionTitle>
@@ -351,25 +361,23 @@ function GroupPushSection({
           {groupPush.selection === 'explicit' ? (
             <div className="grid gap-1.5 sm:col-span-2">
               <Label>{t.explicitGroupIdsFieldLabel}</Label>
-              <SearchableSelect
+              <RemoteSearchSelect
                 value=""
-                onValueChange={(groupID) => {
-                  if (!groupID || groupPush.explicit_group_ids?.includes(groupID)) return
-                  setGroupPush({
-                    ...groupPush,
-                    explicit_group_ids: [...(groupPush.explicit_group_ids ?? []), groupID],
-                  })
+                onValueChange={(groupID, option) => {
+                  if (!groupID || explicitIDs.includes(groupID)) return
+                  if (option) {
+                    setChosenNames((current) => new Map(current).set(groupID, option.label))
+                  }
+                  setGroupPush({ ...groupPush, explicit_group_ids: [...explicitIDs, groupID] })
                 }}
-                options={groups
-                  .filter((group) => !groupPush.explicit_group_ids?.includes(group.id))
-                  .map((group) => ({ value: group.id, label: group.name }))}
+                search={searchUnselectedGroups}
                 placeholder={t.explicitGroupPickerPlaceholder}
                 aria-label={t.explicitGroupPickerPlaceholder}
               />
               {(groupPush.explicit_group_ids ?? []).length > 0 ? (
                 <ul className="grid gap-2">
                   {(groupPush.explicit_group_ids ?? []).map((groupID) => {
-                    const name = groups.find((group) => group.id === groupID)?.name ?? groupID
+                    const name = nameOf(groupID)
                     return (
                       <li
                         key={groupID}

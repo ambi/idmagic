@@ -13,17 +13,17 @@ import {
   AuthenticationAPIError,
   deleteAdminGroup,
   getAdminGroup,
-  listAdminUsers,
   removeAdminGroupMember,
+  searchAdminUserOptions,
   tenantURL,
 } from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { SearchableSelect } from '../../components/ui/combobox'
+import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup, AdminGroupMember, AdminUser } from '../../types'
+import type { AdminGroup, AdminGroupMember } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 // allowEditing は内部の GroupMembersSection にそのまま渡す (参照専用文脈でのメンバー追加・除外 UI 抑止)。
@@ -234,7 +234,6 @@ export function GroupMembersSection({
   allowEditing?: boolean
 }) {
   const [members, setMembers] = useState<AdminGroupMember[]>([])
-  const [allUsers, setAllUsers] = useState<AdminUser[]>([])
   const [addSub, setAddSub] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -243,10 +242,9 @@ export function GroupMembersSection({
   useEffect(() => {
     setError('')
     let cancelled = false
-    void Promise.all([getAdminGroup(group.id), listAdminUsers()]).then(([detail, users]) => {
+    void getAdminGroup(group.id).then((detail) => {
       if (cancelled) return
       setMembers(detail.members)
-      setAllUsers(users)
     })
     return () => {
       cancelled = true
@@ -271,7 +269,11 @@ export function GroupMembersSection({
   }
 
   const memberUserIds = new Set(members.map((m) => m.user_id))
-  const addableUsers = allUsers.filter((u) => !memberUserIds.has(u.id))
+  // 候補はテナント全体から検索し、すでにメンバーの User を除く (REQ-FRONTEND-007)。
+  const searchAddableUsers = async (query: string, limit: number) =>
+    (await searchAdminUserOptions(query, limit)).filter(
+      (option) => !memberUserIds.has(option.value),
+    )
 
   return (
     <section className="border-t border-slate-100 p-5">
@@ -359,17 +361,14 @@ export function GroupMembersSection({
 
       {allowEditing ? (
         <div className="mt-3 flex items-center gap-2">
-          <SearchableSelect
+          <RemoteSearchSelect
             value={addSub}
-            onValueChange={setAddSub}
+            onValueChange={(value) => setAddSub(value)}
             disabled={!!group.scim_source || group.membership_type === 'dynamic'}
             className="h-10 flex-1"
             placeholder={t.selectUserPlaceholder}
             aria-label={t.selectUserToAddAria}
-            options={addableUsers.map((user) => ({
-              value: user.id,
-              label: user.preferred_username,
-            }))}
+            search={searchAddableUsers}
           />
           <Button
             className="h-10"

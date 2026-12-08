@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getAdminAgent, listAdminUsers } from '../../../api/admin'
+import { getAdminAgent, getAdminUser } from '../../../api/admin'
 import { AdminAgentEditPage } from '../../../features/admin-agents/AdminAgentEditPage'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
@@ -7,15 +7,17 @@ import { PageMarker } from '../../-page'
 export const Route = createFileRoute('/admin/agents_/$agentId/edit')({
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const [agent, users] = await Promise.all([
-      getAdminAgent(params.agentId),
-      listAdminUsers({ all: true }),
-    ])
+    const agent = await getAdminAgent(params.agentId)
+    // 所有者の名前だけを引く。所有者が削除されていれば、名前を省いて ID のまま表示する。
+    const ownerName = await getAdminUser(agent.owner_user_id).then(
+      (owner) => owner.preferred_username,
+      () => undefined,
+    )
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       agent,
-      users,
+      ownerName,
     }
   },
   component: AdminAgentEditRoute,

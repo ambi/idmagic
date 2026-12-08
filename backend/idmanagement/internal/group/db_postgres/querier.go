@@ -11,7 +11,7 @@ import (
 type Querier interface {
 	AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error)
 	CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int64, error)
-	CountGroupsByTenant(ctx context.Context, tenantID string) (int64, error)
+	CountGroupsByTenant(ctx context.Context, arg CountGroupsByTenantParams) (int64, error)
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) error
 	DeleteTenantGroupAttributeSchema(ctx context.Context, tenantID string) error
 	FindDynamicGroupRule(ctx context.Context, arg FindDynamicGroupRuleParams) (*DynamicGroupRule, error)
@@ -21,7 +21,9 @@ type Querier interface {
 	ListGroupMembersByGroup(ctx context.Context, arg ListGroupMembersByGroupParams) ([]*ListGroupMembersByGroupRow, error)
 	ListGroupsByTenant(ctx context.Context, tenantID string) ([]*Group, error)
 	// First page of ListGroups keyset pagination (wi-159): stable sort by
-	// (name, id) so admins see the pre-existing alphabetical order.
+	// (name, id) so admins see the pre-existing alphabetical order. A non-empty
+	// filter_query keeps groups whose name, email or id contains it
+	// (REQ-IDMANAGEMENT-111); the caller escapes LIKE wildcards.
 	ListGroupsByTenantPage(ctx context.Context, arg ListGroupsByTenantPageParams) ([]*Group, error)
 	// Continuation page: resumes strictly after the (name, id) keyset of the last
 	// row the caller saw.

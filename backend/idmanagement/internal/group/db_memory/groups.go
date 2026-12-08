@@ -61,42 +61,60 @@ func (r *GroupRepository) ListAll(_ context.Context, tenantID string) ([]*groupd
 
 // ListPage implements ports.GroupRepository.ListPage (wi-159): keyset
 // pagination ordered by (Name, ID) ascending, strictly after the given keyset.
-func (r *GroupRepository) ListPage(_ context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
+func (r *GroupRepository) ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
+	return r.ListPageFiltered(ctx, tenantID, "", afterName, afterID, limit)
+}
+
+func (r *GroupRepository) ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
+	return r.ListPageBeforeFiltered(ctx, tenantID, "", beforeName, beforeID, limit)
+}
+
+func (r *GroupRepository) Count(ctx context.Context, tenantID string) (int64, error) {
+	return r.CountFiltered(ctx, tenantID, "")
+}
+
+func (r *GroupRepository) ListPageFiltered(_ context.Context, tenantID, query, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
+	key := func(g *groupdomain.Group) (string, string) { return g.Name, g.ID }
+	return sharedmem.KeysetPage(r.filteredGroups(tenantID, query), key, false, afterName, afterID, limit), nil
+}
+
+func (r *GroupRepository) ListPageBeforeFiltered(_ context.Context, tenantID, query, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
+	key := func(g *groupdomain.Group) (string, string) { return g.Name, g.ID }
+	return sharedmem.KeysetPageBefore(r.filteredGroups(tenantID, query), key, false, beforeName, beforeID, limit), nil
+}
+
+func (r *GroupRepository) CountFiltered(_ context.Context, tenantID, query string) (int64, error) {
+	return int64(len(r.filteredGroups(tenantID, query))), nil
+}
+
+// filteredGroups は、テナントの Group のうち query に一致するものを複製して返す。
+func (r *GroupRepository) filteredGroups(tenantID, query string) []*groupdomain.Group {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	needle := strings.ToLower(query)
 	out := make([]*groupdomain.Group, 0)
 	for _, group := range r.groups {
-		if group.TenantID == tenantID {
+		if group.TenantID == tenantID && groupMatchesQuery(group, needle) {
 			out = append(out, cloneGroup(group))
 		}
 	}
-	key := func(g *groupdomain.Group) (string, string) { return g.Name, g.ID }
-	return sharedmem.KeysetPage(out, key, false, afterName, afterID, limit), nil
+	return out
 }
 
-func (r *GroupRepository) ListPageBefore(_ context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]*groupdomain.Group, 0)
-	for _, group := range r.groups {
-		if group.TenantID == tenantID {
-			out = append(out, cloneGroup(group))
+func groupMatchesQuery(group *groupdomain.Group, needle string) bool {
+	if needle == "" {
+		return true
+	}
+	email := ""
+	if group.Email != nil {
+		email = *group.Email
+	}
+	for _, field := range []string{group.Name, email, group.ID} {
+		if strings.Contains(strings.ToLower(field), needle) {
+			return true
 		}
 	}
-	key := func(g *groupdomain.Group) (string, string) { return g.Name, g.ID }
-	return sharedmem.KeysetPageBefore(out, key, false, beforeName, beforeID, limit), nil
-}
-
-func (r *GroupRepository) Count(_ context.Context, tenantID string) (int64, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	var count int64
-	for _, group := range r.groups {
-		if group.TenantID == tenantID {
-			count++
-		}
-	}
-	return count, nil
+	return false
 }
 
 func (r *GroupRepository) FindByID(_ context.Context, tenantID, id string) (*groupdomain.Group, error) {

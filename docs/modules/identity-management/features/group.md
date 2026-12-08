@@ -39,6 +39,16 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 
 ## 操作
 
+### 一覧
+
+#### REQ-IDMANAGEMENT-111 管理者のグループ一覧は、名前、メールアドレス、ID の部分一致で絞り込む
+
+- 管理者が `query` を指定してグループ一覧を取得したとき、IdManagement は、前後の空白を除いた `query` を自テナントの Group の名前、メールアドレス、ID と大文字と小文字を区別せずに部分一致で照合し、一致した Group だけを名前の昇順（同じ名前は ID の順）に返す。
+- `query` を指定したとき、IdManagement は、`pagination.total_items` に条件に一致する件数を返す。
+- `query` が `%`、`_`、`\` を含むとき、IdManagement は、それらを文字そのものとして照合する。
+- `query` が空または空白だけのとき、IdManagement は、絞り込まずに一覧を返す。
+- 発行時と `query` が異なるカーソルを受け取った場合、IdManagement は、InvalidRequestError で拒否する。
+
 ### 作成
 
 #### REQ-IDMANAGEMENT-024 Group の作成は、連絡先と属性をテナントのスキーマで検証して保存し、`GroupCreated` を発行する

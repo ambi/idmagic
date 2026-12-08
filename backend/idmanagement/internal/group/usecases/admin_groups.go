@@ -139,16 +139,17 @@ type GroupView struct {
 
 // ListGroups returns up to limit+1 groups after the given keyset (wi-159)
 // — callers pass limit+1 to detect whether a next page exists, then
-// trim to limit before responding.
-func ListGroups(ctx context.Context, deps AdminGroupDeps, afterName, afterID string, limit int) ([]GroupView, error) {
+// trim to limit before responding. A non-empty query keeps only the groups
+// whose name, email or id contains it (REQ-IDMANAGEMENT-111).
+func ListGroups(ctx context.Context, deps AdminGroupDeps, query, afterName, afterID string, limit int) ([]GroupView, error) {
 	tenantID := tenantports.TenantID(ctx)
-	groups, err := deps.GroupRepo.ListPage(ctx, tenantID, afterName, afterID, limit)
+	groups, err := deps.GroupRepo.ListPageFiltered(ctx, tenantID, query, afterName, afterID, limit)
 	return groupViews(ctx, deps, tenantID, groups, err)
 }
 
-func ListGroupsBefore(ctx context.Context, deps AdminGroupDeps, beforeName, beforeID string, limit int) ([]GroupView, error) {
+func ListGroupsBefore(ctx context.Context, deps AdminGroupDeps, query, beforeName, beforeID string, limit int) ([]GroupView, error) {
 	tenantID := tenantports.TenantID(ctx)
-	groups, err := deps.GroupRepo.ListPageBefore(ctx, tenantID, beforeName, beforeID, limit)
+	groups, err := deps.GroupRepo.ListPageBeforeFiltered(ctx, tenantID, query, beforeName, beforeID, limit)
 	return groupViews(ctx, deps, tenantID, groups, err)
 }
 

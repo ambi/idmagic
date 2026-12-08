@@ -5,9 +5,12 @@ import {
   listAdminGroups,
   listAdminUsers,
   listApplicationAssignments,
+  searchAdminGroupOptions,
+  searchAdminUserOptions,
   unassignApplication,
 } from '../../api'
 import { Button } from '../../components/ui/button'
+import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
@@ -120,9 +123,14 @@ export function AssignmentManager({
     onError,
     t,
   )
-  const displayName = useDisplayName(users, groups)
+  const listedName = useDisplayName(users, groups)
   const [subjectType, setSubjectType] = useState<'user' | 'group'>('user')
-  const [subjectID, setSubjectID] = useState('')
+  const [subject, setSubject] = useState<SearchSelectOption | null>(null)
+  const subjectID = subject?.value ?? ''
+  // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた対象は選んだ名前で表示する。
+  const [chosenNames, setChosenNames] = useState<Map<string, string>>(new Map())
+  const displayName = (a: ApplicationAssignment) =>
+    chosenNames.get(`${a.subject_type}:${a.subject_id}`) ?? listedName(a)
   const [busy, setBusy] = useState(false)
 
   const assignedKeys = useMemo(
@@ -130,13 +138,13 @@ export function AssignmentManager({
     [assignments],
   )
 
-  const options: SelectOption[] = useMemo(() => {
-    const source =
-      subjectType === 'user'
-        ? users.map((u) => ({ value: u.id, label: u.preferred_username }))
-        : groups.map((g) => ({ value: g.id, label: g.name }))
-    return source.filter((o) => !assignedKeys.has(`${subjectType}:${o.value}`))
-  }, [subjectType, users, groups, assignedKeys])
+  // 候補はテナント全体から検索し、割り当て済みの対象を除く (REQ-FRONTEND-007)。
+  const searchSubjects = async (query: string, limit: number) => {
+    const search = subjectType === 'user' ? searchAdminUserOptions : searchAdminGroupOptions
+    return (await search(query, limit)).filter(
+      (option) => !assignedKeys.has(`${subjectType}:${option.value}`),
+    )
+  }
 
   // Base UI の Select は items の参照変化に敏感なため、インライン配列リテラルを渡さず
   // 安定した参照を保つ (毎レンダー新規配列だと操作中に選択状態が失われることがある)。
@@ -158,7 +166,13 @@ export function AssignmentManager({
         subject_id: subjectID,
       })
       setAssignments((current) => [...current, created])
-      setSubjectID('')
+      if (subject) {
+        const label = subject.label
+        setChosenNames((current) =>
+          new Map(current).set(`${created.subject_type}:${created.subject_id}`, label),
+        )
+      }
+      setSubject(null)
     } catch (cause) {
       onError(messageOf(cause, t.assignmentAddFailedError))
     } finally {
@@ -217,7 +231,7 @@ export function AssignmentManager({
             value={subjectType}
             onValueChange={(v) => {
               setSubjectType(v as 'user' | 'group')
-              setSubjectID('')
+              setSubject(null)
             }}
             options={subjectTypeOptions}
             className="w-32"
@@ -225,13 +239,17 @@ export function AssignmentManager({
         </div>
         <div className="grid flex-1 gap-1.5">
           <Label>{subjectType === 'user' ? t.selectUserFieldLabel : t.selectGroupFieldLabel}</Label>
-          <Select
+          {/* 種類を切り替えたら部品を作り直し、前の種類の語と候補を残さない。 */}
+          <RemoteSearchSelect
+            key={subjectType}
             value={subjectID}
-            onValueChange={setSubjectID}
-            options={options}
-            placeholder={options.length === 0 ? t.noTargetsNotice : t.selectPlaceholder}
+            selectedOption={subject ?? undefined}
+            onValueChange={(_, option) => setSubject(option)}
+            search={searchSubjects}
+            placeholder={t.selectPlaceholder}
+            emptyMessage={t.noTargetsNotice}
+            aria-label={subjectType === 'user' ? t.selectUserFieldLabel : t.selectGroupFieldLabel}
             className="w-full"
-            disabled={options.length === 0}
           />
         </div>
         <Button type="submit" disabled={busy || !subjectID}>

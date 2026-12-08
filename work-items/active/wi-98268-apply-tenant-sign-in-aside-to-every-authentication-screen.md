@@ -25,7 +25,7 @@ affected_spec:
 
 優先度は frontend-ui の基準の p2 とした。
 テナントがブランドを揃えたつもりでも、認証の途中の画面で製品の文言が残る（利用者への影響、確かめた事実）。
-認証を妨げる欠陥ではないので、同じグループの p1 の [wi-67671](wi-67671-search-users-and-groups-beyond-the-first-page-in-pickers.md) の後にする。
+認証を妨げる欠陥ではないので、同じグループの p1 の [wi-67671](../done/wi-67671-search-users-and-groups-beyond-the-first-page-in-pickers.md) の後にする。
 
 ## 対象範囲
 

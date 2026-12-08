@@ -19,6 +19,11 @@ type GroupRepository interface {
 	ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error)
 	Count(ctx context.Context, tenantID string) (int64, error)
+	// ListPageFiltered、ListPageBeforeFiltered、CountFiltered は、query を名前、メールアドレス、ID と
+	// 大文字と小文字を区別せず部分一致で照合した Group だけを扱う。空の query は絞り込まない (REQ-IDMANAGEMENT-111)。
+	ListPageFiltered(ctx context.Context, tenantID, query, afterName, afterID string, limit int) ([]*groupdomain.Group, error)
+	ListPageBeforeFiltered(ctx context.Context, tenantID, query, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error)
+	CountFiltered(ctx context.Context, tenantID, query string) (int64, error)
 	FindByID(ctx context.Context, tenantID, id string) (*groupdomain.Group, error)
 	Save(ctx context.Context, group *groupdomain.Group) error
 	// Update は最新の集約を排他して変更する。nil の結果は集約の削除を表す。

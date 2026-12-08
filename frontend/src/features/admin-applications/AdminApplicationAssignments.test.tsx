@@ -73,6 +73,12 @@ async function chooseOption(triggerName: string | RegExp, optionName: string) {
   fireEvent.click(option)
 }
 
+// chooseSearchOption はサーバー検索の選択部品を入力欄の mousedown で開き、指定ラベルの候補を選ぶ。
+async function chooseSearchOption(inputName: string, optionName: string) {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: inputName }))
+  fireEvent.click(await screen.findByRole('option', { name: optionName }))
+}
+
 describe('AssignmentList', () => {
   afterEach(() => restoreGlobals())
 
@@ -129,10 +135,12 @@ describe('AssignmentManager', () => {
     await renderWithRouter(<AssignmentManager appID="app-1" csrfToken="csrf" onError={() => {}} />)
 
     await screen.findByText(t.noAssignmentsShortNotice)
-    await chooseOption(t.selectPlaceholder, 'taro')
+    await chooseSearchOption(t.selectUserFieldLabel, 'taro')
     fireEvent.click(screen.getByRole('button', { name: t.assign }))
 
-    expect(await screen.findByText('taro')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getAllByText('taro').some((node) => node.closest('li'))).toBe(true),
+    )
   })
 
   it('unassigns a subject and removes it from the list', async () => {
@@ -167,7 +175,7 @@ describe('AssignmentManager', () => {
     await renderWithRouter(<AssignmentManager appID="app-1" csrfToken="csrf" onError={onError} />)
 
     await screen.findByText(t.noAssignmentsShortNotice)
-    await chooseOption(t.selectPlaceholder, 'taro')
+    await chooseSearchOption(t.selectUserFieldLabel, 'taro')
     fireEvent.click(screen.getByRole('button', { name: t.assign }))
 
     await waitFor(() => expect(onError).toHaveBeenCalledWith('This user is already assigned.'))
@@ -184,7 +192,7 @@ describe('AssignmentManager', () => {
 
     await screen.findByText(t.noAssignmentsShortNotice)
     await chooseOption(t.userTypeLabel, t.groupTypeLabel)
-    fireEvent.click(await screen.findByRole('combobox', { name: t.selectPlaceholder }))
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: t.selectGroupFieldLabel }))
     expect(await screen.findByRole('option', { name: 'Engineering' })).toBeInTheDocument()
   })
 })

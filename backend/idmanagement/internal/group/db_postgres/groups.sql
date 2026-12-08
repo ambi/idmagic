@@ -4,15 +4,19 @@ WHERE tenant_id=$1 ORDER BY name;
 
 -- name: ListGroupsByTenantPage :many
 -- First page of ListGroups keyset pagination (wi-159): stable sort by
--- (name, id) so admins see the pre-existing alphabetical order.
+-- (name, id) so admins see the pre-existing alphabetical order. A non-empty
+-- filter_query keeps groups whose name, email or id contains it
+-- (REQ-IDMANAGEMENT-111); the caller escapes LIKE wildcards.
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
-WHERE tenant_id=$1
+WHERE tenant_id=sqlc.arg(tenant_id)
+  AND (sqlc.arg(filter_query)::text = '' OR name ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR id::text ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\')
 ORDER BY name, id
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListGroupsByTenantPageBefore :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
-WHERE tenant_id=$1
+WHERE tenant_id=sqlc.arg(tenant_id)
+  AND (sqlc.arg(filter_query)::text = '' OR name ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR id::text ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\')
   AND (name, id) < (sqlc.arg(before_name)::text, sqlc.arg(before_id)::uuid)
 ORDER BY name DESC, id DESC
 LIMIT sqlc.arg(page_limit);
@@ -21,19 +25,23 @@ LIMIT sqlc.arg(page_limit);
 -- Continuation page: resumes strictly after the (name, id) keyset of the last
 -- row the caller saw.
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
-WHERE tenant_id=$1
+WHERE tenant_id=sqlc.arg(tenant_id)
+  AND (sqlc.arg(filter_query)::text = '' OR name ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR id::text ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\')
   AND (name, id) > (sqlc.arg(after_name)::text, sqlc.arg(after_id)::uuid)
 ORDER BY name, id
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListGroupsByTenantPageEnd :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
-WHERE tenant_id=$1
+WHERE tenant_id=sqlc.arg(tenant_id)
+  AND (sqlc.arg(filter_query)::text = '' OR name ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR id::text ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\')
 ORDER BY name DESC, id DESC
 LIMIT sqlc.arg(page_limit);
 
 -- name: CountGroupsByTenant :one
-SELECT count(*) FROM groups WHERE tenant_id=$1;
+SELECT count(*) FROM groups
+WHERE tenant_id=sqlc.arg(tenant_id)
+  AND (sqlc.arg(filter_query)::text = '' OR name ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\' OR id::text ILIKE '%' || sqlc.arg(filter_query)::text || '%' ESCAPE '\');
 
 -- name: FindGroupByID :one
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups

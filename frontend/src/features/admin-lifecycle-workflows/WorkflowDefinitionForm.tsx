@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { LifecycleWorkflowInput } from '../../api/admin'
+import { searchAdminGroupOptions, type LifecycleWorkflowInput } from '../../api/admin'
 import { CharacterCount } from '../../components/CharacterCount'
 import { FieldError } from '../../components/FieldError'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select, type SelectOption } from '../../components/ui/select'
@@ -258,6 +259,8 @@ export function WorkflowDefinitionForm({
     value,
     label: t[`visibility_${value}` as const],
   }))
+  // groups は先頭のページだけを持つ。既存の値の名前と、選べるグループがないことの案内に使い、
+  // 選択の候補はテナント全体から検索する (REQ-FRONTEND-007)。
   const groupOptions = useMemo(
     () =>
       groups
@@ -265,6 +268,11 @@ export function WorkflowDefinitionForm({
         .map((group) => ({ value: group.id, label: group.name })),
     [groups],
   )
+  const [chosenGroupNames, setChosenGroupNames] = useState<Map<string, string>>(new Map())
+  const groupName = (id: string) =>
+    chosenGroupNames.get(id) ?? groupOptions.find((option) => option.value === id)?.label ?? id
+  const searchManualGroups = (query: string, limit: number) =>
+    searchAdminGroupOptions(query, limit, { manualOnly: true })
   const applicationOptions = useMemo(
     () =>
       applications.map((application) => ({
@@ -465,12 +473,23 @@ export function WorkflowDefinitionForm({
             {action.kind === 'add_group_member' || action.kind === 'remove_group_member' ? (
               <div className="max-w-xl space-y-2">
                 <Label>{t.groupLabel}</Label>
-                <Select
+                <RemoteSearchSelect
                   aria-label={aria(t.ariaActionGroup, index)}
                   value={action.group_id ?? ''}
-                  options={groupOptions}
+                  selectedOption={
+                    action.group_id
+                      ? { value: action.group_id, label: groupName(action.group_id) }
+                      : undefined
+                  }
+                  search={searchManualGroups}
                   placeholder={groupOptions.length ? t.groupPlaceholder : t.groupEmptyPlaceholder}
-                  onValueChange={(value) => updateAction(index, { group_id: value })}
+                  emptyMessage={t.groupEmptyPlaceholder}
+                  onValueChange={(value, option) => {
+                    if (option) {
+                      setChosenGroupNames((current) => new Map(current).set(value, option.label))
+                    }
+                    updateAction(index, { group_id: value })
+                  }}
                   className="w-full"
                 />
                 {!groupOptions.length ? (

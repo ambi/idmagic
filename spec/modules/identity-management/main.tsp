@@ -1873,12 +1873,13 @@ model ListGroupsError400 {
   @body body: ListGroupsError400Body;
 }
 
-@doc("管理者が、自身のテナントのグループを、名前の昇順（同じなら id の順）に、双方向のキーセットページングで一覧する。各グループは `member_count` を含む。カーソルはレスポンスの Link レスポンスヘッダー（`rel=\"prev\"` と `rel=\"next\"`）から得る。")
+@doc("管理者が、自身のテナントのグループを、名前の昇順（同じなら id の順）に、双方向のキーセットページングで一覧する。各グループは `member_count` を含む。`query` は名前、メールアドレス、id を大文字と小文字を区別せず部分一致で検索する（REQ-IDMANAGEMENT-111）。カーソルはレスポンスの Link レスポンスヘッダー（`rel=\"prev\"` と `rel=\"next\"`）から得る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["groups:read"])
 @TypeSpec.OpenAPI.operationId("ListGroups")
 @route("/api/admin/v1/groups")
 @get
 op ListGroups(
+  @query query?: string,
   @query cursor?: string,
   @query limit?: int64
 ): ListGroupsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListGroupsError403 | ListGroupsError400;

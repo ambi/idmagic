@@ -192,6 +192,34 @@ export async function listAdminUsers({ all = false } = {}): Promise<AdminUser[]>
   return users
 }
 
+// searchAdminUserOptions は、選択部品の候補を語でテナント全体から検索する (REQ-FRONTEND-007)。
+export async function searchAdminUserOptions(
+  query: string,
+  limit: number,
+  { activeOnly = false }: { activeOnly?: boolean } = {},
+): Promise<{ value: string; label: string }[]> {
+  const status = activeOnly ? 'active' : undefined
+  const body = await request<AdminUserListResponse>(
+    `/api/admin/v1/users${pageQueryString({ query, limit, status })}`,
+  )
+  return body.users.map((user) => ({ value: user.id, label: user.preferred_username }))
+}
+
+// searchAdminGroupOptions は、選択部品の候補を語でテナント全体から検索する (REQ-FRONTEND-007)。
+// manualOnly は、メンバーを直接変える操作のために動的グループを候補から除く。
+export async function searchAdminGroupOptions(
+  query: string,
+  limit: number,
+  { manualOnly = false }: { manualOnly?: boolean } = {},
+): Promise<{ value: string; label: string }[]> {
+  const body = await request<{ groups: AdminGroup[] }>(
+    `/api/admin/v1/groups${pageQueryString({ query, limit })}`,
+  )
+  return body.groups
+    .filter((group) => !manualOnly || group.membership_type !== 'dynamic')
+    .map((group) => ({ value: group.id, label: group.name }))
+}
+
 // ロールの付与人数は、選択肢向けの先頭 200 件ではなく全ページから数える。
 export async function listAdminRoleUsers(): Promise<AdminUser[]> {
   return listAdminUsers({ all: true })

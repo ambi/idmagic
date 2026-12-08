@@ -67,6 +67,71 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("FindByID after delete = (%+v, %v)", got, err)
 	}
 	t.Run("previous page stays in the tenant", func(t *testing.T) { groupListContract(t, f) })
+	t.Run("query filters by name, email and id", func(t *testing.T) { groupQueryContract(t, f) })
+}
+
+//spec:covers REQ-IDMANAGEMENT-111: 絞り込みの一覧、前のページ、件数が、名前、メールアドレス、ID を大文字と小文字を区別せずに部分一致で照合し、LIKE の記号を文字として扱い、別テナントの Group を含めないこと。
+func groupQueryContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	save := func(name, email string) groupdomain.Group {
+		t.Helper()
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := *f.Group
+		row.ID, row.Name, row.Email = id, name, nil
+		if email != "" {
+			row.Email = &email
+		}
+		if err := f.Repository.Save(ctx, &row); err != nil {
+			t.Fatalf("Save %s: %v", name, err)
+		}
+		return row
+	}
+	sales := save("Query Sales", "")
+	save("Query Ops", "oncall@example.test")
+	club := save("Query 100% Club", "")
+	names := func(groups []*groupdomain.Group) []string {
+		out := make([]string, 0, len(groups))
+		for _, group := range groups {
+			out = append(out, group.Name)
+		}
+		return out
+	}
+	cases := []struct {
+		query string
+		want  []string
+	}{
+		{query: "SALES", want: []string{"Query Sales"}},
+		{query: "ONCALL@EXAMPLE", want: []string{"Query Ops"}},
+		{query: sales.ID[:13], want: []string{"Query Sales"}},
+		{query: "%", want: []string{"Query 100% Club"}},
+		{query: "_", want: []string{}},
+		{query: "query", want: []string{"Query 100% Club", "Query Ops", "Query Sales"}},
+	}
+	for _, tc := range cases {
+		page, err := f.Repository.ListPageFiltered(ctx, f.TenantID, tc.query, "", "", 10)
+		if err != nil || !slices.Equal(names(page), tc.want) {
+			t.Fatalf("ListPageFiltered(%q) = (%v, %v), want %v", tc.query, names(page), err, tc.want)
+		}
+		if count, err := f.Repository.CountFiltered(ctx, f.TenantID, tc.query); err != nil || count != int64(len(tc.want)) {
+			t.Fatalf("CountFiltered(%q) = (%d, %v), want %d", tc.query, count, err, len(tc.want))
+		}
+	}
+	after, err := f.Repository.ListPageFiltered(ctx, f.TenantID, "query", club.Name, club.ID, 1)
+	if err != nil || !slices.Equal(names(after), []string{"Query Ops"}) {
+		t.Fatalf("ListPageFiltered after = (%v, %v), want Query Ops", names(after), err)
+	}
+	before, err := f.Repository.ListPageBeforeFiltered(ctx, f.TenantID, "query", sales.Name, sales.ID, 1)
+	if err != nil || !slices.Equal(names(before), []string{"Query Ops"}) {
+		t.Fatalf("ListPageBeforeFiltered = (%v, %v), want Query Ops", names(before), err)
+	}
+	const otherTenant = "00000000-0000-4000-8000-ffffffffffff"
+	if count, err := f.Repository.CountFiltered(ctx, otherTenant, "query"); err != nil || count != 0 {
+		t.Fatalf("other tenant CountFiltered = (%d, %v), want 0", count, err)
+	}
 }
 
 //spec:covers REQ-SYSTEM-025, REQ-SYSTEM-026: グループ一覧の前ページはカーソルを除き、同じテナントの直前の行を返す。

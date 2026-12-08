@@ -1,10 +1,10 @@
 import { IconPlus, IconTrash } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   AuthenticationAPIError,
-  listAdminUsers,
   previewDynamicGroupRule,
   setDynamicGroupRuleEnabled,
+  searchAdminUserOptions,
   updateDynamicGroupRule,
 } from '../../api'
 import { CharacterCount } from '../../components/CharacterCount'
@@ -14,19 +14,17 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
+import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { Select } from '../../components/ui/select'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type {
-  AdminUser,
-  DynamicGroupPreview,
-  DynamicGroupRule,
-  UserAttributeDef,
-} from '../../types'
+import type { DynamicGroupPreview, DynamicGroupRule, UserAttributeDef } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 const dynamicRuleSchema = formSchema({ expression: requiredText(LENGTH.expression) })
+// PREVIEW_USER_LIMIT は、規則のプレビューに一度に渡せる User の上限である。
+const PREVIEW_USER_LIMIT = 100
 import {
   type BuilderCondition,
   builderAttributeOptions,
@@ -85,21 +83,11 @@ export function DynamicRuleEditor({
   )
   const [conditions, setConditions] = useState<BuilderCondition[]>([emptyCondition()])
   const [advancedExpression, setAdvancedExpression] = useState(initialRule?.expression ?? '')
-  const [allUsers, setAllUsers] = useState<AdminUser[]>([])
-  const [previewUserIDs, setPreviewUserIDs] = useState<string[]>([])
+  const [previewUsers, setPreviewUsers] = useState<SearchSelectOption[]>([])
+  const previewUserIDs = previewUsers.map((user) => user.value)
   const [preview, setPreview] = useState<DynamicGroupPreview[]>([])
   const [ruleBusy, setRuleBusy] = useState(false)
   const [ruleError, setRuleError] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-    void listAdminUsers().then((users) => {
-      if (!cancelled) setAllUsers(users)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const expression =
     mode === 'builder' ? buildDynamicRuleExpression(conditions) : advancedExpression
@@ -325,13 +313,46 @@ export function DynamicRuleEditor({
         </div>
 
         <Label htmlFor="group-editor-dynamic-preview">{t.previewUsers}</Label>
-        <Select
+        {/* プレビューの対象はテナント全体から一人ずつ検索して足す (REQ-FRONTEND-007)。 */}
+        <RemoteSearchSelect
           id="group-editor-dynamic-preview"
-          multiple
-          value={previewUserIDs}
-          onValueChange={setPreviewUserIDs}
-          options={allUsers.map((user) => ({ value: user.id, label: user.preferred_username }))}
+          value=""
+          placeholder={t.selectUserPlaceholder}
+          search={async (query, limit) =>
+            (await searchAdminUserOptions(query, limit)).filter(
+              (option) => !previewUserIDs.includes(option.value),
+            )
+          }
+          onValueChange={(_, option) => {
+            if (option && previewUsers.length < PREVIEW_USER_LIMIT) {
+              setPreviewUsers((current) => [...current, option])
+            }
+          }}
         />
+        {previewUsers.length > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {previewUsers.map((user) => (
+              <li
+                key={user.value}
+                className="flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-sm"
+              >
+                {user.label}
+                <Button
+                  variant="ghost"
+                  className="h-6 px-1"
+                  aria-label={`${t.removeMember}: ${user.label}`}
+                  onClick={() =>
+                    setPreviewUsers((current) =>
+                      current.filter((item) => item.value !== user.value),
+                    )
+                  }
+                >
+                  <IconTrash size={12} aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {preview.length > 0 ? (
           <ul className="grid gap-1 text-sm">
             {preview.map((item) => (

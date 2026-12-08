@@ -57,11 +57,18 @@ func (q *Queries) CountGroupMembers(ctx context.Context, arg CountGroupMembersPa
 }
 
 const countGroupsByTenant = `-- name: CountGroupsByTenant :one
-SELECT count(*) FROM groups WHERE tenant_id=$1
+SELECT count(*) FROM groups
+WHERE tenant_id=$1
+  AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
 `
 
-func (q *Queries) CountGroupsByTenant(ctx context.Context, tenantID string) (int64, error) {
-	row := q.db.QueryRow(ctx, countGroupsByTenant, tenantID)
+type CountGroupsByTenantParams struct {
+	TenantID    string
+	FilterQuery string
+}
+
+func (q *Queries) CountGroupsByTenant(ctx context.Context, arg CountGroupsByTenantParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countGroupsByTenant, arg.TenantID, arg.FilterQuery)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -248,19 +255,23 @@ func (q *Queries) ListGroupsByTenant(ctx context.Context, tenantID string) ([]*G
 const listGroupsByTenantPage = `-- name: ListGroupsByTenantPage :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
 WHERE tenant_id=$1
+  AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
 ORDER BY name, id
-LIMIT $2
+LIMIT $3
 `
 
 type ListGroupsByTenantPageParams struct {
-	TenantID  string
-	PageLimit int32
+	TenantID    string
+	FilterQuery string
+	PageLimit   int32
 }
 
 // First page of ListGroups keyset pagination (wi-159): stable sort by
-// (name, id) so admins see the pre-existing alphabetical order.
+// (name, id) so admins see the pre-existing alphabetical order. A non-empty
+// filter_query keeps groups whose name, email or id contains it
+// (REQ-IDMANAGEMENT-111); the caller escapes LIKE wildcards.
 func (q *Queries) ListGroupsByTenantPage(ctx context.Context, arg ListGroupsByTenantPageParams) ([]*Group, error) {
-	rows, err := q.db.Query(ctx, listGroupsByTenantPage, arg.TenantID, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listGroupsByTenantPage, arg.TenantID, arg.FilterQuery, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -296,16 +307,18 @@ func (q *Queries) ListGroupsByTenantPage(ctx context.Context, arg ListGroupsByTe
 const listGroupsByTenantPageAfter = `-- name: ListGroupsByTenantPageAfter :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
 WHERE tenant_id=$1
-  AND (name, id) > ($2::text, $3::uuid)
+  AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
+  AND (name, id) > ($3::text, $4::uuid)
 ORDER BY name, id
-LIMIT $4
+LIMIT $5
 `
 
 type ListGroupsByTenantPageAfterParams struct {
-	TenantID  string
-	AfterName string
-	AfterID   string
-	PageLimit int32
+	TenantID    string
+	FilterQuery string
+	AfterName   string
+	AfterID     string
+	PageLimit   int32
 }
 
 // Continuation page: resumes strictly after the (name, id) keyset of the last
@@ -313,6 +326,7 @@ type ListGroupsByTenantPageAfterParams struct {
 func (q *Queries) ListGroupsByTenantPageAfter(ctx context.Context, arg ListGroupsByTenantPageAfterParams) ([]*Group, error) {
 	rows, err := q.db.Query(ctx, listGroupsByTenantPageAfter,
 		arg.TenantID,
+		arg.FilterQuery,
 		arg.AfterName,
 		arg.AfterID,
 		arg.PageLimit,
@@ -352,21 +366,24 @@ func (q *Queries) ListGroupsByTenantPageAfter(ctx context.Context, arg ListGroup
 const listGroupsByTenantPageBefore = `-- name: ListGroupsByTenantPageBefore :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
 WHERE tenant_id=$1
-  AND (name, id) < ($2::text, $3::uuid)
+  AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
+  AND (name, id) < ($3::text, $4::uuid)
 ORDER BY name DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListGroupsByTenantPageBeforeParams struct {
-	TenantID   string
-	BeforeName string
-	BeforeID   string
-	PageLimit  int32
+	TenantID    string
+	FilterQuery string
+	BeforeName  string
+	BeforeID    string
+	PageLimit   int32
 }
 
 func (q *Queries) ListGroupsByTenantPageBefore(ctx context.Context, arg ListGroupsByTenantPageBeforeParams) ([]*Group, error) {
 	rows, err := q.db.Query(ctx, listGroupsByTenantPageBefore,
 		arg.TenantID,
+		arg.FilterQuery,
 		arg.BeforeName,
 		arg.BeforeID,
 		arg.PageLimit,
@@ -406,17 +423,19 @@ func (q *Queries) ListGroupsByTenantPageBefore(ctx context.Context, arg ListGrou
 const listGroupsByTenantPageEnd = `-- name: ListGroupsByTenantPageEnd :many
 SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
 WHERE tenant_id=$1
+  AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
 ORDER BY name DESC, id DESC
-LIMIT $2
+LIMIT $3
 `
 
 type ListGroupsByTenantPageEndParams struct {
-	TenantID  string
-	PageLimit int32
+	TenantID    string
+	FilterQuery string
+	PageLimit   int32
 }
 
 func (q *Queries) ListGroupsByTenantPageEnd(ctx context.Context, arg ListGroupsByTenantPageEndParams) ([]*Group, error) {
-	rows, err := q.db.Query(ctx, listGroupsByTenantPageEnd, arg.TenantID, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listGroupsByTenantPageEnd, arg.TenantID, arg.FilterQuery, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

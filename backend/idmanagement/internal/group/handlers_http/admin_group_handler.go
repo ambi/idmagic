@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -111,7 +112,9 @@ func HandleListGroups(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	tenantID := support.RequestTenantID(c)
-	page, err := support.ParsePageRequest(c, d.PaginationCodec, tenantID, listGroupsQuery, listGroupsDefaultLimit, listGroupsMaxLimit)
+	query := strings.TrimSpace(c.QueryParam("query"))
+	queryHash := listGroupsQuery + ";query=" + strings.ToLower(query)
+	page, err := support.ParsePageRequest(c, d.PaginationCodec, tenantID, queryHash, listGroupsDefaultLimit, listGroupsMaxLimit)
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 	}
@@ -122,12 +125,12 @@ func HandleListGroups(d Deps, c *echo.Context) error {
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if page.Direction == support.PageBackward {
-			views, pageErr = groupusecases.ListGroupsBefore(ctx, adminGroupDeps(d), page.AfterPrimary, page.AfterID, page.Limit+1)
+			views, pageErr = groupusecases.ListGroupsBefore(ctx, adminGroupDeps(d), query, page.AfterPrimary, page.AfterID, page.Limit+1)
 		} else {
-			views, pageErr = groupusecases.ListGroups(ctx, adminGroupDeps(d), page.AfterPrimary, page.AfterID, page.Limit+1)
+			views, pageErr = groupusecases.ListGroups(ctx, adminGroupDeps(d), query, page.AfterPrimary, page.AfterID, page.Limit+1)
 		}
 	})
-	wg.Go(func() { totalItems, countErr = d.GroupRepo.Count(ctx, tenantID) })
+	wg.Go(func() { totalItems, countErr = d.GroupRepo.CountFiltered(ctx, tenantID, query) })
 	wg.Wait()
 	if pageErr != nil {
 		return pageErr
@@ -152,7 +155,7 @@ func HandleListGroups(d Deps, c *echo.Context) error {
 		firstPrimary, firstID = first.Group.Name, first.Group.ID
 		lastPrimary, lastID = last.Group.Name, last.Group.ID
 	}
-	if err := support.SetPaginationLinks(c, d.PaginationCodec, d.Issuer, tenantID, listGroupsQuery, page,
+	if err := support.SetPaginationLinks(c, d.PaginationCodec, d.Issuer, tenantID, queryHash, page,
 		firstPrimary, firstID, lastPrimary, lastID, hasPrevious, hasNext, metadata.TotalPages); err != nil {
 		return err
 	}
