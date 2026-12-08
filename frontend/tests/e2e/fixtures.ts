@@ -467,7 +467,9 @@ export async function startE2EEnvironment(): Promise<void> {
 
   // `bun run dev` 越しではなく Vite を直に起動する。package script を挟むと停止時に殺すのが
   // 中間プロセスだけになり、Vite が孫として残る。次の実行は残ったサーバーに当たる。
-  viteServer = spawn(['bun', './node_modules/vite/bin/vite.js'], {
+  // E2E は別のポートを使い、開発サーバーと共存する。Vite は同じプロジェクトの別の開発サーバーを
+  // 見つけると起動を拒むので、その検査を外す。
+  viteServer = spawn(['bun', './node_modules/vite/bin/vite.js', '--bypass-lock'], {
     cwd: uiDir,
     env: {
       ...process.env,
