@@ -49,6 +49,8 @@ import {
   PendingDeletionNotice,
   UserGroupsSection,
   UserRequiredActionsSection,
+  UserRolesSection,
+  useUserGroups,
 } from './AdminUsersShared'
 
 type StatusFilter = 'all' | 'active' | 'disabled' | 'pending_deletion'
@@ -444,6 +446,7 @@ function UserDetails({
   onPurge: () => void
 }) {
   const pending = userLifecycleStatus(user) === 'pending_deletion'
+  const userGroups = useUserGroups(user.id)
   const t = useDictionary(adminUsersDictionary)
   const { locale } = useLocale()
   return (
@@ -543,7 +546,14 @@ function UserDetails({
 
         <UserRequiredActionsSection user={user} busy={busy} />
 
-        <UserGroupsSection user={user} csrfToken={csrfToken} allowEditing={false} />
+        <UserRolesSection user={user} groups={userGroups} />
+
+        <UserGroupsSection
+          user={user}
+          csrfToken={csrfToken}
+          groups={userGroups}
+          allowEditing={false}
+        />
       </div>
     </div>
   )

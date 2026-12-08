@@ -86,7 +86,7 @@ model AdminUserPages {
     @transition(#{event: "ダウンロード", condition: "完了し保持期限内", result: "CSV を取得する", toState: "external"}, Destinations.download) @uses(IdMagic.IdManagement.Operations.DownloadUserExportFile) download: unknown;
     @transition(#{event: "一覧へ戻る"}, AdminUserPages.users) back: unknown;
   }, ListStates>;
-  @page(#{...userAdminContext, id: "admin-users", name: "ユーザー一覧", purpose: "ユーザーを検索し、対象の確認と管理の入口を示す", content: #["検索語と状態による絞り込み。条件は URL に保持する", "ユーザー名、表示名、メールアドレス、状態と実効ロール", "総件数、ページ送りと再取得", "選択したユーザーの概要、必須アクションと所属グループ", "無効化、削除の予約、完全削除と復元の確認", "作成と CSV の入口"]})
+  @page(#{...userAdminContext, id: "admin-users", name: "ユーザー一覧", purpose: "ユーザーを検索し、対象の確認と管理の入口を示す", content: #["検索語と状態による絞り込み。条件は URL に保持する", "ユーザー名、表示名、メールアドレス、状態と実効ロール", "総件数、ページ送りと再取得", "選択したユーザーの概要、必須アクション、ロールと出どころ、所属グループ", "無効化、削除の予約、完全削除と復元の確認", "作成と CSV の入口"]})
   @category(Category.users)
   users: PageData<{
     @transition(#{event: "検索または絞り込み", result: "条件に合う一覧を表示する", data: "query、status、cursor", mode: "data"}, AdminUserPages.users) @uses(IdMagic.IdManagement.Operations.ListAdminUsers) search: unknown;
@@ -101,7 +101,7 @@ model AdminUserPages {
     @transition(#{event: "CSV エクスポート"}, AdminUserPages.exportCsv) exportCsv: unknown;
   }, ListStates>;
 
-  @page(#{...userAdminContext, id: "admin-user-detail", name: "ユーザー詳細", purpose: "現在のプロフィール、権限、所属と認証の状態を確認する", content: #["プロフィール", "実効ロールと付与元、所属グループ", "認証情報とセッションの一覧", "必須アクション", "無効化、削除の予約、完全削除と復元の確認。削除はユーザー名の入力で確認する", "MFA 登録の一時免除の発行と取消", "解除する認証情報を選ぶリセットのダイアログ"]})
+  @page(#{...userAdminContext, id: "admin-user-detail", name: "ユーザー詳細", purpose: "現在のプロフィール、権限、所属と認証の状態を確認する", content: #["プロフィール", "ロールと出どころ（直接の割り当て、付与するグループ）", "所属グループと所属の種類", "認証情報とセッションの一覧", "必須アクション", "無効化、削除の予約、完全削除と復元の確認。削除はユーザー名の入力で確認する", "MFA 登録の一時免除の発行と取消", "解除する認証情報を選ぶリセットのダイアログ"]})
   @category(Category.users)
   detail: PageData<{
     @transition(#{event: "編集", data: "ユーザー ID"}, AdminUserPages.edit) edit: unknown;
@@ -123,7 +123,7 @@ model AdminUserPages {
     @transition(#{event: "作成", condition: "作成を拒否または通信失敗", result: "入力を保持して問題を表示する", toState: "error", mode: "data"}, AdminUserPages.create) failure: unknown;
   }>;
 
-  @page(#{...userAdminContext, id: "admin-user-edit", name: "ユーザーを編集", purpose: "プロフィール、ロールとカスタム属性を一回の保存で変更する", content: #["プロフィールの編集", "既存のロール名の選択、新しいロールの追加、変更内容の確認", "属性定義に応じたカスタム属性", "所属グループの追加と除外", "必須アクションの設定と解除", "セッションの個別失効とすべての失効"]})
+  @page(#{...userAdminContext, id: "admin-user-edit", name: "ユーザーを編集", purpose: "プロフィール、ロールとカスタム属性を一回の保存で変更する", content: #["プロフィールの編集", "既存のロール名の選択、新しいロールの追加、変更内容の確認", "グループから得たロールと付与するグループへのリンク", "属性定義に応じたカスタム属性", "所属グループの追加と除外。保存を待たず即時に反映する", "必須アクションの設定と解除", "セッションの個別失効とすべての失効"]})
   @category(Category.users)
   edit: PageData<{
     @transition(#{...update, event: "グループへ追加または除外", result: "所属グループを再取得する"}, AdminUserPages.edit) @uses(IdMagic.IdManagement.Operations.AddGroupMember, IdMagic.IdManagement.Operations.RemoveGroupMember) groups: unknown;

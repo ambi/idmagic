@@ -50,7 +50,7 @@ test('administrator approves automatic business roles', async () => {
   }
 }, 60_000)
 
-//spec:covers REQ-IDMANAGEMENT-108: グループに加えた利用者の実効ロールを一覧で読み、詳細で付与元をたどる。
+//spec:covers REQ-IDMANAGEMENT-108: グループに加えた利用者の実効ロールを一覧で読み、詳細のロールの節で付与元をたどる。
 test('group members have a single focus outline and inherited roles', async () => {
   const view = await openWebView({ width: 1440, height: 1800 })
   const unique = Date.now()
@@ -108,7 +108,9 @@ test('group members have a single focus outline and inherited roles', async () =
     await waitForText(view, groupName)
     expect(
       await view.evaluate(`(() => {
-      const source = [...document.querySelectorAll('li a')].find((link) =>
+      const roles = [...document.querySelectorAll('section[aria-labelledby]')].find((section) =>
+        document.getElementById(section.getAttribute('aria-labelledby'))?.textContent === 'Roles')
+      const source = [...(roles?.querySelectorAll('li a') ?? [])].find((link) =>
         link.textContent.trim() === ${JSON.stringify(groupName)} &&
         link.closest('li').textContent.includes(${JSON.stringify(role)}))
       return source ? new URL(source.href).searchParams.get('group') : null

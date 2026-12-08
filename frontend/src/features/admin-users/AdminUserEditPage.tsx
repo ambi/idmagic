@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconArrowLeft, IconShield, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowLeft, IconShield } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import {
   AuthenticationAPIError,
@@ -41,7 +41,9 @@ import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import {
   UserGroupsSection,
   UserRequiredActionsSection,
+  UserRolesSection,
   UserSessionsSection,
+  useUserGroups,
 } from './AdminUsersShared'
 
 function RoleDiff({
@@ -101,6 +103,7 @@ export function AdminUserEditPage({
   const [notice, setNotice] = useState('')
   const [liveUser, setLiveUser] = useState(user)
   const [actionBusy, setActionBusy] = useState(false)
+  const userGroups = useUserGroups(user.id)
   const t = useDictionary(adminUsersDictionary)
 
   async function handleRequiredAction(action: string, present: boolean) {
@@ -397,75 +400,68 @@ export function AdminUserEditPage({
                     </label>
                   </section>
 
-                  <section className="grid gap-2 border-t border-slate-200 pt-5">
-                    <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
-                      {t.rolesHeading}
-                    </h3>
-                    {roles.length > 0 ? (
-                      <ul className="flex flex-wrap gap-2">
-                        {nextRoles.map((role) => (
-                          <li
-                            key={role}
-                            className="flex items-center gap-1 rounded-md bg-slate-100 pl-2 text-sm text-slate-900"
-                          >
-                            {role}
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={t.removeRole.replace('{role}', role)}
-                              onClick={() =>
-                                setRoles((current) => current.filter((name) => name !== role))
-                              }
-                            >
-                              <IconX aria-hidden="true" />
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {existingRoleOptions.length > 0 ? (
-                      <SearchableSelect
-                        value=""
-                        onValueChange={(role) => {
-                          if (role) setRoles((current) => [...current, role])
-                        }}
-                        options={existingRoleOptions}
-                        placeholder={t.chooseExistingRole}
-                      />
-                    ) : null}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Label htmlFor="user-editor-new-role" className="sr-only">
-                        {t.newRoleName}
-                      </Label>
-                      <Input
-                        id="user-editor-new-role"
-                        className="min-w-40 flex-1"
-                        value={newRole}
-                        onChange={(event) => setNewRole(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' && !event.nativeEvent.isComposing)
-                            event.preventDefault()
-                        }}
-                        placeholder={t.newRoleName}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={
-                          !newRoleName ||
-                          roleNames.includes(newRoleName) ||
-                          roles.includes(newRoleName)
-                        }
-                        onClick={() => {
-                          setRoles((current) => [...current, newRoleName])
-                          setNewRole('')
-                        }}
-                      >
-                        {t.addNewRole}
-                      </Button>
-                    </div>
-                  </section>
+                  <div className="border-t border-slate-200 pt-5">
+                    <UserRolesSection
+                      user={user}
+                      groups={userGroups}
+                      variant="card"
+                      directRoles={nextRoles}
+                      onRemoveDirectRole={(role) =>
+                        setRoles((current) => current.filter((name) => name !== role))
+                      }
+                    >
+                      {existingRoleOptions.length > 0 ? (
+                        <SearchableSelect
+                          value=""
+                          onValueChange={(role) => {
+                            if (role) setRoles((current) => [...current, role])
+                          }}
+                          options={existingRoleOptions}
+                          placeholder={t.chooseExistingRole}
+                        />
+                      ) : null}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Label htmlFor="user-editor-new-role" className="sr-only">
+                          {t.newRoleName}
+                        </Label>
+                        <Input
+                          id="user-editor-new-role"
+                          className="min-w-40 flex-1"
+                          value={newRole}
+                          onChange={(event) => setNewRole(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                              event.preventDefault()
+                          }}
+                          placeholder={t.newRoleName}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={
+                            !newRoleName ||
+                            roleNames.includes(newRoleName) ||
+                            roles.includes(newRoleName)
+                          }
+                          onClick={() => {
+                            setRoles((current) => [...current, newRoleName])
+                            setNewRole('')
+                          }}
+                        >
+                          {t.addNewRole}
+                        </Button>
+                      </div>
+                    </UserRolesSection>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-5">
+                    <UserGroupsSection
+                      user={user}
+                      csrfToken={csrfToken}
+                      groups={userGroups}
+                      variant="card"
+                    />
+                  </div>
 
                   <AdminAttributeEditorGroups
                     defs={attributeDefs}
@@ -478,9 +474,6 @@ export function AdminUserEditPage({
                 </div>
 
                 <div className="flex flex-col gap-6">
-                  <section className="rounded-xl border border-slate-200 p-4">
-                    <UserGroupsSection user={user} csrfToken={csrfToken} variant="card" />
-                  </section>
                   <section className="rounded-xl border border-slate-200 p-4">
                     <UserRequiredActionsSection
                       user={liveUser}

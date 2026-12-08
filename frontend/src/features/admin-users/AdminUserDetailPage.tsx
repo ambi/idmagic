@@ -66,12 +66,14 @@ import {
   groupedAttributeDefs,
   UserGroupsSection,
   UserRequiredActionsSection,
+  UserRolesSection,
   UserSessionsSection,
+  useUserGroups,
 } from './AdminUsersShared'
 
 // AdminUserDetailPage はユーザーの全情報を扱う専用詳細画面 (wi-39)。右ペインの
 // 簡易ビューに収まらない網羅情報 (全プロフィール / 全属性 / ライフサイクル /
-// 強制アクション / ロールとグループ) をここに集約し、縦スクロール前提で見せる。
+// 強制アクション / ロール / グループ) をここに集約し、縦スクロール前提で見せる。
 export function AdminUserDetailPage({
   csrfToken,
   actorUsername,
@@ -91,6 +93,8 @@ export function AdminUserDetailPage({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const userGroups = useUserGroups(user.id)
 
   const attributeDefs = [...schema.builtin, ...schema.attributes]
   const tLabels = useDictionary(domainLabelsDictionary)
@@ -374,9 +378,14 @@ export function AdminUserDetailPage({
             </Card>
 
             <Card className="p-5">
+              <UserRolesSection user={user} groups={userGroups} variant="card" />
+            </Card>
+
+            <Card className="p-5">
               <UserGroupsSection
                 user={user}
                 csrfToken={csrfToken}
+                groups={userGroups}
                 variant="card"
                 allowEditing={false}
               />

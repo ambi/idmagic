@@ -1,10 +1,10 @@
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserDetailPage } from './AdminUserDetailPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import type { AdminUser, TenantUserAttributeSchema } from '../../types'
+import type { AdminGroup, AdminUser, TenantUserAttributeSchema } from '../../types'
 
 const t = adminUsersDictionary.en
 
@@ -70,6 +70,83 @@ describe('AdminUserDetailPage', () => {
       await screen.findByRole('menuitem', { name: t.issueMfaEnrollmentBypass }),
     ).toBeInTheDocument()
     expect(fetcher.mock.calls.some(([url]) => url.endsWith('/users/user-1'))).toBe(false)
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-108: ロールを一つの一覧で出どころとともに示し、グループに所属の種類を添える
+  it('shows each role once with its sources and each group with its membership kind', async () => {
+    const group = (id: string, name: string, extra: Partial<AdminGroup> = {}): AdminGroup => ({
+      id,
+      tenant_id: 'tenant-1',
+      name,
+      roles: [],
+      member_count: 1,
+      created_at: '2026-01-01T00:00:00Z',
+      ...extra,
+    })
+    stubGlobal(
+      'fetch',
+      mock((url: string) => {
+        if (url.includes('/groups')) {
+          return Promise.resolve(
+            response(200, {
+              groups: [
+                group('group-eng', 'Engineering', { roles: ['admin', 'eng'] }),
+                group('group-dyn', 'Contractors', { membership_type: 'dynamic' }),
+                group('group-ext', 'Sales', { scim_source: 'okta', membership_type: 'dynamic' }),
+              ],
+              direct_roles: ['admin', 'support'],
+              group_roles: ['admin', 'eng'],
+              effective_roles: ['admin', 'eng', 'support'],
+              role_sources: [
+                {
+                  role: 'admin',
+                  direct: true,
+                  groups: [{ id: 'group-eng', name: 'Engineering' }],
+                  additional_group_count: 0,
+                },
+                {
+                  role: 'eng',
+                  direct: false,
+                  groups: [{ id: 'group-eng', name: 'Engineering' }],
+                  additional_group_count: 0,
+                },
+                { role: 'support', direct: true, groups: [], additional_group_count: 0 },
+              ],
+            }),
+          )
+        }
+        if (url.includes('/sessions')) return Promise.resolve(response(200, { sessions: [] }))
+        return Promise.resolve(response(200, user))
+      }),
+    )
+    await renderWithRouter(
+      <AdminUserDetailPage
+        csrfToken="csrf"
+        user={{ ...user, roles: ['admin', 'support'] }}
+        schema={emptySchema}
+      />,
+    )
+
+    const roles = screen.getByRole('region', { name: t.rolesHeading })
+    await within(roles).findAllByRole('link', { name: 'Engineering' })
+    const roleRows = within(roles).getAllByRole('listitem')
+    expect(roleRows.map((row) => row.textContent)).toEqual([
+      `admin${t.directRoleSource}Engineering`,
+      'engEngineering',
+      `support${t.directRoleSource}`,
+    ])
+    expect(within(roleRows[1]).getByRole('link', { name: 'Engineering' })).toHaveAttribute(
+      'href',
+      '/admin/groups?group=group-eng',
+    )
+
+    const groups = screen.getByRole('region', { name: t.groupsHeading })
+    const kindOf = (name: string) =>
+      within(groups).getByRole('link', { name }).closest('li')?.textContent
+    expect(kindOf('Engineering')).toContain(t.membershipManual)
+    expect(kindOf('Contractors')).toContain(t.membershipDynamic)
+    expect(kindOf('Sales')).toContain(t.membershipExternal.replace('{source}', 'okta'))
+    expect(kindOf('Sales')).not.toContain(t.membershipDynamic)
   })
 
   it('is fully read-only: no group/required-action/session edit controls (policy)', async () => {

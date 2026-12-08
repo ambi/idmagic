@@ -4,8 +4,9 @@ import {
   IconUserMinus,
   IconUserPlus,
   IconUsersGroup,
+  IconX,
 } from '@tabler/icons-react'
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import {
   addAdminGroupMember,
   AuthenticationAPIError,
@@ -29,6 +30,7 @@ import {
 import { attributeGroupKey, attributeGroupTitle, cn } from '../../lib/utils'
 import { REQUIRED_ACTIONS, requiredActionLabel } from '../../types'
 import type {
+  AdminGroup,
   AdminSessionRecord,
   AdminUser,
   AdminUserGroups,
@@ -37,6 +39,8 @@ import type {
 } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import { daysUntil, formatDateTime, RoleList } from './AdminUsersPrimitives'
+
+type AdminUsersDictionary = (typeof adminUsersDictionary)['ja']
 
 export function attributeValueToText(value: AttributeValue): string {
   switch (value.type) {
@@ -150,52 +154,228 @@ const sectionHeadingClassName: Record<SectionVariant, string> = {
   card: 'text-xs font-bold uppercase tracking-[0.1em] text-slate-400',
 }
 
-// allowEditing=false は一覧右ペインのような参照専用の文脈で使う。所属ロール /
-// グループは読み取り表示のみとし、グループ追加の操作 UI は出さない。実際の追加は
-// 専用の詳細画面 (allowEditing=true) から行う。
+// UserGroups は ListUserGroups の結果を、ロールの節とグループの節が共有する形で持つ。
+// グループの所属を変えるとロールの出どころも変わるため、両方の節が同じ取得を読む。
+export type UserGroups = {
+  data: AdminUserGroups | null
+  error: string
+  reload: () => Promise<void>
+}
+
+export function useUserGroups(userId: string): UserGroups {
+  const [data, setData] = useState<AdminUserGroups | null>(null)
+  const [error, setError] = useState('')
+  const t = useDictionary(adminUsersDictionary)
+
+  const reload = useCallback(async () => {
+    try {
+      setData(await getAdminUserGroups(userId))
+      setError('')
+    } catch (err) {
+      setError(err instanceof AuthenticationAPIError ? err.message : t.groupFetchError)
+    }
+  }, [userId, t.groupFetchError])
+
+  useEffect(() => {
+    setData(null)
+    void reload()
+  }, [reload])
+
+  return { data, error, reload }
+}
+
+export type UserRoleRow = {
+  role: string
+  direct: boolean
+  groups: { id: string; name: string }[]
+  additionalGroupCount: number
+}
+
+// userRoleRows は直接のロールと、グループから得たロールを一つの一覧にまとめる
+// (REQ-IDMANAGEMENT-108)。直接かどうかは呼び出し側の directRoles で決める。編集中の
+// 下書きでは、取得時の role_sources.direct が保存前の変更を反映しないためである。
+export function userRoleRows(
+  directRoles: string[],
+  data: AdminUserGroups | null,
+  otherRoles: string[] = [],
+): UserRoleRow[] {
+  const sources = new Map(data?.role_sources?.map((source) => [source.role, source]))
+  const fromGroups = [...sources.values()]
+    .filter((source) => source.groups.length > 0 || source.additional_group_count > 0)
+    .map((source) => source.role)
+  const names = [...new Set([...directRoles, ...fromGroups, ...otherRoles])].sort()
+  return names.map((role) => {
+    const source = sources.get(role)
+    return {
+      role,
+      direct: directRoles.includes(role),
+      groups: source?.groups ?? [],
+      additionalGroupCount: source?.additional_group_count ?? 0,
+    }
+  })
+}
+
+function groupURL(groupId: string) {
+  return tenantURL(`/admin/groups?group=${encodeURIComponent(groupId)}`)
+}
+
+// membershipKindLabel は所属の種類を示す。外部から同期したグループは種類に関わらず
+// 利用者の画面から外せないため、取り込み元を動的な規則より先に判定する。
+function membershipKindLabel(group: AdminGroup, t: AdminUsersDictionary) {
+  if (group.scim_source) return t.membershipExternal.replace('{source}', group.scim_source)
+  return group.membership_type === 'dynamic' ? t.membershipDynamic : t.membershipManual
+}
+
+const sectionListClassName =
+  'mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3'
+const sectionEmptyClassName =
+  'mt-3 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-xs text-slate-500'
+
+function UserSectionHeading({
+  id,
+  title,
+  icon: Icon,
+  variant,
+}: {
+  id: string
+  title: string
+  icon: typeof IconShield
+  variant: SectionVariant
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <h3 id={id} className={sectionHeadingClassName[variant]}>
+        {title}
+      </h3>
+      <Icon size={18} className="text-slate-400" aria-hidden="true" />
+    </div>
+  )
+}
+
+// UserRolesSection は利用者のロールを出どころとともに一つの一覧で示す。
+// onRemoveDirectRole を渡すと編集の文脈になり、直接のロールだけに外す操作を置く。
+// グループから得たロールはグループで変えるため、外す操作の代わりにリンクを示す
+// (REQ-IDMANAGEMENT-109)。children にはロールを加える入力を置く。
+export function UserRolesSection({
+  user,
+  groups,
+  variant = 'section',
+  directRoles = user.roles,
+  onRemoveDirectRole,
+  children,
+}: {
+  user: AdminUser
+  groups: UserGroups
+  variant?: SectionVariant
+  directRoles?: string[]
+  onRemoveDirectRole?: (role: string) => void
+  children?: ReactNode
+}) {
+  const t = useDictionary(adminUsersDictionary)
+  const headingId = useId()
+  const editing = onRemoveDirectRole !== undefined
+  // 参照の文脈では、出どころを取得する前も一覧の実効ロールを示す。
+  const otherRoles = editing ? [] : (groups.data?.effective_roles ?? user.effective_roles ?? [])
+  const rows = userRoleRows(directRoles, groups.data, otherRoles)
+  const hasGroupRoles = rows.some((row) => row.groups.length > 0 || row.additionalGroupCount > 0)
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(variant === 'section' && 'border-t border-slate-200 pt-5')}
+    >
+      <UserSectionHeading
+        id={headingId}
+        title={t.rolesHeading}
+        icon={IconShield}
+        variant={variant}
+      />
+      {groups.error && (
+        <Alert variant="destructive" className="mt-3">
+          {groups.error}
+        </Alert>
+      )}
+      {editing && hasGroupRoles && (
+        <p className="mt-1 text-xs text-slate-500">{t.groupRoleEditHint}</p>
+      )}
+      {rows.length === 0 ? (
+        <p className={sectionEmptyClassName}>{t.roleListEmpty}</p>
+      ) : (
+        <ul className={sectionListClassName}>
+          {rows.map((row) => (
+            <li key={row.role} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+              <span className="font-mono text-xs font-semibold text-slate-900">{row.role}</span>
+              <span className="flex flex-1 flex-wrap gap-x-2 text-xs text-slate-500">
+                {row.direct && <span>{t.directRoleSource}</span>}
+                {row.groups.map((group) => (
+                  <a
+                    key={group.id}
+                    className="text-indigo-700 hover:underline"
+                    href={groupURL(group.id)}
+                  >
+                    {group.name}
+                  </a>
+                ))}
+                {row.additionalGroupCount > 0 && (
+                  <span>
+                    {t.additionalRoleGroups.replace('{count}', String(row.additionalGroupCount))}
+                  </span>
+                )}
+              </span>
+              {editing && row.direct && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t.removeRole.replace('{role}', row.role)}
+                  onClick={() => onRemoveDirectRole(row.role)}
+                >
+                  <IconX aria-hidden="true" />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {children && <div className="mt-3 grid gap-2">{children}</div>}
+    </section>
+  )
+}
+
+// UserGroupsSection は所属グループと所属の種類を示す。allowEditing=false は一覧右ペインと
+// 詳細のような参照専用の文脈で使う。編集の文脈での追加と除外は保存を待たず即時に反映し、
+// 反映後に groups を再取得してロールの節の出どころも更新する。
 export function UserGroupsSection({
   user,
   csrfToken,
+  groups,
   variant = 'section',
   allowEditing = true,
 }: {
   user: AdminUser
   csrfToken: string
+  groups: UserGroups
   variant?: SectionVariant
   allowEditing?: boolean
 }) {
-  const [data, setData] = useState<AdminUserGroups | null>(null)
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [adding, setAdding] = useState(false)
   const [removingGroupId, setRemovingGroupId] = useState<string | null>(null)
   const [selectedGroup, setSelectedGroup] = useState('')
-  const { id } = user
   const t = useDictionary(adminUsersDictionary)
-
-  const load = useCallback(async () => {
-    try {
-      setData(await getAdminUserGroups(id))
-      setError('')
-    } catch (err) {
-      setError(err instanceof AuthenticationAPIError ? err.message : t.groupFetchError)
-    }
-  }, [id, t.groupFetchError])
-
-  useEffect(() => {
-    setData(null)
-    setSelectedGroup('')
-    void load()
-  }, [load])
+  const headingId = useId()
+  const { data, reload } = groups
 
   async function handleAdd() {
     if (!selectedGroup) return
     setAdding(true)
+    setActionError('')
     try {
       await addAdminGroupMember(csrfToken, selectedGroup, user.id)
       setSelectedGroup('')
-      await load()
+      await reload()
     } catch (err) {
-      setError(err instanceof AuthenticationAPIError ? err.message : t.groupAddError)
+      setActionError(err instanceof AuthenticationAPIError ? err.message : t.groupAddError)
     } finally {
       setAdding(false)
     }
@@ -203,11 +383,12 @@ export function UserGroupsSection({
 
   async function handleRemove(groupId: string) {
     setRemovingGroupId(groupId)
+    setActionError('')
     try {
       await removeAdminGroupMember(csrfToken, groupId, user.id)
-      await load()
+      await reload()
     } catch (err) {
-      setError(err instanceof AuthenticationAPIError ? err.message : t.groupRemoveError)
+      setActionError(err instanceof AuthenticationAPIError ? err.message : t.groupRemoveError)
     } finally {
       setRemovingGroupId(null)
     }
@@ -217,134 +398,90 @@ export function UserGroupsSection({
   // 候補はテナント全体から検索し、所属済みの Group を除く (REQ-FRONTEND-007)。
   const searchAddableGroups = async (query: string, limit: number) =>
     (await searchAdminGroupOptions(query, limit)).filter((option) => !memberIDs.has(option.value))
-  const sources = new Map(data?.role_sources?.map((source) => [source.role, source]))
-  const roles = data?.effective_roles ?? user.effective_roles ?? user.roles
+  const error = actionError || groups.error
 
   return (
-    <section className={cn(variant === 'section' && 'border-t border-slate-200 pt-5')}>
-      <div className="flex items-center justify-between">
-        <h3 className={sectionHeadingClassName[variant]}>{t.rolesAndGroupsHeading}</h3>
-        <IconShield size={18} className="text-slate-400" aria-hidden="true" />
-      </div>
-
+    <section
+      aria-labelledby={headingId}
+      className={cn(variant === 'section' && 'border-t border-slate-200 pt-5')}
+    >
+      <UserSectionHeading
+        id={headingId}
+        title={t.groupsHeading}
+        icon={IconUsersGroup}
+        variant={variant}
+      />
+      {allowEditing && (
+        <p className="mt-1 text-xs text-slate-500">{t.groupMembershipImmediateNotice}</p>
+      )}
       {error && (
         <Alert variant="destructive" className="mt-3">
           {error}
         </Alert>
       )}
+      {data && data.groups.length === 0 ? (
+        <p className={sectionEmptyClassName}>{t.notInAnyGroup}</p>
+      ) : data ? (
+        <ul className={sectionListClassName}>
+          {data.groups.map((group) => (
+            <li key={group.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <a
+                  href={groupURL(group.id)}
+                  className="text-sm font-medium text-indigo-700 hover:underline"
+                >
+                  {group.name}
+                </a>
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[0.68rem] font-semibold text-slate-600">
+                  {membershipKindLabel(group, t)}
+                </span>
+              </span>
+              <span className="flex items-center gap-2">
+                <RoleList roles={group.roles} />
+                {allowEditing ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                    disabled={
+                      removingGroupId === group.id ||
+                      !!group.scim_source ||
+                      group.membership_type === 'dynamic'
+                    }
+                    onClick={() => void handleRemove(group.id)}
+                  >
+                    <IconUserMinus size={14} aria-hidden="true" />
+                    {t.leaveGroup}
+                  </Button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
-      <div className="mt-3">
-        <h4 className="mb-2 text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
-          {t.effectiveRoles}
-        </h4>
-        {roles.length === 0 ? (
-          <p className="text-xs text-slate-500">{t.roleListEmpty}</p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3">
-            {roles.map((role) => {
-              const source = sources.get(role)
-              return (
-                <li key={role} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
-                  <span className="font-mono text-xs font-semibold text-slate-900">{role}</span>
-                  <span className="flex flex-wrap gap-x-2 text-xs text-slate-500">
-                    {(source?.direct ?? user.roles.includes(role)) && (
-                      <span>{t.directRoleSource}</span>
-                    )}
-                    {source?.groups.map((group) => (
-                      <a
-                        key={group.id}
-                        className="text-indigo-700 hover:underline"
-                        href={tenantURL(`/admin/groups?group=${encodeURIComponent(group.id)}`)}
-                      >
-                        {group.name}
-                      </a>
-                    ))}
-                    {source && source.additional_group_count > 0 && (
-                      <span>
-                        {t.additionalRoleGroups.replace(
-                          '{count}',
-                          String(source.additional_group_count),
-                        )}
-                      </span>
-                    )}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
-
-      <div className="mt-4">
-        <div className="flex items-center gap-2">
-          <IconUsersGroup size={16} className="text-slate-400" aria-hidden="true" />
-          <h4 className="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
-            {t.memberGroupsHeading}
-          </h4>
+      {allowEditing && (
+        <div className="mt-3 flex items-center gap-2">
+          <RemoteSearchSelect
+            value={selectedGroup}
+            onValueChange={(value) => setSelectedGroup(value)}
+            disabled={adding}
+            placeholder={t.selectGroupPlaceholder}
+            aria-label={t.selectGroupPlaceholder}
+            className="h-10 flex-1"
+            search={searchAddableGroups}
+          />
+          <Button
+            type="button"
+            className="h-10"
+            disabled={adding || !selectedGroup}
+            onClick={() => void handleAdd()}
+          >
+            <IconUserPlus size={16} aria-hidden="true" />
+            {t.add}
+          </Button>
         </div>
-        <div className="mt-2 rounded-xl border border-slate-200 bg-white">
-          <div className="p-3">
-            {data && data.groups.length === 0 ? (
-              <span className="text-xs text-slate-400">{t.notInAnyGroup}</span>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {data?.groups.map((group) => (
-                  <li key={group.id} className="flex items-center justify-between gap-2">
-                    <a
-                      href={tenantURL(`/admin/groups?group=${encodeURIComponent(group.id)}`)}
-                      className="text-sm font-medium text-indigo-700 hover:underline"
-                    >
-                      {group.name}
-                    </a>
-                    <div className="flex items-center gap-2">
-                      <RoleList roles={group.roles} />
-                      {allowEditing ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="h-8 px-2 text-xs text-rose-700 hover:bg-rose-50"
-                          disabled={
-                            removingGroupId === group.id ||
-                            !!group.scim_source ||
-                            group.membership_type === 'dynamic'
-                          }
-                          onClick={() => void handleRemove(group.id)}
-                        >
-                          <IconUserMinus size={14} aria-hidden="true" />
-                          {t.leaveGroup}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {allowEditing && (
-            <div className="flex items-center gap-2 border-t border-slate-100 p-3">
-              <RemoteSearchSelect
-                value={selectedGroup}
-                onValueChange={(value) => setSelectedGroup(value)}
-                disabled={adding}
-                placeholder={t.selectGroupPlaceholder}
-                aria-label={t.selectGroupPlaceholder}
-                className="h-10 flex-1"
-                search={searchAddableGroups}
-              />
-              <Button
-                type="button"
-                className="h-10"
-                disabled={adding || !selectedGroup}
-                onClick={() => void handleAdd()}
-              >
-                <IconUserPlus size={16} aria-hidden="true" />
-                {t.add}
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
+      )}
     </section>
   )
 }

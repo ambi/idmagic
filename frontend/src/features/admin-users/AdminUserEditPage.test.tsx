@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserEditPage } from './AdminUserEditPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
@@ -168,6 +168,69 @@ describe('AdminUserEditPage', () => {
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
       roles: ['admin', 'receipts', ...user.roles].sort(),
     })
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-109: グループから得たロールは外さず、付与するグループへ案内する
+  it('keeps roles from groups out of the editable roles and links to the group', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetchMock = mock((url: string, init?: RequestInit) => {
+      if (url.includes('/groups')) {
+        return Promise.resolve(
+          response(200, {
+            groups: [
+              {
+                id: 'group-eng',
+                tenant_id: 'tenant-1',
+                name: 'Engineering',
+                roles: ['eng'],
+                member_count: 1,
+                created_at: '2026-01-01T00:00:00Z',
+              },
+            ],
+            direct_roles: ['support'],
+            group_roles: ['eng'],
+            effective_roles: ['eng', 'support'],
+            role_sources: [
+              {
+                role: 'eng',
+                direct: false,
+                groups: [{ id: 'group-eng', name: 'Engineering' }],
+                additional_group_count: 0,
+              },
+              { role: 'support', direct: true, groups: [], additional_group_count: 0 },
+            ],
+          }),
+        )
+      }
+      if (url.includes('/sessions')) return Promise.resolve(response(200, { sessions: [] }))
+      if (init?.method === 'PATCH') return Promise.resolve(response(200, user))
+      return Promise.resolve(response(200, user))
+    })
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(<AdminUserEditPage csrfToken="csrf" user={user} schema={emptySchema} />)
+
+    const roles = screen.getByRole('region', { name: t.rolesHeading })
+    const groupLink = await within(roles).findByRole('link', { name: 'Engineering' })
+    expect(groupLink).toHaveAttribute('href', '/admin/groups?group=group-eng')
+    expect(
+      within(roles).queryByRole('button', { name: t.removeRole.replace('{role}', 'eng') }),
+    ).not.toBeInTheDocument()
+    expect(within(roles).getByText(t.groupRoleEditHint)).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: t.groupsHeading })).getByText(
+        t.groupMembershipImmediateNotice,
+      ),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      within(roles).getByRole('button', { name: t.removeRole.replace('{role}', 'support') }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: t.confirmChangesHeading }))
+    fireEvent.click(await screen.findByRole('button', { name: t.confirmChanges }))
+
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalled())
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ roles: [] })
   })
 
   it('lets an admin toggle a required action without leaving the edit screen', async () => {
