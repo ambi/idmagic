@@ -1,18 +1,19 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { chooseSelectValue } from '../../test/select'
 import type { AdminAgent, WorkloadTrustBundle } from '../../types'
 import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
-import { workloadCredentialDictionary } from './workloadCredential.i18n'
+import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
 })
 const t = adminAgentsDictionary.en
-const workload = workloadCredentialDictionary.en
+const spiffe = spiffeCredentialDictionary.en
+const flow = agentCreateFlowDictionary.en
 const spiffeBundle: WorkloadTrustBundle = {
   id: 'tb-1',
   tenant_id: 't',
@@ -76,113 +77,30 @@ it('retries binding without creating another client', async () => {
   expect(bound).toBe(2)
 })
 
-//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-089: ワークロードの証明を選ぶと、SPIFFE の信頼設定、鍵を持たない spiffe_jwt のクライアント、束縛、関連付けを順に作り、失敗した段階だけを再試行する。
-it('creates a workload attestation credential and retries only the failed stage', async () => {
-  const requests: { method: string; url: string; body: Record<string, unknown> | undefined }[] = []
-  let bindingAttempts = 0
-  globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const method = init?.method ?? 'GET'
-    requests.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-    if (url.endsWith('/workload-identity/trust-bundles') && method === 'GET') {
-      // 有効な spiffe の信頼設定がないので、新規登録を選んだ状態になる。
-      return Response.json({
-        trust_bundles: [
-          { ...spiffeBundle, id: 'oidc', profile: 'oidc' },
-          { ...spiffeBundle, id: 'off', status: 'disabled' },
-        ],
-      })
-    }
-    if (url.endsWith('/workload-identity/trust-bundles')) {
-      return Response.json({ ...spiffeBundle, id: 'tb-new' }, { status: 201 })
-    }
-    if (url.endsWith('/bindings') && method === 'POST') {
-      bindingAttempts++
-      return bindingAttempts === 1
-        ? Response.json(
-            { error: 'agent_workload_binding_pattern_conflict', error_description: 'Conflict' },
-            { status: 409 },
-          )
-        : Response.json(
-            {
-              id: 'binding-1',
-              trust_bundle_id: 'tb-new',
-              agent_id: 'a1',
-              subject_pattern: 'spiffe://example.org/agent',
-              status: 'enabled',
-            },
-            { status: 201 },
-          )
-    }
-    if (url.endsWith('/bindings')) return Response.json({ bindings: [] })
-    if (url.endsWith('/clients')) {
-      return Response.json({ client: { client_id: 'spiffe-client' } }, { status: 201 })
-    }
-    if (url.includes('/credentials')) return new Response(null, { status: 204 })
-    if (url.includes('/agents?') || url.endsWith('/agents')) return Response.json({ agents: [] })
-    return Response.json({ ...agent, client_ids: ['spiffe-client'] })
-  }) as unknown as typeof fetch
-  const { container } = await renderWithRouter(
-    <AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />,
-  )
-  fireEvent.click(screen.getByLabelText(workload.kindLabel))
-  expect(screen.queryByLabelText(t.publicKeyLabel) === null).toBe(true)
-  // 失敗時の DOM の出力が重いので、新規登録の欄が現れるのを querySelector で待つ。
-  await waitFor(() => expect(container.querySelector('#trust_domain')).not.toBeNull())
-  expect(screen.getByLabelText(workload.sourceNew)).toBeChecked()
-  const field = (id: string) => container.querySelector(`#${id}`) as HTMLElement
-  fireEvent.change(field('name'), { target: { value: 'SPIRE prod' } })
-  fireEvent.change(field('trust_domain'), { target: { value: 'example.org' } })
-  fireEvent.change(field('jwks_uri'), { target: { value: 'https://spire.example/keys' } })
-  fireEvent.change(field('accepted_audiences'), { target: { value: 'idmagic' } })
-  fireEvent.change(field('workload-credential-pattern'), {
-    target: { value: 'spiffe://example.org/*' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: workload.create }))
-  await waitFor(() => expect(screen.getByText('Conflict')).toBeInTheDocument())
-  expect(screen.getByText(workload.stageTrustBundle, { exact: false })).toBeInTheDocument()
-  fireEvent.change(field('workload-credential-pattern'), {
-    target: { value: 'spiffe://example.org/agent' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: workload.create }))
-  await waitFor(() => expect(screen.getByText(workload.created)).toBeInTheDocument())
-
-  const posts = (suffix: string) =>
-    requests.filter((request) => request.method === 'POST' && request.url.endsWith(suffix))
-  expect(posts('/workload-identity/trust-bundles')).toHaveLength(1)
-  expect(posts('/workload-identity/trust-bundles')[0].body).toMatchObject({
-    profile: 'spiffe',
-    trust_domain: 'example.org',
-    jwks_uri: 'https://spire.example/keys',
-  })
-  expect(posts('/clients')).toHaveLength(1)
-  const client = posts('/clients')[0].body!
-  expect(client.token_endpoint_auth_method).toBe('spiffe_jwt')
-  expect('jwks' in client || 'jwks_uri' in client).toBe(false)
-  expect(posts('/agents/a1/credentials')).toHaveLength(1)
-  expect(posts('/trust-bundles/tb-new/bindings').map((request) => request.body)).toEqual([
-    { subject_pattern: 'spiffe://example.org/*', agent_id: 'a1' },
-    { subject_pattern: 'spiffe://example.org/agent', agent_id: 'a1' },
-  ])
-})
-
-//spec:covers REQ-IDMANAGEMENT-104: 登録済みの有効な spiffe の信頼設定を選ぶと、信頼設定を作らずに関連付ける。
-it('binds a workload attestation to a registered issuer without creating one', async () => {
+// spiffeFetch は SPIFFE ID の作成の各段階に応答し、呼び出しを記録する。関連付けが失敗を返す回数を指定できる。
+function spiffeFetch(bundles: WorkloadTrustBundle[], failBinding = 0) {
   const requests: { method: string; url: string; body: Record<string, unknown> | undefined }[] = []
   globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const method = init?.method ?? 'GET'
     requests.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (url.endsWith('/workload-identity/trust-bundles')) {
-      return Response.json({ trust_bundles: [spiffeBundle] })
+      return Response.json({ trust_bundles: bundles })
     }
     if (url.endsWith('/bindings') && method === 'POST') {
+      if (failBinding > 0) {
+        failBinding--
+        return Response.json(
+          { error: 'agent_workload_binding_pattern_conflict', error_description: 'Conflict' },
+          { status: 409 },
+        )
+      }
       return Response.json(
         {
           id: 'binding-1',
           trust_bundle_id: 'tb-1',
           agent_id: 'a1',
-          subject_pattern: 'spiffe://example.org/agent',
+          subject_pattern: 'p',
           status: 'enabled',
         },
         { status: 201 },
@@ -196,33 +114,70 @@ it('binds a workload attestation to a registered issuer without creating one', a
     if (url.includes('/agents?') || url.endsWith('/agents')) return Response.json({ agents: [] })
     return Response.json({ ...agent, client_ids: ['spiffe-client'] })
   }) as unknown as typeof fetch
+  return requests
+}
+
+//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-089: SPIFFE ID のトラストドメインの ワークロード ID 連携先へ、鍵を持たない spiffe_jwt のクライアント、束縛、関連付けを順に作り、失敗した段階だけを再試行する。
+it('creates a SPIFFE ID credential and retries only the failed stage', async () => {
+  const requests = spiffeFetch([{ ...spiffeBundle, id: 'oidc', profile: 'oidc' }, spiffeBundle], 1)
   const { container } = await renderWithRouter(
     <AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />,
   )
-  fireEvent.click(screen.getByLabelText(workload.kindLabel))
-  await waitFor(() => expect(container.querySelector('#workload-credential-bundle')).not.toBeNull())
-  expect(screen.getByLabelText(workload.sourceExisting)).toBeChecked()
-  await chooseSelectValue(
-    document.querySelector<HTMLElement>('#workload-credential-bundle')!,
-    'tb-1',
-  )
-  fireEvent.change(container.querySelector('#workload-credential-pattern')!, {
-    target: { value: 'spiffe://example.org/agent' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: workload.create }))
-  await waitFor(() => expect(screen.getByText(workload.created)).toBeInTheDocument())
-  expect(
-    requests.some((request) => request.method === 'POST' && request.url.endsWith('/trust-bundles')),
-  ).toBe(false)
-  expect(
-    requests.some(
-      (request) =>
-        request.method === 'POST' && request.url.endsWith('/trust-bundles/tb-1/bindings'),
+  fireEvent.click(screen.getByLabelText(spiffe.kindLabel))
+  expect(container.querySelector('#agent-public-key')).toBeNull()
+  const spiffeID = () => container.querySelector('#agent-spiffe-id') as HTMLElement
+  fireEvent.change(spiffeID(), { target: { value: 'spiffe://Example.org/*' } })
+  await waitFor(() =>
+    expect(container.textContent).toContain(
+      spiffe.trustDomainMatched.replace('{trustDomain}', 'example.org').replace('{name}', 'SPIRE'),
     ),
-  ).toBe(true)
+  )
+  fireEvent.click(screen.getByRole('button', { name: spiffe.create }))
+  await waitFor(() => expect(container.textContent).toContain('Conflict'))
+  fireEvent.change(spiffeID(), { target: { value: 'spiffe://example.org/agent' } })
+  fireEvent.click(screen.getByRole('button', { name: spiffe.create }))
+  await waitFor(() => expect(container.textContent).toContain(spiffe.created))
+
+  const posts = (suffix: string) =>
+    requests.filter((request) => request.method === 'POST' && request.url.endsWith(suffix))
+  expect(posts('/workload-identity/trust-bundles')).toHaveLength(0)
+  expect(posts('/clients')).toHaveLength(1)
+  const client = posts('/clients')[0]!.body!
+  expect(client.token_endpoint_auth_method).toBe('spiffe_jwt')
+  expect('jwks' in client || 'jwks_uri' in client).toBe(false)
+  expect(posts('/agents/a1/credentials')).toHaveLength(1)
+  expect(posts('/trust-bundles/tb-1/bindings').map((request) => request.body)).toEqual([
+    { subject_pattern: 'spiffe://Example.org/*', agent_id: 'a1' },
+    { subject_pattern: 'spiffe://example.org/agent', agent_id: 'a1' },
+  ])
 })
 
-//spec:covers REQ-IDMANAGEMENT-104: JWKS の URL を指定すると、jwks_uri を持つ private_key_jwt のクライアントを作る。
+//spec:covers REQ-IDMANAGEMENT-104: SPIFFE ID のトラストドメインに有効な ワークロード ID 連携先がなければ、登録へ案内し、作成させない。
+it('asks to register a workload identity provider for an unknown trust domain', async () => {
+  const requests = spiffeFetch([
+    { ...spiffeBundle, trust_domain: 'off.example', status: 'disabled' },
+  ])
+  const { container } = await renderWithRouter(
+    <AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />,
+  )
+  fireEvent.click(screen.getByLabelText(spiffe.kindLabel))
+  fireEvent.change(container.querySelector('#agent-spiffe-id')!, {
+    target: { value: 'spiffe://off.example/agent' },
+  })
+  await waitFor(() =>
+    expect(container.textContent).toContain(
+      spiffe.trustDomainUnregistered.replace('{trustDomain}', 'off.example'),
+    ),
+  )
+  expect(screen.getByRole('link', { name: spiffe.registerProvider })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/admin/workload-identity/new'),
+  )
+  expect(screen.getByRole('button', { name: spiffe.create })).toBeDisabled()
+  expect(requests.some((request) => request.method === 'POST')).toBe(false)
+})
+
+//spec:covers REQ-IDMANAGEMENT-104: 公開鍵を JWKS の URL から取得させると、jwks_uri を持つ private_key_jwt のクライアントを作る。
 it('creates a key client from a JWKS URL', async () => {
   const requests: { url: string; body: Record<string, unknown> | undefined }[] = []
   globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -237,7 +192,7 @@ it('creates a key client from a JWKS URL', async () => {
     return Response.json({ ...agent, client_ids: ['jwks-client'] })
   }) as unknown as typeof fetch
   await renderWithRouter(<AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />)
-  fireEvent.click(screen.getByLabelText(t.credentialKindJwksUri))
+  fireEvent.click(screen.getByLabelText(flow.keySourceJwksUri))
   fireEvent.change(document.querySelector('#agent-jwks-uri')!, {
     target: { value: 'https://agent.example/jwks.json' },
   })

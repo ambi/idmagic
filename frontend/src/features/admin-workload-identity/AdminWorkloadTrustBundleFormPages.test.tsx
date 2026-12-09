@@ -116,7 +116,8 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
 
     fill(t.nameLabel, 'spire')
     fill(t.trustDomainLabel, 'example.org')
-    fill(t.jwksUriLabel, 'https://spire.example/bundle')
+    // SPIFFE では、取得元をバンドルの URL として尋ねる。
+    fill(t.spiffeBundleUrlLabel, 'https://spire.example/bundle')
     fill(t.acceptedAudiencesLabel, 'idmagic')
     fireEvent.submit(screen.getByRole('button', { name: t.register }).closest('form')!)
 

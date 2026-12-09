@@ -28,4 +28,4 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [ディレクトリ連携](directories/README.md) | 4 |
 | [設定](settings/README.md) | 5 |
 | [外部サービス接続](connections/README.md) | 2 |
-| [ワークロードの発行者](workload/README.md) | 4 |
+| [ワークロード ID 連携](workload/README.md) | 4 |

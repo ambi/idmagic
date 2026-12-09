@@ -4,11 +4,11 @@ import { defineDictionary } from '../../lib/i18n'
 // 列挙する 13 個の理由コードと 1 対 1 で対応する。仕様が理由を増やしたらここも増やす。
 export const adminWorkloadIdentityDictionary = defineDictionary(
   {
-    pageTitle: 'ワークロードの発行者',
+    pageTitle: 'ワークロード ID 連携',
     pageDescription:
-      'エージェントが提示するワークロードの証明（SPIFFE の JWT-SVID、Kubernetes や OIDC のトークン）の発行者を、複数のエージェントで共有する信頼設定として管理します。エージェントへの関連付けは、各エージェントの資格情報から追加します。',
-    registerTrustBundle: '信頼バンドルを登録',
-    emptyNotice: 'まだ信頼バンドルが登録されていません。',
+      'ワークロード ID 連携では、エージェントが動く実行環境（SPIRE や Kubernetes）が発行する ID を、IdMagic が信頼します。連携先ごとに、トラストドメインや発行者と、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
+    registerTrustBundle: '連携先を登録',
+    emptyNotice: 'まだ連携先が登録されていません。',
     backToList: '一覧に戻る',
     reloadAriaLabel: '再読み込み',
 
@@ -39,16 +39,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     trustDomainPlaceholder: 'example.org',
     trustDomainHelp: '運用者が定める発行者グループのラベルです。登録後は変更できません。',
     trustDomainSpiffeHelp:
-      'SPIFFE のトラストドメインです。小文字の英字、数字、「.」「-」「_」だけを使えます。テナントの SPIFFE の信頼バンドルの間で一意で、登録後は変更できません。',
+      'SPIFFE のトラストドメインです。小文字の英字、数字、「.」「-」「_」だけを使えます。テナントの SPIFFE の連携先の間で一意で、登録後は変更できません。',
     issuerLabel: '発行者',
     issuerPlaceholder: 'https://issuer.example',
     issuerHelp:
       'アテステーショントークンの iss クレームと完全に一致する必要があります。登録後は変更できません。',
     issuerSpiffeHelp:
-      '省略すると iss クレームを確かめず、主体の SPIFFE ID のトラストドメインで信頼バンドルを探します。SPIRE で jwt_issuer を設定した場合だけ入力します。登録後は変更できません。',
+      '省略すると iss クレームを確かめず、主体の SPIFFE ID のトラストドメインで連携先を探します。SPIRE で jwt_issuer を設定した場合だけ入力します。登録後は変更できません。',
     profileLabel: '検証の種別',
-    profileOidc: 'OIDC 互換の JWT',
-    profileSpiffe: 'SPIFFE JWT-SVID',
+    profileOidc: 'OIDC（Kubernetes など）',
+    profileSpiffe: 'SPIFFE',
     profileOidcHelp:
       'Kubernetes の ServiceAccount トークンなど、発行者の iss で識別する JWT を検証します。登録後は変更できません。',
     profileSpiffeHelp:
@@ -57,6 +57,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     jwksUriPlaceholder: 'https://issuer.example/keys',
     jwksUriHelp: 'https のみを受け付けます。インライン JWKS を使う場合は空のままにします。',
     jwksLabel: 'インライン JWKS',
+    advancedSettings: '詳細設定',
+    spiffeBundleJsonLabel: 'バンドル（JSON）',
+    spiffeBundleJsonHelp:
+      'バンドルの URL を使わない場合に、SPIFFE バンドルか JWKS の JSON を貼り付けます。',
+    acceptedAudiencesSpiffeHelp:
+      'Token Exchange で JWT-SVID を提示するときに受け付ける aud です。SPIFFE ID によるクライアント認証では使いません（aud はテナントの発行者識別子だけを受け付けます）。空白またはカンマで区切ります。',
+    spiffeBundleUrlLabel: 'バンドルの URL',
+    spiffeBundleUrlPlaceholder: 'https://spire.example/bundle',
+    spiffeBundleUrlHelp:
+      'SPIFFE のバンドルエンドポイント（https_web）の URL です。SPIRE の OIDC Discovery Provider の JWKS の URL も指定できます。',
     jwksPlaceholder: '{"keys": []}',
     jwksHelp: 'JWKS の取得元を使わない場合に、JSON をそのまま貼り付けます。',
     jwksInvalidError: 'インライン JWKS が JSON として読み取れません。',
@@ -84,35 +94,35 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     maxTtlDetailLabel: '最大有効期間',
     seconds: '秒',
 
-    bindingsTitle: 'バインディング',
-    agentBindingsTitle: 'ワークロードの関連付け',
+    bindingsTitle: '関連付け',
+    agentBindingsTitle: 'ワークロード ID 連携先との関連付け',
     agentBindingsHelp:
-      'Kubernetes や OIDC の発行者への関連付けは、鍵で認証するクライアントに加える条件です。配置先は鍵でクライアント認証したうえで、ワークロードのトークンを Token Exchange で提示します。SPIFFE の JWT-SVID だけで認証させるときは、上の「ワークロードの証明」から作成します。',
-    manageTrustBundles: 'ワークロードの発行者を管理',
-    bindingBundleLabel: '関連付けに使う信頼バンドル',
-    selectBindingBundle: '信頼バンドルを選ぶ',
+      'Kubernetes や OIDC の発行者への関連付けは、鍵で認証するクライアントに加える条件です。配置先は鍵でクライアント認証したうえで、ワークロードのトークンを Token Exchange で提示します。SPIFFE で認証させるときは、上の「SPIFFE ID を使う」から作成します。',
+    manageTrustBundles: 'ワークロード ID 連携を管理',
+    bindingBundleLabel: '関連付けに使うワークロード ID 連携先',
+    selectBindingBundle: 'ワークロード ID 連携先を選ぶ',
     bindingLoading: '関連付けを読み込んでいます…',
     bindingLoadFailed: 'ワークロードの関連付けを読み込めませんでした。',
     retryBindingLoad: 'もう一度読み込む',
     bindingsDescription:
-      '外部の主体を表す glob パターンを、同じテナントのエージェントへ対応付けます。パターンに一致しない主体と、複数のバインディングに一致して対象を一意に決められない主体は拒否されます。',
-    bindingsEmptyNotice: 'まだバインディングがありません。',
+      '外部の主体を表す glob パターンを、同じテナントのエージェントへ対応付けます。パターンに一致しない主体と、複数の関連付けに一致して対象を一意に決められない主体は拒否されます。',
+    bindingsEmptyNotice: 'まだ関連付けがありません。',
     tableHeaderSubjectPattern: '主体パターン',
     tableHeaderAgent: 'エージェント',
     subjectPatternLabel: '主体パターン',
     subjectPatternPlaceholder: 'spiffe://example.org/ns/prod/sa/*',
     agentLabel: 'エージェント',
-    addBinding: 'バインディングを追加',
-    editBinding: 'バインディングを編集',
-    bindingUpdatedNotice: 'バインディングを更新しました。',
+    addBinding: '関連付けを追加',
+    editBinding: '関連付けを編集',
+    bindingUpdatedNotice: '関連付けを更新しました。',
     unboundAgent: 'OAuth2Client 未束縛',
     unboundAgentHelp: 'このエージェントは OAuth2Client に束縛されていないため、交換できません。',
     sampleSubject: '試行する主体（sub）',
     previewPattern: 'パターンを試す',
     previewing: '確認中…',
-    previewNone: '一致するバインディングはありません。',
-    previewOne: '一つのバインディングに一致しました。',
-    previewMany: '複数のバインディングに一致しました。交換は拒否されます。',
+    previewNone: '一致する関連付けはありません。',
+    previewOne: '一つの関連付けに一致しました。',
+    previewMany: '複数の関連付けに一致しました。交換は拒否されます。',
     candidateMatches: '入力中のパターンはこの主体に一致します。',
     candidateDoesNotMatch: '入力中のパターンはこの主体に一致しません。',
     overlapHelp: '重なりの検出は近似です。警告がなくても、重なるパターンが残ることがあります。',
@@ -131,21 +141,21 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     rejectionsDescription: '直近の拒否を理由とともに表示します。設定の誤りはここに現れます。',
     rejectionsEmptyNotice: '直近の拒否はありません。',
     rejectionsTruncatedEmptyNotice:
-      '取得した直近の範囲には、この信頼バンドルに対する拒否はありませんでした。それより古い拒否は監査イベントから探してください。',
+      '取得した直近の範囲には、この連携先に対する拒否はありませんでした。それより古い拒否は監査イベントから探してください。',
     tableHeaderOccurredAt: '発生時刻',
     tableHeaderReason: '理由',
     rejectionsLoadFailedError: '拒否の履歴を読み込めませんでした。',
-    rejectionsUnknownBundle: 'どの信頼バンドルにも属さない',
+    rejectionsUnknownBundle: 'どの連携先にも属さない',
 
     reasonUnregisteredIssuer: '未登録の発行者',
-    reasonTrustBundleDisabled: '信頼バンドルが無効',
+    reasonTrustBundleDisabled: '連携先が無効',
     reasonJwksUnavailable: 'JWKS を取得できない',
     reasonInvalidSignature: '署名が不正',
     reasonExpired: '有効期限切れ',
     reasonAudienceMismatch: 'Audience が一致しない',
     reasonTtlExceeded: '有効期間の上限を超過',
-    reasonNoBindingMatch: '一致するバインディングが無い',
-    reasonAmbiguousMatch: '複数のバインディングに一致',
+    reasonNoBindingMatch: '一致する関連付けが無い',
+    reasonAmbiguousMatch: '複数の関連付けに一致',
     reasonAgentNotActive: '対応先エージェントが有効でない',
     reasonAgentUnbound: '対応先エージェントにクレデンシャルが無い',
     reasonInvalidSpiffeId: '主体が SPIFFE ID でない',
@@ -153,32 +163,32 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     reasonClientNotBound: '要求のクライアントが対応先エージェントに紐付いていない',
     reasonReplayed: '同じ jti の JWT-SVID を再び受けた',
 
-    deleteBundleTitle: '信頼バンドルを削除',
+    deleteBundleTitle: '連携先を削除',
     deleteBundleMessage:
-      '「{name}」を削除します。配下のバインディング {count} 件も同時に削除され、この発行者からのトークン交換はすべて拒否されるようになります。この操作は取り消せません。',
+      '「{name}」を削除します。配下の関連付け {count} 件も同時に削除され、この発行者からのトークン交換はすべて拒否されるようになります。この操作は取り消せません。',
     deleteBundleMessageNoBindings:
       '「{name}」を削除します。この発行者からのトークン交換はすべて拒否されるようになります。この操作は取り消せません。',
-    disableBundleTitle: '信頼バンドルを無効化',
-    enableBundleAriaLabel: '信頼バンドルを再有効化',
+    disableBundleTitle: '連携先を無効化',
+    enableBundleAriaLabel: '連携先を再有効化',
     disableBundleMessage:
-      '「{name}」を無効化します。配下のバインディング {count} 件は、再有効化するまでトークン交換に使えなくなります。',
+      '「{name}」を無効化します。配下の関連付け {count} 件は、再有効化するまでトークン交換に使えなくなります。',
     disableBundleMessageNoBindings:
       '「{name}」を無効化します。再有効化するまで、この発行者からのトークン交換は拒否されます。',
-    deleteBindingTitle: 'バインディングを削除',
-    deleteBindingMessage: '「{pattern}」のバインディングを削除します。この操作は取り消せません。',
-    disableBindingTitle: 'バインディングを無効化',
+    deleteBindingTitle: '関連付けを削除',
+    deleteBindingMessage: '「{pattern}」の関連付けを削除します。この操作は取り消せません。',
+    disableBindingTitle: '関連付けを無効化',
     disableBindingMessage:
-      '「{pattern}」のバインディングを無効化します。再有効化するまでトークン交換に使えなくなります。',
+      '「{pattern}」の関連付けを無効化します。再有効化するまでトークン交換に使えなくなります。',
 
     registeredNotice: '{name} を登録しました。',
     updatedNotice: '{name} を更新しました。',
     deletedNotice: '{name} を削除しました。',
     disabledNotice: '{name} を無効化しました。',
     enabledNotice: '{name} を再有効化しました。',
-    bindingCreatedNotice: 'バインディングを作成しました。',
-    bindingDeletedNotice: 'バインディングを削除しました。',
-    bindingDisabledNotice: 'バインディングを無効化しました。',
-    bindingEnabledNotice: 'バインディングを再有効化しました。',
+    bindingCreatedNotice: '関連付けを作成しました。',
+    bindingDeletedNotice: '関連付けを削除しました。',
+    bindingDisabledNotice: '関連付けを無効化しました。',
+    bindingEnabledNotice: '関連付けを再有効化しました。',
     jwksRefreshedNotice: 'JWKS を取得しました。鍵は {count} 個です。',
     spiffeBundleRefreshedNotice:
       'バンドルを取得しました。JWT-SVID の検証に使う鍵は {count} 個です。',
@@ -187,11 +197,11 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     genericActionError: '操作に失敗しました。',
   },
   {
-    pageTitle: 'Workload issuers',
+    pageTitle: 'Workload identity federation',
     pageDescription:
-      'Manage the issuers of workload attestations that agents present (SPIFFE JWT-SVIDs, Kubernetes or OIDC tokens) as trust configurations shared by agents. Bind them to an agent from its credentials.',
-    registerTrustBundle: 'Register trust bundle',
-    emptyNotice: 'No trust bundles have been registered yet.',
+      'With workload identity federation, IdMagic trusts the identities issued by the environments agents run in (SPIRE, Kubernetes, and so on). For each provider, register its trust domain or issuer and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
+    registerTrustBundle: 'Register provider',
+    emptyNotice: 'No providers have been registered yet.',
     backToList: 'Back to list',
     reloadAriaLabel: 'Reload',
 
@@ -223,16 +233,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     trustDomainHelp:
       'A label your operators use for a group of issuers. It cannot be changed after registration.',
     trustDomainSpiffeHelp:
-      'The SPIFFE trust domain. Use only lowercase letters, digits, ".", "-", and "_". It must be unique among the SPIFFE trust bundles of the tenant and cannot be changed after registration.',
+      'The SPIFFE trust domain. Use only lowercase letters, digits, ".", "-", and "_". It must be unique among the SPIFFE providers of the tenant and cannot be changed after registration.',
     issuerLabel: 'Issuer',
     issuerPlaceholder: 'https://issuer.example',
     issuerHelp:
       'Must match the iss claim of the attestation token exactly. It cannot be changed after registration.',
     issuerSpiffeHelp:
-      'When omitted, the iss claim is not checked and the trust bundle is found by the trust domain of the SPIFFE ID in the subject. Enter it only if SPIRE sets jwt_issuer. It cannot be changed after registration.',
+      'When omitted, the iss claim is not checked and the provider is found by the trust domain of the SPIFFE ID in the subject. Enter it only if SPIRE sets jwt_issuer. It cannot be changed after registration.',
     profileLabel: 'Verification profile',
-    profileOidc: 'OIDC-compatible JWT',
-    profileSpiffe: 'SPIFFE JWT-SVID',
+    profileOidc: 'OIDC (Kubernetes and others)',
+    profileSpiffe: 'SPIFFE',
     profileOidcHelp:
       'Verifies JWTs identified by their issuer, such as Kubernetes service account tokens. It cannot be changed after registration.',
     profileSpiffeHelp:
@@ -241,6 +251,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     jwksUriPlaceholder: 'https://issuer.example/keys',
     jwksUriHelp: 'Only https is accepted. Leave it empty to use an inline JWKS instead.',
     jwksLabel: 'Inline JWKS',
+    advancedSettings: 'Advanced settings',
+    spiffeBundleJsonLabel: 'Bundle (JSON)',
+    spiffeBundleJsonHelp:
+      'Paste a SPIFFE bundle or JWKS as JSON when you are not using a bundle URL.',
+    acceptedAudiencesSpiffeHelp:
+      'The aud accepted when a JWT-SVID is presented through Token Exchange. Client authentication with a SPIFFE ID does not use it (its aud must be only the tenant issuer identifier). Separate values with spaces or commas.',
+    spiffeBundleUrlLabel: 'Bundle URL',
+    spiffeBundleUrlPlaceholder: 'https://spire.example/bundle',
+    spiffeBundleUrlHelp:
+      'The URL of the SPIFFE bundle endpoint (https_web). The JWKS URL of the SPIRE OIDC Discovery Provider also works.',
     jwksPlaceholder: '{"keys": []}',
     jwksHelp: 'Paste the JSON directly when you are not using a JWKS URI.',
     jwksInvalidError: 'The inline JWKS is not readable as JSON.',
@@ -269,12 +289,12 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     seconds: 'seconds',
 
     bindingsTitle: 'Bindings',
-    agentBindingsTitle: 'Workload bindings',
+    agentBindingsTitle: 'Workload identity provider bindings',
     agentBindingsHelp:
-      'A binding to a Kubernetes or OIDC issuer is a condition added to a client that authenticates with a key. The deployment authenticates the client with its key and presents the workload token through Token Exchange. To authenticate with only a SPIFFE JWT-SVID, create a workload attestation above.',
-    manageTrustBundles: 'Manage workload issuers',
-    bindingBundleLabel: 'Trust bundle for the binding',
-    selectBindingBundle: 'Choose a trust bundle',
+      'A binding to a Kubernetes or OIDC issuer is a condition added to a client that authenticates with a key. The deployment authenticates the client with its key and presents the workload token through Token Exchange. To authenticate with SPIFFE, create one with Use a SPIFFE ID above.',
+    manageTrustBundles: 'Manage workload identity federation',
+    bindingBundleLabel: 'Workload identity provider for the binding',
+    selectBindingBundle: 'Choose a workload identity provider',
     bindingLoading: 'Loading workload bindings…',
     bindingLoadFailed: 'Could not load workload bindings.',
     retryBindingLoad: 'Try loading again',
@@ -317,14 +337,14 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'The most recent rejections with their reason. Misconfiguration shows up here.',
     rejectionsEmptyNotice: 'No recent rejections.',
     rejectionsTruncatedEmptyNotice:
-      'The most recent window held no rejection for this trust bundle. Look in the audit events for older ones.',
+      'The most recent window held no rejection for this provider. Look in the audit events for older ones.',
     tableHeaderOccurredAt: 'Occurred',
     tableHeaderReason: 'Reason',
     rejectionsLoadFailedError: 'Could not load the rejection history.',
     rejectionsUnknownBundle: 'Not attributed to a bundle',
 
     reasonUnregisteredIssuer: 'Unregistered issuer',
-    reasonTrustBundleDisabled: 'Trust bundle disabled',
+    reasonTrustBundleDisabled: 'Provider disabled',
     reasonJwksUnavailable: 'JWKS unavailable',
     reasonInvalidSignature: 'Invalid signature',
     reasonExpired: 'Expired',
@@ -339,13 +359,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     reasonClientNotBound: 'Requesting client is not bound to the agent',
     reasonReplayed: 'JWT-SVID with the same jti was reused',
 
-    deleteBundleTitle: 'Delete trust bundle',
+    deleteBundleTitle: 'Delete provider',
     deleteBundleMessage:
       'Delete "{name}". Its {count} binding(s) are deleted with it, and every token exchange from this issuer will be rejected. This cannot be undone.',
     deleteBundleMessageNoBindings:
       'Delete "{name}". Every token exchange from this issuer will be rejected. This cannot be undone.',
-    disableBundleTitle: 'Disable trust bundle',
-    enableBundleAriaLabel: 'Enable trust bundle',
+    disableBundleTitle: 'Disable provider',
+    enableBundleAriaLabel: 'Enable provider',
     disableBundleMessage:
       'Disable "{name}". Its {count} binding(s) cannot be used for token exchange until it is enabled again.',
     disableBundleMessageNoBindings:

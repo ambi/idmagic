@@ -6,8 +6,7 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminAgentCreatePage } from './AdminAgentCreatePage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
-import { workloadCredentialDictionary } from './workloadCredential.i18n'
-import { chooseSelectValue } from '../../test/select'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import type { AdminAgent, McpResourceServer } from '../../types'
 
 const t = adminAgentsDictionary.en
@@ -30,7 +29,7 @@ const agent: AdminAgent = {
 }
 
 const flow = agentCreateFlowDictionary.en
-const workload = workloadCredentialDictionary.en
+const spiffe = spiffeCredentialDictionary.en
 
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
@@ -110,6 +109,7 @@ describe('AdminAgentCreatePage', () => {
         target: { value: 'generated-key-agent' },
       })
       fireEvent.click(screen.getByLabelText(flow.authKey))
+      fireEvent.click(screen.getByLabelText(flow.keySourceGenerate))
       fireEvent.click(screen.getByRole('button', { name: 'Generate a key pair' }))
       const downloadButton = await screen.findByRole('button', { name: 'Download private key' })
       const accept = screen.getByRole<HTMLButtonElement>('button', {
@@ -231,7 +231,7 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
-    fireEvent.click(screen.getByLabelText(flow.authJwksUri))
+    fireEvent.click(screen.getByLabelText(flow.keySourceJwksUri))
     expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
     fireEvent.change(screen.getByLabelText(flow.jwksUriLabel), {
       target: { value: 'https://agent.example/jwks.json' },
@@ -251,7 +251,7 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
-    fireEvent.click(screen.getByLabelText(flow.authJwksUri))
+    fireEvent.click(screen.getByLabelText(flow.keySourceJwksUri))
     const jwks = screen.getByLabelText(flow.jwksUriLabel)
     for (const value of ['http://keys.example/jwks.json', 'https://keys.example/jwks.json#k']) {
       fireEvent.change(jwks, { target: { value } })
@@ -284,8 +284,8 @@ describe('AdminAgentCreatePage', () => {
     expect(paths.filter((path) => path.endsWith('/credentials'))).toHaveLength(2)
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-104: ワークロードの証明と登録済みの信頼設定を選ぶと、Agent、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ spiffe_jwt を示す。
-  it('registers an agent that authenticates with a workload attestation', async () => {
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-104: SPIFFE ID を使うと、トラストドメインの ワークロード ID 連携先へ Agent、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ spiffe_jwt を示す。
+  it('registers an agent that authenticates with a SPIFFE ID', async () => {
     const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
     stubGlobal(
       'fetch',
@@ -326,19 +326,15 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'spiffe-bot' } })
-    fireEvent.click(screen.getByLabelText(workload.kindLabel))
+    fireEvent.click(screen.getByLabelText(spiffe.kindLabel))
     expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
-    await waitFor(() =>
-      expect(document.querySelector('#workload-credential-bundle')).not.toBeNull(),
-    )
-    await chooseSelectValue(
-      document.querySelector<HTMLElement>('#workload-credential-bundle')!,
-      'tb-1',
-    )
-    fireEvent.change(document.querySelector('#workload-credential-pattern')!, {
+    fireEvent.change(document.querySelector('#agent-spiffe-id')!, {
       target: { value: 'spiffe://example.org/spiffe-bot' },
     })
-    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(workload.summaryAuth)
+    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(spiffe.summaryAuth)
+    // 失敗時の DOM の出力が重いので、真偽値で待つ。
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
+    await waitFor(() => expect(submit.disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
     expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()

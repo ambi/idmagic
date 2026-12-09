@@ -34,6 +34,7 @@ X.509-SVID は TLS の鍵の所持を証明するので、JWT-SVID より再生�
 - 検証した SPIFFE ID を、wi-25266 と同じ方法（関連付けで Agent を決め、`client_id` を束縛先と照合する）でクライアントに対応付ける。
 - 発行するアクセストークンを、証明書のサムプリントに束縛する（`cnf.x5t#S256`、RFC8705-CERT-BOUND）。
 - Authorization Server Metadata に `spiffe_x509` を載せる。
+- Agent の登録と資格情報の画面の「SPIFFE ID を使う」の中に、SVID の種類（JWT-SVID と X.509-SVID）の選択を足す。SPIFFE ID とトラストドメインからの ID プロバイダーの解決は共通にし、手段の一覧には並べない（wi-96857）。
 
 ## 対象外
 

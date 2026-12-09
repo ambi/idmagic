@@ -4,10 +4,15 @@ import { defineDictionary } from '../../lib/i18n'
 export const agentCreateFlowDictionary = defineDictionary(
   {
     authHeading: '認証',
-    authHelp:
-      'エージェントが本物であることを、秘密鍵の署名か、SPIFFE のワークロードの証明で示します。IdMagic へ渡すのは公開鍵か信頼する発行者だけです。登録と同時に認証用クライアントを作成して紐付けます。',
+    authHelp: 'エージェントが IdMagic にトークンを要求するときの、本人確認の方法を選びます。',
     authKey: '公開鍵を使う',
-    authJwksUri: 'JWKS の URL を指定する',
+    keyDescription:
+      '秘密鍵で署名したクライアントアサーション（private_key_jwt）で認証します。IdMagic には公開鍵だけを渡し、秘密鍵はエージェントの側に置きます。',
+    keySourceLabel: '公開鍵の渡し方',
+    keySourcePaste: '貼り付ける',
+    keySourceGenerate: 'ブラウザーで生成する',
+    keySourceJwksUri: 'JWKS の URL から取得する',
+    generatedPublicKeyLabel: '生成した公開鍵',
     authLater: '後で設定する',
     publicKeyLabel: '公開鍵（PEM、JWK、JWKS）',
     jwksUriLabel: 'JWKS の URL',
@@ -43,10 +48,15 @@ export const agentCreateFlowDictionary = defineDictionary(
   },
   {
     authHeading: 'Authentication',
-    authHelp:
-      'The agent proves itself by signing with its private key or with a SPIFFE workload attestation. Only the public key or the trusted issuer is given to IdMagic. An authentication client is created and bound when you register.',
+    authHelp: 'Choose how the agent proves who it is when it requests tokens from IdMagic.',
     authKey: 'Use a public key',
-    authJwksUri: 'Use a JWKS URL',
+    keyDescription:
+      'Authenticates with a client assertion signed by a private key (private_key_jwt). Only the public key is given to IdMagic; the private key stays with the agent.',
+    keySourceLabel: 'How to provide the public key',
+    keySourcePaste: 'Paste',
+    keySourceGenerate: 'Generate in the browser',
+    keySourceJwksUri: 'Fetch from a JWKS URL',
+    generatedPublicKeyLabel: 'Generated public key',
     authLater: 'Set up later',
     publicKeyLabel: 'Public key (PEM, JWK, or JWKS)',
     jwksUriLabel: 'JWKS URL',

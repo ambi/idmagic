@@ -1,12 +1,12 @@
-# 信頼バンドルを登録
+# 連携先を登録
 
-この文書は、信頼バンドルを登録の操作と状態を示す。
+この文書は、連携先を登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 信頼バンドルを登録
+[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 連携先を登録
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロードの発行者](../../../design/application/pages/admin/workload/README.md)
+分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロード ID 連携](../../../design/application/pages/admin/workload/README.md)
 
 `admin-workload-trust-bundle-create`　`/admin/workload-identity/new`
 
@@ -16,9 +16,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WorkloadIdentity](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 信頼バンドルの一覧 |
+| 入口 | 連携先の一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | OIDC と SPIFFE の方式、発行者と公開鍵、発行者メタデータの取得候補 |
+| 表示内容 | OIDC と SPIFFE の方式、OIDC の発行者と JWKS、SPIFFE のトラストドメインとバンドルの URL、SPIFFE の発行者、貼り付けるバンドル、最大有効期間の詳細設定、発行者メタデータの取得候補 |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| discover | ready | メタデータを取得 | 常時 | IdMagic.WorkloadIdentity.Operations.DiscoverWorkloadIssuerMetadata | 発行者の設定候補を表示する | [信頼バンドルを登録](admin-workload-trust-bundle-create.md) / ready | 対象の識別子と操作の入力値 |
-| save | ready | 登録 | 作成が成功 | IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle | 一覧へ戻る | [ワークロードの発行者](admin-workload-identity.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [ワークロードの発行者](admin-workload-identity.md) / ready | なし |
+| discover | ready | メタデータを取得 | 常時 | IdMagic.WorkloadIdentity.Operations.DiscoverWorkloadIssuerMetadata | 発行者の設定候補を表示する | [連携先を登録](admin-workload-trust-bundle-create.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 登録 | 作成が成功 | IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle | 一覧へ戻る | [ワークロード ID 連携](admin-workload-identity.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 連携](admin-workload-identity.md) / ready | なし |
 
 ## 表示状態
 

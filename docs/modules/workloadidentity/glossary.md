@@ -2,7 +2,7 @@
 
 | 用語 | 定義 | 別名 |
 |---|---|---|
-| WorkloadTrustBundle | テナントが登録する外部アテステーション発行者の信頼設定。トラストドメイン、発行者、JWKS の取得元またはインライン JWKS、受理する audience、外部 SVID の最大 TTL をまとめる。事前に登録した発行者だけを信頼し、Trust On First Use は許可しない。 |  |
+| WorkloadTrustBundle | テナントが登録する外部アテステーション発行者の信頼設定。トラストドメイン、発行者、JWKS の取得元またはインライン JWKS、受理する audience、外部 SVID の最大 TTL をまとめる。事前に登録した発行者だけを信頼し、Trust On First Use は許可しない。管理画面では「ワークロード ID 連携先」と呼び、その一覧の画面「ワークロード ID 連携」の中では「連携先」と略す。SPIFFE の語「信頼バンドル」は OIDC の発行者に当てはまらず、「ID プロバイダー」はユーザーがログインする外部 ID プロバイダーと紛れるので、画面では使わない。 |  |
 | AgentWorkloadBinding | `WorkloadTrustBundle` の配下で、外部主体に対する glob パターンを同じテナントの既存 `Agent` に対応付けるレコード。パターンに一致しない主体や、複数の有効な関連付けに一致するため対象を一意に決められない主体は、フェイルクローズで拒否する。 |  |
 | JwtSvid | OIDC 互換 JWT を通信形式とする外部アテステーショントークン。Kubernetes の投影 ServiceAccount トークン、クラウドのインスタンスアイデンティティトークン、SPIFFE JWT-SVID を包含する、主要な `subject_token` 種別。X.509-SVID（mTLS）は将来の拡張とする。 | JWT-SVID |
 | TrustDomain | `WorkloadTrustBundle` がまとめる論理グループ名。`spiffe` の信頼設定では SPIFFE のトラストドメイン、`oidc` の信頼設定では運用者が定める発行者グループのラベル。 |  |

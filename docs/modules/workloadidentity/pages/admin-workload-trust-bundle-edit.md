@@ -1,12 +1,12 @@
-# 信頼バンドルを編集
+# 連携先を編集
 
-この文書は、信頼バンドルを編集の操作と状態を示す。
+この文書は、連携先を編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 信頼バンドルを編集
+[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 連携先を編集
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロードの発行者](../../../design/application/pages/admin/workload/README.md)
+分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロード ID 連携](../../../design/application/pages/admin/workload/README.md)
 
 `admin-workload-trust-bundle-edit`　`/admin/workload-identity/$trustBundleId/edit`
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WorkloadIdentity](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 信頼バンドル詳細 |
+| 入口 | 連携先の詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 現在の発行者と検証設定、保存とキャンセル |
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 保存 | 更新が成功 | IdMagic.WorkloadIdentity.Operations.UpdateWorkloadTrustBundle | 詳細へ戻る | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
+| save | ready | 保存 | 更新が成功 | IdMagic.WorkloadIdentity.Operations.UpdateWorkloadTrustBundle | 詳細へ戻る | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
 
 ## 表示状態
 

@@ -1,12 +1,12 @@
-# 信頼バンドルの詳細
+# 連携先の詳細
 
-この文書は、信頼バンドルの詳細の操作と状態を示す。
+この文書は、連携先の詳細の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 信頼バンドルの詳細
+[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 連携先の詳細
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロードの発行者](../../../design/application/pages/admin/workload/README.md)
+分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロード ID 連携](../../../design/application/pages/admin/workload/README.md)
 
 `admin-workload-trust-bundle-detail`　`/admin/workload-identity/$trustBundleId`
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WorkloadIdentity](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 信頼バンドル一覧 |
+| 入口 | 連携先の一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 信頼情報と JWKS の更新結果、有効化、無効化と削除の確認、関連付けの一覧と Agent の資格情報へのリンク |
 
@@ -28,12 +28,12 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [信頼バンドルを編集](admin-workload-trust-bundle-edit.md) / ready | なし |
-| refresh | ready | 公開鍵を再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.RefreshWorkloadTrustBundleJWKS | JWKS の更新結果を表示する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
-| status | ready | 有効化または無効化を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.EnableWorkloadTrustBundle、IdMagic.WorkloadIdentity.Operations.DisableWorkloadTrustBundle | 信頼バンドルの状態を更新する | [信頼バンドルの詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
-| delete | ready | 削除を確認 | 削除が成功 | IdMagic.WorkloadIdentity.Operations.DeleteWorkloadTrustBundle | 一覧へ戻る | [ワークロードの発行者](admin-workload-identity.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [連携先を編集](admin-workload-trust-bundle-edit.md) / ready | なし |
+| refresh | ready | 公開鍵を再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.RefreshWorkloadTrustBundleJWKS | JWKS の更新結果を表示する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
+| status | ready | 有効化または無効化を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.EnableWorkloadTrustBundle、IdMagic.WorkloadIdentity.Operations.DisableWorkloadTrustBundle | 連携先の状態を更新する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
+| delete | ready | 削除を確認 | 削除が成功 | IdMagic.WorkloadIdentity.Operations.DeleteWorkloadTrustBundle | 一覧へ戻る | [ワークロード ID 連携](admin-workload-identity.md) / ready | なし |
 | credentials | ready | Agent の資格情報を開く | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](../../identity-management/pages/admin-agent-credentials.md) / ready | なし |
-| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ワークロードの発行者](admin-workload-identity.md) / ready | なし |
+| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 連携](admin-workload-identity.md) / ready | なし |
 
 ## 表示状態
 

@@ -34,29 +34,25 @@ import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
-import { AgentKeyGenerator } from './AgentKeyGenerator'
 import { isTargetScoped } from '../../lib/mcpTargetRange'
+import { type KeySource, PublicKeyFields } from './PublicKeyFields'
+import { prepareSpiffeCredential, type SpiffeProgress } from './spiffeCredential'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import {
-  ensureTrustBundle,
-  prepareWorkloadCredential,
-  type WorkloadProgress,
-} from './workloadCredential'
-import { workloadCredentialDictionary } from './workloadCredential.i18n'
-import {
-  emptyWorkloadCredential,
+  SpiffeCredentialFields,
+  useSpiffeCredentialForm,
   useSpiffeTrustBundles,
-  useWorkloadCredentialForm,
-  WorkloadCredentialFields,
-} from './WorkloadCredentialFields'
+} from './SpiffeCredentialFields'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
-type AuthMethod = 'key' | 'jwks_uri' | 'workload' | 'later'
+// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (wi-73570)。
+type AuthMethod = 'key' | 'spiffe' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
-// ワークロードの証明では、信頼設定と関連付けの段階が加わる。
-type Progress = WorkloadProgress & { agentID?: string; assigned?: boolean }
+// SPIFFE ID では、関連付けの段階が加わる。
+type Progress = SpiffeProgress & { agentID?: string; assigned?: boolean }
 
 type Operation = {
   server: McpResourceServer
@@ -100,18 +96,20 @@ export function AdminAgentCreatePage({
   const listPath = tenantURL('/admin/agents')
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
-  const wf = useDictionary(workloadCredentialDictionary)
+  const sf = useDictionary(spiffeCredentialDictionary)
   const operations = publishedOperations(resourceServers)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
   const [owner, setOwner] = useState('')
   const [method, setMethod] = useState<AuthMethod>('key')
+  const [keySource, setKeySource] = useState<KeySource>('paste')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
-  const [workload, setWorkload] = useState(emptyWorkloadCredential)
-  const trustBundles = useSpiffeTrustBundles(method === 'workload')
-  const workloadForm = useWorkloadCredentialForm(workload)
+  const [spiffeID, setSpiffeID] = useState('')
+  const trustBundles = useSpiffeTrustBundles(method === 'spiffe')
+  const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
+  const useJwksURI = method === 'key' && keySource === 'jwks_uri'
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
   const [done, setDone] = useState(false)
@@ -124,11 +122,11 @@ export function AdminAgentCreatePage({
       formSchema({
         name: requiredText(LENGTH.name),
         description: optionalText(LENGTH.description),
-        publicKey: when(method === 'key', requiredText()),
+        publicKey: when(method === 'key' && !useJwksURI, requiredText()),
         // 配置先の JWKS URI は、サーバーが tokens_jose.ValidateJWKSURI で検証する。
-        jwksURI: when(method === 'jwks_uri', requiredUrl({ https: true })),
+        jwksURI: when(useJwksURI, requiredUrl({ https: true })),
       }),
-    [method],
+    [method, useJwksURI],
   )
   const form = useFormValidation(schema, { name, description, publicKey, jwksURI })
 
@@ -138,12 +136,12 @@ export function AdminAgentCreatePage({
     .replace(
       '{auth}',
       method === 'key'
-        ? flow.summaryAuthKey
-        : method === 'jwks_uri'
+        ? useJwksURI
           ? flow.summaryAuthJwksUri
-          : method === 'workload'
-            ? wf.summaryAuth
-            : flow.summaryAuthLater,
+          : flow.summaryAuthKey
+        : method === 'spiffe'
+          ? sf.summaryAuth
+          : flow.summaryAuthLater,
     )
     .replace(
       '{operations}',
@@ -157,7 +155,7 @@ export function AdminAgentCreatePage({
 
   // keySource は入力から認証用クライアントの鍵を作る。入力が受け付けられなければ理由を返す。
   // 鍵の解析は Web Crypto を使う非同期の処理なので、欄の規則ではなく送信時に行う。
-  async function keySource(): Promise<
+  async function keyInput(): Promise<
     { jwks: { keys: Record<string, unknown>[] } } | { jwks_uri: string } | string
   > {
     if (form.data?.jwksURI !== undefined) return { jwks_uri: form.data.jwksURI }
@@ -171,10 +169,10 @@ export function AdminAgentCreatePage({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = form.data
-    const workloadInput = method === 'workload' ? workloadForm.input : undefined
-    if (!data || (method === 'workload' && !workloadInput)) {
+    const spiffeInput = method === 'spiffe' ? spiffeForm.input : undefined
+    if (!data || (method === 'spiffe' && !spiffeInput)) {
       form.revealAll()
-      if (method === 'workload') workloadForm.revealAll()
+      if (method === 'spiffe') spiffeForm.form.revealAll()
       return
     }
     if (running.current) return
@@ -182,18 +180,16 @@ export function AdminAgentCreatePage({
     setBusy(true)
     setError('')
     let next: Progress = { ...progress }
-    const record = (patch: WorkloadProgress) => {
+    const record = (patch: SpiffeProgress) => {
       next = { ...next, ...patch }
       setProgress(next)
     }
     try {
-      const key = method === 'later' || method === 'workload' ? null : await keySource()
+      const key = method === 'key' ? await keyInput() : null
       if (typeof key === 'string') {
         setError(key)
         return
       }
-      // サーバーが拒否しやすい信頼設定を、Agent を作る前に用意する (REQ-IDMANAGEMENT-105)。
-      if (workloadInput) await ensureTrustBundle(csrfToken, workloadInput, next, record)
       if (!next.agentID) {
         const created = await registerAdminAgent(csrfToken, {
           name: data.name,
@@ -212,12 +208,12 @@ export function AdminAgentCreatePage({
             .flatMap((server) => server.scopes),
         ]),
       ].join(' ')
-      if (workloadInput) {
-        await prepareWorkloadCredential(
+      if (spiffeInput) {
+        await prepareSpiffeCredential(
           csrfToken,
           { id: next.agentID, name: data.name },
           scope,
-          workloadInput,
+          spiffeInput,
           next,
           record,
         )
@@ -271,7 +267,7 @@ export function AdminAgentCreatePage({
     ? [
         `token_endpoint: ${tokenEndpoint}`,
         `client_id: ${JSON.stringify(progress.clientID)}`,
-        `token_endpoint_auth_method: ${method === 'workload' ? 'spiffe_jwt' : 'private_key_jwt'}`,
+        `token_endpoint_auth_method: ${method === 'spiffe' ? 'spiffe_jwt' : 'private_key_jwt'}`,
         ...resources.map((resource) => `resource: ${resource}`),
       ].join('\n')
     : ''
@@ -351,18 +347,17 @@ export function AdminAgentCreatePage({
             <form onSubmit={handleSubmit}>
               <div className="grid gap-6 p-6 md:grid-cols-2">
                 {error && <Alert variant="destructive">{error}</Alert>}
-                {progress.agentID || progress.trustBundleID ? (
+                {progress.agentID ? (
                   <p
                     className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2"
                     role="status"
                   >
-                    {progress.trustBundleID ? `${wf.stageTrustBundle} ` : ''}
                     {progress.agentID ? `${flow.stageAgent} ` : ''}
                     {progress.clientID
                       ? `${flow.stageClient.replace('{clientId}', progress.clientID)} `
                       : ''}
                     {progress.bound ? `${flow.stageBound} ` : ''}
-                    {progress.bindingID ? `${wf.stageBinding} ` : ''}
+                    {progress.bindingID ? `${sf.stageBinding} ` : ''}
                     {flow.stageRetry}
                   </p>
                 ) : null}
@@ -433,8 +428,7 @@ export function AdminAgentCreatePage({
                     {(
                       [
                         ['key', flow.authKey],
-                        ['jwks_uri', flow.authJwksUri],
-                        ['workload', wf.kindLabel],
+                        ['spiffe', sf.kindLabel],
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
@@ -444,8 +438,8 @@ export function AdminAgentCreatePage({
                           name="auth-method"
                           value={value}
                           checked={method === value}
-                          // 信頼設定かクライアントを作った後は、手段を変えさせない。
-                          disabled={Boolean(progress.clientID || progress.trustBundleID)}
+                          // クライアントを作った後は、手段を変えさせない。
+                          disabled={Boolean(progress.clientID)}
                           onChange={() => setMethod(value)}
                         />
                         {label}
@@ -453,51 +447,32 @@ export function AdminAgentCreatePage({
                     ))}
                   </div>
                   {method === 'key' ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="agent-create-public-key" required>
-                        {flow.publicKeyLabel}
-                      </Label>
-                      <textarea
-                        id="agent-create-public-key"
-                        rows={5}
-                        value={publicKey}
-                        disabled={Boolean(progress.clientID)}
-                        onChange={(event) => setPublicKey(event.target.value)}
-                        className="rounded-md border border-slate-300 bg-white p-2 font-mono text-xs"
-                        {...form.fieldProps('publicKey')}
-                      />
-                      <FieldError form={form} name="publicKey" />
-                      <AgentKeyGenerator
-                        disabled={busy || Boolean(progress.clientID)}
-                        onUsePublicKey={setPublicKey}
-                      />
-                    </div>
+                    <PublicKeyFields
+                      idPrefix="agent-create"
+                      source={keySource}
+                      onSourceChange={setKeySource}
+                      publicKey={publicKey}
+                      onPublicKeyChange={setPublicKey}
+                      jwksURI={jwksURI}
+                      onJwksURIChange={setJwksURI}
+                      publicKeyField={{
+                        props: form.fieldProps('publicKey'),
+                        error: <FieldError form={form} name="publicKey" />,
+                      }}
+                      jwksURIField={{
+                        props: form.fieldProps('jwksURI'),
+                        error: <FieldError form={form} name="jwksURI" />,
+                      }}
+                      disabled={busy || Boolean(progress.clientID)}
+                    />
                   ) : null}
-                  {method === 'jwks_uri' ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="agent-create-jwks-uri" required>
-                        {flow.jwksUriLabel}
-                      </Label>
-                      <Input
-                        id="agent-create-jwks-uri"
-                        type="url"
-                        value={jwksURI}
-                        disabled={Boolean(progress.clientID)}
-                        onChange={(event) => setJwksURI(event.target.value)}
-                        {...form.fieldProps('jwksURI')}
-                      />
-                      <FieldError form={form} name="jwksURI" />
-                      <p className="text-xs text-slate-500">{flow.jwksUriHelp}</p>
-                    </div>
-                  ) : null}
-                  {method === 'workload' ? (
-                    <WorkloadCredentialFields
-                      state={workload}
-                      onChange={setWorkload}
-                      validation={workloadForm}
+                  {method === 'spiffe' ? (
+                    <SpiffeCredentialFields
+                      spiffeID={spiffeID}
+                      onChange={setSpiffeID}
+                      validation={spiffeForm}
                       trustBundles={trustBundles}
                       disabled={busy || Boolean(progress.bindingID)}
-                      bundleDone={Boolean(progress.trustBundleID)}
                     />
                   ) : null}
                 </fieldset>
@@ -562,7 +537,7 @@ export function AdminAgentCreatePage({
                 </a>
                 <Button
                   type="submit"
-                  disabled={busy || !form.data || (method === 'workload' && !workloadForm.input)}
+                  disabled={busy || !form.data || (method === 'spiffe' && !spiffeForm.input)}
                 >
                   {t.register}
                 </Button>

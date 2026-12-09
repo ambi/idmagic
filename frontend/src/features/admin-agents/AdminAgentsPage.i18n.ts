@@ -53,13 +53,8 @@ export const adminAgentsDictionary = defineDictionary(
     credentialsReloadFailed:
       '操作は完了しましたが、クレデンシャルの一覧を再取得できませんでした。画面を再読み込みして確認してください。',
     credentialBound: 'クレデンシャルを追加しました。',
-    createKeyCredentialHeading: '公開鍵からクレデンシャルを作成',
-    createKeyCredentialDescription:
-      'クレデンシャルは、エージェントが「自分は本物だ」と IdMagic に証明する手段です。公開鍵を貼り付けると、その鍵で認証するクライアントを作成してこのエージェントに紐付けます。秘密鍵はエージェント側に置いたままにします。',
     publicKeyLabel: '公開鍵（PEM、JWK、JWKS）',
     credentialKindLabel: 'エージェントが認証に使うもの',
-    credentialKindKey: '公開鍵',
-    credentialKindJwksUri: 'JWKS の URL',
     keyScopeLabel: 'エージェントに許す範囲（スコープ）',
     keyScopeHelp:
       'MCP リソースサーバーに登録したスコープから選びます。文書ごとの可否は、ここではなく細粒度認可で決まります。',
@@ -162,13 +157,8 @@ export const adminAgentsDictionary = defineDictionary(
     credentialsReloadFailed:
       'The operation completed, but the credential list could not be refreshed. Reload the page to check the current credentials.',
     credentialBound: 'The credential has been added.',
-    createKeyCredentialHeading: 'Create a credential from a public key',
-    createKeyCredentialDescription:
-      'A credential is how the agent proves its identity to IdMagic. Paste the public key to create a client that authenticates with it and bind it to this agent. The private key stays with the agent.',
     publicKeyLabel: 'Public key (PEM, JWK, or JWKS)',
     credentialKindLabel: 'What the agent authenticates with',
-    credentialKindKey: 'Public key',
-    credentialKindJwksUri: 'JWKS URL',
     keyScopeLabel: 'What the agent may request (scopes)',
     keyScopeHelp:
       'Choose from the scopes registered on MCP resource servers. Access to each document is decided by fine-grained authorization, not here.',

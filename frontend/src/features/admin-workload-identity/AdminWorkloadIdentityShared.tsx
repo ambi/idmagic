@@ -159,24 +159,76 @@ export function EnabledStatusBadge({
 
 // TrustBundleFormFields は登録/編集で共有するフォーム本体。profile、issuer、trust_domain は
 // 更新リクエストが受け付けないため、編集時は locked にして入力できないことを示す。
-// spiffe では発行者を省けるため、必須の表示を外す。
+// spiffe では、Okta の SPIFFE の信頼ドメインと同じく、トラストドメインとバンドルの URL を主な入力にし、
+// 省ける発行者、貼り付けるバンドル、最大有効期間を詳細設定へ寄せる。
 export function TrustBundleFormFields({
   form,
   validation,
   onChange,
   locked,
-  profileLocked = locked,
   t,
 }: {
   form: BundleFormState
   validation: TrustBundleValidation
   onChange: (next: BundleFormState) => void
   locked: boolean
-  // profileLocked は種別だけを固定する。Agent の資格情報の画面は spiffe の信頼設定だけを作る。
-  profileLocked?: boolean
   t: Dictionary
 }) {
-  const issuerRequired = form.profile === 'oidc'
+  const spiffe = form.profile === 'spiffe'
+  const help = (text: string) => <p className="text-xs leading-5 text-slate-500">{text}</p>
+  const issuer = (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="issuer" required={!spiffe} optional={spiffe}>
+        {t.issuerLabel}
+      </Label>
+      <Input
+        id="issuer"
+        type="url"
+        value={form.issuer}
+        disabled={locked}
+        placeholder={t.issuerPlaceholder}
+        onChange={(event) => onChange({ ...form, issuer: event.target.value })}
+        required={!spiffe}
+        {...validation.fieldProps('issuer')}
+      />
+      <FieldError form={validation} name="issuer" />
+      {help(spiffe ? t.issuerSpiffeHelp : t.issuerHelp)}
+    </div>
+  )
+  const jwks = (
+    <div className="flex flex-col gap-1.5 md:col-span-2">
+      <Label htmlFor="jwks">{spiffe ? t.spiffeBundleJsonLabel : t.jwksLabel}</Label>
+      <textarea
+        id="jwks"
+        value={form.jwks}
+        rows={4}
+        placeholder={t.jwksPlaceholder}
+        onChange={(event) => onChange({ ...form, jwks: event.target.value })}
+        className="rounded-md border border-slate-300 bg-white p-2 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+        {...validation.fieldProps('jwks')}
+      />
+      <FieldError form={validation} name="jwks" />
+      {help(spiffe ? t.spiffeBundleJsonHelp : t.jwksHelp)}
+    </div>
+  )
+  const maxTtl = (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="max_ttl" required>
+        {t.maxTtlLabel}
+      </Label>
+      <Input
+        id="max_ttl"
+        type="number"
+        min={1}
+        value={form.maxTtlSeconds}
+        onChange={(event) => onChange({ ...form, maxTtlSeconds: event.target.value })}
+        required
+        {...validation.fieldProps('maxTtlSeconds')}
+      />
+      <FieldError form={validation} name="maxTtlSeconds" />
+      {help(t.maxTtlHelp)}
+    </div>
+  )
   return (
     <>
       <div className="flex flex-col gap-1.5 md:col-span-2">
@@ -186,7 +238,7 @@ export function TrustBundleFormFields({
         <Select
           id="profile"
           value={form.profile}
-          disabled={profileLocked}
+          disabled={locked}
           aria-label={t.profileLabel}
           options={[
             { value: 'oidc', label: t.profileOidc },
@@ -196,9 +248,7 @@ export function TrustBundleFormFields({
             onChange({ ...form, profile: value as WorkloadTrustBundleProfile })
           }
         />
-        <p className="text-xs leading-5 text-slate-500">
-          {form.profile === 'spiffe' ? t.profileSpiffeHelp : t.profileOidcHelp}
-        </p>
+        {help(spiffe ? t.profileSpiffeHelp : t.profileOidcHelp)}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="name" required>
@@ -212,7 +262,7 @@ export function TrustBundleFormFields({
           {...validation.fieldProps('name')}
         />
         <FieldError form={validation} name="name" />
-        <p className="text-xs leading-5 text-slate-500">{t.nameHelp}</p>
+        {help(t.nameHelp)}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="trust_domain" required>
@@ -228,56 +278,23 @@ export function TrustBundleFormFields({
           {...validation.fieldProps('trustDomain')}
         />
         <FieldError form={validation} name="trustDomain" />
-        <p className="text-xs leading-5 text-slate-500">
-          {form.profile === 'spiffe' ? t.trustDomainSpiffeHelp : t.trustDomainHelp}
-        </p>
+        {help(spiffe ? t.trustDomainSpiffeHelp : t.trustDomainHelp)}
       </div>
+      {spiffe ? null : issuer}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="issuer" required={issuerRequired} optional={!issuerRequired}>
-          {t.issuerLabel}
-        </Label>
-        <Input
-          id="issuer"
-          type="url"
-          value={form.issuer}
-          disabled={locked}
-          placeholder={t.issuerPlaceholder}
-          onChange={(event) => onChange({ ...form, issuer: event.target.value })}
-          required={issuerRequired}
-          {...validation.fieldProps('issuer')}
-        />
-        <FieldError form={validation} name="issuer" />
-        <p className="text-xs leading-5 text-slate-500">
-          {issuerRequired ? t.issuerHelp : t.issuerSpiffeHelp}
-        </p>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="jwks_uri">{t.jwksUriLabel}</Label>
+        <Label htmlFor="jwks_uri">{spiffe ? t.spiffeBundleUrlLabel : t.jwksUriLabel}</Label>
         <Input
           id="jwks_uri"
           type="url"
           value={form.jwksUri}
-          placeholder={t.jwksUriPlaceholder}
+          placeholder={spiffe ? t.spiffeBundleUrlPlaceholder : t.jwksUriPlaceholder}
           onChange={(event) => onChange({ ...form, jwksUri: event.target.value })}
           {...validation.fieldProps('jwksUri')}
         />
         <FieldError form={validation} name="jwksUri" />
-        <p className="text-xs leading-5 text-slate-500">{t.jwksUriHelp}</p>
+        {help(spiffe ? t.spiffeBundleUrlHelp : t.jwksUriHelp)}
       </div>
-      <div className="flex flex-col gap-1.5 md:col-span-2">
-        <Label htmlFor="jwks">{t.jwksLabel}</Label>
-        <textarea
-          id="jwks"
-          value={form.jwks}
-          rows={4}
-          placeholder={t.jwksPlaceholder}
-          onChange={(event) => onChange({ ...form, jwks: event.target.value })}
-          className="rounded-md border border-slate-300 bg-white p-2 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
-          {...validation.fieldProps('jwks')}
-        />
-        <FieldError form={validation} name="jwks" />
-        <p className="text-xs leading-5 text-slate-500">{t.jwksHelp}</p>
-      </div>
+      {spiffe ? null : jwks}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="accepted_audiences" required>
           {t.acceptedAudiencesLabel}
@@ -291,24 +308,21 @@ export function TrustBundleFormFields({
           {...validation.fieldProps('acceptedAudiences')}
         />
         <FieldError form={validation} name="acceptedAudiences" />
-        <p className="text-xs leading-5 text-slate-500">{t.acceptedAudiencesHelp}</p>
+        {help(spiffe ? t.acceptedAudiencesSpiffeHelp : t.acceptedAudiencesHelp)}
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="max_ttl" required>
-          {t.maxTtlLabel}
-        </Label>
-        <Input
-          id="max_ttl"
-          type="number"
-          min={1}
-          value={form.maxTtlSeconds}
-          onChange={(event) => onChange({ ...form, maxTtlSeconds: event.target.value })}
-          required
-          {...validation.fieldProps('maxTtlSeconds')}
-        />
-        <FieldError form={validation} name="maxTtlSeconds" />
-        <p className="text-xs leading-5 text-slate-500">{t.maxTtlHelp}</p>
-      </div>
+      {spiffe ? (
+        // 入力の誤りは詳細設定の中にもあり得るので、閉じたままでも欄のエラーで送信を止める。
+        <details className="md:col-span-2" open={Boolean(form.issuer || form.jwks)}>
+          <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            {issuer}
+            {maxTtl}
+            {jwks}
+          </div>
+        </details>
+      ) : (
+        maxTtl
+      )}
     </>
   )
 }

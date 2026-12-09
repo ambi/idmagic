@@ -45,7 +45,7 @@ test('workload identity setup previews and edits bindings', async () => {
     const bundleID = bundleURL.split('/').at(-1)!
     await view.navigate(`${uiOrigin}${credentialsURL}`)
     await waitForPage(view, 'admin-agent-credentials')
-    await waitForText(view, 'Trust bundle for the binding')
+    await waitForText(view, 'Workload identity provider for the binding')
     await setSelectValue(view, '#workload-binding-bundle', bundleID)
     await waitForText(view, 'This agent has no OAuth2Client binding and cannot exchange tokens.')
     await setInputValue(view, '#subject_pattern', `ns/${suffix}/*`)
@@ -80,11 +80,12 @@ test('workload identity setup previews and edits bindings', async () => {
   }
 }, 90_000)
 
-//spec:covers REQ-IDMANAGEMENT-104: Agent の資格情報の画面から SPIFFE の発行者を登録し、spiffe_jwt のクライアントと関連付けまでを実 API で作る。
-test('workload attestation credential is created from the agent credentials page', async () => {
+//spec:covers REQ-IDMANAGEMENT-104: SPIFFE のワークロード ID 連携先を登録してから、Agent の資格情報の画面で SPIFFE ID を入力し、spiffe_jwt のクライアントと関連付けまでを実 API で作る。
+test('SPIFFE ID credential is created from the agent credentials page', async () => {
   const view = await openWebView({ width: 1440, height: 1800 })
   try {
     const suffix = String(Date.now())
+    const trustDomain = `td-${suffix}.example`
     await navigateAndLogin(view, '/realms/default/admin/agents/new', 'admin-agent-create')
     await setInputValue(view, '#agent-name', `SPIFFE agent ${suffix}`)
     await view.evaluate(
@@ -96,20 +97,38 @@ test('workload attestation credential is created from the agent credentials page
     await view.navigate(`${uiOrigin}${credentialsURL}`)
     await waitForPage(view, 'admin-agent-credentials')
     await view.evaluate(
-      `document.querySelector('input[name="credential-kind"][value="workload"]').click()`,
+      `document.querySelector('input[name="credential-kind"][value="spiffe"]').click()`,
     )
-    await view.evaluate(
-      `document.querySelector('input[name="workload-bundle-source"][value="new"]').click()`,
+    await setInputValue(view, '#agent-spiffe-id', `spiffe://${trustDomain}/agent`)
+    // ワークロード ID 連携先は資格情報の画面では作らず、登録の画面へ案内する。
+    await waitForText(
+      view,
+      `No enabled workload identity provider exists for trust domain "${trustDomain}". Register one first.`,
     )
+
+    await view.navigate(`${uiOrigin}/realms/default/admin/workload-identity/new`)
+    await waitForPage(view, 'admin-workload-trust-bundle-create')
+    await setSelectValue(view, '#profile', 'spiffe')
     await setInputValue(view, '#name', `SPIRE ${suffix}`)
-    await setInputValue(view, '#trust_domain', `td-${suffix}.example`)
-    await setInputValue(view, '#jwks_uri', 'https://spire.example/keys')
+    await setInputValue(view, '#trust_domain', trustDomain)
+    await setInputValue(view, '#jwks_uri', 'https://spire.example/bundle')
     await setInputValue(view, '#accepted_audiences', 'idmagic')
-    await setInputValue(view, '#workload-credential-pattern', `spiffe://td-${suffix}.example/agent`)
-    await clickButtonByText(view, 'Create and bind')
-    await waitForText(view, 'The agent can now authenticate with a workload attestation.')
-    await waitForText(view, `spiffe://td-${suffix}.example/agent`)
+    await clickButtonByText(view, 'Register')
     await waitForText(view, `SPIRE ${suffix}`)
+
+    await view.navigate(`${uiOrigin}${credentialsURL}`)
+    await waitForPage(view, 'admin-agent-credentials')
+    await view.evaluate(
+      `document.querySelector('input[name="credential-kind"][value="spiffe"]').click()`,
+    )
+    await setInputValue(view, '#agent-spiffe-id', `spiffe://${trustDomain}/agent`)
+    await waitForText(
+      view,
+      `Trust domain "${trustDomain}" is verified by workload identity provider "SPIRE ${suffix}".`,
+    )
+    await clickButtonByText(view, 'Create and bind')
+    await waitForText(view, 'The agent can now authenticate with a SPIFFE ID.')
+    await waitForText(view, `spiffe://${trustDomain}/agent`)
   } finally {
     view.close()
   }
