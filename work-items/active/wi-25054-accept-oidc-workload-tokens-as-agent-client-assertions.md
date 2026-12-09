@@ -4,7 +4,7 @@ authors: [tn]
 risk: medium
 reversibility: reversible
 created_at: 2026-12-10
-priority: p3
+priority: p2
 group: workload-identity
 depends_on: []
 change_kind: feature
@@ -20,13 +20,24 @@ affected_spec:
 
 2026-12-10 に確かめた時点で、鍵を持たずに Agent が認証できるのは SPIFFE の JWT-SVID（`spiffe_jwt` のクライアント、REQ-OAUTH2-089）だけである。
 `oidc` の信頼設定（Kubernetes の ServiceAccount トークン、外部の OIDC の発行者）の証明は Token Exchange の `subject_token` に限られ、要求するクライアント自身の認証を別に求める（REQ-WORKLOADIDENTITY-001）。
-Agent に束縛できるクライアントの認証方式は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt` だけなので、SPIRE を使わない Kubernetes のワークロードは、ServiceAccount トークンを持っていても秘密鍵を配る必要がある。
+Agent に束縛できるクライアントの認証方式は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt` だけである。
 
-[wi-46542](../done/wi-46542-choose-workload-attestation-as-an-agent-credential.md) は、この制約のために、Agent の資格情報の画面で鍵と同列に示すワークロードの証明を SPIFFE だけにし、この項目を対象外として切り出した。
+サーバーで動く Agent の多くは、SPIFFE ではなく OIDC のトークンを持つ環境で動く。
 
-優先度は workload-identity の基準の p2 から始め、新しい認証方式であり、求める利用者をまだ挙げられないので p3 とした。
-比べた項目は、同じグループの [wi-76418](wi-76418-exchange-spire-issued-jwt-svid-end-to-end.md)（既存の経路の確認、p2）と [wi-73570](wi-73570-accept-x509-svid-over-mtls.md)（新しい証明の手段）である。
-SPIRE を使わない Kubernetes での鍵なしの認証を求める利用者が現れたら、p2 へ見直す。
+- GitHub Actions などの CI は、ジョブごとに OIDC のトークンを発行する。
+- EKS、GKE、AKS を含む Kubernetes は、SPIRE を入れなくても ServiceAccount トークンを発行する。SPIRE の運用は重く、入れていない組織の方が多い。
+
+これらの環境の Agent には、今は秘密鍵を配る必要がある。
+長く使える秘密を配らないというワークロード ID 連携の目的（[設計判断](../../docs/modules/workloadidentity/decisions.md#外部のアテステーションを検証する-rp-に徹し長期のシークレットを配らない)）が、利用者のいちばん多い環境で果たせていない。
+Microsoft Entra ID のフェデレーション資格情報、Google Cloud の Workload Identity 連携、AWS の `AssumeRoleWithWebIdentity` は、どれも外部の OIDC トークンで鍵を要らなくしており、同種の製品では標準的な機能である。
+
+[wi-46542](../done/wi-46542-choose-workload-attestation-as-an-agent-credential.md) は、この制約のために、Agent の資格情報の画面で鍵と同列に示す手段を SPIFFE だけにし、この項目を対象外として切り出した。
+
+優先度は workload-identity の基準の p2 とした。
+起票時は求める利用者を挙げられないとして p3 にしたが、2026-12-10 に利用者と見直し、上の環境での需要と同種の製品の標準的な扱いから p2 に上げた。
+比べた項目は、同じグループの [wi-76418](wi-76418-exchange-spire-issued-jwt-svid-end-to-end.md)（SPIRE の JWT-SVID の経路の確認、p2）と [wi-73570](wi-73570-accept-x509-svid-over-mtls.md)（X.509-SVID、p3）である。
+X.509-SVID は SPIRE を運用する組織に限られるのに対し、この項目は SPIRE のない環境を広く対象にするので、wi-73570 より先に置く。
+製品の対象をサーバーで動かない Agent に絞る場合は、p3 へ戻すか中止する。
 
 ## 対象範囲
 
@@ -50,6 +61,7 @@ Google Cloud と AWS は、クライアント認証なしの Token Exchange（ST
 
 ### 未解決の問い
 
+- 実装の形。外部のトークンを `client_assertion` として受け付ける（Entra ID）か、クライアント認証なしの Token Exchange を許す（Google Cloud、AWS）か。前者は既存のクライアントと Agent の束縛にそのまま乗るので、2026-12-10 の時点では前者を有力とする。
 - 新しい認証方式の名前と、メタデータの `token_endpoint_auth_methods_supported` への載せ方。
 - `aud` に求める値。`spiffe_jwt` と同じくテナントの発行者識別子だけにするか、信頼設定の受理する audience を使うか。
 - Bearer のトークンを提示するだけで認証になるので、`jti` のないトークン（Kubernetes の ServiceAccount トークン）の再生をどう抑えるか。
