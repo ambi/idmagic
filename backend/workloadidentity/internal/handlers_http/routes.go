@@ -438,6 +438,8 @@ func invalidWorkload(err error) (contract.Body, bool) {
 		return contract.Problem("workload_trust_bundle_invalid_trust_domain", "trust_domain is not a valid SPIFFE trust domain."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS):
 		return contract.Problem("workload_trust_bundle_jwks_required", "jwks_uri or jwks is required."), true
+	case errors.Is(err, workloadusecases.ErrTrustBundleJWKSSourceConflict):
+		return contract.Problem("workload_trust_bundle_jwks_source_conflict", "Specify either jwks_uri or jwks, not both."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleNameRequired):
 		return contract.Problem("workload_trust_bundle_name_required", "The trust bundle name is required."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleIssuerRequired):

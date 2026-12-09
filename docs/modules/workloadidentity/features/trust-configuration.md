@@ -12,7 +12,7 @@
 
 ## モデル
 
-信頼設定は、JWKS の取得元（`jwks_uri`）かインラインの `jwks` のどちらかを持つ。
+信頼設定は、JWKS の取得元（`jwks_uri`）かインラインの `jwks` のどちらか一方を持つ。
 信頼設定は、検証の種別として `oidc` か `spiffe` を持つ。
 `oidc` の信頼設定は発行者を必ず持ち、トラストドメインは運用者のラベルである。
 `spiffe` の信頼設定はトラストドメインを SPIFFE のトラストドメインとして持ち、発行者は任意である。
@@ -86,6 +86,8 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - 管理者が種別を指定せずに信頼設定を登録したとき、WorkloadIdentity は、種別を `oidc` にする。
 - 管理者が最大 TTL を指定せずに信頼設定を登録したとき、WorkloadIdentity は、最大 TTL を 3,600 秒にする。
 - 管理者が信頼設定の名前、`jwks_uri`、`jwks`、受理する audience、最大 TTL を更新したとき、WorkloadIdentity は、指定した項目だけを保存し、200 と信頼設定を返し、`WorkloadTrustBundleUpdated` を発行する。
+- 管理者が `jwks_uri` を指定して信頼設定を更新したとき、WorkloadIdentity は、インラインの `jwks` を消す。
+- 管理者が `jwks` を指定して信頼設定を更新したとき、WorkloadIdentity は、`jwks_uri` を消す。
 - 管理者が信頼設定を更新したとき、WorkloadIdentity は、種別、発行者、トラストドメインを変えない。
 - 管理者がどの項目も指定せずに信頼設定を更新したとき、WorkloadIdentity は、200 と信頼設定を返し、イベントを発行しない。
 - 管理者が信頼設定を無効化または再有効化したとき、WorkloadIdentity は、状態を `disabled` または `enabled` にし、204 を返し、`WorkloadTrustBundleDisabled` または `WorkloadTrustBundleEnabled` を発行する。
@@ -98,6 +100,9 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - `oidc` の信頼設定では、発行者のない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_issuer_required` で拒否する。
 - `spiffe` の信頼設定では、トラストドメインが SPIFFE のトラストドメインの構文を満たさない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_trust_domain` で拒否する。
 - `jwks_uri` と `jwks` のどちらもない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_jwks_required` で拒否する。
+- 管理者が空の `jwks_uri` を指定したとき、WorkloadIdentity は、`jwks_uri` を指定しなかったものとして扱う。
+- `jwks_uri` と `jwks` の両方を指定した登録または更新を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_jwks_source_conflict` で拒否する。
+- **判断**：取得元を一方に限る。両方を持つと署名の検証はインラインの `jwks` を使うのに、画面と API は `jwks_uri` も示し、管理者が実際の検証の鍵を読み違えるためである。この規則の前に両方を持って保存された信頼設定は、取得元を指定する更新までインラインの `jwks` で検証し続ける。
 - 受理する audience が空の登録または更新を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_audiences_required` で拒否する。
 - 0 以下の最大 TTL の更新を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_ttl` で拒否する。
 - 同じテナントのほかの信頼設定と同じ名前を指定された場合、WorkloadIdentity は、409 と `workload_trust_bundle_name_conflict` で拒否する。

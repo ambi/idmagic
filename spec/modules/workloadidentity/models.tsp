@@ -42,6 +42,10 @@ model WorkloadAttestationRejectedError {
 model WorkloadTrustBundleJwksRequiredError is ProblemDetails;
 
 
+@doc("`jwks_uri` と `jwks` を同じ要求で両方与えた。取得元はどちらか一方に限る。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:workload_trust_bundle_jwks_source_conflict` である。")
+model WorkloadTrustBundleJwksSourceConflictError is ProblemDetails;
+
+
 @doc("`name` が空である。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:workload_trust_bundle_name_required` である。")
 model WorkloadTrustBundleNameRequiredError is ProblemDetails;
 

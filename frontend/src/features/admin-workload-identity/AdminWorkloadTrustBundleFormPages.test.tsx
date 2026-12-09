@@ -141,6 +141,7 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
     await renderWithRouter(<AdminWorkloadTrustBundleCreatePage csrfToken="csrf" />)
 
     fill(t.nameLabel, 'prod-cluster')
+    fireEvent.click(screen.getByLabelText(t.keySourcePaste))
     fill(t.jwksLabel, '{not json')
     fireEvent.submit(screen.getByRole('button', { name: t.register }).closest('form')!)
 
@@ -161,16 +162,45 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
     expect(screen.getByLabelText(t.issuerLabel)).toHaveAccessibleDescription(t.issuerHttpsError)
     fill(t.issuerLabel, 'https://issuer.example')
 
-    const jwks = screen.getByLabelText(t.jwksLabel)
-    fireEvent.blur(jwks)
-    expect(jwks).toHaveAccessibleDescription(t.jwksSourceRequiredError)
     const register = screen.getByRole('button', { name: t.register })
     expect(register).toBeDisabled()
     fireEvent.submit(register.closest('form')!)
     expect(fetchMock).not.toHaveBeenCalled()
 
+    // 貼り付けを選ぶと、URL ではなく JSON を求める。
+    fireEvent.click(screen.getByLabelText(t.keySourcePaste))
+    expect(screen.queryByLabelText(t.jwksUriLabel)).toBeNull()
+    const jwks = screen.getByLabelText(t.jwksLabel)
+    fireEvent.blur(jwks)
+    expect(jwks).toHaveAccessibleDescription(t.jwksRequiredError)
+
+    fireEvent.click(screen.getByLabelText(t.keySourceUri))
     fill(t.jwksUriLabel, 'https://issuer.example/jwks.json')
     expect(register).toBeEnabled()
+  })
+
+  //spec:covers REQ-WORKLOADIDENTITY-008: 鍵の取得元は二者択一で、選んだ取得元だけを送る。
+  it('sends only the chosen key source', async () => {
+    const fetchMock = mock((_url: string, _init: RequestInit) =>
+      Promise.resolve(response(201, bundle)),
+    )
+    stubGlobal('fetch', fetchMock)
+    stubGlobal('location', { assign: mock(), pathname: '/', search: '' })
+    await renderWithRouter(<AdminWorkloadTrustBundleCreatePage csrfToken="csrf" />)
+
+    fill(t.nameLabel, 'prod-cluster')
+    fill(t.trustDomainLabel, 'prod.example')
+    fill(t.issuerLabel, 'https://issuer.example')
+    fill(t.acceptedAudiencesLabel, 'idmagic')
+    fill(t.jwksUriLabel, 'https://issuer.example/jwks.json')
+    fireEvent.click(screen.getByLabelText(t.keySourcePaste))
+    fill(t.jwksLabel, '{"keys": []}')
+    fireEvent.submit(screen.getByRole('button', { name: t.register }).closest('form')!)
+
+    await screen.findByRole('button', { name: t.register })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body))
+    expect(body.jwks).toEqual({ keys: [] })
+    expect('jwks_uri' in body).toBe(false)
   })
 })
 
@@ -190,14 +220,19 @@ describe('AdminWorkloadTrustBundleEditPage', () => {
 
   it('starts from the stored values, with the inline JWKS left blank because it is never returned', async () => {
     await renderWithRouter(
-      <AdminWorkloadTrustBundleEditPage csrfToken="csrf" trustBundle={bundle} />,
+      <AdminWorkloadTrustBundleEditPage
+        csrfToken="csrf"
+        trustBundle={{ ...bundle, jwks_uri: undefined, has_inline_jwks: true }}
+      />,
     )
 
     expect(screen.getByLabelText(t.acceptedAudiencesLabel)).toHaveValue(
       'idmagic https://idmagic.example',
     )
     expect(screen.getByLabelText(t.maxTtlLabel)).toHaveValue(900)
+    expect(screen.getByLabelText(t.keySourcePaste)).toBeChecked()
     expect(screen.getByLabelText(t.jwksLabel)).toHaveValue('')
+    expect(screen.getByText(t.jwksKeepHelp)).toBeInTheDocument()
   })
 
   it('leaves an untouched JWKS URI out of the update, so an inline-only bundle keeps its keys', async () => {
@@ -223,7 +258,32 @@ describe('AdminWorkloadTrustBundleEditPage', () => {
     expect('jwks_uri' in JSON.parse(String(init.body))).toBe(false)
   })
 
-  it('sends an emptied JWKS URI so the operator can actually clear it', async () => {
+  //spec:covers REQ-WORKLOADIDENTITY-008: インラインの鍵から URL へ切り替えると、URL だけを送る（サーバーがインラインの鍵を消す）。
+  it('switches an inline bundle to a JWKS URL', async () => {
+    const fetchMock = mock((_url: string, _init: RequestInit) =>
+      Promise.resolve(response(200, bundle)),
+    )
+    stubGlobal('fetch', fetchMock)
+    stubGlobal('location', { assign: mock(), pathname: '/', search: '' })
+    await renderWithRouter(
+      <AdminWorkloadTrustBundleEditPage
+        csrfToken="csrf"
+        trustBundle={{ ...bundle, jwks_uri: undefined, has_inline_jwks: true }}
+      />,
+    )
+
+    fireEvent.click(screen.getByLabelText(t.keySourceUri))
+    fill(t.jwksUriLabel, 'https://issuer.example/rotated.json')
+    fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
+
+    await screen.findByRole('button', { name: t.update })
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body))
+    expect(body.jwks_uri).toBe('https://issuer.example/rotated.json')
+    expect('jwks' in body).toBe(false)
+  })
+
+  //spec:covers REQ-WORKLOADIDENTITY-008: URL から貼り付けへ切り替えるときは JSON を求め、JSON だけを送る。
+  it('requires pasted keys when switching a URL bundle to a pasted JWKS', async () => {
     const fetchMock = mock((_url: string, _init: RequestInit) =>
       Promise.resolve(response(200, bundle)),
     )
@@ -233,12 +293,16 @@ describe('AdminWorkloadTrustBundleEditPage', () => {
       <AdminWorkloadTrustBundleEditPage csrfToken="csrf" trustBundle={bundle} />,
     )
 
-    fill(t.jwksUriLabel, '')
-    fireEvent.submit(screen.getByRole('button', { name: t.update }).closest('form')!)
+    fireEvent.click(screen.getByLabelText(t.keySourcePaste))
+    const update = screen.getByRole('button', { name: t.update })
+    expect(update).toBeDisabled()
+    fill(t.jwksLabel, '{"keys": []}')
+    fireEvent.submit(update.closest('form')!)
 
     await screen.findByRole('button', { name: t.update })
-    const [, init] = fetchMock.mock.calls[0]
-    expect(JSON.parse(String(init.body)).jwks_uri).toBe('')
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body))
+    expect(body.jwks).toEqual({ keys: [] })
+    expect('jwks_uri' in body).toBe(false)
   })
 
   it('omits the inline JWKS from the update when the field was left blank', async () => {

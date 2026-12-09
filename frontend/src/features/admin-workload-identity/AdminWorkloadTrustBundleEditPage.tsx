@@ -41,17 +41,17 @@ export function AdminWorkloadTrustBundleEditPage({
       validation.revealAll()
       return
     }
-    const jwks = parseInlineJwks(data.jwks)
-    const jwksUri = data.jwksUri ?? ''
+    const jwks = parseInlineJwks(data.jwks ?? '')
+    const jwksUri = data.jwksUri
+    // サーバーは指定した取得元へ切り替え、もう一方を消す (REQ-WORKLOADIDENTITY-008)。URL は、変えたときか、
+    // インラインの鍵から切り替えるときだけ送る。インラインの鍵は、空欄なら保存済みの鍵を保つので送らない。
+    const sendJwksUri =
+      jwksUri !== undefined && (jwksUri !== (trustBundle.jwks_uri ?? '') || form.storedInlineJwks)
     setSaving(true)
     try {
       await updateWorkloadTrustBundle(csrfToken, trustBundle.id, {
         name: data.name,
-        // jwks_uri は非 nil なら空文字でも上書きされるため、変更が無ければ送らない。常に送ると
-        // インライン JWKS だけのバンドルで名前を直しただけの更新が取得元設定を空にしてしまう。
-        // 逆に、意図して空にした場合は空文字を送る必要がある (それが唯一の消し方である)。
-        ...(jwksUri === (trustBundle.jwks_uri ?? '') ? {} : { jwks_uri: jwksUri }),
-        // インライン JWKS は空欄が「差し替えない」であって「消す」ではないので送らない。
+        ...(sendJwksUri ? { jwks_uri: jwksUri } : {}),
         ...(jwks.ok && jwks.value ? { jwks: jwks.value } : {}),
         accepted_audiences: data.acceptedAudiences,
         max_subject_token_ttl_seconds: data.maxTtlSeconds,

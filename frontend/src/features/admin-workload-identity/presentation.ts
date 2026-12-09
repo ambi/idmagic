@@ -70,8 +70,9 @@ export function rejectionsForTrustBundle(
 // jwksSource は鍵素材の出どころを 1 行で示す。inline JWKS の本体は API が返さないため、
 // 設定済みであるという事実だけを名前で示す。
 export function jwksSource(bundle: WorkloadTrustBundle, t: Dictionary): string {
-  if (bundle.jwks_uri) return bundle.jwks_uri
+  // 両方を持つ古い設定では、検証はインラインの鍵を使うので、そちらを示す。
   if (bundle.has_inline_jwks) return t.jwksSourceInline
+  if (bundle.jwks_uri) return bundle.jwks_uri
   return t.jwksSourceNone
 }
 

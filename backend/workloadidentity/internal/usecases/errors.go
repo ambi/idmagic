@@ -14,6 +14,7 @@ var (
 	ErrTrustBundleInvalidTrustDomain  = errors.New("trust_domain is not a valid SPIFFE trust domain")
 	ErrTrustBundleInvalidProfile      = errors.New("workload trust bundle profile is not oidc or spiffe")
 	ErrTrustBundleMissingJWKS         = errors.New("jwks_uri or jwks is required")
+	ErrTrustBundleJWKSSourceConflict  = errors.New("specify either jwks_uri or jwks, not both")
 	ErrTrustBundleNameRequired        = errors.New("workload trust bundle name is required")
 	ErrTrustBundleIssuerRequired      = errors.New("workload trust bundle issuer is required")
 	ErrTrustBundleAudiencesEmpty      = errors.New("accepted_audiences must not be empty")

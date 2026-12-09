@@ -25,6 +25,7 @@
   | --- | --- | --- |
   | EX-WORKLOADIDENTITY-008-02 | `jwks_uri` と `jwks` のどちらも指定しない | RegisterWorkloadTrustBundle が WorkloadTrustBundleJwksRequiredError で拒否される |
   | EX-WORKLOADIDENTITY-008-03 | 同じテナント内に同じ発行者の WorkloadTrustBundle がすでに存在する | RegisterWorkloadTrustBundle が WorkloadTrustBundleIssuerConflictError で拒否される |
+  | EX-WORKLOADIDENTITY-008-04 | `jwks_uri` と `jwks` の両方を指定する | RegisterWorkloadTrustBundle が WorkloadTrustBundleJwksSourceConflictError で拒否される |
 
 ## Rule: REQ-WORKLOADIDENTITY-009 管理者は他テナントの Agent への関連付けを作成できない
 

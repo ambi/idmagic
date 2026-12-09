@@ -162,6 +162,7 @@ model RegisterWorkloadTrustBundleError409 {
 
 union RegisterWorkloadTrustBundleError422Body {
   IdMagic.Contract.WorkloadTrustBundleJwksRequiredError,
+  IdMagic.Contract.WorkloadTrustBundleJwksSourceConflictError,
   IdMagic.Contract.WorkloadTrustBundleNameRequiredError,
   IdMagic.Contract.WorkloadTrustBundleIssuerRequiredError,
   IdMagic.Contract.WorkloadTrustBundleAudiencesRequiredError,
@@ -224,6 +225,7 @@ model UpdateWorkloadTrustBundleError409 {
 }
 
 union UpdateWorkloadTrustBundleError422Body {
+  IdMagic.Contract.WorkloadTrustBundleJwksSourceConflictError,
   IdMagic.Contract.WorkloadTrustBundleNameRequiredError,
   IdMagic.Contract.WorkloadTrustBundleAudiencesRequiredError,
   IdMagic.Contract.WorkloadTrustBundleInvalidTtlError,

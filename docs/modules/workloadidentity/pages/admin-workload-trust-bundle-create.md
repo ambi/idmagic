@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 連携先の一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | OIDC と SPIFFE の方式、OIDC の発行者と JWKS、SPIFFE のトラストドメインとバンドルの URL、SPIFFE の発行者、貼り付けるバンドル、最大有効期間の詳細設定、発行者メタデータの取得候補 |
+| 表示内容 | OIDC と SPIFFE の方式、OIDC の発行者、SPIFFE のトラストドメイン、署名の検証に使う鍵の、URL からの取得か貼り付けかの選択と、選んだ方の入力、SPIFFE の発行者と最大有効期間の詳細設定、発行者メタデータの取得候補 |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 

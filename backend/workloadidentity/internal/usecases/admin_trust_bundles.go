@@ -80,8 +80,12 @@ func RegisterWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentity
 	if profile == workloaddomain.WorkloadTrustBundleProfileSPIFFE && !workloaddomain.ValidTrustDomain(trustDomain) {
 		return nil, ErrTrustBundleInvalidTrustDomain
 	}
+	in.JWKSURI = nonEmpty(in.JWKSURI)
 	if in.JWKSURI == nil && in.JWKS == nil {
 		return nil, ErrTrustBundleMissingJWKS
+	}
+	if in.JWKSURI != nil && in.JWKS != nil {
+		return nil, ErrTrustBundleJWKSSourceConflict
 	}
 	if len(in.AcceptedAudiences) == 0 {
 		return nil, ErrTrustBundleAudiencesEmpty
@@ -155,12 +159,17 @@ func UpdateWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentityDe
 			changed = true
 		}
 	}
-	if in.JWKSURI != nil {
-		updated.JWKSURI = in.JWKSURI
+	// 取得元は一方に限る。指定した取得元に切り替え、もう一方を消す (REQ-WORKLOADIDENTITY-008)。
+	jwksURI := nonEmpty(in.JWKSURI)
+	if jwksURI != nil && in.JWKS != nil {
+		return nil, ErrTrustBundleJWKSSourceConflict
+	}
+	if jwksURI != nil {
+		updated.JWKSURI, updated.JWKS = jwksURI, nil
 		changed = true
 	}
 	if in.JWKS != nil {
-		updated.JWKS = in.JWKS
+		updated.JWKSURI, updated.JWKS = nil, in.JWKS
 		changed = true
 	}
 	if in.AcceptedAudiences != nil {
@@ -312,4 +321,12 @@ func ensureTrustBundleNameAndIssuerAvailable(ctx context.Context, deps AdminWork
 		}
 	}
 	return nil
+}
+
+// nonEmpty は空の文字列を指定しなかったものとして扱う。
+func nonEmpty(value *string) *string {
+	if value == nil || strings.TrimSpace(*value) == "" {
+		return nil
+	}
+	return value
 }

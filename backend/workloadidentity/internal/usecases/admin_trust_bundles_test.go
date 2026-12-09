@@ -64,6 +64,29 @@ func TestRegisterWorkloadTrustBundle(t *testing.T) {
 		}
 	})
 
+	//spec:covers EX-WORKLOADIDENTITY-008-04: `jwks_uri` と `jwks` の両方を指定した登録要求は拒否される。
+	// 両方を保存すると、検証はインラインの鍵を使うのに画面は URL を示し、管理者が検証の鍵を読み違える。
+	t.Run("rejects both jwks sources", func(t *testing.T) {
+		in := validRegisterInput()
+		in.Name = "both"
+		in.Issuer = "https://both.example"
+		in.JWKS = map[string]any{"keys": []any{}}
+		if _, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, in, now); !errors.Is(err, workloadusecases.ErrTrustBundleJWKSSourceConflict) {
+			t.Fatalf("err = %v, want ErrTrustBundleJWKSSourceConflict", err)
+		}
+	})
+
+	//spec:covers REQ-WORKLOADIDENTITY-008: 空の jwks_uri は指定しなかったものとして扱い、取得元のない登録を拒否する。
+	t.Run("treats an empty jwks_uri as missing", func(t *testing.T) {
+		in := validRegisterInput()
+		in.Name = "empty-uri"
+		in.Issuer = "https://empty-uri.example"
+		in.JWKSURI = new("")
+		if _, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, in, now); !errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS) {
+			t.Fatalf("err = %v, want ErrTrustBundleMissingJWKS", err)
+		}
+	})
+
 	t.Run("rejects duplicate name in the same tenant", func(t *testing.T) {
 		in := validRegisterInput()
 		in.Issuer = "https://different-issuer.example"
@@ -188,6 +211,58 @@ func TestUpdateWorkloadTrustBundlePreservesIssuer(t *testing.T) {
 	}
 	if updated.Issuer != bundle.Issuer {
 		t.Fatalf("Issuer changed: %q -> %q", bundle.Issuer, updated.Issuer)
+	}
+}
+
+// 取得元を一方に限らないと、検証が使う鍵（インライン）と画面に示す取得元（URL）が食い違う。
+//
+//spec:covers REQ-WORKLOADIDENTITY-008: 更新で取得元を指定すると、もう一方の取得元を消し、両方の指定は拒否する。
+func TestUpdateWorkloadTrustBundleSwitchesJWKSSource(t *testing.T) {
+	deps := newAdminDeps()
+	ctx := withTenant("tenant-a")
+	now := time.Now().UTC()
+	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
+	if err != nil {
+		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
+	}
+	inline := map[string]any{"keys": []any{map[string]any{"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}}}
+
+	toInline, err := workloadusecases.UpdateWorkloadTrustBundle(ctx, deps, bundle.ID, workloadusecases.UpdateWorkloadTrustBundleInput{JWKS: inline}, now)
+	if err != nil {
+		t.Fatalf("switch to inline: %v", err)
+	}
+	if toInline.JWKSURI != nil || toInline.JWKS == nil {
+		t.Fatalf("after switching to inline: jwks_uri=%v jwks=%v, want only jwks", toInline.JWKSURI, toInline.JWKS)
+	}
+
+	uri := "https://issuer.example/rotated-jwks.json"
+	toURI, err := workloadusecases.UpdateWorkloadTrustBundle(ctx, deps, bundle.ID, workloadusecases.UpdateWorkloadTrustBundleInput{JWKSURI: &uri}, now)
+	if err != nil {
+		t.Fatalf("switch to uri: %v", err)
+	}
+	if toURI.JWKS != nil || toURI.JWKSURI == nil || *toURI.JWKSURI != uri {
+		t.Fatalf("after switching to uri: jwks_uri=%v jwks=%v, want only jwks_uri", toURI.JWKSURI, toURI.JWKS)
+	}
+
+	// 空の jwks_uri は指定しなかったものとして扱い、今の取得元を保つ。
+	empty := ""
+	kept, err := workloadusecases.UpdateWorkloadTrustBundle(ctx, deps, bundle.ID, workloadusecases.UpdateWorkloadTrustBundleInput{JWKSURI: &empty}, now)
+	if err != nil {
+		t.Fatalf("empty jwks_uri: %v", err)
+	}
+	if kept.JWKSURI == nil || *kept.JWKSURI != uri {
+		t.Fatalf("empty jwks_uri changed the source: %v", kept.JWKSURI)
+	}
+
+	if _, err := workloadusecases.UpdateWorkloadTrustBundle(ctx, deps, bundle.ID, workloadusecases.UpdateWorkloadTrustBundleInput{JWKSURI: &uri, JWKS: inline}, now); !errors.Is(err, workloadusecases.ErrTrustBundleJWKSSourceConflict) {
+		t.Fatalf("both sources: err = %v, want ErrTrustBundleJWKSSourceConflict", err)
+	}
+	stored, err := workloadusecases.GetWorkloadTrustBundle(ctx, deps, bundle.ID)
+	if err != nil {
+		t.Fatalf("GetWorkloadTrustBundle: %v", err)
+	}
+	if stored.JWKS != nil || stored.JWKSURI == nil || *stored.JWKSURI != uri {
+		t.Fatalf("rejected update changed the bundle: jwks_uri=%v jwks=%v", stored.JWKSURI, stored.JWKS)
 	}
 }
 

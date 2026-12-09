@@ -129,6 +129,45 @@ func TestRegisterTrustBundleRejectsMissingName(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-WORKLOADIDENTITY-008: 取得元を一方に限り、両方を持つ登録を Problem Details の 422 で拒否する。
+//verify:operation RegisterWorkloadTrustBundle: jwks_uri と jwks を両方持つ登録要求は 422 の workload_trust_bundle_jwks_source_conflict 本文を返す。
+func TestRegisterTrustBundleRejectsBothJWKSSources(t *testing.T) {
+	e := newWorkloadIdentityHandler(t)
+	csrf, cookie := workloadAdminCSRF(t, e)
+
+	payload, err := json.Marshal(map[string]any{
+		"name":               "both-sources",
+		"trust_domain":       "issuer.example",
+		"issuer":             "https://issuer.example",
+		"accepted_audiences": []string{"https://idmagic.example"},
+		"jwks_uri":           "https://issuer.example/jwks",
+		"jwks":               map[string]any{"keys": []any{}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost,
+		"/realms/default/api/admin/v1/workload-identity/trust-bundles", bytes.NewReader(payload))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "http://idp.test")
+	request.Header.Set("X-Csrf-Token", csrf)
+	request.Header.Set("X-Demo-Sub", "admin")
+	request.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, request)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var problem support.Problem
+	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("unmarshal body: %v (body=%s)", err, rec.Body.String())
+	}
+	if problem.Type != "urn:idmagic:error:workload_trust_bundle_jwks_source_conflict" {
+		t.Errorf("type=%q, want urn:idmagic:error:workload_trust_bundle_jwks_source_conflict", problem.Type)
+	}
+}
+
 //spec:covers REQ-WORKLOADIDENTITY-008: 名前または発行者が重複する信頼設定の登録は、Problem Details の 409 を返す。
 func TestRegisterTrustBundleReportsUniquenessConflict(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)

@@ -9,9 +9,9 @@ import {
   type FormValidation,
   formSchema,
   optionalText,
-  optionalUrl,
   positiveInteger,
   requiredList,
+  requiredUrl,
   requiredText,
   rule,
   text,
@@ -38,11 +38,17 @@ export function editURL(trustBundleID: string): string {
   return tenantURL(`/admin/workload-identity/${encodeURIComponent(trustBundleID)}/edit`)
 }
 
+// JwksSource は署名の検証に使う鍵の取得元である。サーバーは一方だけを持つ (REQ-WORKLOADIDENTITY-008)。
+export type JwksSource = 'uri' | 'inline'
+
 export type BundleFormState = {
   name: string
   profile: WorkloadTrustBundleProfile
   trustDomain: string
   issuer: string
+  jwksSource: JwksSource
+  // storedInlineJwks は、編集する信頼設定がインラインの鍵を保存済みかである。空欄で保てるかを決める。
+  storedInlineJwks: boolean
   jwksUri: string
   jwks: string
   acceptedAudiences: string
@@ -54,6 +60,8 @@ export const emptyBundleForm: BundleFormState = {
   profile: 'oidc',
   trustDomain: '',
   issuer: '',
+  jwksSource: 'uri',
+  storedInlineJwks: false,
   jwksUri: '',
   jwks: '',
   acceptedAudiences: '',
@@ -68,6 +76,9 @@ export function toBundleForm(bundle: WorkloadTrustBundle): BundleFormState {
     profile: bundle.profile,
     trustDomain: bundle.trust_domain,
     issuer: bundle.issuer ?? '',
+    // 両方を持つ古い設定は、検証が使うインラインの鍵を取得元として示す。
+    jwksSource: bundle.has_inline_jwks ? 'inline' : 'uri',
+    storedInlineJwks: bundle.has_inline_jwks,
     jwksUri: bundle.jwks_uri ?? '',
     jwks: '',
     acceptedAudiences: bundle.accepted_audiences.join(' '),
@@ -99,14 +110,18 @@ function trustBundleSchema(form: BundleFormState, t: Dictionary, creating: boole
           : { kind: 'message', text: t.issuerHttpsError }
       }),
     ),
-    jwksUri: optionalUrl({ https: true }),
-    // 編集では空欄が「差し替えない」なので、取得元の有無は作成のときだけ確かめる。
-    jwks: rule(text(), (value) => {
-      if (!parseInlineJwks(value).ok) return { kind: 'message', text: t.jwksInvalidError }
-      return creating && value === '' && form.jwksUri.trim() === ''
-        ? { kind: 'message', text: t.jwksSourceRequiredError }
-        : undefined
-    }),
+    // 選んだ取得元の欄だけを検査する。選ばなかった欄の値は送らない。
+    jwksUri: when(form.jwksSource === 'uri', requiredUrl({ https: true })),
+    // 保存済みのインラインの鍵があれば、空欄は「差し替えない」である。
+    jwks: when(
+      form.jwksSource === 'inline',
+      rule(text(), (value) => {
+        if (!parseInlineJwks(value).ok) return { kind: 'message', text: t.jwksInvalidError }
+        return value.trim() === '' && !form.storedInlineJwks
+          ? { kind: 'message', text: t.jwksRequiredError }
+          : undefined
+      }),
+    ),
     acceptedAudiences: requiredList(parseAudiences),
     maxTtlSeconds: positiveInteger(),
   })
@@ -160,7 +175,7 @@ export function EnabledStatusBadge({
 // TrustBundleFormFields は登録/編集で共有するフォーム本体。profile、issuer、trust_domain は
 // 更新リクエストが受け付けないため、編集時は locked にして入力できないことを示す。
 // spiffe では、Okta の SPIFFE の信頼ドメインと同じく、トラストドメインとバンドルの URL を主な入力にし、
-// 省ける発行者、貼り付けるバンドル、最大有効期間を詳細設定へ寄せる。
+// 省ける発行者と最大有効期間を詳細設定へ寄せる。
 export function TrustBundleFormFields({
   form,
   validation,
@@ -195,21 +210,66 @@ export function TrustBundleFormFields({
       {help(spiffe ? t.issuerSpiffeHelp : t.issuerHelp)}
     </div>
   )
-  const jwks = (
-    <div className="flex flex-col gap-1.5 md:col-span-2">
-      <Label htmlFor="jwks">{spiffe ? t.spiffeBundleJsonLabel : t.jwksLabel}</Label>
-      <textarea
-        id="jwks"
-        value={form.jwks}
-        rows={4}
-        placeholder={t.jwksPlaceholder}
-        onChange={(event) => onChange({ ...form, jwks: event.target.value })}
-        className="rounded-md border border-slate-300 bg-white p-2 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
-        {...validation.fieldProps('jwks')}
-      />
-      <FieldError form={validation} name="jwks" />
-      {help(spiffe ? t.spiffeBundleJsonHelp : t.jwksHelp)}
-    </div>
+  // 鍵の取得元は二者択一なので、エージェントの公開鍵と同じく、渡し方を選んでから一つの欄を示す。
+  const keySource = (
+    <fieldset className="flex flex-col gap-3 md:col-span-2">
+      <legend className="mb-1 text-sm font-medium">{t.keySourceLabel}</legend>
+      <div className="flex flex-wrap gap-4 text-sm">
+        {(
+          [
+            ['uri', spiffe ? t.spiffeKeySourceUri : t.keySourceUri],
+            ['inline', spiffe ? t.spiffeKeySourcePaste : t.keySourcePaste],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="jwks-source"
+              value={value}
+              checked={form.jwksSource === value}
+              onChange={() => onChange({ ...form, jwksSource: value })}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      {form.jwksSource === 'uri' ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="jwks_uri" required>
+            {spiffe ? t.spiffeBundleUrlLabel : t.jwksUriLabel}
+          </Label>
+          <Input
+            id="jwks_uri"
+            type="url"
+            value={form.jwksUri}
+            placeholder={spiffe ? t.spiffeBundleUrlPlaceholder : t.jwksUriPlaceholder}
+            onChange={(event) => onChange({ ...form, jwksUri: event.target.value })}
+            required
+            {...validation.fieldProps('jwksUri')}
+          />
+          <FieldError form={validation} name="jwksUri" />
+          {help(spiffe ? t.spiffeBundleUrlHelp : t.jwksUriHelp)}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="jwks" required={!form.storedInlineJwks}>
+            {spiffe ? t.spiffeBundleJsonLabel : t.jwksLabel}
+          </Label>
+          <textarea
+            id="jwks"
+            value={form.jwks}
+            rows={4}
+            placeholder={t.jwksPlaceholder}
+            onChange={(event) => onChange({ ...form, jwks: event.target.value })}
+            className="rounded-md border border-slate-300 bg-white p-2 font-mono text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+            {...validation.fieldProps('jwks')}
+          />
+          <FieldError form={validation} name="jwks" />
+          {help(spiffe ? t.spiffeBundleJsonHelp : t.jwksHelp)}
+          {form.storedInlineJwks ? help(t.jwksKeepHelp) : null}
+        </div>
+      )}
+    </fieldset>
   )
   const maxTtl = (
     <div className="flex flex-col gap-1.5">
@@ -281,20 +341,7 @@ export function TrustBundleFormFields({
         {help(spiffe ? t.trustDomainSpiffeHelp : t.trustDomainHelp)}
       </div>
       {spiffe ? null : issuer}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="jwks_uri">{spiffe ? t.spiffeBundleUrlLabel : t.jwksUriLabel}</Label>
-        <Input
-          id="jwks_uri"
-          type="url"
-          value={form.jwksUri}
-          placeholder={spiffe ? t.spiffeBundleUrlPlaceholder : t.jwksUriPlaceholder}
-          onChange={(event) => onChange({ ...form, jwksUri: event.target.value })}
-          {...validation.fieldProps('jwksUri')}
-        />
-        <FieldError form={validation} name="jwksUri" />
-        {help(spiffe ? t.spiffeBundleUrlHelp : t.jwksUriHelp)}
-      </div>
-      {spiffe ? null : jwks}
+      {keySource}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="accepted_audiences" required>
           {t.acceptedAudiencesLabel}
@@ -312,12 +359,11 @@ export function TrustBundleFormFields({
       </div>
       {spiffe ? (
         // 入力の誤りは詳細設定の中にもあり得るので、閉じたままでも欄のエラーで送信を止める。
-        <details className="md:col-span-2" open={Boolean(form.issuer || form.jwks)}>
+        <details className="md:col-span-2" open={Boolean(form.issuer)}>
           <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
           <div className="mt-3 grid gap-4 md:grid-cols-2">
             {issuer}
             {maxTtl}
-            {jwks}
           </div>
         </details>
       ) : (
