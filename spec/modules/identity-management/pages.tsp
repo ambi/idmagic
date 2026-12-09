@@ -20,9 +20,9 @@ model AdminAgentPages {
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-agent-create", name: "Agent を登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者", "公開鍵の入力またはブラウザーでの生成、既存の資格情報、あとで設定する選択肢", "初期アクセス", "段階ごとの進捗と失敗した段階からの再試行"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-create", name: "Agent を登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者", "公開鍵の入力またはブラウザーでの生成、JWKS の URL、ワークロードの証明（SPIFFE の信頼設定の選択または作成と主体のパターン）、あとで設定する選択肢", "初期アクセス", "段階ごとの進捗と失敗した段階からの再試行"]}) @category(Category.agents)
   create: PageData<{
-    @transition(#{...update, event: "登録", result: "Agent、資格情報と初期アクセスを順に登録し、結果を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.Authorization.Operations.WriteRelationTuples) save: unknown;
+    @transition(#{...update, event: "登録", result: "信頼設定、Agent、資格情報、関連付けと初期アクセスを順に登録し、結果を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding, IdMagic.Authorization.Operations.WriteRelationTuples) save: unknown;
     @transition(#{...update, event: "失敗した登録を再試行", condition: "途中の段階が失敗", result: "作成済みの対象を保ち、残りの設定を再試行する"}, AdminAgentPages.create) retry: unknown;
     @transition(#{event: "作成した Agent を開く", from: "success"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, AdminAgentPages.list) cancel: unknown;
@@ -43,11 +43,12 @@ model AdminAgentPages {
     @transition(#{...update, event: "保存を再試行", condition: "基本情報またはガードレールの保存が失敗", result: "未保存の変更だけを要求する"}, AdminAgentPages.edit) retry: unknown;
     @transition(#{event: "キャンセル"}, AdminAgentPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["既存の資格情報と新規の公開鍵・SPIFFE の選択", "ブラウザー内での鍵の生成と秘密鍵のダウンロード", "ワークロードの関連付けの追加・編集と一致の試行", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["既存の資格情報と、新規の公開鍵・JWKS の URL・ワークロードの証明の選択", "ブラウザー内での鍵の生成と秘密鍵のダウンロード", "ワークロードの証明での SPIFFE の信頼設定の選択または作成と主体のパターン", "ワークロードの関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
   credentials: PageData<{
     @transition(#{...update, event: "作成または関連付け", result: "資格情報を登録し Agent へ関連付けて再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential) bind: unknown;
+    @transition(#{...update, event: "ワークロードの証明で作成", result: "信頼設定、クライアント、束縛と関連付けを順に作り、失敗した段階から再試行できるようにする"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) workloadCredential: unknown;
     @transition(#{...update, event: "解除を確認", result: "関連付けを解除して資格情報を再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.IdManagement.Operations.UnbindAgentCredential) unbind: unknown;
-    @transition(#{event: "信頼バンドルを管理"}, WorkloadIdentityPages.list) trustBundles: unknown;
+    @transition(#{event: "ワークロードの発行者を管理"}, WorkloadIdentityPages.list) trustBundles: unknown;
     @transition(#{...update, event: "ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除", result: "一致を表示し、保存した関連付けを再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding) workloadBindings: unknown;
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;

@@ -36,14 +36,27 @@ import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
 import { AgentKeyGenerator } from './AgentKeyGenerator'
 import { isTargetScoped } from '../../lib/mcpTargetRange'
+import {
+  ensureTrustBundle,
+  prepareWorkloadCredential,
+  type WorkloadProgress,
+} from './workloadCredential'
+import { workloadCredentialDictionary } from './workloadCredential.i18n'
+import {
+  emptyWorkloadCredential,
+  useSpiffeTrustBundles,
+  useWorkloadCredentialForm,
+  WorkloadCredentialFields,
+} from './WorkloadCredentialFields'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
-type AuthMethod = 'key' | 'jwks_uri' | 'later'
+type AuthMethod = 'key' | 'jwks_uri' | 'workload' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
-type Progress = { agentID?: string; clientID?: string; bound?: boolean; assigned?: boolean }
+// ワークロードの証明では、信頼設定と関連付けの段階が加わる。
+type Progress = WorkloadProgress & { agentID?: string; assigned?: boolean }
 
 type Operation = {
   server: McpResourceServer
@@ -87,6 +100,7 @@ export function AdminAgentCreatePage({
   const listPath = tenantURL('/admin/agents')
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
+  const wf = useDictionary(workloadCredentialDictionary)
   const operations = publishedOperations(resourceServers)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -95,6 +109,9 @@ export function AdminAgentCreatePage({
   const [method, setMethod] = useState<AuthMethod>('key')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
+  const [workload, setWorkload] = useState(emptyWorkloadCredential)
+  const trustBundles = useSpiffeTrustBundles(method === 'workload')
+  const workloadForm = useWorkloadCredentialForm(workload)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
   const [done, setDone] = useState(false)
@@ -124,7 +141,9 @@ export function AdminAgentCreatePage({
         ? flow.summaryAuthKey
         : method === 'jwks_uri'
           ? flow.summaryAuthJwksUri
-          : flow.summaryAuthLater,
+          : method === 'workload'
+            ? wf.summaryAuth
+            : flow.summaryAuthLater,
     )
     .replace(
       '{operations}',
@@ -152,21 +171,29 @@ export function AdminAgentCreatePage({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = form.data
-    if (!data) {
+    const workloadInput = method === 'workload' ? workloadForm.input : undefined
+    if (!data || (method === 'workload' && !workloadInput)) {
       form.revealAll()
+      if (method === 'workload') workloadForm.revealAll()
       return
     }
     if (running.current) return
     running.current = true
     setBusy(true)
     setError('')
-    const next: Progress = { ...progress }
+    let next: Progress = { ...progress }
+    const record = (patch: WorkloadProgress) => {
+      next = { ...next, ...patch }
+      setProgress(next)
+    }
     try {
-      const key = method === 'later' ? null : await keySource()
+      const key = method === 'later' || method === 'workload' ? null : await keySource()
       if (typeof key === 'string') {
         setError(key)
         return
       }
+      // サーバーが拒否しやすい信頼設定を、Agent を作る前に用意する (REQ-IDMANAGEMENT-105)。
+      if (workloadInput) await ensureTrustBundle(csrfToken, workloadInput, next, record)
       if (!next.agentID) {
         const created = await registerAdminAgent(csrfToken, {
           name: data.name,
@@ -177,16 +204,28 @@ export function AdminAgentCreatePage({
         next.agentID = created.id
         setProgress({ ...next })
       }
-      if (key && !next.clientID) {
-        const scopes = new Set([
+      const scope = [
+        ...new Set([
           ...APPROVAL_SCOPES,
           ...resourceServers
             .filter((server) => server.state === 'active')
             .flatMap((server) => server.scopes),
-        ])
+        ]),
+      ].join(' ')
+      if (workloadInput) {
+        await prepareWorkloadCredential(
+          csrfToken,
+          { id: next.agentID, name: data.name },
+          scope,
+          workloadInput,
+          next,
+          record,
+        )
+      }
+      if (key && !next.clientID) {
         next.clientID = await createAdminAgentKeyClient(csrfToken, {
           name: data.name,
-          scope: [...scopes].join(' '),
+          scope,
           ...key,
         })
         setProgress({ ...next })
@@ -232,7 +271,7 @@ export function AdminAgentCreatePage({
     ? [
         `token_endpoint: ${tokenEndpoint}`,
         `client_id: ${JSON.stringify(progress.clientID)}`,
-        'token_endpoint_auth_method: private_key_jwt',
+        `token_endpoint_auth_method: ${method === 'workload' ? 'spiffe_jwt' : 'private_key_jwt'}`,
         ...resources.map((resource) => `resource: ${resource}`),
       ].join('\n')
     : ''
@@ -312,16 +351,18 @@ export function AdminAgentCreatePage({
             <form onSubmit={handleSubmit}>
               <div className="grid gap-6 p-6 md:grid-cols-2">
                 {error && <Alert variant="destructive">{error}</Alert>}
-                {progress.agentID ? (
+                {progress.agentID || progress.trustBundleID ? (
                   <p
                     className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2"
                     role="status"
                   >
-                    {flow.stageAgent}{' '}
+                    {progress.trustBundleID ? `${wf.stageTrustBundle} ` : ''}
+                    {progress.agentID ? `${flow.stageAgent} ` : ''}
                     {progress.clientID
                       ? `${flow.stageClient.replace('{clientId}', progress.clientID)} `
                       : ''}
                     {progress.bound ? `${flow.stageBound} ` : ''}
+                    {progress.bindingID ? `${wf.stageBinding} ` : ''}
                     {flow.stageRetry}
                   </p>
                 ) : null}
@@ -393,6 +434,7 @@ export function AdminAgentCreatePage({
                       [
                         ['key', flow.authKey],
                         ['jwks_uri', flow.authJwksUri],
+                        ['workload', wf.kindLabel],
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
@@ -402,7 +444,8 @@ export function AdminAgentCreatePage({
                           name="auth-method"
                           value={value}
                           checked={method === value}
-                          disabled={Boolean(progress.clientID)}
+                          // 信頼設定かクライアントを作った後は、手段を変えさせない。
+                          disabled={Boolean(progress.clientID || progress.trustBundleID)}
                           onChange={() => setMethod(value)}
                         />
                         {label}
@@ -446,6 +489,16 @@ export function AdminAgentCreatePage({
                       <FieldError form={form} name="jwksURI" />
                       <p className="text-xs text-slate-500">{flow.jwksUriHelp}</p>
                     </div>
+                  ) : null}
+                  {method === 'workload' ? (
+                    <WorkloadCredentialFields
+                      state={workload}
+                      onChange={setWorkload}
+                      validation={workloadForm}
+                      trustBundles={trustBundles}
+                      disabled={busy || Boolean(progress.bindingID)}
+                      bundleDone={Boolean(progress.trustBundleID)}
+                    />
                   ) : null}
                 </fieldset>
 
@@ -507,7 +560,10 @@ export function AdminAgentCreatePage({
                 >
                   {t.cancel}
                 </a>
-                <Button type="submit" disabled={busy || !form.data}>
+                <Button
+                  type="submit"
+                  disabled={busy || !form.data || (method === 'workload' && !workloadForm.input)}
+                >
                   {t.register}
                 </Button>
               </div>

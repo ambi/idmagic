@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報と責任者、公開鍵の入力またはブラウザーでの生成、既存の資格情報、あとで設定する選択肢、初期アクセス、段階ごとの進捗と失敗した段階からの再試行 |
+| 表示内容 | 基本情報と責任者、公開鍵の入力またはブラウザーでの生成、JWKS の URL、ワークロードの証明（SPIFFE の信頼設定の選択または作成と主体のパターン）、あとで設定する選択肢、初期アクセス、段階ごとの進捗と失敗した段階からの再試行 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 常時 | IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.Authorization.Operations.WriteRelationTuples | Agent、資格情報と初期アクセスを順に登録し、結果を表示する | [Agent を登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
+| save | ready | 登録 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle、IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.Authorization.Operations.WriteRelationTuples | 信頼設定、Agent、資格情報、関連付けと初期アクセスを順に登録し、結果を表示する | [Agent を登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
 | retry | ready | 失敗した登録を再試行 | 途中の段階が失敗 | UI 内の操作 | 作成済みの対象を保ち、残りの設定を再試行する | [Agent を登録](admin-agent-create.md) / ready | 対象の識別子と操作の入力値 |
 | detail | success | 作成した Agent を開く | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 | cancel | ready | キャンセルまたは戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 一覧](admin-agents.md) / ready | なし |

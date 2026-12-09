@@ -59,13 +59,7 @@ export const adminAgentsDictionary = defineDictionary(
     publicKeyLabel: '公開鍵（PEM、JWK、JWKS）',
     credentialKindLabel: 'エージェントが認証に使うもの',
     credentialKindKey: '公開鍵',
-    credentialKindSpiffe: 'SPIFFE の JWT-SVID',
-    createSpiffeCredentialHeading: 'SPIFFE の JWT-SVID で認証するクレデンシャルを作成',
-    createSpiffeCredentialDescription:
-      'SPIRE などが発行する JWT-SVID だけで認証するクライアントを作成し、このエージェントに紐付けます。鍵もシークレットも登録しません。どのワークロードがこのエージェントかは、ワークロード ID の信頼設定と関連付けで決まります。',
-    spiffeCredentialRequirements:
-      'トークン要求には、作成した client_id と、aud をテナントの発行者識別子だけにした JWT-SVID を送ります。JWT-SVID は持ち主の証明を伴わないため、信頼設定の最大 TTL を短く保ち、DPoP の併用を推奨します。',
-    spiffeTrustLink: 'ワークロード ID の信頼設定と関連付けを開く',
+    credentialKindJwksUri: 'JWKS の URL',
     keyScopeLabel: 'エージェントに許す範囲（スコープ）',
     keyScopeHelp:
       'MCP リソースサーバーに登録したスコープから選びます。文書ごとの可否は、ここではなく細粒度認可で決まります。',
@@ -174,13 +168,7 @@ export const adminAgentsDictionary = defineDictionary(
     publicKeyLabel: 'Public key (PEM, JWK, or JWKS)',
     credentialKindLabel: 'What the agent authenticates with',
     credentialKindKey: 'Public key',
-    credentialKindSpiffe: 'SPIFFE JWT-SVID',
-    createSpiffeCredentialHeading: 'Create a credential that authenticates with a SPIFFE JWT-SVID',
-    createSpiffeCredentialDescription:
-      'Create a client that authenticates only with a JWT-SVID issued by SPIRE or a similar system, and bind it to this agent. No key or secret is registered. Which workload is this agent is decided by the Workload Identity trust configuration and its associations.',
-    spiffeCredentialRequirements:
-      'Token requests send the created client_id and a JWT-SVID whose aud is only the tenant issuer identifier. A JWT-SVID does not prove possession of a key, so keep the maximum TTL of the trust configuration short and use DPoP as well.',
-    spiffeTrustLink: 'Open Workload Identity trust configurations',
+    credentialKindJwksUri: 'JWKS URL',
     keyScopeLabel: 'What the agent may request (scopes)',
     keyScopeHelp:
       'Choose from the scopes registered on MCP resource servers. Access to each document is decided by fine-grained authorization, not here.',

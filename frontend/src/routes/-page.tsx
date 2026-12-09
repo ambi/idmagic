@@ -81,7 +81,7 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-cross-app-access': `アプリ間アクセス | ${ADMIN}`,
   'admin-cross-app-access-new-issue': `発行の許可を追加 | ${ADMIN}`,
   'admin-cross-app-access-new-redeem': `受け入れの許可を追加 | ${ADMIN}`,
-  'admin-workload-identity': `ワークロード ID | ${ADMIN}`,
+  'admin-workload-identity': `ワークロードの発行者 | ${ADMIN}`,
   'admin-workload-trust-bundle-create': `信頼バンドルを登録 | ${ADMIN}`,
   'admin-workload-trust-bundle-detail': `信頼バンドル詳細 | ${ADMIN}`,
   'admin-workload-trust-bundle-edit': `信頼バンドルを編集 | ${ADMIN}`,

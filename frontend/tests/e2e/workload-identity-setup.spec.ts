@@ -79,3 +79,38 @@ test('workload identity setup previews and edits bindings', async () => {
     view.close()
   }
 }, 90_000)
+
+//spec:covers REQ-IDMANAGEMENT-104: Agent の資格情報の画面から SPIFFE の発行者を登録し、spiffe_jwt のクライアントと関連付けまでを実 API で作る。
+test('workload attestation credential is created from the agent credentials page', async () => {
+  const view = await openWebView({ width: 1440, height: 1800 })
+  try {
+    const suffix = String(Date.now())
+    await navigateAndLogin(view, '/realms/default/admin/agents/new', 'admin-agent-create')
+    await setInputValue(view, '#agent-name', `SPIFFE agent ${suffix}`)
+    await view.evaluate(
+      `document.querySelector('input[name="auth-method"][value="later"]').click()`,
+    )
+    await clickButtonByText(view, 'Register')
+    await waitForPage(view, 'admin-agent-detail')
+    const credentialsURL = String(await view.evaluate('window.location.pathname')) + '/credentials'
+    await view.navigate(`${uiOrigin}${credentialsURL}`)
+    await waitForPage(view, 'admin-agent-credentials')
+    await view.evaluate(
+      `document.querySelector('input[name="credential-kind"][value="workload"]').click()`,
+    )
+    await view.evaluate(
+      `document.querySelector('input[name="workload-bundle-source"][value="new"]').click()`,
+    )
+    await setInputValue(view, '#name', `SPIRE ${suffix}`)
+    await setInputValue(view, '#trust_domain', `td-${suffix}.example`)
+    await setInputValue(view, '#jwks_uri', 'https://spire.example/keys')
+    await setInputValue(view, '#accepted_audiences', 'idmagic')
+    await setInputValue(view, '#workload-credential-pattern', `spiffe://td-${suffix}.example/agent`)
+    await clickButtonByText(view, 'Create and bind')
+    await waitForText(view, 'The agent can now authenticate with a workload attestation.')
+    await waitForText(view, `spiffe://td-${suffix}.example/agent`)
+    await waitForText(view, `SPIRE ${suffix}`)
+  } finally {
+    view.close()
+  }
+}, 90_000)

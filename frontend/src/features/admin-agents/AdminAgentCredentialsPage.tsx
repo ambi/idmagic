@@ -3,7 +3,6 @@ import {
   AuthenticationAPIError,
   bindAdminAgentCredential,
   createAdminAgentKeyClient,
-  createAdminAgentSpiffeClient,
   getAdminAgent,
   tenantURL,
   unbindAdminAgentCredential,
@@ -17,7 +16,7 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
-import { formSchema, requiredText, scopeText, useFormValidation } from '../../lib/form'
+import { formSchema, requiredText, requiredUrl, scopeText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent, McpResourceServer } from '../../types'
 import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWorkloadBindingsSection'
@@ -25,16 +24,30 @@ import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWo
 const bindCredentialSchema = formSchema({ clientID: requiredText() })
 
 // 鍵の解析は Web Crypto を使う非同期の処理なので、欄の規則ではなく送信時に行う。
-const keyCredentialSchema = formSchema({ publicKey: requiredText(), otherScopes: scopeText() })
+const keyCredentialSchema = formSchema({ publicKey: requiredText() })
 
-// SPIFFE の JWT-SVID で認証するクライアントは鍵を持たないので、スコープだけを入力する。
-const spiffeCredentialSchema = formSchema({ otherScopes: scopeText() })
+// 配置先の JWKS URI は、サーバーが tokens_jose.ValidateJWKSURI で検証する。
+const jwksCredentialSchema = formSchema({ jwksURI: requiredUrl({ https: true }) })
+
+// 追加のスコープは、どの手段でも同じ規則で検査する。
+const scopeSchema = formSchema({ otherScopes: scopeText() })
 import { AgentActionConfirmation } from './AgentActionConfirmation'
 import { AgentKeyGenerator } from './AgentKeyGenerator'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
+import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { parsePublicKey } from './publicKey'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
 import { agentResourcesDictionary } from './agentResources.i18n'
+import { prepareWorkloadCredential, type WorkloadProgress } from './workloadCredential'
+import { workloadCredentialDictionary } from './workloadCredential.i18n'
+import {
+  emptyWorkloadCredential,
+  useSpiffeTrustBundles,
+  useWorkloadCredentialForm,
+  WorkloadCredentialFields,
+} from './WorkloadCredentialFields'
+
+type CredentialKind = 'key' | 'jwks_uri' | 'workload'
 
 // CIBA の承認の依頼に要るスコープ。
 const APPROVAL_SCOPES = ['openid', 'profile']
@@ -53,12 +66,21 @@ export function AdminAgentCredentialsPage({
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(credentialFlowDictionary)
   const resources = useDictionary(agentResourcesDictionary)
+  const createFlow = useDictionary(agentCreateFlowDictionary)
+  const wf = useDictionary(workloadCredentialDictionary)
   const [method, setMethod] = useState<'create' | 'existing'>('create')
-  const [credentialKind, setCredentialKind] = useState<'key' | 'spiffe'>('key')
+  const [credentialKind, setCredentialKind] = useState<CredentialKind>('key')
   const [createdClient, setCreatedClient] = useState<{ id: string; bound: boolean } | null>(null)
   const [clientIDs, setClientIDs] = useState(agent.client_ids)
   const [clientID, setClientID] = useState('')
   const [publicKey, setPublicKey] = useState('')
+  const [jwksURI, setJwksURI] = useState('')
+  const [workload, setWorkload] = useState(emptyWorkloadCredential)
+  const [workloadProgress, setWorkloadProgress] = useState<WorkloadProgress>({})
+  // 関連付けの節は自分で読み込むので、ワークロードの証明を作った後に作り直して読み直させる。
+  const [bindingsVersion, setBindingsVersion] = useState(0)
+  const trustBundles = useSpiffeTrustBundles(credentialKind === 'workload')
+  const workloadForm = useWorkloadCredentialForm(workload)
   const [selectedScopes, setSelectedScopes] = useState<string[]>([
     ...new Set(
       resourceServers
@@ -122,30 +144,65 @@ export function AdminAgentCredentialsPage({
     }, t.credentialBound)
   }
 
-  const keyForm = useFormValidation(keyCredentialSchema, { publicKey, otherScopes })
-  const spiffeForm = useFormValidation(spiffeCredentialSchema, { otherScopes })
-  const createForm = credentialKind === 'key' ? keyForm : spiffeForm
+  const keyForm = useFormValidation(keyCredentialSchema, { publicKey })
+  const jwksForm = useFormValidation(jwksCredentialSchema, { jwksURI })
+  const scopeForm = useFormValidation(scopeSchema, { otherScopes })
+  // kindReady は選んだ手段の入力が揃ったかである。
+  const kindReady =
+    credentialKind === 'key'
+      ? keyForm.data !== undefined
+      : credentialKind === 'jwks_uri'
+        ? jwksForm.data !== undefined
+        : workloadForm.input !== undefined
   const requestedScopes = [
     ...new Set([
       ...(allowApproval ? APPROVAL_SCOPES : []),
       ...selectedScopes,
-      ...(createForm.data?.otherScopes?.split(' ') ?? []),
+      ...(scopeForm.data?.otherScopes?.split(' ') ?? []),
     ]),
   ]
 
   async function createAndBind(event: FormEvent) {
     event.preventDefault()
-    if (!createForm.data) {
-      createForm.revealAll()
+    if (!scopeForm.data || !kindReady) {
+      scopeForm.revealAll()
+      if (credentialKind === 'key') keyForm.revealAll()
+      else if (credentialKind === 'jwks_uri') jwksForm.revealAll()
+      else workloadForm.revealAll()
       return
     }
     if (busy || killed) return
+    if (credentialKind === 'workload') {
+      const input = workloadForm.input!
+      void run(async () => {
+        // 段階が終わるたびに進捗を残し、再試行は失敗した段階から続ける (REQ-IDMANAGEMENT-104)。
+        await prepareWorkloadCredential(
+          csrfToken,
+          agent,
+          requestedScopes.join(' '),
+          input,
+          workloadProgress,
+          (next) => {
+            setWorkloadProgress(next)
+            if (next.clientID) setCreatedClient({ id: next.clientID, bound: Boolean(next.bound) })
+            if (next.clientID && next.bound) {
+              setClientIDs((current) => [...new Set([...current, next.clientID!])])
+            }
+          },
+        )
+        setBindingsVersion((current) => current + 1)
+        setWorkloadProgress({})
+        setWorkload(emptyWorkloadCredential)
+      }, wf.created)
+      return
+    }
     void run(async () => {
       let created: string
-      if (credentialKind === 'spiffe') {
-        created = await createAdminAgentSpiffeClient(csrfToken, {
+      if (credentialKind === 'jwks_uri') {
+        created = await createAdminAgentKeyClient(csrfToken, {
           name: agent.name,
           scope: requestedScopes.join(' '),
+          jwks_uri: jwksForm.data!.jwksURI,
         })
       } else {
         const jwks = await parsePublicKey(publicKey)
@@ -178,6 +235,7 @@ export function AdminAgentCredentialsPage({
       setClientIDs((current) => [...new Set([...current, created])])
       setClientID('')
       setPublicKey('')
+      setJwksURI('')
     }, t.credentialBound)
   }
 
@@ -274,26 +332,26 @@ export function AdminAgentCredentialsPage({
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t.credentialKindLabel}</legend>
             <div className="flex flex-wrap gap-4">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="credential-kind"
-                  checked={credentialKind === 'key'}
-                  disabled={busy}
-                  onChange={() => setCredentialKind('key')}
-                />
-                {t.credentialKindKey}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="credential-kind"
-                  checked={credentialKind === 'spiffe'}
-                  disabled={busy}
-                  onChange={() => setCredentialKind('spiffe')}
-                />
-                {t.credentialKindSpiffe}
-              </label>
+              {(
+                [
+                  ['key', t.credentialKindKey],
+                  ['jwks_uri', t.credentialKindJwksUri],
+                  ['workload', wf.kindLabel],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="credential-kind"
+                    value={value}
+                    checked={credentialKind === value}
+                    // ワークロードの証明の途中の段階を保っている間は、ほかの手段へ移らない。
+                    disabled={busy || workloadProgress.trustBundleID !== undefined}
+                    onChange={() => setCredentialKind(value)}
+                  />
+                  {label}
+                </label>
+              ))}
             </div>
           </fieldset>
           {credentialKind === 'key' ? (
@@ -301,17 +359,47 @@ export function AdminAgentCredentialsPage({
               <h2 className="text-base font-semibold">{t.createKeyCredentialHeading}</h2>
               <p className="mt-1 text-sm text-slate-600">{t.createKeyCredentialDescription}</p>
             </div>
-          ) : (
-            <div className="space-y-2">
-              <h2 className="text-base font-semibold">{t.createSpiffeCredentialHeading}</h2>
-              <p className="text-sm text-slate-600">{t.createSpiffeCredentialDescription}</p>
-              <p className="text-sm text-slate-600">{t.spiffeCredentialRequirements}</p>
-              <a className="text-sm underline" href={tenantURL('/admin/workload-identity')}>
-                {t.spiffeTrustLink}
-              </a>
-            </div>
-          )}
+          ) : null}
           <form onSubmit={createAndBind} className="space-y-3">
+            {credentialKind === 'jwks_uri' ? (
+              <div className="grid gap-1.5">
+                <Label htmlFor="agent-jwks-uri" required>
+                  {createFlow.jwksUriLabel}
+                </Label>
+                <Input
+                  id="agent-jwks-uri"
+                  type="url"
+                  value={jwksURI}
+                  onChange={(event) => setJwksURI(event.target.value)}
+                  disabled={busy || killed}
+                  {...jwksForm.fieldProps('jwksURI')}
+                />
+                <FieldError form={jwksForm} name="jwksURI" />
+                <p className="text-xs text-slate-500">{createFlow.jwksUriHelp}</p>
+              </div>
+            ) : null}
+            {credentialKind === 'workload' ? (
+              <>
+                {workloadProgress.trustBundleID ? (
+                  <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                    {wf.stageTrustBundle}{' '}
+                    {workloadProgress.clientID
+                      ? `${wf.stageClient.replace('{clientId}', workloadProgress.clientID)} `
+                      : ''}
+                    {workloadProgress.bound ? `${wf.stageBound} ` : ''}
+                    {wf.stageRetry}
+                  </p>
+                ) : null}
+                <WorkloadCredentialFields
+                  state={workload}
+                  onChange={setWorkload}
+                  validation={workloadForm}
+                  trustBundles={trustBundles}
+                  disabled={busy || killed}
+                  bundleDone={workloadProgress.trustBundleID !== undefined}
+                />
+              </>
+            ) : null}
             {credentialKind === 'key' ? (
               <div className="grid gap-1.5">
                 <Label htmlFor="agent-public-key" required>
@@ -384,25 +472,27 @@ export function AdminAgentCredentialsPage({
                     value={otherScopes}
                     onChange={(event) => setOtherScopes(event.target.value)}
                     disabled={busy || killed}
-                    {...createForm.fieldProps('otherScopes')}
+                    {...scopeForm.fieldProps('otherScopes')}
                   />
-                  <FieldError form={createForm} name="otherScopes" />
+                  <FieldError form={scopeForm} name="otherScopes" />
                 </details>
               </fieldset>
             </details>
             <div className="flex justify-end">
               <Button
                 type="submit"
-                disabled={busy || killed || !createForm.data || requestedScopes.length === 0}
+                disabled={
+                  busy || killed || !scopeForm.data || !kindReady || requestedScopes.length === 0
+                }
               >
-                {t.createKeyCredential}
+                {credentialKind === 'workload' ? wf.create : t.createKeyCredential}
               </Button>
             </div>
           </form>
         </Card>
       ) : null}
       <AgentWorkloadBindingsSection
-        key={agent.id}
+        key={`${agent.id}:${bindingsVersion}`}
         csrfToken={csrfToken}
         agent={{ ...agent, client_ids: clientIDs }}
       />

@@ -165,12 +165,15 @@ export function TrustBundleFormFields({
   validation,
   onChange,
   locked,
+  profileLocked = locked,
   t,
 }: {
   form: BundleFormState
   validation: TrustBundleValidation
   onChange: (next: BundleFormState) => void
   locked: boolean
+  // profileLocked は種別だけを固定する。Agent の資格情報の画面は spiffe の信頼設定だけを作る。
+  profileLocked?: boolean
   t: Dictionary
 }) {
   const issuerRequired = form.profile === 'oidc'
@@ -183,7 +186,7 @@ export function TrustBundleFormFields({
         <Select
           id="profile"
           value={form.profile}
-          disabled={locked}
+          disabled={profileLocked}
           aria-label={t.profileLabel}
           options={[
             { value: 'oidc', label: t.profileOidc },

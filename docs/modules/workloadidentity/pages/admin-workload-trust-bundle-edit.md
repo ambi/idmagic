@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WorkloadIdentity](../README.md) / [ページ一覧](README.md) / 信頼バンドルを編集
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロード ID](../../../design/application/pages/admin/workload/README.md)
+分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロードの発行者](../../../design/application/pages/admin/workload/README.md)
 
 `admin-workload-trust-bundle-edit`　`/admin/workload-identity/$trustBundleId/edit`
 

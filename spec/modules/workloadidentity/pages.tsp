@@ -1,7 +1,7 @@
 namespace IdMagicUi;
 
 model WorkloadIdentityPages {
-  @page(#{...adminContext, id: "admin-workload-identity", name: "ワークロードの信頼バンドル", entry: "管理メニュー", purpose: "外部ワークロードの認証元を管理する", content: #["発行者、方式と状態", "再取得、登録と詳細"]}) @category(Category.workload)
+  @page(#{...adminContext, id: "admin-workload-identity", name: "ワークロードの発行者", entry: "管理メニューの Agent の直後", purpose: "Agent が提示するワークロードの証明の発行者を、複数の Agent で共有する信頼設定として管理する", content: #["発行者、方式と状態", "再取得、登録と詳細"]}) @category(Category.workload)
   list: PageData<{
     @transition(#{...update, event: "再取得", result: "信頼バンドルを更新する"}, WorkloadIdentityPages.list) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles) refresh: unknown;
     @transition(#{event: "登録"}, WorkloadIdentityPages.create) create: unknown;

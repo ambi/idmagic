@@ -135,6 +135,7 @@ export function AgentWorkloadBindingsSection({
           {t.manageTrustBundles}
         </a>
       </div>
+      <p className="text-sm text-slate-600">{t.agentBindingsHelp}</p>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Toast message={notice} onDismiss={() => setNotice('')} />
       {loadFailed ? (

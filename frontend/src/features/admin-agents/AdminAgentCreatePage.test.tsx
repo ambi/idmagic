@@ -6,6 +6,8 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminAgentCreatePage } from './AdminAgentCreatePage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
+import { workloadCredentialDictionary } from './workloadCredential.i18n'
+import { chooseSelectValue } from '../../test/select'
 import type { AdminAgent, McpResourceServer } from '../../types'
 
 const t = adminAgentsDictionary.en
@@ -28,6 +30,7 @@ const agent: AdminAgent = {
 }
 
 const flow = agentCreateFlowDictionary.en
+const workload = workloadCredentialDictionary.en
 
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
@@ -279,5 +282,81 @@ describe('AdminAgentCreatePage', () => {
     expect(paths.filter((path) => path.endsWith('/api/admin/v1/agents'))).toHaveLength(1)
     expect(paths.filter((path) => path.endsWith('/api/admin/v1/clients'))).toHaveLength(1)
     expect(paths.filter((path) => path.endsWith('/credentials'))).toHaveLength(2)
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-104: ワークロードの証明と登録済みの信頼設定を選ぶと、Agent、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ spiffe_jwt を示す。
+  it('registers an agent that authenticates with a workload attestation', async () => {
+    const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
+    stubGlobal(
+      'fetch',
+      mock((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        if (url.endsWith('/workload-identity/trust-bundles'))
+          return Promise.resolve(
+            response(200, {
+              trust_bundles: [
+                {
+                  id: 'tb-1',
+                  tenant_id: 'tenant-1',
+                  name: 'SPIRE',
+                  profile: 'spiffe',
+                  trust_domain: 'example.org',
+                  has_inline_jwks: false,
+                  accepted_audiences: ['idmagic'],
+                  max_subject_token_ttl_seconds: 300,
+                  status: 'enabled',
+                  created_at: '',
+                },
+              ],
+            }),
+          )
+        if (url.endsWith('/bindings'))
+          return Promise.resolve(
+            response(201, { id: 'binding-1', trust_bundle_id: 'tb-1', agent_id: 'agent-2' }),
+          )
+        if (url.endsWith('/api/admin/v1/agents'))
+          return Promise.resolve(response(201, { ...agent, id: 'agent-2' }))
+        if (url.endsWith('/api/admin/v1/clients'))
+          return Promise.resolve(response(201, { client: { client_id: 'spiffe-client' } }))
+        if (url.endsWith('/credentials')) return Promise.resolve(response(204))
+        return Promise.resolve(response(200, {}))
+      }),
+    )
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'spiffe-bot' } })
+    fireEvent.click(screen.getByLabelText(workload.kindLabel))
+    expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
+    await waitFor(() =>
+      expect(document.querySelector('#workload-credential-bundle')).not.toBeNull(),
+    )
+    await chooseSelectValue(
+      document.querySelector<HTMLElement>('#workload-credential-bundle')!,
+      'tb-1',
+    )
+    fireEvent.change(document.querySelector('#workload-credential-pattern')!, {
+      target: { value: 'spiffe://example.org/spiffe-bot' },
+    })
+    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(workload.summaryAuth)
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+
+    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
+    const posts = calls.filter((call) => call.method === 'POST')
+    expect(posts.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
+      '/api/admin/v1/agents',
+      '/api/admin/v1/clients',
+      '/api/admin/v1/agents/agent-2/credentials',
+      '/api/admin/v1/workload-identity/trust-bundles/tb-1/bindings',
+    ])
+    expect(posts[1]?.body).toMatchObject({ token_endpoint_auth_method: 'spiffe_jwt' })
+    expect(posts[1]?.body).not.toHaveProperty('jwks')
+    expect(posts[3]?.body).toEqual({
+      subject_pattern: 'spiffe://example.org/spiffe-bot',
+      agent_id: 'agent-2',
+    })
+    expect(document.querySelector('#result-agent-config')?.textContent).toContain(
+      'token_endpoint_auth_method: spiffe_jwt',
+    )
   })
 })

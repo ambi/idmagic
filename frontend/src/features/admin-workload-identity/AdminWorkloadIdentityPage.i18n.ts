@@ -4,9 +4,9 @@ import { defineDictionary } from '../../lib/i18n'
 // 列挙する 13 個の理由コードと 1 対 1 で対応する。仕様が理由を増やしたらここも増やす。
 export const adminWorkloadIdentityDictionary = defineDictionary(
   {
-    pageTitle: 'ワークロード ID',
+    pageTitle: 'ワークロードの発行者',
     pageDescription:
-      '外部のアテステーション発行者を信頼する設定と、外部の主体をエージェントへ対応付けるバインディングを管理します。',
+      'エージェントが提示するワークロードの証明（SPIFFE の JWT-SVID、Kubernetes や OIDC のトークン）の発行者を、複数のエージェントで共有する信頼設定として管理します。エージェントへの関連付けは、各エージェントの資格情報から追加します。',
     registerTrustBundle: '信頼バンドルを登録',
     emptyNotice: 'まだ信頼バンドルが登録されていません。',
     backToList: '一覧に戻る',
@@ -86,7 +86,9 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
 
     bindingsTitle: 'バインディング',
     agentBindingsTitle: 'ワークロードの関連付け',
-    manageTrustBundles: '信頼バンドルを管理',
+    agentBindingsHelp:
+      'Kubernetes や OIDC の発行者への関連付けは、鍵で認証するクライアントに加える条件です。配置先は鍵でクライアント認証したうえで、ワークロードのトークンを Token Exchange で提示します。SPIFFE の JWT-SVID だけで認証させるときは、上の「ワークロードの証明」から作成します。',
+    manageTrustBundles: 'ワークロードの発行者を管理',
     bindingBundleLabel: '関連付けに使う信頼バンドル',
     selectBindingBundle: '信頼バンドルを選ぶ',
     bindingLoading: '関連付けを読み込んでいます…',
@@ -185,9 +187,9 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     genericActionError: '操作に失敗しました。',
   },
   {
-    pageTitle: 'Workload identity',
+    pageTitle: 'Workload issuers',
     pageDescription:
-      'Manage which external attestation issuers are trusted, and the bindings that map external subjects to agents.',
+      'Manage the issuers of workload attestations that agents present (SPIFFE JWT-SVIDs, Kubernetes or OIDC tokens) as trust configurations shared by agents. Bind them to an agent from its credentials.',
     registerTrustBundle: 'Register trust bundle',
     emptyNotice: 'No trust bundles have been registered yet.',
     backToList: 'Back to list',
@@ -268,7 +270,9 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
 
     bindingsTitle: 'Bindings',
     agentBindingsTitle: 'Workload bindings',
-    manageTrustBundles: 'Manage trust bundles',
+    agentBindingsHelp:
+      'A binding to a Kubernetes or OIDC issuer is a condition added to a client that authenticates with a key. The deployment authenticates the client with its key and presents the workload token through Token Exchange. To authenticate with only a SPIFFE JWT-SVID, create a workload attestation above.',
+    manageTrustBundles: 'Manage workload issuers',
     bindingBundleLabel: 'Trust bundle for the binding',
     selectBindingBundle: 'Choose a trust bundle',
     bindingLoading: 'Loading workload bindings…',

@@ -90,6 +90,14 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       href: tenantURL('/admin/agents'),
       active: active === 'agents',
     },
+    // ワークロードの発行者は Agent の資格情報が選ぶ信頼設定なので、Agent の直後に置く。
+    {
+      key: 'workload-identity',
+      label: t.workloadIdentity,
+      icon: IconCertificate,
+      href: tenantURL('/admin/workload-identity'),
+      active: active === 'workload-identity',
+    },
     {
       key: 'workflows',
       label: t.workflows,
@@ -173,13 +181,6 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       icon: IconArrowsExchange,
       href: tenantURL('/admin/cross-app-access'),
       active: active === 'cross-app-access',
-    },
-    {
-      key: 'workload-identity',
-      label: t.workloadIdentity,
-      icon: IconCertificate,
-      href: tenantURL('/admin/workload-identity'),
-      active: active === 'workload-identity',
     },
     {
       key: 'consents',

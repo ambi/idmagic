@@ -31,7 +31,7 @@ enum Category {
   @doc("鍵") keys: "keys",
   @doc("プロビジョニング") provisioning: "provisioning",
   @doc("ライフサイクル") lifecycle: "lifecycle",
-  @doc("ワークロード ID") workload: "workload",
+  @doc("ワークロードの発行者") workload: "workload",
   @doc("入口と共通表示") navigation: "navigation",
 }
 
