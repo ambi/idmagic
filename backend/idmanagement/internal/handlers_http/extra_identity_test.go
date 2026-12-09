@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/idmanagement"
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/authentication"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -97,6 +100,7 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 		},
 		EmailChangeTokenStore: tokenStore,
 		EmailSender:           mockEmailSender{},
+		IdManagement:          idmanagement.Module{RoleDefinitions: idmtestcontract.CommonDefinedRoles()},
 	})
 	return identityTestHandler{
 		echo: e, users: repo, tokens: tokenStore, groups: groupRepo, clients: clientRepo, consents: consentRepo,

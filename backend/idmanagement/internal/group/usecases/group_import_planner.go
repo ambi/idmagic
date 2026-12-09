@@ -19,6 +19,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
+	idmports "github.com/ambi/idmagic/backend/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -37,7 +38,10 @@ type GroupImportPlanDeps struct {
 	// OwnershipGuard は既存 Group が外部管理かどうかを返す。nil、または失敗は
 	// 「外部管理」として fail-closed に扱う。
 	OwnershipGuard groupports.GroupSourceOwnershipGuard
-	PageSize       int
+	// RoleDefinitions は roles 列が新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
+	// 定義だけを割り当てられる。
+	RoleDefinitions idmports.RoleDefinitionRepository
+	PageSize        int
 }
 
 func (d GroupImportPlanDeps) pageSize() int {
@@ -85,6 +89,8 @@ type groupImportIndex struct {
 	members              map[string][]string
 	sourceManaged        map[string]bool
 	ownershipUnavailable bool
+	// definedRoles は計画の開始時に一度だけ読んだ、テナントで割り当てられるロールである。
+	definedRoles idmusecases.DefinedRoles
 }
 
 func loadGroupImportIndex(ctx context.Context, deps GroupImportPlanDeps, tenantID string) (groupImportIndex, error) {
@@ -93,6 +99,11 @@ func loadGroupImportIndex(ctx context.Context, deps GroupImportPlanDeps, tenantI
 		rules: map[string]*groupdomain.DynamicGroupRule{}, members: map[string][]string{},
 		sourceManaged: map[string]bool{},
 	}
+	definedRoles, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID)
+	if err != nil {
+		return groupImportIndex{}, err
+	}
+	index.definedRoles = definedRoles
 	afterName, afterID := "", ""
 	for {
 		page, err := deps.GroupRepo.ListPage(ctx, tenantID, afterName, afterID, deps.pageSize())
@@ -267,7 +278,7 @@ func planGroupImportRow(
 		return groupdomain.RejectedGroupImportRow(row.Number, "lifecycle_action", "target_not_found")
 	}
 
-	candidate, column, cellCode := groupImportCandidate(existing, row, schema, identifier, tenantID)
+	candidate, column, cellCode := groupImportCandidate(existing, row, schema, identifier, tenantID, index.definedRoles)
 	if cellCode != "" {
 		return groupdomain.RejectedGroupImportRow(row.Number, column, cellCode)
 	}
@@ -341,6 +352,7 @@ func groupImportCandidate(
 	schema groupdomain.GroupCSVSchema,
 	identifier groupdomain.GroupCSVIdentifier,
 	tenantID string,
+	definedRoles idmusecases.DefinedRoles,
 ) (*groupdomain.Group, string, idmdomain.CSVErrorCode) {
 	var candidate groupdomain.Group
 	if existing != nil {
@@ -385,6 +397,9 @@ func groupImportCandidate(
 		}
 		// candidate.Roles はまだ既存 Group の写しなので、そのまま現在値として渡せる。
 		if err := idmusecases.ValidateRoleAssignment(candidate.TenantID, candidate.Roles, normalized); err != nil {
+			return nil, "roles", "invalid_roles"
+		}
+		if err := definedRoles.ValidateAssignment(candidate.Roles, normalized); err != nil {
 			return nil, "roles", "invalid_roles"
 		}
 		candidate.Roles = normalized

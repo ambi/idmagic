@@ -16,9 +16,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [DataKeys](../../../modules/data-keys/pages/README.md) | 1 |
 | [Frontend](../../../modules/frontend/pages/README.md) | 5 |
 | [IdGovernance](../../../modules/identity-governance/pages/README.md) | 8 |
-| [IdManagement](../../../modules/identity-management/pages/README.md) | 28 |
+| [IdManagement](../../../modules/identity-management/pages/README.md) | 30 |
 | [Jobs](../../../modules/jobs/pages/README.md) | 2 |
-| [OAuth2](../../../modules/oauth2/pages/README.md) | 17 |
+| [OAuth2](../../../modules/oauth2/pages/README.md) | 15 |
 | [Provisioning](../../../modules/provisioning/pages/README.md) | 2 |
 | [Saml](../../../modules/saml/pages/README.md) | 4 |
 | [SigningKeys](../../../modules/signing-keys/pages/README.md) | 3 |

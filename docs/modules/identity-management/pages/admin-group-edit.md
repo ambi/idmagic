@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 一覧または詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報と属性の保存、SCIM 管理元の注意、メンバーの追加と除外、メンバーの CSV 取り込みと出力の入口、動的ルールのビルダーと CEL 編集、プレビュー、有効化、ロール委任の申請と取消 |
+| 表示内容 | 基本情報、属性と定義済みのロールの保存。admin を新しく加える保存の前の確認、SCIM 管理元の注意、メンバーの追加と除外、メンバーの CSV 取り込みと出力の入口、動的ルールのビルダーと CEL 編集、プレビュー、有効化、ロール委任の申請と取消 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -36,6 +36,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | exportMembers | ready | メンバーを出力する | 常時 | UI 内の操作 | 移動先を表示する | [グループメンバーの CSV エクスポート](admin-group-members-export.md) / ready | なし |
 | member | ready | メンバーのユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](admin-users.md) / ready | ユーザー名 |
 | cancel | ready | キャンセルまたは戻る | 常時 | UI 内の操作 | 移動先を表示する | [グループ詳細](admin-group-detail.md) / ready | なし |
+| roles | ready | ロールの定義を開く | 常時 | UI 内の操作 | 移動先を表示する | [ロール一覧](admin-roles.md) / ready | なし |
 
 ## 表示状態
 

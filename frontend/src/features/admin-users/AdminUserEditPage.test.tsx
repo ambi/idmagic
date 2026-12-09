@@ -4,9 +4,25 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserEditPage } from './AdminUserEditPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import type { AdminUser, TenantUserAttributeSchema } from '../../types'
+import type { AdminUser, RoleDefinition, TenantUserAttributeSchema } from '../../types'
+import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminUsersDictionary.en
+const rolePicker = roleDefinitionPickerDictionary.en
+
+const roleDefinition = (name: string, builtIn = false): RoleDefinition => ({
+  id: builtIn ? `builtin:${name}` : `role-${name}`,
+  name,
+  description: `${name} description`,
+  built_in: builtIn,
+  created_at: '2026-12-09T00:00:00Z',
+  updated_at: '2026-12-09T00:00:00Z',
+})
+
+async function chooseDefinedRole(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: rolePicker.chooseRole }))
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${name} `) }))
+}
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -144,24 +160,30 @@ describe('AdminUserEditPage', () => {
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ name: 'Jiro' })
   })
 
-  //spec:covers REQ-IDMANAGEMENT-109: 既存名の選択と新規名の明示的な追加を確認してから保存する。
-  it('confirms existing and new roles before saving them', async () => {
+  //spec:covers REQ-IDMANAGEMENT-109: 定義済みのロールだけを選び、admin を新しく付与する保存を確認してから送る。
+  it('confirms defined roles and a new admin grant before saving them', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const fetchMock = routeFetch(() => response(200, user))
     stubGlobal('fetch', fetchMock)
     await renderWithRouter(
-      <AdminUserEditPage csrfToken="csrf" user={user} schema={emptySchema} roleNames={['admin']} />,
+      <AdminUserEditPage
+        csrfToken="csrf"
+        user={user}
+        schema={emptySchema}
+        roleDefinitions={[roleDefinition('admin', true), roleDefinition('receipts')]}
+      />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: t.chooseExistingRole }))
-    fireEvent.click(await screen.findByRole('option', { name: 'admin' }))
-    fireEvent.change(screen.getByLabelText(t.newRoleName), { target: { value: ' receipts ' } })
-    fireEvent.click(screen.getByRole('button', { name: t.addNewRole }))
+    await chooseDefinedRole('admin')
+    await chooseDefinedRole('receipts')
     fireEvent.click(screen.getByRole('button', { name: t.confirmChangesHeading }))
 
     expect(await screen.findByText(t.roleChangeWarningTitle)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: t.confirmChanges }))
+    expect(await screen.findByText(rolePicker.adminGrantTitle)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: rolePicker.adminGrantConfirm }))
 
     await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/admin/users/user-1'))
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')

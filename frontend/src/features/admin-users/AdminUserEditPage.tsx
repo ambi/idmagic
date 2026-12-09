@@ -14,7 +14,6 @@ import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { SearchableSelect } from '../../components/ui/combobox'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
@@ -31,7 +30,11 @@ const editUserSchema = formSchema({
   email: text(LENGTH.email),
 })
 import { cn } from '../../lib/utils'
-import type { AdminUser, TenantUserAttributeSchema } from '../../types'
+import type { AdminUser, RoleDefinition, TenantUserAttributeSchema } from '../../types'
+import {
+  RoleDefinitionPicker,
+  useAdminGrantConfirmation,
+} from '../admin-roles/RoleDefinitionPicker'
 import {
   AdminAttributeEditorGroups,
   attributeDraftFromUser,
@@ -88,13 +91,13 @@ export function AdminUserEditPage({
   actorUsername,
   user,
   schema,
-  roleNames = [],
+  roleDefinitions = [],
 }: {
   csrfToken: string
   actorUsername?: string
   user: AdminUser
   schema: TenantUserAttributeSchema
-  roleNames?: string[]
+  roleDefinitions?: RoleDefinition[]
 }) {
   const attributeDefs = [...schema.builtin, ...schema.attributes]
   const detailPath = tenantURL(`/admin/users/${encodeURIComponent(user.id)}`)
@@ -105,6 +108,7 @@ export function AdminUserEditPage({
   const [actionBusy, setActionBusy] = useState(false)
   const userGroups = useUserGroups(user.id)
   const t = useDictionary(adminUsersDictionary)
+  const adminGuard = useAdminGrantConfirmation(user.preferred_username)
 
   async function handleRequiredAction(action: string, present: boolean) {
     setActionBusy(true)
@@ -153,7 +157,6 @@ export function AdminUserEditPage({
   const [emailVerified, setEmailVerified] = useState(initialEmailVerified)
   const [emailVerifiedTouched, setEmailVerifiedTouched] = useState(false)
   const [roles, setRoles] = useState(user.roles)
-  const [newRole, setNewRole] = useState('')
   const [attrDraft, setAttrDraft] = useState<Record<string, string>>(initialAttrDraft)
   const [confirming, setConfirming] = useState(false)
 
@@ -185,10 +188,6 @@ export function AdminUserEditPage({
     effectiveEmailVerified !== initialEmailVerified ||
     attributesChanged
   const nextRoles = [...roles].sort()
-  const existingRoleOptions = roleNames
-    .filter((role) => !roles.includes(role))
-    .map((role) => ({ value: role, label: role }))
-  const newRoleName = newRole.trim()
   const addedRoles = nextRoles.filter((role) => !user.roles.includes(role))
   const removedRoles = user.roles.filter((role) => !nextRoles.includes(role))
   const rolesChanged = addedRoles.length > 0 || removedRoles.length > 0
@@ -220,7 +219,9 @@ export function AdminUserEditPage({
     if (rolesChanged) input.roles = nextRoles
     // admin は属性バッグ全体を置換するため、ドラフトから完全な map を再構成する。
     if (attributesChanged) input.attributes = attributeMapFromDraft(attrDraft, attributeDefs)
-    void persist(input)
+    const proceed = () => void persist(input)
+    if (rolesChanged) adminGuard.confirmIfNeeded(user.roles, nextRoles, proceed)
+    else proceed()
   }
 
   return (
@@ -410,47 +411,12 @@ export function AdminUserEditPage({
                         setRoles((current) => current.filter((name) => name !== role))
                       }
                     >
-                      {existingRoleOptions.length > 0 ? (
-                        <SearchableSelect
-                          value=""
-                          onValueChange={(role) => {
-                            if (role) setRoles((current) => [...current, role])
-                          }}
-                          options={existingRoleOptions}
-                          placeholder={t.chooseExistingRole}
-                        />
-                      ) : null}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Label htmlFor="user-editor-new-role" className="sr-only">
-                          {t.newRoleName}
-                        </Label>
-                        <Input
-                          id="user-editor-new-role"
-                          className="min-w-40 flex-1"
-                          value={newRole}
-                          onChange={(event) => setNewRole(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.nativeEvent.isComposing)
-                              event.preventDefault()
-                          }}
-                          placeholder={t.newRoleName}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          disabled={
-                            !newRoleName ||
-                            roleNames.includes(newRoleName) ||
-                            roles.includes(newRoleName)
-                          }
-                          onClick={() => {
-                            setRoles((current) => [...current, newRoleName])
-                            setNewRole('')
-                          }}
-                        >
-                          {t.addNewRole}
-                        </Button>
-                      </div>
+                      <RoleDefinitionPicker
+                        definitions={roleDefinitions}
+                        selected={roles}
+                        onChange={setRoles}
+                        showSelected={false}
+                      />
                     </UserRolesSection>
                   </div>
 
@@ -504,6 +470,7 @@ export function AdminUserEditPage({
           </div>
         </form>
       </Card>
+      {adminGuard.dialog}
     </AdminShell>
   )
 }

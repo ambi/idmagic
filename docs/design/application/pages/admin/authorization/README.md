@@ -21,8 +21,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [アプリ間アクセスの規則](../../../../../modules/oauth2/pages/admin-cross-app-access.md) | `/admin/cross-app-access` | アプリ間の発行と受け入れの規則を管理する |
 | [アプリ間の発行規則を追加](../../../../../modules/oauth2/pages/admin-cross-app-access-new-issue.md) | `/admin/cross-app-access/new-issue` | 対象アプリと発行できる範囲を登録する |
 | [アプリ間の受け入れ規則を追加](../../../../../modules/oauth2/pages/admin-cross-app-access-new-redeem.md) | `/admin/cross-app-access/new-redeem` | 受け入れる発行者と利用範囲を登録する |
-| [ロール一覧](../../../../../modules/oauth2/pages/admin-roles.md) | `/admin/roles` | 定義済みのロールと権限、付与人数を確認する |
-| [ロール詳細](../../../../../modules/oauth2/pages/admin-role-detail.md) | `/admin/roles/$name` | 一つのロールの権限と付与先を確認する |
 | [認可詳細の型](../../../../../modules/oauth2/pages/admin-authz-detail-types.md) | `/admin/authorization-detail-types` | 認可詳細のスキーマと利用するアプリを管理する |
 | [認可詳細の型を作成](../../../../../modules/oauth2/pages/admin-authz-detail-type-create.md) | `/admin/authorization-detail-types/new` | 型の識別子と JSON Schema を登録する |
 | [認可詳細の型を編集](../../../../../modules/oauth2/pages/admin-authz-detail-type-edit.md) | `/admin/authorization-detail-types/$type/edit` | 既存の型の説明とスキーマを変更する |

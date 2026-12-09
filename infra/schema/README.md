@@ -92,6 +92,16 @@ SCIM 対応表にある Group だけを上流管理として記録し、既存�
 適用前に新しい API を起動すると、未移行のクライアントはログアウト後に戻れず、`/end_session` が `invalid_request` を返す。
 旧版へ戻すと `redirect_uris` との照合に戻るだけなので、移行を戻す手順は要らない。
 
+## 使用中のロールを定義として取り込むデータ移行
+
+`role_definitions` を追加するときは、スキーマを適用した後、新しい API と worker を起動する前に[使用中のロールの取り込み](data-migrations/2026-12-09-register-used-role-definitions.sql)を適用する。
+新しい版は定義のないロールの割り当てを拒否するので、既存の User と Group が持つロールを、テナントごとに説明のない定義として先に登録する。
+組み込みの `admin` と `system_admin` と、削除済みの User のロールは取り込まない。
+取り込む値には名前の規則と件数の上限を当てないので、規則に合わない既存の名前もそのまま定義になる。
+適用前に新しい API を起動すると、既存のロールを保ったままの保存は通るが、そのロールを別の User や Group へ新しく割り当てられない。
+このデータ移行は再実行でき、既存の定義も管理者が書いた説明も変えない。
+旧版は `role_definitions` を読まないので、旧版へ戻すときに移行を戻す手順は要らない。
+
 ## Entra の連携を Microsoft 365 のアプリへ移すデータ移行
 
 `wsfed_relying_parties` の主キーに `entra_application_key` を加えるときは、旧版の API を止め、スキーマを適用する前に[Entra の連携のアプリへの移行](data-migrations/2026-12-05-entra-federation-owned-by-microsoft-365-application.sql)を適用する。

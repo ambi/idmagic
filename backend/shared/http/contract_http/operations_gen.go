@@ -1234,6 +1234,33 @@ func (CreateLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
+// CreateRoleDefinition は操作 CreateRoleDefinition が宣言した状態コードの応答だけを書く。
+type CreateRoleDefinition struct{}
+
+func (CreateRoleDefinition) Status201(c *echo.Context, body Body) error {
+	return body.writeWith(c, 201)
+}
+
+func (CreateRoleDefinition) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (CreateRoleDefinition) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (CreateRoleDefinition) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (CreateRoleDefinition) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func (CreateRoleDefinition) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
 // CreateSamlIdentityProviderProfile は操作 CreateSamlIdentityProviderProfile が宣言した状態コードの応答だけを書く。
 type CreateSamlIdentityProviderProfile struct{}
 
@@ -1791,6 +1818,29 @@ func (DeleteProvisioningConnection) Status403(c *echo.Context, body Body) error 
 
 func (DeleteProvisioningConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
+}
+
+// DeleteRoleDefinition は操作 DeleteRoleDefinition が宣言した状態コードの応答だけを書く。
+type DeleteRoleDefinition struct{}
+
+func (DeleteRoleDefinition) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (DeleteRoleDefinition) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DeleteRoleDefinition) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (DeleteRoleDefinition) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (DeleteRoleDefinition) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
 }
 
 // DeleteSamlIdentityProviderProfile は操作 DeleteSamlIdentityProviderProfile が宣言した状態コードの応答だけを書く。
@@ -5514,6 +5564,21 @@ func (ListRelationTuples) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+// ListRoleDefinitions は操作 ListRoleDefinitions が宣言した状態コードの応答だけを書く。
+type ListRoleDefinitions struct{}
+
+func (ListRoleDefinitions) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListRoleDefinitions) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListRoleDefinitions) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // ListSamlIdentityProviderProfiles は操作 ListSamlIdentityProviderProfiles が宣言した状態コードの応答だけを書く。
 type ListSamlIdentityProviderProfiles struct{}
 
@@ -5745,21 +5810,6 @@ func (ListTenantProvisioningConnections) Status401(c *echo.Context, body Body) e
 }
 
 func (ListTenantProvisioningConnections) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListTenantRoleNames は操作 ListTenantRoleNames が宣言した状態コードの応答だけを書く。
-type ListTenantRoleNames struct{}
-
-func (ListTenantRoleNames) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListTenantRoleNames) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListTenantRoleNames) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -8976,6 +9026,37 @@ func (UpdateProvisioningConnection) Status403(c *echo.Context, body Body) error 
 
 func (UpdateProvisioningConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
+}
+
+// UpdateRoleDefinition は操作 UpdateRoleDefinition が宣言した状態コードの応答だけを書く。
+type UpdateRoleDefinition struct{}
+
+func (UpdateRoleDefinition) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateRoleDefinition) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateRoleDefinition) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateRoleDefinition) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateRoleDefinition) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UpdateRoleDefinition) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func (UpdateRoleDefinition) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
 }
 
 // UpdateSamlIdentityProviderProfile は操作 UpdateSamlIdentityProviderProfile が宣言した状態コードの応答だけを書く。

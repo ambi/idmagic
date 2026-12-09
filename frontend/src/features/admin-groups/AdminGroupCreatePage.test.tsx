@@ -4,9 +4,20 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminGroupCreatePage } from './AdminGroupCreatePage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import type { AdminGroup, TenantGroupAttributeSchema } from '../../types'
+import type { AdminGroup, RoleDefinition, TenantGroupAttributeSchema } from '../../types'
+import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminGroupsDictionary.en
+const rolePicker = roleDefinitionPickerDictionary.en
+
+const roleDefinition = (name: string): RoleDefinition => ({
+  id: `role-${name}`,
+  name,
+  description: `${name} description`,
+  built_in: false,
+  created_at: '2026-12-09T00:00:00Z',
+  updated_at: '2026-12-09T00:00:00Z',
+})
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -53,6 +64,33 @@ describe('AdminGroupCreatePage', () => {
     await waitFor(() =>
       expect(window.location.assign).toHaveBeenCalledWith('/admin/groups/group-2'),
     )
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-109: グループ作成では定義済みのロールだけを選んで送る。
+  it('sends roles chosen from the definitions', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetchMock = mock((_url: string, _init?: RequestInit) =>
+      Promise.resolve(response(201, { ...group, id: 'group-2' })),
+    )
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(
+      <AdminGroupCreatePage
+        csrfToken="csrf"
+        groupAttributeSchema={groupAttributeSchema}
+        roleDefinitions={[roleDefinition('support')]}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText(new RegExp(t.groupNameLabel)), {
+      target: { value: 'Support' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: rolePicker.chooseRole }))
+    fireEvent.click(await screen.findByRole('option', { name: /^support / }))
+    fireEvent.click(screen.getByRole('button', { name: t.create }))
+
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalled())
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(body.roles).toEqual(['support'])
   })
 
   it('shows an error and keeps the form when creation fails', async () => {

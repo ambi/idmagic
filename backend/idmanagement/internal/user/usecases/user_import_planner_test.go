@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -68,7 +70,8 @@ func importPlannerDeps(repo *usermemory.UserRepository, guard perUserImportOwner
 			Key: "department", Type: idmdomain.AttributeTypeString,
 			Visibility: idmdomain.AttrVisibilityPrivate,
 		}}},
-		OwnershipGuard: guard,
+		OwnershipGuard:  guard,
+		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 	}
 }
 

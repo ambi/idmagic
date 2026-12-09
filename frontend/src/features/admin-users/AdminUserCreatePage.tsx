@@ -6,6 +6,7 @@ import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { Label } from '../../components/ui/label'
 import {
   formSchema,
   optionalText,
@@ -16,8 +17,13 @@ import {
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import { LENGTH } from '../../lib/lengthLimits'
+import type { RoleDefinition } from '../../types'
+import {
+  RoleDefinitionPicker,
+  useAdminGrantConfirmation,
+} from '../admin-roles/RoleDefinitionPicker'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import { Field, parseRoles } from './AdminUsersPrimitives'
+import { Field } from './AdminUsersPrimitives'
 
 // パスワードの長さの規則はテナントのポリシーが決め、API が検証する。
 const createUserSchema = formSchema({
@@ -30,9 +36,11 @@ const createUserSchema = formSchema({
 export function AdminUserCreatePage({
   csrfToken,
   actorUsername,
+  roleDefinitions = [],
 }: {
   csrfToken: string
   actorUsername?: string
+  roleDefinitions?: RoleDefinition[]
 }) {
   const listPath = tenantURL('/admin/users')
   const [busy, setBusy] = useState(false)
@@ -46,11 +54,13 @@ export function AdminUserCreatePage({
   const form = useFormValidation(createUserSchema, values)
   const t = useDictionary(adminUsersDictionary)
   const { locale } = useLocale()
+  const [roles, setRoles] = useState<string[]>([])
+  const adminGuard = useAdminGrantConfirmation(values.preferred_username)
 
   const change = (name: keyof typeof values) => (event: ChangeEvent<HTMLInputElement>) =>
     setValues((current) => ({ ...current, [name]: event.target.value }))
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     if (!form.data) {
@@ -58,24 +68,28 @@ export function AdminUserCreatePage({
       return
     }
 
-    setBusy(true)
-    setError('')
+    adminGuard.confirmIfNeeded([], roles, () => {
+      void (async () => {
+        setBusy(true)
+        setError('')
 
-    try {
-      const created = await createAdminUser(csrfToken, {
-        ...form.data,
-        email_verified: formData.get('email_verified') === 'on',
-        roles: parseRoles(String(formData.get('roles') ?? '')),
-      })
-      window.location.assign(tenantURL(`/admin/users/${encodeURIComponent(created.id)}`))
-    } catch (cause) {
-      setError(
-        cause instanceof AuthenticationAPIError
-          ? localizedErrorMessage(locale, cause.code, cause.message)
-          : t.createUserFailedError,
-      )
-      setBusy(false)
-    }
+        try {
+          const created = await createAdminUser(csrfToken, {
+            ...form.data!,
+            email_verified: formData.get('email_verified') === 'on',
+            roles,
+          })
+          window.location.assign(tenantURL(`/admin/users/${encodeURIComponent(created.id)}`))
+        } catch (cause) {
+          setError(
+            cause instanceof AuthenticationAPIError
+              ? localizedErrorMessage(locale, cause.code, cause.message)
+              : t.createUserFailedError,
+          )
+          setBusy(false)
+        }
+      })()
+    })
   }
 
   return (
@@ -148,12 +162,18 @@ export function AdminUserCreatePage({
                 error={<FieldError form={form} name="password" />}
               />
 
-              <Field
-                id="roles"
-                label={t.initialRolesLabel}
-                placeholder="support, admin"
-                description={t.initialRolesDescription}
-              />
+              <div className="grid gap-1.5 md:col-span-2">
+                <Label htmlFor="roles" optional>
+                  {t.initialRolesLabel}
+                </Label>
+                <RoleDefinitionPicker
+                  id="roles"
+                  definitions={roleDefinitions}
+                  selected={roles}
+                  onChange={setRoles}
+                />
+                <p className="text-xs leading-5 text-slate-500">{t.initialRolesDescription}</p>
+              </div>
 
               <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 cursor-pointer md:col-span-2">
                 <input
@@ -185,6 +205,7 @@ export function AdminUserCreatePage({
           </form>
         </Card>
       </div>
+      {adminGuard.dialog}
     </AdminShell>
   )
 }

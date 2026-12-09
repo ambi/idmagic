@@ -51,6 +51,8 @@ func invalidUser(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, idmusecases.ErrReservedRole):
 		return contract.Problem("invalid_role", "The role system_admin is reserved for control plane users."), true
+	case errors.Is(err, idmusecases.ErrUndefinedRole):
+		return contract.Problem("invalid_role", "The role is not defined in the tenant. Define the role before assigning it."), true
 	case errors.Is(err, idmusecases.ErrInvalidRole):
 		return contract.Problem("invalid_role", "The role is invalid."), true
 	case errors.Is(err, userusecases.ErrSelfDeleteForbidden):

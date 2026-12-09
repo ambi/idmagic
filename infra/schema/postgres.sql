@@ -651,6 +651,18 @@ CREATE TABLE tenant_group_attribute_schemas (
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
 
+CREATE TABLE role_definitions (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT role_definitions_tenant_id_name_key UNIQUE (tenant_id, name),
+    CONSTRAINT role_definitions_tenant_id_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+
 CREATE TABLE email_change_tokens (
     token_hash TEXT PRIMARY KEY,
     id UUID NOT NULL,

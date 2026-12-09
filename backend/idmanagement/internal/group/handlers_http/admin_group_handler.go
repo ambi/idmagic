@@ -97,10 +97,6 @@ type roleAssignmentSource struct {
 	AdditionalGroupCount int               `json:"additional_group_count"`
 }
 
-type tenantRoleNamesResponse struct {
-	Roles []string `json:"roles"`
-}
-
 const (
 	listGroupsQuery        = "ListGroups"
 	listGroupsDefaultLimit = support.DefaultPageLimit
@@ -565,21 +561,11 @@ func HandleListUserGroups(d Deps, c *echo.Context) error {
 	}))
 }
 
-func HandleListTenantRoleNames(d Deps, c *echo.Context) error {
-	if _, err := d.RequireAdmin(c); err != nil {
-		return d.WriteAdminAccessError(c, err)
-	}
-	roles, err := groupusecases.TenantRoleNames(c.Request().Context(), adminGroupDeps(d))
-	if err != nil {
-		return err
-	}
-	return contract.ListTenantRoleNames{}.Status200(c, contract.JSON(tenantRoleNamesResponse{Roles: roles}))
-}
-
 func adminGroupDeps(d Deps) groupusecases.AdminGroupDeps {
 	return groupusecases.AdminGroupDeps{
 		GroupRepo: d.GroupRepo, UserRepo: d.UserRepo, Emit: d.LegacyEmit(), QuotaRepo: d.QuotaRepo,
 		GroupAttrSchemaRepo:  d.GroupAttrSchemaRepo,
+		RoleDefinitions:      d.RoleDefinitions,
 		ProvisioningNotifier: d.GroupProvisioningNotifier,
 	}
 }

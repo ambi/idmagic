@@ -10156,6 +10156,100 @@
       ]
     },
     {
+      "name": "public.role_definitions",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "role_definitions_pkey",
+          "def": "CREATE UNIQUE INDEX role_definitions_pkey ON public.role_definitions USING btree (id)",
+          "table": "public.role_definitions",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "role_definitions_tenant_id_name_key",
+          "def": "CREATE UNIQUE INDEX role_definitions_tenant_id_name_key ON public.role_definitions USING btree (tenant_id, name)",
+          "table": "public.role_definitions",
+          "columns": [
+            "tenant_id",
+            "name"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "role_definitions_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.role_definitions",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "role_definitions_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.role_definitions",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "role_definitions_tenant_id_name_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (tenant_id, name)",
+          "table": "public.role_definitions",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "name"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.saml_authnrequest_replays",
       "type": "BASE TABLE",
       "columns": [
@@ -16034,6 +16128,19 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.role_definitions",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
     },
     {
       "table": "public.saml_authnrequest_replays",

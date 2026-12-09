@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -43,6 +45,7 @@ func newGroupDeps(t *testing.T) (groupusecases.AdminGroupDeps, *[]spec.DomainEve
 		Emit:                func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
 		QuotaRepo:           tenancy.NewMemoryModule().QuotaRepo,
 		GroupAttrSchemaRepo: groupmemory.NewTenantGroupAttributeSchemaRepository(),
+		RoleDefinitions:     idmtestcontract.CommonDefinedRoles(),
 	}
 	return deps, events
 }

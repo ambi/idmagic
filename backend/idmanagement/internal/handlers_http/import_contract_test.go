@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
@@ -84,7 +86,7 @@ func TestGroupCSVImportHTTPContracts(t *testing.T) {
 	if !ok || previewID == "" || preview["status"] != "queued" || preview["mode"] != "preview" {
 		t.Fatalf("accepted preview=%v", preview)
 	}
-	plan := groupusecases.GroupImportPlanDeps{GroupRepo: f.groups}
+	plan := groupusecases.GroupImportPlanDeps{GroupRepo: f.groups, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
 	deps := groupusecases.GroupImportJobDeps{
 		Artifacts: f.artifacts, Jobs: f.jobs, Plan: plan,
 		Apply: groupusecases.GroupImportApplyDeps{

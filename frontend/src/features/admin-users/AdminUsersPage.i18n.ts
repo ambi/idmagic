@@ -139,9 +139,6 @@ export const adminUsersDictionary = defineDictionary(
     saveAsVerified: 'メール確認済みとして保存',
     verifiedOwnershipNotice: '組織側でメールアドレスの所有確認が完了している場合のみ選択します。',
     rolesHeading: 'ロール',
-    chooseExistingRole: '既存のロールを選ぶ',
-    newRoleName: '新しいロール名',
-    addNewRole: '新しいロールとして追加',
     removeRole: '{role} を外す',
     back: '戻る',
     cancel: 'キャンセル',
@@ -185,7 +182,7 @@ export const adminUsersDictionary = defineDictionary(
       '12文字以上。一般的なパスワードやユーザー名を含む値は使用できません。',
     initialRolesLabel: '初期ロール',
     initialRolesDescription:
-      '権限を付与しない場合は空欄にします。複数ある場合はカンマ区切りで入力します。',
+      '定義済みのロールから選択します。権限を付与しない場合は未選択のままにします。',
     createAsVerified: 'メール確認済みとして作成',
     create: '作成',
     commaSeparated: 'カンマ区切り',
@@ -416,9 +413,6 @@ export const adminUsersDictionary = defineDictionary(
     verifiedOwnershipNotice:
       'Select this only if your organization has confirmed ownership of the email address.',
     rolesHeading: 'Roles',
-    chooseExistingRole: 'Choose an existing role',
-    newRoleName: 'New role name',
-    addNewRole: 'Add as a new role',
     removeRole: 'Remove {role}',
     back: 'Back',
     cancel: 'Cancel',
@@ -461,7 +455,7 @@ export const adminUsersDictionary = defineDictionary(
     initialPasswordDescription:
       'At least 12 characters. Common passwords or values containing the username are not allowed.',
     initialRolesLabel: 'Initial roles',
-    initialRolesDescription: 'Leave blank to grant no roles. Separate multiple roles with commas.',
+    initialRolesDescription: 'Choose from defined roles. Leave none selected to grant no roles.',
     createAsVerified: 'Create as verified',
     create: 'Create',
     commaSeparated: 'Comma-separated',

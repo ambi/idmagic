@@ -35,6 +35,7 @@ func (m Module) SourceCommands(d LifecycleDeps, actor string, emit func(spec.Dom
 	return SourceCommands{users: users, actor: actor, groups: groupusecases.AdminGroupDeps{
 		GroupRepo: m.GroupRepo, UserRepo: m.UserRepo, GroupAttrSchemaRepo: m.GroupAttrSchemaRepo,
 		QuotaRepo: d.QuotaRepo, Emit: emit, ProvisioningNotifier: m.GroupProvisioningNotifier,
+		RoleDefinitions: m.RoleDefinitions,
 	}}
 }
 

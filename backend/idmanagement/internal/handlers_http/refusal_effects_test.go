@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
 
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -260,6 +262,7 @@ func newIdmRefusalServer(t *testing.T) *idmRefusalFixture {
 			UserRepo: users, GroupRepo: groups, AgentRepo: agents,
 			CSVArtifacts: fixture.artifacts, EmailChangeTokenStore: fixture.emailTokens,
 			AttrSchemaRepo: schemas, GroupAttrSchemaRepo: groupmemory.NewTenantGroupAttributeSchemaRepository(),
+			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
 		Authentication: authentication.Module{
 			SessionStore: fixture.sessions, SessionManager: sessionManager, AuthnResolver: sessionManager,

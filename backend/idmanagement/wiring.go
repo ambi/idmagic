@@ -60,6 +60,7 @@ func NewMemoryModule() Module {
 		GroupMembershipImportCommitter: groupmemory.NewGroupMembershipImportRowCommitter(groups),
 		AttrSchemaRepo:                 userSchemas,
 		GroupAttrSchemaRepo:            groupmemory.NewTenantGroupAttributeSchemaRepository(),
+		RoleDefinitions:                idmmemory.NewRoleDefinitionRepository(),
 	}
 }
 
@@ -94,6 +95,7 @@ func NewPostgresModule(pool postgres.DB) Module {
 		CSVArtifacts:          &idmpostgres.CSVArtifactStore{Pool: pool},
 		AttrSchemaRepo:        &userpostgres.TenantUserAttributeSchemaRepository{Pool: pool},
 		GroupAttrSchemaRepo:   &grouppostgres.TenantGroupAttributeSchemaRepository{Pool: pool},
+		RoleDefinitions:       &idmpostgres.RoleDefinitionRepository{Pool: pool},
 	}
 }
 
@@ -146,6 +148,7 @@ func (m Module) RegisterJobHandlers(registry jobsports.HandlerRegistrar, d JobHa
 
 	userPlan := userusecases.UserImportPlanDeps{
 		UserRepo: m.UserRepo, SchemaReader: userSchemaReader, OwnershipGuard: d.UserOwnershipGuard,
+		RoleDefinitions: m.RoleDefinitions,
 	}
 	userImport := userusecases.UserImportJobDeps{
 		Artifacts: m.CSVArtifacts, Jobs: d.Jobs, Plan: userPlan,
@@ -161,7 +164,7 @@ func (m Module) RegisterJobHandlers(registry jobsports.HandlerRegistrar, d JobHa
 	groupSchemaReader := groupusecases.TenantGroupCSVSchemaReader{Repository: d.GroupAttrSchemaRepo}
 	groupPlan := groupusecases.GroupImportPlanDeps{
 		GroupRepo: m.GroupRepo, SchemaRepo: d.AttrSchemaRepo, GroupSchemaReader: groupSchemaReader,
-		OwnershipGuard: d.GroupOwnershipGuard,
+		OwnershipGuard: d.GroupOwnershipGuard, RoleDefinitions: m.RoleDefinitions,
 	}
 	groupImport := groupusecases.GroupImportJobDeps{
 		Artifacts: m.CSVArtifacts, Jobs: d.Jobs, Plan: groupPlan,
@@ -254,6 +257,7 @@ func (m Module) adminUserDeps(d LifecycleDeps, emit func(spec.DomainEvent) error
 	return userusecases.AdminUserDeps{
 		UserRepo: m.UserRepo, GroupRepo: m.GroupRepo, AgentRepo: m.AgentRepo,
 		AttrSchemaRepo:       d.AttrSchemaRepo,
+		RoleDefinitions:      m.RoleDefinitions,
 		ProvisioningNotifier: m.ProvisioningNotifier,
 		ConsentRepo:          d.ConsentRepo, RefreshStore: d.RefreshStore,
 		DeviceCodeStore: d.DeviceCodeStore, ApprovalRequestStore: d.ApprovalRequestStore,
@@ -365,6 +369,7 @@ func (m Module) httpDeps(d RouteDeps) idmhttp.Deps {
 		SCIMGroups:                d.SCIMGroups,
 		AttrSchemaRepo:            d.AttrSchemaRepo,
 		GroupAttrSchemaRepo:       d.GroupAttrSchemaRepo,
+		RoleDefinitions:           m.RoleDefinitions,
 		ConsentRepo:               d.ConsentRepo,
 		Consents:                  d.Consents,
 		RefreshStore:              d.RefreshStore,
@@ -385,5 +390,17 @@ func (m Module) httpDeps(d RouteDeps) idmhttp.Deps {
 		JobEnqueuer:               d.JobEnqueuer,
 		JobCanceler:               d.JobCanceler,
 		QuotaRepo:                 d.QuotaRepo,
+	}
+}
+
+// roleDefinitionDeps は定義の操作の依存を組み立てる。使用中の判定は Group と User の保存先から読む。
+func (m Module) roleDefinitionDeps(groups groupusecases.AdminGroupDeps, emit func(spec.DomainEvent) error) idmusecases.RoleDefinitionDeps {
+	return idmusecases.RoleDefinitionDeps{
+		Repo: m.RoleDefinitions,
+		AssignedRoleNames: func(ctx context.Context, tenantID string) ([]string, error) {
+			return groupusecases.TenantRoleNames(tenantports.WithTenantID(ctx, tenantID), groups)
+		},
+		NewID: spec.NewUUIDv4,
+		Emit:  emit,
 	}
 }

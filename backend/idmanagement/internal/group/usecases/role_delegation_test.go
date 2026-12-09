@@ -12,6 +12,7 @@ import (
 
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
@@ -91,5 +92,24 @@ func TestUpstreamGroupRejectsAdministrativeRoleUpdate(t *testing.T) {
 	stored, err := deps.GroupRepo.FindByID(ctx, g.TenantID, g.ID)
 	if err != nil || len(stored.Roles) != 0 || len(*events) != 0 {
 		t.Fatalf("stored=%+v err=%v events=%d", stored, err, len(*events))
+	}
+}
+
+// Group が導入前から持つ定義のないロールは保てるが、委任はそれを自動の割り当てへ広げるので、定義を求める。
+//
+//spec:covers REQ-IDMANAGEMENT-093: 委任するロールが定義のないロールを含む承認を拒否し、イベントを出さない。
+func TestGroupRoleDelegationRejectsUndefinedRole(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	deps, events := newGroupDeps(t)
+	now := time.Now().UTC()
+	g, err := groupusecases.CreateGroup(ctx, deps, groupusecases.CreateGroupInput{ActorUserID: "actor", Name: "upstream", Roles: []string{"catalog:read"}, UpstreamManaged: true, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.RoleDefinitions = idmtestcontract.DefinedRoles{"support"}
+	*events = nil
+	_, err = groupusecases.SetGroupRoleDelegation(ctx, deps, groupusecases.SetGroupRoleDelegationInput{ActorUserID: "actor", GroupID: g.ID, Roles: []string{"catalog:read"}, Now: now})
+	if !errors.Is(err, idmusecases.ErrUndefinedRole) || len(*events) != 0 {
+		t.Fatalf("delegating an undefined role err=%v events=%d", err, len(*events))
 	}
 }

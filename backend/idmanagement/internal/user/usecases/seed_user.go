@@ -26,6 +26,13 @@ func CreateSeedUser(ctx context.Context, deps AdminUserDeps, desired *userdomain
 	if err := idmusecases.ValidateRoleAssignment(user.TenantID, nil, roles); err != nil {
 		return err
 	}
+	defined, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, user.TenantID)
+	if err != nil {
+		return err
+	}
+	if err := defined.ValidateAssignment(nil, roles); err != nil {
+		return err
+	}
 	user.Roles = roles
 	user.PasswordHash = ""
 	if password != "" {

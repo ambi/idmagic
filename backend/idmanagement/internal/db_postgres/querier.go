@@ -13,12 +13,17 @@ type Querier interface {
 	CSVArtifactUsage(ctx context.Context, tenantID string) (int64, error)
 	// 保持期限の削除。テナントをまたいで消し、分割片は外部キーの連鎖で消える。
 	DeleteCSVArtifactsCreatedBefore(ctx context.Context, createdAt time.Time) (int64, error)
+	DeleteRoleDefinition(ctx context.Context, arg DeleteRoleDefinitionParams) (int64, error)
 	FindCSVArtifact(ctx context.Context, arg FindCSVArtifactParams) (*FindCSVArtifactRow, error)
 	FindCSVArtifactPage(ctx context.Context, arg FindCSVArtifactPageParams) (*FindCSVArtifactPageRow, error)
 	InsertCSVArtifact(ctx context.Context, arg InsertCSVArtifactParams) (time.Time, error)
 	InsertCSVArtifactChunk(ctx context.Context, arg InsertCSVArtifactChunkParams) error
+	InsertRoleDefinition(ctx context.Context, arg InsertRoleDefinitionParams) error
 	ListCSVArtifactChunkPayloadsFrom(ctx context.Context, arg ListCSVArtifactChunkPayloadsFromParams) ([][]byte, error)
+	ListRoleDefinitions(ctx context.Context, tenantID string) ([]*RoleDefinition, error)
+	LockTenantForRoleDefinitions(ctx context.Context, id string) (string, error)
 	UpdateCSVArtifactDigest(ctx context.Context, arg UpdateCSVArtifactDigestParams) error
+	UpdateRoleDefinitionDescription(ctx context.Context, arg UpdateRoleDefinitionDescriptionParams) (*RoleDefinition, error)
 }
 
 var _ Querier = (*Queries)(nil)

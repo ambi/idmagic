@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -66,6 +68,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 		},
 		IdManagement: idmanagement.Module{
 			UserRepo: users, CSVArtifacts: artifacts, UserImportCommitter: committer,
+			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
 		Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})},
 	})
@@ -132,6 +135,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 
 	planDeps := userusecases.UserImportPlanDeps{
 		UserRepo: users, SchemaReader: userusecases.TenantUserCSVSchemaReader{}, OwnershipGuard: unmanagedImportUsers{},
+		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 	}
 	jobDeps := userusecases.UserImportJobDeps{
 		Artifacts: artifacts, Jobs: jobRepo, Plan: planDeps,

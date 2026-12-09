@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
@@ -47,7 +49,7 @@ func TestDynamicGroupRuleReconcilesMembership(t *testing.T) {
 	if len(members) != 1 || members[0].Source != groupdomain.MembershipSourceDynamicRule || members[0].RuleVersion == nil || *members[0].RuleVersion == rule.Version {
 		t.Fatalf("unexpected members: %+v", members)
 	}
-	if err := groupusecases.AddMember(ctx, groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users}, "admin", "g1", "u1", now); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
+	if err := groupusecases.AddMember(ctx, groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}, "admin", "g1", "u1", now); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
 		t.Fatalf("manual add err=%v", err)
 	}
 }
@@ -141,7 +143,7 @@ func TestDynamicGroupRuleAdmitsOnlyMatchingActiveUsers(t *testing.T) {
 	}
 
 	// 実効ロールがその所属を参照していること。
-	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users}
+	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
 	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +254,7 @@ func (r *evaluationFailingUserRepository) FindAll(
 func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(t *testing.T) {
 	ctx, deps, groups, users := dynamicRuleFixture(t)
 	now := time.Now().UTC()
-	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users}
+	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
 
 	if _, err := groupusecases.UpdateDynamicGroupRule(
 		ctx, deps, "admin", "g1", `user.department == "Engineering"`, now,

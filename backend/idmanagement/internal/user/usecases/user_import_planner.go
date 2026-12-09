@@ -10,6 +10,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	idmports "github.com/ambi/idmagic/backend/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
@@ -20,7 +21,10 @@ type UserImportPlanDeps struct {
 	UserRepo       userports.UserRepository
 	SchemaReader   userports.EffectiveUserAttributeSchemaReader
 	OwnershipGuard userports.UserSourceOwnershipGuard
-	PageSize       int
+	// RoleDefinitions は roles 列が新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
+	// 定義だけを割り当てられる。
+	RoleDefinitions idmports.RoleDefinitionRepository
+	PageSize        int
 }
 
 type userImportIndex struct {
@@ -30,6 +34,8 @@ type userImportIndex struct {
 	byEmail              map[string]*userdomain.User
 	sourceManaged        map[string]bool
 	ownershipUnavailable bool
+	// definedRoles は計画の開始時に一度だけ読んだ、テナントで割り当てられるロールである。
+	definedRoles idmusecases.DefinedRoles
 }
 
 func (d UserImportPlanDeps) pageSize() int {
@@ -46,6 +52,11 @@ func loadUserImportIndex(ctx context.Context, deps UserImportPlanDeps, tenantID 
 		byEmail:       map[string]*userdomain.User{},
 		sourceManaged: map[string]bool{},
 	}
+	definedRoles, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID)
+	if err != nil {
+		return userImportIndex{}, err
+	}
+	index.definedRoles = definedRoles
 	afterUsername, afterID := "", ""
 	for {
 		page, err := deps.UserRepo.ListPage(ctx, tenantID, afterUsername, afterID, deps.pageSize())
@@ -189,7 +200,7 @@ func planUserImportRow(
 		return rejectedUserImportRow(row.Number, "", "source_managed")
 	}
 	candidate := newUserImportCandidate(existing, tenantID, identifier.PreferredUsername)
-	column, applyCode := applyUserImportCells(&candidate, row, schema, defs)
+	column, applyCode := applyUserImportCells(&candidate, row, schema, defs, index.definedRoles)
 	if applyCode != "" {
 		return rejectedUserImportRow(row.Number, column, applyCode)
 	}
@@ -271,7 +282,7 @@ func cloneImportAttributes(values map[string]userdomain.AttributeValue) map[stri
 	return out
 }
 
-func applyUserImportCells(candidate *userdomain.User, row idmdomain.CSVRow, schema userdomain.UserCSVSchema, defs []userdomain.UserAttributeDef) (string, idmdomain.CSVErrorCode) {
+func applyUserImportCells(candidate *userdomain.User, row idmdomain.CSVRow, schema userdomain.UserCSVSchema, defs []userdomain.UserAttributeDef, definedRoles idmusecases.DefinedRoles) (string, idmdomain.CSVErrorCode) {
 	if cell, ok := row.Cell("preferred_username"); ok {
 		candidate.PreferredUsername = strings.TrimSpace(cell.Raw)
 		if candidate.PreferredUsername == "" {
@@ -303,6 +314,9 @@ func applyUserImportCells(candidate *userdomain.User, row idmdomain.CSVRow, sche
 		}
 		// candidate.Roles はまだ既存 User の写しなので、そのまま現在値として渡せる。
 		if err := idmusecases.ValidateRoleAssignment(candidate.TenantID, candidate.Roles, roles); err != nil {
+			return "roles", "invalid_roles"
+		}
+		if err := definedRoles.ValidateAssignment(candidate.Roles, roles); err != nil {
 			return "roles", "invalid_roles"
 		}
 		candidate.Roles = roles

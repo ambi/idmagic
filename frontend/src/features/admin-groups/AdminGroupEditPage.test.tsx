@@ -7,11 +7,23 @@ import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 import type {
   AdminGroup,
   AdminUser,
+  RoleDefinition,
   TenantGroupAttributeSchema,
   TenantUserAttributeSchema,
 } from '../../types'
+import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminGroupsDictionary.en
+const rolePicker = roleDefinitionPickerDictionary.en
+
+const roleDefinition = (name: string): RoleDefinition => ({
+  id: `role-${name}`,
+  name,
+  description: `${name} description`,
+  built_in: false,
+  created_at: '2026-12-09T00:00:00Z',
+  updated_at: '2026-12-09T00:00:00Z',
+})
 
 const schema: TenantUserAttributeSchema = {
   tenant_id: 'tenant-1',
@@ -91,6 +103,39 @@ describe('AdminGroupEditPage', () => {
 
     expect(await screen.findByText('Could not update the group.')).toBeInTheDocument()
     expect(window.location.assign).not.toHaveBeenCalled()
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-109: グループ編集では定義済みのロールだけを追加して保存する。
+  it('saves a role chosen from the definitions', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetchMock = mock((url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') return Promise.resolve(response(200, group))
+      if (url.includes('/api/admin/v1/groups/')) {
+        return Promise.resolve(response(200, { group, members: [] }))
+      }
+      if (url.includes('/api/admin/v1/users')) {
+        return Promise.resolve(response(200, { users: [] }))
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    })
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(
+      <AdminGroupEditPage
+        csrfToken="csrf"
+        group={group}
+        schema={schema}
+        groupAttributeSchema={groupAttributeSchema}
+        roleDefinitions={[roleDefinition('support'), roleDefinition('billing')]}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: rolePicker.chooseRole }))
+    fireEvent.click(await screen.findByRole('option', { name: /^billing / }))
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalled())
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    expect(JSON.parse(String(patch?.[1]?.body)).roles).toEqual(['billing', 'support'])
   })
 
   it('shows a member add control on the edit screen (T011: moved from the detail screen)', async () => {

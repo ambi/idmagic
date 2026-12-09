@@ -4,23 +4,23 @@
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / ロール詳細
+[IdManagement](../README.md) / [ページ一覧](README.md) / ロール詳細
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
+分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ユーザー管理](../../../design/application/pages/admin/users/README.md)
 
 `admin-role-detail`　`/admin/roles/$name`
 
-一つのロールの権限と付与先を確認する
+一つのロールの説明、権限と付与先を確認する
 
 | 項目 | 内容 |
 | --- | --- |
-| 主担当 | [OAuth2](../README.md) |
+| 主担当 | [IdManagement](../README.md) |
 | 利用者 | テナント管理者 |
 | 入口 | ロール一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 操作と対象範囲、付与人数とユーザー名 |
+| 表示内容 | 説明と種類、組み込みの定義の操作と対象範囲、付与人数とユーザー名 |
 
-利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
+利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
 個々の入力項目は実装の画面が持ち、受理範囲は API 契約と[共通の UI 設計](../../../design/application/user-interface.md)の検証の分担が定める。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| users | ready | 付与ユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](../../identity-management/pages/admin-users.md) / ready | ロール名の検索条件 |
+| users | ready | 付与ユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](admin-users.md) / ready | ロール名の検索条件 |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ロール一覧](admin-roles.md) / ready | なし |
 
 ## 表示状態
@@ -44,8 +44,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/oauth2/pages.tsp)
+- [TypeSpec の定義](../../../../spec/modules/identity-management/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 
-[OAuth2のページ一覧へ戻る](README.md)
+[IdManagementのページ一覧へ戻る](README.md)

@@ -135,7 +135,7 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 - 対話セッションの管理者が、自動所属の Group の現在のロール一覧と規則の式を指定して承認したとき、IdManagement は、その一覧、式、操作者と時刻を保存し、200 と Group を返す。
 - 管理者が空のロール一覧で解除を要求したとき、IdManagement は、承認を消し、以後の実効ロールの解決からその自動所属によるロールを除く。
 - 管理者が委任を設定または解除したとき、IdManagement は、`GroupUpdated` の `changedFields` に `role_delegation`、`delegatedRoles` に承認したロール一覧、`delegationRuleSha256` に式の SHA-256 を載せ、下流へ Group の変更を通知する。
-- 指定したロールと式が現在の Group に一致しないか、管理権限を含むか、対象がローカルの手動 Group である場合、IdManagement は、422 と `invalid_role` で拒否し、承認、Group、所属、イベントと通知を変えない。
+- 指定したロールと式が現在の Group に一致しないか、管理権限を含むか、定義のないロールを含むか、対象がローカルの手動 Group である場合、IdManagement は、422 と `invalid_role` で拒否し、承認、Group、所属、イベントと通知を変えない。
 - 存在しないか別のテナントの Group を指定された場合、IdManagement は、404 と `group_not_found` で拒否する。
 - API アクセストークンから設定または解除を要求された場合、IdManagement は、403 と `insufficient_scope` で拒否し、承認を変えない。
 - 管理画面で管理者が委任するとき、IdManagement は、所属を変更できる上流と規則が承認した業務ロールの取得者を決められること、取り込み元ごとの限定を行わないこと、管理権限を委任できないことを表示する。

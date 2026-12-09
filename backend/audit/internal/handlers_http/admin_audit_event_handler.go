@@ -90,6 +90,9 @@ var auditEventCategoryTypes = map[string][]string{
 		"GroupDeleted",
 		"GroupMemberAdded",
 		"GroupMemberRemoved",
+		"RoleDefinitionCreated",
+		"RoleDefinitionUpdated",
+		"RoleDefinitionDeleted",
 	},
 	"client": {
 		"ClientRegistered",

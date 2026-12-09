@@ -56,20 +56,6 @@ model McpResourceServerPages {
   }, ReadStates>;
 }
 
-model AdminRolePages {
-  @page(#{...adminContext, id: "admin-roles", name: "ロール一覧", entry: "管理メニュー", purpose: "定義済みのロールと権限、付与人数を確認する", content: #["ロールの一覧と選択した詳細", "許可する操作と付与されたユーザー", "再取得と詳細への入口"]}) @category(Category.authorization)
-  list: PageData<{
-    @transition(#{...update, event: "再取得または選択", result: "ロールと付与されたユーザーを表示する"}, AdminRolePages.list) @uses(IdMagic.OAuth2.Operations.ListAdminRolePolicies) refresh: unknown;
-    @transition(#{event: "詳細"}, AdminRolePages.detail) detail: unknown;
-    @transition(#{event: "付与ユーザーを開く"}, AdminUserPages.users) users: unknown;
-  }, ReadStates>;
-  @page(#{...adminContext, id: "admin-role-detail", name: "ロール詳細", entry: "ロール一覧", purpose: "一つのロールの権限と付与先を確認する", content: #["操作と対象範囲", "付与人数とユーザー名"]}) @category(Category.authorization)
-  detail: PageData<{
-    @transition(#{event: "付与ユーザーを開く", data: "ロール名の検索条件"}, AdminUserPages.users) users: unknown;
-    @transition(#{event: "戻る"}, AdminRolePages.list) back: unknown;
-  }, ReadStates>;
-}
-
 model AuthorizationDetailTypePages {
   @page(#{...adminContext, id: "admin-authz-detail-types", name: "認可詳細の型", entry: "管理メニュー", purpose: "認可詳細のスキーマと利用するアプリを管理する", content: #["型、説明とスキーマ", "再取得、編集と削除確認", "アプリケーション管理への案内"]}) @category(Category.authorization)
   list: PageData<{

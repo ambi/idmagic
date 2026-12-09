@@ -61,6 +61,14 @@ func SetGroupRoleDelegation(ctx context.Context, deps AdminGroupDeps, in SetGrou
 		if in.Expression != currentExpression || !slices.Equal(roles, group.Roles) {
 			return nil, idmusecases.ErrInvalidRole
 		}
+		// 委任は承認なので、Group がすでに持つロールも新しく加える分として定義を求める（REQ-IDMANAGEMENT-093）。
+		defined, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		if err := defined.ValidateAssignment(nil, roles); err != nil {
+			return nil, err
+		}
 		delegation = &groupdomain.GroupRoleDelegation{Roles: roles, Expression: in.Expression, ApprovedBy: in.ActorUserID, ApprovedAt: now}
 	}
 	if err := deps.GroupRepo.SetRoleDelegation(ctx, tenantID, in.GroupID, delegation, now); err != nil {

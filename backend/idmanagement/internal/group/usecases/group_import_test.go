@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
@@ -58,7 +60,7 @@ func newGroupImportFixture(t *testing.T) *groupImportFixture {
 	// 差し替える。
 	f.plan = GroupImportPlanDeps{
 		GroupRepo: f.groupRepo, OwnershipGuard: groupSourceGuardStub{},
-		GroupSchemaReader: groupAttributeSchemaStub{},
+		GroupSchemaReader: groupAttributeSchemaStub{}, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 	}
 	f.apply = GroupImportApplyDeps{Plan: f.plan, Committer: f.committer, Emit: func(event spec.DomainEvent) error {
 		f.events = append(f.events, event)

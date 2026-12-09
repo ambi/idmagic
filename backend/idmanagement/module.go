@@ -49,4 +49,7 @@ type Module struct {
 	// 管理 API と属性値の検証が同じ定義を使う。
 	AttrSchemaRepo      userports.TenantUserAttributeSchemaRepository
 	GroupAttrSchemaRepo groupports.TenantGroupAttributeSchemaRepository
+	// RoleDefinitions はテナントのロールの定義の保存先である。User と Group のロールの書き込みは、
+	// 新しく加えるロールをこの定義と組み込みの定義に照らす。
+	RoleDefinitions idmports.RoleDefinitionRepository
 }

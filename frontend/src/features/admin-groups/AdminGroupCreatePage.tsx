@@ -13,7 +13,11 @@ import { Label } from '../../components/ui/label'
 import { useForm } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { TenantGroupAttributeSchema } from '../../types'
+import type { RoleDefinition, TenantGroupAttributeSchema } from '../../types'
+import {
+  RoleDefinitionPicker,
+  useAdminGrantConfirmation,
+} from '../admin-roles/RoleDefinitionPicker'
 import { AdminGroupAttributeEditor, groupAttributeMapFromDraft } from './AdminGroupAttributeEditor'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 import { createGroupSchema } from './AdminGroupsShared'
@@ -22,10 +26,12 @@ export function AdminGroupCreatePage({
   csrfToken,
   actorUsername,
   groupAttributeSchema,
+  roleDefinitions = [],
 }: {
   csrfToken: string
   actorUsername?: string
   groupAttributeSchema: TenantGroupAttributeSchema
+  roleDefinitions?: RoleDefinition[]
 }) {
   const listPath = tenantURL('/admin/groups')
   const [busy, setBusy] = useState(false)
@@ -34,9 +40,11 @@ export function AdminGroupCreatePage({
   const [attributeDraft, setAttributeDraft] = useState<Record<string, string>>({})
   const t = useDictionary(adminGroupsDictionary)
   const schema = useMemo(() => createGroupSchema(membershipType === 'dynamic'), [membershipType])
-  const form = useForm(schema, { name: '', description: '', email: '', expression: '', roles: '' })
+  const form = useForm(schema, { name: '', description: '', email: '', expression: '' })
+  const [roles, setRoles] = useState<string[]>([])
+  const adminGuard = useAdminGrantConfirmation(form.values.name)
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = form.data
     if (!data) {
@@ -44,23 +52,30 @@ export function AdminGroupCreatePage({
       return
     }
 
-    setBusy(true)
-    setError('')
-    try {
-      const created = await createAdminGroup(csrfToken, {
-        name: data.name,
-        description: data.description,
-        email: data.email,
-        attributes: groupAttributeMapFromDraft(attributeDraft, groupAttributeSchema.attributes),
-        roles: data.roles,
-        membership_type: membershipType,
-        dynamic_rule: data.expression === undefined ? undefined : { expression: data.expression },
-      })
-      window.location.assign(tenantURL(`/admin/groups/${encodeURIComponent(created.id)}`))
-    } catch (cause) {
-      setError(cause instanceof AuthenticationAPIError ? cause.message : t.groupCreateFailedError)
-      setBusy(false)
-    }
+    adminGuard.confirmIfNeeded([], roles, () => {
+      void (async () => {
+        setBusy(true)
+        setError('')
+        try {
+          const created = await createAdminGroup(csrfToken, {
+            name: data.name,
+            description: data.description,
+            email: data.email,
+            attributes: groupAttributeMapFromDraft(attributeDraft, groupAttributeSchema.attributes),
+            roles,
+            membership_type: membershipType,
+            dynamic_rule:
+              data.expression === undefined ? undefined : { expression: data.expression },
+          })
+          window.location.assign(tenantURL(`/admin/groups/${encodeURIComponent(created.id)}`))
+        } catch (cause) {
+          setError(
+            cause instanceof AuthenticationAPIError ? cause.message : t.groupCreateFailedError,
+          )
+          setBusy(false)
+        }
+      })()
+    })
   }
 
   return (
@@ -154,12 +169,15 @@ export function AdminGroupCreatePage({
                 }
               />
 
-              <div className="grid gap-1.5">
-                <Label htmlFor="group-roles">{t.rolesLabel}</Label>
-                <Input
+              <div className="grid gap-1.5 md:col-span-2">
+                <Label htmlFor="group-roles" optional>
+                  {t.rolesLabel}
+                </Label>
+                <RoleDefinitionPicker
                   id="group-roles"
-                  placeholder="catalog:read, invoice:read"
-                  {...form.input('roles')}
+                  definitions={roleDefinitions}
+                  selected={roles}
+                  onChange={setRoles}
                 />
                 <p className="text-xs text-slate-500">{t.rolesHelp}</p>
               </div>
@@ -179,6 +197,7 @@ export function AdminGroupCreatePage({
           </form>
         </Card>
       </div>
+      {adminGuard.dialog}
     </AdminShell>
   )
 }

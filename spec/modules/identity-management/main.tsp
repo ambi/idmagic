@@ -332,17 +332,119 @@ op ListAdminUsers(
   @query limit?: int64
 ): ListAdminUsersSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminUsersError403 | ListAdminUsersError400;
 
-model ListTenantRoleNamesSuccess_200 {
+model ListRoleDefinitionsSuccess_200 {
   @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.TenantRoleNamesResponse;
+  @body body: IdMagic.Contract.RoleDefinitionListResponse;
 }
 
-@doc("管理者がテナントのユーザーとグループに保存されたロール名を一覧する（REQ-IDMANAGEMENT-109）。")
+@doc("管理者が、組み込みの定義とテナントのロールの定義を名前の昇順で一覧する（REQ-IDMANAGEMENT-112）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:read"])
-@TypeSpec.OpenAPI.operationId("ListTenantRoleNames")
-@route("/api/admin/v1/role-names")
+@TypeSpec.OpenAPI.operationId("ListRoleDefinitions")
+@route("/api/admin/v1/roles")
 @get
-op ListTenantRoleNames(): ListTenantRoleNamesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminUsersError403;
+op ListRoleDefinitions(): ListRoleDefinitionsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListAdminUsersError403;
+
+model CreateRoleDefinitionSuccess_201 {
+  @statusCode statusCode: 201;
+  @body body: IdMagic.Contract.RoleDefinition;
+}
+
+model RoleDefinitionSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.RoleDefinition;
+}
+
+model DeleteRoleDefinitionSuccess_204 {
+  @statusCode statusCode: 204;
+}
+
+union RoleDefinitionWriteError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model RoleDefinitionWriteError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: RoleDefinitionWriteError403Body;
+}
+
+@doc("パスで指定したロールの定義がない。")
+model RoleDefinitionMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.RoleDefinitionNotFoundError;
+}
+
+model CreateRoleDefinitionError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.RoleDefinitionConflictError;
+}
+
+union CreateRoleDefinitionError422Body {
+  IdMagic.Contract.InvalidRoleDefinitionError,
+  IdMagic.Contract.RoleDefinitionLimitExceededError,
+}
+
+model CreateRoleDefinitionError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: CreateRoleDefinitionError422Body;
+}
+
+model UpdateRoleDefinitionError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.RoleDefinitionBuiltInError;
+}
+
+model UpdateRoleDefinitionError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRoleDefinitionError;
+}
+
+union DeleteRoleDefinitionError409Body {
+  IdMagic.Contract.RoleDefinitionBuiltInError,
+  IdMagic.Contract.RoleDefinitionInUseError,
+}
+
+model DeleteRoleDefinitionError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: DeleteRoleDefinitionError409Body;
+}
+
+@doc("管理者がテナントにロールの定義を作成し、RoleDefinitionCreated を発行する。名前の規則、大文字と小文字を区別しない一意性、組み込みを含めて 1000 件の上限を満たさない作成は拒否する（REQ-IDMANAGEMENT-113）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:write"])
+@TypeSpec.OpenAPI.operationId("CreateRoleDefinition")
+@route("/api/admin/v1/roles")
+@post
+op CreateRoleDefinition(
+  @body body: IdMagic.Contract.RoleDefinitionCreateRequest
+): CreateRoleDefinitionSuccess_201 | ListAdminUsersError400 | IdMagic.Contract.AuthenticationRequiredResponse | RoleDefinitionWriteError403 | CreateRoleDefinitionError409 | CreateRoleDefinitionError422;
+
+@doc("管理者がテナントのロールの定義の説明を更新し、RoleDefinitionUpdated を発行する。組み込みの定義は更新できない（REQ-IDMANAGEMENT-114）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:write"])
+@TypeSpec.OpenAPI.operationId("UpdateRoleDefinition")
+@route("/api/admin/v1/roles/{role_id}")
+@patch
+op UpdateRoleDefinition(
+  @path role_id: string,
+  @body body: IdMagic.Contract.RoleDefinitionUpdateRequest
+): RoleDefinitionSuccess_200 | ListAdminUsersError400 | IdMagic.Contract.AuthenticationRequiredResponse | RoleDefinitionWriteError403 | RoleDefinitionMissingResponse | UpdateRoleDefinitionError409 | UpdateRoleDefinitionError422;
+
+@doc("管理者が、削除されていない User と Group のどれにも割り当てのないロールの定義を削除し、RoleDefinitionDeleted を発行する。割り当てのある定義と組み込みの定義は削除できない（REQ-IDMANAGEMENT-115）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:write"])
+@TypeSpec.OpenAPI.operationId("DeleteRoleDefinition")
+@route("/api/admin/v1/roles/{role_id}")
+@delete
+op DeleteRoleDefinition(
+  @path role_id: string
+): DeleteRoleDefinitionSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RoleDefinitionWriteError403 | RoleDefinitionMissingResponse | DeleteRoleDefinitionError409;
 
 model GetAdminUserSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;

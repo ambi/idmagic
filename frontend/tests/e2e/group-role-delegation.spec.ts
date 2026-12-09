@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  clickSelector,
   navigateAndLogin,
   openWebView,
   setInputValue,
@@ -10,15 +11,51 @@ import {
   waitForText,
 } from './fixtures'
 
+async function defineRole(view: Bun.WebView, role: string): Promise<void> {
+  const result = await view.evaluate(`(async () => {
+    const api = await import('/src/api.ts')
+    const account = await api.request('/api/auth/account')
+    try {
+      await api.createRoleDefinition(account.csrf_token, {
+        name: ${JSON.stringify(role)}, description: 'E2E role'
+      })
+      return 'ok'
+    } catch (error) {
+      return String(error)
+    }
+  })()`)
+  if (result !== 'ok') throw new Error(`could not define ${role}: ${String(result)}`)
+  // 作成画面の loader は初回の遷移で定義を読み済みなので、新しい定義を候補へ載せるため読み直す。
+  await view.navigate(String(await view.evaluate('window.location.href')))
+  await waitForPage(view, 'admin-group-create')
+}
+
+async function chooseGroupRole(view: Bun.WebView, role: string): Promise<void> {
+  await clickSelector(view, 'button[aria-label="Add a defined role"]')
+  await waitForText(view, role)
+  const chosen = await view.evaluate(`(() => {
+    const option = [...document.querySelectorAll('[role="option"]')]
+      .find((item) => (item.textContent ?? '').startsWith(${JSON.stringify(role)}))
+    if (!(option instanceof HTMLElement)) return false
+    option.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    option.click()
+    return true
+  })()`)
+  if (chosen !== true) throw new Error(`the role option was not visible: ${role}`)
+}
+
 //spec:covers REQ-IDMANAGEMENT-093: ブラウザーで動的グループを作り、承認と取消しの結果を再読み込みして確認する。
 test('administrator approves automatic business roles', async () => {
   const view = await openWebView({ width: 1440, height: 2400 })
+  const groupName = `delegation-${Date.now()}`
+  const role = `${groupName}:read`
   try {
     await navigateAndLogin(view, '/realms/default/admin/groups/new', 'admin-group-create')
-    await setInputValue(view, '#group-name', `delegation-${Date.now()}`)
+    await defineRole(view, role)
+    await setInputValue(view, '#group-name', groupName)
     await setSelectValue(view, '#group-membership-type', 'dynamic')
     await setInputValue(view, '#group-dynamic-rule', 'user.email_verified == true')
-    await setInputValue(view, '#group-roles', 'catalog:read')
+    await chooseGroupRole(view, role)
     await clickButtonByText(view, 'Create')
     await waitForPage(view, 'admin-group-detail')
     const detailURL = String(await view.evaluate('window.location.pathname'))
@@ -30,7 +67,9 @@ test('administrator approves automatic business roles', async () => {
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-group-edit')
     await waitForText(view, 'Delegation is approved for the current roles and rule.')
-    expect(await view.evaluate(`document.body.textContent.includes('catalog:read')`)).toBe(true)
+    expect(await view.evaluate(`document.body.textContent.includes(${JSON.stringify(role)})`)).toBe(
+      true,
+    )
     await setInputValue(
       view,
       'textarea[aria-label="CEL expression"]',
@@ -67,15 +106,16 @@ test('group members have a single focus outline and inherited roles', async () =
       })
       return user.id
     })()`)
+    await defineRole(view, role)
     await setInputValue(view, '#group-name', groupName)
-    await setInputValue(view, '#group-roles', role)
+    await chooseGroupRole(view, role)
     await clickButtonByText(view, 'Create')
     await waitForPage(view, 'admin-group-detail')
     const groupPath = String(await view.evaluate('window.location.pathname'))
     const groupID = groupPath.split('/').at(-1)
     await view.navigate(`${uiOrigin}${groupPath}/edit`)
     await waitForPage(view, 'admin-group-edit')
-    const picker = '[data-slot="searchable-select"] input'
+    const picker = 'input[aria-label="User to add"]'
     await view.click(picker)
     expect(
       await view.evaluate(`(() => {

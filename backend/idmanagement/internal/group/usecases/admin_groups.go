@@ -20,6 +20,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
+	idmports "github.com/ambi/idmagic/backend/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
@@ -57,6 +58,9 @@ type AdminGroupDeps struct {
 	// not wired. Whether a delivery results is the connection's decision
 	// (push_groups and its GroupPushConfig), not this call's.
 	ProvisioningNotifier groupports.ProvisioningNotifier
+	// RoleDefinitions はロールの書き込みが新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
+	// 定義だけを割り当てられる。
+	RoleDefinitions idmports.RoleDefinitionRepository
 }
 
 // notifyProvisioning reports a committed Group mutation. The notification is
@@ -237,6 +241,13 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	if err := idmusecases.ValidateRoleAssignment(tenantID, nil, roles); err != nil {
 		return nil, err
 	}
+	defined, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if err := defined.ValidateAssignment(nil, roles); err != nil {
+		return nil, err
+	}
 	roleTarget := groupdomain.Group{Roles: roles, MembershipType: in.MembershipType, UpstreamManaged: in.UpstreamManaged}
 	if err := roleTarget.ValidateAutomaticRoles(); err != nil {
 		return nil, errors.Join(idmusecases.ErrInvalidRole, err)
@@ -313,6 +324,12 @@ func UpdateGroup(ctx context.Context, deps AdminGroupDeps, in UpdateGroupInput) 
 			return nil, err
 		}
 	}
+	var defined idmusecases.DefinedRoles
+	if in.Roles != nil {
+		if defined, err = idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID); err != nil {
+			return nil, err
+		}
+	}
 	var changed []string
 	updated, err := deps.GroupRepo.Update(ctx, tenantID, in.ID, func(group *groupdomain.Group, members []*groupdomain.GroupMember, rule *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
 		if group == nil {
@@ -364,6 +381,9 @@ func UpdateGroup(ctx context.Context, deps AdminGroupDeps, in UpdateGroupInput) 
 				return nil, err
 			}
 			if err := idmusecases.ValidateRoleAssignment(group.TenantID, group.Roles, roles); err != nil {
+				return nil, err
+			}
+			if err := defined.ValidateAssignment(group.Roles, roles); err != nil {
 				return nil, err
 			}
 			if !slices.Equal(roles, group.Roles) {

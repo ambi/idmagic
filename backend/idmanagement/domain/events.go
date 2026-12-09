@@ -447,3 +447,40 @@ type DataExportDownloaded struct {
 
 func (e *DataExportDownloaded) EventType() string     { return "DataExportDownloaded" }
 func (e *DataExportDownloaded) OccurredAt() time.Time { return e.At }
+
+// RoleDefinitionCreated は管理者がテナントのロールの定義を作成した事実である。
+type RoleDefinitionCreated struct {
+	At               time.Time `json:"-"`
+	TenantID         string    `json:"tenantId"`
+	ActorUserID      string    `json:"actorUserId"`
+	RoleDefinitionID string    `json:"roleDefinitionId"`
+	Name             string    `json:"name"`
+}
+
+func (e *RoleDefinitionCreated) EventType() string     { return "RoleDefinitionCreated" }
+func (e *RoleDefinitionCreated) OccurredAt() time.Time { return e.At }
+
+// RoleDefinitionUpdated は管理者がロールの定義の説明を更新した事実である。
+type RoleDefinitionUpdated struct {
+	At               time.Time `json:"-"`
+	TenantID         string    `json:"tenantId"`
+	ActorUserID      string    `json:"actorUserId"`
+	RoleDefinitionID string    `json:"roleDefinitionId"`
+	Name             string    `json:"name"`
+	ChangedFields    []string  `json:"changedFields"`
+}
+
+func (e *RoleDefinitionUpdated) EventType() string     { return "RoleDefinitionUpdated" }
+func (e *RoleDefinitionUpdated) OccurredAt() time.Time { return e.At }
+
+// RoleDefinitionDeleted は管理者が割り当てのないロールの定義を削除した事実である。
+type RoleDefinitionDeleted struct {
+	At               time.Time `json:"-"`
+	TenantID         string    `json:"tenantId"`
+	ActorUserID      string    `json:"actorUserId"`
+	RoleDefinitionID string    `json:"roleDefinitionId"`
+	Name             string    `json:"name"`
+}
+
+func (e *RoleDefinitionDeleted) EventType() string     { return "RoleDefinitionDeleted" }
+func (e *RoleDefinitionDeleted) OccurredAt() time.Time { return e.At }

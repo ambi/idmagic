@@ -1079,6 +1079,17 @@ export type AdminRolePermission = {
   interfaces: AdminRoleInterface[]
 }
 
+// RoleDefinition はテナントで割り当てられるロールの定義である。built_in の admin と system_admin は
+// 変更も削除もできない (REQ-IDMANAGEMENT-112)。
+export type RoleDefinition = {
+  id: string
+  name: string
+  description: string
+  built_in: boolean
+  created_at: string
+  updated_at: string
+}
+
 export type AdminRole = {
   name: string
   description: string

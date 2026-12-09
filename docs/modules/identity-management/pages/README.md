@@ -79,6 +79,8 @@ flowchart LR
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
+| [ロール一覧](admin-roles.md) | `/admin/roles` | テナントで割り当てられるロールを定義し、意味と付与人数を確認する |
+| [ロール詳細](admin-role-detail.md) | `/admin/roles/$name` | 一つのロールの説明、権限と付与先を確認する |
 | [ユーザーの CSV エクスポート](admin-user-export.md) | `/admin/users/exports` | 出力ジョブを開始し、完了した CSV を取得する |
 | [ユーザー一覧](admin-users.md) | `/admin/users` | ユーザーを検索し、対象の確認と管理の入口を示す |
 | [ユーザー詳細](admin-user-detail.md) | `/admin/users/$id` | 現在のプロフィール、権限、所属と認証の状態を確認する |

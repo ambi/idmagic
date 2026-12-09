@@ -88,7 +88,7 @@ enum AgentKind {
 }
 
 
-@doc("ロールの書き込みまたは業務ロールの委任を受け付けられない。空のロール名、対象に新しく割り当てられない system_admin、自動所属への admin または system_admin の設定、現在のロールと式に一致しない委任が該当する。system_admin を追加できるのは制御面テナントの User とローカルの手動 Group だけである。既存の値は明示的な roles 更新で除ける。拒否した書き込みは同じリクエストのほかのフィールドも保存しない。RFC 9457 の Problem Details で type は urn:idmagic:error:invalid_role である。")
+@doc("ロールの書き込みまたは業務ロールの委任を受け付けられない。空のロール名、テナントに定義のないロールの新しい割り当て（REQ-IDMANAGEMENT-116）、委任する定義のないロール、対象に新しく割り当てられない system_admin、自動所属への admin または system_admin の設定、現在のロールと式に一致しない委任が該当する。system_admin を追加できるのは制御面テナントの User とローカルの手動 Group だけである。既存の値は明示的な roles 更新で除ける。拒否した書き込みは同じリクエストのほかのフィールドも保存しない。RFC 9457 の Problem Details で type は urn:idmagic:error:invalid_role である。")
 model InvalidRoleError is ProblemDetails;
 
 
@@ -947,9 +947,83 @@ model RoleSourceGroup {
   name: string;
 }
 
-model TenantRoleNamesResponse {
-  @doc("同じテナントの未削除の User と Group に保存された、重複のないロール名を昇順に並べたもの。")
-  roles: string[];
+@doc("テナントが User と Group に割り当てられるロールの定義（REQ-IDMANAGEMENT-112）。`built_in` の定義（`admin` と `system_admin`）は製品が持ち、更新と削除はできない。名前は作成後に変わらない。")
+model RoleDefinition {
+  @doc("定義の識別子。組み込みの定義では `builtin:` に名前を続けた固定の値である。")
+  id: string;
+  @doc("User と Group の `roles` に保存し、`roles` クレームに載る名前。")
+  name: string;
+  @doc("ロールの意味。説明のない定義では空文字列である。")
+  description: string;
+  built_in: boolean;
+  created_at: utcDateTime;
+  updated_at: utcDateTime;
+}
+
+model RoleDefinitionListResponse {
+  @doc("組み込みの定義とテナントの定義を名前の昇順に並べたもの。")
+  roles: RoleDefinition[];
+}
+
+@doc("ロールの定義の作成。`name` は前後の空白を除いた後、英字、数字と記号 ``:!#$%&'()*+,-./;<=>?@[]^_`{|}~`` だけからなり、`.` で始まらない 1 文字以上 120 文字以下でなければならない。")
+model RoleDefinitionCreateRequest {
+  @minLength(1)
+  @maxLength(120)
+  name: string;
+  @maxLength(500)
+  description?: string;
+}
+
+@doc("ロールの定義の説明の更新。名前は変えられない。")
+model RoleDefinitionUpdateRequest {
+  @maxLength(500)
+  description: string;
+}
+
+@doc("ロールの定義の名前が規則に合わないか、説明が 500 文字を超える。RFC 9457 の Problem Details で type は urn:idmagic:error:invalid_role_definition である。")
+model InvalidRoleDefinitionError is ProblemDetails;
+
+@doc("大文字と小文字を区別せずに比べて同じ名前のロールの定義がすでにある。RFC 9457 の Problem Details で type は urn:idmagic:error:role_definition_conflict である。")
+model RoleDefinitionConflictError is ProblemDetails;
+
+@doc("テナントのロールの定義が、組み込みの二つを含めて上限の 1000 件に達している。RFC 9457 の Problem Details で type は urn:idmagic:error:role_definition_limit_exceeded である。")
+model RoleDefinitionLimitExceededError is ProblemDetails;
+
+@doc("組み込みのロールの定義は更新も削除もできない。RFC 9457 の Problem Details で type は urn:idmagic:error:role_definition_built_in である。")
+model RoleDefinitionBuiltInError is ProblemDetails;
+
+@doc("削除されていない User または Group がそのロールを持つので、定義を削除できない。先に割り当てを外す。RFC 9457 の Problem Details で type は urn:idmagic:error:role_definition_in_use である。")
+model RoleDefinitionInUseError is ProblemDetails;
+
+@doc("指定したロールの定義がテナントにない。RFC 9457 の Problem Details で type は urn:idmagic:error:role_definition_not_found である。")
+model RoleDefinitionNotFoundError is ProblemDetails;
+
+@doc("管理者がロールの定義を作成した。")
+model RoleDefinitionCreated {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  actorUserId: string;
+  roleDefinitionId: string;
+  name: string;
+}
+
+@doc("管理者がロールの定義の説明を更新した。")
+model RoleDefinitionUpdated {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  actorUserId: string;
+  roleDefinitionId: string;
+  name: string;
+  changedFields: string[];
+}
+
+@doc("管理者がロールの定義を削除した。")
+model RoleDefinitionDeleted {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  actorUserId: string;
+  roleDefinitionId: string;
+  name: string;
 }
 
 

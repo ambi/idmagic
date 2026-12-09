@@ -74,6 +74,25 @@ model AdminAgentPages {
   }, ReadStates>;
 }
 
+/** IdManagement が主担当となるロールの定義のページ。組み込みの定義では OAuth2 の管理 API の権限も示す。 */
+model AdminRolePages {
+  @page(#{...adminContext, id: "admin-roles", name: "ロール一覧", entry: "管理メニュー、ユーザーとグループの編集", purpose: "テナントで割り当てられるロールを定義し、意味と付与人数を確認する", content: #["組み込みの定義とテナントの定義の名前、説明、種類と付与人数", "組み込みの定義が許可する管理 API の操作", "名前と説明を指定する作成のダイアログ", "テナントの定義の説明の編集のダイアログ", "削除の確認と、割り当てが残るときの案内"]}) @category(Category.users)
+  list: PageData<{
+    @transition(#{...update, event: "再取得または選択", result: "定義と付与されたユーザーを表示する"}, AdminRolePages.list) @uses(IdMagic.IdManagement.Operations.ListRoleDefinitions, IdMagic.OAuth2.Operations.ListAdminRolePolicies) refresh: unknown;
+    @transition(#{...update, event: "作成", condition: "作成が成功", result: "一覧を再取得して通知する"}, AdminRolePages.list) @uses(IdMagic.IdManagement.Operations.CreateRoleDefinition) create: unknown;
+    @transition(#{...update, event: "説明を保存", condition: "更新が成功", result: "一覧を再取得して通知する"}, AdminRolePages.list) @uses(IdMagic.IdManagement.Operations.UpdateRoleDefinition) update: unknown;
+    @transition(#{...update, event: "削除を確認", condition: "削除が成功", result: "一覧を再取得して通知する"}, AdminRolePages.list) @uses(IdMagic.IdManagement.Operations.DeleteRoleDefinition) delete: unknown;
+    @transition(#{...update, event: "作成、保存または削除", condition: "拒否または通信失敗", result: "入力を保持してダイアログに問題を表示する", toState: "error", mode: "data"}, AdminRolePages.list) failure: unknown;
+    @transition(#{event: "詳細"}, AdminRolePages.detail) detail: unknown;
+    @transition(#{event: "付与ユーザーを開く"}, AdminUserPages.users) users: unknown;
+  }, ListStates>;
+  @page(#{...adminContext, id: "admin-role-detail", name: "ロール詳細", entry: "ロール一覧", purpose: "一つのロールの説明、権限と付与先を確認する", content: #["説明と種類", "組み込みの定義の操作と対象範囲", "付与人数とユーザー名"]}) @category(Category.users)
+  detail: PageData<{
+    @transition(#{event: "付与ユーザーを開く", data: "ロール名の検索条件"}, AdminUserPages.users) users: unknown;
+    @transition(#{event: "戻る"}, AdminRolePages.list) back: unknown;
+  }, ReadStates>;
+}
+
 const userAdminContext = #{area: Area.admin, actor: "テナント管理者", entry: "管理コンソールのユーザー一覧または対象ユーザーの詳細", context: "対象テナントの管理者として認可を受ける。変更の許可は API が判断する。", references: #["REQ-FRONTEND-002", "[ナビゲーション](user-interface.md#ナビゲーション)"]};
 
 /** IdManagement が主担当となるユーザー管理のページ。 */
@@ -115,7 +134,7 @@ model AdminUserPages {
     @transition(#{event: "管理操作", condition: "API が再認証を要求", result: "再認証後に元の操作を一度だけ再試行する", toState: "dialog", data: "元の操作と再認証の要求"}, Destinations.stepUp) stepUp: unknown;
   }>;
 
-  @page(#{...userAdminContext, id: "admin-user-create", name: "ユーザーを追加", purpose: "初期資格情報とプロフィールを指定してユーザーを作成する", content: #["ユーザー名と表示名", "メールと確認済みの指定", "初期パスワード", "初期ロール"]})
+  @page(#{...userAdminContext, id: "admin-user-create", name: "ユーザーを追加", purpose: "初期資格情報とプロフィールを指定してユーザーを作成する", content: #["ユーザー名と表示名", "メールと確認済みの指定", "初期パスワード", "定義済みのロールから選ぶ初期ロール", "admin を加える作成の前の確認"]})
   @category(Category.users)
   create: PageData<{
     @transition(#{event: "作成", condition: "作成に成功", result: "作成したユーザーの詳細を取得する", data: "作成したユーザー ID"}, AdminUserPages.detail) @uses(IdMagic.IdManagement.Operations.CreateAdminUser) create: unknown;
@@ -123,7 +142,7 @@ model AdminUserPages {
     @transition(#{event: "作成", condition: "作成を拒否または通信失敗", result: "入力を保持して問題を表示する", toState: "error", mode: "data"}, AdminUserPages.create) failure: unknown;
   }>;
 
-  @page(#{...userAdminContext, id: "admin-user-edit", name: "ユーザーを編集", purpose: "プロフィール、ロールとカスタム属性を一回の保存で変更する", content: #["プロフィールの編集", "既存のロール名の選択、新しいロールの追加、変更内容の確認", "グループから得たロールと付与するグループへのリンク", "属性定義に応じたカスタム属性", "所属グループの追加と除外。保存を待たず即時に反映する", "必須アクションの設定と解除", "セッションの個別失効とすべての失効"]})
+  @page(#{...userAdminContext, id: "admin-user-edit", name: "ユーザーを編集", purpose: "プロフィール、ロールとカスタム属性を一回の保存で変更する", content: #["プロフィールの編集", "定義済みのロールの選択と説明、ロールの定義へのリンク、変更内容の確認", "admin を新しく加える保存の前の確認", "グループから得たロールと付与するグループへのリンク", "属性定義に応じたカスタム属性", "所属グループの追加と除外。保存を待たず即時に反映する", "必須アクションの設定と解除", "セッションの個別失効とすべての失効"]})
   @category(Category.users)
   edit: PageData<{
     @transition(#{...update, event: "グループへ追加または除外", result: "所属グループを再取得する"}, AdminUserPages.edit) @uses(IdMagic.IdManagement.Operations.AddGroupMember, IdMagic.IdManagement.Operations.RemoveGroupMember) groups: unknown;
@@ -132,6 +151,7 @@ model AdminUserPages {
     @transition(#{...update, event: "セッションを失効またはすべて失効を確認", result: "セッション一覧を更新する"}, AdminUserPages.edit) @uses(IdMagic.Authentication.Operations.RevokeSession, IdMagic.Authentication.Operations.RevokeUserSessions) sessions: unknown;
     @transition(#{event: "保存", condition: "変更内容を確認し保存に成功", result: "更新後の詳細を再取得して一度通知する", data: "ユーザー ID"}, AdminUserPages.detail) @uses(IdMagic.IdManagement.Operations.UpdateAdminUser) save: unknown;
     @transition(#{event: "キャンセル", result: "未保存の入力を破棄して詳細へ戻る", data: "ユーザー ID"}, AdminUserPages.detail) cancel: unknown;
+    @transition(#{event: "ロールの定義を開く"}, AdminRolePages.list) roles: unknown;
     @transition(#{event: "保存", condition: "更新の拒否または競合", result: "入力を保持し問題を操作の近くに残す", toState: "error", mode: "data"}, AdminUserPages.edit) failure: unknown;
   }>;
 
@@ -168,12 +188,12 @@ model AdminGroupPages {
     @transition(#{event: "削除を確認", condition: "確認後に削除が成功", result: "一覧へ戻る"}, AdminGroupPages.list) @uses(IdMagic.IdManagement.Operations.DeleteGroup) delete: unknown;
     @transition(#{event: "戻る"}, AdminGroupPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-group-create", name: "グループを作成", entry: "グループ一覧", purpose: "グループの基本情報とカスタム属性を登録する", content: #["名前、説明、メールとロール", "定義に応じたグループ属性"]}) @category(Category.groups)
+  @page(#{...adminContext, id: "admin-group-create", name: "グループを作成", entry: "グループ一覧", purpose: "グループの基本情報とカスタム属性を登録する", content: #["名前、説明、メールと定義済みのロール", "admin を加える作成の前の確認", "定義に応じたグループ属性"]}) @category(Category.groups)
   create: PageData<{
     @transition(#{event: "作成", condition: "登録が成功", result: "作成したグループの詳細へ進む"}, AdminGroupPages.detail) @uses(IdMagic.IdManagement.Operations.CreateGroup) save: unknown;
     @transition(#{event: "キャンセル"}, AdminGroupPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-group-edit", name: "グループを編集", entry: "一覧または詳細", purpose: "属性、ロール、所属と動的ルールを管理する", content: #["基本情報と属性の保存", "SCIM 管理元の注意", "メンバーの追加と除外", "メンバーの CSV 取り込みと出力の入口", "動的ルールのビルダーと CEL 編集、プレビュー、有効化", "ロール委任の申請と取消"]}) @category(Category.groups)
+  @page(#{...adminContext, id: "admin-group-edit", name: "グループを編集", entry: "一覧または詳細", purpose: "属性、ロール、所属と動的ルールを管理する", content: #["基本情報、属性と定義済みのロールの保存。admin を新しく加える保存の前の確認", "SCIM 管理元の注意", "メンバーの追加と除外", "メンバーの CSV 取り込みと出力の入口", "動的ルールのビルダーと CEL 編集、プレビュー、有効化", "ロール委任の申請と取消"]}) @category(Category.groups)
   edit: PageData<{
     @transition(#{event: "保存", condition: "変更があり保存が成功", result: "詳細へ戻る"}, AdminGroupPages.detail) @uses(IdMagic.IdManagement.Operations.UpdateGroup) save: unknown;
     @transition(#{...update, event: "ルールを保存・試行・有効化または無効化", result: "ルールまたは試行結果を表示する"}, AdminGroupPages.edit) @uses(IdMagic.IdManagement.Operations.UpdateDynamicGroupRule, IdMagic.IdManagement.Operations.PreviewDynamicGroupRule, IdMagic.IdManagement.Operations.EnableDynamicGroupRule, IdMagic.IdManagement.Operations.DisableDynamicGroupRule) rule: unknown;
@@ -183,6 +203,7 @@ model AdminGroupPages {
     @transition(#{event: "メンバーを出力する"}, AdminGroupPages.exportMembers) exportMembers: unknown;
     @transition(#{event: "メンバーのユーザーを開く", data: "ユーザー名"}, AdminUserPages.users) member: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, AdminGroupPages.detail) cancel: unknown;
+    @transition(#{event: "ロールの定義を開く"}, AdminRolePages.list) roles: unknown;
   }>;
   @page(#{...adminContext, id: "admin-group-import", name: "グループの CSV インポート", entry: "グループ一覧", purpose: "CSV の内容を確認してグループを取り込む", content: #["テンプレート、ファイル選択とプレビュー", "適用確認と行ごとの結果", "エラーのページ送りと部分失敗"]}) @category(Category.groups)
   importCsv: PageData<{

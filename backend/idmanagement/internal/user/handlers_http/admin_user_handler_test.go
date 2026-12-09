@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/idmanagement"
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/authentication"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -343,6 +346,7 @@ func newAdminUserHandler(
 		},
 		EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(repo),
 		EmailSender:           mockEmailSender{},
+		IdManagement:          idmanagement.Module{RoleDefinitions: idmtestcontract.CommonDefinedRoles()},
 	}
 	for _, option := range options {
 		option(&deps)

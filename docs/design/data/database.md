@@ -143,6 +143,8 @@ erDiagram
     }
     tenant_group_attribute_schemas {
     }
+    role_definitions {
+    }
     agents {
     }
     agent_credential_bindings {
@@ -204,6 +206,7 @@ erDiagram
     groups ||--o| dynamic_group_rules : 動的規則を持つ
     tenants ||--|| tenant_user_attribute_schemas : 利用者属性を定義する
     tenants ||--|| tenant_group_attribute_schemas : グループ属性を定義する
+    tenants ||--o{ role_definitions : ロールを定義する
     tenants ||--o{ agents : エージェントを持つ
     users ||--o{ agents : 所有する
     tenants ||--o{ workload_trust_bundles : 信頼束を持つ
@@ -254,6 +257,7 @@ erDiagram
 | `dynamic_group_rules` | IdManagement | `LOGGED` | 非キーカラム | 動的グループの所属を決める式と、式が参照する属性 |
 | `tenant_user_attribute_schemas` | IdManagement | `LOGGED` | 単独主キー | テナントが定義する利用者の拡張属性 |
 | `tenant_group_attribute_schemas` | IdManagement | `LOGGED` | 単独主キー | テナントが定義するグループの拡張属性 |
+| `role_definitions` | IdManagement | `LOGGED` | 非キーカラム | テナントが User と Group に割り当てられるロールの定義。組み込みの定義は保存しない |
 | `agents` | IdManagement | `LOGGED` | 非キーカラム | エージェントの Aggregate。所有者と状態を格納する |
 | `agent_credential_bindings` | IdManagement | `LOGGED` | なし | エージェントと、そのエージェントが使う OAuth クライアントの対応 |
 | `agent_observations` | IdManagement | `LOGGED` | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |

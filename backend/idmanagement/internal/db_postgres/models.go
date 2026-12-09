@@ -3,3 +3,16 @@
 //   sqlc v1.31.1
 
 package db_postgres
+
+import (
+	"time"
+)
+
+type RoleDefinition struct {
+	ID          string
+	TenantID    string
+	Name        string
+	Description string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}

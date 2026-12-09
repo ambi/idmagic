@@ -1,4 +1,5 @@
 import type {
+  RoleDefinition,
   AgentAccessSummary,
   AdminAgent,
   AgentGuardrailLimits,
@@ -254,8 +255,31 @@ export async function getAdminUser(id: string): Promise<AdminUser> {
   return request<AdminUser>(`/api/admin/v1/users/${encodeURIComponent(id)}`)
 }
 
-export async function listTenantRoleNames(): Promise<string[]> {
-  return (await request<{ roles: string[] }>('/api/admin/v1/role-names')).roles
+// listRoleDefinitions は組み込みの定義とテナントの定義を名前の昇順で返す (REQ-IDMANAGEMENT-112)。
+export async function listRoleDefinitions(): Promise<RoleDefinition[]> {
+  return (await request<{ roles: RoleDefinition[] }>('/api/admin/v1/roles')).roles
+}
+
+export async function createRoleDefinition(
+  csrfToken: string,
+  input: { name: string; description: string },
+): Promise<RoleDefinition> {
+  return request('/api/admin/v1/roles', adminRequest(csrfToken, 'POST', input))
+}
+
+export async function updateRoleDefinition(
+  csrfToken: string,
+  id: string,
+  description: string,
+): Promise<RoleDefinition> {
+  return request(
+    `/api/admin/v1/roles/${encodeURIComponent(id)}`,
+    adminRequest(csrfToken, 'PATCH', { description }),
+  )
+}
+
+export async function deleteRoleDefinition(csrfToken: string, id: string): Promise<void> {
+  await request(`/api/admin/v1/roles/${encodeURIComponent(id)}`, adminRequest(csrfToken, 'DELETE'))
 }
 
 export async function createAdminUser(

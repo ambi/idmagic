@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/authentication"
 
 	"github.com/ambi/idmagic/backend/oauth2"
@@ -46,7 +48,8 @@ func TestCreateUpdateAndDisableUser(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
-		Emit: func(event spec.DomainEvent) error { events = append(events, event); return nil },
+		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
+		Emit:            func(event spec.DomainEvent) error { events = append(events, event); return nil },
 	}
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
 	email := "bob@example.com"
@@ -138,7 +141,8 @@ func federatedProvisioningDeps(
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, AttrSchemaRepo: schemaRepo, QuotaRepo: quotaRepo,
-		Emit: func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
+		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
+		Emit:            func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
 	}
 	return deps, userRepo, events
 }
@@ -506,7 +510,8 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 		UserRepo:                userRepo, ConsentRepo: consentRepo, RefreshStore: refreshStore,
 		DeviceCodeStore: deviceStore, SessionStore: sessionStore,
 		PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
-		Emit: func(event spec.DomainEvent) error { events = append(events, event); return nil },
+		RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
+		Emit:            func(event spec.DomainEvent) error { events = append(events, event); return nil },
 	}
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	user, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{

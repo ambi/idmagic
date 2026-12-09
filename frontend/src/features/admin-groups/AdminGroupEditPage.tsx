@@ -12,7 +12,16 @@ import { Label } from '../../components/ui/label'
 import { useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AdminGroup, TenantGroupAttributeSchema, TenantUserAttributeSchema } from '../../types'
+import type {
+  AdminGroup,
+  RoleDefinition,
+  TenantGroupAttributeSchema,
+  TenantUserAttributeSchema,
+} from '../../types'
+import {
+  RoleDefinitionPicker,
+  useAdminGrantConfirmation,
+} from '../admin-roles/RoleDefinitionPicker'
 import {
   AdminGroupAttributeEditor,
   groupAttributeDraft,
@@ -30,12 +39,14 @@ export function AdminGroupEditPage({
   group,
   schema,
   groupAttributeSchema,
+  roleDefinitions = [],
 }: {
   csrfToken: string
   actorUsername?: string
   group: AdminGroup
   schema: TenantUserAttributeSchema
   groupAttributeSchema: TenantGroupAttributeSchema
+  roleDefinitions?: RoleDefinition[]
 }) {
   const detailPath = tenantURL(`/admin/groups/${encodeURIComponent(group.id)}`)
   const [name, setName] = useState(group.name)
@@ -44,13 +55,14 @@ export function AdminGroupEditPage({
   const [attributeDraft, setAttributeDraft] = useState(() =>
     groupAttributeDraft(group, groupAttributeSchema.attributes),
   )
-  const [roles, setRoles] = useState(group.roles.join(', '))
+  const [roles, setRoles] = useState(group.roles ?? [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [currentRule, setCurrentRule] = useState(group.dynamic_rule)
   const t = useDictionary(adminGroupsDictionary)
+  const adminGuard = useAdminGrantConfirmation(group.name)
 
-  const form = useFormValidation(editGroupSchema, { name, description, email, roles })
+  const form = useFormValidation(editGroupSchema, { name, description, email })
   const data = form.data
   const nextAttributes = groupAttributeMapFromDraft(attributeDraft, groupAttributeSchema.attributes)
   const attributesChanged =
@@ -58,37 +70,46 @@ export function AdminGroupEditPage({
   const nameChanged = data !== undefined && data.name !== group.name
   const descriptionChanged = data !== undefined && data.description !== (group.description ?? '')
   const emailChanged = data !== undefined && data.email !== (group.email ?? '')
-  const rolesChanged = data !== undefined && data.roles.join(',') !== group.roles.join(',')
+  const nextRoles = [...roles].sort()
+  const currentRoles = [...(group.roles ?? [])].sort()
+  const rolesChanged =
+    nextRoles.length !== currentRoles.length ||
+    nextRoles.some((role, index) => role !== currentRoles[index])
   const changed =
     nameChanged || descriptionChanged || emailChanged || rolesChanged || attributesChanged
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!data) {
       form.revealAll()
       return
     }
     if (!changed) return
-    setSaving(true)
-    setError('')
-    try {
-      await updateAdminGroup(
-        csrfToken,
-        group.id,
-        {
-          name: nameChanged ? data.name : undefined,
-          description: descriptionChanged ? data.description : undefined,
-          email: emailChanged ? data.email : undefined,
-          attributes: attributesChanged ? nextAttributes : undefined,
-          roles: rolesChanged ? data.roles : undefined,
-        },
-        group,
-      )
-      window.location.assign(detailPath)
-    } catch (cause) {
-      setError(cause instanceof AuthenticationAPIError ? cause.message : t.groupUpdateFailedError)
-      setSaving(false)
+    const write = async () => {
+      setSaving(true)
+      setError('')
+      try {
+        await updateAdminGroup(
+          csrfToken,
+          group.id,
+          {
+            name: nameChanged ? data.name : undefined,
+            description: descriptionChanged ? data.description : undefined,
+            email: emailChanged ? data.email : undefined,
+            attributes: attributesChanged ? nextAttributes : undefined,
+            roles: rolesChanged ? nextRoles : undefined,
+          },
+          group,
+        )
+        window.location.assign(detailPath)
+      } catch (cause) {
+        setError(cause instanceof AuthenticationAPIError ? cause.message : t.groupUpdateFailedError)
+        setSaving(false)
+      }
     }
+    const proceed = () => void write()
+    if (rolesChanged) adminGuard.confirmIfNeeded(currentRoles, nextRoles, proceed)
+    else proceed()
   }
 
   return (
@@ -186,12 +207,14 @@ export function AdminGroupEditPage({
                   {t.rolesLabel}
                 </h3>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="group-editor-roles">{t.rolesLabel}</Label>
-                  <Input
+                  <Label htmlFor="group-editor-roles" optional>
+                    {t.rolesLabel}
+                  </Label>
+                  <RoleDefinitionPicker
                     id="group-editor-roles"
-                    value={roles}
-                    onChange={(e) => setRoles(e.target.value)}
-                    placeholder="catalog:read, invoice:read"
+                    definitions={roleDefinitions}
+                    selected={roles}
+                    onChange={setRoles}
                   />
                   <p className="text-xs text-slate-500">{t.rolesHelp}</p>
                 </div>
@@ -239,6 +262,7 @@ export function AdminGroupEditPage({
           />
         </div>
       ) : null}
+      {adminGuard.dialog}
     </AdminShell>
   )
 }

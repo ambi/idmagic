@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/idmanagement"
+	idmtestcontract "github.com/ambi/idmagic/backend/idmanagement/internal/testing_contract"
+
 	"github.com/ambi/idmagic/backend/authentication"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -42,6 +45,7 @@ func newAdminGroupHandler(t *testing.T) (*echo.Echo, *groupmemory.GroupRepositor
 		Issuer:          "http://idp.test",
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")), UserRepo: userRepo, GroupRepo: groupRepo,
 		AuthnResolver: authentication.DemoHeaderResolver{},
+		IdManagement:  idmanagement.Module{RoleDefinitions: idmtestcontract.CommonDefinedRoles()},
 	})
 	return e, groupRepo
 }

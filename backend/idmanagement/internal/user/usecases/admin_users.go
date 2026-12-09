@@ -17,6 +17,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	agentusecases "github.com/ambi/idmagic/backend/idmanagement/internal/agent/usecases"
+	idmports "github.com/ambi/idmagic/backend/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
@@ -47,9 +48,12 @@ var (
 const deletedPasswordHashSentinel = "$deleted$"
 
 type AdminUserDeps struct {
-	UserRepo             userports.UserRepository
-	GroupRepo            groupports.GroupRepository
-	AttrSchemaRepo       userports.TenantUserAttributeSchemaRepository
+	UserRepo       userports.UserRepository
+	GroupRepo      groupports.GroupRepository
+	AttrSchemaRepo userports.TenantUserAttributeSchemaRepository
+	// RoleDefinitions はロールの書き込みが新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
+	// 定義だけを割り当てられる。
+	RoleDefinitions      idmports.RoleDefinitionRepository
 	ConsentRepo          userports.ConsentPurger
 	RefreshStore         userports.UserRecordsPurger
 	DeviceCodeStore      userports.UserRecordsPurger
@@ -136,6 +140,13 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 		return nil, err
 	}
 	if err := idmusecases.ValidateRoleAssignment(tenantID, nil, roles); err != nil {
+		return nil, err
+	}
+	defined, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if err := defined.ValidateAssignment(nil, roles); err != nil {
 		return nil, err
 	}
 	passwordHash, err := deps.PasswordHasher.Hash(in.Password)
@@ -310,6 +321,13 @@ func updateUser(ctx context.Context, deps AdminUserDeps, in UpdateUserInput, fro
 			return nil, err
 		}
 		if err := idmusecases.ValidateRoleAssignment(user.TenantID, user.Roles, roles); err != nil {
+			return nil, err
+		}
+		defined, err := idmusecases.LoadDefinedRoles(ctx, deps.RoleDefinitions, user.TenantID)
+		if err != nil {
+			return nil, err
+		}
+		if err := defined.ValidateAssignment(user.Roles, roles); err != nil {
 			return nil, err
 		}
 		if !slices.Equal(roles, user.Roles) {

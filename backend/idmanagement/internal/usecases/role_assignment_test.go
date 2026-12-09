@@ -35,8 +35,8 @@ func TestValidateRoleAssignmentDecidesByTenant(t *testing.T) {
 
 // 予約ロール以外の名前は、どのテナントでも通る。
 //
-// 予約する文字列を `system_admin` だけに限る決定を固定する。ロール語彙全体を
-// 閉じた列挙にした実装は、ここで落ちる。
+// 予約する文字列を `system_admin` だけに限る決定を固定する。予約の判定に定義の有無を
+// 混ぜた実装は、ここで落ちる。定義の有無は DefinedRoles.ValidateAssignment が判定する。
 func TestValidateRoleAssignmentLeavesTenantDefinedRolesAlone(t *testing.T) {
 	for _, tenantID := range []string{tenancydomain.DefaultTenantID, otherTenant} {
 		roles := []string{"admin", "catalog:read", "system_admin_of_nothing", "systemadmin"}
