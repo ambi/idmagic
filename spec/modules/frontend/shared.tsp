@@ -57,7 +57,7 @@ model Destinations {
   email: unknown;
   @destination(#{id: "download", name: "ダウンロード", kind: "external", description: "エクスポートしたファイルまたは本人のデータをブラウザーへ渡す。"})
   download: unknown;
-  @destination(#{id: "shared-error", name: "共通エラー表示", kind: "shared", description: "ルーターがページを表示できないときに出し、再ログインやポータルへの戻り方を示す。ページマーカーは error。"})
+  @destination(#{id: "shared-error", name: "共通エラー表示", kind: "shared", description: "ルーターがページを表示できないときに出し、失敗の種類（未認証、権限の不足、見つからない、サーバーの失敗、接続の失敗）を区別して、再ログイン、ポータルへの戻り方、再読み込みのうち回復できる導線を示す（REQ-FRONTEND-008）。ページマーカーは error。"})
   error: unknown;
   @destination(#{id: "step-up", name: "再認証", kind: "shared", description: "元の操作の確認後、ポップアップで再認証する。成立後は一度だけ再試行し、開けなければページ全体で再認可する。"})
   stepUp: unknown;

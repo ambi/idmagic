@@ -19,6 +19,9 @@ const PROBLEM_TYPE_PREFIX = 'urn:idmagic:error:'
 export class AuthenticationAPIError extends Error {
   code?: string
   retryAfterSeconds?: number
+  // status は失敗応答の HTTP の状態である。本文の status ではなく応答から入れる。本文を返さない
+  // プロキシの 502 や 504 も区別するためである。応答のない失敗では未設定のままにする。
+  status?: number
 
   constructor(
     message: string,
@@ -37,6 +40,16 @@ export class UnauthenticatedError extends AuthenticationAPIError {
   constructor(message: string, code?: string) {
     super(message, code)
     this.name = 'UnauthenticatedError'
+    this.status = 401
+  }
+}
+
+// NetworkError は、API から応答を得られなかったことを表す。AuthenticationAPIError の子にしない。
+// 画面の catch はその型を API が返した失敗として文言を選ぶので、応答のない失敗を混ぜないためである。
+export class NetworkError extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(commonDictionary[getCurrentLocale()].serverUnreachableTitle, options)
+    this.name = 'NetworkError'
   }
 }
 
@@ -130,7 +143,15 @@ export async function responseAPIError(
   fallback?: string,
 ): Promise<AuthenticationAPIError> {
   const body = await readErrorBody(response)
-  return stepUpRequiredError(response, body) ?? authenticationAPIError(body, fallback)
+  return withStatus(
+    stepUpRequiredError(response, body) ?? authenticationAPIError(body, fallback),
+    response,
+  )
+}
+
+function withStatus<E extends AuthenticationAPIError>(error: E, response: Response): E {
+  error.status = response.status
+  return error
 }
 
 // 失敗応答の本文は表示する文を探すためだけに読むので、読めなければ代わりの文へ落とす。
@@ -176,17 +197,19 @@ async function doFetch<T>(
     cache: 'no-store',
     ...init,
     ...(headers ? { headers } : {}),
+  }).catch((cause: unknown) => {
+    throw new NetworkError({ cause })
   })
   if (!response.ok) {
     const body = await readErrorBody(response)
     // 再認証を求める 401 をトークンの失効として扱うと、ポータルが保持したトークンを捨てて
     // 画面をログインからやり直させる。先に区別する。
     const stepUp = stepUpRequiredError(response, body)
-    if (stepUp) throw stepUp
+    if (stepUp) throw withStatus(stepUp, response)
     if (response.status === 401) {
       throw new UnauthenticatedError(apiErrorMessage(body), apiErrorCode(body))
     }
-    throw authenticationAPIError(body)
+    throw withStatus(authenticationAPIError(body), response)
   }
   // 応答の形は検証しない。本文のない成功は undefined になり、結果を使わない操作だけが受け取る。
   return { body: (await readSuccessBody(response)) as T, response }
