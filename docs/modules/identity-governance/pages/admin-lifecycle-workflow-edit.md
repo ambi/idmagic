@@ -1,10 +1,10 @@
-# ワークフローを編集
+# ワークフローの編集
 
-この文書は、ワークフローを編集の操作と状態を示す。
+この文書は、ワークフローの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / ワークフローを編集
+[IdGovernance](../README.md) / [ページ一覧](README.md) / ワークフローの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 保存 | リビジョンが一致し更新が成功 | IdMagic.IdGovernance.Operations.UpdateLifecycleWorkflow | 更新した定義とリビジョンを表示する | [ワークフローを編集](admin-lifecycle-workflow-edit.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 保存 | リビジョンが一致し更新が成功 | IdMagic.IdGovernance.Operations.UpdateLifecycleWorkflow | 更新した定義とリビジョンを表示する | [ワークフローの編集](admin-lifecycle-workflow-edit.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセルまたは戻る | 常時 | UI 内の操作 | 移動先を表示する | [ライフサイクルワークフロー](admin-lifecycle-workflows.md) / ready | なし |
 
 ## 表示状態

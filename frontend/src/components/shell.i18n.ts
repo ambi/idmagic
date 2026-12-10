@@ -65,7 +65,7 @@ export const shellDictionary = defineDictionary(
     tenants: 'テナント',
     signingKeyHealth: '署名鍵の状態',
     dataKeyHealth: '暗号鍵の状態',
-    identityControl: 'AI時代のアイデンティティ管理',
+    identityControl: 'AI 時代のアイデンティティ管理',
     secureSignIn: '継続的に検証されるサインイン',
     leastPrivilege: '最小権限に基づくアクセス制御',
     auditableIdentity: '監査可能なアイデンティティ操作',

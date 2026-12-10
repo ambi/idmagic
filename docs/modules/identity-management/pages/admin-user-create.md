@@ -1,10 +1,10 @@
-# ユーザーを追加
+# ユーザーの追加
 
-この文書は、ユーザーを追加の操作と状態を示す。
+この文書は、ユーザーの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / ユーザーを追加
+[IdManagement](../README.md) / [ページ一覧](README.md) / ユーザーの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ユーザー管理](../../../design/application/pages/admin/users/README.md)
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 作成 | 作成に成功 | IdMagic.IdManagement.Operations.CreateAdminUser | 作成したユーザーの詳細を取得する | [ユーザー詳細](admin-user-detail.md) / ready | 作成したユーザー ID |
+| create | ready | 追加 | 作成に成功 | IdMagic.IdManagement.Operations.CreateAdminUser | 作成したユーザーの詳細を取得する | [ユーザー詳細](admin-user-detail.md) / ready | 作成したユーザー ID |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](admin-users.md) / ready | なし |
-| failure | ready | 作成 | 作成を拒否または通信失敗 | UI 内の操作 | 入力を保持して問題を表示する | [ユーザーを追加](admin-user-create.md) / error | なし |
+| failure | ready | 追加 | 作成を拒否または通信失敗 | UI 内の操作 | 入力を保持して問題を表示する | [ユーザーの追加](admin-user-create.md) / error | なし |
 
 ## 表示状態
 

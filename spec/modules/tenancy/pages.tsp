@@ -4,14 +4,14 @@ model SystemTenantPages {
   @page(#{...systemContext, id: "system-tenants", name: "テナント一覧", entry: "システムコンソール", purpose: "テナントの状態と管理の入口を確認する", content: #["テナントの一覧と再取得", "詳細、編集と新規作成", "有効化と無効化の確認、再認証"]}) @category(Category.tenants)
   list: PageData<{
     @transition(#{...update, event: "再取得", result: "現在のテナント一覧を表示する"}, SystemTenantPages.list) @uses(IdMagic.Tenancy.Operations.ListTenants) refresh: unknown;
-    @transition(#{event: "作成"}, SystemTenantPages.create) create: unknown;
+    @transition(#{event: "追加"}, SystemTenantPages.create) create: unknown;
     @transition(#{event: "詳細"}, SystemTenantPages.detail) detail: unknown;
     @transition(#{event: "編集"}, SystemTenantPages.edit) edit: unknown;
     @transition(#{...update, event: "有効化または無効化を確認", result: "状態を変更し一覧を再取得する"}, SystemTenantPages.list) @uses(IdMagic.Tenancy.Operations.EnableTenant, IdMagic.Tenancy.Operations.DisableTenant) status: unknown;
   }, ListStates>;
-  @page(#{...systemContext, id: "system-tenant-create", name: "テナントを作成", entry: "テナント一覧", purpose: "テナントの識別子と初期設定を登録する", content: #["識別子、表示名と初期設定", "再認証、作成とキャンセル"]}) @category(Category.tenants)
+  @page(#{...systemContext, id: "system-tenant-create", name: "テナントの追加", entry: "テナント一覧", purpose: "テナントの識別子と初期設定を登録する", content: #["識別子、表示名と初期設定", "再認証、作成とキャンセル"]}) @category(Category.tenants)
   create: PageData<{
-    @transition(#{event: "作成", condition: "必要な再認証と登録が成功", result: "作成したテナントの詳細へ進む"}, SystemTenantPages.detail) @uses(IdMagic.Tenancy.Operations.CreateTenant) save: unknown;
+    @transition(#{event: "追加", condition: "必要な再認証と登録が成功", result: "作成したテナントの詳細へ進む"}, SystemTenantPages.detail) @uses(IdMagic.Tenancy.Operations.CreateTenant) save: unknown;
     @transition(#{event: "キャンセル"}, SystemTenantPages.list) cancel: unknown;
   }>;
   @page(#{...systemContext, id: "system-tenant-detail", name: "テナント詳細", entry: "テナント一覧または保存後", purpose: "状態、入口の方式とクォータを確認する", content: #["基本情報と状態", "有効化と無効化の確認", "基本情報、入口方式とクォータへの編集の入口"]}) @category(Category.tenants)
@@ -22,7 +22,7 @@ model SystemTenantPages {
     @transition(#{...update, event: "有効化または無効化を確認", result: "状態を変更し詳細を再取得する"}, SystemTenantPages.detail) @uses(IdMagic.Tenancy.Operations.EnableTenant, IdMagic.Tenancy.Operations.DisableTenant) status: unknown;
     @transition(#{event: "戻る"}, SystemTenantPages.list) back: unknown;
   }>;
-  @page(#{...systemContext, id: "system-tenant-edit", name: "テナントの基本情報を編集", entry: "テナント詳細または一覧", purpose: "表示情報と基本設定を変更する", content: #["既存設定と未保存の変更", "必要な再認証、保存とキャンセル"]}) @category(Category.tenants)
+  @page(#{...systemContext, id: "system-tenant-edit", name: "テナントの基本情報の編集", entry: "テナント詳細または一覧", purpose: "表示情報と基本設定を変更する", content: #["既存設定と未保存の変更", "必要な再認証、保存とキャンセル"]}) @category(Category.tenants)
   edit: PageData<{
     @transition(#{event: "保存", condition: "更新が成功", result: "再取得した詳細へ戻る"}, SystemTenantPages.detail) @uses(IdMagic.Tenancy.Operations.UpdateTenant) save: unknown;
     @transition(#{event: "キャンセル"}, SystemTenantPages.detail) cancel: unknown;
@@ -58,7 +58,7 @@ model TenantAttributePages {
     @transition(#{...update, event: "編集を保存または削除を確認", result: "属性の定義を更新する"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.UpdateTenantUserAttributeSchema) save: unknown;
     @transition(#{...update, event: "再取得", result: "現在の定義を表示する"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.GetTenantUserAttributeSchema) refresh: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-tenant-attribute-create", name: "ユーザー属性を追加", entry: "ユーザー属性の定義", purpose: "新しいカスタム属性を登録する", content: #["型、名前、公開範囲と入力の選択肢", "保存とキャンセル"]}) @category(Category.settings)
+  @page(#{...adminContext, id: "admin-tenant-attribute-create", name: "ユーザー属性の追加", entry: "ユーザー属性の定義", purpose: "新しいカスタム属性を登録する", content: #["型、名前、公開範囲と入力の選択肢", "保存とキャンセル"]}) @category(Category.settings)
   createUser: PageData<{
     @transition(#{event: "保存", condition: "定義の更新が成功", result: "ユーザー属性の一覧へ戻る"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.UpdateTenantUserAttributeSchema) save: unknown;
     @transition(#{event: "キャンセル"}, TenantAttributePages.users) cancel: unknown;
@@ -69,7 +69,7 @@ model TenantAttributePages {
     @transition(#{...update, event: "編集を保存または削除を確認", result: "グループ属性の定義を更新する"}, TenantAttributePages.groups) @uses(IdMagic.Tenancy.Operations.UpdateTenantGroupAttributeSchema) save: unknown;
     @transition(#{...update, event: "再取得", result: "現在の定義を表示する"}, TenantAttributePages.groups) @uses(IdMagic.Tenancy.Operations.GetTenantGroupAttributeSchema) refresh: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-group-attribute-create", name: "グループ属性を追加", entry: "グループ属性の定義", purpose: "新しいグループ属性を登録する", content: #["属性の型と表示・編集の設定", "保存とキャンセル"]}) @category(Category.settings)
+  @page(#{...adminContext, id: "admin-group-attribute-create", name: "グループ属性の追加", entry: "グループ属性の定義", purpose: "新しいグループ属性を登録する", content: #["属性の型と表示・編集の設定", "保存とキャンセル"]}) @category(Category.settings)
   createGroup: PageData<{
     @transition(#{event: "保存", condition: "定義の更新が成功", result: "グループ属性の一覧へ戻る"}, TenantAttributePages.groups) @uses(IdMagic.Tenancy.Operations.GetTenantGroupAttributeSchema, IdMagic.Tenancy.Operations.UpdateTenantGroupAttributeSchema) save: unknown;
     @transition(#{event: "キャンセル"}, TenantAttributePages.groups) cancel: unknown;

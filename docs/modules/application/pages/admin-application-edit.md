@@ -1,10 +1,10 @@
-# アプリケーションを編集
+# アプリケーションの編集
 
-この文書は、アプリケーションを編集の操作と状態を示す。
+この文書は、アプリケーションの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Application](../README.md) / [ページ一覧](README.md) / アプリケーションを編集
+[Application](../README.md) / [ページ一覧](README.md) / アプリケーションの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [アプリケーション](../../../design/application/pages/admin/applications/README.md)
 
@@ -28,14 +28,14 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| samlProfile | ready | 専用の IdP プロファイルを作成 | SAML アプリケーション | IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile | 作成したプロファイルを選択肢に加えて選ぶ | [アプリケーションを編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
-| issue | ready | シークレットを発行 | シークレットをローテーションできる | IdMagic.Application.Operations.IssueApplicationClientSecret | 発行したシークレットを一度だけ表示する | [アプリケーションを編集](admin-application-edit.md) / secret | 対象の識別子と操作の入力値 |
-| hide | secret | 控えたシークレットを閉じる | 常時 | UI 内の操作 | シークレットの表示を消す | [アプリケーションを編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
-| revoke | ready | 失効を確認 | 常時 | IdMagic.Application.Operations.RevokeApplicationClientSecret | 資格情報の状態を更新する | [アプリケーションを編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
-| assignments | ready | 割り当てを追加または解除 | サービス以外のアプリケーション | IdMagic.Application.Operations.AssignApplication、IdMagic.Application.Operations.UnassignApplication | 割り当てを更新する | [アプリケーションを編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
-| category | ready | カテゴリを管理 | サービス以外のアプリケーション | IdMagic.Application.Operations.CreateApplicationCategory、IdMagic.Application.Operations.DeleteApplicationCategory、IdMagic.Application.Operations.SetApplicationCategories | カテゴリと割り当てを更新する | [アプリケーションを編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
+| samlProfile | ready | 専用の IdP プロファイルを作成 | SAML アプリケーション | IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile | 作成したプロファイルを選択肢に加えて選ぶ | [アプリケーションの編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
+| issue | ready | シークレットを発行 | シークレットをローテーションできる | IdMagic.Application.Operations.IssueApplicationClientSecret | 発行したシークレットを一度だけ表示する | [アプリケーションの編集](admin-application-edit.md) / secret | 対象の識別子と操作の入力値 |
+| hide | secret | 控えたシークレットを閉じる | 常時 | UI 内の操作 | シークレットの表示を消す | [アプリケーションの編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
+| revoke | ready | 失効を確認 | 常時 | IdMagic.Application.Operations.RevokeApplicationClientSecret | 資格情報の状態を更新する | [アプリケーションの編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
+| assignments | ready | 割り当てを追加または解除 | サービス以外のアプリケーション | IdMagic.Application.Operations.AssignApplication、IdMagic.Application.Operations.UnassignApplication | 割り当てを更新する | [アプリケーションの編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
+| category | ready | カテゴリを管理 | サービス以外のアプリケーション | IdMagic.Application.Operations.CreateApplicationCategory、IdMagic.Application.Operations.DeleteApplicationCategory、IdMagic.Application.Operations.SetApplicationCategories | カテゴリと割り当てを更新する | [アプリケーションの編集](admin-application-edit.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 保存 | すべての変更の保存が成功 | IdMagic.Application.Operations.UpdateAdminApplication、IdMagic.Application.Operations.UploadApplicationIcon、IdMagic.Application.Operations.DeleteApplicationIcon、IdMagic.Application.Operations.UpdateApplicationOidcConfig、IdMagic.Application.Operations.UpdateApplicationWsFedConfig、IdMagic.Application.Operations.UpdateApplicationSamlConfig、IdMagic.Application.Operations.UpdateAppSignInPolicy | 更新後の詳細へ戻る | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
-| failure | ready | 保存 | 一部の保存先が失敗 | UI 内の操作 | 入力を保持して失敗した操作を表示する | [アプリケーションを編集](admin-application-edit.md) / error | 対象の識別子と操作の入力値 |
+| failure | ready | 保存 | 一部の保存先が失敗 | UI 内の操作 | 入力を保持して失敗した操作を表示する | [アプリケーションの編集](admin-application-edit.md) / error | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
 
 ## 表示状態

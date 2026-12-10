@@ -3,6 +3,7 @@ import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent, McpResourceServer } from '../../types'
 import { AdminAgentResourcesPage } from './AdminAgentResourcesPage'
+import { agentResourcesDictionary } from './agentResources.i18n'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -104,7 +105,9 @@ it('keeps the selected operation when saving fails', async () => {
   )
   fireEvent.click(screen.getByRole('checkbox', { name: /Read documents/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not save'))
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toContain(agentResourcesDictionary.en.failed),
+  )
   expect(
     (screen.getByRole('checkbox', { name: /Read documents/ }) as HTMLInputElement).checked,
   ).toBe(true)

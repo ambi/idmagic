@@ -29,7 +29,7 @@ Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles | 連携先の一覧を更新する | [ワークロード ID 連携](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先を登録](admin-workload-trust-bundle-create.md) / ready | なし |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](admin-workload-trust-bundle-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
 
 ## 表示状態

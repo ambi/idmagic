@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   clickLinkByText,
   navigateAndLogin,
@@ -27,7 +28,7 @@ test('Directory connector creation shows the enrollment token once', async () =>
     )
     await clickButtonByText(view, '日本語')
     await setInputValue(view, '#display_name', displayName)
-    await clickButtonByText(view, '作成')
+    await clickButtonByExactText(view, '登録')
     await waitForText(view, 'この登録トークンは再表示できません')
 
     const created = await shownToken(view)
@@ -69,7 +70,7 @@ test('Directory connector creation shows the enrollment token once', async () =>
 
     await clickButtonByText(view, '無効化')
     await waitForText(view, '無効化は取り消せません')
-    await clickButtonByText(view, '無効化する')
+    await clickButtonByText(view, 'Connector を無効化')
     await waitForText(view, '無効化時刻')
     const disabled = await bodyText(view)
     expect(disabled).not.toContain('登録トークンを再発行')

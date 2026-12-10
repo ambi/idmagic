@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得 | 常時 | IdMagic.Sourcing.Operations.ListDirectoryConnectors | 接続状態を更新する | [ディレクトリ接続](admin-directory-connectors.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続を作成](admin-directory-connector-create.md) / ready | なし |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続の登録](admin-directory-connector-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続の詳細](admin-directory-connector-detail.md) / ready | なし |
 
 ## 表示状態

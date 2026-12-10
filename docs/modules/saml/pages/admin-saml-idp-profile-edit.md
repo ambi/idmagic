@@ -1,10 +1,10 @@
-# SAML IdP プロファイルを編集
+# SAML IdP プロファイルの編集
 
-この文書は、SAML IdP プロファイルを編集の操作と状態を示す。
+この文書は、SAML IdP プロファイルの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Saml](../README.md) / [ページ一覧](README.md) / SAML IdP プロファイルを編集
+[Saml](../README.md) / [ページ一覧](README.md) / SAML IdP プロファイルの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 

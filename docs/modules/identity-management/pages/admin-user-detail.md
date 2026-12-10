@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [ユーザーを編集](admin-user-edit.md) / ready | ユーザー ID |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [ユーザーの編集](admin-user-edit.md) / ready | ユーザー ID |
 | group | ready | 所属グループを開く | 常時 | UI 内の操作 | 移動先を表示する | [グループ一覧](admin-groups.md) / ready | グループ ID |
 | status | ready | 無効化を確認または有効化 | 常時 | IdMagic.IdManagement.Operations.DisableAdminUser、IdMagic.IdManagement.Operations.EnableAdminUser | 状態を変更して詳細を再取得する | [ユーザー詳細](admin-user-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認または復元 | 確認が成立し API が受理 | IdMagic.IdManagement.Operations.DeleteAdminUser、IdMagic.IdManagement.Operations.RestoreAdminUser | 削除の予約または復元を反映して詳細を再取得する | [ユーザー詳細](admin-user-detail.md) / ready | ユーザー ID |

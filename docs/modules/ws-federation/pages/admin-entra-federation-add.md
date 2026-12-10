@@ -1,10 +1,10 @@
-# Entra ドメインを追加
+# Entra ドメインの追加
 
-この文書は、Entra ドメインを追加の操作と状態を示す。
+この文書は、Entra ドメインの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WsFederation](../README.md) / [ページ一覧](README.md) / Entra ドメインを追加
+[WsFederation](../README.md) / [ページ一覧](README.md) / Entra ドメインの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 

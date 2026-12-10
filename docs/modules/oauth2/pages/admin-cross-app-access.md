@@ -29,8 +29,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminCrossAppAccessIssuePolicies、IdMagic.OAuth2.Operations.ListAdminCrossAppAccessRedeemPolicies、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessIssuePolicy、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessRedeemPolicy | 発行と受け入れの規則を更新する | [アプリ間アクセスの規則](admin-cross-app-access.md) / ready | 対象の識別子と操作の入力値 |
-| issue | ready | 発行規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の発行規則を追加](admin-cross-app-access-new-issue.md) / ready | なし |
-| redeem | ready | 受け入れ規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の受け入れ規則を追加](admin-cross-app-access-new-redeem.md) / ready | なし |
+| issue | ready | 発行規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の発行規則の追加](admin-cross-app-access-new-issue.md) / ready | なし |
+| redeem | ready | 受け入れ規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の受け入れ規則の追加](admin-cross-app-access-new-redeem.md) / ready | なし |
 
 ## 表示状態
 

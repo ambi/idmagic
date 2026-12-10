@@ -11,8 +11,8 @@ export const signInRiskRuleDictionary = defineDictionary(
     levelMedium: '中以上',
     levelHigh: '高のみ',
     help: '見慣れない端末やネットワーク、直前のパスワードの失敗の多発からリスクを判定します。第二要素を求める場合、信頼済みデバイスでは代えられず、第二要素を登録していないユーザーは拒否されます。',
-    summaryMfa: 'リスク{level}: 第二要素を求める',
-    summaryBlock: 'リスク{level}: ブロック',
+    summaryMfa: 'リスク {level}：第二要素を求める',
+    summaryBlock: 'リスク {level}：ブロック',
   },
   {
     actionLabel: 'Response to risky sign-ins',

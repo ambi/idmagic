@@ -4,12 +4,12 @@ model DirectoryConnectorPages {
   @page(#{...adminContext, id: "admin-directory-connectors", name: "ディレクトリ接続", entry: "管理メニュー", purpose: "ディレクトリとの接続状態を確認する", content: #["接続名、状態と最終接続", "作成、詳細と再取得"]}) @category(Category.directories)
   list: PageData<{
     @transition(#{...update, event: "再取得", result: "接続状態を更新する"}, DirectoryConnectorPages.list) @uses(IdMagic.Sourcing.Operations.ListDirectoryConnectors) refresh: unknown;
-    @transition(#{event: "作成"}, DirectoryConnectorPages.create) create: unknown;
+    @transition(#{event: "登録"}, DirectoryConnectorPages.create) create: unknown;
     @transition(#{event: "詳細"}, DirectoryConnectorPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-directory-connector-create", name: "ディレクトリ接続を作成", entry: "ディレクトリ接続の一覧", purpose: "接続を登録し、登録トークンを取得する", content: #["接続名の登録", "登録トークンの一度だけの表示", "登録後のセットアップ案内"]}) @category(Category.directories)
+  @page(#{...adminContext, id: "admin-directory-connector-create", name: "ディレクトリ接続の登録", entry: "ディレクトリ接続の一覧", purpose: "接続を登録し、登録トークンを取得する", content: #["接続名の登録", "登録トークンの一度だけの表示", "登録後のセットアップ案内"]}) @category(Category.directories)
   create: PageData<{
-    @transition(#{...update, event: "作成", result: "登録トークンを表示する", toState: "success"}, DirectoryConnectorPages.create) @uses(IdMagic.Sourcing.Operations.CreateDirectoryConnector) save: unknown;
+    @transition(#{...update, event: "登録", result: "登録トークンを表示する", toState: "success"}, DirectoryConnectorPages.create) @uses(IdMagic.Sourcing.Operations.CreateDirectoryConnector) save: unknown;
     @transition(#{event: "詳細へ", from: "success"}, DirectoryConnectorPages.detail) detail: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, DirectoryConnectorPages.list) cancel: unknown;
   }>;

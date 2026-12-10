@@ -1,10 +1,10 @@
-# ディレクトリ接続を作成
+# ディレクトリ接続の登録
 
-この文書は、ディレクトリ接続を作成の操作と状態を示す。
+この文書は、ディレクトリ接続の登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Sourcing](../README.md) / [ページ一覧](README.md) / ディレクトリ接続を作成
+[Sourcing](../README.md) / [ページ一覧](README.md) / ディレクトリ接続の登録
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ディレクトリ連携](../../../design/application/pages/admin/directories/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 作成 | 常時 | IdMagic.Sourcing.Operations.CreateDirectoryConnector | 登録トークンを表示する | [ディレクトリ接続を作成](admin-directory-connector-create.md) / success | 対象の識別子と操作の入力値 |
+| save | ready | 登録 | 常時 | IdMagic.Sourcing.Operations.CreateDirectoryConnector | 登録トークンを表示する | [ディレクトリ接続の登録](admin-directory-connector-create.md) / success | 対象の識別子と操作の入力値 |
 | detail | success | 詳細へ | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続の詳細](admin-directory-connector-detail.md) / ready | なし |
 | cancel | ready | キャンセルまたは戻る | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続](admin-directory-connectors.md) / ready | なし |
 

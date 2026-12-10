@@ -5,6 +5,7 @@ import type { AdminAgent, WorkloadTrustBundle } from '../../types'
 import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
+import { credentialFlowDictionary } from './credentialFlow.i18n'
 import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 
 const originalFetch = globalThis.fetch
@@ -69,9 +70,7 @@ it('retries binding without creating another client', async () => {
   )
   fireEvent.click(screen.getByRole('button', { name: t.bind }))
   await waitFor(() =>
-    expect(
-      screen.getByText('Added to this agent. It is also shown in the list below.'),
-    ).toBeInTheDocument(),
+    expect(screen.getByText(credentialFlowDictionary.en.bound)).toBeInTheDocument(),
   )
   expect(created).toBe(1)
   expect(bound).toBe(2)
@@ -198,9 +197,7 @@ it('creates a key client from a JWKS URL', async () => {
   })
   fireEvent.click(screen.getByRole('button', { name: t.createKeyCredential }))
   await waitFor(() =>
-    expect(
-      screen.getByText('Added to this agent. It is also shown in the list below.'),
-    ).toBeInTheDocument(),
+    expect(screen.getByText(credentialFlowDictionary.en.bound)).toBeInTheDocument(),
   )
   const created = requests.find((request) => request.url.endsWith('/clients'))!.body!
   expect(created).toMatchObject({

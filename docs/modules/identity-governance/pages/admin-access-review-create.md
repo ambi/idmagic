@@ -1,10 +1,10 @@
-# レビュー計画を作成
+# レビュー計画の追加
 
-この文書は、レビュー計画を作成の操作と状態を示す。
+この文書は、レビュー計画の追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画を作成
+[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画の追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 作成 | 保存が成功 | IdMagic.IdGovernance.Operations.CreateAccessReviewPlan | 作成した計画の詳細へ進む | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
+| save | ready | 追加 | 保存が成功 | IdMagic.IdGovernance.Operations.CreateAccessReviewPlan | 作成した計画の詳細へ進む | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アクセスレビュー計画](admin-access-reviews.md) / ready | なし |
 
 ## 表示状態

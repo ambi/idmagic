@@ -1,10 +1,10 @@
-# 認可詳細の型を作成
+# 認可詳細の型の追加
 
-この文書は、認可詳細の型を作成の操作と状態を示す。
+この文書は、認可詳細の型の追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / 認可詳細の型を作成
+[OAuth2](../README.md) / [ページ一覧](README.md) / 認可詳細の型の追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 作成 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAuthorizationDetailType | 型の一覧へ戻る | [認可詳細の型](admin-authz-detail-types.md) / ready | なし |
+| save | ready | 追加 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAuthorizationDetailType | 型の一覧へ戻る | [認可詳細の型](admin-authz-detail-types.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [認可詳細の型](admin-authz-detail-types.md) / ready | なし |
 
 ## 表示状態

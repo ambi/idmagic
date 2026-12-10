@@ -21,9 +21,10 @@ export const adminTenantAttributesDictionary = defineDictionary(
     pageDescription:
       'このテナント固有のカスタム属性を定義します。組み込み属性はコードが提供します。',
     addAttribute: 'ユーザー属性を追加',
+    addAttributeTitle: 'ユーザー属性の追加',
     customAttributesHeading: 'カスタム属性',
     customAttributesDescription:
-      '属性キーはスネークケース (snake_case、英字始まり) で指定します。組み込み属性と同じ属性キーは使えません。',
+      '属性キーはスネークケース（snake_case、英字始まり）で指定します。組み込み属性と同じ属性キーは使えません。',
     noCustomAttributesNotice:
       'カスタム属性はまだありません。「ユーザー属性を追加」で定義できます。',
     tableHeaderAttribute: '属性',
@@ -37,17 +38,17 @@ export const adminTenantAttributesDictionary = defineDictionary(
     edit: '編集',
     delete: '削除',
     backToList: '一覧に戻る',
-    editAttributeTitle: '属性を編集',
+    editAttributeTitle: 'ユーザー属性の編集',
     close: '閉じる',
     displayNameFieldLabel: '表示名',
-    displayNamePlaceholder: '例: 部署',
+    displayNamePlaceholder: '例：部署',
     displayNameHelp: '利用者・管理者に見せる日本語名。未設定なら属性キーを表示します。',
     keyFieldLabel: '属性キー',
     attributeKeyInvalidError:
       '英小文字で始め、英小文字、数字、_ だけを使った 63 文字以内のキーを入力してください。',
-    claimNameFieldLabel: 'クレーム名 (任意)',
+    claimNameFieldLabel: 'クレーム名（任意）',
     claimNamePlaceholder: 'クレームとして開示する場合のみ',
-    oidcScopeFieldLabel: 'OIDC スコープ (任意)',
+    oidcScopeFieldLabel: 'OIDC スコープ（任意）',
     oidcScopePlaceholder: '未指定なら custom_attribute',
     requiredToggle: '必須',
     editableByUserToggle: '本人が編集可',
@@ -56,7 +57,7 @@ export const adminTenantAttributesDictionary = defineDictionary(
     cancel: 'キャンセル',
     saving: '保存中…',
     save: '保存',
-    builtinAttributesHeading: '組み込み属性 (参照)',
+    builtinAttributesHeading: '組み込み属性（参照）',
     builtinAttributesDescription:
       'OIDC §5.1 / SCIM 由来の読み取り専用カタログ。これらと同じ属性キーはカスタムで定義できません。',
     tableHeaderScope: 'スコープ',
@@ -71,7 +72,7 @@ export const adminTenantAttributesDictionary = defineDictionary(
     attributeTypeBoolean: 'Boolean',
     attributeTypeDate: 'Date',
     attributeTypeStringArray: 'String array',
-    saveFailedError: 'Could not save the attribute schema.',
+    saveFailedError: "Couldn't save the attribute schema.",
     valuesNotUniqueError:
       'Some users share a value of this attribute, so it cannot be made unique. Resolve the shared values, then save again.',
     addedNotice: 'The attribute has been added.',
@@ -81,11 +82,11 @@ export const adminTenantAttributesDictionary = defineDictionary(
     pageDescription:
       'Define custom attributes specific to this tenant. Built-in attributes are provided by the code.',
     addAttribute: 'Add user attribute',
+    addAttributeTitle: 'Add user attribute',
     customAttributesHeading: 'Custom attributes',
     customAttributesDescription:
       'The key must be snake_case starting with a letter. It cannot match a built-in attribute key.',
-    noCustomAttributesNotice:
-      'There are no custom attributes yet. Define one with "Add user attribute".',
+    noCustomAttributesNotice: 'No custom attributes yet. Define one with "Add user attribute".',
     tableHeaderAttribute: 'Attribute',
     tableHeaderType: 'Type',
     tableHeaderVisibility: 'Visibility',
@@ -97,7 +98,7 @@ export const adminTenantAttributesDictionary = defineDictionary(
     edit: 'Edit',
     delete: 'Delete',
     backToList: 'Back to list',
-    editAttributeTitle: 'Edit attribute',
+    editAttributeTitle: 'Edit user attribute',
     close: 'Close',
     displayNameFieldLabel: 'Display name',
     displayNamePlaceholder: 'e.g., Department',

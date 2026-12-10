@@ -69,7 +69,7 @@ export function AdminAuthorizationModelPage({
           }
         >
           <IconPencil size={16} aria-hidden="true" />
-          {model ? t.editModel : t.createTitle}
+          {model ? t.editModel : t.createModel}
         </Button>
       }
     >

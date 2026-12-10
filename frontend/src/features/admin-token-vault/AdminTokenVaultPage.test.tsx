@@ -70,7 +70,9 @@ describe('AdminTokenVaultPage', () => {
     globalThis.fetch = fetcher as unknown as typeof fetch
     await renderWithRouter(<AdminTokenVaultCreatePage csrfToken="csrf" onCreated={() => {}} />)
     fireEvent.change(screen.getByLabelText(t.rules), { target: { value: '{}' } })
-    fireEvent.submit(screen.getByRole('button', { name: t.add }).closest('form') as HTMLFormElement)
+    fireEvent.submit(
+      screen.getByRole('button', { name: t.register }).closest('form') as HTMLFormElement,
+    )
     expect(screen.getByText(t.rulesInvalid)).toBeInTheDocument()
     expect(fetcher).not.toHaveBeenCalled()
   })
@@ -87,7 +89,7 @@ describe('AdminTokenVaultPage', () => {
         'Enter a URL that starts with https:// and has no user name or # fragment.',
       )
     }
-    expect(screen.getByRole('button', { name: t.add })).toBeDisabled()
+    expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
     fireEvent.change(endpoint, { target: { value: 'https://idp.example/authorize' } })
     expect(endpoint.getAttribute('aria-invalid')).toBeNull()
   })

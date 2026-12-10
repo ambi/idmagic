@@ -1,10 +1,10 @@
-# 本人の API トークンを発行
+# 本人の API トークンの発行
 
-この文書は、本人の API トークンを発行の操作と状態を示す。
+この文書は、本人の API トークンの発行の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[ApiTokens](../README.md) / [ページ一覧](README.md) / 本人の API トークンを発行
+[ApiTokens](../README.md) / [ページ一覧](README.md) / 本人の API トークンの発行
 
 分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [API トークン](../../../design/application/pages/account/api-tokens/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| issue | ready | 発行 | 必要な再認証と発行が成功 | IdMagic.ApiTokens.Operations.IssuePersonalApiToken | 生成したトークンを表示する | [本人の API トークンを発行](account-api-token-create.md) / success | 対象の識別子と操作の入力値 |
+| issue | ready | 発行 | 必要な再認証と発行が成功 | IdMagic.ApiTokens.Operations.IssuePersonalApiToken | 生成したトークンを表示する | [本人の API トークンの発行](account-api-token-create.md) / success | 対象の識別子と操作の入力値 |
 | back | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [本人の API トークン](account-api-tokens.md) / ready | なし |
 
 ## 表示状態

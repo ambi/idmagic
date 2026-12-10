@@ -72,7 +72,7 @@ export function SystemTenantCreatePage({
     <SystemShell
       active="tenants"
       actorUsername={actorUsername}
-      title={t.newTenant}
+      title={t.newTenantTitle}
       description={t.createDescription}
     >
       <Card className="max-w-2xl p-6">

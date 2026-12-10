@@ -1,10 +1,10 @@
-# 本人のプロフィールを編集
+# 本人のプロフィールの編集
 
-この文書は、本人のプロフィールを編集の操作と状態を示す。
+この文書は、本人のプロフィールの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / 本人のプロフィールを編集
+[IdManagement](../README.md) / [ページ一覧](README.md) / 本人のプロフィールの編集
 
 分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [プロフィール](../../../design/application/pages/account/profile/README.md)
 
@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 保存 | 更新成功 | IdMagic.IdManagement.Operations.UpdateUserProfile | プロフィールへ戻り success 通知を表示する | [本人のプロフィール](account-profile.md) / ready | 対象の識別子とテナントの文脈 |
 | cancel | ready | キャンセル・戻る | リンクを選択したとき | UI 内の操作 | 変更を送信せずプロフィールへ戻る | [本人のプロフィール](account-profile.md) / ready | 対象の識別子とテナントの文脈 |
-| failure | ready | 保存 | 更新拒否または通信失敗 | UI 内の操作 | 入力を保持して問題を表示する | [本人のプロフィールを編集](account-profile-edit.md) / error | 対象の識別子と操作の入力値 |
+| failure | ready | 保存 | 更新拒否または通信失敗 | UI 内の操作 | 入力を保持して問題を表示する | [本人のプロフィールの編集](account-profile-edit.md) / error | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 

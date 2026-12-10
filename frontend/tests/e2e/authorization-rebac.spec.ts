@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   clickEnabledButtonByText,
   clickLinkByText,
@@ -36,7 +37,7 @@ test('administrator publishes a model and explains an access decision', async ()
       'admin-authorization-model-edit',
     )
     await publishDocumentViewerModel(view)
-    await waitForText(view, 'Published the authorization model.')
+    await waitForText(view, 'The authorization model has been published.')
 
     await clickLinkByText(view, 'Relation tuples')
     await waitForPage(view, 'admin-authorization-tuples')
@@ -50,7 +51,7 @@ test('administrator publishes a model and explains an access decision', async ()
     await clickEnabledButtonByText(view, 'Add relation tuple')
     await waitForPage(view, 'admin-authorization-tuples')
     await waitForText(view, resourceId)
-    await waitForText(view, 'Added the relation tuple.')
+    await waitForText(view, 'The relation tuple has been added.')
 
     await clickLinkByText(view, 'Access check')
     await waitForPage(view, 'admin-authorization-check')
@@ -71,8 +72,8 @@ test('administrator publishes a model and explains an access decision', async ()
     await setInputValue(view, '#object-type', 'document')
     await setInputValue(view, '#object-id', resourceId)
     await clickEnabledButtonByText(view, 'Delete relation tuples of the object')
-    await clickEnabledButtonByText(view, 'Delete now')
-    await waitForText(view, 'Deleted 1 relation tuple(s).')
+    await clickButtonByExactText(view, 'Delete relation tuples')
+    await waitForText(view, '1 relation tuple(s) have been deleted.')
 
     await clickLinkByText(view, 'Access check')
     await waitForPage(view, 'admin-authorization-check')

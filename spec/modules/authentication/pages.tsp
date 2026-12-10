@@ -5,7 +5,7 @@ model IdentityProviderPages {
   list: PageData<{
     @transition(#{...update, event: "再取得または接続テスト", result: "接続状態またはテスト結果を表示する"}, IdentityProviderPages.list) @uses(IdMagic.Authentication.Operations.ListIdentityProviderConnections, IdMagic.Authentication.Operations.TestIdentityProviderConnection) refresh: unknown;
     @transition(#{...update, event: "有効化または無効化・削除を確認", result: "対象の状態と一覧を更新する"}, IdentityProviderPages.list) @uses(IdMagic.Authentication.Operations.ActivateIdentityProviderConnection, IdMagic.Authentication.Operations.DisableIdentityProviderConnection, IdMagic.Authentication.Operations.DeleteIdentityProviderConnection) status: unknown;
-    @transition(#{event: "作成"}, IdentityProviderPages.create) create: unknown;
+    @transition(#{event: "登録"}, IdentityProviderPages.create) create: unknown;
     @transition(#{event: "詳細"}, IdentityProviderPages.detail) detail: unknown;
     @transition(#{event: "編集"}, IdentityProviderPages.edit) edit: unknown;
   }, ListStates>;
@@ -17,13 +17,13 @@ model IdentityProviderPages {
     @transition(#{event: "削除を確認", condition: "削除が成功", result: "一覧へ戻る"}, IdentityProviderPages.list) @uses(IdMagic.Authentication.Operations.DeleteIdentityProviderConnection) delete: unknown;
     @transition(#{event: "戻る"}, IdentityProviderPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-identity-provider-create", name: "外部 IdP を登録", entry: "外部 IdP 一覧", purpose: "接続方式、認証先と属性マッピングを登録する", content: #["方式別の設定とメタデータ取得候補", "属性とロールの対応", "作成とキャンセル"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-identity-provider-create", name: "外部 IdP の登録", entry: "外部 IdP 一覧", purpose: "接続方式、認証先と属性マッピングを登録する", content: #["方式別の設定とメタデータ取得候補", "属性とロールの対応", "作成とキャンセル"]}) @category(Category.federation)
   create: PageData<{
     @transition(#{...update, event: "メタデータを取得", result: "設定に適用できる候補を表示する"}, IdentityProviderPages.create) @uses(IdMagic.Authentication.Operations.PreviewIdentityProviderMetadata) preview: unknown;
-    @transition(#{event: "作成", condition: "登録が成功", result: "接続の詳細へ進む"}, IdentityProviderPages.detail) @uses(IdMagic.Authentication.Operations.CreateIdentityProviderConnection) save: unknown;
+    @transition(#{event: "登録", condition: "登録が成功", result: "接続の詳細へ進む"}, IdentityProviderPages.detail) @uses(IdMagic.Authentication.Operations.CreateIdentityProviderConnection) save: unknown;
     @transition(#{event: "キャンセル"}, IdentityProviderPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-identity-provider-edit", name: "外部 IdP を編集", entry: "一覧または詳細", purpose: "接続と属性マッピングを変更し試す", content: #["現在の接続設定", "メタデータの取得候補", "サンプルのクレームによるマッピングの試行"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-identity-provider-edit", name: "外部 IdP の編集", entry: "一覧または詳細", purpose: "接続と属性マッピングを変更し試す", content: #["現在の接続設定", "メタデータの取得候補", "サンプルのクレームによるマッピングの試行"]}) @category(Category.federation)
   edit: PageData<{
     @transition(#{...update, event: "メタデータ取得またはマッピングの試行", result: "候補または変換結果を表示する"}, IdentityProviderPages.edit) @uses(IdMagic.Authentication.Operations.PreviewIdentityProviderMetadata, IdMagic.Authentication.Operations.PreviewIdentityProviderMapping) preview: unknown;
     @transition(#{event: "保存", condition: "更新が成功", result: "詳細へ戻る"}, IdentityProviderPages.detail) @uses(IdMagic.Authentication.Operations.UpdateIdentityProviderConnection) save: unknown;

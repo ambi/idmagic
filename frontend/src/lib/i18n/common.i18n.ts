@@ -1,6 +1,6 @@
 import { defineDictionary } from './dictionary'
 
-// common.i18n は特定 feature に属さない横断文言 (言語切替 UI、通信不能時の既定文言) を持つ。
+// common.i18n は特定 feature に属さない横断文言（言語切替 UI、通信不能時の既定文言）を持つ。
 export const commonDictionary = defineDictionary(
   {
     languageSwitcherLabel: '表示言語',
@@ -21,7 +21,7 @@ export const commonDictionary = defineDictionary(
     rateLimited: 'リクエストが多すぎます。しばらく待ってから再試行してください。',
     selectPlaceholder: '選択',
     searchPlaceholder: '検索…',
-    noSearchResults: '該当する項目がありません。',
+    noSearchResults: '該当する項目はありません。',
     searchingCandidates: '検索中…',
     searchFailed: '検索できませんでした。もう一度お試しください。',
     refineSearchHint: '先頭の 20 件を表示しています。語を足して絞り込んでください。',
@@ -30,7 +30,7 @@ export const commonDictionary = defineDictionary(
     stepUpDescription:
       'この操作はアカウントの安全に関わるため、もう一度本人確認を行います。別のウィンドウでサインインすると、操作を続けます。',
     stepUpContinue: '本人確認を続ける',
-    stepUpWaiting: '本人確認を待っています…',
+    stepUpWaiting: '本人確認の完了を待機中…',
     stepUpNotCompleted: '本人確認が完了しませんでした。もう一度お試しください。',
     stepUpMfaEnrollmentRequired:
       'この操作には多要素認証が必要ですが、認証アプリやパスキーがまだ登録されていません。アカウントの画面で登録してから、もう一度お試しください。',
@@ -38,7 +38,7 @@ export const commonDictionary = defineDictionary(
     authenticatorApp: '認証アプリ',
     passkey: 'パスキー',
     recoveryCode: 'リカバリコード',
-    stepUpFailure: '再認証に失敗しました。',
+    stepUpFailure: '再認証できませんでした。',
     totpCode: '認証アプリの 6 桁コード',
     currentPassword: '現在のパスワード',
     currentPasswordPlaceholder: '現在のパスワードを入力',
@@ -90,11 +90,11 @@ export const commonDictionary = defineDictionary(
     languageSwitcherLabel: 'Display language',
     japanese: '日本語',
     english: 'English',
-    networkError: 'Could not connect to the authentication service.',
+    networkError: "Couldn't connect to the authentication service.",
     editConflict:
       'This resource has changed. Reload the page and review the latest values before editing. Your changes were not saved.',
     savedRefreshFailed:
-      'Your changes were saved, but the latest values could not be loaded. Reload the page before saving again.',
+      "Your changes were saved, but the latest values couldn't be loaded. Reload the page before saving again.",
     invalidCredentials: 'The credentials are invalid.',
     passwordPolicy: 'The password does not meet the policy.',
     passwordReuse: 'You cannot reuse a previous password.',
@@ -107,7 +107,7 @@ export const commonDictionary = defineDictionary(
     searchPlaceholder: 'Search…',
     noSearchResults: 'No matching results.',
     searchingCandidates: 'Searching…',
-    searchFailed: 'Could not search. Try again.',
+    searchFailed: "Couldn't search. Try again.",
     refineSearchHint: 'Showing the first 20 matches. Type more to narrow them down.',
     close: 'Close',
     stepUpTitle: 'Reauthenticate to verify your identity',
@@ -130,8 +130,8 @@ export const commonDictionary = defineDictionary(
     clearSelection: 'Clear selection',
     refresh: 'Refresh',
     refreshing: 'Refreshing…',
-    refreshFailed: 'Could not refresh the list. Try again.',
-    listRefreshed: 'Updated the list.',
+    refreshFailed: "Couldn't refresh the list. Try again.",
+    listRefreshed: 'The list has been updated.',
     listSummary: 'List count and refresh',
     totalCount: '{count} total',
     displayedCount: '{count} displayed',
@@ -140,16 +140,16 @@ export const commonDictionary = defineDictionary(
     deleteResourceDescription:
       'This configuration will be permanently deleted. This action cannot be undone.',
     verifying: 'Verifying…',
-    authenticationUnavailable: 'Could not load the authentication screen.',
+    authenticationUnavailable: "Couldn't load the authentication screen.",
     loginRequestExpired: 'The sign-in request has ended',
     cannotContinueAuthentication: 'Cannot continue authentication',
-    pageFailedTitle: 'This page could not be displayed',
+    pageFailedTitle: "This page couldn't be displayed",
     pageFailedMessage:
       'Something went wrong while displaying this page. If reloading does not help, contact your administrator.',
     expiredLoginMessage:
       'The previous sign-in request has completed or expired. Open the page you want to use and sign in again.',
     sessionExpiredMessage: 'Your session has expired. Sign in again to return to this page.',
-    retryAuthenticationMessage: 'Could not load the authentication screen. Try again.',
+    retryAuthenticationMessage: "Couldn't load the authentication screen. Try again.",
     serverFailedMessage:
       'An error occurred on the server. Wait a moment and reload the page. If the problem continues, contact your administrator.',
     serverUnreachableTitle: 'Cannot reach the server',

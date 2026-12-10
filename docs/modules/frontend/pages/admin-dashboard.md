@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | users | ready | 管理メニューのユーザー | リンクを選択したとき | UI 内の操作 | ユーザー管理へ進む | [ユーザー一覧](../../identity-management/pages/admin-users.md) / ready | 対象の識別子とテナントの文脈 |
 | signInPolicy | ready | サインインポリシーを設定 | リンクを選択したとき | UI 内の操作 | MFA を求める規則を設定する | [サインインポリシー](../../application/pages/admin-sign-in-policy.md) / ready | 対象の識別子とテナントの文脈 |
-| federation | ready | フェデレーションを設定 | リンクを選択したとき | UI 内の操作 | Microsoft Entra ID のアプリを作成する | [アプリケーションを作成](../../application/pages/admin-application-create.md) / ready | 対象の識別子とテナントの文脈 |
+| federation | ready | フェデレーションを設定 | リンクを選択したとき | UI 内の操作 | Microsoft Entra ID のアプリを作成する | [アプリケーションの追加](../../application/pages/admin-application-create.md) / ready | 対象の識別子とテナントの文脈 |
 
 ## 表示状態
 

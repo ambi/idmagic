@@ -29,9 +29,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 選択または再取得 | 常時 | IdMagic.IdManagement.Operations.ListGroups | 選択対象の詳細と一覧を表示する | [グループ一覧](admin-groups.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [グループを作成](admin-group-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [グループの追加](admin-group-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [グループ詳細](admin-group-detail.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [グループを編集](admin-group-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [グループの編集](admin-group-edit.md) / ready | なし |
 | exportMembers | ready | メンバーを出力する | 常時 | UI 内の操作 | 移動先を表示する | [グループメンバーの CSV エクスポート](admin-group-members-export.md) / ready | なし |
 | member | ready | メンバーのユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](admin-users.md) / ready | ユーザー名 |
 | delete | ready | 削除を確認 | 常時 | IdMagic.IdManagement.Operations.DeleteGroup | 対象を削除して一覧を更新する | [グループ一覧](admin-groups.md) / ready | 対象の識別子と操作の入力値 |

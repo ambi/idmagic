@@ -63,7 +63,7 @@ export function AdminTenantAttributeCreatePage({
     <AdminShell
       active="tenant-attributes"
       actorUsername={actorUsername}
-      title={t.addAttribute}
+      title={t.addAttributeTitle}
       description={t.pageDescription}
       actions={
         <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>

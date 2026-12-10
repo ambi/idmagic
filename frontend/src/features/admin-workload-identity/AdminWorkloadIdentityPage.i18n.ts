@@ -8,7 +8,8 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     pageDescription:
       'ワークロード ID 連携では、エージェントが動く実行環境（SPIRE や Kubernetes）が発行する ID を、IdMagic が信頼します。連携先ごとに、トラストドメインや発行者と、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
     registerTrustBundle: '連携先を登録',
-    emptyNotice: 'まだ連携先が登録されていません。',
+    registerTrustBundleTitle: '連携先の登録',
+    emptyNotice: '連携先はまだありません。',
     backToList: '一覧に戻る',
     reloadAriaLabel: '再読み込み',
 
@@ -31,7 +32,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     cancel: 'キャンセル',
     register: '登録',
     update: '更新',
-    create: '作成',
+    create: '追加',
 
     nameLabel: '名前',
     nameHelp: 'テナント内で一意な管理用の表示名です。',
@@ -83,7 +84,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     acceptedAudiencesLabel: '受理する Audience',
     acceptedAudiencesPlaceholder: 'idmagic, https://idmagic.example',
     acceptedAudiencesHelp: '空白またはカンマで区切って入力します。1 つ以上必要です。',
-    maxTtlLabel: 'アテステーションの最大有効期間 (秒)',
+    maxTtlLabel: 'アテステーションの最大有効期間（秒）',
     maxTtlHelp: 'トークン自身の exp - iat がこの値を超えると拒否します。',
 
     jwksSourceLabel: 'JWKS',
@@ -112,14 +113,14 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     retryBindingLoad: 'もう一度読み込む',
     bindingsDescription:
       '外部の主体を表す glob パターンを、同じテナントのエージェントへ対応付けます。パターンに一致しない主体と、複数の関連付けに一致して対象を一意に決められない主体は拒否されます。',
-    bindingsEmptyNotice: 'まだ関連付けがありません。',
+    bindingsEmptyNotice: '関連付けはまだありません。',
     tableHeaderSubjectPattern: '主体パターン',
     tableHeaderAgent: 'エージェント',
     subjectPatternLabel: '主体パターン',
     subjectPatternPlaceholder: 'spiffe://example.org/ns/prod/sa/*',
     agentLabel: 'エージェント',
     addBinding: '関連付けを追加',
-    editBinding: '関連付けを編集',
+    editBinding: '関連付けの編集',
     bindingUpdatedNotice: '関連付けを更新しました。',
     unboundAgent: 'OAuth2Client 未束縛',
     unboundAgentHelp: 'このエージェントは OAuth2Client に束縛されていないため、交換できません。',
@@ -191,7 +192,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     deletedNotice: '{name} を削除しました。',
     disabledNotice: '{name} を無効化しました。',
     enabledNotice: '{name} を再有効化しました。',
-    bindingCreatedNotice: '関連付けを作成しました。',
+    bindingCreatedNotice: '関連付けを追加しました。',
     bindingDeletedNotice: '関連付けを削除しました。',
     bindingDisabledNotice: '関連付けを無効化しました。',
     bindingEnabledNotice: '関連付けを再有効化しました。',
@@ -199,15 +200,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     spiffeBundleRefreshedNotice:
       'バンドルを取得しました。JWT-SVID の検証に使う鍵は {count} 個です。',
     jwksUnreachableError: 'JWKS を取得できませんでした。取得元の設定を確認してください。',
-    saveFailedError: '保存に失敗しました。',
-    genericActionError: '操作に失敗しました。',
+    saveFailedError: '保存できませんでした。',
+    genericActionError: '操作を完了できませんでした。',
   },
   {
     pageTitle: 'Workload identity federation',
     pageDescription:
       'With workload identity federation, IdMagic trusts the identities issued by the environments agents run in (SPIRE, Kubernetes, and so on). For each provider, register its trust domain or issuer and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
     registerTrustBundle: 'Register provider',
-    emptyNotice: 'No providers have been registered yet.',
+    registerTrustBundleTitle: 'Register provider',
+    emptyNotice: 'No providers yet.',
     backToList: 'Back to list',
     reloadAriaLabel: 'Reload',
 
@@ -230,7 +232,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     cancel: 'Cancel',
     register: 'Register',
     update: 'Update',
-    create: 'Create',
+    create: 'Add',
 
     nameLabel: 'Name',
     nameHelp: 'A display name that is unique within the tenant.',
@@ -308,7 +310,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     bindingBundleLabel: 'Workload identity provider for the binding',
     selectBindingBundle: 'Choose a workload identity provider',
     bindingLoading: 'Loading workload bindings…',
-    bindingLoadFailed: 'Could not load workload bindings.',
+    bindingLoadFailed: "Couldn't load workload bindings.",
     retryBindingLoad: 'Try loading again',
     bindingsDescription:
       'Map glob patterns over external subjects to agents in the same tenant. Subjects that match no pattern, and subjects that match several bindings so no single agent can be chosen, are rejected.',
@@ -320,7 +322,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     agentLabel: 'Agent',
     addBinding: 'Add binding',
     editBinding: 'Edit binding',
-    bindingUpdatedNotice: 'Binding updated.',
+    bindingUpdatedNotice: 'The binding has been updated.',
     unboundAgent: 'No OAuth2Client binding',
     unboundAgentHelp: 'This agent has no OAuth2Client binding and cannot exchange tokens.',
     sampleSubject: 'Sample subject (sub)',
@@ -339,10 +341,10 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     fetchingIssuerMetadata: 'Fetching issuer metadata…',
     applyIssuerMetadata: 'Apply this JWKS URI',
     issuerMetadataFailed:
-      'Could not fetch issuer metadata. Check the URL or enter the settings manually.',
+      "Couldn't fetch issuer metadata. Check the URL or enter the settings manually.",
     multipleCredentialsWarning:
       'This agent has several credential bindings. Only one of them is used for the exchange.',
-    noAgentsNotice: 'There are no agents to bind to. Register an agent first.',
+    noAgentsNotice: 'No agents to bind to. Register an agent first.',
 
     rejectionsTitle: 'Rejected attestations',
     rejectionsDescription:
@@ -352,7 +354,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'The most recent window held no rejection for this provider. Look in the audit events for older ones.',
     tableHeaderOccurredAt: 'Occurred',
     tableHeaderReason: 'Reason',
-    rejectionsLoadFailedError: 'Could not load the rejection history.',
+    rejectionsLoadFailedError: "Couldn't load the rejection history.",
     rejectionsUnknownBundle: 'Not attributed to a bundle',
 
     reasonUnregisteredIssuer: 'Unregistered issuer',
@@ -393,14 +395,15 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     deletedNotice: '{name} has been deleted.',
     disabledNotice: '{name} has been disabled.',
     enabledNotice: '{name} has been enabled.',
-    bindingCreatedNotice: 'The binding has been created.',
+    bindingCreatedNotice: 'The binding has been added.',
     bindingDeletedNotice: 'The binding has been deleted.',
     bindingDisabledNotice: 'The binding has been disabled.',
     bindingEnabledNotice: 'The binding has been enabled.',
-    jwksRefreshedNotice: 'Fetched the JWKS. It has {count} key(s).',
-    spiffeBundleRefreshedNotice: 'Fetched the bundle. It has {count} key(s) that verify JWT-SVIDs.',
-    jwksUnreachableError: 'Could not fetch the JWKS. Check the JWKS URI configuration.',
-    saveFailedError: 'Failed to save.',
+    jwksRefreshedNotice: 'The JWKS has been fetched. It has {count} key(s).',
+    spiffeBundleRefreshedNotice:
+      'The bundle has been fetched. It has {count} key(s) that verify JWT-SVIDs.',
+    jwksUnreachableError: "Couldn't fetch the JWKS. Check the JWKS URI configuration.",
+    saveFailedError: "Couldn't save.",
     genericActionError: 'The operation failed.',
   },
 )

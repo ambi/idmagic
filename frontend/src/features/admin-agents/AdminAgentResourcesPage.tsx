@@ -138,7 +138,7 @@ export function AdminAgentResourcesPage({
     <AdminShell
       active="agents"
       actorUsername={actorUsername}
-      title={edit ? t.edit : t.title}
+      title={edit ? t.editTitle : t.title}
       description={agent.name}
       actions={
         <Button

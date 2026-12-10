@@ -216,7 +216,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
 
     fill()
     expect(
-      screen.getByText(/create and bind a new evaluation client "Example MCP Gateway"/),
+      screen.getByText(/add and bind a new evaluation client "Example MCP Gateway"/),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 

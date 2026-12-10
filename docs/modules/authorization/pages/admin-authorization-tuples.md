@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | filter | ready | 検索または再取得 | 常時 | IdMagic.Authorization.Operations.ListRelationTuples | 条件に合う関係を表示する | [関係タプル](admin-authorization-tuples.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [関係タプルを追加](admin-authorization-tuple-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [関係タプルの追加](admin-authorization-tuple-create.md) / ready | なし |
 | delete | ready | 削除を確認 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | 対象の関係を削除して再取得する | [関係タプル](admin-authorization-tuples.md) / ready | 対象の識別子と操作の入力値 |
 | back | ready | アクセス管理へ | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス割り当て](admin-agent-access.md) / ready | なし |
 

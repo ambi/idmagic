@@ -1,10 +1,10 @@
-# テンプレートからアプリケーションを作成
+# テンプレートからのアプリケーションの追加
 
-この文書は、テンプレートからアプリケーションを作成の操作と状態を示す。
+この文書は、テンプレートからのアプリケーションの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Application](../README.md) / [ページ一覧](README.md) / テンプレートからアプリケーションを作成
+[Application](../README.md) / [ページ一覧](README.md) / テンプレートからのアプリケーションの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [アプリケーション](../../../design/application/pages/admin/applications/README.md)
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [Application](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | アプリケーションの作成の統合テンプレートのカタログ |
+| 入口 | アプリケーションの追加の統合テンプレートのカタログ |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | テンプレートの名前、発行者と説明、名前と連携先の値の入力と案内、入力から作る entityID と ACS URL、開示するクレーム、確認日、確認の方法と出典、実機で確かめていないときの案内 |
 
@@ -28,10 +28,10 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| load | ready | 表示 | 常時 | IdMagic.Application.Operations.ListApplicationTemplates | テンプレートを表示する | [テンプレートからアプリケーションを作成](admin-application-template-create.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 作成が成功 | IdMagic.Application.Operations.CreateApplicationFromTemplate | 作成したアプリケーションの詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
-| failure | ready | 作成 | 作成が拒否された | UI 内の操作 | 入力を保持して理由を表示する | [テンプレートからアプリケーションを作成](admin-application-template-create.md) / error | 対象の識別子と操作の入力値 |
-| cancel | ready | キャンセルまたは作成へ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを作成](admin-application-create.md) / ready | なし |
+| load | ready | 表示 | 常時 | IdMagic.Application.Operations.ListApplicationTemplates | テンプレートを表示する | [テンプレートからのアプリケーションの追加](admin-application-template-create.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 追加 | 作成が成功 | IdMagic.Application.Operations.CreateApplicationFromTemplate | 作成したアプリケーションの詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
+| failure | ready | 追加 | 作成が拒否された | UI 内の操作 | 入力を保持して理由を表示する | [テンプレートからのアプリケーションの追加](admin-application-template-create.md) / error | 対象の識別子と操作の入力値 |
+| cancel | ready | キャンセルまたは作成へ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションの追加](admin-application-create.md) / ready | なし |
 
 ## 表示状態
 

@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを編集](admin-application-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションの編集](admin-application-edit.md) / ready | なし |
 | provisioning | ready | プロビジョニング | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションのプロビジョニング](../../provisioning/pages/admin-application-provisioning.md) / ready | なし |
-| addEntraDomain | ready | ドメインを追加 | Microsoft Entra ID のアプリ | UI 内の操作 | 移動先を表示する | [Entra ドメインを追加](../../ws-federation/pages/admin-entra-federation-add.md) / ready | なし |
+| addEntraDomain | ready | ドメインを追加 | Microsoft Entra ID のアプリ | UI 内の操作 | 移動先を表示する | [Entra ドメインの追加](../../ws-federation/pages/admin-entra-federation-add.md) / ready | なし |
 | entraDomain | ready | ドメインを開く | Microsoft Entra ID のアプリ | UI 内の操作 | 移動先を表示する | [ドメインの詳細](../../ws-federation/pages/admin-entra-federation-domain.md) / ready | ドメイン |
 | launch | ready | アプリを開く | 起動 URL がある | UI 内の操作 | 別タブで開く | 呼び出し元アプリケーション / external | なし |
 | deleteBlocked | ready | 削除を選択 | 連携したドメインが残る Microsoft Entra ID のアプリ | UI 内の操作 | ドメインの解除と無効化を案内する | [アプリケーション詳細](admin-application-detail.md) / ready | 対象の識別子と操作の入力値 |

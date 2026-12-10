@@ -1,10 +1,10 @@
-# ユーザー属性を追加
+# ユーザー属性の追加
 
-この文書は、ユーザー属性を追加の操作と状態を示す。
+この文書は、ユーザー属性の追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Tenancy](../README.md) / [ページ一覧](README.md) / ユーザー属性を追加
+[Tenancy](../README.md) / [ページ一覧](README.md) / ユーザー属性の追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [設定](../../../design/application/pages/admin/settings/README.md)
 

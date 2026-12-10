@@ -29,8 +29,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | バージョンを選択または再取得 | 常時 | IdMagic.Authorization.Operations.GetAuthorizationModel | 指定した認可モデルを表示する | [認可モデル](admin-authorization-model.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | モデルがない | UI 内の操作 | 移動先を表示する | [認可モデルを作成](admin-authorization-model-create.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [認可モデルを編集](admin-authorization-model-edit.md) / ready | なし |
+| create | ready | 追加 | モデルがない | UI 内の操作 | 移動先を表示する | [認可モデルの追加](admin-authorization-model-create.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [認可モデルの編集](admin-authorization-model-edit.md) / ready | なし |
 | back | ready | アクセス管理へ | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス割り当て](admin-agent-access.md) / ready | なし |
 
 ## 表示状態

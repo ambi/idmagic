@@ -17,7 +17,7 @@ export const accountApplicationsDictionary = defineDictionary(
   {
     revokeNotice:
       'Access for “{name}” has been revoked. You will be asked to grant access again the next time you use this app.',
-    revokeFailed: 'Could not revoke access.',
+    revokeFailed: "Couldn't revoke access.",
     title: 'Connected apps',
     description:
       'These applications have access to your account. You can revoke access you no longer need.',

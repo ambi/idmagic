@@ -153,7 +153,7 @@ export function AdminMcpResourceServerCreatePage({
     <AdminShell
       active="mcp-resource-servers"
       actorUsername={actorUsername}
-      title={t.registerResourceServer}
+      title={t.registerResourceServerTitle}
       description={t.pageDescription}
     >
       <div className="mb-4">

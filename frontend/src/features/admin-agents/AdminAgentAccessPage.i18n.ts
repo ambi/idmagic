@@ -20,16 +20,16 @@ export const agentAccessDictionary = defineDictionary(
     expired: '期限切れ',
     revoked: '撤回済み',
     expires: '期限',
-    rules: '接続先の規則と操作割当',
+    rules: '接続先の規則と操作の割り当て',
     noRules: '接続先の規則は登録されていません。',
     server: '接続先と資源',
     operation: '操作',
-    assigned: '直接の操作割当あり',
-    unassigned: '直接の操作割当なし',
+    assigned: '直接の操作の割り当てあり',
+    unassigned: '直接の操作の割り当てなし',
     relation: '関係の評価が必要',
     target: '対象の範囲',
     anyTarget: 'すべての対象',
-    noTargets: '対象の割当なし',
+    noTargets: '対象の割り当てなし',
     service: '接続先全体',
     conditions: '条件と承認',
     denyWhen: '拒否する条件',
@@ -42,7 +42,8 @@ export const agentAccessDictionary = defineDictionary(
     limit: '{by} ごとに {seconds} 秒間で {count} 回',
     agent: 'Agent',
     resource: '資源',
-    truncated: '関係の取得上限に達しています。操作割当と対象範囲の一覧が不完全な可能性があります。',
+    truncated:
+      '関係の取得上限に達しています。操作の割り当てと対象範囲の一覧が不完全な可能性があります。',
     guardrails: '発行時のガードレール',
     agentPolicy: 'Agent の設定',
     tenantPolicy: 'テナントのデフォルト',
@@ -66,9 +67,9 @@ export const agentAccessDictionary = defineDictionary(
       'IdMagic が保存している設定だけで判定しています。MCP サーバーへの接続と業務ツールの実行は行いません。',
     checkOk: '問題なし',
     checkGap: '不足あり',
-    noConnections: '確認する接続先がありません。',
+    noConnections: '確認する接続先はありません。',
     itemRegistration: '登録',
-    itemAssignment: '割当',
+    itemAssignment: '割り当て',
     itemTokenLimits: 'トークンの上限',
     itemCatalog: '一覧の取得',
     gapRegistrationInactive: '登録が無効です。編集画面で有効化してください。',
@@ -80,11 +81,11 @@ export const agentAccessDictionary = defineDictionary(
       '認証用クライアントが束縛されていません。資格情報の画面で束縛してください。',
     gapAssignmentNoTools: '公開中のツールがありません。編集画面でツールを公開してください。',
     gapAssignmentUnassigned:
-      'この接続先の操作への割当がありません。割当の画面で操作を割り当ててください。',
+      'この接続先の操作への割り当てがありません。割り当ての画面で操作を割り当ててください。',
     gapAssignmentTruncated:
-      '割当の材料が取得の上限に達したため、割当の有無を確かめられません。割当の画面で確認してください。',
+      '割り当ての材料が取得の上限に達したため、割り当ての有無を確かめられません。割り当ての画面で確認してください。',
     gapTokenLimitsScope:
-      '割当済みの操作が要求するスコープをすべて含むクライアントがありません。資格情報の画面で束縛を見直してください。',
+      '割り当て済みの操作が要求するスコープをすべて含むクライアントがありません。資格情報の画面で束縛を見直してください。',
     gapAgentGuardrailResource:
       'Agent のガードレールがこの接続先への発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
     gapAgentGuardrailDetailType:
@@ -183,7 +184,7 @@ export const agentAccessDictionary = defineDictionary(
     gapAssignmentUnassigned:
       'No operations of this connection are assigned. Assign operations on the assignment page.',
     gapAssignmentTruncated:
-      'The assignment materials reached the retrieval limit, so assignments could not be checked. Check them on the assignment page.',
+      "The assignment materials reached the retrieval limit, so assignments couldn't be checked. Check them on the assignment page.",
     gapTokenLimitsScope:
       'No bound client covers all scopes the assigned operations require. Review the bindings on the credentials page.',
     gapAgentGuardrailResource:
@@ -201,6 +202,6 @@ export const agentAccessDictionary = defineDictionary(
     gapCatalogNotReceived:
       'No tool catalog has been received. For a public MCP server, fetch it from the MCP server on the edit page; for a private one, check the Gateway configuration and upstream reachability.',
     gapCatalogFetchFailed:
-      'The catalog could not be loaded, so catalog retrieval was not checked. Reload the page.',
+      "The catalog couldn't be loaded, so catalog retrieval was not checked. Reload the page.",
   },
 )

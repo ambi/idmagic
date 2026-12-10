@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
 import type { AccountApprovalRequest } from '../../api'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
+import { accountApprovalsDictionary } from './AccountApprovalsPage.i18n'
 import { AccountApprovalsPresentation } from './AccountApprovalsPage'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
@@ -68,8 +69,8 @@ describe('AccountApprovalsPresentation', () => {
     const onDecision = mock()
     await renderWithRouter(<AccountApprovalsPresentation {...baseProps} onDecision={onDecision} />)
 
-    fireEvent.click(screen.getByRole('button', { name: '承認する' }))
-    fireEvent.click(screen.getByRole('button', { name: '拒否する' }))
+    fireEvent.click(screen.getByRole('button', { name: accountApprovalsDictionary.ja.approve }))
+    fireEvent.click(screen.getByRole('button', { name: accountApprovalsDictionary.ja.deny }))
 
     expect(onDecision).toHaveBeenCalledWith(approvalRequest, 'approve')
     expect(onDecision).toHaveBeenCalledWith(approvalRequest, 'deny')

@@ -1,12 +1,12 @@
 namespace IdMagicUi;
 
 model EntraFederationPages {
-  @page(#{...adminContext, id: "admin-entra-id-register", name: "Microsoft Entra ID を登録", entry: "アプリケーションの作成", purpose: "Entra のテナントに対応する Microsoft Entra ID のアプリを登録する", content: #["Entra のテナント ID", "Microsoft 365 などへのサインインに使うことの説明"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-entra-id-register", name: "Microsoft Entra ID の登録", entry: "アプリケーションの追加", purpose: "Entra のテナントに対応する Microsoft Entra ID のアプリを登録する", content: #["Entra のテナント ID", "Microsoft 365 などへのサインインに使うことの説明"]}) @category(Category.federation)
   register: PageData<{
     @transition(#{event: "登録", condition: "登録が成功", result: "登録したアプリの詳細へ進む"}, AdminApplicationPages.detail) @uses(IdMagic.Application.Operations.RegisterMicrosoft365Application) register: unknown;
     @transition(#{event: "キャンセル"}, AdminApplicationPages.create) cancel: unknown;
   }, FormStates>;
-  @page(#{...adminContext, id: "admin-entra-federation-add", name: "Entra ドメインを追加", entry: "Microsoft Entra ID のアプリの詳細", purpose: "ドメインの信頼を登録する", content: #["ドメインと信頼先の設定", "Immutable ID と移行の案内"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-entra-federation-add", name: "Entra ドメインの追加", entry: "Microsoft Entra ID のアプリの詳細", purpose: "ドメインの信頼を登録する", content: #["ドメインと信頼先の設定", "Immutable ID と移行の案内"]}) @category(Category.federation)
   create: PageData<{
     @transition(#{event: "登録", condition: "保存が成功", result: "登録したドメインへ進む"}, EntraFederationPages.detail) @uses(IdMagic.WsFederation.Operations.ConfigureEntraFederation) save: unknown;
     @transition(#{event: "キャンセル"}, AdminApplicationPages.detail) cancel: unknown;
@@ -19,7 +19,7 @@ model EntraFederationPages {
     @transition(#{event: "署名鍵を管理"}, XmlFederationKeyPages.keys) keys: unknown;
     @transition(#{event: "Microsoft Entra ID のアプリへ戻る"}, AdminApplicationPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-entra-federation-edit", name: "Entra ドメインを編集", entry: "ドメイン詳細", purpose: "ドメインの信頼設定を更新する", content: #["現在の設定と変更", "保存とキャンセル"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-entra-federation-edit", name: "Entra ドメインの編集", entry: "ドメイン詳細", purpose: "ドメインの信頼設定を更新する", content: #["現在の設定と変更", "保存とキャンセル"]}) @category(Category.federation)
   edit: PageData<{
     @transition(#{event: "保存", condition: "保存が成功", result: "ドメイン詳細へ戻る"}, EntraFederationPages.detail) @uses(IdMagic.WsFederation.Operations.ConfigureEntraFederation) save: unknown;
     @transition(#{event: "キャンセル"}, EntraFederationPages.detail) cancel: unknown;

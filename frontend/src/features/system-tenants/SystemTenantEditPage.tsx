@@ -96,7 +96,7 @@ export function SystemTenantEditPage({
     <SystemShell
       active="tenants"
       actorUsername={actorUsername}
-      title={t.editSettings}
+      title={t.editSettingsTitle}
       description={tenant.realm}
     >
       <Card className="max-w-2xl p-6">

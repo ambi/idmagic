@@ -21,7 +21,7 @@ export const adminSignInPolicyDictionary = defineDictionary(
     allowedNetworksFieldLabel: '許可するネットワーク',
     noRestrictionNotice: '制限なし',
     mfaStepUpHelp:
-      '「MFA 必須」の場合、単要素セッションはサインイン時に再認証 (step-up) へ誘導されます。',
+      '「MFA 必須」の場合、単要素セッションはサインイン時に再認証（step-up）へ誘導されます。',
     unenrolledWarning:
       'MFA 未登録の有効なユーザーが {count} 人います。強制開始前に登録または管理者承認を準備してください。',
     enforcementStartLabel: 'MFA 強制開始日時',
@@ -30,9 +30,9 @@ export const adminSignInPolicyDictionary = defineDictionary(
       '強制開始後に、管理者発行の単発登録承認を利用できる期間です。自由登録は許可されません。',
     allowAdminBypassLabel: '管理者が発行した単発の MFA 登録承認を許可する',
     reauthSecondsFieldLabel: '再認証を求めるまでの時間（秒）',
-    reauthSecondsPlaceholder: '例: 3600',
+    reauthSecondsPlaceholder: '例：3600',
     reauthSecondsHelp: 'この秒数を超えた認証は再認証（再ログイン）を求めます。空欄なら無期限です。',
-    allowedNetworksCidrFieldLabel: '許可するネットワーク (CIDR)',
+    allowedNetworksCidrFieldLabel: '許可するネットワーク（CIDR）',
     allowedNetworksHelp:
       '1 行に 1 つの CIDR を入力します。指定するとリスト外の IP からのサインインは拒否されます。空欄なら制限しません。',
     saving: '保存中…',
@@ -42,7 +42,7 @@ export const adminSignInPolicyDictionary = defineDictionary(
     applicationPolicyHeading: 'アプリケーション別ポリシー',
     applicationPolicyDescription:
       'アプリ独自のポリシーはデフォルトを上書きします。「最終的に適用されるポリシー」で実効値を確認でき、個別設定はアプリ編集画面から変更できます。',
-    noAppsNotice: 'サインインポリシー対象のアプリケーションがありません。',
+    noAppsNotice: 'サインインポリシーの対象のアプリケーションはありません。',
     tableHeaderApplication: 'アプリケーション',
     tableHeaderOverride: '個別設定',
     tableHeaderEffectivePolicy: '最終的に適用されるポリシー',
@@ -88,11 +88,11 @@ export const adminSignInPolicyDictionary = defineDictionary(
     saving: 'Saving…',
     save: 'Save',
     cancel: 'Cancel',
-    defaultPolicyUpdateFailedError: 'Could not update the default sign-in policy.',
+    defaultPolicyUpdateFailedError: "Couldn't update the default sign-in policy.",
     applicationPolicyHeading: 'Per-application policy',
     applicationPolicyDescription:
       'An app\'s own policy overrides the default. Check the effective value under "Effective policy," and change individual settings from the app edit screen.',
-    noAppsNotice: 'There are no applications subject to sign-in policy.',
+    noAppsNotice: 'No applications are subject to the sign-in policy.',
     tableHeaderApplication: 'Application',
     tableHeaderOverride: 'Override',
     tableHeaderEffectivePolicy: 'Effective policy',

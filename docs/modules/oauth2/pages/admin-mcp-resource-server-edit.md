@@ -1,10 +1,10 @@
-# MCP リソースサーバーを編集
+# MCP リソースサーバーの編集
 
-この文書は、MCP リソースサーバーを編集の操作と状態を示す。
+この文書は、MCP リソースサーバーの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバーを編集
+[OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバーの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [Agent 管理](../../../design/application/pages/admin/agents/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools | 発見したツールを編集候補として表示する | [MCP リソースサーバーを編集](admin-mcp-resource-server-edit.md) / ready | 対象の識別子と操作の入力値 |
+| discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools | 発見したツールを編集候補として表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 

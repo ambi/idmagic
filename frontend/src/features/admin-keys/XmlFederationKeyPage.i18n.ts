@@ -27,11 +27,11 @@ export const xmlFederationKeyDictionary = defineDictionary(
     prepareNotice:
       '準備した証明書はメタデータに公開されますが、署名には現在の鍵を使い続けます。この画面を離れても準備済みの鍵は残り、再び開くと同じ鍵から続けられます。',
     prepare: '次の証明書を準備',
-    preparing: '準備しています…',
+    preparing: '準備中…',
     preparedNotice: '次の証明書を準備しました。署名には現在の鍵を使い続けます。',
     preparedKeyLabel: '準備済みの鍵',
     cancelPrepared: '準備を取り消す',
-    cancelConfirmTitle: '準備済みの鍵を取り消します',
+    cancelConfirmTitle: '準備済みの鍵を取り消しますか？',
     cancelConfirmDescription:
       'この鍵をメタデータから外します。署名に使う鍵は変わりません。取り消した鍵は元に戻せません。Entra に NextSigningCertificate として登録した場合は、取り消した後に表示される更新のコマンドで外してください。',
     cancelledNotice: '準備済みの鍵 {kid} を取り消しました。',
@@ -57,8 +57,8 @@ export const xmlFederationKeyDictionary = defineDictionary(
     blockerTrust: '{name} への登録を確認してください。',
     blockerOverall: 'すべての連携先の確認を選んでください。',
     activate: '新しい鍵に切り替える',
-    activating: '切り替えています…',
-    activateConfirmTitle: '共有 XML 署名鍵を切り替えます',
+    activating: '切り替え中…',
+    activateConfirmTitle: '共有 XML 署名鍵を切り替えますか？',
     activateConfirmDescription:
       '以後の Assertion とトークンは新しい鍵で署名します。旧鍵での署名へ戻す操作はありません。旧鍵の証明書は 7 日間だけメタデータに残ります。',
     activatedNotice: '新しい鍵 {kid} に切り替えました。',
@@ -94,7 +94,7 @@ export const xmlFederationKeyDictionary = defineDictionary(
     stateActive: 'Current signing key',
     statePrepared: 'Prepared (not signing yet)',
     stateVerifying: 'Previous key (published for verification)',
-    noKeysNotice: 'There is no XML signing key yet. It is created on the first signature.',
+    noKeysNotice: 'No XML signing key yet. It is created on the first signature.',
     impactHeading: 'Trusts that rely on this key',
     impactNotice:
       'After the switch, every trust below receives signatures from the new key. A matched Entra check does not mean that the other trusts are updated.',
@@ -110,10 +110,10 @@ export const xmlFederationKeyDictionary = defineDictionary(
     preparedNotice: 'Prepared the next certificate. The current key keeps signing.',
     preparedKeyLabel: 'Prepared key',
     cancelPrepared: 'Cancel the preparation',
-    cancelConfirmTitle: 'Cancel the prepared key',
+    cancelConfirmTitle: 'Cancel the prepared key?',
     cancelConfirmDescription:
       'The key is removed from the metadata. The signing key does not change. A cancelled key cannot be restored. If you registered it in Entra as NextSigningCertificate, remove it with the update command shown after the cancellation.',
-    cancelledNotice: 'Cancelled the prepared key {kid}.',
+    cancelledNotice: 'The prepared key {kid} has been canceled.',
     registerHeading: '2. Register the next certificate with every trust',
     registerEntraNotice:
       'Run the update command for each domain, then import the read-back on the domain page. The check matches only when it confirms the prepared certificate as NextSigningCertificate.',
@@ -137,7 +137,7 @@ export const xmlFederationKeyDictionary = defineDictionary(
     blockerOverall: 'Confirm every trust.',
     activate: 'Switch to the new key',
     activating: 'Switching…',
-    activateConfirmTitle: 'Switch the shared XML signing key',
+    activateConfirmTitle: 'Switch the shared XML signing key?',
     activateConfirmDescription:
       'New assertions and tokens are signed with the new key. There is no action to sign with the previous key again. The previous certificate stays in the metadata for 7 days.',
     activatedNotice: 'Switched to the new key {kid}.',
@@ -145,7 +145,7 @@ export const xmlFederationKeyDictionary = defineDictionary(
       'The prepared key, an Entra check, or a trust changed after you confirmed. Confirm again with the current state.',
     activationRejected:
       'The prepared key changed, so the switch was refused. Confirm again with the current state.',
-    actionFailed: 'Could not complete the signing key action.',
+    actionFailed: "Couldn't complete the signing key action.",
     afterHeading: 'After the switch',
     afterNotice:
       'After the switch, finish the following before the previous key stops being published.',

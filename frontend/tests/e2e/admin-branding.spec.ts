@@ -41,7 +41,7 @@ test('Tenant branding controls the sign-in aside', async () => {
     await admin.type('Use the account provided by your organization.')
     await clickButtonByText(admin, 'Save')
     changed = true
-    await waitForText(admin, 'Updated the branding settings.')
+    await waitForText(admin, 'The branding settings have been updated.')
 
     const brandedLogin = await openWebView({ width: 1280, height: 960 })
     try {
@@ -57,7 +57,7 @@ test('Tenant branding controls the sign-in aside', async () => {
 
     await selectAside('Hidden')
     await clickButtonByText(admin, 'Save')
-    await waitForText(admin, 'Updated the branding settings.')
+    await waitForText(admin, 'The branding settings have been updated.')
     const compactLogin = await openWebView({ width: 1280, height: 960 })
     try {
       await compactLogin.navigate(
@@ -261,7 +261,7 @@ test('two branding editors detect a lost update and keep the rejected draft', as
     await setInputValue(first, '#branding-product-name', 'Conditional First')
     await setInputValue(second, '#branding-product-name', 'Conditional Second')
     await clickButtonByText(first, 'Save')
-    await waitForText(first, 'Updated the branding settings.')
+    await waitForText(first, 'The branding settings have been updated.')
     await clickButtonByText(second, 'Save')
     await waitForText(second, 'Your changes were not saved.')
     expect(await second.evaluate(`document.querySelector('#branding-product-name').value`)).toBe(

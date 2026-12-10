@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [認可詳細の型を作成](admin-authz-detail-type-create.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [認可詳細の型を編集](admin-authz-detail-type-edit.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [認可詳細の型の追加](admin-authz-detail-type-create.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [認可詳細の型の編集](admin-authz-detail-type-edit.md) / ready | なし |
 | refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAuthorizationDetailTypes、IdMagic.OAuth2.Operations.DeleteAuthorizationDetailType | 型の一覧を更新する | [認可詳細の型](admin-authz-detail-types.md) / ready | 対象の識別子と操作の入力値 |
 | applications | ready | アプリケーションへ | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション一覧](../../application/pages/admin-applications.md) / ready | なし |
 

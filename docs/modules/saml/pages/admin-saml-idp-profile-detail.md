@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイルを編集](admin-saml-idp-profile-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイルの編集](admin-saml-idp-profile-edit.md) / ready | なし |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.Saml.Operations.DeleteSamlIdentityProviderProfile | 一覧へ戻る | [SAML IdP プロファイル](admin-saml-idp-profiles.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイル](admin-saml-idp-profiles.md) / ready | なし |
 

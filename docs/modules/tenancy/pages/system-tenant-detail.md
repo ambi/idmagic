@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 基本情報を編集 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの基本情報を編集](system-tenant-edit.md) / ready | なし |
+| edit | ready | 基本情報を編集 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの基本情報の編集](system-tenant-edit.md) / ready | なし |
 | endpoint | ready | 入口方式を変更 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの入口方式](system-tenant-endpoint-style.md) / ready | なし |
 | quota | ready | クォータを編集 | 常時 | UI 内の操作 | 移動先を表示する | [テナントのクォータ](system-tenant-quota.md) / ready | なし |
 | status | ready | 有効化または無効化を確認 | 常時 | IdMagic.Tenancy.Operations.EnableTenant、IdMagic.Tenancy.Operations.DisableTenant | 状態を変更し詳細を再取得する | [テナント詳細](system-tenant-detail.md) / ready | 対象の識別子と操作の入力値 |

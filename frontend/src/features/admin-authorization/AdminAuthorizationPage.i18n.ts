@@ -2,14 +2,14 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const adminAuthorizationDictionary = defineDictionary(
   {
-    pageTitle: '細粒度認可 (ReBAC)',
+    pageTitle: '細粒度認可（ReBAC）',
     pageDescription:
       'リソースと主体の関係で判定する認可を管理します。OAuth2 認可詳細（RFC 9396）とは別の機能です。',
     sectionNavLabel: '細粒度認可の画面',
     sectionModel: '認可モデル',
     sectionTuples: '関係タプル',
     sectionCheck: 'アクセス判定',
-    genericError: '操作に失敗しました。',
+    genericError: '操作を完了できませんでした。',
     consistencyNotSatisfied:
       '直前の書き込みがまだ反映されていません。時間をおいて、もう一度試してください。',
     modelNotFound: '認可モデルが未登録です。先に認可モデルを発行してください。',
@@ -27,10 +27,11 @@ export const adminAuthorizationDictionary = defineDictionary(
     ruleComputed: '同じオブジェクトの {relation} を持つ主体を含む',
     ruleTupleToUserset: '{tupleset} でたどった先のオブジェクトの {relation} を持つ主体を含む',
 
-    editTitle: '認可モデルを編集',
-    createTitle: '認可モデルを作成',
+    editTitle: '認可モデルの編集',
+    createTitle: '認可モデルの追加',
+    createModel: '認可モデルを追加',
     modelAlreadyExists:
-      '別の管理者が認可モデルを作成しました。一覧へ戻って最新のモデルを確認してください。',
+      '別の管理者が認可モデルを追加しました。一覧へ戻って最新のモデルを確認してください。',
     modelVersionConflict:
       '確認の後に別の管理者が新しいバージョンを発行したため、発行しませんでした。入力は残っています。発行内容をもう一度確認してください。',
     modeLabel: '編集の形式',
@@ -88,7 +89,7 @@ export const adminAuthorizationDictionary = defineDictionary(
     diffNarrowingWarning:
       'この発行は宣言や規則を削除します。削除された宣言に基づく既存の関係タプルは残りますが、判定には数えられなくなることがあります。',
     publish: '発行',
-    publishing: '発行しています…',
+    publishing: '発行中…',
     backToEdit: '編集に戻る',
     backToModel: '認可モデルに戻る',
     publishedNotice: '認可モデルを発行しました。',
@@ -107,10 +108,11 @@ export const adminAuthorizationDictionary = defineDictionary(
     search: '検索',
     actions: '操作',
     delete: '削除',
-    deleteConfirm: '削除する',
-    deleting: '削除しています…',
+    deleteConfirm: '関係タプルを削除',
+    deleting: '削除中…',
     addTuple: '関係タプルを追加',
-    deleteTupleTitle: '関係タプルを削除しますか',
+    addTupleTitle: '関係タプルの追加',
+    deleteTupleTitle: '関係タプルを削除しますか？',
     deleteTupleResult: 'この関係に基づくアクセスは、直後の判定から許可されなくなります。',
     irreversibleWarning: 'この操作は取り消せません。必要なら同じ内容で追加し直してください。',
     deletedNotice: '{count} 件の関係タプルを削除しました。',
@@ -120,7 +122,7 @@ export const adminAuthorizationDictionary = defineDictionary(
     objectType: 'オブジェクトの型',
     objectId: 'オブジェクトの ID',
     deleteObject: 'オブジェクトの関係タプルを削除',
-    deleteObjectConfirmTitle: 'オブジェクトの関係タプルを削除しますか',
+    deleteObjectConfirmTitle: 'オブジェクトの関係タプルを削除しますか？',
     deleteObjectResult:
       'リソース側と主体側の両方の関係タプルが消え、それらに依存していた間接的なアクセスも成立しなくなります。',
     noModelForTuples: '関係タプルを追加するには、先に認可モデルを発行してください。',
@@ -132,7 +134,7 @@ export const adminAuthorizationDictionary = defineDictionary(
     noDirectRelation: 'このリソース型には、直接の関係タプルを受け入れる関係がありません。',
     backToTuples: '一覧に戻る',
 
-    runCheck: '判定する',
+    runCheck: '判定',
     runList: 'アクセスできるリソースを列挙',
     checkFormDescription:
       '判定は監査イベントに記録されます。リソース ID を空にすると、列挙だけを実行できます。',
@@ -202,9 +204,10 @@ export const adminAuthorizationDictionary = defineDictionary(
       'Includes subjects with {relation} on the objects reached through {tupleset}',
 
     editTitle: 'Edit authorization model',
-    createTitle: 'Create authorization model',
+    createTitle: 'Add authorization model',
+    createModel: 'Add authorization model',
     modelAlreadyExists:
-      'Another administrator created an authorization model. Return to the model page to review it.',
+      'Another administrator added an authorization model. Return to the model page to review it.',
     modelVersionConflict:
       'Another administrator published a newer version after your review, so nothing was published. Your changes are kept. Review the publication again.',
     modeLabel: 'Editing format',
@@ -253,7 +256,7 @@ export const adminAuthorizationDictionary = defineDictionary(
     diffTitle: 'Review publication',
     diffDescription:
       'Differences from the latest version. Checks use the new version from the moment you publish.',
-    diffEmpty: 'There are no differences from the latest version.',
+    diffEmpty: 'No differences from the latest version.',
     diffAdded: 'Added',
     diffRemoved: 'Removed',
     diffType: 'Resource type {type}',
@@ -265,8 +268,8 @@ export const adminAuthorizationDictionary = defineDictionary(
     publishing: 'Publishing…',
     backToEdit: 'Back to editing',
     backToModel: 'Back to authorization model',
-    publishedNotice: 'Published the authorization model.',
-    tupleAddedNotice: 'Added the relation tuple.',
+    publishedNotice: 'The authorization model has been published.',
+    tupleAddedNotice: 'The relation tuple has been added.',
 
     tuplesEmpty: 'No relation tuples match. Change the conditions or add a relation tuple.',
     tuplesLimitReached:
@@ -281,13 +284,14 @@ export const adminAuthorizationDictionary = defineDictionary(
     search: 'Search',
     actions: 'Actions',
     delete: 'Delete',
-    deleteConfirm: 'Delete now',
+    deleteConfirm: 'Delete relation tuples',
     deleting: 'Deleting…',
     addTuple: 'Add relation tuple',
+    addTupleTitle: 'Add relation tuple',
     deleteTupleTitle: 'Delete this relation tuple?',
     deleteTupleResult: 'Access based on this relation is no longer permitted from the next check.',
     irreversibleWarning: 'This cannot be undone. Add the same content again if you still need it.',
-    deletedNotice: 'Deleted {count} relation tuple(s).',
+    deletedNotice: '{count} relation tuple(s) have been deleted.',
     deleteObjectTitle: 'Delete all relation tuples of an object',
     deleteObjectDescription:
       'Deletes every relation tuple that references this object as a resource or a subject.',
@@ -329,15 +333,15 @@ export const adminAuthorizationDictionary = defineDictionary(
     reasons: 'Denial reasons',
     noReasons: 'No denial reasons were returned.',
     listResult: 'Listing result',
-    listEmpty: 'There are no accessible resources.',
+    listEmpty: 'No accessible resources.',
     listTruncated:
       'The scan limit was reached, so this is not a complete list. More resources may be accessible.',
-    reasonRelationshipFactsPresent: 'The relation facts could not be evaluated.',
+    reasonRelationshipFactsPresent: "The relation facts couldn't be evaluated.",
     reasonRelationshipPermitsSubject: 'The subject does not have the relation on this resource.',
     reasonRelationshipPermitsActorChain:
       'An actor in the chain does not have the relation on this resource.',
     reasonActorChainPrincipalsActive:
-      'An actor in the chain is not active, or its status could not be confirmed.',
+      "An actor in the chain is not active, or its status couldn't be confirmed.",
     reasonScopeSubsetOfClientScope: 'The required scopes are not included in the token scopes.',
     reasonActorAndResourceShareTenant: 'The subject and the resource are in different tenants.',
     reasonNoRelationPath: 'No path reaches the relation.',

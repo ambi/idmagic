@@ -61,7 +61,7 @@ describe('lifecycle workflow page separation', () => {
     expect(screen.getByRole('dialog', { name: 'ワークフローの削除' })).toHaveTextContent('入社処理')
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+      fireEvent.click(screen.getByRole('button', { name: wf.deleteConfirmAction }))
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
 
@@ -99,7 +99,7 @@ describe('lifecycle workflow page separation', () => {
     fireEvent.change(screen.getByLabelText('対象ユーザー ID'), {
       target: { value: 'user-123' },
     })
-    fireEvent.click(screen.getByRole('button', { name: '確認する' }))
+    fireEvent.click(screen.getByRole('button', { name: wf.dryRunConfirmAction }))
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(

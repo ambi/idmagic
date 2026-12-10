@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得または選択 | 常時 | IdMagic.IdManagement.Operations.ListRoleDefinitions、IdMagic.OAuth2.Operations.ListAdminRolePolicies | 定義と付与されたユーザーを表示する | [ロール一覧](admin-roles.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 作成が成功 | IdMagic.IdManagement.Operations.CreateRoleDefinition | 一覧を再取得して通知する | [ロール一覧](admin-roles.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 追加 | 作成が成功 | IdMagic.IdManagement.Operations.CreateRoleDefinition | 一覧を再取得して通知する | [ロール一覧](admin-roles.md) / ready | 対象の識別子と操作の入力値 |
 | update | ready | 説明を保存 | 更新が成功 | IdMagic.IdManagement.Operations.UpdateRoleDefinition | 一覧を再取得して通知する | [ロール一覧](admin-roles.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.IdManagement.Operations.DeleteRoleDefinition | 一覧を再取得して通知する | [ロール一覧](admin-roles.md) / ready | 対象の識別子と操作の入力値 |
 | failure | ready | 作成、保存または削除 | 拒否または通信失敗 | UI 内の操作 | 入力を保持してダイアログに問題を表示する | [ロール一覧](admin-roles.md) / error | 対象の識別子と操作の入力値 |

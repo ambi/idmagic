@@ -28,7 +28,7 @@ Agent とリソースサーバーの関係を管理する
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [アクセス割り当てを追加](admin-agent-access-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [アクセス割り当ての追加](admin-agent-access-create.md) / ready | なし |
 | delete | ready | 解除を確認 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | 関係を削除して一覧を再取得する | [Agent のアクセス割り当て](admin-agent-access.md) / ready | 対象の識別子と操作の入力値 |
 | filter | ready | 対象を絞り込む | 常時 | UI 内の操作 | 選択した Agent とサーバーの関係を表示する | [Agent のアクセス割り当て](admin-agent-access.md) / ready | 対象の識別子と操作の入力値 |
 | authorizationModel | ready | 認可モデル | 常時 | UI 内の操作 | 移動先を表示する | [認可モデル](admin-authorization-model.md) / ready | なし |

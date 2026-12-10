@@ -4,25 +4,25 @@ export const adminJobsDictionary = defineDictionary(
   {
     pageTitle: '非同期ジョブ',
     pageDescription:
-      'バックグラウンドで実行中の処理の状態、試行回数、失敗理由を確認し、終了していないジョブを取り消します。',
+      'バックグラウンドで実行中の処理の状態、試行回数、失敗理由を確認し、終了していないジョブをキャンセルします。',
     statusFieldLabel: '状態',
     kindFieldLabel: '種別',
     laneFieldLabel: '実行レーン',
-    anyOption: '(すべて)',
+    anyOption: '（すべて）',
     statusQueued: '待機中',
     statusRunning: '実行中',
     statusSucceeded: '成功',
     statusFailed: '配信不能',
-    statusCanceled: '取り消し済み',
+    statusCanceled: 'キャンセル済み',
     laneLatencySensitive: '低遅延',
     laneDefault: '既定',
     laneBulk: '大量処理',
     filterAction: '絞り込み',
-    systemPageTitle: '非同期ジョブ (全テナント)',
+    systemPageTitle: '非同期ジョブ（全テナント）',
     systemPageDescription:
-      'すべてのテナントのジョブの状態、試行回数、失敗理由を確認し、終了していないジョブを取り消します。対象のテナントは一覧の列と取り消しの確認で示します。',
+      'すべてのテナントのジョブの状態、試行回数、失敗理由を確認し、終了していないジョブをキャンセルします。対象のテナントは一覧の列とキャンセルの確認で示します。',
     systemCancelConfirm:
-      '次のジョブを取り消しますか。他テナントの実行に影響します。実行中のハンドラーは次の報告で中断しますが、すでに確定した副作用は元に戻りません。',
+      '次のジョブをキャンセルしますか？　他テナントの実行に影響します。実行中のハンドラーは次の報告で中断しますが、すでに確定した副作用は元に戻りません。',
     tableHeaderKind: '種別',
     tableHeaderStatus: '状態',
     tableHeaderLane: 'レーン',
@@ -44,13 +44,13 @@ export const adminJobsDictionary = defineDictionary(
     errorLabel: '失敗理由',
     payloadOmittedNotice:
       'ハンドラーへの入力と出力は表示しません。投入した機能が意味を決める値であり、個人情報が混ざっていないことをジョブ基盤の側から保証できないためです。',
-    cancelAction: '取り消す',
+    cancelAction: 'ジョブをキャンセル',
     cancelConfirm:
-      'このジョブを取り消しますか。実行中のハンドラーは次の報告で中断しますが、すでに確定した副作用は元に戻りません。',
-    cancelSucceededNotice: 'ジョブを取り消しました。',
-    cancelNotAllowedError: 'このジョブはすでに終了しているため取り消せません。',
+      'このジョブをキャンセルしますか？　実行中のハンドラーは次の報告で中断しますが、すでに確定した副作用は元に戻りません。',
+    cancelSucceededNotice: 'ジョブをキャンセルしました。',
+    cancelNotAllowedError: 'このジョブはすでに終了しているためキャンセルできません。',
     jobsFetchFailedError: 'ジョブを取得できませんでした。',
-    cancelFailedError: 'ジョブを取り消せませんでした。',
+    cancelFailedError: 'ジョブをキャンセルできませんでした。',
   },
   {
     pageTitle: 'Background jobs',
@@ -98,10 +98,10 @@ export const adminJobsDictionary = defineDictionary(
     cancelAction: 'Cancel job',
     cancelConfirm:
       'Cancel this job? A running handler stops at its next report, but side effects already committed are not undone.',
-    cancelSucceededNotice: 'The job was canceled.',
+    cancelSucceededNotice: 'The job has been canceled.',
     cancelNotAllowedError: 'The job has already finished and cannot be canceled.',
-    jobsFetchFailedError: 'Could not fetch jobs.',
-    cancelFailedError: 'Could not cancel the job.',
+    jobsFetchFailedError: "Couldn't fetch jobs.",
+    cancelFailedError: "Couldn't cancel the job.",
   },
 )
 

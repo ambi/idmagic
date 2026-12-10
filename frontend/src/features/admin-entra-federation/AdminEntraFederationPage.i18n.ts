@@ -2,10 +2,10 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const adminEntraFederationDictionary = defineDictionary(
   {
-    federationMetadataLabel: 'Federation metadata',
+    federationMetadataLabel: 'フェデレーションのメタデータ',
     wsTrustMexLabel: 'WS-Trust MEX',
     wsTrustUsernamemixedLabel: 'WS-Trust usernamemixed',
-    registerPageTitle: 'Microsoft Entra ID を登録',
+    registerPageTitle: 'Microsoft Entra ID の登録',
     registerPageDescription:
       'Microsoft 365 などへの Entra のサインインに IdMagic を使う Entra のテナントを登録します。Entra のテナントごとにアプリを一つ登録します。',
     microsoft365Heading: 'Microsoft Entra ID の連携',
@@ -21,18 +21,18 @@ export const adminEntraFederationDictionary = defineDictionary(
     addDomainFederation: 'ドメインを追加',
     rolloverSigningKey: '署名鍵を更新',
     noFederationsNotice:
-      'まだ連携したドメインがありません。「ドメインを追加」から、Microsoft Entra 管理センターで確認済みのドメインを追加してください。',
+      '連携したドメインはまだありません。「ドメインを追加」から、Microsoft Entra 管理センターで確認済みのドメインを追加してください。',
     federationSavedNotice: '{domain} のドメインフェデレーションを保存しました。',
-    federationSaveFailedError: 'Entra federation の保存に失敗しました。',
+    federationSaveFailedError: 'Entra フェデレーションを保存できませんでした。',
     sourceAnchorNotUniqueError: 'sourceAnchor 属性を一意の属性に設定してください。',
     sourceAnchorEditableError: 'sourceAnchor 属性を本人が編集できない設定にしてください。',
     sourceAnchorMissingError: 'sourceAnchor の値がないユーザーが {count} 人います。',
     sourceAnchorInvalidError:
       'sourceAnchor を ImmutableID として使えないユーザーが {count} 人います。空白だけの値や @ を含む値を修正してください。',
-    sourceAnchorSampleUsers: '対象のユーザー（先頭の 5 人まで）: {users}',
+    sourceAnchorSampleUsers: '対象のユーザー（先頭の 5 人まで）：{users}',
     unfederatedSourceUsersNotice:
       '取り込んだユーザーのうち {count} 人は、UPN がフェデレーションしたドメインに属さないため、Entra にサインインできません。',
-    addPageTitle: 'ドメインを追加',
+    addPageTitle: 'ドメインの追加',
     addPageDescription: 'Microsoft Entra 管理センターで確認済みのドメインを入力してください。',
     backToMicrosoft365: 'Microsoft Entra ID のアプリへ戻る',
     verifiedDomainLabel: '検証済みドメイン',
@@ -101,7 +101,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       '00000000-0000-0000-0000-000000000000 の形の GUID を入力してください。',
     cancel: 'キャンセル',
     edit: '編集',
-    editPageTitle: '{domain} のフェデレーションを編集',
+    editPageTitle: '{domain} のフェデレーションの編集',
     editPageDescription:
       '保存すると IdMagic の設定だけが変わります。Entra への反映は、詳細の手順で適用して確認してください。',
     domainDetailDescription: 'Microsoft Entra ID の状態と、サインインまでの手順を確認します。',
@@ -130,9 +130,9 @@ export const adminEntraFederationDictionary = defineDictionary(
       'JSON として読めません。読み戻しの手順が書き出したファイルの内容を貼り付けてください。',
     observationOutdatedError:
       '保存済みの確認より前に取得した結果です。最新の読み戻しの結果を取り込んでください。',
-    observationRejectedError: '取り込めませんでした: {detail}',
+    observationRejectedError: '取り込めませんでした：{detail}',
     importObservation: '取り込んで照合',
-    importingObservation: '照合しています…',
+    importingObservation: '照合中…',
     observationRecordedNotice: 'Entra の登録値を取り込んで照合しました。',
     savedSettingsHeading: '保存した設定',
     expectedSettingsHeading: 'Entra に登録する値',
@@ -148,21 +148,21 @@ export const adminEntraFederationDictionary = defineDictionary(
     copy: 'コピー',
     prerequisitesHeading: '導入の前提',
     prerequisiteAdDelegation:
-      'AD への認証の委譲: Directory Connector がパスワードの照合を AD に委ねている。',
+      'AD への認証の委譲：Directory Connector がパスワードの照合を AD に委ねている。',
     prerequisiteUpnImmutableId:
-      'UPN と ImmutableID: 利用者の UPN がこのドメインに属し、sourceAnchor が Entra の onPremisesImmutableId と同じ値である。',
+      'UPN と ImmutableID：利用者の UPN がこのドメインに属し、sourceAnchor が Entra の onPremisesImmutableId と同じ値である。',
     prerequisiteConnectComputers:
-      'Entra Connect のコンピューターの同期: 対象の OU のコンピューターとデバイスの属性を同期している。',
+      'Entra Connect のコンピューターの同期：対象の OU のコンピューターとデバイスの属性を同期している。',
     prerequisiteScp: 'SCP: AD のサービス接続ポイントが Entra のテナントを指している。',
     prerequisiteSystemNetwork:
-      'SYSTEM の通信: 端末の SYSTEM アカウントがプロキシ越しに Microsoft Entra の登録とサインインの URL へ届く。',
+      'SYSTEM の通信：端末の SYSTEM アカウントがプロキシ越しに Microsoft Entra の登録とサインインの URL へ届く。',
     postChecksHeading: '構成の後の確認',
     postCheckSyncJoin:
-      'sync join の同期待ち: Entra Connect がコンピューターの userCertificate を同期するまで、最初の登録は失敗する。',
-    postCheckDeviceJoin: '端末の参加: dsregcmd /status で AzureAdJoined が YES になる。',
+      'sync join の同期待ち：Entra Connect がコンピューターの userCertificate を同期するまで、最初の登録は失敗する。',
+    postCheckDeviceJoin: '端末の参加：dsregcmd /status で AzureAdJoined が YES になる。',
     postCheckPrt: 'PRT: dsregcmd /status で AzureAdPrt が YES になる。',
     postCheckAppSso:
-      'アプリの SSO: 参加した端末から Microsoft Entra ID のアプリへ追加のサインインなしで入れる。',
+      'アプリの SSO：参加した端末から Microsoft Entra ID のアプリへ追加のサインインなしで入れる。',
     postChecksNotice: 'これらは端末と Entra の状態であり、この画面は自動では確かめません。',
     removalHeading: 'ドメインのフェデレーションの解除',
     removalNotice:
@@ -179,7 +179,7 @@ export const adminEntraFederationDictionary = defineDictionary(
     procedureReleaseToManaged: 'Managed に切り替えるコマンド',
     removalMigrationGuide: 'Microsoft の移行の手順（federation から cloud authentication へ）',
     removeDomain: 'ドメインを解除',
-    removalConfirmTitle: '{domain} のフェデレーションを解除',
+    removalConfirmTitle: '{domain} のフェデレーションを解除しますか？',
     removalConfirmDescription:
       'IdMagic は Microsoft に問い合わせ、Entra がもうこのドメインを IdMagic へ送っていないことを確かめてから解除します。',
     removalRemovedNotice: '{domain} のフェデレーションを解除しました。',
@@ -187,7 +187,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       'Microsoft によると、Entra はまだこのドメインの利用者を IdMagic へ送っています。Entra 側を切り戻してから解除してください。Managed への変換は反映に最大 60 分かかるので、切り戻した直後なら時間をおいて再実行してください。',
     removalUnconfirmedError:
       'Microsoft に問い合わせて切り戻しを確かめられませんでした。時間をおいて再実行するか、「Entra への反映の確認」で切り戻した後の読み戻しを取り込むと、その結果で解除できます。',
-    removalFailedError: '解除に失敗しました。',
+    removalFailedError: '解除できませんでした。',
   },
   {
     federationMetadataLabel: 'Federation metadata',
@@ -210,8 +210,8 @@ export const adminEntraFederationDictionary = defineDictionary(
     rolloverSigningKey: 'Update the signing key',
     noFederationsNotice:
       'No domains are federated yet. Use "Add domain" to add a domain verified in the Microsoft Entra admin center.',
-    federationSavedNotice: 'Saved the domain federation for {domain}.',
-    federationSaveFailedError: 'Failed to save the Entra federation.',
+    federationSavedNotice: 'The domain federation for {domain} has been saved.',
+    federationSaveFailedError: "Couldn't save the Entra federation.",
     sourceAnchorNotUniqueError: 'Configure the sourceAnchor attribute as unique.',
     sourceAnchorEditableError: 'Configure the sourceAnchor attribute so users cannot edit it.',
     sourceAnchorMissingError: '{count} users have no sourceAnchor value.',
@@ -277,10 +277,10 @@ export const adminEntraFederationDictionary = defineDictionary(
     activeSignInPolicyHint:
       'WS-Trust sign-in is denied when the policy requires another authentication factor.',
     confirmRegistration: 'Register',
-    registrationFailed: 'Could not register the Microsoft Entra ID app.',
+    registrationFailed: "Couldn't register the Microsoft Entra ID app.",
     save: 'Save',
-    commandCopiedNotice: 'Copied the command.',
-    commandCopyFailedError: 'Could not copy. Select the displayed command and copy it manually.',
+    commandCopiedNotice: 'The command has been copied.',
+    commandCopyFailedError: "Couldn't copy. Select the displayed command and copy it manually.",
     hybridJoinNotProvidedNotice:
       'Immediate Microsoft Entra hybrid join registration is not provided. Devices running Windows 10 1803 or later register after Microsoft Entra Connect syncs their computer objects.',
     entraTenantIdLabel: 'Entra tenant ID',
@@ -319,10 +319,10 @@ export const adminEntraFederationDictionary = defineDictionary(
       'This is not valid JSON. Paste the contents of the file that the read-back step wrote.',
     observationOutdatedError:
       'This result was retrieved before the stored check. Import the latest read-back result.',
-    observationRejectedError: 'Could not import: {detail}',
+    observationRejectedError: "Couldn't import: {detail}",
     importObservation: 'Import and check',
     importingObservation: 'Checking…',
-    observationRecordedNotice: 'Imported and checked the Entra values.',
+    observationRecordedNotice: 'The Entra values have been imported and checked.',
     savedSettingsHeading: 'Saved settings',
     expectedSettingsHeading: 'Values to register in Entra',
     certificatesHeading: 'Signing certificates',
@@ -368,15 +368,15 @@ export const adminEntraFederationDictionary = defineDictionary(
     procedureReleaseToManaged: 'Command to switch to Managed',
     removalMigrationGuide: 'Microsoft migration guide (from federation to cloud authentication)',
     removeDomain: 'Remove domain',
-    removalConfirmTitle: 'Remove the federation of {domain}',
+    removalConfirmTitle: 'Remove the federation of {domain}?',
     removalConfirmDescription:
       'IdMagic asks Microsoft and removes the domain only after confirming that Entra no longer sends it to IdMagic.',
-    removalRemovedNotice: 'Removed the federation of {domain}.',
+    removalRemovedNotice: 'The federation of {domain} has been removed.',
     removalStillActiveError:
       'According to Microsoft, Entra still sends the users of this domain to IdMagic. Roll the domain back in Entra before removing it. The conversion to Managed can take up to 60 minutes, so retry later if you have just rolled it back.',
     removalUnconfirmedError:
-      'The rollback could not be confirmed with Microsoft. Retry later, or import a read-back taken after the rollback in "Verification in Entra" to remove the domain on its basis.',
-    removalFailedError: 'Failed to remove the domain.',
+      'The rollback couldn\'t be confirmed with Microsoft. Retry later, or import a read-back taken after the rollback in "Verification in Entra" to remove the domain on its basis.',
+    removalFailedError: "Couldn't remove the domain.",
   },
 )
 

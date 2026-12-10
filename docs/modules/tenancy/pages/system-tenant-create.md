@@ -1,10 +1,10 @@
-# テナントを作成
+# テナントの追加
 
-この文書は、テナントを作成の操作と状態を示す。
+この文書は、テナントの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Tenancy](../README.md) / [ページ一覧](README.md) / テナントを作成
+[Tenancy](../README.md) / [ページ一覧](README.md) / テナントの追加
 
 分類：[システムコンソール](../../../design/application/pages/system/README.md) / [テナント](../../../design/application/pages/system/tenants/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 作成 | 必要な再認証と登録が成功 | IdMagic.Tenancy.Operations.CreateTenant | 作成したテナントの詳細へ進む | [テナント詳細](system-tenant-detail.md) / ready | なし |
+| save | ready | 追加 | 必要な再認証と登録が成功 | IdMagic.Tenancy.Operations.CreateTenant | 作成したテナントの詳細へ進む | [テナント詳細](system-tenant-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [テナント一覧](system-tenants.md) / ready | なし |
 
 ## 表示状態

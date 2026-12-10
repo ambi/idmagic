@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   navigateAndLogin,
   openWebView,
@@ -31,14 +32,14 @@ test('metadata input assistance rejects a local issuer and keeps manual configur
     await fill(view, 'Display name', 'Metadata preview E2E')
     await fill(view, 'Issuer URL', 'https://127.0.0.1')
     await clickButtonByText(view, 'Fetch metadata')
-    await waitForText(view, 'Could not fetch metadata candidates. Check the issuer.')
+    await waitForText(view, "Couldn't fetch metadata candidates. Check the issuer.")
     expect(await view.evaluate('window.location.pathname')).toContain('/identity-providers/new')
     await fill(view, 'Issuer URL', 'https://manual.example')
     await fill(view, 'Client ID', 'manual-client')
     await fill(view, 'Authorization endpoint', 'https://manual.example/auth')
     await fill(view, 'Token endpoint', 'https://manual.example/token')
     await fill(view, 'JWKS URI', 'https://manual.example/jwks')
-    await clickButtonByText(view, 'Create connection')
+    await clickButtonByExactText(view, 'Register')
     await waitForPage(view, 'admin-identity-provider-detail')
     await waitForText(view, 'https://manual.example/auth')
     await view.navigate(`${uiOrigin}/admin/identity-providers`)

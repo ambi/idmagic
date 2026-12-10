@@ -784,6 +784,31 @@ export async function clickEnabledButtonByText(
   throw new Error(`enabled button not found: ${text}`)
 }
 
+// 「Add」「Delete」のような短い文言は、部分一致ではほかのボタン（「Add role」など）にも
+// 当たるため、表示文字列の完全一致で有効なボタンを選ぶ。
+export async function clickButtonByExactText(
+  view: Bun.WebView,
+  text: string,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const clicked = await view.evaluate(`(() => {
+      const target = [...document.querySelectorAll('button')]
+        .find((button) =>
+          (button.textContent ?? '').trim() === ${JSON.stringify(text)} &&
+          !button.disabled
+        )
+      if (!target) return false
+      target.click()
+      return true
+    })()`)
+    if (clicked === true) return
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(`enabled button not found: ${text}`)
+}
+
 // i18n 対象の利用者向け操作は、サポート済み locale のいずれで描画されても同じ振る舞いを
 // 検証する。文言の一致そのものではなく、操作可能なボタンがあることを確認する。
 export async function clickButtonByAnyText(view: Bun.WebView, texts: string[]): Promise<void> {

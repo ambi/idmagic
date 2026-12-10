@@ -63,7 +63,7 @@ export function SystemTenantEndpointStylePage({
     <SystemShell
       active="tenants"
       actorUsername={actorUsername}
-      title={t.switchEndpointStyle}
+      title={t.switchEndpointStyleTitle}
       description={tenant.realm}
     >
       <Card className="max-w-2xl p-6">

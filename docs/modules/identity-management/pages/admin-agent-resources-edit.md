@@ -1,10 +1,10 @@
-# Agent のリソースを編集
+# Agent のリソースの編集
 
-この文書は、Agent のリソースを編集の操作と状態を示す。
+この文書は、Agent のリソースの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / Agent のリソースを編集
+[IdManagement](../README.md) / [ページ一覧](README.md) / Agent のリソースの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [Agent 管理](../../../design/application/pages/admin/agents/README.md)
 

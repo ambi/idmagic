@@ -61,7 +61,7 @@ export function AdminWorkloadTrustBundleCreatePage({
     <AdminShell
       active="workload-identity"
       actorUsername={actorUsername}
-      title={t.registerTrustBundle}
+      title={t.registerTrustBundleTitle}
       description={t.pageDescription}
       actions={
         <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>

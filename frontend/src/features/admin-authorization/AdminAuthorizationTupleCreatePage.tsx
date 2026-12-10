@@ -112,7 +112,7 @@ export function AdminAuthorizationTupleCreatePage({
     <AdminShell
       active="authorization"
       actorUsername={actorUsername}
-      title={t.addTuple}
+      title={t.addTupleTitle}
       description={t.pageDescription}
       actions={
         <Button

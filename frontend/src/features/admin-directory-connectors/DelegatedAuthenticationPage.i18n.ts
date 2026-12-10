@@ -16,7 +16,7 @@ export const delegatedAuthenticationDictionary = defineDictionary(
     working: '処理中…',
     settingFailed:
       '委譲認証の設定を変更できませんでした。Connector の状態とローカルパスワードの有無を確認してください。',
-    confirm: '設定を変更する',
+    confirm: '設定を変更',
     confirmDescription:
       'この取り込み元のユーザーのパスワード認証に影響します。無効にしてもローカルパスワードは作成されません。この設定は後から変更できます。',
     testTitle: '接続の試験',
@@ -53,7 +53,7 @@ export const delegatedAuthenticationDictionary = defineDictionary(
     disable: 'Disable delegated authentication',
     working: 'Working…',
     settingFailed:
-      'Could not change delegated authentication. Check the connector status and whether any local passwords remain.',
+      "Couldn't change delegated authentication. Check the connector status and whether any local passwords remain.",
     confirm: 'Change setting',
     confirmDescription:
       'This affects password authentication for users from this source. Disabling does not create local passwords. You can change this setting again later.',
@@ -64,7 +64,7 @@ export const delegatedAuthenticationDictionary = defineDictionary(
     password: 'AD password',
     test: 'Test credentials',
     testing: 'Testing…',
-    testFailed: 'Could not run the test. Check permissions, input, and attempt limits.',
+    testFailed: "Couldn't run the test. Check permissions, input, and attempt limits.",
     accepted: 'Password verification succeeded.',
     invalid_credentials: 'The credentials were refused.',
     account_locked: 'The AD account is locked.',

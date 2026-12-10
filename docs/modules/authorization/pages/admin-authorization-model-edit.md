@@ -1,10 +1,10 @@
-# 認可モデルを編集
+# 認可モデルの編集
 
-この文書は、認可モデルを編集の操作と状態を示す。
+この文書は、認可モデルの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[AccessControl](../README.md) / [ページ一覧](README.md) / 認可モデルを編集
+[AccessControl](../README.md) / [ページ一覧](README.md) / 認可モデルの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| review | ready | 公開前に確認 | 常時 | UI 内の操作 | 現行モデルと差分を表示する | [認可モデルを編集](admin-authorization-model-edit.md) / review | 対象の識別子と操作の入力値 |
+| review | ready | 公開前に確認 | 常時 | UI 内の操作 | 現行モデルと差分を表示する | [認可モデルの編集](admin-authorization-model-edit.md) / review | 対象の識別子と操作の入力値 |
 | publish | review | 公開 | バージョンが一致し公開が成功 | IdMagic.Authorization.Operations.PutAuthorizationModel | 更新したモデルへ戻る | [認可モデル](admin-authorization-model.md) / ready | なし |
-| edit | review | 編集へ戻る | 常時 | UI 内の操作 | 入力を保持して確認を閉じる | [認可モデルを編集](admin-authorization-model-edit.md) / ready | 対象の識別子と操作の入力値 |
+| edit | review | 編集へ戻る | 常時 | UI 内の操作 | 入力を保持して確認を閉じる | [認可モデルの編集](admin-authorization-model-edit.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [認可モデル](admin-authorization-model.md) / ready | なし |
 
 ## 表示状態

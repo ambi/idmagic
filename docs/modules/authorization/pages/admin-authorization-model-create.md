@@ -1,10 +1,10 @@
-# 認可モデルを作成
+# 認可モデルの追加
 
-この文書は、認可モデルを作成の操作と状態を示す。
+この文書は、認可モデルの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[AccessControl](../README.md) / [ページ一覧](README.md) / 認可モデルを作成
+[AccessControl](../README.md) / [ページ一覧](README.md) / 認可モデルの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [AccessControl](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | モデルがないときの作成案内 |
+| 入口 | モデルがないときの追加の案内 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | フォームと JSON の編集、文書閲覧のテンプレート、公開前の差分確認と競合時の再確認 |
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| review | ready | 公開前に確認 | 常時 | UI 内の操作 | 現行のバージョンと変更差分を表示する | [認可モデルを作成](admin-authorization-model-create.md) / review | 対象の識別子と操作の入力値 |
+| review | ready | 公開前に確認 | 常時 | UI 内の操作 | 現行のバージョンと変更差分を表示する | [認可モデルの追加](admin-authorization-model-create.md) / review | 対象の識別子と操作の入力値 |
 | publish | review | 公開 | 競合なく公開が成功 | IdMagic.Authorization.Operations.PutAuthorizationModel | 公開したモデルへ進む | [認可モデル](admin-authorization-model.md) / ready | なし |
-| edit | review | 編集へ戻る | 常時 | UI 内の操作 | 編集内容を保持して確認を閉じる | [認可モデルを作成](admin-authorization-model-create.md) / ready | 対象の識別子と操作の入力値 |
+| edit | review | 編集へ戻る | 常時 | UI 内の操作 | 編集内容を保持して確認を閉じる | [認可モデルの追加](admin-authorization-model-create.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [認可モデル](admin-authorization-model.md) / ready | なし |
 
 ## 表示状態

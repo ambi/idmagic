@@ -7,7 +7,7 @@ model TokenVaultAdminPages {
     @transition(#{...update, event: "再取得", result: "接続定義を更新する"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.ListTokenVaultConnectors) refresh: unknown;
     @transition(#{...update, event: "有効化または停止・削除を確認", result: "定義の状態と一覧を更新する"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.UpdateTokenVaultConnector, IdMagic.TokenVault.Operations.DeleteTokenVaultConnector) status: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-token-vault-create", name: "外部サービスの接続定義を登録", entry: "接続定義の一覧", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["認可とトークンの接続先、クライアント認証", "接続を使えるアプリケーション", "要求の規則と権限"]}) @category(Category.connections)
+  @page(#{...adminContext, id: "admin-token-vault-create", name: "外部サービスの接続定義の登録", entry: "接続定義の一覧", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["認可とトークンの接続先、クライアント認証", "接続を使えるアプリケーション", "要求の規則と権限"]}) @category(Category.connections)
   create: PageData<{
     @transition(#{event: "登録", condition: "作成が成功", result: "接続定義の一覧へ戻る"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.CreateTokenVaultConnector) save: unknown;
     @transition(#{event: "キャンセル"}, TokenVaultAdminPages.list) cancel: unknown;

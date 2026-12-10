@@ -3,6 +3,7 @@ import { describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { AccountAppsPresentation, buildSections } from './AccountAppsPage'
+import { accountAppsDictionary } from './AccountAppsPage.i18n'
 import type { MyApplication, PortalCategory } from '../../types'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
@@ -76,7 +77,7 @@ describe('AccountAppsPresentation', () => {
 
   it('shows a saving indicator while persisting order', async () => {
     await renderWithRouter(<Wrapper saving />)
-    expect(screen.getByText('並び順を保存中...')).toBeInTheDocument()
+    expect(screen.getByText(accountAppsDictionary.ja.saving)).toBeInTheDocument()
   })
 
   it('shows an error message when present', async () => {

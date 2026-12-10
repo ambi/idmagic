@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListAccessReviewPlans | 計画の一覧を更新する | [アクセスレビュー計画](admin-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画を作成](admin-access-review-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画の追加](admin-access-review-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
 
 ## 表示状態

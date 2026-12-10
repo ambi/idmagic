@@ -202,7 +202,7 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     await waitForText(view, 'Approve')
     expect(String(await view.evaluate(`document.body.innerText`))).toContain('Irreversible changes')
     await clickButtonByText(view, 'Approve')
-    await waitForText(view, 'Approved the request')
+    await waitForText(view, 'has been approved')
 
     // 承認した削除は一度だけ届き、同じ要求の再送は文書サーバーへ届かない。
     let decided: { pending: boolean; steps: Step[] } = { pending: true, steps: [] }

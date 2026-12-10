@@ -58,7 +58,7 @@ async function toggleOperation(view: Bun.WebView, agentPath: string, operation: 
   await waitForText(view, `${operation}`)
   await clickButtonByText(view, 'Save')
   await waitForPage(view, 'admin-agent-detail')
-  await waitForText(view, 'MCP resource server and operation assignments saved.')
+  await waitForText(view, 'The MCP resource server and operation assignments have been saved.')
 }
 
 //spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-MCPGATEWAY-011, REQ-OAUTH2-084, REQ-OAUTH2-083, REQ-MCPGATEWAY-010: 一つの画面で接続先と評価用クライアントを登録し、Gateway が送ったカタログのツールを名前の入力なしに公開して、閲覧、更新、削除を個別に割り当てる。同じスコープでも未割当の削除は拒否する。
@@ -94,7 +94,7 @@ test('administrator enables writing and deletion independently in the agent demo
     )
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', connectionName)
-    expect(await selectedOptionLabel(view, '#evaluator-client')).toBe('Create a new client')
+    expect(await selectedOptionLabel(view, '#evaluator-client')).toBe('Add a new client')
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForText(view, 'Registered')
     const gatewayClientID = String(

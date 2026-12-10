@@ -137,6 +137,6 @@ describe('AdminMcpResourceServersPage', () => {
     await renderWithRouterBase(
       <AdminMcpResourceServersPage csrfToken="csrf" resourceServers={[]} />,
     )
-    expect(screen.getByText('Register one using Add resource server.')).toBeInTheDocument()
+    expect(screen.getByText(adminMcpResourceServersDictionary.en.emptyHelp)).toBeInTheDocument()
   })
 })

@@ -59,7 +59,7 @@ export function AdminAuthorizationDetailTypeCreatePage({
     <AdminShell
       active="authz-detail-types"
       actorUsername={actorUsername}
-      title={t.registerType}
+      title={t.registerTypeTitle}
       description={t.pageDescription}
       actions={
         <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>

@@ -134,7 +134,7 @@ export function AdminCrossAppAccessNewIssuePage({
   return (
     <CreateForm
       actorUsername={actorUsername}
-      title={t.addIssuePolicy}
+      title={t.addIssuePolicyTitle}
       submit={() =>
         createCrossAppAccessIssuePolicy(csrfToken, {
           client_id: clientId,
@@ -225,7 +225,7 @@ export function AdminCrossAppAccessNewRedeemPage({
   return (
     <CreateForm
       actorUsername={actorUsername}
-      title={t.addRedeemPolicy}
+      title={t.addRedeemPolicyTitle}
       submit={() =>
         createCrossAppAccessRedeemPolicy(csrfToken, {
           provider_id: providerId,

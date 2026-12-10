@@ -1,10 +1,10 @@
-# テナントの基本情報を編集
+# テナントの基本情報の編集
 
-この文書は、テナントの基本情報を編集の操作と状態を示す。
+この文書は、テナントの基本情報の編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Tenancy](../README.md) / [ページ一覧](README.md) / テナントの基本情報を編集
+[Tenancy](../README.md) / [ページ一覧](README.md) / テナントの基本情報の編集
 
 分類：[システムコンソール](../../../design/application/pages/system/README.md) / [テナント](../../../design/application/pages/system/tenants/README.md)
 

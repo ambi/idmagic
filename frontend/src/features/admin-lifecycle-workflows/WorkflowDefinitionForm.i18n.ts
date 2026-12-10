@@ -1,28 +1,28 @@
 import { defineDictionary } from '../../lib/i18n'
 
 // ワークフローの作成・編集フォームとエディタ画面の辞書。列挙値
-// (trigger / action / status / visibility) はキー接頭辞方式で持ち、選択肢・
+//（trigger / action / status / visibility）はキー接頭辞方式で持ち、選択肢・
 // 説明・ラベルヘルパーをここから導出する。
 export const workflowFormDictionary = defineDictionary(
   {
     // エディタ画面
     backToList: 'ワークフロー一覧へ戻る',
-    createTitle: 'ワークフローを作成',
+    createTitle: 'ワークフローの追加',
     createDescription: 'トリガーとアクションを設定し、下書きとして保存します。',
-    createError: 'ワークフローを作成できませんでした。入力内容を確認してください。',
-    editTitle: 'ワークフローを編集',
-    editDescription: '{name}（第{revision}版）の設定を変更します。',
+    createError: 'ワークフローを追加できませんでした。入力内容を確認してください。',
+    editTitle: 'ワークフローの編集',
+    editDescription: '{name}（第 {revision} 版）の設定を変更します。',
     updateError: 'ワークフローの変更を保存できませんでした。最新の内容を確認してください。',
     // 基本情報
     nameLabel: '名前',
-    namePlaceholder: '例: 入社時の初期設定',
+    namePlaceholder: '例：入社時の初期設定',
     descriptionLabel: '説明（任意）',
     descriptionPlaceholder: 'このワークフローの目的',
     // トリガー
     triggerSectionLabel: 'トリガー（いつ実行するか）',
     triggerSelectAria: 'トリガーの種類',
     watchedAttributesLabel: '監視する属性',
-    watchedAttributesPlaceholder: '例: department, job_title',
+    watchedAttributesPlaceholder: '例：department, job_title',
     watchedAttributesHelp: '複数指定する場合はカンマで区切ります。',
     fromStatusLabel: '変更前の状態',
     fromStatusAria: '変更前のユーザー状態',
@@ -31,7 +31,7 @@ export const workflowFormDictionary = defineDictionary(
     statusPlaceholder: '選択してください',
     // アクション
     actionsSectionLabel: 'アクション（何を行うか）',
-    actionsHelp: '上から順番に実行します。最大20件まで設定できます。',
+    actionsHelp: '上から順番に実行します。最大 20 件まで設定できます。',
     addAction: 'アクションを追加',
     actionKindUnset: '種類を選択',
     moveUp: '上へ',
@@ -45,13 +45,13 @@ export const workflowFormDictionary = defineDictionary(
     groupLabel: '対象グループ',
     ariaActionGroup: 'アクション {index} の対象グループ',
     groupPlaceholder: 'グループを選択',
-    groupEmptyPlaceholder: '選択可能なグループがありません',
-    groupEmptyError: '先に手動管理のグループを作成してください。',
+    groupEmptyPlaceholder: '選択できるグループはありません',
+    groupEmptyError: '先に手動管理のグループを追加してください。',
     applicationLabel: '対象アプリケーション',
     ariaActionApplication: 'アクション {index} の対象アプリケーション',
     applicationPlaceholder: 'アプリケーションを選択',
-    applicationEmptyPlaceholder: '選択可能なアプリケーションがありません',
-    applicationEmptyError: '先にアプリケーションを作成してください。',
+    applicationEmptyPlaceholder: '選択できるアプリケーションはありません',
+    applicationEmptyError: '先にアプリケーションを追加してください。',
     visibilityLabel: 'ポータルでの表示',
     ariaActionVisibility: 'アクション {index} の表示設定',
     requiredActionLabel: '必須対応',
@@ -60,24 +60,24 @@ export const workflowFormDictionary = defineDictionary(
     reasonLabel: '理由（任意）',
     reasonPlaceholder: '監査時に分かる理由',
     templateLabel: 'メールテンプレートキー',
-    templatePlaceholder: '例: welcome',
+    templatePlaceholder: '例：welcome',
     templateHelp: '送信するメール本文を識別するテンプレート名です。',
     // フォーム操作・エラー
     errorsTitle: '入力内容を確認してください。',
     cancel: 'キャンセル',
     save: '変更を保存',
-    createDraft: '下書きを作成',
+    createDraft: '下書きとして追加',
     // バリデーション
     errNameRequired: 'ワークフロー名を入力してください。',
-    errWatchedAttributesRequired: '監視するユーザー属性を1つ以上入力してください。',
+    errWatchedAttributesRequired: '監視するユーザー属性を 1 つ以上入力してください。',
     errFromStatusRequired: '変更前のユーザー状態を選択してください。',
     errToStatusRequired: '変更後のユーザー状態を選択してください。',
     errStatusSame: '変更前と変更後には異なるユーザー状態を選択してください。',
-    errActionKind: 'アクション {index}の種類を選択してください。',
-    errActionGroup: 'アクション {index}で対象グループを選択してください。',
-    errActionApplication: 'アクション {index}で対象アプリケーションを選択してください。',
-    errActionRequiredAction: 'アクション {index}で必須対応を選択してください。',
-    errActionTemplate: 'アクション {index}でメールテンプレートキーを入力してください。',
+    errActionKind: 'アクション {index} の種類を選択してください。',
+    errActionGroup: 'アクション {index} で対象グループを選択してください。',
+    errActionApplication: 'アクション {index} で対象アプリケーションを選択してください。',
+    errActionRequiredAction: 'アクション {index} で必須対応を選択してください。',
+    errActionTemplate: 'アクション {index} でメールテンプレートキーを入力してください。',
     // 表示ラベル（列挙値）
     status_draft: '下書き',
     status_enabled: '有効',
@@ -87,7 +87,7 @@ export const workflowFormDictionary = defineDictionary(
     trigger_user_attributes_changed: 'ユーザー属性が変更されたとき',
     trigger_user_status_changed: 'ユーザー状態が変更されたとき',
     trigger_unknown: '不明なトリガー',
-    triggerDesc_user_created: '新しいユーザーが登録された直後に実行します。',
+    triggerDesc_user_created: '新しいユーザーが追加された直後に実行します。',
     triggerDesc_user_attributes_changed: '指定した属性の値が実際に変わったときだけ実行します。',
     triggerDesc_user_status_changed:
       'ユーザーが指定した変更前の状態から変更後の状態へ移ったときに実行します。',
@@ -120,12 +120,12 @@ export const workflowFormDictionary = defineDictionary(
   {
     // Editor screen
     backToList: 'Back to workflow list',
-    createTitle: 'Create workflow',
+    createTitle: 'Add workflow',
     createDescription: 'Configure a trigger and actions, then save as a draft.',
-    createError: 'Could not create the workflow. Please review your input.',
+    createError: "Couldn't add the workflow. Review your input.",
     editTitle: 'Edit workflow',
     editDescription: 'Change the settings for {name} (revision {revision}).',
-    updateError: 'Could not save the workflow changes. Please review the latest content.',
+    updateError: "Couldn't save the workflow changes. Please review the latest content.",
     // Basic info
     nameLabel: 'Name',
     namePlaceholder: 'e.g. Onboarding setup',
@@ -159,12 +159,12 @@ export const workflowFormDictionary = defineDictionary(
     ariaActionGroup: 'Target group for action {index}',
     groupPlaceholder: 'Select a group',
     groupEmptyPlaceholder: 'No selectable groups',
-    groupEmptyError: 'Create a manually managed group first.',
+    groupEmptyError: 'Add a manually managed group first.',
     applicationLabel: 'Target application',
     ariaActionApplication: 'Target application for action {index}',
     applicationPlaceholder: 'Select an application',
     applicationEmptyPlaceholder: 'No selectable applications',
-    applicationEmptyError: 'Create an application first.',
+    applicationEmptyError: 'Add an application first.',
     visibilityLabel: 'Visibility in the portal',
     ariaActionVisibility: 'Visibility for action {index}',
     requiredActionLabel: 'Required action',
@@ -179,7 +179,7 @@ export const workflowFormDictionary = defineDictionary(
     errorsTitle: 'Please review your input.',
     cancel: 'Cancel',
     save: 'Save changes',
-    createDraft: 'Create draft',
+    createDraft: 'Add as draft',
     // Validation
     errNameRequired: 'Enter a workflow name.',
     errWatchedAttributesRequired: 'Enter at least one user attribute to watch.',
@@ -200,7 +200,7 @@ export const workflowFormDictionary = defineDictionary(
     trigger_user_attributes_changed: 'When user attributes change',
     trigger_user_status_changed: 'When user status changes',
     trigger_unknown: 'Unknown trigger',
-    triggerDesc_user_created: 'Runs immediately after a new user is registered.',
+    triggerDesc_user_created: 'Runs immediately after a new user is added.',
     triggerDesc_user_attributes_changed:
       'Runs only when the value of a watched attribute actually changes.',
     triggerDesc_user_status_changed:

@@ -13,7 +13,7 @@ export const statusPageDictionary = defineDictionary(
     signedOutEyebrow: 'ログアウトしました',
     signedOutTitle: 'ログアウトしました',
     signedOutText: 'IdMagic のセッションを安全に終了しました。',
-    signedOutNote: '共有端末では、このブラウザを閉じることをおすすめします。',
+    signedOutNote: '共有端末では、このブラウザーを閉じることをおすすめします。',
     authRequiredEyebrow: 'ログインが必要です',
     authRequiredTitle: 'ログインが必要です',
     authRequiredText: 'デバイスを承認するには、先に認証フローからログインしてください。',

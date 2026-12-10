@@ -56,7 +56,7 @@ test('administrator assigns registered operations from resource connections', as
     )
     await clickButtonByText(view, 'Save')
     await waitForPage(view, 'admin-agent-detail')
-    await waitForText(view, 'MCP resource server and operation assignments saved.')
+    await waitForText(view, 'The MCP resource server and operation assignments have been saved.')
     await clickLinkByText(view, 'Access materials')
     await waitForPage(view, 'admin-agent-access')
     await waitForText(view, 'does not guarantee permission to execute')

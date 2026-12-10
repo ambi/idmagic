@@ -30,7 +30,7 @@ export const agentObservationsDictionary = defineDictionary(
     registerLink: 'エージェントを登録',
     emptyNotice: '該当する観測はありません。',
     pageLimitNotice: '画面には最初の 100 件まで表示します。',
-    actionFailedError: '操作に失敗しました。',
+    actionFailedError: '操作を完了できませんでした。',
   },
   {
     sectionTitle: 'Agents observed externally',

@@ -1,10 +1,10 @@
-# SAML IdP プロファイルを作成
+# SAML IdP プロファイルの追加
 
-この文書は、SAML IdP プロファイルを作成の操作と状態を示す。
+この文書は、SAML IdP プロファイルの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Saml](../README.md) / [ページ一覧](README.md) / SAML IdP プロファイルを作成
+[Saml](../README.md) / [ページ一覧](README.md) / SAML IdP プロファイルの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 作成 | 登録が成功 | IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile | 作成した詳細へ進む | [SAML IdP プロファイルの詳細](admin-saml-idp-profile-detail.md) / ready | なし |
+| save | ready | 追加 | 登録が成功 | IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile | 作成した詳細へ進む | [SAML IdP プロファイルの詳細](admin-saml-idp-profile-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイル](admin-saml-idp-profiles.md) / ready | なし |
 
 ## 表示状態

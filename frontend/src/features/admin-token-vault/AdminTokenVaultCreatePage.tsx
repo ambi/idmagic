@@ -131,7 +131,7 @@ export function AdminTokenVaultCreatePage({
     <AdminShell
       active="token-vault"
       actorUsername={actorUsername}
-      title={t.add}
+      title={t.addTitle}
       description={t.description}
       actions={
         <Button variant="outline" nativeButton={false} render={<Link to="/admin/token-vault" />}>
@@ -183,7 +183,7 @@ export function AdminTokenVaultCreatePage({
           </div>
           <div className="flex gap-2 md:col-span-2">
             <Button type="submit" disabled={busy || !validation.data}>
-              {t.add}
+              {t.register}
             </Button>
             <Button
               variant="outline"

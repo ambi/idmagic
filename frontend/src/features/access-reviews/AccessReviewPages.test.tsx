@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, jest, spyOn } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { accessReviewsDictionary } from './accessReviews.i18n'
 import type { AccessReview, AccessReviewPlan } from '../../api/accessReviews'
 import type { AdminGroup, AdminUser } from '../../types'
 import {
@@ -125,7 +126,9 @@ it('計画の対象を限定し、未回答時の失効を確認してから保�
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
   expect(request).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog')).toHaveTextContent('各回の開始後は処置を変更できません')
-  fireEvent.click(screen.getByRole('button', { name: '確定する' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: accessReviewsDictionary.ja.confirmSaveButton }),
+  )
   await screen.findByRole('alert')
   expect(screen.getByLabelText('名前')).toHaveValue(plan.name)
   expect(request).toHaveBeenCalledTimes(1)
@@ -169,11 +172,15 @@ it('本人の回答は失敗を成功に見せず、確認後に失効を確定�
   fireEvent.click(screen.getByRole('button', { name: '失効と回答' }))
   expect(screen.getByRole('dialog')).toHaveTextContent('営業チーム / 利用者')
   expect(request.mock.calls.filter(([path]) => String(path).includes('/items/'))).toEqual([])
-  fireEvent.click(screen.getByRole('button', { name: '確定する' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: accessReviewsDictionary.ja.confirmRevokeButton }),
+  )
   await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0))
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
   fail = false
-  fireEvent.click(screen.getByRole('button', { name: '確定する' }))
+  fireEvent.click(
+    screen.getByRole('button', { name: accessReviewsDictionary.ja.confirmRevokeButton }),
+  )
   await screen.findByRole('status')
   expect(screen.queryByRole('button', { name: '失効と回答' })).not.toBeInTheDocument()
   expect(screen.getByText('判断: 失効')).toBeInTheDocument()
@@ -196,7 +203,7 @@ it('結果は未回答時の判断と適用結果を区別する', async () => {
     { locale: 'ja' },
   )
   expect(screen.queryByLabelText('名前')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '計画を編集' })).toHaveAttribute(
+  expect(screen.getByRole('button', { name: accessReviewsDictionary.ja.edit })).toHaveAttribute(
     'href',
     '/admin/access-reviews/plan/edit',
   )

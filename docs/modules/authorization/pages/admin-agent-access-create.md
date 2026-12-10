@@ -1,10 +1,10 @@
-# アクセス割り当てを追加
+# アクセス割り当ての追加
 
-この文書は、アクセス割り当てを追加の操作と状態を示す。
+この文書は、アクセス割り当ての追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[AccessControl](../README.md) / [ページ一覧](README.md) / アクセス割り当てを追加
+[AccessControl](../README.md) / [ページ一覧](README.md) / アクセス割り当ての追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
 

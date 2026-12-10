@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー属性を追加](admin-tenant-attribute-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー属性の追加](admin-tenant-attribute-create.md) / ready | なし |
 | save | ready | 編集を保存または削除を確認 | 常時 | IdMagic.Tenancy.Operations.UpdateTenantUserAttributeSchema | 属性の定義を更新する | [ユーザー属性の定義](admin-tenant-attributes.md) / ready | 対象の識別子と操作の入力値 |
 | refresh | ready | 再取得 | 常時 | IdMagic.Tenancy.Operations.GetTenantUserAttributeSchema | 現在の定義を表示する | [ユーザー属性の定義](admin-tenant-attributes.md) / ready | 対象の識別子と操作の入力値 |
 

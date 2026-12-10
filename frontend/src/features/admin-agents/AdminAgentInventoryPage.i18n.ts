@@ -56,6 +56,6 @@ export const adminAgentInventoryDictionary = defineDictionary(
     confirmedObservationsLabel: 'Confirmed external observations',
     missingClientsLabel: 'Missing bound clients',
     emptyNotice: 'No agents match.',
-    loadFailedError: 'Could not load the inventory.',
+    loadFailedError: "Couldn't load the inventory.",
   },
 )

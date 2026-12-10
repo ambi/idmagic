@@ -1,10 +1,10 @@
-# 認可詳細の型を編集
+# 認可詳細の型の編集
 
-この文書は、認可詳細の型を編集の操作と状態を示す。
+この文書は、認可詳細の型の編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / 認可詳細の型を編集
+[OAuth2](../README.md) / [ページ一覧](README.md) / 認可詳細の型の編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
 

@@ -7,6 +7,7 @@ import {
   authorizePath,
   clickButtonByAnyText,
   clickEnabledButtonByText,
+  clickButtonByExactText,
   clickButtonByText,
   clickElementByAriaLabel,
   clickLinkByText,
@@ -110,7 +111,7 @@ test('admin general settings can be updated from the browser', async () => {
     await setInputValue(view, '#display-name', displayName)
     await clickButtonByText(view, 'Save')
 
-    await waitForText(view, 'Updated the display name.')
+    await waitForText(view, 'The display name has been updated.')
     await waitForText(view, displayName)
   } finally {
     view.close()
@@ -180,7 +181,7 @@ test('admin can create a shared SAML identity provider profile', async () => {
 
     const profileName = `SAML partner ${Date.now()}`
     await setInputValue(view, '#saml-profile-name', profileName)
-    await clickEnabledButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
 
     await waitForInputValue(view, profileName)
     await waitForText(view, 'Shared (multiple SPs)')
@@ -195,16 +196,16 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
     await navigateAndLogin(view, '/admin/api-tokens', 'admin-api-tokens')
     await waitForText(view, 'Connection info')
 
-    await clickLinkByText(view, 'Issue my token')
+    await clickLinkByText(view, 'Issue API access token')
     await waitForPage(view, 'admin-api-token-create')
     const tokenDescription = `SCIM E2E ${Date.now()}`
     await setInputValue(view, '#token-desc', tokenDescription)
     await clickSummaryByText(view, 'SCIM 2.0 API')
     await view.click('input[value="scim:users:read"]')
     await view.click('input[value="scim:users:write"]')
-    await clickButtonByText(view, 'Issue my token')
+    await clickButtonByText(view, 'Issue API access token')
 
-    await waitForText(view, 'Issued the API access token.')
+    await waitForText(view, 'The API access token has been issued.')
     expect(
       await view.evaluate(`(() => [...document.querySelectorAll('input')]
         .map((input) => input.value)
@@ -226,7 +227,7 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
     })()`)
     expect(revoked).toBe(true)
     await clickSelector(view, '[role="dialog"] button:last-child')
-    await waitForText(view, 'Revoked the token.')
+    await waitForText(view, 'The token has been revoked.')
   } finally {
     view.close()
   }
@@ -264,7 +265,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     // wi-314 T014: register/edit now live on dedicated routes reached via links,
     // not an inline form on the list page, so the resulting notice from the old
     // same-page flow no longer carries across the redirect back to the list.
-    await clickLinkByText(view, 'Add resource server')
+    await clickLinkByText(view, 'Register resource server')
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/new$/)
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', 'MCP E2E')
@@ -384,7 +385,7 @@ test('account TOTP enrollment and removal step-up work from the browser', async 
     await setInputValue(view, '#remove-code', totpCode(secret))
     await clickButtonByText(view, 'Remove authenticator app')
     // ログインの直後のトークンは直近の認証を示すので、再認可を求められずに解除が通る。
-    await waitForText(view, 'Authenticator app removed.')
+    await waitForText(view, 'The authenticator app has been removed.')
   } finally {
     view.close()
   }
@@ -469,7 +470,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
     await setSelectValueAt(view, '[data-slot="select-trigger"]', 2, 'quick.actor_id')
     await setInputValue(
       view,
-      'input[placeholder="e.g., usr_... (the actor\'s user ID)"]',
+      'input[placeholder="e.g., usr_… (the actor\'s user ID)"]',
       '00000000-0000-4000-8000-000000000001',
     )
     await clickButtonByText(view, 'Filter')
@@ -580,7 +581,7 @@ test('admin user attribute schema can add and delete a custom attribute', async 
     ).toContain(key)
     await view.click('[role="dialog"] button:last-child')
     await waitForText(view, 'The attribute has been deleted.')
-    await waitForText(view, 'There are no custom attributes yet.')
+    await waitForText(view, 'No custom attributes yet.')
   } finally {
     view.close()
   }
@@ -640,7 +641,7 @@ test('password reset succeeds through the local SMTP sink without external mail'
     await setInputValue(view, 'input[name="email"]', email)
     await setInputValue(view, 'input[name="password"]', initialPassword)
     await setCheckboxValue(view, 'input[name="email_verified"]', true)
-    await clickButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
     await waitForPage(view, 'admin-user-detail')
     await waitForText(view, username)
 
@@ -689,7 +690,7 @@ test('admin application lifecycle and agent credential binding work from the bro
     // creation redirects straight to the detail page.
     await selectDropdownOption(view, 'client_secret_basic', 'tls_client_auth')
     await setInputValue(view, '#app-tls-dn', `CN=e2e-agent-${suffix}`)
-    await clickButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
     // Excludes /new: that path also matches [^/]+$, so without the negative lookahead
     // this would resolve immediately against the still-current create-page URL instead
     // of waiting for the post-creation redirect to the real detail page.
@@ -715,7 +716,7 @@ test('admin application lifecycle and agent credential binding work from the bro
     await view.navigate(`${uiOrigin}/admin/agents`)
     await waitForPage(view, 'admin-agents')
     // 資格情報の操作は専用の管理画面で即時に確定する。
-    await clickLinkByText(view, 'Add agent')
+    await clickLinkByText(view, 'Register agent')
     await waitForUrl(view, /\/admin\/agents\/new$/)
     await setInputValue(view, '#agent-name', agentName)
     // 認証用クライアントはこのテストでは作らない。
@@ -742,7 +743,7 @@ test('admin application lifecycle and agent credential binding work from the bro
     await view.navigate(appDetailURL)
     await waitForText(view, appName)
     await clickButtonByText(view, 'Delete')
-    await clickButtonByText(view, 'Confirm deletion')
+    await clickButtonByText(view, 'Delete application')
     await waitForPage(view, 'admin-applications')
   } finally {
     view.close()

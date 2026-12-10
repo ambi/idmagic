@@ -1,10 +1,10 @@
-# 外部 IdP を編集
+# 外部 IdP の編集
 
-この文書は、外部 IdP を編集の操作と状態を示す。
+この文書は、外部 IdP の編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Authentication](../README.md) / [ページ一覧](README.md) / 外部 IdP を編集
+[Authentication](../README.md) / [ページ一覧](README.md) / 外部 IdP の編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| preview | ready | メタデータ取得またはマッピングの試行 | 常時 | IdMagic.Authentication.Operations.PreviewIdentityProviderMetadata、IdMagic.Authentication.Operations.PreviewIdentityProviderMapping | 候補または変換結果を表示する | [外部 IdP を編集](admin-identity-provider-edit.md) / ready | 対象の識別子と操作の入力値 |
+| preview | ready | メタデータ取得またはマッピングの試行 | 常時 | IdMagic.Authentication.Operations.PreviewIdentityProviderMetadata、IdMagic.Authentication.Operations.PreviewIdentityProviderMapping | 候補または変換結果を表示する | [外部 IdP の編集](admin-identity-provider-edit.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 保存 | 更新が成功 | IdMagic.Authentication.Operations.UpdateIdentityProviderConnection | 詳細へ戻る | [外部 IdP の詳細](admin-identity-provider-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [外部 IdP の詳細](admin-identity-provider-detail.md) / ready | なし |
 

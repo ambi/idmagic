@@ -1,10 +1,10 @@
-# レビュー計画を編集
+# レビュー計画の編集
 
-この文書は、レビュー計画を編集の操作と状態を示す。
+この文書は、レビュー計画の編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画を編集
+[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画の編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 

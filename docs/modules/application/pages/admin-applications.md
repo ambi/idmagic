@@ -29,8 +29,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 選択または再取得 | 常時 | IdMagic.Application.Operations.ListAdminApplications | 一覧と選択対象を更新する | [アプリケーション一覧](admin-applications.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを作成](admin-application-create.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを編集](admin-application-edit.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションの追加](admin-application-create.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションの編集](admin-application-edit.md) / ready | なし |
 | delete | ready | 削除を確認 | 常時 | IdMagic.Application.Operations.DeleteAdminApplication | 対象を削除して一覧を再取得する | [アプリケーション一覧](admin-applications.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態

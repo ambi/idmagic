@@ -4,6 +4,7 @@ import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminGroup, AdminUser, McpResourceServer, RelationTuple } from '../../types'
 import { McpPrincipalAssignments } from './McpPrincipalAssignments'
+import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -152,7 +153,11 @@ it('REQ-AUTHORIZATION-019 adds and revokes user and group assignments', async ()
 
   const row = within(screen.getByRole('table')).getByText('Readers').closest('tr')!
   fireEvent.click(within(row).getByRole('button', { name: 'Revoke' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Confirm revocation' }))
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: adminMcpResourceServersDictionary.en.principalRevokeConfirm,
+    }),
+  )
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1].deletes).toEqual([
     {

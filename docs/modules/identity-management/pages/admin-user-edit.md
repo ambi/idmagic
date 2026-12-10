@@ -1,10 +1,10 @@
-# ユーザーを編集
+# ユーザーの編集
 
-この文書は、ユーザーを編集の操作と状態を示す。
+この文書は、ユーザーの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / ユーザーを編集
+[IdManagement](../README.md) / [ページ一覧](README.md) / ユーザーの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ユーザー管理](../../../design/application/pages/admin/users/README.md)
 
@@ -28,14 +28,14 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| groups | ready | グループへ追加または除外 | 常時 | IdMagic.IdManagement.Operations.AddGroupMember、IdMagic.IdManagement.Operations.RemoveGroupMember | 所属グループを再取得する | [ユーザーを編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
+| groups | ready | グループへ追加または除外 | 常時 | IdMagic.IdManagement.Operations.AddGroupMember、IdMagic.IdManagement.Operations.RemoveGroupMember | 所属グループを再取得する | [ユーザーの編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
 | group | ready | 所属グループを開く | 常時 | UI 内の操作 | 移動先を表示する | [グループ一覧](admin-groups.md) / ready | グループ ID |
-| requiredAction | ready | 必須アクションを切り替える | 常時 | IdMagic.IdManagement.Operations.SetUserRequiredAction、IdMagic.IdManagement.Operations.ClearUserRequiredAction | ユーザーを再取得して切り替えを通知する | [ユーザーを編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
-| sessions | ready | セッションを失効またはすべて失効を確認 | 常時 | IdMagic.Authentication.Operations.RevokeSession、IdMagic.Authentication.Operations.RevokeUserSessions | セッション一覧を更新する | [ユーザーを編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
+| requiredAction | ready | 必須アクションを切り替える | 常時 | IdMagic.IdManagement.Operations.SetUserRequiredAction、IdMagic.IdManagement.Operations.ClearUserRequiredAction | ユーザーを再取得して切り替えを通知する | [ユーザーの編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
+| sessions | ready | セッションを失効またはすべて失効を確認 | 常時 | IdMagic.Authentication.Operations.RevokeSession、IdMagic.Authentication.Operations.RevokeUserSessions | セッション一覧を更新する | [ユーザーの編集](admin-user-edit.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 保存 | 変更内容を確認し保存に成功 | IdMagic.IdManagement.Operations.UpdateAdminUser | 更新後の詳細を再取得して一度通知する | [ユーザー詳細](admin-user-detail.md) / ready | ユーザー ID |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 未保存の入力を破棄して詳細へ戻る | [ユーザー詳細](admin-user-detail.md) / ready | ユーザー ID |
 | roles | ready | ロールの定義を開く | 常時 | UI 内の操作 | 移動先を表示する | [ロール一覧](admin-roles.md) / ready | なし |
-| failure | ready | 保存 | 更新の拒否または競合 | UI 内の操作 | 入力を保持し問題を操作の近くに残す | [ユーザーを編集](admin-user-edit.md) / error | なし |
+| failure | ready | 保存 | 更新の拒否または競合 | UI 内の操作 | 入力を保持し問題を操作の近くに残す | [ユーザーの編集](admin-user-edit.md) / error | なし |
 
 ## 表示状態
 

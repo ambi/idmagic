@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [連携先を編集](admin-workload-trust-bundle-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の編集](admin-workload-trust-bundle-edit.md) / ready | なし |
 | refresh | ready | 公開鍵を再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.RefreshWorkloadTrustBundleJWKS | JWKS の更新結果を表示する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
 | status | ready | 有効化または無効化を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.EnableWorkloadTrustBundle、IdMagic.WorkloadIdentity.Operations.DisableWorkloadTrustBundle | 連携先の状態を更新する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.WorkloadIdentity.Operations.DeleteWorkloadTrustBundle | 一覧へ戻る | [ワークロード ID 連携](admin-workload-identity.md) / ready | なし |

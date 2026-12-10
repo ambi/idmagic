@@ -28,7 +28,7 @@ export const groupRoleDelegationDictionary = defineDictionary(
     saveFirst: 'Save changes first.',
     approve: 'Approve business role delegation',
     revoke: 'Revoke delegation',
-    failed: 'Could not update business role delegation.',
+    failed: "Couldn't update business role delegation.",
     savedRule: 'Saved rule to approve',
   },
 )

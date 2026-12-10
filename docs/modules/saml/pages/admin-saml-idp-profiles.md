@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得 | 常時 | IdMagic.Saml.Operations.ListSamlIdentityProviderProfiles | プロファイルの一覧を更新する | [SAML IdP プロファイル](admin-saml-idp-profiles.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイルを作成](admin-saml-idp-profile-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイルの追加](admin-saml-idp-profile-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [SAML IdP プロファイルの詳細](admin-saml-idp-profile-detail.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [テナント設定](../../tenancy/pages/admin-settings.md) / ready | なし |
 

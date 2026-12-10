@@ -220,7 +220,7 @@ export function AccessReviewPlanEditor({
     <AdminShell
       active="access-reviews"
       actorUsername={actorUsername}
-      title={initial ? t.edit : t.create}
+      title={initial ? t.editTitle : t.createTitle}
       description={t.description}
     >
       <form
@@ -430,7 +430,7 @@ export function AccessReviewPlanEditor({
           title={t.confirmCreateTitle}
           target={name}
           description={t.confirmCreate}
-          confirmLabel={t.confirm}
+          confirmLabel={t.confirmSaveButton}
           busy={busy}
           onClose={() => setConfirming(false)}
           onConfirm={() => void persist()}
@@ -598,7 +598,7 @@ export function AccessReviewPlanPage({
           title={confirmation === 'delete' ? t.deletePlan : t.disable}
           target={plan.name}
           description={confirmation === 'delete' ? t.confirmDelete : t.confirmDisable}
-          confirmLabel={confirmation === 'delete' ? t.deletePlan : t.confirm}
+          confirmLabel={confirmation === 'delete' ? t.deletePlan : t.confirmStopButton}
           busy={busy}
           error={error}
           onClose={() => setConfirmation(null)}
@@ -806,7 +806,7 @@ export function MyAccessReviewsPage({
           title={t.confirmTitle}
           target={confirming.name}
           description={t.confirmRevoke}
-          confirmLabel={t.confirm}
+          confirmLabel={t.confirmRevokeButton}
           busy={busy}
           error={error}
           onClose={() => setConfirming(null)}

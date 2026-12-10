@@ -29,9 +29,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得 | 常時 | IdMagic.Tenancy.Operations.ListTenants | 現在のテナント一覧を表示する | [テナント一覧](system-tenants.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [テナントを作成](system-tenant-create.md) / ready | なし |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの追加](system-tenant-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [テナント詳細](system-tenant-detail.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの基本情報を編集](system-tenant-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [テナントの基本情報の編集](system-tenant-edit.md) / ready | なし |
 | status | ready | 有効化または無効化を確認 | 常時 | IdMagic.Tenancy.Operations.EnableTenant、IdMagic.Tenancy.Operations.DisableTenant | 状態を変更し一覧を再取得する | [テナント一覧](system-tenants.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態

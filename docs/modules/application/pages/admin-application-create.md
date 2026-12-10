@@ -1,10 +1,10 @@
-# アプリケーションを作成
+# アプリケーションの追加
 
-この文書は、アプリケーションを作成の操作と状態を示す。
+この文書は、アプリケーションの追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Application](../README.md) / [ページ一覧](README.md) / アプリケーションを作成
+[Application](../README.md) / [ページ一覧](README.md) / アプリケーションの追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [アプリケーション](../../../design/application/pages/admin/applications/README.md)
 
@@ -28,11 +28,11 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| catalog | ready | 表示 | 常時 | IdMagic.Application.Operations.ListApplicationTemplates | 統合テンプレートのカタログを表示する | [アプリケーションを作成](admin-application-create.md) / ready | 対象の識別子と操作の入力値 |
-| template | ready | テンプレートを選択 | 常時 | UI 内の操作 | 移動先を表示する | [テンプレートからアプリケーションを作成](admin-application-template-create.md) / ready | テンプレートの ID |
-| microsoft365 | ready | Microsoft Entra ID を選択 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID を登録](../../ws-federation/pages/admin-entra-id-register.md) / ready | なし |
-| createSecret | ready | 作成 | 資格情報が発行された | IdMagic.Application.Operations.CreateAdminApplication | シークレットを一度だけ表示する | [アプリケーションを作成](admin-application-create.md) / secret | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | シークレットの表示が不要 | IdMagic.Application.Operations.CreateAdminApplication | 作成した対象の詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
+| catalog | ready | 表示 | 常時 | IdMagic.Application.Operations.ListApplicationTemplates | 統合テンプレートのカタログを表示する | [アプリケーションの追加](admin-application-create.md) / ready | 対象の識別子と操作の入力値 |
+| template | ready | テンプレートを選択 | 常時 | UI 内の操作 | 移動先を表示する | [テンプレートからのアプリケーションの追加](admin-application-template-create.md) / ready | テンプレートの ID |
+| microsoft365 | ready | Microsoft Entra ID を選択 | 常時 | UI 内の操作 | 移動先を表示する | [Microsoft Entra ID の登録](../../ws-federation/pages/admin-entra-id-register.md) / ready | なし |
+| createSecret | ready | 追加 | 資格情報が発行された | IdMagic.Application.Operations.CreateAdminApplication | シークレットを一度だけ表示する | [アプリケーションの追加](admin-application-create.md) / secret | 対象の識別子と操作の入力値 |
+| create | ready | 追加 | シークレットの表示が不要 | IdMagic.Application.Operations.CreateAdminApplication | 作成した対象の詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
 | continue | secret | 控えたことを確認 | 常時 | UI 内の操作 | 作成した詳細へ進む | [アプリケーション詳細](admin-application-detail.md) / ready | なし |
 | cancel | ready | キャンセルまたは一覧へ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション一覧](admin-applications.md) / ready | なし |
 

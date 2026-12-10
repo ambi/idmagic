@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLoginAsSystemAdmin,
@@ -16,15 +17,15 @@ test('system console saves tenant quotas by realm', async () => {
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/tenants', 'system-tenants')
     const realm = `quota-${Date.now()}`
-    await clickLinkByText(view, 'New tenant')
+    await clickLinkByText(view, 'Add tenant')
     await waitForPage(view, 'system-tenant-create')
     await setInputValue(view, '#tenant-realm', realm)
     await setInputValue(view, '#tenant-display', 'Quota acceptance')
-    await clickEnabledButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
 
     await waitForPage(view, 'system-tenant-detail')
     await waitForLocationPath(view, `/system/tenants/${realm}`)
-    await waitForText(view, 'Created the tenant.')
+    await waitForText(view, 'The tenant has been added.')
 
     await clickLinkByText(view, 'Edit quotas')
     await waitForPage(view, 'system-tenant-quota')
@@ -32,7 +33,7 @@ test('system console saves tenant quotas by realm', async () => {
     await clickEnabledButtonByText(view, 'Save')
 
     await waitForPage(view, 'system-tenant-detail')
-    await waitForText(view, 'Updated the tenant.')
+    await waitForText(view, 'The tenant has been updated.')
     const limit = await view.evaluate(`(() => {
       const row = [...document.querySelectorAll('tr')].find((node) => node.querySelector('td')?.textContent?.trim() === 'Users')
       return row?.querySelectorAll('td')[2]?.textContent?.trim()

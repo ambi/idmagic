@@ -16,6 +16,7 @@ import { passwordRecoveryDictionary } from './PasswordRecoveryPages.i18n'
 import { emailVerifyPageDictionary } from './EmailVerifyPage.i18n'
 import { devicePageDictionary } from './DevicePage.i18n'
 import { consentPageDictionary } from './ConsentPage.i18n'
+import { informationalPagesDictionary } from './InformationalPages.i18n'
 
 const loginT = loginPageDictionary.en
 const recoveryT = passwordRecoveryDictionary.en
@@ -146,7 +147,7 @@ describe('static auth-flow pages', () => {
       <CallbackPage error="access_denied" errorDescription="ユーザーが拒否しました" />,
     )
 
-    expect(screen.getByText('Could not complete authentication')).toBeInTheDocument()
+    expect(screen.getByText(informationalPagesDictionary.en.callbackFailed)).toBeInTheDocument()
     expect(screen.getByText('ユーザーが拒否しました')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open admin console' })).not.toBeInTheDocument()
   })

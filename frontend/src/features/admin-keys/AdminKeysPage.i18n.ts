@@ -5,19 +5,19 @@ export const adminKeysDictionary = defineDictionary(
     genericActionError: '署名鍵の操作を完了できませんでした。',
     rotatedNotice: '新しい署名鍵に切り替えました。旧鍵は JWKS の verifying に残ります。',
     disabledNotice: '鍵 {kid} を無効化しました。JWKS から除外されます。',
-    pageTitle: '署名鍵 (Signing Keys)',
+    pageTitle: '署名鍵（Signing Keys）',
     pageDescription:
       'ID Token / Access Token の署名に使う JWKS の鍵集合。鍵はテナントごとに分離されています。',
     reloadAriaLabel: '一覧を再読み込み',
     listRefreshedNotice: '一覧を更新しました。',
     rotate: 'ローテート',
     xmlFederationKey: '共有 XML 署名鍵の更新',
-    rotateConfirmTitle: '署名鍵をローテートします',
+    rotateConfirmTitle: '署名鍵をローテートしますか？',
     rotateConfirmMessage:
       '新しい active 鍵が生成され、旧 active 鍵は JWKS に verifying として残ります。 JWKS キャッシュが更新されるまで一時的な検証遅延が起きる可能性があります。',
     cancel: 'キャンセル',
     executeRotate: 'ローテート実行',
-    disableConfirmTitle: '署名鍵を無効化します',
+    disableConfirmTitle: '署名鍵を無効化しますか？',
     disableConfirmMessagePrefix: '鍵',
     disableConfirmMessageSuffix:
       'を JWKS から除外します。この鍵で署名された既存トークンは検証できなくなります。鍵漏洩など緊急時のみ使用してください。',
@@ -35,10 +35,10 @@ export const adminKeysDictionary = defineDictionary(
     activeFieldLabel: '役割',
     activeYes: '現在の署名鍵',
     activeNo: '移行期間の検証用鍵',
-    noSigningKeysNotice: '署名鍵がありません。',
+    noSigningKeysNotice: '署名鍵はありません。',
   },
   {
-    genericActionError: 'Could not complete the signing key action.',
+    genericActionError: "Couldn't complete the signing key action.",
     rotatedNotice: 'Switched to a new signing key. The old key remains in the JWKS for verifying.',
     disabledNotice: 'Key {kid} has been disabled. It is excluded from the JWKS.',
     pageTitle: 'Signing keys',
@@ -48,12 +48,12 @@ export const adminKeysDictionary = defineDictionary(
     listRefreshedNotice: 'The list has been refreshed.',
     rotate: 'Rotate',
     xmlFederationKey: 'Update the shared XML signing key',
-    rotateConfirmTitle: 'Rotate the signing key',
+    rotateConfirmTitle: 'Rotate the signing key?',
     rotateConfirmMessage:
       'A new active key will be generated, and the previous active key will remain in the JWKS as verifying. A brief verification delay may occur until the JWKS cache updates.',
     cancel: 'Cancel',
     executeRotate: 'Rotate',
-    disableConfirmTitle: 'Disable the signing key',
+    disableConfirmTitle: 'Disable the signing key?',
     disableConfirmMessagePrefix: 'Key',
     disableConfirmMessageSuffix:
       'will be excluded from the JWKS. Existing tokens signed with this key can no longer be verified. Use this only in an emergency such as a key compromise.',
@@ -71,6 +71,6 @@ export const adminKeysDictionary = defineDictionary(
     activeFieldLabel: 'Role',
     activeYes: 'Current signing key',
     activeNo: 'Verification key during migration',
-    noSigningKeysNotice: 'There are no signing keys.',
+    noSigningKeysNotice: 'No signing keys.',
   },
 )

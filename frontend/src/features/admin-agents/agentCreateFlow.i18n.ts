@@ -1,6 +1,6 @@
 import { defineDictionary } from '../../lib/i18n'
 
-// agentCreateFlowDictionary はエージェントの登録で認証と MCP リソースサーバーを同時に準備する文言 (REQ-IDMANAGEMENT-105)。
+// agentCreateFlowDictionary はエージェントの登録で認証と MCP リソースサーバーを同時に準備する文言（REQ-IDMANAGEMENT-105）。
 export const agentCreateFlowDictionary = defineDictionary(
   {
     authHeading: '認証',
@@ -31,7 +31,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     summaryOperations: '{operations} を許可します。',
     summaryNoOperations: '操作はまだ許可しません。',
     stageAgent: 'エージェントは登録済みです。',
-    stageClient: '認証用クライアントは作成済みです（{clientId}）。',
+    stageClient: '認証用クライアントは追加済みです（{clientId}）。',
     stageBound: '認証用クライアントは紐付け済みです。',
     stageRetry: '再試行すると、未完了の段階だけを続けます。作り直しはしません。',
     resultHeading: '登録しました',
@@ -75,9 +75,9 @@ export const agentCreateFlowDictionary = defineDictionary(
     summaryOperations: 'Allow {operations}.',
     summaryNoOperations: 'No operations are allowed yet.',
     stageAgent: 'The agent is registered.',
-    stageClient: 'The authentication client was created ({clientId}).',
+    stageClient: 'The authentication client was added ({clientId}).',
     stageBound: 'The authentication client is bound.',
-    stageRetry: 'Retrying continues only the unfinished steps. Nothing is created again.',
+    stageRetry: 'Retrying continues only the unfinished steps. Nothing is added again.',
     resultHeading: 'Registered',
     resultIntro:
       'Give these values to where the agent runs. Token requests can omit the scope; IdMagic decides it from the assigned operations.',

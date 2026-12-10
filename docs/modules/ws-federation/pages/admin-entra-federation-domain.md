@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | record | ready | 観測結果を記録 | 常時 | IdMagic.WsFederation.Operations.RecordEntraFederationObservation | 信頼情報の照合結果を更新する | [ドメインの詳細](admin-entra-federation-domain.md) / ready | 対象の識別子と操作の入力値 |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Entra ドメインを編集](admin-entra-federation-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Entra ドメインの編集](admin-entra-federation-edit.md) / ready | なし |
 | remove | ready | 登録解除を確認 | 解除が成功 | IdMagic.WsFederation.Operations.RemoveEntraFederationDomain | アプリの詳細へ戻る | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |
 | keys | ready | 署名鍵を管理 | 常時 | UI 内の操作 | 移動先を表示する | [XML フェデレーションの署名鍵](../../signing-keys/pages/admin-xml-federation-key.md) / ready | なし |
 | back | ready | Microsoft Entra ID のアプリへ戻る | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーション詳細](../../application/pages/admin-application-detail.md) / ready | なし |

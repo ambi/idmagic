@@ -4,7 +4,7 @@ export const agentGuardrailDictionary = defineDictionary(
   {
     title: 'ガードレール',
     edit: 'ガードレールを編集',
-    editTitle: 'ガードレールを編集',
+    editTitle: 'ガードレールの編集',
     cancel: 'キャンセル',
     loading: 'ガードレールを読み込んでいます…',
     removed: 'ガードレールを削除しました。',
@@ -34,7 +34,7 @@ export const agentGuardrailDictionary = defineDictionary(
     saved: '保存しました。',
     conflict: 'ほかの管理者が変更しました。読み直してからやり直してください。',
     invalid: '入力した値が正しくありません。',
-    failed: '操作に失敗しました。',
+    failed: '操作を完了できませんでした。',
     loadFailed: 'ガードレールを読み込めませんでした。',
   },
   {
@@ -70,6 +70,6 @@ export const agentGuardrailDictionary = defineDictionary(
     conflict: 'Another administrator changed this. Reload and try again.',
     invalid: 'The values are invalid.',
     failed: 'The operation failed.',
-    loadFailed: 'Could not load guardrails.',
+    loadFailed: "Couldn't load guardrails.",
   },
 )

@@ -6,7 +6,7 @@ export const accountHomeDictionary = defineDictionary(
     description: 'サインイン状態とセキュリティ状態を確認できます。',
     requiredActions: '対応が必要な項目があります',
     accountStatus: 'アカウント状態',
-    mfa: '二要素認証 (MFA)',
+    mfa: '二要素認証（MFA）',
     enrolled: '登録済み',
     notEnrolled: '未登録',
     emailAddress: 'メールアドレス',

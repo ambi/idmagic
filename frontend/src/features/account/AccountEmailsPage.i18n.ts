@@ -18,7 +18,7 @@ export const accountEmailsDictionary = defineDictionary(
     cancel: 'キャンセル',
   },
   {
-    requestFailed: 'Could not request an email address change.',
+    requestFailed: "Couldn't request an email address change.",
     title: 'Email addresses',
     description: 'Review the email address used for sign-in and notifications.',
     current: 'Current email address',

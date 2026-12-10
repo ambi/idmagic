@@ -15,14 +15,14 @@ model CrossAppAccessPages {
     @transition(#{event: "発行規則を追加"}, CrossAppAccessPages.issue) issue: unknown;
     @transition(#{event: "受け入れ規則を追加"}, CrossAppAccessPages.redeem) redeem: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-issue", name: "アプリ間の発行規則を追加", entry: "アプリ間アクセスの一覧", purpose: "対象アプリと発行できる範囲を登録する", content: #["要求元、対象と発行の条件", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-cross-app-access-new-issue", name: "アプリ間の発行規則の追加", entry: "アプリ間アクセスの一覧", purpose: "対象アプリと発行できる範囲を登録する", content: #["要求元、対象と発行の条件", "作成とキャンセル"]}) @category(Category.authorization)
   issue: PageData<{
-    @transition(#{event: "作成", condition: "登録が成功", result: "規則の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy) save: unknown;
+    @transition(#{event: "追加", condition: "登録が成功", result: "規則の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-redeem", name: "アプリ間の受け入れ規則を追加", entry: "アプリ間アクセスの一覧", purpose: "受け入れる発行者と利用範囲を登録する", content: #["発行者、対象と権限の制約", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-cross-app-access-new-redeem", name: "アプリ間の受け入れ規則の追加", entry: "アプリ間アクセスの一覧", purpose: "受け入れる発行者と利用範囲を登録する", content: #["発行者、対象と権限の制約", "作成とキャンセル"]}) @category(Category.authorization)
   redeem: PageData<{
-    @transition(#{event: "作成", condition: "登録が成功", result: "規則の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy) save: unknown;
+    @transition(#{event: "追加", condition: "登録が成功", result: "規則の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
   }>;
 }
@@ -31,17 +31,17 @@ model McpResourceServerPages {
   @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP リソースサーバー", entry: "管理メニュー", purpose: "MCP の接続先、認証とアクセス規則を管理する", content: #["接続先と有効状態", "選択した対象の詳細、編集と削除確認", "マネージド型の接続 URL、対応条件と準備手順", "Agent、利用者、Group の利用割当の概要"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "対象サーバーの一覧を更新する"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpResourceServers, IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer) refresh: unknown;
-    @transition(#{event: "作成"}, McpResourceServerPages.create) create: unknown;
+    @transition(#{event: "登録"}, McpResourceServerPages.create) create: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "利用割当"}, McpResourceServerPages.access) access: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーを登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "ツールとアクセスの規則", "スコープとツールの変更度、個人データの扱いと申告の説明", "登録結果と初期資格情報の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "ツールとアクセスの規則", "スコープとツールの変更度、個人データの扱いと申告の説明", "登録結果と初期資格情報の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{...update, event: "登録", result: "必要なアプリケーションと接続先を登録し結果を表示する", toState: "success"}, McpResourceServerPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "ツールを設定", from: "success"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "キャンセルまたは一覧へ"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーを編集", entry: "リソースサーバー一覧", purpose: "接続先とツール・アクセス規則を更新する", content: #["現在の接続設定と規則", "ツールの取得とカタログ", "スコープとツールの変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先とツール・アクセス規則を更新する", content: #["現在の接続設定と規則", "ツールの取得とカタログ", "スコープとツールの変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
   edit: PageData<{
     @transition(#{...update, event: "ツールを取得", result: "発見したツールを編集候補として表示する"}, McpResourceServerPages.edit) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools) discover: unknown;
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
@@ -59,17 +59,17 @@ model McpResourceServerPages {
 model AuthorizationDetailTypePages {
   @page(#{...adminContext, id: "admin-authz-detail-types", name: "認可詳細の型", entry: "管理メニュー", purpose: "認可詳細のスキーマと利用するアプリを管理する", content: #["型、説明とスキーマ", "再取得、編集と削除確認", "アプリケーション管理への案内"]}) @category(Category.authorization)
   list: PageData<{
-    @transition(#{event: "作成"}, AuthorizationDetailTypePages.create) create: unknown;
+    @transition(#{event: "追加"}, AuthorizationDetailTypePages.create) create: unknown;
     @transition(#{event: "編集"}, AuthorizationDetailTypePages.edit) edit: unknown;
     @transition(#{...update, event: "再取得または削除を確認", result: "型の一覧を更新する"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.ListAuthorizationDetailTypes, IdMagic.OAuth2.Operations.DeleteAuthorizationDetailType) refresh: unknown;
     @transition(#{event: "アプリケーションへ"}, AdminApplicationPages.list) applications: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-authz-detail-type-create", name: "認可詳細の型を作成", entry: "認可詳細の型一覧", purpose: "型の識別子と JSON Schema を登録する", content: #["型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-authz-detail-type-create", name: "認可詳細の型の追加", entry: "認可詳細の型一覧", purpose: "型の識別子と JSON Schema を登録する", content: #["型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "作成とキャンセル"]}) @category(Category.authorization)
   create: PageData<{
-    @transition(#{event: "作成", condition: "登録が成功", result: "型の一覧へ戻る"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.CreateAuthorizationDetailType) save: unknown;
+    @transition(#{event: "追加", condition: "登録が成功", result: "型の一覧へ戻る"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.CreateAuthorizationDetailType) save: unknown;
     @transition(#{event: "キャンセル"}, AuthorizationDetailTypePages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-authz-detail-type-edit", name: "認可詳細の型を編集", entry: "認可詳細の型一覧", purpose: "既存の型の説明とスキーマを変更する", content: #["現在の型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-authz-detail-type-edit", name: "認可詳細の型の編集", entry: "認可詳細の型一覧", purpose: "既存の型の説明とスキーマを変更する", content: #["現在の型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.authorization)
   edit: PageData<{
     @transition(#{event: "保存", condition: "更新が成功", result: "型の一覧へ戻る"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.UpdateAuthorizationDetailType) save: unknown;
     @transition(#{event: "キャンセル"}, AuthorizationDetailTypePages.list) cancel: unknown;

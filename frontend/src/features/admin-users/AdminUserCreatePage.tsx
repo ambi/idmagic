@@ -96,7 +96,7 @@ export function AdminUserCreatePage({
     <AdminShell
       active="users"
       actorUsername={actorUsername}
-      title={t.addUser}
+      title={t.addUserTitle}
       description={t.createUserDescription}
     >
       <div className="flex items-center gap-3">

@@ -7,12 +7,12 @@ export const accountDataDictionary = defineDictionary(
     description: 'アカウントに保存されている個人データをダウンロードできます。',
     exportTitle: '個人データのエクスポート',
     exportDescription:
-      'プロフィール (表示名・属性・メール・ライフサイクル) と、アクセスを許可したアプリ (接続済みアプリ) を JSON ファイルとしてダウンロードします。サインイン履歴やセッションの同梱は今後対応します。',
+      'プロフィール（表示名・属性・メール・ライフサイクル）と、アクセスを許可したアプリ（接続済みアプリ）を JSON ファイルとしてダウンロードします。サインイン履歴やセッションの同梱は今後対応します。',
     creating: '生成中…',
-    download: 'データをダウンロード (JSON)',
+    download: 'データをダウンロード（JSON）',
   },
   {
-    exportFailed: 'Could not export your data.',
+    exportFailed: "Couldn't export your data.",
     title: 'Data and privacy',
     description: 'Download the personal data stored in your account.',
     exportTitle: 'Export personal data',

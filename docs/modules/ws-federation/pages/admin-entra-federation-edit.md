@@ -1,10 +1,10 @@
-# Entra ドメインを編集
+# Entra ドメインの編集
 
-この文書は、Entra ドメインを編集の操作と状態を示す。
+この文書は、Entra ドメインの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WsFederation](../README.md) / [ページ一覧](README.md) / Entra ドメインを編集
+[WsFederation](../README.md) / [ページ一覧](README.md) / Entra ドメインの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
 

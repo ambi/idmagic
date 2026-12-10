@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースを編集](admin-agent-resources-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースの編集](admin-agent-resources-edit.md) / ready | なし |
 | access | ready | アクセス管理 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス割り当て](../../authorization/pages/admin-agent-access.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | resourceServers | ready | リソースサーバー | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |

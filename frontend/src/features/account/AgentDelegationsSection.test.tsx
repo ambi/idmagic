@@ -5,6 +5,7 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import type { AccountAgentDelegation } from '../../types'
 import { AgentDelegationsSection } from './AgentDelegationsSection'
+import { agentDelegationsDictionary } from './AgentDelegationsSection.i18n'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
@@ -51,7 +52,8 @@ describe('AgentDelegationsSection', () => {
       <AgentDelegationsSection csrfToken="csrf" delegations={[delegation]} delegableAgents={[]} />,
     )
     expect(screen.getByText('Order bot')).toBeInTheDocument()
-    expect(screen.getByText(/所有者: owner/)).toBeInTheDocument()
+    const ownerLabel = agentDelegationsDictionary.ja.owner.replace('{name}', 'owner')
+    expect(screen.getByText((text) => text.includes(ownerLabel))).toBeInTheDocument()
     expect(screen.getByText(/未使用/)).toBeInTheDocument()
     expect(screen.getByText('read')).toBeInTheDocument()
   })

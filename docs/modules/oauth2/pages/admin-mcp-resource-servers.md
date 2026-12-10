@@ -29,8 +29,8 @@ MCP の接続先、認証とアクセス規則を管理する
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpResourceServers、IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer | 対象サーバーの一覧を更新する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 作成 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーを登録](admin-mcp-resource-server-create.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーを編集](admin-mcp-resource-server-edit.md) / ready | なし |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの登録](admin-mcp-resource-server-create.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
 | access | ready | 利用割当 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | なし |
 
 ## 表示状態

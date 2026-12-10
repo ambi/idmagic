@@ -2,7 +2,7 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const emailVerifyPageDictionary = defineDictionary(
   {
-    confirmationFailed: '確認に失敗しました。',
+    confirmationFailed: '確認できませんでした。',
     title: 'メールアドレスの確認',
     description: 'このアドレスをアカウントのメールアドレスとして確定します。',
     confirmed: 'メールアドレスを確認しました。',
@@ -12,7 +12,7 @@ export const emailVerifyPageDictionary = defineDictionary(
     confirmEmail: 'メールアドレスを確認する',
   },
   {
-    confirmationFailed: 'Could not confirm the email address.',
+    confirmationFailed: "Couldn't confirm the email address.",
     title: 'Confirm your email address',
     description: 'Confirm this address as the email address for your account.',
     confirmed: 'Your email address has been confirmed.',

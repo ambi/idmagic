@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   clickSelector,
   navigateAndLogin,
@@ -56,7 +57,7 @@ test('administrator approves automatic business roles', async () => {
     await setSelectValue(view, '#group-membership-type', 'dynamic')
     await setInputValue(view, '#group-dynamic-rule', 'user.email_verified == true')
     await chooseGroupRole(view, role)
-    await clickButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
     await waitForPage(view, 'admin-group-detail')
     const detailURL = String(await view.evaluate('window.location.pathname'))
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
@@ -109,7 +110,7 @@ test('group members have a single focus outline and inherited roles', async () =
     await defineRole(view, role)
     await setInputValue(view, '#group-name', groupName)
     await chooseGroupRole(view, role)
-    await clickButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
     await waitForPage(view, 'admin-group-detail')
     const groupPath = String(await view.evaluate('window.location.pathname'))
     const groupID = groupPath.split('/').at(-1)

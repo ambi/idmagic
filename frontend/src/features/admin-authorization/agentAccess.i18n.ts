@@ -4,6 +4,7 @@ export const agentAccessDictionary = defineDictionary(
   {
     title: 'エージェントのアクセス権',
     add: 'アクセス権を追加',
+    addTitle: 'アクセス権の追加',
     description: '対象とエージェントを選んで、直接付与するアクセス権を管理します。',
     connection: 'MCP リソースサーバー',
     permission: '権限',
@@ -33,7 +34,7 @@ export const agentAccessDictionary = defineDictionary(
       '選択した直接の付与だけを削除します。同じ内容を追加し直すこともできます。別の関係から得られる権限は残る場合があります。',
     granted: 'アクセス権を追加しました。',
     revoked: '直接の付与を取り消しました。',
-    error: '操作に失敗しました。入力を確認して再試行してください。',
+    error: '操作を完了できませんでした。入力を確認して再試行してください。',
     filter: '対象またはエージェントで検索',
     results: '直接の付与の一覧',
     truncated:
@@ -48,6 +49,7 @@ export const agentAccessDictionary = defineDictionary(
   {
     title: 'Agent access',
     add: 'Add access',
+    addTitle: 'Add access',
     description: 'Choose a resource and an agent to manage direct access assignments.',
     connection: 'MCP resource server',
     permission: 'Permission',
@@ -75,8 +77,8 @@ export const agentAccessDictionary = defineDictionary(
     revokeTitle: 'Revoke access',
     revokeResult:
       'Only the selected direct assignment will be deleted. You can add the same assignment again. Access derived from other relations may remain.',
-    granted: 'Access assignment added.',
-    revoked: 'Direct assignment revoked.',
+    granted: 'The access assignment has been added.',
+    revoked: 'The direct assignment has been revoked.',
     error: 'The operation failed. Check the input and try again.',
     filter: 'Search by resource or agent',
     results: 'Direct assignments',

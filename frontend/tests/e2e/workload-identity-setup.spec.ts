@@ -31,7 +31,7 @@ test('workload identity setup previews and edits bindings', async () => {
     await clickButtonByText(view, 'Fetch issuer metadata')
     await waitForText(
       view,
-      'Could not fetch issuer metadata. Check the URL or enter the settings manually.',
+      "Couldn't fetch issuer metadata. Check the URL or enter the settings manually.",
     )
     await setInputValue(view, '#issuer', `https://issuer-${suffix}.example`)
     await setInputValue(view, '#trust_domain', 'example.org')
@@ -50,7 +50,7 @@ test('workload identity setup previews and edits bindings', async () => {
     await waitForText(view, 'This agent has no OAuth2Client binding and cannot exchange tokens.')
     await setInputValue(view, '#subject_pattern', `ns/${suffix}/*`)
     await clickButtonByText(view, 'Add binding')
-    await waitForText(view, 'The binding has been created.')
+    await waitForText(view, 'The binding has been added.')
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
     await clickButtonByText(view, 'Try pattern')
     await waitForText(view, 'One binding matches.')
@@ -62,7 +62,7 @@ test('workload identity setup previews and edits bindings', async () => {
     )
     await setInputValue(view, '#subject_pattern', `updated/${suffix}/*`)
     await clickButtonByText(view, 'Update')
-    await waitForText(view, 'Binding updated.')
+    await waitForText(view, 'The binding has been updated.')
     await waitForText(view, `updated/${suffix}/*`)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
     await clickButtonByText(view, 'Try pattern')
@@ -126,7 +126,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
       view,
       `Trust domain "${trustDomain}" is verified by workload identity provider "SPIRE ${suffix}".`,
     )
-    await clickButtonByText(view, 'Create and bind')
+    await clickButtonByText(view, 'Add and bind')
     await waitForText(view, 'The agent can now authenticate with a SPIFFE ID.')
     await waitForText(view, `spiffe://${trustDomain}/agent`)
   } finally {

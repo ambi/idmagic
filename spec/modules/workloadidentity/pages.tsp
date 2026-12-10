@@ -7,7 +7,7 @@ model WorkloadIdentityPages {
     @transition(#{event: "登録"}, WorkloadIdentityPages.create) create: unknown;
     @transition(#{event: "詳細"}, WorkloadIdentityPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-workload-trust-bundle-create", name: "連携先を登録", entry: "連携先の一覧", purpose: "外部発行者と検証に使う信頼情報を登録する", content: #["OIDC と SPIFFE の方式", "OIDC の発行者、SPIFFE のトラストドメイン", "署名の検証に使う鍵の、URL からの取得か貼り付けかの選択と、選んだ方の入力", "SPIFFE の発行者と最大有効期間の詳細設定", "発行者メタデータの取得候補"]}) @category(Category.workload)
+  @page(#{...adminContext, id: "admin-workload-trust-bundle-create", name: "連携先の登録", entry: "連携先の一覧", purpose: "外部発行者と検証に使う信頼情報を登録する", content: #["OIDC と SPIFFE の方式", "OIDC の発行者、SPIFFE のトラストドメイン", "署名の検証に使う鍵の、URL からの取得か貼り付けかの選択と、選んだ方の入力", "SPIFFE の発行者と最大有効期間の詳細設定", "発行者メタデータの取得候補"]}) @category(Category.workload)
   create: PageData<{
     @transition(#{...update, event: "メタデータを取得", result: "発行者の設定候補を表示する"}, WorkloadIdentityPages.create) @uses(IdMagic.WorkloadIdentity.Operations.DiscoverWorkloadIssuerMetadata) discover: unknown;
     @transition(#{event: "登録", condition: "作成が成功", result: "一覧へ戻る"}, WorkloadIdentityPages.list) @uses(IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle) save: unknown;
@@ -22,7 +22,7 @@ model WorkloadIdentityPages {
     @transition(#{event: "Agent の資格情報を開く"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "戻る"}, WorkloadIdentityPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-workload-trust-bundle-edit", name: "連携先を編集", entry: "連携先の詳細", purpose: "発行者の信頼情報を更新する", content: #["現在の発行者と検証設定", "鍵の取得元の切り替えと、保存済みの貼り付けた鍵を空欄で保つこと", "保存とキャンセル"]}) @category(Category.workload)
+  @page(#{...adminContext, id: "admin-workload-trust-bundle-edit", name: "連携先の編集", entry: "連携先の詳細", purpose: "発行者の信頼情報を更新する", content: #["現在の発行者と検証設定", "鍵の取得元の切り替えと、保存済みの貼り付けた鍵を空欄で保つこと", "保存とキャンセル"]}) @category(Category.workload)
   edit: PageData<{
     @transition(#{event: "保存", condition: "更新が成功", result: "詳細へ戻る"}, WorkloadIdentityPages.detail) @uses(IdMagic.WorkloadIdentity.Operations.UpdateWorkloadTrustBundle) save: unknown;
     @transition(#{event: "キャンセル"}, WorkloadIdentityPages.detail) cancel: unknown;

@@ -23,24 +23,24 @@ export const adminConsentsDictionary = defineDictionary(
     tableHeaderStatus: '状態',
     tableHeaderGranted: '付与',
     stateGranted: '付与済み',
-    stateRevoked: '取消済み',
+    stateRevoked: '取り消し済み',
     stateExpired: '期限切れ',
     noMatchingConsentsNotice: '一致する同意レコードはありません。',
-    revoke: '取消',
+    revoke: '取り消す',
     detailsHeading: '詳細',
     scopesLabel: 'スコープ',
     noneLabel: 'なし',
     expiresLabel: '期限',
-    revokedLabel: '取消',
+    revokedLabel: '取り消し日時',
     selectConsentPrompt: '同意レコードを選択してください。',
     revokeConsentTitle: '同意を取り消す',
     revokeConsentMessage:
       '{user} の {client} への同意を取り消します。再認可するまでアクセストークンは発行されません。',
-    confirmRevoke: '取り消す',
+    confirmRevoke: '同意を取り消す',
     cancel: 'キャンセル',
   },
   {
-    genericActionError: 'Could not complete the consent action.',
+    genericActionError: "Couldn't complete the consent action.",
     revokedNotice: 'The consent has been revoked.',
     pageTitle: 'Consents',
     pageDescription:
@@ -74,7 +74,7 @@ export const adminConsentsDictionary = defineDictionary(
     revokeConsentTitle: 'Revoke consent',
     revokeConsentMessage:
       "This revokes {user}'s consent to {client}. No access tokens will be issued until re-authorized.",
-    confirmRevoke: 'Revoke',
+    confirmRevoke: 'Revoke consent',
     cancel: 'Cancel',
   },
 )

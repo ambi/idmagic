@@ -28,7 +28,7 @@ Agent の責任者、状態と利用を管理する
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent を編集](admin-agent-edit.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の編集](admin-agent-edit.md) / ready | なし |
 | status | ready | 有効化または無効化・緊急停止を確認 | 常時 | IdMagic.IdManagement.Operations.EnableAgent、IdMagic.IdManagement.Operations.DisableAgent、IdMagic.IdManagement.Operations.KillAgent | 状態を変更して詳細を再取得する | [Agent 詳細](admin-agent-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.IdManagement.Operations.DeleteAgent | 一覧へ戻る | [Agent 一覧](admin-agents.md) / ready | なし |
 | access | ready | アクセス概要 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス概要](admin-agent-access-summary.md) / ready | なし |

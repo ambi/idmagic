@@ -84,7 +84,7 @@ export function SystemTenantQuotaPage({
     <SystemShell
       active="tenants"
       actorUsername={actorUsername}
-      title={t.editQuota}
+      title={t.editQuotaTitle}
       description={tenant.realm}
     >
       <Card className="max-w-3xl p-6">

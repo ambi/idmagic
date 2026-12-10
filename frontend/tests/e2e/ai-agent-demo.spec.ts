@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'bun'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   clickElementByAriaLabel,
   clickEnabledButtonByText,
@@ -94,7 +95,7 @@ test('administrator governs a real agent from the console', async () => {
     await view.evaluate(
       `[...document.querySelectorAll('button')].find((node) => node.textContent?.includes('Service (M2M)'))?.click()`,
     )
-    await clickButtonByText(view, 'Create')
+    await clickButtonByExactText(view, 'Add')
     await waitForText(view, 'Client secret')
     const gatewayClientID = await fieldValue(view, 'Client ID')
     const gatewaySecret = await fieldValue(view, 'Client secret')
@@ -145,7 +146,7 @@ test('administrator governs a real agent from the console', async () => {
     // 手順 5：PEM の公開鍵を貼り、登録済みの認証上限を使ってクレデンシャルを作る。
     await view.navigate(`${detailURL}/credentials`)
     await setInputValue(view, '#agent-public-key', state.public_key)
-    await clickEnabledButtonByText(view, 'Create and bind')
+    await clickEnabledButtonByText(view, 'Add and bind')
     await waitForText(view, 'The credential has been added.')
     const agentClientID = String(
       await view.evaluate(`document.querySelector('li code')?.textContent ?? ''`),
@@ -167,7 +168,7 @@ test('administrator governs a real agent from the console', async () => {
     expect(await selectedOptionLabel(view, '#access-agent')).toBe(name)
     await clickEnabledButtonByText(view, 'Grant access')
     await waitForPage(view, 'admin-agent-access')
-    await waitForText(view, 'Access assignment added.')
+    await waitForText(view, 'The access assignment has been added.')
     await waitForText(view, state.public_document)
 
     // 従来の文書別の経路で接続する。デモの画面は通常の管理の流れだけを案内するので、接続は API で行う。
@@ -215,7 +216,7 @@ test('administrator governs a real agent from the console', async () => {
     })()`)
     await waitForText(view, 'Revoke access')
     await view.evaluate(`document.querySelector('[role="dialog"] button:last-child').click()`)
-    await waitForText(view, 'Direct assignment revoked.')
+    await waitForText(view, 'The direct assignment has been revoked.')
     expect((await run('read-secret')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
     expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
 

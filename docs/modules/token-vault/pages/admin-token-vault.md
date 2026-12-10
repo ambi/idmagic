@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの接続定義を登録](admin-token-vault-create.md) / ready | なし |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの接続定義の登録](admin-token-vault-create.md) / ready | なし |
 | refresh | ready | 再取得 | 常時 | IdMagic.TokenVault.Operations.ListTokenVaultConnectors | 接続定義を更新する | [外部サービスの接続定義](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
 | status | ready | 有効化または停止・削除を確認 | 常時 | IdMagic.TokenVault.Operations.UpdateTokenVaultConnector、IdMagic.TokenVault.Operations.DeleteTokenVaultConnector | 定義の状態と一覧を更新する | [外部サービスの接続定義](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
 

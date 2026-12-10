@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  clickButtonByExactText,
   clickButtonByText,
   clickEnabledButtonByText,
   clickLinkByText,
@@ -88,7 +89,7 @@ test('connector creation uses a dedicated route', async () => {
   try {
     await navigateAndLogin(view, '/admin/token-vault', 'admin-token-vault')
     expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
-    await clickLinkByText(view, 'Add destination')
+    await clickLinkByText(view, 'Register destination')
     await waitForPage(view, 'admin-token-vault-create')
     expect(
       await view.evaluate(
@@ -126,7 +127,7 @@ test('connector creation uses a dedicated route', async () => {
     )
     await setInputValue(view, '#service-connection-client_secret', 'example-machine-secret')
     await setInputValue(view, '#service-connection-allowed_scopes', 'read')
-    await clickButtonByText(view, 'Add destination')
+    await clickButtonByExactText(view, 'Register')
     await waitForPage(view, 'admin-token-vault')
 
     await waitForText(view, name)
@@ -176,7 +177,7 @@ test('personal token issuance and revocation work from the account portal', asyn
   try {
     await navigateAndLogin(view, '/account/api-tokens', 'account-api-tokens')
     await waitForText(view, 'Connection info')
-    await clickLinkByText(view, 'Issue my token')
+    await clickLinkByText(view, 'Issue API access token')
     await waitForPage(view, 'account-api-token-create')
     const description = `Personal ${Date.now()}`
     await setInputValue(view, '#token-desc', description)
@@ -185,7 +186,7 @@ test('personal token issuance and revocation work from the account portal', asyn
       await view.evaluate(`document.querySelector('input[value="users:write"]') === null`),
     ).toBe(true)
     await view.click('input[value="account:read"]')
-    await clickButtonByText(view, 'Issue my token')
+    await clickButtonByText(view, 'Issue API access token')
     await waitForText(view, 'Back to token list')
     await clickLinkByText(view, 'Back to token list')
     await waitForPage(view, 'account-api-tokens')

@@ -15,7 +15,7 @@ export const adminDashboardDictionary = defineDictionary(
     summarySectionLabel: 'サマリー',
     totalUsersLabel: '総ユーザー',
     activeRateLabel: '有効率 {rate}%',
-    disabledLabel: '無効: {count}',
+    disabledLabel: '無効：{count}',
     registeredApplicationsLabel: '登録アプリケーション',
     connectedClientsLabel: '連携クライアント',
     unitCount: '{count} 個',
@@ -28,7 +28,7 @@ export const adminDashboardDictionary = defineDictionary(
       'IdMagic が推奨する初期セキュリティ構成タスクです。テナントを保護するために実施してください。',
     mfaTaskTitle: 'MFA（二要素認証）の強制化',
     mfaTaskDescription:
-      '不正アクセス防止のため、サインインポリシーでMFA認証を「必須」に設定することを強く推奨します。',
+      '不正アクセス防止のため、サインインポリシーで MFA 認証を「必須」に設定することを強く推奨します。',
     setPolicyAction: 'ポリシーを設定',
   },
   {

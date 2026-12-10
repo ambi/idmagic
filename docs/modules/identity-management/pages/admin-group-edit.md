@@ -1,10 +1,10 @@
-# グループを編集
+# グループの編集
 
-この文書は、グループを編集の操作と状態を示す。
+この文書は、グループの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / グループを編集
+[IdManagement](../README.md) / [ページ一覧](README.md) / グループの編集
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [グループ管理](../../../design/application/pages/admin/groups/README.md)
 
@@ -29,9 +29,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 保存 | 変更があり保存が成功 | IdMagic.IdManagement.Operations.UpdateGroup | 詳細へ戻る | [グループ詳細](admin-group-detail.md) / ready | なし |
-| rule | ready | ルールを保存・試行・有効化または無効化 | 常時 | IdMagic.IdManagement.Operations.UpdateDynamicGroupRule、IdMagic.IdManagement.Operations.PreviewDynamicGroupRule、IdMagic.IdManagement.Operations.EnableDynamicGroupRule、IdMagic.IdManagement.Operations.DisableDynamicGroupRule | ルールまたは試行結果を表示する | [グループを編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
-| delegation | ready | 委任を申請または取消 | 常時 | IdMagic.IdManagement.Operations.SetGroupRoleDelegation | 委任の状態を更新する | [グループを編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
-| members | ready | メンバーを追加または除外 | 常時 | IdMagic.IdManagement.Operations.AddGroupMember、IdMagic.IdManagement.Operations.RemoveGroupMember | メンバーを再取得する | [グループを編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
+| rule | ready | ルールを保存・試行・有効化または無効化 | 常時 | IdMagic.IdManagement.Operations.UpdateDynamicGroupRule、IdMagic.IdManagement.Operations.PreviewDynamicGroupRule、IdMagic.IdManagement.Operations.EnableDynamicGroupRule、IdMagic.IdManagement.Operations.DisableDynamicGroupRule | ルールまたは試行結果を表示する | [グループの編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
+| delegation | ready | 委任を申請または取消 | 常時 | IdMagic.IdManagement.Operations.SetGroupRoleDelegation | 委任の状態を更新する | [グループの編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
+| members | ready | メンバーを追加または除外 | 常時 | IdMagic.IdManagement.Operations.AddGroupMember、IdMagic.IdManagement.Operations.RemoveGroupMember | メンバーを再取得する | [グループの編集](admin-group-edit.md) / ready | 対象の識別子と操作の入力値 |
 | importMembers | ready | メンバーを取り込む | 静的なメンバーで外部の管理元がない | UI 内の操作 | 移動先を表示する | [グループメンバーの CSV インポート](admin-group-member-import.md) / ready | なし |
 | exportMembers | ready | メンバーを出力する | 常時 | UI 内の操作 | 移動先を表示する | [グループメンバーの CSV エクスポート](admin-group-members-export.md) / ready | なし |
 | member | ready | メンバーのユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー一覧](admin-users.md) / ready | ユーザー名 |

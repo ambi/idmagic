@@ -1,10 +1,10 @@
-# 外部サービスの接続定義を登録
+# 外部サービスの接続定義の登録
 
-この文書は、外部サービスの接続定義を登録の操作と状態を示す。
+この文書は、外部サービスの接続定義の登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの接続定義を登録
+[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの接続定義の登録
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [外部サービス接続](../../../design/application/pages/admin/connections/README.md)
 

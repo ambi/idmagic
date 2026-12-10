@@ -44,7 +44,7 @@ export function AdminDirectoryConnectorCreatePage({
     <AdminShell
       active="directory-connectors"
       actorUsername={actorUsername}
-      title={t.createConnector}
+      title={t.createConnectorTitle}
       description={t.pageDescription}
       actions={
         <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>

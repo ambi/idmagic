@@ -7,19 +7,19 @@ export const mfaEnrollmentPageDictionary = defineDictionary(
     alreadyEnrolled:
       '認証アプリは既に登録されています。この画面での操作は不要です。ログインをやり直してください。',
     eyebrow: 'MFA 登録が必要です',
-    title: '認証アプリを登録',
+    title: '認証アプリの登録',
     description:
       '管理者が承認した登録手続きです。完了するまでアプリやマイページにはアクセスできません。',
     setupInstruction: '認証アプリに次のキーを登録してください。',
-    account: 'アカウント: {account}',
+    account: 'アカウント：{account}',
     verificationCode: '確認コード',
     enrolling: '登録中…',
     submit: '登録してログインを続行',
     securityNote: 'この登録は一度だけ利用できる管理者承認に基づいています。',
   },
   {
-    startFailed: 'Could not start enrollment.',
-    completeFailed: 'Could not complete enrollment.',
+    startFailed: "Couldn't start enrollment.",
+    completeFailed: "Couldn't complete enrollment.",
     alreadyEnrolled:
       'An authenticator app is already enrolled. There is nothing to do here — sign in again.',
     eyebrow: 'MFA enrollment required',

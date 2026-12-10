@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | assign | ready | 利用者か Group の割当を追加 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | 操作の割当と対象の範囲を書いて一覧を更新する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | 対象の識別子と操作の入力値 |
 | revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | その主体の操作の割当と対象の範囲を削除して一覧を更新する | [MCP サーバーの利用割当](admin-mcp-agent-access.md) / ready | 対象の識別子と操作の入力値 |
-| edit | ready | Agent のアクセスを編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースを編集](../../identity-management/pages/admin-agent-resources-edit.md) / ready | Agent ID と対象サーバー |
+| edit | ready | Agent のアクセスを編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースの編集](../../identity-management/pages/admin-agent-resources-edit.md) / ready | Agent ID と対象サーバー |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態

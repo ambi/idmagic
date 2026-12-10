@@ -11,10 +11,10 @@ export const totpPageDictionary = defineDictionary(
     methodWebauthn: 'パスキー',
     methodRecoveryCode: 'リカバリコード',
     codeLabel: '確認コード',
-    verifying: '確認しています…',
+    verifying: '確認中…',
     verifyCode: 'コードを確認',
-    webauthnDescription: '登録済みのパスキー (指紋・顔認証・セキュリティキー) で本人確認します。',
-    authenticating: '認証しています…',
+    webauthnDescription: '登録済みのパスキー（指紋・顔認証・セキュリティキー）で本人確認します。',
+    authenticating: '認証中…',
     authenticateWithPasskey: 'パスキーで認証',
     recoveryLabel: 'リカバリコード',
     recoveryHint:
@@ -22,7 +22,7 @@ export const totpPageDictionary = defineDictionary(
     verifyRecoveryCode: 'リカバリコードを確認',
     passkeyFooterNote: 'パスキーは端末に紐づき、フィッシングに強い認証方法です。',
     passkeyCancelled: 'パスキー認証がキャンセルされました。',
-    passkeyFailed: 'パスキー認証に失敗しました。',
+    passkeyFailed: 'パスキーで認証できませんでした。',
     rememberDevice: 'このデバイスを記憶する',
     rememberDeviceHint:
       '次回以降、このブラウザーからのサインインでは二段階目の確認を省略します。共有の端末では使わないでください。パスワードや認証要素を変更すると記憶は取り消されます。',

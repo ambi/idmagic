@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 編集して保存 | 常時 | IdMagic.Application.Operations.UpdateTenantDefaultSignInPolicy | デフォルトのサインイン規則を更新し閲覧へ戻す | [サインインポリシー](admin-sign-in-policy.md) / ready | 対象の識別子と操作の入力値 |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 編集を破棄して現在の規則を表示する | [サインインポリシー](admin-sign-in-policy.md) / ready | 対象の識別子と操作の入力値 |
-| application | ready | アプリの規則を編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションを編集](admin-application-edit.md) / ready | アプリケーション ID |
+| application | ready | アプリの規則を編集 | 常時 | UI 内の操作 | 移動先を表示する | [アプリケーションの編集](admin-application-edit.md) / ready | アプリケーション ID |
 
 ## 表示状態
 

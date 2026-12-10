@@ -183,7 +183,7 @@ export function AdminAgentAccessPage({
     <AdminShell
       active="authorization"
       actorUsername={actorUsername}
-      title={mode === 'create' ? t.add : t.title}
+      title={mode === 'create' ? t.addTitle : t.title}
       description={t.description}
       actions={
         <Button
