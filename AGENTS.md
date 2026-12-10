@@ -80,3 +80,19 @@ DB を起動できなければ、DB を使うテストはデフォルトで失�
 ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-grep のパターンの解析](docs/development/agent-guidance.md#ast-grep-のパターンの解析)を読む。
 表のツールが失敗したら、エラーと引数の解析を確かめて同じツールで直し、原因を確かめないまま表の「使用しないもの」や編集ツールへ切り替えない。
 必要な CLI がなければ `mise install` を実行する。
+
+## 開発プロセスの設定
+
+GitHub の issue で起票した作業だけに適用する試行の設定である（作業項目の作業は従来どおり）。
+ここにない差し込み点はデフォルトを使う。
+
+| 差し込み点 | 値 |
+| --- | --- |
+| 局所検査 | `mise` の節のタスク（`test-go-package`、`test-go-one`、`test-ui-unit`、`lint-go` など）と、上の参照先の表が示す検査 |
+| 集約検査 | `mise run verify`。影響範囲が分かっていれば `mise run verify-changed` |
+| 仕様の置き場所 | モジュールの機能仕様と標準仕様（`docs/modules/`）、全体の要件（`docs/requirements/`）。形式は[要件と例の形式](docs/formats/specification-format.md#要件と例) |
+| 規範 ID | `REQ-<MODULE>-NNN` など。テストからの引用は[規範 ID の参照](docs/development/specification-first-workflow.md#規範-id-をテストから参照する) |
+| インターフェース定義 | TypeSpec（`spec/`）。検査は `mise run check-spec`、派生物の再生成は `mise run generate-contract` |
+| 設計文書 | `docs/design/` とモジュールの文書（`docs/modules/`）。割り当ては[一次情報源の割り当て](docs/formats/documentation-guide.md#一次情報源の割り当て) |
+| 判断記録 | 複数のアーキテクチャ文書に作用する判断は `docs/design/architecture/decisions.md`、一つのモジュールに閉じる判断はそのモジュールの `decisions.md` |
+| 公開状態 | `spec/release-state.json` の `phase` |
