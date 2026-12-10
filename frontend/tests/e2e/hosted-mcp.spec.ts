@@ -1,3 +1,4 @@
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   navigateAndLogin,
@@ -34,7 +35,7 @@ test('administrator registers a hosted MCP connection', async () => {
     await setInputValue(view, '#name', `Managed-${suffix}`)
     await setInputValue(view, '#upstream-url', upstream)
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, 'No gateway startup is needed.')
+    await waitForText(view, adminMcpResourceServersDictionary.en.managedResultIntro)
     const resource = String(
       await view.evaluate(`document.querySelector('#result-public-url')?.textContent`),
     )
@@ -48,15 +49,15 @@ test('administrator registers a hosted MCP connection', async () => {
         await view.evaluate(`document.querySelector('#result-gateway-public-key')?.textContent`),
       ),
     ).toContain('"kty": "RSA"')
-    await waitForText(view, 'thumbprint (JKT)')
-    await waitForText(view, 'MCP 2026-07-28 stateless HTTP')
-    await waitForText(view, 'Do not distribute the evaluator client credentials')
+    await waitForText(view, adminMcpResourceServersDictionary.en.exchangeBypassHelp)
+    await waitForText(view, adminMcpResourceServersDictionary.en.connectionProtocol)
+    await waitForText(view, adminMcpResourceServersDictionary.en.connectionCredentials)
     await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers`)
     await waitForPage(view, 'admin-mcp-resource-servers')
     await view.evaluate(
       `document.querySelector('button[aria-label="Show details for Managed-${suffix}"]').click()`,
     )
-    await waitForText(view, 'MCP 2026-07-28 stateless HTTP')
+    await waitForText(view, adminMcpResourceServersDictionary.en.connectionProtocol)
     expect(
       String(await view.evaluate(`document.querySelector('#result-public-url')?.textContent`)),
     ).toBe(resource)

@@ -1,3 +1,8 @@
+import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
+import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { loginPageDictionary } from '../../src/features/auth-flow/LoginPage.i18n'
+import { shellDictionary } from '../../src/components/shell.i18n'
 import { expect, test } from 'bun:test'
 import type { Branding } from '../../src/types'
 import {
@@ -23,25 +28,25 @@ test('Tenant branding controls the sign-in aside', async () => {
   let changed = false
   try {
     await navigateAndLogin(admin, '/admin/settings', 'admin-settings')
-    await clickButtonByText(admin, 'Branding')
+    await clickButtonByText(admin, adminSettingsDictionary.en.tabBrandingLabel)
     original = await admin.evaluate(
       `import('/src/api.ts').then(async (api) => (await api.getBranding()).sign_in_aside)`,
     )
 
     async function selectAside(label: string) {
-      await clickElementByAriaLabel(admin, 'Sign-in side panel')
+      await clickElementByAriaLabel(admin, brandingTabDictionary.en.signInAsideLabel)
       await waitForText(admin, label)
       await admin.evaluate(
         `[...document.querySelectorAll('[role="option"]')].find((item) => item.textContent.trim() === ${JSON.stringify(label)}).click()`,
       )
     }
-    await selectAside('Tenant text')
+    await selectAside(brandingTabDictionary.en.signInAsideCustom)
     await setInputValue(admin, '#branding-sign-in-aside-title', 'Staff sign-in')
     await admin.click('#branding-sign-in-aside-text')
     await admin.type('Use the account provided by your organization.')
-    await clickButtonByText(admin, 'Save')
+    await clickButtonByText(admin, brandingTabDictionary.en.save)
     changed = true
-    await waitForText(admin, 'The branding settings have been updated.')
+    await waitForText(admin, brandingTabDictionary.en.brandingUpdatedNotice)
 
     const brandedLogin = await openWebView({ width: 1280, height: 960 })
     try {
@@ -55,9 +60,9 @@ test('Tenant branding controls the sign-in aside', async () => {
       brandedLogin.close()
     }
 
-    await selectAside('Hidden')
-    await clickButtonByText(admin, 'Save')
-    await waitForText(admin, 'The branding settings have been updated.')
+    await selectAside(brandingTabDictionary.en.signInAsideHidden)
+    await clickButtonByText(admin, brandingTabDictionary.en.save)
+    await waitForText(admin, brandingTabDictionary.en.brandingUpdatedNotice)
     const compactLogin = await openWebView({ width: 1280, height: 960 })
     try {
       await compactLogin.navigate(
@@ -144,9 +149,9 @@ test('saved branding themes admin pages and leaves the system console unchanged'
       await Bun.write(`../.verification/admin-branding-${marker}.png`, await view.screenshot())
     }
 
-    await clickButtonByText(view, 'Branding')
+    await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
     await setInputValue(view, '#branding-product-name', 'Acme Updated')
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, brandingTabDictionary.en.save)
     await waitForText(view, 'Acme Updated')
     expect(
       await view.evaluate(
@@ -167,7 +172,7 @@ test('saved branding themes admin pages and leaves the system console unchanged'
       return { background: color.backgroundColor, foreground: color.color }
     })()`),
     ).toEqual({ background: 'rgb(255, 255, 0)', foreground: 'rgb(0, 0, 0)' })
-    await clickElementByAriaLabel(view, 'Account menu')
+    await clickElementByAriaLabel(view, shellDictionary.en.accountMenu)
     expect(
       await view.evaluate(
         `getComputedStyle(document.querySelector('[role="menu"]')).getPropertyValue('--primary').trim()`,
@@ -194,7 +199,7 @@ test('saved branding themes admin pages and leaves the system console unchanged'
     expect(focus.width).toBe('2px')
 
     await view.resize(390, 844)
-    await clickElementByAriaLabel(view, 'Admin navigation')
+    await clickElementByAriaLabel(view, shellDictionary.en.adminNavigation)
     expect(
       await view.evaluate(
         `getComputedStyle(document.querySelector('[role="menu"]')).getPropertyValue('--primary').trim()`,
@@ -248,11 +253,14 @@ test('two branding editors detect a lost update and keep the rejected draft', as
   try {
     for (const view of [first, second]) {
       await view.navigate(`${uiOrigin}/admin/settings`)
-      await waitForAnyText(view, ['Gathers the settings', 'Sign in'])
+      await waitForAnyText(view, [
+        adminSettingsDictionary.en.pageDescription,
+        loginPageDictionary.en.eyebrow,
+      ])
       if ((await metaPage(view)) === 'login') await loginFromCurrentPage(view)
       await waitForPage(view, 'admin-settings')
-      await clickButtonByText(view, 'Branding')
-      await waitForText(view, 'Product name')
+      await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
+      await waitForText(view, brandingTabDictionary.en.productNameLabel)
     }
     original = await first.evaluate(`(async () => {
       const api = await import('/src/api.ts')
@@ -260,10 +268,10 @@ test('two branding editors detect a lost update and keep the rejected draft', as
     })()`)
     await setInputValue(first, '#branding-product-name', 'Conditional First')
     await setInputValue(second, '#branding-product-name', 'Conditional Second')
-    await clickButtonByText(first, 'Save')
-    await waitForText(first, 'The branding settings have been updated.')
-    await clickButtonByText(second, 'Save')
-    await waitForText(second, 'Your changes were not saved.')
+    await clickButtonByText(first, brandingTabDictionary.en.save)
+    await waitForText(first, brandingTabDictionary.en.brandingUpdatedNotice)
+    await clickButtonByText(second, brandingTabDictionary.en.save)
+    await waitForText(second, commonDictionary.en.editConflict)
     expect(await second.evaluate(`document.querySelector('#branding-product-name').value`)).toBe(
       'Conditional Second',
     )

@@ -1,3 +1,6 @@
+import { accountSecurityDictionary } from '../../src/features/account/AccountSecurityPage.i18n'
+import { adminAuthorizationDictionary } from '../../src/features/admin-authorization/AdminAuthorizationPage.i18n'
+import { totpPageDictionary } from '../../src/features/auth-flow/TotpPage.i18n'
 import { createHash, createHmac } from 'node:crypto'
 import { closeSync, openSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -93,7 +96,9 @@ function startEntraRealmStub(): string {
       return Response.json({
         Login: login,
         DomainName: domain,
-        ...(entraRealmAnswers.get(domain) ?? { NameSpaceType: 'Unknown' }),
+        ...(entraRealmAnswers.get(domain) ?? {
+          NameSpaceType: 'Unknown', // e2e-wording: data（Entra の応答の値）
+        }),
       })
     },
   })
@@ -748,10 +753,17 @@ function buttonClickError(result: unknown, label: string): Error | undefined {
   return new Error(`button not found: ${label}`)
 }
 
+// ボタンとリンクは名前の完全一致で選ぶ。部分一致では「Add」が「Add role」に、「Delete」が
+// 一覧の行の削除ボタンに当たり、意図と違う要素を押しても気づけないためである。
+// 名前は aria-label、なければ前後と連続の空白を詰めた表示文字列とする。
+const elementNameScript = `(element) =>
+  element.getAttribute('aria-label') ?? (element.textContent ?? '').replace(/\\s+/g, ' ').trim()`
+
 export async function clickButtonByText(view: Bun.WebView, text: string): Promise<void> {
   const result = await view.evaluate(`(() => {
+    const nameOf = ${elementNameScript}
     const target = [...document.querySelectorAll('button')]
-      .find((b) => (b.textContent ?? '').includes(${JSON.stringify(text)}))
+      .find((b) => nameOf(b) === ${JSON.stringify(text)})
     if (!target) return 'missing'
     if (target.disabled) return 'disabled'
     target.click()
@@ -769,11 +781,9 @@ export async function clickEnabledButtonByText(
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const clicked = await view.evaluate(`(() => {
+      const nameOf = ${elementNameScript}
       const target = [...document.querySelectorAll('button')]
-        .find((button) =>
-          (button.textContent ?? '').includes(${JSON.stringify(text)}) &&
-          !button.disabled
-        )
+        .find((button) => nameOf(button) === ${JSON.stringify(text)} && !button.disabled)
       if (!target) return false
       target.click()
       return true
@@ -781,41 +791,17 @@ export async function clickEnabledButtonByText(
     if (clicked === true) return
     await Bun.sleep(POLL_INTERVAL_MS)
   }
-  throw new Error(`enabled button not found: ${text}`)
-}
-
-// 「Add」「Delete」のような短い文言は、部分一致ではほかのボタン（「Add role」など）にも
-// 当たるため、表示文字列の完全一致で有効なボタンを選ぶ。
-export async function clickButtonByExactText(
-  view: Bun.WebView,
-  text: string,
-  timeoutMs = 10_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const clicked = await view.evaluate(`(() => {
-      const target = [...document.querySelectorAll('button')]
-        .find((button) =>
-          (button.textContent ?? '').trim() === ${JSON.stringify(text)} &&
-          !button.disabled
-        )
-      if (!target) return false
-      target.click()
-      return true
-    })()`)
-    if (clicked === true) return
-    await Bun.sleep(POLL_INTERVAL_MS)
-  }
-  throw new Error(`enabled button not found: ${text}`)
+  throw new Error(`enabled button not found: ${text}\n  ${await describePageState(view)}`)
 }
 
 // i18n 対象の利用者向け操作は、サポート済み locale のいずれで描画されても同じ振る舞いを
 // 検証する。文言の一致そのものではなく、操作可能なボタンがあることを確認する。
 export async function clickButtonByAnyText(view: Bun.WebView, texts: string[]): Promise<void> {
   const result = await view.evaluate(`(() => {
+    const nameOf = ${elementNameScript}
     const texts = ${JSON.stringify(texts)}
     const target = [...document.querySelectorAll('button')]
-      .find((button) => texts.some((text) => (button.textContent ?? '').includes(text)))
+      .find((button) => texts.includes(nameOf(button)))
     if (!target) return 'missing'
     if (target.disabled) return 'disabled'
     target.click()
@@ -827,8 +813,9 @@ export async function clickButtonByAnyText(view: Bun.WebView, texts: string[]): 
 
 export async function clickLinkByText(view: Bun.WebView, text: string): Promise<void> {
   const clicked = await view.evaluate(`(() => {
+    const nameOf = ${elementNameScript}
     const target = [...document.querySelectorAll('a')]
-      .find((link) => (link.textContent ?? '').includes(${JSON.stringify(text)}))
+      .find((link) => nameOf(link) === ${JSON.stringify(text)})
     if (!(target instanceof HTMLElement)) return false
     target.click()
     return true
@@ -1057,6 +1044,49 @@ export async function selectDropdownOption(
   throw new Error(`dropdown option not found: ${optionText}; available=${available}`)
 }
 
+// chooseSearchOption はサーバー検索の選択部品（role="combobox" の入力欄）に検索語を入れ、
+// 候補から optionText を含む項目を選ぶ。入力欄は名前の完全一致で選び、候補はテストデータ
+// （利用者名やメールアドレス）を含む表示なので部分一致で選ぶ。
+export async function chooseSearchOption(
+  view: Bun.WebView,
+  inputName: string,
+  query: string,
+  optionText: string,
+): Promise<void> {
+  const deadline = Date.now() + 10_000
+  let typed = false
+  while (Date.now() < deadline && !typed) {
+    typed = Boolean(
+      await view.evaluate(`(() => {
+        const input = [...document.querySelectorAll('input[role="combobox"]')]
+          .find((node) => node.getAttribute('aria-label') === ${JSON.stringify(inputName)})
+        if (!(input instanceof HTMLInputElement) || input.disabled) return false
+        input.focus()
+        input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, ${JSON.stringify(query)})
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ${JSON.stringify(query)} }))
+        return true
+      })()`),
+    )
+    if (!typed) await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  if (!typed)
+    throw new Error(`search input not found: ${inputName}\n  ${await describePageState(view)}`)
+  while (Date.now() < deadline) {
+    const selected = await view.evaluate(`(() => {
+      const target = [...document.querySelectorAll('[role="option"]')]
+        .find((item) => (item.textContent ?? '').includes(${JSON.stringify(optionText)}))
+      if (!(target instanceof HTMLElement)) return false
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+      target.click()
+      return true
+    })()`)
+    if (selected === true) return
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(`search option not found: ${optionText}\n  ${await describePageState(view)}`)
+}
+
 export async function clickMenuItemByText(view: Bun.WebView, text: string): Promise<void> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
@@ -1267,15 +1297,15 @@ export async function navigateAndLoginAsSystemAdmin(
 ): Promise<void> {
   if (systemAdminTotpSecret === undefined) {
     await navigateAndLogin(view, '/account/security', 'account-security', demo.systemAdminUsername)
-    await clickButtonByText(view, 'Set up authenticator app')
-    await waitForText(view, 'Setup key')
+    await clickButtonByText(view, accountSecurityDictionary.en.setUpTotp)
+    await waitForText(view, accountSecurityDictionary.en.setupKey)
     const secret = String(
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     if (secret === '') throw new Error('the TOTP enrollment showed no setup key')
     await setInputValue(view, '#totp-code', totpCode(secret))
-    await clickButtonByText(view, 'Complete enrollment')
-    await waitForText(view, 'Authenticator app enrolled.')
+    await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
+    await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
     systemAdminTotpSecret = secret
   }
   const secret = systemAdminTotpSecret
@@ -1294,7 +1324,7 @@ export async function navigateAndLoginAsSystemAdmin(
       await waitForPageToLeave(view, 'login')
     } else if (page === 'totp') {
       await setInputValue(view, '#code', totpCode(secret))
-      await clickEnabledButtonByText(view, 'Verify code')
+      await clickEnabledButtonByText(view, totpPageDictionary.en.verifyCode)
       await waitForPageToLeave(view, 'totp')
     } else {
       await Bun.sleep(POLL_INTERVAL_MS)
@@ -1334,9 +1364,9 @@ export async function publishDocumentViewerModel(view: Bun.WebView): Promise<voi
   ]
   await clickButtonByText(view, 'JSON')
   await setInputValue(view, '#authorization-model-json', JSON.stringify(resourceTypes))
-  await clickEnabledButtonByText(view, 'Review publication')
-  await waitForText(view, 'Differences from the latest version')
-  await clickEnabledButtonByText(view, 'Publish')
+  await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.diffTitle)
+  await waitForText(view, adminAuthorizationDictionary.en.diffDescription)
+  await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.publish)
   await waitForPage(view, 'admin-authorization-model')
 }
 
@@ -1364,7 +1394,9 @@ export const removeEntraFederationInPage = `
       await api.recordEntraFederationObservation(account.csrf_token, rp.application_id, configured.domain, {
         format: 'idmagic.entra-federation-observation.v1',
         entra_tenant_id: rp.entra_profile.entra_tenant_id,
-        domain: configured.domain, authentication_type: 'Managed', retrieved_at: new Date().toISOString(),
+        domain: configured.domain,
+        authentication_type: 'Managed', // e2e-wording: data（Entra の応答の値）
+        retrieved_at: new Date().toISOString(),
         federation_configurations: [],
       })
       await api.removeEntraFederationDomain(account.csrf_token, rp.application_id, configured.domain)

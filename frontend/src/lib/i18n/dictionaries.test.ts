@@ -1,36 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import { resolve } from 'node:path'
+import { loadDictionaries } from '../../test/dictionaries'
 import { untranslatedKeys } from './dictionary'
 import { SUPPORTED_LOCALES } from './locale'
-
-const sourceRoot = resolve(import.meta.dirname, '../..')
-
-type Dictionary = Parameters<typeof untranslatedKeys>[0]
-
-function isDictionary(value: unknown): value is Dictionary {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    SUPPORTED_LOCALES.every((locale) => locale in value)
-  )
-}
-
-type LoadedDictionary = { file: string; name: string; dictionary: Dictionary }
-
-async function loadDictionaries(): Promise<{
-  files: string[]
-  dictionaries: LoadedDictionary[]
-}> {
-  const files = await Array.fromAsync(new Bun.Glob('**/*.i18n.ts').scan({ cwd: sourceRoot }))
-  const dictionaries: LoadedDictionary[] = []
-  for (const file of files) {
-    const exports: Record<string, unknown> = await import(resolve(sourceRoot, file))
-    for (const [name, dictionary] of Object.entries(exports)) {
-      if (isDictionary(dictionary)) dictionaries.push({ file, name, dictionary })
-    }
-  }
-  return { files, dictionaries }
-}
 
 // 和字は平仮名、片仮名、漢字と長音符である。句読点や括弧の全角の約物は含めない。
 // 約物の前後には空白を置かないので、英数字との間の空白を求める相手から外す。

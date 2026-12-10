@@ -1,6 +1,6 @@
+import { systemTenantsDictionary } from '../../src/features/system-tenants/SystemTenantsPage.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLoginAsSystemAdmin,
@@ -17,25 +17,25 @@ test('system console saves tenant quotas by realm', async () => {
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/tenants', 'system-tenants')
     const realm = `quota-${Date.now()}`
-    await clickLinkByText(view, 'Add tenant')
+    await clickLinkByText(view, systemTenantsDictionary.en.newTenant)
     await waitForPage(view, 'system-tenant-create')
     await setInputValue(view, '#tenant-realm', realm)
     await setInputValue(view, '#tenant-display', 'Quota acceptance')
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, systemTenantsDictionary.en.create)
 
     await waitForPage(view, 'system-tenant-detail')
     await waitForLocationPath(view, `/system/tenants/${realm}`)
-    await waitForText(view, 'The tenant has been added.')
+    await waitForText(view, systemTenantsDictionary.en.tenantCreatedNotice)
 
-    await clickLinkByText(view, 'Edit quotas')
+    await clickLinkByText(view, systemTenantsDictionary.en.editQuota)
     await waitForPage(view, 'system-tenant-quota')
     await setInputValue(view, '#tenant-quota-users', '321')
-    await clickEnabledButtonByText(view, 'Save')
+    await clickEnabledButtonByText(view, systemTenantsDictionary.en.save)
 
     await waitForPage(view, 'system-tenant-detail')
-    await waitForText(view, 'The tenant has been updated.')
+    await waitForText(view, systemTenantsDictionary.en.tenantUpdatedNotice)
     const limit = await view.evaluate(`(() => {
-      const row = [...document.querySelectorAll('tr')].find((node) => node.querySelector('td')?.textContent?.trim() === 'Users')
+      const row = [...document.querySelectorAll('tr')].find((node) => node.querySelector('td')?.textContent?.trim() === ${JSON.stringify(systemTenantsDictionary.en.quotaUsers)})
       return row?.querySelectorAll('td')[2]?.textContent?.trim()
     })()`)
     expect(limit).toBe('321')

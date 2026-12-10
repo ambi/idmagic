@@ -1,3 +1,4 @@
+import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   authorizePath,
@@ -30,7 +31,10 @@ test('a browser without Windows authentication completes normal sign-in', async 
     ).toBe(true)
     await loginFromCurrentPage(view)
     await waitForPage(view, 'consent')
-    await clickButtonByAnyText(view, ['許可', 'Allow'])
+    await clickButtonByAnyText(view, [
+      consentPageDictionary.ja.allow,
+      consentPageDictionary.en.allow,
+    ])
     await waitForUrl(view, /localhost:3000\/callback/)
     const callback = new URL(view.url)
     expect(callback.searchParams.get('code')).toBeTruthy()

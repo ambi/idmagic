@@ -1,6 +1,10 @@
+import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
+import { adminTokenVaultDictionary } from '../../src/features/admin-token-vault/AdminTokenVaultPage.i18n'
+import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { shellDictionary } from '../../src/components/shell.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
   clickEnabledButtonByText,
   clickLinkByText,
@@ -29,7 +33,7 @@ test('navigation fits a short desktop and opens another area with keyboard or po
       trigger.focus()
       trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     })()`)
-    await waitForText(view, 'User attributes')
+    await waitForText(view, shellDictionary.en.userAttributes)
     expect(
       await view.evaluate(
         `document.querySelector('[role="menuitem"][href$="/admin/users"]') !== null`,
@@ -69,7 +73,7 @@ test('navigation fits a short desktop and opens another area with keyboard or po
       trigger.dispatchEvent(new MouseEvent('mouseenter'))
       trigger.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
     })()`)
-    await waitForText(view, 'User attributes')
+    await waitForText(view, shellDictionary.en.userAttributes)
     await view.click('[role="menuitem"][href$="/admin/users"]')
     await waitForPage(view, 'admin-users')
     expect(await view.evaluate('window.__navigationMarker')).toBe('kept')
@@ -77,7 +81,7 @@ test('navigation fits a short desktop and opens another area with keyboard or po
       await view.evaluate(
         `document.querySelector('aside a[aria-current="page"]')?.textContent.trim()`,
       ),
-    ).toBe('Users')
+    ).toBe(adminUsersDictionary.en.pageTitle)
   } finally {
     view.close()
   }
@@ -89,7 +93,7 @@ test('connector creation uses a dedicated route', async () => {
   try {
     await navigateAndLogin(view, '/admin/token-vault', 'admin-token-vault')
     expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
-    await clickLinkByText(view, 'Register destination')
+    await clickLinkByText(view, adminTokenVaultDictionary.en.add)
     await waitForPage(view, 'admin-token-vault-create')
     expect(
       await view.evaluate(
@@ -127,7 +131,7 @@ test('connector creation uses a dedicated route', async () => {
     )
     await setInputValue(view, '#service-connection-client_secret', 'example-machine-secret')
     await setInputValue(view, '#service-connection-allowed_scopes', 'read')
-    await clickButtonByExactText(view, 'Register')
+    await clickEnabledButtonByText(view, adminTokenVaultDictionary.en.register)
     await waitForPage(view, 'admin-token-vault')
 
     await waitForText(view, name)
@@ -155,8 +159,8 @@ test('resource lists share counts and refresh while agent destinations stay grou
           `document.querySelector('main section[aria-label="List count and refresh"]')?.textContent?.includes('total')`,
         ),
       ).toBe(true)
-      await clickButtonByText(view, 'Refresh')
-      await waitForText(view, 'Refresh')
+      await clickButtonByText(view, commonDictionary.en.refresh)
+      await waitForText(view, commonDictionary.en.refresh)
     }
     await view.navigate(`${uiOrigin}/admin/token-vault`)
     await waitForPage(view, 'admin-token-vault')
@@ -165,7 +169,7 @@ test('resource lists share counts and refresh while agent destinations stay grou
       const link = document.querySelector('aside a[href$="/admin/token-vault"]')
       return link?.closest('section')?.getAttribute('aria-label')
     })()`),
-    ).toBe('Agents')
+    ).toBe(adminSettingsDictionary.en.agentsScopeResourceLabel)
   } finally {
     view.close()
   }
@@ -176,25 +180,25 @@ test('personal token issuance and revocation work from the account portal', asyn
   const view = await openWebView({ width: 1280, height: 1100 })
   try {
     await navigateAndLogin(view, '/account/api-tokens', 'account-api-tokens')
-    await waitForText(view, 'Connection info')
-    await clickLinkByText(view, 'Issue API access token')
+    await waitForText(view, adminSettingsDictionary.en.connectionInfoHeading)
+    await clickLinkByText(view, adminSettingsDictionary.en.issueToken)
     await waitForPage(view, 'account-api-token-create')
     const description = `Personal ${Date.now()}`
     await setInputValue(view, '#token-desc', description)
-    await clickSummaryByText(view, 'Account API')
+    await clickSummaryByText(view, adminSettingsDictionary.en.accountScopesHeading)
     expect(
       await view.evaluate(`document.querySelector('input[value="users:write"]') === null`),
     ).toBe(true)
     await view.click('input[value="account:read"]')
-    await clickButtonByText(view, 'Issue API access token')
-    await waitForText(view, 'Back to token list')
-    await clickLinkByText(view, 'Back to token list')
+    await clickButtonByText(view, adminSettingsDictionary.en.issueToken)
+    await waitForText(view, adminSettingsDictionary.en.backToTokens)
+    await clickLinkByText(view, adminSettingsDictionary.en.backToTokens)
     await waitForPage(view, 'account-api-tokens')
     await waitForText(view, description)
-    await clickEnabledButtonByText(view, 'Revoke')
+    await clickEnabledButtonByText(view, adminSettingsDictionary.en.revoke)
     expect(await view.evaluate(`document.querySelector('[role="dialog"]') !== null`)).toBe(true)
     await view.click('[role="dialog"] button:last-child')
-    await waitForText(view, 'Revoked')
+    await waitForText(view, adminSettingsDictionary.en.revokedLabel)
   } finally {
     view.close()
   }

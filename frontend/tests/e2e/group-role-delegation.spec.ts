@@ -1,7 +1,10 @@
+import { adminGroupsDictionary } from '../../src/features/admin-groups/AdminGroupsPage.i18n'
+import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
+import { groupRoleDelegationDictionary } from '../../src/features/admin-groups/GroupRoleDelegationPanel.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
+  clickEnabledButtonByText,
   clickSelector,
   navigateAndLogin,
   openWebView,
@@ -57,17 +60,17 @@ test('administrator approves automatic business roles', async () => {
     await setSelectValue(view, '#group-membership-type', 'dynamic')
     await setInputValue(view, '#group-dynamic-rule', 'user.email_verified == true')
     await chooseGroupRole(view, role)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminGroupsDictionary.en.add)
     await waitForPage(view, 'admin-group-detail')
     const detailURL = String(await view.evaluate('window.location.pathname'))
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-group-edit')
-    await waitForText(view, 'Not approved. Automatic membership does not grant business roles.')
-    await clickButtonByText(view, 'Approve business role delegation')
-    await waitForText(view, 'Delegation is approved for the current roles and rule.')
+    await waitForText(view, groupRoleDelegationDictionary.en.pending)
+    await clickButtonByText(view, groupRoleDelegationDictionary.en.approve)
+    await waitForText(view, groupRoleDelegationDictionary.en.approved)
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-group-edit')
-    await waitForText(view, 'Delegation is approved for the current roles and rule.')
+    await waitForText(view, groupRoleDelegationDictionary.en.approved)
     expect(await view.evaluate(`document.body.textContent.includes(${JSON.stringify(role)})`)).toBe(
       true,
     )
@@ -76,15 +79,15 @@ test('administrator approves automatic business roles', async () => {
       'textarea[aria-label="CEL expression"]',
       'user.email_verified != false',
     )
-    await clickButtonByText(view, 'Save rule')
-    await waitForText(view, 'Settings have changed. Business roles require approval again.')
-    await clickButtonByText(view, 'Approve business role delegation')
-    await waitForText(view, 'Delegation is approved for the current roles and rule.')
-    await clickButtonByText(view, 'Revoke delegation')
-    await waitForText(view, 'Not approved. Automatic membership does not grant business roles.')
+    await clickButtonByText(view, adminGroupsDictionary.en.saveRule)
+    await waitForText(view, groupRoleDelegationDictionary.en.stale)
+    await clickButtonByText(view, groupRoleDelegationDictionary.en.approve)
+    await waitForText(view, groupRoleDelegationDictionary.en.approved)
+    await clickButtonByText(view, groupRoleDelegationDictionary.en.revoke)
+    await waitForText(view, groupRoleDelegationDictionary.en.pending)
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-group-edit')
-    await waitForText(view, 'Not approved. Automatic membership does not grant business roles.')
+    await waitForText(view, groupRoleDelegationDictionary.en.pending)
   } finally {
     view.close()
   }
@@ -110,7 +113,7 @@ test('group members have a single focus outline and inherited roles', async () =
     await defineRole(view, role)
     await setInputValue(view, '#group-name', groupName)
     await chooseGroupRole(view, role)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminGroupsDictionary.en.add)
     await waitForPage(view, 'admin-group-detail')
     const groupPath = String(await view.evaluate('window.location.pathname'))
     const groupID = groupPath.split('/').at(-1)
@@ -135,8 +138,8 @@ test('group members have a single focus outline and inherited roles', async () =
     await waitForText(view, username)
     await view.press('ArrowDown')
     await view.press('Enter')
-    await clickButtonByText(view, 'Add')
-    await waitForText(view, 'Remove')
+    await clickButtonByText(view, adminGroupsDictionary.en.add)
+    await waitForText(view, adminGroupsDictionary.en.removeMember)
 
     await view.navigate(
       `${uiOrigin}/realms/default/admin/users?query=${encodeURIComponent(username)}`,
@@ -150,7 +153,7 @@ test('group members have a single focus outline and inherited roles', async () =
     expect(
       await view.evaluate(`(() => {
       const roles = [...document.querySelectorAll('section[aria-labelledby]')].find((section) =>
-        document.getElementById(section.getAttribute('aria-labelledby'))?.textContent === 'Roles')
+        document.getElementById(section.getAttribute('aria-labelledby'))?.textContent === ${JSON.stringify(adminUsersDictionary.en.rolesHeading)})
       const source = [...(roles?.querySelectorAll('li a') ?? [])].find((link) =>
         link.textContent.trim() === ${JSON.stringify(groupName)} &&
         link.closest('li').textContent.includes(${JSON.stringify(role)}))

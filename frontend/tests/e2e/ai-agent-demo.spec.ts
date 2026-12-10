@@ -1,3 +1,8 @@
+import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
+import { agentAccessDictionary } from '../../src/features/admin-authorization/agentAccess.i18n'
+import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -5,7 +10,6 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'bun'
 import {
-  clickButtonByExactText,
   clickButtonByText,
   clickElementByAriaLabel,
   clickEnabledButtonByText,
@@ -93,12 +97,15 @@ test('administrator governs a real agent from the console', async () => {
     const gatewayName = `文書ゲートウェイ-${Date.now()}`
     await setInputValue(view, '#app-name', gatewayName)
     await view.evaluate(
-      `[...document.querySelectorAll('button')].find((node) => node.textContent?.includes('Service (M2M)'))?.click()`,
+      `[...document.querySelectorAll('button')].find((node) => node.textContent?.includes(${JSON.stringify(adminApplicationsDictionary.en.serviceKindSectionHeading)}))?.click()`,
     )
-    await clickButtonByExactText(view, 'Add')
-    await waitForText(view, 'Client secret')
-    const gatewayClientID = await fieldValue(view, 'Client ID')
-    const gatewaySecret = await fieldValue(view, 'Client secret')
+    await clickEnabledButtonByText(view, adminApplicationsDictionary.en.add)
+    await waitForText(view, adminMcpResourceServersDictionary.en.resultSecret)
+    const gatewayClientID = await fieldValue(
+      view,
+      adminApplicationsDictionary.en.clientIdFieldLabel,
+    )
+    const gatewaySecret = await fieldValue(view, adminMcpResourceServersDictionary.en.resultSecret)
     expect(gatewayClientID).not.toBe('')
     expect(gatewaySecret).not.toBe('')
 
@@ -122,13 +129,13 @@ test('administrator governs a real agent from the console', async () => {
     // setSelectValue が開いた一覧に項目が現れるのを待つ。
     await setSelectValue(view, '#evaluator-client', gatewayClientID)
     await view.evaluate(
-      `[...document.querySelectorAll('summary')].find(node=>node.textContent==='Add a legacy evaluation rule')?.click()`,
+      `[...document.querySelectorAll('summary')].find(node=>node.textContent===${JSON.stringify(adminMcpResourceServersDictionary.en.legacyRuleAdd)})?.click()`,
     )
-    await clickButtonByText(view, 'Add a legacy evaluation rule')
+    await clickButtonByText(view, adminMcpResourceServersDictionary.en.legacyRuleAdd)
     await setInputValue(view, '#rule-type-0', 'document')
     await setInputValue(view, '#rule-relation-0', 'viewer')
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, 'Registered')
+    await waitForText(view, adminMcpResourceServersDictionary.en.resultHeading)
 
     // 手順 4：エージェントを登録する。
     const name = `社内文書アシスタント-${Date.now()}`
@@ -138,7 +145,7 @@ test('administrator governs a real agent from the console', async () => {
     await view.evaluate(
       `document.querySelector('input[name="auth-method"][value="later"]').click()`,
     )
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForPage(view, 'admin-agent-detail')
     const detailURL = view.url
     const agentID = decodeURIComponent(new URL(detailURL).pathname.split('/').pop() ?? '')
@@ -146,8 +153,8 @@ test('administrator governs a real agent from the console', async () => {
     // 手順 5：PEM の公開鍵を貼り、登録済みの認証上限を使ってクレデンシャルを作る。
     await view.navigate(`${detailURL}/credentials`)
     await setInputValue(view, '#agent-public-key', state.public_key)
-    await clickEnabledButtonByText(view, 'Add and bind')
-    await waitForText(view, 'The credential has been added.')
+    await clickEnabledButtonByText(view, adminAgentsDictionary.en.createKeyCredential)
+    await waitForText(view, adminAgentsDictionary.en.credentialBound)
     const agentClientID = String(
       await view.evaluate(`document.querySelector('li code')?.textContent ?? ''`),
     )
@@ -158,17 +165,17 @@ test('administrator governs a real agent from the console', async () => {
     await waitForPage(view, 'admin-agent-detail')
     await view.evaluate(`document.querySelector('main a[href$="/resources"]').click()`)
     await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, 'Resource assignments and diagnostics')
+    await clickLinkByText(view, agentResourcesDictionary.en.advanced)
     await waitForPage(view, 'admin-agent-access')
-    await clickLinkByText(view, 'Add access')
+    await clickLinkByText(view, agentAccessDictionary.en.add)
     await waitForPage(view, 'admin-agent-access-create')
     const serverID = await selectOptionByLabel(view, '#access-connection', connectionName)
     await setSelectValue(view, '#access-permission', 'document:viewer')
     await setInputValue(view, '#access-resource', state.public_document)
     expect(await selectedOptionLabel(view, '#access-agent')).toBe(name)
-    await clickEnabledButtonByText(view, 'Grant access')
+    await clickEnabledButtonByText(view, agentAccessDictionary.en.grant)
     await waitForPage(view, 'admin-agent-access')
-    await waitForText(view, 'The access assignment has been added.')
+    await waitForText(view, agentAccessDictionary.en.granted)
     await waitForText(view, state.public_document)
 
     // 従来の文書別の経路で接続する。デモの画面は通常の管理の流れだけを案内するので、接続は API で行う。
@@ -202,7 +209,7 @@ test('administrator governs a real agent from the console', async () => {
     await setSelectValue(view, '#access-connection', serverID)
     await setSelectValue(view, '#access-permission', 'document:viewer')
     await setInputValue(view, '#access-resource', state.secret_document)
-    await clickEnabledButtonByText(view, 'Grant access')
+    await clickEnabledButtonByText(view, agentAccessDictionary.en.grant)
     await waitForPage(view, 'admin-agent-access')
     await waitForText(view, state.secret_document)
     const granted = await run('read-secret')
@@ -214,27 +221,27 @@ test('administrator governs a real agent from the console', async () => {
       const row = [...document.querySelectorAll('tbody tr')].find(node => node.textContent.includes(${JSON.stringify(state.secret_document)}))
       row.querySelector('button').click()
     })()`)
-    await waitForText(view, 'Revoke access')
+    await waitForText(view, agentAccessDictionary.en.revokeTitle)
     await view.evaluate(`document.querySelector('[role="dialog"] button:last-child').click()`)
-    await waitForText(view, 'The direct assignment has been revoked.')
+    await waitForText(view, agentAccessDictionary.en.revoked)
     expect((await run('read-secret')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
     expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
 
     // 停止は発行済みのトークンと新しい発行の両方に効く。
     await view.navigate(detailURL)
     await waitForPage(view, 'admin-agent-detail')
-    await clickElementByAriaLabel(view, 'Agent actions')
-    await clickMenuItemByText(view, 'Disable')
-    await waitForText(view, 'Disabled')
+    await clickElementByAriaLabel(view, adminAgentsDictionary.en.agentActionsAriaLabel)
+    await clickMenuItemByText(view, adminAgentsDictionary.en.disable)
+    await waitForText(view, adminAgentsDictionary.en.statusDisabled)
     const stopped = await run('after-stop')
     expect(stopped[0]).toMatchObject({ outcome: 'denied', executed: false })
     expect(stopped[1]).toMatchObject({ outcome: 'denied' })
     expect(stopped).toHaveLength(2)
 
     // 有効に戻すと、新しいトークンで再び読める。
-    await clickElementByAriaLabel(view, 'Agent actions')
-    await clickMenuItemByText(view, 'Enable')
-    await waitForText(view, 'Active')
+    await clickElementByAriaLabel(view, adminAgentsDictionary.en.agentActionsAriaLabel)
+    await clickMenuItemByText(view, adminAgentsDictionary.en.enable)
+    await waitForText(view, adminAgentsDictionary.en.statusActive)
     // iat は秒単位なので、無効化の時刻と同じ秒に発行したトークンは失効の側に数えられる。次の秒まで待つ。
     await Bun.sleep(1100)
     const resumed = await run('after-stop')

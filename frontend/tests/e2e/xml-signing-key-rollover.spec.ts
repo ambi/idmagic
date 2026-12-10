@@ -1,3 +1,6 @@
+import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { xmlFederationKeyDictionary } from '../../src/features/admin-keys/XmlFederationKeyPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
@@ -60,7 +63,7 @@ async function readBackObservation(view: Bun.WebView, applicationID: string): Pr
 async function activateDisabled(view: Bun.WebView): Promise<boolean> {
   return (await view.evaluate(`(() => {
     const button = [...document.querySelectorAll('[data-testid="xml-key-activate"] button')]
-      .find((b) => (b.textContent ?? '').includes('新しい鍵に切り替える'))
+      .find((b) => (b.textContent ?? '').includes(${JSON.stringify(xmlFederationKeyDictionary.ja.activate)}))
     return button ? button.disabled : null
   })()`)) as boolean
 }
@@ -71,7 +74,7 @@ test('administrator prepares the shared XML key and activates it after every tru
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, rolloverPath, 'admin-xml-federation-key')
-    await clickButtonByText(view, '日本語')
+    await clickButtonByText(view, commonDictionary.en.japanese)
     const setup = JSON.parse(
       (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
@@ -100,8 +103,8 @@ test('administrator prepares the shared XML key and activates it after every tru
     // 準備しても署名に使う鍵は変わらず、再訪問しても同じ準備済みの鍵から続く。
     await view.navigate(`${uiOrigin}${rolloverPath}`)
     await waitForPage(view, 'admin-xml-federation-key')
-    await clickButtonByText(view, '次の証明書を準備')
-    await waitForText(view, '次の証明書を準備しました。')
+    await clickButtonByText(view, xmlFederationKeyDictionary.ja.prepare)
+    await waitForText(view, xmlFederationKeyDictionary.ja.preparedNotice)
     const prepared = (await xmlKeys(view)).find((key) => key.prepared)
     expect(prepared).toBeDefined()
     expect((await xmlKeys(view)).find((key) => key.active)?.kid).toBe(before!.kid)
@@ -119,13 +122,13 @@ test('administrator prepares the shared XML key and activates it after every tru
     await view.navigate(`${uiOrigin}/admin/applications/${setup.applicationID}/entra/${domain}`)
     await waitForPage(view, 'admin-entra-federation-domain')
     await setInputValue(view, '#entra_observation', observation)
-    await clickButtonByText(view, '取り込んで照合')
-    await waitForText(view, '取り込んだ Entra の登録値が、現在の期待値とすべて一致しました。')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.checkedAtLabel)
+    await waitForText(view, adminEntraFederationDictionary.ja.statusMatchedDescription)
 
     // 照合が一致しても、ほかの信頼先と全体を確認するまで切り替えられない。
     await view.navigate(`${uiOrigin}${rolloverPath}`)
     await waitForPage(view, 'admin-xml-federation-key')
-    await waitForText(view, '準備済みの証明書を確認済み')
+    await waitForText(view, xmlFederationKeyDictionary.ja.entraReady)
     expect(await activateDisabled(view)).toBe(true)
     await view.evaluate(`(() => {
       for (const input of document.querySelectorAll('[data-testid="xml-key-register"] input[type="checkbox"], [data-testid="xml-key-activate"] input[type="checkbox"]')) {
@@ -134,10 +137,10 @@ test('administrator prepares the shared XML key and activates it after every tru
     })()`)
     expect(await activateDisabled(view)).toBe(false)
     expect((await xmlKeys(view)).find((key) => key.active)?.kid).toBe(before!.kid)
-    await clickButtonByText(view, '新しい鍵に切り替える')
+    await clickButtonByText(view, xmlFederationKeyDictionary.ja.activate)
     await view.evaluate(`(() => {
       const buttons = [...document.querySelectorAll('[role="dialog"] button')]
-        .filter((b) => (b.textContent ?? '').includes('新しい鍵に切り替える'))
+        .filter((b) => (b.textContent ?? '').includes(${JSON.stringify(xmlFederationKeyDictionary.ja.activate)}))
       buttons.at(-1)?.click()
     })()`)
     await waitForText(view, `新しい鍵 ${prepared!.kid} に切り替えました。`)

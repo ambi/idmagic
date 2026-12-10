@@ -1282,7 +1282,8 @@ dir = "frontend"
 run = "bun run test:unit:coverage"
 
 [tasks.test-ui-e2e]
-# context: targets=frontend concerns=contract
+# 画面のコードと E2E の変更はブラウザーに届くので、HTTP の契約を変えなくても候補にする。
+# context: targets=frontend/src,frontend/tests/e2e
 description = "Run UI end-to-end tests"
 depends = ["install-ui"]
 dir = "frontend"

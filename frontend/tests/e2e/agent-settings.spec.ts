@@ -1,3 +1,7 @@
+import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
+import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { agentGuardrailDictionary } from '../../src/features/admin-agents/AgentGuardrailPanel.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
@@ -21,14 +25,14 @@ test('administrator saves agent profile and guardrails together', async () => {
     await view.evaluate(
       `document.querySelector('input[name="auth-method"][value="later"]').click()`,
     )
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForPage(view, 'admin-agent-detail')
     const detailPath = String(await view.evaluate('window.location.pathname'))
 
-    await clickLinkByText(view, 'Edit agent')
+    await clickLinkByText(view, adminAgentsDictionary.en.editAgentHeading)
     await waitForPage(view, 'admin-agent-edit')
     await setInputValue(view, '#agent-editor-name', `${name}-cancelled`)
-    await clickLinkByText(view, 'Cancel')
+    await clickLinkByText(view, commonDictionary.en.cancel)
     await waitForPage(view, 'admin-agent-detail')
     expect(
       await view.evaluate(
@@ -36,20 +40,20 @@ test('administrator saves agent profile and guardrails together', async () => {
       ),
     ).toBe(false)
 
-    await clickLinkByText(view, 'Edit agent')
+    await clickLinkByText(view, adminAgentsDictionary.en.editAgentHeading)
     await waitForPage(view, 'admin-agent-edit')
     await setInputValue(view, '#agent-editor-description', 'saved basic information')
     await setInputValue(view, '#guardrail-ttl', '90')
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, adminAgentsDictionary.en.save)
     await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, 'saved basic information')
     expect(
       await view.evaluate(
-        `document.querySelector('[role="status"]')?.textContent.includes('The agent has been updated.')`,
+        `document.querySelector('[role="status"]')?.textContent.includes(${JSON.stringify(adminAgentsDictionary.en.agentUpdatedNotice)})`,
       ),
     ).toBe(true)
 
-    await waitForText(view, 'Maximum token lifetime (seconds)')
+    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
     expect(
       await view.evaluate(`(() => {
       return [...document.querySelectorAll('dd')].some(node => node.textContent === '90')
@@ -61,22 +65,22 @@ test('administrator saves agent profile and guardrails together', async () => {
     expect(await view.evaluate(`document.querySelector('[role="status"]') === null`)).toBe(true)
     await view.navigate(`${uiOrigin}${detailPath}/guardrail/edit`)
     await waitForPage(view, 'admin-agent-edit')
-    await waitForText(view, 'Maximum token lifetime (seconds)')
+    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
     expect(await view.evaluate(`document.querySelector('#guardrail-ttl').value`)).toBe('90')
     await setInputValue(view, '#guardrail-ttl', '120')
-    await clickLinkByText(view, 'Cancel')
+    await clickLinkByText(view, commonDictionary.en.cancel)
     await waitForPage(view, 'admin-agent-detail')
-    await waitForText(view, 'Maximum token lifetime (seconds)')
+    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
     expect(
       await view.evaluate(
         `[...document.querySelectorAll('dd')].some(node => node.textContent === '90')`,
       ),
     ).toBe(true)
 
-    await clickLinkByText(view, 'Manage credentials')
+    await clickLinkByText(view, adminAgentsDictionary.en.manageCredentials)
     await waitForPage(view, 'admin-agent-credentials')
-    await waitForText(view, 'Each addition and removal takes effect immediately.')
-    await waitForText(view, 'Workload bindings')
+    await waitForText(view, adminAgentsDictionary.en.credentialsImmediate)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.agentBindingsTitle)
   } finally {
     view.close()
   }

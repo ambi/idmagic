@@ -1,6 +1,6 @@
+import { adminAuthorizationDictionary } from '../../src/features/admin-authorization/AdminAuthorizationPage.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
   clickEnabledButtonByText,
   clickLinkByText,
@@ -37,49 +37,49 @@ test('administrator publishes a model and explains an access decision', async ()
       'admin-authorization-model-edit',
     )
     await publishDocumentViewerModel(view)
-    await waitForText(view, 'The authorization model has been published.')
+    await waitForText(view, adminAuthorizationDictionary.en.publishedNotice)
 
-    await clickLinkByText(view, 'Relation tuples')
+    await clickLinkByText(view, adminAuthorizationDictionary.en.sectionTuples)
     await waitForPage(view, 'admin-authorization-tuples')
-    await clickLinkByText(view, 'Add relation tuple')
+    await clickLinkByText(view, adminAuthorizationDictionary.en.addTuple)
     await waitForPage(view, 'admin-authorization-tuple-create')
     await setSelectValue(view, '#tuple-resource-type', 'document')
     await setInputValue(view, '#tuple-resource-id', resourceId)
     await setSelectValue(view, '#tuple-relation', 'viewer')
     await setSelectValue(view, '#tuple-subject-form', 'user')
     await setInputValue(view, '#tuple-subject-id', 'u-e2e')
-    await clickEnabledButtonByText(view, 'Add relation tuple')
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.addTuple)
     await waitForPage(view, 'admin-authorization-tuples')
     await waitForText(view, resourceId)
-    await waitForText(view, 'The relation tuple has been added.')
+    await waitForText(view, adminAuthorizationDictionary.en.tupleAddedNotice)
 
-    await clickLinkByText(view, 'Access check')
+    await clickLinkByText(view, adminAuthorizationDictionary.en.sectionCheck)
     await waitForPage(view, 'admin-authorization-check')
     await fillCheck(view, resourceId)
-    await clickEnabledButtonByText(view, 'Check access')
-    await waitForText(view, 'Permitted')
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.runCheck)
+    await waitForText(view, adminAuthorizationDictionary.en.permitted)
     await waitForText(view, 'document#viewer')
 
-    await clickButtonByText(view, 'Add actor')
+    await clickButtonByText(view, adminAuthorizationDictionary.en.addActor)
     await setInputValue(view, '#check-actor-0-type', 'agent')
     await setInputValue(view, '#check-actor-0-id', 'a-e2e')
-    await clickEnabledButtonByText(view, 'Check access')
-    await waitForText(view, 'Denied')
-    await waitForText(view, 'An actor in the chain does not have the relation on this resource.')
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.runCheck)
+    await waitForText(view, adminAuthorizationDictionary.en.denied)
+    await waitForText(view, adminAuthorizationDictionary.en.reasonRelationshipPermitsActorChain)
 
     await view.navigate(`${uiOrigin}/admin/authorization/relation-tuples`)
     await waitForPage(view, 'admin-authorization-tuples')
     await setInputValue(view, '#object-type', 'document')
     await setInputValue(view, '#object-id', resourceId)
-    await clickEnabledButtonByText(view, 'Delete relation tuples of the object')
-    await clickButtonByExactText(view, 'Delete relation tuples')
-    await waitForText(view, '1 relation tuple(s) have been deleted.')
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.deleteObject)
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.deleteConfirm)
+    await waitForText(view, adminAuthorizationDictionary.en.deletedNotice.replace('{count}', '1'))
 
-    await clickLinkByText(view, 'Access check')
+    await clickLinkByText(view, adminAuthorizationDictionary.en.sectionCheck)
     await waitForPage(view, 'admin-authorization-check')
     await fillCheck(view, resourceId)
-    await clickEnabledButtonByText(view, 'Check access')
-    await waitForText(view, 'Denied')
+    await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.runCheck)
+    await waitForText(view, adminAuthorizationDictionary.en.denied)
     expect(await view.evaluate('document.body.textContent?.includes("Permitted")')).toBe(false)
   } finally {
     view.close()

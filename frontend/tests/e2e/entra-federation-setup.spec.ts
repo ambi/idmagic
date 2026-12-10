@@ -1,3 +1,5 @@
+import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
@@ -23,7 +25,7 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications/new', 'admin-application-create')
-    await clickButtonByText(view, '日本語')
+    await clickButtonByText(view, commonDictionary.en.japanese)
     await clickLinkByHrefSuffix(view, '/admin/applications/entra-id/new')
     await waitForPage(view, 'admin-entra-id-register')
     originalAttributes = (await view.evaluate(`(async () => {
@@ -39,32 +41,32 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
       return JSON.stringify(schema.attributes)
     })()`)) as string
     await setInputValue(view, '#entra_tenant_id', tenantID)
-    await clickEnabledButtonByText(view, '登録')
+    await clickEnabledButtonByText(view, adminEntraFederationDictionary.ja.confirmRegistration)
     await waitForPage(view, 'admin-application-detail')
     const applicationPath = new URL(view.url).pathname
-    await waitForText(view, 'Microsoft Entra ID の連携')
+    await waitForText(view, adminEntraFederationDictionary.ja.microsoft365Heading)
     await waitForText(view, tenantID)
     // 登録は割り当てを求めないので、割り当てるまで適用の危険を警告する。
-    await waitForText(view, 'このアプリにはまだ割り当てがありません。')
+    await waitForText(view, adminEntraFederationDictionary.ja.unassignedWarning)
 
-    await clickLinkByText(view, 'ドメインを追加')
+    await clickLinkByText(view, adminEntraFederationDictionary.ja.addDomainFederation)
     await waitForPage(view, 'admin-entra-federation-add')
     await setInputValue(view, '#entra_domain', domain)
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, '変更')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.sourceAnchorChange)
     await setInputValue(view, '#entra_source_anchor', 'entra_setup_anchor')
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForPage(view, 'admin-entra-federation-domain')
     expect(new URL(view.url).pathname).toBe(`${applicationPath}/entra/${domain}`)
     await waitForText(view, `${domain} のドメインフェデレーションを保存しました。`)
-    await waitForText(view, 'このアプリにはまだ割り当てがありません。')
+    await waitForText(view, adminEntraFederationDictionary.ja.unassignedWarning)
 
     // 再訪問しても、保存し直さずに同じ状態と手順を読める。
     await view.navigate(`${uiOrigin}${applicationPath}/entra/${domain}`)
     await waitForPage(view, 'admin-entra-federation-domain')
-    await waitForText(view, '未確認')
-    await waitForText(view, '設定用スクリプトをコピー')
-    await waitForText(view, 'IdMagic に保存しただけで、Entra への反映はまだ確かめていません。')
+    await waitForText(view, adminEntraFederationDictionary.ja.statusUnverified)
+    await waitForText(view, adminEntraFederationDictionary.ja.copySetupScript)
+    await waitForText(view, adminEntraFederationDictionary.ja.statusUnverifiedDescription)
     const scripts = (await view.evaluate(
       `Array.from(document.querySelectorAll('pre code'), node => node.textContent)`,
     )) as string[]
@@ -80,17 +82,17 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
       `document.querySelector('#entra_observation').closest('details').open = true`,
     )
     await setInputValue(view, '#entra_observation', rejected)
-    await clickButtonByText(view, '取り込んで照合')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.checkedAtLabel)
     await waitForText(view, '取り込めませんでした')
     expect(await view.evaluate(`document.querySelector('#entra_observation').value`)).toBe(rejected)
-    await waitForText(view, '未確認')
+    await waitForText(view, adminEntraFederationDictionary.ja.statusUnverified)
 
     await view.navigate(`${uiOrigin}${applicationPath}`)
     await waitForPage(view, 'admin-application-detail')
     const row = (await view.evaluate(
       `document.querySelector('[data-domain="${domain}"]')?.textContent ?? ''`,
     )) as string
-    expect(row).toContain('未確認')
+    expect(row).toContain(adminEntraFederationDictionary.ja.statusUnverified)
   } finally {
     try {
       if (originalAttributes !== undefined) {

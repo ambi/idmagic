@@ -1,3 +1,8 @@
+import { accountApprovalsDictionary } from '../../src/features/account/AccountApprovalsPage.i18n'
+import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
+import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
+import { permissionImpactDictionary } from '../../src/components/PermissionImpact.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -144,22 +149,22 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     await view.evaluate(
       `document.querySelector('#tool-name-${readRow}').parentElement.parentElement.querySelector('input[type=checkbox]').click()`,
     )
-    await clickButtonByText(view, 'Update')
+    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     await waitForPage(view, 'admin-mcp-resource-servers')
     expect(await last('read-public')).toMatchObject({ outcome: 'denied', executed: false })
 
     await view.navigate(agentResourcesURL)
     await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, 'Edit MCP resource servers and operations')
+    await clickLinkByText(view, agentResourcesDictionary.en.edit)
     await waitForPage(view, 'admin-agent-resources-edit')
     await setSelectValue(view, '#resource-connection', serverID)
     await view.evaluate(
-      `[...document.querySelectorAll('input[type=radio]')].find((node) => node.parentElement.textContent.trim() === 'Only the listed targets').click()`,
+      `[...document.querySelectorAll('input[type=radio]')].find((node) => node.parentElement.textContent.trim() === ${JSON.stringify(agentResourcesDictionary.en.targetRangeSpecific)}).click()`,
     )
     await view.evaluate(
       `(() => { const area = document.querySelector('textarea[id^="targets-"]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(area, 'handbook'); area.dispatchEvent(new Event('input', { bubbles: true })) })()`,
     )
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, agentResourcesDictionary.en.save)
     await waitForPage(view, 'admin-agent-detail')
 
     expect(await last('read-public')).toMatchObject({ outcome: 'allowed', executed: true })
@@ -175,19 +180,19 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     )
     await view.evaluate(`document.querySelector('#rule-approval-${deleteRow}').click()`)
     await setInputValue(view, `#rule-detail-type-${deleteRow}`, 'document_deletion')
-    await clickButtonByText(view, 'Update')
+    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     await waitForPage(view, 'admin-mcp-resource-servers')
 
     // Agent に削除を割り当てると、トークンを取り直さずに一覧へ削除が加わる。
     await view.navigate(agentResourcesURL)
     await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, 'Edit MCP resource servers and operations')
+    await clickLinkByText(view, agentResourcesDictionary.en.edit)
     await waitForPage(view, 'admin-agent-resources-edit')
     await setSelectValue(view, '#resource-connection', serverID)
     await view.evaluate(
       `[...document.querySelectorAll('label')].find(node=>node.querySelector('.font-medium')?.textContent==='文書の削除')?.querySelector('input[type=checkbox]')?.click()`,
     )
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, agentResourcesDictionary.en.save)
     await waitForPage(view, 'admin-agent-detail')
     expect((await last('list-tools'))?.tools).toEqual(['delete_document', 'read_document'])
 
@@ -199,9 +204,11 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     expect(started.steps.at(-2)).toMatchObject({ outcome: 'denied', executed: false })
     expect(started.steps.at(-1)).toMatchObject({ outcome: 'info' })
     await view.navigate(`${uiOrigin}/realms/default/account/approvals`)
-    await waitForText(view, 'Approve')
-    expect(String(await view.evaluate(`document.body.innerText`))).toContain('Irreversible changes')
-    await clickButtonByText(view, 'Approve')
+    await waitForText(view, accountApprovalsDictionary.en.approve)
+    expect(String(await view.evaluate(`document.body.innerText`))).toContain(
+      permissionImpactDictionary.en.irreversible,
+    )
+    await clickButtonByText(view, accountApprovalsDictionary.en.approve)
     await waitForText(view, 'has been approved')
 
     // 承認した削除は一度だけ届き、同じ要求の再送は文書サーバーへ届かない。
@@ -219,7 +226,7 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     // Agent の詳細から、この Agent の判定だけに絞った監査の検索へ移る。
     await view.navigate(agentResourcesURL.replace(/\/resources$/, ''))
     await waitForPage(view, 'admin-agent-detail')
-    await clickLinkByText(view, 'Access decision records')
+    await clickLinkByText(view, adminAgentsDictionary.en.accessDecisions)
     await waitForPage(view, 'admin-audit-events')
     await waitForText(view, 'ResourceAccessEvaluated')
   } finally {

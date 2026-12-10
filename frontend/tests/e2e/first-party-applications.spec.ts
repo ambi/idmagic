@@ -1,3 +1,4 @@
+import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
 import { expect, test } from 'bun:test'
 import { navigateAndLogin, openWebView, uiOrigin, waitForPage, waitForText } from './fixtures'
 
@@ -15,7 +16,7 @@ test('built-in applications hide deletion while ordinary applications allow it',
       await waitForPage(view, 'admin-application-detail')
       await waitForText(view, name)
       const deleteShown = await view.evaluate(`(() => [...document.querySelectorAll('button')]
-        .some((button) => button.textContent?.trim() === 'Delete'))()`)
+        .some((button) => button.textContent?.trim() === ${JSON.stringify(adminApplicationsDictionary.en.delete)}))()`)
       expect(deleteShown).toBe(!protectedApp)
     }
   } finally {

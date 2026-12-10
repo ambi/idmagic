@@ -1,3 +1,6 @@
+import { adminDirectoryConnectorsDictionary } from '../../src/features/admin-directory-connectors/AdminDirectoryConnectorsPage.i18n'
+import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   openWebView,
@@ -32,7 +35,7 @@ async function registerApplication(view: Bun.WebView): Promise<string> {
 // openAddPage は、ログインして Microsoft Entra ID のアプリを登録し、そのアプリのドメインの追加の画面を開く。
 async function openAddPage(view: Bun.WebView): Promise<string> {
   await navigateAndLogin(view, '/admin/applications', 'admin-applications')
-  await clickButtonByText(view, '日本語')
+  await clickButtonByText(view, commonDictionary.en.japanese)
   const applicationID = await registerApplication(view)
   await view.navigate(`${uiOrigin}/admin/applications/${applicationID}/entra/new`)
   await waitForPage(view, 'admin-entra-federation-add')
@@ -66,12 +69,12 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
       value: 'on_premises_immutable_id',
       readOnly: true,
     })
-    await waitForText(view, 'Entra のユーザー識別子（ImmutableID）')
+    await waitForText(view, adminEntraFederationDictionary.ja.immutableIdHeading)
     await waitForText(view, 'mS-DS-ConsistencyGuid')
     await waitForText(view, 'objectGUID')
     await waitForText(view, 'Get-MgUser')
     await setInputValue(view, '#entra_domain', 'immutable-default.example.test')
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForPage(view, 'admin-entra-federation-domain')
     expect(
       await view.evaluate(`(async () => {
@@ -103,7 +106,7 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
       readOnly: true,
     })
     await setInputValue(view, '#entra_issuer', 'urn:immutable:updated')
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForPage(view, 'admin-entra-federation-domain')
     await waitForText(view, 'legacy_anchor')
     await waitForText(view, 'urn:immutable:updated')
@@ -114,7 +117,7 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
       readOnly: true,
     })
     await setInputValue(view, '#entra_domain', 'immutable-second.example.test')
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForPage(view, 'admin-entra-federation-domain')
     const profile = await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
@@ -153,15 +156,18 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
       })).id
     })()`)) as string
     await setInputValue(view, '#entra_domain', 'immutable-missing.example.test')
-    await clickButtonByText(view, '保存')
-    await waitForText(view, 'sourceAnchor の値がないユーザーが 1 人います。')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
+    await waitForText(
+      view,
+      adminEntraFederationDictionary.ja.sourceAnchorMissingError.replace('{count}', '1'),
+    )
     const missingAlert = await view.evaluate(
       `document.querySelector('[role="alert"]')?.textContent ?? ''`,
     )
     expect(missingAlert).toContain('missing@immutable-missing.example.test')
     expect(missingAlert).toContain('on_premises_immutable_id')
     expect(missingAlert).toContain('ldap.attributes')
-    expect(missingAlert).toContain('完全な再同期')
+    expect(missingAlert).toContain(adminDirectoryConnectorsDictionary.ja.modeFull)
     expect(await view.evaluate(`document.querySelector('#entra_domain').value`)).toBe(
       'immutable-missing.example.test',
     )
@@ -172,7 +178,7 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
         attributes: { on_premises_immutable_id: { type: 'string', string: 'invalid@anchor' } },
       })
     })()`)
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForText(view, 'sourceAnchor を ImmutableID として使えないユーザーが 1 人います。')
     const invalidAlert = await view.evaluate(
       `document.querySelector('[role="alert"]')?.textContent ?? ''`,
@@ -210,12 +216,12 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
     await openAddPage(view)
     await setInputValue(view, '#entra_domain', 'contoso.com')
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, '変更')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.sourceAnchorChange)
     await setInputValue(view, '#entra_source_anchor', 'undefined_source_anchor')
-    await clickButtonByText(view, '保存')
-    await waitForText(view, 'sourceAnchor 属性を一意の属性に設定してください。')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
+    await waitForText(view, adminEntraFederationDictionary.ja.sourceAnchorNotUniqueError)
     const alert = await view.evaluate(`document.querySelector('[role="alert"]')?.textContent ?? ''`)
-    expect(alert).toBe('sourceAnchor 属性を一意の属性に設定してください。')
+    expect(alert).toBe(adminEntraFederationDictionary.ja.sourceAnchorNotUniqueError)
   } finally {
     try {
       await cleanUpEntra(view)
@@ -249,9 +255,9 @@ test('Entra configuration displays Graph commands with the real signing certific
     })()`)) as string
     await setInputValue(view, '#entra_domain', 'entra-graph.example.test')
     await view.evaluate(`document.querySelector('summary').click()`)
-    await clickButtonByText(view, '変更')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.sourceAnchorChange)
     await setInputValue(view, '#entra_source_anchor', 'entra_graph_anchor')
-    await clickButtonByText(view, '保存')
+    await clickButtonByText(view, adminEntraFederationDictionary.ja.save)
     await waitForPage(view, 'admin-entra-federation-domain')
     await waitForText(view, 'New-MgDomainFederationConfiguration')
     const scripts = (
@@ -287,7 +293,7 @@ test('Entra configuration displays Graph commands with the real signing certific
         await view.evaluate(`Boolean(document.querySelector('button[aria-label="${label}"]'))`),
       ).toBe(true)
     }
-    await waitForText(view, 'Microsoft Entra hybrid join の即時の登録は提供しません。')
+    await waitForText(view, adminEntraFederationDictionary.ja.hybridJoinNotProvidedNotice)
     await waitForText(
       view,
       'Windows 10 1803 以降の端末は、Microsoft Entra Connect がコンピューターを同期した後に登録されます。',

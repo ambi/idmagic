@@ -1,3 +1,4 @@
+import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
 // wi-79907: フロントチャネルのログアウト (REQ-OAUTH2-023、OIDC Front-Channel Logout 1.0) を、
 // 強制モードの CSP を実際に適用するブラウザーで確かめる。HTML の内容を読む Go のテストは、
 // CSP が iframe や遷移のスクリプトを拒む応答も通してしまう。ここでは RP が通知を受け取り、
@@ -136,7 +137,10 @@ test('front-channel logout reaches the RP and the post-logout redirect under the
     await view.navigate(`${uiOrigin}/realms/default/authorize?${authorize}`)
     await loginFromCurrentPage(view)
     await waitForPage(view, 'consent')
-    await clickButtonByAnyText(view, ['許可', 'Allow'])
+    await clickButtonByAnyText(view, [
+      consentPageDictionary.ja.allow,
+      consentPageDictionary.en.allow,
+    ])
     const callback = await waitForRequest(rp.requests, '/callback')
     const code = callback.query.get('code')
     expect(code).toBeTruthy()

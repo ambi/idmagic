@@ -432,6 +432,8 @@ OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とす
   選ばなかった層は理由とともに `.verification/verify-selection.json` に残る。
 - ブラウザーに届く変更は、対象の `test-ui-e2e-file` または `test-ui-e2e` を加える。
   `verify-changed` はブラウザー E2E を選ばない。
+  辞書（`*.i18n.ts`）の値だけの変更は、E2E が辞書の値を参照するので省ける。
+  それ以外の `frontend/src` の変更は、作業の最後に触れた画面の `test-ui-e2e-file` を一度実行する。
 - 全体のゲート（`verify`、`verify-full`）は、リリースの準備や、利用者が全体の検証を求めたときに使う。
   差分の届かない層の検査も実行し、その層の依存の欠落など変更と無関係な失敗を結果に混ぜるので、念のためには選ばない。
 

@@ -1,3 +1,5 @@
+import { accountApprovalsDictionary } from '../../src/features/account/AccountApprovalsPage.i18n'
+import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
 // docs/requirements/standards.md の WCAG22-KEYBOARD と WCAG22-FOCUS を、実ブラウザーの認証画面で観測する。
 //
 // この 2 件の標準要件は算出後の状態でしか区別できない。前者は実キーの走査と活性化がフォーカスをどう
@@ -158,8 +160,14 @@ test('every authentication step completes with the keyboard alone', async () => 
     // 同意画面に着いたこと自体が、サインインがキーボードだけで完了した証拠である。
     // サーバーはここへ、認証が成立した要求しか回さない。
     await waitForPage(view, 'consent')
-    await tabUntil(view, buttonWithText(['許可', 'Allow']))
-    await tabUntil(view, buttonWithText(['拒否', 'Deny']))
+    await tabUntil(
+      view,
+      buttonWithText([consentPageDictionary.ja.allow, consentPageDictionary.en.allow]),
+    )
+    await tabUntil(
+      view,
+      buttonWithText([accountApprovalsDictionary.ja.deny, consentPageDictionary.en.deny]),
+    )
     await view.press(ACTIVATE)
 
     await waitForUrl(view, /localhost:3000\/callback/)

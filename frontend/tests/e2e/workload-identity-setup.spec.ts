@@ -1,3 +1,6 @@
+import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
+import { spiffeCredentialDictionary } from '../../src/features/admin-agents/spiffeCredential.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
@@ -21,39 +24,36 @@ test('workload identity setup previews and edits bindings', async () => {
     await view.evaluate(
       `document.querySelector('input[name="auth-method"][value="later"]').click()`,
     )
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForPage(view, 'admin-agent-detail')
     const credentialsURL = String(await view.evaluate('window.location.pathname')) + '/credentials'
     await view.navigate(`${uiOrigin}/realms/default/admin/workload-identity/new`)
     await waitForPage(view, 'admin-workload-trust-bundle-create')
     await setInputValue(view, '#name', `Workload ${suffix}`)
     await setInputValue(view, '#issuer', 'https://127.0.0.1')
-    await clickButtonByText(view, 'Fetch issuer metadata')
-    await waitForText(
-      view,
-      "Couldn't fetch issuer metadata. Check the URL or enter the settings manually.",
-    )
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.fetchIssuerMetadata)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.issuerMetadataFailed)
     await setInputValue(view, '#issuer', `https://issuer-${suffix}.example`)
     await setInputValue(view, '#trust_domain', 'example.org')
     await setInputValue(view, '#jwks_uri', 'https://keys.example/jwks')
     await setInputValue(view, '#accepted_audiences', 'idmagic')
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForText(view, `Workload ${suffix}`)
-    await clickLinkByText(view, 'Details')
+    await clickLinkByText(view, adminWorkloadIdentityDictionary.en.detail)
     await waitForPage(view, 'admin-workload-trust-bundle-detail')
     const bundleURL = String(await view.evaluate('window.location.pathname'))
     const bundleID = bundleURL.split('/').at(-1)!
     await view.navigate(`${uiOrigin}${credentialsURL}`)
     await waitForPage(view, 'admin-agent-credentials')
-    await waitForText(view, 'Workload identity provider for the binding')
+    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingBundleLabel)
     await setSelectValue(view, '#workload-binding-bundle', bundleID)
-    await waitForText(view, 'This agent has no OAuth2Client binding and cannot exchange tokens.')
+    await waitForText(view, adminWorkloadIdentityDictionary.en.unboundAgentHelp)
     await setInputValue(view, '#subject_pattern', `ns/${suffix}/*`)
-    await clickButtonByText(view, 'Add binding')
-    await waitForText(view, 'The binding has been added.')
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.addBinding)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingCreatedNotice)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
-    await clickButtonByText(view, 'Try pattern')
-    await waitForText(view, 'One binding matches.')
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.previewOne)
     await view.evaluate(
       `document.querySelector('button[aria-label="Edit: ns/${suffix}/*"]').click()`,
     )
@@ -61,15 +61,15 @@ test('workload identity setup previews and edits bindings', async () => {
       `ns/${suffix}/*`,
     )
     await setInputValue(view, '#subject_pattern', `updated/${suffix}/*`)
-    await clickButtonByText(view, 'Update')
-    await waitForText(view, 'The binding has been updated.')
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.update)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.bindingUpdatedNotice)
     await waitForText(view, `updated/${suffix}/*`)
     await setInputValue(view, '#sample_subject', `ns/${suffix}/worker`)
-    await clickButtonByText(view, 'Try pattern')
-    await waitForText(view, 'No bindings match.')
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.previewNone)
     await setInputValue(view, '#sample_subject', `updated/${suffix}/worker`)
-    await clickButtonByText(view, 'Try pattern')
-    await waitForText(view, 'One binding matches.')
+    await clickButtonByText(view, adminWorkloadIdentityDictionary.en.previewPattern)
+    await waitForText(view, adminWorkloadIdentityDictionary.en.previewOne)
     await view.navigate(`${uiOrigin}${bundleURL}`)
     await waitForPage(view, 'admin-workload-trust-bundle-detail')
     await waitForText(view, `updated/${suffix}/*`)
@@ -91,7 +91,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
     await view.evaluate(
       `document.querySelector('input[name="auth-method"][value="later"]').click()`,
     )
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForPage(view, 'admin-agent-detail')
     const credentialsURL = String(await view.evaluate('window.location.pathname')) + '/credentials'
     await view.navigate(`${uiOrigin}${credentialsURL}`)
@@ -113,7 +113,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
     await setInputValue(view, '#trust_domain', trustDomain)
     await setInputValue(view, '#jwks_uri', 'https://spire.example/bundle')
     await setInputValue(view, '#accepted_audiences', 'idmagic')
-    await clickButtonByText(view, 'Register')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForText(view, `SPIRE ${suffix}`)
 
     await view.navigate(`${uiOrigin}${credentialsURL}`)
@@ -126,8 +126,8 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
       view,
       `Trust domain "${trustDomain}" is verified by workload identity provider "SPIRE ${suffix}".`,
     )
-    await clickButtonByText(view, 'Add and bind')
-    await waitForText(view, 'The agent can now authenticate with a SPIFFE ID.')
+    await clickButtonByText(view, spiffeCredentialDictionary.en.create)
+    await waitForText(view, spiffeCredentialDictionary.en.created)
     await waitForText(view, `spiffe://${trustDomain}/agent`)
   } finally {
     view.close()

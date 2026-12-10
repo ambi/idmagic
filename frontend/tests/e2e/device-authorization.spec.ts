@@ -1,3 +1,5 @@
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { devicePageDictionary } from '../../src/features/auth-flow/DevicePage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByAnyText,
@@ -60,8 +62,11 @@ test('device approval shows access denial and succeeds after assignment', async 
     const issued = await authorization.json()
     await view.navigate(`${uiOrigin}/realms/default/device?user_code=${issued.user_code}`)
     await waitForPage(view, 'device')
-    await clickButtonByAnyText(view, ['このデバイスを承認', 'Approve this device'])
-    await waitForText(view, 'This action is not permitted.')
+    await clickButtonByAnyText(view, [
+      devicePageDictionary.ja.approve,
+      devicePageDictionary.en.approve,
+    ])
+    await waitForText(view, commonDictionary.en.accessDenied)
     expect(await view.evaluate('document.querySelector("[role=alert]")?.textContent')).toBeTruthy()
     expect(await view.evaluate('location.pathname')).toBe('/realms/default/device')
 
@@ -69,7 +74,10 @@ test('device approval shows access denial and succeeds after assignment', async 
       subject_type: 'user',
       subject_id: userID,
     })
-    await clickButtonByAnyText(view, ['このデバイスを承認', 'Approve this device'])
+    await clickButtonByAnyText(view, [
+      devicePageDictionary.ja.approve,
+      devicePageDictionary.en.approve,
+    ])
     await waitForPage(view, 'status')
     expect(await view.evaluate('new URLSearchParams(location.search).get("state")')).toBe(
       'approved',

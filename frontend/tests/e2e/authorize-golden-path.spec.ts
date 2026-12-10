@@ -1,3 +1,5 @@
+import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
+import { shellDictionary } from '../../src/components/shell.i18n'
 // wi-22: SPA E2E スモーク 1 本。golden path (authorize -> login -> consent ->
 // callback) を Bun.WebView (macOS: WKWebView / その他: Chrome via CDP) で縛り、
 // (a) SPA dispatcher の画面分岐と (b) cross-origin redirect での code / iss 保持
@@ -37,7 +39,10 @@ test('authorize golden path: login -> consent -> callback keeps code and iss', a
     // dispatcher 不変条件: 同意画面へ遷移する。
     await waitForPage(view, 'consent')
 
-    await clickButtonByAnyText(view, ['許可', 'Allow'])
+    await clickButtonByAnyText(view, [
+      consentPageDictionary.ja.allow,
+      consentPageDictionary.en.allow,
+    ])
 
     // cross-origin redirect (5174 -> 3000) で code / iss が落ちないこと (RFC 9207)。
     await waitForUrl(view, /localhost:3000\/callback/)
@@ -73,7 +78,10 @@ test('admin sidebar navigation is client-side (no full reload)', async () => {
     await view.evaluate('window.__raSpaMarker = "kept"')
 
     // サイドバーの「ユーザー」リンクを click (TanStack Link → client-side 遷移)。
-    await clickButtonByAnyText(view, ['ディレクトリ', 'Directory'])
+    await clickButtonByAnyText(view, [
+      shellDictionary.ja.navDirectory,
+      shellDictionary.en.navDirectory,
+    ])
     await view.click('[role="menuitem"][href$="/admin/users"]')
 
     // client-side 遷移は history.pushState のため WebView の view.url には出ない。

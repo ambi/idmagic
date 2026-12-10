@@ -1,3 +1,5 @@
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
+import { permissionImpactDictionary } from '../../src/components/PermissionImpact.i18n'
 import { expect, test } from 'bun:test'
 import {
   authorizePath,
@@ -28,7 +30,7 @@ test('permission impact is saved and shown before consent', async () => {
     await setInputValue(view, '#resource', `https://impact-${suffix}.example/mcp`)
     await setInputValue(view, '#name', name)
     await setSelectValue(view, '#evaluator-client', '')
-    await clickSummaryByText(view, 'The MCP server checks tokens itself')
+    await clickSummaryByText(view, adminMcpResourceServersDictionary.en.scopesAdvanced)
     await setInputValue(view, '#scopes', 'openid')
     await setSelectValue(view, '#scope-impact-0-changes', 'reversible')
     await setSelectValue(view, '#scope-impact-0-personal-data', 'false')
@@ -38,15 +40,19 @@ test('permission impact is saved and shown before consent', async () => {
     await clickElementByAriaLabel(view, `Show details for ${name}`)
     await clickSelector(view, 'main a[href$="/edit"]')
     await waitForPage(view, 'admin-mcp-resource-server-edit')
-    expect(await selectedOptionLabel(view, '#scope-impact-0-changes')).toBe('Reversible changes')
-    expect(await selectedOptionLabel(view, '#scope-impact-0-personal-data')).toBe('No')
+    expect(await selectedOptionLabel(view, '#scope-impact-0-changes')).toBe(
+      permissionImpactDictionary.en.reversible,
+    )
+    expect(await selectedOptionLabel(view, '#scope-impact-0-personal-data')).toBe(
+      permissionImpactDictionary.en.no,
+    )
     await view.navigate(`${uiOrigin}${authorizePath('impact-consent')}&prompt=consent`)
     await waitForPage(view, 'consent')
-    await waitForText(view, 'Reversible changes')
-    await waitForText(view, 'Does not handle personal data')
-    await waitForText(view, 'Impact not registered')
-    await waitForText(view, 'Review as an irreversible change.')
-    await waitForText(view, 'These are claims made by the registrant.')
+    await waitForText(view, permissionImpactDictionary.en.reversible)
+    await waitForText(view, permissionImpactDictionary.en.noPersonal)
+    await waitForText(view, permissionImpactDictionary.en.unknown)
+    await waitForText(view, permissionImpactDictionary.en.warning)
+    await waitForText(view, permissionImpactDictionary.en.disclaimer)
     expect(
       await view.evaluate('document.querySelector(\'meta[name="idmagic:page"]\').content'),
     ).toBe('consent')

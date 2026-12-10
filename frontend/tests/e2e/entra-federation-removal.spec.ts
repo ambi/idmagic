@@ -1,3 +1,5 @@
+import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   answerEntraRealm,
@@ -37,9 +39,9 @@ async function confirmInDialog(view: Bun.WebView, text: string): Promise<void> {
 async function removeFromDetail(view: Bun.WebView, applicationID: string): Promise<void> {
   await view.navigate(`${uiOrigin}/admin/applications/${applicationID}/entra/${removed}`)
   await waitForPage(view, 'admin-entra-federation-domain')
-  await clickEnabledButtonByText(view, '連携を解除')
-  await clickEnabledButtonByText(view, 'ドメインを解除')
-  await confirmInDialog(view, 'ドメインを解除')
+  await clickEnabledButtonByText(view, adminEntraFederationDictionary.ja.removalOpen)
+  await clickEnabledButtonByText(view, adminEntraFederationDictionary.ja.removeDomain)
+  await confirmInDialog(view, adminEntraFederationDictionary.ja.removeDomain)
 }
 
 //spec:covers REQ-WSFEDERATION-001: 画面の解除が、レルム探索がまだ IdMagic を指すと答える間は拒否されて設定を残し、探索が Managed と答えるようになった後の再実行で対象のドメインだけを外して Microsoft Entra ID のアプリの詳細へ移ること。
@@ -48,7 +50,7 @@ test('administrator removes one domain only after Entra stops sending it to IdMa
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')
-    await clickButtonByText(view, '日本語')
+    await clickButtonByText(view, commonDictionary.en.japanese)
     const setup = JSON.parse(
       (await view.evaluate(`(async () => {
         const api = await import('/src/api.ts')
@@ -80,13 +82,13 @@ test('administrator removes one domain only after Entra stops sending it to IdMa
       AuthURL: `${setup.passive}?username=idmagic-realm-check%40${removed}&wa=wsignin1.0&wtrealm=urn%3afederation%3aMicrosoftOnline&wctx=`,
     })
     await removeFromDetail(view, setup.applicationID)
-    await waitForText(view, 'Entra はまだこのドメインの利用者を IdMagic へ送っています。')
+    await waitForText(view, adminEntraFederationDictionary.ja.removalStillActiveError)
     expect(new URL(view.url).pathname).toBe(
       `/admin/applications/${setup.applicationID}/entra/${removed}`,
     )
 
     // Entra を Managed へ戻した後、再訪問して解除をやり直すと、対象のドメインだけが外れる。
-    answerEntraRealm(removed, { NameSpaceType: 'Managed' })
+    answerEntraRealm(removed, { NameSpaceType: 'Managed' }) // e2e-wording: data（Entra の応答の値）
     await removeFromDetail(view, setup.applicationID)
     await waitForPage(view, 'admin-application-detail')
     await waitForText(view, `${removed} のフェデレーションを解除しました。`)

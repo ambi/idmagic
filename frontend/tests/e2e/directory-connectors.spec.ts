@@ -1,7 +1,10 @@
+import { adminDirectoryConnectorsDictionary } from '../../src/features/admin-directory-connectors/AdminDirectoryConnectorsPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { delegatedAuthenticationDictionary } from '../../src/features/admin-directory-connectors/DelegatedAuthenticationPage.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
+  clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLogin,
   openWebView,
@@ -26,10 +29,10 @@ test('Directory connector creation shows the enrollment token once', async () =>
       '/admin/directory-connectors/new',
       'admin-directory-connector-create',
     )
-    await clickButtonByText(view, '日本語')
+    await clickButtonByText(view, commonDictionary.en.japanese)
     await setInputValue(view, '#display_name', displayName)
-    await clickButtonByExactText(view, '登録')
-    await waitForText(view, 'この登録トークンは再表示できません')
+    await clickEnabledButtonByText(view, adminDirectoryConnectorsDictionary.ja.create)
+    await waitForText(view, adminDirectoryConnectorsDictionary.ja.tokenNotice)
 
     const created = await shownToken(view)
     expect(created).toStartWith('idmagic_dce_')
@@ -40,25 +43,25 @@ test('Directory connector creation shows the enrollment token once', async () =>
     ])`)
     expect(leaked).not.toContain(created)
 
-    await clickLinkByText(view, 'Connector の詳細へ')
+    await clickLinkByText(view, adminDirectoryConnectorsDictionary.ja.toDetail)
     await waitForPage(view, 'admin-directory-connector-detail')
     await waitForText(view, displayName)
     expect(await bodyText(view)).not.toContain(created)
     const detailURL = (await view.evaluate('location.href')) as string
 
-    await clickLinkByText(view, '委譲認証')
+    await clickLinkByText(view, delegatedAuthenticationDictionary.ja.title)
     await waitForPage(view, 'admin-directory-delegated-authentication')
-    await waitForText(view, 'Connector の常駐を起動して暗号化能力を登録してください。')
+    await waitForText(view, delegatedAuthenticationDictionary.ja.unavailable)
     expect(
       await view.evaluate(
-        `Array.from(document.querySelectorAll('button')).find(b => b.textContent === '照合を試す')?.disabled`,
+        `Array.from(document.querySelectorAll('button')).find(b => b.textContent === ${JSON.stringify(delegatedAuthenticationDictionary.ja.test)})?.disabled`,
       ),
     ).toBe(true)
-    await clickLinkByText(view, 'Connector の詳細へ戻る')
+    await clickLinkByText(view, delegatedAuthenticationDictionary.ja.back)
     await waitForPage(view, 'admin-directory-connector-detail')
 
-    await clickButtonByText(view, '登録トークンを再発行')
-    await waitForText(view, 'この登録トークンは再表示できません')
+    await clickButtonByText(view, adminDirectoryConnectorsDictionary.ja.reissue)
+    await waitForText(view, adminDirectoryConnectorsDictionary.ja.tokenNotice)
     const reissued = await shownToken(view)
     expect(reissued).toStartWith('idmagic_dce_')
     expect(reissued).not.toBe(created)
@@ -68,12 +71,12 @@ test('Directory connector creation shows the enrollment token once', async () =>
     await waitForText(view, displayName)
     expect(await bodyText(view)).not.toContain(reissued)
 
-    await clickButtonByText(view, '無効化')
+    await clickButtonByText(view, adminDirectoryConnectorsDictionary.ja.disable)
     await waitForText(view, '無効化は取り消せません')
-    await clickButtonByText(view, 'Connector を無効化')
-    await waitForText(view, '無効化時刻')
+    await clickButtonByText(view, adminDirectoryConnectorsDictionary.ja.disableConfirm)
+    await waitForText(view, adminDirectoryConnectorsDictionary.ja.disabledAtLabel)
     const disabled = await bodyText(view)
-    expect(disabled).not.toContain('登録トークンを再発行')
+    expect(disabled).not.toContain(adminDirectoryConnectorsDictionary.ja.reissue)
 
     await view.navigate(detailURL.replace(/\/[^/]+$/, ''))
     await waitForPage(view, 'admin-directory-connectors')

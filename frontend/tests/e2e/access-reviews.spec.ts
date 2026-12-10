@@ -1,7 +1,9 @@
+import { accessReviewsDictionary } from '../../src/features/access-reviews/accessReviews.i18n'
+import { adminGroupsDictionary } from '../../src/features/admin-groups/AdminGroupsPage.i18n'
 import { test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
+  clickEnabledButtonByText,
   navigateAndLogin,
   openWebView,
   setInputValue,
@@ -19,7 +21,7 @@ test('administrator creates and manages an access review plan', async () => {
     const groupName = `${name}-team`
     await navigateAndLogin(view, '/realms/default/admin/groups/new', 'admin-group-create')
     await setInputValue(view, '#group-name', groupName)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminGroupsDictionary.en.add)
     await waitForPage(view, 'admin-group-detail')
     const groupID = String(await view.evaluate('window.location.pathname.split("/").pop()'))
     await view.navigate(`${uiOrigin}/realms/default/admin/access-reviews/new`)
@@ -38,9 +40,9 @@ test('administrator creates and manages an access review plan', async () => {
     await setSelectValue(view, '#review-reviewer', reviewerID)
     await setSelectValue(view, '#review-fallback', reviewerID)
     await setSelectValue(view, '#review-default', 'revoke')
-    await clickButtonByText(view, 'Save')
-    await waitForText(view, 'Revoke unanswered access?')
-    await clickButtonByText(view, 'Save plan')
+    await clickButtonByText(view, accessReviewsDictionary.en.save)
+    await waitForText(view, accessReviewsDictionary.en.confirmCreateTitle)
+    await clickButtonByText(view, accessReviewsDictionary.en.confirmSaveButton)
     await waitForPage(view, 'admin-access-review-detail')
     await waitForText(view, groupName)
     const detailURL = String(await view.evaluate('window.location.pathname'))
@@ -50,21 +52,21 @@ test('administrator creates and manages an access review plan', async () => {
     await view.navigate(`${uiOrigin}${detailURL}/edit`)
     await waitForPage(view, 'admin-access-review-edit')
     await setInputValue(view, '#review-name', `${name}-edited`)
-    await clickButtonByText(view, 'Save')
-    await waitForText(view, 'Revoke unanswered access?')
-    await clickButtonByText(view, 'Save plan')
+    await clickButtonByText(view, accessReviewsDictionary.en.save)
+    await waitForText(view, accessReviewsDictionary.en.confirmCreateTitle)
+    await clickButtonByText(view, accessReviewsDictionary.en.confirmSaveButton)
     await waitForPage(view, 'admin-access-review-detail')
     await waitForText(view, `${name}-edited`)
-    await clickButtonByText(view, 'Stop future reviews')
-    await waitForText(view, 'Reviews already started will continue')
-    await clickButtonByExactText(view, 'Stop')
-    await waitForText(view, 'Enable future reviews')
+    await clickButtonByText(view, accessReviewsDictionary.en.disable)
+    await waitForText(view, accessReviewsDictionary.en.confirmDisable)
+    await clickEnabledButtonByText(view, accessReviewsDictionary.en.confirmStopButton)
+    await waitForText(view, accessReviewsDictionary.en.enable)
     await view.navigate(`${uiOrigin}${detailURL}`)
     await waitForPage(view, 'admin-access-review-detail')
-    await waitForText(view, 'Enable future reviews')
+    await waitForText(view, accessReviewsDictionary.en.enable)
     await view.navigate(`${uiOrigin}/realms/default/account/access-reviews`)
     await waitForPage(view, 'account-access-reviews')
-    await waitForText(view, 'No reviews are assigned to you.')
+    await waitForText(view, accessReviewsDictionary.en.emptyTasks)
   } finally {
     view.close()
   }

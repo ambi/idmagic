@@ -1,3 +1,4 @@
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickElementByAriaLabel,
@@ -28,7 +29,7 @@ test('administrator requires approval for a tool from the rule row', async () =>
     await setInputValue(view, '#name', connection)
     await setSelectValue(view, '#evaluator-client', '')
     // 行に入力欄のある項目も JSON で入れられる。行の編集がそれらを保つことを確かめる。
-    await clickSummaryByText(view, 'Edit conditions and limits as JSON')
+    await clickSummaryByText(view, adminMcpResourceServersDictionary.en.accessRulesAdvanced)
     await setInputValue(
       view,
       '#access-rules',
@@ -49,7 +50,7 @@ test('administrator requires approval for a tool from the rule row', async () =>
     const expression = `operation.name == '${'𠮷'.repeat(1024 - "operation.name == ''".length)}'`
     for (const selector of ['#rule-deny-when-0', '#rule-require-approval-when-0']) {
       await setInputValue(view, selector, `${expression} `)
-      await waitForText(view, 'Enter an expression of 1024 characters or fewer.')
+      await waitForText(view, adminMcpResourceServersDictionary.en.conditionTooLong)
       expect(
         await view.evaluate(`document.querySelector('${selector}').getAttribute('aria-invalid')`),
       ).toBe('true')
@@ -59,7 +60,7 @@ test('administrator requires approval for a tool from the rule row', async () =>
           return input.getAttribute('aria-describedby').split(' ')
             .map(id => document.getElementById(id)?.textContent)
         })()`),
-      ).toContain('Enter an expression of 1024 characters or fewer.')
+      ).toContain(adminMcpResourceServersDictionary.en.conditionTooLong)
       expect(await view.evaluate(submitDisabled)).toBe(true)
       expect(
         await view.evaluate(`document.querySelector('${selector}').hasAttribute('maxlength')`),
@@ -78,7 +79,7 @@ test('administrator requires approval for a tool from the rule row', async () =>
     await Bun.sleep(40)
     expect(await view.evaluate(`document.activeElement?.id`)).toBe('rule-approval-0')
     await view.press(' ')
-    await waitForText(view, 'Enter an authorization detail type when human approval is required.')
+    await waitForText(view, adminMcpResourceServersDictionary.en.detailTypeRequired)
     expect(
       await view.evaluate(
         `document.querySelector('#rule-detail-type-0').getAttribute('aria-invalid')`,
@@ -90,7 +91,7 @@ test('administrator requires approval for a tool from the rule row', async () =>
         return input.getAttribute('aria-describedby').split(' ')
           .map(id => document.getElementById(id)?.textContent)
       })()`),
-    ).toContain('Enter an authorization detail type when human approval is required.')
+    ).toContain(adminMcpResourceServersDictionary.en.detailTypeRequired)
     expect(await view.evaluate(submitDisabled)).toBe(true)
 
     await view.press('\t')

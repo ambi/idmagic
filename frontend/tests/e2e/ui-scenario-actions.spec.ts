@@ -1,3 +1,23 @@
+import { accountActivityDictionary } from '../../src/features/account/AccountActivityPage.i18n'
+import { accountApplicationsDictionary } from '../../src/features/account/AccountApplicationsPage.i18n'
+import { accountDataDictionary } from '../../src/features/account/AccountDataPage.i18n'
+import { accountEmailsDictionary } from '../../src/features/account/AccountEmailsPage.i18n'
+import { accountProfileDictionary } from '../../src/features/account/AccountProfilePage.i18n'
+import { accountSecurityDictionary } from '../../src/features/account/AccountSecurityPage.i18n'
+import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
+import { adminAuditEventsDictionary } from '../../src/features/admin-audit-events/AdminAuditEventsPage.i18n'
+import { adminKeysDictionary } from '../../src/features/admin-keys/AdminKeysPage.i18n'
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
+import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
+import { adminTenantAttributesDictionary } from '../../src/features/admin-tenants/AdminTenantAttributesPage.i18n'
+import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
+import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
+import { credentialFlowDictionary } from '../../src/features/admin-agents/credentialFlow.i18n'
+import { emailVerifyPageDictionary } from '../../src/features/auth-flow/EmailVerifyPage.i18n'
+import { passwordRecoveryDictionary } from '../../src/features/auth-flow/PasswordRecoveryPages.i18n'
 // wi-75: 到達性スモークから一段進め、主要なブラウザ操作が API と接続されて
 // ユーザー可視の成功状態へ到達することを検証する。
 // 主要ユースケース追跡: REQ-AUTHENTICATION-013。
@@ -7,7 +27,7 @@ import {
   authorizePath,
   clickButtonByAnyText,
   clickEnabledButtonByText,
-  clickButtonByExactText,
+  chooseSearchOption,
   clickButtonByText,
   clickElementByAriaLabel,
   clickLinkByText,
@@ -59,14 +79,14 @@ test('account profile can be updated from the browser', async () => {
 
     const suffix = String(Date.now())
     const displayName = `Alice E2E ${suffix}`
-    await clickLinkByText(view, 'Edit')
+    await clickLinkByText(view, accountProfileDictionary.en.edit)
     await waitForPage(view, 'account-profile-edit')
     await setInputValue(view, '#name', displayName)
     await setInputValue(view, '#given-name', 'Alice')
     await setInputValue(view, '#family-name', `Scenario ${suffix}`)
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, accountProfileDictionary.en.save)
 
-    await waitForText(view, 'Your profile has been updated.')
+    await waitForText(view, accountProfileDictionary.en.updated)
     await waitForText(view, displayName)
   } finally {
     view.close()
@@ -86,7 +106,7 @@ test('account data export is triggered from the browser', async () => {
       }
     })()`)
 
-    await clickButtonByText(view, 'Download data (JSON)')
+    await clickButtonByText(view, accountDataDictionary.en.download)
 
     const deadline = Date.now() + 10_000
     while (Date.now() < deadline) {
@@ -107,11 +127,11 @@ test('admin general settings can be updated from the browser', async () => {
     await navigateAndLogin(view, '/admin/settings', 'admin-settings')
 
     const displayName = `Default organization ${Date.now()}`
-    await clickButtonByText(view, 'Edit')
+    await clickButtonByText(view, adminSettingsDictionary.en.edit)
     await setInputValue(view, '#display-name', displayName)
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, accountProfileDictionary.en.save)
 
-    await waitForText(view, 'The display name has been updated.')
+    await waitForText(view, adminSettingsDictionary.en.displayNameUpdatedNotice)
     await waitForText(view, displayName)
   } finally {
     view.close()
@@ -128,8 +148,8 @@ test('admin logo upload is served back through the gateway under the realm', asy
   const logoPreview = `document.querySelector('img[src*="/tenant-branding-assets/logo/"]')?.getAttribute('src') ?? ''`
   try {
     await navigateAndLogin(view, '/admin/settings', 'admin-settings')
-    await clickButtonByText(view, 'Branding')
-    await waitForText(view, 'Shown in the header of the login / consent / account portal.')
+    await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
+    await waitForText(view, brandingTabDictionary.en.logoHint)
 
     // 非表示の file input へ File を渡し、Upload ボタンから選んだときと同じ change を起こす。
     await view.evaluate(`(() => {
@@ -160,7 +180,7 @@ test('admin logo upload is served back through the gateway under the realm', asy
   } finally {
     // default テナントの branding を後続のテストへ残さない。
     if (String(await view.evaluate(logoPreview)) !== '') {
-      await clickButtonByText(view, 'Remove')
+      await clickButtonByText(view, brandingTabDictionary.en.remove)
       const deadline = Date.now() + 15_000
       while (String(await view.evaluate(logoPreview)) !== '' && Date.now() < deadline) {
         await Bun.sleep(POLL_INTERVAL_MS)
@@ -181,10 +201,10 @@ test('admin can create a shared SAML identity provider profile', async () => {
 
     const profileName = `SAML partner ${Date.now()}`
     await setInputValue(view, '#saml-profile-name', profileName)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminUsersDictionary.en.add)
 
     await waitForInputValue(view, profileName)
-    await waitForText(view, 'Shared (multiple SPs)')
+    await waitForText(view, adminSettingsDictionary.en.samlProfileSharedLabel)
   } finally {
     view.close()
   }
@@ -194,24 +214,24 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
   const view = await openWebView({ width: 1280, height: 2200 })
   try {
     await navigateAndLogin(view, '/admin/api-tokens', 'admin-api-tokens')
-    await waitForText(view, 'Connection info')
+    await waitForText(view, adminSettingsDictionary.en.connectionInfoHeading)
 
-    await clickLinkByText(view, 'Issue API access token')
+    await clickLinkByText(view, adminSettingsDictionary.en.issueToken)
     await waitForPage(view, 'admin-api-token-create')
     const tokenDescription = `SCIM E2E ${Date.now()}`
     await setInputValue(view, '#token-desc', tokenDescription)
-    await clickSummaryByText(view, 'SCIM 2.0 API')
+    await clickSummaryByText(view, adminSettingsDictionary.en.scimScopesHeading)
     await view.click('input[value="scim:users:read"]')
     await view.click('input[value="scim:users:write"]')
-    await clickButtonByText(view, 'Issue API access token')
+    await clickButtonByText(view, adminSettingsDictionary.en.issueToken)
 
-    await waitForText(view, 'The API access token has been issued.')
+    await waitForText(view, adminSettingsDictionary.en.apiTokenIssuedNotice)
     expect(
       await view.evaluate(`(() => [...document.querySelectorAll('input')]
         .map((input) => input.value)
         .find((value) => value.split('.').length === 3) ?? '')()`),
     ).toMatch(/^[^.]+\.[^.]+\.[^.]+$/)
-    await clickLinkByText(view, 'Back to token list')
+    await clickLinkByText(view, adminSettingsDictionary.en.backToTokens)
     await waitForPage(view, 'admin-api-tokens')
     await waitForText(view, tokenDescription)
 
@@ -227,7 +247,7 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
     })()`)
     expect(revoked).toBe(true)
     await clickSelector(view, '[role="dialog"] button:last-child')
-    await waitForText(view, 'The token has been revoked.')
+    await waitForText(view, adminSettingsDictionary.en.tokenRevokedNotice)
   } finally {
     view.close()
   }
@@ -265,7 +285,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     // wi-314 T014: register/edit now live on dedicated routes reached via links,
     // not an inline form on the list page, so the resulting notice from the old
     // same-page flow no longer carries across the redirect back to the list.
-    await clickLinkByText(view, 'Register resource server')
+    await clickLinkByText(view, adminMcpResourceServersDictionary.en.registerResourceServer)
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/new$/)
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', 'MCP E2E')
@@ -288,7 +308,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await setInputValue(view, '#name', 'MCP E2E updated')
     await setInputValue(view, '#scopes', 'mcp.read')
     await setSelectValue(view, '#state', 'disabled')
-    await clickButtonByText(view, 'Update')
+    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     // 'Disabled' is also literal <option> text in the still-current edit form, so wait
     // for the post-save redirect back to the list before asserting the committed state.
     await waitForUrl(view, /\/admin\/mcp-resource-servers$/)
@@ -297,12 +317,15 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await selectMcpResourceServerRow(view, resource, deleteButton)
     expect(
       await view.evaluate(`${deleteButton}.parentElement.parentElement.textContent`),
-    ).toContain('Disabled')
+    ).toContain(adminMcpResourceServersDictionary.en.statusDisabled)
 
     await clickElementByAriaLabel(view, `Delete: ${resource}`)
     await view.click('[role="dialog"] button:last-child')
     // 削除の通知は URI ではなく表示名で示す。
-    await waitForText(view, 'MCP E2E updated has been deleted.')
+    await waitForText(
+      view,
+      adminMcpResourceServersDictionary.en.deletedNotice.replace('{resource}', 'MCP E2E updated'),
+    )
     expect(await view.evaluate(`${deleteButton} === null`)).toBe(true)
   } finally {
     view.close()
@@ -313,10 +336,10 @@ test('admin signing key rotation action is available to tenant admins', async ()
   const view = await openWebView({ width: 1280, height: 1800 })
   try {
     await navigateAndLogin(view, '/admin/keys', 'admin-keys')
-    await waitForText(view, 'Signing keys')
+    await waitForText(view, adminKeysDictionary.en.pageTitle)
     expect(
       await view.evaluate<boolean>(`(() => [...document.querySelectorAll('button')]
-        .some((button) => (button.textContent ?? '').includes('Rotate')))()`),
+        .some((button) => (button.textContent ?? '').includes(${JSON.stringify(adminKeysDictionary.en.executeRotate)})))()`),
     ).toBe(true)
   } finally {
     view.close()
@@ -344,7 +367,11 @@ test('account connected application consent can be revoked from the browser', as
       }
       await Bun.sleep(POLL_INTERVAL_MS)
     }
-    if (needsConsent) await clickButtonByAnyText(view, ['許可', 'Allow'])
+    if (needsConsent)
+      await clickButtonByAnyText(view, [
+        consentPageDictionary.ja.allow,
+        consentPageDictionary.en.allow,
+      ])
     await waitForUrl(view, /localhost:3000\/callback/)
 
     await view.navigate(`${uiOrigin}/account/applications`)
@@ -354,7 +381,10 @@ test('account connected application consent can be revoked from the browser', as
     await waitForText(view, 'Demo Client')
     // 同じ利用者で同意する他の spec (front-channel-logout など) の同意も一覧に残るので、
     // 先頭のボタンではなく Demo Client の名前を持つボタンを押し、一覧の空表示ではなくそのボタンの消失を確かめる。
-    const revokeLabel = 'Revoke access for “Demo Client”'
+    const revokeLabel = accountApplicationsDictionary.en.revokeLabel.replace(
+      '{name}',
+      'Demo Client',
+    )
     await clickElementByAriaLabel(view, revokeLabel)
     await waitForText(view, 'Access for “Demo Client” has been revoked.')
     expect(
@@ -372,20 +402,20 @@ test('account TOTP enrollment and removal step-up work from the browser', async 
   try {
     await navigateAndLogin(view, '/account/security', 'account-security')
 
-    await clickButtonByText(view, 'Set up authenticator app')
-    await waitForText(view, 'Setup key')
+    await clickButtonByText(view, accountSecurityDictionary.en.setUpTotp)
+    await waitForText(view, accountSecurityDictionary.en.setupKey)
     const secret = String(
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     expect(secret).not.toBe('')
     await setInputValue(view, '#totp-code', totpCode(secret))
-    await clickButtonByText(view, 'Complete enrollment')
-    await waitForText(view, 'Authenticator app enrolled.')
+    await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
+    await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
 
     await setInputValue(view, '#remove-code', totpCode(secret))
-    await clickButtonByText(view, 'Remove authenticator app')
+    await clickButtonByText(view, accountSecurityDictionary.en.removeTotp)
     // ログインの直後のトークンは直近の認証を示すので、再認可を求められずに解除が通る。
-    await waitForText(view, 'The authenticator app has been removed.')
+    await waitForText(view, accountSecurityDictionary.en.totpRemoved)
   } finally {
     view.close()
   }
@@ -406,11 +436,11 @@ test('account session list can revoke a different browser session', async () => 
     await navigateAndLogin(currentSession, '/account', 'account-home')
     await currentSession.navigate(`${uiOrigin}/account/activity`)
     await waitForPage(currentSession, 'account-activity')
-    await waitForText(currentSession, 'End other sessions')
+    await waitForText(currentSession, accountActivityDictionary.en.endOther)
     const revokedSessionID = String(
       await currentSession.evaluate(`(() => {
       const target = [...document.querySelectorAll('button')]
-        .find((button) => (button.textContent ?? '').trim() === 'End')
+        .find((button) => (button.textContent ?? '').trim() === ${JSON.stringify(accountActivityDictionary.en.end)})
       if (!target) return ''
       const sessionID = target.closest('[data-session-id]')?.getAttribute('data-session-id') ?? ''
       target.click()
@@ -465,7 +495,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
     // wi-147: イベントカテゴリとユーザー ID (操作者) は同じ検索条件一覧の行として操作する。
     // 既定行 (field=quick.category) の値 select は 2 番目の <select>。
     await setSelectValueAt(view, '[data-slot="select-trigger"]', 1, 'authentication')
-    await clickButtonByText(view, 'Add condition')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.addCondition)
     // 追加した行 (既定 field=event.type) の種類 select は 3 番目の <select>。
     await setSelectValueAt(view, '[data-slot="select-trigger"]', 2, 'quick.actor_id')
     await setInputValue(
@@ -473,7 +503,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
       'input[placeholder="e.g., usr_… (the actor\'s user ID)"]',
       '00000000-0000-4000-8000-000000000001',
     )
-    await clickButtonByText(view, 'Filter')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.filterAction)
 
     // wi-147: 検索実行後は URL が同期し、共有 URL / reload で同じ検索結果を復元できる。
     const searchURL = await waitForLocationHref(
@@ -484,14 +514,14 @@ test('admin audit log can be filtered and export can be triggered', async () => 
     // ID で決まる。先頭の行が選ばれて出る payload ではなく、一覧の行の表示名で確かめる。
     await waitForText(view, USER_AUTHENTICATED_LABEL)
 
-    await clickButtonByText(view, 'Export')
-    await waitForText(view, 'Queued')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.exportAction)
+    await waitForText(view, adminAuditEventsDictionary.en.exportQueued)
     const exportURL = await view.evaluate('window.__raAuditExportURL ?? ""')
     expect(String(exportURL)).toContain('/api/admin/v1/audit-events/exports?')
     expect(String(exportURL)).toContain('category=authentication')
     expect(String(exportURL)).toContain('user_id=00000000-0000-4000-8000-000000000001')
-    await clickButtonByText(view, 'Cancel export')
-    await waitForText(view, 'Canceled')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.exportCancel)
+    await waitForText(view, adminAuditEventsDictionary.en.exportCanceled)
 
     await view.navigate(searchURL)
     await waitForPage(view, 'admin-audit-events', 30_000)
@@ -505,13 +535,13 @@ test('system audit export can be requested and canceled', async () => {
   const view = await openWebView({ width: 1280, height: 2000 })
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/audit-events', 'system-audit-events')
-    await clickButtonByText(view, 'Export')
-    await waitForText(view, 'Queued')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.exportAction)
+    await waitForText(view, adminAuditEventsDictionary.en.exportQueued)
     expect(
       await view.evaluate('document.querySelector("[data-audit-export-id]")?.dataset.exportScope'),
     ).toBe('system')
-    await clickButtonByText(view, 'Cancel export')
-    await waitForText(view, 'Canceled')
+    await clickButtonByText(view, adminAuditEventsDictionary.en.exportCancel)
+    await waitForText(view, adminAuditEventsDictionary.en.exportCanceled)
   } finally {
     view.close()
   }
@@ -524,7 +554,7 @@ test('admin audit pagination preserves addressable history and supports both end
     const totalPages = await waitForPaginationPage(view, 1)
     expect(totalPages).toBeGreaterThan(1)
 
-    await clickElementByAriaLabel(view, 'Next')
+    await clickElementByAriaLabel(view, commonDictionary.en.nextPage)
     const secondURL = await waitForLocationHref(view, /limit=1.*cursor=/)
     await waitForPaginationPage(view, 2)
 
@@ -539,11 +569,11 @@ test('admin audit pagination preserves addressable history and supports both end
     await waitForPage(view, 'admin-audit-events', 30_000)
     await waitForPaginationPage(view, 2)
 
-    await clickElementByAriaLabel(view, 'First')
+    await clickElementByAriaLabel(view, commonDictionary.en.firstPage)
     await waitForLocationHref(view, /\/admin\/audit_events\?limit=1$/)
     await waitForPaginationPage(view, 1)
 
-    await clickElementByAriaLabel(view, 'Last')
+    await clickElementByAriaLabel(view, commonDictionary.en.lastPage)
     await waitForLocationHref(view, /limit=1.*cursor=/)
     await waitForPaginationPage(view, totalPages)
     const lastDisabled = await view.evaluate(
@@ -564,14 +594,14 @@ test('admin user attribute schema can add and delete a custom attribute', async 
     // wi-314 T015: adding an attribute now happens on a dedicated route reached via
     // a link, redirecting back to the list on success rather than showing a
     // same-page notice, so the new key showing up in the list is the success signal.
-    await clickLinkByText(view, 'Add user attribute')
+    await clickLinkByText(view, adminTenantAttributesDictionary.en.addAttribute)
     await waitForUrl(view, /\/admin\/tenant\/attributes\/new$/)
     await setInputValue(view, '#attr-label', 'E2E attribute')
     await setInputValue(view, '#attr-key', key)
     await setSelectValue(view, '#attr-type', 'string')
     await setSelectValue(view, '#attr-visibility', 'self_readable')
     await setCheckboxValue(view, '#attr-editable', true)
-    await clickButtonByText(view, 'Save')
+    await clickButtonByText(view, accountProfileDictionary.en.save)
 
     await waitForText(view, key)
 
@@ -580,8 +610,8 @@ test('admin user attribute schema can add and delete a custom attribute', async 
       await view.evaluate(`document.querySelector('[role="dialog"]')?.textContent ?? ''`),
     ).toContain(key)
     await view.click('[role="dialog"] button:last-child')
-    await waitForText(view, 'The attribute has been deleted.')
-    await waitForText(view, 'No custom attributes yet.')
+    await waitForText(view, adminTenantAttributesDictionary.en.deletedNotice)
+    await waitForText(view, adminTenantAttributesDictionary.en.noCustomAttributesNotice)
   } finally {
     view.close()
   }
@@ -596,9 +626,9 @@ test('account email change confirms through the local SMTP sink', async () => {
     await navigateAndLogin(view, '/account/emails', 'account-emails')
 
     const nextEmail = `alice.e2e.${Date.now()}@example.com`
-    await clickButtonByText(view, 'Change')
+    await clickButtonByText(view, accountEmailsDictionary.en.change)
     await setInputValue(view, '#new-email', nextEmail)
-    await clickButtonByText(view, 'Send confirmation email')
+    await clickButtonByText(view, accountEmailsDictionary.en.send)
 
     await waitForText(view, nextEmail)
     const verifyURL = await waitForEmailURL(nextEmail, '/account/email/verify')
@@ -608,13 +638,13 @@ test('account email change confirms through the local SMTP sink', async () => {
     await waitForPage(view, 'email-verify')
     await view.navigate(verifyURL)
     await waitForPage(view, 'email-verify')
-    await clickButtonByText(view, 'Confirm email address')
-    await waitForText(view, 'Your email address has been confirmed.')
+    await clickButtonByText(view, emailVerifyPageDictionary.en.confirmEmail)
+    await waitForText(view, emailVerifyPageDictionary.en.confirmed)
 
     // 同じリンクをもう一度開いて確定すると拒否される。
     await view.navigate(verifyURL)
     await waitForPage(view, 'email-verify')
-    await clickButtonByText(view, 'Confirm email address')
+    await clickButtonByText(view, emailVerifyPageDictionary.en.confirmEmail)
     await waitForText(view, 'The confirmation link is invalid or expired.')
   } finally {
     view.close()
@@ -634,22 +664,22 @@ test('password reset succeeds through the local SMTP sink without external mail'
     const nextPassword = `reset-password-${suffix}`
 
     await navigateAndLogin(view, '/admin/users', 'admin-users')
-    await clickLinkByText(view, 'Add user')
+    await clickLinkByText(view, adminUsersDictionary.en.addUser)
     await waitForPage(view, 'admin-user-create')
     await setInputValue(view, 'input[name="preferred_username"]', username)
     await setInputValue(view, 'input[name="name"]', 'Reset E2E')
     await setInputValue(view, 'input[name="email"]', email)
     await setInputValue(view, 'input[name="password"]', initialPassword)
     await setCheckboxValue(view, 'input[name="email_verified"]', true)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminUsersDictionary.en.add)
     await waitForPage(view, 'admin-user-detail')
     await waitForText(view, username)
 
     await view.navigate(`${uiOrigin}/forgot_password`)
     await waitForPage(view, 'forgot-password')
     await setInputValue(view, 'input[name="email"]', email)
-    await clickButtonByText(view, 'Send reset link')
-    await waitForText(view, 'If an account exists, we sent a password reset email.')
+    await clickButtonByText(view, passwordRecoveryDictionary.en.sendResetLink)
+    await waitForText(view, passwordRecoveryDictionary.en.resetSent)
 
     const resetURL = await waitForEmailURL(email, '/reset_password')
     // リンクを二度開く。先読みで消費されるなら、この後の更新は通らない。
@@ -658,14 +688,14 @@ test('password reset succeeds through the local SMTP sink without external mail'
     await view.navigate(resetURL)
     await waitForPage(view, 'reset-password')
     await setInputValue(view, 'input[name="new_password"]', nextPassword)
-    await clickButtonByText(view, 'Update password')
-    await waitForText(view, 'Your password was updated. You can sign in now.')
+    await clickButtonByText(view, passwordRecoveryDictionary.en.updatePassword)
+    await waitForText(view, passwordRecoveryDictionary.en.passwordUpdated)
 
     // 同じリンクをもう一度開いて送信すると拒否される。
     await view.navigate(resetURL)
     await waitForPage(view, 'reset-password')
     await setInputValue(view, 'input[name="new_password"]', `${nextPassword}-again`)
-    await clickButtonByText(view, 'Update password')
+    await clickButtonByText(view, passwordRecoveryDictionary.en.updatePassword)
     await waitForText(view, 'The reset link is invalid or expired.')
   } finally {
     view.close()
@@ -680,7 +710,7 @@ test('admin application lifecycle and agent credential binding work from the bro
     const agentName = `e2e-agent-${suffix}`
 
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')
-    await clickLinkByText(view, 'Add application')
+    await clickLinkByText(view, adminApplicationsDictionary.en.addApplication)
     await waitForUrl(view, /\/admin\/applications\/new$/)
     await setInputValue(view, '#app-name', appName)
     await setInputValue(view, '#app-redirects', `https://client.example.test/callback/${suffix}`)
@@ -690,7 +720,7 @@ test('admin application lifecycle and agent credential binding work from the bro
     // creation redirects straight to the detail page.
     await selectDropdownOption(view, 'client_secret_basic', 'tls_client_auth')
     await setInputValue(view, '#app-tls-dn', `CN=e2e-agent-${suffix}`)
-    await clickButtonByExactText(view, 'Add')
+    await clickEnabledButtonByText(view, adminUsersDictionary.en.add)
     // Excludes /new: that path also matches [^/]+$, so without the negative lookahead
     // this would resolve immediately against the still-current create-page URL instead
     // of waiting for the post-creation redirect to the real detail page.
@@ -701,22 +731,27 @@ test('admin application lifecycle and agent credential binding work from the bro
     const clientID = String(
       await view.evaluate(`(() => {
         const label = [...document.querySelectorAll('label')]
-          .find((node) => node.textContent?.trim() === 'Client ID')
+          .find((node) => node.textContent?.trim() === ${JSON.stringify(adminApplicationsDictionary.en.clientIdFieldLabel)})
         return label?.parentElement?.querySelector('code')?.textContent?.trim() ?? ''
       })()`),
     )
     expect(clientID).not.toBe('')
-    await clickLinkByText(view, 'Edit')
+    await clickLinkByText(view, adminApplicationsDictionary.en.edit)
     await waitForUrl(view, /\/admin\/applications\/[^/]+\/edit$/)
     await waitForText(view, demo.username)
-    await selectDropdownOption(view, 'Select…', demo.username)
-    await clickButtonByText(view, 'Assign')
+    await chooseSearchOption(
+      view,
+      adminApplicationsDictionary.en.selectUserFieldLabel,
+      demo.username,
+      demo.username,
+    )
+    await clickButtonByText(view, adminApplicationsDictionary.en.assign)
     await waitForText(view, demo.username)
 
     await view.navigate(`${uiOrigin}/admin/agents`)
     await waitForPage(view, 'admin-agents')
     // 資格情報の操作は専用の管理画面で即時に確定する。
-    await clickLinkByText(view, 'Register agent')
+    await clickLinkByText(view, adminAgentsDictionary.en.addAgent)
     await waitForUrl(view, /\/admin\/agents\/new$/)
     await setInputValue(view, '#agent-name', agentName)
     // 認証用クライアントはこのテストでは作らない。
@@ -726,24 +761,24 @@ test('admin application lifecycle and agent credential binding work from the bro
     await view.click('form button[type="submit"]')
     await waitForPage(view, 'admin-agent-detail')
 
-    await clickLinkByText(view, 'Manage credentials')
+    await clickLinkByText(view, adminAgentsDictionary.en.manageCredentials)
     await waitForPage(view, 'admin-agent-credentials')
     await view.evaluate(
-      `[...document.querySelectorAll('label')].find(node => node.textContent.includes('Use an existing client'))?.querySelector('input')?.click()`,
+      `[...document.querySelectorAll('label')].find(node => node.textContent.includes(${JSON.stringify(credentialFlowDictionary.en.existing)}))?.querySelector('input')?.click()`,
     )
     await setInputValue(view, '#agent-credential-client', clientID)
-    await clickButtonByText(view, 'Bind')
+    await clickButtonByText(view, adminAgentsDictionary.en.bind)
     await waitForText(view, clientID)
 
     // 束縛の直後は一覧に ID が出ても、再読み込みが終わるまで解除ボタンは無効のままである。
-    await clickEnabledButtonByText(view, 'Unbind')
+    await clickEnabledButtonByText(view, adminAgentsDictionary.en.unbind)
     await clickSelector(view, '[role="dialog"] button:last-child')
-    await waitForText(view, 'No credentials are bound.')
+    await waitForText(view, adminAgentsDictionary.en.noCredentialsNotice)
 
     await view.navigate(appDetailURL)
     await waitForText(view, appName)
-    await clickButtonByText(view, 'Delete')
-    await clickButtonByText(view, 'Delete application')
+    await clickButtonByText(view, adminAgentsDictionary.en.deleteAgent)
+    await clickButtonByText(view, adminApplicationsDictionary.en.confirmDelete)
     await waitForPage(view, 'admin-applications')
   } finally {
     view.close()
@@ -758,7 +793,7 @@ test('admin user list opens a user detail page', async () => {
     await view.click('aside a[href*="/admin/users/"]:not([href$="/edit"])')
     await waitForPage(view, 'admin-user-detail')
     await waitForUrl(view, /\/admin\/users\/[^/]+$/)
-    await waitForText(view, 'User ID')
+    await waitForText(view, adminUsersDictionary.en.userId)
   } finally {
     view.close()
   }
@@ -774,33 +809,33 @@ test('admin can reset a user authenticator from the browser', async () => {
   const view = await openWebView({ width: 1280, height: 2200 })
   try {
     await navigateAndLogin(view, '/account/security', 'account-security')
-    await clickButtonByText(view, 'Set up authenticator app')
-    await waitForText(view, 'Setup key')
+    await clickButtonByText(view, accountSecurityDictionary.en.setUpTotp)
+    await waitForText(view, accountSecurityDictionary.en.setupKey)
     const secret = String(
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     expect(secret).not.toBe('')
     await setInputValue(view, '#totp-code', totpCode(secret))
-    await clickButtonByText(view, 'Complete enrollment')
-    await waitForText(view, 'Authenticator app enrolled.')
+    await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
+    await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
 
     // alice の seed 済み UUID (seed/manifests/test.yaml) に直接遷移し、一覧の並びに
     // 依存せず対象を確定する。
     await view.navigate(`${uiOrigin}/admin/users/00000000-0000-4000-8000-000000000001`)
     await waitForPage(view, 'admin-user-detail')
-    await waitForText(view, 'User ID')
+    await waitForText(view, adminUsersDictionary.en.userId)
 
-    await clickElementByAriaLabel(view, 'User actions')
-    await clickMenuItemByText(view, 'Reset authenticators')
-    await waitForText(view, 'Emergency recovery action')
+    await clickElementByAriaLabel(view, adminUsersDictionary.en.userActionsAriaLabel)
+    await clickMenuItemByText(view, adminUsersDictionary.en.resetAuthenticators)
+    await waitForText(view, adminUsersDictionary.en.resetAuthenticatorsBadge)
     // setCheckboxValue はこの base-ui 制御コンポーネントの onChange を確実に発火
     // しないため、実クリックで切り替える。
     await view.click('#reset-target-totp')
-    await clickButtonByText(view, 'Reset')
-    await waitForText(view, 'The authenticators have been reset.')
+    await clickButtonByText(view, adminUsersDictionary.en.resetConfirm)
+    await waitForText(view, adminUsersDictionary.en.authenticatorResetNotice)
 
-    await clickElementByAriaLabel(view, 'User actions')
-    await waitForText(view, 'Approve MFA enrollment for 15 minutes')
+    await clickElementByAriaLabel(view, adminUsersDictionary.en.userActionsAriaLabel)
+    await waitForText(view, adminUsersDictionary.en.issueMfaEnrollmentBypass)
   } finally {
     view.close()
   }

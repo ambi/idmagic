@@ -1,67 +1,68 @@
+import { shellDictionary } from '../../src/components/shell.i18n'
 import { POLL_INTERVAL_MS } from './polling'
 
 // 製品のメニュー定義から生成せず、E2E がたどる表示名と遷移先を固定する。
 export const adminNavigationPages = [
   {
     key: 'applications',
-    label: ['アプリケーション', 'Applications'],
-    group: ['アプリケーション連携', 'Application integrations'],
+    label: [shellDictionary.ja.applications, shellDictionary.en.applications],
+    group: [shellDictionary.ja.navIntegrations, shellDictionary.en.navIntegrations],
     path: '/admin/applications',
     marker: 'admin-applications',
   },
   {
     key: 'groups',
-    label: ['グループ', 'Groups'],
-    group: ['ディレクトリ', 'Directory'],
+    label: [shellDictionary.ja.groups, shellDictionary.en.groups],
+    group: [shellDictionary.ja.navDirectory, shellDictionary.en.navDirectory],
     path: '/admin/groups',
     marker: 'admin-groups',
   },
   {
     key: 'agents',
-    label: ['エージェント一覧', 'Agent list'],
-    group: ['エージェント', 'Agents'],
+    label: [shellDictionary.ja.agentList, shellDictionary.en.agentList],
+    group: [shellDictionary.ja.agents, shellDictionary.en.agents],
     path: '/admin/agents',
     marker: 'admin-agents',
   },
   {
     key: 'audit-events',
-    label: ['監査イベント', 'Audit events'],
-    group: ['運用と設定', 'Operations and settings'],
+    label: [shellDictionary.ja.auditEvents, shellDictionary.en.auditEvents],
+    group: [shellDictionary.ja.navOperations, shellDictionary.en.navOperations],
     path: '/admin/audit_events',
     marker: 'admin-audit-events',
   },
   {
     key: 'mcp-resource-servers',
-    label: ['MCP リソースサーバー', 'MCP resource servers'],
-    group: ['エージェント', 'Agents'],
+    label: [shellDictionary.ja.mcpResourceServers, shellDictionary.en.mcpResourceServers],
+    group: [shellDictionary.ja.agents, shellDictionary.en.agents],
     path: '/admin/mcp-resource-servers',
     marker: 'admin-mcp-resource-servers',
   },
   {
     key: 'cross-app-access',
-    label: ['アプリ間アクセス', 'Cross-app access'],
-    group: ['アクセス制御', 'Access control'],
+    label: [shellDictionary.ja.crossAppAccess, shellDictionary.en.crossAppAccess],
+    group: [shellDictionary.ja.navAccess, shellDictionary.en.navAccess],
     path: '/admin/cross-app-access',
     marker: 'admin-cross-app-access',
   },
   {
     key: 'keys',
-    label: ['署名鍵', 'Signing keys'],
-    group: ['運用と設定', 'Operations and settings'],
+    label: [shellDictionary.ja.signingKeys, shellDictionary.en.signingKeys],
+    group: [shellDictionary.ja.navOperations, shellDictionary.en.navOperations],
     path: '/admin/keys',
     marker: 'admin-keys',
   },
   {
     key: 'tenant-attributes',
-    label: ['ユーザー属性', 'User attributes'],
-    group: ['ディレクトリ', 'Directory'],
+    label: [shellDictionary.ja.userAttributes, shellDictionary.en.userAttributes],
+    group: [shellDictionary.ja.navDirectory, shellDictionary.en.navDirectory],
     path: '/admin/tenant/attributes',
     marker: 'admin-tenant-attributes',
   },
   {
     key: 'settings',
-    label: ['設定', 'Settings'],
-    group: ['運用と設定', 'Operations and settings'],
+    label: [shellDictionary.ja.settings, shellDictionary.en.settings],
+    group: [shellDictionary.ja.navOperations, shellDictionary.en.navOperations],
     path: '/admin/settings',
     marker: 'admin-settings',
   },
@@ -73,7 +74,7 @@ export async function clickAdminNavigation(
 ): Promise<void> {
   const state = await view.evaluate(`(() => {
     const nav = [...document.querySelectorAll('nav')]
-      .find((node) => ['管理メニュー', 'Admin navigation'].includes(node.getAttribute('aria-label')))
+      .find((node) => [${JSON.stringify(shellDictionary.ja.adminNavigation)}, ${JSON.stringify(shellDictionary.en.adminNavigation)}].includes(node.getAttribute('aria-label')))
     const link = [...(nav?.querySelectorAll('a') ?? [])]
       .find((node) => ${JSON.stringify(page.label)}.includes(node.textContent.trim()))
     if (link) { link.click(); return 'clicked' }

@@ -1,7 +1,9 @@
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import { identityProvidersDictionary } from '../../src/features/admin-identity-providers/AdminIdentityProvidersPage.i18n'
 import { expect, test } from 'bun:test'
 import {
-  clickButtonByExactText,
   clickButtonByText,
+  clickEnabledButtonByText,
   navigateAndLogin,
   openWebView,
   uiOrigin,
@@ -28,18 +30,22 @@ test('metadata input assistance rejects a local issuer and keeps manual configur
   const view = await openWebView({ width: 1280, height: 1800 })
   try {
     await navigateAndLogin(view, '/admin/identity-providers/new', 'admin-identity-provider-create')
-    await clickButtonByText(view, 'English')
-    await fill(view, 'Display name', 'Metadata preview E2E')
-    await fill(view, 'Issuer URL', 'https://127.0.0.1')
-    await clickButtonByText(view, 'Fetch metadata')
-    await waitForText(view, "Couldn't fetch metadata candidates. Check the issuer.")
+    await clickButtonByText(view, commonDictionary.en.english)
+    await fill(view, identityProvidersDictionary.en.displayName, 'Metadata preview E2E')
+    await fill(view, identityProvidersDictionary.en.issuer, 'https://127.0.0.1')
+    await clickButtonByText(view, identityProvidersDictionary.en.fetchMetadata)
+    await waitForText(view, identityProvidersDictionary.en.metadataFailed)
     expect(await view.evaluate('window.location.pathname')).toContain('/identity-providers/new')
-    await fill(view, 'Issuer URL', 'https://manual.example')
-    await fill(view, 'Client ID', 'manual-client')
-    await fill(view, 'Authorization endpoint', 'https://manual.example/auth')
-    await fill(view, 'Token endpoint', 'https://manual.example/token')
-    await fill(view, 'JWKS URI', 'https://manual.example/jwks')
-    await clickButtonByExactText(view, 'Register')
+    await fill(view, identityProvidersDictionary.en.issuer, 'https://manual.example')
+    await fill(view, identityProvidersDictionary.en.clientId, 'manual-client')
+    await fill(
+      view,
+      identityProvidersDictionary.en.authorizationEndpoint,
+      'https://manual.example/auth',
+    )
+    await fill(view, identityProvidersDictionary.en.tokenEndpoint, 'https://manual.example/token')
+    await fill(view, identityProvidersDictionary.en.jwksUri, 'https://manual.example/jwks')
+    await clickEnabledButtonByText(view, identityProvidersDictionary.en.create)
     await waitForPage(view, 'admin-identity-provider-detail')
     await waitForText(view, 'https://manual.example/auth')
     await view.navigate(`${uiOrigin}/admin/identity-providers`)

@@ -1,3 +1,7 @@
+import { accountHomeDictionary } from '../../src/features/account/AccountHomePage.i18n'
+import { passwordRecoveryDictionary } from '../../src/features/auth-flow/PasswordRecoveryPages.i18n'
+import { shellDictionary } from '../../src/components/shell.i18n'
+import { systemTenantsDictionary } from '../../src/features/system-tenants/SystemTenantsPage.i18n'
 // wi-75: SCL に追加済みの UI シナリオを、まず画面到達性と主要導線の
 // ブラウザ E2E として固定する。低レベル usecase の重複検査ではなく、
 // SPA route loader、OIDC RP ログイン、サイドバー遷移、フォーム送信の接続を検証する。
@@ -25,12 +29,18 @@ test('login assistance pages render and forgot password has enumeration-safe suc
     await view.type(demo.email)
     await view.click('button[type="submit"]')
 
-    await waitForAnyText(view, ['アカウントが確認できた場合', 'If an account exists'])
+    await waitForAnyText(view, [
+      passwordRecoveryDictionary.ja.resetSent,
+      passwordRecoveryDictionary.en.resetSent,
+    ])
 
     await view.navigate(`${uiOrigin}/reset_password`)
     await waitForPage(view, 'reset-password')
 
-    await waitForAnyText(view, ['リセットリンクが不正です。', 'The reset link is invalid.'])
+    await waitForAnyText(view, [
+      passwordRecoveryDictionary.ja.invalidResetLink,
+      passwordRecoveryDictionary.en.invalidResetLink,
+    ])
   } finally {
     view.close()
   }
@@ -42,17 +52,45 @@ test('account portal scenarios are reachable after account-audience login', asyn
     await navigateAndLogin(view, '/account', 'account-home')
 
     const pages = [
-      [['アプリ', 'Apps'], '/account/apps', 'account-apps'],
-      [['アカウント情報', 'Profile'], '/account/profile', 'account-profile'],
-      [['メールアドレス', 'Email addresses'], '/account/emails', 'account-emails'],
-      [['セキュリティ', 'Security'], '/account/security', 'account-security'],
-      [['アクティビティ', 'Activity'], '/account/activity', 'account-activity'],
-      [['接続済みアプリ', 'Connected apps'], '/account/applications', 'account-applications'],
-      [['データとプライバシー', 'Data and privacy'], '/account/data', 'account-data'],
+      [[shellDictionary.ja.apps, shellDictionary.en.apps], '/account/apps', 'account-apps'],
+      [
+        [shellDictionary.ja.profile, shellDictionary.en.profile],
+        '/account/profile',
+        'account-profile',
+      ],
+      [
+        [accountHomeDictionary.ja.emailAddress, shellDictionary.en.emailAddresses],
+        '/account/emails',
+        'account-emails',
+      ],
+      [
+        [shellDictionary.ja.security, shellDictionary.en.security],
+        '/account/security',
+        'account-security',
+      ],
+      [
+        [shellDictionary.ja.activity, shellDictionary.en.activity],
+        '/account/activity',
+        'account-activity',
+      ],
+      [
+        [shellDictionary.ja.connectedApps, shellDictionary.en.connectedApps],
+        '/account/applications',
+        'account-applications',
+      ],
+      [
+        [shellDictionary.ja.dataAndPrivacy, shellDictionary.en.dataAndPrivacy],
+        '/account/data',
+        'account-data',
+      ],
     ] as const
 
     for (const [label, path, marker] of pages) {
-      await clickNavLinkByAnyText(view, ['マイページメニュー', 'Account navigation'], [...label])
+      await clickNavLinkByAnyText(
+        view,
+        [shellDictionary.ja.accountNavigation, shellDictionary.en.accountNavigation],
+        [...label],
+      )
       await waitForLocationPath(view, path)
       await waitForPage(view, marker)
     }
@@ -85,12 +123,23 @@ test('system console cross-tenant surfaces are reachable and the admin console h
     await navigateAndLoginAsSystemAdmin(view, '/system/tenants', 'system-tenants')
 
     const systemPages = [
-      [['監査イベント', 'Audit events'], '/system/audit-events', 'system-audit-events'],
-      [['非同期ジョブ', 'Background jobs'], '/system/jobs', 'system-jobs'],
+      [
+        [
+          systemTenantsDictionary.ja.quotaAuditEventsRetained,
+          systemTenantsDictionary.en.quotaAuditEventsRetained,
+        ],
+        '/system/audit-events',
+        'system-audit-events',
+      ],
+      [[shellDictionary.ja.jobs, shellDictionary.en.jobs], '/system/jobs', 'system-jobs'],
     ] as const
 
     for (const [label, path, marker] of systemPages) {
-      await clickNavLinkByAnyText(view, ['システムメニュー', 'System navigation'], [...label])
+      await clickNavLinkByAnyText(
+        view,
+        [shellDictionary.ja.systemNavigation, shellDictionary.en.systemNavigation],
+        [...label],
+      )
       await waitForLocationPath(view, path)
       await waitForPage(view, marker)
     }
