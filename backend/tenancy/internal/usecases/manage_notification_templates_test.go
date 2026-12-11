@@ -2,7 +2,10 @@ package usecases_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/notification/email_memory"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
 	tenancyusecases "github.com/ambi/idmagic/backend/tenancy/internal/usecases"
@@ -256,7 +260,7 @@ func TestSendTestNotificationGoesToTheActorOnly(t *testing.T) {
 	result, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{
 			Email: "operator@example.test", DisplayName: "operator",
-		})
+		}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,6 +278,45 @@ func TestSendTestNotificationGoesToTheActorOnly(t *testing.T) {
 	}
 }
 
+// deliveryResult は送信境界の成否だけを決める Notifier である。
+type deliveryResult bool
+
+func (d deliveryResult) Notify(context.Context, notificationports.Notification) bool { return bool(d) }
+
+// scenario `Tenancy: プレビューは実送信せずテスト送信は操作者本人にしか届かない`
+// 送信を試みたら成否によらず EmailSent を発行し、SIEM が試し送りの失敗も観測できるようにする。
+// 受信者はアドレスの SHA-256 だけを記録する。
+//
+//spec:covers REQ-TENANCY-018, EX-TENANCY-018-01: テスト送信は成否によらず purpose が notification_test の EmailSent を発行する。
+func TestSendTestNotificationEmitsEmailSentWithTheOutcome(t *testing.T) {
+	for _, delivered := range []bool{true, false} {
+		ctx := context.Background()
+		deps, _ := newNotificationTemplateDeps(ctx, t)
+		deps.Notifier = deliveryResult(delivered)
+		var events []spec.DomainEvent
+		deps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
+		now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+
+		result, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
+			notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{
+				Email: "operator@example.test", DisplayName: "operator",
+			}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Delivered != delivered {
+			t.Fatalf("delivered=%v, want %v", result.Delivered, delivered)
+		}
+		sum := sha256.Sum256([]byte("operator@example.test"))
+		want := &tenancydomain.EmailSent{
+			At: now, ToHash: hex.EncodeToString(sum[:]), Purpose: "notification_test", Delivered: delivered,
+		}
+		if len(events) != 1 || !reflect.DeepEqual(events[0], want) {
+			t.Fatalf("delivered=%v: events=%#v, want [%#v]", delivered, events, want)
+		}
+	}
+}
+
 // scenario `Tenancy: プレビューは実送信せずテスト送信は操作者本人にしか届かない`
 // (extension at 4): 操作者が検証済みアドレスを持たなければ拒否する。
 func TestSendTestNotificationRequiresAnActorAddress(t *testing.T) {
@@ -281,7 +324,7 @@ func TestSendTestNotificationRequiresAnActorAddress(t *testing.T) {
 	deps, sender := newNotificationTemplateDeps(ctx, t)
 
 	_, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
-		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{DisplayName: "operator"})
+		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{DisplayName: "operator"}, time.Now())
 	if !errors.Is(err, tenancyusecases.ErrTestNotificationRecipient) {
 		t.Fatalf("error = %v, want ErrTestNotificationRecipient", err)
 	}
@@ -303,7 +346,7 @@ func TestSendTestNotificationUsesTheStoredOverride(t *testing.T) {
 	if _, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{
 			Email: "operator@example.test", DisplayName: "operator",
-		}); err != nil {
+		}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.Sent) != 1 {

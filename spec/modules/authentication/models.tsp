@@ -80,7 +80,7 @@ model EmailSent {
   occurredAt: utcDateTime;
   @doc("受信者のメールアドレスの SHA-256 の 16 進数。")
   toHash: string;
-  @doc("`password_reset`、`email_change`、`email_verification` など。")
+  @doc("`password_reset`、`email_change`、`email_verification`、`notification_test` など。")
   purpose: string;
   delivered: boolean;
 }

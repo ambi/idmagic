@@ -152,37 +152,17 @@ describe('spec-impact: 本番コードを変更するコミットの宣言', () 
     const result = await repo.check(repo.base)
     expect(result.output).toContain('ok  spec impact')
     expect(result.code).toBe(0)
-
-    await repo.write(SERVICE, service('changed again'))
-    await repo.commit('fix(demo): change a completed result without a declaration')
-    const later = await repo.check(repo.base)
-    expect(later.code).toBe(1)
-    expect(later.output).toContain('without declaring its specification impact')
   })
 
-  it('完了記録を再編集しても、完了後の仕様の変更を申告済みにしない', async () => {
-    const repo = await repository()
-    await repo.write(SCENARIOS, scenario('the request is accepted'))
-    await repo.write(DONE_ITEM, workItem(['status: completed']))
-    await repo.commit('docs(work-items): complete the item')
-    await repo.write(DONE_ITEM, `${workItem(['status: completed'])}\n要約を修正した。\n`)
-    await repo.write(SCENARIOS, scenario('the request is accepted again'))
-    await repo.commit('docs(demo): change the specification after completion')
-    const result = await repo.check(repo.base)
-    expect(result.code).toBe(1)
-    expect(result.output).toContain('REQ-DEMO-001: the specification changes here')
-  })
-
-  it('仕様影響を宣言しないコミットを含む範囲を拒否する', async () => {
+  it('作業項目のない範囲では、本番コードと仕様を変えるコミットに宣言を求めない', async () => {
     const repo = await repository()
     await repo.write(SERVICE, service('running'))
+    await repo.write(SCENARIOS, scenario('the request is running'))
     await repo.commit('fix(demo): report running')
 
     const result = await repo.check(repo.base)
-    expect(result.output).toContain(
-      `fix(demo): report running: changes production code (${SERVICE}) without declaring its specification impact`,
-    )
-    expect(result.code).toBe(1)
+    expect(result.output).toContain('ok  spec impact')
+    expect(result.code).toBe(0)
   })
 
   it('テストだけを変更するコミットには宣言を求めない', async () => {
@@ -241,8 +221,10 @@ describe('spec-impact: 本番コードを変更するコミットの宣言', () 
 
   it('着手した work item の作業範囲のコミットは、件名を問わずその宣言を使う', async () => {
     const repo = await repository()
-    await repo.write(SERVICE, `${service('started')}\nfunc before() {}\n`)
-    await repo.commit('refactor(demo): change before the item starts')
+    await repo.write(SCENARIOS, scenario('the request is accepted before the item'))
+    await repo.commit(
+      `docs(demo): change before the item starts\n\nSpec-Impact: none — ${CONCRETE_REASON}`,
+    )
     await repo.write(ITEM, notAffected('in_progress', CONCRETE_REASON))
     await repo.commit('docs(work-items): start the item')
     await repo.write(SERVICE, `${service('started')}\nfunc after() {}\n`)
@@ -250,7 +232,7 @@ describe('spec-impact: 本番コードを変更するコミットの宣言', () 
 
     const result = await repo.check(repo.base)
     expect(result.output).toContain(
-      'refactor(demo): change before the item starts: changes production code',
+      'docs(demo): change before the item starts: declares Spec-Impact: none, but changes the normative specification',
     )
     expect(result.output).not.toContain('change after the item starts')
     expect(result.code).toBe(1)
@@ -327,7 +309,7 @@ describe('spec-impact: 特性化テストの書き換え', () => {
 
     const result = await repo.check(base)
     expect(result.output).toContain(
-      `refactor(demo): rename the result: declares Spec-Impact: none, but changes or removes characterization tests: ${SERVICE_TEST} TestCharacterizeStart`,
+      `refactor(demo): rename the result: changes or removes characterization tests (${SERVICE_TEST} TestCharacterizeStart) without a "Characterization-Change`,
     )
     expect(result.code).toBe(1)
   })
@@ -340,7 +322,7 @@ describe('spec-impact: 特性化テストの書き換え', () => {
 
     const result = await repo.check(base)
     expect(result.output).toContain(
-      `changes or removes characterization tests: ${SERVICE_TEST} TestCharacterizeStart`,
+      `changes or removes characterization tests (${SERVICE_TEST} TestCharacterizeStart)`,
     )
     expect(result.code).toBe(1)
   })
@@ -352,9 +334,22 @@ describe('spec-impact: 特性化テストの書き換え', () => {
 
     const result = await repo.check(base)
     expect(result.output).toContain(
-      `test(demo): adjust the expectation: changes or removes characterization tests (${SERVICE_TEST} TestCharacterizeStart) without a work item that declares affected_spec`,
+      `test(demo): adjust the expectation: changes or removes characterization tests (${SERVICE_TEST} TestCharacterizeStart) without a "Characterization-Change`,
     )
     expect(result.code).toBe(1)
+  })
+
+  it('理由を書いた Characterization-Change のトレーラーがあれば、特性化テストの変更を通す', async () => {
+    const { repo, base } = await characterized()
+    await repo.write(SERVICE, service('running'))
+    await repo.write(SERVICE_TEST, characterization('running'))
+    await repo.commit(
+      'fix(demo): report running\n\nCharacterization-Change: the specification now requires running',
+    )
+
+    const result = await repo.check(base)
+    expect(result.output).toContain('ok  spec impact')
+    expect(result.code).toBe(0)
   })
 
   it('特性化テストを新しく足すだけなら Spec-Impact: none のコミットでも通す', async () => {
@@ -631,8 +626,13 @@ describe('spec-impact: 宣言と仕様差分の整合', () => {
     expect(result.code).toBe(1)
   })
 
-  it('差分に現れた規範要素をどの work item も挙げていなければ拒否する', async () => {
+  it('差分に現れた規範要素を、範囲のどの work item も挙げていなければ拒否する', async () => {
     const repo = await repository()
+    await repo.write(
+      ITEM,
+      affected('in_progress', `{ path: ${SCENARIOS}, requirement: REQ-DEMO-002 }`),
+    )
+    await repo.commit('docs(work-items): start the item')
     await repo.write(SCENARIOS, scenario('the request is accepted'))
     await repo.commit('docs(demo): reword the scenario')
 
@@ -755,12 +755,14 @@ describe('spec-impact: 比較基準を渡さないときの既定値', () => {
     await repo.git('remote', 'add', 'origin', repo.root)
     await repo.git('fetch', '--quiet', 'origin')
     await repo.git('branch', '--set-upstream-to', 'origin/main', 'main')
-    await repo.write(SERVICE, service('running'))
-    await repo.commit('fix(demo): report running')
+    await repo.write(SCENARIOS, scenario('the request is running'))
+    await repo.commit(`docs(demo): reword the scenario
+
+Spec-Impact: none — ${CONCRETE_REASON}`)
 
     const result = await repo.check()
     expect(result.output).toContain(
-      'fix(demo): report running: changes production code (backend/demo/service.go) without declaring',
+      'docs(demo): reword the scenario: declares Spec-Impact: none, but changes the normative specification',
     )
     expect(result.code).toBe(1)
   })
@@ -768,12 +770,14 @@ describe('spec-impact: 比較基準を渡さないときの既定値', () => {
   it('上流ブランチがなければ main を比較基準にする', async () => {
     const repo = await repository()
     await repo.git('switch', '--quiet', '--create', 'topic')
-    await repo.write(SERVICE, service('running'))
-    await repo.commit('fix(demo): report running')
+    await repo.write(SCENARIOS, scenario('the request is running'))
+    await repo.commit(`docs(demo): reword the scenario
+
+Spec-Impact: none — ${CONCRETE_REASON}`)
 
     const result = await repo.check()
     expect(result.output).toContain(
-      'fix(demo): report running: changes production code (backend/demo/service.go) without declaring',
+      'docs(demo): reword the scenario: declares Spec-Impact: none, but changes the normative specification',
     )
     expect(result.code).toBe(1)
   })

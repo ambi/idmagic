@@ -78,6 +78,7 @@ func (d Deps) notificationTemplateDeps() tenancyusecases.NotificationTemplateDep
 			TenantRepo: d.TenantRepo, BrandingRepo: d.BrandingRepo, TemplateRepo: d.NotificationTemplateRepo,
 		},
 		Notifier: d.Notifier,
+		Emit:     d.Emit,
 	}
 }
 
@@ -260,7 +261,7 @@ func (d Deps) handleSendTestNotification(c *echo.Context) error {
 	}
 	recipient := tenancyusecases.TestNotificationActor{DisplayName: operator.DisplayName, Email: operator.Email}
 	result, err := tenancyusecases.SendTestNotification(c.Request().Context(), d.notificationTemplateDeps(),
-		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), recipient)
+		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), recipient, time.Now().UTC())
 	if body, ok := notificationTemplateRejected(err); ok {
 		return r.Status400(c, body)
 	}

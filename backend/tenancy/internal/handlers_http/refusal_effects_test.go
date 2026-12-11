@@ -534,13 +534,15 @@ func TestNotificationTemplateRefusesUnknownPlaceholderAndSendsTheBuiltinDefault(
 		t.Fatalf("前提が壊れている: 送信数 = %d, want 1", len(server.sender.Sent))
 	}
 	builtinMessage := server.sender.Sent[0]
+	// 事前の試し送りが発行した EmailSent は数えない。
+	eventsBefore := len(*server.events)
 
 	refused := server.send(t, http.MethodPut, refusalTemplatePath+"/password_reset/ja", map[string]any{
 		"subject": "件名", "body_text": "{{password}}", "body_html": "<p>{{password}}</p>",
 	})
 	assertTenancyProblem(t, refused, http.StatusBadRequest, "invalid_notification_template")
-	if len(*server.events) != 0 {
-		t.Fatalf("拒否された更新が %d 件のイベントを発行した", len(*server.events))
+	if emitted := len(*server.events) - eventsBefore; emitted != 0 {
+		t.Fatalf("拒否された更新が %d 件のイベントを発行した", emitted)
 	}
 
 	after := server.templateDetail(t)

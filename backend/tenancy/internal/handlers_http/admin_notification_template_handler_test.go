@@ -289,10 +289,10 @@ func TestNotificationTemplatePreviewDoesNotSend(t *testing.T) {
 // scenario `Tenancy: プレビューは実送信せずテスト送信は操作者本人にしか届かない`
 // 宛先は操作者本人に固定され、リクエストで指定できない。
 //
-//spec:covers EX-TENANCY-018-01: 管理 API のテスト送信は要求された別宛先を使わず操作者本人へ送る。
-//verify:operation SendTestNotification: POST は 200 の delivered=true と操作者本人の宛先を返し、その一人へ送る。
+//spec:covers REQ-TENANCY-018, EX-TENANCY-018-01: 管理 API のテスト送信は要求された別宛先を使わず操作者本人へ送り、EmailSent を発行する。
+//verify:operation SendTestNotification: POST は 200 の delivered=true と操作者本人の宛先を返し、その一人へ送り、EmailSent を発行する。
 func TestNotificationTemplateTestSendGoesToTheActorOnly(t *testing.T) {
-	e, sender, _ := newNotificationTemplateServer(t, notificationAdmin())
+	e, sender, events := newNotificationTemplateServer(t, notificationAdmin())
 
 	rec := notificationRequest(t, e, http.MethodPost, notificationTemplatePath+"/password_reset/ja/test",
 		map[string]any{"to": "victim@example.test"})
@@ -311,6 +311,15 @@ func TestNotificationTemplateTestSendGoesToTheActorOnly(t *testing.T) {
 	}
 	if len(sender.Sent) != 1 || sender.Sent[0].To != "operator@example.test" {
 		t.Fatalf("sent=%+v", sender.Sent)
+	}
+	var sent []*tenancydomain.EmailSent
+	for _, event := range *events {
+		if emailSent, ok := event.(*tenancydomain.EmailSent); ok {
+			sent = append(sent, emailSent)
+		}
+	}
+	if len(sent) != 1 || sent[0].Purpose != "notification_test" || !sent[0].Delivered {
+		t.Fatalf("EmailSent events=%+v, want one notification_test with delivered=true", sent)
 	}
 }
 

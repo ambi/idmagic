@@ -132,3 +132,16 @@ type NotificationTemplateReset struct {
 
 func (e *NotificationTemplateReset) EventType() string     { return "NotificationTemplateReset" }
 func (e *NotificationTemplateReset) OccurredAt() time.Time { return e.At }
+
+// EmailSent は、テナント管理者の試し送りのメールを送信境界へ渡した結果である。送信境界は
+// フェイルオープンなので、送信の失敗は Delivered だけに現れる。Authentication と
+// IdManagement も同じワイヤ表現（TypeSpec の EmailSent）で自分の送信を記録する。
+type EmailSent struct {
+	At        time.Time `json:"-"`
+	ToHash    string    `json:"toHash"`
+	Purpose   string    `json:"purpose"`
+	Delivered bool      `json:"delivered"`
+}
+
+func (e *EmailSent) EventType() string     { return "EmailSent" }
+func (e *EmailSent) OccurredAt() time.Time { return e.At }
