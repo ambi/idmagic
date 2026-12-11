@@ -119,7 +119,7 @@
 - Then サンプル値を展開した件名・テキスト本文・HTML 本文が返る
 - Then メールは送信されず、上書きも保存されない
 - When "operator" が SendTestNotification を呼び出す
-- Then 宛先は "operator" 自身のアドレスに固定され、EmailSent が発行される
+- Then 宛先は "operator" 自身のアドレスに固定され、purpose が "notification_test" の EmailSent が発行される
 
 ### Example: EX-TENANCY-018-02 文面に利用者名などの差し込み値が含まれる
 
