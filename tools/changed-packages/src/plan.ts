@@ -4,7 +4,7 @@
  * layer is rerun only where both sides' changes can reach it.
  */
 
-import { type GoPackage, goImpact } from './changed-packages.ts'
+import { type GoPackage, goImpact, isRootDocument } from './changed-packages.ts'
 import type { Layer, MiseChange } from './mise-change.ts'
 
 export type Decision = { selected: boolean; reasons: string[] }
@@ -54,7 +54,7 @@ export function planChange(
   const taskChange = files.includes('mise.toml') && mise?.all === false ? mise : undefined
   const paths = taskChange ? files.filter((path) => path !== 'mise.toml') : files
   const unowned = paths
-    .filter((path) => !OWNED.some((prefix) => path.startsWith(prefix)))
+    .filter((path) => !isRootDocument(path) && !OWNED.some((prefix) => path.startsWith(prefix)))
     .map((path) => `${path} is outside every layer`)
   /** A layer that owns a prefix runs when a path under it, or a path no layer owns, changes. */
   const owning = (layer: Layer, prefix: string): Decision => {
