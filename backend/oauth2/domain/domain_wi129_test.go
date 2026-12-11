@@ -124,7 +124,10 @@ func TestNeedsReauthentication(t *testing.T) {
 	}{
 		{"prompt=login 未充足", AuthorizationRequestPolicy{Prompt: new("login")}, base, base, false, true},
 		{"prompt=login 充足済み", AuthorizationRequestPolicy{Prompt: new("login")}, base, base, true, false},
+		{"prompt=login consent 未充足", AuthorizationRequestPolicy{Prompt: new("login consent")}, base, base, false, true},
+		{"prompt=consent だけは再認証不要", AuthorizationRequestPolicy{Prompt: new("consent")}, base, base, false, false},
 		{"prompt=none は再認証不要", AuthorizationRequestPolicy{Prompt: new("none")}, base, base, false, false},
+		{"prompt=none でも max_age 超過", AuthorizationRequestPolicy{Prompt: new("none"), MaxAge: new(60)}, base, base.Add(2 * time.Minute), false, true},
 		{"max_age 超過", AuthorizationRequestPolicy{MaxAge: new(60)}, base, base.Add(2 * time.Minute), false, true},
 		{"max_age 内", AuthorizationRequestPolicy{MaxAge: new(300)}, base, base.Add(time.Minute), false, false},
 		{"指定なし", AuthorizationRequestPolicy{}, base, base, false, false},

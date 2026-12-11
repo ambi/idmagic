@@ -143,6 +143,8 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - `acr_values` が MFA の水準を求め、既存のセッションが MFA の水準を満たさないとき、OAuth2 は、ログインからやり直させずに、TOTP、WebAuthn、未使用の復旧コードのうち利用者が登録したいずれかの第二要素の画面へ進ませる。
 - `acr_values` が MFA の水準を求め、利用者が第二要素を一つも登録していない場合、OAuth2 は、認可コードを発行せずに、`state` と発行者の識別子を含む `unmet_authentication_requirements` を登録済みの `redirect_uri` へ返す。
 - `prompt=none` でセッションがない場合、OAuth2 は、画面もログインへのリダイレクトも出さずに、`state` と発行者の識別子を含む `login_required` を登録済みの `redirect_uri` へ返す。
+- `prompt` が `login` を含む要求を既存のセッションで受けたとき、OAuth2 は、ほかのトークンと組み合わせていても、ログインからやり直させる。
+- `max_age` を過ぎた `auth_time` のセッションで認可の要求を受けたとき、OAuth2 は、ログインからやり直させ、`prompt=none` の要求には認可コードを発行せずに `login_required` を `redirect_uri` へ返す。
 - 未登録の `redirect_uri` か `client_id` のない要求を受けた場合、OAuth2 は、リダイレクトせずに `invalid_request` のエラーの画面を返す。
 - `openid` を含む要求か、登録した `redirect_uri` が一件でないクライアントの要求で `redirect_uri` を省いた場合、OAuth2 は、リダイレクトせずに `invalid_request` のエラーの画面を返し、認可リクエストを保存しない。
 - `client_id`、`redirect_uri`、`state` のいずれかが重複した要求を受けた場合、OAuth2 は、認可コードを発行せずに、リダイレクトしないで `invalid_request` のエラーの画面を返す。
