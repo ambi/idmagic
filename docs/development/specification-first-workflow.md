@@ -444,6 +444,8 @@ OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とす
   `mise.toml` は変更前後を比較し、タスクだけの変更なら、そのタスクへ検査の閉包が届く層と `check` を選ぶ。
   タスク以外の変更や内容の取得失敗では全層へ戻し、Go のタスクが変われば全パッケージを選ぶ。
   選ばなかった層は理由とともに `.verification/verify-selection.json` に残る。
+  直下の Markdown（`AGENTS.md`、`README.md` など）は `docs/` と同じく `check` だけを選ぶ。
+  各層の出力は `.verification/verify-changed/` に層ごとのファイルとして残り、失敗した層は要約にそのパスが出る。失敗の原因は、実行し直す前にこのファイルで読む。
 - ブラウザーに届く変更は、対象の `test-ui-e2e-file` または `test-ui-e2e` を加える。
   `verify-changed` はブラウザー E2E を選ばない。
   辞書（`*.i18n.ts`）の値だけの変更は、E2E が辞書の値を参照するので省ける。

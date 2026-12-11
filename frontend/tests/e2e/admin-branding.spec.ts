@@ -65,8 +65,9 @@ test('Tenant branding controls the sign-in aside', async () => {
     await waitForText(admin, brandingTabDictionary.en.brandingUpdatedNotice)
     const compactLogin = await openWebView({ width: 1280, height: 960 })
     try {
+      // 同意画面まで進めるので、共有スタックで先に保存された同意に依存させない。
       await compactLogin.navigate(
-        `${uiOrigin}${authorizePath('hidden-sign-in-aside')}&prompt=login`,
+        `${uiOrigin}${authorizePath('hidden-sign-in-aside')}&prompt=login%20consent`,
       )
       await waitForPage(compactLogin, 'login')
       expect(
