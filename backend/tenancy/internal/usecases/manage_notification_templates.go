@@ -2,6 +2,8 @@ package usecases
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -11,6 +13,7 @@ import (
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
@@ -41,6 +44,8 @@ type NotificationTemplateDeps struct {
 	Tenant notificationports.TenantNotificationSource
 	// Notifier はテスト送信に使う。プレビューは描画だけなので使わない。
 	Notifier notificationports.Notifier
+	// Emit は試し送りの EmailSent を記録する。nil なら発行しない。
+	Emit func(spec.DomainEvent)
 }
 
 // NotificationTemplateInput は上書きの保存とプレビューの入力。プレビューでは空の
@@ -248,7 +253,7 @@ func PreviewNotificationTemplate(
 // 指定できない。
 func SendTestNotification(
 	ctx context.Context, deps NotificationTemplateDeps, tenantID string,
-	key notificationports.TemplateKey, locale string, actor TestNotificationActor,
+	key notificationports.TemplateKey, locale string, actor TestNotificationActor, now time.Time,
 ) (*TestNotificationResult, error) {
 	if _, _, err := resolveTemplate(ctx, deps, tenantID, key, locale); err != nil {
 		return nil, err
@@ -266,6 +271,12 @@ func SendTestNotification(
 		RecipientLocale: locale,
 		Vars:            vars,
 	})
+	if deps.Emit != nil {
+		sum := sha256.Sum256([]byte(to))
+		deps.Emit(&tenancydomain.EmailSent{
+			At: now, ToHash: hex.EncodeToString(sum[:]), Purpose: "notification_test", Delivered: delivered,
+		})
+	}
 	return &TestNotificationResult{Delivered: delivered, To: to}, nil
 }
 
