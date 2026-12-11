@@ -29,6 +29,19 @@ describe('planChange', () => {
     ).toEqual({ check: true, go: [], ui: true, tools: true })
   })
 
+  it('checks repository-root documents like docs/ instead of every layer', () => {
+    for (const path of ['AGENTS.md', 'README.md', 'CONTRIBUTING.md', 'SECURITY.md']) {
+      expect(selected(planChange([path], PACKAGES))).toEqual({
+        check: true,
+        go: [],
+        ui: false,
+        tools: false,
+      })
+    }
+    // A Markdown file in an unowned directory is still unowned.
+    expect(selected(planChange(['infra2/README.md'], PACKAGES)).ui).toBe(true)
+  })
+
   it('selects every layer for a path no layer owns', () => {
     const plan = planChange(['mise.toml'], PACKAGES)
     expect(selected(plan)).toEqual({

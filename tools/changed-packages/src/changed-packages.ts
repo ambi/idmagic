@@ -43,6 +43,14 @@ const NOT_GO_INPUTS = [
   'frontend/tests/',
 ]
 
+/**
+ * A Markdown document at the repository root (AGENTS.md, README.md, ...). Like
+ * docs/, only the repository checks read it; tests use their own fixtures.
+ */
+export function isRootDocument(path: string): boolean {
+  return !path.includes('/') && path.endsWith('.md')
+}
+
 /** Strip the `[pkg.test]` variant suffix `go list -test` adds. */
 function base(importPath: string): string {
   return importPath.replace(/ \[.*\]$/, '')
@@ -100,7 +108,7 @@ export function goImpact(
   const reasons: string[] = []
   const changed = new Set<string>()
   for (const path of changedFiles) {
-    if (NOT_GO_INPUTS.some((prefix) => path.startsWith(prefix))) continue
+    if (isRootDocument(path) || NOT_GO_INPUTS.some((prefix) => path.startsWith(prefix))) continue
     const claimed = claimingPackage(path, packages)
     if (claimed) changed.add(claimed.importPath)
     // A deleted package's importers change in the same diff, so its files add nothing.
