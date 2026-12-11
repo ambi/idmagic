@@ -47,6 +47,8 @@ export type CheckedCommit = {
   diff: SpecificationDiff
   /** 親コミットに存在し、このコミットで変わったか消えた特性化テスト。 */
   changedCharacterizations: readonly string[]
+  /** `Characterization-Change` トレーラーの値。トレーラーがなければ undefined。 */
+  characterizationChange?: string | undefined
 }
 
 export type SpecImpactInput = {
@@ -149,7 +151,7 @@ export function parseSpecImpactTrailer(value: string): { error: string } | undef
   return {
     error:
       `Spec-Impact accepts only "none", not "${kind}". ` +
-      'A change that alters the specification needs a work item.',
+      'Declare a change that alters the specification in the work item or the pull request description.',
   }
 }
 
@@ -240,38 +242,30 @@ function verifyWorkItem(item: CheckedWorkItem): string[] {
   return findings
 }
 
+/**
+ * 作業項目の作業範囲の外のコミットを確かめる。
+ *
+ * 本番コードの変更に宣言は求めない。仕様影響は Pull Request の説明で宣言し、レビューで
+ * 仕様の差分と照らす。機械で確かめるのは、`Spec-Impact: none` と仕様の差分の矛盾と、
+ * 特性化テストの書き換えだけである。特性化テストを黙って書き換えると、それが検出した
+ * 振る舞いの変化を消せるので、`Characterization-Change` トレーラーで理由を残させる。
+ */
 function verifyCommit(commit: CheckedCommit): string[] {
   const findings: string[] = []
-  if (commit.trailer === undefined) {
-    if (commit.productionPaths.length > 0) {
-      const [first, ...others] = commit.productionPaths
-      const more = others.length > 0 ? ` and ${others.length} more` : ''
+  if (commit.trailer !== undefined) {
+    const trailer = parseSpecImpactTrailer(commit.trailer)
+    if (trailer) return [trailer.error]
+    const changes = normativeChanges([commit.diff])
+    if (changes.length > 0) {
       findings.push(
-        `changes production code (${first}${more}) without declaring its specification impact; ` +
-          'commit it within the work range of a work item that declares affected_spec or spec_impact, ' +
-          'or add a "Spec-Impact: none — <what stays the same>" trailer',
+        `declares Spec-Impact: none, but changes the normative specification: ${changes.join(', ')}`,
       )
     }
-    // 宣言のないコミットで書き換えられると、特性化テストが検出した振る舞いの変化を消せる。
-    if (commit.changedCharacterizations.length > 0) {
-      findings.push(
-        `changes or removes characterization tests (${commit.changedCharacterizations.join(', ')}) ` +
-          'without a work item that declares affected_spec',
-      )
-    }
-    return findings
   }
-  const trailer = parseSpecImpactTrailer(commit.trailer)
-  if (trailer) return [trailer.error]
-  const changes = normativeChanges([commit.diff])
-  if (changes.length > 0) {
+  if (commit.changedCharacterizations.length > 0 && !commit.characterizationChange?.trim()) {
     findings.push(
-      `declares Spec-Impact: none, but changes the normative specification: ${changes.join(', ')}`,
-    )
-  }
-  if (commit.changedCharacterizations.length > 0) {
-    findings.push(
-      `declares Spec-Impact: none, but changes or removes characterization tests: ${commit.changedCharacterizations.join(', ')}`,
+      `changes or removes characterization tests (${commit.changedCharacterizations.join(', ')}) ` +
+        'without a "Characterization-Change: <why the fixed behavior changes>" trailer',
     )
   }
   return findings
@@ -289,6 +283,9 @@ export function verifySpecImpact(input: SpecImpactInput): string[] {
       ),
     )
   }
+  // 申告漏れは、範囲に作業項目があるときだけ探す。作業項目のない変更（issue と Pull Request で
+  // 進める作業）は、仕様影響を Pull Request の説明で宣言する。
+  if (input.items.length === 0) return findings
   const claimed = claimedElements(
     input.items.flatMap((item) =>
       item.declaration.kind === 'affected' ? item.declaration.references : [],

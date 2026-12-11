@@ -49,6 +49,8 @@ type Commit = {
   subject: string
   /** `Spec-Impact` トレーラーの値。トレーラーがなければ undefined。 */
   trailer: string | undefined
+  /** `Characterization-Change` トレーラーの値。トレーラーがなければ undefined。 */
+  characterizationChange: string | undefined
   paths: string[]
 }
 
@@ -60,15 +62,23 @@ function commitsSince(from: string, git: Git): Commit[] {
     '--no-merges',
     '--no-renames',
     '--name-only',
-    '--format=%x1e%H%x1f%s%x1f%(trailers:key=Spec-Impact,valueonly,unfold)%x1f',
+    '--format=%x1e%H%x1f%s%x1f%(trailers:key=Spec-Impact,valueonly,unfold)%x1f' +
+      '%(trailers:key=Characterization-Change,valueonly,unfold)%x1f',
     `${from}..HEAD`,
   ])
   return (output ?? '')
     .split('\x1e')
     .slice(1)
     .map((record) => {
-      const [sha = '', subject = '', trailer = '', paths] = record.split('\x1f')
-      return { sha, subject, trailer: trailer.trim() || undefined, paths: lines(paths) }
+      const [sha = '', subject = '', trailer = '', characterization = '', paths] =
+        record.split('\x1f')
+      return {
+        sha,
+        subject,
+        trailer: trailer.trim() || undefined,
+        characterizationChange: characterization.trim() || undefined,
+        paths: lines(paths),
+      }
     })
 }
 
@@ -497,6 +507,7 @@ export async function checkSpecImpact(
       subject: commit.subject,
       productionPaths: commit.paths.filter((path) => isProductionCode(path, exclusions)),
       trailer: commit.trailer,
+      characterizationChange: commit.characterizationChange,
       diff: await repo.diffOf(segment),
       changedCharacterizations: repo.characterizationsOf(segment),
     })

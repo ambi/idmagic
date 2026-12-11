@@ -387,15 +387,24 @@ describe('verifySpecImpact の work item', () => {
 })
 
 describe('verifySpecImpact のコミット', () => {
-  it('本番コードを変更し、トレーラーのないコミットを失敗にする', () => {
-    const findings = verifyCommits(
-      commit({ productionPaths: ['backend/demo/a.go', 'backend/demo/b.go'] }),
-    )
-    expect(findings).toEqual([
+  it('本番コードを変更するコミットに、トレーラーを求めない', () => {
+    expect(
+      verifyCommits(commit({ productionPaths: ['backend/demo/a.go', 'backend/demo/b.go'] })),
+    ).toEqual([])
+  })
+
+  it('特性化テストを変えたコミットは、Characterization-Change のトレーラーがなければ失敗する', () => {
+    const changed = { changedCharacterizations: ['backend/demo/a_test.go TestCharacterizeA'] }
+    expect(verifyCommits(commit(changed))).toEqual([
       expect.stringContaining(
-        '01234567 refactor(demo): extract helper: changes production code (backend/demo/a.go and 1 more)',
+        'changes or removes characterization tests (backend/demo/a_test.go TestCharacterizeA) without a "Characterization-Change',
       ),
     ])
+    expect(
+      verifyCommits(
+        commit({ ...changed, characterizationChange: 'REQ-DEMO-001 now reports running' }),
+      ),
+    ).toEqual([])
   })
 
   it('理由を問わず none のトレーラーのあるコミットと、本番コードを変えないコミットを通す', () => {
@@ -440,8 +449,16 @@ describe('verifySpecImpact の申告漏れ', () => {
     changedTransitions: ['docs/modules/demo#Lifecycle'],
   })
 
-  it('差分の規範要素がどの work item の affected_spec にもなければ失敗する', () => {
-    const findings = verifySpecImpact({ items: [], commits: [], diffs: [changed] })
+  it('範囲に作業項目がなければ、申告漏れを探さない', () => {
+    expect(verifySpecImpact({ items: [], commits: [], diffs: [changed] })).toEqual([])
+  })
+
+  it('差分の規範要素が範囲のどの work item の affected_spec にもなければ失敗する', () => {
+    const findings = verifySpecImpact({
+      items: [affected([requirement('REQ-DEMO-008')], range())],
+      commits: [],
+      diffs: [changed],
+    })
     expect(findings.map((finding) => finding.split(':')[0])).toEqual([
       'REQ-DEMO-001',
       'REQ-DEMO-002',
