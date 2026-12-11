@@ -169,6 +169,42 @@ func TestAuthorizePromptLoginForcesReauthentication(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-005: prompt の login はほかのトークンと組み合わせても既存のセッションに再認証を求める。
+func TestAuthorizePromptLoginWithConsentForcesReauthentication(t *testing.T) {
+	authn := &authdomain.AuthenticationContext{
+		UserID: "user_alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+	}
+	e, _ := newAuthorizeTestServer(t, authn, nil)
+	rec := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"login consent"}}))
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 redirect, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); !strings.HasSuffix(loc, "/login") {
+		t.Fatalf("redirect Location=%q, want /login", loc)
+	}
+}
+
+//spec:covers REQ-OAUTH2-005: prompt=none でも max_age を過ぎたセッションには認可コードを発行せず login_required を返す。
+func TestAuthorizePromptNoneWithExpiredMaxAgeReturnsLoginRequired(t *testing.T) {
+	now := time.Now().UTC()
+	authn := &authdomain.AuthenticationContext{
+		UserID: "user_alice", AuthTime: now.Add(-time.Hour).Unix(), AMR: []string{"pwd"},
+	}
+	// 同意が済んでいるので、再認証の判定を誤れば認可コードまで進む。
+	consent := &oauthdomain.Consent{
+		UserID: "user_alice", ClientID: authClientID,
+		Scopes:    []string{"openid", "profile"},
+		State:     oauthdomain.ConsentGranted,
+		GrantedAt: now, ExpiresAt: now.Add(time.Hour),
+	}
+	e, _ := newAuthorizeTestServer(t, authn, consent)
+	rec := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"none"}, "max_age": {"60"}}))
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusSeeOther || !strings.Contains(loc, "error=login_required") || strings.Contains(loc, "code=") {
+		t.Fatalf("status=%d location=%q, want login_required without a code", rec.Code, loc)
+	}
+}
+
 func TestAuthorizeMaxAgeBeyondLastAuthForcesReauthentication(t *testing.T) {
 	// auth_time が 1 時間前、max_age=60 → NeedsReauthentication=true。
 	authn := &authdomain.AuthenticationContext{

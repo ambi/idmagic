@@ -69,17 +69,15 @@ type AuthorizationRequestPolicy struct {
 }
 
 // NeedsReauthentication は context (現セッション) が要件を満たすか判定する。
-//   - prompt=login: 常に true
-//   - prompt=none: 認証されていない場合は呼び出し側で access_denied
-//   - max_age: auth_time が古ければ true
+//   - prompt が login を含む: ほかのトークンと組み合わせても、ログインを済ませるまで true
+//   - max_age: auth_time が古ければ true。prompt=none でも判定し、呼び出し側が login_required にする
 //   - id_token_hint: 別ユーザー対象なら true (本実装ではプロト簡略化のため未検査)
+//
+// prompt は検証済みの値を受ける。解釈できない値は再認証の要求として扱わない。
 func NeedsReauthentication(p AuthorizationRequestPolicy, authTime, now time.Time, promptLoginSatisfied bool) bool {
 	if p.Prompt != nil {
-		switch *p.Prompt {
-		case "login":
+		if prompt, err := ParsePromptTokens(*p.Prompt); err == nil && prompt.Login {
 			return !promptLoginSatisfied
-		case "none":
-			return false
 		}
 	}
 	if p.MaxAge != nil {
