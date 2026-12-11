@@ -85,8 +85,8 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 
 ## 開発プロセスの設定
 
-作業は GitHub の issue で管理し、[ambi/skills](https://github.com/ambi/skills) の `new-issue`、`work-on-issue`、`merge-without-pr` で進める。
-`spec-change` と `update-design` は、IdMagic の配置を持つこのリポジトリの `.agents/skills` のものを使う。
+作業は GitHub の issue で管理し、[ambi/skills](https://github.com/ambi/skills) の skills（`new-issue`、`work-on-issue`、`merge-without-pr`、`spec-change`、`update-design`）で進める。
+仕様と設計を変えるときの IdMagic の配置と生成は、[仕様と設計を変えるときの IdMagic の配置と生成](docs/development/specification-first-workflow.md#仕様と設計を変えるときの-idmagic-の配置と生成)に従う。
 次の表は ambi/skills の差し込み点への IdMagic の値であり、ここにない差し込み点はデフォルトを使う。
 `work-items/` は issue への移行を待つ以前の記録であり、新しい作業項目は作らない。
 

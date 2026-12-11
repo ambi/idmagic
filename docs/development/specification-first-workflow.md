@@ -43,6 +43,31 @@
 要件 ID と状態機械の書式は、[要件一件の書式](../formats/specification-format.md#要件一件の書式)と[状態遷移](../formats/specification-format.md#状態遷移)に従う。
 実装中に規範の変更が必要だと分かった場合は仕様の段階へ戻り、実装を通すためだけに要件を緩めない。
 
+### 仕様と設計を変えるときの IdMagic の配置と生成
+
+`spec-change` と `update-design` は ambi/skills のものを使い、IdMagic では次の配置と生成を加える。
+`mise run brief -- --kind <種類> --target <対象パス>` に、公開 HTTP 契約を変えるときは `--concern contract`、境界を変えるときは `--concern boundary` を付けて読む節を選ぶ。
+
+| 対象 | 置き場所と手順 |
+| --- | --- |
+| 公開契約 | モデル、操作、HTTP のバインディング、要求と応答の形、ステータス、エラーの union、非推奨、認証方式は `spec/modules/<module>/{models,main}.tsp` に置く |
+| 機能の振る舞い | 機能仕様 `docs/modules/<module>/features/<feature>.md` の `## 操作` の下に、操作ごとの H3 と要件を置く。例は `<feature>.feature.md` に置き、`testdata/*.examples.json` から生成するほうを選ぶ |
+| 状態機械 | `testdata/<Machine>.statemachine.json` で編集し、`mise run generate-spec-from-testdata` で機能仕様へ反映する |
+| モジュールの境界と共有の値 | `docs/modules/<module>/README.md`、値オブジェクトは `data.md`、語彙は `glossary.md`、採用したプロトコルの規則は `standards.md` |
+| 複数のモジュールにまたがる保証 | `docs/modules/scenarios.feature.md`。参加するモジュールを名指す |
+| 細かな認可 | ポリシー言語を採るまではコードとテストに置き、共有の規則は `docs/design/security/authorization.md` が持つ |
+| 現在の設計 | 責務表は `docs/modules/README.md`、実装構成と依存規則は `docs/design/application/backend.md`、信頼境界の変化は `docs/design/security/threat-model.md` |
+
+仕様を変えたら、`mise run check-spec` を通してから派生物を再生成する。
+
+- `mise run build-site` で、OpenAPI のモジュールごとのタグと `site/index.html` ができることを確かめる。
+- TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `backend/shared/spec/operations_gen.go` を変更と一緒にコミットする。
+- `mise run check-published-api-compat` で、公開状態に応じた互換性を検査する。
+  ベースラインは、リリースの手順の `mise run update-api-baseline` でだけ更新する。
+- `spec/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。
+
+構造を変えたら、`mise run check-spec` と `mise run check-boundaries` を通す。
+
 ### 外部制約と利用側の成立
 
 外部の製品や標準に対応する変更では、実装の前に一次資料の必須条件を、提供する配置、信頼境界、クライアントの動作へ当てはめる。

@@ -17,26 +17,6 @@ const requiredMarkers = new Map<string, string[]>([
     'AGENTS.md',
     ['docs/development/coding-style.md', 'docs/development/task-context.md', '--target'],
   ],
-  [
-    '.agents/skills/spec-change/SKILL.md',
-    [
-      'spec/modules/<module>/{models,main}.tsp',
-      'docs/modules/<module>/features/<feature>.md',
-      '<feature>.feature.md',
-      'docs/development/task-context.md',
-      '--concern contract',
-    ],
-  ],
-  [
-    '.agents/skills/update-design/SKILL.md',
-    [
-      'docs/README.md',
-      'docs/design/application/backend.md',
-      'docs/modules/<module>/README.md',
-      'docs/development/task-context.md',
-      '--concern boundary',
-    ],
-  ],
 ])
 
 export const agentGuidanceFiles = [...requiredMarkers.keys()]
