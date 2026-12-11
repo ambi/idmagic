@@ -1,5 +1,5 @@
 /**
- * Turn one work item's normative references into where its reading starts.
+ * Turn a change's normative references into where its reading starts.
  *
  * The canonical documents declare the rules, TypeSpec declares the symbols,
  * and the traceability walk knows every file that names an identifier. This

@@ -16,8 +16,6 @@
     "@typespec/http": "1.18.0",
     "@typespec/openapi": "1.18.0",
     "@typespec/openapi3": "1.18.0",
-    "ajv": "^8.20.0",
-    "ajv-formats": "^3.0.1",
     "happy-dom": "21.0.4",
     "highlight.js": "11.12.0",
     "markdown-it": "^15.0.3",

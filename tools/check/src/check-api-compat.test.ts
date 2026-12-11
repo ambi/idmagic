@@ -83,13 +83,7 @@ describe('公開状態と API 互換性ゲート', () => {
 
   it('未公開でも現在仕様との整合とセキュリティの検査を集約から外さない', () => {
     const names = selectChecks(['all']).map((check) => check.name)
-    for (const name of [
-      'contract-drift',
-      'status-drift',
-      'security-controls',
-      'event-contract',
-      'work-items',
-    ]) {
+    for (const name of ['contract-drift', 'status-drift', 'security-controls', 'event-contract']) {
       expect(names).toContain(name)
     }
   })

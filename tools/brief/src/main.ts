@@ -1,13 +1,12 @@
 #!/usr/bin/env bun
 
 /**
- * 規範参照と、一次情報が持つ作業条件から着手時の候補を組み立てる。
+ * 変更の種類、対象、規範参照と、一次情報が持つ作業条件から着手時の候補を組み立てる。
  * 名前の言及と配置から導く候補は、実装や検証の完了を証明しない。
  */
 
 import { readdir, readFile, realpath } from 'node:fs/promises'
-import { basename, relative, resolve } from 'node:path'
-import { parseFrontmatterAndMarkdown } from '../../check/src/work-item-markdown.ts'
+import { relative, resolve } from 'node:path'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { deriveContext, measureCandidates, neighborCandidates, renderContext } from './context.ts'
 import { collectTraces } from './traces.ts'
@@ -20,23 +19,23 @@ import {
 } from './brief.ts'
 
 const root = resolve(process.env.SPEC_WORKSPACE_ROOT ?? resolve(import.meta.dir, '../../..'))
-const argument = process.argv[2]
 const usage =
-  'Usage: brief <work-item> [--kind <kind>] [--target <path>] [--concern boundary|effects|contract|security|performance] [--include history|neighbors]\n'
-if (argument === undefined || argument === '' || argument === '--help') {
-  process.stderr.write(usage)
-  process.exit(argument === '--help' ? 0 : 2)
-}
-
-async function findWorkItem(name: string): Promise<string> {
-  const stem = basename(name).replace(/\.md$/, '')
-  for (const directory of ['work-items/active', 'work-items/done']) {
-    for (const entry of await readdir(resolve(root, directory))) {
-      if (!entry.endsWith('.md')) continue
-      if (entry === `${stem}.md` || entry.startsWith(`${stem}-`)) return `${directory}/${entry}`
-    }
-  }
-  throw new Error(`no work item matches ${name}`)
+  'Usage: brief [--kind <kind>] [--target <path>] [--requirement <id>] [--symbol <TypeSpec symbol>] [--concern boundary|effects|contract|security|performance] [--include history|neighbors]\n' +
+  'Give at least one --target, --requirement, or --symbol. Options may repeat.\n'
+const KINDS = [
+  'feature',
+  'bugfix',
+  'refactor',
+  'docs',
+  'tooling',
+  'maintenance',
+  'infrastructure',
+  'operations',
+  'research',
+]
+if (process.argv[2] === '--help') {
+  process.stdout.write(usage)
+  process.exit(0)
 }
 
 function git(...args: string[]): string {
@@ -48,11 +47,11 @@ function git(...args: string[]): string {
  * Files naming an identifier the traceability walk does not index.
  *
  * That walk collects `REQ-*` and `EX-*`, which is what the Traceability page
- * draws. A standards requirement is a normative reference too, and a work item
- * may name one instead — so when the index has nothing, the working tree is
- * asked directly rather than reporting that nothing exists.
+ * draws. A standards requirement is a normative reference too, so when the
+ * index has nothing, the working tree is asked directly rather than reporting
+ * that nothing exists.
  */
-function namingFiles(id: string, word = false): { sources: string[]; workItems: string[] } {
+function namingFiles(id: string, word = false): string[] {
   const found = git(
     'grep',
     '-l',
@@ -62,12 +61,21 @@ function namingFiles(id: string, word = false): { sources: string[]; workItems: 
     '--',
     ':!docs',
     ':!spec',
+    ':!work-items',
   )
-  const paths = found === '' ? [] : found.split('\n')
-  return {
-    sources: paths.filter((one) => !one.startsWith('work-items/')),
-    workItems: paths.filter((one) => one.startsWith('work-items/')),
+  return found === '' ? [] : found.split('\n')
+}
+
+/** The document under docs/ that declares a normative identifier, with its declaration. */
+async function declaringDocument(
+  id: string,
+): Promise<{ path: string; declaration: string } | undefined> {
+  const found = git('grep', '-l', '--fixed-strings', '-w', id, '--', 'docs')
+  for (const path of found === '' ? [] : found.split('\n')) {
+    const declaration = extractDeclaration(await readFile(resolve(root, path), 'utf8'), id)
+    if (declaration) return { path, declaration }
   }
+  return undefined
 }
 
 /** Where TypeSpec declares a symbol, as `<path>:<line>`. */
@@ -97,33 +105,23 @@ async function typespecFiles(directory: string, found: string[] = []): Promise<s
   return found
 }
 
-const path = await findWorkItem(argument)
-const record = parseFrontmatterAndMarkdown(path, await readFile(resolve(root, path), 'utf8')) as {
-  affected_spec?: Array<{ path?: string; requirement?: string; symbol?: string }>
-  spec_impact?: { kind?: string; reason?: string }
-  change_kind?: string
-}
-const affected = record.affected_spec ?? []
 const seed = {
-  kind: record.change_kind ?? 'feature',
+  kind: 'feature',
   targets: [] as string[],
   concerns: [] as string[],
-  specification: record.spec_impact?.kind !== 'none',
+  specification: false,
 }
+const requirements: string[] = []
+const symbols: string[] = []
 const include = new Set<string>()
 try {
-  const args = process.argv.slice(3)
+  const args = process.argv.slice(2)
   for (let index = 0; index < args.length; index += 2) {
     const option = args[index]
     const value = args[index + 1]
     if (!value || value.startsWith('--')) throw new Error(`Missing value for ${option}`)
     if (option === '--kind') {
-      if (
-        !['feature', 'bugfix', 'refactor', 'docs', 'tooling', 'maintenance', 'operations'].includes(
-          value,
-        )
-      )
-        throw new Error(`Unknown kind: ${value}`)
+      if (!KINDS.includes(value)) throw new Error(`Unknown kind: ${value}`)
       seed.kind = value
     } else if (option === '--target') {
       const target = relative(root, resolve(root, value))
@@ -137,6 +135,10 @@ try {
       )
         throw new Error(`Target must stay within the repository: ${value}`)
       seed.targets.push(target)
+    } else if (option === '--requirement') {
+      requirements.push(value)
+    } else if (option === '--symbol') {
+      symbols.push(value)
     } else if (option === '--concern') {
       if (!['boundary', 'effects', 'contract', 'security', 'performance'].includes(value))
         throw new Error(`Unknown concern: ${value}`)
@@ -146,87 +148,74 @@ try {
       include.add(value)
     } else throw new Error(`Unknown option: ${option}`)
   }
+  if (seed.targets.length + requirements.length + symbols.length === 0)
+    throw new Error('Nothing to brief: give --target, --requirement, or --symbol')
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${usage}`)
   process.exit(2)
 }
+
+const declared = new Map<string, { path: string; declaration: string } | undefined>()
+for (const id of requirements) declared.set(id, await declaringDocument(id))
+seed.specification = requirements.length + symbols.length > 0
 seed.targets = [
   ...new Set([
     ...seed.targets,
-    ...affected.map((reference) => reference.path ?? '').filter(Boolean),
+    ...[...declared.values()].flatMap((one) => (one ? [one.path] : [])),
   ]),
 ]
 const workspace = createWorkspaceSnapshot(root)
 const context = await deriveContext(seed, workspace)
 
-const lines: string[] = [`# ${basename(path, '.md')}`, '', `Record: ${path}`, '']
-lines.push(
-  `Kind: ${seed.kind}; targets: ${seed.targets.join(', ') || 'none (supply --target)'}; concerns: ${seed.concerns.join(', ') || 'none'}`,
+const lines: string[] = [
+  '# Brief',
+  '',
+  `Kind: ${seed.kind}; targets: ${seed.targets.join(', ') || 'none'}; concerns: ${seed.concerns.join(', ') || 'none'}`,
   '',
   ...renderContext(context, await measureCandidates(context, workspace)),
-)
-if (affected.length === 0) {
-  const impact = record.spec_impact
-  lines.push(
-    `No \`affected_spec\` references${impact?.kind ? ` (spec_impact: ${impact.kind})` : ''}.`,
-    'Task context is derived from the kind and explicit targets above.',
-    '',
-  )
-} else {
-  // 判定の意味は 1 回だけ言う。記号ごとに繰り返せば、出力を読む時間が増える。
-  lines.push(COVERAGE_NOTE, '')
-}
+]
+// 判定の意味は 1 回だけ言う。記号ごとに繰り返せば、出力を読む時間が増える。
+if (seed.specification) lines.push(COVERAGE_NOTE, '')
 
 const traces = new Map(
-  (affected.some((one) => one.requirement) ? await collectTraces(root) : []).map((trace) => [
-    trace.id,
-    trace,
-  ]),
+  (requirements.length > 0 ? await collectTraces(root) : []).map((trace) => [trace.id, trace]),
 )
-const tspFiles = affected.some((one) => one.symbol) ? await typespecFiles('spec') : []
-
 const modules = new Set<string>()
 
-for (const reference of affected) {
-  const documentPath = reference.path ?? ''
-  modules.add(documentPath.match(/^docs\/modules\/([^/]+)\//)?.[1] ?? '')
+for (const id of requirements) {
+  const found = declared.get(id)
+  modules.add(found?.path.match(/^docs\/modules\/([^/]+)\//)?.[1] ?? '')
+  lines.push(
+    `## ${id}`,
+    '',
+    found ? `Declared in ${found.path}` : 'Declared nowhere under docs/',
+    '',
+  )
+  if (found) lines.push('```markdown', found.declaration, '```', '')
+  const sources = traces.get(id)?.sources ?? namingFiles(id)
+  const partition = partitionSources(sources)
+  lines.push(
+    `- Named by tests: ${partition.tests.join(', ') || 'none'}`,
+    `- Named by implementation: ${partition.implementation.join(', ') || 'none'}`,
+    `- Coverage: ${coverageLine(coverageOf(found?.declaration, sources))}`,
+    '',
+  )
+}
 
-  if (reference.requirement) {
-    const id = reference.requirement
-    lines.push(`## ${id}`, '', `Declared in ${documentPath}`, '')
-    const source = await readFile(resolve(root, documentPath), 'utf8').catch(() => '')
-    const declaration = extractDeclaration(source, id)
-    lines.push(
-      declaration ? '```markdown' : '',
-      declaration ?? `The document declares no ${id}.`,
-      declaration ? '```' : '',
-      '',
-    )
-    const trace = traces.get(id) ?? namingFiles(id)
-    const partition = partitionSources(trace.sources)
-    lines.push(
-      `- Named by tests: ${partition.tests.join(', ') || 'none'}`,
-      `- Named by implementation: ${partition.implementation.join(', ') || 'none'}`,
-      `- Named by work items: ${trace.workItems.join(', ') || 'none'}`,
-      `- Coverage: ${coverageLine(coverageOf(declaration, trace.sources))}`,
-      '',
-    )
-  }
-
-  if (reference.symbol) {
-    const declaration = await declarationOf(reference.symbol, tspFiles)
-    // 完全修飾名は Go にも TypeScript にも現れないので、宣言された名前で問う。
-    // `declarationOf` が宣言を探すときと同じ名前であり、答えの主語が揃う。
-    const name = reference.symbol.split('.').at(-1) ?? reference.symbol
-    const naming = namingFiles(name, true).sources
-    lines.push(
-      `## ${reference.symbol}`,
-      '',
-      `- Declared at: ${declaration ?? `not found under spec/ (record names ${documentPath})`}`,
-      `- Coverage: ${coverageLine(coverageOf(declaration, naming))}`,
-      '',
-    )
-  }
+const tspFiles = symbols.length > 0 ? await typespecFiles('spec') : []
+for (const symbol of symbols) {
+  const declaration = await declarationOf(symbol, tspFiles)
+  modules.add(declaration?.match(/^spec\/modules\/([^/]+)\//)?.[1] ?? '')
+  // 完全修飾名は Go にも TypeScript にも現れないので、宣言された名前で問う。
+  // `declarationOf` が宣言を探すときと同じ名前であり、答えの主語が揃う。
+  const name = symbol.split('.').at(-1) ?? symbol
+  lines.push(
+    `## ${symbol}`,
+    '',
+    `- Declared at: ${declaration ?? 'not found under spec/'}`,
+    `- Coverage: ${coverageLine(coverageOf(declaration, namingFiles(name, true)))}`,
+    '',
+  )
 }
 
 const paths = seed.targets
@@ -241,7 +230,7 @@ if (include.has('history') && paths.length > 0) {
   )
 }
 
-// A work item that touched the same module is the nearest precedent, and the
+// A recent change to the same module is the nearest precedent, and the
 // most recent ones are the ones whose conventions still hold.
 const named = new Set<string>()
 for (const module of include.has('history') ? modules : []) {

@@ -37,15 +37,6 @@ const requiredMarkers = new Map<string, string[]>([
       '--concern boundary',
     ],
   ],
-  [
-    '.agents/skills/implement-work-item/SKILL.md',
-    [
-      'fault_model',
-      'docs/development/coding-style.md',
-      'docs/development/task-context.md',
-      '--target',
-    ],
-  ],
 ])
 
 export const agentGuidanceFiles = [...requiredMarkers.keys()]
@@ -70,12 +61,6 @@ export function verifyAgentGuidance(
         file: document.file,
         message: 'references the retired SPECIFICATION.md format',
       })
-    }
-    if (
-      document.file === '.agents/skills/implement-work-item/SKILL.md' &&
-      /risk-based-v[12]/.test(document.source)
-    ) {
-      findings.push({ file: document.file, message: 'references a retired evidence policy' })
     }
   }
 

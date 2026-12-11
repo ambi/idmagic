@@ -10,8 +10,8 @@
  * changed. Writing that delta by hand means keeping a second copy of the
  * specification, so it is computed from git instead.
  *
- * The `spec-diff` task is a reading aid and fails nothing. The `spec-impact`
- * check reads the same delta to compare it with what work items declare.
+ * The `spec-diff` task is a reading aid and fails nothing. The specification
+ * impact declared in a pull request description is reviewed against the same delta.
  */
 
 import { readdir } from 'node:fs/promises'
@@ -388,8 +388,8 @@ export function formatSpecificationDiff(diff: SpecificationDiff, ref: string): s
 }
 
 /**
- * 仕様を置く木。比較の基準も現在の配置と形式にあるものとして読む。配置や形式を移す作業項目は、
- * 基準のリビジョンを読むための読み替えを、その作業項目の中だけで足して統合後に外す。
+ * 仕様を置く木。比較の基準も現在の配置と形式にあるものとして読む。配置や形式を移す変更は、
+ * 基準のリビジョンを読むための読み替えを、そのブランチの中だけで足して取り込み後に外す。
  */
 const SPECIFICATION_TREES = ['docs', 'spec'] as const
 
