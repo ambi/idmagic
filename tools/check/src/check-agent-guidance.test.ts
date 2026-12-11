@@ -29,7 +29,7 @@ test('手順が呼ぶタスクの実在を、同じ workspace の mise.toml で�
     await writeFile(join(root, 'mise.toml'), '[tasks.brief]\nrun = "true"\n')
     expect(await checkAgentGuidance(createWorkspaceSnapshot(root))).toMatchObject({ ok: true })
 
-    const file = '.agents/skills/implement-work-item/SKILL.md'
+    const file = 'AGENTS.md'
     await writeFile(join(root, file), `${guidance}\nmise run guidance-only-task\n`)
     const missing = await checkAgentGuidance(createWorkspaceSnapshot(root))
     expect(missing.ok).toBe(false)

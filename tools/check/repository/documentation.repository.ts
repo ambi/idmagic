@@ -35,7 +35,6 @@ it('人向けの品質説明に「被覆」を使わない', () => {
 it('主要な開発文書に英語見出しを残さない', () => {
   const paths = [
     'docs/formats/specification-format.md',
-    'docs/formats/work-item-format.md',
     'docs/development/specification-first-workflow.md',
     'docs/development/release.md',
   ]
@@ -56,7 +55,6 @@ it('主要な開発文書に英語見出しを残さない', () => {
 const PRIMARY_SOURCE_VOCABULARY_ROOTS = [
   'docs/formats/documentation-guide.md',
   'docs/formats/specification-format.md',
-  'docs/formats/work-item-format.md',
   'docs/README.md',
   'docs/modules/glossary.md',
   'docs/design/application/backend.md',

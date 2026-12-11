@@ -10,7 +10,7 @@ describe('検査 registry', () => {
   })
 
   it('個別検査を同じ registry から選ぶ', () => {
-    expect(selectChecks(['work-items']).map((check) => check.name)).toEqual(['work-items'])
+    expect(selectChecks(['links']).map((check) => check.name)).toEqual(['links'])
     expect(selectChecks(['api-compat']).map((check) => check.name)).toEqual(['api-compat'])
   })
 })

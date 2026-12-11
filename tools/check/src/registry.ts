@@ -19,14 +19,12 @@ import { checkSchemaTables } from './check-schema-tables.ts'
 import { checkSecurityControls } from './check-security-controls.ts'
 import { checkSpecificationRules } from './check-specification-rules.ts'
 import { checkStateMachines } from './check-state-machines.ts'
-import { checkSpecImpact } from './check-spec-impact.ts'
 import { checkStatusDrift } from './check-status-drift.ts'
 import { checkTerminology } from './check-terminology.ts'
 import { checkTestDocumentReads } from './test-document-reads.ts'
 import { checkToolTestInputs } from './tool-test-inputs.ts'
 import { checkUnspecifiedVocabulary } from './check-unspecified-vocabulary.ts'
 import { checkVulnerabilitySuppressions } from './check-vulnerability-suppressions.ts'
-import { checkWorkItems } from './check-work-items.ts'
 import type { RepositoryCheck } from './runner.ts'
 
 export const repositoryChecks: readonly RepositoryCheck[] = [
@@ -36,8 +34,6 @@ export const repositoryChecks: readonly RepositoryCheck[] = [
   { name: 'specification-rules', groups: ['all', 'spec'], run: checkSpecificationRules },
   { name: 'boundary-debt-ratchet', groups: ['all'], run: checkBoundaryDebtRatchet },
   { name: 'document-layout', groups: ['all', 'spec'], run: checkDocumentLayout },
-  { name: 'work-items', groups: ['all'], run: checkWorkItems },
-  { name: 'spec-impact', groups: ['all'], run: checkSpecImpact },
   { name: 'links', groups: ['all'], run: checkLinks },
   { name: 'terminology', groups: ['all'], run: checkTerminology },
   { name: 'boundaries', groups: ['all'], run: checkBoundaries },

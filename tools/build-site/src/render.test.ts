@@ -207,8 +207,8 @@ const formatIndexDocument = {
 }
 
 const guideDocument = {
-  path: 'docs/formats/work-item-format.md',
-  source: `# Work Item Format
+  path: 'docs/formats/design-format.md',
+  source: `# Design Format
 
 When the work is complete, set the status.
 
@@ -443,9 +443,9 @@ describe('renderDocumentationSite', () => {
       'docs/design/index.html',
       'docs/development/index.html',
       'docs/development/release.html',
+      'docs/formats/design-format.html',
       'docs/formats/documentation-guide.html',
       'docs/formats/index.html',
-      'docs/formats/work-item-format.html',
       'docs/modules/demo/data.html',
       'docs/modules/demo/features/run.html',
       'docs/modules/demo/glossary.html',
@@ -555,8 +555,8 @@ describe('renderDocumentationSite', () => {
     expect(scenarios).toContain('<span class="scenario-actor">Primary actor</span>')
     expect([...scenarios.matchAll(/class="scenario-keyword /g)].length).toBe(7)
 
-    // docs/formats/work-item-format.md の "When an item enters ..." は本文であってステップではない。
-    expect(site().files['docs/formats/work-item-format.html']).not.toContain('scenario-keyword')
+    // docs/formats/design-format.md の "When an item enters ..." は本文であってステップではない。
+    expect(site().files['docs/formats/design-format.html']).not.toContain('scenario-keyword')
   })
 
   it('names module children by content and lists them in canonical order', () => {

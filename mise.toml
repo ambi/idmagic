@@ -15,7 +15,7 @@ bun = "1.4.5"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 "aqua:google/osv-scanner" = "2.7.1"
 # 変異テストは局所的に走らせる道具で、ゲートには入っていない。それでもバージョンを固定するのは、
-# 生成される変異の集合がバージョンで変わり、work item に残した一覧が再現できなくなるためである。
+# 生成される変異の集合がバージョンで変わり、issue や Pull Request に残した一覧が再現できなくなるためである。
 "go:github.com/ambi/gamut/cmd/gamut" = "0.2.0"
 # AGENTS.md のツール表が指定する CLI と、タスクが呼ぶ検索と GitHub の CLI。
 # 実行環境ごとに別の経路で入れると版と実装がずれるので、取得元、版、対応 OS をここで固定する。
@@ -412,7 +412,7 @@ dir = "tools"
 run = "bun run check/src/runner.ts event-contract"
 
 [tasks.check-links]
-# context: targets=docs,.agents,AGENTS.md,work-items
+# context: targets=docs,.agents,AGENTS.md
 description = "Check repository-local Markdown links and anchors"
 depends = ["setup-tools"]
 dir = "tools"
@@ -469,17 +469,6 @@ depends = ["compile-spec", "check-spec-inputs"]
 dir = "tools"
 run = "bun run check/src/runner.ts spec"
 
-[tasks.check-spec-impact]
-description = "Check declared specification impact against the specification diff since a Git revision"
-depends = ["setup-tools"]
-dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-test "$#" -le 1 || { echo "usage: mise run check-spec-impact -- [base-revision]" >&2; exit 2; }
-bun run check/src/runner.ts spec-impact ${1:+--base-revision "$1"}
-'''
-
 [tasks.check-spec-inputs]
 description = "Check generated specification inputs shared by both check suites"
 depends = ["compile-spec"]
@@ -517,14 +506,6 @@ description = "Check vocabulary in requirements and response problem codes in th
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run check/src/runner.ts unspecified-vocabulary"
-
-[tasks.check-work-items]
-# context: kinds=*
-description = "Validate work-item records"
-depends = ["setup-tools"]
-dir = "tools"
-# 成功した対象の列挙は既定では出さない。全件を見たいときは `-- --verbose` を渡す。
-run = "bun run check/src/runner.ts work-items \"$@\""
 
 [tasks.lint-repo]
 description = "Lint shell scripts, audit workflows, and scan for secrets"
@@ -602,26 +583,15 @@ depends = ["setup-tools"]
 dir = "tools"
 run = "bun run check/src/runner.ts vulnerability-suppressions"
 
-# ---- 作業項目と仕様の調査 ----
+# ---- 作業の文脈と仕様の調査 ----
 
 [tasks.brief]
-description = "Show what one work item should be read from"
+description = "Show what a change should read and verify, from its kind, targets, and normative references"
 depends = ["setup-tools"]
-# 規範 ID から仕様本文、TypeSpec の宣言位置、その ID を名指す既存のテストと実装、先行する
-# work item まで一度にたどる。任意の語を探す spec-where とは入力も出力も別なので分けてある。
+# 変更の種類と対象から読む節と検証タスクを選び、規範 ID から仕様本文、TypeSpec の宣言位置、
+# その ID を名指す既存のテストと実装までたどる。任意の語を探す spec-where とは入力も出力も別なので分けてある。
 dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-test "$#" -ge 1 || { echo "usage: mise run brief -- <work-item>" >&2; exit 2; }
-bun run brief/src/main.ts "$@"
-'''
-
-[tasks.move-work-item]
-description = "Complete (or with --cancel, cancel) a work item: check it, collapse it to its summary, and move it to done"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run work-item/src/main.ts \"$@\""
+run = "bun run brief/src/main.ts \"$@\""
 
 [tasks.report-agent-friction]
 description = "Count Agent-Friction commit trailers by target to find guidance agents keep tripping over"
@@ -657,7 +627,7 @@ bun run spec-review-candidates/src/main.ts "$1"
 '''
 
 [tasks.spec-where]
-description = "Locate a term across specification, code, and work items"
+description = "Locate a term across specification and code"
 run = '''
 #!/usr/bin/env sh
 set -u
@@ -666,17 +636,7 @@ echo "── specification ──"
 rg -n --no-heading --glob '!generated' "$1" docs spec || true
 echo "── code and tests ──"
 rg -n --no-heading --glob '!docs/**' --glob '!spec/**' --glob '!work-items/**' --glob '!**/generated/**' "$1" . || true
-echo "── work items ──"
-rg -l "$1" work-items || true
 '''
-
-[tasks.work-item-number]
-description = "Pick an unused work item identifier number"
-depends = ["setup-tools"]
-# 起票のたびに最大値を数える手順を置き換える。数える手順は、まだ push されていない
-# 起票を見られないため、並列のワークツリーと複数のメンバーの下で衝突を生む。
-dir = "tools"
-run = "bun run work-item-number/src/main.ts"
 
 # ---- 文書サイト ----
 

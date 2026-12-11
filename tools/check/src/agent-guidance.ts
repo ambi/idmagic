@@ -17,35 +17,6 @@ const requiredMarkers = new Map<string, string[]>([
     'AGENTS.md',
     ['docs/development/coding-style.md', 'docs/development/task-context.md', '--target'],
   ],
-  [
-    '.agents/skills/spec-change/SKILL.md',
-    [
-      'spec/modules/<module>/{models,main}.tsp',
-      'docs/modules/<module>/features/<feature>.md',
-      '<feature>.feature.md',
-      'docs/development/task-context.md',
-      '--concern contract',
-    ],
-  ],
-  [
-    '.agents/skills/update-design/SKILL.md',
-    [
-      'docs/README.md',
-      'docs/design/application/backend.md',
-      'docs/modules/<module>/README.md',
-      'docs/development/task-context.md',
-      '--concern boundary',
-    ],
-  ],
-  [
-    '.agents/skills/implement-work-item/SKILL.md',
-    [
-      'fault_model',
-      'docs/development/coding-style.md',
-      'docs/development/task-context.md',
-      '--target',
-    ],
-  ],
 ])
 
 export const agentGuidanceFiles = [...requiredMarkers.keys()]
@@ -70,12 +41,6 @@ export function verifyAgentGuidance(
         file: document.file,
         message: 'references the retired SPECIFICATION.md format',
       })
-    }
-    if (
-      document.file === '.agents/skills/implement-work-item/SKILL.md' &&
-      /risk-based-v[12]/.test(document.source)
-    ) {
-      findings.push({ file: document.file, message: 'references a retired evidence policy' })
     }
   }
 

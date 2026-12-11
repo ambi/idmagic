@@ -1380,7 +1380,7 @@ function featureRuleIndex(document: RenderedDocument, rules: DeclaredRule[]): st
   )
   const index = `<h2 id="${document.id}-要件一覧">要件一覧</h2><p class="muted">この機能の仕様が宣言する要件の見出しから生成した。</p><div class="table-wrap"><table><thead><tr><th scope="col">要件</th><th scope="col">題名</th><th scope="col">記載</th></tr></thead><tbody>${rows}</tbody></table></div>`
   const open = questions.length
-    ? `<h2 id="${document.id}-未決事項">未決事項</h2><p class="muted">要件の要判断の欄から生成した。要判断は work item として起票し、この一覧から消す。</p><ul>${questions.join('')}</ul>`
+    ? `<h2 id="${document.id}-未決事項">未決事項</h2><p class="muted">要件の要判断の欄から生成した。要判断は issue として起票し、この一覧から消す。</p><ul>${questions.join('')}</ul>`
     : ''
   return `<section class="module-reference">${index}${open}</section>`
 }

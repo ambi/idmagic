@@ -8,7 +8,8 @@
 
 ## Pull Request に求めること
 
-- 一つの意味上の変更につき一つの work item を作る。形式は[作業項目フォーマット](docs/formats/work-item-format.md)に従う。
+- 一つの意味上の変更につき一つの GitHub issue を起票する。判断の要らない小さな直しは issue なしの Pull Request でよい。
+- Pull Request の説明には、要約、仕様影響、証拠、検証を書く。説明は issue と同じ言語で書く。
 - 仕様先行、生成と証拠は[開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)と[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)に従う。
 - コードを書くときとレビューするときは、[コーディングスタイル](docs/development/coding-style.md#使い方)の七つの視点で判断する。
 - コミットメッセージは Conventional Commits に従い、件名も本文も英語で書く。

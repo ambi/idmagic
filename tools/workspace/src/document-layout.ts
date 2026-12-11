@@ -95,13 +95,7 @@ export const SYSTEM_DOCUMENT_DIRECTORIES: ReadonlyArray<{
   },
   {
     directory: 'docs/formats',
-    names: [
-      'README.md',
-      'documentation-guide.md',
-      'specification-format.md',
-      'design-format.md',
-      'work-item-format.md',
-    ],
+    names: ['README.md', 'documentation-guide.md', 'specification-format.md', 'design-format.md'],
   },
 ]
 
