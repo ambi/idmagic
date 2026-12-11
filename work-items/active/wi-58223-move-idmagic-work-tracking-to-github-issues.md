@@ -31,13 +31,13 @@ ambi/skills を IdMagic で採用すると決めたら、優先度を上げて�
 ## 対象範囲
 
 - 作業単位を issue に、完了の記録を Pull Request の説明（マージコミットの本文）にする。
-- `tools/` の検査のうち、作業項目の frontmatter に依存するもの（`affected_spec`、`spec_impact`、`primary_use_cases`、`depends_on`）の扱いを決める。
 - active の作業項目を、機械的に全件を写さず、仕分けしてから issue へ移す。
   - 不要になったもの、ほかに含まれるものは、移さずに理由を残して終える。
   - p2 は issue にし、p3 は本文を数行に縮めて `draft` を付けた issue にする。
   - 本文は作業項目の写しではなく、エージェントが書き直した十数行の要約（今の結論）にし、元の全文は最後のコミットの permalink で示す。
 - 起票時の重複探しのために、全 issue をローカルへ書き出す `mise` タスクを作り、ambi/skills の差し込み点「issue の写し」に指定する。
-- 作業項目どうしの依存とグループの検査（`check-work-items`）は、GitHub の sub-issue と依存関係（blocked by）に任せ、リポジトリの検査から外す。
+- 作業項目の仕組みを残さず、作業項目に依存する検査とツール（`check-work-items`、`move-work-item`、`work-item-number`、`brief` の作業項目の読み取り、仕様影響の検査の作業項目の照合）を撤去する。依存とグループは GitHub の sub-issue と依存関係（blocked by）に任せる。
+- GitHub に届かないときや手元で書き始めるときは、ambi/skills の issue の下書き（`.issues/drafts/`、`.gitignore` に入れてコミットしない）を使う。作業項目と issue の二つを正式な記録として並べると、検査、完了の手順、重複探しが二重になるためである。
 - `AGENTS.md` の `## 開発プロセスの設定` から「issue で起票した作業だけに適用する」という試行の限定を外し、作業項目の手順と参照先の表を ambi/skills の skills へ置き換える。
 - 次の文書と repo skills を、ambi/skills との差分（IdMagic の値、担保手段、適用状況）だけに縮める。
   - `docs/development/specification-first-workflow.md`、`docs/formats/work-item-format.md`
@@ -51,7 +51,7 @@ ambi/skills を IdMagic で採用すると決めたら、優先度を上げて�
 
 ## 未解決の問い
 
-- 仕様影響の照合（`check-spec-impact`）と主要ユースケースの証拠の完了時検査を、Pull Request の説明から行うか、検査をやめてレビューに任せるか。
+- 主要ユースケースの証拠の完了時検査を、Pull Request の説明から行うか、やめてレビューに任せるか。仕様影響の検査は、試行の ambi/idmagic#2 で、作業項目の外のコミットに宣言を求めず、特性化テストの書き換えにだけ理由のトレーラーを求める形にした。
 - `brief` が作業項目の `kind` と対象から読む節を選ぶ仕組みを、issue のラベルから行えるか。
 - CI と開発環境から GitHub API を使う前提を置けるか。
 
