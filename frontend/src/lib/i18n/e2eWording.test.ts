@@ -5,7 +5,9 @@ import { SUPPORTED_LOCALES } from './locale'
 
 const e2eRoot = resolve(import.meta.dirname, '../../../tests/e2e')
 
-type Entry = { ref: string; value: string }
+// pattern は値の正規表現を一度だけ作って持つ。リテラルごとに全項目の正規表現を作り直すと、
+// 並列で動く検査の中でテストが制限時間を超える。
+type Entry = { ref: string; value: string; pattern: RegExp | undefined }
 
 // 一重引用符と二重引用符の文字列リテラルを行ごとに取り出す。ブラウザーで評価する
 // テンプレートリテラルの中の引用符も対象にし、辞書の値は ${JSON.stringify(...)} で埋めさせる。
@@ -61,7 +63,7 @@ function findWording(text: string, line: string, entries: Entry[]): Entry | unde
     text.length >= minimumFragmentLength && /\s|[^ -~]/.test(text) && textHelperCall.test(line)
   return (
     entries.find(({ value }) => value === text) ??
-    entries.find(({ value }) => templatePattern(value)?.test(text)) ??
+    entries.find(({ pattern }) => pattern?.test(text)) ??
     (fragment
       ? entries.find(({ value }) => !hasPlaceholder.test(value) && value.includes(text))
       : undefined)
@@ -77,7 +79,11 @@ describe('browser E2E specs', () => {
       SUPPORTED_LOCALES.flatMap((locale) =>
         Object.entries(dictionary[locale])
           .filter(([, value]) => value.trim().length >= 2)
-          .map(([key, value]) => ({ ref: `${file}#${name}.${locale}.${key}`, value })),
+          .map(([key, value]) => ({
+            ref: `${file}#${name}.${locale}.${key}`,
+            value,
+            pattern: templatePattern(value),
+          })),
       ),
     )
     const files = await Array.fromAsync(new Bun.Glob('*.ts').scan({ cwd: e2eRoot }))
