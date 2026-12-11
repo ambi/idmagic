@@ -17,7 +17,7 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 // PostgreSQL の実際の unique 制約・expires_at 述語・並行 INSERT に対して検証する。
 // memory adapter との振る舞いパリティを取る。
 //
-//spec:covers SAML2Core-BearerAssertion: TestAuthnRequestReplayStore は constraint
+//spec:covers SAML2Core-BearerAssertionOneTime: TestAuthnRequestReplayStore は constraint
 func TestAuthnRequestReplayStore(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)

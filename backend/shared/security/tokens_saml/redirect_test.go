@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-//spec:covers SAML2BINDINGS-REDIRECT-SIGNING: 渡したクエリに rsa-sha256 の SigAlg を足した綴りのままの連結へ署名し、Signature を末尾に付ける。
+//spec:covers SAML2BINDINGS-REDIRECT-SIGNING, SAML2BINDINGS-REDIRECT-SIGNING-ALGORITHM: 渡したクエリに rsa-sha256 の SigAlg を足した綴りのままの連結へ署名し、Signature を末尾に付ける。
 func TestSignRedirectQuerySignsTheQueryWithSigAlgAsSent(t *testing.T) {
 	cert, key := selfSignedCert(t)
 	signer, err := NewSigner(cert, key)

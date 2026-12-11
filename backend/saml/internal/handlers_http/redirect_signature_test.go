@@ -111,7 +111,7 @@ func respellFirstEscape(t *testing.T, query string) string {
 // ドメインが符号化し直しても、この要求は拒否される。対照として、デコード後が同じになる
 // 綴りへ一文字変えた要求が拒否されることも読む。これが無いと、署名を見ない実装と区別できない。
 //
-//spec:covers SAML2BINDINGS-REDIRECT-SIGNATURE: 16 進の大文字と小文字、空白の `+` と `%20`、予約されていない文字を符号化するかどうかが SP ごとに違っても、正しい署名を受け入れる
+//spec:covers SAML2BINDINGS-REDIRECT-SIGNATURE-ENCODING: 16 進の大文字と小文字、空白の `+` と `%20`、予約されていない文字を符号化するかどうかが SP ごとに違っても、正しい署名を受け入れる
 func TestSamlVerifiesRedirectSignaturesOverTheReceivedEncoding(t *testing.T) {
 	sp := newRedirectSigningSP(t)
 	const relayState = "return-to /app.html?step=a b"

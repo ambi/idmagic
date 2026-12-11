@@ -77,7 +77,10 @@ MSAL の手順は、MSAL.NET の `UsernamePasswordRequest` と `CommonNonInterac
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
 | WSFED-PASSIVE-SIGN-IN | required | MUST | wsignin1.0 で登録済み wtrealm と許可済み wreply にだけトークンを返す |
-| WSFED-PASSIVE-OMITTED-PARAMETERS | required | MUST | wsignin1.0 が任意の `wreply`、`wctx`、`wfresh` を省いた要求を受け入れる。`wreply` を省けば RP の最初の許可済みの返信先へトークンを返し、`wctx` を省けば応答に `wctx` を付けず、`wfresh` を省けば認証からの経過時間で再認証を求めない |
+| WSFED-PASSIVE-OMITTED-PARAMETERS | required | MUST | wsignin1.0 が任意の `wreply`、`wctx`、`wfresh` を省いた要求を受け入れる |
+| WSFED-PASSIVE-OMITTED-WREPLY | required | MUST | `wreply` を省いた wsignin1.0 には、RP の最初の許可済みの返信先へトークンを返す |
+| WSFED-PASSIVE-OMITTED-WCTX | required | MUST | `wctx` を省いた wsignin1.0 の応答には `wctx` を付けない |
+| WSFED-PASSIVE-OMITTED-WFRESH | required | MUST | `wfresh` を省いた wsignin1.0 では、認証からの経過時間で再認証を求めない |
 | WSFED-SILENT-SIGN-IN | excluded | MAY | silent sign-in / prompt=none 相当の無音認証 |
 
 ## WS-Trust 1.3
@@ -154,7 +157,7 @@ MSAL の手順は、MSAL.NET の `UsernamePasswordRequest` と `CommonNonInterac
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| ENTRA-SOURCEANCHOR-VERBATIM | required | MUST | sourceAnchor の属性の値を、大文字と小文字を含めて変えずに ImmutableID として発行する。objectGUID のような文字列でない値の base64 への符号化は、値を取り込む側が行う |
+| ENTRA-SOURCEANCHOR-VERBATIM | required | MUST | sourceAnchor の属性の値を、大文字と小文字を含めて変えずに ImmutableID として発行する（objectGUID のような文字列でない値の base64 への符号化は、値を取り込む側が行う） |
 | ENTRA-SOURCEANCHOR-AT-SIGN | required | MUST NOT | `@` を含む sourceAnchor の値を ImmutableID として発行しない |
 
 ## Microsoft Graph のドメインのフェデレーションの設定（internalDomainFederation）
@@ -163,10 +166,10 @@ MSAL の手順は、MSAL.NET の `UsernamePasswordRequest` と `CommonNonInterac
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| ENTRA-GRAPH-PASSIVE-PROTOCOL | required | MUST | Entra の構成の結果で、`PreferredAuthenticationProtocol` に `wsFed` を案内する。明示しなければ受動的なフローが動かないからである |
+| ENTRA-GRAPH-PASSIVE-PROTOCOL | required | MUST | Entra の構成の結果で、`PreferredAuthenticationProtocol` に `wsFed` を案内する（明示しなければ受動的なフローが動かない） |
 | ENTRA-GRAPH-SIGNING-CERTIFICATE | required | MUST | Entra の構成の結果で、`SigningCertificate` に、メタデータに載せた現在の有効な XML 署名の証明書の base64 を案内する |
 | ENTRA-GRAPH-SIGN-OUT | required | MUST | Entra の構成の結果で、`SignOutUri` に `wsignout1.0` を受ける受動的なエンドポイントを案内する |
-| ENTRA-GRAPH-MFA-BEHAVIOR | required | MUST | Entra の構成の結果で、`FederatedIdpMfaBehavior` に `acceptIfMfaDoneByFederatedIdp` を案内する。IdMagic が MFA を済ませていれば Entra はそれを受け入れ、済ませていなければ Entra が MFA をするので、第二要素を持たない利用者もサインインできる |
+| ENTRA-GRAPH-MFA-BEHAVIOR | required | MUST | Entra の構成の結果で、`FederatedIdpMfaBehavior` に `acceptIfMfaDoneByFederatedIdp` を案内する（IdMagic が MFA を済ませていれば Entra はそれを受け入れ、済ませていなければ Entra が MFA をするので、第二要素を持たない利用者もサインインできる） |
 
 ## MSAL.NET の WS-Trust のクライアント
 
@@ -175,4 +178,5 @@ main（`src/client/Microsoft.Identity.Client/WsTrust`）— https://github.com/A
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
 | MSAL-WSTRUST-RST | required | MUST | MSAL が組み立てる WS-Trust 1.3 の UsernameToken の RST（Action が `.../RST/Issue`、小数秒付きの Timestamp、`ReplyTo` を含む）を受け付ける |
-| MSAL-WSTRUST-MEX | required | MUST | MEX の方針、束縛、ポートを、MSAL が方針から束縛、束縛からポートの順にたどって usernamemixed を WS-Trust 1.3 として選べる形で公開する。MSAL は `UsernameToken` を WS-SecurityPolicy 2005/07 の名前空間でだけ探すので、方針をその名前空間で書く |
+| MSAL-WSTRUST-MEX | required | MUST | MEX の方針、束縛、ポートを、MSAL が方針から束縛、束縛からポートの順にたどって usernamemixed を WS-Trust 1.3 として選べる形で公開する |
+| MSAL-WSTRUST-MEX-POLICY-NAMESPACE | required | MUST | MEX の方針の `UsernameToken` は WS-SecurityPolicy 2005/07 の名前空間で書く（MSAL はその名前空間でだけ探す） |

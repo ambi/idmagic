@@ -242,7 +242,7 @@ func TestNegotiateRefusalsHaveNoSession(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-AUTHENTICATION-042, REQ-AUTHENTICATION-043, RFC8176-AMR-VOCABULARY: 公開の配線から実物チケットで明示的に対応付けた User のセッションが成立し、再送では増えない。
+//spec:covers REQ-AUTHENTICATION-042, REQ-AUTHENTICATION-043, RFC8176-AMR-VOCABULARY, RFC8176-AMR-WIA-NOT-MFA: 公開の配線から実物チケットで明示的に対応付けた User のセッションが成立し、再送では増えない。
 //verify:operation AuthenticateWithNegotiate: チャレンジの 401、成功の 200 と redirect_to、Cookie、再送の拒否本文と保存結果。
 func TestNegotiateCreatesMappedSessionAndRejectsReplay(t *testing.T) {
 	f := newNegotiateFixture(t)

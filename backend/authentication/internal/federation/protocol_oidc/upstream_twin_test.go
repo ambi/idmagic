@@ -81,7 +81,7 @@ func TestUpstreamTwin_CodeFlow(t *testing.T) {
 // Basic の資格情報は、client_id とシークレットを form-urlencoded で符号化してから作る（RFC 6749 §2.3.1、付録 B）。
 // シークレットのない接続は、Basic を使わず client_id を本文に入れる公開クライアントとして交換する。
 //
-//spec:covers OIDC-CORE-CLIENT-SECRET-BASIC: 予約文字と非 ASCII を含む資格情報の符号化と、シークレットのない接続の交換
+//spec:covers OIDC-CORE-CLIENT-SECRET-BASIC-ENCODING, OIDC-CORE-CLIENT-SECRET-ABSENT: 予約文字と非 ASCII を含む資格情報の符号化と、シークレットのない接続の交換
 func TestUpstreamTwin_ClientAuthentication(t *testing.T) {
 	ctx := context.Background()
 	t.Run("予約文字と非 ASCII を含む資格情報", func(t *testing.T) {

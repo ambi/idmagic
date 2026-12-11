@@ -11,7 +11,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
-//spec:covers REQ-AUTHENTICATION-001, OIDC-CORE-ID-TOKEN-KID-OPTIONAL: 署名用 RSA 鍵の個数と kid の一致を判定し、省略を受け入れても署名とクレームの検証を維持する。
+//spec:covers REQ-AUTHENTICATION-001, OIDC-CORE-ID-TOKEN-KID-OPTIONAL, OIDC-CORE-ID-TOKEN-KID-AMBIGUOUS, OIDC-CORE-ID-TOKEN-KID-MATCH: 署名用 RSA 鍵の個数と kid の一致を判定し、省略を受け入れても署名とクレームの検証を維持する。
 func TestVerifyUpstreamIDTokenSelectsOnlyAnUnambiguousSigningKey(t *testing.T) {
 	connection, attempt, key, _, now := fuzzIDTokenFixture(t)
 	other, err := rsa.GenerateKey(rand.Reader, 2048)
