@@ -81,7 +81,7 @@ mise run time-verify
 lint のアナライザー別のログが必要なら、`GL_DEBUG=goanalysis/analyze mise run lint-go` を実行する。
 コールド実行を測る場合は、先に `mise run clean-lint-cache` を実行する。
 
-work item 着手時の読む節と検証候補は、[作業文脈の導出](task-context.md#起点と追加取得)から取得する。
+issue 着手時の読む節と検証候補は、[作業文脈の導出](task-context.md#起点と追加取得)から取得する。
 
 ## 生成の関係
 

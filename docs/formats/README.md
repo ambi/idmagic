@@ -8,6 +8,5 @@
 | [文書ガイド](documentation-guide.md) | 内容ごとの担当文書、一次情報の選び方、`docs/` の配置、一次情報文書に共通する規則 |
 | [仕様フォーマット](specification-format.md) | 仕様（TypeSpec、モジュールと機能の仕様、状態遷移、標準、要件と例）の記述規則 |
 | [設計フォーマット](design-format.md) | 設計（設計領域と索引、重要な設計判断、機能の設計、認可、脅威モデル）の記述規則 |
-| [作業項目フォーマット](work-item-format.md) | 一つの変更の計画、仕様影響、着手と完了の記録 |
 
 境界を選ぶ基準は[設計ガイドライン](../design/application/design-guidelines.md#境界を選ぶ判断手順)、証拠の水準と開発サイクルは[仕様先行の開発ワークフロー](../development/specification-first-workflow.md)が定める。

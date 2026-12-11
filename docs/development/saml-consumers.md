@@ -65,12 +65,12 @@ node-saml が一次資料より緩い点と、node-saml が扱わない出力は
 | 表示 | 意味 | 終了コード |
 | --- | --- | --- |
 | `MATCH` | 期待どおりに受理または拒否した | 0 |
-| `KNOWN-VIOLATION` | IdMagic の出力が一次資料に反すると分かっていて、直す作業項目がある。表示した作業項目が直すまで不一致に数えない | 0 |
+| `KNOWN-VIOLATION` | IdMagic の出力が一次資料に反すると分かっていて、直す issue がある。表示した issue が直すまで不一致に数えない | 0 |
 | `MISMATCH` | 期待と違う判定、または期待と違う理由での拒否 | 1 |
 | `HARNESS-ERROR` | 改ざんの対象が見つからないなど、項目が成立しなかった | 3 |
 
 `MISMATCH` が出たら、`detail` の node-saml の理由と、項目の根拠の節を読み、IdMagic の出力が一次資料に反するのか、node-saml の癖なのかを分ける。
-一次資料への違反なら作業項目を起票し、`tools/saml-consumers/src/main.ts` の項目に `known` としてその項目を記す。
+一次資料への違反なら issue を起票し、`tools/saml-consumers/src/main.ts` の項目に `known` としてその項目を記す。
 node-saml の癖なら、その点を[判定から外す点](#判定から外す点)へ移す。
 Go のテストが出力を書き出せなかったときも、終了コードは 3 になる。
 

@@ -1,20 +1,21 @@
 # 作業文脈の導出
 
-`brief` は作業項目の直接参照、作業種別、明示した変更対象から、最初に読む節と検証タスクの候補を返す。
+`brief` は作業種別、明示した変更対象、触れる規範参照から、最初に読む節と検証タスクの候補を返す。
 対象を絞る起点は着手時に指定する。
-読んだ範囲は作業項目に記録しない。
+読んだ範囲は issue に記録しない。
 
 ## 起点と追加取得
 
 ```console
-mise run brief -- <work-item> --target tools/brief
-mise run brief -- <work-item> --kind refactor --target backend/idmanagement/user --concern effects
+mise run brief -- --kind tooling --target tools/brief
+mise run brief -- --kind refactor --target backend/idmanagement/user --concern effects
+mise run brief -- --kind bugfix --target backend/tenancy --requirement REQ-TENANCY-018
 ```
 
-作業種別は記録の `change_kind`、規範上の起点は `affected_spec` から取得する。
-`--kind` は調査する作業種別を上書きし、`--target` はリポジトリ内の既存パスを追加する。
-オプションは繰り返せる。
-作業項目の名前、完全なファイル名、ファイルパスを受け付ける。
+`--kind` は作業種別（issue の `kind:*` ラベルの値）で、省くと `feature` として扱う。
+`--target` はリポジトリ内の既存パスを追加する。
+`--requirement` は規範 ID の宣言と、それを名指すテストと実装を、`--symbol` は TypeSpec のシンボルの宣言位置を示す。
+`--target`、`--requirement`、`--symbol` のどれか一つは必要であり、オプションは繰り返せる。
 対象パスだけでは決まらない変更意図は、次の `--concern` で明示する。
 
 | concern | 指定する変更 |
@@ -66,7 +67,7 @@ mise run brief -- <work-item> --kind refactor --target backend/idmanagement/user
 
 所有モジュールは [モジュールの責務表](../modules/README.md#モジュール) のリンクと実装範囲から求める。
 公開契約、割り当てられた品質要件、設計索引と TypeSpec を、そのモジュールの配置から候補にする。
-TypeSpec は、`spec_impact: none` の変更では `--concern contract` を指定したときだけ候補にする。
+TypeSpec は、`--requirement` か `--symbol` を指定するか、`--concern contract` を指定したときだけ候補にする。
 モジュール名とパッケージ名の別名表を追加しない。
 作用の変更では、設計索引の説明が確定、通知、監査、イベント、トランザクションを扱うリンクを追加する。
 これは説明の語による推定であり、作用の所有文書を網羅する保証ではない。
@@ -81,13 +82,12 @@ TypeSpec は、`spec_impact: none` の変更では `--concern contract` を指�
 ## 読む量の測り方
 
 着手時に読む節の本体を変える変更では、変更の前後で次の 4 作業の `brief` を実行し、`Lead sections total` を比べる。
-作業項目には、`--kind` を指定すれば変更中の項目を使ってよい。
 
 ```console
-mise run brief -- <work-item> --kind feature --target backend/idgovernance
-mise run brief -- <work-item> --kind bugfix --target backend/cmd/idmagic-worker
-mise run brief -- <work-item> --kind feature --target frontend/src
-mise run brief -- <work-item> --kind tooling --target tools/brief
+mise run brief -- --kind feature --target backend/idgovernance
+mise run brief -- --kind bugfix --target backend/cmd/idmagic-worker
+mise run brief -- --kind feature --target frontend/src
+mise run brief -- --kind tooling --target tools/brief
 ```
 
 本体を縮めるときの扱いは[エージェント向けの指示](agent-guidance.md#毎回読む節を縮める)に従う。

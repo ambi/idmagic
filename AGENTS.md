@@ -4,15 +4,17 @@
 
 ## 作業ごとの参照先
 
-作業項目では `mise run brief -- <work-item> --target <対象パス>` から、今回必要な節と検証タスクの候補を得る。
+作業に着手するときは `mise run brief -- --kind <種類> --target <対象パス>` から、今回必要な節と検証タスクの候補を得る。
+種類は issue の `kind:*` ラベルの値である。
 対象が複数なら `--target` を繰り返し、境界や作用を変えるときは `--concern boundary` または `--concern effects` を付ける。
+触れる規範 ID が分かっていれば `--requirement <ID>` を付けると、宣言、名指すテストと実装もたどる。
 候補の参照元と理由を確認し、編集またはレビューを始める前に該当する節を読む。
-作業項目がない場合も、この表の条件から読む節を選ぶ。
+`brief` を使わない場合も、この表の条件から読む節を選ぶ。
 表の条件コメントと追加取得の使い方は[作業文脈の導出](docs/development/task-context.md)が定める。
 
 | 作業 | 読む文書 |
 | --- | --- |
-| 作業項目の着手 <!-- context: kinds=* --> | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[着手時の文脈と設計](docs/formats/work-item-format.md#着手時の文脈と設計)。子節は今回の変更に適用するものだけを読む |
+| 作業の着手 <!-- context: kinds=* --> | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[型と副作用の設計](docs/development/specification-first-workflow.md#型と副作用の設計)。子節は今回の変更に適用するものだけを読む |
 | 機能と振る舞いの変更 <!-- context: kinds=feature,bugfix,operations --> | [同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)、[仕様の漏れを探す観点](docs/development/specification-first-workflow.md#仕様の漏れを探す観点)、[主要ユースケース](docs/development/testing.md#主要ユースケース) |
 | 文書、コメント、UI 文言の執筆または推敲 <!-- context: kinds=docs targets=docs,.agents,AGENTS.md,frontend --> | [文章の言語](docs/development/writing-language.md)。日本語の文章品質と整形には `japanese-tech-writing` スキルを使う |
 | コードに含む文章の変更 <!-- context: targets=backend,frontend,tools,.agents,AGENTS.md --> | [文章の言語](docs/development/writing-language.md) |
@@ -21,7 +23,7 @@
 | コードの編集またはレビュー <!-- context: kinds=feature,bugfix,refactor,tooling,maintenance,operations targets=backend,frontend,tools --> | [コーディングスタイルの使い方](docs/development/coding-style.md#使い方)。七つの視点のうち、触れる判断の節へ進む |
 | テスト水準、実行境界、テストダブルの選択 <!-- context: kinds=feature,bugfix,refactor,tooling,maintenance,operations targets=backend,frontend,tools --> | [テスト方針](docs/development/testing.md#主要ユースケース)。水準の表と、触れる依存の[テストダブル](docs/development/testing.md#テストダブル)を選ぶ |
 | モジュール、型、依存、作用、エラーの設計 <!-- context: targets=backend,frontend/src --> | [モジュールの深さと情報隠蔽](docs/design/application/design-guidelines.md#モジュールの深さと情報隠蔽)。触れる型と作用の節へ進む |
-| モジュールの追加、分割と統合、公開範囲の拡大、モジュール間の依存の追加、テーブル所有者または組み立て地点の変更 <!-- context: concerns=boundary --> | [境界を選ぶ判断手順](docs/design/application/design-guidelines.md#境界を選ぶ判断手順)、[モジュールの責務](docs/modules/README.md#モジュール)、[依存規則](docs/design/application/backend.md#モジュール間の依存規則)、[既知リスク](docs/design/architecture/risks.md)。比較の記録を work item の設計に書いてから実装する |
+| モジュールの追加、分割と統合、公開範囲の拡大、モジュール間の依存の追加、テーブル所有者または組み立て地点の変更 <!-- context: concerns=boundary --> | [境界を選ぶ判断手順](docs/design/application/design-guidelines.md#境界を選ぶ判断手順)、[モジュールの責務](docs/modules/README.md#モジュール)、[依存規則](docs/design/application/backend.md#モジュール間の依存規則)、[既知リスク](docs/design/architecture/risks.md)。比較の記録を issue の設計に書いてから実装する |
 | 横断的な作用と確定の変更 <!-- context: concerns=effects --> | [作用の境界](docs/design/application/design-guidelines.md#作用の境界)、[一貫性の境界と永続化](docs/design/application/design-guidelines.md#一貫性の境界と永続化)、[モジュール間イベント](docs/design/application/backend.md#モジュール間イベント) |
 | 公開 HTTP 契約の変更 <!-- context: concerns=contract --> | [API 区分](docs/design/application/api-guidelines.md#api-区分)、[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲)。触れる HTTP の判断の節へ進む |
 | 認可と信頼境界の変更 <!-- context: concerns=security --> | [主体の種類](docs/design/security/authorization.md#主体の種類)、[テナント境界](docs/design/security/authorization.md#テナント境界)、[脅威モデルの読み方](docs/design/security/threat-model.md#読み方)。触れる信頼境界の節へ進む |
@@ -83,13 +85,15 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 
 ## 開発プロセスの設定
 
-GitHub の issue で起票した作業だけに適用する試行の設定である（作業項目の作業は従来どおり）。
-ここにない差し込み点はデフォルトを使う。
+作業は GitHub の issue で管理し、[ambi/skills](https://github.com/ambi/skills) の `new-issue`、`work-on-issue`、`merge-without-pr` で進める。
+`spec-change` と `update-design` は、IdMagic の配置を持つこのリポジトリの `.agents/skills` のものを使う。
+次の表は ambi/skills の差し込み点への IdMagic の値であり、ここにない差し込み点はデフォルトを使う。
+`work-items/` は issue への移行を待つ以前の記録であり、新しい作業項目は作らない。
 
 | 差し込み点 | 値 |
 | --- | --- |
 | 局所検査 | `mise` の節のタスク（`test-go-package`、`test-go-one`、`test-ui-unit`、`lint-go` など）と、上の参照先の表が示す検査 |
-| 集約検査 | `mise run verify`。影響範囲が分かっていれば `mise run verify-changed` |
+| 集約検査 | `mise run verify-changed -- <基準のコミット>`。リリースの準備と、利用者が全体の検証を求めたときは `mise run verify` |
 | 仕様の置き場所 | モジュールの機能仕様と標準仕様（`docs/modules/`）、全体の要件（`docs/requirements/`）。形式は[要件と例の形式](docs/formats/specification-format.md#要件と例) |
 | 規範 ID | `REQ-<MODULE>-NNN` など。テストからの引用は[規範 ID の参照](docs/development/specification-first-workflow.md#規範-id-をテストから参照する) |
 | インターフェース定義 | TypeSpec（`spec/`）。検査は `mise run check-spec`、派生物の再生成は `mise run generate-contract` |
