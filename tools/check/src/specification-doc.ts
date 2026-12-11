@@ -1,4 +1,5 @@
 import { specificationRules, validateSpecificationDeclarations } from './feature-specification.ts'
+import { sentenceCount } from './standard-row-debt.ts'
 import MarkdownIt from 'markdown-it'
 import { posix } from 'node:path'
 import { parseScenarioDocument } from './gherkin-scenarios.ts'
@@ -23,7 +24,7 @@ export type SpecificationValidation = {
   findings: SpecificationFinding[]
   scenarioIds: Array<{ id: string; line: number; supersededBy?: string; title?: string }>
   exampleIds: Array<{ id: string; line: number; parentId: string }>
-  standardIds: Array<{ id: string; line: number }>
+  standardIds: Array<{ id: string; line: number; sentences: number }>
   /** 付録の `Rule` が参照する規則。宣言ではないので、ID の重複には数えない。 */
   ruleReferences: Array<{ id: string; line: number; title: string }>
 }
@@ -371,9 +372,9 @@ function validateStandards(
       const line = match[0]
       if (line === STANDARDS_HEADER || isSeparatorRow(line)) continue
       const at = lineAt(source, offset + start + (match.index ?? 0))
-      const [id, adoption, strength] = tableRowCells(line)
+      const [id, adoption, strength, statement] = tableRowCells(line)
       if (!id || !adoption || !strength) continue
-      ids.push({ id, line: at })
+      ids.push({ id, line: at, sentences: sentenceCount(statement ?? '') })
       const previous = seenIds.get(id)
       if (previous !== undefined) {
         findings.push({

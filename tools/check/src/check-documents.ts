@@ -18,6 +18,11 @@ import {
   verifyDesignDocumentCoverage,
 } from './specification-doc.ts'
 import { verifyMarkdownLinks } from './markdown-links.ts'
+import {
+  STANDARD_ROW_DEBT,
+  type StandardRow,
+  verifyOneObligationPerRow,
+} from './standard-row-debt.ts'
 
 const PRODUCT_TREES = ['backend', 'frontend']
 const TEST_FILE = /(?:_test\.go|\.(?:test|spec)\.tsx?)$/
@@ -80,6 +85,7 @@ export async function checkDocuments(
   const scenarios: DeclaredId[] = []
   const examples: DeclaredId[] = []
   const standards: DeclaredId[] = []
+  const standardRows: StandardRow[] = []
   const nodes = new FeatureSliceDeclarations()
   const documents = new Map<string, string>()
   for (const path of paths) {
@@ -119,6 +125,14 @@ export async function checkDocuments(
         path: `${path}:${standard.line}`,
       })),
     )
+    standardRows.push(
+      ...result.standardIds.map((standard) => ({
+        file: path,
+        line: standard.line,
+        id: standard.id,
+        sentences: standard.sentences,
+      })),
+    )
     if (options.verbose && result.findings.length === 0) {
       lines.push(`ok  ${path} (${result.scenarioIds.length} normative scenario id(s))`)
     }
@@ -129,6 +143,13 @@ export async function checkDocuments(
       lines.push(`${supersession.where}: superseding ${supersession.target} does not exist`)
     }
   }
+  const rowFindings = verifyOneObligationPerRow(
+    standardRows,
+    JSON.parse(await snapshot.read(STANDARD_ROW_DEBT).catch(() => '{}')) as Record<string, number>,
+  )
+  failed ||= rowFindings.length > 0
+  lines.push(...rowFindings)
+
   const nodeFindings = nodes.verify()
   failed ||= nodeFindings.length > 0
   lines.push(...nodeFindings)

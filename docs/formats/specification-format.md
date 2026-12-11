@@ -209,6 +209,8 @@ SCIM の RFC（RFC 7643 と RFC 7644）に倣い、次の H2 をこの順で一�
 
 表の一行が一つの要件であり、これを標準要件と呼ぶ。標準要件は `ID` で識別する。
 
+- `Statement` は一文にし、一つの義務だけを書く *(checked)*。義務が二つ以上あれば、ID を分けた行にする。テストは ID を引いて被覆を主張するので、一つの行に複数の義務があると、一つの義務だけを確かめるテストで行全体が被覆済みに見えるためである。この規則の前に書いた複数文の行は `tools/check/standard-row-debt.json` に記録してあり、記録は減らすことだけができる *(checked)*。
+
 - `Adoption` は、製品が標準の機能を採用するかを示す。常に提供するなら `required`、提供するが使用を呼び出し元が選べるなら `optional`、一部だけなら `partial`、提供しないなら `excluded` とする。
 - `Strength` は、採用した規則を守る強さを RFC 2119 の `MUST`、`MUST NOT`、`SHOULD`、`MAY` で示す。`optional` と `MUST` の組み合わせは通常の形である。
 - `excluded` の標準要件に `MUST` または `SHOULD` は指定できない *(checked)*。
