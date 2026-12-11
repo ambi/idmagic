@@ -202,7 +202,7 @@ func authnRequestRedirectWith(t *testing.T, issuer, acsURL, destination string, 
 // 往復することで読む。応答を組み立てるだけで要求を読んでいない実装は、そこで落ちる。
 // 署名鍵は、公開されている証明書に対して assertion 署名が検証できることで読む。
 //
-//spec:covers SAML2Profile-WebBrowserSSO: SP 起点の Web Browser SSO は提供されている。
+//spec:covers SAML2Profile-WebBrowserSSO, SAML2Core-BearerAssertion: SP 起点の Web Browser SSO は提供されている。発行した Assertion の Audience、Recipient、InResponseTo は検証済みの要求と一致する。
 //spec:covers EX-SAML-006-01: 登録済み SP の AuthnRequest を検証したうえで、署名済み SAMLResponse を
 func TestSamlSSO_SPInitiatedAuthenticatedIssuesPostForm(t *testing.T) {
 	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
@@ -250,6 +250,13 @@ func TestSamlSSO_SPInitiatedAuthenticatedIssuesPostForm(t *testing.T) {
 	}
 	if audience := assertion.FindElement("//AudienceRestriction/Audience"); audience == nil || audience.Text() != "https://sp.example.com" {
 		t.Fatalf("Audience=%v, want the registered SP entity ID", audience)
+	}
+	// Bearer の確認データも、検証済みの要求の ACS と ID に結び付いている。
+	confirmation := assertion.FindElement("//SubjectConfirmation/SubjectConfirmationData")
+	if confirmation == nil ||
+		confirmation.SelectAttrValue("Recipient", "") != "https://sp.example.com/acs" ||
+		confirmation.SelectAttrValue("InResponseTo", "") != "_req-1" {
+		t.Fatalf("SubjectConfirmationData=%v, want Recipient the ACS URL and InResponseTo the AuthnRequest ID", confirmation)
 	}
 	if assertion.FindElement("./Signature") == nil {
 		t.Fatalf("assertion is not signed: %s", responseXML)

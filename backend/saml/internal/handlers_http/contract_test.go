@@ -273,7 +273,7 @@ func TestSamlSSOBindingHTTPContracts(t *testing.T) {
 //verify:operation SamlSingleLogout: 各 binding の LogoutResponse の署名、返送先、セッション失効および拒否
 //verify:operation PostSamlSingleLogout: 各 binding の LogoutResponse の署名、返送先、セッション失効および拒否
 //spec:covers REQ-SAML-009: GET と POST の LogoutRequest に返す LogoutResponse はプロファイルの公開証明書で署名を検証できる。
-//spec:covers SAML2BINDINGS-REDIRECT-SIGNING: Redirect の LogoutResponse は XML に署名を持たず、送った綴りの `SAMLResponse&RelayState&SigAlg` の連結への rsa-sha256 の署名をクエリの `Signature` に持つ。
+//spec:covers SAML2BINDINGS-REDIRECT-SIGNING, SAML2BINDINGS-REDIRECT-SIGNING-ALGORITHM: Redirect の LogoutResponse は XML に署名を持たず、送った綴りの `SAMLResponse&RelayState&SigAlg` の連結への rsa-sha256 の署名をクエリの `Signature` に持つ。
 func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 	for _, profile := range []string{"default", refusalProfileA} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {

@@ -384,7 +384,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 // 誘導される（TestWsFedSignIn_StaleSessionWithWfreshRedirectsToLogin）ので、差は wfresh の
 // 有無だけである。
 //
-//spec:covers WSFED-PASSIVE-OMITTED-PARAMETERS: wreply、wctx、wfresh を省いた wsignin1.0 に、最初の許可済みの返信先へ wctx のない自動 POST フォームでトークンを返し、認証から時間の経ったセッションでも再認証へ誘導しない。
+//spec:covers WSFED-PASSIVE-OMITTED-PARAMETERS, WSFED-PASSIVE-OMITTED-WREPLY, WSFED-PASSIVE-OMITTED-WCTX, WSFED-PASSIVE-OMITTED-WFRESH: wreply、wctx、wfresh を省いた wsignin1.0 に、最初の許可済みの返信先へ wctx のない自動 POST フォームでトークンを返し、認証から時間の経ったセッションでも再認証へ誘導しない。
 func TestWsFedPassiveSignIn_AcceptsOmittedOptionalParameters(t *testing.T) {
 	staleAuthTime := time.Now().Add(-30 * time.Minute).Unix()
 	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: staleAuthTime, AMR: []string{"pwd"}})

@@ -150,7 +150,7 @@ func issuedAnAssertion(t *testing.T, recorder *httptest.ResponseRecorder) bool {
 // 拒否をプロトコルエラーとして ACS へ POST してしまう実装を落とすため、応答が自動 POST
 // フォームでないことまで読む。
 //
-//spec:covers SAML2Profile-WebBrowserSSO: 未対応の ACS インデックスと NameID 形式は、フェイルクローズで
+//spec:covers SAML2Profile-WebBrowserSSO-FailClosed, SAML2Core-AuthnRequestValidity: 未対応の ACS インデックスと NameID 形式は、フェイルクローズで
 //spec:covers EX-SAML-006-04: Version、IssueInstant、ProtocolBinding、ACS インデックス、NameIDPolicy の
 func TestSamlWebBrowserSSOFailsClosedOnUnsupportedRequestParameters(t *testing.T) {
 	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
@@ -232,7 +232,7 @@ func TestSamlWebBrowserSSOFailsClosedOnUnsupportedRequestParameters(t *testing.T
 // 「遷移しない」は Location ヘッダーが無いことで読む。状態コードだけでは、303 を返さずに
 // 本文でログイン画面を描く実装と区別できない。
 //
-//spec:covers SAML2Profile-WebBrowserSSO: `IsPassive=true` でログインが必要なとき、返るのは NoPassive の
+//spec:covers SAML2Profile-WebBrowserSSO-NoPassive, SAML2Bindings-ResponsePost: `IsPassive=true` でログインが必要なとき、返るのは NoPassive の
 //spec:covers EX-SAML-006-05: `IsPassive=true` で利用可能な既存セッションが無いとき、ログイン画面へ
 func TestSamlWebBrowserSSOReturnsNoPassiveWhenLoginIsRequired(t *testing.T) {
 	options := authnRequestOptions{acsURL: "https://sp.example.com/acs", isPassive: true}
@@ -403,7 +403,7 @@ func TestSamlDoesNotOfferEncryptedAssertions(t *testing.T) {
 // する実装と区別できない。テストの SP は ACS を一つ、NameID 形式を persistent に構成している。
 // `unspecified` の NameIDPolicy を省略と同じに扱うことも、同じ観測で読む。
 //
-//spec:covers SAML2CORE-AUTHNREQUEST-OMITTED-ATTRIBUTES: Destination、AssertionConsumerServiceURL、ProtocolBinding、NameIDPolicy を省いた AuthnRequest と unspecified の NameIDPolicy に、既定の ACS へ HTTP-POST で、SP の NameID 形式の Assertion を返す。
+//spec:covers SAML2CORE-AUTHNREQUEST-OMITTED-ATTRIBUTES, SAML2CORE-NAMEIDPOLICY-UNSPECIFIED: Destination、AssertionConsumerServiceURL、ProtocolBinding、NameIDPolicy を省いた AuthnRequest と unspecified の NameIDPolicy に、既定の ACS へ HTTP-POST で、SP の NameID 形式の Assertion を返す。
 func TestSamlAcceptsAuthnRequestWithoutOptionalAttributes(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 
@@ -452,7 +452,7 @@ func TestSamlAcceptsAuthnRequestWithoutOptionalAttributes(t *testing.T) {
 // この標準要件は 3 つのことを言っているので観測も 3 つ要る。片方のバインディングだけを観測すると、
 // もう片方を提供していない実装と区別できない。
 //
-//spec:covers SAML2Bindings-RedirectPost: AuthnRequest は HTTP-Redirect と HTTP-POST の両方で受理され、
+//spec:covers SAML2Bindings-RedirectPost, SAML2Bindings-ProtocolBindingPost, SAML2Bindings-ResponsePost: AuthnRequest は HTTP-Redirect と HTTP-POST の両方で受理され、
 func TestSamlAcceptsRedirectAndPostBindingsAndRepliesByPost(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 	options := authnRequestOptions{acsURL: "https://sp.example.com/acs"}

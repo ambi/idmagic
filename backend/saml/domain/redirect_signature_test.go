@@ -222,7 +222,7 @@ func respellOneEscape(t *testing.T, query string) string {
 
 // 重複した引数の一方で署名を検証し、もう一方を処理に使うと、署名していない値を処理する。
 //
-//spec:covers SAML2BINDINGS-REDIRECT-SIGNATURE: 名前をデコードして `SAMLRequest`、`RelayState`、`SigAlg`、`Signature` のいずれかが二度以上現れる要求は拒否する
+//spec:covers SAML2BINDINGS-REDIRECT-SIGNATURE-DUPLICATE: 名前をデコードして `SAMLRequest`、`RelayState`、`SigAlg`、`Signature` のいずれかが二度以上現れる要求は拒否する
 func TestValidateRequestSignatureRejectsRepeatedSignedParameters(t *testing.T) {
 	signer := newRedirectSigner(t)
 	sp := signer.serviceProvider()

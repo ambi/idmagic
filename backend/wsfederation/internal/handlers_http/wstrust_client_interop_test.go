@@ -208,7 +208,7 @@ func msalMexEndpoint(t *testing.T, body string) (endpoint, version string) {
 }
 
 //verify:operation WsTrustMetadataExchange: MSAL の MexDocument と同じ手順で、方針、束縛、ポートをたどり、usernamemixed の WS-Trust 1.3 のエンドポイントを選べる。
-//spec:covers MSAL-WSTRUST-MEX: MSAL.NET の MexDocument の手順で、公開した MEX から usernamemixed を WS-Trust 1.3 として選べること。
+//spec:covers MSAL-WSTRUST-MEX, MSAL-WSTRUST-MEX-POLICY-NAMESPACE: MSAL.NET の MexDocument の手順で、公開した MEX から usernamemixed を WS-Trust 1.3 として選べること。
 func TestWsTrustMEX_LetsMSALFindTheUsernameMixedEndpoint(t *testing.T) {
 	e, _ := newServer(t, &authdomain.AuthenticationContext{})
 	rec := get(e, "/realms/default/trust/mex")
