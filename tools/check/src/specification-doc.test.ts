@@ -711,16 +711,16 @@ https://example.invalid/other
     )
   })
 
-  it('collects the id of every row so the coverage check can ask for a test', () => {
+  it('collects the id and sentence count of every row for the coverage and one-obligation checks', () => {
     const source = withStandards(
       [
-        '| DEMO-CORE | required | MUST | The product answers a demo request. |',
-        '| DEMO-LEGACY | excluded | MAY | The legacy transport is not offered. |',
+        '| DEMO-CORE | required | MUST | デモの要求に応答する。 |',
+        '| DEMO-LEGACY | excluded | MAY | 旧来の転送は提供しない。要求は拒否する。 |',
       ].join('\n'),
     )
     expect(validateDocument(STANDARDS, source).standardIds).toEqual([
-      { id: 'DEMO-CORE', line: 9 },
-      { id: 'DEMO-LEGACY', line: 10 },
+      { id: 'DEMO-CORE', line: 9, sentences: 1 },
+      { id: 'DEMO-LEGACY', line: 10, sentences: 2 },
     ])
   })
 
