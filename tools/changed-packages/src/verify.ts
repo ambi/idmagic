@@ -19,8 +19,9 @@
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { gatesFor } from './gates.ts'
+import { runGates } from './run-gates.ts'
 import { type Plan, intersectPlans, planChange } from './plan.ts'
 import {
   changedBetween,
@@ -101,24 +102,8 @@ if (gates.some((gate) => gate.layer === 'ui' || gate.layer === 'tools')) {
   if (setup.exitCode !== 0) process.exit(setup.exitCode ?? 1)
 }
 
-// verify と同じく並列に走らせ、出力が混ざらないよう各検査の出力は終わったときにまとめて出す。
-const results = await Promise.all(
-  gates.map(async (gate) => {
-    const started = performance.now()
-    const child = Bun.spawn(gate.command, { cwd: root, stdout: 'pipe', stderr: 'pipe' })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ])
-    console.log(`\n== ${gate.layer}: ${gate.command.join(' ')}\n${stdout}${stderr}`)
-    return {
-      ...gate,
-      state: code === 0 ? 'passed' : 'failed',
-      seconds: Math.round((performance.now() - started) / 100) / 10,
-    }
-  }),
-)
+// verify と同じく並列に走らせる。
+const results = await runGates(gates, root, join(root, '.verification', 'verify-changed'))
 
 const skipped = (Object.keys(plan) as (keyof Plan)[])
   .filter((layer) => !plan[layer].selected)
@@ -132,7 +117,7 @@ writeFileSync(
 console.log('\nverification selection')
 for (const result of results) {
   console.log(
-    `  ${result.state.padEnd(7)} ${result.layer}: ${result.command.slice(0, 4).join(' ')} (${result.seconds}s)`,
+    `  ${result.state.padEnd(7)} ${result.layer}: ${result.command.slice(0, 4).join(' ')} (${result.seconds}s)${result.state === 'failed' ? `\n          log: ${relative(root, result.log)}` : ''}`,
   )
 }
 for (const layer of skipped) console.log(`  skipped ${layer.layer}: ${layer.reasons.join('; ')}`)

@@ -23,7 +23,15 @@ function fixture(): string {
   const source = join(root, 'tools/changed-packages/src')
   mkdirSync(source, { recursive: true })
   mkdirSync(join(root, 'tools/check/src'), { recursive: true })
-  for (const name of ['verify', 'plan', 'gates', 'repository', 'changed-packages', 'mise-change']) {
+  for (const name of [
+    'verify',
+    'plan',
+    'gates',
+    'repository',
+    'changed-packages',
+    'mise-change',
+    'run-gates',
+  ]) {
     copyFileSync(join(import.meta.dir, `${name}.ts`), join(source, `${name}.ts`))
   }
   copyFileSync(
