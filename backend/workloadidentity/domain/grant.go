@@ -13,17 +13,18 @@ type WorkloadIdentityGrant struct {
 	BindingID     string
 }
 
-// WorkloadClientAuthentication は、クライアントアサーションとして提示された JWT-SVID の
-// 検証を通過し、要求のクライアントが対応先の Agent に束縛されていることを確かめた結果
-// (REQ-WORKLOADIDENTITY-017)。OAuth2 はこれで `spiffe_jwt` のクライアントを認証し、
-// JTI があれば有効期限まで再利用を拒否する。
+// WorkloadClientAuthentication は、クライアントアサーションとして提示されたワークロードの
+// トークンの検証を通過し、要求のクライアントが対応先の Agent に束縛されていることを確かめた結果
+// (REQ-WORKLOADIDENTITY-017、REQ-WORKLOADIDENTITY-019)。OAuth2 はこれで `spiffe_jwt` と
+// `federated_jwt` のクライアントを認証する。`spiffe_jwt` では、JTI があれば有効期限まで再利用を拒否する。
 type WorkloadClientAuthentication struct {
 	AgentID       string
 	ClientID      string
 	TrustBundleID string
 	BindingID     string
-	SpiffeID      string
-	// JTI は JWT-SVID の `jti` で、なければ空である。
+	// Subject は検証したトークンの `sub` である。`spiffe_jwt` では SPIFFE ID である。
+	Subject string
+	// JTI はトークンの `jti` で、なければ空である。
 	JTI       string
 	ExpiresAt time.Time
 }

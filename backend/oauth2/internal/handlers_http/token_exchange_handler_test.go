@@ -103,7 +103,7 @@ func (v *recordingWorkloadVerifier) VerifyWorkloadToken(_ context.Context, tenan
 	return &workloaddomain.WorkloadIdentityGrant{AgentID: "checkout-bot", ClientID: exchClientID, TrustBundleID: "prod-cluster", BindingID: "checkout-binding"}, nil
 }
 
-func (v *recordingWorkloadVerifier) VerifyClientAssertion(context.Context, string, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {
+func (v *recordingWorkloadVerifier) VerifyClientAssertion(context.Context, string, workloaddomain.WorkloadTrustBundleProfile, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {
 	return nil, fmt.Errorf("the token exchange test does not authenticate clients with JWT-SVIDs")
 }
 

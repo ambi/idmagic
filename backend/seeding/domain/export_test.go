@@ -177,6 +177,8 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 	firstParty, spiffe, customProfile := fullClient(), fullClient(), fullServiceProvider()
 	firstParty.FirstParty = true
 	spiffe.TokenEndpointAuthMethod = oauthdomain.AuthMethodSpiffeJwt
+	federated := fullClient()
+	federated.TokenEndpointAuthMethod = oauthdomain.AuthMethodFederatedJwt
 	customProfile.IDPProfileID = "custom"
 
 	manifest, report := ExportConfiguration(ConfigurationSnapshot{
@@ -189,6 +191,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 			{Application: active("e-m365", wsfed), Microsoft365: true},
 			{Application: active("f-custom-idp", saml), ServiceProvider: customProfile},
 			{Application: active("g-spiffe", oidc), Client: spiffe},
+			{Application: active("g2-federated", oidc), Client: federated},
 			{Application: active("h-missing", oidc)},
 			{Application: active("i-first-party", oidc), Client: firstParty},
 		},
@@ -211,6 +214,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 		{LogicalKey: "application:e-m365", Reason: OmissionMicrosoft365},
 		{LogicalKey: "application:f-custom-idp", Reason: OmissionCustomIDPProfile},
 		{LogicalKey: "application:g-spiffe", Reason: OmissionSpiffeClient},
+		{LogicalKey: "application:g2-federated", Reason: OmissionFederatedClient},
 		{LogicalKey: "application:h-missing", Reason: OmissionMissingBinding},
 		{LogicalKey: "application:i-first-party", Reason: OmissionFirstPartyClient},
 		{LogicalKey: "oauth2-client:dcr", Reason: OmissionUnboundBinding},

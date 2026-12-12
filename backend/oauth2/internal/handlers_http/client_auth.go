@@ -1,4 +1,4 @@
-// クライアント認証 (client_secret_basic / client_secret_post / private_key_jwt)
+// クライアント認証 (client_secret_basic / client_secret_post / private_key_jwt / federated_jwt)
 package handlers_http
 
 import (
@@ -55,7 +55,7 @@ func (d Deps) authenticateTokenClient(c *echo.Context) (authedClient, error) {
 		return authedClient{}, oauthusecases.NewOAuthError("invalid_request", "Multiple client authentication methods are mixed.")
 	}
 
-	// 1. client_assertion (private_key_jwt / spiffe_jwt)
+	// 1. client_assertion (private_key_jwt / spiffe_jwt / federated_jwt)
 	if hasAssertion && c.Request().PostFormValue("client_assertion_type") == spiffeAssertionType {
 		return d.authenticateSpiffeClient(c)
 	}
@@ -69,7 +69,8 @@ func (d Deps) authenticateTokenClient(c *echo.Context) (authedClient, error) {
 			return authedClient{}, oauthusecases.NewOAuthError("invalid_request", "client_assertion is required")
 		}
 		clientID := c.Request().PostFormValue("client_id")
-		if clientID == "" {
+		explicitClientID := clientID != ""
+		if !explicitClientID {
 			// RFC 7521 §4.2 は client_id を OPTIONAL とする。未検証の sub は登録を探す先にだけ使い、
 			// 下の検証が iss == sub == clientID と登録の鍵での署名を確かめる。
 			subject, err := tokensJOSE.UnverifiedClientAssertionSubject(a)
@@ -80,7 +81,15 @@ func (d Deps) authenticateTokenClient(c *echo.Context) (authedClient, error) {
 		}
 		tenantID := support.RequestTenantID(c)
 		client, err := d.ClientRepo.FindByID(c.Request().Context(), tenantID, clientID)
-		if err != nil || client == nil || client.TokenEndpointAuthMethod != oauthdomain.AuthMethodPrivateKeyJwt {
+		if err != nil || client == nil {
+			return authedClient{}, invalidClientError()
+		}
+		// federated_jwt のアサーションの sub は外部の主体なので、client_id を必須にする
+		// (REQ-OAUTH2-108)。sub から補ったクライアントは federated_jwt でも認証しない。
+		if explicitClientID && client.TokenEndpointAuthMethod == oauthdomain.AuthMethodFederatedJwt {
+			return d.authenticateFederatedClient(c, client, a)
+		}
+		if client.TokenEndpointAuthMethod != oauthdomain.AuthMethodPrivateKeyJwt {
 			return authedClient{}, invalidClientError()
 		}
 		resolver := d.JWKResolver

@@ -9,24 +9,27 @@ import (
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 )
 
-// VerifyWorkloadClientAssertionInput は spiffe_jwt のクライアント認証の入力である。
+// VerifyWorkloadClientAssertionInput は spiffe_jwt と federated_jwt のクライアント認証の入力である。
 type VerifyWorkloadClientAssertionInput struct {
-	// ClientID は認証するクライアントである。要求が client_id を省いたときは、OAuth2 が
-	// JWT-SVID の sub を入れる。
+	// Profile は検証に使う信頼設定の種別である。spiffe_jwt は spiffe、federated_jwt は oidc を
+	// 渡す。種別はクライアントの認証方式から決め、トークンの内容では選ばない。
+	Profile workloaddomain.WorkloadTrustBundleProfile
+	// ClientID は認証するクライアントである。spiffe_jwt の要求が client_id を省いたときは、
+	// OAuth2 が JWT-SVID の sub を入れる。
 	ClientID string
-	// Assertion は client_assertion として送られた JWT-SVID である。
+	// Assertion は client_assertion として送られた JWT-SVID または OIDC のワークロードのトークンである。
 	Assertion string
 	// ExpectedAudience はテナントの発行者識別子である。aud はこの値だけを持たなければならない。
 	ExpectedAudience string
 }
 
-// VerifyWorkloadClientAssertion は、クライアントアサーションとして提示された JWT-SVID を
-// fail-closed で検証し、要求のクライアントが関連付けの Agent に束縛されていることを確かめる
-// (REQ-WORKLOADIDENTITY-017)。失敗経路は必ず用途 client_authentication の
-// WorkloadAttestationRejected を emit してから reason 付きのエラーを返す。
+// VerifyWorkloadClientAssertion は、クライアントアサーションとして提示されたワークロードの
+// トークンを fail-closed で検証し、要求のクライアントが関連付けの Agent に束縛されていることを
+// 確かめる (REQ-WORKLOADIDENTITY-017、REQ-WORKLOADIDENTITY-019)。失敗経路は必ず用途
+// client_authentication の WorkloadAttestationRejected を emit してから reason 付きのエラーを返す。
 //
-// Token Exchange の検証 (VerifyWorkloadAttestation) との違いは二つある。信頼設定は sub の
-// トラストドメインの spiffe の信頼設定だけから選び、iss では選ばない。aud は信頼設定の受理する
+// Token Exchange の検証 (VerifyWorkloadAttestation) との違いは二つある。信頼設定は入力の種別の
+// ものだけから選ぶ (spiffe は sub のトラストドメイン、oidc は iss)。aud は信頼設定の受理する
 // audience ではなく発行者識別子だけを求める。要求のクライアントが束縛されていることを求める
 // 点は同じである。
 func VerifyWorkloadClientAssertion(
@@ -45,16 +48,12 @@ func VerifyWorkloadClientAssertion(
 	if !ok {
 		return reject("unregistered_issuer", "")
 	}
-	id, err := workloaddomain.ParseSpiffeID(unverified.Subject)
-	if err != nil {
-		return reject("invalid_spiffe_id", "")
-	}
-	bundle, err := deps.TrustBundleRepo.FindSPIFFEByTrustDomain(ctx, tenantID, id.TrustDomain())
+	bundle, reason, err := findClientAssertionTrustBundle(ctx, deps, tenantID, in.Profile, unverified)
 	if err != nil {
 		return nil, err
 	}
-	if bundle == nil {
-		return reject("unregistered_issuer", "")
+	if reason != "" {
+		return reject(reason, "")
 	}
 	if !bundle.IsEnabled() {
 		return reject("trust_bundle_disabled", bundle.ID)
@@ -73,8 +72,8 @@ func VerifyWorkloadClientAssertion(
 	if !slices.Equal(claims.Audience, []string{in.ExpectedAudience}) {
 		return reject("audience_mismatch", bundle.ID)
 	}
-	// 署名の検証の前に読んだ sub は検証後の sub と同じトークンの同じクレームなので、
-	// トラストドメインは選んだ信頼設定と一致している。
+	// 署名の検証の前に読んだ iss と sub は検証後と同じトークンの同じクレームなので、spiffe の
+	// トラストドメインと oidc の発行者は選んだ信頼設定と一致している。
 	agent, binding, reason, err := resolveBoundAgent(ctx, deps, tenantID, bundle.ID, claims.Subject)
 	if err != nil {
 		return nil, err
@@ -99,10 +98,41 @@ func VerifyWorkloadClientAssertion(
 		ClientID:      in.ClientID,
 		TrustBundleID: bundle.ID,
 		BindingID:     binding,
-		SpiffeID:      claims.Subject,
+		Subject:       claims.Subject,
 		JTI:           claims.JTI,
 		ExpiresAt:     claims.ExpiresAt,
 	}, nil
+}
+
+// findClientAssertionTrustBundle は、署名の検証の前に読んだクレームで、種別の信頼設定を選ぶ。
+// spiffe は sub の SPIFFE ID のトラストドメインで、oidc は iss で探す。ほかの種別の信頼設定は、
+// 値が一致しても選ばない。見つからなければ拒否の理由を返す。
+func findClientAssertionTrustBundle(
+	ctx context.Context, deps VerifyWorkloadAttestationDeps, tenantID string,
+	profile workloaddomain.WorkloadTrustBundleProfile, unverified unverifiedClaims,
+) (*workloaddomain.WorkloadTrustBundle, string, error) {
+	var bundle *workloaddomain.WorkloadTrustBundle
+	var err error
+	switch profile {
+	case workloaddomain.WorkloadTrustBundleProfileSPIFFE:
+		// 構文を満たさない sub は拒否の理由であり、検証の失敗ではないので error にしない。
+		trustDomain, ok := spiffeTrustDomain(unverified.Subject)
+		if !ok {
+			return nil, "invalid_spiffe_id", nil
+		}
+		bundle, err = deps.TrustBundleRepo.FindSPIFFEByTrustDomain(ctx, tenantID, trustDomain)
+	case workloaddomain.WorkloadTrustBundleProfileOIDC:
+		if unverified.Issuer != "" {
+			bundle, err = deps.TrustBundleRepo.FindByIssuer(ctx, tenantID, unverified.Issuer)
+		}
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if bundle == nil || bundle.Profile != profile {
+		return nil, "unregistered_issuer", nil
+	}
+	return bundle, "", nil
 }
 
 // resolveBoundAgent は、検証を通った主体をちょうど一つの enabled の関連付けで Agent に写し、
@@ -147,4 +177,13 @@ func emitRejected(
 			At: now, TenantID: tenantID, Reason: reason, TrustBundleID: trustBundleID, Usage: usage,
 		})
 	}
+}
+
+// spiffeTrustDomain は subject を SPIFFE ID として読み、そのトラストドメインを返す。
+func spiffeTrustDomain(subject string) (string, bool) {
+	id, err := workloaddomain.ParseSpiffeID(subject)
+	if err != nil {
+		return "", false
+	}
+	return id.TrustDomain(), true
 }

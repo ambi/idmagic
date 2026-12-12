@@ -67,13 +67,14 @@ func (c *RuntimeContract) BuildDiscoveryDocument(issuer string) (map[string]any,
 	doc["code_challenge_methods_supported"] = []string{string(CodeChallengeMethodS256)}
 	doc["dpop_signing_alg_values_supported"] = []string{"PS256", "ES256"}
 	doc["token_endpoint_auth_methods_supported"] = []string{
-		"client_secret_basic", "client_secret_post", "private_key_jwt", "tls_client_auth", "spiffe_jwt",
+		"client_secret_basic", "client_secret_post", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "federated_jwt",
 	}
 	doc["scopes_supported"] = slices.Clone(discoveryScopes)
 	doc["subject_types_supported"] = []string{"public"}
 	// draft-ietf-oauth-spiffe-client-auth-03 の 4 節: spiffe_jwt はイントロスペクションと失効でも広告する。
-	doc["introspection_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt"}
-	doc["revocation_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "none"}
+	// federated_jwt も同じエンドポイントで認証できるので並べて広告する (REQ-OAUTH2-108)。
+	doc["introspection_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "federated_jwt"}
+	doc["revocation_endpoint_auth_methods_supported"] = []string{"client_secret_basic", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "federated_jwt", "none"}
 	// OIDC Discovery §3: request_uri_parameter_supported の省略は true を意味する。request object には
 	// 対応しないので両方を false で示す。PAR の request_uri は pushed_authorization_request_endpoint が示す。
 	doc["request_parameter_supported"] = false

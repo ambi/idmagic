@@ -87,7 +87,7 @@ func RejectAgentClientWithoutKeyProof(
 		At: now, TenantID: tenantID, AgentID: agent.ID, ClientID: client.ClientID,
 		TokenEndpointAuthMethod: string(client.TokenEndpointAuthMethod), GrantType: grantType,
 	})
-	return NewOAuthError("invalid_client", "agent clients must authenticate with private_key_jwt, tls_client_auth, or spiffe_jwt")
+	return NewOAuthError("invalid_client", "agent clients must authenticate with private_key_jwt, tls_client_auth, spiffe_jwt, or federated_jwt")
 }
 
 // IssuerForRequestingAgent は、トークンを要求したクライアントに束縛された Agent を、発行する

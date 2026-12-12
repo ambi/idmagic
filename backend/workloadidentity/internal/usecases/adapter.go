@@ -24,9 +24,10 @@ func (a WorkloadTokenVerifierAdapter) VerifyWorkloadToken(
 }
 
 func (a WorkloadTokenVerifierAdapter) VerifyClientAssertion(
-	ctx context.Context, tenantID, clientID, assertion, expectedAudience string, now time.Time,
+	ctx context.Context, tenantID string, profile workloaddomain.WorkloadTrustBundleProfile,
+	clientID, assertion, expectedAudience string, now time.Time,
 ) (*workloaddomain.WorkloadClientAuthentication, error) {
 	return VerifyWorkloadClientAssertion(ctx, a.Deps, tenantID, VerifyWorkloadClientAssertionInput{
-		ClientID: clientID, Assertion: assertion, ExpectedAudience: expectedAudience,
+		Profile: profile, ClientID: clientID, Assertion: assertion, ExpectedAudience: expectedAudience,
 	}, now)
 }

@@ -371,7 +371,7 @@ func invalidAgent(err error) (contract.Body, bool) {
 		return contract.Problem("invalid_agent_kind", "The agent kind is invalid."), true
 	case errors.Is(err, agentusecases.ErrAgentClientAuthMethodNotAllowed):
 		return contract.Problem("agent_client_auth_method_not_allowed",
-			"An agent can only be bound to a client that authenticates with private_key_jwt, tls_client_auth, or spiffe_jwt."), true
+			"An agent can only be bound to a client that authenticates with private_key_jwt, tls_client_auth, spiffe_jwt, or federated_jwt."), true
 	}
 	return contract.Body{}, false
 }

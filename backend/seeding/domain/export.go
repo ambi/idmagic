@@ -16,6 +16,7 @@ const (
 	OmissionMicrosoft365         = "Microsoft 365 applications use a dedicated registration"
 	OmissionCustomIDPProfile     = "SAML IdP profiles other than the default are not exported"
 	OmissionSpiffeClient         = "spiffe_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
+	OmissionFederatedClient      = "federated_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
 	OmissionMissingBinding       = "the protocol binding of the application was not found"
 	OmissionFirstPartyClient     = "first-party clients are created by the bootstrap profile"
 	OmissionIconAndCategories    = "application icons and categories are not exported"
@@ -100,6 +101,8 @@ func exportApplication(current ApplicationSnapshot) (Resource, string) {
 			return Resource{}, OmissionFirstPartyClient
 		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodSpiffeJwt:
 			return Resource{}, OmissionSpiffeClient
+		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodFederatedJwt:
+			return Resource{}, OmissionFederatedClient
 		}
 		client := OIDCClientSeedFrom(current.Client)
 		seed.OIDC = &client

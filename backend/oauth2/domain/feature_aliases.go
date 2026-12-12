@@ -69,6 +69,7 @@ const (
 	AuthMethodPrivateKeyJwt       = clientdomain.AuthMethodPrivateKeyJwt
 	AuthMethodTlsClientAuth       = clientdomain.AuthMethodTlsClientAuth
 	AuthMethodSpiffeJwt           = clientdomain.AuthMethodSpiffeJwt
+	AuthMethodFederatedJwt        = clientdomain.AuthMethodFederatedJwt
 	AuthMethodNone                = clientdomain.AuthMethodNone
 	ClientSecretCredentialActive  = clientdomain.ClientSecretCredentialActive
 	ClientSecretCredentialExpired = clientdomain.ClientSecretCredentialExpired

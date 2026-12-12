@@ -148,6 +148,7 @@ var (
 		"private_key_jwt",
 		"tls_client_auth",
 		"spiffe_jwt",
+		"federated_jwt",
 		"none",
 	}
 	registrableFapiProfiles = []string{"none", "fapi_2_security_profile"}
