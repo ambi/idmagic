@@ -39,7 +39,7 @@ func claimTypes(result claimdomain.ClaimIssuanceResult) []string {
 	return types
 }
 
-// TestIsAttributeReleasable_SelfReadableAllowed は wi-73 の動機例 (employeeNumber は
+// TestIsAttributeReleasable_SelfReadableAllowed は claim release rule の動機例 (employeeNumber は
 // SelfReadable だが admin が明示的にアプリへ release できる) を検証する (scenario
 // 「管理者はApplication単位でclaim releaseを絞り込める」)。
 func TestIsAttributeReleasable_SelfReadableAllowed(t *testing.T) {
