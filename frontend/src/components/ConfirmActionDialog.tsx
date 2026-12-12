@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
+import type { ReactNode } from 'react'
 import { useAdminThemeProps } from './AdminTheme'
 import { useDictionary } from '../lib/i18n'
 import { commonDictionary } from '../lib/i18n/common.i18n'
@@ -9,7 +10,9 @@ export function ConfirmActionDialog({
   title,
   target,
   description,
+  details,
   confirmLabel,
+  confirmVariant = 'destructive',
   busy = false,
   error,
   onClose,
@@ -18,7 +21,11 @@ export function ConfirmActionDialog({
   title: string
   target: string
   description: string
+  // details は確定する内容の要約である。説明の後に置く。
+  details?: ReactNode
   confirmLabel: string
+  // confirmVariant は、取り消せない作用のない確定を通常のボタンで示すときに default にする。
+  confirmVariant?: 'destructive' | 'default'
   busy?: boolean
   error?: string
   onClose: () => void
@@ -43,6 +50,7 @@ export function ConfirmActionDialog({
             <Dialog.Description className="text-sm text-slate-600">
               {description}
             </Dialog.Description>
+            {details}
             {error ? (
               <p role="alert" className="text-sm text-red-700">
                 {error}
@@ -52,7 +60,7 @@ export function ConfirmActionDialog({
               <Button variant="outline" disabled={busy} onClick={onClose}>
                 {t.cancel}
               </Button>
-              <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+              <Button variant={confirmVariant} disabled={busy} onClick={onConfirm}>
                 {confirmLabel}
               </Button>
             </div>

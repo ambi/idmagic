@@ -1,24 +1,24 @@
-# レビュー計画の詳細と結果
+# 見直し計画の詳細と結果
 
-この文書は、レビュー計画の詳細と結果の操作と状態を示す。
+この文書は、見直し計画の詳細と結果の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画の詳細と結果
+[IdGovernance](../README.md) / [ページ一覧](README.md) / 見直し計画の詳細と結果
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 
 `admin-access-review-detail`　`/admin/access-reviews/$planId`
 
-計画の稼働状態と各レビューの判断・適用結果を確認する
+計画の設定と、回ごとの進み具合と適用の結果を確認する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [IdGovernance](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 計画一覧または保存後 |
+| 入口 | 計画の一覧または保存後 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 対象、担当、期間とデフォルトの判断、次回開始、開始失敗と通知失敗、回答、デフォルトの判断の適用、取消と適用エラー、計画の無効化を確認するダイアログ |
+| 表示内容 | 対象、確認担当者、時期と未回答時の処置の要約、次回の開始、開始の失敗と通知の失敗、回ごとの状態、期限と、全項目、未回答、維持、失効、適用の失敗の件数、回ごとに開く項目ごとの判断と適用の結果、計画の無効化と削除を確認するダイアログ |
 
 利用手順は[IdGovernance のページ一覧](README.md)にまとめる。
 
@@ -28,10 +28,11 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画の編集](admin-access-review-edit.md) / ready | なし |
-| toggle | ready | 有効化または無効化を確認 | 常時 | IdMagic.IdGovernance.Operations.UpdateAccessReviewPlan | 計画の有効状態を更新する | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | 対象の識別子と操作の入力値 |
-| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListAccessReviewPlans、IdMagic.IdGovernance.Operations.ListAccessReviews | 計画とレビュー結果を更新する | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | 対象の識別子と操作の入力値 |
-| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [アクセスレビュー計画](admin-access-reviews.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [見直し計画の編集](admin-access-review-edit.md) / ready | なし |
+| toggle | ready | 有効化または無効化を確認 | 常時 | IdMagic.IdGovernance.Operations.UpdateAccessReviewPlan | 計画の有効状態を更新する | [見直し計画の詳細と結果](admin-access-review-detail.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListAccessReviewPlans、IdMagic.IdGovernance.Operations.ListAccessReviews | 計画とレビュー結果を更新する | [見直し計画の詳細と結果](admin-access-review-detail.md) / ready | 対象の識別子と操作の入力値 |
+| delete | ready | 削除を確認 | 開始した回がなく削除が成功 | IdMagic.IdGovernance.Operations.DeleteAccessReviewPlan | 削除を知らせて一覧へ戻る | [アクセスの見直し](admin-access-reviews.md) / ready | なし |
+| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [アクセスの見直し](admin-access-reviews.md) / ready | なし |
 
 ## 表示状態
 

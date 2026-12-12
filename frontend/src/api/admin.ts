@@ -208,16 +208,18 @@ export async function searchAdminUserOptions(
 
 // searchAdminGroupOptions は、選択部品の候補を語でテナント全体から検索する (REQ-FRONTEND-007)。
 // manualOnly は、メンバーを直接変える操作のために動的グループを候補から除く。
+// localOnly は、上流のディレクトリーが所属を管理するグループを候補から除く。
 export async function searchAdminGroupOptions(
   query: string,
   limit: number,
-  { manualOnly = false }: { manualOnly?: boolean } = {},
+  { manualOnly = false, localOnly = false }: { manualOnly?: boolean; localOnly?: boolean } = {},
 ): Promise<{ value: string; label: string }[]> {
   const body = await request<{ groups: AdminGroup[] }>(
     `/api/admin/v1/groups${pageQueryString({ query, limit })}`,
   )
   return body.groups
     .filter((group) => !manualOnly || group.membership_type !== 'dynamic')
+    .filter((group) => !localOnly || !group.upstream_managed)
     .map((group) => ({ value: group.id, label: group.name }))
 }
 

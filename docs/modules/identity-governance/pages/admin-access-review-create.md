@@ -1,24 +1,24 @@
-# レビュー計画の追加
+# 見直し計画の追加
 
-この文書は、レビュー計画の追加の操作と状態を示す。
+この文書は、見直し計画の追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / レビュー計画の追加
+[IdGovernance](../README.md) / [ページ一覧](README.md) / 見直し計画の追加
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 
 `admin-access-review-create`　`/admin/access-reviews/new`
 
-対象、レビュー担当と繰り返しを指定する
+何を、誰が、いつ見直し、未回答のときにどうするかを順に指定する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [IdGovernance](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | レビュー計画の一覧 |
+| 入口 | 見直し計画の一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | Agent、アプリ割り当て、グループ所属の選択、対象とレビュー担当、代替担当、開始日時、期間、繰り返し、未回答時の判断 |
+| 表示内容 | 1. 対象：名前、対象の種類と見直す対象、2. 確認担当者：確認担当者と代替担当者をサーバー検索で選ぶ、3. 時期：開始日時、実施期間と周期、4. 期限後の処置：未回答時の処置と次回以降の実施、設定の要約を示す保存の確認ダイアログ |
 
 利用手順は[IdGovernance のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 追加 | 保存が成功 | IdMagic.IdGovernance.Operations.CreateAccessReviewPlan | 作成した計画の詳細へ進む | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アクセスレビュー計画](admin-access-reviews.md) / ready | なし |
+| save | ready | 追加 | 保存が成功 | IdMagic.IdGovernance.Operations.CreateAccessReviewPlan | 作成した計画の詳細へ進む | [見直し計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アクセスの見直し](admin-access-reviews.md) / ready | なし |
 
 ## 表示状態
 

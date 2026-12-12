@@ -37,7 +37,6 @@ export const accessReviewsDictionary = defineDictionary(
     recurrence: '繰り返しの間隔（日、0 は一回だけ）',
     repeatError: '繰り返しの間隔は確認期間以上にしてください。',
     noResources: '選べる対象はありません。先に対象を追加してください。',
-    noReviewers: '有効な確認担当者がいません。利用者を確認してください。',
     emptyPlans: '見直し計画はまだありません。「見直し計画を追加」から追加します。',
     emptyReviews: '見直しはまだ開始されていません。',
     emptyItems: '開始時点で見直す所属や割り当てはありませんでした。',
@@ -86,6 +85,33 @@ export const accessReviewsDictionary = defineDictionary(
     answered: '判断を保存しました。',
     failed: '操作を完了できませんでした。入力を確認して再実行してください。',
     working: '処理中…',
+    listIntro:
+      'グループの所属、アプリケーションの割り当て、エージェントを、確認担当者が定期的に確かめます。期限までの判断と未回答時の処置は、期限後に自動で適用されます。',
+    listNextStep: '見直し計画を追加して、何を、誰が、いつ見直すかを決めます。',
+    sectionTarget: '1. 対象',
+    sectionTargetHelp: '見直す所属、割り当て、エージェントを選びます。',
+    sectionReviewers: '2. 確認担当者',
+    sectionReviewersHelp:
+      '各回の判断をする人を選びます。確認担当者が不在または無効の場合は、代替の確認担当者が判断します。',
+    sectionSchedule: '3. 時期',
+    sectionScheduleHelp: '最初の回の開始日時、各回の確認期間、次の回までの間隔を決めます。',
+    sectionOutcome: '4. 期限後の処置',
+    sectionOutcomeHelp:
+      '期限までに回答されなかった対象の扱いを決めます。判断と処置は期限後に適用されます。',
+    searchGroups: 'グループを検索',
+    searchUsers: 'ユーザーを検索',
+    noSearchResults: '一致する候補はありません。',
+    noSelectedResources: 'まだ対象を選んでいません。',
+    removeResource: '{name} を外す',
+    confirmSaveTitle: 'この見直し計画を保存しますか？',
+    confirmSaveSummary: '次の設定で保存します。',
+    status: '状態',
+    total: '全項目',
+    applyFailedCount: '適用の失敗',
+    progressAnswered: '{answered} / {total} 件を判断済み',
+    showItems: '項目ごとの判断と適用結果',
+    reviewerIntro:
+      '担当する対象ごとに、アクセスを維持するか失効させるかを判断してください。判断は送信後に変更できず、期限後に適用されます。期限までに回答しない対象には、未回答時の処置が適用されます。',
   },
   {
     title: 'Access reviews',
@@ -123,7 +149,6 @@ export const accessReviewsDictionary = defineDictionary(
     recurrence: 'Repeat interval (days, 0 for one time)',
     repeatError: 'The repeat interval must be at least the review duration.',
     noResources: 'No resources are available. Add the resources first.',
-    noReviewers: 'No active reviewers are available. Check the users.',
     emptyPlans: 'No review plans yet. Add one with Add review plan.',
     emptyReviews: 'No reviews have started yet.',
     emptyItems: 'There were no memberships or assignments to review when this review started.',
@@ -173,5 +198,35 @@ export const accessReviewsDictionary = defineDictionary(
     answered: 'The decision has been saved.',
     failed: 'The operation failed. Check the input and try again.',
     working: 'Working…',
+    listIntro:
+      'Reviewers periodically confirm group memberships, application assignments, and agents. Decisions and the action for unanswered access are applied automatically after the deadline.',
+    listNextStep: 'Add a review plan to decide what to review, who reviews it, and when.',
+    sectionTarget: '1. What to review',
+    sectionTargetHelp: 'Choose the memberships, assignments, or agents to review.',
+    sectionReviewers: '2. Reviewers',
+    sectionReviewersHelp:
+      'Choose who decides in each review. The fallback reviewer decides if the reviewer is unavailable or inactive.',
+    sectionSchedule: '3. Schedule',
+    sectionScheduleHelp:
+      'Set when the first review starts, how long each review lasts, and the interval until the next one.',
+    sectionOutcome: '4. After the deadline',
+    sectionOutcomeHelp:
+      'Choose what happens to access nobody answered for. Decisions and this action are applied after the deadline.',
+    searchGroups: 'Search groups',
+    searchUsers: 'Search users',
+    noSearchResults: 'No matches.',
+    noSelectedResources: 'Nothing is selected yet.',
+    removeResource: 'Remove {name}',
+    confirmSaveTitle: 'Save this review plan?',
+    confirmSaveSummary: 'The plan will be saved with these settings.',
+    status: 'Status',
+    total: 'Total',
+    applyFailedCount: 'Application failed',
+    progressAnswered: '{answered} of {total} decided',
+    showItems: 'Decisions and applied results per item',
+    reviewerIntro:
+      'For each item assigned to you, decide whether to retain or revoke the access. Decisions cannot be changed once sent and are applied after the deadline. Items you do not answer by the deadline get the action for unanswered access.',
   },
 )
+
+export type AccessReviewsDictionary = (typeof accessReviewsDictionary)['ja']

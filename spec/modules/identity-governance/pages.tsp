@@ -22,30 +22,31 @@ model LifecycleWorkflowPages {
 }
 
 model AccessReviewPages {
-  @page(#{...adminContext, id: "admin-access-reviews", name: "アクセスレビュー計画", entry: "管理メニュー", purpose: "定期レビューの計画と次回開始を確認する", content: #["対象の種類、有効状態、次回開始と開始失敗", "作成と計画詳細への入口"]}) @category(Category.lifecycle)
+  @page(#{...adminContext, id: "admin-access-reviews", name: "アクセスの見直し", entry: "管理メニュー", purpose: "見直し計画の一覧と次回の開始を確認する", content: #["見直しの目的と計画の作成の操作", "計画ごとの対象の種類、次回以降の実施の状態、次回の開始と開始の失敗", "計画の詳細への入口"]}) @category(Category.lifecycle)
   list: PageData<{
     @transition(#{...update, event: "再取得", result: "計画の一覧を更新する"}, AccessReviewPages.list) @uses(IdMagic.IdGovernance.Operations.ListAccessReviewPlans) refresh: unknown;
     @transition(#{event: "追加"}, AccessReviewPages.create) create: unknown;
     @transition(#{event: "詳細"}, AccessReviewPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-access-review-create", name: "レビュー計画の追加", entry: "レビュー計画の一覧", purpose: "対象、レビュー担当と繰り返しを指定する", content: #["Agent、アプリ割り当て、グループ所属の選択", "対象とレビュー担当、代替担当", "開始日時、期間、繰り返し、未回答時の判断"]}) @category(Category.lifecycle)
+  @page(#{...adminContext, id: "admin-access-review-create", name: "見直し計画の追加", entry: "見直し計画の一覧", purpose: "何を、誰が、いつ見直し、未回答のときにどうするかを順に指定する", content: #["1. 対象：名前、対象の種類と見直す対象", "2. 確認担当者：確認担当者と代替担当者をサーバー検索で選ぶ", "3. 時期：開始日時、実施期間と周期", "4. 期限後の処置：未回答時の処置と次回以降の実施", "設定の要約を示す保存の確認ダイアログ"]}) @category(Category.lifecycle)
   create: PageData<{
     @transition(#{event: "追加", condition: "保存が成功", result: "作成した計画の詳細へ進む"}, AccessReviewPages.detail) @uses(IdMagic.IdGovernance.Operations.CreateAccessReviewPlan) save: unknown;
     @transition(#{event: "キャンセル"}, AccessReviewPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-access-review-edit", name: "レビュー計画の編集", entry: "計画詳細", purpose: "今後のレビューの条件を変更する", content: #["既存の対象、担当と繰り返し設定", "次回以降に用いる条件と保存"]}) @category(Category.lifecycle)
+  @page(#{...adminContext, id: "admin-access-review-edit", name: "見直し計画の編集", entry: "計画の詳細", purpose: "次回以降の見直しの条件を変更する", content: #["追加と同じ 4 つの節に現在の設定を入れた form", "設定の要約を示す保存の確認ダイアログ"]}) @category(Category.lifecycle)
   edit: PageData<{
     @transition(#{event: "保存", condition: "更新が成功", result: "現在値を取得した詳細へ戻る"}, AccessReviewPages.detail) @uses(IdMagic.IdGovernance.Operations.UpdateAccessReviewPlan) save: unknown;
     @transition(#{event: "キャンセル"}, AccessReviewPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-access-review-detail", name: "レビュー計画の詳細と結果", entry: "計画一覧または保存後", purpose: "計画の稼働状態と各レビューの判断・適用結果を確認する", content: #["対象、担当、期間とデフォルトの判断", "次回開始、開始失敗と通知失敗", "回答、デフォルトの判断の適用、取消と適用エラー", "計画の無効化を確認するダイアログ"]}) @category(Category.lifecycle)
+  @page(#{...adminContext, id: "admin-access-review-detail", name: "見直し計画の詳細と結果", entry: "計画の一覧または保存後", purpose: "計画の設定と、回ごとの進み具合と適用の結果を確認する", content: #["対象、確認担当者、時期と未回答時の処置の要約", "次回の開始、開始の失敗と通知の失敗", "回ごとの状態、期限と、全項目、未回答、維持、失効、適用の失敗の件数", "回ごとに開く項目ごとの判断と適用の結果", "計画の無効化と削除を確認するダイアログ"]}) @category(Category.lifecycle)
   detail: PageData<{
     @transition(#{event: "編集"}, AccessReviewPages.edit) edit: unknown;
     @transition(#{...update, event: "有効化または無効化を確認", result: "計画の有効状態を更新する"}, AccessReviewPages.detail) @uses(IdMagic.IdGovernance.Operations.UpdateAccessReviewPlan) toggle: unknown;
     @transition(#{...update, event: "再取得", result: "計画とレビュー結果を更新する"}, AccessReviewPages.detail) @uses(IdMagic.IdGovernance.Operations.ListAccessReviewPlans, IdMagic.IdGovernance.Operations.ListAccessReviews) refresh: unknown;
+    @transition(#{event: "削除を確認", condition: "開始した回がなく削除が成功", result: "削除を知らせて一覧へ戻る"}, AccessReviewPages.list) @uses(IdMagic.IdGovernance.Operations.DeleteAccessReviewPlan) delete: unknown;
     @transition(#{event: "戻る"}, AccessReviewPages.list) back: unknown;
   }>;
-  @page(#{...accountContext, id: "account-access-reviews", name: "本人のアクセスレビュー", entry: "本人のポータル", purpose: "担当するアクセスの継続または取消を判断する", content: #["対象、期限、未回答時の判断と現在の適用結果", "未回答かつ期限前のレビューへの回答", "取消の確認ダイアログ", "アプリ割り当てへの注意"]}) @category(Category.lifecycle)
+  @page(#{...accountContext, id: "account-access-reviews", name: "担当するアクセスの見直し", entry: "本人のポータル", purpose: "担当するアクセスの維持または失効を判断する", content: #["判断が期限後に適用されることの説明", "回ごとの期限、未回答時の処置、判断済みの件数と全項目数", "未回答を先に並べた項目と、未回答かつ期限前の項目への維持と失効の操作", "失効の確認ダイアログ", "アプリケーションの割り当てへの注意"]}) @category(Category.lifecycle)
   mine: PageData<{
     @transition(#{...update, event: "継続または取消を確認", condition: "レビューが未回答かつ期限前", result: "判断と反映結果を表示する"}, AccessReviewPages.mine) @uses(IdMagic.IdGovernance.Operations.DecideAccessReview) decide: unknown;
     @transition(#{...update, event: "再取得", result: "担当レビューを更新する"}, AccessReviewPages.mine) @uses(IdMagic.IdGovernance.Operations.ListMyAccessReviews) refresh: unknown;
