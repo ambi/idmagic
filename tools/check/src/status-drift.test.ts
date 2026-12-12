@@ -723,7 +723,7 @@ describe('same-named guards in different packages', () => {
   }
 
   it('attributes each guard to the handler in its own package', () => {
-    // wi-551 では ApiTokens と federation の requireAdmin が同名だったため、
+    // 以前は ApiTokens と federation の requireAdmin が同名だったため、
     // どちらの 401 と 403 も読まれず、宣言漏れが検査を通っていた。
     const found = collectResponders(
       twoPackages(

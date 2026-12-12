@@ -108,9 +108,9 @@ describe('checkNormativeCoverage', () => {
 
 // 正典だけを被覆と数えるかの検査。
 //
-// wi-567 が定めた正典は「コメント内容の先頭が id の並びで始まり、コロンで終わり、本文が
+// 正典は「コメント内容の先頭が id の並びで始まり、コロンで終わり、本文が
 // 続く」である。散文で id に言及することを安全にするために置いた規約であり、
-// wi-559 の 1 セッションで 3 回起きた取り違えは、すべてこの形の外にあった。
+// 1 セッションで 3 回起きた取り違えは、すべてこの形の外にあった。
 describe('citedNormativeIds: 正典', () => {
   const ids = ['EX-DEMO-001-01', 'EX-DEMO-001-02', 'REQ-DEMO-001']
   const cite = (source: string) => [...citedNormativeIds([source], ids)]

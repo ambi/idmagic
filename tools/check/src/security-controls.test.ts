@@ -242,7 +242,7 @@ describe('checkSecurityGuards', () => {
     expect(findings[0]?.message).toContain('writeWorkflowAccessError')
   })
 
-  // The fix wi-391 applied: the writer returns a sentinel, so nothing that
+  // The fix applied: the writer returns a sentinel, so nothing that
   // wraps it hands a caller a nil. The guards above become correct without
   // being touched, which is the point of judging the writer and not the name.
   it('accepts the same guards once the writer returns a sentinel', () => {

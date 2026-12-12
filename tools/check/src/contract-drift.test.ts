@@ -11,7 +11,7 @@ import {
 } from './contract-drift.ts'
 
 /**
- * The chain these tests exercise is the one wi-382 walked by hand: operationId
+ * The chain these tests exercise is the one once walked by hand: operationId
  * to route to handler to the struct the handler decodes into. Each step is
  * tested for the shape it actually has to survive in this repository, and the
  * unresolved cases are asserted as loudly as the findings — a checker that
@@ -626,7 +626,7 @@ describe('diffContract', () => {
   })
 
   it('reports a request property the Go struct does not decode', () => {
-    // wi-381's defect: the contract declares fields the handler never reads.
+    // The UserAttributeDef defect: the contract declares fields the handler never reads.
     const go = goSources(
       `
 	var req createThingRequest
@@ -796,7 +796,7 @@ type thingRequest struct {
   })
 
   it('reports a path parameter also declared as a request body property', () => {
-    // wi-382's other defect class: the id is in the path and in the body.
+    // The other defect class: the id is in the path and in the body.
     const go = goSources(
       `
 	var req createThingRequest
@@ -818,7 +818,7 @@ type thingRequest struct {
   })
 
   it('reports a response envelope the handler does not produce', () => {
-    // wi-382's fictitious wrapper: the contract says {"response": {...}}, the
+    // The fictitious wrapper: the contract says {"response": {...}}, the
     // handler writes the resource itself.
     const go = goSources(
       `
@@ -1070,10 +1070,9 @@ func (s Store) refresh(c *echo.Context) error { return c.JSON(http.StatusBadRequ
   })
 
   it('compares a nested object property against the nested Go struct', () => {
-    // wi-381's defect lived in UserAttributeDef, which is nested inside another
+    // The defect lived in UserAttributeDef, which is nested inside another
     // model rather than being a request body itself. A check that only reads the
-    // first level would not fail if that defect came back — which is the one
-    // thing this work item's Verification asks for by name.
+    // first level would not fail if that defect came back.
     const go = goSources(
       `
 	var req createThingRequest

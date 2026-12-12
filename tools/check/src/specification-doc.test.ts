@@ -277,7 +277,7 @@ Replaced by the valid request scenario.
       '````',
       '',
       '~~~markdown',
-      '# 作業項目のテンプレート',
+      '# 記録のテンプレート',
       '#### REQ-DEMO-002 別の例',
       '~~~',
       '',
