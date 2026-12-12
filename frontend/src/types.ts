@@ -1747,11 +1747,14 @@ export type IngestionRunCounts = {
   deleted: number
   failed: number
   disabled: number
+  deleted_groups: number
 }
 
 export type DirectoryIngestionProtection = {
   candidate_count: number
   active_count: number
+  group_candidate_count: number
+  group_count: number
   accidental_deletion_count_threshold: number
   accidental_deletion_percent_threshold: number
   held_at: string
@@ -1771,6 +1774,7 @@ export type IngestionRunSummary = {
 }
 
 export type IngestionRunFailure = {
+  kind: 'user' | 'group'
   batch_id: string
   external_id: string
   error: string
