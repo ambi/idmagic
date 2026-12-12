@@ -12,6 +12,10 @@ data:
   # local は秘密鍵を signing_keys.private_jwk に平文で置くため、バックアップの
   # 保存先を暗号化すること。Vault を用意したなら vault へ切り替える。
   KEY_PROVIDER: local
+  # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。
+  # Secret idmagic-data-master-keyset の keyset.json を kustomization.yaml の patch が渡す。
+  DATA_KEY_PROVIDER: static
+  DATA_MASTER_KEYSET_FILE: /etc/idmagic/data-master-keyset/keyset.json
   OBSERVABILITY: otel
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
   BACKEND_ADDRESS: http://idmagic-api:8080
