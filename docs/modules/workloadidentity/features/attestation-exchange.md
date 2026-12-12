@@ -150,7 +150,7 @@
 - `iss` に一致する `oidc` の信頼設定がテナントにない場合、WorkloadIdentity は、`iss` か `sub` のトラストドメインに一致する `spiffe` の信頼設定があっても、理由 `unregistered_issuer` で拒否する。
 - 要求のクライアントが対応先の Agent に束縛されていない場合、WorkloadIdentity は、理由 `client_not_bound` で拒否する。
 - 検証のどの段で拒否する場合、WorkloadIdentity は、[モデル](#モデル)の表の拒否の理由、信頼設定、用途 `client_authentication` を載せた `WorkloadAttestationRejected` を発行する。
-- **判断**：`aud` を発行者識別子だけに限るのは、[draft-ietf-oauth-rfc7523bis](https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/) と Keycloak の federated client authentication の既定と同じである。Token Exchange の `subject_token` として受理する audience に向けたトークンをクライアント認証に流用させない。Entra ID は信頼設定ごとの audience（既定は `api://AzureADTokenExchange`）を求めるが、Kubernetes と GitHub Actions はどちらも `aud` を指定できるので、発行者識別子に固定しても使える。
+- **判断**：`aud` を発行者識別子だけに限るのは、[draft-ietf-oauth-rfc7523bis](https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/) と Keycloak の federated client authentication のデフォルトと同じである。Token Exchange の `subject_token` として受理する audience に向けたトークンをクライアント認証に流用させない。Entra ID は信頼設定ごとの audience（デフォルトは `api://AzureADTokenExchange`）を求めるが、Kubernetes と GitHub Actions はどちらも `aud` を指定できるので、発行者識別子に固定しても使える。
 - **判断**：`spiffe` の信頼設定の JWT-SVID は `spiffe_jwt` が SPIFFE の規則で検証するので、`federated_jwt` では使わない。方式と信頼設定の種別を一対一にし、検証の規則をトークンの内容で選ばない（[SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない](../decisions.md#spiffe-の規則は信頼設定の種別で選びトークンの内容で選ばない)）。
 
 ## セキュリティ上の考慮
