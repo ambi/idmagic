@@ -1,4 +1,4 @@
-// Package handlers_http owns the Jobs HTTP bindings (wi-157): a read-and-cancel
+// Package handlers_http owns the Jobs HTTP bindings: a read-and-cancel
 // administration surface over the durable queue.
 //
 // There is deliberately no endpoint that enqueues or claims. The right to put

@@ -114,7 +114,7 @@ func TestRunner_OnlyClaimsConfiguredLane(t *testing.T) {
 	<-done
 }
 
-// fakeJobsMetrics records every JobsMetrics call for assertions (wi-261 T006).
+// fakeJobsMetrics records every JobsMetrics call for assertions.
 type fakeJobsMetrics struct {
 	mu             sync.Mutex
 	claimLatencies []time.Duration
@@ -159,7 +159,7 @@ func (f *fakeJobsMetrics) snapshot() (outcomes []string, retries int) {
 	return append([]string(nil), f.outcomes...), f.retries
 }
 
-// TestRunner_RecordsMetrics: RED for wi-261 T006 — a Runner with
+// TestRunner_RecordsMetrics: a Runner with
 // RunnerDeps.Metrics set must record claim latency for every claimed Job and
 // the terminal outcome ("succeeded"/"failed"), plus a retry count for each
 // non-terminal failure, matching the usecases.JobsMetrics contract.
@@ -210,7 +210,7 @@ func TestRunner_RecordsMetrics(t *testing.T) {
 	if gotLatencies != 2 {
 		t.Errorf("claim latency recordings = %d, want 2 (one per claim attempt)", gotLatencies)
 	}
-	// wi-157: 実行時間は試行ごとに記録する。失敗して再試行された 1 回目も含めて
+	// 実行時間は試行ごとに記録する。失敗して再試行された 1 回目も含めて
 	// 測らないと、遅いのが滞留なのか処理そのものなのかを分けられない。
 	durations := metrics.durationOutcomes()
 	if len(durations) != 2 || durations[0] != "failed" || durations[1] != "succeeded" {
@@ -428,7 +428,7 @@ func TestRunner_SuccessPath(t *testing.T) {
 	}
 }
 
-// TestRunner_SuccessPath_decrementsActiveJobsQuota is a wi-160 T004.8 RED
+// TestRunner_SuccessPath_decrementsActiveJobsQuota is a
 // test: a Job reaching StatusSucceeded must free its active_jobs quota slot
 // so a subsequent Enqueue at the same limit succeeds.
 func TestRunner_SuccessPath_decrementsActiveJobsQuota(t *testing.T) {
@@ -580,7 +580,7 @@ func TestRunner_DeadLetterAfterMaxAttempts(t *testing.T) {
 	}
 }
 
-// TestRunner_DeadLetter_decrementsActiveJobsQuota is a wi-160 T004.8 RED
+// TestRunner_DeadLetter_decrementsActiveJobsQuota is a
 // test: a Job dead-lettered (StatusFailed, terminal) after exhausting
 // MaxAttempts must free its active_jobs quota slot. A non-terminal retry must
 // not free it prematurely.
@@ -753,7 +753,7 @@ func TestRunner_DrainWaitsForInFlight(t *testing.T) {
 	waitForStatus(t, repo, job.ID, jobsdomain.StatusSucceeded, time.Second)
 }
 
-// TestRunner_ReclaimsAfterWorkerCrash is the wi-42 T012 smoke test: enqueue
+// TestRunner_ReclaimsAfterWorkerCrash is the smoke test: enqueue
 // a no-op/echo Job, have "worker-1" claim it and then go silent forever
 // (crash, never heartbeating/completing/failing again), and confirm a second
 // worker reclaims it once the lease expires and drives it to Succeeded.

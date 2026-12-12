@@ -164,7 +164,7 @@ func TestRegisterKind_AssignsLane(t *testing.T) {
 	}
 }
 
-// TestRegisterKind_ConflictingLanePanics: RED for the work item's "重複登録は
+// TestRegisterKind_ConflictingLanePanics: the registry's "重複登録は
 // startup/test で検出する" requirement — re-registering the same JobKind with a
 // different lane is a programmer error caught at startup, not silently
 // overwritten.

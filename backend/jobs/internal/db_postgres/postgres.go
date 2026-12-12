@@ -235,7 +235,7 @@ func (r *JobRepository) ListByTenantAndKinds(ctx context.Context, tenantID strin
 	return jobs, nil
 }
 
-// ListForAdmin は管理コンソールの一覧を 1 ページ返す (wi-157)。
+// ListForAdmin は管理コンソールの一覧を 1 ページ返す。
 func (r *JobRepository) ListForAdmin(ctx context.Context, filter jobsports.AdminJobFilter) ([]*jobsdomain.Job, error) {
 	if filter.TenantID == "" && !filter.AllTenants {
 		return nil, jobsports.ErrAdminJobFilterUnscoped

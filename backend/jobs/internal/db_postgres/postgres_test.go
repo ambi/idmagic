@@ -480,7 +480,7 @@ func TestCancel_FromQueuedSucceeds(t *testing.T) {
 	}
 }
 
-// TestLaneDepths_CountsQueuedAndRunningPerLane: RED for wi-261 T006 against
+// TestLaneDepths_CountsQueuedAndRunningPerLane checks the per-lane counts against
 // the real SQL (count(*) FILTER + GROUP BY lane).
 func TestLaneDepths_CountsQueuedAndRunningPerLane(t *testing.T) {
 	pool := pgtest.Require(t)

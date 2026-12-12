@@ -61,11 +61,11 @@ type RunnerDeps struct {
 	// RandomDelay は 0 以上上限以下の待ち時間を返す。並行呼び出し可能な関数を渡す。
 	// nil なら resilience.RandomDelay を使う。
 	RandomDelay func(time.Duration) time.Duration
-	// Metrics records lane-scoped observability signals (wi-261 T006). Nil is
+	// Metrics records lane-scoped observability signals. Nil is
 	// valid and records nothing.
 	Metrics JobsMetrics
 	// QuotaRepo frees the tenant's active_jobs Hard Quota slot when a Job
-	// reaches a terminal state (wi-160). The increment side lives in
+	// reaches a terminal state. The increment side lives in
 	// Enqueue. nil skips enforcement (wiring gaps in tests/tools); production
 	// bootstrap always sets it.
 	QuotaRepo tenantports.QuotaRepository
@@ -180,7 +180,7 @@ func (rn *Runner) execute(ctx context.Context, job *jobsdomain.Job) {
 		return
 	}
 	// 実行時間は取得待ちの時間と別に測る。滞留が長いのか処理が重いのかは、
-	// 片方だけを見ても区別できない (wi-157)。
+	// 片方だけを見ても区別できない。
 	startedAt := rn.deps.Now()
 	result, err := handler(execCtx, job)
 	elapsed := rn.deps.Now().Sub(startedAt)

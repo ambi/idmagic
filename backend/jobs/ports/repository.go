@@ -100,18 +100,18 @@ type JobRepository interface {
 	// LaneDepths returns the current StatusQueued and StatusRunning row count
 	// for every lane that has at least one such row (a lane with zero of both
 	// is simply absent, not a zero-valued entry). It is a point-in-time
-	// snapshot for the wi-261 T006 queue-depth/active gauges, not part of the
+	// snapshot for the queue-depth/active gauges, not part of the
 	// claim/lease contract above.
 	LaneDepths(ctx context.Context) ([]LaneDepth, error)
 
 	// ListByTenantAndKinds returns the tenant's Jobs whose Kind is in kinds,
 	// newest-created first, capped at limit (limit <= 0 means no cap). It is a
 	// scoped read for feature consumers that surface their own kind's Jobs to
-	// admins (wi-148 DataExport listing). Passing no kinds returns no rows.
+	// admins (DataExport listing). Passing no kinds returns no rows.
 	ListByTenantAndKinds(ctx context.Context, tenantID string, kinds []jobsdomain.JobKind, limit int) ([]*jobsdomain.Job, error)
 
 	// ListForAdmin returns one keyset page of the cross-kind administration
-	// listing (wi-157), newest-created first. It is the console's read: the
+	// listing, newest-created first. It is the console's read: the
 	// filter is assembled at request time from optional status/kind/lane
 	// narrowing, so unlike every other query here it cannot be a static
 	// statement. Tenant scoping is part of the filter and is decided by the
@@ -151,7 +151,7 @@ type AdminJobFilter struct {
 // exists to prevent, so it is an error rather than a default.
 var ErrAdminJobFilterUnscoped = errors.New("jobs: admin job filter must set TenantID or AllTenants")
 
-// LaneDepth is one ExecutionLane's current queue depth (wi-261 T006).
+// LaneDepth is one ExecutionLane's current queue depth.
 type LaneDepth struct {
 	Lane    jobsdomain.ExecutionLane
 	Queued  int

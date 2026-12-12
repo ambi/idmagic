@@ -31,12 +31,12 @@ type Querier interface {
 	// it up with FindActiveJobByDedupKey. lane is derived by the usecase
 	// from kind's registration, never chosen by the enqueue caller.
 	InsertJob(ctx context.Context, arg InsertJobParams) (*Job, error)
-	// wi-261 T006: point-in-time queued/running row counts per lane, for the
+	// point-in-time queued/running row counts per lane, for the
 	// worker's periodic queue-depth/active gauge sampling. Lanes with zero rows
 	// of both statuses are simply absent (no GROUP BY output row), matching
 	// ports.JobRepository.LaneDepths' documented contract.
 	LaneDepths(ctx context.Context) ([]*LaneDepthsRow, error)
-	// wi-148: a tenant-scoped, kind-filtered listing for feature consumers that
+	// a tenant-scoped, kind-filtered listing for feature consumers that
 	// surface their own JobKind's rows to admins (DataExport). Newest first.
 	// NULLIF($3, 0) makes a zero limit mean "no cap".
 	ListJobsByTenantAndKinds(ctx context.Context, arg ListJobsByTenantAndKindsParams) ([]*Job, error)
