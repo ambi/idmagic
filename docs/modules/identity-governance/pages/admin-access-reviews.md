@@ -1,16 +1,16 @@
-# アクセスレビュー計画
+# アクセスの見直し
 
-この文書は、アクセスレビュー計画の操作と状態を示す。
+この文書は、アクセスの見直しの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / アクセスレビュー計画
+[IdGovernance](../README.md) / [ページ一覧](README.md) / アクセスの見直し
 
 分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ライフサイクル](../../../design/application/pages/admin/lifecycle/README.md)
 
 `admin-access-reviews`　`/admin/access-reviews`
 
-定期レビューの計画と次回開始を確認する
+見直し計画の一覧と次回の開始を確認する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 対象の種類、有効状態、次回開始と開始失敗、作成と計画詳細への入口 |
+| 表示内容 | 見直しの目的と計画の作成の操作、計画ごとの対象の種類、次回以降の実施の状態、次回の開始と開始の失敗、計画の詳細への入口 |
 
 利用手順は[IdGovernance のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListAccessReviewPlans | 計画の一覧を更新する | [アクセスレビュー計画](admin-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画の追加](admin-access-review-create.md) / ready | なし |
-| detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [レビュー計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
+| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListAccessReviewPlans | 計画の一覧を更新する | [アクセスの見直し](admin-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 追加 | 常時 | UI 内の操作 | 移動先を表示する | [見直し計画の追加](admin-access-review-create.md) / ready | なし |
+| detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [見直し計画の詳細と結果](admin-access-review-detail.md) / ready | なし |
 
 ## 表示状態
 

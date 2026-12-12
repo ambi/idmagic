@@ -1,16 +1,16 @@
-# 本人のアクセスレビュー
+# 担当するアクセスの見直し
 
-この文書は、本人のアクセスレビューの操作と状態を示す。
+この文書は、担当するアクセスの見直しの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdGovernance](../README.md) / [ページ一覧](README.md) / 本人のアクセスレビュー
+[IdGovernance](../README.md) / [ページ一覧](README.md) / 担当するアクセスの見直し
 
 分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [ライフサイクル](../../../design/application/pages/account/lifecycle/README.md)
 
 `account-access-reviews`　`/account/access-reviews`
 
-担当するアクセスの継続または取消を判断する
+担当するアクセスの維持または失効を判断する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | 認証済みの本人 |
 | 入口 | 本人のポータル |
 | 利用条件 | 対象テナントの本人のセッションで参照する。CSRF と再認証は共通規則に従う。 |
-| 表示内容 | 対象、期限、未回答時の判断と現在の適用結果、未回答かつ期限前のレビューへの回答、取消の確認ダイアログ、アプリ割り当てへの注意 |
+| 表示内容 | 判断が期限後に適用されることの説明、回ごとの期限、未回答時の処置、判断済みの件数と全項目数、未回答を先に並べた項目と、未回答かつ期限前の項目への維持と失効の操作、失効の確認ダイアログ、アプリケーションの割り当てへの注意 |
 
 利用手順は[IdGovernance のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| decide | ready | 継続または取消を確認 | レビューが未回答かつ期限前 | IdMagic.IdGovernance.Operations.DecideAccessReview | 判断と反映結果を表示する | [本人のアクセスレビュー](account-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
-| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListMyAccessReviews | 担当レビューを更新する | [本人のアクセスレビュー](account-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
+| decide | ready | 継続または取消を確認 | レビューが未回答かつ期限前 | IdMagic.IdGovernance.Operations.DecideAccessReview | 判断と反映結果を表示する | [担当するアクセスの見直し](account-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得 | 常時 | IdMagic.IdGovernance.Operations.ListMyAccessReviews | 担当レビューを更新する | [担当するアクセスの見直し](account-access-reviews.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 
