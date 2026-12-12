@@ -1183,7 +1183,7 @@ trap 'rm -rf "$bin"' EXIT
 go build -o "$bin/" ./backend/cmd/idmagic ./backend/cmd/idmagic-mcp-gateway
 cd examples/mcp-client-walkthrough
 bun install --frozen-lockfile
-IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts
+IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts "$@"
 '''
 
 [tasks.update-example-dependencies]
@@ -1350,6 +1350,12 @@ done
 echo "Open the demo at http://localhost:5180/"
 go run ./examples/agent-demo
 '''
+
+[tasks.demo-live-agent]
+description = "Start a disposable IdMagic and MCP gateway for an interactive agent demo"
+depends = ["install-ui"]
+raw = true
+run = "mise run test-mcp-client-walkthrough -- --live"
 
 [tasks.demo-ciba]
 description = "Run the interactive CIBA approval demo"

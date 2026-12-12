@@ -10,12 +10,17 @@ export type DocumentServer = {
   stop: () => Promise<void>;
 };
 
-const documents = new Map([
+const exampleDocuments = new Map([
   ["handbook", "就業規則：始業は 9 時である。"],
   ["salary-2026", "給与テーブル：機密。"],
 ]);
 
-export function startDocumentServer(port = 0, log: (line: string) => void = () => {}): DocumentServer {
+export function startDocumentServer(
+  port = 0,
+  log: (line: string) => void = () => {},
+  initialDocuments: ReadonlyMap<string, string> = exampleDocuments,
+): DocumentServer {
+  const documents = new Map(initialDocuments);
   const calls: string[] = [];
   const record = (line: string) => {
     calls.push(line);
@@ -51,7 +56,7 @@ export function startDocumentServer(port = 0, log: (line: string) => void = () =
     },
     { legacy: "reject" },
   );
-  const server = Bun.serve({ hostname: "127.0.0.1", port, fetch: (request) => handler.fetch(request) });
+  const server = Bun.serve({ hostname: "127.0.0.1", port, idleTimeout: 0, fetch: (request) => handler.fetch(request) });
   return {
     url: `http://127.0.0.1:${server.port}/`,
     calls,

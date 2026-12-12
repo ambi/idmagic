@@ -2,17 +2,19 @@
 // IdMagic へは公開の管理 API とプロトコルのエンドポイントだけを使う。
 // 使い方：IDMAGIC_BIN と MCP_GATEWAY_BIN に実行ファイルを指定して `bun run walkthrough.ts` を実行する。
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import { connectAgent } from "./agent.ts";
 import { generateAgentKey } from "./keygen.ts";
+import { configureLiveDemo, prepareLiveWorkspace, releaseDocuments } from "./live-demo.ts";
 import { startDocumentServer } from "./server.ts";
 
 const adminConsoleClientID = "00000000-0000-4000-8000-000000000022";
 const adminUser = "alice";
 const adminPassword = "demo-password-1234";
+const live = process.argv.includes("--live");
 
 type Check = { step: string; expected: string; observed: string; ok: boolean };
 const checks: Check[] = [];
@@ -74,11 +76,20 @@ function tlsFront(tls: { cert: string; key: string }, target: string) {
   return server;
 }
 
-function spawnLogged(name: string, command: string[], env: Record<string, string>) {
+function spawnLogged(name: string, command: string[], env: Record<string, string>, cwd?: string) {
   const logFile = join(workDir, `${name}.log`);
-  const child = Bun.spawn(command, { env: { ...process.env, ...env }, stdout: Bun.file(logFile), stderr: Bun.file(`${logFile}.err`) });
-  cleanups.push(() => child.kill());
+  const child = Bun.spawn(command, { cwd, env: { ...process.env, ...env }, stdout: Bun.file(logFile), stderr: Bun.file(`${logFile}.err`) });
+  cleanups.push(async () => {
+    child.kill();
+    await child.exited;
+  });
   return { child, logFile };
+}
+
+async function unexpectedExit({ child, logFile }: ReturnType<typeof spawnLogged>): Promise<never> {
+  const status = await child.exited;
+  const error = readFileSync(`${logFile}.err`, "utf8").trim();
+  throw new Error(`デモのプロセスが終了しました (status ${status}): ${logFile}\n${error}`);
 }
 
 async function waitFor<T>(what: string, probe: () => Promise<T | undefined>, timeoutMs = 60_000): Promise<T> {
@@ -210,7 +221,8 @@ async function main() {
 
   // 1. IdMagic を https の発行者で起動する。
   const apiPort = freePort();
-  const idmagicFront = tlsFront(tls, `http://127.0.0.1:${apiPort}`);
+  const uiPort = live ? freePort() : undefined;
+  const idmagicFront = tlsFront(tls, `http://127.0.0.1:${uiPort ?? apiPort}`);
   const origin = `https://localhost:${idmagicFront.port}`;
   const realm = `${origin}/realms/default`;
   const idmagic = spawnLogged("idmagic", [idmagicBin], {
@@ -220,25 +232,39 @@ async function main() {
     DEMO_USER_PASSWORD: adminPassword, DEMO_CLIENT_SECRET: randomBytes(16).toString("hex"),
     WEBAUTHN_RP_ID: "localhost", WEBAUTHN_RP_ORIGINS: origin, WEBAUTHN_RP_DISPLAY_NAME: "IdMagic walkthrough",
   });
-  await waitFor("IdMagic の起動", async () => {
-    if (idmagic.child.exitCode !== null) throw new Error(`IdMagic が終了しました（${idmagic.logFile}.err）`);
+  const ui = uiPort === undefined ? undefined : spawnLogged(
+    "ui",
+    ["bun", "./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--bypass-lock"],
+    { VITE_DEV_PORT: String(uiPort), VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
+    resolve(import.meta.dir, "../../frontend"),
+  );
+  const idmagicExit = Promise.race([idmagic, ...(ui ? [ui] : [])].map(unexpectedExit));
+  const ready = waitFor("IdMagic の起動", async () => {
     const response = await fetch(`${realm}/.well-known/openid-configuration`, { tls: { ca: tls.cert } } as RequestInit);
     return response.ok ? true : undefined;
   }, 120_000);
+  await Promise.race([ready, idmagicExit]);
 
   // 2. 管理者としてログインする。以降の設定は管理画面と同じ管理 API で行う。
   const admin = adminAPI(realm, tls.cert, await loginAsAdmin(realm, tls.cert));
 
   // 3. 改修していない MCP サーバーを起動する。
-  const upstream = startDocumentServer();
+  const upstream = live
+    ? startDocumentServer(0, (line) => console.log(`executed: ${line}`), releaseDocuments)
+    : startDocumentServer();
   cleanups.push(() => upstream.stop());
 
   // 4. 接続先を登録し、評価用のクライアントでゲートウェイを起動する。
   const gatewayPort = freePort();
   const gatewayFront = tlsFront(tls, `http://127.0.0.1:${gatewayPort}`);
   const resource = `https://localhost:${gatewayFront.port}/mcp`;
-  const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: "文書 MCP Gateway", type: "service" });
-  const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { resource, name: "文書 MCP", client_id: evaluator.client_id });
+  const serverName = live ? "リリース準備 MCP" : "文書 MCP";
+  const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
+  const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
+    resource, name: serverName, client_id: evaluator.client_id,
+    // 実クライアントは OAuth のメタデータに従って offline_access も要求する。
+    ...(live ? { scopes: ["mcp", "offline_access"] } : {}),
+  });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${evaluator.client_secret}\n`, { mode: 0o600 });
   const configFile = join(workDir, "gateway.yaml");
@@ -263,6 +289,23 @@ async function main() {
     const body = await admin<{ tools?: { name: string; title?: string }[] }>("GET", `/api/admin/v1/mcp-resource-servers/${server.id}/tool-catalog`).catch(() => undefined);
     return body?.tools && body.tools.length >= 4 ? body.tools : undefined;
   });
+  if (live) {
+    const callbackPort = freePort();
+    const clientId = await configureLiveDemo(admin, server.id, serverName, catalog, callbackPort);
+    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, server.id, clientId, callbackPort);
+    console.log("ライブデモを起動しました。デモの終了は Ctrl+C です。");
+    console.log(`  接続先: ${resource}`);
+    console.log(`  管理画面: ${realm}/admin`);
+    console.log(`  承認リクエスト: ${realm}/account/approvals`);
+    console.log(`  監査イベント: ${realm}/admin/audit_events`);
+    console.log(`  デモ用のログイン: ${adminUser} / ${adminPassword}`);
+    console.log(`  別の端末で実行: cd ${workspace}`);
+    console.log("  ブラウザー: ./demo-browser");
+    console.log("  クライアント: ./demo-claude または ./demo-codex");
+    console.log("  ゲートウェイのログ: tail -f gateway.log gateway.log.err");
+    await Promise.race([idmagicExit, unexpectedExit(gateway)]);
+    return;
+  }
   check("ツールカタログの送信", "上流の 4 つのツールが IdMagic へカタログとして送られる", catalog.map((t) => t.name).sort().join(", "), catalog.length === 4);
   const rule = (name: string, extra: Record<string, unknown> = {}) => ({
     resource_type: "idmagic_mcp_operation", relation: "invoke", scopes: ["mcp"],
@@ -353,18 +396,29 @@ async function main() {
 }
 
 let failed = false;
+let stop: (() => void) | undefined;
+const stopped = new Promise<void>((resolve) => { stop = resolve; });
+const interrupt = () => stop?.();
+if (live) {
+  process.on("SIGINT", interrupt);
+  process.on("SIGTERM", interrupt);
+}
 try {
-  await main();
+  await Promise.race([main(), stopped]);
 } catch (error) {
   failed = true;
   console.error(error);
-  console.error(`ログ: ${workDir}`);
+  if (!live) console.error(`ログ: ${workDir}`);
 } finally {
   for (const cleanup of cleanups.reverse()) {
     try {
       await cleanup();
     } catch {}
   }
+}
+if (live) {
+  rmSync(workDir, { recursive: true, force: true });
+  process.exit(failed ? 1 : 0);
 }
 const failures = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failures.length}/${checks.length} checks passed`);
