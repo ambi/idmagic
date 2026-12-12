@@ -4,6 +4,8 @@ package ldap_goldap_test
 
 import (
 	"encoding/base64"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,4 +150,94 @@ func keys(items map[string]directoryconnectordomain.Item) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+// 隔離した Samba AD の DC で、選んだグループの直接のメンバーを読む。
+// Windows の DC は値の多い属性を MaxValRange（既定 1,500）ごとに `member;range=<始め>-<終わり>` で返すので、
+// 1,500 を超える値を持つグループで、検索がすべての値を範囲の付かない `member` として返し、続きの範囲の要求で
+// 残りの値を読めることを確かめる。
+//
+//spec:covers REQ-DIRECTORYCONNECTOR-009: 実物の AD の DC で、objectGUID と cn でグループを写し、1,500 を超える member の値をすべて返し、member;range の続きの要求で残りの値を読むこと
+func TestActiveDirectoryGroupReadsEveryMember(t *testing.T) {
+	server := testing_sambaad.Start(t)
+	const memberCount = 1600
+	want := map[string]bool{}
+	server.Do(t, func(conn *ldap.Conn) error {
+		members := make([]string, 0, memberCount)
+		for i := range memberCount {
+			dn := fmt.Sprintf("CN=Contact %04d,%s", i, testing_sambaad.UsersDN)
+			add := ldap.NewAddRequest(dn, nil)
+			add.Attribute("objectClass", []string{"contact"})
+			if err := conn.Add(add); err != nil {
+				return fmt.Errorf("add %s: %w", dn, err)
+			}
+			members = append(members, dn)
+			want[directoryconnectordomain.NormalizeDN(dn)] = true
+		}
+		group := ldap.NewAddRequest("CN=Everyone Large,"+testing_sambaad.UsersDN, nil)
+		group.Attribute("objectClass", []string{"group"})
+		group.Attribute("sAMAccountName", []string{"everyone-large"})
+		group.Attribute("member", members)
+		return conn.Add(group)
+	})
+
+	session, err := sambaDirectory(t, server).Connect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	var groups []directoryconnectordomain.Entry
+	err = session.Search(t.Context(), testing_sambaad.UsersDN, "(&(objectClass=group)(cn=Everyone Large))",
+		directoryconnectordomain.GroupAttributes(directoryconnectordomain.ActiveDirectory),
+		func(page []directoryconnectordomain.Entry) error {
+			groups = append(groups, page...)
+			return nil
+		})
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("groups = %d, err = %v", len(groups), err)
+	}
+	ids := map[string]string{}
+	for dn := range want {
+		ids[dn] = dn
+	}
+	item, err := directoryconnectordomain.MapGroupEntry(directoryconnectordomain.ActiveDirectory, groups[0], ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if guid, err := base64.StdEncoding.DecodeString(item.ExternalID); err != nil || len(guid) != 16 || item.Name != "Everyone Large" {
+		t.Fatalf("group = %s %q, want a 16-byte objectGUID and the cn", item.ExternalID, item.Name)
+	}
+	for _, attribute := range groups[0].Attributes {
+		if strings.Contains(attribute.Name, ";range=") {
+			t.Fatalf("the search returned the ranged attribute %s", attribute.Name)
+		}
+	}
+	if len(item.Members) != memberCount {
+		t.Fatalf("members = %d, want %d", len(item.Members), memberCount)
+	}
+
+	// Samba は MaxValRange で値を区切らずに返すので、Windows の DC が最初に返す形を与え、続きの範囲の
+	// 要求に実物の DC が応じて、残りの値をすべて返すことを確かめる。
+	var first [][]byte
+	for _, attribute := range groups[0].Attributes {
+		if strings.EqualFold(attribute.Name, "member") {
+			first = attribute.Values[:1500]
+		}
+	}
+	name, all, err := ldap_goldap.CompleteRangeOn(t.Context(), session, groups[0].DN, "member;range=0-1499", first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, value := range all {
+		got[directoryconnectordomain.NormalizeDN(string(value))] = true
+	}
+	if name != "member" || len(all) != memberCount || len(got) != memberCount {
+		t.Fatalf("completed %s with %d values (%d distinct), want member with %d", name, len(all), len(got), memberCount)
+	}
+	for dn := range want {
+		if !got[dn] {
+			t.Fatalf("the completed range lacks %s", dn)
+		}
+	}
 }

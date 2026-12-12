@@ -75,7 +75,7 @@ func check(ctx context.Context, config Config, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "check: %v\n", err)
 		return 1
 	}
-	_, _ = fmt.Fprintf(stdout, "%d users would be sent, %d entries would be skipped\n", result.Items, len(result.Skipped))
+	_, _ = fmt.Fprintf(stdout, "%d users and %d groups would be sent, %d entries would be skipped\n", result.Items, result.Groups, len(result.Skipped))
 	for _, skipped := range result.Skipped {
 		_, _ = fmt.Fprintf(stdout, "skipped %s: missing %s\n", skipped.DN, skipped.Attribute)
 	}

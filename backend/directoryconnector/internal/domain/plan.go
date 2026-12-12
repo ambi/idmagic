@@ -35,13 +35,15 @@ func DefaultUserFilter(dialect Dialect) string {
 }
 
 // Scope は検索の範囲である。変わると前回の位置と比べられないので、完全な再同期にする。
+// GroupFilter が空なら Group を読まない。
 type Scope struct {
-	BaseDNs []string `json:"base_dns"`
-	Filter  string   `json:"filter"`
+	BaseDNs     []string `json:"base_dns"`
+	Filter      string   `json:"filter"`
+	GroupFilter string   `json:"group_filter,omitempty"`
 }
 
 func (s Scope) Equal(other Scope) bool {
-	return s.Filter == other.Filter && slices.Equal(s.BaseDNs, other.BaseDNs)
+	return s.Filter == other.Filter && s.GroupFilter == other.GroupFilter && slices.Equal(s.BaseDNs, other.BaseDNs)
 }
 
 // ValidateBaseDNs は、起点が 1 件以上あり、どの起点もほかの起点と同じでもその配下でもないことを確かめる
@@ -87,11 +89,13 @@ type Cursor struct {
 	LastFullAt    time.Time `json:"last_full_at"`
 }
 
-// Plan は一回の実行の種類、検索のフィルター、完了したときに保存する位置である。
+// Plan は一回の実行の種類、User と Group の検索のフィルター、完了したときに保存する位置である。
+// GroupFilter が空なら Group を読まない。
 type Plan struct {
-	Mode   Mode
-	Filter string
-	Next   Cursor
+	Mode        Mode
+	Filter      string
+	GroupFilter string
+	Next        Cursor
 }
 
 // modifiedSinceOverlap は、OpenLDAP の差分で検索の最中の変更と時計のずれを重ねて読む幅である。
@@ -108,7 +112,7 @@ func PlanRun(dialect Dialect, scope Scope, prev *Cursor, root RootInfo, startedA
 		next.ModifiedSince = startedAt.Add(-modifiedSinceOverlap).UTC()
 	}
 	if needsFullSync(dialect, scope, prev, root, startedAt, fullInterval) {
-		return Plan{Mode: ModeFull, Filter: scope.Filter, Next: next}
+		return Plan{Mode: ModeFull, Filter: scope.Filter, GroupFilter: scope.GroupFilter, Next: next}
 	}
 	next.LastFullAt = prev.LastFullAt
 	var since string
@@ -117,7 +121,11 @@ func PlanRun(dialect Dialect, scope Scope, prev *Cursor, root RootInfo, startedA
 	} else {
 		since = "(modifyTimestamp>=" + prev.ModifiedSince.UTC().Format("20060102150405Z") + ")"
 	}
-	return Plan{Mode: ModeIncremental, Filter: "(&" + scope.Filter + since + ")", Next: next}
+	plan := Plan{Mode: ModeIncremental, Filter: "(&" + scope.Filter + since + ")", Next: next}
+	if scope.GroupFilter != "" {
+		plan.GroupFilter = "(&" + scope.GroupFilter + since + ")"
+	}
+	return plan
 }
 
 func needsFullSync(dialect Dialect, scope Scope, prev *Cursor, root RootInfo, startedAt time.Time, fullInterval time.Duration) bool {

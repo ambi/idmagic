@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
@@ -141,6 +143,66 @@ func (s *session) RootInfo(context.Context) (directoryconnectordomain.RootInfo, 
 	return directoryconnectordomain.RootInfo{Server: server, HighestUSN: usn}, nil
 }
 
+// completeRange は、AD が値の多い属性を `<名前>;range=<始め>-<終わり>` で一部だけ返したとき、終わりが
+// `*` の範囲が返るまで続きを読み、すべての値を範囲の付かない名前で返す (REQ-DIRECTORYCONNECTOR-009)。
+// 範囲の付かない属性はそのまま返す。
+func (s *session) completeRange(ctx context.Context, dn, name string, values [][]byte) (string, [][]byte, error) {
+	return completeRange(ctx, dn, name, values, func(request string) ([]*ldap.EntryAttribute, error) {
+		result, err := s.conn.Search(ldap.NewSearchRequest(dn, ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 0, false,
+			"(objectClass=*)", []string{request}, nil))
+		if err != nil || len(result.Entries) != 1 {
+			return nil, err
+		}
+		return result.Entries[0].Attributes, nil
+	})
+}
+
+// completeRange は、read で一つのエントリの `<名前>;range=<始め>-*` を読む手順で範囲の続きを読み足す。
+// 範囲が進まない応答と、範囲の付いた値のない応答を失敗にする。
+func completeRange(ctx context.Context, dn, name string, values [][]byte, read func(request string) ([]*ldap.EntryAttribute, error)) (string, [][]byte, error) {
+	base, end, ranged := parseRange(name)
+	if !ranged {
+		return name, values, nil
+	}
+	all := slices.Clone(values)
+	for end != "*" {
+		if err := ctx.Err(); err != nil {
+			return "", nil, err
+		}
+		last, err := strconv.Atoi(end)
+		if err != nil {
+			return "", nil, fmt.Errorf("ranged attribute %s of %s: %w", name, dn, err)
+		}
+		request := base + ";range=" + strconv.Itoa(last+1) + "-*"
+		attributes, err := read(request)
+		if err != nil {
+			return "", nil, fmt.Errorf("read %s of %s: %w", request, dn, err)
+		}
+		next := ""
+		for _, attribute := range attributes {
+			if attributeBase, attributeEnd, ok := parseRange(attribute.Name); ok && strings.EqualFold(attributeBase, base) {
+				next = attributeEnd
+				all = append(all, attribute.ByteValues...)
+			}
+		}
+		if following, err := strconv.Atoi(next); next == "" || (next != "*" && (err != nil || following <= last)) {
+			return "", nil, fmt.Errorf("read %s of %s: the ranged values did not advance", request, dn)
+		}
+		end = next
+	}
+	return base, all, nil
+}
+
+// parseRange は `<名前>;range=<始め>-<終わり>` を名前と終わりに分ける。
+func parseRange(name string) (base, end string, ok bool) {
+	base, option, found := strings.Cut(name, ";range=")
+	if !found {
+		return "", "", false
+	}
+	_, end, found = strings.Cut(option, "-")
+	return base, end, found && end != ""
+}
+
 // Search は RFC 2696 のページングで検索し、受け取ったページごとに page を呼ぶ。
 func (s *session) Search(ctx context.Context, baseDN, filter string, attributes []string, page func([]directoryconnectordomain.Entry) error) error {
 	paging := ldap.NewControlPaging(s.config.PageSize)
@@ -158,7 +220,11 @@ func (s *session) Search(ctx context.Context, baseDN, filter string, attributes 
 		for _, found := range result.Entries {
 			entry := directoryconnectordomain.Entry{DN: found.DN}
 			for _, attribute := range found.Attributes {
-				entry.Attributes = append(entry.Attributes, directoryconnectordomain.Attribute{Name: attribute.Name, Values: attribute.ByteValues})
+				name, values, err := s.completeRange(ctx, found.DN, attribute.Name, attribute.ByteValues)
+				if err != nil {
+					return err
+				}
+				entry.Attributes = append(entry.Attributes, directoryconnectordomain.Attribute{Name: name, Values: values})
 			}
 			entries = append(entries, entry)
 		}

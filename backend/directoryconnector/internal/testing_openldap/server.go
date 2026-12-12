@@ -135,6 +135,18 @@ func (s *Server) AddPerson(t *testing.T, uid, cn, mail string) {
 	})
 }
 
+// AddGroup は people の OU に、member に members の識別名を持つ groupOfNames を足す。
+func (s *Server) AddGroup(t *testing.T, cn string, members ...string) {
+	t.Helper()
+	s.Do(t, func(conn *ldap.Conn) error {
+		add := ldap.NewAddRequest(fmt.Sprintf("cn=%s,%s", cn, PeopleDN), nil)
+		add.Attribute("objectClass", []string{"groupOfNames"})
+		add.Attribute("cn", []string{cn})
+		add.Attribute("member", members)
+		return conn.Add(add)
+	})
+}
+
 // EntryUUID は uid のエントリの entryUUID を読む。
 func (s *Server) EntryUUID(t *testing.T, uid string) string {
 	t.Helper()

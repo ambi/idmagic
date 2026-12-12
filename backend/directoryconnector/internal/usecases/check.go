@@ -8,9 +8,11 @@ import (
 	directoryconnectorports "github.com/ambi/idmagic/backend/directoryconnector/internal/ports"
 )
 
-// CheckResult は、完全な再同期で送るはずの項目の数と、送らないエントリである。
+// CheckResult は、完全な再同期で送るはずの User と Group の項目の数と、送らないエントリである。
+// Groups は、メンバーの多さで複数の項目に分ける前のグループの数である。
 type CheckResult struct {
 	Items   int
+	Groups  int
 	Skipped []directoryconnectordomain.IncompleteEntryError
 }
 
@@ -23,14 +25,20 @@ func Check(ctx context.Context, directory directoryconnectorports.Directory, dia
 	}
 	defer func() { _ = session.Close() }()
 	var result CheckResult
+	skip := func(incomplete *directoryconnectordomain.IncompleteEntryError) {
+		result.Skipped = append(result.Skipped, *incomplete)
+	}
 	err = readItems(ctx, session, dialect, scope.BaseDNs, scope.Filter, mapping,
 		func(directoryconnectordomain.Item) error {
 			result.Items++
 			return nil
-		},
-		func(incomplete *directoryconnectordomain.IncompleteEntryError) {
-			result.Skipped = append(result.Skipped, *incomplete)
-		})
+		}, skip)
+	if err == nil && scope.GroupFilter != "" {
+		err = readGroups(ctx, session, dialect, scope, scope.GroupFilter, func(directoryconnectordomain.GroupItem) error {
+			result.Groups++
+			return nil
+		}, skip)
+	}
 	if err != nil {
 		return result, fmt.Errorf("search: %w", err)
 	}
