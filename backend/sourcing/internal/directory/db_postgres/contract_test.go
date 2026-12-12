@@ -24,16 +24,18 @@ func TestPersistenceContract(t *testing.T) {
 	})
 }
 
-//spec:covers REQ-SOURCING-015, REQ-SOURCING-017, REQ-SOURCING-018: PostgreSQL の保存先が、対応の範囲、実行の打ち切り、バッチの一度だけの記録と件数、完了の条件を守る。
+//spec:covers REQ-SOURCING-015, REQ-SOURCING-017, REQ-SOURCING-018, REQ-SOURCING-030, REQ-SOURCING-031: PostgreSQL の保存先が、対応の範囲、実行の打ち切り、バッチの一度だけの記録と件数、完了の条件を守る。
 func TestIngestionPersistenceContract(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
 	other := pgfixtures.SeedTenant(t, db)
 	connectors := &ConnectorRepository{Pool: db}
-	users := idmanagement.NewPostgresModule(db).UserRepo
+	identity := idmanagement.NewPostgresModule(db)
+	users := identity.UserRepo
 	testing_contract.RunIngestion(t, testing_contract.IngestionFixture{
 		Correlations: &CorrelationRepository{Pool: db}, Runs: &IngestionRunRepository{Pool: db},
-		TenantID: tenant.ID, OtherTenantID: other.ID,
+		GroupCorrelations: &GroupCorrelationRepository{Pool: db},
+		TenantID:          tenant.ID, OtherTenantID: other.ID,
 		NewConnector: func(t *testing.T, tenantID string) string {
 			t.Helper()
 			id := uuid.NewV4().String()
@@ -50,6 +52,10 @@ func TestIngestionPersistenceContract(t *testing.T) {
 		NewUser: func(t *testing.T, tenantID string) string {
 			t.Helper()
 			return pgfixtures.SeedUser(t, users, tenantID).ID
+		},
+		NewGroup: func(t *testing.T, tenantID string) string {
+			t.Helper()
+			return pgfixtures.SeedGroup(t, identity.GroupRepo, tenantID).ID
 		},
 	})
 }

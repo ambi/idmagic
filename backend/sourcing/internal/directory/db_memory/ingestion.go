@@ -109,6 +109,35 @@ type IngestionRunRepository struct {
 	mu             sync.Mutex
 	runs           map[runKey]directorydomain.IngestionRun
 	batches        map[runKey][]directorydomain.IngestionBatch
+	groupMembers   map[groupMembersKey]map[string]bool
+}
+
+type groupMembersKey struct{ tenantID, runID, groupExternalID string }
+
+func (r *IngestionRunRepository) RecordGroupMembers(_ context.Context, tenantID, runID, groupExternalID string, members []string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.groupMembers == nil {
+		r.groupMembers = map[groupMembersKey]map[string]bool{}
+	}
+	k := groupMembersKey{tenantID, runID, groupExternalID}
+	if r.groupMembers[k] == nil {
+		r.groupMembers[k] = map[string]bool{}
+	}
+	for _, member := range members {
+		r.groupMembers[k][member] = true
+	}
+	return nil
+}
+
+func (r *IngestionRunRepository) GroupMembers(_ context.Context, tenantID, runID, groupExternalID string) (map[string]bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	result := map[string]bool{}
+	for member := range r.groupMembers[groupMembersKey{tenantID, runID, groupExternalID}] {
+		result[member] = true
+	}
+	return result, nil
 }
 
 var _ directoryinternalports.IngestionRunRepository = (*IngestionRunRepository)(nil)
@@ -200,7 +229,7 @@ func (r *IngestionRunRepository) ListBatches(_ context.Context, tenantID, runID 
 	return result, nil
 }
 
-func (r *IngestionRunRepository) Complete(_ context.Context, tenantID, runID string, completedAt time.Time, disabled int) (bool, error) {
+func (r *IngestionRunRepository) Complete(_ context.Context, tenantID, runID string, completedAt time.Time, disabled, deletedGroups int) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := runKey{tenantID, runID}
@@ -208,7 +237,7 @@ func (r *IngestionRunRepository) Complete(_ context.Context, tenantID, runID str
 	if !ok || run.Status != directorydomain.RunRunning {
 		return false, nil
 	}
-	run.Status, run.CompletedAt, run.Counts.Disabled = directorydomain.RunCompleted, &completedAt, disabled
+	run.Status, run.CompletedAt, run.Counts.Disabled, run.Counts.DeletedGroups = directorydomain.RunCompleted, &completedAt, disabled, deletedGroups
 	r.runs[k] = run
 	return true, nil
 }
@@ -242,7 +271,7 @@ func (r *IngestionRunRepository) SaveProgress(_ context.Context, run directorydo
 	defer r.mu.Unlock()
 	k := runKey{run.TenantID, run.ID}
 	stored := r.runs[k]
-	stored.Status, stored.CompletedAt, stored.Counts.Disabled, stored.Protection = run.Status, run.CompletedAt, run.Counts.Disabled, run.Protection
+	stored.Status, stored.CompletedAt, stored.Counts.Disabled, stored.Counts.DeletedGroups, stored.Protection = run.Status, run.CompletedAt, run.Counts.Disabled, run.Counts.DeletedGroups, run.Protection
 	r.runs[k] = cloneRun(stored)
 	return nil
 }
@@ -251,6 +280,7 @@ func cloneRun(run directorydomain.IngestionRun) directorydomain.IngestionRun {
 	if run.Protection != nil {
 		p := *run.Protection
 		p.Candidates = slices.Clone(p.Candidates)
+		p.GroupCandidates = slices.Clone(p.GroupCandidates)
 		run.Protection = &p
 	}
 	return run

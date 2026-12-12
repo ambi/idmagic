@@ -252,6 +252,59 @@ func TestDirectoryCreationRollsBackOnCorrelationFailure(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-SOURCING-030: Directory Connector の Group の作成で対応の保存に失敗すると、Group、使用量、イベントを残さず、再送で Group と対応を一組だけ作り、同じ名前の作成を名前の衝突として拒否する。
+func TestDirectoryGroupCreationRollsBackOnCorrelationFailure(t *testing.T) {
+	pool := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, pool)
+	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
+	connectorID := pgfixtures.NewUUID(t)
+	if _, err := pool.Exec(ctx, `INSERT INTO directory_connectors (id, tenant_id, display_name, status, created_at, revision)
+		VALUES ($1, $2, 'AD', 'disabled', now(), 1)`, connectorID, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	identity := idmanagement.NewPostgresModule(pool)
+	quota := tenancy.NewPostgresModule(pool).QuotaRepo
+	db := &referenceFailureDB{DB: pool, table: "directory_group_correlations", fail: true}
+	source := sourcing.NewPostgresModule(db)
+	var events []spec.DomainEvent
+	writes := sourcingdeps.NewDirectoryWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: quota}, source,
+		func(event spec.DomainEvent) { events = append(events, event) })
+	correlation := directoryports.GroupCorrelation{ConnectorID: connectorID, ExternalID: "guid", LastSeenRunID: pgfixtures.NewUUID(t)}
+	create := func() (*groupdomain.Group, error) {
+		return writes.CreateGroup(ctx, correlation, &groupdomain.Group{TenantID: tenant.ID, Name: "from-ad", CreatedAt: time.Now().UTC()})
+	}
+
+	if _, err := create(); !errors.Is(err, errReferenceSave) {
+		t.Fatalf("create error=%v, want correlation failure", err)
+	}
+	usage, err := quota.GetUsage(ctx, tenant.ID)
+	if err != nil || usage.Groups != 0 || len(events) != 0 {
+		t.Fatalf("after rollback usage=%+v error=%v events=%v", usage, err, events)
+	}
+	if groups, err := identity.GroupRepo.ListAll(ctx, tenant.ID); err != nil || len(groups) != 0 {
+		t.Fatalf("rollback left groups=%+v error=%v", groups, err)
+	}
+
+	db.fail = false
+	created, err := create()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.UpstreamManaged {
+		t.Fatalf("created group = %+v, want upstream managed", created)
+	}
+	managed, err := source.GroupOwnershipGuard().SourceManagedGroupIDs(ctx, tenant.ID, []string{created.ID})
+	if err != nil || !managed[created.ID] {
+		t.Fatalf("retry correlation managed=%v error=%v", managed, err)
+	}
+	if usage, err := quota.GetUsage(ctx, tenant.ID); err != nil || usage.Groups != 1 || len(events) == 0 {
+		t.Fatalf("retry usage=%+v error=%v events=%v", usage, err, events)
+	}
+	if _, err := create(); !errors.Is(err, directoryports.ErrGroupNameConflict) {
+		t.Fatalf("second create error=%v, want the group name conflict refusal", err)
+	}
+}
+
 func seedCreationWorkflow(t *testing.T, governance idgovernance.Module, tenantID string, now time.Time) string {
 	t.Helper()
 	id := pgfixtures.NewUUID(t)

@@ -26,6 +26,21 @@ type CorrelationRepository interface {
 	CorrelatedUserIDs(ctx context.Context, tenantID string, userIDs []string) (map[string]bool, error)
 }
 
+// GroupCorrelationRepository は Connector ごとの Group の対応を保存する。対応の作成は Group の作成と
+// 同じトランザクションで行うので、組み立て地点の IdentityWrites が担う。
+type GroupCorrelationRepository interface {
+	// Find は見つからなければ nil を返す。
+	Find(ctx context.Context, tenantID, connectorID, externalID string) (*directoryports.GroupCorrelation, error)
+	// List は Connector の対応を外部の不変 ID の順に返す。
+	List(ctx context.Context, tenantID, connectorID string) ([]directoryports.GroupCorrelation, error)
+	// MarkSeen は対応が runID の実行に現れたことを記録する。
+	MarkSeen(ctx context.Context, tenantID, connectorID, externalID, runID string) error
+	// Delete は対応を消す。なければ何もしない。
+	Delete(ctx context.Context, tenantID, connectorID, externalID string) error
+	// CorrelatedGroupIDs は groupIDs のうち、いずれかの Connector の対応を持つ Group の ID を返す。
+	CorrelatedGroupIDs(ctx context.Context, tenantID string, groupIDs []string) (map[string]bool, error)
+}
+
 // IngestionRunRepository は取り込みの実行と、その記録したバッチを保存する。
 type IngestionRunRepository interface {
 	// WithConnectorLock はプロセスをまたいで同じ Connector の変更を排他し、競合は ErrRunBusy で返す。
@@ -45,5 +60,9 @@ type IngestionRunRepository interface {
 	// ListBatches は実行のバッチを記録した順に返す。
 	ListBatches(ctx context.Context, tenantID, runID string) ([]directorydomain.IngestionBatch, error)
 	// Complete は running の実行だけを completed にし、変えたかを返す。
-	Complete(ctx context.Context, tenantID, runID string, completedAt time.Time, disabled int) (bool, error)
+	Complete(ctx context.Context, tenantID, runID string, completedAt time.Time, disabled, deletedGroups int) (bool, error)
+	// RecordGroupMembers は、実行で Group の項目に送られたメンバーの外部の不変 ID を足す。
+	RecordGroupMembers(ctx context.Context, tenantID, runID, groupExternalID string, members []string) error
+	// GroupMembers は、実行でその Group に送られたメンバーの外部の不変 ID を返す。
+	GroupMembers(ctx context.Context, tenantID, runID, groupExternalID string) (map[string]bool, error)
 }

@@ -50,21 +50,23 @@ func (q *Queries) AddDirectoryIngestionRunCounts(ctx context.Context, arg AddDir
 }
 
 const completeDirectoryIngestionRun = `-- name: CompleteDirectoryIngestionRun :execrows
-UPDATE directory_ingestion_runs SET status = 'completed', completed_at = $1, disabled = $2
-WHERE tenant_id = $3 AND id = $4 AND status = 'running'
+UPDATE directory_ingestion_runs SET status = 'completed', completed_at = $1, disabled = $2, deleted_groups = $3
+WHERE tenant_id = $4 AND id = $5 AND status = 'running'
 `
 
 type CompleteDirectoryIngestionRunParams struct {
-	CompletedAt pgtype.Timestamptz
-	Disabled    int32
-	TenantID    string
-	ID          string
+	CompletedAt   pgtype.Timestamptz
+	Disabled      int32
+	DeletedGroups int32
+	TenantID      string
+	ID            string
 }
 
 func (q *Queries) CompleteDirectoryIngestionRun(ctx context.Context, arg CompleteDirectoryIngestionRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeDirectoryIngestionRun,
 		arg.CompletedAt,
 		arg.Disabled,
+		arg.DeletedGroups,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -100,6 +102,44 @@ func (q *Queries) CreateDirectoryIngestionRun(ctx context.Context, arg CreateDir
 	return err
 }
 
+const deleteDirectoryGroupCorrelation = `-- name: DeleteDirectoryGroupCorrelation :exec
+DELETE FROM directory_group_correlations WHERE tenant_id = $1 AND connector_id = $2 AND external_id = $3
+`
+
+type DeleteDirectoryGroupCorrelationParams struct {
+	TenantID    string
+	ConnectorID string
+	ExternalID  string
+}
+
+func (q *Queries) DeleteDirectoryGroupCorrelation(ctx context.Context, arg DeleteDirectoryGroupCorrelationParams) error {
+	_, err := q.db.Exec(ctx, deleteDirectoryGroupCorrelation, arg.TenantID, arg.ConnectorID, arg.ExternalID)
+	return err
+}
+
+const findDirectoryGroupCorrelation = `-- name: FindDirectoryGroupCorrelation :one
+SELECT tenant_id, connector_id, external_id, group_id, last_seen_run_id FROM directory_group_correlations WHERE tenant_id = $1 AND connector_id = $2 AND external_id = $3
+`
+
+type FindDirectoryGroupCorrelationParams struct {
+	TenantID    string
+	ConnectorID string
+	ExternalID  string
+}
+
+func (q *Queries) FindDirectoryGroupCorrelation(ctx context.Context, arg FindDirectoryGroupCorrelationParams) (*DirectoryGroupCorrelation, error) {
+	row := q.db.QueryRow(ctx, findDirectoryGroupCorrelation, arg.TenantID, arg.ConnectorID, arg.ExternalID)
+	var i DirectoryGroupCorrelation
+	err := row.Scan(
+		&i.TenantID,
+		&i.ConnectorID,
+		&i.ExternalID,
+		&i.GroupID,
+		&i.LastSeenRunID,
+	)
+	return &i, err
+}
+
 const findDirectoryIngestionBatch = `-- name: FindDirectoryIngestionBatch :one
 SELECT tenant_id, run_id, batch_id, digest, results, recorded_at, recorded_sequence FROM directory_ingestion_batches WHERE tenant_id = $1 AND run_id = $2 AND batch_id = $3
 `
@@ -126,7 +166,7 @@ func (q *Queries) FindDirectoryIngestionBatch(ctx context.Context, arg FindDirec
 }
 
 const findDirectoryIngestionRun = `-- name: FindDirectoryIngestionRun :one
-SELECT id, tenant_id, connector_id, mode, status, started_at, completed_at, batches, items, created, updated, unchanged, deleted, failed, disabled, protection FROM directory_ingestion_runs WHERE tenant_id = $1 AND connector_id = $2 AND id = $3
+SELECT id, tenant_id, connector_id, mode, status, started_at, completed_at, batches, items, created, updated, unchanged, deleted, failed, disabled, deleted_groups, protection FROM directory_ingestion_runs WHERE tenant_id = $1 AND connector_id = $2 AND id = $3
 `
 
 type FindDirectoryIngestionRunParams struct {
@@ -154,6 +194,7 @@ func (q *Queries) FindDirectoryIngestionRun(ctx context.Context, arg FindDirecto
 		&i.Deleted,
 		&i.Failed,
 		&i.Disabled,
+		&i.DeletedGroups,
 		&i.Protection,
 	)
 	return &i, err
@@ -228,6 +269,58 @@ func (q *Queries) InsertDirectoryIngestionBatch(ctx context.Context, arg InsertD
 	return result.RowsAffected(), nil
 }
 
+const insertDirectoryIngestionGroupMembers = `-- name: InsertDirectoryIngestionGroupMembers :exec
+INSERT INTO directory_ingestion_group_members (tenant_id, run_id, group_external_id, member_external_id)
+SELECT $1, $2, $3, unnest($4::text[])
+ON CONFLICT DO NOTHING
+`
+
+type InsertDirectoryIngestionGroupMembersParams struct {
+	TenantID        string
+	RunID           string
+	GroupExternalID string
+	Members         []string
+}
+
+func (q *Queries) InsertDirectoryIngestionGroupMembers(ctx context.Context, arg InsertDirectoryIngestionGroupMembersParams) error {
+	_, err := q.db.Exec(ctx, insertDirectoryIngestionGroupMembers,
+		arg.TenantID,
+		arg.RunID,
+		arg.GroupExternalID,
+		arg.Members,
+	)
+	return err
+}
+
+const listDirectoryCorrelatedGroupIDs = `-- name: ListDirectoryCorrelatedGroupIDs :many
+SELECT group_id FROM directory_group_correlations WHERE tenant_id = $1 AND group_id = ANY($2::text[]::uuid[])
+`
+
+type ListDirectoryCorrelatedGroupIDsParams struct {
+	TenantID string
+	GroupIds []string
+}
+
+func (q *Queries) ListDirectoryCorrelatedGroupIDs(ctx context.Context, arg ListDirectoryCorrelatedGroupIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDirectoryCorrelatedGroupIDs, arg.TenantID, arg.GroupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var group_id string
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDirectoryCorrelatedUserIDs = `-- name: ListDirectoryCorrelatedUserIDs :many
 SELECT user_id FROM directory_user_correlations WHERE tenant_id = $1 AND user_id = ANY($2::text[]::uuid[])
 `
@@ -250,6 +343,41 @@ func (q *Queries) ListDirectoryCorrelatedUserIDs(ctx context.Context, arg ListDi
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDirectoryGroupCorrelations = `-- name: ListDirectoryGroupCorrelations :many
+SELECT tenant_id, connector_id, external_id, group_id, last_seen_run_id FROM directory_group_correlations WHERE tenant_id = $1 AND connector_id = $2 ORDER BY external_id
+`
+
+type ListDirectoryGroupCorrelationsParams struct {
+	TenantID    string
+	ConnectorID string
+}
+
+func (q *Queries) ListDirectoryGroupCorrelations(ctx context.Context, arg ListDirectoryGroupCorrelationsParams) ([]*DirectoryGroupCorrelation, error) {
+	rows, err := q.db.Query(ctx, listDirectoryGroupCorrelations, arg.TenantID, arg.ConnectorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*DirectoryGroupCorrelation
+	for rows.Next() {
+		var i DirectoryGroupCorrelation
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ConnectorID,
+			&i.ExternalID,
+			&i.GroupID,
+			&i.LastSeenRunID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -294,8 +422,39 @@ func (q *Queries) ListDirectoryIngestionBatches(ctx context.Context, arg ListDir
 	return items, nil
 }
 
+const listDirectoryIngestionGroupMembers = `-- name: ListDirectoryIngestionGroupMembers :many
+SELECT member_external_id FROM directory_ingestion_group_members
+WHERE tenant_id = $1 AND run_id = $2 AND group_external_id = $3
+`
+
+type ListDirectoryIngestionGroupMembersParams struct {
+	TenantID        string
+	RunID           string
+	GroupExternalID string
+}
+
+func (q *Queries) ListDirectoryIngestionGroupMembers(ctx context.Context, arg ListDirectoryIngestionGroupMembersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDirectoryIngestionGroupMembers, arg.TenantID, arg.RunID, arg.GroupExternalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var member_external_id string
+		if err := rows.Scan(&member_external_id); err != nil {
+			return nil, err
+		}
+		items = append(items, member_external_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDirectoryIngestionRuns = `-- name: ListDirectoryIngestionRuns :many
-SELECT id, tenant_id, connector_id, mode, status, started_at, completed_at, batches, items, created, updated, unchanged, deleted, failed, disabled, protection FROM directory_ingestion_runs WHERE tenant_id = $1 AND connector_id = $2
+SELECT id, tenant_id, connector_id, mode, status, started_at, completed_at, batches, items, created, updated, unchanged, deleted, failed, disabled, deleted_groups, protection FROM directory_ingestion_runs WHERE tenant_id = $1 AND connector_id = $2
 ORDER BY started_at DESC, id DESC LIMIT $3
 `
 
@@ -330,6 +489,7 @@ func (q *Queries) ListDirectoryIngestionRuns(ctx context.Context, arg ListDirect
 			&i.Deleted,
 			&i.Failed,
 			&i.Disabled,
+			&i.DeletedGroups,
 			&i.Protection,
 		); err != nil {
 			return nil, err
@@ -415,6 +575,28 @@ func (q *Queries) ListDirectoryUserCorrelationsNotSeenIn(ctx context.Context, ar
 	return items, nil
 }
 
+const markDirectoryGroupCorrelationSeen = `-- name: MarkDirectoryGroupCorrelationSeen :exec
+UPDATE directory_group_correlations SET last_seen_run_id = $1
+WHERE tenant_id = $2 AND connector_id = $3 AND external_id = $4
+`
+
+type MarkDirectoryGroupCorrelationSeenParams struct {
+	RunID       string
+	TenantID    string
+	ConnectorID string
+	ExternalID  string
+}
+
+func (q *Queries) MarkDirectoryGroupCorrelationSeen(ctx context.Context, arg MarkDirectoryGroupCorrelationSeenParams) error {
+	_, err := q.db.Exec(ctx, markDirectoryGroupCorrelationSeen,
+		arg.RunID,
+		arg.TenantID,
+		arg.ConnectorID,
+		arg.ExternalID,
+	)
+	return err
+}
+
 const markDirectoryUserCorrelationSeen = `-- name: MarkDirectoryUserCorrelationSeen :exec
 UPDATE directory_user_correlations SET last_seen_run_id = $1
 WHERE tenant_id = $2 AND connector_id = $3 AND external_id = $4
@@ -437,19 +619,46 @@ func (q *Queries) MarkDirectoryUserCorrelationSeen(ctx context.Context, arg Mark
 	return err
 }
 
+const saveDirectoryGroupCorrelation = `-- name: SaveDirectoryGroupCorrelation :exec
+INSERT INTO directory_group_correlations (tenant_id, connector_id, external_id, group_id, last_seen_run_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, connector_id, external_id)
+DO UPDATE SET group_id = EXCLUDED.group_id, last_seen_run_id = EXCLUDED.last_seen_run_id
+`
+
+type SaveDirectoryGroupCorrelationParams struct {
+	TenantID      string
+	ConnectorID   string
+	ExternalID    string
+	GroupID       string
+	LastSeenRunID string
+}
+
+func (q *Queries) SaveDirectoryGroupCorrelation(ctx context.Context, arg SaveDirectoryGroupCorrelationParams) error {
+	_, err := q.db.Exec(ctx, saveDirectoryGroupCorrelation,
+		arg.TenantID,
+		arg.ConnectorID,
+		arg.ExternalID,
+		arg.GroupID,
+		arg.LastSeenRunID,
+	)
+	return err
+}
+
 const saveDirectoryIngestionProgress = `-- name: SaveDirectoryIngestionProgress :exec
 UPDATE directory_ingestion_runs SET status = $1, completed_at = $2,
- disabled = $3, protection = $4
-WHERE tenant_id = $5 AND id = $6
+ disabled = $3, deleted_groups = $4, protection = $5
+WHERE tenant_id = $6 AND id = $7
 `
 
 type SaveDirectoryIngestionProgressParams struct {
-	Status      string
-	CompletedAt pgtype.Timestamptz
-	Disabled    int32
-	Protection  []byte
-	TenantID    string
-	ID          string
+	Status        string
+	CompletedAt   pgtype.Timestamptz
+	Disabled      int32
+	DeletedGroups int32
+	Protection    []byte
+	TenantID      string
+	ID            string
 }
 
 func (q *Queries) SaveDirectoryIngestionProgress(ctx context.Context, arg SaveDirectoryIngestionProgressParams) error {
@@ -457,6 +666,7 @@ func (q *Queries) SaveDirectoryIngestionProgress(ctx context.Context, arg SaveDi
 		arg.Status,
 		arg.CompletedAt,
 		arg.Disabled,
+		arg.DeletedGroups,
 		arg.Protection,
 		arg.TenantID,
 		arg.ID,

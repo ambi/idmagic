@@ -3671,6 +3671,119 @@
       ]
     },
     {
+      "name": "public.directory_group_correlations",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "connector_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "last_seen_run_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "directory_group_correlations_group_id_key",
+          "def": "CREATE UNIQUE INDEX directory_group_correlations_group_id_key ON public.directory_group_correlations USING btree (tenant_id, group_id)",
+          "table": "public.directory_group_correlations",
+          "columns": [
+            "tenant_id",
+            "group_id"
+          ]
+        },
+        {
+          "name": "directory_group_correlations_pkey",
+          "def": "CREATE UNIQUE INDEX directory_group_correlations_pkey ON public.directory_group_correlations USING btree (tenant_id, connector_id, external_id)",
+          "table": "public.directory_group_correlations",
+          "columns": [
+            "tenant_id",
+            "connector_id",
+            "external_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "directory_group_correlations_connector_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (connector_id) REFERENCES directory_connectors(id) ON DELETE RESTRICT",
+          "table": "public.directory_group_correlations",
+          "referenced_table": "public.directory_connectors",
+          "columns": [
+            "connector_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "directory_group_correlations_external_id_length",
+          "type": "CHECK",
+          "def": "CHECK (((char_length(external_id) >= 1) AND (char_length(external_id) <= 256)))",
+          "table": "public.directory_group_correlations",
+          "referenced_table": "",
+          "columns": [
+            "external_id"
+          ]
+        },
+        {
+          "name": "directory_group_correlations_group_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE",
+          "table": "public.directory_group_correlations",
+          "referenced_table": "public.groups",
+          "columns": [
+            "group_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "directory_group_correlations_group_id_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (tenant_id, group_id)",
+          "table": "public.directory_group_correlations",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "group_id"
+          ]
+        },
+        {
+          "name": "directory_group_correlations_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (tenant_id, connector_id, external_id)",
+          "table": "public.directory_group_correlations",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "connector_id",
+            "external_id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.directory_ingestion_batches",
       "type": "BASE TABLE",
       "columns": [
@@ -3748,6 +3861,71 @@
           "type": "FOREIGN KEY",
           "def": "FOREIGN KEY (run_id) REFERENCES directory_ingestion_runs(id) ON DELETE CASCADE",
           "table": "public.directory_ingestion_batches",
+          "referenced_table": "public.directory_ingestion_runs",
+          "columns": [
+            "run_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.directory_ingestion_group_members",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "group_external_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "member_external_id",
+          "type": "text",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "directory_ingestion_group_members_pkey",
+          "def": "CREATE UNIQUE INDEX directory_ingestion_group_members_pkey ON public.directory_ingestion_group_members USING btree (run_id, group_external_id, member_external_id)",
+          "table": "public.directory_ingestion_group_members",
+          "columns": [
+            "run_id",
+            "group_external_id",
+            "member_external_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "directory_ingestion_group_members_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (run_id, group_external_id, member_external_id)",
+          "table": "public.directory_ingestion_group_members",
+          "referenced_table": "",
+          "columns": [
+            "run_id",
+            "group_external_id",
+            "member_external_id"
+          ]
+        },
+        {
+          "name": "directory_ingestion_group_members_run_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (run_id) REFERENCES directory_ingestion_runs(id) ON DELETE CASCADE",
+          "table": "public.directory_ingestion_group_members",
           "referenced_table": "public.directory_ingestion_runs",
           "columns": [
             "run_id"
@@ -3841,6 +4019,12 @@
         },
         {
           "name": "disabled",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "deleted_groups",
           "type": "integer",
           "nullable": false,
           "default": "0"
@@ -15160,7 +15344,46 @@
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
     },
     {
+      "table": "public.directory_group_correlations",
+      "columns": [
+        "connector_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.directory_connectors",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (connector_id) REFERENCES directory_connectors(id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.directory_group_correlations",
+      "columns": [
+        "group_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.groups",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE"
+    },
+    {
       "table": "public.directory_ingestion_batches",
+      "columns": [
+        "run_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.directory_ingestion_runs",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (run_id) REFERENCES directory_ingestion_runs(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.directory_ingestion_group_members",
       "columns": [
         "run_id"
       ],

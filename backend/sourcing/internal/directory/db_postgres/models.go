@@ -31,6 +31,14 @@ type DirectoryConnector struct {
 	AccidentalDeletionPercentThreshold int32
 }
 
+type DirectoryGroupCorrelation struct {
+	TenantID      string
+	ConnectorID   string
+	ExternalID    string
+	GroupID       string
+	LastSeenRunID string
+}
+
 type DirectoryIngestionBatch struct {
 	TenantID         string
 	RunID            string
@@ -42,22 +50,23 @@ type DirectoryIngestionBatch struct {
 }
 
 type DirectoryIngestionRun struct {
-	ID          string
-	TenantID    string
-	ConnectorID string
-	Mode        string
-	Status      string
-	StartedAt   time.Time
-	CompletedAt pgtype.Timestamptz
-	Batches     int32
-	Items       int32
-	Created     int32
-	Updated     int32
-	Unchanged   int32
-	Deleted     int32
-	Failed      int32
-	Disabled    int32
-	Protection  []byte
+	ID            string
+	TenantID      string
+	ConnectorID   string
+	Mode          string
+	Status        string
+	StartedAt     time.Time
+	CompletedAt   pgtype.Timestamptz
+	Batches       int32
+	Items         int32
+	Created       int32
+	Updated       int32
+	Unchanged     int32
+	Deleted       int32
+	Failed        int32
+	Disabled      int32
+	DeletedGroups int32
+	Protection    []byte
 }
 
 type DirectoryPasswordChallenge struct {

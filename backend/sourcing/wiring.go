@@ -21,9 +21,11 @@ import (
 
 func NewMemoryModule() Module {
 	correlations := directorymemory.NewCorrelationRepository()
+	groupCorrelations := directorymemory.NewGroupCorrelationRepository()
 	return Module{
 		ScimRepo: db_memory.NewScimRepository(), connectors: directorymemory.NewConnectorRepository(),
 		correlations: correlations, memoryCorrelations: correlations, runs: directorymemory.NewIngestionRunRepository(),
+		groupCorrelations: groupCorrelations, memoryGroupCorrelations: groupCorrelations,
 		passwordChallenges: directorymemory.NewPasswordChallengeStore(),
 	}
 }
@@ -33,6 +35,7 @@ func NewPostgresModule(pool postgres.DB) Module {
 		ScimRepo: &db_postgres.ScimRepository{Pool: pool}, begin: pool.Begin,
 		connectors:         &directorypostgres.ConnectorRepository{Pool: pool},
 		correlations:       &directorypostgres.CorrelationRepository{Pool: pool},
+		groupCorrelations:  &directorypostgres.GroupCorrelationRepository{Pool: pool},
 		runs:               &directorypostgres.IngestionRunRepository{Pool: pool},
 		passwordChallenges: &directorypostgres.PasswordChallengeStore{Pool: pool},
 	}
@@ -71,8 +74,29 @@ func (m Module) SCIMUserLookup() userports.SCIMUserLookup {
 	return source_idmanagement.UserLookup{Repository: m.ScimRepo}
 }
 
+// GroupOwnershipGuard は、SCIM か Directory Connector の対応を持つ Group を取り込み元の管理下とする。
 func (m Module) GroupOwnershipGuard() groupports.GroupSourceOwnershipGuard {
-	return source_idmanagement.GroupOwnershipGuard{Repository: m.ScimRepo}
+	return groupOwnership{scim: source_idmanagement.GroupOwnershipGuard{Repository: m.ScimRepo}, directory: m.groupCorrelations}
+}
+
+type groupOwnership struct {
+	scim      groupports.GroupSourceOwnershipGuard
+	directory directoryinternalports.GroupCorrelationRepository
+}
+
+func (o groupOwnership) SourceManagedGroupIDs(ctx context.Context, tenantID string, groupIDs []string) (map[string]bool, error) {
+	managed, err := o.scim.SourceManagedGroupIDs(ctx, tenantID, groupIDs)
+	if err != nil || o.directory == nil {
+		return managed, err
+	}
+	correlated, err := o.directory.CorrelatedGroupIDs(ctx, tenantID, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+	for id := range correlated {
+		managed[id] = true
+	}
+	return managed, nil
 }
 
 // SCIMGroupLookup は任意の Group の由来表示を組み立てる。
@@ -107,6 +131,17 @@ func (m Module) CreateDirectoryUserInTransaction(ctx context.Context, create fun
 			return create(nil, m.memoryCorrelations)
 		}
 		return create(tx, &directorypostgres.CorrelationRepository{Pool: postgres.BindTransaction(tx)})
+	})
+}
+
+// CreateDirectoryGroupInTransaction は、所有者の Group の作成と Directory Connector の対応を同じ Tx で
+// 確定する。メモリの対応には I/O と保存の失敗がなく、tx は nil になる。
+func (m Module) CreateDirectoryGroupInTransaction(ctx context.Context, create func(pgx.Tx, directoryports.GroupCorrelationWriter) error) error {
+	return m.inTransaction(ctx, func(tx pgx.Tx) error {
+		if tx == nil {
+			return create(nil, m.memoryGroupCorrelations)
+		}
+		return create(tx, &directorypostgres.GroupCorrelationRepository{Pool: postgres.BindTransaction(tx)})
 	})
 }
 

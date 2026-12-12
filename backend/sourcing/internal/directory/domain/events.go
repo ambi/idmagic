@@ -42,14 +42,16 @@ func (e *DirectoryConnectorDisabled) EventType() string     { return "DirectoryC
 func (e *DirectoryConnectorDisabled) OccurredAt() time.Time { return e.At }
 
 type DirectoryIngestionRunHeld struct {
-	At               time.Time `json:"-"`
-	TenantID         string    `json:"tenantId"`
-	ConnectorID      string    `json:"connectorId"`
-	RunID            string    `json:"runId"`
-	CandidateCount   int       `json:"candidateCount"`
-	ActiveCount      int       `json:"activeCount"`
-	CountThreshold   int       `json:"countThreshold"`
-	PercentThreshold int       `json:"percentThreshold"`
+	At                  time.Time `json:"-"`
+	TenantID            string    `json:"tenantId"`
+	ConnectorID         string    `json:"connectorId"`
+	RunID               string    `json:"runId"`
+	CandidateCount      int       `json:"candidateCount"`
+	ActiveCount         int       `json:"activeCount"`
+	GroupCandidateCount int       `json:"groupCandidateCount"`
+	GroupCount          int       `json:"groupCount"`
+	CountThreshold      int       `json:"countThreshold"`
+	PercentThreshold    int       `json:"percentThreshold"`
 }
 
 func (e *DirectoryIngestionRunHeld) EventType() string     { return "DirectoryIngestionRunHeld" }

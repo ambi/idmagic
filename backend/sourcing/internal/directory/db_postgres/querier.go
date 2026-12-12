@@ -17,10 +17,12 @@ type Querier interface {
 	CountDirectoryPasswordChallenges(ctx context.Context, arg CountDirectoryPasswordChallengesParams) (int64, error)
 	CreateDirectoryConnector(ctx context.Context, arg CreateDirectoryConnectorParams) error
 	CreateDirectoryIngestionRun(ctx context.Context, arg CreateDirectoryIngestionRunParams) error
+	DeleteDirectoryGroupCorrelation(ctx context.Context, arg DeleteDirectoryGroupCorrelationParams) error
 	DeleteDirectoryPasswordChallenge(ctx context.Context, arg DeleteDirectoryPasswordChallengeParams) error
 	EnqueueDirectoryPasswordChallenge(ctx context.Context, arg EnqueueDirectoryPasswordChallengeParams) error
 	FindDirectoryConnector(ctx context.Context, arg FindDirectoryConnectorParams) (*DirectoryConnector, error)
 	FindDirectoryConnectorByEnrollmentTokenHash(ctx context.Context, arg FindDirectoryConnectorByEnrollmentTokenHashParams) (*DirectoryConnector, error)
+	FindDirectoryGroupCorrelation(ctx context.Context, arg FindDirectoryGroupCorrelationParams) (*DirectoryGroupCorrelation, error)
 	FindDirectoryIngestionBatch(ctx context.Context, arg FindDirectoryIngestionBatchParams) (*DirectoryIngestionBatch, error)
 	FindDirectoryIngestionRun(ctx context.Context, arg FindDirectoryIngestionRunParams) (*DirectoryIngestionRun, error)
 	FindDirectoryPasswordChallenge(ctx context.Context, arg FindDirectoryPasswordChallengeParams) (*DirectoryPasswordChallenge, error)
@@ -28,14 +30,20 @@ type Querier interface {
 	FindDirectoryUserCorrelationByUser(ctx context.Context, arg FindDirectoryUserCorrelationByUserParams) (*DirectoryUserCorrelation, error)
 	HasApplyingDirectoryIngestionRun(ctx context.Context, arg HasApplyingDirectoryIngestionRunParams) (bool, error)
 	InsertDirectoryIngestionBatch(ctx context.Context, arg InsertDirectoryIngestionBatchParams) (int64, error)
+	InsertDirectoryIngestionGroupMembers(ctx context.Context, arg InsertDirectoryIngestionGroupMembersParams) error
 	ListDirectoryConnectors(ctx context.Context, tenantID string) ([]*DirectoryConnector, error)
+	ListDirectoryCorrelatedGroupIDs(ctx context.Context, arg ListDirectoryCorrelatedGroupIDsParams) ([]string, error)
 	ListDirectoryCorrelatedUserIDs(ctx context.Context, arg ListDirectoryCorrelatedUserIDsParams) ([]string, error)
+	ListDirectoryGroupCorrelations(ctx context.Context, arg ListDirectoryGroupCorrelationsParams) ([]*DirectoryGroupCorrelation, error)
 	ListDirectoryIngestionBatches(ctx context.Context, arg ListDirectoryIngestionBatchesParams) ([]*DirectoryIngestionBatch, error)
+	ListDirectoryIngestionGroupMembers(ctx context.Context, arg ListDirectoryIngestionGroupMembersParams) ([]string, error)
 	ListDirectoryIngestionRuns(ctx context.Context, arg ListDirectoryIngestionRunsParams) ([]*DirectoryIngestionRun, error)
 	ListDirectoryUserCorrelations(ctx context.Context, arg ListDirectoryUserCorrelationsParams) ([]*DirectoryUserCorrelation, error)
 	ListDirectoryUserCorrelationsNotSeenIn(ctx context.Context, arg ListDirectoryUserCorrelationsNotSeenInParams) ([]*DirectoryUserCorrelation, error)
 	LockDirectoryPasswordQueue(ctx context.Context, queueKey string) error
+	MarkDirectoryGroupCorrelationSeen(ctx context.Context, arg MarkDirectoryGroupCorrelationSeenParams) error
 	MarkDirectoryUserCorrelationSeen(ctx context.Context, arg MarkDirectoryUserCorrelationSeenParams) error
+	SaveDirectoryGroupCorrelation(ctx context.Context, arg SaveDirectoryGroupCorrelationParams) error
 	SaveDirectoryIngestionProgress(ctx context.Context, arg SaveDirectoryIngestionProgressParams) error
 	SaveDirectoryUserCorrelation(ctx context.Context, arg SaveDirectoryUserCorrelationParams) error
 	SupersedeRunningDirectoryIngestionRuns(ctx context.Context, arg SupersedeRunningDirectoryIngestionRunsParams) error

@@ -181,6 +181,10 @@ erDiagram
     }
     directory_ingestion_batches {
     }
+    directory_group_correlations {
+    }
+    directory_ingestion_group_members {
+    }
     provisioning_connections {
     }
     provisioning_remote_links {
@@ -228,6 +232,9 @@ erDiagram
     users ||--o| directory_user_correlations : ディレクトリの利用者に対応する
     directory_connectors ||--o{ directory_ingestion_runs : 取り込みを実行する
     directory_ingestion_runs ||--o{ directory_ingestion_batches : バッチを記録する
+    directory_connectors ||--o{ directory_group_correlations : 外部の不変IDをグループへ対応付ける
+    groups ||--o| directory_group_correlations : ディレクトリのグループに対応する
+    directory_ingestion_runs ||--o{ directory_ingestion_group_members : 送られたメンバーを記録する
     tenants ||--o{ csv_artifacts : CSV成果物を持つ
     csv_artifacts ||--o{ csv_artifact_chunks : 分割片を持つ
     tenants ||--o{ lifecycle_workflows : ワークフローを持つ
@@ -276,6 +283,8 @@ erDiagram
 | `directory_user_correlations` | Sourcing | `LOGGED` | 複合主キーの一部 | Connector と外部の不変 ID の組から利用者への対応と、最後に現れた取り込みの実行 |
 | `directory_ingestion_runs` | Sourcing | `LOGGED` | 非キーカラム | Directory Connector の取り込みの実行の状態と結果ごとの件数 |
 | `directory_ingestion_batches` | Sourcing | `LOGGED` | 非キーカラム | 取り込みの実行に記録したバッチの項目のダイジェストと項目ごとの結果 |
+| `directory_group_correlations` | Sourcing | `LOGGED` | 複合主キーの一部 | Connector と外部の不変 ID の組からグループへの対応と、最後に現れた取り込みの実行 |
+| `directory_ingestion_group_members` | Sourcing | `LOGGED` | 非キーカラム | 取り込みの実行でグループの項目に送られたメンバーの外部の不変 ID。完了で所属を合わせるのに使う |
 | `provisioning_connections` | Provisioning | `LOGGED` | 非キーカラム | アプリケーションへ利用者とグループを送り出す SCIM 接続の設定と健全性 |
 | `provisioning_remote_links` | Provisioning | `LOGGED` | 非キーカラム | 送り出した利用者やグループと、接続先での ID の対応 |
 | `provisioning_tasks` | Provisioning | `LOGGED` | 非キーカラム | 接続先への一件ごとのプロビジョニングタスクと、その状態 |

@@ -573,7 +573,8 @@ model DirectoryGroupItem {
   external_id: string;
   @doc("`true` なら Group を削除する。ほかの属性を読まない。")
   deleted?: boolean = false;
-  @doc("Group の名前。削除でない項目では必須である。")
+  @doc("Group の名前。削除でない項目では必須であり、前後の空白を除いて 1 から 100 文字である。")
+  @maxLength(100)
   name?: string;
   @doc("直接のメンバーの User の外部の不変 ID。項目の中で重複できず、バッチ全体で 1,000 件までである。同じ Connector の対応を持たない ID は無視する。")
   @maxItems(1000)

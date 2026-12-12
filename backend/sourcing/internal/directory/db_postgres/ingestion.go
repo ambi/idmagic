@@ -239,11 +239,34 @@ func (r *IngestionRunRepository) ListBatches(ctx context.Context, tenantID, runI
 	return result, nil
 }
 
-func (r *IngestionRunRepository) Complete(ctx context.Context, tenantID, runID string, completedAt time.Time, disabled int) (bool, error) {
+func (r *IngestionRunRepository) Complete(ctx context.Context, tenantID, runID string, completedAt time.Time, disabled, deletedGroups int) (bool, error) {
 	changed, err := New(r.Pool).CompleteDirectoryIngestionRun(ctx, CompleteDirectoryIngestionRunParams{
-		CompletedAt: instant(completedAt), Disabled: int32(disabled), TenantID: tenantID, ID: runID, //nolint:gosec // 対応の数は int32 に収まる。
+		CompletedAt: instant(completedAt), Disabled: int32(disabled), DeletedGroups: int32(deletedGroups), TenantID: tenantID, ID: runID, //nolint:gosec // 対応の数は int32 に収まる。
 	})
 	return changed > 0, err
+}
+
+func (r *IngestionRunRepository) RecordGroupMembers(ctx context.Context, tenantID, runID, groupExternalID string, members []string) error {
+	if len(members) == 0 {
+		return nil
+	}
+	return New(r.Pool).InsertDirectoryIngestionGroupMembers(ctx, InsertDirectoryIngestionGroupMembersParams{
+		TenantID: tenantID, RunID: runID, GroupExternalID: groupExternalID, Members: members,
+	})
+}
+
+func (r *IngestionRunRepository) GroupMembers(ctx context.Context, tenantID, runID, groupExternalID string) (map[string]bool, error) {
+	rows, err := New(r.Pool).ListDirectoryIngestionGroupMembers(ctx, ListDirectoryIngestionGroupMembersParams{
+		TenantID: tenantID, RunID: runID, GroupExternalID: groupExternalID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]bool, len(rows))
+	for _, member := range rows {
+		result[member] = true
+	}
+	return result, nil
 }
 
 func runToDomain(row *DirectoryIngestionRun) (directorydomain.IngestionRun, error) {
@@ -254,6 +277,7 @@ func runToDomain(row *DirectoryIngestionRun) (directorydomain.IngestionRun, erro
 		Counts: directorydomain.RunCounts{
 			Batches: int(row.Batches), Items: int(row.Items), Created: int(row.Created), Updated: int(row.Updated),
 			Unchanged: int(row.Unchanged), Deleted: int(row.Deleted), Failed: int(row.Failed), Disabled: int(row.Disabled),
+			DeletedGroups: int(row.DeletedGroups),
 		},
 	}
 	if row.Protection != nil {
@@ -290,7 +314,7 @@ func (r *IngestionRunRepository) SaveProgress(ctx context.Context, run directory
 		}
 	}
 	return New(r.Pool).SaveDirectoryIngestionProgress(ctx, SaveDirectoryIngestionProgressParams{
-		TenantID: run.TenantID, ID: run.ID, Status: string(run.Status), CompletedAt: optional(run.CompletedAt), Disabled: int32(run.Counts.Disabled), Protection: protection, //nolint:gosec // User 件数は INTEGER の範囲。
+		TenantID: run.TenantID, ID: run.ID, Status: string(run.Status), CompletedAt: optional(run.CompletedAt), Disabled: int32(run.Counts.Disabled), DeletedGroups: int32(run.Counts.DeletedGroups), Protection: protection, //nolint:gosec // User 件数は INTEGER の範囲。
 	})
 }
 

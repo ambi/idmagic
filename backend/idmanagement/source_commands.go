@@ -18,6 +18,8 @@ var (
 	ErrSourceUsernameConflict = userusecases.ErrUsernameConflict
 	ErrSourceEmailConflict    = userusecases.ErrEmailTaken
 	ErrSourceInvalidAttribute = userusecases.ErrInvalidAttribute
+	// ErrSourceGroupNameConflict は、同じテナントに同じ名前の Group があることを表す。
+	ErrSourceGroupNameConflict = groupusecases.ErrGroupNameConflict
 )
 
 // SourceCommands は取り込み元が投影した属性を、管理操作と同じ規則と作用で保存する。
