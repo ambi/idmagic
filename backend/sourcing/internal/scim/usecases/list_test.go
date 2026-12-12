@@ -13,7 +13,7 @@ import (
 )
 
 // ListUsers/ListGroups は tenant_id で厳密に境界を切り、他 tenant の resource を
-// 一覧にも filter match にも漏らさない (wi-238 Risk Notes、scenario
+// 一覧にも filter match にも漏らさない (scenario
 // "SCIM clientはUsersとGroups collectionを検索できる")。
 func TestListUsersTenantIsolation(t *testing.T) {
 	ctx := context.Background()

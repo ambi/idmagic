@@ -241,7 +241,7 @@ func editableCopy(user *userdomain.User) *userdomain.User {
 
 // resolveManagerSub resolves an enterprise extension "manager" SCIM id to
 // the manager's internal User.sub, scoped to tenantID so a reference can
-// never cross a tenant boundary (wi-247 Risk Notes). An empty
+// never cross a tenant boundary . An empty
 // managerScimID (manager omitted/cleared) resolves to "". An unresolvable
 // id is a *domain.MutationError (invalidValue), returned before any
 // persistence write (validate-first).

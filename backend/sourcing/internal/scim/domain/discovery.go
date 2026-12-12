@@ -37,7 +37,7 @@ func UserCoreSchema() Schema {
 // EnterpriseUserSchemaURN identifies the SCIM enterprise User extension (RFC
 // 7643 §4.3) this server supports a small subset of (RFC7643-ENTERPRISE-
 // EXTENSION adoption:partial): employeeNumber, department, manager.
-// costCenter, division, and organization are out of scope (wi-247).
+// costCenter, division, and organization are out of scope.
 const EnterpriseUserSchemaURN = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
 
 // EnterpriseUserSchema describes the RFC7643-ENTERPRISE-EXTENSION

@@ -212,7 +212,7 @@ func (u *Usecases) replaceMembers(ctx context.Context, tenantID, groupID string,
 
 // removeMembersLenient removes members that resolve to a User; a member
 // value that no longer resolves is a no-op (removing something that isn't
-// there is already the desired end state), matching pre-wi-239 behavior.
+// there is already the desired end state), matching the earlier behavior.
 func (u *Usecases) removeMembersLenient(ctx context.Context, tenantID, groupID string, value any) error {
 	scimIDs, err := groupMemberScimIDs(value)
 	if err != nil {
