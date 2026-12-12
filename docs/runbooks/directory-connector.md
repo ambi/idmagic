@@ -19,8 +19,8 @@ Connector の振る舞いは [Directory Connector の実行環境](../modules/di
 
 | ディレクトリ | 与える権限 |
 | --- | --- |
-| Active Directory | 通常のドメインユーザー。検索の範囲の OU に対するデフォルトの読み取り権限で足り、Replicating Directory Changes などの追加の権限は与えない |
-| OpenLDAP | `ldap.base_dns` の配下の User の、対応付けに使う属性、`entryUUID`、`modifyTimestamp` の読み取り（`read`）だけを許す ACL |
+| Active Directory | 通常のドメインユーザー。検索の範囲の OU に対するデフォルトの読み取り権限で足り、グループの `objectGUID`、`cn`、`member` もデフォルトで読める。Replicating Directory Changes などの追加の権限は与えない |
+| OpenLDAP | `ldap.base_dns` の配下の User の、対応付けに使う属性、`entryUUID`、`modifyTimestamp` の読み取り（`read`）だけを許す ACL。`ldap.group_filter` を設定する場合は、配下のグループの `entryUUID`、`cn`、`member`、`modifyTimestamp` の読み取りも許す |
 
 サービスアカウントのパスワードは、パスワードのファイルに 1 行で置く。
 
@@ -44,6 +44,7 @@ ldap:
   base_dns:
     - OU=Staff,DC=corp,DC=example,DC=com
     - OU=Contractors,DC=corp,DC=example,DC=com
+  group_filter: (&(objectClass=group)(cn=idmagic-*))
 sync:
   interval: 5m
   full_interval: 24h
@@ -52,6 +53,13 @@ sync:
 StartTLS を使う場合は、`url` を `ldap://dc1.corp.example.com:389` にし、`start_tls: true` を足す。
 平文の LDAP で bind する設定は起動時に拒否される。
 `base_dns` には同期する OU を並べる。互いに含み合う OU は拒否されるので、親の OU だけを書く。
+`group_filter` は、取り込むグループを選ぶ LDAP フィルターである。省くとグループを読まない。
+グループは `base_dns` の配下から探すので、グループの OU も `base_dns` に含める。
+OpenLDAP では `(objectClass=groupOfNames)` のように書く。
+IdMagic の Group の名前は `cn` になり、直接のメンバーのうち取り込んだ User だけが所属になる。
+入れ子のグループのメンバー、取り込んでいない User、コンピューターは所属にならない。
+取り込んだ Group は上流の管理になり、同期のたびに、この Connector の User の所属をディレクトリに合わせる。
+管理画面で足した、この Connector の User の所属は、次にそのグループが同期に現れたときに外れる。
 IdMagic へ HTTP プロキシを通して出る場合は、`idmagic:` の下に `proxy_url: http://proxy.corp.example.com:8080` を足す。LDAP への接続はプロキシを通らない。
 
 5. IdMagic に送る前に、設定の確認のコマンドで LDAP の読み取りを確かめる。IdMagic へは何も送らず、登録も要らない。
@@ -60,8 +68,8 @@ IdMagic へ HTTP プロキシを通して出る場合は、`idmagic:` の下に 
 idmagic-directory-connector check -config /etc/idmagic-directory-connector/config.yaml
 ```
 
-出力の送るはずの User の数が AD 上の対象の人数と大きく違う場合は、`base_dns` と `user_filter` を直してから登録へ進む。
-完全な再同期は、現れなかった User を IdMagic で無効にするためである。
+出力の送るはずの User と Group の数が AD 上の対象の数と大きく違う場合は、`base_dns`、`user_filter`、`group_filter` を直してから登録へ進む。
+完全な再同期は、現れなかった User を IdMagic で無効にし、現れなかった Group を削除するためである。
 
 ## 登録
 
@@ -154,6 +162,9 @@ Connector を廃止するときは、管理 API で Connector を無効化し、
 | 多数の User が無効になった | `base_dns` か `user_filter` の誤りで、完全な再同期に User が現れなかった | `check` で件数を確かめて設定を直す。次の完全な再同期で現れた User は再び有効になる。検索の範囲を変えると次の同期は自動で完全な再同期になる |
 | AD で削除した User が IdMagic に残る | 差分は削除を読まない | 次の完全な再同期で無効になる。急ぐ場合は Connector を止め、状態のディレクトリの `cursor.json` を消して起動し、完全な再同期を行わせる |
 | DC を入れ替えた | uSN は DC ごとの値である | 対応は要らない。接続先の DC が変わると、次の同期は自動で完全な再同期になる |
+| 多数の Group が削除の候補になり、実行が承認待ちになった | `group_filter` か `base_dns` の誤りで、完全な再同期にグループが現れなかった | 承認せずに破棄し、`check` で件数を確かめて設定を直す。誤りでなければ管理 API で承認する |
+| 取り込みの失敗に `group_name_conflict` が出る | 取り込むグループの `cn` と同じ名前の Group が IdMagic にすでにある | どちらかの名前を変える。IdMagic は名前の一致で既存の Group を引き取らない。AD のグループが変わらなければ差分に現れないので、次の完全な再同期で取り込まれる |
+| グループの所属が IdMagic に現れない | メンバーが取り込みの範囲の外にいる、入れ子のグループを通したメンバーである | メンバーの User を `base_dns` と `user_filter` の範囲に入れる。入れ子のグループは展開しない |
 | 取り込みの失敗に `attribute_conflict` が出る | 取り込んだ User の `on_premises_immutable_id` を、手で作った User などがすでに持っている | 重なる User の値を管理画面か CSV で直す。AD のエントリが変わらなければ差分に現れないので、次の完全な再同期で取り込まれる |
 
 取り込みの結果は、管理 API の取り込みの実行の一覧と詳細（REQ-SOURCING-019）で、件数と失敗した項目を確かめる。
