@@ -9,7 +9,6 @@
 起票、着手、取り込みの手順は [ambi/skills](https://github.com/ambi/skills) の skills（`new-issue`、`work-on-issue`、`merge-without-pr`）が定め、IdMagic の値は `AGENTS.md` の開発プロセスの設定が与える。
 この文書は IdMagic の開発サイクルと証拠の規則、仕様文書は[仕様フォーマット](../formats/specification-format.md)で扱う。
 どの文書も通読を前提とせず、必要な節を読む。
-`work-items/done/` は issue へ移る前の作業記録の履歴であり、新しい記録は作らない。
 独自の形式を維持し、OpenSpec CLI は採用しない。
 
 ## 一次情報

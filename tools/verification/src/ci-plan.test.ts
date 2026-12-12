@@ -9,7 +9,7 @@ function selected(paths: string[] | null) {
 
 describe('CI の検査計画', () => {
   it.each([
-    [['work-items/active/wi-1.md', 'docs/development/testing.md'], []],
+    [['docs/development/README.md', 'docs/development/testing.md'], []],
     [['frontend/src/app.tsx'], ['ui', 'browser']],
     [['frontend/bun.lock'], ['ui', 'browser']],
     [['backend/tenancy/user.go'], ['go', 'browser']],
@@ -39,7 +39,7 @@ describe('CI の検査計画', () => {
   })
 
   it('入力順序と重複に依存せず、混在時に選択を減らさない', () => {
-    const paths = ['frontend/a.ts', 'backend/a.go', 'work-items/a.md']
+    const paths = ['frontend/a.ts', 'backend/a.go', 'docs/development/a.md']
     expect(planCI(paths)).toEqual(planCI([...paths.toReversed(), ...paths]))
     for (const path of paths) {
       for (const group of selected([path])) expect(selected(paths)).toContain(group)
@@ -84,7 +84,7 @@ describe('CI の結果集約', () => {
   })
 
   it('対象外の群の失敗も隠さず、欠落と不正な計画を拒否する', () => {
-    const input = needs(['work-items/a.md'])
+    const input = needs(['docs/development/a.md'])
     input['go-test'].result = 'failure'
     expect(evaluateCIResults(input).success).toBe(false)
     for (const plan of ['', '{}', 'null', '{', JSON.stringify({ groups: {} })]) {

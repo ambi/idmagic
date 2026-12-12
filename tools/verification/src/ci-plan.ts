@@ -21,10 +21,7 @@ export function planCI(paths: string[] | null): CIPlan {
   const excluded: string[] = []
   for (const path of inputs) {
     let selected: readonly Group[] = all
-    if (
-      path?.endsWith('.md') &&
-      (path.startsWith('work-items/') || path.startsWith('docs/development/'))
-    ) {
+    if (path?.endsWith('.md') && path.startsWith('docs/development/')) {
       excluded.push(path)
       continue
     }

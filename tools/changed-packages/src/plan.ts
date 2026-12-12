@@ -33,7 +33,6 @@ const OWNED = [
   'frontend/',
   'tools/',
   'docs/',
-  'work-items/',
   'infra/',
   'spec/',
   'seed/',

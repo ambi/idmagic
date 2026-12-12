@@ -19,7 +19,6 @@ export const WORKSPACE_ROOT =
 export type WorkspaceConfig = {
   specification?: string
   documents: string[]
-  workItems?: string
 }
 
 export type WorkspaceSnapshot = {
@@ -246,7 +245,6 @@ async function discoverSpecificationDocuments(root: string): Promise<string[]> {
 
 export async function discoverWorkspaceConfig(root = WORKSPACE_ROOT): Promise<WorkspaceConfig> {
   const specification = existsSync(resolve(root, 'spec/main.tsp')) ? 'spec/main.tsp' : undefined
-  const workItems = existsSync(resolve(root, 'work-items')) ? 'work-items' : undefined
   const documents = await discoverSpecificationDocuments(root)
   const legacyDocuments = (
     await scanNamed(root, new Set(['ARCHITECTURE.md', 'requirements.md', 'SPECIFICATION.md']))
@@ -254,8 +252,8 @@ export async function discoverWorkspaceConfig(root = WORKSPACE_ROOT): Promise<Wo
   if (legacyDocuments.length > 0) {
     throw new Error(`legacy specification documents found: ${legacyDocuments.join(', ')}`)
   }
-  if (!specification && !workItems && documents.length === 0) {
+  if (!specification && documents.length === 0) {
     throw new Error(`no specification-first workspace targets found under ${root}`)
   }
-  return { specification, documents, workItems }
+  return { specification, documents }
 }

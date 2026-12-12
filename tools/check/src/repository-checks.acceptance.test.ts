@@ -172,7 +172,6 @@ describe('文書検査', () => {
     const root = await mkdtemp(join(tmpdir(), 'check-workspace-test-'))
     cleanup.push(root)
     await mkdir(join(root, 'docs'), { recursive: true })
-    await mkdir(join(root, 'work-items'), { recursive: true })
     await writeFile(join(root, 'docs', 'readme.md'), INVALID_BODY)
 
     const result = await checkDocuments(root)
@@ -228,7 +227,7 @@ describe('文書検査', () => {
     expect(result.output).toContain('EX-DEMO-002-01 is declared, but no test names it')
   })
 
-  // 標準の側の台帳は wi-495 が空にして消した。消えたのは一覧だけでなく免除の
+  // 標準の側の台帳は空にして消した。消えたのは一覧だけでなく免除の
   // 仕組みそのものなので、同じ名前のファイルを置き直しても行は通らない。これが
   // 成り立たなければ、台帳の削除は誰でも元に戻せる。
   it('admits no standards row through a recreated debt ledger', async () => {
@@ -261,7 +260,7 @@ describe('文書検査', () => {
     expect(result.output).not.toContain('standards-coverage-debt.json')
   })
 
-  // 具体例の台帳も wi-496 が空にして消し、免除の仕組みはリポジトリから無くなった。
+  // 具体例の台帳も空にして消し、免除の仕組みはリポジトリから無くなった。
   // 同じ名前のファイルを置き直して通るなら、台帳の削除は 1 ファイルで元に戻せる。
   it('admits no example through a recreated debt ledger', async () => {
     const root = await workspace()

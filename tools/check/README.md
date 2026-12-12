@@ -43,7 +43,7 @@ Git への登録前でも通常の文書は検査するため、検査対象を�
 
 `check-terminology` は、設計文書が採らないと決めた表記を拒否する。
 対象は `docs/` の Markdown と、`src/terminology.ts` の `TERMINOLOGY_ROOT_DOCUMENTS` が挙げるルート直下の文書である。
-生成物と、書かれた時点の記録である `work-items/` は読まない。
+生成物は読まない。
 
 検出する表記は `TERMINOLOGY_RULES` に置く。
 照合は部分文字列の一致で文脈を読まないので、一致した箇所が採らない表記としか読めない語だけを規則にする。

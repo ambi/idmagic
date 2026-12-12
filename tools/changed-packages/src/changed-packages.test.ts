@@ -54,7 +54,6 @@ describe('changedGoPackages', () => {
       changedGoPackages(
         [
           'docs/modules/demo/features/run.md',
-          'work-items/active/wi-1-x.md',
           'tools/check/src/x.ts',
           '.agents/skills/a/SKILL.md',
           'frontend/src/App.tsx',

@@ -63,7 +63,6 @@ async function workspace(): Promise<string> {
   await mkdir(join(root, 'docs', 'modules', 'demo'), { recursive: true })
   await mkdir(join(root, 'docs', 'requirements'), { recursive: true })
   await mkdir(join(root, 'docs', 'design', 'security'), { recursive: true })
-  await mkdir(join(root, 'work-items', 'done'), { recursive: true })
   await writeFile(join(root, 'spec', 'main.tsp'), 'namespace Demo;\n')
   await writeFile(join(root, 'docs', 'README.md'), '# Specification\n')
   await writeFile(join(root, 'docs', 'requirements', 'README.md'), '# Requirements\n')
@@ -92,7 +91,6 @@ describe('discoverWorkspaceConfig', () => {
       'docs/requirements/README.md',
       'docs/requirements/quality.md',
     ])
-    expect(config.workItems).toBe('work-items')
   })
 
   it('ignores a Markdown file the layout does not name', async () => {
@@ -126,7 +124,7 @@ describe('discoverWorkspaceConfig', () => {
     await mkdir(join(root, 'docs', 'releases', 'upgrades'), { recursive: true })
     await mkdir(join(root, 'docs', 'development'), { recursive: true })
     await writeFile(join(root, 'docs', 'runbooks', 'anything.md'), '# Anything\n')
-    await writeFile(join(root, 'docs', 'releases', 'upgrades', 'wi-1.md'), '# Upgrade\n')
+    await writeFile(join(root, 'docs', 'releases', 'upgrades', '1-example.md'), '# Upgrade\n')
     await writeFile(join(root, 'docs', 'development', 'release.md'), '# Release\n')
 
     const directories = (await listCanonicalDirectories(root)).map((listing) => listing.directory)

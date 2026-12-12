@@ -66,24 +66,12 @@ describe('checkLinks', () => {
     expect(outcome.lines.join('\n')).toContain('docs/draft.md:3:')
   })
 
-  it('凍結した作業項目のリンク切れは検査せず、リンク先としては使える', async () => {
-    const root = await committedWorkspace({
-      'README.md': '# 入口\n\n[記録](work-items/active/wi-10004-open.md)\n',
-      'work-items/active/wi-10004-open.md': BROKEN,
-      'work-items/done/wi-10005-closed.md': BROKEN,
-    })
-
-    const outcome = await checkLinks(createWorkspaceSnapshot(root))
-
-    expect(outcome).toEqual({ ok: true, lines: ['ok  Markdown links (1 document(s))'] })
-  })
-
   it('リリース文書のリンクは、変わっていなくても検査する', async () => {
-    const root = await committedWorkspace({ 'docs/releases/changes/wi-10004-closed.md': BROKEN })
+    const root = await committedWorkspace({ 'docs/releases/changes/10004-closed.md': BROKEN })
 
     const outcome = await checkLinks(createWorkspaceSnapshot(root))
 
     expect(outcome.ok).toBe(false)
-    expect(outcome.lines.join('\n')).toContain('docs/releases/changes/wi-10004-closed.md:3:')
+    expect(outcome.lines.join('\n')).toContain('docs/releases/changes/10004-closed.md:3:')
   })
 })

@@ -112,7 +112,7 @@ linters:
         standard-replacements:
           deny:
             - pkg: github.com/google/uuid
-              desc: "標準の uuid パッケージを使う (wi-17165)"
+              desc: "標準の uuid パッケージを使う"
         # domain は決定論的な計算だけを持ち、作用は usecases から引数か ports で受け取る
         # (docs/design/application/backend.md#モジュール間の依存規則)。net の構文解析は作用を持たない。
         domain-effects:
@@ -192,7 +192,7 @@ linters:
           - bodyclose
           - forbidigo
       # server_http.Deps keeps these direct fields only as explicit test
-      # compatibility inputs while module migrations wi-177..179 complete.
+      # compatibility inputs while the module migrations complete.
       - path: _test\.go
         text: "\\.(AttrSchemaRepo|UserRepo|MfaFactorRepo|TokenIssuer|KeyStore) is deprecated:"
         linters:
@@ -242,7 +242,7 @@ linters:
         linters:
           - nilnil
       # normalizeGroupEmail's (nil, nil) is the valid "no email set" case, not a
-      # suppressed error (wi-315).
+      # suppressed error.
       - path: backend/idmanagement/internal/group/usecases/admin_groups\.go
         text: "return both a `nil` error and an invalid value"
         linters:
@@ -287,7 +287,7 @@ linters:
 
 formatters:
   # goimports は入れない。lint の cold 実行 103 秒のうち 88 秒を占めていながら、gofumpt に
-  # 足しているのは「不足 import の補完」だけだった (wi-498)。足りない import も余った import も
+  # 足しているのは「不足 import の補完」だけだった。足りない import も余った import も
   # go build が先に落とすので、ゲートとしての意味を持たない。std 群の分離と群内の整列は
   # gofumpt が持ち、それは故障注入で確かめてある。
   enable:

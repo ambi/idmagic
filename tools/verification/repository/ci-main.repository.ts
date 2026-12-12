@@ -27,8 +27,8 @@ async function workspace() {
   git(root, 'init', '-q')
   git(root, 'config', 'user.email', 'ci@example.test')
   git(root, 'config', 'user.name', 'CI')
-  await mkdir(join(root, 'work-items'), { recursive: true })
-  await writeFile(join(root, 'work-items/old.md'), '# 記録\n')
+  await mkdir(join(root, 'docs/development'), { recursive: true })
+  await writeFile(join(root, 'docs/development/old.md'), '# 記録\n')
   git(root, 'add', '.')
   git(root, 'commit', '-qm', 'initial')
   return { root, base: git(root, 'rev-parse', 'HEAD') }
@@ -52,13 +52,13 @@ async function run(root: string, ...args: string[]) {
 
 it('CLI が二つの revision を比較し、移動元と移動先、削除、比較不能を計画へ反映する', async () => {
   const { root, base } = await workspace()
-  await writeFile(join(root, 'work-items/old.md'), '# 変更\n')
+  await writeFile(join(root, 'docs/development/old.md'), '# 変更\n')
   git(root, 'commit', '-qam', 'docs')
   const docs = git(root, 'rev-parse', 'HEAD')
   const plan = await run(root, 'plan', base, docs)
   expect(Object.values(plan.groups).every((group) => !group.selected)).toBe(true)
   await mkdir(join(root, 'backend'))
-  git(root, 'mv', 'work-items/old.md', 'backend/example.md')
+  git(root, 'mv', 'docs/development/old.md', 'backend/example.md')
   git(root, 'commit', '-qm', 'move to backend')
   const backend = git(root, 'rev-parse', 'HEAD')
   const moved = await run(root, 'plan', docs, backend)
@@ -91,7 +91,7 @@ it('mise の計画入口が GitHub 出力と summary を作り、全群と対象
   const output = join(root, 'output')
   const summary = join(root, 'summary')
   for (const [path, expected] of [
-    ['work-items/old.md', [false, false, false, false]],
+    ['docs/development/old.md', [false, false, false, false]],
     ['frontend/app.tsx', [false, true, true, false]],
     ['backend/tenancy/user.go', [true, false, true, false]],
     ['infra/schema/postgres.sql', [true, true, true, true]],
