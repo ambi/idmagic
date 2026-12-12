@@ -1,6 +1,6 @@
 package client_scim
 
-//spec:covers RFC7644-OUT-AUTHENTICATION: 接続が `oauth2_client_credentials` を選んだとき、
+//spec:covers RFC7644-OUT-AUTHENTICATION, RFC7644-OUT-CLIENT-CREDENTIALS: 接続が `oauth2_client_credentials` を選んだとき、
 // 下流へ提示するのはクライアント資格情報フロー (RFC 6749 §4.4) で取得した
 // アクセストークンでなければならない。保存した client_secret をそのまま
 // ベアラートークンとして送ると、下流が正しく実装されていれば必ず 401 になり、
@@ -139,6 +139,7 @@ func TestClient_OAuth2ClientCredentials_FetchesAndPresentsAnAccessToken(t *testi
 	}
 }
 
+//spec:covers RFC7644-OUT-TOKEN-REUSE: 失効より十分手前のトークンは取り直さずに再利用する。
 func TestClient_OAuth2ClientCredentials_ReusesTokenWithinExpiry(t *testing.T) {
 	down := newOAuth2Downstream(t, 3600)
 	client := down.client(t, time.Now)
@@ -156,6 +157,7 @@ func TestClient_OAuth2ClientCredentials_ReusesTokenWithinExpiry(t *testing.T) {
 	}
 }
 
+//spec:covers RFC7644-OUT-TOKEN-REUSE: 失効の 60 秒手前を過ぎたトークンは取り直す。
 func TestClient_OAuth2ClientCredentials_RefetchesAfterExpiry(t *testing.T) {
 	down := newOAuth2Downstream(t, 120)
 	current := time.Now()
@@ -174,6 +176,7 @@ func TestClient_OAuth2ClientCredentials_RefetchesAfterExpiry(t *testing.T) {
 	}
 }
 
+//spec:covers RFC7644-OUT-TOKEN-REUSE, RFC7644-OUT-TOKEN-RETRY-ONCE: 下流の 401 でトークンを 1 度取り直して要求をやり直す。
 func TestClient_OAuth2ClientCredentials_RefetchesOnceOn401(t *testing.T) {
 	// 下流がトークンを先に失効させた場合。保持しているトークンを捨てて
 	// 1 度だけ取り直し、同じ要求を再送する。
@@ -406,6 +409,8 @@ func TestNewTokenSource_SelectsBySAuthMethod(t *testing.T) {
 // 下流が何を提示しても 401 を返す場合。取り直しは 1 度だけで、要求は
 // 2 件で止まる。無条件に繰り返す実装だと、資格情報が誤っている接続が
 // 下流を叩き続ける (最悪は終わらない)。
+//
+//spec:covers RFC7644-OUT-TOKEN-RETRY-ONCE: 2 度目も 401 なら、それ以上取り直さずに失敗として扱う。
 func TestClient_OAuth2ClientCredentials_RetriesOnceWhenTheDownstreamAlwaysRejects(t *testing.T) {
 	tokenRequests := &atomic.Int32{}
 	scimRequests := &atomic.Int32{}

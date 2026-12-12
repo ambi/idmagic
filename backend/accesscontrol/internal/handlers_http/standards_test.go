@@ -589,7 +589,7 @@ func TestDelegatedAccessRequiresTheRelationOnEveryActorInTheChain(t *testing.T) 
 // あること、打ち切りを結果に示すこと。上限を注入して観測すると既定の上限を持たない実装と
 // 区別できないので、製品の既定のまま候補を上限より 1 件多く置く。
 //
-//spec:covers AUTHZEN-FGA-SEARCH: 主体を固定したリソースの探索を提供すること、その走査が上限つきで
+//spec:covers AUTHZEN-FGA-SEARCH, AUTHZEN-FGA-SEARCH-BOUNDED: 主体を固定したリソースの探索を提供し、その走査が上限つきで、打ち切りを結果に示すこと。
 func TestAccessibleResourceSearchIsSubjectFixedBoundedAndReportsTruncation(t *testing.T) {
 	searchRequest := map[string]any{
 		"resource_type": "document", "relation": "viewer",

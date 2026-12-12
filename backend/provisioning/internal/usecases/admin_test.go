@@ -5,6 +5,7 @@ package usecases_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -282,6 +283,30 @@ func TestRegisterConnection_DefaultMappingSendsExternalIdOnCreateOnly(t *testing
 	}
 	if !externalID.Required {
 		t.Error("externalId は required でなければならない。相関の起点が欠けたまま作成が通る")
+	}
+}
+
+// 標準の行が並べる 7 つの対象パスがそろい、それ以外を含まないことを固定する。足りない
+// 対象は下流に空の属性を作らせ、余計な対象は管理者の知らない属性を送る。
+//
+//spec:covers RFC7643-OUT-DEFAULT-MAPPING: 既定の対応付けの対象パスは、externalId、userName、active、name.givenName、name.familyName、displayName、emails[type eq "work"].value の 7 つちょうどである。
+func TestRegisterConnection_DefaultMappingTargetsTheSevenCoreAttributes(t *testing.T) {
+	deps, _, _ := newAdminDeps()
+	conn, err := provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
+		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
+		Now:        time.Now(),
+	})
+	if err != nil {
+		t.Fatalf("RegisterConnection() error = %v", err)
+	}
+	var got []string
+	for _, rule := range conn.AttributeMappings {
+		got = append(got, rule.TargetPath)
+	}
+	want := []string{"externalId", "userName", "active", "name.givenName", "name.familyName", "displayName", `emails[type eq "work"].value`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("既定の対応付けの対象パス = %q, want %q", got, want)
 	}
 }
 

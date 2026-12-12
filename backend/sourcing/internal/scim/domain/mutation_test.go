@@ -618,7 +618,7 @@ func isMutationError(err error, target **scimdomain.MutationError) bool {
 
 // path を省いた操作は、value の各メンバーを path 付きの操作と同じ一件の検査へ通し、決定的な順に並べる。
 //
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた add と replace の value の各メンバーと、Enterprise 拡張の URN の下の各メンバーを、path 付きの操作へ展開する。
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL, RFC7644-PATCH-PATH-OPTIONAL-ENTERPRISE: path を省いた add と replace の value の各メンバーと、Enterprise 拡張の URN の下の各メンバーを、path 付きの操作へ展開する。
 //spec:covers REQ-SOURCING-004: path を省いた value の displayName と name は、作成と置換と同じく null でない name.formatted を優先する。
 func TestParseUserPatchOpsWithoutPathExpandsTheValue(t *testing.T) {
 	pathless := func(value any) map[string]any {
@@ -671,7 +671,7 @@ func TestParseUserPatchOpsWithoutPathExpandsTheValue(t *testing.T) {
 	}
 }
 
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた remove を noTarget で、空でないオブジェクトでない value を invalidValue で拒否する。
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL-INVALID, RFC7644-PATCH-PATH-OPTIONAL-READ-ONLY: path を省いた remove を noTarget で、空でないオブジェクトでない value を invalidValue で拒否する。
 func TestParsePatchOpsWithoutPathRefusals(t *testing.T) {
 	for _, test := range []struct {
 		name         string
@@ -718,7 +718,7 @@ const testResourceID = "abf4dd94-a4c0-4f67-89c9-76b03340cb9b"
 
 // Okta が Group の名前の変更で送る形。今と同じ id のメンバーは無視し、残りを path 付きの操作へ展開する。
 //
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL-ID, RFC7644-PATCH-PATH-OPTIONAL-READ-ONLY: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
 func TestParsePatchOpsWithoutPathDropsTheResourcesOwnID(t *testing.T) {
 	pathless := func(value map[string]any) map[string]any {
 		return map[string]any{"Operations": []any{map[string]any{"op": "replace", "value": value}}}

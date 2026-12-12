@@ -185,7 +185,7 @@ func TestExecuteTask_Update_UsesExistingLinkRemoteID(t *testing.T) {
 	}
 }
 
-//spec:covers EX-PROVISIONING-008-01: 下流の update が 404 のとき、新しい resource を create して RemoteResourceLink を更新する。
+//spec:covers EX-PROVISIONING-008-01, RFC7644-OUT-ERROR-RESPONSE: 下流の update が 404 のとき、新しい resource を create して RemoteResourceLink を更新する。
 func TestExecuteTask_Update_RecreatesOn404(t *testing.T) {
 	client := &fakeTargetClient{updateErr: &provisioningports.NotFoundError{}, createUserID: "remote-new"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
@@ -284,7 +284,7 @@ func TestExecuteTask_RetryableErrorPropagatesWithoutChangingStatus(t *testing.T)
 // プロビジョニングエンジンが接続を読んで `display_name` を組み立てる。属性源は Group の事実
 // (`name`、`description`、`email`) だけを解決し、どれを表示名にするかは知らない。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: `displayName` の取得元は
+//spec:covers RFC7643-OUT-GROUP-DISPLAY-NAME, RFC7643-OUT-GROUP-DISPLAY-NAME-FALLBACK: `displayName` は選んだ取得元に従い、Group がその属性を持たなければ名前へ落ちる。
 func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 	groupAttrs := func() map[string]any {
 		return map[string]any{

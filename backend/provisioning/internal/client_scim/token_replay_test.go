@@ -14,7 +14,7 @@ import (
 // 記録が示す値と RFC の文面から書く。要求の方式、パス、Content-Type、Authorization、フォームの値が
 // 記録と食い違うと、再生サーバーがテストを失敗させる。
 //
-//spec:covers RFC7644-OUT-AUTHENTICATION: クライアント資格情報フローの要求が RFC 6749 §4.4.2 の形であること、token_type が Bearer の応答のアクセストークンだけを使い、RFC 6749 §4.4.3 の例の種類 (example) のトークンを下流へ載せないこと
+//spec:covers RFC7644-OUT-CLIENT-CREDENTIALS, RFC7644-OUT-TOKEN-TYPE: クライアント資格情報フローの要求が RFC 6749 §4.4.2 の形であること、token_type が Bearer の応答のアクセストークンだけを使い、RFC 6749 §4.4.3 の例の種類 (example) のトークンを下流へ載せないこと
 func TestTokenReplay_RFC6749Recordings(t *testing.T) {
 	rec := testing_oauthtwin.RFC6749Recording(t)
 	retrieved := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)

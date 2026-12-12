@@ -548,7 +548,7 @@ func scimResourceIDs(t *testing.T, body map[string]any) []string {
 // 無効化した User が消えないことも対で固定する。判定を「Active でない」と書くと
 // 無効化まで消え、外部 IdP が無効化を削除と読む。
 //
-//spec:covers RFC7644-DELETE-SEMANTICS, EX-SOURCING-002-05: 削除した User は SCIM の表面から
+//spec:covers RFC7644-DELETE-SEMANTICS, RFC7644-DELETE-USERNAME-RESERVED, EX-SOURCING-002-05: 削除した User は SCIM の表面から消え、同じ userName での再作成は 409 uniqueness になる。
 func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	h := newScimHarness()
 	e := h.echo

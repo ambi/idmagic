@@ -189,7 +189,7 @@ func TestScimCollectionQuery_RefusesATokenOfAnotherTenant(t *testing.T) {
 // 条件を満たす要素を持つ資源と持たない資源を並べ、valuePath が要素の条件で選ぶことを読む。
 // User は emails の value と type を同じ要素で満たすものだけ、Group は名指したメンバーを持つものだけが一致する。
 //
-//spec:covers RFC7644-VALUE-PATH: /Users の emails[...] と /Groups の members[...] の filter が、条件を満たす要素を持つ資源だけを返し、valuePath の後の副属性を invalidFilter で拒否すること,
+//spec:covers RFC7644-VALUE-PATH, RFC7644-VALUE-PATH-FILTER: /Users の emails[...] と /Groups の members[...] の filter が、条件を満たす要素を持つ資源だけを返し、valuePath の後の副属性を invalidFilter で拒否すること,
 //spec:covers REQ-SOURCING-001: emails[...] と members[...] で絞り込んだ ListResponse を返すこと
 func TestScimCollectionQuery_SelectsByValuePath(t *testing.T) {
 	h := newScimHarness()

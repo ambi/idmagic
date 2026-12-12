@@ -96,7 +96,7 @@ func TestClient_CreateUser_ReturnsConflictErrorOn409(t *testing.T) {
 
 // 対象パスを持たない `replace` 操作 1 件だけで構成する。
 //
-//spec:covers RFC7644-OUT-PATCH: 下流の `patch.supported` が真のときだけ PATCH で送り、
+//spec:covers RFC7644-OUT-PATCH, RFC7644-OUT-PATCH-SHAPE: 下流の `patch.supported` が真のときだけ PATCH で送り、その PATCH は対象パスのない `replace` 操作 1 件だけである。
 func TestClient_UpdateUser_UsesPatchWhenSupported(t *testing.T) {
 	var gotMethod string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +139,7 @@ func TestClient_UpdateUser_FallsBackToPutWhenPatchUnsupported(t *testing.T) {
 	}
 }
 
-//spec:covers RFC7644-OUT-RESOURCE-OPERATIONS: 削除に対する 404 は、目的の状態に既に到達しているものとして成功に数える。
+//spec:covers RFC7644-OUT-DELETE-NOT-FOUND: 削除に対する 404 は、目的の状態に既に到達しているものとして成功に数える。
 func TestClient_DeleteUser_TreatsNotFoundAsIdempotentSuccess(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -178,7 +178,28 @@ func TestClient_RetryAfter_ParsedFrom429(t *testing.T) {
 	}
 }
 
-//spec:covers RFC7644-OUT-FILTERING: 一致判定の属性で既存リソースを探すときだけ、`<属性> eq "<値>"` を組み立てる。
+// 5xx を再試行しない失敗と読むと、下流の一時的な障害でプロビジョニングタスクが
+// dead_letter に落ちる。429 と同じく Retry-After に従うことを、代表の 500 と 503 で読む。
+//
+//spec:covers RFC7644-OUT-ERROR-RESPONSE: 5xx は `Retry-After` に従う再試行として扱う。
+func TestClient_RetryAfter_ParsedFrom5xx(t *testing.T) {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable} {
+		client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "45")
+			w.WriteHeader(status)
+		})
+		_, _, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
+		var retryable *provisioningports.RetryableError
+		if !provisioningports.AsRetryableError(err, &retryable) {
+			t.Fatalf("%d: CreateUser() error = %v, want *ports.RetryableError", status, err)
+		}
+		if retryable.RetryAfter != 45*time.Second {
+			t.Errorf("%d: RetryableError.RetryAfter = %v, want 45s", status, retryable.RetryAfter)
+		}
+	}
+}
+
+//spec:covers RFC7644-OUT-FILTERING, RFC7644-OUT-FILTER-USE: 一致判定の属性で既存リソースを探すときだけ、`<属性> eq "<値>"` を組み立てる。
 func TestClient_SearchUserByAttribute_FindsExisting(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/Users" {

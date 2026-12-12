@@ -146,7 +146,7 @@ func memberValues(body map[string]any) []string {
 //spec:covers RFC7644-ERROR-RESPONSE: 存在しない User の参照に、status が "404" の SCIM エラーを返すこと,
 //spec:covers REQ-SOURCING-029: Discover schema の /Schemas が、対応する三つのスキーマを ListResponse で返すこと,
 //spec:covers REQ-SOURCING-006: null の phoneNumbers と addresses を含む作成を、属性を省いた作成と同じに受け付けること,
-//spec:covers RFC7644-VALUE-PATH: emails[type eq "work"].value の Replace が、読み直した User の work のメールアドレスを置き換えること
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY: emails[type eq "work"].value の Replace が、読み直した User の work のメールアドレスを置き換えること
 func TestEntraProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	r := newClientReplay(t, "testdata/entra-provisioning.json", "/scim/v2")
 
@@ -308,10 +308,10 @@ var oktaNotReplayed = map[string]string{}
 //
 //spec:covers RFC7644-RESOURCE-OPERATIONS: Okta が送る形の User の作成と置換、Group の作成、置換、削除が、作成した資源を返し、読み直した資源に反映されること,
 //spec:covers RFC7644-PATCH: path を省いた replace の active と、members の replace を、読み直した資源に反映すること,
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた replace の value に今の id と displayName を並べた要求で、displayName だけを変えること,
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL, RFC7644-PATCH-PATH-OPTIONAL-ID: path を省いた replace の value に今の id と displayName を並べた要求で、displayName だけを変えること,
 //spec:covers RFC7644-FILTERING: startIndex と count を伴う userName と displayName の eq の照会が、一致を ListResponse で返し、一致がなければ totalResults 0 を返すこと,
 //spec:covers RFC7644-ERROR-RESPONSE: 同じ userName の作成に、scimType が uniqueness の 409 を返すこと,
-//spec:covers RFC7644-VALUE-PATH: members[value eq "..."] の remove が名指したメンバーだけを外し、同じ要求の add も適用すること
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY: members[value eq "..."] の remove が名指したメンバーだけを外し、同じ要求の add も適用すること
 func TestOktaProvisioning_AcceptsTheDocumentedRequests(t *testing.T) {
 	r := newClientReplay(t, "testdata/okta-provisioning.json", "")
 

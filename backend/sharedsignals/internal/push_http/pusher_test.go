@@ -29,7 +29,7 @@ func rfc8935Recording(t *testing.T) testing_httprecord.Recording {
 
 // 受信者は Figure 1 の要求を受け取り、Figure 2 の 202 の空の応答で配送が成功する。
 //
-//spec:covers RFC8935-PUSH-REQUEST: SET の compact serialization だけを本文にして、Content-Type: application/secevent+jwt と Accept: application/json の POST で送り、202 の応答を成功とする。
+//spec:covers RFC8935-PUSH-REQUEST, RFC8935-PUSH-RESPONSE: SET の compact serialization だけを本文にして、Content-Type: application/secevent+jwt と Accept: application/json の POST で送り、202 の応答を成功とする。
 func TestHTTPSecurityEventPusher_PushMatchesRFC8935Example(t *testing.T) {
 	ex := rfc8935Recording(t).Exchange(t, "push-accepted")
 	server := testing_httprecord.Replay{

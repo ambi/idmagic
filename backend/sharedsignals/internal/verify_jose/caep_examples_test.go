@@ -206,7 +206,7 @@ var (
 // 署名は仕様の例が示さないのでテストの鍵で付け、検証は本物の verifier が行う。
 //
 //spec:covers SSF10-RECEIVE-SUB-ID: CAEP 1.0 の例の最上位の opaque の sub_id で、イベントに subject がなくても User を解決して失効させ、complex の sub_id を拒否すること,
-//spec:covers RFC9493-SUBID-FORMAT: 購読する種類の CAEP 1.0 の例の jwt_id、saml_assertion_id、complex の主体を、主体を解決できないものとして拒否し、失効を反映しないこと,
+//spec:covers RFC9493-SUBID-SUPPORTED: 購読する種類の CAEP 1.0 の例の jwt_id、saml_assertion_id、complex の主体を、主体を解決できないものとして拒否し、失効を反映しないこと,
 //spec:covers RFC8417-SET-VERIFY: 例の claims を署名した SET を本物の verifier で検証してから反映すること,
 //spec:covers REQ-SHAREDSIGNALS-019: CAEP 1.0 の例を種類と購読ごとに、無視、記録だけ、失効のどれかで反映すること,
 //spec:covers EX-SHAREDSIGNALS-019-01: session-revoked だけを購読するストリームで credential-change と assurance-level-change の例を受けても、記録も失効も残さないこと,

@@ -14,7 +14,7 @@ import (
 // 記録が示す値と RFC の文面から書く。記録した要求と、クライアントの要求の方式、パスの形、
 // Accept と Content-Type が食い違うと、再生サーバーがテストを失敗させる。
 //
-//spec:covers RFC7644-OUT-PATCH: 下流が PATCH (属性の更新と Group のメンバーの追加) に返す 200 と 204 No Content は、どちらも成功として扱う
+//spec:covers RFC7644-OUT-PATCH-NO-CONTENT: 下流が PATCH (属性の更新と Group のメンバーの追加) に返す 200 と 204 No Content は、どちらも成功として扱う
 func TestReplay_RFC7644Recordings(t *testing.T) {
 	rec := testing_scimtwin.RFC7644Recording(t)
 	ctx := context.Background()
