@@ -1,5 +1,6 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
+import { oidcCredentialDictionary } from '../../src/features/admin-agents/oidcCredential.i18n'
 import { spiffeCredentialDictionary } from '../../src/features/admin-agents/spiffeCredential.i18n'
 import { expect, test } from 'bun:test'
 import {
@@ -129,6 +130,54 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
     await clickButtonByText(view, spiffeCredentialDictionary.en.create)
     await waitForText(view, spiffeCredentialDictionary.en.created)
     await waitForText(view, `spiffe://${trustDomain}/agent`)
+  } finally {
+    view.close()
+  }
+}, 90_000)
+
+//spec:covers REQ-IDMANAGEMENT-104: OIDC のワークロード ID 連携先を登録してから、Agent の資格情報の画面で連携先と主体のパターンを選び、federated_jwt のクライアントと関連付けまでを実 API で作る。
+test('OIDC workload identity credential is created from the agent credentials page', async () => {
+  const view = await openWebView({ width: 1440, height: 1800 })
+  try {
+    const suffix = String(Date.now())
+    const subject = `system:serviceaccount:ns-${suffix}:agent`
+    await navigateAndLogin(view, '/realms/default/admin/agents/new', 'admin-agent-create')
+    await setInputValue(view, '#agent-name', `OIDC agent ${suffix}`)
+    await view.evaluate(
+      `document.querySelector('input[name="auth-method"][value="later"]').click()`,
+    )
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
+    await waitForPage(view, 'admin-agent-detail')
+    const credentialsURL = String(await view.evaluate('window.location.pathname')) + '/credentials'
+
+    await view.navigate(`${uiOrigin}/realms/default/admin/workload-identity/new`)
+    await waitForPage(view, 'admin-workload-trust-bundle-create')
+    await setInputValue(view, '#name', `Kubernetes ${suffix}`)
+    await setInputValue(view, '#issuer', `https://k8s-${suffix}.example`)
+    await setInputValue(view, '#trust_domain', `k8s-${suffix}`)
+    await setInputValue(view, '#jwks_uri', 'https://keys.example/jwks')
+    await setInputValue(view, '#accepted_audiences', 'idmagic')
+    await clickButtonByText(view, adminAgentsDictionary.en.register)
+    await waitForText(view, `Kubernetes ${suffix}`)
+    await clickLinkByText(view, adminWorkloadIdentityDictionary.en.detail)
+    await waitForPage(view, 'admin-workload-trust-bundle-detail')
+    const bundleID = String(await view.evaluate('window.location.pathname'))
+      .split('/')
+      .at(-1)!
+
+    await view.navigate(`${uiOrigin}${credentialsURL}`)
+    await waitForPage(view, 'admin-agent-credentials')
+    await view.evaluate(
+      `document.querySelector('input[name="credential-kind"][value="oidc"]').click()`,
+    )
+    // 連携先の読み込みが終わってから説明と選択欄を表示する。
+    await waitForText(view, oidcCredentialDictionary.en.description)
+    await setSelectValue(view, '#agent-oidc-provider', bundleID)
+    await waitForText(view, `Verifies tokens issued by https://k8s-${suffix}.example.`)
+    await setInputValue(view, '#agent-oidc-subject', subject)
+    await clickButtonByText(view, oidcCredentialDictionary.en.create)
+    await waitForText(view, oidcCredentialDictionary.en.created)
+    await waitForText(view, subject)
   } finally {
     view.close()
   }

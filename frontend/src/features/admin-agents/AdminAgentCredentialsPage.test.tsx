@@ -6,6 +6,7 @@ import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
+import { oidcCredentialDictionary } from './oidcCredential.i18n'
 import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 
 const originalFetch = globalThis.fetch
@@ -204,4 +205,66 @@ it('creates a key client from a JWKS URL', async () => {
     token_endpoint_auth_method: 'private_key_jwt',
     jwks_uri: 'https://agent.example/jwks.json',
   })
+})
+
+const oidc = oidcCredentialDictionary.en
+const oidcBundle: WorkloadTrustBundle = {
+  ...spiffeBundle,
+  id: 'tb-1',
+  name: 'Kubernetes',
+  profile: 'oidc',
+  trust_domain: 'k8s-prod',
+  issuer: 'https://k8s.example',
+}
+
+//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-108: 有効な oidc の ワークロード ID 連携先へ、鍵を持たない federated_jwt のクライアント、束縛、主体のパターンの関連付けを順に作り、失敗した段階だけを再試行する。spiffe の連携先は選択肢に出さない。
+it('creates an OIDC workload identity credential and retries only the failed stage', async () => {
+  const requests = spiffeFetch([{ ...spiffeBundle, id: 'spiffe' }, oidcBundle], 1)
+  const { container } = await renderWithRouter(
+    <AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />,
+  )
+  fireEvent.click(screen.getByLabelText(oidc.kindLabel))
+  expect(container.querySelector('#agent-public-key')).toBeNull()
+  await waitFor(() =>
+    expect(container.textContent).toContain(
+      oidc.providerIssuer.replace('{issuer}', 'https://k8s.example'),
+    ),
+  )
+  expect(container.textContent).not.toContain('SPIRE')
+  const subject = () => container.querySelector('#agent-oidc-subject') as HTMLElement
+  fireEvent.change(subject(), { target: { value: 'system:serviceaccount:prod:*' } })
+  fireEvent.click(screen.getByRole('button', { name: oidc.create }))
+  await waitFor(() => expect(container.textContent).toContain('Conflict'))
+  expect(container.textContent).toContain(oidc.stageClient.replace('{clientId}', 'spiffe-client'))
+  fireEvent.change(subject(), { target: { value: 'system:serviceaccount:prod:doc-agent' } })
+  fireEvent.click(screen.getByRole('button', { name: oidc.create }))
+  await waitFor(() => expect(container.textContent).toContain(oidc.created))
+
+  const posts = (suffix: string) =>
+    requests.filter((request) => request.method === 'POST' && request.url.endsWith(suffix))
+  expect(posts('/clients')).toHaveLength(1)
+  const client = posts('/clients')[0]!.body!
+  expect(client.token_endpoint_auth_method).toBe('federated_jwt')
+  expect('jwks' in client || 'jwks_uri' in client).toBe(false)
+  expect(posts('/agents/a1/credentials')).toHaveLength(1)
+  expect(posts('/trust-bundles/tb-1/bindings').map((request) => request.body)).toEqual([
+    { subject_pattern: 'system:serviceaccount:prod:*', agent_id: 'a1' },
+    { subject_pattern: 'system:serviceaccount:prod:doc-agent', agent_id: 'a1' },
+  ])
+})
+
+//spec:covers REQ-IDMANAGEMENT-104: 有効な oidc の ワークロード ID 連携先がなければ、登録へ案内し、作成させない。
+it('asks to register an OIDC workload identity provider when none is enabled', async () => {
+  const requests = spiffeFetch([spiffeBundle, { ...oidcBundle, status: 'disabled' }])
+  const { container } = await renderWithRouter(
+    <AdminAgentCredentialsPage agent={agent} csrfToken="csrf" />,
+  )
+  fireEvent.click(screen.getByLabelText(oidc.kindLabel))
+  await waitFor(() => expect(container.textContent).toContain(oidc.providersUnregistered))
+  expect(screen.getByRole('link', { name: oidc.registerProvider })).toHaveAttribute(
+    'href',
+    expect.stringContaining('/admin/workload-identity/new'),
+  )
+  expect(screen.getByRole('button', { name: oidc.create })).toBeDisabled()
+  expect(requests.some((request) => request.method === 'POST')).toBe(false)
 })
