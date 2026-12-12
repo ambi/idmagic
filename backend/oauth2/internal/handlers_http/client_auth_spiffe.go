@@ -47,7 +47,7 @@ func (d Deps) authenticateSpiffeClient(c *echo.Context) (authedClient, error) {
 	}
 	now := time.Now().UTC()
 	result, err := d.WorkloadVerifier.VerifyClientAssertion(
-		ctx, tenantID, clientID, assertion, support.RequestIssuer(c, d.Issuer), now,
+		ctx, tenantID, workloaddomain.WorkloadTrustBundleProfileSPIFFE, clientID, assertion, support.RequestIssuer(c, d.Issuer), now,
 	)
 	if err != nil {
 		return authedClient{}, invalidClientError()
@@ -67,7 +67,8 @@ func (d Deps) authenticateSpiffeClient(c *echo.Context) (authedClient, error) {
 	}
 	d.emit(&workloaddomain.WorkloadClientAuthenticated{
 		At: now, TenantID: tenantID, TrustBundleID: result.TrustBundleID, BindingID: result.BindingID,
-		AgentID: result.AgentID, ClientID: clientID, SpiffeID: result.SpiffeID,
+		AgentID: result.AgentID, ClientID: clientID,
+		AuthMethod: string(oauthdomain.AuthMethodSpiffeJwt), Subject: result.Subject,
 	})
 	return authedClient{ID: clientID}, nil
 }
@@ -79,7 +80,7 @@ func (d Deps) recordSpiffeJTI(c *echo.Context, result *workloaddomain.WorkloadCl
 	if d.ClientAssertionReplayStore == nil {
 		return false, invalidClientError()
 	}
-	digest := sha256.Sum256([]byte(support.RequestTenantID(c) + "\x00" + result.SpiffeID + "\x00" + result.JTI))
+	digest := sha256.Sum256([]byte(support.RequestTenantID(c) + "\x00" + result.Subject + "\x00" + result.JTI))
 	window := max(int(result.ExpiresAt.Add(spiffeReplayClockSkew).Sub(now).Seconds()), 1)
 	return d.ClientAssertionReplayStore.RecordIfNew(c.Request().Context(), "spiffe_jwt:"+hex.EncodeToString(digest[:]), window, now)
 }

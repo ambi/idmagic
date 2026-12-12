@@ -38,16 +38,18 @@ import { parsePublicKey } from './publicKey'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
 import { agentResourcesDictionary } from './agentResources.i18n'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
-import { prepareSpiffeCredential, type SpiffeProgress } from './spiffeCredential'
-import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import {
-  SpiffeCredentialFields,
-  useSpiffeCredentialForm,
-  useSpiffeTrustBundles,
-} from './SpiffeCredentialFields'
+  prepareWorkloadCredential,
+  useWorkloadTrustBundles,
+  type WorkloadProgress,
+} from './workloadCredential'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
+import { SpiffeCredentialFields, useSpiffeCredentialForm } from './SpiffeCredentialFields'
+import { OidcCredentialFields, useOidcCredentialForm } from './OidcCredentialFields'
+import { oidcCredentialDictionary } from './oidcCredential.i18n'
 
 // X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
-type CredentialKind = 'key' | 'spiffe'
+type CredentialKind = 'key' | 'spiffe' | 'oidc'
 
 // CIBA の承認の依頼に要るスコープ。
 const APPROVAL_SCOPES = ['openid', 'profile']
@@ -68,6 +70,7 @@ export function AdminAgentCredentialsPage({
   const resources = useDictionary(agentResourcesDictionary)
   const createFlow = useDictionary(agentCreateFlowDictionary)
   const sf = useDictionary(spiffeCredentialDictionary)
+  const oc = useDictionary(oidcCredentialDictionary)
   const [method, setMethod] = useState<'create' | 'existing'>('create')
   const [credentialKind, setCredentialKind] = useState<CredentialKind>('key')
   const [createdClient, setCreatedClient] = useState<{ id: string; bound: boolean } | null>(null)
@@ -77,11 +80,22 @@ export function AdminAgentCredentialsPage({
   const [jwksURI, setJwksURI] = useState('')
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [spiffeID, setSpiffeID] = useState('')
-  const [spiffeProgress, setSpiffeProgress] = useState<SpiffeProgress>({})
+  const [workloadProgress, setWorkloadProgress] = useState<WorkloadProgress>({})
   // 関連付けの節は自分で読み込むので、SPIFFE ID の資格情報を作った後に作り直して読み直させる。
   const [bindingsVersion, setBindingsVersion] = useState(0)
-  const trustBundles = useSpiffeTrustBundles(credentialKind === 'spiffe')
+  const trustBundles = useWorkloadTrustBundles('spiffe', credentialKind === 'spiffe')
   const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
+  const [oidcBundleID, setOidcBundleID] = useState('')
+  const [oidcSubject, setOidcSubject] = useState('')
+  const oidcBundles = useWorkloadTrustBundles('oidc', credentialKind === 'oidc')
+  const oidcForm = useOidcCredentialForm(
+    { trustBundleID: oidcBundleID, subject: oidcSubject },
+    oidcBundles,
+  )
+  // workloadForm は鍵を持たずワークロードで認証する手段の入力であり、鍵の手段では undefined である。
+  const workloadForm =
+    credentialKind === 'spiffe' ? spiffeForm : credentialKind === 'oidc' ? oidcForm : undefined
+  const wd = credentialKind === 'oidc' ? oc : sf
   const useJwksURI = credentialKind === 'key' && keySource === 'jwks_uri'
   const [selectedScopes, setSelectedScopes] = useState<string[]>([
     ...new Set(
@@ -150,12 +164,11 @@ export function AdminAgentCredentialsPage({
   const jwksForm = useFormValidation(jwksCredentialSchema, { jwksURI })
   const scopeForm = useFormValidation(scopeSchema, { otherScopes })
   // kindReady は選んだ手段の入力が揃ったかである。
-  const kindReady =
-    credentialKind === 'spiffe'
-      ? spiffeForm.input !== undefined
-      : useJwksURI
-        ? jwksForm.data !== undefined
-        : keyForm.data !== undefined
+  const kindReady = workloadForm
+    ? workloadForm.input !== undefined
+    : useJwksURI
+      ? jwksForm.data !== undefined
+      : keyForm.data !== undefined
   const requestedScopes = [
     ...new Set([
       ...(allowApproval ? APPROVAL_SCOPES : []),
@@ -168,24 +181,25 @@ export function AdminAgentCredentialsPage({
     event.preventDefault()
     if (!scopeForm.data || !kindReady) {
       scopeForm.revealAll()
-      if (credentialKind === 'spiffe') spiffeForm.form.revealAll()
+      if (workloadForm) workloadForm.form.revealAll()
       else if (useJwksURI) jwksForm.revealAll()
       else keyForm.revealAll()
       return
     }
     if (busy || killed) return
-    if (credentialKind === 'spiffe') {
-      const input = spiffeForm.input!
+    if (workloadForm) {
+      const input = workloadForm.input!
+      const created = wd.created
       void run(async () => {
         // 段階が終わるたびに進捗を残し、再試行は失敗した段階から続ける (REQ-IDMANAGEMENT-104)。
-        await prepareSpiffeCredential(
+        await prepareWorkloadCredential(
           csrfToken,
           agent,
           requestedScopes.join(' '),
           input,
-          spiffeProgress,
+          workloadProgress,
           (next) => {
-            setSpiffeProgress(next)
+            setWorkloadProgress(next)
             if (next.clientID) setCreatedClient({ id: next.clientID, bound: Boolean(next.bound) })
             if (next.clientID && next.bound) {
               setClientIDs((current) => [...new Set([...current, next.clientID!])])
@@ -193,9 +207,10 @@ export function AdminAgentCredentialsPage({
           },
         )
         setBindingsVersion((current) => current + 1)
-        setSpiffeProgress({})
+        setWorkloadProgress({})
         setSpiffeID('')
-      }, sf.created)
+        setOidcSubject('')
+      }, created)
       return
     }
     void run(async () => {
@@ -338,6 +353,7 @@ export function AdminAgentCredentialsPage({
                 [
                   ['key', createFlow.authKey],
                   ['spiffe', sf.kindLabel],
+                  ['oidc', oc.kindLabel],
                 ] as const
               ).map(([value, label]) => (
                 <label key={value} className="flex items-center gap-2 text-sm">
@@ -346,8 +362,8 @@ export function AdminAgentCredentialsPage({
                     name="credential-kind"
                     value={value}
                     checked={credentialKind === value}
-                    // SPIFFE ID の途中の段階を保っている間は、ほかの手段へ移らない。
-                    disabled={busy || spiffeProgress.clientID !== undefined}
+                    // ワークロードの手段の途中の段階を保っている間は、ほかの手段へ移らない。
+                    disabled={busy || workloadProgress.clientID !== undefined}
                     onChange={() => setCredentialKind(value)}
                   />
                   {label}
@@ -377,20 +393,31 @@ export function AdminAgentCredentialsPage({
               />
             ) : (
               <>
-                {spiffeProgress.clientID ? (
+                {workloadProgress.clientID ? (
                   <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="status">
-                    {sf.stageClient.replace('{clientId}', spiffeProgress.clientID)}{' '}
-                    {spiffeProgress.bound ? `${sf.stageBound} ` : ''}
-                    {sf.stageRetry}
+                    {wd.stageClient.replace('{clientId}', workloadProgress.clientID)}{' '}
+                    {workloadProgress.bound ? `${wd.stageBound} ` : ''}
+                    {wd.stageRetry}
                   </p>
                 ) : null}
-                <SpiffeCredentialFields
-                  spiffeID={spiffeID}
-                  onChange={setSpiffeID}
-                  validation={spiffeForm}
-                  trustBundles={trustBundles}
-                  disabled={busy || killed}
-                />
+                {credentialKind === 'spiffe' ? (
+                  <SpiffeCredentialFields
+                    spiffeID={spiffeID}
+                    onChange={setSpiffeID}
+                    validation={spiffeForm}
+                    trustBundles={trustBundles}
+                    disabled={busy || killed}
+                  />
+                ) : (
+                  <OidcCredentialFields
+                    subject={oidcSubject}
+                    onSubjectChange={setOidcSubject}
+                    onTrustBundleChange={setOidcBundleID}
+                    validation={oidcForm}
+                    trustBundles={oidcBundles}
+                    disabled={busy || killed}
+                  />
+                )}
               </>
             )}
             <p className="text-sm text-slate-600">{resources.ceiling}</p>
@@ -459,7 +486,7 @@ export function AdminAgentCredentialsPage({
                   busy || killed || !scopeForm.data || !kindReady || requestedScopes.length === 0
                 }
               >
-                {credentialKind === 'spiffe' ? sf.create : t.createKeyCredential}
+                {workloadForm ? wd.create : t.createKeyCredential}
               </Button>
             </div>
           </form>

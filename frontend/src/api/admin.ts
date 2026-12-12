@@ -1902,14 +1902,14 @@ export async function createAdminAgentKeyClient(
   })
 }
 
-// SPIFFE の JWT-SVID で認証するクライアントは鍵を持たない。ワークロードとの対応付けは
-// Workload Identity の関連付けで登録する (REQ-OAUTH2-089)。
-export async function createAdminAgentSpiffeClient(
+// ワークロードのトークンで認証するクライアント（SPIFFE の JWT-SVID は spiffe_jwt）は鍵を
+// 持たない。ワークロードとの対応付けは Workload Identity の関連付けで登録する (REQ-OAUTH2-089)。
+export async function createAdminAgentWorkloadClient(
   csrfToken: string,
-  input: { name: string; scope: string },
+  input: { name: string; scope: string; method: 'spiffe_jwt' | 'federated_jwt' },
 ): Promise<string> {
   return createAdminAgentClient(csrfToken, input.name, input.scope, {
-    token_endpoint_auth_method: 'spiffe_jwt',
+    token_endpoint_auth_method: input.method,
   })
 }
 

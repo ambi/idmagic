@@ -417,12 +417,12 @@ model WorkloadAttestationRejected {
   reason: string;
   @doc("発行者が登録済みだったときだけ設定する。")
   trustBundleId?: string;
-  @doc("token_exchange（Token Exchange の `subject_token`）か client_authentication（`spiffe_jwt` のクライアントアサーション）。")
+  @doc("token_exchange（Token Exchange の `subject_token`）か client_authentication（`spiffe_jwt` と `federated_jwt` のクライアントアサーション）。")
   usage: string;
 }
 
 
-@doc("`spiffe_jwt` のクライアントが JWT-SVID で認証した。OAuth2 が、WorkloadIdentity の検証と `jti` の再生の確認の後に発行する。")
+@doc("`spiffe_jwt` または `federated_jwt` のクライアントが、ワークロードのトークンで認証した。OAuth2 が、WorkloadIdentity の検証の後に発行する。`spiffe_jwt` では `jti` の再生の確認の後に発行する。")
 model WorkloadClientAuthenticated {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -430,7 +430,10 @@ model WorkloadClientAuthenticated {
   bindingId: string;
   agentId: string;
   clientId: string;
-  spiffeId: string;
+  @doc("`spiffe_jwt` か `federated_jwt`。")
+  authMethod: string;
+  @doc("検証したトークンの `sub`。`spiffe_jwt` では SPIFFE ID である。")
+  subject: string;
 }
 
 }

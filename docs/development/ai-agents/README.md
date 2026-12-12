@@ -75,7 +75,7 @@ flowchart LR
 | 分野 | 利用できる機能 | 手順 |
 | --- | --- | --- |
 | ID 管理 | 所有者、種別、複数の認証用クライアントの紐付け、所有者の変更、無効化、有効化、緊急停止、削除 | [ID と認証](identity.md)、[運用](operations.md) |
-| 認証 | `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、外部ワークロード証明の Token Exchange | [ID と認証](identity.md) |
+| 認証 | `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、外部ワークロード証明の Token Exchange | [ID と認証](identity.md) |
 | トークンの保護 | リソース指定、スコープと RAR の上限、DPoP または mTLS による送信者の束縛、refresh token のローテーション | [委任とトークン](delegation.md) |
 | 委任 | 本人が許可する Agent、スコープ、有効期限、取消、複数 Agent の `act`、ID-JAG | [委任とトークン](delegation.md) |
 | 発行の制限 | テナントのデフォルトと Agent 個別のガードレール、発行頻度、期限、リソース、明細の種類、委任の深さ、トークン有効期間、承認 | [認可と人の承認](authorization.md) |

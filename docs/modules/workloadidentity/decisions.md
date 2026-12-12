@@ -13,7 +13,7 @@ Agent の実行環境は、Kubernetes、クラウドのインスタンス、SPIF
 ### 決定
 
 IdMagic は SPIRE のサーバーやエージェントを同梱、運用せず、外部のアテステーションを検証する RP として動作する。
-検証したアテステーションは Token Exchange の subject として扱い、長期のシークレットを配布する専用の資格情報の経路は設けない。
+検証したアテステーションは、Token Exchange の subject と、Agent に束縛したクライアントのアサーション（`spiffe_jwt`、`federated_jwt`）として扱い、長期のシークレットを配布する専用の資格情報の経路は設けない。
 信頼するのは事前に登録した発行者だけであり、Trust On First Use は許可しない。
 
 ### 検討した代替案
@@ -35,6 +35,7 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 | --- | --- |
 | REQ-WORKLOADIDENTITY-001 | [アテステーションの交換](features/attestation-exchange.md) |
 | REQ-WORKLOADIDENTITY-002 | [アテステーションの交換](features/attestation-exchange.md) |
+| REQ-WORKLOADIDENTITY-019 | [アテステーションの交換](features/attestation-exchange.md) |
 
 ## 複数の関連付けに一致した主体は優先順位で選ばず拒否する
 

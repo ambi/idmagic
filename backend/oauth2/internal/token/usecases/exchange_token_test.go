@@ -379,7 +379,7 @@ func (f fakeWorkloadVerifier) VerifyWorkloadToken(context.Context, string, strin
 	return f.grant, f.err
 }
 
-func (f fakeWorkloadVerifier) VerifyClientAssertion(context.Context, string, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {
+func (f fakeWorkloadVerifier) VerifyClientAssertion(context.Context, string, workloaddomain.WorkloadTrustBundleProfile, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {
 	return nil, errors.New("the token exchange does not authenticate clients with JWT-SVIDs")
 }
 

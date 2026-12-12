@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
-import { listWorkloadTrustBundles, tenantURL } from '../../api'
+import { tenantURL } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -8,8 +7,7 @@ import { Label } from '../../components/ui/label'
 import { formSchema, requiredText, rule, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { WorkloadTrustBundle } from '../../types'
-import type { SpiffeCredentialInput } from './spiffeCredential'
+import type { WorkloadCredentialInput, WorkloadTrustBundles } from './workloadCredential'
 import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 
 // spiffeTrustDomain は SPIFFE ID（またはそのパターン）のトラストドメインを返す。読めなければ undefined。
@@ -20,32 +18,9 @@ export function spiffeTrustDomain(value: string): string | undefined {
   return match[1]!.toLowerCase()
 }
 
-// useSpiffeTrustBundles は有効な spiffe の信頼設定を読む。無効な信頼設定は JWT-SVID を
-// 検証しないので、対応先に使わない。
-export function useSpiffeTrustBundles(enabled: boolean) {
-  const [bundles, setBundles] = useState<WorkloadTrustBundle[]>()
-  const [failed, setFailed] = useState(false)
-  const reload = useCallback(async () => {
-    setFailed(false)
-    try {
-      const all = await listWorkloadTrustBundles()
-      setBundles(all.filter((bundle) => bundle.profile === 'spiffe' && bundle.status === 'enabled'))
-    } catch {
-      setFailed(true)
-    }
-  }, [])
-  useEffect(() => {
-    if (enabled && bundles === undefined) void reload()
-  }, [enabled, bundles, reload])
-  return { bundles, failed, reload }
-}
-
 // useSpiffeCredentialForm は SPIFFE ID を検査し、トラストドメインの ワークロード ID 連携先が見つかれば
 // 送信に使う値を返す。
-export function useSpiffeCredentialForm(
-  spiffeID: string,
-  trustBundles: ReturnType<typeof useSpiffeTrustBundles>,
-) {
+export function useSpiffeCredentialForm(spiffeID: string, trustBundles: WorkloadTrustBundles) {
   const t = useDictionary(spiffeCredentialDictionary)
   const form = useFormValidation(
     formSchema({
@@ -59,9 +34,9 @@ export function useSpiffeCredentialForm(
   const bundle = trustDomain
     ? trustBundles.bundles?.find((item) => item.trust_domain.toLowerCase() === trustDomain)
     : undefined
-  const input: SpiffeCredentialInput | undefined =
+  const input: WorkloadCredentialInput | undefined =
     form.data && bundle
-      ? { trustBundleID: bundle.id, subjectPattern: form.data.spiffeID }
+      ? { method: 'spiffe_jwt', trustBundleID: bundle.id, subjectPattern: form.data.spiffeID }
       : undefined
   return { form, input, trustDomain, bundle }
 }
@@ -78,7 +53,7 @@ export function SpiffeCredentialFields({
   spiffeID: string
   onChange: (spiffeID: string) => void
   validation: ReturnType<typeof useSpiffeCredentialForm>
-  trustBundles: ReturnType<typeof useSpiffeTrustBundles>
+  trustBundles: WorkloadTrustBundles
   disabled: boolean
 }) {
   const t = useDictionary(spiffeCredentialDictionary)

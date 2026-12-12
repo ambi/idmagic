@@ -83,7 +83,8 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     issuerHttpsError: '発行者は https:// で始まる URL で入力してください。',
     acceptedAudiencesLabel: '受理する Audience',
     acceptedAudiencesPlaceholder: 'idmagic, https://idmagic.example',
-    acceptedAudiencesHelp: '空白またはカンマで区切って入力します。1 つ以上必要です。',
+    acceptedAudiencesHelp:
+      'Token Exchange でトークンを提示するときに受け付ける aud です。OIDC のワークロード ID によるクライアント認証では使いません（aud はテナントの発行者識別子だけを受け付けます）。空白またはカンマで区切って入力します。1 つ以上必要です。',
     maxTtlLabel: 'アテステーションの最大有効期間（秒）',
     maxTtlHelp: 'トークン自身の exp - iat がこの値を超えると拒否します。',
 
@@ -104,7 +105,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     bindingsTitle: '関連付け',
     agentBindingsTitle: 'ワークロード ID 連携先との関連付け',
     agentBindingsHelp:
-      'Kubernetes や OIDC の発行者への関連付けは、鍵で認証するクライアントに加える条件です。配置先は鍵でクライアント認証したうえで、ワークロードのトークンを Token Exchange で提示します。SPIFFE で認証させるときは、上の「SPIFFE ID を使う」から作成します。',
+      'Kubernetes や OIDC の発行者への関連付けは、二つの使い方で働きます。「OIDC のワークロード ID を使う」で作ったクライアントは、ワークロードのトークンだけで認証します。鍵で認証するクライアントは、ワークロードのトークンを Token Exchange で提示するときの条件になります。鍵なしで認証させるときは、上の「OIDC のワークロード ID を使う」か「SPIFFE ID を使う」から作成します。',
     manageTrustBundles: 'ワークロード ID 連携を管理',
     bindingBundleLabel: '関連付けに使うワークロード ID 連携先',
     selectBindingBundle: 'ワークロード ID 連携先を選ぶ',
@@ -284,7 +285,8 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     issuerHttpsError: 'Enter an issuer URL that starts with https://.',
     acceptedAudiencesLabel: 'Accepted audiences',
     acceptedAudiencesPlaceholder: 'idmagic, https://idmagic.example',
-    acceptedAudiencesHelp: 'Separate values with spaces or commas. At least one is required.',
+    acceptedAudiencesHelp:
+      'The aud accepted when a token is presented through Token Exchange. Client authentication with an OIDC workload identity does not use it (only the tenant issuer identifier is accepted as aud). Separate values with spaces or commas. At least one is required.',
     maxTtlLabel: 'Maximum attestation lifetime (seconds)',
     maxTtlHelp: 'Tokens whose own exp - iat exceeds this value are rejected.',
 
@@ -305,7 +307,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     bindingsTitle: 'Bindings',
     agentBindingsTitle: 'Workload identity provider bindings',
     agentBindingsHelp:
-      'A binding to a Kubernetes or OIDC issuer is a condition added to a client that authenticates with a key. The deployment authenticates the client with its key and presents the workload token through Token Exchange. To authenticate with SPIFFE, create one with Use a SPIFFE ID above.',
+      'A binding to a Kubernetes or OIDC issuer works in two ways. A client created with Use an OIDC workload identity authenticates with the workload token alone. For a client that authenticates with a key, it is the condition for presenting the workload token through Token Exchange. To authenticate without a key, create one with Use an OIDC workload identity or Use a SPIFFE ID above.',
     manageTrustBundles: 'Manage workload identity federation',
     bindingBundleLabel: 'Workload identity provider for the binding',
     selectBindingBundle: 'Choose a workload identity provider',

@@ -173,12 +173,13 @@ func TestIDTokenSigningAlgorithmFollowsTheRegistrationAndTheFapiProfile(t *testi
 // Agent の束縛は LookupBindableClient を通してこの判定を読む。束縛の拒否の HTTP の観測は
 // 共有シークレットの方式だけなので、`none` を含む全方式の境界をここで固定する。
 //
-//spec:covers AIMS00-AGENT-CLIENT-BINDING: 鍵の所有を示す 3 方式だけを Agent に束縛でき、共有シークレットの 2 方式と none は束縛できない。
+//spec:covers AIMS00-AGENT-CLIENT-BINDING: 鍵の所有かワークロードの証明を示す 4 方式だけを Agent に束縛でき、共有シークレットの 2 方式と none は束縛できない。
 func TestAgentClientAuthMethodAllowedExcludesSharedSecretsAndNone(t *testing.T) {
 	for method, want := range map[TokenEndpointAuthMethod]bool{
 		AuthMethodPrivateKeyJwt:     true,
 		AuthMethodTlsClientAuth:     true,
 		AuthMethodSpiffeJwt:         true,
+		AuthMethodFederatedJwt:      true,
 		AuthMethodClientSecretBasic: false,
 		AuthMethodClientSecretPost:  false,
 		AuthMethodNone:              false,

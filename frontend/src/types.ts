@@ -263,6 +263,7 @@ export type AdminOAuth2Client = {
     | 'private_key_jwt'
     | 'tls_client_auth'
     | 'spiffe_jwt'
+    | 'federated_jwt'
     | 'none'
   scope: string
   jwks_uri?: string

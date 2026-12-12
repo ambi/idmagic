@@ -45,7 +45,7 @@
 | 無効の Application | 適用が有効の状態でだけ作るため |
 | Microsoft 365 の Application | 連携先が通常の RP として保存されず、専用の作成経路を持つため |
 | デフォルト以外の IdP プロファイルを使う SAML SP の Application | IdP プロファイルを書き出さないため |
-| `spiffe_jwt` で認証するクライアントの Application | WorkloadIdentity の信頼設定と関連付けを書き出さないため |
+| `spiffe_jwt` または `federated_jwt` で認証するクライアントの Application | WorkloadIdentity の信頼設定と関連付けを書き出さないため |
 | 連携先が見つからない Application | 連携先の構成を表せないため |
 | ファーストパーティーのクライアントの Application | `bootstrap` のプロファイルが作るため |
 | Application のアイコンとカテゴリー | アイコンとカテゴリーを書き出さないため。Application の残りの構成は書き出す |

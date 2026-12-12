@@ -130,7 +130,7 @@ type AttestationUsage string
 const (
 	// AttestationUsageTokenExchange は Token Exchange の subject_token の検証である。
 	AttestationUsageTokenExchange AttestationUsage = "token_exchange"
-	// AttestationUsageClientAuthentication は spiffe_jwt のクライアントアサーションの検証である。
+	// AttestationUsageClientAuthentication は spiffe_jwt と federated_jwt のクライアントアサーションの検証である。
 	AttestationUsageClientAuthentication AttestationUsage = "client_authentication"
 )
 
@@ -147,9 +147,9 @@ type WorkloadAttestationRejected struct {
 func (e *WorkloadAttestationRejected) EventType() string     { return "WorkloadAttestationRejected" }
 func (e *WorkloadAttestationRejected) OccurredAt() time.Time { return e.At }
 
-// WorkloadClientAuthenticated は spiffe_jwt のクライアントが JWT-SVID で認証したことを表す。
-// OAuth2 が WorkloadIdentity の検証と jti の再生の確認の後に emit する
-// (WorkloadTokenExchanged と同じく、検証の成功だけでは emit しない)。
+// WorkloadClientAuthenticated は spiffe_jwt または federated_jwt のクライアントがワークロードの
+// トークンで認証したことを表す。OAuth2 が WorkloadIdentity の検証の後 (spiffe_jwt では jti の
+// 再生の確認の後) に emit する (WorkloadTokenExchanged と同じく、検証の成功だけでは emit しない)。
 type WorkloadClientAuthenticated struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -157,7 +157,10 @@ type WorkloadClientAuthenticated struct {
 	BindingID     string    `json:"bindingId"`
 	AgentID       string    `json:"agentId"`
 	ClientID      string    `json:"clientId"`
-	SpiffeID      string    `json:"spiffeId"`
+	// AuthMethod は spiffe_jwt か federated_jwt である。
+	AuthMethod string `json:"authMethod"`
+	// Subject は検証したトークンの sub である。spiffe_jwt では SPIFFE ID である。
+	Subject string `json:"subject"`
 }
 
 func (e *WorkloadClientAuthenticated) EventType() string     { return "WorkloadClientAuthenticated" }

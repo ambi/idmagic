@@ -470,7 +470,7 @@ draft-ietf-wimse-aims-00 — https://www.ietf.org/archive/id/draft-ietf-wimse-ai
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| AIMS00-AGENT-CLIENT-AUTH | required | MUST | Agent に束縛したクライアントのトークン要求は、`private_key_jwt`、`tls_client_auth`、`spiffe_jwt` のいずれかで認証したときだけ受け付け、共有シークレットの方式と `none` のクライアントはグラントの種類によらず拒否する。 |
+| AIMS00-AGENT-CLIENT-AUTH | required | MUST | Agent に束縛したクライアントのトークン要求は、`private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のいずれかで認証したときだけ受け付け、共有シークレットの方式と `none` のクライアントはグラントの種類によらず拒否する。 |
 | AIMS00-AGENT-CLIENT-BINDING | required | MUST | 共有シークレットの方式か `none` で認証するクライアントを Agent に束縛する操作を拒否する。 |
 
 ## OAuth SPIFFE Client Authentication

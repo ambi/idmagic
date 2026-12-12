@@ -36,23 +36,33 @@ import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
 import { isTargetScoped } from '../../lib/mcpTargetRange'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
-import { prepareSpiffeCredential, type SpiffeProgress } from './spiffeCredential'
-import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import {
-  SpiffeCredentialFields,
-  useSpiffeCredentialForm,
-  useSpiffeTrustBundles,
-} from './SpiffeCredentialFields'
+  prepareWorkloadCredential,
+  useWorkloadTrustBundles,
+  type WorkloadProgress,
+} from './workloadCredential'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
+import { SpiffeCredentialFields, useSpiffeCredentialForm } from './SpiffeCredentialFields'
+import { OidcCredentialFields, useOidcCredentialForm } from './OidcCredentialFields'
+import { oidcCredentialDictionary } from './oidcCredential.i18n'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
 // X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
-type AuthMethod = 'key' | 'spiffe' | 'later'
+type AuthMethod = 'key' | 'spiffe' | 'oidc' | 'later'
+
+// 配置先へ渡す token_endpoint_auth_method の値。「後で設定する」ではクライアントを作らないので示さない。
+const AUTH_METHOD_VALUES: Record<AuthMethod, string> = {
+  key: 'private_key_jwt',
+  spiffe: 'spiffe_jwt',
+  oidc: 'federated_jwt',
+  later: '',
+}
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
-// SPIFFE ID では、関連付けの段階が加わる。
-type Progress = SpiffeProgress & { agentID?: string; assigned?: boolean }
+// SPIFFE ID と OIDC のワークロード ID では、関連付けの段階が加わる。
+type Progress = WorkloadProgress & { agentID?: string; assigned?: boolean }
 
 type Operation = {
   server: McpResourceServer
@@ -97,6 +107,7 @@ export function AdminAgentCreatePage({
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
   const sf = useDictionary(spiffeCredentialDictionary)
+  const oc = useDictionary(oidcCredentialDictionary)
   const operations = publishedOperations(resourceServers)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -107,8 +118,17 @@ export function AdminAgentCreatePage({
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
   const [spiffeID, setSpiffeID] = useState('')
-  const trustBundles = useSpiffeTrustBundles(method === 'spiffe')
+  const trustBundles = useWorkloadTrustBundles('spiffe', method === 'spiffe')
   const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
+  const [oidcBundleID, setOidcBundleID] = useState('')
+  const [oidcSubject, setOidcSubject] = useState('')
+  const oidcBundles = useWorkloadTrustBundles('oidc', method === 'oidc')
+  const oidcForm = useOidcCredentialForm(
+    { trustBundleID: oidcBundleID, subject: oidcSubject },
+    oidcBundles,
+  )
+  // workloadForm は鍵を持たずワークロードで認証する手段の入力であり、ほかの手段では undefined である。
+  const workloadForm = method === 'spiffe' ? spiffeForm : method === 'oidc' ? oidcForm : undefined
   const useJwksURI = method === 'key' && keySource === 'jwks_uri'
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
@@ -141,7 +161,9 @@ export function AdminAgentCreatePage({
           : flow.summaryAuthKey
         : method === 'spiffe'
           ? sf.summaryAuth
-          : flow.summaryAuthLater,
+          : method === 'oidc'
+            ? oc.summaryAuth
+            : flow.summaryAuthLater,
     )
     .replace(
       '{operations}',
@@ -169,10 +191,10 @@ export function AdminAgentCreatePage({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = form.data
-    const spiffeInput = method === 'spiffe' ? spiffeForm.input : undefined
-    if (!data || (method === 'spiffe' && !spiffeInput)) {
+    const workloadInput = workloadForm?.input
+    if (!data || (workloadForm && !workloadInput)) {
       form.revealAll()
-      if (method === 'spiffe') spiffeForm.form.revealAll()
+      workloadForm?.form.revealAll()
       return
     }
     if (running.current) return
@@ -180,7 +202,7 @@ export function AdminAgentCreatePage({
     setBusy(true)
     setError('')
     let next: Progress = { ...progress }
-    const record = (patch: SpiffeProgress) => {
+    const record = (patch: WorkloadProgress) => {
       next = { ...next, ...patch }
       setProgress(next)
     }
@@ -208,12 +230,12 @@ export function AdminAgentCreatePage({
             .flatMap((server) => server.scopes),
         ]),
       ].join(' ')
-      if (spiffeInput) {
-        await prepareSpiffeCredential(
+      if (workloadInput) {
+        await prepareWorkloadCredential(
           csrfToken,
           { id: next.agentID, name: data.name },
           scope,
-          spiffeInput,
+          workloadInput,
           next,
           record,
         )
@@ -267,7 +289,7 @@ export function AdminAgentCreatePage({
     ? [
         `token_endpoint: ${tokenEndpoint}`,
         `client_id: ${JSON.stringify(progress.clientID)}`,
-        `token_endpoint_auth_method: ${method === 'spiffe' ? 'spiffe_jwt' : 'private_key_jwt'}`,
+        `token_endpoint_auth_method: ${AUTH_METHOD_VALUES[method]}`,
         ...resources.map((resource) => `resource: ${resource}`),
       ].join('\n')
     : ''
@@ -429,6 +451,7 @@ export function AdminAgentCreatePage({
                       [
                         ['key', flow.authKey],
                         ['spiffe', sf.kindLabel],
+                        ['oidc', oc.kindLabel],
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
@@ -472,6 +495,16 @@ export function AdminAgentCreatePage({
                       onChange={setSpiffeID}
                       validation={spiffeForm}
                       trustBundles={trustBundles}
+                      disabled={busy || Boolean(progress.bindingID)}
+                    />
+                  ) : null}
+                  {method === 'oidc' ? (
+                    <OidcCredentialFields
+                      subject={oidcSubject}
+                      onSubjectChange={setOidcSubject}
+                      onTrustBundleChange={setOidcBundleID}
+                      validation={oidcForm}
+                      trustBundles={oidcBundles}
                       disabled={busy || Boolean(progress.bindingID)}
                     />
                   ) : null}
@@ -537,7 +570,9 @@ export function AdminAgentCreatePage({
                 </a>
                 <Button
                   type="submit"
-                  disabled={busy || !form.data || (method === 'spiffe' && !spiffeForm.input)}
+                  disabled={
+                    busy || !form.data || (workloadForm !== undefined && !workloadForm.input)
+                  }
                 >
                   {t.register}
                 </Button>

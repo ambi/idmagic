@@ -47,7 +47,8 @@ func (f *fixture) signClientSVID(t *testing.T, mutate func(map[string]any)) stri
 func (f *fixture) authenticate(t *testing.T, clientID, assertion string) (*workloaddomain.WorkloadClientAuthentication, error) {
 	t.Helper()
 	return workloadusecases.VerifyWorkloadClientAssertion(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadClientAssertionInput{
-		ClientID: clientID, Assertion: assertion, ExpectedAudience: clientAssertionAudience,
+		Profile: workloaddomain.WorkloadTrustBundleProfileSPIFFE, ClientID: clientID, Assertion: assertion,
+		ExpectedAudience: clientAssertionAudience,
 	}, f.now)
 }
 
@@ -72,7 +73,7 @@ func TestVerifyWorkloadClientAssertion_Success(t *testing.T) {
 	}
 	want := workloaddomain.WorkloadClientAuthentication{
 		AgentID: "agent_1", ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
-		SpiffeID: testSubject, JTI: "svid-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
+		Subject: testSubject, JTI: "svid-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
 	}
 	if got.BindingID == "" || *got != want {
 		t.Fatalf("result = %+v, want %+v", *got, want)

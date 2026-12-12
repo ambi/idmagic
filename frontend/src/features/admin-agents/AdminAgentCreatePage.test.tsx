@@ -6,6 +6,7 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminAgentCreatePage } from './AdminAgentCreatePage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
+import { oidcCredentialDictionary } from './oidcCredential.i18n'
 import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import type { AdminAgent, McpResourceServer } from '../../types'
 
@@ -30,6 +31,7 @@ const agent: AdminAgent = {
 
 const flow = agentCreateFlowDictionary.en
 const spiffe = spiffeCredentialDictionary.en
+const oidc = oidcCredentialDictionary.en
 
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
@@ -353,6 +355,79 @@ describe('AdminAgentCreatePage', () => {
     })
     expect(document.querySelector('#result-agent-config')?.textContent).toContain(
       'token_endpoint_auth_method: spiffe_jwt',
+    )
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-104: OIDC のワークロード ID を使うと、選んだ oidc の ワークロード ID 連携先へ Agent、federated_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ federated_jwt を示す。
+  it('registers an agent that authenticates with an OIDC workload identity', async () => {
+    const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
+    stubGlobal(
+      'fetch',
+      mock((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        if (url.endsWith('/workload-identity/trust-bundles'))
+          return Promise.resolve(
+            response(200, {
+              trust_bundles: [
+                {
+                  id: 'tb-k8s',
+                  tenant_id: 'tenant-1',
+                  name: 'Kubernetes',
+                  profile: 'oidc',
+                  trust_domain: 'k8s-prod',
+                  issuer: 'https://k8s.example',
+                  has_inline_jwks: false,
+                  accepted_audiences: ['idmagic'],
+                  max_subject_token_ttl_seconds: 600,
+                  status: 'enabled',
+                  created_at: '',
+                },
+              ],
+            }),
+          )
+        if (url.endsWith('/bindings'))
+          return Promise.resolve(
+            response(201, { id: 'binding-1', trust_bundle_id: 'tb-k8s', agent_id: 'agent-2' }),
+          )
+        if (url.endsWith('/api/admin/v1/agents'))
+          return Promise.resolve(response(201, { ...agent, id: 'agent-2' }))
+        if (url.endsWith('/api/admin/v1/clients'))
+          return Promise.resolve(response(201, { client: { client_id: 'k8s-client' } }))
+        if (url.endsWith('/credentials')) return Promise.resolve(response(204))
+        return Promise.resolve(response(200, {}))
+      }),
+    )
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'k8s-bot' } })
+    fireEvent.click(screen.getByLabelText(oidc.kindLabel))
+    expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
+    await waitFor(() => expect(document.querySelector('#agent-oidc-subject')).not.toBeNull())
+    fireEvent.change(document.querySelector('#agent-oidc-subject')!, {
+      target: { value: 'system:serviceaccount:prod:k8s-bot' },
+    })
+    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(oidc.summaryAuth)
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
+    await waitFor(() => expect(submit.disabled).toBe(false))
+    fireEvent.click(submit)
+
+    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
+    const posts = calls.filter((call) => call.method === 'POST')
+    expect(posts.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
+      '/api/admin/v1/agents',
+      '/api/admin/v1/clients',
+      '/api/admin/v1/agents/agent-2/credentials',
+      '/api/admin/v1/workload-identity/trust-bundles/tb-k8s/bindings',
+    ])
+    expect(posts[1]?.body).toMatchObject({ token_endpoint_auth_method: 'federated_jwt' })
+    expect(posts[1]?.body).not.toHaveProperty('jwks')
+    expect(posts[3]?.body).toEqual({
+      subject_pattern: 'system:serviceaccount:prod:k8s-bot',
+      agent_id: 'agent-2',
+    })
+    expect(document.querySelector('#result-agent-config')?.textContent).toContain(
+      'token_endpoint_auth_method: federated_jwt',
     )
   })
 })

@@ -27,13 +27,17 @@ const (
 	// (draft-ietf-oauth-spiffe-client-auth-03 の 3.2 節)。資格情報はクライアントに持たず、
 	// WorkloadIdentity の信頼設定と関連付けで検証する。
 	AuthMethodSpiffeJwt TokenEndpointAuthMethod = "spiffe_jwt"
-	AuthMethodNone      TokenEndpointAuthMethod = "none"
+	// AuthMethodFederatedJwt は、外部の OIDC の発行者がワークロードに発行したトークンを
+	// jwt-bearer のクライアントアサーションとして送る IdMagic 独自の方式である (REQ-OAUTH2-108)。
+	// 資格情報はクライアントに持たず、WorkloadIdentity の oidc の信頼設定と関連付けで検証する。
+	AuthMethodFederatedJwt TokenEndpointAuthMethod = "federated_jwt"
+	AuthMethodNone         TokenEndpointAuthMethod = "none"
 )
 
 func (m TokenEndpointAuthMethod) Valid() bool {
 	switch m {
 	case AuthMethodClientSecretBasic, AuthMethodClientSecretPost,
-		AuthMethodPrivateKeyJwt, AuthMethodTlsClientAuth, AuthMethodSpiffeJwt, AuthMethodNone:
+		AuthMethodPrivateKeyJwt, AuthMethodTlsClientAuth, AuthMethodSpiffeJwt, AuthMethodFederatedJwt, AuthMethodNone:
 		return true
 	}
 	return false
@@ -133,11 +137,11 @@ var fapi2ClientAuthMethods = []TokenEndpointAuthMethod{
 
 // agentClientAuthMethods は Agent に束縛したクライアントに許す認証方式である
 // (AIMS00-AGENT-CLIENT-AUTH)。共有シークレットを使う 2 方式と `none` は入らない。
-// `spiffe_jwt` は鍵の所有を要求ごとには証明しないが、短命の JWT-SVID で認証し、長期の
-// シークレットを配らないので許す。FAPI 2.0 の許可集合 (FAPI2-CLIENT-AUTH) は `spiffe_jwt`
-// を含まないため、二つの集合は分けて持つ。
+// `spiffe_jwt` と `federated_jwt` は鍵の所有を要求ごとには証明しないが、実行環境が発行する
+// 短命のトークンで認証し、長期のシークレットを配らないので許す。FAPI 2.0 の許可集合
+// (FAPI2-CLIENT-AUTH) はこの二つを含まないため、二つの集合は分けて持つ。
 var agentClientAuthMethods = []TokenEndpointAuthMethod{
-	AuthMethodPrivateKeyJwt, AuthMethodTlsClientAuth, AuthMethodSpiffeJwt,
+	AuthMethodPrivateKeyJwt, AuthMethodTlsClientAuth, AuthMethodSpiffeJwt, AuthMethodFederatedJwt,
 }
 
 // AgentClientAuthMethodAllowed はクライアントの認証方式を Agent のクライアントに許すかを返す。
