@@ -142,7 +142,7 @@ func TestStartBackChannelLogoutIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testin
 	}
 }
 
-//spec:covers OIDC-FRONTCHANNEL-IFRAME: session_required に従って RP iframe の送信先を算出する。
+//spec:covers OIDC-FRONTCHANNEL-IFRAME, OIDC-FRONTCHANNEL-SESSION-PARAMETERS: session_required に従って RP iframe の送信先を算出する。
 func TestFrontChannelLogoutTargets_OIDC_FRONTCHANNEL_IFRAME(t *testing.T) {
 	clients := clientmemory.NewClientRepository()
 	withSession := testClient("00000000-0000-4000-8000-000000000001")

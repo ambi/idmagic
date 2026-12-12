@@ -635,7 +635,7 @@ func TestIssuedTokensCarryTheRegisteredClaimsAndAnAsymmetricSignature(t *testing
 		t.Errorf("aud=%v が空である", accessClaims["aud"])
 	}
 
-	//spec:covers RFC9068-ASYMMETRIC-SIGNATURE / RFC7518-SIGNATURE-ALGORITHMS:
+	//spec:covers RFC9068-ASYMMETRIC-SIGNATURE / RFC7518-SIGNATURE-ALGORITHMS / RFC7518-ID-TOKEN-ALGORITHMS:
 	// 署名は PS256 または ES256 であり、対称鍵ではない。
 	for name, header := range map[string]map[string]any{
 		"access_token": accessHeader,
@@ -723,7 +723,7 @@ func assertVerifiableWithPublishedKey(t *testing.T, base, token string) {
 // client_credentials の 2 経路で同じ観測を繰り返す。1 経路だけを見るテストは、
 // 別の経路で検査が抜けている実装を通してしまう。
 //
-//spec:covers RFC8707-MCP-RESOURCE-BINDING:
+//spec:covers RFC8707-MCP-RESOURCE-BINDING / RFC8707-ALL-PATHS:
 func TestAccessTokenAudienceIsBoundToTheRequestedResource(t *testing.T) {
 	fixture := newTokenIssuanceFixture(t)
 
@@ -1042,7 +1042,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 // 異なる対象のトークンを返すので、`resource` と同じ値の `audience` を併せた要求でも
 // 拒否されることを読む。
 //
-//spec:covers RFC8693-TARGET:
+//spec:covers RFC8693-TARGET / RFC8693-TARGET-REQUIRED:
 func TestTokenExchangeAcceptsOnlyResourceAsTheTarget(t *testing.T) {
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
@@ -1162,7 +1162,7 @@ func TestClientAssertionVerifiesEveryDeclaredElement(t *testing.T) {
 // 識別する。公式の MCP TypeScript SDK のように `client_id` を送らないクライアントがある。
 // 送られた `client_id` はアサーションのクライアントと同じでなければならない。
 //
-//spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional):
+//spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional), RFC7521-CLIENT-ID-MISMATCH (optional):
 //spec:covers REQ-OAUTH2-028: client_id を省いた要求はアサーションの sub の登録で検証され、異なる client_id は拒否される
 func TestClientAssertionIdentifiesTheClientWithoutClientID(t *testing.T) {
 	fixture := newTokenIssuanceFixture(t)
@@ -1214,7 +1214,7 @@ func TestClientAssertionIdentifiesTheClientWithoutClientID(t *testing.T) {
 // 拒否だけを見ると、`nbf` があれば常に拒否する実装と区別できない。未来の値は、許容する
 // 時計のずれ（60 秒）より十分に先へ置く。
 //
-//spec:covers RFC7523-OPTIONAL-CLAIMS (optional): iat を省いたアサーションと aud が配列のアサーションでトークンを発行し、過去の nbf は受け入れ、未来の nbf は拒否する。
+//spec:covers RFC7523-OPTIONAL-CLAIMS (optional), RFC7523-NBF (optional), RFC7523-AUD-ARRAY (optional): iat を省いたアサーションと aud が配列のアサーションでトークンを発行し、過去の nbf は受け入れ、未来の nbf は拒否する。
 func TestClientAssertionAcceptsOmittedOptionalClaimsAndAnAudienceArray(t *testing.T) {
 	fixture := newTokenIssuanceFixture(t)
 	post := func(t *testing.T, mutate func(map[string]any)) (int, string) {

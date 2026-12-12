@@ -401,7 +401,7 @@ func TestRegisteredWorkloadTrustControlsTokenExchange(t *testing.T) {
 // 束縛のないクライアントがそれぞれ提示する。JWT-SVID は Bearer なので、要求のクライアントを
 // 束縛と照合しなければ、手に入れた JWT-SVID でどのクライアントも Agent の資格情報を得る。
 //
-//spec:covers REQ-WORKLOADIDENTITY-001, RFC8693-SUBJECT-TOKEN: 束縛先のクライアントの交換は sub と client_id がそのクライアントのトークンを得て、束縛のないクライアントの交換は 400 と invalid_grant でトークンを得ない。
+//spec:covers REQ-WORKLOADIDENTITY-001, RFC8693-SUBJECT-TOKEN-ATTESTATION-CLIENT: 束縛先のクライアントの交換は sub と client_id がそのクライアントのトークンを得て、束縛のないクライアントの交換は 400 と invalid_grant でトークンを得ない。
 func TestWorkloadTokenExchangeRequiresTheBoundClient(t *testing.T) {
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	owner := f.user(t, "bound-workload-owner")

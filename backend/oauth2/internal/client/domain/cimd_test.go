@@ -7,6 +7,7 @@ import (
 
 var cimdTestNow = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
+//spec:covers CIMD02-URL-SHAPE, CIMD02-URL-QUERY: https とパスを持つ URL だけを受け、userinfo、fragment、パーセント復号を含む単独の . と .. の要素を拒否し、query は受理する。
 func TestIsClientIDMetadataDocumentURL(t *testing.T) {
 	for _, valid := range []string{
 		"https://app.example.com/oauth/client-metadata.json",

@@ -92,7 +92,7 @@ func assertFormPostHeaders(t *testing.T, header http.Header, redirectOrigin stri
 	}
 }
 
-//spec:covers OAUTH-FORM-POST-RESPONSE: セッションのない prompt=none の拒否を、redirect_uri を action とする自動送信のフォームの hidden の error、state、iss で返し、属性の値を escape し、no-store を付けること
+//spec:covers OAUTH-FORM-POST-RESPONSE, OAUTH-FORM-POST-ESCAPE, OAUTH-FORM-POST-NO-STORE: セッションのない prompt=none の拒否を、redirect_uri を action とする自動送信のフォームの hidden の error、state、iss で返し、属性の値を escape し、no-store を付けること
 //spec:covers REQ-OAUTH2-103: form_post の要求の redirect_uri を確定した後のエラーを 200 のフォームで返し、form-action を redirect_uri のオリジンだけに、script-src を一つのハッシュだけにすること
 //verify:operation Authorize: response_mode=form_post の拒否への 200 text/html のフォーム（action、hidden の error、state、iss、no-store、CSP）
 func TestAuthorizeFormPostReturnsTheErrorAsAnAutoSubmittingForm(t *testing.T) {
@@ -155,7 +155,7 @@ func TestAuthorizeFormPostIssuesTheCodeAsAForm(t *testing.T) {
 	}
 }
 
-//spec:covers OAUTH-MULTIPLE-RESPONSE-MODE: 省いた要求と query の要求は query で返し、未知の値、大文字と小文字だけ異なる値、重複した値を invalid_request として redirect_uri のクエリで返すこと
+//spec:covers OAUTH-MULTIPLE-RESPONSE-MODE, OAUTH-RESPONSE-MODE-DEFAULT, OAUTH-RESPONSE-MODE-INVALID: 省いた要求と query の要求は query で返し、未知の値、大文字と小文字だけ異なる値、重複した値を invalid_request として redirect_uri のクエリで返すこと
 //spec:covers OAUTH-MULTIPLE-RESPONSE-FRAGMENT: fragment の要求を応答方式として受け入れず、invalid_request を query で返すこと
 //spec:covers REQ-OAUTH2-103: query と form_post 以外の response_mode か重複した response_mode を、state と iss を含む invalid_request として query で返すこと
 func TestAuthorizeAnswersUnsupportedResponseModesInTheQuery(t *testing.T) {
@@ -194,7 +194,7 @@ func TestAuthorizeAnswersUnsupportedResponseModesInTheQuery(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-103: request object の拒否を、request object の中の response_mode を読まずに外側の response_mode で返すこと
-//spec:covers OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED: 拒否の応答方式と state を外側のパラメーターだけで決め、request object の中を読まないこと
+//spec:covers OIDC-CORE-REQUEST-OBJECT-OUTER-PARAMETERS: 拒否の応答方式と state を外側のパラメーターだけで決め、request object の中を読まないこと
 func TestAuthorizeAnswersRequestObjectRejectionsInTheOuterResponseMode(t *testing.T) {
 	// 署名のない request object。中の値は外側と異なるので、読めば応答方式か state が変わる。
 	unsignedRequestObject := func(claims string) string {

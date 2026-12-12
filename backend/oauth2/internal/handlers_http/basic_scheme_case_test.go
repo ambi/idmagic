@@ -66,3 +66,30 @@ func TestClientSecretBasicAcceptsTheSchemeNameInAnyCase(t *testing.T) {
 		}
 	}
 }
+
+// 方式名の照合を混在の判定だけ大文字と小文字で区別すると、小文字の basic と本文の
+// client_secret を併せた要求が混在と判定されずに通る。
+//
+//spec:covers RFC9110-AUTH-SCHEME-MIXED: 小文字の basic と本文の client_secret を併せた /token の要求を、混在として 400 の invalid_request で拒否する。
+func TestLowercaseBasicSchemeCountsTowardsMixedClientAuthentication(t *testing.T) {
+	s := stack.New(t, stack.WithBrowserFlow())
+	for _, scheme := range []string{"Basic", "basic"} {
+		form := url.Values{
+			"grant_type": {"authorization_code"}, "code": {"unknown-code"},
+			"code_verifier": {codeVerifier}, "redirect_uri": {stack.BrowserRedirectURI},
+			"client_id": {stack.BrowserClientID}, "client_secret": {stack.BrowserClientSecret},
+		}
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+			stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+"/token", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		credentials := base64.StdEncoding.EncodeToString([]byte(stack.BrowserClientID + ":" + stack.BrowserClientSecret))
+		request.Header.Set("Authorization", scheme+" "+credentials)
+		recorder := httptest.NewRecorder()
+		s.Echo.ServeHTTP(recorder, request)
+		body := map[string]any{}
+		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
+		if recorder.Code != http.StatusBadRequest || body["error"] != "invalid_request" {
+			t.Errorf("%s と client_secret: status=%d body=%v, want 400 invalid_request", scheme, recorder.Code, body)
+		}
+	}
+}

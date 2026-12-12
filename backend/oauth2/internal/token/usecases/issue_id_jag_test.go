@@ -131,7 +131,7 @@ func TestIssueIDJAG_REQ_OAUTH2_066(t *testing.T) {
 	})
 }
 
-//spec:covers REQ-OAUTH2-067: 許可の外の要求の誤りコード、ID-JAG を返さないこと、拒否の監査
+//spec:covers REQ-OAUTH2-067, IDJAG-ISSUANCE-TARGET: 許可の外の要求の誤りコード、ID-JAG を返さないこと、拒否の監査
 func TestIssueIDJAGRefusals_REQ_OAUTH2_067(t *testing.T) {
 	cases := map[string]struct {
 		mutate func(f *idJagIssueFixture)

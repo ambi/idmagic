@@ -169,7 +169,7 @@ func TestAuthorizePromptLoginForcesReauthentication(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-005: prompt の login はほかのトークンと組み合わせても既存のセッションに再認証を求める。
+//spec:covers REQ-OAUTH2-005, OIDC-CORE-PROMPT-LOGIN: prompt の login はほかのトークンと組み合わせても既存のセッションに再認証を求める。
 func TestAuthorizePromptLoginWithConsentForcesReauthentication(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{
 		UserID: "user_alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
@@ -220,6 +220,7 @@ func TestAuthorizeMaxAgeBeyondLastAuthForcesReauthentication(t *testing.T) {
 	}
 }
 
+//spec:covers OIDC-CORE-PROMPT-CONSENT: 同意済みのクライアントでも、prompt=consent の要求は同意画面へ進む。
 func TestAuthorizePromptConsentBypassesExistingConsent(t *testing.T) {
 	now := time.Now().UTC()
 	authn := &authdomain.AuthenticationContext{

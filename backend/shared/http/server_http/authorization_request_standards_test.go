@@ -410,7 +410,7 @@ func assertNoCredentialIssued(t *testing.T, what, body string) {
 // 提供していることは「/authorize が 303 を返す」では足りない。コードがトークンへ
 // 交換できて初めて、2 つの入口の両方で提供されていると言える。
 //
-//spec:covers RFC6749-AUTHORIZATION-CODE / RFC9700-AUTHORIZATION-CODE:
+//spec:covers RFC6749-AUTHORIZATION-CODE / RFC6749-DUPLICATE-PARAMETERS / RFC6749-AUTHORIZATION-ERROR-REDIRECT / RFC9700-AUTHORIZATION-CODE:
 //verify:operation Authorize: 重複パラメーターへの invalid_request（返す先を決める値の重複は 400、ほかは redirect_uri へのリダイレクト）と認可要求を保存しないこと
 func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
@@ -747,7 +747,7 @@ func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 // token-exchange) から観測する。domain の DetailsSubsetOf を直接呼ぶ形では、
 // 交換の経路に配線されていない実装を素通りさせる。
 //
-//spec:covers RFC9396-MONOTONIC-NARROWING:
+//spec:covers RFC9396-MONOTONIC-NARROWING / RFC9396-CONSENTED-SUBSET:
 func TestAuthorizationDetailsCanOnlyNarrowAcrossExchange(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 
@@ -983,7 +983,7 @@ func TestLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 // パス、クエリ、userinfo の違いは拒否したままであり、localhost とループバック以外の
 // 登録値にはポートの違いも許さない。拒否した要求はリダイレクトせず、保存もしない。
 //
-//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOCALHOST-PORT: ループバックの登録値に対するポート以外の違い、不正なポート、localhost とループバック以外の登録値でのポートの違いを、リダイレクトせずに拒否する
+//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOCALHOST-PORT, RFC8252-LOOPBACK-PORT-RANGE: ループバックの登録値に対するポート以外の違い、不正なポート、localhost とループバック以外の登録値でのポートの違いを、リダイレクトせずに拒否する
 func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 	const clientID = "authorization-request-loopback-confined-client"
@@ -1035,7 +1035,7 @@ func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
 // 省いた要求のコードでも、送られた redirect_uri は登録値と照合する。照合を省略の
 // 有無だけで飛ばす実装は、異なる値の交換でトークンを出す。
 //
-//spec:covers RFC6749-REDIRECT-URI-OPTIONAL / EX-OAUTH2-005-09 / RFC6749-TOKEN-REDIRECT-URI:
+//spec:covers RFC6749-REDIRECT-URI-OPTIONAL / RFC6749-REDIRECT-URI-REQUIRED / RFC6749-REDIRECT-URI-EMPTY / EX-OAUTH2-005-09 / RFC6749-TOKEN-REDIRECT-URI-OMITTED:
 func TestAuthorizationRequestMayOmitTheRedirectURIOfASingleRegistration(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 
@@ -1111,7 +1111,7 @@ func TestAuthorizationRequestMayOmitTheRedirectURIOfASingleRegistration(t *testi
 // 最後に同じ値で交換が成功することで読む。再送の検査を外した実装は省いた交換で
 // トークンを出し、拒否でコードを消費する実装は最後の交換で失敗する。
 //
-//spec:covers RFC6749-TOKEN-REDIRECT-URI / OIDC-CORE-TOKEN-REDIRECT-URI:
+//spec:covers RFC6749-TOKEN-REDIRECT-URI / RFC6749-TOKEN-REDIRECT-URI-NOT-CONSUMED / OIDC-CORE-TOKEN-REDIRECT-URI:
 func TestTokenRequestRepeatsTheRedirectURIOfTheAuthorizationRequest(t *testing.T) {
 	for _, scope := range []string{"openid profile", "profile"} {
 		t.Run(scope, func(t *testing.T) {

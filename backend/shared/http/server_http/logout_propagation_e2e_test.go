@@ -242,7 +242,7 @@ func TestEndSessionBackChannelDeliveryExhausted_OIDC_BACKCHANNEL_DELIVERY_RETRY(
 }
 
 //spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: 本番配線の end_session が TLS の RP へ署名済み logout token を配送し、LogoutNotification は Delivered になる。
-//spec:covers OIDC-BACKCHANNEL-LOGOUT-TOKEN: RP が受け取った logout token が OP の署名鍵で検証できる。
+//spec:covers OIDC-BACKCHANNEL-LOGOUT-SIGNING: RP が受け取った logout token が OP の署名鍵で検証できる。
 func TestEndSessionBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
 	for _, alg := range []signingdomain.SignatureAlgorithm{signingdomain.SigAlgPS256, signingdomain.SigAlgRS256} {
 		t.Run(string(alg), func(t *testing.T) { testEndSessionBackChannelAlgorithm(t, alg) })

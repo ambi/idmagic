@@ -31,7 +31,7 @@ type registerFixture struct {
 	events     *[]spec.DomainEvent
 }
 
-//spec:covers REQ-OAUTH2-105, RFC6749-REDIRECT-URI-FRAGMENT: フラグメント付きの登録を保存、計上、イベントの発行前に拒否し、クエリと %23 を保持する。
+//spec:covers REQ-OAUTH2-105, RFC6749-REDIRECT-URI-FRAGMENT, RFC6749-REDIRECT-URI-QUERY: フラグメント付きの登録を保存、計上、イベントの発行前に拒否し、クエリと %23 を保持する。
 //verify:operation RegisterClient: フラグメント付き URI の 400 invalid_client_metadata と正しい URI の 201
 func TestRegisterClientRedirectURIFragments(t *testing.T) {
 	for _, tc := range []struct {

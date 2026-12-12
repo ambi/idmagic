@@ -16,7 +16,7 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
-//spec:covers REQ-OAUTH2-006, RFC6749-REFRESH-SCOPE, EX-OAUTH2-006-03: scope を絞った発行と次の交換での元の付与の保持、範囲外の拒否後の未消費を観測する。
+//spec:covers REQ-OAUTH2-006, RFC6749-REFRESH-SCOPE, RFC6749-REFRESH-SCOPE-RETAINED, EX-OAUTH2-006-03: scope を絞った発行と次の交換での元の付与の保持、範囲外の拒否後の未消費を観測する。
 //verify:operation Token: refresh_token の要求、成功時の scope と aud、拒否の本文と 400 を検証する。
 func TestRefreshRequestScopesAreBoundedByTheOriginalGrant(t *testing.T) {
 	f := newTokenIssuanceFixture(t)
@@ -54,7 +54,7 @@ func TestRefreshRequestScopesAreBoundedByTheOriginalGrant(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-006, REQ-OAUTH2-054, RFC8707-MCP-RESOURCE-BINDING, EX-OAUTH2-006-04: 元の有効な対象の再指定と省略、対象の追加と変更、未登録、無効、複数指定の拒否と親の未消費を観測する。
+//spec:covers REQ-OAUTH2-006, REQ-OAUTH2-054, RFC8707-MCP-RESOURCE-BINDING, RFC8707-REFRESH-RESOURCE, RFC8707-ALL-PATHS, EX-OAUTH2-006-04: 元の有効な対象の再指定と省略、対象の追加と変更、未登録、無効、複数指定の拒否と親の未消費を観測する。
 func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 	f := newTokenIssuanceFixture(t)
 	ctx := testing_tenant.Default(t.Context())

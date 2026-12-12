@@ -1,6 +1,8 @@
 package tokens_jose
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
@@ -218,4 +220,34 @@ func TestVerifyIDJAG_IDJAG_REDEMPTION(t *testing.T) {
 			}
 		}
 	})
+}
+
+// 発行は RS256 だけだが、受け入れはほかの IdP が ES256 で署名した ID-JAG も扱う。
+//
+//spec:covers IDJAG-ACCEPT-ES256: ES256 で署名した ID-JAG を、ES256 の公開鍵で検証して受け入れ、別の鍵の署名は拒否する。
+func TestVerifyIDJAGAcceptsES256(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1311280970, 0).UTC()
+	jwk := ecPublicWorkloadJWK(t, key, "P-256", "ec1")
+	jwk["alg"] = "ES256"
+	jwks := []map[string]any{jwk}
+	header := map[string]any{"alg": "ES256", "kid": "ec1", "typ": "oauth-id-jag+jwt"}
+
+	claims, err := VerifyIDJAG(signWorkloadJWT(t, key, header, idJagTestClaims(now)), jwks, idJagTestIssuer, idJagTestAudience, now)
+	if err != nil {
+		t.Fatalf("ES256 の ID-JAG が拒否された: %v", err)
+	}
+	if claims.Subject != "U019488227" {
+		t.Fatalf("claims = %+v", claims)
+	}
+	if _, err := VerifyIDJAG(signWorkloadJWT(t, other, header, idJagTestClaims(now)), jwks, idJagTestIssuer, idJagTestAudience, now); err == nil {
+		t.Fatal("別の鍵で署名した ES256 の ID-JAG が通った")
+	}
 }

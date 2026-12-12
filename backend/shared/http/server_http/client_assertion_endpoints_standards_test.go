@@ -22,7 +22,7 @@ import (
 // audience には発行者の識別子を使う。CIBA Core §7.1 が推奨する値で、製品はどの入口でも
 // 受け入れる。
 //
-//spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional): PAR、イントロスペクション、失効、デバイス認可、CIBA が client_id を省いたアサーションをアサーションの sub のクライアントとして認証し、異なる client_id は invalid_client で拒否する。
+//spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional), RFC7521-CLIENT-ID-MISMATCH (optional): PAR、イントロスペクション、失効、デバイス認可、CIBA が client_id を省いたアサーションをアサーションの sub のクライアントとして認証し、異なる client_id は invalid_client で拒否する。
 func TestClientAssertionWithoutClientIDAuthenticatesAtEveryClientEndpoint(t *testing.T) {
 	fixture := newNonInteractiveGrantFixture(t)
 	audience := nigIssuer + "/realms/default"

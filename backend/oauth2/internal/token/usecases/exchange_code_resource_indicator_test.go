@@ -58,6 +58,7 @@ func TestExchangeCodeForToken_resourceBoundAtAuthorize_audienceBoundAtRedemption
 	}
 }
 
+//spec:covers RFC8707-ALL-PATHS: 認可コードの交換の経路で、認可時に束縛した対象と異なる resource を invalid_target で拒否する。
 func TestExchangeCodeForToken_tokenRequestResourceMismatch_rejectedAsInvalidTarget(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid"})
 	resource := "https://mcp.example.com/tools"
