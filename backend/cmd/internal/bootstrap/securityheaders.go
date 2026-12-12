@@ -9,7 +9,7 @@ import (
 // falling back to production-safe defaults. HSTS is off by default (dev http)
 // because the TLS terminator owns it; CSP enforces by default and can be dropped
 // to report-only for staged rollout. A malformed HSTS_MAX_AGE_SECONDS fails
-// startup instead of silently keeping the default (wi-103).
+// startup instead of silently keeping the default.
 func LoadSecurityHeaders(l *ConfigLoader) httpsupport.SecurityHeadersConfig {
 	return httpsupport.SecurityHeadersConfig{
 		ReportOnly:            l.Bool("CSP_REPORT_ONLY", false),

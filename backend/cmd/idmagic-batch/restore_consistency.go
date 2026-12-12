@@ -13,8 +13,8 @@ import (
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 )
 
-// restoreConsistencyReport is the result of a post-restore consistency check
-// (wi-101): it verifies that a PostgreSQL restore did not leave the
+// restoreConsistencyReport is the result of a post-restore consistency check:
+// it verifies that a PostgreSQL restore did not leave the
 // tenant/user/client baseline empty, signing keys resolvable, the jobs queue
 // free of dedup_key violations, and ephemeral tables truncated as intended.
 type restoreConsistencyReport struct {
@@ -74,7 +74,7 @@ func checkRestoreConsistency(ctx context.Context, db restoredb.DBTX) (restoreCon
 }
 
 // runRestoreConsistencyCheck is the operator-facing entry point
-// (`idmagic-batch restore-consistency-check`, wi-101). It opens its
+// (`idmagic-batch restore-consistency-check`). It opens its
 // own short-lived connection pool rather than the full bootstrap.Dependencies
 // graph: a post-restore check only needs to read PostgreSQL directly and
 // must not depend on unrelated env config (WEBAUTHN_RP_ID etc.) that a

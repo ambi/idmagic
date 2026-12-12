@@ -48,7 +48,7 @@ func TestDataExportRecordsSucceededAuditEvent(t *testing.T) {
 	}
 	now := time.Date(2026, 7, 25, 9, 0, 0, 0, time.UTC)
 	tenant := &tenancydomain.Tenant{
-		ID: tenantID, Realm: "export-audit-test-" + tenantID, DisplayName: "wi-148 Export Audit Test Tenant",
+		ID: tenantID, Realm: "export-audit-test-" + tenantID, DisplayName: "Export Audit Test Tenant",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := tenancypostgres.NewPostgresModule(db).TenantRepo.Save(ctx, tenant); err != nil {

@@ -180,7 +180,7 @@ func Run() error {
 	}
 	// セキュリティ通知の本文に載せるアカウント画面の URL は、テナントの正規ロケーション
 	// 配下でなければならない。正規ロケーションの組み立ては HTTP 層が所有するので、
-	// issuer と親ドメインを知っているこのプロセスが解決器を差し込む (wi-90)。
+	// issuer と親ドメインを知っているこのプロセスが解決器を差し込む。
 	// NewEmitFunc がこの配線を読むため、必ずその前に行う。
 	deps.SecurityNotifications.IssuerResolver = func(ctx context.Context, tenantID string) string {
 		tenant, err := deps.Tenancy.TenantRepo.FindByID(ctx, tenantID)

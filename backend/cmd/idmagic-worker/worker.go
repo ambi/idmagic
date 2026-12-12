@@ -58,8 +58,7 @@ func RunWorker() error {
 
 	// MetricsExposition (system.yaml): pull-based /metrics, independent of
 	// OBSERVABILITY/OTLP, same as idmagic-api (cmd/idmagic/server.go). worker
-	// has no other HTTP surface, so this is a metrics-only listener (wi-261
-	// T006); the k8s NetworkPolicy restricts it to Prometheus ingress only.
+	// has no other HTTP surface, so this is a metrics-only listener; the k8s NetworkPolicy restricts it to Prometheus ingress only.
 	appMetrics, err := jobs.NewMetrics(serviceName, buildInfo.Version)
 	if err != nil {
 		return fmt.Errorf("initialize metrics: %w", err)
@@ -159,7 +158,7 @@ func metricsMux(appMetrics *jobs.Metrics) http.Handler {
 }
 
 // jobsQueueDepthSamplingLoop periodically records each lane's queued/running
-// row count (wi-261 T006's depth/active gauges). It samples ports.JobRepository
+// row count (depth/active gauges). It samples ports.JobRepository
 // directly rather than deriving depth from Runner claim/complete events,
 // since depth is a queue-wide fact (every lane, every worker process) and
 // must self-correct after a worker crash the same way lease-expiry reclaim
