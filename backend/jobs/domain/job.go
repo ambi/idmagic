@@ -5,6 +5,7 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -109,6 +110,20 @@ func RegisterKind(kind JobKind, lane ExecutionLane) {
 	if existing, loaded := kindLanes.LoadOrStore(kind, lane); loaded && existing != lane {
 		panic(fmt.Sprintf("jobs: JobKind %q already registered with ExecutionLane %q, cannot re-register with %q", kind, existing, lane))
 	}
+}
+
+// RegisteredKinds は、登録済みのすべての JobKind を名前の順に返す。
+// worker が実行できない種類を残していないかを、ハンドラーの登録と突き合わせるために使う。
+func RegisteredKinds() []JobKind {
+	var kinds []JobKind
+	kindLanes.Range(func(key, _ any) bool {
+		if kind, ok := key.(JobKind); ok {
+			kinds = append(kinds, kind)
+		}
+		return true
+	})
+	slices.Sort(kinds)
+	return kinds
 }
 
 // LaneFor returns the ExecutionLane registered for kind, or
