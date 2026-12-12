@@ -102,7 +102,7 @@ func newScopedScimHarness() (*echo.Echo, *apitoken.Service) {
 // ここで固定する。拒否が防いだ効果は
 // TestScimBearerAuthorization_RefusesAndLeavesTheResourceUnchanged が観測する。
 //
-//spec:covers RFC7644-BEARER-AUTHORIZATION: 15 経路それぞれが、その操作に該当するスコープを
+//spec:covers RFC7644-BEARER-AUTHORIZATION, RFC7644-BEARER-DISCOVERY: 15 経路それぞれがその操作に該当するスコープを要求し、Discovery は `scim:*` のいずれかで参照できる。
 func TestScimRoutesRequireOperationScope(t *testing.T) {
 	e, apiTokens := newScopedScimHarness()
 	ctx := context.Background()

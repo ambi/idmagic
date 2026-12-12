@@ -740,7 +740,7 @@ func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 // 承認に求める明細は、チャレンジと error.data の両方で返し、上流へは送らない。符号化した値が
 // 8 KiB を超えるとヘッダーから除く。境界の直前、その値、直後を、符号化の長さから逆算して作る。
 //
-//spec:covers REQ-MCPGATEWAY-003: 明細を 403 のチャレンジと error.data で返し、8 KiB を超える明細はヘッダーから除くこと
+//spec:covers REQ-MCPGATEWAY-003, RARREM-REMEDIATION-SIZE: 明細を 403 のチャレンジと error.data で返し、8 KiB を超える明細はヘッダーから除くこと
 //spec:covers RARREM-ERROR-CODE, RARREM-REMEDIATION, RARREM-STATUS: insufficient_authorization と base64url の authorization_remediation
 func TestRemediationIsReturnedAsAChallenge(t *testing.T) {
 	// {"authorization_details":[{"type":"<pad>"}]} の符号化した長さが encodedLength になる pad を作る。

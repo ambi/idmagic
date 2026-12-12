@@ -165,7 +165,7 @@ func TestClient_DiscoversOnlyServiceProviderConfig(t *testing.T) {
 // 提示する 1 方式だけであり、資格情報を得るための別の要求は送らない。
 // 送った要求が操作の数と一致することが、トークンエンドポイントを呼んでいないことの証拠になる。
 //
-//spec:covers RFC7644-OUT-AUTHENTICATION: 認証は接続に保存した資格情報を Authorization: Bearer で
+//spec:covers RFC7644-OUT-AUTHENTICATION, RFC7644-OUT-BEARER-TOKEN: `bearer_token` の接続は、保存した資格情報を Authorization: Bearer でそのまま載せ、資格情報を得るための要求を送らない。
 func TestClient_SendsOneAuthenticatedRequestPerOperation(t *testing.T) {
 	requests := fullLifecycleRequests(t)
 	for _, request := range requests {
@@ -180,7 +180,7 @@ func TestClient_SendsOneAuthenticatedRequestPerOperation(t *testing.T) {
 
 // 本文を伴う要求は Content-Type: application/scim+json を持つ。
 //
-//spec:covers RFC7644-OUT-RESOURCE-OPERATIONS: 要求は Accept: application/scim+json を持ち、
+//spec:covers RFC7644-OUT-MEDIA-TYPE: 要求は Accept: application/scim+json を持ち、本文を伴う要求は Content-Type: application/scim+json を持つ。
 func TestClient_SendsScimMediaTypes(t *testing.T) {
 	for _, request := range fullLifecycleRequests(t) {
 		if got := request.Header.Get("Accept"); got != "application/scim+json" {
@@ -221,7 +221,7 @@ func TestClient_SearchBuildsSingleEqualityFilter(t *testing.T) {
 // 再試行しない失敗として扱う。400 を再試行可能と読むと、拒否された本文を
 // 上限まで送り続けることになる。
 //
-//spec:covers RFC7644-OUT-ERROR-RESPONSE: 409 / 404 / 429 / 5xx 以外の 2xx でない応答は、
+//spec:covers RFC7644-OUT-ERROR-RESPONSE, RFC7644-OUT-ERROR-DETAIL: 409、404、429、5xx 以外の 2xx でない応答を再試行しない失敗とし、エラー本文の `detail` だけを読む。
 func TestClient_UnknownErrorStatusIsNotRetryable(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
@@ -254,7 +254,7 @@ func TestClient_UnknownErrorStatusIsNotRetryable(t *testing.T) {
 // サーバーは `schemas` を読み取り専用属性として無視するので、IdMagic どうしを
 // 繋いだ試験では再現しない。
 //
-//spec:covers RFC7643-OUT-CORE-RESOURCES: RFC 7643 §3 はリソース表現が `schemas` を持つことを
+//spec:covers RFC7643-OUT-CORE-RESOURCES, RFC7643-OUT-PATCH-SCHEMAS: 作成と置換の本文は User の URN の 1 要素の `schemas` を持ち、PATCH の本文は PatchOp の URN を持って `value` に `schemas` を持たない。
 func TestClient_SendsSchemasOnResourceRepresentations(t *testing.T) {
 	const userSchemaURN = "urn:ietf:params:scim:schemas:core:2.0:User"
 	const patchOpURN = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
@@ -344,7 +344,7 @@ func groupPushRequests(t *testing.T) []recordedRequest {
 // User の URN との取り違えは下流の検証で拒否されるので、1 要素であることだけ
 // でなく、それが Group の URN であることまで観測する。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: Group のリソース表現は、必須属性 `schemas`
+//spec:covers RFC7643-OUT-GROUP-RESOURCES, RFC7643-OUT-GROUP-MEMBERS-ADD: Group のリソース表現は Group の URN の 1 要素の `schemas` と対応付けの属性だけで組み立て、メンバーシップを本文に載せない。
 func TestClient_GroupResourceBody_IsSchemasPlusMappedAttributes(t *testing.T) {
 	const groupSchemaURN = "urn:ietf:params:scim:schemas:core:2.0:Group"
 	const patchOpURN = "urn:ietf:params:scim:api:messages:2.0:PatchOp"

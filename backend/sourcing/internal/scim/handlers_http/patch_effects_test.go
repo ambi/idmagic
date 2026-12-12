@@ -212,7 +212,7 @@ func TestScimPatchWithoutPath_AppliesEachValueMemberAsItsPath(t *testing.T) {
 
 // 拒否の応答と、拒否の後に読み直した資源が拒否の前と同じであることを対で読む。
 //
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: path を省いた remove を noTarget で、空でないオブジェクトでない value を invalidValue で拒否する。
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL-INVALID: path を省いた remove を noTarget で、空でないオブジェクトでない value を invalidValue で拒否する。
 //spec:covers REQ-SOURCING-004: path を省いた操作の value の未対応の属性を invalidPath、読み取り専用の属性を mutability で拒否し、リソースを変えない。
 func TestScimPatchWithoutPath_RefusesAndLeavesTheResourceUnchanged(t *testing.T) {
 	cases := []struct {
@@ -259,7 +259,7 @@ func TestScimPatchWithoutPath_RefusesAndLeavesTheResourceUnchanged(t *testing.T)
 // Okta は Group の名前を変える replace の value に今の id を含めて送る。今と同じ id は変更ではないので、
 // 残りのメンバーだけを適用する。大文字と小文字だけが違う id は別の値として拒否し、資源を変えない。
 //
-//spec:covers RFC7644-PATCH-PATH-OPTIONAL: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
+//spec:covers RFC7644-PATCH-PATH-OPTIONAL-ID, RFC7644-PATCH-PATH-OPTIONAL-READ-ONLY: value の id が対象の資源の今の id と大文字と小文字を含めて一致するときだけ無視して残りのメンバーを適用し、一致しない id は mutability で拒否する。
 func TestScimPatchWithoutPath_IgnoresTheResourcesOwnID(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -346,7 +346,7 @@ func scimEmailValues(user map[string]any) []string {
 // 一致する要素のない replace は、条件が要素を一つに決めるときだけ要素を作る。メールアドレスのない User の
 // 作成直後に Entra ID が送る形と、条件から要素を作れない形を、同じ User の状態から比べる。
 //
-//spec:covers RFC7644-VALUE-PATH: 一致する要素のない add と replace は、eq を and でつないだ条件なら要素を作って適用し、そうでなければ noTarget で拒否して資源を変えない
+//spec:covers RFC7644-VALUE-PATH-CREATE-ON-NO-MATCH: 一致する要素のない add と replace は、eq を and でつないだ条件なら要素を作って適用し、そうでなければ noTarget で拒否して資源を変えない
 func TestScimPatchValuePath_CreatesOrRefusesWithoutAMatch(t *testing.T) {
 	cases := []struct {
 		name string
@@ -391,7 +391,7 @@ func TestScimPatchValuePath_CreatesOrRefusesWithoutAMatch(t *testing.T) {
 
 // 返す emails の一要素（type=work、primary=true）に操作を適用し、射影し直した結果を読む。
 //
-//spec:covers RFC7644-VALUE-PATH: emails の valuePath の replace、add、remove が、一致した要素だけに適用され、一致のない remove は資源を変えずに成功すること,
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY, RFC7644-VALUE-PATH-REMOVE-NO-MATCH: emails の valuePath の replace、add、remove が、一致した要素だけに適用され、一致のない remove は資源を変えずに成功すること,
 //spec:covers REQ-SOURCING-006: emails の要素を選ぶ PATCH の結果を同じ順位で射影し直し、primary の既存の要素より後の home の要素は User.email を変えないこと
 func TestScimPatchValuePath_AppliesToTheProjectedEmail(t *testing.T) {
 	cases := []struct {
@@ -440,7 +440,7 @@ func TestScimPatchValuePath_AppliesToTheProjectedEmail(t *testing.T) {
 
 // members の valuePath の remove は、条件を満たすメンバーだけを外す。三人のうち二人を名指し、残る一人を読む。
 //
-//spec:covers RFC7644-VALUE-PATH: members の valuePath の remove が条件を満たすメンバーだけを外し、一致のない remove はメンバーを変えずに成功すること
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY, RFC7644-VALUE-PATH-REMOVE-NO-MATCH: members の valuePath の remove が条件を満たすメンバーだけを外し、一致のない remove はメンバーを変えずに成功すること
 func TestScimPatchValuePath_RemovesOnlyTheSelectedMembers(t *testing.T) {
 	h := newScimHarness()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
@@ -471,7 +471,7 @@ func TestScimPatchValuePath_RemovesOnlyTheSelectedMembers(t *testing.T) {
 
 // 拒否の応答と、拒否の後に読み直した資源が拒否の前と同じであることを対で読む。
 //
-//spec:covers RFC7644-VALUE-PATH: 角括弧の中の誤りを invalidFilter、許可にない親の属性と副属性、閉じ括弧の後の誤り、members の valuePath への add と replace を invalidPath で拒否し、資源を変えない
+//spec:covers RFC7644-VALUE-PATH-INVALID-FILTER, RFC7644-VALUE-PATH-INVALID-PATH: 角括弧の中の誤りを invalidFilter、許可にない親の属性と副属性、閉じ括弧の後の誤り、members の valuePath への add と replace を invalidPath で拒否し、資源を変えない
 func TestScimPatchValuePath_RefusesMalformedPathsAndLeavesTheResourceUnchanged(t *testing.T) {
 	cases := []struct {
 		target       int

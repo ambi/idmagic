@@ -89,7 +89,7 @@ func TestBuildResource_DefaultValueWhenSourceEmpty(t *testing.T) {
 	}
 }
 
-//spec:covers RFC7643-OUT-CORE-RESOURCES: required の対応付けが解決できないプロビジョニングタスクは、部分的な本文を送らずに失敗する。
+//spec:covers RFC7643-OUT-REQUIRED-MAPPING: required の対応付けが解決できないプロビジョニングタスクは、部分的な本文を送らずに失敗する。
 func TestBuildResource_RequiredMissingFailsClosed(t *testing.T) {
 	rules := []provisioningdomain.AttributeMappingRule{
 		{TargetPath: "userName", SourceKind: provisioningdomain.SourceKindAttribute, SourceKey: "preferred_username", Required: true, ApplyOn: provisioningdomain.ApplyCreateAndUpdate},

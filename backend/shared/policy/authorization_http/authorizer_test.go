@@ -112,7 +112,7 @@ func TestRemoteAuthorizerReplaysAuthZENExamples(t *testing.T) {
 	}
 }
 
-//spec:covers AUTHZEN-REMOTE-DECISION, AUTHZEN-FGA-FAIL-CLOSED: decision の欠落と型不正、HTTP 障害では許可せず、permit と reasons は判定に使わない。
+//spec:covers AUTHZEN-REMOTE-IGNORED-MEMBERS, AUTHZEN-REMOTE-FAIL-CLOSED, AUTHZEN-FGA-FAIL-CLOSED: decision の欠落と型不正、HTTP 障害では許可せず、permit と reasons は判定に使わない。
 func TestRemoteAuthorizerRejectsInvalidDecisions(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

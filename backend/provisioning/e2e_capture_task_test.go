@@ -450,7 +450,7 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 // プロビジョニングタスクは 1 件も生まれていなかった。失敗として現れないぶん、気付く手掛かりが無い。
 // Group リソースとして送る。`displayName` の既定の取得元は Group の名前である。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: 接続の `push_groups` が有効なとき、Group を SCIM の
+//spec:covers RFC7643-OUT-GROUP-RESOURCES, RFC7643-OUT-GROUP-DISPLAY-NAME: 接続の `push_groups` が有効なとき、Group を SCIM の Group リソースとして下流へ送り、`displayName` のデフォルトの取得元は名前である。
 func TestE2E_GroupChange_ReachesRealDownstream(t *testing.T) {
 	h := newE2EHarness(t)
 	h.enablePushGroups()
@@ -587,7 +587,7 @@ func (h *e2eHarness) executePendingGroupTask(sourceID string) *provisioningdomai
 // メンバーシップの変更が下流への members PATCH まで届くこと。相関の無い User を
 // 送ると、下流はこの接続が持たないリソースを作りかねない。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: 送るのは既に下流へ provision 済みのメンバーだけで、
+//spec:covers RFC7643-OUT-GROUP-MEMBERS-PROVISIONED: `members` に送るのは、既に下流へ provision 済みのメンバーだけである。
 func TestE2E_GroupMembership_PatchesOnlyProvisionedMembers(t *testing.T) {
 	h := newE2EHarness(t)
 	h.enablePushGroups()
@@ -835,7 +835,7 @@ func TestE2E_GroupDeleted_SendsRealDELETE(t *testing.T) {
 // プロビジョニングタスクは成功したまま、除去だけが下流に現れない。拒否として実装すると、Group から
 // 1 人外しただけでプロビジョニングタスクが dead_letter に落ち、以後の追加も届かなくなる。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: メンバーの除去は送らない。下流の現在のメンバー
+//spec:covers RFC7643-OUT-GROUP-NO-MEMBER-REMOVAL: メンバーの除去は送らない。
 func TestE2E_GroupMembership_NeverSendsRemovalWhenAMemberLeaves(t *testing.T) {
 	h := newE2EHarness(t)
 	h.enablePushGroups()
@@ -968,7 +968,7 @@ func (f *fakeSCIMDownstream) groupMemberPatches() []recordedRequest {
 // 既定だけを観測しても選択が働いている証拠にはならない。既定は Group の名前であり、
 // 取得元を 1 つも読まない実装でもそこは通る。既定とは違う取得元を選んだ接続を通す。
 //
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: `displayName` の取得元は
+//spec:covers RFC7643-OUT-GROUP-DISPLAY-NAME: デフォルトと異なる取得元を選んだ接続で、`displayName` がその取得元に従う。
 func TestE2E_GroupChange_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 	h := newE2EHarness(t)
 	h.enablePushGroups()

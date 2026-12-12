@@ -35,7 +35,7 @@ func (c *groupPushTarget) PatchGroupMembers(_ context.Context, groupID, operatio
 	return nil
 }
 
-//spec:covers RFC7643-OUT-GROUP-RESOURCES: worker の組み立ては Group の表示名と、対応関係のある直接メンバーの増分 add を供給し、配送後の対応関係と成功状態を保存する。
+//spec:covers RFC7643-OUT-GROUP-RESOURCES, RFC7643-OUT-GROUP-MEMBERS-ADD, RFC7643-OUT-GROUP-MEMBERS-PROVISIONED: worker の組み立ては Group の表示名と、対応関係のある直接メンバーの増分 add を供給し、配送後の対応関係と成功状態を保存する。
 func TestTaskHandlerWiresGroupAttributesAndMembers(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now().UTC()

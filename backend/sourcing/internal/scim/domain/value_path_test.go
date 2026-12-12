@@ -93,6 +93,8 @@ func TestParseFilterValuePath(t *testing.T) {
 }
 
 // RFC 7644 Figure 1 の FILTER は valuePath の後に副属性を置かない。角括弧は複合の複数値属性にだけ付く。
+//
+//spec:covers RFC7644-VALUE-PATH-FILTER, RFC7644-VALUE-PATH-INVALID-FILTER, RFC7644-VALUE-PATH-LIMITS: filter の valuePath の後の副属性、角括弧の中の誤り、上限を超える入れ子を invalidFilter で拒否すること
 func TestParseFilterValuePathRejections(t *testing.T) {
 	for _, filter := range []string{
 		`emails[type eq "work"].value eq "a@example.com"`,
@@ -149,7 +151,7 @@ func patchBody(op, path string, value any) map[string]any {
 
 // User の emails の valuePath を、保存したメールアドレスの射影に適用して射影し直す。
 //
-//spec:covers RFC7644-VALUE-PATH: emails の valuePath の add、replace、remove の適用、primary の付け替え、一致のない操作の作成と noTarget,
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY, RFC7644-VALUE-PATH-EMPTY-ELEMENT, RFC7644-VALUE-PATH-PRIMARY, RFC7644-VALUE-PATH-REMOVE-NO-MATCH, RFC7644-VALUE-PATH-CREATE-ON-NO-MATCH: emails の valuePath の add、replace、remove の適用、primary の付け替え、一致のない操作の作成と noTarget,
 //spec:covers REQ-SOURCING-006: valuePath の操作を返す emails と同じ要素の列に適用し、同じ順位で射影し直すこと
 func TestPatchSelectedEmails(t *testing.T) {
 	cases := []struct {
@@ -210,7 +212,7 @@ func TestPatchSelectedEmails(t *testing.T) {
 
 // path の誤りを、角括弧の中の条件か path の形かで scimType を分けて拒否する。
 //
-//spec:covers RFC7644-VALUE-PATH: 角括弧の中の誤りを invalidFilter、許可にない親の属性と副属性、閉じ括弧の後の誤り、members の valuePath への add と replace と副属性を invalidPath で拒否すること
+//spec:covers RFC7644-VALUE-PATH-INVALID-FILTER, RFC7644-VALUE-PATH-INVALID-PATH, RFC7644-VALUE-PATH-PATCH-TARGETS, RFC7644-VALUE-PATH-LIMITS: 角括弧の中の誤りを invalidFilter、許可にない親の属性と副属性、閉じ括弧の後の誤り、members の valuePath への add と replace と副属性を invalidPath で拒否すること
 func TestParsePatchValuePathRejections(t *testing.T) {
 	user := []struct {
 		op, path string
@@ -264,7 +266,7 @@ func TestParsePatchValuePathRejections(t *testing.T) {
 
 // members の valuePath の remove は、条件を満たすメンバーの SCIM id だけを選ぶ。
 //
-//spec:covers RFC7644-VALUE-PATH: members の valuePath の remove が条件を満たすメンバーだけを選ぶこと
+//spec:covers RFC7644-VALUE-PATH-PATCH-APPLY: members の valuePath の remove が条件を満たすメンバーだけを選ぶこと
 func TestSelectMembers(t *testing.T) {
 	members := []map[string]any{
 		{"value": "a", "type": "User"},

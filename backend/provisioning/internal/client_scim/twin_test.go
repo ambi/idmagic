@@ -18,7 +18,7 @@ func newTwinClient(t *testing.T, tw *testing_scimtwin.Twin) *Client {
 	return &Client{HTTPClient: server.Client(), BaseURL: server.URL, tokenSource: staticToken("test-token")}
 }
 
-//spec:covers RFC7644-OUT-FILTERING: 値は JSON の文字列として符号化する
+//spec:covers RFC7644-OUT-FILTER-ENCODING: 値は JSON の文字列として符号化する
 func TestTwin_SearchUserByAttribute_EncodesValueAsJSONString(t *testing.T) {
 	for _, userName := range []string{"tab\vseparated", "bell\a", "ctl\x01", `quote"and\backslash`, "<html>&amp;", "日本語"} {
 		t.Run(userName, func(t *testing.T) {

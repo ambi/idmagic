@@ -198,7 +198,7 @@ func (g *filterGen) resource() map[string]any {
 	return attrs
 }
 
-// normalizeLenient は、製品が宣言した ABNF からの寛容さ (RFC7644-FILTERING) を参照実装の文法へ写す。
+// normalizeLenient は、製品が宣言した ABNF からの寛容さ (RFC7644-FILTER-LENIENT) を参照実装の文法へ写す。
 // 文字列の外を字句に分け、字句の間を SP 一つでつなぎ直す。`(` と `[` の後、`)`、`[`、`]` の前には空白を置かない。
 // 語の `true` と `false` は小文字にする。文字列の中は変えない。
 func normalizeLenient(f string) string {
@@ -287,7 +287,7 @@ func diffFilters(seed uint64, n int, allow scimdomain.AttributeAllowlist) []filt
 //
 // 入力は固定のシードで生成するので、失敗は毎回同じ入力で再現する。
 //
-//spec:covers RFC7644-FILTERING: 比較値の文字列は RFC 7159 の JSON の文字列として解釈する
+//spec:covers RFC7644-FILTER-STRING, RFC7644-FILTER-CASE, RFC7644-FILTER-LENIENT: 比較値の文字列は RFC 7159 の JSON の文字列として解釈する
 func TestParseFilter_AgreesWithRFC7644Reference(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
