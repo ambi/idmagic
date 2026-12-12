@@ -20,15 +20,29 @@ func TestGroupCSVMatchesNamesCaseInsensitively(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-072-02: email のセルの表示名付きの形式を invalid_email で拒否し、アドレスだけのセルを小文字にすること。
-func TestGroupCSVEmailCellAcceptsOnlyABareAddress(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-072, EX-IDMANAGEMENT-072-02: 表示名付きの連絡先からアドレスを取り出して小文字で保存し、不正な形式を拒否すること。
+func TestGroupCSVNormalizesAContactWithADisplayName(t *testing.T) {
 	f := newGroupImportFixture(t)
-	rows := planRows(t, f, "name,email\nsales,Sales <sales@example.test>\nsupport,Support@Example.TEST\n")
-	if row := rowByNumber(t, rows, 2); row.Error == nil || row.Error.Code != "invalid_email" {
-		t.Fatalf("row 2 = %+v, want invalid_email", row)
+	document := "name,email\nsales, Sales <Sales@Example.TEST> \nsupport,Support@Example.TEST\ninvalid,not-an-address\n"
+	rows := planRows(t, f, document)
+	if row := rowByNumber(t, rows, 2); row.Error != nil || row.Group == nil || row.Group.Email == nil || *row.Group.Email != "sales@example.test" {
+		t.Fatalf("row 2 = %+v, want sales@example.test", row)
 	}
 	if row := rowByNumber(t, rows, 3); row.Group == nil || row.Group.Email == nil || *row.Group.Email != "support@example.test" {
 		t.Fatalf("row 3 = %+v, want support@example.test", row)
+	}
+	if row := rowByNumber(t, rows, 4); row.Error == nil || row.Error.Code != "invalid_email" {
+		t.Fatalf("row 4 = %+v, want invalid_email", row)
+	}
+	f.applyCSV(t, document)
+	groups, err := f.groupRepo.ListAll(f.ctx, "acme")
+	if err != nil || len(groups) != 2 {
+		t.Fatalf("groups=%v err=%v, want sales and support", groups, err)
+	}
+	for _, group := range groups {
+		if group.Email == nil || *group.Email != group.Name+"@example.test" {
+			t.Fatalf("%s email=%v, want normalized address", group.Name, group.Email)
+		}
 	}
 }
 

@@ -126,6 +126,8 @@
 
 - 全件の再評価を終えたとき、IdManagement は、追加、除外、変化なし、誤りの件数を載せた `DynamicMembershipEvaluated` を一つ発行する。
 - 規則の再評価と、User の変更に伴う再評価で所属が増減したとき、IdManagement は、`GroupMemberAdded` と `GroupMemberRemoved` を発行しない。
+- **判断**：手動操作と規則の評価をイベント上で区別し、全件再評価の監査件数を一件に抑える。理由は[動的所属の全件再評価を集計イベントに記録する](../decisions.md#動的所属の全件再評価を集計イベントに記録する)を参照。
+- **例**：EX-IDMANAGEMENT-070-01
 
 ### プレビュー
 

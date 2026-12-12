@@ -198,8 +198,8 @@ func TestUpdateAgentRecordsOwnerChangesSeparatelyAndSkipsNoOps(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-076-01: Disabled の Agent の無効化が disabled_at を操作の時刻へ進め、AgentDisabled をもう一度発行すること。
-func TestDisablingADisabledAgentRecordsItAgain(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-076, EX-IDMANAGEMENT-076-01: 無効化を繰り返しても、元の時刻とイベント一件を保つこと。
+func TestDisablingADisabledAgentKeepsTheOriginalChange(t *testing.T) {
 	deps, events := newAgentDeps(t)
 	ctx := defaultTenantCtx()
 	deploy := registerAgent(t, deps, "deploy-bot")
@@ -211,8 +211,8 @@ func TestDisablingADisabledAgentRecordsItAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, _ := deps.AgentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, deploy)
-	if stored.DisabledAt == nil || !stored.DisabledAt.Equal(later) {
-		t.Fatalf("disabled_at=%v, want %v", stored.DisabledAt, later)
+	if stored.DisabledAt == nil || !stored.DisabledAt.Equal(agentRulesNow) || !stored.UpdatedAt.Equal(agentRulesNow) {
+		t.Fatalf("disabled_at=%v updated_at=%v, want %v", stored.DisabledAt, stored.UpdatedAt, agentRulesNow)
 	}
 	disabled := 0
 	for _, eventType := range agentEventTypes(*events) {
@@ -220,8 +220,8 @@ func TestDisablingADisabledAgentRecordsItAgain(t *testing.T) {
 			disabled++
 		}
 	}
-	if disabled != 2 {
-		t.Fatalf("AgentDisabled=%d, want 2", disabled)
+	if disabled != 1 {
+		t.Fatalf("AgentDisabled=%d, want 1", disabled)
 	}
 }
 
@@ -277,11 +277,14 @@ func TestDeleteAgentRemovesBindingsAndReleasesQuota(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-078-02: Killed の Agent の削除を ErrAgentKilled で拒否し、記録と使用量を残すこと。
+//spec:covers REQ-IDMANAGEMENT-078, EX-IDMANAGEMENT-078-02: Killed の Agent の削除を ErrAgentKilled で拒否し、記録、束縛、使用量を残すこと。
 func TestDeleteAgentRefusesAKilledAgent(t *testing.T) {
 	deps, _ := newAgentDeps(t)
 	ctx := defaultTenantCtx()
 	deploy := registerAgent(t, deps, "deploy-bot")
+	if err := agentusecases.BindCredential(ctx, deps, "operator", deploy, "svc_client", agentRulesNow); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := agentusecases.KillAgent(ctx, deps, "operator", deploy, agentRulesNow); err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +293,9 @@ func TestDeleteAgentRefusesAKilledAgent(t *testing.T) {
 	}
 	if stored, _ := deps.AgentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, deploy); stored == nil {
 		t.Fatalf("拒否した削除が記録を消した")
+	}
+	if got := boundClientIDs(t, deps, deploy); !slices.Equal(got, []string{"svc_client"}) {
+		t.Fatalf("拒否した削除の後の束縛=%v, want [svc_client]", got)
 	}
 	if usage := agentsUsage(t, deps); usage != 1 {
 		t.Fatalf("agents usage=%d, want 1", usage)

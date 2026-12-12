@@ -54,11 +54,12 @@
 - 本人がプロフィールを更新したとき、IdManagement は、名前、名、姓に指定した値を、前後の空白を除かずに保存する。
 - 本人がプロフィールを更新したとき、IdManagement は、属性の指定したキーの値だけを上書きし、指定しなかったキーの値を残す。
 - 本人がプロフィールを更新したとき、IdManagement は、属性のキーを消さない。
-- 本人が `attributes` を含む更新をしたとき、IdManagement は、値が変わらなくても `UserUpdated` の `changed_fields` に `attributes` を載せ、`updated_at` を進める。
-- 名前、名、姓のどれも変わらず `attributes` も含まない更新を要求された場合、IdManagement は、`UserUpdated` を発行しない。
+- 本人がプロフィールの値を変えたとき、IdManagement は、`updated_at` を進め、値の変わった項目だけを `UserUpdated` の `changed_fields` に載せる。
+- 名前、名、姓、属性の値がいずれも変わらない更新を要求された場合、IdManagement は、`updated_at` を進めず、`UserUpdated` を発行しない。
 - `editable_by_user` が `false` の属性を含む更新を要求された場合、IdManagement は、403 と `attribute_not_editable` で拒否し、どの項目も変えない。
 - 定義されていない属性、または型の合わない値を含む更新を要求された場合、IdManagement は、422 と `invalid_attribute` で拒否し、どの項目も変えない。
 - 同じテナントの削除されていないほかの User と同じ値へ `unique` の属性を変える更新を要求された場合、IdManagement は、409 と `attribute_value_conflict` で拒否し、どの項目も変えない。
+- **例**：EX-IDMANAGEMENT-051-01、EX-IDMANAGEMENT-051-02、EX-IDMANAGEMENT-051-03
 
 ### アカウントデータのエクスポート
 
@@ -72,24 +73,28 @@
 - 本人がプロフィールを参照するか、アカウントデータをエクスポートしたとき、IdManagement は、公開範囲が `self_readable` または `claim_exposed` の属性の値だけを返す。
 - 本人がプロフィールを参照するか、アカウントデータをエクスポートしたとき、IdManagement は、公開範囲が `admin_readable` または `private` の属性の値を返さない。
 - 本人がアカウントデータをエクスポートしたとき、IdManagement は、プロフィールの参照と同じ内容のプロフィールを返す。
+- **判断**：本人のプロフィールの公開範囲を参照とエクスポートの両方に適用する。理由は[本人のエクスポートにプロフィールと同じ公開範囲を適用する](../decisions.md#本人のエクスポートにプロフィールと同じ公開範囲を適用する)を参照。
+- **例**：EX-IDMANAGEMENT-052-01
 
 ### メールアドレスの変更の起票
 
 #### REQ-IDMANAGEMENT-053 メールアドレスの変更の起票は、ステップアップ認証の後に新しいアドレスへ確認のリンクを送る
 
 - **上位の要件**：[REQ-AUTHENTICATION-039](../../authentication/features/account-portal.md#本人によるステップアップ認証)
-- 本人がメールアドレスの変更を起票したとき、IdManagement は、新しいアドレスへ確認のリンクを送り、`EmailChangeRequested` を発行し、204 を返し、プライマリメールアドレスを変えない。
+- 本人がメールアドレスの変更を起票したとき、IdManagement は、確認のトークンを保存し、新しいアドレスへの送信を試み、`EmailChangeRequested` を発行し、プライマリメールアドレスを変えない。
+- 確認のメールの送信に成功したとき、IdManagement は、204 を返す。
 - 本人がメールアドレスの変更を起票したとき、IdManagement は、30 分で期限の切れる `<発行者>/account/email/verify?token=<トークン>` を確認のリンクとして送る。
 - 本人がメールアドレスの変更を起票したとき、IdManagement は、表示名付きの形式から取り出したアドレスを小文字にして、新しいアドレスとして扱う。
 - 本人が未確認の現在のアドレスと同じアドレスで起票したとき、IdManagement は、受け付ける。
 - 確認のメールの送信を試みたとき、IdManagement は、送信の成否によらず、`purpose` を `email_change`、`delivered` を送信の成否とする `EmailSent` を発行する。
-- 確認のメールの送信に失敗した場合、IdManagement は、204 を返す。
+- 確認のメールの送信に失敗した場合、IdManagement は、503 と `email_delivery_unavailable` を返し、保存したトークンの有効期限を保つ。
 - ステップアップ認証を満たさない起票を受けた場合、IdManagement は、REQ-AUTHENTICATION-039 の応答で拒否し、確認のリンクを送らない。
 - アドレスとして読めない値を指定された場合、IdManagement は、422 と `invalid_email` で拒否する。
 - 確認済みの現在のアドレスと大文字と小文字を区別せずに同じアドレスを指定された場合、IdManagement は、422 と `email_unchanged` で拒否する。
 - 同じテナントのほかの User のアドレスを指定された場合、IdManagement は、409 と `email_taken` で拒否する。
-- 起票を拒否した場合、IdManagement は、確認のリンクを送らない。
-- **例**：EX-IDMANAGEMENT-053-01、EX-IDMANAGEMENT-053-04、EX-IDMANAGEMENT-053-05
+- アドレスの検証またはステップアップ認証で起票を拒否した場合、IdManagement は、確認のリンクを送らない。
+- **判断**：送信先がメールを受理した後に接続が切れることがある。本人が届いたリンクを使えるよう、失敗を返す場合もトークンは通常の期限まで利用できる。
+- **例**：EX-IDMANAGEMENT-053-01、EX-IDMANAGEMENT-053-03、EX-IDMANAGEMENT-053-04、EX-IDMANAGEMENT-053-05
 
 ### メールアドレスの変更の確定
 

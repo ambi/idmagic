@@ -98,13 +98,14 @@
 - When 管理者が Agent "deploy-bot" の現在と同じ名前を指定して更新する
 - Then 更新は成功し、`updated_at` は変わらず、イベントは発行されない
 
-## Rule: REQ-IDMANAGEMENT-076 Agent の無効化は `Disabled` に、再有効化は `Active` にし、すでにその状態でも記録し直す
+## Rule: REQ-IDMANAGEMENT-076 Agent の無効化と再有効化は状態が変わったときに記録する
 
 ### Example: EX-IDMANAGEMENT-076-01 無効化済みの Agent の無効化
 
 - Given Agent "deploy-bot" は `Disabled` である
 - When 管理者が後の時刻に "deploy-bot" を無効化する
-- Then `disabled_at` はその時刻へ進み、`AgentDisabled` がもう一度発行される
+- Then `disabled_at` と `updated_at` は変わらず、`AgentDisabled` は発行されない
+- And 失効は元の `disabled_at` で再試行される
 
 ### Example: EX-IDMANAGEMENT-076-02 通常経路
 

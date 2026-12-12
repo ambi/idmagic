@@ -59,6 +59,9 @@ func HandleRequestEmailChange(d Deps, c *echo.Context) error {
 	if body, ok := invalidEmailChange(err); ok {
 		return r.Status422(c, body)
 	}
+	if errors.Is(err, userusecases.ErrEmailDeliveryUnavailable) {
+		return r.Status503(c, contract.Problem("email_delivery_unavailable", "The confirmation email could not be sent. Try again later."))
+	}
 	if err != nil {
 		return err
 	}

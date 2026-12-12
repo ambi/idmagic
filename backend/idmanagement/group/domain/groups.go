@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"net/mail"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,6 +40,20 @@ type Group struct {
 	RoleDelegation  *GroupRoleDelegation                 `json:"role_delegation,omitempty"`
 	CreatedAt       time.Time                            `json:"created_at"`
 	UpdatedAt       time.Time                            `json:"updated_at"`
+}
+
+// NormalizeContactEmail は表示名付きの入力からアドレスを取り出し、小文字にする。
+// 空白だけの入力は連絡先がないことを表す。
+func NormalizeContactEmail(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	address, err := mail.ParseAddress(trimmed)
+	if err != nil {
+		return "", err
+	}
+	return strings.ToLower(address.Address), nil
 }
 
 type GroupMembershipType string

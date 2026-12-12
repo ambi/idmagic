@@ -43,6 +43,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	user.Attributes = map[string]userdomain.AttributeValue{
 		"nickname":        {Type: idmdomain.AttributeTypeString, String: new("davey")},
 		"employee_number": {Type: idmdomain.AttributeTypeString, String: new("E-100")},
+		"internal_note":   {Type: idmdomain.AttributeTypeString, String: new("internal")},
 	}
 	users := usermemory.NewUserRepository()
 	users.Seed(user)
@@ -50,10 +51,10 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	now := time.Now().UTC()
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
-		Attributes: []userdomain.UserAttributeDef{{
-			Key: "employee_number", Type: idmdomain.AttributeTypeString,
-			Visibility: idmdomain.AttrVisibilityAdminReadable, PII: true,
-		}},
+		Attributes: []userdomain.UserAttributeDef{
+			{Key: "employee_number", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable, PII: true},
+			{Key: "internal_note", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate},
+		},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -144,36 +145,36 @@ func TestAccountProfileRejectsAnAdminManagedAttributeAndSavesNothing(t *testing.
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-051-03: 値の変わらない属性を送る更新でも changed_fields に attributes を載せて updated_at を進め、属性を送らず何も変わらない更新は UserUpdated を発行しないこと。
-func TestAccountProfileRecordsAttributesEvenWhenTheValueIsUnchanged(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-051, EX-IDMANAGEMENT-051-03: 同じ値や空の属性の更新では記録を変えず、名前だけが変わったときに名前だけを記録すること。
+func TestAccountProfileRecordsOnlyChangedFields(t *testing.T) {
 	server, user := newAccountRulesServer(t)
-	response := patchSettings(t, server.e, map[string]any{
-		"attributes": map[string]any{"nickname": map[string]any{"type": "string", "string": "davey"}},
-	})
+	sameAttributes := map[string]any{"nickname": map[string]any{"type": "string", "string": "davey"}}
+	for _, attributes := range []map[string]any{sameAttributes, {}} {
+		response := patchSettings(t, server.e, map[string]any{"attributes": attributes})
+		if response.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+		}
+		if updates := server.userUpdated(t); len(updates) != 0 {
+			t.Fatalf("何も変わらない更新が UserUpdated を発行した: %+v", updates)
+		}
+		if stored := server.stored(t, user.ID); !stored.UpdatedAt.Equal(user.UpdatedAt) {
+			t.Fatalf("updated_at=%v, want %v", stored.UpdatedAt, user.UpdatedAt)
+		}
+	}
+
+	response := patchSettings(t, server.e, map[string]any{"name": "Dave Renamed", "attributes": sameAttributes})
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	updates := server.userUpdated(t)
-	if len(updates) != 1 || !slices.Equal(updates[0].ChangedFields, []string{"attributes"}) {
-		t.Fatalf("UserUpdated=%+v, want one event with changed_fields [attributes]", updates)
-	}
-	if stored := server.stored(t, user.ID); !stored.UpdatedAt.After(user.UpdatedAt) {
-		t.Fatalf("updated_at=%v, want after %v", stored.UpdatedAt, user.UpdatedAt)
-	}
-
-	unchanged := patchSettings(t, server.e, map[string]any{"name": *user.Name})
-	if unchanged.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", unchanged.Code, unchanged.Body.String())
-	}
-	if updates := server.userUpdated(t); len(updates) != 1 {
-		t.Fatalf("何も変わらない更新が UserUpdated を発行した: %d 件", len(updates))
+	if updates := server.userUpdated(t); len(updates) != 1 || !slices.Equal(updates[0].ChangedFields, []string{"name"}) {
+		t.Fatalf("UserUpdated=%+v, want one event with changed_fields [name]", updates)
 	}
 }
 
 // 開示の判定はエクスポートと参照で同じ関数を通る。エクスポートの応答で、管理者用の
 // 属性が値ごと欠けていることを読む。
 //
-//spec:covers EX-IDMANAGEMENT-052-01: 本人のアカウントデータのエクスポートが admin_readable の属性を含まず、本人が読める属性だけを返すこと。
+//spec:covers REQ-IDMANAGEMENT-052, EX-IDMANAGEMENT-052-01: 本人のアカウントデータのエクスポートが admin_readable と private の属性を含まず、本人が読める属性だけを返すこと。
 func TestAccountDataExportOmitsAttributesTheUserCannotRead(t *testing.T) {
 	server, _ := newAccountRulesServer(t)
 	recorder := httptest.NewRecorder()
@@ -189,8 +190,10 @@ func TestAccountDataExportOmitsAttributesTheUserCannotRead(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if _, leaked := body.Profile.Attributes["employee_number"]; leaked {
-		t.Fatalf("admin_readable の属性がエクスポートに含まれた: %+v", body.Profile.Attributes)
+	for _, key := range []string{"employee_number", "internal_note"} {
+		if _, leaked := body.Profile.Attributes[key]; leaked {
+			t.Fatalf("本人が読めない %s がエクスポートに含まれた: %+v", key, body.Profile.Attributes)
+		}
 	}
 	if _, ok := body.Profile.Attributes["nickname"]; !ok || len(body.Profile.Attributes) != 1 {
 		t.Fatalf("attributes=%+v, want only nickname", body.Profile.Attributes)

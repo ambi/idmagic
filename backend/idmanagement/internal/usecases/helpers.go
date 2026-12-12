@@ -87,12 +87,17 @@ const revocationTimeout = 5 * time.Second
 // 監査は記録してから失敗を返す。反応は要求の取り消しから切り離し、自前の期限で走り切らせる。
 func EmitRevoking(ctx context.Context, sink func(spec.DomainEvent) error, reactor RevocationReactor, event spec.DomainEvent) error {
 	emitErr := AdminEmit(sink, event)
+	return errors.Join(emitErr, ReactToRevocation(ctx, reactor, event))
+}
+
+// ReactToRevocation は、停止がすでに記録されている場合も、要求の取り消しと独立して失効を反映する。
+func ReactToRevocation(ctx context.Context, reactor RevocationReactor, event spec.DomainEvent) error {
 	if reactor == nil {
-		return errors.Join(emitErr, ErrAccessRevocationUnavailable)
+		return ErrAccessRevocationUnavailable
 	}
 	reactCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationTimeout)
 	defer cancel()
-	return errors.Join(emitErr, reactor.React(reactCtx, event))
+	return reactor.React(reactCtx, event)
 }
 
 // RevocationReactor は EmitRevoking が呼ぶ失効の反応であり、user/ports.AccessRevocationReactor と同じ形である。

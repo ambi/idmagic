@@ -32,7 +32,7 @@
 - When 管理者が 2 月 1 日にエクスポートを参照する
 - Then エクスポートは `expired` であり、ダウンロードできない
 
-## Rule: REQ-IDMANAGEMENT-040 エクスポートの一覧は新しい順に、テナントの直近 200 件から返す
+## Rule: REQ-IDMANAGEMENT-040 エクスポートの一覧は要求の範囲で最新の 200 件まで返す
 
 ### Example: EX-IDMANAGEMENT-040-01 新しい順
 
@@ -44,7 +44,7 @@
 
 - Given テナントに古い User のエクスポートが一つあり、その後に Group のエクスポートが 200 件ある
 - When 管理者が User のエクスポートの一覧を取得する
-- Then 一覧は空である
+- Then 一覧には古い User のエクスポートが一件ある
 
 ## Rule: REQ-IDMANAGEMENT-041 エクスポートの取り消しは、終了前のエクスポートを `canceled` にし、終了したエクスポートを拒否する
 

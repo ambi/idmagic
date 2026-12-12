@@ -132,7 +132,7 @@ const (
 	idmRefusalSecretClient = "client-secret"
 )
 
-func newIdmRefusalServer(t *testing.T) *idmRefusalFixture {
+func newIdmRefusalServer(t *testing.T, configure ...func(*httpadapter.Deps)) *idmRefusalFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -278,6 +278,9 @@ func newIdmRefusalServer(t *testing.T) *idmRefusalFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
+	}
+	for _, apply := range configure {
+		apply(&deps)
 	}
 	httpadapter.Register(fixture.e, deps)
 	return fixture

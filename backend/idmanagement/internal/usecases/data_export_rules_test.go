@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 )
 
 func exportCount(t *testing.T, deps idmusecases.DataExportDeps, target idmdomain.DataExportTargetKind) int {
@@ -99,27 +101,61 @@ func TestListDataExportsReturnsNewestFirst(t *testing.T) {
 	}
 }
 
-// 種類で絞る前に直近 200 件で切るので、別の種類が窓を占めると古い方が見えなくなる。
-// 要判断として残した現在の挙動を、そのまま固定する。
-//
-//spec:covers EX-IDMANAGEMENT-040-02: テナントの直近 200 件を別の種類のエクスポートが占めると、要求した種類の古いエクスポートが一覧に現れないこと。
-func TestListDataExportsReadsOnlyTheNewestTwoHundredBeforeFilteringByTarget(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-040, EX-IDMANAGEMENT-040-02: 別の種類のエクスポートが 200 件より多く作られても、要求した種類の一覧に古いエクスポートが現れ、各一覧を 200 件に制限すること。
+func TestListDataExportsLimitsTheResultsAfterFilteringByTarget(t *testing.T) {
 	deps, _ := seededExportDeps(t)
 	ctx := exportTestCtx()
 	base := time.Date(2026, 7, 25, 9, 0, 0, 0, time.UTC)
-	if _, err := idmusecases.StartDataExport(ctx, deps, "admin", "user", []string{"email"}, nil, base); err != nil {
+	userExport, err := idmusecases.StartDataExport(ctx, deps, "admin", "user", []string{"email"}, nil, base)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range 200 {
-		if _, err := idmusecases.StartDataExport(ctx, deps, "admin", "group", []string{"name"}, nil, base.Add(time.Duration(i+1)*time.Second)); err != nil {
+	groupIDs := make([]string, 0, 201)
+	for range 201 {
+		view, err := idmusecases.StartDataExport(ctx, deps, "admin", "group", []string{"name"}, nil, base.Add(time.Second))
+		if err != nil {
 			t.Fatal(err)
 		}
+		groupIDs = append(groupIDs, view.ID)
 	}
-	if count := exportCount(t, deps, idmdomain.ExportTargetUser); count != 0 {
-		t.Fatalf("User のエクスポートが %d 件見えた, want 0", count)
+	slices.Sort(groupIDs)
+	slices.Reverse(groupIDs)
+	users, err := idmusecases.ListDataExports(ctx, deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetUser})
+	if err != nil || len(users) != 1 || users[0].ID != userExport.ID {
+		t.Fatalf("User のエクスポート=%v err=%v, want %s", exportIDs(users), err, userExport.ID)
 	}
-	if count := exportCount(t, deps, idmdomain.ExportTargetGroup); count != 200 {
-		t.Fatalf("Group のエクスポートが %d 件, want 200", count)
+	groups, err := idmusecases.ListDataExports(ctx, deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroup})
+	if err != nil || !slices.Equal(exportIDs(groups), groupIDs[:200]) {
+		t.Fatalf("Group のエクスポートが %d 件, err=%v, want 同時刻のエクスポートを ID の降順で 200 件", len(groups), err)
+	}
+}
+
+//spec:covers REQ-IDMANAGEMENT-040: メンバーの一覧は、作成時刻が同じジョブがページをまたいでも、要求したテナントと Group のジョブだけを返すこと。
+func TestListDataExportsKeepsTheTenantAndGroupScopeAcrossPages(t *testing.T) {
+	deps, _ := seededExportDeps(t)
+	ctx := exportTestCtx()
+	now := time.Date(2026, 7, 25, 9, 0, 0, 0, time.UTC)
+	seed := func(tenant, group string, createdAt time.Time) string {
+		t.Helper()
+		job, _, err := deps.JobRepo.Enqueue(ctx, jobsports.EnqueueInput{
+			TenantID: tenant, Kind: idmusecases.KindDataExport, Lane: jobsdomain.LaneBulk, Now: createdAt,
+			Params: mustMarshal(t, idmusecases.DataExportParams{
+				Target: string(idmdomain.ExportTargetGroupMembership), Filter: map[string]string{"group_id": group},
+			}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job.ID
+	}
+	want := seed("acme", "g1", now.Add(-time.Minute))
+	seed("other", "g1", now)
+	for range 201 {
+		seed("acme", "g2", now)
+	}
+	views, err := idmusecases.ListDataExports(ctx, deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroupMembership, GroupID: "g1"})
+	if err != nil || len(views) != 1 || views[0].ID != want {
+		t.Fatalf("g1 のエクスポート=%v err=%v, want %s", exportIDs(views), err, want)
 	}
 }
 

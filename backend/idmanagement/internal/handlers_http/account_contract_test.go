@@ -14,6 +14,8 @@ import (
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -181,6 +183,36 @@ func TestAccountEmailChangeHTTPContractRefusesExpiredStepUp(t *testing.T) {
 	if len(f.emails.Sent) != 0 || len(*f.events) != 0 || *f.user(t, idmRefusalAlice).Email != before {
 		t.Fatal("step-up refusal sent email, emitted events, or changed the address")
 	}
+}
+
+type unavailableConfirmationSender struct{}
+
+func (unavailableConfirmationSender) SendEmail(context.Context, notificationports.EmailMessage) bool {
+	return false
+}
+
+//spec:covers REQ-IDMANAGEMENT-053, EX-IDMANAGEMENT-053-03: 確認メールの送信に失敗すると 503 を返し、メールアドレスを変えず、EmailSent に失敗を記録すること。
+//verify:operation RequestEmailChange: 503 email_delivery_unavailable の Problem Details とメールアドレスの保持
+func TestAccountEmailChangeHTTPContractReportsDeliveryFailure(t *testing.T) {
+	f := newIdmRefusalServer(t, func(deps *httpadapter.Deps) {
+		deps.Notification.EmailSender = unavailableConfirmationSender{}
+	})
+	session := f.seedSession(t, "email-contract-unavailable", tenancydomain.DefaultTenantID, idmRefusalAlice, withFreshStepUp)
+	before := *f.user(t, idmRefusalAlice).Email
+	rec := f.send(t, idmRefusalRequest{
+		method: http.MethodPost, path: "/api/account/v1/email/change-request", sessionID: session, csrf: idmRefusalCSRF,
+		body: map[string]any{"new_email": "alice-contract@example.test"},
+	})
+	idmContractProblem(t, rec, http.StatusServiceUnavailable, "email_delivery_unavailable")
+	if *f.user(t, idmRefusalAlice).Email != before {
+		t.Fatal("送信に失敗した起票が現在のメールアドレスを変えた")
+	}
+	for _, event := range *f.events {
+		if sent, ok := event.(*idmdomain.EmailSent); ok && sent.Purpose == "email_change" && !sent.Delivered {
+			return
+		}
+	}
+	t.Fatal("確認メールの送信失敗が記録されなかった")
 }
 
 //verify:operation RequestEmailChange: メール変更の要求と確認の HTTP 応答、検証コードと保存したアドレス

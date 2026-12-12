@@ -28,6 +28,8 @@ var (
 	ErrInvalidEmail   = errors.New("email is not a valid address")
 	ErrEmailUnchanged = errors.New("email is unchanged")
 	ErrEmailTaken     = errors.New("email is already in use")
+	// ErrEmailDeliveryUnavailable は確認メールを送信できなかったことを表す。
+	ErrEmailDeliveryUnavailable = errors.New("confirmation email delivery unavailable")
 )
 
 func sha256Hex(value string) string {
@@ -140,6 +142,9 @@ func RequestEmailChange(ctx context.Context, deps RequestEmailChangeDeps, in Req
 		deps.Emit(&idmdomain.EmailSent{
 			At: now, ToHash: sha256Hex(newEmail), Purpose: "email_change", Delivered: delivered,
 		})
+	}
+	if !delivered {
+		return ErrEmailDeliveryUnavailable
 	}
 	return nil
 }

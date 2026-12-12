@@ -201,6 +201,9 @@ model InvalidEmailError is ProblemDetails;
 @doc("指定した新しいメールアドレスが現在のものと同じである。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:email_unchanged` である。")
 model EmailUnchangedError is ProblemDetails;
 
+@doc("メールアドレス変更の確認メールを送信できなかった。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:email_delivery_unavailable` である。")
+model EmailDeliveryUnavailableError is ProblemDetails;
+
 
 @doc("リクエストが指定したエクスポートの列が、対象の許可リストにない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_columns` である。")
 model InvalidExportColumnsError is ProblemDetails;
