@@ -21,9 +21,9 @@ Regulation (EU) 2016/679 — https://eur-lex.europa.eu/eli/reg/2016/679/oj
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| GDPR-CONSENT-WITHDRAWAL | required | MUST | ResourceOwner が同意を撤回でき、撤回後の新規発行には利用しない。`Consent` と `ConsentLifecycle` は OAuth2 Context が担う。 |
-| GDPR-ERASURE | required | MUST | 稼働中のデータベースの PII の消去を、IdManagement の UserLifecycle Purge 遷移と Authentication の資格情報破棄が担う。バックアップからの復元不能は保証しない。 |
-| GDPR-PROCESSING-RECORDS | required | MUST | セキュリティおよび認可イベントの監査記録を定義済みの期間保持する。保持期間は Audit Context が定める。 |
+| GDPR-CONSENT-WITHDRAWAL | required | MUST | ResourceOwner が同意を撤回でき、撤回した同意を以後の新規発行に利用しない（`Consent` と `ConsentLifecycle` は OAuth2 Context が担う）。 |
+| GDPR-ERASURE | required | MUST | 稼働中のデータベースの PII の消去を、IdManagement の UserLifecycle Purge 遷移と Authentication の資格情報破棄が担う（バックアップからの復元不能は保証しない）。 |
+| GDPR-PROCESSING-RECORDS | required | MUST | セキュリティおよび認可イベントの監査記録を、Audit Context が定める期間保持する。 |
 
 `GDPR-ERASURE` は製品の削除機能が担う範囲を示し、GDPR 準拠の完了を宣言するものではない。
 削除予約の猶予期間と成果物の保持期間は各機能仕様が定め、製品共通の消去期限は定義していない。
