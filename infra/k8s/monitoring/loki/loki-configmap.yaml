@@ -1,4 +1,4 @@
-# Single-binary Loki (wi-304). Storage is the PVC mounted at /loki
+# Single-binary Loki. Storage is the PVC mounted at /loki
 # (loki-statefulset.yaml); there is no object-store or retention/compactor
 # tuning here because environments differ (Risk Notes) — an overlay that
 # needs S3/GCS-backed storage or a retention policy replaces this ConfigMap.

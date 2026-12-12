@@ -1,4 +1,4 @@
--- wi-309 / IdentityProviderConnectionStatus is simplified from
+-- IdentityProviderConnectionStatus is simplified from
 -- Draft/Active/Disabled to Active/Disabled. Run this once against an existing
 -- environment BEFORE applying the updated infra/schema/postgres.sql (its
 -- CHECK (status IN ('active', 'disabled')) constraint rejects 'draft' rows).

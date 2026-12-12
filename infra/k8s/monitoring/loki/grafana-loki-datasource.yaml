@@ -1,7 +1,7 @@
 # Registers Loki against the cluster's existing Grafana via the same
 # sidecar-discovery convention grafana-dashboard.yaml already uses
-# (grafana_dashboard: "1") — here with the sidecar's datasource label
-# (wi-304). This repo does not deploy Grafana itself; only the K8s Prometheus
+# (grafana_dashboard: "1") — here with the sidecar's datasource label.
+# This repo does not deploy Grafana itself; only the K8s Prometheus
 # integration lives in ../grafana-dashboard.yaml.
 apiVersion: v1
 kind: ConfigMap

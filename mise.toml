@@ -511,7 +511,7 @@ run = "bun run check/src/runner.ts unspecified-vocabulary"
 description = "Lint shell scripts, audit workflows, and scan for secrets"
 # 3 つとも合わせて 500ms 程度なので分けない。分けた数だけ `mise tasks` が読みにくくなる。
 # 最初の失敗で止めず、落ちたものを全部並べて終わる。
-# ここに無い検査は、置いている理由を言えなかったので外した。判断は wi-434 が持つ。
+# ここに無い検査は、置いている理由を言えなかったので外した。
 # 規則の正本: .github/zizmor.yml と .betterleaks.toml。
 run = '''
 #!/usr/bin/env sh

@@ -1,6 +1,6 @@
 # Provisions the Prometheus and Loki datasources Grafana needs so that the
 # existing dashboard (grafana-dashboard.json) and the Loki Explore view work
-# without any manual setup (wi-304).
+# without any manual setup.
 apiVersion: 1
 
 datasources:

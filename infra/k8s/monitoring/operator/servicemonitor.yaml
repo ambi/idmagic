@@ -16,7 +16,7 @@ spec:
       interval: 30s
       scrapeTimeout: 10s
 ---
-# wi-261 T006: one ServiceMonitor covers all three lane Services
+# one ServiceMonitor covers all three lane Services
 # (idmagic-worker-{latency-sensitive,default,bulk}) via matchExpressions,
 # since they share the metrics-only "metrics" Service port name.
 apiVersion: monitoring.coreos.com/v1

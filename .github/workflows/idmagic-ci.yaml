@@ -178,7 +178,7 @@ jobs:
           name: frontend-coverage
           path: frontend/coverage/
 
-  # ブラウザー E2E はローカルの標準ゲートから外してある (wi-497)。スタック起動を要求するのは
+  # ブラウザー E2E はローカルの標準ゲートから外してある。スタック起動を要求するのは
   # このテストだけであり、静的検査と単体テストのたびに毎回払う費用ではない。後退検出はここが持つ。
   ui-e2e:
     name: Run the browser end-to-end tests

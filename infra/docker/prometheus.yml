@@ -1,5 +1,5 @@
 # Minimal scrape example for the MetricsExposition interface (system.yaml).
-# wi-11 (Kubernetes/monitoring assets) owns the production ServiceMonitor,
+# infra/k8s/monitoring owns the production ServiceMonitor,
 # recording rules, alert rules, and dashboards built on top of this catalog.
 global:
   scrape_interval: 15s

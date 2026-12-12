@@ -1,4 +1,4 @@
--- wi-350 / The CSV artifact store is no longer User-specific: User and Group CSV
+-- The CSV artifact store is no longer User-specific: User and Group CSV
 -- both keep their upload payloads and their result error pages in it. Run this
 -- once against an existing environment BEFORE applying the updated
 -- infra/schema/postgres.sql.

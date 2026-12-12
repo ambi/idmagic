@@ -2,7 +2,7 @@
 # lane's claim/execution capacity is never consumed by another lane's
 # backlog. JOB_WORKER_LANES pins each Deployment to exactly one lane (unlike
 # the docker-compose dev worker, which leaves it unset and runs compat mode).
-# Each Deployment exposes a metrics-only /metrics listener (wi-261 T006,
+# Each Deployment exposes a metrics-only /metrics listener (
 # MetricsExposition system.yaml) — worker has no other HTTP surface.
 apiVersion: apps/v1
 kind: Deployment

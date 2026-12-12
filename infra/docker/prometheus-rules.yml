@@ -1,6 +1,6 @@
 # Minimal recording/alert rules built only on the metric catalog exposed by
 # GET /metrics (system.yaml MetricsExposition; see README "Metrics" section).
-# wi-11 (Kubernetes/monitoring assets) turns these into the cluster
+# infra/k8s/monitoring turns these into the cluster
 # PrometheusRule/ServiceMonitor/Grafana provisioning; this file is its input,
 # not a production deployment artifact.
 #
@@ -30,7 +30,7 @@ groups:
           sum(rate(authn_login_throttle_total{outcome="throttled"}[5m]))
           / sum(rate(authn_login_throttle_total[5m]))
 
-  # wi-261 T006: lane is always a bounded execution-lane label
+  # lane is always a bounded execution-lane label
   # (latency_sensitive/default/bulk), never tenant_id/job_id.
   - name: idmagic-jobs-golden-signals
     rules:
@@ -53,7 +53,7 @@ groups:
       - record: idmagic:audit_export_limits:rate5m
         expr: sum by (limit) (rate(idmagic_audit_export_limits_total[5m]))
 
-  # wi-396: class is always a bounded support.PriorityClass
+  # class is always a bounded support.PriorityClass
   # (interactive_auth/management/management_bulk/infrastructure/unclassified),
   # never a resolved path or tenant value.
   - name: idmagic-admission-control
