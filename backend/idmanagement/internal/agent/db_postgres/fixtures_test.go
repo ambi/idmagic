@@ -24,7 +24,7 @@ import (
 // 本パッケージは pgfixtures が依存する Agent repository 自身を所有するため、
 // pgfixtures を import すると postgres -> pgfixtures -> postgres の import cycle に
 // なる。shared/db_postgres 自身の内部テストと同じ理由で、
-// 引き続き自前の unexported フィクスチャヘルパーを持つ (wi-178)。
+// 引き続き自前の unexported フィクスチャヘルパーを持つ。
 
 // testClock は決定的なタイムスタンプ生成に用いる基準時刻。
 func testClock() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }

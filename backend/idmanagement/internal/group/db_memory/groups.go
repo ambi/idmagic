@@ -59,7 +59,7 @@ func (r *GroupRepository) ListAll(_ context.Context, tenantID string) ([]*groupd
 	return out, nil
 }
 
-// ListPage implements ports.GroupRepository.ListPage (wi-159): keyset
+// ListPage implements ports.GroupRepository.ListPage: keyset
 // pagination ordered by (Name, ID) ascending, strictly after the given keyset.
 func (r *GroupRepository) ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error) {
 	return r.ListPageFiltered(ctx, tenantID, "", afterName, afterID, limit)

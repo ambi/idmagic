@@ -413,7 +413,7 @@ func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 	}
 }
 
-// TestCreateUser_rejectsWhenHardQuotaExceeded is a wi-160 T004.1 RED test for
+// TestCreateUser_rejectsWhenHardQuotaExceeded is a test for
 // the SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the users resource.
 func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
@@ -453,7 +453,7 @@ func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	}
 }
 
-// TestDeleteUser_decrementsQuotaUsage is a wi-160 T004.1 RED test: hard
+// TestDeleteUser_decrementsQuotaUsage is a test: hard
 // deleting a user must free its quota slot so a subsequent create at the same
 // limit succeeds.
 func TestDeleteUser_decrementsQuotaUsage(t *testing.T) {

@@ -33,7 +33,7 @@ type GroupCSVSchema struct {
 }
 
 // groupCSVColumns は import 互換列の閉じた集合であり、export の既定の並びでもある。
-// `email` と `attributes` は意図的に含まない (wi-350 Out of Scope)。
+// `email` と `attributes` は意図的に含まない 。
 var groupCSVColumns = []GroupCSVColumn{
 	{Key: "id"},
 	{Key: "name"},

@@ -18,7 +18,7 @@ type AgentRepository interface {
 	ListAll(ctx context.Context, tenantID string) ([]*agentdomain.Agent, error)
 	// ListPage returns up to limit agents for tenantID ordered by (name, id)
 	// ascending, strictly after the keyset (afterName, afterID). Pass "", ""
-	// for the first page. Backs ListAgents keyset pagination (wi-159).
+	// for the first page. Backs ListAgents keyset pagination.
 	ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*agentdomain.Agent, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*agentdomain.Agent, error)
 	Count(ctx context.Context, tenantID string) (int64, error)

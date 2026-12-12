@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// UserRepository (IdManagement)。クエリは sqlc 生成 (wi-178);
+// UserRepository (IdManagement)。クエリは sqlc 生成;
 // Pool は DBTX を構造的に満たす。
 type UserRepository struct{ Pool sharedpg.DB }
 
@@ -150,7 +150,7 @@ func (r *UserRepository) ListPurgeCandidates(ctx context.Context, tenantID strin
 	return usersFromRows(New(r.Pool).ListUserPurgeCandidates(ctx, tenantID))
 }
 
-// ListPage implements ports.UserRepository.ListPage (wi-159): keyset
+// ListPage implements ports.UserRepository.ListPage: keyset
 // pagination ordered by (preferred_username, id) ascending, strictly after
 // the given keyset ("", "" for the first page).
 func (r *UserRepository) ListPage(ctx context.Context, tenantID, afterUsername, afterID string, limit int) ([]*userdomain.User, error) {

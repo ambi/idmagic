@@ -7,7 +7,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 )
 
-// 組み込み属性カタログ (wi-19 / )。
+// 組み込み属性カタログ。
 //
 // core (User の型付きフィールド: sub / preferred_username / name / given_name /
 // family_name / email / email_verified / roles / lifecycle) 以外の OIDC §5.1
@@ -136,7 +136,7 @@ func BuiltinUserAttributeDefs() []UserAttributeDef {
 }
 
 // ClaimsForScopes は visibility=claim_exposed の属性のうち、要求 scope で開示が
-// 許可されたものを OIDC claim の map に変換する (OIDC Core §5.4 / wi-19)。core の
+// 許可されたものを OIDC claim の map に変換する (OIDC Core §5.4)。core の
 // 型付きフィールド (name / email など) は呼び出し側が別途扱い、本関数は
 // User.Attributes に入った sparse 属性だけを対象とする。address_* キーは §5.1.1 の
 // 入れ子 address オブジェクトへ再構成する。値が無い属性は出力しない。

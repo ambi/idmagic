@@ -20,7 +20,7 @@ type Querier interface {
 	ListDynamicGroupRules(ctx context.Context, tenantID string) ([]string, error)
 	ListGroupMembersByGroup(ctx context.Context, arg ListGroupMembersByGroupParams) ([]*ListGroupMembersByGroupRow, error)
 	ListGroupsByTenant(ctx context.Context, tenantID string) ([]*Group, error)
-	// First page of ListGroups keyset pagination (wi-159): stable sort by
+	// First page of ListGroups keyset pagination: stable sort by
 	// (name, id) so admins see the pre-existing alphabetical order. A non-empty
 	// filter_query keeps groups whose name, email or id contains it
 	// (REQ-IDMANAGEMENT-111); the caller escapes LIKE wildcards.

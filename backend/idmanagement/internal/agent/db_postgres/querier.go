@@ -27,7 +27,7 @@ type Querier interface {
 	ListAgentObservationsPage(ctx context.Context, arg ListAgentObservationsPageParams) ([]*AgentObservation, error)
 	ListAgentObservationsPageBefore(ctx context.Context, arg ListAgentObservationsPageBeforeParams) ([]*AgentObservation, error)
 	ListAgentsByTenant(ctx context.Context, tenantID string) ([]*Agent, error)
-	// First page of ListAgents keyset pagination (wi-159): stable sort
+	// First page of ListAgents keyset pagination: stable sort
 	// by (name, id) so admins see the pre-existing alphabetical order.
 	ListAgentsByTenantPage(ctx context.Context, arg ListAgentsByTenantPageParams) ([]*Agent, error)
 	// Continuation page: resumes strictly after the (name, id) keyset of the

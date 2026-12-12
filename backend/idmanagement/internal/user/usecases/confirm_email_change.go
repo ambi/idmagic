@@ -21,7 +21,7 @@ import (
 var ErrInvalidEmailChangeToken = errors.New("email change token is invalid or expired")
 
 // ConfirmEmailChangeDeps / Input は新アドレスへ送ったワンタイムトークンを消費し、
-// primary email を確定する (self-service, wi-21)。トークンが所有確認の証左なので
+// primary email を確定する (self-service)。トークンが所有確認の証左なので
 // 認証済みセッションは要求しない (reset password と同方針)。
 type ConfirmEmailChangeDeps struct {
 	UserRepo   userports.UserRepository

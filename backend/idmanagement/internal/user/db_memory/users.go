@@ -255,7 +255,7 @@ func (r *UserRepository) ListPurgeCandidates(_ context.Context, tenantID string)
 	return cloneUsers(out), nil
 }
 
-// ListPage implements ports.UserRepository.ListPage (wi-159): keyset
+// ListPage implements ports.UserRepository.ListPage: keyset
 // pagination ordered by (PreferredUsername, ID) ascending, strictly after the
 // given keyset.
 func (r *UserRepository) ListPage(_ context.Context, tenantID, afterUsername, afterID string, limit int) ([]*userdomain.User, error) {

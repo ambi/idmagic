@@ -45,7 +45,7 @@ type AdminGroupDeps struct {
 	GroupRepo groupports.GroupRepository
 	UserRepo  userports.UserRepository
 	Emit      func(spec.DomainEvent) error
-	// QuotaRepo enforces the tenant's Hard Quota on groups (wi-160).
+	// QuotaRepo enforces the tenant's Hard Quota on groups.
 	// nil skips enforcement (e.g. wiring gaps in tests/tools not yet updated);
 	// production bootstrap always sets it.
 	QuotaRepo tenantports.QuotaRepository
@@ -141,7 +141,7 @@ type GroupView struct {
 	MemberCount int
 }
 
-// ListGroups returns up to limit+1 groups after the given keyset (wi-159)
+// ListGroups returns up to limit+1 groups after the given keyset
 // — callers pass limit+1 to detect whether a next page exists, then
 // trim to limit before responding. A non-empty query keeps only the groups
 // whose name, email or id contains it (REQ-IDMANAGEMENT-111).

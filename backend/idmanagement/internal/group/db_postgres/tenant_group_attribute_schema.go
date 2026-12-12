@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TenantGroupAttributeSchemaRepository は tenant ごとの Group custom 属性定義を保持する
-// (wi-315)。定義一覧は attributes JSONB 列に格納する。クエリは sqlc 生成; Pool は
+// TenantGroupAttributeSchemaRepository は tenant ごとの Group custom 属性定義を保持する。
+// 定義一覧は attributes JSONB 列に格納する。クエリは sqlc 生成; Pool は
 // DBTX を構造的に満たす。
 type TenantGroupAttributeSchemaRepository struct{ Pool sharedpg.DB }
 

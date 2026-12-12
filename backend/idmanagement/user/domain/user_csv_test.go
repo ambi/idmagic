@@ -66,7 +66,7 @@ func TestParseUserCSVAcceptsPermutedPartialHeadersAndPreservesPresence(t *testin
 }
 
 // scenario: 管理者は組み込み拡張属性 (department など) を CSV エクスポート/インポートの
-// 対象に含められる (models.DataExportColumn, wi-352)。builtin defs は attr:<key> で
+// 対象に含められる (models.DataExportColumn)。builtin defs は attr:<key> で
 // tenant custom 属性の custom:<key> と区別する。
 func TestParseUserCSVResolvesBuiltinAttributeAsAttrPrefixedColumn(t *testing.T) {
 	defs := append(BuiltinUserAttributeDefs(), UserAttributeDef{

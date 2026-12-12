@@ -9,7 +9,7 @@ import (
 
 // UserMutation は User 集約の 1 回の変更を、governance 側の観測に必要な最小情報で
 // 表す。Before は作成時 nil、Changed は属性変更で実際に変わった field 名。IdManagement は
-// LifecycleWorkflow の型を知らずにこの値だけを渡す (wi-237)。
+// LifecycleWorkflow の型を知らずにこの値だけを渡す。
 type UserMutation struct {
 	// Apply は、最新の User を排他して条件を確かめ、保存する変更を当てる。
 	// nil のときは、作成など従来どおり After を保存する。
