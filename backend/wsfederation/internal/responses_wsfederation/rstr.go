@@ -1,4 +1,4 @@
-// Package wsfed は WsFederation モジュールの WS-Federation passive アダプタ (wi-61)。
+// Package wsfed は WsFederation モジュールの WS-Federation passive アダプタ。
 //
 // 署名済み SAML assertion (samltoken アダプタ) を WS-Trust の RequestSecurityTokenResponse
 // (RSTR) に包み、relying party へ自動 POST する passive レスポンスを組み立てる。XML 構造は etree、
@@ -18,7 +18,7 @@ import (
 )
 
 // WS-Federation passive で用いる名前空間。WS-Fed 1.x passive は WS-Trust 2005/02 を用いる。
-// Entra 等との相互運用上の最終確認は wi-64 (実テナント検証) で行う。
+// Entra 等との相互運用上の最終確認は実テナントでの検証 (#152) で行う。
 const (
 	nsTrust      = "http://schemas.xmlsoap.org/ws/2005/02/trust"
 	nsPolicy     = "http://schemas.xmlsoap.org/ws/2004/09/policy"

@@ -30,9 +30,7 @@ export async function checkLinks(snapshot: WorkspaceSnapshot): Promise<CheckOutc
       existingPaths.add(parent)
       parent = posix.dirname(parent)
     }
-    // 作業項目は issue への移行を待つ凍結した記録であり、後のファイルの移動に追従させない。
-    // リンク先としては残すので、ほかの文書から記録へのリンクは検査を続ける。
-    if (path.endsWith('.md') && !path.startsWith('work-items/')) {
+    if (path.endsWith('.md')) {
       documents.set(path, await snapshot.read(path))
     }
   }

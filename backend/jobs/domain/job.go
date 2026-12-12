@@ -36,18 +36,18 @@ func (s JobStatus) Valid() bool {
 type JobKind string
 
 const (
-	// KindNoopEcho is the wi-42 core-runtime smoke-test job kind.
+	// KindNoopEcho is the core-runtime smoke-test job kind.
 	KindNoopEcho           JobKind = "noop_echo"
 	KindUserImportPreview  JobKind = "user_import_preview"
 	KindUserImportApply    JobKind = "user_import_apply"
 	KindGroupImportPreview JobKind = "group_import_preview"
 	KindGroupImportApply   JobKind = "group_import_apply"
-	// KindGroupMembershipImport* は per-group membership CSV の preview/apply
-	// (wi-351)。Group 本体の import とは対象も語彙も違うため別の kind とする。
+	// KindGroupMembershipImport* は per-group membership CSV の preview/apply。
+	// Group 本体の import とは対象も語彙も違うため別の kind とする。
 	KindGroupMembershipImportPreview JobKind = "group_membership_import_preview"
 	KindGroupMembershipImportApply   JobKind = "group_membership_import_apply"
 	KindDynamicGroupReconcile        JobKind = "dynamic_group_reconcile"
-	// KindDataKeyReencryption is wi-97's DataKeys re-encryption job
+	// KindDataKeyReencryption is the DataKeys re-encryption job
 	// (docs/modules/data-keys/): it drives a registered
 	// FieldMigrator through pending rows onto a tenant's active
 	// DataEncryptionKey version.

@@ -73,7 +73,7 @@ func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEve
 }
 
 // newAgentDepsWithQuota is like newAgentDeps but pins the tenant's agents
-// Hard Quota to limit (wi-160).
+// Hard Quota to limit.
 func newAgentDepsWithQuota(t *testing.T, tenantID string, limit int) agentusecases.AdminAgentDeps {
 	t.Helper()
 	deps, _ := newAgentDeps(t)
@@ -133,7 +133,7 @@ func TestRegisterAgentNameUniquenessAndOwnerDefault(t *testing.T) {
 	}
 }
 
-// TestRegisterAgent_rejectsWhenHardQuotaExceeded is a wi-160 T004.3 RED test
+// TestRegisterAgent_rejectsWhenHardQuotaExceeded is a test
 // for the SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the agents resource.
 func TestRegisterAgent_rejectsWhenHardQuotaExceeded(t *testing.T) {
@@ -166,7 +166,7 @@ func TestRegisterAgent_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	}
 }
 
-// TestDeleteAgent_decrementsQuotaUsage is a wi-160 T004.3 RED test: deleting
+// TestDeleteAgent_decrementsQuotaUsage is a test: deleting
 // an agent must free its quota slot so a subsequent register at the same
 // limit succeeds.
 func TestDeleteAgent_decrementsQuotaUsage(t *testing.T) {

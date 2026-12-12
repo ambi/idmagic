@@ -10,7 +10,7 @@ import { checkAgentGuidance } from './check-agent-guidance.ts'
 const guidance = [
   '# 手順',
   '',
-  '`mise run brief -- wi-1 --target backend --concern contract --concern boundary` を実行する。',
+  '`mise run brief -- --kind feature --target backend --concern contract --concern boundary` を実行する。',
   '',
   '- docs/development/coding-style.md、docs/development/task-context.md、docs/README.md',
   '- docs/design/application/backend.md、docs/modules/<module>/README.md',

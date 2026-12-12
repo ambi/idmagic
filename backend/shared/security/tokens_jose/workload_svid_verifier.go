@@ -1,6 +1,6 @@
 // Package tokens_jose: 外部 workload attestation token (JWT-SVID / Kubernetes
 // projected ServiceAccount token / クラウド instance identity token) の検証
-// (JWKS/JWT 検証基盤を再利用、[[wi-54-workload-identity-federation-spiffe]])。
+// (JWKS/JWT 検証基盤を再利用)。
 package tokens_jose
 
 import (
@@ -53,7 +53,7 @@ type WorkloadSVIDExpectation struct {
 }
 
 // oidcWorkloadAlgs は外部 issuer のデフォルト (Kubernetes、クラウドは RS256 が多い) を含む
-// OIDC の集合。本アプリの自己発行 JWT より広いが、wi-54 から変えていない。
+// OIDC の集合。本アプリの自己発行 JWT より広いが、導入時から変えていない。
 var oidcWorkloadAlgs = []string{"PS256", "ES256", "RS256"}
 
 // spiffeWorkloadAlgs は SPIFFE の JWT-SVID 仕様が列挙する集合。

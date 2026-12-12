@@ -17,7 +17,7 @@ import (
 // processes (everything reachable from Assemble/AssembleNotification), so a
 // typo in a key they share is caught the same way regardless of which
 // process starts first. It is parsed once via LoadSharedConfig and passed
-// down instead of each adapter re-reading env (wi-103).
+// down instead of each adapter re-reading env.
 type SharedConfig struct {
 	AuditExportPolicy auditdomain.ExportPolicy
 	// Issuer は API がトークンを、worker が失効を伝える SET を発行するときの公開 URL である。

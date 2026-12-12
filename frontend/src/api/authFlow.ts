@@ -103,7 +103,7 @@ export async function submitTOTP(
 }
 
 // loginWithPasskey は login 第二要素の WebAuthn フロー: challenge 取得 →
-// navigator.credentials.get → assertion 検証 (wi-26)。
+// navigator.credentials.get → assertion 検証。
 export async function loginWithPasskey(
   csrfToken: string,
   returnTo?: string,

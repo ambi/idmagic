@@ -11,7 +11,7 @@ import (
 // TenantSaltBytes は相関 salt のバイト長 (256 bit)。
 const TenantSaltBytes = 32
 
-// InMemoryTenantSaltStore は dev/test 用の tenant-aware な相関 salt ストア (wi-145)。
+// InMemoryTenantSaltStore は dev/test 用の tenant-aware な相関 salt ストア。
 // 対象 ID は文脈から読み、初回取得時に 32 byte を生成する。
 type InMemoryTenantSaltStore struct {
 	mu       sync.Mutex

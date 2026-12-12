@@ -1,5 +1,5 @@
 // Package tokens_jose: 外部 SSF transmitter からの Security Event Token (SET,
-// RFC 8417) の検証 (§ReceiveSecurityEvent, [[wi-58-continuous-access-evaluation-agent-revocation]])。
+// RFC 8417) の検証 (§ReceiveSecurityEvent)。
 package tokens_jose
 
 import (

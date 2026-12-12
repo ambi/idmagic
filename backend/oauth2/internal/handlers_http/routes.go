@@ -4,7 +4,7 @@
 // userinfo/par/device/discovery/register) と、認可トランザクションの画面 (transaction/
 // consent/end_session)、および client/consent/key の管理 API を所有する。
 // 管理ロールの表示は Authorization、監査 (audit_event) の管理 API は audit context が
-// 所有する (wi-146)。共有基盤 support.Deps を受け取り router から登録される。
+// 所有する。共有基盤 support.Deps を受け取り router から登録される。
 package handlers_http
 
 import (
@@ -79,12 +79,12 @@ type Deps struct {
 	TokenIssuer                oauthports.TokenIssuer
 	AgentRepo                  agentports.AgentRepository
 	// RevocationEpochRepo backs Introspect's fail-closed Agent revocation
-	// check (wi-58). nil skips the check.
+	// check. nil skips the check.
 	RevocationEpochRepo ssports.AgentRevocationEpochRepository
 	// UserRevocationEpochRepo backs the User revocation check (REQ-SHAREDSIGNALS-012).
 	UserRevocationEpochRepo ssports.UserRevocationEpochRepository
 	// WorkloadVerifier is the composition-root wiring point for workload
-	// identity federation ([[wi-54-workload-identity-federation-spiffe]]).
+	// identity federation.
 	// nil rejects subject_token_type=JWT URN token-exchange as unsupported.
 	WorkloadVerifier    oauthports.WorkloadTokenVerifier
 	TokenIntrospector   oauthports.TokenIntrospector
@@ -101,7 +101,7 @@ type Deps struct {
 	// McpToolDiscovery は公開された MCP サーバーへの取得の通信である (REQ-OAUTH2-095)。
 	McpToolDiscovery oauthports.McpServerFetcher
 	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (client
-	// registration) and consents (wi-160). nil skips enforcement.
+	// registration) and consents. nil skips enforcement.
 	QuotaRepo tenantports.QuotaRepository
 
 	// AuthnResolver は対話のログインが作ったログインセッションを読む。Authentication が所有し、

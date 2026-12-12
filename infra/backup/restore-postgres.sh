@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restores a pg_dump custom-format backup into a target PostgreSQL database
-# and runs the post-restore consistency check (wi-101).
+# and runs the post-restore consistency check.
 #
 # Connects via the standard libpq PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE
 # environment variables (same convention as infra/schema/README.md's

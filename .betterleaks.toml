@@ -31,7 +31,7 @@ description = "mise run test-go-mutation が作業ツリーごとに残す、Git
 paths = ['''^\.gamut/''']
 
 [[allowlists]]
-description = "work item 実装用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。"
+description = "作業用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。"
 paths = ['''^\.worktrees/''']
 
 [[allowlists]]

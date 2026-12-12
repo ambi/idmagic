@@ -63,7 +63,7 @@ describe('CI の全体結果', () => {
       return { code: await child.exited, output }
     }
     for (const paths of [
-      ['work-items/a.md'],
+      ['docs/development/a.md'],
       ['frontend/src/app.tsx'],
       ['backend/tenancy/user.go'],
       ['spec/main.tsp'],

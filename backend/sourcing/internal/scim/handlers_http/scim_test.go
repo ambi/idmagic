@@ -409,7 +409,7 @@ func TestScimListGroupsFilter(t *testing.T) {
 	}
 }
 
-// schema URN プレフィックス付き属性名の契約を固定する (interfaces.ListScimUsers、wi-244)。
+// schema URN プレフィックス付き属性名の契約を固定する (interfaces.ListScimUsers)。
 //
 //spec:covers RFC7644-FILTERING: meta.lastModified への gt/eq (dateTime 実時刻比較) と
 func TestScimListUsersDateTimeFilterAndURNPrefix(t *testing.T) {

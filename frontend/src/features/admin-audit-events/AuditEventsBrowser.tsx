@@ -27,7 +27,7 @@ import {
 } from './AdminAuditEventsPage.i18n'
 import { AuditExportPanel } from './AuditExportPanel'
 
-// wi-147: 「誰を検索するか」を含むすべての検索条件を1つの一覧に統一する。quick.* は
+// 「誰を検索するか」を含むすべての検索条件を1つの一覧に統一する。quick.* は
 // registry の filter attribute ではなく、トップレベル query param (category/sub/username) へ
 // 変換される疑似フィールド。それ以外は既存の registry allowlist の filter[] へ変換される。
 type AuditFilterField =
@@ -46,7 +46,7 @@ type AuditFilterField =
   | 'delegation.depth'
   | 'delegation.mode'
 
-// wi-377: 委譲の軸。エージェントが利用者を代行した操作を、利用者本人の操作と区別して引く。
+// 委譲の軸。エージェントが利用者を代行した操作を、利用者本人の操作と区別して引く。
 const DELEGATION_FIELDS: AuditFilterField[] = [
   'actor.type',
   'agent.id',
@@ -196,7 +196,7 @@ function delegationChainOf(event: AdminAuditEvent | null): DelegationChain | und
 
 // datetime-local 入力は timezone を持たないローカル時刻表記を要求する。API 用 ISO 文字列
 // (buildQuery が new Date(after).toISOString() で生成) を、URL 経由で受け取った検索条件から
-// フォームへ復元する際はローカル時刻へ戻す (wi-147)。
+// フォームへ復元する際はローカル時刻へ戻す。
 function isoToDatetimeLocal(iso?: string): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -205,7 +205,7 @@ function isoToDatetimeLocal(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-// URL query (category / sub / username / filter[]) を検索条件一覧の行へ復元する (wi-147)。
+// URL query (category / sub / username / filter[]) を検索条件一覧の行へ復元する。
 // トップレベル query param もすべて同じ一覧の行として表示し、UI 上の置き場所を1つに統一する。
 function filtersFromSearch(search?: AdminAuditEventsSearchParams): AuditFilterRow[] {
   const rows: AuditFilterRow[] = []
@@ -227,7 +227,7 @@ function filtersFromSearch(search?: AdminAuditEventsSearchParams): AuditFilterRo
 // AuditEventsBrowser は監査イベントの検索フォーム、一覧、詳細、エクスポートを持つ。
 //
 // 権限判断はここに無い。どのテナントを扱うかは呼び出し側が渡す listEvents と exportClient が
-// 決め、この部品は結果を描くだけである。範囲を切り替える入力も持たない (wi-462)。
+// 決め、この部品は結果を描くだけである。範囲を切り替える入力も持たない。
 export function AuditEventsBrowser({
   events: initial,
   pagination,
@@ -256,7 +256,7 @@ export function AuditEventsBrowser({
   onPage?: (cursor: string | null) => void
   cursorReset?: boolean
   // 初期表示 (loader) 側の取得失敗。URL の検索条件が壊れていてもページ自体は表示し、
-  // ページ内のエラー表示に留める (wi-147)。
+  // ページ内のエラー表示に留める。
   initialError?: string
 }) {
   const [events, setEvents] = useState(initial)
@@ -655,7 +655,7 @@ export function AuditEventsBrowser({
   )
 }
 
-// wi-377: 委譲チェーンを展開して表示する。参加者は外側 (現在の行為者) から内側へ並び、
+// 委譲チェーンを展開して表示する。参加者は外側 (現在の行為者) から内側へ並び、
 // 最後が代行された主体である。参加者をクリックすると、その参加者がチェーンのどの段に
 // いても引ける delegation.actor での絞り込みに切り替える。
 function DelegationChainView({

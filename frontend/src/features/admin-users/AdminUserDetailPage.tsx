@@ -71,7 +71,7 @@ import {
   useUserGroups,
 } from './AdminUsersShared'
 
-// AdminUserDetailPage はユーザーの全情報を扱う専用詳細画面 (wi-39)。右ペインの
+// AdminUserDetailPage はユーザーの全情報を扱う専用詳細画面。右ペインの
 // 簡易ビューに収まらない網羅情報 (全プロフィール / 全属性 / ライフサイクル /
 // 強制アクション / ロール / グループ) をここに集約し、縦スクロール前提で見せる。
 export function AdminUserDetailPage({

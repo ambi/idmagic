@@ -476,7 +476,7 @@ export async function getAdminGroupMemberImport(groupId: string, jobId: string, 
   )
 }
 
-// wi-148: 管理者向け CSV データエクスポート (per-type)。各リソース種別ごとに同じ形の
+// 管理者向け CSV データエクスポート (per-type)。各リソース種別ごとに同じ形の
 // start / list / get / file を持つため、base path でパラメタ化した ExportCollection にする。
 export type StartExportInput = { columns: string[]; filter?: Record<string, string> }
 type DataExportListResponse = { exports: DataExportJob[] }
@@ -938,7 +938,7 @@ export async function revokeAdminConsent(
   )
 }
 
-// イベントカテゴリ (wi-44 統合)。認証サブ分類 + 管理操作カテゴリ。
+// イベントカテゴリ。認証サブ分類 + 管理操作カテゴリ。
 export type AdminAuditEventCategory =
   | 'authentication'
   | 'success'
@@ -957,7 +957,7 @@ export type AdminAuditEventQuery = {
   type?: string
   category?: AdminAuditEventCategory
   sub?: string
-  // username (wi-147): 実アカウントが常に確定するイベントの検索用。サーバ側で user_id に
+  // username: 実アカウントが常に確定するイベントの検索用。サーバ側で user_id に
   // 解決してから絞り込む (該当なしは 0 件)。
   username?: string
   after?: string
@@ -969,7 +969,7 @@ export type AdminAuditEventQuery = {
   filter?: string[]
 }
 
-// 監査イベント検索フォームが URL query string と同期する部分 (wi-147)。type と cursor は
+// 監査イベント検索フォームが URL query string と同期する部分。type と cursor は
 // 検索フォームの入力ではないため除く (cursor はページ位置を表す URL 状態)。
 export type AdminAuditEventsSearchParams = Omit<AdminAuditEventQuery, 'type'>
 
@@ -995,7 +995,7 @@ export type AdminAuditEventPage = PaginationPageMetadata & {
 
 // テナントの範囲は経路が決める。監査イベントの検索は 2 本あり、
 // /api/admin/v1/audit-events が要求先テナントに閉じ、/api/admin/v1/system/audit-events が
-// 制御面主体だけに全テナントを返す。範囲を切り替えるクエリは持たない (wi-462)。
+// 制御面主体だけに全テナントを返す。範囲を切り替えるクエリは持たない。
 async function fetchAuditEventPage(
   base: string,
   query: AdminAuditEventQuery,
@@ -1070,8 +1070,8 @@ export type AuditExportClient = ReturnType<typeof auditExportClient>
 export const adminAuditExports = auditExportClient('/api/admin/v1/audit-events/exports')
 export const systemAuditExports = auditExportClient('/api/admin/v1/system/audit-events/exports')
 
-// event.type / outcome / actor.type / delegation.mode を選択式にするための選択肢一覧
-// (wi-147 / wi-377)。UI 側でハードコードせず、Go 側の単一の正 (auditEventCategoryTypes /
+// event.type / outcome / actor.type / delegation.mode を選択式にするための選択肢一覧。
+// UI 側でハードコードせず、Go 側の単一の正 (auditEventCategoryTypes /
 // eventOutcome / DelegationMode) から機械的に取得する。
 export type AdminAuditEventSearchOptions = {
   event_types: string[]
@@ -1084,7 +1084,7 @@ export async function listAdminAuditEventSearchOptions(): Promise<AdminAuditEven
   return request<AdminAuditEventSearchOptions>('/api/admin/v1/audit-events/search-options')
 }
 
-// 非同期ジョブの管理 API (wi-157)。参照と取り消しだけで、投入も再試行も持たない。
+// 非同期ジョブの管理 API。参照と取り消しだけで、投入も再試行も持たない。
 export type AdminJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 export type AdminJobLane = 'latency_sensitive' | 'default' | 'bulk'
 
@@ -1132,7 +1132,7 @@ function adminJobParams(query: AdminJobQuery): URLSearchParams {
 
 // ジョブも監査と同じく、テナントの範囲は呼ぶ経路が決める。
 // /api/admin/v1/jobs は要求先テナントに閉じ、/api/admin/v1/system/jobs は制御面主体だけに
-// 全テナントを扱わせる (wi-462)。
+// 全テナントを扱わせる。
 async function fetchJobPage(base: string, query: AdminJobQuery): Promise<AdminJobPage> {
   const params = adminJobParams(query)
   return request<AdminJobPage>(params.size > 0 ? `${base}?${params.toString()}` : base)
@@ -1425,7 +1425,7 @@ export async function deleteIdentityProviderConnection(
     adminRequest(csrfToken, 'DELETE'),
   )
 }
-// 通知テンプレート (wi-288)。文面は組込み既定カタログとテナント上書きの
+// 通知テンプレート。文面は組込み既定カタログとテナント上書きの
 // 2 段で解決され、DELETE (reset) は上書きを消して組込み既定へ戻す。
 function notificationTemplatePath(templateKey: string, locale: string): string {
   return `/api/admin/v1/tenant/notification-templates/${encodeURIComponent(templateKey)}/${encodeURIComponent(locale)}`
@@ -1956,7 +1956,7 @@ export async function unbindAdminAgentCredential(
   )
 }
 
-// Application カタログ (wi-69)。種別を選びプロトコル設定もまとめて入力する一括作成 API。
+// Application カタログ。種別を選びプロトコル設定もまとめて入力する一括作成 API。
 // backend が OAuth2 client / WS-Fed RP を作成し、Application と binding を一括で作る。
 export type CreateAdminApplicationInput = {
   name: string
@@ -2339,7 +2339,7 @@ export async function updateAppSignInPolicy(
   )
 }
 
-// テナントデフォルトサインインポリシー (wi-115)。
+// テナントデフォルトサインインポリシー。
 export async function getTenantDefaultSignInPolicy(): Promise<TenantDefaultSignInPolicyView> {
   return request<TenantDefaultSignInPolicyView>('/api/admin/v1/default-sign-in-policy')
 }
@@ -2384,7 +2384,7 @@ export async function revokeMfaEnrollmentBypass(csrfToken: string, userID: strin
   )
 }
 
-// wi-143 / 第2層: 管理者による認証器の緊急リセット。削除のみを行い、
+// 第2層: 管理者による認証器の緊急リセット。削除のみを行い、
 // 代わりの factor は登録しない。TOTP / WebAuthn が両方無くなった場合だけ
 // reenrollment_required=true になり、単発の enrollment bypass が自動発行される。
 export type AuthenticatorResetTarget = 'totp' | 'webauthn' | 'recovery_code'
@@ -2406,7 +2406,7 @@ export async function resetUserAuthenticators(
   )
 }
 
-// Admin session management (wi-28 T007): view and revoke a
+// Admin session management: view and revoke a
 // target user's sessions. Unlike self-service /api/account/v1/sessions, these
 // have no `current` marker and session revoke also cascades to that
 // session's refresh tokens server-side (RevokeTokensBySid).
@@ -2436,7 +2436,7 @@ export async function revokeAllAdminUserSessions(csrfToken: string, userID: stri
   )
 }
 
-// ApplicationCategory の管理 (wi-70)。tenant 単位で定義し Application に付与する。
+// ApplicationCategory の管理。tenant 単位で定義し Application に付与する。
 export async function listApplicationCategories(): Promise<ApplicationCategory[]> {
   return (
     await request<{ categories: ApplicationCategory[] }>('/api/admin/v1/application-categories')
@@ -2512,7 +2512,7 @@ export async function revokeApiToken(csrfToken: string, id: string): Promise<voi
   )
 }
 
-// Provisioning (outbound SCIM, wi-45): Application 詳細ページの「プロビジョニング」サブルート
+// Provisioning (outbound SCIM): Application 詳細ページの「プロビジョニング」サブルート
 // と、テナント全体の読み取り専用集約ビューが使う管理 API クライアント。
 export type ProvisioningCredentialInput = {
   auth_method: ProvisioningAuthMethod

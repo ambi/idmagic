@@ -1,4 +1,4 @@
-// Package db_postgres はセキュリティ通知の受信設定と既知の端末の PostgreSQL 実装 (wi-90)。
+// Package db_postgres はセキュリティ通知の受信設定と既知の端末の PostgreSQL 実装。
 package db_postgres
 
 import (

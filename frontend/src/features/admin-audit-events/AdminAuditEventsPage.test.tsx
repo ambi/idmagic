@@ -263,7 +263,7 @@ describe('AdminAuditEventsPage', () => {
     expect(screen.getAllByText(friendlyEventName(event.type, 'en')).length).toBeGreaterThan(0)
   })
 
-  it('initializes the search conditions from the search prop (URL query init, wi-147)', async () => {
+  it('initializes the search conditions from the search prop (URL query init)', async () => {
     await renderWithRouter(
       <AdminAuditEventsPage
         actorUsername="admin"
@@ -273,7 +273,7 @@ describe('AdminAuditEventsPage', () => {
       />,
     )
 
-    // wi-147: category / sub は他の条件と同じ1つの検索条件一覧の行として表示される。
+    // category / sub は他の条件と同じ1つの検索条件一覧の行として表示される。
     expect(screen.getByDisplayValue('usr_from_url')).toBeInTheDocument()
     expect(screen.getAllByRole('combobox')[1]).toHaveTextContent(t.authenticationAllOption)
   })
@@ -294,7 +294,7 @@ describe('AdminAuditEventsPage', () => {
     expect(screen.queryByText(event.type)).not.toBeInTheDocument()
   })
 
-  it('calls onSearch with the built query on submit (URL update on search execution, wi-147)', async () => {
+  it('calls onSearch with the built query on submit (URL update on search execution)', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { events: [] }))),
@@ -321,7 +321,7 @@ describe('AdminAuditEventsPage', () => {
     await screen.findByText(t.noMatchingEventsNotice)
   })
 
-  it('resolves username via the actor username condition (username query param, wi-147)', async () => {
+  it('resolves username via the actor username condition (username query param)', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { events: [] }))),
@@ -347,7 +347,7 @@ describe('AdminAuditEventsPage', () => {
     await screen.findByText(t.noMatchingEventsNotice)
   })
 
-  it('builds a delegation filter from the agent axes (REQ-AUDIT-005, wi-377)', async () => {
+  it('builds a delegation filter from the agent axes (REQ-AUDIT-005)', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { events: [] }))),
@@ -377,7 +377,7 @@ describe('AdminAuditEventsPage', () => {
     await screen.findByText(t.noMatchingEventsNotice)
   })
 
-  it('expands the delegation chain and filters by a participant (REQ-AUDIT-006, wi-377)', async () => {
+  it('expands the delegation chain and filters by a participant (REQ-AUDIT-006)', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { events: [] }))),
@@ -416,7 +416,7 @@ describe('AdminAuditEventsPage', () => {
     await screen.findByText(t.noMatchingEventsNotice)
   })
 
-  it('shows no delegation chain for an event that has none (wi-377)', async () => {
+  it('shows no delegation chain for an event that has none', async () => {
     await renderWithRouter(
       <AdminAuditEventsPage actorUsername="admin" events={[event]} nextCursor={null} />,
     )

@@ -33,7 +33,7 @@ type workflowAuditEvent struct {
 func (e *workflowAuditEvent) EventType() string     { return e.Type }
 func (e *workflowAuditEvent) OccurredAt() time.Time { return e.At }
 
-// wi-35: emit 時点で event に載せた tenantId が、監査レコードの TenantID に
+// emit 時点で event に載せた tenantId が、監査レコードの TenantID に
 // 流れ込むこと。これがテナント所属 admin の監査ビュー絞り込み
 // (auditEventMatches) に効く。
 func TestNewAuditEventRecordExtractsTenantID(t *testing.T) {
@@ -55,7 +55,7 @@ func TestNewAuditEventRecordExtractsTenantID(t *testing.T) {
 	}
 }
 
-// wi-36: oauth2 / token / consent / client 系の event も emit 時の tenantId が
+// oauth2 / token / consent / client 系の event も emit 時の tenantId が
 // 監査レコードに流れ込む。代表として ClientRegistered と AccessTokenIssued。
 func TestNewAuditEventRecordExtractsTenantIDForOAuth2Events(t *testing.T) {
 	now := time.Date(2026, 6, 20, 0, 0, 0, 0, time.UTC)
@@ -74,7 +74,7 @@ func TestNewAuditEventRecordExtractsTenantIDForOAuth2Events(t *testing.T) {
 	}
 }
 
-// wi-221: LifecycleWorkflow* / WorkflowRun* / WorkflowStepFailed の workflowId /
+// LifecycleWorkflow* / WorkflowRun* / WorkflowStepFailed の workflowId /
 // runId / stepIndex が workflow.id / workflow_run.id / workflow_step.id の
 // sidecar 検索属性として抽出され、admin が filter で監査ログを検索できること。
 func TestNewAuditEventRecordExtractsLifecycleWorkflowSearchAttributes(t *testing.T) {
@@ -170,7 +170,7 @@ func TestNewAuditEventRecordLifecycleWorkflowSearchExcludesUnrelatedRunsAndSensi
 }
 
 // tenantId を持たない event は従来どおり空テナントで記録される (回帰の境界)。
-// wi-36: SigningKeyRotated は per-tenant 鍵が無いため意図的に tenant_id 空。
+// SigningKeyRotated は per-tenant 鍵が無いため意図的に tenant_id 空。
 func TestNewAuditEventRecordWithoutTenantIDStaysEmpty(t *testing.T) {
 	now := time.Date(2026, 6, 20, 0, 0, 0, 0, time.UTC)
 	for _, ev := range []spec.DomainEvent{

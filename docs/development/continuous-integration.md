@@ -23,7 +23,7 @@ PR は base/head、push は before/after の commit を比較する。
 削除と移動は新旧のパスを含めて扱う。
 空差分、比較基準の不在、差分の取得失敗では全群を選ぶ。
 
-製品検査の対象外にできる文書は `work-items/` と `docs/development/` の Markdown に限定する。
+製品検査の対象外にできる文書は `docs/development/` の Markdown に限定する。
 これらを読むリポジトリ検査は維持する。
 frontend の変更は UI とブラウザー、backend の局所変更は Go とブラウザーを選ぶ。
 共有 Go コードと組み立て入口、Go の依存、スキーマ入力、公開契約、規範文書、検証基盤、未知の入力は全群を選ぶ。

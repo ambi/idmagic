@@ -4,7 +4,7 @@
 //   - SELF-ISSUED トークンのみ: subject_token / actor_token は本 IdP が発行し、
 //     /introspect と同じ失効判定を重ねた Introspector (RevocationCheckingIntrospector)
 //     で active と判定したものに限る。
-//     外部/フェデレーショントークンは対象外 (wi-54 が別経路で扱う)。ID-JAG の発行は
+//     外部/フェデレーショントークンは対象外 (workload identity federation が別経路で扱う)。ID-JAG の発行は
 //     issue_id_jag.go が扱い、この交換とは入力も検証も共有しない。
 //   - DELEGATION ONLY: 発行トークンの sub は subject_token.sub を維持し、必ず act を
 //     設定する。impersonation (act 省略 / sub 差し替え) は対象外 (将来、gated)。
@@ -51,7 +51,7 @@ const (
 	tokenTypeAccessTokenURN = "urn:ietf:params:oauth:token-type:access_token"
 	// tokenTypeJWTURN は外部 workload attestation token (JWT-SVID / Kubernetes
 	// projected ServiceAccount token / クラウド instance identity token) を表す
-	// subject_token_type (RFC 8693 §3、[[wi-54-workload-identity-federation-spiffe]])。
+	// subject_token_type (RFC 8693 §3)。
 	tokenTypeJWTURN = "urn:ietf:params:oauth:token-type:jwt"
 )
 
@@ -98,8 +98,8 @@ type ExchangeTokenDeps struct {
 	// ある交換で nil なら拒否する。
 	Consents oauthports.ConsentRepository
 	// WorkloadVerifier verifies external workload attestation tokens
-	// (subject_token_type=JWT URN) and maps them to a bound Agent's client
-	// ([[wi-54-workload-identity-federation-spiffe]]). nil rejects
+	// (subject_token_type=JWT URN) and maps them to a bound Agent's client.
+	// nil rejects
 	// workload subject_token_type as unsupported.
 	WorkloadVerifier oauthports.WorkloadTokenVerifier
 	// DelegationPolicy はテナントの act チェーン深さ上限を解決する。nil なら

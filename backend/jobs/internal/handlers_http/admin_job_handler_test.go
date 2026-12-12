@@ -1,7 +1,7 @@
 package handlers_http_test
 
 // REQ-JOBS-012 / REQ-JOBS-013 / REQ-JOBS-014 を
-// /api/admin/v1/jobs 経由で検証する (wi-157)。
+// /api/admin/v1/jobs 経由で検証する。
 
 import (
 	"context"

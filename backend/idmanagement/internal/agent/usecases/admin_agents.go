@@ -56,7 +56,7 @@ type AdminAgentDeps struct {
 	Emit             func(spec.DomainEvent) error
 	// Revocation は、Agent を止めたイベントで失効エポックを進める。止める操作に必須である。
 	Revocation userports.AccessRevocationReactor
-	// QuotaRepo enforces the tenant's Hard Quota on agents (wi-160).
+	// QuotaRepo enforces the tenant's Hard Quota on agents.
 	// nil skips enforcement (wiring gaps in tests/tools); production
 	// bootstrap always sets it.
 	QuotaRepo tenantports.QuotaRepository
@@ -68,7 +68,7 @@ type AgentView struct {
 	ClientIDs []string
 }
 
-// ListAgents returns up to limit+1 agents after the given keyset (wi-159)
+// ListAgents returns up to limit+1 agents after the given keyset
 // — callers pass limit+1 to detect whether a next page exists, then
 // trim to limit before responding.
 func ListAgents(ctx context.Context, deps AdminAgentDeps, afterName, afterID string, limit int) ([]AgentView, error) {

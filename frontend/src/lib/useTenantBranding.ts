@@ -3,7 +3,7 @@ import { getBranding } from '../api'
 import type { Branding } from '../types'
 
 // useTenantBranding は hosted UI (login / consent / device / account portal) が
-// 消費する branding を取得する (wi-89)。取得に失敗しても例外を投げず、
+// 消費する branding を取得する。取得に失敗しても例外を投げず、
 // 呼び出し側は空の Branding (システム既定) を使い続ける — branding の解決失敗で
 // 画面自体を止めない。
 export function useTenantBranding(): Branding {

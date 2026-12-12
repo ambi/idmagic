@@ -34,13 +34,13 @@ type LoginSession struct {
 	// StepUpAt は直近で password / MFA による step-up 再認証が成立した時刻 (Unix 秒、
 	// 未実施は 0)。高 sensitivity な self-service 操作の recency 判定に使う。
 	StepUpAt int64 `json:"step_up_at,omitempty"`
-	// SignInRiskLevel と SignInRiskSignals は一次認証の時点で算出したサインインのリスク (wi-150)。
+	// SignInRiskLevel と SignInRiskSignals は一次認証の時点で算出したサインインのリスク。
 	// 空の水準はリスクを算出していないセッションを表す。セッションの寿命の間変えない。
 	SignInRiskLevel   string   `json:"sign_in_risk_level,omitempty"`
 	SignInRiskSignals []string `json:"sign_in_risk_signals,omitempty"`
 	// LastSeenAt はセッションが認証結果として意味上利用された直近時刻。
 	// LoginSessionTouchInterval 未満の再 touch では更新しない粗粒度な値で、
-	// idle timeout 判定はこの粒度で近似する (wi-253)。
+	// idle timeout 判定はこの粒度で近似する。
 	LastSeenAt time.Time `json:"last_seen_at,omitzero"`
 	// RevokedAt / RevokeReason は失効の tombstone。物理削除せず残し、認証解決は
 	// RevokedAt != nil を fail-closed で無効とみなす。再失効は最初の値を保持する
@@ -50,7 +50,7 @@ type LoginSession struct {
 }
 
 // LoginSessionTouchInterval は last_seen_at を実際に書き換える最小間隔。この間隔未満の
-// touch は永続化しない粗粒度な近似とし、書き込み量を抑える (wi-253 Plan §4)。
+// touch は永続化しない粗粒度な近似とし、書き込み量を抑える。
 const LoginSessionTouchInterval = 5 * time.Minute
 
 // Active は認証解決が LoginSession を有効とみなせるかを fail-closed に判定する。

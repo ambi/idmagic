@@ -1,7 +1,7 @@
 package handlers_http_test
 
 //spec:covers REQ-TENANCY-020: 管理者はテナント固有のグループ属性スキーマを定義できる。
-// /api/admin/v1/tenant/group-attribute-schema 経由で検証する (wi-315)。
+// /api/admin/v1/tenant/group-attribute-schema 経由で検証する。
 
 import (
 	"context"

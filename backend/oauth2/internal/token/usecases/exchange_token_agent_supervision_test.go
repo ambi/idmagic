@@ -1,6 +1,6 @@
 package usecases
 
-// REQ-OAUTH2-050 をトークン交換の経路で確かめる (wi-376 T003)。交換は人間の承認を
+// REQ-OAUTH2-050 をトークン交換の経路で確かめる。交換は人間の承認を
 // 記録しないため、交換に関与する Agent のいずれかが Supervised なら発行しない。
 // 判定そのものは backend/oauth2/usecases の TestAgentRequiresHumanApproval が持ち、
 // ここは ExchangeToken が関与する Agent をすべて洗い出していることを見る。

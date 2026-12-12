@@ -11,7 +11,7 @@ import (
 // (dev/local、外部依存なし) を返す。selectKeyStore (署名鍵) と同じ
 // 「env var で本番 provider へ切り替える」パターン。cfg は LoadSharedConfig で
 // 既に検証済み (DATA_KEY_PROVIDER=openbao のとき OPENBAO_ADDR/OPENBAO_TOKEN は
-// 必須) であるため、ここでは組み立てのみ行う (wi-97 T007 の起動時検証を維持)。
+// 必須) であるため、ここでは組み立てのみ行う (起動時検証を維持)。
 func selectMasterKeyProvider(cfg SharedConfig) (envelope_crypto.MasterKeyProvider, error) {
 	if cfg.DataKeyProvider != "openbao" {
 		return envelope_cleartext.NewCleartextMasterKeyProvider()

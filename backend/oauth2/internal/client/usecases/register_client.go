@@ -28,7 +28,7 @@ type (
 type RegisterClientDeps struct {
 	ClientRepo oauthports.OAuth2ClientRepository
 	Emit       func(spec.DomainEvent)
-	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (wi-160).
+	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients.
 	// This single check covers both dynamic client registration (/register) and admin client creation
 	// (CreateAdminOAuth2Client calls RegisterClient internally).
 	// nil skips enforcement (wiring gaps in tests/tools); production bootstrap always sets it.

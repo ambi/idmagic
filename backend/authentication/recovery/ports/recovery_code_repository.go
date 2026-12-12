@@ -7,7 +7,7 @@ import (
 	recoverydomain "github.com/ambi/idmagic/backend/authentication/recovery/domain"
 )
 
-// RecoveryCodeRepository は backup recovery code set の永続化 (wi-26)。
+// RecoveryCodeRepository は backup recovery code set の永続化。
 // 平文は保存せず code_hash (SHA-256 hex) のみを持つ。1 ユーザーの有効 set を 1 単位で扱う。
 type RecoveryCodeRepository interface {
 	ListBySub(ctx context.Context, sub string) ([]*recoverydomain.RecoveryCode, error)

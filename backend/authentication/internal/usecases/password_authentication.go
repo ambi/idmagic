@@ -184,7 +184,7 @@ func (p PasswordAuthentication) acquireLoginThrottle(
 // recordLoginFailure は失敗を throttle に記録し、閾値超過 (Locked) の key については
 // LoginThrottled を emit したうえで失敗を集約 bucket に積む。集約に切り替わった場合は
 // aggregated=true を返し、呼び出し側は個別の AuthenticationFailed を抑制する
-// (これが攻撃時の行爆発を止める要点 / wi-20 スライス 3)。
+// (これが攻撃時の行爆発を止める要点)。
 func (p PasswordAuthentication) recordLoginFailure(ctx context.Context, username, clientIP string) (bool, error) {
 	if p.LoginAttemptThrottle == nil {
 		return false, nil
@@ -223,8 +223,8 @@ func (p PasswordAuthentication) recordLoginFailure(ctx context.Context, username
 	return aggregated, nil
 }
 
-// correlationHash は throttle / bucket の emit keyHash を tenant salt 付きで計算する
-// (wi-145)。username / IP の相関検索属性と同じ単一ヘルパ (spec.SaltedHash) を共有し、
+// correlationHash は throttle / bucket の emit keyHash を tenant salt 付きで計算する。
+// username / IP の相関検索属性と同じ単一ヘルパ (spec.SaltedHash) を共有し、
 // tenant salt により cross-tenant で相関を集約しない。salt store が無い構成 (一部テスト) では
 // unsalted SHA-256 にフォールバックする。
 func (p PasswordAuthentication) correlationHash(ctx context.Context, value string) string {

@@ -23,7 +23,7 @@ const (
 // MfaFactorRepository (Authentication). Cipher envelope-encrypts Secret at
 // rest: Save always encrypts and never writes the legacy plaintext
 // column; Find/ListBySub dual-read rows written before this migration
-// (secret populated, secret_ciphertext NULL) until wi-97 T006 backfills them.
+// (secret populated, secret_ciphertext NULL) until the data_key_reencryption job backfills them.
 type MfaFactorRepository struct {
 	Pool   sharedpg.DB
 	Cipher totpports.SecretCipher

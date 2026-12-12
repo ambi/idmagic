@@ -15,9 +15,8 @@
  *
  * Coverage -- "a normative id has a test that names it" -- used to live here as
  * R3, applied to the ids a prose classifier read as refusals. It is one rule
- * over every normative id and it lives in normative-coverage.ts; see wi-490 for
- * why the refusal-shaped half of it was a second implementation of the same
- * comparison rather than a second rule.
+ * over every normative id and it lives in normative-coverage.ts. The refusal-shaped half of it was a second
+ * implementation of the same comparison rather than a second rule.
  *
  * R1 and R2 first named `WriteProblem`, and naming one writer is what let the
  * shape back out: four admin guards returned `WriteAdminAccessError`, which
@@ -357,7 +356,7 @@ export function insufficientScopeTypeNamedByApiTokenScenario(scenarios: string):
  * The judgment is per context, not per operation, so a refusal declared for a
  * read satisfies the state-changing operations that answer with the same type.
  * Reaching per-operation needs a link between an operation and a scenario that
- * neither side carries today; see wi-391 for the measurement.
+ * neither side carries today.
  */
 export function checkContractRefusalsAreDeclared(
   context: string,

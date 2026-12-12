@@ -31,7 +31,7 @@ func TestAuditSearchRegistryIntegrity(t *testing.T) {
 }
 
 func TestAuditSearchRegistryHasCoreAttributes(t *testing.T) {
-	// wi-145 の初期 registry が主要な検索軸を含むことを固定する。
+	// 初期の registry が主要な検索軸を含むことを固定する。
 	want := []string{
 		"event.type", "outcome", "actor.id", "actor.username", "target.id",
 		"client.id", "client.ip", "session.id", "transaction.id",

@@ -11,7 +11,7 @@ import (
 )
 
 // =====================================================================
-// WebAuthnSessionStore (Authentication) — wi-26 /
+// WebAuthnSessionStore (Authentication)
 // WebAuthn ceremony の challenge を短命に保持する。Take は一度きりの消費。
 // =====================================================================
 

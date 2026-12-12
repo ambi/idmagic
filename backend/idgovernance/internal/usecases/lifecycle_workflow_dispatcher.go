@@ -88,7 +88,7 @@ func DispatchQueuedLifecycleWorkflowRuns(ctx context.Context, deps LifecycleWork
 }
 
 // LifecycleWorkflowRunHandler executes a WorkflowRun's pending/failed steps and
-// checkpoints each outcome (WI-218). It emits the audit events assigns
+// checkpoints each outcome. It emits the audit events assigns
 // to the run/step lifecycle: RunStarted on the queued->running transition,
 // StepFailed per action that fails this attempt, and exactly one of
 // RunSucceeded/RunPartiallyFailed/RunFailed when the run terminates.
@@ -243,7 +243,7 @@ type LifecycleActionEvalDeps struct {
 // delegates the actual would_change/no_op/blocked judgement to
 // igdomain.EvaluateWorkflowAction. It performs no writes, so both the run
 // executor (before it mutates anything) and dry-run (which never mutates)
-// call it to agree on the same answer (wi-222).
+// call it to agree on the same answer.
 func EvaluateLifecycleAction(ctx context.Context, deps LifecycleActionEvalDeps, tenantID string, user *userdomain.User, action igdomain.WorkflowAction) (igdomain.WorkflowActionOutcome, string, error) {
 	var state igdomain.WorkflowActionState
 	switch action.Kind {

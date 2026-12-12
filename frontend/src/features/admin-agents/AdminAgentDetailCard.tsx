@@ -23,7 +23,7 @@ function accessDecisionsURL(agentID: string): string {
 }
 
 // 資格情報のバインドと解除は専用の管理画面に置き、
-// この一覧右ペイン/詳細画面カードは読み取り専用 (policy #1, wi-314 T012)。
+// この一覧右ペイン/詳細画面カードは読み取り専用 (policy #1)。
 // confirmDelete 等のローカル state を選択エージェント切り替え時にリセットするため、
 // 呼び出し側は `key={agent?.id}` を指定して選択が変わるたびに再マウントさせること。
 export function AgentDetailCard({

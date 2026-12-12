@@ -22,7 +22,7 @@ type httpServerHardening struct {
 // LoadHTTPServerHardening は env から上書き可能なハードニング設定を組み立てる。
 // 未指定は本番安全なデフォルトを使い、不正値は l に ConfigError を記録して
 // fail-fast させる (以前は envDuration / envInt の規約で不正値も silent に
-// フォールバックしていた。wi-103)。
+// フォールバックしていた)。
 func LoadHTTPServerHardening(l *ConfigLoader) httpServerHardening {
 	return httpServerHardening{
 		ReadHeaderTimeout: l.PositiveDuration("HTTP_READ_HEADER_TIMEOUT", 10*time.Second),

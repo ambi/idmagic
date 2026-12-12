@@ -49,7 +49,7 @@ func TestRetentionSweepDeletesOldBuckets(t *testing.T) {
 	}
 }
 
-// TestRetentionSweepDeletesExpiredSessions: wi-253 Plan §7 の housekeeping cleanup を
+// TestRetentionSweepDeletesExpiredSessions: housekeeping cleanup を
 // retention sweep に統合する。SessionDays (既定 90 日) を LoginSession の
 // tombstone/期限切れ行の物理削除 cutoff に転用する。
 func TestRetentionSweepDeletesExpiredSessions(t *testing.T) {
@@ -90,7 +90,7 @@ func TestRetentionSweepDeletesExpiredSessions(t *testing.T) {
 }
 
 // TestRetentionSweepDeletesIdleKnownSignInDevices: 既知のサインイン端末はサインイン履歴と
-// 同じ 365 日で掃除する (wi-90)。履歴から消えた端末を「既知」と呼び続けないためである。
+// 同じ 365 日で掃除する。履歴から消えた端末を「既知」と呼び続けないためである。
 func TestRetentionSweepDeletesIdleKnownSignInDevices(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)

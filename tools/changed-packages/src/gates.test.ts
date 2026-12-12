@@ -48,7 +48,7 @@ describe('gatesFor', () => {
     }
   })
   /**
-   * The race detector runs on a schedule against main (wi-47187), and on
+   * The race detector runs on a schedule against main, and on
    * request while building concurrent code. The selected gates use the
    * ordinary build, which is faster and shares the ordinary build cache.
    */

@@ -35,7 +35,7 @@ func sha256Hex(value string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// RequestEmailChangeDeps / Input は primary email 変更の起票 (self-service, wi-21)。
+// RequestEmailChangeDeps / Input は primary email 変更の起票 (self-service)。
 // 新アドレスへワンタイムリンクを送り、確定は ConfirmEmailChange で行う。実際の
 // User.Email 更新は確定時まで起きない (新アドレスの所有確認を経るまで反映しない)。
 type RequestEmailChangeDeps struct {

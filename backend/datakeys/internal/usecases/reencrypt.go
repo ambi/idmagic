@@ -31,7 +31,7 @@ const ReencryptMaxBatchesPerRun = 25
 var ErrFieldMigratorNotRegistered = errors.New("datakeys: no field migrator registered for name")
 
 // ReencryptDeps are the dependencies for ReencryptTenantField and
-// ReencryptionHandler (wi-97 T006).
+// ReencryptionHandler.
 type ReencryptDeps struct {
 	Repository datakeysports.DataKeyRepository
 	Migrators  *MigratorRegistry
@@ -130,7 +130,7 @@ func EnqueueReencryptionJob(ctx context.Context, jobs jobsports.Enqueuer, tenant
 }
 
 // ReencryptionHandler is the jobs.Handler for
-// jobsdomain.KindDataKeyReencryption (wi-97 T006). It is idempotent
+// jobsdomain.KindDataKeyReencryption. It is idempotent
 // (JobHandlerIdempotency): a row already on the active version is simply not
 // reselected by the underlying FieldMigrator. When rows remain after
 // ReencryptMaxBatchesPerRun batches, it re-enqueues a dedup'd continuation

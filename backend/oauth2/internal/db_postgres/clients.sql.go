@@ -249,7 +249,7 @@ type ListClientsByTenantPageParams struct {
 	PageLimit int32
 }
 
-// First page of ListAdminOAuth2Clients keyset pagination (wi-159):
+// First page of ListAdminOAuth2Clients keyset pagination:
 // client_id order matches the admin handler's pre-existing re-sort of
 // ListClientsByTenant's rows.
 func (q *Queries) ListClientsByTenantPage(ctx context.Context, arg ListClientsByTenantPageParams) ([]*Oauth2Client, error) {

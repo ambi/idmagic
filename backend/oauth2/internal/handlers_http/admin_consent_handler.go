@@ -98,7 +98,7 @@ func (d Deps) handleGetAdminConsent(c *echo.Context) error {
 	return r.Status200(c, contract.JSON(response))
 }
 
-// resolveUsername は user_id を preferred_username へ解決し、結果を cache に丸める (wi-141)。
+// resolveUsername は user_id を preferred_username へ解決し、結果を cache に丸める。
 // User が見つからない / エラー時は空文字を返し、応答では省略される。
 func (d Deps) resolveUsername(ctx context.Context, cache map[string]string, userID string) string {
 	if name, ok := cache[userID]; ok {

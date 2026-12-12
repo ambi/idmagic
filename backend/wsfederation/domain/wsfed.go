@@ -1,4 +1,4 @@
-// WS-Federation passive requestor profile のリクエスト解析と検証 (wi-61)。
+// WS-Federation passive requestor profile のリクエスト解析と検証。
 //
 // 本ファイルは HTTP やトークン署名に依存しない純粋なドメイン判定を担う:
 //
@@ -87,7 +87,7 @@ func ValidateSignIn(req WsFedSignInRequest, rp WsFedRelyingParty) (ValidatedSign
 	return ValidatedSignIn{RelyingParty: rp, ReplyURL: replyURL, Wctx: req.Wctx}, nil
 }
 
-// freshAuthGrace は wfresh 判定でログイン往復を吸収する猶予 (wi-61)。
+// freshAuthGrace は wfresh 判定でログイン往復を吸収する猶予。
 //
 // wfresh=0 (強制再認証) で厳密に now-authTime>0 を要求すると、再ログイン直後の戻り
 // (authTime≈now、ただし秒単位で数秒のずれ) でも再認証ループに陥る。直近の再ログインを
@@ -119,7 +119,7 @@ func parseWfresh(s string) (int, bool) {
 	return n, true
 }
 
-// AuthnMethodClass はプロトコル非依存の認証方式クラス (wi-61)。SAML 1.1/2.0 の方式 URI へは
+// AuthnMethodClass はプロトコル非依存の認証方式クラス。SAML 1.1/2.0 の方式 URI へは
 // assertion 構築時に変換する。
 type AuthnMethodClass string
 

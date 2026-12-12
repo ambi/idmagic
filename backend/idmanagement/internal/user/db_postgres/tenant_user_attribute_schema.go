@@ -11,9 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TenantUserAttributeSchemaRepository は tenant ごとの custom 属性定義を保持する
-// (wi-19)。定義一覧は attributes JSONB 列に格納する。クエリは sqlc 生成
-// (wi-178); Pool は DBTX を構造的に満たす。
+// TenantUserAttributeSchemaRepository は tenant ごとの custom 属性定義を保持する。
+// 定義一覧は attributes JSONB 列に格納する。クエリは sqlc 生成;
+// Pool は DBTX を構造的に満たす。
 type TenantUserAttributeSchemaRepository struct{ Pool sharedpg.DB }
 
 func (r *TenantUserAttributeSchemaRepository) FindByTenant(

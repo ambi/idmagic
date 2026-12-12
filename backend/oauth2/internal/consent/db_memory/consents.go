@@ -77,8 +77,8 @@ func (r *ConsentRepository) FindAll(_ context.Context, tenantID string) ([]*oaut
 	return out, nil
 }
 
-// ListPage implements ports.ConsentRepository.ListPage
-// (wi-159): keyset pagination ordered by (UserID, ClientID)
+// ListPage implements ports.ConsentRepository.ListPage:
+// keyset pagination ordered by (UserID, ClientID)
 // ascending, strictly after the given keyset.
 func (r *ConsentRepository) ListPage(_ context.Context, tenantID, afterUserID, afterClientID string, limit int) ([]*oauthdomain.Consent, error) {
 	r.mu.RLock()

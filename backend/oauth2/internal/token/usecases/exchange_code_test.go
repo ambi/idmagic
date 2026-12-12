@@ -463,7 +463,7 @@ func TestExchangeCodeIssuesTokensByScope(t *testing.T) {
 
 // 認可コードの再提示 (revokeReplayedGrant) と refresh トークンの再利用
 // (RefreshTokens の IsRefreshTokenReplay 分岐) は、どちらも「発行ファミリーの盗用を
-// 検知した」という同じ状況を表す。片方だけを直すと、また片方が黙る (wi-566) ので、
+// 検知した」という同じ状況を表す。片方だけを直すと、また片方が黙る ので、
 // 検出時に発行するイベントの種別集合が経路をまたいで一致することをここで固定する。
 func TestReplayDetectionEmitsTheSameEventTypesAcrossAuthorizationCodeAndRefreshTokenPaths(t *testing.T) {
 	verifier := "verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ"

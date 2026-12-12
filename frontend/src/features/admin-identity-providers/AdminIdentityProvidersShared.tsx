@@ -48,7 +48,7 @@ export function StatusBadge({
 }
 
 // TestResultBanner はテスト実行結果を成功/失敗が明確に分かるバナーとして表示する。
-// 従来の「常に同じ汎用トーストを出すだけ」の挙動を置き換える (wi-309)。
+// 従来の「常に同じ汎用トーストを出すだけ」の挙動を置き換える。
 export function TestResultBanner({
   result,
   onDismiss,
@@ -102,7 +102,7 @@ export function TestResultBanner({
   )
 }
 
-// DeleteConnectionDialog は Active な接続を削除する前の確認ダイアログ (wi-309)。
+// DeleteConnectionDialog は Active な接続を削除する前の確認ダイアログ。
 // Disabled な接続 (旧 Draft 相当) はいつでも確認なしで削除できる。
 export function DeleteConnectionDialog({
   connection,

@@ -6,8 +6,8 @@ import (
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 )
 
-// NotificationTemplateRepository は通知テンプレートのテナント上書きを保持する
-// (wi-288)。組込み既定カタログとレンダラは shared/notification が所有し、
+// NotificationTemplateRepository は通知テンプレートのテナント上書きを保持する。
+// 組込み既定カタログとレンダラは shared/notification が所有し、
 // テナント単位の設定という関心だけを Tenancy が持つ。
 //
 // 行が存在しない (tenant_id, template_key, locale) は「組込み既定を使う」を意味し、

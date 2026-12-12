@@ -275,7 +275,7 @@ func TestLifecycleWorkflowRunHandlerCheckpointsAndSkipsCompletedStepsOnRetry(t *
 	}
 }
 
-// wi-221: a run whose only step succeeds emits RunStarted then RunSucceeded.
+// a run whose only step succeeds emits RunStarted then RunSucceeded.
 func TestLifecycleWorkflowRunHandlerEmitsRunStartedAndRunSucceeded(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 16, 0, 0, 0, 0, time.UTC)
@@ -319,7 +319,7 @@ func TestLifecycleWorkflowRunHandlerEmitsRunStartedAndRunSucceeded(t *testing.T)
 	}
 }
 
-// wi-221: a run where every step fails must terminate as WorkflowRunFailed (not
+// a run where every step fails must terminate as WorkflowRunFailed (not
 // PartiallyFailed) and emit StepFailed followed by RunFailed. Before this fix
 // the handler only ever distinguished succeeded/partially_failed, so a run with
 // zero successful steps was misclassified as partially_failed.
@@ -363,7 +363,7 @@ func TestLifecycleWorkflowRunHandlerAllStepsFailedEmitsRunFailed(t *testing.T) {
 	}
 }
 
-// wi-221: a run with one failing step and one succeeding step terminates as
+// a run with one failing step and one succeeding step terminates as
 // WorkflowRunPartiallyFailed.
 func TestLifecycleWorkflowRunHandlerMixedOutcomeEmitsRunPartiallyFailed(t *testing.T) {
 	ctx := context.Background()
@@ -398,7 +398,7 @@ func TestLifecycleWorkflowRunHandlerMixedOutcomeEmitsRunPartiallyFailed(t *testi
 	}
 }
 
-// wi-222: add_group_member against a User who is already a member must report
+// add_group_member against a User who is already a member must report
 // no_op, not changed, so dry-run and the real run agree.
 //
 //spec:covers EX-IDGOVERNANCE-005-01: 既にメンバーである User への add_group_member は no_op になり、メンバーシップの行を重ねず、WorkflowRun は succeeded で終わることを固定する。
@@ -445,7 +445,7 @@ func TestLifecycleWorkflowRunHandlerAddGroupMemberNoOpWhenAlreadyMember(t *testi
 	}
 }
 
-// wi-222: unassign_application against a User who has no assignment must
+// unassign_application against a User who has no assignment must
 // report no_op rather than unconditionally claiming changed.
 func TestLifecycleWorkflowRunHandlerUnassignApplicationNoOpWhenNotAssigned(t *testing.T) {
 	ctx := context.Background()

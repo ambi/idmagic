@@ -10,7 +10,7 @@ import (
 )
 
 // =====================================================================
-// TenantBrandingRepository (wi-89)
+// TenantBrandingRepository
 // =====================================================================
 
 type TenantBrandingRepository struct {
@@ -64,7 +64,7 @@ func (r *TenantBrandingRepository) Update(_ context.Context, tenantID string, ch
 }
 
 // =====================================================================
-// TenantBrandingAssetStore (wi-89)
+// TenantBrandingAssetStore
 // =====================================================================
 
 type TenantBrandingAssetStore struct {

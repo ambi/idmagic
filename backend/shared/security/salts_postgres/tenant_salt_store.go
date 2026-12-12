@@ -12,7 +12,7 @@ import (
 
 const tenantSaltBytes = 32
 
-// TenantSaltStore は相関 salt の PostgreSQL 実装 (wi-145)。
+// TenantSaltStore は相関 salt の PostgreSQL 実装。
 // 対象 ID は文脈から読み、初回取得時に salt を生成する。
 type TenantSaltStore struct{ Pool DBTX }
 

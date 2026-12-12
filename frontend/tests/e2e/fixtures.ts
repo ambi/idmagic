@@ -347,7 +347,7 @@ const CALL_BUDGETS = {
 // 回帰と見分けられなくなる。
 //
 // 返す WebView は期限付きである。返らない 1 回の呼び出しは、bun の「60 秒経った」ではなく
-// どの呼び出しが返らなかったかとして落ちる (wi-624)。
+// どの呼び出しが返らなかったかとして落ちる。
 export async function openWebView(options: {
   width: number
   height: number
@@ -726,7 +726,7 @@ export async function waitForLocationPath(
 }
 
 // view.url は History API 経由の SPA 遷移 (pushState/replaceState) を反映しないため、
-// router navigation による URL 同期 (wi-147) は window.location.href を直接ポーリングして検証する。
+// router navigation による URL 同期 は window.location.href を直接ポーリングして検証する。
 export async function waitForLocationHref(
   view: Bun.WebView,
   pattern: RegExp,
@@ -941,7 +941,7 @@ export async function setSelectValue(
 }
 
 // setSelectValueAt は selector に複数マッチする場合に index 番目 (0 始まり) の
-// select を対象にする。複数の select が並ぶ検索条件行 UI (wi-147) 向け。
+// select を対象にする。複数の select が並ぶ検索条件行 UI 向け。
 export async function setSelectValueAt(
   view: Bun.WebView,
   selector: string,

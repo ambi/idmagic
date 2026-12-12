@@ -225,7 +225,7 @@ describe('admin API client', () => {
     ).toEqual(expect.objectContaining({ method: 'DELETE' }))
   })
 
-  it('セッション管理 (wi-28 T007) が正しい URL に CSRF 保護付きで送る', async () => {
+  it('セッション管理が正しい URL に CSRF 保護付きで送る', async () => {
     fetchMock = mock().mockResolvedValue(response(200, { sessions: [] }))
     stubGlobal('fetch', fetchMock)
     await listAdminUserSessions('user/a b')

@@ -13,7 +13,7 @@ import (
 // 上回る値にしないと、切り離した goroutine が送信の途中で打ち切られる。
 const securityNotificationTimeout = 30 * time.Second
 
-// SecurityNotificationConfig はアカウントのセキュリティ通知の起動時配線 (wi-90)。
+// SecurityNotificationConfig はアカウントのセキュリティ通知の起動時配線。
 type SecurityNotificationConfig struct {
 	// SystemDefaultLocale は本文の説明を選ぶ locale 解決の最終段。
 	SystemDefaultLocale string

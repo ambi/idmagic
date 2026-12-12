@@ -12,13 +12,13 @@ afterAll(async () => {
 })
 
 /**
- * `.worktrees/wi-999` に別の作業ツリーを置いた仮のリポジトリ。
+ * `.worktrees/issue-999` に別の作業ツリーを置いた仮のリポジトリ。
  * worktree の中身には、検査の対象に入れば必ず指摘される内容を置く。
  */
 async function repositoryWithWorktree(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'check-worktree-exclusion-test-'))
   cleanup.push(root)
-  const worktree = join(root, '.worktrees', 'wi-999')
+  const worktree = join(root, '.worktrees', 'issue-999')
   await mkdir(join(root, 'docs'), { recursive: true })
   await mkdir(join(worktree, 'docs'), { recursive: true })
   await writeFile(join(root, 'go.mod'), 'module example.com/sample\n')
@@ -29,13 +29,13 @@ async function repositoryWithWorktree(): Promise<string> {
 }
 
 describe('repository-root scans', () => {
-  it('check-links does not inspect Markdown inside work-item worktrees', async () => {
+  it('check-links does not inspect Markdown inside other worktrees', async () => {
     const outcome = await checkLinks(createWorkspaceSnapshot(await repositoryWithWorktree()))
 
     expect(outcome).toEqual({ ok: true, lines: ['ok  Markdown links (1 document(s))'] })
   })
 
-  it('check-boundaries does not inspect files inside work-item worktrees', async () => {
+  it('check-boundaries does not inspect files inside other worktrees', async () => {
     const outcome = await checkBoundaries(createWorkspaceSnapshot(await repositoryWithWorktree()))
 
     expect(outcome.ok).toBe(true)

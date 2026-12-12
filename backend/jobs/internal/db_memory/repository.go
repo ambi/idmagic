@@ -277,7 +277,7 @@ func (r *JobRepository) ListByTenantAndKinds(_ context.Context, tenantID string,
 	return out, nil
 }
 
-// ListForAdmin implements the wi-157 console read. The PostgreSQL adapter does
+// ListForAdmin implements the admin console read. The PostgreSQL adapter does
 // the same narrowing in SQL; keeping the two in step matters because the memory
 // runtime is what the usecases tests exercise.
 func (r *JobRepository) ListForAdmin(_ context.Context, filter jobsports.AdminJobFilter) ([]*jobsdomain.Job, error) {

@@ -25,7 +25,7 @@ type Deps struct {
 	BrandingRepo             tenantports.TenantBrandingRepository
 	BrandingAssetStore       tenantports.TenantBrandingAssetStore
 	NotificationTemplateRepo tenantports.NotificationTemplateRepository
-	// Notifier はテンプレート編集画面からのテスト送信に使う (wi-288)。
+	// Notifier はテンプレート編集画面からのテスト送信に使う。
 	Notifier              notificationports.Notifier
 	TestNotificationActor tenantports.TestNotificationActorReader
 	QuotaRepo             tenantports.QuotaRepository
@@ -38,7 +38,7 @@ type Deps struct {
 // RegisterRoutes はテナント解決済みグループに、テナント単位の admin 設定と
 // branding のエンドポイントを登録する。branding の閲覧系
 // (GetTenantBranding / GetTenantBrandingAsset) は未認証の login 画面等が読むため
-// public とする (wi-89)。
+// public とする。
 func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/settings", d.handleGetAdminSettings)
 	g.GET("/api/admin/v1/integration-endpoints", d.handleGetAdminIntegrationEndpoints)

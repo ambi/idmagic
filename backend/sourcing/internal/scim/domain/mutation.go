@@ -42,7 +42,7 @@ type UserWrite struct {
 	Email      string
 	Active     bool
 	// EmployeeNumber, Department, and ManagerValue are the
-	// RFC7643-ENTERPRISE-EXTENSION adoption:partial subset (wi-247).
+	// RFC7643-ENTERPRISE-EXTENSION adoption:partial subset.
 	// ManagerValue is the manager's SCIM id as given on the wire; usecases
 	// resolve it to a tenant-scoped internal User reference.
 	EmployeeNumber string

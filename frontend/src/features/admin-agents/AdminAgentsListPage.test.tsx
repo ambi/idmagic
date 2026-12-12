@@ -77,7 +77,7 @@ describe('AdminAgentsPage', () => {
     expect(addLink).toHaveAttribute('href', '/admin/agents/new')
   })
 
-  it('is read-only for credentials: no bind input on the list right pane (wi-314 T012)', async () => {
+  it('is read-only for credentials: no bind input on the list right pane', async () => {
     stubGlobal(
       'fetch',
       mock(() => Promise.resolve(response(200, { agents: [agent] }))),

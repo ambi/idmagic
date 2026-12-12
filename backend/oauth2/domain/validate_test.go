@@ -11,9 +11,6 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// wi-129 の Validate() happy/failure カバレッジのうち client/consent/認可詳細タイプ系を
-// 移設 (wi-173)。
-
 func TestValidateHappyAndFailure(t *testing.T) {
 	now := time.Now().UTC()
 

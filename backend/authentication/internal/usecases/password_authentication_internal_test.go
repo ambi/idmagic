@@ -16,7 +16,7 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
-// wi-20 スライス 3: 閾値超過 (throttle Locked) のログイン失敗は個別イベントへ
+// 閾値超過 (throttle Locked) のログイン失敗は個別イベントへ
 // 落とさず 5 分窓の bucket に集約する。recordLoginFailure の契約を直接検証する:
 //   - bucket store がある構成では aggregated=true を返し、窓の最初の 1 件だけ
 //     AuthenticationEventAggregated を emit する (後続は count に積むだけ)。

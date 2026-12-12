@@ -35,7 +35,6 @@ export type GoImpact = {
 /** Paths no Go test reads. Changes under them select no package. */
 const NOT_GO_INPUTS = [
   'docs/',
-  'work-items/',
   'tools/',
   '.agents/',
   '.claude/',

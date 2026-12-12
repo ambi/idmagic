@@ -98,7 +98,7 @@ func TestAuditEventRepositoryListKeysetPagination(t *testing.T) {
 }
 
 func TestAuditEventRepositoryListRejectsMalformedUserIDAsNoMatch(t *testing.T) {
-	// wi-147: user_id は UUID 列。typo や実在しない ID を入力しても 500 にせず 0 件を返す。
+	// user_id は UUID 列。typo や実在しない ID を入力しても 500 にせず 0 件を返す。
 	db := pgtest.Require(t)
 	repo := &AuditEventRepository{Pool: db}
 	events, err := repo.List(context.Background(), auditports.AuditEventQuery{
@@ -152,7 +152,7 @@ func TestAuditEventRepositoryDelegationAxes(t *testing.T) {
 			"actor.id":   {alice},
 		},
 	}
-	// 委譲の軸を追加する前 (wi-377 より前) の過去のイベント。SearchAttributes を持たず、
+	// 委譲の軸を追加する前の過去のイベント。SearchAttributes を持たず、
 	// どの委譲軸でも一致しないことを他のケースと同じ絞り込みで確かめる。
 	legacy := &auditports.AuditEventRecord{
 		ID: newUUID(), TenantID: tenantID, Type: "ClientSecretRotated", OccurredAt: base.Add(2 * time.Minute),

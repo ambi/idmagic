@@ -110,7 +110,7 @@ func TestParseFilterBooleanAttribute(t *testing.T) {
 }
 
 // ne 演算子を not 経由の間接テストではなく直接検証する
-// (interfaces.ListScimUsers、wi-242)。
+// (interfaces.ListScimUsers)。
 func TestParseFilterNotEqual(t *testing.T) {
 	t.Run("string attribute", func(t *testing.T) {
 		expr, err := scimdomain.ParseFilter(`userName ne "bjensen@example.com"`, scimdomain.UserFilterAttributes)
@@ -204,7 +204,7 @@ func TestParseFilterResourceLimits(t *testing.T) {
 }
 
 // dateTime 属性 (meta.created / meta.lastModified) は gt/ge/lt/le/eq/ne を
-// RFC3339 実時刻として比較する (interfaces.ListScimUsers、wi-244)。
+// RFC3339 実時刻として比較する (interfaces.ListScimUsers)。
 func TestParseFilterDateTimeComparison(t *testing.T) {
 	attrs := map[string]any{"meta.lastmodified": "2020-06-15T00:00:00Z"}
 
@@ -234,7 +234,7 @@ func TestParseFilterDateTimeComparison(t *testing.T) {
 }
 
 // gt/ge/lt/le は dateTime 属性 (meta.created/meta.lastModified) 以外の allowlist 属性では
-// 常に invalidFilter になる (wi-242)。dateTime 属性への対応自体は
+// 常に invalidFilter になる。dateTime 属性への対応自体は
 // TestParseFilterDateTimeComparison で固定済み。
 func TestParseFilterOrderingOperatorsRejectedForNonDateTimeAttributes(t *testing.T) {
 	orderingOps := []string{"gt", "ge", "lt", "le"}
@@ -277,7 +277,7 @@ func TestParseFilterInvalidDateTimeLiteral(t *testing.T) {
 }
 
 // schema URN プレフィックス付き属性名は、prefix なしと同じ allowlist 解決を
-// 経て同じ結果になる (wi-244)。
+// 経て同じ結果になる。
 func TestParseFilterSchemaURNPrefix(t *testing.T) {
 	prefixed := `urn:ietf:params:scim:schemas:core:2.0:User:userName eq "alice"`
 	bare := `userName eq "alice"`

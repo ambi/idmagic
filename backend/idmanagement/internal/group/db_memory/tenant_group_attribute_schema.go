@@ -12,7 +12,7 @@ import (
 )
 
 // =====================================================================
-// TenantGroupAttributeSchemaRepository (wi-315)
+// TenantGroupAttributeSchemaRepository
 // =====================================================================
 
 type TenantGroupAttributeSchemaRepository struct {

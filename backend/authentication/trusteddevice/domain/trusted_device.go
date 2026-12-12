@@ -1,4 +1,4 @@
-// Package domain は信頼済みデバイス (remember this device) の集約を持つ (wi-91)。
+// Package domain は信頼済みデバイス (remember this device) の集約を持つ。
 // 端末は指紋ではなくサーバー発行の selector / verifier で識別する。cookie には
 // "selector.verifier" を入れ、保存するのは selector と SHA-256(verifier) だけである。
 package domain

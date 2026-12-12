@@ -34,14 +34,14 @@ type AdminAuditEventResponse struct {
 	Payload    map[string]any `json:"payload"`
 }
 
-// 監査ログのイベントカテゴリ → 監査 type 群 (wi-44)。admin が分かりやすく絞り込めるよう、
+// 監査ログのイベントカテゴリ → 監査 type 群。admin が分かりやすく絞り込めるよう、
 // 認証系は成功 / 失敗 / 集約のサブ分類を持ち (authentication はその和集合)、管理操作系も
 // 大分類でまとめる。type 完全一致 (query.type) は機械向けの低レベルフィルタとして別に残す。
 // 各値は SCL events の EventType 文字列 (owns_events と一致)。
 var auditEventCategoryTypes = map[string][]string{
 	"success": {
 		"UserAuthenticated",
-		// 一次認証は成功し、リスクを算出した。ポリシーで拒否されたサインインもここに残る (wi-150)。
+		// 一次認証は成功し、リスクを算出した。ポリシーで拒否されたサインインもここに残る。
 		"SignInRiskDetected",
 		"MfaChallengeIssued",
 		"MfaChallengeSucceeded",
@@ -185,7 +185,7 @@ func (s auditScope) cursorKey() string {
 // auditEventQueryHash fingerprints the scope together with every filter/sort
 // query param (everything except cursor/limit, which are pagination controls,
 // not filter identity) so a cursor issued for one scope and filter combination
-// is rejected if the caller changes either before following it (wi-159).
+// is rejected if the caller changes either before following it.
 func auditEventQueryHash(c *echo.Context, scope auditScope) string {
 	q := c.Request().URL.Query()
 	q.Del("cursor")
@@ -388,7 +388,7 @@ var auditDelegationModeChoices = []string{
 }
 
 // handleAdminAuditEventSearchOptions は event.type / outcome を選択式にするための選択肢一覧を
-// 返す (wi-147)。event_types は auditEventCategoryTypes (category 絞り込みと同じ単一の正) の
+// 返す。event_types は auditEventCategoryTypes (category 絞り込みと同じ単一の正) の
 // 和集合から重複除去・ソートして導出し、UI 側の手書きリストとの drift を防ぐ。
 func (d Deps) handleAdminAuditEventSearchOptions(c *echo.Context) error {
 	if _, err := d.RequireAdministrator(c); err != nil {
@@ -426,7 +426,7 @@ func (d Deps) parseAuditEventQuery(c *echo.Context, actor *support.Principal, sc
 	if t := c.QueryParam("type"); t != "" {
 		q.Type = t
 	}
-	// category はイベントカテゴリ絞り込み (wi-44 統合: 認証サブ分類 + 管理操作カテゴリ)。
+	// category はイベントカテゴリ絞り込み (認証サブ分類 + 管理操作カテゴリ)。
 	if category := c.QueryParam("category"); category != "" {
 		types, ok := auditEventCategoryTypes[category]
 		if !ok {
@@ -437,7 +437,7 @@ func (d Deps) parseAuditEventQuery(c *echo.Context, actor *support.Principal, sc
 	if userID := c.QueryParam("user_id"); userID != "" {
 		q.UserID = userID
 	}
-	// username (wi-147): 実アカウントが常に確定するイベントの検索用。payload に username/hash を
+	// username: 実アカウントが常に確定するイベントの検索用。payload に username/hash を
 	// 持たせず、検索時に user_id へ解決してから既存の user_id フィルタで絞り込む。
 	// 該当ユーザーが存在しない場合は noMatch=true (0 件を返す。全件返すフォールバックはしない)。
 	if username := c.QueryParam("username"); username != "" {
@@ -478,7 +478,7 @@ func (d Deps) parseAuditEventQuery(c *echo.Context, actor *support.Principal, sc
 		}
 		q.Limit = limit
 	}
-	// wi-145: q フリーテキストと filter 式 (registry allowlist)。
+	// q フリーテキストと filter 式 (registry allowlist)。
 	if freeText := c.QueryParam("q"); freeText != "" {
 		q.Q = freeText
 	}
@@ -490,8 +490,8 @@ func (d Deps) parseAuditEventQuery(c *echo.Context, actor *support.Principal, sc
 	return q, false, nil
 }
 
-// parseAuditFilters は繰り返し filter=field:op:value[,value2] クエリを parse / validate する
-// (wi-145)。field/operator は registry allowlist のみ許可。IPv6 の値に含まれる ":" を壊さない
+// parseAuditFilters は繰り返し filter=field:op:value[,value2] クエリを parse / validate する。
+// field/operator は registry allowlist のみ許可。IPv6 の値に含まれる ":" を壊さない
 // よう先頭 2 個の ":" で切る。により PII 属性の hash/truncate transform はしない (平文一致)。
 func (d Deps) parseAuditFilters(c *echo.Context) ([]auditports.AuditFilterExpression, error) {
 	raw := c.Request().URL.Query()["filter"]

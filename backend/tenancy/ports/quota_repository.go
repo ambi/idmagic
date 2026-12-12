@@ -6,7 +6,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
-// QuotaRepository provides atomic usage counters for Tenant resources (wi-160).
+// QuotaRepository provides atomic usage counters for Tenant resources.
 type QuotaRepository interface {
 	// CheckAndIncrement atomically increments the usage counter for the given resource.
 	// Hard の上限を超える加算だけを QuotaExceededError で拒否し、Soft の超過では拒否しない。

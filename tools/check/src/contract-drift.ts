@@ -2,7 +2,7 @@
  * Check that what TypeSpec declares as an operation's request and response body
  * is what the Go handler actually decodes and writes.
  *
- * wi-381 found that `UserAttributeDef` declared 2 of its 10 fields; wi-382 found
+ * `UserAttributeDef` once declared 2 of its 10 fields, and a later review found
  * the same shape spread across the contract, including request bodies wrapped in
  * envelopes the server never accepted. Both were found by a person reading
  * handlers one at a time, which is not a thing that happens twice.
@@ -650,7 +650,7 @@ export function collectGoStructs(files: GoFile[]): Map<string, string[]> {
  * Struct name to a map of json tag name -> the field's Go type, with slice,
  * pointer and package qualifiers stripped. The type is what lets a nested
  * contract model be compared against the struct that actually decodes it:
- * wi-381's defect was in `UserAttributeDef`, which is nested inside another
+ * the `UserAttributeDef` defect was in `UserAttributeDef`, which is nested inside another
  * model rather than being a request body of its own.
  */
 export function collectGoStructFields(

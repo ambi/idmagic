@@ -1,6 +1,6 @@
 package usecases
 
-// 監査イベントレコードから sidecar 検索属性を生成する抽出器 (wi-145 / wi-46 / wi-377)。
+// 監査イベントレコードから sidecar 検索属性を生成する抽出器。
 //
 // event.type / outcome / actor.id / client.id / session.id / target.id / transaction.id /
 // correlation.id / request.id の非 PII raw id に加え、actor.username / client.ip も
@@ -34,7 +34,7 @@ var successAuthEventTypes = map[string]bool{
 	"MfaEnrollmentBypassConsumed": true,
 }
 
-// agentActorEventTypes は payload の agentId が「行為者」を指すイベント (wi-377)。
+// agentActorEventTypes は payload の agentId が「行為者」を指すイベント。
 //
 // agentId を持つイベントの多くでは、Agent は行為者ではなく操作の対象である。管理者が
 // Agent を登録・無効化する AgentRegistered / AgentDisabled や、利用者が承認を与える

@@ -57,7 +57,7 @@ type DeleteExpiredAuthenticationSessionsBatchParams struct {
 	Limit     int32
 }
 
-// housekeeping cleanup。primary key を選んで小 batch で削除する (wi-253 Plan §7)。
+// housekeeping cleanup。primary key を選んで小 batch で削除する。
 func (q *Queries) DeleteExpiredAuthenticationSessionsBatch(ctx context.Context, arg DeleteExpiredAuthenticationSessionsBatchParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredAuthenticationSessionsBatch, arg.ExpiresAt, arg.Limit)
 	if err != nil {
@@ -226,7 +226,7 @@ type ListActiveAuthenticationSessionsByUserRow struct {
 }
 
 // keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
-// 初期実装は先頭ページのみを返す (wi-253 Plan §2)。
+// 初期実装は先頭ページのみを返す。
 func (q *Queries) ListActiveAuthenticationSessionsByUser(ctx context.Context, arg ListActiveAuthenticationSessionsByUserParams) ([]*ListActiveAuthenticationSessionsByUserRow, error) {
 	rows, err := q.db.Query(ctx, listActiveAuthenticationSessionsByUser,
 		arg.TenantID,

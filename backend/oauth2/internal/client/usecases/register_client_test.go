@@ -37,7 +37,7 @@ func TestRegisterClientHashesSecret(t *testing.T) {
 	}
 }
 
-// TestRegisterClient_rejectsWhenHardQuotaExceeded is a wi-160 T004.5 RED test
+// TestRegisterClient_rejectsWhenHardQuotaExceeded is a test
 // for the SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the oauth2_clients resource. This
 // covers both dynamic client registration and admin client creation since

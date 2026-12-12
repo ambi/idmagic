@@ -42,12 +42,12 @@ type Deps struct {
 	// RelyingParties と ServiceProviders は WS-Fed の RP と SAML の SP を管理する。nil はそのプロトコルが使えないことを表す。
 	RelyingParties   wsfedports.RelyingPartyAdministration
 	ServiceProviders samlports.ServiceProviderAdministration
-	// ProvisioningNotifier is the outbound Provisioning boundary port (wi-45). nil means outbound provisioning is not wired.
+	// ProvisioningNotifier is the outbound Provisioning boundary port. nil means outbound provisioning is not wired.
 	ProvisioningNotifier appports.ProvisioningNotifier
-	// QuotaRepo enforces the tenant's Hard Quota on applications (wi-160). nil skips enforcement.
+	// QuotaRepo enforces the tenant's Hard Quota on applications. nil skips enforcement.
 	QuotaRepo tenantports.QuotaRepository
 	// AttrSchemaRepo resolves tenant attribute definitions to enforce the claim
-	// release fail-closed floor (wi-73) when saving protocol claim rules.
+	// release fail-closed floor when saving protocol claim rules.
 	AttrSchemaRepo claimports.TenantAttributeSchemaRepo
 }
 

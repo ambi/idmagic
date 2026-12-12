@@ -266,7 +266,7 @@ type ListGroupsByTenantPageParams struct {
 	PageLimit   int32
 }
 
-// First page of ListGroups keyset pagination (wi-159): stable sort by
+// First page of ListGroups keyset pagination: stable sort by
 // (name, id) so admins see the pre-existing alphabetical order. A non-empty
 // filter_query keeps groups whose name, email or id contains it
 // (REQ-IDMANAGEMENT-111); the caller escapes LIKE wildcards.

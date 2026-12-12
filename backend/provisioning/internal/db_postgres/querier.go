@@ -30,7 +30,7 @@ type Querier interface {
 	ListProvisioningConnectionsByTenant(ctx context.Context, tenantID string) ([]*ListProvisioningConnectionsByTenantRow, error)
 	ListProvisioningTasksByConnection(ctx context.Context, arg ListProvisioningTasksByConnectionParams) ([]*ProvisioningTask, error)
 	ListProvisioningTasksByConnectionAndStatus(ctx context.Context, arg ListProvisioningTasksByConnectionAndStatusParams) ([]*ProvisioningTask, error)
-	// First page of ListProvisioningTasks keyset pagination (wi-159).
+	// First page of ListProvisioningTasks keyset pagination.
 	// Empty status/source_type arguments disable that filter.
 	ListProvisioningTasksByConnectionPage(ctx context.Context, arg ListProvisioningTasksByConnectionPageParams) ([]*ProvisioningTask, error)
 	// Continuation page: resumes strictly after the (created_at, id) keyset of

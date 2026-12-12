@@ -235,8 +235,7 @@ func TestAdminAgentLifecycle(t *testing.T) {
 // sharedsignalsusecases.AgentRevocationReactor.React →
 // AdvanceRevocationEpoch), not just the reactor unit in isolation. Confirms
 // the SCL scenario `kill-switchは既発行トークンをintrospectionで即時無効化する`'s
-// precondition actually gets wired when SharedSignals.Module is configured
-// (wi-58).
+// precondition actually gets wired when SharedSignals.Module is configured.
 //
 //spec:covers REQ-SHAREDSIGNALS-001: TestAdminAgentKill_AdvancesRevocationEpoch は composition-root wiring
 func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {

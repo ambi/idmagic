@@ -21,7 +21,7 @@ import {
   hostedAccessRules,
 } from './AdminMcpResourceServersShared'
 
-// AdminMcpResourceServerEditPage は MCP リソースサーバー編集の専用画面 (wi-314 T014)。
+// AdminMcpResourceServerEditPage は MCP リソースサーバー編集の専用画面。
 export function AdminMcpResourceServerEditPage({
   csrfToken,
   actorUsername,

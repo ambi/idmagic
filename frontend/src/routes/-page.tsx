@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useLocale } from '../lib/i18n'
 
 // markPage は描画したページ種別を <meta name="idmagic:page"> で DOM に表明する。
-// SPA dispatcher の分岐を E2E から機械的に検証するための不変条件マーカー (wi-22)。
+// SPA dispatcher の分岐を E2E から機械的に検証するための不変条件マーカー。
 function markPage(kind: string) {
   let meta = document.head.querySelector<HTMLMetaElement>('meta[name="idmagic:page"]')
   if (!meta) {
@@ -14,7 +14,7 @@ function markPage(kind: string) {
 }
 
 // PAGE_TITLES は各ページ種別 (PageMarker kind) を、現在地が分かるタブタイトルへ
-// 対応づける一次情報 (wi-126 §3)。ポータル別のブランド接尾辞を付け、利用者がタブだけで
+// 対応づける一次情報。ポータル別のブランド接尾辞を付け、利用者がタブだけで
 // 管理コンソール / マイページ / システム管理 / ログインのどこにいるか分かるようにする。
 // 未定義の kind は素の "IdMagic" にフォールバックする。
 const BRAND = 'IdMagic'

@@ -18,7 +18,7 @@ type ClaimIssuanceResult struct {
 const (
 	// AttrUserID is the protocol-neutral internal attrs key for the User aggregate's own
 	// identifier. It is distinct from the OIDC ID Token/UserInfo wire claim "sub"
-	// (RFC 7519 / OIDC Core), which this key's value feeds but does not name (wi-310).
+	// (RFC 7519 / OIDC Core), which this key's value feeds but does not name.
 	AttrUserID            = "user_id"
 	AttrPreferredUsername = "preferred_username"
 	AttrEmail             = "email"

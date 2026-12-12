@@ -34,7 +34,7 @@ type ApplicationDeps struct {
 	AssignmentRepo appports.AssignmentRepository
 	PolicyRepo     appports.SignInPolicyDeleter
 	Emit           func(spec.DomainEvent)
-	// QuotaRepo enforces the tenant's Hard Quota on applications (wi-160). nil skips enforcement (wiring gaps in tests/tools);
+	// QuotaRepo enforces the tenant's Hard Quota on applications. nil skips enforcement (wiring gaps in tests/tools);
 	// production bootstrap always sets it.
 	QuotaRepo      tenantports.QuotaRepository
 	DeleteProtocol func(context.Context, *appdomain.Application) (int, error)
@@ -286,7 +286,7 @@ func DeleteApplicationIcon(ctx context.Context, deps ApplicationDeps, actorUserI
 }
 
 // DetectApplicationIconContentType は backend/shared/mediavalidation の magic byte
-// 判定に委譲し、Application icon 固有のエラー値にマップする (wi-89, Tenant
+// 判定に委譲し、Application icon 固有のエラー値にマップする (Tenant
 // branding asset と検証ロジックを共有する)。
 func DetectApplicationIconContentType(data []byte) (string, error) {
 	contentType, err := mediavalidation.DetectImageContentType(data, MaxApplicationIconBytes)

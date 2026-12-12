@@ -1,6 +1,6 @@
 package usecases
 
-// wi-160 T004.6 RED tests for the SCL scenario "Hard Quota を超過したリソース
+// Tests for the scenario "Hard Quota を超過したリソース
 // 作成は拒否される" (docs/modules/tenancy/), applied to active_sessions.
 
 import (

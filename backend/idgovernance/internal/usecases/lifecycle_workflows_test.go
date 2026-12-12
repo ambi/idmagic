@@ -121,7 +121,7 @@ func TestLifecycleWorkflowCreateUpdateAndTransitions(t *testing.T) {
 	}
 }
 
-// wi-221: Create/Update/Enable/Disable がそれぞれ対応する audit event を発行する
+// Create/Update/Enable/Disable がそれぞれ対応する audit event を発行する
 // こと。以前は DeleteLifecycleWorkflow 以外の操作が一切 event を発行していなかった。
 func TestLifecycleWorkflowCreateUpdateEnableDisableEmitAuditEvents(t *testing.T) {
 	deps := igusecases.LifecycleWorkflowDeps{Repo: igmemory.NewLifecycleWorkflowRepository(), RunRepo: igmemory.NewLifecycleWorkflowRunRepository()}
@@ -153,7 +153,7 @@ func TestLifecycleWorkflowCreateUpdateEnableDisableEmitAuditEvents(t *testing.T)
 	}
 }
 
-// wi-221: disable は未開始の queued run を cancel し、canceled になった run ごとに
+// disable は未開始の queued run を cancel し、canceled になった run ごとに
 // LifecycleWorkflowRunCanceled を発行する。
 func TestDisableLifecycleWorkflowEmitsRunCanceledForQueuedRuns(t *testing.T) {
 	workflowRepo := igmemory.NewLifecycleWorkflowRepository()
@@ -201,7 +201,7 @@ func TestLifecycleWorkflowTenantIsolation(t *testing.T) {
 	}
 }
 
-// wi-222: dry-run must evaluate enabled_revision, not a later unenabled draft
+// dry-run must evaluate enabled_revision, not a later unenabled draft
 // edit, so a draft change never appears to the admin as production behavior.
 //
 //spec:covers EX-IDGOVERNANCE-013-02: 有効化後の下書き編集があっても、プレビューは enabled_revision のアクションとトリガーを評価し、下書きで変えたアクションも、対象 User に一致しなくなるトリガーのフィルターも反映しないことを固定する。
@@ -243,7 +243,7 @@ func TestDryRunLifecycleWorkflowUsesEnabledRevisionNotDraft(t *testing.T) {
 	}
 }
 
-// wi-222: an action the target User already satisfies must report no_op, not
+// an action the target User already satisfies must report no_op, not
 // a hard-coded would_change.
 func TestDryRunLifecycleWorkflowNoOpWhenUserAlreadyAtGoalState(t *testing.T) {
 	ctx := workflowContext()
@@ -280,7 +280,7 @@ func TestDryRunLifecycleWorkflowNoOpWhenUserAlreadyAtGoalState(t *testing.T) {
 	}
 }
 
-// wi-222: when the trigger's filters don't match the target User's current
+// when the trigger's filters don't match the target User's current
 // attributes, dry-run must say so instead of pretending the actions would run.
 //
 //spec:covers EX-IDGOVERNANCE-013-03: トリガーのフィルターが対象 User の現在の属性に一致しないと、目的の状態にあるアクションも含めてすべてのアクションを blocked、理由を trigger_not_matched として返すことを固定する。

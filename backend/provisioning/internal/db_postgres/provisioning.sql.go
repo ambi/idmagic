@@ -801,7 +801,7 @@ type ListProvisioningTasksByConnectionPageParams struct {
 	PageLimit        int32
 }
 
-// First page of ListProvisioningTasks keyset pagination (wi-159).
+// First page of ListProvisioningTasks keyset pagination.
 // Empty status/source_type arguments disable that filter.
 func (q *Queries) ListProvisioningTasksByConnectionPage(ctx context.Context, arg ListProvisioningTasksByConnectionPageParams) ([]*ProvisioningTask, error) {
 	rows, err := q.db.Query(ctx, listProvisioningTasksByConnectionPage,

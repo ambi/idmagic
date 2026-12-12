@@ -10,7 +10,7 @@ import (
 )
 
 // Resource limits guard the RFC 7644 §3.4.2.2 filter parser against
-// pathological input (see wi-238 Risk Notes: unbounded filters invite
+// pathological input (unbounded filters invite
 // excessive computation).
 const (
 	MaxFilterLength = 1000
@@ -42,7 +42,7 @@ const (
 	AttrBoolean
 	// AttrDateTime attributes compare as RFC3339 real time instants (parsed
 	// via time.Parse), not string lexical order, so differing offset
-	// notations for the same instant compare equal (wi-244).
+	// notations for the same instant compare equal.
 	AttrDateTime
 )
 
@@ -505,7 +505,7 @@ func isIdentStart(c rune) bool {
 func isIdentPart(c rune) bool {
 	// ':' is included so schema URN-prefixed attribute paths (RFC 7644
 	// §3.4.2.2, e.g. "urn:ietf:params:scim:schemas:core:2.0:User:userName")
-	// lex as a single identifier; parseAttrExpr strips the prefix (wi-244).
+	// lex as a single identifier; parseAttrExpr strips the prefix.
 	return unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' || c == '.' || c == ':'
 }
 
@@ -742,7 +742,7 @@ func isComparisonOp(op string) bool {
 
 // scimURNPrefixes are the RFC 7644 §3.4.2.2 schema URN prefixes accepted
 // before an attribute name. Recognized generically regardless of which
-// allowlist a given ParseFilter call closes over (wi-244): the stripped
+// allowlist a given ParseFilter call closes over: the stripped
 // attribute name is still resolved through that allowlist, so a User-schema
 // prefix on a Group-only attribute (or vice versa) is rejected downstream by
 // the normal "not filterable" check, not by prefix matching.

@@ -2,8 +2,8 @@
 # Verifies that infra/schema/postgres.sql converges under psqldef against an
 # empty PostgreSQL database: apply -> dry-run (no-op) -> apply -> dry-run
 # (no-op). The database is a disposable embedded PostgreSQL (see
-# empty-database.sh). See wi-308-reconsider-psqldef-adoption in work-items/done/
-# for the bug classes this specifically guards against.
+# empty-database.sh). docs/design/data/schema-management.md lists the psqldef
+# bug classes this specifically guards against.
 # It then regenerates the schema reference from the converged database and
 # fails if infra/schema/schema.json differs, so the committed reference cannot
 # fall behind postgres.sql. psqldef and tbls are the versions pinned in mise.toml.
@@ -22,7 +22,7 @@ check_converged() {
   if [ "$out" != "$NO_OP_MARKER" ]; then
     echo "psqldef dry-run produced DDL $label:" >&2
     echo "$out" >&2
-    echo "See infra/schema/README.md Rules for known psqldef bug classes (wi-308)." >&2
+    echo "See docs/design/data/schema-management.md for known psqldef bug classes." >&2
     exit 1
   fi
 }

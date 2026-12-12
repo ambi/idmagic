@@ -62,7 +62,7 @@ type Module struct {
 	OrderingRepo         appports.ApplicationOrderingRepository
 	CategoryRepo         appports.ApplicationCategoryRepository
 	RegisterMicrosoft365 appports.RegisterMicrosoft365
-	// ProvisioningNotifier is the outbound Provisioning boundary port (wi-45). nil means outbound provisioning is not wired.
+	// ProvisioningNotifier is the outbound Provisioning boundary port. nil means outbound provisioning is not wired.
 	ProvisioningNotifier appports.ProvisioningNotifier
 }
 

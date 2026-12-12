@@ -1,5 +1,5 @@
 // Package pgtest は per-context postgres アダプタのテストが共通で使う
-// embedded-postgres ハーネスを提供する (wi-172)。各モジュールの postgres
+// embedded-postgres ハーネスを提供する。各モジュールの postgres
 // テストパッケージは自身の TestMain から Main を呼び、DB 依存テストは
 // Require で利用可否を確認する。embedded-postgres を起動できない環境
 // (ネットワーク遮断された CI、SysV 共有メモリを扱えない macOS のサンドボックス等) では
@@ -127,7 +127,7 @@ func (i *instance) connect(ctx context.Context) (*pgxpool.Pool, error) {
 	}
 	// 本番の Open と同じく uuid 列を string で扱えるよう codec を登録する。
 	// sharedpg.RegisterUUIDAsText と同一ロジックをここに持つ (import cycle 回避のため
-	// pgtest は sharedpg に依存しない、wi-172)。
+	// pgtest は sharedpg に依存しない)。
 	poolConfig.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		conn.TypeMap().RegisterType(&pgtype.Type{
 			Name:  "uuid",

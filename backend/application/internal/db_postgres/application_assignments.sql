@@ -10,7 +10,7 @@ WHERE a.tenant_id = $1 AND aa.application_id = $2
 ORDER BY aa.subject_type, aa.subject_id;
 
 -- name: ListApplicationAssignmentsByApplicationPage :many
--- First page of ListApplicationAssignments keyset pagination (wi-159):
+-- First page of ListApplicationAssignments keyset pagination:
 -- the (application_id, subject_type, subject_id) primary key
 -- already backs this range scan.
 SELECT a.tenant_id, aa.application_id, aa.subject_type, aa.subject_id, aa.visibility, aa.created_at, aa.updated_at

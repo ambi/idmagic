@@ -100,8 +100,7 @@ export function DataExportPage({
   }, [])
 
   // User CSV の attr:<key> (組み込み拡張属性) と custom:<key> (tenant custom 属性) は
-  // 固定 allowlist ではなく、schema.builtin / schema.attributes からそれぞれ解決する
-  // (wi-352)。
+  // 固定 allowlist ではなく、schema.builtin / schema.attributes からそれぞれ解決する。
   // biome-ignore lint/correctness/useExhaustiveDependencies: target の画面マウント時だけ解決する
   useEffect(() => {
     if (target !== 'users') return

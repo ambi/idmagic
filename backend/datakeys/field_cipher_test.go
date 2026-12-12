@@ -360,7 +360,7 @@ func TestFieldCipherDecryptFailsClosedAcrossRecords(t *testing.T) {
 	}
 }
 
-// TestFieldCipherDecryptFailsClosedForWrongKeyVersion covers wi-97 T008: a
+// TestFieldCipherDecryptFailsClosedForWrongKeyVersion: a
 // ciphertext encrypted under one DEK version must not decrypt under a
 // different (but validly wrapped) version's key material — the AEAD
 // authentication tag only verifies against the exact key that produced it,
@@ -391,7 +391,7 @@ func TestFieldCipherDecryptFailsClosedForWrongKeyVersion(t *testing.T) {
 // unwrapUnavailableMasterKeyProvider wraps a real MasterKeyProvider but lets
 // tests flip Unwrap into failure — simulating a master-key provider (e.g.
 // OpenBao) going unreachable strictly between a successful Wrap (earlier,
-// while healthy) and a later Decrypt (wi-97 T008 provider-outage scenario).
+// while healthy) and a later Decrypt (the provider-outage scenario).
 type unwrapUnavailableMasterKeyProvider struct {
 	envelope_crypto.MasterKeyProvider
 	unwrapUnavailable bool
@@ -408,7 +408,7 @@ func (p *unwrapUnavailableMasterKeyProvider) Healthy(ctx context.Context) bool {
 	return !p.unwrapUnavailable && p.MasterKeyProvider.Healthy(ctx)
 }
 
-// TestFieldCipherDecryptFailsClosedWhenProviderUnavailable covers wi-97 T008:
+// TestFieldCipherDecryptFailsClosedWhenProviderUnavailable:
 // once a secret is already encrypted, a master-key provider outage (OpenBao
 // down/restarting) must deny decryption rather than serve stale cached
 // plaintext or fall back to any other path.

@@ -66,7 +66,7 @@ func TestExtractSearchAttributes(t *testing.T) {
 			t.Errorf("attr %q = %v, want [%q]", k, got, v)
 		}
 	}
-	// wi-147: 実アカウントが確定するイベントは username を payload に持たない。
+	// 実アカウントが確定するイベントは username を payload に持たない。
 	// 検索時に username -> user_id を解決する設計のため、actor.username は空。
 	if _, ok := attrs["actor.username"]; ok {
 		t.Fatalf("UserAuthenticated should not carry actor.username, got %v", attrs["actor.username"])

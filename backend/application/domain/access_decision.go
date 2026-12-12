@@ -8,7 +8,7 @@ type ApplicationAccessDecision struct {
 	ApplicationID  string
 	Reason         string
 	// TrustedDeviceAllowed は、実効ポリシーが記憶済みの信頼済みデバイスによる MFA の
-	// 充足を認めるかどうか (wi-91)。StepUpRequired のときだけ意味を持ち、false なら
+	// 充足を認めるかどうか。StepUpRequired のときだけ意味を持ち、false なら
 	// 呼び出し側は cookie を見ずに本物の第二要素を要求する。
 	TrustedDeviceAllowed bool
 	// EnrollmentAllowed は、第二要素を登録していない利用者に、その場で MFA の登録を始めさせて

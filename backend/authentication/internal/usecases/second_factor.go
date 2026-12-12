@@ -1,6 +1,6 @@
 package usecases
 
-// 第二要素 (MFA) の登録状態ユーティリティ (wi-26)。User.mfa_enrolled は
+// 第二要素 (MFA) の登録状態ユーティリティ。User.mfa_enrolled は
 // 「TOTP factor または WebAuthn credential が存在する」で導出する。recovery code は backup
 // 専用で単独の第二要素にはしない。TOTP / WebAuthn の解除後に残存要素へ応じて再計算する。
 

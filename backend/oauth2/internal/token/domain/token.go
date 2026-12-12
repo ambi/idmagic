@@ -51,8 +51,8 @@ type RefreshTokenRecord struct {
 	// nil は client_credentials 等 browser session を持たない発行。
 	Sid *string `json:"sid,omitempty"`
 	// Resource は発行元の resource indicator。Rotate では親の値をそのまま
-	// 引き継ぎ、ローテーション後も同じ McpResourceServer へ audience を厳格限定する
-	// (wi-262)。nil は resource 未指定の発行。
+	// 引き継ぎ、ローテーション後も同じ McpResourceServer へ audience を厳格限定する。
+	// nil は resource 未指定の発行。
 	Resource *string `json:"resource,omitempty"`
 	// AuthTime、AMR、ACR は付与を得た利用者の認証である。Rotate では親の値をそのまま引き継ぎ、
 	// リフレッシュの時刻を認証の時刻にしない (RFC 9068 §2.2.1)。AuthTime が nil の記録は、

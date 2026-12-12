@@ -127,7 +127,7 @@ export function displayNameForID(id: string, named: { id: string; name: string }
 
 // multipleCredentialBindings は、対応先の Agent が複数の資格情報バインディングを持つかを返す。
 // 交換は最初のバインディングを採るが、これは仕様に無い挙動なので、規則を決めないまま画面で
-// 見えるようにする ([[wi-379]] の Out of Scope)。
+// 見えるようにする。
 export function multipleCredentialBindings(agentID: string, agents: AdminAgent[]): boolean {
   return (agents.find((agent) => agent.id === agentID)?.client_ids.length ?? 0) > 1
 }

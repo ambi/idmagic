@@ -94,7 +94,7 @@ type GetThrottleLockRow struct {
 }
 
 // TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
-// サインインのリスクへ返す (wi-150)。
+// サインインのリスクへ返す。
 func (q *Queries) GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (*GetThrottleLockRow, error) {
 	row := q.db.QueryRow(ctx, getThrottleLock, arg.TenantID, arg.Kind, arg.IdentifierHash)
 	var i GetThrottleLockRow

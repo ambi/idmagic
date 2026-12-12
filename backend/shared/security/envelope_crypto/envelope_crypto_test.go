@@ -201,7 +201,7 @@ func TestHealthyDelegatesToMasterKeyProvider(t *testing.T) {
 	}
 }
 
-// TestProviderDelegatesToMasterKeyProvider covers the wi-97 T007 health
+// TestProviderDelegatesToMasterKeyProvider covers the health
 // surface (TenantDataKeyHealth.provider, docs/modules/data-keys/):
 // EnvelopeCrypto reports whichever MasterKeyProvider it was constructed
 // with, so ListTenantDataKeyHealth never has to special-case providers.

@@ -9,11 +9,11 @@ import (
 )
 
 // MfaFactorMigratorName is the datakeys/usecases.MigratorRegistry key
-// MfaFactorReencryptor registers under (wi-97 T006).
+// MfaFactorReencryptor registers under.
 const MfaFactorMigratorName = "mfa_totp_secret"
 
 // MfaFactorReencryptor implements backend/datakeys/ports.FieldMigrator for
-// mfa_factors.secret (wi-97 T006): it drives the data_key_reencryption
+// mfa_factors.secret: it drives the data_key_reencryption
 // job's per-tenant backfill/re-encryption of legacy plaintext rows and rows
 // still on a retiring DEK version.
 type MfaFactorReencryptor struct {

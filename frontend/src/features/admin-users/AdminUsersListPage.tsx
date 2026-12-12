@@ -425,7 +425,7 @@ export function AdminUsersPage({
 
 // UserDetails は右ペインの詳細ビュー。同一画面で複数ユーザーを見比べられるよう
 // 情報量は厚めに残しつつ、上部に「詳細 / 編集」を置いて専用詳細ページや
-// 編集モーダルへすぐ飛べるようにする (wi-39)。
+// 編集モーダルへすぐ飛べるようにする。
 function UserDetails({
   user,
   csrfToken,

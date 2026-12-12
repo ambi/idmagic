@@ -19,7 +19,7 @@ export type ExportTarget = 'users' | 'groups' | 'group_members'
 // は backend にも UI にも存在しない。User の組み込み拡張属性 27 種 (attr:<key>) と
 // tenant custom 属性 (custom:<key>) は固定リストではなく DataExportPage が
 // getTenantUserAttributeSchema() の schema.builtin / schema.attributes から動的に
-// 解決する (wi-352)。
+// 解決する。
 export const EXPORT_COLUMNS: Record<ExportTarget, ExportColumn[]> = {
   users: [
     { key: 'id', labelKey: 'colId' },

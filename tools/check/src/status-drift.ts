@@ -2,12 +2,12 @@
  * Check that the status codes an operation declares are the ones its handler
  * and the guards in front of it actually write.
  *
- * wi-382 closed five of these by hand and left the sweep undone; wi-386 found
- * that the disagreement is systemic rather than incidental — 401 was declared on
+ * Five of these were once closed by hand with the sweep left undone; a later
+ * survey found that the disagreement is systemic rather than incidental — 401 was declared on
  * 10 operations and written by the admin guard on 250 of them. The rule the
  * contract now holds to lives in docs/design/application/api-guidelines.md, 「ステータスコードの宣言」.
  *
- * The chain is wi-385's: operationId to route to handler. What is new here is
+ * The chain is the existing one: operationId to route to handler. What is new here is
  * the reading rule, and it is the whole design. Only a holder of the echo
  * context can write a response, so only those functions are read. Within them,
  * two kinds of helper have to be told apart.

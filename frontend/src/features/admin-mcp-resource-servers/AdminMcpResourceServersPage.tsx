@@ -21,7 +21,7 @@ import { shellDictionary } from '../../components/shell.i18n'
 import { McpConnectionGuide } from './McpConnectionGuide'
 
 // AdminMcpResourceServersPage は MCP リソースサーバーの参照専用一覧。作成/編集は専用ルート
-// (new / $resourceServerId/edit) に一本化されている (policy #2, wi-314 T014)。
+// (new / $resourceServerId/edit) に一本化されている (policy #2)。
 export function AdminMcpResourceServersPage({
   csrfToken,
   actorUsername,

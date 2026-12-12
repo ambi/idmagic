@@ -15,7 +15,7 @@ import type { AdminGroup } from '../../types'
 import { GroupDetailCard } from './AdminGroupDetailCard'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
-// AdminGroupDetailPage はグループの編集・メンバー管理を扱う専用詳細画面 (wi-39)。
+// AdminGroupDetailPage はグループの編集・メンバー管理を扱う専用詳細画面。
 export function AdminGroupDetailPage({
   csrfToken,
   actorUsername,

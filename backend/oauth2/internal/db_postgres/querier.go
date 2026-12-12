@@ -97,7 +97,7 @@ type Querier interface {
 	ListClientSecretCredentials(ctx context.Context, clientID string) ([]*Oauth2ClientSecret, error)
 	ListClientSessionsBySid(ctx context.Context, arg ListClientSessionsBySidParams) ([]*Oauth2ClientSession, error)
 	ListClientsByTenant(ctx context.Context, tenantID string) ([]*Oauth2Client, error)
-	// First page of ListAdminOAuth2Clients keyset pagination (wi-159):
+	// First page of ListAdminOAuth2Clients keyset pagination:
 	// client_id order matches the admin handler's pre-existing re-sort of
 	// ListClientsByTenant's rows.
 	ListClientsByTenantPage(ctx context.Context, arg ListClientsByTenantPageParams) ([]*Oauth2Client, error)
@@ -106,7 +106,7 @@ type Querier interface {
 	ListClientsByTenantPageAfter(ctx context.Context, arg ListClientsByTenantPageAfterParams) ([]*Oauth2Client, error)
 	ListClientsByTenantPageBefore(ctx context.Context, arg ListClientsByTenantPageBeforeParams) ([]*Oauth2Client, error)
 	ListConsentsByTenant(ctx context.Context, tenantID string) ([]*ListConsentsByTenantRow, error)
-	// First page of ListAdminConsents keyset pagination (wi-159): the
+	// First page of ListAdminConsents keyset pagination: the
 	// (user_id, client_id) unique index already backs this range scan.
 	ListConsentsByTenantPage(ctx context.Context, arg ListConsentsByTenantPageParams) ([]*ListConsentsByTenantPageRow, error)
 	// Continuation page: resumes strictly after the (user_id, client_id) keyset

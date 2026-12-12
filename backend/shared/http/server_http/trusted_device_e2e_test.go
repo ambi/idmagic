@@ -1,6 +1,6 @@
 package server_http_test
 
-// 信頼済みデバイス (remember this device) のログイン経路の検証 (wi-91)。
+// 信頼済みデバイス (remember this device) のログイン経路の検証。
 // REQ-AUTHENTICATION-026 / 027 / 029 に対応する。
 
 import (

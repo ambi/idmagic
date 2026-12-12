@@ -72,7 +72,7 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 	//nolint:contextcheck // 監査の記録は、停止中の周期でも落とさないよう要求と独立した期限を使う。
 	handlers.Register(idgovernance.LifecycleWorkflowRunJobKind, deps.IdGovernance.Executor(lifecycleWorkflowExecutorDeps(deps, logger)))
 	// Users と Groups の両方を解決できる供給元を渡す。User だけを渡すと、Group の
-	// プロビジョニングタスクは「対象が無い」として何も送らずに成功で終わる (wi-441 が直した形)。
+	// プロビジョニングタスクは「対象が無い」として何も送らずに成功で終わる 。
 	handlers.Register(provisioning.KindProvisioningTask, deps.Provisioning.TaskHandler(deps.IdManagement.UserRepo, deps.IdManagement.GroupRepo, newClient, emit, deps.Notification.Notifier))
 
 	//nolint:contextcheck // 失効の通知と監査の記録は、停止中の周期でも落とさないよう要求と独立した期限を使う。

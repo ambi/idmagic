@@ -16,7 +16,7 @@ import {
   useAttributeValidation,
 } from './AdminTenantAttributesShared'
 
-// AdminTenantAttributeCreatePage はユーザー属性追加の専用画面 (wi-314 T015)。
+// AdminTenantAttributeCreatePage はユーザー属性追加の専用画面。
 // カスタム属性は単一のテナントスキーマ配列として保存されるため、既存の
 // attributes 配列に新規属性を追加した全体を PATCH する。
 export function AdminTenantAttributeCreatePage({

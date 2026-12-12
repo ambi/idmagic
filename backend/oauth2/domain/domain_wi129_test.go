@@ -364,7 +364,7 @@ func TestRotateRefreshToken(t *testing.T) {
 	if rec.Sid == nil || *rec.Sid != sid {
 		t.Errorf("Sid が rotate で引き継がれていない: %v", rec.Sid)
 	}
-	// wi-262: rotate 後も親の resource indicator をそのまま引き継ぐ。
+	// rotate 後も親の resource indicator をそのまま引き継ぐ。
 	if rec.Resource == nil || *rec.Resource != resource {
 		t.Errorf("Resource が rotate で引き継がれていない: %v", rec.Resource)
 	}
@@ -406,7 +406,7 @@ func TestRotateRefreshTokenKeepsTheOriginalAuthentication(t *testing.T) {
 	}
 }
 
-// wi-262: resource 未指定の初回発行は rotate 後も Resource が nil のまま。
+// resource 未指定の初回発行は rotate 後も Resource が nil のまま。
 func TestRotateRefreshToken_NilResourceStaysNil(t *testing.T) {
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	parent, err := GenerateInitialRefreshToken("client-1", "user-1", []string{"openid"}, nil, nil, nil, now, entropy.Crypto())

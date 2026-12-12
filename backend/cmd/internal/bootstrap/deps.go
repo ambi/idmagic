@@ -59,7 +59,7 @@ type Dependencies struct {
 	AccessControl    accesscontrol.Module
 	Notification     notificationports.Module
 	RateLimit        rlports.Module
-	// SecurityNotifications はアカウントのセキュリティ通知の起動時配線 (wi-90)。
+	// SecurityNotifications はアカウントのセキュリティ通知の起動時配線。
 	// AssembleNotification が locale と実行方法を埋め、issuer を知るプロセスが
 	// IssuerResolver を差し込む。
 	SecurityNotifications SecurityNotificationConfig
@@ -92,7 +92,7 @@ func LoadRuntimeConfig(cfg SharedConfig) RuntimeConfig {
 // Assemble は cfg.Persistence に応じて memory/postgres いずれかの構成を組み立てる。
 // 揮発性状態も PostgreSQL に統合済みで、選択肢は memory / postgres の 2 つ。cfg は
 // 呼び出し側が LoadSharedConfig + ConfigLoader.Err() で既に検証済みであることを前提とし、
-// ここでは I/O を伴う組み立てのみ行う (wi-103: 検証と組み立てのフェーズを分離し、
+// ここでは I/O を伴う組み立てのみ行う (検証と組み立てのフェーズを分離し、
 // 検証はネットワーク接続や listener 起動より前に集約して終える)。
 func Assemble(ctx context.Context, cfg SharedConfig) (*Dependencies, error) {
 	var deps *Dependencies
@@ -106,7 +106,7 @@ func Assemble(ctx context.Context, cfg SharedConfig) (*Dependencies, error) {
 	if err != nil {
 		return nil, err
 	}
-	// WebAuthn RP は永続層に依らず cfg から構築する (wi-26)。
+	// WebAuthn RP は永続層に依らず cfg から構築する。
 	rp, err := loadWebAuthnRP(cfg)
 	if err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ func Assemble(ctx context.Context, cfg SharedConfig) (*Dependencies, error) {
 		deps.Audit.ExportPolicy = cfg.AuditExportPolicy
 	}
 	// 通知はカタログ解決を含めてここで組み立て、API プロセスと worker プロセスが
-	// 同じ経路 (テナント上書き・locale 解決を含む) で送るようにする (wi-288)。
+	// 同じ経路 (テナント上書き・locale 解決を含む) で送るようにする。
 	//nolint:contextcheck // 起動時の配線のみ。実際の I/O は送信ごとに呼び出し元の context で走る。
 	if err := AssembleNotification(deps, cfg); err != nil {
 		return nil, err

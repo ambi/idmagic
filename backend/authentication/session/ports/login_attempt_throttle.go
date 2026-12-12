@@ -17,7 +17,7 @@ type LoginThrottleResult struct {
 	Locked            bool
 	RetryAfterSeconds int
 	// RecentFailures は TryAcquire が許可したとき、現在の窓の中の失敗の回数を返す。
-	// サインインのリスクが失敗の集中の判定に読む (wi-150)。
+	// サインインのリスクが失敗の集中の判定に読む。
 	RecentFailures int
 }
 

@@ -1,7 +1,6 @@
-// /api/account/v1/sessions — エンドユーザー自身の有効なセッションの一覧と失効 (self-service,
-// wi-20 スライス 2)。actor.sub に固定し、本人のセッションのみ参照・失効できる。失効は
-// LoginSession に revoked_at / revoke_reason を設定する tombstone であり、物理削除しない
-// (wi-253)。
+// /api/account/v1/sessions — エンドユーザー自身の有効なセッションの一覧と失効 (self-service)。
+// actor.sub に固定し、本人のセッションのみ参照・失効できる。失効は
+// LoginSession に revoked_at / revoke_reason を設定する tombstone であり、物理削除しない。
 package handlers_http
 
 import (
@@ -134,8 +133,7 @@ func toAdminSessionResponse(view sessionusecases.AdminSessionView) adminSessionR
 	}
 }
 
-// HandleAdminListSessions は admin が対象ユーザーの有効なセッションを一覧する
-// (wi-28 T007, 決定9)。
+// HandleAdminListSessions は admin が対象ユーザーの有効なセッションを一覧する。
 func HandleAdminListSessions(d httpdeps.Deps, c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
@@ -151,8 +149,8 @@ func HandleAdminListSessions(d httpdeps.Deps, c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"sessions": sessions})
 }
 
-// HandleAdminRevokeSession は admin が対象ユーザーのセッション 1 件を失効する
-// (wi-28 T007)。session revoke に続けて、同じ sid を共有する RefreshTokenRecord も
+// HandleAdminRevokeSession は admin が対象ユーザーのセッション 1 件を失効する。
+// session revoke に続けて、同じ sid を共有する RefreshTokenRecord も
 // family/client を横断して失効させる (T004 の RevokeTokensBySid を再利用)。
 func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
@@ -181,7 +179,7 @@ func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 }
 
 // HandleAdminRevokeAllSessions は admin が対象ユーザーの全セッションを失効する
-// (wi-28 T007、"全セッションを終了" 操作)。RevokeOtherSessions と異なり操作者自身の
+// ("全セッションを終了" 操作)。RevokeOtherSessions と異なり操作者自身の
 // セッションではないため除外対象は無い。
 func HandleAdminRevokeAllSessions(d httpdeps.Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {

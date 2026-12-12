@@ -1,7 +1,7 @@
 package handlers_http_test
 
-// SCL interfaces "ListSessions"/"RevokeSession"/"RevokeUserSessions" (admin, wi-28 T007,
-// 決定9) を /api/admin/v1/users/{sub}/sessions 経由で検証する。
+// SCL interfaces "ListSessions"/"RevokeSession"/"RevokeUserSessions" (admin) を
+// /api/admin/v1/users/{sub}/sessions 経由で検証する。
 
 import (
 	"context"

@@ -380,7 +380,7 @@ func TestCancel_FromQueuedSucceeds(t *testing.T) {
 	}
 }
 
-// TestLaneDepths_CountsQueuedAndRunningPerLane: RED for wi-261 T006 — the
+// TestLaneDepths_CountsQueuedAndRunningPerLane: the
 // depth/active gauges need one queued+running count pair per lane, with
 // lanes that have no rows simply absent (not a spurious zero entry).
 func TestLaneDepths_CountsQueuedAndRunningPerLane(t *testing.T) {

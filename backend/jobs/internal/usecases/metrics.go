@@ -7,7 +7,7 @@ import (
 )
 
 // JobsMetrics is the lane-scoped observability surface a Runner records
-// against (wi-261 T006). lane is always a bounded domain.ExecutionLane value
+// against. lane is always a bounded domain.ExecutionLane value
 // and outcome is always "succeeded" or "failed" — implementations must never
 // add a tenant_id, job_id, or other high-cardinality label
 // (docs/modules/system/ MetricsExposition).
@@ -22,7 +22,7 @@ type JobsMetrics interface {
 	// a later retry attempt.
 	RecordJobRetry(lane jobsdomain.ExecutionLane)
 	// RecordJobDuration records how long one attempt's handler ran, from the
-	// moment the Runner started it to the moment it returned (wi-157). Claim
+	// moment the Runner started it to the moment it returned. Claim
 	// latency says how long a Job waited; this says how long it worked, and
 	// only the two together explain where a slow queue is spending its time.
 	// outcome is "succeeded" or "failed".

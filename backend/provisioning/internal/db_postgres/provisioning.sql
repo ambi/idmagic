@@ -94,7 +94,7 @@ SELECT id, tenant_id, connection_id, source_type, source_id, source_version, ope
 FROM provisioning_tasks WHERE tenant_id=$1 AND connection_id=$2 ORDER BY created_at DESC LIMIT $3;
 
 -- name: ListProvisioningTasksByConnectionPage :many
--- First page of ListProvisioningTasks keyset pagination (wi-159).
+-- First page of ListProvisioningTasks keyset pagination.
 -- Empty status/source_type arguments disable that filter.
 SELECT id, tenant_id, connection_id, source_type, source_id, source_version, operation, status, job_id, last_error, created_at, updated_at, completed_at
 FROM provisioning_tasks

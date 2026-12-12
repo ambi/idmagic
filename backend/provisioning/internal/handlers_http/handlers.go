@@ -252,7 +252,7 @@ const (
 // provisioningTasksQueryHash fingerprints every filter/sort query param
 // (everything except cursor/limit, which are pagination controls, not filter
 // identity) so a cursor issued for one filter combination (e.g. status) is
-// rejected if the caller changes it before following it (wi-159).
+// rejected if the caller changes it before following it.
 func provisioningTasksQueryHash(c *echo.Context) string {
 	q := c.Request().URL.Query()
 	q.Del("cursor")

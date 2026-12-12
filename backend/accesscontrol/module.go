@@ -1,5 +1,4 @@
-// Package accesscontrol は資源へのアクセスと管理権限の認可を組み立てる
-// ([[wi-53-rebac-fine-grained-authorization]])。
+// Package accesscontrol は資源へのアクセスと管理権限の認可を組み立てる。
 //
 // 組み立て地点に公開するのは、永続層ごとの Module の生成と管理 API の経路の登録だけである。
 // それ以外の実装は internal/ に置き、ほかのモジュールへは公開しない。

@@ -27,7 +27,7 @@ const (
 
 type SessionManager struct {
 	Store sessionports.SessionStore
-	// QuotaRepo enforces the tenant's Hard Quota on active_sessions (wi-160). nil skips enforcement (wiring gaps in tests/tools);
+	// QuotaRepo enforces the tenant's Hard Quota on active_sessions. nil skips enforcement (wiring gaps in tests/tools);
 	// production bootstrap always sets it. Settable directly (not a
 	// NewSessionManager param) so existing call sites are unaffected.
 	QuotaRepo tenantports.QuotaRepository
@@ -304,7 +304,7 @@ func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers
 	}
 	// last_seen_at の書き込みはここで一括して行い、oauth2/account/admin 等の呼び出し側に
 	// touch 契機を分散配線しない。実際の書き込み量は adapter 側の粗粒度ガード
-	// (LoginSessionTouchInterval) が抑える (wi-253)。best-effort であり
+	// (LoginSessionTouchInterval) が抑える。best-effort であり
 	// 失敗しても認証解決自体は妨げない。
 	_ = m.Store.Touch(ctx, sess.ID, time.Now().UTC())
 	return authenticationContextFromSession(sess), nil

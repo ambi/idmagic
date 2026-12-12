@@ -44,7 +44,7 @@ func TestUserImportApplyRecordsUserCreatedAuditEvent(t *testing.T) {
 	tenant := &tenancydomain.Tenant{
 		ID:          tenantID,
 		Realm:       "worker-audit-test-" + tenantID,
-		DisplayName: "wi-205 Worker Audit Test Tenant",
+		DisplayName: "Worker Audit Test Tenant",
 		Status:      tenancydomain.TenantStatusActive,
 		CreatedAt:   now,
 		UpdatedAt:   now,

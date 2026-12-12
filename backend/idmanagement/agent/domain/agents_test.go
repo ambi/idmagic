@@ -11,8 +11,7 @@ import (
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 )
 
-// wi-129: 純粋ドメイン (enum Valid / Validate / コンストラクタ / 状態機械) のカバレッジ補強。
-// internal/shared/spec/wi129_coverage_test.go から移設 (wi-178)。
+// 純粋ドメイン (enum Valid / Validate / コンストラクタ / 状態機械) のカバレッジ補強。
 
 func TestEnumValid(t *testing.T) {
 	cases := []struct {

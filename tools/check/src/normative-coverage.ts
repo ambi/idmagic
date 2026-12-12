@@ -9,8 +9,8 @@
  * 191 of 306 live scenarios were named by no test at all.
  *
  * Declared ids against the ids a test names, and nothing else. There is no
- * list of ids allowed to go untested. The standards ledger was emptied and
- * deleted by wi-495 and the examples ledger by wi-496, and with them went the
+ * list of ids allowed to go untested. The standards ledger and the examples
+ * ledger were emptied and deleted, and with them went the
  * exemption itself: an id is named by a test or the check fails, so recreating
  * a ledger file under its old name admits nothing.
  *
@@ -18,7 +18,7 @@
  * security-controls.ts as R3, over the ids a prose classifier read as refusals.
  * It bought nothing: the rule on both sides was this one. Whether an id
  * declares a refusal is a fact worth reporting, not a reason to check the id
- * differently. See wi-490.
+ * differently.
  */
 
 export type DeclaredId = { id: string; path: string }
@@ -47,7 +47,7 @@ function escapeForPattern(value: string): string {
  *      table-driven test enumerates the examples one function covers.
  *
  * Prose never counts, and cannot: no sentence contains `//spec:covers` by
- * accident. Before wi-567 any occurrence of a declared id in a test file
+ * accident. Before the `//spec:covers` form, any occurrence of a declared id in a test file
  * counted, so writing "this id belongs to another record" in a comment silently
  * claimed the id — that happened three times in one session. The first fix was
  * a canonical comment shape (ids at the head, then a colon), and it worked, but

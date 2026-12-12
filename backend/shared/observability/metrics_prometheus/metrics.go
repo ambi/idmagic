@@ -53,7 +53,7 @@ type Metrics struct {
 	quotaExceeded metric.Int64Counter
 	auditFailures metric.Int64Counter
 
-	// admission* back support.AdmissionMetrics (wi-396). class is always a
+	// admission* back support.AdmissionMetrics. class is always a
 	// bounded support.PriorityClass and outcome is always "admitted" or
 	// "shed" — never a resolved path or tenant value.
 	admissionDecisions metric.Int64Counter
@@ -244,14 +244,14 @@ func (m *Metrics) RecordAuditFailure(stage string) {
 	m.auditFailures.Add(context.Background(), 1, metric.WithAttributes(attribute.String("stage", stage)))
 }
 
-// RecordAdmissionDecision implements support.AdmissionMetrics (wi-396).
+// RecordAdmissionDecision implements support.AdmissionMetrics.
 func (m *Metrics) RecordAdmissionDecision(class, outcome string) {
 	m.admissionDecisions.Add(context.Background(), 1, metric.WithAttributes(
 		attribute.String("class", class), attribute.String("outcome", outcome),
 	))
 }
 
-// RecordAdmissionInFlight implements support.AdmissionMetrics (wi-396). The
+// RecordAdmissionInFlight implements support.AdmissionMetrics. The
 // gauge is what the per-class thresholds are compared against, so a dashboard
 // can show the distance to each one rather than only the shedding that has
 // already started.

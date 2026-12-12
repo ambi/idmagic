@@ -81,7 +81,7 @@ func isEmptyValue(v any) bool {
 //   - dot path: "name.givenName" -> nested object.
 //   - multi-valued filter path: `emails[type eq "work"].value` -> a single-element
 //     array whose object has the filter attribute, the target field, and
-//     primary=true. This covers wi-45's default mapping table; it does not
+//     primary=true. This covers the default mapping table; it does not
 //     implement the full SCIM filter grammar (that lives in the inbound
 //     backend/sourcing/scim/domain/filter.go, a different concern: parsing an incoming
 //     query filter, not constructing an outbound multi-valued attribute).

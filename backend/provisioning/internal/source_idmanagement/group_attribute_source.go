@@ -79,7 +79,7 @@ func (s CombinedAttributeSource) ResolveAttributes(ctx context.Context, tenantID
 
 // GroupMemberSource reads a Group's direct members. Nested groups are not
 // expanded: the inbound policy treats direct membership as the membership, and
-// the outbound side follows it (see the work item's Out of Scope).
+// the outbound side follows it.
 type GroupMemberSource struct{ GroupRepo groupports.GroupRepository }
 
 var _ provisioningports.GroupMemberSource = (*GroupMemberSource)(nil)

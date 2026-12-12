@@ -22,7 +22,7 @@ func withTenant(ctx context.Context, tenant *tenancydomain.Tenant) context.Conte
 }
 
 // TestSessionRepositoryRoundTrip: scenario `ユーザーは自分の有効なセッションを一覧して
-// 失効できる` (wi-253) — save/find/list/idempotent revoke/tenant isolation/batch cleanup
+// 失効できる` — save/find/list/idempotent revoke/tenant isolation/batch cleanup
 // を PostgreSQL の実際の index/制約に対して検証する。
 func TestSessionRepositoryRoundTrip(t *testing.T) {
 	db := pgtest.Require(t)
@@ -32,7 +32,7 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 	repo := &SessionRepository{Pool: db}
 	ctx := withTenant(context.Background(), tenant)
 	// Find / ListBySub は expires_at をリクエスト時点の実時計 (time.Now()) と比較するため
-	// (port の Find(ctx, id) に now 引数が無く、production は常に実時計を使う設計、wi-253)、
+	// (port の Find(ctx, id) に now 引数が無く、production は常に実時計を使う設計)、
 	// ここも実時計を基準にした相対時刻を使う。pgfixtures.TestClock の固定日時は使わない。
 	// last_seen_at 等を read-back と厳密比較するため、DB 分解能に揃える pgtest.Now() を使う。
 	now := pgtest.Now()
@@ -247,7 +247,7 @@ func TestSessionRepositoryRoundTrip(t *testing.T) {
 }
 
 // TestSessionResolutionSurvivesProcessRestart: scenario `ユーザーは自分の有効なセッションを
-// 一覧して失効できる` extension「process 再起動を挟んでセッション一覧を取得する」(wi-253)。
+// 一覧して失効できる` extension「process 再起動を挟んでセッション一覧を取得する」。
 // SessionRepository / SessionManager は Pool 以外の状態を持たないため、"process 再起動" を
 // 「同じ DB に対して新しいインスタンスを作る」ことでシミュレートする。プロセスメモリに
 // session を持つ実装では再起動で失われるが、PostgreSQL を正本にした後は生き残ることを確認する。

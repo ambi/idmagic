@@ -15,7 +15,7 @@ import {
   useDetailTypeValidation,
 } from './AdminAuthorizationDetailTypesShared'
 
-// AdminAuthorizationDetailTypeCreatePage は認可詳細タイプ登録の専用画面 (wi-314 T014)。
+// AdminAuthorizationDetailTypeCreatePage は認可詳細タイプ登録の専用画面。
 // 従来一覧画面にインライン表示していたフォームを専用ルートへ移す。
 export function AdminAuthorizationDetailTypeCreatePage({
   csrfToken,

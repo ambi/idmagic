@@ -92,7 +92,7 @@ func TestUserInfoOmitsAttributeClaimsWithoutScope(t *testing.T) {
 	}
 }
 
-// TestUserInfo_ClaimPolicyAddsOverrideClaim covers wi-73's motivating example: an
+// TestUserInfo_ClaimPolicyAddsOverrideClaim covers the motivating example: an
 // Application-level claim_policy can release a SelfReadable attribute (department)
 // that no OIDC standard scope exposes, without the caller granting any extra scope.
 func TestUserInfo_ClaimPolicyAddsOverrideClaim(t *testing.T) {

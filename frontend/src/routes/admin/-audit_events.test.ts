@@ -6,7 +6,7 @@ describe('validateAuditEventsSearch', () => {
     expect(validateAuditEventsSearch({})).toEqual({})
   })
 
-  it('parses known fields from the URL query string (wi-147)', () => {
+  it('parses known fields from the URL query string', () => {
     expect(
       validateAuditEventsSearch({
         category: 'authentication',

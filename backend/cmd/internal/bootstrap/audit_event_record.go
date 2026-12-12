@@ -23,7 +23,7 @@ func NewAuditEventRecord(e spec.DomainEvent) (*auditports.AuditEventRecord, erro
 
 // NewEmitFunc builds the shared "write DomainEvent to EventSink, then mirror it
 // into AuditEventRepo" closure (audit.DomainEventsAreAuditedRegardlessOfProcess
-// invariant, wi-205). Every process that executes admin/user-facing use cases
+// invariant). Every process that executes admin/user-facing use cases
 // (idmagic, idmagic-worker, ...) must wire its use case Emit dependency through
 // this helper, so audit coverage doesn't depend on which process happens to run
 // the use case.
@@ -35,7 +35,7 @@ func (d *Dependencies) NewEmitFunc(logger logging.Logger) func(spec.DomainEvent)
 		if err := d.OAuth2.EventSink.Emit(eventCtx, event); err != nil {
 			logger.Error(eventCtx, "event sink emit failed", "error", err)
 		}
-		// アカウントのセキュリティ通知は同じ配信点から購読する (wi-90)。監査への
+		// アカウントのセキュリティ通知は同じ配信点から購読する。監査への
 		// 書き込みと同じワイヤ表現を見るので、通知の対象は emit 済みの事実に一致する。
 		// 送信自体は切り離して走るため、この呼び出しは SMTP を待たない。
 		d.dispatchSecurityNotification(logger, emit, event)

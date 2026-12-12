@@ -1,6 +1,6 @@
 package usecases_test
 
-// REQ-IDMANAGEMENT-009 の kind 節 (wi-376 T004)。区分は実行時のトークン発行可否を
+// REQ-IDMANAGEMENT-009 の kind 節。区分は実行時のトークン発行可否を
 // 決めるため (REQ-OAUTH2-050)、登録では必須とし、既知でない値も既定値へ丸めない。
 
 import (

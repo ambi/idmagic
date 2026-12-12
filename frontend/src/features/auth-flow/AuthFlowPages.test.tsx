@@ -320,7 +320,7 @@ describe('auth-flow pages', () => {
     )
   })
 
-  // wi-384: 「既に登録済み」は 409 mfa_already_enrolled として返る。登録が許可されて
+  // 「既に登録済み」は 409 mfa_already_enrolled として返る。登録が許可されて
   // いない場合とは案内が違うので、サーバーの英語の detail ではなく訳した文面を出す。
   it('shows the localized already-enrolled notice instead of the server detail', async () => {
     stubGlobal(
@@ -363,7 +363,7 @@ describe('auth-flow pages', () => {
     expect(screen.queryByText(mfaEnrollmentT.alreadyEnrolled)).not.toBeInTheDocument()
   })
 
-  // wi-91: 記憶の同意は既定 off で、明示的にチェックしたときだけ送る。
+  // 記憶の同意は既定 off で、明示的にチェックしたときだけ送る。
   it('sends remember_device only when the user ticks the checkbox', async () => {
     render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp']} canRememberDevice />)
     fireEvent.change(screen.getByLabelText(totpT.codeLabel), { target: { value: '123456' } })
@@ -389,7 +389,7 @@ describe('auth-flow pages', () => {
     )
   })
 
-  // wi-91: テナントが無効にしていれば導線ごと出さない。復旧コードでも出さない。
+  // テナントが無効にしていれば導線ごと出さない。復旧コードでも出さない。
   it('hides the remember-device consent when the tenant disables it', () => {
     render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp']} />)
     expect(screen.queryByLabelText(totpT.rememberDevice)).not.toBeInTheDocument()

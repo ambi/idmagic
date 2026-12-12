@@ -1,9 +1,9 @@
 package domain
 
-// OAuth2Client の双子定義。internal/shared/spec/oauth2.go から移設 (wi-173)。
+// OAuth2Client の双子定義。internal/shared/spec/oauth2.go から移設。
 // ClientType / GrantType / ResponseType は shared/spec/policy.go の SCL permissions
-// 評価エンジンおよび [[wi-181]] 側に残る AuthorizationRequest からも参照されるため
-// shared に残置し、本パッケージからは spec 経由で参照する (wi-173 Plan 参照)。
+// 評価エンジンおよび shared/spec に残る AuthorizationRequest からも参照されるため
+// shared に残置し、本パッケージからは spec 経由で参照する。
 
 import (
 	"errors"

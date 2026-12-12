@@ -13,7 +13,7 @@ type Querier interface {
 	CountActiveAuthenticationSessions(ctx context.Context, arg CountActiveAuthenticationSessionsParams) (int64, error)
 	// anonymize cascade から呼ばれる物理削除 (tombstone ではなく erasure)。
 	DeleteAllAuthenticationSessionsForUser(ctx context.Context, arg DeleteAllAuthenticationSessionsForUserParams) error
-	// housekeeping cleanup。primary key を選んで小 batch で削除する (wi-253 Plan §7)。
+	// housekeeping cleanup。primary key を選んで小 batch で削除する。
 	DeleteExpiredAuthenticationSessionsBatch(ctx context.Context, arg DeleteExpiredAuthenticationSessionsBatchParams) (int64, error)
 	// window と lock の双方が過ぎた行だけを回収する (fail-closed 前提を GC で崩さない)。
 	DeleteExpiredThrottleCountersBatch(ctx context.Context, arg DeleteExpiredThrottleCountersBatchParams) (int64, error)
@@ -26,10 +26,10 @@ type Querier interface {
 	// revoked/expired を含む所有者確認用 lookup。self-service revoke の idempotency 判定に使う。
 	FindOwnedAuthenticationSession(ctx context.Context, arg FindOwnedAuthenticationSessionParams) (*FindOwnedAuthenticationSessionRow, error)
 	// TryAcquire 用の read-only lookup。locked_until で allowed / retry を判定し、窓の中の失敗の回数を
-	// サインインのリスクへ返す (wi-150)。
+	// サインインのリスクへ返す。
 	GetThrottleLock(ctx context.Context, arg GetThrottleLockParams) (*GetThrottleLockRow, error)
 	// keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
-	// 初期実装は先頭ページのみを返す (wi-253 Plan §2)。
+	// 初期実装は先頭ページのみを返す。
 	ListActiveAuthenticationSessionsByUser(ctx context.Context, arg ListActiveAuthenticationSessionsByUserParams) ([]*ListActiveAuthenticationSessionsByUserRow, error)
 	// RecordFailure の read-modify-write を直列化する行ロック取得。
 	LockThrottleCounter(ctx context.Context, arg LockThrottleCounterParams) (*LockThrottleCounterRow, error)

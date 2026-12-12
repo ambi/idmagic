@@ -76,7 +76,7 @@ export function DynamicRuleEditor({
   const hadInitialExpression = !!initialRule?.expression
 
   const [rule, setRule] = useState(initialRule)
-  // 既存式はビルダーへ逆変換しない (wi-216 Out of Scope) ため、保存済みルールは
+  // 既存式はビルダーへ逆変換しない ため、保存済みルールは
   // 詳細設定 (生 CEL) で開き、新規ルールだけビルダーで開く。
   const [mode, setMode] = useState<'builder' | 'advanced'>(
     hadInitialExpression ? 'advanced' : 'builder',

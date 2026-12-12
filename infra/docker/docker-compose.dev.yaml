@@ -32,7 +32,7 @@ services:
     ports: ["4318:4318"]
 
   # MetricsExposition の /metrics を pull-scrape する最小例。recording/alert
-  # rule と dashboard は wi-11 (Kubernetes/monitoring 資産) が所有する。
+  # rule と dashboard は infra/k8s/monitoring が所有する。
   prometheus:
     image: prom/prometheus:v3.16.0
     volumes:
@@ -42,7 +42,7 @@ services:
     depends_on:
       api: { condition: service_started }
 
-  # wi-304: application log aggregation (JSON Lines -> Loki).
+  # application log aggregation (JSON Lines -> Loki).
   loki:
     image: grafana/loki:3.7.11
     command: ["-config.file=/etc/loki/loki-config.yaml"]

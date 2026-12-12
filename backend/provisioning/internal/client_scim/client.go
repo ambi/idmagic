@@ -271,7 +271,7 @@ func etagFromHeader(resp *http.Response) *string {
 // document for remoteID. When supportsPatch is true it sends a single PATCH
 // replace operation (RFC 7644 §3.5.2.1, an operation without "path" replaces
 // the listed top-level attributes); otherwise it falls back to PUT (full
-// resource replace), per wi-45's PATCH→PUT fallback requirement.
+// resource replace), per the PATCH→PUT fallback requirement.
 func (c *Client) UpdateUser(ctx context.Context, remoteID string, rules []provisioningdomain.AttributeMappingRule, attrs map[string]any, supportsPatch bool) (*string, error) {
 	doc, err := BuildResource(rules, resolverFromMap(attrs), ApplyOnUpdate)
 	if err != nil {

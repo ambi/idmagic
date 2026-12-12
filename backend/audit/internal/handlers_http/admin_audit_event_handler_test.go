@@ -168,7 +168,7 @@ func assertAuditEvent(t *testing.T, got audithttp.AdminAuditEventResponse, want 
 }
 
 func TestAdminAuditEventsResolvesUsernameToUserID(t *testing.T) {
-	// wi-147: 実アカウントが常に確定するイベント (UserAuthenticated 等) は payload に
+	// 実アカウントが常に確定するイベント (UserAuthenticated 等) は payload に
 	// username を持たないため、username=... は検索時に user_id へ解決してから絞り込む。
 	admin := auditUser("user_admin", "acme", []string{"admin"})
 	target := auditUser("alice", "acme", []string{})
@@ -206,7 +206,7 @@ func TestAdminAuditEventsResolvesUsernameToUserID(t *testing.T) {
 }
 
 func TestAdminAuditEventsUnknownUsernameReturnsEmptyNotError(t *testing.T) {
-	// wi-147: 該当ユーザーが存在しない username は 0 件を返す。フィルタ無視で全件返す・
+	// 該当ユーザーが存在しない username は 0 件を返す。フィルタ無視で全件返す・
 	// エラーにするのどちらでもない。
 	admin := auditUser("user_admin", "acme", []string{"admin"})
 	userRepo := idmanagement.NewMemoryModule().UserRepo
@@ -591,7 +591,7 @@ func TestAdminAuditEventsFilterByTypeAndSub(t *testing.T) {
 	}
 }
 
-// wi-44 統合: 監査ログ検索のイベントカテゴリ絞り込み (認証サブ分類 + 管理操作) を検証する。
+// 監査ログ検索のイベントカテゴリ絞り込み (認証サブ分類 + 管理操作) を検証する。
 func TestAdminAuditEventsFilterByCategory(t *testing.T) {
 	user := auditUser("user_admin", "acme", []string{"admin"})
 	now := time.Now().UTC()
@@ -720,7 +720,7 @@ func TestAdminAuditEventsFiltersPlaintextUsernameAndIP(t *testing.T) {
 }
 
 // 許可リストに無い軸を指定すると、解析の段階で拒否され問い合わせは発行されない。
-// wi-392: 拒否の応答 (400 invalid_request) と、拒否が防いだ効果 (許可リスト外の絞り込みで
+// 拒否の応答 (400 invalid_request) と、拒否が防いだ効果 (許可リスト外の絞り込みで
 // 通せば見えたはずのイベントが応答に含まれないこと) の双方を観測する。
 //
 //spec:covers EX-AUDIT-005-04: 許可リストに無い検索軸はフィルターの解析で拒否され、問い合わせが発行されないので既存のイベントも一切応答に含まれないことを固定する。
@@ -750,7 +750,7 @@ func TestAdminAuditEventSearchOptionsRequiresAuditReader(t *testing.T) {
 }
 
 func TestAdminAuditEventSearchOptionsReturnsAllowlist(t *testing.T) {
-	// wi-147: event.type / outcome の選択肢は Go 側の単一の正 (auditEventCategoryTypes /
+	// event.type / outcome の選択肢は Go 側の単一の正 (auditEventCategoryTypes /
 	// eventOutcome) から機械的に導出され、UI のハードコードとの drift を防ぐ。
 	user := auditUser("user_admin", "acme", []string{"admin"})
 	e := newAuditAdminServer(t, user, nil)

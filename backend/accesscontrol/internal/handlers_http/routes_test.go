@@ -296,7 +296,7 @@ func TestAuthorizationAdminRoutes(t *testing.T) {
 		}
 	})
 
-	// wi-53 の手動確認手順そのもの: 文書 A だけを許可し、エージェント代行で
+	// 手動確認の手順と同じく、文書 A だけを許可し、エージェント代行で
 	// A は許可・B は拒否になることを HTTP 経由で確かめる。
 	t.Run("an agent delegate reaches only the document the user was granted", func(t *testing.T) {
 		e, _, _ := newServer(t, actor("admin", []string{"admin"}), activeAgent("researcher"))

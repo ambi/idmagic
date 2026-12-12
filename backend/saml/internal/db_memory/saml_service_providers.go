@@ -15,7 +15,7 @@ import (
 )
 
 // =====================================================================
-// SamlServiceProviderRepository (SAML 2.0 Web Browser SSO, wi-29)
+// SamlServiceProviderRepository (SAML 2.0 Web Browser SSO)
 // =====================================================================
 
 type SamlServiceProviderRepository struct {

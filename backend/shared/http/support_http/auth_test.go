@@ -45,7 +45,7 @@ func (f authTestApiTokens) AuthenticateApiToken(context.Context, string) (ApiTok
 	return f.principal, f.err
 }
 
-// wi-275: account resource server の route と最小 scope の正準対応。
+// account resource server の route と最小 scope の正準対応。
 func TestRequiredAccountScope(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, scope string

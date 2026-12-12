@@ -2,8 +2,6 @@ package domain
 
 import "testing"
 
-// wi-129 の enum Valid() カバレッジのうち client/consent/認可詳細タイプ系を移設 (wi-173)。
-
 type enumValue interface{ Valid() bool }
 
 func TestEnumValid(t *testing.T) {

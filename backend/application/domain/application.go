@@ -1,4 +1,4 @@
-// Package domain は Application の aggregate 不変条件を所有する (wi-69)。
+// Package domain は Application の aggregate 不変条件を所有する。
 package domain
 
 import (
@@ -21,7 +21,7 @@ var (
 	ErrSAMLEntityID        = errors.New("saml protocol requires entity_id")
 )
 
-// ValidateApplication は Application aggregate の不変条件を検証する (wi-69)。
+// ValidateApplication は Application aggregate の不変条件を検証する。
 // weblink は launch_url 必須で protocol を持てない。federated は単一 protocol、
 // service は OIDC protocol を必須とする。
 func ValidateApplication(app *Application) error {

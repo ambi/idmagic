@@ -1,6 +1,6 @@
 package usecases_test
 
-// REQ-OAUTH2-050 の承認側 (wi-376 T003)。Supervised な Agent が唯一通れる経路は CIBA
+// REQ-OAUTH2-050 の承認側。Supervised な Agent が唯一通れる経路は CIBA
 // であり、その承認は「どの Agent を誰が許可したか」を監査へ残す。拒否側は
 // backend/oauth2/usecases と backend/oauth2/internal/token/usecases のテストが持つ。
 

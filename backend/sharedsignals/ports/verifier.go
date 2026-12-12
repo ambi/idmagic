@@ -37,7 +37,7 @@ type VerifiedSecurityEvent struct {
 // SsfReceiverConfig (trusted_issuer, jwks_uri/jwks, accepted_audiences). It
 // is a port so the use_cases layer (usecases.ReceiveSecurityEvent) never
 // depends on the adapters-layer JWKS-fetch/JWT-verification packages
-// directly (mirrors ports.SecurityEventTokenSigner, wi-58).
+// directly (mirrors ports.SecurityEventTokenSigner).
 type SecurityEventTokenVerifier interface {
 	Verify(ctx context.Context, config *ssdomain.SsfReceiverConfig, token string) (*VerifiedSecurityEvent, error)
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // =====================================================================
-// TenantUserAttributeSchemaRepository (wi-19)
+// TenantUserAttributeSchemaRepository
 // =====================================================================
 
 type TenantUserAttributeSchemaRepository struct {

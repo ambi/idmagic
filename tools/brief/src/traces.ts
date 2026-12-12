@@ -49,14 +49,9 @@ export async function collectTraces(root: string): Promise<ScenarioTrace[]> {
         await walk(absolute)
         continue
       }
-      // The specification declares the scenarios, and frozen work items only
-      // planned them; only what points at them from code counts.
-      if (
-        path.startsWith('docs/') ||
-        path.startsWith('spec/') ||
-        path.startsWith('work-items/') ||
-        !TEXT_EXTENSIONS.test(path)
-      )
+      // The specification declares the scenarios; only what points at them
+      // from code counts.
+      if (path.startsWith('docs/') || path.startsWith('spec/') || !TEXT_EXTENSIONS.test(path))
         continue
       for (const match of (await readFile(absolute, 'utf8')).matchAll(SCENARIO_IDENTIFIER)) {
         if (match[0].startsWith('EX-') && !isTestPath(path)) continue

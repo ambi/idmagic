@@ -74,7 +74,7 @@ func TestTenantLifecycle(t *testing.T) {
 	}
 }
 
-// wi-285 / scenario Tenancy.tenant_endpoint_style: endpoint style は破壊的な
+// scenario Tenancy.tenant_endpoint_style: endpoint style は破壊的な
 // 専用操作でのみ切り替え、subdomain は base domain を持つ配備でしか選べない。
 //
 //spec:covers EX-TENANCY-011-01, EX-TENANCY-011-02: endpoint style の切替を保存し、base domain が無い subdomain 指定は状態を変えず拒否する。

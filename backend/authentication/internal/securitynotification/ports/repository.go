@@ -1,4 +1,4 @@
-// Package ports はセキュリティ通知が要する永続化の抽象を持つ (wi-90)。
+// Package ports はセキュリティ通知が要する永続化の抽象を持つ。
 package ports
 
 import (

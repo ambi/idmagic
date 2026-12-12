@@ -401,7 +401,7 @@ type ListConsentsByTenantPageRow struct {
 	RevokedAt pgtype.Timestamptz
 }
 
-// First page of ListAdminConsents keyset pagination (wi-159): the
+// First page of ListAdminConsents keyset pagination: the
 // (user_id, client_id) unique index already backs this range scan.
 func (q *Queries) ListConsentsByTenantPage(ctx context.Context, arg ListConsentsByTenantPageParams) ([]*ListConsentsByTenantPageRow, error) {
 	rows, err := q.db.Query(ctx, listConsentsByTenantPage, arg.TenantID, arg.PageLimit)

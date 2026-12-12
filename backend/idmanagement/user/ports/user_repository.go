@@ -22,7 +22,7 @@ type UserRepository interface {
 	// ListPage returns up to limit non-deleted users for tenantID ordered by
 	// (preferred_username, id) ascending, strictly after the keyset
 	// (afterUsername, afterID). Pass "", "" for the first page. Backs
-	// ListAdminUsers keyset pagination (wi-159).
+	// ListAdminUsers keyset pagination.
 	ListPage(ctx context.Context, tenantID, afterUsername, afterID string, limit int) ([]*userdomain.User, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeUsername, beforeID string, limit int) ([]*userdomain.User, error)
 	ListPageFiltered(ctx context.Context, tenantID, query string, status *idmdomain.UserStatus, afterUsername, afterID string, limit int) ([]*userdomain.User, error)

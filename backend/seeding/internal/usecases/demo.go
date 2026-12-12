@@ -170,7 +170,7 @@ func sameMfaFactor(actual, desired *totpdomain.MfaFactor) bool {
 // seedDemoApplications は既存の OIDC クライアント / WS-Fed RP を「アプリケーション」として
 // カタログに登録する。管理コンソール・アカウントポータル・demo-client・demo WS-Fed RP を
 // federated Application として単一 protocol relation を作り、いずれも user_alice に割り当てる。これにより
-// ポータルのアプリ一覧に並び、デモのログイン経路 (割当ゲート) も成立する (wi-69)。
+// ポータルのアプリ一覧に並び、デモのログイン経路 (割当ゲート) も成立する。
 // 管理コンソール / ポータルは first-party のため、割当がなくてもログイン自体は塞がない。
 func SeedDemoApplications(
 	ctx context.Context,

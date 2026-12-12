@@ -70,7 +70,7 @@ type AdminUserDeps struct {
 	Revocation userports.AccessRevocationReactor
 	// UserMutationCommitter は User mutation を確定させる境界 port。IdGovernance が
 	// 実装し、User 保存と派生する LifecycleWorkflow run 生成を同一トランザクションで
-	// 確定する (wi-237)。nil のとき UserRepo.Save に fallback する。
+	// 確定する。nil のとき UserRepo.Save に fallback する。
 	UserMutationCommitter userports.UserMutationCommitter
 	// SoftDeleteGraceSeconds は soft-delete の猶予期間 (秒)。0 のとき
 	// UserSoftDeleteGracePeriodSeconds を既定として使う。テストで短縮するために注入する。
@@ -78,11 +78,11 @@ type AdminUserDeps struct {
 	// AgentRepo は、User を止めたときにその User が所有する Agent を無効化するために使う。
 	// nil なら未配線として何もしない。
 	AgentRepo agentports.AgentRepository
-	// ProvisioningNotifier は User mutation を outbound Provisioning (wi-45)
+	// ProvisioningNotifier は User mutation を outbound Provisioning
 	// へ通知する境界 port。nil のとき outbound provisioning は未配線として
 	// 何もしない。
 	ProvisioningNotifier userports.ProvisioningNotifier
-	// QuotaRepo enforces the tenant's Hard Quota on users (wi-160).
+	// QuotaRepo enforces the tenant's Hard Quota on users.
 	// nil skips enforcement (wiring gaps in tests/tools); production bootstrap
 	// always sets it.
 	QuotaRepo tenantports.QuotaRepository
@@ -166,7 +166,7 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 // captureUserMutation persists the mutated user and any governance side effects
 // (lifecycle workflow runs) atomically. When a UserMutationCommitter is wired,
 // IdGovernance owns the transactional capture; the nil fallback keeps
-// lightweight unit-test wiring usable (wi-237).
+// lightweight unit-test wiring usable.
 func captureUserMutation(ctx context.Context, deps AdminUserDeps, before, after *userdomain.User, changed []string, now time.Time, checks ...func(*userdomain.User) error) error {
 	var apply userports.UserChange
 	if len(checks) > 0 && checks[0] != nil {
@@ -484,7 +484,7 @@ func revokeTrustedDevices(
 var ErrInvalidRequiredAction = errors.New("required action is not in enum")
 
 // SetUserRequiredAction は対象ユーザに次回ログイン時の強制アクションを付与する
-// (admin 専用 / wi-19)。既に付与済みの場合は冪等に no-op で返す。
+// (admin 専用)。既に付与済みの場合は冪等に no-op で返す。
 func SetUserRequiredAction(
 	ctx context.Context,
 	deps AdminUserDeps,
@@ -530,7 +530,7 @@ func setUserRequiredAction(ctx context.Context, deps AdminUserDeps, actorUserID,
 	return &updated, true, nil
 }
 
-// ClearUserRequiredAction は強制アクションを解除する (admin 専用 / wi-19)。
+// ClearUserRequiredAction は強制アクションを解除する (admin 専用)。
 // 未付与の場合は冪等に no-op で返す。本人のパスワード変更に伴う自動解除は
 // clearRequiredAction (change_password.go) を使う。
 func ClearUserRequiredAction(

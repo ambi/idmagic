@@ -2,7 +2,7 @@ package ports
 
 import "slices"
 
-// 監査イベントの汎用検索属性 registry (wi-145)。SCL models の
+// 監査イベントの汎用検索属性 registry。SCL models の
 // AuditEventSearchAttribute / AuditEventFilterExpression / AuditEventFilterOperator /
 // AuditEventSearchTransform の双子定義。
 //

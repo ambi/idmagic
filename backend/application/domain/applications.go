@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// Application の双子定義 (wi-69)。
+// Application の双子定義。
 //
 // Application は運用者が「接続する業務アプリケーション」として扱う上位 aggregate。
 // OIDC client / SAML SP / WS-Fed RP のいずれか単一 protocol と、表示名・アイコン・
@@ -79,7 +79,7 @@ func (t AssignmentSubjectType) Valid() bool {
 }
 
 // AssignmentVisibility は割当の可視性。hidden はポータル一覧から除外するが
-// プロトコル利用は引き続き許可する (wi-69)。
+// プロトコル利用は引き続き許可する。
 type AssignmentVisibility string
 
 const (
@@ -103,7 +103,7 @@ type ApplicationProtocol struct {
 	EntityID string                  `json:"entity_id,omitempty"`
 }
 
-// Application は運用者向けの上位 aggregate (wi-69)。
+// Application は運用者向けの上位 aggregate。
 type Application struct {
 	TenantID      string               `json:"tenant_id"`
 	ID            string               `json:"id"`
@@ -131,7 +131,7 @@ type ApplicationIcon struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// ApplicationCategory は管理者が tenant 単位で定義するポータルの分類セクション (wi-70)。
+// ApplicationCategory は管理者が tenant 単位で定義するポータルの分類セクション。
 // Application に 0..N 個付与され、利用者ポータルはこのカテゴリ単位でタイルをセクション表示する。
 type ApplicationCategory struct {
 	TenantID  string    `json:"tenant_id"`
@@ -142,7 +142,7 @@ type ApplicationCategory struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ApplicationAssignment は Application へのユーザー / グループ割当 (wi-69)。
+// ApplicationAssignment は Application へのユーザー / グループ割当。
 type ApplicationAssignment struct {
 	TenantID      string                `json:"tenant_id"`
 	ApplicationID string                `json:"application_id"`
@@ -153,7 +153,7 @@ type ApplicationAssignment struct {
 	UpdatedAt     time.Time             `json:"updated_at"`
 }
 
-// ApplicationOrdering は利用者ポータルでの手動並び順 (wi-70)。
+// ApplicationOrdering は利用者ポータルでの手動並び順。
 // user_id (global unique) をキーに、Application の表示順を application_id の順序列で持つ。
 type ApplicationOrdering struct {
 	UserID         string    `json:"user_id"`
@@ -162,7 +162,7 @@ type ApplicationOrdering struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
-// ApplicationCreated は Application を作成した event (wi-69)。
+// ApplicationCreated は Application を作成した event。
 type ApplicationCreated struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -173,7 +173,7 @@ type ApplicationCreated struct {
 func (e *ApplicationCreated) EventType() string     { return "ApplicationCreated" }
 func (e *ApplicationCreated) OccurredAt() time.Time { return e.At }
 
-// ApplicationUpdated は Application のメタデータを更新した event (wi-69)。
+// ApplicationUpdated は Application のメタデータを更新した event。
 type ApplicationUpdated struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -197,7 +197,7 @@ type ApplicationIconUpdated struct {
 func (e *ApplicationIconUpdated) EventType() string     { return "ApplicationIconUpdated" }
 func (e *ApplicationIconUpdated) OccurredAt() time.Time { return e.At }
 
-// ApplicationDeleted は Application を削除した event (wi-69)。
+// ApplicationDeleted は Application を削除した event。
 type ApplicationDeleted struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -208,7 +208,7 @@ type ApplicationDeleted struct {
 func (e *ApplicationDeleted) EventType() string     { return "ApplicationDeleted" }
 func (e *ApplicationDeleted) OccurredAt() time.Time { return e.At }
 
-// ApplicationAssigned は Application にユーザー / グループを割当てた event (wi-69)。
+// ApplicationAssigned は Application にユーザー / グループを割当てた event。
 type ApplicationAssigned struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -221,7 +221,7 @@ type ApplicationAssigned struct {
 func (e *ApplicationAssigned) EventType() string     { return "ApplicationAssigned" }
 func (e *ApplicationAssigned) OccurredAt() time.Time { return e.At }
 
-// ApplicationUnassigned は Application の割当を解除した event (wi-69)。
+// ApplicationUnassigned は Application の割当を解除した event。
 type ApplicationUnassigned struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -235,7 +235,7 @@ func (e *ApplicationUnassigned) EventType() string     { return "ApplicationUnas
 func (e *ApplicationUnassigned) OccurredAt() time.Time { return e.At }
 
 // ApplicationClaimMappingUpdated は Application の claim release 上書き (rules / sub
-// または NameID の source 属性) を更新した event (wi-73)。
+// または NameID の source 属性) を更新した event。
 type ApplicationClaimMappingUpdated struct {
 	At            time.Time `json:"-"`
 	TenantID      string    `json:"tenantId"`
@@ -272,7 +272,7 @@ type AppStepUpRequired struct {
 func (e *AppStepUpRequired) EventType() string     { return "AppStepUpRequired" }
 func (e *AppStepUpRequired) OccurredAt() time.Time { return e.At }
 
-// ApplicationCategoryCreated は ApplicationCategory を作成した event (wi-70)。
+// ApplicationCategoryCreated は ApplicationCategory を作成した event。
 type ApplicationCategoryCreated struct {
 	At          time.Time `json:"-"`
 	TenantID    string    `json:"tenantId"`
@@ -283,7 +283,7 @@ type ApplicationCategoryCreated struct {
 func (e *ApplicationCategoryCreated) EventType() string     { return "ApplicationCategoryCreated" }
 func (e *ApplicationCategoryCreated) OccurredAt() time.Time { return e.At }
 
-// ApplicationCategoryUpdated は ApplicationCategory を更新した event (wi-70)。
+// ApplicationCategoryUpdated は ApplicationCategory を更新した event。
 type ApplicationCategoryUpdated struct {
 	At          time.Time `json:"-"`
 	TenantID    string    `json:"tenantId"`
@@ -294,7 +294,7 @@ type ApplicationCategoryUpdated struct {
 func (e *ApplicationCategoryUpdated) EventType() string     { return "ApplicationCategoryUpdated" }
 func (e *ApplicationCategoryUpdated) OccurredAt() time.Time { return e.At }
 
-// ApplicationCategoryDeleted は ApplicationCategory を削除した event (wi-70)。
+// ApplicationCategoryDeleted は ApplicationCategory を削除した event。
 type ApplicationCategoryDeleted struct {
 	At          time.Time `json:"-"`
 	TenantID    string    `json:"tenantId"`

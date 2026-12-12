@@ -7,7 +7,7 @@ import (
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 )
 
-// wi-172: shared/spec から移設した Application enum / event のカバレッジ (旧 wi-129 分)。
+// Application enum / event のカバレッジ。
 
 type enumValue interface{ Valid() bool }
 

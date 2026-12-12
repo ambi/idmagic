@@ -122,7 +122,7 @@ export function signInStrengthOptions(t: AdminApplicationsDictionary): SelectOpt
 }
 
 // summarizeSignInRule は 1 件のサインインルールを利用者向けの 1 行へ要約する。
-// 内部ルール名は表示せず、テナントデフォルト・実効ポリシーの読み取り専用表示に用いる (wi-115)。
+// 内部ルール名は表示せず、テナントデフォルト・実効ポリシーの読み取り専用表示に用いる。
 export function summarizeSignInRule(
   rule: SignInRule,
   t: AdminApplicationsDictionary,
@@ -343,8 +343,8 @@ export type ReleasableAttributeOption = SelectOption & { visibility?: AttrVisibi
 
 // useReleasableAttributes はテナントの属性定義 (組み込み + custom) を一度だけ取得し、
 // (1) claim release preview 用の全定義 (Private を含む、非PII: key/type/visibility のみ)、
-// (2) source 選択肢用の releasable 一覧 (User の core field + visibility != private) を返す
-// (wi-73)。実際の利用者の値は取得・表示しない。
+// (2) source 選択肢用の releasable 一覧 (User の core field + visibility != private) を返す。
+// 実際の利用者の値は取得・表示しない。
 export function useReleasableAttributes(): {
   allDefs: UserAttributeDef[] | null
   options: ReleasableAttributeOption[]
@@ -384,7 +384,7 @@ export function useReleasableAttributes(): {
 }
 
 // ClaimReleaseAttributesPreview は claim release rule / NameID・sub source の候補を示す
-// 非PII preview (wi-73)。実際の利用者の値は取得・表示せず、テナントの属性
+// 非PII preview。実際の利用者の値は取得・表示せず、テナントの属性
 // 定義 (key / type / visibility) だけを一覧する。visibility=private は fail-closed floor で
 // 常に拒否されることを明示する。
 export function ClaimReleaseAttributesPreview() {
@@ -445,7 +445,7 @@ function visibilityLabel(visibility: AttrVisibility, t: AdminApplicationsDiction
 }
 
 // SourceAttributeSelect は NameID / sub の source 属性を選ぶ。releasable な属性 (User の
-// core field + visibility != private) だけを選択肢にする (wi-73)。既存値が一覧に
+// core field + visibility != private) だけを選択肢にする。既存値が一覧に
 // 無い場合 (未取得中・tenant 定義から外れた値) も選択肢に含め、値を失わないようにする。
 export function SourceAttributeSelect({
   value,
@@ -480,7 +480,7 @@ function claimRuleSourceOptions(t: AdminApplicationsDictionary): SelectOption[] 
   ]
 }
 
-// ClaimRulesEditor は claim release 上書き rule の構造化エディタ (wi-73)。
+// ClaimRulesEditor は claim release 上書き rule の構造化エディタ。
 // 生 JSON を書かせる代わりに、claim 名の入力・source の選択・(user_attribute のときの)
 // releasable な属性選択・(fixed のときの) 固定値入力・required チェックボックスを行単位で
 // 提供する。source_key は floor (visibility != private) を満たす属性だけから選べるため、

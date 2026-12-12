@@ -270,7 +270,7 @@ func TestAdminKeysRotateSucceedsAndEmitsEvent(t *testing.T) {
 	if !ok {
 		t.Fatalf("event type=%T, want *signingdomain.SigningKeyRotated", (*events)[0])
 	}
-	// wi-36 から繰り延べた残課題: 回転イベントは帰属テナントを持つ。
+	// 回転イベントは帰属テナントを持つ。
 	if rotated.TenantID != tenancydomain.DefaultTenantID {
 		t.Fatalf("SigningKeyRotated.TenantID=%q want %q", rotated.TenantID, tenancydomain.DefaultTenantID)
 	}

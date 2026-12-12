@@ -186,8 +186,8 @@ mise run report-contract-evidence -- --changed --base-revision main --target bac
 `mise run report-verification` は全体の Go テスト（`test-go`）の結果を表示し、現在の入力と異なる結果を `stale` と明示する。
 別のタスクの結果は `mise run report-verification -- .verification/test-go-package.json` のように指定する。
 
-テストの実行の fingerprint は、`work-items/` を除く追跡ファイルと未追跡ファイルの内容から求め、revision を含めない（入力の範囲 `test-execution`）。
-以前の作業記録はどのテストも読まないので、そこだけのコミットは結果を `stale` にしない。
+テストの実行の fingerprint は、追跡ファイルと未追跡ファイルの内容から求め、revision を含めない（入力の範囲 `test-execution`）。
+テストはファイルの内容だけを読むので、内容を変えないコミットは結果を `stale` にしない。
 静的検査の結果は作業ツリー全体を読む検査を含むので、revision と全ファイルを入力にする（入力の範囲 `workspace`）。
 
 変更耐性は別に収集するため、通常の実行結果では `not-collected` と表示する。

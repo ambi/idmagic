@@ -2,7 +2,7 @@ package usecases
 
 import "errors"
 
-// Admin stream CRUD errors (wi-58 T005). Pre-checked in the usecases below
+// Admin stream CRUD errors. Pre-checked in the usecases below
 // before constructing/validating the domain struct, so a malformed admin
 // request surfaces as a mapped 4xx at the HTTP layer (writeAdminSharedSignalsError)
 // instead of falling through to a generic 500 — domain.Validate() failures

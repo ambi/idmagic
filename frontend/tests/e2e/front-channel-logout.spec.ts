@@ -1,5 +1,5 @@
 import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
-// wi-79907: フロントチャネルのログアウト (REQ-OAUTH2-023、OIDC Front-Channel Logout 1.0) を、
+// フロントチャネルのログアウト (REQ-OAUTH2-023、OIDC Front-Channel Logout 1.0) を、
 // 強制モードの CSP を実際に適用するブラウザーで確かめる。HTML の内容を読む Go のテストは、
 // CSP が iframe や遷移のスクリプトを拒む応答も通してしまう。ここでは RP が通知を受け取り、
 // その後にブラウザーが戻り先へ遷移したことを、RP 側で観測する。

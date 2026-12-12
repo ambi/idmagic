@@ -6,7 +6,7 @@ import { ProductMark } from './ProductMark'
 type BrandProps = {
   compact?: boolean
   inverse?: boolean
-  // テナント branding のロゴ / 製品名 (wi-89)。未設定なら IdMagic 既定を表示する。
+  // テナント branding のロゴ / 製品名。未設定なら IdMagic 既定を表示する。
   productName?: string
   logoURL?: string
 }

@@ -1,4 +1,4 @@
-// 第二要素 (login step) の WebAuthn / recovery code サポート (wi-26)。
+// 第二要素 (login step) の WebAuthn / recovery code サポート。
 // password 認証後の pending login session に対し、TOTP に加えて passkey / recovery code を
 // 選択式で検証できるようにする。検証成功後の共通後処理は finishSecondFactor に集約する。
 package handlers_http
@@ -28,7 +28,7 @@ import (
 type browserWebAuthnRequest struct {
 	Assertion json.RawMessage `json:"assertion"`
 	ReturnTo  string          `json:"return_to,omitempty"`
-	// RememberDevice は「このデバイスを記憶する」への本人の明示同意 (wi-91)。
+	// RememberDevice は「このデバイスを記憶する」への本人の明示同意。
 	RememberDevice bool `json:"remember_device,omitempty"`
 }
 
@@ -40,7 +40,7 @@ type recoveryCodeAPIRequest struct {
 type totpAPIRequest struct {
 	Code     string `json:"code"`
 	ReturnTo string `json:"return_to,omitempty"`
-	// RememberDevice は「このデバイスを記憶する」への本人の明示同意 (wi-91)。
+	// RememberDevice は「このデバイスを記憶する」への本人の明示同意。
 	RememberDevice bool `json:"remember_device,omitempty"`
 }
 
@@ -312,7 +312,7 @@ func (d Deps) finishSecondFactor(
 			FactorType: factor, SessionID: completed.SessionID,
 		})
 	}
-	// 本物の第二要素が成立した直後だけがデバイスを記憶できる契機である (wi-91)。
+	// 本物の第二要素が成立した直後だけがデバイスを記憶できる契機である。
 	if err := d.rememberDeviceIfRequested(c, completed.UserID, amr, rememberDevice); err != nil {
 		return err
 	}

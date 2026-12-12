@@ -46,7 +46,7 @@ type Deps struct {
 	// Provisioning. Separate from ProvisioningNotifier because the two carry
 	// different IdManagement-owned trigger vocabularies.
 	GroupProvisioningNotifier groupports.ProvisioningNotifier
-	// Reactor は User と Agent を止めたイベントでアクセスを失効させる（SharedSignals の失効エポック、wi-58）。
+	// Reactor は User と Agent を止めたイベントでアクセスを失効させる（SharedSignals の失効エポック）。
 	// 止める操作は監査の Emit と別にこれを呼び、未配線なら失敗する。
 	Reactor              userports.AccessRevocationReactor
 	JobRepo              jobsports.JobRepository
@@ -81,17 +81,17 @@ type Deps struct {
 	CSVArtifacts          idmports.CSVArtifactStore
 	EmailSender           notificationports.EmailSender
 	Notifier              notificationports.Notifier
-	// QuotaRepo enforces the tenant's Hard Quota on users, groups, and agents
-	// (wi-160). nil skips enforcement.
+	// QuotaRepo enforces the tenant's Hard Quota on users, groups, and agents.
+	// nil skips enforcement.
 	QuotaRepo tenantports.QuotaRepository
 }
 
 // LegacyEmit adapts the fire-and-forget support.Deps.Emit to the
-// error-returning signature usecases in this context require (wi-184 T003).
+// error-returning signature usecases in this context require.
 // It is the default for handlers not yet migrated to the transaction
 // runner; migrated handlers (admin_user_handler.go Create/Update/
 // SetDisabled) override deps.Emit with a transaction-bound one instead.
-// Exported (unlike its wi-184 origin) so the user/group/agent feature
+// Exported so the user/group/agent feature
 // packages can call it across the Phase 2 package boundary.
 func (d Deps) LegacyEmit() func(spec.DomainEvent) error {
 	return func(event spec.DomainEvent) error {

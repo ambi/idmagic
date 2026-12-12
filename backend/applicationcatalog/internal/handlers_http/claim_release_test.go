@@ -23,7 +23,7 @@ func assertNoClaimRules(t *testing.T, responseBody []byte, protocol string) {
 	}
 }
 
-// TestUpdateApplicationOidcConfig_RulesRoundtrip covers wi-73: an admin can add a
+// TestUpdateApplicationOidcConfig_RulesRoundtrip: an admin can add a
 // per-application claim release rule to an OIDC client and read it back.
 func TestUpdateApplicationOidcConfig_RulesRoundtrip(t *testing.T) {
 	e := newApplicationHandler(t)
@@ -75,7 +75,7 @@ func TestUpdateApplicationOidcConfig_RulesRoundtrip(t *testing.T) {
 }
 
 // TestUpdateApplicationOidcConfig_RejectsUndefinedAttributeSource verifies the
-// fail-closed floor (wi-73): a claim rule referencing an attribute key with no
+// fail-closed floor: a claim rule referencing an attribute key with no
 // UserAttributeDef is rejected at write time, not silently accepted.
 func TestUpdateApplicationOidcConfig_RejectsUndefinedAttributeSource(t *testing.T) {
 	e := newApplicationHandler(t)
@@ -114,7 +114,7 @@ func TestUpdateApplicationOidcConfig_RejectsUndefinedAttributeSource(t *testing.
 }
 
 // TestUpdateApplicationWsFedConfig_RejectsReservedClaimType verifies the WS-Fed claim
-// release editor shares the same fail-closed floor (wi-73).
+// release editor shares the same fail-closed floor.
 func TestUpdateApplicationWsFedConfig_RejectsReservedClaimType(t *testing.T) {
 	e := newApplicationHandler(t)
 	csrf, cookie := appCSRF(t, e)
@@ -151,7 +151,7 @@ func TestUpdateApplicationWsFedConfig_RejectsReservedClaimType(t *testing.T) {
 }
 
 // TestUpdateApplicationSamlConfig_RejectsUndefinedAttributeSource verifies the SAML
-// claim release editor shares the same fail-closed floor (wi-73).
+// claim release editor shares the same fail-closed floor.
 func TestUpdateApplicationSamlConfig_RejectsUndefinedAttributeSource(t *testing.T) {
 	e := newApplicationHandler(t)
 	csrf, cookie := appCSRF(t, e)

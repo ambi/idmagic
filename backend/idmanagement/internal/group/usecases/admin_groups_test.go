@@ -51,7 +51,7 @@ func newGroupDeps(t *testing.T) (groupusecases.AdminGroupDeps, *[]spec.DomainEve
 }
 
 // newGroupDepsWithQuota is like newGroupDeps but pins the tenant's groups
-// Hard Quota to limit, for wi-160 enforcement tests.
+// Hard Quota to limit, for Hard Quota enforcement tests.
 func newGroupDepsWithQuota(t *testing.T, tenantID string, limit int) groupusecases.AdminGroupDeps {
 	t.Helper()
 	deps, _ := newGroupDeps(t)
@@ -237,7 +237,7 @@ func TestUpdateGroupValidationErrors(t *testing.T) {
 	}
 }
 
-// TestCreateGroup_rejectsWhenHardQuotaExceeded is a wi-160 T004.2 RED test for
+// TestCreateGroup_rejectsWhenHardQuotaExceeded is a test for
 // the SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/).
 func TestCreateGroup_rejectsWhenHardQuotaExceeded(t *testing.T) {
@@ -268,7 +268,7 @@ func TestCreateGroup_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	}
 }
 
-// TestDeleteGroup_decrementsQuotaUsage is a wi-160 T004.2 RED test: deleting a
+// TestDeleteGroup_decrementsQuotaUsage is a test: deleting a
 // group must free its quota slot so a subsequent create at the same limit
 // succeeds.
 func TestDeleteGroup_decrementsQuotaUsage(t *testing.T) {

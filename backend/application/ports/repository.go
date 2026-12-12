@@ -1,4 +1,4 @@
-// Package ports は Application モジュールの永続境界 (port) を定義する (wi-69)。
+// Package ports は Application モジュールの永続境界 (port) を定義する。
 package ports
 
 import (
@@ -15,14 +15,14 @@ var ErrApplicationNotFound = errors.New("application not found")
 // 同じ Entra のテナントの連携があれば、連携の所有者のエラーをそのまま返す。
 type RegisterMicrosoft365 func(ctx context.Context, app *appdomain.Application, entraTenantID string, assignments []*appdomain.ApplicationAssignment) error
 
-// ApplicationRepository は Application aggregate の永続境界 (wi-69)。
+// ApplicationRepository は Application aggregate の永続境界。
 type ApplicationRepository interface {
 	// ListAll はテナント内の Application を name 昇順で返す。
 	ListAll(ctx context.Context, tenantID string) ([]*appdomain.Application, error)
 	// ListPage returns up to limit applications for tenantID ordered by
 	// (name, id) ascending, strictly after the keyset (afterName, afterID).
 	// Pass "", "" for the first page. Backs ListAdminApplications keyset
-	// pagination (wi-159).
+	// pagination.
 	ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*appdomain.Application, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*appdomain.Application, error)
 	Count(ctx context.Context, tenantID string) (int64, error)
@@ -41,7 +41,7 @@ type ApplicationRepository interface {
 	// DeleteWithRelated は関連状態と使用量を一つの確定境界で削除する。
 	DeleteWithRelated(ctx context.Context, app *appdomain.Application, participants DeletionParticipants) error
 	// RemoveCategory はテナント内の全 Application の category_ids から指定カテゴリを除く
-	// (カテゴリ削除時のクリーンアップ, wi-70)。
+	// (カテゴリ削除時のクリーンアップ)。
 	RemoveCategory(ctx context.Context, tenantID, categoryID string) error
 }
 
@@ -63,7 +63,7 @@ type ApplicationIconStore interface {
 	DeleteByApplication(ctx context.Context, tenantID, applicationID string) error
 }
 
-// ApplicationCategoryRepository は ApplicationCategory の永続境界 (wi-70)。
+// ApplicationCategoryRepository は ApplicationCategory の永続境界。
 type ApplicationCategoryRepository interface {
 	// ListAll はテナント内のカテゴリを position 昇順 (同値は name 昇順) で返す。
 	ListAll(ctx context.Context, tenantID string) ([]*appdomain.ApplicationCategory, error)
@@ -75,13 +75,13 @@ type ApplicationCategoryRepository interface {
 	Delete(ctx context.Context, tenantID, categoryID string) error
 }
 
-// SubjectRef は割当の対象 (user / group) を表す参照 (wi-69)。
+// SubjectRef は割当の対象 (user / group) を表す参照。
 type SubjectRef struct {
 	Type appdomain.AssignmentSubjectType
 	ID   string
 }
 
-// ApplicationOrderingRepository は利用者ごとのポータル手動並び順の永続境界 (wi-70)。
+// ApplicationOrderingRepository は利用者ごとのポータル手動並び順の永続境界。
 type ApplicationOrderingRepository interface {
 	// Get は利用者の手動並び順 (application_id の順序列) を返す。未保存なら (nil, nil)。
 	Get(ctx context.Context, tenantID, userID string) (*appdomain.ApplicationOrdering, error)
@@ -89,14 +89,14 @@ type ApplicationOrderingRepository interface {
 	Save(ctx context.Context, ordering *appdomain.ApplicationOrdering) error
 }
 
-// AssignmentRepository は Application 割当の永続境界 (wi-69)。
+// AssignmentRepository は Application 割当の永続境界。
 type AssignmentRepository interface {
 	// ListByApplication は Application の割当を subject 昇順で返す。
 	ListByApplication(ctx context.Context, tenantID, applicationID string) ([]*appdomain.ApplicationAssignment, error)
 	// ListPageByApplication returns up to limit assignments for (tenantID, applicationID)
 	// ordered by (subject_type, subject_id) ascending, strictly after the
 	// keyset (afterSubjectType, afterSubjectID). Pass "", "" for the first
-	// page. Backs ListApplicationAssignments keyset pagination (wi-159).
+	// page. Backs ListApplicationAssignments keyset pagination.
 	ListPageByApplication(ctx context.Context, tenantID, applicationID, afterSubjectType, afterSubjectID string, limit int) ([]*appdomain.ApplicationAssignment, error)
 	ListPageBeforeByApplication(ctx context.Context, tenantID, applicationID, beforeSubjectType, beforeSubjectID string, limit int) ([]*appdomain.ApplicationAssignment, error)
 	// ListBySubjects は指定 subject 群に一致する割当を返す (ポータル一覧・割当ゲート用)。

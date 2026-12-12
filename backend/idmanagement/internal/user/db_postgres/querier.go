@@ -34,7 +34,7 @@ type Querier interface {
 	// period is decided by the caller.
 	ListUserPurgeCandidates(ctx context.Context, tenantID string) ([]*User, error)
 	ListUsersByTenant(ctx context.Context, tenantID string) ([]*User, error)
-	// First page of ListAdminUsers keyset pagination (wi-159): stable
+	// First page of ListAdminUsers keyset pagination: stable
 	// sort by (preferred_username, id) so admins see the pre-existing alphabetical
 	// order, with id as tie-break for uniqueness.
 	ListUsersByTenantPage(ctx context.Context, arg ListUsersByTenantPageParams) ([]*User, error)

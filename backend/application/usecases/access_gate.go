@@ -1,6 +1,6 @@
 package usecases
 
-// フェデレーション開始経路の割当ゲート (wi-69, invariant AssignmentGatesProtocol)。
+// フェデレーション開始経路の割当ゲート (invariant AssignmentGatesProtocol)。
 //
 // protocol row の application_id relation を持つ Application に対し、
 // 解決された subject (本人 + 所属グループ) が割当済みかを fail-closed で判定する。

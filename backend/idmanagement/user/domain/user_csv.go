@@ -50,7 +50,7 @@ var builtinUserCSVColumns = []UserCSVColumn{
 
 // builtinUserCSVAttributeKeys is the set of builtin extended attribute keys
 // (attributes.go builtinDefs) that resolve to attr:<key> columns instead of
-// custom:<key> (wi-352).
+// custom:<key>.
 var builtinUserCSVAttributeKeys = func() map[string]struct{} {
 	set := make(map[string]struct{}, len(builtinDefs))
 	for _, d := range builtinDefs {

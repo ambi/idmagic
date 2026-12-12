@@ -64,7 +64,7 @@ func TestLoadHTTPServerHardeningEnvOverride(t *testing.T) {
 	}
 }
 
-// TestLoadHTTPServerHardeningInvalidEnvFailsFast asserts wi-103's fail-fast
+// TestLoadHTTPServerHardeningInvalidEnvFailsFast asserts the fail-fast
 // requirement: a malformed value must stop startup, not silently fall back
 // to the default (the previous behavior this test used to assert).
 func TestLoadHTTPServerHardeningInvalidEnvFailsFast(t *testing.T) {

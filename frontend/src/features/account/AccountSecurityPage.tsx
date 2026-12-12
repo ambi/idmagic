@@ -90,11 +90,11 @@ export function AccountSecurityPage({
     security.recovery_codes ?? { total: 0, remaining: 0 },
   )
   const [generatedCodes, setGeneratedCodes] = useState<string[] | null>(null)
-  // 記憶済みデバイス。max_age_seconds が 0 のテナントでは節ごと出さない (wi-91)。
+  // 記憶済みデバイス。max_age_seconds が 0 のテナントでは節ごと出さない。
   const [trustedDevices, setTrustedDevices] = useState<AccountTrustedDevices>(
     initialTrustedDevices ?? { devices: [], max_age_seconds: 0 },
   )
-  // セキュリティ通知の受信設定 (wi-90)。必須の種別はサーバーが mandatory を付けて返す。
+  // セキュリティ通知の受信設定。必須の種別はサーバーが mandatory を付けて返す。
   const [notifications, setNotifications] = useState<AccountNotificationCategoryPreference[]>(
     initialNotificationPreferences?.categories ?? [],
   )
@@ -821,7 +821,7 @@ function RecoveryCodesCard({
   )
 }
 
-// TrustedDevicesCard は第二要素を省略できるブラウザーの一覧と取り消しを提示する (wi-91)。
+// TrustedDevicesCard は第二要素を省略できるブラウザーの一覧と取り消しを提示する。
 // 生の User-Agent は保存していないので、ラベルはブラウザーと OS の系統だけになる。
 function TrustedDevicesCard({
   devices,
@@ -909,7 +909,7 @@ function TrustedDevicesCard({
   )
 }
 
-// NotificationPreferencesCard はセキュリティ通知の種別ごとの受信設定を提示する (wi-90)。
+// NotificationPreferencesCard はセキュリティ通知の種別ごとの受信設定を提示する。
 // 必須の種別はトグルを操作不能にし、「常に通知」であることを明示する。乗っ取りの直後に
 // 攻撃者が最初に消すのは通知であり、消せることは通知が無いことと変わらないためである。
 function NotificationPreferencesCard({

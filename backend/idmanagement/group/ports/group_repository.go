@@ -15,7 +15,7 @@ type GroupRepository interface {
 	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	// ListPage returns up to limit groups for tenantID ordered by (name, id)
 	// ascending, strictly after the keyset (afterName, afterID). Pass "", ""
-	// for the first page. Backs ListGroups keyset pagination (wi-159).
+	// for the first page. Backs ListGroups keyset pagination.
 	ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*groupdomain.Group, error)
 	ListPageBefore(ctx context.Context, tenantID, beforeName, beforeID string, limit int) ([]*groupdomain.Group, error)
 	Count(ctx context.Context, tenantID string) (int64, error)

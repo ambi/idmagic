@@ -1,6 +1,6 @@
 package handlers_http_test
 
-// REQ-OAUTH2-050 を HTTP 経路で確かめる (wi-376 T003)。client_credentials は人間の
+// REQ-OAUTH2-050 を HTTP 経路で確かめる。client_credentials は人間の
 // 承認を記録しないため、Supervised な Agent へはトークンを発行しない。判定そのものは
 // usecase 層の TestAgentRequiresHumanApproval が持ち、ここは /token がその判定を
 // 通していることだけを見る。

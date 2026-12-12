@@ -47,7 +47,7 @@ func newUUID(t *testing.T) string {
 
 // seedTenant / seedUser は pgfixtures を使わず自前で用意する。pgfixtures は本パッケージ
 // (oauthpg) を import しており、本パッケージの内部テストから pgfixtures を使うと
-// postgres -> pgfixtures -> postgres の import cycle になるため (wi-172 と同じ制約)。
+// postgres -> pgfixtures -> postgres の import cycle になるため。
 
 func seedTenant(t *testing.T, db sharedpg.DB) *tenancydomain.Tenant {
 	t.Helper()
@@ -371,7 +371,7 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	}
 }
 
-// wi-262: resource indicator (RFC 8707) の audience 束縛が Postgres 永続化を
+// resource indicator (RFC 8707) の audience 束縛が Postgres 永続化を
 // 跨いで保持されることを確認する。
 func TestRefreshTokenStoreRoundTrip_PreservesResource(t *testing.T) {
 	db := pgtest.Require(t)
@@ -419,7 +419,7 @@ func TestRefreshTokenStoreRoundTrip_PreservesResource(t *testing.T) {
 }
 
 // RevokeFamily は新たに Revoked へ遷移した token だけを報告し、呼び出し側が token ごとに
-// TokenRevoked を組み立てられるようにする (wi-566)。EX-OAUTH2-005-07 と EX-OAUTH2-006-02 の
+// TokenRevoked を組み立てられるようにする。EX-OAUTH2-005-07 と EX-OAUTH2-006-02 の
 // 被覆は、この返り値を実際に使って通知を組み立てる usecases 層のテストが持つ。
 func TestRefreshTokenStoreRevokeFamily_ReportsNewlyRevokedIDs(t *testing.T) {
 	db := pgtest.Require(t)

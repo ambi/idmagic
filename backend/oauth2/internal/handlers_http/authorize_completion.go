@@ -117,7 +117,7 @@ func (d Deps) issueCode(
 ) (authorizationNext, error) {
 	iss := tenantports.Issuer(ctx, d.Issuer)
 	tenantID := tenantports.TenantID(ctx)
-	// 割当ゲート (wi-69): client が Application binding に属する場合、未割当 subject には
+	// 割当ゲート: client が Application binding に属する場合、未割当 subject には
 	// 認可コードを発行せず access_denied で RP へ返す (fail-closed, AssignmentGatesProtocol)。
 	// ただし first-party クライアント (IdP 自身の管理コンソール / アカウントポータル) は
 	// resource owner が IdP 利用者自身であり、アプリ割当でログインをゲートしない。

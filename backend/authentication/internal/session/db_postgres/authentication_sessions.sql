@@ -58,7 +58,7 @@ WHERE id = $1 AND tenant_id = $2 AND last_seen_at < $4;
 
 -- name: ListActiveAuthenticationSessionsByUser :many
 -- keyset pagination を意識した index (tenant_id, user_id, auth_time DESC, id DESC) を使う。
--- 初期実装は先頭ページのみを返す (wi-253 Plan §2)。
+-- 初期実装は先頭ページのみを返す。
 SELECT id, tenant_id, user_id, auth_time, amr, acr, authentication_pending,
        pending_purpose, enrollment_deadline, enrollment_bypass_id, step_up_at,
        sign_in_risk_level, sign_in_risk_signals, expires_at, last_seen_at, revoked_at, revoke_reason
@@ -73,7 +73,7 @@ LIMIT $4;
 DELETE FROM authentication_sessions WHERE tenant_id = $1 AND user_id = $2;
 
 -- name: DeleteExpiredAuthenticationSessionsBatch :execrows
--- housekeeping cleanup。primary key を選んで小 batch で削除する (wi-253 Plan §7)。
+-- housekeeping cleanup。primary key を選んで小 batch で削除する。
 DELETE FROM authentication_sessions AS outer_row
 WHERE outer_row.id IN (
     SELECT s.id FROM authentication_sessions AS s WHERE s.expires_at < $1 LIMIT $2

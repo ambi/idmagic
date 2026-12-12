@@ -1,6 +1,6 @@
 {
   "title": "IdMagic — HTTP & Authentication Golden Signals",
-  "description": "Minimal dashboard built only on the GET /metrics catalog (system.yaml MetricsExposition). wi-11 (Kubernetes/monitoring assets) owns cluster provisioning and any richer panels; this is its input.",
+  "description": "Minimal dashboard built only on the GET /metrics catalog (system.yaml MetricsExposition). infra/k8s/monitoring owns cluster provisioning and any richer panels; this is its input.",
   "editable": true,
   "timezone": "utc",
   "schemaVersion": 39,
@@ -202,7 +202,7 @@
     },
     {
       "id": 8,
-      "title": "Jobs queue depth by lane (queued/running, wi-261 )",
+      "title": "Jobs queue depth by lane (queued/running)",
       "type": "timeseries",
       "gridPos": {
         "h": 8,

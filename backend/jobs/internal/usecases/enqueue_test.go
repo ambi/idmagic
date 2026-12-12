@@ -111,7 +111,7 @@ func TestEnqueue_DedupHitDoesNotEmit(t *testing.T) {
 	}
 }
 
-// TestEnqueue_rejectsWhenHardQuotaExceeded is a wi-160 T004.8 RED test for the
+// TestEnqueue_rejectsWhenHardQuotaExceeded is a test for the
 // SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the active_jobs resource.
 func TestEnqueue_rejectsWhenHardQuotaExceeded(t *testing.T) {
@@ -140,7 +140,7 @@ func TestEnqueue_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	}
 }
 
-// TestEnqueue_DedupHitReleasesSpeculativeQuotaReservation is a wi-160 T004.8
+// TestEnqueue_DedupHitReleasesSpeculativeQuotaReservation is a
 // RED test: a dedup hit (created=false) must not permanently consume a quota
 // slot, since Enqueue cannot know whether Repo.Enqueue will dedup until after
 // the speculative CheckQuotaAndIncrement runs.

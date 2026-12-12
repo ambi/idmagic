@@ -295,8 +295,7 @@ func groupDisplayName(attrs map[string]any, config *provisioningdomain.GroupPush
 //
 // Removal is deliberately not sent. Knowing which members to remove means
 // knowing the downstream's current set, and IdMagic does not read it back; a
-// wholesale replace would delete members this connection never added. See the
-// work item's Out of Scope.
+// wholesale replace would delete members this connection never added.
 func pushGroupMembers(
 	ctx context.Context,
 	deps ExecuteTaskDeps,

@@ -1,5 +1,4 @@
-// Package domain は IdManagement モジュールの業務型を所有する
-// (wi-178, )。
+// Package domain は IdManagement モジュールの業務型を所有する。
 package domain
 
 // AgentStatus は Agent の運用状態。Active 通常稼働 / Disabled 可逆な運用停止 /
@@ -33,7 +32,7 @@ func (k AgentKind) Valid() bool {
 }
 
 // ===============================================================
-// ユーザー属性拡張 (wi-19 / )
+// ユーザー属性拡張
 // ===============================================================
 
 // UserStatus は UserLifecycle.status。User の運用状態の **唯一の真実** で、

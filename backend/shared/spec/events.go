@@ -15,41 +15,40 @@ type DomainEvent interface {
 
 // AuthenticationEventAggregated は、攻撃 (クレデンシャル試行洪水) 時に個別の
 // AuthenticationFailed を 1 行ずつ書かず、(tenant, kind, keyHash, 5 分窓) の bucket に
-// 集約したことを表す (wi-20 スライス 3 / throttle 判定と keyHash を共有する)。
+// 集約したことを表す (throttle 判定と keyHash を共有する)。
 // 1 つの窓につき最初の 1 件だけ emit し、以後の増分は bucket store の count に積む。
 // よって payload の Count は「emit 時点の値」で、実体は bucket store 側で伸び続ける。
 
-// --- wi-44 / 認証ステップ・MFA・session・federation・impersonation の語彙。
-// use case / 実 IdP 連携は各専用 WI。本 WI はイベント型とストレージ列のみを用意する。
+// --- 認証ステップ・MFA・session・federation・impersonation の語彙。
 
-// MfaFactorEnrolled は本人が self-service で MFA factor (現状 TOTP) を登録した (wi-21)。
+// MfaFactorEnrolled は本人が self-service で MFA factor (現状 TOTP) を登録した。
 // secret は audit に流さず、種別だけを残す。
 
-// MfaFactorRemoved は本人が self-service で MFA factor を解除した (wi-21)。
+// MfaFactorRemoved は本人が self-service で MFA factor を解除した。
 // 解除は所持証明 (有効な TOTP コード) を伴う。
 
 // WebAuthnCredentialRegistered は本人が self-service で WebAuthn / Passkey credential を
-// 登録した (wi-26)。公開鍵や credential_id は audit に流さず、種別だけを残す。
+// 登録した。公開鍵や credential_id は audit に流さず、種別だけを残す。
 
 // WebAuthnCredentialRemoved は本人が self-service で WebAuthn / Passkey credential を
-// 解除した (wi-26, step-up 済み)。
+// 解除した (step-up 済み)。
 
-// RecoveryCodesGenerated は本人が backup recovery code を生成 / 再生成した (wi-26, step-up
+// RecoveryCodesGenerated は本人が backup recovery code を生成 / 再生成した (step-up
 // 済み)。平文や hash は audit に流さず、発行件数のみ残す。
 
-// RecoveryCodesRevoked は本人が backup recovery code を明示的に失効した (wi-26, step-up 済み)。
+// RecoveryCodesRevoked は本人が backup recovery code を明示的に失効した (step-up 済み)。
 
-// StepUpRequested は本人が高 sensitivity 操作のための step-up 再認証を開始した
-// (wi-43)。利用可能な factor の提示要求であり、まだ再認証は成立していない。
+// StepUpRequested は本人が高 sensitivity 操作のための step-up 再認証を開始した。
+// 利用可能な factor の提示要求であり、まだ再認証は成立していない。
 
-// StepUpCompleted は step-up 再認証が成立した (wi-43)。method は再認証に
+// StepUpCompleted は step-up 再認証が成立した。method は再認証に
 // 使った factor (password | totp)。これ以降 recency 窓内は sensitive 操作を許可する。
 
-// SessionEnded は LoginSession が終了した (wi-20)。self / admin の明示的な失効では
+// SessionEnded は LoginSession が終了した。self / admin の明示的な失効では
 // ActorUserID が操作者、reason が self_revoke / admin_revoke になる。
 
 // UserRequiredActionSet は admin が次回ログイン時の強制アクションを付与した
-// (Keycloak Required Actions 相当 / wi-19)。値は監査に平文で残しても安全な enum。
+// (Keycloak Required Actions 相当)。値は監査に平文で残しても安全な enum。
 
 // UserRequiredActionCleared は強制アクションが解除された。admin の明示解除のほか、
 // 本人がパスワードを変更した結果 update_password が自動解除される場合も発火する

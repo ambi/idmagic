@@ -16,7 +16,7 @@ import {
   useDetailTypeValidation,
 } from './AdminAuthorizationDetailTypesShared'
 
-// AdminAuthorizationDetailTypeEditPage は認可詳細タイプ編集の専用画面 (wi-314 T014)。
+// AdminAuthorizationDetailTypeEditPage は認可詳細タイプ編集の専用画面。
 export function AdminAuthorizationDetailTypeEditPage({
   csrfToken,
   actorUsername,

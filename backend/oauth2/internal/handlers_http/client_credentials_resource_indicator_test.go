@@ -1,6 +1,6 @@
 package handlers_http_test
 
-// RFC 8707 resource indicator を client_credentials グラントへ拡張する (wi-262)。
+// RFC 8707 resource indicator を client_credentials グラントへ拡張する。
 // M2M パターンでも 1 トークン = 1 McpResourceServer の audience 限定を fail-closed で
 // 強制する。既存の他クライアント (resource 未指定) の挙動は無変更。
 

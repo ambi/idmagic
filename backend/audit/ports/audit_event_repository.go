@@ -36,13 +36,13 @@ type AuditEventQuery struct {
 	AllTenants bool
 	Type       string
 	// Types は複数 type のいずれかに一致する行のみを返す (空なら制限なし)。認証イベント
-	// 検索が success/fail/aggregated に対応する type 群へ絞り込むのに使う (wi-44)。
+	// 検索が success/fail/aggregated に対応する type 群へ絞り込むのに使う。
 	Types  []string
 	UserID string
 	After  time.Time
 	Before time.Time
 	Limit  int
-	// AfterOccurredAt/AfterID are the keyset continuation cursor (wi-159)
+	// AfterOccurredAt/AfterID are the keyset continuation cursor
 	// , distinct from After/Before (time-range filters): resume
 	// strictly after this (occurred_at, id) row in the OccurredAt DESC
 	// order. Zero/"" for the first page.
@@ -51,7 +51,7 @@ type AuditEventQuery struct {
 	BeforeOccurredAt time.Time
 	BeforeID         string
 	FromEnd          bool
-	// Q は raw 保存された text 属性への部分一致フリーテキスト (wi-145)。PII 属性は対象外。
+	// Q は raw 保存された text 属性への部分一致フリーテキスト。PII 属性は対象外。
 	Q string
 	// Filters は registry allowlist の field/operator による構造化検索式の連言 (AND)。
 	// PII 属性の値は呼び出し側 (handler) で tenant salt を使い transform 済み。

@@ -153,7 +153,7 @@ func (e *ConnectionQuarantined) EventType() string     { return "ConnectionQuara
 func (e *ConnectionQuarantined) OccurredAt() time.Time { return e.At }
 
 // ProvisioningConnectionQuarantineCleared is emitted when an admin resumes a
-// quarantined connection (added to the wi-45 event catalog at SCL time: without it
+// quarantined connection (without it
 // quarantine would be unrecoverable).
 type ProvisioningConnectionQuarantineCleared struct {
 	At            time.Time `json:"-"`

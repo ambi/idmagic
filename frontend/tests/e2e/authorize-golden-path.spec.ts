@@ -1,6 +1,6 @@
 import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
-// wi-22: SPA E2E スモーク 1 本。golden path (authorize -> login -> consent ->
+// SPA E2E スモーク 1 本。golden path (authorize -> login -> consent ->
 // callback) を Bun.WebView (macOS: WKWebView / その他: Chrome via CDP) で縛り、
 // (a) SPA dispatcher の画面分岐と (b) cross-origin redirect での code / iss 保持
 // の 2 領域の回帰を機械検知する。外部のブラウザ自動化フレームワークや別ブラウザの取得は不要。
@@ -55,7 +55,7 @@ test('authorize golden path: login -> consent -> callback keeps code and iss', a
   }
 }, 60_000)
 
-// wi-67: 管理コンソールのサイドバー遷移が client-side (フルリロード無し) であること。
+// 管理コンソールのサイドバー遷移が client-side (フルリロード無し) であること。
 // /admin は OIDC RP としてログインし、ログイン後はサイドバーの Link 遷移が
 // ページを再読込せず、対象 route のデータだけを取得することを検証する。
 test('admin sidebar navigation is client-side (no full reload)', async () => {

@@ -1,5 +1,5 @@
 // Package usecases holds the small set of generic admin usecase helpers
-// shared across the user/group/agent feature usecase packages (wi-254). It
+// shared across the user/group/agent feature usecase packages. It
 // carries no feature-specific domain knowledge; feature-specific usecases
 // live under user/usecases, group/usecases, agent/usecases.
 package usecases
@@ -101,7 +101,7 @@ type RevocationReactor interface {
 	React(ctx context.Context, event spec.DomainEvent) error
 }
 
-// ReserveQuotaAndAudit reserves one unit of resource's tenant Hard Quota (wi-160),
+// ReserveQuotaAndAudit reserves one unit of resource's tenant Hard Quota,
 // shared by the user/group/agent usecase packages that all emit through the same
 // error-returning sink signature. The caller defers Release right away and calls
 // Keep once the resource is saved, so a creation that fails before saving gives

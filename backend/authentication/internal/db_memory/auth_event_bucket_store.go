@@ -1,6 +1,6 @@
 package db_memory
 
-// AuthEventBucketStore は AuthEventBucketStore (wi-20 スライス 3) の in-memory 実装。
+// AuthEventBucketStore は AuthEventBucketStore の in-memory 実装。
 // (tenant, kind, keyHash, windowStart) を鍵に 5 分窓の件数を積む。攻撃時の爆発を抑える
 // のが目的なので個別行は持たず、窓ごとの集約 1 件だけを保持する。テスト / memory 構成用。
 
@@ -90,7 +90,7 @@ func (s *AuthEventBucketStore) List(
 		out = append(out, *bucket)
 	}
 	// windowStart 降順 (新しい窓が先)、同窓は "kind|keyHash" (DESC、Postgres 側の
-	// tuple 比較と方向を揃える) で安定化 (wi-159, keyset pagination には
+	// tuple 比較と方向を揃える) で安定化 (keyset pagination には
 	// count のような非一意キーではなく、PRIMARY KEY (tenant_id, kind, key_hash,
 	// window_start) 相当の一意キーが要る)。
 	key := func(b authnports.AuthEventBucket) (string, string) {

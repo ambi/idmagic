@@ -7,7 +7,7 @@ import (
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 )
 
-// WsFedRelyingPartyRepository は WS-Federation relying party 登録の永続境界 (wi-61)。
+// WsFedRelyingPartyRepository は WS-Federation relying party 登録の永続境界。
 // 通常の RP は wtrealm で、Entra の連携は Microsoft 365 の Application の ID で識別する。
 type WsFedRelyingPartyRepository interface {
 	// FindByWtrealm は wtrealm に一致する通常の RP を返す。Entra の連携は返さない。存在しなければ (nil, nil)。

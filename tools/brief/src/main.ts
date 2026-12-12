@@ -61,7 +61,6 @@ function namingFiles(id: string, word = false): string[] {
     '--',
     ':!docs',
     ':!spec',
-    ':!work-items',
   )
   return found === '' ? [] : found.split('\n')
 }

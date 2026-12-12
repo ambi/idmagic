@@ -17,7 +17,7 @@ func cloneSignInPolicy(policy *policydomain.AppSignInPolicy) *policydomain.AppSi
 }
 
 // =====================================================================
-// SignInPolicyRepository (wi-71)
+// SignInPolicyRepository
 // =====================================================================
 
 type SignInPolicyRepository struct {
@@ -87,7 +87,7 @@ func (r *SignInPolicyRepository) Update(_ context.Context, tenantID, application
 }
 
 // =====================================================================
-// DefaultSignInPolicyRepository (wi-115)
+// DefaultSignInPolicyRepository
 // =====================================================================
 
 func cloneDefaultSignInPolicy(policy *policydomain.TenantDefaultSignInPolicy) *policydomain.TenantDefaultSignInPolicy {

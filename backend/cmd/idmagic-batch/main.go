@@ -146,7 +146,7 @@ func runDataKeyLifecycle(ctx context.Context, deps *bootstrap.Dependencies, cfg 
 }
 
 // runDataKeyReencryptionSweep enqueues the data_key_reencryption Job for
-// every tenant and every registered FieldMigrator (wi-97 T006). Its
+// every tenant and every registered FieldMigrator. Its
 // own enqueue is dedup'd (JobHandlerIdempotency), so re-running this sweep
 // on a cadence, or after a rotation's own auto-enqueue already fired, is
 // always safe. It is the operator-facing entry point for the initial
@@ -155,7 +155,7 @@ func runDataKeyLifecycle(ctx context.Context, deps *bootstrap.Dependencies, cfg 
 // pending and completes immediately.
 //
 // A tenant with legacy plaintext rows but no DataEncryptionKey bootstrapped
-// yet (no MFA activity since deploying wi-97) will have its enqueued Job
+// yet (no MFA activity since envelope encryption was deployed) will have its enqueued Job
 // fail closed with domain.ErrNoActiveDataKey rather than lose data; the next
 // MFA registration or login lazily bootstraps the tenant's DEK the same way
 // FieldCipher.Encrypt always has, after which a re-run of this sweep

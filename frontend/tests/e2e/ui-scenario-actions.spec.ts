@@ -18,7 +18,7 @@ import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.
 import { credentialFlowDictionary } from '../../src/features/admin-agents/credentialFlow.i18n'
 import { emailVerifyPageDictionary } from '../../src/features/auth-flow/EmailVerifyPage.i18n'
 import { passwordRecoveryDictionary } from '../../src/features/auth-flow/PasswordRecoveryPages.i18n'
-// wi-75: 到達性スモークから一段進め、主要なブラウザ操作が API と接続されて
+// 到達性スモークから一段進め、主要なブラウザ操作が API と接続されて
 // ユーザー可視の成功状態へ到達することを検証する。
 // 主要ユースケース追跡: REQ-AUTHENTICATION-013。
 import { expect, test } from 'bun:test'
@@ -282,7 +282,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await navigateAndLogin(view, '/admin/mcp-resource-servers', 'admin-mcp-resource-servers')
 
     const resource = `https://mcp-${Date.now()}.example.com`
-    // wi-314 T014: register/edit now live on dedicated routes reached via links,
+    // register/edit now live on dedicated routes reached via links,
     // not an inline form on the list page, so the resulting notice from the old
     // same-page flow no longer carries across the redirect back to the list.
     await clickLinkByText(view, adminMcpResourceServersDictionary.en.registerResourceServer)
@@ -377,7 +377,7 @@ test('account connected application consent can be revoked from the browser', as
     await view.navigate(`${uiOrigin}/account/applications`)
     await waitForPage(view, 'account-applications')
     // demo-client は client_name を持たないため、Application カタログ名 "Demo Client" へ
-    // 解決される (wi-141)。UUID は補助表記に留まる。
+    // 解決される。UUID は補助表記に留まる。
     await waitForText(view, 'Demo Client')
     // 同じ利用者で同意する他の spec (front-channel-logout など) の同意も一覧に残るので、
     // 先頭のボタンではなく Demo Client の名前を持つボタンを押し、一覧の空表示ではなくそのボタンの消失を確かめる。
@@ -492,7 +492,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
       }
     })()`)
 
-    // wi-147: イベントカテゴリとユーザー ID (操作者) は同じ検索条件一覧の行として操作する。
+    // イベントカテゴリとユーザー ID (操作者) は同じ検索条件一覧の行として操作する。
     // 既定行 (field=quick.category) の値 select は 2 番目の <select>。
     await setSelectValueAt(view, '[data-slot="select-trigger"]', 1, 'authentication')
     await clickButtonByText(view, adminAuditEventsDictionary.en.addCondition)
@@ -505,7 +505,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
     )
     await clickButtonByText(view, adminAuditEventsDictionary.en.filterAction)
 
-    // wi-147: 検索実行後は URL が同期し、共有 URL / reload で同じ検索結果を復元できる。
+    // 検索実行後は URL が同期し、共有 URL / reload で同じ検索結果を復元できる。
     const searchURL = await waitForLocationHref(
       view,
       /category=authentication.*sub=00000000-0000-4000-8000-000000000001/,
@@ -591,7 +591,7 @@ test('admin user attribute schema can add and delete a custom attribute', async 
     await navigateAndLogin(view, '/admin/tenant/attributes', 'admin-tenant-attributes')
 
     const key = `e2e_attr_${Date.now()}`
-    // wi-314 T015: adding an attribute now happens on a dedicated route reached via
+    // adding an attribute now happens on a dedicated route reached via
     // a link, redirecting back to the list on success rather than showing a
     // same-page notice, so the new key showing up in the list is the success signal.
     await clickLinkByText(view, adminTenantAttributesDictionary.en.addAttribute)
@@ -799,7 +799,7 @@ test('admin user list opens a user detail page', async () => {
   }
 }, 60_000)
 
-// wi-143 / 第2層: 管理者による認証器リセット。alice (admin) は自身を対象に
+// 第2層: 管理者による認証器リセット。alice (admin) は自身を対象に
 // self-service で TOTP を登録し、admin console からその TOTP をリセットする。
 // mfa_enrolled が false へ戻り、再登録を要求する通知が出て、ユーザー操作メニューが
 // (削除済みのため) 「MFA 登録を承認」側の選択肢へ切り替わることを確認する。
