@@ -15,7 +15,7 @@ import (
 
 // UserAttributeSource resolves a User's attributes for
 // docs/modules/provisioning/ models.AttributeMappingRule (source_kind=attribute).
-// The resolved keys match wi-45's default mapping table source column:
+// The resolved keys match the default mapping table source column:
 // id, preferred_username, display_name, given_name, family_name, email, active.
 type UserAttributeSource struct{ UserRepo userports.UserRepository }
 

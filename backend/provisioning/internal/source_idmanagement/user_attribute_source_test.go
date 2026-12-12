@@ -81,7 +81,7 @@ func TestUserAttributeSource_ResolveAttributes_DisabledUserIsInactive(t *testing
 }
 
 // TestUserAttributeSource_ResolveAttributes_DeletedUserStillResolvesAsInactive
-// pins wi-45 T008's E2E finding: a deactivate/delete task created for
+// pins an E2E finding: a deactivate/delete task created for
 // TriggerUserDeleted must still resolve attributes for the now-tombstoned
 // user, or DeprovisionPolicy.OnDelete=deactivate (the default) would silently
 // never reach the downstream (FindBySub excludes deleted users; the fix uses

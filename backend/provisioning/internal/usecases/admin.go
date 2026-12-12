@@ -431,7 +431,7 @@ func StartFullResync(ctx context.Context, deps AdminDeps, tenantID, applicationI
 }
 
 // ListTasks lists a connection's tasks, most recent first.
-// afterCreatedAt/afterID are the keyset continuation cursor (wi-159)
+// afterCreatedAt/afterID are the keyset continuation cursor
 // ; zero/"" for the first page.
 func ListTasks(ctx context.Context, deps AdminDeps, tenantID, applicationID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, afterCreatedAt time.Time, afterID string, limit int) ([]*provisioningdomain.ProvisioningTask, error) {
 	if limit <= 0 {
@@ -510,7 +510,7 @@ func ListTenantConnections(ctx context.Context, deps AdminDeps, tenantID string)
 // credentialMetadata は書き込み専用の資格情報入力から、保存する非秘密の投影を作る。
 // client_secret は含めない —— それは Secret() が返し、エンベロープ暗号化して
 // credential_secret へ保存する。トークン URL / client_id / scope は秘密ではないが、
-// トークン取得に必要なので保存しなければならない (wi-440 以前は検証だけして捨てていた)。
+// トークン取得に必要なので保存しなければならない (以前は検証だけして捨てていた)。
 func credentialMetadata(
 	credentialID string,
 	in provisioningdomain.ProvisioningCredentialInput,

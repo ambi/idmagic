@@ -1,4 +1,4 @@
-// wi-45 T008: end-to-end verification that a real IdManagement mutation
+// End-to-end verification that a real IdManagement mutation
 // reaches a real downstream over HTTP through the actual capture → execute
 // wiring (idmanagement.AdminUsers CreateUser/UpdateUser/SetUserDisabled/DeleteUser →
 // provisioning.UserMutationNotifier → CaptureLifecycleEvent →
@@ -444,7 +444,7 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	}
 }
 
-// wi-441: `push_groups` を有効にした接続で、Group の変更が下流への書き込みまで
+// `push_groups` を有効にした接続で、Group の変更が下流への書き込みまで
 // 届くこと。正本文書は Push Groups を能力として宣言しているのに、イベント同期からプロビジョニングタスク
 // までの経路がどこにも配線されておらず、設定は保存され画面は有効と表示しながら
 // プロビジョニングタスクは 1 件も生まれていなかった。失敗として現れないぶん、気付く手掛かりが無い。

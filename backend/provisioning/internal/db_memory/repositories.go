@@ -300,8 +300,8 @@ func (r *ProvisioningTaskRepository) ListByConnection(_ context.Context, tenantI
 	return out, nil
 }
 
-// ListPageByConnection implements ports.ProvisioningTaskRepository.ListPageByConnection
-// (wi-159): keyset pagination ordered by (CreatedAt, ID) descending
+// ListPageByConnection implements ports.ProvisioningTaskRepository.ListPageByConnection:
+// keyset pagination ordered by (CreatedAt, ID) descending
 // — matching ListByConnection's pre-existing "most recent first" order.
 func (r *ProvisioningTaskRepository) ListPageByConnection(_ context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, afterCreatedAt time.Time, afterID string, limit int) ([]*provisioningdomain.ProvisioningTask, error) {
 	r.mu.RLock()

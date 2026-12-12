@@ -301,7 +301,7 @@ func TestProvisioningTaskRepository_RetryDeadLetter_OnlyFromDeadLetter(t *testin
 	}
 }
 
-// TestProvisioningTaskRepository_TenantIsolation closes a wi-45 T008 gap:
+// TestProvisioningTaskRepository_TenantIsolation closes a gap:
 // only the connection repository had an explicit cross-tenant test before.
 func TestProvisioningTaskRepository_TenantIsolation(t *testing.T) {
 	repo := NewProvisioningTaskRepository()

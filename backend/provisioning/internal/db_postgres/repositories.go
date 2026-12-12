@@ -2,7 +2,7 @@
 // on PostgreSQL using hand-written SQL via pgx (LifecycleWorkflowRunRepository
 // precedent; sqlc is not required for every context). credential_secret
 // is stored as plaintext for now (dev/test grade, see infra/schema/postgres.sql
-// comment and wi-97 envelope-encryption-at-rest).
+// comment and docs/modules/data-keys/).
 package db_postgres
 
 import (
@@ -538,7 +538,7 @@ func (r *ProvisioningTaskRepository) ListByConnection(ctx context.Context, tenan
 }
 
 // ListPageByConnection implements
-// ports.ProvisioningTaskRepository.ListPageByConnection (wi-159)
+// ports.ProvisioningTaskRepository.ListPageByConnection
 // : keyset pagination ordered by (created_at, id) descending —
 // matching ListByConnection's pre-existing "most recent first" order.
 func (r *ProvisioningTaskRepository) ListPageByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, afterCreatedAt time.Time, afterID string, limit int) ([]*provisioningdomain.ProvisioningTask, error) {

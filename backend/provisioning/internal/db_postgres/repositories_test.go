@@ -403,7 +403,7 @@ func TestRemoteResourceLinkRepository_UpsertThenFind(t *testing.T) {
 	}
 }
 
-// wi-440: oauth2_client_credentials のトークン取得に要る設定は、以前は API が
+// oauth2_client_credentials のトークン取得に要る設定は、以前は API が
 // 受理して検証したあと捨てられていた。保存されなければトークンを取りに行けないので、
 // 往復して同じ値が戻ることを固定する。
 func TestProvisioningConnectionRepository_RoundTripsOAuth2CredentialMetadata(t *testing.T) {

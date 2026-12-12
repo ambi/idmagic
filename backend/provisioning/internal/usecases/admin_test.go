@@ -131,8 +131,8 @@ func TestResumeConnection_RequiresQuarantined(t *testing.T) {
 }
 
 // TestResumeConnection_ClearsQuarantineAndAllowsNextTask covers the
-// positive path TestResumeConnection_RequiresQuarantined leaves untested
-// (wi-45 T008): a quarantined connection is resumed (health back to ok,
+// positive path TestResumeConnection_RequiresQuarantined leaves untested:
+// a quarantined connection is resumed (health back to ok,
 // consecutive failure count reset), and capture immediately resumes creating
 // tasks for it again (a still-quarantined connection is skipped by
 // CaptureLifecycleEvent, per TestCaptureLifecycleEvent_SkipsDisabledAndQuarantinedConnections).
@@ -310,7 +310,7 @@ func TestRegisterConnection_DefaultMappingTargetsTheSevenCoreAttributes(t *testi
 	}
 }
 
-// wi-441: 全体再同期は push_groups が対象にする Group も含める。User だけを
+// 全体再同期は push_groups が対象にする Group も含める。User だけを
 // 再同期する実装では、能力を有効にした接続の Group が下流と乖離したまま残る。
 func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 	ctx := context.Background()

@@ -67,7 +67,7 @@ type ProvisioningTaskRepository interface {
 	// ordered by (created_at, id) descending — matching ListByConnection's
 	// pre-existing "most recent first" order, with id as tie-break — status
 	// filters to a single status when non-nil. afterCreatedAt/afterID are the
-	// keyset continuation cursor (wi-159); zero/"" for the first page.
+	// keyset continuation cursor; zero/"" for the first page.
 	ListPageByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, afterCreatedAt time.Time, afterID string, limit int) ([]*provisioningdomain.ProvisioningTask, error)
 	ListPageBeforeByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, beforeCreatedAt time.Time, beforeID string, limit int) ([]*provisioningdomain.ProvisioningTask, error)
 	// ListUnenqueued は pending のタスクを (created_at, id) の昇順で、カーソルより後から返す。
