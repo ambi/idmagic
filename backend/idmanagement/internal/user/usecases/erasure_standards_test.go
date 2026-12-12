@@ -143,10 +143,10 @@ func TestUserPurgeLeavesNoReadablePII(t *testing.T) {
 	}
 }
 
-// 残り、期間を過ぎると Purge が走って読み出せなくなる。境界の片側だけを見るテストは、
-// 予約した瞬間に消す実装とも、永久に消さない実装とも区別できない。
+// 境界の片側だけを見るテストは、予約した瞬間に消す実装とも、永久に消さない実装とも
+// 区別できない。
 //
-//spec:covers GDPR-ERASURE: 消去は「定義済み期間内に」起きる。削除予約の猶予期間の内側では PII が
+//spec:covers GDPR-ERASURE: 削除予約の猶予期間の内側では PII が残り、期間を過ぎると Purge が走って読み出せなくなる。
 func TestUserErasureHappensWithinTheDefinedGracePeriod(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)

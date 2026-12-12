@@ -192,9 +192,9 @@ func (f *withdrawalFixture) issuedCodes() int {
 	return count
 }
 
-// 同意は以後どの新規発行にも使われない。撤回前と撤回後で同じ認可要求が別の結末になる。
+// 撤回前と撤回後で同じ認可要求が別の結末になる。
 //
-//spec:covers GDPR-CONSENT-WITHDRAWAL: ResourceOwner は自分の同意を自分の入口から撤回でき、撤回した
+//spec:covers GDPR-CONSENT-WITHDRAWAL: ResourceOwner は自分の同意を自分の入口から撤回でき、撤回した同意は以後の新規発行に使われない。
 func TestConsentWithdrawalStopsFurtherIssuance(t *testing.T) {
 	fixture := newWithdrawalFixture(t)
 	fixture.grantConsent(t)
