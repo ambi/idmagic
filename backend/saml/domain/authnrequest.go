@@ -1,4 +1,4 @@
-// Package domain は SAML 2.0 Web Browser SSO Profile の純粋なドメイン判定を所有する (wi-29)。
+// Package domain は SAML 2.0 Web Browser SSO Profile の純粋なドメイン判定を所有する。
 //
 // 本ファイルは SP-initiated の <samlp:AuthnRequest> の復号・解析・検証を担う。HTTP や XML 署名・
 // assertion 直列化には依存しない:

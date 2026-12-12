@@ -1,4 +1,4 @@
-// Package ports は Saml モジュールの永続境界 (port) を定義する (wi-29)。
+// Package ports は Saml モジュールの永続境界 (port) を定義する。
 package ports
 
 import (
@@ -7,7 +7,7 @@ import (
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 )
 
-// SamlServiceProviderRepository は SAML 2.0 service provider 登録の永続境界 (wi-29)。
+// SamlServiceProviderRepository は SAML 2.0 service provider 登録の永続境界。
 // entityID で識別し、許可 ACS・audience・NameID format・claim policy を保持する。
 type SamlServiceProviderRepository interface {
 	// FindByEntityID は entityID に一致する SP を返す。存在しなければ (nil, nil)。

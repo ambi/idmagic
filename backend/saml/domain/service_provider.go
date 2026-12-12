@@ -8,7 +8,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// SAML 2.0 IdP の双子定義 (wi-29)。
+// SAML 2.0 IdP の双子定義。
 //
 // SamlServiceProvider は SAML 2.0 Web Browser SSO Profile の relying party (SP) 登録を表す。
 // entityID で識別し、許可 AssertionConsumerService の閉集合・audience・NameID format・
@@ -40,7 +40,7 @@ func ValidSamlNameIDFormat(format string) bool {
 	return false
 }
 
-// SamlServiceProvider は SAML 2.0 Web Browser SSO の SP 登録 (wi-29)。
+// SamlServiceProvider は SAML 2.0 Web Browser SSO の SP 登録。
 // entityID で識別し、許可 ACS の閉集合・audience・NameID format・署名方針・claim policy を束ねる。
 type SamlServiceProvider struct {
 	TenantID      string                         `json:"tenant_id"`
@@ -104,7 +104,7 @@ func (sp SamlServiceProvider) AllowsACSURL(acsURL string) bool {
 	return slices.Contains(sp.ACSURLs, acsURL)
 }
 
-// SamlSignInIssued は SAML SSO で SAMLResponse を発行した event (wi-29)。
+// SamlSignInIssued は SAML SSO で SAMLResponse を発行した event。
 type SamlSignInIssued struct {
 	At       time.Time `json:"-"`
 	TenantID string    `json:"tenantId"`
@@ -115,7 +115,7 @@ type SamlSignInIssued struct {
 func (e *SamlSignInIssued) EventType() string     { return "SamlSignInIssued" }
 func (e *SamlSignInIssued) OccurredAt() time.Time { return e.At }
 
-// SamlSignInRejected は SAML SSO 要求を拒否した event (wi-29)。
+// SamlSignInRejected は SAML SSO 要求を拒否した event。
 type SamlSignInRejected struct {
 	At       time.Time `json:"-"`
 	TenantID string    `json:"tenantId"`
@@ -126,7 +126,7 @@ type SamlSignInRejected struct {
 func (e *SamlSignInRejected) EventType() string     { return "SamlSignInRejected" }
 func (e *SamlSignInRejected) OccurredAt() time.Time { return e.At }
 
-// SamlLogout は SAML Single Logout でローカルセッションを破棄した event (wi-29)。
+// SamlLogout は SAML Single Logout でローカルセッションを破棄した event。
 type SamlLogout struct {
 	At       time.Time `json:"-"`
 	TenantID string    `json:"tenantId"`

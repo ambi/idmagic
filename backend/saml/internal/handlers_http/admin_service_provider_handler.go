@@ -1,4 +1,4 @@
-// SAML 2.0 service provider の管理 API (wi-29)。RequireAdmin で保護し、テナント境界に閉じる。
+// SAML 2.0 service provider の管理 API。RequireAdmin で保護し、テナント境界に閉じる。
 // entityID は URI (スラッシュを含みうる) のため、取得・削除は path param ではなくボディ/クエリで指定する。
 package handlers_http
 
@@ -100,7 +100,7 @@ func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
 	if errors.Is(err, samlports.ErrSigningCertificateRequired) {
 		return r.Status400(c, contract.Problem("invalid_request", "authn_request_signing_certificate_pem is required when want_authn_requests_signed is true"))
 	}
-	// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる（wi-128）。
+	// 長さの上限の違反はそのまま返し、大域のエラー写像に 422 を作らせる。
 	// IdP プロファイルの規則違反は、同じプロファイルに束ねられた他の SP を数えて保存の時点で
 	// 初めて分かる。契約はこの拒否を 400 InvalidRequestError と宣言するので、ここで写す。
 	if body, ok := invalidIDPProfile(err); ok {
