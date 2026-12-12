@@ -144,7 +144,7 @@ func newServerWithTOTP(t *testing.T, totpSecret string) *httptest.Server {
 }
 
 // totpServerOptions は TOTP / MFA ポリシー付きテストサーバーの組み立て条件。可変長引数を
-// 増やす代わりに 1 つの構造体で表す (wi-91 で信頼済みデバイスの条件が加わったため)。
+// 増やす代わりに 1 つの構造体で表す (信頼済みデバイスの条件が加わったため)。
 type totpServerOptions struct {
 	totpSecret string
 	requireMFA bool
@@ -169,7 +169,7 @@ type totpServerOptions struct {
 	// 持つ利用者を作るのに使う。
 	recoveryCode bool
 	// signInRisk は見慣れたサインインの性質の保存先を配線し、127.0.0.1 の代理を信頼して
-	// X-Forwarded-For で送信元を変えられるようにする (wi-150)。
+	// X-Forwarded-For で送信元を変えられるようにする。
 	signInRisk bool
 	// defaultRules は requireMFA のときのテナントのデフォルトの規則を置き換える。
 	defaultRules []policydomain.SignInRule
@@ -518,7 +518,7 @@ func TestBrowserAuthorizationFlowUsesCookiesAndJSONAPI(t *testing.T) {
 		t.Fatalf("/token status=%d body=%s", resp.StatusCode, body)
 	}
 
-	// 認可コードの再提示は、正式な入口を通しても拒否される (EX-OAUTH2-005-07, wi-566)。
+	// 認可コードの再提示は、正式な入口を通しても拒否される (EX-OAUTH2-005-07)。
 	replay, err := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/token", strings.NewReader(tokenForm.Encode()))
 	if err != nil {
 		t.Fatalf("build replay request: %v", err)
@@ -1362,8 +1362,7 @@ func TestAccountContextRequiresAuthenticatedSession(t *testing.T) {
 // TestAccountContextRejectsStaleBearerToken は、dev サーバ再起動などでサーバ側の
 // 署名鍵/セッションが失われた後にブラウザが古い access token を提示し続ける状況を模す。
 // resource server はこれを有効な資格情報として扱わず、SPA が保持トークンを破棄して
-// 再認可へ切り替えられるよう RFC 6750 の 401 invalid_token を返す (行き止まりにしない
-// wi-116 の回復シグナル契約)。
+// 再認可へ切り替えられるよう RFC 6750 の 401 invalid_token を返す (行き止まりにしない回復シグナル契約)。
 func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
 	srv := newServer(t)
 	defer srv.Close()

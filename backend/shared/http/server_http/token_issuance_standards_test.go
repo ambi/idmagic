@@ -6,7 +6,7 @@ package server_http_test
 // 入口は Register が組み立てたスタックの `/token` である。この 15 件の標準要件が言っているのは
 // 「何を出すか」なので、出たトークンの payload を復号して直接読む。応答が 200 である
 // ことや、そのトークンで保護リソースへ到達できることでは足りない。
-// [[wi-500-back-api-tokens-standards-rows-with-tests]] が測ったとおり、標準要件が列挙して
+// 標準要件が列挙して
 // いる claim のうち認証が読まないものは、到達できるという観測では固定できない。
 
 import (
@@ -358,7 +358,7 @@ func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 
 // expire は発行済みの認可コードを、発行から 60 秒を超えて期限切れの状態にする。
 // SCL の AuthorizationCodeTtl (60s) を実時間で待つ代わりに、保存層の ExpiresAt を
-// 書き換える (wi-566)。
+// 書き換える。
 func (f *tiFixture) expireCode(t *testing.T, code string) {
 	t.Helper()
 	ctx := context.Background()

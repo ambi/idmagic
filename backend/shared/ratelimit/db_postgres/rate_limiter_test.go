@@ -80,7 +80,7 @@ func TestRateLimiterSaturatesInsteadOfWrapping(t *testing.T) {
 
 // TestRateLimiterConcurrentAllow proves the tx + SELECT FOR UPDATE read-modify-write is
 // atomic under real concurrency: with MaxRequests=8 and 16 concurrent callers on the same
-// key, exactly 8 must be allowed, matching wi-278's 16-way concurrency proof for the same
+// key, exactly 8 must be allowed, matching the 16-way concurrency proof for the same
 // CAS pattern (login_throttle_counters).
 func TestRateLimiterConcurrentAllow(t *testing.T) {
 	db := pgtest.Require(t)

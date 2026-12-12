@@ -1,7 +1,7 @@
 package testing_stack_test
 
-// この基盤が要求を満たしているかは、[[wi-538]] が「94 個のどの fixture にも無い」として
-// 子 work item へ回した組み立て — 認可コードの交換から account リソースサーバーまで — を、
+// この基盤が要求を満たしているかは、「94 個のどの fixture にも無い」として先送りされた
+// 組み立て — 認可コードの交換から account リソースサーバーまで — を、
 // option の合成だけで建てられるかで決まる。件数ではなくその 1 件で判定する。
 //
 // 当の具体例の id はここに書かない。被覆の検査は id を名指したテストの存在で判定するので、
@@ -33,7 +33,7 @@ func get(t *testing.T, s *stack.Stack, path string) *httptest.ResponseRecorder {
 //
 // 建ったことは、3 つの入口がそれぞれ経路として存在することで読む。ルートが登録されて
 // いなければ echo は 404 を返すので、404 でないことがその入口に届いた証拠になる。
-// 具体例そのものの消化は [[wi-559]] が持つので、ここでは到達可能性だけを固定する。
+// 具体例そのものはそれを名指すテストが確かめるので、ここでは到達可能性だけを固定する。
 func TestAuthorizationCodeAndAccountApiComposeIntoOneStack(t *testing.T) {
 	s := stack.New(t,
 		stack.WithAuthorizationCodeFlow(),

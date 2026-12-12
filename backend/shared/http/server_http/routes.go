@@ -78,13 +78,13 @@ type Deps struct {
 	AttrSchemaRepo userports.TenantUserAttributeSchemaRepository
 	IdManagement   idmanagement.Module
 	IdGovernance   idgovernance.Module
-	// Deprecated: wi-178 移行中のテスト用互換入力。bootstrap は IdManagement.Module のみを設定する。
+	// Deprecated: IdManagement.Module への移行中のテスト用互換入力。bootstrap は IdManagement.Module のみを設定する。
 	UserRepo       userports.UserRepository
 	GroupRepo      groupports.GroupRepository
 	AgentRepo      agentports.AgentRepository
 	Authentication authentication.Module
 	Notification   notificationports.Module
-	// Deprecated: wi-177 移行中のテスト用互換入力。bootstrap は Authentication.Module のみを設定する。
+	// Deprecated: Authentication.Module への移行中のテスト用互換入力。bootstrap は Authentication.Module のみを設定する。
 	MfaFactorRepo           totpports.MfaFactorRepository
 	PasswordHistoryRepo     passwordports.PasswordHistoryRepository
 	EmailChangeTokenStore   userports.EmailChangeTokenStore
@@ -408,8 +408,8 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	d.Audit.RegisterRoutes(g, audit.RouteDeps{
 		Deps:          d.Deps,
 		Authenticator: authenticator,
-		// d.UserRepo (トップレベル) は wi-178 移行中の非推奨テスト互換フィールドで、実運用の
-		// bootstrap では設定されない。username -> user_id 解決 (wi-147) には
+		// d.UserRepo (トップレベル) は IdManagement.Module への移行中の非推奨テスト互換フィールドで、実運用の
+		// bootstrap では設定されない。username -> user_id 解決 には
 		// d.IdManagement.UserRepo を使う。
 		LookupUsername: auditUsernameLookup(d.IdManagement.UserRepo),
 		Jobs:           d.Jobs.Repo, Enqueuer: d.Jobs.Enqueuer, Canceler: d.Jobs.Canceler,

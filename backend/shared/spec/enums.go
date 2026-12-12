@@ -163,7 +163,7 @@ func (s AuthorizationCodeRecordState) Valid() bool {
 	return false
 }
 
-// SessionEndReason は LoginSession 終了の理由 (wi-20)。self_revoke / admin_revoke は
+// SessionEndReason は LoginSession 終了の理由。self_revoke / admin_revoke は
 // 明示的なセッション失効、それ以外は自動失効・ライフサイクル起因。
 type SessionEndReason string
 
@@ -187,7 +187,7 @@ func (r SessionEndReason) Valid() bool {
 	return false
 }
 
-// TrustedDeviceRevokeReason は信頼済みデバイスの失効理由 (wi-91)。self_revoke は本人の
+// TrustedDeviceRevokeReason は信頼済みデバイスの失効理由。self_revoke は本人の
 // 明示的な失効、それ以外は資格情報の変更・管理操作・アカウント状態の変化に伴う一括失効。
 type TrustedDeviceRevokeReason string
 
@@ -267,5 +267,5 @@ const (
 )
 
 // AgentStatus / AgentKind / UserStatus / RequiredAction / AttributeType / AttrVisibility は
-// idmanagement/domain へ移設した (wi-178, )。
-// TenantStatus は tenancy/domain へ移設した (wi-179, )。
+// idmanagement/domain へ移設した。
+// TenantStatus は tenancy/domain へ移設した。

@@ -6,7 +6,7 @@ import (
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 )
 
-// wi-129: 純粋ドメイン (enum Valid / Validate / コンストラクタ / 状態機械) のカバレッジ補強。
+// 純粋ドメイン (enum Valid / Validate / コンストラクタ / 状態機械) のカバレッジ補強。
 
 // ---------------------------------------------------------------
 // enum Valid()
@@ -95,8 +95,6 @@ func TestEnumValid(t *testing.T) {
 		})
 	}
 }
-
-// Validate() happy/failure カバレッジは tenancy/domain へ移設した (wi-179, )。
 
 // ---------------------------------------------------------------
 // コンストラクタ / ID 生成
