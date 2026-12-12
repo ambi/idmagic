@@ -68,7 +68,7 @@ func TestAccountScopedGrantIssuesAUserBoundTokenTheAccountApiAccepts(t *testing.
 // 持つトークンが通ることも読む。これがなければ、拒否が audience によるものか署名や
 // 文脈の組み立て違いによるものかを区別できない。
 //
-//spec:covers EX-OAUTH2-001-04: aud が client_id または別レルムの発行者識別子である account:read のトークンは account API の参照を 401 で拒否され、レルムの発行者識別子を名乗る同じトークンと idmagic.account だけのトークンは通る。
+//spec:covers EX-OAUTH2-001-04, RFC9068-ACCOUNT-AUDIENCE: aud が client_id または別レルムの発行者識別子である account:read のトークンは account API の参照を 401 で拒否され、レルムの発行者識別子を名乗る同じトークンと idmagic.account だけのトークンは通る。
 func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
 	s := stack.New(t, stack.WithBrowserFlow(), stack.WithAccountApi())
 	ctx := s.RealmContext(t, tenancydomain.DefaultRealm)

@@ -97,6 +97,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 	return e, authOut.DeviceCode
 }
 
+//spec:covers RFC8707-ALL-PATHS: device_code の経路で、未登録の resource を invalid_target で拒否する。
 func TestTokenDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *testing.T) {
 	e, deviceCode := newApprovedDeviceCodeServer(t, oauth2memory.NewMcpResourceServerRepository())
 	form := url.Values{

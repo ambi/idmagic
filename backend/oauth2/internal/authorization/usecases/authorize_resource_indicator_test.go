@@ -43,6 +43,7 @@ func TestAuthorize_registeredActiveResource_boundOnRequest(t *testing.T) {
 	}
 }
 
+//spec:covers RFC8707-ALL-PATHS: 認可の経路で、未登録の resource を fail-closed で拒否する。
 func TestAuthorize_unregisteredResource_rejectedFailClosed(t *testing.T) {
 	in := validAuthorizeInput()
 	in.Resource = []string{"https://mcp.example.com/unknown"}

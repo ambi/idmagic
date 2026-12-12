@@ -56,6 +56,7 @@ func signWorkloadSVID(
 	return input + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
+//spec:covers SPIFFECA03-JWT-SVID-TTL: exp と iat の差が信頼設定の最大 TTL を超える JWT-SVID を拒否する。
 func TestVerifyWorkloadSVID(t *testing.T) {
 	const (
 		issuer   = "https://issuer.example"
@@ -305,7 +306,7 @@ func ecPublicWorkloadJWK(t *testing.T, key *ecdsa.PrivateKey, crv, kid string) m
 // SPIFFE の種別は JWT-SVID の JOSE の規則 (kid 必須、typ、RS/ES/PS の 256/384/512、
 // iss 任意) を掛け、OIDC の種別は従来どおりの規則のままにする。
 //
-//spec:covers REQ-WORKLOADIDENTITY-011
+//spec:covers REQ-WORKLOADIDENTITY-011, SPIFFECA03-JWT-SVID-HEADER
 func TestVerifyWorkloadSVID_SPIFFEProfile(t *testing.T) {
 	const (
 		audience = "https://idmagic.example/token"

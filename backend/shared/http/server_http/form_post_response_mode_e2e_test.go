@@ -74,7 +74,7 @@ func followBrowserRedirect(t *testing.T, client *http.Client, origin, redirectTo
 // トークンエンドポイントで交換できることを確かめる。
 //
 //spec:covers REQ-OAUTH2-103: 同意の API の続きの form_post の応答を保存して redirect_to に /authorize/response を返し、最初の取得だけが code、state、iss を hidden に持つ redirect_uri へのフォームを返し、二度目は 401 の transaction_unavailable になること
-//spec:covers OAUTH-FORM-POST-RESPONSE: 認可コードを redirect_uri を action とする自動送信のフォームで返し、no-store を付けること
+//spec:covers OAUTH-FORM-POST-RESPONSE, OAUTH-FORM-POST-NO-STORE: 認可コードを redirect_uri を action とする自動送信のフォームで返し、no-store を付けること
 //verify:operation DeliverAuthorizationResponse: 保存した応答の 200 text/html のフォーム（action、hidden の code、state、iss、no-store、CSP）と、二度目の取得への 401 transaction_unavailable
 func TestFormPostResponseModeDeliversTheCodeAfterBrowserConsent(t *testing.T) {
 	srv := newServer(t)

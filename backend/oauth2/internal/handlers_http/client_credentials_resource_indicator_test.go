@@ -15,6 +15,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
 
+//spec:covers RFC8707-ALL-PATHS: client_credentials の経路で、未登録の resource を invalid_target で拒否する。
 func TestTokenClientCredentials_unregisteredResource_rejectedAsInvalidTarget(t *testing.T) {
 	f := newTokenServer(t)
 	form := url.Values{

@@ -157,7 +157,7 @@ func TestAuthorizationRedirectURIAllowedRequiresAWellFormedLoopbackRegistration(
 //
 // 非空虚性: 空でない登録値をそのまま示したら必ず受理する。
 //
-//spec:covers RFC9700-REDIRECT-MATCH: 完全一致以外で受理した値は、ループバックの IP の http の登録値とポートだけが異なり、ポートは 1〜65535 である
+//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOOPBACK-PORT-RANGE: 完全一致以外で受理した値は、ループバックの IP の http の登録値とポートだけが異なり、ポートは 1〜65535 である
 func FuzzAuthorizationRedirectURIAllowed(f *testing.F) {
 	f.Add("http://127.0.0.1/callback", "http://127.0.0.1:53123/callback")
 	f.Add("http://[::1]:8080/cb", "http://[::1]/cb")
@@ -206,7 +206,7 @@ func FuzzAuthorizationRedirectURIAllowed(f *testing.F) {
 // 埋めてよいのは、登録が一件で、OpenID Connect の認証要求でない場合だけである。
 // 登録が複数なら、どれを選んでも利用者の意図しない宛先になり得る。
 //
-//spec:covers RFC6749-REDIRECT-URI-OPTIONAL: 省いた redirect_uri を一件だけの登録値で埋め、openid か登録が一件でないときは拒否する
+//spec:covers RFC6749-REDIRECT-URI-OPTIONAL, RFC6749-REDIRECT-URI-REQUIRED: 省いた redirect_uri を一件だけの登録値で埋め、openid か登録が一件でないときは拒否する
 func TestResolveRedirectURI(t *testing.T) {
 	const registered = "https://client.example/cb"
 	single := []string{registered}

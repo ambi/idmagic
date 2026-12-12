@@ -13,7 +13,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-//spec:covers REQ-OAUTH2-017, CIMD02-PRIVATE-KEY-JWT: 鍵情報を取り込み、PKCE を保持した confidential クライアントを解決する。
+//spec:covers REQ-OAUTH2-017, CIMD02-PRIVATE-KEY-JWT, CIMD02-PRIVATE-KEY-JWT-GRANTS: 鍵情報を取り込み、PKCE を保持した confidential クライアントを解決する。
 func TestConfidentialCIMDRequiresKeysAndPKCE(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

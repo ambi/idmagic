@@ -17,6 +17,7 @@ import (
 	"time"
 
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 const (
@@ -28,6 +29,7 @@ const (
 type spiffeClientAuthFixture struct {
 	*publicSetupPath
 	clientID    string
+	agentID     string
 	otherClient string
 	svidKey     *rsa.PrivateKey
 }
@@ -41,6 +43,7 @@ func newSpiffeClientAuthFixture(t *testing.T) *spiffeClientAuthFixture {
 	owner := f.user(t, "spiffe-client-owner")
 	f.clientID = f.spiffeClient(t)
 	agentID := f.agent(t, owner, f.clientID, "autonomous")
+	f.agentID = agentID
 	f.otherClient = f.spiffeClient(t)
 	f.agent(t, owner, f.otherClient, "autonomous")
 
@@ -114,7 +117,7 @@ func assertInvalidClient(t *testing.T, name string, body map[string]any) {
 	}
 }
 
-//spec:covers SPIFFECA03-JWT-SVID (partial), REQ-OAUTH2-089, REQ-WORKLOADIDENTITY-017, AIMS00-AGENT-CLIENT-AUTH: 公開 API で登録した `spiffe_jwt` の Agent のクライアントが、`iss` と `jti` のない JWT-SVID だけで `client_credentials` のトークンを得る。`aud` が発行者だけでないもの、信頼設定の audience だけのもの、`iat` のないもの、未登録のトラストドメインのものは 401 invalid_client を受ける。
+//spec:covers SPIFFECA03-JWT-SVID (partial), SPIFFECA03-JWT-SVID-TTL, SPIFFECA03-JWT-SVID-ISS, REQ-OAUTH2-089, REQ-WORKLOADIDENTITY-017, AIMS00-AGENT-CLIENT-AUTH: 公開 API で登録した `spiffe_jwt` の Agent のクライアントが、`iss` と `jti` のない JWT-SVID だけで `client_credentials` のトークンを得る。`aud` が発行者だけでないもの、信頼設定の audience だけのもの、`iat` のないもの、未登録のトラストドメインのものは 401 invalid_client を受ける。
 func TestRegisteredWorkloadAuthenticatesAgentClientWithJWTSVID(t *testing.T) {
 	f := newSpiffeClientAuthFixture(t)
 	issued := f.token(t, url.Values{"client_id": {f.clientID}}, spiffeSVIDClaims(), http.StatusOK)
@@ -149,7 +152,32 @@ func TestRegisteredWorkloadAuthenticatesAgentClientWithJWTSVID(t *testing.T) {
 	}
 }
 
-//spec:covers SPIFFECA03-CLIENT-ID (partial), REQ-WORKLOADIDENTITY-017: 関連付けの Agent に束縛していない `spiffe_jwt` のクライアント、`client_id` の省略（SPIFFE ID と等しい `client_id` がない）、`spiffe_jwt` でないクライアントは 401 invalid_client を受ける。
+// 管理 API は `client_id` を払い出すので、SPIFFE ID と等しい `client_id` のクライアントは
+// 保存先へ直接置く。認証の条件（`spiffe_jwt` であり、対応付けの Agent に束縛されている）は
+// 公開 API で整える。
+//
+//spec:covers SPIFFECA03-CLIENT-ID-OMITTED: `client_id` を省いた要求を、SPIFFE ID と等しい `client_id` の、対応付けの Agent に束縛した `spiffe_jwt` のクライアントとして認証する。
+func TestJWTSVIDWithoutClientIDAuthenticatesTheClientNamedBySPIFFEID(t *testing.T) {
+	f := newSpiffeClientAuthFixture(t)
+	original, err := f.s.Clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, f.clientID)
+	if err != nil || original == nil {
+		t.Fatalf("FindByID: %v, %v", original, err)
+	}
+	named := *original
+	named.ClientID = spiffeWorkloadID
+	if err := f.s.Clients.Save(t.Context(), &named); err != nil {
+		t.Fatal(err)
+	}
+	f.request(t, http.MethodPost, "/api/admin/v1/agents/"+f.agentID+"/credentials",
+		map[string]any{"client_id": spiffeWorkloadID}, f.admin, http.StatusNoContent)
+
+	issued := f.token(t, url.Values{}, spiffeSVIDClaims(), http.StatusOK)
+	if claims := unverifiedClaims(t, setupString(t, issued, "access_token")); claims["client_id"] != spiffeWorkloadID {
+		t.Fatalf("access token client_id=%v, want %s", claims["client_id"], spiffeWorkloadID)
+	}
+}
+
+//spec:covers SPIFFECA03-CLIENT-ID (partial), SPIFFECA03-CLIENT-ID-OMITTED, REQ-WORKLOADIDENTITY-017: 関連付けの Agent に束縛していない `spiffe_jwt` のクライアント、`client_id` の省略（SPIFFE ID と等しい `client_id` がない）、`spiffe_jwt` でないクライアントは 401 invalid_client を受ける。
 func TestJWTSVIDAuthenticatesOnlyClientsOfTheMappedAgent(t *testing.T) {
 	f := newSpiffeClientAuthFixture(t)
 	keyClient, _ := f.keyClient(t, "read", "client_credentials")

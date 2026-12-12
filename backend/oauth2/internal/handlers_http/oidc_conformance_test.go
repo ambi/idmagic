@@ -29,7 +29,7 @@ import (
 // nonce を送らない認可コードの流れも成立することを同じ流れで読む（oidcc-ensure-request-without-nonce-succeeds-for-code-flow、
 // Core §3.1.2.1 は nonce を認可コードの流れでは任意とする）。
 //
-//spec:covers OIDC-CORE-ID-TOKEN: 公開の JWKS と Discovery が示す方式で ID トークンの署名を検証でき、iss、aud、sub、exp、iat が Core §2 の意味を持つ。
+//spec:covers OIDC-CORE-ID-TOKEN, OIDC-CORE-ID-TOKEN-SIGNING: 公開の JWKS と Discovery が示す方式で ID トークンの署名を検証でき、iss、aud、sub、exp、iat が Core §2 の意味を持つ。
 func TestOIDCIDTokenVerifiesWithThePublishedJWKSAndCarriesTheCoreClaims(t *testing.T) {
 	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
@@ -124,7 +124,7 @@ func TestOIDCAuthorizationDoesNotDependOnScopeOrParameterOrder(t *testing.T) {
 // 試験モジュール oidcc-prompt-none-logged-in、oidcc-id-token-hint。Core §3.1.2.1 は prompt=none で
 // 認証と同意の画面を出さないことを求め、id_token_hint は「あれば成功を返すべき」入力である。
 //
-//spec:covers OIDC-CORE-CODE-FLOW: セッションと同意のある prompt=none は UI を経ずに登録済みの redirect_uri へコードを返し、id_token_hint を添えても成功し、二つの ID トークンの sub が一致する。
+//spec:covers OIDC-CORE-CODE-FLOW, OIDC-CORE-PROMPT-NONE: セッションと同意のある prompt=none は UI を経ずに登録済みの redirect_uri へコードを返し、id_token_hint を添えても成功し、二つの ID トークンの sub が一致する。
 func TestOIDCPromptNoneWithASessionReturnsACodeForTheSameSubject(t *testing.T) {
 	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
@@ -301,7 +301,7 @@ func TestOIDCPostAuthorizationRequestIssuesAnExchangeableCode(t *testing.T) {
 // Spring Authorization Server と同じ扱い）。本文はフォームの形式で送る（Core §3.1.2.1）。
 //
 //spec:covers OIDC-CORE-CODE-FLOW: POST の認可要求は本文のフォームだけから読み、問い合わせ文字列の値で要求の意味を変えず、フォームでない本文を invalid_request で拒否する。
-//spec:covers RFC6749-AUTHORIZATION-CODE: POST の本文で重ねた単一値のパラメーターを invalid_request で拒否する。
+//spec:covers RFC6749-DUPLICATE-PARAMETERS: POST の本文で重ねた単一値のパラメーターを invalid_request で拒否する。
 //verify:operation PostAuthorize: 問い合わせだけの値、フォームでない本文、本文の重複への 400 JSON の invalid_request
 func TestOIDCPostAuthorizationRequestReadsOnlyTheFormBody(t *testing.T) {
 	t.Run("query values do not override the body", func(t *testing.T) {
@@ -496,7 +496,7 @@ func stringList(t *testing.T, value any) []string {
 // 対象外で、無効なら RFC 9126 §4 の invalid_request_uri のままである。拒否は redirect_uri を安全に
 // 確定できたときだけ、state と発行者の識別子を添えて redirect_uri へ返す。
 //
-//spec:covers OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED: request と PAR 以外の request_uri を、確定した redirect_uri へ request_not_supported と request_uri_not_supported で返し、確定できなければリダイレクトしない。
+//spec:covers OIDC-CORE-REQUEST-OBJECT-UNSUPPORTED, OIDC-CORE-REQUEST-OBJECT-ERROR-REDIRECT, OIDC-CORE-REQUEST-OBJECT-PAR: request と PAR 以外の request_uri を、確定した redirect_uri へ request_not_supported と request_uri_not_supported で返し、確定できなければリダイレクトしない。
 func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 	const unsignedRequestObject = "eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6Im9wYXF1ZS1zdGF0ZSJ9."
 
@@ -561,7 +561,7 @@ func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 // Discovery 1.0 §3 は request_parameter_supported の省略を false、request_uri_parameter_supported の
 // 省略を true と読ませる。後者を省けば、拒否する request_uri に対応すると宣言することになる。
 //
-//spec:covers OIDC-DISCOVERY-CONFIGURATION: request object を受け取らないことを request_parameter_supported と request_uri_parameter_supported の false で示す。
+//spec:covers OIDC-DISCOVERY-REQUEST-OBJECT: request object を受け取らないことを request_parameter_supported と request_uri_parameter_supported の false で示す。
 func TestOIDCDiscoveryDeclaresThatRequestObjectsAreUnsupported(t *testing.T) {
 	s := stack.New(t, stack.WithBrowserFlow())
 	discovery := discoveryDocument(t, s.Browser(t, tenancydomain.DefaultRealm))

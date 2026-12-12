@@ -120,3 +120,72 @@ func TestOAuth2ClientRequiresPushedAuthorizationRequestsUnderFapi2(t *testing.T)
 		t.Fatal("プロファイルを選んだクライアントで PAR が必須にならなかった")
 	}
 }
+
+// ID トークンの方式は登録値で決まり、FAPI 2.0 のプロファイルは PS256 だけを許す。
+// 対称鍵と署名なしは、プロファイルによらず登録の時点で拒否する。
+//
+//spec:covers RFC7518-ID-TOKEN-ALGORITHMS, RFC7518-FAPI-ID-TOKEN-PS256: 登録の省略は RS256、RS256 と PS256 の明示はそのまま使い、HS256 と none は拒否し、FAPI 2.0 のプロファイルでは PS256 だけを受け入れる。
+func TestIDTokenSigningAlgorithmFollowsTheRegistrationAndTheFapiProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		profile    FapiProfile
+		registered signingdomain.SignatureAlgorithm
+		want       signingdomain.SignatureAlgorithm
+	}{
+		{"省略は RS256", FapiNone, "", signingdomain.SigAlgRS256},
+		{"RS256 の明示", FapiNone, signingdomain.SigAlgRS256, signingdomain.SigAlgRS256},
+		{"PS256 の明示", FapiNone, signingdomain.SigAlgPS256, signingdomain.SigAlgPS256},
+		{"FAPI 2.0 の PS256", FapiSecurityProfileV2, signingdomain.SigAlgPS256, signingdomain.SigAlgPS256},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := fapi2TestClient(tc.profile, AuthMethodPrivateKeyJwt)
+			client.IDTokenSignedResponseAlg = tc.registered
+			got, err := client.IDTokenSigningAlgorithm()
+			if err != nil || got != tc.want {
+				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name       string
+		profile    FapiProfile
+		registered signingdomain.SignatureAlgorithm
+	}{
+		{"対称鍵", FapiNone, "HS256"},
+		{"署名なし", FapiNone, "none"},
+		{"FAPI 2.0 の省略", FapiSecurityProfileV2, ""},
+		{"FAPI 2.0 の RS256", FapiSecurityProfileV2, signingdomain.SigAlgRS256},
+		{"FAPI 2.0 の対称鍵", FapiSecurityProfileV2, "HS256"},
+	} {
+		t.Run(tc.name+"は拒否する", func(t *testing.T) {
+			client := fapi2TestClient(tc.profile, AuthMethodPrivateKeyJwt)
+			client.IDTokenSignedResponseAlg = tc.registered
+			if got, err := client.IDTokenSigningAlgorithm(); err == nil {
+				t.Fatalf("got %q, want an error", got)
+			}
+			if err := client.Validate(); err == nil {
+				t.Fatal("Validate がこの方式の登録を受け入れた")
+			}
+		})
+	}
+}
+
+// Agent の束縛は LookupBindableClient を通してこの判定を読む。束縛の拒否の HTTP の観測は
+// 共有シークレットの方式だけなので、`none` を含む全方式の境界をここで固定する。
+//
+//spec:covers AIMS00-AGENT-CLIENT-BINDING: 鍵の所有を示す 3 方式だけを Agent に束縛でき、共有シークレットの 2 方式と none は束縛できない。
+func TestAgentClientAuthMethodAllowedExcludesSharedSecretsAndNone(t *testing.T) {
+	for method, want := range map[TokenEndpointAuthMethod]bool{
+		AuthMethodPrivateKeyJwt:     true,
+		AuthMethodTlsClientAuth:     true,
+		AuthMethodSpiffeJwt:         true,
+		AuthMethodClientSecretBasic: false,
+		AuthMethodClientSecretPost:  false,
+		AuthMethodNone:              false,
+	} {
+		client := OAuth2Client{TokenEndpointAuthMethod: method}
+		if got := client.AgentClientAuthMethodAllowed(); got != want {
+			t.Errorf("%s: AgentClientAuthMethodAllowed = %v, want %v", method, got, want)
+		}
+	}
+}

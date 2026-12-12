@@ -9,7 +9,7 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
-//spec:covers REQ-OAUTH2-005, REQ-OAUTH2-035, REQ-OAUTH2-014: 公開登録した confidential の非 PKCE フローと、管理 API による必須化をトークン取得まで確認する。
+//spec:covers REQ-OAUTH2-005, REQ-OAUTH2-035, REQ-OAUTH2-014, RFC9700-PKCE-CONFIDENTIAL: 公開登録した confidential の非 PKCE フローと、管理 API による必須化をトークン取得まで確認する。
 func TestRegisteredConfidentialClientUsesPKCEPolicy(t *testing.T) {
 	f := newPublicSetupPath(t)
 	f.user(t, "pkce-policy-user")

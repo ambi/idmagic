@@ -131,3 +131,36 @@ func TestPushAuthorizationRequest(t *testing.T) {
 		}
 	})
 }
+
+// 保存してから拒否する実装と区別するため、事象が出ないことまで読む。
+//
+//spec:covers RFC9126-PAR-REQUEST-URI: request_uri を含む PAR の要求を invalid_request で拒否し、PARStored を出さない。
+func TestPushAuthorizationRequestRejectsARequestURI(t *testing.T) {
+	clientRepo := oauth2memory.NewClientRepository()
+	clientRepo.Seed(&oauthdomain.OAuth2Client{
+		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1",
+		RedirectURIs:  []string{"https://example.com/cb"},
+		GrantTypes:    []spec.GrantType{spec.GrantAuthorizationCode},
+		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
+	})
+	var emitted []spec.DomainEvent
+	deps := PARDeps{
+		ClientRepo: clientRepo, Store: oauth2memory.NewPARStore(),
+		AuthzDetailTypeRepo: oauth2memory.NewAuthorizationDetailTypeRepository(),
+		Emit:                func(e spec.DomainEvent) { emitted = append(emitted, e) },
+	}
+	_, err := PushAuthorizationRequest(tenantContext(), deps, PARInput{
+		ClientID: "client-1",
+		Parameters: map[string]string{
+			"response_type": "code", "scope": "openid",
+			"request_uri": "urn:ietf:params:oauth:request_uri:earlier",
+		},
+	}, time.Now().UTC())
+	var oauthErr *OAuthError
+	if !errors.As(err, &oauthErr) || oauthErr.Code != "invalid_request" {
+		t.Fatalf("err = %v, want invalid_request", err)
+	}
+	if len(emitted) != 0 {
+		t.Fatalf("拒否した要求で事象が出た: %v", emitted)
+	}
+}

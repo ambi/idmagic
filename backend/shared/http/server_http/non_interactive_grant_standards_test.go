@@ -619,7 +619,7 @@ func TestDeviceAuthorizationIssuesCodesAndTakesTheResourceOwnerDecision(t *testi
 // では、空のスコープで記録する実装と区別できない。既定値も登録の範囲で検査することは、
 // `openid` を登録していないクライアントの省略が拒否され、デバイスコードが返らないことで読む。
 //
-//spec:covers RFC8628-SCOPE-DEFAULT: scope を省いたデバイス認可は openid の記録を作り、openid を登録していないクライアントの省略は invalid_scope でデバイスコードを返さない。
+//spec:covers RFC8628-SCOPE-DEFAULT, RFC8628-SCOPE-DEFAULT-UNREGISTERED: scope を省いたデバイス認可は openid の記録を作り、openid を登録していないクライアントの省略は invalid_scope でデバイスコードを返さない。
 func TestDeviceAuthorizationDefaultsAnOmittedScopeToOpenID(t *testing.T) {
 	fixture := newNonInteractiveGrantFixture(t)
 
@@ -696,7 +696,7 @@ func TestDeviceCodePollingSemantics(t *testing.T) {
 // 拒否では承認要求が 1 件も起票されていないことを併せて読む。起票してから拒否する
 // 実装は、本人の承認画面に身に覚えのない要求を並べる。
 //
-//spec:covers CIBA-CORE-BACKCHANNEL-REQUEST (optional):
+//spec:covers CIBA-CORE-BACKCHANNEL-REQUEST (optional), CIBA-CORE-UNKNOWN-USER (optional):
 func TestBackchannelAuthenticationRequestResolvesExactlyOneHintForAnAuthenticatedClient(t *testing.T) {
 	fixture := newNonInteractiveGrantFixture(t)
 

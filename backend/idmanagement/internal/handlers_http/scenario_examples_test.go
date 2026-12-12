@@ -360,7 +360,7 @@ func TestBindingAForeignTenantsCredentialLeavesTheAgentUnbound(t *testing.T) {
 // 拒否だけでなく、関連付けとイベントが残らないことまで読む。バインドは 204 で終わる
 // ので、「束縛を書いてから拒否する」実装は応答では見分けられない。
 //
-//spec:covers REQ-IDMANAGEMENT-074, EX-IDMANAGEMENT-074-06: 共有シークレットで認証するクライアントのバインドが 422 の agent_client_auth_method_not_allowed で拒否され、Agent に関連付けも AgentCredentialBound も残らず、同じ Agent へ鍵の所有を証明するクライアントならバインドできること。
+//spec:covers REQ-IDMANAGEMENT-074, EX-IDMANAGEMENT-074-06, AIMS00-AGENT-CLIENT-BINDING: 共有シークレットで認証するクライアントのバインドが 422 の agent_client_auth_method_not_allowed で拒否され、Agent に関連付けも AgentCredentialBound も残らず、同じ Agent へ鍵の所有を証明するクライアントならバインドできること。
 func TestBindingASharedSecretClientLeavesTheAgentUnbound(t *testing.T) {
 	fixture := newIdmRefusalServer(t)
 	admin := fixture.seedSession(t, "sess-admin-secret-bind", tenancydomain.DefaultTenantID, idmRefusalAdmin)

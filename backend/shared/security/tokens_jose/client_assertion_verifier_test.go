@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//spec:covers REQ-OAUTH2-028, RFC7518-SIGNATURE-ALGORITHMS: PS384 を独立に署名し、正当性と再送・誤署名の拒否を確認する。
+//spec:covers REQ-OAUTH2-028, RFC7518-CLIENT-ASSERTION-ALGORITHMS: PS384 を独立に署名し、正当性と再送・誤署名の拒否を確認する。
 func TestVerifyPS384ClientAssertion(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestVerifyPS384ClientAssertion(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-028: PS384 を追加しても ES256 のクライアントは同じ認証規則で扱う。
+//spec:covers REQ-OAUTH2-028, RFC7518-CLIENT-ASSERTION-ALGORITHMS: PS384 を追加しても ES256 のクライアントは同じ認証規則で扱う。
 func TestVerifyClientAssertionPreservesES256(t *testing.T) {
 	key, jwk := dpopTestECKey(t)
 	jwk["kid"] = "ec-client-key"

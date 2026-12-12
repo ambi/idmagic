@@ -17,7 +17,7 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
-//spec:covers REQ-OAUTH2-067, IDJAG-ISSUANCE: 自身が署名した ID Token だけを受け、アクセストークン、ID-JAG、ログアウトトークン、token_use のない JWT を受けないこと
+//spec:covers REQ-OAUTH2-067, IDJAG-ISSUANCE, RFC8693-SUBJECT-TOKEN-ID-JAG: 自身が署名した ID Token だけを受け、アクセストークン、ID-JAG、ログアウトトークン、token_use のない JWT を受けないこと
 func TestVerifyIDTokenAssertion_REQ_OAUTH2_067(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	store, err := signingkeys.NewDefaultTenantKeyStore()

@@ -21,6 +21,7 @@ func parDepsWithResourceServer(servers ...*oauthdomain.McpResourceServer) (PARDe
 	return deps, clientRepo
 }
 
+//spec:covers RFC8707-ALL-PATHS: PAR の経路で、未登録の resource を fail-closed で拒否する。
 func TestPushAuthorizationRequest_unregisteredResource_rejectedFailClosed(t *testing.T) {
 	ctx := tenantContext()
 	deps, clientRepo := parDepsWithResourceServer()

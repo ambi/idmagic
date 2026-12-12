@@ -128,6 +128,7 @@ func TestExchangeTokenRejectsAccountScopeFromClientSubject(t *testing.T) {
 	}
 }
 
+//spec:covers RFC8693-ACT-NESTING: subject_token がすでに持つ act を、現在の行為者の act の内側へ入れ子にする。
 func TestExchangeTokenNestsExistingActChain(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
@@ -236,6 +237,7 @@ func TestExchangeTokenDownscopes(t *testing.T) {
 	}
 }
 
+//spec:covers RFC8707-ALL-PATHS: トークン交換の経路で、未登録の resource を invalid_target で拒否する。
 func TestExchangeTokenRejectsUnregisteredResource(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
