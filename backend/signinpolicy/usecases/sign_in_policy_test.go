@@ -294,7 +294,7 @@ func TestValidateSignInPolicyRulesDefaultsStrengthAndNormalizesCIDR(t *testing.T
 	}
 }
 
-// 満たすが、allow_trusted_device=false のルールでは満たさない (wi-91)。
+// 満たすが、allow_trusted_device=false のルールでは満たさない。
 //
 //spec:covers REQ-AUTHENTICATION-027: 記憶済みデバイスによる昇格 (amr=tdev) は既定では MFA 要件を
 func TestEvaluateSignInPolicyTrustedDeviceSatisfiesMfaOnlyWhenAllowed(t *testing.T) {
@@ -324,7 +324,7 @@ func TestEvaluateSignInPolicyTrustedDeviceSatisfiesMfaOnlyWhenAllowed(t *testing
 }
 
 // 「毎回 MFA」のテナントデフォルトを、記憶済みデバイスを許すアプリ設定で緩めた場合は
-// weaker_than_default として警告する (wi-91)。
+// weaker_than_default として警告する。
 func TestAppPolicyWeakerThanDefaultDetectsTrustedDeviceRelaxation(t *testing.T) {
 	deny := false
 	allow := true
@@ -342,7 +342,7 @@ func TestAppPolicyWeakerThanDefaultDetectsTrustedDeviceRelaxation(t *testing.T) 
 	}
 }
 
-// 既存の保存済みルール (allow_trusted_device 未設定) は既定の true として読む (wi-91)。
+// 既存の保存済みルール (allow_trusted_device 未設定) は既定の true として読む。
 func TestTrustedDeviceAllowedDefaultsToTrue(t *testing.T) {
 	if !(policydomain.SignInRule{}).TrustedDeviceAllowed() {
 		t.Fatal("an unset allow_trusted_device must read as the declared default (true)")
