@@ -83,6 +83,10 @@ func TestBatchRefusesImplicitPlaintextKeyCustodyBeforeAssembling(t *testing.T) {
 	}
 
 	env["KEY_PROVIDER"] = "local"
+	// DEK の提供元も永続化する構成では明示が要る (REQ-DATAKEYS-011)。署名鍵の判定だけを
+	// 見るため、ここでは満たしておく。鍵ファイルは組み立ての中でしか読まない。
+	env["DATA_KEY_PROVIDER"] = "static"
+	env["DATA_MASTER_KEYSET_FILE"] = "/run/secrets/data-master-keyset.json"
 	in, assembled = countedLaunch(env)
 	if err := run(t.Context(), []string{"signing-key-lifecycle"}, in); !errors.Is(err, errAssembled) {
 		t.Fatalf("explicit KEY_PROVIDER=local: err = %v, want the run to reach dependency assembly", err)

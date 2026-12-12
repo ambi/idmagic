@@ -45,6 +45,7 @@ type SharedConfig struct {
 	VaultKeyPrefix    string
 
 	DataKeyProvider      string
+	DataMasterKeysetFile string
 	OpenBaoAddr          string
 	OpenBaoToken         Secret
 	OpenBaoTransitMount  string
@@ -141,7 +142,19 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 		l.Require("VAULT_TOKEN", !cfg.VaultToken.Empty(), "is required when KEY_PROVIDER=vault")
 	}
 
-	cfg.DataKeyProvider = l.OptionalEnumFold("DATA_KEY_PROVIDER", "openbao")
+	cfg.DataKeyProvider = l.OptionalEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
+	// ラップした DEK は PERSISTENCE=postgres でデータベースに残る。マスター鍵を
+	// プロセスの中で生成すると、ほかのプロセスも再起動後のプロセスも DEK を開け
+	// ないので、プロセスの外に置く提供元を運用者に書かせる (REQ-DATAKEYS-011)。
+	l.RequiredWhen("DATA_KEY_PROVIDER", "PERSISTENCE=postgres")
+	if cfg.Persistence == "postgres" {
+		l.Require("DATA_KEY_PROVIDER", cfg.DataKeyProvider != "", "is required when PERSISTENCE=postgres")
+	}
+	cfg.DataMasterKeysetFile = l.String("DATA_MASTER_KEYSET_FILE", "")
+	l.RequiredWhen("DATA_MASTER_KEYSET_FILE", "DATA_KEY_PROVIDER=static")
+	if cfg.DataKeyProvider == "static" {
+		l.Require("DATA_MASTER_KEYSET_FILE", cfg.DataMasterKeysetFile != "", "is required when DATA_KEY_PROVIDER=static")
+	}
 	cfg.OpenBaoAddr = l.String("OPENBAO_ADDR", "")
 	cfg.OpenBaoToken = l.Secret("OPENBAO_TOKEN")
 	l.RequiredWhen("OPENBAO_ADDR", "DATA_KEY_PROVIDER=openbao")

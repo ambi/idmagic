@@ -226,9 +226,11 @@ func TestLoadSharedConfigReportsEveryUnrelatedProblemTogether(t *testing.T) {
 func TestLoadSharedConfigSecretsAreRedactedInLoaderErrors(t *testing.T) {
 	t.Parallel()
 	l := NewConfigLoader(stubEnv(map[string]string{
-		"PERSISTENCE":  "postgres",
-		"KEY_PROVIDER": "local",
-		"DATABASE_URL": "postgres://user:hunter2@db.internal:5432/idmagic",
+		"PERSISTENCE":             "postgres",
+		"KEY_PROVIDER":            "local",
+		"DATA_KEY_PROVIDER":       "static",
+		"DATA_MASTER_KEYSET_FILE": "/run/secrets/data-master-keyset.json",
+		"DATABASE_URL":            "postgres://user:hunter2@db.internal:5432/idmagic",
 	}))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {

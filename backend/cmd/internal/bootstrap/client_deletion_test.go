@@ -8,6 +8,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -17,7 +18,7 @@ import (
 //spec:covers REQ-OAUTH2-035, REQ-TENANCY-036: 本番の PostgreSQL 組み立てで、利用された単独のクライアントを同意、トークン、束縛とともに消し、使用量を減らす。
 func TestAssembledPostgresStandaloneClientDeletion(t *testing.T) {
 	db := pgtest.Require(t)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test"}
+	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

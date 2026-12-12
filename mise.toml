@@ -317,6 +317,10 @@ run = "bunx tsp compile ../spec/modules/frontend --no-emit"
 description = "Generate the operator configuration reference"
 run = "go run ./backend/cmd/idmagic-config-reference --output docs/operations/configuration.md"
 
+[tasks.generate-data-master-keyset]
+description = "Print a new master keyset for DATA_KEY_PROVIDER=static to stdout"
+run = "go run ./backend/cmd/idmagic-batch generate-data-master-keyset"
+
 [tasks.generate-contract]
 description = "Compile TypeSpec, then generate runtime route metadata from the OpenAPI"
 depends = ["compile-spec"]
