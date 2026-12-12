@@ -6,13 +6,14 @@
 
 ## 文書の関係
 
-このガイドは、入口のこの文書、一つのデモ、五つの詳細ページからなる。
-デモは単独で動き、必要な設定を自分で作る。
+このガイドは、入口のこの文書、二つのデモ、五つの詳細ページからなる。
+それぞれのデモは単独で動く。
 詳細ページは、前のページで作った Agent、認証用クライアント、接続先、委任を使って次の設定へ進む。
 
 ```mermaid
 flowchart LR
   G[入口<br>README.md] --> D[デモ<br>demo.md]
+  G --> R[リリース準備のライブデモ<br>live-demo.md]
   G --> I[ID と認証<br>identity.md]
   I --> L[委任とトークン<br>delegation.md]
   I --> C[MCP と外部サービスの接続<br>connections.md]
@@ -32,6 +33,7 @@ flowchart LR
 | ページ | 前提にするもの | 作るもの、確かめること | 次に読む |
 | --- | --- | --- | --- |
 | [社内文書アシスタントのデモ](demo.md) | [ローカル開発の環境](../local-development.md#環境の準備) | 接続先、公開ツール、Agent、操作と対象の割当を作り、ツールの一覧の絞り込み、許可と拒否、一回の削除の承認、停止、記録を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md)、[運用](operations.md) |
+| [リリース準備のライブデモ](live-demo.md) | ローカル開発の環境と AI エージェントの CLI | 自然文で文書の取得や削除を頼み、端末と管理画面で許可、拒否、承認の要求、割当の取消を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md) |
 | [Agent の ID と認証](identity.md) | ローカル開発の環境 | Agent、認証用クライアント、ワークロードの信頼設定、Agent 自身のトークン | [委任](delegation.md)、[接続](connections.md) |
 | [利用者からの委任とトークン](delegation.md) | ID と認証の Agent と認証用クライアント | 本人の委任、代理実行のトークン、複数 Agent の `act`、ID-JAG、トークンの更新 | [接続](connections.md)、[認可と人の承認](authorization.md) |
 | [MCP と外部サービスの接続](connections.md) | Agent と認証用クライアント。本人の外部接続を使うなら委任 | MCP リソースサーバー、Gateway、公開ツール、TokenVault のコネクタと本人の接続、Envoy と業務 API の PEP | [認可と人の承認](authorization.md) |
@@ -43,6 +45,7 @@ flowchart LR
 | やりたいこと | 実行する主体と認証 | 進むページ |
 | --- | --- | --- |
 | 画面だけで、文書の閲覧、更新、削除の許可、一回の削除の承認、停止を試す | 台本で動く自律 Agent、公開鍵認証、CIBA の操作承認 | [社内文書アシスタントのデモ](demo.md) |
+| 普段の AI エージェントにリリース準備を頼み、操作ごとの判定を見る | 利用者、CLI の MCP 接続、認可コードフロー | [リリース準備のライブデモ](live-demo.md) |
 | 夜間の集計やバッチを Agent 自身の権限で動かす | 自律 Agent、`client_credentials` | [ID と認証](identity.md#自律エージェントの公開鍵認証)、[認可](authorization.md) |
 | CI、コンテナー、SPIFFE の ID を Agent の ID に結び付ける | 外部 OIDC/JWT または JWT-SVID | [ワークロードによる認証](identity.md#ワークロードによる認証) |
 | ログインした本人の代理で操作する | 利用者と Agent、本人の委任と Token Exchange | [利用者からの委任](delegation.md#利用者の代理実行) |
@@ -112,6 +115,7 @@ Agent の種別 `autonomous`（自律）と `supervised`（監督下）は、通
 | 目的 | コマンド | 実行後 |
 | --- | --- | --- |
 | 画面で統制を試す | `mise run demo-agent` | <http://localhost:5180/> と <http://localhost:5173/realms/default/admin> を開く |
+| 実クライアントから統制を試す | `mise run demo-live-agent` | 表示された一時ディレクトリと管理画面を開く |
 | 自分で認証や委任を設定する | `mise run dev-memory` | 管理画面とアカウント画面を使い、以下の詳細ページの手順を進める |
 | 実在の MCP SDK クライアントで検証する | `mise run test-mcp-client-walkthrough` | TLS の前段、IdMagic、Gateway、SDK クライアントを自動起動し、許可、拒否、取消を検証して終了する |
 
