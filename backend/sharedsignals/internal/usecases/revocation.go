@@ -1,7 +1,7 @@
 // Package usecases owns the SharedSignals-internal interfaces
 // CheckRevocationEpoch / AdvanceRevocationEpoch and the AgentRevocationReactor
 // that reacts to IdManagement DomainEvents already flowing through the
-// composition root's Emit pipeline (wi-58).
+// composition root's Emit pipeline.
 package usecases
 
 import (
@@ -97,7 +97,7 @@ func AdvanceUserRevocationEpoch(ctx context.Context, repo ssports.UserRevocation
 
 // AgentRevocationReactor は、IdManagement が User と Agent を止めたイベント（KillAgent、SetAgentDisabled、
 // UnbindCredential、DeleteAgent、SetUserDisabled、SoftDeleteUser、DeleteUser）に反応し、対象の失効エポックを
-// fail-closed に進める (wi-58)。IdManagement の止める操作は、この反応器を
+// fail-closed に進める。IdManagement の止める操作は、この反応器を
 // idmanagement/user/ports.AccessRevocationReactor として必須の依存に受け取り、停止のイベントの記録の後に呼ぶ。
 // 組み立ての地点は、管理 API でも管理 API の外の経路でも NewAgentRevocationReactor で作った反応器を渡す。
 type AgentRevocationReactor struct {

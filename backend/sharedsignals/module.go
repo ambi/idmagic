@@ -1,5 +1,4 @@
-// Package sharedsignals composes the SharedSignals module
-// ([[wi-58-continuous-access-evaluation-agent-revocation]]).
+// Package sharedsignals composes the SharedSignals module.
 package sharedsignals
 
 import (

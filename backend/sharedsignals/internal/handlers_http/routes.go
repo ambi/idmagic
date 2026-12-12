@@ -1,5 +1,5 @@
-// Package handlers_http は SharedSignals モジュールの管理 API (
-// wi-58 T005) を所有する。SsfStream (transmitter/receiver) の CRUD と
+// Package handlers_http は SharedSignals モジュールの管理 API を
+// 所有する。SsfStream (transmitter/receiver) の CRUD と
 // SecurityEventDelivery の一覧 (delivery health) を、テナント解決済みグループに
 // 登録する。
 package handlers_http
