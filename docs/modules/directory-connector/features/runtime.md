@@ -6,9 +6,9 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | 公開鍵の登録、LDAP の接続と bind、実行の種類の選択、エントリから User の項目への対応付け、バッチの送信と再試行、差分の位置の保存 |
+| 責務 | 公開鍵の登録、LDAP の接続と bind、実行の種類の選択、エントリから User と Group の項目への対応付け、バッチの送信と再試行、差分の位置の保存 |
 | 行為者 | Connector を配置する運用者、Directory Connector |
-| 扱わないもの | 取り込んだ項目の適用と実行の記録は Sourcing の [Directory Connector による取り込み](../../sourcing/features/directory.md)が扱う。グループとコンピューターアカウントの読み取り、AD への書き戻し、パスワードの取り込み |
+| 扱わないもの | 取り込んだ項目の適用と実行の記録は Sourcing の [Directory Connector による取り込み](../../sourcing/features/directory.md)が扱う。入れ子のグループの展開、`posixGroup` の `memberUid`、コンピューターアカウントの読み取り、AD への書き戻し、パスワードの取り込み |
 
 Connector は、AD と同じ閉域に置く単体のバイナリであり、IdMagic へ外向きの HTTPS だけを行う。
 状態は、Connector の手元の状態のディレクトリだけに置く。
@@ -34,6 +34,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | `ldap.bind_password_file` | サービスアカウントのパスワードを置いたファイル。末尾の改行を除いて使う | 必須 |
 | `ldap.base_dns` | 検索の起点の識別名の一覧。1 件以上で、どの起点もほかの起点の配下にない | 必須 |
 | `ldap.user_filter` | User を選ぶ LDAP のフィルター | 方言のデフォルト値 |
+| `ldap.group_filter` | 取り込む Group を選ぶ LDAP のフィルター。省くとグループを読まない | なし |
 | `ldap.page_size` | ページングした検索の 1 ページの件数。1 から 1000 | `500` |
 | `ldap.attributes` | 正規の属性名から LDAP の属性名への対応のうち、デフォルト値を上書きするもの | なし |
 | `sync.interval` | 同期を繰り返す間隔 | `5m` |
@@ -55,7 +56,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | 項目 | 内容 |
 | --- | --- |
 | 方言 | 位置を記録したときの `ldap.dialect` |
-| 検索の範囲 | 位置を記録したときの `ldap.base_dns` と、方言のデフォルト値を補った `ldap.user_filter` |
+| 検索の範囲 | 位置を記録したときの `ldap.base_dns`、方言のデフォルト値を補った `ldap.user_filter` と、`ldap.group_filter` |
 | サーバー | AD の RootDSE の `dsServiceName`。OpenLDAP では空 |
 | uSN | AD の実行を始める前に RootDSE から読んだ `highestCommittedUSN` |
 | 変更の起点 | OpenLDAP の実行で検索を始めた時刻の 5 分前 |
@@ -76,6 +77,9 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | `employee_number` | `employeeNumber` | `employeeNumber` |
 | `department` | `department` | `departmentNumber` |
 | `on_premises_immutable_id` | `objectGUID` | なし。`ldap.attributes` でも指定できない |
+| Group の外部の不変 ID | User と同じ `objectGUID` の base64 | User と同じ `entryUUID` |
+| Group の `name` | `cn` | `cn` |
+| Group のメンバー | `member` の DN。1,500 件を超えると `member;range=<始め>-<終わり>` で分けて読む | `member` の DN |
 
 - **判断**：`objectGUID` を base64 にするのは、Entra Connect が `objectGUID` を sourceAnchor にするときと同じ表記にし、Entra の連携で同じ値を使えるようにするためである。
 - **判断**：`preferred_username` を `userPrincipalName` にするのは、Entra と同じ名前でサインインし、Entra の定型設定が UPN として読む値をそろえるためである。`sAMAccountName` で取り込む運用者は `ldap.attributes` で上書きする。
@@ -121,6 +125,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 
 - `active_directory` の実行を始めるとき、DirectoryConnector は、検索の前に RootDSE の `highestCommittedUSN` と `dsServiceName` を読み、次の位置にする。
 - `openldap` の実行を始めるとき、DirectoryConnector は、検索を始める時刻の 5 分前を次の位置の変更の起点にする。
+- `ldap.group_filter` を設定したとき、DirectoryConnector は、`full` では検索の範囲のグループの全件を、`incremental` では User と同じ uSN か変更の起点より後に変わったグループを読む。
 - `incremental` の実行では、DirectoryConnector は、削除の項目を送らない。
 - **判断**：削除は `uSNChanged` と `modifyTimestamp` に現れないので、完全な再同期の完了でサーバーが現れなかった User を無効にする（REQ-SOURCING-018）ことで回収する。DirSync は削除を返すが、サービスアカウントに Replicating Directory Changes の権限を求める。
 - **判断**：OpenLDAP の起点を 5 分前にするのは、検索の最中の変更と時計のずれを重ねて読むためである。重ねて読んだ項目は、サーバーが `unchanged` として User を書かない（REQ-SOURCING-016）。
@@ -145,11 +150,24 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 - Connector を常駐させたとき、DirectoryConnector は、前の回が終わってから `sync.interval` を待って次の回を始め、停止の合図を受けたら送信中の要求を待たずに終了する。
 - **判断**：IdMagic は位置を持たず（REQ-SOURCING-015）、実行の途中から再開する契約がないので、中断した実行の続きではなく、同じ位置からの新しい実行で回収する。古い実行はサーバー側で `superseded` になる。
 
+#### REQ-DIRECTORYCONNECTOR-009 同期は、User を送り終えてから、選んだグループとその直接のメンバーを Group の項目として送る
+
+- `ldap.group_filter` を設定したとき、DirectoryConnector は、User の項目をすべて送った後、`ldap.base_dns` の起点を並べた順に、それぞれの配下を `ldap.group_filter` でページングして検索し、[方言ごとのデフォルト値](#方言ごとのデフォルト値)で Group の項目へ写す。
+- `active_directory` のグループの `member` が範囲付きで返ったとき、DirectoryConnector は、`member;range=<次の始め>-*` を、終わりが `*` の範囲が返るまで読み、すべての値をメンバーとする。
+- Group のメンバーを写すとき、DirectoryConnector は、検索の範囲の User を外部の不変 ID の属性だけ要求して引いた表で、`member` の DN を User の外部の不変 ID へ写し、表にない DN を送らない。
+- DirectoryConnector は、Group の項目を読んだ順に、1 バッチに 100 件以下、メンバーの参照を合わせて 1,000 件以下、本文を 64 KiB 以下にして、User のバッチに続く連番のバッチの ID で送る。
+- 1 バッチに収まらないメンバーを持つ Group では、DirectoryConnector は、同じ外部の不変 ID と `name` の項目を、メンバーを分けて続くバッチへ送る。
+- 外部の不変 ID か `cn` がないグループの場合、DirectoryConnector は、そのグループを送らず、識別名と欠けた属性の名前をログへ出し、残りの同期を続ける。
+- `ldap.group_filter` を設定しないとき、DirectoryConnector は、グループを読まず、Group の項目を送らない。
+- 実行の完了を報告するとき、DirectoryConnector は、User と Group の項目の数の和を送る。
+- **判断**：Group を User の後に送るのは、同じ実行で作った User を、Sourcing がメンバーとして解決できるようにするためである。
+- **判断**：DN を Connector で外部の不変 ID へ写すのは、DN が名前の変更や移動で変わり、Sourcing が DN を持たないからである。範囲外の DN を送らないのは、Sourcing が取り込んでいない User の所属を扱わないからである。
+
 ### 運用者による設定の確認
 
 #### REQ-DIRECTORYCONNECTOR-006 設定の確認は、IdMagic へ送らずに、送るはずの項目の数と送らないエントリを示す
 
-- 運用者が設定の確認のコマンドを実行したとき、DirectoryConnector は、同期と同じ接続、検索、対応付けで検索の範囲の全件を読み、写せた項目の数と、送らないエントリの識別名と欠けた属性の名前を標準出力へ出す。
+- 運用者が設定の確認のコマンドを実行したとき、DirectoryConnector は、同期と同じ接続、検索、対応付けで検索の範囲の全件を読み、写せた User と Group の項目の数と、送らないエントリの識別名と欠けた属性の名前を標準出力へ出す。
 - 運用者が設定の確認のコマンドを実行したとき、DirectoryConnector は、IdMagic へ接続せず、登録を求めず、差分の位置を変えない。
 - 設定の確認で LDAP への接続、bind、検索のどれかが失敗した場合、DirectoryConnector は、失敗を標準エラーへ出し、0 以外で終了する。
 - **判断**：IdMagic へ送る前に、検索の範囲とフィルターの誤りで多数の User が完全な再同期に現れない事態を、運用者が件数で確かめられるようにする。
@@ -188,7 +206,7 @@ LDAP の接続は、証明書を検証した TLS に限る。
 検証を省く設定は持たない。
 平文の LDAP で bind すると、閉域の中で bind のパスワードを読まれ、偽のサーバーに渡すおそれがあるためである。
 
-サービスアカウントには、検索の範囲の User の読み取り権限だけを与える。
+サービスアカウントには、検索の範囲の User と、`ldap.group_filter` を設定するときはグループの読み取り権限だけを与える。
 `uSNChanged` と `modifyTimestamp` の差分は、通常の読み取り権限で読める。
 
 ## 実現方式
