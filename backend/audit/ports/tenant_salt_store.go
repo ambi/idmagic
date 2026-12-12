@@ -2,7 +2,7 @@ package ports
 
 import "context"
 
-// TenantSaltStore はテナントごとの相関 salt を扱う (wi-145)。
+// TenantSaltStore はテナントごとの相関 salt を扱う。
 //
 // salt は username / IP の相関ハッシュ (SaltedHash) に使い、tenant salt により cross-tenant で
 // 集約しない。tenant scope は ctx (tenantports.TenantID) から解決し、初回取得時に

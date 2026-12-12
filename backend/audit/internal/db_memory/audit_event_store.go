@@ -218,7 +218,7 @@ func auditEventMatches(rec *auditports.AuditEventRecord, q auditports.AuditEvent
 	if !q.Before.IsZero() && rec.OccurredAt.After(q.Before) {
 		return false
 	}
-	// wi-145: registry allowlist の filter 式 (連言) と q フリーテキスト。
+	// registry allowlist の filter 式 (連言) と q フリーテキスト。
 	for _, expr := range q.Filters {
 		if !auditFilterExprMatches(rec, expr) {
 			return false

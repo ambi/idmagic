@@ -2,7 +2,7 @@ package db_postgres
 
 // AuditEventRepository は AuditEventRepository (SCL Audit module) を PostgreSQL に
 // 永続化する読み出しモデル。in-memory 実装 (memory.AuditEventStore) と同じ port 契約を
-// 満たし、admin の時系列調査 / 本人サインイン履歴 / wi-44 の認証イベント検索が共有する。
+// 満たし、admin の時系列調査 / 本人サインイン履歴 / 認証イベント検索が共有する。
 // 付加属性 (ip_truncated / ip_hash / session_id 等) は payload JSONB に載るため、本テーブルは
 // 構造化カラムを増やさず type / user_id / occurred_at の絞り込みだけを担う。
 
@@ -24,7 +24,7 @@ import (
 
 // pgInvalidTextRepresentation は Postgres の型キャスト失敗 (SQLSTATE 22P02)。user_id は UUID 列
 // なので、admin が typo や実在しないユーザー ID を入力すると UUID 形式チェックで弾かれうる。
-// これを 500 にはせず「該当なし」として扱う (wi-147: 管理者の検索操作でクラッシュしない)。
+// これを 500 にはせず「該当なし」として扱う (管理者の検索操作でクラッシュしない)。
 const pgInvalidTextRepresentation = "22P02"
 
 const (
@@ -141,8 +141,8 @@ func appendAuditRecord(ctx context.Context, queries *Queries, rec *auditports.Au
 	if requireNew && created == 0 {
 		return false, errors.New("audit event already exists")
 	}
-	// wi-145: sidecar 検索属性を書く。attr_name は AuditSearchRegistry の Field。冪等 (ON CONFLICT)。
-	// wi-377: 1 属性が複数の値を持ちうる (委譲チェーンの参加者)。値ごとに 1 行を書き、
+	// sidecar 検索属性を書く。attr_name は AuditSearchRegistry の Field。冪等 (ON CONFLICT)。
+	// 1 属性が複数の値を持ちうる (委譲チェーンの参加者)。値ごとに 1 行を書き、
 	// 検索側の EXISTS がいずれかの行に当たれば一致とする。
 	for name, values := range rec.SearchAttributes {
 		for _, value := range values {
@@ -252,7 +252,7 @@ func auditEventPredicate(q auditports.AuditEventQuery) ([]string, []any) {
 	if !q.Before.IsZero() {
 		add("occurred_at <= $%d", q.Before)
 	}
-	// wi-145: registry allowlist の filter 式 (連言)。各式は sidecar への EXISTS 照合。
+	// registry allowlist の filter 式 (連言)。各式は sidecar への EXISTS 照合。
 	for _, expr := range q.Filters {
 		switch expr.Operator {
 		case auditports.OpEq:
@@ -269,7 +269,7 @@ func auditEventPredicate(q auditports.AuditEventQuery) ([]string, []any) {
 			}
 		}
 	}
-	// wi-145: q は raw 保存された属性値への部分一致 (PII 列は対象外)。
+	// q は raw 保存された属性値への部分一致 (PII 列は対象外)。
 	if q.Q != "" {
 		rawNames := rawStorableAttrNames()
 		args = append(args, rawNames)
@@ -304,7 +304,7 @@ func (r *AuditEventRepository) Count(ctx context.Context, q auditports.AuditEven
 
 // handleAuditListError は List のクエリ実行 / 走査で起きたエラーを扱う。pgx v5 の Query は
 // 遅延実行のため、型キャスト失敗 (例: user_id への不正な UUID) は Query() の戻り値ではなく
-// rows.Next()/rows.Err() 側で顕在化することがある。両方の箇所から呼べるよう共通化する (wi-147)。
+// rows.Next()/rows.Err() 側で顕在化することがある。両方の箇所から呼べるよう共通化する。
 func handleAuditListError(err error) ([]*auditports.AuditEventRecord, error) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgInvalidTextRepresentation {
