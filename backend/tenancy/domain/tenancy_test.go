@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// wi-129 の enum Valid / Validate カバレッジを wi-179 で shared/spec から移設。
-
 func TestTenantStatusValid(t *testing.T) {
 	cases := []struct {
 		name string
@@ -55,7 +53,7 @@ func TestTenantValidateHappyAndFailure(t *testing.T) {
 	}
 }
 
-// wi-285: endpoint_style が Subdomain のとき realm はホスト名の最左ラベルになるため、
+// endpoint_style が Subdomain のとき realm はホスト名の最左ラベルになるため、
 // 新規作成時の realm は単一 DNS ラベルとして妥当でなければならない。
 // 制約の強化は新規作成にのみ適用し、既存 realm は Tenant.Validate で再検証しない。
 func TestValidateNewRealm(t *testing.T) {

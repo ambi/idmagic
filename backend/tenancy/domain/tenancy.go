@@ -1,5 +1,4 @@
-// Package domain は Tenancy モジュールの業務ドメイン型を所有する
-// (wi-179)。
+// Package domain は Tenancy モジュールの業務ドメイン型を所有する。
 package domain
 
 import (
@@ -16,7 +15,7 @@ import (
 
 // DefaultTenantID は既定テナントの不変 UUID 代理キー。tenant_id FK・
 // 内部のテナント参照はこの値を用いる。DefaultRealm は URL `/realms/{realm}/` 等の
-// 公開語彙に現れる既定 realm slug。真の値は shared/kernel が持つ (wi-179):
+// 公開語彙に現れる既定 realm slug。真の値は shared/kernel が持つ:
 // shared/spec の AuthZEN policy 述語からも参照され、tenancy/domain は import cycle に
 // なるため re-export する。
 const (
@@ -172,7 +171,7 @@ func (e *QuotaExceededError) Error() string {
 // IsQuotaExceeded / GetResource / GetTenantID satisfy the quotaExceeded
 // interface support_http.ErrorHandler matches via errors.As, so quota
 // rejections get a dedicated 422 response and metrics.RecordQuotaExceeded
-// instead of falling through as an unhandled 500 (wi-160 T004).
+// instead of falling through as an unhandled 500.
 func (e *QuotaExceededError) IsQuotaExceeded() bool { return true }
 func (e *QuotaExceededError) GetResource() string   { return e.Resource }
 func (e *QuotaExceededError) GetTenantID() string   { return e.TenantID }
@@ -357,7 +356,7 @@ func (t Tenant) EffectiveEndpointStyle() TenantEndpointStyle {
 // localeTagPattern は DefaultLocale の形 (2 文字の言語タグ)。
 var localeTagPattern = regexp.MustCompile(`^[a-z]{2}$`)
 
-// TenantBrandingAssetKind は TenantBranding が持つ画像アセットの種別 (wi-89)。
+// TenantBrandingAssetKind は TenantBranding が持つ画像アセットの種別。
 // SCL `TenantBrandingAssetKind` の双子定義。
 type TenantBrandingAssetKind string
 
@@ -407,7 +406,7 @@ func (a TenantSignInAside) Normalized() (TenantSignInAside, error) {
 	return TenantSignInAside{}, errors.New("invalid sign-in aside mode or text")
 }
 
-// TenantBranding はテナント単位の hosted UI ブランディング設定 (wi-89)。SCL
+// TenantBranding はテナント単位の hosted UI ブランディング設定。SCL
 // `TenantBranding` の双子定義。Tenant aggregate には埋め込まず、TenantUserAttributeSchema
 // と同じ理由で独立 entity として持つ。全フィールドは空文字列 (ゼロ値) を「未設定」として扱う。
 type TenantBranding struct {
@@ -493,7 +492,7 @@ func validTenantFooterLink(link TenantFooterLink) bool {
 	return link.Label != "" && link.URL != "" && validTenantBrandingLink(link.URL)
 }
 
-// TenantBrandingAsset はテナントの branding ロゴ / favicon の保存済み blob (wi-89)
+// TenantBrandingAsset はテナントの branding ロゴ / favicon の保存済み blob
 // 。Application icon 保存パターンを再利用するが、専用テーブル・専用
 // object_key 空間に分離する。
 type TenantBrandingAsset struct {

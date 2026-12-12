@@ -50,7 +50,7 @@ type AdminSettingsResponse struct {
 	TrustedDeviceMaxAgeSecondsCeiling int  `json:"trusted_device_max_age_seconds_ceiling"`
 	// DefaultLocale は通知の locale 解決の第 2 段。空文字列はシステム既定を使う意味。
 	// SupportedLocales はカタログが同梱翻訳を持つ locale で、UI の選択肢になる
-	// (wi-288, 決定 7)。
+	// (決定 7)。
 	DefaultLocale    string               `json:"default_locale,omitempty"`
 	SupportedLocales []string             `json:"supported_locales"`
 	Quota            *tenantQuotaResponse `json:"quota,omitempty"`

@@ -183,7 +183,7 @@ func TestAdminSettingsPatchUpdatesAndEmitsEvent(t *testing.T) {
 	}
 }
 
-// wi-91: 管理設定 API は信頼済みデバイスの有効期間と上限を返し、0 で機能を無効へ戻せる。
+// 管理設定 API は信頼済みデバイスの有効期間と上限を返し、0 で機能を無効へ戻せる。
 // 他の上書きと違い既定が「無効」なので、未設定は「継承」ではなく「無効」を意味する。
 func TestAdminSettingsExposeAndUpdateTrustedDeviceMaxAge(t *testing.T) {
 	e, repo, _ := newSettingsServer(

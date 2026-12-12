@@ -20,7 +20,7 @@ func newTrustedDeviceTenant(t *testing.T) (*memory.TenantRepository, string) {
 	return repo, created.ID
 }
 
-// 信頼済みデバイスは既定で無効であり、テナントが正の値を明示したときだけ有効になる (wi-91)。
+// 信頼済みデバイスは既定で無効であり、テナントが正の値を明示したときだけ有効になる。
 func TestTrustedDeviceMaxAgeDefaultsToDisabled(t *testing.T) {
 	repo, id := newTrustedDeviceTenant(t)
 	tenant, err := repo.FindByID(context.Background(), id)
@@ -35,7 +35,7 @@ func TestTrustedDeviceMaxAgeDefaultsToDisabled(t *testing.T) {
 	}
 }
 
-// 上限以内の値は保存でき、0 は機能無効へ戻す。上限超過と負値は拒否する (wi-91)。
+// 上限以内の値は保存でき、0 は機能無効へ戻す。上限超過と負値は拒否する。
 func TestUpdateTrustedDeviceMaxAgeAcceptsRangeAndRejectsOverflow(t *testing.T) {
 	repo, id := newTrustedDeviceTenant(t)
 	ctx, floor, now := context.Background(), PolicyFloor{}, time.Now().UTC()
@@ -70,7 +70,7 @@ func TestUpdateTrustedDeviceMaxAgeAcceptsRangeAndRejectsOverflow(t *testing.T) {
 	}
 }
 
-// 壊れた値が保存されていても、読み出し側は 0 (無効) として読み MFA を弱めない (wi-91)。
+// 壊れた値が保存されていても、読み出し側は 0 (無効) として読み MFA を弱めない。
 func TestEffectiveTrustedDeviceMaxAgeFailsClosedOnBrokenValues(t *testing.T) {
 	for _, seconds := range []int{-1, tenancydomain.TrustedDeviceMaxAgeCeilingSeconds + 1} {
 		tenant := tenancydomain.Tenant{TrustedDeviceMaxAgeSeconds: &seconds}

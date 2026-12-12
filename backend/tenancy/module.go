@@ -1,4 +1,4 @@
-// Package tenancy は Tenancy モジュールの DI 組立を所有する (wi-179)。
+// Package tenancy は Tenancy モジュールの DI 組立を所有する。
 // テナントの設定の永続化 port を Module 1 個に束ね、中央
 // server/routes.go と bootstrap の Dependencies が受け渡す。
 package tenancy
@@ -12,7 +12,7 @@ type Module struct {
 	TenantRepo         tenantports.TenantRepository
 	BrandingRepo       tenantports.TenantBrandingRepository
 	BrandingAssetStore tenantports.TenantBrandingAssetStore
-	// NotificationTemplates はテナントによる通知テンプレート上書き (wi-288)。
+	// NotificationTemplates はテナントによる通知テンプレート上書き。
 	NotificationTemplates tenantports.NotificationTemplateRepository
 	QuotaRepo             tenantports.QuotaRepository
 }
