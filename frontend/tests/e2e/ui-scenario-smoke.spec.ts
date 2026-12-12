@@ -2,7 +2,7 @@ import { accountHomeDictionary } from '../../src/features/account/AccountHomePag
 import { passwordRecoveryDictionary } from '../../src/features/auth-flow/PasswordRecoveryPages.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
 import { systemTenantsDictionary } from '../../src/features/system-tenants/SystemTenantsPage.i18n'
-// wi-75: SCL に追加済みの UI シナリオを、まず画面到達性と主要導線の
+// SCL に追加済みの UI シナリオを、まず画面到達性と主要導線の
 // ブラウザ E2E として固定する。低レベル usecase の重複検査ではなく、
 // SPA route loader、OIDC RP ログイン、サイドバー遷移、フォーム送信の接続を検証する。
 import { test } from 'bun:test'

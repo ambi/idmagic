@@ -437,7 +437,7 @@ describe('AccountSecurityPage', () => {
     )
   })
 
-  // wi-91: テナントが信頼済みデバイスを無効にしている間は節ごと出さない。
+  // テナントが信頼済みデバイスを無効にしている間は節ごと出さない。
   it('hides the remembered-devices section when the tenant disables the feature', async () => {
     stubGlobal('fetch', mock().mockResolvedValue(response(200, {})))
     await renderWithRouter(
@@ -482,7 +482,7 @@ describe('AccountSecurityPage', () => {
     expect(screen.getByText(t.trustedDeviceCurrent)).toBeInTheDocument()
   })
 
-  // wi-91: 取り消しは step-up 済みで成立し、一覧から消える。
+  // 取り消しは step-up 済みで成立し、一覧から消える。
   it('revokes a remembered device and drops it from the list', async () => {
     stubGlobal(
       'fetch',

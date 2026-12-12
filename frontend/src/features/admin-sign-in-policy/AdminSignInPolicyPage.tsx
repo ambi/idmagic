@@ -94,7 +94,7 @@ function summarizeRules(
     .join('、')
 }
 
-// AdminSignInPolicyPage はテナントのサインインポリシーを総合的に扱う画面 (wi-115)。
+// AdminSignInPolicyPage はテナントのサインインポリシーを総合的に扱う画面。
 // 上段で全アプリ共通のデフォルトポリシーを詳細表示/編集し、下段で各アプリの上書き・実効ポリシーを一覧する。
 export function AdminSignInPolicyPage({
   csrfToken,

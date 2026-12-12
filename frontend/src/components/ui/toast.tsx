@@ -4,7 +4,7 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { useDictionary } from '../../lib/i18n'
 
 // Toast は操作成功メッセージを、レイアウトを押し下げない固定表示のオーバーレイで
-// 短時間だけ見せる (wi-126 §5)。message が空なら何も描画しない。既定で数秒後に
+// 短時間だけ見せる。message が空なら何も描画しない。既定で数秒後に
 // 自動で消え、閉じるボタンでも消せる。エラーは持続表示したいので従来どおり
 // インラインの Alert を使い、本コンポーネントは成功系の通知に用いる。
 const AUTO_DISMISS_MS = 4000

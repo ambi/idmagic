@@ -83,7 +83,7 @@ function RoleDiff({
   )
 }
 
-// AdminUserEditPage はユーザー編集の専用画面 (wi-126 §6)。従来モーダルだった編集
+// AdminUserEditPage はユーザー編集の専用画面。従来モーダルだった編集
 // フォームを詳細→編集ポリシーに沿って独立画面へ移し、保存後は詳細画面へ戻す。
 // ロール変更を含む場合は保存前に確認ステップ (confirming) を同一画面で挟む。
 export function AdminUserEditPage({

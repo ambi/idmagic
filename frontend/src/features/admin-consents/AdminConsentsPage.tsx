@@ -233,7 +233,7 @@ export function AdminConsentsPage({
   )
 }
 
-// 可読名を主表示にし、UUID (client_id / user_id) は補助表記に留める (wi-141)。
+// 可読名を主表示にし、UUID (client_id / user_id) は補助表記に留める。
 // name が id と一致する場合 (解決名なしのフォールバック) は id 行を重複表示しない。
 export function NameWithId({ name, id }: { name: string; id: string }) {
   return (

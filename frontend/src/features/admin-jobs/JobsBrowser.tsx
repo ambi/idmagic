@@ -24,7 +24,7 @@ import type { AdminJobsDictionary } from './AdminJobsPage.i18n'
 //
 // 権限判断はここに無い。どのテナントを扱うかは呼び出し側が渡す listJobs と cancelJob が
 // 決め、この部品は結果を描くだけである。テナント側とシステム側で同じ表と同じ状態遷移を
-// 使いながら、範囲の決定を経路の側に残すための境界である (wi-462)。
+// 使いながら、範囲の決定を経路の側に残すための境界である。
 export type JobsBrowserProps = {
   jobs: AdminJob[]
   nextCursor?: string

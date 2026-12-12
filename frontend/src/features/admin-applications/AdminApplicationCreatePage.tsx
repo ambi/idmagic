@@ -41,7 +41,7 @@ import {
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { ApplicationTemplateCatalog } from './ApplicationTemplateCatalog'
 
-// AdminApplicationCreatePage はアプリケーション登録の専用画面 (wi-314 T013)。従来
+// AdminApplicationCreatePage はアプリケーション登録の専用画面。従来
 // CreateApplicationDialog がモーダルとして担っていたものを専用ルートへ移す。
 export function AdminApplicationCreatePage({
   csrfToken,

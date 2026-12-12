@@ -257,7 +257,7 @@ describe('AdminSettingsPage', () => {
     expect(screen.getAllByText(`90${t.daysSuffix}`).length).toBeGreaterThan(0)
   })
 
-  // 通知メールタブは wi-288 で実装済み。「近日公開」の無効タブのままにしない。
+  // 通知メールタブは実装済み。「近日公開」の無効タブのままにしない。
   it('opens the notification template catalog from the email tab', async () => {
     stubGlobal(
       'fetch',

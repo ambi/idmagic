@@ -288,7 +288,7 @@ export const adminSettingsDictionary = defineDictionary(
       'Manage scoped access tokens for the management API, SCIM 2.0, and account API.',
     tabEmailLabel: 'Email delivery',
     tabEmailDescription:
-      'Planned for a future work item. Currently configured via environment variables.',
+      'Planned for a future release. Currently configured via environment variables.',
     tabsAriaLabel: 'Settings tabs',
     comingSoonBadge: 'Planned',
     pageTitle: 'Settings',
@@ -298,7 +298,7 @@ export const adminSettingsDictionary = defineDictionary(
     crossTenantNoticeSuffix: 'page.',
     emailTabHeading: 'Email delivery',
     emailTabDescription:
-      'Outbound SMTP settings are managed via environment variables Editing via the UI is handled in a future work item.',
+      'Outbound SMTP settings are managed via environment variables. Editing via the UI is planned for a future release.',
     generalHeading: 'General',
     generalSubheading: "You can review the tenant's basic information.",
     edit: 'Edit',

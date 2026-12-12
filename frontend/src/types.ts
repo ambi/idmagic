@@ -149,7 +149,7 @@ export type GroupMembershipImportJob = {
   errors: GroupMembershipImportRowError[]
 }
 
-// wi-148: 管理者向け CSV データエクスポート (per-type)。
+// 管理者向け CSV データエクスポート (per-type)。
 export type DataExportStatus =
   | 'queued'
   | 'running'
@@ -363,7 +363,7 @@ export type AppSignInPolicy = {
   updated_at: string
 }
 
-// テナントデフォルトサインインポリシー (wi-115)。例外設定のない全アプリに floor として適用される。
+// テナントデフォルトサインインポリシー。例外設定のない全アプリに floor として適用される。
 export type TenantDefaultSignInPolicy = {
   tenant_id: string
   rules: SignInRule[]
@@ -386,7 +386,7 @@ export type AppSignInPolicyView = {
 }
 
 // プロトコル設定はアプリ詳細で解決される。OAuth2 client / WS-Fed RP の実設定を映す。
-// advanced 項目を含め、低レベル client 画面を廃してアプリ編集画面に集約する (wi-76)。
+// advanced 項目を含め、低レベル client 画面を廃してアプリ編集画面に集約する。
 // client_type / token_endpoint_auth_method / fapi_profile は更新契約上の不変項目で表示専用。
 export type ApplicationOidcConfig = {
   client_id: string
@@ -401,7 +401,7 @@ export type ApplicationOidcConfig = {
   fapi_profile: string
   client_secret_rotatable: boolean
   secret_credentials: ClientSecretCredentialMetadata[]
-  // sub_source_attribute / rules は claim release 上書き (wi-73)。
+  // sub_source_attribute / rules は claim release 上書き。
   sub_source_attribute: string
   rules: WsFedClaimMappingRule[]
 }
@@ -470,7 +470,7 @@ export type AdminApplicationDetail = {
   sign_in_policy?: AppSignInPolicyView | null
 }
 
-// Provisioning (outbound SCIM, wi-45): 下流 SaaS への自動プロビジョニング接続。
+// Provisioning (outbound SCIM): 下流 SaaS への自動プロビジョニング接続。
 export type ProvisioningAuthMethod = 'bearer_token' | 'oauth2_client_credentials'
 export type ProvisioningScope = 'assigned_only' | 'all_users'
 export type ProvisioningConnectionStatus = 'active' | 'disabled'
@@ -1422,7 +1422,7 @@ export type AccountSession = {
   expires_at: string
 }
 
-// AdminSessionRecord is the admin projection of a LoginSession (wi-28 T007).
+// AdminSessionRecord is the admin projection of a LoginSession.
 // Unlike AccountSession it has no `current` marker (the operator and the
 // target user are different people) and includes user_id/last_seen_at.
 export type AdminSessionRecord = {

@@ -189,7 +189,7 @@ export async function removeTotpFactor(csrfToken: string, code: string): Promise
 }
 
 // registerPasskey は登録 challenge を取得し、navigator.credentials.create で作成した
-// パスキーを attestation としてサーバーに登録する (wi-26)。
+// パスキーを attestation としてサーバーに登録する。
 export async function registerPasskey(csrfToken: string, label?: string): Promise<void> {
   const options = await request<{ publicKey: never }>(
     '/api/account/v1/mfa/webauthn/register/start',
@@ -238,7 +238,7 @@ export async function confirmEmailChange(csrfToken: string, token: string): Prom
   throw await responseAPIError(response)
 }
 
-// 利用者ポータルの割当済みアプリ一覧とカテゴリ定義 (wi-69, wi-70)。visible 割当のみ返り、
+// 利用者ポータルの割当済みアプリ一覧とカテゴリ定義。visible 割当のみ返り、
 // categories は管理者定義のセクション見出しを position 昇順で含む。
 export type MyPortal = {
   applications: MyApplication[]
@@ -252,7 +252,7 @@ export async function listMyApplications(): Promise<MyPortal> {
   return { applications: body.applications, categories: body.categories ?? [] }
 }
 
-// 利用者ごとの手動並び順 (wi-70)。未保存なら空配列が返る。
+// 利用者ごとの手動並び順。未保存なら空配列が返る。
 export async function getMyApplicationOrder(): Promise<string[]> {
   return (await request<{ application_ids: string[] }>('/api/account/v1/applications/order'))
     .application_ids
@@ -270,7 +270,7 @@ export async function reorderMyApplications(
   ).application_ids
 }
 
-// 信頼済みデバイス (remember this device) の self-service 管理 (wi-91)。
+// 信頼済みデバイス (remember this device) の self-service 管理。
 // selector も verifier も返らず、識別と表示に必要な属性だけを扱う。
 export type AccountTrustedDevice = {
   id: string
@@ -302,7 +302,7 @@ export async function revokeAllTrustedDevices(csrfToken: string): Promise<void> 
   await request('/api/account/v1/trusted-devices/revoke-all', adminRequest(csrfToken, 'POST'))
 }
 
-// セキュリティ通知の種別 (wi-90)。バックエンドのカタログと同じ並びで返るので、
+// セキュリティ通知の種別。バックエンドのカタログと同じ並びで返るので、
 // UI 側で並べ替えない。
 export type SecurityNotificationCategory =
   | 'new_device_sign_in'

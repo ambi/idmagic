@@ -35,7 +35,7 @@ export function formatLifetime(
   return `${seconds}${secondSuffix}`
 }
 
-// TrustedDeviceTab はテナントの trusted_device_max_age_seconds を編集する (wi-91)。
+// TrustedDeviceTab はテナントの trusted_device_max_age_seconds を編集する。
 // 委譲深さと違い 0 は「上書きの解除」ではなく「機能無効」であり、それがこの設定の
 // 既定かつ最も厳しい状態なので、UI も有効 / 無効として提示する。
 export function TrustedDeviceTab({

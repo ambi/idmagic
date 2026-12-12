@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { waitForText } from './fixtures'
 import { WebViewCallExpired, withCallDeadlines } from './webview-deadline'
 
-// neverAnswers は応答を返さない呼び出し。wi-624 が観測した止まり方をそのまま作る。
+// neverAnswers は応答を返さない呼び出し。実際に観測した止まり方をそのまま作る。
 const neverAnswers = () => new Promise<never>(() => {})
 
 // fakeView は evaluate の応答を呼ばれた順に返す。足りなくなったら最後の応答を繰り返す。

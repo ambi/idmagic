@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 
-// AccountShell は end-user 向け「マイページ」(account portal) の外枠 (wi-21)。
+// AccountShell は end-user 向け「マイページ」(account portal) の外枠。
 // admin shell とは別の trust boundary で、admin 機能への導線は持たない。
 // 未実装のタブ (アクティビティ / 接続済みアプリ / データとプライバシー) は
 // 「未実装機能を操作可能に見せない」方針に従い、実装済みのものだけ出す。

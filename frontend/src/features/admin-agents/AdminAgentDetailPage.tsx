@@ -33,7 +33,7 @@ import { AgentGuardrailPanel } from './AgentGuardrailPanel'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { takeAgentNotice } from './agentNavigation'
 
-// AdminAgentDetailPage はエージェントの状態操作を扱う参照専用の詳細画面 (wi-49)。
+// AdminAgentDetailPage はエージェントの状態操作を扱う参照専用の詳細画面。
 // 各編集と資格情報の管理は専用画面へ進み、詳細は確定済みの設定を表示する。
 export function AdminAgentDetailPage({
   csrfToken,

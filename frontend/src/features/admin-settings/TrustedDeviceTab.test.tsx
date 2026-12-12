@@ -58,7 +58,7 @@ describe('formatLifetime', () => {
 describe('TrustedDeviceTab', () => {
   afterEach(() => restoreGlobals())
 
-  // wi-91: 未設定は「無効」として提示する (委譲深さのような「継承」ではない)。
+  // 未設定は「無効」として提示する (委譲深さのような「継承」ではない)。
   it('presents an unset lifetime as disabled', () => {
     stubGlobal('fetch', mock())
     renderTab()
@@ -88,7 +88,7 @@ describe('TrustedDeviceTab', () => {
     expect(onSaved).toHaveBeenCalledTimes(1)
   })
 
-  // wi-91: 0 は上書きの解除ではなく機能無効。
+  // 0 は上書きの解除ではなく機能無効。
   it('sends 0 to disable the feature again', async () => {
     const enabled: AdminSettings = { ...settings, trusted_device_max_age_seconds: 2592000 }
     const fetch = mock().mockResolvedValue(response(200, settings))
@@ -106,7 +106,7 @@ describe('TrustedDeviceTab', () => {
     })
   })
 
-  // wi-91: システム上限 (90 日) 超過は往復前に拒否する。
+  // システム上限 (90 日) 超過は往復前に拒否する。
   it('rejects a lifetime above the system ceiling without sending it', () => {
     const fetch = mock()
     stubGlobal('fetch', fetch)
