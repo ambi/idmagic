@@ -248,6 +248,7 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-065 | Elevation of privilege | 主体が複数の関連付けに一致し、意図しない Agent として扱われる | WorkloadIdentity | REQ-WORKLOADIDENTITY-005、REQ-WORKLOADIDENTITY-006 | `covered` |
 | THREAT-101 | Elevation of privilege | 発行者情報の入力支援へ内部アドレスや異なる issuer の文書を与え、サーバーから内部資源へ到達するか、別の発行者の鍵を信頼させる | WorkloadIdentity | REQ-WORKLOADIDENTITY-015 | `covered` |
 | THREAT-099 | Spoofing | 登録した鍵で署名できる SPIFFE の発行者が、別のトラストドメインの SPIFFE ID を主体として名乗り、そのトラストドメインの主体として対応付けられる | WorkloadIdentity | REQ-WORKLOADIDENTITY-011 | `covered` |
+| THREAT-123 | Spoofing | 漏えいした OIDC のワークロードのトークン（Kubernetes の ServiceAccount トークンなど）を、有効期限内に `federated_jwt` のクライアントアサーションとして繰り返し提示し、Agent のクライアントとして認証される | OAuth2, WorkloadIdentity | REQ-OAUTH2-108、REQ-WORKLOADIDENTITY-019 | `accepted` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |
 | THREAT-067 | Elevation of privilege | 上流が書き込んだ属性が動的な所属を通じて未承認の実効ロールへ波及する | Sourcing, IdManagement | REQ-IDMANAGEMENT-091、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 自動所属からの管理ロールを禁止し、業務ロールは現在の設定への明示委任に限る | `covered` |
 | THREAT-083 | Elevation of privilege | 上流が同期したグループ所属が、動的な規則を経ずに未承認の実効ロールを直接動かす | Sourcing, IdManagement | REQ-SOURCING-005、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 上流管理の印を保持し、同じ委任の検査を所属の参照へ適用する | `covered` |
@@ -314,6 +315,13 @@ MCP と認証の本番規模の混合負荷によるサービス目標の達成�
 IdMagic は、スコープを持たず 60 秒で失効するトークンを、PRM で IdMagic を認可サーバーと宣言した宛先へ `tools/list` のためだけに送ることで影響を限る。
 専用のスコープを MCP の仕様が定めていないため、それ以上の限定はできない。
 **再検討の条件**は、MCP の仕様か拡張が一覧取得専用のスコープまたは主体の区別を定めたとき、または定期的な取得でこのトークンを繰り返し発行するようになったときである。
+
+**THREAT-123（OIDC のワークロードのトークンの再生）**：`federated_jwt` は `jti` で一度だけの受理を確かめない。
+Kubernetes の投影 ServiceAccount トークンは kubelet が有効期間の 8 割まで同じものを使い回し、Pod の中の複数の要求と再試行が同じトークンを送るためである。
+Keycloak も Kubernetes のトークンでは再生を確かめず、Microsoft Entra ID は定めていない。
+影響は、`aud` をテナントの発行者識別子だけに限ってほかの宛先向けのトークンを使わせないことと、信頼設定の最大 TTL で漏えいの窓を短くすることで限る。
+漏えいに気づいたら、管理者は関連付けか信頼設定を無効化する。
+**再検討の条件**は、Kubernetes が要求ごとに異なるトークンを配る手段を標準にしたとき、または利用者が発行基盤ごとに一度だけの受理を選びたいと求めたときである。
 
 `accepted` は、制御を設けないことを意図して選んだ行である。それぞれについて、選んだ理由と、その選択を見直すべき条件を書く。**条件が書かれていない受容は、受容ではなく放置である。**
 
