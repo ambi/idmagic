@@ -19,7 +19,7 @@ seed はサーバーの起動時にはデフォルトで実行されない。次
 
 `mise run seed-export -- <realm> [output]` は、テナントの Application と連携先（OIDC クライアント、SAML SP、WS-Federation RP）を `configuration` プロファイルのマニフェストとして書き出す。
 書き出しは読み取りだけで、マニフェストを出力先（省略時は標準出力）に、書き出した件数と書き出さなかった構成の一覧を標準エラーに JSON で書く。
-無効の Application、Microsoft 365、デフォルト以外の IdP プロファイルを使う SP、`spiffe_jwt` のクライアント、ファーストパーティーのクライアントは書き出さず、理由とともに一覧に載る。
+無効の Application、Microsoft 365、デフォルト以外の IdP プロファイルを使う SP、`spiffe_jwt` と `federated_jwt` のクライアント、ファーストパーティーのクライアントは書き出さず、理由とともに一覧に載る。
 
 クライアントシークレットは書き出さない。
 `client_secret_basic` と `client_secret_post` のクライアントは、`file` プロバイダーの `clients/<client_id>` を参照する。

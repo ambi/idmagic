@@ -769,10 +769,10 @@ model DiscoveryDocument {
   response_modes_supported?: ResponseMode[];
   grant_types_supported: GrantType[];
   token_endpoint_auth_methods_supported: TokenEndpointAuthMethod[];
-  @doc("client assertion の受理方式。発行する ID トークンと DPoP の方式から独立して広告する。")
+  @doc("`private_key_jwt` の client assertion の受理方式。`spiffe_jwt` と `federated_jwt` のアサーションは信頼設定の鍵で検証し、この値に従わない。発行する ID トークンと DPoP の方式から独立して広告する。")
   token_endpoint_auth_signing_alg_values_supported: string[] = #["PS256", "ES256", "PS384"];
-  introspection_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt];
-  revocation_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt, TokenEndpointAuthMethod.None];
+  introspection_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt, TokenEndpointAuthMethod.FederatedJwt];
+  revocation_endpoint_auth_methods_supported: TokenEndpointAuthMethod[] = #[TokenEndpointAuthMethod.ClientSecretBasic, TokenEndpointAuthMethod.PrivateKeyJwt, TokenEndpointAuthMethod.TlsClientAuth, TokenEndpointAuthMethod.SpiffeJwt, TokenEndpointAuthMethod.FederatedJwt, TokenEndpointAuthMethod.None];
   id_token_signing_alg_values_supported: IDTokenSigningAlgorithm[];
   code_challenge_methods_supported: CodeChallengeMethod[];
   require_pushed_authorization_requests: boolean;

@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | 責務 | 登録した信頼設定による署名、`iss`、`aud`、`exp`、TTL の上限の検証、`spiffe` の信頼設定での SPIFFE の規則の検証、関連付けによる `Agent` の一意な特定、`Agent` の状態の確認 |
-| 行為者 | System（`OAuth2` の Token Exchange とクライアント認証から呼ばれる検証のユースケース） |
+| 行為者 | System（`OAuth2` の Token Exchange と、`spiffe_jwt` と `federated_jwt` のクライアント認証から呼ばれる検証のユースケース） |
 | 扱わないもの | アクセストークンの発行とクライアントの認証方式の確認は `OAuth2` が扱う。信頼設定と関連付けの登録は[信頼設定と関連付けの管理](trust-configuration.md)が扱う |
 
 ## モデル
@@ -31,7 +31,7 @@
 | `agent_not_active` | 対応先の `Agent` が存在しないか `Active` でない |
 | `agent_unbound` | 対応先の `Agent` が `OAuth2Client` に束縛されていない |
 | `client_not_bound` | 要求のクライアントが対応先の `Agent` に束縛されていない |
-| `replayed` | クライアント認証で、同じ `jti` の JWT-SVID を再び受けた（`OAuth2` が発行する） |
+| `replayed` | `spiffe_jwt` のクライアント認証で、同じ `jti` の JWT-SVID を再び受けた（`OAuth2` が発行する） |
 
 `spiffe` の信頼設定では、取得した JWKS に `use` が `x509-svid`、`jwt-svid`、`wit-svid` のいずれかの鍵があれば、その JWKS を SPIFFE バンドル（[SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md)）として読む。
 `use` の値は大文字と小文字を区別する。
@@ -141,6 +141,17 @@
 - 要求のクライアントが対応先の Agent に束縛されていない場合、WorkloadIdentity は、理由 `client_not_bound` で拒否する。
 - クライアントアサーションの検証のどの段で拒否する場合、WorkloadIdentity は、[モデル](#モデル)の表の拒否の理由、信頼設定、用途 `client_authentication` を載せた `WorkloadAttestationRejected` を発行する。
 - **判断**：[SPIFFECA03-JWT-SVID](../../oauth2/standards.md#oauth-spiffe-client-authentication) に従い、トークンの `iss` で鍵の源を選ばない。信頼設定の受理する audience は Token Exchange の `subject_token` のためのものであり、クライアントアサーションの `aud` はドラフトが発行者に限る。
+
+#### REQ-WORKLOADIDENTITY-019 OIDC のワークロードのトークンのクライアントアサーションは、`iss` の `oidc` の信頼設定と発行者だけの `aud` で検証し、束縛したクライアントだけを認める
+
+- OAuth2 が `federated_jwt` のクライアントのアサーションの検証を求めたとき、WorkloadIdentity は、`iss` に一致する `oidc` の信頼設定だけを探し、登録した JWKS で署名を、`exp` と最大 TTL で有効期間を検証する。
+- 検証を通った `sub` がちょうど一つの `enabled` の関連付けに一致し、対応先の Agent が `Active` で、要求のクライアントがその Agent に束縛されているとき、WorkloadIdentity は、Agent、信頼設定、関連付け、`sub` を OAuth2 へ返す。
+- `aud` がテナントの発行者識別子だけを値に持たない場合、WorkloadIdentity は、信頼設定の受理する audience によらず、理由 `audience_mismatch` で拒否する。
+- `iss` に一致する `oidc` の信頼設定がテナントにない場合、WorkloadIdentity は、`iss` か `sub` のトラストドメインに一致する `spiffe` の信頼設定があっても、理由 `unregistered_issuer` で拒否する。
+- 要求のクライアントが対応先の Agent に束縛されていない場合、WorkloadIdentity は、理由 `client_not_bound` で拒否する。
+- 検証のどの段で拒否する場合、WorkloadIdentity は、[モデル](#モデル)の表の拒否の理由、信頼設定、用途 `client_authentication` を載せた `WorkloadAttestationRejected` を発行する。
+- **判断**：`aud` を発行者識別子だけに限るのは、[draft-ietf-oauth-rfc7523bis](https://datatracker.ietf.org/doc/draft-ietf-oauth-rfc7523bis/) と Keycloak の federated client authentication の既定と同じである。Token Exchange の `subject_token` として受理する audience に向けたトークンをクライアント認証に流用させない。Entra ID は信頼設定ごとの audience（既定は `api://AzureADTokenExchange`）を求めるが、Kubernetes と GitHub Actions はどちらも `aud` を指定できるので、発行者識別子に固定しても使える。
+- **判断**：`spiffe` の信頼設定の JWT-SVID は `spiffe_jwt` が SPIFFE の規則で検証するので、`federated_jwt` では使わない。方式と信頼設定の種別を一対一にし、検証の規則をトークンの内容で選ばない（[SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない](../decisions.md#spiffe-の規則は信頼設定の種別で選びトークンの内容で選ばない)）。
 
 ## セキュリティ上の考慮
 

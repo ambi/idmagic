@@ -158,7 +158,7 @@
 - 空の `client_id` と、見つからない `client_id` を指定された場合、IdManagement は、422 と `client_not_found` で拒否する。
 - 別のテナントの `client_id` を指定された場合、IdManagement は、存在しない `client_id` と同じ OAuth2ClientNotFoundError で拒否し、束縛を作らない。
 - ほかの Agent に束縛済みの OAuth2Client を指定された場合、IdManagement は、409 と `agent_client_already_bound` で拒否する。
-- `token_endpoint_auth_method` が `private_key_jwt`、`tls_client_auth`、`spiffe_jwt` のいずれでもない OAuth2Client を指定された場合、IdManagement は、422 と `agent_client_auth_method_not_allowed` で拒否し、束縛を作らない。
+- `token_endpoint_auth_method` が `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のいずれでもない OAuth2Client を指定された場合、IdManagement は、422 と `agent_client_auth_method_not_allowed` で拒否し、束縛を作らない。
 - **判断**：Agent の資格情報は、共有シークレットに依らないものに限る（[AIMS00-AGENT-CLIENT-AUTH](../../oauth2/standards.md#ai-identity-management-system)）。束縛した後の認証方式の変更は OAuth2 がトークンの要求ごとに拒否する（REQ-OAUTH2-055）ので、ここでの拒否は誤った構成を作った時点で理由を知らせるためにある。
 - **例**：EX-IDMANAGEMENT-074-04、EX-IDMANAGEMENT-074-05、EX-IDMANAGEMENT-074-06
 
@@ -245,7 +245,7 @@
 #### REQ-IDMANAGEMENT-104 管理画面は認証用クライアントの新規作成と既存利用を代替手段として示す
 
 - 管理者が Agent の資格情報を管理するとき、IdManagement は、新規作成と既存クライアントの利用を選択できるようにし、選んだ手段の入力だけを表示する。
-- 管理者が新規作成を選んだとき、IdManagement は、「公開鍵を使う」と「SPIFFE ID を使う」を同列の手段として示す。
+- 管理者が新規作成を選んだとき、IdManagement は、「公開鍵を使う」、「SPIFFE ID を使う」、「OIDC のワークロード ID を使う」を同列の手段として示す。
 - 管理者が公開鍵を使うとき、IdManagement は、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得を選べるようにし、どれでも `private_key_jwt` のクライアントを作成する。
 - 管理者が JWKS の URL から取得すると選んだとき、IdManagement は、`jwks_uri` を持つ `private_key_jwt` のクライアントを作成し、公開鍵の貼り付けを求めない。
 - 管理者が SPIFFE ID を使うとき、IdManagement は、SPIFFE ID（`*` を含むパターンでもよい）を求め、そのトラストドメインの `enabled` の `spiffe` の信頼設定を、検証に使うワークロード ID 連携先として示す。
@@ -253,9 +253,12 @@
 - SPIFFE ID のトラストドメインに `enabled` の `spiffe` の信頼設定がない間、IdManagement は、信頼設定の登録の画面への案内を示し、作成を受け付けない。
 - クライアントを作成したとき、IdManagement は、作成した `client_id` と Agent への束縛の結果を、管理者が次の操作を始めるまで表示する。
 - 作成後の束縛が失敗した場合、IdManagement は、作成済みの `client_id` を保持し、クライアントを再作成せず束縛だけを再試行できるようにする。
-- SPIFFE ID での作成の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でクライアントを作り直さず、失敗した段階から続ける。
-- Agent の関連付けを示すとき、IdManagement は、`oidc` の信頼設定への関連付けを、鍵で認証するクライアントに加える条件として説明する。
-- **判断**：鍵を持たずに認証できるのは `spiffe_jwt` のクライアントに限られる。`oidc` の信頼設定の証明は Token Exchange の `subject_token` であり、要求するクライアント自身の認証を別に求める（REQ-WORKLOADIDENTITY-001）ので、公開鍵の代わりの手段として示すと実際の動作と食い違う。
+- 管理者が OIDC のワークロード ID を使うとき、IdManagement は、`enabled` の `oidc` の信頼設定からワークロード ID 連携先を一つ選ばせ、その発行者の `sub` に一致させる主体のパターンを求める。
+- 管理者が OIDC のワークロード ID で作成を要求したとき、IdManagement は、`federated_jwt` のクライアント、Agent への束縛、選んだ信頼設定への主体のパターンでの関連付けを、この順に同じ送信で作る。
+- `enabled` の `oidc` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、OIDC のワークロード ID での作成を受け付けない。
+- SPIFFE ID または OIDC のワークロード ID での作成の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でクライアントを作り直さず、失敗した段階から続ける。
+- Agent の関連付けを示すとき、IdManagement は、`oidc` の信頼設定への関連付けが、`federated_jwt` のクライアントの認証と、鍵で認証したクライアントの Token Exchange の両方に使われることを説明する。
+- **判断**：鍵を持たずに認証できるのは `spiffe_jwt` と `federated_jwt` のクライアントである。Token Exchange の `subject_token` は要求するクライアント自身の認証を別に求める（REQ-WORKLOADIDENTITY-001）ので、資格情報の画面では示さない。
 - **判断**：Okta の SPIFFE の資格情報と同じく、管理者には SPIFFE ID だけを求め、信頼設定はトラストドメインから決める。信頼設定は複数の Agent で共有する設定なので、資格情報の画面では作らず、専用の画面で登録させる。
 - 資格情報の ID を示すとき、IdManagement は、それが認証用クライアントの `client_id` であり、Agent ID、秘密鍵、シークレットとは異なることを説明する。
 - 管理者が ID のコピーを要求したとき、IdManagement は、クリップボードへの書き込みが完了してから成功を表示する。
@@ -266,6 +269,7 @@
 - 管理者がエージェントの登録で公開鍵を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じ三つの渡し方を示し、エージェントの登録、認証用クライアントの作成、紐付けを同じ送信で行う。
 - 管理者がエージェントの登録で鍵を生成するとき、IdManagement は、REQ-IDMANAGEMENT-103 と同じ生成と保存の手順を使う。
 - 管理者がエージェントの登録で SPIFFE ID を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じく SPIFFE ID のトラストドメインから信頼設定を決め、エージェント、`spiffe_jwt` のクライアント、紐付け、関連付けを、この順に同じ送信で作る。
+- 管理者がエージェントの登録で OIDC のワークロード ID を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じく信頼設定と主体のパターンを求め、エージェント、`federated_jwt` のクライアント、紐付け、関連付けを、この順に同じ送信で作る。
 - 管理者が認証を「後で設定する」としたとき、IdManagement は、エージェントだけを登録し、認証用クライアントを作成しない。
 - 管理者が登録で MCP リソースサーバーの操作を選んだとき、IdManagement は、REQ-AUTHORIZATION-017 と同じ操作割当を作る。
 - 登録の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でエージェントとクライアントを作り直さず、失敗した段階から続ける。

@@ -13,7 +13,7 @@
 | --- | --- |
 | 所有者 | 停止や棚卸しの責任を持つ、同じテナントの有効な利用者。省略時は登録する管理者になる |
 | 種別 | 通常の自律実行は「自律」。毎回人の承認を経た発行に限定するなら「監督下」 |
-| 認証方式 | Agent が保持する鍵は `private_key_jwt`、証明書は `tls_client_auth`、SPIFFE の JWT-SVID は `spiffe_jwt` |
+| 認証方式 | Agent が保持する鍵は `private_key_jwt`、証明書は `tls_client_auth`、SPIFFE の JWT-SVID は `spiffe_jwt`、Kubernetes や CI が発行する OIDC の JWT は `federated_jwt` |
 | 接続先と操作 | 先に MCP リソースサーバーと公開するツールを用意すると、Agent の登録時に選択できる |
 
 Agent にロールを付けて権限をまとめる方式ではなく、操作と対象の割当を使う。
@@ -33,7 +33,7 @@ Agent にロールを付けて権限をまとめる方式ではなく、操作�
 デモでは画面に表示された公開鍵を使うため、自分で鍵を用意する必要はない。
 
 既存のクライアントを利用する場合は、対象を選んで紐付ける。
-紐付けられるのは同じテナントの `private_key_jwt`、`tls_client_auth`、`spiffe_jwt` のクライアントであり、共有シークレットのクライアントは Agent の資格情報にできない。
+紐付けられるのは同じテナントの `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のクライアントであり、共有シークレットのクライアントは Agent の資格情報にできない。
 「後で設定する」を選ぶと ID だけを登録し、認証や操作の許可は準備されない。
 登録が途中で失敗した場合は画面の作成済み ID を保持し、失敗した段階から再試行する。
 
@@ -96,6 +96,7 @@ CI やコンテナーに発行された外部 JWT、または SPIFFE の JWT-SVI
 | --- | --- | --- |
 | ワークロード証明の Token Exchange | 実行環境の証明を IdMagic の短命なアクセストークンへ交換する | `subject_token_type=urn:ietf:params:oauth:token-type:jwt` |
 | `spiffe_jwt` のクライアント認証 | JWT-SVID で OAuth クライアントそのものを認証する | `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-spiffe` |
+| `federated_jwt` のクライアント認証 | OIDC の外部 JWT で OAuth クライアントそのものを認証する | `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` と `client_id` |
 
 ### 信頼設定と関連付け
 
@@ -152,6 +153,18 @@ SPIFFE では `profile=spiffe`、`trust_domain` を実際のトラストドメ�
 この JWT-SVID の `aud` は IdMagic の issuer だけでなければならない。
 `private_key_jwt` の例のように `/token` を付けたり、Token Exchange 向けの受理 audience に置き換えたりしない。
 SPIFFE の鍵は `iss` から任意に探索せず、`sub` のトラストドメインに登録した信頼設定から選ばれる。
+
+### OIDC のワークロードのトークンによるクライアント認証
+
+クライアントを `federated_jwt` にして対応先の Agent に紐付ける。
+自律実行では、公開鍵認証の例の `client_credentials` 要求の `client_assertion` に、実行環境が発行した JWT をそのまま入れる。
+`client_assertion_type` は `jwt-bearer` のままにし、`client_id` は省かない。
+信頼設定は JWT の `iss` に一致する `oidc` の信頼設定から選ばれる。
+JWT の `aud` は IdMagic の issuer だけでなければならず、信頼設定の受理する audience は使わない。
+Kubernetes では投影ボリュームの `audience` に IdMagic の issuer を、`expirationSeconds` に信頼設定の最大有効期間以下の値を指定する。
+GitHub Actions では `audience` に IdMagic の issuer を指定して ID トークンを取得する。
+同じ JWT は有効期限まで繰り返し使える。
+漏えいしたときに使える期間を短くするため、信頼設定の最大有効期間を発行基盤の設定に合う範囲で短くする。
 
 信頼設定や関連付けを無効化すると、その経路による以後の認証と交換が止まる。
 発行済みトークンも止める必要がある場合は、Agent の無効化を併せて行う。

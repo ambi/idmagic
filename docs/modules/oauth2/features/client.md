@@ -12,8 +12,8 @@
 
 ## モデル
 
-`token_endpoint_auth_method` は、`private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 6 種類に対応する。
-`spiffe_jwt` は Agent に束縛したクライアントだけが認証に使える（REQ-OAUTH2-089）。
+`token_endpoint_auth_method` は、`private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 7 種類に対応する。
+`spiffe_jwt` と `federated_jwt` は Agent に束縛したクライアントだけが認証に使える（REQ-OAUTH2-089、REQ-OAUTH2-108）。
 `client_secret_jwt` は意図的に除く。
 クライアント認証が `none` のクライアントは、`client_type` の申告によらず、PKCE の必須判定で公開クライアントとして扱う（REQ-OAUTH2-005）。
 
@@ -118,12 +118,25 @@
 - `client_assertion_type` が `urn:ietf:params:oauth:client-assertion-type:jwt-spiffe` の要求を受けたとき、OAuth2 は、`client_id` のクライアントを探す。
 - `client_assertion_type` が `jwt-spiffe` で `client_id` のない要求を受けたとき、OAuth2 は、JWT-SVID の `sub` の SPIFFE ID と等しい `client_id` のクライアントを探す。
 - 探したクライアントの認証方式が `spiffe_jwt` の間、OAuth2 は、JWT-SVID の検証と対応付けを WorkloadIdentity に求める（REQ-WORKLOADIDENTITY-017）。
-- WorkloadIdentity が検証を通し、JWT-SVID が `jti` を持たないか、`jti` を初めて使うとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、SPIFFE ID を載せた `WorkloadClientAuthenticated` を発行する。
+- WorkloadIdentity が検証を通し、JWT-SVID が `jti` を持たないか、`jti` を初めて使うとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、主体の SPIFFE ID、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
 - トークン、PAR、イントロスペクション、失効、デバイス認可のエンドポイントで `spiffe_jwt` のクライアントが認証するとき、OAuth2 は、同じ規則でクライアントを認証する。
 - クライアントが見つからないか、その認証方式が `spiffe_jwt` でない場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - WorkloadIdentity が検証を拒否した場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - 有効期限内に同じ `jti` を再び受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、理由 `replayed` と用途 `client_authentication` の `WorkloadAttestationRejected` を発行する。
 - **判断**：対応付けは [SPIFFECA03-CLIENT-ID](../standards.md#oauth-spiffe-client-authentication) のとおり Agent の関連付けだけで登録する。IdMagic の `client_id` は SPIFFE ID ではないため、`client_id` を省いた要求は通常は拒否になる。
+
+#### REQ-OAUTH2-108 `federated_jwt` のクライアントは、関連付けで対応する Agent の OIDC のワークロードのトークンで認証する
+
+- `client_assertion_type` が `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` で `client_id` を持つ要求を受け、`client_id` のクライアントの認証方式が `federated_jwt` の間、OAuth2 は、`client_assertion` の検証と対応付けを WorkloadIdentity に求める（REQ-WORKLOADIDENTITY-019）。
+- WorkloadIdentity が検証を通したとき、OAuth2 は、そのクライアントを認証し、信頼設定、関連付け、Agent、クライアント、主体、認証方式を載せた `WorkloadClientAuthenticated` を発行する。
+- トークン、PAR、イントロスペクション、失効、デバイス認可のエンドポイントで `federated_jwt` のクライアントが認証するとき、OAuth2 は、同じ規則でクライアントを認証する。
+- 有効期限内に同じ `client_assertion` を再び受けたとき、OAuth2 は、`jti` の有無によらず、初めての要求と同じ規則でクライアントを認証する。
+- `client_id` のない要求を受けた場合、OAuth2 は、アサーションの `sub` と等しい `client_id` のクライアントの認証方式が `federated_jwt` であっても、401 と `invalid_client` で拒否する。
+- WorkloadIdentity が検証を拒否した場合、OAuth2 は、401 と `invalid_client` で拒否する。
+- Authorization Server Metadata を返すとき、OAuth2 は、`token_endpoint_auth_methods_supported`、`introspection_endpoint_auth_methods_supported`、`revocation_endpoint_auth_methods_supported` に `federated_jwt` を含める。
+- **判断**：Microsoft Entra ID のフェデレーション資格情報と Keycloak の federated client authentication と同じく、外部の発行者のトークンをそのまま `client_assertion` として受け付ける。クライアントの登録と Agent への束縛をそのまま使え、Token Exchange のように要求するクライアントの認証を別に求めない。
+- **判断**：外部のトークンの `sub` は IdMagic の `client_id` ではないので、`client_id` を必須にする。Entra ID も `client_id` を送らせる。RFC 7523 の 3 節が求める `sub` と `client_id` の一致は掛けず、クライアントとトークンの主体の対応は Agent への関連付けと束縛で確かめる。`token_endpoint_auth_method` の値は登録されたものがないので、Keycloak の federated-jwt にそろえた独自の値にする。
+- **判断**：`jti` で一度だけの受理を確かめない。Kubernetes の投影 ServiceAccount トークンは kubelet が有効期間の 8 割まで同じものを使い回し、Pod の中の複数の要求と再試行が同じトークンを送る。Keycloak も Kubernetes のトークンでは再生を確かめず、Entra ID は定めていない。漏えいしたトークンを使える範囲は、`aud` をテナントの発行者識別子だけに限ること（REQ-WORKLOADIDENTITY-019）と、信頼設定の最大 TTL で抑える。`spiffe_jwt` は [SPIFFECA03-JTI](../standards.md#oauth-spiffe-client-authentication) に従って再生を確かめるので、二つの方式の水準はここで異なる。
 
 ### 管理者によるクライアントの管理
 
@@ -246,6 +259,6 @@ refresh token の発行条件は REQ-OAUTH2-021 に従い、文書だけで本�
 
 #### クライアント認証
 
-`token_endpoint_auth_method` は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 6 種類に対応する。FAPI 級の非対称認証から従来の共有シークレット方式までを覆い、新しいクライアントを最も強い選択肢へ誘導しながら、既存環境の移行を継続できるようにする。`client_secret_jwt`（HMAC）は意図的に実装しない。`private_key_jwt` を利用できる場合、対称鍵による代替は能力を増やさずリスクだけを増やすためである。クライアント認証の失敗では `client_id` の登録有無を明かさず、常に `401 invalid_client` を返す。未登録の `client_id` にも同程度の検証コストを課し、タイミングオラクルを避ける。
+`token_endpoint_auth_method` は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 7 種類に対応する。FAPI 級の非対称認証から従来の共有シークレット方式までを覆い、新しいクライアントを最も強い選択肢へ誘導しながら、既存環境の移行を継続できるようにする。`client_secret_jwt`（HMAC）は意図的に実装しない。`private_key_jwt` を利用できる場合、対称鍵による代替は能力を増やさずリスクだけを増やすためである。クライアント認証の失敗では `client_id` の登録有無を明かさず、常に `401 invalid_client` を返す。未登録の `client_id` にも同程度の検証コストを課し、タイミングオラクルを避ける。
 
 `handlers_http` の `private_key_jwt` 検証は固定した規則の集合に従い、Discovery Metadata での広告とサーバーの実際の検査を一致させる。署名アルゴリズムは `PS256`、`ES256`、`PS384` を許可し（`none` と HMAC は不可）、`iss == sub == client_id`、このサーバーの発行者またはエンドポイント URL に一致する `audience`、クライアントが登録したインラインの `jwks` または `jwks_uri` から解決した署名鍵、上限付きのアサーション有効期間、`jti` の一度限りの利用を検査する。`jti` は DPoP と TTL および監査上の意味が異なるため、DPoP のリプレイストアとは別のストアに置く。同じリクエストで `client_assertion` と Basic 認証またはシークレット認証を組み合わせた場合は、RFC 6749 §2.3 に従い `invalid_request` として拒否する。
