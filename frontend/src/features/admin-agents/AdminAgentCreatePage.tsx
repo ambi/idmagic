@@ -47,7 +47,7 @@ import {
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
-// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (wi-73570)。
+// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
 type AuthMethod = 'key' | 'spiffe' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。

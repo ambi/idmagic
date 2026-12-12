@@ -61,7 +61,7 @@ func recordedServiceKeytab(t *testing.T, etypeID int32, kvno uint32) *keytab.Key
 // RFC 4178 の NegTokenInit が Kerberos の AP-REQ を運び、RFC 4121 §4.1.1 の authenticator のチェックサム（0x8003）の
 // Bnd が RFC 5929 の tls-server-end-point の束縛の MD5 を持つかを確かめる。IdMagic は束縛を必須とする（negotiate.md）。
 // macOS の Chrome 158 の記録では Bnd がすべて 0、つまり束縛を送っておらず、記録のときも束縛の不一致で拒否された。
-// 束縛のない Chrome を受け付けるかは wi-55734 が決めるまで、ここでは記録の事実を固定する。
+// 束縛のない Chrome を受け付けるかは issue #115 が決めるまで、ここでは記録の事実を固定する。
 //
 //spec:covers REQ-AUTHENTICATION-042: 手元の Chrome が送った SPNEGO の初期トークンの AP-REQ を、Samba AD のサービスの鍵で復号し、SPN と realm と、束縛を運ぶチェックサムの形を読むこと
 func TestChromeNegotiate_TokenCarriesNoChannelBindings(t *testing.T) {
@@ -128,7 +128,7 @@ func TestChromeNegotiate_TokenCarriesNoChannelBindings(t *testing.T) {
 	}
 	expected := bindings.MD5Hash()
 	if bytes.Equal(bnd, expected[:]) {
-		t.Fatalf("Chrome now sends the tls-server-end-point binding; record again and accept it (wi-55734)")
+		t.Fatalf("Chrome now sends the tls-server-end-point binding; record again and accept it (issue #115)")
 	}
 	if !bytes.Equal(bnd, make([]byte, 16)) {
 		t.Fatalf("Bnd = %x, want either the expected binding %x or all zero (no binding)", bnd, expected)

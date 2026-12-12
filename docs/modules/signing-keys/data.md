@@ -81,7 +81,7 @@ Saml は共有ライブラリの署名器のインターフェースの作成の
 
 主体の削除は、今は集合を変えない。
 削除した SAML のプロファイルと Gateway の資源登録の鍵は、どこからも署名と公開に使われないまま `Active` で残る。
-主体の削除に合わせて集合の鍵をアーカイブする扱いは [wi-15220](../../../work-items/active/wi-15220-archive-signing-keys-when-their-owner-is-deleted.md) が扱う。
+主体の削除に合わせて集合の鍵をアーカイブする扱いは [#25](https://github.com/ambi/idmagic/issues/25) が扱う。
 テナントは削除の API を持たない。
 
 ## 状態の表し方

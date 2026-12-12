@@ -17,7 +17,6 @@
 ├── mise.toml          # ツールのバージョンとリポジトリタスク
 ├── tools/             # 仕様、境界、互換性、描画、開発サイクルの道具
 └── work-items/        # issue へ移る前の作業記録（新しい記録は作らない）
-    ├── active/        # issue への移行を待つ下書き
     └── done/          # 完了と中止の履歴
 ```
 
@@ -36,7 +35,7 @@
 | 開発の進め方と手順 | `docs/development/*.md` | 仕様先行のワークフロー、環境、生成、CI、テスト、リリース |
 | リリース固有の利用者向け差分 | `docs/releases/{changes,upgrades}/wi-*.md` | 注目すべき変更の告知と、既存利用者が必要とする移行情報。現在状態は一次情報文書に書く |
 | 手動の運用手順 | `docs/runbooks/*.md` | 障害時または手動作業の最中に読む手順 |
-| 以前の変更の記録 | `work-items/{active,done}/*.md` | GitHub issue へ移る前の作業記録。`active/` は issue への移行を待つ下書き、`done/` は履歴であり、新しい記録は作らない |
+| 以前の変更の記録 | `work-items/done/*.md` | GitHub issue へ移る前の作業記録の履歴。新しい記録は作らない |
 | ドメインモデル | `backend/<module>/(<feature>/)domain` | フレームワークに依存しないドメインモデル |
 | アプリケーションロジック | `backend/<module>/(<feature>/)usecases` | フレームワークに依存しないユースケース |
 | ポート | `backend/<module>/(<feature>/)ports` | HTTP、永続化、通知などのポート |

@@ -77,7 +77,7 @@ var dynamicEvaluationLifecycleConditions = map[string]map[string]func(m *dynamic
 }
 
 // dynamicEvaluationUnemitted は、表が予測するが実装が発行しないイベントを、セル（と条件の作り方）ごとに置く。
-// 扱いは wi-73247 が決める。発行するようになったらテストが失敗するので、そのときに項目を消す。
+// 扱いは issue #140 が決める。発行するようになったらテストが失敗するので、そのときに項目を消す。
 var dynamicEvaluationUnemitted = map[string]string{
 	// 再評価の開始と最終の失敗を記録するイベントを、実装は持たない。
 	"queued × 実行の開始（）": "DynamicMembershipEvaluationStarted",
