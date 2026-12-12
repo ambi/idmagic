@@ -33,7 +33,7 @@
 | モジュール設計 | `spec/modules/**/*.tsp`、`docs/modules/**` | 共通の語彙と横断シナリオは `docs/modules/` の直下、モデルと API は TypeSpec、要件と状態遷移は機能仕様、受け入れの例は任意の付録、判断と仕組みは設計領域ごとの設計に書く |
 | 文書と記録の形式 | `docs/formats/*.md` | 内容の担当と配置、仕様と設計の記述規則、変更の計画と完了 |
 | 開発の進め方と手順 | `docs/development/*.md` | 仕様先行のワークフロー、環境、生成、CI、テスト、リリース |
-| リリース固有の利用者向け差分 | `docs/releases/{changes,upgrades}/wi-*.md` | 注目すべき変更の告知と、既存利用者が必要とする移行情報。現在状態は一次情報文書に書く |
+| リリース固有の利用者向け差分 | `docs/releases/{changes,upgrades}/*.md` | 注目すべき変更の告知と、既存利用者が必要とする移行情報。現在状態は一次情報文書に書く |
 | 手動の運用手順 | `docs/runbooks/*.md` | 障害時または手動作業の最中に読む手順 |
 | 以前の変更の記録 | `work-items/done/*.md` | GitHub issue へ移る前の作業記録の履歴。新しい記録は作らない |
 | ドメインモデル | `backend/<module>/(<feature>/)domain` | フレームワークに依存しないドメインモデル |

@@ -157,7 +157,7 @@ model ExportAdminAuditEventsError403 {
   @body body: ExportAdminAuditEventsError403Body;
 }
 
-@doc("管理者が、自身のテナントの監査イベントを、認証のイベントも含めて、時間の範囲と絞り込み条件でエクスポートする。SIEM へのストリーミングは別の work item が扱い、このインターフェースは一回のダウンロードを返す。絞り込み条件は ListAdminAuditEvents と同じ AuditEventQuery（q / filter / category / type / 時間の範囲）で、`filter` に使えるのはレジストリの許可リストにあるフィールドだけである。範囲は ListAdminAuditEvents とまったく同じで、制御面の資格情報であっても、経路が決める呼び出し元自身のテナントである。")
+@doc("管理者が、自身のテナントの監査イベントを、認証のイベントも含めて、時間の範囲と絞り込み条件でエクスポートする。このインターフェースは一回のダウンロードを返し、SIEM へのストリーミングは扱わない。絞り込み条件は ListAdminAuditEvents と同じ AuditEventQuery（q / filter / category / type / 時間の範囲）で、`filter` に使えるのはレジストリの許可リストにあるフィールドだけである。範囲は ListAdminAuditEvents とまったく同じで、制御面の資格情報であっても、経路が決める呼び出し元自身のテナントである。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["audit:read"])
 @TypeSpec.OpenAPI.operationId("ExportAdminAuditEvents")
 #deprecated "StartAdminAuditExport と成果物のダウンロードへ移行する。"
@@ -293,7 +293,7 @@ model ExportSystemAuditEventsError403 {
   @body body: ExportSystemAuditEventsError403Body;
 }
 
-@doc("制御面の運用者が、ListSystemAuditEvents と同じ時間の範囲と絞り込み条件で、すべてのテナントの監査イベントをエクスポートする。検索で見つけたものが、そのままダウンロードの内容になる。SIEM へのストリーミングは別の work item が扱い、このインターフェースは一回のダウンロードを返す。呼び出し元は、ListSystemAuditEvents が定める制御面の三つの条件を満たさなければならない（REQ-AUDIT-007）。")
+@doc("制御面の運用者が、ListSystemAuditEvents と同じ時間の範囲と絞り込み条件で、すべてのテナントの監査イベントをエクスポートする。検索で見つけたものが、そのままダウンロードの内容になる。このインターフェースは一回のダウンロードを返し、SIEM へのストリーミングは扱わない。呼び出し元は、ListSystemAuditEvents が定める制御面の三つの条件を満たさなければならない（REQ-AUDIT-007）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["audit:read"])
 @TypeSpec.OpenAPI.operationId("ExportSystemAuditEvents")
 #deprecated "StartSystemAuditExport と成果物のダウンロードへ移行する。"

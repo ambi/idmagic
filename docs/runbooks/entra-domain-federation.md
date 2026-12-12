@@ -122,7 +122,7 @@ Connector は AD のバイト列を Base64 にし、WsFederation は保存した
 - アプリの SSO：参加した端末で Microsoft 365 のアプリを開き、追加のサインインを求められないことを確かめる。
 
 IdMagic は Microsoft Entra hybrid join の即時の登録（`windowstransport`）を提供しない。
-実テナントでの受入試験の記録は WI-79 が扱う。
+実テナントでの受入試験は [#152](https://github.com/ambi/idmagic/issues/152) が扱う。
 
 ## ドメインの解除
 
