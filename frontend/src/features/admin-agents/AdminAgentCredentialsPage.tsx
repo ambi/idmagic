@@ -38,13 +38,13 @@ import { parsePublicKey } from './publicKey'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
 import { agentResourcesDictionary } from './agentResources.i18n'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
-import { prepareSpiffeCredential, type SpiffeProgress } from './spiffeCredential'
-import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import {
-  SpiffeCredentialFields,
-  useSpiffeCredentialForm,
-  useSpiffeTrustBundles,
-} from './SpiffeCredentialFields'
+  prepareWorkloadCredential,
+  useWorkloadTrustBundles,
+  type WorkloadProgress,
+} from './workloadCredential'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
+import { SpiffeCredentialFields, useSpiffeCredentialForm } from './SpiffeCredentialFields'
 
 // X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
 type CredentialKind = 'key' | 'spiffe'
@@ -77,10 +77,10 @@ export function AdminAgentCredentialsPage({
   const [jwksURI, setJwksURI] = useState('')
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [spiffeID, setSpiffeID] = useState('')
-  const [spiffeProgress, setSpiffeProgress] = useState<SpiffeProgress>({})
+  const [spiffeProgress, setWorkloadProgress] = useState<WorkloadProgress>({})
   // 関連付けの節は自分で読み込むので、SPIFFE ID の資格情報を作った後に作り直して読み直させる。
   const [bindingsVersion, setBindingsVersion] = useState(0)
-  const trustBundles = useSpiffeTrustBundles(credentialKind === 'spiffe')
+  const trustBundles = useWorkloadTrustBundles('spiffe', credentialKind === 'spiffe')
   const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
   const useJwksURI = credentialKind === 'key' && keySource === 'jwks_uri'
   const [selectedScopes, setSelectedScopes] = useState<string[]>([
@@ -178,14 +178,14 @@ export function AdminAgentCredentialsPage({
       const input = spiffeForm.input!
       void run(async () => {
         // 段階が終わるたびに進捗を残し、再試行は失敗した段階から続ける (REQ-IDMANAGEMENT-104)。
-        await prepareSpiffeCredential(
+        await prepareWorkloadCredential(
           csrfToken,
           agent,
           requestedScopes.join(' '),
           input,
           spiffeProgress,
           (next) => {
-            setSpiffeProgress(next)
+            setWorkloadProgress(next)
             if (next.clientID) setCreatedClient({ id: next.clientID, bound: Boolean(next.bound) })
             if (next.clientID && next.bound) {
               setClientIDs((current) => [...new Set([...current, next.clientID!])])
@@ -193,7 +193,7 @@ export function AdminAgentCredentialsPage({
           },
         )
         setBindingsVersion((current) => current + 1)
-        setSpiffeProgress({})
+        setWorkloadProgress({})
         setSpiffeID('')
       }, sf.created)
       return

@@ -36,13 +36,13 @@ import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
 import { isTargetScoped } from '../../lib/mcpTargetRange'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
-import { prepareSpiffeCredential, type SpiffeProgress } from './spiffeCredential'
-import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
 import {
-  SpiffeCredentialFields,
-  useSpiffeCredentialForm,
-  useSpiffeTrustBundles,
-} from './SpiffeCredentialFields'
+  prepareWorkloadCredential,
+  useWorkloadTrustBundles,
+  type WorkloadProgress,
+} from './workloadCredential'
+import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
+import { SpiffeCredentialFields, useSpiffeCredentialForm } from './SpiffeCredentialFields'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
@@ -52,7 +52,7 @@ type AuthMethod = 'key' | 'spiffe' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
 // SPIFFE ID では、関連付けの段階が加わる。
-type Progress = SpiffeProgress & { agentID?: string; assigned?: boolean }
+type Progress = WorkloadProgress & { agentID?: string; assigned?: boolean }
 
 type Operation = {
   server: McpResourceServer
@@ -107,7 +107,7 @@ export function AdminAgentCreatePage({
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
   const [spiffeID, setSpiffeID] = useState('')
-  const trustBundles = useSpiffeTrustBundles(method === 'spiffe')
+  const trustBundles = useWorkloadTrustBundles('spiffe', method === 'spiffe')
   const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
   const useJwksURI = method === 'key' && keySource === 'jwks_uri'
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -180,7 +180,7 @@ export function AdminAgentCreatePage({
     setBusy(true)
     setError('')
     let next: Progress = { ...progress }
-    const record = (patch: SpiffeProgress) => {
+    const record = (patch: WorkloadProgress) => {
       next = { ...next, ...patch }
       setProgress(next)
     }
@@ -209,7 +209,7 @@ export function AdminAgentCreatePage({
         ]),
       ].join(' ')
       if (spiffeInput) {
-        await prepareSpiffeCredential(
+        await prepareWorkloadCredential(
           csrfToken,
           { id: next.agentID, name: data.name },
           scope,
