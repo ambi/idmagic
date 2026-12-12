@@ -74,11 +74,10 @@ DB を起動できなければ、DB を使うテストはデフォルトで失�
 | 内容の検索 | `rg` | `grep -r`、`find … -exec grep` |
 | 名前によるファイル検索 | `fd` | `find` |
 | 同じ構造の複数箇所の書き換え | `ast-grep run -p <pattern> -r <rewrite> -U`。一致が 0 件なら終了コード 1 で止まる | 複数行の正規表現、廃止された `sg` 別名 |
-| 同じ文字列の複数箇所の書き換え | `srgn --stdin-detection force-unreadable --glob '<glob>' --literal-string --fail-none --fail-no-files [--dry-run] '<old>' -- '<new>'`。適用後に `git diff --stat` で変更を確かめる | `sed -i`、`perl -pi` |
+| 同じ文字列の複数箇所の書き換え | `mise run replace-text -- --old '<old>' --new '<new>' [--count <n>] [--dry-run] <パスまたは glob>...`。値は `-` で始まってもバックスラッシュを含んでも文字どおりに扱われる。表示される件数と行番号で、意図しない一致がないかを確かめる | `srgn`、`sed -i`、`perl -pi` |
 | HTML ページの読み取りと抽出 | `ax` | `curl` と解析スクリプト |
 | GitHub の Pull Request、Issue、API | `gh` | GitHub API への `curl` |
 
-置換する値にバックスラッシュを含めるとき、または `-` で始めるときは、[srgn の引数の解釈](docs/development/agent-guidance.md#srgn-の引数の解釈)を読む。
 ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-grep のパターンの解析](docs/development/agent-guidance.md#ast-grep-のパターンの解析)を読む。
 表のツールが失敗したら、エラーと引数の解析を確かめて同じツールで直し、原因を確かめないまま表の「使用しないもの」や編集ツールへ切り替えない。
 必要な CLI がなければ `mise install` を実行する。

@@ -25,8 +25,6 @@ bun = "1.4.5"
 "aqua:mikefarah/yq" = "4.54.3"
 "aqua:cli/cli" = "2.106.1"
 "github:yusukebe/ax" = { version = "0.1.25", bin = "ax" }
-# srgn の配布物は macOS と Linux x86_64 だけにあり、タグは srgn-v を前置する。
-"github:alexpovel/srgn" = { version = "0.14.4", version_prefix = "srgn-v", os = ["macos", "linux/x64"] }
 
 # タスクは内容ごとの節に分け、節の中は名前の辞書順に並べる。
 # タスクを足すときは内容の合う節の辞書順の位置へ置き、合う節がなければ節を足す。
@@ -636,6 +634,18 @@ echo "── specification ──"
 rg -n --no-heading --glob '!generated' "$1" docs spec || true
 echo "── code and tests ──"
 rg -n --no-heading --glob '!docs/**' --glob '!spec/**' --glob '!**/generated/**' "$1" . || true
+'''
+
+# ---- ファイルの編集 ----
+
+[tasks.replace-text]
+description = "Replace a literal string in repository files, writing nothing unless every match check passes"
+# 検索値と置換値を文字どおりに扱い、一致の件数を確かめてから書き込む。
+# srgn は - で始まる値とバックスラッシュを解釈し、エージェントが同じ誤りを繰り返したので置き換えた。
+run = '''
+#!/usr/bin/env sh
+set -eu
+bun run tools/replace-text/src/main.ts "$@"
 '''
 
 # ---- 文書サイト ----
