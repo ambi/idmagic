@@ -17,7 +17,7 @@ import (
 var _ wsfedports.WsFedRelyingPartyRepository = (*WsFedRelyingPartyRepository)(nil)
 
 // WsFedRelyingPartyRepository は WS-Federation RP trust の PostgreSQL 実装。
-// クエリは sqlc 生成で管理する (wi-174)。
+// クエリは sqlc 生成で管理する。
 type WsFedRelyingPartyRepository struct {
 	Pool sharedpg.DB
 }

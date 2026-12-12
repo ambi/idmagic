@@ -1,4 +1,4 @@
-// Package usecases は WsFederation モジュールのアプリケーション論理 (wi-142)。
+// Package usecases は WsFederation モジュールのアプリケーション論理。
 //
 // passive sign-in / sign-out と WS-Trust トークン発行の判断 (RP 解決・検証・割当ゲート・
 // claim 発行) を HTTP 境界から切り離して所有する。SAML assertion / RSTR / passive form の
@@ -158,7 +158,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 
 	now := time.Now().UTC()
 
-	// 割当ゲート (wi-69): RP が Application binding に属する場合、未割当 subject には
+	// 割当ゲート: RP が Application binding に属する場合、未割当 subject には
 	// assertion を発行しない (fail-closed, AssignmentGatesProtocol)。
 	reason, err := enforceApplicationAccess(ctx, s.Gate, s.Emit, tenantID, rp, authn.UserID, authn, in.ClientIP, now)
 	if err != nil {

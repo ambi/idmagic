@@ -7,7 +7,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// WsFedTokenType は発行 assertion の SAML バージョン (wi-61)。RSTR の TokenType にもなる。
+// WsFedTokenType は発行 assertion の SAML バージョン。RSTR の TokenType にもなる。
 type WsFedTokenType string
 
 const (

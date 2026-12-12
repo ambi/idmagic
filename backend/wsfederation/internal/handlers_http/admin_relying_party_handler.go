@@ -1,4 +1,4 @@
-// WS-Federation relying party の管理 API (wi-61)。RequireAdmin で保護し、テナント境界に閉じる。
+// WS-Federation relying party の管理 API。RequireAdmin で保護し、テナント境界に閉じる。
 // wtrealm は URI (スラッシュを含みうる) のため、取得・削除は path param ではなくボディ/クエリで指定する。
 package handlers_http
 
