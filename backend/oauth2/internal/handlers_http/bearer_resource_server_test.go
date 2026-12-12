@@ -1,6 +1,6 @@
 package handlers_http_test
 
-// wi-66: OIDC RP 化した portal が提示する Bearer access token を
+// OIDC RP 化した portal が提示する Bearer access token を
 // resource server として受理する経路を /api/admin/v1/policy/roles 経由で検証する。
 // セッション resolver を配線せず、Bearer のみで admin 認可が成立すること、
 // 無効トークン・非 admin・トークン無しの fail-closed を確認する。

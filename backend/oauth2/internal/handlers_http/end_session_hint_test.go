@@ -1,7 +1,7 @@
 package handlers_http_test
 
 // SCL シナリオ "RP-Initiated Logout はid_token_hintからsessionとclientを解決する" を
-// /end_session 経由で検証する (wi-28 T005)。
+// /end_session 経由で検証する。
 
 import (
 	"context"

@@ -147,7 +147,7 @@ func TestSignIDTokenOmitsAttributeClaimsWithoutScope(t *testing.T) {
 	}
 }
 
-// TestSignIDTokenClaimPolicyAddsOverrideClaim covers wi-73: a client's per-application
+// TestSignIDTokenClaimPolicyAddsOverrideClaim: a client's per-application
 // claim_policy can release attributes standard OIDC scopes never expose.
 func TestSignIDTokenClaimPolicyAddsOverrideClaim(t *testing.T) {
 	ks, err := signingkeys.NewDefaultTenantKeyStore()

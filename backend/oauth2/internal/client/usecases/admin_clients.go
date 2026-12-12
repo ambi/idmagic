@@ -27,7 +27,7 @@ var (
 type AdminOAuth2ClientDeps struct {
 	ClientRepo oauthports.OAuth2ClientRepository
 	Emit       func(spec.DomainEvent)
-	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (wi-160)
+	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients
 	// , bridged into RegisterClient which owns the actual check.
 	QuotaRepo         tenantports.QuotaRepository
 	DeleteClientState func(context.Context, string, string) (int, error)

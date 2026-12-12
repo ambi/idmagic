@@ -78,7 +78,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 		t.Fatalf("cross-tenant consent leaked: %+v", list.Consents)
 	}
 	// client_name は解決名なし (client repo 未配線) のため client_id へフォールバックし、
-	// user_id は seed 済み User の preferred_username へ解決される (wi-141)。
+	// user_id は seed 済み User の preferred_username へ解決される。
 	if list.Consents[0].ClientName != "portal" {
 		t.Fatalf("client_name fallback expected client_id, got %q", list.Consents[0].ClientName)
 	}

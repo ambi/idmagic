@@ -1,6 +1,6 @@
 package handlers_http_test
 
-// REQ-OAUTH2-046 を HTTP 経路で確かめる (wi-324 T002/T005)。所有者がオフボードされた
+// REQ-OAUTH2-046 を HTTP 経路で確かめる。所有者がオフボードされた
 // Agent は client_credentials で新しいトークンを取得できず、所有者が戻れば再開する。
 // usecase 層の TestResolveIssuableAgent_OwnerOffboarding が判定そのものを持ち、
 // ここは /token がその判定を通していることだけを見る。

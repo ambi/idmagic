@@ -20,8 +20,8 @@ import (
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 )
 
-// OAuth2ClientRepository は OAuth2Client を PostgreSQL に永続化する。クエリは sqlc 生成
-// (wi-173); Pool は oauth2pg.DBTX を構造的に満たす。
+// OAuth2ClientRepository は OAuth2Client を PostgreSQL に永続化する。クエリは sqlc 生成;
+// Pool は oauth2pg.DBTX を構造的に満たす。
 type OAuth2ClientRepository struct{ Pool sharedpg.DB }
 
 func (r *OAuth2ClientRepository) Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error) {
@@ -155,7 +155,7 @@ func (r *OAuth2ClientRepository) FindAll(ctx context.Context, tenantID string) (
 	return out, nil
 }
 
-// ListPage implements ports.OAuth2ClientRepository.ListPage (wi-159)
+// ListPage implements ports.OAuth2ClientRepository.ListPage
 // : keyset pagination ordered by client_id ascending — matching the
 // admin handler's pre-existing re-sort of FindAll's rows — strictly after
 // afterClientID ("" for the first page).

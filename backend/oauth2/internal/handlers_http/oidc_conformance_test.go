@@ -1,9 +1,8 @@
 package handlers_http_test
 
 // OpenID Foundation の適合試験スイート（release-v5.3.5）の OIDC basic の計画が確かめる振る舞いを、
-// ブラウザーの流れで /authorize から /token、/userinfo まで通して確かめる。スイートの試験モジュールとの
-// 対応は wi-33 の対応表が持つ。スイートそのものは重いので手動で実行し（wi-56538）、毎回の CI はこの
-// テストが担う。
+// ブラウザーの流れで /authorize から /token、/userinfo まで通して確かめる。スイートそのものは重いので
+// 手動で実行し（docs/development/conformance-suite.md）、毎回の CI はこのテストが担う。
 //
 // 期待値は OIDC Core 1.0 と RFC 6749 の条文から書き、IdMagic の定数から作らない。発行者と署名方式は
 // Discovery の文書から、署名の鍵は jwks_uri から読み、署名した側の鍵を直接使わない。

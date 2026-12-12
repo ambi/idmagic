@@ -65,7 +65,7 @@ func GrantConsent(ctx context.Context, deps ConsentDeps, tenantID string, in Con
 
 // consumesConsentQuota は、同意の付与が consents の使用量を一つ使うかを返す。保存は
 // (テナント, 利用者, クライアント) の upsert なので、新しい同意と撤回済みの同意の再付与だけが使い、
-// 付与済みの同意のスコープの変更は二重に数えない（wi-160）。期限切れの行は枠を持ったままなので使わない。
+// 付与済みの同意のスコープの変更は二重に数えない。期限切れの行は枠を持ったままなので使わない。
 func consumesConsentQuota(existing *oauthdomain.Consent) bool {
 	return existing == nil || existing.State == oauthdomain.ConsentRevoked
 }

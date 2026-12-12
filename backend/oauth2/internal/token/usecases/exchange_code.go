@@ -33,7 +33,7 @@ type ExchangeCodeDeps struct {
 	TokenIssuer         oauthports.TokenIssuer
 	ClientSessionStore  logoutports.ClientSessionStore
 	Emit                func(spec.DomainEvent)
-	// ResolveAttributeDefs は ID Token の属性 claim 生成用 (wi-19)。nil 可。
+	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
 
@@ -79,7 +79,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		// (EX-OAUTH2-005-08)。既に redeemed / expired の行は状態がもう変わらない。期限の
 		// 後の再提示では失効させない (EX-OAUTH2-005-11)。一度も提示されなかった期限切れ
 		// コードはここを通らないので issued のまま残り、housekeeping の DeleteExpiredBatch が
-		// cutoff を超えたときに削除する (wi-566 Design)。
+		// cutoff を超えたときに削除する。
 		if rec.State == spec.AuthCodeRecordIssued {
 			_, _ = deps.CodeStore.MarkExpired(ctx, in.Code)
 		}

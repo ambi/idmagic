@@ -1,5 +1,5 @@
 // /api/account/v1/consents — エンドユーザー自身の接続済みアプリ (Consent) の参照と取り消し
-// (self-service, wi-21)。
+// (self-service)。
 package handlers_http
 
 import (

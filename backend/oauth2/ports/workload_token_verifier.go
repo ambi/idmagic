@@ -7,8 +7,8 @@ import (
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 )
 
-// WorkloadTokenVerifier abstracts external workload attestation verification
-// ([[wi-54-workload-identity-federation-spiffe]]). The token-exchange
+// WorkloadTokenVerifier abstracts external workload attestation verification.
+// The token-exchange
 // usecase depends on this interface only; the concrete implementation lives in
 // backend/workloadidentity/usecases and is wired in at the composition root, so
 // OAuth2's Go dependency on WorkloadIdentity stays limited to the published

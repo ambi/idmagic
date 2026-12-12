@@ -63,9 +63,9 @@ type IDTokenInput struct {
 	Sid       string
 	AtHashFor string // access token whose hash goes into at_hash
 	// ResolveAttributeDefs はユーザのテナントに有効な属性定義 (builtin + custom) を
-	// 返す。nil の場合は属性ベースの claim 生成をスキップする (wi-19)。
+	// 返す。nil の場合は属性ベースの claim 生成をスキップする。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
-	// ClaimPolicy is Client's per-application claim release override (wi-73).
+	// ClaimPolicy is Client's per-application claim release override.
 	// nil means no override.
 	ClaimPolicy *claimdomain.ClaimMappingPolicy
 }

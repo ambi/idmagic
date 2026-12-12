@@ -1,7 +1,7 @@
 package handlers_http_test
 
 // RFC 8707 resource indicator を device_code グラントの /token エンドポイントへ
-// 配線したことを確認する (wi-264)。usecases 層の詳細な振る舞いは
+// 配線したことを確認する。usecases 層の詳細な振る舞いは
 // device_flow_resource_indicator_test.go で検証済みのため、ここでは HTTP 層の
 // 配線 (resource フォームパラメータ → usecase → レスポンス) のみを確認する。
 

@@ -15,7 +15,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// TestRevokeConsent_decrementsQuotaUsage is a wi-160 T004.7 RED test: revoking
+// TestRevokeConsent_decrementsQuotaUsage is a test: revoking
 // a Granted consent must free its quota slot so a subsequent re-consent at
 // the same limit succeeds. Revoking an already-Revoked consent (idempotent
 // re-revoke) must not double-decrement.

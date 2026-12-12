@@ -1,8 +1,8 @@
 package domain
 
 // AuthorizationDetailType（RFC 9396 / 登録 type 定義）の双子定義。
-// internal/shared/spec/oauth2.go から移設 (wi-173)。実行時インスタンスの
-// AuthorizationDetail は [[wi-181]] 側の型からも参照されるため shared に残置しており、
+// internal/shared/spec/oauth2.go から移設。実行時インスタンスの
+// AuthorizationDetail は shared/spec 側の型からも参照されるため shared に残置しており、
 // 本ファイルの型（登録スキーマ）とは依存関係がない。
 
 import (

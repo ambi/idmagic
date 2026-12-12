@@ -12,7 +12,7 @@ WHERE u.tenant_id = $1 AND c.client_id IS NOT NULL
 ORDER BY c.user_id, c.client_id;
 
 -- name: ListConsentsByTenantPage :many
--- First page of ListAdminConsents keyset pagination (wi-159): the
+-- First page of ListAdminConsents keyset pagination: the
 -- (user_id, client_id) unique index already backs this range scan.
 SELECT c.user_id, c.client_id, c.scopes, c.created_at, c.updated_at, c.granted_at, c.expires_at, c.revoked_at
 FROM consents c

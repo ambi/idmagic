@@ -1,8 +1,8 @@
 // Package oauth2 は oauth2 モジュールの DI 組立を自前で持つ。
 // 中央 server/routes.go の Deps と bootstrap/deps.go の Dependencies から oauth2 由来
-// field を Module へ集約していく。client/consent/認可詳細タイプ分から着手し (wi-173)、
-// token/grant (wi-181) が Module へフィールドを追加していく。監査 (audit) の repository は
-// wi-146 で独立した audit context の Module へ移設した。
+// field を Module へ集約していく。client/consent/認可詳細タイプ分から着手し、
+// token/grant が Module へフィールドを追加していく。監査 (audit) の repository は
+// 独立した audit context の Module へ移設した。
 // 全フィールドが揃うまでは oauth2/handlers_http.RegisterRoutes は中央 routes.go から
 // 直接呼ばれ続け、Module 自身の Register は持たない。
 package oauth2
@@ -84,7 +84,7 @@ type Module struct {
 	Authorizer                 accessports.Authorizer
 	EventSink                  oauthports.EventSink
 	// WorkloadVerifier verifies external workload attestation tokens for the
-	// token-exchange grant ([[wi-54-workload-identity-federation-spiffe]]).
+	// token-exchange grant.
 	// nil rejects subject_token_type=JWT URN as unsupported (fail-closed).
 	WorkloadVerifier oauthports.WorkloadTokenVerifier
 }

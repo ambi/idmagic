@@ -221,7 +221,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 				return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not declared."))
 			}
 		}
-		// RFC 8707 resource indicator (wi-262) — 指定時は登録済み Active な
+		// RFC 8707 resource indicator — 指定時は登録済み Active な
 		// McpResourceServer に audience を限定する。未指定時は従来どおり client_id。
 		mcpResourceServer, err := tokenusecases.ResolveResourceIndicator(ctx, d.McpResourceServerRepo, support.RequestTenantID(c), c.Request().PostForm["resource"], nil)
 		if err != nil {

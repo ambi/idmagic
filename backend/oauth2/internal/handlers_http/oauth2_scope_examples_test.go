@@ -182,7 +182,7 @@ func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
 // 照合はリクエスト先テナントで jti を探し (`apitoken/usecases` の `AuthenticateClaims`)、
 // 見つからなければ RFC 7662 の非開示に従って active: false を返す。403 AccessDeniedError に
 // すると、「このトークン自体は有効だが、このテナントでは使えない」という事実を別テナントの
-// 提示者へ伝えてしまう。EX-SAML-005-03 (wi-558) と同じ経路、同じ結論である。
+// 提示者へ伝えてしまう。EX-SAML-005-03 と同じ経路、同じ結論である。
 // 3 resource で確かめないと、一部だけ配線された実装を見分けられない。
 //
 //spec:covers EX-OAUTH2-003-04: トークンのテナントとリクエスト先のテナントが一致しないとき、操作を 401 の InvalidAccessTokenError で拒否する。

@@ -268,7 +268,7 @@ type ExchangeDeviceCodeInput struct {
 	DeviceCode   string
 	ProofJKT     string
 	ProofX5TS256 string
-	// Resource は RFC 8707 resource indicator (wi-264)。form の resource は
+	// Resource は RFC 8707 resource indicator。form の resource は
 	// 複数指定され得るため slice で受ける (単一値以外は invalid_target)。
 	Resource []string
 }
@@ -290,7 +290,7 @@ type ExchangeDeviceCodeDeps struct {
 	TokenIssuer           oauthports.TokenIssuer
 	McpResourceServerRepo oauthports.McpResourceServerRepository
 	Emit                  func(spec.DomainEvent)
-	// ResolveAttributeDefs は ID Token の属性 claim 生成用 (wi-19)。nil 可。
+	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
 
@@ -381,7 +381,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.ProofX5TS256}
 	}
 
-	// RFC 8707 resource indicator (wi-264) — 指定時は登録済み Active な
+	// RFC 8707 resource indicator — 指定時は登録済み Active な
 	// McpResourceServer に audience を限定する。未指定時は従来どおり client_id。
 	mcpResourceServer, err := ResolveResourceIndicator(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, rec.Scopes)
 	if err != nil {
