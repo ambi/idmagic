@@ -122,7 +122,7 @@ type ListApplicationAssignmentsByApplicationPageRow struct {
 	UpdatedAt     time.Time
 }
 
-// First page of ListApplicationAssignments keyset pagination (wi-159):
+// First page of ListApplicationAssignments keyset pagination:
 // the (application_id, subject_type, subject_id) primary key
 // already backs this range scan.
 func (q *Queries) ListApplicationAssignmentsByApplicationPage(ctx context.Context, arg ListApplicationAssignmentsByApplicationPageParams) ([]*ListApplicationAssignmentsByApplicationPageRow, error) {

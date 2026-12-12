@@ -14,7 +14,7 @@ import (
 )
 
 // =====================================================================
-// ApplicationRepository (wi-69)
+// ApplicationRepository
 // =====================================================================
 
 type ApplicationRepository struct {
@@ -37,7 +37,7 @@ func cloneApplication(app *appdomain.Application) *appdomain.Application {
 }
 
 // =====================================================================
-// ApplicationIconStore (wi-74)
+// ApplicationIconStore
 // =====================================================================
 
 type ApplicationIconStore struct {
@@ -106,7 +106,7 @@ func (r *ApplicationRepository) ListAll(_ context.Context, tenantID string) ([]*
 	return out, nil
 }
 
-// ListPage implements ports.ApplicationRepository.ListPage (wi-159):
+// ListPage implements ports.ApplicationRepository.ListPage:
 // keyset pagination ordered by (Name, ID) ascending, strictly after the
 // given keyset.
 func (r *ApplicationRepository) ListPage(_ context.Context, tenantID, afterName, afterID string, limit int) ([]*appdomain.Application, error) {
@@ -234,7 +234,7 @@ func (r *ApplicationRepository) RemoveCategory(_ context.Context, tenantID, cate
 }
 
 // =====================================================================
-// AssignmentRepository (wi-69)
+// AssignmentRepository
 // =====================================================================
 
 type ApplicationAssignmentRepository struct {
@@ -269,8 +269,8 @@ func (r *ApplicationAssignmentRepository) ListByApplication(_ context.Context, t
 	return out, nil
 }
 
-// ListPageByApplication implements ports.AssignmentRepository.ListPageByApplication
-// (wi-159): keyset pagination ordered by (SubjectType, SubjectID)
+// ListPageByApplication implements ports.AssignmentRepository.ListPageByApplication:
+// keyset pagination ordered by (SubjectType, SubjectID)
 // ascending, strictly after the given keyset.
 func (r *ApplicationAssignmentRepository) ListPageByApplication(_ context.Context, tenantID, applicationID, afterSubjectType, afterSubjectID string, limit int) ([]*appdomain.ApplicationAssignment, error) {
 	r.mu.RLock()
@@ -362,7 +362,7 @@ func (r *ApplicationAssignmentRepository) DeleteByApplication(_ context.Context,
 }
 
 // =====================================================================
-// ApplicationOrderingRepository (wi-70)
+// ApplicationOrderingRepository
 // =====================================================================
 
 type ApplicationOrderingRepository struct {
@@ -403,7 +403,7 @@ func (r *ApplicationOrderingRepository) Save(_ context.Context, ordering *appdom
 }
 
 // =====================================================================
-// ApplicationCategoryRepository (wi-70)
+// ApplicationCategoryRepository
 // =====================================================================
 
 type ApplicationCategoryRepository struct {

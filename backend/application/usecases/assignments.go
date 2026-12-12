@@ -1,6 +1,6 @@
 package usecases
 
-// Application へのユーザー / グループ割当と、利用者ポータル向けの一覧・割当ゲート (wi-69)。
+// Application へのユーザー / グループ割当と、利用者ポータル向けの一覧・割当ゲート。
 // 割当はポータル可視性とフェデレーション利用可否を fail-closed で制御する。
 
 import (
@@ -22,7 +22,7 @@ type AssignmentDeps struct {
 	SubjectDirectory appports.SubjectDirectory
 	OrderingRepo     appports.ApplicationOrderingRepository
 	Emit             func(spec.DomainEvent)
-	// ProvisioningNotifier is the outbound Provisioning boundary port (wi-45). nil means outbound provisioning is not wired.
+	// ProvisioningNotifier is the outbound Provisioning boundary port. nil means outbound provisioning is not wired.
 	ProvisioningNotifier appports.ProvisioningNotifier
 }
 
@@ -130,7 +130,7 @@ func UnassignApplication(ctx context.Context, deps AssignmentDeps, actorUserID, 
 }
 
 // ListAssignments returns up to limit+1 assignments after the given keyset
-// (wi-159) — callers pass limit+1 to detect whether a next page
+// callers pass limit+1 to detect whether a next page
 // exists, then trim to limit before responding.
 func ListAssignments(ctx context.Context, deps AssignmentDeps, applicationID, afterSubjectType, afterSubjectID string, limit int) ([]*appdomain.ApplicationAssignment, error) {
 	tenantID := tenantports.TenantID(ctx)
@@ -149,7 +149,7 @@ func ListAssignmentsBefore(ctx context.Context, deps AssignmentDeps, application
 }
 
 // ListMyApplications は subjects (利用者本人 + 所属グループ) に割当済みで visible な
-// active Application を name 昇順・重複排除して返す。hidden 割当は除外する (wi-69)。
+// active Application を name 昇順・重複排除して返す。hidden 割当は除外する。
 func ListMyApplications(ctx context.Context, deps AssignmentDeps, subjects []appports.SubjectRef) ([]*appdomain.Application, error) {
 	tenantID := tenantports.TenantID(ctx)
 	assignments, err := deps.AssignmentRepo.ListBySubjects(ctx, tenantID, subjects)
@@ -184,7 +184,7 @@ func ListMyApplications(ctx context.Context, deps AssignmentDeps, subjects []app
 }
 
 // IsSubjectAssigned は subjects のいずれかが当該 Application に割当済みかを返す。
-// フェデレーション開始経路の fail-closed 割当ゲートに用いる (wi-69, AssignmentGatesProtocol)。
+// フェデレーション開始経路の fail-closed 割当ゲートに用いる (AssignmentGatesProtocol)。
 func IsSubjectAssigned(ctx context.Context, repo appports.AssignmentRepository, tenantID, applicationID string, subjects []appports.SubjectRef) (bool, error) {
 	assignments, err := repo.ListBySubjects(ctx, tenantID, subjects)
 	if err != nil {

@@ -15,7 +15,7 @@ import (
 
 // ApplicationRepository は ApplicationCatalog の Application aggregate を PostgreSQL に
 // 永続化する。protocol relation は各 protocol table の application_id から解決する。
-// クエリは sqlc 生成 (wi-172); Pool は DBTX を構造的に満たす。
+// クエリは sqlc 生成; Pool は DBTX を構造的に満たす。
 type ApplicationRepository struct {
 	Pool            sharedpg.DB
 	ProtocolLinkers ProtocolLinkers
@@ -81,7 +81,7 @@ func (r *ApplicationRepository) ListAll(ctx context.Context, tenantID string) ([
 	return out, nil
 }
 
-// ListPage implements ports.ApplicationRepository.ListPage (wi-159):
+// ListPage implements ports.ApplicationRepository.ListPage:
 // keyset pagination ordered by (name, id) ascending, strictly after the
 // given keyset ("", "" for the first page).
 func (r *ApplicationRepository) ListPage(ctx context.Context, tenantID, afterName, afterID string, limit int) ([]*appdomain.Application, error) {
@@ -300,7 +300,7 @@ func (r *ApplicationRepository) RemoveCategory(ctx context.Context, tenantID, ca
 	})
 }
 
-// ApplicationIconStore は Application icon blob を PostgreSQL に保存する (wi-74)。
+// ApplicationIconStore は Application icon blob を PostgreSQL に保存する。
 type ApplicationIconStore struct{ Pool sharedpg.DB }
 
 func (s *ApplicationIconStore) Save(ctx context.Context, icon *appdomain.ApplicationIcon) error {
@@ -334,7 +334,7 @@ func (s *ApplicationIconStore) DeleteByApplication(ctx context.Context, tenantID
 	})
 }
 
-// ApplicationAssignmentRepository は Application 割当を PostgreSQL に永続化する (wi-69)。
+// ApplicationAssignmentRepository は Application 割当を PostgreSQL に永続化する。
 type ApplicationAssignmentRepository struct{ Pool sharedpg.DB }
 
 func assignmentFromFields(tenantID, applicationID, subjectType, subjectID, visibility string, createdAt, updatedAt time.Time) *appdomain.ApplicationAssignment {
@@ -370,8 +370,8 @@ func (r *ApplicationAssignmentRepository) ListByApplication(ctx context.Context,
 	return out, nil
 }
 
-// ListPageByApplication implements ports.AssignmentRepository.ListPageByApplication
-// (wi-159): keyset pagination ordered by (subject_type, subject_id)
+// ListPageByApplication implements ports.AssignmentRepository.ListPageByApplication:
+// keyset pagination ordered by (subject_type, subject_id)
 // ascending, strictly after the given keyset ("", "" for the first page).
 func (r *ApplicationAssignmentRepository) ListPageByApplication(ctx context.Context, tenantID, applicationID, afterSubjectType, afterSubjectID string, limit int) ([]*appdomain.ApplicationAssignment, error) {
 	q := New(r.Pool)
@@ -462,8 +462,8 @@ func (r *ApplicationAssignmentRepository) DeleteByApplication(ctx context.Contex
 	})
 }
 
-// ApplicationOrderingRepository は利用者ごとのポータル手動並び順を PostgreSQL に永続化する
-// (wi-70)。application_ids は順序を保つ text[] で格納する。user_id は global unique
+// ApplicationOrderingRepository は利用者ごとのポータル手動並び順を PostgreSQL に永続化する。
+// application_ids は順序を保つ text[] で格納する。user_id は global unique
 // なため tenant_id 列は持たず、行は user_id で一意に識別する。tenantID 引数は port
 // 契約の互換のために残すが SQL では用いない。
 type ApplicationOrderingRepository struct{ Pool sharedpg.DB }
@@ -492,7 +492,7 @@ func (r *ApplicationOrderingRepository) Save(ctx context.Context, o *appdomain.A
 	})
 }
 
-// ApplicationCategoryRepository は ApplicationCategory を PostgreSQL に永続化する (wi-70)。
+// ApplicationCategoryRepository は ApplicationCategory を PostgreSQL に永続化する。
 // すべてテナント境界に閉じる。
 type ApplicationCategoryRepository struct{ Pool sharedpg.DB }
 

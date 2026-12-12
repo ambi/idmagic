@@ -184,7 +184,7 @@ type ListApplicationsByTenantPageParams struct {
 	PageLimit int32
 }
 
-// First page of ListAdminApplications keyset pagination (wi-159):
+// First page of ListAdminApplications keyset pagination:
 // stable sort by (name, id) so admins see the pre-existing alphabetical
 // order. id is a load-bearing tie-break since application names aren't
 // unique per tenant.

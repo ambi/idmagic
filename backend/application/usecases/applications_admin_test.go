@@ -3,7 +3,7 @@ package usecases_test
 // 主要ユースケース追跡: REQ-APPLICATION-007。
 
 // 管理者向け Application 操作 (Update / Delete / Icon / Binding / Assignment) の
-// 未カバー分岐 (エラーパス・冪等・検証失敗) を補う (wi-129)。
+// 未カバー分岐 (エラーパス・冪等・検証失敗) を補う。
 
 import (
 	"context"
@@ -43,7 +43,7 @@ func seedApp(ctx context.Context, t *testing.T, deps appusecases.ApplicationDeps
 	return app
 }
 
-// TestCreateApplication_rejectsWhenHardQuotaExceeded is a wi-160 T004.4 RED
+// TestCreateApplication_rejectsWhenHardQuotaExceeded is a
 // test for the SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the applications resource.
 func TestCreateApplication_rejectsWhenHardQuotaExceeded(t *testing.T) {
@@ -66,7 +66,7 @@ func TestCreateApplication_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	}
 }
 
-// TestDeleteApplication_decrementsQuotaUsage is a wi-160 T004.4 RED test:
+// TestDeleteApplication_decrementsQuotaUsage is a test:
 // deleting an application must free its quota slot so a subsequent create at
 // the same limit succeeds.
 func TestDeleteApplication_decrementsQuotaUsage(t *testing.T) {

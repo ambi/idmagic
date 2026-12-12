@@ -22,7 +22,7 @@ type Querier interface {
 	GetApplicationOrdering(ctx context.Context, userID string) (*ApplicationOrdering, error)
 	GetApplicationProtocolKey(ctx context.Context, arg GetApplicationProtocolKeyParams) (string, error)
 	ListApplicationAssignmentsByApplication(ctx context.Context, arg ListApplicationAssignmentsByApplicationParams) ([]*ListApplicationAssignmentsByApplicationRow, error)
-	// First page of ListApplicationAssignments keyset pagination (wi-159):
+	// First page of ListApplicationAssignments keyset pagination:
 	// the (application_id, subject_type, subject_id) primary key
 	// already backs this range scan.
 	ListApplicationAssignmentsByApplicationPage(ctx context.Context, arg ListApplicationAssignmentsByApplicationPageParams) ([]*ListApplicationAssignmentsByApplicationPageRow, error)
@@ -36,7 +36,7 @@ type Querier interface {
 	ListApplicationAssignmentsByTenant(ctx context.Context, tenantID string) ([]*ListApplicationAssignmentsByTenantRow, error)
 	ListApplicationCategoriesByTenant(ctx context.Context, tenantID string) ([]*ApplicationCategory, error)
 	ListApplicationsByTenant(ctx context.Context, tenantID string) ([]*Application, error)
-	// First page of ListAdminApplications keyset pagination (wi-159):
+	// First page of ListAdminApplications keyset pagination:
 	// stable sort by (name, id) so admins see the pre-existing alphabetical
 	// order. id is a load-bearing tie-break since application names aren't
 	// unique per tenant.
