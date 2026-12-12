@@ -15,11 +15,11 @@ import (
 
 // defaultSessionListLimit は ListBySub の先頭ページ件数。repository contract は
 // continuation cursor (auth_time, id) を表現できる keyset index を使うが、self-service
-// UI の初期実装は先頭ページだけを利用する (wi-253 Plan §2)。
+// UI の初期実装は先頭ページだけを利用する。
 const defaultSessionListLimit = 50
 
-// SessionRepository (Authentication) — PostgreSQL を LoginSession の単一正本とする
-// (wi-253)。tenant scoping は他の authentication postgres repository と同じ
+// SessionRepository (Authentication) — PostgreSQL を LoginSession の単一正本とする。
+// tenant scoping は他の authentication postgres repository と同じ
 // 慣習に合わせ、呼び出し側の ctx から tenantports.TenantID で取得する。
 type SessionRepository struct{ Pool sharedpg.DB }
 

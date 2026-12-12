@@ -9,7 +9,7 @@ import (
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 )
 
-// FamiliarPropertyRepository は見慣れたサインインの性質の PostgreSQL 実装 (wi-150)。
+// FamiliarPropertyRepository は見慣れたサインインの性質の PostgreSQL 実装。
 type FamiliarPropertyRepository struct{ Pool sharedpg.DB }
 
 func (r *FamiliarPropertyRepository) queries() *Queries { return New(r.Pool) }

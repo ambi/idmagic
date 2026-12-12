@@ -12,7 +12,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// wi-285 / scenario Tenancy.tenant_endpoint_style: Subdomain の WebAuthn RP は
+// scenario Tenancy.tenant_endpoint_style: Subdomain の WebAuthn RP は
 // request host から別インスタンスとして導出し、Path は既定の RP をそのまま使う。
 //
 //spec:covers EX-TENANCY-007-01, EX-TENANCY-011-01: subdomain 形式では正規 issuer の host から WebAuthn RP を導出し、path 形式とは分離する。

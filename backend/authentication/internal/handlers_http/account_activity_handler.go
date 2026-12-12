@@ -1,4 +1,4 @@
-// /api/account/v1/signin-activity — エンドユーザー自身のサインイン履歴 (self-service, wi-20)。
+// /api/account/v1/signin-activity — エンドユーザー自身のサインイン履歴 (self-service)。
 // 既存の監査イベントストアに蓄積済みの UserAuthenticated を発生時刻の降順で返す。
 // admin 向けの /api/admin/v1/users/{sub}/signin-activity も同じ射影を返す。
 package handlers_http

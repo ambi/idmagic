@@ -49,7 +49,7 @@ func seedManySessions(ctx context.Context, tb testing.TB, pool sessionBatchPool,
 }
 
 // TestSessionQueryPlansUseIndexes: Verification「session lookup と user list が
-// sequential scan にならないことを確認する」(wi-253 Plan §6)。embedded-postgres 上で
+// sequential scan にならないことを確認する」。embedded-postgres 上で
 // 十分な行数を投入し EXPLAIN (ANALYZE, BUFFERS) の実行計画に Seq Scan が出ないことを
 // 検証する。
 func TestSessionQueryPlansUseIndexes(t *testing.T) {
@@ -126,7 +126,7 @@ func assertNoSeqScan(t *testing.T, plan string) {
 	}
 }
 
-// 以下は go test -bench で任意に実行する throughput ベンチマーク (wi-253 Plan §6)。
+// 以下は go test -bench で任意に実行する throughput ベンチマーク。
 // 通常の `go test` では実行されず pass/fail に影響しない。1M session 規模の本格的な
 // 負荷試験はこのセッション内では実施しておらず (環境制約)、ここでの結果は目標latencyの
 // 一次的な目安に留まる。本番投入前の別途の負荷試験を推奨する (Completion で開示)。

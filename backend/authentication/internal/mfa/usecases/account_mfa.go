@@ -1,6 +1,6 @@
 package usecases
 
-// self-service の MFA (現状 TOTP) 登録・解除 (wi-21)。actor.sub == target.sub
+// self-service の MFA (現状 TOTP) 登録・解除。actor.sub == target.sub
 // に固定し、登録は確認コードによる所持証明、解除は有効な TOTP コードによる所持証明を
 // 要求する。WebAuthn / SMS OTP は別 WI。step-up auth は本ステージでは未導入で、
 // 所持証明 + CSRF + 認証済みセッションで保護する。
@@ -48,8 +48,8 @@ const totpFactorLabel = "Authenticator app"
 type AccountMfaDeps struct {
 	UserRepo      userports.UserRepository
 	MfaFactorRepo totpports.MfaFactorRepository
-	// CredentialRepo は TOTP 解除後の mfa_enrolled 再計算で WebAuthn の残存を見るために使う
-	// (wi-26)。nil の場合は WebAuthn を考慮しない (TOTP のみの旧経路との後方互換)。
+	// CredentialRepo は TOTP 解除後の mfa_enrolled 再計算で WebAuthn の残存を見るために使う。
+	// nil の場合は WebAuthn を考慮しない (TOTP のみの旧経路との後方互換)。
 	CredentialRepo webauthnports.WebAuthnCredentialRepository
 	// TrustedDevices は登録と解除の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。
 	// 登録と解除では必須で、登録の開始は使わない。
@@ -225,7 +225,7 @@ func RemoveTOTPFactor(ctx context.Context, deps AccountMfaDeps, in RemoveTOTPFac
 	if err := deps.MfaFactorRepo.Delete(ctx, in.Sub, spec.MfaFactorTOTP); err != nil {
 		return err
 	}
-	// 残存する第二要素 (WebAuthn) に応じて mfa_enrolled を再計算する (wi-26)。
+	// 残存する第二要素 (WebAuthn) に応じて mfa_enrolled を再計算する。
 	if err := authusecases.SyncMfaEnrolled(ctx, deps.UserRepo, deps.MfaFactorRepo, deps.CredentialRepo, user, now); err != nil {
 		return err
 	}

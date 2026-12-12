@@ -9,7 +9,7 @@ import (
 )
 
 // SessionStore persists domain.LoginSession. PostgreSQL is the single source
-// of truth (wi-253): Find and ListBySub only return active
+// of truth: Find and ListBySub only return active
 // sessions so authentication resolution stays fail-closed, and Revoke
 // tombstones a session instead of deleting it.
 type SessionStore interface {
@@ -39,8 +39,8 @@ type SessionStore interface {
 	// decision, at domain.LoginSessionTouchInterval granularity.
 	Touch(ctx context.Context, sessionID string, now time.Time) error
 
-	// ListBySub は対象 sub の、now で有効な (未失効・未期限切れ) LoginSession を新しい順で返す
-	// (wi-20 スライス 2)。self / admin のセッション一覧に使う。
+	// ListBySub は対象 sub の、now で有効な (未失効・未期限切れ) LoginSession を新しい順で返す。
+	// self / admin のセッション一覧に使う。
 	ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error)
 
 	// DeleteAllForSub は anonymize cascade から呼ばれる。
@@ -48,6 +48,6 @@ type SessionStore interface {
 	DeleteAllForSub(ctx context.Context, sub string) error
 
 	// DeleteExpiredBatch は expires_at が cutoff より前の行を最大 limit 件まで物理削除し、
-	// 削除件数を返す。housekeeping cleanup に使う (wi-253 Plan §7)。
+	// 削除件数を返す。housekeeping cleanup に使う。
 	DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }

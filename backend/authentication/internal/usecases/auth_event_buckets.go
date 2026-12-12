@@ -1,6 +1,6 @@
 package usecases
 
-// admin 向けの認証イベント集約 (bucket) 一覧 (wi-20 スライス 3)。攻撃時に個別行へ
+// admin 向けの認証イベント集約 (bucket) 一覧。攻撃時に個別行へ
 // 落とさず集約した failed_login などの窓別件数を、新しい窓順で射影する。閾値超過時の
 // 記録自体は recordLoginFailure が AuthEventBucketStore に対して行う。
 
@@ -30,7 +30,7 @@ type AuthEventBucketView struct {
 
 // ListAuthEventBuckets は tenant 境界内の集約 bucket を新しい窓順で最大 limit 件返す。
 // limit は [1, AuthEventBucketMaxLimit] にクランプし、0 以下は既定値。
-// afterWindowStart/afterKey は keyset pagination の継続カーソル (wi-159)
+// afterWindowStart/afterKey は keyset pagination の継続カーソル
 // 。ゼロ値/空文字列なら先頭ページ。
 func ListAuthEventBuckets(
 	ctx context.Context,

@@ -1,4 +1,4 @@
-// 信頼済みデバイス (remember this device) の login 経路への差し込み (wi-91)。
+// 信頼済みデバイス (remember this device) の login 経路への差し込み。
 // 発行はログインで本物の第二要素が成立した直後だけ、評価はサインインポリシーが MFA を
 // 要求していてセッションがまだ第二要素を持たない時だけ行う。cookie は realm scope で、
 // 既存の session cookie と同じ名前解決とパスを使うため、テナントをまたいで解決されない。

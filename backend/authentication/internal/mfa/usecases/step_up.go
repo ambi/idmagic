@@ -1,6 +1,6 @@
 package usecases
 
-// 高 sensitivity な self-service 操作のための step-up 再認証 (wi-43)。
+// 高 sensitivity な self-service 操作のための step-up 再認証。
 // パスワード変更・MFA factor 解除・primary email 変更・全セッション失効などは、
 // セッションが乗っ取られた場合の被害を抑えるため「直近 N 分以内に password / MFA で
 // 再認証済み」であることを要求する。判定の recency ソースは max(auth_time, step_up_at)。
@@ -61,7 +61,7 @@ func AvailableStepUpMethods(user *userdomain.User) []StepUpMethod {
 }
 
 // StepUpDeps は CompleteStepUp の依存。SessionManager は step_up_at の刻印に使う。
-// WebAuthn / RecoveryCodeRepo は passkey / recovery code による step-up (wi-26) に使い、
+// WebAuthn / RecoveryCodeRepo は passkey / recovery code による step-up に使い、
 // nil の場合その method は提示・受理しない。
 type StepUpDeps struct {
 	UserRepo         userports.UserRepository

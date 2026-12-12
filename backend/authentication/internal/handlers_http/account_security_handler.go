@@ -1,5 +1,5 @@
 // /api/account/v1/security — エンドユーザー自身のセキュリティ概要 (password/totp/webauthn/
-// recovery を横断した集計、wi-21)。TOTP self-service 登録・解除は mfa feature の
+// recovery を横断した集計)。TOTP self-service 登録・解除は mfa feature の
 // handlers_http へ分割されている。
 package handlers_http
 

@@ -90,7 +90,7 @@ func TestMfaFactorRepositoryRoundTrip(t *testing.T) {
 
 // TestMfaFactorRepositoryDualReadsLegacyPlaintext covers a pre-existing row
 // (secret populated, ciphertext columns NULL) written before this migration:
-// it must still be readable during the staged rollout (wi-97 T005/T006).
+// it must still be readable during the staged rollout.
 func TestMfaFactorRepositoryDualReadsLegacyPlaintext(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)

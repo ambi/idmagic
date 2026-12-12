@@ -10,7 +10,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// TrustedDeviceRepository は信頼済みデバイスの in-memory 実装 (wi-91)。
+// TrustedDeviceRepository は信頼済みデバイスの in-memory 実装。
 type TrustedDeviceRepository struct {
 	mu      sync.Mutex
 	devices map[string]*trusteddevicedomain.TrustedDevice // key: device id

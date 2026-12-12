@@ -14,8 +14,8 @@ import (
 )
 
 // =====================================================================
-// SessionStore (Authentication) — PostgreSQL 実装と同じ contract を持つ in-memory 版
-// (wi-253)。有効性判定は domain.LoginSession.Active に委ね、失効は tombstone
+// SessionStore (Authentication) — PostgreSQL 実装と同じ contract を持つ in-memory 版。
+// 有効性判定は domain.LoginSession.Active に委ね、失効は tombstone
 // (Revoke) で物理削除しない。
 // =====================================================================
 
@@ -134,7 +134,7 @@ func (s *SessionStore) DeleteAllForSub(ctx context.Context, sub string) error {
 }
 
 // DeleteExpiredBatch は expires_at が cutoff より前の行を最大 limit 件まで物理削除する
-// housekeeping cleanup 用の primitive (wi-253 Plan §7)。
+// housekeeping cleanup 用の primitive。
 func (s *SessionStore) DeleteExpiredBatch(_ context.Context, cutoff time.Time, limit int) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

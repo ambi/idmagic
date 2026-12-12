@@ -121,7 +121,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 	}
 	if !decision.TenantDefault {
 		if decision.StepUpRequired {
-			// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる (wi-91)。成立すると
+			// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる。成立すると
 			// authn は tdev 込みへ昇格するので、そのまま通常の完了経路へ落ちる。
 			// 再認証を伴う MFA の要求では記憶済みの端末を照合しない (REQ-AUTHENTICATION-027)。
 			// 照合すると Cookie を回転させるだけで、充足には数えない。
@@ -216,7 +216,7 @@ func (d Deps) enforceDefaultSignInPolicy(
 		if !allowChallenge {
 			return true, nil
 		}
-		// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる (wi-91)。成立すると
+		// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる。成立すると
 		// authn は tdev 込みへ昇格し、遷移は起きない。
 		trusted, err := d.trustedDeviceSatisfiesSecondFactor(c, evaluation.TrustedDeviceAllowed, authn)
 		if err != nil {

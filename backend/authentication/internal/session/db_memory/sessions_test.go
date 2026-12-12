@@ -78,7 +78,7 @@ func TestSessionStore(t *testing.T) {
 		later := time.Now().Add(15 * time.Minute)
 
 		// Find は期限切れセッションを fail-closed に nil として扱う (行は tombstone/housekeeping
-		// 対象であり、Find 自体は物理削除しない、wi-253)。
+		// 対象であり、Find 自体は物理削除しない)。
 		found, err := store.Find(ctx, "sess-expired", later)
 		if err != nil {
 			t.Fatal(err)

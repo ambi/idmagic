@@ -354,7 +354,7 @@ func TestMfaFactorReencryptor_TenantIsolation(t *testing.T) {
 }
 
 // TestMfaFactorReencryptor_NoPlaintextSurvivesBackfillAcrossTenants is the
-// wi-97 T008 "DB plaintext scan" check: after backfilling every tenant's
+// "DB plaintext scan" check: after backfilling every tenant's
 // legacy rows, a raw scan of the entire mfa_factors table — not just the
 // rows a single test touched — must find zero populated legacy plaintext
 // columns.

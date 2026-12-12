@@ -8,7 +8,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// TrustedDeviceRepository は信頼済みデバイスの永続化 (wi-91)。cookie の平文は保存せず、
+// TrustedDeviceRepository は信頼済みデバイスの永続化。cookie の平文は保存せず、
 // selector と verifier_hash だけを持つ。失効は行を削除せず tombstone として残す。
 type TrustedDeviceRepository interface {
 	// FindBySelector は selector で 1 件を引く。テナント境界は呼び出し側ではなく

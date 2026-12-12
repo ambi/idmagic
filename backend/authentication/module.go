@@ -46,11 +46,11 @@ type Module struct {
 	RecoveryCodeRepo         recoveryports.RecoveryCodeRepository
 	TrustedDeviceRepo        trusteddeviceports.TrustedDeviceRepository
 	// NotificationPreferenceRepo / KnownSignInDeviceRepo はアカウントのセキュリティ
-	// 通知 (wi-90)。どちらも nil なら「すべて有効・端末は記録しない」として振る舞い、
+	// 通知。どちらも nil なら「すべて有効・端末は記録しない」として振る舞い、
 	// 通知の配線が無い構成でも認証と資格情報の変更は変わらない。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
 	KnownSignInDeviceRepo      securitynotificationports.KnownDeviceRepository
-	// FamiliarSignInPropertyRepo はサインインのリスクの算出が読む見慣れた性質 (wi-150)。
+	// FamiliarSignInPropertyRepo はサインインのリスクの算出が読む見慣れた性質。
 	// nil ならリスクを算出しない。
 	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
 	NewLoginAttemptThrottle    func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle

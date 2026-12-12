@@ -13,7 +13,7 @@ import (
 )
 
 // deviceIDCookie は端末の識別子の cookie 名。realm ごとの接頭辞は TenantCookieName が付ける。
-// 信頼済みデバイスと違い、第二要素を肩代わりしない。サインインのリスクの照合だけに使う (wi-150)。
+// 信頼済みデバイスと違い、第二要素を肩代わりしない。サインインのリスクの照合だけに使う。
 const deviceIDCookie = "idmagic_device"
 
 // deviceIDCookieMaxAge は端末の識別子の cookie の有効期間 (REQ-AUTHENTICATION-046)。

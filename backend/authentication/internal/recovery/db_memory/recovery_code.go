@@ -9,7 +9,7 @@ import (
 )
 
 // =====================================================================
-// RecoveryCodeRepository (Authentication) — wi-26 /
+// RecoveryCodeRepository (Authentication)
 // =====================================================================
 
 type RecoveryCodeRepository struct {

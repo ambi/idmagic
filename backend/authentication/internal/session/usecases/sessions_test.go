@@ -157,7 +157,7 @@ func TestEndSessionRevokesBySidAndEmitsEvent(t *testing.T) {
 	}
 }
 
-// wi-28 T007: admin 向け session 管理は self-service と対で、
+// admin 向け session 管理は self-service と対で、
 // 既存の ListUserSignInActivity と同じアクセス制御パターン (TenantAdministrator,
 // resource=User/input.user_id) を踏襲する。current マーカーは持たない。
 //

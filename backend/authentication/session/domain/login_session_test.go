@@ -53,7 +53,7 @@ func TestLoginSessionAndRequestValidateHappyAndFailure(t *testing.T) {
 }
 
 // TestLoginSessionActive: scenario `ユーザーは自身の有効なセッションを管理する`
-// (wi-253) — 認証解決は revoked / 期限切れの LoginSession を fail-closed で除外する。
+// 認証解決は revoked / 期限切れの LoginSession を fail-closed で除外する。
 func TestLoginSessionActive(t *testing.T) {
 	now := time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC)
 	revokedAt := now.Add(-time.Minute)
@@ -105,7 +105,7 @@ func TestLoginSessionRevokeIdempotent(t *testing.T) {
 }
 
 // TestLoginSessionTouch: last_seen_at は LoginSessionTouchInterval 未満の再 touch では
-// 更新しない粗粒度な値 (idle timeout 判定はこの粒度で近似する、wi-253)。
+// 更新しない粗粒度な値 (idle timeout 判定はこの粒度で近似する)。
 func TestLoginSessionTouch(t *testing.T) {
 	now := time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC)
 	sess := sessiondomain.LoginSession{ExpiresAt: now.Add(time.Hour)}

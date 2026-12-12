@@ -10,7 +10,7 @@ import (
 )
 
 // =====================================================================
-// WebAuthnCredentialRepository (Authentication) — wi-26 /
+// WebAuthnCredentialRepository (Authentication)
 // =====================================================================
 
 type WebAuthnCredentialRepository struct {

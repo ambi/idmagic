@@ -1,6 +1,6 @@
 package usecases
 
-// self-service のセッション一覧と失効 (wi-20 スライス 2)。actor.sub == target.sub に固定し、
+// self-service のセッション一覧と失効。actor.sub == target.sub に固定し、
 // 本人は自分の LoginSession のみ参照・失効できる。失効は LoginSession を物理削除して SSO
 // セッションを終了する。OAuth クライアントへ発行済みの refresh token はセッションに 1:1 で
 // 紐づかないため本スライスでは失効しない (per-session の refresh 失効は後続スライス)。
@@ -29,7 +29,7 @@ type SessionDeps struct {
 	Store sessionports.SessionStore
 	Emit  func(spec.DomainEvent)
 	// QuotaRepo frees the tenant's active_sessions Hard Quota slot when a
-	// session ends (wi-160). The increment side lives in
+	// session ends. The increment side lives in
 	// SessionManager.CreateWithPending, which owns session creation. nil
 	// skips enforcement (wiring gaps in tests/tools); production bootstrap
 	// always sets it.
@@ -167,9 +167,9 @@ func RevokeOtherSessions(
 	return revokedIDs, nil
 }
 
-// AdminSessionView は admin 向け一覧表示用のセッション射影 (wi-28 T007)。self-service
+// AdminSessionView は admin 向け一覧表示用のセッション射影。self-service
 // の SessionView と異なり current マーカーの代わりに対象 UserID と LastSeenAt を持つ
-// (操作者と対象ユーザーが別人のため、決定9)。
+// (操作者と対象ユーザーが別人のため)。
 type AdminSessionView struct {
 	ID         string
 	UserID     string
@@ -181,7 +181,7 @@ type AdminSessionView struct {
 }
 
 // AdminListSessions は admin が対象ユーザーの有効なセッションを開始時刻の降順で
-// 一覧する (wi-28, 決定9)。ListUserSignInActivity と同じアクセス制御
+// 一覧する。ListUserSignInActivity と同じアクセス制御
 // パターン (TenantAdministrator, resource=User/input.user_id) を前提とし、
 // アクセス制御自体は HTTP 層が担う。
 func AdminListSessions(ctx context.Context, store sessionports.SessionStore, targetUserID string, now time.Time) ([]AdminSessionView, error) {
@@ -203,7 +203,7 @@ func AdminListSessions(ctx context.Context, store sessionports.SessionStore, tar
 	return views, nil
 }
 
-// AdminRevokeSession は admin が対象ユーザーのセッション 1 件を失効する (wi-28)。
+// AdminRevokeSession は admin が対象ユーザーのセッション 1 件を失効する。
 // sessionID が targetUserID の所有でなければ ErrSessionNotFound (URL 上の user_id と
 // session の実所有者の不一致を fail-closed で拒否する)。RevokeMySession と同じ
 // tombstone 契約で、既に失効済みの対象への再失効は idempotent に成功する。
@@ -223,7 +223,7 @@ func AdminRevokeSession(
 	return endSession(ctx, deps, sess, actorUserID, spec.SessionEndAdminRevoke, false, now)
 }
 
-// AdminRevokeUserSessions は admin が対象ユーザーの全セッションを失効する (wi-28)。
+// AdminRevokeUserSessions は admin が対象ユーザーの全セッションを失効する。
 // RevokeOtherSessions と異なり、操作者自身のセッションではないため除外対象
 // (keepSessionID) が無い。失効した sessionID の一覧を返し、呼び出し側が oauth2 の
 // RevokeTokensBySid へ渡す。

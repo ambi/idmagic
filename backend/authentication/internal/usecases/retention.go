@@ -13,7 +13,7 @@ import (
 type RetentionPolicy struct {
 	AggregatedDays int
 	SessionDays    int
-	// KnownDeviceDays は既知のサインイン端末を「既知」と呼び続ける期間 (wi-90)。
+	// KnownDeviceDays は既知のサインイン端末を「既知」と呼び続ける期間。
 	// 成功イベントの監査の記録と同じ 365 日にそろえる。サインイン履歴から消えた端末を既知のまま
 	// にすると、本人が確かめる手立てのない判定が残るためである。
 	KnownDeviceDays int
@@ -45,17 +45,17 @@ func (p RetentionPolicy) BucketCutoff(now time.Time) time.Time {
 }
 
 // SessionCutoff は LoginSession (authentication_sessions) housekeeping の削除境界。
-// expires_at がこれより前の行を物理削除できる (SessionDays を転用、wi-253 Plan §7)。
+// expires_at がこれより前の行を物理削除できる (SessionDays を転用)。
 func (p RetentionPolicy) SessionCutoff(now time.Time) time.Time {
 	return cutoffBefore(now, p.SessionDays)
 }
 
-// KnownDeviceCutoff は known_sign_in_devices の削除境界 (wi-90)。
+// KnownDeviceCutoff は known_sign_in_devices の削除境界。
 func (p RetentionPolicy) KnownDeviceCutoff(now time.Time) time.Time {
 	return cutoffBefore(now, p.KnownDeviceDays)
 }
 
-// FamiliarPropertyCutoff は familiar_sign_in_properties の削除境界 (wi-150)。
+// FamiliarPropertyCutoff は familiar_sign_in_properties の削除境界。
 func (p RetentionPolicy) FamiliarPropertyCutoff(now time.Time) time.Time {
 	return cutoffBefore(now, p.FamiliarPropertyDays)
 }
@@ -67,12 +67,12 @@ type AuthEventBucketPurger interface {
 }
 
 // SessionPurger は LoginSession housekeeping cleanup が要求する削除境界。SessionStore の
-// 認証解決契約とは分離し、sweep を持たない構成でも動く (wi-253 Plan §7)。
+// 認証解決契約とは分離し、sweep を持たない構成でも動く。
 type SessionPurger interface {
 	DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 
-// KnownDevicePurger は既知のサインイン端末の削除境界 (wi-90)。
+// KnownDevicePurger は既知のサインイン端末の削除境界。
 type KnownDevicePurger interface {
 	DeleteIdleBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }

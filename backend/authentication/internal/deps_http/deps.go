@@ -62,7 +62,7 @@ type Deps struct {
 	Notifier                notificationports.Notifier
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
 
-	// WebAuthn / Passkey と backup recovery code の self-service 管理 (wi-26)。
+	// WebAuthn / Passkey と backup recovery code の self-service 管理。
 	// WebAuthnRP が nil の場合 WebAuthn 登録は無効。
 	WebAuthnRP             *webauthnusecases.RelyingParty
 	WebAuthnCredentialRepo webauthnports.WebAuthnCredentialRepository
@@ -70,14 +70,14 @@ type Deps struct {
 	RecoveryCodeRepo       recoveryports.RecoveryCodeRepository
 
 	// TrustedDeviceRepo は信頼済みデバイスの一覧・失効と、資格情報が変わったときの
-	// 一括失効に使う (wi-91)。nil なら信頼済みデバイスは存在しないものとして扱う。
+	// 一括失効に使う。nil なら信頼済みデバイスは存在しないものとして扱う。
 	TrustedDeviceRepo trusteddeviceports.TrustedDeviceRepository
 
-	// FamiliarSignInPropertyRepo は一次認証の時点のサインインのリスクの算出に使う見慣れた性質 (wi-150)。
+	// FamiliarSignInPropertyRepo は一次認証の時点のサインインのリスクの算出に使う見慣れた性質。
 	// nil ならリスクを算出せず、サインインポリシーはリスクの規則を条件を満たしたものとして評価する。
 	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
 
-	// NotificationPreferenceRepo は本人によるセキュリティ通知の受信設定 (wi-90)。
+	// NotificationPreferenceRepo は本人によるセキュリティ通知の受信設定。
 	// nil なら取得は「すべて有効」を返し、更新は保存できないことを明示して失敗する。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
 
@@ -151,9 +151,9 @@ func (d Deps) TrustedDeviceRevoker() trusteddeviceports.UserDeviceRevoker {
 }
 
 // LegacyEmit adapts the fire-and-forget support.Deps.Emit to the
-// error-returning signature ChangePasswordDeps requires (wi-184 T003). It is
+// error-returning signature ChangePasswordDeps requires. It is
 // the default for handlers not yet migrated to the transaction runner.
-// Exported (unlike its wi-184 origin) so the password/totp/webauthn/mfa/
+// Exported so the password/totp/webauthn/mfa/
 // session/recovery feature packages can call it across the Phase 2
 // package boundary.
 func (d Deps) LegacyEmit() func(spec.DomainEvent) error {

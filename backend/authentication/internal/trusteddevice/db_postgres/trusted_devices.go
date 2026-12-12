@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// TrustedDeviceRepository は信頼済みデバイスの PostgreSQL 実装 (wi-91)。
+// TrustedDeviceRepository は信頼済みデバイスの PostgreSQL 実装。
 type TrustedDeviceRepository struct{ Pool sharedpg.DB }
 
 func (r *TrustedDeviceRepository) queries() *Queries { return New(r.Pool) }
