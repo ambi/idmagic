@@ -90,7 +90,7 @@ func adminJSONRequest(t *testing.T, e *echo.Echo, path, csrf string, cookie *htt
 	return response
 }
 
-// wi-222: the dry-run endpoint must report the target User's actual current
+// the dry-run endpoint must report the target User's actual current
 // state, not the hard-coded "would_change" the handler used to return for
 // every action regardless of whether the User already satisfied it.
 //

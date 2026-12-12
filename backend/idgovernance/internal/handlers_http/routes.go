@@ -31,7 +31,7 @@ type Deps struct {
 	// JobEnqueuer は、ライフサイクルの実行のジョブを投入する。
 	JobEnqueuer jobsports.Enqueuer
 	// UserRepo/GroupRepo and ApplicationRepo/AssignmentRepo/EmailSender are only
-	// used by dry-run (DryRunLifecycleWorkflow, wi-222) to evaluate actions'
+	// used by dry-run (DryRunLifecycleWorkflow) to evaluate actions'
 	// current state without mutating record contexts.
 	UserRepo        userports.UserRepository
 	GroupRepo       groupports.GroupRepository

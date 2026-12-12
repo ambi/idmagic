@@ -41,7 +41,7 @@ type LifecycleWorkflowDryRunResult struct {
 // DryRunLifecycleWorkflow evaluates enabled_revision (current_revision if the
 // workflow was never enabled) against the target User's actual current state,
 // using the same igdomain.EvaluateWorkflowAction judgement the run executor
-// applies before mutating anything (wi-222). It performs no writes: no
+// applies before mutating anything. It performs no writes: no
 // WorkflowRun, Job, membership, assignment, required action, status, or email
 // is created or changed.
 //
