@@ -211,7 +211,7 @@ for (const check of checks) {
   console.log(`    want=${want} got=${observation.got} (${check.basis})`)
   console.log(`    ${observation.detail}`)
   if (verdict === 'known-violation')
-    console.log(`    known violation, fixed by ${check.known?.workItem}`)
+    console.log(`    known violation, fixed by #${check.known?.issue}`)
 }
 const count = (v: Verdict) => verdicts.filter((x) => x === v).length
 console.log(

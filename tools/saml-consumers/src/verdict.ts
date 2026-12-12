@@ -11,9 +11,9 @@ export type Observation =
   // 改ざんの対象が見つからないなど、項目そのものが成立しなかったとき。
   | { got: 'harness-error'; detail: string }
 
-// IdMagic の出力が一次資料に反すると分かっていて、直す作業項目があるときの記録。
-// その項目が出力を直すまで、記録した理由での拒否を不一致に数えない。
-export type KnownViolation = { workItem: string; reason: RegExp }
+// IdMagic の出力が一次資料に反すると分かっていて、直す issue があるときの記録。
+// その issue が出力を直すまで、記録した理由での拒否を不一致に数えない。
+export type KnownViolation = { issue: number; reason: RegExp }
 
 export type Verdict = 'match' | 'mismatch' | 'known-violation' | 'harness-error'
 
