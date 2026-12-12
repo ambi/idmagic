@@ -19,7 +19,7 @@ import (
 // 担当の項目が往復を受け付けるようにしたら、ここから消して再生の列へ入れる。
 var entraNotReplayed = map[string]string{
 	"add-manager": "manager は RFC 7643 §4.3 で単一の値の属性であり、配列の value は規範にない形である。" +
-		"文書のこの例は参照実装の節にあり、Entra ID は manager を文字列で送る（mutation.go の parseManagerScimID）。実テナントで配列を観測したら見直す（wi-79）",
+		"文書のこの例は参照実装の節にあり、Entra ID は manager を文字列で送る（mutation.go の parseManagerScimID）。実テナントで配列を観測したら見直す（issue #152）",
 }
 
 // clientReplay は、SCIM のクライアント（Entra ID、Okta）の文書から転記した要求の記録を、SCIM の受け口へ送る。

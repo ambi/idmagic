@@ -7,7 +7,7 @@ describe('judge', () => {
   })
 
   test('rejecting what should be accepted is a mismatch unless a known violation names the reason', () => {
-    const known = { workItem: 'wi-1', reason: /no Signature parameter/ }
+    const known = { issue: 1, reason: /no Signature parameter/ }
     expect(judge({ want: 'accept' }, { got: 'reject', detail: 'Invalid signature' }, known)).toBe(
       'mismatch',
     )

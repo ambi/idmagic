@@ -46,7 +46,7 @@ import {
   useSpiffeTrustBundles,
 } from './SpiffeCredentialFields'
 
-// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (wi-73570)。
+// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
 type CredentialKind = 'key' | 'spiffe'
 
 // CIBA の承認の依頼に要るスコープ。

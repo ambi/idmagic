@@ -217,7 +217,7 @@ sync join には、Windows 10 1803 以降の端末であることと、Entra Con
 
 IdMagic は Entra へ書き込まず、Graph の資格情報を持たない。
 Entra を変える操作と読む操作は、管理者が自分の権限で Microsoft Graph PowerShell（`Microsoft.Graph.Identity.DirectoryManagement`）から行い、IdMagic はその手順の文字列を返すか表示する。
-Graph のクライアントを IdMagic に置く自動の方式は、[Microsoft Graph による自動化の作業項目](../../../../work-items/active/wi-33604-automate-entra-domain-federation-through-microsoft-graph.md)で検討する。
+Graph のクライアントを IdMagic に置く自動の方式は、[Microsoft Graph による自動化の issue（#78）](https://github.com/ambi/idmagic/issues/78)で検討する。
 手順の値は、ドメイン、IssuerUri、エンドポイント、証明書など IdMagic が保存した値と期待値だけから作り、PowerShell の単一引用符のリテラルに埋める（曲がった引用符も二重にする）。
 
 | 手順 | 返し方 | 接続の権限 | 作用と出力 | 止まる条件 |

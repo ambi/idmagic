@@ -61,14 +61,14 @@ var dataExportLifecycleConditions = map[string]func(m *dataExportLifecycleModel)
 	"生成が失敗し、試行が上限に達した":    func(m *dataExportLifecycleModel) bool { m.generationFails = true; return m.lastAttempt() },
 }
 
-// dataExportUnreachable は、実装では条件を作れないセルと、その扱いを決める作業項目である。
+// dataExportUnreachable は、実装では条件を作れないセルと、その扱いを決める issue である。
 // 作れるようになったらテストが失敗するので、そのときに項目を消す。
 var dataExportUnreachable = map[string]string{
 	// エクスポートは一試行で投入するので、失敗した試行が再試行へ戻ることがない。
-	"running × 生成の終了（生成が失敗し、試行が上限に達していない）": "wi-73247",
+	"running × 生成の終了（生成が失敗し、試行が上限に達していない）": "issue #140",
 }
 
-// dataExportUnemitted は、表が予測するが実装が発行しないイベントを、セルごとに置く。扱いは wi-73247 が決める。
+// dataExportUnemitted は、表が予測するが実装が発行しないイベントを、セルごとに置く。扱いは issue #140 が決める。
 // 発行するようになったらテストが失敗するので、そのときに項目を消す。
 var dataExportUnemitted = map[string]string{
 	// 保持期限の経過は読み出しの時刻で決まる派生の状態であり、経過を記録する処理がない。

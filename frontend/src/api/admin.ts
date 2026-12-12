@@ -142,7 +142,7 @@ export type CreateAdminUserInput = {
 // picker/lookup 用途 (グループ追加候補、割り当て対象選択、id→name 解決など) の呼び出し元が
 // 既定値 (50件) に事故で切り詰められないよう明示する上限。200 件を超えるテナントでは
 // picker が一部の候補を表示できなくなるが、これは Design が許容する「capped query」の範囲
-// (全件を検索可能にする UI は wi-161 の対象)。
+// (全件を検索可能にする UI は issue #30 の対象)。
 const PICKER_LIST_LIMIT = 200
 
 function pageQueryString(params?: {
