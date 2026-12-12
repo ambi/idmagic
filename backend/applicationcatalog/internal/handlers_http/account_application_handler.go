@@ -1,4 +1,4 @@
-// 利用者ポータル向けの割当済みアプリ一覧と手動並び順 (wi-69, wi-70)。
+// 利用者ポータル向けの割当済みアプリ一覧と手動並び順。
 // 認証済み利用者本人と所属グループに visible 割当された active アプリだけを返す。
 package handlers_http
 
@@ -73,7 +73,7 @@ func (d Deps) handleListMyApplications(c *echo.Context) error {
 	return r.Status200(c, contract.JSON(map[string]any{"applications": out, "categories": categories}))
 }
 
-// portalCategories は tenant のカテゴリ定義を position 昇順でポータル用に整形する (wi-70)。
+// portalCategories は tenant のカテゴリ定義を position 昇順でポータル用に整形する。
 func (d Deps) portalCategories(ctx context.Context) ([]portalCategoryResponse, error) {
 	if d.ApplicationCategoryRepo == nil {
 		return []portalCategoryResponse{}, nil
@@ -89,7 +89,7 @@ func (d Deps) portalCategories(ctx context.Context) ([]portalCategoryResponse, e
 	return out, nil
 }
 
-// subjectsForUser は割当解決に使う subject 群 (本人 + 所属グループ) を組み立てる (wi-69)。
+// subjectsForUser は割当解決に使う subject 群 (本人 + 所属グループ) を組み立てる。
 func (d Deps) subjectsForUser(ctx context.Context, user *userdomain.User) []appports.SubjectRef {
 	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: user.ID}}
 	if d.GroupRepo == nil {
@@ -105,7 +105,7 @@ func (d Deps) subjectsForUser(ctx context.Context, user *userdomain.User) []appp
 	return subjects
 }
 
-// handleGetMyApplicationOrder は利用者の保存済み手動並び順を返す (wi-70)。
+// handleGetMyApplicationOrder は利用者の保存済み手動並び順を返す。
 func (d Deps) handleGetMyApplicationOrder(c *echo.Context) error {
 	r := contract.GetMyApplicationOrder{}
 	user, err := d.resolvePortalUser(c)
@@ -119,7 +119,7 @@ func (d Deps) handleGetMyApplicationOrder(c *echo.Context) error {
 	return r.Status200(c, contract.JSON(map[string]any{"application_ids": order}))
 }
 
-// handleReorderMyApplications は利用者の手動並び順を検証して保存する (wi-70)。
+// handleReorderMyApplications は利用者の手動並び順を検証して保存する。
 func (d Deps) handleReorderMyApplications(c *echo.Context) error {
 	r := contract.ReorderMyApplications{}
 	if err := d.VerifyBrowserRequest(c); err != nil {

@@ -1,4 +1,4 @@
-// アプリケーションの一括プロビジョニング (wi-69)。Okta / Entra のように、種別を選んで
+// アプリケーションの一括プロビジョニング。Okta / Entra のように、種別を選んで
 // プロトコル設定もまとめて入力すると、backend が OAuth2 client / WS-Fed RP を作成し、
 // Application と単一 protocol relation を一括で作る。OAuth2/WS-Fed の wire 設定は各 protocol
 // context が所有し、本ハンドラは adapter として両者を合成する。

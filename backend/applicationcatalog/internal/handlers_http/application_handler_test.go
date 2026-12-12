@@ -221,7 +221,7 @@ func TestApplicationAdminCRUDAndAccountVisibility(t *testing.T) {
 
 // テナント既定サインインポリシーを設定すると、アプリ個別ポリシーが未設定でも
 // 上書きモデル: 個別ポリシー未設定なら effective はデフォルト、設定するとデフォルトを上書きし
-// デフォルトより弱ければ weaker_than_default が立つ (wi-115)。
+// デフォルトより弱ければ weaker_than_default が立つ。
 //
 //spec:covers REQ-APPLICATION-010, EX-APPLICATION-010-01: テナントデフォルト・この Application の上書き・最終的に適用されるポリシーを区別して返し、デフォルトより弱い上書きを警告フラグ付きで保存し、上書きを持たない隣の Application にはデフォルトを適用し続けること。
 //verify:operation GetTenantDefaultSignInPolicy: 200 JSON は保存した MFA の規則、テナント ID、時刻、未登録人数を返す。
