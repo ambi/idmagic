@@ -2,6 +2,7 @@ import { accessReviewsDictionary } from '../../src/features/access-reviews/acces
 import { adminGroupsDictionary } from '../../src/features/admin-groups/AdminGroupsPage.i18n'
 import { test } from 'bun:test'
 import {
+  chooseSearchOption,
   clickButtonByText,
   clickEnabledButtonByText,
   navigateAndLogin,
@@ -23,28 +24,26 @@ test('administrator creates and manages an access review plan', async () => {
     await setInputValue(view, '#group-name', groupName)
     await clickEnabledButtonByText(view, adminGroupsDictionary.en.add)
     await waitForPage(view, 'admin-group-detail')
-    const groupID = String(await view.evaluate('window.location.pathname.split("/").pop()'))
     await view.navigate(`${uiOrigin}/realms/default/admin/access-reviews/new`)
     await waitForPage(view, 'admin-access-review-create')
     await setInputValue(view, '#review-name', name)
-    await view.evaluate(`(() => {
-      const resource = Array.from(document.querySelectorAll('input[type="checkbox"]')).find(input => input.value === ${JSON.stringify(groupID)})
-      if (!resource) throw new Error('Review resource is missing')
-      resource.click()
-    })()`)
-    const reviewerID = await view.evaluate<string>(`(async () => {
+    // 対象のグループと担当者は、全件の一覧ではなくサーバー検索の候補から選ぶ。
+    await chooseSearchOption(view, accessReviewsDictionary.en.resources, groupName, groupName)
+    const reviewer = await view.evaluate<string>(`(async () => {
       const api = await import('/src/api.ts')
       const users = await api.listAdminUsers()
-      return users.find(user => user.status === 'active').id
+      return users.find(user => user.status === 'active').preferred_username
     })()`)
-    await setSelectValue(view, '#review-reviewer', reviewerID)
-    await setSelectValue(view, '#review-fallback', reviewerID)
+    await chooseSearchOption(view, accessReviewsDictionary.en.reviewer, reviewer, reviewer)
+    await chooseSearchOption(view, accessReviewsDictionary.en.fallback, reviewer, reviewer)
     await setSelectValue(view, '#review-default', 'revoke')
     await clickButtonByText(view, accessReviewsDictionary.en.save)
     await waitForText(view, accessReviewsDictionary.en.confirmCreateTitle)
+    await waitForText(view, groupName)
     await clickButtonByText(view, accessReviewsDictionary.en.confirmSaveButton)
     await waitForPage(view, 'admin-access-review-detail')
     await waitForText(view, groupName)
+    await waitForText(view, reviewer)
     const detailURL = String(await view.evaluate('window.location.pathname'))
     await view.navigate(`${uiOrigin}${detailURL}`)
     await waitForPage(view, 'admin-access-review-detail')

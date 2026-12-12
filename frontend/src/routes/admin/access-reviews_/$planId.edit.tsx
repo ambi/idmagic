@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AccessReviewPlanEditor } from '../../../features/access-reviews/AccessReviewPages'
+import { AccessReviewPlanEditor } from '../../../features/access-reviews/AccessReviewPlanEditor'
 import { requirePortalAccount } from '../../-guards'
-import { accessReviewCatalogs, accessReviewPlan } from '../../-access-reviews'
+import { accessReviewCatalogs, accessReviewNames, accessReviewPlan } from '../../-access-reviews'
 import { PageMarker } from '../../-page'
 
 export const Route = createFileRoute('/admin/access-reviews_/$planId/edit')({
@@ -15,6 +15,7 @@ export const Route = createFileRoute('/admin/access-reviews_/$planId/edit')({
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       initial,
+      names: await accessReviewNames(initial),
       ...catalogs,
     }
   },

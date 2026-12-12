@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AccessReviewPlanEditor } from '../../../features/access-reviews/AccessReviewPages'
+import { AccessReviewPlanEditor } from '../../../features/access-reviews/AccessReviewPlanEditor'
 import { requirePortalAccount } from '../../-guards'
 import { accessReviewCatalogs } from '../../-access-reviews'
 import { PageMarker } from '../../-page'

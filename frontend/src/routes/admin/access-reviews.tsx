@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { listAccessReviewPlans } from '../../api/accessReviews'
-import { AccessReviewPlansPage } from '../../features/access-reviews/AccessReviewPages'
+import { AccessReviewPlansPage } from '../../features/access-reviews/AccessReviewPlansPage'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
