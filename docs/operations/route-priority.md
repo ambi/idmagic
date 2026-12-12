@@ -70,7 +70,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：238
+経路の数：239
 
 | 経路 | メソッド |
 | --- | --- |
@@ -299,6 +299,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/directory-connector/v1/heartbeat` | POST |
 | `/directory-connector/v1/ingestion-runs` | POST |
 | `/directory-connector/v1/ingestion-runs/{run_id}/complete` | POST |
+| `/directory-connector/v1/ingestion-runs/{run_id}/group-batches` | POST |
 | `/directory-connector/v1/ingestion-runs/{run_id}/user-batches` | POST |
 | `/directory-connector/v1/password-challenges` | POST |
 | `/directory-connector/v1/password-challenges/{challenge_id}/result` | POST |
