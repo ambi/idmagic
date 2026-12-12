@@ -802,6 +802,21 @@ op SendDirectoryUserBatch(
   @body body: IdMagic.Contract.DirectoryUserBatchRequest
 ): DirectoryUserBatchSuccess_200 | DirectoryIngestionError400 | DirectoryConnectorInvalidTokenError401 | IngestionRunNotFoundError404 | SendDirectoryUserBatchError409 | IngestionRunBusyError409;
 
+model DirectoryGroupBatchSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.DirectoryGroupBatchResult;
+}
+
+@doc("Directory Connector が `running` の実行へ Group の項目のバッチを送る。User のバッチを送り終えてから送る。項目を順に一件ずつ確定し、項目ごとの結果を返す。同じ ID と同じ項目の再送は、適用し直さずに最初の結果を返す。")
+@TypeSpec.OpenAPI.operationId("SendDirectoryGroupBatch")
+@route("/directory-connector/v1/ingestion-runs/{run_id}/group-batches")
+@post
+op SendDirectoryGroupBatch(
+  @header authorization: string,
+  @path run_id: string,
+  @body body: IdMagic.Contract.DirectoryGroupBatchRequest
+): DirectoryGroupBatchSuccess_200 | DirectoryIngestionError400 | DirectoryConnectorInvalidTokenError401 | IngestionRunNotFoundError404 | SendDirectoryUserBatchError409 | IngestionRunBusyError409;
+
 union CompleteDirectoryIngestionRunError409Body {
   IdMagic.Contract.IngestionRunIncompleteError,
   IdMagic.Contract.IngestionRunClosedError,
@@ -813,7 +828,7 @@ model CompleteDirectoryIngestionRunError409 {
   @body body: CompleteDirectoryIngestionRunError409Body;
 }
 
-@doc("Directory Connector が取り込みの実行の完了を報告する。`full` の実行では、同じ Connector の対応のうち、この実行に現れなかった `active` の User を `disabled` にする。")
+@doc("Directory Connector が取り込みの実行の完了を報告する。この実行に現れた Group の所属を送られたメンバーに合わせる。`full` の実行では、同じ Connector の対応のうち、この実行に現れなかった `active` の User を `disabled` にし、現れなかった Group を削除する。")
 @TypeSpec.OpenAPI.operationId("CompleteDirectoryIngestionRun")
 @route("/directory-connector/v1/ingestion-runs/{run_id}/complete")
 @post

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 )
 
@@ -24,11 +25,30 @@ type CorrelationWriter interface {
 	SaveUserCorrelation(ctx context.Context, correlation UserCorrelation) error
 }
 
+// GroupCorrelation は、Connector と外部の不変 ID の組から内部の Group への対応である。
+type GroupCorrelation struct {
+	TenantID      string
+	ConnectorID   string
+	ExternalID    string
+	GroupID       string
+	LastSeenRunID string
+}
+
+// GroupCorrelationWriter は、Group の作成と同じトランザクションで対応を保存する。同じ Connector と
+// 外部の不変 ID の対応があれば置き換える。
+type GroupCorrelationWriter interface {
+	SaveGroupCorrelation(ctx context.Context, correlation GroupCorrelation) error
+}
+
 // IdentityWrites は投影済みの属性を所有者の規則で保存する。
-// CreateUser は作った User の ID を correlation に入れ、対応を一緒に確定する。
+// CreateUser と CreateGroup は作った ID を correlation に入れ、対応を一緒に確定する。
 type IdentityWrites interface {
 	CreateUser(ctx context.Context, correlation UserCorrelation, user *userdomain.User) (*userdomain.User, error)
 	UpdateUser(ctx context.Context, user *userdomain.User) (*userdomain.User, error)
+	CreateGroup(ctx context.Context, correlation GroupCorrelation, group *groupdomain.Group) (*groupdomain.Group, error)
+	RenameGroup(ctx context.Context, tenantID, groupID, name string, now time.Time) error
+	SetGroupMembership(ctx context.Context, tenantID, groupID, userID string, present bool, now time.Time) (bool, error)
+	DeleteGroup(ctx context.Context, tenantID, groupID string, now time.Time) error
 }
 
 // UserLifecycle は、取り込みが User を止める、再開する、削除を予約するときに通す IdManagement の操作である。
@@ -44,4 +64,6 @@ var (
 	ErrInvalidAttribute = errors.New("directory ingestion: invalid attribute")
 	// ErrAttributeConflict は、unique の属性の値をほかの User が持っていることを表す。
 	ErrAttributeConflict = errors.New("directory ingestion: unique attribute conflict")
+	// ErrGroupNameConflict は、同じ名前の Group が同じテナントにあることを表す。
+	ErrGroupNameConflict = errors.New("directory ingestion: group name conflict")
 )

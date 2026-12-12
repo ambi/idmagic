@@ -140,6 +140,11 @@ func (c *Client) SendBatch(ctx context.Context, runID, batchID string, items []d
 		map[string]any{"batch_id": batchID, "items": items}, nil)
 }
 
+func (c *Client) SendGroupBatch(ctx context.Context, runID, batchID string, items []directoryconnectordomain.GroupItem) error {
+	return c.signedCall(ctx, "/ingestion-runs/"+url.PathEscape(runID)+"/group-batches",
+		map[string]any{"batch_id": batchID, "items": items}, nil)
+}
+
 func (c *Client) CompleteRun(ctx context.Context, runID string, itemCount int) error {
 	return c.signedCall(ctx, "/ingestion-runs/"+url.PathEscape(runID)+"/complete", map[string]any{"item_count": itemCount}, nil)
 }

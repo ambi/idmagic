@@ -682,8 +682,8 @@ func TestAdministratorsReadIngestionRunsAndFailures(t *testing.T) {
 	expectStatus(t, h.do(request{method: http.MethodGet, path: base, admin: "member"}), http.StatusForbidden, "access_denied")
 }
 
-//spec:covers REQ-SOURCING-018: 実行は User のバッチだけを受け、完了の項目数を User のバッチの項目数の和と照合する。
-func TestIngestionRunsAcceptOnlyUserBatches(t *testing.T) {
+//spec:covers REQ-SOURCING-018: 実行は User と Group のバッチだけを受け、完了の項目数を両方のバッチの項目数の和と照合する。
+func TestIngestionRunsAcceptOnlyUserAndGroupBatches(t *testing.T) {
 	h := newIngestion(t)
 	ad := h.enrolled()
 	run := h.startRun(ad, "full")
@@ -695,6 +695,7 @@ func TestIngestionRunsAcceptOnlyUserBatches(t *testing.T) {
 	if computers.Code != http.StatusNotFound && computers.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("computer batch status = %d, want no such route; body=%s", computers.Code, computers.Body.String())
 	}
-	expectStatus(t, h.complete(ad, run, 2), http.StatusConflict, "ingestion_run_incomplete")
-	expectStatus(t, h.complete(ad, run, 1), http.StatusOK, "")
+	expectResults(t, h.applyGroups(ad, run, "g1", adGroup("guid-sales", "Sales", "guid-alice")), result{"guid-sales", "created", ""})
+	expectStatus(t, h.complete(ad, run, 1), http.StatusConflict, "ingestion_run_incomplete")
+	expectStatus(t, h.complete(ad, run, 2), http.StatusOK, "")
 }

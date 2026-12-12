@@ -40,10 +40,13 @@ type Module struct {
 	PasswordDiagnosticGate directoryports.PasswordDiagnosticGate
 	connectors             directoryinternalports.ConnectorRepository
 	correlations           directoryinternalports.CorrelationRepository
-	// memoryCorrelations は、トランザクションを持たないメモリ構成で対応を保存する先である。
-	memoryCorrelations directoryports.CorrelationWriter
-	runs               directoryinternalports.IngestionRunRepository
-	passwordChallenges directoryinternalports.PasswordChallengeStore
+	groupCorrelations      directoryinternalports.GroupCorrelationRepository
+	// memoryCorrelations と memoryGroupCorrelations は、トランザクションを持たないメモリ構成で
+	// 対応を保存する先である。
+	memoryCorrelations      directoryports.CorrelationWriter
+	memoryGroupCorrelations directoryports.GroupCorrelationWriter
+	runs                    directoryinternalports.IngestionRunRepository
+	passwordChallenges      directoryinternalports.PasswordChallengeStore
 }
 
 // Register は SCIM と Directory Connector の経路を登録する。replay は Connector の JWT の
@@ -62,6 +65,7 @@ func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *suppor
 	if m.connectors != nil && emit != nil {
 		ingestion = directoryusecases.NewIngestion(directoryusecases.IngestionDeps{
 			Connectors: m.connectors, Emit: emit, Runs: m.runs, Correlations: m.correlations, Users: userRepo,
+			GroupCorrelations: m.groupCorrelations, Groups: groupRepo,
 			Writes: m.DirectoryWrites, Lifecycle: m.DirectoryUserLifecycle,
 		})
 	}

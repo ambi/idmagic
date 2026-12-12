@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/directoryconnector"
 	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_openldap"
+	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -27,11 +29,14 @@ import (
 // 正式な入口 Main の登録と同期が、OpenLDAP の利用者を IdMagic の正式なルーターの Connector API へ送り、
 // LDAP 上の名前の変更を次の差分の同期で同じ User に反映することを確かめる。
 //
-//spec:covers REQ-DIRECTORYCONNECTOR-001, REQ-DIRECTORYCONNECTOR-003, REQ-DIRECTORYCONNECTOR-004, REQ-DIRECTORYCONNECTOR-005, REQ-DIRECTORYCONNECTOR-006: 確認は送らずに件数を示し、標準入力のトークンで登録し、初回は full で全員を作り、2 回目は incremental で名前と属性の変更を同じ User へ反映する。
+//spec:covers REQ-DIRECTORYCONNECTOR-001, REQ-DIRECTORYCONNECTOR-003, REQ-DIRECTORYCONNECTOR-004, REQ-DIRECTORYCONNECTOR-005, REQ-DIRECTORYCONNECTOR-006, REQ-DIRECTORYCONNECTOR-009: 確認は送らずに件数を示し、標準入力のトークンで登録し、初回は full で全員と選んだグループを作り、2 回目は incremental で名前と属性の変更を同じ User へ、グループの名前と直接のメンバーの変更を同じ Group へ反映する。
 func TestDirectoryConnectorSyncsOpenLDAPUsers(t *testing.T) {
 	directory := testing_openldap.Start(t)
 	directory.AddPerson(t, "alice", "Alice", "alice@example.test")
 	directory.AddPerson(t, "bob", "Bob", "bob@example.test")
+	// 範囲外の識別名は Sourcing へ送らない。groupOfNames は空にできないので、範囲外のメンバーで値を保つ。
+	outside := "uid=carol,ou=elsewhere,dc=example,dc=test"
+	directory.AddGroup(t, "sales", "uid=alice,"+testing_openldap.PeopleDN, outside)
 
 	stack := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(), testing_stack.WithSCIM())
 	idmagic := httptest.NewTLSServer(stack.Echo)
@@ -58,6 +63,7 @@ ldap:
   bind_dn: %s
   bind_password_file: %s
   base_dns: ["%s"]
+  group_filter: (objectClass=groupOfNames)
   page_size: 1
 `, idmagic.URL, write("idmagic-ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		filepath.Join(dir, "state"), directory.LDAPSURL, write("ldap-ca.pem", directory.CA), testing_openldap.ServerName,
@@ -76,7 +82,7 @@ ldap:
 	}
 	var checked bytes.Buffer
 	if code := directoryconnector.Main(t.Context(), []string{"check", "-config", config}, strings.NewReader(""), &checked, io.Discard); code != 0 ||
-		!strings.Contains(checked.String(), "2 users would be sent, 0 entries would be skipped") {
+		!strings.Contains(checked.String(), "2 users and 1 groups would be sent, 0 entries would be skipped") {
 		t.Fatalf("check: code=%d stdout=%s", code, checked.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "state", "cursor.json")); !os.IsNotExist(err) {
@@ -93,12 +99,16 @@ ldap:
 		t.Fatalf("check with another ca: code=%d stderr=%s", code, refused.String())
 	}
 	main(token+"\n", "enroll")
-	if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"full"`) || !strings.Contains(log, `"items":2`) {
+	if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"full"`) || !strings.Contains(log, `"items":3`) {
 		t.Fatalf("first sync log = %s", log)
 	}
 	alice := findUser(t, stack, "alice")
-	if alice.Email != "alice@example.test" || findUser(t, stack, "bob") == nil {
+	bob := findUser(t, stack, "bob")
+	if alice.Email != "alice@example.test" || bob == nil {
 		t.Fatalf("alice = %+v", alice)
+	}
+	if group, members := findGroup(t, stack); group == nil || group.Name != "sales" || !group.UpstreamManaged || !slices.Equal(members, []string{alice.ID}) {
+		t.Fatalf("group = %+v members = %v, want the upstream managed sales with alice only", group, members)
 	}
 
 	directory.Do(t, func(conn *ldap.Conn) error {
@@ -108,7 +118,15 @@ ldap:
 		}
 		modify := ldap.NewModifyRequest("uid=bob,"+testing_openldap.PeopleDN, nil)
 		modify.Replace("mail", []string{"robert@example.test"})
-		return conn.Modify(modify)
+		if err := conn.Modify(modify); err != nil {
+			return err
+		}
+		members := ldap.NewModifyRequest("cn=sales,"+testing_openldap.PeopleDN, nil)
+		members.Replace("member", []string{"uid=bob," + testing_openldap.PeopleDN, outside})
+		if err := conn.Modify(members); err != nil {
+			return err
+		}
+		return conn.ModifyDN(ldap.NewModifyDNRequest("cn=sales,"+testing_openldap.PeopleDN, "cn=sales-team", true, ""))
 	})
 	if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"incremental"`) {
 		t.Fatalf("second sync log = %s", log)
@@ -123,6 +141,27 @@ ldap:
 	if bob := findUser(t, stack, "bob"); bob == nil || bob.Email != "robert@example.test" {
 		t.Fatalf("bob = %+v", bob)
 	}
+	if group, members := findGroup(t, stack); group == nil || group.Name != "sales-team" || !slices.Equal(members, []string{bob.ID}) {
+		t.Fatalf("group = %+v members = %v, want sales renamed to sales-team with bob only", group, members)
+	}
+}
+
+// findGroup は default のテナントのただ一つの Group と、メンバーの User の ID を返す。
+func findGroup(t *testing.T, stack *testing_stack.Stack) (*groupdomain.Group, []string) {
+	t.Helper()
+	groups, err := stack.Groups.ListAll(t.Context(), tenancydomain.DefaultTenantID)
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("groups = %+v, err = %v", groups, err)
+	}
+	members, err := stack.Groups.ListMembersByGroup(t.Context(), tenancydomain.DefaultTenantID, groups[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, len(members))
+	for i, member := range members {
+		ids[i] = member.UserID
+	}
+	return groups[0], ids
 }
 
 type user struct{ ID, Email string }

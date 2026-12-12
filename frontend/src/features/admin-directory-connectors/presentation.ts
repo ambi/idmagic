@@ -59,6 +59,7 @@ const ITEM_ERROR_KEYS: Record<string, keyof Dictionary> = {
   invalid_attribute: 'itemErrorInvalidAttribute',
   quota_exceeded: 'itemErrorQuotaExceeded',
   user_deleted: 'itemErrorUserDeleted',
+  group_name_conflict: 'itemErrorGroupNameConflict',
 }
 
 // itemErrorLabel は仕様が増やしたエラーコードを隠さないよう、引けない値を生のまま返す。

@@ -21,6 +21,7 @@ import (
 type fakeDirectory struct {
 	entries    []directoryconnectordomain.Entry
 	byBase     map[string][]directoryconnectordomain.Entry
+	byFilter   map[string][]directoryconnectordomain.Entry // フィルターごとのエントリ。User の検索より優先する
 	root       directoryconnectordomain.RootInfo
 	connectErr error
 	filters    []string
@@ -45,6 +46,9 @@ func (d *fakeDirectory) Search(_ context.Context, baseDN, filter string, _ []str
 	if d.byBase != nil {
 		entries = d.byBase[baseDN]
 	}
+	if found, ok := d.byFilter[filter]; ok {
+		entries = found
+	}
 	for chunk := range slices.Chunk(entries, 30) {
 		if err := page(chunk); err != nil {
 			return err
@@ -59,6 +63,7 @@ func (d *fakeDirectory) Close() error { return nil }
 type recordingAPI struct {
 	calls    []string
 	batches  map[string][]directoryconnectordomain.Item
+	groups   map[string][]directoryconnectordomain.GroupItem
 	failures map[string][]error // 要求の名前ごとに、先頭から一つずつ返す失敗
 	runs     int
 }
@@ -90,6 +95,17 @@ func (a *recordingAPI) SendBatch(_ context.Context, runID, batchID string, items
 		a.batches = map[string][]directoryconnectordomain.Item{}
 	}
 	a.batches[batchID] = items
+	return nil
+}
+
+func (a *recordingAPI) SendGroupBatch(_ context.Context, runID, batchID string, items []directoryconnectordomain.GroupItem) error {
+	if err := a.fail("groups " + batchID); err != nil {
+		return err
+	}
+	if a.groups == nil {
+		a.groups = map[string][]directoryconnectordomain.GroupItem{}
+	}
+	a.groups[batchID] = items
 	return nil
 }
 

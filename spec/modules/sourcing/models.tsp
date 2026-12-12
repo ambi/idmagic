@@ -417,8 +417,14 @@ model IngestionRun {
 
 @doc("保留時に保存した候補の判定値と管理者の判断。")
 model DirectoryIngestionProtection {
+  @doc("無効化の候補の User の数。")
   candidate_count: int64;
+  @doc("判定時の同じ Connector の対応を持つ `active` の User の数。")
   active_count: int64;
+  @doc("削除の候補の Group の数。")
+  group_candidate_count: int64;
+  @doc("判定時の同じ Connector の対応を持つ Group の数。")
+  group_count: int64;
   accidental_deletion_count_threshold: int64;
   accidental_deletion_percent_threshold: int64;
   held_at: utcDateTime;
@@ -427,10 +433,20 @@ model DirectoryIngestionProtection {
   discarded_at?: utcDateTime;
 }
 
-@doc("保留時に保存した User の候補。")
+@doc("保留時に保存した User か Group の候補。")
 model DirectoryIngestionCandidate {
-  user_id: string;
+  kind: DirectoryItemKind;
+  @doc("`kind` が `user` のときだけ返す。")
+  user_id?: string;
+  @doc("`kind` が `group` のときだけ返す。")
+  group_id?: string;
   external_id: string;
+}
+
+@doc("項目の種類。")
+enum DirectoryItemKind {
+  user,
+  group,
 }
 
 @doc("Connector の操作が競合している。Problem Details の type は urn:idmagic:error:ingestion_run_busy。")
@@ -443,6 +459,8 @@ model DirectoryIngestionRunHeld {
   runId: string;
   candidateCount: int64;
   activeCount: int64;
+  groupCandidateCount: int64;
+  groupCount: int64;
   countThreshold: int64;
   percentThreshold: int64;
 }
@@ -526,6 +544,8 @@ enum DirectoryItemError {
   invalid_attribute,
   quota_exceeded,
   user_deleted,
+  @doc("同じテナントの、対応のないか別の対応の Group と名前が衝突する。")
+  group_name_conflict,
 }
 
 
@@ -545,9 +565,45 @@ model DirectoryUserBatchResult {
 }
 
 
+@doc("Directory Connector が送る Group の一件。メンバーの多い Group は、同じ `external_id` の項目を複数のバッチに分けて送り、同じ実行で送った `members` の和を直接のメンバーとする。")
+model DirectoryGroupItem {
+  @doc("`objectGUID` や `entryUUID` のような、名前の変更で変わらない ID。バッチの中で重複できない。")
+  @minLength(1)
+  @maxLength(256)
+  external_id: string;
+  @doc("`true` なら Group を削除する。ほかの属性を読まない。")
+  deleted?: boolean = false;
+  @doc("Group の名前。削除でない項目では必須であり、前後の空白を除いて 1 から 100 文字である。")
+  @maxLength(100)
+  name?: string;
+  @doc("直接のメンバーの User の外部の不変 ID。項目の中で重複できず、バッチ全体で 1,000 件までである。同じ Connector の対応を持たない ID は無視する。")
+  @maxItems(1000)
+  members?: string[] = #[];
+}
+
+
+@doc("Group の項目のバッチ。")
+model DirectoryGroupBatchRequest {
+  @doc("Connector が付けるバッチの ID。同じ実行で同じ ID と同じ項目の再送は、最初の結果を返す。User のバッチと同じ ID は使えない。")
+  @minLength(1)
+  @maxLength(128)
+  batch_id: string;
+  @minItems(1)
+  @maxItems(100)
+  items: DirectoryGroupItem[];
+}
+
+
+@doc("Group のバッチの項目ごとの結果。項目を送られた順に並ぶ。")
+model DirectoryGroupBatchResult {
+  batch_id: string;
+  results: DirectoryItemResult[];
+}
+
+
 @doc("Directory Connector が取り込みの実行の完了を報告するリクエスト。")
 model CompleteIngestionRunRequest {
-  @doc("この実行で送ったバッチの項目の数の和。記録した数と一致しなければ完了を拒否する。")
+  @doc("この実行で送った User と Group のバッチの項目の数の和。記録した数と一致しなければ完了を拒否する。")
   @minValue(0)
   item_count: int32;
 }
@@ -564,6 +620,8 @@ model IngestionRunCounts {
   failed: int32;
   @doc("完全な再同期の完了で無効にした User の数。")
   disabled: int32;
+  @doc("完全な再同期の完了か承認で削除した Group の数。")
+  deleted_groups: int32;
 }
 
 
@@ -576,6 +634,7 @@ model IngestionRunSummary {
 
 @doc("`failed` の項目。")
 model IngestionRunFailure {
+  kind: DirectoryItemKind;
   batch_id: string;
   external_id: string;
   error: DirectoryItemError;

@@ -64,13 +64,18 @@ func TestClientSignsAFreshJWTForEveryRequest(t *testing.T) {
 	if err := client.SendBatch(context.Background(), "run-7", "run-7-1", items); err != nil {
 		t.Fatal(err)
 	}
-	if err := client.CompleteRun(context.Background(), "run-7", 1); err != nil {
+	groups := []directoryconnectordomain.GroupItem{{ExternalID: "grp", Name: "Sales", Members: []string{}}}
+	if err := client.SendGroupBatch(context.Background(), "run-7", "run-7-2", groups); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.CompleteRun(context.Background(), "run-7", 2); err != nil {
 		t.Fatal(err)
 	}
 
 	wantPaths := []string{
 		"/realms/acme/directory-connector/v1/ingestion-runs",
 		"/realms/acme/directory-connector/v1/ingestion-runs/run-7/user-batches",
+		"/realms/acme/directory-connector/v1/ingestion-runs/run-7/group-batches",
 		"/realms/acme/directory-connector/v1/ingestion-runs/run-7/complete",
 	}
 	ids := map[string]bool{}
@@ -107,8 +112,13 @@ func TestClientSignsAFreshJWTForEveryRequest(t *testing.T) {
 	if batch["batch_id"] != "run-7-1" || item["enabled"] != false || item["external_id"] != "g1" {
 		t.Fatalf("batch body = %v", batch)
 	}
-	if (*seen)[2].body["item_count"] != float64(1) {
-		t.Fatalf("complete body = %v", (*seen)[2].body)
+	group := (*seen)[2].body
+	groupItem := group["items"].([]any)[0].(map[string]any)
+	if group["batch_id"] != "run-7-2" || groupItem["external_id"] != "grp" || groupItem["name"] != "Sales" || groupItem["members"] == nil {
+		t.Fatalf("group batch body = %v", group)
+	}
+	if (*seen)[3].body["item_count"] != float64(2) {
+		t.Fatalf("complete body = %v", (*seen)[3].body)
 	}
 }
 

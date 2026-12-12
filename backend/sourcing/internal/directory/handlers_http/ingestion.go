@@ -23,23 +23,26 @@ type runResponse struct {
 
 type protectionResponse struct {
 	disableThresholdsResponse
-	CandidateCount int        `json:"candidate_count"`
-	ActiveCount    int        `json:"active_count"`
-	HeldAt         time.Time  `json:"held_at"`
-	ApprovedAt     *time.Time `json:"approved_at,omitempty"`
-	ApprovedBy     string     `json:"approved_by,omitempty"`
-	DiscardedAt    *time.Time `json:"discarded_at,omitempty"`
+	CandidateCount      int        `json:"candidate_count"`
+	ActiveCount         int        `json:"active_count"`
+	GroupCandidateCount int        `json:"group_candidate_count"`
+	GroupCount          int        `json:"group_count"`
+	HeldAt              time.Time  `json:"held_at"`
+	ApprovedAt          *time.Time `json:"approved_at,omitempty"`
+	ApprovedBy          string     `json:"approved_by,omitempty"`
+	DiscardedAt         *time.Time `json:"discarded_at,omitempty"`
 }
 
 type countsResponse struct {
-	Batches   int `json:"batches"`
-	Items     int `json:"items"`
-	Created   int `json:"created"`
-	Updated   int `json:"updated"`
-	Unchanged int `json:"unchanged"`
-	Deleted   int `json:"deleted"`
-	Failed    int `json:"failed"`
-	Disabled  int `json:"disabled"`
+	Batches       int `json:"batches"`
+	Items         int `json:"items"`
+	Created       int `json:"created"`
+	Updated       int `json:"updated"`
+	Unchanged     int `json:"unchanged"`
+	Deleted       int `json:"deleted"`
+	Failed        int `json:"failed"`
+	Disabled      int `json:"disabled"`
+	DeletedGroups int `json:"deleted_groups"`
 }
 
 type runSummaryResponse struct {
@@ -54,15 +57,16 @@ type runDetailResponse struct {
 }
 
 type failureResponse struct {
-	BatchID    string `json:"batch_id"`
-	ExternalID string `json:"external_id"`
-	Error      string `json:"error"`
+	Kind       directorydomain.ItemKind `json:"kind"`
+	BatchID    string                   `json:"batch_id"`
+	ExternalID string                   `json:"external_id"`
+	Error      string                   `json:"error"`
 }
 
 func runJSON(run directorydomain.IngestionRun) runResponse {
 	r := runResponse{ID: run.ID, Mode: string(run.Mode), Status: string(run.Status), StartedAt: run.StartedAt, CompletedAt: run.CompletedAt}
 	if p := run.Protection; p != nil {
-		r.Protection = &protectionResponse{disableThresholdsResponse: toDisableThresholdsResponse(p.Thresholds), CandidateCount: len(p.Candidates), ActiveCount: p.ActiveCount, HeldAt: p.HeldAt, ApprovedAt: p.ApprovedAt, ApprovedBy: p.ApprovedBy, DiscardedAt: p.DiscardedAt}
+		r.Protection = &protectionResponse{disableThresholdsResponse: toDisableThresholdsResponse(p.Thresholds), CandidateCount: len(p.Candidates), ActiveCount: p.ActiveCount, GroupCandidateCount: len(p.GroupCandidates), GroupCount: p.GroupCount, HeldAt: p.HeldAt, ApprovedAt: p.ApprovedAt, ApprovedBy: p.ApprovedBy, DiscardedAt: p.DiscardedAt}
 	}
 	return r
 }
@@ -71,7 +75,7 @@ func runSummaryJSON(run directorydomain.IngestionRun) runSummaryResponse {
 	c := run.Counts
 	return runSummaryResponse{runResponse: runJSON(run), Counts: countsResponse{
 		Batches: c.Batches, Items: c.Items, Created: c.Created, Updated: c.Updated,
-		Unchanged: c.Unchanged, Deleted: c.Deleted, Failed: c.Failed, Disabled: c.Disabled,
+		Unchanged: c.Unchanged, Deleted: c.Deleted, Failed: c.Failed, Disabled: c.Disabled, DeletedGroups: c.DeletedGroups,
 	}}
 }
 
@@ -125,6 +129,35 @@ func (h handler) sendUserBatch(c *echo.Context) error {
 		items[n].Enabled = item.Enabled == nil || *item.Enabled
 	}
 	results, err := h.deps.Ingestion.ApplyUserBatch(c.Request().Context(), support.RequestTenantID(c), connector.ID, c.Param("run_id"), request.BatchID, items)
+	if body, ok := invalidBatch(err); ok {
+		return r.Status400(c, body)
+	}
+	if body, ok := runMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := runConflict(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"batch_id": request.BatchID, "results": toItemResultResponses(results)}))
+}
+
+func (h handler) sendGroupBatch(c *echo.Context) error {
+	r := contract.SendDirectoryGroupBatch{}
+	connector, ok, err := h.authenticateConnector(c, r)
+	if !ok {
+		return err
+	}
+	var request struct {
+		BatchID string                      `json:"batch_id"`
+		Items   []directorydomain.GroupItem `json:"items"`
+	}
+	if err := support.DecodeJSON(c.Request(), &request); err != nil {
+		return r.Status400(c, invalidRequest("invalid group batch"))
+	}
+	results, err := h.deps.Ingestion.ApplyGroupBatch(c.Request().Context(), support.RequestTenantID(c), connector.ID, c.Param("run_id"), request.BatchID, request.Items)
 	if body, ok := invalidBatch(err); ok {
 		return r.Status400(c, body)
 	}
@@ -197,7 +230,7 @@ func (h handler) getIngestionRun(c *echo.Context) error {
 	}
 	listed := make([]failureResponse, len(failures))
 	for n, failure := range failures {
-		listed[n] = failureResponse{BatchID: failure.BatchID, ExternalID: failure.ExternalID, Error: failure.Error}
+		listed[n] = failureResponse{Kind: failure.Kind, BatchID: failure.BatchID, ExternalID: failure.ExternalID, Error: failure.Error}
 	}
 	return r.Status200(c, contract.JSON(runDetailResponse{runSummaryJSON(run), listed}))
 }
@@ -318,20 +351,24 @@ func (h handler) listCandidates(c *echo.Context) error {
 		return err
 	}
 	type candidate struct {
-		UserID     string `json:"user_id"`
-		ExternalID string `json:"external_id"`
+		Kind       directorydomain.ItemKind `json:"kind"`
+		UserID     string                   `json:"user_id,omitempty"`
+		GroupID    string                   `json:"group_id,omitempty"`
+		ExternalID string                   `json:"external_id"`
 	}
-	listed := []candidate{}
-	total := 0
+	// User の候補、Group の候補の順に並べ、一つの列としてページに切る。
+	all := []candidate{}
 	if run.Protection != nil {
-		all := run.Protection.Candidates
-		total = len(all)
-		start := min(offset, total)
-		end := start + min(limit, total-start)
-		for _, v := range all[start:end] {
-			listed = append(listed, candidate{UserID: v.UserID, ExternalID: v.ExternalID})
+		for _, v := range run.Protection.Candidates {
+			all = append(all, candidate{Kind: directorydomain.KindUser, UserID: v.UserID, ExternalID: v.ExternalID})
+		}
+		for _, v := range run.Protection.GroupCandidates {
+			all = append(all, candidate{Kind: directorydomain.KindGroup, GroupID: v.GroupID, ExternalID: v.ExternalID})
 		}
 	}
+	total := len(all)
+	start := min(offset, total)
+	listed := all[start : start+min(limit, total-start)]
 	return r.Status200(c, contract.JSON(struct {
 		Candidates []candidate `json:"candidates"`
 		Total      int         `json:"total"`

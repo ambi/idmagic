@@ -52,6 +52,7 @@ func TestMainRefusesAnInvalidConfiguration(t *testing.T) {
 		"http realm url":       baseConfig(t, dir, "http://idp.test/realms/acme"),
 		"unknown dialect":      strings.Replace(valid, "dialect: openldap", "dialect: novell", 1),
 		"broken filter":        valid + "  user_filter: (objectClass=person\n",
+		"broken group filter":  valid + "  group_filter: (objectClass=group\n",
 		"unknown attribute":    valid + "  attributes:\n    phone: telephoneNumber\n",
 		"page size above 1000": valid + "  page_size: 1001\n",
 		"page size zero":       valid + "  page_size: 0\n",
@@ -88,6 +89,13 @@ func TestLoadConfigAppliesTheDefaultsAndPageSizeBounds(t *testing.T) {
 	}
 	if config.LDAP.BindPassword != "bind-secret" || config.Scope.Filter != "(objectClass=inetOrgPerson)" {
 		t.Fatalf("password trimmed=%t filter=%s", config.LDAP.BindPassword == "bind-secret", config.Scope.Filter)
+	}
+	if config.Scope.GroupFilter != "" {
+		t.Fatalf("group filter = %q, want groups not read by default", config.Scope.GroupFilter)
+	}
+	grouped, err := cli.LoadConfig(write(t, dir, "config.yaml", valid+"  group_filter: (cn=idmagic-*)\n"))
+	if err != nil || grouped.Scope.GroupFilter != "(cn=idmagic-*)" {
+		t.Fatalf("group filter = %q err=%v", grouped.Scope.GroupFilter, err)
 	}
 	explicit, err := cli.LoadConfig(write(t, dir, "config.yaml", valid+"sync:\n  interval: 10m\n  full_interval: 12h\n"))
 	if err != nil || explicit.Interval != 10*time.Minute || explicit.FullInterval != 12*time.Hour {

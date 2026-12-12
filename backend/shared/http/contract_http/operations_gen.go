@@ -7637,6 +7637,29 @@ func (SamlSingleSignOnDefault) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
+// SendDirectoryGroupBatch は操作 SendDirectoryGroupBatch が宣言した状態コードの応答だけを書く。
+type SendDirectoryGroupBatch struct{}
+
+func (SendDirectoryGroupBatch) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (SendDirectoryGroupBatch) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (SendDirectoryGroupBatch) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (SendDirectoryGroupBatch) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (SendDirectoryGroupBatch) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
 // SendDirectoryUserBatch は操作 SendDirectoryUserBatch が宣言した状態コードの応答だけを書く。
 type SendDirectoryUserBatch struct{}
 

@@ -45,6 +45,7 @@ export function IngestionRunsCard({
                 <th className={CELL}>{t.headerDeleted}</th>
                 <th className={CELL}>{t.headerFailed}</th>
                 <th className={CELL}>{t.headerDisabledUsers}</th>
+                <th className={CELL}>{t.headerDeletedGroups}</th>
                 <th className={CELL} />
               </tr>
             </thead>
@@ -56,11 +57,21 @@ export function IngestionRunsCard({
                     <td className={CELL}>
                       {runStatusLabel(run.status, t)}
                       {run.protection ? (
-                        <p className="text-xs text-amber-700">
-                          {t.holdSummary
-                            .replace('{candidates}', formatNumber(run.protection.candidate_count))
-                            .replace('{active}', formatNumber(run.protection.active_count))}
-                        </p>
+                        <div className="text-xs text-amber-700">
+                          <p>
+                            {t.holdSummary
+                              .replace('{candidates}', formatNumber(run.protection.candidate_count))
+                              .replace('{active}', formatNumber(run.protection.active_count))}
+                          </p>
+                          <p>
+                            {t.groupHoldSummary
+                              .replace(
+                                '{candidates}',
+                                formatNumber(run.protection.group_candidate_count),
+                              )
+                              .replace('{total}', formatNumber(run.protection.group_count))}
+                          </p>
+                        </div>
                       ) : null}
                     </td>
                     <td className={CELL}>{formatDateTime(run.started_at)}</td>
@@ -78,6 +89,7 @@ export function IngestionRunsCard({
                       {formatNumber(run.counts.failed)}
                     </td>
                     <td className={CELL}>{formatNumber(run.counts.disabled)}</td>
+                    <td className={CELL}>{formatNumber(run.counts.deleted_groups)}</td>
                     <td className={`${CELL} text-right`}>
                       {run.counts.failed > 0 ? (
                         <Button
@@ -92,7 +104,7 @@ export function IngestionRunsCard({
                   </tr>
                   {openRunID === run.id ? (
                     <tr className="border-t border-slate-100 bg-slate-50">
-                      <td colSpan={12} className="p-4">
+                      <td colSpan={13} className="p-4">
                         <RunFailures connectorID={connectorID} runID={run.id} t={t} />
                       </td>
                     </tr>
@@ -152,6 +164,7 @@ function RunFailures({
       <table className="w-full text-left text-xs">
         <thead className="font-semibold text-slate-500">
           <tr>
+            <th className="py-1.5 pr-4">{t.headerKind}</th>
             <th className="py-1.5 pr-4">{t.headerExternalId}</th>
             <th className="py-1.5 pr-4">{t.headerError}</th>
             <th className="py-1.5">{t.headerBatchId}</th>
@@ -160,9 +173,10 @@ function RunFailures({
         <tbody>
           {(state.run.failures ?? []).map((failure) => (
             <tr
-              key={`${failure.batch_id}/${failure.external_id}`}
+              key={`${failure.batch_id}/${failure.kind}/${failure.external_id}`}
               className="border-t border-slate-200 text-slate-700"
             >
+              <td className="py-1.5 pr-4">{failure.kind === 'group' ? t.kindGroup : t.kindUser}</td>
               <td className="break-all py-1.5 pr-4 font-mono">{failure.external_id}</td>
               <td className="py-1.5 pr-4">{itemErrorLabel(failure.error, t)}</td>
               <td className="break-all py-1.5 font-mono">{failure.batch_id}</td>

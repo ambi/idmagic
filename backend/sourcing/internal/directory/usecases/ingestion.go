@@ -1,6 +1,7 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"uuid"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -36,9 +38,12 @@ type IngestionDeps struct {
 	Emit         func(spec.DomainEvent)
 	Runs         directoryinternalports.IngestionRunRepository
 	Correlations directoryinternalports.CorrelationRepository
-	Users        userports.UserRepository
-	Writes       directoryports.IdentityWrites
-	Lifecycle    directoryports.UserLifecycle
+	// GroupCorrelations と Groups は Group の取り込みが使う対応と、所有者の Group の読み取りである。
+	GroupCorrelations directoryinternalports.GroupCorrelationRepository
+	Groups            groupports.GroupRepository
+	Users             userports.UserRepository
+	Writes            directoryports.IdentityWrites
+	Lifecycle         directoryports.UserLifecycle
 }
 
 // Ingestion は Connector が送る差分を、外部の不変 ID で対応する User へ反映する。
@@ -66,6 +71,7 @@ func WithIngestionClock(now func() time.Time) IngestionOption {
 
 // Failure は実行の失敗した項目である。
 type Failure struct {
+	Kind       directorydomain.ItemKind
 	BatchID    string
 	ExternalID string
 	Error      string
@@ -99,30 +105,41 @@ func (i *Ingestion) ApplyUserBatch(ctx context.Context, tenantID, connectorID, r
 		if err := directorydomain.ValidateUserBatch(batchID, items); err != nil {
 			return nil, err
 		}
-		digest := directorydomain.BatchDigest(items)
-		if recorded, err := i.deps.Runs.FindBatch(ctx, tenantID, runID, batchID); err != nil || recorded != nil {
-			if err != nil {
-				return nil, err
+		return i.applyBatch(ctx, run, batchID, directorydomain.BatchDigest(items), func() ([]directorydomain.ItemResult, error) {
+			results := make([]directorydomain.ItemResult, len(items))
+			for n, item := range items {
+				if results[n], err = i.applyItem(ctx, run, item); err != nil {
+					return nil, err
+				}
 			}
-			return replay(*recorded, digest)
-		}
-		if run.Status != directorydomain.RunRunning {
-			return nil, ErrRunClosed
-		}
-		results := make([]directorydomain.ItemResult, len(items))
-		for n, item := range items {
-			if results[n], err = i.applyItem(ctx, run, item); err != nil {
-				return nil, err
-			}
-		}
-		recorded, err := i.deps.Runs.RecordBatch(ctx, directorydomain.IngestionBatch{
-			TenantID: tenantID, RunID: runID, BatchID: batchID, Digest: digest, Results: results, RecordedAt: i.now().UTC(),
+			return results, nil
 		})
+	})
+}
+
+// applyBatch は、記録したバッチの再送には記録した結果を返し、新しいバッチは running の実行にだけ
+// apply で適用して記録する。
+func (i *Ingestion) applyBatch(ctx context.Context, run directorydomain.IngestionRun, batchID, digest string, apply func() ([]directorydomain.ItemResult, error)) ([]directorydomain.ItemResult, error) {
+	if recorded, err := i.deps.Runs.FindBatch(ctx, run.TenantID, run.ID, batchID); err != nil || recorded != nil {
 		if err != nil {
 			return nil, err
 		}
-		return replay(recorded, digest)
+		return replay(*recorded, digest)
+	}
+	if run.Status != directorydomain.RunRunning {
+		return nil, ErrRunClosed
+	}
+	results, err := apply()
+	if err != nil {
+		return nil, err
+	}
+	recorded, err := i.deps.Runs.RecordBatch(ctx, directorydomain.IngestionBatch{
+		TenantID: run.TenantID, RunID: run.ID, BatchID: batchID, Digest: digest, Results: results, RecordedAt: i.now().UTC(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return replay(recorded, digest)
 }
 
 // replay は記録したバッチの結果を返す。同じ ID で項目が違えば、どちらの結果も返さない。
@@ -149,7 +166,10 @@ func (i *Ingestion) CompleteRun(ctx context.Context, tenantID, connectorID, runI
 		case itemCount != run.Counts.Items:
 			return directorydomain.IngestionRun{}, ErrRunIncomplete
 		}
-		disabled := 0
+		if err := i.reconcileMemberships(ctx, run); err != nil {
+			return directorydomain.IngestionRun{}, err
+		}
+		disabled, deletedGroups := 0, 0
 		if run.Mode == directorydomain.ModeFull {
 			settings, err := i.deps.Connectors.Find(ctx, tenantID, connectorID)
 			if err != nil {
@@ -165,28 +185,48 @@ func (i *Ingestion) CompleteRun(ctx context.Context, tenantID, connectorID, runI
 			if err != nil {
 				return directorydomain.IngestionRun{}, err
 			}
-			if settings.Thresholds.RequiresApproval(len(candidates), active) {
+			groupCandidates, groups, err := i.groupDeleteCandidates(ctx, run)
+			if err != nil {
+				return directorydomain.IngestionRun{}, err
+			}
+			if settings.Thresholds.RequiresApproval(len(candidates), active) || settings.Thresholds.RequiresApproval(len(groupCandidates), groups) {
 				run.Status = directorydomain.RunAwaitingApproval
-				run.Protection = &directorydomain.IngestionProtection{Thresholds: settings.Thresholds, ActiveCount: active, HeldAt: i.now().UTC(), Candidates: candidates}
+				run.Protection = &directorydomain.IngestionProtection{
+					Thresholds: settings.Thresholds, ActiveCount: active, HeldAt: i.now().UTC(), Candidates: candidates,
+					GroupCount: groups, GroupCandidates: groupCandidates,
+				}
 				if err := i.deps.Runs.SaveProgress(ctx, run); err != nil {
 					return directorydomain.IngestionRun{}, err
 				}
-				i.deps.Emit(&directorydomain.DirectoryIngestionRunHeld{At: run.Protection.HeldAt, TenantID: tenantID, ConnectorID: connectorID, RunID: runID, CandidateCount: len(candidates), ActiveCount: active, CountThreshold: settings.Thresholds.Count, PercentThreshold: settings.Thresholds.Percent})
+				i.deps.Emit(&directorydomain.DirectoryIngestionRunHeld{
+					At: run.Protection.HeldAt, TenantID: tenantID, ConnectorID: connectorID, RunID: runID,
+					CandidateCount: len(candidates), ActiveCount: active, GroupCandidateCount: len(groupCandidates), GroupCount: groups,
+					CountThreshold: settings.Thresholds.Count, PercentThreshold: settings.Thresholds.Percent,
+				})
 				return run, nil
 			}
 			if disabled, err = i.disableNotSeen(ctx, run); err != nil {
 				return directorydomain.IngestionRun{}, err
 			}
+			for _, candidate := range groupCandidates {
+				deleted, err := i.deleteCandidateGroup(ctx, run, candidate)
+				if err != nil {
+					return directorydomain.IngestionRun{}, err
+				}
+				if deleted {
+					deletedGroups++
+				}
+			}
 		}
 		completedAt := i.now().UTC()
-		changed, err := i.deps.Runs.Complete(ctx, tenantID, runID, completedAt, disabled)
+		changed, err := i.deps.Runs.Complete(ctx, tenantID, runID, completedAt, disabled, deletedGroups)
 		if err != nil {
 			return directorydomain.IngestionRun{}, err
 		}
 		if !changed {
 			return directorydomain.IngestionRun{}, ErrRunClosed
 		}
-		run.Status, run.CompletedAt, run.Counts.Disabled = directorydomain.RunCompleted, &completedAt, disabled
+		run.Status, run.CompletedAt, run.Counts.Disabled, run.Counts.DeletedGroups = directorydomain.RunCompleted, &completedAt, disabled, deletedGroups
 		return run, nil
 	})
 }
@@ -305,6 +345,23 @@ func (i *Ingestion) ApproveRun(ctx context.Context, tenantID, connectorID, runID
 				return directorydomain.IngestionRun{}, err
 			}
 		}
+		for n, candidate := range run.Protection.GroupCandidates {
+			if candidate.Done {
+				continue
+			}
+			// 削除は対応も消すので、再送では対応がなく、処理済みとして扱う。
+			deleted, err := i.deleteCandidateGroup(ctx, run, candidate)
+			if err != nil {
+				return directorydomain.IngestionRun{}, err
+			}
+			if deleted {
+				run.Counts.DeletedGroups++
+			}
+			run.Protection.GroupCandidates[n].Done = true
+			if err := i.deps.Runs.SaveProgress(ctx, run); err != nil {
+				return directorydomain.IngestionRun{}, err
+			}
+		}
 		now := i.now().UTC()
 		run.Status = directorydomain.RunCompleted
 		run.CompletedAt = &now
@@ -360,7 +417,7 @@ func (i *Ingestion) GetRun(ctx context.Context, tenantID, connectorID, runID str
 			if len(failures) == maxListedFailures {
 				return run, failures, nil
 			}
-			failures = append(failures, Failure{BatchID: batch.BatchID, ExternalID: result.ExternalID, Error: result.Error})
+			failures = append(failures, Failure{Kind: cmp.Or(result.Kind, directorydomain.KindUser), BatchID: batch.BatchID, ExternalID: result.ExternalID, Error: result.Error})
 		}
 	}
 	return run, failures, nil
@@ -493,9 +550,9 @@ func writeOutcome(item directorydomain.UserItem, success directorydomain.ItemOut
 }
 
 func outcome(item directorydomain.UserItem, outcome directorydomain.ItemOutcome) directorydomain.ItemResult {
-	return directorydomain.ItemResult{ExternalID: item.ExternalID, Outcome: outcome}
+	return directorydomain.ItemResult{Kind: directorydomain.KindUser, ExternalID: item.ExternalID, Outcome: outcome}
 }
 
 func failed(item directorydomain.UserItem, code string) directorydomain.ItemResult {
-	return directorydomain.ItemResult{ExternalID: item.ExternalID, Outcome: directorydomain.OutcomeFailed, Error: code}
+	return directorydomain.ItemResult{Kind: directorydomain.KindUser, ExternalID: item.ExternalID, Outcome: directorydomain.OutcomeFailed, Error: code}
 }

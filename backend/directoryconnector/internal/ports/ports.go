@@ -27,6 +27,7 @@ type IngestionAPI interface {
 	Heartbeat(ctx context.Context) error
 	StartRun(ctx context.Context, mode directoryconnectordomain.Mode) (runID string, err error)
 	SendBatch(ctx context.Context, runID, batchID string, items []directoryconnectordomain.Item) error
+	SendGroupBatch(ctx context.Context, runID, batchID string, items []directoryconnectordomain.GroupItem) error
 	CompleteRun(ctx context.Context, runID string, itemCount int) error
 }
 

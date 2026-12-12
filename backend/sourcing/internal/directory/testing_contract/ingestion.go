@@ -19,11 +19,16 @@ type IngestionFixture struct {
 		directoryinternalports.CorrelationRepository
 		directoryports.CorrelationWriter
 	}
+	GroupCorrelations interface {
+		directoryinternalports.GroupCorrelationRepository
+		directoryports.GroupCorrelationWriter
+	}
 	Runs          directoryinternalports.IngestionRunRepository
 	TenantID      string
 	OtherTenantID string
 	NewConnector  func(t *testing.T, tenantID string) string
 	NewUser       func(t *testing.T, tenantID string) string
+	NewGroup      func(t *testing.T, tenantID string) string
 }
 
 // RunIngestion は REQ-SOURCING-015〜019 が保存先に求める、対応の範囲、実行の打ち切り、
@@ -137,17 +142,17 @@ func RunIngestion(t *testing.T, f IngestionFixture) {
 			t.Fatalf("counts = %+v, want %+v", got.Counts, want)
 		}
 
-		if changed, err := f.Runs.Complete(ctx, f.TenantID, older.ID, base, 0); err != nil || changed {
+		if changed, err := f.Runs.Complete(ctx, f.TenantID, older.ID, base, 0, 0); err != nil || changed {
 			t.Fatalf("Complete of a superseded run = %v, %v", changed, err)
 		}
-		if changed, err := f.Runs.Complete(ctx, f.TenantID, newer.ID, base.Add(time.Hour), 4); err != nil || !changed {
+		if changed, err := f.Runs.Complete(ctx, f.TenantID, newer.ID, base.Add(time.Hour), 4, 2); err != nil || !changed {
 			t.Fatalf("Complete = %v, %v", changed, err)
 		}
 		completed, _ := f.Runs.Find(ctx, f.TenantID, connector, newer.ID)
-		if completed.Status != directorydomain.RunCompleted || completed.CompletedAt == nil || !completed.CompletedAt.Equal(base.Add(time.Hour)) || completed.Counts.Disabled != 4 {
+		if completed.Status != directorydomain.RunCompleted || completed.CompletedAt == nil || !completed.CompletedAt.Equal(base.Add(time.Hour)) || completed.Counts.Disabled != 4 || completed.Counts.DeletedGroups != 2 {
 			t.Fatalf("completed run = %+v", completed)
 		}
-		if changed, err := f.Runs.Complete(ctx, f.TenantID, newer.ID, base, 0); err != nil || changed {
+		if changed, err := f.Runs.Complete(ctx, f.TenantID, newer.ID, base, 0, 0); err != nil || changed {
 			t.Fatalf("Complete twice = %v, %v", changed, err)
 		}
 
@@ -160,6 +165,82 @@ func RunIngestion(t *testing.T, f IngestionFixture) {
 		}
 	})
 
+	t.Run("group correlations", func(t *testing.T) {
+		seen, missed, replaced, foreignGroup := f.NewGroup(t, f.TenantID), f.NewGroup(t, f.TenantID), f.NewGroup(t, f.TenantID), f.NewGroup(t, f.OtherTenantID)
+		first, second := uuid.NewV4().String(), uuid.NewV4().String()
+		for _, c := range []directoryports.GroupCorrelation{
+			{TenantID: f.TenantID, ConnectorID: connector, ExternalID: "b-seen", GroupID: seen, LastSeenRunID: first},
+			{TenantID: f.TenantID, ConnectorID: connector, ExternalID: "a-missed", GroupID: missed, LastSeenRunID: first},
+			{TenantID: f.OtherTenantID, ConnectorID: foreign, ExternalID: "b-seen", GroupID: foreignGroup, LastSeenRunID: first},
+		} {
+			if err := f.GroupCorrelations.SaveGroupCorrelation(ctx, c); err != nil {
+				t.Fatalf("SaveGroupCorrelation: %v", err)
+			}
+		}
+		got, err := f.GroupCorrelations.Find(ctx, f.TenantID, connector, "b-seen")
+		if err != nil || got == nil || got.GroupID != seen {
+			t.Fatalf("Find = %+v, %v", got, err)
+		}
+		for _, scope := range [][2]string{{f.TenantID, sibling}, {f.OtherTenantID, connector}} {
+			if got, err := f.GroupCorrelations.Find(ctx, scope[0], scope[1], "b-seen"); err != nil || got != nil {
+				t.Fatalf("Find outside the connector %v = %+v, %v", scope, got, err)
+			}
+		}
+		if err := f.GroupCorrelations.MarkSeen(ctx, f.TenantID, connector, "b-seen", second); err != nil {
+			t.Fatal(err)
+		}
+		listed, err := f.GroupCorrelations.List(ctx, f.TenantID, connector)
+		if err != nil || len(listed) != 2 || listed[0].ExternalID != "a-missed" || listed[1].LastSeenRunID != second {
+			t.Fatalf("List = %+v, %v; want ordered by external ID with the mark", listed, err)
+		}
+		// 同じ Connector と外部の不変 ID の保存は、古い対応を新しい Group へ置き換える。
+		if err := f.GroupCorrelations.SaveGroupCorrelation(ctx, directoryports.GroupCorrelation{TenantID: f.TenantID, ConnectorID: connector, ExternalID: "a-missed", GroupID: replaced, LastSeenRunID: second}); err != nil {
+			t.Fatalf("replacing SaveGroupCorrelation: %v", err)
+		}
+		if got, _ := f.GroupCorrelations.Find(ctx, f.TenantID, connector, "a-missed"); got == nil || got.GroupID != replaced {
+			t.Fatalf("replaced correlation = %+v", got)
+		}
+		managed, err := f.GroupCorrelations.CorrelatedGroupIDs(ctx, f.TenantID, []string{seen, missed, replaced, foreignGroup, "not-a-uuid"})
+		if err != nil || !managed[seen] || managed[missed] || !managed[replaced] || managed[foreignGroup] {
+			t.Fatalf("CorrelatedGroupIDs = %v, %v", managed, err)
+		}
+		if err := f.GroupCorrelations.Delete(ctx, f.TenantID, connector, "b-seen"); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := f.GroupCorrelations.Find(ctx, f.TenantID, connector, "b-seen"); got != nil {
+			t.Fatalf("deleted correlation = %+v", got)
+		}
+		if got, _ := f.GroupCorrelations.Find(ctx, f.OtherTenantID, foreign, "b-seen"); got == nil {
+			t.Fatal("Delete removed another tenant's correlation")
+		}
+	})
+
+	t.Run("group members reported in a run", func(t *testing.T) {
+		run := directorydomain.IngestionRun{TenantID: f.TenantID, ConnectorID: sibling, ID: uuid.NewV4().String(), Mode: directorydomain.ModeIncremental, Status: directorydomain.RunRunning, StartedAt: base}
+		other := run
+		other.ID = uuid.NewV4().String()
+		for _, r := range []directorydomain.IngestionRun{run, other} {
+			if err := f.Runs.Start(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, members := range [][]string{{"m1", "m2"}, {"m2", "m3"}, {}} {
+			if err := f.Runs.RecordGroupMembers(ctx, f.TenantID, run.ID, "g", members); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := f.Runs.RecordGroupMembers(ctx, f.TenantID, other.ID, "g", []string{"m9"}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.Runs.GroupMembers(ctx, f.TenantID, run.ID, "g")
+		if err != nil || len(got) != 3 || !got["m1"] || !got["m2"] || !got["m3"] {
+			t.Fatalf("GroupMembers = %v, %v; want the union of the recorded members", got, err)
+		}
+		if got, err := f.Runs.GroupMembers(ctx, f.TenantID, run.ID, "h"); err != nil || len(got) != 0 {
+			t.Fatalf("GroupMembers of an unreported group = %v, %v", got, err)
+		}
+	})
+
 	t.Run("protection and connector lock", func(t *testing.T) {
 		id := uuid.NewV4().String()
 		run := directorydomain.IngestionRun{TenantID: f.TenantID, ConnectorID: connector, ID: id, Mode: directorydomain.ModeFull, Status: directorydomain.RunRunning, StartedAt: base}
@@ -167,13 +248,21 @@ func RunIngestion(t *testing.T, f IngestionFixture) {
 			t.Fatal(err)
 		}
 		run.Status = directorydomain.RunAwaitingApproval
-		run.Protection = &directorydomain.IngestionProtection{Thresholds: directorydomain.DisableThresholds{Count: 1, Percent: 20}, ActiveCount: 10, HeldAt: base, Candidates: []directorydomain.DisableCandidate{{UserID: uuid.NewV4().String(), ExternalID: "saved"}}}
+		run.Protection = &directorydomain.IngestionProtection{
+			Thresholds: directorydomain.DisableThresholds{Count: 1, Percent: 20}, ActiveCount: 10, HeldAt: base,
+			Candidates: []directorydomain.DisableCandidate{{UserID: uuid.NewV4().String(), ExternalID: "saved"}},
+			GroupCount: 3, GroupCandidates: []directorydomain.GroupDeleteCandidate{{GroupID: uuid.NewV4().String(), ExternalID: "saved-group"}},
+		}
+		run.Counts.DeletedGroups = 2
 		if err := f.Runs.SaveProgress(ctx, run); err != nil {
 			t.Fatal(err)
 		}
 		got, err := f.Runs.Find(ctx, f.TenantID, connector, id)
 		if err != nil || got.Protection == nil || got.Protection.Candidates[0].ExternalID != "saved" || got.Protection.Thresholds.Count != 1 {
 			t.Fatalf("saved = %+v, %v", got, err)
+		}
+		if got.Protection.GroupCount != 3 || len(got.Protection.GroupCandidates) != 1 || got.Protection.GroupCandidates[0].ExternalID != "saved-group" || got.Counts.DeletedGroups != 2 {
+			t.Fatalf("saved group protection = %+v, deleted groups %d", got.Protection, got.Counts.DeletedGroups)
 		}
 		got.Protection.Candidates[0].Done = true
 		again, _ := f.Runs.Find(ctx, f.TenantID, connector, id)

@@ -2,13 +2,13 @@
 
 ## 概要
 
-この文書は、閉域の Active Directory と LDAP を取り込み元とする Directory Connector を、テナントに登録し、その呼び出しを認証し、Connector が送る差分から User を取り込む仕様である。
+この文書は、閉域の Active Directory と LDAP を取り込み元とする Directory Connector を、テナントに登録し、その呼び出しを認証し、Connector が送る差分から User と、選んだグループとその直接のメンバーシップを取り込む仕様である。
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | Directory Connector の作成、登録、無効化、Connector の呼び出しの認証、User の取り込みと取り込みの実行の記録、それらの管理画面 |
+| 責務 | Directory Connector の作成、登録、無効化、Connector の呼び出しの認証、User と Group の取り込みと取り込みの実行の記録、それらの管理画面 |
 | 行為者 | テナント管理者、Directory Connector |
-| 扱わないもの | グループの取り込みは提供しない。Connector の実行環境、LDAP の読み取り、LDAP の属性から正規の属性への対応付けは [DirectoryConnector](../../directory-connector/README.md) が担当する。二つのモジュールの契約は Connector API だけである |
+| 扱わないもの | 入れ子のグループの展開と、取り込んでいない User の所属は扱わない。Connector の実行環境、LDAP の読み取り、LDAP の属性から正規の属性への対応付けは [DirectoryConnector](../../directory-connector/README.md) が担当する。二つのモジュールの契約は Connector API だけである |
 
 Directory Connector は、AD と同じ閉域のネットワークに置く実行単位であり、IdMagic へ外向きの接続だけを行う。
 IdMagic は AD への到達経路も、AD の資格情報も持たない。
@@ -34,7 +34,7 @@ JWT の `aud` には、テナントの発行者識別子に `/directory-connecto
 
 ### 取り込み
 
-Connector は、取り込みの実行（[用語集](../glossary.md)の IngestionRun）を始め、User の項目のバッチを送り、送った項目の数を添えて実行の完了を報告する。
+Connector は、取り込みの実行（[用語集](../glossary.md)の IngestionRun）を始め、User の項目のバッチ、続いて Group の項目のバッチを送り、送った項目の数を添えて実行の完了を報告する。
 差分の位置（SourceCursor）は Connector の手元だけに置き、IdMagic は保存しない。
 Connector を再導入して位置を失ったときは、完全な再同期で回復する。
 
@@ -44,15 +44,23 @@ Connector を再導入して位置を失ったときは、完全な再同期で�
 | 実行の状態 | `running`、`completed`、`superseded` |
 | User の項目 | 外部の不変 ID、削除かどうか、有効かどうか、`preferred_username`、`name`、`given_name`、`family_name`、`email`、`employee_number`、`department`、`on_premises_immutable_id` |
 | 外部の不変 ID | AD の `objectGUID` や LDAP の `entryUUID` のような、名前の変更で変わらない ID。1 から 256 文字の文字列であり、正規化せずに比べる |
-| 対応 | Connector と外部の不変 ID の組から内部の User への対応（[用語集](../glossary.md)の SourceCorrelation）と、その対応が最後に現れた実行 |
+| 対応 | Connector と外部の不変 ID の組から内部の User か Group への対応（[用語集](../glossary.md)の SourceCorrelation）と、その対応が最後に現れた実行 |
+| Group の項目 | 外部の不変 ID、削除かどうか、`name`、`members`（直接のメンバーの User の外部の不変 ID） |
+| Group のメンバー | 一つの実行で同じ Group の項目に送られた `members` の和。メンバーの多い Group は、同じ外部の不変 ID の項目を複数のバッチに分けて送る |
 | バッチ | Connector が付けたバッチの ID、項目のダイジェスト、項目ごとの結果 |
 | 項目の結果 | `created`、`updated`、`unchanged`、`deleted`、`failed` のどれか。`failed` はエラーコードを持つ |
+| 項目の種類 | `user` か `group`。失敗の一覧と保留の候補が、どちらの項目かを示す |
 
 User の属性の対応は SCIM と同じであり、`employee_number` と `department` は User の同名の属性に保存する。
 `on_premises_immutable_id` は、Entra のドメインフェデレーションの sourceAnchor にする値であり、User の同名の組み込みの属性に保存する。SCIM はこの属性を変えない。
 取り込んだ User は、パスワードを持たず、メールアドレスを確認済みとし、CSV のインポートが変更しない取り込み元の管理下の User になる。
 
 - **判断**：User を外部の不変 ID で相関し、ユーザー名で既存の User に結び付けない。名前の一致だけで結び付けると、取り込み元の別人が既存のアカウントを乗っ取れるからである。
+
+取り込んだ Group は、SCIM の Group と同じく上流管理の Group であり、管理権限を付与しない（IdManagement の REQ-IDMANAGEMENT-092）。
+Group の所属は、この Connector が対応を持つ User の分だけを取り込み元に合わせ、ほかの経路で加えた User の所属を変えない。
+
+- **判断**：Group も外部の不変 ID で相関し、名前で既存の Group に結び付けない。取り込み元で同じ名前のグループを作るだけで、既存の Group に付いたアプリケーションの割り当てを得られないようにするためである。
 
 ## 状態遷移
 
@@ -113,7 +121,7 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 | Applying | 管理者による保留した無効化の承認 | 保存した候補の適用が終わった | Completed | — |
 | AwaitingApproval | 管理者による保留した無効化の破棄 | — | Discarded | DirectoryIngestionRunDiscarded |
 
-| State | Connector による取り込みの実行の開始 | Connector による User のバッチの送信 | Connector による取り込みの実行の完了 | 管理者による保留した無効化の承認 | 管理者による保留した無効化の破棄 |
+| State | Connector による取り込みの実行の開始 | Connector による User か Group のバッチの送信 | Connector による取り込みの実行の完了 | 管理者による保留した無効化の承認 | 管理者による保留した無効化の破棄 |
 | --- | --- | --- | --- | --- | --- |
 | Running | → Superseded | 何もしない | → Completed（項目数一致、増分かしきい値以内）<br>→ AwaitingApproval（項目数一致、しきい値超過）<br>拒否：409 ingestion_run_incomplete（項目数不一致） | 拒否：409 ingestion_run_closed | 拒否：409 ingestion_run_closed |
 | AwaitingApproval | → Superseded | 何もしない（記録済みの同一バッチ）<br>拒否：409 ingestion_run_closed（新しいバッチ） | 何もしない | → Applying | → Discarded |
@@ -243,6 +251,28 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 - 実行に記録したバッチと同じ ID で、項目の異なるバッチを受けた場合、Sourcing は、409 と `batch_conflict` で拒否し、どの項目も適用しない。
 - `completed` か `superseded` の実行へ、記録していないバッチを送られた場合、Sourcing は、409 と `ingestion_run_closed` で拒否し、どの項目も適用しない。
 
+### Connector による Group のバッチの送信
+
+#### REQ-SOURCING-030 Group のバッチは、Connector と外部の不変 ID で対応する Group へ、作成、改名、所属の追加、削除を反映する
+
+- **上位の要件**：[REQ-SOURCING-010](directory.md#connector-による接続の報告)
+- Connector が `running` の実行へ 1 件から 100 件の Group の項目のバッチを送ったとき、Sourcing は、項目を送られた順に一件ずつ適用して確定し、200 でバッチの ID と、項目ごとの外部の不変 ID、結果、`failed` のエラーコードを返す。
+- 対応のない外部の不変 ID の、削除でない項目を適用するとき、Sourcing は、IdManagement の作成を通して `name` の上流管理の Group を作り、Group と対応を一緒に確定し、`created` を返す。
+- 対応の Group が存在しない、削除でない項目を適用するとき、Sourcing は、その対応を捨てて、対応のない項目と同じく Group を作る。
+- 対応のある外部の不変 ID の、削除でない項目の `name` が Group の名前と異なるとき、Sourcing は、IdManagement の変更を通して Group の名前を `name` にする。
+- 削除でない項目を適用するとき、Sourcing は、`members` のうち、この Connector の対応を持つ User を IdManagement の所属の操作を通して Group へ加え、対応のない外部の不変 ID を無視する。
+- 対応のある Group の名前か所属を削除でない項目で変えたとき、Sourcing は、`updated` を返す。
+- 対応のある Group の名前と所属を削除でない項目が変えなかったとき、Sourcing は、`unchanged` を返す。
+- 対応のある外部の不変 ID の削除の項目を適用するとき、Sourcing は、IdManagement の削除を通して Group を削除し、対応を消し、`deleted` を返す。
+- 対応のない外部の不変 ID か、対応の Group が存在しない削除の項目を適用するとき、Sourcing は、Group を変えず、`unchanged` を返す。
+- Sourcing が Group を作成、変更、削除するか所属を変えるとき、Sourcing は、管理 API と同じ使用量の確認、イベント、下流への通知を伴わせ、イベントの actor を `directory_connector` にする。
+- 削除でない項目を適用したとき、Sourcing は、結果が `failed` でもその対応にこの実行に現れた印を付け、項目の `members` をこの実行のその Group のメンバーとして記録する。
+- 対応のないか別の対応の Group と名前が衝突する項目の場合、Sourcing は、Group を結び付けも作成も改名もせず、`failed` と `group_name_conflict` を返す。
+- Group の Hard Quota を超える作成の項目の場合、Sourcing は、Group と対応を作らず、使用量を変えず、`failed` と `quota_exceeded` を返す。
+- JSON として読めない本文、空か 128 文字を超える `batch_id`、0 件か 101 件以上の項目、空か 256 文字を超えるかバッチの中で重複する外部の不変 ID、前後の空白を除いた `name` が空か 100 文字を超える削除でない項目、空か 256 文字を超えるか項目の中で重複する `members` の値、バッチ全体で 1,001 件以上の `members` のどれかを受けた場合、Sourcing は、400 と `invalid_request` で拒否し、どの項目も適用しない。
+- 同じバッチの再送、同じ ID で項目の異なるバッチ、閉じた実行へのバッチ、存在しない実行を受けた場合、Sourcing は、User のバッチ（[REQ-SOURCING-017](directory.md#connector-による-user-のバッチの送信)）と同じ応答を返す。
+- **判断**：メンバーの多い Group を一つの項目に収めず、複数の項目の和にするのは、AD のグループが数万のメンバーを持ち、要求の本文の上限（64 KiB）に収まらないからである。
+
 ### Connector による取り込みの実行の完了
 
 #### REQ-SOURCING-018 実行の完了は、完全な再同期に現れなかった対応済みの User を無効にする
@@ -250,8 +280,8 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 - **上位の要件**：[REQ-SOURCING-010](directory.md#connector-による接続の報告)
 - Connector が、`running` の実行の完了を、記録したバッチの項目数の和と同じ項目数で報告したとき、Sourcing は、以下のしきい値判定を行い、200 で実行を返す。
 - 実行を `completed` にしたとき、Sourcing は、完了時刻を記録する。
-- `full` の完了で、同じ Connector の対応を持つ `Active` の User のうち、この実行に現れなかった候補の件数が `accidental_deletion_count_threshold` を超えるか、その Active の User の総数に対する割合が `accidental_deletion_percent_threshold` を超える場合、Sourcing は、実行を `awaiting_approval` にし、候補、総数、判定したしきい値と保留時刻を保存し、候補の User を変更せず、200 で保留状態の実行を返し、`DirectoryIngestionRunHeld` を発行する。
-- 候補が 0 件か両方のしきい値以下の場合、Sourcing は、候補だけを IdManagement の無効化を通して `Disabled` にし、無効にした件数を実行に記録して `completed` にする。
+- `full` の完了で、同じ Connector の対応を持つ `Active` の User のうち、この実行に現れなかった候補の件数が `accidental_deletion_count_threshold` を超えるか、その Active の User の総数に対する割合が `accidental_deletion_percent_threshold` を超える場合、Sourcing は、実行を `awaiting_approval` にし、User と Group（[REQ-SOURCING-031](directory.md#connector-による取り込みの実行の完了)）の候補と総数、判定したしきい値と保留時刻を保存し、候補の User を変更せず、200 で保留状態の実行を返し、`DirectoryIngestionRunHeld` を発行する。
+- User の候補と Group の候補がどちらも 0 件か両方のしきい値以下の場合、Sourcing は、User の候補だけを IdManagement の無効化を通して `Disabled` にし、無効にした件数を実行に記録して `completed` にする。
 - `awaiting_approval` の完了を再送されたとき、Sourcing は、候補と User とイベントを変えずに、200 で保留状態の実行を返す。
 - `awaiting_approval` の実行では、Sourcing は、完了時刻を記録せず、後から送られた新しいバッチを 409 と `ingestion_run_closed` で拒否する。
 - `incremental` の実行を完了したとき、Sourcing は、どの User も無効にしない。
@@ -262,14 +292,24 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 - **判断**：項目数を照合するのは、取りこぼしたバッチの User を、現れなかったものとして無効にしないためである。
 - **判断**：削除ではなく無効にとどめるのは、取り込み元の検索範囲の設定の誤りで多数の User が現れなかったとき、取り込み元を直した次の同期で回復できるようにするためである。
 
+#### REQ-SOURCING-031 実行の完了は、現れた Group の所属を取り込み元に合わせ、完全な再同期に現れなかった Group を削除する
+
+- **上位の要件**：[REQ-SOURCING-018](directory.md#connector-による取り込みの実行の完了)
+- Connector が `running` の実行の完了を受理されたとき、Sourcing は、しきい値の判定の前に、この実行に現れた Group ごとに、この Connector の対応を持つ User のうちこの実行でその Group のメンバーとして送られなかった User の所属を、IdManagement の所属の操作を通して外す。
+- 所属を外すとき、Sourcing は、この Connector の対応を持たない User の所属を変えない。
+- `full` の完了で、同じ Connector の対応を持ち存在する Group のうち、この実行に現れなかった Group を削除の候補とし、候補の件数が `accidental_deletion_count_threshold` を超えるか、その Group の総数に対する割合が `accidental_deletion_percent_threshold` を超える場合、Sourcing は、User の候補によらず実行を `awaiting_approval` にし、User と Group の候補と総数を保存し、どちらの候補も変更しない。
+- User の候補と Group の候補がどちらも 0 件かしきい値以下の `full` の完了の場合、Sourcing は、Group の候補を IdManagement の削除を通して削除し、対応を消し、削除した Group の数を実行に記録する。
+- `incremental` の実行を完了したとき、Sourcing は、どの Group も削除しない。
+- **判断**：Group の削除をしきい値で止めるのは、Group の削除でアプリケーションの割り当てが失われ、取り込み元を直しても戻らないからである。User と別に判定するのは、Group の数が User より桁違いに少なく、User の総数に対する割合では検出できないからである。
+
 ### 管理者による取り込みの実行の照会
 
 #### REQ-SOURCING-019 管理者は Connector の取り込みの実行の件数と失敗を照会できる
 
-- 管理者が Connector の取り込みの実行を一覧したとき、Sourcing は、開始時刻の新しい順に最大 50 件の実行を、ID、種類、状態、開始と完了の時刻、バッチの数、項目の数、結果ごとの項目の数、無効にした User の数とともに返す。
-- 管理者が取り込みの実行を取得したとき、Sourcing は、一覧と同じ項目に加え、`failed` の項目の外部の不変 ID、エラーコード、バッチの ID を、バッチを記録した順に最大 100 件返す。
-- 保留を記録した実行を照会したとき、Sourcing は、候補件数、総数、判定時のしきい値、保留時刻、承認者、承認時刻、破棄時刻を返す。
-- 管理者が候補を照会したとき、Sourcing は、その実行に保存した候補の User ID と外部の不変 ID を、保存した順に、0 以上の `offset` と 1 以上 100 以下の `limit`（省略時 100）で返し、総件数を返す。
+- 管理者が Connector の取り込みの実行を一覧したとき、Sourcing は、開始時刻の新しい順に最大 50 件の実行を、ID、種類、状態、開始と完了の時刻、バッチの数、項目の数、結果ごとの項目の数、無効にした User の数、削除した Group の数とともに返す。
+- 管理者が取り込みの実行を取得したとき、Sourcing は、一覧と同じ項目に加え、`failed` の項目の種類、外部の不変 ID、エラーコード、バッチの ID を、バッチを記録した順に最大 100 件返す。
+- 保留を記録した実行を照会したとき、Sourcing は、User と Group それぞれの候補件数と総数、判定時のしきい値、保留時刻、承認者、承認時刻、破棄時刻を返す。
+- 管理者が候補を照会したとき、Sourcing は、その実行に保存した候補の種類、User か Group の ID と外部の不変 ID を、User の候補、Group の候補の順に、保存した順で、保存した順に、0 以上の `offset` と 1 以上 100 以下の `limit`（省略時 100）で返し、総件数を返す。
 - 不正なページ指定を受けた場合、Sourcing は、400 と `invalid_request` で拒否する。
 - 存在しないか別のテナントの Connector の ID を指定された場合、Sourcing は、404 と `directory_connector_not_found` で拒否する。
 - 存在しないか別の Connector の実行の ID を指定された場合、Sourcing は、404 と `ingestion_run_not_found` で拒否する。
@@ -289,10 +329,12 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 
 ### 管理者による保留した無効化の承認
 
-#### REQ-SOURCING-021 承認は保存した候補だけを無効化する
+#### REQ-SOURCING-021 承認は保存した候補だけを無効化か削除する
 
-- 管理者が `awaiting_approval` の実行を承認したとき、Sourcing は、承認者と承認時刻を保存して `applying` にし、`DirectoryIngestionRunApproved` を発行し、保存した候補だけを IdManagement の無効化操作へ渡し、全候補の処理後に `completed` と完了時刻を記録して 200 で実行を返す。
+- 管理者が `awaiting_approval` の実行を承認したとき、Sourcing は、承認者と承認時刻を保存して `applying` にし、`DirectoryIngestionRunApproved` を発行し、保存した User の候補だけを IdManagement の無効化操作へ、Group の候補だけを IdManagement の削除操作へ渡し、全候補の処理後に `completed` と完了時刻を記録して 200 で実行を返す。
 - 承認時に候補の User が不在、別テナント、対応を失っている、または `Active` でない場合、Sourcing は、その候補を無効化せずに処理済みにする。
+- 承認時に候補の Group が不在か、その Group の対応を失っている場合、Sourcing は、その候補を削除せずに処理済みにする。
+- Group の候補を削除したとき、Sourcing は、その対応を消し、削除した Group の数を実行に記録する。
 - 適用が失敗した場合、Sourcing は、`applying` と候補を保持し、承認の再送で未処理の候補から再開する。
 - `completed` の承認を再送されたとき、Sourcing は、User と実行を変えず 200 で実行を返す。
 - `running`、`superseded`、`discarded` の承認の場合、Sourcing は、409 と `ingestion_run_closed` で拒否し、User を変えない。
@@ -303,9 +345,9 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 
 ### 管理者による保留した無効化の破棄
 
-#### REQ-SOURCING-022 破棄は候補の User を変更しない
+#### REQ-SOURCING-022 破棄は候補の User と Group を変更しない
 
-- 管理者が `awaiting_approval` の実行を破棄したとき、Sourcing は、実行を `discarded` にし、破棄時刻を保存して 200 で実行を返し、`DirectoryIngestionRunDiscarded` を発行し、User を変更しない。
+- 管理者が `awaiting_approval` の実行を破棄したとき、Sourcing は、実行を `discarded` にし、破棄時刻を保存して 200 で実行を返し、`DirectoryIngestionRunDiscarded` を発行し、候補の User と Group を変更しない。
 - `discarded` の破棄を再送されたとき、Sourcing は、実行と User とイベントを変えずに 200 で実行を返す。
 - その他の状態では、Sourcing は、409 と `ingestion_run_closed` で拒否し、実行と User を変えない。
 - 操作が競合している場合、Sourcing は、409 と `ingestion_run_busy` で拒否し、実行と User を変えない。
@@ -329,9 +371,9 @@ User の属性の対応は SCIM と同じであり、`employee_number` と `depa
 - **上位の要件**：[REQ-SOURCING-019](directory.md#管理者による取り込みの実行の照会)
 - 管理者が Connector の詳細を開いたとき、Sourcing は、状態、作成時刻、最終接続時刻と、記録した登録時刻と無効化時刻を表示する。
 - `AwaitingEnrollment` の Connector の登録トークンの有効期限の時刻以降に詳細を表示するとき、Sourcing は、期限が切れたことと再発行で回復できることを表示する。
-- 管理者が Connector の詳細を開いたとき、Sourcing は、取り込みの実行を、種類、状態、開始と完了の時刻、結果ごとの項目の数とともに開始時刻の新しい順に表示する。
-- 実行が保留を記録しているとき、Sourcing は、候補件数と総数を表示する。
-- 管理者が `failed` の項目を持つ実行の失敗の一覧を開いたとき、Sourcing は、項目の外部の不変 ID、エラーコードの説明、バッチの ID を表示する。
+- 管理者が Connector の詳細を開いたとき、Sourcing は、取り込みの実行を、種類、状態、開始と完了の時刻、結果ごとの項目の数、削除した Group の数とともに開始時刻の新しい順に表示する。
+- 実行が保留を記録しているとき、Sourcing は、User と Group それぞれの候補件数と総数を表示する。
+- 管理者が `failed` の項目を持つ実行の失敗の一覧を開いたとき、Sourcing は、項目の種類、外部の不変 ID、エラーコードの説明、バッチの ID を表示する。
 - 実行の `failed` の項目の数が取得した項目の数より多い場合、Sourcing は、表示していない項目の数を表示する。
 - 実行の取得に失敗した場合、Sourcing は、エラーを表示し、失敗が 0 件であるように表示しない。
 
@@ -388,8 +430,9 @@ Connector の秘密鍵、AD のサービスアカウントの資格情報と利�
 期限は暗号文を利用できる上限であり、WAL とバックアップを含む物理消去は保証しない。
 
 取り込みの実行と対応は、それを作った Connector に属する。
-Connector は、別の Connector の実行へバッチを送れず、別の Connector の対応の User を変えられない。
-外部の不変 ID が同じでも Connector が違えば別の対応であり、別の Connector の User にはユーザー名の衝突として失敗する。
+Connector は、別の Connector の実行へバッチを送れず、別の Connector の対応の User と Group を変えられない。
+外部の不変 ID が同じでも Connector が違えば別の対応であり、別の Connector の User にはユーザー名の衝突として、別の Connector の Group には名前の衝突として失敗する。
+Group の所属に加えるのは、同じ Connector の対応を持つ User だけであり、Connector は別の Connector の User と、取り込んでいない User を Group に加えられない。
 
 ## 実現方式
 

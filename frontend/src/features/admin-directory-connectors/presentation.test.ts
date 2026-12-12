@@ -29,11 +29,13 @@ const run = (failed: number, listed: number | null): IngestionRunDetail => ({
     deleted: 0,
     failed,
     disabled: 0,
+    deleted_groups: 0,
   },
   failures:
     listed === null
       ? null
       : Array.from({ length: listed }, (_, i) => ({
+          kind: 'user' as const,
           batch_id: 'b',
           external_id: String(i),
           error: 'quota_exceeded',

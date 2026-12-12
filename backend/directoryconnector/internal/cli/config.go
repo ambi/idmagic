@@ -35,6 +35,7 @@ type fileConfig struct {
 		BindPasswordFile string            `yaml:"bind_password_file"`
 		BaseDNs          []string          `yaml:"base_dns"`
 		UserFilter       string            `yaml:"user_filter"`
+		GroupFilter      string            `yaml:"group_filter"`
 		PageSize         *int              `yaml:"page_size"`
 		Attributes       map[string]string `yaml:"attributes"`
 	} `yaml:"ldap"`
@@ -117,6 +118,12 @@ func LoadConfig(path string) (Config, error) {
 		config.Scope.Filter = directoryconnectordomain.DefaultUserFilter(config.Dialect)
 	} else if err := ldap_goldap.ValidateFilter(config.Scope.Filter); err != nil {
 		return Config{}, fmt.Errorf("ldap.user_filter: %w", err)
+	}
+	if file.LDAP.GroupFilter != "" {
+		if err := ldap_goldap.ValidateFilter(file.LDAP.GroupFilter); err != nil {
+			return Config{}, fmt.Errorf("ldap.group_filter: %w", err)
+		}
+		config.Scope.GroupFilter = file.LDAP.GroupFilter
 	}
 	if config.Mapping, err = directoryconnectordomain.EffectiveMapping(config.Dialect, file.LDAP.Attributes); err != nil {
 		return Config{}, err

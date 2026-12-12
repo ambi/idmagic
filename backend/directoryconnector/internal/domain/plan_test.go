@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-//spec:covers REQ-DIRECTORYCONNECTOR-003: 位置の有無、方言と検索の範囲、DC、完全な再同期の間隔から実行の種類を選び、次の位置を検索の前の値にする。
+//spec:covers REQ-DIRECTORYCONNECTOR-003: 位置の有無、方言と、グループのフィルターを含む検索の範囲、DC、完全な再同期の間隔から実行の種類を選び、次の位置を検索の前の値にする。
 func TestPlanRun(t *testing.T) {
 	started := time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
@@ -49,6 +49,12 @@ func TestPlanRun(t *testing.T) {
 		},
 		"changed filter": {
 			ActiveDirectory, adScope, with(adCursor, func(c *Cursor) { c.Scope.Filter = "(objectClass=user)" }), root,
+			ModeFull, adScope.Filter,
+		},
+		"added group filter": {
+			ActiveDirectory,
+			Scope{BaseDNs: adScope.BaseDNs, Filter: adScope.Filter, GroupFilter: "(objectClass=group)"},
+			adCursor, root,
 			ModeFull, adScope.Filter,
 		},
 		"changed dialect": {

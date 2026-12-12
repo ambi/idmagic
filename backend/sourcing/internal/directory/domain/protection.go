@@ -43,4 +43,8 @@ type IngestionProtection struct {
 	ApprovedBy  string
 	DiscardedAt *time.Time
 	Candidates  []DisableCandidate
+	// GroupCount は判定時の同じ Connector の対応を持つ Group の数であり、GroupCandidates は
+	// 削除を保留した Group である。
+	GroupCount      int
+	GroupCandidates []GroupDeleteCandidate
 }

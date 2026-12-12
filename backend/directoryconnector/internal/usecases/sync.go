@@ -69,12 +69,19 @@ func (s Syncer) SyncOnce(ctx context.Context) (Result, error) {
 	}
 
 	sender := batchSender{syncer: s, ctx: ctx, runID: result.RunID}
-	err = readItems(ctx, session, s.Dialect, s.Scope.BaseDNs, plan.Filter, s.Mapping, sender.add, func(incomplete *directoryconnectordomain.IncompleteEntryError) {
+	skip := func(incomplete *directoryconnectordomain.IncompleteEntryError) {
 		result.Skipped++
 		s.Log.Warn("skipped an ldap entry", "dn", incomplete.DN, "missing_attribute", incomplete.Attribute)
-	})
+	}
+	err = readItems(ctx, session, s.Dialect, s.Scope.BaseDNs, plan.Filter, s.Mapping, sender.add, skip)
 	if err == nil {
 		err = sender.flush()
+	}
+	if err == nil && plan.GroupFilter != "" {
+		err = readGroups(ctx, session, s.Dialect, s.Scope, plan.GroupFilter, sender.addGroup, skip)
+	}
+	if err == nil {
+		err = sender.flushGroups()
 	}
 	result.Items = sender.sent
 	if err != nil {
@@ -121,6 +128,50 @@ func readItems(ctx context.Context, session directoryconnectorports.DirectorySes
 	return nil
 }
 
+// readGroups は、検索の範囲の User の識別名から外部の不変 ID への表を作ってから、起点を並べた順に
+// groupFilter でグループを検索し、写せたグループを emit へ、写せないグループを skip へ渡す
+// (REQ-DIRECTORYCONNECTOR-009)。表は差分の実行でも範囲の全件から作る。
+func readGroups(ctx context.Context, session directoryconnectorports.DirectorySession, dialect directoryconnectordomain.Dialect, scope directoryconnectordomain.Scope, groupFilter string,
+	emit func(directoryconnectordomain.GroupItem) error, skip func(*directoryconnectordomain.IncompleteEntryError),
+) error {
+	members := map[string]string{}
+	for _, baseDN := range scope.BaseDNs {
+		err := session.Search(ctx, baseDN, scope.Filter, directoryconnectordomain.IDAttributes(dialect), func(entries []directoryconnectordomain.Entry) error {
+			for _, entry := range entries {
+				if id, ok := directoryconnectordomain.ExternalID(dialect, entry); ok {
+					members[directoryconnectordomain.NormalizeDN(entry.DN)] = id
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for _, baseDN := range scope.BaseDNs {
+		err := session.Search(ctx, baseDN, groupFilter, directoryconnectordomain.GroupAttributes(dialect), func(entries []directoryconnectordomain.Entry) error {
+			for _, entry := range entries {
+				item, err := directoryconnectordomain.MapGroupEntry(dialect, entry, members)
+				if incomplete, ok := errors.AsType[*directoryconnectordomain.IncompleteEntryError](err); ok {
+					skip(incomplete)
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				if err := emit(item); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Run は、前の回が終わってから interval を待って同期を繰り返す。失敗した回はログへ出して次の回へ
 // 進み、ctx が終わると待ちも送信中の要求も打ち切って返す (REQ-DIRECTORYCONNECTOR-005)。
 func (s Syncer) Run(ctx context.Context, interval time.Duration) {
@@ -134,14 +185,42 @@ func (s Syncer) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// batchSender は項目を読んだ順に 100 件ずつ、実行の ID と連番のバッチの ID で送る。
+// batchSender は項目を読んだ順に、実行の ID と連番のバッチの ID で送る。User は 100 件ずつ送り、Group は
+// GroupBatcher の詰めた単位で、User のバッチに続く番号で送る。
 type batchSender struct {
 	syncer  Syncer
 	ctx     context.Context
 	runID   string
 	pending []directoryconnectordomain.Item
+	groups  directoryconnectordomain.GroupBatcher
 	batches int
 	sent    int
+}
+
+func (b *batchSender) addGroup(item directoryconnectordomain.GroupItem) error {
+	for _, batch := range b.groups.Add(item) {
+		if err := b.sendGroups(batch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *batchSender) flushGroups() error {
+	if batch := b.groups.Flush(); batch != nil {
+		return b.sendGroups(batch)
+	}
+	return nil
+}
+
+func (b *batchSender) sendGroups(items []directoryconnectordomain.GroupItem) error {
+	b.batches++
+	batchID := fmt.Sprintf("%s-%d", b.runID, b.batches)
+	if err := b.syncer.retry(b.ctx, func() error { return b.syncer.API.SendGroupBatch(b.ctx, b.runID, batchID, items) }); err != nil {
+		return fmt.Errorf("group batch %s: %w", batchID, err)
+	}
+	b.sent += len(items)
+	return nil
 }
 
 func (b *batchSender) add(item directoryconnectordomain.Item) error {

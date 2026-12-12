@@ -1495,6 +1495,7 @@ CREATE TABLE directory_ingestion_runs (
     deleted INTEGER NOT NULL DEFAULT 0,
     failed INTEGER NOT NULL DEFAULT 0,
     disabled INTEGER NOT NULL DEFAULT 0,
+    deleted_groups INTEGER NOT NULL DEFAULT 0,
     protection JSONB,
     CONSTRAINT directory_ingestion_runs_mode_valid CHECK (mode IN ('full', 'incremental')),
     CONSTRAINT directory_ingestion_runs_status_valid CHECK (status IN ('running', 'completed', 'superseded', 'awaiting_approval', 'applying', 'discarded')),
@@ -1516,6 +1517,32 @@ CREATE TABLE directory_ingestion_batches (
     PRIMARY KEY (run_id, batch_id),
     CONSTRAINT directory_ingestion_batches_batch_id_length CHECK (char_length(batch_id) BETWEEN 1 AND 128),
     CONSTRAINT directory_ingestion_batches_run_fkey
+        FOREIGN KEY (run_id) REFERENCES directory_ingestion_runs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE directory_group_correlations (
+    tenant_id UUID NOT NULL,
+    connector_id UUID NOT NULL,
+    external_id TEXT NOT NULL,
+    group_id UUID NOT NULL,
+    last_seen_run_id UUID NOT NULL,
+    PRIMARY KEY (tenant_id, connector_id, external_id),
+    CONSTRAINT directory_group_correlations_external_id_length
+        CHECK (char_length(external_id) BETWEEN 1 AND 256),
+    CONSTRAINT directory_group_correlations_group_id_key UNIQUE (tenant_id, group_id),
+    CONSTRAINT directory_group_correlations_connector_fkey
+        FOREIGN KEY (connector_id) REFERENCES directory_connectors(id) ON DELETE RESTRICT,
+    CONSTRAINT directory_group_correlations_group_id_fkey
+        FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE
+);
+
+CREATE TABLE directory_ingestion_group_members (
+    tenant_id UUID NOT NULL,
+    run_id UUID NOT NULL,
+    group_external_id TEXT NOT NULL,
+    member_external_id TEXT NOT NULL,
+    PRIMARY KEY (run_id, group_external_id, member_external_id),
+    CONSTRAINT directory_ingestion_group_members_run_fkey
         FOREIGN KEY (run_id) REFERENCES directory_ingestion_runs(id) ON DELETE CASCADE
 );
 

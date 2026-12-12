@@ -85,7 +85,7 @@
   ],
   "operations": [
     "Connector による取り込みの実行の開始",
-    "Connector による User のバッチの送信",
+    "Connector による User か Group のバッチの送信",
     "Connector による取り込みの実行の完了",
     "管理者による保留した無効化の承認",
     "管理者による保留した無効化の破棄"
@@ -98,7 +98,7 @@
           "to": "Superseded"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop"
         }
@@ -140,7 +140,7 @@
           "to": "Superseded"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop",
           "condition": "記録済みの同一バッチ"
@@ -176,7 +176,7 @@
           "response": "409 ingestion_run_busy"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop",
           "condition": "記録済みの同一バッチ"
@@ -217,7 +217,7 @@
           "kind": "noop"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop",
           "condition": "記録済みの同一バッチ"
@@ -251,7 +251,7 @@
           "kind": "noop"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop",
           "condition": "記録済みの同一バッチ"
@@ -287,7 +287,7 @@
           "kind": "noop"
         }
       ],
-      "Connector による User のバッチの送信": [
+      "Connector による User か Group のバッチの送信": [
         {
           "kind": "noop",
           "condition": "記録済みの同一バッチ"

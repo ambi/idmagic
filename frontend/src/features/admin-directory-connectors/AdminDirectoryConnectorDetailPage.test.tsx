@@ -35,6 +35,7 @@ const counts = {
   deleted: 0,
   failed: 0,
   disabled: 0,
+  deleted_groups: 0,
 }
 
 const failedRun: IngestionRunSummary = {
@@ -147,12 +148,13 @@ describe('AdminDirectoryConnectorDetailPage', () => {
     expect(screen.getByText(t.enrollmentExpiredNotice)).toBeTruthy()
   })
 
-  //spec:covers REQ-SOURCING-024: 失敗の項目の外部の不変 ID、説明、バッチの ID と、表示していない数を表示すること。
+  //spec:covers REQ-SOURCING-024: 失敗の項目の種類、外部の不変 ID、説明、バッチの ID と、表示していない数を表示すること。
   it('失敗の一覧を開くと項目と表示しきれない件数を示す', async () => {
     const failures = Array.from({ length: 100 }, (_, i) => ({
+      kind: i === 0 ? ('group' as const) : ('user' as const),
       batch_id: `batch-${i}`,
       external_id: `guid-${i}`,
-      error: 'username_conflict',
+      error: i === 0 ? 'group_name_conflict' : 'username_conflict',
     }))
     stubGlobal('fetch', mock().mockResolvedValue(response(200, { ...failedRun, failures })))
     await renderPage({}, [failedRun])
@@ -160,7 +162,10 @@ describe('AdminDirectoryConnectorDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.showFailures }))
     expect(await screen.findByText('guid-0')).toBeTruthy()
     expect(screen.getByText('batch-99')).toBeTruthy()
-    expect(screen.getAllByText(t.itemErrorUsernameConflict)).toHaveLength(100)
+    expect(screen.getAllByText(t.itemErrorUsernameConflict)).toHaveLength(99)
+    expect(screen.getByText(t.itemErrorGroupNameConflict)).toBeTruthy()
+    expect(screen.getByText(t.kindGroup)).toBeTruthy()
+    expect(screen.getAllByText(t.kindUser)).toHaveLength(99)
     expect(screen.getByText(t.failuresHidden.replace('{count}', '1'))).toBeTruthy()
   })
 
@@ -174,16 +179,18 @@ describe('AdminDirectoryConnectorDetailPage', () => {
     expect(screen.queryByText(t.headerExternalId)).toBeNull()
   })
 
-  //spec:covers REQ-SOURCING-024: 保留を記録した実行に候補件数と総数を表示すること。
+  //spec:covers REQ-SOURCING-024: 保留を記録した実行に User と Group それぞれの候補件数と総数を、実行に削除した Group の数を表示すること。
   it('保留の候補件数と総数を表示する', async () => {
     await renderPage({}, [
       {
         ...failedRun,
         status: 'awaiting_approval',
-        counts,
+        counts: { ...counts, deleted_groups: 7 },
         protection: {
           candidate_count: 600,
           active_count: 1000,
+          group_candidate_count: 30,
+          group_count: 40,
           accidental_deletion_count_threshold: 500,
           accidental_deletion_percent_threshold: 20,
           held_at: '2026-10-31T00:00:00Z',
@@ -194,6 +201,11 @@ describe('AdminDirectoryConnectorDetailPage', () => {
     expect(
       screen.getByText(t.holdSummary.replace('{candidates}', '600').replace('{active}', '1,000')),
     ).toBeTruthy()
+    expect(
+      screen.getByText(t.groupHoldSummary.replace('{candidates}', '30').replace('{total}', '40')),
+    ).toBeTruthy()
+    expect(screen.getByText(t.headerDeletedGroups)).toBeTruthy()
+    expect(screen.getByText('7')).toBeTruthy()
     expect(screen.queryByRole('button', { name: t.showFailures })).toBeNull()
   })
 })
