@@ -133,6 +133,23 @@ describe('AccountEmailsPage', () => {
     expect(await screen.findByText('すでに使用されています')).toBeInTheDocument()
   })
 
+  it('keeps the address available to retry when confirmation delivery fails', async () => {
+    stubGlobal(
+      'fetch',
+      mock().mockResolvedValue(
+        response(503, { type: 'urn:idmagic:error:email_delivery_unavailable' }),
+      ),
+    )
+    await startEditingAndSubmit()
+
+    expect(
+      await screen.findByText('確認メールを送信できませんでした。時間をおいて再試行してください。'),
+    ).toBeInTheDocument()
+    expect(screen.getByDisplayValue('new@example.com')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '確認メールを送信' })).toBeEnabled()
+    expect(screen.queryByText(/確認メールを送信しました/)).not.toBeInTheDocument()
+  })
+
   it('keeps the form open without an error when step-up re-authentication is cancelled', async () => {
     stubGlobal(
       'fetch',

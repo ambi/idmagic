@@ -73,7 +73,7 @@
   | EX-IDMANAGEMENT-026-10 | `email` がメールアドレスの形式を満たさない、`custom:<key>` の値が宣言された型の字句形に合わない、またはテナントスキーマに無い `custom:<key>` 列を与える | 対象行は安定したエラーコードで `rejected` となり、その `Group` の連絡先も属性も変更されず、値はジョブの表示にも監査イベントにも含めない |
   | EX-IDMANAGEMENT-026-11 | 1 行の検証、保存、監査処理が途中で失敗する | その行の名前、説明、連絡先、ロール、カスタム属性、動的規則は一部も保存されず、他の有効な行は適用を続ける |
 
-## Rule: REQ-IDMANAGEMENT-072 Group の CSV は、名前を値オブジェクトの定義で照合し、連絡先をアドレスだけで受け付ける
+## Rule: REQ-IDMANAGEMENT-072 Group の CSV は、名前を照合し、連絡先を正規化する
 
 ### Example: EX-IDMANAGEMENT-072-01 大文字の名前による照合
 
@@ -83,8 +83,8 @@
 
 ### Example: EX-IDMANAGEMENT-072-02 表示名付きの連絡先
 
-- When 管理者が `email` のセルに "Sales <sales@example.test>" を書いて事前検証へ投入する
-- Then 行は `invalid_email` で `rejected` となる
+- When 管理者が `email` のセルに "Sales <Sales@Example.TEST>" を書いた行をプレビューし、適用する
+- Then Group の連絡先は "sales@example.test" になる
 
 ## Rule: REQ-IDMANAGEMENT-028 Group の CSV のインポートは、`lifecycle_action=delete` の行の Group だけを削除する
 

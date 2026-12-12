@@ -305,6 +305,21 @@ func applyAgentState(transition func(*agentdomain.Agent)) agentports.AgentChange
 // SetAgentDisabled は Agent を運用停止 (disabled=true) / 再稼働 (disabled=false) する。
 // Killed の Agent は復帰できないため reject する (一方向終端)。
 func SetAgentDisabled(ctx context.Context, deps AdminAgentDeps, actorUserID, id string, disabled bool, now time.Time) (*agentdomain.Agent, error) {
+	wantStatus := idmdomain.AgentStatusActive
+	if disabled {
+		wantStatus = idmdomain.AgentStatusDisabled
+	}
+	return setAgentStatus(ctx, deps, actorUserID, id, wantStatus, false, now)
+}
+
+// DisableAgentForAccessReview は適用時刻までの資格情報を失効させる。
+// 適用を再試行するときも、再試行した時刻まで失効エポックを進める。
+func DisableAgentForAccessReview(ctx context.Context, deps AdminAgentDeps, actorUserID, id string, now time.Time) error {
+	_, err := setAgentStatus(ctx, deps, actorUserID, id, idmdomain.AgentStatusDisabled, true, now)
+	return err
+}
+
+func setAgentStatus(ctx context.Context, deps AdminAgentDeps, actorUserID, id string, wantStatus idmdomain.AgentStatus, recordRepeatedDisable bool, now time.Time) (*agentdomain.Agent, error) {
 	tenantID := tenantports.TenantID(ctx)
 	agent, err := deps.AgentRepo.FindByID(ctx, tenantID, id)
 	if err != nil {
@@ -316,7 +331,7 @@ func SetAgentDisabled(ctx context.Context, deps AdminAgentDeps, actorUserID, id 
 	if agent.Status == idmdomain.AgentStatusKilled {
 		return nil, ErrAgentKilled
 	}
-	if !disabled {
+	if wantStatus == idmdomain.AgentStatusActive {
 		if err := ensureAgentOwner(ctx, deps, tenantID, agent.OwnerUserID); errors.Is(err, ErrAgentOwnerNotFound) {
 			return nil, ErrAgentOwnerInactive
 		} else if err != nil {
@@ -324,16 +339,23 @@ func SetAgentDisabled(ctx context.Context, deps AdminAgentDeps, actorUserID, id 
 		}
 	}
 	now = idmusecases.NormalizedNow(now)
-	updated, err := deps.AgentRepo.Update(ctx, tenantID, agent.ID, applyAgentState(func(latest *agentdomain.Agent) {
-		latest.UpdatedAt = now
-		if disabled {
-			latest.Status = idmdomain.AgentStatusDisabled
-			latest.DisabledAt = &now
-		} else {
-			latest.Status = idmdomain.AgentStatusActive
-			latest.DisabledAt = nil
+	changed := false
+	updated, err := deps.AgentRepo.Update(ctx, tenantID, agent.ID, func(latest *agentdomain.Agent) (bool, error) {
+		if latest.Status == idmdomain.AgentStatusKilled {
+			return false, ErrAgentKilled
 		}
-	}))
+		if latest.Status == wantStatus && !recordRepeatedDisable {
+			return false, nil
+		}
+		changed = true
+		latest.Status = wantStatus
+		latest.UpdatedAt = now
+		latest.DisabledAt = nil
+		if wantStatus == idmdomain.AgentStatusDisabled {
+			latest.DisabledAt = &now
+		}
+		return true, latest.Validate()
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -341,9 +363,19 @@ func SetAgentDisabled(ctx context.Context, deps AdminAgentDeps, actorUserID, id 
 		return nil, ErrAgentNotFound
 	}
 	var emitErr error
-	if disabled {
-		emitErr = idmusecases.EmitRevoking(ctx, deps.Emit, deps.Revocation, &idmdomain.AgentDisabled{At: now, TenantID: tenantID, ActorUserID: actorUserID, AgentID: agent.ID})
-	} else {
+	if wantStatus == idmdomain.AgentStatusDisabled {
+		// 無効化時刻を持たない既存の Agent では、最後に保存した時刻までを失効させる。
+		at := updated.UpdatedAt
+		if updated.DisabledAt != nil {
+			at = *updated.DisabledAt
+		}
+		event := &idmdomain.AgentDisabled{At: at, TenantID: tenantID, ActorUserID: actorUserID, AgentID: agent.ID}
+		if changed {
+			emitErr = idmusecases.EmitRevoking(ctx, deps.Emit, deps.Revocation, event)
+		} else {
+			emitErr = idmusecases.ReactToRevocation(ctx, deps.Revocation, event)
+		}
+	} else if changed {
 		emitErr = idmusecases.AdminEmit(deps.Emit, &idmdomain.AgentEnabled{At: now, TenantID: tenantID, ActorUserID: actorUserID, AgentID: agent.ID})
 	}
 	if emitErr != nil {

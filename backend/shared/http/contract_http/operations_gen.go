@@ -7004,6 +7004,10 @@ func (RequestEmailChange) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+func (RequestEmailChange) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // RequestPasswordReset は操作 RequestPasswordReset が宣言した状態コードの応答だけを書く。
 type RequestPasswordReset struct{}
 

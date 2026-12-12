@@ -21,7 +21,7 @@ func (m Module) AgentLifecycleCommands(emit func(spec.DomainEvent) error, revoca
 	return AgentLifecycleCommands{deps: agentusecases.AdminAgentDeps{AgentRepo: m.AgentRepo, UserRepo: m.UserRepo, Emit: emit, Revocation: requireRevocation(revocation)}, actor: actor}
 }
 
-// DisableReviewedAgent は、すでに失効した Agent を再開せず、管理操作と同じ失効の経路を通る。
+// DisableReviewedAgent は、アクセスレビューを適用した時刻まで Agent の資格情報を失効させる。
 func (c AgentLifecycleCommands) DisableReviewedAgent(ctx context.Context, tenant, id string, now time.Time) error {
 	a, err := c.deps.AgentRepo.FindByID(ctx, tenant, id)
 	if err != nil || a == nil {
@@ -30,8 +30,6 @@ func (c AgentLifecycleCommands) DisableReviewedAgent(ctx context.Context, tenant
 	if a.Status == idmdomain.AgentStatusKilled {
 		return nil
 	}
-	// 状態の保存後に失効リアクターが失敗することがある。Disabled でも同じ公開操作を
-	// 再実行し、状態だけを根拠に失効済みとは扱わない。
-	_, err = agentusecases.SetAgentDisabled(tenantports.WithTenantID(ctx, tenant), c.deps, c.actor, id, true, now)
-	return err
+	// 状態の保存後に失効が失敗することがあるため、Disabled でも再試行する。
+	return agentusecases.DisableAgentForAccessReview(tenantports.WithTenantID(ctx, tenant), c.deps, c.actor, id, now)
 }

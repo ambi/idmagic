@@ -11,7 +11,6 @@ package usecases
 import (
 	"context"
 	"errors"
-	"net/mail"
 	"reflect"
 	"slices"
 	"strings"
@@ -63,10 +62,8 @@ type AdminGroupDeps struct {
 	RoleDefinitions idmports.RoleDefinitionRepository
 }
 
-// notifyProvisioning reports a committed Group mutation. The notification is
-// deliberately not allowed to fail the mutation that already committed: capture
-// runs in its own transaction (the User side makes the same choice), so a
-// provisioning outage must not roll back an administrator's Group edit.
+// notifyProvisioning は Group の確定後に通知し、失敗を呼び出し元へ返す。
+// Provisioning は別のトランザクションでタスクを作るため、通知の失敗で Group の変更は取り消されない。
 func notifyProvisioning(
 	ctx context.Context,
 	deps AdminGroupDeps,
@@ -80,23 +77,20 @@ func notifyProvisioning(
 	return deps.ProvisioningNotifier.NotifyGroupMutation(ctx, tenantID, groupID, trigger, now)
 }
 
-// normalizeGroupEmail trims and lowercases in.Email, treating an empty/whitespace-only
-// value as "no email" (nil). A non-empty value that does not parse as a mail address
-// returns ErrInvalidEmail.
+// normalizeGroupEmail は Group の連絡先を正規化し、解析の失敗を管理 API のエラーに変換する。
 func normalizeGroupEmail(email *string) (*string, error) {
 	if email == nil {
 		return nil, nil
 	}
-	trimmed := strings.TrimSpace(*email)
-	if trimmed == "" {
-		return nil, nil
-	}
-	addr, err := mail.ParseAddress(trimmed)
+	normalized, err := groupdomain.NormalizeContactEmail(*email)
 	if err != nil {
 		return nil, ErrInvalidEmail
 	}
-	lower := strings.ToLower(addr.Address)
-	return &lower, nil
+	var contact *string
+	if normalized != "" {
+		contact = &normalized
+	}
+	return contact, nil
 }
 
 // effectiveGroupAttributeDefs returns the tenant's Group attribute definitions. Unlike

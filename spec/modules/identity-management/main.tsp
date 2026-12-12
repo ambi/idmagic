@@ -208,6 +208,12 @@ model RequestEmailChangeSuccess_204 {
   @statusCode statusCode: 204;
 }
 
+model RequestEmailChangeError503 {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.EmailDeliveryUnavailableError;
+}
+
 model EmailChangeConflictResponse {
   @statusCode statusCode: 409;
   @header contentType: "application/problem+json";
@@ -226,7 +232,7 @@ model InvalidEmailChangeTokenResponse {
 @post
 op RequestEmailChange(
   @body body: IdMagic.Contract.AccountEmailChangeRequest
-): RequestEmailChangeSuccess_204 | RequestEmailChangeError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RequestEmailChangeError403 | AccountUserNotFoundResponse | RequestEmailChangeError422 | EmailChangeConflictResponse;
+): RequestEmailChangeSuccess_204 | RequestEmailChangeError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RequestEmailChangeError403 | AccountUserNotFoundResponse | RequestEmailChangeError422 | EmailChangeConflictResponse | RequestEmailChangeError503;
 
 model ConfirmEmailChangeHttpResponse {
   @doc("常に `ok` である。")

@@ -274,21 +274,35 @@ func (s ExportScope) matches(p DataExportParams) bool {
 
 // ListDataExports returns the tenant's data exports within scope, newest first.
 func ListDataExports(ctx context.Context, deps DataExportDeps, scope ExportScope) ([]*DataExportView, error) {
-	tenantID := tenantports.TenantID(ctx)
-	jobs, err := deps.JobRepo.ListByTenantAndKinds(ctx, tenantID, []jobsdomain.JobKind{KindDataExport}, 200)
-	if err != nil {
-		return nil, err
+	const limit = 200
+	filter := jobsports.AdminJobFilter{
+		TenantID: tenantports.TenantID(ctx),
+		Kinds:    []jobsdomain.JobKind{KindDataExport},
+		Limit:    limit,
 	}
 	now := deps.now()
-	views := make([]*DataExportView, 0, len(jobs))
-	for _, j := range jobs {
-		var p DataExportParams
-		if err := json.Unmarshal(j.Params, &p); err != nil || !scope.matches(p) {
-			continue
+	views := make([]*DataExportView, 0, limit)
+	for {
+		jobs, err := deps.JobRepo.ListForAdmin(ctx, filter)
+		if err != nil {
+			return nil, err
 		}
-		views = append(views, exportViewFromJob(j, now))
+		for _, job := range jobs {
+			var params DataExportParams
+			if err := json.Unmarshal(job.Params, &params); err != nil || !scope.matches(params) {
+				continue
+			}
+			views = append(views, exportViewFromJob(job, now))
+			if len(views) == limit {
+				return views, nil
+			}
+		}
+		if len(jobs) < filter.Limit {
+			return views, nil
+		}
+		last := jobs[len(jobs)-1]
+		filter.BeforeCreatedAt, filter.BeforeID = last.CreatedAt, last.ID
 	}
-	return views, nil
 }
 
 // GetDataExport returns one export's view, scoped to tenant and target.

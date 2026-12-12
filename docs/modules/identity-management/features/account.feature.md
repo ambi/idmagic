@@ -57,7 +57,7 @@
 
 - Given ユーザー "alice" の `nickname` は "ally" である
 - When "alice" が `nickname` を "ally" のまま送って更新する
-- Then `UserUpdated` の `changed_fields` は ["attributes"] である
+- Then `updated_at` は変わらず、`UserUpdated` は発行されない
 
 ## Rule: REQ-IDMANAGEMENT-018 アカウントデータのエクスポートは、本人のプロフィールと同意の一覧を返す
 
@@ -138,7 +138,8 @@
 
 - Given メールの送信は失敗する
 - When ユーザー "alice" が新しいアドレスで起票する
-- Then 起票は 204 を返す
+- Then 起票は 503 と `email_delivery_unavailable` を返し、現在のメールアドレスは変わらない
+- And `EmailSent` の `delivered` は `false` である
 
 ### Example: EX-IDMANAGEMENT-053-04 通常経路
 

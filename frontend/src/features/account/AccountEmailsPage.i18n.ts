@@ -3,6 +3,7 @@ import { defineDictionary } from '../../lib/i18n'
 export const accountEmailsDictionary = defineDictionary(
   {
     requestFailed: 'メールアドレスの変更を要求できませんでした。',
+    deliveryFailed: '確認メールを送信できませんでした。時間をおいて再試行してください。',
     title: 'メールアドレス',
     description: 'サインインや通知に使うメールアドレスを確認できます。',
     current: '現在のメールアドレス',
@@ -19,6 +20,7 @@ export const accountEmailsDictionary = defineDictionary(
   },
   {
     requestFailed: "Couldn't request an email address change.",
+    deliveryFailed: "Couldn't send the confirmation email. Try again later.",
     title: 'Email addresses',
     description: 'Review the email address used for sign-in and notifications.',
     current: 'Current email address',

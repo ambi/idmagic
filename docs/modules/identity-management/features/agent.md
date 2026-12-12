@@ -50,9 +50,7 @@
 | Active | AgentUpdated | — | Active |  |
 | Disabled | AgentUpdated | — | Disabled |  |
 | Active | AgentDisabled | — | Disabled |  |
-| Disabled | AgentDisabled | — | Disabled |  |
 | Disabled | AgentEnabled | owner.status == 'Active' | Active |  |
-| Active | AgentEnabled | owner.status == 'Active' | Active |  |
 | Active | AgentKilled | — | Killed |  |
 | Disabled | AgentKilled | — | Killed |  |
 | Active | AgentDeleted | — | Deleted |  |
@@ -65,8 +63,8 @@
 
 | State | 更新 | 無効化 | 再有効化 | 停止 | 削除 | 資格情報の束縛 | 束縛の解除 | 所有者の停止に伴う無効化 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Active | → Active（値が変わる）<br>何もしない（値が変わらない） | → Disabled | → Active（所有者が Active）<br>拒否：409 agent_owner_inactive（所有者が Active でない） | → Killed | → Deleted | → Active（束縛していない）<br>何もしない（同じ Agent に束縛済み） | → Active（束縛している）<br>何もしない（束縛していない） | → Disabled |
-| Disabled | → Disabled（値が変わる）<br>何もしない（値が変わらない） | → Disabled | → Active（所有者が Active）<br>拒否：409 agent_owner_inactive（所有者が Active でない） | → Killed | → Deleted | → Disabled（束縛していない）<br>何もしない（同じ Agent に束縛済み） | → Disabled（束縛している）<br>何もしない（束縛していない） | 何もしない |
+| Active | → Active（値が変わる）<br>何もしない（値が変わらない） | → Disabled | 何もしない（所有者が Active）<br>拒否：409 agent_owner_inactive（所有者が Active でない） | → Killed | → Deleted | → Active（束縛していない）<br>何もしない（同じ Agent に束縛済み） | → Active（束縛している）<br>何もしない（束縛していない） | → Disabled |
+| Disabled | → Disabled（値が変わる）<br>何もしない（値が変わらない） | 何もしない | → Active（所有者が Active）<br>拒否：409 agent_owner_inactive（所有者が Active でない） | → Killed | → Deleted | → Disabled（束縛していない）<br>何もしない（同じ Agent に束縛済み） | → Disabled（束縛している）<br>何もしない（束縛していない） | 何もしない |
 | Killed | 拒否：409 agent_killed | 拒否：409 agent_killed | 拒否：409 agent_killed | 拒否：409 agent_killed | 拒否：409 agent_killed | 拒否：409 agent_killed | → Killed（束縛している）<br>何もしない（束縛していない） | 何もしない |
 | Deleted | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 拒否：404 agent_not_found | 何もしない |
 
@@ -174,12 +172,13 @@
 
 ### 無効化と再有効化
 
-#### REQ-IDMANAGEMENT-076 Agent の無効化は `Disabled` に、再有効化は `Active` にし、すでにその状態でも記録し直す
+#### REQ-IDMANAGEMENT-076 Agent の無効化と再有効化は状態が変わったときに記録する
 
-- 管理者が Agent を無効化したとき、IdManagement は、Agent を `Disabled` にし、`AgentDisabled` を発行する。
-- 管理者が Agent を再有効化したとき、IdManagement は、Agent を `Active` に戻し、`AgentEnabled` を発行し、以後の一覧にその Agent を返す。
-- Agent が `Disabled` の間、管理者が Agent を無効化したとき、IdManagement は、成功を返し、`disabled_at` と `updated_at` を操作の時刻に進め、`AgentDisabled` を発行する。
-- Agent が `Active` の間、管理者が Agent を再有効化したとき、IdManagement は、成功を返し、`updated_at` を進め、`AgentEnabled` を発行する。
+- 管理者が `Active` の Agent を無効化したとき、IdManagement は、Agent を `Disabled` にし、`AgentDisabled` を発行する。
+- 管理者が `Disabled` の Agent の再有効化を要求し、所有者が `Active` のとき、IdManagement は、Agent を `Active` に戻し、`AgentEnabled` を発行する。
+- 管理者が `Disabled` の Agent の無効化を再度要求したとき、IdManagement は、`disabled_at` と `updated_at` を保ち、`AgentDisabled` を発行せず、保存した無効化時刻で失効を再試行する。
+- 管理者が `Active` の Agent の再有効化を要求し、所有者が `Active` のとき、IdManagement は、成功を返し、`updated_at` を保ち、`AgentEnabled` を発行しない。
+- **判断**：管理 API の失効の失敗は無効化の確定後に発生し得る。最初の無効化時刻で再試行すると、失効済みのエポックを進めずに未反映の失効を回収できる。[アクセスレビューの適用](../../identity-governance/features/access-review.md#worker-による期限後の適用)は、適用した時刻まで資格情報を失効させる。
 - **例**：EX-IDMANAGEMENT-076-01、EX-IDMANAGEMENT-076-02
 
 #### REQ-IDMANAGEMENT-082 所有者の User が `Active` でない Agent の再有効化は拒否する
@@ -217,6 +216,8 @@
 - 管理者が Agent を削除したとき、IdManagement は、Agent の記録と、その Agent の資格情報の束縛を消し、テナントの Agent の使用量を一つ減らし、`AgentDeleted` を発行する。
 - `Killed` の Agent の削除を要求された場合、IdManagement は、409 と `agent_killed` で拒否し、記録を残す。
 - 削除した Agent、存在しない Agent、別のテナントの Agent を対象とする参照、更新、無効化、再有効化、停止、削除、束縛、束縛の解除を要求された場合、IdManagement は、404 と `agent_not_found` で拒否する。
+- **判断**：緊急停止の経緯と残っている束縛を棚卸しで確かめられるようにする。理由は[緊急停止した Agent の記録を残す](../decisions.md#緊急停止した-agent-の記録を残す)を参照。
+- **例**：EX-IDMANAGEMENT-078-01、EX-IDMANAGEMENT-078-02
 
 ### 棚卸し
 

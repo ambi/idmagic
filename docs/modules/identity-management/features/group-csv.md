@@ -49,13 +49,13 @@
 - **判断**：適用をプレビューのペイロードに束縛する理由は、[CSV の適用をプレビューで保存したペイロードに束縛する](../decisions.md#csv-の適用をプレビューで保存したペイロードに束縛する)。
 - **例**：EX-IDMANAGEMENT-026-01、EX-IDMANAGEMENT-026-11
 
-#### REQ-IDMANAGEMENT-072 Group の CSV は、名前を値オブジェクトの定義で照合し、連絡先をアドレスだけで受け付ける
+#### REQ-IDMANAGEMENT-072 Group の CSV は、名前を照合し、連絡先を正規化する
 
 - `name` で対象を照合し、行の重複を判定するとき、IdManagement は、[名前](../data.md#値オブジェクト)の定義で比較する。
-- `email` のセルを読んだとき、IdManagement は、アドレスを小文字にして保存する。
+- `email` のセルを読んだとき、IdManagement は、[管理 API と同じ規則](group.md#req-idmanagement-060-group-の作成と更新は名前説明連絡先を正規化して保存する)でアドレスを正規化する。
 - `dynamic_rule_expression` のセルを読んだとき、IdManagement は、前後の空白を除いて読む。
 - 空の `dynamic_rule_enabled` のセルを読んだとき、IdManagement は、現在の有効か無効かを変えない。
-- 表示名付きの形式の `email` のセルを読んだ場合、IdManagement は、`invalid_email` で拒否する。
+- **例**：EX-IDMANAGEMENT-072-01、EX-IDMANAGEMENT-072-02
 
 #### REQ-IDMANAGEMENT-028 Group の CSV のインポートは、`lifecycle_action=delete` の行の Group だけを削除する
 

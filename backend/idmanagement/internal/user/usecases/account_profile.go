@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"reflect"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -90,8 +91,12 @@ func UpdateUserProfile(
 		if err != nil {
 			return nil, nil, err
 		}
-		updated.Attributes = merged
-		changed = append(changed, "attributes")
+		if !maps.EqualFunc(user.Attributes, merged, func(before, after userdomain.AttributeValue) bool {
+			return reflect.DeepEqual(before, after)
+		}) {
+			updated.Attributes = merged
+			changed = append(changed, "attributes")
+		}
 	}
 	if len(changed) == 0 {
 		return &updated, defs, nil

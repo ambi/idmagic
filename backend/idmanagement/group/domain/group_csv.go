@@ -8,7 +8,6 @@ package domain
 import (
 	"errors"
 	"fmt"
-	"net/mail"
 	"slices"
 	"strings"
 
@@ -208,19 +207,16 @@ func RejectedGroupImportRow(row int, column string, code idmdomain.CSVErrorCode)
 	}
 }
 
-// ParseGroupCSVEmailCell は連絡先の字句形。空セルは連絡先を消す意味であり、
-// 形式を満たさない値は拒否する。正規化は管理 API と同じ (trim + 小文字化)。
+// ParseGroupCSVEmailCell は連絡先を管理 API と同じ規則で正規化する。空セルは連絡先を消す。
 func ParseGroupCSVEmailCell(raw string) (*string, bool, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return nil, true, nil
-	}
-	address, err := mail.ParseAddress(trimmed)
-	if err != nil || address.Name != "" || address.Address != trimmed {
+	email, err := NormalizeContactEmail(raw)
+	if err != nil {
 		return nil, false, fmt.Errorf("%w: email", ErrInvalidGroupCSVCell)
 	}
-	lower := strings.ToLower(address.Address)
-	return &lower, false, nil
+	if email == "" {
+		return nil, true, nil
+	}
+	return &email, false, nil
 }
 
 // ParseGroupCSVAttributeCell / FormatGroupCSVAttributeCell は Group 方言の入口で、

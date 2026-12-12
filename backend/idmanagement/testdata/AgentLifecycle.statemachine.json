@@ -46,20 +46,6 @@
     },
     {
       "from": "Disabled",
-      "event": "AgentDisabled",
-      "guard": "—",
-      "to": "Disabled",
-      "effects": ""
-    },
-    {
-      "from": "Disabled",
-      "event": "AgentEnabled",
-      "guard": "owner.status == 'Active'",
-      "to": "Active",
-      "effects": ""
-    },
-    {
-      "from": "Active",
       "event": "AgentEnabled",
       "guard": "owner.status == 'Active'",
       "to": "Active",
@@ -160,8 +146,7 @@
       ],
       "再有効化": [
         {
-          "kind": "transition",
-          "to": "Active",
+          "kind": "noop",
           "condition": "所有者が Active"
         },
         {
@@ -225,8 +210,7 @@
       ],
       "無効化": [
         {
-          "kind": "transition",
-          "to": "Disabled"
+          "kind": "noop"
         }
       ],
       "再有効化": [

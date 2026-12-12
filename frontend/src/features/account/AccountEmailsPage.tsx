@@ -48,7 +48,11 @@ export function AccountEmailsPage({
       setEditing(false)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(cause instanceof AuthenticationAPIError ? cause.message : t.requestFailed)
+      if (cause instanceof AuthenticationAPIError && cause.code === 'email_delivery_unavailable') {
+        setError(t.deliveryFailed)
+      } else {
+        setError(cause instanceof AuthenticationAPIError ? cause.message : t.requestFailed)
+      }
     } finally {
       setSubmitting(false)
     }

@@ -18,10 +18,12 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
-type failingEmailSender struct{ attempts int }
+type failingEmailSender struct {
+	attempted []notificationports.EmailMessage
+}
 
-func (s *failingEmailSender) SendEmail(context.Context, notificationports.EmailMessage) bool {
-	s.attempts++
+func (s *failingEmailSender) SendEmail(_ context.Context, message notificationports.EmailMessage) bool {
+	s.attempted = append(s.attempted, message)
 	return false
 }
 
@@ -71,31 +73,28 @@ func TestRequestEmailChangeRejectsTheVerifiedCurrentAddressOnly(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-053-03: 確認のメールの送信に失敗しても起票が成功し、EmailSent に配送の失敗を記録すること。
-func TestRequestEmailChangeSucceedsWhenDeliveryFails(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-053: 確認メールの送信の失敗を返した後も、発行した確認リンクを有効期限まで利用できること。
+func TestRequestEmailChangeKeepsTheTokenWhenDeliveryFails(t *testing.T) {
 	users := usermemory.NewUserRepository()
 	emailChangeRulesUser(users, true)
 	sender := &failingEmailSender{}
-	var events []spec.DomainEvent
-	err := userusecases.RequestEmailChange(testing_tenant.Default(context.Background()), userusecases.RequestEmailChangeDeps{
-		UserRepo: users, TokenStore: usermemory.NewEmailChangeTokenStore(users),
+	store := usermemory.NewEmailChangeTokenStore(users)
+	ctx := testing_tenant.Default(context.Background())
+	now := time.Now().UTC()
+	err := userusecases.RequestEmailChange(ctx, userusecases.RequestEmailChangeDeps{
+		UserRepo: users, TokenStore: store,
 		Notifier: &template.Notifier{Sender: sender, SystemDefaultLocale: "en"}, Issuer: "http://idp.test",
-		Emit: func(event spec.DomainEvent) { events = append(events, event) },
-	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: "new@example.test", Now: time.Now().UTC()})
-	if err != nil {
-		t.Fatalf("err=%v, want success despite the delivery failure", err)
+	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: "new@example.test", Now: now})
+	if err == nil {
+		t.Fatal("送信に失敗した起票が成功した")
 	}
-	if sender.attempts != 1 {
-		t.Fatalf("attempts=%d, want 1", sender.attempts)
+	if len(sender.attempted) != 1 {
+		t.Fatalf("attempts=%d, want 1", len(sender.attempted))
 	}
-	var sent *idmdomain.EmailSent
-	for _, event := range events {
-		if e, ok := event.(*idmdomain.EmailSent); ok {
-			sent = e
-		}
-	}
-	if sent == nil || sent.Delivered {
-		t.Fatalf("EmailSent=%+v, want Delivered=false", sent)
+	confirmed, err := userusecases.ConfirmEmailChange(ctx, userusecases.ConfirmEmailChangeDeps{UserRepo: users, TokenStore: store},
+		userusecases.ConfirmEmailChangeInput{Token: tokenFromMessage(t, sender.attempted[0].Text), Now: now.Add(29 * time.Minute)})
+	if err != nil || confirmed.Email == nil || *confirmed.Email != "new@example.test" {
+		t.Fatalf("確認結果=%v err=%v, want new@example.test", confirmed, err)
 	}
 }
 

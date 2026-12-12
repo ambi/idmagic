@@ -1,14 +1,72 @@
 package handlers_http_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"testing"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/sharedsignals"
+	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
+	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
+
+type failNextEpochWrite struct {
+	ssports.AgentRevocationEpochRepository
+	fail bool
+}
+
+func (repo *failNextEpochWrite) Advance(ctx context.Context, epoch ssdomain.AgentRevocationEpoch) error {
+	if repo.fail {
+		repo.fail = false
+		return errors.New("revocation repository unavailable")
+	}
+	return repo.AgentRevocationEpochRepository.Advance(ctx, epoch)
+}
+
+//spec:covers REQ-IDMANAGEMENT-076, EX-IDMANAGEMENT-076-01: Agent の無効化の確定後に失効が失敗したら、再実行で元の時刻まで失効させ、AgentDisabled を重ねないこと。
+func TestAgentDisableRetriesRevocationAtTheOriginalTime(t *testing.T) {
+	epochs := &failNextEpochWrite{AgentRevocationEpochRepository: sharedsignals.NewAgentRevocationEpochRepository(), fail: true}
+	f := newIdmRefusalServer(t, func(deps *httpadapter.Deps) {
+		deps.SharedSignals = sharedsignals.NewMemoryModule()
+		deps.SharedSignals.RevocationEpochRepo = epochs
+	})
+	tenantID := tenancydomain.DefaultTenantID
+	session := f.seedSession(t, "agent-disable-retry", tenantID, idmRefusalAdmin)
+	request := idmRefusalRequest{method: http.MethodPost, path: "/api/admin/v1/agents/" + idmRefusalAgent + "/disable", sessionID: session, csrf: idmRefusalCSRF}
+	if rec := f.send(t, request); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status=%d body=%s, want failure", rec.Code, rec.Body.String())
+	}
+	disabled := f.agent(t, idmRefusalAgent)
+	if disabled == nil || disabled.Status != idmdomain.AgentStatusDisabled || disabled.DisabledAt == nil {
+		t.Fatalf("agent=%+v, want the committed disable", disabled)
+	}
+	if epoch, err := epochs.FindByAgent(t.Context(), tenantID, idmRefusalAgent); err != nil || epoch != nil {
+		t.Fatalf("epoch=%+v err=%v, want no epoch after the failed write", epoch, err)
+	}
+	for range 2 {
+		idmContractEmpty(t, f.send(t, request))
+	}
+	afterRetry := f.agent(t, idmRefusalAgent)
+	if !reflect.DeepEqual(afterRetry, disabled) {
+		t.Fatalf("繰り返した無効化が Agent を変えた: before=%+v after=%+v", disabled, afterRetry)
+	}
+	if epoch, err := epochs.FindByAgent(t.Context(), tenantID, idmRefusalAgent); err != nil || epoch == nil || !epoch.Epoch.Equal(*disabled.DisabledAt) {
+		t.Fatalf("epoch=%+v err=%v, want %v", epoch, err, *disabled.DisabledAt)
+	}
+	counts := map[string]int{}
+	for _, event := range *f.events {
+		counts[event.EventType()]++
+	}
+	if counts["AgentDisabled"] != 1 || counts["AgentAccessRevoked"] != 1 {
+		t.Fatalf("events=%v, want one AgentDisabled and one AgentAccessRevoked", counts)
+	}
+}
 
 func idmContractAgent(t *testing.T, body map[string]any, name string) string {
 	t.Helper()
