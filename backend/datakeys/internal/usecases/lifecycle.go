@@ -24,8 +24,8 @@ type Deps struct {
 	// DataKeyCache reads on every call.
 	Cache datakeysports.CacheInvalidator
 	Emit  func(spec.DomainEvent)
-	// Migrators lists every owning module's registered FieldMigrator
-	// (wi-97 T006): Rotate enqueues a data_key_reencryption Job per name, and
+	// Migrators lists every owning module's registered FieldMigrator:
+	// Rotate enqueues a data_key_reencryption Job per name, and
 	// Destroy refuses to erase a wrapped_dek while any migrator still
 	// reports pending rows. nil skips both (wiring gaps in tests/tools that
 	// don't exercise rotation/destroy); production bootstrap always sets it.

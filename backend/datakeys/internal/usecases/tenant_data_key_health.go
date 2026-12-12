@@ -11,7 +11,7 @@ import (
 )
 
 // ListTenantDataKeyHealthDeps are the dependencies for
-// ListTenantDataKeyHealth (wi-97 T007).
+// ListTenantDataKeyHealth.
 type ListTenantDataKeyHealthDeps struct {
 	TenantRepo tenantports.TenantRepository
 	Repository datakeysports.DataKeyRepository
