@@ -1,5 +1,4 @@
-// Package workloadidentity composes the WorkloadIdentity module
-// ([[wi-54-workload-identity-federation-spiffe]]).
+// Package workloadidentity composes the WorkloadIdentity module.
 package workloadidentity
 
 import (
