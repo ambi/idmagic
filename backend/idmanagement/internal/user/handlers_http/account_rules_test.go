@@ -148,6 +148,9 @@ func TestAccountProfileRejectsAnAdminManagedAttributeAndSavesNothing(t *testing.
 //spec:covers REQ-IDMANAGEMENT-051, EX-IDMANAGEMENT-051-03: 同じ値や空の属性の更新では記録を変えず、名前だけが変わったときに名前だけを記録すること。
 func TestAccountProfileRecordsOnlyChangedFields(t *testing.T) {
 	server, user := newAccountRulesServer(t)
+	// 比較の基準はフィクスチャーではなく保存済みの値から取る。リポジトリは TIMESTAMPTZ と
+	// 同じマイクロ秒へ切り捨てるため、ナノ秒の粒度を持つ時計ではフィクスチャーの時刻と一致しない。
+	before := server.stored(t, user.ID)
 	sameAttributes := map[string]any{"nickname": map[string]any{"type": "string", "string": "davey"}}
 	for _, attributes := range []map[string]any{sameAttributes, {}} {
 		response := patchSettings(t, server.e, map[string]any{"attributes": attributes})
@@ -157,8 +160,8 @@ func TestAccountProfileRecordsOnlyChangedFields(t *testing.T) {
 		if updates := server.userUpdated(t); len(updates) != 0 {
 			t.Fatalf("何も変わらない更新が UserUpdated を発行した: %+v", updates)
 		}
-		if stored := server.stored(t, user.ID); !stored.UpdatedAt.Equal(user.UpdatedAt) {
-			t.Fatalf("updated_at=%v, want %v", stored.UpdatedAt, user.UpdatedAt)
+		if after := server.stored(t, user.ID); !after.UpdatedAt.Equal(before.UpdatedAt) {
+			t.Fatalf("updated_at=%v, want %v", after.UpdatedAt, before.UpdatedAt)
 		}
 	}
 
