@@ -23,6 +23,13 @@ run "single_host_safety" {
     error_message = "SSH must only be reachable through IAP."
   }
   assert {
+    condition = google_compute_instance.main.metadata == tomap({
+      enable-oslogin         = "TRUE"
+      block-project-ssh-keys = "TRUE"
+    })
+    error_message = "VM metadata must enable OS Login and contain no host provisioning data."
+  }
+  assert {
     condition     = google_compute_instance.main.boot_disk[0].auto_delete == false && google_compute_instance.main.deletion_protection
     error_message = "Replacing a VM must not delete its persistent disk."
   }

@@ -1,0 +1,135 @@
+---
+- name: Restore into a temporary database
+  block:
+    - name: Create a private restore directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /var/lib/idmagic
+        prefix: restore.
+      register: restore_dir
+
+    - name: Extract the trusted backup from the control machine
+      ansible.builtin.unarchive:
+        src: "{{ single_host_restore_archive }}"
+        dest: "{{ restore_dir.path }}"
+        owner: root
+        group: root
+        extra_opts: [--no-same-owner, --no-same-permissions]
+      no_log: true
+      diff: false
+
+    - name: Find the database dump
+      ansible.builtin.find:
+        paths: "{{ restore_dir.path }}"
+        patterns: "*.dump"
+        file_type: file
+      register: restore_dumps
+
+    - name: Require exactly one regular database dump
+      ansible.builtin.assert:
+        that: restore_dumps.matched == 1
+
+    - name: Compute the dump checksum
+      ansible.builtin.stat:
+        path: "{{ restore_dumps.files[0].path }}"
+        checksum_algorithm: sha256
+      register: restore_dump
+
+    - name: Read the archived checksum
+      ansible.builtin.slurp:
+        src: "{{ restore_dump.stat.path }}.sha256"
+      register: archived_checksum
+
+    - name: Verify the checksum before starting a database
+      ansible.builtin.assert:
+        that: (archived_checksum.content | b64decode).split()[0] == restore_dump.stat.checksum
+
+    - name: Set ownership on the restored master key
+      ansible.builtin.file:
+        path: "{{ restore_dir.path }}/data-master-keyset.json"
+        owner: "65532"
+        group: "65532"
+        mode: "0400"
+        state: file
+      no_log: true
+
+    - name: Verify the archived image references
+      ansible.builtin.command:
+        argv: "{{ compose_restore + ['config', '--images', 'restore-postgres', 'restore-check'] }}"
+      register: restore_images
+      no_log: true
+      changed_when: false
+
+    - name: Require digest-pinned restore images
+      ansible.builtin.assert:
+        that:
+          - restore_images.stdout_lines | length == 2
+          - restore_images.stdout_lines | reject('match', '^.+@sha256:[a-f0-9]{64}$') | list | length == 0
+
+    - name: Create a temporary Docker authentication directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /run
+      register: docker_auth
+
+    - name: Authenticate to the registry
+      ansible.builtin.import_tasks: registry-login.yml
+
+    - name: Pull the archived database and verification images
+      ansible.builtin.command:
+        argv: "{{ compose_restore + ['pull', 'restore-postgres', 'restore-check'] }}"
+      environment:
+        DOCKER_CONFIG: "{{ docker_auth.path }}"
+      no_log: true
+
+    - name: Remove any earlier interrupted restore database
+      ansible.builtin.command:
+        argv: "{{ compose_release + ['--profile', 'restore', 'rm', '-sf', 'restore-postgres'] }}"
+      no_log: true
+
+    - name: Start and verify a fresh restore database
+      environment:
+        DATA_MASTER_KEYSET_FILE: "{{ restore_dir.path }}/data-master-keyset.json"
+      block:
+        - name: Start PostgreSQL with temporary storage
+          ansible.builtin.command:
+            argv: "{{ compose_restore + ['up', '-d', '--wait', 'restore-postgres'] }}"
+          no_log: true
+
+        - name: Copy the checked dump into the restore container
+          ansible.builtin.command:
+            argv: "{{ compose_restore + ['cp', restore_dump.stat.path, 'restore-postgres:/tmp/idmagic.dump'] }}"
+          no_log: true
+
+        - name: Load the dump into the empty restore database
+          ansible.builtin.command:
+            argv: "{{ compose_restore + ['exec', '-T', 'restore-postgres', 'pg_restore', '-U', 'idmagic',
+              '-d', 'idmagic_restore', '--exit-on-error', '--no-owner', '--no-privileges', '/tmp/idmagic.dump'] }}"
+          no_log: true
+
+        - name: Remove short-lived authentication state from the restored database
+          ansible.builtin.command:
+            argv: "{{ compose_restore + ['exec', '-T', 'restore-postgres', 'psql', '-v', 'ON_ERROR_STOP=1',
+              '-U', 'idmagic', '-d', 'idmagic_restore', '-c', truncate_transient] }}"
+          vars:
+            truncate_transient: >-
+              TRUNCATE oauth2_authorization_requests, oauth2_authorization_codes, oauth2_par_requests,
+              oauth2_device_codes, oauth2_replay_jtis, oauth2_token_exchange_grants,
+              oauth2_access_token_denylist, webauthn_sessions, login_throttle_counters, saml_authnrequest_replays
+          no_log: true
+
+        - name: Check restored data with the archived backend image and key
+          ansible.builtin.command:
+            argv: "{{ compose_restore + ['run', '--no-deps', '--rm', '-T', 'restore-check'] }}"
+          no_log: true
+      always:
+        - name: Remove the isolated database
+          ansible.builtin.command:
+            argv: "{{ compose_release + ['--profile', 'restore', 'rm', '-sf', 'restore-postgres'] }}"
+          no_log: true
+  always:
+    - name: Remove temporary credentials and restored files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ [docker_auth.path | default(''), restore_dir.path | default('')] | reject('equalto', '') | list }}"

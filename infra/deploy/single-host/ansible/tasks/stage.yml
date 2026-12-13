@@ -1,0 +1,99 @@
+---
+- name: Check the digest-pinned image references
+  ansible.builtin.assert:
+    that:
+      - single_host_backend_image is match('^' + registry | regex_escape + '/[a-z0-9-]+/idmagic/idmagic@sha256:[a-f0-9]{64}$')
+      - single_host_frontend_image is match('^' + registry | regex_escape + '/[a-z0-9-]+/idmagic/idmagic-frontend@sha256:[a-f0-9]{64}$')
+      - single_host_postgres_image is match('^(docker[.]io/library/)?postgres:18[-0-9a-z.]*@sha256:[a-f0-9]{64}$')
+      - single_host_psqldef_image is match('^(docker[.]io/)?sqldef/psqldef:[0-9a-z.-]+@sha256:[a-f0-9]{64}$')
+
+- name: Build the image environment for this commit
+  ansible.builtin.set_fact:
+    release_image_env: |
+      IDMAGIC_IMAGE={{ single_host_backend_image }}
+      FRONTEND_IMAGE={{ single_host_frontend_image }}
+      POSTGRES_IMAGE={{ single_host_postgres_image }}
+      PSQLDEF_IMAGE={{ single_host_psqldef_image }}
+
+- name: Inspect the staged release
+  ansible.builtin.stat:
+    path: "{{ release_root }}/{{ target_release }}"
+  register: staged_release
+
+- name: Check the existing image file
+  ansible.builtin.slurp:
+    src: "{{ compose_dir }}/images.env"
+  register: staged_images
+  when: staged_release.stat.exists
+
+- name: Keep each staged commit tied to its original image references
+  ansible.builtin.assert:
+    that: staged_images.content | b64decode == release_image_env
+    fail_msg: This release was already staged with different image references.
+  when: staged_release.stat.exists
+
+- name: Stage committed release files atomically
+  when: not staged_release.stat.exists
+  block:
+    - name: Create a temporary archive on the control machine
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .tar
+      delegate_to: localhost
+      become: false
+      register: release_archive
+
+    - name: Archive only the files executed by the single host
+      ansible.builtin.command:
+        chdir: "{{ playbook_dir }}/../../../.."
+        argv:
+          - git
+          - archive
+          - --format=tar
+          - "--output={{ release_archive.path }}"
+          - "{{ target_release }}"
+          - infra/deploy/single-host/compose.yaml
+          - infra/schema/postgres.sql
+          - infra/backup/backup-postgres.sh
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Create a staging directory on the release filesystem
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ release_root }}"
+      register: release_staging
+
+    - name: Extract the committed files
+      ansible.builtin.unarchive:
+        src: "{{ release_archive.path }}"
+        dest: "{{ release_staging.path }}"
+        owner: root
+        group: root
+
+    - name: Write the pinned image references
+      ansible.builtin.copy:
+        content: "{{ release_image_env }}"
+        dest: "{{ release_staging.path }}/infra/deploy/single-host/images.env"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Move the completed staging directory into place
+      ansible.builtin.command:
+        argv: [mv, -T, "{{ release_staging.path }}", "{{ release_root }}/{{ target_release }}"]
+  always:
+    - name: Remove any incomplete staging directory
+      ansible.builtin.file:
+        path: "{{ release_staging.path }}"
+        state: absent
+      when: release_staging.path is defined
+
+    - name: Remove the temporary archive from the control machine
+      ansible.builtin.file:
+        path: "{{ release_archive.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: release_archive.path is defined

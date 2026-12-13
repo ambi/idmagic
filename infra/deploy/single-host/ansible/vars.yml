@@ -1,0 +1,14 @@
+---
+release_root: /opt/idmagic/releases
+release_record: /opt/idmagic/release.json
+pending_marker: /opt/idmagic/deploy-pending
+operation_lock: /run/lock/idmagic-operation
+runtime_file: /etc/idmagic/runtime.env
+master_key_file: /etc/idmagic/data-master-keyset.json
+registry: asia-northeast1-docker.pkg.dev
+compose_base: [docker, compose, --project-name, idmagic, --env-file, "{{ runtime_file }}"]
+compose_dir: "{{ release_root }}/{{ target_release }}/infra/deploy/single-host"
+compose_file: "{{ compose_dir }}/compose.yaml"
+compose_release: "{{ compose_base + ['--env-file', compose_dir + '/images.env', '-f', compose_file] }}"
+compose_restore: "{{ compose_base + ['--env-file', restore_dir.path + '/images.env', '-f', compose_file] }}"
+issuer: "https://{{ single_host_public_host }}/realms/default"

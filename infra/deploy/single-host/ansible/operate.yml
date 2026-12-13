@@ -1,0 +1,51 @@
+---
+- name: Run a single-host release or maintenance operation
+  hosts: single_host
+  become: true
+  gather_facts: false
+  vars_files: [vars.yml]
+  tasks:
+    - name: Validate the target and operation
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - not ansible_check_mode
+          - single_host_operation in ['provision_secrets', 'deploy', 'rollback', 'backup', 'restore', 'seed']
+
+    # 定期処理と同じ flock の中で取得し、一連の Ansible タスクが終わるまで保持する。
+    - name: Acquire the operation lock on the VM
+      ansible.builtin.command:
+        argv: [flock, -w, "60", /run/lock/idmagic-host.lock, mkdir, -m, "0700", "{{ operation_lock }}"]
+      changed_when: false
+
+    - name: Run the operation with the lock held
+      block:
+        - name: Provision initial secrets
+          ansible.builtin.import_tasks: tasks/secrets.yml
+          when: single_host_operation == 'provision_secrets'
+
+        - name: Read the release state
+          ansible.builtin.import_tasks: tasks/read-release.yml
+          when: single_host_operation != 'provision_secrets'
+
+        - name: Apply a release
+          ansible.builtin.import_tasks: tasks/deploy.yml
+          when: single_host_operation in ['deploy', 'rollback']
+
+        - name: Restore a backup in isolation
+          ansible.builtin.import_tasks: tasks/restore.yml
+          when: single_host_operation == 'restore'
+
+        - name: Apply bootstrap seed data
+          ansible.builtin.import_tasks: tasks/seed.yml
+          when: single_host_operation == 'seed'
+
+        - name: Upload a manual backup
+          ansible.builtin.import_tasks: tasks/backup.yml
+          when: single_host_operation == 'backup'
+      always:
+        - name: Release the operation lock
+          ansible.builtin.file:
+            path: "{{ operation_lock }}"
+            state: absent
+          changed_when: false

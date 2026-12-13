@@ -82,65 +82,115 @@ GitHub の repository variables に `GCP_PROJECT_ID`、`GCP_WORKLOAD_IDENTITY_PR
 )
 ```
 
-VM の管理では、必要なら `mise run gcp -- auth login` で人の CLI のログインを用意し、`mise run gcp -- compute ssh idmagic-single-host --project "$GCP_PROJECT_ID" --zone asia-northeast1-b --tunnel-through-iap` で接続する。
-`sudo cloud-init status --wait` が正常終了し、Docker が動いていることを確かめる。
-cloud-init の変更は既存 VM 上では再実行されないため、既存 VM の更新ではホストスクリプトと unit も配置し直し、`systemctl daemon-reload` を行う。
+## ホストの初回構築と再適用
+
+運用端末で Ansible を導入し、OS Login に期限付き SSH 鍵を登録する。
+同名の VM を取り違えないよう、プロジェクト ID と VM の ID を確認する。
+初回接続時には信頼できる経路から得た SSH ホスト鍵の指紋を照合する。
+
+```bash
+mise run install-single-host-ansible
+mise run gcp -- auth login
+mise run gcp -- compute ssh idmagic-single-host --project "$GCP_PROJECT_ID" \
+  --zone asia-northeast1-b --tunnel-through-iap --ssh-key-expire-after=30m \
+  --strict-host-key-checking=ask --command 'id -un && sudo -n true'
+```
+
+運用端末の SSH 設定に接続先の別名を用意する。
+`PROJECT_ID` と `NUMERIC_VM_ID` を実際の値に置き換え、接続時に使ったユーザー名を inventory に書く。
+VM を再作成した場合は新しい VM の ID とホスト鍵を確認する。
+[IAP を使った SSH 接続](https://docs.cloud.google.com/compute/docs/connect/ssh-using-iap)。
+
+```sshconfig
+Host idmagic-validation
+    IdentityFile ~/.ssh/google_compute_engine
+    IdentitiesOnly yes
+    HostKeyAlias compute.NUMERIC_VM_ID
+    UserKnownHostsFile ~/.ssh/google_compute_known_hosts
+    StrictHostKeyChecking yes
+    ProxyCommand mise run gcp -- compute start-iap-tunnel idmagic-single-host %p --listen-on-stdin --project=PROJECT_ID --zone=asia-northeast1-b --verbosity=warning
+```
+
+`infra/deploy/single-host/ansible/inventory.example.yml` を作業ツリーの外にコピーし、SSH の別名、運用者の OS Login ユーザー名、OpenTofu が出力した公開名を指定する。
+以下の `$INVENTORY` はそのファイルの絶対パスである。
+以降の mise タスクは運用端末のリポジトリルートから実行する。
+SSH 鍵が期限切れなら、接続確認のコマンドで登録し直す。
+
+```bash
+mise run configure-single-host -- -i "$INVENTORY" --check --diff
+mise run configure-single-host -- -i "$INVENTORY"
+mise run configure-single-host -- -i "$INVENTORY"
+```
+
+初回の事前差分からパッケージ、ディレクトリ、unit と実行ファイルを確認する。
+二回目の適用で直前の変更が収束し、`changed=0` となることを確認する。
+ドリフトの検証では、検証環境で定期処理の実行ファイルの内容と権限を変え、timer を停止する。
+事前差分、修正する適用、その次の変更なしを記録し、ファイルがリポジトリと一致し、timer が active であることを照合する。
 
 ## シークレットとリリースの配置
 
-`runtime.env.example` を参考に `/etc/idmagic/runtime.env` を root 所有、0600 で作る。
-公開ホスト名、バックアップ専用バケット名、ランダムな hex の DB パスワードを入れる。
-シェルが読むファイルなので、値を引用する必要がある文字を使わない。
-パスワードは初回作成後にファイルだけを書き換えず、DB の資格情報の変更と合わせて更新する。
-
-`mise run generate-data-master-keyset` で環境専用のマスター鍵を安全なファイルに作り、VM の `/etc/idmagic/data-master-keyset.json` へ配置する。
-所有者を 65532:65532、権限を 0400 にし、上位ディレクトリは root 所有、0700 にする。
-開発用の鍵は使わない。
-鍵のオフライン保管も行い、鍵を作り直して既存 DB を起動しない。
-
-同じコミットの `infra/` 一式と `mise.toml` を `/opt/idmagic/releases/<コミット SHA>/` に置く。
-release の `infra/deploy/single-host/images.env` に、CI のバックエンドと frontend の二つのダイジェスト、および検証済みの PostgreSQL と psqldef のダイジェストを置く。
-PostgreSQL は開発環境と同じメジャーバージョンを使う。
-release は root 所有にし、一般利用者の書き込みを認めない。
-VM に mise がなければ、直接 `sudo /usr/local/bin/idmagic-host` で同じ操作を実行できる。
+運用端末で `runtime.env.example` を参照し、公開ホスト名、バックアップ専用バケット名、32 桁以上のランダムな 16 進数の DB パスワードを作業ツリー外の 0600 のファイルに保存する。
+同じ保管場所に `mise run generate-data-master-keyset` の出力を保存し、別途オフラインにも保管する。
+VM 上のファイルは Ansible が所定の所有者と権限で配置する。
+すでに VM にファイルがあれば同じ内容のときだけ権限を修正する。
+パスワード変更と鍵の更新は、DB の資格情報と鍵の復旧手順に合わせて計画する。
 
 ```bash
-mise run deploy-single-host -- /opt/idmagic/releases/<コミット SHA>
+mise run provision-single-host-secrets -- -i "$INVENTORY" \
+  -e "single_host_runtime_file=$SECRET_DIR/runtime.env" \
+  -e "single_host_master_key_file=$SECRET_DIR/data-master-keyset.json"
 ```
 
-この操作は更新前のバックアップ、短命トークンでの pull、DB の起動、毎回の schema 適用、API と worker と frontend の起動、discovery の issuer の照合を順に行う。
-schema または疎通が失敗したら以降の受け入れを中止し、コンテナのログを調べる。
-成功した release だけを `current` に記録し、その前を `previous` に残す。
-root で所有している環境ファイルと release だけを実行する。
+次の変数を YAML ファイルに保存し、`$RELEASE_VARS` にそのパスを指定する。
+アプリケーションイメージは同じコミットの CI のジョブ要約から取り、PostgreSQL と psqldef は `images.env.example` を参照して検証済みの linux/amd64 ダイジェストを指定する。
+
+```yaml
+single_host_revision: "完全なコミット SHA"
+single_host_backend_image: "バックエンドのダイジェスト付き参照"
+single_host_frontend_image: "frontend のダイジェスト付き参照"
+single_host_postgres_image: "PostgreSQL のダイジェスト付き参照"
+single_host_psqldef_image: "psqldef のダイジェスト付き参照"
+```
+
+```bash
+mise run deploy-single-host -- -i "$INVENTORY" -e "@$RELEASE_VARS"
+```
+
+Ansible は指定コミットの Compose、スキーマとバックアップ実行ファイルを VM のリリースディレクトリに配置する。
+短命トークンでイメージを取得し、更新の場合は稼働中の DB と鍵を退避してから DB を起動し、毎回新しいコンテナでスキーマを適用する。
+API、worker、frontend を起動し、運用端末から HTTPS で discovery の issuer を照合する。
+成功したリリースと一つ前のリリースは `/opt/idmagic/release.json` に記録する。
+スキーマまたは疎通が失敗したら、リリースの受け入れを中止し、VM でコンテナのログを調べる。
+すでに旧 cloud-init 方式で稼働しているホストは、DB、マスター鍵、稼働中のリリースを保全し、別途移行手順をレビューする。
 
 ## 初期構築と動作確認
 
 Compose の常駐サービスはデモ seed を実行しない。
 初期化は同じ Compose と環境ファイルを使って明示的に実行する。
-以下は VM 上で `PUBLIC_HOST` に公開ホスト名を設定して行う。
-seed 用ディレクトリがない既存 VM では、最初に `sudo install -d -m 0750 -o root -g 65532 /etc/idmagic/seed` を実行する。
+以下の内容を YAML に保存し、`$SEED_VARS` にファイルのパスを指定する。
+
+```yaml
+single_host_seed_args:
+  - --environment
+  - production
+  - --profile
+  - bootstrap
+  - --first-party-redirect-uris
+  - https://idmagic.example.com/realms/default/callback
+  - --mode
+  - apply
+```
 
 ```bash
-mise run seed-single-host -- --environment production --profile bootstrap \
-  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" --mode apply
+mise run seed-single-host -- -i "$INVENTORY" -e "@$SEED_VARS"
 ```
 
 この操作でファーストパーティークライアントを作る。
-最初の運用者を登録するには、同じリリースの `bootstrap-admin.yaml.example` を VM の `/etc/idmagic/seed/bootstrap-admin.yaml` にコピーし、新しい UUID と運用者の利用者名を入れる。
-同じディレクトリの `initial-admin-password` に、この運用者専用の初期パスワードを安全な方法で保存する。
-ディレクトリは root:65532、0750、両ファイルは root:65532、0440 とする。
-ファイルは seed コンテナだけが読み取る。
-
-```bash
-mise run seed-single-host -- --environment production --profile bootstrap \
-  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" \
-  --manifest /run/idmagic-seed/bootstrap-admin.yaml --mode dry_run
-mise run seed-single-host -- --environment production --profile bootstrap \
-  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" \
-  --manifest /run/idmagic-seed/bootstrap-admin.yaml --mode apply
-```
-
-`https://<公開ホスト名>/realms/default/admin` に登録した運用者で入れることを確認し、VM の初期パスワードファイルとマニフェストを取り除く。
+最初の運用者を登録するには、運用端末の安全な場所に `bootstrap-admin.yaml.example` をコピーし、新しい UUID と運用者の利用者名を入れ、専用の初期パスワードを別ファイルに保存する。
+`$SEED_VARS` に二つのファイルの絶対パスを `single_host_seed_manifest` と `single_host_seed_password` で指定し、引数に `--manifest` と `/run/idmagic-seed/bootstrap-admin.yaml` を加える。
+`--mode` を `dry_run` にして同じタスクを実行し、成功後に `apply` に戻して再実行する。
+Ansible は呼び出しごとにファイルを配置し、正常終了と処理失敗のどちらでも取り除く。
+`https://<公開ホスト名>/realms/default/admin` に登録した運用者で入れることを確認する。
 
 `https://<公開ホスト名>/realms/default/.well-known/openid-configuration` の issuer が `https://<公開ホスト名>/realms/default` と一致することを確認する。
 k6 の実行前に、管理コンソールから `default` realm に試験専用の一般利用者を作り、使い捨てのパスワードを設定する。
@@ -167,21 +217,21 @@ Caddy の永続ボリュームの証明書の指紋と発行時刻が同じで�
 失敗時は空きディスク、GCS、DB の疎通を調べ、手動で再実行する。
 
 ```bash
-mise run backup-single-host
+mise run backup-single-host -- -i "$INVENTORY"
 ```
 
 GCS は非公開で、保存時に暗号化される。
 アーカイブは DB、チェックサム、マスター鍵、イメージ参照を含むため、復元者だけに読み取りを認める。
-VM のアカウントには読み取りを与えず、運用者が GCS から定期バックアップを取得して VM に転送する。
+運用者が専用の読み取り権限で GCS からバックアップを取り、運用端末から隔離復元を実行する。
 
 ```bash
-mise run gcp -- storage cp gs://<専用バケット>/<バックアップ>.tar.gz <安全な保存先>
-# VM へ安全に転送した後、VM 上で実行する。
-mise run restore-single-host -- <取得したアーカイブの絶対パス>
+mise run gcp -- storage cp "$BACKUP_OBJECT" "$LOCAL_ARCHIVE"
+mise run restore-single-host -- -i "$INVENTORY" -e "single_host_restore_archive=$LOCAL_ARCHIVE"
 ```
 
-復元は別の PostgreSQL コンテナの空 DB `idmagic_restore` に戻し、一時状態を削除して、保存したイメージと鍵で整合性を確認する。
-稼働 DB の永続ボリュームはマウントせず、試験終了後に試験用 DB と復元した鍵を消す。
+復元は信頼できる自環境のアーカイブを使う。
+ダンプのチェックサムを照合し、内部ネットワークと一時ストレージを持つ空 DB `idmagic_restore` に戻す。
+保存したイメージと鍵で整合性を確認し、試験終了後に試験用 DB と VM 上の復元ファイルを消す。
 整合性検査だけでは実際の復号は保証できないため、鍵を使うデータの代表例の照合も行う。
 本番の切り替えでは、まず隔離した永続 DB へ同じ試験を行い、業務データと削除済み個人データの扱いを確認してから接続先を切り替える。
 既存の DB を上書きしない。
@@ -194,13 +244,31 @@ mise run restore-single-host -- <取得したアーカイブの絶対パス>
 旧イメージとの互換性を確かめてから戻す。
 
 ```bash
-mise run rollback-single-host
+mise run rollback-single-host -- -i "$INVENTORY"
 ```
 
 更新の途中で失敗した場合、この操作は最後に疎通を確認したリリースへ戻す。
 更新が成功した後に実行すると、一つ前のリリースへ戻す。
 初回デプロイが失敗した場合は、原因を直してデプロイをやり直す。
 更新が中断した状態では、デプロイかロールバックを完了してからバックアップ、保守バッチ、seed を再開する。
+端末や SSH が途中で切れた場合は、運用者全員の Ansible 実行が終わり、VM に起動中の Compose 操作がないことを確かめる。
+そのうえで、残留した `/run/lock/idmagic-operation` が空なら `sudo rmdir /run/lock/idmagic-operation` で解放し、デプロイまたはロールバックを再実行する。
+`/opt/idmagic/deploy-pending` は疎通に成功した playbook が消す。
+強制中断した隔離復元では `/var/lib/idmagic/restore.*` に鍵とダンプが残り得るため、動作が止まったことを確認して除去する。
+強制中断した管理者 seed では `/etc/idmagic/seed/` に残った入力ファイルも除去する。
 ロールバックではスキーマ適用を省き、DB のボリュームを保持する。
 スキーマと互換性がない場合はイメージの後退を中止し、隔離 DB での復元と移行を計画する。
 VM とディスクとバケットは削除保護があるため、廃止時はバックアップの保管と復元を確認する別の作業で扱う。
+
+## OS 更新と検証環境の記録
+
+運用者はメンテナンス時間内にバックアップの成功を確認し、IAP 経由で Ubuntu のパッケージ更新候補を確認する。
+通常のホスト再適用は不足パッケージの導入と設定の修正を行う。
+OS の更新が必要なら運用者が `sudo apt-get update` と `sudo apt-get upgrade` を実行し、`/var/run/reboot-required` または更新内容に応じて `sudo systemctl reboot` を行う。
+再起動後は同じ inventory でホストの構成を再適用し、Docker、timer、HTTPS と DB データおよび Caddy の証明書の保持を確認する。
+VM を交換する場合は保持した起動ディスクをレビュー済みの OpenTofu plan で接続し、同じ確認を行う。
+ディスクを失った場合は専用バケットのバックアップを隔離環境で復元してから切り替える。
+
+検証記録には、OpenTofu と Ansible の適用前差分、二度目の適用、ドリフト修正、IAP と公開ポート、HTTPS、再起動後のデータと証明書、GCS バックアップ取得と隔離復元の結果を残す。
+切り戻し試験では互換性のある二つのリリースを使い、失敗時の `current` の保持と、スキーマを逆適用せずに HTTPS が戻ることを確かめる。
+ローカルの構成検査とクラウド環境の観測結果は区別して記録する。

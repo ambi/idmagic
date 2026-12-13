@@ -1,0 +1,35 @@
+---
+- name: Validate bootstrap seed arguments and input file pairing
+  ansible.builtin.assert:
+    that:
+      - single_host_seed_args is sequence and single_host_seed_args is not string
+      - (single_host_seed_manifest is defined) == (single_host_seed_password is defined)
+  no_log: true
+
+- name: Run verification or application of the bootstrap seed
+  block:
+    - name: Install one-time bootstrap input files
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/etc/idmagic/seed/{{ item.name }}"
+        owner: root
+        group: "65532"
+        mode: "0440"
+      loop:
+        - {src: "{{ single_host_seed_manifest }}", name: bootstrap-admin.yaml}
+        - {src: "{{ single_host_seed_password }}", name: initial-admin-password}
+      when: single_host_seed_manifest is defined
+      no_log: true
+      diff: false
+
+    - name: Run the existing seed container
+      ansible.builtin.command:
+        argv: "{{ compose_release + ['run', '--rm', '-T', 'seed'] + single_host_seed_args }}"
+      no_log: true
+  always:
+    - name: Remove the one-time inputs
+      ansible.builtin.file:
+        path: "/etc/idmagic/seed/{{ item }}"
+        state: absent
+      loop: [bootstrap-admin.yaml, initial-admin-password]
+      when: single_host_seed_manifest is defined

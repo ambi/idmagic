@@ -1435,6 +1435,24 @@ go run ./backend/cmd/idmagic-seed --environment "${1:-development}" --profile pe
 
 # ---- コンテナ、データベース、配備、監視、負荷試験 ----
 
+[tasks.ansible-single-host]
+description = "Manage and use the locked single-host Ansible environment"
+hide = true
+tools = { uv = "0.13.14" }
+run = '''
+#!/usr/bin/env sh
+set -eu
+ansible_dir="$PWD/infra/deploy/single-host/ansible"
+export ANSIBLE_CONFIG="$ansible_dir/ansible.cfg"
+action="$1"
+shift
+case "$action" in
+  lock) exec uv lock --project "$ansible_dir" --python 3.13.18 ;;
+  install) exec uv sync --project "$ansible_dir" --python 3.13.18 --locked ;;
+  configure|operate) exec uv run --project "$ansible_dir" --python 3.13.18 --locked ansible-playbook "$ansible_dir/$action.yml" "$@" ;;
+esac
+'''
+
 [tasks.apply-single-host]
 description = "Apply a reviewed OpenTofu plan after the change has been merged"
 run = '''
@@ -1453,6 +1471,10 @@ test "$#" -eq 1 || { echo "usage: mise run apply-single-host-bootstrap -- <saved
 tofu -chdir=infra/deploy/single-host/bootstrap apply "$1"
 '''
 
+[tasks.audit-single-host-ansible]
+description = "Scan the locked Ansible and Python package dependencies for known vulnerabilities"
+run = "osv-scanner scan source --lockfile=infra/deploy/single-host/ansible/uv.lock"
+
 [tasks.backup-postgres]
 description = "Create a pg_dump backup and checksum"
 run = '''
@@ -1463,8 +1485,8 @@ test "$#" -ge 1 || { echo "usage: mise run backup-postgres -- <output-dir>" >&2;
 '''
 
 [tasks.backup-single-host]
-description = "Back up the single host to its dedicated bucket (run on the VM)"
-run = "sudo /usr/local/bin/idmagic-host backup"
+description = "Back up the single host to its dedicated bucket via Ansible"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=backup'
 
 [tasks.build-container-images]
 description = "Build backend and frontend container images for linux/amd64"
@@ -1522,8 +1544,39 @@ description = "Verify PostgreSQL schema convergence and that the generated schem
 run = "./infra/schema/check-convergence.sh"
 
 [tasks.check-single-host]
-description = "Validate the single-host Compose, Caddy, and OpenTofu configuration"
-run = "bash infra/deploy/single-host/check.sh"
+description = "Validate the single-host Ansible, Compose, Caddy, and OpenTofu configuration"
+run = [
+  "mise run ansible-single-host -- configure --syntax-check -i infra/deploy/single-host/ansible/inventory.example.yml",
+  "mise run ansible-single-host -- operate --syntax-check -i infra/deploy/single-host/ansible/inventory.example.yml",
+  '''
+#!/usr/bin/env bash
+set -euo pipefail
+export PUBLIC_HOST=validation.example.com POSTGRES_PASSWORD="${RANDOM}${RANDOM}"
+digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
+export IDMAGIC_IMAGE="asia-northeast1-docker.pkg.dev/validation/idmagic/idmagic@$digest"
+export FRONTEND_IMAGE="asia-northeast1-docker.pkg.dev/validation/idmagic/idmagic-frontend@$digest"
+export POSTGRES_IMAGE="postgres:18-alpine@$digest" PSQLDEF_IMAGE="sqldef/psqldef:3.11.31@$digest"
+docker compose -f infra/deploy/single-host/compose.yaml --profile tools --profile restore config --format json |
+  jq -e '.networks.restore.internal
+    and (.services["restore-postgres"] | (.ports == null and .volumes == null and .tmpfs == ["/var/lib/postgresql"] and (.networks | keys) == ["restore"]))
+    and (.services["restore-check"] | ((.networks | keys) == ["restore"] and (.depends_on | keys) == ["restore-postgres"]))' >/dev/null
+docker run --rm -e SITE_ADDRESS=validation.example.com -e BACKEND_ADDRESS=http://api:8081 \
+  -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9-alpine \
+  caddy adapt --config /etc/caddy/Caddyfile --validate >/dev/null
+''',
+  "tofu -chdir=infra/deploy/single-host/tofu fmt -check",
+  "tofu -chdir=infra/deploy/single-host/tofu init -backend=false -input=false",
+  "tofu -chdir=infra/deploy/single-host/tofu validate",
+  "tofu -chdir=infra/deploy/single-host/tofu test",
+  "tofu -chdir=infra/deploy/single-host/bootstrap fmt -check",
+  "tofu -chdir=infra/deploy/single-host/bootstrap init -backend=false -input=false",
+  "tofu -chdir=infra/deploy/single-host/bootstrap validate",
+  "shellcheck infra/deploy/single-host/scheduled.sh",
+]
+
+[tasks.configure-single-host]
+description = "Configure Docker, directories and systemd on a single host via Ansible"
+run = 'mise run ansible-single-host -- configure "$@"'
 
 [tasks.deploy-k8s]
 description = "Apply a Kubernetes overlay"
@@ -1549,8 +1602,8 @@ description = "Apply Prometheus Operator monitoring assets"
 run = "kubectl apply -k infra/k8s/monitoring/operator"
 
 [tasks.deploy-single-host]
-description = "Deploy a staged release on the single host (run on the VM)"
-run = 'sudo /usr/local/bin/idmagic-host deploy "$@"'
+description = "Stage and deploy a digest-pinned single-host release via Ansible"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=deploy'
 
 [tasks.dev-compose]
 description = "Start the Docker Compose development stack"
@@ -1589,6 +1642,10 @@ tofu -chdir=infra/deploy/single-host/tofu init -backend-config="bucket=$1"
 description = "Initialize the one-time GCP project and state-bucket bootstrap"
 run = "tofu -chdir=infra/deploy/single-host/bootstrap init"
 
+[tasks.install-single-host-ansible]
+description = "Install the locked Ansible environment for single-host operations"
+run = "mise run ansible-single-host -- install"
+
 [tasks.inspect-container-image]
 description = "Inspect the registry manifest and digest of a container image"
 run = 'docker buildx imagetools inspect "$@"'
@@ -1618,6 +1675,10 @@ run = 'tofu -chdir=infra/deploy/single-host/tofu plan "$@"'
 description = "Plan the GCP project and versioned state bucket"
 run = 'tofu -chdir=infra/deploy/single-host/bootstrap plan "$@"'
 
+[tasks.provision-single-host-secrets]
+description = "Provision the single host's initial secret files from an operator's machine"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=provision_secrets'
+
 [tasks.restore-drill]
 description = "Run the local backup and restore drill"
 run = "./infra/backup/restore-drill.sh"
@@ -1631,9 +1692,13 @@ test "$#" -ge 2 || { echo "usage: mise run restore-postgres -- <backup-file> <da
 ./infra/backup/restore-postgres.sh "$1" --yes-restore-into-this-database "$2"
 '''
 
+[tasks.resolve-single-host-ansible]
+description = "Refresh the locked dependencies for the single-host Ansible control environment"
+run = "mise run ansible-single-host -- lock"
+
 [tasks.restore-single-host]
-description = "Restore into an isolated PostgreSQL service (run on the VM)"
-run = 'sudo /usr/local/bin/idmagic-host restore "$@"'
+description = "Restore into an isolated PostgreSQL service on the single host via Ansible"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=restore'
 
 [tasks.rollback-k8s]
 description = "Roll back a Kubernetes deployment"
@@ -1644,16 +1709,16 @@ kubectl rollout undo "deployment/${1:-idmagic-api}"
 '''
 
 [tasks.rollback-single-host]
-description = "Deploy the previous digest-pinned release (run on the VM)"
-run = "sudo /usr/local/bin/idmagic-host rollback"
+description = "Return the single host to a verified release via Ansible"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=rollback'
 
 [tasks.schema-compose]
 description = "Reapply the PostgreSQL schema in Docker Compose"
 run = "docker compose -f infra/docker/docker-compose.dev.yaml run --rm schema"
 
 [tasks.seed-single-host]
-description = "Explicitly seed a deployed single host (run on the VM)"
-run = 'sudo /usr/local/bin/idmagic-host seed "$@"'
+description = "Run the bootstrap seed on the single host via Ansible"
+run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=seed'
 
 [tasks.test-k6-smoke]
 description = "Execute the tenant-local OAuth smoke test"

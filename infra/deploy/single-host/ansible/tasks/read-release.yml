@@ -1,0 +1,42 @@
+---
+- name: Inspect the release and interruption records
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: ["{{ release_record }}", "{{ pending_marker }}", /opt/idmagic/current]
+  register: release_files
+
+- name: Require a backup and migration review for a legacy deployment
+  ansible.builtin.assert:
+    that: release_files.results[0].stat.exists or not release_files.results[2].stat.exists
+    fail_msg: A legacy deployment is present. Preserve its database, key and releases before migrating.
+
+- name: Read the last verified release
+  ansible.builtin.slurp:
+    src: "{{ release_record }}"
+  register: saved_release
+  when: release_files.results[0].stat.exists
+
+- name: Set the current and previous release references
+  ansible.builtin.set_fact:
+    release_state: "{{ saved_release.content | default('e30=') | b64decode | from_json }}"
+    deployment_pending: "{{ release_files.results[1].stat.exists }}"
+
+- name: Check release references and refuse seed during a deployment interruption
+  ansible.builtin.assert:
+    that:
+      - release_state.current is not defined or release_state.current is match('^[a-f0-9]{40}$')
+      - not (release_state.previous | default('')) or release_state.previous is match('^[a-f0-9]{40}$')
+      - single_host_operation in ['deploy', 'rollback'] or release_state.current is defined
+      - single_host_operation != 'seed' or not deployment_pending
+
+- name: Select the release for the operation
+  ansible.builtin.set_fact:
+    target_release: >-
+      {{ single_host_revision if single_host_operation == 'deploy' else
+         release_state.previous | default('') if single_host_operation == 'rollback' and not deployment_pending else
+         release_state.current | default('') }}
+
+- name: Require an available release reference
+  ansible.builtin.assert:
+    that: target_release is match('^[a-f0-9]{40}$')
+    fail_msg: A full commit SHA or a previously verified release is required.

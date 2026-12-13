@@ -1,0 +1,10 @@
+---
+- name: Upload a backup while holding the operation lock
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/idmagic-scheduled, backup, --operation-lock]
+  register: backup_result
+  no_log: true
+
+- name: Report the backup object
+  ansible.builtin.debug:
+    msg: "{{ backup_result.stdout_lines | select('match', '^backup uploaded: gs://[A-Za-z0-9./_-]+$') | first }}"

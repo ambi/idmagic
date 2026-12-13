@@ -1,0 +1,7 @@
+all:
+  children:
+    single_host:
+      hosts:
+        idmagic-validation:
+          ansible_user: REPLACE_WITH_OS_LOGIN_USERNAME
+          single_host_public_host: idmagic.example.com
