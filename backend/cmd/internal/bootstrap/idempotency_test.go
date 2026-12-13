@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/idempotency"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -20,9 +20,8 @@ import (
 //spec:covers REQ-SYSTEM-036: PostgreSQL の正式な組み立てを作り直しても暗号化した応答を再生でき、登録した鍵の移行処理が残る応答を検出する。
 func TestPostgresIdempotencySurvivesReassembly(t *testing.T) {
 	pool := pgtest.Require(t)
-	// 開発用のマスター鍵はプロセスごとに変わる。本番と同じ外部の鍵保管を
-	// HTTP のフェイクで用意し、二つの構成が同じマスター鍵を使う。
-	masterKey, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	// OpenBao の経路を HTTP のフェイクで用意し、二つの構成が同じマスター鍵を使う。
+	masterKey, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func TestPostgresIdempotencySurvivesReassembly(t *testing.T) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			plain, err := masterKey.UnwrapDataKey(r.Context(), name, wrapped, "cleartext-dev")
+			plain, err := masterKey.UnwrapDataKey(r.Context(), name, wrapped, "static-keyset")
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return

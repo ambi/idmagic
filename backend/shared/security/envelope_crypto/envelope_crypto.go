@@ -36,7 +36,7 @@ type MasterKeyProvider interface {
 	Healthy(ctx context.Context) bool
 	// Provider names this MasterKeyProvider for health/observability display
 	// (docs/modules/data-keys/ TenantDataKeyHealth.provider)
-	// — e.g. "openbao" or "tink_cleartext". Never reveals key material.
+	// — e.g. "openbao" or "static". Never reveals key material.
 	Provider() string
 }
 

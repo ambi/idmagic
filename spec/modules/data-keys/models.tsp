@@ -60,7 +60,7 @@ model TenantDataKeyHealth {
   tenant_id: string;
   active_version: int64;
   status: DataKeyStatus;
-  @doc("MasterKey のプロバイダー名。`openbao` や `tink_cleartext` など。")
+  @doc("MasterKey のプロバイダー名。`openbao` か `static`。")
   provider: string;
   provider_reachable: boolean;
   rotated_at?: utcDateTime;

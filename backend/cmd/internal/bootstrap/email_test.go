@@ -1,16 +1,18 @@
 package bootstrap
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
 	emailConsole "github.com/ambi/idmagic/backend/shared/notification/email_console"
 	emailSMTP "github.com/ambi/idmagic/backend/shared/notification/email_smtp"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 )
 
 func loadSharedConfigOrFatal(t *testing.T, env map[string]string) SharedConfig {
 	t.Helper()
-	l := NewConfigLoader(stubEnv(env))
+	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, env)))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {
 		t.Fatalf("LoadSharedConfig: %v", err)
@@ -114,8 +116,31 @@ func TestLoadSharedConfigRejectsMalformedSMTPPort(t *testing.T) {
 	}
 }
 
+// withDataMasterKeyset は、DATA_KEY_PROVIDER を書いていない env に、新しい鍵セットを読む
+// DATA_KEY_PROVIDER=static を足した写しを返す。DATA_KEY_PROVIDER は常に必須なので
+// (REQ-DATAKEYS-011)、マスター鍵を主題にしないテストはこれで起動できる設定にする。
+func withDataMasterKeyset(tb testing.TB, env map[string]string) map[string]string {
+	tb.Helper()
+	if _, ok := env["DATA_KEY_PROVIDER"]; ok {
+		return env
+	}
+	out := maps.Clone(env)
+	if out == nil {
+		out = map[string]string{}
+	}
+	maps.Copy(out, cleartexttest.StaticEnv(tb))
+	return out
+}
+
 func stubEnv(values map[string]string) func(string) string {
 	return func(key string) string {
 		return values[key]
 	}
+}
+
+// memoryTestConfig は、PERSISTENCE=memory で組み立てるテストの共有設定を返す。
+// マスター鍵の提供元は常に必須なので、新しい鍵セットを読む static を入れる。
+func memoryTestConfig(tb testing.TB) SharedConfig {
+	tb.Helper()
+	return SharedConfig{DataKeyProvider: "static", DataMasterKeysetFile: cleartexttest.KeysetFile(tb)}
 }

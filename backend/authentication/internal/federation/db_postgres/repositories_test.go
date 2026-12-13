@@ -11,7 +11,7 @@ import (
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
 	"github.com/ambi/idmagic/backend/datakeys"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
@@ -24,9 +24,9 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 // totp/db_postgres/mfa_test.go's identically named helper.
 func newTestCipher(t *testing.T, tenantID string) *datakeys.FieldCipher {
 	t.Helper()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	module := datakeys.NewMemoryModule(crypto)

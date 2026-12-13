@@ -8,7 +8,7 @@ import (
 	"github.com/ambi/idmagic/backend/datakeys"
 	"github.com/ambi/idmagic/backend/shared/idempotency"
 	contract "github.com/ambi/idmagic/backend/shared/idempotency/testing_contract"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 )
 
@@ -19,7 +19,7 @@ func TestMemoryStoreContract(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: 応答全体を実際の DEK で暗号化し、別レコードへのコピーを拒否し、鍵の移行後も同じ応答を復元できる。
 func TestLedgerEncryptsResponsesAndMigratesDataKeys(t *testing.T) {
-	provider, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	provider, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}

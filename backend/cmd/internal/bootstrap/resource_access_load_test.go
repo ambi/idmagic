@@ -385,9 +385,9 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	tb.Helper()
 	env := map[string]string{"PERSISTENCE": storage, "ISSUER": "https://load.example", "KEY_PROVIDER": "local"}
 	maps.Copy(env, settings)
+	maps.Copy(env, cleartexttest.StaticEnv(tb))
 	if storage == "postgres" {
 		env["DATABASE_URL"] = pgtest.Require(tb).Config().ConnString()
-		maps.Copy(env, cleartexttest.StaticEnv(tb))
 	}
 	loader := NewConfigLoader(func(key string) string { return env[key] })
 	shared, api := LoadSharedConfig(loader), LoadAPIConfig(loader)

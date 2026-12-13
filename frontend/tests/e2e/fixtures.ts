@@ -439,6 +439,9 @@ export async function startE2EEnvironment(): Promise<void> {
       ADDR: `:${apiPort}`,
       ISSUER: uiOrigin,
       PERSISTENCE: 'memory',
+      // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
+      DATA_KEY_PROVIDER: 'static',
+      DATA_MASTER_KEYSET_FILE: join(goDir, '..', 'infra', 'docker', 'data-master-keyset.dev.json'),
       EMAIL_SENDER: 'smtp',
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(mailSinkPort),

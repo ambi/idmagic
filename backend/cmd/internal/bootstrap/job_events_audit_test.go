@@ -14,7 +14,7 @@ import (
 //spec:covers REQ-AUDIT-001: 正式な配信点を通った Jobs の六種類のイベントは、呼び出し元のテナントの監査の検索に jobId とともに現れ、別のテナントの検索には現れない。
 func TestJobEventsReachTheTenantScopedAuditSearch(t *testing.T) {
 	ctx := context.Background()
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 
 	totpdomain "github.com/ambi/idmagic/backend/authentication/totp/domain"
 	"github.com/ambi/idmagic/backend/datakeys"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
@@ -22,9 +22,9 @@ import (
 // mirroring how bootstrap wires backend/datakeys in production.
 func newTestCipher(t *testing.T, tenantID string) *datakeys.FieldCipher {
 	t.Helper()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	module := datakeys.NewMemoryModule(crypto)

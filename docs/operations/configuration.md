@@ -44,7 +44,7 @@
 | `VAULT_TOKEN` | secret | — | `KEY_PROVIDER=vault` のとき | Vault のトークン。KEY_PROVIDER=vault のとき必須である。 |
 | `VAULT_TRANSIT_MOUNT` | string | — | いいえ | 署名鍵に使う Vault Transit エンジンのマウントパス。 |
 | `VAULT_KEY_PREFIX` | string | — | いいえ | テナントごとの Vault Transit 署名鍵の名前に付ける接頭辞。 |
-| `DATA_KEY_PROVIDER` | enum: `static`, `openbao` | — | `PERSISTENCE=postgres` のとき | エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。未設定では起動のたびにプロセスの中で鍵を生成するため、PERSISTENCE=postgres では指定が必須である。 |
+| `DATA_KEY_PROVIDER` | enum: `static`, `openbao` | — | はい | エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。PERSISTENCE によらず必須であり、プロセスの中で鍵を生成して起動することはない。 |
 | `DATA_MASTER_KEYSET_FILE` | string | — | `DATA_KEY_PROVIDER=static` のとき | DATA_KEY_PROVIDER=static で読む、Tink の JSON 形式の平文の鍵セットのファイル。`idmagic-batch generate-data-master-keyset` で作る。データベースのバックアップと別の場所に保管する。DATA_KEY_PROVIDER=static のとき必須である。 |
 | `OPENBAO_ADDR` | string | — | `DATA_KEY_PROVIDER=openbao` のとき | OpenBao のベースアドレス。DATA_KEY_PROVIDER=openbao のとき必須である。 |
 | `OPENBAO_TOKEN` | secret | — | `DATA_KEY_PROVIDER=openbao` のとき | OpenBao のトークン。DATA_KEY_PROVIDER=openbao のとき必須である。 |

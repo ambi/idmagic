@@ -21,7 +21,7 @@ import (
 func TestSeedUsesOwnerCommandsAndAuditsOnlyNewResources(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSeedUsesOwnerCommandsAndAuditsOnlyNewResources(t *testing.T) {
 func TestSeedPlansDemoDriftWithoutWriting(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +113,9 @@ func TestSeedPlansDemoDriftWithoutWriting(t *testing.T) {
 func TestSeedDryRunDoesNotMutateAndRepeatedApplyConverges(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
-		t.Fatalf("assembleMemory(SharedConfig{}) error = %v", err)
+		t.Fatalf("assembleMemory(memoryTestConfig(t)) error = %v", err)
 	}
 	ctx := context.Background()
 	dryRun := seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeDryRun}
@@ -181,9 +181,9 @@ func TestSeedDryRunDoesNotMutateAndRepeatedApplyConverges(t *testing.T) {
 func TestSeedRejectsManualDriftWithoutOverwritingIt(t *testing.T) {
 	t.Setenv("DEMO_CLIENT_SECRET", "demo-client-secret")
 	t.Setenv("DEMO_USER_PASSWORD", "demo-password-1234")
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
-		t.Fatalf("assembleMemory(SharedConfig{}) error = %v", err)
+		t.Fatalf("assembleMemory(memoryTestConfig(t)) error = %v", err)
 	}
 	ctx := context.Background()
 	request := seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileDevelopment, Mode: seedingdomain.ModeApply}
@@ -225,9 +225,9 @@ func TestSameClientIgnoresApplicationCatalogOwnership(t *testing.T) {
 }
 
 func TestPerformanceSeedIsDeterministicAndIdempotent(t *testing.T) {
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
-		t.Fatalf("assembleMemory(SharedConfig{}) error = %v", err)
+		t.Fatalf("assembleMemory(memoryTestConfig(t)) error = %v", err)
 	}
 	request := seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfilePerformance, Mode: seedingdomain.ModeApply, Count: 3}
 	if _, err := Seed(context.Background(), deps, request, ""); err != nil {

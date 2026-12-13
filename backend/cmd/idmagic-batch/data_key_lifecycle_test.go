@@ -48,7 +48,7 @@ func newDataKeyLifecycleWorld(t *testing.T, failingTenant string) (*dataKeyLifec
 	t.Helper()
 	w := &dataKeyLifecycleWorld{}
 	in := launch{
-		loader: bootstrap.NewConfigLoader(func(string) string { return "" }),
+		loader: bootstrap.NewConfigLoader(memoryEnv(t)),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {
 			deps, err := bootstrap.Assemble(ctx, cfg)
 			if err != nil {

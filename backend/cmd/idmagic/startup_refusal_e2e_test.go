@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 )
 
 //spec:covers REQ-AUTHENTICATION-042: 起動入口が指定された Kerberos の信頼ファイルを読み、無効な信頼を無視して API を公開しない。
@@ -28,6 +30,9 @@ func TestRunRefusesInvalidKerberosTrustBeforeListening(t *testing.T) {
 	// もし不正な信頼を無視して先へ進めば、占有済みポートへの bind の失敗を観測する。
 	t.Setenv("ADDR", listener.Addr().String())
 	t.Setenv("PERSISTENCE", "memory")
+	for key, value := range cleartexttest.StaticEnv(t) {
+		t.Setenv(key, value)
+	}
 	t.Setenv("OBSERVABILITY", "noop")
 	t.Setenv("AUTHZEN", "local")
 	t.Setenv("EMAIL_SENDER", "console")

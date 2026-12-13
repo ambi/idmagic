@@ -12,7 +12,7 @@ import (
 	"github.com/ambi/idmagic/backend/datakeys"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
@@ -27,7 +27,7 @@ func TestTokenVaultReencryptionSkipsDisabledKeys(t *testing.T) {
 	pool := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, pool)
 	ctx, now := context.Background(), pgtest.Now()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestTokenVaultReencryptionSkipsDisabledKeys(t *testing.T) {
 
 func newCipher(t *testing.T, tenantIDs ...string) *datakeys.FieldCipher {
 	t.Helper()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}

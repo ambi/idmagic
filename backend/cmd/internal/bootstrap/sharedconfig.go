@@ -142,14 +142,10 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 		l.Require("VAULT_TOKEN", !cfg.VaultToken.Empty(), "is required when KEY_PROVIDER=vault")
 	}
 
-	cfg.DataKeyProvider = l.OptionalEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
-	// ラップした DEK は PERSISTENCE=postgres でデータベースに残る。マスター鍵を
-	// プロセスの中で生成すると、ほかのプロセスも再起動後のプロセスも DEK を開け
-	// ないので、プロセスの外に置く提供元を運用者に書かせる (REQ-DATAKEYS-011)。
-	l.RequiredWhen("DATA_KEY_PROVIDER", "PERSISTENCE=postgres")
-	if cfg.Persistence == "postgres" {
-		l.Require("DATA_KEY_PROVIDER", cfg.DataKeyProvider != "", "is required when PERSISTENCE=postgres")
-	}
+	// マスター鍵は永続化の方式によらず常にプロセスの外から受け取る。プロセスの
+	// 中で生成した鍵では、ほかのプロセスも再起動後のプロセスも DEK を開けない
+	// (REQ-DATAKEYS-011)。
+	cfg.DataKeyProvider = l.RequiredEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
 	cfg.DataMasterKeysetFile = l.String("DATA_MASTER_KEYSET_FILE", "")
 	l.RequiredWhen("DATA_MASTER_KEYSET_FILE", "DATA_KEY_PROVIDER=static")
 	if cfg.DataKeyProvider == "static" {

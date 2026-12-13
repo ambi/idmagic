@@ -10,6 +10,7 @@ import (
 	totpdomain "github.com/ambi/idmagic/backend/authentication/totp/domain"
 	"github.com/ambi/idmagic/backend/datakeys"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
@@ -29,7 +30,7 @@ func processCipher(t *testing.T, db *pgxpool.Pool, master envelope_crypto.Master
 	return module.FieldCipher()
 }
 
-//spec:covers REQ-DATAKEYS-012: 同じ鍵セットを読む別のプロセス（再起動後の API や worker）は、前のプロセスが PostgreSQL に保存した TOTP のシードを復号する。起動ごとに生成するマスター鍵では復号できないことを対照にする。
+//spec:covers REQ-DATAKEYS-012: 同じ鍵セットを読む別のプロセス（再起動後の API や worker）は、前のプロセスが PostgreSQL に保存した TOTP のシードを復号する。別の鍵セットを読むプロセスでは復号できないことを対照にする。
 func TestTOTPSecretSurvivesAProcessRestartWithTheSameMasterKeyset(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
@@ -62,12 +63,12 @@ func TestTOTPSecretSurvivesAProcessRestartWithTheSameMasterKeyset(t *testing.T) 
 		t.Fatalf("a restarted process reading the same keyset must decrypt the TOTP seed: err=%v factor=%+v", err, got)
 	}
 
-	ephemeral, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	otherKeyset, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := &MfaFactorRepository{Pool: db, Cipher: processCipher(t, db, ephemeral)}
+	other := &MfaFactorRepository{Pool: db, Cipher: processCipher(t, db, otherKeyset)}
 	if _, err := other.Find(ctx, user.ID, spec.MfaFactorTOTP); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
-		t.Fatalf("control: a process with its own generated master key must not decrypt, err=%v", err)
+		t.Fatalf("control: a process reading another keyset must not decrypt, err=%v", err)
 	}
 }

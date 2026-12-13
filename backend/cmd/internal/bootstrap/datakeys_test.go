@@ -9,29 +9,22 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 )
 
-//spec:covers EX-DATAKEYS-011-01: PERSISTENCE=postgres で KEY_PROVIDER を書いても DATA_KEY_PROVIDER が無ければ、DATA_KEY_PROVIDER を名指す設定エラーで起動を拒否する。拒否は組み立ての前に起きるので、マスター鍵も DEK も作られない。
-func TestLoadSharedConfigPostgresRequiresExplicitDataKeyProvider(t *testing.T) {
+//spec:covers EX-DATAKEYS-011-01: PERSISTENCE が memory でも postgres でも、DATA_KEY_PROVIDER が無ければ DATA_KEY_PROVIDER を名指す設定エラーで起動を拒否する。拒否は組み立ての前に起きるので、マスター鍵も DEK も作られない。
+func TestLoadSharedConfigRequiresDataKeyProviderForEveryPersistence(t *testing.T) {
 	t.Parallel()
-	l := NewConfigLoader(stubEnv(map[string]string{
-		"PERSISTENCE": "postgres", "DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local",
-	}))
-	LoadSharedConfig(l)
-	err := l.Err()
-	if err == nil || !strings.Contains(err.Error(), "DATA_KEY_PROVIDER") {
-		t.Fatalf("err=%v, want a DATA_KEY_PROVIDER required error", err)
-	}
-}
-
-//spec:covers REQ-DATAKEYS-011: DEK を永続化しない構成では提供元を求めず、プロセスの中で生成した鍵を使う。
-func TestMemoryPersistenceUsesAnInProcessMasterKeyWithoutDataKeyProvider(t *testing.T) {
-	t.Parallel()
-	cfg := loadSharedConfigOrFatal(t, map[string]string{})
-	provider, err := selectMasterKeyProvider(cfg)
-	if err != nil {
-		t.Fatalf("selectMasterKeyProvider: %v", err)
-	}
-	if provider.Provider() != "tink_cleartext" {
-		t.Fatalf("provider = %q, want the in-process tink_cleartext", provider.Provider())
+	for name, env := range map[string]map[string]string{
+		"memory":   {"PERSISTENCE": "memory"},
+		"postgres": {"PERSISTENCE": "postgres", "DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := NewConfigLoader(stubEnv(env))
+			LoadSharedConfig(l)
+			err := l.Err()
+			if err == nil || !strings.Contains(err.Error(), "DATA_KEY_PROVIDER") {
+				t.Fatalf("err=%v, want a DATA_KEY_PROVIDER required error", err)
+			}
+		})
 	}
 }
 
@@ -72,7 +65,7 @@ func TestStaticDataKeyProviderReadsKeysetFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selectMasterKeyProvider: %v", err)
 	}
-	if provider.Provider() != "static_keyset" {
-		t.Fatalf("provider = %q, want static_keyset", provider.Provider())
+	if provider.Provider() != "static" {
+		t.Fatalf("provider = %q, want static", provider.Provider())
 	}
 }

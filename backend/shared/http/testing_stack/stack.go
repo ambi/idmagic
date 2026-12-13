@@ -58,7 +58,7 @@ import (
 	"github.com/ambi/idmagic/backend/datakeys"
 	"github.com/ambi/idmagic/backend/shared/idempotency"
 	authorizationlocal "github.com/ambi/idmagic/backend/shared/policy/authorization_local"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
@@ -515,7 +515,7 @@ func WithRateLimiter(limiter rlports.RateLimiter) Option {
 // WithIdempotency は本番と同じ DEK の暗号化を、メモリの受付記録へ結ぶ。
 func WithIdempotency() Option {
 	return func(b *builder) {
-		provider, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+		provider, err := cleartexttest.NewMasterKeyProvider()
 		if err != nil {
 			b.t.Fatal(err)
 		}

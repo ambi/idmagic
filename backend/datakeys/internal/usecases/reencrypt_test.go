@@ -15,7 +15,7 @@ import (
 	datakeysdomain "github.com/ambi/idmagic/backend/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/backend/datakeys/internal/ports"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -109,9 +109,9 @@ func (f *fakeReencryptMigrator) PendingCount(ctx context.Context, tenantID strin
 func newReencryptTestRepo(t *testing.T) datakeysports.DataKeyRepository {
 	t.Helper()
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, "tenant-a", time.Now().UTC()); err != nil {
@@ -212,7 +212,7 @@ func TestReencryptionHandler_ReturnsResultJSONWithoutEnqueueingWhenDone(t *testi
 //spec:covers EX-JOBS-006-02: Job のテナントと異なるテナントを指す params を渡された再暗号化ハンドラーは、操作を拒否してどちらのテナントの行も再暗号化しない。
 func TestReencryptionHandler_RefusesParamsNamingAnotherTenant(t *testing.T) {
 	repo := newReencryptTestRepo(t)
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}

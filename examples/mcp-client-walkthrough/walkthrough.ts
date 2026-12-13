@@ -227,6 +227,9 @@ async function main() {
   const realm = `${origin}/realms/default`;
   const idmagic = spawnLogged("idmagic", [idmagicBin], {
     ADDR: `127.0.0.1:${apiPort}`, ISSUER: origin, PERSISTENCE: "memory",
+    // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
+    DATA_KEY_PROVIDER: "static",
+    DATA_MASTER_KEYSET_FILE: resolve(import.meta.dir, "../../infra/docker/data-master-keyset.dev.json"),
     SEED_ENVIRONMENT: "development", SEED_PROFILE: "development",
     SEED_FIRST_PARTY_REDIRECT_URIS: `${realm}/callback`,
     DEMO_USER_PASSWORD: adminPassword, DEMO_CLIENT_SECRET: randomBytes(16).toString("hex"),

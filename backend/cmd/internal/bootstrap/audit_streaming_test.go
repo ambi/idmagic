@@ -41,7 +41,7 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	const tenantID = "11111111-1111-4111-8111-111111111111"
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -254,7 +254,7 @@ func seedDemoSnapshot(t *testing.T, d *Dependencies) []any {
 
 //spec:covers REQ-SEEDING-006, REQ-SEEDING-010: 合成 User も上限で拒否され、上限の引き上げ後に未完了分だけ作成する。
 func TestPerformanceSeedRespectsQuotaAndResumesWithoutDuplicateEvents(t *testing.T) {
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
         locator: SEED_TOTP_SECRET
         version: v1
 `)
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

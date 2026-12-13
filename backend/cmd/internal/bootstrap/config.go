@@ -490,6 +490,19 @@ func (l *ConfigLoader) OptionalEnumFold(key string, allowed ...string) string {
 	return v
 }
 
+// RequiredEnumFold is OptionalEnumFold for a setting that has no default:
+// an unset value is a ConfigError and the reference lists the key as required.
+func (l *ConfigLoader) RequiredEnumFold(key string, allowed ...string) string {
+	v := l.OptionalEnumFold(key, allowed...)
+	if i, ok := l.index[key]; ok {
+		l.fields[i].Required = true
+	}
+	if v == "" {
+		l.fail(key, "is required")
+	}
+	return v
+}
+
 // EnumList returns key split on commas with each element trimmed (or
 // fallback when unset), recording a ConfigError for any element that is not
 // one of allowed.

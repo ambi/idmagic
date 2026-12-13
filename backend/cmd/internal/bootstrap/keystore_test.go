@@ -17,7 +17,7 @@ import (
 // 鍵素材を持つ経路が選ばれたかを判定する。
 func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted signingports.KeyStore, err error) {
 	t.Helper()
-	l := NewConfigLoader(stubEnv(env))
+	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, env)))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {
 		return nil, nil, err

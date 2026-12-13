@@ -13,9 +13,9 @@ import (
 //   - openbao: OpenBao Transit。
 //   - static: DATA_MASTER_KEYSET_FILE の鍵セット。読めなければ起動を拒否し、
 //     鍵を生成して続行しない (REQ-DATAKEYS-012)。
-//   - 未設定: プロセスの中で生成する鍵。LoadSharedConfig が PERSISTENCE=postgres
-//     での未設定を拒否するので、ここへ来るのは DEK を永続化しない構成だけである
-//     (REQ-DATAKEYS-011)。
+//
+// LoadSharedConfig が未設定を拒否するので、プロセスの中で鍵を生成する経路はない
+// (REQ-DATAKEYS-011)。
 func selectMasterKeyProvider(cfg SharedConfig) (envelope_crypto.MasterKeyProvider, error) {
 	switch cfg.DataKeyProvider {
 	case "openbao":
@@ -32,6 +32,6 @@ func selectMasterKeyProvider(cfg SharedConfig) (envelope_crypto.MasterKeyProvide
 		}
 		return provider, nil
 	default:
-		return envelope_cleartext.NewCleartextMasterKeyProvider()
+		return nil, fmt.Errorf("DATA_KEY_PROVIDER: unsupported master key provider %q", cfg.DataKeyProvider)
 	}
 }

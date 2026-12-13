@@ -15,6 +15,9 @@ API_PID=
 WORKER_PID=
 INFRA_PID=
 UI_PID=
+# マスター鍵はどの MODE でもプロセスの外から渡す (REQ-DATAKEYS-011)。API と worker が
+# 同じ鍵を読む。リポジトリにある開発専用の鍵である。
+export DATA_KEY_PROVIDER=static DATA_MASTER_KEYSET_FILE="$ROOT_DIR/infra/docker/data-master-keyset.dev.json"
 
 cleanup() {
   # The stack is disposable, so tear it down fast. API/worker/UI hold no durable
@@ -118,8 +121,6 @@ echo "Starting idmagic API at $DEV_API_ADDR"
   if [ "$MODE" = "durable" ]; then
     # 鍵素材が永続化されるので保管先を明示する (REQ-SIGNINGKEYS-012)。
     export PERSISTENCE=postgres KEY_PROVIDER=local DATABASE_URL
-    # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。開発専用の鍵である。
-    export DATA_KEY_PROVIDER=static DATA_MASTER_KEYSET_FILE="$ROOT_DIR/infra/docker/data-master-keyset.dev.json"
   else
     export PERSISTENCE=memory
   fi
@@ -132,8 +133,6 @@ if [ "$MODE" = "durable" ]; then
   (
     cd "$ROOT_DIR"
     export PERSISTENCE=postgres KEY_PROVIDER=local DATABASE_URL
-    # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。開発専用の鍵である。
-    export DATA_KEY_PROVIDER=static DATA_MASTER_KEYSET_FILE="$ROOT_DIR/infra/docker/data-master-keyset.dev.json"
     exec "$RUN_DIR/idmagic-worker"
   ) &
   WORKER_PID=$!

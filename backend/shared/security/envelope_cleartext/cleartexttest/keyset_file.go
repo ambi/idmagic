@@ -1,4 +1,4 @@
-// Package cleartexttest はテストで使うマスター鍵の鍵セットのファイルを作る。
+// Package cleartexttest はテストで使うマスター鍵の鍵セットと、そのファイルを作る。
 package cleartexttest
 
 import (
@@ -28,4 +28,14 @@ func KeysetFile(tb testing.TB) string {
 func StaticEnv(tb testing.TB) map[string]string {
 	tb.Helper()
 	return map[string]string{"DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": KeysetFile(tb)}
+}
+
+// NewMasterKeyProvider は新しい鍵セットを読む提供元を返す。DEK を永続化しないテストでも、
+// 本番と同じ DATA_KEY_PROVIDER=static の提供元を使う。
+func NewMasterKeyProvider() (*envelope_cleartext.CleartextMasterKeyProvider, error) {
+	keysetJSON, err := envelope_cleartext.GenerateKeysetJSON()
+	if err != nil {
+		return nil, err
+	}
+	return envelope_cleartext.NewKeysetMasterKeyProvider(keysetJSON)
 }

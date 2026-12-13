@@ -15,7 +15,7 @@ import (
 
 var dek = []byte("0123456789abcdef0123456789abcdef")
 
-//spec:covers EX-DATAKEYS-012-01: 同じ鍵セットを読んだ二つの提供元（API と worker、再起動の前後に相当）は、一方がラップした DEK を他方がアンラップする。起動ごとに生成する提供元どうしでは開けないことを対照にする。
+//spec:covers EX-DATAKEYS-012-01: 同じ鍵セットを読んだ二つの提供元（API と worker、再起動の前後に相当）は、一方がラップした DEK を他方がアンラップする。別の鍵セットを読む提供元どうしでは開けないことを対照にする。
 func TestKeysetProvidersReadingTheSameKeysetUnwrapEachOthersKeys(t *testing.T) {
 	ctx := context.Background()
 	keysetJSON, err := GenerateKeysetJSON()
@@ -37,14 +37,13 @@ func TestKeysetProvidersReadingTheSameKeysetUnwrapEachOthersKeys(t *testing.T) {
 		t.Fatal("unwrapped DEK differs from the wrapped one")
 	}
 
-	first, _ := NewCleartextMasterKeyProvider()
-	second, _ := NewCleartextMasterKeyProvider()
+	first, second := newGeneratedProvider(t), newGeneratedProvider(t)
 	ephemeral, ephemeralID, err := first.WrapDataKey(ctx, "tenant-a", dek)
 	if err != nil {
 		t.Fatalf("WrapDataKey: %v", err)
 	}
 	if _, err := second.UnwrapDataKey(ctx, "tenant-a", ephemeral, ephemeralID); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
-		t.Fatalf("control: providers generated per process must not share keys, err=%v", err)
+		t.Fatalf("control: providers reading different keysets must not share keys, err=%v", err)
 	}
 }
 
@@ -98,10 +97,10 @@ func TestKeysetProviderRefusesAKeyWrappedByAnotherProvider(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WrapDataKey: %v", err)
 	}
-	if _, err := provider.UnwrapDataKey(ctx, "tenant-a", wrapped, "cleartext-dev"); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
+	if _, err := provider.UnwrapDataKey(ctx, "tenant-a", wrapped, "openbao"); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("a DEK recorded under another provider's id must be refused, err=%v", err)
 	}
-	if _, err := provider.UnwrapDataKey(ctx, "tenant-b", wrapped, "static"); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
+	if _, err := provider.UnwrapDataKey(ctx, "tenant-b", wrapped, "static-keyset"); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("a DEK wrapped for another tenant must be refused, err=%v", err)
 	}
 }

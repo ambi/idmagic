@@ -23,7 +23,7 @@ func newReencryptionSweepWorld(t *testing.T) (*reencryptionSweepWorld, launch) {
 	t.Helper()
 	w := &reencryptionSweepWorld{}
 	in := launch{
-		loader: bootstrap.NewConfigLoader(func(string) string { return "" }),
+		loader: bootstrap.NewConfigLoader(memoryEnv(t)),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {
 			deps, err := bootstrap.Assemble(ctx, cfg)
 			if err != nil {
