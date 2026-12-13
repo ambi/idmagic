@@ -392,7 +392,9 @@ goroutine、チャネル、同期、リースやキャッシュのような共�
 `mise run test-go-package -- <package> --race` と `mise run test-go-changed -- [base] --race` が race 検出器を付け、`mise run test-go-race` は Go 全体を検査する。
 race 検査でも、問題となる並行経路を実行するテストが必要である。
 
-`mise run test-go-one -- <package> <test>` はテストを一つ実行し、テスト名へ `'.*'` を指定すればそのパッケージ全体を検査できる。
+`mise run test-go-one -- <package> <test>` はテスト名を `^(?:<test>)$` に包み、完全一致で実行する。
+一致するテストがなければ失敗し、テスト名へ `'.*'` を指定すればそのパッケージ全体を検査できる。
+`A|B` の形を指定したときも、両方の名前を完全一致として扱う。
 `test-go-changed` は、変更したファイルを含むパッケージ（`testdata` や埋め込むファイルを含む）と、テストのバイナリがそれを取り込むパッケージを選ぶ。
 どのパッケージにも属さず、Go のテストが読まないと保証できないパス（`infra/`、`spec/`、`go.mod` など）の変更では、Go 全体を選ぶ。
 
