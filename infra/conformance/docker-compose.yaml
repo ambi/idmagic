@@ -77,6 +77,8 @@ services:
       ISSUER: https://idmagic.test:9443
       PERSISTENCE: postgres
       KEY_PROVIDER: local
+      DATA_KEY_PROVIDER: static
+      DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
       DATABASE_URL: postgres://idmagic:${CONFORMANCE_DB_PASSWORD}@postgres:5432/idmagic?sslmode=disable
       SEED_ENVIRONMENT: development
       SEED_PROFILE: development
@@ -89,6 +91,7 @@ services:
       SSL_CERT_FILE: /relay-ca/root.crt
     volumes:
       - ${CONFORMANCE_BIN_DIR}/idmagic:/app/idmagic:ro
+      - ../docker/data-master-keyset.dev.json:/run/secrets/data-master-keyset.json:ro
       - ../../seed:/app/seed:ro
       - ../../spec:/app/spec:ro
       - relay-ca:/relay-ca:ro
@@ -108,11 +111,14 @@ services:
       ISSUER: https://idmagic.test:9443
       PERSISTENCE: postgres
       KEY_PROVIDER: local
+      DATA_KEY_PROVIDER: static
+      DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
       DATABASE_URL: postgres://idmagic:${CONFORMANCE_DB_PASSWORD}@postgres:5432/idmagic?sslmode=disable
       # 中継の内部 CA のルートだけを信頼する。Go は最初の TLS 接続でこのファイルを読む。
       SSL_CERT_FILE: /relay-ca/root.crt
     volumes:
       - ${CONFORMANCE_BIN_DIR}/idmagic-worker:/app/idmagic-worker:ro
+      - ../docker/data-master-keyset.dev.json:/run/secrets/data-master-keyset.json:ro
       - relay-ca:/relay-ca:ro
     networks:
       - delivery

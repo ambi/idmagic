@@ -20,6 +20,7 @@ import (
 	"github.com/ambi/idmagic/backend/provisioning"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	testingpasswords "github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
@@ -47,7 +48,7 @@ func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *w
 	t.Helper()
 	db := pgtest.Require(t)
 	ctx := context.Background()
-	values := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local"}
+	values := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := bootstrap.NewConfigLoader(func(key string) string { return values[key] })
 	config := bootstrap.LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

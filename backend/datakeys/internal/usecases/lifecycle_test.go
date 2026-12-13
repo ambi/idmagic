@@ -15,16 +15,16 @@ import (
 	datakeysdomain "github.com/ambi/idmagic/backend/datakeys/internal/domain"
 	jobsmodule "github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 func newTestDeps(t *testing.T) Deps {
 	t.Helper()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	return Deps{
 		Repository: db_memory.NewDataKeyRepository(),
@@ -117,9 +117,9 @@ func (p *wrapUnavailableMasterKeyProvider) WrapDataKey(ctx context.Context, tena
 
 //spec:covers EX-DATAKEYS-001-02: プロバイダーに到達できないと ErrDataKeyUnavailable で失敗し、保存先に DEK が無くイベントも出ない。到達できれば同じ配線で作成される。
 func TestBootstrapTenantDataKeyFailsClosedWhenMasterKeyProviderIsUnreachable(t *testing.T) {
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	provider := &wrapUnavailableMasterKeyProvider{MasterKeyProvider: master, unreachable: true}
 	var emitted []spec.DomainEvent

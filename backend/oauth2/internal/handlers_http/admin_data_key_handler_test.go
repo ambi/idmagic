@@ -16,7 +16,7 @@ import (
 	"github.com/ambi/idmagic/backend/datakeys"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -38,7 +38,7 @@ func newDataKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 		resolver.ctx = &authdomain.AuthenticationContext{UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"}}
 	}
 
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAdminDataKeysHealthListsBootstrappedTenants(t *testing.T) {
 		t.Fatalf("expected 1 tenant reported, got %+v", body.Tenants)
 	}
 	got := body.Tenants[0]
-	if got.TenantID != "acme" || got.ActiveVersion != 1 || got.Provider != "tink_cleartext" || !got.ProviderReachable {
+	if got.TenantID != "acme" || got.ActiveVersion != 1 || got.Provider != "static" || !got.ProviderReachable {
 		t.Fatalf("unexpected health entry: %+v", got)
 	}
 }

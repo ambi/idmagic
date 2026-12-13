@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/cmd/internal/bootstrap"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 )
 
 func TestParseSigningKeyLifecycleConfig(t *testing.T) {
@@ -29,7 +31,24 @@ func TestParseSigningKeyLifecycleConfigRejectsGraceAtCadence(t *testing.T) {
 // countedLaunch は環境変数を map から読み、依存の組み立てが呼ばれた回数を数える起動入力である。
 // 組み立ては実行せず errAssembled を返す。KeyStore は組み立ての中でしか作られないので、
 // 呼ばれていなければ鍵のローテーションも作成も起こり得ない。
+// memoryEnv は、PERSISTENCE=memory で組み立てるのに要る最小の環境を返す。マスター鍵の
+// 提供元は常に必須なので (REQ-DATAKEYS-011)、新しい鍵セットを読む static を入れる。
+func memoryEnv(tb testing.TB) func(string) string {
+	tb.Helper()
+	env := cleartexttest.StaticEnv(tb)
+	return func(key string) string { return env[key] }
+}
+
+// countedLaunch は組み立てを数えるだけの起動を返す。組み立てないので鍵ファイルは読まない。
+// DATA_KEY_PROVIDER を書いていない env には、必須の提供元として static を補う。
 func countedLaunch(env map[string]string) (launch, *int) {
+	if _, ok := env["DATA_KEY_PROVIDER"]; !ok {
+		env = maps.Clone(env)
+		if env == nil {
+			env = map[string]string{}
+		}
+		env["DATA_KEY_PROVIDER"], env["DATA_MASTER_KEYSET_FILE"] = "static", "/run/secrets/data-master-keyset.json"
+	}
 	calls := 0
 	return launch{
 		loader: bootstrap.NewConfigLoader(func(key string) string { return env[key] }),
@@ -83,6 +102,10 @@ func TestBatchRefusesImplicitPlaintextKeyCustodyBeforeAssembling(t *testing.T) {
 	}
 
 	env["KEY_PROVIDER"] = "local"
+	// DEK の提供元も永続化する構成では明示が要る (REQ-DATAKEYS-011)。署名鍵の判定だけを
+	// 見るため、ここでは満たしておく。鍵ファイルは組み立ての中でしか読まない。
+	env["DATA_KEY_PROVIDER"] = "static"
+	env["DATA_MASTER_KEYSET_FILE"] = "/run/secrets/data-master-keyset.json"
 	in, assembled = countedLaunch(env)
 	if err := run(t.Context(), []string{"signing-key-lifecycle"}, in); !errors.Is(err, errAssembled) {
 		t.Fatalf("explicit KEY_PROVIDER=local: err = %v, want the run to reach dependency assembly", err)

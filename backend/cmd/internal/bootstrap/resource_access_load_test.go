@@ -35,6 +35,7 @@ import (
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	metrics "github.com/ambi/idmagic/backend/shared/observability/metrics_prometheus"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
@@ -360,7 +361,8 @@ func (f *resourceLoadFixture) newProcess(tb testing.TB, settings map[string]stri
 	tb.Helper()
 	env := map[string]string{
 		"PERSISTENCE": "postgres", "ISSUER": "https://load.example", "KEY_PROVIDER": "local",
-		"DATABASE_URL": pgtest.Require(tb).Config().ConnString(),
+		"DATABASE_URL":      pgtest.Require(tb).Config().ConnString(),
+		"DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(tb),
 	}
 	maps.Copy(env, settings)
 	loader := NewConfigLoader(func(key string) string { return env[key] })
@@ -383,6 +385,7 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	tb.Helper()
 	env := map[string]string{"PERSISTENCE": storage, "ISSUER": "https://load.example", "KEY_PROVIDER": "local"}
 	maps.Copy(env, settings)
+	maps.Copy(env, cleartexttest.StaticEnv(tb))
 	if storage == "postgres" {
 		env["DATABASE_URL"] = pgtest.Require(tb).Config().ConnString()
 	}

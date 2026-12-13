@@ -9,15 +9,12 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 )
 
-// TestWrapUnwrapRoundTrip covers the dev/local path of scenario
+// TestWrapUnwrapRoundTrip covers the keyset path of scenario
 // "テナント初回利用時にDEKがbootstrapされる" (docs/modules/data-keys/):
 // no OpenBao required, wrap/unwrap must still round-trip.
 func TestWrapUnwrapRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	provider, err := NewCleartextMasterKeyProvider()
-	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
-	}
+	provider := newGeneratedProvider(t)
 	plaintextDEK := []byte("0123456789abcdef0123456789abcdef")
 
 	wrapped, masterKeyID, err := provider.WrapDataKey(ctx, "tenant-a", plaintextDEK)
@@ -41,10 +38,7 @@ func TestWrapUnwrapRoundTrip(t *testing.T) {
 // under a different tenant's AAD binding (fail-closed).
 func TestUnwrapRejectsWrongTenant(t *testing.T) {
 	ctx := context.Background()
-	provider, err := NewCleartextMasterKeyProvider()
-	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
-	}
+	provider := newGeneratedProvider(t)
 	wrapped, masterKeyID, err := provider.WrapDataKey(ctx, "tenant-a", []byte("0123456789abcdef0123456789abcdef"))
 	if err != nil {
 		t.Fatalf("WrapDataKey failed: %v", err)
@@ -57,13 +51,10 @@ func TestUnwrapRejectsWrongTenant(t *testing.T) {
 	}
 }
 
-// TestHealthyIsAlwaysTrue: the cleartext provider has no external dependency,
-// so it is always healthy (dev/local only, never selected in production).
+// TestHealthyIsAlwaysTrue: the keyset provider has no external dependency once
+// the keyset is read, so it is always healthy.
 func TestHealthyIsAlwaysTrue(t *testing.T) {
-	provider, err := NewCleartextMasterKeyProvider()
-	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
-	}
+	provider := newGeneratedProvider(t)
 	if !provider.Healthy(context.Background()) {
 		t.Fatal("expected cleartext provider to always report healthy")
 	}
@@ -73,4 +64,14 @@ func TestHealthyIsAlwaysTrue(t *testing.T) {
 // concrete type satisfies the shared port.
 func TestImplementsMasterKeyProviderPort(t *testing.T) {
 	var _ envelope_crypto.MasterKeyProvider = (*CleartextMasterKeyProvider)(nil)
+}
+
+// newGeneratedProvider は新しく生成した鍵セットを読む提供元を返す。
+func newGeneratedProvider(t *testing.T) *CleartextMasterKeyProvider {
+	t.Helper()
+	keysetJSON, err := GenerateKeysetJSON()
+	if err != nil {
+		t.Fatalf("GenerateKeysetJSON: %v", err)
+	}
+	return mustKeysetProvider(t, keysetJSON)
 }

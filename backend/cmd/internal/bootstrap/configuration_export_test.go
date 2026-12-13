@@ -105,7 +105,7 @@ type configurationEnvironment struct {
 
 func newConfigurationEnvironment(t *testing.T, clientSecret string, tenants map[string]string) configurationEnvironment {
 	t.Helper()
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatalf("assembleMemory: %v", err)
 	}

@@ -10,16 +10,16 @@ import (
 	datakeysdomain "github.com/ambi/idmagic/backend/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/backend/datakeys/internal/ports"
 	datakeysusecases "github.com/ambi/idmagic/backend/datakeys/internal/usecases"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 )
 
 func newTestFieldCipher(t *testing.T) (*FieldCipher, datakeysusecases.Deps) {
 	t.Helper()
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	deps := datakeysusecases.Deps{Repository: repo, Crypto: crypto}
@@ -414,9 +414,9 @@ func (p *unwrapUnavailableMasterKeyProvider) Healthy(ctx context.Context) bool {
 // plaintext or fall back to any other path.
 func TestFieldCipherDecryptFailsClosedWhenProviderUnavailable(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	provider := &unwrapUnavailableMasterKeyProvider{MasterKeyProvider: master}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(provider)

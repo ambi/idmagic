@@ -33,7 +33,7 @@ func newXMLLifecycleWorld(t *testing.T) (*xmlLifecycleWorld, launch) {
 	t.Helper()
 	w := &xmlLifecycleWorld{active: map[string]string{}, expired: map[string]string{}}
 	in := launch{
-		loader: bootstrap.NewConfigLoader(func(string) string { return "" }),
+		loader: bootstrap.NewConfigLoader(memoryEnv(t)),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {
 			deps, err := bootstrap.Assemble(ctx, cfg)
 			if err != nil {

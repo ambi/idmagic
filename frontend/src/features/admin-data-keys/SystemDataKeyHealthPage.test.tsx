@@ -61,7 +61,7 @@ describe('DataKeyHealthTable', () => {
             tenant_id: 'tenant-a',
             active_version: 1,
             status: 'active',
-            provider: 'tink_cleartext',
+            provider: 'static',
             provider_reachable: true,
           },
         ]}

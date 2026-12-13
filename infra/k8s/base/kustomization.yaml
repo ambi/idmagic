@@ -10,3 +10,28 @@ resources:
   - networkpolicy.yaml
   - pdb.yaml
   - hpa.yaml
+# DATA_KEY_PROVIDER=static のマスター鍵を、DEK を扱うすべてのプロセスへ同じファイルとして
+# 渡す (REQ-DATAKEYS-011、REQ-DATAKEYS-012)。Secret の中身は Git に置かず、環境ごとに作る。
+patches:
+  - target: { kind: Deployment, labelSelector: "app.kubernetes.io/component!=frontend" }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: data-master-keyset
+            secret: { secretName: idmagic-data-master-keyset }
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - { name: data-master-keyset, mountPath: /etc/idmagic/data-master-keyset, readOnly: true }
+  - target: { kind: CronJob }
+    patch: |-
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/volumes
+        value:
+          - name: data-master-keyset
+            secret: { secretName: idmagic-data-master-keyset }
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/volumeMounts
+        value:
+          - { name: data-master-keyset, mountPath: /etc/idmagic/data-master-keyset, readOnly: true }

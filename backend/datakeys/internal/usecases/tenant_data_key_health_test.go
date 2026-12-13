@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/datakeys/internal/db_memory"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -47,9 +47,9 @@ func (f *fakeTenantRepo) Update(context.Context, string, func(*tenancydomain.Ten
 // tenant with no DataEncryptionKey yet is simply absent rather than erroring.
 func TestListTenantDataKeyHealth_ReportsBootstrappedTenantsAndOmitsUnbootstrapped(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	now := time.Now().UTC()
@@ -70,16 +70,16 @@ func TestListTenantDataKeyHealth_ReportsBootstrappedTenantsAndOmitsUnbootstrappe
 	if len(health) != 1 {
 		t.Fatalf("expected 1 tenant reported (tenant-b never bootstrapped), got %d: %+v", len(health), health)
 	}
-	if health[0].TenantID != "tenant-a" || health[0].ActiveVersion != 1 || health[0].Provider != "tink_cleartext" || !health[0].ProviderReachable {
+	if health[0].TenantID != "tenant-a" || health[0].ActiveVersion != 1 || health[0].Provider != "static" || !health[0].ProviderReachable {
 		t.Fatalf("unexpected health entry: %+v", health[0])
 	}
 }
 
 func TestListTenantDataKeyHealth_ReflectsUnreachableProvider(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, "tenant-a", time.Now().UTC()); err != nil {

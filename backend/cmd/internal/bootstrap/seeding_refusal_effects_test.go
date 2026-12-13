@@ -74,7 +74,7 @@ func readSeedStoreState(t *testing.T, deps *Dependencies) seedStoreState {
 
 func newSeedRefusalDeps(t *testing.T) *Dependencies {
 	t.Helper()
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatalf("assembleMemory: %v", err)
 	}

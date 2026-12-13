@@ -24,7 +24,7 @@ import (
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
@@ -80,7 +80,7 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	if err != nil {
 		t.Fatal(err)
 	}
-	masterKey, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	masterKey, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatal(err)
 	}

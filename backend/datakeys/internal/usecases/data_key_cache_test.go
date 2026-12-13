@@ -9,7 +9,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/datakeys/internal/db_memory"
 	datakeysports "github.com/ambi/idmagic/backend/datakeys/internal/ports"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 )
 
@@ -22,9 +22,9 @@ func TestImplementsCacheInvalidatorPort(t *testing.T) {
 // port, used by record-owning repositories (T005) to encrypt new ciphertext.
 func TestGetActiveReturnsUnwrappedDEK(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	deps := Deps{Repository: repo, Crypto: crypto}
@@ -49,9 +49,9 @@ func TestGetActiveReturnsUnwrappedDEK(t *testing.T) {
 
 func TestGetActiveFailsClosedWhenNoActiveKey(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	cache := NewDataKeyCache(repo, envelope_crypto.NewTinkEnvelopeCrypto(master))
 
@@ -64,9 +64,9 @@ func TestGetActiveFailsClosedWhenNoActiveKey(t *testing.T) {
 // active version after a rotation rather than serving the pre-rotation DEK.
 func TestGetActiveResolvesRotatedVersion(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	deps := Deps{Repository: repo, Crypto: crypto}
@@ -116,9 +116,9 @@ func (p *countingMasterKeyProvider) UnwrapDataKey(ctx context.Context, tenantID 
 // 状態は毎回読むが、バージョンごとのアンラップは 1 回だけである。
 func TestRepeatedLookupsUnwrapOncePerVersion(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	provider := &countingMasterKeyProvider{MasterKeyProvider: master}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(provider)
@@ -155,9 +155,9 @@ func TestRepeatedLookupsUnwrapOncePerVersion(t *testing.T) {
 // (scenario "DEKをrotationしても既存暗号文が復号できる", docs/modules/data-keys/).
 func TestGetByVersionDecryptsRetiringVersion(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	deps := Deps{Repository: repo, Crypto: crypto}
@@ -187,9 +187,9 @@ func TestGetByVersionDecryptsRetiringVersion(t *testing.T) {
 // a stale entry (fail-closed / crypto-shredding).
 func TestGetByVersionFailsClosedForDestroyedVersion(t *testing.T) {
 	repo := db_memory.NewDataKeyRepository()
-	master, err := envelope_cleartext.NewCleartextMasterKeyProvider()
+	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("NewCleartextMasterKeyProvider failed: %v", err)
+		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	deps := Deps{Repository: repo, Crypto: crypto}

@@ -15,6 +15,9 @@ API_PID=
 WORKER_PID=
 INFRA_PID=
 UI_PID=
+# マスター鍵はどの MODE でもプロセスの外から渡す (REQ-DATAKEYS-011)。API と worker が
+# 同じ鍵を読む。リポジトリにある開発専用の鍵である。
+export DATA_KEY_PROVIDER=static DATA_MASTER_KEYSET_FILE="$ROOT_DIR/infra/docker/data-master-keyset.dev.json"
 
 cleanup() {
   # The stack is disposable, so tear it down fast. API/worker/UI hold no durable

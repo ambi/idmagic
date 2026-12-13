@@ -24,7 +24,7 @@ import (
 
 //spec:covers REQ-SYSTEM-036: 正式なメモリの組み立てで受付記録を作り、retention sweep が期限の直前には残し、期限に達したら削除する。
 func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-080: 本番と同じ組み立ての Batch が期限切れ入力のジョブを取り消し、入力を削除する。
 func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 	ctx := context.Background()
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 //spec:covers REQ-AUDIT-013: 保持期間の掃引のバッチが、期間を過ぎた監査の記録を消し、期間の内側の記録を残す。
 func TestRetentionSweepPurgesAuditEventsPastTheirPeriod(t *testing.T) {
 	ctx := context.Background()
-	deps, err := assembleMemory(SharedConfig{})
+	deps, err := assembleMemory(memoryTestConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ import (
 // 鍵素材を持つ経路が選ばれたかを判定する。
 func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted signingports.KeyStore, err error) {
 	t.Helper()
-	l := NewConfigLoader(stubEnv(env))
+	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, env)))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {
 		return nil, nil, err
@@ -34,6 +34,9 @@ func persistentEnv(choice map[string]string) map[string]string {
 	env := map[string]string{
 		"PERSISTENCE":  "postgres",
 		"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic",
+		// DEK の提供元の明示 (REQ-DATAKEYS-011) は満たし、署名鍵の判定だけを見る。
+		"DATA_KEY_PROVIDER":       "static",
+		"DATA_MASTER_KEYSET_FILE": "/run/secrets/data-master-keyset.json",
 	}
 	maps.Copy(env, choice)
 	return env

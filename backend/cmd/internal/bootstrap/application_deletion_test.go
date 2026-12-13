@@ -8,6 +8,7 @@ import (
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -16,7 +17,7 @@ import (
 //spec:covers REQ-APPLICATION-018: 本番の PostgreSQL 組み立てが所有者の削除と同一 Tx の使用量を接続する。
 func TestAssembledPostgresApplicationDeletion(t *testing.T) {
 	db := pgtest.Require(t)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test"}
+	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

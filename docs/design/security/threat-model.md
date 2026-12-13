@@ -101,7 +101,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 |---|---|---|
 | パスワード、TOTP シード、WebAuthn 資格情報、復旧コード | 任意のユーザーへのなりすまし | Authentication、可逆なものは DataKeys の DEK で保護 |
 | 署名鍵 | 任意のトークン、アサーション、SET の偽造 | SigningKeys |
-| DEK とマスターキー | 可逆なシークレット全体の復号 | DataKeys、マスターキーは OpenBao |
+| DEK とマスターキー | 可逆なシークレット全体の復号 | DataKeys、マスターキーは OpenBao または鍵セットのファイル |
 | ログインセッション | 本人としての操作の継続 | `authentication_sessions` |
 | 認可コード、`request_uri`、デバイスコード、リフレッシュトークン | 認可の横取りと権限の継続的な取得 | OAuth2 |
 | API アクセストークン | テナント運用または本人のアカウント権限での機械アクセス | ApiTokens |

@@ -317,6 +317,10 @@ run = "bunx tsp compile ../spec/modules/frontend --no-emit"
 description = "Generate the operator configuration reference"
 run = "go run ./backend/cmd/idmagic-config-reference --output docs/operations/configuration.md"
 
+[tasks.generate-data-master-keyset]
+description = "Print a new master keyset for DATA_KEY_PROVIDER=static to stdout"
+run = "go run ./backend/cmd/idmagic-batch generate-data-master-keyset"
+
 [tasks.generate-contract]
 description = "Compile TypeSpec, then generate runtime route metadata from the OpenAPI"
 depends = ["compile-spec"]
@@ -1373,7 +1377,7 @@ run = "./dev.sh"
 description = "Start the Go API for local UI development"
 raw = true
 run = '''
-ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./backend/cmd/idmagic
+DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA_MASTER_KEYSET_FILE:-infra/docker/data-master-keyset.dev.json}" ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./backend/cmd/idmagic
 '''
 
 [tasks.dev-memory]

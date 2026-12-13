@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
@@ -113,7 +114,7 @@ func vaultRotationServer(t *testing.T) *httptest.Server {
 func TestAssembleKeepsTheVaultXMLSelectionInPostgres(t *testing.T) {
 	db := pgtest.Require(t)
 	server := vaultRotationServer(t)
-	loader := NewConfigLoader(stubEnv(map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "vault", "VAULT_ADDR": server.URL, "VAULT_TOKEN": "test-token"}))
+	loader := NewConfigLoader(stubEnv(map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "vault", "VAULT_ADDR": server.URL, "VAULT_TOKEN": "test-token", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}))
 	cfg := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {
 		t.Fatal(err)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -18,11 +19,12 @@ import (
 	"github.com/ambi/idmagic/backend/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/backend/datakeys"
 	"github.com/ambi/idmagic/backend/shared/logging"
+	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
 	"github.com/ambi/idmagic/backend/shared/version"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
-const usage = "usage: idmagic-batch <retention-sweep|signing-key-lifecycle|data-key-lifecycle|data-key-reencryption-sweep|restore-consistency-check> [flags]"
+const usage = "usage: idmagic-batch <retention-sweep|signing-key-lifecycle|data-key-lifecycle|data-key-reencryption-sweep|restore-consistency-check|generate-data-master-keyset> [flags]"
 
 func main() {
 	buildInfo := version.Get()
@@ -41,6 +43,15 @@ func main() {
 type launch struct {
 	loader   *bootstrap.ConfigLoader
 	assemble func(context.Context, bootstrap.SharedConfig) (*bootstrap.Dependencies, error)
+	// stdout は結果を標準出力へ書くバッチの書き込み先である。nil なら os.Stdout を使う。
+	stdout io.Writer
+}
+
+func (in launch) output() io.Writer {
+	if in.stdout == nil {
+		return os.Stdout
+	}
+	return in.stdout
 }
 
 func run(ctx context.Context, args []string, in launch) error {
@@ -83,6 +94,18 @@ func run(ctx context.Context, args []string, in launch) error {
 			return errors.New("restore-consistency-check accepts no flags")
 		}
 		return runRestoreConsistencyCheck(ctx)
+	case "generate-data-master-keyset":
+		if len(args) != 1 {
+			return errors.New("generate-data-master-keyset accepts no flags")
+		}
+		// 設定もデータベースも読まず、DATA_MASTER_KEYSET_FILE に置く鍵セットを
+		// 標準出力へ書くだけである。
+		keysetJSON, err := envelope_cleartext.GenerateKeysetJSON()
+		if err != nil {
+			return err
+		}
+		_, err = in.output().Write(keysetJSON)
+		return err
 	default:
 		return fmt.Errorf("unknown batch %q; %s", args[0], usage)
 	}

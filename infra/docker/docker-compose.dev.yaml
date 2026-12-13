@@ -91,6 +91,10 @@ services:
       # 秘密鍵は signing_keys.private_jwk に平文で入る。ローカル開発なので
       # 選ぶが、選んだことを書き残す (REQ-SIGNINGKEYS-012)。
       KEY_PROVIDER: local
+      # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。
+      # api と worker が同じ鍵を読む。リポジトリにある開発専用の鍵である。
+      DATA_KEY_PROVIDER: static
+      DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
       DATABASE_URL: postgres://idmagic:idmagic@postgres:5432/idmagic?sslmode=disable
       OBSERVABILITY: otel
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
@@ -99,6 +103,8 @@ services:
       SEED_PROFILE: development
       DEMO_CLIENT_SECRET: demo-client-secret
       DEMO_USER_PASSWORD: demo-password-1234
+    secrets:
+      - { source: data-master-keyset, target: data-master-keyset.json }
     depends_on:
       postgres: { condition: service_healthy }
       schema: { condition: service_completed_successfully }
@@ -130,12 +136,23 @@ services:
       ISSUER: http://localhost:8080
       PERSISTENCE: postgres
       KEY_PROVIDER: local
+      # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。
+      # api と worker が同じ鍵を読む。リポジトリにある開発専用の鍵である。
+      DATA_KEY_PROVIDER: static
+      DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
       DATABASE_URL: postgres://idmagic:idmagic@postgres:5432/idmagic?sslmode=disable
       OBSERVABILITY: otel
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_SERVICE_NAME: idmagic-worker
+    secrets:
+      - { source: data-master-keyset, target: data-master-keyset.json }
     depends_on:
       postgres: { condition: service_healthy }
       schema: { condition: service_completed_successfully }
       otel-collector: { condition: service_started }
+
+secrets:
+  # DATA_KEY_PROVIDER=static のマスター鍵。開発専用で、本番の鍵には使わない。
+  data-master-keyset:
+    file: ./data-master-keyset.dev.json

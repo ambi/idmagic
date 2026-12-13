@@ -45,6 +45,7 @@ type SharedConfig struct {
 	VaultKeyPrefix    string
 
 	DataKeyProvider      string
+	DataMasterKeysetFile string
 	OpenBaoAddr          string
 	OpenBaoToken         Secret
 	OpenBaoTransitMount  string
@@ -141,7 +142,15 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 		l.Require("VAULT_TOKEN", !cfg.VaultToken.Empty(), "is required when KEY_PROVIDER=vault")
 	}
 
-	cfg.DataKeyProvider = l.OptionalEnumFold("DATA_KEY_PROVIDER", "openbao")
+	// マスター鍵は永続化の方式によらず常にプロセスの外から受け取る。プロセスの
+	// 中で生成した鍵では、ほかのプロセスも再起動後のプロセスも DEK を開けない
+	// (REQ-DATAKEYS-011)。
+	cfg.DataKeyProvider = l.RequiredEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
+	cfg.DataMasterKeysetFile = l.String("DATA_MASTER_KEYSET_FILE", "")
+	l.RequiredWhen("DATA_MASTER_KEYSET_FILE", "DATA_KEY_PROVIDER=static")
+	if cfg.DataKeyProvider == "static" {
+		l.Require("DATA_MASTER_KEYSET_FILE", cfg.DataMasterKeysetFile != "", "is required when DATA_KEY_PROVIDER=static")
+	}
 	cfg.OpenBaoAddr = l.String("OPENBAO_ADDR", "")
 	cfg.OpenBaoToken = l.Secret("OPENBAO_TOKEN")
 	l.RequiredWhen("OPENBAO_ADDR", "DATA_KEY_PROVIDER=openbao")
