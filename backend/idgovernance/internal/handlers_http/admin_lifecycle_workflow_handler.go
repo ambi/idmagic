@@ -358,7 +358,7 @@ func (d Deps) handleRetryLifecycleWorkflowRun(c *echo.Context) error {
 	return r.Status200(c, contract.JSON(toWorkflowRunResponse(view)))
 }
 
-// workflowConflict は、ワークフローの版か名前がほかの変更と衝突していれば、その本文を返す。
+// workflowConflict は、ワークフローのバージョンか名前がほかの変更と衝突していれば、その本文を返す。
 func workflowConflict(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, igusecases.ErrWorkflowRevisionConflict):

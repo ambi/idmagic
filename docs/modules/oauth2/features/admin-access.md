@@ -125,7 +125,7 @@
 - 管理者がセルフホスト型の登録結果か一覧の詳細を開いたとき、OAuth2 は、登録の `resource` をコピー可能な接続 URL として示し、Gateway をその URL で公開することを示す。
 - セルフホスト型の接続の案内を示すとき、OAuth2 は、MCP 2026-07-28 の stateless HTTP に対応したクライアントを使うことと、`proxy` のモードでだけ `tools/list` を現在の割当で絞り、URL の elicitation で人の承認へ導き、`envoy_ext_authz` のモードではその二つが働かないことを示す。
 - セルフホスト型の接続の案内を示すとき、OAuth2 は、ツールの公開、Agent と本人への利用割当、クライアントの認可を経て呼び出す順序と、評価用クライアントの資格情報を MCP クライアントへ配らないことを示す。
-- **判断**：クライアントごとの設定例は示さない。クライアントの設定画面は版ごとに変わり、接続 URL と認可の `resource` を同じ値にすれば足りるためである。
+- **判断**：クライアントごとの設定例は示さない。クライアントの設定画面はバージョンごとに変わり、接続 URL と認可の `resource` を同じ値にすれば足りるためである。
 
 #### REQ-OAUTH2-090 管理コンソールはツールの承認、上限、交換先、条件を行の入力欄で編集させる
 
@@ -184,7 +184,7 @@
 - メタデータの URL がすべて 404 を返した場合、OAuth2 は、`status` を `not_found` にする。
 - メタデータの応答が 200 と 404 以外か、JSON オブジェクトでないか、`authorization_servers` が文字列の配列でない場合、OAuth2 は、`status` を `invalid` にする。
 - メタデータへ接続できない場合、OAuth2 は、`status` を `unreachable` にする。
-- メタデータが `found` で `authorization_servers` がテナントの issuer を含むとき、OAuth2 は、[REQ-OAUTH2-096](#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない) のトークンを付けて、登録の `resource` へ 2026-07-28 版の `tools/list` を送り、REQ-MCPGATEWAY-011 と同じく、空文字列を含む文字列の `nextCursor` をたどり、`nextCursor` がないか `null` のページで一覧を終える。
+- メタデータが `found` で `authorization_servers` がテナントの issuer を含むとき、OAuth2 は、[REQ-OAUTH2-096](#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない) のトークンを付けて、登録の `resource` へ 2026-07-28 バージョンの `tools/list` を送り、REQ-MCPGATEWAY-011 と同じく、空文字列を含む文字列の `nextCursor` をたどり、`nextCursor` がないか `null` のページで一覧を終える。
 - メタデータが `found` でないか、`authorization_servers` がテナントの issuer を含まない場合、OAuth2 は、トークンを発行せず、`tools/list` を送らず、一覧の `status` を `skipped` にする。
 - 一覧の一ページ目が成功したとき、OAuth2 は、[REQ-MCPGATEWAY-011](../../mcp-gateway/features/runtime.md#req-mcpgateway-011-カタログを参照する構成は起動後に上流のツールカタログを-idmagic-へ送る) と同じ項目、切り詰め、`complete` の規則で、取得したツールを登録の最新のカタログとして [REQ-OAUTH2-086](resource-access.md#req-oauth2-086-リソースサーバーはツールのカタログを送信できカタログは公開設定を変えない) と同じく保存し、一覧の `status` を `fetched` にして件数と `complete` を返す。
 - 一ページ目が 401 を返した場合、OAuth2 は、一覧の `status` を `unauthorized` にし、カタログを変えない。

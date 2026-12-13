@@ -6,12 +6,12 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | 2026-07-28 版の MCP の要求の解釈、評価する操作の選択、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
+| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、評価する操作の選択、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
 | 行為者 | ゲートウェイを配置する運用者、MCP クライアント、McpGateway |
 | 扱わないもの | 判断と主体の導出は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
 ゲートウェイは単体のバイナリで、状態を持たない。
-対象は [MCP の 2026-07-28 版](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
+対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
 配置、IdMagic 側の準備、障害時の運用の手順は [MCP ゲートウェイの導入と運用](../../../runbooks/mcp-gateway.md)が扱う。
 
 ## モデル
@@ -95,7 +95,7 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - `params._meta` の `io.modelcontextprotocol/protocolVersion` が `2026-07-28` でない場合、McpGateway は、400、JSON-RPC の `-32022`、`supported` に `2026-07-28` だけを持つ `data` を返す。
 - `tools/call` でなく `mapping.methods` にもない方法の場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
 - この要件のどれかで拒否した場合、McpGateway は、評価を呼ばず、上流へ送らない。
-- **判断**：バッチ、通知、古い版を通さない。2026-07-28 版は一つの本文に一つの要求だけを許し、通知を定めていない。
+- **判断**：バッチ、通知、古いバージョンを通さない。2026-07-28 バージョンは一つの本文に一つの要求だけを許し、通知を定めていない。
 - **判断**：キーの重複を拒否する。JSON の実装ごとに先勝ちと後勝ち、大文字と小文字の扱いが異なり、ゲートウェイと上流で別の方法やツール名に読まれると許可の取り違えになる。
 - **例**：EX-MCPGATEWAY-002-01
 
@@ -288,7 +288,7 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - 最初のページを取得できないか、カタログの送信が失敗した場合、McpGateway は、ログに理由を残してその回のカタログの送信をやめ、要求の執行を続ける。
 - `envoy_ext_authz` の構成と、`mapping.catalog` が無効な構成では、McpGateway は、カタログを送らない。
 - ログを書くとき、McpGateway は、クライアントシークレットとツールの説明を含めない。
-- **判断**：一覧の終わりを `nextCursor` の有無で決める。MCP の 2026-07-28 版の[ページング](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination)は、空文字列を有効なカーソルとし、終わりとして扱うことを禁じるためである。
+- **判断**：一覧の終わりを `nextCursor` の有無で決める。MCP の 2026-07-28 バージョンの[ページング](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination)は、空文字列を有効なカーソルとし、終わりとして扱うことを禁じるためである。
 
 #### REQ-MCPGATEWAY-012 カタログを参照する構成は、上流の変更通知を受けてツールカタログを再送する
 

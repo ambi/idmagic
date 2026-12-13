@@ -44,8 +44,8 @@ func mustUUID(t *testing.T) string {
 	return id
 }
 
-//spec:covers REQ-DATAKEYS-009: 存在しない版は別の版へ折り返さず、無効化も行わないこと
-//spec:covers REQ-DATAKEYS-005: 指定していない版の鍵素材を破棄しないこと
+//spec:covers REQ-DATAKEYS-009: 存在しないバージョンは別のバージョンへ折り返さず、無効化も行わないこと
+//spec:covers REQ-DATAKEYS-005: 指定していないバージョンの鍵素材を破棄しないこと
 func TestOutOfRangeVersionsDoNotAliasExistingKeys(t *testing.T) {
 	if strconv.IntSize < 64 {
 		t.Skip("int32 を超える入力は 64 ビット環境で検査する")

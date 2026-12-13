@@ -47,7 +47,7 @@ func (r *generatedKeyRecorder) GenerateDataKey(ctx context.Context) ([]byte, err
 	return dek, err
 }
 
-//spec:covers EX-DATAKEYS-001-01: 保存先を読み直して版 1 が active であり、保存値は生成された平文 DEK を wrap した形だけで、保存値にもイベントにも平文 DEK が現れない。
+//spec:covers EX-DATAKEYS-001-01: 保存先を読み直してバージョン 1 が active であり、保存値は生成された平文 DEK を wrap した形だけで、保存値にもイベントにも平文 DEK が現れない。
 func TestBootstrapTenantDataKeyPersistsOnlyTheWrappedVersionOne(t *testing.T) {
 	deps := newTestDeps(t)
 	recorder := &generatedKeyRecorder{EnvelopeCrypto: deps.Crypto}
@@ -151,7 +151,7 @@ func TestBootstrapTenantDataKeyFailsClosedWhenMasterKeyProviderIsUnreachable(t *
 	}
 }
 
-//spec:covers EX-DATAKEYS-002-01: 保存先で版 2 が active、版 1 が retiring になり、保存先から取り出した retiring の版 1 で回転前の暗号文を復号できる。
+//spec:covers EX-DATAKEYS-002-01: 保存先でバージョン 2 が active、バージョン 1 が retiring になり、保存先から取り出した retiring のバージョン 1 で回転前の暗号文を復号できる。
 func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()
@@ -193,7 +193,7 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 
 	// version 1 は retiring として保存に残り、そこから取り出した DEK で既存の
 	// 暗号文が復号できなければならない。手元に持っている平文 DEK で復号しても、
-	// 保存側が旧版を残したかどうかは分からない。
+	// 保存側が旧バージョンを残したかどうかは分からない。
 	retiring, err := deps.Repository.FindByVersion(ctx, "tenant-a", first.Version)
 	if err != nil {
 		t.Fatalf("FindByVersion(v1) failed: %v", err)
@@ -223,7 +223,7 @@ func TestRotateTenantDataKeyFailsWithoutBootstrap(t *testing.T) {
 
 // InvalidRequestError は、ドメインでは ErrDataKeyIsActive として現れる。
 //
-//spec:covers EX-DATAKEYS-004-01: active の版 2 の disable は ErrDataKeyIsActive で拒否され、保存先で版 2 は active のままで、disable のイベントも出ない。
+//spec:covers EX-DATAKEYS-004-01: active のバージョン 2 の disable は ErrDataKeyIsActive で拒否され、保存先でバージョン 2 は active のままで、disable のイベントも出ない。
 func TestDisableTenantDataKeyRejectsActiveVersion(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()
@@ -337,9 +337,9 @@ func TestRotateTenantDataKeyEnqueuesReencryptionJobForRegisteredMigrators(t *tes
 	}
 }
 
-// 登録済みの FieldMigrator に未移行の行が残るうちに版を破棄すると、その行は恒久的に復号できなくなる。
+// 登録済みの FieldMigrator に未移行の行が残るうちにバージョンを破棄すると、その行は恒久的に復号できなくなる。
 //
-//spec:covers EX-DATAKEYS-005-02: 未移行の参照が残ると ErrDataKeyStillReferenced で拒否され、保存先で版 1 は retiring のまま wrapped_dek も残り、destroy のイベントも出ない。
+//spec:covers EX-DATAKEYS-005-02: 未移行の参照が残ると ErrDataKeyStillReferenced で拒否され、保存先でバージョン 1 は retiring のまま wrapped_dek も残り、destroy のイベントも出ない。
 func TestDestroyTenantDataKeyRejectsWhenMigratorReportsPendingRecords(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()

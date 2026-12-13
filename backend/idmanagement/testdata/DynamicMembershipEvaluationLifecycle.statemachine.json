@@ -80,7 +80,7 @@
         {
           "kind": "transition",
           "to": "succeeded",
-          "condition": "評価を終えた、または規則がない、無効である、版が異なる"
+          "condition": "評価を終えた、または規則がない、無効である、バージョンが異なる"
         },
         {
           "kind": "transition",

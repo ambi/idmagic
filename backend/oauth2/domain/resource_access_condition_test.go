@@ -138,7 +138,7 @@ func TestValidateAccessRulesCondition(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 版は内容から導き、本文の値を読まないこと
+//spec:covers REQ-OAUTH2-064: バージョンは内容から導き、本文の値を読まないこと
 func TestResourceAccessConditionVersion(t *testing.T) {
 	var decoded ResourceAccessCondition
 	if err := json.Unmarshal([]byte(`{"deny_when":"true","version":"client-supplied"}`), &decoded); err != nil {
@@ -157,7 +157,7 @@ func TestResourceAccessConditionVersion(t *testing.T) {
 	}
 	same := ResourceAccessCondition{DenyWhen: "true"}
 	if same.Version() != decoded.Version() {
-		t.Fatal("同じ内容の版が異なる")
+		t.Fatal("同じ内容のバージョンが異なる")
 	}
 	for _, other := range []ResourceAccessCondition{
 		{DenyWhen: "false"},
@@ -165,7 +165,7 @@ func TestResourceAccessConditionVersion(t *testing.T) {
 		{DenyWhen: "true", ApprovalDetailType: "payment"},
 	} {
 		if other.Version() == decoded.Version() {
-			t.Fatalf("別の内容の版が同じ: %+v", other)
+			t.Fatalf("別の内容のバージョンが同じ: %+v", other)
 		}
 	}
 }

@@ -79,7 +79,7 @@ func TestFieldCipherDecryptsExistingCiphertextAfterRotation(t *testing.T) {
 	}
 }
 
-//spec:covers EX-DATAKEYS-003-01: retiring の版 1 を disable すると保存先で disabled になり、キャッシュ済みだった版 1 の暗号文の復号が ErrDataKeyUnavailable で拒否される。
+//spec:covers EX-DATAKEYS-003-01: retiring のバージョン 1 を disable すると保存先で disabled になり、キャッシュ済みだったバージョン 1 の暗号文の復号が ErrDataKeyUnavailable で拒否される。
 func TestFieldCipherDecryptFailsClosedAfterDisablingTheRetiringVersion(t *testing.T) {
 	fieldCipher, deps := newTestFieldCipher(t)
 	ctx := context.Background()
@@ -94,7 +94,7 @@ func TestFieldCipherDecryptFailsClosedAfterDisablingTheRetiringVersion(t *testin
 	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	// disable の前に retiring の版 1 で復号が通ることを確かめ、版 1 の DEK をキャッシュに載せる。
+	// disable の前に retiring のバージョン 1 で復号が通ることを確かめ、バージョン 1 の DEK をキャッシュに載せる。
 	if _, err := fieldCipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err != nil {
 		t.Fatalf("Decrypt under retiring v1 failed: %v", err)
 	}
@@ -120,7 +120,7 @@ func otherProcessFieldCipher(deps datakeysusecases.Deps) *FieldCipher {
 	return &FieldCipher{Repository: deps.Repository, Cache: datakeysusecases.NewDataKeyCache(deps.Repository, deps.Crypto), Crypto: deps.Crypto}
 }
 
-//spec:covers EX-DATAKEYS-002-02: プロセス A がローテーションすると、版 1 を保持するプロセス B の次の暗号化は版 2 を使い、版 1 の暗号文も復号できる。
+//spec:covers EX-DATAKEYS-002-02: プロセス A がローテーションすると、バージョン 1 を保持するプロセス B の次の暗号化はバージョン 2 を使い、バージョン 1 の暗号文も復号できる。
 func TestFieldCipherOtherProcessEncryptsWithTheRotatedVersion(t *testing.T) {
 	fieldCipher, deps := newTestFieldCipher(t)
 	ctx := context.Background()
@@ -163,7 +163,7 @@ func TestFieldCipherOtherProcessEncryptsWithTheRotatedVersion(t *testing.T) {
 	}
 }
 
-//spec:covers EX-DATAKEYS-003-02: プロセス A が版 1 を無効化または破棄すると、版 1 を保持するプロセス B の版 1 の復号は拒否され、版 2 の復号は成功する。
+//spec:covers EX-DATAKEYS-003-02: プロセス A がバージョン 1 を無効化または破棄すると、バージョン 1 を保持するプロセス B のバージョン 1 の復号は拒否され、バージョン 2 の復号は成功する。
 func TestFieldCipherOtherProcessStopsDecryptingAfterLockout(t *testing.T) {
 	for name, lockOut := range map[string]func(context.Context, datakeysusecases.Deps, int, time.Time) error{
 		"disable": func(ctx context.Context, deps datakeysusecases.Deps, version int, now time.Time) error {
@@ -192,7 +192,7 @@ func TestFieldCipherOtherProcessStopsDecryptingAfterLockout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// 操作の前に復号が通ることを確かめ、版 1 の DEK を別のプロセスの保持に載せる。
+			// 操作の前に復号が通ることを確かめ、バージョン 1 の DEK を別のプロセスの保持に載せる。
 			if _, err := other.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", lockedVersion, lockedCiphertext); err != nil {
 				t.Fatalf("Decrypt before the lockout failed: %v", err)
 			}
@@ -263,7 +263,7 @@ func TestFieldCipherFailsClosedWhileKeyStateIsUnreadable(t *testing.T) {
 	}
 }
 
-// migratedFieldMigrator は、再暗号化ジョブがすべての参照を active の版へ移し終えた状態を表す。
+// migratedFieldMigrator は、再暗号化ジョブがすべての参照を active のバージョンへ移し終えた状態を表す。
 type migratedFieldMigrator struct{}
 
 func (migratedFieldMigrator) ReencryptBatch(context.Context, string, int, int, []int32) (int, error) {
@@ -274,7 +274,7 @@ func (migratedFieldMigrator) PendingCount(context.Context, string, int) (int, er
 	return 0, nil
 }
 
-//spec:covers EX-DATAKEYS-005-01: 参照がすべて移行済みなら版 1 は destroyed になって wrapped_dek が消え、キャッシュを作り直しても版 1 の暗号文を復号できない。
+//spec:covers EX-DATAKEYS-005-01: 参照がすべて移行済みならバージョン 1 は destroyed になって wrapped_dek が消え、キャッシュを作り直してもバージョン 1 の暗号文を復号できない。
 func TestFieldCipherCannotDecryptUnderADestroyedVersion(t *testing.T) {
 	fieldCipher, deps := newTestFieldCipher(t)
 	migrators := datakeysusecases.NewMigratorRegistry()
@@ -303,7 +303,7 @@ func TestFieldCipherCannotDecryptUnderADestroyedVersion(t *testing.T) {
 	if destroyed.Status != datakeysdomain.DataKeyStatusDestroyed || destroyed.WrappedDEK != nil {
 		t.Fatalf("v1 status=%s wrapped_dek=%d byte(s), want destroyed with no wrapped_dek", destroyed.Status, len(destroyed.WrappedDEK))
 	}
-	// 別のレプリカや再起動後のワーカーのように、版 1 を一度もキャッシュしていない FieldCipher でも同じである。
+	// 別のレプリカや再起動後のワーカーのように、バージョン 1 を一度もキャッシュしていない FieldCipher でも同じである。
 	freshCipher := &FieldCipher{Repository: deps.Repository, Cache: datakeysusecases.NewDataKeyCache(deps.Repository, deps.Crypto), Crypto: deps.Crypto}
 	for name, cipher := range map[string]*FieldCipher{"same cache": fieldCipher, "fresh cache": freshCipher} {
 		plaintext, err := cipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)

@@ -47,7 +47,7 @@ type TransitEngine interface {
 // ErrTransitKeyNotFound は、Transit に指定名の鍵がないことを表す。
 var ErrTransitKeyNotFound = errors.New("vault: transit key not found")
 
-// vaultLoad は、Transit の鍵を読むときに鍵を作るか、版を進めるかを選ぶ。
+// vaultLoad は、Transit の鍵を読むときに鍵を作るか、バージョンを進めるかを選ぶ。
 type vaultLoad int
 
 const (
@@ -55,7 +55,7 @@ const (
 	vaultReadExisting vaultLoad = iota
 	// vaultProvision は鍵がなければ作ってから読む。
 	vaultProvision
-	// vaultAdvance は作成済みの鍵の版を一つ進めてから読む。
+	// vaultAdvance は作成済みの鍵のバージョンを一つ進めてから読む。
 	vaultAdvance
 )
 
@@ -202,7 +202,7 @@ func (s *VaultKeyStore) Rotate(ctx context.Context, now time.Time, grace time.Du
 		result, err := s.changeStoredKeys(ctx, "rotate", "", now, grace)
 		return result.Next, err
 	}
-	// 作成済みの集合だけを回す。Vault の現在の版を読んで鍵があることを確かめ、旧版を検証用に残す。
+	// 作成済みの集合だけを回す。Vault の現在のバージョンを読んで鍵があることを確かめ、旧バージョンを検証用に残す。
 	tenantID, usage, scopeID := tenantports.TenantID(ctx), signingports.KeyUsage(ctx), signingports.KeyScope(ctx)
 	if _, err := s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultReadExisting, now, grace); err != nil {
 		return nil, err

@@ -14,7 +14,7 @@ import (
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 )
 
-//spec:covers REQ-OAUTH2-111: 同時の再生記録の確定で一件だけが成功し、無効化前の設定版では発行を確定できない。
+//spec:covers REQ-OAUTH2-111: 同時の再生記録の確定で一件だけが成功し、無効化前の設定バージョンでは発行を確定できない。
 func TestWAGRedemptionIsSingleUseAndBoundToTheCurrentTrust(t *testing.T) {
 	db := pgtest.Require(t)
 	ten := seedTenant(t, db)
@@ -110,7 +110,7 @@ func TestWAGProviderPersistsTheRemoteKeySource(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-WORKLOADIDENTITY-020: 旧版が書いた ID のない発行ポリシーに一度だけ ID を与え、既存の ID と並びと設定版を変えない。
+//spec:covers REQ-WORKLOADIDENTITY-020: 旧バージョンが書いた ID のない発行ポリシーに一度だけ ID を与え、既存の ID と並びと設定バージョンを変えない。
 func TestWAGPolicyIDMigrationAssignsMissingIDsOnce(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := seedTenant(t, db)

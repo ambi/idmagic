@@ -242,7 +242,7 @@ func TestGuardedIssuerApprovalDoesNotWaiveDeny(t *testing.T) {
 	}
 }
 
-//spec:covers EX-OAUTH2-078-01: 許可の評価に版、相関、トークンが残り、詳細の値は残らない
+//spec:covers EX-OAUTH2-078-01: 許可の評価にバージョン、相関、トークンが残り、詳細の値は残らない
 func TestGuardedIssuerRecordsAllowedEvaluation(t *testing.T) {
 	f := newGuardrailFixture(t)
 	limits := oauthdomain.AgentGuardrailLimits{AllowedResources: []string{"https://a.example"}}

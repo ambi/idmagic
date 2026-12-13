@@ -40,7 +40,7 @@ type ConnectionRepository interface {
 	AcquireRefreshLease(ctx context.Context, tenantID, id string, tokenVersion int64, now, until time.Time) (bool, error)
 	// ReleaseRefreshLease はトークンを変えずにリースを手放す。
 	ReleaseRefreshLease(ctx context.Context, tenantID, id string, tokenVersion int64) error
-	// StoreRefreshed は tokenVersion が一致するときだけトークンを置き換え、版を進めてリースを手放す。
+	// StoreRefreshed は tokenVersion が一致するときだけトークンを置き換え、バージョンを進めてリースを手放す。
 	StoreRefreshed(ctx context.Context, connection *tokenvaultdomain.Connection, tokenVersion int64) (bool, error)
 	// MarkReauthorizationRequired は tokenVersion が一致するときだけトークンを消して状態を変える。
 	MarkReauthorizationRequired(ctx context.Context, tenantID, id string, tokenVersion int64, now time.Time) (bool, error)

@@ -212,8 +212,8 @@ func (s WAG) VerifyWAG(ctx context.Context, tenantID, audience, token string, no
 	return result, "", nil
 }
 
-// WAGTokenCurrent は、発行済みのトークンが記録した発行元、設定版と発行ポリシーが今も有効かを答える。
-// テナントの受け入れ、発行元の有効性と設定版、同じ ID のポリシーのどれかが崩れていれば偽を返す。
+// WAGTokenCurrent は、発行済みのトークンが記録した発行元、設定バージョンと発行ポリシーが今も有効かを答える。
+// テナントの受け入れ、発行元の有効性と設定バージョン、同じ ID のポリシーのどれかが崩れていれば偽を返す。
 func (s WAG) WAGTokenCurrent(ctx context.Context, tenantID, providerID, policyID string, revision int64) (bool, error) {
 	if s.Store == nil || providerID == "" || policyID == "" {
 		return false, nil

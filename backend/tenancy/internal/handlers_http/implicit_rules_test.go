@@ -728,7 +728,7 @@ func TestDeletingABrandingAssetOfAnUnconfiguredTenantSucceeds(t *testing.T) {
 }
 
 //spec:covers EX-TENANCY-034-01, EX-TENANCY-034-02, EX-TENANCY-034-03: 未設定の ETag は "branding-default" で public, max-age=60 を付け、一致する If-None-Match には本文のない 304 を返し、更新のたびに ETag が変わる。
-//verify:operation GetTenantBranding: 公開 GET は 200 の JSON、版の ETag とキャッシュ設定を返し、If-None-Match 一致時は空の 304 を返す。
+//verify:operation GetTenantBranding: 公開 GET は 200 の JSON、バージョンの ETag とキャッシュ設定を返し、If-None-Match 一致時は空の 304 を返す。
 func TestPublicBrandingCarriesAVersionETag(t *testing.T) {
 	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
 

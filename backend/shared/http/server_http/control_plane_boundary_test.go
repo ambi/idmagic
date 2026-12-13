@@ -85,8 +85,8 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 		t.Fatal(err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(masterKey)
-	// DEK は 2 テナントに置き、acme だけ回転させる。健全性一覧がテナントごとの版を
-	// 取り違えずに返すかを、版の違いで判定できるようにするためである。
+	// DEK は 2 テナントに置き、acme だけ回転させる。健全性一覧がテナントごとのバージョンを
+	// 取り違えずに返すかを、バージョンの違いで判定できるようにするためである。
 	dataKeyModule := datakeys.NewMemoryModule(crypto)
 	for _, tenantID := range []string{tenancydomain.DefaultTenantID, "acme"} {
 		if _, err := dataKeyModule.BootstrapTenantDataKey(t.Context(), tenantID, now); err != nil {

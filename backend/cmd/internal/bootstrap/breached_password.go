@@ -9,7 +9,7 @@ import (
 	breachesNoop "github.com/ambi/idmagic/backend/shared/policy/breaches_noop"
 )
 
-// breachedPasswordCheckerVersion は HIBP の User-Agent に乗せる版番号 (HIBP の etiquette)。
+// breachedPasswordCheckerVersion は HIBP の User-Agent に乗せるバージョン番号 (HIBP の etiquette)。
 const breachedPasswordCheckerVersion = "0.3.0"
 
 // ResolveBreachedPasswordChecker builds the BreachedPasswordChecker adapter

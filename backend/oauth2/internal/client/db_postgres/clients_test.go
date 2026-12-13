@@ -170,7 +170,7 @@ func TestOAuth2ClientRepositoryStoresPostLogoutRedirectURIs(t *testing.T) {
 		t.Fatalf("stored=%+v err=%v, want a nil post_logout_redirect_uris", stored, err)
 	}
 	var raw *string
-	//sql:raw 旧版の行と区別するため、省いた値が NULL でなく配列で書かれたことを列で確かめる。
+	//sql:raw 旧バージョンの行と区別するため、省いた値が NULL でなく配列で書かれたことを列で確かめる。
 	if err := db.QueryRow(t.Context(), "SELECT post_logout_redirect_uris::text FROM oauth2_clients WHERE client_id = $1", client.ClientID).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
@@ -189,14 +189,14 @@ func TestOAuth2ClientRepositoryStoresPostLogoutRedirectURIs(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-023: 移行は旧版の行にだけ redirect_uris を一度複製し、新しい版が書いた空の一覧を広げない。再実行しても同じ結果になる。
+//spec:covers REQ-OAUTH2-023: 移行は旧バージョンの行にだけ redirect_uris を一度複製し、新しいバージョンが書いた空の一覧を広げない。再実行しても同じ結果になる。
 func TestPostLogoutRedirectURIsBackfill(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
 	repo := &db_postgres.OAuth2ClientRepository{Pool: db}
 	legacy := pgfixtures.SeedClient(t, repo, tenant.ID)
 	current := pgfixtures.SeedClient(t, repo, tenant.ID)
-	//sql:raw 旧版が書いた行は新しい列を持たないので、NULL に戻して再現する。
+	//sql:raw 旧バージョンが書いた行は新しい列を持たないので、NULL に戻して再現する。
 	if _, err := db.Exec(t.Context(), "UPDATE oauth2_clients SET post_logout_redirect_uris = NULL WHERE client_id = $1", legacy.ClientID); err != nil {
 		t.Fatal(err)
 	}

@@ -246,11 +246,11 @@ func (r *evaluationFailingUserRepository) FindAll(
 	return append(users, r.failing), nil
 }
 
-// 具体例は 2 つの `Then` を持つ。**版が上がった瞬間に旧版の所属が権限から外れる**ことと、
-// **再評価に失敗した User が新版の所属を得ない**ことである。前者は再評価の完了を待たない
+// 具体例は 2 つの `Then` を持つ。**バージョンが上がった瞬間に旧バージョンの所属が権限から外れる**ことと、
+// **再評価に失敗した User が新バージョンの所属を得ない**ことである。前者は再評価の完了を待たない
 // ので、再評価を呼ぶ前に実効ロールを読む。
 //
-//spec:covers EX-IDMANAGEMENT-023-01: 動的規則の版が上がった時点で旧版の所属が実効ロールから外れること、再評価に失敗した User が新版の所属を得ないこと。
+//spec:covers EX-IDMANAGEMENT-023-01: 動的規則のバージョンが上がった時点で旧バージョンの所属が実効ロールから外れること、再評価に失敗した User が新バージョンの所属を得ないこと。
 func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(t *testing.T) {
 	ctx, deps, groups, users := dynamicRuleFixture(t)
 	now := time.Now().UTC()
@@ -274,9 +274,9 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatalf("前提が壊れている: u_eng の実効ロール = %v", view.EffectiveRoles)
 	}
 
-	// 版を上げる。**ここで投入器を配線するのが要点である。** 未配線の
+	// バージョンを上げる。**ここで投入器を配線するのが要点である。** 未配線の
 	// `scheduleDynamicGroupReconcile` は再評価をその場で走らせてしまい、
-	// 「版が上がってから再評価が終わるまで」という具体例の言う瞬間が消える。
+	// 「バージョンが上がってから再評価が終わるまで」という具体例の言う瞬間が消える。
 	// production は job を挟むので、こちらが本来の形である。
 	deferred := deps
 	deferred.Jobs = testJobEnqueuer(jobsmodule.NewJobRepository())
@@ -287,11 +287,11 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	if err != nil {
 		t.Fatal(err)
 	}
-	// **版は単調に増える。** 除外は「所属が持つ版と現在の版が違う」ことで起きるので、
-	// 版が戻る実装は、いつか過去の版と一致して旧版の所属を復活させる。変異テストが
+	// **バージョンは単調に増える。** 除外は「所属が持つバージョンと現在のバージョンが違う」ことで起きるので、
+	// バージョンが戻る実装は、いつか過去のバージョンと一致して旧バージョンの所属を復活させる。変異テストが
 	// `existing.Version + 1` を `- 1` にしても除外は残ってしまい、ここでしか落ちない。
 	if updated.Version <= enabledVersion {
-		t.Fatalf("版が %d から %d へ戻った", enabledVersion, updated.Version)
+		t.Fatalf("バージョンが %d から %d へ戻った", enabledVersion, updated.Version)
 	}
 	// 「直ちに実効ロールから除外される」。再評価を待たずに落ちること。
 	stale, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
@@ -299,9 +299,9 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatal(err)
 	}
 	if len(stale.EffectiveRoles) != 0 {
-		t.Fatalf("版が上がったのに旧版の所属が実効ロールに残った: %v", stale.EffectiveRoles)
+		t.Fatalf("バージョンが上がったのに旧バージョンの所属が実効ロールに残った: %v", stale.EffectiveRoles)
 	}
-	// 変更した式へ再承認する。以下では所属の版だけによる権限の除外と復元を検査する。
+	// 変更した式へ再承認する。以下では所属のバージョンだけによる権限の除外と復元を検査する。
 	if _, err := groupusecases.SetGroupRoleDelegation(ctx, adminDeps, groupusecases.SetGroupRoleDelegationInput{ActorUserID: "admin", GroupID: "g1", Roles: []string{"catalog:read"}, Expression: updated.Expression, Now: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	if ids := dynamicMemberIDs(ctx, t, groups); slices.Contains(ids, "u_broken") {
 		t.Fatalf("評価に失敗した User が所属を得た: %v", ids)
 	}
-	// 再評価は旧版の行を書き直す。**版まで見るのが要点である。** 旧版の行を
+	// 再評価は旧バージョンの行を書き直す。**バージョンまで見るのが要点である。** 旧バージョンの行を
 	// 「有効」と読む実装は、除外されたままの所属を残して誰にも権限を戻さない。
 	members, err := groups.ListMembersByGroup(ctx, "acme", dynamicFixtureGroupID)
 	if err != nil {
@@ -334,7 +334,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	}
 	for _, member := range members {
 		if member.RuleVersion == nil || *member.RuleVersion != updated.Version {
-			t.Fatalf("再評価後の所属が新しい版を持たない: %+v (rule version=%d)", member, updated.Version)
+			t.Fatalf("再評価後の所属が新しいバージョンを持たない: %+v (rule version=%d)", member, updated.Version)
 		}
 	}
 	// 権限が戻っていること。除外されたままでは再評価した意味が無い。
@@ -347,11 +347,11 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	}
 }
 
-// 122: 有効化も版を上げる。**上げ方が同じ向きでなければならない。** 有効化だけが
-// 版を戻す実装は、無効化と有効化を繰り返すと過去の版と一致して、規則が消えたはずの
+// 122: 有効化もバージョンを上げる。**上げ方が同じ向きでなければならない。** 有効化だけが
+// バージョンを戻す実装は、無効化と有効化を繰り返すと過去のバージョンと一致して、規則が消えたはずの
 // 所属を復活させる。
 //
-//spec:covers EX-IDMANAGEMENT-020-01: 動的規則の有効化が版を単調に進め、その版の所属だけが実効ロールに乗ること。
+//spec:covers EX-IDMANAGEMENT-020-01: 動的規則の有効化がバージョンを単調に進め、そのバージョンの所属だけが実効ロールに乗ること。
 func TestEnablingADynamicRuleAdvancesTheVersionMonotonically(t *testing.T) {
 	ctx, deps, groups, _ := dynamicRuleFixture(t)
 	now := time.Now().UTC()
@@ -369,15 +369,15 @@ func TestEnablingADynamicRuleAdvancesTheVersionMonotonically(t *testing.T) {
 		t.Fatal(err)
 	}
 	if enabled.Version <= saved.Version {
-		t.Fatalf("有効化で版が %d から %d へ戻った", saved.Version, enabled.Version)
+		t.Fatalf("有効化でバージョンが %d から %d へ戻った", saved.Version, enabled.Version)
 	}
-	// 所属はその版で書かれている。版が食い違えば実効ロールから外れる。
+	// 所属はそのバージョンで書かれている。バージョンが食い違えば実効ロールから外れる。
 	members, err := groups.ListMembersByGroup(ctx, "acme", dynamicFixtureGroupID)
 	if err != nil || len(members) != 1 {
 		t.Fatalf("members = %+v, %v", members, err)
 	}
 	if members[0].RuleVersion == nil || *members[0].RuleVersion != enabled.Version {
-		t.Fatalf("所属の版 = %v, want %d", members[0].RuleVersion, enabled.Version)
+		t.Fatalf("所属のバージョン = %v, want %d", members[0].RuleVersion, enabled.Version)
 	}
 }
 

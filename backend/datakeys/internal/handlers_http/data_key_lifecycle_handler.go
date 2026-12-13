@@ -96,7 +96,7 @@ var problemTenantNotFound = contract.Problem("tenant_not_found", "The tenant doe
 // 鍵の状態による拒否だけを分類する。プロバイダーの失敗などの DataKeyUnavailableError は
 // 分類せず、共通のエラーハンドラーが汎用の 500 にする。
 
-// dataKeyRejected は、有効な鍵がないか、退役中でない版を無効にしようとしていれば、その本文を返す。
+// dataKeyRejected は、有効な鍵がないか、退役中でないバージョンを無効にしようとしていれば、その本文を返す。
 func dataKeyRejected(err error) (contract.Body, bool) {
 	switch {
 	case errors.Is(err, datakeysdomain.ErrNoActiveDataKey):
@@ -107,7 +107,7 @@ func dataKeyRejected(err error) (contract.Body, bool) {
 	return contract.Body{}, false
 }
 
-// dataKeyMissing は、指定した鍵の版がなければ、その本文を返す。
+// dataKeyMissing は、指定した鍵のバージョンがなければ、その本文を返す。
 func dataKeyMissing(err error) (contract.Body, bool) {
 	if errors.Is(err, datakeysdomain.ErrDataKeyNotFound) {
 		return contract.Problem("data_key_version_not_found", "The data encryption key version does not exist."), true

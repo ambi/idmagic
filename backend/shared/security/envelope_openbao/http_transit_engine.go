@@ -57,7 +57,7 @@ func (e *HTTPTransitEngine) EnsureKey(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	// OpenBao 2.7 は作成した鍵の情報を載せた 200 を返す。Vault の以前の版が返す本文のない 204 も成功とする。
+	// OpenBao 2.7 は作成した鍵の情報を載せた 200 を返す。Vault の以前のバージョンが返す本文のない 204 も成功とする。
 	if status != http.StatusOK && status != http.StatusNoContent {
 		return fmt.Errorf("openbao: unexpected status %d creating key", status)
 	}

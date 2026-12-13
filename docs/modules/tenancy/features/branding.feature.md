@@ -78,7 +78,7 @@
 - When logo_url をゲートウェイ越しに GET する
 - Then ゲートウェイは要求を backend へ転送し、アップロードした PNG と同じバイト列が image/png で返る
 
-## Rule: REQ-TENANCY-034 公開のブランド設定は、版を表す ETag とともに返す
+## Rule: REQ-TENANCY-034 公開のブランド設定は、バージョンを表す ETag とともに返す
 
 ### Example: EX-TENANCY-034-01 ブランド設定が未設定のテナント
 

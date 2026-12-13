@@ -187,7 +187,7 @@ type resourceAccessToolResponse struct {
 	ResourceIDArgument   string                    `json:"resource_id_argument,omitempty"`
 }
 
-// resourceAccessConditionResponse は条件の外部形である。version は式から導いた版であり、
+// resourceAccessConditionResponse は条件の外部形である。version は式から導いたバージョンであり、
 // 画面が編集の競合を検出するのに使う。
 type resourceAccessConditionResponse struct {
 	DenyWhen            string `json:"deny_when,omitempty"`

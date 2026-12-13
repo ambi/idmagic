@@ -13,7 +13,7 @@ import (
 )
 
 // Recording は一つの相手との往復の列と、その出どころである。
-// 記録が古くなったときに相手が変わったのか記録が古いのかを区別できるよう、取得日、相手の版、取得方法を必ず持つ。
+// 記録が古くなったときに相手が変わったのか記録が古いのかを区別できるよう、取得日、相手のバージョン、取得方法を必ず持つ。
 type Recording struct {
 	Counterpart        string     `json:"counterpart"`
 	CounterpartVersion string     `json:"counterpart_version"`

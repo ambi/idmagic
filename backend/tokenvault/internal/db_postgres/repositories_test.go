@@ -138,7 +138,7 @@ func seedUser(t *testing.T, pool sharedpg.DB, tenantID string) string {
 	return pgfixtures.SeedUser(t, idmanagement.NewPostgresModule(pool).UserRepo, tenantID).ID
 }
 
-//spec:covers REQ-TOKENVAULT-012: 版とリースの条件付き更新、REQ-TOKENVAULT-004: 連携の束縛と一回性、REQ-TOKENVAULT-002: 削除が接続を消すこと
+//spec:covers REQ-TOKENVAULT-012: バージョンとリースの条件付き更新、REQ-TOKENVAULT-004: 連携の束縛と一回性、REQ-TOKENVAULT-002: 削除が接続を消すこと
 func TestPersistenceContract(t *testing.T) {
 	pool := pgtest.Require(t)
 	testing_contract.Run(t, func(t *testing.T) testing_contract.Fixture {
@@ -247,7 +247,7 @@ func TestReencryptionMovesTokensAndKeepsTheirValues(t *testing.T) {
 	if pending, err := migrator.PendingCount(ctx, f.tenantID, int(version)); err != nil || pending != 0 {
 		t.Fatalf("pending before: %d, %v", pending, err)
 	}
-	// 有効な版を別の値として渡すと、行は未移行に数えられる。暗号化は DEK の現在の版を使う。
+	// 有効なバージョンを別の値として渡すと、行は未移行に数えられる。暗号化は DEK の現在のバージョンを使う。
 	if pending, err := migrator.PendingCount(ctx, f.tenantID, int(version)+1); err != nil || pending != 1 {
 		t.Fatalf("pending: %d, %v", pending, err)
 	}

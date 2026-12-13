@@ -38,7 +38,7 @@ func TestInspectDecodesAnEncodedName(t *testing.T) {
 
 // 実装ごとに読み方が割れる入力は、どれも拒否する。
 //
-//spec:covers REQ-MCPGATEWAY-002, EX-MCPGATEWAY-002-01: バッチ、重複キー、大文字と小文字の違うキー、不正な UTF-8、後続データ、ヘッダーの不一致、古い版の拒否と JSON-RPC のコード
+//spec:covers REQ-MCPGATEWAY-002, EX-MCPGATEWAY-002-01: バッチ、重複キー、大文字と小文字の違うキー、不正な UTF-8、後続データ、ヘッダーの不一致、古いバージョンの拒否と JSON-RPC のコード
 func TestInspectRejectsAmbiguousRequests(t *testing.T) {
 	meta := `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}`
 	cases := []struct {

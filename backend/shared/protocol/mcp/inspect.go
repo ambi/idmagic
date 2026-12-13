@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// ProtocolVersion はゲートウェイが解釈する唯一の MCP の版である。
+// ProtocolVersion はゲートウェイが解釈する唯一の MCP のバージョンである。
 const ProtocolVersion = "2026-07-28"
 
 const (

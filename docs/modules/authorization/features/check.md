@@ -46,7 +46,7 @@
 
 - `idmagic_mcp_operation` の `invoke` か `invoke_any_target` を評価されたとき、AccessControl は、組み込みの直接付与の定義で現在の割当を読み、テナントのモデル発行を要求せず、主体と行為者、スコープ、テナントを既存の Authorizer で合成する。
 - 主体か行為者が割当を持たないか無効であるか、必要スコープが不足している場合、AccessControl は、不許可を返す。
-- 利用者の判定で `group#member` を主体にした組み込みの操作割当があるとき、AccessControl は、IdManagement の現在の所属（手動の所属と、有効な規則の現在の版による動的グループの所属）で Group の成員かを判定し、関係タプルとして書いた Group の成員を数えない。
+- 利用者の判定で `group#member` を主体にした組み込みの操作割当があるとき、AccessControl は、IdManagement の現在の所属（手動の所属と、有効な規則の現在のバージョンによる動的グループの所属）で Group の成員かを判定し、関係タプルとして書いた Group の成員を数えない。
 - 判定する主体か行為者が Agent である場合、AccessControl は、Group への組み込みの操作割当を、その Agent の許可の根拠にしない。
 - 判定する主体が WAG の発行ポリシー（`wag_policy`）である場合、AccessControl は、その発行ポリシーへの直接の割当だけを許可の根拠にし、Group への割当を根拠にしない。
 - 組み込みの操作割当の保存先、Group の所属、認可器のどれかへ到達できない場合、AccessControl は、評価不能として拒否し、許可へ退避しない。

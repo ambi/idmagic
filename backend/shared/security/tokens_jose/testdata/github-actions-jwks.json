@@ -1,6 +1,6 @@
 {
   "counterpart": "GitHub Actions OIDC token issuer JWK Set (https://token.actions.githubusercontent.com/.well-known/jwks)",
-  "counterpart_version": "公開のサービスで版を示さない（2026-11-27 に返した応答）",
+  "counterpart_version": "公開のサービスでバージョンを示さない（2026-11-27 に返した応答）",
   "retrieved_at": "2026-11-27",
   "method": "2026-11-27T16:42Z（UTC）に curl で GET https://token.actions.githubusercontent.com/.well-known/jwks を Accept: application/json を付けて送った。取得先は同じ時刻の Discovery の jwks_uri である。記録に残るのは公開鍵と証明書だけである。応答のヘッダーは Content-Type、Cache-Control、Vary だけを残し、Date、Set-Cookie、CDN の識別子は省いた。要求の User-Agent は curl の既定値であり、製品は自分の User-Agent を送る。本文は受け取ったバイト列のままである。この記録は一つの相手の取得時点の応答であり、同じ種類のほかの相手の応答と、その後の変化を保証しない。",
   "exchanges": [

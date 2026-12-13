@@ -107,7 +107,7 @@ func TestRenderConfigReferenceKeepsProcessSpecificDefaults(t *testing.T) {
 // 示す」と言っているからである。行の形だけを見る検査は、空の registry で見出しだけを出して
 // 黙る実装を通す。その生成物は、機能が無いのか生成が壊れたのかを運用者に区別させない。
 //
-//spec:covers EX-SYSTEM-017-01: 生成物が registry の各機能の識別子・版・成熟度・既定の有効化・依存・更新方針を含み、registry が空なら選択可能な機能が無いことを示すこと。
+//spec:covers EX-SYSTEM-017-01: 生成物が registry の各機能の識別子・バージョン・成熟度・既定の有効化・依存・更新方針を含み、registry が空なら選択可能な機能が無いことを示すこと。
 func TestRenderFeatureRegistryReference_REQ_SYSTEM_017(t *testing.T) {
 	t.Parallel()
 	registry := FeatureRegistry{{

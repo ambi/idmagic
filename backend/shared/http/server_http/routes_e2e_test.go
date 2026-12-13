@@ -1818,7 +1818,7 @@ func TestHealthProbes(t *testing.T) {
 // 運用中にいちばん起きやすい変更であり、そこには DSN も SMTP の資格情報も入りうる。
 // 「シークレットを含まない」を後から確かめる方法は無いので、報告する項目を数え上げる。
 //
-//spec:covers EX-SYSTEM-017-01: /health がメタデータ形式の版と有効な各機能の識別子・版・成熟度・更新方針を返し、それ以外の項目を返さないこと。
+//spec:covers EX-SYSTEM-017-01: /health がメタデータ形式のバージョンと有効な各機能の識別子・バージョン・成熟度・更新方針を返し、それ以外の項目を返さないこと。
 func TestHealthReportsFeatureMetadata_REQ_SYSTEM_017(t *testing.T) {
 	t.Parallel()
 	e := echo.New()

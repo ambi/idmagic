@@ -97,7 +97,7 @@ func (c GroupImportRowCommitter) CommitGroupImportRow(ctx context.Context, mutat
 	if err := writeGroupImportAudit(ctx, c.auditInTx(tx), mutation, mutation.After.TenantID, mutation.After.ID); err != nil {
 		return err
 	}
-	// 規則の版が上がった行は、新版の評価を同じトランザクションへ投入する。別の
+	// 規則のバージョンが上がった行は、新バージョンの評価を同じトランザクションへ投入する。別の
 	// 経路にすると、行が確定したのに再評価だけが失われる窓ができる。
 	if mutation.ReconcileGroupID != "" {
 		enqueuer := c.enqueuersInTx(tx, c.quotasInTx(tx), func(event spec.DomainEvent) { events = append(events, event) })

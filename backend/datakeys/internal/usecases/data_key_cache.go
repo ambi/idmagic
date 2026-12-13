@@ -15,8 +15,8 @@ type tenantVersion struct {
 	version  int
 }
 
-// DataKeyCache は、アンラップした DEK を (テナント, 版) ごとに保持し、暗号化と復号のたびに
-// MasterKeyProvider を呼ばずに済ませる。版の鍵素材は変わらないが状態は変わるので、状態は保持せず、
+// DataKeyCache は、アンラップした DEK を (テナント, バージョン) ごとに保持し、暗号化と復号のたびに
+// MasterKeyProvider を呼ばずに済ませる。バージョンの鍵素材は変わらないが状態は変わるので、状態は保持せず、
 // 呼び出しのたびに保存先から読む。ほかのプロセスのライフサイクルの操作は、これで確定の直後から効く。
 // ports.CacheInvalidator の実装は、操作したプロセスの鍵素材を早く捨てるためにある。
 type DataKeyCache struct {
@@ -48,8 +48,8 @@ func (c *DataKeyCache) GetActive(ctx context.Context, tenantID string) (version 
 	return key.Version, plaintextDEK, nil
 }
 
-// GetByVersion は (テナント, 版) の平文 DEK を返す。回転して retiring になった版の暗号文の復号に使う。
-// disabled（即時ロックアウト）と destroyed（crypto-shredding）の版は、DEK を保持していても
+// GetByVersion は (テナント, バージョン) の平文 DEK を返す。回転して retiring になったバージョンの暗号文の復号に使う。
+// disabled（即時ロックアウト）と destroyed（crypto-shredding）のバージョンは、DEK を保持していても
 // フェイルクローズで拒否し、保持も捨てる。
 func (c *DataKeyCache) GetByVersion(ctx context.Context, tenantID string, version int) ([]byte, error) {
 	key, err := c.repository.FindByVersion(ctx, tenantID, version)
@@ -65,7 +65,7 @@ func (c *DataKeyCache) GetByVersion(ctx context.Context, tenantID string, versio
 	return c.plaintext(ctx, key)
 }
 
-// plaintext は、保存先から読んだ版の平文 DEK を、保持になければアンラップして返す。
+// plaintext は、保存先から読んだバージョンの平文 DEK を、保持になければアンラップして返す。
 func (c *DataKeyCache) plaintext(ctx context.Context, key *datakeysdomain.TenantDataEncryptionKey) ([]byte, error) {
 	cacheKey := tenantVersion{key.TenantID, key.Version}
 	c.mu.RLock()

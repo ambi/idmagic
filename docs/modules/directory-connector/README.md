@@ -4,7 +4,7 @@
 
 利用者の閉域に置く実行単位 `idmagic-directory-connector` として、Active Directory と OpenLDAP を読み、Sourcing が公開する Connector API へ User の差分を送る。
 常駐中は同期と独立して暗号化したパスワード照合の要求を取得し、不変 ID で対象を解決して TLS 上の LDAP の bind の結果を返す。
-IdMagic のサーバーとは別に配布され、別々に版が進む。
+IdMagic のサーバーとは別に配布され、別々にバージョンが進む。
 このモジュールとサーバーの間の契約は、TypeSpec の Connector API（`/directory-connector/v1/...`）だけである。
 
 [Sourcing](../sourcing/README.md) が Connector の登録と認証、送信された項目の適用を担当し、[IdManagement](../identity-management/README.md) が User の記録を管理する。

@@ -110,8 +110,8 @@ func prepareGroupImportMutation(row groupdomain.GroupImportRowPlan, actorUserID 
 		mutation.Rule = &rule
 		if row.RuleChanged {
 			mutation.Changed = appendUnique(mutation.Changed, "dynamic_rule")
-			// 規則の版が上がったので、旧版の membership は直ちに実効ロールから外れる。
-			// 新版の評価は同じトランザクションへ投入する再評価ジョブが引き受ける。
+			// 規則のバージョンが上がったので、旧バージョンの membership は直ちに実効ロールから外れる。
+			// 新バージョンの評価は同じトランザクションへ投入する再評価ジョブが引き受ける。
 			if rule.Enabled {
 				mutation.ReconcileGroupID = after.ID
 				mutation.ReconcileVersion = rule.Version

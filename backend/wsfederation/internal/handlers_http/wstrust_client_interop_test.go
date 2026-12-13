@@ -69,7 +69,7 @@ func TestWsTrustIssue_AcceptsTheRSTThatMSALSends(t *testing.T) {
 }
 
 // msalMexEndpoint は、MSAL の MexDocument が UsernamePassword に選ぶ WS-Trust の
-// エンドポイントと版を返す。方針、束縛、ポートの順にたどる。
+// エンドポイントとバージョンを返す。方針、束縛、ポートの順にたどる。
 func msalMexEndpoint(t *testing.T, body string) (endpoint, version string) {
 	t.Helper()
 	const (
