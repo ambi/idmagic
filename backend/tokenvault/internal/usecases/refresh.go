@@ -15,8 +15,8 @@ const (
 	refreshPollStep = 200 * time.Millisecond
 )
 
-// usableConnection は送信に使える接続を返す。staleVersion が 0 でなければ、上流がその版の
-// トークンを 401 で拒否したことを表し、より新しい版が得られるまで更新する。単一飛行は行の
+// usableConnection は送信に使える接続を返す。staleVersion が 0 でなければ、上流がそのバージョンの
+// トークンを 401 で拒否したことを表し、より新しいバージョンが得られるまで更新する。単一飛行は行の
 // リースで全プロセスに効かせ、HTTP の間トランザクションを保持しない (REQ-TOKENVAULT-012)。
 func usableConnection(
 	ctx context.Context, deps Deps, connector *tokenvaultdomain.Connector, userID string, staleVersion int64,

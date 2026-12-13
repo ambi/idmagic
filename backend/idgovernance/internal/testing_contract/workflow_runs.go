@@ -99,7 +99,7 @@ func startRun(t *testing.T, f WorkflowRunFixture, runID string) bool {
 // workflowRunRoundTrip は、実行とステップのすべての項目を ID、一覧、ステップの一覧から読み戻し、同じ発火の二度目の保存を
 // 作らず、別のテナントから引けないことを確かめる。実行のジョブは読み出したアクションとステップで作用を進める。
 //
-//spec:covers REQ-IDGOVERNANCE-004, REQ-IDGOVERNANCE-012: 実行の版、発火元、対象の利用者、発火の種類、変わった属性、アクション、状態、時刻と、ステップのアクションと結果を読み戻し、同じ発火の二度目の保存は作らず、別のテナントからは見つからないこと。
+//spec:covers REQ-IDGOVERNANCE-004, REQ-IDGOVERNANCE-012: 実行のバージョン、発火元、対象の利用者、発火の種類、変わった属性、アクション、状態、時刻と、ステップのアクションと結果を読み戻し、同じ発火の二度目の保存は作らず、別のテナントからは見つからないこと。
 func workflowRunRoundTrip(t *testing.T, f WorkflowRunFixture) {
 	t.Helper()
 	ctx := context.Background()

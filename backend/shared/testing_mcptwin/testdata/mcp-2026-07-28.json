@@ -489,7 +489,7 @@
     },
     {
       "name": "unsupported-protocol-version",
-      "source": "要求は tools-list-first-page の版を応答の例の requested に合わせたもの、応答の本文は basic/lifecycle「Protocol Version Negotiation」、状態コードは basic/transports/streamable-http「Protocol Version Header」の 400",
+      "source": "要求は tools-list-first-page のバージョンを応答の例の requested に合わせたもの、応答の本文は basic/lifecycle「Protocol Version Negotiation」、状態コードは basic/transports/streamable-http「Protocol Version Header」の 400",
       "setup": {
         "tools": [
           {

@@ -52,7 +52,7 @@ LogoutNotification のライフサイクル。Deliver で成功確定、Exhaust 
 
 - クライアントが登録済みの `post_logout_redirect_uri` を指定して `/end_session` を GET か POST で呼んだとき、OAuth2 は、ローカルのセッションを終えた後に、`state` を付けた `post_logout_redirect_uri` へ 302 でリダイレクトする。
 - OAuth2 は、`post_logout_redirect_uri` を、クライアントの `post_logout_redirect_uris` の値とだけバイト単位の完全一致で照合し、認可用の `redirect_uris` とは照合しない。
-- **判断**：認可用の URI をログアウトの戻り先に兼ねると、ログアウト用に足した URI が認可コードの送信先にもなる。既存のクライアントは、移行時に旧版が許していた `redirect_uris` を一度だけ `post_logout_redirect_uris` へ複製し、その後は二つを独立に扱う。
+- **判断**：認可用の URI をログアウトの戻り先に兼ねると、ログアウト用に足した URI が認可コードの送信先にもなる。既存のクライアントは、移行時に旧バージョンが許していた `redirect_uris` を一度だけ `post_logout_redirect_uris` へ複製し、その後は二つを独立に扱う。
 - クライアントを特定できない `/end_session` を受けたとき、OAuth2 は、ローカルのセッションを終えた後に、サインアウトの状態の画面へ 303 でリダイレクトする。
 - 同じセッションにフロントチャネルのログアウトを登録した RP があるとき、OAuth2 は、各 RP のログアウトの URI を隠れた iframe で読み込み、すべての iframe の読み込みを終えた後に戻り先へ遷移させる 200 の HTML を返す。
 - フロントチャネルのログアウトの HTML を返すとき、OAuth2 は、戻り先への「続ける」リンクを含め、スクリプトが動かなくても利用者が戻れるようにする。

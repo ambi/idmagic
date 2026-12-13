@@ -89,7 +89,7 @@ func clientFromRow(row *oauth2pg.Oauth2Client) (*oauthdomain.OAuth2Client, error
 	if err := json.Unmarshal(row.RedirectUris, &c.RedirectURIs); err != nil {
 		return nil, err
 	}
-	// NULL は移行 SQL がまだ複製していない旧版の行である。認可用の値で補わず、空として扱う。
+	// NULL は移行 SQL がまだ複製していない旧バージョンの行である。認可用の値で補わず、空として扱う。
 	// 空の一覧はドメインで nil に揃え、書いたクライアントと読み直したクライアントを等しく保つ。
 	if len(row.PostLogoutRedirectUris) > 0 {
 		if err := json.Unmarshal(row.PostLogoutRedirectUris, &c.PostLogoutRedirectURIs); err != nil {
@@ -221,7 +221,7 @@ func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2
 	if err != nil {
 		return err
 	}
-	// 新しい版は常に配列を書き、移行 SQL が NULL の行だけを旧版の行として扱えるようにする。
+	// 新しいバージョンは常に配列を書き、移行 SQL が NULL の行だけを旧バージョンの行として扱えるようにする。
 	postLogoutRedirectURIs, err := json.Marshal(nonNilStrings(c.PostLogoutRedirectURIs))
 	if err != nil {
 		return err

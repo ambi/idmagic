@@ -26,7 +26,7 @@ func reviewInvalid(err error) (contract.Body, bool) {
 	return contract.Body{}, false
 }
 
-// reviewConflict は、レビューの期限切れ、決定済み、計画の版の変化で操作できなければ、その本文を返す。
+// reviewConflict は、レビューの期限切れ、決定済み、計画のバージョンの変化で操作できなければ、その本文を返す。
 func reviewConflict(err error) (contract.Body, bool) {
 	if errors.Is(err, igdomain.ErrAccessReviewConflict) {
 		return contract.Problem("access_review_conflict", "The access review has expired, a decision is final, or the plan revision changed."), true

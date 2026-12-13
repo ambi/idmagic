@@ -4,13 +4,13 @@
 
 ### Example: EX-SYSTEM-014-01 通常経路
 
-- Given 安定版のインターフェースに `deprecated_since` が設定されている
+- Given 安定バージョンのインターフェースに `deprecated_since` が設定されている
 - When APIConsumer が非推奨とされたインターフェースを呼び出す
 - Then レスポンスに `Deprecation` ヘッダーが付与される
 
 ### Scenario Outline: 条件ごとの結果
 
-- Given 安定版のインターフェースに `deprecated_since` が設定されている
+- Given 安定バージョンのインターフェースに `deprecated_since` が設定されている
 - When APIConsumer が非推奨とされたインターフェースを呼び出す
 - But <condition>
 - Then <result>

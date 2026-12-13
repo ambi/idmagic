@@ -31,7 +31,7 @@ type Twin struct {
 	// TTLMs と CacheScope は tools/list の結果に載せるキャッシュの指示である。0 と空なら載せない。
 	TTLMs      int
 	CacheScope string
-	// Supported は受け付ける版である。
+	// Supported は受け付けるバージョンである。
 	Supported []string
 	// Tokens は受け付けるアクセストークンと、そのスコープである。nil ならトークンを求めない。
 	Tokens map[string][]string
@@ -284,7 +284,7 @@ func (t *Twin) serveMCP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// checkVersion は basic/index の必須の _meta と、Streamable HTTP の版のヘッダーとの一致と、対応する版を確かめる。
+// checkVersion は basic/index の必須の _meta と、Streamable HTTP のバージョンのヘッダーとの一致と、対応するバージョンを確かめる。
 func (t *Twin) checkVersion(w http.ResponseWriter, r *http.Request, call rpcRequest) bool {
 	meta := call.Params.Meta
 	if meta.ProtocolVersion == nil || len(meta.ClientCapabilities) == 0 {

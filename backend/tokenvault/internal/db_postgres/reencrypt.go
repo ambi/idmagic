@@ -15,7 +15,7 @@ const (
 // ConnectorSecretReencryptor はコネクタのシークレットを有効な DEK へ移す。
 type ConnectorSecretReencryptor struct{ Repo *ConnectorRepository }
 
-// ReencryptBatch は読んだ版のままの行だけを書き換える。読んだ後に更新された行の新しい値を残す。
+// ReencryptBatch は読んだバージョンのままの行だけを書き換える。読んだ後に更新された行の新しい値を残す。
 func (m *ConnectorSecretReencryptor) ReencryptBatch(ctx context.Context, tenantID string, activeVersion, batchSize int, excludedVersions []int32) (int, error) {
 	rows, err := New(m.Repo.Pool).ListConnectorsPendingReencryption(ctx, ListConnectorsPendingReencryptionParams{
 		ExcludedVersions: excludedVersions,
@@ -57,7 +57,7 @@ func (m *ConnectorSecretReencryptor) PendingCount(ctx context.Context, tenantID 
 // ConnectionTokenReencryptor は接続のトークンを有効な DEK へ移す。
 type ConnectionTokenReencryptor struct{ Repo *ConnectionRepository }
 
-// ReencryptBatch はトークンの版が読んだ値のままの行だけを書き換える。
+// ReencryptBatch はトークンのバージョンが読んだ値のままの行だけを書き換える。
 func (m *ConnectionTokenReencryptor) ReencryptBatch(ctx context.Context, tenantID string, activeVersion, batchSize int, excludedVersions []int32) (int, error) {
 	active := pgtype.Int4{Int32: int32(activeVersion), Valid: true} //nolint:gosec // G115: small values
 	rows, err := New(m.Repo.Pool).ListConnectionsPendingReencryption(ctx, ListConnectionsPendingReencryptionParams{

@@ -54,7 +54,7 @@ var dynamicEvaluationLifecycleOperations = map[string]func(m *dynamicEvaluationL
 // 作れなければ false を返す。
 var dynamicEvaluationLifecycleConditions = map[string]map[string]func(m *dynamicEvaluationLifecycleModel) bool{
 	"": {"": func(*dynamicEvaluationLifecycleModel) bool { return true }},
-	"評価を終えた、または規則がない、無効である、版が異なる": {
+	"評価を終えた、または規則がない、無効である、バージョンが異なる": {
 		"評価を終えた": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, true, 0); return true },
 		"規則がない": func(m *dynamicEvaluationLifecycleModel) bool {
 			if err := m.fixture.groups.Delete(context.Background(), tenancydomain.DefaultTenantID, idmRefusalDynamicGroup); err != nil {
@@ -62,8 +62,8 @@ var dynamicEvaluationLifecycleConditions = map[string]map[string]func(m *dynamic
 			}
 			return true
 		},
-		"無効である": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, false, 0); return true },
-		"版が異なる": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, true, 1); return true },
+		"無効である":     func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, false, 0); return true },
+		"バージョンが異なる": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, true, 1); return true },
 	},
 	"失敗し、試行が上限に達していない": {"": func(m *dynamicEvaluationLifecycleModel) bool {
 		m.setRule(dynamicEvaluationBrokenRule, true, 0)
@@ -83,9 +83,9 @@ var dynamicEvaluationUnemitted = map[string]string{
 	"queued × 実行の開始（）": "DynamicMembershipEvaluationStarted",
 	"running × 全件の再評価の終了（失敗し、試行が上限に達した）": "DynamicMembershipEvaluationFailed",
 	// 古いジョブは所属を変えずに成功し、REQ-IDMANAGEMENT-069 のとおりイベントを発行しない。表の遷移の行だけが食い違う。
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、版が異なる）／規則がない": "DynamicMembershipEvaluated",
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、版が異なる）／無効である": "DynamicMembershipEvaluated",
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、版が異なる）／版が異なる": "DynamicMembershipEvaluated",
+	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／規則がない":     "DynamicMembershipEvaluated",
+	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／無効である":     "DynamicMembershipEvaluated",
+	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／バージョンが異なる": "DynamicMembershipEvaluated",
 }
 
 // jobsOwnedEvents は、表に現れるが Jobs の worker が発行するイベントである。このテストは worker の
@@ -112,7 +112,7 @@ func TestDynamicMembershipEvaluationLifecycleFollowsTheStateMatrixInEveryCell(t 
 }
 
 // 初期状態から操作を乱数で選び続け、各段で表の予測と実装を比べる。一つのセルだけでは
-// 見えない、前の操作が残した値（試行の回数、規則の版など）による食い違いを探す。
+// 見えない、前の操作が残した値（試行の回数、規則のバージョンなど）による食い違いを探す。
 func TestDynamicMembershipEvaluationLifecycleFollowsTheStateMatrixAlongRandomWalks(t *testing.T) {
 	machine := readDynamicEvaluationLifecycle(t)
 	const walks, steps = 8, 12
@@ -159,7 +159,7 @@ type dynamicEvaluationLifecycleModel struct {
 	machine testing_statematrix.Machine
 	admin   string
 	jobID   string
-	// group と version は、条件の準備で規則を作り直すための、有効化した時点の Group と規則の版である。
+	// group と version は、条件の準備で規則を作り直すための、有効化した時点の Group と規則のバージョンである。
 	group   groupdomain.Group
 	version int64
 	// claimed は worker が取得したジョブである。報告すると空に戻る。
@@ -178,7 +178,7 @@ func newDynamicEvaluationLifecycleModel(t *testing.T, machine testing_statematri
 var dynamicEvaluationSeedPaths = map[string][][3]string{
 	"queued":    nil,
 	"running":   {{"実行の開始", "", ""}},
-	"succeeded": {{"実行の開始", "", ""}, {"全件の再評価の終了", "評価を終えた、または規則がない、無効である、版が異なる", "評価を終えた"}},
+	"succeeded": {{"実行の開始", "", ""}, {"全件の再評価の終了", "評価を終えた、または規則がない、無効である、バージョンが異なる", "評価を終えた"}},
 	"failed":    {{"実行の開始", "", ""}, {"全件の再評価の終了", "失敗し、試行が上限に達した", ""}},
 }
 
@@ -342,8 +342,8 @@ func (m *dynamicEvaluationLifecycleModel) reconcileDeps() groupusecases.DynamicG
 	}
 }
 
-// setRule は Group と規則を、有効化した時点の版から versionOffset だけ進めた版で置き直す。
-// 規則の保存の検査を通さずに保存層へ書くのは、評価できない規則や、有効化を伴わない版の進みを作るためである。
+// setRule は Group と規則を、有効化した時点のバージョンから versionOffset だけ進めたバージョンで置き直す。
+// 規則の保存の検査を通さずに保存層へ書くのは、評価できない規則や、有効化を伴わないバージョンの進みを作るためである。
 func (m *dynamicEvaluationLifecycleModel) setRule(expression string, enabled bool, versionOffset int64) {
 	m.t.Helper()
 	ctx := context.Background()

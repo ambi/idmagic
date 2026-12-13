@@ -1,6 +1,6 @@
 {
   "counterpart": "Microsoft Entra ID（共通エンドポイントの連携メタデータ）",
-  "counterpart_version": "公開のサービスで版を示さない（2026-11-28 に返した応答）",
+  "counterpart_version": "公開のサービスでバージョンを示さない（2026-11-28 に返した応答）",
   "retrieved_at": "2026-11-28",
   "method": "2026-11-28 に GET https://login.microsoftonline.com/common/FederationMetadata/2007-06/FederationMetadata.xml を送った。Microsoft がどの利用者にも公開している連携メタデータであり、公開の鍵と URL だけを含む。本文は受け取ったバイト列のまま（先頭の BOM を含む）である。entityID の {tenantid} は共通エンドポイントの文書の値で、テナントごとの文書では実際のテナントの ID になる。この記録は一つの相手の取得時点の応答であり、ほかの IdP のメタデータと、その後の鍵の回転を保証しない。",
   "exchanges": [

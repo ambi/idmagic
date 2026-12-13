@@ -438,7 +438,7 @@ func modelMissing(err error) (contract.Body, bool) {
 	return contract.Body{}, false
 }
 
-// modelConflict は、ほかの版が先に公開されていれば、その本文を返す。
+// modelConflict は、ほかのバージョンが先に公開されていれば、その本文を返す。
 func modelConflict(err error) (contract.Body, bool) {
 	if errors.Is(err, accessdomain.ErrModelVersionConflict) {
 		return contract.Problem("authorization_model_version_conflict",

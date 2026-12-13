@@ -116,7 +116,7 @@
 - `attributes` が 16 KiB を超える場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - トークンの拒否、送信者の証明の不正、明細の不一致、主体の未解決、関係の不許可で不許可を返すとき、OAuth2 は、条件を評価しない。
 - 条件を評価した評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に `conditionVersion`、`conditionOutcome`、`declaredAttributesDigest` を含め、属性の平文を含めない。
-- 管理者が条件を差し替えたとき、OAuth2 は、次の評価から新しい条件を適用し、その版を記録する。
+- 管理者が条件を差し替えたとき、OAuth2 は、次の評価から新しい条件を適用し、そのバージョンを記録する。
 - REQ-OAUTH2-065 の操作でないものを許可したとき、OAuth2 は、応答と `ResourceAccessEvaluated` に承認の相関を含めない。
 - `token`、`resource_type`、`resource_id`、`relation` のどれかがない場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - 規則が `limits` を持つ操作で、ほかの論理積を満たす評価を受けたとき、OAuth2 は、適用する上限ごとに固定窓の回数を数える。
@@ -192,7 +192,7 @@
 | 偽か省略 | 偽か省略 | 許可 |
 
 条件の `version` は、`deny_when`、`require_approval_when`、`approval_detail_type` の内容から導く。
-同じ内容は同じ版になるので、監査イベントの版を管理の記録と突き合わせられる。
+同じ内容は同じバージョンになるので、監査イベントのバージョンを管理の記録と突き合わせられる。
 
 MCP ゲートウェイは、ツールの対応の `attribute_arguments` で名指した引数だけを `attributes` として送る。
 名指していない操作では、`attributes` のキーを読む式は評価不能になる。

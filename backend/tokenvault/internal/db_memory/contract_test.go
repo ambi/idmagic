@@ -8,7 +8,7 @@ import (
 	"github.com/ambi/idmagic/backend/tokenvault/internal/testing_contract"
 )
 
-//spec:covers REQ-TOKENVAULT-012: 版とリースの条件付き更新、REQ-TOKENVAULT-004: 連携の束縛と一回性、REQ-TOKENVAULT-002: 削除が接続を消すこと
+//spec:covers REQ-TOKENVAULT-012: バージョンとリースの条件付き更新、REQ-TOKENVAULT-004: 連携の束縛と一回性、REQ-TOKENVAULT-002: 削除が接続を消すこと
 func TestPersistenceContract(t *testing.T) {
 	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
 		store := NewStore()

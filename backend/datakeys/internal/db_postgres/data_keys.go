@@ -214,7 +214,7 @@ func (r *DataKeyRepository) FindByVersion(ctx context.Context, tenantID string, 
 	return byVersionRowToDomain(row), nil
 }
 
-// postgresVersion は保存できない版を存在しないものとして扱い、別の版への折り返しを防ぐ。
+// postgresVersion は保存できないバージョンを存在しないものとして扱い、別のバージョンへの折り返しを防ぐ。
 func postgresVersion(version int) (int32, error) {
 	if version < 1 || version > math.MaxInt32 {
 		return 0, datakeysdomain.ErrDataKeyNotFound

@@ -58,7 +58,7 @@ func TestFeatureResolutionMetadata_REQ_SYSTEM_017(t *testing.T) {
 // 繰り返させ、部分的な結果を返す実装は、エラーを無視した呼び出し元に半端な機能集合で
 // 起動させる。
 //
-//spec:covers EX-SYSTEM-016-05: FeatureRegistry の識別子と未版名の重複、存在しない依存、依存循環、実験的機能と非推奨機能の既定有効化をすべて報告し、部分的な解決を返さないこと。
+//spec:covers EX-SYSTEM-016-05: FeatureRegistry の識別子とバージョンを除いた名前の重複、存在しない依存、依存循環、実験的機能と非推奨機能の既定有効化をすべて報告し、部分的な解決を返さないこと。
 func TestResolveFeaturesRejectsEveryInvalidRegistryEntry_REQ_SYSTEM_016(t *testing.T) {
 	t.Parallel()
 	registry := FeatureRegistry{

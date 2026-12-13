@@ -11,7 +11,7 @@ import (
 // テナント単位の設定という関心だけを Tenancy が持つ。
 //
 // 行が存在しない (tenant_id, template_key, locale) は「組込み既定を使う」を意味し、
-// 行の削除がそのまま「既定へのリセット」になる。版管理は持たない。
+// 行の削除がそのまま「既定へのリセット」になる。バージョン管理は持たない。
 type NotificationTemplateRepository interface {
 	FindByKey(ctx context.Context, tenantID string, key notificationports.TemplateKey, locale string) (*notificationports.TemplateOverride, error)
 	// ListAll は tenant の全上書きを返す。カタログの全 key × locale は呼び出し側が

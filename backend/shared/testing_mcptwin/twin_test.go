@@ -211,7 +211,7 @@ func TestTwin_NotifiesOpenSubscriptions(t *testing.T) {
 	}
 }
 
-// 版の _meta とヘッダーの食い違いは -32020、トークンのない要求は 401 になる。
+// バージョンの _meta とヘッダーの食い違いは -32020、トークンのない要求は 401 になる。
 func TestTwin_RejectsMismatchedVersionAndMissingToken(t *testing.T) {
 	tw := NewTwin()
 	server := httptest.NewServer(tw)

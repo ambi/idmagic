@@ -98,7 +98,7 @@ type AuthZRelationshipFacts struct {
 	// ActorChainPermitted はチェーン上のすべての actor が同じ関係を持つかどうか。
 	// チェーンが空のときは true になる。
 	ActorChainPermitted bool `json:"actorChainPermitted"`
-	// ModelVersion は判定に用いた認可モデルの版。
+	// ModelVersion は判定に用いた認可モデルのバージョン。
 	ModelVersion int `json:"modelVersion,omitempty"`
 	// RelationPath はたどった関係名だけの経路要約。識別子は含まない。
 	RelationPath []string `json:"relationPath,omitempty"`

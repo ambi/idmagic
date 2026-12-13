@@ -204,7 +204,7 @@ func TestDiscoverMcpServerTools_FollowsTwinPagination(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-095: 二ページ目の 5xx と不正な本文は取得できた分を不完全とし、一ページ目の不正な本文と未対応の版は invalid_response にする。
+//spec:covers REQ-OAUTH2-095: 二ページ目の 5xx と不正な本文は取得できた分を不完全とし、一ページ目の不正な本文と未対応のバージョンは invalid_response にする。
 func TestDiscoverMcpServerTools_HandlesTwinFaults(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

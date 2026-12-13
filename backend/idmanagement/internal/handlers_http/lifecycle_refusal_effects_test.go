@@ -93,8 +93,8 @@ func TestSelfDeleteRefusalKeepsTheAdministratorActive(t *testing.T) {
 // 拒否され、動的グループへの手動メンバー操作も拒否される。規則は保存されず、
 // メンバーシップも変わらない。
 //
-// 規則の保存は成功すると版が上がる。したがって「拒否が変えなかったもの」は、
-// 保存されている式と版の両方である。式だけを見ると、版だけ上げて式を捨てる実装を
+// 規則の保存は成功するとバージョンが上がる。したがって「拒否が変えなかったもの」は、
+// 保存されている式とバージョンの両方である。式だけを見ると、バージョンだけ上げて式を捨てる実装を
 // 見逃す。手動操作の側は 409 の本文を持つが、拒否したうえで追加も行う実装は
 // 応答からは見分けられないので、メンバーの集合を読み直す。
 //
@@ -138,7 +138,7 @@ func TestDynamicGroupRefusalsSaveNoRuleAndChangeNoMembership(t *testing.T) {
 			if code := idmProblemCode(t, refused); code != "invalid_dynamic_group_rule" {
 				t.Fatalf("error code=%q, want invalid_dynamic_group_rule", code)
 			}
-			// 拒否が規則を書き換えていないこと。式も版も動いていない。
+			// 拒否が規則を書き換えていないこと。式もバージョンも動いていない。
 			after := fixture.dynamicRule(t, idmRefusalDynamicGroup)
 			if after.Expression != before.Expression || after.Version != before.Version {
 				t.Fatalf("拒否されたのに規則が変わった: expression=%q version=%d",

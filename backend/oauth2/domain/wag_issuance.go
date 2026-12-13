@@ -4,15 +4,15 @@ package domain
 const WAGIssuanceClaim = "wag"
 
 // WAGIssuance は WAG の交換でトークンを発行した根拠である。評価は発行ポリシーを操作割当の主体にし、
-// 失効の判定は発行元の現在の状態と設定版をこの値と照らす (REQ-OAUTH2-110、REQ-OAUTH2-114)。
+// 失効の判定は発行元の現在の状態と設定バージョンをこの値と照らす (REQ-OAUTH2-110、REQ-OAUTH2-114)。
 type WAGIssuance struct {
 	ProviderID string
 	PolicyID   string
-	// ProviderRevision は発行時の発行元の設定版である。設定が変わればトークンを失効として扱う。
+	// ProviderRevision は発行時の発行元の設定バージョンである。設定が変わればトークンを失効として扱う。
 	ProviderRevision int64
 }
 
-// Valid は発行元、発行ポリシーと設定版がそろっているかを返す。
+// Valid は発行元、発行ポリシーと設定バージョンがそろっているかを返す。
 func (w WAGIssuance) Valid() bool {
 	return w.ProviderID != "" && w.PolicyID != "" && w.ProviderRevision >= 1
 }

@@ -82,7 +82,7 @@ func (r *ConnectorRepository) Create(ctx context.Context, c *tokenvaultdomain.Co
 	return nil
 }
 
-// Update は読んだ版が保存の値と一致するときだけ更新する。
+// Update は読んだバージョンが保存の値と一致するときだけ更新する。
 func (r *ConnectorRepository) Update(ctx context.Context, c *tokenvaultdomain.Connector) error {
 	version, ciphertext, err := r.encryptSecret(ctx, c)
 	if err != nil {
@@ -213,8 +213,8 @@ func connectionRecordID(connectorID, userID string) string {
 	return connectorID + "/" + userID
 }
 
-// seal はアクセストークンと更新トークンを接続に束縛して暗号化する。2 項目は同じ版で揃える
-// 必要があるので、ローテーションと重なって版が分かれたら暗号化し直す。
+// seal はアクセストークンと更新トークンを接続に束縛して暗号化する。2 項目は同じバージョンで揃える
+// 必要があるので、ローテーションと重なってバージョンが分かれたら暗号化し直す。
 func seal(ctx context.Context, cipher SecretCipher, tenantID, recordID, access, refresh string) (sealedTokens, error) {
 	version, accessCiphertext, err := cipher.Encrypt(ctx, tenantID, recordContext, connectionTable, recordID, accessField, access)
 	if err != nil {
@@ -342,7 +342,7 @@ func (r *ConnectionRepository) ReleaseRefreshLease(ctx context.Context, tenantID
 	return New(r.Pool).ReleaseRefreshLease(ctx, ReleaseRefreshLeaseParams{TenantID: tenantID, ID: id, TokenVersion: tokenVersion})
 }
 
-// StoreRefreshed は版が一致するときだけ更新の結果を保存する。
+// StoreRefreshed はバージョンが一致するときだけ更新の結果を保存する。
 func (r *ConnectionRepository) StoreRefreshed(ctx context.Context, c *tokenvaultdomain.Connection, tokenVersion int64) (bool, error) {
 	sealed, err := seal(ctx, r.Cipher, c.TenantID, connectionRecordID(c.ConnectorID, c.UserID), c.AccessToken, c.RefreshToken)
 	if err != nil {
@@ -360,7 +360,7 @@ func (r *ConnectionRepository) StoreRefreshed(ctx context.Context, c *tokenvault
 	return stored > 0, err
 }
 
-// MarkReauthorizationRequired は版が一致するときだけトークンを消す。
+// MarkReauthorizationRequired はバージョンが一致するときだけトークンを消す。
 func (r *ConnectionRepository) MarkReauthorizationRequired(ctx context.Context, tenantID, id string, tokenVersion int64, now time.Time) (bool, error) {
 	changed, err := New(r.Pool).MarkConnectionReauthorizationRequired(ctx, MarkConnectionReauthorizationRequiredParams{
 		TenantID: tenantID, ID: id, TokenVersion: tokenVersion, UpdatedAt: now,

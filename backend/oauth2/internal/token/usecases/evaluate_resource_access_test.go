@@ -453,7 +453,7 @@ func TestEvaluationAuditNamesTheExternalWorkloadAndPolicy(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 条件は関係の判定の後に評価し、監査に版と結果と申告のダイジェストを残して平文を残さないこと
+//spec:covers REQ-OAUTH2-062: 条件は関係の判定の後に評価し、監査にバージョンと結果と申告のダイジェストを残して平文を残さないこと
 func TestEvaluateResourceAccessCondition(t *testing.T) {
 	condition := &oauthdomain.ResourceAccessCondition{DenyWhen: `attributes.tool == "delete"`}
 	rule := evalRule

@@ -241,10 +241,10 @@ func TestIssueSignedAssertion_SAML11RoundTrip(t *testing.T) {
 }
 
 // HTTP 境界の観測 (handlers_http) は RP の既定 token type である SAML 1.1 しか通らないので、SAML 2.0 の
-// 枝だけを保持者証明へ変えても気づけない。両方の版で、Subject を持つすべての位置の確認方法が Bearer で
+// 枝だけを保持者証明へ変えても気づけない。両方のバージョンで、Subject を持つすべての位置の確認方法が Bearer で
 // あることを見る。
 //
-//spec:covers WSTRUST13-ISSUE-BEARER: 発行する assertion が版によらず Bearer で確認されることを固定する。
+//spec:covers WSTRUST13-ISSUE-BEARER: 発行する assertion がバージョンによらず Bearer で確認されることを固定する。
 func TestBuildAssertion_ConfirmsTheSubjectAsBearerInBothVersions(t *testing.T) {
 	versions := map[SAMLVersion]struct {
 		path   string
@@ -278,7 +278,7 @@ func TestBuildAssertion_ConfirmsTheSubjectAsBearerInBothVersions(t *testing.T) {
 }
 
 // Entra は SAML 1.1 では AuthenticationMethod、SAML 2.0 では AuthnContextClassRef の multipleauthn で
-// IdP の MFA を受け入れる。HTTP 境界は Entra の RP の SAML 1.1 しか通らないので、両方の版をここで見る。
+// IdP の MFA を受け入れる。HTTP 境界は Entra の RP の SAML 1.1 しか通らないので、両方のバージョンをここで見る。
 //
 //spec:covers ENTRA-MFA-AUTHENTICATION-METHOD: 第二要素を含む認証を、SAML 1.1 の AuthenticationMethod と SAML 2.0 の AuthnContextClassRef の multipleauthn にすること。
 func TestBuildAssertion_StatesMultipleAuthnInBothVersions(t *testing.T) {

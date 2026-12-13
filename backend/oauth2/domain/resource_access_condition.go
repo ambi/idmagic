@@ -60,7 +60,7 @@ type ResourceAccessCondition struct {
 	ApprovalDetailType string `json:"approval_detail_type,omitempty"`
 }
 
-// Version は内容から導く版である。全置換の更新や規則の再作成でも、版と内容が一対一に保たれる。
+// Version は内容から導くバージョンである。全置換の更新や規則の再作成でも、バージョンと内容が一対一に保たれる。
 func (c ResourceAccessCondition) Version() string {
 	// 長さを区切る配列の JSON にし、式の境界を動かした別の条件と衝突させない。
 	raw, err := json.Marshal([3]string{c.DenyWhen, c.RequireApprovalWhen, c.ApprovalDetailType})
@@ -71,7 +71,7 @@ func (c ResourceAccessCondition) Version() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// MarshalJSON は導いた版を応答に含める。デコードは version を読まない。
+// MarshalJSON は導いたバージョンを応答に含める。デコードは version を読まない。
 func (c ResourceAccessCondition) MarshalJSON() ([]byte, error) {
 	type stored ResourceAccessCondition
 	return json.Marshal(struct {

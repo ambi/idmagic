@@ -72,7 +72,7 @@ func (e *HTTPTransitEngine) RotateKey(ctx context.Context, name string) error {
 }
 
 // succeeded は、本文の要らない書き込みの成功を表す状態コードかを返す。
-// Vault 2.2 の鍵の作成と回転は鍵の情報を載せた 200 を返す。以前の版が返す本文のない 204 も成功とする。
+// Vault 2.2 の鍵の作成と回転は鍵の情報を載せた 200 を返す。以前のバージョンが返す本文のない 204 も成功とする。
 func succeeded(status int) bool {
 	return status == http.StatusOK || status == http.StatusNoContent
 }

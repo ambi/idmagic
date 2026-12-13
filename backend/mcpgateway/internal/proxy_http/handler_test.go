@@ -368,7 +368,7 @@ func TestRateLimitedEvaluationKeepsRetryAfter(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-002: 本文の上限は 413、未知の方法は 404 と -32601、古い版は -32022 と supported
+//spec:covers REQ-MCPGATEWAY-002: 本文の上限は 413、未知の方法は 404 と -32601、古いバージョンは -32022 と supported
 func TestProtocolRejections(t *testing.T) {
 	h := newHarness(t, accepted, func(o *Options) { o.MaxBodyBytes = 300 })
 	large := toolRequest(t, h.gateway.URL, "read")

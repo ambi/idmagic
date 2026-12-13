@@ -1,7 +1,7 @@
 // Package testing_mcptwin は、上流の MCP サーバーの代わりにテストが使う相手を提供する。
 //
-// 相手は二つある。MCP の仕様の版ごとの例と RFC 9728 の例を転記した記録をそのまま返す再生と、
-// ツールの一覧、ページング、変更通知、版の照合、トークンの検査、Protected Resource Metadata を扱う状態を持つ模倣である。
+// 相手は二つある。MCP の仕様のバージョンごとの例と RFC 9728 の例を転記した記録をそのまま返す再生と、
+// ツールの一覧、ページング、変更通知、バージョンの照合、トークンの検査、Protected Resource Metadata を扱う状態を持つ模倣である。
 // 記録は模倣の忠実さの基準でもあり、模倣が記録と同じ応答を返すことをこのパッケージのテストが確かめる。
 // 記録の形式、再生、照合は testing_httprecord の部品を使う。
 // どちらもテストの中だけで使い、製品の経路から import しない。
@@ -29,7 +29,7 @@ var (
 	rfc9728Recording []byte
 )
 
-// RecordedProtocolVersion は MCP の記録の版である。版を上げるときは別の記録を足し、古い記録を対応する間は残す。
+// RecordedProtocolVersion は MCP の記録のバージョンである。バージョンを上げるときは別の記録を足し、古い記録を対応する間は残す。
 const RecordedProtocolVersion = "2026-07-28"
 
 // Recording は一つの相手との往復の列と、その出どころである。
@@ -79,7 +79,7 @@ func NewReplayServer(tb testing.TB, exchanges ...Exchange) *httptest.Server {
 }
 
 // NewResponseReplayServer は、要求を方式だけで照合して記録の応答を返すサーバーを起動する。
-// 記録の要求がクライアントの送らない値（未対応の版など）を持つ往復の応答を、クライアントに読ませるときに使う。
+// 記録の要求がクライアントの送らない値（未対応のバージョンなど）を持つ往復の応答を、クライアントに読ませるときに使う。
 func NewResponseReplayServer(tb testing.TB, exchanges ...Exchange) *httptest.Server {
 	tb.Helper()
 	return testing_httprecord.Replay{PathShape: func(string) string { return "" }, Headers: []string{}}.Serve(tb, exchanges...)

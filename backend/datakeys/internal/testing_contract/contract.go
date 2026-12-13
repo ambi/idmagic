@@ -40,10 +40,10 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 }
 
-// lifecycleUnset は、まだ無効化も破棄もしていない版で空の時刻を充填の検査から外す。
+// lifecycleUnset は、まだ無効化も破棄もしていないバージョンで空の時刻を充填の検査から外す。
 var lifecycleUnset = []testing_roundtrip.Exempt{
-	testing_roundtrip.Except("DisabledAt", "active の版は無効化していない"),
-	testing_roundtrip.Except("DestroyedAt", "active の版は破棄していない"),
+	testing_roundtrip.Except("DisabledAt", "active のバージョンは無効化していない"),
+	testing_roundtrip.Except("DestroyedAt", "active のバージョンは破棄していない"),
 }
 
 func bootstrapped(t *testing.T, f Fixture) *datakeysdomain.TenantDataEncryptionKey {
@@ -73,10 +73,10 @@ func findVersion(t *testing.T, f Fixture, version int) *datakeysdomain.TenantDat
 	return got
 }
 
-// bootstrap は、初回の生成が版 1 を active で作り、その鍵素材とマスター鍵と時刻を active、版、一覧のどれからも
+// bootstrap は、初回の生成がバージョン 1 を active で作り、その鍵素材とマスター鍵と時刻を active、バージョン、一覧のどれからも
 // 読み戻し、二度目の生成を拒むことを確かめる。暗号化は読み出した active の鍵素材をマスター鍵で開く。
 //
-//spec:covers REQ-DATAKEYS-001: 初回の生成は版 1 を active で作り、鍵素材、マスター鍵、作成と有効化の時刻を active、版、一覧のどれからも読み戻し、二度目の生成を拒むこと。
+//spec:covers REQ-DATAKEYS-001: 初回の生成はバージョン 1 を active で作り、鍵素材、マスター鍵、作成と有効化の時刻を active、バージョン、一覧のどれからも読み戻し、二度目の生成を拒むこと。
 func bootstrap(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -85,7 +85,7 @@ func bootstrap(t *testing.T, f Fixture) {
 	}
 	v1 := bootstrapped(t, f)
 	if v1.Version != 1 || v1.Status != datakeysdomain.DataKeyStatusActive {
-		t.Fatalf("Bootstrap = %+v、版 1 の active のはず", v1)
+		t.Fatalf("Bootstrap = %+v、バージョン 1 の active のはず", v1)
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *v1, lifecycleUnset...)
 	active, err := f.Repository.FindActive(ctx, f.TenantID)
@@ -104,10 +104,10 @@ func bootstrap(t *testing.T, f Fixture) {
 	}
 }
 
-// rotate は、ローテーションが新しい版を active にし、前の版を鍵素材を保ったまま retiring へ下げ、一覧を新しい順に返す
-// ことを確かめる。復号は暗号文の版で retiring の鍵素材を読む。
+// rotate は、ローテーションが新しいバージョンを active にし、前のバージョンを鍵素材を保ったまま retiring へ下げ、一覧を新しい順に返す
+// ことを確かめる。復号は暗号文のバージョンで retiring の鍵素材を読む。
 //
-//spec:covers REQ-DATAKEYS-002, REQ-DATAKEYS-008: ローテーションは新しい版を active にし、前の版を鍵素材を保ったまま retiring へ下げ、一覧は新しい順に返し、active のないテナントでは ErrNoActiveDataKey で拒むこと。
+//spec:covers REQ-DATAKEYS-002, REQ-DATAKEYS-008: ローテーションは新しいバージョンを active にし、前のバージョンを鍵素材を保ったまま retiring へ下げ、一覧は新しい順に返し、active のないテナントでは ErrNoActiveDataKey で拒むこと。
 func rotate(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -117,17 +117,17 @@ func rotate(t *testing.T, f Fixture) {
 	v1 := bootstrapped(t, f)
 	v2, previous := rotated(t, f, f.Now.Add(time.Minute))
 	if v2.Version != 2 || v2.Status != datakeysdomain.DataKeyStatusActive || string(v2.WrappedDEK) != "wrapped-2" || v2.MasterKeyID != "master-2" {
-		t.Fatalf("Rotate の新しい版 = %+v", v2)
+		t.Fatalf("Rotate の新しいバージョン = %+v", v2)
 	}
 	if previous.Version != 1 || previous.Status != datakeysdomain.DataKeyStatusRetiring {
-		t.Fatalf("Rotate の前の版 = %+v、retiring のはず", previous)
+		t.Fatalf("Rotate の前のバージョン = %+v、retiring のはず", previous)
 	}
 	if active, err := f.Repository.FindActive(ctx, f.TenantID); err != nil || active == nil || active.Version != 2 {
-		t.Fatalf("FindActive = (%+v, %v)、版 2 のはず", active, err)
+		t.Fatalf("FindActive = (%+v, %v)、バージョン 2 のはず", active, err)
 	}
 	stored := findVersion(t, f, 1)
 	if stored.Status != datakeysdomain.DataKeyStatusRetiring || !bytes.Equal(stored.WrappedDEK, v1.WrappedDEK) || stored.MasterKeyID != v1.MasterKeyID {
-		t.Fatalf("retiring の版 1 = %+v、鍵素材を保つはず", stored)
+		t.Fatalf("retiring のバージョン 1 = %+v、鍵素材を保つはず", stored)
 	}
 	all, err := f.Repository.ListAll(ctx, f.TenantID)
 	if err != nil || len(all) != 2 || all[0].Version != 2 || all[1].Version != 1 {
@@ -135,9 +135,9 @@ func rotate(t *testing.T, f Fixture) {
 	}
 }
 
-// disable は、retiring の版だけを無効化し、active と知らない版と無効化済みの版を拒むことを確かめる。
+// disable は、retiring のバージョンだけを無効化し、active と知らないバージョンと無効化済みのバージョンを拒むことを確かめる。
 //
-//spec:covers REQ-DATAKEYS-003, REQ-DATAKEYS-004, REQ-DATAKEYS-009: 無効化は retiring の版を disabled にして時刻を記録し、active の版は ErrDataKeyIsActive、無効化済みの版は ErrDataKeyNotDisableable、知らない版は ErrDataKeyNotFound で拒むこと。
+//spec:covers REQ-DATAKEYS-003, REQ-DATAKEYS-004, REQ-DATAKEYS-009: 無効化は retiring のバージョンを disabled にして時刻を記録し、active のバージョンは ErrDataKeyIsActive、無効化済みのバージョンは ErrDataKeyNotDisableable、知らないバージョンは ErrDataKeyNotFound で拒むこと。
 func disable(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -147,7 +147,7 @@ func disable(t *testing.T, f Fixture) {
 		t.Fatalf("active の Disable = %v、ErrDataKeyIsActive のはず", err)
 	}
 	if got, err := f.Repository.Disable(ctx, f.TenantID, 3, f.Now); got != nil || !errors.Is(err, datakeysdomain.ErrDataKeyNotFound) {
-		t.Fatalf("知らない版の Disable = (%+v, %v)、ErrDataKeyNotFound のはず", got, err)
+		t.Fatalf("知らないバージョンの Disable = (%+v, %v)、ErrDataKeyNotFound のはず", got, err)
 	}
 	at := f.Now.Add(2 * time.Minute)
 	disabled, err := f.Repository.Disable(ctx, f.TenantID, 1, at)
@@ -155,16 +155,16 @@ func disable(t *testing.T, f Fixture) {
 		t.Fatalf("retiring の Disable = (%+v, %v)", disabled, err)
 	}
 	if stored := findVersion(t, f, 1); stored.Status != datakeysdomain.DataKeyStatusDisabled || stored.DisabledAt == nil || !stored.DisabledAt.Equal(at) || len(stored.WrappedDEK) == 0 {
-		t.Fatalf("無効化した版 = %+v、鍵素材を残すはず", stored)
+		t.Fatalf("無効化したバージョン = %+v、鍵素材を残すはず", stored)
 	}
 	if _, err := f.Repository.Disable(ctx, f.TenantID, 1, at); !errors.Is(err, datakeysdomain.ErrDataKeyNotDisableable) {
 		t.Fatalf("無効化済みの Disable = %v、ErrDataKeyNotDisableable のはず", err)
 	}
 }
 
-// destroy は、retiring か disabled の指定した版だけの鍵素材を消し、active と破棄済みの版を拒むことを確かめる。
+// destroy は、retiring か disabled の指定したバージョンだけの鍵素材を消し、active と破棄済みのバージョンを拒むことを確かめる。
 //
-//spec:covers REQ-DATAKEYS-005: 破棄は retiring か disabled の指定した版の鍵素材を消して時刻を記録し、ほかの版の鍵素材を残し、active の版は ErrDataKeyIsActive、破棄済みの版は ErrDataKeyNotDestroyable で拒むこと。
+//spec:covers REQ-DATAKEYS-005: 破棄は retiring か disabled の指定したバージョンの鍵素材を消して時刻を記録し、ほかのバージョンの鍵素材を残し、active のバージョンは ErrDataKeyIsActive、破棄済みのバージョンは ErrDataKeyNotDestroyable で拒むこと。
 func destroy(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -174,7 +174,7 @@ func destroy(t *testing.T, f Fixture) {
 		t.Fatalf("active の Destroy = %v、ErrDataKeyIsActive のはず", err)
 	}
 	if got, err := f.Repository.Destroy(ctx, f.TenantID, 3, f.Now); got != nil || !errors.Is(err, datakeysdomain.ErrDataKeyNotFound) {
-		t.Fatalf("知らない版の Destroy = (%+v, %v)、ErrDataKeyNotFound のはず", got, err)
+		t.Fatalf("知らないバージョンの Destroy = (%+v, %v)、ErrDataKeyNotFound のはず", got, err)
 	}
 	at := f.Now.Add(3 * time.Minute)
 	destroyed, err := f.Repository.Destroy(ctx, f.TenantID, 1, at)
@@ -182,10 +182,10 @@ func destroy(t *testing.T, f Fixture) {
 		t.Fatalf("Destroy = (%+v, %v)", destroyed, err)
 	}
 	if stored := findVersion(t, f, 1); stored.Status != datakeysdomain.DataKeyStatusDestroyed || len(stored.WrappedDEK) != 0 {
-		t.Fatalf("破棄した版 = %+v、鍵素材のないはず", stored)
+		t.Fatalf("破棄したバージョン = %+v、鍵素材のないはず", stored)
 	}
 	if active := findVersion(t, f, 2); string(active.WrappedDEK) != "wrapped-2" {
-		t.Fatalf("active の版の鍵素材 = %q、残るはず", active.WrappedDEK)
+		t.Fatalf("active のバージョンの鍵素材 = %q、残るはず", active.WrappedDEK)
 	}
 	if _, err := f.Repository.Destroy(ctx, f.TenantID, 1, at); !errors.Is(err, datakeysdomain.ErrDataKeyNotDestroyable) {
 		t.Fatalf("破棄済みの Destroy = %v、ErrDataKeyNotDestroyable のはず", err)
@@ -216,6 +216,6 @@ func tenantIsolation(t *testing.T, f Fixture) {
 		t.Fatalf("別のテナントの Destroy = %v、ErrDataKeyNotFound のはず", err)
 	}
 	if stored := findVersion(t, f, 1); stored.Status != datakeysdomain.DataKeyStatusRetiring {
-		t.Fatalf("別のテナントの操作の後の版 1 = %+v、retiring のままのはず", stored)
+		t.Fatalf("別のテナントの操作の後のバージョン 1 = %+v、retiring のままのはず", stored)
 	}
 }

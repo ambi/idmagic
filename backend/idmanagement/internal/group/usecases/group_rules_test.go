@@ -240,7 +240,7 @@ func reconcileJobs(t *testing.T, jobs jobsports.JobRepository) []groupusecases.D
 	return out
 }
 
-//spec:covers EX-IDMANAGEMENT-066-01, EX-IDMANAGEMENT-066-02: 初めて保存した規則が無効で版 1、有効化で版 2 となって再評価を予約し、有効な規則の式の保存が有効のまま版 3 にして再評価を予約すること。
+//spec:covers EX-IDMANAGEMENT-066-01, EX-IDMANAGEMENT-066-02: 初めて保存した規則が無効でバージョン 1、有効化でバージョン 2 となって再評価を予約し、有効な規則の式の保存が有効のままバージョン 3 にして再評価を予約すること。
 func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 	ctx, deps, _, _ := dynamicRuleFixture(t)
 	jobs := jobsmodule.NewJobRepository()
@@ -270,7 +270,7 @@ func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 	}
 	slices.Sort(versions)
 	if !slices.Equal(versions, []int64{2, 3}) {
-		t.Fatalf("予約した再評価の版=%v, want [2 3]", versions)
+		t.Fatalf("予約した再評価のバージョン=%v, want [2 3]", versions)
 	}
 }
 
@@ -333,7 +333,7 @@ func TestDisablingADynamicRuleRemovesEveryMembershipImmediately(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-069-01: 規則の版が進んだ後に実行された古い版の再評価のジョブが、メンバーシップを変えずに成功すること。
+//spec:covers EX-IDMANAGEMENT-069-01: 規則のバージョンが進んだ後に実行された古いバージョンの再評価のジョブが、メンバーシップを変えずに成功すること。
 func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 	ctx, deps, groups, users := dynamicRuleFixture(t)
 	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", dynamicFixtureGroupID, `user.department == "Engineering"`, groupRulesNow); err != nil {
@@ -360,17 +360,17 @@ func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := groupusecases.DynamicGroupReconcileHandler(deps)(ctx, &jobsdomain.Job{TenantID: "acme", Params: params}); err != nil {
-			t.Fatalf("版 %d のジョブ: err=%v, want success", version, err)
+			t.Fatalf("バージョン %d のジョブ: err=%v, want success", version, err)
 		}
 	}
 	run(1)
 	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{"u_eng"}) {
 		t.Fatalf("古いジョブが所属を変えた: %v", after)
 	}
-	// 対照: 現在の版のジョブは同じ状態から所属を変える。
+	// 対照: 現在のバージョンのジョブは同じ状態から所属を変える。
 	run(2)
 	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{"u_eng", "u_sales"}) {
-		t.Fatalf("現在の版のジョブ: members=%v, want [u_eng u_sales]", after)
+		t.Fatalf("現在のバージョンのジョブ: members=%v, want [u_eng u_sales]", after)
 	}
 }
 

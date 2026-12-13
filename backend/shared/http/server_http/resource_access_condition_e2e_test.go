@@ -209,7 +209,7 @@ func TestEvaluateConditionRoutesAmountToApproval(t *testing.T) {
 	}
 }
 
-// 時刻とツール名の拒否、評価不能、版の差し替え、条件の入力の上限を確かめる。
+// 時刻とツール名の拒否、評価不能、バージョンの差し替え、条件の入力の上限を確かめる。
 //
 //spec:covers REQ-OAUTH2-062: 時刻とツール名の拒否、評価不能の不許可、差し替えの次の評価からの適用、属性の上限
 func TestEvaluateConditionDeniesAndFailsClosed(t *testing.T) {
@@ -225,14 +225,14 @@ func TestEvaluateConditionDeniesAndFailsClosed(t *testing.T) {
 
 	_, second := f.putCondition(t, map[string]any{"deny_when": `now < timestamp("2000-01-01T00:00:00Z")`})
 	if second["version"] == first["version"] {
-		t.Fatalf("内容を変えても版が変わらない: %v", second)
+		t.Fatalf("内容を変えてもバージョンが変わらない: %v", second)
 	}
 	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token))
 	if body["decision"] != true {
 		t.Fatalf("差し替えの次の評価: %v", body)
 	}
 	if event := f.lastEvaluated(t); event.ConditionVersion != second["version"] {
-		t.Fatalf("差し替えた版を記録していない: %+v", event)
+		t.Fatalf("差し替えたバージョンを記録していない: %+v", event)
 	}
 	f.putCondition(t, map[string]any{"deny_when": `now > timestamp("2000-01-01T00:00:00Z")`})
 	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token))

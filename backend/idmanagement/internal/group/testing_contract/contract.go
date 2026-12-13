@@ -218,7 +218,7 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 			}
 			assertRoles(g.Roles)
 			if dynamic {
-				// 所属の版が一致しても、式が違えば以前の承認は使えない。
+				// 所属のバージョンが一致しても、式が違えば以前の承認は使えない。
 				if err := f.Repository.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: `user.department != ""`, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
 					t.Fatal(err)
 				}

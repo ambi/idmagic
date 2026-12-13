@@ -12,7 +12,7 @@ import (
 )
 
 // redirectRecording は、実物の SP が送った HTTP-Redirect のリダイレクトの URL の記録である。
-// 取得日、SP の版、取得方法は記録ごとに残し、取得に使ったスクリプトは testdata の record/ にある。
+// 取得日、SP のバージョン、取得方法は記録ごとに残し、取得に使ったスクリプトは testdata の record/ にある。
 type redirectRecording struct {
 	RetrievedAt     string `json:"retrieved_at"`
 	ServiceProvider string `json:"service_provider"`
@@ -49,7 +49,7 @@ func TestValidateRequestSignatureAcceptsRecordedServiceProviders(t *testing.T) {
 			t.Fatalf("%s: %v", path, err)
 		}
 		if recording.RetrievedAt == "" || recording.ServiceProvider == "" || recording.Method == "" {
-			t.Fatalf("%s: 記録には取得日、SP の版、取得方法が要る", path)
+			t.Fatalf("%s: 記録には取得日、SP のバージョン、取得方法が要る", path)
 		}
 		sp := sampleServiceProvider()
 		sp.WantAuthnRequestsSigned = true
