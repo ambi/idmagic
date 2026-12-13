@@ -8,7 +8,7 @@
 
 | 内容 | 文書 |
 | --- | --- |
-| モジュールの責務と公開パッケージの宣言 | [モジュール設計文書の責務表](../../modules/README.md#モジュール) |
+| モジュールの責務と実装パス | [モジュール設計文書の責務表](../../modules/README.md#モジュール) |
 | アーキテクチャ様式（Modular Monolith） | [論理アーキテクチャ](../architecture/logical.md#アーキテクチャ様式) |
 | 境界を選ぶ手順 | [設計ガイドライン](design-guidelines.md#境界を選ぶ判断手順) |
 | 実行単位への割り当て | [ランタイムアーキテクチャ](../architecture/runtime.md#実行単位) |
@@ -183,20 +183,19 @@ import をなくすことだけを根拠に、一括のトランザクション�
 
 非公開の実装は Go の `internal/` に置く。
 Go のツールチェーンは `internal/` の親ディレクトリの外からの import を拒否する。
-ただし、外側に残したパッケージの公開目的は判定しないため、責務表と照合する検査を併用する。
+外側に置くパッケージは、[モジュールの公開先](#モジュールの公開先)の宣言と照合する。
 
 モジュールの構成は次のとおりである。
 
 | 配置 | 置くもの | 利用できる側 |
 | --- | --- | --- |
 | `backend/<module>/` | ルートパッケージ。モジュールの組み立てと HTTP ルートの登録 | 組み立て地点だけ |
-| 公開パッケージ | ほかのモジュールが使う型と操作、ほかのモジュールが実装するポート。`internal/` の外に置き、責務表の公開パッケージの列へ完全なパスを列挙する | ほかのモジュールと組み立て地点 |
+| 公開パッケージ | ほかのモジュールが使う型と操作、ほかのモジュールが実装するポート。`internal/` の外に置き、公開パッケージの列へ完全なパスを列挙する | ほかのモジュールと組み立て地点 |
 | `backend/<module>/internal/` | ユースケース、アダプター、内部の型など、それ以外のすべて | 同じモジュールの内側だけ |
 
 `internal/` はモジュールの配下全体から見えるので、機能スライスどうしの分離は保証しない。
 
-責務表の公開方式は `internal` である。
-公開パッケージは責務表に列挙したパッケージだけで、外側の本番パッケージはルートか公開パッケージでなければ拒否する。
+外側の本番パッケージは、ルートか、下の表に完全なパスを列挙した公開パッケージに限る。
 組み立て地点も、ほかのモジュールのルートパッケージと公開パッケージだけを import できる。
 存在しないパッケージと `internal/` 配下の公開宣言は拒否する。
 
@@ -205,7 +204,42 @@ Go のツールチェーンは `internal/` の親ディレクトリの外から�
 組み立て地点が型を名指す必要があるときは、ルートパッケージに型の別名を置く。ルートパッケージは組み立て地点だけが import できるので、ほかのモジュールの本番コードへの公開は増えない。
 機能スライスは `backend/<module>/internal/<name>/` に置き、検査は `internal` の区画を飛ばして `<name>` を機能スライスの名前として読む。
 禁止された `internal/` への import は製品のビルドとテストのコンパイルで拒否される。
-公開目的と責務表の整合は、次節のリポジトリ検査で確かめる。
+公開目的と宣言の整合は、リポジトリ検査で確かめる。
+
+### モジュールの公開先
+
+各行は[責務表](../../modules/README.md#モジュール)のモジュールに対応する。
+`internal` は列挙した Go パッケージを公開し、`HTTP` は公開 HTTP 契約で接続する。
+System の実装パスは責務表で組み立て地点として宣言する。
+
+| モジュール | 公開方式 | 公開パッケージ |
+| --- | --- | --- |
+| Tenancy | `internal` | `backend/tenancy/domain`, `backend/tenancy/ports`, `backend/tenancy/testing_tenant` |
+| Jobs | `internal` | `backend/jobs/domain`, `backend/jobs/ports` |
+| Seeding | `internal` | `backend/seeding/domain` |
+| SigningKeys | `internal` | `backend/signingkeys/domain`, `backend/signingkeys/ports` |
+| DataKeys | `internal` | なし |
+| ApiTokens | `internal` | `backend/apitoken/domain`, `backend/apitoken/ports` |
+| Audit | `internal` | `backend/audit/ports`, `backend/audit/domain` |
+| Frontend | `HTTP` | なし |
+| IdManagement | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports` |
+| IdGovernance | `internal` | なし |
+| Sourcing | `internal` | `backend/sourcing/scim/ports`, `backend/sourcing/directory/ports` |
+| DirectoryConnector | `internal` | なし |
+| Provisioning | `internal` | `backend/provisioning/testing_scim` |
+| WorkloadIdentity | `internal` | `backend/workloadidentity/domain` |
+| Authentication | `internal` | `backend/authentication/domain`, `backend/authentication/mfa/domain`, `backend/authentication/password/domain`, `backend/authentication/password/ports`, `backend/authentication/recovery/domain`, `backend/authentication/recovery/ports`, `backend/authentication/session/domain`, `backend/authentication/session/ports`, `backend/authentication/signin/ports`, `backend/authentication/testing_federation`, `backend/authentication/testing_kerberos`, `backend/authentication/totp/domain`, `backend/authentication/totp/ports`, `backend/authentication/trusteddevice/domain`, `backend/authentication/trusteddevice/ports`, `backend/authentication/webauthn/domain`, `backend/authentication/webauthn/ports` |
+| AccessControl | `internal` | `backend/accesscontrol/ports` |
+| Application | `internal` | `backend/application/domain`, `backend/application/ports`, `backend/application/usecases` |
+| SignInPolicy | `internal` | `backend/signinpolicy/domain`, `backend/signinpolicy/ports`, `backend/signinpolicy/usecases` |
+| ApplicationCatalog | `internal` | なし |
+| ClaimMapping | `internal` | `backend/claimmapping/domain`, `backend/claimmapping/ports` |
+| OAuth2 | `internal` | `backend/oauth2/domain`, `backend/oauth2/ports`, `backend/oauth2/client/ports`, `backend/oauth2/consent/ports`, `backend/oauth2/logout/ports`, `backend/oauth2/testing_clientauth` |
+| Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
+| WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
+| SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports` |
+| TokenVault | `internal` | なし |
+| McpGateway | `internal` | なし |
 
 ### 検査と負債
 

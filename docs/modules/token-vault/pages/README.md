@@ -4,7 +4,7 @@
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[TokenVault のモジュール設計](../README.md) / [UI 全体の索引](../../../design/application/pages/README.md)
+[TokenVault のモジュール設計](../README.md) / [UI 全体の索引](../../../reference/ui-pages/README.md)
 
 ## 外部サービス接続
 

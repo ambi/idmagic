@@ -3,6 +3,15 @@
 この文書は、WorkloadIdentity の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-WORKLOADIDENTITY-001](#adr-workloadidentity-001) | 外部のアテステーションを検証する RP に徹し長期のシークレットを配らない |
+| [ADR-WORKLOADIDENTITY-002](#adr-workloadidentity-002) | 複数の関連付けに一致した主体は優先順位で選ばず拒否する |
+| [ADR-WORKLOADIDENTITY-003](#adr-workloadidentity-003) | SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない |
+| [ADR-WORKLOADIDENTITY-004](#adr-workloadidentity-004) | SPIFFE バンドルの鍵は取得した文書の形式で選び、Bundle Endpoint は `https_web` だけに対応する |
+
+<a id="adr-workloadidentity-001"></a>
+
 ## 外部のアテステーションを検証する RP に徹し長期のシークレットを配らない
 
 ### 背景
@@ -37,6 +46,8 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 | REQ-WORKLOADIDENTITY-002 | [アテステーションの交換](features/attestation-exchange.md) |
 | REQ-WORKLOADIDENTITY-019 | [アテステーションの交換](features/attestation-exchange.md) |
 
+<a id="adr-workloadidentity-002"></a>
+
 ## 複数の関連付けに一致した主体は優先順位で選ばず拒否する
 
 ### 背景
@@ -65,6 +76,8 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-WORKLOADIDENTITY-005 | [アテステーションの交換](features/attestation-exchange.md) |
+
+<a id="adr-workloadidentity-003"></a>
 
 ## SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない
 
@@ -104,6 +117,8 @@ X.509-SVID を受け付ける場合に、種別とトラストドメインの扱
 | --- | --- |
 | REQ-WORKLOADIDENTITY-008 | [信頼設定と関連付けの管理](features/trust-configuration.md) |
 | REQ-WORKLOADIDENTITY-011 | [アテステーションの交換](features/attestation-exchange.md) |
+
+<a id="adr-workloadidentity-004"></a>
 
 ## SPIFFE バンドルの鍵は取得した文書の形式で選び、Bundle Endpoint は `https_web` だけに対応する
 

@@ -224,7 +224,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-059 | Denial of service | 鍵提供元の障害が、発行と検証の両方を止める | SigningKeys, OAuth2 | REQ-OAUTH2-039、REQ-SIGNINGKEYS-008、REQ-SIGNINGKEYS-001 | `covered` |
 | THREAT-060 | Tampering | 攻撃者の鍵を JWKS へ紛れ込ませ、偽造したトークンを信頼させる | SigningKeys | REQ-SIGNINGKEYS-004、REQ-SIGNINGKEYS-010、REQ-SIGNINGKEYS-011 | `covered` |
 | THREAT-083 | Denial of service | 連携先が知らない XML 鍵へ署名を切り替え、フェデレーションした利用者がサインインできなくなる | SigningKeys, WsFederation | REQ-SIGNINGKEYS-006、REQ-SIGNINGKEYS-007、REQ-WSFEDERATION-001 | `covered` |
-| THREAT-061 | Information disclosure | 起動時設定のシークレットが、生成した設定リファレンスやログへ出る | System | REQ-SYSTEM-016、REQ-SYSTEM-017、[共通用語集：外部契約](../../modules/glossary.md#外部契約) | `covered` |
+| THREAT-061 | Information disclosure | 起動時設定のシークレットが、生成した設定リファレンスやログへ出る | System | REQ-SYSTEM-016、REQ-SYSTEM-017、[共通用語集](../../modules/glossary.md) | `covered` |
 | THREAT-062 | Information disclosure | 平文の鍵を含むバックアップが、保存先の権限から持ち出される | SigningKeys, DataKeys | REQ-SIGNINGKEYS-012、[SigningKeys の重要な設計判断：平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする](../../modules/signing-keys/decisions.md#平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする)、[バックアップ、復元、災害復旧の運用手順書](../../runbooks/backup-restore-dr.md) | `planned` |
 
 ## 上流の外部権威
@@ -263,7 +263,6 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-070 | Tampering | 署名の無い、または検証されないセキュリティイベントが受信側で信じられる | SharedSignals | RFC8417-SET-SIGNED、RFC8417-SET-VERIFY | `covered` |
 | THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の重要な設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
 | THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009 | `planned` |
-
 | THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | TokenVault | REQ-TOKENVAULT-008、REQ-TOKENVAULT-011、REQ-TOKENVAULT-015 | `covered` |
 | THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | TokenVault | REQ-TOKENVAULT-009、REQ-TOKENVAULT-010 | `covered` |
 | THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | TokenVault, OAuth2 | REQ-TOKENVAULT-004、REQ-TOKENVAULT-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |

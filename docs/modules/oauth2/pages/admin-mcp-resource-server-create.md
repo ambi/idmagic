@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバーの登録
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [Agent 管理](../../../design/application/pages/admin/agents/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-mcp-resource-server-create`　`/admin/mcp-resource-servers/new`
 

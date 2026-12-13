@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [OAuth2](../README.md) / [ページ一覧](README.md) / 本人の同意と Agent への委任
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [同意と承認](../../../design/application/pages/account/consent/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [同意と承認](../../../reference/ui-pages/account/consent/README.md)
 
 `account-applications`　`/account/applications`
 

@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [IdGovernance](../README.md) / [ページ一覧](README.md) / 担当するアクセスの見直し
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [ライフサイクル](../../../design/application/pages/account/lifecycle/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [ライフサイクル](../../../reference/ui-pages/account/lifecycle/README.md)
 
 `account-access-reviews`　`/account/access-reviews`
 

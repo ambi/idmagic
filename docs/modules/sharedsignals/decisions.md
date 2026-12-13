@@ -3,6 +3,15 @@
 この文書は、SharedSignals の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-SHAREDSIGNALS-001](#adr-sharedsignals-001) | 失効を Agent ごとの一つの時刻に集約する |
+| [ADR-SHAREDSIGNALS-002](#adr-sharedsignals-002) | ローカルの失効を外部への伝播より先に確定させる |
+| [ADR-SHAREDSIGNALS-003](#adr-sharedsignals-003) | 受信のエンドポイントを管理 API の認証ではなく SET の検証で守る |
+| [ADR-SHAREDSIGNALS-004](#adr-sharedsignals-004) | テナントへの継続配送を独自 Webhook ではなく SSF で行う |
+
+<a id="adr-sharedsignals-001"></a>
+
 ## 失効を Agent ごとの一つの時刻に集約する
 
 ### 背景
@@ -32,6 +41,8 @@ Agent のトークンを、用途ごとに別々に失効させる要求が出�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SHAREDSIGNALS-001 | [失効エポック](features/revocation.md) |
+
+<a id="adr-sharedsignals-002"></a>
 
 ## ローカルの失効を外部への伝播より先に確定させる
 
@@ -64,6 +75,8 @@ IdMagic 自身の失効は、外部の状態に依らず即時に効かなけれ
 | REQ-SHAREDSIGNALS-007 | [失効エポック](features/revocation.md) |
 | REQ-SHAREDSIGNALS-006 | [SET の配送](features/transmitter.md) |
 
+<a id="adr-sharedsignals-003"></a>
+
 ## 受信のエンドポイントを管理 API の認証ではなく SET の検証で守る
 
 ### 背景
@@ -95,6 +108,8 @@ SSF の送信側の認証に、標準が別の方式を求めるようになっ�
 | REQ-SHAREDSIGNALS-003 | [SET の受信](features/receiver.md) |
 | REQ-SHAREDSIGNALS-004 | [SET の受信](features/receiver.md) |
 | REQ-SHAREDSIGNALS-005 | [SET の受信](features/receiver.md) |
+
+<a id="adr-sharedsignals-004"></a>
 
 ## テナントへの継続配送を独自 Webhook ではなく SSF で行う
 

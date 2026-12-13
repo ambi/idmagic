@@ -3,7 +3,6 @@
 ## スキーマの読み方
 
 現行の物理スキーマは [`infra/schema/postgres.sql`](../../../infra/schema/postgres.sql) が一次情報である。
-同ファイルは、テーブルごとに、WAL に記録する `LOGGED` か、クラッシュ復旧で内容が消える `UNLOGGED` かを宣言する。
 カラム、索引、検査制約、外部キー、削除規則の完全な定義は同ファイルで確認する。
 テーブルごとに一覧するには、同ファイルから生成した[スキーマリファレンス](../../../infra/schema/schema.json)を文書サイトで読む。
 リファレンスは、`postgres.sql` を適用した PostgreSQL から tbls で抽出したカラム、制約、索引、参照元と参照先、隣接するテーブルの ER 図に、本節のテーブル一覧の所有モジュールと役割を合わせて示す。
@@ -12,7 +11,7 @@
 本節は、物理スキーマにあるすべてのテーブルを、ER 図とテーブル一覧の組で示す。
 節は[モジュールの責務](../../modules/README.md#モジュール)の区分（基盤、アイデンティティ、認証と認可、連携プロトコル）に揃え、各テーブルを所有モジュールが属する区分の節に置く。
 モジュールに属さない「共通基盤」のテーブルは基盤の節に置く。
-テーブルの寿命や耐久性では分けない。短命な状態を置くテーブルの扱いは[テーブル種別の選択](#テーブル種別の選択)が定める。
+期限付きの状態に必要な耐久性は[期限付きの状態の耐久性](#期限付きの状態の耐久性)が定める。
 ER 図はテーブルの存在と外部キーだけを示し、カラムを描かない。
 線は外部キーを表し、図をまたぐ参照先は該当する図にも再掲する。
 外部キーのないテーブルも、存在を見落とさないように図へ含める。
@@ -25,11 +24,10 @@ ER 図はテーブルの存在と外部キーだけを示し、カラムを描�
 | --- | --- |
 | テーブル | テーブル名 |
 | 所有モジュール | テーブルへ書き込むモジュール。モジュールに属さず共有ライブラリだけが書き込む技術基盤は「共通基盤」とする |
-| テーブル種別 | `LOGGED` または `UNLOGGED` |
 | `tenant_id` カラム | `単独主キー`（`tenant_id` だけで主キーを構成する）、`複合主キーの一部`、`非キーカラム`（主キーに含まれないカラム）、`なし`（カラムが存在しない）。どれを選ぶかは [`tenant_id` の保持区分](#tenant_id-の保持区分)が定める |
 | 役割 | そのテーブルが存在する理由。カラムの言い換えではない。長い説明が分類の列を分断しないよう、最後の列に置く |
 
-`mise run check-schema-tables` は、テーブル一覧のテーブル名の集合、テーブル種別、`tenant_id` カラムの区分が `postgres.sql` と一致することと、各行が所有モジュールの区分の節にあることを確かめる。
+`mise run check-schema-tables` は、テーブル一覧のテーブル名と `tenant_id` カラムの区分が物理スキーマと一致すること、各行が所有モジュールの区分にあること、すべてのテーブルが永続テーブルであることを確かめる。
 役割は検査の対象外なので、スキーマを変えるときに同じ変更の中で見直す。
 所有モジュールは、`mise run check-boundaries` がクエリの書き込み先と照合する宣言である。
 
@@ -94,26 +92,26 @@ erDiagram
     tenants ||--o{ http_idempotency_records : 冪等要求を識別する
 ```
 
-| テーブル | 所有モジュール | テーブル種別 | `tenant_id` カラム | 役割 |
-| --- | --- | --- | --- | --- |
-| `tenants` | Tenancy | `LOGGED` | なし | テナントそのもの。realm、状態、テナント単位で上書きした方針を記録する |
-| `tenant_quotas` | Tenancy | `LOGGED` | 単独主キー | テナントが作成できるリソースの上限 |
-| `tenant_usages` | Tenancy | `LOGGED` | 単独主キー | 上限と照合する現在の使用量。リソースを作成するたびに全件を数えずに上限を判定するための集計 |
-| `tenant_brandings` | Tenancy | `LOGGED` | 単独主キー | サインイン画面や通知に使う外観の設定 |
-| `notification_templates` | Tenancy | `LOGGED` | 複合主キーの一部 | テナントが上書きした通知メールの文面。レコードがなければ組込みの文面を使う |
-| `tenant_branding_assets` | Tenancy | `LOGGED` | 非キーカラム | 外観の設定が参照するロゴとファビコンの画像本体 |
-| `jobs` | Jobs | `LOGGED` | 非キーカラム | 非同期ジョブのキュー。リースと再試行の状態を管理する |
-| `signing_keys` | SigningKeys | `LOGGED` | 非キーカラム | トークンとアサーションに署名する鍵の世代と公開鍵 |
-| `vault_signing_key_sets` | SigningKeys | `LOGGED` | 複合主キーの一部 | Vault の公開鍵とバージョンと有効な世代の選択。秘密鍵を含まない |
-| `tenant_data_encryption_keys` | DataKeys | `LOGGED` | 非キーカラム | 可逆な秘密情報を暗号化するテナントごとの DEK。ラップ済みの鍵と、バージョンごとの状態を記録する |
-| `api_tokens` | ApiTokens | `LOGGED` | 非キーカラム | 管理 API 用に利用者へ発行した長期トークンの記録と失効の状態 |
-| `audit_events` | Audit | `LOGGED` | 非キーカラム | 各モジュールが発行した監査イベント。追記だけで保持する |
-| `audit_export_artifacts` | Audit | `LOGGED` | 非キーカラム | Job ID とテナントに束縛した監査成果物のメタデータと公開状態 |
-| `audit_export_chunks` | Audit | `LOGGED` | なし | 公開前後の監査成果物を構成する固定サイズのチャンク |
-| `audit_event_search_attributes` | Audit | `LOGGED` | 非キーカラム | 監査イベントの検索属性の索引。個人識別情報は変換済みの値だけを置く |
-| `tenant_correlation_salts` | 共通基盤 | `LOGGED` | 単独主キー | 利用者名や IP アドレスを相関用にハッシュするときのテナントごとのソルト |
-| `endpoint_rate_limit_counters` | 共通基盤 | `LOGGED` | 複合主キーの一部 | エンドポイントごとの流量制御の回数 |
-| `http_idempotency_records` | 共通基盤 | `LOGGED` | 非キーカラム | テナント、主体、キーのハッシュの組による受付と暗号化した応答。保持期間は REQ-SYSTEM-036 が定める |
+| テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
+| --- | --- | --- | --- |
+| `tenants` | Tenancy | なし | テナントそのもの。realm、状態、テナント単位で上書きした方針を記録する |
+| `tenant_quotas` | Tenancy | 単独主キー | テナントが作成できるリソースの上限 |
+| `tenant_usages` | Tenancy | 単独主キー | 上限と照合する現在の使用量。リソースを作成するたびに全件を数えずに上限を判定するための集計 |
+| `tenant_brandings` | Tenancy | 単独主キー | サインイン画面や通知に使う外観の設定 |
+| `notification_templates` | Tenancy | 複合主キーの一部 | テナントが上書きした通知メールの文面。レコードがなければ組込みの文面を使う |
+| `tenant_branding_assets` | Tenancy | 非キーカラム | 外観の設定が参照するロゴとファビコンの画像本体 |
+| `jobs` | Jobs | 非キーカラム | 非同期ジョブのキュー。リースと再試行の状態を管理する |
+| `signing_keys` | SigningKeys | 非キーカラム | トークンとアサーションに署名する鍵の世代と公開鍵 |
+| `vault_signing_key_sets` | SigningKeys | 複合主キーの一部 | Vault の公開鍵とバージョンと有効な世代の選択。秘密鍵を含まない |
+| `tenant_data_encryption_keys` | DataKeys | 非キーカラム | 可逆な秘密情報を暗号化するテナントごとの DEK。ラップ済みの鍵と、バージョンごとの状態を記録する |
+| `api_tokens` | ApiTokens | 非キーカラム | 管理 API 用に利用者へ発行した長期トークンの記録と失効の状態 |
+| `audit_events` | Audit | 非キーカラム | 各モジュールが発行した監査イベント。追記だけで保持する |
+| `audit_export_artifacts` | Audit | 非キーカラム | Job ID とテナントに束縛した監査成果物のメタデータと公開状態 |
+| `audit_export_chunks` | Audit | なし | 公開前後の監査成果物を構成する固定サイズのチャンク |
+| `audit_event_search_attributes` | Audit | 非キーカラム | 監査イベントの検索属性の索引。個人識別情報は変換済みの値だけを置く |
+| `tenant_correlation_salts` | 共通基盤 | 単独主キー | 利用者名や IP アドレスを相関用にハッシュするときのテナントごとのソルト |
+| `endpoint_rate_limit_counters` | 共通基盤 | 複合主キーの一部 | エンドポイントごとの流量制御の回数 |
+| `http_idempotency_records` | 共通基盤 | 非キーカラム | テナント、主体、キーのハッシュの組による受付と暗号化した応答。保持期間は REQ-SYSTEM-036 が定める |
 
 `audit_events`、`tenant_correlation_salts`、`audit_event_search_attributes` と、認証と認可の節の `authentication_event_buckets` は、監査データの保持や匿名化を独立して制御するため、`tenants` テーブルへの外部キーを置かない。
 
@@ -254,45 +252,45 @@ erDiagram
     provisioning_tasks ||--o| provisioning_full_resync_tasks : 再同期に属する
 ```
 
-| テーブル | 所有モジュール | テーブル種別 | `tenant_id` カラム | 役割 |
-| --- | --- | --- | --- | --- |
-| `users` | IdManagement | `LOGGED` | 非キーカラム | 利用者の Aggregate。属性、ロール、ライフサイクルの状態、パスワードハッシュを格納する |
-| `email_change_tokens` | IdManagement | `LOGGED` | なし | メールアドレス変更の確認リンクに埋める使い捨てトークンのハッシュ |
-| `user_unique_attribute_values` | IdManagement | `LOGGED` | 複合主キーの一部 | 属性スキーマで `unique` と定義した属性の、削除されていない User の値。User の保存と同じトランザクションで書き、主キーが値の重なりを拒否する |
-| `groups` | IdManagement | `LOGGED` | 非キーカラム | グループの Aggregate。属性、ロール、所属の決め方（静的、動的）を格納する |
-| `group_members` | IdManagement | `LOGGED` | なし | グループと利用者の所属。手動か動的規則かという所属の由来も記録する |
-| `dynamic_group_rules` | IdManagement | `LOGGED` | 非キーカラム | 動的グループの所属を決める式と、式が参照する属性 |
-| `tenant_user_attribute_schemas` | IdManagement | `LOGGED` | 単独主キー | テナントが定義する利用者の拡張属性 |
-| `tenant_group_attribute_schemas` | IdManagement | `LOGGED` | 単独主キー | テナントが定義するグループの拡張属性 |
-| `role_definitions` | IdManagement | `LOGGED` | 非キーカラム | テナントが User と Group に割り当てられるロールの定義。組み込みの定義は保存しない |
-| `agents` | IdManagement | `LOGGED` | 非キーカラム | エージェントの Aggregate。所有者と状態を格納する |
-| `agent_credential_bindings` | IdManagement | `LOGGED` | なし | エージェントと、そのエージェントが使う OAuth クライアントの対応 |
-| `agent_observations` | IdManagement | `LOGGED` | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |
-| `csv_artifacts` | IdManagement | `LOGGED` | 非キーカラム | CSV インポートの入力と結果の成果物。本体は分割片に置く |
-| `csv_artifact_chunks` | IdManagement | `LOGGED` | なし | 成果物の本体を分けた断片 |
-| `lifecycle_workflows` | IdGovernance | `LOGGED` | 非キーカラム | 利用者の変化を契機に実行するワークフローの定義 |
-| `lifecycle_workflow_revisions` | IdGovernance | `LOGGED` | 非キーカラム | ワークフロー定義の改訂。実行は開始時の改訂を固定して参照する |
-| `lifecycle_workflow_runs` | IdGovernance | `LOGGED` | 非キーカラム | 一人の利用者に対するワークフローの一回の実行 |
-| `lifecycle_workflow_steps` | IdGovernance | `LOGGED` | なし | 実行の各手順の結果 |
-| `access_review_plans` | IdGovernance | `LOGGED` | 非キーカラム | アクセスの見直し計画と次回の開始時刻 |
-| `access_reviews` | IdGovernance | `LOGGED` | 非キーカラム | 各回の対象、判断、通知と失効の適用結果 |
-| `scim_user_refs` | Sourcing | `LOGGED` | 複合主キーの一部 | SCIM クライアントが指定した外部 ID と利用者の対応 |
-| `scim_group_refs` | Sourcing | `LOGGED` | 複合主キーの一部 | SCIM クライアントが指定した外部 ID とグループの対応 |
-| `directory_connectors` | Sourcing | `LOGGED` | 非キーカラム | 閉域のディレクトリから取り込む Directory Connector の登録と状態 |
-| `directory_password_challenges` | Sourcing | `LOGGED` | 非キーカラム | 委譲認証の期限付き要求と単回の配信状態。暗号文は配信時に消し、結果は期限まで保持する |
-| `directory_user_correlations` | Sourcing | `LOGGED` | 複合主キーの一部 | Connector と外部の不変 ID の組から利用者への対応と、最後に現れた取り込みの実行 |
-| `directory_ingestion_runs` | Sourcing | `LOGGED` | 非キーカラム | Directory Connector の取り込みの実行の状態と結果ごとの件数 |
-| `directory_ingestion_batches` | Sourcing | `LOGGED` | 非キーカラム | 取り込みの実行に記録したバッチの項目のダイジェストと項目ごとの結果 |
-| `directory_group_correlations` | Sourcing | `LOGGED` | 複合主キーの一部 | Connector と外部の不変 ID の組からグループへの対応と、最後に現れた取り込みの実行 |
-| `directory_ingestion_group_members` | Sourcing | `LOGGED` | 非キーカラム | 取り込みの実行でグループの項目に送られたメンバーの外部の不変 ID。完了で所属を合わせるのに使う |
-| `provisioning_connections` | Provisioning | `LOGGED` | 非キーカラム | アプリケーションへ利用者とグループを送り出す SCIM 接続の設定と健全性 |
-| `provisioning_remote_links` | Provisioning | `LOGGED` | 非キーカラム | 送り出した利用者やグループと、接続先での ID の対応 |
-| `provisioning_tasks` | Provisioning | `LOGGED` | 非キーカラム | 接続先への一件ごとのプロビジョニングタスクと、その状態 |
-| `provisioning_scheduled_deprovisions` | Provisioning | `LOGGED` | 非キーカラム | 猶予期間を置く利用者の削除の予約。期限が来るとプロビジョニングタスクへ変わり、猶予期間中の再割り当てで取り消される |
-| `provisioning_full_resyncs` | Provisioning | `LOGGED` | 非キーカラム | フル同期の一回分。開始時の対象数と、完了時の成功数と失敗数 |
-| `provisioning_full_resync_tasks` | Provisioning | `LOGGED` | なし | フル同期と、それが作ったプロビジョニングタスクの対応 |
-| `workload_trust_bundles` | WorkloadIdentity | `LOGGED` | 非キーカラム | ワークロード ID のトークンを検証する信頼ドメインと鍵 |
-| `agent_workload_bindings` | WorkloadIdentity | `LOGGED` | 非キーカラム | 信頼ドメインのワークロード主体とエージェントの対応 |
+| テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
+| --- | --- | --- | --- |
+| `users` | IdManagement | 非キーカラム | 利用者の Aggregate。属性、ロール、ライフサイクルの状態、パスワードハッシュを格納する |
+| `email_change_tokens` | IdManagement | なし | メールアドレス変更の確認リンクに埋める使い捨てトークンのハッシュ |
+| `user_unique_attribute_values` | IdManagement | 複合主キーの一部 | 属性スキーマで `unique` と定義した属性の、削除されていない User の値。User の保存と同じトランザクションで書き、主キーが値の重なりを拒否する |
+| `groups` | IdManagement | 非キーカラム | グループの Aggregate。属性、ロール、所属の決め方（静的、動的）を格納する |
+| `group_members` | IdManagement | なし | グループと利用者の所属。手動か動的規則かという所属の由来も記録する |
+| `dynamic_group_rules` | IdManagement | 非キーカラム | 動的グループの所属を決める式と、式が参照する属性 |
+| `tenant_user_attribute_schemas` | IdManagement | 単独主キー | テナントが定義する利用者の拡張属性 |
+| `tenant_group_attribute_schemas` | IdManagement | 単独主キー | テナントが定義するグループの拡張属性 |
+| `role_definitions` | IdManagement | 非キーカラム | テナントが User と Group に割り当てられるロールの定義。組み込みの定義は保存しない |
+| `agents` | IdManagement | 非キーカラム | エージェントの Aggregate。所有者と状態を格納する |
+| `agent_credential_bindings` | IdManagement | なし | エージェントと、そのエージェントが使う OAuth クライアントの対応 |
+| `agent_observations` | IdManagement | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |
+| `csv_artifacts` | IdManagement | 非キーカラム | CSV インポートの入力と結果の成果物。本体は分割片に置く |
+| `csv_artifact_chunks` | IdManagement | なし | 成果物の本体を分けた断片 |
+| `lifecycle_workflows` | IdGovernance | 非キーカラム | 利用者の変化を契機に実行するワークフローの定義 |
+| `lifecycle_workflow_revisions` | IdGovernance | 非キーカラム | ワークフロー定義の改訂。実行は開始時の改訂を固定して参照する |
+| `lifecycle_workflow_runs` | IdGovernance | 非キーカラム | 一人の利用者に対するワークフローの一回の実行 |
+| `lifecycle_workflow_steps` | IdGovernance | なし | 実行の各手順の結果 |
+| `access_review_plans` | IdGovernance | 非キーカラム | アクセスの見直し計画と次回の開始時刻 |
+| `access_reviews` | IdGovernance | 非キーカラム | 各回の対象、判断、通知と失効の適用結果 |
+| `scim_user_refs` | Sourcing | 複合主キーの一部 | SCIM クライアントが指定した外部 ID と利用者の対応 |
+| `scim_group_refs` | Sourcing | 複合主キーの一部 | SCIM クライアントが指定した外部 ID とグループの対応 |
+| `directory_connectors` | Sourcing | 非キーカラム | 閉域のディレクトリから取り込む Directory Connector の登録と状態 |
+| `directory_password_challenges` | Sourcing | 非キーカラム | 委譲認証の期限付き要求と単回の配信状態。暗号文は配信時に消し、結果は期限まで保持する |
+| `directory_user_correlations` | Sourcing | 複合主キーの一部 | Connector と外部の不変 ID の組から利用者への対応と、最後に現れた取り込みの実行 |
+| `directory_ingestion_runs` | Sourcing | 非キーカラム | Directory Connector の取り込みの実行の状態と結果ごとの件数 |
+| `directory_ingestion_batches` | Sourcing | 非キーカラム | 取り込みの実行に記録したバッチの項目のダイジェストと項目ごとの結果 |
+| `directory_group_correlations` | Sourcing | 複合主キーの一部 | Connector と外部の不変 ID の組からグループへの対応と、最後に現れた取り込みの実行 |
+| `directory_ingestion_group_members` | Sourcing | 非キーカラム | 取り込みの実行でグループの項目に送られたメンバーの外部の不変 ID。完了で所属を合わせるのに使う |
+| `provisioning_connections` | Provisioning | 非キーカラム | アプリケーションへ利用者とグループを送り出す SCIM 接続の設定と健全性 |
+| `provisioning_remote_links` | Provisioning | 非キーカラム | 送り出した利用者やグループと、接続先での ID の対応 |
+| `provisioning_tasks` | Provisioning | 非キーカラム | 接続先への一件ごとのプロビジョニングタスクと、その状態 |
+| `provisioning_scheduled_deprovisions` | Provisioning | 非キーカラム | 猶予期間を置く利用者の削除の予約。期限が来るとプロビジョニングタスクへ変わり、猶予期間中の再割り当てで取り消される |
+| `provisioning_full_resyncs` | Provisioning | 非キーカラム | フル同期の一回分。開始時の対象数と、完了時の成功数と失敗数 |
+| `provisioning_full_resync_tasks` | Provisioning | なし | フル同期と、それが作ったプロビジョニングタスクの対応 |
+| `workload_trust_bundles` | WorkloadIdentity | 非キーカラム | ワークロード ID のトークンを検証する信頼ドメインと鍵 |
+| `agent_workload_bindings` | WorkloadIdentity | 非キーカラム | 信頼ドメインのワークロード主体とエージェントの対応 |
 
 ### 認証と認可
 
@@ -392,36 +390,36 @@ erDiagram
     tenants ||--|| authorization_write_versions : 書き込みバージョンを持つ
 ```
 
-| テーブル | 所有モジュール | テーブル種別 | `tenant_id` カラム | 役割 |
-| --- | --- | --- | --- | --- |
-| `mfa_factors` | Authentication | `LOGGED` | なし | 利用者が登録した TOTP などの第二要素と、その暗号化済みシークレット |
-| `mfa_enrollment_bypasses` | Authentication | `LOGGED` | 非キーカラム | 管理者が発行する、MFA の登録期限の一回限りの免除。消費、失効、期限切れを記録する |
-| `webauthn_credentials` | Authentication | `LOGGED` | なし | 登録済みの WebAuthn 資格情報（パスキーを含む）と署名カウンター |
-| `recovery_codes` | Authentication | `LOGGED` | なし | 第二要素を失ったときに使う回復コードのハッシュ |
-| `trusted_devices` | Authentication | `LOGGED` | 非キーカラム | MFA を省略できる信頼済み端末。Cookie のセレクターと検証子のハッシュで照合する |
-| `notification_preferences` | Authentication | `LOGGED` | なし | 利用者が受信を止めたセキュリティ通知の分類 |
-| `known_sign_in_devices` | Authentication | `LOGGED` | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
-| `familiar_sign_in_properties` | Authentication | `LOGGED` | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
-| `password_history` | Authentication | `LOGGED` | なし | 再利用を禁じるための過去のパスワードハッシュ |
-| `password_reset_tokens` | Authentication | `LOGGED` | なし | パスワードの再設定と初期設定のリンクに埋める使い捨てトークンのハッシュ |
-| `authentication_sessions` | Authentication | `LOGGED` | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、一次認証の時点のサインインのリスク、MFA の登録待ちと段階的な認証の状態を記録する |
-| `identity_provider_connections` | Authentication | `LOGGED` | 非キーカラム | 外部 IdP（OIDC、SAML）との接続設定。クレームの対応付け、アカウント連携と JIT 作成の方針を含む |
-| `federated_identities` | Authentication | `LOGGED` | 複合主キーの一部 | 外部 IdP の主体と、このテナントの利用者の対応 |
-| `federated_login_attempts` | Authentication | `LOGGED` | 複合主キーの一部 | 外部 IdP へ送り出したサインインの state、nonce、PKCE。戻ってきた応答を照合するまで保持する |
-| `federated_response_replays` | Authentication | `LOGGED` | 複合主キーの一部 | 受け取った外部 IdP の応答の ID。同じ応答の再送を拒否する |
-| `authentication_event_buckets` | Authentication | `LOGGED` | 複合主キーの一部 | 同じ鍵から続く認証失敗を 5 分の時間枠で数える集計。攻撃による急増で監査イベントのレコードを増やさない |
-| `webauthn_sessions` | Authentication | `LOGGED` | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
-| `login_throttle_counters` | Authentication | `LOGGED` | 複合主キーの一部 | サインイン失敗の回数とロックアウトの期限 |
-| `authorization_models` | AccessControl | `LOGGED` | 非キーカラム | テナントの関係ベース認可のモデル定義と、そのバージョン |
-| `authorization_relation_tuples` | AccessControl | `LOGGED` | 複合主キーの一部 | リソースと主体の関係 |
-| `authorization_write_versions` | AccessControl | `LOGGED` | 単独主キー | 関係を書き込むたびに進む、テナント単位のバージョン番号 |
-| `applications` | Application | `LOGGED` | 非キーカラム | アプリケーションの Aggregate。ポータルに並ぶ単位で、プロトコルごとの設定を束ねる |
-| `application_icons` | Application | `LOGGED` | なし | アプリケーションのアイコン画像本体 |
-| `application_assignments` | Application | `LOGGED` | なし | アプリケーションを使える利用者とグループ、ポータルに表示するかどうか |
-| `application_orderings` | Application | `LOGGED` | なし | 利用者ごとの、ポータルでのアプリケーションの並び順 |
-| `application_categories` | Application | `LOGGED` | 複合主キーの一部 | ポータルでアプリケーションをまとめる分類 |
-| `application_sign_in_policies` | SignInPolicy | `LOGGED` | なし | アプリケーション単位のサインイン方針 |
-| `tenant_default_sign_in_policies` | SignInPolicy | `LOGGED` | 単独主キー | 個別のサインイン方針が設定されていないアプリケーションに適用するデフォルトのサインイン方針 |
+| テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
+| --- | --- | --- | --- |
+| `mfa_factors` | Authentication | なし | 利用者が登録した TOTP などの第二要素と、その暗号化済みシークレット |
+| `mfa_enrollment_bypasses` | Authentication | 非キーカラム | 管理者が発行する、MFA の登録期限の一回限りの免除。消費、失効、期限切れを記録する |
+| `webauthn_credentials` | Authentication | なし | 登録済みの WebAuthn 資格情報（パスキーを含む）と署名カウンター |
+| `recovery_codes` | Authentication | なし | 第二要素を失ったときに使う回復コードのハッシュ |
+| `trusted_devices` | Authentication | 非キーカラム | MFA を省略できる信頼済み端末。Cookie のセレクターと検証子のハッシュで照合する |
+| `notification_preferences` | Authentication | なし | 利用者が受信を止めたセキュリティ通知の分類 |
+| `known_sign_in_devices` | Authentication | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
+| `familiar_sign_in_properties` | Authentication | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
+| `password_history` | Authentication | なし | 再利用を禁じるための過去のパスワードハッシュ |
+| `password_reset_tokens` | Authentication | なし | パスワードの再設定と初期設定のリンクに埋める使い捨てトークンのハッシュ |
+| `authentication_sessions` | Authentication | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、一次認証の時点のサインインのリスク、MFA の登録待ちと段階的な認証の状態を記録する |
+| `identity_provider_connections` | Authentication | 非キーカラム | 外部 IdP（OIDC、SAML）との接続設定。クレームの対応付け、アカウント連携と JIT 作成の方針を含む |
+| `federated_identities` | Authentication | 複合主キーの一部 | 外部 IdP の主体と、このテナントの利用者の対応 |
+| `federated_login_attempts` | Authentication | 複合主キーの一部 | 外部 IdP へ送り出したサインインの state、nonce、PKCE。戻ってきた応答を照合するまで保持する |
+| `federated_response_replays` | Authentication | 複合主キーの一部 | 受け取った外部 IdP の応答の ID。同じ応答の再送を拒否する |
+| `authentication_event_buckets` | Authentication | 複合主キーの一部 | 同じ鍵から続く認証失敗を 5 分の時間枠で数える集計。攻撃による急増で監査イベントのレコードを増やさない |
+| `webauthn_sessions` | Authentication | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
+| `login_throttle_counters` | Authentication | 複合主キーの一部 | サインイン失敗の回数とロックアウトの期限 |
+| `authorization_models` | AccessControl | 非キーカラム | テナントの関係ベース認可のモデル定義と、そのバージョン |
+| `authorization_relation_tuples` | AccessControl | 複合主キーの一部 | リソースと主体の関係 |
+| `authorization_write_versions` | AccessControl | 単独主キー | 関係を書き込むたびに進む、テナント単位のバージョン番号 |
+| `applications` | Application | 非キーカラム | アプリケーションの Aggregate。ポータルに並ぶ単位で、プロトコルごとの設定を束ねる |
+| `application_icons` | Application | なし | アプリケーションのアイコン画像本体 |
+| `application_assignments` | Application | なし | アプリケーションを使える利用者とグループ、ポータルに表示するかどうか |
+| `application_orderings` | Application | なし | 利用者ごとの、ポータルでのアプリケーションの並び順 |
+| `application_categories` | Application | 複合主キーの一部 | ポータルでアプリケーションをまとめる分類 |
+| `application_sign_in_policies` | SignInPolicy | なし | アプリケーション単位のサインイン方針 |
+| `tenant_default_sign_in_policies` | SignInPolicy | 単独主キー | 個別のサインイン方針が設定されていないアプリケーションに適用するデフォルトのサインイン方針 |
 
 ### 連携プロトコル
 
@@ -556,43 +554,43 @@ erDiagram
     ssf_streams ||--o{ received_security_events : 受信する
 ```
 
-| テーブル | 所有モジュール | テーブル種別 | `tenant_id` カラム | 役割 |
-| --- | --- | --- | --- | --- |
-| `authorization_detail_types` | OAuth2 | `LOGGED` | 複合主キーの一部 | テナントが受け付ける `authorization_details` の型の定義 |
-| `mcp_resource_servers` | OAuth2 | `LOGGED` | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定 |
-| `mcp_tool_catalogs` | OAuth2 | `LOGGED` | 非キーカラム | MCP リソースサーバーの Gateway が送った最新のツールカタログと、内容の変わった直前の一覧。公開の候補と差分の表示にだけ使い、登録の更新時刻と独立して置き換える |
-| `agent_guardrail_policies` | OAuth2 | `LOGGED` | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
-| `cross_app_access_issue_policies` | OAuth2 | `LOGGED` | 非キーカラム | ID-JAG の発行の許可 |
-| `cross_app_access_redeem_policies` | OAuth2 | `LOGGED` | 非キーカラム | ID-JAG の受け入れの許可 |
-| `oauth2_clients` | OAuth2 | `LOGGED` | 非キーカラム | OAuth 2.0 と OIDC のクライアントの登録内容 |
-| `oauth2_client_sessions` | OAuth2 | `LOGGED` | 複合主キーの一部 | 一つのサインインセッションでトークンを受け取ったクライアント。ログアウトを伝える先を決める |
-| `oauth2_client_secrets` | OAuth2 | `LOGGED` | なし | ローテーション中に並存するクライアントシークレットのハッシュと期限 |
-| `consents` | OAuth2 | `LOGGED` | なし | 利用者がクライアントに与えた同意と、Agent に与えた代行の付与。スコープを持つ |
-| `refresh_tokens` | OAuth2 | `LOGGED` | なし | リフレッシュトークンのハッシュ。ローテーションの系譜をたどって再利用を検知する |
-| `oauth2_logout_notifications` | OAuth2 | `LOGGED` | 非キーカラム | バックチャネルログアウト通知の一件ごとの配送状態 |
-| `oauth2_authorization_requests` | OAuth2 | `LOGGED` | 非キーカラム | 認可エンドポイントで受け付け、サインインの完了を待っている要求 |
-| `oauth2_authorization_codes` | OAuth2 | `LOGGED` | 非キーカラム | 発行した認可コードと、交換済みかどうか |
-| `oauth2_par_requests` | OAuth2 | `LOGGED` | 非キーカラム | PAR で先に預かった認可要求 |
-| `oauth2_device_codes` | OAuth2 | `LOGGED` | 非キーカラム | デバイス認可フローのコードと承認の状態 |
-| `oauth2_approval_requests` | OAuth2 | `LOGGED` | 非キーカラム | CIBA と評価が起票した承認要求と、CIBA のクライアントのポーリングの状態 |
-| `oauth2_replay_jtis` | OAuth2 | `LOGGED` | 複合主キーの一部 | 一度だけ受け付ける JWT の `jti`。同じ JWT の再送を拒否する |
-| `oauth2_token_exchange_grants` | OAuth2 | `LOGGED` | 複合主キーの一部 | 評価が発行した一回限りの交換の許可のハッシュ。別の鍵への束縛の根拠を一度だけ受け付ける |
-| `oauth2_access_token_denylist` | OAuth2 | `LOGGED` | 複合主キーの一部 | 失効させたアクセストークンの `jti`。トークンの期限まで拒否する |
-| `saml_identity_provider_profiles` | Saml | `LOGGED` | 複合主キーの一部 | SAML IdP として名乗る設定の組。SP ごとに選ぶ |
-| `saml_service_providers` | Saml | `LOGGED` | 複合主キーの一部 | SAML SP の登録内容 |
-| `saml_authnrequest_replays` | Saml | `LOGGED` | 複合主キーの一部 | 受け取った SAML AuthnRequest の ID。同じ要求の再送を拒否する |
-| `wsfed_relying_parties` | WsFederation | `LOGGED` | 複合主キーの一部 | WS-Federation の Relying Party の登録内容 |
-| `wsfed_entra_federation_observations` | WsFederation | `LOGGED` | 複合主キーの一部 | 管理者が取り込んだ Entra のドメインフェデレーションの登録値と、期待値と比べた結果。ドメインごとに最新の一件 |
-| `agent_revocation_epochs` | SharedSignals | `LOGGED` | 非キーカラム | エージェントの失効世代。世代を進めると、それより前に発行したトークンを受け付けない。削除の確定後に記録するので `agents` への外部キーを持たず、削除したエージェントの行も保持する |
-| `user_revocation_epochs` | SharedSignals | `LOGGED` | 非キーカラム | User の失効世代。世代を進めると、それより前に発行したトークンを受け付けない |
-| `ssf_streams` | SharedSignals | `LOGGED` | 非キーカラム | SSF の送信ストリームまたは受信ストリーム |
-| `ssf_transmitter_configs` | SharedSignals | `LOGGED` | 非キーカラム | 送信ストリームの配送先と、配送時の認証 |
-| `ssf_receiver_configs` | SharedSignals | `LOGGED` | 非キーカラム | 受信ストリームで信頼する発行者と鍵 |
-| `security_event_deliveries` | SharedSignals | `LOGGED` | 非キーカラム | 送信する SET の一件ごとの配送状態と再試行。監査の配送は内容を持ち、送信時に署名する |
-| `received_security_events` | SharedSignals | `LOGGED` | 非キーカラム | 受信した SET と、その検証結果、反映した時刻 |
-| `token_vault_connectors` | TokenVault | `LOGGED` | 非キーカラム | 外部サービスのコネクタ。クライアントシークレットは暗号化する |
-| `token_vault_connections` | TokenVault | `LOGGED` | 非キーカラム | 本人とコネクタの組ごとの上流トークン。トークンは暗号化する |
-| `token_vault_attempts` | TokenVault | `LOGGED` | 非キーカラム | 連携の `state` のハッシュと暗号化した PKCE の検証子。一度だけ消費する |
+| テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
+| --- | --- | --- | --- |
+| `authorization_detail_types` | OAuth2 | 複合主キーの一部 | テナントが受け付ける `authorization_details` の型の定義 |
+| `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定 |
+| `mcp_tool_catalogs` | OAuth2 | 非キーカラム | MCP リソースサーバーの Gateway が送った最新のツールカタログと、内容の変わった直前の一覧。公開の候補と差分の表示にだけ使い、登録の更新時刻と独立して置き換える |
+| `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
+| `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |
+| `cross_app_access_redeem_policies` | OAuth2 | 非キーカラム | ID-JAG の受け入れの許可 |
+| `oauth2_clients` | OAuth2 | 非キーカラム | OAuth 2.0 と OIDC のクライアントの登録内容 |
+| `oauth2_client_sessions` | OAuth2 | 複合主キーの一部 | 一つのサインインセッションでトークンを受け取ったクライアント。ログアウトを伝える先を決める |
+| `oauth2_client_secrets` | OAuth2 | なし | ローテーション中に並存するクライアントシークレットのハッシュと期限 |
+| `consents` | OAuth2 | なし | 利用者がクライアントに与えた同意と、Agent に与えた代行の付与。スコープを持つ |
+| `refresh_tokens` | OAuth2 | なし | リフレッシュトークンのハッシュ。ローテーションの系譜をたどって再利用を検知する |
+| `oauth2_logout_notifications` | OAuth2 | 非キーカラム | バックチャネルログアウト通知の一件ごとの配送状態 |
+| `oauth2_authorization_requests` | OAuth2 | 非キーカラム | 認可エンドポイントで受け付け、サインインの完了を待っている要求 |
+| `oauth2_authorization_codes` | OAuth2 | 非キーカラム | 発行した認可コードと、交換済みかどうか |
+| `oauth2_par_requests` | OAuth2 | 非キーカラム | PAR で先に預かった認可要求 |
+| `oauth2_device_codes` | OAuth2 | 非キーカラム | デバイス認可フローのコードと承認の状態 |
+| `oauth2_approval_requests` | OAuth2 | 非キーカラム | CIBA と評価が起票した承認要求と、CIBA のクライアントのポーリングの状態 |
+| `oauth2_replay_jtis` | OAuth2 | 複合主キーの一部 | 一度だけ受け付ける JWT の `jti`。同じ JWT の再送を拒否する |
+| `oauth2_token_exchange_grants` | OAuth2 | 複合主キーの一部 | 評価が発行した一回限りの交換の許可のハッシュ。別の鍵への束縛の根拠を一度だけ受け付ける |
+| `oauth2_access_token_denylist` | OAuth2 | 複合主キーの一部 | 失効させたアクセストークンの `jti`。トークンの期限まで拒否する |
+| `saml_identity_provider_profiles` | Saml | 複合主キーの一部 | SAML IdP として名乗る設定の組。SP ごとに選ぶ |
+| `saml_service_providers` | Saml | 複合主キーの一部 | SAML SP の登録内容 |
+| `saml_authnrequest_replays` | Saml | 複合主キーの一部 | 受け取った SAML AuthnRequest の ID。同じ要求の再送を拒否する |
+| `wsfed_relying_parties` | WsFederation | 複合主キーの一部 | WS-Federation の Relying Party の登録内容 |
+| `wsfed_entra_federation_observations` | WsFederation | 複合主キーの一部 | 管理者が取り込んだ Entra のドメインフェデレーションの登録値と、期待値と比べた結果。ドメインごとに最新の一件 |
+| `agent_revocation_epochs` | SharedSignals | 非キーカラム | エージェントの失効世代。世代を進めると、それより前に発行したトークンを受け付けない。削除の確定後に記録するので `agents` への外部キーを持たず、削除したエージェントの行も保持する |
+| `user_revocation_epochs` | SharedSignals | 非キーカラム | User の失効世代。世代を進めると、それより前に発行したトークンを受け付けない |
+| `ssf_streams` | SharedSignals | 非キーカラム | SSF の送信ストリームまたは受信ストリーム |
+| `ssf_transmitter_configs` | SharedSignals | 非キーカラム | 送信ストリームの配送先と、配送時の認証 |
+| `ssf_receiver_configs` | SharedSignals | 非キーカラム | 受信ストリームで信頼する発行者と鍵 |
+| `security_event_deliveries` | SharedSignals | 非キーカラム | 送信する SET の一件ごとの配送状態と再試行。監査の配送は内容を持ち、送信時に署名する |
+| `received_security_events` | SharedSignals | 非キーカラム | 受信した SET と、その検証結果、反映した時刻 |
+| `token_vault_connectors` | TokenVault | 非キーカラム | 外部サービスのコネクタ。クライアントシークレットは暗号化する |
+| `token_vault_connections` | TokenVault | 非キーカラム | 本人とコネクタの組ごとの上流トークン。トークンは暗号化する |
+| `token_vault_attempts` | TokenVault | 非キーカラム | 連携の `state` のハッシュと暗号化した PKCE の検証子。一度だけ消費する |
 
 ### 所有と書き込みの境界
 
@@ -709,28 +707,15 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 | `authentication_event_buckets_window_idx` | 集計の窓の開始時刻の降順 | `kind` と `key_hash`。件数は一意ではないので使わない |
 | `provisioning_tasks_connection_idx` | 接続ごとの作成時刻の降順 | `id` |
 
-## テーブル種別の選択
+## 期限付きの状態の耐久性
 
-認証リクエスト、短命なコード、再送検知、流量制御、冪等要求の受付のように、期限付きで正本の業務状態から切り離せるデータを置くテーブルがある。
-これらは所有モジュールの節に分かれて現れ、テーブル種別はテーブル一覧が示す。
+現在のスキーマでは、すべてのテーブルで状態を永続化する。
+認証や認可の途中状態は、再起動や復旧をはさんでも有効期限まで引き継ぐ。
+再送検知、流量制限、冪等要求の記録も、期限までは判定に使う。
+たとえば流量制限のカウンタが失われると、上限に達した利用者に新しい枠を与えてしまう。
 
-期限付きの状態も `LOGGED` にする。
-`UNLOGGED` テーブルはクラッシュ復旧で空になり、レプリカにも複製されない。
-Cloud SQL for PostgreSQL では、通常の計画メンテナンスでも空になる。
-[Google Cloud のメンテナンス仕様](https://docs.cloud.google.com/sql/docs/postgres/maintenance#maintenance_impact)
-進行中の認証や認可の状態が消えると、利用者は期限内の操作を続けられない。
-再送の記録や流量制限のカウンタが消えると、拒否すべき要求を受け付ける。
-たとえば `saml_authnrequest_replays` が空になれば発行済みの AuthnRequest に Assertion を再発行し、`endpoint_rate_limit_counters` が空になれば上限に達したキーに新しい枠を与える。
-
-`UNLOGGED` は、空になっても進行中の操作と許可や拒否の判定に影響せず、必要なら元のデータから作り直せるキャッシュに限る。
-現在のスキーマに該当するテーブルはない。
-負荷の抑制だけを目的とする流量制限のカウンタを設ける場合は、利用者への制限を保証するカウンタと分け、消失後に新しい枠を与える挙動を仕様で決めてから `UNLOGGED` にする。
-
-`LOGGED` にした分、WAL の書き込みとコミットの待ちが増え、同じキーのカウンタの更新は行ロックで直列化される。
-性能目標を下回った場合は、まず PostgreSQL の中で対策する。
-一文の UPSERT による往復とロック保持時間の削減、DB のサイジング、期限切れの掃除と autovacuum の調整を、測定で特定した原因に応じて選ぶ。
-Valkey などの別ストアへの分離は、それでも目標を満たせず、切り出す経路を測定で特定できた場合に限る。
-移す状態ごとに、切り替え時の確認済みの書き込みの保持、期限前の追い出しの防止、ストアに到達できないときの拒否、PostgreSQL とまたがる更新の整合性を確かめる。
+性能目標を下回った場合は、計測で特定した原因に応じて、更新の往復、ロックを保持する時間、容量、期限切れデータの掃除を見直す。
+別のストアを検討する場合は、期限前に状態が消えないこと、ストアに到達できないときの判定、ストアをまたいだ更新の整合性、切り替え時の確定済みの書き込みの保持を確かめる。
 
 ## カラム型の選択
 

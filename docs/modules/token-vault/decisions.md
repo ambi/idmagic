@@ -2,6 +2,13 @@
 
 この文書は、TokenVault の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-TOKEN-VAULT-001](#adr-token-vault-001) | Vault が代理で実行する |
+| [ADR-TOKEN-VAULT-002](#adr-token-vault-002) | 更新の単一飛行を行のリースで実現する |
+
+<a id="adr-token-vault-001"></a>
+
 ## Vault が代理で実行する
 
 ### 背景
@@ -28,6 +35,8 @@ MCP の代理転送では Vault が認可と資格情報の準備を担い、Gat
 ### 関連する要件
 
 REQ-TOKENVAULT-008、REQ-TOKENVAULT-010、REQ-TOKENVAULT-011
+
+<a id="adr-token-vault-002"></a>
 
 ## 更新の単一飛行を行のリースで実現する
 

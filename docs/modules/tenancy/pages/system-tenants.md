@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Tenancy](../README.md) / [ページ一覧](README.md) / テナント一覧
 
-分類：[システムコンソール](../../../design/application/pages/system/README.md) / [テナント](../../../design/application/pages/system/tenants/README.md)
+分類：[システムコンソール](../../../reference/ui-pages/system/README.md) / [テナント](../../../reference/ui-pages/system/tenants/README.md)
 
 `system-tenants`　`/system/tenants`
 

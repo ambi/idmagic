@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WsFederation](../README.md) / [ページ一覧](README.md) / Microsoft Entra ID の登録
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [フェデレーション](../../../reference/ui-pages/admin/federation/README.md)
 
 `admin-entra-id-register`　`/admin/applications/entra-id/new`
 

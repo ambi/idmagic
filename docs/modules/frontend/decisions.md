@@ -1,5 +1,11 @@
 # Frontend の重要な設計判断
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-FRONTEND-001](#adr-frontend-001) | 管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする |
+
+<a id="adr-frontend-001"></a>
+
 ## 管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする
 
 ### 背景

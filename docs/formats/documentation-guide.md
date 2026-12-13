@@ -75,12 +75,6 @@ docs/
       backend.md
       frontend.md
       user-interface.md
-      pages/                    # TypeSpec から生成する UI の設計
-        README.md               # 領域の索引
-        <area>/
-          README.md             # 作業カテゴリの索引
-          <category>/
-            README.md           # モジュールのページ詳細へリンクする一覧
     data/
       README.md
       database.md
@@ -113,7 +107,7 @@ docs/
     glossary.md                 # すべてのモジュールに共通する語彙
     scenarios.feature.md        # 複数のモジュールの協調による保証と、共通に適用する保証
     <module>/
-      README.md                 # 概要と道案内：責務と境界、主な流れ、設計の要点、機能一覧、文書の索引
+      README.md                 # 責務と境界、機能一覧、文書の索引
       glossary.md
       standards.md
       quality.md                # 割り当てを受けた品質要件
@@ -142,6 +136,13 @@ docs/
     route-priority.md           # 生成した経路の優先度リファレンス
   runbooks/<event>.md           # インシデント対応中に当番が読む内容
   releases/                     # 利用者向けの変更通知と移行通知
+  reference/
+    ui-pages/                   # TypeSpec から生成する UI ページの索引
+      README.md                 # 領域の索引
+      <area>/
+        README.md               # 作業カテゴリの索引
+        <category>/
+          README.md             # モジュールのページ詳細へリンクする一覧
   formats/
     README.md                   # 形式文書の索引
     documentation-guide.md      # 内容ごとの担当文書と配置
@@ -276,7 +277,7 @@ X のライフサイクルと付随するメタデータを扱う。
 
 - 生成された OpenAPI、HTML、設定リファレンス、データベースの一覧は、一次情報源から導いた表示であり、手で書き換えない。一次情報として扱わない。
 - 生成した OpenAPI は `spec/generated/`、文書サイトは `site/` に置き、Git で追跡しない。`docs/` には置かない。
-- 利用者がリポジトリを開いて直接読む生成文書は例外とし、Git で追跡する。`docs/operations/` の[設定リファレンス](../operations/configuration.md)と[経路の優先度リファレンス](../operations/route-priority.md)、`docs/modules/<module>/pages/` のページ設計、`docs/design/application/pages/` の全体索引がこれに当たる。追跡する生成文書も手で編集せず、一次情報の変更後に再生成し、ドリフト検査で一致を確かめる。
+- リポジトリから直接読む生成文書は Git で追跡する。`docs/operations/` の[設定リファレンス](../operations/configuration.md)と[経路の優先度リファレンス](../operations/route-priority.md)、`docs/modules/<module>/pages/` のページ設計、`docs/reference/ui-pages/` の索引が該当する。一次情報の変更後に再生成し、ドリフト検査で一致を確かめる。
 - UI のページ設計は、利用者の目的から主担当の機能モジュールを一つ決め、そのモジュールの TypeSpec と `pages/` に置く。複数モジュールの API を使うだけでは主担当を分けず、横断的なページと共有の表示は Frontend が担当する。主担当は API の呼び出し先の数で決めない。
 - ページの詳細は一か所に置き、利用者の領域と作業カテゴリの索引は詳細への参照から生成する。利用手順の図はモジュールのページ一覧に置き、一つの目的を達成する手順を示す。個別ページには表示内容、状態と操作を置き、ページごとの図を必須にしない。入力項目は実装の画面が持ち、共通の UI 規則はシステムのアプリケーション設計に置く。
 - 利用手順の図では、UI Flows の「見える内容と操作」の区別と、IFML の表示要素とナビゲーションの考え方を参照する。利用者に意味のあるページ、確認と結果の表示をつなぎ、抽象的な「処理結果」や内部状態の箱を増やさない。
@@ -289,7 +290,8 @@ X のライフサイクルと付随するメタデータを扱う。
 
 モジュール設計文書は、一つのモジュールの仕様（責務、公開契約、要件と不変条件、用語の意味）と、その実現方法である設計を、`docs/modules/<module>/` にまとめる。
 システム全体の構造とモジュールへの割り当ては全体設計文書が定め、モジュール設計文書はその割り当てと例外だけを書く。
-実装との対応と公開範囲は[モジュールの責務表](../modules/README.md#モジュール)が宣言し、境界は[境界を選ぶ判断手順](../design/application/design-guidelines.md#境界を選ぶ判断手順)で選ぶ。
+実装との対応は[モジュールの責務表](../modules/README.md#モジュール)が、公開範囲は[バックエンド設計](../design/application/backend.md#モジュールの公開先)が定める。
+境界は[境界を選ぶ判断手順](../design/application/design-guidelines.md#境界を選ぶ判断手順)で選ぶ。
 仕様の文書の形式は[仕様フォーマット](specification-format.md#仕様文書)、設計の文書の形式は[設計フォーマット](design-format.md)が定め、この文書は再掲しない。
 
 ### 仕様と設計
@@ -318,6 +320,7 @@ X のライフサイクルと付随するメタデータを扱う。
 | 主担当の機能を操作するページ | `docs/modules/<module>/pages/` | TypeSpec から生成するページの一覧と詳細設計 |
 
 - 関係の深い機能は、モジュールの `README.md` の機能の表で機能群として並べる。機能群のディレクトリも、機能ごとのディレクトリも置かない。
+- 文書サイトは、機能仕様をモジュール直下のサイドバーに並べ、受け入れ例はモジュール別のページにまとめる。要件の文は本文で読み、要件 ID と例 ID のリンクで行き来できる。
 - 共通用語集は、業務と外部契約の語に加え、モジュール、Aggregate、永続化の規約のように、各モジュールの仕様と設計が同じ意味で使う語を定める。要件用と設計用に用語集を分けない。
 - 横断シナリオには、複数のモジュールの協調による保証と、複数のモジュールへ共通に適用する保証（CSRF の防御、JSON のデコードなど）を置き、参加するモジュールを名指す。一つのモジュールが単独で満たす振る舞いは、そのモジュールの機能仕様で定める。
 - 複数のモジュールにまたがる呼び出し順序を、独立した文書として作らない。`When` と `Then` を繰り返す例として書くか、組み立て方の設計なら `architecture/runtime.md` へ書く。
@@ -356,13 +359,14 @@ requirement は「要件」と訳し、文書の区分にも機能仕様の `REQ
 
 | 文書 | 書くこと | 書かないこと |
 | --- | --- | --- |
-| リポジトリの `README.md` | 一文のプロダクト説明、起動コマンド、`docs/requirements/product-overview.md`、`docs/README.md`、`CONTRIBUTING.md` へのリンク | 仕様 |
+| リポジトリの `README.md` | プロダクトの説明とマーク、ローカルでの起動、IdMagic ドキュメント、貢献、脆弱性報告への案内 | 仕様 |
 | `CONTRIBUTING.md` | 開発文書への案内 | 手順と CI の検査の一覧の写し |
 | CHANGELOG | 利用者に影響するリリース済みの変更 | 非推奨の規則（`design/application/api-guidelines.md` が定める） |
 
 ## 開発文書
 
 `docs/development/` には、開発環境の用意、標準タスク、変更と検証の進め方を書く。
+索引の H2 で作業目的を示し、その節に担当文書へのリンクを置く。文書サイトは同じ見出しとリンクをサイドバーに使う。
 製品の振る舞いと守るべき境界は、担当する仕様と設計へ書く。
 書くべきものがない文書は作らない。
 `brief` が着手時に返す節の本体を縮めるときは、[毎回読む節を縮める](../development/agent-guidance.md#毎回読む節を縮める)に従う。

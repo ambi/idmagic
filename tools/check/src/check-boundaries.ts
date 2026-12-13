@@ -31,6 +31,7 @@ const DEFAULT_OPTIONS: CheckOptions = { verbose: false, listUnresolved: false }
 export const RESPONSIBILITY_TABLE_PATH = 'docs/modules/README.md'
 /** 基準 revision との比較では、表を論理アーキテクチャに置いていた revision も読む。 */
 const EARLIER_RESPONSIBILITY_TABLE_PATH = 'docs/design/architecture/logical.md'
+const BACKEND_DESIGN_PATH = 'docs/design/application/backend.md'
 const DATABASE_DESIGN_PATH = 'docs/design/data/database.md'
 export const BOUNDARY_DEBT_PATH = 'tools/check/boundary-debt.json'
 
@@ -42,6 +43,7 @@ export const BOUNDARY_INPUT_PATHS = [
   SQLC_CONFIG_PATH,
   RESPONSIBILITY_TABLE_PATH,
   EARLIER_RESPONSIBILITY_TABLE_PATH,
+  BACKEND_DESIGN_PATH,
   DATABASE_DESIGN_PATH,
 ]
 
@@ -101,7 +103,10 @@ export async function analyzeModuleBoundaries(
 ): Promise<BoundaryAnalysis> {
   const modulePath = (await snapshot.read('go.mod')).match(/^module\s+(\S+)$/m)?.[1]
   if (!modulePath) throw new Error('go.mod must declare a module path')
-  const architecture = parseLogicalArchitecture(await responsibilityTable(snapshot))
+  const architecture = parseLogicalArchitecture(
+    await responsibilityTable(snapshot),
+    snapshot.exists(BACKEND_DESIGN_PATH) ? await snapshot.read(BACKEND_DESIGN_PATH) : '',
+  )
   const sources: GoSource[] = []
   for (const path of await productionGoFiles(snapshot)) {
     sources.push({ path, source: await snapshot.read(path) })

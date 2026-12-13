@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [IdManagement](../README.md) / [ページ一覧](README.md) / 本人のメールアドレス
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [プロフィール](../../../design/application/pages/account/profile/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [プロフィール](../../../reference/ui-pages/account/profile/README.md)
 
 `account-emails`　`/account/emails`
 

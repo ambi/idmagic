@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WorkloadIdentity](../README.md) / [ページ一覧](README.md) / ワークロード ID 連携
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ワークロード ID 連携](../../../design/application/pages/admin/workload/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 連携](../../../reference/ui-pages/admin/workload/README.md)
 
 `admin-workload-identity`　`/admin/workload-identity`
 

@@ -3,6 +3,14 @@
 この文書は、ApiTokens の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-API-TOKENS-001](#adr-api-tokens-001) | トークンの発行と失効を対話のセッションに限る |
+| [ADR-API-TOKENS-002](#adr-api-tokens-002) | 認可に発行者の現在のロールとトークンのスコープの両方を求める |
+| [ADR-API-TOKENS-003](#adr-api-tokens-003) | 署名と管理のレコードの二段でトークンを検証する |
+
+<a id="adr-api-tokens-001"></a>
+
 ## トークンの発行と失効を対話のセッションに限る
 
 ### 背景
@@ -32,6 +40,8 @@ API アクセストークンの発行、一覧、失効は、API アクセスト
 | REQ-APITOKENS-003 | [API アクセストークンの発行と失効](features/token-management.md) |
 | REQ-APITOKENS-004 | [API アクセストークンの認証と認可](features/authentication.md) |
 
+<a id="adr-api-tokens-002"></a>
+
 ## 認可に発行者の現在のロールとトークンのスコープの両方を求める
 
 ### 背景
@@ -60,6 +70,8 @@ API アクセストークンの発行、一覧、失効は、API アクセスト
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-APITOKENS-004 | [API アクセストークンの認証と認可](features/authentication.md) |
+
+<a id="adr-api-tokens-003"></a>
 
 ## 署名と管理のレコードの二段でトークンを検証する
 

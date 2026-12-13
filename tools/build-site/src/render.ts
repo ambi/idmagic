@@ -15,13 +15,12 @@ import { responsibilityTableDirectories } from '../../check/src/boundary-fitness
 import { markdownHeadingTargets } from '../../check/src/markdown-links.ts'
 import {
   featureDocument as featurePart,
-  featureSpecificationPath,
   MODULE_DOCUMENTS,
   SHARED_SCENARIOS,
   SYSTEM_DOCUMENT_PATHS,
+  UI_PAGE_DIRECTORY,
   modulePageDocument,
 } from '../../workspace/src/document-layout.ts'
-import { earsChildren } from './ears.ts'
 import {
   neighbourDiagram,
   type SchemaForeignKey,
@@ -86,6 +85,7 @@ type DocumentCategory =
   | 'feature'
   | 'feature-child'
   | 'feature-examples'
+  | 'module-examples'
   | 'module-page-index'
   | 'module-page'
 
@@ -271,8 +271,7 @@ function documentMetadata(document: SourceDocument, index: number): RenderedDocu
       order: canonicalOrder(SYSTEM_DOCUMENT_PATHS, document.path, index),
     }
   }
-  // 機能の段。機能仕様を機能の見出しに、章をその子にする。例の付録は機能のページの節になる
-  // ので、出力先を機能のページにそろえ、そのページへのリンクとして解決させる。
+  // 機能仕様を機能の見出しに、章をその子にする。例はモジュールごとのページにまとめる。
   const part = featurePart(document.path)
   if (part) {
     const { module, feature } = part
@@ -290,7 +289,7 @@ function documentMetadata(document: SourceDocument, index: number): RenderedDocu
       return {
         ...shared,
         category: 'feature-examples',
-        outputPath: sitePath(featureSpecificationPath(module, feature)),
+        outputPath: `docs/modules/${module}/examples.html`,
       }
     }
     return { ...shared, category: 'feature-child' }
@@ -515,6 +514,7 @@ function highlightedBlock(code: string, language: string): string {
 
 function markdownRenderer(
   documents: RenderedDocument[],
+  rules: DeclaredRule[],
   repositoryRoot: string,
   outputDirectory: string,
   mermaidSources: string[],
@@ -532,45 +532,25 @@ function markdownRenderer(
     documents.map((document) => [document.id, markdownHeadingTargets(document.source)]),
   )
 
-  // 要件文の主体は、機能仕様が属するモジュールの README の H1 である。
-  const responders = new Map(
-    documents.flatMap((document) =>
-      document.category === 'module' && document.module ? [[document.module, document.title]] : [],
-    ),
-  )
-
-  // 機能仕様の要件の箇条を、EARS の節ごとに、EARS のキーワードを Gherkin と同じ見た目の名札にして区切る。
-  // 原稿は一文の箇条のまま保ち、表示だけを変える。読み取れない文は原文のまま表示する。
-  md.core.ruler.push('ears_clauses', (state) => {
-    const document = (state.env as { document?: RenderedDocument }).document
-    const part = document ? featurePart(document.path)?.part : undefined
-    const responder = responders.get(document?.module ?? '')
-    if (!responder || (part !== 'specification' && part !== 'chapter')) return
-    let inRequirement = false
-    for (const [index, token] of state.tokens.entries()) {
+  const requirements = new Map(rules.map((rule) => [rule.id, rule]))
+  const examples = new Map<
+    string,
+    { document: RenderedDocument; anchor: string; tableRow?: boolean }
+  >()
+  for (const document of inGroup(documents, 'feature-examples')) {
+    const tokens = md.parse(stripFrontmatter(document.source), {})
+    for (const [index, token] of tokens.entries()) {
       if (token.type === 'heading_open') {
-        const level = Number(token.tag.slice(1))
-        if (level <= 4) {
-          inRequirement = level === 4 && /^REQ-/.test(state.tokens[index + 1]?.content ?? '')
-        }
-        continue
+        const heading = tokens[index + 1]?.content ?? ''
+        const id = heading.match(/^(?:Example|Scenario): (EX-[A-Z0-9-]+)\b/)?.[1]
+        if (id) examples.set(id, { document, anchor: `${document.id}-${slug(heading)}` })
+      } else if (token.type === 'td_open' && tokens[index - 1]?.type === 'tr_open') {
+        const id = inlineText(tokens[index + 1])
+        if (/^EX-[A-Z0-9-]+$/.test(id))
+          examples.set(id, { document, anchor: `${document.id}-${slug(id)}`, tableRow: true })
       }
-      if (
-        !inRequirement ||
-        token.type !== 'inline' ||
-        state.tokens[index - 1]?.type !== 'paragraph_open' ||
-        state.tokens[index - 2]?.type !== 'list_item_open' ||
-        token.content.startsWith('**')
-      )
-        continue
-      const children = earsChildren(token.children ?? [], responder, (type, content) => {
-        const made = new state.Token(type, '', 0)
-        made.content = content
-        return made
-      })
-      if (children) token.children = children
     }
-  })
+  }
 
   md.renderer.rules.heading_open = (tokens, index, _options, env) => {
     const token = tokens[index]
@@ -583,6 +563,7 @@ function markdownRenderer(
   // 表の 1 列目は、ほぼすべての表で行を識別する語なので、行の見出しにする。
   // 表ごとに指定する記法は設けない。書き手に毎回判断を求め、指定の漏れを検査できないためである。
   md.core.ruler.push('table_row_headings', (state) => {
+    const { document } = state.env as { document: RenderedDocument }
     let skip = false
     let inBody = false
     for (const [index, token] of state.tokens.entries()) {
@@ -597,9 +578,12 @@ function markdownRenderer(
       if (!inBody || token.type !== 'td_open') continue
       const inline = state.tokens[index + 1]
       if (state.tokens[index - 1]?.type === 'tr_open') {
+        const key = inlineText(inline)
+        const example = examples.get(key)
+        if (example?.tableRow && example.document === document) token.attrSet('id', example.anchor)
         token.tag = 'th'
         token.attrSet('scope', 'row')
-        if (inlineText(inline).length <= ROW_KEY_NOWRAP_LENGTH) token.attrJoin('class', 'row-key')
+        if (key.length <= ROW_KEY_NOWRAP_LENGTH) token.attrJoin('class', 'row-key')
         state.tokens[index + 2]!.tag = 'th'
         continue
       }
@@ -620,7 +604,40 @@ function markdownRenderer(
     md.renderer.rules.text ?? ((tokens, index) => escapeHtml(tokens[index]?.content ?? ''))
   md.renderer.rules.text = (tokens, index, options, env, self) => {
     const content = tokens[index]?.content ?? ''
-    const path = (env as { document: RenderedDocument }).document.path
+    const { document } = env as { document: RenderedDocument }
+    const path = document.path
+    // ADR のアンカーを検査済みの形に限って描く。任意の HTML は引き続き escape する。
+    const adr = path.endsWith('/decisions.md')
+      ? content.match(/^<a id="(adr-[a-z0-9-]+-\d{3})"><\/a>$/)?.[1]
+      : undefined
+    if (adr) return `<code id="${document.id}-${adr}">${adr.toUpperCase()}</code>`
+    const part = featurePart(path)?.part
+    if (
+      (part === 'specification' || part === 'chapter') &&
+      !tokens.some((token) => token.type === 'link_open')
+    ) {
+      const ids = [...content.matchAll(/\bEX-[A-Z0-9-]+\b/g)]
+      if (ids.some(([id]) => examples.has(id))) {
+        let at = 0
+        let result = ''
+        for (const match of ids) {
+          const id = match[0]
+          const target = examples.get(id)
+          if (!target) continue
+          result +=
+            escapeHtml(content.slice(at, match.index)) +
+            siteLink(document.outputPath, target.document.outputPath, id, target.anchor)
+          at = match.index + id.length
+        }
+        return result + escapeHtml(content.slice(at))
+      }
+    }
+    if (part === 'examples' && index === 0) {
+      const id = content.match(/^Rule: (REQ-[A-Z0-9-]+)\b/)?.[1]
+      const rule = id ? requirements.get(id) : undefined
+      if (rule && id)
+        return `Rule: ${siteLink(document.outputPath, rule.document.outputPath, id, rule.anchor)}${escapeHtml(content.slice(6 + id.length))}`
+    }
     const leading =
       index === 0 && (path === SHARED_SCENARIOS || featurePart(path)?.part === 'examples')
     // ステップの残りが `applications:read` のようなコード片から始まると、この
@@ -662,7 +679,7 @@ function markdownRenderer(
       tokens[index]?.attrJoin('class', 'term-table')
     const current = env as { document: RenderedDocument }
     if (
-      (current.document.path.startsWith('docs/design/application/pages/') ||
+      (current.document.path.startsWith(`${UI_PAGE_DIRECTORY}/`) ||
         modulePageDocument(current.document.path)) &&
       ['項目', '操作'].includes(heading?.content.trim() ?? '')
     ) {
@@ -709,7 +726,12 @@ function markdownRenderer(
           const targetFragment = fragment ? `${target.id}-${slug(heading)}` : undefined
           token?.attrSet(
             'href',
-            pageHref(current.document.outputPath, target.outputPath, targetFragment),
+            pageHref(
+              current.document.outputPath,
+              target.outputPath,
+              targetFragment ??
+                (target.category === 'feature-examples' ? exampleAnchor(target) : undefined),
+            ),
           )
           token?.attrSet('data-site-link', '')
         } else if (!pathPart) {
@@ -802,6 +824,51 @@ function documentTree(documents: RenderedDocument[]): NavigationDirectory {
   return root
 }
 
+/** 開発文書の索引に書いた順序と見出しを、サイドバーでも使う。 */
+function developmentTree(
+  index: RenderedDocument,
+  children: RenderedDocument[],
+): NavigationDirectory | undefined {
+  const tree = documentTree(children).directories.find((node) => node.name === 'development')
+  if (!tree) return undefined
+
+  const pages = new Map(tree.documents.map((document) => [document.path, document]))
+  const branches = new Map(
+    tree.directories.flatMap((node) =>
+      node.document ? [[node.document.path, node] as const] : [],
+    ),
+  )
+  const assigned = new Set<string>()
+  const groups: NavigationDirectory[] = []
+  const sections = index.source.split(/^## (.+)$/m)
+  for (let index = 1; index < sections.length; index += 2) {
+    const title = sections[index]
+    const body = sections[index + 1]
+    if (!title || !body) continue
+    const group: NavigationDirectory = { name: title, documents: [], directories: [] }
+    for (const [, href] of body.matchAll(/\]\(([^\s)]+\.md)\)/g)) {
+      if (!href) continue
+      const path = posix.join('docs/development', href)
+      if (assigned.has(path)) continue
+      const document = pages.get(path)
+      const branch = branches.get(path)
+      if (document) group.documents.push(document)
+      else if (branch) group.directories.push(branch)
+      else continue
+      assigned.add(path)
+    }
+    if (group.documents.length || group.directories.length) groups.push(group)
+  }
+  return {
+    ...tree,
+    documents: tree.documents.filter((document) => !assigned.has(document.path)),
+    directories: [
+      ...groups,
+      ...tree.directories.filter((node) => !node.document || !assigned.has(node.document.path)),
+    ],
+  }
+}
+
 function navigation(page: string, documents: RenderedDocument[]): string {
   const formats = inGroup(documents, 'format')
   const index = (category: DocumentCategory) =>
@@ -865,8 +932,8 @@ function navigation(page: string, documents: RenderedDocument[]): string {
     node ? [...node.documents.map(leaf), ...node.directories.map(directory)].join('') : ''
   const requirementsNode = division('requirements')
   const designNode = division('design')
-  // モジュールの段は、モジュールの文書を並べ、機能を「機能」の段にまとめる。
-  // 機能仕様は機能の見出しになり、章をその子に持つ。
+  const referenceNode = division('reference')
+  // モジュール直下に機能を並べ、長い機能仕様の章は機能の下に置く。
   const node = (feature: RenderedDocument): NavigationDirectory => ({
     name: feature.title,
     document: feature,
@@ -875,10 +942,6 @@ function navigation(page: string, documents: RenderedDocument[]): string {
     ),
     directories: [],
   })
-  const featuresDirectory = (module: string | undefined): NavigationDirectory[] => {
-    const features = inGroup(documents, 'feature').filter((feature) => feature.module === module)
-    return features.length ? [{ name: '機能', documents: [], directories: features.map(node) }] : []
-  }
   const pagesDirectory = (module: string | undefined): NavigationDirectory[] => {
     const index = documents.find(
       (document) => document.category === 'module-page-index' && document.module === module,
@@ -896,18 +959,26 @@ function navigation(page: string, documents: RenderedDocument[]): string {
         ]
       : []
   }
+  const commonModules = inGroup(documents, 'modules-child')
   const modulesBody = [
-    ...inGroup(documents, 'modules-child').map(leaf),
+    ...commonModules.filter((document) => document.path !== SHARED_SCENARIOS).map(leaf),
     ...modules.map((entry) =>
       directory({
         name: entry.title,
         document: entry,
-        documents: inGroup(documents, 'module-child').filter(
-          (document) => document.module === entry.module,
-        ),
-        directories: [...featuresDirectory(entry.module), ...pagesDirectory(entry.module)],
+        documents: [
+          ...inGroup(documents, 'module-child'),
+          ...inGroup(documents, 'module-examples'),
+        ].filter((document) => document.module === entry.module),
+        directories: [
+          ...inGroup(documents, 'feature')
+            .filter((feature) => feature.module === entry.module)
+            .map(node),
+          ...pagesDirectory(entry.module),
+        ],
       }),
     ),
+    ...commonModules.filter((document) => document.path === SHARED_SCENARIOS).map(leaf),
   ].join('')
   const operationsBody = [
     ...inGroup(documents, 'operations-child').map(leaf),
@@ -924,18 +995,14 @@ function navigation(page: string, documents: RenderedDocument[]): string {
     development
       ? group(
           '開発文書',
-          divisionBody(
-            documentTree(inGroup(documents, 'development-child')).directories.find(
-              (node) => node.name === 'development',
-            ),
-          ),
+          divisionBody(developmentTree(development, inGroup(documents, 'development-child'))),
           development,
         )
       : '',
     operations ? group('運用文書', operationsBody, operations) : '',
     group(
       'リファレンス',
-      `${referenceLink('api/index.html', 'API リファレンス')}${referenceLink('models/index.html', 'モデルカタログ')}${referenceLink('schema/index.html', 'スキーマリファレンス')}`,
+      `${referenceLink('api/index.html', 'API リファレンス')}${referenceLink('models/index.html', 'モデルカタログ')}${referenceLink('schema/index.html', 'スキーマリファレンス')}${divisionBody(referenceNode)}`,
       'reference/index.html',
     ),
     group('フォーマット', formats.map(leaf).join(''), index('format-index')),
@@ -1741,7 +1808,7 @@ code{padding:.1em .34em;border:1px solid var(--line);border-radius:4px;backgroun
 .diagram-shell{position:relative;max-width:100%;overflow:auto;margin:1.6em 0;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--bg-soft)}.diagram-shell .mermaid{min-width:560px;background:transparent}:is(.diagram-shell .mermaid,.diagram-canvas) svg :is(.edgePath path,.flowchart-link,.transition){stroke:var(--diagram-line)!important;stroke-width:2.4px!important}:is(.diagram-shell .mermaid,.diagram-canvas) svg .flowchart-link.edge-thickness-thick{stroke-width:5px!important}:is(.diagram-shell .mermaid,.diagram-canvas) svg marker path{fill:var(--diagram-line)!important;stroke:var(--diagram-line)!important}:is(.diagram-shell .mermaid,.diagram-canvas) svg[aria-roledescription=c4] [stroke="#444444"]{stroke:var(--diagram-line)}:is(.diagram-shell .mermaid,.diagram-canvas) svg[aria-roledescription=c4] text[fill="#444444"]{fill:var(--text)}
 .diagram-zoom,.diagram-viewer-toolbar button{padding:4px 12px;color:var(--text);background:var(--bg);border:1px solid var(--line-strong);border-radius:6px;font:inherit;font-size:13px;cursor:pointer}.diagram-zoom:hover,.diagram-viewer-toolbar button:hover{background:var(--accent-soft)}.diagram-zoom:focus-visible,.diagram-viewer-toolbar button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.diagram-zoom{display:block;width:fit-content;margin:-6px -6px 6px auto}
 .diagram-viewer{width:100vw;max-width:none;height:100vh;max-height:none;margin:0;padding:0;border:0;color:var(--text);background:var(--bg)}.diagram-viewer::backdrop{background:rgba(20,23,28,.6)}.diagram-viewer-toolbar{position:absolute;z-index:1;top:12px;right:12px;display:flex;gap:8px}.diagram-viewport{width:100%;height:100%;overflow:hidden;cursor:grab;touch-action:none}.diagram-viewport.dragging{cursor:grabbing}.diagram-canvas{transform-origin:0 0}.diagram-canvas svg{display:block;max-width:none}
-.scenario-keyword{display:inline-block;min-width:58px;margin-right:5px;padding:1px 7px;border:1px solid currentColor;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center}.scenario-keyword.given,.scenario-keyword.and{color:var(--given)}.scenario-keyword.when,.scenario-keyword.but{color:var(--when)}.scenario-keyword.then{color:var(--then)}.scenario-keyword:is(.ears-where,.ears-while){color:var(--given)}.scenario-keyword.ears-when{color:var(--when)}.scenario-keyword.ears-if{color:var(--refuse)}.scenario-keyword.ears-then{color:var(--refuse)}.scenario-keyword.ears-shall{color:var(--then)}.ears-clause{display:block;margin:.15em 0}li:has(.ears-clause){margin:.6em 0}li:has(>.scenario-keyword){margin:.45em 0}.scenario-actor{display:inline-block;margin-right:6px;padding:1px 9px;border:1px dashed currentColor;border-radius:999px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.04em}p:has(>.scenario-actor){margin:.35em 0 .9em}
+.scenario-keyword{display:inline-block;min-width:58px;margin-right:5px;padding:1px 7px;border:1px solid currentColor;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;text-align:center}.scenario-keyword.given,.scenario-keyword.and{color:var(--given)}.scenario-keyword.when,.scenario-keyword.but{color:var(--when)}.scenario-keyword.then{color:var(--then)}li:has(>.scenario-keyword){margin:.45em 0}.scenario-actor{display:inline-block;margin-right:6px;padding:1px 9px;border:1px dashed currentColor;border-radius:999px;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.04em}p:has(>.scenario-actor){margin:.35em 0 .9em}
 .reference-header{margin-bottom:26px}.reference-page{max-width:none}.swagger-shell{color-scheme:light;margin:24px 0 0;padding:20px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;color:#3b4151}.swagger-shell .swagger-ui .wrapper{max-width:none;padding-inline:0}
 .model-group{margin-top:34px}.model-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}.model-list article{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg-soft)}.model-list h3{margin:.4em 0}.model-list p{color:var(--muted)}.model-search{display:grid;max-width:520px;gap:6px;margin-top:22px;font-weight:700}.model-search input{width:100%;padding:10px 12px;color:var(--text);background:var(--bg);border:1px solid var(--line-strong);border-radius:8px;font:inherit}
 .kind,.api-exposed,.not-exposed,.required,.optional{display:inline-block;white-space:nowrap;margin:0 6px 4px 0;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:800}.kind,.optional{color:var(--muted);background:var(--code)}.api-exposed,.required{color:#fff;background:#28664b}.not-exposed{color:var(--muted);border:1px solid var(--line)}.qualified{padding:12px;border-radius:8px;background:var(--bg-soft)}.badges{margin:.5em 0}.module-reference{margin-top:44px;padding-top:10px;border-top:1px solid var(--line)}.symbol-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:.6em 0;padding:0;list-style:none}.meta{margin-top:7px;color:var(--muted);font-size:13px}.compact{margin:.5em 0;padding-left:20px}.muted{color:var(--muted)}[hidden]{display:none!important}
@@ -1931,30 +1998,26 @@ function inResponsibilityOrder(documents: RenderedDocument[]): RenderedDocument[
   })
 }
 
-/**
- * 例の付録を、機能のページの末尾の節「例」として組む。付録の題名を節の見出しに置き換え、
- * ほかの見出しを一段下げる。見出しの id は付録の接頭辞を保つので、付録へのリンクはそのまま届く。
- */
-function featureExamples(
-  feature: RenderedDocument,
-  documents: RenderedDocument[],
-  markdown: MarkdownItInstance,
-): string {
-  const examples = documents.find(
-    (document) =>
-      document.category === 'feature-examples' && document.outputPath === feature.outputPath,
-  )
-  if (!examples) return ''
+function exampleTitle(document: RenderedDocument): string {
+  return document.source.match(/^# (?:Feature:\s*)?(.+)$/m)?.[1] ?? document.title
+}
+
+function exampleAnchor(document: RenderedDocument): string {
+  return `${document.id}-${slug(exampleTitle(document))}`
+}
+
+/** 一次情報ごとの参照先を保ち、モジュールの例を機能別の節として並べる。 */
+function renderExamples(document: RenderedDocument, markdown: MarkdownItInstance): string {
   let fenced = false
-  const source = stripFrontmatter(examples.source)
+  const source = stripFrontmatter(document.source)
     .split('\n')
     .map((line) => {
       if (line.startsWith('```')) fenced = !fenced
       if (fenced || !/^#{1,5} /.test(line)) return line
-      return line.startsWith('# ') ? '## 例' : `#${line}`
+      return line.startsWith('# ') ? `## ${exampleTitle(document)}` : `#${line}`
     })
     .join('\n')
-  return `<section class="feature-examples">${markdown.render(source, { document: examples })}</section>`
+  return `<section class="feature-examples">${markdown.render(source, { document })}</section>`
 }
 
 export function renderDocumentationSite(args: {
@@ -1994,6 +2057,33 @@ export function renderDocumentationSite(args: {
     }),
   )
   const openapi = inspectOpenApi(args.openapi)
+  const examples = inGroup(documents, 'feature-examples')
+  const features = new Set(
+    inGroup(documents, 'feature').map((document) => `${document.module}/${document.feature}`),
+  )
+  const examplesByModule = new Map<string, RenderedDocument[]>()
+  for (const example of examples) {
+    if (!features.has(`${example.module}/${example.feature}`))
+      throw new Error(`${example.path} has no feature specification to belong to`)
+    const module = example.module ?? ''
+    const group = examplesByModule.get(module)
+    if (group) group.push(example)
+    else examplesByModule.set(module, [example])
+  }
+  for (const [module, group] of examplesByModule) {
+    documents.push({
+      path: `docs/modules/${module}/examples.md`,
+      title: '受け入れ例',
+      source: '# 受け入れ例',
+      sections: [],
+      id: `module-${module}-examples`,
+      category: 'module-examples',
+      order: group[0]?.order ?? 0,
+      outputPath: `docs/modules/${module}/examples.html`,
+      module,
+    })
+  }
+  const uiPages = documents.find((document) => document.path === `${UI_PAGE_DIRECTORY}/README.md`)
   const modelPaths = new Map<string, string>()
   for (const model of args.models) {
     const path = modelPath(model)
@@ -2004,8 +2094,10 @@ export function renderDocumentationSite(args: {
   const symbols = new Map(args.models.map((model) => [model.name, model]))
   const schema = args.schema ?? []
   const mermaidSources: string[] = []
+  const rules = declaredRules(documents)
   const markdown = markdownRenderer(
     documents,
+    rules,
     args.repositoryRoot,
     args.outputDirectory,
     mermaidSources,
@@ -2033,6 +2125,15 @@ export function renderDocumentationSite(args: {
           label: 'スキーマリファレンス',
           content: `物理スキーマのテーブル ${schema.length} 個のカラム、制約、索引、外部キー`,
         },
+        ...(uiPages
+          ? [
+              {
+                path: uiPages.outputPath,
+                label: 'UI ページ',
+                content: '画面の領域と作業ごとの索引、表示内容、状態、操作',
+              },
+            ]
+          : []),
       ],
       documents,
     }),
@@ -2043,20 +2144,29 @@ export function renderDocumentationSite(args: {
     if (files[path]) throw new Error(`schema table ${table.name} collides with ${path}`)
     files[path] = schemaTablePage(table, documents, mermaidSources)
   }
-  const rules = declaredRules(documents)
   for (const document of documents) {
     if (document.category === 'feature-examples') continue
     const tags = (document.module ? args.moduleTags?.[document.module] : undefined) ?? []
-    const reference =
-      document.category === 'module'
-        ? moduleReference({
-            document,
-            tags,
-            hasModels: args.models.some((model) => model.module === document.module),
-          })
-        : document.category === 'feature'
-          ? `${featureRuleIndex(document, rules)}${featureExamples(document, documents, markdown)}`
-          : ''
+    let reference = ''
+    if (document.category === 'module') {
+      reference = moduleReference({
+        document,
+        tags,
+        hasModels: args.models.some((model) => model.module === document.module),
+      })
+    } else if (document.category === 'feature') {
+      reference = featureRuleIndex(document, rules)
+      const example = examples.find(
+        (one) => one.module === document.module && one.feature === document.feature,
+      )
+      if (example) {
+        reference += `<p>${siteLink(document.outputPath, example.outputPath, 'この機能の受け入れ例', exampleAnchor(example))}</p>`
+      }
+    } else if (document.category === 'module-examples') {
+      reference = (examplesByModule.get(document.module ?? '') ?? [])
+        .map((example) => renderExamples(example, markdown))
+        .join('')
+    }
     files[document.outputPath] = insertAfterHeading(
       documentPage(document, documents, markdown, reference),
       `${document.id}-${slug('操作')}`,
@@ -2064,14 +2174,6 @@ export function renderDocumentationSite(args: {
     )
   }
   for (const model of args.models) files[modelPath(model)] = modelPage(model, symbols, documents)
-  const orphan = documents.find(
-    (document) =>
-      document.category === 'feature-examples' &&
-      !documents.some(
-        (owner) => owner.category === 'feature' && owner.outputPath === document.outputPath,
-      ),
-  )
-  if (orphan) throw new Error(`${orphan.path} has no feature specification to belong to`)
   validateSiteLinks(files)
   return {
     files,

@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [IdManagement](../README.md) / [ページ一覧](README.md) / メールアドレスの確認
 
-分類：[認証](../../../design/application/pages/authentication/README.md) / [プロフィール](../../../design/application/pages/authentication/profile/README.md)
+分類：[認証](../../../reference/ui-pages/authentication/README.md) / [プロフィール](../../../reference/ui-pages/authentication/profile/README.md)
 
 `email-verify`　`/account/email/verify`
 

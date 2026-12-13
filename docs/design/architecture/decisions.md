@@ -3,6 +3,17 @@
 この文書は、複数のアーキテクチャ文書に作用する判断のうち、代替案を比べたものを記録する。
 一つのモジュールに閉じた判断は、そのモジュールの `decisions.md` に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-ARCH-001](#adr-arch-001) | デプロイを三段階に分け、OpenTofu で管理する |
+| [ADR-ARCH-002](#adr-arch-002) | Modular Monolith を採る |
+| [ADR-ARCH-003](#adr-arch-003) | モジュール間の依存を共通の規則で検査する |
+| [ADR-ARCH-004](#adr-arch-004) | 共有状態を PostgreSQL に集める |
+| [ADR-ARCH-005](#adr-arch-005) | 現在の値を保存し、イベントソーシングを採らない |
+| [ADR-ARCH-006](#adr-arch-006) | ブラウザー向けの UI と API を同一オリジンにする |
+
+<a id="adr-arch-001"></a>
+
 ## デプロイを三段階に分け、OpenTofu で管理する
 
 ### 背景
@@ -41,6 +52,8 @@ Cloud Run の終了猶予や worker のスケールの制約が変わったら�
 
 [品質要件](../../requirements/quality.md)と[復旧設計](../reliability/recovery.md)。
 
+<a id="adr-arch-002"></a>
+
 ## Modular Monolith を採る
 
 ### 背景
@@ -72,6 +85,8 @@ API、ワーカー、バッチは同じ実装を共有し、モジュールの�
 ### 関連する要件
 
 [論理アーキテクチャ](logical.md#アーキテクチャ様式)、[ランタイムアーキテクチャ](runtime.md#実行単位)
+
+<a id="adr-arch-003"></a>
 
 ## モジュール間の依存を共通の規則で検査する
 
@@ -108,6 +123,8 @@ Context Map は節点に Module を置き、関係の種類だけを DDD から�
 
 [バックエンド設計：モジュール間の依存規則](../application/backend.md#モジュール間の依存規則)
 
+<a id="adr-arch-004"></a>
+
 ## 共有状態を PostgreSQL に集める
 
 ### 背景
@@ -136,6 +153,8 @@ API は複数のレプリカで動く。
 ### 関連する要件
 
 [可用性設計：共有状態](../reliability/availability.md#共有状態)
+
+<a id="adr-arch-005"></a>
 
 ## 現在の値を保存し、イベントソーシングを採らない
 
@@ -167,6 +186,8 @@ Aggregate は現在の値を保存する。
 ### 関連する要件
 
 [バックエンド設計：モジュール間イベント](../application/backend.md#モジュール間イベント)
+
+<a id="adr-arch-006"></a>
 
 ## ブラウザー向けの UI と API を同一オリジンにする
 

@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Authentication](../README.md) / [ページ一覧](README.md) / ログイン履歴とセッション
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [セキュリティ](../../../design/application/pages/account/security/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [セキュリティ](../../../reference/ui-pages/account/security/README.md)
 
 `account-activity`　`/account/activity`
 

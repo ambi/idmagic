@@ -3,6 +3,15 @@
 この文書は、DataKeys の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-DATA-KEYS-001](#adr-data-keys-001) | DEK のライフサイクルの操作をテナント管理者に公開しない |
+| [ADR-DATA-KEYS-002](#adr-data-keys-002) | 破棄の前の確認を項目を持つモジュールの FieldMigrator に委ねる |
+| [ADR-DATA-KEYS-003](#adr-data-keys-003) | バージョンの状態を暗号化と復号のたびに保存先から読む |
+| [ADR-DATA-KEYS-004](#adr-data-keys-004) | マスター鍵を常にプロセスの外に置かせる |
+
+<a id="adr-data-keys-001"></a>
+
 ## DEK のライフサイクルの操作をテナント管理者に公開しない
 
 ### 背景
@@ -42,6 +51,8 @@ DEK のローテーション、無効化、破棄は、テナントのすべて�
 | REQ-DATAKEYS-008 | [DEK のライフサイクル](features/lifecycle.md) |
 | REQ-DATAKEYS-009 | [DEK のライフサイクル](features/lifecycle.md) |
 
+<a id="adr-data-keys-002"></a>
+
 ## 破棄の前の確認を項目を持つモジュールの FieldMigrator に委ねる
 
 ### 背景
@@ -71,6 +82,8 @@ DEK のローテーション、無効化、破棄は、テナントのすべて�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-DATAKEYS-005 | [DEK のライフサイクル](features/lifecycle.md) |
+
+<a id="adr-data-keys-003"></a>
 
 ## バージョンの状態を暗号化と復号のたびに保存先から読む
 
@@ -106,6 +119,8 @@ DEK のローテーション、無効化、破棄は、テナントのすべて�
 | --- | --- |
 | REQ-DATAKEYS-002 | [DEK のライフサイクル](features/lifecycle.md) |
 | REQ-DATAKEYS-003 | [DEK のライフサイクル](features/lifecycle.md) |
+
+<a id="adr-data-keys-004"></a>
 
 ## マスター鍵を常にプロセスの外に置かせる
 

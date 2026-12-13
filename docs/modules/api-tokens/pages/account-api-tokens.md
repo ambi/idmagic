@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [ApiTokens](../README.md) / [ページ一覧](README.md) / 本人の API トークン
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [API トークン](../../../design/application/pages/account/api-tokens/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [API トークン](../../../reference/ui-pages/account/api-tokens/README.md)
 
 `account-api-tokens`　`/account/api-tokens`
 

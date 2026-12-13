@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [OAuth2](../README.md) / [ページ一覧](README.md) / アプリ間の受け入れ規則の追加
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [認可](../../../reference/ui-pages/admin/authorization/README.md)
 
 `admin-cross-app-access-new-redeem`　`/admin/cross-app-access/new-redeem`
 

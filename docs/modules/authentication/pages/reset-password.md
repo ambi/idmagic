@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Authentication](../README.md) / [ページ一覧](README.md) / パスワードの再設定
 
-分類：[認証](../../../design/application/pages/authentication/README.md) / [アカウント復旧](../../../design/application/pages/authentication/recovery/README.md)
+分類：[認証](../../../reference/ui-pages/authentication/README.md) / [アカウント復旧](../../../reference/ui-pages/authentication/recovery/README.md)
 
 `reset-password`　`/reset_password`
 

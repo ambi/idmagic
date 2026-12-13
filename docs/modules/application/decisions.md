@@ -3,6 +3,15 @@
 この文書は、Application の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-APPLICATION-001](#adr-application-001) | テナントのデフォルトとアプリケーションごとのポリシーを合成せず上書きにする |
+| [ADR-APPLICATION-002](#adr-application-002) | 信頼済みデバイスでの充足を Mfa の規則の属性として表す |
+| [ADR-APPLICATION-003](#adr-application-003) | デフォルトより弱いポリシーを禁じず警告にする |
+| [ADR-APPLICATION-004](#adr-application-004) | Application とプロトコル設定の関係を複合外部キーで保証する |
+
+<a id="adr-application-001"></a>
+
 ## テナントのデフォルトとアプリケーションごとのポリシーを合成せず上書きにする
 
 ### 背景
@@ -30,6 +39,8 @@
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-APPLICATION-010 | [サインインポリシー](features/sign-in-policy.md) |
+
+<a id="adr-application-002"></a>
 
 ## 信頼済みデバイスでの充足を Mfa の規則の属性として表す
 
@@ -59,6 +70,8 @@ MFA を要求するアプリケーションの中に、記憶済みの端末で�
 | --- | --- |
 | REQ-APPLICATION-009 | [サインインポリシー](features/sign-in-policy.md) |
 
+<a id="adr-application-003"></a>
+
 ## デフォルトより弱いポリシーを禁じず警告にする
 
 ### 背景
@@ -86,6 +99,8 @@ MFA を要求するアプリケーションの中に、記憶済みの端末で�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-APPLICATION-009 | [サインインポリシー](features/sign-in-policy.md) |
+
+<a id="adr-application-004"></a>
 
 ## Application とプロトコル設定の関係を複合外部キーで保証する
 

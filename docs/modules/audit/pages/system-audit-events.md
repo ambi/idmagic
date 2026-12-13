@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Audit](../README.md) / [ページ一覧](README.md) / システム監査イベント
 
-分類：[システムコンソール](../../../design/application/pages/system/README.md) / [監査](../../../design/application/pages/system/audit/README.md)
+分類：[システムコンソール](../../../reference/ui-pages/system/README.md) / [監査](../../../reference/ui-pages/system/audit/README.md)
 
 `system-audit-events`　`/system/audit-events`
 

@@ -3,6 +3,17 @@
 この文書は、Provisioning の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-PROVISIONING-001](#adr-provisioning-001) | 接続の削除で関連状態を破棄する |
+| [ADR-PROVISIONING-002](#adr-provisioning-002) | プロトコルに依存しない中核とプロトコルごとの薄い機能に分ける |
+| [ADR-PROVISIONING-003](#adr-provisioning-003) | 内向きの SCIM と通信の中核を共有しない |
+| [ADR-PROVISIONING-004](#adr-provisioning-004) | 下流への反映をインクリメンタル同期で保証する |
+| [ADR-PROVISIONING-005](#adr-provisioning-005) | 反映済みの状態を RemoteResourceLink に保持する |
+| [ADR-PROVISIONING-006](#adr-provisioning-006) | 無効化を未完了タスクの一時停止として扱う |
+
+<a id="adr-provisioning-001"></a>
+
 ## 接続の削除で関連状態を破棄する
 
 ### 背景
@@ -40,6 +51,8 @@
 | REQ-PROVISIONING-021 | [接続の管理](features/connection.md) |
 | REQ-PROVISIONING-022 | [プロビジョニングタスクの実行](features/task.md) |
 
+<a id="adr-provisioning-002"></a>
+
 ## プロトコルに依存しない中核とプロトコルごとの薄い機能に分ける
 
 ### 背景
@@ -67,6 +80,8 @@ SCIM 以外のプロトコルを加えても、`ProvisioningTargetClient` の実
 
 この判断は構成であり、特定の要件を正当化しない。
 
+<a id="adr-provisioning-003"></a>
+
 ## 内向きの SCIM と通信の中核を共有しない
 
 ### 背景
@@ -91,6 +106,8 @@ SCIM 以外のプロトコルを加えても、`ProvisioningTargetClient` の実
 ### 関連する要件
 
 この判断は構成であり、特定の要件を正当化しない。
+
+<a id="adr-provisioning-004"></a>
 
 ## 下流への反映をインクリメンタル同期で保証する
 
@@ -123,6 +140,8 @@ SCIM 以外のプロトコルを加えても、`ProvisioningTargetClient` の実
 | REQ-PROVISIONING-017 | [同期](features/synchronization.md) |
 | REQ-PROVISIONING-019 | [同期](features/synchronization.md) |
 
+<a id="adr-provisioning-005"></a>
+
 ## 反映済みの状態を RemoteResourceLink に保持する
 
 ### 背景
@@ -151,6 +170,8 @@ SCIM 以外のプロトコルを加えても、`ProvisioningTargetClient` の実
 | --- | --- |
 | REQ-PROVISIONING-019 | [同期](features/synchronization.md) |
 | REQ-PROVISIONING-007 | [プロビジョニングタスクの実行](features/task.md) |
+
+<a id="adr-provisioning-006"></a>
 
 ## 無効化を未完了タスクの一時停止として扱う
 

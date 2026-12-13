@@ -64,7 +64,7 @@ const DESIGN_AREA_DOCUMENTS: Record<(typeof DESIGN_AREAS)[number]['directory'], 
   }
 
 /** TypeSpec から生成する UI の索引。領域と作業カテゴリには詳細への参照を置く。 */
-export const UI_PAGE_DIRECTORY = 'docs/design/application/pages'
+export const UI_PAGE_DIRECTORY = 'docs/reference/ui-pages'
 
 /** 一次情報文書を、`docs/README.md` の区分の順に、上位から読む順序で定義する。 */
 export const SYSTEM_DOCUMENT_DIRECTORIES: ReadonlyArray<{
@@ -81,7 +81,6 @@ export const SYSTEM_DOCUMENT_DIRECTORIES: ReadonlyArray<{
     directory: `docs/design/${directory}`,
     names: DESIGN_AREA_DOCUMENTS[directory],
   })),
-  { directory: UI_PAGE_DIRECTORY, names: ['README.md'] },
   { directory: 'docs/modules', names: MODULE_INDEX_DOCUMENTS },
   {
     directory: 'docs/operations',
@@ -93,6 +92,7 @@ export const SYSTEM_DOCUMENT_DIRECTORIES: ReadonlyArray<{
       'route-priority.md',
     ],
   },
+  { directory: UI_PAGE_DIRECTORY, names: ['README.md'] },
   {
     directory: 'docs/formats',
     names: ['README.md', 'documentation-guide.md', 'specification-format.md', 'design-format.md'],
@@ -129,7 +129,7 @@ export function canonicalDocumentNames(directory: string): readonly string[] | u
  * 割り当てた分を書く。モジュールの直下には、この一覧のほかに文書を置かない。
  *
  * モジュールはアーキテクチャ設計の文書を持たない。モジュールの構成はシステムの論理
- * アーキテクチャが割り当て、モジュールの外から見た姿と主な流れは `README.md` が示す。
+ * アーキテクチャが割り当て、モジュールの外から見た責務と境界は `README.md` が示す。
  */
 export const MODULE_DOCUMENTS: readonly string[] = [
   'README.md',

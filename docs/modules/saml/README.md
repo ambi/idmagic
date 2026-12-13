@@ -5,31 +5,8 @@
 SAML 2.0 の IdP として、SP の信頼、IdP プロファイル、IdP メタデータ、AuthnRequest と Response、AssertionConsumerService、Single Logout を扱う。
 Web Browser SSO Profile に基づき、SP 起点と IdP 起点の SSO を提供する。
 
-| 扱わないもの | 担当 |
-| --- | --- |
-| プロトコルに依存しないクレームの対応付け | `ClaimMapping` |
-| Assertion の組み立てと XML 署名の部品 | XML トークンの技術的な共有ライブラリ。WS-Federation と共有する |
-| 署名鍵のライフサイクル | `SigningKeys` |
-| ブラウザーのログインセッション | `Authentication` |
-| Application への割り当て | `Application` |
-| 暗号化した Assertion、ECP、SAML の SP としての動作 | 提供しない |
-
-## 主な流れ
-
-| 流れ | 契機 | 実行する場所 | 詳細 |
-| --- | --- | --- | --- |
-| SSO | ブラウザーの `/saml/sso` または `/saml/idp/{profile_id}/sso` への要求 | `api` が、ログインセッションがなければログインの画面へ誘導し、あれば検証して SAMLResponse を ACS へ POST させる | [SAML の SSO の設計](features/sso.md#実現方式) |
-| SLO | ブラウザーの `/saml/slo` への要求 | `api` がローカルセッションを破棄する | [SAML の SSO](features/sso.md) |
-| メタデータと証明書 | SP の取得 | `api` が、要求のたびにプロファイルの証明書から組み立てる | [IdP プロファイルとメタデータ](features/idp-profile.md) |
-| 管理 API | 解決済みのテナントの `/api/admin/v1/saml/...` への要求 | `api` が、ハンドラーから同期的に保存する | [サービスプロバイダーの管理](features/service-provider.md) |
-
-## 設計の要点
-
-| 方針 | 理由 |
-| --- | --- |
-| Web Browser SSO Profile に絞る | 署名ラッピングの攻撃への露出を小さくする。詳細は[判断](decisions.md#対応の範囲を-web-browser-sso-profile-に限る) |
-| XML の処理と Assertion の組み立てを自作しない | 検証済みのライブラリと、WS-Fed の部品を使う。詳細は[判断](decisions.md#xml-の処理と-assertion-の組み立てを自作しない) |
-| 相互運用の安全性の検証をドメインの層に集約する | 宛先、発行者、audience の検証を一か所で、フェイルクローズで行う |
+[Authentication](../authentication/README.md) のセッションと、[SigningKeys](../signing-keys/README.md) の署名鍵を使う。
+暗号化 Assertion、ECP、SP としての動作の提供範囲は[標準仕様](standards.md)を参照する。
 
 ## 機能一覧
 

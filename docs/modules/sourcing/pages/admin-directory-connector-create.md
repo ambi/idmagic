@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Sourcing](../README.md) / [ページ一覧](README.md) / ディレクトリ接続の登録
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [ディレクトリ連携](../../../design/application/pages/admin/directories/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ディレクトリ連携](../../../reference/ui-pages/admin/directories/README.md)
 
 `admin-directory-connector-create`　`/admin/directory-connectors/new`
 

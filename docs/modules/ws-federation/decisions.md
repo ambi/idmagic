@@ -3,6 +3,17 @@
 この文書は、WsFederation の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-WS-FEDERATION-001](#adr-ws-federation-001) | WS-Trust の能動的な対応を usernamemixed の Issue だけに絞る |
+| [ADR-WS-FEDERATION-002](#adr-ws-federation-002) | パッシブの統合 Windows 認証を Authentication へ委ねる |
+| [ADR-WS-FEDERATION-003](#adr-ws-federation-003) | Entra のドメインフェデレーションを専用の定型設定として扱う |
+| [ADR-WS-FEDERATION-004](#adr-ws-federation-004) | Entra のドメインフェデレーションを SAML 2.0 で構成させない |
+| [ADR-WS-FEDERATION-005](#adr-ws-federation-005) | フェデレーションメタデータの公開とクレームの対応付けの担当を分ける |
+| [ADR-WS-FEDERATION-006](#adr-ws-federation-006) | Entra のドメインの解除をレルム探索で確かめる |
+
+<a id="adr-ws-federation-001"></a>
+
 ## WS-Trust の能動的な対応を usernamemixed の Issue だけに絞る
 
 ### 背景
@@ -39,6 +50,8 @@ Hybrid Join の端末は、即時の登録に失敗した後、Entra Connect が
 | REQ-WSFEDERATION-004 | [WS-Trust の能動的 STS](features/active-sts.md) |
 | REQ-WSFEDERATION-005 | [WS-Trust の能動的 STS](features/active-sts.md) |
 
+<a id="adr-ws-federation-002"></a>
+
 ## パッシブの統合 Windows 認証を Authentication へ委ねる
 
 ### 背景
@@ -70,6 +83,8 @@ Authentication が鍵、対応付け、再送拒否、サインインポリシ�
 | --- | --- |
 | REQ-WSFEDERATION-002 | [パッシブサインイン](features/passive-sign-in.md) |
 | REQ-AUTHENTICATION-042 | [Kerberos による無音サインイン](../authentication/features/negotiate.md) |
+
+<a id="adr-ws-federation-003"></a>
 
 ## Entra のドメインフェデレーションを専用の定型設定として扱う
 
@@ -103,6 +118,8 @@ Entra 以外にも定型設定が要る RP が増えた場合に、定型設定�
 | --- | --- |
 | REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
 
+<a id="adr-ws-federation-004"></a>
+
 ## Entra のドメインフェデレーションを SAML 2.0 で構成させない
 
 ### 背景
@@ -134,6 +151,8 @@ Microsoft が SAML 2.0 の構成で SHA-256 の署名と、ブラウザー以外
 | --- | --- |
 | REQ-WSFEDERATION-001 | [RP と Entra フェデレーションの管理](features/relying-party.md) |
 
+<a id="adr-ws-federation-005"></a>
+
 ## フェデレーションメタデータの公開とクレームの対応付けの担当を分ける
 
 ### 背景
@@ -163,6 +182,8 @@ WS-Fed にだけ必要なクレームの規則が増え、前段の整形で表�
 | --- | --- |
 | REQ-WSFEDERATION-002 | [パッシブサインイン](features/passive-sign-in.md) |
 | REQ-WSFEDERATION-004 | [WS-Trust の能動的 STS](features/active-sts.md) |
+
+<a id="adr-ws-federation-006"></a>
 
 ## Entra のドメインの解除をレルム探索で確かめる
 

@@ -96,6 +96,49 @@ describe('responsibilityCategories', () => {
 })
 
 describe('parseLogicalArchitecture', () => {
+  const responsibilities = [
+    '| モジュール | 実装パス | 責務 |',
+    '| --- | --- | --- |',
+    '| [System](system/README.md) | `backend/cmd` | Wiring |',
+    '| [Supplier](supplier/README.md) | `backend/supplier` | Supplies |',
+    '| [Frontend](frontend/README.md) | `frontend/` | UI |',
+  ].join('\n')
+  const publications = [
+    '| モジュール | 公開方式 | 公開パッケージ |',
+    '| --- | --- | --- |',
+    '| Supplier | `internal` | `backend/supplier/ports` |',
+    '| Frontend | `HTTP` | なし |',
+  ].join('\n')
+
+  it('matches responsibility and publication declarations by module name', () => {
+    expect(parseLogicalArchitecture(responsibilities, publications)).toEqual({
+      compositionPrefixes: ['backend/cmd'],
+      modules: [
+        { name: 'Frontend', packagePrefixes: ['frontend'], publicPackages: [] },
+        {
+          name: 'Supplier',
+          packagePrefixes: ['backend/supplier'],
+          publicPackages: ['backend/supplier/ports'],
+        },
+      ],
+    })
+  })
+
+  it('rejects missing, duplicate and unassigned publication declarations', () => {
+    expect(() =>
+      parseLogicalArchitecture(
+        responsibilities,
+        publications.replace('\n| Frontend | `HTTP` | なし |', ''),
+      ),
+    ).toThrow('Frontend: module publication is missing')
+    expect(() =>
+      parseLogicalArchitecture(responsibilities, publications + '\n| Supplier | `HTTP` | なし |'),
+    ).toThrow('duplicate or empty module publication: Supplier')
+    expect(() =>
+      parseLogicalArchitecture(responsibilities, publications + '\n| Extra | `HTTP` | なし |'),
+    ).toThrow('module publications have no responsibility row: Extra')
+  })
+
   const frontendRow =
     '| [Frontend](frontend/README.md) | `HTTP` | なし | `frontend/` | 画面とゲートウェイ |'
   const implementationTable = (rows: string[]) =>

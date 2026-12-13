@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [DataKeys](../README.md) / [ページ一覧](README.md) / 暗号化鍵の稼働状態
 
-分類：[システムコンソール](../../../design/application/pages/system/README.md) / [鍵](../../../design/application/pages/system/keys/README.md)
+分類：[システムコンソール](../../../reference/ui-pages/system/README.md) / [鍵](../../../reference/ui-pages/system/keys/README.md)
 
 `system-data-key-health`　`/system/data-keys`
 

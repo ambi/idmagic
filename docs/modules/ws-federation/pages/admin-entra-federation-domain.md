@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WsFederation](../README.md) / [ページ一覧](README.md) / ドメインの詳細
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [フェデレーション](../../../reference/ui-pages/admin/federation/README.md)
 
 `admin-entra-federation-domain`　`/admin/applications/$applicationId/entra/$domain`
 

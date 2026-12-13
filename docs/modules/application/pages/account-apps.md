@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Application](../README.md) / [ページ一覧](README.md) / 本人のアプリケーションランチャー
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [アプリケーション](../../../design/application/pages/account/applications/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [アプリケーション](../../../reference/ui-pages/account/applications/README.md)
 
 `account-apps`　`/account/apps`
 

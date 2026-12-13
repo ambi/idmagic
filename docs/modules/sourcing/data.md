@@ -47,3 +47,9 @@
 - `digest`：項目の SHA-256 の 16 進表記。同じ ID で項目の違う再送を拒否するのに使う。
 - `results`：項目ごとの外部の不変 ID、結果、エラーコードの配列。
 - `recorded_sequence`：記録した順に並べるための値。
+
+## 所有者への書き込みと由来の表示
+
+外部の表現を正規の Aggregate へ投影し、User と Group への書き込みは `IdentityWrites` から所有者へ委ねる。
+作成時の対応表は、記録の作成と同じトランザクションで確定する。
+由来の表示には `source_idmanagement` が実装する IdManagement の照会ポートを使う。表示側が受け取るのは SCIM の対応の有無である。

@@ -3,6 +3,15 @@
 この文書は、AccessControl の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+| ID | 判断 |
+| --- | --- |
+| [ADR-AUTHORIZATION-001](#adr-authorization-001) | 関係の事実を求め判断の合成を評価器に任せる |
+| [ADR-AUTHORIZATION-002](#adr-authorization-002) | 書き換え規則を和だけで組み交差と差集合を入れない |
+| [ADR-AUTHORIZATION-003](#adr-authorization-003) | リソースの列挙を上限付きの走査と 1 件ずつの判定で行う |
+| [ADR-AUTHORIZATION-004](#adr-authorization-004) | 管理 API を対話のセッションに限る |
+
+<a id="adr-authorization-001"></a>
+
 ## 関係の事実を求め判断の合成を評価器に任せる
 
 ### 背景
@@ -33,6 +42,8 @@
 | REQ-AUTHORIZATION-004 | [関係の判定](features/check.md) |
 | REQ-AUTHORIZATION-005 | [関係の判定](features/check.md) |
 
+<a id="adr-authorization-002"></a>
+
 ## 書き換え規則を和だけで組み交差と差集合を入れない
 
 ### 背景
@@ -61,6 +72,8 @@
 | --- | --- |
 | REQ-AUTHORIZATION-001 | [認可モデル](features/model.md) |
 | REQ-AUTHORIZATION-003 | [関係の判定](features/check.md) |
+
+<a id="adr-authorization-003"></a>
 
 ## リソースの列挙を上限付きの走査と 1 件ずつの判定で行う
 
@@ -93,6 +106,8 @@
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-AUTHORIZATION-007 | [関係の判定](features/check.md) |
+
+<a id="adr-authorization-004"></a>
 
 ## 管理 API を対話のセッションに限る
 
