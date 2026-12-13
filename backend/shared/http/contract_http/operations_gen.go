@@ -1404,6 +1404,25 @@ func (CreateTokenVaultConnector) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
+// CreateWagProvider は操作 CreateWagProvider が宣言した状態コードの応答だけを書く。
+type CreateWagProvider struct{}
+
+func (CreateWagProvider) Status201(c *echo.Context, body Body) error {
+	return body.writeWith(c, 201)
+}
+
+func (CreateWagProvider) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (CreateWagProvider) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (CreateWagProvider) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // DecideAccessReview は操作 DecideAccessReview が宣言した状態コードの応答だけを書く。
 type DecideAccessReview struct{}
 
@@ -4268,6 +4287,40 @@ func (GetUserProfile) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
+// GetWagProvider は操作 GetWagProvider が宣言した状態コードの応答だけを書く。
+type GetWagProvider struct{}
+
+func (GetWagProvider) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetWagProvider) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetWagProvider) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (GetWagProvider) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// GetWagSettings は操作 GetWagSettings が宣言した状態コードの応答だけを書く。
+type GetWagSettings struct{}
+
+func (GetWagSettings) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetWagSettings) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetWagSettings) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // GetWorkloadTrustBundle は操作 GetWorkloadTrustBundle が宣言した状態コードの応答だけを書く。
 type GetWorkloadTrustBundle struct{}
 
@@ -5900,6 +5953,21 @@ func (ListUserSignInActivity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+// ListWagProviders は操作 ListWagProviders が宣言した状態コードの応答だけを書く。
+type ListWagProviders struct{}
+
+func (ListWagProviders) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListWagProviders) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListWagProviders) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // ListWorkloadTrustBundles は操作 ListWorkloadTrustBundles が宣言した状態コードの応答だけを書く。
 type ListWorkloadTrustBundles struct{}
 
@@ -6466,6 +6534,25 @@ func (PutResourceToolCatalog) Status429(c *echo.Context, body Body) error {
 
 func (PutResourceToolCatalog) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
+}
+
+// PutWagSettings は操作 PutWagSettings が宣言した状態コードの応答だけを書く。
+type PutWagSettings struct{}
+
+func (PutWagSettings) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (PutWagSettings) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (PutWagSettings) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (PutWagSettings) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
 }
 
 // ReadinessProbe は操作 ReadinessProbe が宣言した状態コードの応答だけを書く。
@@ -9408,6 +9495,29 @@ func (UpdateUserProfile) Status409(c *echo.Context, body Body) error {
 
 func (UpdateUserProfile) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
+}
+
+// UpdateWagProvider は操作 UpdateWagProvider が宣言した状態コードの応答だけを書く。
+type UpdateWagProvider struct{}
+
+func (UpdateWagProvider) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateWagProvider) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateWagProvider) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateWagProvider) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateWagProvider) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
 }
 
 // UpdateWorkloadTrustBundle は操作 UpdateWorkloadTrustBundle が宣言した状態コードの応答だけを書く。

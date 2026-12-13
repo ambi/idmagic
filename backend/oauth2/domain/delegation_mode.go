@@ -6,6 +6,8 @@ import "github.com/ambi/idmagic/backend/shared/spec"
 // 発行側 (tokens_jose) と判定側がこの 1 つの定数を共有する。
 const PrincipalTypeAgent = "agent"
 
+const PrincipalTypeExternalWorkload = "external_workload"
+
 // DelegationMode はトークンが今どの立場で振る舞っているかの区別。
 // 新しい永続状態ではなく `act` チェーンと principal 種別から導出する派生値なので、
 // クレームと食い違う第二の真実は生まれない。
@@ -44,7 +46,7 @@ func DeriveDelegationMode(in DelegationSubject) DelegationMode {
 	if actChainDelegates(in.Act, in.Sub) {
 		return DelegationModeOnBehalfOf
 	}
-	if in.PrincipalType == PrincipalTypeAgent || in.Sub == "" || in.Sub == in.ClientID {
+	if in.PrincipalType == PrincipalTypeAgent || in.PrincipalType == PrincipalTypeExternalWorkload || in.Sub == "" || in.Sub == in.ClientID {
 		return DelegationModeAutonomous
 	}
 	return DelegationModeDirect

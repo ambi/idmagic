@@ -621,6 +621,9 @@ func htuWithinResource(htu, resource string) bool {
 func principalsFromToken(
 	ctx context.Context, deps ResourceAccessDeps, tenantID string, token *oauthports.IntrospectionResult,
 ) (accessports.PrincipalRef, []accessports.PrincipalRef, bool, error) {
+	if token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		return accessports.PrincipalRef{}, nil, false, nil
+	}
 	agents := oauthdomain.MergeAgentChain([]string{token.AgentID}, token.AgentChain)
 	var subject accessports.PrincipalRef
 	if token.PrincipalType == oauthdomain.PrincipalTypeAgent && token.AgentID != "" {

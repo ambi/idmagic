@@ -21,17 +21,18 @@ type IntrospectInput struct {
 }
 
 type IntrospectionResponse struct {
-	Active    bool              `json:"active"`
-	Scope     string            `json:"scope,omitempty"`
-	ClientID  string            `json:"client_id,omitempty"`
-	Sub       string            `json:"sub,omitempty"`
-	Aud       []string          `json:"aud,omitempty"`
-	TokenType string            `json:"token_type,omitempty"`
-	Exp       int64             `json:"exp,omitempty"`
-	Iat       int64             `json:"iat,omitempty"`
-	JTI       string            `json:"jti,omitempty"`
-	CNF       map[string]string `json:"cnf,omitempty"`
-	Act       map[string]any    `json:"act,omitempty"`
+	Active        bool              `json:"active"`
+	Scope         string            `json:"scope,omitempty"`
+	ClientID      string            `json:"client_id,omitempty"`
+	Sub           string            `json:"sub,omitempty"`
+	PrincipalType string            `json:"principal_type,omitempty"`
+	Aud           []string          `json:"aud,omitempty"`
+	TokenType     string            `json:"token_type,omitempty"`
+	Exp           int64             `json:"exp,omitempty"`
+	Iat           int64             `json:"iat,omitempty"`
+	JTI           string            `json:"jti,omitempty"`
+	CNF           map[string]string `json:"cnf,omitempty"`
+	Act           map[string]any    `json:"act,omitempty"`
 	// AuthorizationDetails は RFC 9396 — RS が信頼する検証点。
 	AuthorizationDetails []spec.AuthorizationDetail `json:"authorization_details,omitempty"`
 	// DelegationMode は自律実行と利用者の代理の区別。リソースサーバーが act と
@@ -88,6 +89,9 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 		if err != nil || revoked {
 			return revoked, err
 		}
+	}
+	if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		return false, nil
 	}
 	tenantID := tenantports.TenantID(ctx)
 	issuedAt := time.Unix(r.Iat, 0)
@@ -330,6 +334,9 @@ func introspectAccessToken(ctx context.Context, deps IntrospectDeps, token strin
 		// (RFC 7662 §2.2)。制約なしの提示形式は Bearer なので、無条件に代入すると
 		// 失効したトークンの応答まで値を運んでしまう。
 		resp.TokenType = oauthdomain.PresentationTokenType(r.SenderConstraint)
+		if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+			resp.PrincipalType = r.PrincipalType
+		}
 		resp.DelegationMode = oauthdomain.DeriveDelegationMode(oauthdomain.DelegationSubject{
 			Sub: r.Sub, ClientID: r.ClientID, PrincipalType: r.PrincipalType, Act: r.Act,
 		})

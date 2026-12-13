@@ -87,6 +87,7 @@ type Deps struct {
 	// identity federation.
 	// nil rejects subject_token_type=JWT URN token-exchange as unsupported.
 	WorkloadVerifier    oauthports.WorkloadTokenVerifier
+	WAGTrust            oauthports.WAGTrust
 	TokenIntrospector   oauthports.TokenIntrospector
 	IDTokenHintVerifier oauthports.IDTokenHintVerifier
 	AccessTokenDenylist oauthports.AccessTokenDenylist

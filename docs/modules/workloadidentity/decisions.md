@@ -9,6 +9,7 @@
 | [ADR-WORKLOADIDENTITY-002](#adr-workloadidentity-002) | 複数の関連付けに一致した主体は優先順位で選ばず拒否する |
 | [ADR-WORKLOADIDENTITY-003](#adr-workloadidentity-003) | SPIFFE の規則は信頼設定の種別で選び、トークンの内容で選ばない |
 | [ADR-WORKLOADIDENTITY-004](#adr-workloadidentity-004) | SPIFFE バンドルの鍵は取得した文書の形式で選び、Bundle Endpoint は `https_web` だけに対応する |
+| [ADR-WORKLOADIDENTITY-005](#adr-workloadidentity-005) | WAG の外部主体を独立した信頼登録で扱う |
 
 <a id="adr-workloadidentity-001"></a>
 
@@ -172,3 +173,38 @@ SPIFFE バンドルに `use` のない鍵を混ぜた取得元では、その鍵
 | REQ-WORKLOADIDENTITY-003 | [アテステーションの交換](features/attestation-exchange.md) |
 | REQ-WORKLOADIDENTITY-012 | [アテステーションの交換](features/attestation-exchange.md) |
 | REQ-WORKLOADIDENTITY-008 | [信頼設定と関連付けの管理](features/trust-configuration.md) |
+
+<a id="adr-workloadidentity-005"></a>
+
+## WAG の外部主体を独立した信頼登録で扱う
+
+### 背景
+
+既存の `WorkloadTrustBundle` は外部のクレームを IdMagic の Agent に結び付ける。
+WAG では発行元が個々のワークロードを管理し、IdMagic のテナント管理者が発行元への信頼と発行ポリシーを管理する。
+
+### 決定
+
+専用の信頼登録と、外部ワークロードごとの不透明な識別子を使う。
+MCP リソースサーバーはその主体のトークンの宛先とスコープでアクセスを判定する。
+
+### 検討した代替案
+
+初回の交換で Agent を作る構成には、個々の所有者と停止状態を IdMagic へ同期する契約が要る。
+共通のサービスアカウントにひも付ける構成は既存の利用割当を使える一方、アクセストークン上の主体を集約する。
+
+### 結果と再検討の条件
+
+管理者は信頼登録と検証済みの外部主体を監査から辿る。
+既存の利用割当で外部ワークロードに権限を割り当てる要件が生じたときは、外部主体を割当の対象にする条件を検討する。
+
+再生記録は信頼登録の有効性および設定版の確認と同じトランザクションで確定する。
+署名は確定前に行い、確定後にトークンの応答を返す。
+この順序によって、署名処理の失敗後に再試行でき、同じ提示が並行した場合に一件だけを受理できる。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-021 | [WAG の発行元の信頼](features/workload-authorization-grant.md) |
+| REQ-OAUTH2-110、REQ-OAUTH2-111 | [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md) |

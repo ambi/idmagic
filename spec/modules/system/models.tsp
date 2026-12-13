@@ -199,6 +199,9 @@ model DomainEventEnvelope {
 `mise run check-event-contract` が、この宣言と読み取り箇所を同じ集合に保つ。
 """)
 model DomainEventPayload {
+  @doc("トークン交換の監査結果。WAG の発行と拒否を監査の outcome 軸で区別する。")
+  outcome?: string;
+
   @doc("イベントが属するテナント。これがないイベントは、テナントに限定した監査の検索から外れる。")
   tenantId?: string;
 

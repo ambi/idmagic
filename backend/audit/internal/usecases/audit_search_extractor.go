@@ -76,6 +76,14 @@ func ExtractSearchAttributes(rec *auditports.AuditEventRecord) map[string][]stri
 
 	set("event.type", rec.Type)
 	set("outcome", eventOutcome(rec.Type))
+	if rec.Type == "WorkloadAuthorizationGrantExchanged" {
+		switch payloadString(rec.Payload, "outcome") {
+		case "issued":
+			set("outcome", "success")
+		case "denied":
+			set("outcome", "failure")
+		}
+	}
 	agentID := payloadString(rec.Payload, "agentId")
 	agentActor := agentID != "" && agentActorEventTypes[rec.Type]
 	actorID := payloadString(rec.Payload, "actorUserId")

@@ -1112,6 +1112,34 @@ CREATE TABLE workload_trust_bundles (
 CREATE UNIQUE INDEX workload_trust_bundles_tenant_spiffe_trust_domain_key
     ON workload_trust_bundles (tenant_id, trust_domain) WHERE profile = 'spiffe';
 
+CREATE TABLE workload_wag_settings (
+    tenant_id UUID PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    revision BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE workload_wag_providers (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+    issuer TEXT NOT NULL CHECK (octet_length(issuer) BETWEEN 1 AND 2048),
+    issuer_partition JSONB,
+    audience_tenant TEXT NOT NULL DEFAULT '',
+    jwks JSONB NOT NULL,
+    policies JSONB NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    revision BIGINT NOT NULL DEFAULT 1
+);
+CREATE INDEX workload_wag_providers_tenant_issuer_idx ON workload_wag_providers (tenant_id, issuer);
+
+CREATE TABLE workload_wag_redemptions (
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    replay_key TEXT NOT NULL CHECK (octet_length(replay_key) = 43),
+    expires_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (tenant_id, replay_key)
+);
+CREATE INDEX workload_wag_redemptions_expires_at_idx ON workload_wag_redemptions (expires_at);
+
 CREATE TABLE agent_workload_bindings (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,

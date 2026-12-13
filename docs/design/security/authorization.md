@@ -12,6 +12,7 @@
 | ApiToken | テナント運用または本人のアカウント操作のための機械アクセス | `ApiTokens` が発行し、所属テナントと本人を主体に持つ JWT |
 | Client | 登録済みの連携アプリケーション | `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`tls_client_auth`、`self_signed_tls_client_auth` |
 | Agent | 自律的に動く実行主体 | クライアント資格情報、または外部のアテステーション (`WorkloadIdentity`) |
+| 外部ワークロード | WAG 発行元の管理下で自身として動く主体 | 対象の MCP リソースに宛先を限った [WAG のアクセストークン](../../modules/oauth2/features/workload-authorization-grant.md) |
 | DirectoryConnector | 閉域のディレクトリから取り込む実行単位 | 登録した公開鍵で署名した短命の JWT (`Sourcing`) |
 | 運用者 | プロセスを起動できる実行環境 | 権限ではなく実行環境そのものが境界 (`Seeding`) |
 | MCP の一覧取得 | 管理者の操作で、公開された MCP サーバーの `tools/list` を取得する IdMagic 内部の主体 (`urn:idmagic:mcp-tool-discovery`) | 資格情報を持たない。IdMagic が登録の資源だけを宛先として内部で発行し、IdMagic のどの入口でも受け付けない ([REQ-OAUTH2-096](../../modules/oauth2/features/admin-access.md#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない)) |

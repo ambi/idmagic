@@ -73,6 +73,18 @@ func (s *JWTSigner) SignLogoutToken(ctx context.Context, in logoutports.LogoutTo
 }
 
 func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTokenInput) (string, string, error) {
+	var clientID string
+	switch {
+	case in.ExternalWorkload:
+		if in.Client != nil || !strings.HasPrefix(in.Sub, "wag:") || len(in.Audiences) != 1 || in.Audiences[0] == "" || in.ExpiresAt <= 0 {
+			return "", "", errors.New("wag: an external workload requires an explicit subject, audience and expiry")
+		}
+		clientID = in.Sub
+	case in.Client != nil:
+		clientID = in.Client.ClientID
+	default:
+		return "", "", errors.New("access token requires a client")
+	}
 	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
 	if err != nil {
 		return "", "", err
@@ -87,7 +99,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	// Audiences が指定されていればそれを使う (RFC 8707 / RFC 8693)。なければ scope から
 	// デフォルトの資源を推定する (RFC 9068 §3)。account スコープの資源はレルムの IdMagic API で、
 	// その識別子は iss と同じレルムの発行者識別子である。どれにも当たらなければ client_id。
-	var aud any = in.Client.ClientID
+	var aud any = clientID
 	switch {
 	case len(in.Audiences) == 0 && slices.ContainsFunc(in.Scopes, spec.IsAccountScope):
 		aud = issuer
@@ -100,7 +112,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 		"iss":       issuer,
 		"sub":       in.Sub,
 		"aud":       aud,
-		"client_id": in.Client.ClientID,
+		"client_id": clientID,
 		"scope":     strings.Join(in.Scopes, " "),
 		"jti":       jti,
 		"iat":       now,
@@ -147,6 +159,9 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	if in.AgentID != "" {
 		claims["agent_id"] = in.AgentID
 		claims["principal_type"] = oauthdomain.PrincipalTypeAgent
+	}
+	if in.ExternalWorkload {
+		claims["principal_type"] = oauthdomain.PrincipalTypeExternalWorkload
 	}
 	// 発行時に権限を支えた Agent。失効判定が現在の束縛ではなくこの集合を読む (REQ-OAUTH2-012)。
 	if len(in.AgentChain) > 0 {
@@ -299,6 +314,11 @@ func (s *JWTSigner) IntrospectAccessToken(ctx context.Context, token string) (*o
 	}
 	if expF, _ := payload["exp"].(float64); int64(expF) < nowUnix() {
 		return &oauthports.IntrospectionResult{Active: false}, nil
+	}
+	if payload["principal_type"] == oauthdomain.PrincipalTypeExternalWorkload {
+		if expiresAt, _ := payload["exp"].(float64); int64(expiresAt) <= nowUnix() {
+			return &oauthports.IntrospectionResult{Active: false}, nil
+		}
 	}
 	// 一覧取得用のトークンは MCP サーバーへ渡すだけで、IdMagic のどの入口でも受け付けない
 	// (REQ-OAUTH2-096)。/introspect、交換、評価、管理 API と account API の検証がここを通る。

@@ -14524,6 +14524,263 @@
       ]
     },
     {
+      "name": "public.workload_wag_providers",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "issuer",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "issuer_partition",
+          "type": "jsonb",
+          "nullable": true
+        },
+        {
+          "name": "audience_tenant",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "jwks",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "policies",
+          "type": "jsonb",
+          "nullable": false
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "revision",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workload_wag_providers_pkey",
+          "def": "CREATE UNIQUE INDEX workload_wag_providers_pkey ON public.workload_wag_providers USING btree (id)",
+          "table": "public.workload_wag_providers",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_providers_tenant_issuer_idx",
+          "def": "CREATE INDEX workload_wag_providers_tenant_issuer_idx ON public.workload_wag_providers USING btree (tenant_id, issuer)",
+          "table": "public.workload_wag_providers",
+          "columns": [
+            "tenant_id",
+            "issuer"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "workload_wag_providers_issuer_check",
+          "type": "CHECK",
+          "def": "CHECK (((octet_length(issuer) >= 1) AND (octet_length(issuer) <= 2048)))",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "",
+          "columns": [
+            "issuer"
+          ]
+        },
+        {
+          "name": "workload_wag_providers_name_check",
+          "type": "CHECK",
+          "def": "CHECK (((char_length(name) >= 1) AND (char_length(name) <= 100)))",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "",
+          "columns": [
+            "name"
+          ]
+        },
+        {
+          "name": "workload_wag_providers_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_providers_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.workload_wag_redemptions",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "replay_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workload_wag_redemptions_expires_at_idx",
+          "def": "CREATE INDEX workload_wag_redemptions_expires_at_idx ON public.workload_wag_redemptions USING btree (expires_at)",
+          "table": "public.workload_wag_redemptions",
+          "columns": [
+            "expires_at"
+          ]
+        },
+        {
+          "name": "workload_wag_redemptions_pkey",
+          "def": "CREATE UNIQUE INDEX workload_wag_redemptions_pkey ON public.workload_wag_redemptions USING btree (tenant_id, replay_key)",
+          "table": "public.workload_wag_redemptions",
+          "columns": [
+            "tenant_id",
+            "replay_key"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "workload_wag_redemptions_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (tenant_id, replay_key)",
+          "table": "public.workload_wag_redemptions",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "replay_key"
+          ]
+        },
+        {
+          "name": "workload_wag_redemptions_replay_key_check",
+          "type": "CHECK",
+          "def": "CHECK ((octet_length(replay_key) = 43))",
+          "table": "public.workload_wag_redemptions",
+          "referenced_table": "",
+          "columns": [
+            "replay_key"
+          ]
+        },
+        {
+          "name": "workload_wag_redemptions_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.workload_wag_redemptions",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.workload_wag_settings",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "revision",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workload_wag_settings_pkey",
+          "def": "CREATE UNIQUE INDEX workload_wag_settings_pkey ON public.workload_wag_settings USING btree (tenant_id)",
+          "table": "public.workload_wag_settings",
+          "columns": [
+            "tenant_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "workload_wag_settings_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (tenant_id)",
+          "table": "public.workload_wag_settings",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id"
+          ]
+        },
+        {
+          "name": "workload_wag_settings_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.workload_wag_settings",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.wsfed_entra_federation_observations",
       "type": "BASE TABLE",
       "columns": [
@@ -16900,6 +17157,45 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.workload_wag_providers",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.workload_wag_redemptions",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.workload_wag_settings",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
     },
     {
       "table": "public.wsfed_entra_federation_observations",
