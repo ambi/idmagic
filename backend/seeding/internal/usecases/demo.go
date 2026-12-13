@@ -84,7 +84,7 @@ func SeedDemoData(
 			Roles: configured.Roles, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			CreatedAt: now, UpdatedAt: now,
 		}
-		if err := ensureDemoUser(ctx, users, passwordHistory, hasher, user, password, now, operations, commands); err != nil {
+		if err := ensureSeedUser(ctx, users, passwordHistory, hasher, user, password, now, operations, commands); err != nil {
 			return err
 		}
 	}
@@ -119,12 +119,12 @@ func sameDemoClient(actual, desired *oauthdomain.OAuth2Client, secret string) bo
 	return seedingdomain.SameFirstPartyClient(&left, &right)
 }
 
-func ensureDemoUser(ctx context.Context, users userports.UserRepository, history passwordports.PasswordHistoryRepository, hasher passwordports.PasswordHasher, desired *userdomain.User, password string, now time.Time, operations *resourceOperations, commands ResourceCommands) error {
+func ensureSeedUser(ctx context.Context, users userports.UserRepository, history passwordports.PasswordHistoryRepository, hasher passwordports.PasswordHasher, desired *userdomain.User, password string, now time.Time, operations *resourceOperations, commands ResourceCommands) error {
 	existing, err := users.FindBySub(ctx, desired.ID)
 	if err != nil {
 		return err
 	}
-	if err := operations.ensure("user:"+desired.ID, existing != nil, existing != nil && sameDemoUser(existing, desired, password, hasher), func() error {
+	if err := operations.ensure("user:"+desired.ID, existing != nil, existing != nil && sameSeedUser(existing, desired, password, hasher), func() error {
 		return commands.CreateUser(ctx, desired, password)
 	}); err != nil {
 		return err
@@ -145,7 +145,7 @@ func ensureDemoUser(ctx context.Context, users userports.UserRepository, history
 	})
 }
 
-func sameDemoUser(actual, desired *userdomain.User, password string, hasher passwordports.PasswordHasher) bool {
+func sameSeedUser(actual, desired *userdomain.User, password string, hasher passwordports.PasswordHasher) bool {
 	matches, err := hasher.Verify(password, actual.PasswordHash)
 	if err != nil || !matches {
 		return false

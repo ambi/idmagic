@@ -1,0 +1,147 @@
+name: idmagic
+
+x-runtime: &runtime
+  image: ${IDMAGIC_IMAGE:?Set a digest-pinned backend image}
+  restart: unless-stopped
+  environment: &environment
+    PERSISTENCE: postgres
+    DATABASE_URL: postgres://idmagic:${POSTGRES_PASSWORD:?Set a URL-safe random password}@postgres:5432/idmagic?sslmode=disable
+    ISSUER: https://${PUBLIC_HOST:?Set the public hostname}
+    WEBAUTHN_RP_ID: ${PUBLIC_HOST}
+    WEBAUTHN_RP_ORIGINS: https://${PUBLIC_HOST}
+    KEY_PROVIDER: local
+    DATA_KEY_PROVIDER: static
+    DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
+    DB_MAX_CONNS: "5"
+  secrets:
+    - source: data-master-keyset
+      target: data-master-keyset.json
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set a digest-pinned PostgreSQL 18 image}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: idmagic
+      POSTGRES_USER: idmagic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U idmagic -d idmagic]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+  schema:
+    image: ${PSQLDEF_IMAGE:?Set a digest-pinned psqldef image}
+    profiles: [tools]
+    environment: {PGPASSWORD: "${POSTGRES_PASSWORD}"}
+    volumes: [../../schema:/schema:ro]
+    command: [-U, idmagic, -h, postgres, -p, "5432", idmagic, --apply, --file, /schema/postgres.sql]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    <<: *runtime
+    environment:
+      <<: *environment
+      ADDR: :8081
+      TRUSTED_PROXY_CIDRS: 172.30.185.10/32
+
+  worker:
+    <<: *runtime
+    entrypoint: [/app/idmagic-worker]
+    stop_grace_period: 60s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set a digest-pinned frontend image}
+    restart: unless-stopped
+    environment:
+      BACKEND_ADDRESS: http://api:8081
+      SITE_ADDRESS: ${PUBLIC_HOST}
+    ports: ["80:80", "443:443"]
+    volumes: [caddy-data:/data, caddy-config:/config]
+    depends_on: [api]
+    networks:
+      default:
+        ipv4_address: 172.30.185.10
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+  batch:
+    <<: *runtime
+    profiles: [tools]
+    restart: "no"
+    entrypoint: [/app/idmagic-batch]
+
+  seed:
+    <<: *runtime
+    profiles: [tools]
+    restart: "no"
+    entrypoint: [/app/idmagic-seed]
+    environment:
+      <<: *environment
+      SEED_SECRET_ROOT: /run/idmagic-seed
+    volumes:
+      - type: bind
+        source: /etc/idmagic/seed
+        target: /run/idmagic-seed
+        read_only: true
+        bind:
+          create_host_path: false
+
+  backup:
+    image: ${POSTGRES_IMAGE}
+    profiles: [tools]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: idmagic
+      PGDATABASE: idmagic
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ../../backup:/scripts:ro
+      - ${BACKUP_DIR:-/var/lib/idmagic/backup}:/backup
+    entrypoint: [bash, /scripts/backup-postgres.sh, /backup]
+
+  restore-postgres:
+    image: ${POSTGRES_IMAGE}
+    profiles: [restore]
+    environment:
+      POSTGRES_DB: idmagic_restore
+      POSTGRES_USER: idmagic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # 復元試験だけの DB。稼働 DB のボリュームを共有しない。
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U idmagic -d idmagic_restore]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+  caddy-data:
+  caddy-config:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.185.0/24
+
+secrets:
+  data-master-keyset:
+    file: ${DATA_MASTER_KEYSET_FILE:-/etc/idmagic/data-master-keyset.json}

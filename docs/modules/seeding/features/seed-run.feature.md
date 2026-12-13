@@ -104,3 +104,13 @@
 - When `SeedOperator` が同じ `SeedRequest` を再度 `apply` する
 - Then 完了済みの論理キーは `noop` と判定される
 - Then 未完了の論理キーだけが適用され、重複なく目的の状態へ収束する
+
+## Rule: REQ-SEEDING-016 初回管理者を明示的な bootstrap で登録する
+
+### Example: EX-SEEDING-016-01 本番の初回管理者
+
+- Given デフォルトテナントと、初回管理者を指定した bootstrap マニフェストがある
+- And パスワードの参照先に運用者が用意したファイルがある
+- When 運用者が本番の bootstrap をプレビューし、同じ入力を二回適用する
+- Then プレビューでは利用者が作られない
+- Then 適用後には指定したパスワードを持つ `admin` の利用者が一人だけいる

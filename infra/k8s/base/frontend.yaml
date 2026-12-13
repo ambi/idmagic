@@ -25,7 +25,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: frontend
-          image: ghcr.io/ambi/idmagic-frontend:latest
+          image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic-frontend:latest
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

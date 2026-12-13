@@ -5,6 +5,8 @@
 push と Pull Request で実行するジョブと検査の一次情報は [`.github/workflows/idmagic-ci.yaml`](../../.github/workflows/idmagic-ci.yaml) である。
 main に対する Go race 検査の定期実行の一次情報は [`.github/workflows/idmagic-race.yaml`](../../.github/workflows/idmagic-race.yaml) である。
 実在の Envoy の試験と CodeQL の定期実行の一次情報は [`.github/workflows/idmagic-scheduled.yaml`](../../.github/workflows/idmagic-scheduled.yaml) である。
+main へのイメージ公開と PR でのコンテナのビルドは [`.github/workflows/idmagic-images.yaml`](../../.github/workflows/idmagic-images.yaml) が担う。
+公開には OIDC と Workload Identity を使い、サービスアカウントの鍵は登録しない。
 
 ## CI で検証するもの
 

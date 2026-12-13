@@ -2,7 +2,7 @@
 
 この文書は、[ランタイムアーキテクチャ](runtime.md)が宣言する実行単位を、どこへ置き、どうつなぐかを示す。
 プロファイルごとの構成では、この文書が構成要素の配置と接続を、[プラットフォーム設計](../infrastructure/platform.md)が各構成要素の実現方式と選定理由を担当する。
-`infra/` の下にある Docker Compose ファイル、Kubernetes マニフェスト、Terraform を、この文書では**構成ファイル**と呼ぶ。
+`infra/` の下にある Docker Compose ファイル、Kubernetes マニフェスト、OpenTofu を、この文書では**構成ファイル**と呼ぶ。
 
 ## 共通トポロジー
 
@@ -11,7 +11,7 @@
 配置では、次の順序を保つ。
 
 1. 利用者と管理者のブラウザーと連携アプリケーションは、同じエッジへ到達する。
-2. エッジは TLS を終端し、健全な `idmagic-frontend` へ負荷を分散する。ローカル Docker Compose はエッジを設けず、フロントエンドがホストのポートを直接開く。
+2. エッジは TLS を終端し、健全な `idmagic-frontend` へ送る。単一ホストは frontend の Caddy がエッジを兼ねる。開発用 Compose は TLS を使わない。
 3. リリース工程は、新しい API の起動前に `psqldef` でスキーマを適用する。
 4. 環境の初回には `idmagic-seed` を起動する。ローカル Docker Compose は API の起動時に初期投入を行う。
 5. スケジューラーは保守処理ごとに `idmagic-batch` を起動する。一回限りの処理は完了後に停止する。
@@ -29,21 +29,44 @@
 | PostgreSQL | デプロイ先のマネージドサービスまたはオペレーター |
 
 レーンが与える隔離と順序の扱いは[Jobs の内部設計](../../modules/jobs/features/queue.md#実現方式)で定める。
-ローカル Docker Compose だけは、一つのプロセスで全レーンを処理する。
+ローカル Docker Compose と段階 1、2 は、一つのプロセスで全レーンを処理する。
 フロントエンドゲートウェイの中継パスは設定上の許可リストで管理し、経路の契約は[フロントエンド設計](../application/frontend.md#ページの一覧)で定める。
 
 ## デプロイプロファイル
 
 共通トポロジーの各構成要素を、具体の製品とリソースへ割り当てた構成を**デプロイプロファイル**と呼ぶ。
-リポジトリは三つを持つ。
+稼働環境を三段階に分ける。
+段階 2 と 3 は計画であり、構成ファイルは持たない。
 
 | プロファイル | 構成ファイル | 用途 | 検証状況 |
 | --- | --- | --- | --- |
-| ローカル Docker Compose | `infra/docker/` | ローカル開発、デモ、復元試験 | `mise run check-compose` が構成を検査し、`mise run dev-compose` が日常の開発で起動する |
-| 汎用 Kubernetes | `infra/k8s/` | クラスターへのデプロイ | `mise run check-k8s` がレンダリングとスキーマを検査する。適用した環境の稼働実績はリポジトリから確認できない |
-| Google Cloud | `infra/k8s/` と GKE 向けの overlay（未作成） | GKE Autopilot とマネージドサービスによる、単一 VPC、単一リージョンの構成 | GKE 向けの構成ファイルはまだ無い。`infra/deploy/gcp/` にあるのは、採らなかった Cloud Run 案のひな型である |
+| 1. 単一ホスト | `infra/deploy/single-host/` | GCE 一台の Compose、PostgreSQL 同居、Caddy で TLS を終端 | 未適用。GCP プロジェクトと課金設定の準備待ち |
+| 2. 中間 | 未作成 | Cloud Run、常時一台の worker pool、小さな Cloud SQL、Cloudflare またはロードバランサー | 計画 |
+| 3. 想定規模 | GKE 向けの構成は未作成 | GKE Autopilot と Cloud SQL の冗長化構成 | 計画。`infra/k8s/` の汎用 Kubernetes を土台にする |
+| ローカル Docker Compose | `infra/docker/` | 開発専用。デモと復元試験 | `mise run check-compose` と日常の開発で使用 |
+| 汎用 Kubernetes | `infra/k8s/` | 段階 3 の土台 | 描画とスキーマの検査のみ。実環境で未検証 |
 
-各プロファイルは構成例であり、本番環境への適用や検証の完了を示すものではない。
+移行の指標と費用は[段階を上がる条件](../infrastructure/platform.md#段階を上がる条件)で、適用と復元は[単一ホストの運用手順](../../runbooks/single-host.md)で扱う。
+
+### 単一ホストの配置
+
+```mermaid
+flowchart TB
+  Browser["ブラウザーと連携先"] -->|HTTPS| Caddy["frontend<br/>Caddy と証明書の永続ボリューム"]
+  Caddy --> Api["api"]
+  Schema["毎回のデプロイの psqldef"] --> Pg[("PostgreSQL<br/>永続ボリューム")]
+  Api --> Pg
+  Worker["worker<br/>全レーン"] --> Pg
+  Timer["ホストの systemd timer"] --> Batch["batch"]
+  Batch --> Pg
+  Timer --> Backup["pg_dump とマスター鍵の保管"]
+  Pg --> Backup
+  Backup --> Bucket["専用 GCS バケット"]
+```
+
+API と PostgreSQL にホストへの公開ポートはない。
+VM の永続ディスクに DB、Caddy の証明書、外部から配置したマスター鍵を置く。
+初期化は `idmagic-seed` の bootstrap を明示的に実行し、デモ用の初期データは常設しない。
 
 キャパシティ算出の設計入力である[想定ワークロード](../performance/capacity.md#想定ワークロード)とは別の概念である。
 前者は想定する負荷、デプロイプロファイルは構成要素の置き場所を指す。
@@ -63,8 +86,7 @@
 | `psqldef` | `schema` サービス | リリースパイプラインが起動する Job（仮） | 汎用 Kubernetes と同じ（仮） |
 | PostgreSQL | `postgres` サービス | [CloudNativePG のクラスター](../infrastructure/platform.md#汎用-kubernetes)（仮） | Cloud SQL for PostgreSQL |
 
-seed の実行単位は `infra/docker/Dockerfile` が作るイメージには入っていない。
-Job として起動するには、イメージへ加える必要がある（仮）。
+seed の実行単位はバックエンドのイメージに含める。
 
 ### プロファイルごとの構成
 

@@ -2,7 +2,7 @@
 # HTML/assets it serves (below). Responses reverse-proxied to the Go backend carry
 # their own security headers (CSP / frame-ancestors 'none' / HSTS / nosniff) from
 # the app's boundary middleware, so they are deliberately not re-set here.
-:8080 {
+{$SITE_ADDRESS::8080} {
 	encode zstd gzip
 
 	@realmBackend path_regexp realmBackend ^/realms/[^/]+/(api|scim|directory-connector|saml|ssf|session|application-icons|federationmetadata|wsfed|trust|authorize|token|revoke|introspect|resource-access|mcp|userinfo|register|par|device_authorization|bc-authorize|end_session|\.well-known|jwks|tenant-branding-assets)(/.*)?$

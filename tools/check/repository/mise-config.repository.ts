@@ -137,7 +137,8 @@ describe('Bun version boundary', () => {
   })
 
   it('builds the UI container from the same version', () => {
-    expect(dockerfile).toContain(`FROM oven/bun:${declared}-alpine AS build`)
+    const buildImage = dockerfile.match(/^FROM(?: --platform=\S+)? (\S+) AS build$/m)?.[1]
+    expect(buildImage).toBe(`oven/bun:${declared}-alpine`)
   })
 })
 

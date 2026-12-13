@@ -8,6 +8,7 @@ Kubernetes のベース構成は API、フロントエンドゲートウェイ�
 
 ```bash
 mise run check-k8s dev
+# 対象プロジェクトと、公開された二つのイメージ参照を overlay に設定してから適用する。
 mise run deploy-k8s dev
 ```
 
@@ -46,6 +47,10 @@ BASE=http://localhost:8080 ./demo.sh
 ```
 
 ## 設計
+
+単一ホストの構成は `infra/deploy/single-host/` にあり、[構築と運用の手順](../docs/runbooks/single-host.md)から適用、後退、バックアップと復元を実行する。
+`mise run check-single-host` が Compose、Caddy、OpenTofu を検証する。
+開発用 Compose は本番に使わない。
 
 ## テナントのサブドメインルーティング
 

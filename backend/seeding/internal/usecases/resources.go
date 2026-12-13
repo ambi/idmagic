@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
@@ -98,6 +99,13 @@ func (c *seedContributor) operations(ctx context.Context, request seedingdomain.
 		}
 	}
 	if request.Profile == seedingdomain.ProfileBootstrap {
+		planned := &resourceOperations{apply: apply, items: operations}
+		for _, resource := range c.manifest.Manifest.Resources {
+			if resource.Kind == seedingdomain.ResourceKindBootstrapAdmin {
+				err := c.bootstrapAdmin(ctx, resource, now, planned)
+				return planned.items, err
+			}
+		}
 		return operations, nil
 	}
 	if request.Profile == seedingdomain.ProfilePerformance {
@@ -129,6 +137,40 @@ func (c *seedContributor) operations(ctx context.Context, request seedingdomain.
 	}
 	err := SeedDemoApplications(ctx, c.deps.Applications, c.deps.AssignmentRepo, *demo.Demo, now, demoOperations, c.commands)
 	return demoOperations.items, err
+}
+
+func (c *seedContributor) bootstrapAdmin(ctx context.Context, resource seedingdomain.Resource, now time.Time, operations *resourceOperations) error {
+	password := c.manifest.Secret(resource.LogicalKey, seedingdomain.BootstrapAdminCredentialName)
+	user := &userdomain.User{
+		ID: resource.Admin.ID, TenantID: tenancydomain.DefaultTenantID,
+		PreferredUsername: strings.TrimSpace(resource.Admin.Username),
+		Roles:             []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	byName, err := c.deps.UserRepo.FindByUsername(ctx, user.TenantID, user.PreferredUsername)
+	if err != nil {
+		return err
+	}
+	if byName != nil && byName.ID != user.ID {
+		return operations.ensure("user:"+user.ID, true, false, nil)
+	}
+	byID, err := c.deps.UserRepo.FindBySubIncludingDeleted(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	if byID != nil && (byID.TenantID != user.TenantID || byID.Lifecycle.Status != idmdomain.UserStatusActive) {
+		return operations.ensure("user:"+user.ID, true, false, nil)
+	}
+	if byID == nil {
+		count, err := c.deps.UserRepo.Count(ctx, user.TenantID)
+		if err != nil {
+			return err
+		}
+		if count != 0 {
+			return operations.ensure("user:"+user.ID, true, false, nil)
+		}
+	}
+	return ensureSeedUser(ctx, c.deps.UserRepo, c.deps.PasswordHistoryRepo, c.deps.Hasher, user, password, now, operations, c.commands)
 }
 
 func (c *seedContributor) performanceOperations(ctx context.Context, request seedingdomain.Request, apply bool, operations []seedingdomain.Operation, now time.Time) ([]seedingdomain.Operation, error) {

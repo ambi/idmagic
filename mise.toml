@@ -3,6 +3,7 @@ min_version = "2026.10.0"
 [tools]
 go = "1.27.4"
 bun = "1.4.5"
+"aqua:opentofu/opentofu" = "1.13.11"
 "aqua:golangci/golangci-lint" = "2.15.0"
 "aqua:sqlc-dev/sqlc" = "1.31.1"
 "aqua:kubernetes-sigs/kustomize" = "5.8.3"
@@ -1429,6 +1430,24 @@ go run ./backend/cmd/idmagic-seed --environment "${1:-development}" --profile pe
 
 # ---- コンテナ、データベース、配備、監視、負荷試験 ----
 
+[tasks.apply-single-host]
+description = "Apply a reviewed OpenTofu plan after the change has been merged"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+test "$#" -eq 1 || { echo "usage: mise run apply-single-host -- <saved-plan>" >&2; exit 2; }
+tofu -chdir=infra/deploy/single-host/tofu apply "$1"
+'''
+
+[tasks.apply-single-host-bootstrap]
+description = "Apply a reviewed GCP bootstrap plan"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+test "$#" -eq 1 || { echo "usage: mise run apply-single-host-bootstrap -- <saved-plan>" >&2; exit 2; }
+tofu -chdir=infra/deploy/single-host/bootstrap apply "$1"
+'''
+
 [tasks.backup-postgres]
 description = "Create a pg_dump backup and checksum"
 run = '''
@@ -1437,6 +1456,17 @@ set -eu
 test "$#" -ge 1 || { echo "usage: mise run backup-postgres -- <output-dir>" >&2; exit 2; }
 ./infra/backup/backup-postgres.sh "$1"
 '''
+
+[tasks.backup-single-host]
+description = "Back up the single host to its dedicated bucket (run on the VM)"
+run = "sudo /usr/local/bin/idmagic-host backup"
+
+[tasks.build-container-images]
+description = "Build backend and frontend container images for linux/amd64"
+run = [
+  "docker build --platform linux/amd64 -f infra/docker/Dockerfile -t idmagic:local .",
+  "docker build --platform linux/amd64 -t idmagic-frontend:local frontend",
+]
 
 [tasks.check-compose]
 description = "Validate Docker Compose configuration"
@@ -1486,12 +1516,23 @@ run = [
 description = "Verify PostgreSQL schema convergence and that the generated schema reference is current"
 run = "./infra/schema/check-convergence.sh"
 
+[tasks.check-single-host]
+description = "Validate the single-host Compose, Caddy, and OpenTofu configuration"
+run = "bash infra/deploy/single-host/check.sh"
+
 [tasks.deploy-k8s]
 description = "Apply a Kubernetes overlay"
 run = '''
 #!/usr/bin/env sh
 set -eu
-kubectl apply -k "infra/k8s/overlays/${1:-dev}"
+rendered=$(mktemp)
+trap 'rm -f "$rendered"' EXIT HUP INT TERM
+kustomize build "infra/k8s/overlays/${1:-dev}" > "$rendered"
+if rg -q '^\s*image:.*(docker\.pkg\.dev/PROJECT_ID/|@sha256:0{64}$|/idmagic(-frontend)?:dev$)' "$rendered"; then
+  echo "Set the target registry and published image references in the overlay before deploying." >&2
+  exit 2
+fi
+kubectl apply -f "$rendered"
 '''
 
 [tasks.deploy-monitoring]
@@ -1502,6 +1543,10 @@ run = "kubectl apply -k infra/k8s/monitoring"
 description = "Apply Prometheus Operator monitoring assets"
 run = "kubectl apply -k infra/k8s/monitoring/operator"
 
+[tasks.deploy-single-host]
+description = "Deploy a staged release on the single host (run on the VM)"
+run = 'sudo /usr/local/bin/idmagic-host deploy "$@"'
+
 [tasks.dev-compose]
 description = "Start the Docker Compose development stack"
 run = "docker compose -f infra/docker/docker-compose.dev.yaml up --build -d"
@@ -1510,9 +1555,34 @@ run = "docker compose -f infra/docker/docker-compose.dev.yaml up --build -d"
 description = "Stop the Docker Compose development stack"
 run = "docker compose -f infra/docker/docker-compose.dev.yaml down"
 
+[tasks.format-single-host]
+description = "Format the single-host OpenTofu configuration"
+run = [
+  "tofu -chdir=infra/deploy/single-host/tofu fmt",
+  "tofu -chdir=infra/deploy/single-host/bootstrap fmt",
+]
+
+[tasks.gcp]
+description = "Run the optional Google Cloud CLI for operator login and IAP access"
+tools = { gcloud = "595.0.0" }
+run = 'gcloud "$@"'
+
 [tasks.generate-schema-reference]
 description = "Regenerate the schema reference JSON the documentation site renders"
 run = "./infra/schema/generate-reference.sh"
+
+[tasks.init-single-host]
+description = "Initialize OpenTofu with the existing versioned state bucket"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+test "$#" -eq 1 || { echo "usage: mise run init-single-host -- <state-bucket>" >&2; exit 2; }
+tofu -chdir=infra/deploy/single-host/tofu init -backend-config="bucket=$1"
+'''
+
+[tasks.init-single-host-bootstrap]
+description = "Initialize the one-time GCP project and state-bucket bootstrap"
+run = "tofu -chdir=infra/deploy/single-host/bootstrap init"
 
 [tasks.inspect-container-image]
 description = "Inspect the registry manifest and digest of a container image"
@@ -1522,6 +1592,26 @@ run = 'docker buildx imagetools inspect "$@"'
 description = "Follow Docker Compose development logs"
 raw = true
 run = "docker compose -f infra/docker/docker-compose.dev.yaml logs -f"
+
+[tasks.migrate-single-host-bootstrap-state]
+description = "Move the bootstrap state from local storage to its created GCS bucket"
+raw = true
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+test "$#" -eq 1 || { echo "usage: mise run migrate-single-host-bootstrap-state -- <state-bucket>" >&2; exit 2; }
+bootstrap_dir=infra/deploy/single-host/bootstrap
+jq -n --arg bucket "$1" '{terraform:{backend:{gcs:{bucket:$bucket,prefix:"idmagic/bootstrap"}}}}' > "$bootstrap_dir/backend_override.tf.json"
+tofu -chdir="$bootstrap_dir" init -migrate-state
+'''
+
+[tasks.plan-single-host]
+description = "Plan GCP resources using the initialized remote backend"
+run = 'tofu -chdir=infra/deploy/single-host/tofu plan "$@"'
+
+[tasks.plan-single-host-bootstrap]
+description = "Plan the GCP project and versioned state bucket"
+run = 'tofu -chdir=infra/deploy/single-host/bootstrap plan "$@"'
 
 [tasks.restore-drill]
 description = "Run the local backup and restore drill"
@@ -1536,6 +1626,10 @@ test "$#" -ge 2 || { echo "usage: mise run restore-postgres -- <backup-file> <da
 ./infra/backup/restore-postgres.sh "$1" --yes-restore-into-this-database "$2"
 '''
 
+[tasks.restore-single-host]
+description = "Restore into an isolated PostgreSQL service (run on the VM)"
+run = 'sudo /usr/local/bin/idmagic-host restore "$@"'
+
 [tasks.rollback-k8s]
 description = "Roll back a Kubernetes deployment"
 run = '''
@@ -1544,9 +1638,17 @@ set -eu
 kubectl rollout undo "deployment/${1:-idmagic-api}"
 '''
 
+[tasks.rollback-single-host]
+description = "Deploy the previous digest-pinned release (run on the VM)"
+run = "sudo /usr/local/bin/idmagic-host rollback"
+
 [tasks.schema-compose]
 description = "Reapply the PostgreSQL schema in Docker Compose"
 run = "docker compose -f infra/docker/docker-compose.dev.yaml run --rm schema"
+
+[tasks.seed-single-host]
+description = "Explicitly seed a deployed single host (run on the VM)"
+run = 'sudo /usr/local/bin/idmagic-host seed "$@"'
 
 [tasks.test-k6-smoke]
 description = "Execute the tenant-local OAuth smoke test"
@@ -1554,6 +1656,9 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 base_url=${1:-http://host.docker.internal:8080/realms/default}
-browser_origin=${2:-http://localhost:8080}
-docker run --rm -e IDMAGIC_BASE_URL="$base_url" -e IDMAGIC_BROWSER_ORIGIN="$browser_origin" -v "$PWD/load/k6:/scripts:ro" grafana/k6:2.4.0 run /scripts/oauth-smoke.js
+browser_origin=${2:-${IDMAGIC_BROWSER_ORIGIN:-http://localhost:8080}}
+docker run --rm -e IDMAGIC_BASE_URL="$base_url" -e IDMAGIC_BROWSER_ORIGIN="$browser_origin" \
+  -e IDMAGIC_CLIENT_ID -e IDMAGIC_CLIENT_SECRET -e IDMAGIC_USERNAME -e IDMAGIC_PASSWORD \
+  -e IDMAGIC_REDIRECT_URI -e K6_VUS -e K6_ITERATIONS \
+  -v "$PWD/load/k6:/scripts:ro" grafana/k6:2.4.0 run /scripts/oauth-smoke.js
 '''
