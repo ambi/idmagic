@@ -1,0 +1,10 @@
+[Unit]
+Description=IdMagic hourly maintenance
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

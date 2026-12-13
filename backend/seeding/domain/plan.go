@@ -50,6 +50,14 @@ type Request struct {
 	BatchSize              int
 }
 
+// LockEnvironment は同じデータを変える bootstrap を環境名にかかわらず直列化する。
+func (r Request) LockEnvironment() Environment {
+	if r.Profile == ProfileBootstrap {
+		return ""
+	}
+	return r.Environment
+}
+
 const (
 	DefaultPerformanceCountLimit  = 10_000
 	AbsolutePerformanceCountLimit = 100_000

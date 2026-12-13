@@ -30,7 +30,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/ambi/idmagic:latest
+          image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
           imagePullPolicy: IfNotPresent
           command: [/app/idmagic-worker]
           ports:
@@ -92,7 +92,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/ambi/idmagic:latest
+          image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
           imagePullPolicy: IfNotPresent
           command: [/app/idmagic-worker]
           ports:
@@ -154,7 +154,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: worker
-          image: ghcr.io/ambi/idmagic:latest
+          image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
           imagePullPolicy: IfNotPresent
           command: [/app/idmagic-worker]
           ports:

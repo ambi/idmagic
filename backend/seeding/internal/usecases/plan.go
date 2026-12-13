@@ -70,7 +70,7 @@ func Run(ctx context.Context, request seedingdomain.Request, contributor Contrib
 }
 
 func lockFor(request seedingdomain.Request) *sync.Mutex {
-	key := string(request.Environment) + ":" + string(request.Profile) + ":" + request.TenantID
+	key := string(request.LockEnvironment()) + ":" + string(request.Profile) + ":" + request.TenantID
 	requestLocks.Lock()
 	defer requestLocks.Unlock()
 	if lock := requestLocks.values[key]; lock != nil {

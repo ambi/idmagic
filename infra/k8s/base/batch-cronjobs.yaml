@@ -18,7 +18,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: batch
-              image: ghcr.io/ambi/idmagic:latest
+              image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
               command: ["/app/idmagic-batch", "retention-sweep"]
               envFrom:
                 - configMapRef: { name: idmagic-runtime }
@@ -44,7 +44,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: batch
-              image: ghcr.io/ambi/idmagic:latest
+              image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
               command:
                 - /app/idmagic-batch
                 - signing-key-lifecycle
@@ -74,7 +74,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: batch
-              image: ghcr.io/ambi/idmagic:latest
+              image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
               command:
                 - /app/idmagic-batch
                 - data-key-lifecycle

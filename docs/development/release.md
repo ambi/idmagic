@@ -22,7 +22,15 @@ API、各実行レーンのワーカー、バッチ、UI は、同じ Git コミ
 
 バージョンは Semantic Versioning の `vMAJOR.MINOR.PATCH` タグで識別する。利用者に見える互換な機能追加は `MINOR`、互換性を壊す変更は `MAJOR`、互換な修正だけなら `PATCH` を上げる。固定した暦上の頻度は設けず、依存関係のない完了済みの変更を不必要に束ねない。
 
-このリポジトリには、成果物を公開するリリース用 CI がまだ無い。以下の手順は、同じコミットから不変なイメージダイジェストを作成してデプロイ先へ渡せる外部のリリース経路を前提とする。その経路が用意されるまでは、バージョンを付けても本番リリースは完了しない。
+main の push では[イメージ公開の CI](../../.github/workflows/idmagic-images.yaml)が二つのイメージを Artifact Registry へ公開する。
+PR ではビルドだけを行う。
+タグにはコミット SHA を使い、公開ジョブ実行時にリリースバージョンが付いていればそれも使う。
+main の push より後に Git タグを付ける場合は、対象コミットの `Publish digest-pinned images` ジョブを再実行する。
+再実行は元と同じコミットから正式バージョンをビルドし、コミット SHA とバージョンのタグを公開する。
+以前のビルドを使う環境は、そのビルドのダイジェストを指定する。
+再実行できる期間は元の実行から 30 日間である。[GitHub の再実行の仕様](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+適用にはジョブ要約のダイジェストを使う。
+対象プロジェクトと OIDC の変数の準備、適用、適用後の確認は[単一ホストの手順](../runbooks/single-host.md)に従う。
 
 ## リリース文書
 
@@ -50,7 +58,7 @@ API、各実行レーンのワーカー、バッチ、UI は、同じ Git コミ
 3. リリースするバージョンを決め、`VERSION`、`GIT_COMMIT`、`BUILD_DATE` を同じコミットから全バックエンド成果物へ埋め込む。UI も同じコミットから作る。
 4. `mise run update-api-baseline` で公開する OpenAPI の互換性ベースラインを固定し、差分があればリリース準備コミットに含める。初回公開では必要な公開文書も確定し、同じ準備コミットで `spec/release-state.json` の `phase` を `published` にする。通常の機能変更ではこのタスクを実行しない。
 5. `mise run check-published-api-compat` を実行し、公開状態で検査が通ることを確認する。公開済み契約が生じた後は `unpublished` へ戻さない。
-6. リリースコミットへ `vMAJOR.MINOR.PATCH` タグを付け、外部のリリース経路が生成した成果物のダイジェスト、コミット、バージョンの対応を保存する。
+6. リリースコミットへ `vMAJOR.MINOR.PATCH` タグを付けて push する。そのコミットの公開ジョブを `gh run rerun --job <ジョブ ID>` で再実行する。ジョブ要約のダイジェスト、コミット、バージョンの対応を保存する。
 
 ## 段階的な展開
 

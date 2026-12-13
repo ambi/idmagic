@@ -1,0 +1,13 @@
+schema_version: "1"
+profile: bootstrap
+resources:
+  - kind: bootstrap_admin
+    logical_key: initial-admin
+    admin:
+      id: REPLACE_WITH_NEW_UUID
+      username: REPLACE_WITH_OPERATOR_USERNAME
+    secrets:
+      password:
+        provider: file
+        locator: initial-admin-password
+        version: v1

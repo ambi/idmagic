@@ -1,0 +1,114 @@
+name: IdMagic images
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build images for review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@6a2bf717aefea8ebca7b1ee5784071323af18292
+      - uses: docker/build-push-action@eba3c53f41943132941a77df39c073d0610f72e0
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          platforms: linux/amd64
+          push: false
+      - uses: docker/build-push-action@eba3c53f41943132941a77df39c073d0610f72e0
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: false
+
+  publish:
+    name: Publish digest-pinned images
+    # 初回の取り込み後に基盤を作り、三つの変数を設定してから公開する。
+    if: >-
+      github.event_name == 'push' &&
+      vars.GCP_PROJECT_ID != '' &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      vars.GCP_CI_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY: asia-northeast1-docker.pkg.dev
+      IMAGE_ROOT: asia-northeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/idmagic
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: google-github-actions/auth@12060449e87204eca501a11f2f7f1483024afff0
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+      - name: Authenticate to Artifact Registry
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://$REGISTRY"
+      - uses: docker/setup-buildx-action@6a2bf717aefea8ebca7b1ee5784071323af18292
+      - name: Read release version
+        id: version
+        shell: bash
+        run: |
+          echo "build_date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+          version=$(git tag --points-at HEAD | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/')
+          if [[ "$version" == *$'\n'* ]]; then
+            echo "Expected at most one release version on this commit." >&2
+            exit 1
+          fi
+          backend="$IMAGE_ROOT/idmagic"
+          frontend="$IMAGE_ROOT/idmagic-frontend"
+          backend_tags="$backend:$GITHUB_SHA"
+          frontend_tags="$frontend:$GITHUB_SHA"
+          if [[ -n "$version" ]]; then
+            backend_tags+=",$backend:$version"
+            frontend_tags+=",$frontend:$version"
+          fi
+          printf 'value=%s\nbackend=%s\nfrontend=%s\n' "${version:-0.0.0-dev}" \
+            "$backend_tags" "$frontend_tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@eba3c53f41943132941a77df39c073d0610f72e0
+        id: backend
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.version.outputs.backend }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.value }}
+            GIT_COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ steps.version.outputs.build_date }}
+      - uses: docker/build-push-action@eba3c53f41943132941a77df39c073d0610f72e0
+        id: frontend
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.version.outputs.frontend }}
+      - name: Record deployable digests
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          printf 'IDMAGIC_IMAGE=%s/idmagic@%s\nFRONTEND_IMAGE=%s/idmagic-frontend@%s\n' \
+            "$IMAGE_ROOT" "$BACKEND_DIGEST" "$IMAGE_ROOT" "$FRONTEND_DIGEST" >> "$GITHUB_STEP_SUMMARY"
