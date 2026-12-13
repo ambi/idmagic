@@ -31,13 +31,13 @@ SELECT * FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2;
 SELECT * FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2 FOR SHARE;
 
 -- name: CreateWAGProvider :exec
-INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: UpdateWAGProvider :execrows
 UPDATE workload_wag_providers
-SET name = $1, jwks = $2, policies = $3, enabled = $4, revision = revision + 1
-WHERE tenant_id = $5 AND id = $6 AND revision = $7;
+SET name = $1, jwks = $2, jwks_uri = $3, policies = $4, enabled = $5, revision = revision + 1
+WHERE tenant_id = $6 AND id = $7 AND revision = $8;
 
 -- name: ReserveWAGRedemption :execrows
 INSERT INTO workload_wag_redemptions (tenant_id, replay_key, expires_at)

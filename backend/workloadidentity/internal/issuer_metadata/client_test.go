@@ -24,6 +24,7 @@ func TestDiscoverIssuerMetadata(t *testing.T) {
 	}{
 		{"size limit", `{"issuer":"https://issuer.example/tenant/","jwks_uri":"https://keys.example/jwks"}` + strings.Repeat(" ", (1<<20)-len(`{"issuer":"https://issuer.example/tenant/","jwks_uri":"https://keys.example/jwks"}`)), 200, true},
 		{"missing key URL", `{"issuer":"https://issuer.example/tenant/"}`, 200, false},
+		{"different issuer", `{"issuer":"https://issuer.example/other/","jwks_uri":"https://keys.example/jwks"}`, 200, false},
 		{"insecure key URL", `{"issuer":"https://issuer.example/tenant/","jwks_uri":"http://keys.example/jwks"}`, 200, false},
 		{"bad JSON", `{`, 200, false},
 		{"oversize", `{"issuer":"https://issuer.example/tenant/","jwks_uri":"https://keys.example/jwks"}` + strings.Repeat(" ", (1<<20)+1-len(`{"issuer":"https://issuer.example/tenant/","jwks_uri":"https://keys.example/jwks"}`)), 200, false},
@@ -77,5 +78,18 @@ func TestDiscoverValidatesRedirects(t *testing.T) {
 		if calls != want {
 			t.Fatalf("requests=%d want %d", calls, want)
 		}
+	}
+}
+
+//spec:covers REQ-WORKLOADIDENTITY-022: WAG の Discovery はリダイレクトを一度も辿らない。
+func TestWAGDiscoverRejectsRedirects(t *testing.T) {
+	client := NewWAGClient()
+	calls := 0
+	client.client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": []string{"https://issuer.example/metadata"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	if _, err := client.Discover(t.Context(), "https://issuer.example"); err == nil || calls != 1 {
+		t.Fatalf("err=%v requests=%d", err, calls)
 	}
 }

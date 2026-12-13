@@ -18,9 +18,17 @@ import (
 type Client struct{ client *http.Client }
 
 func NewClient() Client {
+	return newClient(3)
+}
+
+func NewWAGClient() Client {
+	return newClient(0)
+}
+
+func newClient(maxRedirects int) Client {
 	return Client{client: safehttp.NewClient(safehttp.Config{
 		DialTimeout: 2 * time.Second, TLSTimeout: 2 * time.Second, RequestTimeout: 3 * time.Second,
-		MaxRedirects: 3, ValidateURL: tokens_jose.ValidateJWKSURI,
+		MaxRedirects: maxRedirects, ValidateURL: tokens_jose.ValidateJWKSURI,
 	})}
 }
 

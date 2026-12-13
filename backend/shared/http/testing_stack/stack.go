@@ -598,6 +598,14 @@ func WithAgentRevocation() Option {
 	}
 }
 
+// WithWAGRemoteKeys は WAG の外向き接続をテストの発行元に差し替える。
+func WithWAGRemoteKeys(keys workloadidentity.WAGRemoteKeys) Option {
+	return func(b *builder) {
+		b.stack.WorkloadIdentity.WAGRemoteKeys = keys
+		b.deps.WorkloadIdentity = b.stack.WorkloadIdentity
+	}
+}
+
 // WithAccessControl は関係タプルの保存先と、製品のローカル評価器を配線する。
 func WithAccessControl() Option {
 	return func(b *builder) {

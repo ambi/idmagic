@@ -45,9 +45,11 @@ type WorkloadWagProvider struct {
 	TenantID        string
 	Name            string
 	Issuer          string
+	Profile         string
 	IssuerPartition []byte
 	AudienceTenant  string
 	Jwks            []byte
+	JwksUri         string
 	Policies        []byte
 	Enabled         bool
 	Revision        int64

@@ -14548,6 +14548,12 @@
           "nullable": false
         },
         {
+          "name": "profile",
+          "type": "text",
+          "nullable": false,
+          "default": "'wag'::text"
+        },
+        {
           "name": "issuer_partition",
           "type": "jsonb",
           "nullable": true
@@ -14562,6 +14568,12 @@
           "name": "jwks",
           "type": "jsonb",
           "nullable": false
+        },
+        {
+          "name": "jwks_uri",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
         },
         {
           "name": "policies",
@@ -14629,6 +14641,16 @@
           "referenced_table": "",
           "columns": [
             "id"
+          ]
+        },
+        {
+          "name": "workload_wag_providers_profile_check",
+          "type": "CHECK",
+          "def": "CHECK ((profile = ANY (ARRAY['claude_managed_agents'::text, 'wag'::text])))",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "",
+          "columns": [
+            "profile"
           ]
         },
         {

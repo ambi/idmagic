@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
+	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 	workloadusecases "github.com/ambi/idmagic/backend/workloadidentity/internal/usecases"
 )
 
@@ -27,12 +28,20 @@ type wagAssertion struct {
 	tokens_jose.UnverifiedWAG
 }
 
-func (a wagAssertion) Verify(jwks map[string]any, issuer, audience string, now time.Time) (workloadusecases.VerifiedWAGClaims, error) {
-	keys, err := tokens_jose.InlineJWKs(jwks)
-	if err != nil {
-		return workloadusecases.VerifiedWAGClaims{}, tokens_jose.ErrWAGKey
+func (a wagAssertion) Verify(provider workloaddomain.WAGProvider, remoteKeys []map[string]any, audience string, now time.Time) (workloadusecases.VerifiedWAGClaims, error) {
+	keys := remoteKeys
+	if provider.JWKSURI == "" {
+		var err error
+		keys, err = tokens_jose.InlineJWKs(provider.JWKS)
+		if err != nil {
+			return workloadusecases.VerifiedWAGClaims{}, tokens_jose.ErrWAGKey
+		}
 	}
-	result, err := a.UnverifiedWAG.Verify(keys, issuer, audience, now)
+	verify := a.UnverifiedWAG.Verify
+	if provider.Profile == workloaddomain.WAGProfileClaudeManagedAgents {
+		verify = a.VerifyClaudeManagedAgents
+	}
+	result, err := verify(keys, provider.Issuer, audience, now)
 	if err != nil {
 		return workloadusecases.VerifiedWAGClaims{}, err
 	}

@@ -23,16 +23,24 @@ model WagIssuancePolicy {
 model WagProviderCreateRequest {
   @minLength(1) @maxLength(100) name: string;
   issuer: url;
+  @doc("省くと汎用の WAG を検証する。")
+  profile?: WagProviderProfile;
   issuer_partition?: WagClaimMatch;
   @minLength(1) @maxLength(2048) audience_tenant?: string;
-  jwks: JWKS;
+  @doc("jwks、jwks_uri、discover_jwks: true のうち一つを指定する。")
+  jwks?: JWKS;
+  jwks_uri?: url;
+  discover_jwks?: true;
   @minItems(1) @maxItems(32) policies: WagIssuancePolicy[];
 }
 
 @doc("指定した項目で WAG 発行元の信頼登録を更新する。")
 model WagProviderUpdateRequest {
   @minLength(1) @maxLength(100) name?: string;
+  @doc("鍵取得元を更新する場合に jwks、jwks_uri、discover_jwks: true のうち一つを指定する。")
   jwks?: JWKS;
+  jwks_uri?: url;
+  discover_jwks?: true;
   @minItems(1) @maxItems(32) policies?: WagIssuancePolicy[];
   enabled?: boolean;
 }
@@ -42,10 +50,18 @@ model WagProviderResponse {
   id: string;
   name: string;
   issuer: url;
+  profile: WagProviderProfile;
+  @doc("外部の公開鍵を使う登録の取得先。")
+  jwks_uri?: url;
   issuer_partition?: WagClaimMatch;
   audience_tenant?: string;
   policies: WagIssuancePolicy[];
   enabled: boolean;
+}
+
+enum WagProviderProfile {
+  wag: "wag",
+  claudeManagedAgents: "claude_managed_agents",
 }
 
 model WagProviderListResponse {

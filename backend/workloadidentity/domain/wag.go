@@ -34,13 +34,22 @@ type WAGProvider struct {
 	TenantID        string
 	Name            string
 	Issuer          string
+	Profile         WAGProviderProfile
 	IssuerPartition *WAGClaimMatch
 	AudienceTenant  string
 	JWKS            map[string]any
+	JWKSURI         string
 	Policies        []WAGPolicy
 	Enabled         bool
 	Revision        int64
 }
+
+type WAGProviderProfile string
+
+const (
+	WAGProfileGeneric             WAGProviderProfile = "wag"
+	WAGProfileClaudeManagedAgents WAGProviderProfile = "claude_managed_agents"
+)
 
 func (p WAGProvider) Validate() error {
 	if strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > 100 || !ValidWAGResource(p.Issuer) ||
@@ -50,12 +59,31 @@ func (p WAGProvider) Validate() error {
 	if p.IssuerPartition != nil && (!p.IssuerPartition.valid() || p.IssuerPartition.Name == "aud_tenant") {
 		return ErrInvalidWAGProvider
 	}
+	switch p.Profile {
+	case WAGProfileGeneric:
+	case WAGProfileClaudeManagedAgents:
+		if p.ClaudeTenant() == "" {
+			return ErrInvalidWAGProvider
+		}
+	default:
+		return ErrInvalidWAGProvider
+	}
 	for _, policy := range p.Policies {
 		if !policy.valid() {
 			return ErrInvalidWAGProvider
 		}
 	}
 	return nil
+}
+
+// ClaudeTenant は Claude の発行元 URL の最後のパス要素にある顧客識別子を返す。
+func (p WAGProvider) ClaudeTenant() string {
+	u, err := url.Parse(p.Issuer)
+	if err != nil {
+		return ""
+	}
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	return path[strings.LastIndex(path, "/")+1:]
 }
 
 func (p WAGProvider) OverlapsIssuer(other WAGProvider) bool {

@@ -81,7 +81,8 @@ func (r *WAGRepository) Create(ctx context.Context, provider workloaddomain.WAGP
 		}
 		return queries.CreateWAGProvider(ctx, CreateWAGProviderParams{
 			ID: provider.ID, TenantID: provider.TenantID, Name: provider.Name, Issuer: provider.Issuer,
-			IssuerPartition: partition, AudienceTenant: provider.AudienceTenant, Jwks: keys,
+			Profile: string(provider.Profile), IssuerPartition: partition, AudienceTenant: provider.AudienceTenant,
+			Jwks: keys, JwksUri: provider.JWKSURI,
 			Policies: policies, Enabled: provider.Enabled, Revision: provider.Revision,
 		})
 	})
@@ -93,7 +94,7 @@ func (r *WAGRepository) Update(ctx context.Context, provider workloaddomain.WAGP
 		return false, err
 	}
 	count, err := New(r.Pool).UpdateWAGProvider(ctx, UpdateWAGProviderParams{
-		Name: provider.Name, Jwks: keys, Policies: policies, Enabled: provider.Enabled,
+		Name: provider.Name, Jwks: keys, JwksUri: provider.JWKSURI, Policies: policies, Enabled: provider.Enabled,
 		TenantID: provider.TenantID, ID: provider.ID, Revision: provider.Revision,
 	})
 	return count == 1, err
@@ -172,7 +173,7 @@ func wagProvidersFromRows(rows []*WorkloadWagProvider, err error) ([]workloaddom
 func wagProviderFromRow(row *WorkloadWagProvider) (*workloaddomain.WAGProvider, error) {
 	provider := &workloaddomain.WAGProvider{
 		ID: row.ID, TenantID: row.TenantID, Name: row.Name, Issuer: row.Issuer, AudienceTenant: row.AudienceTenant,
-		Enabled: row.Enabled, Revision: row.Revision,
+		Profile: workloaddomain.WAGProviderProfile(row.Profile), JWKSURI: row.JwksUri, Enabled: row.Enabled, Revision: row.Revision,
 	}
 	if len(row.IssuerPartition) != 0 {
 		if err := json.Unmarshal(row.IssuerPartition, &provider.IssuerPartition); err != nil {

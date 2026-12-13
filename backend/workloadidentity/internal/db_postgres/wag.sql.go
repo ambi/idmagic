@@ -11,8 +11,8 @@ import (
 )
 
 const createWAGProvider = `-- name: CreateWAGProvider :exec
-INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type CreateWAGProviderParams struct {
@@ -20,9 +20,11 @@ type CreateWAGProviderParams struct {
 	TenantID        string
 	Name            string
 	Issuer          string
+	Profile         string
 	IssuerPartition []byte
 	AudienceTenant  string
 	Jwks            []byte
+	JwksUri         string
 	Policies        []byte
 	Enabled         bool
 	Revision        int64
@@ -34,9 +36,11 @@ func (q *Queries) CreateWAGProvider(ctx context.Context, arg CreateWAGProviderPa
 		arg.TenantID,
 		arg.Name,
 		arg.Issuer,
+		arg.Profile,
 		arg.IssuerPartition,
 		arg.AudienceTenant,
 		arg.Jwks,
+		arg.JwksUri,
 		arg.Policies,
 		arg.Enabled,
 		arg.Revision,
@@ -77,7 +81,7 @@ func (q *Queries) EnsureWAGSettings(ctx context.Context, tenantID string) error 
 }
 
 const findWAGProvider = `-- name: FindWAGProvider :one
-SELECT id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2
 `
 
 type FindWAGProviderParams struct {
@@ -93,9 +97,11 @@ func (q *Queries) FindWAGProvider(ctx context.Context, arg FindWAGProviderParams
 		&i.TenantID,
 		&i.Name,
 		&i.Issuer,
+		&i.Profile,
 		&i.IssuerPartition,
 		&i.AudienceTenant,
 		&i.Jwks,
+		&i.JwksUri,
 		&i.Policies,
 		&i.Enabled,
 		&i.Revision,
@@ -104,7 +110,7 @@ func (q *Queries) FindWAGProvider(ctx context.Context, arg FindWAGProviderParams
 }
 
 const findWAGProvidersByIssuer = `-- name: FindWAGProvidersByIssuer :many
-SELECT id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND issuer = $2 ORDER BY id
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND issuer = $2 ORDER BY id
 `
 
 type FindWAGProvidersByIssuerParams struct {
@@ -126,9 +132,11 @@ func (q *Queries) FindWAGProvidersByIssuer(ctx context.Context, arg FindWAGProvi
 			&i.TenantID,
 			&i.Name,
 			&i.Issuer,
+			&i.Profile,
 			&i.IssuerPartition,
 			&i.AudienceTenant,
 			&i.Jwks,
+			&i.JwksUri,
 			&i.Policies,
 			&i.Enabled,
 			&i.Revision,
@@ -155,7 +163,7 @@ func (q *Queries) GetWAGSettings(ctx context.Context, tenantID string) (*Workloa
 }
 
 const listWAGProviders = `-- name: ListWAGProviders :many
-SELECT id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 ORDER BY id
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListWAGProviders(ctx context.Context, tenantID string) ([]*WorkloadWagProvider, error) {
@@ -172,9 +180,11 @@ func (q *Queries) ListWAGProviders(ctx context.Context, tenantID string) ([]*Wor
 			&i.TenantID,
 			&i.Name,
 			&i.Issuer,
+			&i.Profile,
 			&i.IssuerPartition,
 			&i.AudienceTenant,
 			&i.Jwks,
+			&i.JwksUri,
 			&i.Policies,
 			&i.Enabled,
 			&i.Revision,
@@ -247,7 +257,7 @@ func (q *Queries) SetWAGSettings(ctx context.Context, arg SetWAGSettingsParams) 
 }
 
 const shareWAGProvider = `-- name: ShareWAGProvider :one
-SELECT id, tenant_id, name, issuer, issuer_partition, audience_tenant, jwks, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2 FOR SHARE
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2 FOR SHARE
 `
 
 type ShareWAGProviderParams struct {
@@ -263,9 +273,11 @@ func (q *Queries) ShareWAGProvider(ctx context.Context, arg ShareWAGProviderPara
 		&i.TenantID,
 		&i.Name,
 		&i.Issuer,
+		&i.Profile,
 		&i.IssuerPartition,
 		&i.AudienceTenant,
 		&i.Jwks,
+		&i.JwksUri,
 		&i.Policies,
 		&i.Enabled,
 		&i.Revision,
@@ -286,13 +298,14 @@ func (q *Queries) ShareWAGSettings(ctx context.Context, tenantID string) (*Workl
 
 const updateWAGProvider = `-- name: UpdateWAGProvider :execrows
 UPDATE workload_wag_providers
-SET name = $1, jwks = $2, policies = $3, enabled = $4, revision = revision + 1
-WHERE tenant_id = $5 AND id = $6 AND revision = $7
+SET name = $1, jwks = $2, jwks_uri = $3, policies = $4, enabled = $5, revision = revision + 1
+WHERE tenant_id = $6 AND id = $7 AND revision = $8
 `
 
 type UpdateWAGProviderParams struct {
 	Name     string
 	Jwks     []byte
+	JwksUri  string
 	Policies []byte
 	Enabled  bool
 	TenantID string
@@ -304,6 +317,7 @@ func (q *Queries) UpdateWAGProvider(ctx context.Context, arg UpdateWAGProviderPa
 	result, err := q.db.Exec(ctx, updateWAGProvider,
 		arg.Name,
 		arg.Jwks,
+		arg.JwksUri,
 		arg.Policies,
 		arg.Enabled,
 		arg.TenantID,

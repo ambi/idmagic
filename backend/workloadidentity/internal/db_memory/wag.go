@@ -101,6 +101,7 @@ func (r *WAGRepository) Update(_ context.Context, p workloaddomain.WAGProvider) 
 		return false, nil
 	}
 	current.Name, current.Enabled, current.Policies, current.JWKS = p.Name, p.Enabled, p.Policies, p.JWKS
+	current.JWKSURI = p.JWKSURI
 	current.Revision++
 	provider, err := cloneWAGProvider(current)
 	if err != nil {

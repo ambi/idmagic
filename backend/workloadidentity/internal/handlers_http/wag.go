@@ -28,29 +28,36 @@ type wagSettingsRequest struct {
 }
 
 type wagProviderCreateRequest struct {
-	Name            string                        `json:"name"`
-	Issuer          string                        `json:"issuer"`
-	IssuerPartition *workloaddomain.WAGClaimMatch `json:"issuer_partition"`
-	AudienceTenant  string                        `json:"audience_tenant"`
-	JWKS            map[string]any                `json:"jwks"`
-	Policies        []workloaddomain.WAGPolicy    `json:"policies"`
+	Name            string                            `json:"name"`
+	Issuer          string                            `json:"issuer"`
+	Profile         workloaddomain.WAGProviderProfile `json:"profile"`
+	IssuerPartition *workloaddomain.WAGClaimMatch     `json:"issuer_partition"`
+	AudienceTenant  string                            `json:"audience_tenant"`
+	JWKS            map[string]any                    `json:"jwks"`
+	JWKSURI         *string                           `json:"jwks_uri"`
+	DiscoverJWKS    *bool                             `json:"discover_jwks"`
+	Policies        []workloaddomain.WAGPolicy        `json:"policies"`
 }
 
 type wagProviderUpdateRequest struct {
-	Name     *string                     `json:"name"`
-	JWKS     map[string]any              `json:"jwks"`
-	Policies *[]workloaddomain.WAGPolicy `json:"policies"`
-	Enabled  *bool                       `json:"enabled"`
+	Name         *string                     `json:"name"`
+	JWKS         map[string]any              `json:"jwks"`
+	JWKSURI      *string                     `json:"jwks_uri"`
+	DiscoverJWKS *bool                       `json:"discover_jwks"`
+	Policies     *[]workloaddomain.WAGPolicy `json:"policies"`
+	Enabled      *bool                       `json:"enabled"`
 }
 
 type wagProviderResponse struct {
-	ID              string                        `json:"id"`
-	Name            string                        `json:"name"`
-	Issuer          string                        `json:"issuer"`
-	IssuerPartition *workloaddomain.WAGClaimMatch `json:"issuer_partition,omitempty"`
-	AudienceTenant  string                        `json:"audience_tenant,omitempty"`
-	Policies        []workloaddomain.WAGPolicy    `json:"policies"`
-	Enabled         bool                          `json:"enabled"`
+	ID              string                            `json:"id"`
+	Name            string                            `json:"name"`
+	Issuer          string                            `json:"issuer"`
+	Profile         workloaddomain.WAGProviderProfile `json:"profile"`
+	JWKSURI         string                            `json:"jwks_uri,omitempty"`
+	IssuerPartition *workloaddomain.WAGClaimMatch     `json:"issuer_partition,omitempty"`
+	AudienceTenant  string                            `json:"audience_tenant,omitempty"`
+	Policies        []workloaddomain.WAGPolicy        `json:"policies"`
+	Enabled         bool                              `json:"enabled"`
 }
 
 type wagProvidersResponse struct {
@@ -58,7 +65,10 @@ type wagProvidersResponse struct {
 }
 
 func toWAGProviderResponse(p workloaddomain.WAGProvider) wagProviderResponse {
-	return wagProviderResponse{ID: p.ID, Name: p.Name, Issuer: p.Issuer, IssuerPartition: p.IssuerPartition, AudienceTenant: p.AudienceTenant, Policies: p.Policies, Enabled: p.Enabled}
+	return wagProviderResponse{
+		ID: p.ID, Name: p.Name, Issuer: p.Issuer, Profile: p.Profile, JWKSURI: p.JWKSURI,
+		IssuerPartition: p.IssuerPartition, AudienceTenant: p.AudienceTenant, Policies: p.Policies, Enabled: p.Enabled,
+	}
 }
 
 func (d Deps) handleGetWAGSettings(c *echo.Context) error {
@@ -136,9 +146,9 @@ func (d Deps) handleCreateWAGProvider(c *echo.Context) error {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	provider, err := d.WAG.CreateProvider(c.Request().Context(), workloaddomain.WAGProvider{
-		TenantID: support.RequestTenantID(c), Name: request.Name, Issuer: request.Issuer, IssuerPartition: request.IssuerPartition,
-		AudienceTenant: request.AudienceTenant, JWKS: request.JWKS, Policies: request.Policies,
-	})
+		TenantID: support.RequestTenantID(c), Name: request.Name, Issuer: request.Issuer, Profile: request.Profile,
+		IssuerPartition: request.IssuerPartition, AudienceTenant: request.AudienceTenant, Policies: request.Policies,
+	}, workloadusecases.WAGKeySource{JWKS: request.JWKS, JWKSURI: request.JWKSURI, Discover: request.DiscoverJWKS})
 	if errors.Is(err, workloaddomain.ErrInvalidWAGProvider) || errors.Is(err, workloaddomain.ErrWAGProviderOverlap) {
 		return r.Status400(c, wagInvalidProvider())
 	}
@@ -161,7 +171,8 @@ func (d Deps) handleUpdateWAGProvider(c *echo.Context) error {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	provider, err := d.WAG.UpdateProvider(c.Request().Context(), support.RequestTenantID(c), c.Param("provider_id"), workloadusecases.WAGProviderUpdate{
-		Name: request.Name, JWKS: request.JWKS, Policies: request.Policies, Enabled: request.Enabled,
+		Name: request.Name, Policies: request.Policies, Enabled: request.Enabled,
+		Keys: workloadusecases.WAGKeySource{JWKS: request.JWKS, JWKSURI: request.JWKSURI, Discover: request.DiscoverJWKS},
 	})
 	if errors.Is(err, workloaddomain.ErrInvalidWAGProvider) || errors.Is(err, workloaddomain.ErrWAGProviderChanged) {
 		return r.Status400(c, wagInvalidProvider())

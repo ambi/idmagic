@@ -147,12 +147,27 @@ func (r *JWKResolver) fetchDocument(
 	if ok && r.clock().Before(cached.expiresAt) {
 		return cached.keys, nil
 	}
+	document, err := readJWKS(ctx, r.client, raw)
+	if err != nil {
+		return nil, err
+	}
+	keys, reuseFor, err := read(document)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.cache[cacheKey] = cachedJWKS{keys: keys, expiresAt: r.clock().Add(reuseFor)}
+	r.mu.Unlock()
+	return keys, nil
+}
+
+func readJWKS(ctx context.Context, client *http.Client, raw string) (map[string]any, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, http.NoBody)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := r.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch jwks_uri: %w", err)
 	}
@@ -172,14 +187,7 @@ func (r *JWKResolver) fetchDocument(
 	if err := json.Unmarshal(data, &document); err != nil {
 		return nil, fmt.Errorf("decode jwks_uri: %w", err)
 	}
-	keys, reuseFor, err := read(document)
-	if err != nil {
-		return nil, err
-	}
-	r.mu.Lock()
-	r.cache[cacheKey] = cachedJWKS{keys: keys, expiresAt: r.clock().Add(reuseFor)}
-	r.mu.Unlock()
-	return keys, nil
+	return document, nil
 }
 
 func (r *JWKResolver) clock() time.Time {

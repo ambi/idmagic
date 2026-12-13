@@ -1123,9 +1123,11 @@ CREATE TABLE workload_wag_providers (
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     name TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
     issuer TEXT NOT NULL CHECK (octet_length(issuer) BETWEEN 1 AND 2048),
+    profile TEXT NOT NULL DEFAULT 'wag' CHECK (profile IN ('claude_managed_agents', 'wag')),
     issuer_partition JSONB,
     audience_tenant TEXT NOT NULL DEFAULT '',
     jwks JSONB NOT NULL,
+    jwks_uri TEXT NOT NULL DEFAULT '',
     policies JSONB NOT NULL,
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     revision BIGINT NOT NULL DEFAULT 1

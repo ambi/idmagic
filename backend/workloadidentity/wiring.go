@@ -5,6 +5,7 @@ import (
 
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	postgres "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
@@ -21,16 +22,18 @@ import (
 func NewMemoryModule() Module {
 	return Module{
 		TrustBundleRepo: db_memory.NewWorkloadTrustBundleRepository(), BindingRepo: db_memory.NewAgentWorkloadBindingRepository(),
-		WAGRepo:      db_memory.NewWAGRepository(),
-		jwksFallback: newJWKSFallbackMetrics(),
+		WAGRepo:       db_memory.NewWAGRepository(),
+		WAGRemoteKeys: newWAGRemoteKeys(),
+		jwksFallback:  newJWKSFallbackMetrics(),
 	}
 }
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{
 		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: pool}, BindingRepo: &db_postgres.AgentWorkloadBindingRepository{Pool: pool},
-		WAGRepo:      &db_postgres.WAGRepository{Pool: pool},
-		jwksFallback: newJWKSFallbackMetrics(),
+		WAGRepo:       &db_postgres.WAGRepository{Pool: pool},
+		WAGRemoteKeys: newWAGRemoteKeys(),
+		jwksFallback:  newJWKSFallbackMetrics(),
 	}
 }
 
@@ -50,7 +53,14 @@ func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
 }
 
 func (m Module) WAGService() workloadusecases.WAG {
-	return workloadusecases.WAG{Store: m.WAGRepo, ValidateKeys: verification_jose.ValidateWAGJWKS, ReadAssertion: verification_jose.ReadWAGAssertion}
+	return workloadusecases.WAG{
+		Store: m.WAGRepo, ValidateKeys: verification_jose.ValidateWAGJWKS, ValidateKeyURI: tokens_jose.ValidateWAGKeyURI,
+		DiscoverJWKS: m.WAGRemoteKeys.Discover, ResolveJWKS: m.WAGRemoteKeys.Resolve, ReadAssertion: verification_jose.ReadWAGAssertion,
+	}
+}
+
+func newWAGRemoteKeys() WAGRemoteKeys {
+	return WAGRemoteKeys{Discover: issuer_metadata.NewWAGClient().Discover, Resolve: tokens_jose.NewWAGKeyResolver().Resolve}
 }
 
 // TokenVerifier は管理 API と同じ JWKS 供給元を使う、OAuth2 向けの検証器を組み立てる。
