@@ -53,7 +53,7 @@ type userRevocationIssuer struct {
 }
 
 func (i userRevocationIssuer) SignAccessToken(ctx context.Context, in oauthports.AccessTokenInput) (string, string, error) {
-	if in.Sub != "" {
+	if in.Sub != "" && !in.ExternalWorkload {
 		// クライアントがサブジェクトの発行（クライアント認証情報）はエポックの行を持たない。
 		epoch, err := i.epochs.FindByUser(ctx, tenantports.TenantID(ctx), in.Sub)
 		if err != nil {

@@ -1,5 +1,60 @@
 namespace IdMagic.Contract {
 
+@doc("WAG の受け入れを制御するテナントの設定。")
+model WagSettings {
+  enabled: boolean;
+}
+
+@doc("署名済みの文字列クレームを比較する条件。")
+model WagClaimMatch {
+  @minLength(1) @maxLength(100) name: string;
+  @minLength(1) @maxLength(2048) value: string;
+}
+
+@doc("一つの MCP リソースへのトークン発行の条件とスコープ。")
+model WagIssuancePolicy {
+  resource: url;
+  @maxItems(8) claims?: WagClaimMatch[];
+  @minItems(1) @maxItems(32) scopes: string[];
+  @maxItems(32) default_scopes?: string[];
+}
+
+@doc("外部の WAG 発行元を信頼する管理者からの登録。")
+model WagProviderCreateRequest {
+  @minLength(1) @maxLength(100) name: string;
+  issuer: url;
+  issuer_partition?: WagClaimMatch;
+  @minLength(1) @maxLength(2048) audience_tenant?: string;
+  jwks: JWKS;
+  @minItems(1) @maxItems(32) policies: WagIssuancePolicy[];
+}
+
+@doc("指定した項目で WAG 発行元の信頼登録を更新する。")
+model WagProviderUpdateRequest {
+  @minLength(1) @maxLength(100) name?: string;
+  jwks?: JWKS;
+  @minItems(1) @maxItems(32) policies?: WagIssuancePolicy[];
+  enabled?: boolean;
+}
+
+@doc("WAG 発行元の信頼登録の現在の状態。")
+model WagProviderResponse {
+  id: string;
+  name: string;
+  issuer: url;
+  issuer_partition?: WagClaimMatch;
+  audience_tenant?: string;
+  policies: WagIssuancePolicy[];
+  enabled: boolean;
+}
+
+model WagProviderListResponse {
+  providers: WagProviderResponse[];
+}
+
+@doc("テナントに対応する WAG 発行元の登録がない。RFC 9457 の Problem Details で、type は urn:idmagic:error:wag_provider_not_found である。")
+model WagProviderNotFoundError is ProblemDetails;
+
 @doc("同じ信頼設定に同じ主体のパターンの関連付けが存在するため、作成を拒否した。RFC 9457 の Problem Details で、type は urn:idmagic:error:agent_workload_binding_pattern_conflict である。")
 model AgentWorkloadBindingPatternConflictError is ProblemDetails;
 

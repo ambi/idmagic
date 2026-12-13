@@ -21,6 +21,7 @@ IdManagement からの完全削除では保存先ごとの本人の記録の削�
 | 必要な判断 | 提供するモジュール | 結び方 |
 | --- | --- | --- |
 | ワークロードのアテステーションの検証 | `WorkloadIdentity` | 越えるのが提供側の公開契約の戻り値の型一つだけなので、変換のアダプターを挟まず、提供側のユースケースがポートを直接満たす |
+| WAG の信頼の検証と交換の確定 | `WorkloadIdentity` | 検証済みの外部主体と発行ポリシーを受け取り、署名後に設定版の確認と再生記録の確定を依頼する |
 | ID-JAG の発行者の信頼の解決 | `Authentication` | 組み立て地点が提供側の公開操作をポートへ渡す |
 | 管理発行トークンの組み込みリソースの公開情報と、失効用の識別情報 | `ApiTokens` | 組み立て地点が ApiTokens のスコープと組み込みクライアントの ID から構築の入力を作る。業務スコープを共有ライブラリへ移さない |
 
@@ -33,6 +34,7 @@ IdManagement からの完全削除では保存先ごとの本人の記録の削�
 | [同意](features/consent.md) | 同意の付与、参照、撤回 |
 | [デバイス認可](features/device.md) | Device Authorization Grant |
 | [トークン](features/token.md) | 発行、ローテーション、イントロスペクション、失効、UserInfo、送信者制約、委譲、ID-JAG の発行と償還 |
+| [WAG によるアクセストークンの発行](features/workload-authorization-grant.md) | 外部ワークロードに対する MCP リソース向けアクセストークンの発行 |
 | [リソースアクセスの評価](features/resource-access.md) | 登録したリソースサーバーによる、提示トークンでの操作の評価 |
 | [マネージド型 MCP Gateway](features/hosted-mcp.md) | Gateway の別途配置を不要にする登録、評価、資格情報の注入と逐次転送 |
 | [承認リクエスト](features/approval.md) | Agent の操作に対する人間の承認（CIBA） |

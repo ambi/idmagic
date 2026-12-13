@@ -326,6 +326,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	oauthRoutes := oauth2.RouteDeps{
 		McpForwarder:              d.TokenVault.McpForwarder(d.Emit),
 		WorkloadVerifier:          workloadVerifier,
+		WAGTrust:                  d.WorkloadIdentity.WAGService(),
 		IDJAGTrust:                idJagTrust,
 		Deps:                      d.Deps,
 		Authenticator:             authenticator,

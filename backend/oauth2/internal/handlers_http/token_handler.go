@@ -86,6 +86,9 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 	if err := c.Request().ParseForm(); err != nil {
 		return c.JSON(http.StatusBadRequest, support.OAuthErrorBody("invalid_request", "form parse"))
 	}
+	if c.Request().PostFormValue("grant_type") == string(spec.GrantJWTBearer) && tokens_jose.IsWAGAssertion(c.Request().PostFormValue("assertion")) {
+		return d.handleWAG(c)
+	}
 	clientStub, err := d.authenticateTokenClient(c)
 	if err != nil {
 		return writeOAuthError(c, err)
@@ -433,6 +436,15 @@ func (d Deps) handleIntrospect(c *echo.Context) error {
 	}, time.Now().UTC())
 	if err != nil {
 		return writeOAuthError(c, err)
+	}
+	if resp.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		allowed, err := d.canIntrospectWAG(c, clientStub.ID, resp.Aud)
+		if err != nil {
+			return writeOAuthError(c, err)
+		}
+		if !allowed {
+			resp = &tokenusecases.IntrospectionResponse{Active: false}
+		}
 	}
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.TokenIntrospected{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), RSClientID: clientStub.ID, TokenID: resp.JTI, Active: resp.Active})

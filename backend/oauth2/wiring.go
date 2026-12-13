@@ -146,6 +146,7 @@ type RouteDeps struct {
 	UserRevocationEpochRepo   ssports.UserRevocationEpochRepository
 	// WorkloadVerifier は token exchange の外部ワークロードのトークンを検証する。nil は拒否する。
 	WorkloadVerifier oauthports.WorkloadTokenVerifier
+	WAGTrust         oauthports.WAGTrust
 	// IDJAGTrust は ID-JAG の発行者と主体を Authentication の接続から解決する。
 	IDJAGTrust          oauthports.IDJAGIssuerTrust
 	ManagedTokenRevoker tokenusecases.ManagedTokenRevoker
@@ -293,6 +294,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		RevocationEpochRepo:         d.RevocationEpochRepo,
 		UserRevocationEpochRepo:     d.UserRevocationEpochRepo,
 		WorkloadVerifier:            d.WorkloadVerifier,
+		WAGTrust:                    d.WAGTrust,
 		TokenIntrospector:           m.TokenIntrospector,
 		IDTokenHintVerifier:         m.IDTokenHintVerifier,
 		AccessTokenDenylist:         m.AccessTokenDenylist,

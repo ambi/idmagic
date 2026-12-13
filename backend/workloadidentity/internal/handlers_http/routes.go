@@ -24,6 +24,7 @@ type Deps struct {
 	TrustBundleRepo workloadports.WorkloadTrustBundleRepository
 	BindingRepo     workloadports.AgentWorkloadBindingRepository
 	AgentRepo       agentports.AgentRepository
+	WAG             workloadusecases.WAG
 	// FetchJWKS performs the live JWKS lookup for RefreshWorkloadTrustBundleJWKS
 	// and is also the source for WorkloadVerifier's own cache (composition root
 	// wires the same adapter to both).
@@ -45,6 +46,7 @@ func (d Deps) adminBindingDeps() workloadusecases.AdminAgentWorkloadBindingDeps 
 // RegisterRoutes はテナント解決済みグループに WorkloadIdentity 管理 API を登録する。
 func RegisterRoutes(g *echo.Group, d Deps, discoverIssuer func(context.Context, string) (string, error)) {
 	d.discoverIssuer = discoverIssuer
+	registerWAGRoutes(g, d)
 	g.POST("/api/admin/v1/workload-identity/issuer-metadata", d.handleDiscoverIssuerMetadata)
 	g.POST("/api/admin/v1/workload-identity/trust-bundles/:trust_bundle_id/bindings/preview", d.handlePreviewBindings)
 	g.PATCH("/api/admin/v1/workload-identity/bindings/:binding_id", d.handleUpdateBinding)

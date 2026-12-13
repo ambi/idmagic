@@ -1143,7 +1143,7 @@ model TokenRequest {
   auth_req_id?: string;
   @doc("draft-ietf-oauth-identity-assertion-authz-grant-05：`requested_token_type` が `urn:ietf:params:oauth:token-type:id-jag` のトークン交換で、ID-JAG の宛先にするリソースの認可サーバーの発行者識別子。1 個だけ指定する。アクセストークンを求めるトークン交換では受け付けず、`invalid_target` で拒否する。")
   audience?: string;
-  @doc("JWT の認可グラント（`urn:ietf:params:oauth:grant-type:jwt-bearer` と `urn:ietf:params:oauth:grant-type:jwt-dpop`）で提示する ID-JAG。")
+  @doc("JWT の認可グラントで提示する ID-JAG または WAG。WAG は JWT Bearer グラントで提示する。")
   assertion?: string;
   client_id?: string;
   client_secret?: string;
@@ -1163,7 +1163,7 @@ model TokenRequest {
   requested_token_type?: string;
   @doc("RFC 9396：トークン交換で絞り込みを求める、構造化された詳細の JSON の文字列。任意である。")
   authorization_details?: string;
-  @doc("RFC 8707：authorization_code の引き換え、refresh_token、client_credentials、device_code、トークン交換のためのリソースインジケーター。アクセストークンを求めるトークン交換では必須である。ID-JAG の発行を除き、パラメーターを複数回指定すると `invalid_target` になる。refresh_token のグラントでは、元の付与に束縛された登録済みの有効な対象だけを再指定でき、省略時と新しいリフレッシュトークンには元の束縛を保持する。")
+  @doc("RFC 8707：authorization_code の引き換え、refresh_token、client_credentials、device_code、トークン交換と WAG のためのリソースインジケーター。アクセストークンを求めるトークン交換と WAG では必須である。ID-JAG の発行を除き、パラメーターを複数回指定すると `invalid_target` になる。refresh_token のグラントでは、元の付与に束縛された登録済みの有効な対象だけを再指定でき、省略時と新しいリフレッシュトークンには元の束縛を保持する。")
   resource?: ResourceIndicator;
 }
 
@@ -1201,6 +1201,8 @@ model IntrospectionResponse {
   scope?: string;
   client_id?: string;
   sub?: string;
+  @doc("WAG で発行された有効なトークンの外部ワークロード主体の種別。")
+  principal_type?: "external_workload";
   aud?: Audience;
   exp?: int64;
   iat?: int64;
@@ -2157,6 +2159,20 @@ model ResourceScopedTokenIssued {
   @doc("発行したトークンの `aud` に結び付くリソースの URI。")
   resource: string;
   scopes: string[];
+}
+
+@doc("WAG の交換を許可または拒否した。主体は署名検証済みの値だけを含む。")
+model WorkloadAuthorizationGrantExchanged {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  providerId?: string;
+  workloadSubjectId?: string;
+  externalSubject?: string;
+  resource?: string;
+  scopes?: string[];
+  outcome: "issued" | "denied";
+  reason?: string;
+  jti?: string;
 }
 
 

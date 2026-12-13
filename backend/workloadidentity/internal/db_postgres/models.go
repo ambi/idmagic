@@ -39,3 +39,22 @@ type WorkloadTrustBundle struct {
 	JwksCachedAt              pgtype.Timestamptz
 	JwksCached                []byte
 }
+
+type WorkloadWagProvider struct {
+	ID              string
+	TenantID        string
+	Name            string
+	Issuer          string
+	IssuerPartition []byte
+	AudienceTenant  string
+	Jwks            []byte
+	Policies        []byte
+	Enabled         bool
+	Revision        int64
+}
+
+type WorkloadWagSetting struct {
+	TenantID string
+	Enabled  bool
+	Revision int64
+}

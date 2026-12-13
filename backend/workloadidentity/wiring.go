@@ -21,6 +21,7 @@ import (
 func NewMemoryModule() Module {
 	return Module{
 		TrustBundleRepo: db_memory.NewWorkloadTrustBundleRepository(), BindingRepo: db_memory.NewAgentWorkloadBindingRepository(),
+		WAGRepo:      db_memory.NewWAGRepository(),
 		jwksFallback: newJWKSFallbackMetrics(),
 	}
 }
@@ -28,6 +29,7 @@ func NewMemoryModule() Module {
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{
 		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: pool}, BindingRepo: &db_postgres.AgentWorkloadBindingRepository{Pool: pool},
+		WAGRepo:      &db_postgres.WAGRepository{Pool: pool},
 		jwksFallback: newJWKSFallbackMetrics(),
 	}
 }
@@ -43,7 +45,12 @@ func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
 	handlers_http.RegisterRoutes(g, handlers_http.Deps{
 		Deps: d.Deps, Authenticator: d.Authenticator, AgentRepo: d.AgentRepo,
 		TrustBundleRepo: m.TrustBundleRepo, BindingRepo: m.BindingRepo, FetchJWKS: d.FetchJWKS,
+		WAG: m.WAGService(),
 	}, issuer_metadata.NewClient().Discover)
+}
+
+func (m Module) WAGService() workloadusecases.WAG {
+	return workloadusecases.WAG{Store: m.WAGRepo, ValidateKeys: verification_jose.ValidateWAGJWKS, ReadAssertion: verification_jose.ReadWAGAssertion}
 }
 
 // TokenVerifier は管理 API と同じ JWKS 供給元を使う、OAuth2 向けの検証器を組み立てる。

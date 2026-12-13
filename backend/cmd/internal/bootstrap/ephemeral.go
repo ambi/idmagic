@@ -41,6 +41,7 @@ func RunEphemeralSweepOnce(ctx context.Context, deps *Dependencies, now time.Tim
 		{"dpop_replay", deps.OAuth2.DpopReplayStore},
 		{"token_exchange_grants", deps.OAuth2.TokenExchangeGrantStore},
 		{"client_assertion_replay", deps.OAuth2.ClientAssertionReplayStore},
+		{"wag_redemptions", deps.WorkloadIdentity.WAGRepo},
 		{"access_token_denylist", deps.OAuth2.AccessTokenDenylist},
 		{"webauthn_sessions", deps.Authentication.WebAuthnSessionStore},
 		{"saml_authnrequest_replays", deps.Saml.ReplayStore},

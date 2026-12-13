@@ -12,5 +12,6 @@ import (
 type Module struct {
 	TrustBundleRepo workloadports.WorkloadTrustBundleRepository
 	BindingRepo     workloadports.AgentWorkloadBindingRepository
+	WAGRepo         workloadports.WAGRepository
 	jwksFallback    *jwksFallbackMetrics
 }

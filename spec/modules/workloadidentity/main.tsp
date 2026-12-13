@@ -8,6 +8,83 @@ using TypeSpec.OpenAPI;
 namespace IdMagic.WorkloadIdentity {
 
 namespace Operations {
+model WagSettingsSuccess {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.WagSettings;
+}
+
+model WagProvidersSuccess {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.WagProviderListResponse;
+}
+
+model WagProviderSuccess {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.WagProviderResponse;
+}
+
+model WagProviderCreated {
+  @statusCode statusCode: 201;
+  @body body: IdMagic.Contract.WagProviderResponse;
+}
+
+model WagInvalidRequestResponse {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequestError;
+}
+
+model WagProviderNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WagProviderNotFoundError;
+}
+
+alias WagAdminErrors = IdMagic.Contract.AuthenticationRequiredResponse | ListWorkloadTrustBundlesError403;
+alias WagAdminWriteErrors = IdMagic.Contract.AuthenticationRequiredResponse | RegisterWorkloadTrustBundleError403;
+
+@doc("管理者が WAG の受け入れ状態を参照する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:read"])
+@TypeSpec.OpenAPI.operationId("GetWagSettings")
+@route("/api/admin/v1/workload-identity/wag-settings")
+@get
+op GetWagSettings(): WagSettingsSuccess | WagAdminErrors;
+
+@doc("管理者が WAG の受け入れ状態を変更する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("PutWagSettings")
+@route("/api/admin/v1/workload-identity/wag-settings")
+@put
+op PutWagSettings(@body body: IdMagic.Contract.WagSettings): WagSettingsSuccess | WagInvalidRequestResponse | WagAdminWriteErrors;
+
+@doc("管理者がテナントの WAG 発行元を一覧する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:read"])
+@TypeSpec.OpenAPI.operationId("ListWagProviders")
+@route("/api/admin/v1/workload-identity/wag-providers")
+@get
+op ListWagProviders(): WagProvidersSuccess | WagAdminErrors;
+
+@doc("管理者が WAG 発行元を登録する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("CreateWagProvider")
+@route("/api/admin/v1/workload-identity/wag-providers")
+@post
+op CreateWagProvider(@body body: IdMagic.Contract.WagProviderCreateRequest): WagProviderCreated | WagInvalidRequestResponse | WagAdminWriteErrors;
+
+@doc("管理者が WAG 発行元の信頼登録を個別に参照する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:read"])
+@TypeSpec.OpenAPI.operationId("GetWagProvider")
+@route("/api/admin/v1/workload-identity/wag-providers/{provider_id}")
+@get
+op GetWagProvider(@path provider_id: string): WagProviderSuccess | WagProviderNotFoundResponse | WagAdminErrors;
+
+@doc("管理者が WAG 発行元の公開鍵、発行ポリシーまたは有効性を更新する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("UpdateWagProvider")
+@route("/api/admin/v1/workload-identity/wag-providers/{provider_id}")
+@patch
+op UpdateWagProvider(@path provider_id: string, @body body: IdMagic.Contract.WagProviderUpdateRequest): WagProviderSuccess | WagInvalidRequestResponse | WagProviderNotFoundResponse | WagAdminWriteErrors;
+
 model UpdateAgentWorkloadBindingSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AgentWorkloadBindingResponse;

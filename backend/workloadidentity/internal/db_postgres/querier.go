@@ -9,21 +9,34 @@ import (
 )
 
 type Querier interface {
+	CreateWAGProvider(ctx context.Context, arg CreateWAGProviderParams) error
 	DeleteAgentWorkloadBinding(ctx context.Context, arg DeleteAgentWorkloadBindingParams) error
+	DeleteExpiredWAGRedemptions(ctx context.Context, arg DeleteExpiredWAGRedemptionsParams) (int64, error)
 	DeleteWorkloadTrustBundle(ctx context.Context, arg DeleteWorkloadTrustBundleParams) error
+	EnsureWAGSettings(ctx context.Context, tenantID string) error
 	FindAgentWorkloadBindingByID(ctx context.Context, arg FindAgentWorkloadBindingByIDParams) (*AgentWorkloadBinding, error)
 	FindSPIFFEWorkloadTrustBundleByTrustDomain(ctx context.Context, arg FindSPIFFEWorkloadTrustBundleByTrustDomainParams) (*WorkloadTrustBundle, error)
+	FindWAGProvider(ctx context.Context, arg FindWAGProviderParams) (*WorkloadWagProvider, error)
+	FindWAGProvidersByIssuer(ctx context.Context, arg FindWAGProvidersByIssuerParams) ([]*WorkloadWagProvider, error)
 	FindWorkloadTrustBundleByID(ctx context.Context, arg FindWorkloadTrustBundleByIDParams) (*WorkloadTrustBundle, error)
 	FindWorkloadTrustBundleByIssuer(ctx context.Context, arg FindWorkloadTrustBundleByIssuerParams) (*WorkloadTrustBundle, error)
+	GetWAGSettings(ctx context.Context, tenantID string) (*WorkloadWagSetting, error)
 	ListAgentWorkloadBindingsByTrustBundle(ctx context.Context, arg ListAgentWorkloadBindingsByTrustBundleParams) ([]*AgentWorkloadBinding, error)
+	ListWAGProviders(ctx context.Context, tenantID string) ([]*WorkloadWagProvider, error)
 	ListWorkloadTrustBundlesByTenant(ctx context.Context, tenantID string) ([]*WorkloadTrustBundle, error)
+	LockWAGSettingsForProviderCreation(ctx context.Context, tenantID string) error
 	// 取得した jwks_uri が今も行の取得元で、保存済みの取得より新しい場合だけ書く。
 	RecordWorkloadTrustBundleJWKSFetched(ctx context.Context, arg RecordWorkloadTrustBundleJWKSFetchedParams) error
+	ReserveWAGRedemption(ctx context.Context, arg ReserveWAGRedemptionParams) (int64, error)
 	SaveAgentWorkloadBinding(ctx context.Context, arg SaveAgentWorkloadBindingParams) error
 	// 更新では、最後に取得できた鍵 (jwks_cached と jwks_cached_at) を読んだ値で上書きせず、
 	// jwks_uri が変わるときだけ消す。並行した取得の記録を古い値へ戻さない。
 	SaveWorkloadTrustBundle(ctx context.Context, arg SaveWorkloadTrustBundleParams) error
+	SetWAGSettings(ctx context.Context, arg SetWAGSettingsParams) (*WorkloadWagSetting, error)
+	ShareWAGProvider(ctx context.Context, arg ShareWAGProviderParams) (*WorkloadWagProvider, error)
+	ShareWAGSettings(ctx context.Context, tenantID string) (*WorkloadWagSetting, error)
 	UpdateAgentWorkloadBindingMapping(ctx context.Context, arg UpdateAgentWorkloadBindingMappingParams) (*AgentWorkloadBinding, error)
+	UpdateWAGProvider(ctx context.Context, arg UpdateWAGProviderParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

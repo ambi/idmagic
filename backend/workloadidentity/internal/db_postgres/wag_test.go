@@ -1,0 +1,80 @@
+package db_postgres
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
+	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
+	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
+)
+
+//spec:covers REQ-OAUTH2-111: 同時の再生記録の確定で一件だけが成功し、無効化前の設定版では発行を確定できない。
+func TestWAGRedemptionIsSingleUseAndBoundToTheCurrentTrust(t *testing.T) {
+	db := pgtest.Require(t)
+	ten := seedTenant(t, db)
+	ctx := t.Context()
+	now := testClock()
+	repo := &WAGRepository{Pool: db}
+	settings, err := repo.SetEnabled(ctx, ten.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := workloaddomain.WAGProvider{
+		ID: pgfixtures.NewUUID(t), TenantID: ten.ID, Name: "WAG concurrency fixture", Issuer: "https://provider.example.test",
+		Enabled: true, Revision: 1,
+	}
+	if err := repo.Create(ctx, provider); err != nil {
+		t.Fatal(err)
+	}
+	grant := workloaddomain.VerifiedWAG{
+		TenantID: ten.ID, ProviderID: provider.ID, ProviderRevision: provider.Revision, SettingsRevision: settings.Revision,
+		ExternalSubject: "workload/one", JTI: "only-once", ExpiresAt: now.Add(time.Minute),
+	}
+	type decision struct {
+		result workloaddomain.WAGCommitResult
+		err    error
+	}
+	const attempts = 6
+	var concurrent sync.WaitGroup
+	decisions := make(chan decision, attempts)
+	start := make(chan struct{})
+	for range attempts {
+		concurrent.Go(func() {
+			<-start
+			result, err := repo.CommitRedemption(ctx, grant, now)
+			decisions <- decision{result: result, err: err}
+		})
+	}
+	close(start)
+	concurrent.Wait()
+	close(decisions)
+	var committed, replayed int
+	for d := range decisions {
+		if d.err != nil {
+			t.Fatal(d.err)
+		}
+		switch d.result {
+		case workloaddomain.WAGCommitted:
+			committed++
+		case workloaddomain.WAGReplayed:
+			replayed++
+		}
+	}
+	if committed != 1 || replayed != attempts-1 {
+		t.Fatalf("accepted %d and rejected %d as replays, want one acceptance and %d replays", committed, replayed, attempts-1)
+	}
+
+	provider.Enabled = false
+	if updated, err := repo.Update(ctx, provider); err != nil || !updated {
+		t.Fatalf("disable: updated = %v, err = %v", updated, err)
+	}
+	grant.JTI = "new-after-disable"
+	if result, err := repo.CommitRedemption(ctx, grant, now); result != workloaddomain.WAGTrustChanged || err != nil {
+		t.Fatalf("disabled registration: result = %q, err = %v", result, err)
+	}
+	if deleted, err := repo.DeleteExpiredBatch(ctx, now.Add(time.Minute), attempts); deleted != 1 || err != nil {
+		t.Fatalf("expired record cleanup: deleted = %d, err = %v", deleted, err)
+	}
+}
