@@ -1,0 +1,10 @@
+[Unit]
+Description=IdMagic off-host backup
+Requires=docker.service
+After=docker.service network-online.target
+ConditionPathExists=/opt/idmagic/current
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/idmagic-host backup
+TimeoutStartSec=1h

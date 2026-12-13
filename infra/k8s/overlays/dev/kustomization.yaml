@@ -3,9 +3,9 @@ kind: Kustomization
 namespace: idmagic-dev
 resources: [../../base]
 images:
-  - name: ghcr.io/ambi/idmagic
+  - name: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic
     newTag: dev
-  - name: ghcr.io/ambi/idmagic-frontend
+  - name: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic-frontend
     newTag: dev
 patches:
   - path: api.yaml

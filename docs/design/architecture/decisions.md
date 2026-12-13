@@ -3,6 +3,44 @@
 この文書は、複数のアーキテクチャ文書に作用する判断のうち、代替案を比べたものを記録する。
 一つのモジュールに閉じた判断は、そのモジュールの `decisions.md` に置く。
 
+## デプロイを三段階に分け、OpenTofu で管理する
+
+### 背景
+
+利用者が少ない時期に、想定規模の冗長化構成の固定費と運用を持つ必要はない。
+一方で、後からレーン分離と自動スケールを必要とする構成へ移れることを保つ。
+
+### 決定
+
+単一ホストの Compose、中間の Cloud Run と小さな Cloud SQL、想定規模の GKE Autopilot と冗長化した Cloud SQL の順に進む。
+IaC に OpenTofu を採り、状態はバージョニングした GCS に置く。
+シークレットは状態と初期化データに含めない。
+段階 2 と 3 は指標と移行手順を持つ計画とし、利用するまで構成ファイルを作らない。
+Cloudflare は計算リソースに使わず、段階 1 のエッジでも必須にしない。
+
+### 検討した代替案
+
+| 案 | 採否と理由 |
+| --- | --- |
+| OpenTofu | 採用。宣言的な構成と Google provider を使え、オープンなライセンスの下で運用できる |
+| Terraform | 不採用。今回の構成に OpenTofu で不足する機能がなく、ライセンスの違いを受け入れる理由がない |
+| Pulumi | 不採用。汎用言語のランタイムとコードの構造を増やす利点が、少数の宣言的リソースでは小さい |
+| 初めから GKE | 不採用。利用者が少ない段階の月額と運用に見合わない |
+| Cloudflare Containers | 不採用。Go は Workers で直接動かず、Containers と外部 PostgreSQL が必要になる。worker が定期的に DB を読むため常時の実行費用が残る |
+| Cloudflare を最初からエッジに置く | 不採用。テスト環境は Caddy だけで TLS を終端できる。自分のドメインと WAF が必要になった時点で追加する |
+
+2026-12-13 に [OpenTofu の状態保管](https://opentofu.org/docs/language/settings/backends/gcs/)、[Cloudflare Containers の料金](https://developers.cloudflare.com/containers/platform/pricing/)と [Cloud SQL の料金](https://cloud.google.com/sql/pricing)を参照した。
+
+### 結果と再検討の条件
+
+段階 1 ではホスト障害と更新中の停止を受容する。
+移行は[測れる条件](../infrastructure/platform.md#段階を上がる条件)で判断し、DB とマスター鍵を一緒に復元する。
+Cloud Run の終了猶予や worker のスケールの制約が変わったら段階 2 と 3 の境界を見直す。
+
+### 関連する要件
+
+[品質要件](../../requirements/quality.md)と[復旧設計](../reliability/recovery.md)。
+
 ## Modular Monolith を採る
 
 ### 背景
