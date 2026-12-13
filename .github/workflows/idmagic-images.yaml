@@ -64,18 +64,24 @@ jobs:
       - uses: docker/setup-buildx-action@6a2bf717aefea8ebca7b1ee5784071323af18292
       - name: Read release version
         id: version
+        shell: bash
         run: |
           echo "build_date=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
-          version=$(git describe --tags --exact-match 2>/dev/null || true)
-          if [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "value=$version" >> "$GITHUB_OUTPUT"
-            echo "backend=$IMAGE_ROOT/idmagic:$GITHUB_SHA,$IMAGE_ROOT/idmagic:$version" >> "$GITHUB_OUTPUT"
-            echo "frontend=$IMAGE_ROOT/idmagic-frontend:$GITHUB_SHA,$IMAGE_ROOT/idmagic-frontend:$version" >> "$GITHUB_OUTPUT"
-          else
-            echo "value=0.0.0-dev" >> "$GITHUB_OUTPUT"
-            echo "backend=$IMAGE_ROOT/idmagic:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-            echo "frontend=$IMAGE_ROOT/idmagic-frontend:$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          version=$(git tag --points-at HEAD | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/')
+          if [[ "$version" == *$'\n'* ]]; then
+            echo "Expected at most one release version on this commit." >&2
+            exit 1
           fi
+          backend="$IMAGE_ROOT/idmagic"
+          frontend="$IMAGE_ROOT/idmagic-frontend"
+          backend_tags="$backend:$GITHUB_SHA"
+          frontend_tags="$frontend:$GITHUB_SHA"
+          if [[ -n "$version" ]]; then
+            backend_tags+=",$backend:$version"
+            frontend_tags+=",$frontend:$version"
+          fi
+          printf 'value=%s\nbackend=%s\nfrontend=%s\n' "${version:-0.0.0-dev}" \
+            "$backend_tags" "$frontend_tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@eba3c53f41943132941a77df39c073d0610f72e0
         id: backend
         with:

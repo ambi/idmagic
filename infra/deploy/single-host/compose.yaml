@@ -91,6 +91,16 @@ services:
     profiles: [tools]
     restart: "no"
     entrypoint: [/app/idmagic-seed]
+    environment:
+      <<: *environment
+      SEED_SECRET_ROOT: /run/idmagic-seed
+    volumes:
+      - type: bind
+        source: /etc/idmagic/seed
+        target: /run/idmagic-seed
+        read_only: true
+        bind:
+          create_host_path: false
 
   backup:
     image: ${POSTGRES_IMAGE}

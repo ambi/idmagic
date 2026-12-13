@@ -196,6 +196,7 @@ locals {
     }])
     runcmd = [
       "install -d -m 0700 /etc/idmagic /var/lib/idmagic/backup /opt/idmagic/releases",
+      "install -d -m 0750 -o root -g 65532 /etc/idmagic/seed",
       "systemctl enable --now docker",
       "systemctl daemon-reload",
       # release と secrets を置くまでは ConditionPathExists で実行を抑える。

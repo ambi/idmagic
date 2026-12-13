@@ -138,6 +138,15 @@
 - 本番の環境の `bootstrap` で、リダイレクト URI を指定しないか、HTTPS でないか、ホストのないか、ホストが `localhost` の URI を指定された場合、Seeding は、書き込みの前に `SeedRejectedError` で拒否する。
 - **例**：EX-SEEDING-008-01、EX-SEEDING-008-02
 
+#### REQ-SEEDING-016 初回管理者を明示的な bootstrap で登録する
+
+- デフォルトテナントに利用者がおらず、`SeedOperator` が一件の `bootstrap_admin` を含むマニフェストを `bootstrap` で適用したとき、Seeding は、明示した UUID と利用者名で `admin` の利用者を作る。
+- `bootstrap_admin` を適用するとき、Seeding は、パスワードの `file` 参照とデフォルトテナントのパスワード方針を使う。
+- 運用者がプレビューするか同じ入力を再適用したとき、Seeding は、既存の利用者を変えない。
+- 同じ UUID または利用者名の登録内容が異なるか、別の利用者がいるデフォルトテナントへ新規登録を求められた場合、Seeding は、競合として扱う。
+- `bootstrap_admin` が複数ある、項目が欠けている、パスワード参照が `file` 以外である、または別のプロファイルに含まれる場合、Seeding は、書き込み前に拒否する。
+- **例**：EX-SEEDING-016-01
+
 ## セキュリティ上の考慮
 
 seed は、テナントをまたぐ書き込みができる唯一の経路である。

@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"strings"
+	"uuid"
 )
 
 const CurrentManifestSchemaVersion = "1"
@@ -37,6 +38,7 @@ type ResourceKind string
 
 const (
 	ResourceKindFirstPartyClients ResourceKind = "first_party_clients"
+	ResourceKindBootstrapAdmin    ResourceKind = "bootstrap_admin"
 	ResourceKindDevelopmentDemo   ResourceKind = "development_demo"
 	ResourceKindApplication       ResourceKind = "application"
 )
@@ -47,6 +49,8 @@ func (k ResourceKind) acceptedBy(profile Profile) bool {
 	switch k {
 	case ResourceKindFirstPartyClients, ResourceKindDevelopmentDemo:
 		return profile != ProfileConfiguration
+	case ResourceKindBootstrapAdmin:
+		return profile == ProfileBootstrap
 	case ResourceKindApplication:
 		return profile == ProfileConfiguration
 	}
@@ -58,9 +62,17 @@ type Resource struct {
 	LogicalKey  string                     `yaml:"logical_key" json:"logical_key"`
 	Clients     []FirstPartyClientSeed     `yaml:"clients,omitempty" json:"clients,omitempty"`
 	Demo        *DevelopmentDemoSeed       `yaml:"demo,omitempty" json:"demo,omitempty"`
+	Admin       *BootstrapAdminSeed        `yaml:"admin,omitempty" json:"admin,omitempty"`
 	Application *ApplicationSeed           `yaml:"application,omitempty" json:"application,omitempty"`
 	Secrets     map[string]SecretReference `yaml:"secrets,omitempty" json:"secrets,omitempty"`
 }
+
+type BootstrapAdminSeed struct {
+	ID       string `yaml:"id" json:"id"`
+	Username string `yaml:"username" json:"username"`
+}
+
+const BootstrapAdminCredentialName = "password"
 
 type FirstPartyClientSeed struct {
 	ID    string `yaml:"id" json:"id"`
@@ -135,8 +147,9 @@ func (m Manifest) Validate() error {
 		return fmt.Errorf("seed manifest source requires tenant_id and realm")
 	}
 	logicalKeys := make(map[string]struct{}, len(m.Resources)+len(m.Generators))
+	hasBootstrapAdmin := false
 	for _, resource := range m.Resources {
-		if resource.Kind != ResourceKindFirstPartyClients && resource.Kind != ResourceKindDevelopmentDemo && resource.Kind != ResourceKindApplication {
+		if resource.Kind != ResourceKindFirstPartyClients && resource.Kind != ResourceKindDevelopmentDemo && resource.Kind != ResourceKindApplication && resource.Kind != ResourceKindBootstrapAdmin {
 			return fmt.Errorf("unsupported seed resource kind %q", resource.Kind)
 		}
 		if !resource.Kind.acceptedBy(m.Profile) {
@@ -144,6 +157,15 @@ func (m Manifest) Validate() error {
 		}
 		if err := validateApplicationResource(resource); err != nil {
 			return err
+		}
+		if err := validateBootstrapAdmin(resource); err != nil {
+			return err
+		}
+		if resource.Kind == ResourceKindBootstrapAdmin {
+			if hasBootstrapAdmin {
+				return fmt.Errorf("bootstrap allows only one bootstrap_admin resource")
+			}
+			hasBootstrapAdmin = true
 		}
 		if resource.Kind == ResourceKindFirstPartyClients && len(resource.Clients) == 0 {
 			return fmt.Errorf("first_party_clients resource requires clients")
@@ -182,6 +204,26 @@ func (m Manifest) Validate() error {
 		if err := validateLogicalKey(generator.LogicalKey, logicalKeys); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func validateBootstrapAdmin(resource Resource) error {
+	if resource.Kind != ResourceKindBootstrapAdmin {
+		if resource.Admin != nil {
+			return fmt.Errorf("seed resource kind %q must not have admin", resource.Kind)
+		}
+		return nil
+	}
+	if resource.Admin == nil || resource.Clients != nil || resource.Demo != nil {
+		return fmt.Errorf("bootstrap_admin requires admin and must not have clients or demo")
+	}
+	id, err := uuid.Parse(resource.Admin.ID)
+	if err != nil || id == (uuid.UUID{}) || id.String() != resource.Admin.ID || strings.TrimSpace(resource.Admin.Username) == "" {
+		return fmt.Errorf("bootstrap_admin requires a canonical nonzero UUID and a username")
+	}
+	if len(resource.Secrets) != 1 || resource.Secrets[BootstrapAdminCredentialName].Provider != SecretProviderFile {
+		return fmt.Errorf("bootstrap_admin requires a file password reference")
 	}
 	return nil
 }

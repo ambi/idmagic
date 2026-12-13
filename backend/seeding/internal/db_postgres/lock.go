@@ -37,7 +37,7 @@ func WithRequestLock(ctx context.Context, pool *pgxpool.Pool, request seedingdom
 	if tenantID == "" {
 		tenantID = tenancydomain.DefaultTenantID
 	}
-	key := fmt.Sprintf("idmagic:seed:%q:%q:%q", request.Environment, request.Profile, tenantID)
+	key := fmt.Sprintf("idmagic:seed:%q:%q:%q", request.LockEnvironment(), request.Profile, tenantID)
 	//sql:raw 業務データを更新しない専用 Tx の排他である。接続を閉じると解放される。
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", key); err != nil {
 		return err

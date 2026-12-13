@@ -117,24 +117,45 @@ root で所有している環境ファイルと release だけを実行する。
 
 Compose の常駐サービスはデモ seed を実行しない。
 初期化は同じ Compose と環境ファイルを使って明示的に実行する。
-以下は VM 上で行う。
+以下は VM 上で `PUBLIC_HOST` に公開ホスト名を設定して行う。
+seed 用ディレクトリがない既存 VM では、最初に `sudo install -d -m 0750 -o root -g 65532 /etc/idmagic/seed` を実行する。
 
 ```bash
 mise run seed-single-host -- --environment production --profile bootstrap \
-  --first-party-redirect-uris https://<公開ホスト名>/realms/default/callback --mode apply
+  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" --mode apply
 ```
 
-`https://<公開ホスト名>/realms/default/.well-known/openid-configuration` の issuer が `https://<公開ホスト名>/realms/default` と一致することを確認する。
-k6 には使い捨てのテストテナントと利用者、クライアントを公開 API または明示的な fixture の投入で作る。
-`default` realm にその fixture を作り、`IDMAGIC_CLIENT_ID`、`IDMAGIC_CLIENT_SECRET`、`IDMAGIC_USERNAME`、`IDMAGIC_PASSWORD`、`IDMAGIC_REDIRECT_URI`、`IDMAGIC_BROWSER_ORIGIN` を渡す。
-開発用の既知のパスワードを公開環境へ投入しない。
-次の k6 は、Docker を使える手元のリポジトリから実行する。
+この操作でファーストパーティークライアントを作る。
+最初の運用者を登録するには、同じリリースの `bootstrap-admin.yaml.example` を VM の `/etc/idmagic/seed/bootstrap-admin.yaml` にコピーし、新しい UUID と運用者の利用者名を入れる。
+同じディレクトリの `initial-admin-password` に、この運用者専用の初期パスワードを安全な方法で保存する。
+ディレクトリは root:65532、0750、両ファイルは root:65532、0440 とする。
+ファイルは seed コンテナだけが読み取る。
 
 ```bash
-mise run test-k6-smoke -- https://<公開ホスト名>/realms/default https://<公開ホスト名>
+mise run seed-single-host -- --environment production --profile bootstrap \
+  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" \
+  --manifest /run/idmagic-seed/bootstrap-admin.yaml --mode dry_run
+mise run seed-single-host -- --environment production --profile bootstrap \
+  --first-party-redirect-uris "https://$PUBLIC_HOST/realms/default/callback" \
+  --manifest /run/idmagic-seed/bootstrap-admin.yaml --mode apply
 ```
 
-検証後は fixture を消す。
+`https://<公開ホスト名>/realms/default/admin` に登録した運用者で入れることを確認し、VM の初期パスワードファイルとマニフェストを取り除く。
+
+`https://<公開ホスト名>/realms/default/.well-known/openid-configuration` の issuer が `https://<公開ホスト名>/realms/default` と一致することを確認する。
+k6 の実行前に、管理コンソールから `default` realm に試験専用の一般利用者を作り、使い捨てのパスワードを設定する。
+試験専用の機密クライアントも作り、認証方式を `client_secret_basic`、グラント種別を `authorization_code, refresh_token, client_credentials`、応答種別を `code` とする。
+リダイレクト URI は `https://<公開ホスト名>/realms/default/callback`、スコープは `openid offline_access` を設定する。
+クライアントに利用者の割り当てを求める設定なら、作成した試験利用者を割り当てる。
+`IDMAGIC_CLIENT_ID`、`IDMAGIC_CLIENT_SECRET`、`IDMAGIC_USERNAME`、`IDMAGIC_PASSWORD`、`IDMAGIC_REDIRECT_URI`、`IDMAGIC_BROWSER_ORIGIN` に、試験利用者とクライアントの値を設定する。
+開発用の既知のパスワードを公開環境へ投入しない。
+次の k6 は、Docker を使える手元のリポジトリで、`PUBLIC_HOST` を設定して実行する。
+
+```bash
+mise run test-k6-smoke -- "https://$PUBLIC_HOST/realms/default" "https://$PUBLIC_HOST"
+```
+
+検証後は管理コンソールから試験利用者とクライアントを削除し、手元の資格情報を破棄する。
 VM を再起動し、同じテナント、利用者、署名鍵の ID、マスター鍵で復号したデータが残ることを確認する。
 Caddy の永続ボリュームの証明書の指紋と発行時刻が同じで、再発行されていないことを照合する。
 外部から 5432 と 8081 へ到達できず、受信ルールが web と IAP だけであることを確認する。

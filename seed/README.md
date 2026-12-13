@@ -9,7 +9,7 @@ seed はサーバーの起動時にはデフォルトで実行されない。次
 
 | Profile | Allowed environments | Contents |
 | --- | --- | --- |
-| `bootstrap` | development / test / staging / production | ファーストパーティークライアントのための最小限の設定。本番では `SEED_FIRST_PARTY_REDIRECT_URIS` が必須である。 |
+| `bootstrap` | development / test / staging / production | ファーストパーティークライアントの設定。明示したマニフェストで[既定テナントの初回管理者](../docs/modules/seeding/features/seed-run.md#req-seeding-016-初回管理者を明示的な-bootstrap-で登録する)を登録できる。本番では `SEED_FIRST_PARTY_REDIRECT_URIS` が必須である。 |
 | `development` | development / test / staging | ローカルのデモ用ユーザー、グループ、プロトコル例、アプリケーション。 |
 | `test` | test | `development` と同一の決定的なフィクスチャー。 |
 | `performance` | development / test / staging | 決定的に生成する合成ユーザー。通常は最大 10,000 件で、超える場合は `--allow-large` フラグが必要である。 |
