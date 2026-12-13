@@ -14,6 +14,7 @@ export type VerificationReport = {
   changeResistance: { state: string }
   command?: string[]
   requireDB?: boolean
+  requiredTestPattern?: string
   scope?: string
   cachedPackages?: string[]
 }
@@ -38,7 +39,7 @@ export function renderVerificationReport(
   return [
     `Verification revision: \`${report.input.revision}\``,
     `Input identity: **${current ? 'current' : 'stale; unverified for the current tree'}** (\`${report.input.fingerprint}\`)`,
-    `Command: \`${report.command?.join(' ') ?? 'not recorded'}\`; scope=${report.scope ?? 'not recorded'}, required DB=${report.requireDB ?? 'not recorded'}`,
+    `Command: \`${report.command?.join(' ') ?? 'not recorded'}\`; scope=${report.scope ?? 'not recorded'}, required DB=${report.requireDB ?? 'not recorded'}, required test=${report.requiredTestPattern ?? 'not required'}`,
     resultCacheLine(report.cachedPackages),
     '',
     '| Execution state | Tests | Tests citing normative IDs |',

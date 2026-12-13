@@ -20,9 +20,11 @@ test('参照数と実行結果を区別し、別の作業ツリーの結果を s
       checks: [],
       failures: [],
       changeResistance: { state: 'not-collected' },
+      requiredTestPattern: 'TestExisting',
     },
     'new-tree',
   )
+  expect(text).toContain('required test=TestExisting')
   expect(text).toContain('stale; unverified for the current tree')
   expect(text).toContain('| not-run | 0 | 1 |')
   expect(text).toContain('not-collected')

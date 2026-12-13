@@ -846,13 +846,13 @@ printf '%s\n' "$coverage" | rg -v '\.sql\.go:|/(db|models)\.go:|^total:' | rg '\
 
 [tasks.test-go-one]
 # context: targets=backend
-description = "Run one Go test by name in one package"
+description = "Run one Go test by exact name in one package; fail when the name matches no test"
 depends = ["setup-tools"]
 run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 2 || { echo "usage: mise run test-go-one -- <package> <test>" >&2; exit 2; }
-bun run tools/verification/src/main.ts --report .verification/test-go-one.json -- "$1" -run "^$2\$"
+bun run tools/verification/src/main.ts --require-test "$2" --report .verification/test-go-one.json -- "$1" -run "^(?:$2)\$"
 '''
 
 [tasks.test-go-package]

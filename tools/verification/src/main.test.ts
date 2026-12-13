@@ -325,3 +325,102 @@ func TestStore(t *testing.T) {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('一致必須の指定ではテストイベントがない成功を拒否し、実行済みなら結果を残す', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'idmagic-verification-required-test-'))
+  try {
+    for (const directory of ['bin', 'docs', 'spec', 'backend/demo'])
+      await mkdir(join(root, directory), { recursive: true })
+    await writeFile(join(root, 'go.mod'), 'module example\n')
+    await writeFile(join(root, '.gitignore'), '.verification/\nbin/\n')
+    await writeFile(
+      join(root, 'backend/demo/demo_test.go'),
+      'package demo\nfunc TestExisting(t *testing.T) {}\n',
+    )
+    for (const args of [
+      ['init', '-q'],
+      ['add', '.'],
+      [
+        '-c',
+        'user.name=fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '-qm',
+        'fixture',
+      ],
+    ])
+      expect(Bun.spawnSync(['git', ...args], { cwd: root }).exitCode).toBe(0)
+
+    const pkg = 'example/backend/demo'
+    for (const scenario of [
+      {
+        name: 'missing',
+        required: 'TestDoesNotExist',
+        events: [{ Action: 'pass', Package: pkg }],
+        expectedCode: 1,
+      },
+      {
+        name: 'matched',
+        required: 'TestExisting',
+        events: [
+          { Action: 'pass', Package: pkg, Test: 'TestExisting' },
+          { Action: 'pass', Package: pkg },
+        ],
+        expectedCode: 0,
+      },
+      {
+        name: 'skipped',
+        required: 'TestExisting',
+        events: [
+          { Action: 'skip', Package: pkg, Test: 'TestExisting' },
+          { Action: 'pass', Package: pkg },
+        ],
+        expectedCode: 0,
+      },
+    ]) {
+      await writeFile(
+        join(root, 'bin/go'),
+        `#!/bin/sh\nprintf '%s\\n' '${scenario.events.map((event) => JSON.stringify(event)).join('\n')}'\n`,
+        { mode: 0o755 },
+      )
+      const report = `.verification/${scenario.name}.json`
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          runner,
+          '--require-test',
+          scenario.required,
+          '--report',
+          report,
+          '--',
+          './backend/demo',
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+            PGTEST_ALLOW_SKIP: '',
+            VERIFICATION_REQUIRE_DB: '',
+          },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        },
+      )
+      const [stdout, stderr, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ])
+      expect(code, stdout + stderr).toBe(scenario.expectedCode)
+      const result = await Bun.file(join(root, report)).json()
+      expect(result.requiredTestPattern).toBe(scenario.required)
+      const failure = `required test pattern matched no tests: ${scenario.required}`
+      if (scenario.expectedCode === 0) expect(result.failures).not.toContain(failure)
+      else expect(result.failures).toContain(failure)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
