@@ -596,7 +596,7 @@ enum DataExportFormat {
 }
 
 
-@doc("DataExportLifecycle に一致する、リソースのエクスポートのジョブの状態。`succeeded` はファイルをダウンロードできることを、`expired` はファイルそのものが TTL で消去され、メタデータと監査証跡だけが残ることを意味する。")
+@doc("DataExportLifecycle に一致する、リソースのエクスポートのジョブの状態。`succeeded` は保持期限内であることを、`expired` は保持期限を過ぎてダウンロードできないことを意味する。`expired` は参照時に導く状態であり、ファイル本体の削除完了を意味しない。")
 enum DataExportStatus {
   queued: "queued",
   running: "running",
@@ -723,14 +723,6 @@ model DataExportDownloaded {
   actorUserId: string;
   exportId: string;
   target: DataExportTargetKind;
-}
-
-
-@doc("保持期間が過ぎ、エクスポートのファイルそのものを消去した。メタデータと監査証跡は残る。")
-model DataExportExpired {
-  occurredAt: utcDateTime;
-  tenantId: string;
-  exportId: string;
 }
 
 
@@ -1602,24 +1594,6 @@ model DynamicMembershipEvaluated {
   removedCount: int64;
   unchangedCount: int64;
   errorCount: int64;
-}
-
-
-@doc("ワーカーが動的なメンバーシップの全体の再評価を始めた。")
-model DynamicMembershipEvaluationStarted {
-  occurredAt: utcDateTime;
-  tenantId: string;
-  groupId: string;
-  ruleVersion: int64;
-}
-
-
-@doc("動的なメンバーシップの全体の再評価が失敗し、規則のバージョンはフェイルクローズのままになった。")
-model DynamicMembershipEvaluationFailed {
-  occurredAt: utcDateTime;
-  tenantId: string;
-  groupId: string;
-  ruleVersion: int64;
 }
 
 

@@ -25,7 +25,7 @@
   "transitions": [
     {
       "from": "queued",
-      "event": "DynamicMembershipEvaluationStarted",
+      "event": "JobStarted",
       "guard": "—",
       "to": "running",
       "effects": ""
@@ -33,9 +33,16 @@
     {
       "from": "running",
       "event": "DynamicMembershipEvaluated",
-      "guard": "—",
+      "guard": "規則が有効で、予約時のバージョンと一致し、評価を終えた",
       "to": "succeeded",
       "effects": "DynamicMembershipEvaluated"
+    },
+    {
+      "from": "running",
+      "event": "JobSucceeded",
+      "guard": "規則がない、無効である、バージョンが異なる",
+      "to": "succeeded",
+      "effects": ""
     },
     {
       "from": "running",
@@ -46,7 +53,7 @@
     },
     {
       "from": "running",
-      "event": "DynamicMembershipEvaluationFailed",
+      "event": "JobFailed",
       "guard": "job.attempts >= job.max_attempts",
       "to": "failed",
       "effects": ""
@@ -80,7 +87,12 @@
         {
           "kind": "transition",
           "to": "succeeded",
-          "condition": "評価を終えた、または規則がない、無効である、バージョンが異なる"
+          "condition": "評価を終えた"
+        },
+        {
+          "kind": "transition",
+          "to": "succeeded",
+          "condition": "規則がない、無効である、バージョンが異なる"
         },
         {
           "kind": "transition",

@@ -57,38 +57,28 @@ var dataExportLifecycleOperations = map[string]func(m *dataExportLifecycleModel)
 var dataExportLifecycleConditions = map[string]func(m *dataExportLifecycleModel) bool{
 	"":        func(*dataExportLifecycleModel) bool { return true },
 	"生成が成功した": func(m *dataExportLifecycleModel) bool { m.generationFails = false; return true },
-	"生成が失敗し、試行が上限に達していない": func(m *dataExportLifecycleModel) bool { m.generationFails = true; return !m.lastAttempt() },
-	"生成が失敗し、試行が上限に達した":    func(m *dataExportLifecycleModel) bool { m.generationFails = true; return m.lastAttempt() },
+	"生成が失敗し、試行が上限に達した": func(m *dataExportLifecycleModel) bool { m.generationFails = true; return m.lastAttempt() },
 }
 
-// dataExportUnreachable は、実装では条件を作れないセルと、その扱いを決める issue である。
-// 作れるようになったらテストが失敗するので、そのときに項目を消す。
-var dataExportUnreachable = map[string]string{
-	// エクスポートは一試行で投入するので、失敗した試行が再試行へ戻ることがない。
-	"running × 生成の終了（生成が失敗し、試行が上限に達していない）": "issue #140",
-}
+// エクスポートの状態機械は、管理 API から到達する状態と操作だけを扱う。
+// 各セルの条件を作れないときは、表または条件の準備が誤っている。
+// エクスポートは一試行で投入するので、失敗した試行が再試行へ戻ることがない。
 
-// dataExportUnemitted は、表が予測するが実装が発行しないイベントを、セルごとに置く。扱いは issue #140 が決める。
-// 発行するようになったらテストが失敗するので、そのときに項目を消す。
-var dataExportUnemitted = map[string]string{
-	// 保持期限の経過は読み出しの時刻で決まる派生の状態であり、経過を記録する処理がない。
-	"succeeded × 保持期限の経過（）": "DataExportExpired",
-}
+// 時間を契機とする遷移は、操作そのものを表の Event として記述する。
+// この契機はドメインイベントの発行を意味しない。
+// 保持期限の経過は読み出しの時刻で決まる派生の状態であり、経過を記録する処理がない。
 
-// 状態遷移表のすべての状態と操作の組、条件で分かれるセルはその条件ごとに、一度ずつ試す。
+//spec:covers REQ-IDMANAGEMENT-039, REQ-IDMANAGEMENT-086, REQ-IDMANAGEMENT-079: 全セルの状態とイベントを比較し、一試行の失敗と、期限切れの参照が保存状態とイベントを変えないことを確かめる。
 func TestDataExportLifecycleFollowsTheStateMatrixInEveryCell(t *testing.T) {
 	machine := readDataExportLifecycle(t)
 	for _, cell := range machine.Cells() {
 		t.Run(fmt.Sprintf("%s/%s/%s", cell.State, cell.Operation, cell.Outcome.Condition), func(t *testing.T) {
 			model := newDataExportLifecycleModel(t, machine)
 			model.seed(cell.State)
-			reachable := dataExportLifecycleConditions[cell.Outcome.Condition](model)
-			if _, known := dataExportUnreachable[cell.String()]; known == reachable {
-				t.Fatalf("%s: 条件を作れるか=%v で、到達しないセルの一覧と食い違う", cell, reachable)
+			if !dataExportLifecycleConditions[cell.Outcome.Condition](model) {
+				t.Fatalf("%s: 条件を作れない", cell)
 			}
-			if reachable {
-				model.apply(cell)
-			}
+			model.apply(cell)
 		})
 	}
 }
@@ -130,8 +120,6 @@ func readDataExportLifecycle(t *testing.T) testing_statematrix.Machine {
 			t.Fatalf("状態遷移表の条件 %q を作る方法をテストが知らない", cell.Outcome.Condition)
 		}
 	}
-	requireKnownCells(t, machine, dataExportUnreachable)
-	requireKnownCells(t, machine, dataExportUnemitted)
 	return machine
 }
 
@@ -215,9 +203,7 @@ func (m *dataExportLifecycleModel) apply(cell testing_statematrix.Cell) string {
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	if unemitted, ok := dataExportUnemitted[cell.String()]; ok {
-		want.Events = slices.DeleteFunc(want.Events, func(event string) bool { return event == unemitted })
-	}
+	want.Events = slices.DeleteFunc(want.Events, func(event string) bool { return event == "保持期限の経過" })
 	emitted := len(*m.fixture.events)
 	got := testing_statematrix.Observation{Refusal: dataExportLifecycleOperations[cell.Operation](m)}
 	got.State = m.state()
@@ -299,6 +285,7 @@ func (m *dataExportLifecycleModel) sendAdmin(method, suffix string) string {
 // state は管理 API が返すエクスポートの status を返す。
 func (m *dataExportLifecycleModel) state() string {
 	m.t.Helper()
+	emitted := len(*m.fixture.events)
 	response := m.fixture.send(m.t, idmRefusalRequest{
 		method: http.MethodGet, path: dataExportCollection + "/" + m.exportID, sessionID: m.admin,
 	})
@@ -310,6 +297,15 @@ func (m *dataExportLifecycleModel) state() string {
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		m.t.Fatal(err)
+	}
+	if body.Status == "expired" {
+		stored, err := m.fixture.jobs.Get(context.Background(), m.exportID)
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		if stored.Status != jobsdomain.StatusSucceeded || len(*m.fixture.events) != emitted {
+			m.t.Fatalf("期限切れの参照で保存状態またはイベントが変わった: status=%s events=%d", stored.Status, len(*m.fixture.events)-emitted)
+		}
 	}
 	return body.Status
 }

@@ -42,15 +42,16 @@
 
 | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- |
-| queued | DynamicMembershipEvaluationStarted | — | running |  |
-| running | DynamicMembershipEvaluated | — | succeeded | DynamicMembershipEvaluated |
+| queued | JobStarted | — | running |  |
+| running | DynamicMembershipEvaluated | 規則が有効で、予約時のバージョンと一致し、評価を終えた | succeeded | DynamicMembershipEvaluated |
+| running | JobSucceeded | 規則がない、無効である、バージョンが異なる | succeeded |  |
 | running | JobRetried | job.attempts < job.max_attempts | queued |  |
-| running | DynamicMembershipEvaluationFailed | job.attempts >= job.max_attempts | failed |  |
+| running | JobFailed | job.attempts >= job.max_attempts | failed |  |
 
 | State | 実行の開始 | 全件の再評価の終了 |
 | --- | --- | --- |
 | queued | → running | 何もしない |
-| running | 何もしない | → succeeded（評価を終えた、または規則がない、無効である、バージョンが異なる）<br>→ queued（失敗し、試行が上限に達していない）<br>→ failed（失敗し、試行が上限に達した） |
+| running | 何もしない | → succeeded（評価を終えた）<br>→ succeeded（規則がない、無効である、バージョンが異なる）<br>→ queued（失敗し、試行が上限に達していない）<br>→ failed（失敗し、試行が上限に達した） |
 | succeeded | 何もしない | 何もしない |
 | failed | 何もしない | 何もしない |
 
@@ -120,11 +121,12 @@
 #### REQ-IDMANAGEMENT-069 古いバージョンの再評価のジョブは、所属を変えずに成功する
 
 - 全件の再評価を予約したとき、IdManagement は、予約した時点の規則のバージョンをジョブに記録する。
-- 再評価のジョブの実行時に規則がないか、無効であるか、バージョンが異なる場合、IdManagement は、メンバーシップを変えず、イベントを発行せずに成功として終わる。
+- 再評価のジョブの実行時に規則がないか、無効であるか、バージョンが異なる場合、IdManagement は、メンバーシップを変えず、IdManagement のイベントを発行せずに成功として終わる。
 
 #### REQ-IDMANAGEMENT-070 動的な所属の変化は、メンバーごとのイベントを発行しない
 
-- 全件の再評価を終えたとき、IdManagement は、追加、除外、変化なし、誤りの件数を載せた `DynamicMembershipEvaluated` を一つ発行する。
+- 有効で予約時と同じバージョンの規則について全件の再評価を終えたとき、IdManagement は、追加、除外、変化なし、誤りの件数を載せた `DynamicMembershipEvaluated` を一つ発行する。
+- 再評価の開始または失敗が起きたとき、IdManagement は、開始または失敗を表す専用イベントを発行せず、ジョブの実行状態の記録を `Jobs` に委ねる。
 - 規則の再評価と、User の変更に伴う再評価で所属が増減したとき、IdManagement は、`GroupMemberAdded` と `GroupMemberRemoved` を発行しない。
 - **判断**：手動操作と規則の評価をイベント上で区別し、全件再評価の監査件数を一件に抑える。理由は[動的所属の全件再評価を集計イベントに記録する](../decisions.md#動的所属の全件再評価を集計イベントに記録する)を参照。
 - **例**：EX-IDMANAGEMENT-070-01

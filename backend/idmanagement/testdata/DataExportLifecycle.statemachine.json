@@ -29,7 +29,7 @@
     {
       "name": "expired",
       "kind": "terminal",
-      "meaning": "保持期限を過ぎ、ファイル本体を完全削除した。メタデータと監査記録だけが残る"
+      "meaning": "保持期限を過ぎ、ダウンロードできない。参照時に導く状態であり、ファイル本体の削除完了は意味しない"
     }
   ],
   "transitions": [
@@ -46,13 +46,6 @@
       "guard": "—",
       "to": "succeeded",
       "effects": "DataExportSucceeded"
-    },
-    {
-      "from": "running",
-      "event": "JobRetried",
-      "guard": "job.attempts < job.max_attempts",
-      "to": "queued",
-      "effects": "JobRetried"
     },
     {
       "from": "running",
@@ -84,7 +77,7 @@
     },
     {
       "from": "succeeded",
-      "event": "DataExportExpired",
+      "event": "保持期限の経過",
       "guard": "duration_since(completed_at) >= duration('2592000s')",
       "to": "expired",
       "effects": ""
@@ -139,11 +132,6 @@
           "kind": "transition",
           "to": "succeeded",
           "condition": "生成が成功した"
-        },
-        {
-          "kind": "transition",
-          "to": "queued",
-          "condition": "生成が失敗し、試行が上限に達していない"
         },
         {
           "kind": "transition",
