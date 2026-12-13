@@ -29,7 +29,10 @@ import { changedFiles, verificationInput } from './input.ts'
 const snapshot = createWorkspaceSnapshot(process.cwd())
 const args = process.argv.slice(2)
 const separator = args.indexOf('--')
-if (separator < 0) throw new Error('usage: main.ts [--full] [--report path] -- <go test arguments>')
+if (separator < 0)
+  throw new Error(
+    'usage: main.ts [--full] [--report path] [--require-test pattern] -- <go test arguments>',
+  )
 const options = args.slice(0, separator)
 const full = options.includes('--full')
 const reportIndex = options.indexOf('--report')
@@ -37,6 +40,10 @@ const reportPath = resolve(
   snapshot.root,
   reportIndex < 0 ? '.verification/go-tests.json' : options[reportIndex + 1]!,
 )
+const requireTestIndex = options.indexOf('--require-test')
+const requiredTestPattern = requireTestIndex < 0 ? undefined : options[requireTestIndex + 1]
+if (requireTestIndex >= 0 && !requiredTestPattern)
+  throw new Error('usage: main.ts [--require-test pattern] -- <go test arguments>')
 const baseRevision = process.env.VERIFICATION_BASE_REVISION || defaultBaseRevision(snapshot.root)
 // CI は Skip 許可が混入しても未検証を拒否する。手元も明示の許可がない限り必須とする。
 const requireDB =
@@ -129,6 +136,11 @@ const tests = executionResults(events)
 const cached = cachedPackages(events)
 if (tests.some((test) => test.state === 'failed'))
   failures.push('go test reported failed execution')
+const executedTests = tests.filter(
+  (test) => test.name && ['passed', 'failed', 'skipped'].includes(test.state),
+)
+if (requiredTestPattern && executedTests.length === 0)
+  failures.push(`required test pattern matched no tests: ${requiredTestPattern}`)
 const facts = referenceResults(references, tests)
 const databases = databaseResults(
   full ? dbPackages : dbPackages.filter((pkg) => events.some((event) => event.Package === pkg)),
@@ -150,6 +162,7 @@ const result = {
   input,
   command,
   requireDB,
+  requiredTestPattern,
   scope: full ? 'full' : 'selected',
   cachedPackages: cached,
   eventLog,
