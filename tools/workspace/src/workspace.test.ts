@@ -70,10 +70,7 @@ async function workspace(): Promise<string> {
   await writeFile(join(root, 'docs', 'design', 'security', 'README.md'), '# Security Design\n')
   await writeFile(join(root, 'docs', 'design', 'security', 'authorization.md'), '# Authorization\n')
   await writeFile(join(root, 'docs', 'modules', 'demo', 'README.md'), '# Demo\n')
-  await writeFile(
-    join(root, 'docs', 'modules', 'demo', 'decisions.md'),
-    '# Demo の重要な設計判断\n',
-  )
+  await writeFile(join(root, 'docs', 'modules', 'demo', 'decisions.md'), '# Demo の設計判断\n')
   return root
 }
 

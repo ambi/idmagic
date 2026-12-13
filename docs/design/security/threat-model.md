@@ -119,7 +119,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-001 | Spoofing | 攻撃者のサイトが利用者のセッション Cookie に便乗して状態変更操作を呼ぶ | System, Authentication | [認可設計：その他の境界の規則](authorization.md#その他の境界の規則)、REQ-AUTHENTICATION-005 | `covered` |
 | THREAT-002 | Tampering | ログイン、同意、ポータルの画面を埋め込み、利用者の操作を別の意味に変える | System | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
 | THREAT-003 | Information disclosure | 注入したスクリプトがセッションとトークンを持ち出す | System | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
-| THREAT-004 | Information disclosure | 単一ページアプリがブラウザーに保持するアクセストークンが、スクリプト実行の成立時にそのまま持ち出される | System | [Frontend の重要な設計判断：管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする](../../modules/frontend/decisions.md#管理コンソールとアカウントポータルを-bff-ではなく-spa-の-oidc-rp-にする) | `accepted` |
+| THREAT-004 | Information disclosure | 単一ページアプリがブラウザーに保持するアクセストークンが、スクリプト実行の成立時にそのまま持ち出される | System | [Frontend の設計判断：管理コンソールとアカウントポータルを BFF ではなく SPA の OIDC RP にする](../../modules/frontend/decisions.md#管理コンソールとアカウントポータルを-bff-ではなく-spa-の-oidc-rp-にする) | `accepted` |
 | THREAT-005 | Information disclosure | 認可コードやトークンを含む URL が Referer で外部へ渡る | System, OAuth2 | [API ガイドライン：セキュリティレスポンスヘッダー](../application/api-guidelines.md#セキュリティレスポンスヘッダー) | `covered` |
 | THREAT-006 | Elevation of privilege | アカウントポータルのトークンで管理 API へ到達する | System, ApiTokens | [認可設計：スコープの語彙](authorization.md#スコープの語彙)、REQ-APITOKENS-004 | `covered` |
 | THREAT-007 | Denial of service | 低速な接続と過大な本体で接続枠とメモリを枯渇させる | System | [スケーリング・負荷設計：接続と本体の上限](../performance/scaling.md#接続と本体の上限) | `covered` |
@@ -207,7 +207,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-088 | Elevation of privilege | テナントの管理者が配送先に内部のアドレスを指定し、サーバーから内部の資源やメタデータへ到達する | SharedSignals | REQ-SHAREDSIGNALS-017 | `covered` |
 | THREAT-089 | Information disclosure | 監査イベントの配送を通じて、個人情報や資格情報がテナントの外へ渡る | SharedSignals, Audit | REQ-SHAREDSIGNALS-016 | `covered` |
 | THREAT-090 | Denial of service | 応答しない配送先への配送が溜まり、ほかのテナントの配送を遅らせる | SharedSignals | REQ-SHAREDSIGNALS-018 | `covered` |
-| THREAT-053 | Tampering | XML 署名の構造を組み替え、検証を通したまま別の内容を主張する | Saml, WsFederation | [Saml の重要な設計判断：XML の処理と Assertion の組み立てを自作しない](../../modules/saml/decisions.md#xml-の処理と-assertion-の組み立てを自作しない)、[Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
+| THREAT-053 | Tampering | XML 署名の構造を組み替え、検証を通したまま別の内容を主張する | Saml, WsFederation | [Saml の設計判断：XML の処理と Assertion の組み立てを自作しない](../../modules/saml/decisions.md#xml-の処理と-assertion-の組み立てを自作しない)、[Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
 | THREAT-054 | Denial of service | 圧縮された受信リクエストの展開でメモリを枯渇させる | Saml | [Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
 
 ## 鍵と可逆な秘密情報
@@ -225,7 +225,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-060 | Tampering | 攻撃者の鍵を JWKS へ紛れ込ませ、偽造したトークンを信頼させる | SigningKeys | REQ-SIGNINGKEYS-004、REQ-SIGNINGKEYS-010、REQ-SIGNINGKEYS-011 | `covered` |
 | THREAT-083 | Denial of service | 連携先が知らない XML 鍵へ署名を切り替え、フェデレーションした利用者がサインインできなくなる | SigningKeys, WsFederation | REQ-SIGNINGKEYS-006、REQ-SIGNINGKEYS-007、REQ-WSFEDERATION-001 | `covered` |
 | THREAT-061 | Information disclosure | 起動時設定のシークレットが、生成した設定リファレンスやログへ出る | System | REQ-SYSTEM-016、REQ-SYSTEM-017、[共通用語集](../../modules/glossary.md) | `covered` |
-| THREAT-062 | Information disclosure | 平文の鍵を含むバックアップが、保存先の権限から持ち出される | SigningKeys, DataKeys | REQ-SIGNINGKEYS-012、[SigningKeys の重要な設計判断：平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする](../../modules/signing-keys/decisions.md#平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする)、[バックアップ、復元、災害復旧の運用手順書](../../runbooks/backup-restore-dr.md) | `planned` |
+| THREAT-062 | Information disclosure | 平文の鍵を含むバックアップが、保存先の権限から持ち出される | SigningKeys, DataKeys | REQ-SIGNINGKEYS-012、[SigningKeys の設計判断：平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする](../../modules/signing-keys/decisions.md#平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする)、[バックアップ、復元、災害復旧の運用手順書](../../runbooks/backup-restore-dr.md) | `planned` |
 
 ## 上流の外部権威
 
@@ -261,7 +261,7 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-068 | Information disclosure | プロビジョニングタスクが誤った接続先へ個人データを送る | Provisioning | REQ-PROVISIONING-002、REQ-PROVISIONING-015、REQ-PROVISIONING-018 | `covered` |
 | THREAT-069 | Tampering | ログアウトトークンを再生し、任意のセッションを落とす | OAuth2 | OIDC-BACKCHANNEL-REPLAY、OIDC-BACKCHANNEL-LOGOUT-TOKEN、REQ-OAUTH2-025 | `covered` |
 | THREAT-070 | Tampering | 署名の無い、または検証されないセキュリティイベントが受信側で信じられる | SharedSignals | RFC8417-SET-SIGNED、RFC8417-SET-VERIFY | `covered` |
-| THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の重要な設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
+| THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
 | THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009 | `planned` |
 | THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | TokenVault | REQ-TOKENVAULT-008、REQ-TOKENVAULT-011、REQ-TOKENVAULT-015 | `covered` |
 | THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | TokenVault | REQ-TOKENVAULT-009、REQ-TOKENVAULT-010 | `covered` |

@@ -64,7 +64,7 @@ const EXAMPLES = [
 ].join('\n')
 
 const DECISIONS = [
-  '# Demo の重要な設計判断',
+  '# Demo の設計判断',
   '',
   '## タスクを物理削除しない',
   '',

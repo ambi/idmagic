@@ -786,7 +786,7 @@ function childLabel(entry: RenderedDocument, documents: RenderedDocument[]): str
         document.feature === entry.feature
       : document.category === 'module' && document.module === entry.module,
   )
-  // モジュールの文書は「Demo の重要な設計判断」のように、モジュールの名前を冠する。
+  // モジュールの文書は「Demo の設計判断」のように、モジュールの名前を冠する。
   const module = documents.find(
     (document) => document.category === 'module' && document.module === entry.module,
   )

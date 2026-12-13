@@ -718,7 +718,7 @@ describe('renderDocumentationSite', () => {
 
         {
           path: 'docs/modules/demo/decisions.md',
-          source: '# Demo の重要な設計判断\n\n## 物理削除しない\n\n### 背景\n\n参照がある。\n',
+          source: '# Demo の設計判断\n\n## 物理削除しない\n\n### 背景\n\n参照がある。\n',
         },
         { path: 'docs/modules/demo/features/work.md', source: '# 作業\n\n作業の機能群。\n' },
         {
@@ -810,13 +810,11 @@ describe('renderDocumentationSite', () => {
     expect(result.files['docs/modules/demo/index.html']).toContain('href="features/task.html"')
     expect(result.files['docs/modules/demo/examples.html']).toContain('scenario-keyword when')
     // モジュールの文書と機能はモジュールの直下、長い機能仕様の章は機能の下に並べる。
-    expect(childLabels(task)).toEqual(['重要な設計判断', 'ライフサイクル'])
+    expect(childLabels(task)).toEqual(['設計判断', 'ライフサイクル'])
     const moduleBranch = sidebar(task).slice(sidebar(task).indexOf('>Demo</a>'))
     expect(moduleBranch).not.toContain('<summary><span class="nav-label">機能</span></summary>')
-    expect(moduleBranch).toContain('>重要な設計判断</a>')
-    expect(moduleBranch.indexOf('>重要な設計判断</a>')).toBeLessThan(
-      moduleBranch.indexOf('>タスク</a>'),
-    )
+    expect(moduleBranch).toContain('>設計判断</a>')
+    expect(moduleBranch.indexOf('>設計判断</a>')).toBeLessThan(moduleBranch.indexOf('>タスク</a>'))
     expect(result.files['docs/modules/demo/decisions.html']).toBeDefined()
   })
 

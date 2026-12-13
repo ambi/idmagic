@@ -1,4 +1,4 @@
-# SigningKeys の重要な設計判断
+# SigningKeys の設計判断
 
 この文書は、SigningKeys の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 

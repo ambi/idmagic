@@ -27,4 +27,4 @@ TLS の終端や汎用の通信制御は、前段のゲートウェイまたは�
 | 文書 | 内容 |
 | --- | --- |
 | [McpGateway の標準仕様](standards.md) | MCP クライアントへの応答で採用する外部標準仕様 |
-| [McpGateway の重要な設計判断](decisions.md) | 運用場所と設定の配信の判断 |
+| [McpGateway の設計判断](decisions.md) | 運用場所と設定の配信の判断 |

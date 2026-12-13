@@ -1,4 +1,4 @@
-# Authentication の重要な設計判断
+# Authentication の設計判断
 
 | ID | 判断 |
 | --- | --- |

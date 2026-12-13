@@ -118,7 +118,7 @@ docs/
       reliability.md
       performance.md
       observability.md
-      decisions.md              # 代替案を比べた重要な設計判断
+      decisions.md              # 代替案を比べた設計判断
       risks.md                  # 既知の欠陥、技術的負債、受容したリスク
       features/                 # 機能
         <feature>.md            # 機能仕様。最後の節「実現方式」に機能に閉じた設計（任意）
@@ -169,7 +169,7 @@ spec/
 ### 一次情報文書に共通する規則
 
 - 各一次情報文書には H1 を一つだけ置く *(checked)*。frontmatter は設けない。
-- 固定された節の集合を定めるのは、機能仕様（`features/<feature>.md`）と重要な設計判断（`decisions.md`）だけである。その他の文書では、H2 に内容に合う名前を付ける。
+- 固定された節の集合を定めるのは、機能仕様（`features/<feature>.md`）と設計判断（`decisions.md`）だけである。その他の文書では、H2 に内容に合う名前を付ける。
 - `README.md` はディレクトリを開いたときに表示されるので、境界の宣言と索引の置き場所にする。
 
 #### README.md による境界の宣言
