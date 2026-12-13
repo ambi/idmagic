@@ -7,6 +7,8 @@ import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type { AdminAuditEvent, WorkloadTrustBundle } from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
+import { wagDictionary } from './Wag.i18n'
+import { wagListURL } from './AdminWagProviders'
 import { detailURL, EnabledStatusBadge, newURL } from './AdminWorkloadIdentityShared'
 import { AttestationRejectionsCard } from './AttestationRejectionsCard'
 import { attestationRejections, formatDateTime, issuerLabel, profileLabel } from './presentation'
@@ -28,6 +30,7 @@ export function AdminWorkloadTrustBundlesPage({
   rejectionsTruncated?: boolean
 }) {
   const t = useDictionary(adminWorkloadIdentityDictionary)
+  const wag = useDictionary(wagDictionary)
   const [trustBundles, setTrustBundles] = useState(initial)
   const { locale } = useLocale()
   const rejections = attestationRejections(rejectionEvents)
@@ -50,6 +53,9 @@ export function AdminWorkloadTrustBundlesPage({
         </Button>
       }
     >
+      <Button variant="outline" nativeButton={false} render={<a href={wagListURL()} />}>
+        {wag.manage}
+      </Button>
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
