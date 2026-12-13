@@ -3,8 +3,11 @@ import type { McpResourceServer, RelationTuple } from '../types'
 export const MCP_OPERATION_TYPE = 'idmagic_mcp_operation'
 
 // McpSubject は操作の割当を持てる主体である。Group は成員の集合 (group#member) として割り当て、
-// 成員は判定のたびに現在の所属で決まる (REQ-AUTHORIZATION-016)。
-export type McpSubject = { type: 'agent' | 'user' | 'group'; id: string }
+// 成員は判定のたびに現在の所属で決まる (REQ-AUTHORIZATION-016)。WAG の発行ポリシーは
+// "<発行元 ID>/<発行ポリシー ID>" で名指し、条件に一致する外部ワークロードの集合を表す (REQ-OAUTH2-115)。
+export type McpSubject = { type: 'agent' | 'user' | 'group' | 'wag_policy'; id: string }
+
+export const WAG_POLICY_SUBJECT_TYPE = 'wag_policy'
 
 export function subjectFields(
   subject: McpSubject,
@@ -24,10 +27,13 @@ export function isSubjectTuple(tuple: RelationTuple, subject: McpSubject): boole
   )
 }
 
-// subjectOfTuple は、利用者と Group の割当の関係から主体を読む。それ以外は undefined を返す。
+// subjectOfTuple は、利用者、Group と WAG 発行ポリシーの割当の関係から主体を読む。それ以外は undefined を返す。
 export function subjectOfTuple(tuple: RelationTuple): McpSubject | undefined {
-  if (tuple.subject_type === 'user' && !tuple.subject_relation) {
-    return { type: 'user', id: tuple.subject_id }
+  if (
+    (tuple.subject_type === 'user' || tuple.subject_type === WAG_POLICY_SUBJECT_TYPE) &&
+    !tuple.subject_relation
+  ) {
+    return { type: tuple.subject_type, id: tuple.subject_id }
   }
   if (tuple.subject_type === 'group' && tuple.subject_relation === 'member') {
     return { type: 'group', id: tuple.subject_id }

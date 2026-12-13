@@ -419,6 +419,7 @@ func (d Deps) introspectDeps() tokenusecases.IntrospectDeps {
 		AgentRepo:           d.AgentRepo, RevocationEpochRepo: d.RevocationEpochRepo,
 		Consents: d.ConsentRepo, Clients: d.ClientRepo,
 		Users: d.UserRepo, UserEpochs: d.UserRevocationEpochRepo,
+		WAG: d.WAGTrust,
 	}
 }
 

@@ -13,10 +13,19 @@ model WagClaimMatch {
 
 @doc("一つの MCP リソースへのトークン発行の条件とスコープ。")
 model WagIssuancePolicy {
+  @doc("登録の中で一意な発行ポリシーの ID。登録では省き、更新では既存のポリシーを保つときに指定する。")
+  @maxLength(64) id?: string;
   resource: url;
   @maxItems(8) claims?: WagClaimMatch[];
   @minItems(1) @maxItems(32) scopes: string[];
   @maxItems(32) default_scopes?: string[];
+}
+
+@doc("保存済みの発行ポリシー。")
+model WagIssuancePolicyResponse {
+  ...OmitProperties<WagIssuancePolicy, "id">;
+  @doc("登録の中で一意で、作成後に変わらない発行ポリシーの ID。")
+  id: string;
 }
 
 @doc("外部の WAG 発行元を信頼する管理者からの登録。")
@@ -55,7 +64,7 @@ model WagProviderResponse {
   jwks_uri?: url;
   issuer_partition?: WagClaimMatch;
   audience_tenant?: string;
-  policies: WagIssuancePolicy[];
+  policies: WagIssuancePolicyResponse[];
   enabled: boolean;
 }
 

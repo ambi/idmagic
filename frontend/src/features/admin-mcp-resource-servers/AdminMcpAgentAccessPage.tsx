@@ -1,6 +1,7 @@
 import { Select } from '@/components/ui/select'
 import { useState } from 'react'
 import { tenantURL } from '../../api'
+import type { WagProvider } from '../../api/wag'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -28,6 +29,7 @@ export function AdminMcpAgentAccessPage({
   principalsTruncated,
   users,
   groups,
+  wagProviders = [],
 }: {
   csrfToken: string
   actorUsername?: string
@@ -38,6 +40,8 @@ export function AdminMcpAgentAccessPage({
   principalsTruncated: boolean
   users: AdminUser[]
   groups: AdminGroup[]
+  // null は WAG 発行ポリシーを取得できなかったことを表す。
+  wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const [agentID, setAgentID] = useState(
@@ -148,6 +152,7 @@ export function AdminMcpAgentAccessPage({
           truncated={principalsTruncated}
           users={users}
           groups={groups}
+          wagProviders={wagProviders}
         />
       </Card>
     </AdminShell>

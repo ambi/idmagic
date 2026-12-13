@@ -76,8 +76,9 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	var clientID string
 	switch {
 	case in.ExternalWorkload:
-		if in.Client != nil || !strings.HasPrefix(in.Sub, "wag:") || len(in.Audiences) != 1 || in.Audiences[0] == "" || in.ExpiresAt <= 0 {
-			return "", "", errors.New("wag: an external workload requires an explicit subject, audience and expiry")
+		if in.Client != nil || !strings.HasPrefix(in.Sub, "wag:") || len(in.Audiences) != 1 || in.Audiences[0] == "" || in.ExpiresAt <= 0 ||
+			in.WAG == nil || !in.WAG.Valid() {
+			return "", "", errors.New("wag: an external workload requires an explicit subject, audience, expiry and issuance")
 		}
 		clientID = in.Sub
 	case in.Client != nil:
@@ -162,6 +163,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	}
 	if in.ExternalWorkload {
 		claims["principal_type"] = oauthdomain.PrincipalTypeExternalWorkload
+		claims[oauthdomain.WAGIssuanceClaim] = in.WAG.Claim()
 	}
 	// 発行時に権限を支えた Agent。失効判定が現在の束縛ではなくこの集合を読む (REQ-OAUTH2-012)。
 	if len(in.AgentChain) > 0 {
@@ -363,6 +365,9 @@ func (s *JWTSigner) IntrospectAccessToken(ctx context.Context, token string) (*o
 	res.Aud = normalizeAudience(payload["aud"])
 	if v, ok := payload["principal_type"].(string); ok {
 		res.PrincipalType = v
+	}
+	if issuance, ok := oauthdomain.ParseWAGIssuance(payload[oauthdomain.WAGIssuanceClaim]); ok && res.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		res.WAG = &issuance
 	}
 	if v, ok := payload["agent_id"].(string); ok {
 		res.AgentID = v

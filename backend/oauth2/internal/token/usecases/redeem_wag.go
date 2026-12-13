@@ -109,6 +109,7 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	accessToken, jti, err := deps.Issuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		ExternalWorkload: true, Sub: grant.SubjectID(), Audiences: []string{in.Resource}, Scopes: scopes,
 		ExpiresAt: expiresAt.Unix(),
+		WAG:       &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, PolicyID: policy.ID, ProviderRevision: grant.ProviderRevision},
 	})
 	if err != nil {
 		event.Reason = "signing_failed"

@@ -196,7 +196,7 @@ MCP リソースサーバーはその主体のトークンの宛先とスコー�
 ### 結果と再検討の条件
 
 管理者は信頼登録と検証済みの外部主体を監査から辿る。
-既存の利用割当で外部ワークロードに権限を割り当てる要件が生じたときは、外部主体を割当の対象にする条件を検討する。
+既存の利用割当で外部ワークロードに権限を割り当てる要件は、[発行ポリシーを MCP の操作割当の主体にする](#adr-workloadidentity-006)判断で扱う。
 
 再生記録は信頼登録の有効性および設定版の確認と同じトランザクションで確定する。
 署名は確定前に行い、確定後にトークンの応答を返す。
@@ -208,3 +208,40 @@ MCP リソースサーバーはその主体のトークンの宛先とスコー�
 | --- | --- |
 | REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-021 | [WAG の発行元の信頼](features/workload-authorization-grant.md) |
 | REQ-OAUTH2-110、REQ-OAUTH2-111 | [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md) |
+
+<a id="adr-workloadidentity-006"></a>
+
+## 発行ポリシーを MCP の操作割当の主体にする
+
+### 背景
+
+セルフホスト型の IdMagic MCP Gateway は、操作ごとの割当を IdMagic の評価で判定する。
+外部ワークロードの `sub` は不透明な識別子であり、管理者が事前に知ることも、個々に割り当てることもできない。
+
+### 決定
+
+発行ポリシーに安定した ID を与え、トークンに発行元 ID、発行ポリシー ID、発行元の設定版を記録する。
+Gateway の評価は、記録した発行ポリシー（`wag_policy:<発行元 ID>/<発行ポリシー ID>`）を代行者のない主体として、その主体への操作割当で判定する。
+発行元の無効化、設定版の変更、ポリシーの削除、テナントの受け入れの無効化は、イントロスペクションで次の評価から拒否する。
+呼び出し回数の上限は個々の外部ワークロードの不透明な `sub` ごとに数え、人の承認とトークン交換の許可は与えない。
+
+### 検討した代替案
+
+個々の外部ワークロードへの割当は、初回の交換まで `sub` が分からず、管理者が事前に割り当てられない。
+発行元単位の割当は、同じ発行元の中でクレーム条件ごとに権限を分けられない。
+Agent を作って割り当てる構成は、[WAG の外部主体を独立した信頼登録で扱う](#adr-workloadidentity-005)判断で退けた同期の契約を要する。
+
+### 結果と再検討の条件
+
+管理者は発行ポリシーのクレーム条件で外部ワークロードの集合を選び、その集合に Gateway の操作を割り当てる。
+ポリシーの宛先とスコープを変えると設定版が変わり、発行済みのトークンは Gateway で使えなくなる。
+外部ワークロードがマネージド型 Gateway や下流へのトークン交換を必要とする要件が生じたときは、交換で渡す主体と上限を検討し直す。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-WORKLOADIDENTITY-020、REQ-WORKLOADIDENTITY-024 | [WAG の発行元の信頼](features/workload-authorization-grant.md) |
+| REQ-OAUTH2-110、REQ-OAUTH2-114 | [WAG によるアクセストークンの発行](../oauth2/features/workload-authorization-grant.md) |
+| REQ-OAUTH2-115 | [リソースアクセスの評価](../oauth2/features/resource-access.md) |
+| REQ-AUTHORIZATION-016、REQ-AUTHORIZATION-019 | [関係の判定](../authorization/features/check.md)、[関係タプル](../authorization/features/relation-tuple.md) |

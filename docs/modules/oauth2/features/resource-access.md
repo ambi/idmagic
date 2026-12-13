@@ -29,8 +29,9 @@
 | トークン | 主体 | 行為者 |
 | --- | --- | --- |
 | `principal_type` が `agent` | `agent:<agent_id>` | `agent_chain` のうち主体を除く Agent |
+| `principal_type` が `external_workload` | `wag_policy:<発行元 ID>/<発行ポリシー ID>` | なし |
 | サブジェクトが登録されたクライアントでない | `user:<sub>` | `agent_id` と `agent_chain` の Agent |
-| 上のどちらでもない | 評価しない | 評価しない |
+| 上のどれでもない | 評価しない | 評価しない |
 
 ## 操作
 
@@ -48,6 +49,18 @@
 - 接続の準備に利用できる操作割当がない場合、OAuth2 は、`decision=false` と `operation_assignment_required` を返し、接続の準備を許可しない。
 - 操作割当か必要な対象関係が不許可である場合、OAuth2 は、承認の有無によらず実行を拒否し、承認の使用権と実行回数を消費しない。
 - 管理者が操作割当を取り消したとき、OAuth2 は、既発行トークンによる次の操作評価にも現在の割当を適用する。
+
+#### REQ-OAUTH2-115 外部ワークロードの評価は記録した発行ポリシーへの操作割当で判定する
+
+- [WAG から発行した](workload-authorization-grant.md)トークンを評価するとき、OAuth2 は、トークンに記録した発行ポリシーを主体、行為者を空として、REQ-OAUTH2-083 と REQ-OAUTH2-099 の操作割当、対象別の制約、スコープ、条件と上限を適用する。
+- 外部ワークロードのトークンが `act` を持つか、発行ポリシーを記録していない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
+- 外部ワークロードの評価で上限を数えるとき、OAuth2 は、`by` の `agent` の値に外部主体の不透明な `sub` を使い、`user` の上限を適用しない。
+- 外部ワークロードの評価で人の承認が必要になった場合、OAuth2 は、承認を起票せず、200 と `decision=false`、理由 `approval_required` を返す。
+- 外部ワークロードの評価で `token_exchange_resource` を受けた場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `token_exchange_not_permitted` を返し、交換の許可を発行しない。
+- 外部ワークロードの評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に外部主体の不透明な `sub`、発行元 ID と発行ポリシー ID を含め、`userId` と `agentId` を含めない。
+- **判断**：主体を個々の外部主体ではなく発行ポリシーにする。ポリシーは署名済みクレームの完全一致で外部ワークロードの集合を決めるので、初回の利用より前に割り当てられ、`workspace` や `agent_id` の違いで区別できる。Google Cloud IAM の principalSet と OpenBao の JWT 認証のロールも、発行元とクレームの条件で権限を与える。
+- **判断**：交換の許可を出さない。外部ワークロードを subject にした Token Exchange は定めていないので、`downstream` を使う Gateway とマネージド型の `token_exchange` は外部ワークロードを転送しない。
+- **判断**：承認を起票しない。外部ワークロードには承認を判断する本人がいない。
 
 ### リソースサーバーによる表示可能なツールの取得
 

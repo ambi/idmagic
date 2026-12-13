@@ -100,6 +100,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     principalKind: '種類',
     principalUser: '利用者',
     principalGroup: 'Group',
+    principalWagPolicy: 'WAG 発行ポリシー',
+    principalWagNoConditions: '条件なし',
+    principalWagPolicyHelp:
+      'WAG 発行ポリシーへの割り当ては、ポリシーの条件に一致する外部ワークロードが Agent の割り当てなしに操作を実行できるようにします。',
+    principalWagPoliciesUnavailable:
+      'WAG 発行ポリシーを取得できないため、発行ポリシーの選択肢と名前を表示できません。利用者と Group の割り当ては操作できます。',
     principalName: '割り当てる相手',
     principalTarget: '対象の範囲',
     principalTargetService: '対象を限らない操作',
@@ -358,6 +364,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     principalKind: 'Kind',
     principalUser: 'User',
     principalGroup: 'Group',
+    principalWagPolicy: 'WAG issuance policy',
+    principalWagNoConditions: 'No conditions',
+    principalWagPolicyHelp:
+      'Assigning to a WAG issuance policy lets the external workloads that match its conditions run the operation without an Agent assignment.',
+    principalWagPoliciesUnavailable:
+      "Couldn't load WAG issuance policies, so their options and names aren't shown. User and Group assignments are still available.",
     principalName: 'Assign to',
     principalTarget: 'Target range',
     principalTargetService: 'Not limited to targets',

@@ -47,9 +47,9 @@ model McpResourceServerPages {
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-agent-access", name: "MCP サーバーの利用割当", entry: "リソースサーバー一覧", purpose: "接続先の操作を使える Agent、利用者、Group を確認し、利用者と Group の割当を管理する", content: #["対象サーバーと Agent のアクセス概要", "Agent のリソース割り当ての編集へのリンク", "操作ごとの利用者と Group の割当と対象の範囲", "利用者や Group の割当だけでは Agent が実行できないことの説明"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-agent-access", name: "MCP サーバーの利用割当", entry: "リソースサーバー一覧", purpose: "接続先の操作を使える Agent、利用者、Group、WAG 発行ポリシーを確認し、利用者、Group と WAG 発行ポリシーの割当を管理する", content: #["対象サーバーと Agent のアクセス概要", "Agent のリソース割り当ての編集へのリンク", "操作ごとの利用者、Group と WAG 発行ポリシーの割当と対象の範囲", "利用者や Group の割当だけでは Agent が実行できないことの説明", "WAG 発行ポリシーへの割当では Agent の割当が要らないことの説明"]}) @category(Category.agents)
   access: PageData<{
-    @transition(#{...update, event: "利用者か Group の割当を追加", result: "操作の割当と対象の範囲を書いて一覧を更新する"}, McpResourceServerPages.access) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) assign: unknown;
+    @transition(#{...update, event: "利用者、Group か WAG 発行ポリシーの割当を追加", result: "操作の割当と対象の範囲を書いて一覧を更新する"}, McpResourceServerPages.access) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) assign: unknown;
     @transition(#{...update, event: "割当の取消を確定", result: "その主体の操作の割当と対象の範囲を削除して一覧を更新する"}, McpResourceServerPages.access) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) revoke: unknown;
     @transition(#{event: "Agent のアクセスを編集", data: "Agent ID と対象サーバー"}, AdminAgentPages.editResources) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;

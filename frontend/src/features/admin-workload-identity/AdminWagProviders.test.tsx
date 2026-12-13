@@ -10,15 +10,18 @@ import {
 import { wagDictionary } from './Wag.i18n'
 
 const t = wagDictionary.en
+const newPolicy = {
+  resource: 'https://mcp.example/mcp',
+  scopes: ['tools:read'],
+  default_scopes: ['tools:read'],
+}
 const provider = {
   id: 'provider-1',
   name: 'External workloads',
   issuer: 'https://issuer.example/tenant',
   profile: 'wag' as const,
   enabled: true,
-  policies: [
-    { resource: 'https://mcp.example/mcp', scopes: ['tools:read'], default_scopes: ['tools:read'] },
-  ],
+  policies: [{ id: 'policy-1', ...newPolicy }],
 }
 const response = (status: number, body: unknown) => ({
   ok: status < 400,
@@ -48,6 +51,11 @@ it('registers issuer and policies together without enabling tenant acceptance', 
   ]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
   }
+  // 登録ではポリシーの id を指定させない (REQ-WORKLOADIDENTITY-020)。
+  expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText(t.policies), {
+    target: { value: JSON.stringify([newPolicy]) },
+  })
   fireEvent.click(screen.getByRole('button', { name: t.register }))
   await waitFor(() => expect(assign).toHaveBeenCalled())
   expect(fetchMock.mock.calls).toHaveLength(1)
@@ -59,12 +67,13 @@ it('registers issuer and policies together without enabling tenant acceptance', 
     issuer: provider.issuer,
     profile: 'wag',
     jwks_uri: 'https://issuer.example/keys',
-    policies: provider.policies,
+    policies: [newPolicy],
   })
   expect(String(assign.mock.calls[0][0])).toContain('/wag-providers/provider-1')
 })
 
-it('keeps edited input and saved keys when policy update is refused', async () => {
+//spec:covers REQ-WORKLOADIDENTITY-024: 既存の発行ポリシーの ID を保って送信し、拒否されたら入力を保つ。
+it('keeps edited input, saved keys and policy ids when policy update is refused', async () => {
   const fetchMock = mock((_url: string, _init?: RequestInit) =>
     Promise.resolve(
       response(400, { type: 'urn:idmagic:error:invalid_request', detail: 'Policy refused.' }),

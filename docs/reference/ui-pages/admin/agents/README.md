@@ -22,4 +22,4 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [MCP リソースサーバー](../../../../modules/oauth2/pages/admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | MCP の接続先、認証とアクセス規則を管理する |
 | [MCP リソースサーバーの登録](../../../../modules/oauth2/pages/admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 接続先と認証・アクセス規則を登録する |
 | [MCP リソースサーバーの編集](../../../../modules/oauth2/pages/admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先とツール・アクセス規則を更新する |
-| [MCP サーバーの利用割当](../../../../modules/oauth2/pages/admin-mcp-agent-access.md) | `/admin/mcp-resource-servers/$resourceServerId/access` | 接続先の操作を使える Agent、利用者、Group を確認し、利用者と Group の割当を管理する |
+| [MCP サーバーの利用割当](../../../../modules/oauth2/pages/admin-mcp-agent-access.md) | `/admin/mcp-resource-servers/$resourceServerId/access` | 接続先の操作を使える Agent、利用者、Group、WAG 発行ポリシーを確認し、利用者、Group と WAG 発行ポリシーの割当を管理する |
