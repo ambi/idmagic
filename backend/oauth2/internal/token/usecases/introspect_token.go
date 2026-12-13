@@ -61,6 +61,9 @@ type IntrospectDeps struct {
 	// Users か Clients が nil なら User の判定を行わない。
 	Users      userports.UserRepository
 	UserEpochs ssports.UserRevocationEpochRepository
+	// WAG は外部ワークロードのトークンが記録した発行元と発行ポリシーの現在の状態を引く (REQ-OAUTH2-114)。
+	// nil なら外部ワークロードのトークンを失効として扱う。
+	WAG oauthports.WAGTrust
 }
 
 // AccessTokenIsRevoked は署名検証を通過済みの access token が、その後に失効させられて
@@ -90,10 +93,15 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 			return revoked, err
 		}
 	}
-	if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-		return false, nil
-	}
 	tenantID := tenantports.TenantID(ctx)
+	if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		// 発行元の無効化と設定の変更は、次の照会から発行済みのトークンにも効かせる。
+		if r.WAG == nil || deps.WAG == nil {
+			return true, nil
+		}
+		current, err := deps.WAG.WAGTokenCurrent(ctx, tenantID, r.WAG.ProviderID, r.WAG.PolicyID, r.WAG.ProviderRevision)
+		return !current, err
+	}
 	issuedAt := time.Unix(r.Iat, 0)
 	if revoked, err := userRevoked(ctx, deps, tenantID, r.Sub, issuedAt); err != nil || revoked {
 		return revoked, err

@@ -134,6 +134,7 @@ func EvaluateResourceAccess(ctx context.Context, deps ResourceAccessDeps, in Res
 		event := &oauthdomain.ResourceAccessEvaluated{
 			At: now, TenantID: in.TenantID, RSClientID: in.ClientID, ResourceServerID: server.ID,
 			TokenID: audit.tokenID, UserID: audit.userID, AgentID: audit.agentID, ActorChain: audit.actorChain, RequestID: in.RequestID,
+			ExternalSubject: audit.externalSubject, WAGProviderID: audit.wagProviderID, WAGPolicyID: audit.wagPolicyID,
 			ResourceType: in.ResourceType, Relation: in.Relation,
 			Permitted: decision.Permitted, Reasons: decision.Reasons,
 		}
@@ -159,6 +160,10 @@ type evaluationAudit struct {
 	userID     string
 	agentID    string
 	actorChain []string
+	// 以下は外部ワークロードの不透明な主体と、割当の主体にした発行ポリシー (REQ-OAUTH2-115)。
+	externalSubject string
+	wagProviderID   string
+	wagPolicyID     string
 	// 以下は評価した条件の相関。関係の判定まで届いた評価だけが持つ。
 	conditionVersion string
 	conditionOutcome oauthdomain.ConditionOutcome
@@ -167,11 +172,14 @@ type evaluationAudit struct {
 	exceededLimit *oauthdomain.ResourceAccessLimit
 }
 
-func newEvaluationAudit(tokenID string, subject accessports.PrincipalRef, actors []accessports.PrincipalRef) evaluationAudit {
-	audit := evaluationAudit{tokenID: tokenID}
-	if subject.Type == oauthdomain.PrincipalTypeAgent {
+func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, actors []accessports.PrincipalRef) evaluationAudit {
+	audit := evaluationAudit{tokenID: token.JTI}
+	switch subject.Type {
+	case oauthdomain.PrincipalTypeAgent:
 		audit.agentID = subject.ID
-	} else {
+	case oauthdomain.PrincipalTypeWAGPolicy:
+		audit.externalSubject, audit.wagProviderID, audit.wagPolicyID = token.Sub, token.WAG.ProviderID, token.WAG.PolicyID
+	default:
 		audit.userID = subject.ID
 	}
 	for _, actor := range actors {
@@ -219,7 +227,7 @@ func evaluateForServer(
 		return ResourceAccessDecision{}, audit, err
 	}
 	if resolved {
-		audit = newEvaluationAudit(token.JTI, subject, actors)
+		audit = newEvaluationAudit(token, subject, actors)
 	}
 	if !registered {
 		return denyResourceAccess(oauthdomain.ReasonOperationNotRegistered), audit, nil
@@ -294,7 +302,9 @@ func evaluateForServer(
 		}
 	}
 	// 承認の使用権と上限の回数を減らす前に断る。交換の派生は承認を引き継がないので、承認の操作には出さない。
-	if in.TokenExchangeResource != "" && (approvalDetailType != "" || !rule.PermitsTokenExchange(in.TokenExchangeResource) || token.JTI == "") {
+	// 外部ワークロードを subject にした交換は定めていないので、許可を出さない (REQ-OAUTH2-115)。
+	if in.TokenExchangeResource != "" && (approvalDetailType != "" || !rule.PermitsTokenExchange(in.TokenExchangeResource) || token.JTI == "" ||
+		token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
 		return denyResourceAccess(oauthdomain.ReasonTokenExchangeNotPermitted), audit, nil
 	}
 	var approval *matchedApproval
@@ -389,7 +399,12 @@ func enforceResourceAccessLimits(
 	if deps.Limiter == nil {
 		return oauthdomain.ResourceAccessLimit{}, false, ErrResourceAccessNotConfigured
 	}
-	subject := oauthdomain.ResourceAccessLimitSubject{AgentID: audit.agentID, UserID: audit.userID, ResourceID: in.ResourceID}
+	// 外部ワークロードは自律して振る舞う主体なので、Agent の単位の上限をその不透明な主体で数える (REQ-OAUTH2-115)。
+	agentID := audit.agentID
+	if audit.externalSubject != "" {
+		agentID = audit.externalSubject
+	}
+	subject := oauthdomain.ResourceAccessLimitSubject{AgentID: agentID, UserID: audit.userID, ResourceID: in.ResourceID}
 	for _, limit := range rule.OrderedLimits() {
 		key, applies := resourceAccessLimitKey(server, rule, limit, subject, in.TenantID)
 		if !applies {
@@ -621,8 +636,12 @@ func htuWithinResource(htu, resource string) bool {
 func principalsFromToken(
 	ctx context.Context, deps ResourceAccessDeps, tenantID string, token *oauthports.IntrospectionResult,
 ) (accessports.PrincipalRef, []accessports.PrincipalRef, bool, error) {
+	// 外部ワークロードは、発行の根拠に記録した発行ポリシーを主体にし、行為者を持たない (REQ-OAUTH2-115)。
 	if token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-		return accessports.PrincipalRef{}, nil, false, nil
+		if token.WAG == nil || len(token.Act) > 0 {
+			return accessports.PrincipalRef{}, nil, false, nil
+		}
+		return accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeWAGPolicy, ID: token.WAG.PolicySubjectID()}, nil, true, nil
 	}
 	agents := oauthdomain.MergeAgentChain([]string{token.AgentID}, token.AgentChain)
 	var subject accessports.PrincipalRef

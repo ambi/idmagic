@@ -55,6 +55,11 @@ func (s WAG) CreateProvider(ctx context.Context, p workloaddomain.WAGProvider, k
 	if p.Profile == "" {
 		p.Profile = workloaddomain.WAGProfileGeneric
 	}
+	policies, err := workloaddomain.AssignWAGPolicyIDs(nil, p.Policies, spec.NewUUIDv4)
+	if err != nil {
+		return nil, err
+	}
+	p.Policies = policies
 	if err := s.configureProvider(ctx, &p, keys); err != nil {
 		return nil, err
 	}
@@ -78,7 +83,11 @@ func (s WAG) UpdateProvider(ctx context.Context, tenantID, id string, in WAGProv
 		provider.Name = strings.TrimSpace(*in.Name)
 	}
 	if in.Policies != nil {
-		provider.Policies = *in.Policies
+		policies, err := workloaddomain.AssignWAGPolicyIDs(provider.Policies, *in.Policies, spec.NewUUIDv4)
+		if err != nil {
+			return nil, err
+		}
+		provider.Policies = policies
 	}
 	if in.Enabled != nil {
 		provider.Enabled = *in.Enabled
@@ -201,6 +210,24 @@ func (s WAG) VerifyWAG(ctx context.Context, tenantID, audience, token string, no
 	result.Claims = claims.Strings
 	result.Policies = provider.Policies
 	return result, "", nil
+}
+
+// WAGTokenCurrent は、発行済みのトークンが記録した発行元、設定版と発行ポリシーが今も有効かを答える。
+// テナントの受け入れ、発行元の有効性と設定版、同じ ID のポリシーのどれかが崩れていれば偽を返す。
+func (s WAG) WAGTokenCurrent(ctx context.Context, tenantID, providerID, policyID string, revision int64) (bool, error) {
+	if s.Store == nil || providerID == "" || policyID == "" {
+		return false, nil
+	}
+	settings, err := s.Store.Settings(ctx, tenantID)
+	if err != nil || !settings.Enabled {
+		return false, err
+	}
+	provider, err := s.Store.Find(ctx, tenantID, providerID)
+	if err != nil || provider == nil || !provider.Enabled || provider.Revision != revision {
+		return false, err
+	}
+	_, ok := provider.Policy(policyID)
+	return ok, nil
 }
 
 func (s WAG) CommitWAG(ctx context.Context, verified workloaddomain.VerifiedWAG, now time.Time) (workloaddomain.WAGCommitResult, error) {

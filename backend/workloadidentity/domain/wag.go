@@ -23,6 +23,8 @@ type WAGClaimMatch struct {
 }
 
 type WAGPolicy struct {
+	// ID は登録の中で一意で、作成後に変わらない。Gateway の操作割当が条件に一致する主体の集合を名指す。
+	ID            string          `json:"id,omitempty"`
 	Resource      string          `json:"resource"`
 	Claims        []WAGClaimMatch `json:"claims,omitempty"`
 	Scopes        []string        `json:"scopes"`
@@ -68,12 +70,54 @@ func (p WAGProvider) Validate() error {
 	default:
 		return ErrInvalidWAGProvider
 	}
+	ids := make(map[string]struct{}, len(p.Policies))
 	for _, policy := range p.Policies {
-		if !policy.valid() {
+		_, duplicate := ids[policy.ID]
+		if !policy.valid() || policy.ID == "" || duplicate {
 			return ErrInvalidWAGProvider
 		}
+		ids[policy.ID] = struct{}{}
 	}
 	return nil
+}
+
+// AssignWAGPolicyIDs は保存する発行ポリシーへ ID を与える。ID のないポリシーには新しい ID を作り、
+// 指定した ID は current にあるものだけを保つ。除いたポリシーの ID は newID が再び返さない前提で、
+// 古い割当が後から作ったポリシーへ移らない。
+func AssignWAGPolicyIDs(current, next []WAGPolicy, newID func() (string, error)) ([]WAGPolicy, error) {
+	known := make(map[string]struct{}, len(current))
+	for _, policy := range current {
+		known[policy.ID] = struct{}{}
+	}
+	used := make(map[string]struct{}, len(next))
+	out := make([]WAGPolicy, len(next))
+	for i, policy := range next {
+		if policy.ID == "" {
+			id, err := newID()
+			if err != nil {
+				return nil, err
+			}
+			policy.ID = id
+		} else if _, ok := known[policy.ID]; !ok {
+			return nil, ErrInvalidWAGProvider
+		}
+		if _, duplicate := used[policy.ID]; duplicate {
+			return nil, ErrInvalidWAGProvider
+		}
+		used[policy.ID] = struct{}{}
+		out[i] = policy
+	}
+	return out, nil
+}
+
+// Policy は ID の発行ポリシーを返す。
+func (p WAGProvider) Policy(id string) (WAGPolicy, bool) {
+	for _, policy := range p.Policies {
+		if policy.ID == id {
+			return policy, true
+		}
+	}
+	return WAGPolicy{}, false
 }
 
 // ClaudeTenant は Claude の発行元 URL の最後のパス要素にある顧客識別子を返す。

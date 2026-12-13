@@ -71,7 +71,12 @@ function validScope(value: unknown): value is string {
     /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(value)
   )
 }
-function validPolicies(value: unknown): boolean {
+// 既存のポリシーの id は保存した値を送り返して保つ。登録では id を指定させない (REQ-WORKLOADIDENTITY-020)。
+function validPolicyID(value: unknown, creating: boolean): boolean {
+  if (value === undefined) return true
+  return !creating && typeof value === 'string' && value.length > 0 && value.length <= 64
+}
+function validPolicies(value: unknown, creating: boolean): boolean {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
@@ -79,6 +84,7 @@ function validPolicies(value: unknown): boolean {
     value.every((policy: unknown) => {
       if (
         !isRecord(policy) ||
+        !validPolicyID(policy.id, creating) ||
         !validResource(policy.resource) ||
         !Array.isArray(policy.scopes) ||
         policy.scopes.length < 1 ||
@@ -143,7 +149,7 @@ export function useWagValidation(form: WagForm, creating: boolean, t: Dictionary
         ).transform((value) => value as Record<string, unknown>),
       ),
       policies: rule(requiredJson(), (value) =>
-        validPolicies(value) ? undefined : { kind: 'message', text: t.invalidPolicies },
+        validPolicies(value, creating) ? undefined : { kind: 'message', text: t.invalidPolicies },
       ).transform((value) => value as WagPolicy[]),
     }),
     form,

@@ -8,9 +8,11 @@ import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
+import type { WagProvider } from '../../api/wag'
 import {
   MCP_OPERATION_TYPE,
   type McpSubject,
+  WAG_POLICY_SUBJECT_TYPE,
   isSubjectTuple,
   subjectFields,
   subjectOfTuple,
@@ -32,12 +34,32 @@ import type {
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
 type Assignment = { rule: ResourceAccessRule; operationID: string; subject: McpSubject }
+type PrincipalKind = 'user' | 'group' | typeof WAG_POLICY_SUBJECT_TYPE
 
 const NO_RANGE: TargetRange = { mode: 'none', targets: '' }
 
-// McpPrincipalAssignments は接続先の操作を利用者と Group へ割り当てる (REQ-AUTHORIZATION-019)。
+// wagPolicyOptions は、接続先の resource を宛先とする発行ポリシーを、発行元の名前とクレーム条件で示す。
+function wagPolicyOptions(
+  providers: WagProvider[],
+  resource: string,
+  noConditions: string,
+): SearchSelectOption[] {
+  return providers.flatMap((provider) =>
+    provider.policies
+      .filter((policy) => policy.id && policy.resource === resource)
+      .map((policy) => {
+        const conditions = (policy.claims ?? []).map((claim) => `${claim.name}=${claim.value}`)
+        return {
+          value: `${provider.id}/${policy.id}`,
+          label: `${provider.name}: ${conditions.length > 0 ? conditions.join(', ') : noConditions}`,
+        }
+      }),
+  )
+}
+
+// McpPrincipalAssignments は接続先の操作を利用者、Group と WAG 発行ポリシーへ割り当てる (REQ-AUTHORIZATION-019)。
 // 追加と取消はそれぞれ一つの差分として即時に確定する。Group は group#member として書き、
-// 成員は判定のたびに現在の所属で決まる。
+// 成員は判定のたびに現在の所属で決まる。wagProviders が null なら発行ポリシーを取得できなかった。
 export function McpPrincipalAssignments({
   csrfToken,
   server,
@@ -45,6 +67,7 @@ export function McpPrincipalAssignments({
   truncated,
   users,
   groups,
+  wagProviders = [],
 }: {
   csrfToken: string
   server: McpResourceServer
@@ -52,6 +75,7 @@ export function McpPrincipalAssignments({
   truncated: boolean
   users: AdminUser[]
   groups: AdminGroup[]
+  wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const rules = (server.access_rules ?? []).filter(
@@ -59,7 +83,7 @@ export function McpPrincipalAssignments({
   )
   const [saved, setSaved] = useState(tuples)
   const [operationID, setOperationID] = useState(rules[0]?.tool?.assignment_resource_id ?? '')
-  const [kind, setKind] = useState<'user' | 'group'>('user')
+  const [kind, setKind] = useState<PrincipalKind>('user')
   const [subjectOption, setSubjectOption] = useState<SearchSelectOption | null>(null)
   const subjectID = subjectOption?.value ?? ''
   // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた主体は選んだ名前で表示する。
@@ -72,12 +96,22 @@ export function McpPrincipalAssignments({
   const [revoking, setRevoking] = useState<Assignment>()
   const [revokeError, setRevokeError] = useState('')
 
-  const userName = new Map(users.map((user) => [user.id, user.preferred_username]))
-  const groupName = new Map(groups.map((group) => [group.id, group.name]))
+  const wagOptions = wagPolicyOptions(
+    wagProviders ?? [],
+    server.resource,
+    t.principalWagNoConditions,
+  )
+  const names: Record<string, Map<string, string>> = {
+    user: new Map(users.map((user) => [user.id, user.preferred_username])),
+    group: new Map(groups.map((group) => [group.id, group.name])),
+    [WAG_POLICY_SUBJECT_TYPE]: new Map(wagOptions.map((option) => [option.value, option.label])),
+  }
   const nameOf = (subject: McpSubject) =>
     chosenNames.get(`${subject.type}:${subject.id}`) ??
-    (subject.type === 'user' ? userName : groupName).get(subject.id) ??
+    names[subject.type]?.get(subject.id) ??
     subject.id
+  const kindLabel = (type: McpSubject['type']) =>
+    type === 'user' ? t.principalUser : type === 'group' ? t.principalGroup : t.principalWagPolicy
 
   const assignments: Assignment[] = rules.flatMap((rule) => {
     const id = rule.tool!.assignment_resource_id!
@@ -103,12 +137,20 @@ export function McpPrincipalAssignments({
   )
   // 候補はテナント全体から検索し、この操作に割り当て済みの主体を除く。ユーザーは有効な人だけにする (REQ-FRONTEND-007)。
   const searchSubjects = async (query: string, limit: number) => {
+    const needle = query.trim().toLowerCase()
     const found =
       kind === 'user'
         ? await searchAdminUserOptions(query, limit, { activeOnly: true })
-        : await searchAdminGroupOptions(query, limit)
+        : kind === 'group'
+          ? await searchAdminGroupOptions(query, limit)
+          : wagOptions
+              .filter((option) => option.label.toLowerCase().includes(needle))
+              .slice(0, limit)
     return found.filter((option) => !assignedHere.has(option.value))
   }
+  const showsWagHelp =
+    kind === WAG_POLICY_SUBJECT_TYPE ||
+    assignments.some((item) => item.subject.type === WAG_POLICY_SUBJECT_TYPE)
   const canAssign =
     server.state === 'active' &&
     Boolean(selectedRule && subjectID) &&
@@ -205,6 +247,10 @@ export function McpPrincipalAssignments({
         {t.principalAssignments}
       </h2>
       <p className="text-sm text-slate-600">{t.principalAssignmentsHelp}</p>
+      {showsWagHelp ? <p className="text-sm text-slate-600">{t.principalWagPolicyHelp}</p> : null}
+      {wagProviders === null ? (
+        <Alert variant="destructive">{t.principalWagPoliciesUnavailable}</Alert>
+      ) : null}
       {truncated ? <Alert variant="destructive">{t.principalAssignmentsTruncated}</Alert> : null}
       {assignments.length === 0 ? (
         <p className="text-sm">{t.noPrincipalAssignments}</p>
@@ -229,9 +275,7 @@ export function McpPrincipalAssignments({
                 className="border-t"
               >
                 <td className="p-2">{item.rule.tool!.display_name}</td>
-                <td className="p-2">
-                  {item.subject.type === 'user' ? t.principalUser : t.principalGroup}
-                </td>
+                <td className="p-2">{kindLabel(item.subject.type)}</td>
                 <td className="p-2">{nameOf(item.subject)}</td>
                 <td className="p-2">{rangeLabel(item)}</td>
                 <td className="p-2 text-right">
@@ -287,12 +331,15 @@ export function McpPrincipalAssignments({
               value={kind}
               disabled={busy}
               onValueChange={(next) => {
-                setKind(next as 'user' | 'group')
+                setKind(next as PrincipalKind)
                 setSubjectOption(null)
               }}
               options={[
                 { value: 'user', label: t.principalUser },
                 { value: 'group', label: t.principalGroup },
+                ...(wagProviders === null
+                  ? []
+                  : [{ value: WAG_POLICY_SUBJECT_TYPE, label: t.principalWagPolicy }]),
               ]}
             />
           </div>

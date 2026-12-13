@@ -345,9 +345,13 @@ type ResourceAccessEvaluated struct {
 	TenantID   string    `json:"tenantId"`
 	RSClientID string    `json:"rsClientId"`
 	// 以下は検証したトークンと提示の証明から導いた主体と相関。未検証のトークンでは空のまま (REQ-OAUTH2-062)。
-	UserID           string   `json:"userId,omitempty"`
-	AgentID          string   `json:"agentId,omitempty"`
-	ActorChain       []string `json:"actorChain,omitempty"`
+	UserID     string   `json:"userId,omitempty"`
+	AgentID    string   `json:"agentId,omitempty"`
+	ActorChain []string `json:"actorChain,omitempty"`
+	// 以下は WAG の外部ワークロードの不透明な主体と、割当の主体にした発行ポリシー (REQ-OAUTH2-115)。
+	ExternalSubject  string   `json:"externalSubject,omitempty"`
+	WAGProviderID    string   `json:"wagProviderId,omitempty"`
+	WAGPolicyID      string   `json:"wagPolicyId,omitempty"`
 	RequestID        string   `json:"requestId,omitempty"`
 	ResourceServerID string   `json:"resourceServerId"`
 	TokenID          string   `json:"tokenId"`

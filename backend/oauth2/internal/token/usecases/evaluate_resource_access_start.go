@@ -86,8 +86,8 @@ func resolveStartedApproval(
 	if !in.ApprovalStart {
 		return deny(oauthdomain.ReasonApprovalExpired)
 	}
-	// MCP クライアントの前にいる本人だけが承認者になれる。Agent の主体には承認者を解決する規則がない。
-	if subject.Type == oauthdomain.PrincipalTypeAgent {
+	// MCP クライアントの前にいる本人だけが承認者になれる。Agent と外部ワークロードの主体には承認者を解決する規則がない。
+	if subject.Type != "user" {
 		return deny(oauthdomain.ReasonApprovalRequired)
 	}
 	toolName := ""

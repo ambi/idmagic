@@ -182,3 +182,11 @@ psqldef -U "$PGUSER" -h "$PGHOST" -p "$PGPORT" "$PGDATABASE" \
   - Go では UUID カラムを文字列として保持し、`base.go` が UUID の OID にテキストコーデックを登録する。
   - 外部キーではない `tenant_id` カラム (`audit_events`、`authentication_event_buckets`) は `TEXT` のままとし、UUID を文字列で保持する。`audit_events` はテナントなしを表す番兵値 `''` も保持する。
   - `users.lifecycle` は JSONB 正規化の候補として印を付けている。
+
+## WAG の発行ポリシーに ID を与えるデータ移行
+
+新しい API を起動する前に、[発行ポリシーへの ID の付与](data-migrations/2026-12-13-assign-wag-policy-ids.sql)を適用する。
+新しい版は ID のない発行ポリシーを持つ登録を不正とみなすので、ID のないポリシーにだけ UUID を一度与える。
+ID を持つポリシーと並び、発行元の設定版は変えないので、再実行しても既存の操作割当は変わらない。
+適用前に新しい API を起動すると、未移行の発行元は更新できず、その発行元からの WAG の交換は失敗する。
+旧版へ戻しても旧版は ID を読み捨てるだけなので、移行を戻す手順は要らない。

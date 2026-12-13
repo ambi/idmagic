@@ -2,6 +2,8 @@ import { adminRequest, request } from './core'
 
 export type WagClaimMatch = { name: string; value: string }
 export type WagPolicy = {
+  // 保存済みのポリシーの ID。更新で送り返すと同じポリシーとして保たれる。
+  id?: string
   resource: string
   claims?: WagClaimMatch[]
   scopes: string[]
