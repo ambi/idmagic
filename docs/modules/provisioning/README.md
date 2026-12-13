@@ -6,34 +6,11 @@
 情報の正は IdMagic の側の User と Group であり、下流のリソースはその複製である。
 接続は Application 1 件につき最大 1 件とし、プロビジョニングの対象の範囲には既存の `ApplicationAssignment` を使う。
 
-| 扱わないもの | 担当 |
-| --- | --- |
-| 外部からの取り込み | `Sourcing` |
-| User と Group と割り当ての記録の正 | `IdManagement`、`Application` |
-| タスクを実行する Job のキューと再試行 | `Jobs` |
+[Sourcing](../sourcing/README.md) が外部からの取り込みを担当する。
+下流へ送る User と Group は [IdManagement](../identity-management/README.md)、割り当ては [Application](../application/README.md) が管理する。[Jobs](../jobs/README.md) がタスクの実行を再試行する。
 
 IdManagement の User と Group、Application の割り当てを読み、下流の属性、無効化、削除への変換は Provisioning が所有する。
 内向きの Sourcing とは処理の向き、記録の正、語彙が異なるので、`Tenancy`、`Application`、`IdManagement`、`Jobs` の公開するインターフェースを除いて、コードを共有しない。
-
-## 主な流れ
-
-| 流れ | 契機 | 実行する場所 | 詳細 |
-| --- | --- | --- | --- |
-| イベント同期 | User と割り当ての変更の確定 | 変更したプロセスが、確定の後に同期的にタスクを作る | [同期の設計](features/synchronization.md#実現方式) |
-| インクリメンタル同期 | `PROVISIONING_RECONCILE_INTERVAL` ごと | `worker` の周期のループ | [同期の設計](features/synchronization.md#実現方式) |
-| ディスパッチ | 一定の間隔 | `worker` のディスパッチャーが、予約を実体化し、タスクに Job を関連付ける | [同期の設計](features/synchronization.md#実現方式) |
-| タスクの実行 | `provisioning_task` の Job | `worker` の `default` のレーン | [プロビジョニングタスクの実行](features/task.md) |
-| 管理 API | 解決済みのテナントの管理 API への要求 | `api` が、ハンドラーからユースケースを同期的に呼ぶ | [接続の管理](features/connection.md) |
-
-`testing_scim` はテスト用の HTTP クライアントを使い、SCIM の変換と送信をローカルで検証するための補助である。
-
-## 設計の要点
-
-| 方針 | 理由 |
-| --- | --- |
-| プロトコルに依存しない中核と、プロトコルごとの薄い機能に分ける | ドメインの形がほぼプロトコルに依存しない。詳細は[判断](decisions.md#プロトコルに依存しない中核とプロトコルごとの薄い機能に分ける) |
-| 反映をインクリメンタル同期で保証し、イベント同期を近道にする | 取りこぼしの原因を問わずに回収する。詳細は[判断](decisions.md#下流への反映をインクリメンタル同期で保証する) |
-| 内向きの SCIM と通信の中核を共有しない | 詳細は[判断](decisions.md#内向きの-scim-と通信の中核を共有しない) |
 
 ## 機能一覧
 

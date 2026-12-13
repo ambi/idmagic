@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [AccessControl](../README.md) / [ページ一覧](README.md) / 認可モデル
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [認可](../../../design/application/pages/admin/authorization/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [認可](../../../reference/ui-pages/admin/authorization/README.md)
 
 `admin-authorization-model`　`/admin/authorization/model`
 

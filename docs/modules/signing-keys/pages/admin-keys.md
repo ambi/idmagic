@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [SigningKeys](../README.md) / [ページ一覧](README.md) / 署名鍵
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [鍵](../../../design/application/pages/admin/keys/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [鍵](../../../reference/ui-pages/admin/keys/README.md)
 
 `admin-keys`　`/admin/keys`
 

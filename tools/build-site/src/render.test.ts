@@ -221,9 +221,9 @@ const developmentDocument = {
   path: 'docs/development/README.md',
   source: `# 開発文書
 
-| 文書 | 内容 |
-| --- | --- |
-| [release.md](release.md) | リリース手順 |
+## リリースと運用
+
+- [リリース手順](release.md)で、段階的な展開を調べる。
 `,
 }
 
@@ -395,6 +395,9 @@ describe('renderDocumentationSite', () => {
       sidebar(result.files['docs/development/index.html']).indexOf('>開発文書</a></summary>'),
     )
     expect(sidebar(result.files['docs/development/index.html'])).toContain('>リリース</a>')
+    expect(sidebar(result.files['docs/development/release.html'])).toContain(
+      '<details class="nav-directory" open><summary><span class="nav-label">リリースと運用</span></summary>',
+    )
   })
 
   it('renders development documents in a subdirectory as a nested branch', () => {
@@ -447,6 +450,7 @@ describe('renderDocumentationSite', () => {
       'docs/formats/documentation-guide.html',
       'docs/formats/index.html',
       'docs/modules/demo/data.html',
+      'docs/modules/demo/examples.html',
       'docs/modules/demo/features/run.html',
       'docs/modules/demo/glossary.html',
       'docs/modules/demo/index.html',
@@ -481,10 +485,10 @@ describe('renderDocumentationSite', () => {
       'state_3 --&gt; state_1: Reset',
     )
     expect(result.files['docs/modules/demo/features/run.html']).not.toContain('Reset [')
-    expect(result.files['docs/modules/demo/features/run.html']).toContain(
+    expect(result.files['docs/modules/demo/examples.html']).toContain(
       'class="scenario-keyword when"',
     )
-    expect(result.files['docs/modules/demo/features/run.html']).toContain(
+    expect(result.files['docs/modules/demo/examples.html']).toContain(
       'class="scenario-keyword but"',
     )
     expect(result.files['index.html']).toContain('class="mermaid"')
@@ -507,8 +511,7 @@ describe('renderDocumentationSite', () => {
   })
 
   // 印は文書と位置で絞る。方法論文書の英語本文にも Gherkin と同じ語が現れる。
-  // 要件文は原稿の一文のまま保ち、表示だけを EARS の節に分けて Gherkin と同じ名札を付ける。
-  it('splits a requirement statement into labelled EARS clauses on the feature page', () => {
+  it('reads requirements as sentences on the feature page', () => {
     const run = {
       ...runDocument,
       source: runDocument.source.replace(
@@ -531,22 +534,17 @@ describe('renderDocumentationSite', () => {
         models: [],
       }).files['docs/modules/demo/features/run.html'] ?? ''
 
-    // EARS の型に従い、契機は When、応答は Shall、望まない振る舞いは If と、Then と Shall で示す。
-    // 区切りの語だけを表示から外し、EARS が要件に一つ求める主体は残す。
     expect(page).toContain(
-      '<span class="ears-clause"><span class="scenario-keyword ears-when">When</span> 利用者が開始を要求した</span><span class="ears-clause"><span class="scenario-keyword ears-shall">Shall</span> Demo は、<code>Running</code> にする。</span>',
+      '<li>利用者が開始を要求したとき、Demo は、<code>Running</code> にする。</li>',
     )
-    expect(page).toContain(
-      '<span class="ears-clause"><span class="scenario-keyword ears-if">If</span> 準備ができていない</span><span class="ears-clause"><span class="scenario-keyword ears-then">Then</span> <span class="scenario-keyword ears-shall">Shall</span> Demo は、409 で拒否する。</span>',
-    )
-    expect(page).not.toContain('要求したとき、')
-    // 読み取れない文と欄は原文のまま表示する。
+    expect(page).toContain('<li>準備ができていない場合、Demo は、409 で拒否する。</li>')
     expect(page).toContain('<li>準備のできたデモだけを開始する。</li>')
-    expect(page).not.toContain('ears-shall">Shall</span> <strong>')
+    expect(page).toContain('<strong>判断</strong>：準備を待つ。')
+    expect(page).not.toContain('class="scenario-keyword ')
   })
 
   it('marks every scenario step, the actor, and nothing outside a scenario document', () => {
-    const scenarios = site().files['docs/modules/demo/features/run.html'] ?? ''
+    const scenarios = site().files['docs/modules/demo/examples.html'] ?? ''
 
     // 残りがコード片から始まるステップでも印が付く。
     expect(scenarios).toContain(
@@ -574,7 +572,8 @@ describe('renderDocumentationSite', () => {
         moduleDesignDocument,
         {
           path: 'docs/modules/demo/features/user.md',
-          source: '# ユーザー\n\n#### REQ-DEMO-002 a user is created\n\n- 要求でユーザーを作る。\n',
+          source:
+            '# ユーザー\n\n#### REQ-DEMO-002 a user is created\n\n- 要求でユーザーを作る。\n- **例**：EX-DEMO-002-01、EX-DEMO-002-02\n',
         },
         {
           path: 'docs/modules/demo/features/user.feature.md',
@@ -588,6 +587,17 @@ describe('renderDocumentationSite', () => {
             '- When the developer creates a user',
             '- Then the user exists',
             '',
+            '### Scenario Outline: 条件ごとの結果',
+            '',
+            '- When the developer creates a user',
+            '- Then <result>',
+            '',
+            '#### Examples:',
+            '',
+            '| example_id | result |',
+            '| --- | --- |',
+            '| EX-DEMO-002-02 | users stay unchanged |',
+            '',
           ].join('\n'),
         },
       ],
@@ -599,7 +609,13 @@ describe('renderDocumentationSite', () => {
     })
     const page = result.files['docs/modules/demo/features/user.html']
 
-    expect(page).toContain('EX-DEMO-002-01')
+    expect(page).toContain(
+      'href="../examples.html#module-demo-user-feature-example-ex-demo-002-01-a-request-creates-a-user">EX-DEMO-002-01</a>',
+    )
+    expect(page).toContain('href="../examples.html#module-demo-user-feature-ex-demo-002-02"')
+    expect(result.files['docs/modules/demo/examples.html']).toContain(
+      'id="module-demo-user-feature-ex-demo-002-02"',
+    )
     expect(result.files['docs/modules/demo/features/user-feature.html']).toBeUndefined()
     expect(childLabels(page)).toEqual(['データ'])
     const moduleBranch = sidebar(page).slice(sidebar(page).indexOf('>Demo</a>'))
@@ -609,25 +625,22 @@ describe('renderDocumentationSite', () => {
     )
   })
 
-  /**
-   * 例の付録は機能仕様の続きとして読むので、機能のページの末尾に節「例」として置く。
-   * 例の付録の見出しは一段下げ、要件の見出しと同じ綴りでも id は例の付録の接頭辞で分ける。
-   */
-  it('folds the examples appendix into the end of the feature page', () => {
+  it('links a feature and its requirements to the module examples page', () => {
     const result = site()
     const page = result.files['docs/modules/demo/features/run.html'] ?? ''
-    const examples = page.indexOf('<h2 id="module-demo-run-feature-例">例</h2>')
-
-    expect(examples).toBeGreaterThan(page.indexOf('id="module-demo-run-req-demo-001-a-demo-runs"'))
-    expect(page).toContain('<h3 id="module-demo-run-feature-rule-req-demo-001-a-demo-runs">')
-    expect(page).toContain(
+    const examples = result.files['docs/modules/demo/examples.html'] ?? ''
+    expect(page).toContain('href="../examples.html#module-demo-run-feature-実行の例"')
+    expect(examples).toContain('<h3 id="module-demo-run-feature-rule-req-demo-001-a-demo-runs">')
+    expect(examples).toContain('href="features/run.html#module-demo-run-req-demo-001-a-demo-runs"')
+    expect(examples).toContain(
       '<h4 id="module-demo-run-feature-example-ex-demo-001-01-a-ready-demo-starts">',
     )
-    expect(page).not.toContain('Feature: 実行の例')
+    expect(examples).not.toContain('Feature: 実行の例')
+    expect(page).not.toContain('scenario-keyword when')
     expect(result.files['docs/modules/demo/features/run-feature.html']).toBeUndefined()
   })
 
-  it('sends a link to the examples appendix to the section on the feature page', () => {
+  it('sends a link to the examples appendix to its section on the module examples page', () => {
     const result = renderDocumentationSite({
       documents: [
         rootDocument,
@@ -648,7 +661,7 @@ describe('renderDocumentationSite', () => {
     })
 
     expect(result.files['docs/modules/demo/glossary.html']).toContain(
-      'href="features/run.html#module-demo-run-feature-rule-req-demo-001-a-demo-runs"',
+      'href="examples.html#module-demo-run-feature-rule-req-demo-001-a-demo-runs"',
     )
   })
 
@@ -705,7 +718,7 @@ describe('renderDocumentationSite', () => {
 
         {
           path: 'docs/modules/demo/decisions.md',
-          source: '# Demo の重要な設計判断\n\n## 物理削除しない\n\n### 背景\n\n参照がある。\n',
+          source: '# Demo の設計判断\n\n## 物理削除しない\n\n### 背景\n\n参照がある。\n',
         },
         { path: 'docs/modules/demo/features/work.md', source: '# 作業\n\n作業の機能群。\n' },
         {
@@ -795,18 +808,13 @@ describe('renderDocumentationSite', () => {
     // 機能の一覧は README の機能一覧が示すので、モジュールのページに生成の一覧を足さない。
     expect(result.files['docs/modules/demo/index.html']).not.toContain('機能地図')
     expect(result.files['docs/modules/demo/index.html']).toContain('href="features/task.html"')
-    expect(task).toContain('scenario-keyword when')
-    // モジュールの文書をモジュールの直下に並べ、機能は「機能」の段にまとめる。
-    expect(childLabels(task)).toEqual(['重要な設計判断', 'ライフサイクル'])
+    expect(result.files['docs/modules/demo/examples.html']).toContain('scenario-keyword when')
+    // モジュールの文書と機能はモジュールの直下、長い機能仕様の章は機能の下に並べる。
+    expect(childLabels(task)).toEqual(['設計判断', 'ライフサイクル'])
     const moduleBranch = sidebar(task).slice(sidebar(task).indexOf('>Demo</a>'))
-    expect(moduleBranch).toContain('<summary><span class="nav-label">機能</span></summary>')
-    expect(moduleBranch).toContain('>重要な設計判断</a>')
-    expect(moduleBranch.indexOf('>重要な設計判断</a>')).toBeLessThan(
-      moduleBranch.indexOf('<span class="nav-label">機能</span>'),
-    )
-    expect(moduleBranch.indexOf('<span class="nav-label">機能</span>')).toBeLessThan(
-      moduleBranch.indexOf('>タスク</a>'),
-    )
+    expect(moduleBranch).not.toContain('<summary><span class="nav-label">機能</span></summary>')
+    expect(moduleBranch).toContain('>設計判断</a>')
+    expect(moduleBranch.indexOf('>設計判断</a>')).toBeLessThan(moduleBranch.indexOf('>タスク</a>'))
     expect(result.files['docs/modules/demo/decisions.html']).toBeDefined()
   })
 
@@ -882,8 +890,8 @@ describe('renderDocumentationSite', () => {
 
     expect(labels(requirements)).toEqual(['プロダクト概要', '品質要求', '全体の標準仕様'])
     expect(labels(design)).toEqual(['コード構成'])
-    // モジュール共通の文書を、各モジュールより先に並べる。
-    expect(labels(modules).slice(0, 3)).toEqual(['共通用語集', '横断シナリオ', 'Demo'])
+    expect(labels(modules).slice(0, 2)).toEqual(['共通用語集', 'Demo'])
+    expect(labels(modules).at(-1)).toBe('横断シナリオ')
   })
 
   /**
@@ -943,11 +951,11 @@ describe('renderDocumentationSite', () => {
   })
 
   it('lists a document own headings beside its body', () => {
-    const page = site().files['docs/modules/demo/features/run.html'] ?? ''
+    const page = site().files['docs/modules/demo/examples.html'] ?? ''
 
     expect(page).toContain('<nav class="page-toc" aria-label="このページの内容">')
     expect(page).toContain(
-      'class="page-toc-h2"><a data-site-link href="#module-demo-run-feature-例"',
+      'class="page-toc-h2"><a data-site-link href="#module-demo-run-feature-実行の例"',
     )
     expect(page).toContain(
       'class="page-toc-h3"><a data-site-link href="#module-demo-run-feature-rule-req-demo-001-a-demo-runs"',

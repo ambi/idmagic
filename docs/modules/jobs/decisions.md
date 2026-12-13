@@ -1,7 +1,18 @@
-# Jobs の重要な設計判断
+# Jobs の設計判断
 
 この文書は、Jobs の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-JOBS-001](#adr-jobs-001) | 投入と取得の HTTP のエンドポイントを公開しない |
+| [ADR-JOBS-002](#adr-jobs-002) | 管理 API を参照と取り消しに限る |
+| [ADR-JOBS-003](#adr-jobs-003) | 永続キューを PostgreSQL に置き FOR UPDATE SKIP LOCKED でリースする |
+| [ADR-JOBS-004](#adr-jobs-004) | 実行レーンを呼び出し元ではなく JobKind の登録で決める |
+| [ADR-JOBS-005](#adr-jobs-005) | 配送を少なくとも 1 回とし冪等性をハンドラーに任せる |
+| [ADR-JOBS-006](#adr-jobs-006) | 全テナントを対象とする定期の処理を永続ジョブに混ぜない |
+
+<a id="adr-jobs-001"></a>
 
 ## 投入と取得の HTTP のエンドポイントを公開しない
 
@@ -30,6 +41,8 @@
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-JOBS-006 | [永続キュー](features/queue.md) |
+
+<a id="adr-jobs-002"></a>
 
 ## 管理 API を参照と取り消しに限る
 
@@ -61,6 +74,8 @@
 | --- | --- |
 | REQ-JOBS-012 | [ジョブの管理](features/admin.md) |
 | REQ-JOBS-013 | [ジョブの管理](features/admin.md) |
+
+<a id="adr-jobs-003"></a>
 
 ## 永続キューを PostgreSQL に置き FOR UPDATE SKIP LOCKED でリースする
 
@@ -98,6 +113,8 @@
 | --- | --- |
 | REQ-JOBS-004 | [永続キュー](features/queue.md) |
 
+<a id="adr-jobs-004"></a>
+
 ## 実行レーンを呼び出し元ではなく JobKind の登録で決める
 
 ### 背景
@@ -126,6 +143,8 @@
 | --- | --- |
 | REQ-JOBS-009 | [永続キュー](features/queue.md) |
 | REQ-JOBS-010 | [永続キュー](features/queue.md) |
+
+<a id="adr-jobs-005"></a>
 
 ## 配送を少なくとも 1 回とし冪等性をハンドラーに任せる
 
@@ -157,6 +176,8 @@
 | --- | --- |
 | REQ-JOBS-003 | [永続キュー](features/queue.md) |
 | REQ-JOBS-004 | [永続キュー](features/queue.md) |
+
+<a id="adr-jobs-006"></a>
 
 ## 全テナントを対象とする定期の処理を永続ジョブに混ぜない
 

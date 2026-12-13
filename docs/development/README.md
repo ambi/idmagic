@@ -1,25 +1,30 @@
 # 開発文書
 
-この文書は、`docs/development/` に収めた開発文書の入口である。開発文書には、開発者が IdMagic を変更、検証、リリースするための手順と、その判断に必要な説明を書く。プロダクトが何をするかは `docs/` 直下と各モジュールの一次情報文書に、Pull Request の規則はルートの [コントリビューション](../../CONTRIBUTING.md) に書くので、ここへ複製しない。
+開発環境を準備し、IdMagic の変更、検証、リリースを進めるための文書をまとめる。
+Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照する。
 
-文書は Diátaxis の分類を目安にする。学習のための手引き、目的を達成するための手順、事実を調べる参照、背景を理解する解説を同じ文書へ混ぜず、ファイル名が主な役割を示す。分類は検査せず、内容が増えたときに分割を判断するために使う。
+## セットアップと起動
 
-| 読みたいこと | 文書 | 主な分類 |
-| --- | --- | --- |
-| 仕様先行の実行順序、証拠の適用条件、検証の進め方 | [仕様先行の開発ワークフロー](specification-first-workflow.md) | 手順、参照 |
-| 作業種別と変更対象から読む節と検証タスクを選ぶ | [作業文脈の導出](task-context.md) | 手順、参照 |
-| 命名、コメント、関数、抽象化、テストコード、依存関係のコーディングスタイル | [コーディングスタイル](coding-style.md) | 参照 |
-| 文書、コメント、UI 文言の言語 | [文章の言語](writing-language.md) | 参照 |
-| AGENTS.md と skills の置き場所、書く内容、skill の書き方 | [エージェント向けの指示](agent-guidance.md) | 参照 |
-| リポジトリの最上位のディレクトリと、開発工程ごとの置き場所 | [リポジトリ構成](repository-layout.md) | 参照 |
-| 開発環境、起動、ビルド、生成 | [ローカル開発](local-development.md) | 手順 |
-| AI エージェントの ID 管理、認証、委任、認可、外部接続、停止を、デモと利用パターンごとの手順で理解して動かす | [AI エージェントのガイド](ai-agents/README.md) | 手引き |
-| CI の一次情報と失敗時の切り分け | [継続的インテグレーション](continuous-integration.md) | 参照、解説 |
-| テスト水準、主要ユースケースの境界選択、作用の観測、race 検査、プロパティテスト、ミューテーションテスト、テストダブル | [テスト方針](testing.md) | 参照 |
-| OpenID Foundation の適合試験スイートを手元で実行し、結果を読む | [OpenID Foundation の適合試験スイート](conformance-suite.md) | 手順 |
-| IdMagic の SAML の出力を、実装を共有しない SP（node-saml）に判定させ、結果を読む | [独立した SP による SAML の出力の判定](saml-consumers.md) | 手順 |
-| ブラウザー E2E の実行基盤（Bun.WebView と Playwright Test）の比較 | [ブラウザー E2E の実行基盤の比較](e2e-runner-comparison.md) | 解説 |
-| バージョン付け、成果物、段階的な展開 | [リリース](release.md) | 手順 |
-| 開発プロセス指標の採否 | [開発プロセスの計測](process-metrics.md) | 解説、参照 |
+- [ローカル開発](local-development.md)で、開発環境の準備、起動、ビルド、生成の手順を確認する。
+- [リポジトリ構成](repository-layout.md)で、ディレクトリごとの役割を調べる。
+- [AI エージェントのガイド](ai-agents/README.md)で、ID 管理、認可、外部接続をデモで試す。
 
-障害や手動の運用作業の最中に読む手順は [運用手順書](../runbooks/) に置く。計画されたリリースはここで扱い、リリースを後退させる判断と実行は [リリースの後退](../runbooks/release-rollback.md) に書く。
+## 変更の進め方
+
+- [仕様先行の開発ワークフロー](specification-first-workflow.md)で、作業の順序と必要な検証の証拠を確認する。
+- [作業文脈の導出](task-context.md)で、変更に必要な文書と検証タスクを選ぶ。
+- [コーディングスタイル](coding-style.md)と[文章の言語](writing-language.md)で、コード、文書、UI 文言の規則を調べる。
+- [エージェント向けの指示](agent-guidance.md)で、AGENTS.md と skills の配置と書き方を確認する。
+- [開発プロセスの計測](process-metrics.md)で、開発の進み方を測る指標の採否と理由を読む。
+
+## 検証と CI
+
+- [テスト方針](testing.md)で、テスト水準、実行境界、テストダブルを選ぶ。
+- [継続的インテグレーション](continuous-integration.md)で、CI の設定と失敗時の切り分けを調べる。
+- [OpenID Foundation の適合試験スイート](conformance-suite.md)で OpenID Connect の適合性を、[独立した SP による SAML の出力の判定](saml-consumers.md)で SAML の相互運用性を確認する。
+- [ブラウザー E2E の実行基盤の比較](e2e-runner-comparison.md)で、採用した実行基盤の理由を読む。
+
+## リリース
+
+- [リリース](release.md)で、バージョン付け、成果物、段階的な展開を確認する。
+- リリースを後退させる場合は[リリースの後退](../runbooks/release-rollback.md)を参照する。ほかの障害対応と手動作業は[運用手順書](../runbooks/)にある。

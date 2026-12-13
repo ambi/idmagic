@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
-import { modulePageDocument } from '../../workspace/src/document-layout.ts'
+import { modulePageDocument, UI_PAGE_DIRECTORY } from '../../workspace/src/document-layout.ts'
 import { loadUiCatalog, resolveRoutes, routeDeclarations, validateUiCatalog } from './ui-pages.ts'
 import { renderUiDocuments } from './ui-page-documents.ts'
 
@@ -23,10 +23,13 @@ const { catalog, findings: unresolved } = resolveRoutes(declared, routes)
 const findings = [...unresolved, ...validateUiCatalog(catalog, routes)]
 if (findings.length) throw new Error(findings.join('\n'))
 const documents = renderUiDocuments(catalog)
+const indexDirectories = [UI_PAGE_DIRECTORY, 'docs/design/application/pages']
 const existing = [
-  ...(snapshot.exists('docs/design/application/pages')
-    ? await snapshot.files('docs/design/application/pages')
-    : []),
+  ...(
+    await Promise.all(
+      indexDirectories.filter((path) => snapshot.exists(path)).map((path) => snapshot.files(path)),
+    )
+  ).flat(),
   ...(await snapshot.files('docs/modules')).filter(
     (path) => modulePageDocument(path) !== undefined,
   ),

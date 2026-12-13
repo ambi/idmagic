@@ -1,7 +1,26 @@
-# OAuth2 の重要な設計判断
+# OAuth2 の設計判断
 
 この文書は、OAuth2 の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-OAUTH2-001](#adr-oauth2-001) | 認可とデバイスのライフサイクルを宣言的な遷移表で表す |
+| [ADR-OAUTH2-002](#adr-oauth2-002) | PKCE の必須化を公開クライアントと FAPI のクライアントに限る |
+| [ADR-OAUTH2-003](#adr-oauth2-003) | クライアントの認証から client_secret_jwt を除く |
+| [ADR-OAUTH2-004](#adr-oauth2-004) | アクセストークンを JWT にしリフレッシュトークンを不透明な参照にする |
+| [ADR-OAUTH2-005](#adr-oauth2-005) | 同意を subject と client_id の組ごとのスコープの集合として持つ |
+| [ADR-OAUTH2-006](#adr-oauth2-006) | ポリシーの境界をまたぐ認可の判断を AuthZEN 型のポートに通す |
+| [ADR-OAUTH2-007](#adr-oauth2-007) | Discovery Metadata を実行時に契約から組み立てる |
+| [ADR-OAUTH2-008](#adr-oauth2-008) | ユーザーの代理の行為を Token Exchange による委任で表す |
+| [ADR-OAUTH2-009](#adr-oauth2-009) | Agent の操作に対する人間の承認を CIBA で実装する |
+| [ADR-OAUTH2-010](#adr-oauth2-010) | sid のクレームに LoginSession の ID をそのまま使う |
+| [ADR-OAUTH2-011](#adr-oauth2-011) | ID-JAG の発行と償還を既存のトークン交換から分ける |
+| [ADR-OAUTH2-012](#adr-oauth2-012) | MCP の接続先をサーバー単位で保ち集約ポータルを追加しない |
+| [ADR-OAUTH2-013](#adr-oauth2-013) | 別サイトからの POST の認可要求にセッションを届けない |
+| [ADR-OAUTH2-014](#adr-oauth2-014) | 認可コードの再提示による失効をコードの有効期間と照合の通る要求に限る |
+
+<a id="adr-oauth2-001"></a>
 
 ## 認可とデバイスのライフサイクルを宣言的な遷移表で表す
 
@@ -35,6 +54,8 @@
 | REQ-OAUTH2-005 | [認可](features/authorization.md) |
 | REQ-OAUTH2-027 | [デバイス認可](features/device.md) |
 
+<a id="adr-oauth2-002"></a>
+
 ## PKCE の必須化を公開クライアントと FAPI のクライアントに限る
 
 ### 背景
@@ -66,6 +87,8 @@ OAuth 2.1 の採用により、全クライアントへの PKCE の必須化を�
 | --- | --- |
 | REQ-OAUTH2-005 | [認可](features/authorization.md) |
 
+<a id="adr-oauth2-003"></a>
+
 ## クライアントの認証から client_secret_jwt を除く
 
 ### 背景
@@ -93,6 +116,8 @@ OAuth 2.1 の採用により、全クライアントへの PKCE の必須化を�
 | --- | --- |
 | REQ-OAUTH2-007 | [クライアント](features/client.md) |
 | REQ-OAUTH2-028 | [クライアント](features/client.md) |
+
+<a id="adr-oauth2-004"></a>
 
 ## アクセストークンを JWT にしリフレッシュトークンを不透明な参照にする
 
@@ -125,6 +150,8 @@ OAuth 2.1 の採用により、全クライアントへの PKCE の必須化を�
 | REQ-OAUTH2-006 | [トークン](features/token.md) |
 | REQ-OAUTH2-011 | [トークン](features/token.md) |
 
+<a id="adr-oauth2-005"></a>
+
 ## 同意を subject と client_id の組ごとのスコープの集合として持つ
 
 ### 背景
@@ -152,6 +179,8 @@ Agent の権限のように、スコープより細かい制約は `authorizatio
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-008 | [同意](features/consent.md) |
+
+<a id="adr-oauth2-006"></a>
 
 ## ポリシーの境界をまたぐ認可の判断を AuthZEN 型のポートに通す
 
@@ -184,6 +213,8 @@ Cedar の Go の検証器が安定し、ロールポリシーの確認も一つ�
 | REQ-OAUTH2-003 | [管理 API の認可](features/admin-access.md) |
 | REQ-OAUTH2-004 | [管理 API の認可](features/admin-access.md) |
 
+<a id="adr-oauth2-007"></a>
+
 ## Discovery Metadata を実行時に契約から組み立てる
 
 ### 背景
@@ -212,6 +243,8 @@ Discovery Metadata は、手作業でもビルドの時でもなく、実行時�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-014 | [プロトコルのエンドポイント](features/protocol-endpoints.md) |
+
+<a id="adr-oauth2-008"></a>
 
 ## ユーザーの代理の行為を Token Exchange による委任で表す
 
@@ -244,6 +277,8 @@ Agent ごとの権限は、粗いスコープではなく RFC 9396 の `authoriz
 | REQ-OAUTH2-048 | [トークン](features/token.md) |
 | REQ-OAUTH2-049 | [トークン](features/token.md) |
 
+<a id="adr-oauth2-009"></a>
+
 ## Agent の操作に対する人間の承認を CIBA で実装する
 
 ### 背景
@@ -275,6 +310,8 @@ Agent の操作に対する人間の承認は、同意やステップアップ�
 | REQ-OAUTH2-041 | [承認リクエスト](features/approval.md) |
 | REQ-OAUTH2-050 | [承認リクエスト](features/approval.md) |
 
+<a id="adr-oauth2-010"></a>
+
 ## sid のクレームに LoginSession の ID をそのまま使う
 
 ### 背景
@@ -303,6 +340,8 @@ RP の間でのセッションの相関を防ぐ要件が出た場合に見直�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-025 | [ログアウト](features/logout.md) |
+
+<a id="adr-oauth2-011"></a>
 
 ## ID-JAG の発行と償還を既存のトークン交換から分ける
 
@@ -338,6 +377,8 @@ RFC になったとき、または `actor_token` のプロファイルが定ま�
 | --- | --- |
 | REQ-OAUTH2-066 | [トークン](features/token.md) |
 | REQ-OAUTH2-069 | [トークン](features/token.md) |
+
+<a id="adr-oauth2-012"></a>
 
 ## MCP の接続先をサーバー単位で保ち集約ポータルを追加しない
 
@@ -425,6 +466,8 @@ MCP ゲートウェイは、呼び出しごとに主体、操作と対象を評�
 | REQ-TOKENVAULT-007 | [本人の接続と解除](../token-vault/features/connection.md) |
 | REQ-TOKENVAULT-016 | [MCP の代理転送](../token-vault/features/execution.md) |
 
+<a id="adr-oauth2-013"></a>
+
 ## 別サイトからの POST の認可要求にセッションを届けない
 
 ### 背景
@@ -455,6 +498,8 @@ POST を使う RP から SSO の報告があるか、POST でセッションの�
 | 要件 | 機能仕様 |
 | --- | --- |
 | OIDC-CORE-CODE-FLOW | [標準仕様](standards.md) |
+
+<a id="adr-oauth2-014"></a>
 
 ## 認可コードの再提示による失効をコードの有効期間と照合の通る要求に限る
 

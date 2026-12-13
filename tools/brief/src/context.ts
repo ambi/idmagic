@@ -6,7 +6,7 @@ import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 /** モジュールの責務表。各行の最初のリンクがモジュールの README を指す。 */
 const RESPONSIBILITY_TABLE = 'docs/modules/README.md'
 const MODULE_ENTRY = /^docs\/modules\/[^/]+\/README\.md$/
-/** モジュールの README の、責務と、扱わないものの担当を書く節。隣のモジュールの名前もここに現れる。 */
+/** モジュールの README の、責務と、隣のモジュールとの境界を書く節。 */
 const MODULE_BOUNDARY_SECTION = '責務と境界'
 
 export type ContextSeed = {
@@ -99,7 +99,8 @@ export async function deriveContext(
     if (!entry || !MODULE_ENTRY.test(entry)) continue
     const moduleDirectory = posix.dirname(entry)
     const specification = `spec/modules/${posix.basename(moduleDirectory)}`
-    const prefixes = row.cells[3]?.text.split(',').map((one) => one.trim()) ?? []
+    const implementation = row.cells[row.cells.length === 3 ? 1 : 3]
+    const prefixes = implementation?.text.split(',').map((one) => one.trim()) ?? []
     if (
       !seed.targets.some(
         (target) =>

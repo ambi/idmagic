@@ -90,6 +90,25 @@ describe('declaredTables', () => {
 })
 
 describe('describedTables', () => {
+  it('requires ordinary persistent tables when the design omits the persistence column', () => {
+    const design = [
+      '| テーブル | 所有モジュール | `tenant_id` カラム | 役割 |',
+      '| --- | --- | --- | --- |',
+      '| `login_counters` | Authentication | 複合主キーの一部 | 回数 |',
+    ].join('\n')
+    const schema = declaredTables(SQL).filter((table) => table.name === 'login_counters')
+
+    expect(compareTables(schema, describedTables(design))).toEqual([
+      { message: 'line 3: login_counters is an UNLOGGED table but is described as `LOGGED`' },
+    ])
+    expect(
+      compareTables(
+        schema.map((table) => ({ ...table, unlogged: false })),
+        describedTables(design),
+      ),
+    ).toEqual([])
+  })
+
   it('collects rows only from tables whose first header is テーブル', () => {
     expect(describedTables(DOC).map((table) => table.name)).toEqual([
       'tenants',

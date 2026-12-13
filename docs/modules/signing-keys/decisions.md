@@ -1,6 +1,18 @@
-# SigningKeys の重要な設計判断
+# SigningKeys の設計判断
 
 この文書は、SigningKeys の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-SIGNING-KEYS-001](#adr-signing-keys-001) | 鍵の集合を主体と同時に作る |
+| [ADR-SIGNING-KEYS-002](#adr-signing-keys-002) | 通常の OIDC の RS256 に専用の鍵を使う |
+| [ADR-SIGNING-KEYS-003](#adr-signing-keys-003) | 署名鍵を差し替えられる KeyProvider の背後でテナントごとに分離する |
+| [ADR-SIGNING-KEYS-004](#adr-signing-keys-004) | 鍵素材を平文で永続化する構成をデフォルトにしない |
+| [ADR-SIGNING-KEYS-005](#adr-signing-keys-005) | 平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする |
+| [ADR-SIGNING-KEYS-006](#adr-signing-keys-006) | 本番で Local と Database の提供元を拒否しない |
+| [ADR-SIGNING-KEYS-007](#adr-signing-keys-007) | ID-JAG の署名に専用の RS256 の鍵を使う |
+
+<a id="adr-signing-keys-001"></a>
 
 ## 鍵の集合を主体と同時に作る
 
@@ -46,6 +58,8 @@ Vault の鍵の作成はデータベースのトランザクションに参加�
 | REQ-TENANCY-025 | [テナントのライフサイクル](../tenancy/features/lifecycle.md) |
 | REQ-SAML-004 | [IdP プロファイルとメタデータ](../saml/features/idp-profile.md) |
 
+<a id="adr-signing-keys-002"></a>
+
 ## 通常の OIDC の RS256 に専用の鍵を使う
 
 ### 背景
@@ -87,6 +101,8 @@ ES256 の発行を追加するときは、対応する鍵の提供と保管を�
 | REQ-OAUTH2-025 | [ログアウト](../oauth2/features/logout.md) |
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+<a id="adr-signing-keys-003"></a>
+
 ## 署名鍵を差し替えられる KeyProvider の背後でテナントごとに分離する
 
 ### 背景
@@ -118,6 +134,8 @@ ES256 の発行を追加するときは、対応する鍵の提供と保管を�
 | REQ-SIGNINGKEYS-004 | [テナントと用途による鍵の分離](features/separation.md) |
 | REQ-SIGNINGKEYS-005 | [テナントと用途による鍵の分離](features/separation.md) |
 
+<a id="adr-signing-keys-004"></a>
+
 ## 鍵素材を平文で永続化する構成をデフォルトにしない
 
 ### 背景
@@ -145,6 +163,8 @@ ES256 の発行を追加するときは、対応する鍵の提供と保管を�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SIGNINGKEYS-012 | [鍵の提供元と健全性](features/provider.md) |
+
+<a id="adr-signing-keys-005"></a>
 
 ## 平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする
 
@@ -175,6 +195,8 @@ ES256 の発行を追加するときは、対応する鍵の提供と保管を�
 
 この判断は運用の責務の分担であり、特定の要件を正当化しない。
 
+<a id="adr-signing-keys-006"></a>
+
 ## 本番で Local と Database の提供元を拒否しない
 
 ### 背景
@@ -203,6 +225,8 @@ ES256 の発行を追加するときは、対応する鍵の提供と保管を�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SIGNINGKEYS-012 | [鍵の提供元と健全性](features/provider.md) |
+
+<a id="adr-signing-keys-007"></a>
 
 ## ID-JAG の署名に専用の RS256 の鍵を使う
 

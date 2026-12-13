@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [TokenVault](../README.md) / [ページ一覧](README.md) / 本人の外部サービス接続
 
-分類：[アカウントポータル](../../../design/application/pages/account/README.md) / [外部サービス接続](../../../design/application/pages/account/connections/README.md)
+分類：[アカウントポータル](../../../reference/ui-pages/account/README.md) / [外部サービス接続](../../../reference/ui-pages/account/connections/README.md)
 
 `account-connections`　`/account/connections`
 

@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [IdManagement](../README.md) / [ページ一覧](README.md) / グループの CSV エクスポート
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [グループ管理](../../../design/application/pages/admin/groups/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [グループ管理](../../../reference/ui-pages/admin/groups/README.md)
 
 `admin-group-export`　`/admin/groups/exports`
 

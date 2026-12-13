@@ -1,7 +1,15 @@
-# ClaimMapping の重要な設計判断
+# ClaimMapping の設計判断
 
 この文書は、ClaimMapping の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-CLAIM-MAPPING-001](#adr-claim-mapping-001) | クレームの発行を独立したモジュールにする |
+| [ADR-CLAIM-MAPPING-002](#adr-claim-mapping-002) | 規則を宣言的な対応付けに限る |
+| [ADR-CLAIM-MAPPING-003](#adr-claim-mapping-003) | ClaimMappingPolicy を信頼先に埋め込む値オブジェクトにする |
+
+<a id="adr-claim-mapping-001"></a>
 
 ## クレームの発行を独立したモジュールにする
 
@@ -31,6 +39,8 @@ OIDC、SAML、WS-Federation は、どれもプリンシパルの属性をクレ�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-CLAIMMAPPING-002 | [クレームの発行](features/issuance.md) |
+
+<a id="adr-claim-mapping-002"></a>
 
 ## 規則を宣言的な対応付けに限る
 
@@ -63,6 +73,8 @@ OIDC、SAML、WS-Federation は、どれもプリンシパルの属性をクレ�
 | REQ-CLAIMMAPPING-001 | [クレームの発行](features/issuance.md) |
 | REQ-CLAIMMAPPING-002 | [クレームの発行](features/issuance.md) |
 | REQ-CLAIMMAPPING-003 | [クレームの発行](features/issuance.md) |
+
+<a id="adr-claim-mapping-003"></a>
 
 ## ClaimMappingPolicy を信頼先に埋め込む値オブジェクトにする
 

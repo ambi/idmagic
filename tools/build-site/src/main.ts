@@ -14,7 +14,7 @@ import {
 } from '../../workspace/src/document-layout.ts'
 import { createWorkspaceSnapshot, discoverGeneratedOpenApi } from '../../workspace/src/workspace.ts'
 import { generatedModuleDependencies } from '../../check/src/check-module-dependencies.ts'
-import { describedTables } from '../../check/src/schema-tables.ts'
+import { declaredTables, describedTables } from '../../check/src/schema-tables.ts'
 import { renderDocumentationSite, type SourceDocument } from './render.ts'
 import { parseTblsSchema, schemaReference } from './schema-reference.ts'
 import { extractTypeSpecCatalog } from './typespec-catalog.ts'
@@ -142,6 +142,7 @@ if (program.hasError()) {
 const schema = schemaReference(
   parseTblsSchema(JSON.parse(await readFile(resolve(root, 'infra/schema/schema.json'), 'utf8'))),
   describedTables(await readFile(resolve(root, 'docs/design/data/database.md'), 'utf8')),
+  declaredTables(await readFile(resolve(root, 'infra/schema/postgres.sql'), 'utf8')),
 )
 const apiSchemas = new Set<string>(Object.keys(openapi.components?.schemas ?? {}))
 const catalog = extractTypeSpecCatalog(program, apiSchemas, root)

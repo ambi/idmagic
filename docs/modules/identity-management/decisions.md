@@ -1,7 +1,23 @@
-# IdManagement の重要な設計判断
+# IdManagement の設計判断
 
 この文書は、IdManagement の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの規則やモデルだけを正当化する判断は、機能仕様のその規則またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-IDENTITY-MANAGEMENT-001](#adr-identity-management-001) | 自動所属の業務ロールを明示的に委任する |
+| [ADR-IDENTITY-MANAGEMENT-002](#adr-identity-management-002) | User、Group、Agent を機能ごとの縦割りのスライスで構成する |
+| [ADR-IDENTITY-MANAGEMENT-003](#adr-identity-management-003) | CSV の適用をプレビューで保存したペイロードに束縛する |
+| [ADR-IDENTITY-MANAGEMENT-004](#adr-identity-management-004) | CSV に現れない Group とメンバーシップを変えない |
+| [ADR-IDENTITY-MANAGEMENT-005](#adr-identity-management-005) | 予約ロールを書き込みが新しく加える分だけで判定する |
+| [ADR-IDENTITY-MANAGEMENT-006](#adr-identity-management-006) | Agent を OAuth2Client に束縛する第 3 のプリンシパルとする |
+| [ADR-IDENTITY-MANAGEMENT-007](#adr-identity-management-007) | User の削除を物理削除ではなく Tombstone で行う |
+| [ADR-IDENTITY-MANAGEMENT-008](#adr-identity-management-008) | 本人のエクスポートにプロフィールと同じ公開範囲を適用する |
+| [ADR-IDENTITY-MANAGEMENT-009](#adr-identity-management-009) | Group の確定後に通知の失敗を呼び出し元へ返す |
+| [ADR-IDENTITY-MANAGEMENT-010](#adr-identity-management-010) | 動的所属の全件再評価を集計イベントに記録する |
+| [ADR-IDENTITY-MANAGEMENT-011](#adr-identity-management-011) | 緊急停止した Agent の記録を残す |
+
+<a id="adr-identity-management-001"></a>
 
 ## 自動所属の業務ロールを明示的に委任する
 
@@ -39,6 +55,8 @@ IdManagement の Group が業務ロールの委任を所有し、自動所属か
 | --- | --- |
 | REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093 | [グループ](features/group.md) |
 
+<a id="adr-identity-management-002"></a>
+
 ## User、Group、Agent を機能ごとの縦割りのスライスで構成する
 
 ### 背景
@@ -68,6 +86,8 @@ IdManagement のコードは、当初 `domain`、`ports`、`usecases`、アダ�
 ### 関連する要件
 
 この判断は構成であり、特定の規則を正当化しない。
+
+<a id="adr-identity-management-003"></a>
 
 ## CSV の適用をプレビューで保存したペイロードに束縛する
 
@@ -100,6 +120,8 @@ CSV 以外の一括変更の窓口（API の一括操作など）を設けて、
 | --- | --- |
 | CSV のプレビューと適用の規則 | [ユーザー CSV](features/user-csv.md)、[グループ CSV](features/group-csv.md) |
 
+<a id="adr-identity-management-004"></a>
+
 ## CSV に現れない Group とメンバーシップを変えない
 
 ### 背景
@@ -130,6 +152,8 @@ CSV のインポートは、行ごとに宣言した意図だけを実行する�
 | 規則 | 機能仕様 |
 | --- | --- |
 | REQ-IDMANAGEMENT-028、REQ-IDMANAGEMENT-030 | [グループ CSV](features/group-csv.md) |
+
+<a id="adr-identity-management-005"></a>
 
 ## 予約ロールを書き込みが新しく加える分だけで判定する
 
@@ -164,6 +188,8 @@ CSV には、無編集のエクスポートを再適用すると全行が `uncha
 | --- | --- |
 | REQ-IDMANAGEMENT-032 `system_admin` は制御面テナントの User と Group にだけ割り当てられる | [ロール](features/roles.md) |
 
+<a id="adr-identity-management-006"></a>
+
 ## Agent を OAuth2Client に束縛する第 3 のプリンシパルとする
 
 ### 背景
@@ -196,6 +222,8 @@ Agent に `OAuth2Client` では表せない資格情報（ワークロードの�
 | --- | --- |
 | REQ-IDMANAGEMENT-009、REQ-IDMANAGEMENT-074 | [エージェント](features/agent.md) |
 
+<a id="adr-identity-management-007"></a>
+
 ## User の削除を物理削除ではなく Tombstone で行う
 
 ### 背景
@@ -227,6 +255,8 @@ User の完全削除は、レコードを消さずに、再識別と再認証に
 | --- | --- |
 | REQ-IDMANAGEMENT-013 管理者はユーザーを完全削除できる | [ユーザーのライフサイクルの操作](features/user.lifecycle.md) |
 | REQ-IDMANAGEMENT-050 User の完全削除は匿名化であり、削除済みの User には何もしない | [ユーザーのライフサイクルの操作](features/user.lifecycle.md) |
+<a id="adr-identity-management-008"></a>
+
 ## 本人のエクスポートにプロフィールと同じ公開範囲を適用する
 
 ### 背景
@@ -248,6 +278,8 @@ User の完全削除は、レコードを消さずに、再識別と再認証に
 ### 関連する要件
 
 - [アカウントの仕様](features/account.md)の REQ-IDMANAGEMENT-052。
+
+<a id="adr-identity-management-009"></a>
 
 ## Group の確定後に通知の失敗を呼び出し元へ返す
 
@@ -273,6 +305,8 @@ Group の変更を確定した後、Provisioning は別のトランザクショ�
 
 - [Group の仕様](features/group.md)の REQ-IDMANAGEMENT-064。
 
+<a id="adr-identity-management-010"></a>
+
 ## 動的所属の全件再評価を集計イベントに記録する
 
 ### 背景
@@ -295,6 +329,8 @@ Group の変更を確定した後、Provisioning は別のトランザクショ�
 ### 関連する要件
 
 - [動的グループの仕様](features/dynamic-group.md)の REQ-IDMANAGEMENT-070。
+
+<a id="adr-identity-management-011"></a>
 
 ## 緊急停止した Agent の記録を残す
 

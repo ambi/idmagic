@@ -12,7 +12,7 @@ export type ModuleDefinition = {
   name: string
   /** 実装パスの接頭辞。HTTP 契約で接続するモジュールは Go パッケージを持たない。 */
   packagePrefixes: string[]
-  /** 責務表の公開パッケージの列に挙げたパッケージ。ルートと `internal/` の外にあるのはこれだけである。 */
+  /** バックエンド設計で公開を宣言したパッケージ。 */
   publicPackages: string[]
 }
 
@@ -81,14 +81,21 @@ export const SHARED_LIBRARY_NAME = 'shared'
 
 const SHARED_PREFIX = 'backend/shared'
 
-export const RESPONSIBILITY_HEADER = '| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |'
+export const RESPONSIBILITY_HEADER = '| モジュール | 実装パス | 責務 |'
+const PUBLICATION_HEADER = '| モジュール | 公開方式 | 公開パッケージ |'
+const COMBINED_RESPONSIBILITY_HEADER =
+  '| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |'
 
 const EARLIER_RESPONSIBILITY_HEADER =
   '| モジュール | 公開方式 | 公開パッケージ | Go パッケージ | 責務 |'
 
 /** 過去のリビジョンを使う負債比較でも責務表を読み取る。 */
 export function isResponsibilityHeader(line: string): boolean {
-  return [RESPONSIBILITY_HEADER, EARLIER_RESPONSIBILITY_HEADER].includes(line.trim())
+  return [
+    RESPONSIBILITY_HEADER,
+    COMBINED_RESPONSIBILITY_HEADER,
+    EARLIER_RESPONSIBILITY_HEADER,
+  ].includes(line.trim())
 }
 
 type PackageOwner =
@@ -102,11 +109,9 @@ export type ModuleDependency = {
 }
 
 /** 責務表の行を、表と行の現れる順に返す。責務表がなければ `undefined` を返す。 */
-function responsibilityRows(markdown: string): string[] | undefined {
+function tableRows(markdown: string, isHeader: (line: string) => boolean): string[] | undefined {
   const lines = markdown.split(/\r?\n/)
-  const headerIndexes = lines.flatMap((line, index) =>
-    isResponsibilityHeader(line) ? [index] : [],
-  )
+  const headerIndexes = lines.flatMap((line, index) => (isHeader(line) ? [index] : []))
   if (headerIndexes.length === 0) return undefined
   return headerIndexes.flatMap((headerIndex) => {
     const end = lines.findIndex(
@@ -150,32 +155,44 @@ export function responsibilityCategories(markdown: string): Map<string, string> 
  * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順にモジュールを並べる。
  */
 export function responsibilityTableDirectories(markdown: string): string[] {
-  return (responsibilityRows(markdown) ?? []).flatMap((line) => {
+  return (tableRows(markdown, isResponsibilityHeader) ?? []).flatMap((line) => {
     const directory = tableRowCells(line)[0]?.match(/^\[[^\]]+\]\(([^)/]+)\/README\.md\)/)?.[1]
     return directory ? [directory] : []
   })
 }
 
 /**
- * 責務表からモジュール、公開パッケージ、組み立て地点を読む。
+ * 責務表から実装範囲と組み立て地点を、バックエンド設計から公開方式と公開パッケージを読む。
  * Go の `internal` と、Go の内部型を共有せず HTTP 契約で接続する実装を分ける。
  * 責務表は区分ごとに同じ見出しの表へ分けてよく、見出しが一致する表をすべて読む。
  */
-export function parseLogicalArchitecture(markdown: string): ArchitectureModel {
-  const rows = responsibilityRows(markdown)
+export function parseLogicalArchitecture(markdown: string, backend = ''): ArchitectureModel {
+  const rows = tableRows(markdown, isResponsibilityHeader)
   if (rows === undefined) {
     throw new Error('logical architecture must contain the module responsibility table')
   }
   const modules: ModuleDefinition[] = []
   let compositionPrefixes: string[] = []
-  const hasImplementationPaths = markdown
-    .split(/\r?\n/)
-    .some((line) => line.trim() === RESPONSIBILITY_HEADER)
+  const lines = markdown.split(/\r?\n/).map((line) => line.trim())
+  const separate = lines.includes(RESPONSIBILITY_HEADER)
+  const hasImplementationPaths = separate || lines.includes(COMBINED_RESPONSIBILITY_HEADER)
+  const publications = new Map<string, string[]>()
+  if (separate) {
+    const declarations = tableRows(backend, (line) => line.trim() === PUBLICATION_HEADER)
+    if (!declarations) throw new Error('backend design must contain the module publication table')
+    for (const declaration of declarations) {
+      const [name = '', ...publication] = tableRowCells(declaration)
+      if (!name || publications.has(name)) {
+        throw new Error(`duplicate or empty module publication: ${name}`)
+      }
+      publications.set(name, publication)
+    }
+  }
   for (const line of rows) {
     const row = tableRowCells(line)
     const name = row[0]?.match(/^\[([^\]]+)\]/)?.[1]?.trim()
     if (!name) continue
-    const packages = repositoryPaths(row[3] ?? '')
+    const packages = repositoryPaths(row[separate ? 1 : 3] ?? '')
     if (name === COMPOSITION_NAME) {
       if (hasImplementationPaths && packages.some((path) => !within(path, 'backend'))) {
         throw new Error(
@@ -185,8 +202,11 @@ export function parseLogicalArchitecture(markdown: string): ArchitectureModel {
       compositionPrefixes = packages.filter((path) => within(path, 'backend'))
       continue
     }
-    const mode = row[1]?.replace(/`/g, '').trim()
-    const publicPackages = repositoryPaths(row[2] ?? '')
+    const publication = separate ? publications.get(name) : row.slice(1, 3)
+    if (!publication) throw new Error(`${name}: module publication is missing`)
+    publications.delete(name)
+    const mode = publication[0]?.replace(/`/g, '').trim()
+    const publicPackages = repositoryPaths(publication[1] ?? '')
     if (mode === 'HTTP') {
       if (packages.length === 0) {
         throw new Error(`${name}: the responsibility table must declare an implementation path`)
@@ -219,6 +239,10 @@ export function parseLogicalArchitecture(markdown: string): ArchitectureModel {
     }
     modules.push({ name, packagePrefixes: packages, publicPackages })
   }
+  if (publications.size > 0)
+    throw new Error(
+      `module publications have no responsibility row: ${[...publications.keys()].join(', ')}`,
+    )
   if (modules.length === 0) {
     throw new Error('the module responsibility table declares no module')
   }

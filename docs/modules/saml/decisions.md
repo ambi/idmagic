@@ -1,7 +1,15 @@
-# Saml の重要な設計判断
+# Saml の設計判断
 
 この文書は、Saml の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-SAML-001](#adr-saml-001) | 対応の範囲を Web Browser SSO Profile に限る |
+| [ADR-SAML-002](#adr-saml-002) | IdP プロファイルを一つの共有できるモデルで表す |
+| [ADR-SAML-003](#adr-saml-003) | XML の処理と Assertion の組み立てを自作しない |
+
+<a id="adr-saml-001"></a>
 
 ## 対応の範囲を Web Browser SSO Profile に限る
 
@@ -31,6 +39,8 @@ SAML では、署名ラッピングの攻撃が知られている。
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SAML-006 | [SAML の SSO](features/sso.md) |
+
+<a id="adr-saml-002"></a>
 
 ## IdP プロファイルを一つの共有できるモデルで表す
 
@@ -62,6 +72,8 @@ SAML の IdP プロファイルは共有できる一つのモデルとし、専�
 | --- | --- |
 | REQ-SAML-002 | [SAML の SSO](features/sso.md) |
 | REQ-SAML-004 | [IdP プロファイルとメタデータ](features/idp-profile.md) |
+
+<a id="adr-saml-003"></a>
 
 ## XML の処理と Assertion の組み立てを自作しない
 

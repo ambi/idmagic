@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Saml](../README.md) / [ページ一覧](README.md) / SAML IdP プロファイルの追加
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [フェデレーション](../../../design/application/pages/admin/federation/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [フェデレーション](../../../reference/ui-pages/admin/federation/README.md)
 
 `admin-saml-idp-profile-create`　`/admin/settings/saml-idp-profiles/new`
 

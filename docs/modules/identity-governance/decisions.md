@@ -1,7 +1,16 @@
-# IdGovernance の重要な設計判断
+# IdGovernance の設計判断
 
 この文書は、IdGovernance の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-IDENTITY-GOVERNANCE-001](#adr-identity-governance-001) | ガバナンスのポリシーとオーケストレーションを IdManagement から切り出す |
+| [ADR-IDENTITY-GOVERNANCE-002](#adr-identity-governance-002) | アクションを定義順の線形の列に限る |
+| [ADR-IDENTITY-GOVERNANCE-003](#adr-identity-governance-003) | WorkflowRun の作成時に展開したアクションとリビジョンを固定する |
+| [ADR-IDENTITY-GOVERNANCE-004](#adr-identity-governance-004) | 部分的な失敗で止めず補償もしない |
+
+<a id="adr-identity-governance-001"></a>
 
 ## ガバナンスのポリシーとオーケストレーションを IdManagement から切り出す
 
@@ -32,6 +41,8 @@ IGA の機能が LifecycleWorkflow だけにとどまり、境界のポートの
 | --- | --- |
 | REQ-IDGOVERNANCE-004 | [ワークフローの実行](features/workflow-run.md) |
 
+<a id="adr-identity-governance-002"></a>
+
 ## アクションを定義順の線形の列に限る
 
 ### 背景
@@ -61,6 +72,8 @@ IGA の機能が LifecycleWorkflow だけにとどまり、境界のポートの
 | REQ-IDGOVERNANCE-013 | [ライフサイクルワークフローの定義](features/lifecycle-workflow.md) |
 | REQ-IDGOVERNANCE-008 | [ワークフローの実行](features/workflow-run.md) |
 
+<a id="adr-identity-governance-003"></a>
+
 ## WorkflowRun の作成時に展開したアクションとリビジョンを固定する
 
 ### 背景
@@ -89,6 +102,8 @@ WorkflowRun は、展開したアクションの列とリビジョンを、作�
 | --- | --- |
 | REQ-IDGOVERNANCE-009 | [ワークフローの実行](features/workflow-run.md) |
 | REQ-IDGOVERNANCE-011 | [ライフサイクルワークフローの定義](features/lifecycle-workflow.md) |
+
+<a id="adr-identity-governance-004"></a>
 
 ## 部分的な失敗で止めず補償もしない
 

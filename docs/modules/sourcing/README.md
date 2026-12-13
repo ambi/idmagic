@@ -12,31 +12,8 @@ Directory Connector へのパスワード照合の配送も所有し、取り込
 別々に配布される実行単位の配置は、先に[境界を選ぶ判断手順](../../design/application/design-guidelines.md#境界を選ぶ判断手順)の D9 で判断する。
 利用者の閉域で動く Connector の実行環境、LDAP の読み取りと属性の対応付けは、サーバー側の取り込みを担当する Sourcing から分け、[DirectoryConnector](../directory-connector/README.md) が担当する。
 
-| 扱わないもの | 担当 |
-| --- | --- |
-| 管理者による CSV のインポート | `IdManagement` |
-| ログインの時点のフェデレーション | `Authentication` |
-| 下流のシステムとの台帳の照合 | `Application`、`Provisioning` |
-| User と Group の記録の正 | `IdManagement` |
-| SCIM の API アクセストークンの発行とスコープの語彙 | `ApiTokens` |
-
-## 主な流れ
-
-| 流れ | 契機 | 実行する場所 | 詳細 |
-| --- | --- | --- | --- |
-| SCIM の要求 | 外部の IdP の `/realms/{realm_id}/scim/v2/...` への要求 | `api` が、トークンを認証してからユースケースを同期的に呼ぶ | [SCIM による取り込みの設計](features/scim.md#実現方式) |
-| Directory Connector の管理 | 管理者の `/api/admin/v1/directory-connectors/...` への要求 | `api` が、管理者を認可してからユースケースを同期的に呼ぶ | [Directory Connector による取り込み](features/directory.md#操作) |
-| Directory Connector の呼び出し | 閉域の Connector の `/realms/{realm_id}/directory-connector/v1/...` への要求 | `api` が、Connector の JWT を認証してからユースケースを同期的に呼ぶ | [Directory Connector による取り込み](features/directory.md#モデル) |
-
-## 設計の要点
-
-| 方針 | 理由 |
-| --- | --- |
-| 取り込み元ごとに機能を設け、共通の機構は実在する共通点が判明してから作る | 一つの取り込み元から推測した抽象を、ほかの取り込み元に押し付けない |
-| 外部の表現を正規の Aggregate へ投影し、ワイヤ表現を保存しない | 正規のユーザー像を一つに保つ |
-| 外部の削除を論理削除へ統合する | 外部の同期の誤りで個人識別情報を失わない。詳細は[判断](decisions.md#scim-の-user-の削除を論理削除へ統合する) |
-| User と Group の由来の表示には IdManagement の照会ポートを実装する | `source_idmanagement` が SCIM の対応の有無だけを返し、表示側へ Repository 全体と保存型を渡さない |
-| User と Group の書き込みは `IdentityWrites` から所有者の操作へ渡す | 管理操作と使用量、イベント、ワークフロー捕捉と通知を共有し、作成時の対応表を同じトランザクションで確定する |
+取り込んだ User と Group は [IdManagement](../identity-management/README.md) の操作で更新する。
+外部への送り出しは [Provisioning](../provisioning/README.md) が担当する。
 
 ## 機能一覧
 

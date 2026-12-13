@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test'
-import type { DescribedTable } from '../../check/src/schema-tables.ts'
+import type { DeclaredTable, DescribedTable } from '../../check/src/schema-tables.ts'
 import { neighbourDiagram, parseTblsSchema, schemaReference } from './schema-reference.ts'
+
+const declared: DeclaredTable[] = [
+  { name: 'tenants', unlogged: false, tenantId: 'absent' },
+  { name: 'users', unlogged: true, tenantId: 'column' },
+]
 
 /** tbls 1.97.0 の `out -t json` を、generate-schema-reference の正規化の後の形で縮めたもの。 */
 const TBLS = {
@@ -161,10 +166,11 @@ describe('parseTblsSchema', () => {
 
 describe('schemaReference', () => {
   it('keeps the order the design lists the tables in, with their design cells', () => {
-    const tables = schemaReference(parseTblsSchema(TBLS), [
-      described('users', '利用者'),
-      described('tenants', 'テナント'),
-    ])
+    const tables = schemaReference(
+      parseTblsSchema(TBLS),
+      [described('users', '利用者'), described('tenants', 'テナント')],
+      declared,
+    )
 
     expect(tables.map((table) => [table.name, table.area])).toEqual([
       ['users', '利用者'],
@@ -172,17 +178,18 @@ describe('schemaReference', () => {
     ])
     expect(tables[0]).toMatchObject({
       owner: 'Tenancy',
-      kind: 'LOGGED',
+      kind: 'UNLOGGED',
       tenantId: 'なし',
       role: 'users の役割',
     })
   })
 
   it('attaches outgoing and incoming foreign keys, a self reference on both sides', () => {
-    const [tenants, users] = schemaReference(parseTblsSchema(TBLS), [
-      described('tenants', 'テナント'),
-      described('users', 'テナント'),
-    ])
+    const [tenants, users] = schemaReference(
+      parseTblsSchema(TBLS),
+      [described('tenants', 'テナント'), described('users', 'テナント')],
+      declared,
+    )
 
     expect(tenants?.references).toEqual([])
     expect(tenants?.referencedBy.map((key) => key.table)).toEqual(['users'])
@@ -192,10 +199,11 @@ describe('schemaReference', () => {
 
   it('fails when the design and the schema reference disagree on the tables', () => {
     expect(() =>
-      schemaReference(parseTblsSchema(TBLS), [
-        described('tenants', 'テナント'),
-        described('groups', 'テナント'),
-      ]),
+      schemaReference(
+        parseTblsSchema(TBLS),
+        [described('tenants', 'テナント'), described('groups', 'テナント')],
+        declared,
+      ),
     ).toThrow(
       'users is in the schema reference but not in the database design\ngroups is in the database design but not in the schema reference',
     )
@@ -204,10 +212,11 @@ describe('schemaReference', () => {
 
 describe('neighbourDiagram', () => {
   it('draws the table, its neighbours, and each foreign key once with Mermaid cardinalities', () => {
-    const [, users] = schemaReference(parseTblsSchema(TBLS), [
-      described('tenants', 'テナント'),
-      described('users', 'テナント'),
-    ])
+    const [, users] = schemaReference(
+      parseTblsSchema(TBLS),
+      [described('tenants', 'テナント'), described('users', 'テナント')],
+      declared,
+    )
 
     expect(neighbourDiagram(users as never)).toBe(
       [

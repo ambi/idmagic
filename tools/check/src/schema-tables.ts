@@ -1,8 +1,8 @@
 /**
  * データベース設計のテーブル一覧が、物理スキーマの宣言と一致することを確かめる。
  *
- * 照合するのは SQL から機械的に決まるもの（テーブル名、テーブル種別、`tenant_id` カラムの
- * 区分）に限る。役割は判断を書いた列であり、SQL からは決まらない。
+ * テーブル名の集合、永続テーブルであること、`tenant_id` の区分を SQL と照合する。
+ * 役割は判断を書いた列であり、SQL からは決まらない。
  * 所有モジュールは宣言として読み、境界検査がクエリの書き込み先と照合する。
  */
 
@@ -123,7 +123,7 @@ export function describedTables(markdown: string): DescribedTable[] {
       line: index + 1,
       area,
       owner: row[columns.owner] ?? '',
-      kind: row[columns.kind] ?? '',
+      kind: columns.kind === -1 ? LOGGED_KIND : (row[columns.kind] ?? ''),
       tenantId: row[columns.tenantId] ?? '',
       role: row[columns.role] ?? '',
     })

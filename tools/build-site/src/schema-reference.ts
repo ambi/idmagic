@@ -4,7 +4,7 @@
  * tbls の JSON の形を知るのは `parseTblsSchema` だけであり、抽出の道具を替えるときはここだけを直す。
  */
 
-import type { DescribedTable } from '../../check/src/schema-tables.ts'
+import type { DeclaredTable, DescribedTable } from '../../check/src/schema-tables.ts'
 
 export type SchemaColumn = {
   name: string
@@ -175,8 +175,10 @@ export function parseTblsSchema(json: unknown): SchemaCatalog {
 export function schemaReference(
   catalog: SchemaCatalog,
   described: readonly DescribedTable[],
+  declared: readonly DeclaredTable[],
 ): SchemaReferenceTable[] {
   const tables = new Map(catalog.tables.map((table) => [table.name, table]))
+  const declarations = new Map(declared.map((table) => [table.name, table]))
   const describedNames = new Set(described.map((row) => row.name))
   const missing = [
     ...catalog.tables
@@ -190,11 +192,13 @@ export function schemaReference(
 
   return described.map((row) => {
     const table = tables.get(row.name) as SchemaTable
+    const declaration = declarations.get(row.name)
+    if (!declaration) throw new Error(`${row.name} is missing from postgres.sql`)
     return {
       ...table,
       area: row.area,
       owner: row.owner,
-      kind: row.kind.replace(/`/g, ''),
+      kind: declaration.unlogged ? 'UNLOGGED' : 'LOGGED',
       tenantId: row.tenantId,
       role: row.role,
       references: catalog.foreignKeys.filter((key) => key.table === table.name),

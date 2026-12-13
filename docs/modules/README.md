@@ -31,9 +31,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | 列 | 意味 |
 | --- | --- |
 | モジュール | モジュールの名前と、モジュール設計文書の入口 |
-| 公開方式 | `internal` は列挙した Go パッケージだけを公開する（[公開範囲](../design/application/backend.md#公開範囲と-internal)）。`HTTP` は公開 HTTP 契約で接続し Go パッケージを公開しない。System 行はサーバーの組み立て地点を表す |
-| 公開パッケージ | `internal` のモジュールがほかのモジュールへ公開するパッケージの完全なパス。配下のパッケージは自動的には公開しない |
-| 実装パス | モジュールの実装の接頭辞。`internal` と System は `backend/` 内、`HTTP` はその外のパスを必須とする。同一パスの重複した割り当ては拒否する |
+| 実装パス | モジュールの実装の接頭辞。System 行は組み立て地点の接頭辞を示す |
 | 責務 | モジュールが担う状態と操作 |
 
 公開方式と公開パッケージの判定、組み立て地点と共有ライブラリの扱いは[バックエンド設計](../design/application/backend.md#モジュール間の依存規則)が定める。
@@ -43,63 +41,63 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 テナント、実行基盤、鍵、監査のように、ほかのモジュールが前提にする状態と仕組みを持つ。System は組み立て地点であり、モジュールの間の依存の図には現れない。
 
-| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |
-| --- | --- | --- | --- | --- |
-| [System](system/README.md) | 組み立て地点 | なし | `backend/cmd`, `backend/shared/http/server_http`, `backend/shared/http/testing_stack`, `backend/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
-| [Tenancy](tenancy/README.md) | `internal` | `backend/tenancy/domain`, `backend/tenancy/ports`, `backend/tenancy/testing_tenant` | `backend/tenancy` | Tenant と realm、テナント設定、制御面の管理 |
-| [Jobs](jobs/README.md) | `internal` | `backend/jobs/domain`, `backend/jobs/ports` | `backend/jobs` | テナント境界を保つ非同期ジョブ基盤 |
-| [Seeding](seeding/README.md) | `internal` | `backend/seeding/domain` | `backend/seeding` | 環境構成のプレビュー、計画、初期データ適用 |
-| [SigningKeys](signing-keys/README.md) | `internal` | `backend/signingkeys/domain`, `backend/signingkeys/ports` | `backend/signingkeys` | 用途別署名鍵、証明書、ローテーション、提供元アダプター |
-| [DataKeys](data-keys/README.md) | `internal` | なし | `backend/datakeys` | 可逆な秘密情報を保護するテナント別 DEK のライフサイクル |
-| [ApiTokens](api-tokens/README.md) | `internal` | `backend/apitoken/domain`, `backend/apitoken/ports` | `backend/apitoken` | 管理 API と SCIM API のテナント単位アクセストークン |
-| [Audit](audit/README.md) | `internal` | `backend/audit/ports`, `backend/audit/domain` | `backend/audit` | 全モジュールの監査イベントを統合する Read Model、保持と監査エクスポート |
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [System](system/README.md) | `backend/cmd`, `backend/shared/http/server_http`, `backend/shared/http/testing_stack`, `backend/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
+| [Tenancy](tenancy/README.md) | `backend/tenancy` | Tenant と realm、テナント設定、制御面の管理 |
+| [Jobs](jobs/README.md) | `backend/jobs` | テナント境界を保つ非同期ジョブ基盤 |
+| [Seeding](seeding/README.md) | `backend/seeding` | 環境構成のプレビュー、計画、初期データ適用 |
+| [SigningKeys](signing-keys/README.md) | `backend/signingkeys` | 用途別署名鍵、証明書、ローテーション、提供元アダプター |
+| [DataKeys](data-keys/README.md) | `backend/datakeys` | 可逆な秘密情報を保護するテナント別 DEK のライフサイクル |
+| [ApiTokens](api-tokens/README.md) | `backend/apitoken` | 管理 API と SCIM API のテナント単位アクセストークン |
+| [Audit](audit/README.md) | `backend/audit` | 全モジュールの監査イベントを統合する Read Model、保持と監査エクスポート |
 
 ### フロントエンド
 
 ブラウザーの表示と入力、OIDC RP、静的ファイルの配信と公開 HTTP の中継を担当する。
 
-| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |
-| --- | --- | --- | --- | --- |
-| [Frontend](frontend/README.md) | `HTTP` | なし | `frontend/` | 認証画面、管理とアカウントのポータル、表示言語、公開 HTTP 契約の利用とゲートウェイの中継 |
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [Frontend](frontend/README.md) | `frontend/` | 認証画面、管理とアカウントのポータル、表示言語、公開 HTTP 契約の利用とゲートウェイの中継 |
 
 ### アイデンティティ
 
 主体（User、Group、Agent）とそのライフサイクル、外部との取り込みと送り出しを扱う。
 
-| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |
-| --- | --- | --- | --- | --- |
-| [IdManagement](identity-management/README.md) | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports` | `backend/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
-| [IdGovernance](identity-governance/README.md) | `internal` | — | `backend/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
-| [Sourcing](sourcing/README.md) | `internal` | `backend/sourcing/scim/ports`, `backend/sourcing/directory/ports` | `backend/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
-| [DirectoryConnector](directory-connector/README.md) | `internal` | なし | `backend/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位 |
-| [Provisioning](provisioning/README.md) | `internal` | `backend/provisioning/testing_scim` | `backend/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
-| [WorkloadIdentity](workloadidentity/README.md) | `internal` | `backend/workloadidentity/domain` | `backend/workloadidentity` | 外部アテステーションと Agent の対応付け |
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [IdManagement](identity-management/README.md) | `backend/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
+| [IdGovernance](identity-governance/README.md) | `backend/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
+| [Sourcing](sourcing/README.md) | `backend/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
+| [DirectoryConnector](directory-connector/README.md) | `backend/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位 |
+| [Provisioning](provisioning/README.md) | `backend/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
+| [WorkloadIdentity](workloadidentity/README.md) | `backend/workloadidentity` | 外部アテステーションと Agent の対応付け |
 
 ### 認証と認可
 
 ログインで本人を確かめ、アプリケーションへの割り当て、細粒度の認可、開示する属性を決める。
 
-| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |
-| --- | --- | --- | --- | --- |
-| [Authentication](authentication/README.md) | `internal` | `backend/authentication/domain`, `backend/authentication/mfa/domain`, `backend/authentication/password/domain`, `backend/authentication/password/ports`, `backend/authentication/recovery/domain`, `backend/authentication/recovery/ports`, `backend/authentication/session/domain`, `backend/authentication/session/ports`, `backend/authentication/signin/ports`, `backend/authentication/testing_federation`, `backend/authentication/testing_kerberos`, `backend/authentication/totp/domain`, `backend/authentication/totp/ports`, `backend/authentication/trusteddevice/domain`, `backend/authentication/trusteddevice/ports`, `backend/authentication/webauthn/domain`, `backend/authentication/webauthn/ports` | `backend/authentication` | 資格情報、MFA、ログインセッション、ステップアップ、認証イベント。`testing_kerberos` はテスト入力の生成専用 |
-| [AccessControl](authorization/README.md) | `internal` | `backend/accesscontrol/ports` | `backend/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、細粒度認可モデル、関係タプル、グラフ評価、整合トークン |
-| [Application](application/README.md) | `internal` | `backend/application/domain`, `backend/application/ports`, `backend/application/usecases` | `backend/application` | Application、プロトコルのバインディング、割り当て、表示分類の状態と更新、サインイン条件を適用するアクセス判定 |
-| [SignInPolicy](sign-in-policy/README.md) | `internal` | `backend/signinpolicy/domain`, `backend/signinpolicy/ports`, `backend/signinpolicy/usecases` | `backend/signinpolicy` | サインイン条件の定義、検証、デフォルトと上書きの選択、評価、保存と更新イベント |
-| [ApplicationCatalog](application-catalog/README.md) | `internal` | なし | `backend/applicationcatalog` | Application と各プロトコルの管理の編成、管理とポータルの HTTP、表示用の変換 |
-| [ClaimMapping](claim-mapping/README.md) | `internal` | `backend/claimmapping/domain`, `backend/claimmapping/ports` | `backend/claimmapping` | プロトコル非依存のクレーム開示ポリシーとマッピング |
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [Authentication](authentication/README.md) | `backend/authentication` | 資格情報、MFA、ログインセッション、ステップアップ、認証イベント。`testing_kerberos` はテスト入力の生成専用 |
+| [AccessControl](authorization/README.md) | `backend/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、細粒度認可モデル、関係タプル、グラフ評価、整合トークン |
+| [Application](application/README.md) | `backend/application` | Application、プロトコルのバインディング、割り当て、表示分類の状態と更新、サインイン条件を適用するアクセス判定 |
+| [SignInPolicy](sign-in-policy/README.md) | `backend/signinpolicy` | サインイン条件の定義、検証、デフォルトと上書きの選択、評価、保存と更新イベント |
+| [ApplicationCatalog](application-catalog/README.md) | `backend/applicationcatalog` | Application と各プロトコルの管理の編成、管理とポータルの HTTP、表示用の変換 |
+| [ClaimMapping](claim-mapping/README.md) | `backend/claimmapping` | プロトコル非依存のクレーム開示ポリシーとマッピング |
 
 ### 連携プロトコル
 
 外部のアプリケーションやサービスと、標準のプロトコルで連携する。
 
-| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |
-| --- | --- | --- | --- | --- |
-| [OAuth2](oauth2/README.md) | `internal` | `backend/oauth2/domain`, `backend/oauth2/ports`, `backend/oauth2/client/ports`, `backend/oauth2/consent/ports`, `backend/oauth2/logout/ports`, `backend/oauth2/testing_clientauth` | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、マネージド型 MCP Gateway。`testing_clientauth` はテスト入力の生成専用 |
-| [Saml](saml/README.md) | `internal` | `backend/saml/domain`, `backend/saml/ports` | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
-| [WsFederation](ws-federation/README.md) | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
-| [SharedSignals](sharedsignals/README.md) | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports` | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効 |
-| [TokenVault](token-vault/README.md) | `internal` | なし | `backend/tokenvault` | 外部サービスのコネクタと本人の接続、上流トークンの保管と更新、Agent の要求の代理実行 |
-| [McpGateway](mcp-gateway/README.md) | `internal` | なし | `backend/mcpgateway` | 利用者の環境で既存の MCP サーバーの手前に置き、IdMagic の評価が許可した要求だけを転送する別配布の実行単位 |
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [OAuth2](oauth2/README.md) | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、マネージド型 MCP Gateway。`testing_clientauth` はテスト入力の生成専用 |
+| [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
+| [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
+| [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効 |
+| [TokenVault](token-vault/README.md) | `backend/tokenvault` | 外部サービスのコネクタと本人の接続、上流トークンの保管と更新、Agent の要求の代理実行 |
+| [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 利用者の環境で既存の MCP サーバーの手前に置き、IdMagic の評価が許可した要求だけを転送する別配布の実行単位 |
 
 ### モジュールの間の依存
 
@@ -202,7 +200,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | 文書 | 対象 | 内容 |
 | --- | --- | --- |
-| `README.md` | モジュール全体 | 外から見た概要と道案内。責務と境界、主な流れ、設計の要点、機能一覧と、最後の節「文書」の索引 |
+| `README.md` | モジュール全体 | 責務と境界、機能一覧、関連する仕様と設計の索引 |
 | `glossary.md` | モジュール全体 | モジュール固有の語義と、全体の語を狭めた定義 |
 | `standards.md` | モジュール全体 | 採用する外部規範と逸脱 |
 | `quality.md` | モジュール全体 | システムから割り当てられた品質要件と固有の値 |

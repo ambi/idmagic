@@ -181,7 +181,7 @@ describe('UI ページの設計', () => {
     expect(pages.parentElement?.closest('details')?.querySelector('summary')?.textContent).toBe(
       'IdManagement',
     )
-    expect(site.files['docs/design/application/pages/admin/users/index.html']).toContain(
+    expect(site.files['docs/reference/ui-pages/admin/users/index.html']).toContain(
       'modules/identity-management/pages/example.html',
     )
     await window.close()
@@ -195,13 +195,13 @@ describe('UI ページの設計', () => {
     expect(documents.get('docs/modules/identity-management/pages/README.md')).toContain(
       '[例](example.md)',
     )
-    expect(documents.get('docs/design/application/pages/admin/users/README.md')).toContain(
+    expect(documents.get('docs/reference/ui-pages/admin/users/README.md')).toContain(
       'modules/identity-management/pages/example.md',
     )
     expect([...documents.keys()].filter((path) => path.endsWith('/example.md'))).toHaveLength(1)
     expect(markdown).toContain('保存した内容')
     expect(markdown).not.toContain('```mermaid')
-    expect(documents.get('docs/design/application/pages/admin/users/README.md')).not.toContain(
+    expect(documents.get('docs/reference/ui-pages/admin/users/README.md')).not.toContain(
       '```mermaid',
     )
     expect(documents.get('docs/modules/identity-management/pages/README.md')).toContain(

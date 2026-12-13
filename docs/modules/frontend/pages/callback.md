@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Frontend](../README.md) / [ページ一覧](README.md) / 認証コールバック
 
-分類：[認証](../../../design/application/pages/authentication/README.md) / [入口と共通表示](../../../design/application/pages/authentication/navigation/README.md)
+分類：[認証](../../../reference/ui-pages/authentication/README.md) / [入口と共通表示](../../../reference/ui-pages/authentication/navigation/README.md)
 
 `callback`　`/callback`
 

@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Jobs](../README.md) / [ページ一覧](README.md) / システムのジョブ
 
-分類：[システムコンソール](../../../design/application/pages/system/README.md) / [ジョブ](../../../design/application/pages/system/jobs/README.md)
+分類：[システムコンソール](../../../reference/ui-pages/system/README.md) / [ジョブ](../../../reference/ui-pages/system/jobs/README.md)
 
 `system-jobs`　`/system/jobs`
 

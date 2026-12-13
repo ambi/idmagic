@@ -1,4 +1,19 @@
-# Authentication の重要な設計判断
+# Authentication の設計判断
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-AUTHENTICATION-001](#adr-authentication-001) | Kerberos の検証と利用者の同期を分ける |
+| [ADR-AUTHENTICATION-002](#adr-authentication-002) | 機微な自己操作に CSRF の防御に加えてステップアップ認証を求める |
+| [ADR-AUTHENTICATION-003](#adr-authentication-003) | ログインの流量の制限をアカウントと IP で独立に数え恒久的な締め出しを使わない |
+| [ADR-AUTHENTICATION-004](#adr-authentication-004) | パスワードに文字種の構成の規則を設けない |
+| [ADR-AUTHENTICATION-005](#adr-authentication-005) | MFA の強制の後の登録を管理者が発行した単回限りの許可に限る |
+| [ADR-AUTHENTICATION-006](#adr-authentication-006) | 信頼済みデバイスを端末の指紋ではなくサーバーが発行するシークレットで識別する |
+| [ADR-AUTHENTICATION-007](#adr-authentication-007) | 外部 IdP の接続の管理を対話のセッションに限る |
+| [ADR-AUTHENTICATION-008](#adr-authentication-008) | ログインの時点のアイデンティティブローカーを Authentication に置く |
+| [ADR-AUTHENTICATION-009](#adr-authentication-009) | セキュリティ通知を配送の基盤なしの最大限の努力にする |
+| [ADR-AUTHENTICATION-010](#adr-authentication-010) | 既知でない端末の判定に専用の表の upsert を使う |
+
+<a id="adr-authentication-001"></a>
 
 ## Kerberos の検証と利用者の同期を分ける
 
@@ -49,6 +64,8 @@ channel binding は必須とし、未対応クライアントを受け付けな�
 この文書は、Authentication の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
 
+<a id="adr-authentication-002"></a>
+
 ## 機微な自己操作に CSRF の防御に加えてステップアップ認証を求める
 
 ### 背景
@@ -78,6 +95,8 @@ Cookie を持つ攻撃者は、パスワードの変更、MFA の解除、通知
 | --- | --- |
 | REQ-AUTHENTICATION-012 | [TOTP](features/totp.md) |
 | REQ-AUTHENTICATION-029 | [信頼済みデバイス](features/trusted-device.md) |
+
+<a id="adr-authentication-003"></a>
 
 ## ログインの流量の制限をアカウントと IP で独立に数え恒久的な締め出しを使わない
 
@@ -110,6 +129,8 @@ Cookie を持つ攻撃者は、パスワードの変更、MFA の解除、通知
 | --- | --- |
 | REQ-AUTHENTICATION-007 | [ログイン](features/sign-in.md) |
 
+<a id="adr-authentication-004"></a>
+
 ## パスワードに文字種の構成の規則を設けない
 
 ### 背景
@@ -139,6 +160,8 @@ PCI DSS v4.0 のような適合の確認項目のために、デフォルトで�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-AUTHENTICATION-010 | [パスワード](features/password.md) |
+
+<a id="adr-authentication-005"></a>
 
 ## MFA の強制の後の登録を管理者が発行した単回限りの許可に限る
 
@@ -171,6 +194,8 @@ MFA の強制の開始の後、未登録のユーザーが登録の専用の流�
 | REQ-AUTHENTICATION-018 | [多要素認証](features/mfa.md) |
 | REQ-AUTHENTICATION-020 | [多要素認証](features/mfa.md) |
 
+<a id="adr-authentication-006"></a>
+
 ## 信頼済みデバイスを端末の指紋ではなくサーバーが発行するシークレットで識別する
 
 ### 背景
@@ -199,6 +224,8 @@ MFA の強制の開始の後、未登録のユーザーが登録の専用の流�
 | --- | --- |
 | REQ-AUTHENTICATION-027 | [信頼済みデバイス](features/trusted-device.md) |
 
+<a id="adr-authentication-007"></a>
+
 ## 外部 IdP の接続の管理を対話のセッションに限る
 
 ### 背景
@@ -226,6 +253,8 @@ MFA の強制の開始の後、未登録のユーザーが登録の専用の流�
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-AUTHENTICATION-025 | [外部 IdP との連携](features/federation.md) |
+
+<a id="adr-authentication-008"></a>
 
 ## ログインの時点のアイデンティティブローカーを Authentication に置く
 
@@ -257,6 +286,8 @@ MFA の強制の開始の後、未登録のユーザーが登録の専用の流�
 | REQ-AUTHENTICATION-001 | [外部 IdP との連携](features/federation.md) |
 | REQ-AUTHENTICATION-002 | [外部 IdP との連携](features/federation.md) |
 
+<a id="adr-authentication-009"></a>
+
 ## セキュリティ通知を配送の基盤なしの最大限の努力にする
 
 ### 背景
@@ -286,6 +317,8 @@ SMTP の待ち時間でログインのレスポンスを延ばさず、送信の
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-AUTHENTICATION-031 | [セキュリティ通知](features/security-notification.md) |
+
+<a id="adr-authentication-010"></a>
 
 ## 既知でない端末の判定に専用の表の upsert を使う
 

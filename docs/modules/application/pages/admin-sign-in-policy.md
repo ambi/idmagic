@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Application](../README.md) / [ページ一覧](README.md) / サインインポリシー
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [セキュリティ](../../../design/application/pages/admin/security/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [セキュリティ](../../../reference/ui-pages/admin/security/README.md)
 
 `admin-sign-in-policy`　`/admin/sign-in-policy`
 

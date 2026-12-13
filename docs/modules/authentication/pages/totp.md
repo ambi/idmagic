@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Authentication](../README.md) / [ページ一覧](README.md) / 二要素認証
 
-分類：[認証](../../../design/application/pages/authentication/README.md) / [サインイン](../../../design/application/pages/authentication/sign-in/README.md)
+分類：[認証](../../../reference/ui-pages/authentication/README.md) / [サインイン](../../../reference/ui-pages/authentication/sign-in/README.md)
 
 `totp`　`/totp`
 

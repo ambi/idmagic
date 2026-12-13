@@ -1,9 +1,9 @@
 import { posix } from 'node:path'
+import { UI_PAGE_DIRECTORY as root } from '../../workspace/src/document-layout.ts'
 import { moduleFlow } from './ui-flow.ts'
 import type { UiCatalog } from './ui-pages.ts'
 
 type UiPage = UiCatalog['pages'][number]
-const root = 'docs/design/application/pages'
 const areas: Record<string, string> = {
   authentication: '認証',
   account: 'アカウントポータル',

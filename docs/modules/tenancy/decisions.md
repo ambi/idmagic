@@ -1,7 +1,18 @@
-# Tenancy の重要な設計判断
+# Tenancy の設計判断
 
 この文書は、Tenancy の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-TENANCY-001](#adr-tenancy-001) | テナントのキーを不変な UUID と可変な realm に分ける |
+| [ADR-TENANCY-002](#adr-tenancy-002) | テナントの解決はパスの接頭辞をデフォルトとする |
+| [ADR-TENANCY-003](#adr-tenancy-003) | テナントの正規ロケーションを一つにする |
+| [ADR-TENANCY-004](#adr-tenancy-004) | 管理の認可を所属テナント内の admin とテナントを越える system_admin の 2 段にする |
+| [ADR-TENANCY-005](#adr-tenancy-005) | リソース上限を Hard と Soft に分ける |
+| [ADR-TENANCY-006](#adr-tenancy-006) | 外装と属性スキーマを Tenant から独立した Aggregate にする |
+
+<a id="adr-tenancy-001"></a>
 
 ## テナントのキーを不変な UUID と可変な realm に分ける
 
@@ -35,6 +46,8 @@ realm の改名は発行者を変えるので、外部の互換性はこの判�
 | --- | --- |
 | REQ-TENANCY-025 | [テナントのライフサイクル](features/lifecycle.md) |
 
+<a id="adr-tenancy-002"></a>
+
 ## テナントの解決はパスの接頭辞をデフォルトとする
 
 ### 背景
@@ -66,6 +79,8 @@ HTTP リクエストからテナントを決める手がかりには、パス、
 | --- | --- |
 | REQ-TENANCY-006、REQ-TENANCY-007、REQ-TENANCY-011 | [テナントの解決](features/resolution.md) |
 
+<a id="adr-tenancy-003"></a>
+
 ## テナントの正規ロケーションを一つにする
 
 ### 背景
@@ -96,6 +111,8 @@ OIDC の発行者は、Discovery Metadata の取得元の URL と一致しなけ
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-TENANCY-009、REQ-TENANCY-010、REQ-TENANCY-023、REQ-TENANCY-024 | [テナントの解決](features/resolution.md) |
+
+<a id="adr-tenancy-004"></a>
 
 ## 管理の認可を所属テナント内の admin とテナントを越える system_admin の 2 段にする
 
@@ -136,6 +153,8 @@ Tenancy の管理操作には、自身のテナントの設定を変えるもの
 | REQ-TENANCY-012 | [リソース上限](features/quota.md) |
 | REQ-TENANCY-011 | [テナントの解決](features/resolution.md) |
 
+<a id="adr-tenancy-005"></a>
+
 ## リソース上限を Hard と Soft に分ける
 
 ### 背景
@@ -168,6 +187,8 @@ Soft の警告は、保持期限バッチが保存先の実データと使用量
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-TENANCY-013、REQ-TENANCY-036、REQ-TENANCY-047、REQ-TENANCY-048 | [リソース上限](features/quota.md) |
+
+<a id="adr-tenancy-006"></a>
 
 ## 外装と属性スキーマを Tenant から独立した Aggregate にする
 

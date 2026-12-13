@@ -1,7 +1,18 @@
-# Seeding の重要な設計判断
+# Seeding の設計判断
 
 この文書は、Seeding の設計判断のうち、代替案を比べたものと、見直す条件が要るものを扱う。
 一つの要件やモデルだけを正当化する判断は、機能仕様のその要件またはモデルの判断の欄に置く。
+
+| ID | 判断 |
+| --- | --- |
+| [ADR-SEEDING-001](#adr-seeding-001) | seed の計画と適用に HTTP のエンドポイントを設けない |
+| [ADR-SEEDING-002](#adr-seeding-002) | 投入の構成を独立した運用のモジュールに集約する |
+| [ADR-SEEDING-003](#adr-seeding-003) | 記録の正を持つモジュールの公開操作を通して書き込む |
+| [ADR-SEEDING-004](#adr-seeding-004) | マニフェストの文法から外部の値の取り込みを除外する |
+| [ADR-SEEDING-005](#adr-seeding-005) | 進捗テーブルを使わず決定的な論理キーで冪等にする |
+| [ADR-SEEDING-006](#adr-seeding-006) | Aggregate を定義せず投入の結果を保存しない |
+
+<a id="adr-seeding-001"></a>
 
 ## seed の計画と適用に HTTP のエンドポイントを設けない
 
@@ -35,6 +46,8 @@ seed の計画と適用に HTTP のエンドポイントを設けない。
 | REQ-SEEDING-005 | [seed の計画と適用](features/seed-run.md) |
 | REQ-SEEDING-007 | [seed の計画と適用](features/seed-run.md) |
 
+<a id="adr-seeding-002"></a>
+
 ## 投入の構成を独立した運用のモジュールに集約する
 
 ### 背景
@@ -63,6 +76,8 @@ seed の計画と適用に HTTP のエンドポイントを設けない。
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SEEDING-001 | [seed の計画と適用](features/seed-run.md) |
+
+<a id="adr-seeding-003"></a>
 
 ## 記録の正を持つモジュールの公開操作を通して書き込む
 
@@ -94,6 +109,8 @@ seed で作るデータも、各モジュールが守る作成時の不変条件
 | --- | --- |
 | REQ-SEEDING-006 | [seed の計画と適用](features/seed-run.md) |
 
+<a id="adr-seeding-004"></a>
+
 ## マニフェストの文法から外部の値の取り込みを除外する
 
 ### 背景
@@ -123,6 +140,8 @@ seed で作るデータも、各モジュールが守る作成時の不変条件
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-SEEDING-004 | [seed の計画と適用](features/seed-run.md) |
+
+<a id="adr-seeding-005"></a>
 
 ## 進捗テーブルを使わず決定的な論理キーで冪等にする
 
@@ -154,6 +173,8 @@ seed で作るデータも、各モジュールが守る作成時の不変条件
 | --- | --- |
 | REQ-SEEDING-006 | [seed の計画と適用](features/seed-run.md) |
 | REQ-SEEDING-010 | [seed の計画と適用](features/seed-run.md) |
+
+<a id="adr-seeding-006"></a>
 
 ## Aggregate を定義せず投入の結果を保存しない
 

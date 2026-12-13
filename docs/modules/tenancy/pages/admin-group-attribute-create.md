@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [Tenancy](../README.md) / [ページ一覧](README.md) / グループ属性の追加
 
-分類：[管理コンソール](../../../design/application/pages/admin/README.md) / [設定](../../../design/application/pages/admin/settings/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [設定](../../../reference/ui-pages/admin/settings/README.md)
 
 `admin-group-attribute-create`　`/admin/tenant/group_attributes/new`
 
