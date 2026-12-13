@@ -2,10 +2,7 @@ package db_postgres_test
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -186,42 +183,5 @@ func TestOAuth2ClientRepositoryStoresPostLogoutRedirectURIs(t *testing.T) {
 	stored, err = repo.FindByID(t.Context(), tenant.ID, client.ClientID)
 	if err != nil || stored == nil || !slices.Equal(stored.PostLogoutRedirectURIs, want) {
 		t.Fatalf("stored=%+v err=%v, want post_logout_redirect_uris=%v", stored, err, want)
-	}
-}
-
-//spec:covers REQ-OAUTH2-023: 移行は旧バージョンの行にだけ redirect_uris を一度複製し、新しいバージョンが書いた空の一覧を広げない。再実行しても同じ結果になる。
-func TestPostLogoutRedirectURIsBackfill(t *testing.T) {
-	db := pgtest.Require(t)
-	tenant := pgfixtures.SeedTenant(t, db)
-	repo := &db_postgres.OAuth2ClientRepository{Pool: db}
-	legacy := pgfixtures.SeedClient(t, repo, tenant.ID)
-	current := pgfixtures.SeedClient(t, repo, tenant.ID)
-	//sql:raw 旧バージョンが書いた行は新しい列を持たないので、NULL に戻して再現する。
-	if _, err := db.Exec(t.Context(), "UPDATE oauth2_clients SET post_logout_redirect_uris = NULL WHERE client_id = $1", legacy.ClientID); err != nil {
-		t.Fatal(err)
-	}
-	stored, err := repo.FindByID(t.Context(), tenant.ID, legacy.ClientID)
-	if err != nil || stored == nil || len(stored.PostLogoutRedirectURIs) != 0 {
-		t.Fatalf("unmigrated legacy=%+v err=%v, want no logout redirect before the backfill", stored, err)
-	}
-
-	_, file, _, _ := runtime.Caller(0)
-	migration, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..", "infra", "schema", "data-migrations", "2026-12-02-copy-post-logout-redirect-uris.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		//sql:raw データ移行 SQL のファイルを実際の既存行へ適用する。
-		if _, err := db.Exec(t.Context(), string(migration)); err != nil {
-			t.Fatal(err)
-		}
-		migrated, err := repo.FindByID(t.Context(), tenant.ID, legacy.ClientID)
-		if err != nil || migrated == nil || !slices.Equal(migrated.PostLogoutRedirectURIs, legacy.RedirectURIs) {
-			t.Fatalf("migrated legacy=%+v err=%v, want %v", migrated, err, legacy.RedirectURIs)
-		}
-		untouched, err := repo.FindByID(t.Context(), tenant.ID, current.ClientID)
-		if err != nil || untouched == nil || len(untouched.PostLogoutRedirectURIs) != 0 {
-			t.Fatalf("current client=%+v err=%v, want an empty list", untouched, err)
-		}
 	}
 }

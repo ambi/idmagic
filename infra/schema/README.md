@@ -38,7 +38,7 @@ export PGDATABASE=idmagic
 ## 変更手順
 
 1. `infra/schema/postgres.sql` を望ましい現在のスキーマへ編集する。
-2. 変更にデータ移動が必要な場合は、バックフィルまたは値変換のための SQL を `data-migrations/` に追加する。宣言的スキーマファイルにデータ移動を隠さない。
+2. [初回公開前の扱い](../../docs/design/data/schema-management.md#初回公開前の扱い)に従い、開発用 DB の旧データを維持するための移行 SQL は追加しない。保存が必要な環境がある場合だけ、対象と実行順を明示してデータ移行を用意する。
 3. 適用せずに予定される DDL を生成する:
 
 ```bash
@@ -75,43 +75,6 @@ mise run generate-schema-reference
 `schema.json` は、`postgres.sql` を `psqldef` で適用した空の組込み PostgreSQL から、`mise.toml` が固定した版の tbls で抽出する。
 手で編集しない。
 構築環境に依存する値と、カラムの `NULL` 許容と重複する `NOT NULL` 制約を除き、配列を名前順に並べてあるので、macOS と Linux で同じ内容になる。
-
-## 自動所属からのロール付与を制限するデータ移行
-
-既存環境へ業務ロールの委任を導入するときは、スキーマを適用した後、新しい API と worker を起動する前に [上流管理 Group のバックフィル](data-migrations/2026-10-26-mark-upstream-managed-groups.sql) を適用する。
-SCIM 対応表にある Group だけを上流管理として記録し、既存の所属と設定ロールを保持する。
-承認は自動作成しないため、自動所属の業務ロールは管理者が明示承認するまで無効になる。
-旧バージョンへ戻すと読み取り時の制限が失われるので、先に対象 Group のロールを除き、必要に応じて上流同期も止める。
-このデータ移行は再実行できる。
-
-## ログアウトの戻り先を分けるデータ移行
-
-`oauth2_clients.post_logout_redirect_uris` を追加するときは、スキーマを適用した後、新しい API を起動する前に[ログアウトの戻り先の複製](data-migrations/2026-12-02-copy-post-logout-redirect-uris.sql)を適用する。
-旧版はログアウトの戻り先を `redirect_uris` と照合していたので、列が NULL の既存クライアントにだけ、その値を一度複製する。
-新しい版は常に配列を書くため、再実行しても新しく登録したクライアントの戻り先は広がらない。
-適用前に新しい API を起動すると、未移行のクライアントはログアウト後に戻れず、`/end_session` が `invalid_request` を返す。
-旧版へ戻すと `redirect_uris` との照合に戻るだけなので、移行を戻す手順は要らない。
-
-## 使用中のロールを定義として取り込むデータ移行
-
-`role_definitions` を追加するときは、スキーマを適用した後、新しい API と worker を起動する前に[使用中のロールの取り込み](data-migrations/2026-12-09-register-used-role-definitions.sql)を適用する。
-新しい版は定義のないロールの割り当てを拒否するので、既存の User と Group が持つロールを、テナントごとに説明のない定義として先に登録する。
-組み込みの `admin` と `system_admin` と、削除済みの User のロールは取り込まない。
-取り込む値には名前の規則と件数の上限を当てないので、規則に合わない既存の名前もそのまま定義になる。
-適用前に新しい API を起動すると、既存のロールを保ったままの保存は通るが、そのロールを別の User や Group へ新しく割り当てられない。
-このデータ移行は再実行でき、既存の定義も管理者が書いた説明も変えない。
-旧版は `role_definitions` を読まないので、旧版へ戻すときに移行を戻す手順は要らない。
-
-## Entra の連携を Microsoft 365 のアプリへ移すデータ移行
-
-`wsfed_relying_parties` の主キーに `entra_application_key` を加えるときは、旧版の API を止め、スキーマを適用する前に[Entra の連携のアプリへの移行](data-migrations/2026-12-05-entra-federation-owned-by-microsoft-365-application.sql)を適用する。
-新しいスキーマは、Entra の連携に Microsoft 365 のアプリと Entra のテナント ID を求めるためである。
-アプリのない Entra の連携には、割り当てのない Microsoft 365 のアプリを作るので、管理者が割り当てるまでそのアプリからのサインインは拒否される。
-どのドメインの組も Entra のテナント ID を持たない連携があれば、移行は何も変えずに止まり、該当するテナントを表示する。
-その連携の `entra_profile.domains[*].entra_tenant_id` に管理者が確かめた値を書いてから再実行する。
-移行の後、Entra に登録するエンドポイントはアプリごとの URI に変わるので、管理コンソールが示すコマンドでドメインごとに Graph の構成を更新する。
-このデータ移行は再実行でき、作ったアプリと写した値は旧版も読めるので、旧版へ戻すときに移行を戻す手順は要らない。
-ただし、同じテナントに二つ目の Microsoft 365 のアプリを作った後は、旧版の主キー `(tenant_id, wtrealm)` に戻せない。
 
 ## Docker を使ったローカル開発
 
@@ -172,7 +135,7 @@ psqldef -U "$PGUSER" -h "$PGHOST" -p "$PGPORT" "$PGDATABASE" \
 何を `postgres.sql` に置くか、構造の変更をどう段階に分けるか、`psqldef` の性質から来る規則（制約の命名、`CHECK` の値の順序、`--enable-drop` の扱いなど）とその理由は、[スキーマ管理](../../docs/design/data/schema-management.md)が定める。
 ここでは手順に直接かかわる規則だけを置く。
 
-- データ移行、バックフィル、改名は `data-migrations/` に `YYYY-MM-DD-<変更内容>.sql` として置き、スキーマ適用の前後どちらで実行するかと、後退できるかをファイル冒頭に書く。
+- 保存が必要な既存データの移行を用意する場合は、[構造差分で表現できない変更](../../docs/design/data/schema-management.md#構造差分で表現できない変更)の配置と実行順に従う。
 - `postgres.sql` にコメントを書かない。説明の置き場所と理由は[スキーマ管理](../../docs/design/data/schema-management.md#psqldef-の性質から来る規則)が定め、`mise run check-schema-tables` がコメントを拒否する。
 - テーブルを追加、削除するとき、テーブル種別（`LOGGED` / `UNLOGGED`）や `tenant_id` カラムの区分を変えるときは、`docs/design/data/database.md` の ER 図とテーブル一覧を同じ変更で更新する。`mise run check-schema-tables` が食い違いを検出する。
 - 次の規約は設計ではなく SQL の書き方に関するため、このファイルで維持する。これを超える内容は `docs/design/data/database.md` を参照する:
@@ -182,11 +145,3 @@ psqldef -U "$PGUSER" -h "$PGHOST" -p "$PGPORT" "$PGDATABASE" \
   - Go では UUID カラムを文字列として保持し、`base.go` が UUID の OID にテキストコーデックを登録する。
   - 外部キーではない `tenant_id` カラム (`audit_events`、`authentication_event_buckets`) は `TEXT` のままとし、UUID を文字列で保持する。`audit_events` はテナントなしを表す番兵値 `''` も保持する。
   - `users.lifecycle` は JSONB 正規化の候補として印を付けている。
-
-## WAG の発行ポリシーに ID を与えるデータ移行
-
-新しい API を起動する前に、[発行ポリシーへの ID の付与](data-migrations/2026-12-13-assign-wag-policy-ids.sql)を適用する。
-新しい版は ID のない発行ポリシーを持つ登録を不正とみなすので、ID のないポリシーにだけ UUID を一度与える。
-ID を持つポリシーと並び、発行元の設定版は変えないので、再実行しても既存の操作割当は変わらない。
-適用前に新しい API を起動すると、未移行の発行元は更新できず、その発行元からの WAG の交換は失敗する。
-旧版へ戻しても旧版は ID を読み捨てるだけなので、移行を戻す手順は要らない。
