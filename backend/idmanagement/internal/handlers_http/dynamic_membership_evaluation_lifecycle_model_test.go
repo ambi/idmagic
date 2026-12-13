@@ -53,9 +53,9 @@ var dynamicEvaluationLifecycleOperations = map[string]func(m *dynamicEvaluationL
 // 一つの条件に複数の作り方があるときは、すべてのセルの網羅では作り方ごとに試し、乱数の列では一つを選ぶ。
 // 作れなければ false を返す。
 var dynamicEvaluationLifecycleConditions = map[string]map[string]func(m *dynamicEvaluationLifecycleModel) bool{
-	"": {"": func(*dynamicEvaluationLifecycleModel) bool { return true }},
-	"評価を終えた、または規則がない、無効である、バージョンが異なる": {
-		"評価を終えた": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, true, 0); return true },
+	"":       {"": func(*dynamicEvaluationLifecycleModel) bool { return true }},
+	"評価を終えた": {"評価を終えた": func(m *dynamicEvaluationLifecycleModel) bool { m.setRule(dynamicEvaluationRule, true, 0); return true }},
+	"規則がない、無効である、バージョンが異なる": {
 		"規則がない": func(m *dynamicEvaluationLifecycleModel) bool {
 			if err := m.fixture.groups.Delete(context.Background(), tenancydomain.DefaultTenantID, idmRefusalDynamicGroup); err != nil {
 				m.t.Fatal(err)
@@ -76,24 +76,17 @@ var dynamicEvaluationLifecycleConditions = map[string]map[string]func(m *dynamic
 	}},
 }
 
-// dynamicEvaluationUnemitted は、表が予測するが実装が発行しないイベントを、セル（と条件の作り方）ごとに置く。
-// 扱いは issue #140 が決める。発行するようになったらテストが失敗するので、そのときに項目を消す。
-var dynamicEvaluationUnemitted = map[string]string{
-	// 再評価の開始と最終の失敗を記録するイベントを、実装は持たない。
-	"queued × 実行の開始（）": "DynamicMembershipEvaluationStarted",
-	"running × 全件の再評価の終了（失敗し、試行が上限に達した）": "DynamicMembershipEvaluationFailed",
-	// 古いジョブは所属を変えずに成功し、REQ-IDMANAGEMENT-069 のとおりイベントを発行しない。表の遷移の行だけが食い違う。
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／規則がない":     "DynamicMembershipEvaluated",
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／無効である":     "DynamicMembershipEvaluated",
-	"running × 全件の再評価の終了（評価を終えた、または規則がない、無効である、バージョンが異なる）／バージョンが異なる": "DynamicMembershipEvaluated",
-}
+// 再評価の表は、評価を終えた成功と、古いジョブを処理しない成功を別の行にする。
+// 同じ遷移先でも、所属を評価した場合だけ集計イベントを予測する。
+// 再評価の開始と最終の失敗を記録する専用イベントを、実装は持たない。
+// 古いジョブは所属を変えずに成功し、REQ-IDMANAGEMENT-069 のとおり IdManagement のイベントを発行しない。
 
 // jobsOwnedEvents は、表に現れるが Jobs の worker が発行するイベントである。このテストは worker の
 // 手順を写して呼ぶので、これを観測しても IdManagement の実装を確かめたことにならない。予測から除き、
 // 発行の確認は Jobs の状態機械のテストに任せる。
-var jobsOwnedEvents = []string{"JobRetried"}
+var jobsOwnedEvents = []string{"JobStarted", "JobSucceeded", "JobRetried", "JobFailed"}
 
-// 状態遷移表のすべての状態と操作の組、条件で分かれるセルはその条件の作り方ごとに、一度ずつ試す。
+//spec:covers REQ-IDMANAGEMENT-069, REQ-IDMANAGEMENT-070: 全セルの状態とイベントを比較し、規則なし、無効、バージョン違いの成功では集計イベントを発行しないことを確かめる。
 func TestDynamicMembershipEvaluationLifecycleFollowsTheStateMatrixInEveryCell(t *testing.T) {
 	machine := readDynamicEvaluationLifecycle(t)
 	for _, cell := range machine.Cells() {
@@ -148,7 +141,6 @@ func readDynamicEvaluationLifecycle(t *testing.T) testing_statematrix.Machine {
 			t.Fatalf("状態遷移表の条件 %q を作る方法をテストが知らない", cell.Outcome.Condition)
 		}
 	}
-	requireKnownCells(t, machine, dynamicEvaluationUnemitted)
 	return machine
 }
 
@@ -178,7 +170,7 @@ func newDynamicEvaluationLifecycleModel(t *testing.T, machine testing_statematri
 var dynamicEvaluationSeedPaths = map[string][][3]string{
 	"queued":    nil,
 	"running":   {{"実行の開始", "", ""}},
-	"succeeded": {{"実行の開始", "", ""}, {"全件の再評価の終了", "評価を終えた、または規則がない、無効である、バージョンが異なる", "評価を終えた"}},
+	"succeeded": {{"実行の開始", "", ""}, {"全件の再評価の終了", "評価を終えた", "評価を終えた"}},
 	"failed":    {{"実行の開始", "", ""}, {"全件の再評価の終了", "失敗し、試行が上限に達した", ""}},
 }
 
@@ -245,13 +237,19 @@ func (m *dynamicEvaluationLifecycleModel) reachableCell(random *rand.Rand, state
 // apply は条件を準備済みの cell の操作を一度起こし、表の予測と比べて、遷移後の状態を返す。
 func (m *dynamicEvaluationLifecycleModel) apply(cell testing_statematrix.Cell, way string) string {
 	m.t.Helper()
-	want, err := m.machine.Predict(cell, "")
+	event := ""
+	if cell.Outcome.Kind == testing_statematrix.Transition && cell.Outcome.To == "succeeded" {
+		event = "JobSucceeded"
+		if cell.Outcome.Condition == "評価を終えた" {
+			event = "DynamicMembershipEvaluated"
+		}
+	}
+	want, err := m.machine.Predict(cell, event)
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	unemitted := dynamicEvaluationUnemitted[dynamicEvaluationKey(cell, way)]
 	want.Events = slices.DeleteFunc(want.Events, func(event string) bool {
-		return event == unemitted || slices.Contains(jobsOwnedEvents, event)
+		return slices.Contains(jobsOwnedEvents, event)
 	})
 	emitted := len(*m.fixture.events)
 	dynamicEvaluationLifecycleOperations[cell.Operation](m)

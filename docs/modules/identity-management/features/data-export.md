@@ -22,9 +22,10 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 
 `queued` で受理され、`worker` が `running` で CSV を生成する。
 成功するとダウンロードできる `succeeded` になる。
-失敗すると、`Jobs` の試行の上限まで `queued` に戻して生成をやり直し、上限に達すると不完全なファイルをダウンロードできない `failed` で終わる。
+生成は一試行であり、失敗すると不完全なファイルをダウンロードできない `failed` で終わる。
 終わる前は `canceled` で取り消せる。
-`succeeded` は保持期限を過ぎると `expired` になる。
+`succeeded` は保持期限を過ぎると、参照時に `expired` として返す。
+この導出ではイベントを発行せず、ファイル本体の物理削除は保持期限のバッチが別に行う。
 保持期限の 30 日は、Jobs のデフォルトの記録の保持期間に合わせた。
 
 <!-- spec:state-machine backend/idmanagement/testdata/DataExportLifecycle.statemachine.json -->
@@ -36,23 +37,22 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 | succeeded | — | 生成が完了し、保持期限までダウンロードできる |
 | failed | terminal | 生成に失敗した。不完全なファイルはダウンロードできない |
 | canceled | terminal | 終了前に取り消した |
-| expired | terminal | 保持期限を過ぎ、ファイル本体を完全削除した。メタデータと監査記録だけが残る |
+| expired | terminal | 保持期限を過ぎ、ダウンロードできない。参照時に導く状態であり、ファイル本体の削除完了は意味しない |
 
 | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- |
 | queued | DataExportStarted | — | running | DataExportStarted |
 | running | DataExportSucceeded | — | succeeded | DataExportSucceeded |
-| running | JobRetried | job.attempts < job.max_attempts | queued | JobRetried |
 | running | DataExportFailed | job.attempts >= job.max_attempts | failed | DataExportFailed |
 | queued | DataExportCanceled | — | canceled | DataExportCanceled |
 | running | DataExportCanceled | — | canceled | DataExportCanceled |
 | succeeded | DataExportDownloaded | — | succeeded | DataExportDownloaded |
-| succeeded | DataExportExpired | duration_since(completed_at) >= duration('2592000s') | expired |  |
+| succeeded | 保持期限の経過 | duration_since(completed_at) >= duration('2592000s') | expired |  |
 
 | State | 生成の開始 | 生成の終了 | ダウンロード | 取り消し | 保持期限の経過 |
 | --- | --- | --- | --- | --- | --- |
 | queued | → running | 何もしない | 拒否：409 data_export_not_downloadable | → canceled | 何もしない |
-| running | 何もしない | → succeeded（生成が成功した）<br>→ queued（生成が失敗し、試行が上限に達していない）<br>→ failed（生成が失敗し、試行が上限に達した） | 拒否：409 data_export_not_downloadable | → canceled | 何もしない |
+| running | 何もしない | → succeeded（生成が成功した）<br>→ failed（生成が失敗し、試行が上限に達した） | 拒否：409 data_export_not_downloadable | → canceled | 何もしない |
 | succeeded | 何もしない | 何もしない | → succeeded | 拒否：409 data_export_not_cancelable | → expired |
 | failed | 何もしない | 何もしない | 拒否：409 data_export_not_downloadable | 拒否：409 data_export_not_cancelable | 何もしない |
 | canceled | 何もしない | 何もしない | 拒否：409 data_export_not_downloadable | 拒否：409 data_export_not_cancelable | 何もしない |
@@ -66,7 +66,7 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 
 #### REQ-IDMANAGEMENT-039 エクスポートの開始は `queued` のジョブを作り、許可した列と絞り込みだけを受け付ける
 
-- 管理者がエクスポートを開始したとき、IdManagement は、202 とエクスポートの ID を返し、`queued` のジョブを作り、`DataExportRequested` を発行する。
+- 管理者がエクスポートを開始したとき、IdManagement は、202 とエクスポートの ID を返し、試行の上限を 1 とする `queued` のジョブを作り、`DataExportRequested` を発行する。
 - 管理者がメンバーシップのエクスポートを開始したとき、IdManagement は、パスの `group_id` だけで対象の Group を決め、本文の絞り込みで対象を変えない。
 - 管理者が `status` で絞り込んだエクスポートを開始したとき、IdManagement は、値を前後の空白と大文字と小文字を区別せずに読む。
 - 列を一つも指定しない開始、または同じ列を二度含む開始を要求された場合、IdManagement は、422 と `invalid_columns` で拒否する。
@@ -83,8 +83,8 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 
 - `worker` が生成を始めたとき、IdManagement は、`DataExportStarted` を発行する。
 - 生成が成功し、ジョブの `succeeded` を保存したとき、IdManagement は、`downloadable` を `true` にし、行数とバイト数を記録した結果の `DataExportSucceeded` を発行する。
-- 生成が失敗し、試行の回数が `Jobs` の上限に達していない場合、IdManagement は、`queued` に戻し、生成をやり直し、`DataExportSucceeded` と `DataExportFailed` を発行しない。
-- 生成が失敗し、試行の回数が `Jobs` の上限に達して `failed` を保存したとき、IdManagement は、`downloadable` を `false` にし、`error_code` を記録し、`DataExportFailed` を発行し、不完全なファイルをダウンロードさせない。
+- 生成が失敗して `failed` を保存したとき、IdManagement は、`downloadable` を `false` にし、`error_code` を記録し、`DataExportFailed` を発行し、不完全なファイルをダウンロードさせない。
+- 管理 API で開始したエクスポートの生成が失敗した場合、IdManagement は、`queued` に戻さず、自動で生成をやり直さない。
 - 取り消した後に、取り消す前に始めた生成が終わった場合、IdManagement は、`canceled` のまま変えず、`DataExportSucceeded` と `DataExportFailed` を発行しない。
 - リースの喪失または保存の失敗で生成の結果を確定できなかった場合、IdManagement は、`DataExportSucceeded` と `DataExportFailed` を発行しない。
 - **例**：EX-IDMANAGEMENT-086-01、EX-IDMANAGEMENT-086-02
@@ -105,7 +105,9 @@ CSV の本体はジョブに置かず、テナント単位の不変な成果物�
 - エクスポートが `succeeded` の間、管理者がエクスポートを参照したとき、IdManagement は、完了の時刻（`completed_at`）に 30 日を加えた時刻を `expires_at` として返す。
 - エクスポートが `succeeded` でない間、管理者がエクスポートを参照したとき、IdManagement は、`expires_at` を返さない。
 - `succeeded` のエクスポートの `expires_at` より前の間、IdManagement は、`downloadable` を `true` として返し、ダウンロードを受け付ける。
-- `succeeded` のエクスポートの `expires_at` 以降に参照されたとき、IdManagement は、状態を `expired`、`downloadable` を `false` として返す。
+- `succeeded` のエクスポートの `expires_at` 以降に参照されたとき、IdManagement は、状態を `expired`、`downloadable` を `false` として返し、その参照ではジョブの保存状態を変えず、イベントを発行しない。
+- `expired` を返すとき、IdManagement は、ファイル本体の削除完了を保証しない。
+- 成果物の保持期限の削除を実行するとき、IdManagement は、[CSV の成果物の保持](csv-transfer.md#成果物の保持)に従ってファイル本体を消す。
 - **判断**：保持期限を作成の時刻から数えると、生成に時間のかかったエクスポートほど、ダウンロードできる期間が短くなる。
 - **例**：EX-IDMANAGEMENT-079-01
 
@@ -175,7 +177,7 @@ sequenceDiagram
 | データ | 内容 |
 | --- | --- |
 | 状態 | ジョブの状態から導く。`succeeded` のジョブは、完了の時刻（ジョブの `updated_at`）に 30 日を加えた時刻以降に読むと `expired` として返す。`expired` を保存した状態として持たない |
-| 成果物 | テナント単位の不変な成果物ストアに置く。ジョブの記録は参照とダイジェストだけを持つ。成果物は完了の時点で作り、作成から 30 日を過ぎると Batch の保持期限の削除が消すので、`expired` になる時点でファイル本体も消える |
+| 成果物 | テナント単位の不変な成果物ストアに置く。ジョブの記録は参照とダイジェストだけを持つ。成果物は生成時に作り、作成から 30 日を過ぎたものを Batch の保持期限の削除が消す。参照時の `expired` の判定と物理削除は別の契機である |
 
 ### 信頼性
 
