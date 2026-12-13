@@ -47,6 +47,8 @@ jobs:
           version: 2026.12.3
       - name: Reproduce the MCP walkthrough
         run: mise run test-mcp-client-walkthrough
+      - name: Reproduce WAG exchange and MCP access
+        run: mise run demo-wag
 
   sast:
     name: CodeQL

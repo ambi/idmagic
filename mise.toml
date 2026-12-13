@@ -1362,6 +1362,11 @@ depends = ["install-ui"]
 raw = true
 run = "mise run test-mcp-client-walkthrough -- --live"
 
+[tasks.demo-wag]
+description = "Demonstrate WAG exchange, authenticated MCP access, audit, and rejection after disabling the provider"
+raw = true
+run = "mise run test-mcp-client-walkthrough -- --wag"
+
 [tasks.demo-ciba]
 description = "Run the interactive CIBA approval demo"
 raw = true

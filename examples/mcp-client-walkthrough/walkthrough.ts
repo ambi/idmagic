@@ -10,6 +10,7 @@ import { connectAgent } from "./agent.ts";
 import { generateAgentKey } from "./keygen.ts";
 import { configureLiveDemo, prepareLiveWorkspace, releaseDocuments } from "./live-demo.ts";
 import { startDocumentServer } from "./server.ts";
+import { demonstrateWag } from "./wag.ts";
 
 const adminConsoleClientID = "00000000-0000-4000-8000-000000000022";
 const adminUser = "alice";
@@ -250,6 +251,10 @@ async function main() {
 
   // 2. 管理者としてログインする。以降の設定は管理画面と同じ管理 API で行う。
   const admin = adminAPI(realm, tls.cert, await loginAsAdmin(realm, tls.cert));
+  if (process.argv.includes("--wag")) {
+    await demonstrateWag(realm, tls, admin, check);
+    return;
+  }
 
   // 3. 改修していない MCP サーバーを起動する。
   const upstream = live

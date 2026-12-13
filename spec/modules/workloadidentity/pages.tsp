@@ -1,9 +1,36 @@
 namespace IdMagicUi;
 
+model WagProviderPages {
+  @page(#{...adminContext, id: "admin-wag-providers", name: "WAG 発行元", entry: "ワークロード ID 連携", purpose: "外部ワークロードの WAG 発行元とテナントの受け入れ状態を管理する", content: #["発行元の名前、issuer、プロファイルと有効性", "テナント全体の受け入れ状態と確認付きの変更"]}) @category(Category.workload)
+  list: PageData<{
+    @transition(#{...update, event: "再取得", result: "一覧と受け入れ状態を更新する"}, WagProviderPages.list) @uses(IdMagic.WorkloadIdentity.Operations.ListWagProviders, IdMagic.WorkloadIdentity.Operations.GetWagSettings) refresh: unknown;
+    @transition(#{...update, event: "受け入れ状態の変更を確認", result: "テナント全体の受け入れ状態を更新する"}, WagProviderPages.list) @uses(IdMagic.WorkloadIdentity.Operations.PutWagSettings) settings: unknown;
+    @transition(#{event: "登録"}, WagProviderPages.create) create: unknown;
+    @transition(#{event: "詳細"}, WagProviderPages.detail) detail: unknown;
+  }, ListStates>;
+  @page(#{...adminContext, id: "admin-wag-provider-create", name: "WAG 発行元の登録", entry: "WAG 発行元の一覧", purpose: "発行元と発行ポリシーを一回で登録する", content: #["issuer、検証プロファイル、区別クレームと aud_tenant", "公開鍵の取得元の選択", "宛先、クレーム条件、許可スコープとデフォルトスコープ"]}) @category(Category.workload)
+  create: PageData<{
+    @transition(#{event: "登録", condition: "登録が成功", result: "詳細を再取得し成功を通知する"}, WagProviderPages.detail) @uses(IdMagic.WorkloadIdentity.Operations.CreateWagProvider) save: unknown;
+    @transition(#{event: "キャンセル"}, WagProviderPages.list) cancel: unknown;
+  }>;
+  @page(#{...adminContext, id: "admin-wag-provider-detail", name: "WAG 発行元の詳細", entry: "WAG 発行元の一覧", purpose: "信頼登録とポリシーを参照し有効性を管理する", content: #["発行元、鍵取得元と発行ポリシーの参照専用表示", "編集と確認付きの有効性変更", "無効化後も発行済みトークンは期限まで使えること"]}) @category(Category.workload)
+  detail: PageData<{
+    @transition(#{event: "編集"}, WagProviderPages.edit) edit: unknown;
+    @transition(#{...update, event: "有効性の変更を確認", result: "発行元を更新し再取得する"}, WagProviderPages.detail) @uses(IdMagic.WorkloadIdentity.Operations.UpdateWagProvider, IdMagic.WorkloadIdentity.Operations.GetWagProvider) status: unknown;
+    @transition(#{event: "戻る"}, WagProviderPages.list) back: unknown;
+  }>;
+  @page(#{...adminContext, id: "admin-wag-provider-edit", name: "WAG 発行元の編集", entry: "WAG 発行元の詳細", purpose: "名前、公開鍵の取得元と発行ポリシーを一回で保存する", content: #["変更できない発行元の識別条件", "公開鍵の取得元と既存の鍵を保持する選択", "発行ポリシー、保存とキャンセル"]}) @category(Category.workload)
+  edit: PageData<{
+    @transition(#{event: "保存", condition: "更新が成功", result: "詳細を再取得し成功を通知する"}, WagProviderPages.detail) @uses(IdMagic.WorkloadIdentity.Operations.UpdateWagProvider) save: unknown;
+    @transition(#{event: "キャンセル"}, WagProviderPages.detail) cancel: unknown;
+  }>;
+}
+
 model WorkloadIdentityPages {
   @page(#{...adminContext, id: "admin-workload-identity", name: "ワークロード ID 連携", entry: "管理メニューの Agent の直後", purpose: "Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼する設定を、複数の Agent で共有するワークロード ID 連携先として管理する", content: #["発行者またはトラストドメイン、方式と状態", "再取得、登録と詳細"]}) @category(Category.workload)
   list: PageData<{
     @transition(#{...update, event: "再取得", result: "連携先の一覧を更新する"}, WorkloadIdentityPages.list) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles) refresh: unknown;
+    @transition(#{event: "WAG 発行元を管理"}, WagProviderPages.list) wag: unknown;
     @transition(#{event: "登録"}, WorkloadIdentityPages.create) create: unknown;
     @transition(#{event: "詳細"}, WorkloadIdentityPages.detail) detail: unknown;
   }, ListStates>;
