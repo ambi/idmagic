@@ -1,0 +1,19 @@
+---
+- name: Obtain a short-lived token from the VM metadata service
+  ansible.builtin.uri:
+    url: http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token
+    headers:
+      Metadata-Flavor: Google
+    use_proxy: false
+    follow_redirects: none
+  register: registry_token
+  no_log: true
+
+- name: Authenticate Docker in the temporary directory
+  ansible.builtin.command:
+    argv: [docker, login, -u, oauth2accesstoken, --password-stdin, "https://{{ registry }}"]
+    stdin: "{{ registry_token.json.access_token }}"
+  environment:
+    DOCKER_CONFIG: "{{ docker_auth.path }}"
+  no_log: true
+  changed_when: false

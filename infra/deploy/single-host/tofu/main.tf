@@ -180,29 +180,6 @@ resource "google_compute_disk" "boot" {
 
 locals {
   public_host = var.public_host != "" ? var.public_host : "${replace(google_compute_address.main.address, ".", "-")}.sslip.io"
-  cloud_init = {
-    package_update = true
-    packages       = ["docker.io", "docker-compose-v2", "jq", "curl"]
-    write_files = concat([
-      {
-        path        = "/usr/local/bin/idmagic-host"
-        permissions = "0700"
-        content     = file("${path.module}/../host.sh")
-      },
-      ], [for name in ["idmagic-batch.service", "idmagic-batch.timer", "idmagic-backup.service", "idmagic-backup.timer"] : {
-        path        = "/etc/systemd/system/${name}"
-        permissions = "0644"
-        content     = file("${path.module}/../systemd/${name}")
-    }])
-    runcmd = [
-      "install -d -m 0700 /etc/idmagic /var/lib/idmagic/backup /opt/idmagic/releases",
-      "install -d -m 0750 -o root -g 65532 /etc/idmagic/seed",
-      "systemctl enable --now docker",
-      "systemctl daemon-reload",
-      # release と secrets を置くまでは ConditionPathExists で実行を抑える。
-      "systemctl enable --now idmagic-batch.timer idmagic-backup.timer",
-    ]
-  }
 }
 
 resource "google_compute_instance" "main" {
@@ -226,7 +203,6 @@ resource "google_compute_instance" "main" {
   metadata = {
     enable-oslogin         = "TRUE"
     block-project-ssh-keys = "TRUE"
-    user-data              = "#cloud-config\n${yamlencode(local.cloud_init)}"
   }
   shielded_instance_config {
     enable_secure_boot          = true

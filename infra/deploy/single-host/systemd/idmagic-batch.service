@@ -2,9 +2,9 @@
 Description=IdMagic periodic maintenance
 Requires=docker.service
 After=docker.service
-ConditionPathExists=/opt/idmagic/current
+ConditionPathExists=/opt/idmagic/release.json
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/idmagic-host batch
+ExecStart=/usr/local/sbin/idmagic-scheduled batch
 TimeoutStartSec=1h

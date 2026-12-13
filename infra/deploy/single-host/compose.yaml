@@ -125,11 +125,24 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     # 復元試験だけの DB。稼働 DB のボリュームを共有しない。
     tmpfs: [/var/lib/postgresql]
+    networks: [restore]
     healthcheck:
       test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U idmagic -d idmagic_restore]
       interval: 5s
       timeout: 3s
       retries: 30
+
+  restore-check:
+    <<: *runtime
+    profiles: [restore]
+    restart: "no"
+    entrypoint: [/app/idmagic-batch, restore-consistency-check]
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://idmagic:${POSTGRES_PASSWORD}@restore-postgres:5432/idmagic_restore?sslmode=disable
+    depends_on:
+      restore-postgres: {condition: service_healthy}
+    networks: [restore]
 
 volumes:
   postgres:
@@ -141,6 +154,8 @@ networks:
     ipam:
       config:
         - subnet: 172.30.185.0/24
+  restore:
+    internal: true
 
 secrets:
   data-master-keyset:

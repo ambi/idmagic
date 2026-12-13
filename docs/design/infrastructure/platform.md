@@ -54,10 +54,22 @@ sslip.io のテスト名から本番名へ変えるときは issuer と WebAuthn
 
 ### 単一ホストの実現方式
 
-cloud-init が Docker、Compose、systemd timer を準備する。
-専用プロジェクトと状態保存用バケットも OpenTofu が作り、最初の bootstrap の状態はバケット作成後に GCS へ移す。
-Google Cloud CLI は構築処理には使わず、人のログインと IAP 接続などで必要になったときだけ導入する。
-運用者が root 専用の環境ファイルとマスター鍵を配置し、cloud-init と OpenTofu の状態にはシークレットを含めない。
+OpenTofu が専用プロジェクト、状態保存用バケット、VM、ネットワーク、IAM を管理する。
+最初の bootstrap の状態はバケット作成後に GCS へ移す。
+Ansible は運用端末から IAP と OS Login で接続し、同じ playbook で初回のパッケージ導入、設定変更、ドリフト修正を行う。
+既存の Ubuntu イメージが備える SSH と Python を接続に使う。
+
+| 道具 | 所有する対象 |
+| --- | --- |
+| OpenTofu | クラウドリソースと OS Login の VM メタデータ |
+| Ansible | Ubuntu パッケージ、ディレクトリ、権限、unit、リリースとシークレットの配置、デプロイと切り戻しの順序 |
+| Dockerfile | CI が作る実行イメージ |
+| Compose | サービス、ネットワーク、永続ボリューム、スキーマ適用と復元の実行単位 |
+| systemd | Docker の自動起動とバックアップ、保守バッチの時刻 |
+
+定期処理用の実行ファイルは、Ansible が用意した Compose を呼び出し、VM 内の排他とバックアップの梱包および送信を担当する。
+運用者の端末と VM 内の保護されたファイルだけに、初回配置のシークレットを置く。
+Ansible はシークレットの転送と関連コマンドでログと差分表示を抑止する。
 署名鍵は DB に置き、API、worker、batch、seed は同じマスター鍵を読む。
 毎日、DB、マスター鍵、イメージのダイジェストを一組で非公開の暗号化された GCS バケットへ送る。
 VM にはレジストリ単位の reader と専用バケット単位の objectCreator だけを付け、読み取りと削除は運用者が担う。
@@ -69,22 +81,7 @@ VM はメタデータの短命トークンで pull し、デプロイ後に Dock
 
 ### 単一ホストの費用
 
-2026-12-13 の設計時の概算で、東京、月 730 時間、USD を使う。
-無料枠、税、転送量の増加、ログの外部送信は含めない。
-
-| 項目 | 月額の目安 | 算出根拠 |
-| --- | --- | --- |
-| `e2-small` | 15.7 | 時間単価約 0.0215 × 730 |
-| pd-balanced 20 GB | 2.4 | GB 月単価約 0.12 × 20 |
-| 静的な外部 IPv4 | 3.65 | 時間単価 0.005 × 730 |
-| GCS と Artifact Registry | 1 未満から | 小さな DB と少数のイメージを前提とし、保存量と操作回数で増える |
-| 合計 | 約 22〜23 | ディスクとバックアップの増加時に再計算する |
-
-出典は [Compute Engine の料金](https://cloud.google.com/compute/all-pricing)、[ディスクと IPv4 の料金](https://cloud.google.com/compute/disks-image-pricing)、[Cloud Storage の料金](https://cloud.google.com/storage/pricing)、[Artifact Registry の料金](https://cloud.google.com/artifact-registry/pricing)である。
-単価は請求を保証しないため、適用前に対象リージョンと課金先で確認する。
-段階 2 は 35〜60 USD、段階 3 は後述の 540〜820 USD を計画の目安とする。
-
-同じ観点を同じ順序で並べ、プロファイル間の差を読み取れる形にする。
+単一ホストと GKE の比較は[費用](#費用)を参照する。
 
 | 観点 | ローカル Docker Compose | 汎用 Kubernetes | Google Cloud |
 | --- | --- | --- | --- |
@@ -300,42 +297,33 @@ IdMagic 自身が提供する認可は[認可設計](../security/authorization.m
 
 ## 費用
 
-Google Cloud プロファイルの本番環境一つに対する見積もりである。
-実測値ではなく、採用する環境と契約が決まるまで確定しない。
+2026-12-14 に公式料金表を参照した。
+東京（`asia-northeast1`）の一環境を従量制で月 730 時間動かす場合の固定費を USD で比較する。
+東京の単価を閲覧した料金表から直接取得できなかった項目には、以下に示す照合値と仮の単価幅を使った。
 
-GKE Autopilot の汎用ワークロードは、Pod が要求する CPU とメモリの量に対して課金される。
-`overlays/prod/` の要求量を、最小のレプリカ数で合計すると次のとおりである。
+| 構成 | Pod または VM | PostgreSQL | エッジ | 月額の試算 |
+| --- | --- | --- | --- | --- |
+| 単一 VM | `e2-small` 約 15.7、`pd-balanced` 20 GiB 約 2.6 | 同居し、VM とディスクに含む | 外部 IPv4 約 3.65 | 約 22 |
+| 最小 Autopilot | frontend、API、全レーン worker 各 1 Pod。合計 0.5 vCPU、1.25 GiB で約 23〜33 | Cloud SQL Enterprise `db-f1-micro`、単一ゾーン、SSD 10 GiB で約 12〜13。共有 CPU は Cloud SQL SLA の対象外 | 転送ルール相当の仮置きで約 18〜25 | 約 53〜71 |
+| 冗長化 Autopilot | prod overlay の HPA 下限と最小レプリカ数。合計 5 vCPU、5.5 GiB で約 203〜288 | Cloud SQL Enterprise `REGIONAL`、2〜4 vCPU、8〜16 GiB、SSD 100 GiB で約 303〜586 | 転送ルール相当の仮置きで約 18〜25 | 約 524〜899 |
 
-| 構成要素 | Pod あたりの要求量 | 最小レプリカ数 | 要求量の合計 |
-| --- | --- | --- | --- |
-| `idmagic-api` | 1 vCPU、1 GiB | 3（HPA の下限） | 3 vCPU、3 GiB |
-| `idmagic-frontend` | 0.25 vCPU、0.25 GiB | 3 | 0.75 vCPU、0.75 GiB |
-| `idmagic-worker-latency-sensitive` | 0.25 vCPU、0.25 GiB | 2 | 0.5 vCPU、0.5 GiB |
-| `idmagic-worker-default` | 0.25 vCPU、0.25 GiB | 1 | 0.25 vCPU、0.25 GiB |
-| `idmagic-worker-bulk` | 0.25 vCPU、0.5 GiB | 2 | 0.5 vCPU、1 GiB |
-| 合計 | | | 5 vCPU、5.5 GiB |
+VM は東京で 10 GiB のディスク込み月 16.99 USD、ディスクは 10 GiB あたり月 1.30 USD の掲載値を使った。
+VM 使用中の IPv4 は 1 時間あたり 0.005 USD とした。
+[Compute Engine 料金](https://cloud.google.com/products/compute/pricing)、[ディスク料金](https://cloud.google.com/compute/disks-image-pricing)、[VPC 料金](https://cloud.google.com/vpc/pricing)、[東京の VM とディスクの掲載値](https://vmprices.com/gcp/asia-northeast1/)。
 
-| 費用項目 | 月額（USD） | 算出根拠 |
-| --- | --- | --- |
-| GKE Autopilot の Pod | 180 前後 | 上の合計に、料金表が最初に表示するリージョンの単価（1 時間あたり vCPU 0.0445、メモリ 1 GiB 0.0049225）と 730 時間を掛けた値 |
-| クラスターの管理料金 | 73 | 1 クラスターあたり 1 時間 0.10。請求先アカウントごとに月 74.40 の無料枠があり、1 クラスター分に相当する |
-| Cloud SQL for PostgreSQL の高可用性構成 | 300–450 | 2–4 vCPU、8–16GB、100GB SSD。Cloud Run 案の見積もりから引き継いだ値で、検証していない |
-| ロードバランサーと Cloud CDN | 30–60 | 同上 |
-| Secret Manager、Cloud KMS、ログ、外向きの転送 | 30–60 | 同上 |
-| 合計 | 610–820 前後 | 管理料金を無料枠で相殺できれば 540–750 前後 |
+Autopilot の試算には、1 時間あたり vCPU 0.05〜0.07 USD、メモリ 1 GiB あたり 0.005〜0.008 USD の感度幅を置いた。
+最小構成の要求量は計算用の仮定で、実環境の性能は未測定である。
+本番構成の要求量は描画した宣言値である。
+いずれも admission による引き上げ、コンテナの追加、HPA の増分、Job と CronJob の稼働分、一時ストレージ料金は計上していない。
+管理料金は 1 時間あたり 0.10 USD で、表は同じ請求先の月 74.40 USD のクレジットに空きがある場合を示す。
+クレジットを使い切っていれば月 73 USD が加わる。
+[GKE 料金](https://cloud.google.com/kubernetes-engine/pricing)、[Autopilot の要求量の規則](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-resource-requests)。
 
-Pod の単価は料金表が最初に表示するリージョンのもので、`asia-northeast1` の単価ではない。
-東京リージョンの単価は一般に高いため、この行は下限の目安として読む。
-CronJob と Job の実行時間、HPA が下限より増やした分は含まない。
-
-ステートフルな基盤が PostgreSQL 一つで短命状態も同じ場所に置くため、二つ目のキャッシュ基盤の固定費はかからない。
-Kubernetes Engine の確約利用割引を使うと、vCPU の単価は 1 年契約でおよそ 2 割、3 年契約でおよそ 4.5 割下がる。
-
-上の表は本番環境一つだけを数えている。
-環境を三つ作るとクラスターも三つになり、無料枠を超える二つ分の管理料金と、`staging` と `development` の Pod の分が加わる。
-複数のリージョンへ展開すると、クラスターとデータベースが二重になり、リージョン間の転送が加わるため、この表は使えない。
-
-他の二つのプロファイルにはクラウド事業者の料金表を適用できないため、見積もりを書かない。
+Cloud SQL は、東京の共有 CPU を 1 時間あたり 0.014 USD、冗長構成の vCPU を 0.1074 USD、メモリ 1 GiB を 0.0182 USD の照合値とし、SSD は月 1 GiB あたり単一ゾーン 0.20〜0.30 USD、冗長構成 0.40〜0.60 USD の仮定で計算した。
+エッジは公式資料の米国の転送ルール例 0.025 USD/時を起点とした幅で、東京の選択 SKU は未確認である。
+各行には税、割引契約、外向き転送、ロードバランサーの処理量、Cloud CDN、ログ、バックアップの保存と操作、Artifact Registry、追加のネットワークと鍵管理の費用を含めない。
+稼働前に料金計算ツールで東京の SKU と割引を確かめ、Autopilot では admission 後の実際の要求量で引き直す。
+[Cloud SQL 料金](https://cloud.google.com/sql/pricing)、[東京の共有 CPU の照合値](https://instances.usage.ai/gcp/sql/region/asia-northeast1)、[日本の Cloud SQL SKU の参考資料](https://assets.applytosupply.digitalmarketplace.service.gov.uk/g-cloud-14/documents/92204/376845800688799-pricing-document-2024-05-07-1223.pdf)、[ロードバランサー料金](https://cloud.google.com/load-balancing/pricing)。
 
 ## プロファイルごとの実現方式
 

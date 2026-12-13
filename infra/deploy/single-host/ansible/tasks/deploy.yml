@@ -1,0 +1,100 @@
+---
+- name: Stage the requested release
+  ansible.builtin.import_tasks: stage.yml
+  when: single_host_operation == 'deploy'
+
+- name: Validate the effective Compose configuration without disclosing it
+  ansible.builtin.command:
+    argv: "{{ compose_release + ['--profile', 'tools', 'config', '--images'] }}"
+  register: configured_images
+  changed_when: false
+  no_log: true
+
+- name: Require pinned images from the expected registry
+  ansible.builtin.assert:
+    that:
+      - configured_images.stdout_lines | length > 0
+      - configured_images.stdout_lines | reject('match', '^.+@sha256:[a-f0-9]{64}$') | list | length == 0
+      - configured_images.stdout_lines | select('match', '^' + registry | regex_escape + '/.*/idmagic@sha256:') | list | length >= 1
+      - configured_images.stdout_lines | select('match', '^' + registry | regex_escape + '/.*/idmagic-frontend@sha256:') | list | length >= 1
+
+- name: Pull the pinned release images
+  block:
+    - name: Create a temporary Docker authentication directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /run
+      register: docker_auth
+
+    - name: Authenticate to the registry
+      ansible.builtin.import_tasks: registry-login.yml
+
+    - name: Pull all release and operational images
+      ansible.builtin.command:
+        argv: "{{ compose_release + ['--profile', 'tools', 'pull'] }}"
+      environment:
+        DOCKER_CONFIG: "{{ docker_auth.path }}"
+      no_log: true
+  always:
+    - name: Remove Docker authentication files
+      ansible.builtin.file:
+        path: "{{ docker_auth.path }}"
+        state: absent
+      when: docker_auth.path is defined
+
+- name: Create an off-host backup before changing the current release
+  ansible.builtin.import_tasks: backup.yml
+  when: release_state.current is defined and not deployment_pending
+
+- name: Record that the service and schema may have changed
+  ansible.builtin.copy:
+    content: "{{ target_release }}\n"
+    dest: "{{ pending_marker }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Start PostgreSQL and wait until healthy
+  ansible.builtin.command:
+    argv: "{{ compose_release + ['up', '-d', '--wait', 'postgres'] }}"
+  no_log: true
+
+- name: Apply the schema in a new container on every deployment
+  ansible.builtin.command:
+    argv: "{{ compose_release + ['run', '--rm', '-T', 'schema'] }}"
+  no_log: true
+  when: single_host_operation == 'deploy'
+
+- name: Start the API, worker and frontend
+  ansible.builtin.command:
+    argv: "{{ compose_release + ['up', '-d', 'api', 'worker', 'frontend'] }}"
+  no_log: true
+
+- name: Verify the issuer over public HTTPS from the control machine
+  ansible.builtin.uri:
+    url: "{{ issuer }}/.well-known/openid-configuration"
+    return_content: true
+    follow_redirects: none
+  register: discovery
+  until: discovery.status == 200 and (discovery.json | default({})).issuer | default('') == issuer
+  retries: 30
+  delay: 5
+  delegate_to: localhost
+  become: false
+
+- name: Atomically record the verified current and previous releases
+  ansible.builtin.copy:
+    content: "{{ {'current': target_release, 'previous': previous_release} | to_json }}\n"
+    dest: "{{ release_record }}"
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    previous_release: >-
+      {{ release_state.previous | default('') if target_release == release_state.current | default('') else
+         release_state.current | default('') }}
+
+- name: Clear the deployment interruption marker
+  ansible.builtin.file:
+    path: "{{ pending_marker }}"
+    state: absent

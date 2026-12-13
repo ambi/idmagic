@@ -1,0 +1,112 @@
+---
+- name: Configure the single host
+  hosts: single_host
+  become: true
+  gather_facts: false
+  vars:
+    host_packages: [docker.io, docker-compose-v2, jq, curl]
+  pre_tasks:
+    - name: Require exactly one target host
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+    - name: Check for an active legacy deployment
+      ansible.builtin.stat:
+        path: /opt/idmagic/current
+      register: legacy_release
+    - name: Require a migration review before modifying a legacy deployment
+      ansible.builtin.assert:
+        that: not legacy_release.stat.exists
+        fail_msg: Preserve the legacy database, master key and releases before configuring this host.
+  tasks:
+    - name: Check whether the Ubuntu Universe package index is available
+      ansible.builtin.find:
+        paths: /var/lib/apt/lists
+        patterns: "*_universe_binary-*_Packages*"
+      register: apt_indexes
+
+    - name: Install Docker and runtime tools from Ubuntu packages
+      ansible.builtin.apt:
+        name: "{{ host_packages }}"
+        state: present
+        update_cache: true
+        cache_valid_time: "{{ 86400 if apt_indexes.matched else 0 }}"
+      when: not ansible_check_mode or apt_indexes.matched > 0
+
+    - name: Preview package installation on a fresh host without an APT cache
+      ansible.builtin.debug:
+        msg: "{{ host_packages }}"
+      changed_when: true
+      when: ansible_check_mode and apt_indexes.matched == 0
+
+    - name: Set ownership and permissions on managed directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: [/etc/idmagic, /opt/idmagic, /opt/idmagic/releases, /var/lib/idmagic, /var/lib/idmagic/backup]
+
+    - name: Create the seed input directory
+      ansible.builtin.file:
+        path: /etc/idmagic/seed
+        state: directory
+        owner: root
+        group: "65532"
+        mode: "0750"
+
+    - name: Install the scheduled operations runner
+      ansible.builtin.copy:
+        src: ../scheduled.sh
+        dest: /usr/local/sbin/idmagic-scheduled
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install systemd units
+      ansible.builtin.copy:
+        src: "../systemd/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - idmagic-backup.service
+        - idmagic-backup.timer
+        - idmagic-batch.service
+        - idmagic-batch.timer
+      notify: Reload systemd units
+
+    - name: Apply systemd unit changes before starting timers
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check which services and timers are already installed
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /usr/lib/systemd/system/docker.service
+        - /etc/systemd/system/idmagic-backup.timer
+        - /etc/systemd/system/idmagic-batch.timer
+      register: installed_units
+
+    - name: Enable and start Docker and the timers
+      ansible.builtin.systemd_service:
+        name: "{{ item.item | basename }}"
+        enabled: true
+        state: started
+      loop: "{{ installed_units.results }}"
+      loop_control:
+        label: "{{ item.item | basename }}"
+      # 新規ホストの事前差分ではパッケージと unit がまだ実体化していない。
+      when: not ansible_check_mode or item.stat.exists
+
+    - name: Remove the legacy cloud-init command
+      ansible.builtin.file:
+        path: /usr/local/bin/idmagic-host
+        state: absent
+
+  handlers:
+    - name: Reload systemd units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: not ansible_check_mode

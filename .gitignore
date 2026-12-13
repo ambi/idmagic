@@ -31,6 +31,7 @@ frontend/.tanstack/
 .env
 .env.local
 images.env
+/infra/deploy/single-host/ansible/.venv/
 *.tfstate
 *.tfstate.*
 *.tfplan

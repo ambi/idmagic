@@ -40,13 +40,18 @@
 
 | プロファイル | 構成ファイル | 用途 | 検証状況 |
 | --- | --- | --- | --- |
-| 1. 単一ホスト | `infra/deploy/single-host/` | GCE 一台の Compose、PostgreSQL 同居、Caddy で TLS を終端 | 未適用。GCP プロジェクトと課金設定の準備待ち |
+| 1. 単一ホスト | `infra/deploy/single-host/` | GCE 一台を Ansible で構成し、Compose の PostgreSQL と Caddy を同居させる | 構成ファイルあり。静的検査とローカル Ubuntu VM での構築、再適用、ドリフト修正を確認済み。GCP は未適用 |
 | 2. 中間 | 未作成 | Cloud Run、常時一台の worker pool、小さな Cloud SQL、Cloudflare またはロードバランサー | 計画 |
 | 3. 想定規模 | GKE 向けの構成は未作成 | GKE Autopilot と Cloud SQL の冗長化構成 | 計画。`infra/k8s/` の汎用 Kubernetes を土台にする |
 | ローカル Docker Compose | `infra/docker/` | 開発専用。デモと復元試験 | `mise run check-compose` と日常の開発で使用 |
 | 汎用 Kubernetes | `infra/k8s/` | 段階 3 の土台 | 描画とスキーマの検査のみ。実環境で未検証 |
 
 移行の指標と費用は[段階を上がる条件](../infrastructure/platform.md#段階を上がる条件)で、適用と復元は[単一ホストの運用手順](../../runbooks/single-host.md)で扱う。
+
+汎用 Kubernetes の dev は縮小した API を試す構成で、prod は API の HPA、frontend と worker の冗長性、レーンごとの worker と中断予算を保つ構成である。
+最小 Autopilot は費用比較の条件であり、専用 overlay は作成していない。
+既存 overlay のレプリカ、要求量、HPA、PDB、レーン設定はそれぞれの用途に合わせて維持する。
+dev と prod はそれぞれ 22 リソースの描画とスキーマ検査を通過した。
 
 ### 単一ホストの配置
 
