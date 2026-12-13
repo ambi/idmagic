@@ -12,16 +12,20 @@ import (
 )
 
 type WAG struct {
-	Store         workloadports.WAGRepository
-	ValidateKeys  func(map[string]any) error
-	ReadAssertion func(string) (WAGAssertion, error)
+	Store          workloadports.WAGRepository
+	ValidateKeys   func(map[string]any) error
+	ValidateKeyURI func(string) error
+	DiscoverJWKS   func(context.Context, string) (string, error)
+	ResolveJWKS    func(context.Context, string, string) ([]map[string]any, error)
+	ReadAssertion  func(string) (WAGAssertion, error)
 }
 
 // WAGAssertion は署名の検証前に登録の選択だけを許す。
 type WAGAssertion interface {
 	Issuer() string
+	KeyID() string
 	MatchesRoutingClaim(name, value string) bool
-	Verify(jwks map[string]any, issuer, audience string, now time.Time) (VerifiedWAGClaims, error)
+	Verify(provider workloaddomain.WAGProvider, remoteKeys []map[string]any, audience string, now time.Time) (VerifiedWAGClaims, error)
 }
 
 type VerifiedWAGClaims struct {
@@ -33,16 +37,25 @@ type VerifiedWAGClaims struct {
 
 type WAGProviderUpdate struct {
 	Name     *string
-	JWKS     map[string]any
+	Keys     WAGKeySource
 	Policies *[]workloaddomain.WAGPolicy
 	Enabled  *bool
 }
 
-func (s WAG) CreateProvider(ctx context.Context, p workloaddomain.WAGProvider) (*workloaddomain.WAGProvider, error) {
+type WAGKeySource struct {
+	JWKS     map[string]any `json:"jwks"`
+	JWKSURI  *string        `json:"jwks_uri"`
+	Discover *bool          `json:"discover_jwks"`
+}
+
+func (s WAG) CreateProvider(ctx context.Context, p workloaddomain.WAGProvider, keys WAGKeySource) (*workloaddomain.WAGProvider, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	p.Enabled = true
 	p.Revision = 1
-	if err := s.validateProvider(p); err != nil {
+	if p.Profile == "" {
+		p.Profile = workloaddomain.WAGProfileGeneric
+	}
+	if err := s.configureProvider(ctx, &p, keys); err != nil {
 		return nil, err
 	}
 	id, err := spec.NewUUIDv4()
@@ -64,16 +77,13 @@ func (s WAG) UpdateProvider(ctx context.Context, tenantID, id string, in WAGProv
 	if in.Name != nil {
 		provider.Name = strings.TrimSpace(*in.Name)
 	}
-	if in.JWKS != nil {
-		provider.JWKS = in.JWKS
-	}
 	if in.Policies != nil {
 		provider.Policies = *in.Policies
 	}
 	if in.Enabled != nil {
 		provider.Enabled = *in.Enabled
 	}
-	if err := s.validateProvider(*provider); err != nil {
+	if err := s.configureProvider(ctx, provider, in.Keys); err != nil {
 		return nil, err
 	}
 	updated, err := s.Store.Update(ctx, *provider)
@@ -86,11 +96,31 @@ func (s WAG) UpdateProvider(ctx context.Context, tenantID, id string, in WAGProv
 	return provider, nil
 }
 
-func (s WAG) validateProvider(provider workloaddomain.WAGProvider) error {
+func (s WAG) configureProvider(ctx context.Context, provider *workloaddomain.WAGProvider, source WAGKeySource) error {
 	if err := provider.Validate(); err != nil {
 		return err
 	}
-	if err := s.ValidateKeys(provider.JWKS); err != nil {
+	switch {
+	case source.Discover != nil:
+		if !*source.Discover || source.JWKS != nil || source.JWKSURI != nil || s.DiscoverJWKS == nil {
+			return workloaddomain.ErrInvalidWAGProvider
+		}
+		uri, err := s.DiscoverJWKS(ctx, provider.Issuer)
+		if err != nil || s.ValidateKeyURI(uri) != nil {
+			return workloaddomain.ErrInvalidWAGProvider
+		}
+		provider.JWKS, provider.JWKSURI = nil, uri
+	case source.JWKSURI != nil:
+		if source.JWKS != nil || s.ValidateKeyURI(*source.JWKSURI) != nil {
+			return workloaddomain.ErrInvalidWAGProvider
+		}
+		provider.JWKS, provider.JWKSURI = nil, *source.JWKSURI
+	case source.JWKS != nil:
+		if err := s.ValidateKeys(source.JWKS); err != nil {
+			return workloaddomain.ErrInvalidWAGProvider
+		}
+		provider.JWKS, provider.JWKSURI = source.JWKS, ""
+	case provider.JWKS == nil && provider.JWKSURI == "":
 		return workloaddomain.ErrInvalidWAGProvider
 	}
 	return nil
@@ -141,12 +171,26 @@ func (s WAG) VerifyWAG(ctx context.Context, tenantID, audience, token string, no
 	if !provider.Enabled {
 		return result, "provider_disabled", nil
 	}
-	claims, err := assertion.Verify(provider.JWKS, provider.Issuer, audience, now)
+	var remoteKeys []map[string]any
+	if provider.JWKSURI != "" {
+		if s.ResolveJWKS == nil || assertion.KeyID() == "" {
+			return result, "jwks_unavailable", nil
+		}
+		remoteKeys, err = s.ResolveJWKS(ctx, provider.JWKSURI, assertion.KeyID())
+		if err != nil {
+			return result, "jwks_unavailable", nil //nolint:nilerr // 外向きの取得エラーは監査用の理由へ写す。
+		}
+	}
+	claims, err := assertion.Verify(*provider, remoteKeys, audience, now)
 	if err != nil {
 		return result, err.Error(), nil //nolint:nilerr // 検証の拒否は監査の理由として返す。
 	}
 	if match := provider.IssuerPartition; match != nil && claims.Strings[match.Name] != match.Value {
 		return result, "issuer_partition_mismatch", nil
+	}
+	if provider.Profile == workloaddomain.WAGProfileClaudeManagedAgents &&
+		(claims.Strings["tenant"] != provider.ClaudeTenant() || claims.Strings["platform"] != "managed_agents") {
+		return result, "claude_issuer_claims_mismatch", nil
 	}
 	if provider.AudienceTenant != "" && claims.Strings["aud_tenant"] != provider.AudienceTenant {
 		return result, "audience_tenant_mismatch", nil

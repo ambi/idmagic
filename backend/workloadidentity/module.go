@@ -2,6 +2,8 @@
 package workloadidentity
 
 import (
+	"context"
+
 	workloadports "github.com/ambi/idmagic/backend/workloadidentity/internal/ports"
 )
 
@@ -13,5 +15,11 @@ type Module struct {
 	TrustBundleRepo workloadports.WorkloadTrustBundleRepository
 	BindingRepo     workloadports.AgentWorkloadBindingRepository
 	WAGRepo         workloadports.WAGRepository
+	WAGRemoteKeys   WAGRemoteKeys
 	jwksFallback    *jwksFallbackMetrics
+}
+
+type WAGRemoteKeys struct {
+	Discover func(context.Context, string) (string, error)
+	Resolve  func(context.Context, string, string) ([]map[string]any, error)
 }

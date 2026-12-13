@@ -77,14 +77,26 @@ func ReadWAGAssertion(token string) (UnverifiedWAG, error) {
 
 func (a UnverifiedWAG) Issuer() string { return wagString(a.claims["iss"]) }
 
+func (a UnverifiedWAG) KeyID() string { return wagString(a.header["kid"]) }
+
 func (a UnverifiedWAG) MatchesRoutingClaim(name, expected string) bool {
 	return expected != "" && wagString(a.claims[name]) == expected
 }
 
 func (a UnverifiedWAG) Verify(keys []map[string]any, issuer, audience string, now time.Time) (*VerifiedWAG, error) {
+	return a.verify(keys, issuer, audience, now, maxWAGTTL, false)
+}
+
+func (a UnverifiedWAG) VerifyClaudeManagedAgents(keys []map[string]any, issuer, audience string, now time.Time) (*VerifiedWAG, error) {
+	if wagString(a.header["alg"]) != "ES256" {
+		return nil, ErrWAGKey
+	}
+	return a.verify(keys, issuer, audience, now, 45*time.Second, true)
+}
+
+func (a UnverifiedWAG) verify(keys []map[string]any, issuer, audience string, now time.Time, maxTTL time.Duration, requireNotBefore bool) (*VerifiedWAG, error) {
 	alg := wagString(a.header["alg"])
-	kid := wagString(a.header["kid"])
-	key, err := selectWAGKey(keys, kid, alg)
+	key, err := selectWAGKey(keys, a.KeyID(), alg)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +119,7 @@ func (a UnverifiedWAG) Verify(keys []map[string]any, issuer, audience string, no
 	}
 	exp, ok := wagNumericDate(a.claims["exp"])
 	iat, validIssuedAt := wagNumericDate(a.claims["iat"])
-	if !ok || !validIssuedAt || !now.Before(exp) || exp.Sub(iat) <= 0 || exp.Sub(iat) > maxWAGTTL || iat.After(now.Add(wagClockSkew)) {
+	if !ok || !validIssuedAt || !now.Before(exp) || exp.Sub(iat) <= 0 || exp.Sub(iat) > maxTTL || iat.After(now.Add(wagClockSkew)) {
 		return nil, ErrWAGTime
 	}
 	if claim := a.claims["nbf"]; claim != nil {
@@ -115,6 +127,8 @@ func (a UnverifiedWAG) Verify(keys []map[string]any, issuer, audience string, no
 		if !ok || now.Before(nbf) {
 			return nil, ErrWAGTime
 		}
+	} else if requireNotBefore {
+		return nil, ErrWAGTime
 	}
 	claims := make(map[string]string)
 	for name, value := range a.claims {

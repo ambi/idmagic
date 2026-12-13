@@ -41,7 +41,7 @@ func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testin
 	if res := f.admin(wagRealm, http.MethodGet, wagProvidersPath+"/"+provider, nil); res.Code != http.StatusOK {
 		t.Fatalf("GET provider: %d %s", res.Code, res.Body)
 	}
-	f.registerResource(wagRealm, wagResource)
+	f.registerResource(wagRealm)
 	assertion := f.assertion(wagRealm, f.key, "initial", nil)
 	exchange := f.exchange(wagRealm, assertion, wagResource, "")
 	issued := requireWAGStatus(t, exchange, http.StatusOK)
@@ -99,8 +99,8 @@ func TestWorkloadAuthorizationGrantRefusesOtherTenantsAndInvalidGrants(t *testin
 	provider := f.registerProvider(wagRealm, f.key)
 	otherKey := newWAGKey(t)
 	f.registerProvider(stack.OtherRealm, otherKey)
-	f.registerResource(wagRealm, wagResource)
-	f.registerResource(stack.OtherRealm, wagResource)
+	f.registerResource(wagRealm)
+	f.registerResource(stack.OtherRealm)
 	for _, method := range []string{http.MethodGet, http.MethodPatch} {
 		if response := f.admin(stack.OtherRealm, method, wagProvidersPath+"/"+provider, map[string]any{"enabled": false}); response.Code != http.StatusNotFound {
 			t.Fatalf("cross tenant %s provider: %d %s", method, response.Code, response.Body)
@@ -158,9 +158,10 @@ type wagFixture struct {
 	cookies map[string]*http.Cookie
 }
 
-func newWAGFixture(t *testing.T) *wagFixture {
+func newWAGFixture(t *testing.T, options ...stack.Option) *wagFixture {
 	t.Helper()
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAgentRevocation(), stack.WithAudit())
+	defaults := []stack.Option{stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAgentRevocation(), stack.WithAudit()}
+	s := stack.New(t, append(defaults, options...)...)
 	return &wagFixture{t: t, stack: s, key: newWAGKey(t), cookies: map[string]*http.Cookie{
 		wagRealm: s.AdminSessionCookie(t, wagRealm), stack.OtherRealm: s.AdminSessionCookie(t, stack.OtherRealm),
 	}}
@@ -209,10 +210,10 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 	requireWAGStatus(f.t, f.admin(realm, http.MethodPut, wagSettingsPath, map[string]bool{"enabled": enabled}), http.StatusOK)
 }
 
-func (f *wagFixture) registerResource(realm, resource string) {
+func (f *wagFixture) registerResource(realm string) {
 	f.t.Helper()
 	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "WAG test resource", "resource": resource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID,
+		"name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID,
 	}), http.StatusCreated)
 }
 

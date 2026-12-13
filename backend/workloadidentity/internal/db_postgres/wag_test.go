@@ -23,7 +23,7 @@ func TestWAGRedemptionIsSingleUseAndBoundToTheCurrentTrust(t *testing.T) {
 	}
 	provider := workloaddomain.WAGProvider{
 		ID: pgfixtures.NewUUID(t), TenantID: ten.ID, Name: "WAG concurrency fixture", Issuer: "https://provider.example.test",
-		Enabled: true, Revision: 1,
+		Profile: workloaddomain.WAGProfileGeneric, Enabled: true, Revision: 1,
 	}
 	if err := repo.Create(ctx, provider); err != nil {
 		t.Fatal(err)
@@ -76,5 +76,32 @@ func TestWAGRedemptionIsSingleUseAndBoundToTheCurrentTrust(t *testing.T) {
 	}
 	if deleted, err := repo.DeleteExpiredBatch(ctx, now.Add(time.Minute), attempts); deleted != 1 || err != nil {
 		t.Fatalf("expired record cleanup: deleted = %d, err = %v", deleted, err)
+	}
+}
+
+//spec:covers REQ-WORKLOADIDENTITY-020: 発行元のプロファイルと現在の鍵取得元を読み戻す。
+func TestWAGProviderPersistsTheRemoteKeySource(t *testing.T) {
+	db := pgtest.Require(t)
+	tenant := seedTenant(t, db)
+	repo := &WAGRepository{Pool: db}
+	provider := workloaddomain.WAGProvider{
+		ID: pgfixtures.NewUUID(t), TenantID: tenant.ID, Name: "Claude WAG", Issuer: "https://identity.example.test/issuers/iss_sample",
+		Profile: workloaddomain.WAGProfileClaudeManagedAgents, JWKSURI: "https://keys.example.test/jwks",
+		Enabled: true, Revision: 1,
+	}
+	if err := repo.Create(t.Context(), provider); err != nil {
+		t.Fatal(err)
+	}
+	read, err := repo.Find(t.Context(), tenant.ID, provider.ID)
+	if err != nil || read == nil || read.Profile != provider.Profile || read.JWKSURI != provider.JWKSURI {
+		t.Fatalf("created provider = %+v; err = %v", read, err)
+	}
+	provider.JWKSURI += "/rotation"
+	if updated, err := repo.Update(t.Context(), provider); err != nil || !updated {
+		t.Fatalf("update = %v; err = %v", updated, err)
+	}
+	read, err = repo.Find(t.Context(), tenant.ID, provider.ID)
+	if err != nil || read == nil || read.Profile != provider.Profile || read.JWKSURI != provider.JWKSURI || read.Revision != 2 {
+		t.Fatalf("updated provider = %+v; err = %v", read, err)
 	}
 }

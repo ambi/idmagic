@@ -252,6 +252,7 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-123 | Spoofing | 漏えいした OIDC のワークロードのトークン（Kubernetes の ServiceAccount トークンなど）を、有効期限内に `federated_jwt` のクライアントアサーションとして繰り返し提示し、Agent のクライアントとして認証される | OAuth2, WorkloadIdentity | REQ-OAUTH2-108、REQ-WORKLOADIDENTITY-019 | `accepted` |
 | THREAT-124 | Spoofing | 他テナントの発行元の署名鍵か他テナント宛ての WAG で、入口のテナントが保護する MCP リソースへの資格情報が発行される | OAuth2, WorkloadIdentity | REQ-WORKLOADIDENTITY-021、REQ-OAUTH2-110 | `covered` |
 | THREAT-125 | Spoofing | 同じ WAG が複数回受理されるか、無効になった発行元の判断が発行に使われる | OAuth2, WorkloadIdentity | REQ-OAUTH2-111 | `covered` |
+| THREAT-126 | Elevation of privilege | WAG の署名検証用の外向き接続で内部サービスに到達するか、同じ issuer に属する別の顧客の WAG を受理する | WorkloadIdentity | REQ-WORKLOADIDENTITY-022、REQ-WORKLOADIDENTITY-023 | `covered` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |
 | THREAT-067 | Elevation of privilege | 上流が書き込んだ属性が動的な所属を通じて未承認の実効ロールへ波及する | Sourcing, IdManagement | REQ-IDMANAGEMENT-091、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 自動所属からの管理ロールを禁止し、業務ロールは現在の設定への明示委任に限る | `covered` |
 | THREAT-083 | Elevation of privilege | 上流が同期したグループ所属が、動的な規則を経ずに未承認の実効ロールを直接動かす | Sourcing, IdManagement | REQ-SOURCING-005、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 上流管理の印を保持し、同じ委任の検査を所属の参照へ適用する | `covered` |
