@@ -78,6 +78,12 @@ describe('brief CLI', () => {
     expect(result.output).toContain('tools/brief')
   })
 
+  it('treats regex metacharacters in a TypeSpec symbol as literal characters', () => {
+    const result = brief('--symbol', 'Demo.*')
+    expect(result.status).toBe(0)
+    expect(result.output).toContain('- Declared at: not found under spec/')
+  })
+
   it('rejects unknown options, escaped or missing targets, and an empty request', () => {
     for (const args of [
       [],

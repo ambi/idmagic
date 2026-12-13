@@ -34,11 +34,16 @@ export function partitionSources(paths: readonly string[]): SourcePartition {
  * means nothing on its own, so it comes back with the section heading and the
  * column names that say what its cells are.
  */
+export function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 export function extractDeclaration(source: string, id: string): string | undefined {
   const lines = source.split('\n')
+  const literalID = escapeRegExpLiteral(id)
 
   // 機能仕様は `Rule:` を付けない見出しで規則を宣言する。
-  const rulePattern = new RegExp(`^(#{2,6})\\s+(?:Rule:\\s+)?${id}\\b`)
+  const rulePattern = new RegExp(`^(#{2,6})\\s+(?:Rule:\\s+)?${literalID}\\b`)
   const ruleStart = lines.findIndex((line) => rulePattern.test(line))
   if (ruleStart >= 0) {
     const level = lines[ruleStart]?.match(rulePattern)?.[1]?.length ?? 2
@@ -53,7 +58,7 @@ export function extractDeclaration(source: string, id: string): string | undefin
     return `${lines.slice(ruleStart, end).join('\n').trimEnd()}\n`
   }
 
-  const rowIndex = lines.findIndex((line) => new RegExp(`^\\|\\s*${id}\\s*\\|`).test(line))
+  const rowIndex = lines.findIndex((line) => new RegExp(`^\\|\\s*${literalID}\\s*\\|`).test(line))
   if (rowIndex < 0) return undefined
   let heading = ''
   let header = ''

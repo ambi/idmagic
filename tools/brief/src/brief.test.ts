@@ -121,6 +121,13 @@ describe('extractDeclaration', () => {
     ].join('\n')
     expect(extractDeclaration(source, 'REQ-DEMO-004')).toBeUndefined()
   })
+
+  it('treats regex metacharacters in an identifier as literal characters', () => {
+    expect(extractDeclaration('## Rule: REQ-DEMO-001 Something\n', 'REQ-DEMO-00.')).toBeUndefined()
+    expect(extractDeclaration('## Rule: REQ-DEMO-00.X Something\n', 'REQ-DEMO-00.X')).toContain(
+      'REQ-DEMO-00.X',
+    )
+  })
 })
 
 describe('partitionSources', () => {

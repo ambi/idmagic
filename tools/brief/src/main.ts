@@ -14,6 +14,7 @@ import {
   COVERAGE_NOTE,
   coverageLine,
   coverageOf,
+  escapeRegExpLiteral,
   extractDeclaration,
   partitionSources,
 } from './brief.ts'
@@ -84,7 +85,7 @@ async function declarationOf(
 ): Promise<string | undefined> {
   const name = symbol.split('.').at(-1) ?? symbol
   const pattern = new RegExp(
-    `^\\s*(?:@\\w+\\s+)*(?:model|op|interface|enum|union|namespace|scalar|alias)\\s+${name}\\b`,
+    `^\\s*(?:@\\w+\\s+)*(?:model|op|interface|enum|union|namespace|scalar|alias)\\s+${escapeRegExpLiteral(name)}\\b`,
   )
   for (const file of files) {
     const lines = (await readFile(resolve(root, file), 'utf8')).split('\n')
