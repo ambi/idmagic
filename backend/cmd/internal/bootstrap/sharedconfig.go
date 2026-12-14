@@ -74,138 +74,101 @@ type SharedConfig struct {
 // returned struct only after the caller has confirmed l.Err() == nil.
 func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 	var cfg SharedConfig
-	defaults := auditdomain.DefaultExportPolicy()
+	values := loadDeclaredShared(l)
 	cfg.AuditExportPolicy = auditdomain.ExportPolicy{
-		MaxEvents: l.PositiveInt("AUDIT_EXPORT_MAX_EVENTS", defaults.MaxEvents),
-		MaxBytes:  int64(l.PositiveInt("AUDIT_EXPORT_MAX_BYTES", int(defaults.MaxBytes))),
-		TTL:       l.PositiveDuration("AUDIT_EXPORT_TTL", defaults.TTL),
+		MaxEvents: values.AUDIT_EXPORT_MAX_EVENTS,
+		MaxBytes:  int64(values.AUDIT_EXPORT_MAX_BYTES),
+		TTL:       values.AUDIT_EXPORT_TTL,
 	}
 
-	cfg.Issuer = l.URL("ISSUER", "http://localhost:8080")
-	cfg.Persistence = l.Enum("PERSISTENCE", "memory", "memory", "postgres")
-	cfg.Observability = l.EnumFold("OBSERVABILITY", "noop", "noop", "otel")
+	cfg.Issuer = values.ISSUER
+	cfg.Persistence = values.PERSISTENCE
+	cfg.Observability = values.OBSERVABILITY
 	cfg.Features = LoadFeatureConfig(l, ProductFeatureRegistry())
 
-	cfg.AuthZEN = l.Enum("AUTHZEN", "local", "local", "remote")
-	cfg.AuthZENURL = l.URL("AUTHZEN_URL", "")
-	l.RequiredWhen("AUTHZEN_URL", "AUTHZEN=remote")
-	if cfg.AuthZEN == "remote" {
-		cfg.AuthZENURL = l.RequiredURL("AUTHZEN_URL")
-	}
+	cfg.AuthZEN = values.AUTHZEN
+	cfg.AuthZENURL = values.AUTHZEN_URL
 
-	cfg.WebAuthnRPID = l.String("WEBAUTHN_RP_ID", "")
-	cfg.WebAuthnRPOrigins = l.StringList("WEBAUTHN_RP_ORIGINS", nil)
-	l.RequiredWhen("WEBAUTHN_RP_ORIGINS", `WEBAUTHN_RP_ID != ""`)
-	cfg.WebAuthnRPDisplayName = l.String("WEBAUTHN_RP_DISPLAY_NAME", "idmagic")
-	if cfg.WebAuthnRPID != "" {
-		l.Require("WEBAUTHN_RP_ORIGINS", len(cfg.WebAuthnRPOrigins) > 0,
-			"is required when WEBAUTHN_RP_ID is set")
-	}
+	cfg.WebAuthnRPID = values.WEBAUTHN_RP_ID
+	cfg.WebAuthnRPOrigins = values.WEBAUTHN_RP_ORIGINS
+	cfg.WebAuthnRPDisplayName = values.WEBAUTHN_RP_DISPLAY_NAME
 
-	if cfg.Persistence == "postgres" {
-		cfg.DatabaseURL = l.RequiredSecret("DATABASE_URL")
-	} else {
-		cfg.DatabaseURL = l.Secret("DATABASE_URL")
-	}
-	l.RequiredWhen("DATABASE_URL", "PERSISTENCE=postgres")
+	cfg.DatabaseURL = values.DATABASE_URL
 	cfg.DB = postgres.DBConfig{
-		MaxConns:        l.NonNegativeInt32("DB_MAX_CONNS", 20),
-		MinConns:        l.NonNegativeInt32("DB_MIN_CONNS", 2),
-		MaxConnIdleTime: l.PositiveDuration("DB_MAX_CONN_IDLE_TIME", 30*time.Second),
-		MaxConnLifetime: l.PositiveDuration("DB_MAX_CONN_LIFETIME", 1*time.Hour),
-		ConnectTimeout:  l.PositiveDuration("DB_CONNECT_TIMEOUT", 5*time.Second),
-		QueryTimeout:    l.PositiveDuration("DB_QUERY_TIMEOUT", 5*time.Second),
+		MaxConns:        values.DB_MAX_CONNS,
+		MinConns:        values.DB_MIN_CONNS,
+		MaxConnIdleTime: values.DB_MAX_CONN_IDLE_TIME,
+		MaxConnLifetime: values.DB_MAX_CONN_LIFETIME,
+		ConnectTimeout:  values.DB_CONNECT_TIMEOUT,
+		QueryTimeout:    values.DB_QUERY_TIMEOUT,
 	}
 	cfg.DBBreaker = resilience.Settings{
 		Name:             "postgres",
-		FailureThreshold: l.FloatRange("DB_BREAKER_FAILURE_THRESHOLD", 0.5, 0, 1),
-		Cooldown:         l.PositiveDuration("DB_BREAKER_COOLDOWN", 30*time.Second),
-		MinRequests:      l.NonNegativeUint32("DB_BREAKER_MIN_REQUESTS", 10),
+		FailureThreshold: values.DB_BREAKER_FAILURE_THRESHOLD,
+		Cooldown:         values.DB_BREAKER_COOLDOWN,
+		MinRequests:      values.DB_BREAKER_MIN_REQUESTS,
 	}
 
-	cfg.KeyProvider = l.OptionalEnumFold("KEY_PROVIDER", "local", "vault")
-	cfg.VaultAddr = l.String("VAULT_ADDR", "")
-	cfg.VaultToken = l.Secret("VAULT_TOKEN")
 	// 鍵素材が永続化されるのは PERSISTENCE=postgres のときだけであり、そこでは
 	// local が秘密 JWK を signing_keys.private_jwk に平文で残す。保管先の選択を
 	// 既定に委ねさせず、運用者に書かせる (REQ-SIGNINGKEYS-012)。
-	l.RequiredWhen("KEY_PROVIDER", "PERSISTENCE=postgres")
-	l.RequiredWhen("VAULT_ADDR", "KEY_PROVIDER=vault")
-	l.RequiredWhen("VAULT_TOKEN", "KEY_PROVIDER=vault")
-	cfg.VaultTransitMount = l.String("VAULT_TRANSIT_MOUNT", "")
-	cfg.VaultKeyPrefix = l.String("VAULT_KEY_PREFIX", "")
-	if cfg.Persistence == "postgres" {
-		l.Require("KEY_PROVIDER", cfg.KeyProvider != "", "is required when PERSISTENCE=postgres")
-	}
-	if cfg.KeyProvider == "vault" {
-		l.Require("VAULT_ADDR", cfg.VaultAddr != "", "is required when KEY_PROVIDER=vault")
-		l.Require("VAULT_TOKEN", !cfg.VaultToken.Empty(), "is required when KEY_PROVIDER=vault")
-	}
+	cfg.KeyProvider = values.KEY_PROVIDER
+	cfg.VaultAddr = values.VAULT_ADDR
+	cfg.VaultToken = values.VAULT_TOKEN
+	cfg.VaultTransitMount = values.VAULT_TRANSIT_MOUNT
+	cfg.VaultKeyPrefix = values.VAULT_KEY_PREFIX
 
 	// マスター鍵は永続化の方式によらず常にプロセスの外から受け取る。プロセスの
 	// 中で生成した鍵では、ほかのプロセスも再起動後のプロセスも DEK を開けない
 	// (REQ-DATAKEYS-011)。
-	cfg.DataKeyProvider = l.RequiredEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
-	cfg.DataMasterKeysetFile = l.String("DATA_MASTER_KEYSET_FILE", "")
-	l.RequiredWhen("DATA_MASTER_KEYSET_FILE", "DATA_KEY_PROVIDER=static")
-	if cfg.DataKeyProvider == "static" {
-		l.Require("DATA_MASTER_KEYSET_FILE", cfg.DataMasterKeysetFile != "", "is required when DATA_KEY_PROVIDER=static")
-	}
-	cfg.OpenBaoAddr = l.String("OPENBAO_ADDR", "")
-	cfg.OpenBaoToken = l.Secret("OPENBAO_TOKEN")
-	l.RequiredWhen("OPENBAO_ADDR", "DATA_KEY_PROVIDER=openbao")
-	l.RequiredWhen("OPENBAO_TOKEN", "DATA_KEY_PROVIDER=openbao")
-	cfg.OpenBaoTransitMount = l.String("OPENBAO_TRANSIT_MOUNT", "")
-	cfg.OpenBaoDataKeyPrefix = l.String("OPENBAO_DATA_KEY_PREFIX", envelope_openbao.DefaultKeyNamePrefix)
+	cfg.DataKeyProvider = values.DATA_KEY_PROVIDER
+	cfg.DataMasterKeysetFile = values.DATA_MASTER_KEYSET_FILE
+	cfg.OpenBaoAddr = values.OPENBAO_ADDR
+	cfg.OpenBaoToken = values.OPENBAO_TOKEN
+	cfg.OpenBaoTransitMount = values.OPENBAO_TRANSIT_MOUNT
+	cfg.OpenBaoDataKeyPrefix = values.OPENBAO_DATA_KEY_PREFIX
 	if cfg.DataKeyProvider == "openbao" {
-		l.Require("OPENBAO_ADDR", cfg.OpenBaoAddr != "", "is required when DATA_KEY_PROVIDER=openbao")
-		l.Require("OPENBAO_TOKEN", !cfg.OpenBaoToken.Empty(), "is required when DATA_KEY_PROVIDER=openbao")
-		l.Require("OPENBAO_DATA_KEY_PREFIX", envelope_openbao.ValidKeyNamePrefix(cfg.OpenBaoDataKeyPrefix),
-			"must start with a letter, digit or '_' and contain only letters, digits, '_', '-', '.' and '@' to form a Transit key name")
+		validateDeclaredOpenbaoKeyPrefix(l, "OPENBAO_DATA_KEY_PREFIX", cfg.OpenBaoDataKeyPrefix)
 	}
 
-	cfg.EmailSender = strings.ToLower(l.Enum("EMAIL_SENDER", "console", "console", "smtp"))
-	loadSMTPConfig(l, &cfg, cfg.EmailSender == "smtp")
-
-	cfg.DefaultLocale = l.String("DEFAULT_LOCALE", "")
-	if cfg.DefaultLocale == "" {
-		cfg.DefaultLocale = template.FallbackLocale
-	} else if !template.LocaleSupported(cfg.DefaultLocale) {
-		l.fail("DEFAULT_LOCALE", "must be one of "+strings.Join(template.SupportedLocales(), ", "))
-	}
-
-	cfg.BreachedPasswordChecker = strings.ToLower(l.Enum("BREACHED_PASSWORD_CHECKER", "noop", "noop", "hibp"))
-
+	cfg.EmailSender = values.EMAIL_SENDER
+	cfg.SMTPHost = values.SMTP_HOST
+	cfg.SMTPFrom = values.SMTP_FROM
+	cfg.SMTPTLSMode = emailSMTP.SMTPTLSMode(values.SMTP_TLS)
+	cfg.SMTPPort = smtpPort(values.SMTP_PORT, cfg.SMTPTLSMode)
+	cfg.SMTPUser = values.SMTP_USERNAME
+	cfg.SMTPPass = values.SMTP_PASSWORD
+	cfg.SMTPHelo = values.SMTP_HELO
+	cfg.SMTPTimeout = time.Duration(values.SMTP_TIMEOUT_SECONDS) * time.Second
+	cfg.DefaultLocale = values.DEFAULT_LOCALE
+	validateDeclaredLocale(l, "DEFAULT_LOCALE", cfg.DefaultLocale)
+	cfg.BreachedPasswordChecker = values.BREACHED_PASSWORD_CHECKER
 	return cfg
 }
 
-func loadSMTPConfig(l *ConfigLoader, cfg *SharedConfig, required bool) {
-	if required {
-		cfg.SMTPHost = l.RequiredString("SMTP_HOST")
-		cfg.SMTPFrom = l.RequiredString("SMTP_FROM")
-	} else {
-		cfg.SMTPHost = l.String("SMTP_HOST", "")
-		cfg.SMTPFrom = l.String("SMTP_FROM", "")
+func smtpPort(port int, mode emailSMTP.SMTPTLSMode) int {
+	if port != 0 {
+		return port
 	}
-	l.RequiredWhen("SMTP_HOST", "EMAIL_SENDER=smtp")
-	l.RequiredWhen("SMTP_FROM", "EMAIL_SENDER=smtp")
-	mode := strings.ToLower(l.Enum("SMTP_TLS", "starttls", "starttls", "implicit", "none"))
-	cfg.SMTPTLSMode = emailSMTP.SMTPTLSMode(mode)
+	switch mode {
+	case emailSMTP.SMTPTLSSTARTTLS:
+		return 587
+	case emailSMTP.SMTPTLSImplicit:
+		return 465
+	case emailSMTP.SMTPTLSNone:
+		return 25
+	default:
+		return 0
+	}
+}
 
-	if port := l.NonNegativeInt("SMTP_PORT", 0); port > 0 {
-		cfg.SMTPPort = port
-	} else {
-		switch cfg.SMTPTLSMode {
-		case emailSMTP.SMTPTLSImplicit:
-			cfg.SMTPPort = 465
-		case emailSMTP.SMTPTLSNone:
-			cfg.SMTPPort = 25
-		default:
-			cfg.SMTPPort = 587
-		}
+func validateDeclaredOpenbaoKeyPrefix(l *ConfigLoader, key, value string) {
+	l.Require(key, envelope_openbao.ValidKeyNamePrefix(value),
+		"must start with a letter, digit or '_' and contain only letters, digits, '_', '-', '.' and '@' to form a Transit key name")
+}
+
+func validateDeclaredLocale(l *ConfigLoader, key, value string) {
+	if value != "" && !template.LocaleSupported(value) {
+		l.fail(key, "must be one of "+strings.Join(template.SupportedLocales(), ", "))
 	}
-	cfg.SMTPUser = l.String("SMTP_USERNAME", "")
-	cfg.SMTPPass = l.Secret("SMTP_PASSWORD")
-	cfg.SMTPHelo = l.String("SMTP_HELO", "")
-	cfg.SMTPTimeout = time.Duration(l.PositiveInt("SMTP_TIMEOUT_SECONDS", 10)) * time.Second
 }

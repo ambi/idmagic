@@ -13,37 +13,7 @@ import (
 
 // referenceClasses は生成物に並べるクラスの順序。捨てられる順、つまり縮退の
 // ステージが早い順に並べる。読み手が最初に知りたいのは「何が最初に落ちるか」である。
-var referenceClasses = []struct {
-	class    support.PriorityClass
-	stage    string
-	limitKey string
-	behavior string
-}{
-	{
-		class:    support.ClassManagementBulk,
-		stage:    "3",
-		limitKey: "`ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS`",
-		behavior: "最初に拒否する。集計、エクスポート、インポート、完全な再同期。",
-	},
-	{
-		class:    support.ClassManagement,
-		stage:    "4",
-		limitKey: "`ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS`",
-		behavior: "一括処理の上限で飽和が解消しなくなったら拒否する。既存のセッションの認証とトークン処理が必要としないすべての経路。",
-	},
-	{
-		class:    support.ClassInteractiveAuth,
-		stage:    "5",
-		limitKey: "`ADMISSION_MAX_CONCURRENT_REQUESTS`",
-		behavior: "最後に、プロセス全体の上限に達したときだけ拒否する。",
-	},
-	{
-		class:    support.ClassInfrastructure,
-		stage:    "—",
-		limitKey: "—",
-		behavior: "拒否しない。readiness プローブを拒否すると、飽和したすべてのレプリカが一斉に負荷分散から外れる。",
-	},
-}
+var referenceClasses = declaredReferenceClasses
 
 // RenderPriorityClassReference renders the operator-facing route priority
 // reference from the assembled router and the classification the admission
@@ -90,6 +60,18 @@ func RenderPriorityClassReference() string {
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", entry.class, entry.stage, entry.limitKey, entry.behavior)
 	}
 
+	b.WriteString("\n## 分類規則\n\n")
+	b.WriteString("パラメーター名を `{}` に揃え、`/realms/{}` の接頭辞を除いたパスへ、表の上から順に適用する。最初に一致した規則を使い、メソッドでは分けない。\n")
+	b.WriteString("接頭辞一致は、そのパス自体か `/` で区切られた配下だけに一致する。どの規則にも一致しない経路は未分類として検査が拒否する。\n\n")
+	b.WriteString("| 順序 | パス | 一致方式 | クラス |\n| --- | --- | --- | --- |\n")
+	for i, rule := range routeClassRules {
+		match := "接頭辞"
+		if rule.exact {
+			match = "完全一致"
+		}
+		fmt.Fprintf(&b, "| %d | `%s` | %s | `%s` |\n", i+1, rule.path, match, rule.class)
+	}
+
 	for _, entry := range referenceClasses {
 		paths := routes[entry.class]
 		fmt.Fprintf(&b, "\n## `%s`\n\n", entry.class)
@@ -106,6 +88,24 @@ func RenderPriorityClassReference() string {
 		}
 	}
 	return b.String()
+}
+
+func ValidatePriorityClassCoverage() error {
+	return validatePriorityClassCoverage(echoRoutes())
+}
+
+func validatePriorityClassCoverage(routes []echo.RouteInfo) error {
+	var unclassified []string
+	for _, route := range routes {
+		if route.Method != echo.RouteNotFound && ClassifyRoute(route.Path) == support.ClassUnclassified {
+			unclassified = append(unclassified, route.Method+" "+route.Path)
+		}
+	}
+	if len(unclassified) > 0 {
+		slices.Sort(unclassified)
+		return fmt.Errorf("unclassified routes: %s", strings.Join(unclassified, ", "))
+	}
+	return nil
 }
 
 // echoRoutes assembles the router with no dependencies and returns the routes

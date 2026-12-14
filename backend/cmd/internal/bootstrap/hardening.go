@@ -24,12 +24,13 @@ type httpServerHardening struct {
 // fail-fast させる (以前は envDuration / envInt の規約で不正値も silent に
 // フォールバックしていた)。
 func LoadHTTPServerHardening(l *ConfigLoader) httpServerHardening {
+	values := loadDeclaredHardening(l)
 	return httpServerHardening{
-		ReadHeaderTimeout: l.PositiveDuration("HTTP_READ_HEADER_TIMEOUT", 10*time.Second),
-		ReadTimeout:       l.PositiveDuration("HTTP_READ_TIMEOUT", 30*time.Second),
-		WriteTimeout:      l.PositiveDuration("HTTP_WRITE_TIMEOUT", 60*time.Second),
-		IdleTimeout:       l.PositiveDuration("HTTP_IDLE_TIMEOUT", 120*time.Second),
-		MaxBodyBytes:      int64(l.PositiveInt("HTTP_MAX_BODY_BYTES", 1<<20)),
+		ReadHeaderTimeout: values.HTTP_READ_HEADER_TIMEOUT,
+		ReadTimeout:       values.HTTP_READ_TIMEOUT,
+		WriteTimeout:      values.HTTP_WRITE_TIMEOUT,
+		IdleTimeout:       values.HTTP_IDLE_TIMEOUT,
+		MaxBodyBytes:      int64(values.HTTP_MAX_BODY_BYTES),
 	}
 }
 

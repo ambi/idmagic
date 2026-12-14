@@ -171,8 +171,9 @@ func LoadFeatureConfig(loader *ConfigLoader, registry FeatureRegistry) FeatureRe
 	for _, feature := range registry {
 		allowed = append(allowed, string(feature.ID))
 	}
-	enableValues := loader.EnumList("FEATURES_ENABLE", nil, allowed...)
-	disableValues := loader.EnumList("FEATURES_DISABLE", nil, allowed...)
+	values := loadDeclaredFeatures(loader, allowed)
+	enableValues := values.FEATURES_ENABLE
+	disableValues := values.FEATURES_DISABLE
 	enabled := make([]FeatureID, len(enableValues))
 	for i, value := range enableValues {
 		enabled[i] = FeatureID(value)

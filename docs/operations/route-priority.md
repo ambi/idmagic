@@ -22,6 +22,68 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `interactive_auth` | 5 | `ADMISSION_MAX_CONCURRENT_REQUESTS` | 最後に、プロセス全体の上限に達したときだけ拒否する。 |
 | `infrastructure` | — | — | 拒否しない。readiness プローブを拒否すると、飽和したすべてのレプリカが一斉に負荷分散から外れる。 |
 
+## 分類規則
+
+パラメーター名を `{}` に揃え、`/realms/{}` の接頭辞を除いたパスへ、表の上から順に適用する。最初に一致した規則を使い、メソッドでは分けない。
+接頭辞一致は、そのパス自体か `/` で区切られた配下だけに一致する。どの規則にも一致しない経路は未分類として検査が拒否する。
+
+| 順序 | パス | 一致方式 | クラス |
+| --- | --- | --- | --- |
+| 1 | `/health` | 完全一致 | `infrastructure` |
+| 2 | `/livez` | 完全一致 | `infrastructure` |
+| 3 | `/readyz` | 完全一致 | `infrastructure` |
+| 4 | `/startupz` | 完全一致 | `infrastructure` |
+| 5 | `/metrics` | 完全一致 | `infrastructure` |
+| 6 | `/api/admin/v1/audit-events` | 完全一致 | `management_bulk` |
+| 7 | `/api/admin/v1/audit-events/export` | 接頭辞 | `management_bulk` |
+| 8 | `/api/admin/v1/audit-events/exports` | 接頭辞 | `management_bulk` |
+| 9 | `/api/admin/v1/audit-events/search-options` | 接頭辞 | `management_bulk` |
+| 10 | `/api/admin/v1/system/audit-events` | 完全一致 | `management_bulk` |
+| 11 | `/api/admin/v1/system/audit-events/export` | 接頭辞 | `management_bulk` |
+| 12 | `/api/admin/v1/system/audit-events/exports` | 接頭辞 | `management_bulk` |
+| 13 | `/api/admin/v1/authentication-event-buckets` | 接頭辞 | `management_bulk` |
+| 14 | `/api/admin/v1/users/exports` | 接頭辞 | `management_bulk` |
+| 15 | `/api/admin/v1/users/imports` | 接頭辞 | `management_bulk` |
+| 16 | `/api/admin/v1/groups/exports` | 接頭辞 | `management_bulk` |
+| 17 | `/api/admin/v1/groups/imports` | 接頭辞 | `management_bulk` |
+| 18 | `/api/admin/v1/groups/{}/members/exports` | 接頭辞 | `management_bulk` |
+| 19 | `/api/admin/v1/groups/{}/members/imports` | 接頭辞 | `management_bulk` |
+| 20 | `/api/admin/v1/groups/{}/dynamic-rule/preview` | 接頭辞 | `management_bulk` |
+| 21 | `/api/admin/v1/lifecycle-workflows/{}/dry-run` | 接頭辞 | `management_bulk` |
+| 22 | `/api/admin/v1/applications/{}/provisioning/full-resync` | 接頭辞 | `management_bulk` |
+| 23 | `/api/account/v1/data-export` | 接頭辞 | `management_bulk` |
+| 24 | `/authorize` | 接頭辞 | `interactive_auth` |
+| 25 | `/token` | 接頭辞 | `interactive_auth` |
+| 26 | `/introspect` | 接頭辞 | `interactive_auth` |
+| 27 | `/resource-access/evaluate` | 接頭辞 | `interactive_auth` |
+| 28 | `/resource-access/tools` | 接頭辞 | `interactive_auth` |
+| 29 | `/revoke` | 接頭辞 | `interactive_auth` |
+| 30 | `/userinfo` | 接頭辞 | `interactive_auth` |
+| 31 | `/par` | 接頭辞 | `interactive_auth` |
+| 32 | `/bc-authorize` | 接頭辞 | `interactive_auth` |
+| 33 | `/device_authorization` | 接頭辞 | `interactive_auth` |
+| 34 | `/end_session` | 接頭辞 | `interactive_auth` |
+| 35 | `/session/check` | 接頭辞 | `interactive_auth` |
+| 36 | `/.well-known` | 接頭辞 | `interactive_auth` |
+| 37 | `/jwks` | 接頭辞 | `interactive_auth` |
+| 38 | `/api/auth` | 接頭辞 | `interactive_auth` |
+| 39 | `/saml` | 接頭辞 | `interactive_auth` |
+| 40 | `/wsfed` | 接頭辞 | `interactive_auth` |
+| 41 | `/trust` | 接頭辞 | `interactive_auth` |
+| 42 | `/federationmetadata` | 接頭辞 | `interactive_auth` |
+| 43 | `/api/branding` | 接頭辞 | `interactive_auth` |
+| 44 | `/tenant-branding-assets` | 接頭辞 | `interactive_auth` |
+| 45 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
+| 46 | `/register` | 接頭辞 | `management` |
+| 47 | `/api/admin/v1` | 接頭辞 | `management` |
+| 48 | `/api/token-vault` | 接頭辞 | `management` |
+| 49 | `/mcp` | 接頭辞 | `management` |
+| 50 | `/api/account/v1` | 接頭辞 | `management` |
+| 51 | `/scim/v2` | 接頭辞 | `management` |
+| 52 | `/ssf` | 接頭辞 | `management` |
+| 53 | `/directory-connector/v1` | 接頭辞 | `management` |
+| 54 | `/application-icons` | 接頭辞 | `management` |
+
 ## `management_bulk`
 
 経路の数：39

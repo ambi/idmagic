@@ -43,32 +43,37 @@ type WorkerConfig struct {
 // WorkerID's hostname fallback is resolved by the caller, after l.Err() has
 // been checked.
 func LoadWorkerConfig(l *ConfigLoader) WorkerConfig {
+	values := loadDeclaredWorker(l)
 	var cfg WorkerConfig
 
-	cfg.OTelServiceName = l.String("OTEL_SERVICE_NAME", "idmagic-worker")
-	cfg.LogLevel = l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
-	cfg.Addr = l.String("ADDR", ":8080")
-	cfg.WorkerID = l.String("WORKER_ID", "")
+	cfg.OTelServiceName = values.OTEL_SERVICE_NAME
+	cfg.LogLevel = values.LOG_LEVEL
+	cfg.Addr = values.ADDR
+	cfg.WorkerID = values.WORKER_ID
 
-	cfg.Lanes = loadWorkerLanes(l)
+	cfg.Lanes = loadWorkerLanes(values.JOB_WORKER_LANES)
 	// Every lane's override is read whether or not this process claims that
 	// lane, so a typo in an unclaimed lane's key still fails startup and the
 	// generated ConfigurationReference lists all three keys.
-	shared := l.PositiveInt("JOB_WORKER_CONCURRENCY", 4)
+	concurrency := map[string]int{
+		"JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE": values.JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE,
+		"JOB_WORKER_CONCURRENCY_DEFAULT":           values.JOB_WORKER_CONCURRENCY_DEFAULT,
+		"JOB_WORKER_CONCURRENCY_BULK":              values.JOB_WORKER_CONCURRENCY_BULK,
+	}
 	cfg.Concurrency = make(map[jobsdomain.ExecutionLane]int, len(allLanes))
 	for _, lane := range allLanes {
-		cfg.Concurrency[lane] = l.PositiveInt(laneConcurrencyKey(lane), shared)
+		cfg.Concurrency[lane] = concurrency[laneConcurrencyKey(lane)]
 	}
 
-	cfg.PollInterval = l.PositiveDuration("JOB_POLL_INTERVAL", 2*time.Second)
-	cfg.LeaseDuration = l.PositiveDuration("JOB_LEASE_DURATION", 5*time.Minute)
-	cfg.BackoffBase = l.PositiveDuration("JOB_BACKOFF_BASE", jobsdomain.DefaultBackoffBase)
-	cfg.BackoffCap = l.PositiveDuration("JOB_BACKOFF_CAP", jobsdomain.DefaultBackoffCap)
+	cfg.PollInterval = values.JOB_POLL_INTERVAL
+	cfg.LeaseDuration = values.JOB_LEASE_DURATION
+	cfg.BackoffBase = values.JOB_BACKOFF_BASE
+	cfg.BackoffCap = values.JOB_BACKOFF_CAP
 
-	cfg.EphemeralSweepInterval = l.PositiveDuration("EPHEMERAL_SWEEP_INTERVAL", 60*time.Second)
-	cfg.SharedSignalsDeliveryInterval = l.PositiveDuration("SHARED_SIGNALS_DELIVERY_INTERVAL", 5*time.Second)
-	cfg.ProvisioningReconcileInterval = l.PositiveDuration("PROVISIONING_RECONCILE_INTERVAL", 5*time.Minute)
-	cfg.DrainGracePeriod = time.Duration(l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)) * time.Second
+	cfg.EphemeralSweepInterval = values.EPHEMERAL_SWEEP_INTERVAL
+	cfg.SharedSignalsDeliveryInterval = values.SHARED_SIGNALS_DELIVERY_INTERVAL
+	cfg.ProvisioningReconcileInterval = values.PROVISIONING_RECONCILE_INTERVAL
+	cfg.DrainGracePeriod = time.Duration(values.DRAIN_GRACE_PERIOD_SECONDS) * time.Second
 
 	return cfg
 }
@@ -80,14 +85,7 @@ func laneConcurrencyKey(lane jobsdomain.ExecutionLane) string {
 	return "JOB_WORKER_CONCURRENCY_" + strings.ToUpper(string(lane))
 }
 
-func loadWorkerLanes(l *ConfigLoader) []jobsdomain.ExecutionLane {
-	allowed := make([]string, len(allLanes))
-	fallback := make([]string, len(allLanes))
-	for i, lane := range allLanes {
-		allowed[i] = string(lane)
-		fallback[i] = string(lane)
-	}
-	names := l.EnumList("JOB_WORKER_LANES", fallback, allowed...)
+func loadWorkerLanes(names []string) []jobsdomain.ExecutionLane {
 	lanes := make([]jobsdomain.ExecutionLane, 0, len(names))
 	for _, name := range names {
 		if lane := jobsdomain.ExecutionLane(name); lane.Valid() {

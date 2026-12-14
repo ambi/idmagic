@@ -41,65 +41,65 @@ type APIConfig struct {
 // LoadAPIConfig parses every APIConfig field from l, recording every
 // missing/malformed value on l (see LoadSharedConfig). It performs no I/O.
 func LoadAPIConfig(l *ConfigLoader) APIConfig {
+	values := loadDeclaredAPI(l)
 	var cfg APIConfig
 
-	cfg.Addr = l.String("ADDR", ":8080")
-	cfg.OTelServiceName = l.String("OTEL_SERVICE_NAME", "idmagic")
-	cfg.LogLevel = l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
-	cfg.RequestIDTrustInbound = l.Bool("REQUEST_ID_TRUST_INBOUND", false)
-	cfg.TenantBaseDomain = l.String("TENANT_BASE_DOMAIN", "")
-	cfg.TrustedProxies = loadTrustedProxies(l)
-	cfg.DrainGracePeriod = l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
-	cfg.PaginationCursorSecret = l.Secret("PAGINATION_CURSOR_SECRET")
-	cfg.NegotiateConfigFile = l.String("NEGOTIATE_CONFIG_FILE", "")
-	cfg.EntraRealmDiscovery = loadEntraRealmDiscovery(l)
+	cfg.Addr = values.ADDR
+	cfg.OTelServiceName = values.OTEL_SERVICE_NAME
+	cfg.LogLevel = values.LOG_LEVEL
+	cfg.RequestIDTrustInbound = values.REQUEST_ID_TRUST_INBOUND
+	cfg.TenantBaseDomain = values.TENANT_BASE_DOMAIN
+	cfg.TrustedProxies = loadTrustedProxies(l, "TRUSTED_PROXY_CIDRS", values.TRUSTED_PROXY_CIDRS)
+	cfg.DrainGracePeriod = values.DRAIN_GRACE_PERIOD_SECONDS
+	cfg.PaginationCursorSecret = values.PAGINATION_CURSOR_SECRET
+	cfg.NegotiateConfigFile = values.NEGOTIATE_CONFIG_FILE
+	if values.ENTRA_REALM_DISCOVERY == "microsoft" {
+		cfg.EntraRealmDiscovery = loadEntraRealmDiscovery(l, "ENTRA_REALM_DISCOVERY_URL", values.ENTRA_REALM_DISCOVERY_URL)
+	}
 
 	cfg.RateLimits = rlports.RateLimitConfigs{
 		"resource_access": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS", 100),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS", 1),
+			MaxRequests:   values.RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS,
 		},
 		"token": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_TOKEN_MAX_REQUESTS", 60),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_TOKEN_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_TOKEN_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_TOKEN_WINDOW_SECONDS,
 		},
 		"authorize": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_AUTHORIZE_MAX_REQUESTS", 30),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_AUTHORIZE_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_AUTHORIZE_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_AUTHORIZE_WINDOW_SECONDS,
 		},
 		"par": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_PAR_MAX_REQUESTS", 30),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_PAR_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_PAR_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_PAR_WINDOW_SECONDS,
 		},
 		"device_authorization": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_DEVICE_AUTHORIZATION_MAX_REQUESTS", 20),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_DEVICE_AUTHORIZATION_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_DEVICE_AUTHORIZATION_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_DEVICE_AUTHORIZATION_WINDOW_SECONDS,
 		},
 		"backchannel_authentication": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_MAX_REQUESTS", 20),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_WINDOW_SECONDS,
 		},
 		"password_reset": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_PASSWORD_RESET_MAX_REQUESTS", 5),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_PASSWORD_RESET_WINDOW_SECONDS", 900),
+			MaxRequests:   values.RATE_LIMIT_PASSWORD_RESET_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_PASSWORD_RESET_WINDOW_SECONDS,
 		},
 		"login": {
-			MaxRequests:   l.PositiveInt("RATE_LIMIT_LOGIN_MAX_REQUESTS", 20),
-			WindowSeconds: l.PositiveInt("RATE_LIMIT_LOGIN_WINDOW_SECONDS", 60),
+			MaxRequests:   values.RATE_LIMIT_LOGIN_MAX_REQUESTS,
+			WindowSeconds: values.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
 		},
 	}
 
-	cfg.Admission = loadAdmissionBudget(l)
+	cfg.Admission = loadAdmissionBudget(values)
 	cfg.Hardening = LoadHTTPServerHardening(l)
 	cfg.SecurityHeaders = LoadSecurityHeaders(l)
 
 	return cfg
 }
 
-func loadTrustedProxies(l *ConfigLoader) []netip.Prefix {
-	const key = "TRUSTED_PROXY_CIDRS"
-	values := l.StringList(key, nil)
-	l.constrain(key, "CIDR")
+func loadTrustedProxies(l *ConfigLoader, key string, values []string) []netip.Prefix {
 	proxies := make([]netip.Prefix, 0, len(values))
 	for _, value := range values {
 		prefix, err := netip.ParsePrefix(value)
@@ -114,13 +114,7 @@ func loadTrustedProxies(l *ConfigLoader) []netip.Prefix {
 
 // loadEntraRealmDiscovery は、Entra のドメインの解除の前に問い合わせる Microsoft のレルム探索を組み立てる。
 // 通信はしない。URL は https に限り、試験のために loopback の http だけを許す。
-func loadEntraRealmDiscovery(l *ConfigLoader) wsfedports.EntraRealmDiscovery {
-	mode := l.Enum("ENTRA_REALM_DISCOVERY", "microsoft", "microsoft", "disabled")
-	const urlKey = "ENTRA_REALM_DISCOVERY_URL"
-	rawURL := l.String(urlKey, wsfederation.DefaultEntraRealmDiscoveryURL)
-	if mode != "microsoft" {
-		return nil
-	}
+func loadEntraRealmDiscovery(l *ConfigLoader, urlKey, rawURL string) wsfedports.EntraRealmDiscovery {
 	discovery, err := wsfederation.NewEntraRealmDiscovery(rawURL)
 	if err != nil {
 		l.fail(urlKey, "must be an https URL (http only for loopback) without userinfo, query, or fragment")
@@ -139,18 +133,6 @@ func loadEntraRealmDiscovery(l *ConfigLoader) wsfedports.EntraRealmDiscovery {
 // management_bulk may run more concurrently than interactive_auth inverts the
 // degradation order — the single worst way for this mechanism to be wrong — so
 // it stops startup rather than falling back to the defaults (REQ-SYSTEM-016).
-func loadAdmissionBudget(l *ConfigLoader) httpsupport.AdmissionBudget {
-	budget := httpsupport.AdmissionBudget{
-		Enabled:             l.Bool("ADMISSION_CONTROL_ENABLED", true),
-		MaxConcurrent:       l.PositiveInt("ADMISSION_MAX_CONCURRENT_REQUESTS", 256),
-		ManagementLimit:     l.PositiveInt("ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS", 192),
-		ManagementBulkLimit: l.PositiveInt("ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS", 128),
-	}
-	l.Require("ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS",
-		budget.ManagementLimit <= budget.MaxConcurrent,
-		"must not exceed ADMISSION_MAX_CONCURRENT_REQUESTS")
-	l.Require("ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS",
-		budget.ManagementBulkLimit <= budget.ManagementLimit,
-		"must not exceed ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS")
-	return budget
+func loadAdmissionBudget(values declaredAPIValues) httpsupport.AdmissionBudget {
+	return loadDeclaredAdmissionBudget(values)
 }

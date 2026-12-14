@@ -28,6 +28,9 @@ func run(args []string) error {
 		return err
 	}
 
+	if err := httpadapter.ValidatePriorityClassCoverage(); err != nil {
+		return err
+	}
 	generated := httpadapter.RenderPriorityClassReference()
 
 	if !*check {

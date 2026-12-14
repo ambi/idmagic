@@ -22,8 +22,6 @@
 | `ISSUER` | url | `http://localhost:8080` | いいえ | このデプロイメントがトークンと Security Event Token を発行する公開のベース URL。Relying Party と SSF の受信者が解決する値と一致させる。 |
 | `PERSISTENCE` | enum: `memory`, `postgres` | `memory` | いいえ | ストレージのバックエンド。`postgres` には DATABASE_URL が必要である。 |
 | `OBSERVABILITY` | enum: `noop`, `otel` | `noop` | いいえ | `otel` にすると OTLP でトレースとメトリクスを送る。この設定にかかわらず、取得型の /metrics は常に提供する。 |
-| `FEATURES_ENABLE` | enum list | — | いいえ | 明示的に有効にする実行時の機能 ID をカンマ区切りで並べる。使える ID と成熟度は、製品の機能レジストリから生成する。 |
-| `FEATURES_DISABLE` | enum list | — | いいえ | 明示的に無効にする実行時の機能 ID をカンマ区切りで並べる。必須の依存は無効にできない。 |
 | `AUTHZEN` | enum: `local`, `remote` | `local` | いいえ | 認可の判定点。`remote` は判定を AuthZEN の PDP へ委ね、AUTHZEN_URL を必要とする。 |
 | `AUTHZEN_URL` | url | — | `AUTHZEN=remote` のとき | AuthZEN のポリシー判定点のエンドポイント。AUTHZEN=remote のとき必須である。 |
 | `WEBAUTHN_RP_ID` | string | — | いいえ | WebAuthn の Relying Party ID。例：`localhost`。未設定の間は WebAuthn とパスキーを無効のままにする。 |
@@ -59,8 +57,10 @@
 | `SMTP_PASSWORD` | secret | — | いいえ | SMTP のパスワード。 |
 | `SMTP_HELO` | string | — | いいえ | SMTP サーバーへ名乗る HELO/EHLO の名前。 |
 | `SMTP_TIMEOUT_SECONDS` | integer (> 0) | `10` | いいえ | 一回の SMTP 配送の試行の期限。 |
-| `DEFAULT_LOCALE` | string | — | いいえ | 通知メールの最後の手段となる言語。対応しない値を設定すると起動に失敗する。 |
+| `DEFAULT_LOCALE` | string | `en` | いいえ | 通知メールの最後の手段となる言語。対応しない値を設定すると起動に失敗する。 |
 | `BREACHED_PASSWORD_CHECKER` | enum: `noop`, `hibp` | `noop` | いいえ | パスワードの変更時に行う漏えいパスワードの検査。`hibp` は Have I Been Pwned の range API を呼ぶ。 |
+| `FEATURES_ENABLE` | enum list | — | いいえ | 明示的に有効にする実行時の機能 ID をカンマ区切りで並べる。使える ID と成熟度は、製品の機能レジストリから生成する。 |
+| `FEATURES_DISABLE` | enum list | — | いいえ | 明示的に無効にする実行時の機能 ID をカンマ区切りで並べる。必須の依存は無効にできない。 |
 
 ## API
 
@@ -126,9 +126,9 @@ HTTP の待ち受け、堅牢化、セキュリティヘッダー、エンドポ
 | `WORKER_ID` | string | — | いいえ | ジョブのリースでこのワーカーを識別する値。デフォルトはホスト名で、取得できなければ生成した ID を使う。 |
 | `JOB_WORKER_LANES` | enum list: `latency_sensitive`, `default`, `bulk` | `latency_sensitive,default,bulk` | いいえ | このプロセスが引き受ける実行レーン。デフォルトでは一つのプロセスがすべてのレーンを担う。レーンごとに分けた本番のデプロイメントでは、ちょうど一つを設定する。 |
 | `JOB_WORKER_CONCURRENCY` | integer (> 0) | `4` | いいえ | レーンごとに並行して実行するジョブの数。下のレーン別の設定があればそちらを使う。 |
-| `JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE` | integer (> 0) | `4` | いいえ | latency_sensitive レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
-| `JOB_WORKER_CONCURRENCY_DEFAULT` | integer (> 0) | `4` | いいえ | default レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
-| `JOB_WORKER_CONCURRENCY_BULK` | integer (> 0) | `4` | いいえ | bulk レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
+| `JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE` | integer (> 0) | `参照: JOB_WORKER_CONCURRENCY` | いいえ | latency_sensitive レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
+| `JOB_WORKER_CONCURRENCY_DEFAULT` | integer (> 0) | `参照: JOB_WORKER_CONCURRENCY` | いいえ | default レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
+| `JOB_WORKER_CONCURRENCY_BULK` | integer (> 0) | `参照: JOB_WORKER_CONCURRENCY` | いいえ | bulk レーンの JOB_WORKER_CONCURRENCY を上書きする。 |
 | `JOB_POLL_INTERVAL` | duration (> 0) | `2s` | いいえ | ランナーが引き受けられるジョブを探してレーンを問い合わせる間隔。 |
 | `JOB_LEASE_DURATION` | duration (> 0) | `5m0s` | いいえ | 引き受けたジョブに保持するリースの期間。期限が切れると別のワーカーがジョブを引き取る。 |
 | `JOB_BACKOFF_BASE` | duration (> 0) | `30s` | いいえ | ジョブの試行が失敗した後の最初の再試行までの遅延。 |
@@ -156,6 +156,14 @@ HTTP の待ち受け、堅牢化、セキュリティヘッダー、エンドポ
 ## 実行時の機能
 
 このビルドには、実行時に選択できる機能はない。常に使える静的な機能は、意図してここに載せない。
+
+## テナント設定が参照するシークレット
+
+外部 IdP の資格情報などは、テナント設定に `env:<名前>` 形式の参照を保存し、利用時にプロセスの環境変数から解決する。
+変数名はテナント設定が選ぶため、上の起動時設定の固定キー一覧には含めない。
+変数名は英大文字かアンダースコアで始め、以降は英大文字、数字、アンダースコアだけを使う。
+値が未設定か空なら、その参照を使う処理が失敗する。参照の登録だけでは起動時に値の存在を検査しない。
+値はシークレットとして供給し、設定のエクスポートや参照文書へ含めない。
 
 ## 外部が所有する変数
 

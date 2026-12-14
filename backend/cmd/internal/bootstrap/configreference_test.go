@@ -6,9 +6,9 @@ import (
 )
 
 // TestRenderConfigReferenceDescribesEveryFieldRead covers REQ-SYSTEM-017: the
-// reference is generated from the same Load*Config calls that parse the
-// values, and rendering fails rather than silently omitting a key that has
-// no description or describing a key no process reads.
+// reference is generated from declarations shared with typed loading.
+// Every key the live loaders read must appear, and rendering rejects a key
+// with no description or a description with no declared key.
 //
 //spec:covers EX-SYSTEM-017-01: 生成物が Load*Config の読むすべてのキーを、それを読むプロセスの節と説明つきで含むこと。
 func TestRenderConfigReferenceDescribesEveryFieldRead(t *testing.T) {
@@ -19,7 +19,7 @@ func TestRenderConfigReferenceDescribesEveryFieldRead(t *testing.T) {
 	}
 	for _, section := range configReferenceSections {
 		l := NewConfigLoader(stubEnv(nil))
-		section.Load(l)
+		loadReferenceSection(t, section.Title, l)
 		for _, field := range l.Fields() {
 			if !strings.Contains(rendered, "| `"+field.Key+"` |") {
 				t.Errorf("%s is read by the %s config but is missing from the reference", field.Key, section.Title)
@@ -41,7 +41,7 @@ func TestRenderConfigReferenceOmitsSecretValues(t *testing.T) {
 	}
 	l := NewConfigLoader(stubEnv(nil))
 	for _, section := range configReferenceSections {
-		section.Load(l)
+		loadReferenceSection(t, section.Title, l)
 	}
 	secrets := 0
 	for _, field := range l.Fields() {
@@ -142,7 +142,7 @@ func TestRenderConfigReferenceReportsTheDivergedKey(t *testing.T) {
 		Title:     "Probe",
 		Processes: "idmagic",
 		Summary:   "A section that reads one key.",
-		Load:      func(l *ConfigLoader) { l.Enum("PROBE_MODE", "a", "a", "b") },
+		Fields:    []ConfigField{{Key: "PROBE_MODE", Type: "enum", Default: "a", Allowed: []string{"a", "b"}}},
 	}}
 
 	_, err := renderConfigReference(sections, map[string]string{}, nil)
@@ -173,6 +173,22 @@ func TestRenderConfigReferenceReportsTheDivergedKey(t *testing.T) {
 	}
 	if !strings.Contains(rendered, "| `PROBE_MODE` |") {
 		t.Errorf("consistent definition rendered no PROBE_MODE row:\n%s", rendered)
+	}
+}
+
+func loadReferenceSection(t *testing.T, title string, loader *ConfigLoader) {
+	t.Helper()
+	switch title {
+	case "共通":
+		LoadSharedConfig(loader)
+	case "API":
+		LoadAPIConfig(loader)
+	case "ワーカー":
+		LoadWorkerConfig(loader)
+	case "シード":
+		LoadSeedConfig(loader)
+	default:
+		t.Fatalf("no startup loader for section %q", title)
 	}
 }
 
