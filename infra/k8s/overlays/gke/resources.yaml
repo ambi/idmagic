@@ -1,0 +1,283 @@
+# 生成物。infra/parameters.ts と tools/generate-infra を編集し、mise run generate-infra を実行する。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: idmagic
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: idmagic-runtime-sync
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: idmagic-schema-sync
+automountServiceAccountToken: false
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: idmagic-runtime-secrets
+spec:
+  provider: gke
+  parameters:
+    secrets: "- resourceName: \"IDMAGIC_GKE_DATABASE_SECRET\"\n  path: \"DATABASE_URL\"\n"
+---
+apiVersion: secret-sync.gke.io/v1
+kind: SecretSync
+metadata:
+  name: idmagic-runtime-secrets
+spec:
+  serviceAccountName: idmagic-runtime-sync
+  secretProviderClassName: idmagic-runtime-secrets
+  secretObject:
+    type: Opaque
+    data:
+      - sourcePath: DATABASE_URL
+        targetKey: DATABASE_URL
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: idmagic-data-master-keyset
+spec:
+  provider: gke
+  parameters:
+    secrets: "- resourceName: \"IDMAGIC_GKE_KEYSET_SECRET\"\n  path: \"keyset.json\"\n"
+---
+apiVersion: secret-sync.gke.io/v1
+kind: SecretSync
+metadata:
+  name: idmagic-data-master-keyset
+spec:
+  serviceAccountName: idmagic-runtime-sync
+  secretProviderClassName: idmagic-data-master-keyset
+  secretObject:
+    type: Opaque
+    data:
+      - sourcePath: keyset.json
+        targetKey: keyset.json
+---
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: idmagic-schema-secret
+spec:
+  provider: gke
+  parameters:
+    secrets: "- resourceName: \"IDMAGIC_GKE_DDL_SECRET\"\n  path: \"PGPASSWORD\"\n"
+---
+apiVersion: secret-sync.gke.io/v1
+kind: SecretSync
+metadata:
+  name: idmagic-schema-secret
+spec:
+  serviceAccountName: idmagic-schema-sync
+  secretProviderClassName: idmagic-schema-secret
+  secretObject:
+    type: Opaque
+    data:
+      - sourcePath: PGPASSWORD
+        targetKey: PGPASSWORD
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: idmagic-gke
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: idmagic-gke
+    networking.gke.io/managed-certificates: idmagic-gke
+    networking.gke.io/v1beta1.FrontendConfig: idmagic-gke
+spec:
+  rules:
+    - host: idmagic.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: idmagic-frontend
+                port:
+                  name: http
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: idmagic-gke
+spec:
+  domains:
+    - idmagic.example.invalid
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: idmagic-gke
+spec:
+  sslPolicy: idmagic-gke
+  redirectToHttps:
+    enabled: true
+    responseCodeName: PERMANENT_REDIRECT
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: idmagic-gke
+spec:
+  securityPolicy:
+    name: idmagic-gke
+  cdn:
+    enabled: true
+    cacheMode: USE_ORIGIN_HEADERS
+    cachePolicy:
+      includeHost: true
+      includeProtocol: true
+      includeQueryString: true
+  logging:
+    enable: true
+    sampleRate: 1
+  connectionDraining:
+    drainingTimeoutSec: 15
+  healthCheck:
+    type: HTTP
+    port: 8080
+    requestPath: /
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: idmagic-frontend
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: idmagic
+      app.kubernetes.io/component: frontend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 130.211.0.0/22
+        - ipBlock:
+            cidr: 35.191.0.0/16
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: idmagic
+              app.kubernetes.io/component: api
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: idmagic-gke-maintenance
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: idmagic
+      app.kubernetes.io/component: maintenance
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.28/32
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: idmagic-gke
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: idmagic
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - api
+          - worker-latency-sensitive
+          - worker-default
+          - worker-bulk
+  endpoints:
+    - port: 8080
+      path: /metrics
+      interval: 30s
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: idmagic-schema-release
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: idmagic
+        app.kubernetes.io/component: maintenance
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: schema
+          image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/schema@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          args:
+            - "-U"
+            - IDMAGIC_DDL_USER
+            - "-h"
+            - 192.0.2.28
+            - "-p"
+            - "5432"
+            - idmagic
+            - "--apply"
+            - "--file"
+            - /schema/postgres.sql
+          env:
+            - name: PGSSLMODE
+              value: require
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: idmagic-schema-secret
+                  key: PGPASSWORD
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

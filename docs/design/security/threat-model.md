@@ -308,6 +308,11 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-104 | Spoofing | 管理者が手で書いた観測文書で、Entra に適用していない構成を一致と示すか、Entra を戻していないドメインの解除を通す | WsFederation | REQ-WSFEDERATION-001: 手動で取り込んだ観測であることの表示、レルム探索を優先する解除の判定 | `accepted` |
 | THREAT-105 | Tampering | Microsoft の非公式のレルム探索の応答が変わるか誤り、Entra がまだ IdMagic へ送るドメインの解除を許す | WsFederation | REQ-WSFEDERATION-001: `Managed` と IdMagic を指さない `Federated` だけを根拠にし、そのほかは観測記録へ戻る判定。運用者の設定だけが決める探索の URL | `covered` |
 
+クラウドのロードバランサーと frontend の間には、ネットワークで制限する信頼境界を置く。
+Cloud Run はデフォルトの公開 URL を無効にし、GKE の Ingress は frontend の Service だけを指す。
+模擬 plan と構成検査は宣言を検証する。ロードバランサーを迂回する接続が拒否されることは適用先で観測する。
+シークレット供給とアクセス権の分離は[シークレット設計](secrets.md#起動時シークレットの供給元)に従う。
+
 ## 受容した残留リスク
 
 **THREAT-111（マネージド型 Gateway と認証の同時停止）**：初期構成は [API のプレーンを分けない](../../modules/system/decisions.md#api-のプレーンを分けない)判断と同じ基準で、API に同居させる。

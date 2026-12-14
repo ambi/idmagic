@@ -138,12 +138,13 @@
 | --- | --- | --- | --- | --- |
 | ローカル Docker Compose | Compose の構成ファイルに書いた開発専用の平文の値 | `environment` で環境変数に置く | なし。値は Git に入っているため、この構成を開発者の手元の外へ出さない | 構成ファイルあり |
 | 汎用 Kubernetes | プラットフォームが先に作成した Kubernetes の Secret | `envFrom` の `secretRef` で環境変数へ展開する | Kubernetes の Secret。保存時に暗号化するかはクラスターの設定で決まり、マニフェストは指定しない | 構成ファイルあり |
-| Google Cloud | Secret Manager | Kubernetes Secret へ同期し、`envFrom` で展開する。同期の仕組みは未決定である | Secret Manager と、クラスターのアプリケーション層のシークレット暗号化。どちらの鍵も共通のセキュリティ用プロジェクトへ置く（仮） | 設計上の想定 |
+| Cloud Run | Secret Manager | 接続 URL と DDL パスワードはバージョン指定の環境変数参照、マスター鍵セットはファイル | Secret Manager に保管し、実行主体には必要なシークレットだけを許可する | 構成ファイルあり |
+| GKE | Secret Manager | Workload Identity と GKE の同期機能で Kubernetes Secret へ同期する。接続 URL は環境変数、マスター鍵セットはファイル | Secret Manager と Kubernetes Secret に保管する。実行用と DDL 用で同期主体を分ける | 構成ファイルあり |
 
-三つのプロファイルに共通する判断は次の三つである。
+各プロファイルの設定には次の判断を適用する。
 
 - シークレットは Git の構成ファイルへ書かず、デプロイの時点で注入する。ローカル Docker Compose だけがこの規則の外にあり、その代わりに外へ出さない。
-- アプリケーションはシークレットを環境変数から読む。ファイルとしてマウントする方式は、そのままでは使えない。
+- DB への接続情報は環境変数から読む。マスター鍵セットは読み取り専用のファイルとして渡す。
 - 実行単位ごとに、その単位が使うシークレットだけを渡す。これを権限として表した対応は[プラットフォーム設計](../infrastructure/platform.md#サービスアカウントと-iam)にある。
 
 ## 新旧を同時に受理する期間

@@ -1,0 +1,377 @@
+{
+  "//": "生成物。infra/parameters.ts と tools/generate-infra を編集し、mise run generate-infra を実行する。",
+  "terraform": {
+    "required_version": "~> 1.13.0",
+    "required_providers": {
+      "google": {
+        "source": "hashicorp/google",
+        "version": "8.12.0"
+      }
+    },
+    "backend": {
+      "gcs": {
+        "prefix": "idmagic/idmagic-gke"
+      }
+    }
+  },
+  "provider": {
+    "google": {
+      "project": "${var.project_id}",
+      "region": "asia-northeast1"
+    }
+  },
+  "resource": {
+    "google_project_service": {
+      "enabled": {
+        "for_each": "${toset([\"compute.googleapis.com\",\"sqladmin.googleapis.com\",\"servicenetworking.googleapis.com\",\"iam.googleapis.com\",\"container.googleapis.com\",\"secretmanager.googleapis.com\",\"monitoring.googleapis.com\",\"logging.googleapis.com\"])}",
+        "service": "${each.value}",
+        "disable_on_destroy": false
+      }
+    },
+    "google_compute_network": {
+      "main": {
+        "name": "idmagic-gke",
+        "auto_create_subnetworks": false,
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_compute_global_address": {
+      "database": {
+        "name": "idmagic-gke-sql",
+        "address_type": "INTERNAL",
+        "purpose": "VPC_PEERING",
+        "address": "10.187.16.0",
+        "prefix_length": 24,
+        "network": "${google_compute_network.main.id}"
+      },
+      "edge": {
+        "name": "idmagic-gke",
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_service_networking_connection": {
+      "database": {
+        "network": "${google_compute_network.main.id}",
+        "service": "servicenetworking.googleapis.com",
+        "reserved_peering_ranges": [
+          "${google_compute_global_address.database.name}"
+        ]
+      }
+    },
+    "google_sql_database_instance": {
+      "main": {
+        "name": "idmagic-gke",
+        "region": "asia-northeast1",
+        "database_version": "POSTGRES_18",
+        "deletion_protection": true,
+        "settings": {
+          "edition": "ENTERPRISE",
+          "tier": "db-custom-2-8192",
+          "availability_type": "REGIONAL",
+          "disk_size": 100,
+          "disk_autoresize": true,
+          "deletion_protection_enabled": true,
+          "backup_configuration": {
+            "enabled": true,
+            "point_in_time_recovery_enabled": true
+          },
+          "ip_configuration": {
+            "ipv4_enabled": false,
+            "private_network": "${google_compute_network.main.id}",
+            "ssl_mode": "ENCRYPTED_ONLY"
+          }
+        },
+        "depends_on": [
+          "google_service_networking_connection.database"
+        ]
+      }
+    },
+    "google_sql_database": {
+      "main": {
+        "name": "idmagic",
+        "instance": "${google_sql_database_instance.main.name}"
+      }
+    },
+    "google_compute_subnetwork": {
+      "main": {
+        "name": "idmagic-gke",
+        "region": "asia-northeast1",
+        "network": "${google_compute_network.main.id}",
+        "ip_cidr_range": "10.187.0.0/24",
+        "private_ip_google_access": true,
+        "secondary_ip_range": [
+          {
+            "range_name": "pods",
+            "ip_cidr_range": "10.188.0.0/16"
+          },
+          {
+            "range_name": "services",
+            "ip_cidr_range": "10.189.0.0/20"
+          }
+        ]
+      }
+    },
+    "google_compute_address": {
+      "nat": {
+        "name": "idmagic-gke-nat",
+        "region": "asia-northeast1",
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_compute_router": {
+      "main": {
+        "name": "idmagic-gke",
+        "network": "${google_compute_network.main.id}",
+        "region": "asia-northeast1"
+      }
+    },
+    "google_compute_router_nat": {
+      "main": {
+        "name": "idmagic-gke",
+        "router": "${google_compute_router.main.name}",
+        "region": "asia-northeast1",
+        "nat_ip_allocate_option": "MANUAL_ONLY",
+        "nat_ips": [
+          "${google_compute_address.nat.self_link}"
+        ],
+        "source_subnetwork_ip_ranges_to_nat": "LIST_OF_SUBNETWORKS",
+        "subnetwork": {
+          "name": "${google_compute_subnetwork.main.id}",
+          "source_ip_ranges_to_nat": [
+            "ALL_IP_RANGES"
+          ]
+        }
+      }
+    },
+    "google_compute_ssl_policy": {
+      "edge": {
+        "name": "idmagic-gke",
+        "profile": "MODERN",
+        "min_tls_version": "TLS_1_2",
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_compute_security_policy": {
+      "edge": {
+        "name": "idmagic-gke",
+        "description": "IdMagic の frontend で WAF ルールをプレビューする。",
+        "rule": [
+          {
+            "action": "deny(403)",
+            "priority": 1000,
+            "preview": true,
+            "match": {
+              "expr": {
+                "expression": "evaluatePreconfiguredWaf('sqli-v33-stable')"
+              }
+            }
+          },
+          {
+            "action": "deny(403)",
+            "priority": 1001,
+            "preview": true,
+            "match": {
+              "expr": {
+                "expression": "evaluatePreconfiguredWaf('xss-v33-stable')"
+              }
+            }
+          },
+          {
+            "action": "allow",
+            "priority": 2147483647,
+            "match": {
+              "versioned_expr": "SRC_IPS_V1",
+              "config": {
+                "src_ip_ranges": [
+                  "*"
+                ]
+              }
+            }
+          }
+        ],
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_service_account": {
+      "nodes": {
+        "account_id": "idmagic-gke-nodes",
+        "depends_on": [
+          "google_project_service.enabled"
+        ]
+      }
+    },
+    "google_project_iam_member": {
+      "nodes": {
+        "project": "${var.project_id}",
+        "role": "roles/container.defaultNodeServiceAccount",
+        "member": "serviceAccount:${google_service_account.nodes.email}"
+      }
+    },
+    "google_artifact_registry_repository_iam_member": {
+      "nodes": {
+        "project": "${var.image_project_id}",
+        "location": "asia-northeast1",
+        "repository": "idmagic",
+        "role": "roles/artifactregistry.reader",
+        "member": "serviceAccount:${google_service_account.nodes.email}"
+      }
+    },
+    "google_secret_manager_secret_iam_member": {
+      "runtime_database": {
+        "project": "${var.secret_project_id}",
+        "secret_id": "${var.runtime_database_secret.name}",
+        "role": "roles/secretmanager.secretAccessor",
+        "member": "principal://iam.googleapis.com/projects/${data.google_project.main.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/idmagic/sa/idmagic-runtime-sync"
+      },
+      "runtime_keyset": {
+        "project": "${var.secret_project_id}",
+        "secret_id": "${var.keyset_secret.name}",
+        "role": "roles/secretmanager.secretAccessor",
+        "member": "principal://iam.googleapis.com/projects/${data.google_project.main.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/idmagic/sa/idmagic-runtime-sync"
+      },
+      "schema_password": {
+        "project": "${var.secret_project_id}",
+        "secret_id": "${var.ddl_secret.name}",
+        "role": "roles/secretmanager.secretAccessor",
+        "member": "principal://iam.googleapis.com/projects/${data.google_project.main.number}/locations/global/workloadIdentityPools/${var.project_id}.svc.id.goog/subject/ns/idmagic/sa/idmagic-schema-sync"
+      }
+    },
+    "google_container_cluster": {
+      "main": {
+        "name": "idmagic-gke",
+        "location": "asia-northeast1",
+        "enable_autopilot": true,
+        "datapath_provider": "ADVANCED_DATAPATH",
+        "deletion_protection": true,
+        "release_channel": {
+          "channel": "REGULAR"
+        },
+        "network": "${google_compute_network.main.id}",
+        "subnetwork": "${google_compute_subnetwork.main.id}",
+        "ip_allocation_policy": {
+          "cluster_secondary_range_name": "pods",
+          "services_secondary_range_name": "services"
+        },
+        "private_cluster_config": {
+          "enable_private_nodes": true
+        },
+        "control_plane_endpoints_config": {
+          "dns_endpoint_config": {
+            "allow_external_traffic": true
+          },
+          "ip_endpoints_config": {
+            "enabled": false
+          }
+        },
+        "workload_identity_config": {
+          "workload_pool": "${var.project_id}.svc.id.goog"
+        },
+        "secret_sync_config": {
+          "enabled": true
+        },
+        "cluster_autoscaling": {
+          "auto_provisioning_defaults": {
+            "service_account": "${google_service_account.nodes.email}"
+          }
+        },
+        "depends_on": [
+          "google_project_iam_member.nodes",
+          "google_artifact_registry_repository_iam_member.nodes",
+          "google_compute_router_nat.main"
+        ]
+      }
+    }
+  },
+  "data": {
+    "google_project": {
+      "main": {
+        "project_id": "${var.project_id}"
+      }
+    }
+  },
+  "variable": {
+    "project_id": {
+      "type": "string",
+      "description": "デプロイ先の Google Cloud プロジェクト ID。"
+    },
+    "public_host": {
+      "type": "string",
+      "description": "公開 DNS ホスト名。",
+      "validation": {
+        "condition": "${length(var.public_host) <= 253 && can(regex(\"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$\", var.public_host))}",
+        "error_message": "Supply a DNS hostname without a URL scheme or path."
+      }
+    },
+    "secret_project_id": {
+      "type": "string",
+      "description": "シークレットを保持する Google Cloud プロジェクト ID。"
+    },
+    "runtime_database_secret": {
+      "type": "object({name=string, version=string})",
+      "description": "アプリケーション用 PostgreSQL 接続 URL の参照。",
+      "validation": {
+        "condition": "${can(regex(\"^[A-Za-z0-9_-]+$\", var.runtime_database_secret.name)) && can(regex(\"^[1-9][0-9]*$\", var.runtime_database_secret.version))}",
+        "error_message": "Supply a distinct Secret Manager name and an explicit numeric version."
+      }
+    },
+    "keyset_secret": {
+      "type": "object({name=string, version=string})",
+      "description": "データ暗号化用マスター鍵セットの参照。",
+      "validation": {
+        "condition": "${can(regex(\"^[A-Za-z0-9_-]+$\", var.keyset_secret.name)) && can(regex(\"^[1-9][0-9]*$\", var.keyset_secret.version)) && var.keyset_secret.name != var.runtime_database_secret.name}",
+        "error_message": "Supply a distinct Secret Manager name and an explicit numeric version."
+      }
+    },
+    "ddl_secret": {
+      "type": "object({name=string, version=string})",
+      "description": "DDL ロールの PostgreSQL パスワードの参照。",
+      "validation": {
+        "condition": "${can(regex(\"^[A-Za-z0-9_-]+$\", var.ddl_secret.name)) && can(regex(\"^[1-9][0-9]*$\", var.ddl_secret.version)) && var.ddl_secret.name != var.runtime_database_secret.name && var.ddl_secret.name != var.keyset_secret.name}",
+        "error_message": "Supply a distinct Secret Manager name and an explicit numeric version."
+      }
+    },
+    "ddl_user": {
+      "type": "string",
+      "description": "スキーマ管理用 PostgreSQL ロール名。",
+      "validation": {
+        "condition": "${can(regex(\"^[a-z_][a-z0-9_]{0,62}$\", var.ddl_user))}",
+        "error_message": "Supply a PostgreSQL role name with lowercase letters, numbers, and underscores."
+      }
+    },
+    "image_project_id": {
+      "type": "string",
+      "description": "Artifact Registry の Google Cloud プロジェクト ID。"
+    }
+  },
+  "output": {
+    "cluster": {
+      "value": "${google_container_cluster.main.name}"
+    },
+    "public_ip": {
+      "value": "${google_compute_global_address.edge.address}"
+    },
+    "egress_ip": {
+      "value": "${google_compute_address.nat.address}"
+    },
+    "overlay_inputs": {
+      "value": {
+        "public_host": "${var.public_host}",
+        "database_ip": "${google_sql_database_instance.main.private_ip_address}",
+        "ddl_user": "${var.ddl_user}",
+        "runtime_database_secret": "projects/${var.secret_project_id}/secrets/${var.runtime_database_secret.name}/versions/${var.runtime_database_secret.version}",
+        "keyset_secret": "projects/${var.secret_project_id}/secrets/${var.keyset_secret.name}/versions/${var.keyset_secret.version}",
+        "ddl_secret": "projects/${var.secret_project_id}/secrets/${var.ddl_secret.name}/versions/${var.ddl_secret.version}"
+      }
+    }
+  }
+}

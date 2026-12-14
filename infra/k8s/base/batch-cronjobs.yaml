@@ -1,9 +1,10 @@
+# 生成物。infra/parameters.ts と tools/generate-infra を編集し、mise run generate-infra を実行する。
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: idmagic-retention-sweep
 spec:
-  schedule: "15 * * * *"
+  schedule: 15 * * * *
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800
   successfulJobsHistoryLimit: 3
@@ -19,17 +20,21 @@ spec:
           containers:
             - name: batch
               image: asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic:latest
-              command: ["/app/idmagic-batch", "retention-sweep"]
+              command:
+                - /app/idmagic-batch
+                - retention-sweep
               envFrom:
-                - configMapRef: { name: idmagic-runtime }
-                - secretRef: { name: idmagic-runtime-secrets }
+                - configMapRef:
+                    name: idmagic-runtime
+                - secretRef:
+                    name: idmagic-runtime-secrets
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: idmagic-signing-key-lifecycle
 spec:
-  schedule: "0 0 * * *"
+  schedule: 0 0 * * *
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 21600
   successfulJobsHistoryLimit: 3
@@ -48,18 +53,20 @@ spec:
               command:
                 - /app/idmagic-batch
                 - signing-key-lifecycle
-                - --cadence-days=90
-                - --grace-days=7
+                - "--cadence-days=90"
+                - "--grace-days=7"
               envFrom:
-                - configMapRef: { name: idmagic-runtime }
-                - secretRef: { name: idmagic-runtime-secrets }
+                - configMapRef:
+                    name: idmagic-runtime
+                - secretRef:
+                    name: idmagic-runtime-secrets
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: idmagic-data-key-lifecycle
 spec:
-  schedule: "30 0 * * *"
+  schedule: 30 0 * * *
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 21600
   successfulJobsHistoryLimit: 3
@@ -78,7 +85,9 @@ spec:
               command:
                 - /app/idmagic-batch
                 - data-key-lifecycle
-                - --cadence-days=90
+                - "--cadence-days=90"
               envFrom:
-                - configMapRef: { name: idmagic-runtime }
-                - secretRef: { name: idmagic-runtime-secrets }
+                - configMapRef:
+                    name: idmagic-runtime
+                - secretRef:
+                    name: idmagic-runtime-secrets
