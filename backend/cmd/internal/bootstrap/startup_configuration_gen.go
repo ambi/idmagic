@@ -1,11 +1,9 @@
 package bootstrap
 
 import (
-	"net/netip"
 	"time"
 
 	httpsupport "github.com/ambi/idmagic/backend/shared/http/support_http"
-	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 )
 
 type declaredSharedValues struct {
@@ -58,7 +56,7 @@ func loadDeclaredShared(l *ConfigLoader) declaredSharedValues {
 	var values declaredSharedValues
 	values.AUDIT_EXPORT_MAX_EVENTS = l.PositiveInt("AUDIT_EXPORT_MAX_EVENTS", 1000000)
 	values.AUDIT_EXPORT_MAX_BYTES = l.PositiveInt("AUDIT_EXPORT_MAX_BYTES", 268435456)
-	values.AUDIT_EXPORT_TTL = l.PositiveDuration("AUDIT_EXPORT_TTL", 86400*time.Second)
+	values.AUDIT_EXPORT_TTL = l.PositiveDuration("AUDIT_EXPORT_TTL", mustConfigDuration("24h"))
 	values.ISSUER = l.URL("ISSUER", "http://localhost:8080")
 	values.PERSISTENCE = l.Enum("PERSISTENCE", "memory", "memory", "postgres")
 	values.OBSERVABILITY = l.EnumFold("OBSERVABILITY", "noop", "noop", "otel")
@@ -70,12 +68,12 @@ func loadDeclaredShared(l *ConfigLoader) declaredSharedValues {
 	values.DATABASE_URL = l.Secret("DATABASE_URL")
 	values.DB_MAX_CONNS = l.NonNegativeInt32("DB_MAX_CONNS", 20)
 	values.DB_MIN_CONNS = l.NonNegativeInt32("DB_MIN_CONNS", 2)
-	values.DB_MAX_CONN_IDLE_TIME = l.PositiveDuration("DB_MAX_CONN_IDLE_TIME", 30*time.Second)
-	values.DB_MAX_CONN_LIFETIME = l.PositiveDuration("DB_MAX_CONN_LIFETIME", 3600*time.Second)
-	values.DB_CONNECT_TIMEOUT = l.PositiveDuration("DB_CONNECT_TIMEOUT", 5*time.Second)
-	values.DB_QUERY_TIMEOUT = l.PositiveDuration("DB_QUERY_TIMEOUT", 5*time.Second)
+	values.DB_MAX_CONN_IDLE_TIME = l.PositiveDuration("DB_MAX_CONN_IDLE_TIME", mustConfigDuration("30s"))
+	values.DB_MAX_CONN_LIFETIME = l.PositiveDuration("DB_MAX_CONN_LIFETIME", mustConfigDuration("1h"))
+	values.DB_CONNECT_TIMEOUT = l.PositiveDuration("DB_CONNECT_TIMEOUT", mustConfigDuration("5s"))
+	values.DB_QUERY_TIMEOUT = l.PositiveDuration("DB_QUERY_TIMEOUT", mustConfigDuration("5s"))
 	values.DB_BREAKER_FAILURE_THRESHOLD = l.FloatRange("DB_BREAKER_FAILURE_THRESHOLD", 0.5, 0, 1)
-	values.DB_BREAKER_COOLDOWN = l.PositiveDuration("DB_BREAKER_COOLDOWN", 30*time.Second)
+	values.DB_BREAKER_COOLDOWN = l.PositiveDuration("DB_BREAKER_COOLDOWN", mustConfigDuration("30s"))
 	values.DB_BREAKER_MIN_REQUESTS = l.NonNegativeUint32("DB_BREAKER_MIN_REQUESTS", 10)
 	values.KEY_PROVIDER = l.OptionalEnumFold("KEY_PROVIDER", "local", "vault")
 	values.VAULT_ADDR = l.String("VAULT_ADDR", "")
@@ -135,9 +133,6 @@ func loadDeclaredShared(l *ConfigLoader) declaredSharedValues {
 	if values.DATA_KEY_PROVIDER == "openbao" {
 		l.Require("OPENBAO_TOKEN", !values.OPENBAO_TOKEN.Empty(), "is required when DATA_KEY_PROVIDER=openbao")
 	}
-	if values.DATA_KEY_PROVIDER == "openbao" {
-		validateDeclaredOpenbaoKeyPrefix(l, "OPENBAO_DATA_KEY_PREFIX", values.OPENBAO_DATA_KEY_PREFIX)
-	}
 	l.RequiredWhen("SMTP_HOST", "EMAIL_SENDER=smtp")
 	if values.EMAIL_SENDER == "smtp" {
 		l.Require("SMTP_HOST", values.SMTP_HOST != "", "is required when EMAIL_SENDER=smtp")
@@ -146,66 +141,153 @@ func loadDeclaredShared(l *ConfigLoader) declaredSharedValues {
 	if values.EMAIL_SENDER == "smtp" {
 		l.Require("SMTP_FROM", values.SMTP_FROM != "", "is required when EMAIL_SENDER=smtp")
 	}
-	if values.SMTP_PORT == 0 {
-		switch values.SMTP_TLS {
-		case "starttls":
-			values.SMTP_PORT = 587
-		case "implicit":
-			values.SMTP_PORT = 465
-		case "none":
-			values.SMTP_PORT = 25
-		}
-	}
-	validateDeclaredLocale(l, "DEFAULT_LOCALE", values.DEFAULT_LOCALE)
 	return values
 }
 
 func declaredSharedFields() []ConfigField {
-	return []ConfigField{
-		{Key: "AUDIT_EXPORT_MAX_EVENTS", Type: "integer", Default: "1000000", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "AUDIT_EXPORT_MAX_BYTES", Type: "integer", Default: "268435456", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "AUDIT_EXPORT_TTL", Type: "duration", Default: "24h0m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ISSUER", Type: "url", Default: "http://localhost:8080", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "PERSISTENCE", Type: "enum", Default: "memory", Constraint: "", Allowed: []string{"memory", "postgres"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "OBSERVABILITY", Type: "enum", Default: "noop", Constraint: "", Allowed: []string{"noop", "otel"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "AUTHZEN", Type: "enum", Default: "local", Constraint: "", Allowed: []string{"local", "remote"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "AUTHZEN_URL", Type: "url", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "AUTHZEN=remote", Secret: false},
-		{Key: "WEBAUTHN_RP_ID", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "WEBAUTHN_RP_ORIGINS", Type: "list", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "WEBAUTHN_RP_ID != \"\"", Secret: false},
-		{Key: "WEBAUTHN_RP_DISPLAY_NAME", Type: "string", Default: "idmagic", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DATABASE_URL", Type: "secret", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "PERSISTENCE=postgres", Secret: true},
-		{Key: "DB_MAX_CONNS", Type: "integer", Default: "20", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_MIN_CONNS", Type: "integer", Default: "2", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_MAX_CONN_IDLE_TIME", Type: "duration", Default: "30s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_MAX_CONN_LIFETIME", Type: "duration", Default: "1h0m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_CONNECT_TIMEOUT", Type: "duration", Default: "5s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_QUERY_TIMEOUT", Type: "duration", Default: "5s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_BREAKER_FAILURE_THRESHOLD", Type: "number", Default: "0.5", Constraint: "0..1", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_BREAKER_COOLDOWN", Type: "duration", Default: "30s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DB_BREAKER_MIN_REQUESTS", Type: "integer", Default: "10", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "KEY_PROVIDER", Type: "enum", Default: "", Constraint: "", Allowed: []string{"local", "vault"}, Required: false, RequiredWhen: "PERSISTENCE=postgres", Secret: false},
-		{Key: "VAULT_ADDR", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "KEY_PROVIDER=vault", Secret: false},
-		{Key: "VAULT_TOKEN", Type: "secret", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "KEY_PROVIDER=vault", Secret: true},
-		{Key: "VAULT_TRANSIT_MOUNT", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "VAULT_KEY_PREFIX", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DATA_KEY_PROVIDER", Type: "enum", Default: "", Constraint: "", Allowed: []string{"static", "openbao"}, Required: true, RequiredWhen: "", Secret: false},
-		{Key: "DATA_MASTER_KEYSET_FILE", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "DATA_KEY_PROVIDER=static", Secret: false},
-		{Key: "OPENBAO_ADDR", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "DATA_KEY_PROVIDER=openbao", Secret: false},
-		{Key: "OPENBAO_TOKEN", Type: "secret", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "DATA_KEY_PROVIDER=openbao", Secret: true},
-		{Key: "OPENBAO_TRANSIT_MOUNT", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "OPENBAO_DATA_KEY_PREFIX", Type: "string", Default: "idmagic-datakeys", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "EMAIL_SENDER", Type: "enum", Default: "console", Constraint: "", Allowed: []string{"console", "smtp"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SMTP_HOST", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "EMAIL_SENDER=smtp", Secret: false},
-		{Key: "SMTP_FROM", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "EMAIL_SENDER=smtp", Secret: false},
-		{Key: "SMTP_TLS", Type: "enum", Default: "starttls", Constraint: "", Allowed: []string{"starttls", "implicit", "none"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SMTP_PORT", Type: "integer", Default: "0", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SMTP_USERNAME", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SMTP_PASSWORD", Type: "secret", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: true},
-		{Key: "SMTP_HELO", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SMTP_TIMEOUT_SECONDS", Type: "integer", Default: "10", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DEFAULT_LOCALE", Type: "string", Default: "en", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "BREACHED_PASSWORD_CHECKER", Type: "enum", Default: "noop", Constraint: "", Allowed: []string{"noop", "hibp"}, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("AUDIT_EXPORT_MAX_EVENTS", 1000000)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("AUDIT_EXPORT_MAX_BYTES", 268435456)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("AUDIT_EXPORT_TTL", mustConfigDuration("24h"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.URL("ISSUER", "http://localhost:8080")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("PERSISTENCE", "memory", "memory", "postgres")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.EnumFold("OBSERVABILITY", "noop", "noop", "otel")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("AUTHZEN", "local", "local", "remote")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.URL("AUTHZEN_URL", "")
+			l.RequiredWhen("AUTHZEN_URL", "AUTHZEN=remote")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("WEBAUTHN_RP_ID", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.StringList("WEBAUTHN_RP_ORIGINS", nil)
+			l.RequiredWhen("WEBAUTHN_RP_ORIGINS", "WEBAUTHN_RP_ID != \"\"")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("WEBAUTHN_RP_DISPLAY_NAME", "idmagic")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Secret("DATABASE_URL")
+			l.RequiredWhen("DATABASE_URL", "PERSISTENCE=postgres")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt32("DB_MAX_CONNS", 20)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt32("DB_MIN_CONNS", 2)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("DB_MAX_CONN_IDLE_TIME", mustConfigDuration("30s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("DB_MAX_CONN_LIFETIME", mustConfigDuration("1h"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("DB_CONNECT_TIMEOUT", mustConfigDuration("5s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("DB_QUERY_TIMEOUT", mustConfigDuration("5s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.FloatRange("DB_BREAKER_FAILURE_THRESHOLD", 0.5, 0, 1)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("DB_BREAKER_COOLDOWN", mustConfigDuration("30s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeUint32("DB_BREAKER_MIN_REQUESTS", 10)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.OptionalEnumFold("KEY_PROVIDER", "local", "vault")
+			l.RequiredWhen("KEY_PROVIDER", "PERSISTENCE=postgres")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("VAULT_ADDR", "")
+			l.RequiredWhen("VAULT_ADDR", "KEY_PROVIDER=vault")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Secret("VAULT_TOKEN")
+			l.RequiredWhen("VAULT_TOKEN", "KEY_PROVIDER=vault")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("VAULT_TRANSIT_MOUNT", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("VAULT_KEY_PREFIX", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.RequiredEnumFold("DATA_KEY_PROVIDER", "static", "openbao")
+		}, "static"),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("DATA_MASTER_KEYSET_FILE", "")
+			l.RequiredWhen("DATA_MASTER_KEYSET_FILE", "DATA_KEY_PROVIDER=static")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("OPENBAO_ADDR", "")
+			l.RequiredWhen("OPENBAO_ADDR", "DATA_KEY_PROVIDER=openbao")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Secret("OPENBAO_TOKEN")
+			l.RequiredWhen("OPENBAO_TOKEN", "DATA_KEY_PROVIDER=openbao")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("OPENBAO_TRANSIT_MOUNT", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("OPENBAO_DATA_KEY_PREFIX", "idmagic-datakeys")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("EMAIL_SENDER", "console", "console", "smtp")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SMTP_HOST", "")
+			l.RequiredWhen("SMTP_HOST", "EMAIL_SENDER=smtp")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SMTP_FROM", "")
+			l.RequiredWhen("SMTP_FROM", "EMAIL_SENDER=smtp")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("SMTP_TLS", "starttls", "starttls", "implicit", "none")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt("SMTP_PORT", 0)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SMTP_USERNAME", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Secret("SMTP_PASSWORD")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SMTP_HELO", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("SMTP_TIMEOUT_SECONDS", 10)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("DEFAULT_LOCALE", "en")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("BREACHED_PASSWORD_CHECKER", "noop", "noop", "hibp")
+		}, ""),
 	}
+	return fields
 }
 
 type declaredFeaturesValues struct {
@@ -221,10 +303,15 @@ func loadDeclaredFeatures(l *ConfigLoader, registry []string) declaredFeaturesVa
 }
 
 func declaredFeaturesFields(registry []string) []ConfigField {
-	return []ConfigField{
-		{Key: "FEATURES_ENABLE", Type: "enum list", Default: "", Constraint: "", Allowed: registry, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "FEATURES_DISABLE", Type: "enum list", Default: "", Constraint: "", Allowed: registry, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.EnumList("FEATURES_ENABLE", nil, registry...)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.EnumList("FEATURES_DISABLE", nil, registry...)
+		}, ""),
 	}
+	return fields
 }
 
 type declaredAPIValues struct {
@@ -233,12 +320,12 @@ type declaredAPIValues struct {
 	LOG_LEVEL                                            string
 	REQUEST_ID_TRUST_INBOUND                             bool
 	TENANT_BASE_DOMAIN                                   string
-	TRUSTED_PROXY_CIDRS                                  []netip.Prefix
+	TRUSTED_PROXY_CIDRS                                  []string
 	DRAIN_GRACE_PERIOD_SECONDS                           int
 	PAGINATION_CURSOR_SECRET                             Secret
 	NEGOTIATE_CONFIG_FILE                                string
 	ENTRA_REALM_DISCOVERY                                string
-	ENTRA_REALM_DISCOVERY_URL                            wsfedports.EntraRealmDiscovery
+	ENTRA_REALM_DISCOVERY_URL                            string
 	RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS              int
 	RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS            int
 	RATE_LIMIT_TOKEN_MAX_REQUESTS                        int
@@ -268,13 +355,13 @@ func loadDeclaredAPI(l *ConfigLoader) declaredAPIValues {
 	values.LOG_LEVEL = l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
 	values.REQUEST_ID_TRUST_INBOUND = l.Bool("REQUEST_ID_TRUST_INBOUND", false)
 	values.TENANT_BASE_DOMAIN = l.String("TENANT_BASE_DOMAIN", "")
-	rawTRUSTED_PROXY_CIDRS := l.StringList("TRUSTED_PROXY_CIDRS", nil)
+	values.TRUSTED_PROXY_CIDRS = l.StringList("TRUSTED_PROXY_CIDRS", nil)
 	l.constrain("TRUSTED_PROXY_CIDRS", "CIDR")
 	values.DRAIN_GRACE_PERIOD_SECONDS = l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
 	values.PAGINATION_CURSOR_SECRET = l.Secret("PAGINATION_CURSOR_SECRET")
 	values.NEGOTIATE_CONFIG_FILE = l.String("NEGOTIATE_CONFIG_FILE", "")
 	values.ENTRA_REALM_DISCOVERY = l.Enum("ENTRA_REALM_DISCOVERY", "microsoft", "microsoft", "disabled")
-	rawENTRA_REALM_DISCOVERY_URL := l.String("ENTRA_REALM_DISCOVERY_URL", "https://login.microsoftonline.com/getuserrealm.srf")
+	values.ENTRA_REALM_DISCOVERY_URL = l.String("ENTRA_REALM_DISCOVERY_URL", "https://login.microsoftonline.com/getuserrealm.srf")
 	values.RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS = l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS", 100)
 	values.RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS = l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS", 1)
 	values.RATE_LIMIT_TOKEN_MAX_REQUESTS = l.PositiveInt("RATE_LIMIT_TOKEN_MAX_REQUESTS", 60)
@@ -295,49 +382,109 @@ func loadDeclaredAPI(l *ConfigLoader) declaredAPIValues {
 	values.ADMISSION_MAX_CONCURRENT_REQUESTS = l.PositiveInt("ADMISSION_MAX_CONCURRENT_REQUESTS", 256)
 	values.ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS = l.PositiveInt("ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS", 192)
 	values.ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS = l.PositiveInt("ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS", 128)
-	values.TRUSTED_PROXY_CIDRS = loadTrustedProxies(l, "TRUSTED_PROXY_CIDRS", rawTRUSTED_PROXY_CIDRS)
-	if values.ENTRA_REALM_DISCOVERY == "microsoft" {
-		values.ENTRA_REALM_DISCOVERY_URL = loadEntraRealmDiscovery(l, "ENTRA_REALM_DISCOVERY_URL", rawENTRA_REALM_DISCOVERY_URL)
-	}
 	l.Require("ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS", values.ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS <= values.ADMISSION_MAX_CONCURRENT_REQUESTS, "must not exceed ADMISSION_MAX_CONCURRENT_REQUESTS")
 	l.Require("ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS", values.ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS <= values.ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS, "must not exceed ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS")
 	return values
 }
 
 func declaredAPIFields() []ConfigField {
-	return []ConfigField{
-		{Key: "ADDR", Type: "string", Default: ":8080", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "OTEL_SERVICE_NAME", Type: "string", Default: "idmagic", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "LOG_LEVEL", Type: "enum", Default: "info", Constraint: "", Allowed: []string{"debug", "info", "warn", "warning", "error"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "REQUEST_ID_TRUST_INBOUND", Type: "boolean", Default: "false", Constraint: "", Allowed: []string{"true", "false"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "TENANT_BASE_DOMAIN", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "TRUSTED_PROXY_CIDRS", Type: "list", Default: "", Constraint: "CIDR", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DRAIN_GRACE_PERIOD_SECONDS", Type: "integer", Default: "5", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "PAGINATION_CURSOR_SECRET", Type: "secret", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: true},
-		{Key: "NEGOTIATE_CONFIG_FILE", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ENTRA_REALM_DISCOVERY", Type: "enum", Default: "microsoft", Constraint: "", Allowed: []string{"microsoft", "disabled"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ENTRA_REALM_DISCOVERY_URL", Type: "string", Default: "https://login.microsoftonline.com/getuserrealm.srf", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS", Type: "integer", Default: "100", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS", Type: "integer", Default: "1", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_TOKEN_MAX_REQUESTS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_TOKEN_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_AUTHORIZE_MAX_REQUESTS", Type: "integer", Default: "30", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_AUTHORIZE_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_PAR_MAX_REQUESTS", Type: "integer", Default: "30", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_PAR_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_DEVICE_AUTHORIZATION_MAX_REQUESTS", Type: "integer", Default: "20", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_DEVICE_AUTHORIZATION_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_MAX_REQUESTS", Type: "integer", Default: "20", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_PASSWORD_RESET_MAX_REQUESTS", Type: "integer", Default: "5", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_PASSWORD_RESET_WINDOW_SECONDS", Type: "integer", Default: "900", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_LOGIN_MAX_REQUESTS", Type: "integer", Default: "20", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "RATE_LIMIT_LOGIN_WINDOW_SECONDS", Type: "integer", Default: "60", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ADMISSION_CONTROL_ENABLED", Type: "boolean", Default: "true", Constraint: "", Allowed: []string{"true", "false"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ADMISSION_MAX_CONCURRENT_REQUESTS", Type: "integer", Default: "256", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS", Type: "integer", Default: "192", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS", Type: "integer", Default: "128", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("ADDR", ":8080")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("OTEL_SERVICE_NAME", "idmagic")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Bool("REQUEST_ID_TRUST_INBOUND", false)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("TENANT_BASE_DOMAIN", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.StringList("TRUSTED_PROXY_CIDRS", nil)
+			l.constrain("TRUSTED_PROXY_CIDRS", "CIDR")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Secret("PAGINATION_CURSOR_SECRET")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("NEGOTIATE_CONFIG_FILE", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("ENTRA_REALM_DISCOVERY", "microsoft", "microsoft", "disabled")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("ENTRA_REALM_DISCOVERY_URL", "https://login.microsoftonline.com/getuserrealm.srf")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS", 100)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS", 1)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_TOKEN_MAX_REQUESTS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_TOKEN_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_AUTHORIZE_MAX_REQUESTS", 30)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_AUTHORIZE_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_PAR_MAX_REQUESTS", 30)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_PAR_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_DEVICE_AUTHORIZATION_MAX_REQUESTS", 20)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_DEVICE_AUTHORIZATION_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_MAX_REQUESTS", 20)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_BACKCHANNEL_AUTHENTICATION_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_PASSWORD_RESET_MAX_REQUESTS", 5)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_PASSWORD_RESET_WINDOW_SECONDS", 900)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_LOGIN_MAX_REQUESTS", 20)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("RATE_LIMIT_LOGIN_WINDOW_SECONDS", 60)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Bool("ADMISSION_CONTROL_ENABLED", true)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("ADMISSION_MAX_CONCURRENT_REQUESTS", 256)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS", 192)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS", 128)
+		}, ""),
 	}
+	return fields
 }
 
 type declaredHardeningValues struct {
@@ -350,22 +497,33 @@ type declaredHardeningValues struct {
 
 func loadDeclaredHardening(l *ConfigLoader) declaredHardeningValues {
 	var values declaredHardeningValues
-	values.HTTP_READ_HEADER_TIMEOUT = l.PositiveDuration("HTTP_READ_HEADER_TIMEOUT", 10*time.Second)
-	values.HTTP_READ_TIMEOUT = l.PositiveDuration("HTTP_READ_TIMEOUT", 30*time.Second)
-	values.HTTP_WRITE_TIMEOUT = l.PositiveDuration("HTTP_WRITE_TIMEOUT", 60*time.Second)
-	values.HTTP_IDLE_TIMEOUT = l.PositiveDuration("HTTP_IDLE_TIMEOUT", 120*time.Second)
+	values.HTTP_READ_HEADER_TIMEOUT = l.PositiveDuration("HTTP_READ_HEADER_TIMEOUT", mustConfigDuration("10s"))
+	values.HTTP_READ_TIMEOUT = l.PositiveDuration("HTTP_READ_TIMEOUT", mustConfigDuration("30s"))
+	values.HTTP_WRITE_TIMEOUT = l.PositiveDuration("HTTP_WRITE_TIMEOUT", mustConfigDuration("60s"))
+	values.HTTP_IDLE_TIMEOUT = l.PositiveDuration("HTTP_IDLE_TIMEOUT", mustConfigDuration("120s"))
 	values.HTTP_MAX_BODY_BYTES = l.PositiveInt("HTTP_MAX_BODY_BYTES", 1048576)
 	return values
 }
 
 func declaredHardeningFields() []ConfigField {
-	return []ConfigField{
-		{Key: "HTTP_READ_HEADER_TIMEOUT", Type: "duration", Default: "10s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HTTP_READ_TIMEOUT", Type: "duration", Default: "30s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HTTP_WRITE_TIMEOUT", Type: "duration", Default: "1m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HTTP_IDLE_TIMEOUT", Type: "duration", Default: "2m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HTTP_MAX_BODY_BYTES", Type: "integer", Default: "1048576", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("HTTP_READ_HEADER_TIMEOUT", mustConfigDuration("10s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("HTTP_READ_TIMEOUT", mustConfigDuration("30s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("HTTP_WRITE_TIMEOUT", mustConfigDuration("60s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("HTTP_IDLE_TIMEOUT", mustConfigDuration("120s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("HTTP_MAX_BODY_BYTES", 1048576)
+		}, ""),
 	}
+	return fields
 }
 
 type declaredHeadersValues struct {
@@ -387,13 +545,24 @@ func loadDeclaredHeaders(l *ConfigLoader) declaredHeadersValues {
 }
 
 func declaredHeadersFields() []ConfigField {
-	return []ConfigField{
-		{Key: "CSP_REPORT_ONLY", Type: "boolean", Default: "false", Constraint: "", Allowed: []string{"true", "false"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "CSP_REPORT_URI", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HSTS_ENABLED", Type: "boolean", Default: "false", Constraint: "", Allowed: []string{"true", "false"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HSTS_MAX_AGE_SECONDS", Type: "integer", Default: "31536000", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "HSTS_INCLUDE_SUBDOMAINS", Type: "boolean", Default: "true", Constraint: "", Allowed: []string{"true", "false"}, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Bool("CSP_REPORT_ONLY", false)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("CSP_REPORT_URI", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Bool("HSTS_ENABLED", false)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt("HSTS_MAX_AGE_SECONDS", 31536000)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Bool("HSTS_INCLUDE_SUBDOMAINS", true)
+		}, ""),
 	}
+	return fields
 }
 
 type declaredWorkerValues struct {
@@ -427,37 +596,75 @@ func loadDeclaredWorker(l *ConfigLoader) declaredWorkerValues {
 	values.JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE = l.PositiveInt("JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE", values.JOB_WORKER_CONCURRENCY)
 	values.JOB_WORKER_CONCURRENCY_DEFAULT = l.PositiveInt("JOB_WORKER_CONCURRENCY_DEFAULT", values.JOB_WORKER_CONCURRENCY)
 	values.JOB_WORKER_CONCURRENCY_BULK = l.PositiveInt("JOB_WORKER_CONCURRENCY_BULK", values.JOB_WORKER_CONCURRENCY)
-	values.JOB_POLL_INTERVAL = l.PositiveDuration("JOB_POLL_INTERVAL", 2*time.Second)
-	values.JOB_LEASE_DURATION = l.PositiveDuration("JOB_LEASE_DURATION", 300*time.Second)
-	values.JOB_BACKOFF_BASE = l.PositiveDuration("JOB_BACKOFF_BASE", 30*time.Second)
-	values.JOB_BACKOFF_CAP = l.PositiveDuration("JOB_BACKOFF_CAP", 1800*time.Second)
-	values.EPHEMERAL_SWEEP_INTERVAL = l.PositiveDuration("EPHEMERAL_SWEEP_INTERVAL", 60*time.Second)
-	values.SHARED_SIGNALS_DELIVERY_INTERVAL = l.PositiveDuration("SHARED_SIGNALS_DELIVERY_INTERVAL", 5*time.Second)
-	values.PROVISIONING_RECONCILE_INTERVAL = l.PositiveDuration("PROVISIONING_RECONCILE_INTERVAL", 300*time.Second)
+	values.JOB_POLL_INTERVAL = l.PositiveDuration("JOB_POLL_INTERVAL", mustConfigDuration("2s"))
+	values.JOB_LEASE_DURATION = l.PositiveDuration("JOB_LEASE_DURATION", mustConfigDuration("5m"))
+	values.JOB_BACKOFF_BASE = l.PositiveDuration("JOB_BACKOFF_BASE", mustConfigDuration("30s"))
+	values.JOB_BACKOFF_CAP = l.PositiveDuration("JOB_BACKOFF_CAP", mustConfigDuration("30m"))
+	values.EPHEMERAL_SWEEP_INTERVAL = l.PositiveDuration("EPHEMERAL_SWEEP_INTERVAL", mustConfigDuration("60s"))
+	values.SHARED_SIGNALS_DELIVERY_INTERVAL = l.PositiveDuration("SHARED_SIGNALS_DELIVERY_INTERVAL", mustConfigDuration("5s"))
+	values.PROVISIONING_RECONCILE_INTERVAL = l.PositiveDuration("PROVISIONING_RECONCILE_INTERVAL", mustConfigDuration("5m"))
 	values.DRAIN_GRACE_PERIOD_SECONDS = l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
 	return values
 }
 
 func declaredWorkerFields() []ConfigField {
-	return []ConfigField{
-		{Key: "OTEL_SERVICE_NAME", Type: "string", Default: "idmagic-worker", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "LOG_LEVEL", Type: "enum", Default: "info", Constraint: "", Allowed: []string{"debug", "info", "warn", "warning", "error"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "ADDR", Type: "string", Default: ":8080", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "WORKER_ID", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_WORKER_LANES", Type: "enum list", Default: "latency_sensitive,default,bulk", Constraint: "", Allowed: []string{"latency_sensitive", "default", "bulk"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_WORKER_CONCURRENCY", Type: "integer", Default: "4", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE", Type: "integer", Default: "参照: JOB_WORKER_CONCURRENCY", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_WORKER_CONCURRENCY_DEFAULT", Type: "integer", Default: "参照: JOB_WORKER_CONCURRENCY", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_WORKER_CONCURRENCY_BULK", Type: "integer", Default: "参照: JOB_WORKER_CONCURRENCY", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_POLL_INTERVAL", Type: "duration", Default: "2s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_LEASE_DURATION", Type: "duration", Default: "5m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_BACKOFF_BASE", Type: "duration", Default: "30s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "JOB_BACKOFF_CAP", Type: "duration", Default: "30m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "EPHEMERAL_SWEEP_INTERVAL", Type: "duration", Default: "1m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SHARED_SIGNALS_DELIVERY_INTERVAL", Type: "duration", Default: "5s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "PROVISIONING_RECONCILE_INTERVAL", Type: "duration", Default: "5m0s", Constraint: "> 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "DRAIN_GRACE_PERIOD_SECONDS", Type: "integer", Default: "5", Constraint: ">= 0", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("OTEL_SERVICE_NAME", "idmagic-worker")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("ADDR", ":8080")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("WORKER_ID", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.EnumList("JOB_WORKER_LANES", []string{"latency_sensitive", "default", "bulk"}, "latency_sensitive", "default", "bulk")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("JOB_WORKER_CONCURRENCY", 4)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("JOB_WORKER_CONCURRENCY_LATENCY_SENSITIVE", 4)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("JOB_WORKER_CONCURRENCY_DEFAULT", 4)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveInt("JOB_WORKER_CONCURRENCY_BULK", 4)
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("JOB_POLL_INTERVAL", mustConfigDuration("2s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("JOB_LEASE_DURATION", mustConfigDuration("5m"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("JOB_BACKOFF_BASE", mustConfigDuration("30s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("JOB_BACKOFF_CAP", mustConfigDuration("30m"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("EPHEMERAL_SWEEP_INTERVAL", mustConfigDuration("60s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("SHARED_SIGNALS_DELIVERY_INTERVAL", mustConfigDuration("5s"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.PositiveDuration("PROVISIONING_RECONCILE_INTERVAL", mustConfigDuration("5m"))
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
+		}, ""),
 	}
+	fields[6].Default = "参照: JOB_WORKER_CONCURRENCY"
+	fields[7].Default = "参照: JOB_WORKER_CONCURRENCY"
+	fields[8].Default = "参照: JOB_WORKER_CONCURRENCY"
+	return fields
 }
 
 type declaredSeedValues struct {
@@ -489,14 +696,29 @@ func loadDeclaredSeed(l *ConfigLoader) declaredSeedValues {
 }
 
 func declaredSeedFields() []ConfigField {
-	return []ConfigField{
-		{Key: "SEED_PROFILE", Type: "enum", Default: "", Constraint: "", Allowed: []string{"bootstrap", "development", "test", "performance"}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SEED_ENVIRONMENT", Type: "enum", Default: "", Constraint: "", Allowed: []string{"development", "test", "staging", "production"}, Required: false, RequiredWhen: "SEED_PROFILE != \"\"", Secret: false},
-		{Key: "SEED_MANIFEST", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SEED_GENERATOR_SEED", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SEED_SECRET_ROOT", Type: "string", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "", Secret: false},
-		{Key: "SEED_FIRST_PARTY_REDIRECT_URIS", Type: "list", Default: "", Constraint: "", Allowed: []string{}, Required: false, RequiredWhen: "SEED_ENVIRONMENT=production && SEED_PROFILE=bootstrap", Secret: false},
+	fields := []ConfigField{
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.OptionalEnum("SEED_PROFILE", "bootstrap", "development", "test", "performance")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.OptionalEnum("SEED_ENVIRONMENT", "development", "test", "staging", "production")
+			l.RequiredWhen("SEED_ENVIRONMENT", "SEED_PROFILE != \"\"")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SEED_MANIFEST", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SEED_GENERATOR_SEED", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("SEED_SECRET_ROOT", "")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.StringList("SEED_FIRST_PARTY_REDIRECT_URIS", nil)
+			l.RequiredWhen("SEED_FIRST_PARTY_REDIRECT_URIS", "SEED_ENVIRONMENT=production && SEED_PROFILE=bootstrap")
+		}, ""),
 	}
+	return fields
 }
 
 func declaredConfigDescriptions() map[string]string {

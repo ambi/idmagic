@@ -61,6 +61,15 @@ func RenderConfigReference() (string, error) {
 	return renderConfigReference(configReferenceSections, configFieldDescriptions, ProductFeatureRegistry())
 }
 
+func mustDescribeConfigField(read func(*ConfigLoader), value string) ConfigField {
+	l := NewConfigLoader(func(string) string { return value })
+	read(l)
+	if err := l.Err(); err != nil {
+		panic(fmt.Errorf("invalid configuration declaration: %w", err))
+	}
+	return l.Fields()[0]
+}
+
 // renderConfigReference は描画の計算そのものである。節・説明・registry を引数で受けるのは、
 // 乖離を報告する経路をテストから踏めるようにするためである。製品の表を書き換えて踏ませると、
 // 並行して走る他のテストが同じ表を読むので競合になる。

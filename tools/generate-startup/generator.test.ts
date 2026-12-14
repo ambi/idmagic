@@ -72,15 +72,15 @@ describe('起動時設定の宣言', () => {
     const source = renderConfiguration(parseConfiguration(probe()))
     expect(source).toContain('if values.MODE == "remote"')
     expect(source).toContain('values.ENDPOINT != ""')
-    expect(source).toContain('RequiredWhen: "MODE=remote"')
+    expect(source.split('l.RequiredWhen("ENDPOINT", "MODE=remote")').length - 1).toBe(2)
     expect(source).toContain('Fields: declaredProbeFields()')
   })
   test('宣言の変更が型付きの読み込みと表示へ反映される', () => {
     const input = probe()
     input.sections[0]!.fields[0]!.default = 'remote'
     const source = renderConfiguration(parseConfiguration(input))
-    expect(source).toContain('l.Enum("MODE", "remote", "local", "remote")')
-    expect(source).toContain('Default: "remote"')
+    expect(source.split('l.Enum("MODE", "remote", "local", "remote")').length - 1).toBe(2)
+    expect(source).toContain('mustDescribeConfigField(func(l *ConfigLoader)')
   })
   test('未知のキーと列挙値を条件から参照できない', () => {
     for (const condition of [
@@ -125,12 +125,12 @@ describe('起動時設定の宣言', () => {
     input.sections[0]!.fields[0]!.parser = 'OptionalEnum'
     expect(() => parseConfiguration(input)).toThrow('no default')
   })
-  test('型と範囲に反するデフォルトを拒否する', () => {
+  test('Go の型に収まらないデフォルトを拒否する', () => {
     for (const field of [
       { parser: 'Bool', default: 'false' },
-      { parser: 'PositiveInt', default: 0 },
+      { parser: 'PositiveInt', default: 'zero' },
       { parser: 'NonNegativeInt32', default: 2147483648 },
-      { parser: 'PositiveDuration', default: '-1s' },
+      { parser: 'PositiveDuration', default: 1 },
     ]) {
       expect(() =>
         parseConfiguration({

@@ -7,6 +7,44 @@ import (
 	"testing"
 )
 
+func TestDeclaredFieldDescriptionUsesGoParser(t *testing.T) {
+	t.Parallel()
+	field := mustDescribeConfigField(func(l *ConfigLoader) {
+		l.PositiveDuration("TTL", mustConfigDuration("1500ms"))
+	}, "")
+	if field.Type != fieldTypeDuration || field.Default != "1.5s" || field.Constraint != "> 0" {
+		t.Fatalf("duration description = %+v", field)
+	}
+	field = mustDescribeConfigField(func(l *ConfigLoader) {
+		l.RequiredEnumFold("MODE", "static", "remote")
+	}, "static")
+	if !field.Required || field.Default != "" || !slices.Equal(field.Allowed, []string{"static", "remote"}) {
+		t.Fatalf("required enum description = %+v", field)
+	}
+	field = mustDescribeConfigField(func(l *ConfigLoader) { l.Secret("TOKEN") }, "")
+	if !field.Secret || field.Default != "" {
+		t.Fatalf("secret description = %+v", field)
+	}
+}
+
+func TestDeclaredFieldDescriptionRejectsInvalidDefaults(t *testing.T) {
+	t.Parallel()
+	for _, read := range []func(*ConfigLoader){
+		func(l *ConfigLoader) { l.PositiveInt("COUNT", 0) },
+		func(l *ConfigLoader) { l.Enum("MODE", "unknown", "local", "remote") },
+		func(l *ConfigLoader) { l.PositiveDuration("TTL", mustConfigDuration("invalid")) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("invalid declaration did not fail")
+				}
+			}()
+			mustDescribeConfigField(read, "")
+		}()
+	}
+}
+
 func TestDeclaredConfigurationMatchesLoadedMetadata(t *testing.T) {
 	t.Parallel()
 	for _, section := range configReferenceSections {

@@ -49,11 +49,13 @@ func LoadAPIConfig(l *ConfigLoader) APIConfig {
 	cfg.LogLevel = values.LOG_LEVEL
 	cfg.RequestIDTrustInbound = values.REQUEST_ID_TRUST_INBOUND
 	cfg.TenantBaseDomain = values.TENANT_BASE_DOMAIN
-	cfg.TrustedProxies = values.TRUSTED_PROXY_CIDRS
+	cfg.TrustedProxies = loadTrustedProxies(l, "TRUSTED_PROXY_CIDRS", values.TRUSTED_PROXY_CIDRS)
 	cfg.DrainGracePeriod = values.DRAIN_GRACE_PERIOD_SECONDS
 	cfg.PaginationCursorSecret = values.PAGINATION_CURSOR_SECRET
 	cfg.NegotiateConfigFile = values.NEGOTIATE_CONFIG_FILE
-	cfg.EntraRealmDiscovery = values.ENTRA_REALM_DISCOVERY_URL
+	if values.ENTRA_REALM_DISCOVERY == "microsoft" {
+		cfg.EntraRealmDiscovery = loadEntraRealmDiscovery(l, "ENTRA_REALM_DISCOVERY_URL", values.ENTRA_REALM_DISCOVERY_URL)
+	}
 
 	cfg.RateLimits = rlports.RateLimitConfigs{
 		"resource_access": {

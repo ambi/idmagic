@@ -127,19 +127,39 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 	cfg.OpenBaoToken = values.OPENBAO_TOKEN
 	cfg.OpenBaoTransitMount = values.OPENBAO_TRANSIT_MOUNT
 	cfg.OpenBaoDataKeyPrefix = values.OPENBAO_DATA_KEY_PREFIX
+	if cfg.DataKeyProvider == "openbao" {
+		validateDeclaredOpenbaoKeyPrefix(l, "OPENBAO_DATA_KEY_PREFIX", cfg.OpenBaoDataKeyPrefix)
+	}
 
 	cfg.EmailSender = values.EMAIL_SENDER
 	cfg.SMTPHost = values.SMTP_HOST
 	cfg.SMTPFrom = values.SMTP_FROM
 	cfg.SMTPTLSMode = emailSMTP.SMTPTLSMode(values.SMTP_TLS)
-	cfg.SMTPPort = values.SMTP_PORT
+	cfg.SMTPPort = smtpPort(values.SMTP_PORT, cfg.SMTPTLSMode)
 	cfg.SMTPUser = values.SMTP_USERNAME
 	cfg.SMTPPass = values.SMTP_PASSWORD
 	cfg.SMTPHelo = values.SMTP_HELO
 	cfg.SMTPTimeout = time.Duration(values.SMTP_TIMEOUT_SECONDS) * time.Second
 	cfg.DefaultLocale = values.DEFAULT_LOCALE
+	validateDeclaredLocale(l, "DEFAULT_LOCALE", cfg.DefaultLocale)
 	cfg.BreachedPasswordChecker = values.BREACHED_PASSWORD_CHECKER
 	return cfg
+}
+
+func smtpPort(port int, mode emailSMTP.SMTPTLSMode) int {
+	if port != 0 {
+		return port
+	}
+	switch mode {
+	case emailSMTP.SMTPTLSSTARTTLS:
+		return 587
+	case emailSMTP.SMTPTLSImplicit:
+		return 465
+	case emailSMTP.SMTPTLSNone:
+		return 25
+	default:
+		return 0
+	}
 }
 
 func validateDeclaredOpenbaoKeyPrefix(l *ConfigLoader, key, value string) {

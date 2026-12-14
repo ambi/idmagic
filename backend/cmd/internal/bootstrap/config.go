@@ -113,6 +113,14 @@ func NewConfigLoader(getenv func(string) string) *ConfigLoader {
 	return &ConfigLoader{getenv: getenv, index: map[string]int{}}
 }
 
+func mustConfigDuration(value string) time.Duration {
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		panic(fmt.Errorf("invalid configuration duration default: %w", err))
+	}
+	return duration
+}
+
 func (l *ConfigLoader) fail(key, problem string) {
 	l.errs = append(l.errs, ConfigError{Key: key, Problem: problem})
 }
@@ -176,9 +184,9 @@ func (l *ConfigLoader) RequiredWhen(key, condition string) {
 	}
 }
 
-// Fields returns every key read through this loader, in first-read order.
-// The ConfigurationReference generator loads each process's config into its
-// own loader and renders these rows (REQ-SYSTEM-017).
+// Fields は、型別のパーサーが記録した全項目を最初に読んだ順で返す。
+// ConfigurationReference は、宣言から生成した個別のパーサー呼び出しの
+// 記録を使い、プロセスの読み込み時の分岐に依存しない (REQ-SYSTEM-017)。
 func (l *ConfigLoader) Fields() []ConfigField { return slices.Clone(l.fields) }
 
 // Err returns the aggregated validation error accumulated so far, or nil if

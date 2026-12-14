@@ -38,3 +38,12 @@ for (const [path, source] of outputs) {
   }
 }
 if (stale) process.exit(1)
+const validation = Bun.spawnSync(
+  ['go', 'run', './backend/cmd/idmagic-config-reference', '--validate'],
+  {
+    cwd: root,
+    stdout: 'inherit',
+    stderr: 'inherit',
+  },
+)
+if (validation.exitCode !== 0) process.exit(validation.exitCode)

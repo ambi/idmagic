@@ -24,6 +24,7 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("idmagic-config-reference", flag.ContinueOnError)
 	output := flags.String("output", "docs/operations/configuration.md", "path of the generated configuration reference")
 	check := flags.Bool("check", false, "fail instead of writing when the file is out of date")
+	validate := flags.Bool("validate", false, "validate declarations without reading or writing the reference")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -31,6 +32,9 @@ func run(args []string) error {
 	generated, err := bootstrap.RenderConfigReference()
 	if err != nil {
 		return err
+	}
+	if *validate {
+		return nil
 	}
 
 	if !*check {
