@@ -533,3 +533,73 @@ func (q *Queries) ListJobsForAdmin(ctx context.Context, arg ListJobsForAdminPara
 	}
 	return items, nil
 }
+
+const listJobsForAdminBefore = `-- name: ListJobsForAdminBefore :many
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
+  lease_owner, lease_expires_at, run_at, created_at, updated_at
+FROM jobs
+WHERE ($1::text IS NULL OR tenant_id = $1::text::uuid)
+  AND ($2::text[] IS NULL OR status = ANY($2::text[]))
+  AND ($3::text[] IS NULL OR kind = ANY($3::text[]))
+  AND ($4::text IS NULL OR lane = $4::text)
+  AND ($5::timestamptz IS NULL
+    OR (created_at, id) > ($5::timestamptz, $6::text::uuid))
+ORDER BY created_at ASC, id ASC
+LIMIT $7
+`
+
+type ListJobsForAdminBeforeParams struct {
+	TenantID       pgtype.Text
+	Statuses       []string
+	Kinds          []string
+	Lane           pgtype.Text
+	AfterCreatedAt pgtype.Timestamptz
+	AfterID        pgtype.Text
+	PageLimit      int32
+}
+
+// prev ページは、基準点より新しい側を古い順の逆走査で limit+1 件だけ読み、呼び出し側が逆順に戻す。
+func (q *Queries) ListJobsForAdminBefore(ctx context.Context, arg ListJobsForAdminBeforeParams) ([]*Job, error) {
+	rows, err := q.db.Query(ctx, listJobsForAdminBefore,
+		arg.TenantID,
+		arg.Statuses,
+		arg.Kinds,
+		arg.Lane,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Job
+	for rows.Next() {
+		var i Job
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Kind,
+			&i.Lane,
+			&i.Status,
+			&i.Params,
+			&i.Result,
+			&i.Error,
+			&i.Attempts,
+			&i.MaxAttempts,
+			&i.DedupKey,
+			&i.LeaseOwner,
+			&i.LeaseExpiresAt,
+			&i.RunAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

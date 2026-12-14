@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 // =====================================================================
@@ -54,6 +55,18 @@ func (r *TenantRepository) FindAll(_ context.Context) ([]*tenancydomain.Tenant, 
 	}
 	slices.SortFunc(out, func(a, b *tenancydomain.Tenant) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
+}
+
+func (r *TenantRepository) ListPage(_ context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]*tenancydomain.Tenant, 0, len(r.tenants))
+	for _, tenant := range r.tenants {
+		cloned := *tenant
+		out = append(out, &cloned)
+	}
+	slices.SortFunc(out, func(a, b *tenancydomain.Tenant) int { return strings.Compare(a.ID, b.ID) })
+	return tenantports.PageTenants(out, page), nil
 }
 
 func (r *TenantRepository) Save(_ context.Context, tenant *tenancydomain.Tenant) error {

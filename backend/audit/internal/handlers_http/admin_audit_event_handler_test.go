@@ -23,6 +23,7 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/ambi/idmagic/backend/audit"
 	auditmemory "github.com/ambi/idmagic/backend/audit/internal/db_memory"
@@ -82,6 +83,11 @@ func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenanc
 
 func (r *singleTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {
 	return []*tenancydomain.Tenant{r.tenant}, nil
+}
+
+func (r *singleTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	all, err := r.FindAll(ctx)
+	return tenantports.PageTenants(all, page), err
 }
 
 func (r *singleTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }

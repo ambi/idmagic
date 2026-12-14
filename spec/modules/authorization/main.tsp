@@ -127,6 +127,16 @@ model ListRelationTuplesSuccess_200 {
   @body body: ListRelationTuplesHttpResponse;
 }
 
+union ListRelationTuplesError400Body {
+  IdMagic.Contract.InvalidRequestError,
+}
+
+model ListRelationTuplesError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: ListRelationTuplesError400Body;
+}
+
 union ListRelationTuplesError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -138,7 +148,7 @@ model ListRelationTuplesError403 {
   @body body: ListRelationTuplesError403Body;
 }
 
-@doc("テナントの RelationTuple を絞り込み条件で一覧する。どの絞り込み条件も任意で、レスポンスはページの上限で止まる。")
+@doc("テナントの RelationTuple を絞り込み条件で、タプルの構成要素の辞書順に、双方向のキーセットページングで一覧する。どの絞り込み条件も任意で、レスポンスはページの上限で止まる。カーソルはレスポンスの Link レスポンスヘッダー（`rel=\"prev\"` と `rel=\"next\"`）から得る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
 @TypeSpec.OpenAPI.operationId("ListRelationTuples")
 @route("/api/admin/v1/authorization/relation-tuples")
@@ -149,8 +159,9 @@ op ListRelationTuples(
   @query relation?: string,
   @query subject_type?: string,
   @query subject_id?: string,
+  @query cursor?: string,
   @query limit?: int32
-): ListRelationTuplesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListRelationTuplesError403;
+): ListRelationTuplesSuccess_200 | ListRelationTuplesError400 | IdMagic.Contract.AuthenticationRequiredResponse | ListRelationTuplesError403;
 
 model WriteRelationTuplesHttpResponse {
   written_count: int32;

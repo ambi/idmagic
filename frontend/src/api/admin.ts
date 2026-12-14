@@ -115,6 +115,7 @@ import {
   readSnapshotIfNeeded,
   replaceResource,
   request,
+  requestCursorPage,
   requestPage,
   tenantURL,
 } from './core'
@@ -1117,7 +1118,8 @@ export type AdminJobQuery = {
 
 export type AdminJobPage = {
   jobs: AdminJob[]
-  next_cursor?: string
+  previousCursor: string | null
+  nextCursor: string | null
 }
 
 function adminJobParams(query: AdminJobQuery): URLSearchParams {
@@ -1135,7 +1137,10 @@ function adminJobParams(query: AdminJobQuery): URLSearchParams {
 // 全テナントを扱わせる。
 async function fetchJobPage(base: string, query: AdminJobQuery): Promise<AdminJobPage> {
   const params = adminJobParams(query)
-  return request<AdminJobPage>(params.size > 0 ? `${base}?${params.toString()}` : base)
+  const page = await requestCursorPage<{ jobs: AdminJob[] }>(
+    params.size > 0 ? `${base}?${params.toString()}` : base,
+  )
+  return { jobs: page.body.jobs, previousCursor: page.previousCursor, nextCursor: page.nextCursor }
 }
 
 export async function listAdminJobs(query: AdminJobQuery = {}): Promise<AdminJobPage> {
@@ -1523,7 +1528,18 @@ export async function updateTenantGroupAttributeSchema(
 }
 
 export async function listAdminTenants(): Promise<AdminTenant[]> {
-  return (await request<AdminTenantListResponse>('/api/admin/v1/tenants')).tenants
+  const tenants: AdminTenant[] = []
+  let cursor: string | undefined
+  do {
+    const page = await requestCursorPage<AdminTenantListResponse>(
+      cursor
+        ? `/api/admin/v1/tenants?cursor=${encodeURIComponent(cursor)}`
+        : '/api/admin/v1/tenants',
+    )
+    tenants.push(...page.body.tenants)
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return tenants
 }
 
 export async function getAdminTenant(realm: string): Promise<AdminTenant> {
@@ -1736,7 +1752,26 @@ export async function removeAdminGroupMember(
 }
 
 export async function getAdminUserGroups(id: string): Promise<AdminUserGroups> {
-  return request(`/api/admin/v1/users/${encodeURIComponent(id)}/groups`)
+  const base = `/api/admin/v1/users/${encodeURIComponent(id)}/groups`
+  const groups: AdminGroup[] = []
+  let summary: Omit<AdminUserGroups, 'groups'> | undefined
+  let cursor: string | undefined
+  do {
+    const page = await requestCursorPage<AdminUserGroups>(
+      cursor ? `${base}?cursor=${encodeURIComponent(cursor)}` : base,
+    )
+    const { groups: pageGroups, ...rest } = page.body
+    groups.push(...pageGroups)
+    summary ??= rest
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return {
+    groups,
+    direct_roles: summary?.direct_roles ?? [],
+    group_roles: summary?.group_roles ?? [],
+    effective_roles: summary?.effective_roles ?? [],
+    role_sources: summary?.role_sources ?? [],
+  }
 }
 
 export async function listAdminAgents(): Promise<AdminAgent[]> {
@@ -2767,9 +2802,10 @@ export async function deleteCrossAppAccessRedeemPolicy(
 const authorizationModelPath = '/api/admin/v1/authorization/model'
 const relationTuplesPath = '/api/admin/v1/authorization/relation-tuples'
 
-// サーバーの一覧の上限と同じ値を明示して要求し、応答の件数から打ち切りの可能性を判定する
-// (REQ-AUTHORIZATION-012)。応答は打ち切りを示すフィールドを持たない。
+// 一覧はサーバーのキーセットページを追い、この件数で打ち切って「ほかにも存在し得る」
+// ことを画面に示す (REQ-AUTHORIZATION-012)。1 回の要求はサーバーの最大ページサイズまで。
 export const RELATION_TUPLE_LIST_LIMIT = 1000
+export const RELATION_TUPLE_PAGE_LIMIT = 200
 
 // findAuthorizationModel は未登録または存在しないバージョンを null で返す。
 export async function findAuthorizationModel(
@@ -2806,11 +2842,24 @@ export async function publishAuthorizationModel(
 export async function listRelationTuples(
   filters: RelationTupleFilters,
 ): Promise<{ tuples: RelationTuple[]; consistency: string }> {
-  const query = new URLSearchParams({ limit: String(RELATION_TUPLE_LIST_LIMIT) })
+  const query = new URLSearchParams({ limit: String(RELATION_TUPLE_PAGE_LIMIT) })
   for (const [key, value] of Object.entries(filters)) {
     if (value) query.set(key, value)
   }
-  return request(`${relationTuplesPath}?${query}`)
+  const tuples: RelationTuple[] = []
+  let consistency = ''
+  let cursor: string | undefined
+  do {
+    const params = new URLSearchParams(query)
+    if (cursor) params.set('cursor', cursor)
+    const page = await requestCursorPage<{ tuples: RelationTuple[]; consistency: string }>(
+      `${relationTuplesPath}?${params}`,
+    )
+    tuples.push(...page.body.tuples)
+    consistency ||= page.body.consistency
+    cursor = page.nextCursor ?? undefined
+  } while (cursor && tuples.length < RELATION_TUPLE_LIST_LIMIT)
+  return { tuples, consistency }
 }
 
 export async function writeRelationTuples(

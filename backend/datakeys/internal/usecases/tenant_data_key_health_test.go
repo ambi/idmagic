@@ -9,6 +9,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 type fakeTenantRepo struct {
@@ -30,6 +31,12 @@ func (f *fakeTenantRepo) FindByRealm(ctx context.Context, realm string) (*tenanc
 
 func (f *fakeTenantRepo) FindAll(ctx context.Context) ([]*tenancydomain.Tenant, error) {
 	return f.tenants, nil
+}
+
+func (f *fakeTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	all, err := f.FindAll(ctx)
+	tenantports.SortTenantsByID(all)
+	return tenantports.PageTenants(all, page), err
 }
 
 func (f *fakeTenantRepo) Save(ctx context.Context, tenant *tenancydomain.Tenant) error {

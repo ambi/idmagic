@@ -302,6 +302,27 @@ export async function requestPage<T>(url: string, init?: RequestInit): Promise<P
   }
 }
 
+// CursorPage は総件数を持たないキーセット一覧の応答: cursor だけが Link ヘッダに出て、
+// Pagination-* ヘッダは契約に含まれない。
+export type CursorPage<T> = {
+  body: T
+  previousCursor: string | null
+  nextCursor: string | null
+}
+
+export async function requestCursorPage<T>(
+  url: string,
+  init?: RequestInit,
+): Promise<CursorPage<T>> {
+  const { body, response } = await doFetch<T>(url, init)
+  const link = response.headers?.get('Link') ?? null
+  return {
+    body,
+    previousCursor: parseCursorForRel(link, 'prev'),
+    nextCursor: parseCursorForRel(link, 'next'),
+  }
+}
+
 type PageRel = 'first' | 'prev' | 'next' | 'last'
 
 function linkURLForRel(link: string | null, rel: PageRel): URL | null {

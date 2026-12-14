@@ -293,6 +293,12 @@ func (r tenantsByID) FindAll(context.Context) ([]*tenancydomain.Tenant, error) {
 	return out, nil
 }
 
+func (r tenantsByID) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	all, err := r.FindAll(ctx)
+	tenantports.SortTenantsByID(all)
+	return tenantports.PageTenants(all, page), err
+}
+
 func (r tenantsByID) Save(_ context.Context, tenant *tenancydomain.Tenant) error {
 	r[tenant.ID] = *tenant
 	return nil
@@ -327,6 +333,10 @@ func (erroringTenantRepo) FindByRealm(context.Context, string) (*tenancydomain.T
 }
 
 func (erroringTenantRepo) FindAll(context.Context) ([]*tenancydomain.Tenant, error) {
+	return nil, errors.New("boom")
+}
+
+func (erroringTenantRepo) ListPage(context.Context, tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
 	return nil, errors.New("boom")
 }
 

@@ -57,23 +57,23 @@ func mustLane(t *testing.T, kind jobsdomain.JobKind) jobsdomain.ExecutionLane {
 func TestListJobsForAdmin_StaysInsideTheTenant(t *testing.T) {
 	repo, _ := seedAdminJobs(t)
 
-	page, err := jobsusecases.ListJobsForAdmin(context.Background(), jobsusecases.AdminJobDeps{Repo: repo},
+	jobs, err := jobsusecases.ListJobsForAdmin(context.Background(), jobsusecases.AdminJobDeps{Repo: repo},
 		jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: "tenant-a"}})
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
-	if len(page.Jobs) != 3 {
-		t.Fatalf("got %d jobs, want 3", len(page.Jobs))
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs, want 3", len(jobs))
 	}
-	for _, j := range page.Jobs {
+	for _, j := range jobs {
 		if j.TenantID != "tenant-a" {
 			t.Fatalf("job %s belongs to %q, want tenant-a only", j.ID, j.TenantID)
 		}
 	}
 	// 新しい順。
-	for i := 1; i < len(page.Jobs); i++ {
-		if page.Jobs[i-1].CreatedAt.Before(page.Jobs[i].CreatedAt) {
-			t.Fatalf("jobs are not newest-first: %v then %v", page.Jobs[i-1].CreatedAt, page.Jobs[i].CreatedAt)
+	for i := 1; i < len(jobs); i++ {
+		if jobs[i-1].CreatedAt.Before(jobs[i].CreatedAt) {
+			t.Fatalf("jobs are not newest-first: %v then %v", jobs[i-1].CreatedAt, jobs[i].CreatedAt)
 		}
 	}
 }
@@ -82,13 +82,13 @@ func TestListJobsForAdmin_StaysInsideTheTenant(t *testing.T) {
 func TestListJobsForAdmin_AllTenantsRequiresAnAuthorizedScope(t *testing.T) {
 	repo, _ := seedAdminJobs(t)
 
-	page, err := jobsusecases.ListJobsForAdmin(context.Background(), jobsusecases.AdminJobDeps{Repo: repo},
+	jobs, err := jobsusecases.ListJobsForAdmin(context.Background(), jobsusecases.AdminJobDeps{Repo: repo},
 		jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{AllTenants: true}})
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
-	if len(page.Jobs) != 4 {
-		t.Fatalf("got %d jobs across tenants, want 4", len(page.Jobs))
+	if len(jobs) != 4 {
+		t.Fatalf("got %d jobs across tenants, want 4", len(jobs))
 	}
 
 	// テナントも横断も指定しない範囲は、既定で全件を返さずに拒否する。
@@ -111,8 +111,8 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
-	if len(byKind.Jobs) != 1 || byKind.Jobs[0].Kind != jobsdomain.KindUserImportApply {
-		t.Fatalf("kind filter returned %#v", byKind.Jobs)
+	if len(byKind) != 1 || byKind[0].Kind != jobsdomain.KindUserImportApply {
+		t.Fatalf("kind filter returned %#v", byKind)
 	}
 
 	byStatus, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
@@ -122,8 +122,8 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
-	if len(byStatus.Jobs) != 0 {
-		t.Fatalf("status filter returned %d jobs, want 0", len(byStatus.Jobs))
+	if len(byStatus) != 0 {
+		t.Fatalf("status filter returned %d jobs, want 0", len(byStatus))
 	}
 
 	byLane, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
@@ -133,56 +133,61 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
-	if len(byLane.Jobs) != 1 || byLane.Jobs[0].Lane != jobsdomain.LaneBulk {
-		t.Fatalf("lane filter returned %#v", byLane.Jobs)
+	if len(byLane) != 1 || byLane[0].Lane != jobsdomain.LaneBulk {
+		t.Fatalf("lane filter returned %#v", byLane)
 	}
 }
 
-//spec:covers REQ-JOBS-012: カーソルはページを継いで重複も欠落も生まず、絞り込みが変われば拒否される。
-func TestListJobsForAdmin_CursorContinuesAndBindsTheFilter(t *testing.T) {
+//spec:covers REQ-JOBS-012: キーセットの基準点はページを継いで重複も欠落も生まず、前のページは基準点より新しい側を新しい順のまま返す。
+func TestListJobsForAdmin_KeysetContinuesBothWays(t *testing.T) {
 	repo, _ := seedAdminJobs(t)
 	ctx := context.Background()
 	deps := jobsusecases.AdminJobDeps{Repo: repo}
 	scope := jobsusecases.TenantScope{TenantID: "tenant-a"}
 
-	first, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: scope, Limit: 2})
+	// Limit は先読み込みの値 (表示件数 + 1) として渡す。
+	first, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: scope, Limit: 3})
 	if err != nil {
 		t.Fatalf("first page: %v", err)
 	}
-	if len(first.Jobs) != 2 || first.NextCursor == "" {
-		t.Fatalf("first page = %d jobs, cursor %q", len(first.Jobs), first.NextCursor)
+	if len(first) != 3 {
+		t.Fatalf("first page = %d jobs, want 2 + lookahead", len(first))
 	}
+	boundary := first[1]
 
-	second, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: scope, Limit: 2, Cursor: first.NextCursor})
+	second, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
+		Scope: scope, Limit: 3,
+		BoundaryCreatedAt: boundary.CreatedAt, BoundaryID: boundary.ID,
+	})
 	if err != nil {
 		t.Fatalf("second page: %v", err)
 	}
-	if len(second.Jobs) != 1 {
-		t.Fatalf("second page = %d jobs, want 1", len(second.Jobs))
-	}
-	if second.NextCursor != "" {
-		t.Fatalf("last page must not offer a cursor, got %q", second.NextCursor)
+	if len(second) != 1 {
+		t.Fatalf("second page = %d jobs, want 1", len(second))
 	}
 	seen := map[string]bool{}
-	for _, j := range append(append([]*jobsdomain.Job{}, first.Jobs...), second.Jobs...) {
+	for _, j := range append(append([]*jobsdomain.Job{}, first[:2]...), second...) {
 		if seen[j.ID] {
 			t.Fatalf("job %s appeared on both pages", j.ID)
 		}
 		seen[j.ID] = true
 	}
 
-	// 絞り込みを変えたカーソルは、黙って別の位置に読み替えず拒否する。
-	if _, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
-		Scope: scope, Limit: 2, Cursor: first.NextCursor, Lane: jobsdomain.LaneBulk,
-	}); !errors.Is(err, jobsusecases.ErrJobCursorMismatch) {
-		t.Fatalf("changed filter with an old cursor: err = %v, want ErrJobCursorMismatch", err)
+	// 前のページは、次のページの先頭を基準点に、基準点より新しい側を新しい順で返す。
+	previous, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
+		Scope: scope, Limit: 3, Backward: true,
+		BoundaryCreatedAt: second[0].CreatedAt, BoundaryID: second[0].ID,
+	})
+	if err != nil {
+		t.Fatalf("previous page: %v", err)
 	}
-
-	// 別テナントで発行されたカーソルも同じ理由で拒否する。
-	if _, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
-		Scope: jobsusecases.TenantScope{TenantID: "tenant-b"}, Limit: 2, Cursor: first.NextCursor,
-	}); !errors.Is(err, jobsusecases.ErrJobCursorMismatch) {
-		t.Fatalf("cursor from another tenant: err = %v, want ErrJobCursorMismatch", err)
+	if len(previous) != 2 {
+		t.Fatalf("previous page = %d jobs, want 2", len(previous))
+	}
+	for i, j := range previous {
+		if j.ID != first[i].ID {
+			t.Fatalf("previous page row %d = %s, want %s", i, j.ID, first[i].ID)
+		}
 	}
 }
 
@@ -197,7 +202,7 @@ func TestGetJobForAdmin_HidesOtherTenants(t *testing.T) {
 		t.Fatalf("list: %v", err)
 	}
 	var foreign *jobsdomain.Job
-	for _, j := range all.Jobs {
+	for _, j := range all {
 		if j.TenantID == "tenant-b" {
 			foreign = j
 		}
@@ -221,11 +226,11 @@ func TestCancelJobForAdmin(t *testing.T) {
 	var emitted []spec.DomainEvent
 	deps := adminCancelDeps(repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
 
-	page, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: "tenant-a"}})
+	jobs, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: "tenant-a"}})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	target := page.Jobs[0]
+	target := jobs[0]
 
 	canceled, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, base)
 	if err != nil {
@@ -467,7 +472,7 @@ func TestCancelJobForAdmin_HidesOtherTenants(t *testing.T) {
 		t.Fatalf("list: %v", err)
 	}
 	var foreign *jobsdomain.Job
-	for _, j := range all.Jobs {
+	for _, j := range all {
 		if j.TenantID == "tenant-b" {
 			foreign = j
 		}

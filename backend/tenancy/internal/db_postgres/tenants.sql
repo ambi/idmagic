@@ -23,3 +23,17 @@ updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at;
 
 -- name: DiscardTenant :exec
 DELETE FROM tenants WHERE id = $1;
+
+-- name: ListTenantsPageAfter :many
+-- 順方向のページは基準点より大きい id だけを昇順で読む。
+SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
+WHERE (sqlc.narg(after_id)::text IS NULL OR id > sqlc.narg(after_id)::text)
+ORDER BY id
+LIMIT sqlc.arg(page_limit);
+
+-- name: ListTenantsPageBefore :many
+-- 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
+SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
+WHERE (sqlc.narg(before_id)::text IS NULL OR id < sqlc.narg(before_id)::text)
+ORDER BY id DESC
+LIMIT sqlc.arg(page_limit);

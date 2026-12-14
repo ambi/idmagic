@@ -538,7 +538,18 @@ func TenantRoleNames(ctx context.Context, deps AdminGroupDeps) ([]string, error)
 	return groupdomain.EffectiveRoles(append(userRoles, groupRoles...), nil), nil
 }
 
-func UserGroups(ctx context.Context, deps AdminGroupDeps, sub string) (*UserGroupView, error) {
+// UserGroupPage は所属グループ一覧の (name, id) キーセットの切り出し条件。
+// ロール集計は全所属から算出するため、ページは Groups だけに掛かる。
+type UserGroupPage struct {
+	AfterName string
+	AfterID   string
+	Backward  bool
+	// Limit は読み飛ばし判定の先読みを含む件数 (要求 limit + 1)。0 以下は
+	// ページングしない呼び出し側 (認可経路など) のため上限を掛けない。
+	Limit int
+}
+
+func UserGroups(ctx context.Context, deps AdminGroupDeps, sub string, page UserGroupPage) (*UserGroupView, error) {
 	tenantID := tenantports.TenantID(ctx)
 	user, err := deps.UserRepo.FindBySub(ctx, sub)
 	if err != nil {
@@ -555,12 +566,48 @@ func UserGroups(ctx context.Context, deps AdminGroupDeps, sub string) (*UserGrou
 	groupRoles := groupdomain.EffectiveRoles(nil, groups)
 	effectiveRoles := groupdomain.EffectiveRoles(directRoles, groups)
 	return &UserGroupView{
-		Groups:         groups,
+		Groups:         pageUserGroups(groups, page),
 		DirectRoles:    directRoles,
 		GroupRoles:     groupRoles,
 		EffectiveRoles: effectiveRoles,
 		RoleSources:    roleAssignmentSources(directRoles, effectiveRoles, groups),
 	}, nil
+}
+
+// pageUserGroups は (name, id) 昇順の所属一覧からキーセットの窓を切る。Backward の
+// 窓は基準点より手前のうち最後の Limit 件で、昇順のまま返す（先頭が先読み行）。
+func pageUserGroups(groups []*groupdomain.Group, page UserGroupPage) []*groupdomain.Group {
+	sorted := slices.Clone(groups)
+	slices.SortFunc(sorted, func(a, b *groupdomain.Group) int {
+		if order := strings.Compare(a.Name, b.Name); order != 0 {
+			return order
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	after := page.AfterName != "" || page.AfterID != ""
+	var window []*groupdomain.Group
+	if page.Backward {
+		for _, group := range sorted {
+			if !after || group.Name < page.AfterName ||
+				(group.Name == page.AfterName && group.ID < page.AfterID) {
+				window = append(window, group)
+			}
+		}
+		if page.Limit > 0 && len(window) > page.Limit {
+			window = window[len(window)-page.Limit:]
+		}
+		return window
+	}
+	for _, group := range sorted {
+		if !after || group.Name > page.AfterName ||
+			(group.Name == page.AfterName && group.ID > page.AfterID) {
+			window = append(window, group)
+		}
+	}
+	if page.Limit > 0 && len(window) > page.Limit {
+		window = window[:page.Limit]
+	}
+	return window
 }
 
 func roleAssignmentSources(directRoles, effectiveRoles []string, groups []*groupdomain.Group) []RoleAssignmentSource {

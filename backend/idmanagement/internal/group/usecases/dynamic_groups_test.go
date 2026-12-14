@@ -144,14 +144,14 @@ func TestDynamicGroupRuleAdmitsOnlyMatchingActiveUsers(t *testing.T) {
 
 	// 実効ロールがその所属を参照していること。
 	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
-	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
+	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(view.EffectiveRoles, "catalog:read") {
 		t.Fatalf("u_eng の実効ロール = %v", view.EffectiveRoles)
 	}
-	sales, err := groupusecases.UserGroups(ctx, adminDeps, "u_sales")
+	sales, err := groupusecases.UserGroups(ctx, adminDeps, "u_sales", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatal(err)
 	}
 	enabledVersion := enabled.Version
-	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
+	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatalf("バージョンが %d から %d へ戻った", enabledVersion, updated.Version)
 	}
 	// 「直ちに実効ロールから除外される」。再評価を待たずに落ちること。
-	stale, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
+	stale, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		}
 	}
 	// 権限が戻っていること。除外されたままでは再評価した意味が無い。
-	restored, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng")
+	restored, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}

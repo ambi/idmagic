@@ -110,3 +110,17 @@ WHERE (sqlc.narg(tenant_id)::text IS NULL OR tenant_id = sqlc.narg(tenant_id)::t
     OR (created_at, id) < (sqlc.narg(before_created_at)::timestamptz, sqlc.narg(before_id)::text::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_limit);
+
+-- name: ListJobsForAdminBefore :many
+-- prev ページは、基準点より新しい側を古い順の逆走査で limit+1 件だけ読み、呼び出し側が逆順に戻す。
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
+  lease_owner, lease_expires_at, run_at, created_at, updated_at
+FROM jobs
+WHERE (sqlc.narg(tenant_id)::text IS NULL OR tenant_id = sqlc.narg(tenant_id)::text::uuid)
+  AND (sqlc.narg(statuses)::text[] IS NULL OR status = ANY(sqlc.narg(statuses)::text[]))
+  AND (sqlc.narg(kinds)::text[] IS NULL OR kind = ANY(sqlc.narg(kinds)::text[]))
+  AND (sqlc.narg(lane)::text IS NULL OR lane = sqlc.narg(lane)::text)
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+    OR (created_at, id) > (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::text::uuid))
+ORDER BY created_at ASC, id ASC
+LIMIT sqlc.arg(page_limit);

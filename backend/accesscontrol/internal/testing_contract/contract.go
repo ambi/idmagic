@@ -152,7 +152,7 @@ func RunRelationTupleRepositoryContract(t *testing.T, newFixture NewFixture) {
 		if result.DeletedCount != 2 {
 			t.Fatalf("DeletedCount = %d, want 2 (resource side and subject side)", result.DeletedCount)
 		}
-		remaining, err := f.Tuples.List(ctx, tenantA, accessinternalports.RelationTupleFilter{}, 0)
+		remaining, err := f.Tuples.List(ctx, tenantA, accessinternalports.RelationTupleFilter{}, accessinternalports.RelationTuplePage{})
 		if err != nil {
 			t.Fatalf("List returned error: %v", err)
 		}
@@ -198,7 +198,7 @@ func RunRelationTupleRepositoryContract(t *testing.T, newFixture NewFixture) {
 		if _, err := f.Tuples.Write(ctx, tenantA, accessinternalports.TupleWrite{Writes: writes}); err != nil {
 			t.Fatalf("Write returned error: %v", err)
 		}
-		filtered, err := f.Tuples.List(ctx, tenantA, accessinternalports.RelationTupleFilter{Relation: "viewer", SubjectID: "alice"}, 0)
+		filtered, err := f.Tuples.List(ctx, tenantA, accessinternalports.RelationTupleFilter{Relation: "viewer", SubjectID: "alice"}, accessinternalports.RelationTuplePage{})
 		if err != nil {
 			t.Fatalf("List returned error: %v", err)
 		}

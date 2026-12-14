@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
 	accessinternalports "github.com/ambi/idmagic/backend/accesscontrol/internal/ports"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // isVersionTaken は、同時の登録が同じバージョンを先に挿入したことによる一意制約の違反かを判定する。
@@ -42,18 +44,60 @@ func (r *RelationTupleRepository) ListSubjects(ctx context.Context, tenantID str
 	return out, nil
 }
 
-func (r *RelationTupleRepository) List(ctx context.Context, tenantID string, filter accessinternalports.RelationTupleFilter, limit int) ([]accessdomain.RelationTuple, error) {
-	rows, err := New(r.Pool).ListRelationTuples(ctx, ListRelationTuplesParams{
-		TenantID: tenantID,
-		Column2:  filter.ResourceType,
-		Column3:  filter.ResourceID,
-		Column4:  filter.Relation,
-		Column5:  filter.SubjectType,
-		Column6:  filter.SubjectID,
-		Limit:    boundedLimit(limit),
-	})
-	if err != nil {
-		return nil, err
+func (r *RelationTupleRepository) List(ctx context.Context, tenantID string, filter accessinternalports.RelationTupleFilter, page accessinternalports.RelationTuplePage) ([]accessdomain.RelationTuple, error) {
+	var rows []*ListRelationTuplesRow
+	if page.Backward {
+		params := ListRelationTuplesBeforeParams{
+			TenantID: tenantID,
+			Column2:  filter.ResourceType,
+			Column3:  filter.ResourceID,
+			Column4:  filter.Relation,
+			Column5:  filter.SubjectType,
+			Column6:  filter.SubjectID,
+			Limit:    boundedLimit(page.Limit),
+		}
+		if page.Boundary != nil {
+			params.BeforeResourceType = pgtype.Text{String: page.Boundary.Resource.Type, Valid: true}
+			params.BeforeResourceID = pgtype.Text{String: page.Boundary.Resource.ID, Valid: true}
+			params.BeforeRelation = pgtype.Text{String: page.Boundary.Relation, Valid: true}
+			params.BeforeSubjectType = pgtype.Text{String: page.Boundary.Subject.Type, Valid: true}
+			params.BeforeSubjectID = pgtype.Text{String: page.Boundary.Subject.ID, Valid: true}
+			params.BeforeSubjectRelation = pgtype.Text{String: page.Boundary.Subject.Relation, Valid: true}
+		}
+		before, err := New(r.Pool).ListRelationTuplesBefore(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		rows = make([]*ListRelationTuplesRow, 0, len(before))
+		for _, row := range slices.Backward(before) {
+			rows = append(rows, &ListRelationTuplesRow{
+				ResourceType: row.ResourceType, ResourceID: row.ResourceID, Relation: row.Relation,
+				SubjectType: row.SubjectType, SubjectID: row.SubjectID, SubjectRelation: row.SubjectRelation,
+			})
+		}
+	} else {
+		params := ListRelationTuplesParams{
+			TenantID: tenantID,
+			Column2:  filter.ResourceType,
+			Column3:  filter.ResourceID,
+			Column4:  filter.Relation,
+			Column5:  filter.SubjectType,
+			Column6:  filter.SubjectID,
+			Limit:    boundedLimit(page.Limit),
+		}
+		if page.Boundary != nil {
+			params.AfterResourceType = pgtype.Text{String: page.Boundary.Resource.Type, Valid: true}
+			params.AfterResourceID = pgtype.Text{String: page.Boundary.Resource.ID, Valid: true}
+			params.AfterRelation = pgtype.Text{String: page.Boundary.Relation, Valid: true}
+			params.AfterSubjectType = pgtype.Text{String: page.Boundary.Subject.Type, Valid: true}
+			params.AfterSubjectID = pgtype.Text{String: page.Boundary.Subject.ID, Valid: true}
+			params.AfterSubjectRelation = pgtype.Text{String: page.Boundary.Subject.Relation, Valid: true}
+		}
+		var err error
+		rows, err = New(r.Pool).ListRelationTuples(ctx, params)
+		if err != nil {
+			return nil, err
+		}
 	}
 	out := make([]accessdomain.RelationTuple, 0, len(rows))
 	for _, row := range rows {

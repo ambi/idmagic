@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
@@ -258,11 +259,28 @@ func (r *JobRepository) ListForAdmin(ctx context.Context, filter jobsports.Admin
 	for _, k := range filter.Kinds {
 		params.Kinds = append(params.Kinds, string(k))
 	}
-	if !filter.BeforeCreatedAt.IsZero() || filter.BeforeID != "" {
-		params.BeforeCreatedAt = pgtype.Timestamptz{Time: filter.BeforeCreatedAt, Valid: true}
-		params.BeforeID = pgtype.Text{String: filter.BeforeID, Valid: true}
+	var rows []*Job
+	var err error
+	if filter.Backward {
+		beforeParams := ListJobsForAdminBeforeParams{
+			Statuses: params.Statuses, Kinds: params.Kinds, Lane: params.Lane,
+			TenantID: params.TenantID, PageLimit: params.PageLimit,
+		}
+		if !filter.BeforeCreatedAt.IsZero() || filter.BeforeID != "" {
+			beforeParams.AfterCreatedAt = pgtype.Timestamptz{Time: filter.BeforeCreatedAt, Valid: true}
+			beforeParams.AfterID = pgtype.Text{String: filter.BeforeID, Valid: true}
+		}
+		rows, err = New(r.Pool).ListJobsForAdminBefore(ctx, beforeParams)
+		if err == nil {
+			slices.Reverse(rows)
+		}
+	} else {
+		if !filter.BeforeCreatedAt.IsZero() || filter.BeforeID != "" {
+			params.BeforeCreatedAt = pgtype.Timestamptz{Time: filter.BeforeCreatedAt, Valid: true}
+			params.BeforeID = pgtype.Text{String: filter.BeforeID, Valid: true}
+		}
+		rows, err = New(r.Pool).ListJobsForAdmin(ctx, params)
 	}
-	rows, err := New(r.Pool).ListJobsForAdmin(ctx, params)
 	if err != nil {
 		return nil, err
 	}

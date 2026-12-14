@@ -4,6 +4,7 @@
 package handlers_http
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -234,33 +235,102 @@ func (d Deps) handlePutAuthorizationModel(c *echo.Context) error {
 
 // ---- 関係タプル ----
 
+// ページの既定値と上限 (REQ-SYSTEM-024)。
+const (
+	listRelationTuplesDefaultLimit = 50
+	listRelationTuplesMaxLimit     = 200
+)
+
+// relationTuplesQueryHash はカーソルを発行した絞り込みの指紋。cursor / limit は
+// ページ操作であり同一性ではないので外す。
+func relationTuplesQueryHash(c *echo.Context) string {
+	q := c.Request().URL.Query()
+	q.Del("cursor")
+	q.Del("limit")
+	return "authorization:list-relation-tuples|" + q.Encode()
+}
+
+// encodeTupleBoundary はキーセットの基準点を不透明な 1 つの文字列にする。6 項目の
+// タプルは並びの 1 列では書けないので、項目の列を JSON で固めて渡す。
+func encodeTupleBoundary(t accessdomain.RelationTuple) string {
+	raw, err := json.Marshal([]string{
+		t.Resource.Type, t.Resource.ID, t.Relation,
+		t.Subject.Type, t.Subject.ID, t.Subject.Relation,
+	})
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+func decodeTupleBoundary(raw string) (*accessdomain.RelationTuple, error) {
+	var fields []string
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil || len(fields) != 6 {
+		return nil, errors.New("malformed tuple boundary")
+	}
+	return &accessdomain.RelationTuple{
+		Resource: accessdomain.ObjectRef{Type: fields[0], ID: fields[1]},
+		Relation: fields[2],
+		Subject:  accessdomain.SubjectRef{Type: fields[3], ID: fields[4], Relation: fields[5]},
+	}, nil
+}
+
 func (d Deps) handleListRelationTuples(c *echo.Context) error {
 	r := contract.ListRelationTuples{}
 	if err := d.requireAuthorizationAdmin(c); err != nil {
 		return err
 	}
-	query := c.Request().URL.Query()
-	limit, err := strconv.Atoi(query.Get("limit"))
+	tenantID := support.RequestTenantID(c)
+	queryHash := relationTuplesQueryHash(c)
+	page, err := support.ParsePageRequest(c, d.PaginationCodec, tenantID, queryHash,
+		listRelationTuplesDefaultLimit, listRelationTuplesMaxLimit)
 	if err != nil {
-		limit = 0
+		return r.Status400(c, contract.Problem("invalid_request",
+			"The cursor or limit is invalid, expired, or does not match this tenant and filter. Start again from the first page."))
 	}
-	listed, err := accesscontrolusecases.ListRelationTuples(c.Request().Context(), d.usecaseDeps(), support.RequestTenantID(c),
+	query := c.Request().URL.Query()
+	tuplePage := accessinternalports.RelationTuplePage{
+		Backward: page.Direction == support.PageBackward,
+		Limit:    page.Limit + 1,
+	}
+	if page.AfterPrimary != "" {
+		boundary, err := decodeTupleBoundary(page.AfterPrimary)
+		if err != nil {
+			return r.Status400(c, contract.Problem("invalid_request",
+				"The cursor is invalid, expired, or does not match this tenant and filter. Start again from the first page."))
+		}
+		tuplePage.Boundary = boundary
+	}
+	listed, err := accesscontrolusecases.ListRelationTuples(c.Request().Context(), d.usecaseDeps(), tenantID,
 		accessinternalports.RelationTupleFilter{
 			ResourceType: query.Get("resource_type"),
 			ResourceID:   query.Get("resource_id"),
 			Relation:     query.Get("relation"),
 			SubjectType:  query.Get("subject_type"),
 			SubjectID:    query.Get("subject_id"),
-		}, limit)
+		}, tuplePage)
 	if err != nil {
 		return err
 	}
-	tuples := make([]relationTupleWire, 0, len(listed.Tuples))
-	for _, t := range listed.Tuples {
-		tuples = append(tuples, toTupleWire(t))
+	tuples, hasPrevious, hasNext := support.TrimPage(listed.Tuples, page)
+	var firstBoundary, lastBoundary string
+	if len(tuples) > 0 {
+		firstBoundary = encodeTupleBoundary(tuples[0])
+		lastBoundary = encodeTupleBoundary(tuples[len(tuples)-1])
+	}
+	// タプルのキーセットは 6 項目の組で、単一の id 列を持たない。v3 カーソルは
+	// primary と id の両方が必須なので、同じ基準点を両方へ入れる。
+	if err := support.SetPageLinks(c, d.PaginationCodec, d.Issuer, tenantID, queryHash,
+		firstBoundary, firstBoundary, lastBoundary, lastBoundary,
+		hasPrevious, hasNext, page.CurrentPage); err != nil {
+		return err
+	}
+	wires := make([]relationTupleWire, 0, len(tuples))
+	for _, t := range tuples {
+		wires = append(wires, toTupleWire(t))
 	}
 	return r.Status200(c, contract.JSON(map[string]any{
-		"tuples": tuples, "consistency": listed.Consistency,
+		"tuples": wires, "consistency": listed.Consistency,
 	}))
 }
 

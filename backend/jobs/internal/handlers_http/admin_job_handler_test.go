@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -73,6 +74,12 @@ func (jobsTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydoma
 
 func (jobsTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {
 	return []*tenancydomain.Tenant{acmeTenant(), defaultTenant()}, nil
+}
+
+func (r jobsTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	all, err := r.FindAll(ctx)
+	tenantports.SortTenantsByID(all)
+	return tenantports.PageTenants(all, page), err
 }
 func (jobsTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
 func (jobsTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
@@ -159,13 +166,14 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 	served := serve(repo)
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", TenantRepo: jobsTenantRepo{},
-		Emit:          emit,
-		UserRepo:      userRepo,
-		IdManagement:  idmanagement.Module{UserRepo: userRepo},
-		Tenancy:       tenancy.Module{QuotaRepo: srv.quotas},
-		AuthnResolver: resolver,
-		Jobs:          jobs.Module{Repo: served, Canceler: jobs.NewCanceler(served, srv.quotas, emit)},
+		Issuer: "http://idp.test", Emit: emit,
+		PaginationCodec: support.NewCursorCodec([]byte("jobs-test-cursor-secret")),
+		TenantRepo:      jobsTenantRepo{},
+		UserRepo:        userRepo,
+		IdManagement:    idmanagement.Module{UserRepo: userRepo},
+		Tenancy:         tenancy.Module{QuotaRepo: srv.quotas},
+		AuthnResolver:   resolver,
+		Jobs:            jobs.Module{Repo: served, Canceler: jobs.NewCanceler(served, srv.quotas, emit)},
 	})
 	srv.e = e
 	return srv
@@ -227,7 +235,25 @@ type jobListBody struct {
 		MaxAttempts int     `json:"max_attempts"`
 		Error       *string `json:"error"`
 	} `json:"jobs"`
-	NextCursor string `json:"next_cursor"`
+}
+
+// jobLinkCursor は Link ヘッダーから rel のカーソル値を取る。 rel がなければ空を返す。
+func jobLinkCursor(t *testing.T, rec *httptest.ResponseRecorder, rel string) string {
+	t.Helper()
+	for link := range strings.SplitSeq(rec.Header().Get("Link"), ",") {
+		if !strings.Contains(link, `rel="`+rel+`"`) {
+			continue
+		}
+		_, cursor, found := strings.Cut(link, "cursor=")
+		if !found {
+			t.Fatalf("%s link has no cursor: %s", rel, link)
+		}
+		if end := strings.IndexAny(cursor, "&>"); end >= 0 {
+			cursor = cursor[:end]
+		}
+		return cursor
+	}
+	return ""
 }
 
 func decodeJobList(t *testing.T, rec *httptest.ResponseRecorder) jobListBody {
@@ -508,6 +534,52 @@ func TestSystemJobRoutesRefuseNonControlPlaneActor(t *testing.T) {
 			t.Errorf("%s: refused cancel still canceled job %q", name, foreign.ID)
 		}
 	}
+}
+
+//spec:covers REQ-JOBS-012: 一覧の続きは Link ヘッダーの署名付きカーソルが運び、prev は新しい側のページを返す。
+//verify:operation ListJobs: 2 ページ目以降の本文と Link ヘッダーの rel を照合する。
+func TestListJobsPaginatesThroughLinkCursors(t *testing.T) {
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	base := "/realms/acme/api/admin/v1/jobs?limit=1"
+
+	first := srv.get(base)
+	body := decodeJobList(t, first)
+	if len(body.Jobs) != 1 || body.Jobs[0].ID != srv.acmeJob.ID {
+		t.Fatalf("first page = %+v, want the newest job only", body.Jobs)
+	}
+	if strings.Contains(first.Body.String(), "next_cursor") {
+		t.Fatalf("body still carries next_cursor: %s", first.Body.String())
+	}
+	next := jobLinkCursor(t, first, "next")
+	if next == "" {
+		t.Fatalf("first page Link header = %q, want a next link", first.Header().Get("Link"))
+	}
+	if jobLinkCursor(t, first, "prev") != "" {
+		t.Fatalf("first page must not offer prev: %s", first.Header().Get("Link"))
+	}
+
+	second := srv.get(base + "&cursor=" + url.QueryEscape(next))
+	body = decodeJobList(t, second)
+	if len(body.Jobs) != 1 || body.Jobs[0].ID != srv.acmeImport.ID {
+		t.Fatalf("second page = %+v, want the oldest job", body.Jobs)
+	}
+	prev := jobLinkCursor(t, second, "prev")
+	if prev == "" {
+		t.Fatalf("second page Link header = %q, want a prev link", second.Header().Get("Link"))
+	}
+	if jobLinkCursor(t, second, "next") != "" {
+		t.Fatalf("last page must not offer next: %s", second.Header().Get("Link"))
+	}
+
+	back := srv.get(base + "&cursor=" + url.QueryEscape(prev))
+	body = decodeJobList(t, back)
+	if len(body.Jobs) != 1 || body.Jobs[0].ID != srv.acmeJob.ID {
+		t.Fatalf("prev page = %+v, want the newest job again", body.Jobs)
+	}
+
+	// 絞り込みを変えたカーソルは、黙って別の位置へ読み替えず拒否する。
+	bad := srv.get("/realms/acme/api/admin/v1/jobs?limit=1&lane=bulk&cursor=" + url.QueryEscape(next))
+	assertJobProblem(t, bad, http.StatusBadRequest, "invalid_request")
 }
 
 //spec:covers REQ-JOBS-012: 他テナントの Job は id を知っていても存在しないものとして扱う。

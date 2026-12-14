@@ -6,7 +6,7 @@ import {
   listAccessibleResources,
   listRelationTuples,
   publishAuthorizationModel,
-  RELATION_TUPLE_LIST_LIMIT,
+  RELATION_TUPLE_PAGE_LIMIT,
   writeRelationTuples,
 } from './admin'
 
@@ -63,7 +63,7 @@ describe('authorization admin API', () => {
     await listRelationTuples({ resource_type: 'doc', relation: '' })
     const query = new URL(lastCall(fetcher).url, 'http://localhost').searchParams
     expect(Object.fromEntries(query)).toEqual({
-      limit: String(RELATION_TUPLE_LIST_LIMIT),
+      limit: String(RELATION_TUPLE_PAGE_LIMIT),
       resource_type: 'doc',
     })
   })

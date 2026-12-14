@@ -114,7 +114,10 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 
 #### REQ-IDMANAGEMENT-084 User の所属グループの参照は、実効ロールと、Group 由来のロールと直接付与したロールを分けて返す
 
+- 管理者が User の所属グループを参照したとき、IdManagement は、所属する Group を名前の昇順（同じ名前は ID の順）のキーセットページングで、`limit`（デフォルト 50 件、最大 200 件）件まで返し、前後のページを `Link` レスポンスヘッダーの署名付きカーソルで辿らせる。
 - 管理者が User の所属グループを参照したとき、IdManagement は、所属する Group と、実効ロール、Group 由来のロール（`group_roles`）、直接付与したロール（`direct_roles`）を返し、状態を変えない。
+- 実効ロールと付与元（`effective_roles`、`role_sources`）を返すとき、IdManagement は、表示したページではなく、全所属グループから算出する。
+- 発行時と対象の User が異なるカーソルを受け取った場合、IdManagement は、InvalidRequestError で拒否する。
 - 管理者が User の所属グループを参照したとき、IdManagement は、Group 由来のロールと直接付与したロールの和集合を実効ロールとして返す。
 - 存在しない User と別のテナントの User の参照を要求された場合、IdManagement は、404 と `user_not_found` で拒否する。
 - **例**：EX-IDMANAGEMENT-084-01

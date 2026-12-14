@@ -128,16 +128,14 @@ model AdminJobQuery {
   lane?: ExecutionLane;
   @doc("ページの大きさの上限（デフォルトは 50、最大は 200）。")
   limit?: int64;
-  @doc("前のレスポンスの `next_cursor` をそのまま渡す。`(created_at, id)` に対する不透明なキーセットの基準点である。別のテナントまたは別の絞り込み条件で発行したカーソルは、黙って基準点を置き直さずに拒否する。")
+  @doc("前のレスポンスの Link レスポンスヘッダー（`rel=\"next\"`）から得たカーソルをそのまま渡す。`(created_at, id)` に対する不透明なキーセットの基準点である。別のテナントまたは別の絞り込み条件で発行したカーソルは、黙って基準点を置き直さずに拒否する。")
   cursor?: string;
 }
 
 
-@doc("Job の一覧の一ページ。作成の新しい順に並べる。")
+@doc("Job の一覧の一ページ。作成の新しい順に並べる。続きのページは Link レスポンスヘッダーのカーソルで辿る。")
 model AdminJobListResponse {
   jobs: AdminJobResponse[];
-  @doc("一覧を続けるための基準点。最後のページでは省く。")
-  next_cursor?: string;
 }
 
 

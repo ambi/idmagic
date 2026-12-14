@@ -33,6 +33,7 @@ import (
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
@@ -115,6 +116,7 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 	}
 	httpadapter.Register(s.e, httpadapter.Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
+		PaginationCodec:  support.NewCursorCodec([]byte("tenancy-rules-cursor-secret")),
 		TenantBaseDomain: options.tenantBaseDomain,
 		TenantRepo:       s.tenants,
 		Emit:             func(event spec.DomainEvent) { events = append(events, event) },
@@ -364,6 +366,91 @@ func TestListTenantsOrdersByIDWithQuotaAndUsage(t *testing.T) {
 	if len(ids) != 3 || !slices.IsSorted(ids) {
 		t.Fatalf("ids = %v, want three ids in ascending order", ids)
 	}
+}
+
+// tenantListIDs は一覧応答の本文からテナントの id だけを取る。
+func tenantListIDs(t *testing.T, recorder *httptest.ResponseRecorder) []string {
+	t.Helper()
+	var body struct {
+		Tenants []struct {
+			ID string `json:"id"`
+		} `json:"tenants"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(body.Tenants))
+	for _, tenant := range body.Tenants {
+		ids = append(ids, tenant.ID)
+	}
+	return ids
+}
+
+// tenantLinkCursor は Link ヘッダーから rel のカーソル値を取る。rel がなければ空を返す。
+func tenantLinkCursor(t *testing.T, recorder *httptest.ResponseRecorder, rel string) string {
+	t.Helper()
+	for link := range strings.SplitSeq(recorder.Header().Get("Link"), ",") {
+		if !strings.Contains(link, `rel="`+rel+`"`) {
+			continue
+		}
+		_, cursor, found := strings.Cut(link, "cursor=")
+		if !found {
+			t.Fatalf("%s link has no cursor: %s", rel, link)
+		}
+		if end := strings.IndexAny(cursor, "&>"); end >= 0 {
+			cursor = cursor[:end]
+		}
+		return cursor
+	}
+	return ""
+}
+
+//spec:covers REQ-TENANCY-026: 一覧は limit 件ごとに区切られ、Link ヘッダーの署名付きカーソルで前後を辿れ、ページを継いでも重複も欠落もない。
+//verify:operation ListTenants: limit=1 の 3 ページの本文と Link の rel を照合する。
+func TestListTenantsPaginatesThroughLinkCursors(t *testing.T) {
+	s := newRulesServer(t, systemAdmin(), rulesOptions{})
+	if err := s.tenants.Save(context.Background(), activeTenant("0-first", "First")); err != nil {
+		t.Fatal(err)
+	}
+
+	var pages [][]string
+	var cursors []string
+	url := tenantsPath + "?limit=1"
+	for range 3 {
+		response := s.get(t, url)
+		requireStatus(t, response, http.StatusOK)
+		pages = append(pages, tenantListIDs(t, response))
+		next := tenantLinkCursor(t, response, "next")
+		cursors = append(cursors, next)
+		url = tenantsPath + "?limit=1&cursor=" + next
+	}
+	if len(pages) != 3 || len(pages[0]) != 1 || len(pages[1]) != 1 || len(pages[2]) != 1 {
+		t.Fatalf("pages = %v, want three single-tenant pages", pages)
+	}
+	if !slices.IsSorted(slices.Concat(pages...)) {
+		t.Fatalf("page order = %v, want ascending ids across pages", pages)
+	}
+	if cursors[0] == "" || cursors[1] == "" {
+		t.Fatalf("early pages must offer next, cursors = %v", cursors)
+	}
+	if cursors[2] != "" {
+		t.Fatalf("last page must not offer next: %s", cursors[2])
+	}
+
+	// 前のページへ戻れる。
+	third := s.get(t, tenantsPath+"?limit=1&cursor="+cursors[1])
+	prev := tenantLinkCursor(t, third, "prev")
+	if prev == "" {
+		t.Fatal("a middle page must offer prev")
+	}
+	back := s.get(t, tenantsPath+"?limit=1&cursor="+prev)
+	requireStatus(t, back, http.StatusOK)
+	if got := tenantListIDs(t, back); !slices.Equal(got, pages[1]) {
+		t.Fatalf("prev page = %v, want %v", got, pages[1])
+	}
+
+	// 署名の取れないカーソルは続きとして解釈せず拒否する。
+	requireProblem(t, s.get(t, tenantsPath+"?limit=1&cursor=not-a-cursor"), http.StatusBadRequest, "invalid_request")
 }
 
 //spec:covers EX-TENANCY-026-02: 上限と使用量を読み取れなくても一覧は 200 で返り、各テナントは quota と usage を持たない。

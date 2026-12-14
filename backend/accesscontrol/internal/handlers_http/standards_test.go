@@ -11,10 +11,12 @@ package handlers_http_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +35,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	authorizationLocal "github.com/ambi/idmagic/backend/shared/policy/authorization_local"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -163,9 +166,10 @@ func newStandardsFixture(t *testing.T, seams standardsSeams, agents ...*agentdom
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo:   tenantRepo,
-		Emit:         func(spec.DomainEvent) {},
-		IdManagement: idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
+		PaginationCodec: support.NewCursorCodec([]byte("authorization-cursor-secret")),
+		TenantRepo:      tenantRepo,
+		Emit:            func(spec.DomainEvent) {},
+		IdManagement:    idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
 		AccessControl: accesscontrol.Module{
 			TupleRepo: tuples,
 			ModelRepo: authorizationmemory.NewAuthorizationModelRepository(store),
@@ -581,6 +585,97 @@ func TestDelegatedAccessRequiresTheRelationOnEveryActorInTheChain(t *testing.T) 
 				t.Fatalf("Permitted = %t, want %t (reasons %v)", result.Permitted, want, result.Reasons)
 			}
 		})
+	}
+}
+
+// ---- REQ-AUTHORIZATION-012 ----
+
+// tupleListKeys は一覧応答の本文から各タプルの表示用文字列を取る。
+func tupleListKeys(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	var body struct {
+		Tuples []map[string]any `json:"tuples"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(body.Tuples))
+	for _, tuple := range body.Tuples {
+		keys = append(keys, fmt.Sprintf("%s:%s#%s@%s:%s%v",
+			tuple["resource_type"], tuple["resource_id"], tuple["relation"],
+			tuple["subject_type"], tuple["subject_id"], tuple["subject_relation"]))
+	}
+	return keys
+}
+
+// tupleLinkCursor は Link ヘッダーから rel のカーソル値を取る。rel がなければ空を返す。
+func tupleLinkCursor(t *testing.T, rec *httptest.ResponseRecorder, rel string) string {
+	t.Helper()
+	for link := range strings.SplitSeq(rec.Header().Get("Link"), ",") {
+		if !strings.Contains(link, `rel="`+rel+`"`) {
+			continue
+		}
+		_, cursor, found := strings.Cut(link, "cursor=")
+		if !found {
+			t.Fatalf("%s link has no cursor: %s", rel, link)
+		}
+		if end := strings.IndexAny(cursor, "&>"); end >= 0 {
+			cursor = cursor[:end]
+		}
+		return cursor
+	}
+	return ""
+}
+
+//spec:covers REQ-AUTHORIZATION-012: 一覧は構成要素の辞書順のキーセットでページングし、続きは Link の署名付きカーソルが運ぶ。
+//verify:operation ListRelationTuples: limit=1 の各ページの本文と Link の rel を照合する。
+func TestListRelationTuplesPaginatesThroughLinkCursors(t *testing.T) {
+	f := newStandardsFixture(t, standardsSeams{})
+	f.publishModel(t)
+	f.writeTuples(t,
+		viewerGrant("d1", "user", "alice"),
+		viewerGrant("d2", "user", "alice"),
+		viewerGrant("d3", "user", "alice"),
+	)
+	listPath := realmPrefix + "/api/admin/v1/authorization/relation-tuples"
+
+	var pages [][]string
+	var cursors []string
+	listURL := listPath + "?limit=1"
+	for range 3 {
+		rec := get(t, f.e, listURL)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		pages = append(pages, tupleListKeys(t, rec))
+		cursors = append(cursors, tupleLinkCursor(t, rec, "next"))
+		listURL = listPath + "?limit=1&cursor=" + url.QueryEscape(cursors[len(cursors)-1])
+	}
+	if !slices.IsSorted(slices.Concat(pages...)) || len(pages[0]) != 1 || len(pages[1]) != 1 || len(pages[2]) != 1 {
+		t.Fatalf("pages = %v, want three single-tuple pages in dictionary order", pages)
+	}
+	if cursors[0] == "" || cursors[1] == "" {
+		t.Fatalf("early pages must offer next, cursors = %v", cursors)
+	}
+	if cursors[2] != "" {
+		t.Fatal("the last page must not offer next")
+	}
+
+	// 前のページへ戻れる。
+	middle := get(t, f.e, listPath+"?limit=1&cursor="+url.QueryEscape(cursors[1]))
+	prev := tupleLinkCursor(t, middle, "prev")
+	if prev == "" {
+		t.Fatal("a middle page must offer prev")
+	}
+	back := get(t, f.e, listPath+"?limit=1&cursor="+url.QueryEscape(prev))
+	if got := tupleListKeys(t, back); !slices.Equal(got, pages[1]) {
+		t.Fatalf("prev page = %v, want %v", got, pages[1])
+	}
+
+	// 絞り込みを変えたカーソルは、黙って別の位置へ読み替えず拒否する。
+	bad := get(t, f.e, listPath+"?limit=1&resource_id=d1&cursor="+url.QueryEscape(cursors[0]))
+	if bad.Code != http.StatusBadRequest {
+		t.Fatalf("cursor under a changed filter: status=%d body=%s", bad.Code, bad.Body.String())
 	}
 }
 

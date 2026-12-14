@@ -57,19 +57,33 @@ func (r *RelationTupleRepository) ListSubjects(_ context.Context, tenantID strin
 	return out, nil
 }
 
-func (r *RelationTupleRepository) List(_ context.Context, tenantID string, filter accessinternalports.RelationTupleFilter, limit int) ([]accessdomain.RelationTuple, error) {
+func (r *RelationTupleRepository) List(_ context.Context, tenantID string, filter accessinternalports.RelationTupleFilter, page accessinternalports.RelationTuplePage) ([]accessdomain.RelationTuple, error) {
 	s := r.store
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]accessdomain.RelationTuple, 0)
 	for _, t := range s.tuples[tenantID] {
-		if matchesFilter(t, filter) {
-			out = append(out, t)
+		if !matchesFilter(t, filter) {
+			continue
 		}
+		if page.Boundary != nil {
+			cmp := t.Compare(*page.Boundary)
+			if (!page.Backward && cmp <= 0) || (page.Backward && cmp >= 0) {
+				continue
+			}
+		} else if page.Backward {
+			continue
+		}
+		out = append(out, t)
 	}
-	slices.SortFunc(out, func(a, b accessdomain.RelationTuple) int { return strings.Compare(a.Key(), b.Key()) })
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	slices.SortFunc(out, accessdomain.RelationTuple.Compare)
+	if page.Limit > 0 && len(out) > page.Limit {
+		if page.Backward {
+			// 前のページは基準点に最も近い側を残し、先読みの行を先頭へ置く。
+			out = out[len(out)-page.Limit:]
+		} else {
+			out = out[:page.Limit]
+		}
 	}
 	return out, nil
 }

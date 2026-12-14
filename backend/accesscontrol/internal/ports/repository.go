@@ -16,6 +16,16 @@ type RelationTupleFilter struct {
 	SubjectID    string
 }
 
+// RelationTuplePage は関係タプル一覧 (RelationTuple.Compare の順) のキーセットの窓。
+type RelationTuplePage struct {
+	// Boundary は基準点のタプル。nil なら順方向では先頭から読む。Backward が立つときは
+	// 基準点より前 (並びで小さい側) のページを読む。常に Compare の昇順で返る。
+	Boundary *accessdomain.RelationTuple
+	Backward bool
+	// Limit は先読みを含む最大行数 (呼び出し側が表示件数 + 1 を渡す)。
+	Limit int
+}
+
 // TupleWrite は 1 トランザクションで適用する差分。DeleteObjects に挙げた
 // オブジェクトは、リソース側・主体側の双方のタプルを取り除く。
 type TupleWrite struct {
@@ -36,8 +46,8 @@ type TupleWriteResult struct {
 type RelationTupleRepository interface {
 	accessdomain.TupleReader
 
-	// List は絞り込んだタプルを limit 件まで返す。
-	List(ctx context.Context, tenantID string, filter RelationTupleFilter, limit int) ([]accessdomain.RelationTuple, error)
+	// List は絞り込んだタプルをキーセットの窓で返す。
+	List(ctx context.Context, tenantID string, filter RelationTupleFilter, page RelationTuplePage) ([]accessdomain.RelationTuple, error)
 	// ListResourceIDs は、そのテナント・そのリソース型に現れる識別子を limit 件まで返す。
 	// ListAccessibleResources の走査対象になる。
 	ListResourceIDs(ctx context.Context, tenantID, resourceType string, limit int) ([]string, error)
