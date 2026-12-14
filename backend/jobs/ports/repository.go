@@ -143,6 +143,9 @@ type AdminJobFilter struct {
 	// from the newest row.
 	BeforeCreatedAt time.Time
 	BeforeID        string
+	// Backward reads the page before the anchor instead: rows ordering strictly
+	// before (created_at DESC, id DESC), still returned newest-first.
+	Backward bool
 }
 
 // ErrAdminJobFilterUnscoped is returned by ListForAdmin when the filter names

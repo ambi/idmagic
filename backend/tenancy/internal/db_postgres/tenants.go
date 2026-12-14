@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +13,7 @@ import (
 
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 // TenantRepository (Tenancy)。クエリは sqlc 生成; Pool は DBTX を
@@ -41,6 +44,43 @@ func (r *TenantRepository) FindByRealm(ctx context.Context, realm string) (*tena
 
 func (r *TenantRepository) FindAll(ctx context.Context) ([]*tenancydomain.Tenant, error) {
 	rows, err := New(r.Pool).FindAllTenants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*tenancydomain.Tenant, 0, len(rows))
+	for _, row := range rows {
+		tenant, err := tenantFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tenant)
+	}
+	return out, nil
+}
+
+func (r *TenantRepository) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
+	var rows []*Tenant
+	var err error
+	limit := page.Limit
+	if limit <= 0 || limit > math.MaxInt32 {
+		limit = math.MaxInt32
+	}
+	if page.Backward {
+		params := ListTenantsPageBeforeParams{PageLimit: int32(limit)}
+		if page.AfterID != "" {
+			params.BeforeID = pgtype.Text{String: page.AfterID, Valid: true}
+		}
+		rows, err = New(r.Pool).ListTenantsPageBefore(ctx, params)
+		if err == nil {
+			slices.Reverse(rows)
+		}
+	} else {
+		params := ListTenantsPageAfterParams{PageLimit: int32(limit)}
+		if page.AfterID != "" {
+			params.AfterID = pgtype.Text{String: page.AfterID, Valid: true}
+		}
+		rows, err = New(r.Pool).ListTenantsPageAfter(ctx, params)
+	}
 	if err != nil {
 		return nil, err
 	}

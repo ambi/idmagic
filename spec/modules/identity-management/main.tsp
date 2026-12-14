@@ -2451,6 +2451,16 @@ model ListUserGroupsSuccess_200 {
   @body body: IdMagic.Contract.UserGroupsResponse;
 }
 
+union ListUserGroupsError400Body {
+  IdMagic.Contract.InvalidRequestError,
+}
+
+model ListUserGroupsError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: ListUserGroupsError400Body;
+}
+
 union ListUserGroupsError403Body {
   IdMagic.Contract.InsufficientScopeError,
   IdMagic.Contract.AccessDeniedError,
@@ -2462,14 +2472,16 @@ model ListUserGroupsError403 {
   @body body: ListUserGroupsError403Body;
 }
 
-@doc("管理者が、指定した User が属するグループと、実効ロールを付与するグループや直接付与の有無を読む（REQ-IDMANAGEMENT-108）。")
+@doc("管理者が、指定した User が属するグループを名前の昇順（同じなら id の順）に、双方向のキーセットページングで一覧し、あわせて実効ロールを付与するグループや直接付与の有無を読む。`direct_roles`、`group_roles`、`effective_roles`、`role_sources` はページではなく全所属グループから算出する。カーソルはレスポンスの Link レスポンスヘッダー（`rel=\"prev\"` と `rel=\"next\"`）から得る（REQ-IDMANAGEMENT-108）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:read"])
 @TypeSpec.OpenAPI.operationId("ListUserGroups")
 @route("/api/admin/v1/users/{user_id}/groups")
 @get
 op ListUserGroups(
-  @path user_id: string
-): ListUserGroupsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserGroupsError403 | GroupUserMissingResponse;
+  @path user_id: string,
+  @query cursor?: string,
+  @query limit?: int64
+): ListUserGroupsSuccess_200 | ListUserGroupsError400 | IdMagic.Contract.AuthenticationRequiredResponse | ListUserGroupsError403 | GroupUserMissingResponse;
 
 model ListAgentsSuccess_200 {
   ...IdMagic.Contract.PaginationHeaders;

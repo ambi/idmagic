@@ -95,15 +95,17 @@ type ListedTuples struct {
 	Consistency string
 }
 
-// ListRelationTuples は所属テナントのタプルを絞り込んで返す。
+// ListRelationTuples は所属テナントのタプルを絞り込んで返す。ページの切り出しは
+// 呼び出し側 (ハンドラー) が TrimPage / SetPageLinks で組み立てるので、page.Limit は
+// 先読みを含む値を渡す。
 func ListRelationTuples(
 	ctx context.Context,
 	d Deps,
 	tenantID string,
 	filter accessinternalports.RelationTupleFilter,
-	limit int,
+	page accessinternalports.RelationTuplePage,
 ) (ListedTuples, error) {
-	tuples, err := d.Tuples.List(ctx, tenantID, filter, limit)
+	tuples, err := d.Tuples.List(ctx, tenantID, filter, page)
 	if err != nil {
 		return ListedTuples{}, err
 	}

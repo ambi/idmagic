@@ -100,7 +100,7 @@ func TestGroupCreateAddMemberEffectiveRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	view, err := groupusecases.UserGroups(ctx, deps, "user_alice")
+	view, err := groupusecases.UserGroups(ctx, deps, "user_alice", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestCreateGroupKeepsTheReservedRoleInsideTheControlPlane(t *testing.T) {
 	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
 		t.Fatal(err)
 	}
-	view, err := groupusecases.UserGroups(ctx, deps, "user_alice")
+	view, err := groupusecases.UserGroups(ctx, deps, "user_alice", groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}

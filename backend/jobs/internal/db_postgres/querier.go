@@ -44,6 +44,8 @@ type Querier interface {
 	// 条件の組み合わせごとに文を分けず 1 文にする。id を継続の組に含めるのは、同じ瞬間に投入された
 	// 2 件がページの境目で落ちたり重複したりしないようにするためである。
 	ListJobsForAdmin(ctx context.Context, arg ListJobsForAdminParams) ([]*Job, error)
+	// prev ページは、基準点より新しい側を古い順の逆走査で limit+1 件だけ読み、呼び出し側が逆順に戻す。
+	ListJobsForAdminBefore(ctx context.Context, arg ListJobsForAdminBeforeParams) ([]*Job, error)
 }
 
 var _ Querier = (*Queries)(nil)

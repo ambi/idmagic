@@ -21,7 +21,11 @@ type Querier interface {
 	InsertRelationTuple(ctx context.Context, arg InsertRelationTupleParams) (int64, error)
 	ListRelationTupleResourceIDs(ctx context.Context, arg ListRelationTupleResourceIDsParams) ([]string, error)
 	ListRelationTupleSubjects(ctx context.Context, arg ListRelationTupleSubjectsParams) ([]*ListRelationTupleSubjectsRow, error)
+	// 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
+	// その行より後ろのページを読む (基準点のない要求は先頭から)。
 	ListRelationTuples(ctx context.Context, arg ListRelationTuplesParams) ([]*ListRelationTuplesRow, error)
+	// 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
+	ListRelationTuplesBefore(ctx context.Context, arg ListRelationTuplesBeforeParams) ([]*ListRelationTuplesBeforeRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

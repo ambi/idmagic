@@ -13,6 +13,16 @@ model ListTenantsSuccess_200 {
   @body body: IdMagic.Contract.TenantListResponse;
 }
 
+union ListTenantsError400Body {
+  IdMagic.Contract.InvalidRequestError,
+}
+
+model ListTenantsError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: ListTenantsError400Body;
+}
+
 union ListTenantsError403Body {
   IdMagic.Contract.StepUpRequiredError,
   IdMagic.Contract.InsufficientScopeError,
@@ -25,14 +35,15 @@ model ListTenantsError403 {
   @body body: ListTenantsError403Body;
 }
 
-@doc("system_admin がテナントの一覧を読む。テナントを横断するので system_admin のロールで制限し、システムコンソール（/system）から呼び出す。デフォルトのテナントへ解決する接頭辞なしのパスと、/realms/default の下の制御面のパスの両方から同じハンドラーに届き、Cookie のセッションの一貫性を保つ。")
+@doc("system_admin がテナントの一覧を id の昇順に、双方向のキーセットページングで読む。テナントを横断するので system_admin のロールで制限し、システムコンソール（/system）から呼び出す。デフォルトのテナントへ解決する接頭辞なしのパスと、/realms/default の下の制御面のパスの両方から同じハンドラーに届き、Cookie のセッションの一貫性を保つ。カーソルはレスポンスの Link レスポンスヘッダー（`rel=\"prev\"` と `rel=\"next\"`）から得る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["tenants:read"])
 @TypeSpec.OpenAPI.operationId("ListTenants")
 @route("/api/admin/v1/tenants")
 @get
 op ListTenants(
-
-): ListTenantsSuccess_200 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ListTenantsError403;
+  @query cursor?: string,
+  @query limit?: int64
+): ListTenantsSuccess_200 | ListTenantsError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ListTenantsError403;
 
 model GetTenantSuccess_200 {
   @statusCode statusCode: 200;

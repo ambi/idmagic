@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -31,14 +32,36 @@ type tenantEndpointStyleRequest struct {
 	EndpointStyle tenancydomain.TenantEndpointStyle `json:"endpoint_style"`
 }
 
+// ページの既定値と上限 (REQ-SYSTEM-024)。
+const (
+	listTenantsDefaultLimit = 50
+	listTenantsMaxLimit     = 200
+)
+
+// listTenantsQueryHash はカーソルを発行した操作の指紋。一覧は絞り込みを持たないので、
+// 操作の名だけを指紋にする。テナントの束縛は ParsePageRequest のテナント引数が担う。
+const listTenantsQueryHash = "tenancy:list-tenants"
+
 func (d Deps) handleListTenants(c *echo.Context) error {
-	if _, err := d.RequireControlPlaneUser(c); err != nil {
+	r := contract.ListTenants{}
+	actor, err := d.RequireControlPlaneUser(c)
+	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	tenants, err := d.TenantRepo.FindAll(c.Request().Context())
+	page, err := support.ParsePageRequest(c, d.PaginationCodec, actor.TenantID, listTenantsQueryHash,
+		listTenantsDefaultLimit, listTenantsMaxLimit)
+	if err != nil {
+		return r.Status400(c, contract.Problem("invalid_request",
+			"The cursor or limit is invalid, expired, or does not match this tenant and query. Start again from the first page."))
+	}
+	tenants, err := d.TenantRepo.ListPage(c.Request().Context(), tenantports.TenantPage{
+		AfterID: page.AfterPrimary, Backward: page.Direction == support.PageBackward,
+		Limit: page.Limit + 1,
+	})
 	if err != nil {
 		return err
 	}
+	tenants, hasPrevious, hasNext := support.TrimPage(tenants, page)
 	if d.QuotaRepo != nil {
 		for i := range tenants {
 			if q, err := d.QuotaRepo.GetQuota(c.Request().Context(), tenants[i].ID); err == nil {
@@ -49,7 +72,16 @@ func (d Deps) handleListTenants(c *echo.Context) error {
 			}
 		}
 	}
-	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"tenants": toTenantResponses(tenants)})
+	var firstID, lastID string
+	if len(tenants) > 0 {
+		firstID = tenants[0].ID
+		lastID = tenants[len(tenants)-1].ID
+	}
+	if err := support.SetPageLinks(c, d.PaginationCodec, d.Issuer, actor.TenantID, listTenantsQueryHash,
+		firstID, firstID, lastID, lastID, hasPrevious, hasNext, page.CurrentPage); err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(map[string]any{"tenants": toTenantResponses(tenants)}))
 }
 
 func (d Deps) handleGetTenant(c *echo.Context) error {

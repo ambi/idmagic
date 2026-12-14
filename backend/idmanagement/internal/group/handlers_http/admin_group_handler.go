@@ -529,15 +529,42 @@ func HandleListUserGroups(d Deps, c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	view, err := groupusecases.UserGroups(c.Request().Context(), adminGroupDeps(d), c.Param("sub"))
+	tenantID := support.RequestTenantID(c)
+	sub := c.Param("sub")
+	// カーソルはテナントと対象 User に縛る。パスパラメータは URL クエリに出ないので
+	// query hash の側へ含める。
+	queryHash := "ListUserGroups;sub=" + sub
+	page, err := support.ParsePageRequest(c, d.PaginationCodec, tenantID, queryHash,
+		listGroupsDefaultLimit, listGroupsMaxLimit)
+	if err != nil {
+		return r.Status400(c, contract.Problem("invalid_request",
+			"The cursor or limit is invalid, expired, or does not match this tenant and user. Start again from the first page."))
+	}
+	view, err := groupusecases.UserGroups(c.Request().Context(), adminGroupDeps(d), sub,
+		groupusecases.UserGroupPage{
+			AfterName: page.AfterPrimary,
+			AfterID:   page.AfterID,
+			Backward:  page.Direction == support.PageBackward,
+			Limit:     page.Limit + 1,
+		})
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
 	if err != nil {
 		return err
 	}
-	groups := make([]groupSummaryResponse, len(view.Groups))
-	for i, group := range view.Groups {
+	pageGroups, hasPrevious, hasNext := support.TrimPage(view.Groups, page)
+	var firstName, firstID, lastName, lastID string
+	if len(pageGroups) > 0 {
+		firstName, firstID = pageGroups[0].Name, pageGroups[0].ID
+		lastName, lastID = pageGroups[len(pageGroups)-1].Name, pageGroups[len(pageGroups)-1].ID
+	}
+	if err := support.SetPageLinks(c, d.PaginationCodec, d.Issuer, tenantID, queryHash,
+		firstName, firstID, lastName, lastID, hasPrevious, hasNext, page.CurrentPage); err != nil {
+		return err
+	}
+	groups := make([]groupSummaryResponse, len(pageGroups))
+	for i, group := range pageGroups {
 		count, err := d.GroupRepo.CountMembers(c.Request().Context(), group.TenantID, group.ID)
 		if err != nil {
 			return err

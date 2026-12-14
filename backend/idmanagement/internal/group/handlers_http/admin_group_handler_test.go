@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,6 +137,133 @@ func TestAdminGroupAPICreateAddMemberAndEffectiveRoles(t *testing.T) {
 	if len(view.DirectRoles) != 0 {
 		t.Fatalf("direct roles=%v", view.DirectRoles)
 	}
+}
+
+// ロール集計はページではなく全所属から算出される。
+// effective_roles を照合する。
+//
+//spec:covers REQ-IDMANAGEMENT-108: 所属グループは (name, id) のキーセットでページングし、
+//verify:operation ListUserGroups: limit=1 の各ページの本文と Link の rel、全ページでの
+func TestListUserGroupsPaginatesThroughLinkCursors(t *testing.T) {
+	e, _ := newAdminGroupHandler(t)
+	csrf, cookie := adminCSRF(t, e)
+	for _, seed := range []struct{ name, role string }{
+		{"a-first", "dev"}, {"b-second", "helpdesk"}, {"c-third", "support"},
+	} {
+		create := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups", csrf, cookie,
+			map[string]any{"name": seed.name, "roles": []string{seed.role}})
+		if create.Code != http.StatusCreated {
+			t.Fatalf("create %s status=%d body=%s", seed.name, create.Code, create.Body.String())
+		}
+		var created struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(create.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		add := adminJSONRequest(t, e, http.MethodPost,
+			"/api/admin/v1/groups/"+created.ID+"/members/alice", csrf, cookie, nil)
+		if add.Code != http.StatusNoContent {
+			t.Fatalf("add member status=%d body=%s", add.Code, add.Body.String())
+		}
+	}
+
+	list := func(query string) *httptest.ResponseRecorder {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet,
+			"/realms/default/api/admin/v1/users/alice/groups"+query, http.NoBody)
+		request.Header.Set("X-Demo-Sub", "admin")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, request)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		return rec
+	}
+	pageNames := func(rec *httptest.ResponseRecorder) ([]string, []string) {
+		t.Helper()
+		var view struct {
+			Groups []struct {
+				Name string `json:"name"`
+			} `json:"groups"`
+			EffectiveRoles []string `json:"effective_roles"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+			t.Fatal(err)
+		}
+		names := make([]string, 0, len(view.Groups))
+		for _, group := range view.Groups {
+			names = append(names, group.Name)
+		}
+		return names, view.EffectiveRoles
+	}
+
+	first := list("?limit=1")
+	names, roles := pageNames(first)
+	if !slices.Equal(names, []string{"a-first"}) {
+		t.Fatalf("first page=%v", names)
+	}
+	// ロール集計は最初のページだけでなく全所属から算出される。
+	if !slices.Equal(roles, []string{"dev", "helpdesk", "support"}) {
+		t.Fatalf("effective_roles=%v, want all three roles", roles)
+	}
+	next := linkCursor(t, first.Header(), "next")
+	if next == "" {
+		t.Fatal("first page must offer next")
+	}
+
+	second := list("?limit=1&cursor=" + url.QueryEscape(next))
+	names, _ = pageNames(second)
+	if !slices.Equal(names, []string{"b-second"}) {
+		t.Fatalf("second page=%v", names)
+	}
+	next = linkCursor(t, second.Header(), "next")
+
+	third := list("?limit=1&cursor=" + url.QueryEscape(next))
+	names, _ = pageNames(third)
+	if !slices.Equal(names, []string{"c-third"}) {
+		t.Fatalf("third page=%v", names)
+	}
+	if linkCursor(t, third.Header(), "next") != "" {
+		t.Fatal("last page must not offer next")
+	}
+	prev := linkCursor(t, third.Header(), "prev")
+	if prev == "" {
+		t.Fatal("last page must offer prev")
+	}
+	back := list("?limit=1&cursor=" + url.QueryEscape(prev))
+	if names, _ = pageNames(back); !slices.Equal(names, []string{"b-second"}) {
+		t.Fatalf("prev page=%v, want [b-second]", names)
+	}
+
+	// 別の User に発行したカーソルを持ち出しても拒否される。
+	foreign := httptest.NewRequest(http.MethodGet,
+		"/realms/default/api/admin/v1/users/admin/groups?limit=1&cursor="+url.QueryEscape(prev), http.NoBody)
+	foreign.Header.Set("X-Demo-Sub", "admin")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, foreign)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("cursor under a different user: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// linkCursor は Link ヘッダーから rel のカーソル値を取る。rel がなければ空を返す。
+func linkCursor(t *testing.T, header http.Header, rel string) string {
+	t.Helper()
+	for link := range strings.SplitSeq(header.Get("Link"), ",") {
+		if !strings.Contains(link, `rel="`+rel+`"`) {
+			continue
+		}
+		_, cursor, found := strings.Cut(link, "cursor=")
+		if !found {
+			t.Fatalf("%s link has no cursor: %s", rel, link)
+		}
+		if end := strings.IndexAny(cursor, "&>"); end >= 0 {
+			cursor = cursor[:end]
+		}
+		return cursor
+	}
+	return ""
 }
 
 // alice をグループ経由で admin にすると admin API を通過できる (effective roles)。

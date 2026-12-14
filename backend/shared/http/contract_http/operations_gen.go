@@ -5609,6 +5609,10 @@ func (ListRelationTuples) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
+func (ListRelationTuples) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
 func (ListRelationTuples) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
@@ -5873,6 +5877,10 @@ func (ListTenants) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
+func (ListTenants) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
 func (ListTenants) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
@@ -5924,6 +5932,10 @@ type ListUserGroups struct{}
 
 func (ListUserGroups) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
+}
+
+func (ListUserGroups) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
 }
 
 func (ListUserGroups) Status401(c *echo.Context, body Body) error {

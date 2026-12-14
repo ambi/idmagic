@@ -71,6 +71,29 @@ func (t RelationTuple) String() string {
 // Key は writes と deletes の重複検出、およびメモリアダプターの一意キーに使う。
 func (t RelationTuple) Key() string { return t.String() }
 
+// Compare はテナントの一覧が使う並び — 主キーと同じ (resource_type, resource_id,
+// relation, subject_type, subject_id, subject_relation) の構成要素順 — を返す。
+// String / Key の整形済み文字列の順とは一致しないので、ページの切り出しと並べ替えは
+// 常にこの比較を使う。
+func (t RelationTuple) Compare(other RelationTuple) int {
+	if c := strings.Compare(t.Resource.Type, other.Resource.Type); c != 0 {
+		return c
+	}
+	if c := strings.Compare(t.Resource.ID, other.Resource.ID); c != 0 {
+		return c
+	}
+	if c := strings.Compare(t.Relation, other.Relation); c != 0 {
+		return c
+	}
+	if c := strings.Compare(t.Subject.Type, other.Subject.Type); c != 0 {
+		return c
+	}
+	if c := strings.Compare(t.Subject.ID, other.Subject.ID); c != 0 {
+		return c
+	}
+	return strings.Compare(t.Subject.Relation, other.Subject.Relation)
+}
+
 // Validate は書式だけを検査する。モデルへの適合は AuthorizationModel.ValidateTuple が見る。
 func (t RelationTuple) Validate() error {
 	if !nameRe.MatchString(t.Resource.Type) {

@@ -112,6 +112,100 @@ func (q *Queries) FindTenantByRealm(ctx context.Context, realm string) (*Tenant,
 	return &i, err
 }
 
+const listTenantsPageAfter = `-- name: ListTenantsPageAfter :many
+SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
+WHERE ($1::text IS NULL OR id > $1::text)
+ORDER BY id
+LIMIT $2
+`
+
+type ListTenantsPageAfterParams struct {
+	AfterID   pgtype.Text
+	PageLimit int32
+}
+
+// 順方向のページは基準点より大きい id だけを昇順で読む。
+func (q *Queries) ListTenantsPageAfter(ctx context.Context, arg ListTenantsPageAfterParams) ([]*Tenant, error) {
+	rows, err := q.db.Query(ctx, listTenantsPageAfter, arg.AfterID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Tenant
+	for rows.Next() {
+		var i Tenant
+		if err := rows.Scan(
+			&i.ID,
+			&i.Realm,
+			&i.DisplayName,
+			&i.Status,
+			&i.DefaultLocale,
+			&i.EndpointStyle,
+			&i.PasswordPolicyOverride,
+			&i.PasswordPolicyUpdatedAt,
+			&i.MaxDelegationDepth,
+			&i.TrustedDeviceMaxAgeSeconds,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DisabledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantsPageBefore = `-- name: ListTenantsPageBefore :many
+SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
+WHERE ($1::text IS NULL OR id < $1::text)
+ORDER BY id DESC
+LIMIT $2
+`
+
+type ListTenantsPageBeforeParams struct {
+	BeforeID  pgtype.Text
+	PageLimit int32
+}
+
+// 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
+func (q *Queries) ListTenantsPageBefore(ctx context.Context, arg ListTenantsPageBeforeParams) ([]*Tenant, error) {
+	rows, err := q.db.Query(ctx, listTenantsPageBefore, arg.BeforeID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Tenant
+	for rows.Next() {
+		var i Tenant
+		if err := rows.Scan(
+			&i.ID,
+			&i.Realm,
+			&i.DisplayName,
+			&i.Status,
+			&i.DefaultLocale,
+			&i.EndpointStyle,
+			&i.PasswordPolicyOverride,
+			&i.PasswordPolicyUpdatedAt,
+			&i.MaxDelegationDepth,
+			&i.TrustedDeviceMaxAgeSeconds,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DisabledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveTenant = `-- name: SaveTenant :exec
 INSERT INTO tenants (id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)

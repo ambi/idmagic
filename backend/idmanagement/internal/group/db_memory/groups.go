@@ -281,7 +281,12 @@ func (r *GroupRepository) ListGroupsByUsers(_ context.Context, tenantID string, 
 		}
 	}
 	for _, groups := range out {
-		slices.SortFunc(groups, func(a, b *groupdomain.Group) int { return strings.Compare(a.Name, b.Name) })
+		slices.SortFunc(groups, func(a, b *groupdomain.Group) int {
+			if order := strings.Compare(a.Name, b.Name); order != 0 {
+				return order
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
 	}
 	return out, nil
 }

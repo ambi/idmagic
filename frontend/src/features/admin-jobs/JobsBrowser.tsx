@@ -115,7 +115,7 @@ export function JobsBrowser({
     try {
       const page = await listJobs(buildQuery())
       setJobs(page.jobs)
-      setNextCursor(page.next_cursor)
+      setNextCursor(page.nextCursor ?? undefined)
       setSelected(page.jobs[0] ?? null)
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.jobsFetchFailedError)
@@ -131,7 +131,7 @@ export function JobsBrowser({
     try {
       const page = await listJobs(buildQuery(nextCursor))
       setJobs((current) => [...current, ...page.jobs])
-      setNextCursor(page.next_cursor)
+      setNextCursor(page.nextCursor ?? undefined)
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.jobsFetchFailedError)
     } finally {
@@ -173,7 +173,7 @@ export function JobsBrowser({
         onRefresh={async () => {
           const page = await listJobs(buildQuery())
           setJobs(page.jobs)
-          setNextCursor(page.next_cursor)
+          setNextCursor(page.nextCursor ?? undefined)
           setSelected(page.jobs[0] ?? null)
         }}
       />

@@ -142,7 +142,7 @@ func (h *harness) countEvents(eventType string) int {
 // 何も残していないことは、応答だけでは確かめられない。
 func (h *harness) listAll(t *testing.T) []accessdomain.RelationTuple {
 	t.Helper()
-	listed, err := accesscontrolusecases.ListRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.RelationTupleFilter{}, 0)
+	listed, err := accesscontrolusecases.ListRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.RelationTupleFilter{}, accessinternalports.RelationTuplePage{})
 	if err != nil {
 		t.Fatalf("ListRelationTuples(%s): %v", tenantID, err)
 	}

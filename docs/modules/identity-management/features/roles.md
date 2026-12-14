@@ -41,6 +41,9 @@ Agent はロールを持たず、権限はスコープと細粒度認可で決�
 
 - 管理者が `ListAdminUsers` に `include_effective_roles=true` を指定したとき、IdManagement は、一覧の各 User に対して認可で用いる実効ロールを `effective_roles` に返す。
 - 管理者が `ListUserGroups` を呼び出したとき、IdManagement は、各実効ロールについて、直接付与の有無と、そのロールを付与するグループの ID と名前を返す。
+- 管理者が `ListUserGroups` を呼び出したとき、IdManagement は、所属するグループをグループ名と ID の昇順のキーセットページングで、`limit`（デフォルト 50 件、最大 200 件）件まで返し、前後のページを `Link` レスポンスヘッダーの署名付きカーソルで辿らせる。
+- 管理者が `ListUserGroups` を呼び出したとき、IdManagement は、`direct_roles`、`group_roles`、`effective_roles`、`role_sources` を、ページではなく全所属グループから算出して返す。
+- 発行時とテナントか対象の利用者が異なるカーソルを `ListUserGroups` に渡された場合、IdManagement は、400 と `invalid_request` で拒否する。
 - 付与元のグループが四つ以上あるとき、IdManagement は、グループ名と ID の昇順で先頭の三つを示し、残りの件数を返す。
 - 管理者が利用者一覧を開いたとき、IdManagement は、実効ロールを表示する。
 - 管理者が利用者の詳細を開いたとき、IdManagement は、ロールの節に、利用者が持つロールを一つの一覧で示し、各ロールに直接の割り当てとそのロールを付与するグループを添える。

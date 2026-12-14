@@ -16,7 +16,7 @@ export const Route = createFileRoute('/system/jobs')({
     try {
       const page = await listSystemJobs()
       jobs = page.jobs
-      nextCursor = page.next_cursor
+      nextCursor = page.nextCursor ?? undefined
     } catch (cause) {
       initialError = cause instanceof AuthenticationAPIError ? cause.message : String(cause)
     }

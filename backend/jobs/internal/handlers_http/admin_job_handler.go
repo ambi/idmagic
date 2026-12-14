@@ -6,13 +6,13 @@ package handlers_http
 
 import (
 	"errors"
-	"strconv"
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsusecases "github.com/ambi/idmagic/backend/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
 
@@ -61,9 +61,10 @@ func toAdminJobResponse(job *jobsdomain.Job) adminJobResponse {
 	return out
 }
 
+// adminJobListResponse は SCL AdminJobListResponse の双子。ページの案内は本文ではなく
+// Link ヘッダーが運ぶ (REQ-JOBS-012)。
 type adminJobListResponse struct {
-	Jobs       []adminJobResponse `json:"jobs"`
-	NextCursor string             `json:"next_cursor,omitempty"`
+	Jobs []adminJobResponse `json:"jobs"`
 }
 
 func (d Deps) handleListJobs(c *echo.Context) error {
@@ -71,14 +72,15 @@ func (d Deps) handleListJobs(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	return d.listJobs(c, contract.ListJobs{}, jobsusecases.TenantScope{TenantID: actor.TenantID})
+	return d.listJobs(c, contract.ListJobs{}, actor.TenantID, jobsusecases.TenantScope{TenantID: actor.TenantID})
 }
 
 func (d Deps) handleListSystemJobs(c *echo.Context) error {
-	if _, err := d.RequireControlPlaneUser(c); err != nil {
+	actor, err := d.RequireControlPlaneUser(c)
+	if err != nil {
 		return d.WriteControlPlaneAccessError(c, err)
 	}
-	return d.listJobs(c, contract.ListSystemJobs{}, jobsusecases.TenantScope{AllTenants: true})
+	return d.listJobs(c, contract.ListSystemJobs{}, actor.TenantID, jobsusecases.TenantScope{AllTenants: true})
 }
 
 // テナントの経路と制御面の経路は、同じ応答を宣言した別々の操作である。次の型は両方の操作の型が満たす。
@@ -97,7 +99,7 @@ type (
 	}
 )
 
-func (d Deps) listJobs(c *echo.Context, r listJobsResponses, scope jobsusecases.TenantScope) error {
+func (d Deps) listJobs(c *echo.Context, r listJobsResponses, actorTenantID string, scope jobsusecases.TenantScope) error {
 	if d.Repo == nil {
 		return r.Status200(c, contract.JSON(adminJobListResponse{Jobs: []adminJobResponse{}}))
 	}
@@ -105,19 +107,65 @@ func (d Deps) listJobs(c *echo.Context, r listJobsResponses, scope jobsusecases.
 	if err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
-	page, err := jobsusecases.ListJobsForAdmin(c.Request().Context(), d.adminDeps(), in)
-	if errors.Is(err, jobsusecases.ErrJobCursorMismatch) {
+	queryHash := listJobsQueryHash(c, scope)
+	page, err := support.ParsePageRequest(c, d.PaginationCodec, actorTenantID, queryHash,
+		listJobsDefaultLimit, listJobsMaxLimit)
+	if err != nil {
 		return r.Status400(c, contract.Problem("invalid_request",
-			"The cursor was issued for a different tenant or filter. Start again from the first page."))
+			"The cursor or limit is invalid, expired, or does not match this tenant and filter. Start again from the first page."))
 	}
+	in.Limit = page.Limit + 1
+	in.Backward = page.Direction == support.PageBackward
+	if page.AfterPrimary != "" {
+		boundary, err := time.Parse(time.RFC3339Nano, page.AfterPrimary)
+		if err != nil {
+			return r.Status400(c, contract.Problem("invalid_request",
+				"The cursor is invalid, expired, or does not match this tenant and filter. Start again from the first page."))
+		}
+		in.BoundaryCreatedAt = boundary
+		in.BoundaryID = page.AfterID
+	}
+	jobs, err := jobsusecases.ListJobsForAdmin(c.Request().Context(), d.adminDeps(), in)
 	if err != nil {
 		return err
 	}
-	out := make([]adminJobResponse, len(page.Jobs))
-	for i, job := range page.Jobs {
+	jobs, hasPrevious, hasNext := support.TrimPage(jobs, page)
+	out := make([]adminJobResponse, len(jobs))
+	for i, job := range jobs {
 		out[i] = toAdminJobResponse(job)
 	}
-	return r.Status200(c, contract.JSON(adminJobListResponse{Jobs: out, NextCursor: page.NextCursor}))
+	var firstPrimary, firstID, lastPrimary, lastID string
+	if len(jobs) > 0 {
+		first := jobs[0]
+		last := jobs[len(jobs)-1]
+		firstPrimary, firstID = first.CreatedAt.UTC().Format(time.RFC3339Nano), first.ID
+		lastPrimary, lastID = last.CreatedAt.UTC().Format(time.RFC3339Nano), last.ID
+	}
+	if err := support.SetPageLinks(c, d.PaginationCodec, d.Issuer, actorTenantID, queryHash,
+		firstPrimary, firstID, lastPrimary, lastID, hasPrevious, hasNext, page.CurrentPage); err != nil {
+		return err
+	}
+	return r.Status200(c, contract.JSON(adminJobListResponse{Jobs: out}))
+}
+
+// ページの既定値と上限 (REQ-SYSTEM-024)。
+const (
+	listJobsDefaultLimit = 50
+	listJobsMaxLimit     = 200
+)
+
+// listJobsQueryHash は、経路が決めたテナントの範囲と絞り込みを 1 つの指紋にする。
+// cursor / limit はページ操作であり同一性ではないので外す。範囲を指紋へ含めるのは、
+// テナント経路で発行したカーソルをシステム経路へ持ち込めないようにするためである。
+func listJobsQueryHash(c *echo.Context, scope jobsusecases.TenantScope) string {
+	scopeKey := "system"
+	if !scope.AllTenants {
+		scopeKey = "tenant:" + scope.TenantID
+	}
+	q := c.Request().URL.Query()
+	q.Del("cursor")
+	q.Del("limit")
+	return scopeKey + "|" + q.Encode()
 }
 
 func (d Deps) handleGetJob(c *echo.Context) error {
@@ -228,13 +276,5 @@ func parseListJobsQuery(c *echo.Context, scope jobsusecases.TenantScope) (jobsus
 		}
 		in.Lane = lane
 	}
-	if raw := c.QueryParam("limit"); raw != "" {
-		limit, err := strconv.Atoi(raw)
-		if err != nil || limit < 0 {
-			return jobsusecases.ListJobsInput{}, errors.New("limit must be a non-negative integer")
-		}
-		in.Limit = limit
-	}
-	in.Cursor = c.QueryParam("cursor")
 	return in, nil
 }

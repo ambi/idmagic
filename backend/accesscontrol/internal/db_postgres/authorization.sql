@@ -5,6 +5,8 @@ WHERE tenant_id=$1 AND resource_type=$2 AND resource_id=$3 AND relation=$4
 ORDER BY subject_type,subject_id,subject_relation;
 
 -- name: ListRelationTuples :many
+-- 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
+-- その行より後ろのページを読む (基準点のない要求は先頭から)。
 SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
 FROM authorization_relation_tuples
 WHERE tenant_id=$1
@@ -13,7 +15,30 @@ WHERE tenant_id=$1
   AND ($4 = '' OR relation=$4)
   AND ($5 = '' OR subject_type=$5)
   AND ($6 = '' OR subject_id=$6)
+  AND (sqlc.narg(after_resource_type)::text IS NULL
+    OR (resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
+      > (sqlc.narg(after_resource_type)::text, sqlc.narg(after_resource_id)::text,
+         sqlc.narg(after_relation)::text, sqlc.narg(after_subject_type)::text,
+         sqlc.narg(after_subject_id)::text, sqlc.narg(after_subject_relation)::text))
 ORDER BY resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+LIMIT $7;
+
+-- name: ListRelationTuplesBefore :many
+-- 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+FROM authorization_relation_tuples
+WHERE tenant_id=$1
+  AND ($2 = '' OR resource_type=$2)
+  AND ($3 = '' OR resource_id=$3)
+  AND ($4 = '' OR relation=$4)
+  AND ($5 = '' OR subject_type=$5)
+  AND ($6 = '' OR subject_id=$6)
+  AND (sqlc.narg(before_resource_type)::text IS NULL
+    OR (resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
+      < (sqlc.narg(before_resource_type)::text, sqlc.narg(before_resource_id)::text,
+         sqlc.narg(before_relation)::text, sqlc.narg(before_subject_type)::text,
+         sqlc.narg(before_subject_id)::text, sqlc.narg(before_subject_relation)::text))
+ORDER BY resource_type DESC,resource_id DESC,relation DESC,subject_type DESC,subject_id DESC,subject_relation DESC
 LIMIT $7;
 
 -- name: ListRelationTupleResourceIDs :many

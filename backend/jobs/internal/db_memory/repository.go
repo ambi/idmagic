@@ -314,7 +314,11 @@ func (r *JobRepository) ListForAdmin(_ context.Context, filter jobsports.AdminJo
 		if filter.Lane != "" && j.Lane != filter.Lane {
 			continue
 		}
-		if !afterKeyset(j, filter.BeforeCreatedAt, filter.BeforeID) {
+		if filter.Backward {
+			if !beforeKeyset(j, filter.BeforeCreatedAt, filter.BeforeID) {
+				continue
+			}
+		} else if !afterKeyset(j, filter.BeforeCreatedAt, filter.BeforeID) {
 			continue
 		}
 		out = append(out, copyJob(j))
@@ -326,9 +330,23 @@ func (r *JobRepository) ListForAdmin(_ context.Context, filter jobsports.AdminJo
 		return out[i].ID > out[k].ID
 	})
 	if filter.Limit > 0 && len(out) > filter.Limit {
+		// Backward でも正規の順 (新しい順) で返す。先読みの行が先頭に来るのは
+		// 前のページで最も基準点から遠い行であり、TrimPage が落とす。
 		out = out[:filter.Limit]
 	}
 	return out, nil
+}
+
+// beforeKeyset reports whether j sorts strictly before the (created_at DESC,
+// id DESC) anchor — the rows a "prev" cursor page must return.
+func beforeKeyset(j *jobsdomain.Job, beforeCreatedAt time.Time, beforeID string) bool {
+	if beforeCreatedAt.IsZero() && beforeID == "" {
+		return false
+	}
+	if j.CreatedAt.After(beforeCreatedAt) {
+		return true
+	}
+	return j.CreatedAt.Equal(beforeCreatedAt) && j.ID > beforeID
 }
 
 // afterKeyset reports whether j sorts strictly after the (created_at DESC,

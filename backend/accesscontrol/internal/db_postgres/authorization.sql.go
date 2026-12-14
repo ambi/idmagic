@@ -8,6 +8,8 @@ package db_postgres
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const bumpAuthorizationWriteVersion = `-- name: BumpAuthorizationWriteVersion :one
@@ -288,18 +290,29 @@ WHERE tenant_id=$1
   AND ($4 = '' OR relation=$4)
   AND ($5 = '' OR subject_type=$5)
   AND ($6 = '' OR subject_id=$6)
+  AND ($8::text IS NULL
+    OR (resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
+      > ($8::text, $9::text,
+         $10::text, $11::text,
+         $12::text, $13::text))
 ORDER BY resource_type,resource_id,relation,subject_type,subject_id,subject_relation
 LIMIT $7
 `
 
 type ListRelationTuplesParams struct {
-	TenantID string
-	Column2  interface{}
-	Column3  interface{}
-	Column4  interface{}
-	Column5  interface{}
-	Column6  interface{}
-	Limit    int32
+	TenantID             string
+	Column2              interface{}
+	Column3              interface{}
+	Column4              interface{}
+	Column5              interface{}
+	Column6              interface{}
+	Limit                int32
+	AfterResourceType    pgtype.Text
+	AfterResourceID      pgtype.Text
+	AfterRelation        pgtype.Text
+	AfterSubjectType     pgtype.Text
+	AfterSubjectID       pgtype.Text
+	AfterSubjectRelation pgtype.Text
 }
 
 type ListRelationTuplesRow struct {
@@ -311,6 +324,8 @@ type ListRelationTuplesRow struct {
 	SubjectRelation string
 }
 
+// 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
+// その行より後ろのページを読む (基準点のない要求は先頭から)。
 func (q *Queries) ListRelationTuples(ctx context.Context, arg ListRelationTuplesParams) ([]*ListRelationTuplesRow, error) {
 	rows, err := q.db.Query(ctx, listRelationTuples,
 		arg.TenantID,
@@ -320,6 +335,12 @@ func (q *Queries) ListRelationTuples(ctx context.Context, arg ListRelationTuples
 		arg.Column5,
 		arg.Column6,
 		arg.Limit,
+		arg.AfterResourceType,
+		arg.AfterResourceID,
+		arg.AfterRelation,
+		arg.AfterSubjectType,
+		arg.AfterSubjectID,
+		arg.AfterSubjectRelation,
 	)
 	if err != nil {
 		return nil, err
@@ -328,6 +349,91 @@ func (q *Queries) ListRelationTuples(ctx context.Context, arg ListRelationTuples
 	var items []*ListRelationTuplesRow
 	for rows.Next() {
 		var i ListRelationTuplesRow
+		if err := rows.Scan(
+			&i.ResourceType,
+			&i.ResourceID,
+			&i.Relation,
+			&i.SubjectType,
+			&i.SubjectID,
+			&i.SubjectRelation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRelationTuplesBefore = `-- name: ListRelationTuplesBefore :many
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+FROM authorization_relation_tuples
+WHERE tenant_id=$1
+  AND ($2 = '' OR resource_type=$2)
+  AND ($3 = '' OR resource_id=$3)
+  AND ($4 = '' OR relation=$4)
+  AND ($5 = '' OR subject_type=$5)
+  AND ($6 = '' OR subject_id=$6)
+  AND ($8::text IS NULL
+    OR (resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
+      < ($8::text, $9::text,
+         $10::text, $11::text,
+         $12::text, $13::text))
+ORDER BY resource_type DESC,resource_id DESC,relation DESC,subject_type DESC,subject_id DESC,subject_relation DESC
+LIMIT $7
+`
+
+type ListRelationTuplesBeforeParams struct {
+	TenantID              string
+	Column2               interface{}
+	Column3               interface{}
+	Column4               interface{}
+	Column5               interface{}
+	Column6               interface{}
+	Limit                 int32
+	BeforeResourceType    pgtype.Text
+	BeforeResourceID      pgtype.Text
+	BeforeRelation        pgtype.Text
+	BeforeSubjectType     pgtype.Text
+	BeforeSubjectID       pgtype.Text
+	BeforeSubjectRelation pgtype.Text
+}
+
+type ListRelationTuplesBeforeRow struct {
+	ResourceType    string
+	ResourceID      string
+	Relation        string
+	SubjectType     string
+	SubjectID       string
+	SubjectRelation string
+}
+
+// 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
+func (q *Queries) ListRelationTuplesBefore(ctx context.Context, arg ListRelationTuplesBeforeParams) ([]*ListRelationTuplesBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listRelationTuplesBefore,
+		arg.TenantID,
+		arg.Column2,
+		arg.Column3,
+		arg.Column4,
+		arg.Column5,
+		arg.Column6,
+		arg.Limit,
+		arg.BeforeResourceType,
+		arg.BeforeResourceID,
+		arg.BeforeRelation,
+		arg.BeforeSubjectType,
+		arg.BeforeSubjectID,
+		arg.BeforeSubjectRelation,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListRelationTuplesBeforeRow
+	for rows.Next() {
+		var i ListRelationTuplesBeforeRow
 		if err := rows.Scan(
 			&i.ResourceType,
 			&i.ResourceID,
