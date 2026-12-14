@@ -36,17 +36,18 @@
 
 共通トポロジーの各構成要素を、具体の製品とリソースへ割り当てた構成を**デプロイプロファイル**と呼ぶ。
 稼働環境を三段階に分ける。
-段階 2 と 3 は計画であり、構成ファイルは持たない。
+各段階の参照構成を、リポジトリのパラメーター定義と対象ごとの構成から生成する。
 
 | プロファイル | 構成ファイル | 用途 | 検証状況 |
 | --- | --- | --- | --- |
 | 1. 単一ホスト | `infra/deploy/single-host/` | GCE 一台を Ansible で構成し、Compose の PostgreSQL と Caddy を同居させる | 構成ファイルあり。静的検査とローカル Ubuntu VM での構築、再適用、ドリフト修正を確認済み。GCP は未適用 |
-| 2. 中間 | 未作成 | Cloud Run、常時一台の worker pool、小さな Cloud SQL、Cloudflare またはロードバランサー | 計画 |
-| 3. 想定規模 | GKE 向けの構成は未作成 | GKE Autopilot と Cloud SQL の冗長化構成 | 計画。`infra/k8s/` の汎用 Kubernetes を土台にする |
+| 2. 中間 | `infra/deploy/cloud-run/` | 外部 HTTPS ロードバランサー、Cloud Run の frontend と API、常時一台の worker pool、小規模 Cloud SQL | ローカルで OpenTofu の検証と模擬 plan を実施。GCP は未適用 |
+| 3. 想定規模 | `infra/deploy/gke/`、`infra/k8s/overlays/gke/` | GKE Autopilot と冗長 Cloud SQL。汎用 Kubernetes の本番用 overlay を土台にする | ローカルで OpenTofu の検証と模擬 plan、マニフェストの描画を実施。GCP は未適用 |
 | ローカル Docker Compose | `infra/docker/` | 開発専用。デモと復元試験 | `mise run check-compose` と日常の開発で使用 |
 | 汎用 Kubernetes | `infra/k8s/` | 段階 3 の土台 | 描画とスキーマの検査のみ。実環境で未検証 |
 
-移行の指標と費用は[段階を上がる条件](../infrastructure/platform.md#段階を上がる条件)で、適用と復元は[単一ホストの運用手順](../../runbooks/single-host.md)で扱う。
+移行の指標と費用は[段階を上がる条件](../infrastructure/platform.md#段階を上がる条件)で扱う。
+適用と復元の手順は[単一ホスト](../../runbooks/single-host.md)と[Cloud Run と GKE](../../runbooks/cloud-deployment.md)に分ける。
 
 汎用 Kubernetes の dev は縮小した API を試す構成で、prod は API の HPA、frontend と worker の冗長性、レーンごとの worker と中断予算を保つ構成である。
 最小 Autopilot は費用比較の条件であり、専用 overlay は作成していない。
@@ -88,7 +89,7 @@ VM の永続ディスクに DB、Caddy の証明書、外部から配置した�
 | `idmagic-worker` | `worker` サービス。一つのプロセスで全レーンを処理する | レーンごとの Deployment `idmagic-worker-latency-sensitive`、`-default`、`-bulk` | 汎用 Kubernetes と同じ |
 | `idmagic-batch` | 常設のサービスとして実行しない | 保守処理ごとの CronJob | 汎用 Kubernetes と同じ |
 | `idmagic-seed` | 独立して実行しない。`api` が起動時に `SEED_PROFILE` の投入を一度だけ行う | 初回だけ起動する Job（仮） | 汎用 Kubernetes と同じ（仮） |
-| `psqldef` | `schema` サービス | リリースパイプラインが起動する Job（仮） | 汎用 Kubernetes と同じ（仮） |
+| `psqldef` | `schema` サービス | リリースパイプラインが起動する Job（仮） | GKE 向け overlay が宣言する Job |
 | PostgreSQL | `postgres` サービス | [CloudNativePG のクラスター](../infrastructure/platform.md#汎用-kubernetes)（仮） | Cloud SQL for PostgreSQL |
 
 seed の実行単位はバックエンドのイメージに含める。

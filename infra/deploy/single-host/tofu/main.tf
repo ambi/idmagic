@@ -13,8 +13,8 @@ terraform {
 
 provider "google" {
   project = var.project_id
-  region  = "asia-northeast1"
-  zone    = "asia-northeast1-b"
+  region  = local.region
+  zone    = local.zone
 }
 
 variable "project_id" {
@@ -43,46 +43,46 @@ resource "google_project_service" "required" {
 }
 
 resource "google_compute_network" "main" {
-  name                    = "idmagic-single-host"
+  name                    = local.deployment_name
   auto_create_subnetworks = false
   depends_on              = [google_project_service.required]
 }
 
 resource "google_compute_subnetwork" "main" {
-  name          = "idmagic-single-host"
-  ip_cidr_range = "10.185.0.0/24"
+  name          = local.deployment_name
+  ip_cidr_range = local.vpc_subnet
   network       = google_compute_network.main.id
 }
 
 resource "google_compute_address" "main" {
-  name       = "idmagic-single-host"
+  name       = local.deployment_name
   depends_on = [google_project_service.required]
 }
 
 resource "google_compute_firewall" "web" {
-  name          = "idmagic-single-host-web"
+  name          = "${local.deployment_name}-web"
   network       = google_compute_network.main.name
   source_ranges = ["0.0.0.0/0"]
-  target_tags   = ["idmagic-single-host"]
+  target_tags   = [local.deployment_name]
   allow {
     protocol = "tcp"
-    ports    = ["80", "443"]
+    ports    = local.web_ports
   }
 }
 
 resource "google_compute_firewall" "iap" {
-  name          = "idmagic-single-host-iap"
+  name          = "${local.deployment_name}-iap"
   network       = google_compute_network.main.name
-  source_ranges = ["35.235.240.0/20"]
-  target_tags   = ["idmagic-single-host"]
+  source_ranges = [local.iap_source_range]
+  target_tags   = [local.deployment_name]
   allow {
     protocol = "tcp"
-    ports    = ["22"]
+    ports    = [local.iap_port]
   }
 }
 
 resource "google_service_account" "vm" {
-  account_id = "idmagic-single-host"
+  account_id = local.deployment_name
   depends_on = [google_project_service.required]
 }
 
@@ -92,8 +92,8 @@ resource "google_service_account" "ci" {
 }
 
 resource "google_artifact_registry_repository" "images" {
-  location               = "asia-northeast1"
-  repository_id          = "idmagic"
+  location               = local.region
+  repository_id          = local.image_repository
   format                 = "DOCKER"
   cleanup_policy_dry_run = true
   depends_on             = [google_project_service.required]
@@ -151,7 +151,7 @@ resource "google_service_account_iam_member" "github" {
 
 resource "google_storage_bucket" "backup" {
   name                        = "${var.project_id}-idmagic-backup"
-  location                    = "ASIA-NORTHEAST1"
+  location                    = upper(local.region)
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
   force_destroy               = false
@@ -170,9 +170,9 @@ resource "google_storage_bucket_iam_member" "backup_writer" {
 }
 
 resource "google_compute_disk" "boot" {
-  name       = "idmagic-single-host"
-  type       = "pd-balanced"
-  size       = 20
+  name       = local.deployment_name
+  type       = local.boot_disk_type
+  size       = local.boot_disk_size
   image      = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
   depends_on = [google_project_service.required]
   lifecycle { prevent_destroy = true }
@@ -183,11 +183,11 @@ locals {
 }
 
 resource "google_compute_instance" "main" {
-  name                      = "idmagic-single-host"
-  machine_type              = "e2-small"
+  name                      = local.deployment_name
+  machine_type              = local.machine_type
   allow_stopping_for_update = true
   deletion_protection       = true
-  tags                      = ["idmagic-single-host"]
+  tags                      = [local.deployment_name]
   boot_disk {
     source      = google_compute_disk.boot.id
     auto_delete = false
@@ -215,6 +215,6 @@ resource "google_compute_instance" "main" {
 output "public_host" { value = local.public_host }
 output "external_ip" { value = google_compute_address.main.address }
 output "backup_bucket" { value = google_storage_bucket.backup.name }
-output "image_repository" { value = "asia-northeast1-docker.pkg.dev/${var.project_id}/idmagic" }
+output "image_repository" { value = "${local.region}-docker.pkg.dev/${var.project_id}/${local.image_repository}" }
 output "workload_identity_provider" { value = google_iam_workload_identity_pool_provider.github.name }
 output "ci_service_account" { value = google_service_account.ci.email }

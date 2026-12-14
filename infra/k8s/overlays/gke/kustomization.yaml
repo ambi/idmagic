@@ -1,0 +1,53 @@
+# 生成物。infra/parameters.ts と tools/generate-infra を編集し、mise run generate-infra を実行する。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+metadata:
+  name: idmagic-gke
+namespace: idmagic
+resources:
+  - ../prod
+  - resources.yaml
+patches:
+  - target:
+      kind: Service
+      name: idmagic-(api|frontend|worker-.*)
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/ports/0/port\",\"value\":8080}]"
+  - target:
+      kind: Service
+      name: idmagic-frontend
+    patch: "[{\"op\":\"add\",\"path\":\"/metadata/annotations\",\"value\":{\"cloud.google.com/neg\":\"{\\\"ingress\\\":true}\",\"cloud.google.com/backend-config\":\"{\\\"default\\\":\\\"idmagic-gke\\\"}\"}}]"
+  - target:
+      kind: ConfigMap
+      name: idmagic-runtime
+    patch: "[{\"op\":\"add\",\"path\":\"/data\",\"value\":{\"PERSISTENCE\":\"postgres\",\"KEY_PROVIDER\":\"local\",\"DATA_KEY_PROVIDER\":\"static\",\"ADDR\":\":8080\",\"SITE_ADDRESS\":\":8080\",\"BACKEND_ADDRESS\":\"http://idmagic-api:8080\",\"DATA_MASTER_KEYSET_FILE\":\"/etc/idmagic/data-master-keyset/keyset.json\",\"DB_MAX_CONNS\":\"5\",\"OBSERVABILITY\":\"noop\",\"ISSUER\":\"https://idmagic.example.invalid\",\"WEBAUTHN_RP_ID\":\"idmagic.example.invalid\",\"WEBAUTHN_RP_ORIGINS\":\"https://idmagic.example.invalid\"}}]"
+  - target:
+      kind: Deployment
+      name: idmagic-(api|frontend|worker-.*)
+    patch: "[{\"op\":\"add\",\"path\":\"/spec/template/spec/automountServiceAccountToken\",\"value\":false},{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/ports/0/containerPort\",\"value\":8080}]"
+  - target:
+      kind: Deployment
+      name: idmagic-frontend
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/image\",\"value\":\"asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic-frontend@sha256:0000000000000000000000000000000000000000000000000000000000000000\"}]"
+  - target:
+      kind: Deployment
+      name: idmagic-(api|worker-.*)
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/image\",\"value\":\"asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic@sha256:0000000000000000000000000000000000000000000000000000000000000000\"},{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/envFrom\",\"value\":[{\"configMapRef\":{\"name\":\"idmagic-runtime\"}},{\"secretRef\":{\"name\":\"idmagic-runtime-secrets\"}}]}]"
+  - target:
+      kind: Deployment
+      name: idmagic-worker-.*
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/command\",\"value\":[\"/app/idmagic-worker\"]}]"
+  - target:
+      kind: CronJob
+    patch: "[{\"op\":\"add\",\"path\":\"/spec/jobTemplate/spec/template/metadata\",\"value\":{\"labels\":{\"app.kubernetes.io/name\":\"idmagic\",\"app.kubernetes.io/component\":\"maintenance\"}}},{\"op\":\"add\",\"path\":\"/spec/jobTemplate/spec/template/spec/automountServiceAccountToken\",\"value\":false},{\"op\":\"replace\",\"path\":\"/spec/jobTemplate/spec/template/spec/containers/0/image\",\"value\":\"asia-northeast1-docker.pkg.dev/PROJECT_ID/idmagic/idmagic@sha256:0000000000000000000000000000000000000000000000000000000000000000\"}]"
+  - target:
+      kind: NetworkPolicy
+      name: idmagic-(api|worker-.*)
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/egress\",\"value\":[{\"to\":[{\"namespaceSelector\":{}}],\"ports\":[{\"protocol\":\"UDP\",\"port\":53},{\"protocol\":\"TCP\",\"port\":53}]},{\"to\":[{\"ipBlock\":{\"cidr\":\"192.0.2.28/32\"}}],\"ports\":[{\"protocol\":\"TCP\",\"port\":5432}]},{\"to\":[{\"ipBlock\":{\"cidr\":\"169.254.169.254/32\"}}],\"ports\":[{\"protocol\":\"TCP\",\"port\":80},{\"protocol\":\"TCP\",\"port\":8080}]}]}]"
+  - target:
+      kind: NetworkPolicy
+      name: idmagic-api
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/ingress\",\"value\":[{\"from\":[{\"podSelector\":{\"matchLabels\":{\"app.kubernetes.io/name\":\"idmagic\",\"app.kubernetes.io/component\":\"frontend\"}}}],\"ports\":[{\"protocol\":\"TCP\",\"port\":8080}]},{\"from\":[{\"namespaceSelector\":{\"matchLabels\":{\"kubernetes.io/metadata.name\":\"gmp-system\"}}}],\"ports\":[{\"protocol\":\"TCP\",\"port\":8080}]}]}]"
+  - target:
+      kind: NetworkPolicy
+      name: idmagic-worker-.*
+    patch: "[{\"op\":\"replace\",\"path\":\"/spec/ingress\",\"value\":[{\"from\":[{\"namespaceSelector\":{\"matchLabels\":{\"kubernetes.io/metadata.name\":\"gmp-system\"}}}],\"ports\":[{\"protocol\":\"TCP\",\"port\":8080}]}]}]"
