@@ -90,6 +90,7 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 
 | 差し込み点 | 値 |
 | --- | --- |
+| ラベル | デフォルトのラベルに [IdMagic の分類ラベル](docs/development/specification-first-workflow.md#issue-の分類)を加える |
 | 局所検査 | `mise` の節のタスク（`test-go-package`、`test-go-one`、`test-ui-unit`、`lint-go` など）と、上の参照先の表が示す検査 |
 | 集約検査 | `mise run verify-changed -- <基準のコミット>`。リリースの準備と、利用者が全体の検証を求めたときは `mise run verify` |
 | 仕様の置き場所 | モジュールの機能仕様と標準仕様（`docs/modules/`）、全体の要件（`docs/requirements/`）。形式は[要件と例の形式](docs/formats/specification-format.md#要件と例) |
