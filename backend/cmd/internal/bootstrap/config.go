@@ -73,13 +73,13 @@ const (
 	fieldTypeList     = "list"
 )
 
-// ConfigField is the metadata ConfigLoader records for every key it reads.
-// It carries exactly what an operator needs to set the key — type, default,
-// whether it is required, its allowed values or range — so the
-// ConfigurationReference is generated from the same calls that parse the
-// value and cannot drift from what a process actually reads
-// (REQ-SYSTEM-017). Secret fields record no Default: their value never
-// leaves the process.
+// ConfigField は起動時設定の各項目について参照文書が使う情報である。
+// 型、デフォルト値、必須条件、許可値、範囲を持つ。
+// 読み込みと同じ宣言から静的な情報を生成するので、分岐の有無や
+// 現在の環境変数の値によって文書の項目が欠けない。
+// ConfigLoader も同じ型で実際に読んだ項目を記録し、テストで
+// 生成した表示情報と照合する (REQ-SYSTEM-017)。シークレットは
+// Default に値を記録しない。
 type ConfigField struct {
 	Key        string
 	Type       string
@@ -87,10 +87,10 @@ type ConfigField struct {
 	Constraint string
 	Allowed    []string
 	Required   bool
-	// RequiredWhen は、任意の項目を必須にする条件である。生成する参照文書へ
-	// コードとして埋め込むので、PERSISTENCE=postgres や SEED_PROFILE != "" のように
-	// キーの式で書き、文章にしない。実行時の検証は Config の定義の隣にある
-	// Required* と Require が担い、この値は参照文書のためだけの情報である。
+	// RequiredWhen は、宣言から表示用の式へ生成した必須条件である。
+	// PERSISTENCE=postgres や SEED_PROFILE != "" のように、キーの式で表示する。
+	// 同じ条件の宣言から、実行時に Require を呼ぶ Go の条件分岐も生成する。
+	// この文字列自体を実行時に解釈することはない。
 	RequiredWhen string
 	Secret       bool
 }

@@ -269,8 +269,21 @@ depends = ["compile-spec"]
 dir = "tools"
 run = "bun run check/src/runner.ts api-compat"
 
+[tasks.generate-startup]
+description = "Generate typed startup loaders and route classification from declarations"
+depends = ["setup-tools"]
+dir = "tools"
+run = "bun run generate-startup/main.ts"
+
+[tasks.check-startup]
+description = "Check startup and route declarations and their generated Go code"
+depends = ["setup-tools"]
+dir = "tools"
+run = "bun run generate-startup/main.ts --check"
+
 [tasks.check-config-reference]
 description = "Check the operator configuration reference"
+depends = ["check-startup"]
 run = "go run ./backend/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
 
 [tasks.check-gateway-routes]
@@ -292,6 +305,7 @@ run = "bun run check/src/runner.ts published-api-compat"
 
 [tasks.check-route-reference]
 description = "Check the route priority reference"
+depends = ["check-startup"]
 run = "go run ./backend/cmd/idmagic-route-reference --check --output docs/operations/route-priority.md"
 
 # UI ページ宣言の参照、実装の経路とページマーカー、生成文書の古さを検査する。
@@ -316,6 +330,7 @@ run = "bunx tsp compile ../spec/modules/frontend --no-emit"
 
 [tasks.generate-config-reference]
 description = "Generate the operator configuration reference"
+depends = ["generate-startup"]
 run = "go run ./backend/cmd/idmagic-config-reference --output docs/operations/configuration.md"
 
 [tasks.generate-data-master-keyset]
@@ -330,6 +345,7 @@ run = "bun run generate-contract/src/main.ts"
 
 [tasks.generate-route-reference]
 description = "Generate the route priority reference"
+depends = ["generate-startup"]
 run = "go run ./backend/cmd/idmagic-route-reference --output docs/operations/route-priority.md"
 
 [tasks.generate-spec-from-testdata]
@@ -363,6 +379,7 @@ test "$#" -le 1 || { echo "usage: mise run check -- [base-revision]" >&2; exit 2
 mise run -c --skip-deps \
   check-spec-inputs ::: \
   check-repository ${1:+"$1"} ::: \
+  check-startup ::: \
   check-config-reference ::: \
   check-route-reference ::: \
   check-gateway-routes ::: \

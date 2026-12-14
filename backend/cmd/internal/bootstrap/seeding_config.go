@@ -16,30 +16,20 @@ type SeedConfig struct {
 	FirstPartyRedirectURIs []string
 }
 
-// LoadSeedConfig parses every SeedConfig field from l. Which profile and
-// environment combinations are permitted stays with domain.Request.Validate;
-// what this adds is the startup-configuration rule that a requested seed
-// names the environment it applies to.
+// LoadSeedConfig は宣言から生成した読み込みと必須検証を使う。
+// プロファイルと環境の組み合わせの許可は domain.Request.Validate が担う。
+// 環境名の指定と本番 bootstrap のリダイレクト URI は、依存先を組み立てる前に
+// 起動時設定の必須条件として検証する。
 func LoadSeedConfig(l *ConfigLoader) SeedConfig {
-	var cfg SeedConfig
-
-	cfg.Profile = l.OptionalEnum("SEED_PROFILE",
-		string(seedingdomain.ProfileBootstrap), string(seedingdomain.ProfileDevelopment),
-		string(seedingdomain.ProfileTest), string(seedingdomain.ProfilePerformance))
-	cfg.Environment = l.OptionalEnum("SEED_ENVIRONMENT",
-		string(seedingdomain.EnvironmentDevelopment), string(seedingdomain.EnvironmentTest),
-		string(seedingdomain.EnvironmentStaging), string(seedingdomain.EnvironmentProduction))
-	if cfg.Profile != "" {
-		l.Require("SEED_ENVIRONMENT", cfg.Environment != "", "is required when SEED_PROFILE is set")
+	values := loadDeclaredSeed(l)
+	return SeedConfig{
+		Profile:                values.SEED_PROFILE,
+		Environment:            values.SEED_ENVIRONMENT,
+		ManifestPath:           values.SEED_MANIFEST,
+		GeneratorSeed:          values.SEED_GENERATOR_SEED,
+		SecretRoot:             values.SEED_SECRET_ROOT,
+		FirstPartyRedirectURIs: values.SEED_FIRST_PARTY_REDIRECT_URIS,
 	}
-	l.RequiredWhen("SEED_ENVIRONMENT", `SEED_PROFILE != ""`)
-	cfg.ManifestPath = l.String("SEED_MANIFEST", "")
-	cfg.GeneratorSeed = l.String("SEED_GENERATOR_SEED", "")
-	cfg.SecretRoot = l.String("SEED_SECRET_ROOT", "")
-	cfg.FirstPartyRedirectURIs = l.StringList("SEED_FIRST_PARTY_REDIRECT_URIS", nil)
-	l.RequiredWhen("SEED_FIRST_PARTY_REDIRECT_URIS", "SEED_ENVIRONMENT=production && SEED_PROFILE=bootstrap")
-
-	return cfg
 }
 
 // Configured reports whether an explicit seed was requested at all.

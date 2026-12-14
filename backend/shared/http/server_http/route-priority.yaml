@@ -1,0 +1,62 @@
+version: 1
+enabledKey: ADMISSION_CONTROL_ENABLED
+classes:
+  - {name: management_bulk, stage: '3', limitKey: ADMISSION_MANAGEMENT_BULK_MAX_CONCURRENT_REQUESTS, behavior: 最初に拒否する。集計、エクスポート、インポート、完全な再同期。}
+  - {name: management, stage: '4', limitKey: ADMISSION_MANAGEMENT_MAX_CONCURRENT_REQUESTS, behavior: 一括処理の上限で飽和が解消しなくなったら拒否する。既存のセッションの認証とトークン処理が必要としないすべての経路。}
+  - {name: interactive_auth, stage: '5', limitKey: ADMISSION_MAX_CONCURRENT_REQUESTS, behavior: 最後に、プロセス全体の上限に達したときだけ拒否する。}
+  - {name: infrastructure, stage: '—', limitKey: '', behavior: 拒否しない。readiness プローブを拒否すると、飽和したすべてのレプリカが一斉に負荷分散から外れる。}
+rules:
+  - {path: /health, exact: true, class: infrastructure}
+  - {path: /livez, exact: true, class: infrastructure}
+  - {path: /readyz, exact: true, class: infrastructure}
+  - {path: /startupz, exact: true, class: infrastructure}
+  - {path: /metrics, exact: true, class: infrastructure}
+  - {path: /api/admin/v1/audit-events, exact: true, class: management_bulk}
+  - {path: /api/admin/v1/audit-events/export, class: management_bulk}
+  - {path: /api/admin/v1/audit-events/exports, class: management_bulk}
+  - {path: /api/admin/v1/audit-events/search-options, class: management_bulk}
+  - {path: /api/admin/v1/system/audit-events, exact: true, class: management_bulk}
+  - {path: /api/admin/v1/system/audit-events/export, class: management_bulk}
+  - {path: /api/admin/v1/system/audit-events/exports, class: management_bulk}
+  - {path: /api/admin/v1/authentication-event-buckets, class: management_bulk}
+  - {path: /api/admin/v1/users/exports, class: management_bulk}
+  - {path: /api/admin/v1/users/imports, class: management_bulk}
+  - {path: /api/admin/v1/groups/exports, class: management_bulk}
+  - {path: /api/admin/v1/groups/imports, class: management_bulk}
+  - {path: '/api/admin/v1/groups/{}/members/exports', class: management_bulk}
+  - {path: '/api/admin/v1/groups/{}/members/imports', class: management_bulk}
+  - {path: '/api/admin/v1/groups/{}/dynamic-rule/preview', class: management_bulk}
+  - {path: '/api/admin/v1/lifecycle-workflows/{}/dry-run', class: management_bulk}
+  - {path: '/api/admin/v1/applications/{}/provisioning/full-resync', class: management_bulk}
+  - {path: /api/account/v1/data-export, class: management_bulk}
+  - {path: /authorize, class: interactive_auth}
+  - {path: /token, class: interactive_auth}
+  - {path: /introspect, class: interactive_auth}
+  - {path: /resource-access/evaluate, class: interactive_auth}
+  - {path: /resource-access/tools, class: interactive_auth}
+  - {path: /revoke, class: interactive_auth}
+  - {path: /userinfo, class: interactive_auth}
+  - {path: /par, class: interactive_auth}
+  - {path: /bc-authorize, class: interactive_auth}
+  - {path: /device_authorization, class: interactive_auth}
+  - {path: /end_session, class: interactive_auth}
+  - {path: /session/check, class: interactive_auth}
+  - {path: /.well-known, class: interactive_auth}
+  - {path: /jwks, class: interactive_auth}
+  - {path: /api/auth, class: interactive_auth}
+  - {path: /saml, class: interactive_auth}
+  - {path: /wsfed, class: interactive_auth}
+  - {path: /trust, class: interactive_auth}
+  - {path: /federationmetadata, class: interactive_auth}
+  - {path: /api/branding, class: interactive_auth}
+  - {path: /tenant-branding-assets, class: interactive_auth}
+  - {path: /api/account/v1/step-up, class: interactive_auth}
+  - {path: /register, class: management}
+  - {path: /api/admin/v1, class: management}
+  - {path: /api/token-vault, class: management}
+  - {path: /mcp, class: management}
+  - {path: /api/account/v1, class: management}
+  - {path: /scim/v2, class: management}
+  - {path: /ssf, class: management}
+  - {path: /directory-connector/v1, class: management}
+  - {path: /application-icons, class: management}

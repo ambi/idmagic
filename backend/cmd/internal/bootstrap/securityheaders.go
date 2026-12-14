@@ -11,11 +11,12 @@ import (
 // to report-only for staged rollout. A malformed HSTS_MAX_AGE_SECONDS fails
 // startup instead of silently keeping the default.
 func LoadSecurityHeaders(l *ConfigLoader) httpsupport.SecurityHeadersConfig {
+	values := loadDeclaredHeaders(l)
 	return httpsupport.SecurityHeadersConfig{
-		ReportOnly:            l.Bool("CSP_REPORT_ONLY", false),
-		ReportURI:             l.String("CSP_REPORT_URI", ""),
-		HSTSEnabled:           l.Bool("HSTS_ENABLED", false),
-		HSTSMaxAgeSeconds:     l.NonNegativeInt("HSTS_MAX_AGE_SECONDS", 31536000),
-		HSTSIncludeSubdomains: l.Bool("HSTS_INCLUDE_SUBDOMAINS", true),
+		ReportOnly:            values.CSP_REPORT_ONLY,
+		ReportURI:             values.CSP_REPORT_URI,
+		HSTSEnabled:           values.HSTS_ENABLED,
+		HSTSMaxAgeSeconds:     values.HSTS_MAX_AGE_SECONDS,
+		HSTSIncludeSubdomains: values.HSTS_INCLUDE_SUBDOMAINS,
 	}
 }
