@@ -2,6 +2,7 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -165,5 +166,82 @@ func TestApplicationAccessAppliesTenantDefaultPolicy(t *testing.T) {
 	}
 	if !decision.Allowed {
 		t.Fatalf("override application decision=%+v, want allowed", decision)
+	}
+}
+
+type groupsOf map[string][]string
+
+func (g groupsOf) GroupIDsOfUser(_ context.Context, _, userID string) ([]string, error) {
+	return g[userID], nil
+}
+
+type unreadableGroups struct{}
+
+func (unreadableGroups) GroupIDsOfUser(context.Context, string, string) ([]string, error) {
+	return nil, errors.New("group memberships unavailable")
+}
+
+//spec:covers REQ-APPLICATION-022: 有効なアプリケーションと本人か Group の割り当てだけで許可し、サインインポリシーは評価しない
+func TestAllowsContinuedUseReadsStatusAndAssignments(t *testing.T) {
+	ctx := context.Background()
+	tenantID := tenancydomain.DefaultTenantID
+	apps := appmemory.NewApplicationRepository()
+	assignments := appmemory.NewApplicationAssignmentRepository()
+	policies := signinpolicy.NewMemoryModule().ApplicationRepo
+	now := time.Now().UTC()
+	app := &appdomain.Application{
+		TenantID: tenantID, ID: "app-1", Name: "MCP", Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
+		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := apps.Save(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []*appdomain.ApplicationAssignment{
+		{TenantID: tenantID, ApplicationID: "app-1", SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice", Visibility: appdomain.AssignmentHidden, CreatedAt: now},
+		{TenantID: tenantID, ApplicationID: "app-1", SubjectType: appdomain.AssignmentSubjectGroup, SubjectID: "staff", Visibility: appdomain.AssignmentVisible, CreatedAt: now},
+	} {
+		if err := assignments.Save(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 使用時の確認は認証の文脈を持たないので、MFA を求めるポリシーがあっても許可を変えない。
+	if err := policies.Save(ctx, &policydomain.AppSignInPolicy{
+		TenantID: tenantID, ApplicationID: "app-1", UpdatedAt: now,
+		Rules: []policydomain.SignInRule{{RuleID: "rule-1", Name: "MFA", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gate := &appusecases.AccessGate{
+		ApplicationRepo: apps, ApplicationAssignmentRepo: assignments, ApplicationSignInPolicyRepo: policies,
+		GroupMemberships: groupsOf{"bob": {"staff"}},
+	}
+	allows := func(t *testing.T, clientID, sub string, want bool) {
+		t.Helper()
+		got, err := gate.AllowsContinuedUse(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, sub)
+		if err != nil || got != want {
+			t.Fatalf("AllowsContinuedUse(%s, %s) = %v, %v; want %v", clientID, sub, got, err, want)
+		}
+	}
+
+	allows(t, "c1", "alice", true)
+	allows(t, "c1", "bob", true)
+	allows(t, "c1", "carol", false)
+	allows(t, "outside-catalog", "carol", true)
+
+	app.Status = appdomain.ApplicationDisabled
+	if err := apps.Save(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	allows(t, "c1", "alice", false)
+	app.Status = appdomain.ApplicationActive
+	if err := apps.Save(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	allows(t, "c1", "alice", true)
+
+	gate.GroupMemberships = unreadableGroups{}
+	if got, err := gate.AllowsContinuedUse(ctx, tenantID, appdomain.ApplicationProtocolOIDC, "c1", "alice"); err == nil || got {
+		t.Fatalf("unreadable memberships = %v, %v; want an error and no permission", got, err)
 	}
 }

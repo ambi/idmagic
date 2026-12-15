@@ -64,12 +64,16 @@ type IntrospectDeps struct {
 	// WAG は外部ワークロードのトークンが記録した発行元と発行ポリシーの現在の状態を引く (REQ-OAUTH2-114)。
 	// nil なら外部ワークロードのトークンを失効として扱う。
 	WAG oauthports.WAGTrust
+	// Applications は、トークンのクライアントの Application の状態と利用者の割り当てを引く
+	// (REQ-OAUTH2-116)。nil なら Application の判定を行わない。
+	Applications ApplicationUse
 }
 
 // AccessTokenIsRevoked は署名検証を通過済みの access token が、その後に失効させられて
-// いないかを判定する。判定は 3 つある。
+// いないかを判定する。主な判定は次のとおりである。
 //
 //   - jti が AccessTokenDenylist に載っている (RFC 7009 の明示的な失効)。
+//   - クライアントの Application が無効か、利用者の割り当てがない (REQ-OAUTH2-116)。
 //   - 発行時の Agent (agent_chain と agent_id) のどれかが削除済みか Active でないか、その
 //     revocation epoch が issued_at より後へ前進している (REQ-OAUTH2-012)。
 //   - クライアントに現在束縛された Agent の revocation epoch が issued_at より後にある。
@@ -105,6 +109,9 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 	issuedAt := time.Unix(r.Iat, 0)
 	if revoked, err := userRevoked(ctx, deps, tenantID, r.Sub, issuedAt); err != nil || revoked {
 		return revoked, err
+	}
+	if withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Clients, tenantID, r.ClientID, r.Sub); err != nil || withdrawn {
+		return withdrawn, err
 	}
 	if deps.AgentRepo == nil {
 		return false, nil
@@ -283,6 +290,13 @@ func introspectRefreshToken(ctx context.Context, deps IntrospectDeps, token stri
 	}
 	active := !rec.Revoked && !rec.Rotated && now.Before(rec.AbsoluteExpiresAt)
 	if !active {
+		return &IntrospectionResponse{Active: false}, true, nil
+	}
+	withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Clients, rec.TenantID, rec.ClientID, rec.UserID)
+	if err != nil {
+		return nil, false, err
+	}
+	if withdrawn {
 		return &IntrospectionResponse{Active: false}, true, nil
 	}
 	resp := &IntrospectionResponse{

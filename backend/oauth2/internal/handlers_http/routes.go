@@ -42,6 +42,9 @@ type Deps struct {
 	support.Deps
 	*support.Authenticator
 	ApplicationGate
+	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
+	// (REQ-OAUTH2-116)。nil なら確かめない。
+	ApplicationUse tokenusecases.ApplicationUse
 
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository

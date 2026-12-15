@@ -331,6 +331,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Deps:                      d.Deps,
 		Authenticator:             authenticator,
 		ApplicationGate:           appGate,
+		ApplicationUse:            appGate,
 		ClientDisplayNameResolver: clientDisplayNames,
 		KeyStore:                  d.SigningKeys.KeyStore,
 		TenantRepo:                d.TenantRepo,
@@ -564,6 +565,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	d.TokenVault.Register(g, d.Deps, authenticator, d.OAuth2.RevocationCheckedTokens(
 		d.IdManagement.AgentRepo, d.SharedSignals.RevocationEpochRepo,
 		d.IdManagement.UserRepo, d.SharedSignals.UserRevocationEpochRepo,
+		applicationUse(d),
 	), d.OAuth2.DpopReplayStore)
 }
 

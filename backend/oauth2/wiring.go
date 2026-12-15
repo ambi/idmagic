@@ -132,8 +132,11 @@ type RouteDeps struct {
 	support.Deps
 	*support.Authenticator
 	// RelationChecker は /resource-access/evaluate へ関係の判定を渡す。AccessControl が実装する。
-	RelationChecker           accessports.RelationChecker
-	ApplicationGate           oauth2http.ApplicationGate
+	RelationChecker accessports.RelationChecker
+	ApplicationGate oauth2http.ApplicationGate
+	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
+	// (REQ-OAUTH2-116)。nil なら確かめない。
+	ApplicationUse            ApplicationUse
 	ClientDisplayNameResolver oauth2http.ClientDisplayNameResolver
 	KeyStore                  signingports.KeyStore
 	TenantRepo                tenantports.TenantRepository
@@ -208,23 +211,20 @@ func (m Module) SignInContinuation(d RouteDeps) signinports.PendingAuthorization
 	return oauth2http.NewSignInContinuation(m.httpDeps(d))
 }
 
+// ApplicationUse は、発行済みのトークンの利用者がクライアントの Application を使い続けてよいかを
+// 答える (REQ-APPLICATION-022)。Application の AccessGate が実装し、組み立て地点が結ぶ。
+type ApplicationUse = tokenusecases.ApplicationUse
+
 // ResourceAccessTokens は、管理 API と account API の Bearer 認証へ、/introspect と同じ
 // 失効の判定と DPoP の検証を渡す検証器を返す。
 func (m Module) ResourceAccessTokens(
 	agents agentports.AgentRepository, epochs ssports.AgentRevocationEpochRepository,
 	users userports.UserRepository, userEpochs ssports.UserRevocationEpochRepository,
+	apps ApplicationUse,
 ) support.AccessTokenVerifier {
 	return oauth2http.ResourceAccessTokens{
-		Introspector: m.TokenIntrospector,
-		Revocation: tokenusecases.IntrospectDeps{
-			AccessTokenDenylist: m.AccessTokenDenylist,
-			AgentRepo:           agents,
-			RevocationEpochRepo: epochs,
-			Consents:            m.ConsentRepo,
-			Clients:             m.ClientRepo,
-			Users:               users,
-			UserEpochs:          userEpochs,
-		},
+		Introspector:    m.TokenIntrospector,
+		Revocation:      m.revocationDeps(agents, epochs, users, userEpochs, apps),
 		DpopReplayStore: m.DpopReplayStore,
 	}
 }
@@ -234,9 +234,19 @@ func (m Module) ResourceAccessTokens(
 func (m Module) RevocationCheckedTokens(
 	agents agentports.AgentRepository, epochs ssports.AgentRevocationEpochRepository,
 	users userports.UserRepository, userEpochs ssports.UserRevocationEpochRepository,
+	apps ApplicationUse,
 ) oauthports.TokenIntrospector {
-	return tokenusecases.RevocationCheckingIntrospector{Deps: tokenusecases.IntrospectDeps{
-		Introspector:        m.TokenIntrospector,
+	deps := m.revocationDeps(agents, epochs, users, userEpochs, apps)
+	deps.Introspector = m.TokenIntrospector
+	return tokenusecases.RevocationCheckingIntrospector{Deps: deps}
+}
+
+func (m Module) revocationDeps(
+	agents agentports.AgentRepository, epochs ssports.AgentRevocationEpochRepository,
+	users userports.UserRepository, userEpochs ssports.UserRevocationEpochRepository,
+	apps ApplicationUse,
+) tokenusecases.IntrospectDeps {
+	return tokenusecases.IntrospectDeps{
 		AccessTokenDenylist: m.AccessTokenDenylist,
 		AgentRepo:           agents,
 		RevocationEpochRepo: epochs,
@@ -244,7 +254,8 @@ func (m Module) RevocationCheckedTokens(
 		Clients:             m.ClientRepo,
 		Users:               users,
 		UserEpochs:          userEpochs,
-	}}
+		Applications:        apps,
+	}
 }
 
 func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
@@ -252,6 +263,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		Deps:                       d.Deps,
 		Authenticator:              d.Authenticator,
 		ApplicationGate:            d.ApplicationGate,
+		ApplicationUse:             d.ApplicationUse,
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
 		McpToolCatalogRepo:         m.McpToolCatalogRepo,

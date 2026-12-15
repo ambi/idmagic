@@ -3,6 +3,7 @@ package server_http
 import (
 	"github.com/ambi/idmagic/backend/apitoken"
 	apitokenports "github.com/ambi/idmagic/backend/apitoken/ports"
+	"github.com/ambi/idmagic/backend/oauth2"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 )
 
@@ -19,6 +20,7 @@ func newAuthenticator(d Deps, apiTokens apitokenports.Authenticator) *support.Au
 		authenticator.AccessTokens = d.OAuth2.ResourceAccessTokens(
 			d.IdManagement.AgentRepo, d.SharedSignals.RevocationEpochRepo,
 			d.IdManagement.UserRepo, d.SharedSignals.UserRevocationEpochRepo,
+			applicationUse(d),
 		)
 	}
 	if apiTokens != nil {
@@ -28,4 +30,11 @@ func newAuthenticator(d Deps, apiTokens apitokenports.Authenticator) *support.Au
 		authenticator.Principals = d.IdManagement.Principals()
 	}
 	return authenticator
+}
+
+// applicationUse は、発行済みのトークンの使用時に、クライアントの Application の状態と利用者の
+// 割り当てを確かめる判定を返す (REQ-OAUTH2-116)。使用時にはサインインポリシーを評価しないので、
+// ポリシーの保存先は結ばない。
+func applicationUse(d Deps) oauth2.ApplicationUse {
+	return d.Application.Gate(d.IdManagement.GroupRepo, nil, nil)
 }

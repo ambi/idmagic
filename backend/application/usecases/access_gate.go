@@ -72,6 +72,57 @@ func (g *AccessGate) EvaluateAccessToApplication(
 	return g.evaluate(ctx, tenantID, app, sub, authn, clientIP)
 }
 
+// AllowsContinuedUse は、発行済みのトークンの使用を続けてよいかを判定する (REQ-APPLICATION-022)。
+// フェデレーションの開始と同じ binding と割り当ての関門を通すが、使用時には認証の文脈がないので
+// サインインポリシーは評価しない。読み取りの失敗は error として返し、許可へ倒さない。
+func (g *AccessGate) AllowsContinuedUse(
+	ctx context.Context,
+	tenantID string,
+	bindingType appdomain.ApplicationProtocolType,
+	bindingKey, sub string,
+) (bool, error) {
+	if g.ApplicationRepo == nil {
+		return true, nil
+	}
+	app, err := g.ApplicationRepo.FindByProtocol(ctx, tenantID, bindingType, bindingKey)
+	if err != nil || app == nil {
+		return err == nil, err
+	}
+	reason, err := g.assignmentGate(ctx, tenantID, app, sub)
+	return err == nil && reason == "", err
+}
+
+// assignmentGate は、アプリケーションが有効で subject (本人 + 所属グループ) が割り当てを持つかを
+// 確かめ、拒否の理由を返す。空文字列は通過を表す。
+func (g *AccessGate) assignmentGate(ctx context.Context, tenantID string, app *appdomain.Application, sub string) (string, error) {
+	if app.Status != appdomain.ApplicationActive {
+		return "application is disabled", nil
+	}
+	if g.ApplicationAssignmentRepo == nil {
+		return "application assignments are unavailable", nil
+	}
+	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: sub}}
+	if g.GroupMemberships != nil {
+		groupIDs, err := g.GroupMemberships.GroupIDsOfUser(ctx, tenantID, sub)
+		if err != nil {
+			return "", err
+		}
+		for _, groupID := range groupIDs {
+			subjects = append(subjects, appports.SubjectRef{Type: appdomain.AssignmentSubjectGroup, ID: groupID})
+		}
+	}
+	assignments, err := g.ApplicationAssignmentRepo.ListBySubjects(ctx, tenantID, subjects)
+	if err != nil {
+		return "", err
+	}
+	for _, a := range assignments {
+		if a.ApplicationID == app.ID {
+			return "", nil
+		}
+	}
+	return "subject not assigned to application", nil
+}
+
 func (g *AccessGate) evaluate(
 	ctx context.Context,
 	tenantID string,
@@ -80,35 +131,12 @@ func (g *AccessGate) evaluate(
 	authn policydomain.SignInAuthentication,
 	clientIP string,
 ) (appdomain.ApplicationAccessDecision, error) {
-	if app.Status != appdomain.ApplicationActive {
-		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: "application is disabled"}, nil
-	}
-	if g.ApplicationAssignmentRepo == nil {
-		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: "application assignments are unavailable"}, nil
-	}
-	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: sub}}
-	if g.GroupMemberships != nil {
-		groupIDs, err := g.GroupMemberships.GroupIDsOfUser(ctx, tenantID, sub)
-		if err != nil {
-			return appdomain.ApplicationAccessDecision{}, err
-		}
-		for _, groupID := range groupIDs {
-			subjects = append(subjects, appports.SubjectRef{Type: appdomain.AssignmentSubjectGroup, ID: groupID})
-		}
-	}
-	assignments, err := g.ApplicationAssignmentRepo.ListBySubjects(ctx, tenantID, subjects)
+	reason, err := g.assignmentGate(ctx, tenantID, app, sub)
 	if err != nil {
 		return appdomain.ApplicationAccessDecision{}, err
 	}
-	assigned := false
-	for _, a := range assignments {
-		if a.ApplicationID == app.ID {
-			assigned = true
-			break
-		}
-	}
-	if !assigned {
-		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: "subject not assigned to application"}, nil
+	if reason != "" {
+		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: reason}, nil
 	}
 	if g.ApplicationSignInPolicyRepo == nil {
 		return appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: app.ID}, nil
