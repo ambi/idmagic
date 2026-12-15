@@ -270,8 +270,6 @@ async function main() {
   const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
     resource, name: serverName, client_id: evaluator.client_id,
-    // 実クライアントは OAuth のメタデータに従って offline_access も要求する。
-    ...(live ? { scopes: ["mcp", "offline_access"] } : {}),
   });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${evaluator.client_secret}\n`, { mode: 0o600 });
@@ -298,9 +296,8 @@ async function main() {
     return body?.tools && body.tools.length >= 4 ? body.tools : undefined;
   });
   if (live) {
-    const callbackPort = freePort();
-    const clientId = await configureLiveDemo(admin, server.id, serverName, catalog, callbackPort);
-    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, server.id, clientId, callbackPort);
+    const clientId = await configureLiveDemo(admin, server.id, serverName, catalog);
+    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, server.id, clientId);
     console.log("ライブデモを起動しました。デモの終了は Ctrl+C です。");
     console.log(`  接続先: ${resource}`);
     console.log(`  管理画面: ${realm}/admin`);

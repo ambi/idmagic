@@ -29,7 +29,7 @@ func nonEmpty(values []string) []string {
 //
 // 見つからない場合は fail-closed で invalid_target を返す。
 //   - requestedScopes が resource の許可 scope (allowlist) の部分集合でない場合は
-//     invalid_scope を返す。
+//     invalid_scope を返す。offline_access はリソースへの権限ではないので比べない。
 func ResolveResourceIndicator(
 	ctx context.Context,
 	repo oauthports.McpResourceServerRepository,
@@ -56,7 +56,7 @@ func ResolveResourceIndicator(
 		return nil, NewOAuthError("invalid_target", "The resource is not registered or is disabled.")
 	}
 	for _, scope := range requestedScopes {
-		if !slices.Contains(mcp.Scopes, scope) {
+		if scope != oauthdomain.OfflineAccessScope && !slices.Contains(mcp.Scopes, scope) {
 			return nil, NewOAuthError("invalid_scope", "request exceeds allowed scope of the resource")
 		}
 	}

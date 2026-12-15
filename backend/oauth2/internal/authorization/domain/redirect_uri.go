@@ -24,10 +24,10 @@ func RedirectURIAllowed(registered []string, presented string) bool {
 
 // AuthorizationRedirectURIAllowed は認可要求の redirect_uri を登録済み URI と照合する。
 //
-// 完全一致に加え、登録値と presented がどちらも http のループバックの IP（字句 127.0.0.1 か
-// [::1]）で、ポートを除いた字句が一致するなら受け入れる（RFC 8252 7.3）。ネイティブアプリは
-// OS から得た一時的なポートで待ち受けるため、登録時にポートを決められない。localhost は
-// 名前解決に依存するため例外に含めない（RFC 8252 8.3）。
+// 完全一致に加え、登録値と presented がどちらも http のループバックのホスト（字句 127.0.0.1、
+// [::1]、localhost）で、ポートを除いた字句が一致するなら受け入れる（RFC 8252 7.3）。ネイティブ
+// アプリは OS から得た一時的なポートで待ち受けるため、登録時にポートを決められない。localhost は
+// RFC 8252 8.3 が勧めないが、MCP のクライアントが使うので含める（ADR-OAUTH2-015）。
 func AuthorizationRedirectURIAllowed(registered []string, presented string) bool {
 	if RedirectURIAllowed(registered, presented) {
 		return true
@@ -42,12 +42,13 @@ func AuthorizationRedirectURIAllowed(registered []string, presented string) bool
 	})
 }
 
-// loopbackHosts はポートの例外を適用するホストの字句である。
-var loopbackHosts = []string{"127.0.0.1", "[::1]"}
+// loopbackHosts はポートの例外を適用するホストの字句である。localhost を含めるのは MCP の
+// クライアントが localhost を使うためである (RFC8252-LOCALHOST-PORT、ADR-OAUTH2-015)。
+var loopbackHosts = []string{"127.0.0.1", "[::1]", "localhost"}
 
 // splitLoopbackRedirectURI は http://<host>[:<port>]<rest> の形の値を host と rest に分ける。
 //
-// host はループバックの IP の字句に限り、port は 1〜65535 の十進数、rest は空か / か ? で
+// host はループバックのホストの字句に限り、port は 1〜65535 の十進数、rest は空か / か ? で
 // 始まり、フラグメントを含まない。ホストの直後に @、\、. などが続く値は別のホストへ届き得る
 // ため、字句の段階で拒否する。字句の分割に加えて url.Parse の結果とも照らし、両者が同じ
 // ホストとポートを読む値に限って ok を返す。

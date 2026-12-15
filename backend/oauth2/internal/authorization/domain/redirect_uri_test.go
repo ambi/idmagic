@@ -89,6 +89,7 @@ func TestAuthorizationRedirectURIAllowedIgnoresOnlyTheLoopbackPort(t *testing.T)
 		"http://[::1]:8080/cb?app=cli",
 		"http://[::1]:49152/cb?app=cli",
 		"http://localhost/callback",
+		"http://localhost:53123/callback",
 		"https://client.example:8443/cb",
 	}
 	for _, presented := range accepted {
@@ -118,7 +119,12 @@ func TestAuthorizationRedirectURIAllowedIgnoresOnlyTheLoopbackPort(t *testing.T)
 		"http://127.0.0.1:80\\@attacker.example/callback",
 		"http://[::1]:49152/cb?app=cli&x=1",
 		"http://[0:0:0:0:0:0:0:1]:8080/cb?app=cli",
-		"http://localhost:53123/callback",
+		"http://localhost:53123/callback/",
+		"http://localhost:53123/other",
+		"http://LOCALHOST:53123/callback",
+		"http://localhost.attacker.example/callback",
+		"http://localhost:80@attacker.example/callback",
+		"https://localhost:53123/callback",
 		"https://client.example:9443/cb",
 		"https://client.example/cb",
 	}
@@ -148,7 +154,7 @@ func TestAuthorizationRedirectURIAllowedRequiresAWellFormedLoopbackRegistration(
 
 // FuzzAuthorizationRedirectURIAllowed は 3 つの性質を表明する。
 //
-// 限定性: 受理した値は登録値と完全一致するか、どちらもループバックの IP の http の値で、
+// 限定性: 受理した値は登録値と完全一致するか、どちらもループバックの IP か localhost の http の値で、
 // ポートを取り除いた字句が一致する。字句の分割を誤ってホストやパスを取り違えたら破れる。
 // 判定には実装と独立に、url.Parse の結果を使う。
 //
@@ -157,7 +163,7 @@ func TestAuthorizationRedirectURIAllowedRequiresAWellFormedLoopbackRegistration(
 //
 // 非空虚性: 空でない登録値をそのまま示したら必ず受理する。
 //
-//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOOPBACK-PORT-RANGE: 完全一致以外で受理した値は、ループバックの IP の http の登録値とポートだけが異なり、ポートは 1〜65535 である
+//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOOPBACK-PORT-RANGE: 完全一致以外で受理した値は、ループバックの IP か localhost の http の登録値とポートだけが異なり、ポートは 1〜65535 である
 func FuzzAuthorizationRedirectURIAllowed(f *testing.F) {
 	f.Add("http://127.0.0.1/callback", "http://127.0.0.1:53123/callback")
 	f.Add("http://[::1]:8080/cb", "http://[::1]/cb")
@@ -185,7 +191,7 @@ func FuzzAuthorizationRedirectURIAllowed(f *testing.F) {
 			t.Fatalf("matched an unparsable registration %q with %q: %v", registered, presented, err)
 		}
 		host := got.Hostname()
-		if got.Scheme != "http" || (host != "127.0.0.1" && host != "::1") || got.User != nil ||
+		if got.Scheme != "http" || (host != "127.0.0.1" && host != "::1" && host != "localhost") || got.User != nil ||
 			got.Fragment != "" || got.Opaque != "" {
 			t.Fatalf("accepted a non-loopback or malformed redirect_uri %q against %q", presented, registered)
 		}
@@ -259,5 +265,21 @@ func TestResolveRedirectURI(t *testing.T) {
 				t.Fatalf("拒否したのに配送先 %q を返した", got)
 			}
 		})
+	}
+}
+
+// ポートの例外はホストの字句を取り替えない。localhost の登録へループバックの IP を示しても、
+// ループバックの IP の登録へ localhost を示しても、登録していない宛先なので拒否する。
+//
+//spec:covers RFC8252-LOCALHOST-PORT: localhost の登録とループバックの IP の登録は、ポートの違いを許しても互いのホストを受け入れない
+func TestAuthorizationRedirectURIAllowedKeepsTheLoopbackHost(t *testing.T) {
+	for registered, presented := range map[string]string{
+		"http://localhost/callback": "http://127.0.0.1:53123/callback",
+		"http://127.0.0.1/callback": "http://localhost:53123/callback",
+		"http://[::1]/callback":     "http://localhost:53123/callback",
+	} {
+		if AuthorizationRedirectURIAllowed([]string{registered}, presented) {
+			t.Errorf("expected %q to be refused against %q", presented, registered)
+		}
 	}
 }

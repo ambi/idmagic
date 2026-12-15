@@ -33,7 +33,7 @@ CLI を一つ選んで接続する。
 
 ```sh
 ./demo-claude auth login
-./demo-claude mcp add-json --scope local release-demo "$(cat claude-mcp.json)"
+./demo-claude mcp add --transport http --client-id "$(cat claude-client-id)" release-demo "$(cat mcp-url)"
 ./demo-claude mcp login release-demo --no-browser
 ./demo-claude --tools ""
 ```
@@ -71,7 +71,9 @@ CLI がコールバックを自動で受け取った場合は、そのまま接�
 ## クライアントの接続方式
 
 Codex は動的クライアント登録、Claude Code は起動時に登録した公開クライアントを使う。
-Claude Code が返る `http://localhost:<port>/callback` は、起動時に選んだポートまで登録する。
+Claude Code には、クライアント ID と接続先だけを渡す。
+`http://localhost:<port>/callback` のポートは毎回変わるが、IdMagic は `localhost` の登録値に対してポートの違いを許す（[ADR-OAUTH2-015](../../modules/oauth2/decisions.md#adr-oauth2-015)）。
+Claude Code は `scope` を省いて `resource` だけを送り、IdMagic がリソースのスコープからデフォルトを決める（[REQ-OAUTH2-054](../../modules/oauth2/features/authorization.md#req-oauth2-054-リソースの指定は登録済みの有効な-mcp-のリソースサーバーに-audience-を限る)）。
 Codex はリソースを接続先のメタデータから得る。一時設定で `mcp_2026_07_28` を有効にする。
 
 [Codex の MCP 接続](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration)、[Claude Code の MCP 接続](https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials)、[IdMagic の承認経路](authorization.md#利用者のトークンから起票する手順)

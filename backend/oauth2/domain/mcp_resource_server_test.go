@@ -218,3 +218,31 @@ func TestResourceAccessRulePermitsDetails(t *testing.T) {
 		t.Fatal("種類を指定しない規則は詳細を求めない")
 	}
 }
+
+//spec:covers REQ-OAUTH2-054: scope を省いた要求のデフォルトは、リソースとクライアントに共通するスコープをリソースの順に重複なく並べ、offline_access はクライアントの登録とリフレッシュのグラントだけで加える
+func TestDefaultScopesForTakesTheSharedScopesAndOfflineAccessOfTheClient(t *testing.T) {
+	refresh := []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken}
+	codeOnly := []spec.GrantType{spec.GrantAuthorizationCode}
+	for _, tc := range []struct {
+		name           string
+		resourceScopes []string
+		clientScope    string
+		grants         []spec.GrantType
+		want           string
+	}{
+		{"共通部分とリフレッシュ", []string{"tools:call", "read", "admin"}, "openid read tools:call offline_access", refresh, "tools:call read offline_access"},
+		{"リフレッシュのグラントがない", []string{"read"}, "read offline_access", codeOnly, "read"},
+		{"offline_access を登録していない", []string{"read"}, "read", refresh, "read"},
+		{"リソースの offline_access はリフレッシュのグラントに従う", []string{"offline_access", "read"}, "read offline_access", codeOnly, "read"},
+		{"リソースのスコープの重複", []string{"read", "read"}, "read", codeOnly, "read"},
+		{"共通部分がなければ offline_access も補わない", []string{"admin"}, "read offline_access", refresh, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := McpResourceServer{Scopes: tc.resourceScopes}
+			got := strings.Join(server.DefaultScopesFor(OAuth2Client{Scope: tc.clientScope, GrantTypes: tc.grants}), " ")
+			if got != tc.want {
+				t.Fatalf("DefaultScopesFor = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

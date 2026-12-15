@@ -133,7 +133,7 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - public、クライアント認証が `none`、FAPI 2.0、または `require_pkce=true` のクライアントが認可を要求したとき、OAuth2 は、`S256` の `code_challenge` を必須の入力として検証する。
 - CIMD から解決した confidential クライアントが認可を要求したとき、OAuth2 は、文書の `require_pkce` の申告によらず S256 の PKCE を必須の入力として検証する。
 - そのほかの confidential クライアントが `code_challenge` と `code_challenge_method` を両方省いたとき、OAuth2 は、PKCE なしの認可リクエストとして保存する。
-- `scope` のない認可の要求を受けたとき、OAuth2 は、`openid` を要求したものとして扱う。
+- `resource` も `scope` もない認可の要求を受けたとき、OAuth2 は、`openid` を要求したものとして扱う。
 - 登録した `redirect_uri` が一件のクライアントが `openid` を含まない要求で `redirect_uri` を省いたとき、OAuth2 は、登録値を `redirect_uri` として認可リクエストを保存する。
 - 認証済みの利用者が Application の割り当てと実効のサインインポリシーを満たし、要求したスコープを同意が覆うとき、OAuth2 は、60 秒以下の有効期間の認可コードを発行し、`state` と発行者の識別子とともに `redirect_uri` へ返し、`AuthorizationCodeIssued` を発行する。
 - 認可のトランザクションの参照またはフェデレーション後の再開で、保存したクライアントが存在しない場合、OAuth2 は、400 と `invalid_transaction` で拒否する。
@@ -227,6 +227,13 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - トークンの要求の `resource` が認可の要求で結び付けた `resource` と異なる場合、OAuth2 は、400 と `invalid_target` で拒否し、`ResourceAudienceRejected` を発行する。
 - リソースサーバーが許可するスコープを超える PAR かトークンの要求を受けた場合、OAuth2 は、400 と `invalid_scope` で拒否する。
 - リソースサーバーが許可するスコープを超える認可の要求を受けた場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_scope` を `redirect_uri` へ返す。
+- リソースサーバーが許可するスコープを超えるかを判定するとき、OAuth2 は、`offline_access` を判定に含めない。
+- `scope` を省き、`Active` な MCP のリソースサーバーを `resource` に一つだけ指定した認可の要求を受けたとき、OAuth2 は、リソースサーバーのスコープのうちクライアントに登録したものを要求したものとして扱う。
+- `scope` を省いて `resource` を指定した認可の要求を、`offline_access` を登録し `refresh_token` のグラントを許可したクライアントから受けたとき、OAuth2 は、デフォルトのスコープに `offline_access` を加える。
+- `scope` を省いた認可の要求で、リソースサーバーのスコープのうちクライアントに登録したものがない場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_scope` を `redirect_uri` へ返す。
+- `scope` を省き、`resource` が二つ以上か、登録していないか無効な認可の要求を受けた場合、OAuth2 は、スコープを補わずに、この要件の `invalid_target` を返す。
+- **判断**：RFC 6749 §3.3 は、`scope` を省いた要求の扱いを認可サーバーに任せる。[MCP の認可仕様](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)のクライアントは、ゲートウェイが `scopes_supported` を示さなければ `scope` を省き、`resource` は必ず送る。そのため、`resource` からデフォルトを決めれば、ゲートウェイがスコープを広告しなくても、MCP のクライアントは登録だけで認可を受けられる。クライアントに登録したスコープ全体をデフォルトにする案は、`openid` を登録した既存のクライアントで結果が変わるので採らない。
+- **判断**：`offline_access` はリソースへの権限ではなく、リフレッシュトークンの発行の指定である。発行の可否はクライアントの登録とグラント（REQ-OAUTH2-021）で決める。MCP の認可仕様は、`offline_access` を保護リソースのメタデータに載せないよう求めているので、リソースサーバーのスコープへ登録させない。
 
 ## セキュリティ上の考慮
 
