@@ -124,9 +124,88 @@ describe('AdminMcpResourceServerEditPage', () => {
           client_id: 'rs-client',
           access_rules: rules,
           state: 'active',
+          downstream: null,
         },
       ]),
     )
+  })
+
+  //spec:covers REQ-OAUTH2-117: 保存済みの上流の宛先を詳細設定に示して更新し、欄を空にすると null を送って除く。
+  it('edits the upstream destination and clears it with null', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const withDownstream: McpResourceServer = {
+      ...resourceServer,
+      client_id: 'rs-client',
+      downstream: { resource: 'https://storage.example.com/mcp', scopes: ['files.read'] },
+    }
+    const saved = routedFetch(response(200, withDownstream))
+    const view = await renderWithRouter(
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={withDownstream} />,
+    )
+
+    expect(screen.getByLabelText(t.downstreamResource)).toHaveValue(
+      'https://storage.example.com/mcp',
+    )
+    fireEvent.change(screen.getByLabelText(t.downstreamScopes), {
+      target: { value: 'files.read files.write' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect((saved[0] as { downstream: unknown }).downstream).toEqual({
+      resource: 'https://storage.example.com/mcp',
+      scopes: ['files.read', 'files.write'],
+    })
+    // 保存に成功すると一覧へ移るので、除く操作は開き直した画面で行う。
+    view.unmount()
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={withDownstream} />,
+    )
+
+    fireEvent.change(screen.getByLabelText(t.downstreamResource), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(t.downstreamScopes), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    await waitFor(() => expect(saved).toHaveLength(2))
+    expect((saved[1] as { downstream: unknown }).downstream).toBeNull()
+  })
+
+  //spec:covers REQ-OAUTH2-087: ゲートウェイが報告した宛先と登録の宛先が異なれば、片方だけの値も含めて両方を警告に示し、一致するときとカタログがないときは示さない。
+  it('warns when the gateway reports a different upstream destination', async () => {
+    const destination = 'https://storage.example.com/mcp'
+    const withDownstream: McpResourceServer = {
+      ...resourceServer,
+      client_id: 'rs-client',
+      downstream: { resource: destination, scopes: ['files.read'] },
+    }
+    const received = { tools: [], complete: true, received_at: '2026-12-01T00:00:00Z' }
+    const cases: [McpResourceServer, unknown, boolean][] = [
+      [withDownstream, { ...received, downstream_resource: 'https://other.example.com/mcp' }, true],
+      [withDownstream, received, true],
+      [resourceServer, { ...received, downstream_resource: destination }, true],
+      [withDownstream, { ...received, downstream_resource: destination }, false],
+      [withDownstream, { tools: [], complete: false }, false],
+    ]
+    for (const [server, catalog, warns] of cases) {
+      routedFetch(response(200, server), catalog)
+      const view = await renderWithRouter(
+        <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={server} />,
+      )
+      // カタログを読み終えてから、警告の有無を確かめる。
+      const loaded = (catalog as { received_at?: string }).received_at
+      await screen.findByText(loaded ? /List received/ : t.catalogNone)
+      if (warns) {
+        const alert = await screen.findByText(t.downstreamMismatchTitle)
+        expect(alert.parentElement).toHaveTextContent(
+          (catalog as { downstream_resource?: string }).downstream_resource ??
+            t.downstreamMismatchNone,
+        )
+        expect(alert.parentElement).toHaveTextContent(
+          server.downstream?.resource ?? t.downstreamMismatchNone,
+        )
+      } else {
+        expect(screen.queryByText(t.downstreamMismatchTitle)).toBeNull()
+      }
+      view.unmount()
+    }
   })
 
   //spec:covers REQ-OAUTH2-095: MCP サーバーからの取得の後、登録にないメタデータのスコープを出所付きの候補にし、選んだものだけを保存し、取得した一覧をカタログとして読み直す。

@@ -132,6 +132,21 @@ func TestDiscoverMcpServerTools_ReadsRecordedMetadataAndTools(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-095: 取得したカタログは、直前のカタログでゲートウェイが報告した downstream_resource を引き継ぐ。
+func TestDiscoverMcpServerTools_KeepsTheReportedDownstreamResource(t *testing.T) {
+	f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, "tools-list-first-page", "tools-list-last-page"))
+	if err := f.catalogs.Save(context.Background(), &oauthdomain.McpToolCatalog{
+		TenantID: "tenant-a", ResourceServerID: "server-a", Complete: true, ReceivedAt: time.Now(),
+		Tools: []oauthdomain.CatalogTool{{Name: "old"}}, DownstreamResource: "https://storage.example/mcp",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, catalog := f.discover(t)
+	if catalog == nil || !reflect.DeepEqual(catalog.Tools, recordedCatalog) || catalog.DownstreamResource != "https://storage.example/mcp" {
+		t.Errorf("catalog = %+v, want the recorded tools with the reported downstream resource", catalog)
+	}
+}
+
 //spec:covers REQ-OAUTH2-095: 空文字列の nextCursor を終わりと読まず、cursor に空文字列を載せて次のページを取り、両ページをカタログに保存する。
 func TestDiscoverMcpServerTools_FollowsEmptyNextCursor(t *testing.T) {
 	f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, "tools-list-empty-cursor", "tools-list-after-empty-cursor"))

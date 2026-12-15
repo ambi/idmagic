@@ -18,7 +18,8 @@ import {
   resourceServerSchema,
   toForm,
   hostingInput,
-  hostedAccessRules,
+  downstreamInput,
+  usesDownstream,
 } from './AdminMcpResourceServersShared'
 
 // AdminMcpResourceServerEditPage は MCP リソースサーバー編集の専用画面。
@@ -42,8 +43,9 @@ export function AdminMcpResourceServerEditPage({
         t,
         form.hostingMode === 'managed',
         form.upstreamAuthentication === 'token_vault',
+        usesDownstream(form),
       ),
-    [t, form.hostingMode, form.upstreamAuthentication],
+    [t, form],
   )
   const validation = useFormValidation(schema, {
     resource: form.resource,
@@ -52,6 +54,8 @@ export function AdminMcpResourceServerEditPage({
     accessRules: form.accessRules,
     upstreamURL: form.upstreamURL,
     connectorId: form.connectorId,
+    downstreamResource: form.downstreamResource,
+    downstreamScopes: form.downstreamScopes,
   })
 
   async function handleSubmit(event: FormEvent) {
@@ -62,7 +66,7 @@ export function AdminMcpResourceServerEditPage({
       validation.revealAll()
       return
     }
-    const accessRules = hostedAccessRules(form, parseAccessRules(data.accessRules) ?? [])
+    const accessRules = parseAccessRules(data.accessRules) ?? []
     setSaving(true)
     try {
       await updateMcpResourceServer(csrfToken, resourceServer.id, {
@@ -76,7 +80,10 @@ export function AdminMcpResourceServerEditPage({
         client_id: form.clientId,
         access_rules: accessRules,
         state: form.state,
-        ...(resourceServer.hosting ? { hosting: hostingInput(form) } : {}),
+        // セルフホスト型では、空の宛先を null として送り、登録から除く (REQ-OAUTH2-117)。
+        ...(resourceServer.hosting
+          ? { hosting: hostingInput(form) }
+          : { downstream: downstreamInput(form) }),
       })
       window.location.assign(listURL())
     } catch (cause) {
@@ -121,7 +128,7 @@ export function AdminMcpResourceServerEditPage({
           {/* MCP サーバーから取得した後は key を変えて作り直し、カタログを読み直す。 */}
           <ToolCatalogPanel
             key={catalogVersion}
-            resourceServerID={resourceServer.id}
+            resourceServer={resourceServer}
             form={form}
             onChange={setForm}
             t={t}

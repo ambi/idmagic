@@ -11,7 +11,6 @@ import {
   hasProblems,
   LIMIT_UNITS,
   MAX_CONDITION_EXPRESSION_CHARS,
-  MAX_EXCHANGE_RESOURCES,
   MAX_LIMITS,
 } from './accessRuleProblems'
 import type { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
@@ -23,7 +22,6 @@ const CONSTRAINT_KEYS = [
   'authorization_detail_type',
   'condition',
   'limits',
-  'token_exchange_resources',
 ] as const
 
 const textareaClass =
@@ -100,11 +98,10 @@ export function AccessRuleConstraints({
     )
   }
   const all = accessRuleProblems(rule)
-  const problems = showProblems ? all : { tokenExchangeEntries: [], limits: [] }
+  const problems = showProblems ? all : { limits: [] }
   const approval = rule.requires_approved_operation === true
   const condition = rule.condition
   const limits = rule.limits ?? []
-  const exchange = rule.token_exchange_resources ?? []
   const id = (name: string) => `rule-${name}-${index}`
   const setCondition = (change: Partial<ResourceAccessCondition>) =>
     onChange({ condition: nextCondition(condition, change) })
@@ -112,8 +109,6 @@ export function AccessRuleConstraints({
     onChange({
       limits: limits.map((limit, at) => (at === position ? { ...limit, ...change } : limit)),
     })
-  const setExchange = (next: string[]) =>
-    onChange({ token_exchange_resources: next.length > 0 ? next : undefined })
   const unitLabel = {
     agent: t.ruleLimitByAgent,
     user: t.ruleLimitByUser,
@@ -316,64 +311,6 @@ export function AccessRuleConstraints({
                 }
               >
                 {t.ruleLimitAdd}
-              </Button>
-            </div>
-          ) : null}
-        </fieldset>
-        <fieldset
-          className="flex flex-col gap-2"
-          aria-describedby={
-            described(id('exchange'), problems.tokenExchange, id('exchange-help'))[
-              'aria-describedby'
-            ]
-          }
-        >
-          <legend className="text-sm font-medium">{t.ruleExchange}</legend>
-          <p id={id('exchange-help')} className="text-xs leading-5 text-slate-500">
-            {t.ruleExchangeHelp}
-          </p>
-          <RowError id={id('exchange')} problem={problems.tokenExchange} t={t} />
-          {exchange.map((resource, position) => {
-            const entryID = `rule-exchange-${index}-${position}`
-            const problem = problems.tokenExchangeEntries[position]
-            return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 宛先は重複し得るので位置で識別する。
-              <div key={position} className="flex flex-wrap items-end gap-3">
-                <Field>
-                  <Label htmlFor={entryID}>{t.ruleExchangeResource}</Label>
-                  <Input
-                    id={entryID}
-                    type="url"
-                    className="w-96 max-w-full"
-                    value={resource}
-                    placeholder="https://api.example.com"
-                    onChange={(event) =>
-                      setExchange(
-                        exchange.map((item, at) => (at === position ? event.target.value : item)),
-                      )
-                    }
-                    {...described(entryID, problem)}
-                  />
-                  <RowError id={entryID} problem={problem} t={t} />
-                </Field>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setExchange(exchange.filter((_, at) => at !== position))}
-                >
-                  {t.ruleExchangeRemove}
-                </Button>
-              </div>
-            )
-          })}
-          {exchange.length < MAX_EXCHANGE_RESOURCES ? (
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setExchange([...exchange, ''])}
-              >
-                {t.ruleExchangeAdd}
               </Button>
             </div>
           ) : null}

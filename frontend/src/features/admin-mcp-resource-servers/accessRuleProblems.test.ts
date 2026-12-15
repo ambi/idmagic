@@ -93,47 +93,6 @@ describe('accessRuleProblems', () => {
     )
   })
 
-  //spec:covers REQ-OAUTH2-090: 交換先は https の URL だけを受け付け、承認を求める操作との併用と 9 件以上を示す。
-  it('accepts https exchange resources only without approval', () => {
-    const exchange = {
-      ...base,
-      token_exchange_resources: ['https://api.example', 'http://api.example', ''],
-    }
-    expect(accessRuleProblems(exchange).tokenExchangeEntries).toEqual([
-      undefined,
-      'exchangeHttps',
-      'exchangeHttps',
-    ])
-    // サーバーは https と空でないホストだけを見るので、ポートとパスは受け付ける。
-    expect(
-      hasProblems(
-        accessRuleProblems({ ...base, token_exchange_resources: ['HTTPS://api.example:8443/v1'] }),
-      ),
-    ).toBe(false)
-    expect(
-      accessRuleProblems({
-        ...base,
-        condition: { require_approval_when: 'true', approval_detail_type: 'doc' },
-        token_exchange_resources: ['https://api.example'],
-      }).tokenExchange,
-    ).toBe('exchangeWithApproval')
-    expect(
-      accessRuleProblems({
-        ...base,
-        requires_approved_operation: true,
-        authorization_detail_type: 'doc',
-        token_exchange_resources: ['https://api.example'],
-      }).tokenExchange,
-    ).toBe('exchangeWithApproval')
-    const nine = Array.from({ length: 9 }, (_, index) => `https://api${index}.example`)
-    expect(accessRuleProblems({ ...base, token_exchange_resources: nine }).tokenExchange).toBe(
-      'exchangeTooMany',
-    )
-    expect(
-      hasProblems(accessRuleProblems({ ...base, token_exchange_resources: nine.slice(0, 8) })),
-    ).toBe(false)
-  })
-
   //spec:covers REQ-OAUTH2-090: 上限の回数と窓は範囲の両端を受け付け、外側、整数でない値、単位と窓の組の重複、9 件以上を示す。
   it('checks the limit ranges at both edges and duplicates', () => {
     const limit = (max_requests: number, window_seconds: number) => ({
@@ -180,7 +139,6 @@ describe('constraintsRepresentable', () => {
         authorization_detail_type: 'doc',
         condition: { deny_when: 'false', version: 'abc' },
         limits: [{ by: ['agent', 'resource'], max_requests: 0, window_seconds: 1.5 }],
-        token_exchange_resources: ['not a url'],
       }),
     ).toBe(true)
     const odd = (change: Record<string, unknown>) =>
@@ -196,7 +154,5 @@ describe('constraintsRepresentable', () => {
     expect(odd({ limits: [{ by: ['user', 'user'], max_requests: 1, window_seconds: 1 }] })).toBe(
       false,
     )
-    expect(odd({ token_exchange_resources: 'https://api.example' })).toBe(false)
-    expect(odd({ token_exchange_resources: [1] })).toBe(false)
   })
 })

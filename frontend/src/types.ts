@@ -639,7 +639,6 @@ export type ResourceAccessRule = {
   requires_approved_operation?: boolean
   condition?: ResourceAccessCondition
   limits?: ResourceAccessLimit[]
-  token_exchange_resources?: string[]
 }
 
 export type HostedMcpConfiguration = {
@@ -647,6 +646,11 @@ export type HostedMcpConfiguration = {
   authentication: 'token_exchange' | 'token_vault'
   connector_id?: string
   allowed_origins?: string[]
+}
+
+export type McpDownstreamDestination = {
+  resource: string
+  scopes: string[]
 }
 
 export type McpResourceServer = {
@@ -660,6 +664,8 @@ export type McpResourceServer = {
   hosting?: HostedMcpConfiguration
   gateway_dpop_jwk?: Record<string, unknown>
   access_rules?: ResourceAccessRule[]
+  // downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
+  downstream?: McpDownstreamDestination
   state: 'active' | 'disabled'
   created_at: string
   updated_at: string
@@ -690,6 +696,8 @@ export type ToolCatalog = {
   complete: boolean
   received_at?: string
   changes?: ToolCatalogChanges
+  // downstream_resource はゲートウェイが最新のカタログとともに報告した downstream.resource である。
+  downstream_resource?: string
 }
 
 // McpToolDiscoveryResult は公開された MCP サーバーからの取得の結果 (REQ-OAUTH2-095)。

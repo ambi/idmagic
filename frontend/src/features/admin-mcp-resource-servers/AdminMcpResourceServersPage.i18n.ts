@@ -77,6 +77,20 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesHelp:
       'Gateway で守る構成では、スコープは IdMagic の中だけで使う上限であり、変更は不要です。MCP サーバー自身がトークンを検査する構成だけ、サーバーが定めたスコープ名を空白かカンマで区切って入力します。',
     scopesAdvanced: 'MCP サーバー自身がトークンを検査する構成',
+    downstreamAdvanced: 'Gateway が上流へ別のトークンで転送する構成（トークン交換）',
+    downstreamHelp:
+      '上流が IdMagic の別の宛先のトークンを求めるときに設定します。Gateway は許可した呼び出しごとに、この宛先のトークンへ交換して転送します。Gateway の設定の downstream.resource と同じ値にしてください。',
+    downstreamResource: '上流の宛先（resource）',
+    downstreamScopes: '上流へのトークンのスコープ',
+    downstreamScopesHelp:
+      '空白区切りで指定します。交換したトークンはこのスコープを持ち、更新トークンは発行されません。',
+    downstreamScopesReserved: 'offline_access と account:* のスコープは指定できません。',
+    downstreamMismatchTitle: 'Gateway の上流の宛先が登録と異なります',
+    downstreamMismatchReported: 'Gateway の設定（downstream.resource）',
+    downstreamMismatchRegistered: 'この登録の上流の宛先',
+    downstreamMismatchNone: '未設定',
+    downstreamMismatchHelp:
+      'この状態では、Gateway のトークン交換が拒否されます。どちらかを直して揃えてください。',
     operationsHeading: '公開するツールと必要な権限',
     toolName: 'MCP ツール名',
     toolDisplayName: '操作の表示名',
@@ -159,11 +173,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleLimitByResource: '対象ごと',
     ruleLimitAdd: '上限を追加',
     ruleLimitRemove: '上限を削除',
-    ruleExchange: 'トークンを交換できる宛先',
-    ruleExchangeHelp: '許可の後に交換できる宛先の resource（https の URL）です。',
-    ruleExchangeResource: '宛先の resource',
-    ruleExchangeAdd: '宛先を追加',
-    ruleExchangeRemove: '宛先を削除',
     accessRulesRowsInvalid: 'ツールの行に直す箇所があります。',
     detailTypeRequired: '人の承認を求めるときは、認可詳細の種類を入力してください。',
     approvalConditionConflict:
@@ -173,9 +182,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     approvalDetailTypeUnused: '明細の種類は、承認の条件があるときだけ使います。',
     conditionEmpty: '条件を使うときは、拒否か承認の式を入力してください。',
     conditionTooLong: '式は 1024 文字以内で入力してください。',
-    exchangeWithApproval: '人の承認を求める操作には、交換できる宛先を設定できません。',
-    exchangeTooMany: '交換できる宛先は 8 件までです。',
-    exchangeHttps: 'https:// で始まり、ホストを含む URL を入力してください。',
     limitsTooMany: '上限は 8 件までです。',
     limitRequestsRange: '最大回数は 1 から 1000000000 の整数で入力してください。',
     limitWindowRange: '期間は 1 から 2592000 秒（30 日）の整数で入力してください。',
@@ -342,6 +348,20 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesHelp:
       'When a gateway protects the server, scopes are a ceiling used only inside IdMagic and need no change. Only when the MCP server checks tokens itself, enter the scope names it defines, separated by spaces or commas.',
     scopesAdvanced: 'The MCP server checks tokens itself',
+    downstreamAdvanced: 'The gateway forwards with a different token (token exchange)',
+    downstreamHelp:
+      'Set this when the upstream requires a token for another IdMagic destination. For each allowed call, the gateway exchanges for a token for this destination and forwards it. Use the same value as downstream.resource in the gateway configuration.',
+    downstreamResource: 'Upstream destination (resource)',
+    downstreamScopes: 'Scopes of the upstream token',
+    downstreamScopesHelp:
+      'Separate with spaces. The exchanged token carries these scopes, and no refresh token is issued.',
+    downstreamScopesReserved: 'offline_access and scopes starting with account: are not allowed.',
+    downstreamMismatchTitle: 'The gateway’s upstream destination differs from this registration',
+    downstreamMismatchReported: 'Gateway configuration (downstream.resource)',
+    downstreamMismatchRegistered: 'Upstream destination of this registration',
+    downstreamMismatchNone: 'Not set',
+    downstreamMismatchHelp:
+      'Token exchange by the gateway is rejected in this state. Correct one of them so they match.',
     operationsHeading: 'Published tools and required permissions',
     toolName: 'MCP tool name',
     toolDisplayName: 'Operation display name',
@@ -423,12 +443,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleLimitByResource: 'Target',
     ruleLimitAdd: 'Add limit',
     ruleLimitRemove: 'Remove limit',
-    ruleExchange: 'Token exchange targets',
-    ruleExchangeHelp:
-      'The resource (an https URL) a token may be exchanged for after the call is allowed.',
-    ruleExchangeResource: 'Target resource',
-    ruleExchangeAdd: 'Add target',
-    ruleExchangeRemove: 'Remove target',
     accessRulesRowsInvalid: 'Some tool rows need corrections.',
     detailTypeRequired: 'Enter an authorization detail type when human approval is required.',
     approvalConditionConflict:
@@ -438,10 +452,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     approvalDetailTypeUnused: 'The detail type is used only with an approval condition.',
     conditionEmpty: 'Enter a deny or approval expression to use a condition.',
     conditionTooLong: 'Enter an expression of 1024 characters or fewer.',
-    exchangeWithApproval:
-      'Operations that require human approval cannot have token exchange targets.',
-    exchangeTooMany: 'Up to 8 token exchange targets are allowed.',
-    exchangeHttps: 'Enter a URL that starts with https:// and includes a host.',
     limitsTooMany: 'Up to 8 limits are allowed.',
     limitRequestsRange: 'Enter a whole number of calls from 1 to 1000000000.',
     limitWindowRange: 'Enter a whole number of seconds from 1 to 2592000 (30 days).',

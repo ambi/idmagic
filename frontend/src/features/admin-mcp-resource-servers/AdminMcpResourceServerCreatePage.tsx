@@ -26,7 +26,8 @@ import {
   parseAccessRules,
   resourceServerSchema,
   hostingInput,
-  hostedAccessRules,
+  downstreamInput,
+  usesDownstream,
 } from './AdminMcpResourceServersShared'
 
 type CreatedClient = { clientId: string; secret: string; applicationId: string }
@@ -49,6 +50,14 @@ function gatewayConfig(server: McpResourceServer, clientId: string): string {
     '  client_secret_file: /etc/idmagic-mcp-gateway/client-secret',
     'mapping:',
     '  catalog: true',
+    // 上流の宛先を登録したら、Gateway の設定にも同じ値を書かせる (REQ-OAUTH2-117)。
+    ...(server.downstream
+      ? [
+          'downstream:',
+          `  resource: ${server.downstream.resource}`,
+          '  dpop_key_file: /etc/idmagic-mcp-gateway/downstream-dpop.pem',
+        ]
+      : []),
   ].join('\n')
 }
 
@@ -69,8 +78,14 @@ export function AdminMcpResourceServerCreatePage({
   const t = useDictionary(adminMcpResourceServersDictionary)
   const managed = form.hostingMode === 'managed'
   const schema = useMemo(
-    () => resourceServerSchema(t, managed, form.upstreamAuthentication === 'token_vault'),
-    [t, managed, form.upstreamAuthentication],
+    () =>
+      resourceServerSchema(
+        t,
+        managed,
+        form.upstreamAuthentication === 'token_vault',
+        usesDownstream(form),
+      ),
+    [t, managed, form],
   )
   const validation = useFormValidation(schema, {
     resource: form.resource,
@@ -79,6 +94,8 @@ export function AdminMcpResourceServerCreatePage({
     accessRules: form.accessRules,
     upstreamURL: form.upstreamURL,
     connectorId: form.connectorId,
+    downstreamResource: form.downstreamResource,
+    downstreamScopes: form.downstreamScopes,
   })
 
   const creatingClient = form.clientId === NEW_EVALUATOR
@@ -96,7 +113,8 @@ export function AdminMcpResourceServerCreatePage({
       validation.revealAll()
       return
     }
-    const accessRules = hostedAccessRules(form, parseAccessRules(data.accessRules) ?? [])
+    const accessRules = parseAccessRules(data.accessRules) ?? []
+    const downstream = downstreamInput(form)
     setSaving(true)
     let client = createdClient
     try {
@@ -134,6 +152,7 @@ export function AdminMcpResourceServerCreatePage({
         ...(accessRules.length > 0 ? { access_rules: accessRules } : {}),
         state: form.state,
         ...(managed ? { hosting: hostingInput(form) } : {}),
+        ...(downstream ? { downstream } : {}),
       })
       if (!clientId) {
         window.location.assign(listURL())

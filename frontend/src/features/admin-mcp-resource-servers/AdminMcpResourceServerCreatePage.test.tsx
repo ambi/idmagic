@@ -263,6 +263,45 @@ describe('AdminMcpResourceServerCreatePage', () => {
     )
   })
 
+  //spec:covers REQ-OAUTH2-117: 交換の詳細設定で上流の宛先を入力して保存し、予約したスコープを送信前に拒み、設定の例に downstream.resource として示す。
+  it('registers the upstream destination and shows it in the gateway configuration', async () => {
+    const downstream = { resource: 'https://storage.example.com/mcp', scopes: ['files.read'] }
+    const calls = routedFetch([
+      response(201, {
+        id: 'resource-server-1',
+        resource: 'https://mcp.example.com',
+        name: 'Example MCP',
+        scopes: ['mcp'],
+        state: 'active',
+        downstream,
+      }),
+    ])
+    await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
+
+    fill()
+    fireEvent.click(screen.getByText(t.downstreamAdvanced))
+    fireEvent.change(screen.getByLabelText(t.downstreamResource), {
+      target: { value: downstream.resource },
+    })
+    fireEvent.change(screen.getByLabelText(t.downstreamScopes), {
+      target: { value: 'files.read offline_access' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    expect(await screen.findByText(t.downstreamScopesReserved)).toBeInTheDocument()
+    expect(calls.some((call) => call.method === 'POST')).toBe(false)
+
+    fireEvent.change(screen.getByLabelText(t.downstreamScopes), { target: { value: 'files.read' } })
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    expect(await screen.findByText(t.resultHeading)).toBeInTheDocument()
+    const registration = calls.find(
+      (call) => call.url.endsWith('/mcp-resource-servers') && call.method === 'POST',
+    )
+    expect((registration?.body as { downstream?: unknown })?.downstream).toEqual(downstream)
+    const config = document.querySelector('#result-gateway-config')?.textContent ?? ''
+    expect(config).toContain('downstream:\n  resource: https://storage.example.com/mcp')
+    expect(config).toContain('dpop_key_file:')
+  })
+
   //spec:covers REQ-OAUTH2-088: 既存のサービスは名前で選び、client_id を入力しない。
   it('binds an existing service chosen by name', async () => {
     const calls = routedFetch([created])

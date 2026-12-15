@@ -203,6 +203,7 @@
 - メタデータが `found` で `authorization_servers` がテナントの issuer を含むとき、OAuth2 は、[REQ-OAUTH2-096](#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない) のトークンを付けて、登録の `resource` へ 2026-07-28 バージョンの `tools/list` を送り、REQ-MCPGATEWAY-011 と同じく、空文字列を含む文字列の `nextCursor` をたどり、`nextCursor` がないか `null` のページで一覧を終える。
 - メタデータが `found` でないか、`authorization_servers` がテナントの issuer を含まない場合、OAuth2 は、トークンを発行せず、`tools/list` を送らず、一覧の `status` を `skipped` にする。
 - 一覧の一ページ目が成功したとき、OAuth2 は、[REQ-MCPGATEWAY-011](../../mcp-gateway/features/runtime.md#req-mcpgateway-011-カタログを参照する構成は起動後に上流のツールカタログを-idmagic-へ送る) と同じ項目、切り詰め、`complete` の規則で、取得したツールを登録の最新のカタログとして [REQ-OAUTH2-086](resource-access.md#req-oauth2-086-リソースサーバーはツールのカタログを送信できカタログは公開設定を変えない) と同じく保存し、一覧の `status` を `fetched` にして件数と `complete` を返す。
+- 一ページ目が成功し、直前のカタログが `downstream_resource` を持つとき、OAuth2 は、取得したカタログにその値を引き継ぐ。
 - 一ページ目が 401 を返した場合、OAuth2 は、一覧の `status` を `unauthorized` にし、カタログを変えない。
 - 一ページ目が 403 を返した場合、OAuth2 は、一覧の `status` を `forbidden` にし、カタログを変えない。
 - 一ページ目へ接続できない場合、OAuth2 は、一覧の `status` を `unreachable` にし、カタログを変えない。
@@ -220,6 +221,7 @@
 - 一覧が `fetched` でないとき、OAuth2 は、状態ごとの理由と、MCP サーバーの運用者が許可する一覧取得用の `client_id` を示す。
 - 一覧が `fetched` のとき、OAuth2 は、カタログを読み直し、REQ-OAUTH2-087 の候補と差分を示す。
 - **判断**：取得は管理者の操作だけを契機にする。閲覧や登録のたびに外へ接続しないためである。定期的な取得は扱わない。
+- **判断**：取得したカタログは `downstream_resource` を直前のカタログから引き継ぐ。取得の経路はゲートウェイの設定を知らないので、引き継がなければ、ゲートウェイの報告を消して上流の宛先のずれの警告（REQ-OAUTH2-087）を誤らせるためである。
 - **判断**：PRM が IdMagic を認可サーバーとして宣言した宛先へだけトークンを送る。MCP サーバーが IdMagic のトークンを検査すると宣言していない宛先へ、IdMagic のトークンを出さないためである。
 
 #### REQ-OAUTH2-096 一覧取得用のトークンは登録の資源だけを宛先とし IdMagic のどの入口でも受け付けない
