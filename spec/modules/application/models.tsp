@@ -296,9 +296,12 @@ model AdminApplicationCreateRequest {
   type: ApplicationProvisionType;
   @doc("ポータルのタイルが開く起動の URL。`weblink` では必須である。")
   launch_url?: string;
-  @doc("`type` が `oidc` のとき必須である。作成する OAuth2 クライアントのリダイレクト URI。")
+  @doc("`type` が `oidc` で `client_id_metadata_document` を省くとき必須である。作成する OAuth2 クライアントのリダイレクト URI。")
   redirect_uris?: string[];
-  @doc("作成する OAuth2 クライアントのスコープ。")
+  @doc("`type` が `oidc` のとき、事前登録の代わりに許可する Client ID Metadata Document の URL。この URL をクライアントの `client_id` にし、リダイレクト URI、認証方式、鍵は文書から得る。指定したときは `redirect_uris`、`client_type`、`token_endpoint_auth_method`、`jwks_uri`、`tls_client_auth_subject_dn` を受け付けない。")
+  @maxLength(2048)
+  client_id_metadata_document?: url;
+  @doc("作成する OAuth2 クライアントのスコープ。`client_id_metadata_document` を指定したときは、文書の `scope` によらないスコープの上限になる。")
   scope?: string;
   @doc("`type` が `oidc` のときに作成するクライアントの種類。デフォルトは `confidential` である。")
   client_type?: ClientType;

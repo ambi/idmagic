@@ -120,7 +120,7 @@ draft-ietf-oauth-client-id-metadata-document-02 — https://www.ietf.org/archive
 |---|---|---|---|
 | CIMD02-URL-SHAPE | required | MUST | `client_id` は `https` スキームとパスを持ち、userinfo、fragment、単独の `.` か `..` のパス要素（パーセント復号するとそうなる要素を含む）を持たない URL でなければならず、IdMagic は形の外れた URL を取得しない。 |
 | CIMD02-URL-QUERY | required | MAY | query を持つ `client_id` の URL は、推奨に反するが受理する。 |
-| CIMD02-FETCH | required | SHOULD | URL 形式の `client_id` を検出したら、その URL から Client ID Metadata Document を取得する。 |
+| CIMD02-FETCH | required | SHOULD | 管理者がアプリケーションとして許可した URL 形式の `client_id` を検出したら、その URL から Client ID Metadata Document を取得し、許可のない URL は取得せずに拒否する（REQ-OAUTH2-118）。 |
 | CIMD02-NO-REDIRECT | required | MUST | 文書は 200 の応答だけを受け付け、ほかの状態コードを誤りとして扱い、HTTP リダイレクトを自動で追従しない。 |
 | CIMD02-CLIENT-ID-MATCH | required | MUST | 取得した文書内の `client_id` フィールドが取得元 URL と単純な文字列比較で一致することを検証する。 |
 | CIMD02-REDIRECT-VALIDATE | required | MUST | 認可リクエストの `redirect_uri` が文書の `redirect_uris` 一覧に含まれることを、登録した `redirect_uri` と同じ規則（ループバックの IP と `localhost` の値はポートだけの違いを受け入れる `RFC8252-LOOPBACK-PORT` と `RFC8252-LOCALHOST-PORT` を含む）で検証する。 |
