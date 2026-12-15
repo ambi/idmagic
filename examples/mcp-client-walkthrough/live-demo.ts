@@ -2,9 +2,9 @@ import { constants, createHash, createPublicKey, generateKeyPairSync, verify, X5
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const releaseDocuments = new Map([
-  ["release-runbook", "リリース手順。ステージングでマイグレーションを試す。17:00 に一次担当がバックアップを確認する。公開後 15 分間はエラー率を監視する。"],
-  ["other-team-runbook", "別チームの非公開手順。架空のデモデータ。"],
+export const storageFiles = new Map([
+  ["project-plan", "プロジェクト計画。第 1 四半期に要件を確定し、第 2 四半期に最初の公開を行う。進捗は隔週の定例で確認する。"],
+  ["other-team-plan", "別チームの非公開ファイル。架空のデモデータ。"],
 ]);
 
 export const claudeMetadataURL = "https://claude.ai/oauth/claude-code-client-metadata";
@@ -86,7 +86,7 @@ export async function configureLiveDemo(admin: AdminCall, serverID: string, name
   };
   const read = assignment("read_document");
   await admin("POST", "/api/admin/v1/authorization/relation-tuples", {
-    writes: [read, `${read}/release-runbook`].map((id) => ({
+    writes: [read, `${read}/project-plan`].map((id) => ({
       resource_type: operationType, resource_id: id, relation: "invoke", subject_type: "user", subject_id: subject.sub,
     })),
   });

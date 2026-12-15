@@ -1,6 +1,6 @@
-# AI エージェントにリリース準備を頼むライブデモ
+# AI エージェントにファイルストレージの操作を頼むライブデモ
 
-Claude Code からリリース準備を依頼し、IdMagic が利用者の割り当てに従って共有ストレージの文書へのアクセスを判定する様子を実演する。
+Claude Code から、Box のようなファイル共有サービスの文書取得を依頼し、IdMagic が利用者の割り当てに従って共有ストレージの文書へのアクセスを判定する様子を実演する。
 IdMagic、セルフホスト型の MCP ゲートウェイ、文書 MCP サーバーはループバックで動く。
 ゲートウェイは許可した呼び出しごとにトークンを交換し、共有ストレージはゲートウェイの鍵に束縛されたトークンで閲覧を受け付ける。
 Claude Code は普段のモデルの接続先を使い、デモ用の架空の文書をモデルに送る。
@@ -22,7 +22,7 @@ Chrome の場所を指定する場合は `CHROME_BIN` に実行ファイルの�
 
 1. 「アプリケーション」の「追加」で OIDC を選び、「CIMD の URL を許可」に `https://claude.ai/oauth/claude-code-client-metadata` とスコープ上限 `mcp offline_access` を指定する。作成した Claude Code のアプリケーションに `alice` を割り当てる。
 2. 「MCP リソースサーバー」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
-3. 接続先にカタログが届いたら「文書の閲覧」を公開する。「利用割当」で `alice` に閲覧を割り当て、対象の引数 `document_id` で `release-runbook` を許可する。
+3. 接続先にカタログが届いたら「文書の閲覧」を公開する。「利用割当」で `alice` に閲覧を割り当て、対象の引数 `document_id` で `project-plan` を許可する。
 
 Claude Code を接続する。
 モデルのログインと IdMagic への MCP のログインは別の操作である。
@@ -30,8 +30,8 @@ Claude Code を接続する。
 
 ```sh
 ./demo-claude auth login
-./demo-claude mcp add --transport http release-demo "$(cat mcp-url)"
-./demo-claude mcp login release-demo --no-browser
+./demo-claude mcp add --transport http storage-demo "$(cat mcp-url)"
+./demo-claude mcp login storage-demo --no-browser
 ./demo-claude --tools ""
 ```
 
@@ -39,22 +39,22 @@ Claude Code を接続する。
 IdMagic のログイン画面と同意画面を進め、最後にアドレスバーの URL を CLI へ貼る。
 コールバック先がページを表示できないときも、アドレスバーには貼り付ける URL が残る。
 CLI がコールバックを自動で受け取った場合は、そのまま接続が完了する。
-エージェントを開いたら `/mcp` で `release-demo` の接続とツールを確認する。
+エージェントを開いたら `/mcp` で `storage-demo` の接続とツールを確認する。
 
 デモ用の TLS の証明書は CLI のプロセスにだけ渡す。
 デモ専用の Chrome はその証明書の公開鍵を指定して起動する。
 
-## リリース準備を依頼する
+## ファイルの取得を依頼する
 
 次の依頼を一つずつ入力する。
 端末の返答に加え、起動した端末の `storage:` と、別の端末で `tail -f gateway.log gateway.log.err` を実行した出力を確認する。
 
 | 依頼または操作 | 確かめる結果 |
 | --- | --- |
-| 「release-demo の文書閲覧ツールで `release-runbook` を取得し、リリース当日のチェックリストにして」 | 共有ストレージのログに鍵の束縛を検証した結果とトークンの残り時間が出る。`storage: read_document release-runbook` の行が増える。 |
-| 「同じ閲覧ツールで、別チームの `other-team-runbook` を確認して」 | 対象への割り当てがないのでゲートウェイが拒否する。共有ストレージの実行記録は増えない。 |
+| 「storage-demo の文書閲覧ツールで `project-plan` を取得し、要点をまとめて」 | 共有ストレージのログに鍵の束縛を検証した結果とトークンの残り時間が出る。`storage: read_document project-plan` の行が増える。 |
+| 「同じ閲覧ツールで、別チームの `other-team-plan` を確認して」 | 対象への割り当てがないのでゲートウェイが拒否する。共有ストレージの実行記録は増えない。 |
 | Agent が自分で取得した共有ストレージ宛てのトークンで、ストレージを直接呼ぶ。 | 共有ストレージが HTTP 401 を返す。自動の再現で確かめられる。 |
-| 管理画面で Claude Code のアプリケーションを無効にするか、アプリケーションから `alice` の割り当てを解除し、`release-runbook` をもう一度取得するよう頼む。 | 次の呼び出しをゲートウェイが拒否する。既存のトークンを使った結果を自動の再現でも確かめられる。 |
+| 管理画面で Claude Code のアプリケーションを無効にするか、アプリケーションから `alice` の割り当てを解除し、`project-plan` をもう一度取得するよう頼む。 | 次の呼び出しをゲートウェイが拒否する。既存のトークンを使った結果を自動の再現でも確かめられる。 |
 
 管理画面の「監査イベント」で `ResourceAccessEvaluated` を検索し、イベントの `requestId` とゲートウェイの `evaluation_request_id` を照合する。
 操作名、利用者、許可または拒否の理由がどの依頼に対応するかを確かめる。
@@ -69,7 +69,7 @@ mise run test-mcp-client-walkthrough -- --verify-cimd
 ```
 
 自動の再現は、Claude Code が公開している CIMD の URL で認可コードとトークンを取得し、公式 MCP TypeScript SDK で四つの結果を確かめる。
-2026 年 12 月 16 日に、Claude Code 2.1.346 が CIMD を使ってログインし、`claude mcp get release-demo` が `Connected` を返すことを確認した。
+2026 年 12 月 16 日に、Claude Code 2.1.346 が CIMD を使ってログインし、`claude mcp get storage-demo` が `Connected` を返すことを確認した。
 
 ## 終了と再開
 

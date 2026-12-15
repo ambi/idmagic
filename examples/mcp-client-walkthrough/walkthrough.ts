@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { Client, createPrivateKeyJwtAuth, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { connectAgent } from "./agent.ts";
 import { generateAgentKey } from "./keygen.ts";
-import { claudeMetadataURL, configureLiveDemo, configureLiveStorage, prepareLiveWorkspace, releaseDocuments, storageResource, storageScope } from "./live-demo.ts";
+import { claudeMetadataURL, configureLiveDemo, configureLiveStorage, prepareLiveWorkspace, storageFiles, storageResource, storageScope } from "./live-demo.ts";
 import { startDocumentServer } from "./server.ts";
 import { demonstrateWag } from "./wag.ts";
 
@@ -300,7 +300,7 @@ async function main() {
   // 3. ライブデモでは共有ストレージが交換後のトークンと鍵の証明を検証する。
   const storage = live ? await configureLiveStorage(workDir, realm, tls.cert) : undefined;
   const upstream = storage
-    ? startDocumentServer(0, (line) => console.log(`storage: ${line}`), releaseDocuments, storage.authorize)
+    ? startDocumentServer(0, (line) => console.log(`storage: ${line}`), storageFiles, storage.authorize)
     : startDocumentServer();
   cleanups.push(() => upstream.stop());
 
@@ -308,7 +308,7 @@ async function main() {
   const gatewayPort = freePort();
   const gatewayFront = tlsFront(tls, `http://127.0.0.1:${gatewayPort}`);
   const resource = `https://localhost:${gatewayFront.port}/mcp`;
-  const serverName = live ? "リリース準備 MCP" : "文書 MCP";
+  const serverName = live ? "ファイルストレージ MCP" : "文書 MCP";
   const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
     resource, name: serverName, client_id: evaluator.client_id,
@@ -352,18 +352,18 @@ async function main() {
       await client.connect(transport);
       cleanups.unshift(() => client.close());
       const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
-      const allowed = await outcome(() => call("release-runbook"));
+      const allowed = await outcome(() => call("project-plan"));
       check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
-      const forbidden = await outcome(() => call("other-team-runbook"));
+      const forbidden = await outcome(() => call("other-team-plan"));
       check("別チームの文書", "ゲートウェイで拒否する", forbidden, forbidden !== "ok" && upstream.calls.length === 1);
       const agentToken = await directAgentToken(admin, realm, tls.cert);
       const direct = await fetch(upstream.url, {
         method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_document", arguments: { document_id: "release-runbook" } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_document", arguments: { document_id: "project-plan" } } }),
       });
       check("ストレージへの直接呼び出し", "401 を返す", `HTTP ${direct.status}`, direct.status === 401 && upstream.calls.length === 1);
       await admin("PATCH", `/api/admin/v1/applications/${applicationID}`, { status: "disabled" });
-      const disabled = await outcome(() => call("release-runbook"));
+      const disabled = await outcome(() => call("project-plan"));
       check("CIMD アプリケーションの停止", "同じトークンの次の呼び出しを拒否する", disabled, disabled !== "ok" && upstream.calls.length === 1);
       return;
     }

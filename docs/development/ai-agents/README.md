@@ -13,7 +13,7 @@
 ```mermaid
 flowchart LR
   G[入口<br>README.md] --> D[デモ<br>demo.md]
-  G --> R[リリース準備のライブデモ<br>live-demo.md]
+  G --> R[ファイルストレージのライブデモ<br>live-demo.md]
   G --> I[ID と認証<br>identity.md]
   I --> L[委任とトークン<br>delegation.md]
   I --> C[MCP と外部サービスの接続<br>connections.md]
@@ -33,7 +33,7 @@ flowchart LR
 | ページ | 前提にするもの | 作るもの、確かめること | 次に読む |
 | --- | --- | --- | --- |
 | [社内文書アシスタントのデモ](demo.md) | [ローカル開発の環境](../local-development.md#環境の準備) | 接続先、公開ツール、Agent、操作と対象の割当を作り、ツールの一覧の絞り込み、許可と拒否、一回の削除の承認、停止、記録を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md)、[運用](operations.md) |
-| [リリース準備のライブデモ](live-demo.md) | ローカル開発の環境と AI エージェントの CLI | 自然文で文書の取得や削除を頼み、端末と管理画面で許可、拒否、承認の要求、割当の取消を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md) |
+| [ファイルストレージのライブデモ](live-demo.md) | ローカル開発の環境と AI エージェントの CLI | 自然文でファイルの取得を頼み、端末と管理画面で許可、拒否、割当の取消を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md) |
 | [Agent の ID と認証](identity.md) | ローカル開発の環境 | Agent、認証用クライアント、ワークロードの信頼設定、Agent 自身のトークン | [委任](delegation.md)、[接続](connections.md) |
 | [利用者からの委任とトークン](delegation.md) | ID と認証の Agent と認証用クライアント | 本人の委任、代理実行のトークン、複数 Agent の `act`、ID-JAG、トークンの更新 | [接続](connections.md)、[認可と人の承認](authorization.md) |
 | [MCP と外部サービスの接続](connections.md) | Agent と認証用クライアント。本人の外部接続を使うなら委任 | MCP リソースサーバー、Gateway、公開ツール、TokenVault のコネクタと本人の接続、Envoy と業務 API の PEP | [認可と人の承認](authorization.md) |
@@ -45,7 +45,7 @@ flowchart LR
 | やりたいこと | 実行する主体と認証 | 進むページ |
 | --- | --- | --- |
 | 画面だけで、文書の閲覧、更新、削除の許可、一回の削除の承認、停止を試す | 台本で動く自律 Agent、公開鍵認証、CIBA の操作承認 | [社内文書アシスタントのデモ](demo.md) |
-| 普段の AI エージェントにリリース準備を頼み、操作ごとの判定を見る | 利用者、CLI の MCP 接続、認可コードフロー | [リリース準備のライブデモ](live-demo.md) |
+| 普段の AI エージェントにファイルの取得を頼み、操作ごとの判定を見る | 利用者、CLI の MCP 接続、認可コードフロー | [ファイルストレージのライブデモ](live-demo.md) |
 | 夜間の集計やバッチを Agent 自身の権限で動かす | 自律 Agent、`client_credentials` | [ID と認証](identity.md#自律エージェントの公開鍵認証)、[認可](authorization.md) |
 | CI、コンテナー、SPIFFE の ID を Agent の ID に結び付ける | 外部 OIDC/JWT または JWT-SVID | [ワークロードによる認証](identity.md#ワークロードによる認証) |
 | ログインした本人の代理で操作する | 利用者と Agent、本人の委任と Token Exchange | [利用者からの委任](delegation.md#利用者の代理実行) |
