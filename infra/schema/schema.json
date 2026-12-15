@@ -6677,6 +6677,11 @@
           "name": "scope_hints",
           "type": "jsonb",
           "nullable": true
+        },
+        {
+          "name": "downstream",
+          "type": "jsonb",
+          "nullable": true
         }
       ],
       "indexes": [
@@ -6823,6 +6828,11 @@
         {
           "name": "changed_at",
           "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "downstream_resource",
+          "type": "text",
           "nullable": true
         }
       ],

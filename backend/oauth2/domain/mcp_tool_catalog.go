@@ -24,6 +24,8 @@ type McpToolCatalog struct {
 	Tools            []CatalogTool
 	Complete         bool
 	ReceivedAt       time.Time
+	// DownstreamResource はゲートウェイが報告した downstream.resource で、登録とのずれの表示にだけ使う。
+	DownstreamResource string
 	// Previous と ChangedAt は、内容の変わった直前の一覧と、最新の内容を初めて受信した時刻である。
 	// 保存先が保存済みのカタログとの比較で決め、保存の入力では読まない (REQ-OAUTH2-086)。
 	Previous  *CatalogToolList

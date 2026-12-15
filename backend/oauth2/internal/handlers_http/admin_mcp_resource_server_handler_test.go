@@ -296,6 +296,50 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-117: 宛先の作成と応答、省いた更新での維持、検証を通らない宛先の拒否、null による除去
+//verify:operation UpdateAdminMcpResourceServer: downstream の省略、null、不正な値の状態コード
+func TestAdminMcpResourceServerDownstream(t *testing.T) {
+	clients := oauth2.NewMemoryModule().ClientRepo
+	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		TenantID: tenancydomain.DefaultTenantID, ClientID: "gateway", ClientType: spec.ClientConfidential,
+		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e := newAdminMcpResourceServerHandlerWith(clients)
+	csrf, cookie := adminCSRF(t, e)
+	downstream := map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}}
+	payload := validMcpResourceServerPayload()
+	payload["client_id"] = "gateway"
+	payload["downstream"] = downstream
+	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
+	var body struct {
+		ID         string         `json:"id"`
+		Downstream map[string]any `json:"downstream"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || created.Code != http.StatusCreated || body.Downstream["resource"] != downstream["resource"] {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	path := "/api/admin/v1/mcp-resource-servers/" + body.ID
+	if kept := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed"}); kept.Code != http.StatusOK ||
+		!strings.Contains(kept.Body.String(), `"downstream":{"resource":"https://storage.example/mcp","scopes":["files.read"]}`) {
+		t.Fatalf("省いた更新: status=%d body=%s", kept.Code, kept.Body.String())
+	}
+	for name, invalid := range map[string]any{
+		"http":           map[string]any{"resource": "http://storage.example/mcp", "scopes": []string{"files.read"}},
+		"offline_access": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"offline_access"}},
+		"not an object":  "https://storage.example/mcp",
+	} {
+		if rec := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"downstream": invalid}); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d body=%s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if cleared := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"downstream": nil}); cleared.Code != http.StatusOK ||
+		strings.Contains(cleared.Body.String(), `"downstream"`) {
+		t.Fatalf("null: status=%d body=%s", cleared.Code, cleared.Body.String())
+	}
+}
+
 func getCatalogTools(t *testing.T, e *echo.Echo, id string) (int, map[string]any) {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers/"+id+"/tool-catalog", http.NoBody)
@@ -307,7 +351,7 @@ func getCatalogTools(t *testing.T, e *echo.Echo, id string) (int, map[string]any
 	return recorder.Code, body
 }
 
-//spec:covers REQ-OAUTH2-087: カタログは登録とは別に返り、未受信は空、登録の削除でカタログも消え、存在しない登録は 404 になる。
+//spec:covers REQ-OAUTH2-087: カタログは登録とは別に返り、未受信は空、ゲートウェイが報告した宛先を含み、登録の削除でカタログも消え、存在しない登録は 404 になる。
 //verify:operation GetAdminMcpResourceServerToolCatalog: 200 JSON の tools、complete、received_at と、存在しない登録の 404 を観測する。
 func TestAdminReadsToolCatalogWithoutPublishingIt(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
@@ -326,13 +370,15 @@ func TestAdminReadsToolCatalogWithoutPublishingIt(t *testing.T) {
 	receivedAt := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
 	if err := catalogs.Save(context.Background(), &oauthdomain.McpToolCatalog{
 		TenantID: tenancydomain.DefaultTenantID, ResourceServerID: id, Complete: true, ReceivedAt: receivedAt,
-		Tools: []oauthdomain.CatalogTool{{Name: "read_document", Title: "閲覧", Arguments: []string{"document_id"}}},
+		Tools:              []oauthdomain.CatalogTool{{Name: "read_document", Title: "閲覧", Arguments: []string{"document_id"}}},
+		DownstreamResource: "https://storage.example/mcp",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	status, body = getCatalogTools(t, e, id)
 	tools := body["tools"].([]any)
-	if status != http.StatusOK || len(tools) != 1 || tools[0].(map[string]any)["name"] != "read_document" || body["complete"] != true || body["received_at"] != receivedAt.Format(time.RFC3339) {
+	if status != http.StatusOK || len(tools) != 1 || tools[0].(map[string]any)["name"] != "read_document" || body["complete"] != true ||
+		body["received_at"] != receivedAt.Format(time.RFC3339) || body["downstream_resource"] != "https://storage.example/mcp" {
 		t.Fatalf("after a catalog: status=%d body=%v", status, body)
 	}
 	if published := createdBody["access_rules"].([]any); len(published) != 0 {

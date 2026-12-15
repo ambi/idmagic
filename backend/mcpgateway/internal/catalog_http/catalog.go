@@ -49,6 +49,8 @@ type Publisher struct {
 	CatalogURL   string
 	ClientID     string
 	ClientSecret string
+	// DownstreamResource は設定の downstream.resource で、IdMagic が登録とのずれを示すために送る。
+	DownstreamResource string
 	// UpstreamClient は上流へ、IdMagicClient は IdMagic へ送る。資格情報は IdMagic へだけ送る。
 	UpstreamClient *http.Client
 	IdMagicClient  *http.Client
@@ -194,6 +196,9 @@ func (r Publisher) send(ctx context.Context, tools []Tool, complete bool) error 
 		return err
 	}
 	form := url.Values{"tools": {string(encoded)}, "complete": {fmt.Sprint(complete)}}
+	if r.DownstreamResource != "" {
+		form.Set("downstream_resource", r.DownstreamResource)
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, r.CatalogURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err

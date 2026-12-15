@@ -128,26 +128,75 @@ func TestMcpResourceServer_IsActive(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 規則の形、重複、スコープの範囲、件数の上限
-//spec:covers REQ-OAUTH2-079: 宛先の宣言は https に限り、承認を求める操作と併用できない
-func TestTokenExchangeResourcesValidation(t *testing.T) {
-	validate := func(rule ResourceAccessRule) error {
-		rule.ResourceType, rule.Relation, rule.Scopes = "document", "viewer", []string{"read"}
+//spec:covers REQ-OAUTH2-117: 上流の宛先は、評価用のクライアントを持つセルフホスト型の登録だけが、https の別の宛先と交換に使えるスコープで持てる
+func TestMcpDownstreamValidation(t *testing.T) {
+	validate := func(edit func(*McpResourceServer)) error {
 		server := validMcpResourceServer()
-		server.Scopes, server.AccessRules = []string{"read"}, []ResourceAccessRule{rule}
+		server.ClientID = "evaluator"
+		server.Downstream = &McpDownstream{Resource: "https://storage.example/mcp", Scopes: []string{"files.read", "files.write"}}
+		edit(&server)
 		return server.Validate()
 	}
-	if err := validate(ResourceAccessRule{TokenExchangeResources: []string{"https://down.example/mcp"}}); err != nil {
+	if err := validate(func(*McpResourceServer) {}); err != nil {
 		t.Fatal(err)
 	}
-	for name, rule := range map[string]ResourceAccessRule{
-		"plain":    {TokenExchangeResources: []string{"http://down.example"}},
-		"approval": {TokenExchangeResources: []string{"https://down.example"}, RequiresApprovedOperation: true, AuthorizationDetailType: "x"},
-		"too many": {TokenExchangeResources: make([]string, maxTokenExchangeResources+1)},
+	tooMany := make([]string, maxDownstreamScopes+1)
+	for i := range tooMany {
+		tooMany[i] = "s" + strconv.Itoa(i)
+	}
+	for name, edit := range map[string]func(*McpResourceServer){
+		"managed": func(m *McpResourceServer) {
+			m.Hosting = &HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_exchange"}
+		},
+		"no evaluation client": func(m *McpResourceServer) { m.ClientID = "" },
+		"http":                 func(m *McpResourceServer) { m.Downstream.Resource = "http://storage.example/mcp" },
+		"relative":             func(m *McpResourceServer) { m.Downstream.Resource = "/mcp" },
+		"fragment":             func(m *McpResourceServer) { m.Downstream.Resource = "https://storage.example/mcp#x" },
+		"own resource":         func(m *McpResourceServer) { m.Downstream.Resource = m.Resource },
+		"no scopes":            func(m *McpResourceServer) { m.Downstream.Scopes = nil },
+		"too many scopes":      func(m *McpResourceServer) { m.Downstream.Scopes = tooMany },
+		"duplicate scope":      func(m *McpResourceServer) { m.Downstream.Scopes = []string{"files.read", "files.read"} },
+		"empty scope":          func(m *McpResourceServer) { m.Downstream.Scopes = []string{""} },
+		"spaced scope":         func(m *McpResourceServer) { m.Downstream.Scopes = []string{"files.read files.write"} },
+		"offline_access":       func(m *McpResourceServer) { m.Downstream.Scopes = []string{"files.read", OfflineAccessScope} },
+		"account scope":        func(m *McpResourceServer) { m.Downstream.Scopes = []string{"account:profile"} },
 	} {
-		if err := validate(rule); err == nil {
+		if err := validate(edit); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+//spec:covers REQ-OAUTH2-079: 交換先はセルフホスト型の上流の宛先か、マネージド型の token_exchange の上流 URL だけである
+func TestTokenExchangeResourceFollowsTheRegistration(t *testing.T) {
+	selfHosted := validMcpResourceServer()
+	if got := selfHosted.TokenExchangeResource(); got != "" {
+		t.Errorf("self-hosted without a destination = %q", got)
+	}
+	selfHosted.Downstream = &McpDownstream{Resource: "https://storage.example/mcp", Scopes: []string{"files.read"}}
+	if got := selfHosted.TokenExchangeResource(); got != "https://storage.example/mcp" {
+		t.Errorf("self-hosted with a destination = %q", got)
+	}
+	exchange := validMcpResourceServer()
+	exchange.Hosting = &HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_exchange"}
+	if got := exchange.TokenExchangeResource(); got != "https://upstream.example/mcp" {
+		t.Errorf("managed token_exchange = %q", got)
+	}
+	vault := validMcpResourceServer()
+	vault.Hosting = &HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "c"}
+	if got := vault.TokenExchangeResource(); got != "" {
+		t.Errorf("managed token_vault = %q", got)
+	}
+}
+
+//spec:covers REQ-OAUTH2-117: 保存済みの規則の token_exchange_resources は読み込みで捨て、交換先にしない
+func TestStoredRuleExchangeResourcesAreIgnored(t *testing.T) {
+	var server McpResourceServer
+	if err := json.Unmarshal([]byte(`{"access_rules":[{"resource_type":"document","relation":"viewer","scopes":["read"],"token_exchange_resources":["https://storage.example/mcp"]}]}`), &server); err != nil {
+		t.Fatal(err)
+	}
+	if got := server.TokenExchangeResource(); got != "" {
+		t.Errorf("exchange target = %q", got)
 	}
 }
 

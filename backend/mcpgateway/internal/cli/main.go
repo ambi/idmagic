@@ -81,7 +81,7 @@ func Load(path string, audit io.Writer) (*Gateway, error) {
 	if config.Mapping.Catalog && !config.EnvoyExtAuthz {
 		gateway.Publisher = &catalog_http.Publisher{
 			Upstream: config.Upstream.String(), CatalogURL: config.RealmURL + "/resource-access/tools",
-			ClientID: config.ClientID, ClientSecret: config.ClientSecret,
+			ClientID: config.ClientID, ClientSecret: config.ClientSecret, DownstreamResource: config.DownstreamResource,
 			UpstreamClient: &http.Client{
 				Transport: upstreamTransport, Timeout: catalogTimeout,
 				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

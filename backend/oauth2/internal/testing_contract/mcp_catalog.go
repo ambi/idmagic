@@ -12,7 +12,7 @@ import (
 
 // RunMcpCatalogCAS は、保護リソースの全項目の往復と、操作の削除と再登録を挟んだ古い保存の拒否を両保存先で確認する。
 //
-//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度、評価できるクライアント、ホスティング、規則とその条件、回数の上限、交換の宛先をすべて読み戻すこと。
+//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度、評価できるクライアント、ホスティング、規則とその条件、回数の上限、上流の宛先をすべて読み戻すこと。
 func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
@@ -74,19 +74,16 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		}},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),
 	}
-	// 検証は承認の条件、承認済みの操作の要求、交換の宛先を同じ規則に置くことを許さない。後の二つは下で足す規則で往復させる。
+	// 検証は承認の条件と承認済みの操作の要求を同じ規則に置くことを許さない。後者は下で足す規則で往復させる。
+	// 上流の宛先はセルフホスト型だけが持てるので、ホスティングを外した登録で往復させる。
 	testing_roundtrip.RequireFullyPopulated(t, *full,
 		testing_roundtrip.Except("AccessRules[].RequiresApprovedOperation", "二つ目の規則で真を往復させる"),
-		testing_roundtrip.Except("AccessRules[].TokenExchangeResources", "三つ目の規則で往復させる"))
+		testing_roundtrip.Except("Downstream", "ホスティングを外した登録で往復させる"))
 	full.AccessRules = append(full.AccessRules, oauthdomain.ResourceAccessRule{
 		ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
 		Tool:                      &oauthdomain.ResourceAccessTool{ID: "tool-2", Name: "refund", DisplayName: "返金する"},
 		AuthorizationDetailType:   "payment",
 		RequiresApprovedOperation: true,
-	}, oauthdomain.ResourceAccessRule{
-		ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
-		Tool:                   &oauthdomain.ResourceAccessTool{ID: "tool-3", Name: "delegate", DisplayName: "委譲する"},
-		TokenExchangeResources: []string{"https://downstream.example/"},
 	})
 	if err := full.Validate(); err != nil {
 		t.Fatalf("契約の入力が検証を通らない: %v", err)
@@ -101,5 +98,22 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	testing_roundtrip.AssertEqual(t, *full, *got)
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	selfHosted := *full
+	selfHosted.Hosting = nil
+	selfHosted.Downstream = &oauthdomain.McpDownstream{Resource: "https://downstream.example/mcp", Scopes: []string{"files.read", "files.write"}}
+	if err := selfHosted.Validate(); err != nil {
+		t.Fatalf("セルフホスト型の入力が検証を通らない: %v", err)
+	}
+	if err := repo.Save(ctx, &selfHosted); err != nil {
+		t.Fatalf("Save self-hosted: %v", err)
+	}
+	got, err = repo.FindByID(ctx, tenantID, id)
+	if err != nil || got == nil {
+		t.Fatalf("FindByID self-hosted = (%+v, %v)", got, err)
+	}
+	testing_roundtrip.AssertEqual(t, selfHosted, *got)
+	if err := repo.Delete(ctx, tenantID, id); err != nil {
+		t.Fatalf("Delete self-hosted: %v", err)
 	}
 }

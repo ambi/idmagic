@@ -34,11 +34,15 @@ func RunMcpToolCatalogs(t *testing.T, repo oauthports.McpToolCatalogRepository, 
 		}
 	}()
 	first := &oauthdomain.McpToolCatalog{
-		TenantID: tenantID, ResourceServerID: serverID, Complete: true, ReceivedAt: now,
+		TenantID: tenantID, ResourceServerID: serverID, Complete: true, ReceivedAt: now, DownstreamResource: "https://storage.example/mcp",
 		Tools: []oauthdomain.CatalogTool{{Name: "read_document", Title: "閲覧", Description: "文書を読む", Arguments: []string{"document_id"}}, {Name: "delete_document"}},
 	}
 	if err := repo.Save(ctx, first); err != nil {
 		t.Fatal(err)
+	}
+	// ゲートウェイが報告した宛先はカタログとともに保ち、報告のないカタログで消える (REQ-OAUTH2-086)。
+	if found, err := repo.Find(ctx, tenantID, serverID); err != nil || found == nil || found.DownstreamResource != first.DownstreamResource {
+		t.Fatalf("reported downstream=%+v err=%v", found, err)
 	}
 	second := &oauthdomain.McpToolCatalog{
 		TenantID: tenantID, ResourceServerID: serverID, Complete: false, ReceivedAt: now.Add(time.Minute),
@@ -48,7 +52,7 @@ func RunMcpToolCatalogs(t *testing.T, repo oauthports.McpToolCatalogRepository, 
 		t.Fatal(err)
 	}
 	found, err := repo.Find(ctx, tenantID, serverID)
-	if err != nil || found == nil || found.Complete || len(found.Tools) != 1 || found.Tools[0].Name != "write_document" || !found.ReceivedAt.Equal(second.ReceivedAt) {
+	if err != nil || found == nil || found.Complete || len(found.Tools) != 1 || found.Tools[0].Name != "write_document" || !found.ReceivedAt.Equal(second.ReceivedAt) || found.DownstreamResource != "" {
 		t.Fatalf("replaced report=%+v err=%v", found, err)
 	}
 	// 内容の変わったカタログは、直前の一覧と complete を残し、受信の時刻を変更の時刻にする (REQ-OAUTH2-086)。

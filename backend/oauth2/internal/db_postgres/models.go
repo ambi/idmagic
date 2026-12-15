@@ -58,6 +58,7 @@ type McpResourceServer struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	ScopeHints  []byte
+	Downstream  []byte
 }
 
 type Oauth2Client struct {

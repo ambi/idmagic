@@ -180,7 +180,6 @@
 - 上流の宛先への交換が宛先の `scopes` を超える `scope` を含む場合、OAuth2 は、400 と `invalid_scope` で拒否する。
 - 上流の宛先への交換では、OAuth2 は、`subject_token` のスコープの部分集合の検査（REQ-OAUTH2-048）を適用せず、Agent の付与（REQ-OAUTH2-060）を `subject_token` のスコープで確かめる。
 - 上流の宛先への交換では、OAuth2 は、クライアントが Token Exchange のグラントと宛先のスコープを登録していなくても、それらを登録したものとして発行の条件を判定する。
-- 許可を伴わない Token Exchange の `resource` が上流の宛先であり、登録済みのリソースでない場合、OAuth2 は、未登録の `resource` と同じく 400 と `invalid_target` で拒否する。
 - 主体が Agent の `subject_token` を許可とともに交換したとき、OAuth2 は、発行するトークンの主体を同じ Agent のままにする。
 - 主体が Agent で、`act` が `Active` の登録に束縛したクライアントだけであるトークンを評価するとき、OAuth2 は、そのクライアントを行為者に数えず、主体を導く。
 - `subject_token` の Agent か利用者を失効させた後の評価と交換では、OAuth2 は、許可を発行せず、発行済みの許可でも交換を拒否する。

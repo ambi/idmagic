@@ -257,13 +257,6 @@ func evaluateForServer(
 		if in.ResourceID == "tools/list" {
 			allowedTools = names
 		}
-		// 接続準備にも上流宛の交換が必要なことがある。割当済みの操作が明示した宛先だけを使う。
-		for _, candidate := range server.AccessRules {
-			if candidate.Tool != nil && slices.Contains(names, candidate.Tool.Name) && candidate.PermitsTokenExchange(in.TokenExchangeResource) {
-				rule.TokenExchangeResources = []string{in.TokenExchangeResource}
-				break
-			}
-		}
 	} else {
 		relation, err = operationPermission(ctx, deps, server, operation, subject, actors, strings.Fields(token.Scope))
 	}
@@ -301,9 +294,10 @@ func evaluateForServer(
 			}
 		}
 	}
-	// 承認の使用権と上限の回数を減らす前に断る。交換の派生は承認を引き継がないので、承認の操作には出さない。
+	// 承認の使用権と上限の回数を減らす前に断る。交換先は登録が一つだけ決める (REQ-OAUTH2-079)。
+	// 交換の派生は承認を引き継がないので、承認の操作には出さない。
 	// 外部ワークロードを subject にした交換は定めていないので、許可を出さない (REQ-OAUTH2-115)。
-	if in.TokenExchangeResource != "" && (approvalDetailType != "" || !rule.PermitsTokenExchange(in.TokenExchangeResource) || token.JTI == "" ||
+	if in.TokenExchangeResource != "" && (approvalDetailType != "" || in.TokenExchangeResource != server.TokenExchangeResource() || token.JTI == "" ||
 		token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
 		return denyResourceAccess(oauthdomain.ReasonTokenExchangeNotPermitted), audit, nil
 	}

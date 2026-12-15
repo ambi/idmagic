@@ -16,6 +16,7 @@
 //   - RESOURCE INDICATORS (RFC 8707): resource を必須・1 個のみとし、登録済み
 //     Active な McpResourceServer に限定する。未登録・Disabled は invalid_target で
 //     fail-closed 拒否する。発行トークン aud = [resource]。audience は invalid_target で拒否する。
+//     例外は許可を伴う、要求したクライアントの登録の上流の宛先への交換で、宛先のスコープを発行する。
 //   - SENDER CONSTRAINT: 束縛した subject_token は同じ方式の同じ鍵の証明があるときだけ
 //     交換し、同じ cnf を引き継ぐ。別の鍵への再束縛と制約の除去は invalid_grant。
 //     例外は評価が発行した一回限りの許可 (REQ-OAUTH2-079) を伴う要求で、示した鍵へ束縛する。
@@ -130,14 +131,26 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if len(nonEmpty(in.Resource)) == 0 {
 		return reject("", NewOAuthError("invalid_request", "resource parameter is required"))
 	}
-	mcpResourceServer, err := ResolveResourceIndicator(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, nil)
+	// 許可を伴う交換は、要求したクライアントの登録の上流の宛先を名指せる (REQ-OAUTH2-079)。
+	// 宛先は登録済みのリソースではないので、宛先のスコープを対象のスコープにする。
+	downstream, _, err := gatewayDownstream(ctx, deps.McpResourceServerRepo, tenantID, in)
 	if err != nil {
-		if oe, ok := errors.AsType[*OAuthError](err); ok {
-			return reject("", oe)
-		}
 		return nil, err
 	}
-	resource := mcpResourceServer.Resource
+	var resource string
+	var resourceScopes []string
+	if downstream != nil {
+		resource, resourceScopes = downstream.Resource, downstream.Scopes
+	} else {
+		mcpResourceServer, err := ResolveResourceIndicator(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, nil)
+		if err != nil {
+			if oe, ok := errors.AsType[*OAuthError](err); ok {
+				return reject("", oe)
+			}
+			return nil, err
+		}
+		resource, resourceScopes = mcpResourceServer.Resource, mcpResourceServer.Scopes
+	}
 	if in.RequestedTokenType != "" && in.RequestedTokenType != tokenTypeAccessTokenURN {
 		return reject("", NewOAuthError("invalid_request", "unsupported requested_token_type"))
 	}
@@ -247,9 +260,20 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 
 	// --- scope ダウンスコープ (拡大不可) ---
+	// 上流の宛先への交換だけは、宛先のスコープを発行する。広げる根拠は管理者が登録した宛先と、
+	// 呼び出しごとの評価の許可である。代行の付与は元のトークンのスコープで確かめる (REQ-OAUTH2-079)。
 	subjectScopes := strings.Fields(subject.Scope)
 	grantedScopes := subjectScopes
-	if requested := strings.Fields(in.Scope); len(requested) > 0 {
+	delegatedScopes := subjectScopes
+	if downstream != nil {
+		grantedScopes = downstream.Scopes
+		if requested := strings.Fields(in.Scope); len(requested) > 0 {
+			if slices.ContainsFunc(requested, func(s string) bool { return !slices.Contains(downstream.Scopes, s) }) {
+				return reject(currentActorSub, NewOAuthError("invalid_scope", "The requested scope exceeds the downstream scopes."))
+			}
+			grantedScopes = requested
+		}
+	} else if requested := strings.Fields(in.Scope); len(requested) > 0 {
 		subset := map[string]bool{}
 		for _, s := range subjectScopes {
 			subset[s] = true
@@ -260,9 +284,10 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 			}
 		}
 		grantedScopes = requested
+		delegatedScopes = requested
 	}
 	for _, s := range grantedScopes {
-		if !slices.Contains(mcpResourceServer.Scopes, s) {
+		if !slices.Contains(resourceScopes, s) {
 			return reject(currentActorSub, NewOAuthError("invalid_scope", "request exceeds allowed scope of the resource"))
 		}
 	}
@@ -297,6 +322,9 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if client == nil {
 		return reject(currentActorSub, NewOAuthError("invalid_client", "unknown client_id"))
 	}
+	if downstream != nil {
+		client = gatewayExchangeClient(client, downstream.Scopes)
+	}
 	d, err := evaluateTokenExchangePolicy(ctx, deps.Authorizer, client, currentActorSub, subject.Sub, resource, grantedScopes, depth, now)
 	if err != nil {
 		return nil, err
@@ -328,7 +356,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 			delegatingAgents = agents
 		}
 	}
-	granted, err := delegationsPermit(ctx, deps.Consents, tenantID, subject.Sub, delegatingAgents, grantedScopes, now)
+	granted, err := delegationsPermit(ctx, deps.Consents, tenantID, subject.Sub, delegatingAgents, delegatedScopes, now)
 	if err != nil {
 		return nil, err
 	}
@@ -601,4 +629,47 @@ func rejectSupervisedAgents(
 		actingAgentID = acting.ID
 	}
 	return actingAgentID, check(acting, in.ClientID)
+}
+
+// gatewayDownstream は、許可を伴う交換の resource が、要求したクライアントに束縛した有効な登録の
+// 上流の宛先であれば、その宛先と真を返す。許可のない交換と、ほかの resource には偽を返す (REQ-OAUTH2-079)。
+func gatewayDownstream(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID string, in ExchangeTokenInput) (*oauthdomain.McpDownstream, bool, error) {
+	resources := nonEmpty(in.Resource)
+	if in.TokenExchangeGrant == "" || len(resources) != 1 || servers == nil {
+		return nil, false, nil
+	}
+	gateway, err := servers.FindByClientID(ctx, tenantID, in.ClientID)
+	if err != nil || gateway == nil {
+		return nil, false, err
+	}
+	downstream := gateway.DownstreamFor(in.ClientID, resources[0])
+	return downstream, downstream != nil, nil
+}
+
+// GatewayExchangeClient は、上流の宛先への許可を伴う交換なら、グラントの宣言を確かめる前の client に
+// Token Exchange のグラントと宛先のスコープを導く。ほかの要求には client をそのまま返す (REQ-OAUTH2-079)。
+func GatewayExchangeClient(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID string, client *oauthdomain.OAuth2Client, resources []string, grant string) (*oauthdomain.OAuth2Client, error) {
+	downstream, found, err := gatewayDownstream(ctx, servers, tenantID, ExchangeTokenInput{ClientID: client.ClientID, Resource: resources, TokenExchangeGrant: grant})
+	if err != nil || !found {
+		return client, err
+	}
+	return gatewayExchangeClient(client, downstream.Scopes), nil
+}
+
+// gatewayExchangeClient は、上流の宛先への交換の発行条件を判定するために、ゲートウェイのクライアントへ
+// Token Exchange のグラントと宛先のスコープを導いた写しを返す。保存したクライアントは変えない。
+func gatewayExchangeClient(client *oauthdomain.OAuth2Client, scopes []string) *oauthdomain.OAuth2Client {
+	derived := *client
+	derived.GrantTypes = slices.Clone(client.GrantTypes)
+	if !slices.Contains(derived.GrantTypes, spec.GrantTokenExchange) {
+		derived.GrantTypes = append(derived.GrantTypes, spec.GrantTokenExchange)
+	}
+	registered := strings.Fields(client.Scope)
+	for _, scope := range scopes {
+		if !slices.Contains(registered, scope) {
+			registered = append(registered, scope)
+		}
+	}
+	derived.Scope = strings.Join(registered, " ")
+	return &derived
 }

@@ -48,6 +48,11 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 			return nil, err
 		}
 	}
+	if len(row.Downstream) > 0 {
+		if err := json.Unmarshal(row.Downstream, &m.Downstream); err != nil {
+			return nil, err
+		}
+	}
 	return m, m.Validate()
 }
 
@@ -107,11 +112,15 @@ func (r *McpResourceServerRepository) FindByClientID(ctx context.Context, tenant
 }
 
 func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.McpResourceServer) error {
+	var downstream []byte
 	hints, err := json.Marshal(m.ScopeHints)
 	if err != nil {
 		return err
 	}
 	hosting, err := json.Marshal(m.Hosting)
+	if err == nil {
+		downstream, err = json.Marshal(m.Downstream)
+	}
 	if err != nil {
 		return err
 	}
@@ -137,6 +146,7 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 		ClientID:    pgtype.Text{String: m.ClientID, Valid: m.ClientID != ""},
 		AccessRules: accessRules,
 		Hosting:     hosting,
+		Downstream:  downstream,
 		State:       string(m.State),
 		CreatedAt:   m.CreatedAt,
 		UpdatedAt:   m.UpdatedAt,
@@ -150,11 +160,15 @@ func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, reso
 }
 
 func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt time.Time) (bool, error) {
+	var downstream []byte
 	hints, err := json.Marshal(m.ScopeHints)
 	if err != nil {
 		return false, err
 	}
 	hosting, err := json.Marshal(m.Hosting)
+	if err == nil {
+		downstream, err = json.Marshal(m.Downstream)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -172,7 +186,7 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	}
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
 		ScopeHints: hints,
-		TenantID:   m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, ClientID: pgtype.Text{String: m.ClientID, Valid: m.ClientID != ""}, AccessRules: accessRules, Hosting: hosting, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
+		TenantID:   m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, ClientID: pgtype.Text{String: m.ClientID, Valid: m.ClientID != ""}, AccessRules: accessRules, Hosting: hosting, Downstream: downstream, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	return rows == 1, err
 }

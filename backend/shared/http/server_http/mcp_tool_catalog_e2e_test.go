@@ -76,9 +76,12 @@ func TestToolCatalogRejectsInvalidInputAndKeepsThePreviousOne(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
-	sendCatalog := func(tools, complete string) int {
+	sendCatalog := func(tools, complete, downstream string) int {
 		t.Helper()
 		form := url.Values{"tools": {tools}, "complete": {complete}}
+		if downstream != "" {
+			form.Set("downstream_resource", downstream)
+		}
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, f.idmagic.URL+"/realms/default/resource-access/tools", strings.NewReader(form.Encode()))
 		if err != nil {
 			t.Fatal(err)
@@ -102,12 +105,13 @@ func TestToolCatalogRejectsInvalidInputAndKeepsThePreviousOne(t *testing.T) {
 			t.Fatalf("the previous sendCatalog was not kept: %+v %v", stored, err)
 		}
 	}
-	for name, body := range map[string][2]string{
-		"not an array":     {`{"name":"a"}`, "true"},
-		"colon in a name":  {`[{"name":"a:b"}]`, "true"},
-		"unknown complete": {`[{"name":"a"}]`, "yes"},
+	for name, body := range map[string][3]string{
+		"not an array":         {`{"name":"a"}`, "true", ""},
+		"colon in a name":      {`[{"name":"a:b"}]`, "true", ""},
+		"unknown complete":     {`[{"name":"a"}]`, "yes", ""},
+		"too long destination": {`[{"name":"a"}]`, "true", "https://storage.example/" + strings.Repeat("a", 2048)},
 	} {
-		if status := sendCatalog(body[0], body[1]); status != http.StatusBadRequest {
+		if status := sendCatalog(body[0], body[1], body[2]); status != http.StatusBadRequest {
 			t.Fatalf("%s: status=%d, want 400", name, status)
 		}
 		kept()
@@ -117,7 +121,7 @@ func TestToolCatalogRejectsInvalidInputAndKeepsThePreviousOne(t *testing.T) {
 	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
 		t.Fatal(err)
 	}
-	if status := sendCatalog(`[{"name":"a"}]`, "true"); status != http.StatusForbidden {
+	if status := sendCatalog(`[{"name":"a"}]`, "true", ""); status != http.StatusForbidden {
 		t.Fatalf("disabled registration status=%d, want 403", status)
 	}
 	kept()

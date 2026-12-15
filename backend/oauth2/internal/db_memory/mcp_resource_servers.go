@@ -42,11 +42,15 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 		hosting.AllowedOrigins = slices.Clone(m.Hosting.AllowedOrigins)
 		cloned.Hosting = &hosting
 	}
+	if m.Downstream != nil {
+		downstream := *m.Downstream
+		downstream.Scopes = slices.Clone(m.Downstream.Scopes)
+		cloned.Downstream = &downstream
+	}
 	cloned.AccessRules = slices.Clone(m.AccessRules)
 	for i := range cloned.AccessRules {
 		rule := &cloned.AccessRules[i]
 		rule.Scopes = slices.Clone(rule.Scopes)
-		rule.TokenExchangeResources = slices.Clone(rule.TokenExchangeResources)
 		rule.Limits = slices.Clone(rule.Limits)
 		for j := range rule.Limits {
 			rule.Limits[j].By = slices.Clone(rule.Limits[j].By)

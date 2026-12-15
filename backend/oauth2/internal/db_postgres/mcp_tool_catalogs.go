@@ -8,6 +8,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // McpToolCatalogRepository は登録ごとの最新のカタログを PostgreSQL に置く。
@@ -24,6 +25,7 @@ func (r *McpToolCatalogRepository) Find(ctx context.Context, tenantID, resourceS
 	}
 	catalog := &oauthdomain.McpToolCatalog{
 		TenantID: row.TenantID, ResourceServerID: row.ResourceServerID, Complete: row.Complete, ReceivedAt: row.ReceivedAt,
+		DownstreamResource: row.DownstreamResource.String,
 	}
 	if err := json.Unmarshal(row.Tools, &catalog.Tools); err != nil {
 		return nil, err
@@ -47,6 +49,7 @@ func (r *McpToolCatalogRepository) Save(ctx context.Context, catalog *oauthdomai
 	return New(r.Pool).UpsertMcpToolCatalog(ctx, UpsertMcpToolCatalogParams{
 		TenantID: catalog.TenantID, ResourceServerID: catalog.ResourceServerID, Tools: tools,
 		Complete: catalog.Complete, ReceivedAt: catalog.ReceivedAt, Fingerprint: catalog.Fingerprint(),
+		DownstreamResource: pgtype.Text{String: catalog.DownstreamResource, Valid: catalog.DownstreamResource != ""},
 	})
 }
 

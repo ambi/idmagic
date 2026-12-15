@@ -788,6 +788,7 @@ CREATE TABLE mcp_resource_servers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     scope_hints JSONB,
+    downstream JSONB,
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT mcp_resource_servers_tenant_resource_unique
@@ -807,6 +808,7 @@ CREATE TABLE mcp_tool_catalogs (
     previous_tools JSONB,
     previous_complete BOOLEAN,
     changed_at TIMESTAMPTZ,
+    downstream_resource TEXT,
     CONSTRAINT mcp_tool_catalogs_previous_together CHECK (
         (previous_tools IS NULL) = (previous_complete IS NULL) AND (previous_tools IS NULL) = (changed_at IS NULL)
     ),

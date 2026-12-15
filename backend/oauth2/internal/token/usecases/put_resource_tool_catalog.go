@@ -24,7 +24,12 @@ type ToolCatalogRequest struct {
 	ClientID string
 	Tools    string
 	Complete string
+	// DownstreamResource はゲートウェイが報告した downstream.resource である。
+	DownstreamResource string
 }
+
+// maxReportedDownstreamResource は報告された宛先の長さの上限である (REQ-OAUTH2-086)。
+const maxReportedDownstreamResource = 2048
 
 // PutResourceToolCatalog は、クライアントに束縛した Active の登録について最新のカタログを置き換える。
 // 登録そのものと操作割当は読むだけで変えない。
@@ -40,11 +45,11 @@ func PutResourceToolCatalog(ctx context.Context, deps ToolCatalogDeps, in ToolCa
 		return ErrInvalidToolCatalog
 	}
 	tools, err := oauthdomain.ParseCatalogTools(in.Tools)
-	if err != nil {
+	if err != nil || len(in.DownstreamResource) > maxReportedDownstreamResource {
 		return ErrInvalidToolCatalog
 	}
 	return deps.Catalogs.Save(ctx, &oauthdomain.McpToolCatalog{
 		TenantID: server.TenantID, ResourceServerID: server.ID, Tools: tools,
-		Complete: in.Complete == "true", ReceivedAt: now,
+		Complete: in.Complete == "true", ReceivedAt: now, DownstreamResource: in.DownstreamResource,
 	})
 }

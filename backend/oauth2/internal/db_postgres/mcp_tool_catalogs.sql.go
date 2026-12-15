@@ -27,7 +27,7 @@ func (q *Queries) DeleteMcpToolCatalog(ctx context.Context, arg DeleteMcpToolCat
 }
 
 const getMcpToolCatalog = `-- name: GetMcpToolCatalog :one
-SELECT tenant_id, resource_server_id, tools, complete, received_at, previous_tools, previous_complete, changed_at
+SELECT tenant_id, resource_server_id, tools, complete, received_at, previous_tools, previous_complete, changed_at, downstream_resource
 FROM mcp_tool_catalogs
 WHERE tenant_id = $1 AND resource_server_id = $2
 `
@@ -38,14 +38,15 @@ type GetMcpToolCatalogParams struct {
 }
 
 type GetMcpToolCatalogRow struct {
-	TenantID         string
-	ResourceServerID string
-	Tools            []byte
-	Complete         bool
-	ReceivedAt       time.Time
-	PreviousTools    []byte
-	PreviousComplete pgtype.Bool
-	ChangedAt        pgtype.Timestamptz
+	TenantID           string
+	ResourceServerID   string
+	Tools              []byte
+	Complete           bool
+	ReceivedAt         time.Time
+	PreviousTools      []byte
+	PreviousComplete   pgtype.Bool
+	ChangedAt          pgtype.Timestamptz
+	DownstreamResource pgtype.Text
 }
 
 func (q *Queries) GetMcpToolCatalog(ctx context.Context, arg GetMcpToolCatalogParams) (*GetMcpToolCatalogRow, error) {
@@ -60,15 +61,17 @@ func (q *Queries) GetMcpToolCatalog(ctx context.Context, arg GetMcpToolCatalogPa
 		&i.PreviousTools,
 		&i.PreviousComplete,
 		&i.ChangedAt,
+		&i.DownstreamResource,
 	)
 	return &i, err
 }
 
 const upsertMcpToolCatalog = `-- name: UpsertMcpToolCatalog :exec
-INSERT INTO mcp_tool_catalogs (tenant_id, resource_server_id, tools, complete, received_at, fingerprint)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO mcp_tool_catalogs (tenant_id, resource_server_id, tools, complete, received_at, fingerprint, downstream_resource)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (resource_server_id) DO UPDATE SET
   tools = EXCLUDED.tools,
+  downstream_resource = EXCLUDED.downstream_resource,
   complete = EXCLUDED.complete,
   received_at = EXCLUDED.received_at,
   fingerprint = EXCLUDED.fingerprint,
@@ -82,12 +85,13 @@ WHERE mcp_tool_catalogs.tenant_id = EXCLUDED.tenant_id
 `
 
 type UpsertMcpToolCatalogParams struct {
-	TenantID         string
-	ResourceServerID string
-	Tools            []byte
-	Complete         bool
-	ReceivedAt       time.Time
-	Fingerprint      string
+	TenantID           string
+	ResourceServerID   string
+	Tools              []byte
+	Complete           bool
+	ReceivedAt         time.Time
+	Fingerprint        string
+	DownstreamResource pgtype.Text
 }
 
 // 指紋が保存済みの行と異なるときだけ、保存済みの一覧を変更前へ移す (REQ-OAUTH2-086)。
@@ -101,6 +105,7 @@ func (q *Queries) UpsertMcpToolCatalog(ctx context.Context, arg UpsertMcpToolCat
 		arg.Complete,
 		arg.ReceivedAt,
 		arg.Fingerprint,
+		arg.DownstreamResource,
 	)
 	return err
 }
