@@ -627,10 +627,10 @@ func TestAuthorizationRequestRedirectURIMustBeListedInTheFetchedDocument(t *test
 }
 
 // 文書の redirect_uris の照合は、登録したクライアントと同じ規則に従う。ネイティブアプリの
-// 文書は待ち受けるポートを書けないので、ループバックの IP の値はポートだけの違いを受け入れる。
-// localhost とパスの違いは拒否したままである。
+// 文書は待ち受けるポートを書けないので、ループバックの IP と localhost の値はポートだけの違いを受け入れる。
+// ホストの取り替えとパスの違いは拒否したままである。
 //
-//spec:covers CIMD02-REDIRECT-VALIDATE: 文書のループバックの値に対し、ポートだけ異なる要求を受け入れて示した値で保存し、localhost、別のループバックの IP、パスの違いを保存せずに拒否する
+//spec:covers CIMD02-REDIRECT-VALIDATE: 文書のループバックと localhost の値に対し、ポートだけ異なる要求を受け入れて示した値で保存し、別のループバックの IP、パスの違いを保存せずに拒否する
 func TestCIMDLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 	const loopbackRedirect = "http://127.0.0.1/callback"
 	host := newMetadataHost(t, func(clientIDURL string) string {
@@ -666,9 +666,9 @@ func TestCIMDLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 	}
 
 	for name, redirectURI := range map[string]string{
-		"localhost のポート違い": "http://localhost:53123/callback",
-		"別のループバックの IP":     "http://127.0.0.2:53123/callback",
-		"パスが異なる":           "http://127.0.0.1:53123/other",
+		"localhost のパス違い": "http://localhost:53123/other",
+		"別のループバックの IP":    "http://127.0.0.2:53123/callback",
+		"パスが異なる":          "http://127.0.0.1:53123/other",
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := authorizationusecases.Authorize(testing_tenant.Default(t.Context()), deps, request(redirectURI))

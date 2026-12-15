@@ -946,16 +946,17 @@ func (f *arFixture) saveRedirectClient(t *testing.T, clientID string, redirectUR
 // 同じ値の redirect_uri でトークンへ交換できて初めて、示した値を配送先として
 // 扱ったと言える。登録値で配送先を置き換える実装は、ここで別のポートへ届く。
 //
-//spec:covers RFC8252-LOOPBACK-PORT: ポートなしとポート付きの登録値に対し、IPv4 と IPv6 で別のポートを示した要求のコードがそのポートへ届き、トークンへ交換できる
+//spec:covers RFC8252-LOOPBACK-PORT, RFC8252-LOCALHOST-PORT: ポートなしとポート付きの登録値に対し、IPv4、IPv6、localhost で別のポートを示した要求のコードがそのポートへ届き、トークンへ交換できる
 func TestLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 	const clientID = "authorization-request-loopback-client"
-	fixture.saveRedirectClient(t, clientID, "http://127.0.0.1/callback", "http://[::1]:8080/callback")
+	fixture.saveRedirectClient(t, clientID, "http://127.0.0.1/callback", "http://[::1]:8080/callback", "http://localhost/callback")
 
 	for name, redirectURI := range map[string]string{
-		"ポートなしの登録へポートを示す":   "http://127.0.0.1:53123/callback",
-		"ポート付きの登録へ別のポートを示す": "http://[::1]:49152/callback",
-		"ポート付きの登録へポートを省く":   "http://[::1]/callback",
+		"ポートなしの登録へポートを示す":      "http://127.0.0.1:53123/callback",
+		"ポート付きの登録へ別のポートを示す":    "http://[::1]:49152/callback",
+		"ポート付きの登録へポートを省く":      "http://[::1]/callback",
+		"localhost の登録へポートを示す": "http://localhost:53123/callback",
 	} {
 		t.Run(name, func(t *testing.T) {
 			redirect := fixture.completeFlow(t, arQuery(map[string]string{
@@ -979,11 +980,11 @@ func TestLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 	}
 }
 
-// ポートの例外は、ループバックの IP の登録値のポートだけに効く。スキーム、ホスト、
-// パス、クエリ、userinfo の違いは拒否したままであり、localhost とループバック以外の
-// 登録値にはポートの違いも許さない。拒否した要求はリダイレクトせず、保存もしない。
+// ポートの例外は、ループバックの IP と localhost の登録値のポートだけに効く。スキーム、ホスト、
+// パス、クエリ、userinfo の違いは拒否したままであり、ループバック以外の登録値には
+// ポートの違いも許さない。拒否した要求はリダイレクトせず、保存もしない。
 //
-//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOCALHOST-PORT, RFC8252-LOOPBACK-PORT-RANGE: ループバックの登録値に対するポート以外の違い、不正なポート、localhost とループバック以外の登録値でのポートの違いを、リダイレクトせずに拒否する
+//spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOCALHOST-PORT, RFC8252-LOOPBACK-PORT-RANGE: ループバックと localhost の登録値に対するポート以外の違い、不正なポート、ループバック以外の登録値でのポートの違いを、リダイレクトせずに拒否する
 func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 	const clientID = "authorization-request-loopback-confined-client"
@@ -997,20 +998,22 @@ func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
 	}
 
 	for name, redirectURI := range map[string]string{
-		"別のループバックの IP":       "http://127.0.0.2:53123/callback",
-		"IPv6 へ取り替える":        "http://[::1]:53123/callback",
-		"https へ取り替える":       "https://127.0.0.1:53123/callback",
-		"パスが異なる":             "http://127.0.0.1:53123/other",
-		"末尾スラッシュ":            "http://127.0.0.1:53123/callback/",
-		"クエリを足した":            "http://127.0.0.1:53123/callback?next=/",
-		"フラグメントを足した":         "http://127.0.0.1:53123/callback#x",
-		"userinfo で別ホストへ":    "http://127.0.0.1:80@attacker.example/callback",
-		"ホストの後ろに名前を続ける":      "http://127.0.0.1.attacker.example/callback",
-		"ポートが 0":             "http://127.0.0.1:0/callback",
-		"ポートが範囲外":            "http://127.0.0.1:65536/callback",
-		"ポートが空":              "http://127.0.0.1:/callback",
-		"localhost のポート違い":   "http://localhost:53123/callback",
-		"ループバック以外の登録値のポート違い": "https://app.example:9443/cb",
+		"別のループバックの IP":             "http://127.0.0.2:53123/callback",
+		"IPv6 へ取り替える":              "http://[::1]:53123/callback",
+		"https へ取り替える":             "https://127.0.0.1:53123/callback",
+		"パスが異なる":                   "http://127.0.0.1:53123/other",
+		"末尾スラッシュ":                  "http://127.0.0.1:53123/callback/",
+		"クエリを足した":                  "http://127.0.0.1:53123/callback?next=/",
+		"フラグメントを足した":               "http://127.0.0.1:53123/callback#x",
+		"userinfo で別ホストへ":          "http://127.0.0.1:80@attacker.example/callback",
+		"ホストの後ろに名前を続ける":            "http://127.0.0.1.attacker.example/callback",
+		"ポートが 0":                   "http://127.0.0.1:0/callback",
+		"ポートが範囲外":                  "http://127.0.0.1:65536/callback",
+		"ポートが空":                    "http://127.0.0.1:/callback",
+		"localhost のパスが異なる":        "http://localhost:53123/other",
+		"localhost の後ろに名前を続ける":     "http://localhost.attacker.example/callback",
+		"localhost を https へ取り替える": "https://localhost:53123/callback",
+		"ループバック以外の登録値のポート違い":       "https://app.example:9443/cb",
 	} {
 		t.Run(name, func(t *testing.T) {
 			response, body := fixture.assertAuthorizationRefused(t, arQuery(map[string]string{
