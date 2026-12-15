@@ -191,7 +191,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		res, err := tokenusecases.RefreshTokens(ctx, tokenusecases.RefreshDeps{
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			RefreshStore: d.RefreshStore, UserEpochs: d.UserRevocationEpochRepo, TokenIssuer: d.TokenIssuer,
-			Authorizer: d.Authorizer, Emit: d.Emit,
+			Applications: d.ApplicationUse,
+			Authorizer:   d.Authorizer, Emit: d.Emit,
 			McpResourceServerRepo: d.McpResourceServerRepo,
 		}, tokenusecases.RefreshInput{
 			ClientID: clientStub.ID, RefreshToken: rt,
@@ -419,7 +420,7 @@ func (d Deps) introspectDeps() tokenusecases.IntrospectDeps {
 		AgentRepo:           d.AgentRepo, RevocationEpochRepo: d.RevocationEpochRepo,
 		Consents: d.ConsentRepo, Clients: d.ClientRepo,
 		Users: d.UserRepo, UserEpochs: d.UserRevocationEpochRepo,
-		WAG: d.WAGTrust,
+		WAG: d.WAGTrust, Applications: d.ApplicationUse,
 	}
 }
 

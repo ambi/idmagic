@@ -98,7 +98,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 				UserID: actor.ID, AuthTime: now.Unix(), AMR: []string{"pwd", "otp"},
 			}}}.SessionAuthentications(),
 			Privileged:   authentication.Module{}.PrivilegedAuthentications(),
-			AccessTokens: oauth2.Module{TokenIntrospector: staticIntrospector{sub: actor.ID, scope: "idmagic.admin"}}.ResourceAccessTokens(nil, nil, nil, nil),
+			AccessTokens: oauth2.Module{TokenIntrospector: staticIntrospector{sub: actor.ID, scope: "idmagic.admin"}}.ResourceAccessTokens(nil, nil, nil, nil, nil),
 		},
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: tenancydeps.TestNotificationActors(userRepo),

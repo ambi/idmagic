@@ -43,10 +43,13 @@ type RefreshDeps struct {
 	RefreshStore          oauthports.RefreshTokenStore
 	McpResourceServerRepo oauthports.McpResourceServerRepository
 	// UserEpochs は User の失効エポックより前の発行を拒む (REQ-SHAREDSIGNALS-012)。nil なら判定しない。
-	UserEpochs  ssports.UserRevocationEpochRepository
-	TokenIssuer oauthports.TokenIssuer
-	Authorizer  accessports.Authorizer
-	Emit        func(spec.DomainEvent)
+	UserEpochs ssports.UserRevocationEpochRepository
+	// Applications は、クライアントの Application が無効か利用者の割り当てがないリフレッシュを拒む
+	// (REQ-OAUTH2-116)。nil なら判定しない。
+	Applications ApplicationUse
+	TokenIssuer  oauthports.TokenIssuer
+	Authorizer   accessports.Authorizer
+	Emit         func(spec.DomainEvent)
 }
 
 func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now time.Time) (*RefreshResult, error) {
@@ -109,6 +112,14 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 			_, _ = deps.RefreshStore.RevokeFamily(ctx, record.FamilyID)
 			return nil, NewOAuthError("invalid_grant", "The refresh token was revoked.")
 		}
+	}
+	// 停止と解除はファミリーを失効させない。再び有効にしたときに同じトークンを通すためである。
+	withdrawn, err := refreshApplicationWithdrawn(ctx, deps.Applications, tenantID, client, record.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if withdrawn {
+		return nil, NewOAuthError("invalid_grant", "The user is not allowed to access this application.")
 	}
 
 	d, err := evaluateRefreshPolicy(ctx, deps.Authorizer, client, record, in, now)
