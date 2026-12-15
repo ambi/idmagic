@@ -400,6 +400,8 @@ model McpResourceServerRequest {
   @maxItems(100)
   access_rules?: ResourceAccessRule[];
   state?: McpResourceServerState;
+  @doc("セルフホスト型だけが持てる上流の宛先（REQ-OAUTH2-117）。省略は維持、null は解除。")
+  downstream?: McpDownstreamDestination | null;
 }
 
 
@@ -417,8 +419,21 @@ model McpResourceServerResponse {
   client_id?: string;
   access_rules: ResourceAccessRule[];
   state: McpResourceServerState;
+  downstream?: McpDownstreamDestination;
   created_at: utcDateTime;
   updated_at: utcDateTime;
+}
+
+
+@doc("セルフホスト型のゲートウェイが交換で得るトークンの宛先。評価の交換先と、交換で発行するトークンの `aud` とスコープになる。")
+model McpDownstreamDestination {
+  @doc("ゲートウェイの `downstream.resource` と同じ値。`https` の絶対 URL で、登録の `resource` と異なる。")
+  @maxLength(2048)
+  resource: url;
+  @doc("交換で発行するスコープ。`offline_access` と `account:` で始まるスコープは指定できない。")
+  @minItems(1)
+  @maxItems(32)
+  scopes: string[];
 }
 
 
@@ -1244,7 +1259,7 @@ model ResourceAccessEvaluationRequest {
   operation_parameters?: string;
   @doc("規則の `condition` が `attributes` として読む JSON オブジェクトを表す文字列。リソースサーバーの申告であり、IdMagic は業務の事実を保証しない。16 KiB まで。")
   attributes?: string;
-  @doc("許可の後にトークンを交換する宛先の `resource`。規則の `token_exchange_resources` になければ不許可である。")
+  @doc("許可の後にトークンを交換する宛先の `resource`。登録の交換先（REQ-OAUTH2-079）でなければ不許可である。")
   token_exchange_resource?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
   approval_start?: boolean;
@@ -1374,9 +1389,6 @@ model ResourceAccessRule {
   @doc("この操作を許可する回数の上限。ほかの制約を満たす評価だけを数える。")
   @maxItems(8)
   limits?: ResourceAccessLimit[];
-  @doc("この操作の許可の後に交換できる宛先の `resource`。人の承認を求める操作には指定できない。")
-  @maxItems(8)
-  token_exchange_resources?: string[];
 }
 
 
@@ -2655,6 +2667,9 @@ model ResourceToolCatalogRequest {
   tools: string;
   @doc("上流の一覧をすべて取得できたなら `true`。")
   complete: "true" | "false";
+  @doc("ゲートウェイの設定の `downstream.resource`。登録の上流の宛先とのずれを管理画面に示すためにだけ使う。")
+  @maxLength(2048)
+  downstream_resource?: string;
 }
 
 
@@ -2701,6 +2716,8 @@ model ToolCatalog {
   complete: boolean;
   received_at?: utcDateTime;
   changes?: ToolCatalogChanges;
+  @doc("最新のカタログとともにゲートウェイが報告した `downstream.resource`。")
+  downstream_resource?: string;
 }
 
 
