@@ -82,9 +82,13 @@ type OAuth2Client struct {
 	// FirstParty は IdP 自身が所有する信頼済みクライアント (管理コンソール /
 	// アカウントポータル) を表す。resource owner が IdP 利用者自身であるため、
 	// authorization_code フローで consent 画面をスキップする。
-	FirstParty bool      `json:"first_party"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	FirstParty bool `json:"first_party"`
+	// MetadataDocument は、管理者が許可した Client ID Metadata Document の URL を ClientID に持つ
+	// クライアントを表す。保存するのはスコープの上限とアプリケーションとの関連付けだけで、
+	// リダイレクト URI、認証方式、鍵は解決のたびに文書から得る (REQ-OAUTH2-118)。
+	MetadataDocument bool      `json:"metadata_document,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 	// ClaimPolicy is this client's per-application claim release override
 	// (allow/rename/remap within the tenant attribute-visibility floor).
 	// nil means no override: only the existing scope-gated standard claims
@@ -172,8 +176,13 @@ func (c OAuth2Client) IDTokenSigningAlgorithm() (signingdomain.SignatureAlgorith
 
 func (c OAuth2Client) Validate() error {
 	_, signingErr := c.IDTokenSigningAlgorithm()
+	clientIDLength := spec.Chars(1, spec.LengthClientID)
+	if c.MetadataDocument {
+		clientIDLength = spec.Chars(1, spec.LengthURI)
+	}
 	return spec.All(
-		spec.Required("ClientID", c.ClientID, spec.Chars(1, spec.LengthClientID)),
+		spec.Required("ClientID", c.ClientID, clientIDLength),
+		spec.Condition(!c.MetadataDocument || (IsClientIDMetadataDocumentURL(c.ClientID) && len(c.ClientID) <= spec.LengthURI), "client_id must be a valid client ID metadata document URL of at most 2048 bytes"),
 		spec.OptionalPtr("ClientName", c.ClientName, spec.Chars(1, spec.LengthDisplayName)),
 		// 証明書の Subject DN は外部が値を決める。索引の鍵ではないので資源の上限は
 		// 要らないが、保存量を無制限にしてよい理由にもならない。
@@ -187,7 +196,7 @@ func (c OAuth2Client) Validate() error {
 			"backchannel_logout_uri must be https and must not contain userinfo or fragment")),
 		spec.OptionalPtr("FrontChannelLogoutURI", c.FrontChannelLogoutURI, spec.URL(), spec.Must(ValidateLogoutURI,
 			"frontchannel_logout_uri must be https and must not contain userinfo or fragment")),
-		spec.NonEmpty("GrantTypes", c.GrantTypes),
+		spec.Condition(c.MetadataDocument || len(c.GrantTypes) > 0, "grant_types must not be empty"),
 		spec.Each("GrantTypes", c.GrantTypes, spec.Must(spec.GrantType.Valid, "grant_type is not in enum")),
 		spec.Each("ResponseTypes", c.ResponseTypes, spec.Must(spec.ResponseType.Valid, "response_type is not in enum")),
 		spec.Required("TokenEndpointAuthMethod", c.TokenEndpointAuthMethod,

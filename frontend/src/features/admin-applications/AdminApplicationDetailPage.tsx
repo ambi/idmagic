@@ -243,64 +243,82 @@ export function AdminApplicationDetailPage({
                     {app.kind === 'service' ? t.serviceKindSectionHeading : t.oidcSectionHeading}
                   </SectionTitle>
                 </div>
-                <CopyableField label={t.clientIdFieldLabel} value={detail.oidc.client_id} />
-                {app.kind !== 'service' ? (
-                  <ReadOnlyField label={t.redirectUriFieldLabel}>
-                    <UriList values={detail.oidc.redirect_uris} />
+                <CopyableField
+                  label={
+                    detail.oidc.client_id_metadata_document
+                      ? t.clientIdMetadataDocumentFieldLabel
+                      : t.clientIdFieldLabel
+                  }
+                  value={detail.oidc.client_id}
+                />
+                {detail.oidc.client_id_metadata_document ? (
+                  <ReadOnlyField label={t.cimdScopeFieldLabel}>
+                    <UriList values={parseList(detail.oidc.scope)} />
                   </ReadOnlyField>
-                ) : null}
-                <ReadOnlyField label={t.scopeFieldLabel}>
-                  <UriList values={parseList(detail.oidc.scope)} />
-                </ReadOnlyField>
-                <ReadOnlyField label={t.grantTypesFieldLabel}>
-                  <UriList values={detail.oidc.grant_types} />
-                </ReadOnlyField>
-                <ReadOnlyField label={t.responseTypesFieldLabel}>
-                  <span className="font-mono text-xs">
-                    {detail.oidc.response_types.join(', ') || '—'}
-                  </span>
-                </ReadOnlyField>
-                <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
-                  <ReadonlyMeta label={t.clientTypeMetaLabel} value={detail.oidc.client_type} />
-                  <ReadonlyMeta
-                    label={t.authMethodMetaLabel}
-                    value={detail.oidc.token_endpoint_auth_method}
-                  />
-                  <ReadonlyMeta label={t.fapiProfileMetaLabel} value={detail.oidc.fapi_profile} />
-                </div>
-                <ReadOnlyField label={t.securityFieldLabel}>
-                  <span className="text-xs text-slate-700">
-                    {[
-                      detail.oidc.require_pushed_authorization_requests ? t.parRequired : '',
-                      detail.oidc.dpop_bound_access_tokens ? t.dpopBound : '',
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || t.standardSecurity}
-                  </span>
-                </ReadOnlyField>
-                <ReadOnlyField label={t.subSourceAttributeFieldLabel}>
-                  <span className="font-mono text-xs">{detail.oidc.sub_source_attribute}</span>
-                </ReadOnlyField>
-                <ReadOnlyField label={t.claimMappingRulesFieldLabel}>
-                  {detail.oidc.rules.length === 0 ? (
-                    <span className="text-xs text-slate-400">{t.nameIdOnlyNotice}</span>
-                  ) : (
-                    <ul className="flex flex-wrap gap-1.5">
-                      {detail.oidc.rules.map((rule) => (
-                        <li
-                          key={rule.claim_type}
-                          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700"
-                        >
-                          {rule.claim_type.split('/').pop()}
-                          {rule.required ? '*' : ''}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </ReadOnlyField>
-                {app.kind === 'service' ? (
-                  <p className="text-xs text-slate-500">{t.m2mNoLoginNotice}</p>
-                ) : null}
+                ) : (
+                  <>
+                    {app.kind !== 'service' ? (
+                      <ReadOnlyField label={t.redirectUriFieldLabel}>
+                        <UriList values={detail.oidc.redirect_uris} />
+                      </ReadOnlyField>
+                    ) : null}
+                    <ReadOnlyField label={t.scopeFieldLabel}>
+                      <UriList values={parseList(detail.oidc.scope)} />
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.grantTypesFieldLabel}>
+                      <UriList values={detail.oidc.grant_types} />
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.responseTypesFieldLabel}>
+                      <span className="font-mono text-xs">
+                        {detail.oidc.response_types.join(', ') || '—'}
+                      </span>
+                    </ReadOnlyField>
+                    <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
+                      <ReadonlyMeta label={t.clientTypeMetaLabel} value={detail.oidc.client_type} />
+                      <ReadonlyMeta
+                        label={t.authMethodMetaLabel}
+                        value={detail.oidc.token_endpoint_auth_method}
+                      />
+                      <ReadonlyMeta
+                        label={t.fapiProfileMetaLabel}
+                        value={detail.oidc.fapi_profile}
+                      />
+                    </div>
+                    <ReadOnlyField label={t.securityFieldLabel}>
+                      <span className="text-xs text-slate-700">
+                        {[
+                          detail.oidc.require_pushed_authorization_requests ? t.parRequired : '',
+                          detail.oidc.dpop_bound_access_tokens ? t.dpopBound : '',
+                        ]
+                          .filter(Boolean)
+                          .join(', ') || t.standardSecurity}
+                      </span>
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.subSourceAttributeFieldLabel}>
+                      <span className="font-mono text-xs">{detail.oidc.sub_source_attribute}</span>
+                    </ReadOnlyField>
+                    <ReadOnlyField label={t.claimMappingRulesFieldLabel}>
+                      {detail.oidc.rules.length === 0 ? (
+                        <span className="text-xs text-slate-400">{t.nameIdOnlyNotice}</span>
+                      ) : (
+                        <ul className="flex flex-wrap gap-1.5">
+                          {detail.oidc.rules.map((rule) => (
+                            <li
+                              key={rule.claim_type}
+                              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700"
+                            >
+                              {rule.claim_type.split('/').pop()}
+                              {rule.required ? '*' : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </ReadOnlyField>
+                    {app.kind === 'service' ? (
+                      <p className="text-xs text-slate-500">{t.m2mNoLoginNotice}</p>
+                    ) : null}
+                  </>
+                )}
               </section>
             ) : null}
 

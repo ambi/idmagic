@@ -187,7 +187,11 @@ func storeNewClient(ctx context.Context, deps RegisterClientDeps, c *oauthdomain
 		return err
 	}
 	defer reservation.Release(ctx)
-	if err := deps.ClientRepo.Save(ctx, c); err != nil {
+	save := deps.ClientRepo.Save
+	if c.MetadataDocument {
+		save = deps.ClientRepo.InsertClientMetadataDocument
+	}
+	if err := save(ctx, c); err != nil {
 		return err
 	}
 	reservation.Keep()

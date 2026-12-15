@@ -17,6 +17,7 @@ import (
 
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	consentports "github.com/ambi/idmagic/backend/oauth2/consent/ports"
+	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
 	oauth2http "github.com/ambi/idmagic/backend/oauth2/internal/handlers_http"
@@ -45,7 +46,8 @@ func RegisterJobHandlers(registry jobsports.HandlerRegistrar, deps JobHandlerDep
 // Module は oauth2 context が所有する repository の束。bootstrap は永続化 backend
 // (memory / postgres) に応じてこれらを組み立て、Module へ渡すだけでよい。
 type Module struct {
-	hostedMcp *oauth2http.HostedMcpRuntime
+	hostedMcp       *oauth2http.HostedMcpRuntime
+	metadataClients *cimdhttp.ClientRepositoryWithCIMD
 	// mcpDiscovery は公開された MCP サーバーへの取得の通信である (REQ-OAUTH2-095)。nil なら本番の
 	// safehttp のクライアントを使う。
 	mcpDiscovery oauthports.McpServerFetcher

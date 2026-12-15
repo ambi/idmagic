@@ -33,6 +33,8 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - 管理者が `weblink` のアプリケーションを作成したとき、Application は、プロトコル設定を関連付けずに Application を作り、`ApplicationCreated` を発行する。
 - 管理者が `federated` または `service` のアプリケーションを作成したとき、Application は、OAuth2 のクライアント、SAML の SP、WS-Federation の RP のどれか一つと関連付けて Application を作り、`ApplicationCreated` を発行する。
 - 管理者が confidential な OIDC のアプリケーションを作成したとき、Application は、生成した `client_secret` を作成の応答でだけ一度返す。
+- 管理者が `client_id_metadata_document` に Client ID Metadata Document の URL を指定して OIDC のアプリケーションを作成したとき、Application は、その URL を `client_id` とし、指定した `scope` をスコープの上限とするクライアントを、リダイレクト URI もシークレットも持たせずに関連付けて作る（REQ-OAUTH2-118）。
+- 管理者が `scope` を省いて Client ID Metadata Document の URL のアプリケーションを作成したとき、Application は、ほかの OIDC のアプリケーションと同じデフォルトのスコープを上限にする。
 - 管理者がアプリケーションの名前や表示の設定を更新したとき、Application は、`ApplicationUpdated` を発行する。
 - 管理者がアプリケーションを削除したとき、Application は、関連付けたプロトコル設定と割り当てを連鎖して削除し、`ApplicationDeleted` を発行する。
 - 管理者が User または Group をアプリケーションに割り当てたとき、Application は、`visibility`（`visible` または `hidden`）の割り当てを作り、`ApplicationAssigned` を発行する。
@@ -41,10 +43,13 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - Application は、作成の後にプロトコル設定の再接続、切り離し、種別の変更を受け付けない。
 - テナントの `applications` または `oauth2_clients` の上限を超える作成を要求された場合、Application は、422 と `quota_exceeded` で拒否し、Application を作らない。
 - テナントに同じ `wtrealm` の WS-Federation の RP か同じ entityID の SAML の SP がある状態で、`wsfed` または `saml` のアプリケーションの作成を要求された場合、Application は、409 と `protocol_already_registered` で拒否し、既存の RP または SP を変えず、Application を作らない。
+- テナントに同じ `client_id` のクライアントがある状態で、同じ Client ID Metadata Document の URL のアプリケーションの作成を要求された場合、Application は、409 と `protocol_already_registered` で拒否し、既存のクライアントを変えず、Application を作らない。
+- CIMD02-URL-SHAPE を満たさない URL か、`redirect_uris`、`client_type`、`token_endpoint_auth_method`、`jwks_uri`、`tls_client_auth_subject_dn` を伴う Client ID Metadata Document の URL のアプリケーションの作成を要求された場合、Application は、400 と `invalid_request` で拒否し、クライアントも Application も作らない。
 - 2,048 文字または 2,048 バイトを超える `wtrealm` か entityID のアプリケーションの作成を要求された場合、Application は、422 と `field_length_exceeded` で拒否し、RP、SP、Application を作らない。
 - 別のテナントの主体か存在しない主体の割り当てを要求された場合、Application は、400 と `invalid_request` で拒否し、割り当てを作らない。
 - 存在しないか別のテナントのアプリケーションを指定された場合、Application は、存在しない ID と同じ 404 と `application_not_found` で拒否し、名前もプロトコル設定も返さない。
 - 不正なアプリケーションの作成または更新を要求された場合、Application は、400 と `invalid_request` で拒否し、Application を変えない。
+- **判断**：Client ID Metadata Document の URL のアプリケーションでは、リダイレクト URI、認証方式、鍵を文書が決める。作成の入力で同じ値を受けると、どちらが効くかが分からなくなるので拒否する。
 - **判断**：汎用の作成で既存の RP や SP を引き取ると、登録済みの設定を作成の入力で置き換えるため拒否する。Microsoft Entra ID のアプリは、REQ-APPLICATION-019 の専用操作でアプリと Entra ID の連携を同時に作る。
 - **例**：EX-APPLICATION-007-01、EX-APPLICATION-007-02、EX-APPLICATION-007-03
 
@@ -153,6 +158,9 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 
 - 管理者が SAML のアプリケーションの ACS の URL、署名の方針、クレームの規則、IdP プロファイルの割り当てを更新したとき、Application は、同じテナントの SAML の SP の設定だけを更新し、指定した項目の JSON の名前を `changedFields` に持つ `ApplicationUpdated` を発行する。
 - 管理者が OIDC または WS-Federation のアプリケーションのプロトコル設定を更新したとき、Application は、関連付けたクライアントまたは RP の設定だけを更新し、指定した項目の JSON の名前を `changedFields` に持つ `ApplicationUpdated` を発行する。
+- 管理者が CIMD のアプリケーションの OIDC 設定で `scope` を更新したとき、Application は、スコープの上限を更新する。
+- 管理者が CIMD のアプリケーションの OIDC 設定で `scope` 以外の項目を指定した場合、Application は、400 と `invalid_request` で要求を拒否し、設定を変えず、`ApplicationUpdated` を発行しない。
+- 管理者が CIMD のアプリケーションの OIDC 設定を編集するとき、Application は、管理画面にスコープの上限の入力欄を表示する。
 - 管理者が項目を一つも指定せずにプロトコル設定を更新したとき、Application は、`ApplicationUpdated` を発行しない。
 - AuthnRequest の署名を必須にしたのに検証できる証明書がない SAML の設定を指定された場合、Application は、400 と `invalid_request` で拒否し、設定を変えない。
 - **例**：EX-APPLICATION-005-01、EX-APPLICATION-005-02

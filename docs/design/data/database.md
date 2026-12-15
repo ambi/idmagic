@@ -273,7 +273,7 @@ erDiagram
 | `tenant_group_attribute_schemas` | IdManagement | 単独主キー | テナントが定義するグループの拡張属性 |
 | `role_definitions` | IdManagement | 非キーカラム | テナントが User と Group に割り当てられるロールの定義。組み込みの定義は保存しない |
 | `agents` | IdManagement | 非キーカラム | エージェントの Aggregate。所有者と状態を格納する |
-| `agent_credential_bindings` | IdManagement | なし | エージェントと、そのエージェントが使う OAuth クライアントの対応 |
+| `agent_credential_bindings` | IdManagement | 非キーカラム | エージェントと、同じテナントの OAuth クライアントの対応 |
 | `agent_observations` | IdManagement | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |
 | `csv_artifacts` | IdManagement | 非キーカラム | CSV インポートの入力と結果の成果物。本体は分割片に置く |
 | `csv_artifact_chunks` | IdManagement | なし | 成果物の本体を分けた断片 |
@@ -574,11 +574,11 @@ erDiagram
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
 | `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |
 | `cross_app_access_redeem_policies` | OAuth2 | 非キーカラム | ID-JAG の受け入れの許可 |
-| `oauth2_clients` | OAuth2 | 非キーカラム | OAuth 2.0 と OIDC のクライアントの登録内容 |
+| `oauth2_clients` | OAuth2 | 複合主キーの一部 | OAuth 2.0 と OIDC のクライアントの登録内容。CIMD の場合は許可した URL とスコープの上限を持つ |
 | `oauth2_client_sessions` | OAuth2 | 複合主キーの一部 | 一つのサインインセッションでトークンを受け取ったクライアント。ログアウトを伝える先を決める |
-| `oauth2_client_secrets` | OAuth2 | なし | ローテーション中に並存するクライアントシークレットのハッシュと期限 |
-| `consents` | OAuth2 | なし | 利用者がクライアントに与えた同意と、Agent に与えた代行の付与。スコープを持つ |
-| `refresh_tokens` | OAuth2 | なし | リフレッシュトークンのハッシュ。ローテーションの系譜をたどって再利用を検知する |
+| `oauth2_client_secrets` | OAuth2 | 非キーカラム | ローテーション中に並存するクライアントシークレットのハッシュと期限 |
+| `consents` | OAuth2 | 非キーカラム | 利用者がクライアントに与えた同意と、Agent に与えた代行の付与。スコープを持つ |
+| `refresh_tokens` | OAuth2 | 非キーカラム | リフレッシュトークンのハッシュ。ローテーションの系譜をたどって再利用を検知する |
 | `oauth2_logout_notifications` | OAuth2 | 非キーカラム | バックチャネルログアウト通知の一件ごとの配送状態 |
 | `oauth2_authorization_requests` | OAuth2 | 非キーカラム | 認可エンドポイントで受け付け、サインインの完了を待っている要求 |
 | `oauth2_authorization_codes` | OAuth2 | 非キーカラム | 発行した認可コードと、交換済みかどうか |
@@ -714,7 +714,7 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 | --- | --- | --- |
 | `users_tenant_username_id_active_idx` | 削除されていない User のユーザー名 | `id` |
 | `applications_tenant_name_id_idx` | Application の名前。名前はテナントの中で一意ではない | `id` |
-| `oauth2_clients_tenant_client_id_idx` | `client_id`。管理画面が従来から使う並び | なし（`client_id` が一意） |
+| `oauth2_clients_pkey` | `client_id`。管理画面が従来から使う並び | なし（`client_id` はテナント内で一意） |
 | `audit_events_tenant_occurred_idx` | 発生時刻の降順 | `id`。同じ時刻のイベントを並べる |
 | `authentication_event_buckets_window_idx` | 集計の窓の開始時刻の降順 | `kind` と `key_hash`。件数は一意ではないので使わない |
 | `provisioning_tasks_connection_idx` | 接続ごとの作成時刻の降順 | `id` |
@@ -746,13 +746,17 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 
 ## `tenant_id` の保持区分
 
-`users.id` と `oauth2_clients.client_id` は全テナントで一意なので、子のレコードはその鍵だけで親を参照し、**テナント単位の複合外部キーは使わない**。全体で一意な親からテナントを特定できるという理由だけで、子のテーブルへ `tenant_id` カラムを重複して置かない。`tenant_id` は、検索、制約、保持期間、監査のいずれかに必要な場合にだけ追加する。
+`users.id` は全テナントで一意である。
+同じ CIMD の `client_id` を複数のテナントが許可できるため、`oauth2_clients` とそれを参照する外部キーは `(tenant_id, client_id)` の組を使う。
+IdMagic が採番するクライアント ID は、部分一意索引で全テナントにわたる一意性を保つ。
+子のテーブルは、検索、制約、保持期間、監査のいずれかに必要な場合に `tenant_id` を持つ。
 
 | テーブルの種類 | `tenant_id` の扱い | 該当するテーブルの例 | 理由 |
 | --- | --- | --- | --- |
 | テナントに属する Aggregate | `tenant_id` カラムを置く | `users`、`groups`、`oauth2_clients` | Aggregate がどのテナントに属するかを、そのレコード自身が示す |
-| テナント単位で外部に由来する自然キー | `tenant_id` を複合主キーの一部にする | `scim_user_refs` と `scim_group_refs` の `(tenant_id, scim_id)` | 外部の ID がテナント内でしか一意でない |
-| 全体で一意な親の子 | 全体で一意な鍵（`user_id` と `client_id`）で識別し、`tenant_id` カラムを置かない | `password_history` | 親からテナントを特定でき、テナントごとの検索や保持期間を必要としない |
+| テナント単位で外部に由来する自然キー | `tenant_id` を複合主キーの一部にする | `scim_user_refs` と `scim_group_refs` の `(tenant_id, scim_id)`、`oauth2_clients` の `(tenant_id, client_id)` | 同じ外部 ID を複数のテナントが使える |
+| テナント単位で外部の ID を持つ親の子 | `tenant_id` を複合外部キーの一部にする | `consents`、`refresh_tokens`、`oauth2_client_sessions` | 同じテナントのクライアントを参照する |
+| 全体で一意な親の子 | 全体で一意な鍵で識別する | `password_history` の `user_id` | 親からテナントを特定でき、テナントごとの検索や保持期間を必要としない |
 | 全体で一意な親の子のうち、不透明な値を鍵として毎回照合するもの | `tenant_id` カラムを置き、フェイルクローズな多層防御の条件として使う | `authentication_sessions`、不透明なトークン、認可コード、チャレンジを鍵とする一時的な認証情報 | Cookie 値などの不透明な鍵をすべてのリクエストで照合するため、親への結合なしにテナント境界を確かめる。テナントごとの有効な一覧にも使う |
 
 ## 可逆な秘密情報のエンベロープ暗号

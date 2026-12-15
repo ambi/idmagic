@@ -2,7 +2,7 @@
 SELECT user_id, client_id, scopes, created_at, updated_at, granted_at, expires_at, revoked_at
 FROM consents
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id)
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
+  AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: ListConsentsByTenant :many
 SELECT c.user_id, c.client_id, c.scopes, c.created_at, c.updated_at, c.granted_at, c.expires_at, c.revoked_at
@@ -26,7 +26,7 @@ SELECT c.user_id, c.client_id, c.scopes, c.created_at, c.updated_at, c.granted_a
 FROM consents c
 JOIN users u ON c.user_id = u.id
 WHERE u.tenant_id = $1 AND c.client_id IS NOT NULL
-  AND (c.user_id, c.client_id) < (sqlc.arg(before_user_id)::uuid, sqlc.arg(before_client_id)::uuid)
+  AND (c.user_id, c.client_id) < (sqlc.arg(before_user_id)::uuid, sqlc.arg(before_client_id)::text)
 ORDER BY c.user_id DESC, c.client_id DESC
 LIMIT sqlc.arg(page_limit);
 
@@ -37,13 +37,13 @@ SELECT c.user_id, c.client_id, c.scopes, c.created_at, c.updated_at, c.granted_a
 FROM consents c
 JOIN users u ON c.user_id = u.id
 WHERE u.tenant_id = $1 AND c.client_id IS NOT NULL
-  AND (c.user_id, c.client_id) > (sqlc.arg(after_user_id)::uuid, sqlc.arg(after_client_id)::uuid)
+  AND (c.user_id, c.client_id) > (sqlc.arg(after_user_id)::uuid, sqlc.arg(after_client_id)::text)
 ORDER BY c.user_id, c.client_id
 LIMIT sqlc.arg(page_limit);
 
 -- name: UpsertConsent :exec
-INSERT INTO consents (user_id, client_id, scopes, granted_at, expires_at, revoked_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO consents (user_id, client_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
   scopes = EXCLUDED.scopes,
   granted_at = EXCLUDED.granted_at,
@@ -54,7 +54,7 @@ ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO UPDATE SET
 -- name: RevokeConsent :exec
 UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
 WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND revoked_at IS NULL
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
+  AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: DeleteConsentsForSub :one
 -- 本人の同意と Agent への代行を消し、消した行のうち撤回していない行の件数を返す。
@@ -67,13 +67,13 @@ SELECT count(*) FILTER (WHERE revoked_at IS NULL)::int AS unrevoked FROM deleted
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
 WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id)
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
+  AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: ListAgentDelegationsForUser :many
 SELECT user_id, agent_id, scopes, granted_at, expires_at, revoked_at, last_used_at
 FROM consents
 WHERE user_id = sqlc.arg(user_id) AND agent_id IS NOT NULL
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id))
+  AND tenant_id = sqlc.arg(tenant_id)
 ORDER BY agent_id;
 
 -- name: ListDelegationsForAgent :many
@@ -112,8 +112,8 @@ ORDER BY c.user_id DESC, c.agent_id DESC
 LIMIT sqlc.arg(page_limit);
 
 -- name: UpsertAgentDelegation :exec
-INSERT INTO consents (user_id, agent_id, scopes, granted_at, expires_at, revoked_at)
-VALUES ($1, $2, $3, $4, $5, NULL)
+INSERT INTO consents (user_id, agent_id, scopes, granted_at, expires_at, revoked_at, tenant_id)
+VALUES ($1, $2, $3, $4, $5, NULL, $6)
 ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
   scopes = EXCLUDED.scopes,
   granted_at = EXCLUDED.granted_at,
@@ -124,9 +124,9 @@ ON CONFLICT (user_id, agent_id) WHERE agent_id IS NOT NULL DO UPDATE SET
 -- name: RevokeAgentDelegation :exec
 UPDATE consents SET revoked_at = sqlc.arg(revoked_at), updated_at = sqlc.arg(revoked_at)
 WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id) AND revoked_at IS NULL
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
+  AND tenant_id = sqlc.arg(tenant_id);
 
 -- name: TouchAgentDelegation :exec
 UPDATE consents SET last_used_at = sqlc.arg(last_used_at)
 WHERE user_id = sqlc.arg(user_id) AND agent_id = sqlc.arg(agent_id)
-  AND user_id IN (SELECT id FROM users WHERE tenant_id = sqlc.arg(tenant_id));
+  AND tenant_id = sqlc.arg(tenant_id);

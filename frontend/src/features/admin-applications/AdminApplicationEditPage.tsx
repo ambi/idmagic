@@ -175,6 +175,7 @@ export function AdminApplicationEditPage({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
+  const cimd = Boolean(detail.oidc?.client_id_metadata_document)
   const riskText = useDictionary(signInRiskRuleDictionary)
   // 種類ごとの欄を送信の前にすべて検査する。どれかが不正なまま途中の API まで進むと、
   // 先に送った基本情報だけが保存された状態で失敗するためである。
@@ -184,7 +185,7 @@ export function AdminApplicationEditPage({
         name: requiredText(),
         launch_url: app.kind === 'weblink' ? requiredUrl() : optionalUrl(),
         redirects: when(
-          Boolean(detail.oidc) && app.kind !== 'service',
+          Boolean(detail.oidc) && !cimd && app.kind !== 'service',
           urlList(parseList, { required: true }),
         ),
         scope: when(Boolean(detail.oidc), scopeText()),
@@ -195,7 +196,15 @@ export function AdminApplicationEditPage({
         reauth: when(signInEnabled, optionalPositiveInteger()),
         cidrs: when(signInEnabled, cidrList()),
       }),
-    [app.kind, detail.oidc, editableWsFed, detail.saml, samlWantSignedRequests, signInEnabled],
+    [
+      app.kind,
+      detail.oidc,
+      cimd,
+      editableWsFed,
+      detail.saml,
+      samlWantSignedRequests,
+      signInEnabled,
+    ],
   )
   const form = useFormValidation(schema, {
     name,
@@ -272,7 +281,12 @@ export function AdminApplicationEditPage({
         }
         await uploadApplicationIcon(csrfToken, app.id, iconFile)
       }
-      if (detail.oidc) {
+      if (detail.oidc && cimd) {
+        const nextScope = data.scope ?? ''
+        if (nextScope !== detail.oidc.scope) {
+          await updateApplicationOidcConfig(csrfToken, app.id, { scope: nextScope })
+        }
+      } else if (detail.oidc) {
         const nextRedirects = data.redirects ?? []
         const nextScope = data.scope ?? ''
         const nextGrants = parseList(grantTypes)
@@ -520,8 +534,11 @@ export function AdminApplicationEditPage({
                     {app.kind === 'service' ? t.serviceKindSectionHeading : t.oidcSectionHeading}
                   </SectionTitle>
                 </div>
-                <CopyableField label={t.clientIdFieldLabel} value={detail.oidc.client_id} />
-                {app.kind !== 'service' ? (
+                <CopyableField
+                  label={cimd ? t.clientIdMetadataDocumentFieldLabel : t.clientIdFieldLabel}
+                  value={detail.oidc.client_id}
+                />
+                {!cimd && app.kind !== 'service' ? (
                   <div className="grid gap-1.5">
                     <Label htmlFor="edit-redirects" required>
                       {t.redirectUriFieldLabel}
@@ -540,7 +557,9 @@ export function AdminApplicationEditPage({
                   </div>
                 ) : null}
                 <div className="grid gap-1.5">
-                  <Label htmlFor="edit-scope">{t.scopeFieldLabel}</Label>
+                  <Label htmlFor="edit-scope">
+                    {cimd ? t.cimdScopeFieldLabel : t.scopeFieldLabel}
+                  </Label>
                   <Input
                     id="edit-scope"
                     value={scope}
@@ -551,75 +570,82 @@ export function AdminApplicationEditPage({
                   />
                   <FieldError form={form} name="scope" />
                 </div>
-                {app.kind !== 'service' ? (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="edit-grant-types">{t.grantTypesFieldLabel}</Label>
-                      <Input
-                        id="edit-grant-types"
-                        value={grantTypes}
-                        onChange={(e) => setGrantTypes(e.target.value)}
-                        className="font-mono text-xs"
-                        placeholder="authorization_code, refresh_token"
+                {!cimd ? (
+                  <>
+                    {app.kind !== 'service' ? (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="edit-grant-types">{t.grantTypesFieldLabel}</Label>
+                          <Input
+                            id="edit-grant-types"
+                            value={grantTypes}
+                            onChange={(e) => setGrantTypes(e.target.value)}
+                            className="font-mono text-xs"
+                            placeholder="authorization_code, refresh_token"
+                          />
+                          <p className="text-xs text-slate-500">{t.grantTypesHelp}</p>
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="edit-response-types">{t.responseTypesFieldLabel}</Label>
+                          <Input
+                            id="edit-response-types"
+                            value={responseTypes}
+                            onChange={(e) => setResponseTypes(e.target.value)}
+                            className="font-mono text-xs"
+                            placeholder="code"
+                          />
+                          <p className="text-xs text-slate-500">{t.responseTypesHelp}</p>
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="grid gap-2.5">
+                      <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={requirePAR}
+                          onChange={(e) => setRequirePAR(e.target.checked)}
+                          className="size-4"
+                        />
+                        {t.requirePARLabel}
+                      </label>
+                      <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={dpopBound}
+                          onChange={(e) => setDpopBound(e.target.checked)}
+                          className="size-4"
+                        />
+                        {t.requireDpopLabel}
+                      </label>
+                    </div>
+                    <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
+                      <ReadonlyMeta label={t.clientTypeMetaLabel} value={detail.oidc.client_type} />
+                      <ReadonlyMeta
+                        label={t.authMethodMetaLabel}
+                        value={detail.oidc.token_endpoint_auth_method}
                       />
-                      <p className="text-xs text-slate-500">{t.grantTypesHelp}</p>
+                      <ReadonlyMeta
+                        label={t.fapiProfileMetaLabel}
+                        value={detail.oidc.fapi_profile}
+                      />
                     </div>
                     <div className="grid gap-1.5">
-                      <Label htmlFor="edit-response-types">{t.responseTypesFieldLabel}</Label>
-                      <Input
-                        id="edit-response-types"
-                        value={responseTypes}
-                        onChange={(e) => setResponseTypes(e.target.value)}
-                        className="font-mono text-xs"
-                        placeholder="code"
+                      <Label htmlFor="edit-oidc-sub-source">{t.subSourceAttributeFieldLabel}</Label>
+                      <SourceAttributeSelect
+                        id="edit-oidc-sub-source"
+                        value={oidcSubSource}
+                        onChange={setOidcSubSource}
                       />
-                      <p className="text-xs text-slate-500">{t.responseTypesHelp}</p>
+                      <p className="text-xs text-slate-500">{t.subSourceAttributeHelp}</p>
                     </div>
-                  </div>
+                    <div className="grid gap-1.5">
+                      <Label>{t.claimMappingRulesFieldLabel}</Label>
+                      <ClaimRulesEditor rules={oidcRules} onChange={setOidcRules} t={t} />
+                      <p className="text-xs text-slate-500">{t.claimMappingRulesHelp}</p>
+                    </div>
+                    <ClaimReleaseAttributesPreview />
+                  </>
                 ) : null}
-                <div className="grid gap-2.5">
-                  <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={requirePAR}
-                      onChange={(e) => setRequirePAR(e.target.checked)}
-                      className="size-4"
-                    />
-                    {t.requirePARLabel}
-                  </label>
-                  <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={dpopBound}
-                      onChange={(e) => setDpopBound(e.target.checked)}
-                      className="size-4"
-                    />
-                    {t.requireDpopLabel}
-                  </label>
-                </div>
-                <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
-                  <ReadonlyMeta label={t.clientTypeMetaLabel} value={detail.oidc.client_type} />
-                  <ReadonlyMeta
-                    label={t.authMethodMetaLabel}
-                    value={detail.oidc.token_endpoint_auth_method}
-                  />
-                  <ReadonlyMeta label={t.fapiProfileMetaLabel} value={detail.oidc.fapi_profile} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="edit-oidc-sub-source">{t.subSourceAttributeFieldLabel}</Label>
-                  <SourceAttributeSelect
-                    id="edit-oidc-sub-source"
-                    value={oidcSubSource}
-                    onChange={setOidcSubSource}
-                  />
-                  <p className="text-xs text-slate-500">{t.subSourceAttributeHelp}</p>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>{t.claimMappingRulesFieldLabel}</Label>
-                  <ClaimRulesEditor rules={oidcRules} onChange={setOidcRules} t={t} />
-                  <p className="text-xs text-slate-500">{t.claimMappingRulesHelp}</p>
-                </div>
-                <ClaimReleaseAttributesPreview />
               </section>
             ) : null}
             {editableWsFed ? (

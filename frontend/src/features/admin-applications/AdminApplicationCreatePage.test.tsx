@@ -142,6 +142,42 @@ describe('AdminApplicationCreatePage', () => {
     expect(window.location.assign).not.toHaveBeenCalled()
   })
 
+  //spec:covers REQ-APPLICATION-007: CIMD の作成フォームは URL とスコープ上限を送り、文書が決める設定を送らない。
+  it('allows a CIMD URL without supplying client metadata or a secret', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetch = mock((_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return Promise.resolve(response(201, { application: { id: 'cimd-app' } }))
+      }
+      return Promise.resolve(response(200, { templates: [] }))
+    })
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(<AdminApplicationCreatePage csrfToken="csrf" />)
+
+    fireEvent.change(screen.getByLabelText(t.nameFieldLabel), { target: { value: 'Claude Code' } })
+    fireEvent.click(screen.getByRole('combobox', { name: t.oidcRegistrationFieldLabel }))
+    const option = await screen.findByRole('option', { name: t.oidcMetadataDocumentLabel })
+    fireEvent.pointerDown(option)
+    fireEvent.click(option)
+    expect(screen.queryByLabelText(t.redirectUriFieldLabel)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(t.clientIdMetadataDocumentFieldLabel), {
+      target: { value: 'https://claude.ai/oauth/claude-code-client-metadata' },
+    })
+    fireEvent.change(screen.getByLabelText(t.cimdScopeFieldLabel), { target: { value: 'mcp' } })
+    fireEvent.click(screen.getByRole('button', { name: t.create }))
+
+    await waitFor(() =>
+      expect(window.location.assign).toHaveBeenCalledWith('/admin/applications/cimd-app'),
+    )
+    const post = fetch.mock.calls.find(([, request]) => request?.method === 'POST')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      name: 'Claude Code',
+      type: 'oidc',
+      client_id_metadata_document: 'https://claude.ai/oauth/claude-code-client-metadata',
+      scope: 'mcp',
+    })
+  })
+
   //spec:covers WCAG22-LABELS-ERRORS: 空白だけの名前の欄に aria-invalid とエラー文を付け、作成ボタンを無効にすること
   it('marks a blank name invalid with a field error', async () => {
     await renderWithRouter(<AdminApplicationCreatePage csrfToken="csrf" />)

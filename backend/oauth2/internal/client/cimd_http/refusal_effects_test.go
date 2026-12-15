@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/client/db_memory"
 	clientdomain "github.com/ambi/idmagic/backend/oauth2/internal/client/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
@@ -61,8 +60,8 @@ func TestClientMetadataResolutionDoesNotReachNonPublicAddresses(t *testing.T) {
 
 	var emitted []spec.DomainEvent
 	repository := &ClientRepositoryWithCIMD{
-		// 登録簿は空にする。CIMD の解決は登録簿を外したときだけ走る。
-		OAuth2ClientRepository: oauth2memory.NewClientRepository(),
+		// どの URL も許可した登録簿にし、取得の段で拒否されることを確かめる。
+		OAuth2ClientRepository: newAllowEveryDocument(),
 		Fetcher:                NewFetcher(),
 		Emit:                   func(event spec.DomainEvent) { emitted = append(emitted, event) },
 	}

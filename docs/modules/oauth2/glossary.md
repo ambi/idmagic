@@ -3,7 +3,7 @@
 | 用語 | 定義 | 別名 |
 |---|---|---|
 | ResourceOwner | 保護リソースに対するアクセス権限を付与できる主体。本アプリではエンドユーザー。 | resource_owner, リソースオーナー, EndUser |
-| Client | ResourceOwner に代わって保護リソースへのアクセスを要求するアプリケーション。`client_id` で識別される。`client_id` が Client ID Metadata Document (CIMD) の URL 形式である場合は、永続的な登録を使わず、認可リクエストごとに文書を取得して解決する。 | クライアント, RelyingParty |
+| Client | ResourceOwner に代わって保護リソースへのアクセスを要求するアプリケーション。`client_id` で識別される。`client_id` が Client ID Metadata Document (CIMD) の URL 形式である場合は、管理者がアプリケーションとして許可した URL に限り、文書を取得して解決する。保存するのは管理者が決めるスコープの上限とアプリケーションとの関連付けだけで、文書の内容は保存しない。 | クライアント, RelyingParty |
 | AuthorizationServer | ResourceOwner を認証し、クライアントへトークンを発行するサーバー。本アプリそのもの。OIDC では IdP と同義。 | authorization_server, IdP, IdentityProvider |
 | ResourceServer | アクセストークンを提示したクライアントへ保護リソースを返す、本アプリ外部のサーバー。 | resource_server |
 | McpResourceServer | MCP エコシステムでツールやデータソースを提供するリソースサーバーのテナント単位の登録。正規リソース URI と許可するスコープを持ち、Protected Resource Metadata とリソース指示子の検証基準になる。評価用のクライアントと規則を設定すると、リソースアクセスの評価を呼べる。 | mcp_resource_server |

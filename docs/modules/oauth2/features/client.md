@@ -84,13 +84,22 @@
 - ID トークンを発行するとき、OAuth2 は、クライアントに登録した方式で署名し、FAPI 2.0 のクライアントへ RS256 の ID トークンを発行しない。
 - **判断**：通常の OIDC の RP が期待する RS256 のデフォルトと、FAPI 2.0 §5.4.1 が許す PS256 を、明示した登録値で両立させる。ES256 の鍵の提供には対応していないため、発行方式として広告せず登録も受け付けない。
 
+#### REQ-OAUTH2-118 Client ID Metadata Document は管理者が許可した URL だけを解決する
+
+- 管理者がアプリケーションとして許可した URL の `client_id` を受けたとき、OAuth2 は、Client ID Metadata Document を取得して検証し、文書の名前、`redirect_uris`、グラント、認証方式と鍵をクライアントとして使う。
+- 許可した URL のクライアントのスコープの上限を決めるとき、OAuth2 は、管理者が許可の際に指定したスコープを使い、文書の `scope` を使わない。
+- 許可した URL のクライアントで同意とリフレッシュトークンを保存するとき、OAuth2 は、登録したクライアントと同じ保存先に URL の `client_id` で保存し、アプリケーションの削除でそれらを消す（REQ-APPLICATION-018）。
+- 許可していない URL の形式の `client_id` を受けた場合、OAuth2 は、文書を取得せず、未知の `client_id` として拒否し、`ClientIdMetadataDocumentRejected` を発行する。
+- **判断**：管理者が使ってよい MCP クライアントを選び、割り当てと停止をほかのアプリケーションと同じ操作で扱えるようにする。どの文書でも受け入れる選択は設けない。許可のない URL へ取得に行かないので、外部への接続の契機も管理者の許可に限られる。
+- **判断**：文書の `scope` はクライアントの自己申告であり、管理者の上限の代わりにならない。CIMD を使う MCP クライアントは文書に `scope` を書かないことが多く、そのままでは MCP のリソースからデフォルトのスコープを決められない（REQ-OAUTH2-054）。
+
 #### REQ-OAUTH2-017 クライアントメタデータの取得では公開 IP へ直接接続する
 
-- 登録のない HTTPS の URL の形式の `client_id` を受けたとき、OAuth2 は、環境のプロキシを使わずに、DNS で検査した公開 IP へ直接接続して Client ID Metadata Document を取得し、検証に成功した文書をクライアントとして使い、`ClientIdMetadataDocumentResolved` を発行する。
+- 許可した HTTPS の URL の形式の `client_id` を受けたとき、OAuth2 は、環境のプロキシを使わずに、DNS で検査した公開 IP へ直接接続して Client ID Metadata Document を取得し、検証に成功した文書をクライアントとして使い、`ClientIdMetadataDocumentResolved` を発行する（REQ-OAUTH2-118）。
 - メタデータのホストがプライベート、ループバック、リンクローカル、CGNAT（100.64.0.0/10）の IP に解決された場合、OAuth2 は、その IP へ接続せず、未知の `client_id` として拒否し、`ClientIdMetadataDocumentRejected` を発行する。
 - 文書を取得できないか検証できない場合、OAuth2 は、未知の `client_id` として拒否し、`ClientIdMetadataDocumentRejected` を発行する。
 - 認証方式が省略または `none` の CIMD を解決したとき、OAuth2 は、公開クライアントとして扱い、文書の鍵を認証資格情報へ取り込まない。
-- `private_key_jwt` の CIMD を解決したとき、OAuth2 は、公開鍵だけの空でない `jwks` と HTTPS の `jwks_uri` のどちらか一方を持つ文書だけを confidential クライアントとして使い、PKCE を必須とし、クライアントを永続登録しない。
+- `private_key_jwt` の CIMD を解決したとき、OAuth2 は、公開鍵だけの空でない `jwks` と HTTPS の `jwks_uri` のどちらか一方を持つ文書だけを confidential クライアントとして使い、PKCE を必須とし、文書の内容を保存しない。
 - `private_key_jwt` の CIMD がインラインの鍵を持つとき、OAuth2 は、P-256 の EC または 2048 ビット以上の RSA の公開署名鍵だけを受け入れる。
 - `private_key_jwt` の CIMD が両方の鍵情報、鍵不足、不正な URI、共有シークレット、秘密鍵を含むか、`authorization_code` と `refresh_token` 以外のグラントを指定する場合、OAuth2 は、文書を解決せず拒否し、公開クライアントへ降格しない。
 - CIMD が `grant_types` を省いたとき、OAuth2 は、`authorization_code` だけを許す。
@@ -214,7 +223,19 @@
 
 #### Client ID Metadata Documents（CIMD）による登録不要のクライアント解決
 
-RFC 7591 の Dynamic Client Registration に加え、パスを持つ `https` URL 形式の `client_id` は `OAuth2Client` Repository ではなく、クライアントがホストする Client ID Metadata Document からその場で解決する。解決結果は永続化しない。Repository に `client_id` がない場合は文書を取得して 5 分間キャッシュし、他の処理経路と同じ `OAuth2Client` の形へ変換する。これにより、`redirect_uri` の照合、同意画面の描画、PKCE、スコープの処理に CIMD 固有の分岐は不要になる。統合点は、クライアントの Repository を包み、ID による取得だけを上書きする Decorator である。Repository で見つかれば取得前に終了し、保存、削除、一覧、資格情報の一覧は変更せず委譲する。組み立て地点で一度だけ接続するため、認可要求、PAR、クライアント認証の各処理は CIMD を意識しない。
+RFC 7591 の Dynamic Client Registration に加え、パスを持つ `https` URL 形式の `client_id` は、クライアントがホストする Client ID Metadata Document からその場で解決する。
+管理者が許可した URL は、`client_id` を URL とする `oauth2_clients` の行として保存する。
+行が持つのは、管理者が決めるスコープの上限、アプリケーションとの関連付け、メタデータを文書から得る印だけであり、文書の内容は保存しない。
+`client_id` を URL にできるよう、`oauth2_clients.client_id` と、それを参照する同意、リフレッシュトークン、セッションの関連付けなどの列は TEXT である。
+外部キーを保つので、同意、リフレッシュトークン、アプリケーションの削除、クォータは、登録したクライアントと同じ経路を通る。
+
+統合点は、クライアントの Repository を包み、ID による取得だけを上書きする Decorator である。
+印のない行は取得せずに返す。
+印のある行は、文書を取得して 5 分間キャッシュし、他の処理経路と同じ `OAuth2Client` の形へ変換したうえで、行のスコープとアプリケーションの関連付けを重ねる。
+行のない URL は取得せず、未知の `client_id` として扱う。
+これにより、`redirect_uri` の照合、同意画面の描画、PKCE、スコープの処理、アプリケーションの割り当ての関門に CIMD 固有の分岐は不要になる。
+保存、削除、一覧、資格情報の一覧は変更せず委譲する。
+組み立て地点で一度だけ接続するため、認可要求、PAR、クライアント認証の各処理は CIMD を意識しない。
 
 取得には、`jwks_uri` からの鍵の解決と同じ SSRF 対策済みの共有ダイヤラーを使う。
 HTTPS のみ、DNS 解決後にパブリック IP だけを許可、検証済み IP への直接接続、環境プロキシの不使用、タイムアウトとレスポンスボディサイズの上限を強制する。
@@ -229,11 +250,10 @@ CIMD の取得はリダイレクトを追従せず、3xx を 200 以外の応答
 認可コードと refresh だけを許し、`require_pkce=true` を保持するので、分類が confidential に変わっても PKCE が不要にならない。
 文書の `client_id` フィールドは取得元 URL と完全に一致しなければならない。
 共有シークレットや秘密鍵を公開している文書は、信頼モデルが壊れている印として解決しない（CIMD02-CREDENTIAL-MATERIAL）。
-解決したクライアントの `scope` は文書の自己宣言値（デフォルトは `openid`）とし、新しい管理者管理カタログではなく RFC 7591 DCR と同じ自己宣言型の信頼モデルを使う。
-CIMD で解決したクライアントは `Application` に関連付けない。
-自己登録した DCR クライアントと同じであり、Application へのアクセスを判定する関門は、Application レコードがない場合をフェイルクローズに拒否せず、許可として扱う。
+解決したクライアントの `scope` は、文書の自己申告ではなく、管理者が許可したときに指定した値とする（REQ-OAUTH2-118）。
+許可した URL は必ず一つの `Application` に関連付くので、認可エンドポイントの割り当ての関門と、発行済みのトークンの使用時の確認（REQ-OAUTH2-116）が、登録したクライアントと同じく働く。
 
-#### 登録を使わない秘密鍵クライアントの接続例
+#### 文書から鍵を得る秘密鍵クライアントの接続例
 
 クライアントが `https://app.example/client.json` を公開する場合の文書は次の形になる。
 共有シークレットは公開せず、`jwks_uri` には公開鍵だけの JWK Set を配信する。
@@ -245,12 +265,12 @@ CIMD で解決したクライアントは `Application` に関連付けない。
   "redirect_uris": ["https://app.example/callback"],
   "token_endpoint_auth_method": "private_key_jwt",
   "jwks_uri": "https://app.example/keys",
-  "grant_types": ["authorization_code", "refresh_token"],
-  "scope": "openid profile offline_access"
+  "grant_types": ["authorization_code", "refresh_token"]
 }
 ```
 
-この URL を `client_id` とし、S256 の PKCE を付けて本人にログインと同意を求める。
+管理者は、この URL と `openid profile offline_access` のようなスコープの上限を指定して、OIDC のアプリケーションを作る。
+クライアントは、この URL を `client_id` とし、S256 の PKCE を付けて本人にログインと同意を求める。
 コード交換、refresh、失効では、このクライアントの鍵で署名した毎回異なる `jti` の assertion を提示する。
 refresh token の発行条件は REQ-OAUTH2-021 に従い、文書だけで本人の付与や Agent の束縛を作らない。
 これは汎用 CIMD の接続例であり、企業の発見や付与の意味まで含む Poppy の適合例ではない。

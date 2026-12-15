@@ -15,6 +15,7 @@ import (
 
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -47,9 +48,33 @@ func CreateAdminOAuth2Client(
 	// which CreateAdminOAuth2Client must not duplicate (it emits its own
 	// AdminOAuth2ClientCreated below). The quota check itself still runs (QuotaRepo is
 	// bridged); on rejection we independently emit QuotaExceeded through our own Emit.
-	result, err := RegisterClient(ctx, RegisterClientDeps{
+	registrationDeps := RegisterClientDeps{
 		ClientRepo: deps.ClientRepo, QuotaRepo: deps.QuotaRepo,
-	}, in.Registration, in.Now)
+	}
+	var result *RegisterClientResult
+	var err error
+	if in.ClientIDMetadataDocument != nil {
+		now := adminNow(in.Now)
+		client := &oauthdomain.OAuth2Client{
+			TenantID: tenantports.TenantID(ctx), ClientID: *in.ClientIDMetadataDocument, MetadataDocument: true,
+			Scope: in.Registration.Scope, ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
+			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := client.Validate(); err != nil {
+			return nil, NewOAuthError("invalid_client_metadata", err.Error())
+		}
+		existing, findErr := deps.ClientRepo.FindByID(ctx, client.TenantID, client.ClientID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if existing != nil {
+			return nil, clientports.ErrClientAlreadyRegistered
+		}
+		err = storeNewClient(ctx, registrationDeps, client)
+		result = &RegisterClientResult{Client: client}
+	} else {
+		result, err = RegisterClient(ctx, registrationDeps, in.Registration, in.Now)
+	}
 	if err != nil {
 		if qErr, ok := errors.AsType[*tenancydomain.QuotaExceededError](err); ok {
 			emit(deps.Emit, &tenancydomain.QuotaExceeded{At: adminNow(in.Now), TenantID: qErr.TenantID, Resource: qErr.Resource, HardLimit: true})
@@ -75,6 +100,12 @@ func UpdateAdminOAuth2Client(ctx context.Context, deps AdminOAuth2ClientDeps, in
 			if err := in.CheckCurrent(client); err != nil {
 				return nil, err
 			}
+		}
+		if client.MetadataDocument && (in.ClientName != nil || in.RedirectURIs != nil || in.GrantTypes != nil ||
+			in.ResponseTypes != nil || in.RequirePAR != nil || in.RequirePKCE != nil || in.DpopBoundTokens != nil ||
+			in.BackChannelLogoutURI != nil || in.BackChannelLogoutSessionRequired != nil ||
+			in.FrontChannelLogoutURI != nil || in.FrontChannelLogoutSessionRequired != nil) {
+			return nil, NewOAuthError("invalid_client_metadata", "Only scope can be updated for a client ID metadata document.")
 		}
 		updated := *client
 		changed = []string{}

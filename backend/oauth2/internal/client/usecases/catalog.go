@@ -16,6 +16,9 @@ func (a ClientAdministration) BindApplication(ctx context.Context, tenantID, cli
 	if err != nil || client == nil {
 		return err
 	}
+	if client.ApplicationID == applicationID {
+		return nil
+	}
 	client.ApplicationID = applicationID
 	return a.Deps.ClientRepo.Save(ctx, client)
 }

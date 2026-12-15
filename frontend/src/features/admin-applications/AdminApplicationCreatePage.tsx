@@ -52,6 +52,8 @@ export function AdminApplicationCreatePage({
 }) {
   const listPath = listURL()
   const [type, setType] = useState<AppType>('oidc')
+  const [oidcRegistration, setOidcRegistration] = useState('registered')
+  const [metadataDocument, setMetadataDocument] = useState('')
   const [name, setName] = useState('')
   const [launchURL, setLaunchURL] = useState('')
   const [redirectURIs, setRedirectURIs] = useState('')
@@ -77,6 +79,8 @@ export function AdminApplicationCreatePage({
   const [secret, setSecret] = useState<{ clientID: string; clientSecret: string } | null>(null)
   const [createdID, setCreatedID] = useState('')
   const t = useDictionary(adminApplicationsDictionary)
+  const cimd = type === 'oidc' && oidcRegistration === 'cimd'
+  const registeredOidc = type === 'oidc' && !cimd
 
   const schema = useMemo(() => {
     const oidc = type === 'oidc'
@@ -84,11 +88,15 @@ export function AdminApplicationCreatePage({
     return formSchema({
       name: requiredText(),
       launch_url: type === 'weblink' ? requiredUrl() : optionalUrl(),
-      redirect_uris: when(oidc, urlList(parseList, { required: true })),
+      redirect_uris: when(registeredOidc, urlList(parseList, { required: true })),
+      client_id_metadata_document: when(cimd, requiredUrl({ https: true }, LENGTH.uri)),
       scope: when(oidc || type === 'service', scopeText()),
-      jwks_uri: when(oidc && authMethod === 'private_key_jwt', requiredUrl({ https: true })),
+      jwks_uri: when(
+        registeredOidc && authMethod === 'private_key_jwt',
+        requiredUrl({ https: true }),
+      ),
       tls_client_auth_subject_dn: when(
-        oidc && authMethod === 'tls_client_auth',
+        registeredOidc && authMethod === 'tls_client_auth',
         requiredText(LENGTH.uri),
       ),
       wtrealm: when(type === 'wsfed', requiredText(LENGTH.uri)),
@@ -98,11 +106,12 @@ export function AdminApplicationCreatePage({
       slo_url: when(saml, optionalUrl({}, LENGTH.uri)),
       authn_request_signing_certificate_pem: when(saml, pemText(samlWantSignedRequests)),
     })
-  }, [type, authMethod, samlWantSignedRequests])
+  }, [type, authMethod, samlWantSignedRequests, cimd, registeredOidc])
   const form = useFormValidation(schema, {
     name,
     launch_url: launchURL,
     redirect_uris: redirectURIs,
+    client_id_metadata_document: metadataDocument,
     scope,
     jwks_uri: jwksURI,
     tls_client_auth_subject_dn: tlsSubjectDN,
@@ -126,8 +135,8 @@ export function AdminApplicationCreatePage({
       const result = await createAdminApplication(csrfToken, {
         ...form.data,
         type,
-        client_type: type === 'oidc' ? clientType : undefined,
-        token_endpoint_auth_method: type === 'oidc' ? authMethod : undefined,
+        client_type: registeredOidc ? clientType : undefined,
+        token_endpoint_auth_method: registeredOidc ? authMethod : undefined,
         name_id_format:
           type === 'wsfed' ? nameIDFormat : type === 'saml' ? samlNameIDFormat : undefined,
         name_id_source:
@@ -284,25 +293,54 @@ export function AdminApplicationCreatePage({
                 <section className="grid gap-4 border-t border-slate-200 pt-5">
                   <SectionTitle>{t.oidcSectionHeading}</SectionTitle>
                   <div className="grid gap-1.5">
-                    <Label htmlFor="app-redirects" required>
-                      {t.redirectUriFieldLabel}
-                    </Label>
-                    <textarea
-                      id="app-redirects"
-                      value={redirectURIs}
-                      onChange={(e) => setRedirectURIs(e.target.value)}
-                      rows={3}
-                      required
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/10"
-                      placeholder="https://app.example.com/callback"
-                      {...form.fieldProps('redirect_uris')}
+                    <Label htmlFor="app-oidc-registration">{t.oidcRegistrationFieldLabel}</Label>
+                    <Select
+                      id="app-oidc-registration"
+                      value={oidcRegistration}
+                      onValueChange={setOidcRegistration}
+                      options={[
+                        { value: 'registered', label: t.oidcRegisteredClientLabel },
+                        { value: 'cimd', label: t.oidcMetadataDocumentLabel },
+                      ]}
                     />
-                    <FieldError form={form} name="redirect_uris" />
-                    <p className="text-xs text-slate-500">{t.oidcRedirectHelp}</p>
                   </div>
+                  {cimd ? (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="app-metadata-document" required>
+                        {t.clientIdMetadataDocumentFieldLabel}
+                      </Label>
+                      <Input
+                        id="app-metadata-document"
+                        type="url"
+                        value={metadataDocument}
+                        onChange={(e) => setMetadataDocument(e.target.value)}
+                        required
+                        {...form.fieldProps('client_id_metadata_document')}
+                      />
+                      <FieldError form={form} name="client_id_metadata_document" />
+                    </div>
+                  ) : (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="app-redirects" required>
+                        {t.redirectUriFieldLabel}
+                      </Label>
+                      <textarea
+                        id="app-redirects"
+                        value={redirectURIs}
+                        onChange={(e) => setRedirectURIs(e.target.value)}
+                        rows={3}
+                        required
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/10"
+                        placeholder="https://app.example.com/callback"
+                        {...form.fieldProps('redirect_uris')}
+                      />
+                      <FieldError form={form} name="redirect_uris" />
+                      <p className="text-xs text-slate-500">{t.oidcRedirectHelp}</p>
+                    </div>
+                  )}
                   <div className="grid gap-1.5">
                     <Label htmlFor="app-oidc-scope" optional>
-                      {t.scopeOptionalFieldLabel}
+                      {cimd ? t.cimdScopeFieldLabel : t.scopeOptionalFieldLabel}
                     </Label>
                     <Input
                       id="app-oidc-scope"
@@ -314,69 +352,73 @@ export function AdminApplicationCreatePage({
                     />
                     <FieldError form={form} name="scope" />
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <Label>{t.clientTypeFieldLabel}</Label>
-                      <Select
-                        value={clientType}
-                        onValueChange={(v) => {
-                          const next = v as 'confidential' | 'public'
-                          setClientType(next)
-                          setAuthMethod(next === 'public' ? 'none' : 'client_secret_basic')
-                        }}
-                        options={[
-                          { value: 'confidential', label: 'confidential' },
-                          { value: 'public', label: 'public' },
-                        ]}
-                        className="w-full"
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label>{t.authMethodFieldLabel}</Label>
-                      <Select
-                        value={authMethod}
-                        onValueChange={setAuthMethod}
-                        options={AUTH_METHODS}
-                        className="w-full"
-                      />
-                    </div>
-                  </div>
-                  {authMethod === 'private_key_jwt' ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="app-jwks-uri" required>
-                        {t.jwksUriFieldLabel}
-                      </Label>
-                      <Input
-                        id="app-jwks-uri"
-                        type="url"
-                        value={jwksURI}
-                        onChange={(e) => setJwksURI(e.target.value)}
-                        className="font-mono text-xs"
-                        placeholder="https://app.example.com/jwks.json"
-                        required
-                        {...form.fieldProps('jwks_uri')}
-                      />
-                      <FieldError form={form} name="jwks_uri" />
-                    </div>
+                  {registeredOidc ? (
+                    <>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-1.5">
+                          <Label>{t.clientTypeFieldLabel}</Label>
+                          <Select
+                            value={clientType}
+                            onValueChange={(v) => {
+                              const next = v as 'confidential' | 'public'
+                              setClientType(next)
+                              setAuthMethod(next === 'public' ? 'none' : 'client_secret_basic')
+                            }}
+                            options={[
+                              { value: 'confidential', label: 'confidential' },
+                              { value: 'public', label: 'public' },
+                            ]}
+                            className="w-full"
+                          />
+                        </div>
+                        <div className="grid gap-1.5">
+                          <Label>{t.authMethodFieldLabel}</Label>
+                          <Select
+                            value={authMethod}
+                            onValueChange={setAuthMethod}
+                            options={AUTH_METHODS}
+                            className="w-full"
+                          />
+                        </div>
+                      </div>
+                      {authMethod === 'private_key_jwt' ? (
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="app-jwks-uri" required>
+                            {t.jwksUriFieldLabel}
+                          </Label>
+                          <Input
+                            id="app-jwks-uri"
+                            type="url"
+                            value={jwksURI}
+                            onChange={(e) => setJwksURI(e.target.value)}
+                            className="font-mono text-xs"
+                            placeholder="https://app.example.com/jwks.json"
+                            required
+                            {...form.fieldProps('jwks_uri')}
+                          />
+                          <FieldError form={form} name="jwks_uri" />
+                        </div>
+                      ) : null}
+                      {authMethod === 'tls_client_auth' ? (
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="app-tls-dn" required>
+                            {t.tlsClientCertSubjectDnFieldLabel}
+                          </Label>
+                          <Input
+                            id="app-tls-dn"
+                            value={tlsSubjectDN}
+                            onChange={(e) => setTlsSubjectDN(e.target.value)}
+                            className="font-mono text-xs"
+                            placeholder="CN=app,OU=clients,O=example"
+                            required
+                            {...form.fieldProps('tls_client_auth_subject_dn')}
+                          />
+                          <FieldError form={form} name="tls_client_auth_subject_dn" />
+                        </div>
+                      ) : null}
+                      <p className="text-xs text-slate-500">{t.authMethodFixedNotice}</p>
+                    </>
                   ) : null}
-                  {authMethod === 'tls_client_auth' ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor="app-tls-dn" required>
-                        {t.tlsClientCertSubjectDnFieldLabel}
-                      </Label>
-                      <Input
-                        id="app-tls-dn"
-                        value={tlsSubjectDN}
-                        onChange={(e) => setTlsSubjectDN(e.target.value)}
-                        className="font-mono text-xs"
-                        placeholder="CN=app,OU=clients,O=example"
-                        required
-                        {...form.fieldProps('tls_client_auth_subject_dn')}
-                      />
-                      <FieldError form={form} name="tls_client_auth_subject_dn" />
-                    </div>
-                  ) : null}
-                  <p className="text-xs text-slate-500">{t.authMethodFixedNotice}</p>
                 </section>
               ) : null}
 

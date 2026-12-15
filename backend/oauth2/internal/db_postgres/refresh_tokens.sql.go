@@ -25,9 +25,8 @@ func (q *Queries) DeleteRefreshTokensForSub(ctx context.Context, userID string) 
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
 SELECT r.id::text AS id, r.hash, r.family_id::text AS family_id, COALESCE(r.parent_id::text, '') AS parent_id, r.client_id, r.user_id,
   r.scopes, r.issued_at, r.expires_at, r.absolute_expires_at, r.revoked, r.rotated, r.sender_constraint,
-  COALESCE(r.sid::text, '') AS sid, r.resource, r.auth_time, r.amr, r.acr, c.tenant_id
+  COALESCE(r.sid::text, '') AS sid, r.resource, r.auth_time, r.amr, r.acr, r.tenant_id
 FROM refresh_tokens r
-JOIN oauth2_clients c ON c.client_id = r.client_id
 WHERE r.hash = $1
 `
 
@@ -53,8 +52,6 @@ type GetRefreshTokenByHashRow struct {
 	TenantID          string
 }
 
-// refresh_tokens has no tenant_id; the owning client (client_id is unique
-// across tenants and guaranteed by the foreign key) supplies it.
 func (q *Queries) GetRefreshTokenByHash(ctx context.Context, hash string) (*GetRefreshTokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, getRefreshTokenByHash, hash)
 	var i GetRefreshTokenByHashRow
@@ -105,10 +102,10 @@ const insertRefreshToken = `-- name: InsertRefreshToken :exec
 INSERT INTO refresh_tokens (
   id, hash, family_id, parent_id, client_id, user_id, scopes, issued_at,
   expires_at, absolute_expires_at, revoked, rotated, sender_constraint, sid, resource,
-  auth_time, amr, acr
+  auth_time, amr, acr, tenant_id
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, 'null')::jsonb, $14, $15,
-  $16, $17, $18
+  $16, $17, $18, $19
 )
 `
 
@@ -131,6 +128,7 @@ type InsertRefreshTokenParams struct {
 	AuthTime          pgtype.Int8
 	Amr               []string
 	Acr               pgtype.Text
+	TenantID          string
 }
 
 func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error {
@@ -153,6 +151,7 @@ func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshToken
 		arg.AuthTime,
 		arg.Amr,
 		arg.Acr,
+		arg.TenantID,
 	)
 	return err
 }

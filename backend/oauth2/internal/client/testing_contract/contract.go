@@ -35,6 +35,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		check func(*testing.T, Fixture)
 	}{
 		{"往復", roundTrip},
+		{"同じ CIMD URL をテナントごとに登録", metadataDocumentIsolation},
 		{"テナントの分離", tenantIsolation},
 		{"更新", update},
 		{"Agent の束縛先の照会", lookupBindable},
@@ -95,7 +96,8 @@ func roundTrip(t *testing.T, f Fixture) {
 		Rules:  []claimdomain.ClaimMappingRule{{ClaimType: "dept", Source: "attribute", SourceKey: "department", FixedValue: "x", Required: true}},
 	}
 	applicationID := testing_roundtrip.Except("ApplicationID", "Save は書かず、Application への結び付けは管理の BindApplication だけが書く")
-	testing_roundtrip.RequireFullyPopulated(t, *full, applicationID)
+	metadataDocument := testing_roundtrip.Except("MetadataDocument", "CIMD は別の共有契約が同じ URL の保存と読み戻しを確かめる")
+	testing_roundtrip.RequireFullyPopulated(t, *full, applicationID, metadataDocument)
 	save(t, f, full)
 	got := find(t, f, f.TenantID, full.ClientID)
 	if got == nil {
@@ -111,6 +113,32 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindAll にクライアントがない: %+v", all)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *all[index], applicationID)
+}
+
+//spec:covers REQ-OAUTH2-118, REQ-APPLICATION-007: 同じ URL の許可とスコープ上限はテナントごとに独立している。
+func metadataDocumentIsolation(t *testing.T, f Fixture) {
+	t.Helper()
+	const url = "https://client.example/oauth/metadata.json"
+	for _, tenant := range []string{f.TenantID, f.OtherTenantID} {
+		c := &oauthdomain.OAuth2Client{
+			TenantID: tenant, ClientID: url, MetadataDocument: true, Scope: "openid " + tenant,
+			ClientType: spec.ClientPublic, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
+			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
+			CreatedAt: f.Now, UpdatedAt: f.Now,
+		}
+		if err := f.Repository.InsertClientMetadataDocument(t.Context(), c); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Repository.InsertClientMetadataDocument(t.Context(), c); !errors.Is(err, clientports.ErrClientAlreadyRegistered) {
+			t.Fatalf("duplicate error=%v", err)
+		}
+	}
+	for _, tenant := range []string{f.TenantID, f.OtherTenantID} {
+		got := find(t, f, tenant, url)
+		if got == nil || !got.MetadataDocument || got.Scope != "openid "+tenant || len(got.RedirectURIs) != 0 || got.ClientSecretHash != nil {
+			t.Fatalf("tenant=%s client=%+v", tenant, got)
+		}
+	}
 }
 
 // tenantIsolation は、別のテナントを指定した参照、更新、削除がクライアントに届かないことを確かめる。管理 API と

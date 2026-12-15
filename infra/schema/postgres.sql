@@ -891,7 +891,7 @@ CREATE INDEX applications_tenant_name_id_idx ON applications (tenant_id, name, i
 
 CREATE TABLE oauth2_clients (
     tenant_id UUID NOT NULL,
-    client_id UUID PRIMARY KEY,
+    client_id TEXT NOT NULL,
     application_id UUID UNIQUE,
     application_protocol_type TEXT NOT NULL DEFAULT 'oidc'
         CHECK (application_protocol_type = 'oidc'),
@@ -920,11 +920,15 @@ CREATE TABLE oauth2_clients (
     first_party BOOLEAN NOT NULL DEFAULT FALSE,
     claim_policy JSONB,
     post_logout_redirect_uris JSONB,
+    metadata_document BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (tenant_id, client_id),
     CONSTRAINT oauth2_clients_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT oauth2_clients_application_fkey
         FOREIGN KEY (application_id, tenant_id, application_protocol_type)
         REFERENCES applications(id, tenant_id, protocol_type) ON DELETE CASCADE,
+    CONSTRAINT oauth2_clients_client_id_length
+        CHECK (char_length(client_id) <= 2048 AND octet_length(client_id) <= 2048),
     CONSTRAINT oauth2_clients_client_name_length
         CHECK (client_name IS NULL OR char_length(client_name) <= 200),
     CONSTRAINT oauth2_clients_tls_client_auth_subject_dn_length
@@ -934,13 +938,13 @@ CREATE TABLE oauth2_clients (
 CREATE INDEX oauth2_clients_application_id_idx
     ON oauth2_clients (application_id) WHERE application_id IS NOT NULL;
 
-CREATE INDEX oauth2_clients_tenant_client_id_idx
-    ON oauth2_clients (tenant_id, client_id);
+CREATE UNIQUE INDEX oauth2_clients_registered_id_key
+    ON oauth2_clients (client_id) WHERE NOT metadata_document;
 
 CREATE TABLE oauth2_client_sessions (
     tenant_id UUID NOT NULL,
     sid UUID NOT NULL,
-    client_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     first_issued_at TIMESTAMPTZ NOT NULL,
     last_issued_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (tenant_id, sid, client_id),
@@ -949,20 +953,21 @@ CREATE TABLE oauth2_client_sessions (
     CONSTRAINT oauth2_client_sessions_sid_fkey
         FOREIGN KEY (sid) REFERENCES authentication_sessions(id) ON DELETE CASCADE,
     CONSTRAINT oauth2_client_sessions_client_id_fkey
-        FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE
+        FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE
 );
 
 CREATE INDEX oauth2_client_sessions_sid_idx ON oauth2_client_sessions (tenant_id, sid);
 
 CREATE TABLE oauth2_client_secrets (
     id UUID PRIMARY KEY,
-    client_id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     secret_hash TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ,
     CONSTRAINT oauth2_client_secrets_client_id_fkey
-        FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE,
+        FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE,
     CONSTRAINT oauth2_client_secrets_expiry_after_creation
         CHECK (expires_at IS NULL OR expires_at > created_at)
 );
@@ -971,8 +976,9 @@ CREATE INDEX oauth2_client_secrets_client_id_idx ON oauth2_client_secrets (clien
 
 CREATE TABLE consents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL,
     user_id UUID NOT NULL,
-    client_id UUID,
+    client_id TEXT,
     agent_id UUID,
     scopes JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -984,14 +990,14 @@ CREATE TABLE consents (
     CONSTRAINT consents_client_or_agent_check
         CHECK ((client_id IS NULL) <> (agent_id IS NULL)),
     CONSTRAINT consents_client_fkey
-        FOREIGN KEY (client_id)
-        REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT,
+        FOREIGN KEY (tenant_id, client_id)
+        REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT,
     CONSTRAINT consents_agent_fkey
-        FOREIGN KEY (agent_id)
-        REFERENCES agents(id) ON DELETE CASCADE,
+        FOREIGN KEY (tenant_id, agent_id)
+        REFERENCES agents(tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT consents_user_fkey
-        FOREIGN KEY (user_id)
-        REFERENCES users(id) ON DELETE RESTRICT
+        FOREIGN KEY (tenant_id, user_id)
+        REFERENCES users(tenant_id, id) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX consents_user_client_key ON consents (user_id, client_id) WHERE client_id IS NOT NULL;
@@ -999,10 +1005,11 @@ CREATE UNIQUE INDEX consents_user_agent_key ON consents (user_id, agent_id) WHER
 
 CREATE TABLE refresh_tokens (
     id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
     hash TEXT NOT NULL,
     family_id UUID NOT NULL,
     parent_id UUID,
-    client_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     user_id UUID NOT NULL,
     scopes JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1022,11 +1029,11 @@ CREATE TABLE refresh_tokens (
     CONSTRAINT refresh_tokens_parent_id_fkey
         FOREIGN KEY (parent_id) REFERENCES refresh_tokens(id) ON DELETE NO ACTION,
     CONSTRAINT refresh_tokens_client_fkey
-        FOREIGN KEY (client_id)
-        REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT,
+        FOREIGN KEY (tenant_id, client_id)
+        REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT,
     CONSTRAINT refresh_tokens_user_fkey
-        FOREIGN KEY (user_id)
-        REFERENCES users(id) ON DELETE RESTRICT
+        FOREIGN KEY (tenant_id, user_id)
+        REFERENCES users(tenant_id, id) ON DELETE RESTRICT
 );
 
 CREATE INDEX refresh_tokens_family_id_idx ON refresh_tokens (family_id);
@@ -1035,16 +1042,17 @@ CREATE INDEX refresh_tokens_client_id_idx ON refresh_tokens (client_id);
 CREATE INDEX refresh_tokens_sid_idx ON refresh_tokens (sid) WHERE sid IS NOT NULL;
 
 CREATE TABLE agent_credential_bindings (
+    tenant_id UUID NOT NULL,
     agent_id UUID NOT NULL,
-    client_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (agent_id, client_id),
     CONSTRAINT agent_credential_bindings_client_id_key UNIQUE (client_id),
     CONSTRAINT agent_credential_bindings_agent_id_fkey
-        FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE,
+        FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT agent_credential_bindings_client_fkey
-        FOREIGN KEY (client_id)
-        REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT
+        FOREIGN KEY (tenant_id, client_id)
+        REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX agent_credential_bindings_client_idx
@@ -1610,7 +1618,7 @@ CREATE TABLE oauth2_logout_notifications (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     sid UUID NOT NULL,
-    client_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     logout_token_jti UUID NOT NULL,
     target_uri TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('Pending', 'Delivered', 'Failed')),
@@ -2012,7 +2020,7 @@ CREATE TABLE oauth2_approval_requests (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     auth_req_id_hash TEXT UNIQUE,
-    client_id UUID NOT NULL,
+    client_id TEXT NOT NULL,
     user_id UUID NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'denied', 'expired', 'consumed')),
     interval_seconds INTEGER CHECK (interval_seconds > 0),
@@ -2022,7 +2030,7 @@ CREATE TABLE oauth2_approval_requests (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT oauth2_approval_requests_tenant_fkey FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
-    CONSTRAINT oauth2_approval_requests_client_fkey FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE,
+    CONSTRAINT oauth2_approval_requests_client_fkey FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE,
     CONSTRAINT oauth2_approval_requests_user_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 CREATE INDEX oauth2_approval_requests_pending_user_idx

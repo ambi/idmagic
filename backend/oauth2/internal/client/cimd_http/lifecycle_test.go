@@ -2,6 +2,7 @@ package cimd_http_test
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -20,13 +21,16 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/oauth2"
+	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 //spec:covers REQ-OAUTH2-017, REQ-OAUTH2-028, REQ-OAUTH2-005, REQ-OAUTH2-009, REQ-OAUTH2-006, REQ-OAUTH2-019, CIMD02-PRIVATE-KEY-JWT:
+//spec:covers REQ-OAUTH2-118: 許可のない URL は取得せず、許可した URL には管理者の範囲でトークンを発行する。
 //verify:operation Authorize: CIMD と PKCE、本人の同意を通す。
-//verify:operation Token: 未登録のクライアントを PS384 で認証する。
+//verify:operation Token: 許可した CIMD のクライアントを PS384 で認証する。
 //verify:operation Revoke: 同じ CIMD の認証で refresh token を失効する。
 //verify:operation PushAuthorizationRequest: CIMD のクライアント認証と PKCE を含む PAR を実行する。
 func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
@@ -51,12 +55,17 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"client_id": clientID, "client_name": "CIMD の秘密鍵クライアント",
 			"redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"},
-			"scope": "openid profile offline_access", "token_endpoint_auth_method": "private_key_jwt", "jwks": jwks,
+			"scope": "openid unapproved", "token_endpoint_auth_method": "private_key_jwt", "jwks": jwks,
 		})
 	}))
 	t.Cleanup(host.Close)
 	clientID = host.URL + "/client.json"
 	registered := oauth2.NewMemoryModule().ClientRepo
+	if err := registered.Save(context.Background(), &oauthdomain.OAuth2Client{
+		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ApplicationID: "allowed-application", MetadataDocument: true, Scope: "openid profile offline_access",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	repository := &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: registered, Fetcher: cimdhttp.NewTestFetcher(host.Client())}
 	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAccountApi(),
 		stack.WithOAuth2ClientRepository(repository))
@@ -80,6 +89,13 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	query := stack.AuthorizationQuery(verifier, map[string]string{
 		"client_id": clientID, "redirect_uri": redirect, "scope": "openid profile offline_access",
 	})
+	unallowed := maps.Clone(query)
+	unallowed.Set("client_id", host.URL+"/unknown.json")
+	unknown := browser.Authorize(t, unallowed)
+	_ = unknown.Body.Close()
+	if unknown.StatusCode != http.StatusUnauthorized || fetches.Load() != 0 {
+		t.Fatalf("status=%d fetches=%d", unknown.StatusCode, fetches.Load())
+	}
 	withoutPKCE := maps.Clone(query)
 	withoutPKCE.Del("code_challenge")
 	withoutPKCE.Del("code_challenge_method")

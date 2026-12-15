@@ -31,7 +31,7 @@ func IsClientIDMetadataDocumentURL(clientID string) bool {
 		parsed.Hostname() != "" &&
 		parsed.Path != "" &&
 		parsed.User == nil &&
-		parsed.Fragment == "" &&
+		!strings.ContainsRune(clientID, '#') &&
 		!hasDotSegment(parsed.Path)
 }
 
@@ -141,6 +141,7 @@ func ParseClientIDMetadataDocument(raw []byte, requestURL string, now time.Time)
 	now = now.UTC()
 	client := &OAuth2Client{
 		ClientID:                 doc.ClientID,
+		MetadataDocument:         true,
 		ClientName:               &clientName,
 		ClientType:               spec.ClientPublic,
 		RedirectURIs:             doc.RedirectURIs,

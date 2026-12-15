@@ -23,7 +23,7 @@ type Querier interface {
 	FindAgentByIDForUpdate(ctx context.Context, arg FindAgentByIDForUpdateParams) (*Agent, error)
 	FindAgentObservationByID(ctx context.Context, arg FindAgentObservationByIDParams) (*AgentObservation, error)
 	FindAgentObservationByIDForUpdate(ctx context.Context, arg FindAgentObservationByIDForUpdateParams) (*AgentObservation, error)
-	ListAgentBindingsByAgent(ctx context.Context, arg ListAgentBindingsByAgentParams) ([]*AgentCredentialBinding, error)
+	ListAgentBindingsByAgent(ctx context.Context, arg ListAgentBindingsByAgentParams) ([]*ListAgentBindingsByAgentRow, error)
 	ListAgentObservationsPage(ctx context.Context, arg ListAgentObservationsPageParams) ([]*AgentObservation, error)
 	ListAgentObservationsPageBefore(ctx context.Context, arg ListAgentObservationsPageBeforeParams) ([]*AgentObservation, error)
 	ListAgentsByTenant(ctx context.Context, tenantID string) ([]*Agent, error)

@@ -296,9 +296,12 @@ model AdminApplicationCreateRequest {
   type: ApplicationProvisionType;
   @doc("ポータルのタイルが開く起動の URL。`weblink` では必須である。")
   launch_url?: string;
-  @doc("`type` が `oidc` のとき必須である。作成する OAuth2 クライアントのリダイレクト URI。")
+  @doc("`type` が `oidc` で `client_id_metadata_document` を省くとき必須である。作成する OAuth2 クライアントのリダイレクト URI。")
   redirect_uris?: string[];
-  @doc("作成する OAuth2 クライアントのスコープ。")
+  @doc("`type` が `oidc` のとき、事前登録の代わりに許可する Client ID Metadata Document の URL。この URL をクライアントの `client_id` にし、リダイレクト URI、認証方式、鍵は文書から得る。指定したときは `redirect_uris`、`client_type`、`token_endpoint_auth_method`、`jwks_uri`、`tls_client_auth_subject_dn` を受け付けない。")
+  @maxLength(2048)
+  client_id_metadata_document?: url;
+  @doc("作成する OAuth2 クライアントのスコープ。`client_id_metadata_document` を指定したときは、文書の `scope` によらないスコープの上限になる。")
   scope?: string;
   @doc("`type` が `oidc` のときに作成するクライアントの種類。デフォルトは `confidential` である。")
   client_type?: ClientType;
@@ -437,6 +440,8 @@ model AdminApplicationCreateResponse {
 @doc("アプリケーションの詳細画面のための、Application の OIDC のプロトコルが指す OAuth2 クライアントの実際の設定。高度なフィールドも含む。`token_endpoint_auth_method`、`client_type`、`fapi_profile` は更新の契約の下で変えられず、参考として示すだけである。")
 model ApplicationOidcConfig {
   client_id: string;
+  @doc("管理者が許可した Client ID Metadata Document の URL。CIMD のアプリケーションで返す。")
+  client_id_metadata_document?: url;
   client_type: ClientType;
   redirect_uris: string[];
   grant_types: GrantType[];
@@ -508,7 +513,7 @@ model AdminApplicationDetailResponse {
 }
 
 
-@doc("OIDC のプロトコルの設定を更新するリクエスト。指定したフィールドだけを変える。高度なフィールドは含むが、`token_endpoint_auth_method` など更新の契約の下で変えられないフィールドは含まない。")
+@doc("OIDC のプロトコルの設定を更新するリクエスト。指定したフィールドだけを変える。CIMD のアプリケーションで指定できるのは `scope` だけで、ほかのフィールドは `invalid_request` で拒否される。")
 model ApplicationOidcConfigUpdateRequest {
   redirect_uris?: string[];
   grant_types?: GrantType[];

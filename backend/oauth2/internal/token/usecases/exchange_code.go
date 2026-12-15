@@ -111,6 +111,9 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if client == nil {
 		return nil, NewOAuthError("invalid_client", "unknown client_id")
 	}
+	if err := checkCIMDScopeCeiling(client, rec.Scopes); err != nil {
+		return nil, err
+	}
 	user, err := deps.UserRepo.FindBySub(ctx, rec.UserID)
 	if err != nil {
 		return nil, err
@@ -237,6 +240,19 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		ExpiresIn:    deps.TokenIssuer.AccessTokenTTLSeconds(),
 		Scope:        strings.Join(scopes, " "),
 	}, nil
+}
+
+func checkCIMDScopeCeiling(client *oauthdomain.OAuth2Client, scopes []string) error {
+	if !client.MetadataDocument {
+		return nil
+	}
+	allowed := strings.Fields(client.Scope)
+	for _, scope := range scopes {
+		if !slices.Contains(allowed, scope) {
+			return NewOAuthError("invalid_scope", "The requested scope exceeds the client scope allowance.")
+		}
+	}
+	return nil
 }
 
 func optionalValue(value *string) string {

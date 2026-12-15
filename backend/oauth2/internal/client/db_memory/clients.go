@@ -9,6 +9,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/shared/kernel"
 
+	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	sharedmem "github.com/ambi/idmagic/backend/shared/storage/db_memory"
@@ -78,6 +79,17 @@ func (r *OAuth2ClientRepository) Save(_ context.Context, c *oauthdomain.OAuth2Cl
 	defer r.mu.Unlock()
 	sharedmem.DefaultScope(&c.TenantID, kernel.DefaultTenantID)
 	r.clients[sharedmem.ScopedKey(c.TenantID, c.ClientID, kernel.DefaultTenantID)] = cloneClient(c)
+	return nil
+}
+
+func (r *OAuth2ClientRepository) InsertClientMetadataDocument(_ context.Context, c *oauthdomain.OAuth2Client) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := sharedmem.ScopedKey(c.TenantID, c.ClientID, kernel.DefaultTenantID)
+	if _, exists := r.clients[key]; exists {
+		return clientports.ErrClientAlreadyRegistered
+	}
+	r.clients[key] = cloneClient(c)
 	return nil
 }
 

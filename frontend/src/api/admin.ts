@@ -2001,6 +2001,7 @@ export type CreateAdminApplicationInput = {
   launch_url?: string
   // OIDC
   redirect_uris?: string[]
+  client_id_metadata_document?: string
   // OIDC / service の生成 client 設定。認証方式は作成時に確定し以後不変。
   scope?: string
   client_type?: 'public' | 'confidential'

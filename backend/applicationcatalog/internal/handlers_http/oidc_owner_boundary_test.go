@@ -3,6 +3,7 @@ package handlers_http_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -128,6 +129,87 @@ func TestOIDCCatalogRegistrationKeepsPublicKeySettings(t *testing.T) {
 	client, err := f.clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, body.ClientID)
 	if err != nil || client == nil || client.JwksURI == nil || *client.JwksURI != uri || client.TlsClientAuthSubjectDN == nil || *client.TlsClientAuthSubjectDN != dn {
 		t.Fatalf("client=%+v err=%v", client, err)
+	}
+}
+
+//spec:covers REQ-APPLICATION-005, REQ-APPLICATION-007: CIMD の URL を許可し、スコープだけを更新できる。
+//verify:operation CreateAdminApplication: CIMD の許可は URL を返し、重複と混在を拒否する。
+//verify:operation UpdateApplicationOidcConfig: スコープと別の項目を同時に指定した要求は何も変えない。
+func TestCIMDApplicationAdministration(t *testing.T) {
+	f := newSecretExampleFixture(t)
+	const collection = "/api/admin/v1/applications"
+	const metadataURL = "https://client.example/oauth/client.json"
+	request := func(method, path string, body any) *httptest.ResponseRecorder {
+		return adminJSON(t, f.e, method, path, f.csrf, f.cookie, body)
+	}
+	badURL := request(http.MethodPost, collection, map[string]any{
+		"type": "oidc", "name": "CIMD", "client_id_metadata_document": metadataURL + "#",
+	})
+	assertApplicationProblem(t, badURL, http.StatusBadRequest, "invalid_request")
+	badCombination := request(http.MethodPost, collection, map[string]any{
+		"type": "oidc", "name": "CIMD", "client_id_metadata_document": metadataURL, "redirect_uris": []string{},
+	})
+	assertApplicationProblem(t, badCombination, http.StatusBadRequest, "invalid_request")
+	create := map[string]any{"type": "oidc", "name": "CIMD", "client_id_metadata_document": metadataURL}
+	created := request(http.MethodPost, collection, create)
+	var body struct {
+		Application struct {
+			ID string `json:"id"`
+		} `json:"application"`
+		ClientID string  `json:"client_id"`
+		Secret   *string `json:"client_secret"`
+	}
+	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &body) != nil || body.ClientID != metadataURL || body.Secret != nil {
+		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
+	}
+	assertApplicationProblem(t, request(http.MethodPost, collection, create), http.StatusConflict, "protocol_already_registered")
+	path := collection + "/" + body.Application.ID
+	assertScope := func(want string) {
+		t.Helper()
+		response := request(http.MethodGet, path, nil)
+		var detail struct {
+			OIDC struct {
+				Document string `json:"client_id_metadata_document"`
+				Scope    string `json:"scope"`
+			} `json:"oidc"`
+		}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &detail) != nil || detail.OIDC.Document != metadataURL || detail.OIDC.Scope != want {
+			t.Fatalf("detail status=%d body=%s want scope=%s", response.Code, response.Body.String(), want)
+		}
+	}
+	assertScope("openid profile email")
+	beforeEvents := f.countEvents("ApplicationUpdated")
+	assertApplicationProblem(t, request(http.MethodPatch, path+"/oidc", map[string]any{"scope": "mcp", "rules": []any{}}), http.StatusBadRequest, "invalid_request")
+	assertScope("openid profile email")
+	if count := f.countEvents("ApplicationUpdated"); count != beforeEvents {
+		t.Fatalf("refused update emitted an event: %v", f.eventTypes())
+	}
+	assertApplicationNoContent(t, request(http.MethodPatch, path+"/oidc", map[string]any{"scope": "mcp"}))
+	assertScope("mcp")
+	assertApplicationNoContent(t, request(http.MethodDelete, path, nil))
+	if client, err := f.clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, metadataURL); err != nil || client != nil {
+		t.Fatalf("client after deletion=%+v err=%v", client, err)
+	}
+}
+
+//spec:covers REQ-APPLICATION-007: アプリケーションの上限で拒否した CIMD の許可は、クライアントと使用量を残さない。
+func TestCIMDApplicationQuotaRefusalRemovesAllowance(t *testing.T) {
+	quotas := tenancy.NewMemoryModule().QuotaRepo
+	tenantID := tenancydomain.DefaultTenantID
+	if err := quotas.SetQuota(t.Context(), tenantID, &tenancydomain.TenantQuota{Applications: new(0)}); err != nil {
+		t.Fatal(err)
+	}
+	f := newSecretExampleFixtureWithQuota(t, quotas)
+	const clientID = "https://client.example/oauth/client.json"
+	response := adminJSON(t, f.e, http.MethodPost, "/api/admin/v1/applications", f.csrf, f.cookie, map[string]any{
+		"name": "CIMD", "type": "oidc", "client_id_metadata_document": clientID,
+	})
+	assertApplicationProblem(t, response, http.StatusUnprocessableEntity, "quota_exceeded")
+	if client, err := f.clients.FindByID(t.Context(), tenantID, clientID); err != nil || client != nil {
+		t.Fatalf("client after quota refusal=%+v err=%v", client, err)
+	}
+	if usage, err := quotas.GetUsage(t.Context(), tenantID); err != nil || usage.OAuth2Clients != 0 || usage.Applications != 0 {
+		t.Fatalf("usage after quota refusal=%+v err=%v", usage, err)
 	}
 }
 

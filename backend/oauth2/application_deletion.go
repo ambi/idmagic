@@ -21,21 +21,17 @@ func PrepareApplicationDeletionInTx(ctx context.Context, tx pgx.Tx, tenantID, cl
 	if firstParty {
 		return 0, clientports.ErrFirstPartyClientProtected
 	}
-	return deleteClientStateInTx(ctx, q, clientID)
+	return deleteClientStateInTx(ctx, q, tenantID, clientID)
 }
 
 // deleteClientStateInTx は、クライアントの削除を外部キーで妨げる OAuth2 の専用状態を消し、
 // 消した同意の件数を返す。Application の削除と単独の削除が同じ参加者を消すために共有する。
 // クライアント資格情報、セッションの関連付け、承認要求はクライアントの削除に連鎖する。
-func deleteClientStateInTx(ctx context.Context, q *db_postgres.Queries, clientID string) (int, error) {
-	if err := q.DeleteRefreshTokensForClient(ctx, clientID); err != nil {
+func deleteClientStateInTx(ctx context.Context, q *db_postgres.Queries, tenantID, clientID string) (int, error) {
+	if err := q.DeleteRefreshTokensForClient(ctx, db_postgres.DeleteRefreshTokensForClientParams{TenantID: tenantID, ClientID: clientID}); err != nil {
 		return 0, err
 	}
-	var clientUUID pgtype.UUID
-	if err := clientUUID.Scan(clientID); err != nil {
-		return 0, err
-	}
-	consents, err := q.DeleteConsentsForClient(ctx, clientUUID)
+	consents, err := q.DeleteConsentsForClient(ctx, db_postgres.DeleteConsentsForClientParams{TenantID: tenantID, ClientID: pgtype.Text{String: clientID, Valid: true}})
 	return int(consents), err
 }
 

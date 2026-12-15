@@ -11,6 +11,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
+	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
@@ -106,7 +107,7 @@ func (d Deps) handleGetAdminOAuth2Client(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	client, err := d.ClientRepo.FindByID(
+	client, err := d.adminClientRepository().FindByID(
 		c.Request().Context(), support.RequestTenantID(c), c.Param("client_id"),
 	)
 	if err != nil {
@@ -247,7 +248,14 @@ func (d Deps) handleDeleteAdminOAuth2Client(c *echo.Context) error {
 }
 
 func (d Deps) adminClientDeps() clientusecases.AdminOAuth2ClientDeps {
-	return clientusecases.AdminOAuth2ClientDeps{ClientRepo: d.ClientRepo, ClientDeletion: d.ClientDeletion, Emit: d.Emit, QuotaRepo: d.QuotaRepo}
+	return clientusecases.AdminOAuth2ClientDeps{ClientRepo: d.adminClientRepository(), ClientDeletion: d.ClientDeletion, Emit: d.Emit, QuotaRepo: d.QuotaRepo}
+}
+
+func (d Deps) adminClientRepository() oauthports.OAuth2ClientRepository {
+	if d.AdminClientRepo != nil {
+		return d.AdminClientRepo
+	}
+	return d.ClientRepo
 }
 
 // adminClientMissing は、対象のクライアントがなければ、その本文を返す。

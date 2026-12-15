@@ -14,8 +14,8 @@ import (
 
 type ClientSessionStore struct{ Pool sharedpg.DB }
 
-func (s *ClientSessionStore) DeleteForClient(ctx context.Context, _, clientID string) error {
-	return oauth2pg.New(s.Pool).DeleteClientSessionsForClient(ctx, clientID)
+func (s *ClientSessionStore) DeleteForClient(ctx context.Context, tenantID, clientID string) error {
+	return oauth2pg.New(s.Pool).DeleteClientSessionsForClient(ctx, oauth2pg.DeleteClientSessionsForClientParams{TenantID: tenantID, ClientID: clientID})
 }
 
 func (s *ClientSessionStore) Upsert(ctx context.Context, session *logoutdomain.ClientSession) error {
