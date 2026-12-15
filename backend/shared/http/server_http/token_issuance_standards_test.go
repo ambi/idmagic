@@ -54,19 +54,21 @@ import (
 )
 
 const (
-	tiIssuer          = "http://test"
-	tiClientID        = "token-issuance-client"
-	tiClientSecret    = "token-issuance-client-secret"
-	tiPublicClientID  = "token-issuance-public-client"
-	tiAssertionClient = "token-issuance-assertion-client"
-	tiM2MClientID     = "token-issuance-m2m-client"
-	tiRedirectURI     = "https://app.example/cb"
-	tiUsername        = "alice"
-	tiUserID          = "user_alice"
-	tiPassword        = "token-issuance-password-1234"
-	tiResource        = "https://api.example/orders"
-	tiOtherResource   = "https://api.example/invoices"
-	tiVerifier        = "token-issuance-standards-pkce-verifier-01234567890"
+	tiIssuer           = "http://test"
+	tiClientID         = "token-issuance-client"
+	tiClientSecret     = "token-issuance-client-secret"
+	tiPublicClientID   = "token-issuance-public-client"
+	tiAssertionClient  = "token-issuance-assertion-client"
+	tiM2MClientID      = "token-issuance-m2m-client"
+	tiRedirectURI      = "https://app.example/cb"
+	tiUsername         = "alice"
+	tiUserID           = "user_alice"
+	tiPassword         = "token-issuance-password-1234"
+	tiResource         = "https://api.example/orders"
+	tiOtherResource    = "https://api.example/invoices"
+	tiMcpResource      = "https://mcp.example/mcp"
+	tiUnsharedResource = "https://mcp.example/unshared"
+	tiVerifier         = "token-issuance-standards-pkce-verifier-01234567890"
 )
 
 type tiFixture struct {
@@ -169,6 +171,16 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		ID: "rs-orders", Resource: tiResource, Name: "Orders API",
 		Scopes: []string{"openid", "profile", "offline_access", "read", "write"},
 		State:  oauthdomain.McpResourceServerActive,
+	})
+	// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
+	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		ID: "rs-mcp", Resource: tiMcpResource, Name: "MCP",
+		Scopes: []string{"read", "tools:call"}, State: oauthdomain.McpResourceServerActive,
+	})
+	// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
+	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		ID: "rs-mcp-unshared", Resource: tiUnsharedResource, Name: "MCP unshared",
+		Scopes: []string{"tools:call"}, State: oauthdomain.McpResourceServerActive,
 	})
 	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
@@ -321,6 +333,18 @@ func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 		"code_challenge_method": {"S256"},
 	}
 	maps.Copy(query, extra)
+	redirect := f.authorizationRedirect(t, query)
+	code := redirect.Query().Get("code")
+	if code == "" {
+		t.Fatalf("認可コードが返らなかった: %s", redirect)
+	}
+	return code
+}
+
+// authorizationRedirect は query のとおりに `/authorize` を要求し、ログインと同意を経て
+// クライアントへ返る宛先を返す。query に既定値を補わないので、省いたパラメーターを観測できる。
+func (f *tiFixture) authorizationRedirect(t *testing.T, query url.Values) *url.URL {
+	t.Helper()
 	client := browserClient(t)
 	response, err := client.Get(f.base + "/authorize?" + query.Encode())
 	if err != nil {
@@ -329,6 +353,9 @@ func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("/authorize status=%d", response.StatusCode)
+	}
+	if location := response.Header.Get("Location"); strings.HasPrefix(location, tiRedirectURI) {
+		t.Fatalf("/authorize がログインの前にクライアントへ返した: %s", location)
 	}
 	transaction := getJSON[struct {
 		Kind      string `json:"kind"`
@@ -349,11 +376,7 @@ func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code := parsed.Query().Get("code")
-	if code == "" {
-		t.Fatalf("認可コードが返らなかった: %s", redirect)
-	}
-	return code
+	return parsed
 }
 
 // expire は発行済みの認可コードを、発行から 60 秒を超えて期限切れの状態にする。

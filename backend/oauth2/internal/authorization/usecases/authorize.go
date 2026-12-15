@@ -88,7 +88,10 @@ func Authorize(ctx context.Context, deps AuthorizeDeps, in AuthorizeRequestInput
 	if client == nil {
 		return nil, NewOAuthError("invalid_client", "unknown client_id")
 	}
-	requestedScopes := strings.Fields(defaultScope(in.Scope))
+	requestedScopes, err := requestedScopesOf(ctx, deps.McpResourceServerRepo, client, in)
+	if err != nil {
+		return nil, err
+	}
 	redirectURI, err := authorizationdomain.ResolveRedirectURI(
 		client.RedirectURIs, in.RedirectURI, slices.Contains(requestedScopes, "openid"))
 	if err != nil {
@@ -156,6 +159,9 @@ func authorizeForKnownRedirectURI(
 		emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: time.Now().UTC(), TenantID: tenantID, ClientID: in.ClientID, Reason: errorCode(err)})
 		return nil, err
 	}
+	if mcp != nil && len(requestedScopes) == 0 {
+		return nil, NewOAuthError("invalid_scope", "the client is registered for none of the scopes of the resource")
+	}
 	var resource *string
 	if mcp != nil {
 		resource = &mcp.Resource
@@ -198,11 +204,29 @@ func authorizeForKnownRedirectURI(
 	return &AuthorizeRequestOutput{Request: req, Client: client}, nil
 }
 
-func defaultScope(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "openid"
+// requestedScopesOf は認可要求が求めるスコープを返す。scope を省いた要求は、resource が
+// 有効な MCP のリソースサーバーを一つだけ指せばそのリソースからデフォルトを決め (REQ-OAUTH2-054)、
+// resource もなければ openid とする (REQ-OAUTH2-005)。resource を解決できなければ空を返し、
+// 続く resource の照合に invalid_target を返させる。
+func requestedScopesOf(
+	ctx context.Context, repo oauthports.McpResourceServerRepository,
+	client *oauthdomain.OAuth2Client, in AuthorizeRequestInput,
+) ([]string, error) {
+	if scopes := strings.Fields(in.Scope); len(scopes) > 0 {
+		return scopes, nil
 	}
-	return s
+	resources := slices.DeleteFunc(slices.Clone(in.Resource), func(value string) bool { return value == "" })
+	if len(resources) == 0 {
+		return []string{"openid"}, nil
+	}
+	if len(resources) > 1 || repo == nil {
+		return nil, nil
+	}
+	mcp, err := repo.FindByResource(ctx, tenantports.TenantID(ctx), resources[0])
+	if err != nil || mcp == nil || !mcp.IsActive() {
+		return nil, err
+	}
+	return mcp.DefaultScopesFor(*client), nil
 }
 
 func optional(s string) *string {

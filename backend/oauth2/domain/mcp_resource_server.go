@@ -7,6 +7,8 @@ package domain
 import (
 	"errors"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -45,6 +47,31 @@ type McpResourceServer struct {
 }
 
 func (m McpResourceServer) IsActive() bool { return m.State == McpResourceServerActive }
+
+// OfflineAccessScope はリフレッシュトークンの発行を求めるスコープである。リソースへの権限ではないので、
+// リソースサーバーのスコープとの照合から除く (REQ-OAUTH2-054)。
+const OfflineAccessScope = "offline_access"
+
+// DefaultScopesFor は、scope を省いてこのリソースを指した認可要求で、client が要求したものとして扱う
+// スコープを返す (REQ-OAUTH2-054)。リソースのスコープのうち client が登録したものに、client が
+// offline_access を登録しリフレッシュを許されていれば offline_access を加える。リソースと client に
+// 共通するスコープがなければ空を返す。
+func (m McpResourceServer) DefaultScopesFor(client OAuth2Client) []string {
+	registered := strings.Fields(client.Scope)
+	var scopes []string
+	for _, scope := range m.Scopes {
+		if scope != OfflineAccessScope && slices.Contains(registered, scope) && !slices.Contains(scopes, scope) {
+			scopes = append(scopes, scope)
+		}
+	}
+	if len(scopes) == 0 {
+		return nil
+	}
+	if slices.Contains(registered, OfflineAccessScope) && slices.Contains(client.GrantTypes, spec.GrantRefreshToken) {
+		scopes = append(scopes, OfflineAccessScope)
+	}
+	return scopes
+}
 
 func isAbsoluteURIWithoutFragment(value string) bool {
 	parsed, err := url.Parse(value)
