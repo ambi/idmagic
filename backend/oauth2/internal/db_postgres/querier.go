@@ -26,8 +26,8 @@ type Querier interface {
 	DeleteApprovalRequestsForUser(ctx context.Context, arg DeleteApprovalRequestsForUserParams) error
 	DeleteAuthorizationDetailType(ctx context.Context, arg DeleteAuthorizationDetailTypeParams) error
 	DeleteClient(ctx context.Context, arg DeleteClientParams) error
-	DeleteClientSessionsForClient(ctx context.Context, clientID string) error
-	DeleteConsentsForClient(ctx context.Context, clientID pgtype.UUID) (int64, error)
+	DeleteClientSessionsForClient(ctx context.Context, arg DeleteClientSessionsForClientParams) error
+	DeleteConsentsForClient(ctx context.Context, arg DeleteConsentsForClientParams) (int64, error)
 	// 本人の同意と Agent への代行を消し、消した行のうち撤回していない行の件数を返す。
 	DeleteConsentsForSub(ctx context.Context, userID string) (int32, error)
 	DeleteCrossAppAccessIssuePolicy(ctx context.Context, arg DeleteCrossAppAccessIssuePolicyParams) error
@@ -43,7 +43,7 @@ type Querier interface {
 	DeleteExpiredPARRequestsBatch(ctx context.Context, arg DeleteExpiredPARRequestsBatchParams) (int64, error)
 	DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpResourceServerParams) error
 	DeleteMcpToolCatalog(ctx context.Context, arg DeleteMcpToolCatalogParams) error
-	DeleteRefreshTokensForClient(ctx context.Context, clientID string) error
+	DeleteRefreshTokensForClient(ctx context.Context, arg DeleteRefreshTokensForClientParams) error
 	DeleteRefreshTokensForSub(ctx context.Context, userID string) error
 	// 単発 exchange の CAS。state='approved' の行だけを exchanged にして 1 行返す。
 	ExchangeDeviceCode(ctx context.Context, arg ExchangeDeviceCodeParams) (*ExchangeDeviceCodeRow, error)
@@ -74,11 +74,10 @@ type Querier interface {
 	GetMcpResourceServerByClientID(ctx context.Context, arg GetMcpResourceServerByClientIDParams) (*McpResourceServer, error)
 	GetMcpResourceServerByResource(ctx context.Context, arg GetMcpResourceServerByResourceParams) (*McpResourceServer, error)
 	GetMcpToolCatalog(ctx context.Context, arg GetMcpToolCatalogParams) (*GetMcpToolCatalogRow, error)
-	// refresh_tokens has no tenant_id; the owning client (client_id is unique
-	// across tenants and guaranteed by the foreign key) supplies it.
 	GetRefreshTokenByHash(ctx context.Context, hash string) (*GetRefreshTokenByHashRow, error)
 	GetRefreshTokenRotationState(ctx context.Context, id string) (*GetRefreshTokenRotationStateRow, error)
 	InsertAgentGuardrailPolicy(ctx context.Context, arg InsertAgentGuardrailPolicyParams) (int64, error)
+	InsertClientMetadataDocument(ctx context.Context, arg InsertClientMetadataDocumentParams) (int64, error)
 	InsertClientSecretCredential(ctx context.Context, arg InsertClientSecretCredentialParams) error
 	InsertCrossAppAccessIssuePolicy(ctx context.Context, arg InsertCrossAppAccessIssuePolicyParams) (int64, error)
 	InsertCrossAppAccessRedeemPolicy(ctx context.Context, arg InsertCrossAppAccessRedeemPolicyParams) (int64, error)
@@ -126,6 +125,7 @@ type Querier interface {
 	LockClientForApplicationDeletion(ctx context.Context, arg LockClientForApplicationDeletionParams) (bool, error)
 	LockClientForSecretIssuance(ctx context.Context, clientID string) (string, error)
 	LockClientForStandaloneDeletion(ctx context.Context, arg LockClientForStandaloneDeletionParams) (*LockClientForStandaloneDeletionRow, error)
+	LockClientForUpdate(ctx context.Context, arg LockClientForUpdateParams) (string, error)
 	// Update が最新の記録に変更を当てる間、行を固定する。
 	LockDeviceCodeByHash(ctx context.Context, arg LockDeviceCodeByHashParams) (*LockDeviceCodeByHashRow, error)
 	// 単発 expire の CAS。state='issued' の行だけを expired にして 1 行返す。

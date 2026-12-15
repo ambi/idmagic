@@ -61,7 +61,7 @@ ON CONFLICT (id) DO UPDATE SET
   updated_at = EXCLUDED.updated_at;
 
 -- name: GetApplicationProtocolKey :one
-SELECT COALESCE(c.client_id::text, s.entity_id, w.wtrealm, '')::text AS protocol_key
+SELECT COALESCE(c.client_id, s.entity_id, w.wtrealm, '')::text AS protocol_key
 FROM applications a
 LEFT JOIN oauth2_clients c ON c.application_id = a.id
 LEFT JOIN saml_service_providers s ON s.application_id = a.id
@@ -78,7 +78,7 @@ LEFT JOIN wsfed_relying_parties w ON w.application_id = a.id
 WHERE a.tenant_id = $1
   AND a.protocol_type = $2
   AND (
-    ($2 = 'oidc' AND c.client_id::text = $3)
+    ($2 = 'oidc' AND c.client_id = $3)
     OR ($2 = 'saml' AND s.entity_id = $3)
     OR ($2 = 'wsfed' AND w.wtrealm = $3)
   );

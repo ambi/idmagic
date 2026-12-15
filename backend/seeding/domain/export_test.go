@@ -64,7 +64,7 @@ func fullRelyingParty() *wsfeddomain.WsFedRelyingParty {
 
 // 構成マニフェストが表さない項目。表に載せた理由は書き出しの仕様（REQ-SEEDING-015）とモデルの節が定める。
 var (
-	clientFieldsNotExported = []string{"TenantID", "ApplicationID", "ClientSecretHash", "FirstParty", "CreatedAt", "UpdatedAt"}
+	clientFieldsNotExported = []string{"TenantID", "ApplicationID", "ClientSecretHash", "FirstParty", "MetadataDocument", "CreatedAt", "UpdatedAt"}
 	spFieldsNotExported     = []string{"TenantID", "ApplicationID", "CreatedAt", "UpdatedAt"}
 	rpFieldsNotExported     = []string{"TenantID", "ApplicationID", "EntraProfile", "CreatedAt", "UpdatedAt"}
 	appFieldsNotExported    = []string{"TenantID", "Status", "IconURL", "IconObjectKey", "CategoryIDs", "CreatedAt", "UpdatedAt", "Protocol"}
@@ -179,6 +179,8 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 	spiffe.TokenEndpointAuthMethod = oauthdomain.AuthMethodSpiffeJwt
 	federated := fullClient()
 	federated.TokenEndpointAuthMethod = oauthdomain.AuthMethodFederatedJwt
+	metadataDocument := fullClient()
+	metadataDocument.MetadataDocument = true
 	customProfile.IDPProfileID = "custom"
 
 	manifest, report := ExportConfiguration(ConfigurationSnapshot{
@@ -194,6 +196,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 			{Application: active("g2-federated", oidc), Client: federated},
 			{Application: active("h-missing", oidc)},
 			{Application: active("i-first-party", oidc), Client: firstParty},
+			{Application: active("j-cimd", oidc), Client: metadataDocument},
 		},
 		UnboundBindings: []string{"wsfed-rp:urn:z", "oauth2-client:dcr"},
 	})
@@ -217,6 +220,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 		{LogicalKey: "application:g2-federated", Reason: OmissionFederatedClient},
 		{LogicalKey: "application:h-missing", Reason: OmissionMissingBinding},
 		{LogicalKey: "application:i-first-party", Reason: OmissionFirstPartyClient},
+		{LogicalKey: "application:j-cimd", Reason: OmissionMetadataDocument},
 		{LogicalKey: "oauth2-client:dcr", Reason: OmissionUnboundBinding},
 		{LogicalKey: "wsfed-rp:urn:z", Reason: OmissionUnboundBinding},
 	}

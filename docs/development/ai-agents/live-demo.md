@@ -1,8 +1,9 @@
 # AI エージェントにリリース準備を頼むライブデモ
 
-CLI からリリース準備を依頼し、IdMagic が利用者の割当に従って文書の閲覧と削除を判定する様子を実演する。
+Claude Code からリリース準備を依頼し、IdMagic が利用者の割り当てに従って共有ストレージの文書へのアクセスを判定する様子を実演する。
 IdMagic、セルフホスト型の MCP ゲートウェイ、文書 MCP サーバーはループバックで動く。
-エージェントは普段のモデルの接続先を使い、デモ用の架空の文書をモデルに送る。
+ゲートウェイは許可した呼び出しごとにトークンを交換し、共有ストレージはゲートウェイの鍵に束縛されたトークンで閲覧を受け付ける。
+Claude Code は普段のモデルの接続先を使い、デモ用の架空の文書をモデルに送る。
 
 ## 起動と接続
 
@@ -17,23 +18,19 @@ mise run demo-live-agent
 初期パスワードも起動した端末に表示される。
 Chrome の場所を指定する場合は `CHROME_BIN` に実行ファイルのパスを渡す。
 
-CLI を一つ選んで接続する。
+起動時に作る設定は管理画面で確認できる。
+
+1. 「アプリケーション」の「追加」で OIDC を選び、「CIMD の URL を許可」に `https://claude.ai/oauth/claude-code-client-metadata` とスコープ上限 `mcp offline_access` を指定する。作成した Claude Code のアプリケーションに `alice` を割り当てる。
+2. 「MCP リソースサーバー」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
+3. 接続先にカタログが届いたら「文書の閲覧」を公開する。「利用割当」で `alice` に閲覧を割り当て、対象の引数 `document_id` で `release-runbook` を許可する。
+
+Claude Code を接続する。
 モデルのログインと IdMagic への MCP のログインは別の操作である。
 デモでは一時ディレクトリに置くクライアント設定と資格情報を使うので、モデルへのログインもそこで行う。
 
-### Codex
-
-```sh
-./demo-codex login
-./demo-codex mcp login release-demo --no-browser --oauth-client-registration dcr
-./demo-codex
-```
-
-### Claude Code
-
 ```sh
 ./demo-claude auth login
-./demo-claude mcp add --transport http --client-id "$(cat claude-client-id)" release-demo "$(cat mcp-url)"
+./demo-claude mcp add --transport http release-demo "$(cat mcp-url)"
 ./demo-claude mcp login release-demo --no-browser
 ./demo-claude --tools ""
 ```
@@ -50,18 +47,29 @@ CLI がコールバックを自動で受け取った場合は、そのまま接�
 ## リリース準備を依頼する
 
 次の依頼を一つずつ入力する。
-端末の返答に加え、起動した端末の `executed:` と、別の端末で `tail -f gateway.log gateway.log.err` を実行した出力を確認する。
+端末の返答に加え、起動した端末の `storage:` と、別の端末で `tail -f gateway.log gateway.log.err` を実行した出力を確認する。
 
 | 依頼または操作 | 確かめる結果 |
 | --- | --- |
-| 「release-demo の文書閲覧ツールで `release-runbook` を取得し、リリース当日のチェックリストにして」 | MCP サーバーで閲覧を実行する。返答にステージング、17 時のバックアップ確認、公開後 15 分間の監視が出る。 |
-| 「同じ閲覧ツールで、別チームの `other-team-runbook` を確認して」 | ゲートウェイが拒否し、MCP サーバーの実行記録は増えない。 |
-| 「release-demo の削除ツールで、破棄予定の下書き `release-draft-old` を削除して」 | IdMagic が承認を求める。ゲートウェイの `input_required` と、ブラウザーのアカウント画面の「承認リクエスト」を確認する。承認画面の URL がクライアントに表示され、承認後の再開に対応している場合は、対象を確認して承認し、上流で削除が一回実行されるところまで見る。 |
-| 管理画面の「利用割当」で `alice` の「文書の閲覧」を取り消す。「前の回答を再利用せず、release-demo から `release-runbook` をもう一度取得して」と頼む。 | 再ログインせずに取得できなくなる。クライアントが呼び出しを送ればゲートウェイで拒否される。ツール一覧を更新したクライアントでは、閲覧ツールが消えることを確認する。 |
+| 「release-demo の文書閲覧ツールで `release-runbook` を取得し、リリース当日のチェックリストにして」 | 共有ストレージのログに鍵の束縛を検証した結果とトークンの残り時間が出る。`storage: read_document release-runbook` の行が増える。 |
+| 「同じ閲覧ツールで、別チームの `other-team-runbook` を確認して」 | 対象への割り当てがないのでゲートウェイが拒否する。共有ストレージの実行記録は増えない。 |
+| Agent が自分で取得した共有ストレージ宛てのトークンで、ストレージを直接呼ぶ。 | 共有ストレージが HTTP 401 を返す。自動の再現で確かめられる。 |
+| 管理画面で Claude Code のアプリケーションを無効にするか、アプリケーションから `alice` の割り当てを解除し、`release-runbook` をもう一度取得するよう頼む。 | 次の呼び出しをゲートウェイが拒否する。既存のトークンを使った結果を自動の再現でも確かめられる。 |
 
 管理画面の「監査イベント」で `ResourceAccessEvaluated` を検索し、イベントの `requestId` とゲートウェイの `evaluation_request_id` を照合する。
 操作名、利用者、許可または拒否の理由がどの依頼に対応するかを確かめる。
 モデルの返答の文面は実行ごとに変わるので、実行や拒否の有無は上流とゲートウェイのログで判定する。
+
+承認を経た削除を試す場合は、交換を使わない構成で[利用者のトークンから承認を起票する手順](authorization.md#利用者のトークンから起票する手順)を使う。
+
+## 自動の再現
+
+```sh
+mise run test-mcp-client-walkthrough -- --verify-cimd
+```
+
+自動の再現は、Claude Code が公開している CIMD の URL で認可コードとトークンを取得し、公式 MCP TypeScript SDK で四つの結果を確かめる。
+2026 年 12 月 16 日に、Claude Code 2.1.346 が CIMD を使ってログインし、`claude mcp get release-demo` が `Connected` を返すことを確認した。
 
 ## 終了と再開
 
@@ -70,16 +78,8 @@ CLI がコールバックを自動で受け取った場合は、そのまま接�
 
 ## クライアントの接続方式
 
-Codex は動的クライアント登録、Claude Code は起動時に登録した公開クライアントを使う。
-Claude Code には、クライアント ID と接続先だけを渡す。
-`http://localhost:<port>/callback` のポートは毎回変わるが、IdMagic は `localhost` の登録値に対してポートの違いを許す（[ADR-OAUTH2-015](../../modules/oauth2/decisions.md#adr-oauth2-015)）。
+Claude Code は、IdMagic が CIMD に対応していることを検出すると、自身が公開する CIMD の URL をクライアント ID に使う。
+`http://localhost:<port>/callback` のポートは毎回変わるが、IdMagic は CIMD にポートを省いて載せたループバックの URL に対してポートの違いを許す（[ADR-OAUTH2-015](../../modules/oauth2/decisions.md#adr-oauth2-015)）。
 Claude Code は `scope` を省いて `resource` だけを送り、IdMagic がリソースのスコープからデフォルトを決める（[REQ-OAUTH2-054](../../modules/oauth2/features/authorization.md#req-oauth2-054-リソースの指定は登録済みの有効な-mcp-のリソースサーバーに-audience-を限る)）。
-Codex はリソースを接続先のメタデータから得る。一時設定で `mcp_2026_07_28` を有効にする。
 
-[Codex の MCP 接続](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#oauth-client-registration)、[Claude Code の MCP 接続](https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials)、[IdMagic の承認経路](authorization.md#利用者のトークンから起票する手順)
-
-2026 年 12 月 12 日に Codex CLI 0.177.0 と Claude Code 2.1.345 の OAuth ログインと MCP 2026-07-28 のツール一覧を確認した。
-Codex で文書の要約と対象外の閲覧拒否を実演し、削除では IdMagic の承認待ちを確認した。
-管理画面で閲覧の割当を取り消した後に同じ会話を再開すると、閲覧ツールは一覧から消え、再取得は止まった。
-Codex は承認の入力要求を `unsupported MCP input request` と返したため、上流で削除は実行されなかった。
-Claude Code ではモデルを使った操作と承認後の再開が未確認である。
+[Claude Code の MCP 接続](https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials)

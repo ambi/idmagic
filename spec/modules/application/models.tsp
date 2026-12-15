@@ -440,6 +440,8 @@ model AdminApplicationCreateResponse {
 @doc("アプリケーションの詳細画面のための、Application の OIDC のプロトコルが指す OAuth2 クライアントの実際の設定。高度なフィールドも含む。`token_endpoint_auth_method`、`client_type`、`fapi_profile` は更新の契約の下で変えられず、参考として示すだけである。")
 model ApplicationOidcConfig {
   client_id: string;
+  @doc("管理者が許可した Client ID Metadata Document の URL。CIMD のアプリケーションで返す。")
+  client_id_metadata_document?: url;
   client_type: ClientType;
   redirect_uris: string[];
   grant_types: GrantType[];
@@ -511,7 +513,7 @@ model AdminApplicationDetailResponse {
 }
 
 
-@doc("OIDC のプロトコルの設定を更新するリクエスト。指定したフィールドだけを変える。高度なフィールドは含むが、`token_endpoint_auth_method` など更新の契約の下で変えられないフィールドは含まない。")
+@doc("OIDC のプロトコルの設定を更新するリクエスト。指定したフィールドだけを変える。CIMD のアプリケーションで指定できるのは `scope` だけで、ほかのフィールドは `invalid_request` で拒否される。")
 model ApplicationOidcConfigUpdateRequest {
   redirect_uris?: string[];
   grant_types?: GrantType[];

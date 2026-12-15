@@ -27,20 +27,30 @@ func (q *Queries) DeleteClient(ctx context.Context, arg DeleteClientParams) erro
 }
 
 const deleteClientSessionsForClient = `-- name: DeleteClientSessionsForClient :exec
-DELETE FROM oauth2_client_sessions WHERE client_id = $1
+DELETE FROM oauth2_client_sessions WHERE tenant_id = $1 AND client_id = $2
 `
 
-func (q *Queries) DeleteClientSessionsForClient(ctx context.Context, clientID string) error {
-	_, err := q.db.Exec(ctx, deleteClientSessionsForClient, clientID)
+type DeleteClientSessionsForClientParams struct {
+	TenantID string
+	ClientID string
+}
+
+func (q *Queries) DeleteClientSessionsForClient(ctx context.Context, arg DeleteClientSessionsForClientParams) error {
+	_, err := q.db.Exec(ctx, deleteClientSessionsForClient, arg.TenantID, arg.ClientID)
 	return err
 }
 
 const deleteConsentsForClient = `-- name: DeleteConsentsForClient :execrows
-DELETE FROM consents WHERE client_id = $1
+DELETE FROM consents WHERE tenant_id = $1 AND client_id = $2
 `
 
-func (q *Queries) DeleteConsentsForClient(ctx context.Context, clientID pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteConsentsForClient, clientID)
+type DeleteConsentsForClientParams struct {
+	TenantID string
+	ClientID pgtype.Text
+}
+
+func (q *Queries) DeleteConsentsForClient(ctx context.Context, arg DeleteConsentsForClientParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConsentsForClient, arg.TenantID, arg.ClientID)
 	if err != nil {
 		return 0, err
 	}
@@ -48,11 +58,16 @@ func (q *Queries) DeleteConsentsForClient(ctx context.Context, clientID pgtype.U
 }
 
 const deleteRefreshTokensForClient = `-- name: DeleteRefreshTokensForClient :exec
-DELETE FROM refresh_tokens WHERE client_id = $1
+DELETE FROM refresh_tokens WHERE tenant_id = $1 AND client_id = $2
 `
 
-func (q *Queries) DeleteRefreshTokensForClient(ctx context.Context, clientID string) error {
-	_, err := q.db.Exec(ctx, deleteRefreshTokensForClient, clientID)
+type DeleteRefreshTokensForClientParams struct {
+	TenantID string
+	ClientID string
+}
+
+func (q *Queries) DeleteRefreshTokensForClient(ctx context.Context, arg DeleteRefreshTokensForClientParams) error {
+	_, err := q.db.Exec(ctx, deleteRefreshTokensForClient, arg.TenantID, arg.ClientID)
 	return err
 }
 
@@ -62,7 +77,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris
+  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1 AND client_id = $2
 `
@@ -105,13 +120,45 @@ func (q *Queries) GetClientByID(ctx context.Context, arg GetClientByIDParams) (*
 		&i.FirstParty,
 		&i.ClaimPolicy,
 		&i.PostLogoutRedirectUris,
+		&i.MetadataDocument,
 	)
 	return &i, err
 }
 
+const insertClientMetadataDocument = `-- name: InsertClientMetadataDocument :execrows
+INSERT INTO oauth2_clients (
+  tenant_id, client_id, client_type, token_endpoint_auth_method, grant_types, redirect_uris,
+  scope, id_token_signed_response_alg, fapi_profile, created_at, updated_at, metadata_document
+) VALUES ($1, $2, 'public', 'none', '[]'::jsonb, '[]'::jsonb, $3, $4, 'none', $5, $5, TRUE)
+ON CONFLICT (tenant_id, client_id) DO NOTHING
+`
+
+type InsertClientMetadataDocumentParams struct {
+	TenantID                 string
+	ClientID                 string
+	Scope                    string
+	IDTokenSignedResponseAlg string
+	CreatedAt                time.Time
+}
+
+func (q *Queries) InsertClientMetadataDocument(ctx context.Context, arg InsertClientMetadataDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertClientMetadataDocument,
+		arg.TenantID,
+		arg.ClientID,
+		arg.Scope,
+		arg.IDTokenSignedResponseAlg,
+		arg.CreatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertClientSecretCredential = `-- name: InsertClientSecretCredential :exec
-INSERT INTO oauth2_client_secrets (id, client_id, secret_hash, created_at, expires_at, revoked_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO oauth2_client_secrets (id, client_id, secret_hash, created_at, expires_at, revoked_at, tenant_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+  (SELECT c.tenant_id FROM oauth2_clients c WHERE c.client_id = $2 AND NOT c.metadata_document))
 `
 
 type InsertClientSecretCredentialParams struct {
@@ -136,7 +183,7 @@ func (q *Queries) InsertClientSecretCredential(ctx context.Context, arg InsertCl
 }
 
 const listClientSecretCredentials = `-- name: ListClientSecretCredentials :many
-SELECT id, client_id, secret_hash, created_at, expires_at, revoked_at
+SELECT id, tenant_id, client_id, secret_hash, created_at, expires_at, revoked_at
 FROM oauth2_client_secrets
 WHERE client_id = $1
 ORDER BY created_at
@@ -153,6 +200,7 @@ func (q *Queries) ListClientSecretCredentials(ctx context.Context, clientID stri
 		var i Oauth2ClientSecret
 		if err := rows.Scan(
 			&i.ID,
+			&i.TenantID,
 			&i.ClientID,
 			&i.SecretHash,
 			&i.CreatedAt,
@@ -175,7 +223,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris
+  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
 ORDER BY created_at
@@ -220,6 +268,7 @@ func (q *Queries) ListClientsByTenant(ctx context.Context, tenantID string) ([]*
 			&i.FirstParty,
 			&i.ClaimPolicy,
 			&i.PostLogoutRedirectUris,
+			&i.MetadataDocument,
 		); err != nil {
 			return nil, err
 		}
@@ -237,7 +286,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris
+  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
 ORDER BY client_id
@@ -291,6 +340,7 @@ func (q *Queries) ListClientsByTenantPage(ctx context.Context, arg ListClientsBy
 			&i.FirstParty,
 			&i.ClaimPolicy,
 			&i.PostLogoutRedirectUris,
+			&i.MetadataDocument,
 		); err != nil {
 			return nil, err
 		}
@@ -308,10 +358,10 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris
+  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
-  AND client_id > $2::uuid
+  AND client_id > $2::text
 ORDER BY client_id
 LIMIT $3
 `
@@ -363,6 +413,7 @@ func (q *Queries) ListClientsByTenantPageAfter(ctx context.Context, arg ListClie
 			&i.FirstParty,
 			&i.ClaimPolicy,
 			&i.PostLogoutRedirectUris,
+			&i.MetadataDocument,
 		); err != nil {
 			return nil, err
 		}
@@ -380,10 +431,10 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris
+  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
-  AND client_id < $2::uuid
+  AND client_id < $2::text
 ORDER BY client_id DESC
 LIMIT $3
 `
@@ -433,6 +484,7 @@ func (q *Queries) ListClientsByTenantPageBefore(ctx context.Context, arg ListCli
 			&i.FirstParty,
 			&i.ClaimPolicy,
 			&i.PostLogoutRedirectUris,
+			&i.MetadataDocument,
 		); err != nil {
 			return nil, err
 		}
@@ -463,7 +515,7 @@ func (q *Queries) LockClientForApplicationDeletion(ctx context.Context, arg Lock
 const lockClientForSecretIssuance = `-- name: LockClientForSecretIssuance :one
 SELECT client_id
 FROM oauth2_clients
-WHERE client_id = $1
+WHERE client_id = $1 AND NOT metadata_document
 FOR UPDATE
 `
 
@@ -496,6 +548,25 @@ func (q *Queries) LockClientForStandaloneDeletion(ctx context.Context, arg LockC
 	return &i, err
 }
 
+const lockClientForUpdate = `-- name: LockClientForUpdate :one
+SELECT client_id
+FROM oauth2_clients
+WHERE tenant_id = $1 AND client_id = $2
+FOR UPDATE
+`
+
+type LockClientForUpdateParams struct {
+	TenantID string
+	ClientID string
+}
+
+func (q *Queries) LockClientForUpdate(ctx context.Context, arg LockClientForUpdateParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockClientForUpdate, arg.TenantID, arg.ClientID)
+	var client_id string
+	err := row.Scan(&client_id)
+	return client_id, err
+}
+
 const updateClientSecretCredential = `-- name: UpdateClientSecretCredential :exec
 UPDATE oauth2_client_secrets
 SET expires_at = $2, revoked_at = $3
@@ -526,9 +597,9 @@ INSERT INTO oauth2_clients (
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
-ON CONFLICT (client_id) DO UPDATE SET
+  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+ON CONFLICT (tenant_id, client_id) DO UPDATE SET
   client_secret_hash = COALESCE(EXCLUDED.client_secret_hash, oauth2_clients.client_secret_hash),
   client_name = EXCLUDED.client_name,
   client_type = EXCLUDED.client_type,
@@ -583,6 +654,7 @@ type UpsertClientParams struct {
 	ClaimPolicy                        []byte
 	RequirePkce                        bool
 	PostLogoutRedirectUris             []byte
+	MetadataDocument                   bool
 }
 
 func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) error {
@@ -614,6 +686,7 @@ func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) erro
 		arg.ClaimPolicy,
 		arg.RequirePkce,
 		arg.PostLogoutRedirectUris,
+		arg.MetadataDocument,
 	)
 	return err
 }

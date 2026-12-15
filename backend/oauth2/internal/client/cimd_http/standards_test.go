@@ -24,6 +24,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,7 +33,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	authorizationmemory "github.com/ambi/idmagic/backend/oauth2/internal/authorization/db_memory"
 	authorizationusecases "github.com/ambi/idmagic/backend/oauth2/internal/authorization/usecases"
-	clientmemory "github.com/ambi/idmagic/backend/oauth2/internal/client/db_memory"
 	clientdomain "github.com/ambi/idmagic/backend/oauth2/internal/client/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
@@ -96,11 +96,11 @@ func (h *metadataHost) clientIDURL() string { return h.server.URL + documentPath
 
 // resolution は、このサーバーの証明書を信頼する http.Client の上に
 // 製品と同じ Fetcher と ClientRepositoryWithCIMD を組み立てる。
-// 登録簿は空にする。CIMD の解決は登録簿を外したときにだけ走る。
+// 登録簿はどの URL も許可したものとして返す。
 func (h *metadataHost) resolution() (*ClientRepositoryWithCIMD, *[]spec.DomainEvent) {
 	emitted := &[]spec.DomainEvent{}
 	return &ClientRepositoryWithCIMD{
-		OAuth2ClientRepository: clientmemory.NewClientRepository(),
+		OAuth2ClientRepository: newAllowEveryDocument(),
 		Fetcher:                newFetcherWithClient(h.server.Client()),
 		Emit:                   func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
 	}, emitted
@@ -297,7 +297,7 @@ func (h *scriptedHost) clientIDURL() string { return h.server.URL + documentPath
 func (h *scriptedHost) resolution() (*ClientRepositoryWithCIMD, *[]spec.DomainEvent) {
 	emitted := &[]spec.DomainEvent{}
 	return &ClientRepositoryWithCIMD{
-		OAuth2ClientRepository: clientmemory.NewClientRepository(),
+		OAuth2ClientRepository: newAllowEveryDocument(),
 		Fetcher:                newFetcherWithClient(h.server.Client()),
 		Emit:                   func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
 	}, emitted
@@ -553,7 +553,7 @@ func TestResolvedClientIDMetadataDocumentIsCachedRegardlessOfHTTPCacheHeaders(t 
 	if got := host.requests.Load(); got != 1 {
 		t.Fatalf("サーバーが受けた要求は %d 件、期待は 1 件 (2 回目はキャッシュから返る)", got)
 	}
-	if second != first {
+	if !reflect.DeepEqual(second, first) {
 		t.Errorf("2 回目が 1 回目と同じ文書から組み立てられていない")
 	}
 

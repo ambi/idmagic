@@ -19,8 +19,8 @@ type RefreshTokenStore struct{ Pool sharedpg.DB }
 
 func (s *RefreshTokenStore) queries() *oauth2pg.Queries { return oauth2pg.New(s.Pool) }
 
-func (s *RefreshTokenStore) DeleteForClient(ctx context.Context, _, clientID string) error {
-	return s.queries().DeleteRefreshTokensForClient(ctx, clientID)
+func (s *RefreshTokenStore) DeleteForClient(ctx context.Context, tenantID, clientID string) error {
+	return s.queries().DeleteRefreshTokensForClient(ctx, oauth2pg.DeleteRefreshTokensForClientParams{TenantID: tenantID, ClientID: clientID})
 }
 
 func (s *RefreshTokenStore) FindByHash(ctx context.Context, hash string) (*oauthdomain.RefreshTokenRecord, error) {
@@ -157,7 +157,8 @@ func refreshInsertParams(rec *oauthdomain.RefreshTokenRecord) (oauth2pg.InsertRe
 		acr = pgtype.Text{String: *rec.ACR, Valid: true}
 	}
 	return oauth2pg.InsertRefreshTokenParams{
-		ID: rec.ID, Hash: rec.Hash, FamilyID: rec.FamilyID,
+		TenantID: rec.TenantID,
+		ID:       rec.ID, Hash: rec.Hash, FamilyID: rec.FamilyID,
 		ParentID: parentID, ClientID: rec.ClientID, UserID: rec.UserID, Scopes: scopes, IssuedAt: rec.IssuedAt,
 		ExpiresAt: rec.ExpiresAt, AbsoluteExpiresAt: rec.AbsoluteExpiresAt, Revoked: rec.Revoked, Rotated: rec.Rotated,
 		Column13: string(constraint), Sid: sid, Resource: resource,

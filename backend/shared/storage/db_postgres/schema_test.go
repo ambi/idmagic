@@ -14,11 +14,11 @@ func TestPostgresSchemaReferentialIntegrityConstraints(t *testing.T) {
 	schema := string(sql)
 	required := []string{
 		"CONSTRAINT users_tenant_id_unique UNIQUE (tenant_id, id)",
-		"CONSTRAINT consents_user_fkey\n        FOREIGN KEY (user_id)\n        REFERENCES users(id) ON DELETE RESTRICT",
-		"CONSTRAINT refresh_tokens_user_fkey\n        FOREIGN KEY (user_id)\n        REFERENCES users(id) ON DELETE RESTRICT",
+		"CONSTRAINT consents_user_fkey\n        FOREIGN KEY (tenant_id, user_id)\n        REFERENCES users(tenant_id, id) ON DELETE RESTRICT",
+		"CONSTRAINT refresh_tokens_user_fkey\n        FOREIGN KEY (tenant_id, user_id)\n        REFERENCES users(tenant_id, id) ON DELETE RESTRICT",
 		"CONSTRAINT signing_keys_tenant_id_fkey\n        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT",
 		"CONSTRAINT agents_owner_fkey\n        FOREIGN KEY (owner_user_id)\n        REFERENCES users(id) ON DELETE RESTRICT",
-		"CONSTRAINT agent_credential_bindings_client_fkey\n        FOREIGN KEY (client_id)\n        REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT",
+		"CONSTRAINT agent_credential_bindings_client_fkey\n        FOREIGN KEY (tenant_id, client_id)\n        REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT",
 		"CONSTRAINT applications_tenant_id_fkey\n        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT",
 		"CONSTRAINT applications_protocol_identity_unique\n        UNIQUE (id, tenant_id, protocol_type)",
 		"CONSTRAINT oauth2_clients_application_fkey\n        FOREIGN KEY (application_id, tenant_id, application_protocol_type)\n        REFERENCES applications(id, tenant_id, protocol_type) ON DELETE CASCADE",

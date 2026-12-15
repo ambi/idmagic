@@ -5,17 +5,18 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { Client } from "@modelcontextprotocol/client";
+import { Client, createPrivateKeyJwtAuth, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { connectAgent } from "./agent.ts";
 import { generateAgentKey } from "./keygen.ts";
-import { configureLiveDemo, prepareLiveWorkspace, releaseDocuments } from "./live-demo.ts";
+import { claudeMetadataURL, configureLiveDemo, configureLiveStorage, prepareLiveWorkspace, releaseDocuments, storageResource, storageScope } from "./live-demo.ts";
 import { startDocumentServer } from "./server.ts";
 import { demonstrateWag } from "./wag.ts";
 
 const adminConsoleClientID = "00000000-0000-4000-8000-000000000022";
 const adminUser = "alice";
 const adminPassword = "demo-password-1234";
-const live = process.argv.includes("--live");
+const verifyCimd = process.argv.includes("--verify-cimd");
+const live = process.argv.includes("--live") || verifyCimd;
 
 type Check = { step: string; expected: string; observed: string; ok: boolean };
 const checks: Check[] = [];
@@ -139,8 +140,8 @@ function storeCookies(jar: Jar, response: Response) {
 }
 const cookieHeader = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
 
-/** 管理画面と同じ認可コードフローで管理者としてログインし、管理 API のトークンを得る。 */
-async function loginAsAdmin(realm: string, ca: string): Promise<string> {
+/** 認可コードフローで管理 API または MCP の接続先のトークンを得る。 */
+async function loginWithAuthorizationCode(realm: string, ca: string, resource?: string): Promise<string> {
   const jar: Jar = new Map();
   const call = async (url: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
@@ -149,7 +150,8 @@ async function loginAsAdmin(realm: string, ca: string): Promise<string> {
     storeCookies(jar, response);
     return response;
   };
-  const redirectURI = `${realm}/callback`;
+  const redirectURI = resource ? `http://localhost:${freePort()}/callback` : `${realm}/callback`;
+  const clientID = resource ? claudeMetadataURL : adminConsoleClientID;
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const follow = async (start: string): Promise<string | undefined> => {
@@ -164,8 +166,9 @@ async function loginAsAdmin(realm: string, ca: string): Promise<string> {
     throw new Error("リダイレクトが多すぎます。");
   };
   const authorize = `${realm}/authorize?${new URLSearchParams({
-    response_type: "code", client_id: adminConsoleClientID, redirect_uri: redirectURI,
-    scope: "openid profile idmagic.admin", state: randomBytes(16).toString("base64url"),
+    response_type: "code", client_id: clientID, redirect_uri: redirectURI,
+    ...(resource ? { resource } : { scope: "openid profile idmagic.admin" }),
+    state: randomBytes(16).toString("base64url"),
     code_challenge: challenge, code_challenge_method: "S256",
   })}`;
   await follow(authorize);
@@ -177,15 +180,26 @@ async function loginAsAdmin(realm: string, ca: string): Promise<string> {
   });
   if (login.status !== 200) throw new Error(`ログインできません: HTTP ${login.status} ${await login.text()}`);
   const { redirect_to } = (await login.json()) as { redirect_to: string };
-  const code = await follow(new URL(redirect_to, realm).toString());
+  let code = await follow(new URL(redirect_to, realm).toString());
+  if (!code && resource) {
+    const transaction = await (await call(`${realm}/api/auth/transaction`)).json() as { csrf_token: string };
+    const consent = await call(`${realm}/api/auth/consent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: new URL(realm).origin, "X-Csrf-Token": transaction.csrf_token },
+      body: JSON.stringify({ action: "allow" }),
+    });
+    if (!consent.ok) throw new Error(`同意が失敗しました: HTTP ${consent.status} ${await consent.text()}`);
+    const result = await consent.json() as { redirect_to: string };
+    code = await follow(new URL(result.redirect_to, realm).toString());
+  }
   if (!code) throw new Error("認可コードを得られません。");
   const token = await call(`${realm}/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectURI, client_id: adminConsoleClientID, code_verifier: verifier }),
+    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectURI, client_id: clientID, code_verifier: verifier }),
   });
   const body = (await token.json()) as { access_token?: string };
-  if (!body.access_token) throw new Error(`管理 API のトークンを得られません: ${JSON.stringify(body)}`);
+  if (!body.access_token) throw new Error(`アクセストークンを得られません: ${JSON.stringify(body)}`);
   return body.access_token;
 }
 
@@ -201,6 +215,33 @@ function adminAPI(realm: string, ca: string, token: string) {
     if (response.status >= 300) throw new Error(`${method} ${path}: HTTP ${response.status} ${text}`);
     return (text ? JSON.parse(text) : undefined) as T;
   };
+}
+
+async function registerAgent(admin: ReturnType<typeof adminAPI>, scope: string) {
+  const { privateJwk, publicJwk } = await generateAgentKey();
+  const name = "文書アシスタント";
+  const agent = await admin<{ id: string }>("POST", "/api/admin/v1/agents", { name, kind: "autonomous" });
+  const { client } = await admin<{ client: { client_id: string } }>("POST", "/api/admin/v1/clients", {
+    client_name: name, client_type: "confidential", redirect_uris: [], grant_types: ["client_credentials"],
+    token_endpoint_auth_method: "private_key_jwt", scope, jwks: { keys: [publicJwk] }, fapi_profile: "none",
+  });
+  await admin("POST", `/api/admin/v1/agents/${agent.id}/credentials`, { client_id: client.client_id });
+  return { agent, clientID: client.client_id, privateJwk };
+}
+
+async function directAgentToken(admin: ReturnType<typeof adminAPI>, realm: string, ca: string) {
+  await admin("POST", "/api/admin/v1/mcp-resource-servers", {
+    resource: storageResource, name: "共有ストレージへの直接接続", scopes: [storageScope],
+  });
+  const { clientID, privateJwk } = await registerAgent(admin, storageScope);
+  const tokenURL = `${realm}/token`;
+  const body = new URLSearchParams({ grant_type: "client_credentials", resource: storageResource, scope: storageScope });
+  const headers = new Headers({ "Content-Type": "application/x-www-form-urlencoded" });
+  await createPrivateKeyJwtAuth({ issuer: clientID, subject: clientID, privateKey: privateJwk as Record<string, unknown>, alg: "PS256" })(headers, body, tokenURL);
+  const response = await fetch(tokenURL, { method: "POST", headers, body, tls: { ca } } as RequestInit);
+  const result = await response.json() as { access_token?: string; error?: string };
+  if (!response.ok || !result.access_token) throw new Error(`Agent のトークンを得られません: ${result.error ?? response.status}`);
+  return result.access_token;
 }
 
 // --- 試験の本体 ---------------------------------------------------------------
@@ -222,7 +263,7 @@ async function main() {
 
   // 1. IdMagic を https の発行者で起動する。
   const apiPort = freePort();
-  const uiPort = live ? freePort() : undefined;
+  const uiPort = live && !verifyCimd ? freePort() : undefined;
   const idmagicFront = tlsFront(tls, `http://127.0.0.1:${uiPort ?? apiPort}`);
   const origin = `https://localhost:${idmagicFront.port}`;
   const realm = `${origin}/realms/default`;
@@ -250,15 +291,16 @@ async function main() {
   await Promise.race([ready, idmagicExit]);
 
   // 2. 管理者としてログインする。以降の設定は管理画面と同じ管理 API で行う。
-  const admin = adminAPI(realm, tls.cert, await loginAsAdmin(realm, tls.cert));
+  const admin = adminAPI(realm, tls.cert, await loginWithAuthorizationCode(realm, tls.cert));
   if (process.argv.includes("--wag")) {
     await demonstrateWag(realm, tls, admin, check);
     return;
   }
 
-  // 3. 改修していない MCP サーバーを起動する。
-  const upstream = live
-    ? startDocumentServer(0, (line) => console.log(`executed: ${line}`), releaseDocuments)
+  // 3. ライブデモでは共有ストレージが交換後のトークンと鍵の証明を検証する。
+  const storage = live ? await configureLiveStorage(workDir, realm, tls.cert) : undefined;
+  const upstream = storage
+    ? startDocumentServer(0, (line) => console.log(`storage: ${line}`), releaseDocuments, storage.authorize)
     : startDocumentServer();
   cleanups.push(() => upstream.stop());
 
@@ -270,6 +312,7 @@ async function main() {
   const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
     resource, name: serverName, client_id: evaluator.client_id,
+    ...(storage ? { downstream: { resource: storageResource, scopes: [storageScope] } } : {}),
   });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${evaluator.client_secret}\n`, { mode: 0o600 });
@@ -285,6 +328,7 @@ async function main() {
     `  client_secret_file: ${secretFile}`,
     "mapping:",
     "  catalog: true",
+    ...(storage ? ["downstream:", `  resource: ${storageResource}`, `  dpop_key_file: ${storage.keyFile}`] : []),
     "",
   ].join("\n"), { mode: 0o600 });
   const gateway = spawnLogged("gateway", [gatewayBin, "--config", configFile], {});
@@ -293,20 +337,46 @@ async function main() {
   const catalog = await waitFor("Gateway のツールカタログ", async () => {
     if (gateway.child.exitCode !== null) throw new Error(`ゲートウェイが終了しました（${gateway.logFile}.err）`);
     const body = await admin<{ tools?: { name: string; title?: string }[] }>("GET", `/api/admin/v1/mcp-resource-servers/${server.id}/tool-catalog`).catch(() => undefined);
-    return body?.tools && body.tools.length >= 4 ? body.tools : undefined;
+    return body?.tools?.length === (storage ? 1 : 4) ? body.tools : undefined;
   });
   if (live) {
-    const clientId = await configureLiveDemo(admin, server.id, serverName, catalog);
-    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, server.id, clientId);
+    const applicationID = await configureLiveDemo(admin, server.id, serverName, catalog);
+    if (verifyCimd) {
+      const token = await loginWithAuthorizationCode(realm, tls.cert, resource);
+      const requests: Recorded[] = [];
+      const transport = new StreamableHTTPClientTransport(new URL(resource), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+        fetch: recordingFetch(tls.cert, requests),
+      });
+      const client = new Client({ name: "CIMD walkthrough", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+      await client.connect(transport);
+      cleanups.unshift(() => client.close());
+      const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
+      const allowed = await outcome(() => call("release-runbook"));
+      check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
+      const forbidden = await outcome(() => call("other-team-runbook"));
+      check("別チームの文書", "ゲートウェイで拒否する", forbidden, forbidden !== "ok" && upstream.calls.length === 1);
+      const agentToken = await directAgentToken(admin, realm, tls.cert);
+      const direct = await fetch(upstream.url, {
+        method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_document", arguments: { document_id: "release-runbook" } } }),
+      });
+      check("ストレージへの直接呼び出し", "401 を返す", `HTTP ${direct.status}`, direct.status === 401 && upstream.calls.length === 1);
+      await admin("PATCH", `/api/admin/v1/applications/${applicationID}`, { status: "disabled" });
+      const disabled = await outcome(() => call("release-runbook"));
+      check("CIMD アプリケーションの停止", "同じトークンの次の呼び出しを拒否する", disabled, disabled !== "ok" && upstream.calls.length === 1);
+      return;
+    }
+    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, applicationID);
     console.log("ライブデモを起動しました。デモの終了は Ctrl+C です。");
     console.log(`  接続先: ${resource}`);
     console.log(`  管理画面: ${realm}/admin`);
-    console.log(`  承認リクエスト: ${realm}/account/approvals`);
+    console.log(`  Claude Code のアプリケーション: ${realm}/admin/applications/${applicationID}`);
     console.log(`  監査イベント: ${realm}/admin/audit_events`);
     console.log(`  デモ用のログイン: ${adminUser} / ${adminPassword}`);
     console.log(`  別の端末で実行: cd ${workspace}`);
     console.log("  ブラウザー: ./demo-browser");
-    console.log("  クライアント: ./demo-claude または ./demo-codex");
+    console.log("  クライアント: ./demo-claude");
     console.log("  ゲートウェイのログ: tail -f gateway.log gateway.log.err");
     await Promise.race([idmagicExit, unexpectedExit(gateway)]);
     return;
@@ -328,13 +398,7 @@ async function main() {
   const assignment = (name: string) => published.access_rules.find((r) => r.tool.name === name)?.tool.assignment_resource_id ?? "";
 
   // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、閲覧、更新、公開を割り当てる。削除は割り当てない。
-  const { privateJwk, publicJwk } = await generateAgentKey();
-  const agent = await admin<{ id: string }>("POST", "/api/admin/v1/agents", { name: "文書アシスタント", kind: "autonomous" });
-  const agentClient = await admin<{ client: { client_id: string } }>("POST", "/api/admin/v1/clients", {
-    client_name: "文書アシスタント", client_type: "confidential", redirect_uris: [], grant_types: ["client_credentials"],
-    token_endpoint_auth_method: "private_key_jwt", scope: "mcp", jwks: { keys: [publicJwk] }, fapi_profile: "none",
-  });
-  await admin("POST", `/api/admin/v1/agents/${agent.id}/credentials`, { client_id: agentClient.client.client_id });
+  const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
   const tuple = (name: string) => ({ resource_type: "idmagic_mcp_operation", resource_id: assignment(name), relation: "invoke", subject_type: "agent", subject_id: agent.id });
   await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: ["read_document", "write_document", "publish_document"].map(tuple) });
 
@@ -344,7 +408,7 @@ async function main() {
   let client: Client;
   {
     client = await connectAgent({
-      url: resource, clientId: agentClient.client.client_id, privateKey: privateJwk, issuer: realm,
+      url: resource, clientId: agentClientID, privateKey: privateJwk, issuer: realm,
       fetch: recordingFetch(tls.cert, exchanges),
     });
     cleanups.unshift(() => client.close());

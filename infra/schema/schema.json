@@ -201,13 +201,18 @@
       "type": "BASE TABLE",
       "columns": [
         {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
           "name": "agent_id",
           "type": "uuid",
           "nullable": false
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -248,26 +253,30 @@
         {
           "name": "agent_credential_bindings_agent_id_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE",
           "table": "public.agent_credential_bindings",
           "referenced_table": "public.agents",
           "columns": [
+            "tenant_id",
             "agent_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "id"
           ]
         },
         {
           "name": "agent_credential_bindings_client_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT",
           "table": "public.agent_credential_bindings",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -2910,13 +2919,18 @@
           "default": "gen_random_uuid()"
         },
         {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
           "name": "user_id",
           "type": "uuid",
           "nullable": false
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": true
         },
         {
@@ -2995,26 +3009,30 @@
         {
           "name": "consents_agent_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE",
           "table": "public.consents",
           "referenced_table": "public.agents",
           "columns": [
+            "tenant_id",
             "agent_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "id"
           ]
         },
         {
           "name": "consents_client_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT",
           "table": "public.consents",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -3042,13 +3060,15 @@
         {
           "name": "consents_user_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "def": "FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE RESTRICT",
           "table": "public.consents",
           "referenced_table": "public.users",
           "columns": [
+            "tenant_id",
             "user_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "id"
           ]
         }
@@ -7445,7 +7465,7 @@
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -7541,13 +7561,15 @@
         {
           "name": "oauth2_approval_requests_client_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE",
           "table": "public.oauth2_approval_requests",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -7801,8 +7823,13 @@
           "nullable": false
         },
         {
-          "name": "client_id",
+          "name": "tenant_id",
           "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "client_id",
+          "type": "text",
           "nullable": false
         },
         {
@@ -7848,13 +7875,15 @@
         {
           "name": "oauth2_client_secrets_client_id_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE",
           "table": "public.oauth2_client_secrets",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -7897,7 +7926,7 @@
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -7936,13 +7965,15 @@
         {
           "name": "oauth2_client_sessions_client_id_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE",
           "table": "public.oauth2_client_sessions",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -7997,7 +8028,7 @@
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -8146,6 +8177,12 @@
           "name": "post_logout_redirect_uris",
           "type": "jsonb",
           "nullable": true
+        },
+        {
+          "name": "metadata_document",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
         }
       ],
       "indexes": [
@@ -8167,18 +8204,18 @@
         },
         {
           "name": "oauth2_clients_pkey",
-          "def": "CREATE UNIQUE INDEX oauth2_clients_pkey ON public.oauth2_clients USING btree (client_id)",
+          "def": "CREATE UNIQUE INDEX oauth2_clients_pkey ON public.oauth2_clients USING btree (tenant_id, client_id)",
           "table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ]
         },
         {
-          "name": "oauth2_clients_tenant_client_id_idx",
-          "def": "CREATE INDEX oauth2_clients_tenant_client_id_idx ON public.oauth2_clients USING btree (tenant_id, client_id)",
+          "name": "oauth2_clients_registered_id_key",
+          "def": "CREATE UNIQUE INDEX oauth2_clients_registered_id_key ON public.oauth2_clients USING btree (client_id) WHERE (NOT metadata_document)",
           "table": "public.oauth2_clients",
           "columns": [
-            "tenant_id",
             "client_id"
           ]
         }
@@ -8222,6 +8259,16 @@
           ]
         },
         {
+          "name": "oauth2_clients_client_id_length",
+          "type": "CHECK",
+          "def": "CHECK (((char_length(client_id) <= 2048) AND (octet_length(client_id) <= 2048)))",
+          "table": "public.oauth2_clients",
+          "referenced_table": "",
+          "columns": [
+            "client_id"
+          ]
+        },
+        {
           "name": "oauth2_clients_client_name_length",
           "type": "CHECK",
           "def": "CHECK (((client_name IS NULL) OR (char_length(client_name) <= 200)))",
@@ -8244,10 +8291,11 @@
         {
           "name": "oauth2_clients_pkey",
           "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (client_id)",
+          "def": "PRIMARY KEY (tenant_id, client_id)",
           "table": "public.oauth2_clients",
           "referenced_table": "",
           "columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -8435,7 +8483,7 @@
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -10137,6 +10185,11 @@
           "nullable": false
         },
         {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
           "name": "hash",
           "type": "text",
           "nullable": false
@@ -10153,7 +10206,7 @@
         },
         {
           "name": "client_id",
-          "type": "uuid",
+          "type": "text",
           "nullable": false
         },
         {
@@ -10291,13 +10344,15 @@
         {
           "name": "refresh_tokens_client_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT",
+          "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT",
           "table": "public.refresh_tokens",
           "referenced_table": "public.oauth2_clients",
           "columns": [
+            "tenant_id",
             "client_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "client_id"
           ]
         },
@@ -10337,13 +10392,15 @@
         {
           "name": "refresh_tokens_user_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT",
+          "def": "FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE RESTRICT",
           "table": "public.refresh_tokens",
           "referenced_table": "public.users",
           "columns": [
+            "tenant_id",
             "user_id"
           ],
           "referenced_columns": [
+            "tenant_id",
             "id"
           ]
         }
@@ -15141,28 +15198,32 @@
     {
       "table": "public.agent_credential_bindings",
       "columns": [
+        "tenant_id",
         "agent_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.agents",
       "parent_columns": [
+        "tenant_id",
         "id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE"
+      "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE"
     },
     {
       "table": "public.agent_credential_bindings",
       "columns": [
+        "tenant_id",
         "client_id"
       ],
-      "cardinality": "zero_or_one",
+      "cardinality": "zero_or_more",
       "parent_table": "public.oauth2_clients",
       "parent_columns": [
+        "tenant_id",
         "client_id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT"
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT"
     },
     {
       "table": "public.agent_guardrail_policies",
@@ -15531,41 +15592,47 @@
     {
       "table": "public.consents",
       "columns": [
+        "tenant_id",
         "agent_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.agents",
       "parent_columns": [
+        "tenant_id",
         "id"
       ],
       "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE"
+      "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE"
     },
     {
       "table": "public.consents",
       "columns": [
+        "tenant_id",
         "client_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.oauth2_clients",
       "parent_columns": [
+        "tenant_id",
         "client_id"
       ],
       "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT"
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT"
     },
     {
       "table": "public.consents",
       "columns": [
+        "tenant_id",
         "user_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.users",
       "parent_columns": [
+        "tenant_id",
         "id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT"
+      "def": "FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE RESTRICT"
     },
     {
       "table": "public.cross_app_access_issue_policies",
@@ -16211,19 +16278,6 @@
     {
       "table": "public.oauth2_approval_requests",
       "columns": [
-        "client_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.oauth2_clients",
-      "parent_columns": [
-        "client_id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.oauth2_approval_requests",
-      "columns": [
         "tenant_id"
       ],
       "cardinality": "zero_or_more",
@@ -16233,6 +16287,21 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.oauth2_approval_requests",
+      "columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.oauth2_clients",
+      "parent_columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE"
     },
     {
       "table": "public.oauth2_approval_requests",
@@ -16276,28 +16345,17 @@
     {
       "table": "public.oauth2_client_secrets",
       "columns": [
+        "tenant_id",
         "client_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.oauth2_clients",
       "parent_columns": [
+        "tenant_id",
         "client_id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.oauth2_client_sessions",
-      "columns": [
-        "client_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.oauth2_clients",
-      "parent_columns": [
-        "client_id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE CASCADE"
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE"
     },
     {
       "table": "public.oauth2_client_sessions",
@@ -16324,6 +16382,21 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.oauth2_client_sessions",
+      "columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.oauth2_clients",
+      "parent_columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE CASCADE"
     },
     {
       "table": "public.oauth2_clients",
@@ -16605,19 +16678,6 @@
     {
       "table": "public.refresh_tokens",
       "columns": [
-        "client_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.oauth2_clients",
-      "parent_columns": [
-        "client_id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (client_id) REFERENCES oauth2_clients(client_id) ON DELETE RESTRICT"
-    },
-    {
-      "table": "public.refresh_tokens",
-      "columns": [
         "parent_id"
       ],
       "cardinality": "zero_or_more",
@@ -16631,15 +16691,32 @@
     {
       "table": "public.refresh_tokens",
       "columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.oauth2_clients",
+      "parent_columns": [
+        "tenant_id",
+        "client_id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id, client_id) REFERENCES oauth2_clients(tenant_id, client_id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.refresh_tokens",
+      "columns": [
+        "tenant_id",
         "user_id"
       ],
       "cardinality": "zero_or_more",
       "parent_table": "public.users",
       "parent_columns": [
+        "tenant_id",
         "id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT"
+      "def": "FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE RESTRICT"
     },
     {
       "table": "public.role_definitions",

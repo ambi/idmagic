@@ -19,6 +19,7 @@ const (
 	OmissionFederatedClient      = "federated_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
 	OmissionMissingBinding       = "the protocol binding of the application was not found"
 	OmissionFirstPartyClient     = "first-party clients are created by the bootstrap profile"
+	OmissionMetadataDocument     = "client ID metadata document allowances are not part of the configuration manifest"
 	OmissionIconAndCategories    = "application icons and categories are not exported"
 	OmissionUnboundBinding       = "protocol bindings that do not belong to an application are not exported"
 	clientSecretLocatorDirectory = "clients/"
@@ -99,6 +100,8 @@ func exportApplication(current ApplicationSnapshot) (Resource, string) {
 		switch {
 		case current.Client.FirstParty:
 			return Resource{}, OmissionFirstPartyClient
+		case current.Client.MetadataDocument:
+			return Resource{}, OmissionMetadataDocument
 		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodSpiffeJwt:
 			return Resource{}, OmissionSpiffeClient
 		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodFederatedJwt:

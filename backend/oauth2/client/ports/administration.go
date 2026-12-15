@@ -91,9 +91,10 @@ type RegisterClientResult struct {
 }
 
 type CreateAdminOAuth2ClientInput struct {
-	ActorUserID  string
-	Registration RegisterClientInput
-	Now          time.Time
+	ActorUserID              string
+	Registration             RegisterClientInput
+	ClientIDMetadataDocument *string
+	Now                      time.Time
 }
 
 type UpdateAdminOAuth2ClientInput struct {

@@ -59,6 +59,7 @@ type Deps struct {
 	IDJAGSigner                oauthports.IDJAGSigner
 	IDJAGReplayStore           oauthports.ClientAssertionReplayStore
 	ClientRepo                 oauthports.OAuth2ClientRepository
+	AdminClientRepo            oauthports.OAuth2ClientRepository
 	ClientDeletion             clientports.ClientDeletion
 	ConsentRepo                oauthports.ConsentRepository
 	ClientDisplayNameResolver  ClientDisplayNameResolver

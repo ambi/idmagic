@@ -48,6 +48,7 @@
 | `spiffe_jwt` または `federated_jwt` で認証するクライアントの Application | WorkloadIdentity の信頼設定と関連付けを書き出さないため |
 | 連携先が見つからない Application | 連携先の構成を表せないため |
 | ファーストパーティーのクライアントの Application | `bootstrap` のプロファイルが作るため |
+| CIMD の URL を許可した Application | 構成マニフェストで CIMD の許可を表せないため |
 | Application のアイコンとカテゴリー | アイコンとカテゴリーを書き出さないため。Application の残りの構成は書き出す |
 | Application に属さないクライアント、SAML SP、WS-Federation RP | Application と連携先の組として表せないため |
 

@@ -96,7 +96,7 @@ func (d postgresClientDeletion) DeleteStandalone(ctx context.Context, tenantID, 
 			return err
 		}
 	}
-	consents, err := deleteClientStateInTx(ctx, q, clientID)
+	consents, err := deleteClientStateInTx(ctx, q, tenantID, clientID)
 	if err != nil {
 		return err
 	}

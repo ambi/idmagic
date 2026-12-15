@@ -139,6 +139,9 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		}
 		scopes = requested
 	}
+	if err := checkCIMDScopeCeiling(client, scopes); err != nil {
+		return nil, err
+	}
 	if err := validateRefreshResource(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, record.Resource, scopes); err != nil {
 		if oe, ok := errors.AsType[*OAuthError](err); ok && oe.Code == "invalid_target" {
 			emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: now, TenantID: tenantID, ClientID: client.ClientID, Reason: "invalid_target"})

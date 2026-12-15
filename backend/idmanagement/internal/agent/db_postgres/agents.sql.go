@@ -13,8 +13,8 @@ import (
 )
 
 const addAgentBinding = `-- name: AddAgentBinding :execrows
-INSERT INTO agent_credential_bindings (agent_id,client_id,created_at)
-VALUES ($1,$2,$3)
+INSERT INTO agent_credential_bindings (agent_id,client_id,created_at,tenant_id)
+VALUES ($1,$2,$3,(SELECT tenant_id FROM agents WHERE id=$1))
 ON CONFLICT DO NOTHING
 `
 
@@ -75,8 +75,8 @@ func (q *Queries) DeleteClientCredentialBindings(ctx context.Context, arg Delete
 const findAgentByClientID = `-- name: FindAgentByClientID :one
 SELECT id,tenant_id,name,description,kind,owner_user_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
-WHERE tenant_id=$1 AND id IN (
-  SELECT agent_id FROM agent_credential_bindings WHERE client_id=$2
+WHERE agents.tenant_id=$1 AND id IN (
+  SELECT agent_id FROM agent_credential_bindings WHERE tenant_id=$1 AND client_id=$2
 ) LIMIT 1
 `
 
@@ -180,15 +180,21 @@ type ListAgentBindingsByAgentParams struct {
 	AgentID  string
 }
 
-func (q *Queries) ListAgentBindingsByAgent(ctx context.Context, arg ListAgentBindingsByAgentParams) ([]*AgentCredentialBinding, error) {
+type ListAgentBindingsByAgentRow struct {
+	AgentID   string
+	ClientID  string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListAgentBindingsByAgent(ctx context.Context, arg ListAgentBindingsByAgentParams) ([]*ListAgentBindingsByAgentRow, error) {
 	rows, err := q.db.Query(ctx, listAgentBindingsByAgent, arg.TenantID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*AgentCredentialBinding
+	var items []*ListAgentBindingsByAgentRow
 	for rows.Next() {
-		var i AgentCredentialBinding
+		var i ListAgentBindingsByAgentRow
 		if err := rows.Scan(&i.AgentID, &i.ClientID, &i.CreatedAt); err != nil {
 			return nil, err
 		}
@@ -445,8 +451,7 @@ func (q *Queries) ListAgentsByTenantPageEnd(ctx context.Context, arg ListAgentsB
 
 const removeAgentBinding = `-- name: RemoveAgentBinding :execrows
 DELETE FROM agent_credential_bindings
-WHERE agent_id=$2 AND client_id=$3
-  AND agent_id IN (SELECT id FROM agents WHERE tenant_id=$1 AND id=$2)
+WHERE tenant_id=$1 AND agent_id=$2 AND client_id=$3
 `
 
 type RemoveAgentBindingParams struct {

@@ -25,12 +25,6 @@ type Agent struct {
 	NameKey     string
 }
 
-type AgentCredentialBinding struct {
-	AgentID   string
-	ClientID  string
-	CreatedAt time.Time
-}
-
 type AgentObservation struct {
 	ID                     string
 	TenantID               string

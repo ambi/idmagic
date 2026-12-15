@@ -91,10 +91,12 @@ type Oauth2Client struct {
 	FirstParty                         bool
 	ClaimPolicy                        []byte
 	PostLogoutRedirectUris             []byte
+	MetadataDocument                   bool
 }
 
 type Oauth2ClientSecret struct {
 	ID         string
+	TenantID   string
 	ClientID   string
 	SecretHash string
 	CreatedAt  time.Time

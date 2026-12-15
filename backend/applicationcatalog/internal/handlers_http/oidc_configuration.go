@@ -13,20 +13,21 @@ import (
 // oidcConfig と clientSecretMetadata は管理の HTTP が公開する項目だけを持つ。
 // 所有者の保存型を直接シリアライズせず、資格情報の状態は所有者の判定を使う。
 type oidcConfig struct {
-	ClientID                string                     `json:"client_id"`
-	ClientType              spec.ClientType            `json:"client_type"`
-	RedirectURIs            []string                   `json:"redirect_uris"`
-	GrantTypes              []spec.GrantType           `json:"grant_types"`
-	ResponseTypes           []spec.ResponseType        `json:"response_types"`
-	TokenEndpointAuthMethod string                     `json:"token_endpoint_auth_method"`
-	Scope                   string                     `json:"scope"`
-	RequirePAR              bool                       `json:"require_pushed_authorization_requests"`
-	DpopBoundAccessTokens   bool                       `json:"dpop_bound_access_tokens"`
-	FapiProfile             string                     `json:"fapi_profile"`
-	ClientSecretRotatable   bool                       `json:"client_secret_rotatable"`
-	SecretCredentials       []clientSecretMetadata     `json:"secret_credentials"`
-	SubSourceAttribute      string                     `json:"sub_source_attribute"`
-	Rules                   []claimMappingRuleResponse `json:"rules"`
+	ClientID                 string                     `json:"client_id"`
+	ClientIDMetadataDocument string                     `json:"client_id_metadata_document,omitempty"`
+	ClientType               spec.ClientType            `json:"client_type"`
+	RedirectURIs             []string                   `json:"redirect_uris"`
+	GrantTypes               []spec.GrantType           `json:"grant_types"`
+	ResponseTypes            []spec.ResponseType        `json:"response_types"`
+	TokenEndpointAuthMethod  string                     `json:"token_endpoint_auth_method"`
+	Scope                    string                     `json:"scope"`
+	RequirePAR               bool                       `json:"require_pushed_authorization_requests"`
+	DpopBoundAccessTokens    bool                       `json:"dpop_bound_access_tokens"`
+	FapiProfile              string                     `json:"fapi_profile"`
+	ClientSecretRotatable    bool                       `json:"client_secret_rotatable"`
+	SecretCredentials        []clientSecretMetadata     `json:"secret_credentials"`
+	SubSourceAttribute       string                     `json:"sub_source_attribute"`
+	Rules                    []claimMappingRuleResponse `json:"rules"`
 }
 
 type clientSecretMetadata struct {
@@ -61,7 +62,7 @@ func configuration(client *oauthdomain.OAuth2Client, credentials []oauthdomain.C
 			rules = slices.Clone(client.ClaimPolicy.Rules)
 		}
 	}
-	return &oidcConfig{
+	config := &oidcConfig{
 		ClientID: client.ClientID, ClientType: client.ClientType,
 		// サービスのクライアントはリダイレクトと応答の種類を持たない。契約どおり null でなく空の配列で返す。
 		RedirectURIs: append([]string{}, client.RedirectURIs...), GrantTypes: append([]spec.GrantType{}, client.GrantTypes...), ResponseTypes: append([]spec.ResponseType{}, client.ResponseTypes...),
@@ -71,6 +72,10 @@ func configuration(client *oauthdomain.OAuth2Client, credentials []oauthdomain.C
 		ClientSecretRotatable: client.TokenEndpointAuthMethod == oauthdomain.AuthMethodClientSecretBasic || client.TokenEndpointAuthMethod == oauthdomain.AuthMethodClientSecretPost,
 		SecretCredentials:     secretMetadata(credentials, now), SubSourceAttribute: sub, Rules: nonNilRules(rules),
 	}
+	if client.MetadataDocument {
+		config.ClientIDMetadataDocument = client.ClientID
+	}
+	return config
 }
 
 func secretMetadata(credentials []oauthdomain.ClientSecretCredential, now time.Time) []clientSecretMetadata {

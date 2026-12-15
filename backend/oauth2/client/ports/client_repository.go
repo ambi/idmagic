@@ -9,7 +9,10 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
 
-var ErrClientSecretCredentialLimitExceeded = errors.New("active client secret credential limit exceeded")
+var (
+	ErrClientSecretCredentialLimitExceeded = errors.New("active client secret credential limit exceeded")
+	ErrClientAlreadyRegistered             = errors.New("client already registered")
+)
 
 type OAuth2ClientRepository interface {
 	FindByID(ctx context.Context, tenantID, clientID string) (*oauthdomain.OAuth2Client, error)
@@ -17,6 +20,7 @@ type OAuth2ClientRepository interface {
 	// 存在と、Agent に束縛できる認証方式か (OAuth2Client.AgentClientAuthMethodAllowed) を調べる。
 	LookupBindableClient(ctx context.Context, tenantID, clientID string) (exists, agentAuthMethodAllowed bool, err error)
 	Save(ctx context.Context, c *oauthdomain.OAuth2Client) error
+	InsertClientMetadataDocument(ctx context.Context, c *oauthdomain.OAuth2Client) error
 	// Update は最新のクライアントを排他して変更する。nil の結果は削除を表す。
 	Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error)
 	Delete(ctx context.Context, tenantID, clientID string) error

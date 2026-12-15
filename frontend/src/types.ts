@@ -391,6 +391,7 @@ export type AppSignInPolicyView = {
 // client_type / token_endpoint_auth_method / fapi_profile は更新契約上の不変項目で表示専用。
 export type ApplicationOidcConfig = {
   client_id: string
+  client_id_metadata_document?: string
   client_type: 'public' | 'confidential'
   redirect_uris: string[]
   grant_types: string[]

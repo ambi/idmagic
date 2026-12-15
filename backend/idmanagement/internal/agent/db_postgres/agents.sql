@@ -59,8 +59,8 @@ FOR UPDATE;
 -- name: FindAgentByClientID :one
 SELECT id,tenant_id,name,description,kind,owner_user_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
-WHERE tenant_id=$1 AND id IN (
-  SELECT agent_id FROM agent_credential_bindings WHERE client_id=$2
+WHERE agents.tenant_id=$1 AND id IN (
+  SELECT agent_id FROM agent_credential_bindings WHERE tenant_id=$1 AND client_id=$2
 ) LIMIT 1;
 
 -- name: SaveAgent :exec
@@ -80,11 +80,10 @@ FROM agent_credential_bindings b JOIN agents a ON a.id=b.agent_id
 WHERE a.tenant_id=$1 AND b.agent_id=$2 ORDER BY b.client_id;
 
 -- name: AddAgentBinding :execrows
-INSERT INTO agent_credential_bindings (agent_id,client_id,created_at)
-VALUES ($1,$2,$3)
+INSERT INTO agent_credential_bindings (agent_id,client_id,created_at,tenant_id)
+VALUES ($1,$2,$3,(SELECT tenant_id FROM agents WHERE id=$1))
 ON CONFLICT DO NOTHING;
 
 -- name: RemoveAgentBinding :execrows
 DELETE FROM agent_credential_bindings
-WHERE agent_id=$2 AND client_id=$3
-  AND agent_id IN (SELECT id FROM agents WHERE tenant_id=$1 AND id=$2);
+WHERE tenant_id=$1 AND agent_id=$2 AND client_id=$3;

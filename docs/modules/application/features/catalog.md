@@ -158,6 +158,9 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 
 - 管理者が SAML のアプリケーションの ACS の URL、署名の方針、クレームの規則、IdP プロファイルの割り当てを更新したとき、Application は、同じテナントの SAML の SP の設定だけを更新し、指定した項目の JSON の名前を `changedFields` に持つ `ApplicationUpdated` を発行する。
 - 管理者が OIDC または WS-Federation のアプリケーションのプロトコル設定を更新したとき、Application は、関連付けたクライアントまたは RP の設定だけを更新し、指定した項目の JSON の名前を `changedFields` に持つ `ApplicationUpdated` を発行する。
+- 管理者が CIMD のアプリケーションの OIDC 設定で `scope` を更新したとき、Application は、スコープの上限を更新する。
+- 管理者が CIMD のアプリケーションの OIDC 設定で `scope` 以外の項目を指定した場合、Application は、400 と `invalid_request` で要求を拒否し、設定を変えず、`ApplicationUpdated` を発行しない。
+- 管理者が CIMD のアプリケーションの OIDC 設定を編集するとき、Application は、管理画面にスコープの上限の入力欄を表示する。
 - 管理者が項目を一つも指定せずにプロトコル設定を更新したとき、Application は、`ApplicationUpdated` を発行しない。
 - AuthnRequest の署名を必須にしたのに検証できる証明書がない SAML の設定を指定された場合、Application は、400 と `invalid_request` で拒否し、設定を変えない。
 - **例**：EX-APPLICATION-005-01、EX-APPLICATION-005-02

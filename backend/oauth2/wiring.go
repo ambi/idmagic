@@ -99,11 +99,9 @@ func NewPostgresModule(pool postgres.DB) Module {
 	}
 }
 
-// WithClientMetadataDocuments は、登録されていない client_id が Client ID Metadata Document の
-// URL なら文書を取得して解決するよう、クライアントの保存先を包んだ Module を返す。
-// 登録済みのクライアントの読み書きは包む前の保存先へそのまま委ねる。
+// WithClientMetadataDocuments は、プロトコルの要求を処理するときに管理者が許可した文書を解決する。
 func (m Module) WithClientMetadataDocuments() Module {
-	m.ClientRepo = &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: m.ClientRepo, Fetcher: cimdhttp.NewFetcher()}
+	m.metadataClients = &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: m.ClientRepo, Fetcher: cimdhttp.NewFetcher()}
 	return m
 }
 
@@ -111,8 +109,8 @@ func (m Module) WithClientMetadataDocuments() Module {
 // 発行先は保存先より後に組み立てられるので、組み立て地点が後から結ぶ。
 // WithClientMetadataDocuments で包んでいなければ何もしない。
 func (m Module) BindClientMetadataEmit(emit func(spec.DomainEvent)) {
-	if repo, ok := m.ClientRepo.(*cimdhttp.ClientRepositoryWithCIMD); ok {
-		repo.Emit = emit
+	if m.metadataClients != nil {
+		m.metadataClients.Emit = emit
 	}
 }
 
@@ -259,6 +257,10 @@ func (m Module) revocationDeps(
 }
 
 func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
+	clients := m.ClientRepo
+	if m.metadataClients != nil {
+		clients = m.metadataClients
+	}
 	return oauth2http.Deps{
 		Deps:                       d.Deps,
 		Authenticator:              d.Authenticator,
@@ -276,7 +278,8 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		IDTokenAssertionVerifier:   m.IDTokenAssertionVerifier,
 		IDJAGSigner:                m.IDJAGSigner,
 		IDJAGReplayStore:           m.IDJAGReplayStore,
-		ClientRepo:                 m.ClientRepo,
+		ClientRepo:                 clients,
+		AdminClientRepo:            m.ClientRepo,
 		ClientDeletion:             m.StandaloneClientDeletion(),
 		ConsentRepo:                m.ConsentRepo,
 		ClientDisplayNameResolver:  d.ClientDisplayNameResolver,

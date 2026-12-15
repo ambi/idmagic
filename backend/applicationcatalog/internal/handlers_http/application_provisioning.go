@@ -6,6 +6,7 @@ package handlers_http
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ import (
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 
@@ -40,7 +42,8 @@ type createApplicationRequest struct {
 	Type      string `json:"type"` // oidc | wsfed | weblink | service
 	LaunchURL string `json:"launch_url"`
 	// OIDC
-	RedirectURIs []string `json:"redirect_uris"`
+	RedirectURIs             []string `json:"redirect_uris"`
+	ClientIDMetadataDocument *string  `json:"client_id_metadata_document"`
 	// OIDC / service の生成 client 設定。auth 方式は作成時に確定し以後不変。
 	Scope                   string          `json:"scope"`
 	ClientType              spec.ClientType `json:"client_type"`
@@ -60,6 +63,18 @@ type createApplicationRequest struct {
 	SignResponse                      bool     `json:"sign_response"`
 	WantAuthnRequestsSigned           bool     `json:"want_authn_requests_signed"`
 	AuthnRequestSigningCertificatePEM string   `json:"authn_request_signing_certificate_pem"`
+	fields                            map[string]json.RawMessage
+}
+
+func (r *createApplicationRequest) UnmarshalJSON(raw []byte) error {
+	type request createApplicationRequest
+	if err := json.Unmarshal(raw, (*request)(r)); err != nil {
+		return err
+	}
+	if r.ClientIDMetadataDocument == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, &r.fields)
 }
 
 type wsfedConfig struct {
@@ -117,6 +132,9 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 		}
 		ctx := c.Request().Context()
 		now := time.Now().UTC()
+		if req.ClientIDMetadataDocument != nil {
+			return d.createMetadataDocumentApplication(c, r, actor.ID, req, now)
+		}
 
 		switch req.Type {
 		case "weblink":
@@ -245,6 +263,60 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 	})
 }
 
+func (d Deps) createMetadataDocumentApplication(c *echo.Context, r contract.CreateAdminApplication, actorID string, req createApplicationRequest, now time.Time) error {
+	if req.Type != "oidc" {
+		return r.Status400(c, contract.Problem("invalid_request", "Specify an OIDC client ID metadata document URL."))
+	}
+	for name, value := range req.fields {
+		if string(value) == "null" {
+			continue
+		}
+		switch strings.ToLower(name) {
+		case "redirect_uris", "client_type", "token_endpoint_auth_method", "jwks_uri", "tls_client_auth_subject_dn":
+			return r.Status400(c, contract.Problem("invalid_request", "client_id_metadata_document is only accepted for OIDC and cannot be combined with other client metadata fields."))
+		}
+	}
+	ctx := c.Request().Context()
+	result, err := d.Clients.Create(ctx, clientports.CreateAdminOAuth2ClientInput{
+		ActorUserID: actorID, ClientIDMetadataDocument: req.ClientIDMetadataDocument,
+		Registration: clientports.RegisterClientInput{Scope: nonEmpty(req.Scope, defaultOIDCScope)}, Now: now,
+	})
+	if invalid, ok := invalidClientMetadata(err); ok {
+		return r.Status400(c, invalid)
+	}
+	if errors.Is(err, clientports.ErrClientAlreadyRegistered) {
+		return r.Status409(c, contract.Problem("protocol_already_registered", "A client with this identifier already exists."))
+	}
+	if err != nil {
+		return err
+	}
+	client := result.Client
+	app, err := d.createCatalogApp(ctx, actorID, req, now, appdomain.ApplicationFederated,
+		appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: client.ClientID})
+	if err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if app != nil {
+			return errors.Join(err, appusecases.DeleteApplication(cleanupCtx, d.applicationDeps(), actorID, app.ID, now))
+		}
+		if cleanupErr := d.Clients.DeleteForApplication(cleanupCtx, client.TenantID, client.ClientID); cleanupErr != nil {
+			return errors.Join(err, cleanupErr)
+		}
+		if d.QuotaRepo != nil {
+			if cleanupErr := d.QuotaRepo.Decrement(cleanupCtx, client.TenantID, tenancydomain.ResourceOAuth2Clients, 1); cleanupErr != nil {
+				return errors.Join(err, cleanupErr)
+			}
+		}
+		if invalid, ok := invalidApplicationRequest(err); ok {
+			return r.Status400(c, invalid)
+		}
+		return err
+	}
+	return r.Status201(c, contract.JSON(createdApplication{
+		Application: d.buildApplicationResponse(ctx, client.TenantID, app), ClientID: &client.ClientID,
+	}))
+}
+
 // createSAMLApplication は、Saml に SP を作らせてから、その SP と関連付けた federated の Application を作り、
 // 汎用の作成と同じ 201 の応答を書く。SP の名前は sp.DisplayName をアプリケーションの名前にも使う。
 // r は呼び出し元の操作の型であり、Application の入力検証の失敗をその操作の 400 で書く。
@@ -295,7 +367,7 @@ func (d Deps) createCatalogApp(ctx context.Context, actorUserID string, req crea
 	switch protocol.Type {
 	case appdomain.ApplicationProtocolOIDC:
 		if err := d.Clients.BindApplication(ctx, app.TenantID, protocol.ClientID, app.ID); err != nil {
-			return nil, err
+			return app, err
 		}
 	case appdomain.ApplicationProtocolSAML:
 		if err := d.ServiceProviders.BindApplication(ctx, app.TenantID, protocol.EntityID, app.ID); err != nil {
@@ -371,6 +443,15 @@ type updateOIDCRequest struct {
 	DpopBoundTokens    *bool                           `json:"dpop_bound_access_tokens"`
 	SubSourceAttribute *string                         `json:"sub_source_attribute"`
 	Rules              *[]claimdomain.ClaimMappingRule `json:"rules"`
+	fields             map[string]json.RawMessage
+}
+
+func (r *updateOIDCRequest) UnmarshalJSON(raw []byte) error {
+	type request updateOIDCRequest
+	if err := json.Unmarshal(raw, (*request)(r)); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, &r.fields)
 }
 
 // specifiedFields は、要求で指定した項目の JSON の名前を返す。
@@ -440,10 +521,23 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 	}
 	if _, err := d.Clients.Update(ctx, clientports.UpdateAdminOAuth2ClientInput{
 		ActorUserID: actor.ID, ClientID: clientID,
+		CheckCurrent: func(client *oauthdomain.OAuth2Client) error {
+			if client.MetadataDocument {
+				for name, value := range req.fields {
+					if !strings.EqualFold(name, "scope") && string(value) != "null" {
+						return errCIMDScopeOnly
+					}
+				}
+			}
+			return nil
+		},
 		RedirectURIs: req.RedirectURIs, GrantTypes: req.GrantTypes, ResponseTypes: req.ResponseTypes,
 		Scope: req.Scope, RequirePAR: req.RequirePAR, DpopBoundTokens: req.DpopBoundTokens,
 		Now: time.Now().UTC(),
 	}); err != nil {
+		if errors.Is(err, errCIMDScopeOnly) {
+			return r.Status400(c, contract.Problem("invalid_request", "Only scope can be updated for a client ID metadata document."))
+		}
 		if invalid, ok := invalidClientMetadata(err); ok {
 			return r.Status400(c, invalid)
 		}
@@ -466,6 +560,8 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), time.Now().UTC())
 	return r.Status204(c, contract.NoContent())
 }
+
+var errCIMDScopeOnly = errors.New("only scope can be updated for a client ID metadata document")
 
 // emitProtocolConfigUpdated は、成功したプロトコル設定の更新を、要求で指定した項目の
 // JSON の名前とともに ApplicationUpdated として記録する。値を比べないのは、変更の有無を

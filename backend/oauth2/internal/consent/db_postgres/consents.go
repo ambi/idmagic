@@ -19,19 +19,16 @@ import (
 // Pool は oauth2pg.DBTX を構造的に満たす。
 type ConsentRepository struct{ Pool sharedpg.DB }
 
-func (r *ConsentRepository) DeleteForClient(ctx context.Context, _, clientID string) (int, error) {
-	var clientUUID pgtype.UUID
-	if err := clientUUID.Scan(clientID); err != nil {
-		return 0, err
-	}
-	count, err := oauth2pg.New(r.Pool).DeleteConsentsForClient(ctx, clientUUID)
+func (r *ConsentRepository) DeleteForClient(ctx context.Context, tenantID, clientID string) (int, error) {
+	count, err := oauth2pg.New(r.Pool).DeleteConsentsForClient(ctx, oauth2pg.DeleteConsentsForClientParams{TenantID: tenantID, ClientID: clientText(clientID)})
 	return int(count), err
 }
 
 // consentRow は、問い合わせごとに生成される行の型に共通する列である。
 type consentRow struct {
 	user                  string
-	clientID, agentID     pgtype.UUID
+	clientID              pgtype.Text
+	agentID               pgtype.UUID
 	scopes                []byte
 	grantedAt, expiresAt  time.Time
 	revokedAt, lastUsedAt pgtype.Timestamptz
@@ -44,6 +41,11 @@ func uuidText(value pgtype.UUID) string {
 	return value.String()
 }
 
+// clientText は、URL の形もとる client_id を、同意の行の列の値にする。
+func clientText(clientID string) pgtype.Text {
+	return pgtype.Text{String: clientID, Valid: true}
+}
+
 func uuidParam(value string) (pgtype.UUID, error) {
 	var id pgtype.UUID
 	err := id.Scan(value)
@@ -53,7 +55,7 @@ func uuidParam(value string) (pgtype.UUID, error) {
 func consentFromRow(row consentRow) (*oauthdomain.Consent, error) {
 	c := &oauthdomain.Consent{
 		UserID:    row.user,
-		ClientID:  uuidText(row.clientID),
+		ClientID:  row.clientID.String,
 		AgentID:   uuidText(row.agentID),
 		GrantedAt: row.grantedAt,
 		ExpiresAt: row.expiresAt,
@@ -90,11 +92,7 @@ func consentsFromRows[R any](rows []*R, toRow func(*R) consentRow) ([]*oauthdoma
 }
 
 func (r *ConsentRepository) Find(ctx context.Context, tenantID, sub, clientID string) (*oauthdomain.Consent, error) {
-	client, err := uuidParam(clientID)
-	if err != nil {
-		return nil, err
-	}
-	row, err := oauth2pg.New(r.Pool).GetConsent(ctx, oauth2pg.GetConsentParams{UserID: sub, ClientID: client, TenantID: tenantID})
+	row, err := oauth2pg.New(r.Pool).GetConsent(ctx, oauth2pg.GetConsentParams{UserID: sub, ClientID: clientText(clientID), TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -179,17 +177,14 @@ func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthd
 	if err != nil {
 		return err
 	}
-	client, err := uuidParam(c.ClientID)
-	if err != nil {
-		return err
-	}
 	var revokedAt pgtype.Timestamptz
 	if c.RevokedAt != nil {
 		revokedAt = pgtype.Timestamptz{Time: *c.RevokedAt, Valid: true}
 	}
 	return oauth2pg.New(r.Pool).UpsertConsent(ctx, oauth2pg.UpsertConsentParams{
+		TenantID:  tenantID,
 		UserID:    c.UserID,
-		ClientID:  client,
+		ClientID:  clientText(c.ClientID),
 		Scopes:    scopes,
 		GrantedAt: c.GrantedAt,
 		ExpiresAt: c.ExpiresAt,
@@ -198,11 +193,7 @@ func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthd
 }
 
 func (r *ConsentRepository) Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) error {
-	client, err := uuidParam(clientID)
-	if err != nil {
-		return err
-	}
-	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: client, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
+	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: clientText(clientID), RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
 }
 
 func (r *ConsentRepository) DeleteAllForSub(ctx context.Context, sub string) (int, error) {
@@ -319,7 +310,7 @@ func (r *ConsentRepository) SaveAgentDelegation(ctx context.Context, tenantID st
 		return err
 	}
 	return oauth2pg.New(r.Pool).UpsertAgentDelegation(ctx, oauth2pg.UpsertAgentDelegationParams{
-		UserID: c.UserID, AgentID: agent, Scopes: scopes, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
+		TenantID: tenantID, UserID: c.UserID, AgentID: agent, Scopes: scopes, GrantedAt: c.GrantedAt, ExpiresAt: c.ExpiresAt,
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
+	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2pg "github.com/ambi/idmagic/backend/oauth2/internal/db_postgres"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -26,7 +27,7 @@ type OAuth2ClientRepository struct{ Pool sharedpg.DB }
 
 func (r *OAuth2ClientRepository) Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*oauthdomain.OAuth2Client, error) {
-		_, err := oauth2pg.New(tx).LockClientForSecretIssuance(ctx, clientID)
+		_, err := oauth2pg.New(tx).LockClientForUpdate(ctx, oauth2pg.LockClientForUpdateParams{TenantID: tenantID, ClientID: clientID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -65,6 +66,7 @@ func clientFromRow(row *oauth2pg.Oauth2Client) (*oauthdomain.OAuth2Client, error
 		BackChannelLogoutSessionRequired:   row.BackchannelLogoutSessionRequired,
 		FrontChannelLogoutSessionRequired:  row.FrontchannelLogoutSessionRequired,
 		FirstParty:                         row.FirstParty,
+		MetadataDocument:                   row.MetadataDocument,
 		CreatedAt:                          row.CreatedAt,
 		UpdatedAt:                          row.UpdatedAt,
 	}
@@ -216,6 +218,17 @@ func textOrNil(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
+func (r *OAuth2ClientRepository) InsertClientMetadataDocument(ctx context.Context, c *oauthdomain.OAuth2Client) error {
+	count, err := oauth2pg.New(r.Pool).InsertClientMetadataDocument(ctx, oauth2pg.InsertClientMetadataDocumentParams{
+		TenantID: c.TenantID, ClientID: c.ClientID, Scope: c.Scope,
+		IDTokenSignedResponseAlg: string(c.IDTokenSignedResponseAlg), CreatedAt: c.CreatedAt,
+	})
+	if err == nil && count == 0 {
+		return clientports.ErrClientAlreadyRegistered
+	}
+	return err
+}
+
 func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2Client) error {
 	redirectURIs, err := json.Marshal(c.RedirectURIs)
 	if err != nil {
@@ -276,6 +289,7 @@ func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2
 		UpdatedAt:                          c.UpdatedAt,
 		ClaimPolicy:                        claimPolicy,
 		PostLogoutRedirectUris:             postLogoutRedirectURIs,
+		MetadataDocument:                   c.MetadataDocument,
 	})
 }
 
