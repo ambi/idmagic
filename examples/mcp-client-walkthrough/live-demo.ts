@@ -12,7 +12,7 @@ type AdminCall = <T = unknown>(method: string, path: string, body?: unknown) => 
 type CatalogTool = { name: string; title?: string };
 type PublishedRule = { tool: { name: string; assignment_resource_id: string } };
 
-export async function configureLiveDemo(admin: AdminCall, serverID: string, name: string, catalog: CatalogTool[], callbackPort: number): Promise<string> {
+export async function configureLiveDemo(admin: AdminCall, serverID: string, name: string, catalog: CatalogTool[]): Promise<string> {
   const operationType = "idmagic_mcp_operation";
   const detailType = "document_deletion";
   const subject = await admin<{ sub: string }>("GET", "/userinfo");
@@ -50,11 +50,12 @@ export async function configureLiveDemo(admin: AdminCall, serverID: string, name
       { name: "document_id", semantics: "exact", required: true },
     ] },
   });
-  // Claude Code は localhost のコールバックを使うので、デモが用意したポートまで登録する。
+  // Claude Code は localhost の一時的なポートで待ち受ける。ポートの違いは IdMagic が許すので、ポートなしで登録する。
+  // スコープは要求に含めず、IdMagic が resource から決める。
   const { client } = await admin<{ client: { client_id: string } }>("POST", "/api/admin/v1/clients", {
     client_name: "Claude Code リリース準備デモ",
     client_type: "public",
-    redirect_uris: [`http://localhost:${callbackPort}/callback`],
+    redirect_uris: ["http://localhost/callback"],
     grant_types: ["authorization_code", "refresh_token"],
     token_endpoint_auth_method: "none",
     require_pkce: true,
@@ -69,15 +70,14 @@ function shellArg(value: string): string {
 
 export function prepareLiveWorkspace(
   directory: string, certificate: string, resource: string, realm: string, serverID: string,
-  clientId: string, callbackPort: number,
+  clientId: string,
 ): string {
   const codexHome = join(directory, "codex");
   const workspace = join(directory, "workspace");
   mkdirSync(codexHome, { mode: 0o700 });
   mkdirSync(workspace, { mode: 0o700 });
-  writeFileSync(join(directory, "claude-mcp.json"), JSON.stringify({
-    type: "http", url: resource, oauth: { scopes: "mcp", clientId, callbackPort },
-  }));
+  writeFileSync(join(directory, "claude-client-id"), clientId);
+  writeFileSync(join(directory, "mcp-url"), resource);
   writeFileSync(join(codexHome, "config.toml"), [
     'cli_auth_credentials_store = "file"',
     'mcp_oauth_credentials_store = "file"',
