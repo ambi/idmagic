@@ -60,6 +60,20 @@ func evalServer(t *testing.T, rules ...oauthdomain.ResourceAccessRule) oauthport
 	return repo
 }
 
+// evalExchangeServer は、上流の宛先を持つセルフホスト型の登録である (REQ-OAUTH2-117)。
+func evalExchangeServer(t *testing.T, downstream string, rules ...oauthdomain.ResourceAccessRule) oauthports.McpResourceServerRepository {
+	t.Helper()
+	repo := db_memory.NewMcpResourceServerRepository()
+	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
+		ClientID: evalClient, AccessRules: rules, State: oauthdomain.McpResourceServerActive,
+		Downstream: &oauthdomain.McpDownstream{Resource: downstream, Scopes: []string{"files.read"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
 func evalRequest() ResourceAccessRequest {
 	return ResourceAccessRequest{
 		TenantID: evalTenant, ClientID: evalClient, Token: "token",
@@ -593,16 +607,14 @@ func (failingGrantStore) Save(context.Context, string, oauthdomain.TokenExchange
 	return errors.New("unavailable")
 }
 
-//spec:covers REQ-OAUTH2-079: 宣言した宛先だけに一度の許可を発行し、宣言のない宛先、未配線、保存の失敗で許可を返さない
+//spec:covers REQ-OAUTH2-079: 登録の交換先だけに一度の許可を発行し、交換先でない宛先、未配線、保存の失敗で許可を返さない
 func TestEvaluateIssuesATokenExchangeGrant(t *testing.T) {
-	rule := evalRule
-	rule.TokenExchangeResources = []string{"https://down.example/mcp"}
 	now := time.Now().UTC()
 	evaluate := func(store oauthports.TokenExchangeGrantStore, resource string) (ResourceAccessDecision, error) {
 		in := evalRequest()
 		in.TokenExchangeResource = resource
 		return EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t, rule), Tokens: evalTokens{result: evalAgentToken()},
+			Servers: evalExchangeServer(t, "https://down.example/mcp", evalRule), Tokens: evalTokens{result: evalAgentToken()},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: store,
 		}, in, now)
 	}
@@ -640,10 +652,8 @@ func TestApprovedOperationGetsNoTokenExchangeGrant(t *testing.T) {
 	store := approvedStore(t, now)
 	in := approvedRequest("k", `{"amount":100}`)
 	in.TokenExchangeResource = "https://down.example/mcp"
-	rule := approvedRule()
-	rule.TokenExchangeResources = []string{"https://down.example/mcp"}
 	decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-		Servers: evalServer(t, rule), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalExchangeServer(t, "https://down.example/mcp", approvedRule()), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 		Grants: db_memory.NewTokenExchangeGrantStore(),
 	}, in, now)

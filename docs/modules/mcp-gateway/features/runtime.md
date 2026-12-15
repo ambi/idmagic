@@ -283,6 +283,7 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 - `proxy` の構成で `mapping.catalog` が有効なとき、McpGateway は、起動後に上流へ `tools/list` を送り、`nextCursor` をたどって集めたツールをカタログとして `/resource-access/tools` へ送る。
 - ページの応答が文字列の `nextCursor` を持つとき、McpGateway は、空文字列であってもその値を `cursor` に載せて次のページを要求し、`nextCursor` がないか `null` のページで一覧を終える。
+- 送信するとき、McpGateway は、`downstream` があれば `downstream.resource` を `downstream_resource` として載せる。
 - 送信するとき、McpGateway は、ツールの `name`、`title`、`description`、`inputSchema.properties` のキーだけを送り、`title` を256文字、`description` を2048文字、キーを32件までに切り詰める。
 - ツールが100件を超えるか、10ページを超えるか、二ページ目以降の取得が失敗した場合、McpGateway は、取得できたツールを `complete=false` で送信する。
 - 最初のページを取得できないか、カタログの送信が失敗した場合、McpGateway は、ログに理由を残してその回のカタログの送信をやめ、要求の執行を続ける。
@@ -323,7 +324,7 @@ API キーや独自の OAuth を求める上流には、ゲートウェイが資
 指標の待ち受けは認証を持たないので、内部のネットワークにだけ公開する。
 
 下流の DPoP の鍵のファイルは、クライアントシークレットと同じく、ゲートウェイを動かすアカウントだけが読めるように置く。
-下流へ差し替えるとき、ゲートウェイのクライアントには `urn:ietf:params:oauth:grant-type:token-exchange` のグラントと交換するスコープを許可し、評価の規則の `token_exchange_resources` に下流の `resource` を宣言する。
+下流へ差し替えるとき、IdMagic の登録の上流の宛先（[REQ-OAUTH2-117](../../oauth2/features/admin-access.md#req-oauth2-117-管理者はセルフホスト型の登録に上流の宛先を設定できる)）を `downstream.resource` と同じ値にする。評価用のクライアントのグラントとスコープは、IdMagic が宛先から導く。
 
 `envoy_ext_authz` では、上流へ Envoy 以外から到達できず、Envoy のすべての経路が `ext_authz` を通ることが執行の前提になる。
 `allowed_headers` から `origin` を除くと `Origin` の検査だけが効かなくなり、ゲートウェイから検出できない。

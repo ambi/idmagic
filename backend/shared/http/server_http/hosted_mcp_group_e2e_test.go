@@ -26,7 +26,7 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Group documents", "scopes": []string{"read"}, "client_id": evaluator,
 		"hosting":      map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"},
-		"access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "token_exchange_resources": []string{"https://upstream.example/mcp"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}},
+		"access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}},
 	}, f.admin, http.StatusCreated)
 	resource := setupString(t, server, "resource")
 	operation := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)["assignment_resource_id"]

@@ -569,8 +569,8 @@ erDiagram
 | テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
 | --- | --- | --- | --- |
 | `authorization_detail_types` | OAuth2 | 複合主キーの一部 | テナントが受け付ける `authorization_details` の型の定義 |
-| `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定 |
-| `mcp_tool_catalogs` | OAuth2 | 非キーカラム | MCP リソースサーバーの Gateway が送った最新のツールカタログと、内容の変わった直前の一覧。公開の候補と差分の表示にだけ使い、登録の更新時刻と独立して置き換える |
+| `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定、セルフホスト型の交換の上流の宛先 |
+| `mcp_tool_catalogs` | OAuth2 | 非キーカラム | MCP リソースサーバーの Gateway が送った最新のツールカタログと、内容の変わった直前の一覧、Gateway が報告した `downstream.resource`。公開の候補と差分の表示にだけ使い、登録の更新時刻と独立して置き換える |
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
 | `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |
 | `cross_app_access_redeem_policies` | OAuth2 | 非キーカラム | ID-JAG の受け入れの許可 |

@@ -54,6 +54,9 @@ export type FormState = {
   clientId: string
   accessRules: string
   state: McpResourceServer['state']
+  // downstreamResource と downstreamScopes は、セルフホスト型が交換で得るトークンの宛先である (REQ-OAUTH2-117)。
+  downstreamResource: string
+  downstreamScopes: string
 }
 
 // NEW_EVALUATOR は、保存と同時に評価用のクライアントを作成することを表す選択肢の値である。
@@ -76,6 +79,8 @@ export const emptyForm: FormState = {
   clientId: NEW_EVALUATOR,
   accessRules: '',
   state: 'active',
+  downstreamResource: '',
+  downstreamScopes: '',
 }
 
 // publishCatalogTool はカタログのツールを、名前と表示名を入れた公開の行として足す。
@@ -110,6 +115,8 @@ export function toForm(resourceServer: McpResourceServer): FormState {
     clientId: resourceServer.client_id ?? '',
     accessRules: rules.length > 0 ? JSON.stringify(rules, null, 2) : '',
     state: resourceServer.state,
+    downstreamResource: resourceServer.downstream?.resource ?? '',
+    downstreamScopes: resourceServer.downstream?.scopes.join(' ') ?? '',
   }
 }
 
@@ -131,9 +138,24 @@ export function parseAccessRules(text: string): ResourceAccessRule[] | null {
 
 // 規則は oauth2/domain の mcpResourceServerSchema に従う。resource は RFC 8707 のリソース指示子
 // （フラグメントのない絶対 URI）、名前は表示名の上限、スコープは 1 件以上である。
-export function resourceServerSchema(t: Dictionary, managed = false, vault = false) {
+export function resourceServerSchema(
+  t: Dictionary,
+  managed = false,
+  vault = false,
+  downstream = false,
+) {
   return formSchema({
     resource: when(!managed, requiredUrl({ noFragment: true })),
+    // 宛先は入力したときだけ検証し、サーバーと同じ制約を送信前に示す (REQ-OAUTH2-117)。
+    downstreamResource: when(downstream, requiredUrl({ https: true, noFragment: true })),
+    downstreamScopes: when(
+      downstream,
+      rule(requiredList(parseScopes), (scopes) =>
+        scopes.some((scope) => scope === 'offline_access' || scope.startsWith('account:'))
+          ? { kind: 'message', text: t.downstreamScopesReserved }
+          : undefined,
+      ),
+    ),
     upstreamURL: when(managed, requiredUrl({ https: true, noFragment: true })),
     connectorId: when(managed && vault, requiredText()),
     name: requiredText(LENGTH.displayName),
@@ -168,13 +190,18 @@ export function hostingInput(form: FormState): McpResourceServer['hosting'] {
   }
 }
 
-export function hostedAccessRules(
-  form: FormState,
-  rules: ResourceAccessRule[],
-): ResourceAccessRule[] {
-  if (form.hostingMode !== 'managed' || form.upstreamAuthentication !== 'token_exchange')
-    return rules
-  return rules.map((rule) => ({ ...rule, token_exchange_resources: [form.upstreamURL.trim()] }))
+// usesDownstream は、セルフホスト型の登録で宛先を入力しているかを返す。
+export function usesDownstream(form: FormState): boolean {
+  return (
+    form.hostingMode === 'self_hosted' &&
+    (form.downstreamResource.trim() !== '' || form.downstreamScopes.trim() !== '')
+  )
+}
+
+// downstreamInput は管理 API へ送る宛先である。空の入力は null として送り、登録から宛先を除く。
+export function downstreamInput(form: FormState): McpResourceServer['downstream'] | null {
+  if (!usesDownstream(form)) return null
+  return { resource: form.downstreamResource.trim(), scopes: parseScopes(form.downstreamScopes) }
 }
 
 export function listURL(): string {
@@ -415,6 +442,85 @@ function AccessRuleRows({
   )
 }
 
+// DownstreamFields は、セルフホスト型のゲートウェイが交換で得るトークンの宛先の入力である (REQ-OAUTH2-117)。
+// 交換を使わない構成では空のままでよいので、詳細設定に置く。
+function DownstreamFields({
+  form,
+  validation,
+  onChange,
+  t,
+}: {
+  form: FormState
+  validation: ResourceServerValidation
+  onChange: (next: FormState) => void
+  t: Dictionary
+}) {
+  return (
+    <details className="text-sm md:col-span-2" open={usesDownstream(form)}>
+      <summary className="cursor-pointer text-slate-600">{t.downstreamAdvanced}</summary>
+      <div className="mt-2 flex flex-col gap-3">
+        <p className="text-xs leading-5 text-slate-500">{t.downstreamHelp}</p>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="downstream-resource">{t.downstreamResource}</Label>
+          <Input
+            id="downstream-resource"
+            type="url"
+            value={form.downstreamResource}
+            placeholder="https://storage.example.com/mcp"
+            onChange={(event) => onChange({ ...form, downstreamResource: event.target.value })}
+            {...validation.fieldProps('downstreamResource')}
+          />
+          <FieldError form={validation} name="downstreamResource" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="downstream-scopes">{t.downstreamScopes}</Label>
+          <Input
+            id="downstream-scopes"
+            value={form.downstreamScopes}
+            placeholder="files.read files.write"
+            onChange={(event) => onChange({ ...form, downstreamScopes: event.target.value })}
+            {...validation.fieldProps('downstreamScopes')}
+          />
+          <FieldError form={validation} name="downstreamScopes" />
+          <p className="text-xs leading-5 text-slate-500">{t.downstreamScopesHelp}</p>
+        </div>
+      </div>
+    </details>
+  )
+}
+
+// DownstreamMismatchWarning は、ゲートウェイが報告した downstream.resource と登録の宛先のずれを示す (REQ-OAUTH2-087)。
+// カタログを受信していなければ、比べる値がないので何も示さない。
+export function DownstreamMismatchWarning({
+  resourceServer,
+  catalog,
+  t,
+}: {
+  resourceServer: McpResourceServer
+  catalog: ToolCatalog | undefined
+  t: Dictionary
+}) {
+  if (!catalog?.received_at || resourceServer.hosting) return null
+  const reported = catalog.downstream_resource ?? ''
+  const registered = resourceServer.downstream?.resource ?? ''
+  if (reported === registered) return null
+  return (
+    <div
+      role="alert"
+      className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+    >
+      <p className="font-medium">{t.downstreamMismatchTitle}</p>
+      <p>
+        {t.downstreamMismatchReported}: <code>{reported || t.downstreamMismatchNone}</code>
+      </p>
+      <p>
+        {t.downstreamMismatchRegistered}: <code>{registered || t.downstreamMismatchNone}</code>
+      </p>
+      <p className="mt-1">{t.downstreamMismatchHelp}</p>
+    </div>
+  )
+}
+
 // McpResourceServerFormFields は作成/編集ページで共有するフォーム本体。
 // resource (URI) は編集時のみ変更不可にする (locked)。
 export function McpResourceServerFormFields({
@@ -578,6 +684,9 @@ export function McpResourceServerFormFields({
           <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
         </div>
       </details>
+      {form.hostingMode === 'self_hosted' ? (
+        <DownstreamFields form={form} onChange={onChange} validation={validation} t={t} />
+      ) : null}
       <div className="flex flex-col gap-2 md:col-span-2">
         <p className="text-sm font-medium">{t.operationsHeading}</p>
         <p className="text-xs leading-5 text-slate-500">{t.accessRulesHelp}</p>
@@ -806,18 +915,19 @@ export function ToolDiscoveryPanel({
 }
 
 export function ToolCatalogPanel({
-  resourceServerID,
+  resourceServer,
   form,
   onChange,
   t,
 }: {
-  resourceServerID: string
+  resourceServer: McpResourceServer
   form: FormState
   onChange: (next: FormState) => void
   t: Dictionary
 }) {
   const [catalog, setCatalog] = useState<ToolCatalog | null>(null)
   const [failed, setFailed] = useState(false)
+  const resourceServerID = resourceServer.id
   useEffect(() => {
     let active = true
     getMcpToolCatalog(resourceServerID)
@@ -844,6 +954,11 @@ export function ToolCatalogPanel({
         {t.catalogHeading}
       </p>
       {failed ? <p className="text-sm text-red-700">{t.catalogLoadFailed}</p> : null}
+      <DownstreamMismatchWarning
+        resourceServer={resourceServer}
+        catalog={catalog ?? undefined}
+        t={t}
+      />
       {catalog && !catalog.received_at ? (
         <p className="text-xs leading-5 text-slate-500">{t.catalogNone}</p>
       ) : null}

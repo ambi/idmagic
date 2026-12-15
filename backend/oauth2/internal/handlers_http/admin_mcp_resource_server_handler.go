@@ -4,6 +4,7 @@ package handlers_http
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,6 +28,21 @@ type mcpResourceServerRequest struct {
 	AccessRules []oauthdomain.ResourceAccessRule    `json:"access_rules"`
 	State       oauthdomain.McpResourceServerState  `json:"state"`
 	Hosting     *oauthdomain.HostedMcpConfiguration `json:"hosting"`
+	// Downstream は省くと変えず、null なら除く (REQ-OAUTH2-117)。
+	Downstream json.RawMessage `json:"downstream"`
+}
+
+// applyDownstream は本文の downstream を登録へ写す。読めない値は不正な本文として扱う。
+func (r mcpResourceServerRequest) applyDownstream(m *oauthdomain.McpResourceServer) bool {
+	if r.Downstream == nil {
+		return true
+	}
+	var downstream *oauthdomain.McpDownstream
+	if err := json.Unmarshal(r.Downstream, &downstream); err != nil {
+		return false
+	}
+	m.Downstream = downstream
+	return true
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -58,6 +74,9 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 	}
 	if m.Hosting != nil {
 		response["hosting"] = toHostedMcpConfigurationResponse(m.Hosting)
+	}
+	if m.Downstream != nil {
+		response["downstream"] = m.Downstream
 	}
 	return response
 }
@@ -118,6 +137,9 @@ func (d Deps) handleGetAdminMcpToolCatalog(c *echo.Context) error {
 		response["tools"], response["complete"], response["received_at"] = toCatalogToolResponses(catalog.Tools), catalog.Complete, catalog.ReceivedAt
 		if changes := catalog.Changes(); changes != nil {
 			response["changes"] = toToolCatalogChangesResponse(changes)
+		}
+		if catalog.DownstreamResource != "" {
+			response["downstream_resource"] = catalog.DownstreamResource
 		}
 	}
 	return support.NoStoreJSON(c, http.StatusOK, response)
@@ -198,6 +220,9 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if req.ClientID != nil {
 		m.ClientID = *req.ClientID
 	}
+	if !req.applyDownstream(m) {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+	}
 	if err := prepareMcpToolIDs(m.AccessRules, nil); err != nil {
 		return err
 	}
@@ -258,6 +283,9 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.State != "" {
 		existing.State = req.State
+	}
+	if !req.applyDownstream(existing) {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
 	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {

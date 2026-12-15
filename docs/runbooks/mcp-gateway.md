@@ -121,17 +121,15 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 
 専用ホストでは、上流をネットワークで隔てる代わりに、ゲートウェイの鍵に束縛したトークンだけを上流に受け付けさせる（REQ-MCPGATEWAY-008）。
 
-1. 上流の MCP サーバーを、IdMagic に別の `resource` で登録する。これが `downstream.resource` になる。
+1. 管理コンソールでゲートウェイの接続先を開き、詳細設定「Gateway が上流へ別のトークンで転送する構成」に、上流の宛先の `resource` とスコープを入力して保存する（REQ-OAUTH2-117）。この `resource` が `downstream.resource` になる。上流を別の接続先として登録する必要はなく、評価用のクライアントのトークン交換のグラントと宛先のスコープは IdMagic が導く。
 2. P-256 の秘密鍵を作り、実行のアカウントだけが読める権限（`0600`）で置く。
 
 ```sh
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic-mcp-gateway/downstream-dpop.pem
 ```
 
-3. ゲートウェイの評価用のクライアントに、`urn:ietf:params:oauth:grant-type:token-exchange` のグラントと、交換で得るスコープを許可する。
-4. ゲートウェイの接続先の規則で、転送するツールの行の交換先の `resource` に `downstream.resource` を設定する（REQ-OAUTH2-090）。
-5. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。
-6. 上流で、`cnf.jkt` がこの鍵の公開部分の JWK サムプリント（RFC 7638、SHA-256 の base64url）であるトークンだけを受け付ける。上流は DPoP の証明もこの鍵で検証する。
+3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、ゲートウェイがカタログを送った後に、編集画面が警告を示す。
+4. 上流で、`aud` が宛先の `resource` であり、`cnf.jkt` がこの鍵の公開部分の JWK サムプリント（RFC 7638、SHA-256 の base64url）であるトークンだけを受け付ける。上流は DPoP の証明もこの鍵で検証する。
 
 上流が API キーや独自の OAuth を求める場合、ゲートウェイは資格情報を注入しないので、この構成を使えない。
 その上流は MCP サーバーの近くに置くか、マネージド型を使う。
@@ -190,7 +188,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 | --- | --- | --- |
 | ゲートウェイが起動しない | 設定の誤り。標準エラーに項目名を含む理由が出る | 理由の項目を[設定](../modules/mcp-gateway/features/runtime.md#設定)に合わせて直す。`resource`、`idmagic.realm_url`、`downstream.resource` は `https://` だけを受け付ける |
 | すべての呼び出しが 503 になり、結果が `unavailable` で理由が `evaluation_failed` | IdMagic へ届かない、IdMagic の CA を検証できない、評価用のクライアントの資格情報が無効、評価の流量制限 | 同じ相関 ID の `evaluation failed` の行の `error` に、接続の失敗か IdMagic の状態コード（資格情報の無効なら 401、流量制限なら 429）が出る。realm の URL への HTTPS の到達、`idmagic.ca_file`、シークレットのファイルとクライアントの状態を確かめる。上流へは届かないので、復旧後に MCP クライアントが再送する |
-| 理由が `token_exchange_failed` | 評価用のクライアントにトークン交換のグラントがない、規則に交換先の `resource` がない | [下流のトークンへの差し替え](#下流のトークンへの差し替え)の 3 と 4 を確かめる |
+| 理由が `token_exchange_failed` | 接続先の登録に上流の宛先がない、`downstream.resource` が登録の宛先と異なる、評価用のクライアントが登録に結び付いていない、操作が人の承認を求める | 編集画面の警告と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
 | 結果が `upstream_failed` で 502 | 上流が止まっている、`upstream` の誤り | 上流を復旧する。ゲートウェイは再送しない |
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |

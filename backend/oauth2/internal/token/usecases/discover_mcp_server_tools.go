@@ -122,6 +122,14 @@ func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in M
 		}
 		result.Tools.Status = status
 		if catalog != nil {
+			// 取得の経路はゲートウェイの設定を知らないので、報告された宛先を引き継ぐ (REQ-OAUTH2-095)。
+			previous, err := deps.Catalogs.Find(ctx, server.TenantID, server.ID)
+			if err != nil {
+				return nil, err
+			}
+			if previous != nil {
+				catalog.DownstreamResource = previous.DownstreamResource
+			}
 			if err := deps.Catalogs.Save(ctx, catalog); err != nil {
 				return nil, err
 			}

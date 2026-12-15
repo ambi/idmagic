@@ -163,10 +163,10 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 #### REQ-OAUTH2-048 テナントが定めた委譲深さの上限を超えるトークン交換は拒否される
 
-- `act` の入れ子の深さがテナントの `max_delegation_depth`（上書きがなければシステムのデフォルトの 3）以内の Token Exchange を受けたとき、OAuth2 は、元の権限の部分集合のスコープと `authorization_details` で委任のトークンを発行し、発行したトークンの深さと適用した上限を載せた `TokenExchanged` を発行する。
+- `act` の入れ子の深さがテナントの `max_delegation_depth`（上書きがなければシステムのデフォルトの 3）以内の Token Exchange を受けたとき、OAuth2 は、元の権限の部分集合のスコープ（REQ-OAUTH2-079 の上流の宛先への交換では宛先のスコープ）と `authorization_details` で委任のトークンを発行し、発行したトークンの深さと適用した上限を載せた `TokenExchanged` を発行する。
 - 深さが上限を超える Token Exchange を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、理由を載せた `TokenExchangeRejected` を発行する。
 - テナントの委譲のポリシーを解決できない場合、OAuth2 は、システムのデフォルトへ退避せずに 400 と `invalid_request` で拒否する。
-- `subject_token` のスコープを超えるスコープを要求された場合、OAuth2 は、400 と `invalid_scope` で拒否する。
+- REQ-OAUTH2-079 の上流の宛先への交換を除き、`subject_token` のスコープを超えるスコープを要求された場合、OAuth2 は、400 と `invalid_scope` で拒否する。
 - `subject_token` の `authorization_details` を超えるか検証を通らない `authorization_details` を要求された場合、OAuth2 は、400 と `invalid_authorization_details` で拒否する。
 - REQ-OAUTH2-079 の交換の許可を伴う交換で、`subject_token` が `act` を持たず、そのクライアントがサブジェクトと異なるとき、OAuth2 は、`act` の入れ子の内側に `subject_token` のクライアントを置き、深さの判定に数える。
 - REQ-OAUTH2-079 の交換の許可を伴う交換で発行するとき、OAuth2 は、有効期間を 60 秒と `subject_token` の残りの短いほうにする。

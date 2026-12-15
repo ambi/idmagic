@@ -33,7 +33,7 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	rule := func(name string) map[string]any {
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "token_exchange_resources": []string{"https://upstream.example/mcp"}, "tool": map[string]any{"name": name, "display_name": name}}
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": name, "display_name": name}}
 	}
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Listed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"}, "access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 201)
 	resource := setupString(t, server, "resource")

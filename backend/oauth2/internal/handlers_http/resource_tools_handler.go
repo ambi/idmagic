@@ -40,7 +40,7 @@ func (d Deps) handlePutResourceToolCatalog(c *echo.Context) error {
 	err = tokenusecases.PutResourceToolCatalog(c.Request().Context(), tokenusecases.ToolCatalogDeps{
 		Servers: d.McpResourceServerRepo, Catalogs: d.McpToolCatalogRepo,
 	}, tokenusecases.ToolCatalogRequest{
-		TenantID: tenantID, ClientID: client.ID, Tools: form("tools"), Complete: form("complete"),
+		TenantID: tenantID, ClientID: client.ID, Tools: form("tools"), Complete: form("complete"), DownstreamResource: form("downstream_resource"),
 	}, time.Now().UTC())
 	switch {
 	case errors.Is(err, tokenusecases.ErrInvalidToolCatalog):

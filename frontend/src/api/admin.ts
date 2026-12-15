@@ -646,6 +646,8 @@ export type McpResourceServerInput = {
   access_rules?: ResourceAccessRule[]
   state?: McpResourceServer['state']
   hosting?: McpResourceServer['hosting']
+  // downstream は省けば変えず、null なら上流の宛先を除く (REQ-OAUTH2-117)。
+  downstream?: McpResourceServer['downstream'] | null
 }
 
 export async function listMcpResourceServers(): Promise<McpResourceServer[]> {

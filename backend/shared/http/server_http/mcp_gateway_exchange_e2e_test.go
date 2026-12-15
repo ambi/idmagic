@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -14,25 +15,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-)
-
-const (
-	downstreamClient = "downstream-resource-server"
-	downstreamSecret = "downstream-secret"
 )
 
 // exchangeGatewayFixture は、自身で提示トークンを評価する下流の手前に置いたゲートウェイである。
@@ -47,39 +39,24 @@ type exchangeGatewayFixture struct {
 func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 	t.Helper()
 	f := &exchangeGatewayFixture{grantFixture: newGrantFixture(t)}
-	ctx := context.Background()
-	now := time.Now().UTC()
-	hash := oauthdomain.HashClientSecret(downstreamSecret)
-	if err := f.s.Clients.Save(ctx, &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: downstreamClient, ClientType: spec.ClientConfidential,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, ClientSecretHash: &hash,
-		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, exchangeDownstream)
-	if err != nil || server == nil {
-		t.Fatalf("downstream: %v %v", server, err)
-	}
-	server.ClientID = downstreamClient
-	server.AccessRules = []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}}}
-	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
-		t.Fatal(err)
-	}
+	gatewayJKT := ecThumbprint(t, &key.PublicKey)
 
+	// 上流は IdMagic に登録していないストレージであり、宛先、スコープ、ゲートウェイの鍵への束縛を自身で確かめる。
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		f.lastUpstream.Store(r.Header.Clone())
 		f.decisions.Add(1)
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		form := url.Values{
-			"token": {token}, "resource_type": {"document"}, "resource_id": {"d1"}, "relation": {"viewer"},
-			"dpop_proof": {r.Header.Get("DPoP")}, "htm": {http.MethodPost}, "htu": {exchangeDownstream},
-		}
-		_, body := f.evaluate(t, downstreamClient, downstreamSecret, form)
-		if scheme != "DPoP" || body["decision"] != true {
-			t.Errorf("downstream evaluation scheme=%q body=%v", scheme, body)
-			w.WriteHeader(http.StatusForbidden)
+		claims := unverifiedClaims(t, token)
+		cnf, _ := claims["cnf"].(map[string]any)
+		if scheme != "DPoP" || r.Header.Get("DPoP") == "" || claims["aud"] != exchangeDownstream ||
+			claims["scope"] != exchangeDownstreamScope || cnf["jkt"] != gatewayJKT {
+			t.Errorf("downstream token scheme=%q claims=%v", scheme, claims)
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		f.permitted.Add(1)
@@ -94,10 +71,6 @@ func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 			t.Fatal(err)
 		}
 		return path
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
 	}
 	idmagic := httptest.NewTLSServer(issuerFront(t, f.s.Echo, key))
 	t.Cleanup(idmagic.Close)
@@ -163,7 +136,7 @@ func (f *exchangeGatewayFixture) call(t *testing.T) *http.Response {
 
 // 下流は自身宛のゲートウェイの鍵のトークンを通常の評価で受け、元のトークンを受け取らない。呼び出しごとに別のトークンになる。
 //
-//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-079: DPoP の Agent から下流の評価の許可まで、呼び出しごとの差し替えと元のトークンの不到達
+//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-079, REQ-OAUTH2-117: 管理 API で宛先だけを設定したゲートウェイが、登録していない上流へ、宛先のスコープとゲートウェイの鍵のトークンを呼び出しごとに差し替えて送り、元のトークンを届けない
 func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 	f := newExchangeGatewayFixture(t)
 	if response := f.call(t); response.StatusCode != http.StatusOK {
@@ -184,9 +157,9 @@ func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 	}
 }
 
-// 宛先の宣言がなくなった規則では、許可にならず下流は呼ばれない。
+// 上流の宛先を外した登録では、許可にならず下流は呼ばれない。
 //
-//spec:covers REQ-MCPGATEWAY-008: 交換の許可を得られない呼び出しは上流へ送らない
+//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-117: 交換の許可を得られない呼び出しは上流へ送らない。null の宛先は登録から宛先を除く
 func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
 	f := newExchangeGatewayFixture(t)
 	ctx := context.Background()
@@ -194,9 +167,9 @@ func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.AccessRules[0].TokenExchangeResources = nil
-	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
-		t.Fatal(err)
+	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"downstream": nil})
+	if cleared, err := f.s.McpResourceServers.FindByID(ctx, tenancydomain.DefaultTenantID, server.ID); err != nil || cleared.Downstream != nil {
+		t.Fatalf("downstream after null: %+v %v", cleared, err)
 	}
 	if response := f.call(t); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("status = %d", response.StatusCode)
@@ -204,6 +177,24 @@ func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
 	if f.decisions.Load() != 0 {
 		t.Fatal("the upstream was called")
 	}
+}
+
+// ecThumbprint は P-256 の公開鍵の RFC 7638 のサムプリントである。上流が cnf.jkt を照合するのに使う。
+func ecThumbprint(t *testing.T, key *ecdsa.PublicKey) string {
+	t.Helper()
+	point, err := key.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := json.Marshal(map[string]string{
+		"crv": "P-256", "kty": "EC",
+		"x": base64.RawURLEncoding.EncodeToString(point[1:33]), "y": base64.RawURLEncoding.EncodeToString(point[33:]),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(canonical)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // issuerFront は、試験の TLS の URL 宛のゲートウェイの証明を、製品が照合する発行者の URL へ読み替える。

@@ -113,6 +113,14 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 	if client == nil {
 		return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_client", "unknown client_id"))
 	}
+	if grantType == string(spec.GrantTokenExchange) {
+		// ゲートウェイの評価用のクライアントは、上流の宛先への許可を伴う交換に限り、グラントを宣言したものとして扱う。
+		client, err = tokenusecases.GatewayExchangeClient(c.Request().Context(), d.McpResourceServerRepo, support.RequestTenantID(c),
+			client, c.Request().PostForm["resource"], c.Request().PostFormValue("token_exchange_grant"))
+		if err != nil {
+			return writeOAuthError(c, err)
+		}
+	}
 	d, agent, err := d.prepareTokenIssuance(c.Request().Context(), client, grantType)
 	if err != nil {
 		return writeOAuthError(c, err)

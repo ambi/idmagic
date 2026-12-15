@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 const (
 	exchangeDownstream      = "https://downstream.example/mcp"
 	exchangeOtherDownstream = "https://other-downstream.example/mcp"
+	exchangeDownstreamScope = "files.read"
 	tokenEndpoint           = stack.Issuer + "/realms/default/token"
 )
 
@@ -41,29 +44,21 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	f.grantD1(t)
 	ctx := context.Background()
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, evalResourceServerClient)
-	if err != nil || client == nil {
-		t.Fatalf("gateway client: %v %v", client, err)
-	}
-	client.GrantTypes = append(client.GrantTypes, spec.GrantTokenExchange)
-	client.Scope = "tools:read"
-	if err := f.s.Clients.Save(ctx, client); err != nil {
-		t.Fatal(err)
+	if err != nil || client == nil || slices.Contains(client.GrantTypes, spec.GrantTokenExchange) {
+		t.Fatalf("the gateway client must not declare token exchange itself: %+v %v", client, err)
 	}
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.AccessRules[0].TokenExchangeResources = []string{exchangeDownstream}
-	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
+	// 管理画面と同じ管理 API の要求で、ゲートウェイの登録に上流の宛先を設定する。上流は別に登録しない。
+	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID,
+		map[string]any{"downstream": map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}}})
+	// 宛先と別の登録済みのリソースは、許可の流用を試す相手である。
+	other := *server
+	other.ID, other.Resource, other.ClientID, other.AccessRules, other.Downstream = "downstream-other", exchangeOtherDownstream, "", nil, nil
+	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
 		t.Fatal(err)
-	}
-	for _, resource := range []string{exchangeDownstream, exchangeOtherDownstream} {
-		downstream := *server
-		downstream.ID, downstream.Resource, downstream.ClientID, downstream.AccessRules = "", resource, "", nil
-		downstream.ID = "downstream-" + strings.ReplaceAll(resource, "/", "-")
-		if err := f.s.McpResourceServers.Save(ctx, &downstream); err != nil {
-			t.Fatal(err)
-		}
 	}
 	f.agentKey, f.agentJWK, _ = tpDPoPKey(t)
 	f.gatewayKey, f.gatewayJWK, f.gatewayJKT = tpDPoPKey(t)
@@ -106,7 +101,7 @@ func (f *grantFixture) evaluateForExchange(t *testing.T, token, downstream strin
 	return body
 }
 
-func (f *grantFixture) exchange(t *testing.T, subject, downstream, grant string, proved bool) (*httptest.ResponseRecorder, map[string]any) {
+func (f *grantFixture) exchange(t *testing.T, subject, downstream, grant string, proved bool, extra ...url.Values) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
 	form := url.Values{
 		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token": {subject},
@@ -114,6 +109,9 @@ func (f *grantFixture) exchange(t *testing.T, subject, downstream, grant string,
 	}
 	if grant != "" {
 		form.Set("token_exchange_grant", grant)
+	}
+	for _, values := range extra {
+		maps.Copy(form, values)
 	}
 	request := httptest.NewRequest(http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -132,6 +130,13 @@ func requireInvalidGrant(t *testing.T, recorder *httptest.ResponseRecorder, body
 	t.Helper()
 	if recorder.Code != http.StatusBadRequest || body["error"] != "invalid_grant" || body["access_token"] != nil {
 		t.Fatalf("status=%d body=%v, want invalid_grant", recorder.Code, body)
+	}
+}
+
+func requireUnauthorizedClient(t *testing.T, recorder *httptest.ResponseRecorder, body map[string]any) {
+	t.Helper()
+	if recorder.Code != http.StatusBadRequest || body["error"] != "unauthorized_client" || body["access_token"] != nil {
+		t.Fatalf("status=%d body=%v, want unauthorized_client", recorder.Code, body)
 	}
 }
 
@@ -174,6 +179,10 @@ func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
 	if claims["aud"] != exchangeDownstream {
 		t.Fatalf("aud = %v", claims["aud"])
 	}
+	// 交換のトークンは宛先のスコープだけを持ち、offline_access もリフレッシュトークンも持たない (REQ-OAUTH2-079)。
+	if claims["scope"] != exchangeDownstreamScope || issued["scope"] != exchangeDownstreamScope || issued["refresh_token"] != nil {
+		t.Fatalf("scope claim=%v response=%v refresh=%v", claims["scope"], issued["scope"], issued["refresh_token"])
+	}
 	act, _ := claims["act"].(map[string]any)
 	if act["sub"] != evalResourceServerClient {
 		t.Fatalf("act = %v, want the gateway outermost", claims["act"])
@@ -197,13 +206,18 @@ func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
 
 // 盗んだトークンを持ち込むゲートウェイは、評価の証明を示せず、許可を得られない。
 //
-//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-079: 許可なしの再束縛、証明のない評価、宣言のない宛先、許可の流用、証明のない交換の拒否と、拒否が許可を消費しないこと
+//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-079: 許可なしの再束縛、証明のない評価、登録の交換先でない宛先、許可の流用、宛先を超えるスコープ、証明のない交換の拒否と、拒否が許可を消費しないこと。グラントは許可を伴う宛先への交換にだけ導く
 func TestStolenTokenCannotBeRebound(t *testing.T) {
 	f := newGrantFixture(t)
 
 	t.Run("exchange without a grant", func(t *testing.T) {
+		// グラントは許可を伴う宛先への交換にだけ導くので、許可のない交換はグラントの宣言で断る。
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, "", true)
-		requireInvalidGrant(t, recorder, body)
+		requireUnauthorizedClient(t, recorder, body)
+	})
+	t.Run("ordinary exchange is not derived for the gateway client", func(t *testing.T) {
+		recorder, body := f.exchange(t, f.token, exchangeOtherDownstream, "", true)
+		requireUnauthorizedClient(t, recorder, body)
 	})
 	t.Run("evaluation without the agent proof issues no grant", func(t *testing.T) {
 		body := f.evaluateForExchange(t, f.token, exchangeDownstream, false)
@@ -230,12 +244,18 @@ func TestStolenTokenCannotBeRebound(t *testing.T) {
 	}
 	t.Run("grant used for another destination", func(t *testing.T) {
 		recorder, body := f.exchange(t, f.token, exchangeOtherDownstream, grant, true)
-		requireInvalidGrant(t, recorder, body)
+		requireUnauthorizedClient(t, recorder, body)
 	})
 	t.Run("grant used with another subject", func(t *testing.T) {
 		other := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 		recorder, body := f.exchange(t, other, exchangeDownstream, grant, true)
 		requireInvalidGrant(t, recorder, body)
+	})
+	t.Run("scope beyond the destination", func(t *testing.T) {
+		recorder, body := f.exchange(t, f.token, exchangeDownstream, grant, true, url.Values{"scope": {exchangeDownstreamScope + " files.write"}})
+		if recorder.Code != http.StatusBadRequest || body["error"] != "invalid_scope" {
+			t.Fatalf("status=%d body=%v, want invalid_scope", recorder.Code, body)
+		}
 	})
 	t.Run("grant without a proof cannot become bearer", func(t *testing.T) {
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, grant, false)

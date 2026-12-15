@@ -55,7 +55,7 @@ func newAgentRevocationFixtureWith(t *testing.T, extra []stack.Option, agentIDs 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	adminToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeAgentsWrite, apitokendomain.ScopeAgentsRead)
+	adminToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeAgentsWrite, apitokendomain.ScopeAgentsRead, apitokendomain.ScopeMcpResourceServersWrite)
 	f := &agentRevocationFixture{s: s, adminToken: adminToken, credentials: map[string]*testing_clientauth.PrivateKeyJWT{}}
 	for _, agentID := range agentIDs {
 		f.seedAgent(t, agentID)

@@ -175,7 +175,6 @@ type resourceAccessRuleResponse struct {
 	RequiresApprovedOperation bool                             `json:"requires_approved_operation,omitempty"`
 	Condition                 *resourceAccessConditionResponse `json:"condition,omitempty"`
 	Limits                    []resourceAccessLimitResponse    `json:"limits,omitempty"`
-	TokenExchangeResources    []string                         `json:"token_exchange_resources,omitempty"`
 }
 
 type resourceAccessToolResponse struct {
@@ -206,7 +205,6 @@ func toResourceAccessRuleResponse(r oauthdomain.ResourceAccessRule) resourceAcce
 	out := resourceAccessRuleResponse{
 		ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes,
 		AuthorizationDetailType: r.AuthorizationDetailType, RequiresApprovedOperation: r.RequiresApprovedOperation,
-		TokenExchangeResources: r.TokenExchangeResources,
 	}
 	if t := r.Tool; t != nil {
 		out.Tool = &resourceAccessToolResponse{

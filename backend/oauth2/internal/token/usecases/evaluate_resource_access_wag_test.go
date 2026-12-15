@@ -68,13 +68,11 @@ func TestExternalWorkloadGetsNoApprovalOrExchangeGrant(t *testing.T) {
 		t.Fatalf("approval: decision=%+v err=%v", decision, err)
 	}
 
-	exchange := evalRule
-	exchange.TokenExchangeResources = []string{"https://downstream.example/"}
 	request := evalRequest()
 	request.TokenExchangeResource = "https://downstream.example/"
 	grants := &recordingGrantStore{}
 	decision, err = EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t, exchange), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
+		Servers: evalExchangeServer(t, "https://downstream.example/", evalRule), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: grants,
 	}, request, limitNow)
 	if err != nil || decision.Permitted || decision.TokenExchangeGrant != "" || decision.Reasons[0] != oauthdomain.ReasonTokenExchangeNotPermitted || grants.saved != 0 {

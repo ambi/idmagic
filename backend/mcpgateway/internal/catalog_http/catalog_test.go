@@ -19,6 +19,8 @@ type received struct {
 	complete string
 	user     string
 	password string
+	// downstream は downstream_resource の値の並びで、送らなければ空である。
+	downstream []string
 }
 
 // newServers は、ページごとの応答を返す上流と、カタログを受ける IdMagic の代役を立てる。
@@ -47,6 +49,7 @@ func newServers(t *testing.T, pages func(cursor *string) (int, string)) (Publish
 		}
 		got.user, got.password, _ = r.BasicAuth()
 		got.complete = r.PostForm.Get("complete")
+		got.downstream = r.PostForm["downstream_resource"]
 		if err := json.Unmarshal([]byte(r.PostForm.Get("tools")), &got.tools); err != nil {
 			t.Error(err)
 		}
@@ -70,6 +73,22 @@ func page(t *testing.T, tools []map[string]any, next string) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+//spec:covers REQ-MCPGATEWAY-011: downstream があれば downstream.resource をカタログとともに送り、なければ送らない。
+func TestSendCatalogReportsTheDownstreamResource(t *testing.T) {
+	onePage := func(*string) (int, string) {
+		return http.StatusOK, page(t, []map[string]any{{"name": "read_document"}}, "")
+	}
+	publisher, got, _ := newServers(t, onePage)
+	if _, err := publisher.SendCatalog(context.Background()); err != nil || len(got.downstream) != 0 {
+		t.Fatalf("without downstream: sent=%v err=%v", got.downstream, err)
+	}
+	publisher, got, _ = newServers(t, onePage)
+	publisher.DownstreamResource = "https://storage.example/mcp"
+	if _, err := publisher.SendCatalog(context.Background()); err != nil || len(got.downstream) != 1 || got.downstream[0] != publisher.DownstreamResource {
+		t.Fatalf("with downstream: sent=%v err=%v", got.downstream, err)
+	}
 }
 
 //spec:covers REQ-MCPGATEWAY-011: nextCursor を空文字列も含めてたどって集め、送る項目は名前、表示名、説明、引数のキーだけで、上限で切り詰める。
