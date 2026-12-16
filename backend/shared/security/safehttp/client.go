@@ -11,7 +11,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
+
+	"golang.org/x/net/http/httpproxy"
 )
 
 var cgnatNetwork = &net.IPNet{
@@ -72,6 +75,62 @@ type Config struct {
 	// ValidateURL re-checks scheme/authority on the initial request and on
 	// every redirect hop (e.g. https-only, no userinfo, no fragment).
 	ValidateURL func(rawURL string) error
+	// Resolver overrides name resolution for the SSRF checks; nil defaults
+	// to net.DefaultResolver.
+	Resolver *net.Resolver
+	// ProxyConfig selects the forwarding proxy per request; nil defaults to
+	// httpproxy.FromEnvironment (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, and the
+	// lowercase spellings). A proxy is used only after the destination host
+	// passes SafeIPs; NO_PROXY matches and absent configuration keep the
+	// checked direct dial (REQ-SYSTEM-038).
+	ProxyConfig *httpproxy.Config
+}
+
+// proxyDialPorts maps a proxy URL scheme to the port the transport dials
+// when the URL carries no explicit port, mirroring net/http's canonicalAddr.
+var proxyDialPorts = map[string]string{
+	"http":    "80",
+	"https":   "443",
+	"socks5":  "1080",
+	"socks5h": "1080",
+}
+
+func canonicalProxyAddr(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = proxyDialPorts[u.Scheme]
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// ProxyFunc builds the REQ-SYSTEM-038 proxy selection for a Transport: the
+// returned proxy func applies cfg to each request and runs check on the
+// destination hostname before the request is handed to the proxy, and the
+// returned predicate reports whether a dial address is the proxy itself, so
+// a caller's dialer can skip its destination check for those dials. The
+// proxy func is nil when cfg selects no proxy for http or https targets.
+func ProxyFunc(cfg *httpproxy.Config, check func(ctx context.Context, host string) error) (func(*http.Request) (*url.URL, error), func(address string) bool) {
+	envProxy := cfg.ProxyFunc()
+	proxyAddrs := map[string]bool{}
+	for _, scheme := range []string{"http", "https"} {
+		if u, err := envProxy(&url.URL{Scheme: scheme, Host: "safehttp.invalid"}); err == nil && u != nil {
+			proxyAddrs[canonicalProxyAddr(u)] = true
+		}
+	}
+	isProxyDial := func(address string) bool { return proxyAddrs[address] }
+	if len(proxyAddrs) == 0 {
+		return nil, isProxyDial
+	}
+	return func(req *http.Request) (*url.URL, error) {
+		u, err := envProxy(req.URL)
+		if err != nil || u == nil {
+			return u, err
+		}
+		if err := check(req.Context(), req.URL.Hostname()); err != nil {
+			return nil, err
+		}
+		return u, nil
+	}, isProxyDial
 }
 
 // NewClient builds an *http.Client whose dialer resolves each host via
@@ -79,24 +138,42 @@ type Config struct {
 // private/loopback/link-local address is rejected rather than followed —
 // and whose CheckRedirect re-validates each hop with cfg.ValidateURL and
 // caps the redirect count.
+//
+// When a forwarding proxy is configured, the destination host is checked
+// with SafeIPs before the request is handed to the proxy, because the proxy
+// would otherwise resolve and connect to the final target outside the
+// checked dial path. Dials addressed to the proxy itself skip the check so
+// an internal proxy stays reachable (REQ-SYSTEM-038).
 func NewClient(cfg Config) *http.Client {
-	resolver := net.DefaultResolver
+	resolver := cfg.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	proxyConfig := cfg.ProxyConfig
+	if proxyConfig == nil {
+		proxyConfig = httpproxy.FromEnvironment()
+	}
+	// Dials to the proxy itself skip the destination check; the check
+	// already ran in transport.Proxy.
+	proxy, isProxyDial := ProxyFunc(proxyConfig, func(ctx context.Context, host string) error {
+		_, err := SafeIPs(ctx, resolver, host)
+		return err
+	})
 	transport := &http.Transport{
-		// A proxy would resolve and connect to the final target outside this
-		// transport's checked dial path, bypassing its SSRF boundary.
-		Proxy: nil,
+		Proxy: proxy,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			host, port, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, err
+			if !isProxyDial(address) {
+				host, port, err := net.SplitHostPort(address)
+				if err != nil {
+					return nil, err
+				}
+				ips, err := SafeIPs(ctx, resolver, host)
+				if err != nil {
+					return nil, err
+				}
+				address = net.JoinHostPort(ips[0].String(), port)
 			}
-			ips, err := SafeIPs(ctx, resolver, host)
-			if err != nil {
-				return nil, err
-			}
-			return (&net.Dialer{Timeout: cfg.DialTimeout}).DialContext(
-				ctx, network, net.JoinHostPort(ips[0].String(), port),
-			)
+			return (&net.Dialer{Timeout: cfg.DialTimeout}).DialContext(ctx, network, address)
 		},
 		TLSHandshakeTimeout: cfg.TLSTimeout,
 	}

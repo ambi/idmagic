@@ -83,8 +83,11 @@ func TestHostedMcpStreamingAndOutboundLimits(t *testing.T) {
 	})
 }
 
-//spec:covers REQ-OAUTH2-092: 本番の生成器で private IP への TCP 接続を行わず、環境プロキシとリダイレクトを使わない。
+//spec:covers REQ-OAUTH2-092: 本番の生成器で private IP への TCP 接続を行わず、プロキシの設定がなければ直接接続し、リダイレクトを使わない。
 func TestManagedMcpProductionHTTPClientRefusesPrivateNetworks(t *testing.T) {
+	for _, variable := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		t.Setenv(variable, "")
+	}
 	runtime := NewHostedMcpRuntime(nil)
 	transport, ok := runtime.client.Transport.(*http.Transport)
 	if !ok || transport.Proxy != nil {

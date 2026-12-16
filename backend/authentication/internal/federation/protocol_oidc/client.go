@@ -21,6 +21,7 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
+	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
@@ -351,35 +352,15 @@ func validateRemoteURL(raw string) error {
 }
 
 func safeHTTPClient() *http.Client {
-	baseTransport, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		baseTransport = &http.Transport{}
-	}
-	transport := baseTransport.Clone()
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
-		if err != nil {
-			return nil, err
-		}
-		if len(ips) == 0 {
-			return nil, errors.New("upstream host did not resolve")
-		}
-		if slices.ContainsFunc(ips, unsafeIP) {
-			return nil, errors.New("upstream resolved to a private or local address")
-		}
-		return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
-	}
-	return &http.Client{
-		Timeout: 10 * time.Second, Transport: transport,
-		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+	return safehttp.NewClient(safehttp.Config{
+		DialTimeout:    5 * time.Second,
+		RequestTimeout: 10 * time.Second,
+		// Redirects are not allowed: the first hop already exceeds the cap.
+		MaxRedirects: 0,
+		ValidateURL: func(string) error {
 			return errors.New("upstream redirects are not allowed")
 		},
-	}
+	})
 }
 
 func unsafeIP(ip net.IP) bool {

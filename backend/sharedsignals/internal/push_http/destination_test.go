@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
@@ -47,8 +48,11 @@ func TestPusherRefusesNonPublicResolution(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-SHAREDSIGNALS-017: 環境のプロキシを使わず、接続を再利用せず、リダイレクトに従わない。
+//spec:covers REQ-SHAREDSIGNALS-017: プロキシの設定がなければ直接接続し、接続を再利用せず、リダイレクトに従わない。
 func TestProductionClientRefusesBypasses(t *testing.T) {
+	for _, variable := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		t.Setenv(variable, "")
+	}
 	p := newPusher(lookupTo("8.8.8.8"))
 	transport := p.Client.Transport.(*http.Transport)
 	if transport.Proxy != nil || !transport.DisableKeepAlives {
@@ -67,6 +71,56 @@ func TestProductionClientRefusesBypasses(t *testing.T) {
 	}
 	if followed {
 		t.Fatal("followed a redirect")
+	}
+}
+
+//spec:covers REQ-SYSTEM-038: 転送プロキシの設定があるとき、検査済みの宛先の配送はプロキシへ CONNECT する。
+func TestPusherConnectsThroughTheConfiguredProxy(t *testing.T) {
+	var connectTarget atomic.Value
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			t.Errorf("proxy method = %s, want CONNECT", r.Method)
+			return
+		}
+		connectTarget.Store(r.Host)
+		hijacker, _ := w.(http.Hijacker)
+		conn, _, _ := hijacker.Hijack()
+		conn.Close()
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("https_proxy", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+
+	p := newPusher(lookupTo("8.8.8.8"))
+	// The tunnel is closed by the test proxy, so the push fails; what
+	// matters is that the delivery was handed to the proxy for the
+	// checked destination.
+	_ = p.Push(t.Context(), "https://hooks.example.com/in", "", "set")
+	if got, _ := connectTarget.Load().(string); got != "hooks.example.com:443" {
+		t.Fatalf("proxy CONNECT target = %q, want hooks.example.com:443", got)
+	}
+}
+
+//spec:covers REQ-SYSTEM-038: 私的アドレスへ解決する宛先は、プロキシを通しても接続しない。
+func TestPusherRejectsPrivateDestinationBeforeTheProxy(t *testing.T) {
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("https_proxy", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
+
+	p := newPusher(lookupTo("127.0.0.1"))
+	if err := p.Push(t.Context(), "https://hooks.example.com/in", "", "set"); !errors.Is(err, errNonPublicDestination) {
+		t.Fatalf("Push = %v, want errNonPublicDestination", err)
+	}
+	if proxied.Load() != 0 {
+		t.Fatalf("proxy saw %d requests, want 0", proxied.Load())
 	}
 }
 

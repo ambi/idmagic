@@ -1,20 +1,38 @@
 package client_scim
 
 import (
-	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
-func TestSafeIPs_RejectsLoopbackAndPrivateAddresses(t *testing.T) {
-	for _, host := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.1.1", "::1"} {
-		if _, err := safeIPs(context.Background(), host); err == nil {
-			t.Errorf("safeIPs(%q) should reject a non-public address", host)
-		}
-	}
-}
+//spec:covers REQ-SYSTEM-038: SCIM の配送も、公開の宛先は転送プロキシを通り、私的アドレスの宛先は通信前に拒否する。
+func TestNewSafeHTTPClientFollowsTheSharedProxyRule(t *testing.T) {
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	t.Setenv("no_proxy", "")
 
-func TestSafeIPs_AcceptsPublicAddress(t *testing.T) {
-	if _, err := safeIPs(context.Background(), "8.8.8.8"); err != nil {
-		t.Errorf("safeIPs() should accept a public IP literal, got error: %v", err)
+	client := newSafeHTTPClient()
+	if _, err := client.Get("http://169.254.169.254/latest"); err == nil {
+		t.Fatal("request to a link-local destination succeeded, want rejection")
+	}
+	if proxied.Load() != 0 {
+		t.Fatalf("proxy saw %d requests before the check, want 0", proxied.Load())
+	}
+
+	response, err := client.Get("http://93.184.216.34/scim/v2/Users")
+	if err != nil {
+		t.Fatalf("request via proxy failed: %v", err)
+	}
+	response.Body.Close()
+	if proxied.Load() != 1 {
+		t.Fatalf("proxy saw %d requests, want 1", proxied.Load())
 	}
 }
