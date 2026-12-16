@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"net/mail"
 	"regexp"
@@ -36,6 +37,7 @@ type Group struct {
 	Attributes      map[string]userdomain.AttributeValue `json:"attributes,omitempty"`
 	Roles           []string                             `json:"roles"`
 	MembershipType  GroupMembershipType                  `json:"membership_type"`
+	MemberType      GroupMemberType                      `json:"member_type,omitempty"`
 	UpstreamManaged bool                                 `json:"upstream_managed"`
 	RoleDelegation  *GroupRoleDelegation                 `json:"role_delegation,omitempty"`
 	CreatedAt       time.Time                            `json:"created_at"`
@@ -74,6 +76,44 @@ func (t GroupMembershipType) Valid() bool {
 	return t == "" || t == GroupMembershipManual || t == GroupMembershipDynamic
 }
 
+// GroupMemberType は Group の成員の種類である。人の Group は User を、エージェントの Group は Agent を
+// 成員にする。作成の後は変えない (REQ-IDMANAGEMENT-117)。
+type GroupMemberType string
+
+const (
+	GroupMemberUser  GroupMemberType = "user"
+	GroupMemberAgent GroupMemberType = "agent"
+)
+
+func (t GroupMemberType) Effective() GroupMemberType {
+	if t == "" {
+		return GroupMemberUser
+	}
+	return t
+}
+
+func (t GroupMemberType) Valid() bool {
+	return t == "" || t == GroupMemberUser || t == GroupMemberAgent
+}
+
+// ErrGroupMemberTypeMismatch は成員の種類と合わない所属、設定、操作を表す。
+var ErrGroupMemberTypeMismatch = errors.New("group member type mismatch")
+
+// ValidateMemberType は、エージェントの Group が手動の所属だけを持ち、ロールと上流の管理を持たないことを確かめる。
+// Agent はロールを受け取らず、規則と上流は User の属性と ID だけを扱うためである。
+func (g Group) ValidateMemberType() error {
+	if !g.MemberType.Valid() {
+		return fmt.Errorf("invalid group member type %q", g.MemberType)
+	}
+	if g.MemberType.Effective() != GroupMemberAgent {
+		return nil
+	}
+	if g.MembershipType.Effective() != GroupMembershipManual || len(g.Roles) > 0 || g.UpstreamManaged {
+		return ErrGroupMemberTypeMismatch
+	}
+	return nil
+}
+
 type GroupMembershipSource string
 
 const (
@@ -91,6 +131,9 @@ func (s GroupMembershipSource) Effective() GroupMembershipSource {
 func (g Group) Validate() error {
 	if !g.MembershipType.Valid() {
 		return fmt.Errorf("invalid group membership type %q", g.MembershipType)
+	}
+	if err := g.ValidateMemberType(); err != nil {
+		return err
 	}
 	if err := spec.All(
 		spec.Required("ID", g.ID, spec.Chars(1, spec.LengthHandle)),
@@ -135,6 +178,13 @@ func (m GroupMember) Validate() error {
 		spec.Required("UserID", m.UserID),
 		spec.Required("CreatedAt", m.CreatedAt),
 	)
+}
+
+// GroupAgentMember は Agent とエージェントの Group の所属関係。group_id × agent_id で一意。
+type GroupAgentMember struct {
+	GroupID   string    `json:"group_id"`
+	AgentID   string    `json:"agent_id"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type DynamicGroupRule struct {

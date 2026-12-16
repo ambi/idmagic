@@ -19,7 +19,8 @@ func TestPersistenceContract(t *testing.T) {
 	tenant := seedTenant(t, db)
 	user := seedUser(t, db, tenant.ID)
 	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
-		return testing_contract.Fixture{Repository: &GroupRepository{Pool: db}, TenantID: tenant.ID, UserID: user.ID, Group: &groupdomain.Group{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-group"), Roles: []string{}, CreatedAt: testClock(), UpdatedAt: testClock()}, Now: testClock()}
+		agentGroup := &groupdomain.Group{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-agents"), MemberType: groupdomain.GroupMemberAgent, Roles: []string{}, CreatedAt: testClock(), UpdatedAt: testClock()}
+		return testing_contract.Fixture{Repository: &GroupRepository{Pool: db}, TenantID: tenant.ID, UserID: user.ID, AgentID: seedAgent(t, db, tenant.ID, user.ID).ID, AgentGroup: agentGroup, Group: &groupdomain.Group{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-group"), Roles: []string{}, CreatedAt: testClock(), UpdatedAt: testClock()}, Now: testClock()}
 	})
 }
 

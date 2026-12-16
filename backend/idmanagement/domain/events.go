@@ -329,6 +329,28 @@ type GroupMemberRemoved struct {
 func (e *GroupMemberRemoved) EventType() string     { return "GroupMemberRemoved" }
 func (e *GroupMemberRemoved) OccurredAt() time.Time { return e.At }
 
+type GroupAgentMemberAdded struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ActorUserID string    `json:"actorUserId"`
+	GroupID     string    `json:"groupId"`
+	AgentID     string    `json:"agentId"`
+}
+
+func (e *GroupAgentMemberAdded) EventType() string     { return "GroupAgentMemberAdded" }
+func (e *GroupAgentMemberAdded) OccurredAt() time.Time { return e.At }
+
+type GroupAgentMemberRemoved struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ActorUserID string    `json:"actorUserId"`
+	GroupID     string    `json:"groupId"`
+	AgentID     string    `json:"agentId"`
+}
+
+func (e *GroupAgentMemberRemoved) EventType() string     { return "GroupAgentMemberRemoved" }
+func (e *GroupAgentMemberRemoved) OccurredAt() time.Time { return e.At }
+
 type DynamicGroupRuleUpdated struct {
 	At          time.Time `json:"-"`
 	TenantID    string    `json:"tenantId"`

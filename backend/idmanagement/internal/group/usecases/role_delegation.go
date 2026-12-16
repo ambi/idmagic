@@ -88,7 +88,7 @@ func SetGroupRoleDelegation(ctx context.Context, deps AdminGroupDeps, in SetGrou
 	}); err != nil {
 		return nil, err
 	}
-	if err := notifyProvisioning(ctx, deps, tenantID, in.GroupID, groupports.ProvisioningGroupChanged, now); err != nil {
+	if err := notifyProvisioning(ctx, deps, group.MemberType, tenantID, in.GroupID, groupports.ProvisioningGroupChanged, now); err != nil {
 		return nil, err
 	}
 	return group, nil

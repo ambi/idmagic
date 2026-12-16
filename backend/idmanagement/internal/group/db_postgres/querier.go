@@ -9,8 +9,10 @@ import (
 )
 
 type Querier interface {
+	AddGroupAgentMember(ctx context.Context, arg AddGroupAgentMemberParams) (int64, error)
 	AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error)
-	CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int64, error)
+	// 人の Group は利用者の成員を、エージェントの Group は Agent の成員を数える。どちらかは常に空である。
+	CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int32, error)
 	CountGroupsByTenant(ctx context.Context, arg CountGroupsByTenantParams) (int64, error)
 	DeleteGroup(ctx context.Context, arg DeleteGroupParams) error
 	DeleteTenantGroupAttributeSchema(ctx context.Context, tenantID string) error
@@ -18,6 +20,8 @@ type Querier interface {
 	FindGroupByID(ctx context.Context, arg FindGroupByIDParams) (*Group, error)
 	FindTenantGroupAttributeSchemaByTenant(ctx context.Context, tenantID string) (*TenantGroupAttributeSchema, error)
 	ListDynamicGroupRules(ctx context.Context, tenantID string) ([]string, error)
+	ListGroupAgentMembers(ctx context.Context, arg ListGroupAgentMembersParams) ([]*ListGroupAgentMembersRow, error)
+	ListGroupIDsByAgent(ctx context.Context, arg ListGroupIDsByAgentParams) ([]string, error)
 	ListGroupMembersByGroup(ctx context.Context, arg ListGroupMembersByGroupParams) ([]*ListGroupMembersByGroupRow, error)
 	ListGroupsByTenant(ctx context.Context, tenantID string) ([]*Group, error)
 	// First page of ListGroups keyset pagination: stable sort by
@@ -34,6 +38,8 @@ type Querier interface {
 	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)
 	LockGroupForUpdate(ctx context.Context, arg LockGroupForUpdateParams) (string, error)
 	LockTenantForGroupAttributeSchema(ctx context.Context, id string) (string, error)
+	RemoveAgentGroupMemberships(ctx context.Context, arg RemoveAgentGroupMembershipsParams) error
+	RemoveGroupAgentMember(ctx context.Context, arg RemoveGroupAgentMemberParams) (int64, error)
 	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
 	SaveDynamicGroupRule(ctx context.Context, arg SaveDynamicGroupRuleParams) error
 	SaveGroup(ctx context.Context, arg SaveGroupParams) error

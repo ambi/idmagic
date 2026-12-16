@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
@@ -38,6 +39,10 @@ var (
 	// ErrInvalidAttribute is returned when Group.Attributes does not conform to the
 	// tenant's effective TenantGroupAttributeSchema.
 	ErrInvalidAttribute = errors.New("attribute does not conform to schema")
+	// ErrGroupMemberTypeMismatch は成員の種類と合わない所属、設定、操作を表す (REQ-IDMANAGEMENT-117)。
+	ErrGroupMemberTypeMismatch = groupdomain.ErrGroupMemberTypeMismatch
+	// ErrAgentNotFound は、存在しない、別テナントの、または killed の Agent の追加を表す。
+	ErrAgentNotFound = errors.New("agent not found")
 )
 
 type AdminGroupDeps struct {
@@ -60,18 +65,22 @@ type AdminGroupDeps struct {
 	// RoleDefinitions はロールの書き込みが新しく加えるロールを照らす定義の保存先である。nil なら組み込みの
 	// 定義だけを割り当てられる。
 	RoleDefinitions idmports.RoleDefinitionRepository
+	// AgentRepo はエージェントの Group へ加える Agent を確かめる先である。nil なら Agent を加えられない。
+	AgentRepo agentports.AgentRepository
 }
 
 // notifyProvisioning は Group の確定後に通知し、失敗を呼び出し元へ返す。
 // Provisioning は別のトランザクションでタスクを作るため、通知の失敗で Group の変更は取り消されない。
+// エージェントの Group は下流へ通知しない。SCIM は Agent を表せないためである (REQ-IDMANAGEMENT-117)。
 func notifyProvisioning(
 	ctx context.Context,
 	deps AdminGroupDeps,
+	memberType groupdomain.GroupMemberType,
 	tenantID, groupID string,
 	trigger groupports.ProvisioningTrigger,
 	now time.Time,
 ) error {
-	if deps.ProvisioningNotifier == nil {
+	if deps.ProvisioningNotifier == nil || memberType.Effective() == groupdomain.GroupMemberAgent {
 		return nil
 	}
 	return deps.ProvisioningNotifier.NotifyGroupMutation(ctx, tenantID, groupID, trigger, now)
@@ -192,6 +201,7 @@ type CreateGroupInput struct {
 	Attributes      map[string]userdomain.AttributeValue
 	Roles           []string
 	MembershipType  groupdomain.GroupMembershipType
+	MemberType      groupdomain.GroupMemberType
 	UpstreamManaged bool
 	Now             time.Time
 }
@@ -225,6 +235,11 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	if name == "" {
 		return nil, ErrGroupNameEmpty
 	}
+	// 成員の種類の不一致は、ロールの定義より先に答える。エージェントの Group はロールを持てないためである。
+	memberTarget := groupdomain.Group{Roles: in.Roles, MembershipType: in.MembershipType, MemberType: in.MemberType, UpstreamManaged: in.UpstreamManaged}
+	if err := memberTarget.ValidateMemberType(); err != nil {
+		return nil, err
+	}
 	if err := ensureGroupNameAvailable(ctx, deps, tenantID, name, ""); err != nil {
 		return nil, err
 	}
@@ -242,7 +257,7 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	if err := defined.ValidateAssignment(nil, roles); err != nil {
 		return nil, err
 	}
-	roleTarget := groupdomain.Group{Roles: roles, MembershipType: in.MembershipType, UpstreamManaged: in.UpstreamManaged}
+	roleTarget := groupdomain.Group{Roles: roles, MembershipType: in.MembershipType, MemberType: in.MemberType, UpstreamManaged: in.UpstreamManaged}
 	if err := roleTarget.ValidateAutomaticRoles(); err != nil {
 		return nil, errors.Join(idmusecases.ErrInvalidRole, err)
 	}
@@ -263,7 +278,7 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	group := &groupdomain.Group{
 		ID: id, TenantID: tenantID, Name: name, Description: idmusecases.NormalizeDescription(in.Description),
 		Email: email, Attributes: in.Attributes,
-		Roles: roles, MembershipType: in.MembershipType.Effective(), UpstreamManaged: in.UpstreamManaged, CreatedAt: now, UpdatedAt: now,
+		Roles: roles, MembershipType: in.MembershipType.Effective(), MemberType: in.MemberType.Effective(), UpstreamManaged: in.UpstreamManaged, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := group.Validate(); err != nil {
 		return nil, err
@@ -280,7 +295,7 @@ func createGroup(ctx context.Context, deps AdminGroupDeps, in CreateGroupInput, 
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.GroupCreated{At: now, TenantID: group.TenantID, ActorUserID: in.ActorUserID, GroupID: group.ID}); err != nil {
 		return nil, err
 	}
-	if err := notifyProvisioning(ctx, deps, group.TenantID, group.ID, groupports.ProvisioningGroupCreated, now); err != nil {
+	if err := notifyProvisioning(ctx, deps, group.MemberType, group.TenantID, group.ID, groupports.ProvisioningGroupCreated, now); err != nil {
 		return nil, err
 	}
 	return group, nil
@@ -370,6 +385,9 @@ func UpdateGroup(ctx context.Context, deps AdminGroupDeps, in UpdateGroupInput) 
 			}
 		}
 		if in.Roles != nil {
+			if len(*in.Roles) > 0 && group.MemberType.Effective() == groupdomain.GroupMemberAgent {
+				return nil, ErrGroupMemberTypeMismatch
+			}
 			roles, err := idmusecases.NormalizeRoles(*in.Roles)
 			if err != nil {
 				return nil, err
@@ -409,7 +427,7 @@ func UpdateGroup(ctx context.Context, deps AdminGroupDeps, in UpdateGroupInput) 
 	}); err != nil {
 		return nil, err
 	}
-	if err := notifyProvisioning(ctx, deps, updated.TenantID, updated.ID, groupports.ProvisioningGroupChanged, updated.UpdatedAt); err != nil {
+	if err := notifyProvisioning(ctx, deps, updated.MemberType, updated.TenantID, updated.ID, groupports.ProvisioningGroupChanged, updated.UpdatedAt); err != nil {
 		return nil, err
 	}
 	return updated, nil
@@ -419,8 +437,14 @@ func UpdateGroup(ctx context.Context, deps AdminGroupDeps, in UpdateGroupInput) 
 // 解除メンバーごとに GroupMemberRemoved を emit し、最後に GroupDeleted を emit する。
 func DeleteGroup(ctx context.Context, deps AdminGroupDeps, actorUserID, id string, now time.Time, checks ...func(*groupdomain.Group, []*groupdomain.GroupMember, *groupdomain.DynamicGroupRule) error) error {
 	tenantID := tenantports.TenantID(ctx)
+	// エージェントの所属は集約の排他の外で読む。削除と同時の追加は、削除の連鎖で消えるがイベントに現れない。
+	agentMembers, err := deps.GroupRepo.ListAgentMembersByGroup(ctx, tenantID, id)
+	if err != nil {
+		return err
+	}
 	var members []*groupdomain.GroupMember
-	_, err := deps.GroupRepo.Update(ctx, tenantID, id, func(group *groupdomain.Group, currentMembers []*groupdomain.GroupMember, rule *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
+	var memberType groupdomain.GroupMemberType
+	_, err = deps.GroupRepo.Update(ctx, tenantID, id, func(group *groupdomain.Group, currentMembers []*groupdomain.GroupMember, rule *groupdomain.DynamicGroupRule) (*groupdomain.Group, error) {
 		if group == nil {
 			return nil, ErrGroupNotFound
 		}
@@ -430,6 +454,7 @@ func DeleteGroup(ctx context.Context, deps AdminGroupDeps, actorUserID, id strin
 			}
 		}
 		members = currentMembers
+		memberType = group.MemberType
 		return nil, nil
 	})
 	if err != nil {
@@ -443,6 +468,13 @@ func DeleteGroup(ctx context.Context, deps AdminGroupDeps, actorUserID, id strin
 			return err
 		}
 	}
+	for _, member := range agentMembers {
+		if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.GroupAgentMemberRemoved{
+			At: now, TenantID: tenantID, ActorUserID: actorUserID, GroupID: id, AgentID: member.AgentID,
+		}); err != nil {
+			return err
+		}
+	}
 	if deps.QuotaRepo != nil {
 		if err := deps.QuotaRepo.Decrement(ctx, tenantID, tenancydomain.ResourceGroups, 1); err != nil {
 			return err
@@ -451,7 +483,7 @@ func DeleteGroup(ctx context.Context, deps AdminGroupDeps, actorUserID, id strin
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.GroupDeleted{At: now, TenantID: tenantID, ActorUserID: actorUserID, GroupID: id}); err != nil {
 		return err
 	}
-	return notifyProvisioning(ctx, deps, tenantID, id, groupports.ProvisioningGroupDeleted, now)
+	return notifyProvisioning(ctx, deps, memberType, tenantID, id, groupports.ProvisioningGroupDeleted, now)
 }
 
 // AddMember は同一テナントの User をグループに所属させる。既所属なら no-op で
@@ -472,6 +504,9 @@ func setGroupMembership(ctx context.Context, deps AdminGroupDeps, actorUserID, g
 	}
 	if group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
 		return false, ErrDynamicMembershipManaged
+	}
+	if present && group.MemberType.Effective() != groupdomain.GroupMemberUser {
+		return false, ErrGroupMemberTypeMismatch
 	}
 	if present {
 		user, err := deps.UserRepo.FindBySub(ctx, userID)
@@ -498,13 +533,99 @@ func setGroupMembership(ctx context.Context, deps AdminGroupDeps, actorUserID, g
 	if err := idmusecases.AdminEmit(deps.Emit, event); err != nil {
 		return true, err
 	}
-	return true, notifyProvisioning(ctx, deps, tenantID, groupID, groupports.ProvisioningGroupMembershipChanged, now)
+	return true, notifyProvisioning(ctx, deps, group.MemberType, tenantID, groupID, groupports.ProvisioningGroupMembershipChanged, now)
 }
 
 // RemoveMember はグループから User を外す。非所属なら no-op で event も emit しない。
 func RemoveMember(ctx context.Context, deps AdminGroupDeps, actorUserID, groupID, userID string, now time.Time) error {
 	_, err := setGroupMembership(ctx, deps, actorUserID, groupID, userID, false, now)
 	return err
+}
+
+// GroupAgentMemberView はエージェントの Group の成員を、Agent の名前と状態とともに表す。
+type GroupAgentMemberView struct {
+	AgentID   string
+	Name      string
+	Status    idmdomain.AgentStatus
+	CreatedAt time.Time
+}
+
+// GroupAgentMembers はエージェントの Group の成員を返す。人の Group では空を返す。
+// 読む間に削除された Agent は、所属も削除の連鎖で消えるので返さない。
+func GroupAgentMembers(ctx context.Context, deps AdminGroupDeps, group *groupdomain.Group) ([]GroupAgentMemberView, error) {
+	views := []GroupAgentMemberView{}
+	if group.MemberType.Effective() != groupdomain.GroupMemberAgent {
+		return views, nil
+	}
+	members, err := deps.GroupRepo.ListAgentMembersByGroup(ctx, group.TenantID, group.ID)
+	if err != nil || deps.AgentRepo == nil {
+		return views, err
+	}
+	for _, member := range members {
+		agent, err := deps.AgentRepo.FindByID(ctx, group.TenantID, member.AgentID)
+		if err != nil {
+			return nil, err
+		}
+		if agent != nil {
+			views = append(views, GroupAgentMemberView{AgentID: agent.ID, Name: agent.Name, Status: agent.Status, CreatedAt: member.CreatedAt})
+		}
+	}
+	return views, nil
+}
+
+// AddAgentMember は同じテナントの killed でない Agent をエージェントの Group に所属させる。
+// 所属済みなら変えず、イベントも発行しない (REQ-IDMANAGEMENT-117)。
+func AddAgentMember(ctx context.Context, deps AdminGroupDeps, actorUserID, groupID, agentID string, now time.Time) error {
+	return setAgentMembership(ctx, deps, actorUserID, groupID, agentID, true, now)
+}
+
+// RemoveAgentMember はエージェントの Group から Agent を外す。非所属なら変えず、イベントも発行しない。
+func RemoveAgentMember(ctx context.Context, deps AdminGroupDeps, actorUserID, groupID, agentID string, now time.Time) error {
+	return setAgentMembership(ctx, deps, actorUserID, groupID, agentID, false, now)
+}
+
+func setAgentMembership(ctx context.Context, deps AdminGroupDeps, actorUserID, groupID, agentID string, present bool, now time.Time) error {
+	tenantID := tenantports.TenantID(ctx)
+	group, err := deps.GroupRepo.FindByID(ctx, tenantID, groupID)
+	if err != nil {
+		return err
+	}
+	if group == nil {
+		return ErrGroupNotFound
+	}
+	if group.MemberType.Effective() != groupdomain.GroupMemberAgent {
+		return ErrGroupMemberTypeMismatch
+	}
+	now = idmusecases.NormalizedNow(now)
+	var changed bool
+	var event spec.DomainEvent
+	if present {
+		if deps.AgentRepo == nil {
+			return ErrAgentNotFound
+		}
+		agent, err := deps.AgentRepo.FindByID(ctx, tenantID, agentID)
+		if err != nil {
+			return err
+		}
+		if agent == nil || agent.TenantID != tenantID || agent.Status == idmdomain.AgentStatusKilled {
+			return ErrAgentNotFound
+		}
+		changed, err = deps.GroupRepo.AddAgentMember(ctx, tenantID, &groupdomain.GroupAgentMember{GroupID: groupID, AgentID: agentID, CreatedAt: now})
+		if err != nil {
+			return err
+		}
+		event = &idmdomain.GroupAgentMemberAdded{At: now, TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, AgentID: agentID}
+	} else {
+		changed, err = deps.GroupRepo.RemoveAgentMember(ctx, tenantID, groupID, agentID)
+		if err != nil {
+			return err
+		}
+		event = &idmdomain.GroupAgentMemberRemoved{At: now, TenantID: tenantID, ActorUserID: actorUserID, GroupID: groupID, AgentID: agentID}
+	}
+	if !changed {
+		return nil
+	}
+	return idmusecases.AdminEmit(deps.Emit, event)
 }
 
 // UserGroupView は所属するグループと、各ロールの付与元を持つ。

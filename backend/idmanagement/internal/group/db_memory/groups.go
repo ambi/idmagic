@@ -23,13 +23,16 @@ type GroupRepository struct {
 	mu      sync.RWMutex
 	groups  map[string]*groupdomain.Group         // key: sharedmem.TenantKey(tenant_id, id)
 	members map[string][]*groupdomain.GroupMember // key: sharedmem.TenantKey(tenant_id, group_id)
-	rules   map[string]*groupdomain.DynamicGroupRule
+	// agents はエージェントの Group の所属である。key は members と同じ。
+	agents map[string][]*groupdomain.GroupAgentMember
+	rules  map[string]*groupdomain.DynamicGroupRule
 }
 
 func NewGroupRepository() *GroupRepository {
 	return &GroupRepository{
 		groups:  map[string]*groupdomain.Group{},
 		members: map[string][]*groupdomain.GroupMember{},
+		agents:  map[string][]*groupdomain.GroupAgentMember{},
 		rules:   map[string]*groupdomain.DynamicGroupRule{},
 	}
 }
@@ -145,6 +148,7 @@ func (r *GroupRepository) Delete(_ context.Context, tenantID, id string) error {
 	defer r.mu.Unlock()
 	delete(r.groups, sharedmem.ScopedKey(tenantID, id, kernel.DefaultTenantID))
 	delete(r.members, sharedmem.ScopedKey(tenantID, id, kernel.DefaultTenantID))
+	delete(r.agents, sharedmem.ScopedKey(tenantID, id, kernel.DefaultTenantID))
 	delete(r.rules, sharedmem.ScopedKey(tenantID, id, kernel.DefaultTenantID))
 	return nil
 }
@@ -170,6 +174,7 @@ func (r *GroupRepository) Update(_ context.Context, tenantID, id string, change 
 	if updated == nil {
 		delete(r.groups, key)
 		delete(r.members, key)
+		delete(r.agents, key)
 		delete(r.rules, key)
 		return nil, nil
 	}
@@ -302,7 +307,8 @@ func (r *GroupRepository) membershipEffective(key string, group *groupdomain.Gro
 func (r *GroupRepository) CountMembers(_ context.Context, tenantID, groupID string) (int, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return len(r.members[sharedmem.ScopedKey(tenantID, groupID, kernel.DefaultTenantID)]), nil
+	key := sharedmem.ScopedKey(tenantID, groupID, kernel.DefaultTenantID)
+	return len(r.members[key]) + len(r.agents[key]), nil
 }
 
 func (r *GroupRepository) AddMember(_ context.Context, member *groupdomain.GroupMember) (bool, error) {
@@ -342,4 +348,74 @@ func (r *GroupRepository) memberKey(groupID string) string {
 		}
 	}
 	return groupID
+}
+
+func (r *GroupRepository) ListAgentMembersByGroup(_ context.Context, tenantID, groupID string) ([]*groupdomain.GroupAgentMember, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	stored := r.agents[sharedmem.ScopedKey(tenantID, groupID, kernel.DefaultTenantID)]
+	out := make([]*groupdomain.GroupAgentMember, 0, len(stored))
+	for _, member := range stored {
+		cloned := *member
+		out = append(out, &cloned)
+	}
+	slices.SortFunc(out, func(a, b *groupdomain.GroupAgentMember) int { return strings.Compare(a.AgentID, b.AgentID) })
+	return out, nil
+}
+
+func (r *GroupRepository) ListGroupIDsByAgent(_ context.Context, tenantID, agentID string) ([]string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	ids := []string{}
+	for key, members := range r.agents {
+		group := r.groups[key]
+		if group == nil || group.TenantID != tenantID {
+			continue
+		}
+		if slices.ContainsFunc(members, func(m *groupdomain.GroupAgentMember) bool { return m.AgentID == agentID }) {
+			ids = append(ids, group.ID)
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
+}
+
+func (r *GroupRepository) AddAgentMember(_ context.Context, tenantID string, member *groupdomain.GroupAgentMember) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := sharedmem.ScopedKey(tenantID, member.GroupID, kernel.DefaultTenantID)
+	if r.groups[key] == nil {
+		return false, nil
+	}
+	if slices.ContainsFunc(r.agents[key], func(m *groupdomain.GroupAgentMember) bool { return m.AgentID == member.AgentID }) {
+		return false, nil
+	}
+	cloned := *member
+	r.agents[key] = append(r.agents[key], &cloned)
+	return true, nil
+}
+
+func (r *GroupRepository) RemoveAgentMember(_ context.Context, tenantID, groupID, agentID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := sharedmem.ScopedKey(tenantID, groupID, kernel.DefaultTenantID)
+	members := r.agents[key]
+	index := slices.IndexFunc(members, func(m *groupdomain.GroupAgentMember) bool { return m.AgentID == agentID })
+	if index < 0 {
+		return false, nil
+	}
+	r.agents[key] = slices.Delete(members, index, index+1)
+	return true, nil
+}
+
+func (r *GroupRepository) RemoveAgentMemberships(_ context.Context, tenantID, agentID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key, members := range r.agents {
+		if group := r.groups[key]; group == nil || group.TenantID != tenantID {
+			continue
+		}
+		r.agents[key] = slices.DeleteFunc(members, func(m *groupdomain.GroupAgentMember) bool { return m.AgentID == agentID })
+	}
+	return nil
 }

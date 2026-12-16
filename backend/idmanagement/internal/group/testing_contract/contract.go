@@ -17,6 +17,9 @@ type Fixture struct {
 	Repository groupports.GroupRepository
 	TenantID   string
 	UserID     string
+	// AgentID は TenantID に存在する Agent である。AgentGroup はその Agent を成員にするエージェントの Group で、まだ保存していない。
+	AgentID    string
+	AgentGroup *groupdomain.Group
 	Group      *groupdomain.Group
 	Now        time.Time
 }
@@ -26,6 +29,7 @@ type NewFixture func(t *testing.T) Fixture
 func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
 	t.Run("role delegation", func(t *testing.T) { roleDelegation(t, newFixture) })
+	t.Run("agent members", func(t *testing.T) { agentMembers(t, newFixture(t)) })
 	f := newFixture(t)
 	ctx := context.Background()
 	if err := f.Repository.Save(ctx, f.Group); err != nil {
@@ -247,5 +251,59 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 			}
 			assertRoles(nil)
 		})
+	}
+}
+
+// agentMembers は、エージェントの Group の種類と所属を保ち、冪等に追加と削除を行い、Agent の所属を一括で消せることを確かめる。
+func agentMembers(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := context.Background()
+	group := f.AgentGroup
+	if err := f.Repository.Save(ctx, group); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, err := f.Repository.FindByID(ctx, f.TenantID, group.ID); err != nil || got == nil || got.MemberType.Effective() != groupdomain.GroupMemberAgent {
+		t.Fatalf("FindByID = (%+v, %v), want an agent group", got, err)
+	}
+	member := &groupdomain.GroupAgentMember{GroupID: group.ID, AgentID: f.AgentID, CreatedAt: f.Now}
+	if added, err := f.Repository.AddAgentMember(ctx, f.TenantID, member); err != nil || !added {
+		t.Fatalf("AddAgentMember = (%v, %v)", added, err)
+	}
+	if added, err := f.Repository.AddAgentMember(ctx, f.TenantID, member); err != nil || added {
+		t.Fatalf("duplicate AddAgentMember = (%v, %v)", added, err)
+	}
+	members, err := f.Repository.ListAgentMembersByGroup(ctx, f.TenantID, group.ID)
+	if err != nil || len(members) != 1 || members[0].AgentID != f.AgentID {
+		t.Fatalf("ListAgentMembersByGroup = (%+v, %v)", members, err)
+	}
+	if count, err := f.Repository.CountMembers(ctx, f.TenantID, group.ID); err != nil || count != 1 {
+		t.Fatalf("CountMembers = (%d, %v)", count, err)
+	}
+	if ids, err := f.Repository.ListGroupIDsByAgent(ctx, f.TenantID, f.AgentID); err != nil || !slices.Equal(ids, []string{group.ID}) {
+		t.Fatalf("ListGroupIDsByAgent = (%v, %v)", ids, err)
+	}
+	if removed, err := f.Repository.RemoveAgentMember(ctx, f.TenantID, group.ID, f.AgentID); err != nil || !removed {
+		t.Fatalf("RemoveAgentMember = (%v, %v)", removed, err)
+	}
+	if removed, err := f.Repository.RemoveAgentMember(ctx, f.TenantID, group.ID, f.AgentID); err != nil || removed {
+		t.Fatalf("repeated RemoveAgentMember = (%v, %v)", removed, err)
+	}
+	if _, err := f.Repository.AddAgentMember(ctx, f.TenantID, member); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Repository.RemoveAgentMemberships(ctx, f.TenantID, f.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := f.Repository.ListGroupIDsByAgent(ctx, f.TenantID, f.AgentID); err != nil || len(ids) != 0 {
+		t.Fatalf("memberships remain after removing the agent: (%v, %v)", ids, err)
+	}
+	if _, err := f.Repository.AddAgentMember(ctx, f.TenantID, member); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Repository.Delete(ctx, f.TenantID, group.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := f.Repository.ListGroupIDsByAgent(ctx, f.TenantID, f.AgentID); err != nil || len(ids) != 0 {
+		t.Fatalf("memberships remain after deleting the group: (%v, %v)", ids, err)
 	}
 }

@@ -309,6 +309,7 @@ func sameGroup(actual, desired *groupdomain.Group) bool {
 		right.Attributes = nil
 	}
 	left.MembershipType, right.MembershipType = left.MembershipType.Effective(), right.MembershipType.Effective()
+	left.MemberType, right.MemberType = left.MemberType.Effective(), right.MemberType.Effective()
 	left.Name, right.Name = strings.TrimSpace(left.Name), strings.TrimSpace(right.Name)
 	left.Description, right.Description = normalizedSeedOptionalText(left.Description), normalizedSeedOptionalText(right.Description)
 	left.Roles, right.Roles = normalizedSeedRoles(left.Roles), normalizedSeedRoles(right.Roles)

@@ -595,6 +595,7 @@ CREATE TABLE groups (
     name_key TEXT NOT NULL,
     upstream_managed BOOLEAN NOT NULL DEFAULT FALSE,
     role_delegation JSONB,
+    member_type TEXT NOT NULL DEFAULT 'user' CHECK (member_type IN ('user','agent')),
     CONSTRAINT groups_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT groups_tenant_id_id_unique UNIQUE (tenant_id, id),
@@ -602,7 +603,11 @@ CREATE TABLE groups (
     CONSTRAINT groups_name_length CHECK (char_length(name) BETWEEN 1 AND 100),
     CONSTRAINT groups_description_length
         CHECK (description IS NULL OR char_length(description) <= 500),
-    CONSTRAINT groups_email_length CHECK (email IS NULL OR char_length(email) <= 254)
+    CONSTRAINT groups_email_length CHECK (email IS NULL OR char_length(email) <= 254),
+    CONSTRAINT groups_agent_members_manual CHECK (
+        member_type = 'user'
+        OR (membership_type = 'manual' AND NOT upstream_managed AND jsonb_array_length(roles) = 0)
+    )
 );
 
 CREATE TABLE group_members (
@@ -754,6 +759,20 @@ CREATE TABLE agents (
     CONSTRAINT agents_description_length
         CHECK (description IS NULL OR char_length(description) <= 500)
 );
+
+CREATE TABLE group_agent_members (
+    tenant_id UUID NOT NULL,
+    group_id UUID NOT NULL,
+    agent_id UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (group_id, agent_id),
+    CONSTRAINT group_agent_members_group_fkey
+        FOREIGN KEY (tenant_id, group_id) REFERENCES groups(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT group_agent_members_agent_fkey
+        FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX group_agent_members_agent_idx ON group_agent_members (tenant_id, agent_id);
 
 CREATE TABLE authorization_detail_types (
     tenant_id UUID NOT NULL,

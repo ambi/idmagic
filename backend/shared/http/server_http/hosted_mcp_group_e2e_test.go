@@ -51,3 +51,53 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 		t.Fatalf("forwarded %d requests, want only the one made while alice was a member", forwarded)
 	}
 }
+
+//spec:covers REQ-IDMANAGEMENT-117, REQ-AUTHORIZATION-016, REQ-OAUTH2-119: エージェントの Group へ割り当てた接続先の段階を所属する Agent が使い、人の Group との混在を拒否し、所属を外すと次の呼び出しで拒否する。
+func TestHostedMcpAgentGroupAssignmentFollowsMembership(t *testing.T) {
+	forwarded := 0
+	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+		forwarded++
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":{}}`))}, nil
+	})}
+	f := newPublicSetupPath(t, stack.WithAccessControl(), stack.WithManagedMcpHTTPClient(client))
+	owner := f.user(t, "agent-group-owner")
+	agentClient, agentKey := f.keyClient(t, "read", "client_credentials")
+	agent := f.agent(t, owner, agentClient, "autonomous")
+	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
+	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
+		"name": "Agent documents", "scopes": []string{"read"}, "client_id": evaluator,
+		"hosting":      map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"},
+		"access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents", "impact": map[string]any{"changes": "none", "personal_data": false}}}},
+	}, f.admin, http.StatusCreated)
+	resource := setupString(t, server, "resource")
+
+	bots := f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Document bots", "member_type": "agent"}, f.admin, http.StatusCreated)
+	if bots["member_type"] != "agent" {
+		t.Fatalf("created group = %v", bots)
+	}
+	group := setupString(t, bots, "id")
+	people := setupString(t, f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Document people"}, f.admin, http.StatusCreated), "id")
+	f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Role bots", "member_type": "agent", "roles": []string{"auditor"}}, f.admin, http.StatusUnprocessableEntity)
+	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/members/"+owner, nil, f.admin, http.StatusUnprocessableEntity)
+	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+people+"/agent-members/"+agent, nil, f.admin, http.StatusUnprocessableEntity)
+	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/agent-members/"+owner, nil, f.admin, http.StatusNotFound)
+	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/agent-members/"+agent, nil, f.admin, http.StatusNoContent)
+	detail := f.request(t, http.MethodGet, "/api/admin/v1/groups/"+group, nil, f.admin, http.StatusOK)
+	members, _ := detail["agent_members"].([]any)
+	if len(members) != 1 || members[0].(map[string]any)["agent_id"] != agent {
+		t.Fatalf("agent members = %v", detail["agent_members"])
+	}
+	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{
+		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": setupString(t, server, "id"), "relation": "use_read", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
+	}}, f.admin, http.StatusOK)
+
+	issued := f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, http.StatusOK)
+	token := setupString(t, issued, "access_token")
+	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
+	f.request(t, http.MethodDelete, "/api/admin/v1/groups/"+group+"/agent-members/"+agent, nil, f.admin, http.StatusNoContent)
+	managedMcpCall(t, f, resource, token, "read_document", http.StatusForbidden)
+	if forwarded != 1 {
+		t.Fatalf("forwarded %d requests, want only the one made while the agent was a member", forwarded)
+	}
+}

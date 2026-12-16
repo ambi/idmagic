@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addGroupAgentMember = `-- name: AddGroupAgentMember :execrows
+INSERT INTO group_agent_members (tenant_id,group_id,agent_id,created_at) VALUES ($1,$2,$3,$4)
+ON CONFLICT (group_id,agent_id) DO NOTHING
+`
+
+type AddGroupAgentMemberParams struct {
+	TenantID  string
+	GroupID   string
+	AgentID   string
+	CreatedAt time.Time
+}
+
+func (q *Queries) AddGroupAgentMember(ctx context.Context, arg AddGroupAgentMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addGroupAgentMember,
+		arg.TenantID,
+		arg.GroupID,
+		arg.AgentID,
+		arg.CreatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addGroupMember = `-- name: AddGroupMember :execrows
 INSERT INTO group_members (group_id,user_id,source,rule_version,created_at) VALUES ($1,$2,$3,$4,$5)
 ON CONFLICT (group_id,user_id) DO NOTHING
@@ -40,8 +65,10 @@ func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) 
 }
 
 const countGroupMembers = `-- name: CountGroupMembers :one
-SELECT count(*) FROM group_members gm JOIN groups g ON g.id=gm.group_id
-WHERE g.tenant_id=$1 AND gm.group_id=$2
+SELECT (SELECT count(*) FROM group_members gm JOIN groups g ON g.id=gm.group_id
+        WHERE g.tenant_id=$1 AND gm.group_id=$2)
+     + (SELECT count(*) FROM group_agent_members gam
+        WHERE gam.tenant_id=$1 AND gam.group_id=$2) AS count
 `
 
 type CountGroupMembersParams struct {
@@ -49,9 +76,10 @@ type CountGroupMembersParams struct {
 	GroupID  string
 }
 
-func (q *Queries) CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int64, error) {
+// 人の Group は利用者の成員を、エージェントの Group は Agent の成員を数える。どちらかは常に空である。
+func (q *Queries) CountGroupMembers(ctx context.Context, arg CountGroupMembersParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countGroupMembers, arg.TenantID, arg.GroupID)
-	var count int64
+	var count int32
 	err := row.Scan(&count)
 	return count, err
 }
@@ -114,7 +142,7 @@ func (q *Queries) FindDynamicGroupRule(ctx context.Context, arg FindDynamicGroup
 }
 
 const findGroupByID = `-- name: FindGroupByID :one
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1 AND id=$2
 `
 
@@ -140,6 +168,7 @@ func (q *Queries) FindGroupByID(ctx context.Context, arg FindGroupByIDParams) (*
 		&i.NameKey,
 		&i.UpstreamManaged,
 		&i.RoleDelegation,
+		&i.MemberType,
 	)
 	return &i, err
 }
@@ -150,6 +179,72 @@ SELECT group_id FROM dynamic_group_rules WHERE tenant_id=$1 ORDER BY group_id
 
 func (q *Queries) ListDynamicGroupRules(ctx context.Context, tenantID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, listDynamicGroupRules, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var group_id string
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupAgentMembers = `-- name: ListGroupAgentMembers :many
+SELECT group_id,agent_id,created_at FROM group_agent_members
+WHERE tenant_id=$1 AND group_id=$2 ORDER BY agent_id
+`
+
+type ListGroupAgentMembersParams struct {
+	TenantID string
+	GroupID  string
+}
+
+type ListGroupAgentMembersRow struct {
+	GroupID   string
+	AgentID   string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListGroupAgentMembers(ctx context.Context, arg ListGroupAgentMembersParams) ([]*ListGroupAgentMembersRow, error) {
+	rows, err := q.db.Query(ctx, listGroupAgentMembers, arg.TenantID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListGroupAgentMembersRow
+	for rows.Next() {
+		var i ListGroupAgentMembersRow
+		if err := rows.Scan(&i.GroupID, &i.AgentID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupIDsByAgent = `-- name: ListGroupIDsByAgent :many
+SELECT group_id FROM group_agent_members
+WHERE tenant_id=$1 AND agent_id=$2 ORDER BY group_id
+`
+
+type ListGroupIDsByAgentParams struct {
+	TenantID string
+	AgentID  string
+}
+
+func (q *Queries) ListGroupIDsByAgent(ctx context.Context, arg ListGroupIDsByAgentParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listGroupIDsByAgent, arg.TenantID, arg.AgentID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +309,7 @@ func (q *Queries) ListGroupMembersByGroup(ctx context.Context, arg ListGroupMemb
 }
 
 const listGroupsByTenant = `-- name: ListGroupsByTenant :many
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1 ORDER BY name
 `
 
@@ -241,6 +336,7 @@ func (q *Queries) ListGroupsByTenant(ctx context.Context, tenantID string) ([]*G
 			&i.NameKey,
 			&i.UpstreamManaged,
 			&i.RoleDelegation,
+			&i.MemberType,
 		); err != nil {
 			return nil, err
 		}
@@ -253,7 +349,7 @@ func (q *Queries) ListGroupsByTenant(ctx context.Context, tenantID string) ([]*G
 }
 
 const listGroupsByTenantPage = `-- name: ListGroupsByTenantPage :many
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1
   AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
 ORDER BY name, id
@@ -293,6 +389,7 @@ func (q *Queries) ListGroupsByTenantPage(ctx context.Context, arg ListGroupsByTe
 			&i.NameKey,
 			&i.UpstreamManaged,
 			&i.RoleDelegation,
+			&i.MemberType,
 		); err != nil {
 			return nil, err
 		}
@@ -305,7 +402,7 @@ func (q *Queries) ListGroupsByTenantPage(ctx context.Context, arg ListGroupsByTe
 }
 
 const listGroupsByTenantPageAfter = `-- name: ListGroupsByTenantPageAfter :many
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1
   AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
   AND (name, id) > ($3::text, $4::uuid)
@@ -352,6 +449,7 @@ func (q *Queries) ListGroupsByTenantPageAfter(ctx context.Context, arg ListGroup
 			&i.NameKey,
 			&i.UpstreamManaged,
 			&i.RoleDelegation,
+			&i.MemberType,
 		); err != nil {
 			return nil, err
 		}
@@ -364,7 +462,7 @@ func (q *Queries) ListGroupsByTenantPageAfter(ctx context.Context, arg ListGroup
 }
 
 const listGroupsByTenantPageBefore = `-- name: ListGroupsByTenantPageBefore :many
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1
   AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
   AND (name, id) < ($3::text, $4::uuid)
@@ -409,6 +507,7 @@ func (q *Queries) ListGroupsByTenantPageBefore(ctx context.Context, arg ListGrou
 			&i.NameKey,
 			&i.UpstreamManaged,
 			&i.RoleDelegation,
+			&i.MemberType,
 		); err != nil {
 			return nil, err
 		}
@@ -421,7 +520,7 @@ func (q *Queries) ListGroupsByTenantPageBefore(ctx context.Context, arg ListGrou
 }
 
 const listGroupsByTenantPageEnd = `-- name: ListGroupsByTenantPageEnd :many
-SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation FROM groups
+SELECT id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type FROM groups
 WHERE tenant_id=$1
   AND ($2::text = '' OR name ILIKE '%' || $2::text || '%' ESCAPE '\' OR coalesce(email, '') ILIKE '%' || $2::text || '%' ESCAPE '\' OR id::text ILIKE '%' || $2::text || '%' ESCAPE '\')
 ORDER BY name DESC, id DESC
@@ -457,6 +556,7 @@ func (q *Queries) ListGroupsByTenantPageEnd(ctx context.Context, arg ListGroupsB
 			&i.NameKey,
 			&i.UpstreamManaged,
 			&i.RoleDelegation,
+			&i.MemberType,
 		); err != nil {
 			return nil, err
 		}
@@ -469,7 +569,7 @@ func (q *Queries) ListGroupsByTenantPageEnd(ctx context.Context, arg ListGroupsB
 }
 
 const listGroupsByUsers = `-- name: ListGroupsByUsers :many
-SELECT gm.user_id, g.id, g.tenant_id, g.name, g.description, g.email, g.attributes, g.roles, g.membership_type, g.created_at, g.updated_at, g.name_key, g.upstream_managed, g.role_delegation, COALESCE(dgr.expression, '')::text AS dynamic_expression
+SELECT gm.user_id, g.id, g.tenant_id, g.name, g.description, g.email, g.attributes, g.roles, g.membership_type, g.created_at, g.updated_at, g.name_key, g.upstream_managed, g.role_delegation, g.member_type, COALESCE(dgr.expression, '')::text AS dynamic_expression
 FROM groups g JOIN group_members gm ON gm.group_id=g.id
 LEFT JOIN dynamic_group_rules dgr ON dgr.group_id=g.id AND dgr.tenant_id=g.tenant_id
 WHERE g.tenant_id=$1 AND gm.user_id=ANY($2::text[]::uuid[])
@@ -513,6 +613,7 @@ func (q *Queries) ListGroupsByUsers(ctx context.Context, arg ListGroupsByUsersPa
 			&i.Group.NameKey,
 			&i.Group.UpstreamManaged,
 			&i.Group.RoleDelegation,
+			&i.Group.MemberType,
 			&i.DynamicExpression,
 		); err != nil {
 			return nil, err
@@ -565,6 +666,38 @@ func (q *Queries) LockGroupForUpdate(ctx context.Context, arg LockGroupForUpdate
 	return id, err
 }
 
+const removeAgentGroupMemberships = `-- name: RemoveAgentGroupMemberships :exec
+DELETE FROM group_agent_members WHERE tenant_id=$1 AND agent_id=$2
+`
+
+type RemoveAgentGroupMembershipsParams struct {
+	TenantID string
+	AgentID  string
+}
+
+func (q *Queries) RemoveAgentGroupMemberships(ctx context.Context, arg RemoveAgentGroupMembershipsParams) error {
+	_, err := q.db.Exec(ctx, removeAgentGroupMemberships, arg.TenantID, arg.AgentID)
+	return err
+}
+
+const removeGroupAgentMember = `-- name: RemoveGroupAgentMember :execrows
+DELETE FROM group_agent_members WHERE tenant_id=$1 AND group_id=$2 AND agent_id=$3
+`
+
+type RemoveGroupAgentMemberParams struct {
+	TenantID string
+	GroupID  string
+	AgentID  string
+}
+
+func (q *Queries) RemoveGroupAgentMember(ctx context.Context, arg RemoveGroupAgentMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeGroupAgentMember, arg.TenantID, arg.GroupID, arg.AgentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeGroupMember = `-- name: RemoveGroupMember :execrows
 DELETE FROM group_members
 WHERE group_id=$2 AND user_id=$3
@@ -615,8 +748,8 @@ func (q *Queries) SaveDynamicGroupRule(ctx context.Context, arg SaveDynamicGroup
 }
 
 const saveGroup = `-- name: SaveGroup :exec
-INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
 ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
  email=EXCLUDED.email,attributes=EXCLUDED.attributes,
  roles=EXCLUDED.roles,updated_at=EXCLUDED.updated_at,
@@ -637,6 +770,7 @@ type SaveGroupParams struct {
 	NameKey         string
 	UpstreamManaged bool
 	RoleDelegation  []byte
+	MemberType      string
 }
 
 func (q *Queries) SaveGroup(ctx context.Context, arg SaveGroupParams) error {
@@ -654,6 +788,7 @@ func (q *Queries) SaveGroup(ctx context.Context, arg SaveGroupParams) error {
 		arg.NameKey,
 		arg.UpstreamManaged,
 		arg.RoleDelegation,
+		arg.MemberType,
 	)
 	return err
 }

@@ -12,6 +12,9 @@ import (
 // 呼ぶ操作が、宣言した型のメソッドで選ぶ。判定の関数は本文だけを返し、応答を書かない。
 var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
 
+// problemMemberTypeMismatch は、Group の成員の種類と合わない所属、設定、操作を表す (REQ-IDMANAGEMENT-117)。
+var problemMemberTypeMismatch = contract.Problem("group_member_type_mismatch", "The request does not match the kind of members the group holds.")
+
 // groupMissing は、対象のグループかユーザーがなければ、その不在を表す本文を返す。
 func groupMissing(err error) (contract.Body, bool) {
 	switch {
@@ -19,6 +22,8 @@ func groupMissing(err error) (contract.Body, bool) {
 		return contract.Problem("group_not_found", "The group does not exist."), true
 	case errors.Is(err, idmusecases.ErrUserNotFound):
 		return contract.Problem("user_not_found", "The user does not exist."), true
+	case errors.Is(err, groupusecases.ErrAgentNotFound):
+		return contract.Problem("agent_not_found", "The agent does not exist."), true
 	}
 	return contract.Body{}, false
 }
@@ -51,6 +56,8 @@ func invalidGroup(err error) (contract.Body, bool) {
 		return contract.Problem("invalid_email", "The email address is not valid."), true
 	case errors.Is(err, groupusecases.ErrInvalidAttribute):
 		return contract.Problem("invalid_attribute", "The attribute does not conform to the schema."), true
+	case errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch):
+		return problemMemberTypeMismatch, true
 	}
 	return contract.Body{}, false
 }

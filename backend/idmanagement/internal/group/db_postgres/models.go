@@ -35,6 +35,7 @@ type Group struct {
 	NameKey         string
 	UpstreamManaged bool
 	RoleDelegation  []byte
+	MemberType      string
 }
 
 type TenantGroupAttributeSchema struct {
