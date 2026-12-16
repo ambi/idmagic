@@ -27,6 +27,29 @@ func (ActivateIdentityProviderConnection) Status404(c *echo.Context, body Body) 
 	return body.writeWith(c, 404)
 }
 
+// AddGroupAgentMember は操作 AddGroupAgentMember が宣言した状態コードの応答だけを書く。
+type AddGroupAgentMember struct{}
+
+func (AddGroupAgentMember) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (AddGroupAgentMember) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (AddGroupAgentMember) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (AddGroupAgentMember) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (AddGroupAgentMember) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
 // AddGroupMember は操作 AddGroupMember が宣言した状態コードの応答だけを書く。
 type AddGroupMember struct{}
 
@@ -48,6 +71,10 @@ func (AddGroupMember) Status404(c *echo.Context, body Body) error {
 
 func (AddGroupMember) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
+}
+
+func (AddGroupMember) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
 }
 
 // ApplyAdminGroupImport は操作 ApplyAdminGroupImport が宣言した状態コードの応答だけを書く。
@@ -6947,6 +6974,29 @@ func (RemoveEntraFederationDomain) Status404(c *echo.Context, body Body) error {
 }
 
 func (RemoveEntraFederationDomain) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
+// RemoveGroupAgentMember は操作 RemoveGroupAgentMember が宣言した状態コードの応答だけを書く。
+type RemoveGroupAgentMember struct{}
+
+func (RemoveGroupAgentMember) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (RemoveGroupAgentMember) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (RemoveGroupAgentMember) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (RemoveGroupAgentMember) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (RemoveGroupAgentMember) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 

@@ -20,9 +20,10 @@ model AdminAgentPages {
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者", "公開鍵を使う、SPIFFE ID を使う、あとで設定するの選択", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内", "初期アクセス", "段階ごとの進捗と失敗した段階からの再試行"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者", "公開鍵を使う、SPIFFE ID を使う、あとで設定するの選択", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内", "利用する接続先（割当は接続先の画面で行う）", "段階ごとの進捗と失敗した段階からの再試行"]}) @category(Category.agents)
   create: PageData<{
-    @transition(#{...update, event: "登録", result: "Agent、資格情報、関連付けと初期アクセスを順に登録し、結果を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding, IdMagic.Authorization.Operations.WriteRelationTuples) save: unknown;
+    @transition(#{event: "接続先で割り当てる", from: "success", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
+    @transition(#{...update, event: "登録", result: "Agent、資格情報と関連付けを順に登録し、結果と接続先で割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
     @transition(#{...update, event: "失敗した登録を再試行", condition: "途中の段階が失敗", result: "作成済みの対象を保ち、残りの設定を再試行する"}, AdminAgentPages.create) retry: unknown;
     @transition(#{event: "作成した Agent を開く", from: "success"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "ワークロード ID 連携先を登録"}, WorkloadIdentityPages.create) registerProvider: unknown;
@@ -55,23 +56,19 @@ model AdminAgentPages {
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent のリソース", entry: "Agent 詳細", purpose: "リソースへの割り当てを確認する", content: #["認可モデルに応じたリソースと関係", "アクセス管理、資格情報とリソースサーバーへの案内"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent のリソース", entry: "Agent 詳細", purpose: "リソースへの割り当てを読み取り専用で確認する", content: #["接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク", "認可モデルに応じたリソースと関係", "アクセス管理、資格情報とリソースサーバーへの案内"]}) @category(Category.agents)
   resources: PageData<{
-    @transition(#{event: "編集"}, AdminAgentPages.editResources) edit: unknown;
+    @transition(#{event: "接続先の画面を開く", data: "接続先の ID"}, McpResourceServerPages.detail) server: unknown;
     @transition(#{event: "アクセス管理"}, AuthorizationPages.access) access: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "リソースサーバー"}, McpResourceServerPages.list) resourceServers: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }, ReadStates>;
-  @page(#{...adminContext, id: "admin-agent-resources-edit", name: "Agent のリソースの編集", entry: "Agent のリソース", purpose: "対象リソースと関係の割り当てを変更する", content: #["現在の割り当てと差分", "認可モデルがない場合の案内", "保存とキャンセル"]}) @category(Category.agents)
-  editResources: PageData<{
-    @transition(#{event: "保存", condition: "書き込みが成功", result: "リソースの表示へ戻る"}, AdminAgentPages.resources) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) save: unknown;
-    @transition(#{event: "キャンセル"}, AdminAgentPages.resources) cancel: unknown;
-  }>;
   @page(#{...adminContext, id: "admin-agent-access-summary", marker: "admin-agent-access", route: "/admin/agents_/$agentId/access", name: "Agent のアクセス概要", entry: "Agent 詳細", purpose: "Agent に関連する認証、委任、リソースへの権限を確認する", content: #["資格情報、本人からの委任と認可詳細", "リソースサーバーの設定と各リソースへのアクセスの説明"]}) @category(Category.agents)
   access: PageData<{
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "対象リソースサーバーを編集"}, McpResourceServerPages.edit) server: unknown;
+    @transition(#{event: "接続先の画面で割り当てる", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
     @transition(#{event: "委任したユーザーを開く", data: "ユーザー ID"}, AdminUserPages.detail) user: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }, ReadStates>;
@@ -183,7 +180,7 @@ model AdminGroupPages {
     @transition(#{event: "CSV 取り込み"}, AdminGroupPages.importCsv) importCsv: unknown;
     @transition(#{event: "CSV 出力"}, AdminGroupPages.exportCsv) exportCsv: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-group-detail", name: "グループ詳細", entry: "グループへの直接アクセス", purpose: "グループの属性とメンバーを確認する", content: #["ロール、属性と管理元", "メンバーの一覧", "メンバーの CSV 出力の入口", "削除の確認"]}) @category(Category.groups)
+  @page(#{...adminContext, id: "admin-group-detail", name: "グループ詳細", entry: "グループへの直接アクセス", purpose: "グループの属性とメンバーを確認する", content: #["Group の種別、ロール、属性と管理元", "メンバーの一覧。エージェントの Group では Agent の一覧", "メンバーの CSV 出力の入口", "削除の確認"]}) @category(Category.groups)
   detail: PageData<{
     @transition(#{event: "編集"}, AdminGroupPages.edit) edit: unknown;
     @transition(#{event: "メンバーを出力する"}, AdminGroupPages.exportMembers) exportMembers: unknown;
@@ -191,17 +188,17 @@ model AdminGroupPages {
     @transition(#{event: "削除を確認", condition: "確認後に削除が成功", result: "一覧へ戻る"}, AdminGroupPages.list) @uses(IdMagic.IdManagement.Operations.DeleteGroup) delete: unknown;
     @transition(#{event: "戻る"}, AdminGroupPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-group-create", name: "グループの追加", entry: "グループ一覧", purpose: "グループの基本情報とカスタム属性を登録する", content: #["名前、説明、メールと定義済みのロール", "admin を加える作成の前の確認", "定義に応じたグループ属性"]}) @category(Category.groups)
+  @page(#{...adminContext, id: "admin-group-create", name: "グループの追加", entry: "グループ一覧", purpose: "グループの基本情報とカスタム属性を登録する", content: #["人の Group かエージェントの Group かの選択", "名前、説明、メールと定義済みのロール", "admin を加える作成の前の確認", "定義に応じたグループ属性"]}) @category(Category.groups)
   create: PageData<{
     @transition(#{event: "追加", condition: "登録が成功", result: "作成したグループの詳細へ進む"}, AdminGroupPages.detail) @uses(IdMagic.IdManagement.Operations.CreateGroup) save: unknown;
     @transition(#{event: "キャンセル"}, AdminGroupPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-group-edit", name: "グループの編集", entry: "一覧または詳細", purpose: "属性、ロール、所属と動的ルールを管理する", content: #["基本情報、属性と定義済みのロールの保存。admin を新しく加える保存の前の確認", "SCIM 管理元の注意", "メンバーの追加と除外", "メンバーの CSV 取り込みと出力の入口", "動的ルールのビルダーと CEL 編集、プレビュー、有効化", "ロール委任の申請と取消"]}) @category(Category.groups)
+  @page(#{...adminContext, id: "admin-group-edit", name: "グループの編集", entry: "一覧または詳細", purpose: "属性、ロール、所属と動的ルールを管理する", content: #["基本情報、属性と定義済みのロールの保存。admin を新しく加える保存の前の確認", "SCIM 管理元の注意", "メンバーの追加と除外。エージェントの Group では Agent の追加と除外", "メンバーの CSV 取り込みと出力の入口", "動的ルールのビルダーと CEL 編集、プレビュー、有効化", "ロール委任の申請と取消"]}) @category(Category.groups)
   edit: PageData<{
     @transition(#{event: "保存", condition: "変更があり保存が成功", result: "詳細へ戻る"}, AdminGroupPages.detail) @uses(IdMagic.IdManagement.Operations.UpdateGroup) save: unknown;
     @transition(#{...update, event: "ルールを保存・試行・有効化または無効化", result: "ルールまたは試行結果を表示する"}, AdminGroupPages.edit) @uses(IdMagic.IdManagement.Operations.UpdateDynamicGroupRule, IdMagic.IdManagement.Operations.PreviewDynamicGroupRule, IdMagic.IdManagement.Operations.EnableDynamicGroupRule, IdMagic.IdManagement.Operations.DisableDynamicGroupRule) rule: unknown;
     @transition(#{...update, event: "委任を申請または取消", result: "委任の状態を更新する"}, AdminGroupPages.edit) @uses(IdMagic.IdManagement.Operations.SetGroupRoleDelegation) delegation: unknown;
-    @transition(#{...update, event: "メンバーを追加または除外", result: "メンバーを再取得する"}, AdminGroupPages.edit) @uses(IdMagic.IdManagement.Operations.AddGroupMember, IdMagic.IdManagement.Operations.RemoveGroupMember) members: unknown;
+    @transition(#{...update, event: "メンバーを追加または除外", result: "メンバーを再取得する"}, AdminGroupPages.edit) @uses(IdMagic.IdManagement.Operations.AddGroupMember, IdMagic.IdManagement.Operations.RemoveGroupMember, IdMagic.IdManagement.Operations.AddGroupAgentMember, IdMagic.IdManagement.Operations.RemoveGroupAgentMember) members: unknown;
     @transition(#{event: "メンバーを取り込む", condition: "静的なメンバーで外部の管理元がない"}, AdminGroupPages.importMembers) importMembers: unknown;
     @transition(#{event: "メンバーを出力する"}, AdminGroupPages.exportMembers) exportMembers: unknown;
     @transition(#{event: "メンバーのユーザーを開く", data: "ユーザー名"}, AdminUserPages.users) member: unknown;

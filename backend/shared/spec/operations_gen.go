@@ -4,6 +4,7 @@ package spec
 
 var generatedOperations = map[string]Operation{
 	"ActivateIdentityProviderConnection": {Method: "POST", Path: "/api/admin/v1/identity-providers/{provider_id}/activate", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},
+	"AddGroupAgentMember": {Method: "POST", Path: "/api/admin/v1/groups/{group_id}/agent-members/{agent_id}", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
 	"AddGroupMember": {Method: "POST", Path: "/api/admin/v1/groups/{group_id}/members/{user_id}", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
 	"ApplyAdminGroupImport": {Method: "POST", Path: "/api/admin/v1/groups/imports/{preview_job_id}/apply", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
 	"ApplyAdminGroupMemberImport": {Method: "POST", Path: "/api/admin/v1/groups/{group_id}/members/imports/{preview_job_id}/apply", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
@@ -341,6 +342,7 @@ var generatedOperations = map[string]Operation{
 	"RegisterWsFedRelyingParty": {Method: "POST", Path: "/api/admin/v1/wsfed/relying-parties", Deprecated: false, ApiTokenScopes: []string{"wsfed:write"}},
 	"ReissueDirectoryConnectorEnrollment": {Method: "POST", Path: "/api/admin/v1/directory-connectors/{connector_id}/enrollment-tokens", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},
 	"RemoveEntraFederationDomain": {Method: "DELETE", Path: "/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}", Deprecated: false, ApiTokenScopes: []string{"wsfed:write"}},
+	"RemoveGroupAgentMember": {Method: "DELETE", Path: "/api/admin/v1/groups/{group_id}/agent-members/{agent_id}", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
 	"RemoveGroupMember": {Method: "DELETE", Path: "/api/admin/v1/groups/{group_id}/members/{user_id}", Deprecated: false, ApiTokenScopes: []string{"groups:write"}},
 	"RemoveTotpFactor": {Method: "POST", Path: "/api/account/v1/mfa/totp/remove", Deprecated: false, ApiTokenScopes: nil},
 	"RemoveWebAuthnCredential": {Method: "POST", Path: "/api/account/v1/mfa/webauthn/remove", Deprecated: false, ApiTokenScopes: nil},
