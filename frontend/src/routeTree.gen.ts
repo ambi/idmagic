@@ -38,6 +38,7 @@ import { Route as AccountSecurityRouteImport } from './routes/account/security'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAccessReviewsRouteImport } from './routes/admin/access-reviews'
 import { Route as AdminAgentsRouteImport } from './routes/admin/agents'
+import { Route as AdminAiAgentsRouteImport } from './routes/admin/ai-agents'
 import { Route as AdminApiTokensRouteImport } from './routes/admin/api-tokens'
 import { Route as AdminApplicationsRouteImport } from './routes/admin/applications'
 import { Route as AdminAudit_eventsRouteImport } from './routes/admin/audit_events'
@@ -302,6 +303,11 @@ const AdminAccessReviewsRoute = AdminAccessReviewsRouteImport.update({
 const AdminAgentsRoute = AdminAgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAiAgentsRoute = AdminAiAgentsRouteImport.update({
+  id: '/ai-agents',
+  path: '/ai-agents',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminApiTokensRoute = AdminApiTokensRouteImport.update({
@@ -994,6 +1000,7 @@ export interface FileRoutesByFullPath {
   '/account/security': typeof AccountSecurityRoute
   '/admin/access-reviews': typeof AdminAccessReviewsRoute
   '/admin/agents': typeof AdminAgentsRoute
+  '/admin/ai-agents': typeof AdminAiAgentsRoute
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
@@ -1142,6 +1149,7 @@ export interface FileRoutesByTo {
   '/account/security': typeof AccountSecurityRoute
   '/admin/access-reviews': typeof AdminAccessReviewsRoute
   '/admin/agents': typeof AdminAgentsRoute
+  '/admin/ai-agents': typeof AdminAiAgentsRoute
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
@@ -1284,6 +1292,7 @@ export interface FileRoutesById {
   '/account/security': typeof AccountSecurityRoute
   '/admin/access-reviews': typeof AdminAccessReviewsRoute
   '/admin/agents': typeof AdminAgentsRoute
+  '/admin/ai-agents': typeof AdminAiAgentsRoute
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
@@ -1437,6 +1446,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/admin/access-reviews'
     | '/admin/agents'
+    | '/admin/ai-agents'
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
@@ -1585,6 +1595,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/admin/access-reviews'
     | '/admin/agents'
+    | '/admin/ai-agents'
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
@@ -1726,6 +1737,7 @@ export interface FileRouteTypes {
     | '/account/security'
     | '/admin/access-reviews'
     | '/admin/agents'
+    | '/admin/ai-agents'
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
@@ -2069,6 +2081,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/admin/agents'
       preLoaderRoute: typeof AdminAgentsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ai-agents': {
+      id: '/admin/ai-agents'
+      path: '/ai-agents'
+      fullPath: '/admin/ai-agents'
+      preLoaderRoute: typeof AdminAiAgentsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/api-tokens': {
@@ -3116,6 +3135,7 @@ const AdminSettingsSamlIdpProfilesProfileIdRouteWithChildren =
 interface AdminRouteRouteChildren {
   AdminAccessReviewsRoute: typeof AdminAccessReviewsRoute
   AdminAgentsRoute: typeof AdminAgentsRoute
+  AdminAiAgentsRoute: typeof AdminAiAgentsRoute
   AdminApiTokensRoute: typeof AdminApiTokensRoute
   AdminApplicationsRoute: typeof AdminApplicationsRoute
   AdminAudit_eventsRoute: typeof AdminAudit_eventsRoute
@@ -3198,6 +3218,7 @@ interface AdminRouteRouteChildren {
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAccessReviewsRoute: AdminAccessReviewsRoute,
   AdminAgentsRoute: AdminAgentsRoute,
+  AdminAiAgentsRoute: AdminAiAgentsRoute,
   AdminApiTokensRoute: AdminApiTokensRoute,
   AdminApplicationsRoute: AdminApplicationsRoute,
   AdminAudit_eventsRoute: AdminAudit_eventsRoute,

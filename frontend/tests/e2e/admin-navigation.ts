@@ -20,7 +20,7 @@ export const adminNavigationPages = [
   {
     key: 'agents',
     label: [shellDictionary.ja.agentList, shellDictionary.en.agentList],
-    group: [shellDictionary.ja.agents, shellDictionary.en.agents],
+    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
     path: '/admin/agents',
     marker: 'admin-agents',
   },
@@ -33,15 +33,15 @@ export const adminNavigationPages = [
   },
   {
     key: 'mcp-resource-servers',
-    label: [shellDictionary.ja.mcpResourceServers, shellDictionary.en.mcpResourceServers],
-    group: [shellDictionary.ja.agents, shellDictionary.en.agents],
+    label: [shellDictionary.ja.connections, shellDictionary.en.connections],
+    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
     path: '/admin/mcp-resource-servers',
     marker: 'admin-mcp-resource-servers',
   },
   {
     key: 'cross-app-access',
-    label: [shellDictionary.ja.crossAppAccess, shellDictionary.en.crossAppAccess],
-    group: [shellDictionary.ja.navAccess, shellDictionary.en.navAccess],
+    label: [shellDictionary.ja.aiApps, shellDictionary.en.aiApps],
+    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
     path: '/admin/cross-app-access',
     marker: 'admin-cross-app-access',
   },

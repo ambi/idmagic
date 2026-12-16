@@ -52,7 +52,7 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 
 ## IdMagic 側の準備
 
-1. 管理画面の「MCP リソースサーバー」で、ゲートウェイの公開 URL を接続先として登録し、評価用のクライアントを同時に作る。
+1. 管理画面の「AI エージェント」の「接続先」で、ゲートウェイの公開 URL を接続先として登録し、評価用のクライアントを同時に作る。
 2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`mapping.catalog: true` を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
 3. 評価用のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 

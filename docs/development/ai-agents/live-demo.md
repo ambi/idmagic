@@ -21,7 +21,7 @@ Chrome の場所を指定する場合は `CHROME_BIN` に実行ファイルの�
 起動時に作る設定は管理画面で確認できる。
 
 1. 「アプリケーション」の「追加」で OIDC を選び、「CIMD の URL を許可」に `https://claude.ai/oauth/claude-code-client-metadata` とスコープ上限 `mcp offline_access` を指定する。作成した Claude Code のアプリケーションに `alice` を割り当てる。
-2. 「MCP リソースサーバー」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
+2. 「AI エージェント」の「接続先」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
 3. 接続先にカタログが届いたら「文書の閲覧」を公開する。「利用割当」で `alice` に閲覧を割り当て、対象の引数 `document_id` で `project-plan` を許可する。
 
 Claude Code を接続する。
