@@ -17,6 +17,17 @@ model FrontendPages {
     @transition(#{...navigation, event: "サインインポリシーを設定", result: "MFA を求める規則を設定する"}, SignInPolicyPages.policy) signInPolicy: unknown;
     @transition(#{...navigation, event: "フェデレーションを設定", result: "Microsoft Entra ID のアプリを作成する"}, AdminApplicationPages.create) federation: unknown;
   }>;
+  @page(#{...adminContext, id: "admin-ai-agents", name: "AI エージェントの使い方", entry: "管理メニュー", purpose: "使い方を選び、その使い方で最初に設定する画面へ進む", content: #["社員の AI アプリ、アプリ間の ID 連携、自律エージェント、外部 SaaS の代理実行の内容と IdMagic の役割", "承認と記録、棚卸し、停止、監査への入口"]}) @category(Category.agents)
+  aiAgents: PageData<{
+    @transition(#{...navigation, event: "社員の AI アプリ", result: "接続先の一覧へ進む"}, McpResourceServerPages.list) employeeAiApps: unknown;
+    @transition(#{...navigation, event: "アプリ間の ID 連携", result: "アプリ間アクセスの一覧へ進む"}, CrossAppAccessPages.list) crossApp: unknown;
+    @transition(#{...navigation, event: "自律エージェント", result: "エージェントの登録へ進む"}, AdminAgentPages.create) autonomous: unknown;
+    @transition(#{...navigation, event: "外部 SaaS の代理実行", result: "外部サービス接続の一覧へ進む"}, TokenVaultAdminPages.list) externalSaas: unknown;
+    @transition(#{...navigation, event: "承認と記録", result: "同意と委任の一覧へ進む"}, AdminConsentPages.list) approvals: unknown;
+    @transition(#{...navigation, event: "棚卸し", result: "エージェントの棚卸しへ進む"}, AdminAgentPages.inventory) inventory: unknown;
+    @transition(#{...navigation, event: "停止", result: "エージェントの一覧へ進む"}, AdminAgentPages.list) stop: unknown;
+    @transition(#{...navigation, event: "監査", result: "監査イベントへ進む"}, AuditPages.admin) audit: unknown;
+  }>;
   @page(#{...browserContext, id: "callback", name: "認証コールバック", entry: "OIDC の認可応答", purpose: "ポータルの認証応答を処理し、処理できない応答の結果を表示する", content: #["認可コードの交換中は遷移を継続する", "デモの成功、拒否、MFA 要件不足の表示", "ポータルと再試行の入口"]}) @category(Category.navigation)
   callback: PageData<{
     @transition(#{...navigation, event: "コールバックの処理", condition: "要求の state と交換が成立", result: "保持したポータルの戻り先へ進む"}, FrontendPages.account) resume: unknown;
