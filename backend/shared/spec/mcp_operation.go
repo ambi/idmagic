@@ -1,16 +1,23 @@
 package spec
 
-// ResourceTypeMcpOperation は接続先ごとの操作割当の予約語彙である。
-// 対象 ID は登録 ID + "/" + 操作の識別子とし、テナントのモデルでは上書きしない。
+// ResourceTypeMcpOperation は接続先の割当の予約語彙である。
+// 対象 ID は接続先の登録 ID とし、テナントのモデルでは上書きしない。
 const ResourceTypeMcpOperation = "idmagic_mcp_operation"
 
+// RelationMcpInvoke は、Gateway が評価でツールの実行を求めるときの関係である。資源 ID はツール名で、
+// 割当の関係ではない。OAuth2 はツールの変更度から段階の関係を選んで割当を判定する (REQ-OAUTH2-083)。
 const RelationMcpInvoke = "invoke"
 
-// RelationMcpInvokeAnyTarget は、対象ごとの権限を持つ操作で全対象を許す範囲である。
-// 特定の対象の範囲は、操作の ID + "/" + 対象 ID への RelationMcpInvoke で表す。
-const RelationMcpInvokeAnyTarget = "invoke_any_target"
+// 割当の段階の関係 (REQ-AUTHORIZATION-016)。段階は累積で、use_read は use_reversible と use_all の
+// 割当も、use_reversible は use_all の割当も根拠にする。一つの主体には接続先ごとに一つの段階を書く。
+const (
+	// RelationMcpUseRead は変更しないツールだけを使える段階である。
+	RelationMcpUseRead = "use_read"
+	// RelationMcpUseReversible は元に戻せる変更までのツールを使える段階である。
+	RelationMcpUseReversible = "use_reversible"
+	// RelationMcpUseAll は接続先のすべてのツールを使える段階である。
+	RelationMcpUseAll = "use_all"
+)
 
-// McpTargetResourceID は、操作の割当の ID に対象 ID を付けた範囲の ID を返す。
-func McpTargetResourceID(operationResourceID, targetID string) string {
-	return operationResourceID + "/" + targetID
-}
+// McpStageRelations は段階の関係を狭い順に並べる。
+var McpStageRelations = []string{RelationMcpUseRead, RelationMcpUseReversible, RelationMcpUseAll}

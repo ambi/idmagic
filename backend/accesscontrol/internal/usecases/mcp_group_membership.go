@@ -37,8 +37,9 @@ func (r *membershipReader) ListSubjects(ctx context.Context, tenantID string, re
 	if resource.Type+"#"+relation != accessdomain.GroupMemberSubjectSet {
 		return r.tuples.ListSubjects(ctx, tenantID, resource, relation)
 	}
-	// Group の成員になれるのは利用者だけである。Agent への割当は Agent 自身にだけ付ける。
-	if r.subject.Type != "user" {
+	// Group の成員になれるのは利用者と Agent である。利用者は人の Group に、Agent はエージェントの
+	// Group にだけ属するので、所属の解決が種別の境界を保つ。WAG の発行ポリシーは Group に属さない。
+	if r.subject.Type != "user" && r.subject.Type != "agent" {
 		return nil, nil
 	}
 	if !r.loaded {

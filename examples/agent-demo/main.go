@@ -139,9 +139,10 @@ func (d *documents) restore() {
 	d.bodies = maps.Clone(documentBodies)
 }
 
-// demoTools は文書サーバーが公開するツールの名前と表示名である。設定済みの開始点も同じ値で公開する。
-var demoTools = []struct{ name, title string }{
-	{"read_document", "文書の閲覧"}, {"write_document", "文書の作成・更新"}, {"delete_document", "文書の削除"},
+// demoTools は文書サーバーが公開するツールの名前、表示名、変更度である。設定済みの開始点も同じ値で公開する。
+// 変更度は、ツールを含む接続先の割当の段階を決める。
+var demoTools = []struct{ name, title, changes string }{
+	{"read_document", "文書の閲覧", "none"}, {"write_document", "文書の作成・更新", "reversible"}, {"delete_document", "文書の削除", "irreversible"},
 }
 
 func (d *documents) handler() http.Handler {

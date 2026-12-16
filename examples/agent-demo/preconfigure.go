@@ -274,17 +274,9 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	}
 	tools := []map[string]any{}
 	for _, tool := range demoTools {
-		tools = append(tools, map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp"}, "tool": map[string]any{"name": tool.name, "display_name": tool.title}})
+		tools = append(tools, map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp"}, "tool": map[string]any{"name": tool.name, "display_name": tool.title, "impact": map[string]any{"changes": tool.changes, "personal_data": false}}})
 	}
-	var published struct {
-		AccessRules []struct {
-			Tool struct {
-				Name                 string `json:"name"`
-				AssignmentResourceID string `json:"assignment_resource_id"`
-			} `json:"tool"`
-		} `json:"access_rules"`
-	}
-	if err := admin.call(ctx, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"name": demoConnectionName, "access_rules": tools}, &published); err != nil {
+	if err := admin.call(ctx, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"name": demoConnectionName, "access_rules": tools}, nil); err != nil {
 		return nil, nil, err
 	}
 	// 所有者はログインした管理者になり、承認の場面ではその管理者が承認者になる。
@@ -311,19 +303,12 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/agents/"+agent.ID+"/credentials", map[string]string{"client_id": client.Client.ClientID}, nil); err != nil {
 		return nil, nil, err
 	}
-	// Agent にはまず閲覧だけを割り当てる。承認を経た CIBA のトークンは承認者を主体とし、人の承認は割当の不足を
-	// 上書きしないので、承認者にも三つの操作を割り当てる。利用者への割当を作る画面はまだないため、Agent と同じ
-	// 管理 API の関係の書き込みを使う。
-	writes := []map[string]string{}
-	for _, rule := range published.AccessRules {
-		writes = append(writes, map[string]string{
-			"resource_type": "idmagic_mcp_operation", "resource_id": rule.Tool.AssignmentResourceID, "relation": "invoke", "subject_type": "user", "subject_id": agent.OwnerUserID,
-		})
-		if rule.Tool.Name == "read_document" {
-			writes = append(writes, map[string]string{
-				"resource_type": "idmagic_mcp_operation", "resource_id": rule.Tool.AssignmentResourceID, "relation": "invoke", "subject_type": "agent", "subject_id": agent.ID,
-			})
-		}
+	// Agent には接続先の「読み取り」の段階を割り当て、閲覧だけを許す。承認を経た CIBA のトークンは承認者を主体とし、
+	// 人の承認は割当の不足を上書きしないので、承認者には「すべて」を割り当てる。接続先の画面が書く関係と同じものを
+	// 管理 API で書く。
+	writes := []map[string]string{
+		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "user", "subject_id": agent.OwnerUserID},
+		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": agent.ID},
 	}
 	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": writes}, nil); err != nil {
 		return nil, nil, err

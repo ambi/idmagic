@@ -178,12 +178,11 @@ type resourceAccessRuleResponse struct {
 }
 
 type resourceAccessToolResponse struct {
-	Impact               *permissionImpactResponse `json:"impact,omitempty"`
-	ID                   string                    `json:"id,omitempty"`
-	AssignmentResourceID string                    `json:"assignment_resource_id,omitempty"`
-	Name                 string                    `json:"name"`
-	DisplayName          string                    `json:"display_name"`
-	ResourceIDArgument   string                    `json:"resource_id_argument,omitempty"`
+	Impact             *permissionImpactResponse `json:"impact,omitempty"`
+	ID                 string                    `json:"id,omitempty"`
+	Name               string                    `json:"name"`
+	DisplayName        string                    `json:"display_name"`
+	ResourceIDArgument string                    `json:"resource_id_argument,omitempty"`
 }
 
 // resourceAccessConditionResponse は条件の外部形である。version は式から導いたバージョンであり、
@@ -208,7 +207,7 @@ func toResourceAccessRuleResponse(r oauthdomain.ResourceAccessRule) resourceAcce
 	}
 	if t := r.Tool; t != nil {
 		out.Tool = &resourceAccessToolResponse{
-			Impact: toPermissionImpactResponse(t.Impact), ID: t.ID, AssignmentResourceID: t.AssignmentResourceID,
+			Impact: toPermissionImpactResponse(t.Impact), ID: t.ID,
 			Name: t.Name, DisplayName: t.DisplayName, ResourceIDArgument: t.ResourceIDArgument,
 		}
 	}

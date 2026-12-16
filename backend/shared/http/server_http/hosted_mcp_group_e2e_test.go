@@ -29,12 +29,12 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 		"access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}},
 	}, f.admin, http.StatusCreated)
 	resource := setupString(t, server, "resource")
-	operation := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)["assignment_resource_id"]
+	operation := setupString(t, server, "id")
 	group := setupString(t, f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Document readers"}, f.admin, http.StatusCreated), "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/members/"+alice, nil, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{
-		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "invoke", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
-		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "invoke", "subject_type": "agent", "subject_id": agent},
+		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "use_all", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
+		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "use_all", "subject_type": "agent", "subject_id": agent},
 	}}, f.admin, http.StatusOK)
 
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")

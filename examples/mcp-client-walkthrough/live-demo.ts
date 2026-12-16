@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 export const storageFiles = new Map([
   ["project-plan", "プロジェクト計画。第 1 四半期に要件を確定し、第 2 四半期に最初の公開を行う。進捗は隔週の定例で確認する。"],
-  ["other-team-plan", "別チームの非公開ファイル。架空のデモデータ。"],
 ]);
 
 export const claudeMetadataURL = "https://claude.ai/oauth/claude-code-client-metadata";
@@ -65,38 +64,33 @@ export async function configureLiveStorage(directory: string, realm: string, ca:
 
 type AdminCall = <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
 type CatalogTool = { name: string; title?: string };
-type PublishedRule = { tool: { name: string; assignment_resource_id: string } };
+export type LiveDemo = {
+  applicationID: string;
+  // assignment は、ログインした利用者への接続先の「読み取り」の段階の割当を表す関係である。
+  assignment: Record<string, string>;
+};
 
-export async function configureLiveDemo(admin: AdminCall, serverID: string, name: string, catalog: CatalogTool[]): Promise<string> {
+// configureLiveDemo は接続先の画面と同じ設定を管理 API で行う。ツールを公開し、ログインした利用者に接続先の
+// 「読み取り」の段階を割り当て、Claude Code を AI アプリとして登録して接続先に許可する。
+export async function configureLiveDemo(admin: AdminCall, serverID: string, name: string, catalog: CatalogTool[]): Promise<LiveDemo> {
   const operationType = "idmagic_mcp_operation";
   const subject = await admin<{ sub: string }>("GET", "/userinfo");
-  const published = await admin<{ access_rules: PublishedRule[] }>("PATCH", `/api/admin/v1/mcp-resource-servers/${serverID}`, {
+  await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${serverID}`, {
     name,
     access_rules: catalog.map(({name: tool, title}) => ({
       resource_type: operationType,
       relation: "invoke",
       scopes: ["mcp"],
-      tool: { name: tool, display_name: title ?? tool, resource_id_argument: "document_id" },
+      tool: { name: tool, display_name: title ?? tool, impact: { changes: "none", personal_data: false } },
     })),
   });
-  const assignment = (tool: string): string => {
-    const id = published.access_rules.find((rule) => rule.tool.name === tool)?.tool.assignment_resource_id;
-    if (!id) throw new Error(`操作の割当先がありません: ${tool}`);
-    return id;
-  };
-  const read = assignment("read_document");
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", {
-    writes: [read, `${read}/project-plan`].map((id) => ({
-      resource_type: operationType, resource_id: id, relation: "invoke", subject_type: "user", subject_id: subject.sub,
-    })),
-  });
+  const assignment = { resource_type: operationType, resource_id: serverID, relation: "use_read", subject_type: "user", subject_id: subject.sub };
+  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [assignment] });
   const { application } = await admin<{ application: { id: string } }>("POST", "/api/admin/v1/applications", {
     name: "Claude Code", type: "oidc", client_id_metadata_document: claudeMetadataURL, scope: "mcp offline_access",
   });
-  await admin("POST", `/api/admin/v1/applications/${application.id}/assignments`, {
-    subject_type: "user", subject_id: subject.sub,
-  });
-  return application.id;
+  await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${serverID}`, { ai_application_ids: [application.id] });
+  return { applicationID: application.id, assignment };
 }
 
 function shellArg(value: string): string {

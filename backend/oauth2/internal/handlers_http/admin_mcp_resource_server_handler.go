@@ -50,10 +50,6 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 	accessRules := make([]resourceAccessRuleResponse, len(m.AccessRules))
 	for i, rule := range m.AccessRules {
 		accessRules[i] = toResourceAccessRuleResponse(rule)
-		// 保存表現のキー規約を画面へ持ち出さず、割当先を不透明な参照として返す。
-		if accessRules[i].Tool != nil {
-			accessRules[i].Tool.AssignmentResourceID = m.OperationResourceID(rule)
-		}
 	}
 	response := map[string]any{
 		"tenant_id":    m.TenantID,
@@ -311,7 +307,6 @@ func prepareMcpToolIDs(rules, previous []oauthdomain.ResourceAccessRule) error {
 		if rules[i].Tool == nil {
 			continue
 		}
-		rules[i].Tool.AssignmentResourceID = ""
 		id := ids[rules[i].Tool.Name]
 		if id == "" {
 			var err error

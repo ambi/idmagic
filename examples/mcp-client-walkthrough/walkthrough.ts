@@ -340,7 +340,7 @@ async function main() {
     return body?.tools?.length === (storage ? 1 : 4) ? body.tools : undefined;
   });
   if (live) {
-    const applicationID = await configureLiveDemo(admin, server.id, serverName, catalog);
+    const { applicationID, assignment } = await configureLiveDemo(admin, server.id, serverName, catalog);
     if (verifyCimd) {
       const token = await loginWithAuthorizationCode(realm, tls.cert, resource);
       const requests: Recorded[] = [];
@@ -354,8 +354,10 @@ async function main() {
       const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
       const allowed = await outcome(() => call("project-plan"));
       check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
-      const forbidden = await outcome(() => call("other-team-plan"));
-      check("別チームの文書", "ゲートウェイで拒否する", forbidden, forbidden !== "ok" && upstream.calls.length === 1);
+      await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [assignment] });
+      const revoked = await outcome(() => call("project-plan"));
+      check("割当の取消", "同じトークンの次の呼び出しをゲートウェイで拒否する", revoked, revoked !== "ok" && upstream.calls.length === 1);
+      await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [assignment] });
       const agentToken = await directAgentToken(admin, realm, tls.cert);
       const direct = await fetch(upstream.url, {
         method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
@@ -382,11 +384,13 @@ async function main() {
     return;
   }
   check("ツールカタログの送信", "上流の 4 つのツールが IdMagic へカタログとして送られる", catalog.map((t) => t.name).sort().join(", "), catalog.length === 4);
+  // 変更度は、ツールを含む接続先の割当の段階を決める。削除だけが元に戻せない変更である。
+  const changes: Record<string, string> = { read_document: "none", write_document: "reversible", delete_document: "irreversible", publish_document: "reversible" };
   const rule = (name: string, extra: Record<string, unknown> = {}) => ({
     resource_type: "idmagic_mcp_operation", relation: "invoke", scopes: ["mcp"],
-    tool: { name, display_name: catalog.find((t) => t.name === name)?.title ?? name }, ...extra,
+    tool: { name, display_name: catalog.find((t) => t.name === name)?.title ?? name, impact: { changes: changes[name], personal_data: false } }, ...extra,
   });
-  const published = await admin<{ access_rules: { tool: { name: string; assignment_resource_id: string } }[] }>("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, {
+  await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, {
     name: "文書 MCP",
     access_rules: [
       rule("read_document"),
@@ -395,12 +399,13 @@ async function main() {
       rule("publish_document", { requires_approved_operation: true, authorization_detail_type: "document_publication" }),
     ],
   });
-  const assignment = (name: string) => published.access_rules.find((r) => r.tool.name === name)?.tool.assignment_resource_id ?? "";
 
-  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、閲覧、更新、公開を割り当てる。削除は割り当てない。
+  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「元に戻せる変更まで」を割り当てる。
+  // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
   const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
-  const tuple = (name: string) => ({ resource_type: "idmagic_mcp_operation", resource_id: assignment(name), relation: "invoke", subject_type: "agent", subject_id: agent.id });
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: ["read_document", "write_document", "publish_document"].map(tuple) });
+  await admin("POST", "/api/admin/v1/authorization/relation-tuples", {
+    writes: [{ resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use_reversible", subject_type: "agent", subject_id: agent.id }],
+  });
 
   // 7. 実在のクライアントで接続する。
   const exchanges: Recorded[] = [];
@@ -436,7 +441,7 @@ async function main() {
   };
 
   await callAndObserve("許可", "read_document", true, "割り当てた閲覧が上流で実行される");
-  const forbidden = await callAndObserve("割当のない操作", "delete_document", false, "割り当てていない削除は 403 で止まり、上流へ届かない");
+  const forbidden = await callAndObserve("割当の段階に含まれない操作", "delete_document", false, "割り当てた段階に含まれない削除は 403 で止まり、上流へ届かない");
   // T004：403 に insufficient_scope がないので、SDK は認可をやり直さない。
   check("403 への応答", "クライアントはトークンを取り直さず、エラーとして返す", `HTTP ${forbidden?.status}`, forbidden?.status === 403);
   await callAndObserve("条件の拒否", "write_document", false, "割り当てていても、条件が真なら 403 で止まり、上流へ届かない");

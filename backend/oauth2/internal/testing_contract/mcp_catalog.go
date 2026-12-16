@@ -67,7 +67,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, ClientID: "client-" + id,
 		Hosting: &oauthdomain.HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"}},
 		AccessRules: []oauthdomain.ResourceAccessRule{{
-			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", AssignmentResourceID: "assignment-1", Name: "pay", DisplayName: "支払う", ResourceIDArgument: "account_id"},
+			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", Name: "pay", DisplayName: "支払う", ResourceIDArgument: "account_id"},
 			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"}, AuthorizationDetailType: "payment",
 			Condition: &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.blocked == true", RequireApprovalWhen: "attributes.amount > 100", ApprovalDetailType: "payment"},
 			Limits:    []oauthdomain.ResourceAccessLimit{{By: []oauthdomain.ResourceAccessLimitUnit{oauthdomain.ResourceAccessLimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},

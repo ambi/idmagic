@@ -33,19 +33,19 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	rule := func(name string) map[string]any {
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": name, "display_name": name}}
+		changes := map[string]string{"read_document": "none", "delete_document": "irreversible"}[name]
+		tool := map[string]any{"name": name, "display_name": name, "impact": map[string]any{"changes": changes, "personal_data": false}}
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": tool}
 	}
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Listed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"}, "access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
-	rules := server["access_rules"].([]any)
-	tuple := func(index int) map[string]any {
-		tool := rules[index].(map[string]any)["tool"].(map[string]any)
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": tool["assignment_resource_id"], "relation": "invoke", "subject_type": "agent", "subject_id": agent}
+	tuple := func(relation string) map[string]any {
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": relation, "subject_type": "agent", "subject_id": agent}
 	}
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple(0)}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple("use_read")}}, f.admin, 200)
 	issued := f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
 	token := setupString(t, issued, "access_token")
-	list := func(want string) {
+	list := func(want ...string) {
 		t.Helper()
 		request := httptest.NewRequest("POST", resource, strings.NewReader(`{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`))
 		request.Header.Set("Content-Type", "application/json")
@@ -62,13 +62,19 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 				TTL        int `json:"ttlMs"`
 			}
 		}
-		if recorder.Code != 200 || json.Unmarshal(recorder.Body.Bytes(), &body) != nil || len(body.Result.Tools) != 1 || body.Result.Tools[0].Name != want || body.Result.NextCursor != "page-2" || body.Result.CacheScope != "private" || body.Result.TTL != 0 || recorder.Header().Get("Cache-Control") != "no-store" {
+		if recorder.Code != 200 || json.Unmarshal(recorder.Body.Bytes(), &body) != nil || len(body.Result.Tools) != len(want) || body.Result.NextCursor != "page-2" || body.Result.CacheScope != "private" || body.Result.TTL != 0 || recorder.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("unfiltered list: %d %s %v", recorder.Code, recorder.Body.String(), recorder.Header())
+		}
+		for index, name := range want {
+			if body.Result.Tools[index].Name != name {
+				t.Fatalf("listed %v, want %v", body.Result.Tools, want)
+			}
 		}
 	}
 	list("read_document")
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple(0)}, "writes": []any{tuple(1)}}, f.admin, 200)
-	list("delete_document")
+	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple("use_read")}, "writes": []any{tuple("use_all")}}, f.admin, 200)
+	list("read_document", "delete_document")
+	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple("use_all")}}, f.admin, 200)
 	managedMcpCall(t, f, resource, token, "read_document", 403)
 	if forwarded != 2 {
 		t.Fatalf("unexpected upstream requests: %d", forwarded)
@@ -87,7 +93,7 @@ func TestCatalogGatewayToolListUsesEvaluationNames(t *testing.T) {
 	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
 		t.Fatal(err)
 	}
-	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID + "/read", "relation": "invoke", "subject_type": "agent", "subject_id": "A1"}
+	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "agent", "subject_id": "A1"}
 	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple}})
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	session := f.connect(t, token)
