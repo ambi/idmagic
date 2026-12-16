@@ -305,6 +305,7 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-080 | Information disclosure | 指標の公開先からテナントの活動が推測される | System | [監視設計：監視する層](../observability/monitoring.md#監視する層) | `covered` |
 | THREAT-081 | Tampering | 一部のプロセスだけが検証されない設定値で起動する | System | REQ-SYSTEM-016、[バックエンド設計：モジュールの内部構造](../application/backend.md#モジュールの内部構造) | `covered` |
 | THREAT-082 | Tampering | 取り込んだ依存物と配布する成果物の来歴を確かめられず、差し替えを識別できない | 全モジュール | [コーディングスタイル：新しい依存関係の利点と負担を比べる](../../development/coding-style.md#新しい依存関係の利点と負担を比べる) | `planned` |
+| THREAT-129 | Elevation of privilege | 転送プロキシを設定した運用で、宛先の検査の後にプロキシがその宛先を別のアドレスへ解決し、内部の資源へ到達する | System | REQ-SYSTEM-038: 接続の前に宛先の全アドレスを公開 IP と検査し、検査を通らない宛先はプロキシ経由でも拒否する。検査とプロキシ側の解決のずれは、運用者が信頼して選ぶプロキシの責任として受け入れる | `accepted` |
 | THREAT-103 | Tampering | 古い観測、別のドメインの観測、構成や署名鍵を変える前の照合を、現在の Entra への反映の証拠として示し、未適用の構成で利用者を切り替える | WsFederation | REQ-WSFEDERATION-001 | `covered` |
 | THREAT-104 | Spoofing | 管理者が手で書いた観測文書で、Entra に適用していない構成を一致と示すか、Entra を戻していないドメインの解除を通す | WsFederation | REQ-WSFEDERATION-001: 手動で取り込んだ観測であることの表示、レルム探索を優先する解除の判定 | `accepted` |
 | THREAT-105 | Tampering | Microsoft の非公式のレルム探索の応答が変わるか誤り、Entra がまだ IdMagic へ送るドメインの解除を許す | WsFederation | REQ-WSFEDERATION-001: `Managed` と IdMagic を指さない `Federated` だけを根拠にし、そのほかは観測記録へ戻る判定。運用者の設定だけが決める探索の URL | `covered` |

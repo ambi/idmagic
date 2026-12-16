@@ -76,18 +76,17 @@ func TestFetcher_RealFetcherRejectsLoopbackViaSSRFDialer(t *testing.T) {
 	}
 }
 
-// 環境にプロキシが設定されていても、クライアントメタデータの取得はそれを使わない。
+// 環境にプロキシが設定されていても、非公開アドレスへ解決する宛先はプロキシの前で拒否する。
 //
 // プロキシを経由すると、宛先の名前解決と接続がこの transport の検査経路の外で行われ、
-// SSRF の境界がまるごと迂回される。だから「使わない」ことが具体例の要点になる。
+// SSRF の境界がまるごと迂回され得る。だから接続の前に宛先を検査することが要点になる。
 //
 // 観測は、記録するプロキシを環境へ置いたうえでループバック宛の取得を 1 回試み、その
-// プロキシが 1 度も呼ばれないことで行う。プロキシを使う実装ならここで CONNECT が届く。
-// 取得そのものは SSRF の dialer が拒否するので失敗するが、失敗の理由が「プロキシへ
-// 繋いだうえで断られた」でないことは、この記録でしか読めない。
+// プロキシが 1 度も呼ばれないことで行う。検査せずにプロキシを使う実装ならここで
+// CONNECT が届く。
 //
-//spec:covers EX-OAUTH2-017-01: Authorization Server は環境のプロキシを使わず、DNS 検査済みの公開 IP へ直接接続する。
-func TestFetcher_RealFetcherIgnoresTheEnvironmentProxy(t *testing.T) {
+//spec:covers EX-OAUTH2-017-02: Authorization Server は私的アドレスへ解決する宛先へ、プロキシを通しても接続しない。
+func TestFetcher_RealFetcherRejectsPrivateTargetsBeforeTheProxy(t *testing.T) {
 	var proxied atomic.Int64
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		proxied.Add(1)
@@ -105,6 +104,6 @@ func TestFetcher_RealFetcherIgnoresTheEnvironmentProxy(t *testing.T) {
 		t.Fatal("expected error for loopback target via SSRF-safe dialer")
 	}
 	if count := proxied.Load(); count != 0 {
-		t.Fatalf("環境のプロキシへ %d 回接続した。取得は検査済みの IP へ直接行かなければならない", count)
+		t.Fatalf("環境のプロキシへ %d 回接続した。非公開の宛先はプロキシの前で拒否しなければならない", count)
 	}
 }

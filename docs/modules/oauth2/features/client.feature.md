@@ -29,14 +29,14 @@
 - Then confidential クライアント "web-app" を redirect_uri "" で登録する
 - And エラー `invalid_client_metadata`
 
-## Rule: REQ-OAUTH2-017 クライアントメタデータの取得では公開 IP へ直接接続する
+## Rule: REQ-OAUTH2-017 クライアントメタデータの取得では公開 IP と確かめた接続を使う
 
 ### Example: EX-OAUTH2-017-01 通常経路
 
 - Given `client_id` は公開 IP に解決される、クライアント所有の HTTPS メタデータ URL である
 - And Authorization Server の環境に HTTPS プロキシが設定されている
 - When Authorization Server がクライアントのメタデータ URL を取得する
-- Then 環境のプロキシを使用せず、DNS 検査済みの公開 IP へ直接接続する
+- Then 宛先を DNS で検査し、公開 IP の宛先を設定されたプロキシへ中継する
 - Then metadata document の取得と検証に成功する
 
 ### Example: EX-OAUTH2-017-02 メタデータのホストがプライベート、ループバック、リンクローカル、または CGNAT 100.64.0.0/10 の IP に解決される
