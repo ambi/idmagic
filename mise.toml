@@ -27,6 +27,15 @@ bun = "1.4.5"
 "aqua:cli/cli" = "2.106.1"
 "github:yusukebe/ax" = { version = "0.1.25", bin = "ax" }
 
+# 転送プロキシが必須の環境でも、タスクからの localhost への待ち合わせと検査が
+# 利用者の NO_PROXY に依存せず直接接続できるよう、すべての `mise run` の環境へ
+# loopback の除外を連結する。外部への取得（mise install など）は環境のプロキシを使う。
+[env]
+# Go と curl は小文字の no_proxy を大文字 NO_PROXY より優先するため、両方へ同じ
+# 連結結果を入れる。no_proxy 側の env.NO_PROXY は上の連結済みの値を指す。
+NO_PROXY = { value = '{{env.NO_PROXY | default(value=env.no_proxy) | default(value="")}},localhost,127.0.0.1,::1', tools = false }
+no_proxy = { value = '{{env.NO_PROXY}}', tools = false }
+
 # タスクは内容ごとの節に分け、節の中は名前の辞書順に並べる。
 # タスクを足すときは内容の合う節の辞書順の位置へ置き、合う節がなければ節を足す。
 
