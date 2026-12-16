@@ -11,6 +11,7 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -63,10 +64,14 @@ func (p *pendingAuthorization) Requirement(
 	if client.FirstParty {
 		return signinports.SignInRequirement{TenantDefault: true, Requested: requested}, nil
 	}
-	decision, err := p.d.EvaluateApplicationAccess(
-		c.Request().Context(), support.RequestTenantID(c), appdomain.ApplicationProtocolOIDC, p.req.ClientID,
-		authn.UserID, authn, c.RealIP(),
-	)
+	// AI アプリは、接続先の割当を認可コードの発行の前に確かめるので、ここでは割り当てを確かめずに
+	// サインインの要件だけを決める (REQ-OAUTH2-122)。
+	ctx := c.Request().Context()
+	applicationID, _, err := p.d.AIApplications.Application(ctx, support.RequestTenantID(c), p.req.ClientID)
+	if err != nil {
+		return signinports.SignInRequirement{}, err
+	}
+	decision, err := p.d.evaluateClientAccess(ctx, support.RequestTenantID(c), oauthusecases.AIAccess{Application: applicationID}, p.req.ClientID, authn, c.RealIP())
 	if err != nil {
 		return signinports.SignInRequirement{}, err
 	}

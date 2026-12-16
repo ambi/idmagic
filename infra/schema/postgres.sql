@@ -808,6 +808,7 @@ CREATE TABLE mcp_resource_servers (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     scope_hints JSONB,
     downstream JSONB,
+    ai_application_ids JSONB NOT NULL DEFAULT '[]',
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT mcp_resource_servers_tenant_resource_unique

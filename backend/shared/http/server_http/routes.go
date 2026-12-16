@@ -331,6 +331,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Deps:                      d.Deps,
 		Authenticator:             authenticator,
 		ApplicationGate:           appGate,
+		AIApplicationGate:         appGate,
 		ApplicationUse:            appGate,
 		ClientDisplayNameResolver: clientDisplayNames,
 		KeyStore:                  d.SigningKeys.KeyStore,

@@ -24,6 +24,7 @@ import (
 	clientports "github.com/ambi/idmagic/backend/oauth2/client/ports"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -45,6 +46,8 @@ type Deps struct {
 	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
 	// (REQ-OAUTH2-116)。nil なら確かめない。
 	ApplicationUse tokenusecases.ApplicationUse
+	// AIApplications は、AI アプリのクライアントを割り当ての代わりに接続先の割当で判定する (REQ-OAUTH2-122)。
+	AIApplications oauthusecases.AIApplications
 
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository

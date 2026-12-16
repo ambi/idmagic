@@ -24,6 +24,7 @@ import (
 	tokenpostgres "github.com/ambi/idmagic/backend/oauth2/internal/token/db_postgres"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 	tokensjose "github.com/ambi/idmagic/backend/oauth2/internal/tokens_jose"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -132,6 +133,9 @@ type RouteDeps struct {
 	// RelationChecker は /resource-access/evaluate へ関係の判定を渡す。AccessControl が実装する。
 	RelationChecker accessports.RelationChecker
 	ApplicationGate oauth2http.ApplicationGate
+	// AIApplicationGate は、AI アプリのクライアントを割り当ての代わりに接続先の割当で判定するための
+	// Application の口である (REQ-OAUTH2-122)。nil なら AI アプリもアプリケーションの割り当てで判定する。
+	AIApplicationGate AIApplicationGate
 	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
 	// (REQ-OAUTH2-116)。nil なら確かめない。
 	ApplicationUse            ApplicationUse
@@ -213,6 +217,10 @@ func (m Module) SignInContinuation(d RouteDeps) signinports.PendingAuthorization
 // 答える (REQ-APPLICATION-022)。Application の AccessGate が実装し、組み立て地点が結ぶ。
 type ApplicationUse = tokenusecases.ApplicationUse
 
+// AIApplicationGate は、AI アプリとして許可したアプリケーションを接続先の割当で判定するための
+// Application の口である (REQ-OAUTH2-122)。Application の AccessGate が実装し、組み立て地点が結ぶ。
+type AIApplicationGate = oauthusecases.AIApplicationGate
+
 // ResourceAccessTokens は、管理 API と account API の Bearer 認証へ、/introspect と同じ
 // 失効の判定と DPoP の検証を渡す検証器を返す。
 func (m Module) ResourceAccessTokens(
@@ -262,10 +270,13 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		clients = m.metadataClients
 	}
 	return oauth2http.Deps{
-		Deps:                       d.Deps,
-		Authenticator:              d.Authenticator,
-		ApplicationGate:            d.ApplicationGate,
-		ApplicationUse:             d.ApplicationUse,
+		Deps:            d.Deps,
+		Authenticator:   d.Authenticator,
+		ApplicationGate: d.ApplicationGate,
+		ApplicationUse:  d.ApplicationUse,
+		AIApplications: oauthusecases.AIApplications{
+			Gate: d.AIApplicationGate, Servers: m.McpResourceServerRepo, Relations: d.RelationChecker,
+		},
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
 		McpToolCatalogRepo:         m.McpToolCatalogRepo,

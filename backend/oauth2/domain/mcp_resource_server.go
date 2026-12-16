@@ -42,13 +42,24 @@ type McpResourceServer struct {
 	// Downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
 	Downstream *McpDownstream `json:"downstream,omitempty"`
 	// AccessRules は評価できる操作。ここにない操作は不許可になる。
-	AccessRules []ResourceAccessRule   `json:"access_rules"`
-	State       McpResourceServerState `json:"state"`
-	CreatedAt   time.Time              `json:"created_at"`
-	UpdatedAt   time.Time              `json:"updated_at"`
+	AccessRules []ResourceAccessRule `json:"access_rules"`
+	// AIApplicationIDs は、この接続先が AI アプリとして許可した OIDC のアプリケーションの ID である
+	// (REQ-OAUTH2-121)。そのクライアントは割り当ての代わりに接続先の割当でトークンを得る (REQ-OAUTH2-122)。
+	AIApplicationIDs []string               `json:"ai_application_ids,omitempty"`
+	State            McpResourceServerState `json:"state"`
+	CreatedAt        time.Time              `json:"created_at"`
+	UpdatedAt        time.Time              `json:"updated_at"`
 }
 
 func (m McpResourceServer) IsActive() bool { return m.State == McpResourceServerActive }
+
+// AllowsAIApplication は、この接続先がアプリケーションを AI アプリとして許可したかを返す。
+func (m McpResourceServer) AllowsAIApplication(applicationID string) bool {
+	return applicationID != "" && slices.Contains(m.AIApplicationIDs, applicationID)
+}
+
+// MaxAIApplications は一つの接続先が許可できる AI アプリの数の上限である。
+const MaxAIApplications = 50
 
 // OfflineAccessScope はリフレッシュトークンの発行を求めるスコープである。リソースへの権限ではないので、
 // リソースサーバーのスコープとの照合から除く (REQ-OAUTH2-054)。
@@ -97,6 +108,14 @@ func (m McpResourceServer) Validate() error {
 	}
 	if err := m.validateDownstream(); err != nil {
 		return err
+	}
+	if len(m.AIApplicationIDs) > MaxAIApplications {
+		return errors.New("too many ai applications")
+	}
+	for i, id := range m.AIApplicationIDs {
+		if id == "" || slices.Contains(m.AIApplicationIDs[:i], id) {
+			return errors.New("ai application ids must be distinct and non-empty")
+		}
 	}
 	if err := spec.All(
 		spec.Required("ID", m.ID),

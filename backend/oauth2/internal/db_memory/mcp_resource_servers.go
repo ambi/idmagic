@@ -47,6 +47,7 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 		downstream.Scopes = slices.Clone(m.Downstream.Scopes)
 		cloned.Downstream = &downstream
 	}
+	cloned.AIApplicationIDs = slices.Clone(m.AIApplicationIDs)
 	cloned.AccessRules = slices.Clone(m.AccessRules)
 	for i := range cloned.AccessRules {
 		rule := &cloned.AccessRules[i]

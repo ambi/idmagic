@@ -10,6 +10,7 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	authorizationusecases "github.com/ambi/idmagic/backend/oauth2/internal/authorization/usecases"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -106,6 +107,20 @@ func (d Deps) clientIsFirstParty(ctx context.Context, clientID string) bool {
 	return err == nil && client != nil && client.FirstParty
 }
 
+// evaluateClientAccess は、AI アプリなら割り当てを確かめずに、それ以外は割り当てを含めて、クライアントの
+// アプリケーションの関門を評価する。AI アプリの接続先の割当は、呼び出し側が先に確かめる。
+func (d Deps) evaluateClientAccess(
+	ctx context.Context, tenantID string, ai oauthusecases.AIAccess, clientID string,
+	authn *authdomain.AuthenticationContext, clientIP string,
+) (appdomain.ApplicationAccessDecision, error) {
+	if ai.AI() {
+		return d.AIApplications.Gate.EvaluateApplicationAccessWithoutAssignment(
+			ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, authn.UserID, authn, clientIP,
+		)
+	}
+	return d.EvaluateApplicationAccess(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, authn.UserID, authn, clientIP)
+}
+
 // issueCode は割当ゲートを通った利用者に認可コードを発行し、クライアントへの応答を返す。
 // 第二要素が要るときだけ、IdMagic の画面への遷移を返す。
 func (d Deps) issueCode(
@@ -122,9 +137,28 @@ func (d Deps) issueCode(
 	// ただし first-party クライアント (IdP 自身の管理コンソール / アカウントポータル) は
 	// resource owner が IdP 利用者自身であり、アプリ割当でログインをゲートしない。
 	if !d.clientIsFirstParty(ctx, req.ClientID) {
-		decision, err := d.EvaluateApplicationAccess(
-			ctx, tenantID, appdomain.ApplicationProtocolOIDC, req.ClientID, authn.UserID, authn, c.RealIP(),
-		)
+		resource := ""
+		if req.Resource != nil {
+			resource = *req.Resource
+		}
+		// AI アプリは、割り当ての代わりに接続先の割当で判定し、満たせば状態とポリシーだけを評価する (REQ-OAUTH2-122)。
+		ai, err := d.AIApplications.Check(ctx, tenantID, req.ClientID, authn.UserID, resource)
+		if err != nil {
+			return authorizationNext{}, err
+		}
+		if ai.Error == "invalid_target" {
+			return respondNext(authorizationErrorResponse(req, iss, "invalid_target", "The AI application must request a resource.")), nil
+		}
+		if ai.Error != "" {
+			if d.Emit != nil {
+				d.Emit(&appdomain.AppAccessDeniedByPolicy{
+					At: time.Now().UTC(), TenantID: tenantID, ApplicationID: ai.Application,
+					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: "subject not assigned to the connection",
+				})
+			}
+			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to use this connection from the AI application.")), nil
+		}
+		decision, err := d.evaluateClientAccess(ctx, tenantID, ai, req.ClientID, authn, c.RealIP())
 		if err != nil {
 			return authorizationNext{}, err
 		}

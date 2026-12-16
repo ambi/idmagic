@@ -199,8 +199,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		res, err := tokenusecases.RefreshTokens(ctx, tokenusecases.RefreshDeps{
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			RefreshStore: d.RefreshStore, UserEpochs: d.UserRevocationEpochRepo, TokenIssuer: d.TokenIssuer,
-			Applications: d.ApplicationUse,
-			Authorizer:   d.Authorizer, Emit: d.Emit,
+			Applications: d.ApplicationUse, AIApplications: d.AIApplications,
+			Authorizer: d.Authorizer, Emit: d.Emit,
 			McpResourceServerRepo: d.McpResourceServerRepo,
 		}, tokenusecases.RefreshInput{
 			ClientID: clientStub.ID, RefreshToken: rt,
@@ -302,9 +302,9 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			DeviceCodeStore: d.DeviceCodeStore, RefreshStore: d.RefreshStore,
 			TokenIssuer:           d.TokenIssuer,
-			McpResourceServerRepo: d.McpResourceServerRepo,
-			Emit:                  d.Emit,
-			ResolveAttributeDefs:  d.effectiveUserAttributeDefs,
+			McpResourceServerRepo: d.McpResourceServerRepo, AIApplications: d.AIApplications,
+			Emit:                 d.Emit,
+			ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, deviceusecases.ExchangeDeviceCodeInput{
 			ClientID: clientStub.ID, DeviceCode: dc,
 			ProofJKT: dpopJKT, ProofX5TS256: clientStub.MTLSThumbprintS256,
@@ -428,7 +428,7 @@ func (d Deps) introspectDeps() tokenusecases.IntrospectDeps {
 		AgentRepo:           d.AgentRepo, RevocationEpochRepo: d.RevocationEpochRepo,
 		Consents: d.ConsentRepo, Clients: d.ClientRepo,
 		Users: d.UserRepo, UserEpochs: d.UserRevocationEpochRepo,
-		WAG: d.WAGTrust, Applications: d.ApplicationUse,
+		WAG: d.WAGTrust, Applications: d.ApplicationUse, AIApplications: d.AIApplications,
 	}
 }
 
