@@ -12,6 +12,7 @@
 | [ADR-ARCH-005](#adr-arch-005) | 現在の値を保存し、イベントソーシングを採らない |
 | [ADR-ARCH-006](#adr-arch-006) | ブラウザー向けの UI と API を同一オリジンにする |
 | [ADR-ARCH-007](#adr-arch-007) | 単一ホストのクラウドと OS の構成管理を分ける |
+| [ADR-ARCH-008](#adr-arch-008) | AI エージェントの統制を、IdMagic の登録と割当と、取り外せる MCP Gateway の規則の二層に分ける |
 
 <a id="adr-arch-001"></a>
 
@@ -290,3 +291,96 @@ GKE Autopilot、ネットワーク、Cloud SQL と IAM は OpenTofu で管理す
 ### 関連する要件
 
 [移行と復旧の条件](../reliability/recovery.md)。
+
+<a id="adr-arch-008"></a>
+
+## AI エージェントの統制を、IdMagic の登録と割当と、取り外せる MCP Gateway の規則の二層に分ける
+
+### 背景
+
+AI エージェントの統制は、OAuth2（接続先の登録と評価）、Authorization（関係タプルと認可モデル）、IdentityManagement（Agent と Group）、TokenVault（外部サービスの資格情報）、MCP Gateway（評価の実行点）にまたがる。
+今の接続先の登録（REQ-OAUTH2-091）は、IdMagic が守る対象の定義、Gateway の配置、ツールごとの規則（条件、回数の上限、承認）を一つの型で持つ。
+ツールの規則は Gateway がないと効かないのに IdMagic に置かれ、Gateway を外したときにどこまで効くかが登録からは分からない。
+管理画面でも、AI エージェントに関わる項目がほかの管理項目と同じ階層の 8 項目に散らばり、利用を許可する画面が 4 か所ある。
+
+同種の製品が、AI エージェントの管理項目とゲートウェイの規則をどう分けているかを比べた。
+確認日は 2026-12-17 であり、公式文書の本文を読んだ。
+各製品の画面を操作した結果ではない。
+
+| 製品と出典 | 管理項目の置き場所 | ゲートウェイの規則の置き場所 |
+| --- | --- | --- |
+| Okta（[AI agents](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agents.htm)、[Register an AI agent](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agent-register.htm)、[Resource connections](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agent-connected-resource.htm)、[Add an Agent Gateway](https://help.okta.com/oie/en-us/content/topics/ai-agents/add-agent-gateway.htm)、[MCP servers](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agent-mcp-server.htm)） | AI エージェントはディレクトリの下に、MCP サーバーはアプリケーションとリソースの下に、Agent Gateway はセキュリティの下に置く。接続先とスコープの許可は、エージェントのリソース接続（すべて許可、指定だけ許可、不許可）で行う。AI エージェントの無効化は、発行済みのトークンの期限前でも Gateway の要求を止める | Gateway が上流の MCP サーバーとの接続とツールの選択を持つ。引数の条件、回数の上限、承認を求める条件は、読んだ範囲に記載がない |
+| Microsoft Entra Agent ID（[Key concepts](https://learn.microsoft.com/en-us/entra/agent-id/key-concepts)、[Agent lists](https://learn.microsoft.com/en-us/entra/agent-id/agent-lists)、[Agent users](https://learn.microsoft.com/en-us/entra/agent-id/agent-users)、[Control user access to agents](https://learn.microsoft.com/en-us/entra/agent-id/control-user-access-agents)） | Entra ID の下の「Agents」に Agent の ID を集め、Agent の ID はサービスプリンシパルの一種として扱う。利用者の代理で動く対話型 Agent と、自分の ID で動く自律型 Agent を区別し、委任の権限はクライアントの許可と利用者自身のアクセスの両方で制限される。Agent のユーザーは Group に入れられるが、ロールを割り当てられる Group には入れられない | 読んだ範囲では、ツールごとの規則を Entra に置く記載はない。リソースの単位はアプリロールとスコープである |
+| PingOne（[AI agents](https://docs.pingidentity.com/pingone/ai_agents/p1_ai_agents.html)、[Managing AI agents](https://docs.pingidentity.com/pingone/ai_agents/p1_managing_ai_agents.html)、[MCP servers](https://docs.pingidentity.com/pingone/authorization_using_pingone_authorize/p1az_mcp_servers.html)、[MCP authorization flow](https://docs.pingidentity.com/pingone/authorization_using_pingone_authorize/p1az_mcp_authorization_flow.html)） | AI エージェントは最上位の項目に、OAuth のクライアントとして置く。MCP サーバーは認可の下に置き、リソースとスコープに結び付ける。人の承認は CIBA で行う | ゲートウェイは実行点であり判定をしない。判定のポリシーは MCP サーバー全体への要求を対象にし、ツールごとの規則を組み込みの機能としては持たない |
+| Cloudflare（[MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)） | 利用者と Group は外部の IdP から得る。ポータルとサーバーごとのアクセスポリシーで、誰がポータルに接続でき、誰にサーバーが見えるかを決める | ツールの有効と無効はポータル全体の設定であり、利用者や Group ごとではない。引数の条件、回数の上限、承認を求める条件は記載がない |
+
+どの製品も、Agent の ID と接続先の単位の許可を ID 基盤に置き、ツールの選択をゲートウェイに置く。
+ツールの分類（読み取りか変更か）を持つ製品はなかった。
+また、MCP 仕様（[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)）は、信頼できるサーバー以外から来たツールの注釈を信頼しないことをクライアントに求める。
+
+### 決定
+
+IdMagic は、Gateway を外しても意味を保つ登録と割当を持ち、MCP Gateway はツールの単位の規則を持つ。
+分担の基準は、Gateway を外しても IdMagic の登録と割当が意味を保つことである。
+
+| 層 | 持つもの |
+| --- | --- |
+| IdMagic | 主体、Group（人とエージェントの種別）、接続先とそのツールの集合と分類、接続先の全体またはツールの分類の単位の割当、トークンの発行、委任、承認の実行、停止、監査 |
+| MCP Gateway | ツールごとの許否、引数の条件、対象ごとの制約、回数の上限、承認を求める条件、`tools/list` の絞り込み、複数の上流と上流の資格情報 |
+
+Gateway は、[McpGateway の契約](../../modules/mcp-gateway/README.md)の `POST /resource-access/evaluate` と `POST /resource-access/tools` で、IdMagic から割当と承認を得る。
+Gateway なしで IdMagic が効かせる範囲は、接続先の単位（トークンの `aud` とスコープ）までとする。
+PEP があれば、ツールの分類の単位まで効かせる。
+
+管理者が扱う名詞を四つにし、既存の型に次のように対応させる。
+
+| 名詞 | 内容 | 既存の型 |
+| --- | --- | --- |
+| 接続先 | 守る MCP サーバーと API | リソースサーバーの登録（`mcp_resource_server`） |
+| AI アプリ | 利用者が使うクライアント。利用者の代理でだけ動き、自分の ID を持たない | OIDC アプリケーション、CIMD で識別するクライアント、ID-JAG の要求元 |
+| エージェント | 自分の ID で動く主体 | Agent と、それに紐付けた OAuth クライアント |
+| 外部サービス接続 | 外部 SaaS の資格情報を IdMagic が預かる接続 | TokenVault のコネクタと本人の接続 |
+
+ほかの判断は次のとおりである。
+
+- **割当の保存先**：割当は、関係タプルの組み込みの型 `idmagic_mcp_operation` に保存し続ける。管理者には型とタプルを見せない。
+- **廃止するもの**：テナントが定義する認可モデル、関係タプルの直接の編集、管理者が登録する認可詳細の型。業務データの単位の認可は業務システムの役割とする。組み込みの認可詳細の型（`token_vault_connection`、承認の明細）は残す。
+- **承認の分担**：承認の依頼、承認者への通知、承認の記録と一回の消費は IdMagic が実行する。Gateway は、どの呼び出しに承認を求めるかの条件だけを持つ。
+- **Group の種別**：Group に人とエージェントの種別を持たせ、エージェントの Group はエージェントだけを含む。人の Group の割当をエージェントの許可の根拠にしない規則（REQ-AUTHORIZATION-016）を保ったまま、エージェントをまとめて割り当てられるようにするためである。
+- **本人の代理**：本人の代理で動くエージェントは、本人とエージェントの両方の割当を満たす範囲で動く（REQ-AUTHORIZATION-004）。AI アプリは自分の ID を持たないので、本人の割当だけで動く。
+- **エージェントの一覧**：エージェントの一覧に AI アプリを並べない。読んだ製品はいずれも、自分の ID で動く Agent を、利用者が使うアプリと別に管理する。AI アプリは割当を持たないので、同じ一覧に並べると割当の画面で選べないものが混ざる。
+- **ツールの分類**：ツールの分類は、管理者が登録する変更度（`none`、`reversible`、`irreversible`）で決める。MCP のツールの注釈（`readOnlyHint`、`destructiveHint`）は、ツールを取り込むときの初期値の提案にだけ使い、管理者の確定なしに分類にしない。注釈は上流のサーバーが自己申告する値であり、分類は割当の範囲を決めるためである。
+
+管理画面のメニューは「AI エージェント」の一つのまとまりにし、入口のページで四つの使い方（社員の AI アプリ、アプリ間の ID 連携、自律エージェント、外部 SaaS の代理実行）を示す。
+承認、棚卸し、停止、監査は、すべての使い方に共通する運用として扱う。
+
+### 検討した代替案
+
+| 方式 | 採否と理由 | 再検討の条件 |
+| --- | --- | --- |
+| IdMagic の登録と割当、Gateway の規則の二層に分ける | 採用。Gateway を外しても、残る割当はトークンの `aud` とスコープで効く。ツールの規則は、それを効かせる Gateway と同じ場所で管理できる | なし |
+| 規則をすべて IdMagic に残す（今の形） | 不採用。Gateway を外したときに効かない規則が IdMagic に残り、管理者はどの規則が効いているかを登録から判断できない | Gateway なしでツールの単位を判定できる経路（業務 API への組み込みなど）が主な使い方になる |
+| ツールごとの割当を IdMagic に残す | 不採用。PEP がなければ効かず、割当がツールの数だけ増える | 一つの接続先のツールを主体ごとに細かく分ける需要が、分類の単位では足りないと分かる |
+| 認可モデルと関係タプルを「詳細設定」に下げて残す | 不採用。対象ごとの制約を Gateway へ移すと、IdMagic でテナント定義の型を読む処理がなくなり、どちらで効くかが曖昧になる | 業務データの単位の認可を IdMagic に集める需要が出る |
+| 割当の保存先を専用のテーブルへすぐ移す | 不採用。管理者には見えない違いであり、後から移せる | 関係タプルの汎用の機能を外し、組み込みの型だけが残る |
+| AI アプリをエージェントの一覧に並べる | 不採用。AI アプリは自分の ID と割当を持たず、同じ一覧では割当の対象と対象でないものが混ざる | AI アプリにも自分の ID で動く使い方が要る |
+| ツールの分類を MCP の注釈から決める | 不採用。注釈は上流の自己申告であり、MCP 仕様も信頼できないものとして扱うことを求める | 上流のサーバーを信頼できるものとして登録する仕組みを持つ |
+
+### 結果と再検討の条件
+
+Gateway を使わない接続先は、Gateway の設定を入力せずに登録でき、割当は接続先の単位で効く。
+ツールの単位の統制を求める接続先は Gateway を置く必要があり、Gateway を迂回できる構成ではツールの規則を保証できない。
+業務データの単位の認可（文書ごとの共有など）は IdMagic で表現できなくなり、業務システムが持つ。
+
+現行の要件のうちこの決定と食い違うもの（REQ-OAUTH2-091 のツールの規則、認可モデルと関係タプルと認可詳細の型の管理）は、置き換えるまで現在の振る舞いとして有効である。
+同種の製品がツールの分類や承認の条件をゲートウェイに置かず ID 基盤に置くように変わったとき、または Gateway なしで使う接続先が大半になったときに見直す。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-OAUTH2-062、REQ-OAUTH2-083 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
+| REQ-OAUTH2-091 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
+| REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
+| REQ-AUTHORIZATION-001 | [認可モデル](../../modules/authorization/features/model.md) |
+| REQ-FRONTEND-009 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |

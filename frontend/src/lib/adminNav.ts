@@ -5,10 +5,12 @@ import {
   IconCheckupList,
   IconCloudUpload,
   IconForms,
+  IconKey,
   IconLayoutDashboard,
   IconListCheck,
   IconNetwork,
   IconRobot,
+  IconRoute,
   IconServer,
   IconSettings,
   IconSitemap,
@@ -27,6 +29,7 @@ export type AdminNavKey =
   | 'dashboard'
   | 'users'
   | 'groups'
+  | 'ai-agents'
   | 'agents'
   | 'workflows'
   | 'access-reviews'
@@ -83,6 +86,29 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       href: tenantURL('/admin/groups'),
       active: active === 'groups',
     },
+    // AI エージェントのまとまりは、入口、四つの名詞、共通の運用、廃止までの項目の順に並べる
+    // (ADR-ARCH-008、docs/modules/frontend/features/admin-console.md のサイドバー)。
+    {
+      key: 'ai-agents',
+      label: t.aiAgentUseCases,
+      icon: IconRoute,
+      href: tenantURL('/admin/ai-agents'),
+      active: active === 'ai-agents',
+    },
+    {
+      key: 'mcp-resource-servers',
+      label: t.connections,
+      icon: IconPlugConnected,
+      href: tenantURL('/admin/mcp-resource-servers'),
+      active: active === 'mcp-resource-servers',
+    },
+    {
+      key: 'cross-app-access',
+      label: t.aiApps,
+      icon: IconArrowsExchange,
+      href: tenantURL('/admin/cross-app-access'),
+      active: active === 'cross-app-access',
+    },
     {
       key: 'agents',
       label: t.agentList,
@@ -97,6 +123,34 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       icon: IconCertificate,
       href: tenantURL('/admin/workload-identity'),
       active: active === 'workload-identity',
+    },
+    {
+      key: 'token-vault',
+      label: t.externalServiceConnections,
+      icon: IconKey,
+      href: tenantURL('/admin/token-vault'),
+      active: active === 'token-vault',
+    },
+    {
+      key: 'consents',
+      label: t.approvalsAndRecords,
+      icon: IconCheckupList,
+      href: tenantURL('/admin/consents'),
+      active: active === 'consents',
+    },
+    {
+      key: 'authorization',
+      label: t.authorization,
+      icon: IconSitemap,
+      href: tenantURL('/admin/authorization/access'),
+      active: active === 'authorization',
+    },
+    {
+      key: 'authz-detail-types',
+      label: t.authorizationDetailTypes,
+      icon: IconForms,
+      href: tenantURL('/admin/authorization-detail-types'),
+      active: active === 'authz-detail-types',
     },
     {
       key: 'workflows',
@@ -141,53 +195,11 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       active: active === 'directory-connectors',
     },
     {
-      key: 'token-vault',
-      label: t.tokenVault,
-      icon: IconPlugConnected,
-      href: tenantURL('/admin/token-vault'),
-      active: active === 'token-vault',
-    },
-    {
       key: 'sign-in-policy',
       label: t.signInPolicy,
       icon: IconShieldLock,
       href: tenantURL('/admin/sign-in-policy'),
       active: active === 'sign-in-policy',
-    },
-    {
-      key: 'authorization',
-      label: t.authorization,
-      icon: IconSitemap,
-      href: tenantURL('/admin/authorization/access'),
-      active: active === 'authorization',
-    },
-    {
-      key: 'authz-detail-types',
-      label: t.authorizationDetailTypes,
-      icon: IconForms,
-      href: tenantURL('/admin/authorization-detail-types'),
-      active: active === 'authz-detail-types',
-    },
-    {
-      key: 'mcp-resource-servers',
-      label: t.mcpResourceServers,
-      icon: IconPlugConnected,
-      href: tenantURL('/admin/mcp-resource-servers'),
-      active: active === 'mcp-resource-servers',
-    },
-    {
-      key: 'cross-app-access',
-      label: t.crossAppAccess,
-      icon: IconArrowsExchange,
-      href: tenantURL('/admin/cross-app-access'),
-      active: active === 'cross-app-access',
-    },
-    {
-      key: 'consents',
-      label: t.consents,
-      icon: IconCheckupList,
-      href: tenantURL('/admin/consents'),
-      active: active === 'consents',
     },
     {
       key: 'audit-events',
@@ -264,6 +276,7 @@ const navGroup: Record<AdminNavKey, AdminNavGroupKey> = {
   dashboard: 'overview',
   users: 'directory',
   groups: 'directory',
+  'ai-agents': 'agents',
   agents: 'agents',
   workflows: 'directory',
   'access-reviews': 'directory',
@@ -276,12 +289,12 @@ const navGroup: Record<AdminNavKey, AdminNavGroupKey> = {
   'identity-providers': 'integrations',
   roles: 'access',
   'sign-in-policy': 'access',
-  authorization: 'access',
-  'authz-detail-types': 'access',
+  authorization: 'agents',
+  'authz-detail-types': 'agents',
   'mcp-resource-servers': 'agents',
-  'cross-app-access': 'access',
+  'cross-app-access': 'agents',
   'workload-identity': 'agents',
-  consents: 'access',
+  consents: 'agents',
   'api-tokens': 'access',
   'audit-events': 'operations',
   jobs: 'operations',
