@@ -66,12 +66,12 @@ type AdminCall = <T = unknown>(method: string, path: string, body?: unknown) => 
 type CatalogTool = { name: string; title?: string };
 export type LiveDemo = {
   applicationID: string;
-  // assignment は、ログインした利用者への接続先の「読み取り」の段階の割当を表す関係である。
+  // assignment は、ログインした利用者の所属する Group への、接続先の「読み取りだけ」の段階の割当を表す関係である。
   assignment: Record<string, string>;
 };
 
-// configureLiveDemo は接続先の画面と同じ設定を管理 API で行う。ツールを公開し、ログインした利用者に接続先の
-// 「読み取り」の段階を割り当て、Claude Code を AI アプリとして登録して接続先に許可する。
+// configureLiveDemo は接続先の画面と同じ設定を管理 API で行う。ツールを公開し、ログインした利用者を入れた Group に
+// 接続先の「読み取りだけ」の段階を割り当て、Claude Code を AI アプリとして登録して接続先に許可する。
 export async function configureLiveDemo(admin: AdminCall, serverID: string, name: string, catalog: CatalogTool[]): Promise<LiveDemo> {
   const operationType = "idmagic_mcp_operation";
   const subject = await admin<{ sub: string }>("GET", "/userinfo");
@@ -84,7 +84,9 @@ export async function configureLiveDemo(admin: AdminCall, serverID: string, name
       tool: { name: tool, display_name: title ?? tool, impact: { changes: "none", personal_data: false } },
     })),
   });
-  const assignment = { resource_type: operationType, resource_id: serverID, relation: "use_read", subject_type: "user", subject_id: subject.sub };
+  const group = await admin<{ id: string }>("POST", "/api/admin/v1/groups", { name: "storage-readers", member_type: "user" });
+  await admin("POST", `/api/admin/v1/groups/${group.id}/members/${subject.sub}`);
+  const assignment = { resource_type: operationType, resource_id: serverID, relation: "use_read", subject_type: "group", subject_id: group.id, subject_relation: "member" };
   await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [assignment] });
   const { application } = await admin<{ application: { id: string } }>("POST", "/api/admin/v1/applications", {
     name: "Claude Code", type: "oidc", client_id_metadata_document: claudeMetadataURL, scope: "mcp offline_access",

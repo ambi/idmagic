@@ -157,7 +157,12 @@ async function loginWithAuthorizationCode(realm: string, ca: string, resource?: 
   const follow = async (start: string): Promise<string | undefined> => {
     let next = start;
     for (let i = 0; i < 10; i++) {
-      if (next.startsWith(redirectURI)) return new URL(next).searchParams.get("code") ?? undefined;
+      if (next.startsWith(redirectURI)) {
+        const params = new URL(next).searchParams;
+        const error = params.get("error");
+        if (error) throw new Error(`認可が拒否されました: ${error}`);
+        return params.get("code") ?? undefined;
+      }
       const response = await call(next);
       const location = response.headers.get("Location");
       if (!location) return undefined;
@@ -354,6 +359,11 @@ async function main() {
       const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
       const allowed = await outcome(() => call("project-plan"));
       check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
+      // 接続先が Claude Code を許可していなければ、アプリケーションの割り当てのない利用者はトークンを得ない。
+      await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, { ai_application_ids: [] });
+      const unallowed = await outcome(() => loginWithAuthorizationCode(realm, tls.cert, resource));
+      check("許可していない AI アプリ", "認可で access_denied を返す", unallowed, unallowed.includes("access_denied"));
+      await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, { ai_application_ids: [applicationID] });
       await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [assignment] });
       const revoked = await outcome(() => call("project-plan"));
       check("割当の取消", "同じトークンの次の呼び出しをゲートウェイで拒否する", revoked, revoked !== "ok" && upstream.calls.length === 1);
@@ -403,9 +413,8 @@ async function main() {
   // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「取り消せる変更まで」を割り当てる。
   // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
   const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", {
-    writes: [{ resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use_reversible", subject_type: "agent", subject_id: agent.id }],
-  });
+  const stage = { resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use_reversible", subject_type: "agent", subject_id: agent.id };
+  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [stage] });
 
   // 7. 実在のクライアントで接続する。
   const exchanges: Recorded[] = [];
@@ -455,9 +464,9 @@ async function main() {
     approval?.status === 403 && challengeError === "insufficient_authorization" && remediation);
 
   // 8. 割当を撤回する。同じトークンのまま、次の呼び出しから拒否される。
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [tuple("read_document")] });
+  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [stage] });
   await callAndObserve("撤回", "read_document", false, "割当を取り消すと、トークンを取り直さずに次の呼び出しから 403 になる");
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [tuple("read_document")] });
+  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [stage] });
   await callAndObserve("割当の再付与", "read_document", true, "割当を戻すと再び実行される");
 
   // 9. Agent を停止する。手元のトークンも新しい発行も止まる。
