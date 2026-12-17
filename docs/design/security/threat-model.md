@@ -145,7 +145,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-016 | Information disclosure | 別テナントで発行されたページングのカーソルを再利用する | Tenancy, Audit | [認可設計：テナント境界](authorization.md#テナント境界)、REQ-AUDIT-004 | `covered` |
 | THREAT-017 | Information disclosure | 権限のない対象と存在しない対象のレスポンス差から、他テナントの資源の存在を推測する | Tenancy, AccessControl | [認可設計：その他の境界の規則](authorization.md#その他の境界の規則) | `covered` |
 | THREAT-018 | Elevation of privilege | 他テナントの関係タプルが細粒度認可の判定に寄与する | AccessControl | REQ-AUTHORIZATION-006 | `covered` |
-| THREAT-122 | Elevation of privilege | 関係の書き込みで Group の成員のタプルを作るか、Agent を Group の成員に見せかけ、所属していない Group への MCP の操作割当で実行する | AccessControl | REQ-AUTHORIZATION-016: 成員は IdManagement の現在の所属だけで判定し、Agent を成員にしない | `covered` |
+| THREAT-122 | Elevation of privilege | 関係の書き込みで Group の成員のタプルを作るか、Agent を Group の成員に見せかけ、所属していない Group への MCP の操作割当で実行する | AccessControl | REQ-AUTHORIZATION-016、REQ-IDMANAGEMENT-117: 成員は IdManagement の現在の所属だけで判定し、Agent は同じ種別のエージェントの Group でだけ成員にする。人の Group への割当を Agent の根拠にしない | `covered` |
 | THREAT-118 | Tampering | 見直しの回または項目の ID を差し替え、別の担当者の判断を確定させる | IdGovernance | REQ-IDGOVERNANCE-022、REQ-IDGOVERNANCE-025: 本人とテナントの照合 | `covered` |
 | THREAT-019 | Elevation of privilege | 非同期の実行が処理の途中で別テナントの範囲へ到達する | Jobs | REQ-JOBS-006、[認可設計：テナント境界](authorization.md#テナント境界) | `covered` |
 | THREAT-020 | Spoofing | 他テナントの署名鍵で発行したトークンが受理される | SigningKeys, OAuth2 | REQ-SIGNINGKEYS-004、REQ-OAUTH2-034 | `covered` |
@@ -254,6 +254,7 @@ IdMagic の API プロセスと Connector は平文をメモリで扱う信頼�
 | THREAT-125 | Spoofing | 同じ WAG が複数回受理されるか、無効になった発行元の判断が発行に使われる | OAuth2, WorkloadIdentity | REQ-OAUTH2-111 | `covered` |
 | THREAT-126 | Elevation of privilege | WAG の署名検証用の外向き接続で内部サービスに到達するか、同じ issuer に属する別の顧客の WAG を受理する | WorkloadIdentity | REQ-WORKLOADIDENTITY-022、REQ-WORKLOADIDENTITY-023 | `covered` |
 | THREAT-127 | Elevation of privilege | 外部ワークロードが、割り当てのない操作、別の発行ポリシーへの割り当て、または無効化や変更後の発行元の判断で、Gateway を通じて MCP の操作を実行するか、人の承認やトークン交換の権限を得る | OAuth2, AccessControl, WorkloadIdentity | REQ-OAUTH2-114、REQ-OAUTH2-115、REQ-WORKLOADIDENTITY-020 | `covered` |
+| THREAT-130 | Elevation of privilege | 接続先に許可した AI アプリ（CIMD の公開クライアント）で、接続先の割当のない利用者がトークンを得るか、許可していない接続先か `resource` のない要求でトークンを得る。割当を取り消した後も発行済みのトークンを使い続ける | Application, OAuth2 | REQ-OAUTH2-122、REQ-APPLICATION-011: 発行と使用時に、許可した有効な接続先と本人の段階を確かめ、読み取りの失敗では拒否する | `covered` |
 | THREAT-128 | Elevation of privilege | 管理者がアプリケーションを無効にするか割り当てを外した後も、利用者の発行済みのアクセストークンとリフレッシュトークンが、Gateway とリソースサーバーを通り続ける | Application, OAuth2 | REQ-APPLICATION-022、REQ-OAUTH2-116 | `covered` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |
 | THREAT-067 | Elevation of privilege | 上流が書き込んだ属性が動的な所属を通じて未承認の実効ロールへ波及する | Sourcing, IdManagement | REQ-IDMANAGEMENT-091、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 自動所属からの管理ロールを禁止し、業務ロールは現在の設定への明示委任に限る | `covered` |
