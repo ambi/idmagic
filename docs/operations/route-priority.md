@@ -132,7 +132,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：242
+経路の数：243
 
 | 経路 | メソッド |
 | --- | --- |
@@ -254,6 +254,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/directory-connectors/{connector_id}/ingestion-runs/{run_id}/discard` | POST |
 | `/api/admin/v1/groups` | GET, POST |
 | `/api/admin/v1/groups/{group_id}` | DELETE, GET, PATCH |
+| `/api/admin/v1/groups/{group_id}/agent-members/{agent_id}` | DELETE, POST |
 | `/api/admin/v1/groups/{group_id}/dynamic-rule` | PUT |
 | `/api/admin/v1/groups/{group_id}/dynamic-rule/disable` | POST |
 | `/api/admin/v1/groups/{group_id}/dynamic-rule/enable` | POST |

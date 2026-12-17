@@ -553,39 +553,50 @@ func HandleRemoveGroupMember(d Deps, c *echo.Context) error {
 
 // HandleAddGroupAgentMember は同じテナントの Agent をエージェントの Group へ加える (REQ-IDMANAGEMENT-117)。
 func HandleAddGroupAgentMember(d Deps, c *echo.Context) error {
-	return handleGroupAgentMember(d, c, true)
-}
-
-// HandleRemoveGroupAgentMember は Agent をエージェントの Group から外す (REQ-IDMANAGEMENT-117)。
-func HandleRemoveGroupAgentMember(d Deps, c *echo.Context) error {
-	return handleGroupAgentMember(d, c, false)
-}
-
-func handleGroupAgentMember(d Deps, c *echo.Context, present bool) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
+	r := contract.AddGroupAgentMember{}
 	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	change, add, remove := groupusecases.RemoveAgentMember, contract.AddGroupAgentMember{}, contract.RemoveGroupAgentMember{}
-	status404, status422, status204 := remove.Status404, remove.Status422, remove.Status204
-	if present {
-		change, status404, status422, status204 = groupusecases.AddAgentMember, add.Status404, add.Status422, add.Status204
-	}
-	err = change(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	err = groupusecases.AddAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
 	if body, ok := groupMissing(err); ok {
-		return status404(c, body)
+		return r.Status404(c, body)
 	}
 	if errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
-		return status422(c, problemMemberTypeMismatch)
+		return r.Status422(c, problemMemberTypeMismatch)
 	}
 	if err != nil {
 		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
-	return status204(c, contract.NoContent())
+	return r.Status204(c, contract.NoContent())
+}
+
+// HandleRemoveGroupAgentMember は Agent をエージェントの Group から外す (REQ-IDMANAGEMENT-117)。
+func HandleRemoveGroupAgentMember(d Deps, c *echo.Context) error {
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	r := contract.RemoveGroupAgentMember{}
+	actor, err := d.RequireAdmin(c)
+	if err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	err = groupusecases.RemoveAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+		return r.Status422(c, problemMemberTypeMismatch)
+	}
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return r.Status204(c, contract.NoContent())
 }
 
 func HandleListUserGroups(d Deps, c *echo.Context) error {
