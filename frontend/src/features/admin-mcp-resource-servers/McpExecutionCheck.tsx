@@ -63,6 +63,7 @@ export function McpExecutionCheck({
           <Label htmlFor="check-user">{t.checkUser}</Label>
           <RemoteSearchSelect
             id="check-user"
+            aria-label={t.checkUser}
             value={user?.value ?? ''}
             selectedOption={user ?? undefined}
             disabled={busy}
