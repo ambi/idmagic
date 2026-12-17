@@ -1,5 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { getAdminApplication, getAppSignInPolicy, listSamlIDPProfiles } from '../../../api/admin'
+import {
+  getAdminApplication,
+  getAppSignInPolicy,
+  listMcpResourceServers,
+  listSamlIDPProfiles,
+} from '../../../api/admin'
+import { aiConnectionsOf } from '../../../features/admin-applications/AdminApplicationAssignments'
 import { AdminApplicationEditPage } from '../../../features/admin-applications/AdminApplicationEditPage'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
@@ -7,10 +13,11 @@ import { PageMarker } from '../../-page'
 export const Route = createFileRoute('/admin/applications_/$applicationId/edit')({
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const [detail, samlIDPProfiles, signInPolicy] = await Promise.all([
+    const [detail, samlIDPProfiles, signInPolicy, servers] = await Promise.all([
       getAdminApplication(params.applicationId),
       listSamlIDPProfiles(),
       getAppSignInPolicy(params.applicationId),
+      listMcpResourceServers(),
     ])
     detail.sign_in_policy = signInPolicy
     return {
@@ -18,6 +25,7 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/edit')
       actorUsername: account.preferred_username,
       detail,
       samlIDPProfiles,
+      aiConnections: aiConnectionsOf(params.applicationId, servers),
     }
   },
   component: AdminApplicationEditRoute,

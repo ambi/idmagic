@@ -202,7 +202,11 @@ export function AdminGroupEditPage({
                   setAttributeDraft((current) => ({ ...current, [key]: next }))
                 }
               />
-              <section className="grid gap-3 border-t border-slate-200 pt-5">
+              {/* エージェントの Group はロールを持てない (REQ-IDMANAGEMENT-117)。 */}
+              <section
+                hidden={group.member_type === 'agent'}
+                className="grid gap-3 border-t border-slate-200 pt-5"
+              >
                 <h3 className="text-xs font-bold uppercase tracking-normal text-slate-400">
                   {t.rolesLabel}
                 </h3>

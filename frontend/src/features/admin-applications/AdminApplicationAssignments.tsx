@@ -7,6 +7,7 @@ import {
   listApplicationAssignments,
   searchAdminGroupOptions,
   searchAdminUserOptions,
+  tenantURL,
   unassignApplication,
 } from '../../api'
 import { Button } from '../../components/ui/button'
@@ -19,7 +20,7 @@ import {
   type AdminApplicationsDictionary,
 } from './AdminApplicationsPage.i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
-import type { AdminGroup, AdminUser, ApplicationAssignment } from '../../types'
+import type { AdminGroup, AdminUser, ApplicationAssignment, McpResourceServer } from '../../types'
 
 function useAssignmentData(
   appID: string,
@@ -258,5 +259,37 @@ export function AssignmentManager({
         </Button>
       </form>
     </section>
+  )
+}
+
+// aiConnectionsOf は、アプリケーションを AI アプリとして許可した接続先を返す (REQ-OAUTH2-121)。
+export function aiConnectionsOf(appID: string, servers: McpResourceServer[]): McpResourceServer[] {
+  return servers.filter((server) => server.ai_application_ids?.includes(appID))
+}
+
+// AiApplicationAssignmentNotice は、AI アプリとして許可したアプリケーションの割り当ての代わりに示す。
+// AI アプリの利用は接続先の割当で決まり、アプリケーションの割り当ては評価されないためである (REQ-OAUTH2-121)。
+export function AiApplicationAssignmentNotice({
+  connections,
+}: {
+  connections: McpResourceServer[]
+}) {
+  const t = useDictionary(adminApplicationsDictionary)
+  return (
+    <div className="grid gap-2 text-sm text-slate-700">
+      <p>{t.aiAppAssignmentNotice}</p>
+      <ul className="grid gap-1">
+        {connections.map((server) => (
+          <li key={server.id}>
+            <a
+              className="font-medium text-accent-foreground hover:underline"
+              href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
+            >
+              {server.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

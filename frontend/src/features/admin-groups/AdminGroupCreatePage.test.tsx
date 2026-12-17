@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { chooseSelectValue } from '../../test/select'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminGroupCreatePage } from './AdminGroupCreatePage'
@@ -133,4 +134,39 @@ describe('AdminGroupCreatePage', () => {
     fireEvent.change(description, { target: { value: '漢'.repeat(500) } })
     expect(screen.getByRole('button', { name: t.create })).toBeEnabled()
   })
+})
+
+//spec:covers REQ-IDMANAGEMENT-117: エージェントの Group は手動の所属で作り、所属の種類とロールの欄を出さずに送らない。
+it('creates an agent group with manual membership and no roles', async () => {
+  stubGlobal('location', { ...window.location, assign: mock() })
+  const fetchMock = mock((_url: string, _init?: RequestInit) =>
+    Promise.resolve(response(201, { ...group, id: 'group-3', member_type: 'agent' })),
+  )
+  stubGlobal('fetch', fetchMock)
+  try {
+    await renderWithRouter(
+      <AdminGroupCreatePage
+        csrfToken="csrf"
+        groupAttributeSchema={groupAttributeSchema}
+        roleDefinitions={[roleDefinition('support')]}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText(new RegExp(t.groupNameLabel)), {
+      target: { value: 'Writers' },
+    })
+    await chooseSelectValue(screen.getByLabelText(t.memberType), 'agent')
+    expect(screen.getByLabelText(t.membershipType).closest('[hidden]')).not.toBeNull()
+    expect(screen.getByText(t.rolesLabel).closest('[hidden]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t.create }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      name: 'Writers',
+      member_type: 'agent',
+      membership_type: 'manual',
+      roles: [],
+    })
+  } finally {
+    restoreGlobals()
+  }
 })
