@@ -156,17 +156,28 @@ export function AdminMcpResourceServersPage({
                   render={
                     <a
                       href={tenantURL(
-                        (selected.access_rules ?? []).some((rule) => rule.tool)
-                          ? `/admin/mcp-resource-servers/${encodeURIComponent(selected.id)}/access`
-                          : `/admin/authorization/access?server=${encodeURIComponent(selected.id)}`,
+                        `/admin/mcp-resource-servers/${encodeURIComponent(selected.id)}`,
                       )}
                     />
                   }
                 >
-                  {(selected.access_rules ?? []).some((rule) => rule.tool)
-                    ? dict.accessTitle
-                    : access.authorization}
+                  {dict.accessTitle}
                 </Button>
+                {(selected.access_rules ?? []).some((rule) => !rule.tool) ? (
+                  <Button
+                    variant="outline"
+                    nativeButton={false}
+                    render={
+                      <a
+                        href={tenantURL(
+                          `/admin/authorization/access?server=${encodeURIComponent(selected.id)}`,
+                        )}
+                      />
+                    }
+                  >
+                    {access.authorization}
+                  </Button>
+                ) : null}
                 <Button
                   variant="outline"
                   nativeButton={false}

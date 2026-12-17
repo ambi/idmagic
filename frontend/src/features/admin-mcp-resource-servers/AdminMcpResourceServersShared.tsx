@@ -216,12 +216,10 @@ export function newURL(): string {
   return tenantURL('/admin/mcp-resource-servers/new')
 }
 
-// targetScoped は、対象 ID を読む引数を持つツールの行かを返す。従来の型と関係の行も対象別である。
-function targetScoped(rule: ResourceAccessRule): boolean {
-  return (
-    rule.resource_type !== MCP_OPERATION_TYPE ||
-    (rule.tool !== undefined && 'resource_id_argument' in rule.tool)
-  )
+// legacyTargetRule は、API で登録した従来の対象別の行かを返す。画面からは新しく作らせず、既存の行の
+// 対象引数だけを編集できるように残す。組み込みの型のツールは対象を読まない (REQ-OAUTH2-083)。
+function legacyTargetRule(rule: ResourceAccessRule): boolean {
+  return rule.resource_type !== MCP_OPERATION_TYPE
 }
 
 export function McpResourceServerStatus({ state }: { state: McpResourceServer['state'] }) {
@@ -305,34 +303,7 @@ function AccessRuleRows({
                   }
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  aria-describedby={`tool-target-help-${index}`}
-                  checked={targetScoped(rule)}
-                  onChange={(event) =>
-                    update(
-                      index,
-                      event.target.checked
-                        ? // 組み込みの型のまま対象引数を持たせ、範囲は割当で選ぶ (REQ-OAUTH2-083)。
-                          { tool: { ...rule.tool!, resource_id_argument: 'document_id' } }
-                        : {
-                            resource_type: MCP_OPERATION_TYPE,
-                            relation: 'invoke',
-                            tool: { name: rule.tool!.name, display_name: rule.tool!.display_name },
-                          },
-                    )
-                  }
-                />
-                {t.toolTarget}
-              </label>
-              <p
-                id={`tool-target-help-${index}`}
-                className="w-full text-xs leading-5 text-slate-500"
-              >
-                {t.toolTargetHelp}
-              </p>
-              {targetScoped(rule) ? (
+              {legacyTargetRule(rule) ? (
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`tool-argument-${index}`}>{t.toolArgument}</Label>
                   <Input

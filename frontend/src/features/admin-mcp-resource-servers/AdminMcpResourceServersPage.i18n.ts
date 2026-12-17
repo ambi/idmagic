@@ -45,8 +45,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     vaultBypassHelp:
       '上流の資格情報は IdMagic だけが保持し、Agent が上流を直接呼べないようにしてください。',
     managedResultNext: '公開するツールを登録し、エージェントへ利用を割り当てます。',
-    toolTargetHelp:
-      '有効にすると、エージェントの「利用する MCP リソースサーバー」で、このツールを使える対象を ID で選びます。実行時は、下の引数の値が選んだ対象に含まれるときだけ許可します。',
     statusActive: '有効',
     statusDisabled: '無効',
     toolCount: '公開中のツール',
@@ -94,7 +92,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     operationsHeading: '公開するツールと必要な権限',
     toolName: 'MCP ツール名',
     toolDisplayName: '操作の表示名',
-    toolTarget: '許可する対象をエージェントごとに限定する',
     toolArgument: '対象 ID を渡す引数',
     legacyRuleAdd: '従来の評価規則を追加',
     assignments: '利用するエージェント',
@@ -102,7 +99,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectAgent: 'エージェントを選択',
     noAssignments: '利用の割り当てはまだありません。',
     assignmentsTruncated: '取得上限に達しています。一覧は完全ではありません。',
-    accessTitle: '利用の割り当て',
+    accessTitle: 'AI アプリと割り当て',
     principalAssignments: '利用する利用者と Group',
     principalAssignmentsHelp:
       'Agent が本人の代わりに操作するとき、本人かその所属する Group と、Agent の両方に割り当てが必要です。利用者や Group の割り当てだけでは Agent は実行できないため、Agent にも割り当てが必要です。割り当てと取り消しはすぐに反映されます。',
@@ -316,8 +313,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     vaultBypassHelp:
       'Keep upstream credentials only in IdMagic so agents cannot call the upstream directly.',
     managedResultNext: 'Register the published tools and assign them to agents.',
-    toolTargetHelp:
-      'When enabled, choose the target IDs this tool can use in the agent’s MCP resource servers. At runtime, a request is allowed only when the argument below matches a selected target.',
     statusActive: 'Active',
     statusDisabled: 'Disabled',
     toolCount: 'Published tools',
@@ -365,7 +360,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     operationsHeading: 'Published tools and required permissions',
     toolName: 'MCP tool name',
     toolDisplayName: 'Operation display name',
-    toolTarget: 'Limit allowed targets for each agent',
     toolArgument: 'Argument that carries the target ID',
     legacyRuleAdd: 'Add a legacy evaluation rule',
     assignments: 'Assigned agents',
@@ -373,7 +367,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectAgent: 'Select an agent',
     noAssignments: 'No assignments yet.',
     assignmentsTruncated: 'The retrieval limit was reached. This list may be incomplete.',
-    accessTitle: 'Assignments',
+    accessTitle: 'AI apps and assignments',
     principalAssignments: 'Assigned users and groups',
     principalAssignmentsHelp:
       'When an agent acts for a person, both the person (directly or through a group) and the agent need an assignment. A user or group assignment alone does not let an agent run the operation, so the agent needs one too. Assignments and revocations take effect immediately.',

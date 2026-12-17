@@ -17,6 +17,7 @@ import type {
   AdminAgentDelegation,
   AdminConsent,
   AdminGroup,
+  AdminGroupAgentMember,
   AdminGroupMember,
   AdminKey,
   AdminSessionRecord,
@@ -222,6 +223,15 @@ export async function searchAdminGroupOptions(
     .filter((group) => !manualOnly || group.membership_type !== 'dynamic')
     .filter((group) => !localOnly || !group.upstream_managed)
     .map((group) => ({ value: group.id, label: group.name }))
+}
+
+// searchAdminGroups は、選択部品の候補の Group を語でテナント全体から検索し、種別を含めて返す。
+export async function searchAdminGroups(query: string, limit: number): Promise<AdminGroup[]> {
+  return (
+    await request<{ groups: AdminGroup[] }>(
+      `/api/admin/v1/groups${pageQueryString({ query, limit })}`,
+    )
+  ).groups
 }
 
 // ロールの付与人数は、選択肢向けの先頭 200 件ではなく全ページから数える。
@@ -648,6 +658,18 @@ export type McpResourceServerInput = {
   hosting?: McpResourceServer['hosting']
   // downstream は省けば変えず、null なら上流の宛先を除く (REQ-OAUTH2-117)。
   downstream?: McpResourceServer['downstream'] | null
+}
+
+// updateMcpResourceServerAIApplications は、接続先が AI アプリとして許可するアプリケーションだけを置き換える (REQ-OAUTH2-121)。
+export async function updateMcpResourceServerAIApplications(
+  csrfToken: string,
+  resourceServerID: string,
+  applicationIDs: string[],
+): Promise<McpResourceServer> {
+  return request(
+    `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`,
+    adminRequest(csrfToken, 'PATCH', { ai_application_ids: applicationIDs }),
+  )
 }
 
 export async function listMcpResourceServers(): Promise<McpResourceServer[]> {
@@ -1639,9 +1661,11 @@ export async function listAdminGroupsPage(params?: {
   }
 }
 
-export async function getAdminGroup(
-  id: string,
-): Promise<{ group: AdminGroup; members: AdminGroupMember[] }> {
+export async function getAdminGroup(id: string): Promise<{
+  group: AdminGroup
+  members: AdminGroupMember[]
+  agent_members?: AdminGroupAgentMember[]
+}> {
   return request(`/api/admin/v1/groups/${encodeURIComponent(id)}`)
 }
 
@@ -1651,6 +1675,7 @@ export type CreateAdminGroupInput = {
   email?: string
   attributes?: Record<string, AttributeValue>
   roles?: string[]
+  member_type?: AdminGroup['member_type']
   membership_type?: AdminGroup['membership_type']
   dynamic_rule?: { expression: string }
 }
@@ -1728,6 +1753,29 @@ export async function setAdminGroupRoleDelegation(
   return request(
     `/api/admin/v1/groups/${encodeURIComponent(id)}/role-delegation`,
     adminRequest(csrfToken, 'PUT', input),
+  )
+}
+
+// addAdminGroupAgentMember は Agent をエージェントの Group へ加える (REQ-IDMANAGEMENT-117)。
+export async function addAdminGroupAgentMember(
+  csrfToken: string,
+  groupID: string,
+  agentID: string,
+): Promise<void> {
+  await request(
+    `/api/admin/v1/groups/${encodeURIComponent(groupID)}/agent-members/${encodeURIComponent(agentID)}`,
+    adminRequest(csrfToken, 'POST'),
+  )
+}
+
+export async function removeAdminGroupAgentMember(
+  csrfToken: string,
+  groupID: string,
+  agentID: string,
+): Promise<void> {
+  await request(
+    `/api/admin/v1/groups/${encodeURIComponent(groupID)}/agent-members/${encodeURIComponent(agentID)}`,
+    adminRequest(csrfToken, 'DELETE'),
   )
 }
 

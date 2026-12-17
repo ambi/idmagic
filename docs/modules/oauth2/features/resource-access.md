@@ -43,8 +43,8 @@
 
 | ツールの変更度（`tool.impact.changes`） | 判定する関係 | その関係を満たす割当の段階 |
 | --- | --- | --- |
-| `none` | `use_read` | 読み取りだけ、元に戻せる変更まで、すべて |
-| `reversible` | `use_reversible` | 元に戻せる変更まで、すべて |
+| `none` | `use_read` | 読み取りだけ、取り消せる変更まで、すべて |
+| `reversible` | `use_reversible` | 取り消せる変更まで、すべて |
 | `irreversible`、または変更度を登録していない | `use_all` | すべて |
 
 - 組み込みの型 `idmagic_mcp_operation` のツールを評価したとき、OAuth2 は、`resource_id_argument` を読まず、対象によって判定を変えない。

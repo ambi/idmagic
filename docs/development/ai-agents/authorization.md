@@ -160,7 +160,7 @@ API ではまず `GET /api/admin/v1/agents/{agent_id}/guardrail-policy` で二�
 | 値 | 表示の意味 |
 | --- | --- |
 | `changes=none` | 変更なし |
-| `changes=reversible` | 元に戻せる変更 |
+| `changes=reversible` | 取り消せる変更 |
 | `changes=irreversible` | 元に戻せない変更 |
 | `personal_data=true` / `false` | 個人情報を扱う / 扱わないという登録者の申告 |
 | 未登録、未知の値、取得不能 | 影響と個人情報の扱いが不明。元に戻せない変更と同じ注意を促す |

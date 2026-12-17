@@ -48,7 +48,7 @@ test('links the assignment step to the connection assignments page', async () =>
   }
   await renderWithRouter(<McpConnectionGuide server={server} />)
   expect(screen.getByRole('link', { name: t.accessTitle }).getAttribute('href')).toMatch(
-    /\/admin\/mcp-resource-servers\/s%203\/access$/,
+    /\/admin\/mcp-resource-servers\/s%203$/,
   )
 })
 

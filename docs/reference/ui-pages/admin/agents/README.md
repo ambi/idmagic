@@ -17,10 +17,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [Agent 詳細](../../../../modules/identity-management/pages/admin-agent-detail.md) | `/admin/agents/$agentId` | Agent の責任者、状態と利用を管理する |
 | [Agent の編集](../../../../modules/identity-management/pages/admin-agent-edit.md) | `/admin/agents/$agentId/edit` | 基本情報とガードレールを一度に保存する |
 | [Agent の資格情報](../../../../modules/identity-management/pages/admin-agent-credentials.md) | `/admin/agents/$agentId/credentials` | 認証に使う資格情報を作成または関連付ける |
-| [Agent のリソース](../../../../modules/identity-management/pages/admin-agent-resources.md) | `/admin/agents/$agentId/resources` | リソースへの割り当てを確認する |
-| [Agent のリソースの編集](../../../../modules/identity-management/pages/admin-agent-resources-edit.md) | `/admin/agents/$agentId/resources/edit` | 対象リソースと関係の割り当てを変更する |
+| [Agent のリソース](../../../../modules/identity-management/pages/admin-agent-resources.md) | `/admin/agents/$agentId/resources` | リソースへの割り当てを読み取り専用で確認する |
 | [Agent のアクセス概要](../../../../modules/identity-management/pages/admin-agent-access-summary.md) | `/admin/agents/$agentId/access` | Agent に関連する認証、委任、リソースへの権限を確認する |
 | [MCP リソースサーバー](../../../../modules/oauth2/pages/admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | MCP の接続先、認証とアクセス規則を管理する |
 | [MCP リソースサーバーの登録](../../../../modules/oauth2/pages/admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 接続先と認証・アクセス規則を登録する |
 | [MCP リソースサーバーの編集](../../../../modules/oauth2/pages/admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先とツール・アクセス規則を更新する |
-| [MCP サーバーの利用割当](../../../../modules/oauth2/pages/admin-mcp-agent-access.md) | `/admin/mcp-resource-servers/$resourceServerId/access` | 接続先の操作を使える Agent、利用者、Group、WAG 発行ポリシーを確認し、利用者、Group と WAG 発行ポリシーの割当を管理する |
+| [接続先](../../../../modules/oauth2/pages/admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | 社員の AI アプリから接続先を使うための許可を一か所で終える |

@@ -4,10 +4,10 @@ import type {
   AdminAgent,
   AgentGuardrailPolicySet,
   McpResourceServer,
-  RelationTuple,
   ResourceAccessRule,
 } from '../../types'
 import {
+  type AgentStageResult,
   CONNECTION_CHECK_ITEMS,
   type CatalogResult,
   checkMcpConnections,
@@ -36,14 +36,18 @@ const boundClient = { client_id: 'c1', scopes: ['read', 'write'], missing: false
 
 const toolRule = (
   name: string,
-  assignmentID: string,
   scopes: string[],
   extra: Partial<ResourceAccessRule> = {},
+  changes?: 'none' | 'reversible' | 'irreversible',
 ): ResourceAccessRule => ({
   resource_type: 'idmagic_mcp_operation',
   relation: 'invoke',
   scopes,
-  tool: { name, display_name: name, assignment_resource_id: assignmentID },
+  tool: {
+    name,
+    display_name: name,
+    ...(changes ? { impact: { changes, personal_data: false } } : {}),
+  },
   ...extra,
 })
 
@@ -57,16 +61,8 @@ const server = (overrides: Partial<McpResourceServer> = {}): McpResourceServer =
   state: 'active',
   created_at: '',
   updated_at: '',
-  access_rules: [toolRule('read', 'op-1', ['read'])],
+  access_rules: [toolRule('read', ['read'], {}, 'none')],
   ...overrides,
-})
-
-const invokeTuple = (resourceID: string): RelationTuple => ({
-  resource_type: 'idmagic_mcp_operation',
-  resource_id: resourceID,
-  relation: 'invoke',
-  subject_type: 'agent',
-  subject_id: agent.id,
 })
 
 const catalogs: Record<string, CatalogResult> = {
@@ -78,7 +74,7 @@ function check(overrides: {
   summary?: AgentAccessSummary
   guardrails?: AgentGuardrailPolicySet
   servers?: McpResourceServer[]
-  tuples?: RelationTuple[]
+  stage?: AgentStageResult
   catalogs?: Record<string, CatalogResult>
   now?: Date
 }) {
@@ -87,7 +83,7 @@ function check(overrides: {
     summary: overrides.summary ?? summary([boundClient]),
     guardrails: overrides.guardrails ?? {},
     resourceServers: overrides.servers ?? [server()],
-    tuples: overrides.tuples ?? [invokeTuple('op-1')],
+    stages: { 'srv-1': overrides.stage === undefined ? 'use_read' : overrides.stage },
     catalogs: overrides.catalogs ?? catalogs,
     now: overrides.now,
   })
@@ -116,7 +112,7 @@ it('flags inactive registration and missing evaluation client separately', () =>
   ])
 })
 
-//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、ツール、操作割当で示す。
+//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、ツール、Agent の段階で示す。
 it('flags each assignment gap independently', () => {
   const cases: Array<{
     name: string
@@ -139,8 +135,13 @@ it('flags each assignment gap independently', () => {
       expected: ['assignment_no_tools'],
     },
     {
-      name: 'operation not assigned',
-      overrides: { tuples: [] },
+      name: 'no stage',
+      overrides: { stage: null },
+      expected: ['assignment_unassigned'],
+    },
+    {
+      name: 'stage includes no published tool',
+      overrides: { servers: [server({ access_rules: [toolRule('write', ['read'])] })] },
       expected: ['assignment_unassigned'],
     },
   ]
@@ -152,25 +153,24 @@ it('flags each assignment gap independently', () => {
   }
 })
 
-//spec:covers REQ-OAUTH2-094: 取得上限に達した材料では、割当がないと判定せず確かめられないことを示す。
-it('does not claim missing assignments when the tuples reached the retrieval limit', () => {
-  const unrelated = Array.from({ length: 1000 }, (_, index) => invokeTuple(`other-${index}`))
-  expect(gapsOf(check({ tuples: unrelated }), 'assignment')).toEqual(['assignment_truncated'])
-  expect(gapsOf(check({ tuples: [...unrelated, invokeTuple('op-1')] }), 'assignment')).toEqual([])
+//spec:covers REQ-OAUTH2-094: 段階の判定を完了できなければ、割当がないと示さず確かめられないことを示す。
+it('does not claim missing assignments when the stage could not be decided', () => {
+  expect(gapsOf(check({ stage: 'unknown' }), 'assignment')).toEqual(['assignment_unknown'])
 })
 
-//spec:covers REQ-OAUTH2-094: トークンの上限は操作ごとのスコープ被覆とガードレールの deny で判定する。
-it('requires a bound client covering each assigned operation scopes', () => {
-  const result = check({
-    summary: summary([{ client_id: 'c1', scopes: ['read'], missing: false }]),
-    servers: [
-      server({
-        access_rules: [toolRule('read', 'op-1', ['read']), toolRule('write', 'op-2', ['write'])],
-      }),
-    ],
-    tuples: [invokeTuple('op-1'), invokeTuple('op-2')],
-  })
-  expect(gapsOf(result, 'tokenLimits')).toEqual(['token_limits_scope'])
+//spec:covers REQ-OAUTH2-094: トークンの上限は Agent の段階が含むツールごとのスコープ被覆とガードレールの deny で判定する。
+it('requires a bound client covering the scopes of each tool in the agent stage', () => {
+  const servers = [
+    server({
+      access_rules: [toolRule('read', ['read'], {}, 'none'), toolRule('write', ['write'])],
+    }),
+  ]
+  const narrow = summary([{ client_id: 'c1', scopes: ['read'], missing: false }])
+  // 変更度のない write は「すべて」にだけ含まれるので、読み取りの段階では数えない。
+  expect(gapsOf(check({ summary: narrow, servers, stage: 'use_read' }), 'tokenLimits')).toEqual([])
+  expect(gapsOf(check({ summary: narrow, servers, stage: 'use_all' }), 'tokenLimits')).toEqual([
+    'token_limits_scope',
+  ])
 })
 
 //spec:covers REQ-OAUTH2-094: require_approval への降格は発行の不足に数えない。
@@ -195,10 +195,15 @@ it('flags guardrail denials by kind and by the layer that denies', () => {
     servers: [
       server({
         access_rules: [
-          toolRule('read', 'op-1', ['read'], {
-            authorization_detail_type: 'mcp_read',
-            condition: { approval_detail_type: 'mcp_approval' },
-          }),
+          toolRule(
+            'read',
+            ['read'],
+            {
+              authorization_detail_type: 'mcp_read',
+              condition: { approval_detail_type: 'mcp_approval' },
+            },
+            'none',
+          ),
         ],
       }),
     ],

@@ -1,11 +1,9 @@
 import { tenantURL } from '../../api'
-import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
-import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { MCP_OPERATION_TYPE, assignedOperationIDs, operationResourceID } from '../../lib/mcpAccess'
+import { stageCovers, toolStage } from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
   AdminAgent,
@@ -18,12 +16,12 @@ import { agentAccessDictionary } from './AdminAgentAccessPage.i18n'
 import {
   CONNECTION_CHECK_ITEMS,
   checkMcpConnections,
+  type AgentStageResult,
   type CatalogResult,
   type ConnectionCheckGap,
   type ConnectionCheckItem,
   type McpConnectionCheck,
 } from './mcpConnectionCheck'
-import { isTargetScoped, savedRange } from '../../lib/mcpTargetRange'
 
 export function AdminAgentAccessPage({
   actorUsername,
@@ -31,25 +29,27 @@ export function AdminAgentAccessPage({
   summary,
   guardrails,
   resourceServers,
-  tuples,
+  stages,
   catalogs,
 }: {
+  csrfToken?: string
   actorUsername?: string
   agent: AdminAgent
   summary: AgentAccessSummary
   guardrails: AgentGuardrailPolicySet
   resourceServers: McpResourceServer[]
-  tuples: RelationTuple[]
+  tuples?: RelationTuple[]
+  stages: Record<string, AgentStageResult>
   catalogs: Record<string, CatalogResult>
 }) {
   const t = useDictionary(agentAccessDictionary)
+  const stageNames = {
+    use_read: t.stageUseRead,
+    use_reversible: t.stageUseReversible,
+    use_all: t.stageUseAll,
+  }
   const { locale } = useLocale()
   const date = (value: string) => new Date(value).toLocaleString(locale)
-  const own = tuples.filter(
-    (tuple) =>
-      tuple.subject_type === 'agent' && tuple.subject_id === agent.id && !tuple.subject_relation,
-  )
-  const assigned = assignedOperationIDs(tuples, agent.id)
   const rules = resourceServers.flatMap((server) =>
     (server.access_rules ?? []).map((rule) => ({ server, rule })),
   )
@@ -58,7 +58,7 @@ export function AdminAgentAccessPage({
     summary,
     guardrails,
     resourceServers,
-    tuples,
+    stages,
     catalogs,
   })
   return (
@@ -79,9 +79,6 @@ export function AdminAgentAccessPage({
     >
       <div className="space-y-6">
         <p className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">{t.help}</p>
-        {tuples.length >= RELATION_TUPLE_LIST_LIMIT ? (
-          <Alert variant="destructive">{t.truncated}</Alert>
-        ) : null}
         <Card className="space-y-3 p-6">
           <dl className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -177,8 +174,7 @@ export function AdminAgentAccessPage({
               </thead>
               <tbody>
                 {rules.map(({ server, rule }) => {
-                  const id = rule.tool ? operationResourceID(server, rule.tool.name) : ''
-                  const range = savedRange(own, id, { type: 'agent', id: agent.id })
+                  const stage = server.id in stages ? stages[server.id] : 'unknown'
                   return (
                     <tr
                       key={`${server.id}/${rule.tool?.name ?? `${rule.resource_type}#${rule.relation}`}`}
@@ -199,20 +195,20 @@ export function AdminAgentAccessPage({
                       <td className="p-2">
                         <p>{rule.tool?.display_name ?? `${rule.resource_type}#${rule.relation}`}</p>
                         <p>
-                          {rule.tool ? (assigned.has(id) ? t.assigned : t.unassigned) : t.relation}
+                          {rule.tool
+                            ? stage === 'unknown'
+                              ? t.stageUnknown
+                              : stage && stageCovers(stage, toolStage({ ...rule, tool: rule.tool }))
+                                ? t.assigned
+                                : t.unassigned
+                            : t.relation}
                         </p>
                       </td>
                       <td className="p-2">{rule.scopes.join(', ')}</td>
                       <td className="whitespace-pre-line p-2">
-                        {isTargetScoped(rule)
-                          ? range.mode === 'any'
-                            ? t.anyTarget
-                            : range.mode === 'specific'
-                              ? range.targets
-                              : t.noTargets
-                          : rule.resource_type === MCP_OPERATION_TYPE
-                            ? t.service
-                            : `${t.relation}: ${rule.resource_type}#${rule.relation}`}
+                        {rule.tool
+                          ? stageNames[toolStage({ ...rule, tool: rule.tool })]
+                          : `${t.relation}: ${rule.resource_type}#${rule.relation}`}
                       </td>
                       <td className="space-y-2 p-2">
                         {rule.condition?.deny_when ? (
@@ -304,6 +300,7 @@ function McpConnectionCheckCard({
   const gapGuide = (
     gap: ConnectionCheckGap,
     serverEdit: string,
+    connectionPage: string,
   ): { text: string; href?: string } => {
     switch (gap) {
       case 'registration_inactive':
@@ -317,9 +314,9 @@ function McpConnectionCheckCard({
       case 'assignment_no_tools':
         return { text: t.gapAssignmentNoTools, href: serverEdit }
       case 'assignment_unassigned':
-        return { text: t.gapAssignmentUnassigned, href: agentPage('/resources') }
-      case 'assignment_truncated':
-        return { text: t.gapAssignmentTruncated, href: agentPage('/resources') }
+        return { text: t.gapAssignmentUnassigned, href: connectionPage }
+      case 'assignment_unknown':
+        return { text: t.gapAssignmentUnknown, href: connectionPage }
       case 'token_limits_scope':
         return { text: t.gapTokenLimitsScope, href: agentPage('/credentials') }
       case 'agent_guardrail_resource':
@@ -369,7 +366,11 @@ function McpConnectionCheckCard({
                         {gaps.length === 0 ? t.checkOk : t.checkGap}
                       </p>
                       {gaps.map((gap) => {
-                        const { text, href } = gapGuide(gap, serverEdit)
+                        const { text, href } = gapGuide(
+                          gap,
+                          serverEdit,
+                          `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`,
+                        )
                         return (
                           <p key={gap}>
                             {href ? (

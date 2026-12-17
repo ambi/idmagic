@@ -1,7 +1,6 @@
 import { accountApprovalsDictionary } from '../../src/features/account/AccountApprovalsPage.i18n'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
-import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
 import { permissionImpactDictionary } from '../../src/components/PermissionImpact.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -16,12 +15,12 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
-  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
   waitForUp,
 } from './fixtures'
+import { assignStage } from './mcp-connection'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const demoOrigin = 'http://127.0.0.1:5187'
@@ -45,8 +44,8 @@ async function last(scenario: string): Promise<Step | undefined> {
   return ((await post('/api/run', { scenario })) as { steps: Step[] }).steps.at(-1)
 }
 
-//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-AUTHORIZATION-017, REQ-OAUTH2-083, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、文書ごとに絞ると未指定の文書を止め、一覧を割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
-test('administrator starts the agent demo preconfigured and narrows it to one document', async () => {
+//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、一覧を段階の割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
+test('administrator starts the agent demo preconfigured and widens its stage', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-preconfigured-${process.pid}`)
   const built = spawnSync(['go', 'build', '-o', binary, './examples/agent-demo'], { cwd: root })
@@ -73,7 +72,7 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
 
     // 自分で設定する場合の量を固定する。増えたら見直す。
     expect(await view.evaluate(`({ ...document.querySelector('#setup-counts').dataset })`)).toEqual(
-      { steps: '4', decided: '3', copied: '3' },
+      { steps: '5', decided: '3', copied: '3' },
     )
 
     // 管理者として一度ログインすると、デモが同じ管理 API で一式を作って接続する。
@@ -100,7 +99,7 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
       '評価用のクライアント',
       'ゲートウェイが報告',
       'IdMagic が作成',
-      '文書の閲覧',
+      '割り当てた段階',
     ]) {
       expect(prepared).toContain(expected)
     }
@@ -122,56 +121,31 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
       await view.evaluate(`document.querySelector('#prepared-error .error')?.textContent ?? ''`),
     ).toContain('すでに設定済み')
 
-    // 文書ごとに絞る：閲覧のツールを対象ごとにし、エージェントの範囲を就業規則だけにする。
-    // 準備した設定の「管理画面で開く」から、作った接続先の ID を読む。
-    const agentResourcesURL = String(
+    // 準備した設定の「管理画面で開く」から、作った接続先と Agent の ID を読む。
+    const preparedLinks = `[...document.querySelectorAll('#prepared-items a')].map((node) => new URL(node.href).pathname)`
+    const serverPath = String(
       await view.evaluate(
-        `[...document.querySelectorAll("#prepared-items a")].map((node) => node.href).find((href) => href.endsWith("/resources"))`,
+        `${preparedLinks}.find((path) => path.endsWith('/edit')).replace(/\\/edit$/, '')`,
       ),
     )
-    const serverID = String(
+    const agentID = String(
       await view.evaluate(
-        `[...document.querySelectorAll('#prepared-items a')].map((node) => node.href).find((href) => href.endsWith('/edit')).split('/').at(-2)`,
+        `${preparedLinks}.find((path) => path.endsWith('/credentials')).split('/').at(-2)`,
       ),
     )
+    const agentDetailURL = `${uiOrigin}/realms/default/admin/agents/${agentID}`
     await navigateAndLogin(
       view,
       '/realms/default/admin/mcp-resource-servers',
       'admin-mcp-resource-servers',
     )
-    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/${serverID}/edit`)
-    await waitForPage(view, 'admin-mcp-resource-server-edit')
-    const readRow = Number(
-      await view.evaluate(
-        `[...document.querySelectorAll('[id^="tool-name-"]')].findIndex((node) => node.value === 'read_document')`,
-      ),
-    )
-    await view.evaluate(
-      `document.querySelector('#tool-name-${readRow}').parentElement.parentElement.querySelector('input[type=checkbox]').click()`,
-    )
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
-    await waitForPage(view, 'admin-mcp-resource-servers')
-    expect(await last('read-public')).toMatchObject({ outcome: 'denied', executed: false })
-
-    await view.navigate(agentResourcesURL)
-    await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, agentResourcesDictionary.en.edit)
-    await waitForPage(view, 'admin-agent-resources-edit')
-    await setSelectValue(view, '#resource-connection', serverID)
-    await view.evaluate(
-      `[...document.querySelectorAll('input[type=radio]')].find((node) => node.parentElement.textContent.trim() === ${JSON.stringify(agentResourcesDictionary.en.targetRangeSpecific)}).click()`,
-    )
-    await view.evaluate(
-      `(() => { const area = document.querySelector('textarea[id^="targets-"]'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(area, 'handbook'); area.dispatchEvent(new Event('input', { bubbles: true })) })()`,
-    )
-    await clickButtonByText(view, agentResourcesDictionary.en.save)
-    await waitForPage(view, 'admin-agent-detail')
-
-    expect(await last('read-public')).toMatchObject({ outcome: 'allowed', executed: true })
-    expect(await last('read-secret')).toMatchObject({ outcome: 'denied', executed: false })
+    const agentName = await view.evaluate<string>(`(async () => {
+      const api = await import('/src/api.ts')
+      return (await api.getAdminAgent(${JSON.stringify(decodeURIComponent(agentID))})).name
+    })()`)
 
     // 削除に人の承認を求める。明細の種類は設定済みの開始点が「取り消せない変更」の影響で作った。
-    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/${serverID}/edit`)
+    await view.navigate(`${uiOrigin}${serverPath}/edit`)
     await waitForPage(view, 'admin-mcp-resource-server-edit')
     const deleteRow = Number(
       await view.evaluate(
@@ -183,18 +157,13 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     await waitForPage(view, 'admin-mcp-resource-servers')
 
-    // Agent に削除を割り当てると、トークンを取り直さずに一覧へ削除が加わる。
-    await view.navigate(agentResourcesURL)
-    await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, agentResourcesDictionary.en.edit)
-    await waitForPage(view, 'admin-agent-resources-edit')
-    await setSelectValue(view, '#resource-connection', serverID)
-    await view.evaluate(
-      `[...document.querySelectorAll('label')].find(node=>node.querySelector('.font-medium')?.textContent==='文書の削除')?.querySelector('input[type=checkbox]')?.click()`,
-    )
-    await clickButtonByText(view, agentResourcesDictionary.en.save)
-    await waitForPage(view, 'admin-agent-detail')
-    expect((await last('list-tools'))?.tools).toEqual(['delete_document', 'read_document'])
+    // Agent の段階を「すべて」へ広げると、トークンを取り直さずに一覧へ更新と削除が加わる。
+    await assignStage(view, serverPath, 'agent', agentName, 'use_all')
+    expect((await last('list-tools'))?.tools).toEqual([
+      'delete_document',
+      'read_document',
+      'write_document',
+    ])
 
     // 割り当てても、承認のない削除は文書サーバーへ届かない。
     expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
@@ -224,7 +193,7 @@ test('administrator starts the agent demo preconfigured and narrows it to one do
     ])
 
     // Agent の詳細から、この Agent の判定だけに絞った監査の検索へ移る。
-    await view.navigate(agentResourcesURL.replace(/\/resources$/, ''))
+    await view.navigate(agentDetailURL)
     await waitForPage(view, 'admin-agent-detail')
     await clickLinkByText(view, adminAgentsDictionary.en.accessDecisions)
     await waitForPage(view, 'admin-audit-events')

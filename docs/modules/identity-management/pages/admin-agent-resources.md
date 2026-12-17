@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-agent-resources`　`/admin/agents/$agentId/resources`
 
-リソースへの割り当てを確認する
+リソースへの割り当てを読み取り専用で確認する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 認可モデルに応じたリソースと関係、アクセス管理、資格情報とリソースサーバーへの案内 |
+| 表示内容 | 接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク、認可モデルに応じたリソースと関係、アクセス管理、資格情報とリソースサーバーへの案内 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソースの編集](admin-agent-resources-edit.md) / ready | なし |
+| server | ready | 接続先の画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [接続先](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
 | access | ready | アクセス管理 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス割り当て](../../authorization/pages/admin-agent-access.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | resourceServers | ready | リソースサーバー | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |

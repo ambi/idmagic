@@ -1,12 +1,10 @@
-import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
-import { assignedOperationIDs, operationResourceID } from '../../lib/mcpAccess'
+import { type McpStage, stageTools, toolRules } from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
   AdminAgent,
   AgentGuardrailPolicy,
   AgentGuardrailPolicySet,
   McpResourceServer,
-  RelationTuple,
   ResourceAccessRule,
   ToolCatalog,
 } from '../../types'
@@ -31,7 +29,7 @@ export type ConnectionCheckGap =
   | 'assignment_no_credentials'
   | 'assignment_no_tools'
   | 'assignment_unassigned'
-  | 'assignment_truncated'
+  | 'assignment_unknown'
   | 'token_limits_scope'
   | 'agent_guardrail_resource'
   | 'agent_guardrail_detail_type'
@@ -45,16 +43,14 @@ export type ConnectionCheckGap =
 // CatalogResult は接続先ごとのカタログで、取得に失敗した接続先は 'failed' を置く。
 export type CatalogResult = ToolCatalog | 'failed'
 
+// AgentStageResult は判定で Agent が持つ最も広い段階である。null は割当がなく、
+// 'unknown' は判定を求められなかったことを表す。
+export type AgentStageResult = McpStage | null | 'unknown'
+
 // McpConnectionCheck は一つの接続先の確認結果である。不足のない項目は空の配列を持つ。
 export type McpConnectionCheck = {
   server: McpResourceServer
   items: Record<ConnectionCheckItem, ConnectionCheckGap[]>
-}
-
-type ToolRule = ResourceAccessRule & { tool: NonNullable<ResourceAccessRule['tool']> }
-
-function toolRules(server: McpResourceServer): ToolRule[] {
-  return (server.access_rules ?? []).filter((rule): rule is ToolRule => rule.tool !== undefined)
 }
 
 function coversScopes(clientScopes: string[], required: string[]): boolean {
@@ -125,13 +121,13 @@ function requiredDetailTypes(rules: ResourceAccessRule[]): string[] {
 }
 
 // checkMcpConnections は、接続先ごとに四項目の状態を保存値から求める (REQ-OAUTH2-094)。
-// tuples は Agent を主体とする操作の関係で、取得上限の件数に達していれば不完全とみなす。
+// stages は接続先ごとに判定で Agent が持つ最も広い段階である。
 export function checkMcpConnections({
   agent,
   summary,
   guardrails,
   resourceServers,
-  tuples,
+  stages,
   catalogs,
   now = new Date(),
 }: {
@@ -139,12 +135,10 @@ export function checkMcpConnections({
   summary: AgentAccessSummary
   guardrails: AgentGuardrailPolicySet
   resourceServers: McpResourceServer[]
-  tuples: RelationTuple[]
+  stages: Record<string, AgentStageResult>
   catalogs: Record<string, CatalogResult>
   now?: Date
 }): McpConnectionCheck[] {
-  const assignedIDs = assignedOperationIDs(tuples, agent.id)
-  const truncated = tuples.length >= RELATION_TUPLE_LIST_LIMIT
   const boundClients = summary.clients.filter((client) => !client.missing)
   return resourceServers.map((server) => {
     const registration: ConnectionCheckGap[] = []
@@ -152,16 +146,15 @@ export function checkMcpConnections({
     if (!server.client_id) registration.push('registration_no_client')
 
     const tools = toolRules(server)
-    const assigned = tools.filter((rule) =>
-      assignedIDs.has(operationResourceID(server, rule.tool.name)),
-    )
+    const stage = server.id in stages ? stages[server.id] : 'unknown'
+    const assigned = stage && stage !== 'unknown' ? stageTools(server, stage) : []
     const assignment: ConnectionCheckGap[] = []
     if (agent.status !== 'active') assignment.push('assignment_agent_inactive')
     if (boundClients.length === 0) assignment.push('assignment_no_credentials')
     if (tools.length === 0) assignment.push('assignment_no_tools')
     if (tools.length > 0 && assigned.length === 0) {
-      // 取得上限に達した材料では、割当がないことを確かめられない。
-      assignment.push(truncated ? 'assignment_truncated' : 'assignment_unassigned')
+      // 判定を求められなければ、割当がないとは示さず、確かめられないことを示す。
+      assignment.push(stage === 'unknown' ? 'assignment_unknown' : 'assignment_unassigned')
     }
 
     const tokenLimits: ConnectionCheckGap[] = []

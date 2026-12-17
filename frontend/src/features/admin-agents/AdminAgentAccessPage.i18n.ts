@@ -20,17 +20,18 @@ export const agentAccessDictionary = defineDictionary(
     expired: '期限切れ',
     revoked: '撤回済み',
     expires: '期限',
-    rules: '接続先の規則と操作の割り当て',
+    rules: '接続先の規則と段階',
     noRules: '接続先の規則は登録されていません。',
     server: '接続先と資源',
     operation: '操作',
-    assigned: '直接の操作の割り当てあり',
-    unassigned: '直接の操作の割り当てなし',
+    assigned: 'Agent の段階が含む',
+    unassigned: 'Agent の段階が含まない',
+    stageUnknown: '段階を確かめられない',
     relation: '関係の評価が必要',
-    target: '対象の範囲',
-    anyTarget: 'すべての対象',
-    noTargets: '対象の割り当てなし',
-    service: '接続先全体',
+    target: '必要な段階',
+    stageUseRead: '読み取りだけ',
+    stageUseReversible: '取り消せる変更まで',
+    stageUseAll: 'すべて',
     conditions: '条件と承認',
     denyWhen: '拒否する条件',
     approvalWhen: '承認を求める条件',
@@ -42,8 +43,6 @@ export const agentAccessDictionary = defineDictionary(
     limit: '{by} ごとに {seconds} 秒間で {count} 回',
     agent: 'Agent',
     resource: '資源',
-    truncated:
-      '関係の取得上限に達しています。操作の割り当てと対象範囲の一覧が不完全な可能性があります。',
     guardrails: '発行時のガードレール',
     agentPolicy: 'Agent の設定',
     tenantPolicy: 'テナントのデフォルト',
@@ -81,11 +80,11 @@ export const agentAccessDictionary = defineDictionary(
       '認証用クライアントが束縛されていません。資格情報の画面で束縛してください。',
     gapAssignmentNoTools: '公開中のツールがありません。編集画面でツールを公開してください。',
     gapAssignmentUnassigned:
-      'この接続先の操作への割り当てがありません。割り当ての画面で操作を割り当ててください。',
-    gapAssignmentTruncated:
-      '割り当ての材料が取得の上限に達したため、割り当ての有無を確かめられません。割り当ての画面で確認してください。',
+      'Agent の段階が公開中のツールを一つも含みません。接続先の画面で段階を割り当ててください。',
+    gapAssignmentUnknown:
+      '判定を求められなかったため、割り当ての有無を確かめられません。接続先の画面で確認してください。',
     gapTokenLimitsScope:
-      '割り当て済みの操作が要求するスコープをすべて含むクライアントがありません。資格情報の画面で束縛を見直してください。',
+      'Agent の段階が含むツールが要求するスコープをすべて含むクライアントがありません。資格情報の画面で束縛を見直してください。',
     gapAgentGuardrailResource:
       'Agent のガードレールがこの接続先への発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
     gapAgentGuardrailDetailType:
@@ -122,17 +121,18 @@ export const agentAccessDictionary = defineDictionary(
     expired: 'Expired',
     revoked: 'Revoked',
     expires: 'Expires',
-    rules: 'Connection rules and operation assignments',
+    rules: 'Connection rules and stages',
     noRules: 'No connection rules are registered.',
     server: 'Connection and resource',
     operation: 'Operation',
-    assigned: 'Direct operation assignment present',
-    unassigned: 'No direct operation assignment',
+    assigned: "Included in the agent's stage",
+    unassigned: "Not included in the agent's stage",
+    stageUnknown: "Couldn't check the stage",
     relation: 'Relationship evaluation required',
-    target: 'Target range',
-    anyTarget: 'All targets',
-    noTargets: 'No targets assigned',
-    service: 'Entire connection',
+    target: 'Required stage',
+    stageUseRead: 'Read only',
+    stageUseReversible: 'Up to reversible changes',
+    stageUseAll: 'All',
     conditions: 'Conditions and approval',
     denyWhen: 'Deny when',
     approvalWhen: 'Require approval when',
@@ -144,8 +144,6 @@ export const agentAccessDictionary = defineDictionary(
     limit: '{count} requests per {seconds} seconds by {by}',
     agent: 'Agent',
     resource: 'Resource',
-    truncated:
-      'The relationship query reached its limit. Operation assignments and target ranges may be incomplete.',
     guardrails: 'Issuance guardrails',
     agentPolicy: 'Agent policy',
     tenantPolicy: 'Tenant default',
@@ -182,11 +180,11 @@ export const agentAccessDictionary = defineDictionary(
       'No authentication client is bound. Bind one on the credentials page.',
     gapAssignmentNoTools: 'No tools are published. Publish tools on the edit page.',
     gapAssignmentUnassigned:
-      'No operations of this connection are assigned. Assign operations on the assignment page.',
-    gapAssignmentTruncated:
-      "The assignment materials reached the retrieval limit, so assignments couldn't be checked. Check them on the assignment page.",
+      "The agent's stage includes no published tool. Assign a stage on the connection page.",
+    gapAssignmentUnknown:
+      "Couldn't get a decision, so assignments couldn't be checked. Check them on the connection page.",
     gapTokenLimitsScope:
-      'No bound client covers all scopes the assigned operations require. Review the bindings on the credentials page.',
+      "No bound client covers all scopes the tools in the agent's stage require. Review the bindings on the credentials page.",
     gapAgentGuardrailResource:
       'The Agent guardrail denies issuance for this connection. Review allowed resources on the guardrail edit page.',
     gapAgentGuardrailDetailType:

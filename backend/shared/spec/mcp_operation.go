@@ -13,7 +13,7 @@ const RelationMcpInvoke = "invoke"
 const (
 	// RelationMcpUseRead は変更しないツールだけを使える段階である。
 	RelationMcpUseRead = "use_read"
-	// RelationMcpUseReversible は元に戻せる変更までのツールを使える段階である。
+	// RelationMcpUseReversible は取り消せる変更までのツールを使える段階である。
 	RelationMcpUseReversible = "use_reversible"
 	// RelationMcpUseAll は接続先のすべてのツールを使える段階である。
 	RelationMcpUseAll = "use_all"

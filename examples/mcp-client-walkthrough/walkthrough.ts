@@ -400,7 +400,7 @@ async function main() {
     ],
   });
 
-  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「元に戻せる変更まで」を割り当てる。
+  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「取り消せる変更まで」を割り当てる。
   // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
   const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
   await admin("POST", "/api/admin/v1/authorization/relation-tuples", {

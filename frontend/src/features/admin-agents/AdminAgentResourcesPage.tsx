@@ -1,144 +1,44 @@
-import { Select } from '@/components/ui/select'
-import { type FormEvent, useRef, useState } from 'react'
-import { tenantURL, writeRelationTuples } from '../../api'
+import { tenantURL } from '../../api'
+import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import {
-  MCP_OPERATION_TYPE,
-  type McpSubject,
-  assignedOperationIDs,
-  operationResourceID,
-  operationTuple,
-} from '../../lib/mcpAccess'
+import { type McpStage, stageAssignments, stageTools } from '../../lib/mcpAccess'
 import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
-import {
-  invalidTargets,
-  isTargetScoped,
-  rangeTuples,
-  savedRange,
-  type TargetRange,
-  tupleKey,
-} from '../../lib/mcpTargetRange'
 import { agentResourcesDictionary } from './agentResources.i18n'
-import { returnToAgent } from './agentNavigation'
 
+// AdminAgentResourcesPage は、Agent に直接付けた接続先の割当を読み取り専用で示す (REQ-IDMANAGEMENT-106)。
+// 割当を変える操作は置かず、各接続先の画面 (REQ-OAUTH2-119) へ案内する。
 export function AdminAgentResourcesPage({
-  csrfToken,
   actorUsername,
   agent,
   resourceServers,
   tuples,
-  edit = false,
-  selectedServer = '',
-  onSaved,
 }: {
-  csrfToken: string
+  csrfToken?: string
   actorUsername?: string
   agent: AdminAgent
   resourceServers: McpResourceServer[]
   tuples: RelationTuple[]
-  edit?: boolean
-  selectedServer?: string
-  onSaved?: () => void
 }) {
   const t = useDictionary(agentResourcesDictionary)
-  const base = tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/resources`)
-  const [saved, setSaved] = useState(tuples)
-  const assigned = assignedOperationIDs(saved, agent.id)
-  const agentSubject: McpSubject = { type: 'agent', id: agent.id }
-  const servers = resourceServers.filter((server) =>
-    (server.access_rules ?? []).some((rule) => rule.tool),
-  )
-  const [serverID, setServerID] = useState(
-    selectedServer ||
-      servers.find((server) => server.state === 'active')?.id ||
-      servers[0]?.id ||
-      '',
-  )
-  const [selected, setSelected] = useState(new Set(assigned))
-  const [busy, setBusy] = useState(false)
-  const running = useRef(false)
-  const [error, setError] = useState('')
-  const truncated = tuples.length >= 1000
-  const server = servers.find((item) => item.id === serverID)
-  const rules = server?.access_rules?.filter((rule) => rule.tool) ?? []
-  const added = rules.filter(
-    (rule) =>
-      !assigned.has(operationResourceID(server!, rule.tool!.name)) &&
-      selected.has(operationResourceID(server!, rule.tool!.name)),
-  )
-  const removed = rules.filter(
-    (rule) =>
-      assigned.has(operationResourceID(server!, rule.tool!.name)) &&
-      !selected.has(operationResourceID(server!, rule.tool!.name)),
-  )
-  const [ranges, setRanges] = useState<Record<string, TargetRange>>({})
-  const rangeOf = (id: string) => ranges[id] ?? savedRange(saved, id, agentSubject)
-  // 範囲の差分は、選んだ操作の望む範囲と保存済みの範囲の差である。外した操作は範囲も消す。
-  const rangeWrites: RelationTuple[] = []
-  const rangeDeletes: RelationTuple[] = []
-  for (const rule of rules.filter(isTargetScoped)) {
-    const id = operationResourceID(server!, rule.tool!.name)
-    const desired = selected.has(id) ? rangeTuples(id, agentSubject, rangeOf(id)) : []
-    const current = rangeTuples(id, agentSubject, savedRange(saved, id, agentSubject))
-    const desiredKeys = new Set(desired.map(tupleKey))
-    const currentKeys = new Set(current.map(tupleKey))
-    rangeWrites.push(...desired.filter((tuple) => !currentKeys.has(tupleKey(tuple))))
-    rangeDeletes.push(...current.filter((tuple) => !desiredKeys.has(tupleKey(tuple))))
+  const stageLabel: Record<McpStage, string> = {
+    use_read: t.stageUseRead,
+    use_reversible: t.stageUseReversible,
+    use_all: t.stageUseAll,
   }
-  const invalid = rules
-    .filter(isTargetScoped)
-    .map((rule) => operationResourceID(server!, rule.tool!.name))
-    .filter((id) => selected.has(id) && rangeOf(id).mode === 'specific')
-    .flatMap((id) => invalidTargets(rangeOf(id).targets))
-  const changed = added.length + removed.length + rangeWrites.length + rangeDeletes.length > 0
-  const granted = servers.flatMap((item) =>
-    (item.access_rules ?? [])
-      .filter((rule) => rule.tool && assigned.has(operationResourceID(item, rule.tool.name)))
-      .map((rule) => ({ server: item, rule })),
+  const granted = resourceServers.flatMap((server) =>
+    stageAssignments(tuples, server.id)
+      .filter((item) => item.subject.type === 'agent' && item.subject.id === agent.id)
+      .map((item) => ({ server, stage: item.stage })),
   )
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    if (!server || truncated || running.current || !changed) return
-    if (server.state !== 'active' && added.length) return
-    if (invalid.length > 0) {
-      setError(t.invalidTargets.replace('{targets}', invalid.join(', ')))
-      return
-    }
-    running.current = true
-    setBusy(true)
-    setError('')
-    try {
-      const writes = [
-        ...added.map((rule) => operationTuple(server, rule.tool!.name, agent.id)),
-        ...rangeWrites,
-      ]
-      const deletes = [
-        ...removed.map((rule) => operationTuple(server, rule.tool!.name, agent.id)),
-        ...rangeDeletes,
-      ]
-      await writeRelationTuples(csrfToken, { writes, deletes })
-      const deleted = new Set(deletes.map(tupleKey))
-      setSaved([...saved.filter((tuple) => !deleted.has(tupleKey(tuple))), ...writes])
-      setRanges({})
-      if (onSaved) onSaved()
-      else returnToAgent(agent.id, t.saved)
-    } catch {
-      setError(t.failed)
-    } finally {
-      running.current = false
-      setBusy(false)
-    }
-  }
   return (
     <AdminShell
       active="agents"
       actorUsername={actorUsername}
-      title={edit ? t.editTitle : t.title}
+      title={t.title}
       description={agent.name}
       actions={
         <Button
@@ -152,193 +52,51 @@ export function AdminAgentResourcesPage({
     >
       <Card className="space-y-5 p-6">
         <p className="text-sm text-slate-600">{t.help}</p>
-        {truncated ? <Alert variant="destructive">{t.truncated}</Alert> : null}
-        {error ? <Alert variant="destructive">{error}</Alert> : null}
-        {!edit ? (
-          <>
-            <Button nativeButton={false} render={<a href={`${base}/edit`} />}>
-              {t.edit}
-            </Button>
-            {granted.length === 0 ? (
-              <p>{t.noAccess}</p>
-            ) : (
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr>
-                    {[t.server, t.operation, t.target, t.approval].map((label) => (
-                      <th key={label} className="p-2">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {granted.map(({ server: item, rule }) => (
-                    <tr key={operationResourceID(item, rule.tool!.name)} className="border-t">
-                      <td className="p-2">
-                        {item.name}
-                        {item.state !== 'active' ? ` (${t.disabled})` : ''}
-                      </td>
-                      <td className="p-2">{rule.tool!.display_name}</td>
-                      <td className="p-2">
-                        {rule.resource_type === MCP_OPERATION_TYPE && !isTargetScoped(rule)
-                          ? t.targetService
-                          : t.targetRequired}
-                      </td>
-                      <td className="p-2">
-                        {rule.requires_approved_operation
-                          ? t.approvalRequired
-                          : rule.condition?.require_approval_when
-                            ? t.approvalConditional
-                            : t.approvalNone}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
+        {tuples.length >= RELATION_TUPLE_LIST_LIMIT ? (
+          <Alert variant="destructive">{t.truncated}</Alert>
+        ) : null}
+        {granted.length === 0 ? (
+          <p>{t.noAccess}</p>
         ) : (
-          <form onSubmit={(event) => void save(event)} className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="resource-connection">{t.server}</Label>
-              <Select
-                id="resource-connection"
-                value={serverID}
-                disabled={busy}
-                onValueChange={(next) => {
-                  setServerID(next)
-                  setSelected(new Set(assigned))
-                  setError('')
-                }}
-                options={servers.map((item) => ({
-                  value: item.id,
-                  label: item.name + (item.state !== 'active' ? ` (${t.disabled})` : ''),
-                }))}
-              />
-            </div>
-            {!rules.length ? (
-              <p>{t.noTools}</p>
-            ) : (
-              <fieldset className="space-y-3">
-                <legend className="mb-2 font-semibold">{t.operation}</legend>
-                {rules.map((rule) => {
-                  const id = operationResourceID(server!, rule.tool!.name)
-                  return (
-                    <div key={id} className="space-y-2 rounded-md border p-3">
-                      <label className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          checked={selected.has(id)}
-                          disabled={
-                            busy ||
-                            truncated ||
-                            agent.status === 'killed' ||
-                            (server?.state !== 'active' && !assigned.has(id))
-                          }
-                          onChange={(event) =>
-                            setSelected((current) => {
-                              const next = new Set(current)
-                              if (event.target.checked) next.add(id)
-                              else next.delete(id)
-                              return next
-                            })
-                          }
-                        />
-                        <span>
-                          <span className="font-medium">{rule.tool!.display_name}</span>
-                          <span className="block text-xs text-slate-600">
-                            {rule.resource_type === MCP_OPERATION_TYPE && !isTargetScoped(rule)
-                              ? t.targetService
-                              : t.targetRequired}{' '}
-                            /{' '}
-                            {rule.requires_approved_operation
-                              ? t.approvalRequired
-                              : rule.condition?.require_approval_when
-                                ? t.approvalConditional
-                                : t.approvalNone}
-                          </span>
-                        </span>
-                      </label>
-                      {isTargetScoped(rule) && selected.has(id) ? (
-                        <fieldset className="ml-7 space-y-2 text-sm">
-                          <legend className="font-medium">{t.targetRange}</legend>
-                          {rangeOf(id).mode === 'none' ? (
-                            <p className="text-xs text-amber-800">{t.targetRangeNone}</p>
-                          ) : null}
-                          {(
-                            [
-                              ['specific', t.targetRangeSpecific],
-                              ['any', t.targetRangeAny],
-                            ] as const
-                          ).map(([mode, label]) => (
-                            <label key={mode} className="flex items-center gap-2">
-                              <input
-                                type="radio"
-                                name={`range-${id}`}
-                                checked={rangeOf(id).mode === mode}
-                                disabled={busy}
-                                onChange={() =>
-                                  setRanges((current) => ({
-                                    ...current,
-                                    [id]: { ...rangeOf(id), mode },
-                                  }))
-                                }
-                              />
-                              {label}
-                            </label>
-                          ))}
-                          {rangeOf(id).mode === 'specific' ? (
-                            <div className="space-y-1">
-                              <Label htmlFor={`targets-${id}`}>{t.targetIDs}</Label>
-                              <textarea
-                                id={`targets-${id}`}
-                                rows={3}
-                                value={rangeOf(id).targets}
-                                disabled={busy}
-                                onChange={(event) =>
-                                  setRanges((current) => ({
-                                    ...current,
-                                    [id]: { mode: 'specific', targets: event.target.value },
-                                  }))
-                                }
-                                className="w-full rounded-md border p-2 font-mono text-xs"
-                              />
-                              <p className="text-xs text-slate-600">{t.targetIDsHelp}</p>
-                            </div>
-                          ) : null}
-                        </fieldset>
-                      ) : null}
-                    </div>
-                  )
-                })}
-              </fieldset>
-            )}
-            <div className="space-y-1 text-sm" aria-live="polite">
-              <p>
-                {t.additions}: {added.map((rule) => rule.tool!.display_name).join(', ') || '—'}
-              </p>
-              <p>
-                {t.removals}: {removed.map((rule) => rule.tool!.display_name).join(', ') || '—'}
-              </p>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                nativeButton={false}
-                render={<a href={base} />}
-              >
-                {t.cancel}
-              </Button>
-              <Button
-                type="submit"
-                disabled={busy || truncated || !changed || agent.status === 'killed'}
-              >
-                {t.save}
-              </Button>
-            </div>
-          </form>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                {[t.server, t.stage, t.tools].map((label) => (
+                  <th key={label} className="p-2">
+                    {label}
+                  </th>
+                ))}
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {granted.map(({ server, stage }) => {
+                const tools = stageTools(server, stage)
+                return (
+                  <tr key={server.id} className="border-t">
+                    <td className="p-2">
+                      {server.name}
+                      {server.state !== 'active' ? ` (${t.disabled})` : ''}
+                    </td>
+                    <td className="p-2">{stageLabel[stage]}</td>
+                    <td className="p-2">
+                      {tools.map((rule) => rule.tool.display_name).join(', ') || t.noTools}
+                    </td>
+                    <td className="p-2 text-right">
+                      <a
+                        className="underline"
+                        href={tenantURL(
+                          `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`,
+                        )}
+                      >
+                        {t.openConnection}
+                      </a>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         )}
         <div className="flex gap-4 text-sm">
           <a
