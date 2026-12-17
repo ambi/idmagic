@@ -48,14 +48,18 @@ func (r Resolver) IsPrincipalActive(ctx context.Context, tenantID, principalType
 	}
 }
 
-// GroupIDs は利用者が現在所属する Group の ID を返す。手動の所属と、有効な規則の現在のバージョンによる
-// 動的グループの所属を IdManagement が判定する。Agent は Group に所属しない。
+// GroupIDs は主体が現在所属する Group の ID を返す。利用者は人の Group に、手動の所属と、有効な規則の
+// 現在のバージョンによる動的グループの所属で属し、Agent はエージェントの Group に手動の所属で属する。
+// 判定は IdManagement が行う。ほかの主体は Group に所属しない。
 func (r Resolver) GroupIDs(ctx context.Context, tenantID, principalType, principalID string) ([]string, error) {
-	if principalType != "user" {
+	if principalType != "user" && principalType != "agent" {
 		return nil, nil
 	}
 	if r.Groups == nil {
 		return nil, errGroupsUnavailable
+	}
+	if principalType == "agent" {
+		return r.Groups.ListGroupIDsByAgent(ctx, tenantID, principalID)
 	}
 	groups, err := r.Groups.ListGroupsByUser(ctx, tenantID, principalID)
 	if err != nil {

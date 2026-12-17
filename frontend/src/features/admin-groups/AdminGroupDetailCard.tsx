@@ -25,6 +25,7 @@ import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminGroup, AdminGroupMember } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
+import { GroupAgentMembersSection } from './GroupAgentMembersSection'
 
 // allowEditing は内部の GroupMembersSection にそのまま渡す (参照専用文脈でのメンバー追加・除外 UI 抑止)。
 export function GroupDetailCard({
@@ -162,6 +163,14 @@ export function GroupDetailCard({
       <dl className="grid gap-4 p-5">
         <div>
           <dt className="text-xs font-bold uppercase tracking-normal text-slate-400">
+            {t.memberType}
+          </dt>
+          <dd className="mt-1 text-sm text-slate-700">
+            {group.member_type === 'agent' ? t.memberTypeAgent : t.memberTypeUser}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs font-bold uppercase tracking-normal text-slate-400">
             {t.descriptionLabel}
           </dt>
           <dd className="mt-1 text-sm text-slate-700">{group.description || '—'}</dd>
@@ -224,15 +233,22 @@ export function GroupDetailCard({
 // allowEditing=false は参照専用の文脈 (一覧右ペイン / グループ詳細画面) で使う。
 // メンバーの追加・除外の操作 UI は出さず、読み取り表示のみとする。実際のメンバー
 // 編集は専用の編集画面 (allowEditing=true) から行う (policy #1)。
-export function GroupMembersSection({
-  group,
-  csrfToken,
-  allowEditing = true,
-}: {
+type MembersSectionProps = {
   group: AdminGroup
   csrfToken: string
   allowEditing?: boolean
-}) {
+}
+
+// GroupMembersSection は、Group の種類に応じて利用者か Agent の成員の欄を示す。
+export function GroupMembersSection(props: MembersSectionProps) {
+  return props.group.member_type === 'agent' ? (
+    <GroupAgentMembersSection {...props} />
+  ) : (
+    <GroupUserMembersSection {...props} />
+  )
+}
+
+function GroupUserMembersSection({ group, csrfToken, allowEditing = true }: MembersSectionProps) {
   const [members, setMembers] = useState<AdminGroupMember[]>([])
   const [addSub, setAddSub] = useState('')
   const [busy, setBusy] = useState(false)

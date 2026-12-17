@@ -131,7 +131,7 @@ import { Route as AdminGroupsGroupIdEditRouteImport } from './routes/admin/group
 import { Route as AdminIdentityProvidersIdIndexRouteImport } from './routes/admin/identity-providers_/$id.index'
 import { Route as AdminIdentityProvidersIdEditRouteImport } from './routes/admin/identity-providers_/$id.edit'
 import { Route as AdminLifecycleWorkflowsWorkflowIdEditRouteImport } from './routes/admin/lifecycle-workflows_/$workflowId.edit'
-import { Route as AdminMcpResourceServersResourceServerIdAccessRouteImport } from './routes/admin/mcp-resource-servers_/$resourceServerId.access'
+import { Route as AdminMcpResourceServersResourceServerIdIndexRouteImport } from './routes/admin/mcp-resource-servers_/$resourceServerId.index'
 import { Route as AdminMcpResourceServersResourceServerIdEditRouteImport } from './routes/admin/mcp-resource-servers_/$resourceServerId.edit'
 import { Route as AdminSettingsSamlIdpProfilesProfileIdRouteImport } from './routes/admin/settings_/saml-idp-profiles_/$profileId'
 import { Route as AdminSettingsSamlIdpProfilesNewRouteImport } from './routes/admin/settings_/saml-idp-profiles_/new'
@@ -148,7 +148,6 @@ import { Route as SystemTenantsRealmEditRouteImport } from './routes/system/tena
 import { Route as SystemTenantsRealmEndpointStyleRouteImport } from './routes/system/tenants_/$realm.endpoint-style'
 import { Route as SystemTenantsRealmQuotaRouteImport } from './routes/system/tenants_/$realm.quota'
 import { Route as AdminAgentsAgentIdGuardrailEditRouteImport } from './routes/admin/agents_/$agentId.guardrail.edit'
-import { Route as AdminAgentsAgentIdResourcesEditRouteImport } from './routes/admin/agents_/$agentId.resources_.edit'
 import { Route as AdminApplicationsApplicationIdEntraDomainRouteImport } from './routes/admin/applications_/$applicationId.entra.$domain'
 import { Route as AdminApplicationsApplicationIdEntraNewRouteImport } from './routes/admin/applications_/$applicationId.entra.new'
 import { Route as AdminApplicationsTemplatesTemplateIdNewRouteImport } from './routes/admin/applications_/templates.$templateId.new'
@@ -808,10 +807,10 @@ const AdminLifecycleWorkflowsWorkflowIdEditRoute =
     path: '/lifecycle-workflows/$workflowId/edit',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminMcpResourceServersResourceServerIdAccessRoute =
-  AdminMcpResourceServersResourceServerIdAccessRouteImport.update({
-    id: '/mcp-resource-servers_/$resourceServerId/access',
-    path: '/mcp-resource-servers/$resourceServerId/access',
+const AdminMcpResourceServersResourceServerIdIndexRoute =
+  AdminMcpResourceServersResourceServerIdIndexRouteImport.update({
+    id: '/mcp-resource-servers_/$resourceServerId/',
+    path: '/mcp-resource-servers/$resourceServerId/',
     getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminMcpResourceServersResourceServerIdEditRoute =
@@ -903,12 +902,6 @@ const AdminAgentsAgentIdGuardrailEditRoute =
   AdminAgentsAgentIdGuardrailEditRouteImport.update({
     id: '/guardrail/edit',
     path: '/guardrail/edit',
-    getParentRoute: () => AdminAgentsAgentIdRoute,
-  } as any)
-const AdminAgentsAgentIdResourcesEditRoute =
-  AdminAgentsAgentIdResourcesEditRouteImport.update({
-    id: '/resources_/edit',
-    path: '/resources/edit',
     getParentRoute: () => AdminAgentsAgentIdRoute,
   } as any)
 const AdminApplicationsApplicationIdEntraDomainRoute =
@@ -1090,7 +1083,6 @@ export interface FileRoutesByFullPath {
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
-  '/admin/mcp-resource-servers/$resourceServerId/access': typeof AdminMcpResourceServersResourceServerIdAccessRoute
   '/admin/mcp-resource-servers/$resourceServerId/edit': typeof AdminMcpResourceServersResourceServerIdEditRoute
   '/admin/settings/saml-idp-profiles/$profileId': typeof AdminSettingsSamlIdpProfilesProfileIdRouteWithChildren
   '/admin/settings/saml-idp-profiles/new': typeof AdminSettingsSamlIdpProfilesNewRoute
@@ -1108,11 +1100,11 @@ export interface FileRoutesByFullPath {
   '/admin/applications/$applicationId/': typeof AdminApplicationsApplicationIdIndexRoute
   '/admin/groups/$groupId/': typeof AdminGroupsGroupIdIndexRoute
   '/admin/identity-providers/$id/': typeof AdminIdentityProvidersIdIndexRoute
+  '/admin/mcp-resource-servers/$resourceServerId/': typeof AdminMcpResourceServersResourceServerIdIndexRoute
   '/admin/users/$id/': typeof AdminUsersIdIndexRoute
   '/admin/workload-identity/$trustBundleId/': typeof AdminWorkloadIdentityTrustBundleIdIndexRoute
   '/system/tenants/$realm/': typeof SystemTenantsRealmIndexRoute
   '/admin/agents/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
-  '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/applications/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
@@ -1230,7 +1222,6 @@ export interface FileRoutesByTo {
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
-  '/admin/mcp-resource-servers/$resourceServerId/access': typeof AdminMcpResourceServersResourceServerIdAccessRoute
   '/admin/mcp-resource-servers/$resourceServerId/edit': typeof AdminMcpResourceServersResourceServerIdEditRoute
   '/admin/settings/saml-idp-profiles/new': typeof AdminSettingsSamlIdpProfilesNewRoute
   '/admin/tenant/attributes/new': typeof AdminTenantAttributesNewRoute
@@ -1247,11 +1238,11 @@ export interface FileRoutesByTo {
   '/admin/applications/$applicationId': typeof AdminApplicationsApplicationIdIndexRoute
   '/admin/groups/$groupId': typeof AdminGroupsGroupIdIndexRoute
   '/admin/identity-providers/$id': typeof AdminIdentityProvidersIdIndexRoute
+  '/admin/mcp-resource-servers/$resourceServerId': typeof AdminMcpResourceServersResourceServerIdIndexRoute
   '/admin/users/$id': typeof AdminUsersIdIndexRoute
   '/admin/workload-identity/$trustBundleId': typeof AdminWorkloadIdentityTrustBundleIdIndexRoute
   '/system/tenants/$realm': typeof SystemTenantsRealmIndexRoute
   '/admin/agents/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
-  '/admin/agents/$agentId/resources/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/applications/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
@@ -1382,7 +1373,6 @@ export interface FileRoutesById {
   '/admin/groups_/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers_/$id/edit': typeof AdminIdentityProvidersIdEditRoute
   '/admin/lifecycle-workflows_/$workflowId/edit': typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
-  '/admin/mcp-resource-servers_/$resourceServerId/access': typeof AdminMcpResourceServersResourceServerIdAccessRoute
   '/admin/mcp-resource-servers_/$resourceServerId/edit': typeof AdminMcpResourceServersResourceServerIdEditRoute
   '/admin/settings_/saml-idp-profiles_/$profileId': typeof AdminSettingsSamlIdpProfilesProfileIdRouteWithChildren
   '/admin/settings_/saml-idp-profiles_/new': typeof AdminSettingsSamlIdpProfilesNewRoute
@@ -1400,11 +1390,11 @@ export interface FileRoutesById {
   '/admin/applications_/$applicationId/': typeof AdminApplicationsApplicationIdIndexRoute
   '/admin/groups_/$groupId/': typeof AdminGroupsGroupIdIndexRoute
   '/admin/identity-providers_/$id/': typeof AdminIdentityProvidersIdIndexRoute
+  '/admin/mcp-resource-servers_/$resourceServerId/': typeof AdminMcpResourceServersResourceServerIdIndexRoute
   '/admin/users_/$id/': typeof AdminUsersIdIndexRoute
   '/admin/workload-identity_/$trustBundleId/': typeof AdminWorkloadIdentityTrustBundleIdIndexRoute
   '/system/tenants_/$realm/': typeof SystemTenantsRealmIndexRoute
   '/admin/agents_/$agentId/guardrail/edit': typeof AdminAgentsAgentIdGuardrailEditRoute
-  '/admin/agents_/$agentId/resources_/edit': typeof AdminAgentsAgentIdResourcesEditRoute
   '/admin/applications_/$applicationId/entra/$domain': typeof AdminApplicationsApplicationIdEntraDomainRoute
   '/admin/applications_/$applicationId/entra/new': typeof AdminApplicationsApplicationIdEntraNewRoute
   '/admin/applications_/templates/$templateId/new': typeof AdminApplicationsTemplatesTemplateIdNewRoute
@@ -1536,7 +1526,6 @@ export interface FileRouteTypes {
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
     | '/admin/lifecycle-workflows/$workflowId/edit'
-    | '/admin/mcp-resource-servers/$resourceServerId/access'
     | '/admin/mcp-resource-servers/$resourceServerId/edit'
     | '/admin/settings/saml-idp-profiles/$profileId'
     | '/admin/settings/saml-idp-profiles/new'
@@ -1554,11 +1543,11 @@ export interface FileRouteTypes {
     | '/admin/applications/$applicationId/'
     | '/admin/groups/$groupId/'
     | '/admin/identity-providers/$id/'
+    | '/admin/mcp-resource-servers/$resourceServerId/'
     | '/admin/users/$id/'
     | '/admin/workload-identity/$trustBundleId/'
     | '/system/tenants/$realm/'
     | '/admin/agents/$agentId/guardrail/edit'
-    | '/admin/agents/$agentId/resources/edit'
     | '/admin/applications/$applicationId/entra/$domain'
     | '/admin/applications/$applicationId/entra/new'
     | '/admin/applications/templates/$templateId/new'
@@ -1676,7 +1665,6 @@ export interface FileRouteTypes {
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
     | '/admin/lifecycle-workflows/$workflowId/edit'
-    | '/admin/mcp-resource-servers/$resourceServerId/access'
     | '/admin/mcp-resource-servers/$resourceServerId/edit'
     | '/admin/settings/saml-idp-profiles/new'
     | '/admin/tenant/attributes/new'
@@ -1693,11 +1681,11 @@ export interface FileRouteTypes {
     | '/admin/applications/$applicationId'
     | '/admin/groups/$groupId'
     | '/admin/identity-providers/$id'
+    | '/admin/mcp-resource-servers/$resourceServerId'
     | '/admin/users/$id'
     | '/admin/workload-identity/$trustBundleId'
     | '/system/tenants/$realm'
     | '/admin/agents/$agentId/guardrail/edit'
-    | '/admin/agents/$agentId/resources/edit'
     | '/admin/applications/$applicationId/entra/$domain'
     | '/admin/applications/$applicationId/entra/new'
     | '/admin/applications/templates/$templateId/new'
@@ -1827,7 +1815,6 @@ export interface FileRouteTypes {
     | '/admin/groups_/$groupId/edit'
     | '/admin/identity-providers_/$id/edit'
     | '/admin/lifecycle-workflows_/$workflowId/edit'
-    | '/admin/mcp-resource-servers_/$resourceServerId/access'
     | '/admin/mcp-resource-servers_/$resourceServerId/edit'
     | '/admin/settings_/saml-idp-profiles_/$profileId'
     | '/admin/settings_/saml-idp-profiles_/new'
@@ -1845,11 +1832,11 @@ export interface FileRouteTypes {
     | '/admin/applications_/$applicationId/'
     | '/admin/groups_/$groupId/'
     | '/admin/identity-providers_/$id/'
+    | '/admin/mcp-resource-servers_/$resourceServerId/'
     | '/admin/users_/$id/'
     | '/admin/workload-identity_/$trustBundleId/'
     | '/system/tenants_/$realm/'
     | '/admin/agents_/$agentId/guardrail/edit'
-    | '/admin/agents_/$agentId/resources_/edit'
     | '/admin/applications_/$applicationId/entra/$domain'
     | '/admin/applications_/$applicationId/entra/new'
     | '/admin/applications_/templates/$templateId/new'
@@ -2734,11 +2721,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLifecycleWorkflowsWorkflowIdEditRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/mcp-resource-servers_/$resourceServerId/access': {
-      id: '/admin/mcp-resource-servers_/$resourceServerId/access'
-      path: '/mcp-resource-servers/$resourceServerId/access'
-      fullPath: '/admin/mcp-resource-servers/$resourceServerId/access'
-      preLoaderRoute: typeof AdminMcpResourceServersResourceServerIdAccessRouteImport
+    '/admin/mcp-resource-servers_/$resourceServerId/': {
+      id: '/admin/mcp-resource-servers_/$resourceServerId/'
+      path: '/mcp-resource-servers/$resourceServerId'
+      fullPath: '/admin/mcp-resource-servers/$resourceServerId/'
+      preLoaderRoute: typeof AdminMcpResourceServersResourceServerIdIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/mcp-resource-servers_/$resourceServerId/edit': {
@@ -2851,13 +2838,6 @@ declare module '@tanstack/react-router' {
       path: '/guardrail/edit'
       fullPath: '/admin/agents/$agentId/guardrail/edit'
       preLoaderRoute: typeof AdminAgentsAgentIdGuardrailEditRouteImport
-      parentRoute: typeof AdminAgentsAgentIdRoute
-    }
-    '/admin/agents_/$agentId/resources_/edit': {
-      id: '/admin/agents_/$agentId/resources_/edit'
-      path: '/resources/edit'
-      fullPath: '/admin/agents/$agentId/resources/edit'
-      preLoaderRoute: typeof AdminAgentsAgentIdResourcesEditRouteImport
       parentRoute: typeof AdminAgentsAgentIdRoute
     }
     '/admin/applications_/$applicationId/entra/$domain': {
@@ -3000,7 +2980,6 @@ interface AdminAgentsAgentIdRouteChildren {
   AdminAgentsAgentIdResourcesRoute: typeof AdminAgentsAgentIdResourcesRoute
   AdminAgentsAgentIdIndexRoute: typeof AdminAgentsAgentIdIndexRoute
   AdminAgentsAgentIdGuardrailEditRoute: typeof AdminAgentsAgentIdGuardrailEditRoute
-  AdminAgentsAgentIdResourcesEditRoute: typeof AdminAgentsAgentIdResourcesEditRoute
 }
 
 const AdminAgentsAgentIdRouteChildren: AdminAgentsAgentIdRouteChildren = {
@@ -3010,7 +2989,6 @@ const AdminAgentsAgentIdRouteChildren: AdminAgentsAgentIdRouteChildren = {
   AdminAgentsAgentIdResourcesRoute: AdminAgentsAgentIdResourcesRoute,
   AdminAgentsAgentIdIndexRoute: AdminAgentsAgentIdIndexRoute,
   AdminAgentsAgentIdGuardrailEditRoute: AdminAgentsAgentIdGuardrailEditRoute,
-  AdminAgentsAgentIdResourcesEditRoute: AdminAgentsAgentIdResourcesEditRoute,
 }
 
 const AdminAgentsAgentIdRouteWithChildren =
@@ -3203,7 +3181,6 @@ interface AdminRouteRouteChildren {
   AdminAuthorizationRelationTuplesNewRoute: typeof AdminAuthorizationRelationTuplesNewRoute
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute: typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   AdminLifecycleWorkflowsWorkflowIdEditRoute: typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
-  AdminMcpResourceServersResourceServerIdAccessRoute: typeof AdminMcpResourceServersResourceServerIdAccessRoute
   AdminMcpResourceServersResourceServerIdEditRoute: typeof AdminMcpResourceServersResourceServerIdEditRoute
   AdminSettingsSamlIdpProfilesProfileIdRoute: typeof AdminSettingsSamlIdpProfilesProfileIdRouteWithChildren
   AdminSettingsSamlIdpProfilesNewRoute: typeof AdminSettingsSamlIdpProfilesNewRoute
@@ -3211,6 +3188,7 @@ interface AdminRouteRouteChildren {
   AdminTenantGroup_attributesNewRoute: typeof AdminTenantGroup_attributesNewRoute
   AdminWorkloadIdentityWagProvidersProviderIdRoute: typeof AdminWorkloadIdentityWagProvidersProviderIdRoute
   AdminWorkloadIdentityWagProvidersNewRoute: typeof AdminWorkloadIdentityWagProvidersNewRoute
+  AdminMcpResourceServersResourceServerIdIndexRoute: typeof AdminMcpResourceServersResourceServerIdIndexRoute
   AdminApplicationsTemplatesTemplateIdNewRoute: typeof AdminApplicationsTemplatesTemplateIdNewRoute
   AdminWorkloadIdentityWagProvidersProviderIdEditRoute: typeof AdminWorkloadIdentityWagProvidersProviderIdEditRoute
 }
@@ -3294,8 +3272,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
     AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute,
   AdminLifecycleWorkflowsWorkflowIdEditRoute:
     AdminLifecycleWorkflowsWorkflowIdEditRoute,
-  AdminMcpResourceServersResourceServerIdAccessRoute:
-    AdminMcpResourceServersResourceServerIdAccessRoute,
   AdminMcpResourceServersResourceServerIdEditRoute:
     AdminMcpResourceServersResourceServerIdEditRoute,
   AdminSettingsSamlIdpProfilesProfileIdRoute:
@@ -3307,6 +3283,8 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
     AdminWorkloadIdentityWagProvidersProviderIdRoute,
   AdminWorkloadIdentityWagProvidersNewRoute:
     AdminWorkloadIdentityWagProvidersNewRoute,
+  AdminMcpResourceServersResourceServerIdIndexRoute:
+    AdminMcpResourceServersResourceServerIdIndexRoute,
   AdminApplicationsTemplatesTemplateIdNewRoute:
     AdminApplicationsTemplatesTemplateIdNewRoute,
   AdminWorkloadIdentityWagProvidersProviderIdEditRoute:

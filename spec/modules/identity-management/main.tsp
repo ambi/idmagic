@@ -1995,6 +1995,8 @@ op ListGroups(
 model GetGroupHttpResponse {
   group: IdMagic.Contract.GroupSummaryResponse;
   members: IdMagic.Contract.GroupMemberResponse[];
+  @doc("エージェントの Group の成員。人の Group では空である。")
+  agent_members: IdMagic.Contract.GroupAgentMemberResponse[];
 }
 
 model GetGroupSuccess_200 {
@@ -2068,6 +2070,7 @@ union CreateGroupError422Body {
   IdMagic.Contract.QuotaExceededError,
   IdMagic.Contract.InvalidEmailError,
   IdMagic.Contract.InvalidGroupAttributeError,
+  IdMagic.Contract.GroupMemberTypeMismatchError,
 }
 
 model CreateGroupError422 {
@@ -2129,6 +2132,7 @@ union UpdateGroupError422Body {
   IdMagic.Contract.InvalidRoleError,
   IdMagic.Contract.InvalidEmailError,
   IdMagic.Contract.InvalidGroupAttributeError,
+  IdMagic.Contract.GroupMemberTypeMismatchError,
 }
 
 model UpdateGroupError422 {
@@ -2265,7 +2269,7 @@ model AddGroupMemberError403 {
 op AddGroupMember(
   @path group_id: string,
   @path user_id: string
-): AddGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | GroupOrUserMissingResponse | DynamicMembershipConflict;
+): AddGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | GroupOrUserMissingResponse | DynamicMembershipConflict | GroupAgentMemberTypeMismatch;
 
 model RemoveGroupMemberSuccess_204 {
   @statusCode statusCode: 204;
@@ -2293,6 +2297,44 @@ op RemoveGroupMember(
   @path group_id: string,
   @path user_id: string
 ): RemoveGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403 | GroupOrUserMissingResponse | DynamicMembershipConflict;
+
+model GroupAgentMemberTypeMismatch {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.GroupMemberTypeMismatchError;
+}
+
+union GroupOrAgentNotFoundBody {
+  IdMagic.Contract.GroupNotFoundError,
+  IdMagic.Contract.AgentNotFoundError,
+}
+
+@doc("パスで指定したグループか、指定した Agent がない。")
+model GroupOrAgentMissingResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: GroupOrAgentNotFoundBody;
+}
+
+@doc("管理者が、Agent をエージェントの Group のメンバーにする。許すのは同じテナントの `killed` でない Agent だけで、既存のメンバーシップに対しては何もしないので、呼び出しは冪等である。人の Group には追加できない（REQ-IDMANAGEMENT-117）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["groups:write"])
+@TypeSpec.OpenAPI.operationId("AddGroupAgentMember")
+@route("/api/admin/v1/groups/{group_id}/agent-members/{agent_id}")
+@post
+op AddGroupAgentMember(
+  @path group_id: string,
+  @path agent_id: string
+): AddGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | AddGroupMemberError403 | GroupOrAgentMissingResponse | GroupAgentMemberTypeMismatch;
+
+@doc("管理者が、Agent をエージェントの Group から外す。メンバーでない Agent に対しては何もしないので、呼び出しは冪等である（REQ-IDMANAGEMENT-117）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["groups:write"])
+@TypeSpec.OpenAPI.operationId("RemoveGroupAgentMember")
+@route("/api/admin/v1/groups/{group_id}/agent-members/{agent_id}")
+@delete
+op RemoveGroupAgentMember(
+  @path group_id: string,
+  @path agent_id: string
+): RemoveGroupMemberSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RemoveGroupMemberError403 | GroupOrAgentMissingResponse | GroupAgentMemberTypeMismatch;
 
 model UpdateDynamicGroupRuleSuccess_200 {
   @statusCode statusCode: 200;

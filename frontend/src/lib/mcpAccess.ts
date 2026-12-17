@@ -1,13 +1,52 @@
-import type { McpResourceServer, RelationTuple } from '../types'
+import type { McpResourceServer, RelationTuple, ResourceAccessRule } from '../types'
 
 export const MCP_OPERATION_TYPE = 'idmagic_mcp_operation'
 
-// McpSubject は操作の割当を持てる主体である。Group は成員の集合 (group#member) として割り当て、
-// 成員は判定のたびに現在の所属で決まる (REQ-AUTHORIZATION-016)。WAG の発行ポリシーは
-// "<発行元 ID>/<発行ポリシー ID>" で名指し、条件に一致する外部ワークロードの集合を表す (REQ-OAUTH2-115)。
+// McpStage は接続先の割当の段階である。段階は累積で、広い段階は狭い段階のツールをすべて含む
+// (REQ-AUTHORIZATION-016、REQ-OAUTH2-083)。
+export type McpStage = 'use_read' | 'use_reversible' | 'use_all'
+
+// MCP_STAGES は狭い段階から広い段階への順である。
+export const MCP_STAGES: McpStage[] = ['use_read', 'use_reversible', 'use_all']
+
+// McpSubject は接続先の割当を持てる主体である。Group は成員の集合 (group#member) として割り当て、
+// 成員は判定のたびに現在の所属で決まる。WAG の発行ポリシーは "<発行元 ID>/<発行ポリシー ID>" で
+// 名指し、条件に一致する外部ワークロードの集合を表す (REQ-OAUTH2-115)。
 export type McpSubject = { type: 'agent' | 'user' | 'group' | 'wag_policy'; id: string }
 
 export const WAG_POLICY_SUBJECT_TYPE = 'wag_policy'
+
+export type ToolRule = ResourceAccessRule & { tool: NonNullable<ResourceAccessRule['tool']> }
+
+export function toolRules(server: McpResourceServer): ToolRule[] {
+  return (server.access_rules ?? []).filter((rule): rule is ToolRule => rule.tool !== undefined)
+}
+
+// toolStage は、ツールを含む最も狭い段階を返す。変更度を登録していないツールは「すべて」にだけ含む。
+export function toolStage(rule: ToolRule): McpStage {
+  switch (rule.tool.impact?.changes) {
+    case 'none':
+      return 'use_read'
+    case 'reversible':
+      return 'use_reversible'
+    default:
+      return 'use_all'
+  }
+}
+
+// stageCovers は、段階 stage が段階 required のツールを含むかを返す。
+export function stageCovers(stage: McpStage, required: McpStage): boolean {
+  return MCP_STAGES.indexOf(stage) >= MCP_STAGES.indexOf(required)
+}
+
+// stageTools は、段階が含む公開中のツールを返す。
+export function stageTools(server: McpResourceServer, stage: McpStage): ToolRule[] {
+  return toolRules(server).filter((rule) => stageCovers(stage, toolStage(rule)))
+}
+
+export function isMcpStage(relation: string): relation is McpStage {
+  return (MCP_STAGES as string[]).includes(relation)
+}
 
 export function subjectFields(
   subject: McpSubject,
@@ -17,63 +56,78 @@ export function subjectFields(
     : { subject_type: subject.type, subject_id: subject.id }
 }
 
-// isSubjectTuple は、関係の主体がこの主体そのものかを返す。Group 以外の集合を介した主体は含めない。
-export function isSubjectTuple(tuple: RelationTuple, subject: McpSubject): boolean {
-  const expected = subject.type === 'group' ? 'member' : ''
-  return (
-    tuple.subject_type === subject.type &&
-    tuple.subject_id === subject.id &&
-    (tuple.subject_relation ?? '') === expected
-  )
-}
-
-// subjectOfTuple は、利用者、Group と WAG 発行ポリシーの割当の関係から主体を読む。それ以外は undefined を返す。
+// subjectOfTuple は、割当の関係から主体を読む。Group の成員の集合以外の集合を介した主体は undefined を返す。
 export function subjectOfTuple(tuple: RelationTuple): McpSubject | undefined {
+  if (tuple.subject_type === 'group') {
+    return tuple.subject_relation === 'member' ? { type: 'group', id: tuple.subject_id } : undefined
+  }
+  if (tuple.subject_relation) return undefined
   if (
-    (tuple.subject_type === 'user' || tuple.subject_type === WAG_POLICY_SUBJECT_TYPE) &&
-    !tuple.subject_relation
+    tuple.subject_type === 'user' ||
+    tuple.subject_type === 'agent' ||
+    tuple.subject_type === WAG_POLICY_SUBJECT_TYPE
   ) {
     return { type: tuple.subject_type, id: tuple.subject_id }
-  }
-  if (tuple.subject_type === 'group' && tuple.subject_relation === 'member') {
-    return { type: 'group', id: tuple.subject_id }
   }
   return undefined
 }
 
-export function operationResourceID(server: McpResourceServer, toolName: string) {
-  return (
-    server.access_rules?.find((rule) => rule.tool?.name === toolName)?.tool
-      ?.assignment_resource_id ?? ''
-  )
+export function subjectKey(subject: McpSubject): string {
+  return `${subject.type}:${subject.id}`
 }
 
-// assignedOperationIDs は、Agent 自身へ直接付いた操作の割当 (invoke) の資源 ID を返す。
-// 集合を介した割当 (subject_relation 付き) と対象の範囲 (op/target など) は含めない。
-export function assignedOperationIDs(tuples: RelationTuple[], agentID: string): Set<string> {
-  const agent: McpSubject = { type: 'agent', id: agentID }
-  return new Set(
-    tuples
-      .filter(
-        (tuple) =>
-          tuple.resource_type === MCP_OPERATION_TYPE &&
-          tuple.relation === 'invoke' &&
-          isSubjectTuple(tuple, agent),
-      )
-      .map((tuple) => tuple.resource_id),
-  )
+function stageTuplesOf(
+  tuples: RelationTuple[],
+  serverID: string,
+): { tuple: RelationTuple; subject: McpSubject; stage: McpStage }[] {
+  return tuples.flatMap((tuple) => {
+    if (
+      tuple.resource_type !== MCP_OPERATION_TYPE ||
+      tuple.resource_id !== serverID ||
+      !isMcpStage(tuple.relation)
+    ) {
+      return []
+    }
+    const subject = subjectOfTuple(tuple)
+    return subject ? [{ tuple, subject, stage: tuple.relation }] : []
+  })
 }
 
-export function operationTuple(
-  server: McpResourceServer,
-  toolName: string,
-  agentID: string,
-): RelationTuple {
-  return {
-    resource_type: MCP_OPERATION_TYPE,
-    resource_id: operationResourceID(server, toolName),
-    relation: 'invoke',
-    subject_type: 'agent',
-    subject_id: agentID,
+// StageAssignment は主体のこの接続先への割当である。stage は直接付けた最も広い段階である。
+export type StageAssignment = { subject: McpSubject; stage: McpStage }
+
+// stageAssignments は、接続先に直接付けた割当を主体ごとにまとめる。
+export function stageAssignments(tuples: RelationTuple[], serverID: string): StageAssignment[] {
+  const bySubject = new Map<string, StageAssignment>()
+  for (const { subject, stage } of stageTuplesOf(tuples, serverID)) {
+    const key = subjectKey(subject)
+    const current = bySubject.get(key)
+    if (!current || stageCovers(stage, current.stage)) bySubject.set(key, { subject, stage })
   }
+  return [...bySubject.values()]
+}
+
+// stageAssignmentChange は、主体のこの接続先への割当を next の段階だけにする差分を返す。
+// next が null なら、すべての段階の割当を消す (REQ-OAUTH2-119)。
+export function stageAssignmentChange(
+  tuples: RelationTuple[],
+  serverID: string,
+  subject: McpSubject,
+  next: McpStage | null,
+): { writes: RelationTuple[]; deletes: RelationTuple[] } {
+  const key = subjectKey(subject)
+  const own = stageTuplesOf(tuples, serverID).filter((item) => subjectKey(item.subject) === key)
+  const deletes = own.filter((item) => item.stage !== next).map((item) => item.tuple)
+  const writes =
+    next && !own.some((item) => item.stage === next)
+      ? [
+          {
+            resource_type: MCP_OPERATION_TYPE,
+            resource_id: serverID,
+            relation: next,
+            ...subjectFields(subject),
+          },
+        ]
+      : []
+  return { writes, deletes }
 }

@@ -47,7 +47,7 @@ import {
   splitSignInRules,
 } from '../../lib/signInRisk'
 import { LENGTH } from '../../lib/lengthLimits'
-import { AssignmentManager } from './AdminApplicationAssignments'
+import { AiApplicationAssignmentNotice, AssignmentManager } from './AdminApplicationAssignments'
 import { CategoryManager } from './AdminApplicationCategories'
 import { AdminApplicationSamlFormSection } from './AdminApplicationSamlFormSection'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
@@ -87,6 +87,7 @@ import type {
   SignInRule,
   WsFedClaimMappingRule,
   WsFedTokenType,
+  McpResourceServer,
 } from '../../types'
 
 export function AdminApplicationEditPage({
@@ -94,11 +95,14 @@ export function AdminApplicationEditPage({
   actorUsername,
   detail,
   samlIDPProfiles: initialSamlIDPProfiles = [],
+  aiConnections = [],
 }: {
   csrfToken: string
   actorUsername?: string
   detail: AdminApplicationDetail
   samlIDPProfiles?: AdminSamlIDPProfile[]
+  // aiConnections は、このアプリケーションを AI アプリとして許可した接続先である (REQ-OAUTH2-121)。
+  aiConnections?: McpResourceServer[]
 }) {
   const app = detail.application
   const entra = useDictionary(adminEntraFederationDictionary)
@@ -921,7 +925,11 @@ export function AdminApplicationEditPage({
 
         {app.kind !== 'service' ? (
           <Card className="p-6" id="assignments">
-            <AssignmentManager appID={app.id} csrfToken={csrfToken} onError={setError} />
+            {aiConnections.length > 0 ? (
+              <AiApplicationAssignmentNotice connections={aiConnections} />
+            ) : (
+              <AssignmentManager appID={app.id} csrfToken={csrfToken} onError={setError} />
+            )}
           </Card>
         ) : null}
 

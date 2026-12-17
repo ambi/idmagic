@@ -116,6 +116,9 @@ func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDep
 type VerifyUserCodeDeps struct {
 	DeviceCodeStore oauthports.DeviceCodeStore
 	Emit            func(spec.DomainEvent)
+	// AIApplications は、AI アプリの承認でアプリケーションの割り当てを確かめないために使う。接続先の割当は
+	// デバイスコードの交換で、要求の resource について確かめる (REQ-OAUTH2-122)。
+	AIApplications AIApplications
 }
 
 type ApproveUserCodeInput struct {
@@ -146,8 +149,18 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 	if _, err := decideUserCode(rec.State, spec.DeviceEventApprove); err != nil {
 		return refused, err
 	}
-	decision, err := gate.EvaluateApplicationAccess(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
-		rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
+	applicationID, _, err := deps.AIApplications.Application(ctx, rec.TenantID, rec.ClientID)
+	if err != nil {
+		return refused, err
+	}
+	var decision appdomain.ApplicationAccessDecision
+	if applicationID != "" {
+		decision, err = deps.AIApplications.Gate.EvaluateApplicationAccessWithoutAssignment(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
+			rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
+	} else {
+		decision, err = gate.EvaluateApplicationAccess(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
+			rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
+	}
 	if err != nil {
 		return refused, err
 	}
@@ -290,6 +303,8 @@ type ExchangeDeviceCodeDeps struct {
 	TokenIssuer           oauthports.TokenIssuer
 	McpResourceServerRepo oauthports.McpResourceServerRepository
 	Emit                  func(spec.DomainEvent)
+	// AIApplications は、AI アプリのトークンを、要求の resource の接続先の割当で判定する (REQ-OAUTH2-122)。
+	AIApplications AIApplications
 	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
@@ -389,9 +404,18 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	}
 	var resource *string
 	var audiences []string
+	requested := ""
 	if mcpResourceServer != nil {
 		resource = &mcpResourceServer.Resource
 		audiences = []string{mcpResourceServer.Resource}
+		requested = mcpResourceServer.Resource
+	}
+	ai, err := deps.AIApplications.Check(ctx, tenantID, client.ClientID, user.ID, requested)
+	if err != nil {
+		return nil, err
+	}
+	if ai.Error != "" {
+		return nil, NewOAuthError(ai.Error, "The AI application requires a resource the user is assigned to.")
 	}
 
 	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{

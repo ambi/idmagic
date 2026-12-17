@@ -161,6 +161,8 @@ export const adminApplicationsDictionary = defineDictionary(
     ruleNameFallback: 'ルール {id}',
     noAppliedRulesNotice: '適用ルールなし（常に許可）',
     assignmentsHeading: '割り当て（ユーザー / グループ）',
+    aiAppAssignmentNotice:
+      'このアプリケーションは AI アプリとして接続先に許可されています。使える利用者は、アプリケーションの割り当てではなく、次の接続先の割り当てで決まります。',
     iconTooLargeError: 'アイコン画像は 256 KiB 以下にしてください。',
     iconInvalidTypeError: 'アイコン画像は PNG / JPEG / WebP / GIF を選択してください。',
     applicationUpdateFailedError: 'アプリケーションを更新できませんでした。',
@@ -522,6 +524,8 @@ export const adminApplicationsDictionary = defineDictionary(
     ruleNameFallback: 'Rule {id}',
     noAppliedRulesNotice: 'No applied rules (always allowed)',
     assignmentsHeading: 'Assignments (users / groups)',
+    aiAppAssignmentNotice:
+      'This application is allowed as an AI app on connections. Who can use it is decided by the assignments on these connections, not by application assignments.',
     iconTooLargeError: 'The icon image must be 256 KiB or smaller.',
     iconInvalidTypeError: 'Select a PNG, JPEG, WebP, or GIF icon image.',
     applicationUpdateFailedError: "Couldn't update the application.",

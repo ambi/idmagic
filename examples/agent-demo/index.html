@@ -97,7 +97,7 @@ a{color:var(--accent)}
   <p class="note">次の節で割当を足したり取り消したりしてから、もう一度押すと一覧が変わります。トークンは取り直しません。</p>
 </div>
 
-<h2>4. 実行と拒否：操作と文書ごとに止まる</h2>
+<h2>4. 実行と拒否：段階が覆わない操作は止まる</h2>
 <div class="compare">
   <div class="panel">
     <h3>エージェントへの依頼</h3>
@@ -113,7 +113,7 @@ a{color:var(--accent)}
     <h3>権限をその場で変える</h3>
     <p class="note">トークンを取り直さなくても、判定は要求ごとに行われます。</p>
     <p id="grant-help">給与テーブルへのアクセス権を追加して、左の「給与テーブルを読む」をもう一度押します。付与を取り消せば、また拒否に戻ります。エージェントは名前で選べます。</p>
-    <p><a id="tuples-link" target="_blank" rel="noreferrer">エージェントの一覧を開く</a></p>
+    <p><a id="tuples-link" target="_blank" rel="noreferrer">接続先の一覧を開く</a></p>
     <p class="note">ゲートウェイは拒否の理由を Agent に返しません。権限を探らせないためです。管理者はエージェントの詳細の「アクセス判定の記録」で理由を読み、「権限の材料」の不足の案内から直す画面へ移ります。</p>
   </div>
 </div>
@@ -125,9 +125,9 @@ a{color:var(--accent)}
     <h3>管理画面で設定する</h3>
     <ol>
       <li>「AI エージェント」の「接続先」の「社内文書 MCP」を編集し、「文書の削除」で人の承認を求め、認可詳細の種類に <code>document_deletion</code> を入力して更新します。</li>
-      <li>エージェントの「利用する MCP リソースサーバー」で「文書の削除」を割り当てます。</li>
+      <li>同じ接続先の画面で、エージェントの段階を「すべて」に変えます。</li>
     </ol>
-    <p class="note">承認者にも削除の割当が要ります。承認は割当の不足を上書きしないためです。利用者へ操作を割り当てる画面はまだないため、承認者の割当は「設定済みで始める」が管理 API で作ります。この場面は設定済みで始めた場合に試せます。</p>
+    <p class="note">承認者にも削除を含む段階の割り当てが要ります。承認は割り当ての不足を上書きしないためです。自分で設定した場合は、接続先の画面で承認者の利用者に「すべて」を割り当てます。「設定済みで始める」は管理 API で作ります。</p>
   </div>
   <div class="panel">
     <h3>Agent が削除を依頼する</h3>
@@ -166,7 +166,7 @@ a{color:var(--accent)}
 <tr><td>エージェントの ID</td><td>Agent プリンシパル、所有者、区分</td><td>人にも共有アカウントにも寄せず、責任者のいる ID として管理する</td></tr>
 <tr><td>認証</td><td>private_key_jwt (RFC 7523)、Client Credentials (RFC 6749)</td><td>漏えいし得る共有シークレットをなくし、鍵は手元から出さない</td></tr>
 <tr><td>宛先の限定</td><td>Resource Indicators (RFC 8707)、Protected Resource Metadata (RFC 9728)</td><td>文書サーバー宛のトークンを他のサーバーで使わせない</td></tr>
-<tr><td>実行前の認可</td><td>MCP 2026-07-28、MCP ゲートウェイ、ReBAC</td><td>MCP サーバーを改修せず、文書ごと、呼び出しごとに判定する</td></tr>
+<tr><td>実行前の認可</td><td>MCP 2026-07-28、MCP ゲートウェイ、ReBAC</td><td>MCP サーバーを改修せず、呼び出しごとに判定する</td></tr>
 <tr><td>一覧の絞り込み</td><td>MCP tools/list、MCP ゲートウェイ</td><td>使わせないツールを Agent に見せない</td></tr>
 <tr><td>操作の承認</td><td>OpenID Connect CIBA、Rich Authorization Requests (RFC 9396)</td><td>その場にいない責任者が、一回の操作の対象と影響を見て判断する</td></tr>
 <tr><td>停止と記録</td><td>発行済みトークンの即時失効、監査イベント</td><td>有効期限を待たずに止め、後から追跡する</td></tr>
@@ -259,7 +259,7 @@ function inputField(id, label, type = 'text') {
 }
 async function init() {
   const state = await (await fetch('/api/state')).json()
-  $('tuples-link').href = `${state.console}/admin/agents`
+  $('tuples-link').href = `${state.console}/admin/mcp-resource-servers`
   $('approvals-link').href = `${state.console}/account/approvals`
   $('servers-link').href = `${state.console}/admin/mcp-resource-servers`
   // fields は [入力欄, 値, 出所]。keep はデモへ写す値である。
@@ -271,27 +271,27 @@ async function init() {
       keep: [['gateway-client', '評価用のクライアント ID'], ['gateway-secret', 'クライアントシークレット', 'password']],
       action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { catalog: true, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
     { title: '公開するツール', path: '/admin/mcp-resource-servers',
-      why: 'ゲートウェイが報告したツールのうち、Agent に使わせてよいものを選びます。報告しただけのツールは実行されません。どの Agent が使えるかは、次の手順で一つずつ決めます。',
-      todo: '「社内文書 MCP」の「編集」を開き、「Gateway から報告されたツール」の三つの「公開する」を押して「更新」を押します。名前と表示名は報告から入ります。',
+      why: 'ゲートウェイが報告したツールのうち、Agent に使わせてよいものを選びます。報告しただけのツールは実行されません。変更の有無は、割り当ての段階がどのツールを含むかを決めます。',
+      todo: '「社内文書 MCP」の「編集」を開き、「Gateway から報告されたツール」の三つの「公開する」を押します。変更の有無を、閲覧は「変更なし」、作成・更新は「取り消せる変更」、削除は「取り消せない変更」にして「更新」を押します。名前と表示名は報告から入ります。',
       fields: [['公開するツール', 'read_document、write_document、delete_document', 'prev']] },
     { title: 'エージェント', path: '/admin/agents/new',
-      why: 'エージェントの登録、秘密鍵の署名による認証、使わせる操作を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。まず閲覧だけを許可し、更新と削除は第 4 節で一つずつ追加します。',
-      todo: '名前と公開鍵を入れ、「利用する接続先と操作」で「文書の閲覧」だけを選んで「登録」を押します。結果に出るクライアント ID を下へ写します。エージェントの ID は写しません。',
-      fields: [['エージェント名', '社内文書アシスタント', 'you'], ['公開鍵', state.public_key, 'demo'], ['許可する操作', '社内文書 MCP の「文書の閲覧」', 'you']],
+      why: 'エージェントの登録と、秘密鍵の署名による認証を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。',
+      todo: '名前と公開鍵を入れ、「利用する接続先」で「社内文書 MCP」を選んで「登録」を押します。結果に出るクライアント ID を下へ写し、「接続先の画面で割り当てる」を開きます。エージェントの ID は写しません。',
+      fields: [['エージェント名', '社内文書アシスタント', 'you'], ['公開鍵', state.public_key, 'demo'], ['利用する接続先', '社内文書 MCP', 'prev']],
       keep: [['agent-client', 'クライアント ID']] },
+    { title: '割り当て', path: '/admin/mcp-resource-servers',
+      why: 'エージェントが使えるツールを、接続先への段階で決めます。まず読み取りだけを許可し、第 4 節で段階を広げます。',
+      todo: '接続先の画面の「割り当てを追加」で、種類に「Agent」、名前にエージェント名、段階に「読み取りだけ」を選んで「割り当てる」を押します。',
+      fields: [['段階', '読み取りだけ', 'you']] },
   ]
-  const optional = { title: '文書ごとに絞る（追加）', path: '/admin/mcp-resource-servers',
-    why: '閲覧を許した文書だけに絞ります。モデル、型、関係の入力はなく、操作ごとに「指定した対象だけ」を選びます。絞った直後は範囲を選ぶまでどの文書も読めません。',
-    todo: '「社内文書 MCP」の編集で「文書の閲覧」の「対象ごとの権限も確認する」を有効にして更新します。次にエージェントの「利用する接続先」で「文書の閲覧」の「指定した対象だけ」を選び、対象 ID に下の値を入れて保存します。',
-    fields: [['対象 ID を読む引数', 'document_id', 'demo'], ['対象 ID', state.public_document, 'demo']] }
-  // 必須の手順の数、利用者が決める値、デモへ写す値を数えて示す。追加の手順は数えない。
+  // 必須の手順の数、利用者が決める値、デモへ写す値を数えて示す。
   const decided = steps.flatMap((step) => step.fields).filter(([, , origin]) => origin === 'you').length
   const copied = steps.flatMap((step) => step.keep ?? []).length
   $('setup-counts').textContent = `必須の手順 ${steps.length + 1}（接続を含む）／あなたが決める値 ${decided}／デモへ写す値 ${copied}`
   $('setup-counts').dataset.steps = String(steps.length + 1)
   $('setup-counts').dataset.decided = String(decided)
   $('setup-counts').dataset.copied = String(copied)
-  const all = [...steps, null, optional]
+  const all = [...steps, null]
   const cards = []
   const renders = []
   const show = (index) => {
@@ -399,7 +399,7 @@ async function init() {
     $('setup').append(card)
   })
   show(0)
-  $('grant-help').textContent = '「エージェント」の詳細で「利用する MCP リソースサーバー」を開き、「文書の作成・更新」を追加して「就業規則を更新する」を押します。第 3 節の一覧にも更新のツールが加わります。トークンを取り直さなくても更新は実行されますが、割り当てていない削除は拒否されます。続けて「文書の削除」を追加すると削除できます。給与テーブルを止めるには「文書ごとに絞る」を行います。割当を取り消せば、手元のトークンでも次の依頼から拒否されます。'
+  $('grant-help').textContent = '接続先の一覧から「社内文書 MCP」を開き、エージェントの段階を「取り消せる変更まで」に変えて「就業規則を更新する」を押します。第 3 節の一覧にも更新のツールが加わります。トークンを取り直さなくても更新は実行されますが、段階が覆わない削除は拒否されます。続けて段階を「すべて」にすると削除できます。割り当てを取り消せば、手元のトークンでも次の依頼から拒否されます。'
   $('preconfigure').onclick = async () => {
     const button = $('preconfigure')
     const target = $('prepared-out')

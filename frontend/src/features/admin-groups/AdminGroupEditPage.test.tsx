@@ -203,3 +203,64 @@ describe('AdminGroupEditPage', () => {
     )
   })
 })
+
+//spec:covers REQ-IDMANAGEMENT-117: エージェントの Group では Agent の成員を示し、停止済みとすでに成員の Agent を除いて追加する。ロールの欄は出さない。
+it('lists and adds agent members of an agent group', async () => {
+  const agentGroup: AdminGroup = { ...group, roles: [], member_type: 'agent' }
+  const agents = [
+    { id: 'agent-1', name: 'Writer', status: 'active' },
+    { id: 'agent-2', name: 'Reviewer', status: 'active' },
+    { id: 'agent-3', name: 'Retired', status: 'killed' },
+  ]
+  stubGlobal(
+    'fetch',
+    mock((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST' && url.includes('/agent-members/')) {
+        return Promise.resolve(response(204))
+      }
+      if (url.includes('/api/admin/v1/groups/')) {
+        return Promise.resolve(
+          response(200, {
+            group: agentGroup,
+            members: [],
+            agent_members: [
+              { agent_id: 'agent-1', name: 'Writer', status: 'active', created_at: '' },
+            ],
+          }),
+        )
+      }
+      if (url.includes('/api/admin/v1/agents')) return Promise.resolve(response(200, { agents }))
+      throw new Error(`unexpected fetch ${url}`)
+    }),
+  )
+  try {
+    await renderWithRouter(
+      <AdminGroupEditPage
+        csrfToken="csrf"
+        group={agentGroup}
+        schema={schema}
+        groupAttributeSchema={groupAttributeSchema}
+      />,
+    )
+    expect(await screen.findByRole('link', { name: 'Writer' })).toHaveAttribute(
+      'href',
+      '/admin/agents/agent-1',
+    )
+    expect(screen.queryByLabelText(t.selectUserToAddAria)).toBeNull()
+    expect(screen.getByText(t.rolesLabel, { selector: 'h3' }).closest('[hidden]')).not.toBeNull()
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: t.selectAgentToAddAria }))
+    await screen.findByRole('option', { name: 'Reviewer' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Reviewer'])
+    fireEvent.click(screen.getByRole('option', { name: 'Reviewer' }))
+    fireEvent.click(screen.getByRole('button', { name: t.add }))
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/admin/v1/groups/group-1/agent-members/agent-2'),
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    )
+  } finally {
+    restoreGlobals()
+  }
+})

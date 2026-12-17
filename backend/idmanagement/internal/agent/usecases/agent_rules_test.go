@@ -11,7 +11,9 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	agentusecases "github.com/ambi/idmagic/backend/idmanagement/internal/agent/usecases"
+	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -252,12 +254,20 @@ func TestKilledAgentCannotBeChanged(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-078-01: 束縛を持つ Agent の削除が記録と束縛を消し、使用量を一つ減らして AgentDeleted を発行すること。
+//spec:covers EX-IDMANAGEMENT-078-01, REQ-IDMANAGEMENT-117: 束縛を持つ Agent の削除が記録、束縛、エージェントの Group の所属を消し、使用量を一つ減らして AgentDeleted を発行すること。
 func TestDeleteAgentRemovesBindingsAndReleasesQuota(t *testing.T) {
 	deps, events := newAgentDeps(t)
 	ctx := defaultTenantCtx()
 	deploy := registerAgent(t, deps, "deploy-bot")
 	if err := agentusecases.BindCredential(ctx, deps, "operator", deploy, "svc_client", agentRulesNow); err != nil {
+		t.Fatal(err)
+	}
+	groups := deps.GroupMemberships.(*groupmemory.GroupRepository)
+	bots := &groupdomain.Group{ID: "bots", TenantID: tenancydomain.DefaultTenantID, Name: "bots", MemberType: groupdomain.GroupMemberAgent, Roles: []string{}, CreatedAt: agentRulesNow, UpdatedAt: agentRulesNow}
+	if err := groups.Save(ctx, bots); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := groups.AddAgentMember(ctx, tenancydomain.DefaultTenantID, &groupdomain.GroupAgentMember{GroupID: bots.ID, AgentID: deploy, CreatedAt: agentRulesNow}); err != nil {
 		t.Fatal(err)
 	}
 	if err := agentusecases.DeleteAgent(ctx, deps, "operator", deploy, agentRulesNow); err != nil {
@@ -271,6 +281,9 @@ func TestDeleteAgentRemovesBindingsAndReleasesQuota(t *testing.T) {
 	}
 	if usage := agentsUsage(t, deps); usage != 0 {
 		t.Fatalf("agents usage=%d, want 0", usage)
+	}
+	if ids, err := groups.ListGroupIDsByAgent(ctx, tenancydomain.DefaultTenantID, deploy); err != nil || len(ids) != 0 {
+		t.Fatalf("削除した Agent の所属が残る: %v %v", ids, err)
 	}
 	if got := agentEventTypes(*events); got[len(got)-1] != "AgentDeleted" {
 		t.Fatalf("events=%v, want AgentDeleted last", got)

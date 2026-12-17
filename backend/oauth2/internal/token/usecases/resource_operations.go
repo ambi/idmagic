@@ -3,7 +3,6 @@ package usecases
 import (
 	"context"
 	"slices"
-	"strings"
 
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -18,8 +17,6 @@ type resourceOperation struct {
 	Request     ResourceAccessRequest
 	Registered  bool
 	Preparation bool
-	// Target は、組み込みの型で対象ごとの権限を持つツールの引数から解決した対象 ID である。
-	Target string
 }
 
 func resolveResourceOperation(server *oauthdomain.McpResourceServer, in ResourceAccessRequest) resourceOperation {
@@ -35,8 +32,11 @@ func resolveResourceOperation(server *oauthdomain.McpResourceServer, in Resource
 	if !ok {
 		return resourceOperation{Request: in}
 	}
-	target := ""
-	if rule.Tool.ResourceIDArgument != "" {
+	if rule.ResourceType == spec.ResourceTypeMcpOperation {
+		// 組み込みの型のツールは接続先の割当の段階だけで判定し、引数の対象を読まない (REQ-OAUTH2-083)。
+		in.ResourceID = server.OperationID(rule)
+	} else {
+		// テナントのモデルの型を宣言したツールは、引数の対象への従来の関係も求める。
 		args, err := approvaldomain.DecodeStrictJSONObject(in.OperationParameters)
 		if err != nil {
 			return resourceOperation{Request: in}
@@ -45,34 +45,10 @@ func resolveResourceOperation(server *oauthdomain.McpResourceServer, in Resource
 		if !ok || id == "" {
 			return resourceOperation{Request: in}
 		}
-		target = id
-	}
-	if rule.ResourceType == spec.ResourceTypeMcpOperation {
-		in.ResourceID = server.OperationResourceID(rule)
-	} else {
-		in.ResourceID = target
-		target = ""
+		in.ResourceID = id
 	}
 	in.ResourceType, in.Relation = rule.ResourceType, rule.Relation
-	return resourceOperation{Rule: rule, Request: in, Registered: rule.Tool.ID != "", Target: target}
-}
-
-// checkTargetRange は組み込みの型で対象ごとの権限を持つツールに、全対象か指定した対象の範囲を要求する。
-// 範囲のない操作割当は、どの対象も許可しない (REQ-OAUTH2-083)。
-func checkTargetRange(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, operation resourceOperation, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
-	rule := operation.Rule
-	operationID := server.OperationResourceID(rule)
-	check := accessports.RelationCheck{TenantID: server.TenantID, ResourceType: spec.ResourceTypeMcpOperation, ResourceID: operationID, Relation: spec.RelationMcpInvokeAnyTarget, Subject: subject, Actors: actors, GrantedScopes: scopes, RequiredScopes: rule.Scopes}
-	decision, err := checker.CheckRelation(ctx, check)
-	if err != nil || decision.Permitted {
-		return decision, err
-	}
-	// 関係の ID に使えない対象は、範囲として保存できないので許可しない。
-	if strings.ContainsAny(operation.Target, ":#") {
-		return decision, nil
-	}
-	check.ResourceID, check.Relation = spec.McpTargetResourceID(operationID, operation.Target), spec.RelationMcpInvoke
-	return checker.CheckRelation(ctx, check)
+	return resourceOperation{Rule: rule, Request: in, Registered: rule.Tool.ID != ""}
 }
 
 func operationPermission(ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, operation resourceOperation, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
@@ -80,14 +56,8 @@ func operationPermission(ctx context.Context, deps ResourceAccessDeps, server *o
 	check := accessports.RelationCheck{TenantID: in.TenantID, ResourceType: in.ResourceType, ResourceID: in.ResourceID, Relation: in.Relation, Subject: subject, Actors: actors, GrantedScopes: scopes, RequiredScopes: rule.Scopes}
 	if rule.Tool != nil {
 		decision, err := checkToolAssignment(ctx, deps.Relations, server, rule, subject, actors, scopes)
-		if err != nil || !decision.Permitted {
+		if err != nil || !decision.Permitted || rule.ResourceType == spec.ResourceTypeMcpOperation {
 			return decision, err
-		}
-		if rule.ResourceType == spec.ResourceTypeMcpOperation {
-			if rule.Tool.ResourceIDArgument == "" {
-				return decision, nil
-			}
-			return checkTargetRange(ctx, deps.Relations, server, operation, subject, actors, scopes)
 		}
 	}
 	return deps.Relations.CheckRelation(ctx, check)
@@ -119,7 +89,7 @@ func checkToolAssignment(ctx context.Context, checker accessports.RelationChecke
 	if checker == nil {
 		return accessports.RelationDecision{}, ErrResourceAccessNotConfigured
 	}
-	return checker.CheckRelation(ctx, accessports.RelationCheck{TenantID: server.TenantID, ResourceType: spec.ResourceTypeMcpOperation, ResourceID: server.OperationResourceID(rule), Relation: spec.RelationMcpInvoke, Subject: subject, Actors: actors, GrantedScopes: scopes, RequiredScopes: rule.Scopes})
+	return checker.CheckRelation(ctx, accessports.RelationCheck{TenantID: server.TenantID, ResourceType: spec.ResourceTypeMcpOperation, ResourceID: server.ID, Relation: rule.Tool.StageRelation(), Subject: subject, Actors: actors, GrantedScopes: scopes, RequiredScopes: rule.Scopes})
 }
 
 // AssignedToolScopes は発行時も現在の割当を読み、資格情報の上限から権限を増やさない。

@@ -47,6 +47,17 @@ type GroupRepository interface {
 	// false を返し no-op とする (冪等)。
 	RemoveMember(ctx context.Context, tenantID, groupID, userID string) (bool, error)
 
+	// エージェントの Group の所属。呼び出し側が Group の成員の種類と Agent の存在を確かめる (REQ-IDMANAGEMENT-117)。
+	ListAgentMembersByGroup(ctx context.Context, tenantID, groupID string) ([]*groupdomain.GroupAgentMember, error)
+	// ListGroupIDsByAgent は Agent が所属するエージェントの Group の ID を返す。認可の所属の解決が使う。
+	ListGroupIDsByAgent(ctx context.Context, tenantID, agentID string) ([]string, error)
+	// AddAgentMember は新規の追加なら true を、所属済みなら false を返す (冪等)。
+	AddAgentMember(ctx context.Context, tenantID string, member *groupdomain.GroupAgentMember) (bool, error)
+	// RemoveAgentMember は削除したなら true を、非所属なら false を返す (冪等)。
+	RemoveAgentMember(ctx context.Context, tenantID, groupID, agentID string) (bool, error)
+	// RemoveAgentMemberships は削除する Agent の所属をすべて消す。
+	RemoveAgentMemberships(ctx context.Context, tenantID, agentID string) error
+
 	FindDynamicRule(ctx context.Context, tenantID, groupID string) (*groupdomain.DynamicGroupRule, error)
 	ListDynamicRules(ctx context.Context, tenantID string) ([]*groupdomain.DynamicGroupRule, error)
 	SaveDynamicRule(ctx context.Context, rule *groupdomain.DynamicGroupRule) error

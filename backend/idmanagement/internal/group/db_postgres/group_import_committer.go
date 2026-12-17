@@ -163,6 +163,7 @@ func saveGroupInTx(ctx context.Context, tx pgx.Tx, group *groupdomain.Group) err
 		Description: textOrNil(group.Description), Email: textOrNil(group.Email),
 		Attributes: attributesJSON, Roles: rolesJSON,
 		MembershipType:  string(group.MembershipType.Effective()),
+		MemberType:      string(group.MemberType.Effective()),
 		UpstreamManaged: group.UpstreamManaged,
 		RoleDelegation:  delegationJSON,
 		CreatedAt:       group.CreatedAt, UpdatedAt: group.UpdatedAt,

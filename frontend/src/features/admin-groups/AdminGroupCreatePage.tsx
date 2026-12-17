@@ -36,10 +36,14 @@ export function AdminGroupCreatePage({
   const listPath = tenantURL('/admin/groups')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [memberType, setMemberType] = useState<'user' | 'agent'>('user')
   const [membershipType, setMembershipType] = useState<'manual' | 'dynamic'>('manual')
+  // エージェントの Group は手動の所属だけで、ロールを持てない (REQ-IDMANAGEMENT-117)。
+  const agentGroup = memberType === 'agent'
+  const dynamic = !agentGroup && membershipType === 'dynamic'
   const [attributeDraft, setAttributeDraft] = useState<Record<string, string>>({})
   const t = useDictionary(adminGroupsDictionary)
-  const schema = useMemo(() => createGroupSchema(membershipType === 'dynamic'), [membershipType])
+  const schema = useMemo(() => createGroupSchema(dynamic), [dynamic])
   const form = useForm(schema, { name: '', description: '', email: '', expression: '' })
   const [roles, setRoles] = useState<string[]>([])
   const adminGuard = useAdminGrantConfirmation(form.values.name)
@@ -52,7 +56,8 @@ export function AdminGroupCreatePage({
       return
     }
 
-    adminGuard.confirmIfNeeded([], roles, () => {
+    const chosenRoles = agentGroup ? [] : roles
+    adminGuard.confirmIfNeeded([], chosenRoles, () => {
       void (async () => {
         setBusy(true)
         setError('')
@@ -62,10 +67,13 @@ export function AdminGroupCreatePage({
             description: data.description,
             email: data.email,
             attributes: groupAttributeMapFromDraft(attributeDraft, groupAttributeSchema.attributes),
-            roles,
-            membership_type: membershipType,
+            roles: chosenRoles,
+            member_type: memberType,
+            membership_type: dynamic ? 'dynamic' : 'manual',
             dynamic_rule:
-              data.expression === undefined ? undefined : { expression: data.expression },
+              !dynamic || data.expression === undefined
+                ? undefined
+                : { expression: data.expression },
           })
           window.location.assign(tenantURL(`/admin/groups/${encodeURIComponent(created.id)}`))
         } catch (cause) {
@@ -111,6 +119,23 @@ export function AdminGroupCreatePage({
               </div>
 
               <div className="grid gap-1.5">
+                <Label htmlFor="group-member-type">{t.memberType}</Label>
+                <Select
+                  id="group-member-type"
+                  value={memberType}
+                  aria-describedby="group-member-type-help"
+                  onValueChange={(next) => setMemberType(next as 'user' | 'agent')}
+                  options={[
+                    { value: 'user', label: t.memberTypeUser },
+                    { value: 'agent', label: t.memberTypeAgent },
+                  ]}
+                />
+                <p id="group-member-type-help" className="text-xs text-slate-500">
+                  {t.memberTypeHelp}
+                </p>
+              </div>
+
+              <div className="grid gap-1.5" hidden={agentGroup}>
                 <Label htmlFor="group-membership-type">{t.membershipType}</Label>
                 <Select
                   id="group-membership-type"
@@ -122,7 +147,7 @@ export function AdminGroupCreatePage({
                   ]}
                 />
               </div>
-              {membershipType === 'dynamic' ? (
+              {dynamic ? (
                 <div className="grid gap-1.5">
                   <Label htmlFor="group-dynamic-rule" required>
                     {t.dynamicRuleExpression}
@@ -169,7 +194,7 @@ export function AdminGroupCreatePage({
                 }
               />
 
-              <div className="grid gap-1.5 md:col-span-2">
+              <div className="grid gap-1.5 md:col-span-2" hidden={agentGroup}>
                 <Label htmlFor="group-roles" optional>
                   {t.rolesLabel}
                 </Label>

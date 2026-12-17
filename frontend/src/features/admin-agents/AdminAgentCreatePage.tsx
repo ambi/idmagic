@@ -7,7 +7,6 @@ import {
   createAdminAgentKeyClient,
   registerAdminAgent,
   tenantURL,
-  writeRelationTuples,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { CharacterCount } from '../../components/CharacterCount'
@@ -28,13 +27,11 @@ import {
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import { operationTuple } from '../../lib/mcpAccess'
 import type { AdminAgent, McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
-import { isTargetScoped } from '../../lib/mcpTargetRange'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
 import {
   prepareWorkloadCredential,
@@ -62,38 +59,10 @@ const AUTH_METHOD_VALUES: Record<AuthMethod, string> = {
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
 // SPIFFE ID と OIDC のワークロード ID では、関連付けの段階が加わる。
-type Progress = WorkloadProgress & { agentID?: string; assigned?: boolean }
+type Progress = WorkloadProgress & { agentID?: string }
 
-type Operation = {
-  server: McpResourceServer
-  toolName: string
-  label: string
-  key: string
-  // targetScoped な操作は、範囲を選ぶまでどの対象も許可しない (REQ-AUTHORIZATION-017)。
-  targetScoped: boolean
-}
-
-function publishedOperations(servers: McpResourceServer[]): Operation[] {
-  return servers
-    .filter((server) => server.state === 'active')
-    .flatMap((server) =>
-      (server.access_rules ?? []).flatMap((rule) =>
-        rule.tool?.assignment_resource_id
-          ? [
-              {
-                server,
-                toolName: rule.tool.name,
-                label: rule.tool.display_name,
-                key: `${server.id}/${rule.tool.name}`,
-                targetScoped: isTargetScoped(rule),
-              },
-            ]
-          : [],
-      ),
-    )
-}
-
-// AdminAgentCreatePage はエージェントの登録、認証の準備、利用する MCP リソースサーバーの割当を一つの送信で行う。
+// AdminAgentCreatePage はエージェントの登録と認証の準備を一つの送信で行う。選んだ接続先には割当を作らず、
+// 完了の画面から各接続先の画面へ案内する (REQ-IDMANAGEMENT-105、REQ-OAUTH2-119)。
 export function AdminAgentCreatePage({
   csrfToken,
   actorUsername,
@@ -108,7 +77,7 @@ export function AdminAgentCreatePage({
   const flow = useDictionary(agentCreateFlowDictionary)
   const sf = useDictionary(spiffeCredentialDictionary)
   const oc = useDictionary(oidcCredentialDictionary)
-  const operations = publishedOperations(resourceServers)
+  const activeServers = resourceServers.filter((server) => server.state === 'active')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
@@ -150,7 +119,7 @@ export function AdminAgentCreatePage({
   )
   const form = useFormValidation(schema, { name, description, publicKey, jwksURI })
 
-  const chosen = operations.filter((operation) => selected.has(operation.key))
+  const chosen = activeServers.filter((server) => selected.has(server.id))
   const summary = flow.summary
     .replace('{name}', name.trim() || '—')
     .replace(
@@ -170,7 +139,7 @@ export function AdminAgentCreatePage({
       chosen.length > 0
         ? flow.summaryOperations.replace(
             '{operations}',
-            chosen.map((operation) => operation.label).join('、'),
+            chosen.map((server) => server.name).join('、'),
           )
         : flow.summaryNoOperations,
     )
@@ -253,18 +222,8 @@ export function AdminAgentCreatePage({
         next.bound = true
         setProgress({ ...next })
       }
-      if (chosen.length > 0 && !next.assigned) {
-        await writeRelationTuples(csrfToken, {
-          writes: chosen.map((operation) =>
-            operationTuple(operation.server, operation.toolName, next.agentID!),
-          ),
-          deletes: [],
-        })
-        next.assigned = true
-        setProgress({ ...next })
-      }
-      // 配置先へ渡す値がなければ、従来どおりエージェントの詳細へ進む。
-      if (!next.clientID) {
+      // 配置先へ渡す値も割り当てる接続先もなければ、エージェントの詳細へ進む。
+      if (!next.clientID && chosen.length === 0) {
         window.location.assign(tenantURL(`/admin/agents/${encodeURIComponent(next.agentID)}`))
         return
       }
@@ -284,7 +243,7 @@ export function AdminAgentCreatePage({
   }
 
   const tokenEndpoint = new URL(tenantURL('/token'), window.location.origin).toString()
-  const resources = [...new Set(chosen.map((operation) => operation.server.resource))]
+  const resources = [...new Set(chosen.map((server) => server.resource))]
   const config = progress.clientID
     ? [
         `token_endpoint: ${tokenEndpoint}`,
@@ -352,6 +311,20 @@ export function AdminAgentCreatePage({
           ) : (
             <p className="mt-1 text-sm text-slate-600">{flow.resultNoClient}</p>
           )}
+          {chosen.length > 0 ? (
+            <ul className="mt-4 grid gap-2 text-sm">
+              {chosen.map((server) => (
+                <li key={server.id}>
+                  <a
+                    className="text-blue-700 underline"
+                    href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
+                  >
+                    {flow.resultAssign}: {server.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="mt-4">
             <Button
               nativeButton={false}
@@ -513,46 +486,26 @@ export function AdminAgentCreatePage({
                 <fieldset className="grid gap-2 md:col-span-2">
                   <legend className="mb-1 font-semibold">{flow.connectionsHeading}</legend>
                   <p className="text-xs text-slate-500">{flow.connectionsHelp}</p>
-                  {operations.length === 0 ? (
+                  {activeServers.length === 0 ? (
                     <p className="text-sm text-slate-600">{flow.connectionsEmpty}</p>
                   ) : (
-                    resourceServers
-                      .filter((server) => operations.some((item) => item.server.id === server.id))
-                      .map((server) => (
-                        <div key={server.id} className="grid gap-1 rounded-md border p-3">
-                          <span className="text-sm font-medium">{server.name}</span>
-                          {operations
-                            .filter((operation) => operation.server.id === server.id)
-                            .map((operation) => (
-                              <label
-                                key={operation.key}
-                                className="flex items-center gap-2 text-sm"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={selected.has(operation.key)}
-                                  disabled={Boolean(progress.assigned)}
-                                  onChange={(event) =>
-                                    setSelected((current) => {
-                                      const next = new Set(current)
-                                      if (event.target.checked) next.add(operation.key)
-                                      else next.delete(operation.key)
-                                      return next
-                                    })
-                                  }
-                                />
-                                <span>
-                                  {operation.label}
-                                  {operation.targetScoped ? (
-                                    <span className="block text-xs text-amber-800">
-                                      {flow.targetScopedNote}
-                                    </span>
-                                  ) : null}
-                                </span>
-                              </label>
-                            ))}
-                        </div>
-                      ))
+                    activeServers.map((server) => (
+                      <label key={server.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(server.id)}
+                          onChange={(event) =>
+                            setSelected((current) => {
+                              const next = new Set(current)
+                              if (event.target.checked) next.add(server.id)
+                              else next.delete(server.id)
+                              return next
+                            })
+                          }
+                        />
+                        <span>{server.name}</span>
+                      </label>
+                    ))
                   )}
                 </fieldset>
 

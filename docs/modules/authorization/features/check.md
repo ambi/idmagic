@@ -44,13 +44,17 @@
 
 #### REQ-AUTHORIZATION-016 組み込みの操作割当も共通の制約をすべて満たす必要がある
 
-- `idmagic_mcp_operation` の `invoke` か `invoke_any_target` を評価されたとき、AccessControl は、組み込みの直接付与の定義で現在の割当を読み、テナントのモデル発行を要求せず、主体と行為者、スコープ、テナントを既存の Authorizer で合成する。
+- `idmagic_mcp_operation` の `use_read`、`use_reversible`、`use_all` のどれかを評価されたとき、AccessControl は、組み込みの定義で接続先の登録 ID への現在の割当を読み、テナントのモデル発行を要求せず、主体と行為者、スコープ、テナントを既存の Authorizer で合成する。
+- `use_reversible` を評価するとき、AccessControl は、`use_all` の割当も許可の根拠にする。
+- `use_read` を評価するとき、AccessControl は、`use_reversible` と `use_all` の割当も許可の根拠にする。
 - 主体か行為者が割当を持たないか無効であるか、必要スコープが不足している場合、AccessControl は、不許可を返す。
-- 利用者の判定で `group#member` を主体にした組み込みの操作割当があるとき、AccessControl は、IdManagement の現在の所属（手動の所属と、有効な規則の現在のバージョンによる動的グループの所属）で Group の成員かを判定し、関係タプルとして書いた Group の成員を数えない。
-- 判定する主体か行為者が Agent である場合、AccessControl は、Group への組み込みの操作割当を、その Agent の許可の根拠にしない。
+- 利用者か Agent の判定で `group#member` を主体にした組み込みの割当があるとき、AccessControl は、IdManagement の現在の所属（手動の所属と、有効な規則の現在のバージョンによる動的グループの所属）で、判定する主体と同じ種別（利用者は `user`、Agent は `agent`）の Group の成員かを判定し、関係タプルとして書いた Group の成員を数えない。
+- 判定する主体か行為者が Agent である場合、AccessControl は、人の Group（`member_type=user`）への組み込みの割当を、その Agent の許可の根拠にしない。
 - 判定する主体が WAG の発行ポリシー（`wag_policy`）である場合、AccessControl は、その発行ポリシーへの直接の割当だけを許可の根拠にし、Group への割当を根拠にしない。
 - 組み込みの操作割当の保存先、Group の所属、認可器のどれかへ到達できない場合、AccessControl は、評価不能として拒否し、許可へ退避しない。
 - 管理者が組み込みの操作割当を取り消したとき、AccessControl は、次の判定からその割当を許可根拠にしない。
+- `invoke` か `invoke_any_target` を評価された場合、AccessControl は、組み込みの定義にない関係として不許可を返し、その関係で書かれていた旧い割当を許可の根拠にしない。
+- **判断**：段階の累積を、割当を重ねて書くのではなく、判定の書き換え規則（`computed_userset`）で表す。一つの主体に一つの段階だけを保存すれば足り、段階を変える書き込みが一件の置き換えで済むためである。
 
 ### 呼び出し元による関係の判定
 

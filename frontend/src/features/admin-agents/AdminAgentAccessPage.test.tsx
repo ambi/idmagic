@@ -15,7 +15,7 @@ const agent: AdminAgent = {
   created_at: '',
 }
 
-//spec:covers REQ-IDMANAGEMENT-106: 期限切れと撤回、欠落、対象、条件と上限、二層のガードレールを許可判定と区別する。
+//spec:covers REQ-IDMANAGEMENT-106: 期限切れと撤回、欠落、段階、条件と上限、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
     <AdminAgentAccessPage
@@ -64,8 +64,7 @@ it('shows access materials without claiming an execution decision', async () => 
               tool: {
                 name: 'read',
                 display_name: 'Read documents',
-                assignment_resource_id: 'op',
-                resource_id_argument: 'document',
+                impact: { changes: 'none', personal_data: false },
               },
               condition: {
                 deny_when: 'request.hour > 20',
@@ -77,22 +76,7 @@ it('shows access materials without claiming an execution decision', async () => 
           ],
         },
       ]}
-      tuples={[
-        {
-          resource_type: 'idmagic_mcp_operation',
-          resource_id: 'op',
-          relation: 'invoke',
-          subject_type: 'agent',
-          subject_id: agent.id,
-        },
-        {
-          resource_type: 'idmagic_mcp_operation',
-          resource_id: 'op/doc-7',
-          relation: 'invoke',
-          subject_type: 'agent',
-          subject_id: agent.id,
-        },
-      ]}
+      stages={{ s: 'use_read' }}
       catalogs={{
         s: { tools: [], complete: true, received_at: '2026-11-13T00:00:00Z' },
       }}
@@ -102,7 +86,8 @@ it('shows access materials without claiming an execution decision', async () => 
     'Bound client is missing',
     'Expired',
     'Revoked',
-    'doc-7',
+    'Read only',
+    "Included in the agent's stage",
     'request.hour > 20',
     'request.risky',
     '10 requests per 60 seconds by Agent',
@@ -115,36 +100,33 @@ it('shows access materials without claiming an execution decision', async () => 
   expect(document.querySelector('form')).toBeNull()
 })
 
-//spec:covers REQ-IDMANAGEMENT-106: 取得上限を不完全な材料として表示し、空の各材料を区別する。
-it('warns when assignments may be incomplete and explains empty materials', async () => {
+//spec:covers REQ-IDMANAGEMENT-106: 空の各材料を区別する。
+it('explains empty materials', async () => {
   await renderWithRouter(
     <AdminAgentAccessPage
       agent={agent}
       summary={{ as_of: '2026-11-13T00:00:00Z', clients: [], delegations: [] }}
       guardrails={{}}
       resourceServers={[]}
-      tuples={Array.from({ length: 1000 }, (_, index) => ({
-        resource_type: 'idmagic_mcp_operation',
-        resource_id: `unrelated-${index}`,
-        relation: 'invoke',
-        subject_type: 'agent',
-        subject_id: 'other-agent',
-      }))}
+      stages={{}}
       catalogs={{}}
     />,
   )
-  expect(screen.getByRole('alert').textContent).toContain('may be incomplete')
   expect(screen.getByText('No authentication clients are bound.')).toBeTruthy()
   expect(screen.getByText('No delegation grants.')).toBeTruthy()
   expect(screen.getByText('No connection rules are registered.')).toBeTruthy()
   expect(screen.getAllByText('Not configured')).toHaveLength(2)
 })
 
-const toolRule = (name: string, assignmentID: string, scopes: string[]) => ({
+const toolRule = (name: string, scopes: string[]) => ({
   resource_type: 'idmagic_mcp_operation',
   relation: 'invoke',
   scopes,
-  tool: { name, display_name: name, assignment_resource_id: assignmentID },
+  tool: {
+    name,
+    display_name: name,
+    impact: { changes: 'none' as const, personal_data: false },
+  },
 })
 
 //spec:covers REQ-OAUTH2-094: 接続先ごとに四項目の状態と、不足している設定とその修正先を示す。
@@ -180,7 +162,7 @@ it('shows per-server check states with guidance linking to where each gap is fix
           state: 'active',
           created_at: '',
           updated_at: '',
-          access_rules: [toolRule('read', 'op-ok', ['read'])],
+          access_rules: [toolRule('read', ['read'])],
         },
         {
           id: 'srv-gap',
@@ -191,18 +173,10 @@ it('shows per-server check states with guidance linking to where each gap is fix
           state: 'disabled',
           created_at: '',
           updated_at: '',
-          access_rules: [toolRule('admin', 'op-gap', ['admin'])],
+          access_rules: [toolRule('admin', ['admin'])],
         },
       ]}
-      tuples={[
-        {
-          resource_type: 'idmagic_mcp_operation',
-          resource_id: 'op-ok',
-          relation: 'invoke',
-          subject_type: 'agent',
-          subject_id: agent.id,
-        },
-      ]}
+      stages={{ 'srv-ok': 'use_read', 'srv-gap': null }}
       catalogs={{
         'srv-ok': { tools: [], complete: true, received_at: '2026-11-13T00:00:00Z' },
         'srv-gap': { tools: [], complete: false },
@@ -215,7 +189,7 @@ it('shows per-server check states with guidance linking to where each gap is fix
   for (const [guidance, href] of [
     ['The registration is disabled.', serverEdit],
     ['No evaluation client is bound.', serverEdit],
-    ['No operations of this connection are assigned.', '/admin/agents/agent-1/resources'],
+    ["The agent's stage includes no published tool.", '/admin/mcp-resource-servers/srv-gap'],
     [
       'The Agent guardrail denies issuance for this connection.',
       '/admin/agents/agent-1/edit#agent-guardrails',

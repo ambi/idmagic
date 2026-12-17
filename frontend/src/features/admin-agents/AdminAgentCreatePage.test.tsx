@@ -51,7 +51,6 @@ const server: McpResourceServer = {
         id: 'op-read',
         name: 'read_document',
         display_name: 'Read documents',
-        assignment_resource_id: 'server-1/op-read',
       },
     },
     {
@@ -62,7 +61,6 @@ const server: McpResourceServer = {
         id: 'op-delete',
         name: 'delete_document',
         display_name: 'Delete documents',
-        assignment_resource_id: 'server-1/op-delete',
       },
     },
   ],
@@ -182,16 +180,16 @@ describe('AdminAgentCreatePage', () => {
     expect(window.location.assign).not.toHaveBeenCalled()
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105: 一つの送信で Agent、公開鍵のクライアント、束縛、選んだ操作の割当を作り、配置先へ渡す値をまとめて示す。
-  it('creates the agent, its key client, the binding, and the chosen assignments in one submission', async () => {
+  //spec:covers REQ-IDMANAGEMENT-105: 一つの送信で Agent、公開鍵のクライアント、束縛を作り、選んだ接続先には割当を作らず、接続先の画面への導線と配置先へ渡す値を示す。
+  it('creates the agent, its key client, and the binding, and links chosen connections without assigning', async () => {
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
     fireEvent.change(screen.getByLabelText(flow.publicKeyLabel), { target: { value: publicJWK } })
-    fireEvent.click(screen.getByLabelText('Read documents'))
+    fireEvent.click(screen.getByLabelText('Docs MCP'))
     expect(document.querySelector('#agent-create-summary')).toHaveTextContent(
-      'Register "docs-bot", and let it authenticate with a public key. Allow Read documents.',
+      'Register "docs-bot", and let it authenticate with a public key. Prepare to use Docs MCP.',
     )
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
@@ -202,25 +200,15 @@ describe('AdminAgentCreatePage', () => {
       '/api/admin/v1/agents',
       '/api/admin/v1/clients',
       '/api/admin/v1/agents/agent-2/credentials',
-      '/api/admin/v1/authorization/relation-tuples',
     ])
     expect(calls[1]?.body).toMatchObject({
       token_endpoint_auth_method: 'private_key_jwt',
       scope: 'openid profile mcp',
       jwks: { keys: [JSON.parse(publicJWK)] },
     })
-    expect(calls[3]?.body).toEqual({
-      writes: [
-        {
-          resource_type: 'idmagic_mcp_operation',
-          resource_id: 'server-1/op-read',
-          relation: 'invoke',
-          subject_type: 'agent',
-          subject_id: 'agent-2',
-        },
-      ],
-      deletes: [],
-    })
+    expect(
+      screen.getByRole('link', { name: `${flow.resultAssign}: Docs MCP` }).getAttribute('href'),
+    ).toEndWith('/admin/mcp-resource-servers/server-1')
     const config = document.querySelector('#result-agent-config')?.textContent ?? ''
     expect(config).toContain('client_id: "agent-client"')
     expect(config).toContain('resource: https://docs.example/mcp')

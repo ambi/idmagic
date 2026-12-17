@@ -9,14 +9,29 @@ import (
 )
 
 // ResourceAccessTool は接続定義が承認したツールと業務操作の対応である。
-// ResourceIDArgument があれば、既存の型と関係による対象別判定も必要になる。
+// テナントのモデルの型を宣言したツールでは、ResourceIDArgument の対象で対象別の判定も必要になる。
 type ResourceAccessTool struct {
-	Impact               *PermissionImpact `json:"impact,omitempty"`
-	ID                   string            `json:"id,omitempty"`
-	AssignmentResourceID string            `json:"assignment_resource_id,omitempty"`
-	Name                 string            `json:"name"`
-	DisplayName          string            `json:"display_name"`
-	ResourceIDArgument   string            `json:"resource_id_argument,omitempty"`
+	Impact             *PermissionImpact `json:"impact,omitempty"`
+	ID                 string            `json:"id,omitempty"`
+	Name               string            `json:"name"`
+	DisplayName        string            `json:"display_name"`
+	ResourceIDArgument string            `json:"resource_id_argument,omitempty"`
+}
+
+// StageRelation は、このツールを含む最も狭い割当の段階の関係を返す (REQ-OAUTH2-083)。
+// 変更度を登録していないツールは、管理者が確かめていない変更を許さないよう、最も広い段階にだけ含む。
+func (t ResourceAccessTool) StageRelation() string {
+	if t.Impact == nil {
+		return spec.RelationMcpUseAll
+	}
+	switch t.Impact.Changes {
+	case "none":
+		return spec.RelationMcpUseRead
+	case "reversible":
+		return spec.RelationMcpUseReversible
+	default:
+		return spec.RelationMcpUseAll
+	}
 }
 
 func (r ResourceAccessRule) validateTool() error {
@@ -28,7 +43,7 @@ func (r ResourceAccessRule) validateTool() error {
 		return errors.New("invalid tool name, display name or target argument")
 	}
 	if r.ResourceType == spec.ResourceTypeMcpOperation {
-		// 対象引数があれば、割当の範囲で対象を限る (REQ-OAUTH2-083)。
+		// 組み込みの型のツールは、接続先の割当の段階だけで判定し、対象を読まない (REQ-OAUTH2-083)。
 		if r.Relation != spec.RelationMcpInvoke {
 			return errors.New("built-in tool operations must use invoke")
 		}
@@ -38,7 +53,9 @@ func (r ResourceAccessRule) validateTool() error {
 	return nil
 }
 
-func (m McpResourceServer) OperationResourceID(rule ResourceAccessRule) string {
+// OperationID は、承認の明細、上限、記録でツールの操作を表す接続先に束縛した識別子である。
+// 割当の対象ではない。割当は接続先の登録 ID に段階の関係で付ける。
+func (m McpResourceServer) OperationID(rule ResourceAccessRule) string {
 	return m.ID + "/" + rule.Tool.ID
 }
 

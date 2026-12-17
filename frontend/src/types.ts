@@ -631,7 +631,6 @@ export type ResourceAccessRule = {
     display_name: string
     resource_id_argument?: string
     id?: string
-    assignment_resource_id?: string
   }
   resource_type: string
   relation: string
@@ -667,6 +666,8 @@ export type McpResourceServer = {
   access_rules?: ResourceAccessRule[]
   // downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
   downstream?: McpDownstreamDestination
+  // ai_application_ids はこの接続先が AI アプリとして許可した OIDC のアプリケーションの ID である (REQ-OAUTH2-121)。
+  ai_application_ids?: string[]
   state: 'active' | 'disabled'
   created_at: string
   updated_at: string
@@ -915,6 +916,8 @@ export type AdminGroup = {
   created_at: string
   updated_at?: string
   scim_source?: string
+  // member_type は成員の種類で、作成のときにだけ選べる。省略は人の Group である (REQ-IDMANAGEMENT-117)。
+  member_type?: 'user' | 'agent'
   membership_type?: 'manual' | 'dynamic'
   dynamic_rule?: DynamicGroupRule
   upstream_managed?: boolean
@@ -951,6 +954,14 @@ export type AdminGroupMember = {
   preferred_username: string
   source?: 'manual' | 'dynamic_rule'
   rule_version?: number
+  created_at: string
+}
+
+// AdminGroupAgentMember はエージェントの Group の成員である (REQ-IDMANAGEMENT-117)。
+export type AdminGroupAgentMember = {
+  agent_id: string
+  name: string
+  status: string
   created_at: string
 }
 

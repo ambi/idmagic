@@ -18,6 +18,7 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
+	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
@@ -68,6 +69,8 @@ func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEve
 		UserRepo:   userRepo,
 		Emit:       func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
 		QuotaRepo:  tenancy.NewMemoryModule().QuotaRepo,
+		// GroupMemberships はエージェントの Group の所属を保つ。削除が所属を消すことを確かめるのに使う。
+		GroupMemberships: groupmemory.NewGroupRepository(),
 	}
 	return deps, events
 }

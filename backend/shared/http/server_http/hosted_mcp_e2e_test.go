@@ -119,9 +119,8 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID}, "access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
-	tool := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)
 	for _, subject := range []struct{ kind, id string }{{"user", alice}, {"agent", agent}} {
-		f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": tool["assignment_resource_id"], "relation": "invoke", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
+		f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
 	}
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")
 	details, err := json.Marshal([]any{map[string]any{"type": "token_vault_connection", "identifier": connectorID, "actions": []string{"POST"}, "locations": []string{vaultAPIOrigin}}})
@@ -285,7 +284,11 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	rule := func(name string) map[string]any {
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": name, "display_name": name}}
+		tool := map[string]any{"name": name, "display_name": name}
+		if name == "read_document" {
+			tool["impact"] = map[string]any{"changes": "none", "personal_data": false}
+		}
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": tool}
 	}
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"}, "access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
@@ -297,8 +300,7 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("private or invalid gateway key: %v", err)
 	}
-	tool := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)
-	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": tool["assignment_resource_id"], "relation": "invoke", "subject_type": "agent", "subject_id": agent}
+	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent}
 	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{assignment}}, f.admin, 200)
 	issued := f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
 	token := setupString(t, issued, "access_token")

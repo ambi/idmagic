@@ -60,6 +60,14 @@ type AdminAgentDeps struct {
 	// nil skips enforcement (wiring gaps in tests/tools); production
 	// bootstrap always sets it.
 	QuotaRepo tenantports.QuotaRepository
+	// GroupMemberships は削除する Agent のエージェントの Group の所属を消す先である (REQ-IDMANAGEMENT-117)。
+	// nil の配線では削除を失敗させる。
+	GroupMemberships AgentGroupMemberships
+}
+
+// AgentGroupMemberships は Agent の削除がエージェントの Group の所属を消す口である。
+type AgentGroupMemberships interface {
+	RemoveAgentMemberships(ctx context.Context, tenantID, agentID string) error
 }
 
 // AgentView は一覧・詳細で Agent と束縛済み client id をまとめて返す。
@@ -430,6 +438,13 @@ func DeleteAgent(ctx context.Context, deps AdminAgentDeps, actorUserID, id strin
 		return ErrAgentKilled
 	}
 	now = idmusecases.NormalizedNow(now)
+	if deps.GroupMemberships == nil {
+		return errors.New("agent group memberships are not configured")
+	}
+	// 所属を先に消す。Agent の削除が失敗しても、所属のない Agent が残るだけで、権限は増えない。
+	if err := deps.GroupMemberships.RemoveAgentMemberships(ctx, tenantID, id); err != nil {
+		return err
+	}
 	if err := deps.AgentRepo.Delete(ctx, tenantID, id); err != nil {
 		return err
 	}

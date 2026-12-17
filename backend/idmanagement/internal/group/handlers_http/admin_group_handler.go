@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	httpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
@@ -26,6 +27,7 @@ type groupCreateRequest struct {
 	Attributes     map[string]userdomain.AttributeValue `json:"attributes"`
 	Roles          []string                             `json:"roles"`
 	MembershipType groupdomain.GroupMembershipType      `json:"membership_type"`
+	MemberType     groupdomain.GroupMemberType          `json:"member_type"`
 	DynamicRule    *dynamicRuleRequest                  `json:"dynamic_rule"`
 }
 
@@ -64,6 +66,7 @@ type groupSummaryResponse struct {
 	UpdatedAt       time.Time                                  `json:"updated_at"`
 	ScimSource      *string                                    `json:"scim_source,omitempty"`
 	MembershipType  groupdomain.GroupMembershipType            `json:"membership_type"`
+	MemberType      groupdomain.GroupMemberType                `json:"member_type"`
 	DynamicRule     *dynamicGroupRuleResponse                  `json:"dynamic_rule,omitempty"`
 	UpstreamManaged bool                                       `json:"upstream_managed"`
 	RoleDelegation  *groupRoleDelegationResponse               `json:"role_delegation,omitempty"`
@@ -75,6 +78,13 @@ type groupMemberResponse struct {
 	Source            groupdomain.GroupMembershipSource `json:"source"`
 	RuleVersion       *int64                            `json:"rule_version,omitempty"`
 	CreatedAt         time.Time                         `json:"created_at"`
+}
+
+type groupAgentMemberResponse struct {
+	AgentID   string                `json:"agent_id"`
+	Name      string                `json:"name"`
+	Status    idmdomain.AgentStatus `json:"status"`
+	CreatedAt time.Time             `json:"created_at"`
 }
 
 type userGroupsResponse struct {
@@ -178,12 +188,21 @@ func HandleGetGroup(d Deps, c *echo.Context) error {
 }
 
 type groupDetailResponse struct {
-	Group   groupSummaryResponse  `json:"group"`
-	Members []groupMemberResponse `json:"members"`
+	Group        groupSummaryResponse       `json:"group"`
+	Members      []groupMemberResponse      `json:"members"`
+	AgentMembers []groupAgentMemberResponse `json:"agent_members"`
 }
 
 func groupDetail(c *echo.Context, d Deps, group *groupdomain.Group, members []*groupdomain.GroupMember) (*groupDetailResponse, error) {
-	res := toGroupSummaryResponse(group, len(members))
+	agentMembers, err := groupusecases.GroupAgentMembers(c.Request().Context(), adminGroupDeps(d), group)
+	if err != nil {
+		return nil, err
+	}
+	agents := make([]groupAgentMemberResponse, len(agentMembers))
+	for i, member := range agentMembers {
+		agents[i] = groupAgentMemberResponse{AgentID: member.AgentID, Name: member.Name, Status: member.Status, CreatedAt: member.CreatedAt}
+	}
+	res := toGroupSummaryResponse(group, len(members)+len(agents))
 	if group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
 		rule, err := d.GroupRepo.FindDynamicRule(c.Request().Context(), group.TenantID, group.ID)
 		if err != nil {
@@ -199,7 +218,7 @@ func groupDetail(c *echo.Context, d Deps, group *groupdomain.Group, members []*g
 		}
 	}
 	return &groupDetailResponse{
-		Group: res, Members: toGroupMemberResponses(c.Request().Context(), d, members),
+		Group: res, Members: toGroupMemberResponses(c.Request().Context(), d, members), AgentMembers: agents,
 	}, nil
 }
 
@@ -221,8 +240,10 @@ func groupCondition(c *echo.Context, d Deps) (func(*groupdomain.Group, []*groupd
 	for _, member := range view.Members {
 		names[member.UserID] = member.PreferredUsername
 	}
+	// Agent の成員は集約の排他に含まれないので、読んだときの値で照合する。
+	agentMembers := view.AgentMembers
 	return func(current *groupdomain.Group, members []*groupdomain.GroupMember, rule *groupdomain.DynamicGroupRule) error {
-		summary := toGroupSummaryResponse(current, len(members))
+		summary := toGroupSummaryResponse(current, len(members)+len(agentMembers))
 		summary.ScimSource = metadata.ScimSource
 		if current.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
 			summary.DynamicRule = toDynamicGroupRuleResponse(rule)
@@ -231,7 +252,7 @@ func groupCondition(c *echo.Context, d Deps) (func(*groupdomain.Group, []*groupd
 		for _, member := range members {
 			projected = append(projected, groupMemberResponse{UserID: member.UserID, PreferredUsername: names[member.UserID], Source: member.Source.Effective(), RuleVersion: member.RuleVersion, CreatedAt: member.CreatedAt})
 		}
-		return condition.Check(groupDetailResponse{Group: summary, Members: projected})
+		return condition.Check(groupDetailResponse{Group: summary, Members: projected, AgentMembers: agentMembers})
 	}, nil
 }
 
@@ -245,8 +266,11 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input groupCreateRequest
-	if err := support.DecodeJSON(c.Request(), &input); err != nil {
+	if err := support.DecodeJSON(c.Request(), &input); err != nil || !input.MemberType.Valid() {
 		return r.Status400(c, problemInvalidJSONBody)
+	}
+	if input.MemberType.Effective() == groupdomain.GroupMemberAgent && input.DynamicRule != nil {
+		return r.Status422(c, problemMemberTypeMismatch)
 	}
 	if input.MembershipType.Effective() == groupdomain.GroupMembershipDynamic && input.DynamicRule != nil {
 		defs := userdomain.BuiltinUserAttributeDefs()
@@ -266,7 +290,7 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 	group, err := groupusecases.CreateGroup(c.Request().Context(), adminGroupDeps(d), groupusecases.CreateGroupInput{
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
 		Email: input.Email, Attributes: input.Attributes,
-		Roles: input.Roles, MembershipType: input.MembershipType, Now: time.Now().UTC(),
+		Roles: input.Roles, MembershipType: input.MembershipType, MemberType: input.MemberType, Now: time.Now().UTC(),
 	})
 	if input.DynamicRule != nil && err == nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
 		_, err = groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, time.Now().UTC())
@@ -494,6 +518,9 @@ func HandleAddGroupMember(d Deps, c *echo.Context) error {
 	if body, ok := groupConflict(err); ok {
 		return r.Status409(c, body)
 	}
+	if errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+		return r.Status422(c, problemMemberTypeMismatch)
+	}
 	if err != nil {
 		return err
 	}
@@ -516,6 +543,54 @@ func HandleRemoveGroupMember(d Deps, c *echo.Context) error {
 	}
 	if body, ok := groupConflict(err); ok {
 		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return r.Status204(c, contract.NoContent())
+}
+
+// HandleAddGroupAgentMember は同じテナントの Agent をエージェントの Group へ加える (REQ-IDMANAGEMENT-117)。
+func HandleAddGroupAgentMember(d Deps, c *echo.Context) error {
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	r := contract.AddGroupAgentMember{}
+	actor, err := d.RequireAdmin(c)
+	if err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	err = groupusecases.AddAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+		return r.Status422(c, problemMemberTypeMismatch)
+	}
+	if err != nil {
+		return err
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return r.Status204(c, contract.NoContent())
+}
+
+// HandleRemoveGroupAgentMember は Agent をエージェントの Group から外す (REQ-IDMANAGEMENT-117)。
+func HandleRemoveGroupAgentMember(d Deps, c *echo.Context) error {
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	r := contract.RemoveGroupAgentMember{}
+	actor, err := d.RequireAdmin(c)
+	if err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	err = groupusecases.RemoveAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	if body, ok := groupMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+		return r.Status422(c, problemMemberTypeMismatch)
 	}
 	if err != nil {
 		return err
@@ -594,6 +669,7 @@ func adminGroupDeps(d Deps) groupusecases.AdminGroupDeps {
 		GroupAttrSchemaRepo:  d.GroupAttrSchemaRepo,
 		RoleDefinitions:      d.RoleDefinitions,
 		ProvisioningNotifier: d.GroupProvisioningNotifier,
+		AgentRepo:            d.AgentRepo,
 	}
 }
 
@@ -625,7 +701,7 @@ func toGroupSummaryResponse(group *groupdomain.Group, memberCount int) groupSumm
 		Email: group.Email, Attributes: httpdeps.ToAttributeValuesResponse(attributes),
 		Roles: slices.Clone(group.Roles), MemberCount: memberCount,
 		UpstreamManaged: group.UpstreamManaged, RoleDelegation: toGroupRoleDelegationResponse(group.RoleDelegation),
-		MembershipType: group.MembershipType.Effective(), CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
+		MembershipType: group.MembershipType.Effective(), MemberType: group.MemberType.Effective(), CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
 	}
 }
 

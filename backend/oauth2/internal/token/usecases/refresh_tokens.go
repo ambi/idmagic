@@ -47,9 +47,11 @@ type RefreshDeps struct {
 	// Applications は、クライアントの Application が無効か利用者の割り当てがないリフレッシュを拒む
 	// (REQ-OAUTH2-116)。nil なら判定しない。
 	Applications ApplicationUse
-	TokenIssuer  oauthports.TokenIssuer
-	Authorizer   accessports.Authorizer
-	Emit         func(spec.DomainEvent)
+	// AIApplications は、AI アプリのリフレッシュを割り当ての代わりに接続先の割当で確かめる (REQ-OAUTH2-122)。
+	AIApplications AIApplications
+	TokenIssuer    oauthports.TokenIssuer
+	Authorizer     accessports.Authorizer
+	Emit           func(spec.DomainEvent)
 }
 
 func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now time.Time) (*RefreshResult, error) {
@@ -114,7 +116,7 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		}
 	}
 	// 停止と解除はファミリーを失効させない。再び有効にしたときに同じトークンを通すためである。
-	withdrawn, err := refreshApplicationWithdrawn(ctx, deps.Applications, tenantID, client, record.UserID)
+	withdrawn, err := refreshApplicationWithdrawn(ctx, deps.Applications, deps.AIApplications, tenantID, client, record.UserID, optionalResource(record.Resource))
 	if err != nil {
 		return nil, err
 	}

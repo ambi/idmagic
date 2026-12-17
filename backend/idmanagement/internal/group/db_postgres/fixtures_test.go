@@ -9,7 +9,10 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
+	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
+	agentpg "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_postgres"
 	userpg "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_postgres"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
@@ -79,6 +82,20 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 		t.Fatalf("seed user: %v", err)
 	}
 	return user
+}
+
+// seedAgent は指定テナントに owner の Agent を作成して返す。
+func seedAgent(t *testing.T, db sharedpg.DB, tenantID, ownerUserID string) *agentdomain.Agent {
+	t.Helper()
+	now := testClock()
+	agent := &agentdomain.Agent{
+		ID: newUUID(t), TenantID: tenantID, Name: uniqueID("agent"), Kind: idmdomain.AgentKindAutonomous,
+		OwnerUserID: ownerUserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := (&agentpg.AgentRepository{Pool: db}).Save(context.Background(), agent); err != nil {
+		t.Fatalf("seed agent: %v", err)
+	}
+	return agent
 }
 
 // seedGroup は指定テナントにグループを作成して返す。

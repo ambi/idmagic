@@ -23,6 +23,7 @@
 | `description` | 説明 |
 | `email` | 部署のメーリングリストのような連絡先。形式だけを検査し、確認済みの印も一意性も持たない |
 | `roles` | メンバーへまとめて付与するロール |
+| `member_type` | `user`（人の Group。デフォルト）または `agent`（エージェントの Group）。作成のときにだけ選べる |
 | `membership_type` | `manual`（管理者が所属を決める）または `dynamic`（規則の評価だけが所属を決める）。作成のときにだけ選べる |
 | `upstream_managed` | 上流が所属を同期する Group である。取り込み元による作成で設定し、通常の編集で解除できない |
 | `role_delegation` | 自動所属からの業務ロールの付与を、管理者が承認したロール一覧と式、操作者と時刻に結び付けた記録 |
@@ -33,6 +34,11 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 どの Group にも属さない User の実効ロールは、直接付与したロールと同じである。
 
 - **判断**：実効ロールに優先順位や減算の規則を設けない。平らな和集合で足りるところに拒否の規則を入れると、評価の順序の複雑さだけが増える。
+エージェントの Group の成員は Agent だけであり、人の Group の成員は User だけである。
+エージェントの Group は、接続先の割当（REQ-OAUTH2-119）で Agent をまとめて扱うためにあり、ロールも連絡先も持たない。
+
+- **判断**：人とエージェントを一つの Group に混ぜない。人の Group への割当をエージェントの許可の根拠にしない規則（REQ-AUTHORIZATION-016）を保ったまま、エージェントをまとめて割り当てるためである。Microsoft Entra Agent ID も、Agent のユーザーをロールを割り当てられる Group に入れさせない。
+- **判断**：`member_type` を後から変えない。成員の種類が変わると既存の所属が成り立たなくなるためである。
 - **判断**：`membership_type` を後から変えない。手動の所属と動的な所属では既存のメンバーシップの意味が変わり、反転させると、どの経路で付いた所属なのかを後から復元できない。
 - **判断**：Group の属性を User の属性の定義へ統合せず、別の `GroupAttributeDef` で定義する。Group には、共有できる組み込みのカタログも、本人が編集する画面も、クレームとしての開示もないからである。
 - **判断**：メンバーシップを `Group` の境界に入れ、User には入れない。規則が指す Group がない状態や、削除した Group にメンバーが残る状態を一瞬でも作らないためである。逆向きにすると、User 一人の更新が、その人の属するすべての Group を直列化させる。
@@ -109,6 +115,23 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 - 下流のプロビジョニングへの通知に失敗した場合、IdManagement は、エラーを返し、確定した変更と発行したイベントを取り消さない。
 - **判断**：下流との不一致を呼び出し元が検知できるようにする。理由は[Group の確定後に通知の失敗を呼び出し元へ返す](../decisions.md#group-の確定後に通知の失敗を呼び出し元へ返す)を参照。
 - **例**：EX-IDMANAGEMENT-064-01
+
+#### REQ-IDMANAGEMENT-117 エージェントの Group は、手動の所属で Agent だけを成員にする
+
+- 管理者が `member_type=agent` の Group を作成したとき、IdManagement は、`membership_type=manual` の Group として作り、`GroupCreated` を発行し、下流のプロビジョニングへ通知しない。
+- 管理者が同じテナントの `killed` でない Agent をエージェントの Group へ追加したとき、IdManagement は、メンバーシップを作り、`GroupAgentMemberAdded` を発行する。
+- 管理者が Agent をエージェントの Group から外したとき、IdManagement は、メンバーシップを消し、`GroupAgentMemberRemoved` を発行する。
+- 管理者が同じ Agent を同じ Group へもう一度追加した場合、IdManagement は、成功を返し、`GroupAgentMemberAdded` を再発行しない。
+- 管理者がエージェントの Group を変更したとき、IdManagement は、下流のプロビジョニングへ通知しない。
+- 管理者が Agent を削除したとき、IdManagement は、その Agent のメンバーシップを消す。
+- 管理者が Group を読んだとき、IdManagement は、エージェントの Group では Agent の成員を ID、名前、状態とともに返す。
+- `member_type=agent` で、`membership_type=dynamic`、動的な規則、ロール、上流の管理を指定された場合、IdManagement は、422 と `group_member_type_mismatch` で拒否し、Group を作らない。
+- エージェントの Group へのロールの追加を要求された場合、IdManagement は、422 と `group_member_type_mismatch` で拒否し、Group を変えない。
+- 人の Group へ Agent の追加を要求された場合、IdManagement は、422 と `group_member_type_mismatch` で拒否し、メンバーシップを変えない。
+- エージェントの Group へ User の追加を要求された場合、IdManagement は、422 と `group_member_type_mismatch` で拒否し、メンバーシップを変えない。
+- Group の CSV の所属の取り込みでエージェントの Group を指す行を受けた場合、IdManagement は、その行を `group_member_type_mismatch` で失敗にし、メンバーシップを変えない。
+- 存在しない Agent、`killed` の Agent、別のテナントの Agent の追加を要求された場合、IdManagement は、404 と `agent_not_found` で拒否し、メンバーシップを作らない。
+- **判断**：エージェントの Group を下流へ通知しない。SCIM は Agent を表せず、下流のアプリケーションへ Agent を利用者として作らせないためである。
 
 ### 所属グループの参照
 

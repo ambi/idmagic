@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報と責任者、公開鍵を使う、SPIFFE ID を使う、あとで設定するの選択、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内、初期アクセス、段階ごとの進捗と失敗した段階からの再試行 |
+| 表示内容 | 基本情報と責任者、公開鍵を使う、SPIFFE ID を使う、あとで設定するの選択、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内、利用する接続先（割当は接続先の画面で行う）、段階ごとの進捗と失敗した段階からの再試行 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.Authorization.Operations.WriteRelationTuples | Agent、資格情報、関連付けと初期アクセスを順に登録し、結果を表示する | [Agent の登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
+| assign | success | 接続先で割り当てる | 常時 | UI 内の操作 | 移動先を表示する | [接続先](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
+| save | ready | 登録 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding | Agent、資格情報と関連付けを順に登録し、結果と接続先で割り当てる導線を表示する | [Agent の登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
 | retry | ready | 失敗した登録を再試行 | 途中の段階が失敗 | UI 内の操作 | 作成済みの対象を保ち、残りの設定を再試行する | [Agent の登録](admin-agent-create.md) / ready | 対象の識別子と操作の入力値 |
 | detail | success | 作成した Agent を開く | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 | registerProvider | ready | ワークロード ID 連携先を登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |

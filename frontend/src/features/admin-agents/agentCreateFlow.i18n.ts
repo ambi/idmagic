@@ -18,25 +18,23 @@ export const agentCreateFlowDictionary = defineDictionary(
     jwksUriLabel: 'JWKS の URL',
     jwksUriHelp:
       'エージェントが公開鍵を公開している https の URL です。鍵を更新しても、管理画面の操作は要りません。',
-    connectionsHeading: '利用する MCP リソースサーバーと操作',
+    connectionsHeading: '利用する接続先',
     connectionsHelp:
-      'このエージェントに使わせる操作を選びます。選ばなくても登録でき、後で「利用する MCP リソースサーバー」から変えられます。',
-    connectionsEmpty: '公開中のツールがある MCP リソースサーバーはまだありません。',
-    targetScopedNote:
-      '対象は登録後に「利用する MCP リソースサーバー」で選びます。選ぶまで、どの対象も許可しません。',
+      'このエージェントが使う接続先を選びます。登録では割り当てを作りません。登録の後、完了の画面から各接続先の画面へ進んで段階を割り当てます。',
+    connectionsEmpty: '有効な接続先はまだありません。',
     summary: '「{name}」を登録し、{auth}。{operations}',
     summaryAuthKey: '公開鍵で認証できるようにします',
     summaryAuthJwksUri: 'JWKS の URL の鍵で認証できるようにします',
     summaryAuthLater: '認証はまだ設定しません',
-    summaryOperations: '{operations} を許可します。',
-    summaryNoOperations: '操作はまだ許可しません。',
+    summaryOperations: '{operations} を使う準備をします。割り当ては接続先の画面で行います。',
+    summaryNoOperations: '接続先はまだ選びません。',
     stageAgent: 'エージェントは登録済みです。',
     stageClient: '認証用クライアントは追加済みです（{clientId}）。',
     stageBound: '認証用クライアントは紐付け済みです。',
     stageRetry: '再試行すると、未完了の段階だけを続けます。作り直しはしません。',
     resultHeading: '登録しました',
     resultIntro:
-      'エージェントの配置先へ次の値を渡します。トークンの要求ではスコープを省略できます。IdMagic が割り当てた操作から決めます。',
+      'エージェントの配置先へ次の値を渡します。トークンの要求ではスコープを省略できます。IdMagic が接続先の割り当てから決めます。',
     resultClientId: 'クライアント ID',
     resultTokenEndpoint: 'トークンエンドポイント',
     resultResources: 'MCP リソースサーバーのリソース',
@@ -44,6 +42,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     resultNoClient:
       '認証はまだ設定していません。エージェントの詳細の「クレデンシャルを管理」から追加します。',
     resultOpenAgent: 'エージェントの詳細を開く',
+    resultAssign: '接続先の画面で割り当てる',
     copy: 'コピー',
   },
   {
@@ -62,25 +61,23 @@ export const agentCreateFlowDictionary = defineDictionary(
     jwksUriLabel: 'JWKS URL',
     jwksUriHelp:
       'The https URL where the agent publishes its public keys. Rotating keys needs no change in the console.',
-    connectionsHeading: 'MCP resource servers and operations',
+    connectionsHeading: 'Connections to use',
     connectionsHelp:
-      'Choose the operations this agent may use. You can register without any and change them later in MCP resource servers.',
-    connectionsEmpty: 'No MCP resource server publishes tools yet.',
-    targetScopedNote:
-      'Choose its targets in MCP resource servers after registering. No target is allowed until then.',
+      'Choose the connections this agent uses. Registering creates no assignment; after registering, open each connection page from the result to assign a stage.',
+    connectionsEmpty: 'No active connection yet.',
     summary: 'Register "{name}", {auth}. {operations}',
     summaryAuthKey: 'and let it authenticate with a public key',
     summaryAuthJwksUri: 'and let it authenticate with keys from a JWKS URL',
     summaryAuthLater: 'without authentication for now',
-    summaryOperations: 'Allow {operations}.',
-    summaryNoOperations: 'No operations are allowed yet.',
+    summaryOperations: 'Prepare to use {operations}. Assign them on the connection pages.',
+    summaryNoOperations: 'No connection is chosen yet.',
     stageAgent: 'The agent is registered.',
     stageClient: 'The authentication client was added ({clientId}).',
     stageBound: 'The authentication client is bound.',
     stageRetry: 'Retrying continues only the unfinished steps. Nothing is added again.',
     resultHeading: 'Registered',
     resultIntro:
-      'Give these values to where the agent runs. Token requests can omit the scope; IdMagic decides it from the assigned operations.',
+      'Give these values to where the agent runs. Token requests can omit the scope; IdMagic decides it from the connection assignments.',
     resultClientId: 'Client ID',
     resultTokenEndpoint: 'Token endpoint',
     resultResources: 'MCP resource server resources',
@@ -88,6 +85,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     resultNoClient:
       'Authentication is not set up yet. Add it from Manage credentials on the agent.',
     resultOpenAgent: 'Open agent details',
+    resultAssign: 'Assign on the connection page',
     copy: 'Copy',
   },
 )

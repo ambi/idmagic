@@ -5124,6 +5124,95 @@
       ]
     },
     {
+      "name": "public.group_agent_members",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "agent_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "group_agent_members_agent_idx",
+          "def": "CREATE INDEX group_agent_members_agent_idx ON public.group_agent_members USING btree (tenant_id, agent_id)",
+          "table": "public.group_agent_members",
+          "columns": [
+            "tenant_id",
+            "agent_id"
+          ]
+        },
+        {
+          "name": "group_agent_members_pkey",
+          "def": "CREATE UNIQUE INDEX group_agent_members_pkey ON public.group_agent_members USING btree (group_id, agent_id)",
+          "table": "public.group_agent_members",
+          "columns": [
+            "group_id",
+            "agent_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "group_agent_members_agent_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE",
+          "table": "public.group_agent_members",
+          "referenced_table": "public.agents",
+          "columns": [
+            "tenant_id",
+            "agent_id"
+          ],
+          "referenced_columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        {
+          "name": "group_agent_members_group_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id, group_id) REFERENCES groups(tenant_id, id) ON DELETE CASCADE",
+          "table": "public.group_agent_members",
+          "referenced_table": "public.groups",
+          "columns": [
+            "tenant_id",
+            "group_id"
+          ],
+          "referenced_columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        {
+          "name": "group_agent_members_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (group_id, agent_id)",
+          "table": "public.group_agent_members",
+          "referenced_table": "",
+          "columns": [
+            "group_id",
+            "agent_id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.group_members",
       "type": "BASE TABLE",
       "columns": [
@@ -5298,6 +5387,12 @@
           "name": "role_delegation",
           "type": "jsonb",
           "nullable": true
+        },
+        {
+          "name": "member_type",
+          "type": "text",
+          "nullable": false,
+          "default": "'user'::text"
         }
       ],
       "indexes": [
@@ -5330,6 +5425,19 @@
       ],
       "constraints": [
         {
+          "name": "groups_agent_members_manual",
+          "type": "CHECK",
+          "def": "CHECK (((member_type = 'user'::text) OR ((membership_type = 'manual'::text) AND (NOT upstream_managed) AND (jsonb_array_length(roles) = 0))))",
+          "table": "public.groups",
+          "referenced_table": "",
+          "columns": [
+            "member_type",
+            "membership_type",
+            "upstream_managed",
+            "roles"
+          ]
+        },
+        {
           "name": "groups_description_length",
           "type": "CHECK",
           "def": "CHECK (((description IS NULL) OR (char_length(description) <= 500)))",
@@ -5347,6 +5455,16 @@
           "referenced_table": "",
           "columns": [
             "email"
+          ]
+        },
+        {
+          "name": "groups_member_type_check",
+          "type": "CHECK",
+          "def": "CHECK ((member_type = ANY (ARRAY['user'::text, 'agent'::text])))",
+          "table": "public.groups",
+          "referenced_table": "",
+          "columns": [
+            "member_type"
           ]
         },
         {
@@ -6702,6 +6820,12 @@
           "name": "downstream",
           "type": "jsonb",
           "nullable": true
+        },
+        {
+          "name": "ai_application_ids",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
         }
       ],
       "indexes": [
@@ -15958,6 +16082,36 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.group_agent_members",
+      "columns": [
+        "tenant_id",
+        "agent_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.agents",
+      "parent_columns": [
+        "tenant_id",
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id, agent_id) REFERENCES agents(tenant_id, id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.group_agent_members",
+      "columns": [
+        "tenant_id",
+        "group_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.groups",
+      "parent_columns": [
+        "tenant_id",
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id, group_id) REFERENCES groups(tenant_id, id) ON DELETE CASCADE"
     },
     {
       "table": "public.group_members",

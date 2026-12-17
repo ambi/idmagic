@@ -46,19 +46,20 @@ type CrossAppAccessRedeemPolicy struct {
 }
 
 type McpResourceServer struct {
-	TenantID    string
-	ID          string
-	Resource    string
-	Name        string
-	Scopes      []byte
-	ClientID    pgtype.Text
-	AccessRules []byte
-	Hosting     []byte
-	State       string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	ScopeHints  []byte
-	Downstream  []byte
+	TenantID         string
+	ID               string
+	Resource         string
+	Name             string
+	Scopes           []byte
+	ClientID         pgtype.Text
+	AccessRules      []byte
+	Hosting          []byte
+	State            string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ScopeHints       []byte
+	Downstream       []byte
+	AiApplicationIds []byte
 }
 
 type Oauth2Client struct {

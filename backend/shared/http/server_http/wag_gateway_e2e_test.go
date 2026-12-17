@@ -31,11 +31,16 @@ func newWAGGatewayFixture(t *testing.T) *wagGatewayFixture {
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
+	// 削除は変更度を登録せず「すべて」の段階にだけ含め、閲覧と書き込みは読み取りの段階に含める。
 	tool := func(id, name, scope string) oauthdomain.ResourceAccessRule {
-		return oauthdomain.ResourceAccessRule{
+		rule := oauthdomain.ResourceAccessRule{
 			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{scope},
 			Tool: &oauthdomain.ResourceAccessTool{ID: id, Name: name, DisplayName: name},
 		}
+		if id != "delete" {
+			rule.Tool.Impact = &oauthdomain.PermissionImpact{Changes: "none", PersonalData: new(bool)}
+		}
+		return rule
 	}
 	server.Scopes = []string{"tools:read", "tools:write"}
 	server.AccessRules = []oauthdomain.ResourceAccessRule{
@@ -73,11 +78,11 @@ func wagGatewayProvider(f *wagFixture, realm string) map[string]any {
 	return provider
 }
 
-// assign は操作を発行ポリシーへ割り当て、取り消しに使う関係を返す。
-func (f *wagGatewayFixture) assign(t *testing.T, operation string) map[string]any {
+// assign は接続先の「読み取り」の段階を発行ポリシーへ割り当て、取り消しに使う関係を返す。
+func (f *wagGatewayFixture) assign(t *testing.T) map[string]any {
 	t.Helper()
 	tuple := map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID + "/" + operation, "relation": "invoke",
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID, "relation": "use_read",
 		"subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}
 	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple}})
@@ -101,8 +106,7 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 //spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割当のない操作、スコープの不足、交換の許可を拒否して、上流へ提示トークンを渡さない。
 func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	f := newWAGGatewayFixture(t)
-	f.assign(t, "read")
-	f.assign(t, "write")
+	f.assign(t)
 	token := f.token(t, "assigned")
 
 	session := f.connect(t, token)
@@ -148,7 +152,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 //spec:covers REQ-OAUTH2-114, REQ-OAUTH2-115, REQ-OAUTH2-083, REQ-AUTHORIZATION-016: 割当の取消、発行元の無効化と設定変更、テナントの受け入れの無効化の後は、発行済みトークンによる次の評価を拒否する。
 func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 	f := newWAGGatewayFixture(t)
-	assignment := f.assign(t, "read")
+	assignment := f.assign(t)
 	token := f.token(t, "revocation")
 	if status := f.callRead(t, token); status != http.StatusOK {
 		t.Fatalf("before revocation: %d", status)
@@ -158,7 +162,7 @@ func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 	if status := f.callRead(t, token); status != http.StatusForbidden {
 		t.Fatalf("after assignment revocation: %d", status)
 	}
-	f.assign(t, "read")
+	f.assign(t)
 	if status := f.callRead(t, token); status != http.StatusOK {
 		t.Fatalf("after reassignment: %d", status)
 	}
@@ -187,7 +191,7 @@ func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-115, REQ-AUTHORIZATION-006, REQ-WORKLOADIDENTITY-020: 別テナントの同じ発行元とポリシーの割当とトークンは Gateway の判定に寄与しない。
 func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	f := newWAGGatewayFixture(t)
-	f.assign(t, "read")
+	f.assign(t)
 	otherKey := newWAGKey(t)
 	other := &wagFixture{t: t, stack: f.s, key: otherKey, cookies: f.wag.cookies}
 	other.setEnabled(stack.OtherRealm, true)
@@ -205,8 +209,8 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	}
 	// 他テナントで同じ主体の文字列へ割り当てても、このテナントの判定は変わらない。
 	otherAssignment := map[string]any{"writes": []any{map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID + "/delete",
-		"relation": "invoke", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID,
+		"relation": "use_all", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}}}
 	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", otherAssignment), http.StatusOK)
 	if response, _ := f.post(t, "delete_document", gatewayBearer(f.token(t, "cross-assignment"))); response.StatusCode != http.StatusForbidden {

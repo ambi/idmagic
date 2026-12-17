@@ -20,6 +20,13 @@ enum GroupMembershipType {
 }
 
 
+@doc("Group の成員の種類。`user` は人の Group、`agent` はエージェントの Group で、作成時にだけ選べる（REQ-IDMANAGEMENT-117）。")
+enum GroupMemberType {
+  user: "user",
+  agent: "agent",
+}
+
+
 @doc("GroupMember を作った唯一の経路。CSV では読み取り専用である。メンバーシップの行は `membership_state` で望むメンバーシップを示し、既存のものを変換することはないので、`dynamic_rule` のメンバーシップは、ローカルのファイルが解除したり所有者を付け替えたりせず、拒否する。")
 enum GroupMembershipSource {
   manual: "manual",
@@ -849,6 +856,8 @@ model GroupCreateRequest {
   email?: string;
   attributes?: Record<AttributeValue>;
   roles?: string[];
+  @doc("省くと `user`。`agent` の Group はロール、動的な規則を持てない。")
+  member_type?: GroupMemberType;
   membership_type?: GroupMembershipType;
   dynamic_rule?: DynamicGroupRuleRequest;
 }
@@ -878,6 +887,7 @@ model GroupSummaryResponse {
   attributes?: Record<AttributeValue>;
   roles: string[] | null;
   member_count: int64;
+  member_type: GroupMemberType;
   membership_type: GroupMembershipType;
   dynamic_rule?: DynamicGroupRule;
   upstream_managed?: boolean;
@@ -907,6 +917,19 @@ model GroupMemberResponse {
   preferred_username: string;
   created_at: utcDateTime;
 }
+
+
+@doc("エージェントの Group の成員である Agent の表現。")
+model GroupAgentMemberResponse {
+  agent_id: string;
+  name: string;
+  status: string;
+  created_at: utcDateTime;
+}
+
+
+@doc("Group の成員の種類が合わない。人の Group へ Agent を、エージェントの Group へ User を追加しようとしたか、エージェントの Group にロール、動的な規則、上流の管理を指定した。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:group_member_type_mismatch` である。")
+model GroupMemberTypeMismatchError is ProblemDetails;
 
 
 @doc("ユーザーの詳細の表示のような画面からメンバーシップを作るときに、`group_id` を指定する任意のリクエストボディ。")
@@ -1551,6 +1574,28 @@ model GroupMemberRemoved {
   actorUserId: string;
   groupId: string;
   userId: string;
+}
+
+
+@doc("管理者が Agent をエージェントの Group のメンバーにした。すでにメンバーだったときは発行しない（REQ-IDMANAGEMENT-117）。")
+model GroupAgentMemberAdded {
+  occurredAt: utcDateTime;
+  @doc("グループが属するテナント。")
+  tenantId: string;
+  actorUserId: string;
+  groupId: string;
+  agentId: string;
+}
+
+
+@doc("管理者が Agent をエージェントの Group から外したか、Group か Agent の削除によってメンバーシップが解除された。メンバーでなかったときは発行しない（REQ-IDMANAGEMENT-117）。")
+model GroupAgentMemberRemoved {
+  occurredAt: utcDateTime;
+  @doc("グループが属するテナント。")
+  tenantId: string;
+  actorUserId: string;
+  groupId: string;
+  agentId: string;
 }
 
 

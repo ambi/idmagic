@@ -402,6 +402,9 @@ model McpResourceServerRequest {
   state?: McpResourceServerState;
   @doc("セルフホスト型だけが持てる上流の宛先（REQ-OAUTH2-117）。省略は維持、null は解除。")
   downstream?: McpDownstreamDestination | null;
+  @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
+  @maxItems(50)
+  ai_application_ids?: string[];
 }
 
 
@@ -420,6 +423,8 @@ model McpResourceServerResponse {
   access_rules: ResourceAccessRule[];
   state: McpResourceServerState;
   downstream?: McpDownstreamDestination;
+  @doc("AI アプリとして許可したアプリケーションの ID。削除したアプリケーションの ID は含めない（REQ-OAUTH2-121）。")
+  ai_application_ids: string[];
   created_at: utcDateTime;
   updated_at: utcDateTime;
 }
@@ -1350,11 +1355,10 @@ model ResourceAccessLimit {
 
 @doc("接続先で公開する MCP ツールと表示名。対象別の規則では対象 ID を読む引数を宣言する。")
 model ResourceAccessTool {
+  @doc("ツールの影響度。`changes` は、このツールを含む割当の段階を決める（REQ-OAUTH2-083）。省くと「すべて」の段階にだけ含む。")
   impact?: PermissionImpact;
   @doc("サーバーが発行する操作の識別子。入力された値は使わず、削除後の再登録には新しい値を発行する。")
   id?: string;
-  @doc("応答に含む不透明な割当先の参照。入力された値は使わない。")
-  assignment_resource_id?: string;
   @pattern("^[^:#]+$")
   @minLength(1)
   @maxLength(128)

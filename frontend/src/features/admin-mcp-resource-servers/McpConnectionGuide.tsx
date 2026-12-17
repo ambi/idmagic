@@ -32,7 +32,7 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
           {hosting ? t.connectionPublish : t.selfHostedConnectionPublish}{' '}
           <a
             className="text-blue-700 underline"
-            href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}/access`)}
+            href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
           >
             {t.accessTitle}
           </a>

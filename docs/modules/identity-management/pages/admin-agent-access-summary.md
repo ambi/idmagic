@@ -30,6 +30,7 @@ Agent に関連する認証、委任、リソースへの権限を確認する
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | server | ready | 対象リソースサーバーを編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](../../oauth2/pages/admin-mcp-resource-server-edit.md) / ready | なし |
+| assign | ready | 接続先の画面で割り当てる | 常時 | UI 内の操作 | 移動先を表示する | [接続先](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
 | user | ready | 委任したユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー詳細](admin-user-detail.md) / ready | ユーザー ID |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 

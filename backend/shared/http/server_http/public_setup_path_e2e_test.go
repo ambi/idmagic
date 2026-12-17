@@ -194,8 +194,12 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	if err != nil || (response.StatusCode != http.StatusFound && response.StatusCode != http.StatusSeeOther) {
 		t.Fatalf("authorize status=%d body=%s error=%v", response.StatusCode, raw, err)
 	}
-	browser.SignIn(t, username, setupPassword)
-	redirect, err := url.Parse(browser.Consent(t, "allow"))
+	location, ok := browser.SignIn(t, username, setupPassword)["redirect_to"].(string)
+	if !ok {
+		// 以前の同意が残っていなければ、同意画面を通してからリダイレクトされる。
+		location = browser.Consent(t, "allow")
+	}
+	redirect, err := url.Parse(location)
 	if err != nil {
 		t.Fatal(err)
 	}

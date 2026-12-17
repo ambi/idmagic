@@ -17,7 +17,7 @@ func TestMcpCatalogGatewayEnforcesCurrentAssignments(t *testing.T) {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
 	server.AccessRules = []oauthdomain.ResourceAccessRule{
-		{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + "read_document", Name: "read_document", DisplayName: "閲覧"}},
+		{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + "read_document", Name: "read_document", DisplayName: "閲覧", Impact: &oauthdomain.PermissionImpact{Changes: "none", PersonalData: new(bool)}}},
 		{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + "delete_document", Name: "delete_document", DisplayName: "削除"}},
 	}
 	save := func() {
@@ -27,7 +27,7 @@ func TestMcpCatalogGatewayEnforcesCurrentAssignments(t *testing.T) {
 		}
 	}
 	save()
-	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID + "/operation-read_document", "relation": "invoke", "subject_type": "agent", "subject_id": "A1"}
+	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": "A1"}
 	change := func(key string, tuple map[string]any) {
 		f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{key: []any{tuple}})
 	}

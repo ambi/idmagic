@@ -67,6 +67,9 @@ type IntrospectDeps struct {
 	// Applications は、トークンのクライアントの Application の状態と利用者の割り当てを引く
 	// (REQ-OAUTH2-116)。nil なら Application の判定を行わない。
 	Applications ApplicationUse
+	// AIApplications は、AI アプリのトークンを割り当ての代わりに接続先の割当で確かめる (REQ-OAUTH2-122)。
+	// 結ばない配線では AI アプリのトークンもアプリケーションの割り当てで確かめる。
+	AIApplications AIApplications
 }
 
 // AccessTokenIsRevoked は署名検証を通過済みの access token が、その後に失効させられて
@@ -110,7 +113,7 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 	if revoked, err := userRevoked(ctx, deps, tenantID, r.Sub, issuedAt); err != nil || revoked {
 		return revoked, err
 	}
-	if withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Clients, tenantID, r.ClientID, r.Sub); err != nil || withdrawn {
+	if withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.AIApplications, deps.Clients, tenantID, r.ClientID, r.Sub, tokenResource(r.Aud)); err != nil || withdrawn {
 		return withdrawn, err
 	}
 	if deps.AgentRepo == nil {
@@ -292,7 +295,7 @@ func introspectRefreshToken(ctx context.Context, deps IntrospectDeps, token stri
 	if !active {
 		return &IntrospectionResponse{Active: false}, true, nil
 	}
-	withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Clients, rec.TenantID, rec.ClientID, rec.UserID)
+	withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.AIApplications, deps.Clients, rec.TenantID, rec.ClientID, rec.UserID, optionalResource(rec.Resource))
 	if err != nil {
 		return nil, false, err
 	}

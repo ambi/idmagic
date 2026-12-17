@@ -135,6 +135,8 @@ erDiagram
     }
     group_members {
     }
+    group_agent_members {
+    }
     dynamic_group_rules {
     }
     tenant_user_attribute_schemas {
@@ -211,6 +213,8 @@ erDiagram
     tenants ||--o{ groups : グループを持つ
     groups ||--o{ group_members : メンバーを持つ
     users ||--o{ group_members : 所属する
+    groups ||--o{ group_agent_members : Agentのメンバーを持つ
+    agents ||--o{ group_agent_members : 所属する
     groups ||--o| dynamic_group_rules : 動的規則を持つ
     tenants ||--|| tenant_user_attribute_schemas : 利用者属性を定義する
     tenants ||--|| tenant_group_attribute_schemas : グループ属性を定義する
@@ -268,6 +272,7 @@ erDiagram
 | `user_unique_attribute_values` | IdManagement | 複合主キーの一部 | 属性スキーマで `unique` と定義した属性の、削除されていない User の値。User の保存と同じトランザクションで書き、主キーが値の重なりを拒否する |
 | `groups` | IdManagement | 非キーカラム | グループの Aggregate。属性、ロール、所属の決め方（静的、動的）を格納する |
 | `group_members` | IdManagement | なし | グループと利用者の所属。手動か動的規則かという所属の由来も記録する |
+| `group_agent_members` | IdManagement | 非キーカラム | エージェントの Group と Agent の所属。手動の所属だけを持ち、Group か Agent の削除で消える |
 | `dynamic_group_rules` | IdManagement | 非キーカラム | 動的グループの所属を決める式と、式が参照する属性 |
 | `tenant_user_attribute_schemas` | IdManagement | 単独主キー | テナントが定義する利用者の拡張属性 |
 | `tenant_group_attribute_schemas` | IdManagement | 単独主キー | テナントが定義するグループの拡張属性 |

@@ -31,6 +31,7 @@ func groupFromRow(row *Group) (*groupdomain.Group, error) {
 		CreatedAt:       row.CreatedAt,
 		UpdatedAt:       row.UpdatedAt,
 		MembershipType:  groupdomain.GroupMembershipType(row.MembershipType),
+		MemberType:      groupdomain.GroupMemberType(row.MemberType),
 		UpstreamManaged: row.UpstreamManaged,
 	}
 	if row.Description.Valid {
@@ -211,6 +212,7 @@ func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) er
 		Attributes:      attributesJSON,
 		Roles:           rolesJSON,
 		MembershipType:  string(group.MembershipType.Effective()),
+		MemberType:      string(group.MemberType.Effective()),
 		UpstreamManaged: group.UpstreamManaged,
 		RoleDelegation:  delegationJSON,
 		CreatedAt:       group.CreatedAt,
@@ -409,4 +411,54 @@ func (r *GroupRepository) RemoveMember(ctx context.Context, tenantID, groupID, u
 		return false, err
 	}
 	return n > 0, nil
+}
+
+func (r *GroupRepository) ListAgentMembersByGroup(ctx context.Context, tenantID, groupID string) ([]*groupdomain.GroupAgentMember, error) {
+	if !sharedpg.IsUUIDText(groupID) {
+		return []*groupdomain.GroupAgentMember{}, nil
+	}
+	rows, err := New(r.Pool).ListGroupAgentMembers(ctx, ListGroupAgentMembersParams{TenantID: tenantID, GroupID: groupID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*groupdomain.GroupAgentMember, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, &groupdomain.GroupAgentMember{GroupID: row.GroupID, AgentID: row.AgentID, CreatedAt: row.CreatedAt})
+	}
+	return out, nil
+}
+
+func (r *GroupRepository) ListGroupIDsByAgent(ctx context.Context, tenantID, agentID string) ([]string, error) {
+	if !sharedpg.IsUUIDText(agentID) {
+		return []string{}, nil
+	}
+	return New(r.Pool).ListGroupIDsByAgent(ctx, ListGroupIDsByAgentParams{TenantID: tenantID, AgentID: agentID})
+}
+
+func (r *GroupRepository) AddAgentMember(ctx context.Context, tenantID string, member *groupdomain.GroupAgentMember) (bool, error) {
+	n, err := New(r.Pool).AddGroupAgentMember(ctx, AddGroupAgentMemberParams{
+		TenantID: tenantID, GroupID: member.GroupID, AgentID: member.AgentID, CreatedAt: member.CreatedAt,
+	})
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func (r *GroupRepository) RemoveAgentMember(ctx context.Context, tenantID, groupID, agentID string) (bool, error) {
+	if !sharedpg.IsUUIDText(groupID) || !sharedpg.IsUUIDText(agentID) {
+		return false, nil
+	}
+	n, err := New(r.Pool).RemoveGroupAgentMember(ctx, RemoveGroupAgentMemberParams{TenantID: tenantID, GroupID: groupID, AgentID: agentID})
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+func (r *GroupRepository) RemoveAgentMemberships(ctx context.Context, tenantID, agentID string) error {
+	if !sharedpg.IsUUIDText(agentID) {
+		return nil
+	}
+	return New(r.Pool).RemoveAgentGroupMemberships(ctx, RemoveAgentGroupMembershipsParams{TenantID: tenantID, AgentID: agentID})
 }

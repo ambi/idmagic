@@ -30,6 +30,8 @@ type mcpResourceServerRequest struct {
 	Hosting     *oauthdomain.HostedMcpConfiguration `json:"hosting"`
 	// Downstream は省くと変えず、null なら除く (REQ-OAUTH2-117)。
 	Downstream json.RawMessage `json:"downstream"`
+	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
+	AIApplicationIDs *[]string `json:"ai_application_ids"`
 }
 
 // applyDownstream は本文の downstream を登録へ写す。読めない値は不正な本文として扱う。
@@ -50,10 +52,6 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 	accessRules := make([]resourceAccessRuleResponse, len(m.AccessRules))
 	for i, rule := range m.AccessRules {
 		accessRules[i] = toResourceAccessRuleResponse(rule)
-		// 保存表現のキー規約を画面へ持ち出さず、割当先を不透明な参照として返す。
-		if accessRules[i].Tool != nil {
-			accessRules[i].Tool.AssignmentResourceID = m.OperationResourceID(rule)
-		}
 	}
 	response := map[string]any{
 		"tenant_id":    m.TenantID,
@@ -62,9 +60,11 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		"name":         m.Name,
 		"scopes":       m.Scopes,
 		"access_rules": accessRules,
-		"state":        m.State,
-		"created_at":   m.CreatedAt,
-		"updated_at":   m.UpdatedAt,
+		// 許可した AI アプリがない登録も null でなく空の配列で返す。
+		"ai_application_ids": nonNilStrings(m.AIApplicationIDs),
+		"state":              m.State,
+		"created_at":         m.CreatedAt,
+		"updated_at":         m.UpdatedAt,
 	}
 	if len(m.ScopeHints) > 0 {
 		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
@@ -92,7 +92,11 @@ func (d Deps) handleListAdminMcpResourceServers(c *echo.Context) error {
 	slices.SortFunc(servers, func(a, b *oauthdomain.McpResourceServer) int { return strings.Compare(a.Resource, b.Resource) })
 	out := make([]map[string]any, len(servers))
 	for i, s := range servers {
-		out[i] = toMcpResourceServerResponse(s)
+		view, err := d.withoutDeletedAIApplications(c.Request().Context(), s)
+		if err != nil {
+			return err
+		}
+		out[i] = toMcpResourceServerResponse(view)
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"resource_servers": out})
 }
@@ -220,6 +224,9 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if req.ClientID != nil {
 		m.ClientID = *req.ClientID
 	}
+	if req.AIApplicationIDs != nil {
+		m.AIApplicationIDs = *req.AIApplicationIDs
+	}
 	if !req.applyDownstream(m) {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
@@ -254,6 +261,10 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
+	existing, err = d.withoutDeletedAIApplications(c.Request().Context(), existing)
+	if err != nil {
+		return err
+	}
 	before := resourceImpact(existing)
 	if req.ScopeHints != nil {
 		existing.ScopeHints = req.ScopeHints
@@ -284,6 +295,9 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if req.State != "" {
 		existing.State = req.State
 	}
+	if req.AIApplicationIDs != nil {
+		existing.AIApplicationIDs = *req.AIApplicationIDs
+	}
 	if !req.applyDownstream(existing) {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
@@ -311,7 +325,6 @@ func prepareMcpToolIDs(rules, previous []oauthdomain.ResourceAccessRule) error {
 		if rules[i].Tool == nil {
 			continue
 		}
-		rules[i].Tool.AssignmentResourceID = ""
 		id := ids[rules[i].Tool.Name]
 		if id == "" {
 			var err error
@@ -379,6 +392,12 @@ func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.Mcp
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", problem)
 		return support.ErrResponseWritten
 	}
+	if ok, err := d.knownAIApplications(c.Request().Context(), m); err != nil {
+		return err
+	} else if !ok {
+		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "ai_application_ids must name OIDC applications of the tenant.")
+		return support.ErrResponseWritten
+	}
 	if m.Hosting != nil {
 		if err := d.provisionMcpGatewayKey(c.Request().Context(), m.ID); err != nil {
 			_ = support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The gateway signing key is unavailable.")
@@ -442,7 +461,47 @@ func (d Deps) writeMcpResourceServer(c *echo.Context, status int, m *oauthdomain
 	return support.NoStoreJSON(c, status, response)
 }
 
+// knownAIApplications は、許可する AI アプリがすべて同じテナントの OIDC のアプリケーションかを返す (REQ-OAUTH2-121)。
+// Application の口がない配線では、AI アプリを使えないので、許可の指定を受け付けない。
+func (d Deps) knownAIApplications(ctx context.Context, m *oauthdomain.McpResourceServer) (bool, error) {
+	if len(m.AIApplicationIDs) == 0 {
+		return true, nil
+	}
+	if d.AIApplications.Gate == nil {
+		return false, nil
+	}
+	found, err := d.AIApplications.Gate.OIDCApplicationIDs(ctx, m.TenantID, m.AIApplicationIDs)
+	if err != nil {
+		return false, err
+	}
+	return len(found) == len(m.AIApplicationIDs), nil
+}
+
+// withoutDeletedAIApplications は、削除したアプリケーションを許可の一覧から除いた登録を返す (REQ-OAUTH2-121)。
+// 更新は、この結果を元に保存するので、削除したアプリケーションの ID が更新を拒ませることはない。
+func (d Deps) withoutDeletedAIApplications(ctx context.Context, m *oauthdomain.McpResourceServer) (*oauthdomain.McpResourceServer, error) {
+	if len(m.AIApplicationIDs) == 0 || d.AIApplications.Gate == nil {
+		return m, nil
+	}
+	found, err := d.AIApplications.Gate.OIDCApplicationIDs(ctx, m.TenantID, m.AIApplicationIDs)
+	if err != nil {
+		return nil, err
+	}
+	view := *m
+	view.AIApplicationIDs = nil
+	for _, id := range m.AIApplicationIDs {
+		if found[id] {
+			view.AIApplicationIDs = append(view.AIApplicationIDs, id)
+		}
+	}
+	return &view, nil
+}
+
 func (d Deps) mcpResourceServerResponse(ctx context.Context, m *oauthdomain.McpResourceServer) (map[string]any, error) {
+	m, err := d.withoutDeletedAIApplications(ctx, m)
+	if err != nil {
+		return nil, err
+	}
 	response := toMcpResourceServerResponse(m)
 	if m.Hosting != nil {
 		key, err := d.mcpGatewayKey(ctx, m.ID)
@@ -452,4 +511,11 @@ func (d Deps) mcpResourceServerResponse(ctx context.Context, m *oauthdomain.McpR
 		response["gateway_dpop_jwk"] = key.PublicJWK
 	}
 	return response, nil
+}
+
+func nonNilStrings(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }

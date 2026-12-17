@@ -228,6 +228,10 @@ func planGroupMembershipImportRow(
 	if column, code := verifyGroupMembershipRowTarget(row, index.group); code != "" {
 		return groupdomain.RejectedGroupMembershipImportRow(row.Number, column, code)
 	}
+	// 所属の CSV は User だけを扱うので、エージェントの Group を指す行は所属を変えない (REQ-IDMANAGEMENT-117)。
+	if index.group.MemberType.Effective() == groupdomain.GroupMemberAgent {
+		return groupdomain.RejectedGroupMembershipImportRow(row.Number, "group_id", "group_member_type_mismatch")
+	}
 	identifier, code := groupdomain.GroupMembershipCSVIdentifierOf(row)
 	if code != "" {
 		return groupdomain.RejectedGroupMembershipImportRow(row.Number, "", code)
