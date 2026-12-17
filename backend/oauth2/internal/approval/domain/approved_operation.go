@@ -6,21 +6,14 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"io"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ambi/idmagic/backend/shared/protocol/jsonobject"
 )
-
-// maxSafeJSONInteger is the largest magnitude a float64 holds without merging neighbours.
-const maxSafeJSONInteger = 1 << 53
-
-// maxSafeSignificantDigits is the precision every float64 round-trips in decimal.
-const maxSafeSignificantDigits = 15
 
 // ErrInvalidOperationParameters means the actual arguments have no single meaning to compare.
 var ErrInvalidOperationParameters = errors.New("operation parameters are not a comparable JSON object")
@@ -68,100 +61,16 @@ func CanonicalizeOperationParameters(raw string) (string, error) {
 
 // DecodeStrictJSONObject reads a JSON object under the same refusals. An empty input is an empty object.
 func DecodeStrictJSONObject(raw string) (map[string]any, error) {
-	if strings.TrimSpace(raw) == "" {
-		return map[string]any{}, nil
-	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.UseNumber()
-	value, err := decodeStrictJSON(decoder)
+	fields, err := jsonobject.DecodeStrict(raw)
 	if err != nil {
-		return nil, ErrInvalidOperationParameters
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, ErrInvalidOperationParameters
-	}
-	fields, ok := value.(map[string]any)
-	if !ok {
 		return nil, ErrInvalidOperationParameters
 	}
 	return fields, nil
 }
 
-func decodeStrictJSON(decoder *json.Decoder) (any, error) {
-	token, err := decoder.Token()
-	if err != nil {
-		return nil, err
-	}
-	switch typed := token.(type) {
-	case json.Delim:
-		if typed == '[' {
-			return decodeStrictArray(decoder)
-		}
-		return decodeStrictObject(decoder)
-	case json.Number:
-		number, err := typed.Float64()
-		if err != nil || math.Abs(number) >= maxSafeJSONInteger || significantDigits(typed.String()) > maxSafeSignificantDigits {
-			return nil, ErrInvalidOperationParameters
-		}
-		return number, nil
-	default:
-		return typed, nil
-	}
-}
-
-// significantDigits counts the mantissa digits of a JSON number, ignoring leading zeros.
-func significantDigits(number string) int {
-	mantissa, _, _ := strings.Cut(strings.ToLower(number), "e")
-	mantissa = strings.TrimLeft(strings.NewReplacer("-", "", ".", "").Replace(mantissa), "0")
-	return len(mantissa)
-}
-
-func decodeStrictArray(decoder *json.Decoder) (any, error) {
-	out := []any{}
-	for decoder.More() {
-		value, err := decodeStrictJSON(decoder)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, value)
-	}
-	_, err := decoder.Token()
-	return out, err
-}
-
-func decodeStrictObject(decoder *json.Decoder) (any, error) {
-	out := map[string]any{}
-	for decoder.More() {
-		token, err := decoder.Token()
-		if err != nil {
-			return nil, err
-		}
-		key, _ := token.(string)
-		if _, duplicate := out[key]; duplicate {
-			return nil, ErrInvalidOperationParameters
-		}
-		value, err := decodeStrictJSON(decoder)
-		if err != nil {
-			return nil, err
-		}
-		out[key] = value
-	}
-	_, err := decoder.Token()
-	return out, err
-}
-
-// DigestOperationFields digests decoded fields. encoding/json orders map keys, which makes
-// the encoding independent of the key order and whitespace of the input.
+// DigestOperationFields digests decoded fields independently of key order and whitespace.
 func DigestOperationFields(fields map[string]any) (string, error) {
-	if fields == nil {
-		fields = map[string]any{}
-	}
-	encoded, err := json.Marshal(fields)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(encoded)
-	return hex.EncodeToString(sum[:]), nil
+	return jsonobject.Digest(fields)
 }
 
 // OperationStartDigest は、評価が起票する操作の重複を見分ける digest である。明細の各要素を長さ付きで
