@@ -65,7 +65,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	full := &oauthdomain.McpResourceServer{
 		TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/mcp", Name: "Round trip", Scopes: []string{"pay"},
 		ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, ClientID: "client-" + id,
-		Hosting: &oauthdomain.HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"}},
+		Hosting:          &oauthdomain.HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"}},
 		AIApplicationIDs: []string{"app-" + id},
 		AccessRules: []oauthdomain.ResourceAccessRule{{
 			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", Name: "pay", DisplayName: "支払う", ResourceIDArgument: "account_id"},

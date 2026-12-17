@@ -6820,6 +6820,12 @@
           "name": "downstream",
           "type": "jsonb",
           "nullable": true
+        },
+        {
+          "name": "ai_application_ids",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
         }
       ],
       "indexes": [
