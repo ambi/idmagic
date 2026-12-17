@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/http/httpproxy"
+
+	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 )
@@ -22,16 +25,18 @@ var errNonPublicDestination = errors.New("delivery_endpoint does not resolve to 
 
 // HTTPSecurityEventPusher POSTs the SET's compact serialization to the
 // receiver's delivery_endpoint. 接続のたびに解決先を検査し、検査したアドレスへだけ接続する
-// (REQ-SHAREDSIGNALS-017)。環境のプロキシを使うと検査がプロキシへ向かい、接続の再利用は次の要求の
-// 解決先を検査しないので、どちらも使わない。リダイレクトには従わない。
+// (REQ-SHAREDSIGNALS-017)。運用者の転送プロキシは検査済みの宛先に限って使う
+// (REQ-SYSTEM-038)。接続の再利用は次の要求の解決先を検査しないので使わない。
+// リダイレクトには従わない。
 type HTTPSecurityEventPusher struct {
 	// Client is exported so tests can inject httptest.Server.Client()
 	// directly, bypassing the public-IP dial restriction against loopback
 	// test servers (backend/provisioning/client_scim.Client.HTTPClient
 	// precedent). NewHTTPSecurityEventPusher sets it to the SSRF-safe
 	// client; production code should always go through that constructor.
-	Client *http.Client
-	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	Client      *http.Client
+	lookup      func(ctx context.Context, host string) ([]netip.Addr, error)
+	isProxyDial func(address string) bool
 }
 
 // NewHTTPSecurityEventPusher builds the production pusher.
@@ -43,9 +48,14 @@ func NewHTTPSecurityEventPusher() *HTTPSecurityEventPusher {
 
 func newPusher(lookup func(ctx context.Context, host string) ([]netip.Addr, error)) *HTTPSecurityEventPusher {
 	p := &HTTPSecurityEventPusher{lookup: lookup}
+	proxy, isProxyDial := safehttp.ProxyFunc(httpproxy.FromEnvironment(), func(ctx context.Context, host string) error {
+		_, err := p.safeAddrs(ctx, host)
+		return err
+	})
+	p.isProxyDial = isProxyDial
 	p.Client = &http.Client{
 		Transport: &http.Transport{
-			Proxy:               nil,
+			Proxy:               proxy,
 			DialContext:         p.dial,
 			TLSHandshakeTimeout: 3 * time.Second,
 			DisableKeepAlives:   true,
@@ -65,11 +75,16 @@ func (p *HTTPSecurityEventPusher) dial(ctx context.Context, network, address str
 	if err != nil {
 		return nil, err
 	}
+	dialer := &net.Dialer{Timeout: 3 * time.Second}
+	if p.isProxyDial != nil && p.isProxyDial(address) {
+		// The dial reaches the configured proxy itself; the destination
+		// check already ran when the proxy was selected.
+		return dialer.DialContext(ctx, network, address)
+	}
 	addrs, err := p.safeAddrs(ctx, host)
 	if err != nil {
 		return nil, err
 	}
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
 	var lastErr error
 	for _, addr := range addrs {
 		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))

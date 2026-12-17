@@ -56,7 +56,8 @@ IdMagic 自体の運用場所は問わず、IdMagic を自社で設置する場�
 - 内部からトークンを交換するとき、OAuth2 は、公開 token エンドポイントと同じ grant 宣言、Agent の発行条件、ガードレールと交換ポリシーを適用する。
 - `token_vault` の要求を許可したとき、OAuth2 は、検証済みの本人と Agent と認可詳細を TokenVault へ渡す。
 - TokenVault が [REQ-TOKENVAULT-016](../../token-vault/features/execution.md#req-tokenvault-016-マネージド型-mcp-の代理転送でも本人の接続と規則を守る) を満たして転送したとき、OAuth2 は、その応答を開く。
-- 上流へ接続するとき、OAuth2 は、登録した HTTPS の宛先だけを使い、DNS の全アドレスを接続時に検査し、非公開アドレス、環境プロキシ、リダイレクトによる別の宛先への転送を拒否する。
+- 上流へ接続するとき、OAuth2 は、登録した HTTPS の宛先だけを使い、DNS の全アドレスを接続時に検査し、非公開アドレスとリダイレクトによる別の宛先への転送を拒否する。
+- 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - 上流へ送るとき、OAuth2 は、検査した本文を変えず、MCP のメタデータ、Accept、Content-Type だけを送り直し、受信した資格情報、Cookie、Host、転送用ヘッダーを渡さない。
 - `tools/list` の応答を返すとき、OAuth2 は、REQ-OAUTH2-099 の名前で REQ-MCPGATEWAY-015 と同じ一覧の絞り込み、検査とキャッシュの規則を適用する。
 - `tools/list` 以外の上流の応答を返すとき、OAuth2 は、JSON か SSE の本文を逐次返し、Set-Cookie と認証のヘッダーを返さない。

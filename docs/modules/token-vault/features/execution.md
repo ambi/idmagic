@@ -61,7 +61,7 @@ Vault のリソース識別子は `<発行者>/api/token-vault/v1` である。
 - 宛先かトークンエンドポイントのホストへ接続するとき、TokenVault は、解決したすべてのアドレスが公開アドレスであることを確かめる。
 - 解決したアドレスに公開アドレスでないものがある場合、TokenVault は、送らずに 502 と `upstream_unreachable` を返す。
 - 上流がリダイレクトを返したとき、TokenVault は、追わず、3xx を上流の結果として返す。
-- 環境に HTTP プロキシの設定があるとき、TokenVault は、それを使わない。
+- 転送プロキシの設定があるとき、TokenVault は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - 上流が 30 秒以内に応答を終えない場合、TokenVault は、502 と `upstream_unreachable` を返す。
 
 #### REQ-TOKENVAULT-011 上流の応答は上限の範囲で必要な項目だけを返す

@@ -59,6 +59,9 @@
 | `SMTP_TIMEOUT_SECONDS` | integer (> 0) | `10` | いいえ | 一回の SMTP 配送の試行の期限。 |
 | `DEFAULT_LOCALE` | string | `en` | いいえ | 通知メールの最後の手段となる言語。対応しない値を設定すると起動に失敗する。 |
 | `BREACHED_PASSWORD_CHECKER` | enum: `noop`, `hibp` | `noop` | いいえ | パスワードの変更時に行う漏えいパスワードの検査。`hibp` は Have I Been Pwned の range API を呼ぶ。 |
+| `HTTP_PROXY` | string | — | いいえ | 外向きの HTTP 要求を中継する転送プロキシの URL。小文字の `http_proxy` も読む。宛先が非公開アドレスへ解決するときはプロキシ経由でも拒否する（REQ-SYSTEM-038）。 |
+| `HTTPS_PROXY` | string | — | いいえ | 外向きの HTTPS 要求を中継する転送プロキシの URL。小文字の `https_proxy` も読む。宛先が非公開アドレスへ解決するときはプロキシ経由でも拒否する（REQ-SYSTEM-038）。 |
+| `NO_PROXY` | string | — | いいえ | 転送プロキシを使わない宛先のカンマ区切りの対応表。小文字の `no_proxy` も読み、小文字が優先される。 |
 | `FEATURES_ENABLE` | enum list | — | いいえ | 明示的に有効にする実行時の機能 ID をカンマ区切りで並べる。使える ID と成熟度は、製品の機能レジストリから生成する。 |
 | `FEATURES_DISABLE` | enum list | — | いいえ | 明示的に無効にする実行時の機能 ID をカンマ区切りで並べる。必須の依存は無効にできない。 |
 

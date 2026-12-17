@@ -104,7 +104,8 @@
 
 - 管理者が送信側のストリームを登録するとき、SharedSignals は、配送先のすべての解決先が公開アドレスであることを確かめる。
 - 配送先が `https` でない、userinfo を含む、または公開アドレスへ解決しない場合、SharedSignals は、422 と `ssf_transmitter_delivery_endpoint_invalid` で拒否する。
-- 配送を試行するとき、SharedSignals は、配送先を解決し直して全アドレスを検査し、環境のプロキシと接続の再利用を使わずに、検査したアドレスへだけ接続する。
+- 配送を試行するとき、SharedSignals は、配送先を解決し直して全アドレスを検査し、接続の再利用を使わずに、検査したアドレスへだけ接続する。
+- 転送プロキシの設定があるとき、SharedSignals は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - 受信側がリダイレクトを返した場合、SharedSignals は、転送先へ接続せず、試行を失敗として記録する。
 - 試行の失敗を記録するとき、SharedSignals は、`last_error` に内部のアドレスを含めない。
 - **例**：EX-SHAREDSIGNALS-017-01、EX-SHAREDSIGNALS-017-02
