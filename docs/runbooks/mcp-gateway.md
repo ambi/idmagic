@@ -74,8 +74,13 @@ idmagic:
   realm_url: https://idp.example.com/realms/acme
   client_id: "<評価用のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-mapping:
-  catalog: true
+catalog: true
+rules:
+  tools:
+    send_payment:
+      require_approval_when: 'arguments.amount > 10000.0'
+      limits:
+        - { by: [user], max_requests: 10, window_seconds: 3600 }
 ```
 
 IdMagic のサーバーの証明書を OS の信頼する CA で検証できないときは `idmagic.ca_file` を、ブラウザーから接続する MCP クライアントがあるときは `allowed_origins` を足す。
@@ -98,10 +103,12 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 | --- | --- | --- |
 | 待ち受けている | `curl -s https://mcp.example.com/.well-known/oauth-protected-resource/mcp` | 200 と、`resource` が公開 URL、`authorization_servers` が realm の URL の JSON。評価を呼ばないので、生存の確認にも使える |
 | トークンがなければ通さない | `curl -i -X POST https://mcp.example.com/mcp -H 'Content-Type: application/json' -d '{}'` | 401 と、`resource_metadata` を持つ `WWW-Authenticate` |
-| ツールが報告された | 管理画面で接続先の編集を開く | 上流のツールが公開の候補に並ぶ。`mapping.catalog` が有効な `proxy` だけが報告する |
+| ツールが報告された | 管理画面で接続先の編集を開く | 上流のツールが公開の候補に並ぶ。`catalog` が有効な `proxy` だけが報告する |
 
-ツールが報告されたら、接続先の編集でツールを公開し、条件と承認の規則を設定し、エージェントの「利用する接続先」で割り当てる。
-条件の書き方は[条件の評価](../modules/oauth2/features/resource-access.md#条件の評価)にある。
+ツールが報告されたら、接続先の編集でツールを公開し、エージェントの「利用する接続先」で割り当てる。
+引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
+規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
+同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。上限の回数は IdMagic が数えるので、ゲートウェイの間で共有される。
 
 ## 上流へ直接届かないことの確認
 
