@@ -38,7 +38,6 @@ import type {
   TenantDefaultSignInPolicyView,
   SignInRule,
   SamlIDPProfileMode,
-  AuthorizationDetailType,
   CrossAppAccessIssuePolicy,
   CrossAppAccessRedeemPolicy,
   McpResourceServer,
@@ -100,14 +99,10 @@ import type {
   TokenVaultConnectorStatus,
   CheckAccessInput,
   FgaCheckResult,
-  FgaListAccessibleResourcesResult,
-  ListAccessibleResourcesInput,
-  PublishedAuthorizationModel,
   RelationTuple,
   RelationTupleFilters,
   RelationTupleWriteInput,
   RelationTupleWriteResult,
-  ResourceTypeDefinition,
 } from '../types'
 import {
   AuthenticationAPIError,
@@ -599,50 +594,6 @@ export async function retryLifecycleWorkflowRun(
   return request(
     `/api/admin/v1/lifecycle-workflow-runs/${encodeURIComponent(id)}/retry`,
     adminRequest(csrfToken, 'POST'),
-  )
-}
-
-// authorization_details type (RFC 9396) の管理 API クライアント。
-export type AuthorizationDetailTypeInput = {
-  impact?: AuthorizationDetailType['impact'] | null
-  type?: string
-  description?: string
-  display_template: string
-  state?: AuthorizationDetailType['state']
-  schema: AuthorizationDetailType['schema']
-}
-
-export async function listAuthorizationDetailTypes(): Promise<AuthorizationDetailType[]> {
-  return (
-    await request<{ types: AuthorizationDetailType[] }>('/api/admin/v1/authorization-detail-types')
-  ).types
-}
-
-export async function createAuthorizationDetailType(
-  csrfToken: string,
-  input: AuthorizationDetailTypeInput,
-): Promise<AuthorizationDetailType> {
-  return request('/api/admin/v1/authorization-detail-types', adminRequest(csrfToken, 'POST', input))
-}
-
-export async function updateAuthorizationDetailType(
-  csrfToken: string,
-  detailType: string,
-  input: AuthorizationDetailTypeInput,
-): Promise<AuthorizationDetailType> {
-  return request(
-    `/api/admin/v1/authorization-detail-types/${encodeURIComponent(detailType)}`,
-    adminRequest(csrfToken, 'PATCH', input),
-  )
-}
-
-export async function deleteAuthorizationDetailType(
-  csrfToken: string,
-  detailType: string,
-): Promise<void> {
-  await request(
-    `/api/admin/v1/authorization-detail-types/${encodeURIComponent(detailType)}`,
-    adminRequest(csrfToken, 'DELETE'),
   )
 }
 
@@ -2849,46 +2800,11 @@ export async function deleteCrossAppAccessRedeemPolicy(
   )
 }
 
-// 関係ベース認可 (ReBAC) の管理 API クライアント。
-const authorizationModelPath = '/api/admin/v1/authorization/model'
-const relationTuplesPath = '/api/admin/v1/authorization/relation-tuples'
+const mcpAssignmentsPath = '/api/admin/v1/mcp-assignments'
 
-// 一覧はサーバーのキーセットページを追い、この件数で打ち切って「ほかにも存在し得る」
-// ことを画面に示す (REQ-AUTHORIZATION-012)。1 回の要求はサーバーの最大ページサイズまで。
+// 接続先の画面はキーセットページを追い、この件数に達した場合は一覧の続きがあり得ることを示す。
 export const RELATION_TUPLE_LIST_LIMIT = 1000
-export const RELATION_TUPLE_PAGE_LIMIT = 200
-
-// findAuthorizationModel は未登録または存在しないバージョンを null で返す。
-export async function findAuthorizationModel(
-  version?: number,
-): Promise<PublishedAuthorizationModel | null> {
-  const url =
-    version === undefined ? authorizationModelPath : `${authorizationModelPath}?version=${version}`
-  try {
-    return await request<PublishedAuthorizationModel>(url)
-  } catch (cause) {
-    if (cause instanceof AuthenticationAPIError && cause.code === 'authorization_model_not_found') {
-      return null
-    }
-    throw cause
-  }
-}
-
-// publishAuthorizationModel は expectedVersion（未登録なら 0）が最新のときだけ発行する。
-// 一致しなければ authorization_model_version_conflict で拒否される。
-export async function publishAuthorizationModel(
-  csrfToken: string,
-  resourceTypes: ResourceTypeDefinition[],
-  expectedVersion: number,
-): Promise<PublishedAuthorizationModel> {
-  return request(
-    authorizationModelPath,
-    adminRequest(csrfToken, 'POST', {
-      expected_version: expectedVersion,
-      resource_types: resourceTypes,
-    }),
-  )
-}
+const RELATION_TUPLE_PAGE_LIMIT = 200
 
 export async function listRelationTuples(
   filters: RelationTupleFilters,
@@ -2904,7 +2820,7 @@ export async function listRelationTuples(
     const params = new URLSearchParams(query)
     if (cursor) params.set('cursor', cursor)
     const page = await requestCursorPage<{ tuples: RelationTuple[]; consistency: string }>(
-      `${relationTuplesPath}?${params}`,
+      `${mcpAssignmentsPath}?${params}`,
     )
     tuples.push(...page.body.tuples)
     consistency ||= page.body.consistency
@@ -2917,7 +2833,7 @@ export async function writeRelationTuples(
   csrfToken: string,
   input: RelationTupleWriteInput,
 ): Promise<RelationTupleWriteResult> {
-  return request(relationTuplesPath, adminRequest(csrfToken, 'POST', input))
+  return request(mcpAssignmentsPath, adminRequest(csrfToken, 'POST', input))
 }
 
 export async function checkAccess(
@@ -2926,19 +2842,7 @@ export async function checkAccess(
 ): Promise<FgaCheckResult> {
   return (
     await request<{ result: FgaCheckResult }>(
-      '/api/admin/v1/authorization/check',
-      adminRequest(csrfToken, 'POST', input),
-    )
-  ).result
-}
-
-export async function listAccessibleResources(
-  csrfToken: string,
-  input: ListAccessibleResourcesInput,
-): Promise<FgaListAccessibleResourcesResult> {
-  return (
-    await request<{ result: FgaListAccessibleResourcesResult }>(
-      '/api/admin/v1/authorization/list-accessible-resources',
+      `${mcpAssignmentsPath}/check`,
       adminRequest(csrfToken, 'POST', input),
     )
   ).result

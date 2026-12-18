@@ -681,10 +681,6 @@ func (d *demo) startGateway(ctx context.Context, input connectInput) ([]step, er
 		return nil, err
 	}
 	configFile := filepath.Join(d.workDir, "gateway.yaml")
-	mapping := "  tools:\n    read_document: { resource_type: document, relation: viewer, resource_id_argument: document_id }\n"
-	if input.Catalog {
-		mapping = "  catalog: true\n"
-	}
 	config := fmt.Sprintf(`listen: 127.0.0.1:0
 resource: %s
 upstream: %s
@@ -693,8 +689,12 @@ idmagic:
   ca_file: %s
   client_id: %q
   client_secret_file: %s
-mapping:
-%s`, d.resource, d.upstreamURL, d.proxyURL, d.caFile, input.GatewayClientID, secretFile, mapping)
+catalog: %t
+rules:
+  tools:
+    delete_document:
+      require_approval: true
+`, d.resource, d.upstreamURL, d.proxyURL, d.caFile, input.GatewayClientID, secretFile, input.Catalog)
 	if err := os.WriteFile(configFile, []byte(config), 0o600); err != nil {
 		return nil, err
 	}

@@ -42,7 +42,7 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	tuple := func(relation string) map[string]any {
 		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": relation, "subject_type": "agent", "subject_id": agent}
 	}
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple("use_read")}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{tuple("use_read")}}, f.admin, 200)
 	issued := f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
 	token := setupString(t, issued, "access_token")
 	list := func(want ...string) {
@@ -72,9 +72,9 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 		}
 	}
 	list("read_document")
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple("use_read")}, "writes": []any{tuple("use_all")}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{tuple("use_read")}, "writes": []any{tuple("use_all")}}, f.admin, 200)
 	list("read_document", "delete_document")
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple("use_all")}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{tuple("use_all")}}, f.admin, 200)
 	managedMcpCall(t, f, resource, token, "read_document", 403)
 	if forwarded != 2 {
 		t.Fatalf("unexpected upstream requests: %d", forwarded)
@@ -94,14 +94,14 @@ func TestCatalogGatewayToolListUsesEvaluationNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "agent", "subject_id": "A1"}
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple}})
+	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	session := f.connect(t, token)
 	result, err := session.ListTools(t.Context(), nil)
 	if err != nil || len(result.Tools) != 1 || result.Tools[0].Name != "read_document" {
 		t.Fatalf("list=%+v err=%v", result, err)
 	}
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{tuple}})
+	f.writeAssignments(t, map[string]any{"deletes": []any{tuple}})
 	if _, err := session.ListTools(t.Context(), nil); err == nil {
 		t.Fatal("listed tools after assignment revocation")
 	}

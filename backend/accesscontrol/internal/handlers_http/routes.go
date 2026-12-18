@@ -1,12 +1,11 @@
 // Package handlers_http は AccessControl モジュールの管理 API を所有する。
-// 認可モデルと関係タプルの管理、および診断用の判定エンドポイントを、テナント解決済み
-// グループに登録する。
+// MCP 接続先の利用割当を管理する経路をテナント解決済みグループに登録する。
 package handlers_http
 
 import (
 	"encoding/json"
 	"errors"
-	"strconv"
+	"slices"
 	"time"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -15,6 +14,7 @@ import (
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -24,61 +24,30 @@ type Deps struct {
 	support.Deps
 	*support.Authenticator
 	TupleRepo  accessinternalports.RelationTupleRepository
-	ModelRepo  accessinternalports.AuthorizationModelRepository
 	Principals accessinternalports.PrincipalStatusResolver
 	Groups     accessinternalports.PrincipalGroupResolver
 	// Authorizer は認可の問い合わせの境界で、合成規則はこの先の評価器にある。
 	Authorizer accessports.Authorizer
-	// MaxDepth と MaxEnumeratedResources はゼロなら usecases / domain の既定を使う。
-	MaxDepth               int
-	MaxEnumeratedResources int
+	MaxDepth   int
 }
 
 func (d Deps) usecaseDeps() accesscontrolusecases.Deps {
 	return accesscontrolusecases.Deps{
-		Tuples: d.TupleRepo, Models: d.ModelRepo, Principals: d.Principals, Groups: d.Groups,
+		Tuples: d.TupleRepo, Principals: d.Principals, Groups: d.Groups,
 		Authorizer: d.Authorizer, Emit: d.Emit,
-		MaxDepth: d.MaxDepth, MaxEnumeratedResources: d.MaxEnumeratedResources,
+		MaxDepth: d.MaxDepth,
 	}
 }
 
 // RegisterRoutes はテナント解決済みグループに AccessControl の管理 API を登録する。
 func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/policy/roles", d.handleListAdminRolePolicies)
-	g.GET("/api/admin/v1/authorization/model", d.handleGetAuthorizationModel)
-	g.POST("/api/admin/v1/authorization/model", d.handlePutAuthorizationModel)
-	g.GET("/api/admin/v1/authorization/relation-tuples", d.handleListRelationTuples)
-	g.POST("/api/admin/v1/authorization/relation-tuples", d.handleWriteRelationTuples)
-	g.POST("/api/admin/v1/authorization/check", d.handleCheckAccess)
-	g.POST("/api/admin/v1/authorization/list-accessible-resources", d.handleListAccessibleResources)
+	g.GET("/api/admin/v1/mcp-assignments", d.handleListMcpAssignments)
+	g.POST("/api/admin/v1/mcp-assignments", d.handleWriteMcpAssignments)
+	g.POST("/api/admin/v1/mcp-assignments/check", d.handleCheckMcpAssignment)
 }
 
 // ---- ワイヤ表現 ----
-
-type relationRewriteWire struct {
-	Kind               string   `json:"kind"`
-	ComputedRelation   string   `json:"computed_relation,omitempty"`
-	TuplesetRelation   string   `json:"tupleset_relation,omitempty"`
-	DirectSubjectTypes []string `json:"direct_subject_types,omitempty"`
-}
-
-type relationDefinitionWire struct {
-	Name     string                `json:"name"`
-	Rewrites []relationRewriteWire `json:"rewrites"`
-}
-
-type resourceTypeWire struct {
-	Name      string                   `json:"name"`
-	Relations []relationDefinitionWire `json:"relations"`
-}
-
-type authorizationModelWire struct {
-	ID            string             `json:"id"`
-	TenantID      string             `json:"tenant_id"`
-	Version       int                `json:"version"`
-	ResourceTypes []resourceTypeWire `json:"resource_types"`
-	CreatedAt     time.Time          `json:"created_at"`
-}
 
 type relationTupleWire struct {
 	ResourceType    string `json:"resource_type"`
@@ -89,60 +58,9 @@ type relationTupleWire struct {
 	SubjectRelation string `json:"subject_relation,omitempty"`
 }
 
-type objectReferenceWire struct {
-	Type string `json:"type"`
-	ID   string `json:"id"`
-}
-
 type actorWire struct {
 	Type string `json:"type"`
 	ID   string `json:"id"`
-}
-
-func toResourceTypes(wire []resourceTypeWire) []accessdomain.ResourceTypeDefinition {
-	out := make([]accessdomain.ResourceTypeDefinition, 0, len(wire))
-	for _, t := range wire {
-		relations := make([]accessdomain.RelationDefinition, 0, len(t.Relations))
-		for _, r := range t.Relations {
-			rewrites := make([]accessdomain.RelationRewrite, 0, len(r.Rewrites))
-			for _, rw := range r.Rewrites {
-				rewrites = append(rewrites, accessdomain.RelationRewrite{
-					Kind:               accessdomain.RelationRewriteKind(rw.Kind),
-					ComputedRelation:   rw.ComputedRelation,
-					TuplesetRelation:   rw.TuplesetRelation,
-					DirectSubjectTypes: rw.DirectSubjectTypes,
-				})
-			}
-			relations = append(relations, accessdomain.RelationDefinition{Name: r.Name, Rewrites: rewrites})
-		}
-		out = append(out, accessdomain.ResourceTypeDefinition{Name: t.Name, Relations: relations})
-	}
-	return out
-}
-
-func toModelWire(model *accessdomain.AuthorizationModel) authorizationModelWire {
-	types := make([]resourceTypeWire, 0, len(model.ResourceTypes))
-	for _, t := range model.ResourceTypes {
-		relations := make([]relationDefinitionWire, 0, len(t.Relations))
-		for _, r := range t.Relations {
-			rewrites := make([]relationRewriteWire, 0, len(r.Rewrites))
-			for _, rw := range r.Rewrites {
-				rewrites = append(rewrites, relationRewriteWire{
-					Kind:             string(rw.Kind),
-					ComputedRelation: rw.ComputedRelation,
-					TuplesetRelation: rw.TuplesetRelation,
-					// nil と空配列を分けず、常に宣言された形の一覧として返す。
-					DirectSubjectTypes: rw.DirectSubjectTypes,
-				})
-			}
-			relations = append(relations, relationDefinitionWire{Name: r.Name, Rewrites: rewrites})
-		}
-		types = append(types, resourceTypeWire{Name: t.Name, Relations: relations})
-	}
-	return authorizationModelWire{
-		ID: model.ID, TenantID: model.TenantID, Version: model.Version,
-		ResourceTypes: types, CreatedAt: model.CreatedAt,
-	}
 }
 
 func toTuple(wire relationTupleWire) accessdomain.RelationTuple {
@@ -162,78 +80,7 @@ func toTupleWire(t accessdomain.RelationTuple) relationTupleWire {
 	}
 }
 
-func toActors(wire []actorWire) []accesscontrolusecases.Actor {
-	out := make([]accesscontrolusecases.Actor, 0, len(wire))
-	for _, a := range wire {
-		out = append(out, accesscontrolusecases.Actor{Type: a.Type, ID: a.ID})
-	}
-	return out
-}
-
-// ---- 認可モデル ----
-
-func (d Deps) handleGetAuthorizationModel(c *echo.Context) error {
-	r := contract.GetAuthorizationModel{}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
-		return err
-	}
-	version, err := strconv.Atoi(c.Request().URL.Query().Get("version"))
-	if err != nil {
-		version = 0
-	}
-	published, err := accesscontrolusecases.GetAuthorizationModel(c.Request().Context(), d.usecaseDeps(), support.RequestTenantID(c), version)
-	if body, ok := modelMissing(err); ok {
-		return r.Status404(c, body)
-	}
-	if err != nil {
-		return err
-	}
-	return r.Status200(c, contract.JSON(map[string]any{
-		"authorization_model": toModelWire(published.Model),
-		"consistency":         published.Consistency,
-	}))
-}
-
-type putAuthorizationModelRequest struct {
-	// ExpectedVersion は必須なので、欠落と 0 を区別できるようにポインタで受ける。
-	ExpectedVersion *int32             `json:"expected_version"`
-	ResourceTypes   []resourceTypeWire `json:"resource_types"`
-}
-
-func (d Deps) handlePutAuthorizationModel(c *echo.Context) error {
-	r := contract.PutAuthorizationModel{}
-	if err := d.VerifyBrowserRequest(c); err != nil {
-		return err
-	}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
-		return err
-	}
-	var req putAuthorizationModelRequest
-	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return r.Status400(c, problemInvalidJSONBody)
-	}
-	if req.ExpectedVersion == nil || *req.ExpectedVersion < 0 {
-		return r.Status400(c, contract.Problem("invalid_request",
-			"expected_version must be the latest version the model was based on, or 0 when none exists."))
-	}
-	published, err := accesscontrolusecases.PutAuthorizationModel(c.Request().Context(), d.usecaseDeps(),
-		support.RequestTenantID(c), int(*req.ExpectedVersion), toResourceTypes(req.ResourceTypes), time.Now().UTC())
-	if body, ok := modelConflict(err); ok {
-		return r.Status409(c, body)
-	}
-	if body, ok := invalidAuthorization(err); ok {
-		return r.Status422(c, body)
-	}
-	if err != nil {
-		return err
-	}
-	return r.Status201(c, contract.JSON(map[string]any{
-		"authorization_model": toModelWire(published.Model),
-		"consistency":         published.Consistency,
-	}))
-}
-
-// ---- 関係タプル ----
+// ---- 接続先の利用割当 ----
 
 // ページの既定値と上限 (REQ-SYSTEM-024)。
 const (
@@ -247,7 +94,7 @@ func relationTuplesQueryHash(c *echo.Context) string {
 	q := c.Request().URL.Query()
 	q.Del("cursor")
 	q.Del("limit")
-	return "authorization:list-relation-tuples|" + q.Encode()
+	return "mcp:list-assignments|" + q.Encode()
 }
 
 // encodeTupleBoundary はキーセットの基準点を不透明な 1 つの文字列にする。6 項目の
@@ -275,9 +122,9 @@ func decodeTupleBoundary(raw string) (*accessdomain.RelationTuple, error) {
 	}, nil
 }
 
-func (d Deps) handleListRelationTuples(c *echo.Context) error {
-	r := contract.ListRelationTuples{}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
+func (d Deps) handleListMcpAssignments(c *echo.Context) error {
+	r := contract.ListMcpAssignments{}
+	if err := d.requireAssignmentAdmin(c); err != nil {
 		return err
 	}
 	tenantID := support.RequestTenantID(c)
@@ -289,6 +136,12 @@ func (d Deps) handleListRelationTuples(c *echo.Context) error {
 			"The cursor or limit is invalid, expired, or does not match this tenant and filter. Start again from the first page."))
 	}
 	query := c.Request().URL.Query()
+	if kind := query.Get("resource_type"); kind != "" && kind != spec.ResourceTypeMcpOperation {
+		return r.Status400(c, contract.Problem("invalid_request", "The resource type must be idmagic_mcp_operation."))
+	}
+	if stage := query.Get("relation"); stage != "" && !slices.Contains(spec.McpStageRelations, stage) {
+		return r.Status400(c, contract.Problem("invalid_request", "The assignment stage is invalid."))
+	}
 	tuplePage := accessinternalports.RelationTuplePage{
 		Backward: page.Direction == support.PageBackward,
 		Limit:    page.Limit + 1,
@@ -303,7 +156,7 @@ func (d Deps) handleListRelationTuples(c *echo.Context) error {
 	}
 	listed, err := accesscontrolusecases.ListRelationTuples(c.Request().Context(), d.usecaseDeps(), tenantID,
 		accessinternalports.RelationTupleFilter{
-			ResourceType: query.Get("resource_type"),
+			ResourceType: spec.ResourceTypeMcpOperation,
 			ResourceID:   query.Get("resource_id"),
 			Relation:     query.Get("relation"),
 			SubjectType:  query.Get("subject_type"),
@@ -335,22 +188,28 @@ func (d Deps) handleListRelationTuples(c *echo.Context) error {
 }
 
 type writeRelationTuplesRequest struct {
-	Writes        []relationTupleWire   `json:"writes"`
-	Deletes       []relationTupleWire   `json:"deletes"`
-	DeleteObjects []objectReferenceWire `json:"delete_objects"`
+	Writes  []relationTupleWire `json:"writes"`
+	Deletes []relationTupleWire `json:"deletes"`
 }
 
-func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
-	r := contract.WriteRelationTuples{}
+func (d Deps) handleWriteMcpAssignments(c *echo.Context) error {
+	r := contract.WriteMcpAssignments{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
+	if err := d.requireAssignmentAdmin(c); err != nil {
 		return err
 	}
 	var req writeRelationTuplesRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
+	}
+	for _, assignments := range [][]relationTupleWire{req.Writes, req.Deletes} {
+		for _, assignment := range assignments {
+			if !isMcpAssignment(assignment.ResourceType, assignment.Relation) {
+				return r.Status422(c, contract.Problem("relation_tuple_invalid", "The operation must name an MCP assignment stage."))
+			}
+		}
 	}
 	write := accessinternalports.TupleWrite{}
 	for _, t := range req.Writes {
@@ -359,16 +218,10 @@ func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
 	for _, t := range req.Deletes {
 		write.Deletes = append(write.Deletes, toTuple(t))
 	}
-	for _, o := range req.DeleteObjects {
-		write.DeleteObjects = append(write.DeleteObjects, accessdomain.ObjectRef{Type: o.Type, ID: o.ID})
-	}
 	outcome, err := accesscontrolusecases.WriteRelationTuples(c.Request().Context(), d.usecaseDeps(),
 		support.RequestTenantID(c), write, time.Now().UTC())
-	if body, ok := modelMissing(err); ok {
-		return r.Status404(c, body)
-	}
-	if body, ok := invalidAuthorization(err); ok {
-		return r.Status422(c, body)
+	if errors.Is(err, accessdomain.ErrTupleInvalid) {
+		return r.Status422(c, contract.Problem("relation_tuple_invalid", err.Error()))
 	}
 	if err != nil {
 		return err
@@ -380,105 +233,57 @@ func (d Deps) handleWriteRelationTuples(c *echo.Context) error {
 	}))
 }
 
-// ---- 判定 ----
-
-type checkAccessRequest struct {
-	ResourceType       string      `json:"resource_type"`
-	ResourceID         string      `json:"resource_id"`
-	Relation           string      `json:"relation"`
-	SubjectType        string      `json:"subject_type"`
-	SubjectID          string      `json:"subject_id"`
-	ActorChain         []actorWire `json:"actor_chain"`
-	MinimumConsistency string      `json:"minimum_consistency"`
-	GrantedScopes      []string    `json:"granted_scopes"`
-	RequiredScopes     []string    `json:"required_scopes"`
+func isMcpAssignment(resourceType, stage string) bool {
+	return resourceType == spec.ResourceTypeMcpOperation && slices.Contains(spec.McpStageRelations, stage)
 }
 
-func (d Deps) handleCheckAccess(c *echo.Context) error {
-	r := contract.CheckAccess{}
+// ---- 割当の確認 ----
+
+type checkAccessRequest struct {
+	ResourceType string      `json:"resource_type"`
+	ResourceID   string      `json:"resource_id"`
+	Relation     string      `json:"relation"`
+	SubjectType  string      `json:"subject_type"`
+	SubjectID    string      `json:"subject_id"`
+	ActorChain   []actorWire `json:"actor_chain"`
+}
+
+func (d Deps) handleCheckMcpAssignment(c *echo.Context) error {
+	r := contract.CheckMcpAssignment{}
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
+	if err := d.requireAssignmentAdmin(c); err != nil {
 		return err
 	}
 	var req checkAccessRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	result, err := accesscontrolusecases.CheckAccess(c.Request().Context(), d.usecaseDeps(), accesscontrolusecases.CheckAccessInput{
-		TenantID:           support.RequestTenantID(c),
-		Resource:           accessdomain.ObjectRef{Type: req.ResourceType, ID: req.ResourceID},
-		Relation:           req.Relation,
-		Subject:            accessdomain.SubjectRef{Type: req.SubjectType, ID: req.SubjectID},
-		ActorChain:         toActors(req.ActorChain),
-		MinimumConsistency: req.MinimumConsistency,
-		GrantedScopes:      req.GrantedScopes,
-		RequiredScopes:     req.RequiredScopes,
-	}, time.Now().UTC())
-	if body, ok := modelMissing(err); ok {
-		return r.Status404(c, body)
+	if !isMcpAssignment(req.ResourceType, req.Relation) || req.ResourceID == "" || req.SubjectID == "" {
+		return r.Status400(c, contract.Problem("invalid_request", "The target, assignment stage and subject are required."))
 	}
-	if body, ok := invalidAuthorization(err); ok {
-		return r.Status422(c, body)
+	if req.SubjectType != "agent" && req.SubjectType != "user" && req.SubjectType != accessdomain.WAGPolicySubjectType {
+		return r.Status400(c, contract.Problem("invalid_request", "The subject type is not supported for this check."))
 	}
+	actors := make([]accessports.PrincipalRef, 0, len(req.ActorChain))
+	for _, actor := range req.ActorChain {
+		if actor.Type != "agent" || actor.ID == "" {
+			return r.Status400(c, contract.Problem("invalid_request", "Every actor must identify an agent."))
+		}
+		actors = append(actors, accessports.PrincipalRef{Type: actor.Type, ID: actor.ID})
+	}
+	checker := accesscontrolusecases.RelationChecker{Deps: d.usecaseDeps()}
+	result, err := checker.CheckRelation(c.Request().Context(), accessports.RelationCheck{
+		TenantID: support.RequestTenantID(c), ResourceType: spec.ResourceTypeMcpOperation,
+		ResourceID: req.ResourceID, Relation: req.Relation, Actors: actors,
+		Subject: accessports.PrincipalRef{Type: req.SubjectType, ID: req.SubjectID},
+	})
 	if err != nil {
 		return err
 	}
 	return r.Status200(c, contract.JSON(map[string]any{"result": map[string]any{
-		"permitted":     result.Permitted,
-		"model_version": result.ModelVersion,
-		"consistency":   result.Consistency,
-		"relation_path": nonNil(result.RelationPath),
-		"reasons":       nonNil(result.Reasons),
-	}}))
-}
-
-type listAccessibleResourcesRequest struct {
-	ResourceType       string      `json:"resource_type"`
-	Relation           string      `json:"relation"`
-	SubjectType        string      `json:"subject_type"`
-	SubjectID          string      `json:"subject_id"`
-	ActorChain         []actorWire `json:"actor_chain"`
-	MinimumConsistency string      `json:"minimum_consistency"`
-	GrantedScopes      []string    `json:"granted_scopes"`
-	RequiredScopes     []string    `json:"required_scopes"`
-}
-
-func (d Deps) handleListAccessibleResources(c *echo.Context) error {
-	r := contract.ListAccessibleResources{}
-	if err := d.VerifyBrowserRequest(c); err != nil {
-		return err
-	}
-	if err := d.requireAuthorizationAdmin(c); err != nil {
-		return err
-	}
-	var req listAccessibleResourcesRequest
-	if err := support.DecodeJSON(c.Request(), &req); err != nil {
-		return r.Status400(c, problemInvalidJSONBody)
-	}
-	listed, err := accesscontrolusecases.ListAccessibleResources(c.Request().Context(), d.usecaseDeps(), accesscontrolusecases.ListAccessibleResourcesInput{
-		TenantID: support.RequestTenantID(c), ResourceType: req.ResourceType, Relation: req.Relation,
-		Subject:            accessdomain.SubjectRef{Type: req.SubjectType, ID: req.SubjectID},
-		ActorChain:         toActors(req.ActorChain),
-		MinimumConsistency: req.MinimumConsistency,
-		GrantedScopes:      req.GrantedScopes,
-		RequiredScopes:     req.RequiredScopes,
-	}, time.Now().UTC())
-	if body, ok := modelMissing(err); ok {
-		return r.Status404(c, body)
-	}
-	if body, ok := invalidAuthorization(err); ok {
-		return r.Status422(c, body)
-	}
-	if err != nil {
-		return err
-	}
-	return r.Status200(c, contract.JSON(map[string]any{"result": map[string]any{
-		"resource_ids":  nonNil(listed.ResourceIDs),
-		"truncated":     listed.Truncated,
-		"model_version": listed.ModelVersion,
-		"consistency":   listed.Consistency,
+		"permitted": result.Permitted, "reasons": nonNil(result.Reasons),
 	}}))
 }
 
@@ -489,9 +294,8 @@ func nonNil(values []string) []string {
 	return values
 }
 
-// requireAuthorizationAdmin は AdminAuthorizationModelManage を要する操作の入口。
-// 関係の有無そのものが情報になるため、判定エンドポイントも同じ権限で守る。
-func (d Deps) requireAuthorizationAdmin(c *echo.Context) error {
+// requireAssignmentAdmin は接続先の割当の一覧、変更、確認を管理者に限る。
+func (d Deps) requireAssignmentAdmin(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -499,34 +303,3 @@ func (d Deps) requireAuthorizationAdmin(c *echo.Context) error {
 }
 
 var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
-
-// modelMissing は、テナントが認可モデルを公開していなければ、その本文を返す。
-func modelMissing(err error) (contract.Body, bool) {
-	if errors.Is(err, accessdomain.ErrModelNotFound) {
-		return contract.Problem("authorization_model_not_found", "No authorization model has been published for this tenant."), true
-	}
-	return contract.Body{}, false
-}
-
-// modelConflict は、ほかのバージョンが先に公開されていれば、その本文を返す。
-func modelConflict(err error) (contract.Body, bool) {
-	if errors.Is(err, accessdomain.ErrModelVersionConflict) {
-		return contract.Problem("authorization_model_version_conflict",
-			"Another authorization model version was published first. Reload the latest version and review again."), true
-	}
-	return contract.Body{}, false
-}
-
-// invalidAuthorization は、モデルかタプルが意味の検証に失敗したか、整合性トークンに
-// ストアが追いついていなければ、その本文を返す。
-func invalidAuthorization(err error) (contract.Body, bool) {
-	switch {
-	case errors.Is(err, accessdomain.ErrModelInvalid):
-		return contract.Problem("authorization_model_invalid", err.Error()), true
-	case errors.Is(err, accessdomain.ErrTupleInvalid):
-		return contract.Problem("relation_tuple_invalid", err.Error()), true
-	case errors.Is(err, accessdomain.ErrConsistencyNotSatisfied):
-		return contract.Problem("consistency_not_satisfied", "The store has not caught up with the supplied consistency token."), true
-	}
-	return contract.Body{}, false
-}

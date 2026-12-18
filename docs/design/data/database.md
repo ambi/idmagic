@@ -353,8 +353,6 @@ erDiagram
     }
     login_throttle_counters {
     }
-    authorization_models {
-    }
     authorization_relation_tuples {
     }
     authorization_write_versions {
@@ -402,7 +400,6 @@ erDiagram
     tenants ||--o{ application_categories : 分類を持つ
     tenants ||--o{ webauthn_sessions : WebAuthn状態を持つ
     tenants ||--o{ login_throttle_counters : サインイン回数を持つ
-    tenants ||--o{ authorization_models : 認可モデルを持つ
     tenants ||--o{ authorization_relation_tuples : 関係を持つ
     tenants ||--|| authorization_write_versions : 書き込みバージョンを持つ
 ```
@@ -427,8 +424,7 @@ erDiagram
 | `authentication_event_buckets` | Authentication | 複合主キーの一部 | 同じ鍵から続く認証失敗を 5 分の時間枠で数える集計。攻撃による急増で監査イベントのレコードを増やさない |
 | `webauthn_sessions` | Authentication | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
 | `login_throttle_counters` | Authentication | 複合主キーの一部 | サインイン失敗の回数とロックアウトの期限 |
-| `authorization_models` | AccessControl | 非キーカラム | テナントの関係ベース認可のモデル定義と、そのバージョン |
-| `authorization_relation_tuples` | AccessControl | 複合主キーの一部 | リソースと主体の関係 |
+| `authorization_relation_tuples` | AccessControl | 複合主キーの一部 | 接続先の利用段階の割当（組み込みの `idmagic_mcp_operation` だけ） |
 | `authorization_write_versions` | AccessControl | 単独主キー | 関係を書き込むたびに進む、テナント単位のバージョン番号 |
 | `applications` | Application | 非キーカラム | アプリケーションの Aggregate。ポータルに並ぶ単位で、プロトコルごとの設定を束ねる |
 | `application_icons` | Application | なし | アプリケーションのアイコン画像本体 |
@@ -451,8 +447,6 @@ erDiagram
     applications {
     }
     authentication_sessions {
-    }
-    authorization_detail_types {
     }
     mcp_resource_servers {
     }
@@ -522,7 +516,6 @@ erDiagram
     }
     token_vault_attempts {
     }
-    tenants ||--o{ authorization_detail_types : 認可詳細型を持つ
     tenants ||--o{ mcp_resource_servers : リソースサーバーを持つ
     mcp_resource_servers ||--o| mcp_tool_catalogs : 最新のカタログを持つ
     tenants ||--o{ agent_guardrail_policies : ガードレールを持つ
@@ -573,7 +566,6 @@ erDiagram
 
 | テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
 | --- | --- | --- | --- |
-| `authorization_detail_types` | OAuth2 | 複合主キーの一部 | テナントが受け付ける `authorization_details` の型の定義 |
 | `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定、セルフホスト型の交換の上流の宛先 |
 | `mcp_tool_catalogs` | OAuth2 | 非キーカラム | MCP リソースサーバーの Gateway が送った最新のツールカタログと、内容の変わった直前の一覧、Gateway が報告した `downstream.resource`。公開の候補と差分の表示にだけ使い、登録の更新時刻と独立して置き換える |
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |

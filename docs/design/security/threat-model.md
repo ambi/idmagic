@@ -109,7 +109,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | 個人データ（User 属性、CSV の入力、監査イベントの PII） | 法的義務の違反と当事者への直接の害 | IdManagement（CSV の保持と削除は REQ-IDMANAGEMENT-080）、Audit |
 | 監査記録 | 何が起きたかを後から言えなくなる | Audit |
 | テナントの信頼設定（外部 IdP、RP、SP、`WorkloadTrustBundle`） | サインイン経路の乗っ取り | Tenancy、Authentication、Saml、WsFederation、WorkloadIdentity |
-| 認可モデルと関係タプル | 細粒度認可の判定の書き換え | AccessControl |
+| 接続先の利用割当 | AI エージェントが使える接続先と段階の書き換え | AccessControl |
 | 起動時設定 | 全体の構成の掌握 | 共通の起動処理 |
 
 ## ブラウザーと gateway

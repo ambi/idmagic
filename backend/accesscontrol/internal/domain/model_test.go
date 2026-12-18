@@ -11,7 +11,7 @@ func direct(types ...string) accessdomain.RelationRewrite {
 	return accessdomain.RelationRewrite{Kind: accessdomain.RewriteDirect, DirectSubjectTypes: types}
 }
 
-//spec:covers REQ-AUTHORIZATION-001: 整合しないモデルは登録時点で拒否する。
+// 組み込みの定義を組み立てる検証は、整合しないモデルを拒否する。
 func TestValidateRejectsUnknownRelation(t *testing.T) {
 	cases := []struct {
 		name  string

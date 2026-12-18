@@ -18,7 +18,7 @@
 2. 要求した `resource_type` と `relation` の組が、登録の `access_rules` にある。ツールの操作は `tool.name` が一致する規則を選ぶ（REQ-OAUTH2-083）。
 3. 提示されたトークンが有効で、失効しておらず、要求先のテナントのものであり、`aud` が登録の `resource` を含む。
 4. 送信者制約付きのトークンなら、提示の証明が一致する。
-5. トークンから導いた主体と行為者について、AccessControl が規則の `scopes` と、ツールと方法の操作では接続先の割当を含めて許可する。
+5. ツールと MCP の方法では、AccessControl が規則の `scopes` と接続先の割当から、トークンの主体と行為者を許可する。ほかの操作では、トークンのスコープが規則の `scopes` をすべて含む。
 6. 要求が [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)の結果 `gateway_rule` を持つなら、結果が拒否でも評価不能でもなく、承認要求なら 7 へ進む。
 7. 結果が承認要求なら、[承認した操作の評価](#承認した操作の評価)が許可する。
 8. `gateway_rule` が上限を持つなら、[実行回数の上限](#実行回数の上限)を超えない。
@@ -109,6 +109,7 @@
 - 組が `access_rules` にない場合、OAuth2 は、200 と `decision=false`、理由 `operation_not_registered` を返す。
 - 主体か行為者をトークンから導けない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
 - AccessControl が許可しない場合、OAuth2 は、200 と `decision=false`、その理由を返す。
+- MCP のツールと方法以外の操作では、OAuth2 は、トークンが規則の `scopes` を一つでも欠くと、200 と `decision=false`、理由 `scope_subset_of_client_scope` を返す。
 - 不許可を返すとき、OAuth2 は、トークンのクレームを返さない。
 - クライアントを認証できない場合、OAuth2 は、401 と `invalid_client` で拒否する。
 - 認証したクライアントに束縛した `Active` の登録がない場合、OAuth2 は、403 と `access_denied` で拒否する。
@@ -121,6 +122,7 @@
 - `outcome` が `indeterminate` である場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `condition_indeterminate` を返す。
 - `outcome` が `require_approval` である場合、OAuth2 は、REQ-OAUTH2-065 の判定へ進む。
 - `gateway_rule` の `version` が 64 桁の小文字の 16 進でないか、`outcome` が四つの値のどれでもないか、`limits` が [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)の上限の検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否する。
+- `idmagic_mcp_operation/invoke` 以外の操作に `gateway_rule` が添えられた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - トークンの拒否、送信者の証明の不正、主体の未解決、割当かスコープの不許可で不許可を返すとき、OAuth2 は、`gateway_rule` の結果を適用せず、記録しない。
 - `gateway_rule` の結果を適用した評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に `gatewayRuleVersion` と `gatewayRuleOutcome` を含める。
 - REQ-OAUTH2-065 の操作でないものを許可したとき、OAuth2 は、応答と `ResourceAccessEvaluated` に承認の相関を含めない。

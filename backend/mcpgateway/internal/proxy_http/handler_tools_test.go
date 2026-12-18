@@ -5,15 +5,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 )
 
 //spec:covers REQ-MCPGATEWAY-015: 古い評価応答や不正な許可一覧を素通しせず、上流を呼ぶ前に止める。
 func TestCatalogToolListRequiresVerifiedNames(t *testing.T) {
-	h := newHarness(t, accepted, func(options *Options) {
-		options.Mapping = mcpgatewaydomain.Mapping{Catalog: true}
-	})
+	h := newHarness(t, accepted, nil)
 	for _, names := range [][]string{nil, {"read", "read"}, {""}, strings.Split(strings.Repeat("x,", 100)+"x", ",")} {
 		h.evaluator.result.AllowedTools = names
 		request := toolRequest(t, h.gateway.URL, "read")

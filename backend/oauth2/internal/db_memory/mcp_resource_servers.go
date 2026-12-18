@@ -38,8 +38,7 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
 	cloned.Scopes = slices.Clone(m.Scopes)
 	if m.Hosting != nil {
-		hosting := *m.Hosting
-		hosting.AllowedOrigins = slices.Clone(m.Hosting.AllowedOrigins)
+		hosting := m.Hosting.Clone()
 		cloned.Hosting = &hosting
 	}
 	if m.Downstream != nil {
@@ -52,18 +51,10 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	for i := range cloned.AccessRules {
 		rule := &cloned.AccessRules[i]
 		rule.Scopes = slices.Clone(rule.Scopes)
-		rule.Limits = slices.Clone(rule.Limits)
-		for j := range rule.Limits {
-			rule.Limits[j].By = slices.Clone(rule.Limits[j].By)
-		}
 		if rule.Tool != nil {
 			tool := *rule.Tool
 			tool.Impact = rule.Tool.Impact.Clone()
 			rule.Tool = &tool
-		}
-		if rule.Condition != nil {
-			condition := *rule.Condition
-			rule.Condition = &condition
 		}
 	}
 	return &cloned

@@ -3,11 +3,10 @@ import { CharacterCount } from '../../components/CharacterCount'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import type { ResourceAccessCondition, ResourceAccessLimit, ResourceAccessRule } from '../../types'
+import type { GatewayToolRule, ResourceAccessLimit } from '../../types'
 import {
   type AccessRuleProblem,
   accessRuleProblems,
-  constraintsRepresentable,
   hasProblems,
   LIMIT_UNITS,
   MAX_CONDITION_EXPRESSION_CHARS,
@@ -17,29 +16,11 @@ import type { adminMcpResourceServersDictionary } from './AdminMcpResourceServer
 
 type Dictionary = (typeof adminMcpResourceServersDictionary)['en']
 
-const CONSTRAINT_KEYS = [
-  'requires_approved_operation',
-  'authorization_detail_type',
-  'condition',
-  'limits',
-] as const
-
 const textareaClass =
   'rounded-md border border-slate-300 bg-white p-2 font-mono text-sm text-slate-900 focus:border-blue-500 focus:outline-none'
 
 // 空の入力は項目を除く。JSON.stringify は undefined の項目を書かない。
 const orUndefined = (value: string) => (value === '' ? undefined : value)
-
-function nextCondition(
-  condition: ResourceAccessCondition | undefined,
-  change: Partial<ResourceAccessCondition>,
-): ResourceAccessCondition | undefined {
-  const next = { ...condition, ...change }
-  // 式と明細の種類がすべて空なら、条件そのものを除く (REQ-OAUTH2-090)。
-  return next.deny_when || next.require_approval_when || next.approval_detail_type
-    ? next
-    : undefined
-}
 
 // described は欄の問題を表示する間だけ、エラー文への参照と aria-invalid を付ける。
 // fieldset には aria-invalid を使えないので、群では aria-describedby だけを使う。
@@ -65,9 +46,7 @@ function Field({ children }: { children: ReactNode }) {
 }
 
 /**
- * AccessRuleConstraints は規則一件の承認、上限、交換先、条件を入力欄で編集する (REQ-OAUTH2-090)。
- * 入力欄で表せない型の制約は読み取り専用に示し、JSON の入力で直させる。
- * `showProblems` はフォームが accessRules の欄の問題を表示する間だけ真にする。
+ * AccessRuleConstraints はマネージド型のツール一件の Gateway の規則を編集する (REQ-OAUTH2-123)。
  */
 export function AccessRuleConstraints({
   rule,
@@ -76,35 +55,17 @@ export function AccessRuleConstraints({
   onChange,
   t,
 }: {
-  rule: ResourceAccessRule
+  rule: GatewayToolRule
   index: number
   showProblems: boolean
-  onChange: (change: Partial<ResourceAccessRule>) => void
+  onChange: (change: Partial<GatewayToolRule>) => void
   t: Dictionary
 }) {
-  const configured = CONSTRAINT_KEYS.some((key) => rule[key] !== undefined)
-  if (!constraintsRepresentable(rule)) {
-    const constraints = Object.fromEntries(
-      CONSTRAINT_KEYS.filter((key) => rule[key] !== undefined).map((key) => [key, rule[key]]),
-    )
-    return (
-      <details className="w-full text-sm" open>
-        <summary className="cursor-pointer text-slate-600">{t.ruleConstraints}</summary>
-        <p className="mt-2 text-sm text-slate-600">{t.ruleConstraintsUnreadable}</p>
-        <pre className="mt-1 overflow-x-auto rounded bg-slate-50 p-2 text-xs">
-          {JSON.stringify(constraints, null, 2)}
-        </pre>
-      </details>
-    )
-  }
+  const configured = Object.values(rule).some(Boolean)
   const all = accessRuleProblems(rule)
   const problems = showProblems ? all : { limits: [] }
-  const approval = rule.requires_approved_operation === true
-  const condition = rule.condition
   const limits = rule.limits ?? []
   const id = (name: string) => `rule-${name}-${index}`
-  const setCondition = (change: Partial<ResourceAccessCondition>) =>
-    onChange({ condition: nextCondition(condition, change) })
   const setLimit = (position: number, change: Partial<ResourceAccessLimit>) =>
     onChange({
       limits: limits.map((limit, at) => (at === position ? { ...limit, ...change } : limit)),
@@ -112,47 +73,20 @@ export function AccessRuleConstraints({
   const unitLabel = {
     agent: t.ruleLimitByAgent,
     user: t.ruleLimitByUser,
-    resource: t.ruleLimitByResource,
   }
   return (
     <details className="w-full text-sm" open={configured || (showProblems && hasProblems(all))}>
       <summary className="cursor-pointer text-slate-600">{t.ruleConstraints}</summary>
       <div className="mt-2 flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              id={id('approval')}
-              type="checkbox"
-              checked={approval}
-              onChange={(event) =>
-                onChange({ requires_approved_operation: event.target.checked || undefined })
-              }
-            />
-            {t.ruleApproval}
-          </label>
-          <Field>
-            <Label htmlFor={id('detail-type')} required={approval}>
-              {t.ruleDetailType}
-            </Label>
-            <Input
-              id={id('detail-type')}
-              value={rule.authorization_detail_type ?? ''}
-              required={approval}
-              onChange={(event) =>
-                onChange({ authorization_detail_type: orUndefined(event.target.value) })
-              }
-              {...described(
-                id('detail-type'),
-                problems.authorizationDetailType,
-                id('detail-type-help'),
-              )}
-            />
-            <p id={id('detail-type-help')} className="text-xs leading-5 text-slate-500">
-              {t.ruleDetailTypeHelp}
-            </p>
-            <RowError id={id('detail-type')} problem={problems.authorizationDetailType} t={t} />
-          </Field>
-        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            id={id('approval')}
+            type="checkbox"
+            checked={rule.require_approval === true}
+            onChange={(event) => onChange({ require_approval: event.target.checked || undefined })}
+          />
+          {t.ruleApproval}
+        </label>
         <fieldset className="flex flex-col gap-2" aria-describedby={id('condition-help')}>
           <legend className="text-sm font-medium">{t.ruleCondition}</legend>
           <p id={id('condition-help')} className="text-xs leading-5 text-slate-500">
@@ -164,13 +98,13 @@ export function AccessRuleConstraints({
               id={id('deny-when')}
               rows={2}
               className={textareaClass}
-              value={condition?.deny_when ?? ''}
-              onChange={(event) => setCondition({ deny_when: orUndefined(event.target.value) })}
+              value={rule.deny_when ?? ''}
+              onChange={(event) => onChange({ deny_when: orUndefined(event.target.value) })}
               {...described(id('deny-when'), problems.denyWhen)}
             />
             <RowError id={id('deny-when')} problem={problems.denyWhen} t={t} />
             <CharacterCount
-              value={condition?.deny_when ?? ''}
+              value={rule.deny_when ?? ''}
               max={MAX_CONDITION_EXPRESSION_CHARS}
               trim={false}
             />
@@ -181,14 +115,14 @@ export function AccessRuleConstraints({
               id={id('require-approval-when')}
               rows={2}
               className={textareaClass}
-              value={condition?.require_approval_when ?? ''}
+              value={rule.require_approval_when ?? ''}
               onChange={(event) =>
-                setCondition({ require_approval_when: orUndefined(event.target.value) })
+                onChange({ require_approval_when: orUndefined(event.target.value) })
               }
               {...described(id('require-approval-when'), problems.requireApprovalWhen)}
             />
             <CharacterCount
-              value={condition?.require_approval_when ?? ''}
+              value={rule.require_approval_when ?? ''}
               max={MAX_CONDITION_EXPRESSION_CHARS}
               trim={false}
             />
@@ -197,24 +131,6 @@ export function AccessRuleConstraints({
               problem={problems.requireApprovalWhen}
               t={t}
             />
-          </Field>
-          <Field>
-            <Label
-              htmlFor={id('approval-detail-type')}
-              required={Boolean(condition?.require_approval_when)}
-            >
-              {t.ruleApprovalDetailType}
-            </Label>
-            <Input
-              id={id('approval-detail-type')}
-              value={condition?.approval_detail_type ?? ''}
-              required={Boolean(condition?.require_approval_when)}
-              onChange={(event) =>
-                setCondition({ approval_detail_type: orUndefined(event.target.value) })
-              }
-              {...described(id('approval-detail-type'), problems.approvalDetailType)}
-            />
-            <RowError id={id('approval-detail-type')} problem={problems.approvalDetailType} t={t} />
           </Field>
         </fieldset>
         <fieldset

@@ -10,7 +10,6 @@ import (
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/seeding"
 	seedingdomain "github.com/ambi/idmagic/backend/seeding/domain"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
@@ -154,17 +153,6 @@ func TestSeedPlansChangedDemoRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"authorization detail type": func(t *testing.T, d *Dependencies) {
-			t.Helper()
-			detail, err := d.OAuth2.AuthzDetailTypeRepo.FindByType(t.Context(), tenancydomain.DefaultTenantID, "payment_initiation")
-			if err != nil {
-				t.Fatal(err)
-			}
-			detail.State = oauthdomain.DetailTypeDisabled
-			if err := d.OAuth2.AuthzDetailTypeRepo.Save(t.Context(), detail); err != nil {
-				t.Fatal(err)
-			}
-		},
 		"relying party": func(t *testing.T, d *Dependencies) {
 			t.Helper()
 			rp, err := d.WsFederation.RPRepo.FindByWtrealm(t.Context(), tenancydomain.DefaultTenantID, "urn:idmagic:demo-rp")
@@ -233,10 +221,6 @@ func seedDemoSnapshot(t *testing.T, d *Dependencies) []any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	detail, err := d.OAuth2.AuthzDetailTypeRepo.FindByType(ctx, tenancydomain.DefaultTenantID, "payment_initiation")
-	if err != nil {
-		t.Fatal(err)
-	}
 	rp, err := d.WsFederation.RPRepo.FindByWtrealm(ctx, tenancydomain.DefaultTenantID, "urn:idmagic:demo-rp")
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +233,7 @@ func seedDemoSnapshot(t *testing.T, d *Dependencies) []any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return []any{user, groups, app, assignments, detail, rp, sp, events}
+	return []any{user, groups, app, assignments, rp, sp, events}
 }
 
 //spec:covers REQ-SEEDING-006, REQ-SEEDING-010: 合成 User も上限で拒否され、上限の引き上げ後に未完了分だけ作成する。

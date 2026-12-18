@@ -136,22 +136,6 @@ enum PARRecordState {
 }
 
 
-@doc("登録した authorization_details のスキーマで、各フィールドが持つ絞り込みの半順序。`set` は集合の包含（リクエストが同意または元の部分集合である）、`at_most` は単調な減少（リクエストが同意または元以下である）、`enum` は許可リストとの完全一致、`exact` は不透明な値の完全一致である。判定できないものはフェイルクローズで拒否の側に倒す。")
-enum AuthorizationDetailFieldSemantics {
-  set: "set",
-  at_most: "at_most",
-  enum_: "enum",
-  exact: "exact",
-}
-
-
-@doc("AuthorizationDetailType の運用上の状態。受け付けるのは `enabled` だけで、`disabled` は新しいリクエストを拒否し、発行済みのトークンは期限が切れるまで有効なままである。")
-enum AuthorizationDetailTypeState {
-  Enabled: "enabled",
-  Disabled: "disabled",
-}
-
-
 @doc("OAuth 2.0 / OpenID Connect のプロトコルのエラーコード。OAuthError のボディの `error` のメンバーで運ぶ。送受信の値は、RFC 6749 の 4.1.2.1 節と 5.2 節、RFC 6750 の 3.1 節（invalid_token、insufficient_scope）、RFC 8628 の 3.5 節（authorization_pending、slow_down、expired_token）、RFC 8707 の 2 節（invalid_target）、RFC 9449 の 7.1 節（invalid_dpop_proof）、RFC 7591 の 3.2.2 節（invalid_client_metadata、invalid_redirect_uri）、RFC 9126 の 2.2 節（invalid_request_uri）、RFC 9396 の 5 節（invalid_authorization_details）、OpenID Connect Core の 3.1.2.6 節（login_required）、OpenID Connect CIBA Core の 13 節（unknown_user_id、invalid_binding_message）が登録する。")
 enum OAuthErrorCode {
   InvalidRequest: "invalid_request",
@@ -264,9 +248,14 @@ model Consent {
 }
 
 
-@doc("RFC 9396 の `authorization_details` の一要素。`type` で識別する、構造化された細かい権限である。リクエスト、同意、トークンへの反映を通じて一貫して扱い、登録した AuthorizationDetailType に照らしてフェイルクローズで検証する。")
+union BuiltinAuthorizationDetailType {
+  "idmagic_approved_operation",
+  "token_vault_connection",
+}
+
+@doc("RFC 9396 の `authorization_details` の一要素。IdMagic が定義する種類ごとに形を検証する。")
 model AuthorizationDetail {
-  @doc("登録した AuthorizationDetailType の識別子。たとえば `payment_initiation`。")
+  @doc("組み込みの種類（`token_vault_connection`、`idmagic_approved_operation`）の識別子。")
   @minLength(1)
   type: string;
   @doc("RFC 9396：詳細が対象とするリソースサーバーの URI。")
@@ -279,29 +268,8 @@ model AuthorizationDetail {
   identifier?: string;
   @doc("RFC 9396：対象に対する権限の水準。")
   privileges?: string[];
-  @doc("種類に固有の構造化されたフィールド。たとえば `instructedAmount` と `creditorAccount`。登録したスキーマがその意味を定める。")
+  @doc("種類に固有の構造化されたフィールド。たとえば `instructedAmount` と `creditorAccount`。種類がその意味を定める。")
   fields?: Record<unknown>;
-}
-
-
-@doc("AuthorizationDetailsSchema の一つのフィールドの規則。絞り込みの半順序と許可する値を定める。")
-model AuthorizationDetailFieldRule {
-  @doc("規則が扱うフィールド。`actions` のような標準のフィールド、または `fields` のマップの中のキーである。")
-  @minLength(1)
-  name: string;
-  @doc("部分集合の検査に使う半順序。")
-  semantics: AuthorizationDetailFieldSemantics;
-  @doc("true のとき、詳細はこのフィールドを含まなければならない。")
-  required: boolean = false;
-  @doc("`semantics` が `set` または `enum` のときに許可する値の閉じた集合。空は制限なしを意味する。")
-  allowed?: string[];
-}
-
-
-@doc("一つの種類の構造のスキーマ。受け付けるフィールドと、それぞれの絞り込みの半順序を並べる。未登録のフィールド、スキーマとの不一致、許可する集合の外の値は、いずれもフェイルクローズで拒否する。")
-model AuthorizationDetailsSchema {
-  @doc("フィールドの規則。")
-  rules: AuthorizationDetailFieldRule[];
 }
 
 
@@ -310,24 +278,6 @@ model PermissionImpact {
   changes: "none" | "reversible" | "irreversible";
   personal_data: boolean;
 }
-
-@doc("テナントが登録する `authorization_details` の種類の定義。種類の識別子、検証のスキーマ、同意の UI のための表示のテンプレートをまとめる。受け付けるのは `enabled` の種類だけである。管理は AdminAuthorizationDetailTypesManage が守る。")
-model AuthorizationDetailType {
-  @doc("属するテナント。")
-  tenant_id: string = "default";
-  @doc("`authorization_details` の種類の識別子。")
-  @minLength(1)
-  type: string;
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @doc("同意の UI で詳細を人に示すテンプレート。たとえば `up to {fields.instructedAmount} to {identifier}`。")
-  display_template: string;
-  impact?: PermissionImpact;
-  state: AuthorizationDetailTypeState = AuthorizationDetailTypeState.Enabled;
-  created_at: utcDateTime;
-  updated_at: utcDateTime;
-}
-
 
 @doc("McpResourceServer の運用上の状態。リソースインジケーターの検査を通るのは `active` だけで、`disabled` は新たな発行を拒否し、発行済みのトークンは期限が切れるまで有効なままである。")
 enum McpResourceServerState {
@@ -814,7 +764,7 @@ model DiscoveryDocument {
   claims_supported?: string[] = #["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp", "name", "given_name", "family_name", "preferred_username", "email", "email_verified", "updated_at"];
   acr_values_supported?: string[] = #["urn:idmagic:acr:pwd", "urn:idmagic:acr:mfa"];
   ui_locales_supported?: string[] = #["en", "ja"];
-  @doc("RFC 9396：このテナントが受け付ける `authorization_details` の種類。有効な AuthorizationDetailType から導く。")
+  @doc("RFC 9396：このテナントが受け付ける `authorization_details` の種類。組み込みの種類を広告する。")
   authorization_details_types_supported?: string[];
 }
 
@@ -872,56 +822,6 @@ model ClientIDMetadataDocument {
   jwks_uri?: url;
   @doc("ないときは `openid` だけを許す。")
   scope?: string;
-}
-
-
-@doc("管理者が `authorization_details` の種類（RFC 9396）を登録または更新する JSON のリクエスト。`type` は作成時にだけ設定できる。")
-model AuthorizationDetailTypeRequest {
-  @doc("作成する種類の URN。更新では含まない。更新ではパスが種類を指定し、一つのリクエストに同じ名前を二度宣言しないように、UpdateAuthorizationDetailTypeRequest はこれを省く。")
-  @maxLength(100)
-  type?: string;
-  @maxLength(500)
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @minLength(1)
-  @maxLength(500)
-  display_template: string;
-  impact?: PermissionImpact | null;
-  state?: AuthorizationDetailTypeState;
-}
-
-
-@doc("更新のボディ。`type` を含まないことを除き、AuthorizationDetailTypeRequest と同じである。どの種類を更新するかはパスがすでに指定しており、ハンドラーはそこから読む。")
-model UpdateAuthorizationDetailTypeRequest {
-  @maxLength(500)
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @minLength(1)
-  @maxLength(500)
-  display_template: string;
-  @doc("省略は維持、null は解除。")
-  impact?: PermissionImpact | null;
-  state?: AuthorizationDetailTypeState;
-}
-
-
-@doc("`authorization_details` の種類の表現。管理 UI の一覧と詳細の表示は同じ表現を返す。")
-model AuthorizationDetailTypeResponse {
-  tenant_id: string;
-  type: string;
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  display_template: string;
-  impact?: PermissionImpact;
-  state: AuthorizationDetailTypeState;
-  created_at: utcDateTime;
-  updated_at: utcDateTime;
-}
-
-
-@doc("管理 API の `authorization_details` の種類の一覧。")
-model AuthorizationDetailTypeListResponse {
-  types: AuthorizationDetailTypeResponse[];
 }
 
 
@@ -1702,9 +1602,6 @@ model InvalidDpopProofError is OAuthError;
 model OAuthInsufficientScopeError is OAuthError;
 
 
-@doc("AuthorizationDetailType のスキーマの定義が不正である。検証に失敗したか、未知の Semantics の値を参照している。トークンエンドポイントではなく管理 API が返す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_type` である。")
-model InvalidAuthorizationDetailTypeError is ProblemDetails;
-
 
 @doc("Device Authorization Grant で、`device_code` が期限を過ぎた（RFC 8628 の 3.5 節、expired_token）。")
 model ExpiredTokenError is OAuthError;
@@ -2056,7 +1953,7 @@ model CrossAppAccessIssuePolicy {
   @doc("与えてよいスコープ。リソースの認可サーバーでの意味を持つ。")
   scopes: string[];
   @doc("載せてよい `authorization_details` の種類。")
-  authorization_detail_types: string[];
+  authorization_detail_types: BuiltinAuthorizationDetailType[];
   @doc("確認済みのメールアドレスを ID-JAG に載せるかどうか。")
   release_email: boolean;
   created_at: utcDateTime;
@@ -2071,7 +1968,7 @@ model CrossAppAccessIssuePolicyRequest {
   target_client_id: string;
   resources: string[];
   scopes: string[];
-  authorization_detail_types?: string[];
+  authorization_detail_types?: BuiltinAuthorizationDetailType[];
   release_email?: boolean;
 }
 
@@ -2547,12 +2444,6 @@ model ClientRegistrationResponse {
 model OAuth2ClientNotFoundError is ProblemDetails;
 
 
-@doc("リクエストが指定した `authorization_details` の種類は、このテナントに登録されていない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:type_not_found` である。")
-model AuthorizationDetailTypeNotFoundError is ProblemDetails;
-
-
-@doc("同じ名前の `authorization_details` の種類が、このテナントにすでに登録されている。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:type_exists` である。")
-model AuthorizationDetailTypeExistsError is ProblemDetails;
 
 
 @doc("リクエストが指定した MCP のリソースサーバーが、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:resource_server_not_found` である。")
@@ -2620,7 +2511,7 @@ model AgentGuardrailLimits {
   @maxItems(100)
   allowed_resources?: string[];
   @maxItems(100)
-  allowed_authorization_detail_types?: string[];
+  allowed_authorization_detail_types?: BuiltinAuthorizationDetailType[];
   issuance_rate?: AgentGuardrailIssuanceRate;
   @minValue(1)
   @maxValue(86400)

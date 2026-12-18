@@ -9,7 +9,6 @@ import "../application/pages.tsp";
 import "../token-vault/pages.tsp";
 import "../provisioning/pages.tsp";
 import "../identity-governance/pages.tsp";
-import "../authorization/pages.tsp";
 import "../tenancy/pages.tsp";
 import "../sourcing/pages.tsp";
 import "../ws-federation/pages.tsp";

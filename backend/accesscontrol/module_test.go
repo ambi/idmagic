@@ -11,13 +11,9 @@ import (
 // Repository の組に、アダプター単体と同じ契約を当てる。
 func memoryModuleFixture(_ *testing.T, _ ...string) testing_contract.Fixture {
 	module := accesscontrol.NewMemoryModule()
-	return testing_contract.Fixture{Tuples: module.TupleRepo, Models: module.ModelRepo}
+	return testing_contract.Fixture{Tuples: module.TupleRepo}
 }
 
 func TestMemoryModuleSatisfiesRelationTupleRepositoryContract(t *testing.T) {
 	testing_contract.RunRelationTupleRepositoryContract(t, memoryModuleFixture)
-}
-
-func TestMemoryModuleSatisfiesAuthorizationModelRepositoryContract(t *testing.T) {
-	testing_contract.RunAuthorizationModelRepositoryContract(t, memoryModuleFixture)
 }

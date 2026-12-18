@@ -8,9 +8,11 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const validConfig = `listen: 127.0.0.1:8080
@@ -20,11 +22,11 @@ idmagic:
   realm_url: https://id.example.test/realms/default
   client_id: rs
   client_secret_file: SECRET
-mapping:
-  methods:
-    tools/list: { resource_type: mcp_server, relation: list, resource_id: main }
+catalog: true
+rules:
   tools:
-    read: { resource_type: document, relation: viewer, resource_id_argument: id }
+    read:
+      deny_when: 'arguments.amount > 100.0'
 `
 
 func writeConfig(t *testing.T, content string) string {
@@ -41,6 +43,7 @@ func writeConfig(t *testing.T, content string) string {
 	return path
 }
 
+//spec:covers REQ-MCPGATEWAY-016: 設定ファイルの CEL を起動時にコンパイルし、引数に適用できること
 func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	config, err := LoadConfig(writeConfig(t, validConfig))
 	if err != nil {
@@ -49,20 +52,11 @@ func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	if config.ClientSecret != "s3cret-value" || config.MaxBodyBytes != defaultMaxBodyBytes || config.Timeout != defaultTimeout {
 		t.Fatalf("config = %+v", config)
 	}
-	if config.Mapping.Tools["read"].ResourceIDArgument != "id" || config.Mapping.Methods["tools/list"].ResourceID != "main" {
-		t.Fatalf("mapping = %+v", config.Mapping)
+	if !config.Catalog {
+		t.Fatal("catalog is disabled")
 	}
-}
-
-//spec:covers REQ-MCPGATEWAY-003: ツールの対応が名指した引数の一覧を評価の選択へ渡すこと
-func TestLoadConfigReadsAttributeArguments(t *testing.T) {
-	content := strings.ReplaceAll(validConfig, "resource_id_argument: id }", "resource_id_argument: id, attribute_arguments: [amount, currency] }")
-	config, err := LoadConfig(writeConfig(t, content))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := config.Mapping.Tools["read"].AttributeArguments; !slices.Equal(got, []string{"amount", "currency"}) {
-		t.Fatalf("attribute_arguments = %v", got)
+	if got := config.Rules.Evaluate("read", `{"amount":101}`, time.Time{}); got.Outcome != rules.Deny {
+		t.Fatalf("rule result = %+v", got)
 	}
 }
 
@@ -103,7 +97,8 @@ func TestLoadConfigReadsTheDownstreamKey(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-001: 未知のキー、不足、URL の誤り、平文の resource と realm、操作の宣言の誤りでは起動せず、理由にシークレットを含めない
+//spec:covers REQ-MCPGATEWAY-001: 未知のキー、不足、URL の誤り、平文の resource と realm では起動せず、理由にシークレットを含めない
+//spec:covers REQ-MCPGATEWAY-016: 不正な式、未知の規則のキー、承認の指定の重複では起動しない
 func TestLoadConfigRejectsMistakes(t *testing.T) {
 	replace := func(from, to string) string {
 		if !strings.Contains(validConfig, from) {
@@ -120,14 +115,10 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		"bad upstream scheme":         replace("upstream: http://", "upstream: ftp://"),
 		"no client":                   replace("  client_id: rs\n", ""),
 		"missing secret":              replace("client_secret_file: SECRET", "client_secret_file: /no/such/file"),
-		"both ids":                    replace("resource_id_argument: id", "resource_id_argument: id, resource_id: x"),
-		"neither id":                  replace(", resource_id_argument: id", ""),
-		"no relation":                 replace("relation: viewer, ", ""),
-		"tools/call method":           replace("tools/list:", "tools/call:"),
-		"method argument":             replace("resource_id: main", "resource_id_argument: id"),
-		"method attributes":           replace("resource_id: main", "resource_id: main, attribute_arguments: [amount]"),
-		"empty attribute key":         replace("resource_id_argument: id", `resource_id_argument: id, attribute_arguments: [""]`),
-		"duplicate attribute key":     replace("resource_id_argument: id", "resource_id_argument: id, attribute_arguments: [amount, amount]"),
+		"removed mapping":             validConfig + "mapping: {}\n",
+		"unknown rule key":            replace("deny_when:", "unknown_when:"),
+		"invalid expression":          replace("arguments.amount > 100.0", "arguments.amount >"),
+		"conflicting approval rules":  replace("deny_when:", "require_approval: true\n      require_approval_when:"),
 		"bad timeout":                 replace("  client_id: rs\n", "  client_id: rs\n  timeout: soon\n"),
 		"unknown mode":                "mode: sidecar\n" + validConfig,
 		"envoy with upstream":         "mode: envoy_ext_authz\n" + validConfig,

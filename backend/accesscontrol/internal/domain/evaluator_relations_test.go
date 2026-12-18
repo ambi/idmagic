@@ -247,7 +247,7 @@ func directlyPermitted(tuples []accessdomain.RelationTuple, q relationQuery) boo
 	return false
 }
 
-//spec:covers REQ-AUTHORIZATION-003: 経路を増やしても許可は消えず、主体に届くタプルがなければどの経路でも許可しない。
+//spec:covers REQ-AUTHORIZATION-016: 組み込みの定義を評価する探索は、経路を増やしても許可を消さず、主体に届くタプルがなければどの経路でも許可しない。
 //spec:covers REQ-AUTHORIZATION-005: 深さの上限を超える経路だけを許可せず、上限を増やしても許可は消えない。
 func TestCheckRelations(t *testing.T) {
 	queries := relationQueries()

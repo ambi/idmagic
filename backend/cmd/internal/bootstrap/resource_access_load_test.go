@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ambi/idmagic/backend/authentication"
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
@@ -52,21 +51,15 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 		t.Run(storage, func(t *testing.B) {
 			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "1000000", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60"})
 			for _, scenario := range []struct {
-				name       string
-				deep       bool
-				dpop       bool
-				revoked    bool
-				expression string
-				attributes string
+				name    string
+				dpop    bool
+				revoked bool
+				// gatewayRule は Gateway の規則の結果を添える。式は Gateway が評価済みであり、IdMagic は形だけを読む。
+				gatewayRule bool
 			}{
 				{name: "direct-bearer"},
-				{name: "depth4-bearer", deep: true},
 				{name: "direct-dpop", dpop: true},
-				{name: "depth4-dpop", deep: true, dpop: true},
-				{name: "condition-ascii", expression: resourceLoadLiteral("x")},
-				{name: "condition-japanese", expression: resourceLoadLiteral("あ")},
-				{name: "condition-supplementary", expression: resourceLoadLiteral("𠮷")},
-				{name: "condition-comprehension", expression: resourceLoadComprehension(), attributes: `{"items":[1,2,3]}`},
+				{name: "gateway-rule", gatewayRule: true},
 				// 失効エポックを進めるケースは、このフィクスチャを使う最後に置く。
 				{name: "revoked", revoked: true},
 			} {
@@ -96,48 +89,19 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					forms := make([]string, warmup+samples)
 					sum := sha256.Sum256([]byte(token))
 					for i := range forms {
-						id := fmt.Sprintf("d%d", i%128)
-						if scenario.deep {
-							id = "nested"
-						}
-						id = f.evaluator + "-" + id
-						form := url.Values{"token": {token}, "resource_type": {"document"}, "resource_id": {id}, "relation": {"viewer"}}
-						if scenario.expression != "" {
-							attributes := scenario.attributes
-							if attributes == "" {
-								attributes = `{"name":""}`
-							}
-							form.Set("attributes", attributes)
+						form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
+						if scenario.gatewayRule {
+							form.Set("gateway_rule", resourceLoadGatewayRule("allow"))
 						}
 						if scenario.dpop {
-							htu := f.resource + id
+							htu := f.resource
 							form.Set("htm", http.MethodPost)
 							form.Set("htu", htu)
 							form.Set("dpop_proof", resourceLoadProof(t, key, jwk, htu, base64.RawURLEncoding.EncodeToString(sum[:]), fmt.Sprintf("%s-%d", token[len(token)-16:], i)))
 						}
 						forms[i] = form.Encode()
 					}
-					if scenario.expression != "" {
-						if utf8.RuneCountInString(scenario.expression) != 1024 {
-							t.Fatal("測定する式が上限ちょうどでない")
-						}
-						// 条件を無視する配線で、速い結果だけを測らないようにする。
-						f.setCondition(t, &oauthdomain.ResourceAccessCondition{DenyWhen: "true"})
-						probe := f.response(forms[0])
-						var denied struct {
-							Decision bool     `json:"decision"`
-							Reasons  []string `json:"reasons"`
-						}
-						if err := json.Unmarshal(probe.Body.Bytes(), &denied); err != nil || probe.Code != http.StatusOK || denied.Decision ||
-							!slices.Contains(denied.Reasons, oauthdomain.ReasonConditionDenied) {
-							t.Fatalf("条件が HTTP の評価へ届いていない: status=%d body=%s err=%v", probe.Code, probe.Body.String(), err)
-						}
-						f.setCondition(t, &oauthdomain.ResourceAccessCondition{
-							DenyWhen: scenario.expression, RequireApprovalWhen: scenario.expression, ApprovalDetailType: "payment",
-						})
-					} else {
-						f.setCondition(t, nil)
-					}
+					f.setRule(t)
 					for _, form := range forms[:warmup] {
 						f.evaluate(t, form, !scenario.revoked)
 					}
@@ -181,24 +145,20 @@ type resourceLoadFixture struct {
 	adminCookie                                                 *http.Cookie
 }
 
-func resourceLoadLiteral(character string) string {
-	return "attributes.name == '" + strings.Repeat(character, 1024-len("attributes.name == ''")) + "'"
+// resourceLoadGatewayRule は Gateway の規則の結果の JSON である。
+func resourceLoadGatewayRule(outcome string) string {
+	return `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"` + outcome + `"}`
 }
 
-func resourceLoadComprehension() string {
-	expression := "attributes.items.exists(x, " + strings.Repeat("x < 0 || ", 100) + "false)"
-	return expression + strings.Repeat(" ", 1024-len(expression))
-}
-
-// 条件の登録も管理 HTTP 契約から行い、読み戻した応答で取りこぼしを検査する。
-func (f *resourceLoadFixture) setCondition(tb testing.TB, condition *oauthdomain.ResourceAccessCondition) {
+// 規則の登録も管理 HTTP 契約から行い、読み戻した応答で取りこぼしを検査する。
+func (f *resourceLoadFixture) setRule(tb testing.TB) {
 	tb.Helper()
 	server, err := f.deps.OAuth2.McpResourceServerRepo.FindByClientID(f.ctx, f.tenantID, f.evaluator)
 	if err != nil || server == nil {
-		tb.Fatalf("条件の登録先: server=%v err=%v", server, err)
+		tb.Fatalf("規則の登録先: server=%v err=%v", server, err)
 	}
 	body, err := json.Marshal(map[string]any{"access_rules": []oauthdomain.ResourceAccessRule{{
-		ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}, Condition: condition,
+		ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "read-document", Name: "read_document", DisplayName: "Read document"},
 	}}})
 	if err != nil {
 		tb.Fatal(err)
@@ -215,20 +175,17 @@ func (f *resourceLoadFixture) setCondition(tb testing.TB, condition *oauthdomain
 		AccessRules []oauthdomain.ResourceAccessRule `json:"access_rules"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &saved); err != nil || recorder.Code != http.StatusOK || len(saved.AccessRules) != 1 {
-		tb.Fatalf("条件の保存: status=%d body=%s err=%v", recorder.Code, recorder.Body.String(), err)
-	}
-	actual := saved.AccessRules[0].Condition
-	if (condition == nil) != (actual == nil) || (condition != nil && *condition != *actual) {
-		tb.Fatalf("保存した条件が異なる: got=%v want=%v", actual, condition)
+		tb.Fatalf("規則の保存: status=%d body=%s err=%v", recorder.Code, recorder.Body.String(), err)
 	}
 }
 
-//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-064: 両保存構成で管理 API の条件変更・削除が次の評価へ反映され、現在の入力から拒否と評価不能の理由を返す。
-//verify:operation EvaluateResourceAccess: 条件の差し替え・削除後の許可、拒否と理由
-func TestResourceAccessConditionChangesReachHTTP(t *testing.T) {
+//spec:covers REQ-OAUTH2-062: 両保存構成で Gateway の規則の結果が HTTP の評価へ届き、拒否と評価不能の理由を返し、形の不正を 400 で拒否する。
+//verify:operation EvaluateResourceAccess: gateway_rule の結果ごとの許可、拒否と理由、不正な gateway_rule の 400
+func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, nil)
+			f.setRule(t)
 			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
 				Scopes: []string{"tools:read"}, Audiences: []string{f.resource},
@@ -236,29 +193,34 @@ func TestResourceAccessConditionChangesReachHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource_type": {"document"}, "resource_id": {f.evaluator + "-d0"}, "relation": {"viewer"}}
+			form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
 			for _, step := range []struct {
-				name       string
-				condition  *oauthdomain.ResourceAccessCondition
-				attributes string
-				reason     string
+				name, gatewayRule, reason string
+				status                    int
 			}{
-				{"許可条件", &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.amount > 100"}, `{"amount":50}`, ""},
-				{"拒否条件へ差し替え", &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.amount < 100"}, `{"amount":50}`, "condition_denied"},
-				{"同じ式で入力を変更", &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.amount < 100"}, `{"amount":150}`, ""},
-				{"属性が欠落", &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.amount < 100"}, `{}`, "condition_indeterminate"},
-				{"条件を削除", nil, `{`, ""},
+				{"許可", resourceLoadGatewayRule("allow"), "", http.StatusOK},
+				{"拒否", resourceLoadGatewayRule("deny"), "condition_denied", http.StatusOK},
+				{"評価不能", resourceLoadGatewayRule("indeterminate"), "condition_indeterminate", http.StatusOK},
+				{"規則なし", "", "", http.StatusOK},
+				{"未知の結果", resourceLoadGatewayRule("maybe"), "", http.StatusBadRequest},
+				{"未知の項目", `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"allow","attributes":{}}`, "", http.StatusBadRequest},
+				{"JSON でない", `{`, "", http.StatusBadRequest},
 			} {
 				t.Run(step.name, func(t *testing.T) {
-					f.setCondition(t, step.condition)
-					form.Set("attributes", step.attributes)
+					form.Set("gateway_rule", step.gatewayRule)
 					response := f.response(form.Encode())
+					if response.Code != step.status {
+						t.Fatalf("状態: status=%d body=%s", response.Code, response.Body.String())
+					}
+					if step.status != http.StatusOK {
+						return
+					}
 					var body struct {
 						Decision bool     `json:"decision"`
 						Reasons  []string `json:"reasons"`
 					}
-					if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK || body.Decision != (step.reason == "") {
-						t.Fatalf("評価: status=%d body=%s err=%v", response.Code, response.Body.String(), err)
+					if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Decision != (step.reason == "") {
+						t.Fatalf("評価: body=%s err=%v", response.Body.String(), err)
 					}
 					if step.reason != "" && !slices.Equal(body.Reasons, []string{step.reason}) {
 						t.Fatalf("拒否の理由: got=%v want=%s", body.Reasons, step.reason)
@@ -282,7 +244,7 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource_type": {"document"}, "resource_id": {f.evaluator + "-d0"}, "relation": {"viewer"}}.Encode()
+			form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}.Encode()
 			f.evaluate(t, form, true)
 			f.evaluate(t, form, true)
 			w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
@@ -307,16 +269,6 @@ func TestResourceAccessLimitHoldsAcrossProcesses(t *testing.T) {
 	first := newResourceLoadFixture(t, "postgres", settings)
 	second := *first
 	second.e = first.newProcess(t, settings)
-	server, err := first.deps.OAuth2.McpResourceServerRepo.FindByClientID(first.ctx, first.tenantID, first.evaluator)
-	if err != nil || server == nil {
-		t.Fatalf("登録: %v %v", server, err)
-	}
-	server.AccessRules[0].Limits = []oauthdomain.ResourceAccessLimit{{
-		By: []oauthdomain.ResourceAccessLimitUnit{oauthdomain.ResourceAccessLimitByAgent}, MaxRequests: limit, WindowSeconds: 3600,
-	}}
-	if err := first.deps.OAuth2.McpResourceServerRepo.Save(first.ctx, server); err != nil {
-		t.Fatal(err)
-	}
 	token, _, err := first.signer.SignAccessToken(first.ctx, oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: first.agentClient}, Sub: first.agentClient, AgentID: first.agentID,
 		Scopes: []string{"tools:read"}, Audiences: []string{first.resource},
@@ -324,7 +276,9 @@ func TestResourceAccessLimitHoldsAcrossProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	form := url.Values{"token": {token}, "resource_type": {"document"}, "resource_id": {first.evaluator + "-d0"}, "relation": {"viewer"}}.Encode()
+	// 上限は Gateway の規則の結果に載り、二つのプロセスは同じ回数を数える。
+	gatewayRule := fmt.Sprintf(`{"version":%q,"outcome":"allow","limits":[{"by":["agent"],"max_requests":%d,"window_seconds":3600}]}`, strings.Repeat("0f", 32), limit)
+	form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "gateway_rule": {gatewayRule}}.Encode()
 	var permitted, exceeded atomic.Int64
 	var wg sync.WaitGroup
 	for _, process := range []*resourceLoadFixture{first, &second} {
@@ -444,10 +398,11 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	if _, err := deps.OAuth2.ClientRepo.ListClientSecretCredentials(ctx, f.evaluator); err != nil {
 		tb.Fatalf("評価クライアントの認証情報の一覧: %v", err)
 	}
+	serverID := pgfixtures.NewUUID(tb)
 	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
-		ID: pgfixtures.NewUUID(tb), TenantID: tenant.ID,
+		ID: serverID, TenantID: tenant.ID,
 		Resource: f.resource, Name: f.evaluator, ClientID: f.evaluator, State: oauthdomain.McpResourceServerActive,
-		Scopes: []string{"tools:read"}, AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}}},
+		Scopes: []string{"tools:read"}, AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "read-document", Name: "read_document", DisplayName: "Read document"}}},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		tb.Fatal(err)
@@ -476,31 +431,9 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 			tb.Fatalf("前提の投入 %s: %d %s", path, recorder.Code, recorder.Body.String())
 		}
 	}
-	// 同じ PostgreSQL の default テナントを複数のフィクスチャが使うので、最新のバージョンを基にして発行する。
-	latest, err := deps.AccessControl.ModelRepo.Latest(ctx, tenant.ID)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	expectedVersion := 0
-	if latest != nil {
-		expectedVersion = latest.Version
-	}
-	admin("/api/admin/v1/authorization/model", map[string]any{"expected_version": expectedVersion, "resource_types": []any{
-		map[string]any{"name": "user"},
-		map[string]any{"name": "agent"},
-		map[string]any{"name": "document", "relations": []any{map[string]any{"name": "viewer", "rewrites": []any{map[string]any{
-			"kind": "direct", "direct_subject_types": []string{"agent", "document#viewer"},
-		}}}}},
-	}})
-	writes := make([]map[string]any, 0, 132)
-	for i := range 128 {
-		writes = append(writes, map[string]any{"resource_type": "document", "resource_id": fmt.Sprintf("%s-d%d", f.evaluator, i), "relation": "viewer", "subject_type": "agent", "subject_id": f.agentID})
-	}
-	for i, id := range []string{"nested", "parent1", "parent2"} {
-		next := []string{"parent1", "parent2", "d0"}[i]
-		writes = append(writes, map[string]any{"resource_type": "document", "resource_id": f.evaluator + "-" + id, "relation": "viewer", "subject_type": "document", "subject_id": f.evaluator + "-" + next, "subject_relation": "viewer"})
-	}
-	admin("/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": writes})
+	admin("/api/admin/v1/mcp-assignments", map[string]any{"writes": []map[string]any{{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUseAll, "subject_type": "agent", "subject_id": f.agentID,
+	}}})
 	return f
 }
 

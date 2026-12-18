@@ -331,8 +331,15 @@ async function main() {
     `  ca_file: ${tls.certFile}`,
     `  client_id: "${evaluator.client_id}"`,
     `  client_secret_file: ${secretFile}`,
-    "mapping:",
-    "  catalog: true",
+    "catalog: true",
+    ...(!live ? [
+      "rules:",
+      "  tools:",
+      "    write_document:",
+      "      deny_when: 'arguments.document_id == \"handbook\"'",
+      "    publish_document:",
+      "      require_approval: true",
+    ] : []),
     ...(storage ? ["downstream:", `  resource: ${storageResource}`, `  dpop_key_file: ${storage.keyFile}`] : []),
     "",
   ].join("\n"), { mode: 0o600 });
@@ -364,10 +371,10 @@ async function main() {
       const unallowed = await outcome(() => loginWithAuthorizationCode(realm, tls.cert, resource));
       check("許可していない AI アプリ", "認可で access_denied を返す", unallowed, unallowed.includes("access_denied"));
       await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, { ai_application_ids: [applicationID] });
-      await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [assignment] });
+      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [assignment] });
       const revoked = await outcome(() => call("project-plan"));
       check("割当の取消", "同じトークンの次の呼び出しをゲートウェイで拒否する", revoked, revoked !== "ok" && upstream.calls.length === 1);
-      await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [assignment] });
+      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [assignment] });
       const agentToken = await directAgentToken(admin, realm, tls.cert);
       const direct = await fetch(upstream.url, {
         method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
@@ -396,17 +403,17 @@ async function main() {
   check("ツールカタログの送信", "上流の 4 つのツールが IdMagic へカタログとして送られる", catalog.map((t) => t.name).sort().join(", "), catalog.length === 4);
   // 変更度は、ツールを含む接続先の割当の段階を決める。削除だけが元に戻せない変更である。
   const changes: Record<string, string> = { read_document: "none", write_document: "reversible", delete_document: "irreversible", publish_document: "reversible" };
-  const rule = (name: string, extra: Record<string, unknown> = {}) => ({
+  const rule = (name: string) => ({
     resource_type: "idmagic_mcp_operation", relation: "invoke", scopes: ["mcp"],
-    tool: { name, display_name: catalog.find((t) => t.name === name)?.title ?? name, impact: { changes: changes[name], personal_data: false } }, ...extra,
+    tool: { name, display_name: catalog.find((t) => t.name === name)?.title ?? name, impact: { changes: changes[name], personal_data: false } },
   });
   await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, {
     name: "文書 MCP",
     access_rules: [
       rule("read_document"),
-      rule("write_document", { condition: { deny_when: 'token.principal_type == "agent"' } }),
+      rule("write_document"),
       rule("delete_document"),
-      rule("publish_document", { requires_approved_operation: true, authorization_detail_type: "document_publication" }),
+      rule("publish_document"),
     ],
   });
 
@@ -414,7 +421,7 @@ async function main() {
   // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
   const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
   const stage = { resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use_reversible", subject_type: "agent", subject_id: agent.id };
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [stage] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [stage] });
 
   // 7. 実在のクライアントで接続する。
   const exchanges: Recorded[] = [];
@@ -464,9 +471,9 @@ async function main() {
     approval?.status === 403 && challengeError === "insufficient_authorization" && remediation);
 
   // 8. 割当を撤回する。同じトークンのまま、次の呼び出しから拒否される。
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { deletes: [stage] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [stage] });
   await callAndObserve("撤回", "read_document", false, "割当を取り消すと、トークンを取り直さずに次の呼び出しから 403 になる");
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [stage] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [stage] });
   await callAndObserve("割当の再付与", "read_document", true, "割当を戻すと再び実行される");
 
   // 9. Agent を停止する。手元のトークンも新しい発行も止まる。

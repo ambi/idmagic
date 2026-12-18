@@ -53,7 +53,7 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 ## IdMagic 側の準備
 
 1. 管理画面の「AI エージェント」の「接続先」で、ゲートウェイの公開 URL を接続先として登録し、評価用のクライアントを同時に作る。
-2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`mapping.catalog: true` を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
+2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`catalog: true` を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
 3. 評価用のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
 ツールの公開、Agent と本人への利用割当、条件と承認の規則は、ゲートウェイを起動してツールが報告された後に行う。
@@ -156,14 +156,14 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 ## カタログの参照
 
-`mapping.catalog: true` の `proxy` は、起動後と上流の変更通知のたびに、上流のツールの一覧を IdMagic へ送る（REQ-MCPGATEWAY-011、012）。
-`mapping.tools` と `mapping.methods` に明示した要求は明示の対応で評価し、それ以外を接続先の操作カタログで評価する（REQ-MCPGATEWAY-010）。
+`catalog: true` の `proxy` は、起動後と上流の変更通知のたびに、上流のツールの一覧を IdMagic へ送る（REQ-MCPGATEWAY-011、012）。
+ツールの呼び出しは、ツールの名前を操作として評価する。`catalog` は評価の対象を変えず、IdMagic に公開の候補を示すだけである（REQ-MCPGATEWAY-003）。
 
 - 上流が変更通知の受信確認に `toolsListChanged` を含めないか 4xx を返すと、ゲートウェイは待ち受けをやめ、起動時の一覧だけを送る。上流が 5xx を返す間は、最長 5 分の間隔で待ち受けを開き直し、標準エラーに `tool change listener reconnecting` が繰り返し出る。どちらの場合も、上流のツールを変えたらゲートウェイを再起動する。
 - 一覧の取得か送信の失敗は、標準エラーの `tool catalog failed` の行に理由が残り、要求の執行は続く。前回送った一覧のまま評価される。
 - ツールが 100 件か 10 ページを超えると、一覧は途中までになる。
 
-`mapping.catalog` を書かないか偽にすると、明示していないツールは転送されない。
+`catalog` を書かないか偽にしても、接続先に公開したツールは評価で転送される。カタログを送らないので、新しいツールは公開の候補に出ない。
 
 ## 監査ログと評価の記録の突き合わせ
 
@@ -200,7 +200,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |
 | ブラウザーのクライアントだけ 403 になる | `Origin` が `allowed_origins` にない | 値を足して再起動する |
-| ツールが公開の候補に出ない | `mapping.catalog` が無効、`envoy_ext_authz` の構成、上流へ届かない | 標準エラーのカタログの送信の失敗を確かめる。接続先の編集で報告の時刻を確かめる |
+| ツールが公開の候補に出ない | `catalog` が無効、`envoy_ext_authz` の構成、上流へ届かない | 標準エラーのカタログの送信の失敗を確かめる。接続先の編集で報告の時刻を確かめる |
 | 承認の後の再送が拒否され、理由が `request_state_invalid` | クライアントシークレットを更新した、台ごとにシークレットが違う | 承認を待つ要求は最初から呼び直させる。複数台は同じシークレットで同時に再起動する |
 | 割り当てたツールが 403 になる | 割当、条件、ツールの公開 | `ResourceAccessEvaluated` の記録の理由を確かめる |
 

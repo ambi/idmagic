@@ -66,10 +66,6 @@ func (c seedCommands) CreateTOTP(ctx context.Context, factor *totpdomain.MfaFact
 	return c.deps.Authentication.CreateSeedTOTP(tenantports.WithTenantID(ctx, tenancydomain.DefaultTenantID), c.deps.IdManagement.UserRepo, factor, c.emit)
 }
 
-func (c seedCommands) CreateAuthorizationDetailType(ctx context.Context, detail *oauthdomain.AuthorizationDetailType) error {
-	return c.deps.OAuth2.CreateSeedAuthorizationDetailType(ctx, detail)
-}
-
 func (c seedCommands) CreateRelyingParty(ctx context.Context, rp *wsfeddomain.WsFedRelyingParty) error {
 	return c.deps.WsFederation.CreateSeedRelyingParty(ctx, rp)
 }

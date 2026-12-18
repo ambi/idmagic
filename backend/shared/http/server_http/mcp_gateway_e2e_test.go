@@ -29,6 +29,9 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
+	ratelimitmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -39,6 +42,7 @@ type mcpGatewayFixture struct {
 	idmagic  *httptest.Server
 	gateway  *httptest.Server
 	loaded   *mcpgateway.Server
+	config   string
 	audit    *bytes.Buffer
 	effects  atomic.Int32
 	deleted  atomic.Int32
@@ -64,8 +68,23 @@ type sendPaymentInput struct {
 
 func newMcpGatewayFixture(t *testing.T, catalog ...bool) *mcpGatewayFixture {
 	t.Helper()
-	f := &mcpGatewayFixture{resourceAccessFixture: newResourceAccessFixture(t, "A1"), audit: &bytes.Buffer{}}
-	f.grantD1(t)
+	f := &mcpGatewayFixture{
+		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}, "A1"),
+		audit:                 &bytes.Buffer{},
+	}
+	serverRegistration, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
+	if err != nil || serverRegistration == nil {
+		t.Fatalf("resource server: %v %v", serverRegistration, err)
+	}
+	serverRegistration.AccessRules = []oauthdomain.ResourceAccessRule{
+		gatewayToolOperation("read_document"), gatewayToolOperation("send_payment"),
+	}
+	if err := f.s.McpResourceServers.Save(t.Context(), serverRegistration); err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog) == 0 || !catalog[0] {
+		f.grantGatewayStage(t, serverRegistration.ID, "agent", "A1")
+	}
 	// 本番の cmd/idmagic と同じく要求 ID を入口で付ける。受信した値は信頼しない。
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
 	f.idmagic = httptest.NewTLSServer(f.s.Echo)
@@ -96,17 +115,21 @@ func newMcpGatewayFixture(t *testing.T, catalog ...bool) *mcpGatewayFixture {
 		}
 		return path
 	}
-	mapping := `  methods:
-    server/discover: { resource_type: document, relation: viewer, resource_id: d1 }
-    tools/list: { resource_type: document, relation: viewer, resource_id: d1 }
-  tools:
-    read_document: { resource_type: document, relation: viewer, resource_id_argument: document_id }
-    send_payment: { resource_type: document, relation: viewer, resource_id_argument: document_id, attribute_arguments: [amount] }
-`
+	var settings string
 	if len(catalog) > 0 && catalog[0] {
-		mapping = "  catalog: true\n"
+		settings = "catalog: true\n"
+	} else {
+		settings = `rules:
+  tools:
+    read_document:
+      deny_when: 'arguments.document_id != "d1"'
+    send_payment:
+      deny_when: 'arguments.amount > 100.0'
+      limits:
+        - {by: [agent], max_requests: 2, window_seconds: 3600}
+`
 	}
-	config := write("config.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
+	f.config = write("config.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
 resource: %s
 upstream: %s/
 idmagic:
@@ -114,11 +137,10 @@ idmagic:
   ca_file: %s
   client_id: %s
   client_secret_file: %s
-mapping:
 %s`, agentRevocationResource, upstream.URL, f.idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.idmagic.Certificate().Raw})),
-		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")), mapping))
-	gateway, err := mcpgateway.Load(config, f.audit)
+		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")), settings))
+	gateway, err := mcpgateway.Load(f.config, f.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +148,22 @@ mapping:
 	f.gateway = httptest.NewServer(gateway.Handler())
 	t.Cleanup(f.gateway.Close)
 	return f
+}
+
+func gatewayToolOperation(name string) oauthdomain.ResourceAccessRule {
+	return oauthdomain.ResourceAccessRule{
+		ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"},
+		Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + name, Name: name, DisplayName: name},
+	}
+}
+
+// grantGatewayStage は主体に接続先のすべての段階（use_all）を割り当てる。
+func (f *resourceAccessFixture) grantGatewayStage(t *testing.T, serverID, subjectType, subjectID string) {
+	t.Helper()
+	f.writeAssignments(t, map[string]any{"writes": []map[string]any{{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUseAll,
+		"subject_type": subjectType, "subject_id": subjectID,
+	}}})
 }
 
 type presentToken struct{ token string }
@@ -389,21 +427,22 @@ func TestMcpGatewayRejectsWhatItCannotAuthorize(t *testing.T) {
 
 // 規則の条件は名指したツールの引数を読み、閾値を超える呼び出しは無改修のサーバーで実行されない。
 //
-//spec:covers REQ-MCPGATEWAY-003, EX-MCPGATEWAY-003-03: 名指した引数だけが attributes として条件へ届き、名指していない引数は評価とログへ渡らないこと
-func TestMcpGatewayPassesDeclaredArgumentsToConditions(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-017, REQ-OAUTH2-062: 引数で拒否し、二つの Gateway が許可した呼び出しの回数を共有すること
+func TestMcpGatewayAppliesArgumentRuleAndSharesLimit(t *testing.T) {
 	f := newMcpGatewayFixture(t)
 	// ツールの一覧の件数を読むテストと共有する上流なので、このテストでだけ足す。
 	mcp.AddTool(f.mcp, &mcp.Tool{Name: "send_payment"}, func(context.Context, *mcp.CallToolRequest, sendPaymentInput) (*mcp.CallToolResult, readDocumentOutput, error) {
 		f.paid.Add(1)
 		return nil, readDocumentOutput{}, nil
 	})
-	// memo が届けば閾値以下でも拒否するので、名指していない引数が評価へ渡らないことも実行回数で読める。
-	if status, _ := f.putCondition(t, map[string]any{"deny_when": "attributes.amount > 100 || has(attributes.memo)"}); status != http.StatusOK {
-		t.Fatalf("条件を保存できない: status=%d", status)
+	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{})
+	if err != nil {
+		t.Fatal(err)
 	}
+	otherGateway := httptest.NewServer(second.Handler())
+	t.Cleanup(otherGateway.Close)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	const memo = "memo-not-for-evaluation"
-	// SDK のクライアントは接続時に server/discover を評価し、属性のないその評価は条件で評価不能になるので、tools/call を直接送る。
 	pay := func(amount int) (*http.Response, string) {
 		return f.postArguments(t, "send_payment", fmt.Sprintf(`{"document_id":"d1","amount":%d,"memo":%q}`, amount, memo), gatewayBearer(token))
 	}
@@ -411,17 +450,29 @@ func TestMcpGatewayPassesDeclaredArgumentsToConditions(t *testing.T) {
 	if response, body := pay(80); response.StatusCode != http.StatusOK || strings.Contains(body, `"isError":true`) || f.paid.Load() != 1 {
 		t.Fatalf("閾値以下: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
 	}
-	if event := f.lastEvaluated(t); event.ConditionOutcome != "allow" {
+	if event := f.lastEvaluated(t); event.GatewayRuleOutcome != string(rules.Allow) || len(event.GatewayRuleVersion) != 64 {
 		t.Fatalf("条件が評価されていない: %+v", event)
 	}
 
 	if response, body := pay(150); response.StatusCode != http.StatusForbidden || f.paid.Load() != 1 {
 		t.Fatalf("閾値超過: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
 	}
-	if event := f.lastEvaluated(t); event.ConditionOutcome != "deny" {
+	if event := f.lastEvaluated(t); event.GatewayRuleOutcome != string(rules.Deny) || !slices.Contains(event.Reasons, oauthdomain.ReasonConditionDenied) {
 		t.Fatalf("条件の拒否でない: %+v", event)
 	}
 	if strings.Contains(f.audit.String(), memo) {
 		t.Fatal("ログに引数がある")
+	}
+	firstGateway := f.gateway
+	f.gateway = otherGateway
+	if response, body := pay(90); response.StatusCode != http.StatusOK || f.paid.Load() != 2 {
+		t.Fatalf("二つ目の Gateway: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
+	}
+	f.gateway = firstGateway
+	if response, body := pay(90); response.StatusCode != http.StatusForbidden || f.paid.Load() != 2 {
+		t.Fatalf("共有上限の超過: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
+	}
+	if event := f.lastEvaluated(t); !slices.Contains(event.Reasons, oauthdomain.ReasonLimitExceeded) {
+		t.Fatalf("上限の拒否でない: %+v", event)
 	}
 }

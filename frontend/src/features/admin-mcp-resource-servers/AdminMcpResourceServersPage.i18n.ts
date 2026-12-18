@@ -145,18 +145,19 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleScopesEmpty: '先に許可スコープを入力します。',
     ruleAdd: 'ツールを登録',
     ruleRemove: '削除',
-    accessRulesAdvanced: '条件や上限を JSON で編集する',
+    accessRulesAdvanced: '公開する操作を JSON で編集する',
     accessRulesUnreadable: 'JSON を読み取れません。下の JSON を直してください。',
-    ruleConstraints: '承認と実行の制約',
+    gatewayRules: 'Gateway の規則',
+    gatewayRulesVersion: '保存済みのバージョン',
+    ruleConstraints: '条件、承認と上限',
     ruleConstraintsUnreadable:
       'この規則の制約は入力欄で表せない形です。下の「条件や上限を JSON で編集する」で直してください。',
     ruleApproval: '実行のたびに人の承認を求める',
-    ruleDetailType: '認可詳細の種類',
     ruleDetailTypeHelp:
       'トークンに求める authorization_details の type です。人の承認を求めるときは必須です。',
     ruleCondition: '条件（CEL の式）',
     ruleConditionHelp:
-      '式は token、now、operation、attributes を読み、真偽値を返します。式の誤りは保存時に示します。',
+      '式はツール名（tool）、引数（arguments）、現在時刻（now）を読み、真偽値を返します。',
     ruleDenyWhen: '真なら拒否する',
     ruleRequireApprovalWhen: '真なら人の承認を求める',
     ruleApprovalDetailType: '承認に求める明細の種類',
@@ -171,7 +172,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleLimitAdd: '上限を追加',
     ruleLimitRemove: '上限を削除',
     accessRulesRowsInvalid: 'ツールの行に直す箇所があります。',
-    detailTypeRequired: '人の承認を求めるときは、認可詳細の種類を入力してください。',
     approvalConditionConflict:
       '「実行のたびに人の承認を求める」と承認の条件は併用できません。どちらかを外してください。',
     approvalDetailTypeRequired:
@@ -190,7 +190,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     accessRulesPlaceholder:
       '[{"resource_type": "document", "relation": "viewer", "scopes": ["mcp.read"]}]',
     accessRulesHelp:
-      'MCP リソースサーバーに実在するツール名と、管理画面で選ぶ操作名を対応させます。利用者はエージェントの「利用する MCP リソースサーバー」で操作を選びます。対象ごとの制限は必要なツールだけに設定します。未登録のツールは許可しません。',
+      'MCP サーバーに実在するツールを登録し、必要なスコープと変更度を設定します。未登録のツールは許可しません。',
     accessRulesInvalidError: '操作の規則は JSON の配列で入力してください。',
     stateLabel: '状態',
     update: '更新',
@@ -224,7 +224,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultEdit: 'ツールを公開',
     catalogHeading: 'MCP サーバーのツール',
     catalogNone:
-      'ツールの一覧はまだありません。公開された MCP サーバーなら「MCP サーバーから取得」で、閉域のサーバーなら Gateway をカタログ参照（mapping.catalog: true）で起動すると表示されます。',
+      'ツールの一覧はまだありません。公開された MCP サーバーなら「MCP サーバーから取得」で、閉域のサーバーなら Gateway をカタログ参照（catalog: true）で起動すると表示されます。',
     discoverHeading: 'MCP サーバーからの取得',
     discoverHelp:
       'MCP サーバーの Protected Resource Metadata を読み、IdMagic を認可サーバーとして宣言していれば、一覧取得専用のトークンで tools/list を取得します。登録と公開設定は変えません。',
@@ -414,11 +414,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleRemove: 'Remove',
     accessRulesAdvanced: 'Edit conditions and limits as JSON',
     accessRulesUnreadable: "The JSON couldn't be read. Fix it below.",
-    ruleConstraints: 'Approval and execution constraints',
+    gatewayRules: 'Gateway rules',
+    gatewayRulesVersion: 'Saved version',
+    ruleConstraints: 'Conditions, approval, and limits',
     ruleConstraintsUnreadable:
       'These constraints cannot be shown as fields. Fix them in "Edit conditions and limits as JSON" below.',
     ruleApproval: 'Require human approval for each call',
-    ruleDetailType: 'Authorization detail type',
     ruleDetailTypeHelp:
       'The authorization_details type the token must carry. Required when human approval is required.',
     ruleCondition: 'Condition (CEL expressions)',
@@ -438,7 +439,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleLimitAdd: 'Add limit',
     ruleLimitRemove: 'Remove limit',
     accessRulesRowsInvalid: 'Some tool rows need corrections.',
-    detailTypeRequired: 'Enter an authorization detail type when human approval is required.',
     approvalConditionConflict:
       'Requiring approval for each call cannot be combined with an approval condition. Remove one of them.',
     approvalDetailTypeRequired:
@@ -491,7 +491,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultEdit: 'Publish tools',
     catalogHeading: 'MCP server tools',
     catalogNone:
-      'No tool list yet. For a public MCP server, use "Fetch from MCP server"; for a private one, start the gateway with catalog lookup (mapping.catalog: true).',
+      'No tool list yet. For a public MCP server, use "Fetch from MCP server"; for a private one, start the gateway with catalog lookup (catalog: true).',
     discoverHeading: 'Fetch from the MCP server',
     discoverHelp:
       "Reads the MCP server's Protected Resource Metadata and, if it names IdMagic as an authorization server, fetches tools/list with a token used only for listing. The registration and published tools do not change.",

@@ -43,10 +43,11 @@ const (
 	// MaxLimits は一つのツールが持てる上限の数である。
 	MaxLimits = 8
 	// MaxToolNameChars はツール名のコードポイント数の上限である。
-	MaxToolNameChars    = 128
-	maxLimitCount       = 1_000_000_000
-	maxLimitWindow      = 30 * 24 * 60 * 60
-	maxExpressionLength = 1024
+	MaxToolNameChars = 128
+	maxLimitCount    = 1_000_000_000
+	maxLimitWindow   = 30 * 24 * 60 * 60
+	// MaxExpressionChars は式のコードポイント数の上限である。
+	MaxExpressionChars = 1024
 )
 
 // Limit は許可する回数の固定窓の上限である。By が空ならツールの全体で一つの回数を持つ。
@@ -65,10 +66,11 @@ type ToolRule struct {
 }
 
 // Result は一つの呼び出しの規則の結果である。Limits は結果によらず、そのツールの上限である。
+// JSON の形は評価 API の gateway_rule である。
 type Result struct {
-	Outcome Outcome
-	Limits  []Limit
-	Version string
+	Version string  `json:"version"`
+	Outcome Outcome `json:"outcome"`
+	Limits  []Limit `json:"limits,omitempty"`
 }
 
 type compiledRule struct {
@@ -102,7 +104,11 @@ func New(tools map[string]ToolRule) (*Set, error) {
 		}
 		set.tools[name] = compiled
 	}
-	set.version = version(set.tools)
+	canonical := make(map[string]ToolRule, len(set.tools))
+	for name, compiled := range set.tools {
+		canonical[name] = compiled.rule
+	}
+	set.version = version(canonical)
 	return set, nil
 }
 
@@ -124,6 +130,15 @@ func (s *Set) Version() string {
 		return Empty().version
 	}
 	return s.version
+}
+
+// Has はツールが規則を持つかを返す。指標のラベルを規則のあるツールに限るのに使う。
+func (s *Set) Has(tool string) bool {
+	if s == nil {
+		return false
+	}
+	_, ok := s.tools[tool]
+	return ok
 }
 
 // Evaluate はツールの呼び出しに規則を適用する (REQ-MCPGATEWAY-017)。arguments は params.arguments の
@@ -221,8 +236,8 @@ func compileRule(name string, rule ToolRule) (compiledRule, error) {
 }
 
 func compileExpression(expression string) (cel.Program, error) {
-	if utf8.RuneCountInString(expression) > maxExpressionLength {
-		return nil, fmt.Errorf("expression must not exceed %d characters", maxExpressionLength)
+	if utf8.RuneCountInString(expression) > MaxExpressionChars {
+		return nil, fmt.Errorf("expression must not exceed %d characters", MaxExpressionChars)
 	}
 	return compile(expression)
 }
@@ -293,11 +308,7 @@ func canonicalRule(rule ToolRule) ToolRule {
 }
 
 // version は正規化した規則の JSON から版を導く。encoding/json は map のキーを整列する。
-func version(tools map[string]compiledRule) string {
-	canonical := make(map[string]ToolRule, len(tools))
-	for name, compiled := range tools {
-		canonical[name] = compiled.rule
-	}
+func version(canonical map[string]ToolRule) string {
 	encoded, err := json.Marshal(canonical)
 	if err != nil {
 		panic(err) // 文字列、真偽値、数だけの構造は必ず符号化できる。

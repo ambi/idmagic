@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ambi/idmagic/backend/shared/protocol/jsonobject"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -115,6 +116,17 @@ func ValidateAgainstType(d spec.AuthorizationDetail, t AuthorizationDetailType) 
 	}
 	if t.State != DetailTypeEnabled {
 		return fmt.Errorf("authorization detail type %q is not enabled", t.Type)
+	}
+	if d.Type == spec.ApprovedOperationDetailType {
+		if len(d.Locations) != 1 || strings.TrimSpace(d.Locations[0]) == "" ||
+			!slices.Equal(d.Actions, []string{spec.RelationMcpInvoke}) || strings.TrimSpace(d.Identifier) == "" ||
+			len(d.Datatypes) != 0 || len(d.Privileges) != 0 {
+			return fmt.Errorf("approved operation details must name one location and tool with action invoke")
+		}
+		if _, err := jsonobject.Digest(d.Fields); err != nil {
+			return fmt.Errorf("invalid approved operation fields: %w", err)
+		}
+		return nil
 	}
 
 	ruleByName := make(map[string]AuthorizationDetailFieldRule, len(t.Schema.Rules))
@@ -223,6 +235,13 @@ func detailFieldSubset(requested, granted spec.AuthorizationDetail, rule Authori
 func detailSubsetOf(requested, granted spec.AuthorizationDetail, t AuthorizationDetailType) bool {
 	if requested.Type != granted.Type || requested.Type != t.Type {
 		return false
+	}
+	if t.Type == spec.ApprovedOperationDetailType {
+		requestedDigest, reqErr := jsonobject.Digest(requested.Fields)
+		grantedDigest, grantErr := jsonobject.Digest(granted.Fields)
+		return reqErr == nil && grantErr == nil && requestedDigest == grantedDigest &&
+			requested.Identifier == granted.Identifier && slices.Equal(requested.Actions, granted.Actions) &&
+			slices.Equal(requested.Locations, granted.Locations)
 	}
 	for _, rule := range t.Schema.Rules {
 		if !detailFieldSubset(requested, granted, rule) {

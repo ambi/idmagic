@@ -32,7 +32,7 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 	operation := setupString(t, server, "id")
 	group := setupString(t, f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Document readers"}, f.admin, http.StatusCreated), "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/members/"+alice, nil, f.admin, http.StatusNoContent)
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{
 		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "use_all", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
 		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": operation, "relation": "use_all", "subject_type": "agent", "subject_id": agent},
 	}}, f.admin, http.StatusOK)
@@ -88,7 +88,7 @@ func TestHostedMcpAgentGroupAssignmentFollowsMembership(t *testing.T) {
 	if len(members) != 1 || members[0].(map[string]any)["agent_id"] != agent {
 		t.Fatalf("agent members = %v", detail["agent_members"])
 	}
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{
 		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": setupString(t, server, "id"), "relation": "use_read", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
 	}}, f.admin, http.StatusOK)
 

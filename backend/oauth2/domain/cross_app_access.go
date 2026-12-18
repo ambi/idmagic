@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // CrossAppAccessDirection は監査イベントが許可の向きを示す語彙である。
@@ -48,6 +50,8 @@ func (p CrossAppAccessIssuePolicy) Validate() error {
 	case slices.ContainsFunc(p.Resources, func(resource string) bool { return !isAbsoluteURIWithoutFragment(resource) }):
 		return ErrInvalidCrossAppAccessPolicy
 	case slices.Contains(p.Scopes, ""):
+		return ErrInvalidCrossAppAccessPolicy
+	case slices.ContainsFunc(p.AuthorizationDetailTypes, func(name string) bool { return !spec.IsBuiltinAuthorizationDetailType(name) }):
 		return ErrInvalidCrossAppAccessPolicy
 	}
 	return nil

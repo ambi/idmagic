@@ -26,7 +26,7 @@
 2. 登録結果の評価用クライアント ID とシークレットを Gateway 側に配置する。Agent の認証用クライアントとは分ける。
 3. Gateway の設定を作り、前段の TLS、Agent からの経路、上流への到達経路を構成する。
 4. Gateway を起動し、カタログを管理画面で受信できることを確認する。
-5. 公開するツールを選択し、Agent に操作と対象を割り当てる。
+5. 公開するツールを選択し、Agent に接続先の利用段階を割り当てる。
 6. Agent の接続先とトークン要求の `resource` を、Gateway の公開 URL にする。
 
 登録の後に MCP クライアントへ配る値は、「AI エージェント」の「接続先」の一覧で接続先を選んだ詳細の「接続の準備と配布」に出る。
@@ -47,8 +47,11 @@ idmagic:
   realm_url: https://id.example.com/realms/default
   client_id: "<評価用クライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-mapping:
-  catalog: true
+catalog: true
+rules:
+  tools:
+    update_document:
+      deny_when: 'arguments.document_id == "handbook"'
 ```
 
 Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイル>` で起動する。
@@ -56,16 +59,16 @@ Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイ�
 `realm_url` と `resource` は HTTPS が必須のため、ローカルの HTTP の issuer をそのまま指定しない。
 リポジトリ内で接続までまとめて再現する場合は、TLS の準備も含む `mise run test-mcp-client-walkthrough` を使う。
 
-`mapping.catalog: true` は公開設定を IdMagic に集約し、ツールごとの対応を Gateway へ再入力しない構成である。
-独自の型や関係に対応付ける場合は `mapping.tools`、接続準備などは `mapping.methods` に設定する。
-宣言も公開登録もないツールは転送されない。
+`catalog: true` で Gateway から候補を報告し、IdMagic の接続先でツールを公開する。
+既存の YAML を更新するときは `mapping` を削除し、`catalog` を最上位へ、引数による制約を `rules.tools` へ移す。
+転送には、ツールの公開登録と接続先の利用割当が要る。
 上流は Gateway からだけ到達できるようにし、Agent が上流へ直接接続して認可を迂回できないことを確認する。
 
 ### ツール発見と公開
 
 | 方法 | 前提 | 動作と管理者の作業 |
 | --- | --- | --- |
-| Gateway からの報告 | Gateway が上流へ接続でき、`mapping.catalog: true` | 起動後と上流の一覧変更通知で `tools/list` を報告する。管理画面で受信時刻、追加、変更、消えた候補を確認し、公開するものを選ぶ |
+| Gateway からの報告 | Gateway が上流へ接続でき、`catalog: true` | 起動後と上流の一覧変更通知で `tools/list` を報告する。管理画面で受信時刻、追加、変更、消えた候補を確認し、公開するものを選ぶ |
 | IdMagic から直接取得 | 有効なセルフホスト型の登録、公開 HTTPS の MCP、対応する Protected Resource Metadata | 管理画面で「MCP サーバーから取得」を実行し、取得結果と候補のスコープを確認して保存する |
 | 管理者が登録 | 自動取得できないサーバー、マネージド型の接続先 | 公開するツール名、表示名、規則を入力する |
 
@@ -129,7 +132,6 @@ Agent への本人の委任と、外部サービスへの本人の OAuth 接続�
 2. IdMagic のコネクタ管理で、認可エンドポイント、トークンエンドポイント、任意の失効エンドポイント、外部のクライアント ID とシークレットを登録する。
 3. 外部に要求してよい `allowed_scopes` と、HTTP メソッド、オリジン、パス接頭辞、必要スコープの実行規則を登録する。
 4. 直接の代理実行を使う場合は、`<issuer>/api/token-vault/v1` をリソースサーバーとして登録する。
-5. 認可詳細の型 `token_vault_connection` と、その明細を受け付けるスキーマを登録する。
 
 管理 API の入口は `/api/admin/v1/token-vault/connectors` である。
 外部 OAuth のクライアント認証は `client_secret_basic` または `client_secret_post` であり、Agent の認証用クライアントとは別物である。
@@ -213,12 +215,11 @@ Gateway の監査の `permitted` は上流の成功を意味しない。
 ### 業務 API の PEP
 
 1. 評価用 confidential クライアントを作り、保護するリソースの登録に紐付ける。
-2. API の操作を `access_rules` の型と関係へ対応付ける。
-3. 業務処理の直前に、利用者または Agent のトークン、対象、操作、必要な引数と送信者の証明を評価へ送る。
+2. API の操作を `access_rules` の `resource_type` と `relation` で識別し、必要なスコープを登録する。
+3. 業務処理の直前に、利用者または Agent のトークン、対象、操作と送信者の証明を評価へ送る。
 4. `decision=true` のときだけ業務処理を行い、応答を次の操作に使い回さない。
 
-たとえば文書の ReBAC 規則を登録した API の評価フォームは、次の値を持つ。
-これは MCP カタログの組み込みの型とは別の、独自規則の例である。
+たとえば文書の閲覧に `documents:read` を求める API の評価フォームは、次の値を持つ。
 
 | フィールド | 値の例 |
 | --- | --- |
@@ -226,7 +227,6 @@ Gateway の監査の `permitted` は上流の成功を意味しない。
 | `resource_type` | `document` |
 | `resource_id` | `handbook` |
 | `relation` | `viewer` |
-| `attributes` | 条件を使う場合の JSON オブジェクトを表す文字列 |
 
 DPoP ではリソースが受け取った `dpop_proof`、実際の `htm` と `htu`、mTLS では検証済み接続の証明書の拇印も渡す。
 通信失敗、200 以外の応答、不正な判定応答では業務処理を始めない。

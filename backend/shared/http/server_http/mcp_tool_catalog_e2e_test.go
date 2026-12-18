@@ -56,7 +56,8 @@ func TestGatewaySendsToolCatalogWithoutPublishing(t *testing.T) {
 		t.Fatalf("the sendCatalog changed the registration: before=%+v after=%+v err=%v", before, after, err)
 	}
 
-	// カタログしただけのツールは公開されておらず、割当もないので上流で実行されない。
+	// 既に公開したツールの割当を与えても、カタログから得ただけのツールは実行されない。
+	f.grantGatewayStage(t, before.ID, "agent", "A1")
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	response, body := f.post(t, "delete_document", gatewayBearer(token))
 	if response.StatusCode != http.StatusForbidden || f.deleted.Load() != 0 {

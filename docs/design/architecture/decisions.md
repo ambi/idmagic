@@ -372,7 +372,7 @@ Gateway を使わない接続先は、Gateway の設定を入力せずに登録�
 ツールの単位の統制を求める接続先は Gateway を置く必要があり、Gateway を迂回できる構成ではツールの規則を保証できない。
 業務データの単位の認可（文書ごとの共有など）は IdMagic で表現できなくなり、業務システムが持つ。
 
-現行の要件のうちこの決定と食い違うもの（REQ-OAUTH2-091 のツールの規則、認可モデルと関係タプルと認可詳細の型の管理）は、置き換えるまで現在の振る舞いとして有効である。
+ツールの規則は MCP Gateway の規則（REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017、REQ-OAUTH2-123）へ移し、テナントの認可モデル、関係タプルの編集、認可詳細の型の管理は廃止した。
 同種の製品がツールの分類や承認の条件をゲートウェイに置かず ID 基盤に置くように変わったとき、または Gateway なしで使う接続先が大半になったときに見直す。
 
 ### 関連する要件
@@ -382,5 +382,6 @@ Gateway を使わない接続先は、Gateway の設定を入力せずに登録�
 | REQ-OAUTH2-062、REQ-OAUTH2-083 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
 | REQ-OAUTH2-091 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
-| REQ-AUTHORIZATION-001 | [認可モデル](../../modules/authorization/features/model.md) |
+| REQ-AUTHORIZATION-002、REQ-AUTHORIZATION-020 | [関係タプル](../../modules/authorization/features/relation-tuple.md) |
+| REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017 | [MCP Gateway の実行](../../modules/mcp-gateway/features/runtime.md) |
 | REQ-FRONTEND-009 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |

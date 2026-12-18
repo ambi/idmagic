@@ -47,20 +47,20 @@ type startedApprovalOutcome struct {
 // resolveStartedApproval は参照した承認を照合し、使えなければ起票する。トークンの承認の明細は求めない。
 func resolveStartedApproval(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule,
-	detailType string, token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, in ResourceAccessRequest, now time.Time,
+	token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, in ResourceAccessRequest, now time.Time,
 ) (startedApprovalOutcome, error) {
 	if deps.Approvals == nil {
 		return startedApprovalOutcome{}, ErrResourceAccessNotConfigured
 	}
 	deny := func(reason string) (startedApprovalOutcome, error) {
-		decision := denyApproval(server, rule, detailType, in, reason)
+		decision := denyApproval(server, in, reason)
 		return startedApprovalOutcome{deny: &decision}, nil
 	}
 	digest, err := approvaldomain.CanonicalizeOperationParameters(in.OperationParameters)
 	if err != nil {
 		return deny(oauthdomain.ReasonApprovedOperationMismatch)
 	}
-	binding := approvaldomain.OperationBinding{DetailType: detailType, Location: server.Resource, Action: in.Relation, Identifier: in.ResourceID}
+	binding := approvaldomain.OperationBinding{DetailType: oauthdomain.ApprovedOperationDetailType, Location: server.Resource, Action: in.Relation, Identifier: in.ResourceID}
 	if in.ApprovalRequestID != "" {
 		rec, err := deps.Approvals.FindByID(ctx, in.ApprovalRequestID)
 		if err != nil {
@@ -96,7 +96,7 @@ func resolveStartedApproval(
 		toolName = rule.Tool.Name
 		toolID = rule.Tool.ID
 	}
-	return startApproval(ctx, deps, server, detailType, token, binding, digest, in, now, toolName, toolID)
+	return startApproval(ctx, deps, server, token, binding, digest, in, now, toolName, toolID)
 }
 
 // referable は、参照した承認が評価した登録の、同じ利用者、クライアント、Agent の評価で起票したものかを返す。
@@ -107,7 +107,7 @@ func referable(rec *approvaldomain.ApprovalRequest, server *oauthdomain.McpResou
 }
 
 func startApproval(
-	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, detailType string,
+	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	token *oauthports.IntrospectionResult, binding approvaldomain.OperationBinding, digest string, in ResourceAccessRequest, now time.Time, toolName, toolID string,
 ) (startedApprovalOutcome, error) {
 	if deps.ApprovalURL == "" {
@@ -118,7 +118,7 @@ func startApproval(
 		return startedApprovalOutcome{}, err
 	}
 	// 明細は要求と登録の写しで、照合 (MatchApprovedOperation) と同じ規則で読める引数だけを fields にする。
-	details := approvalRemediation(server, oauthdomain.ResourceAccessRule{}, detailType, in)
+	details := approvalRemediation(server, in)
 	operationDigest := approvaldomain.OperationStartDigest(binding, digest)
 	rec := &approvaldomain.ApprovalRequest{
 		ToolName: toolName,

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // AgentGuardrailViolationAction は超過の扱いである (REQ-OAUTH2-074)。
@@ -74,7 +76,7 @@ func (l AgentGuardrailLimits) Validate() error {
 	if len(l.AllowedResources) > agentGuardrailMaxItems || len(l.AllowedAuthorizationDetailTypes) > agentGuardrailMaxItems {
 		return ErrInvalidAgentGuardrail
 	}
-	if slices.Contains(l.AllowedResources, "") || slices.Contains(l.AllowedAuthorizationDetailTypes, "") {
+	if slices.Contains(l.AllowedResources, "") || slices.ContainsFunc(l.AllowedAuthorizationDetailTypes, func(name string) bool { return !spec.IsBuiltinAuthorizationDetailType(name) }) {
 		return ErrInvalidAgentGuardrail
 	}
 	if r := l.IssuanceRate; r != nil && (r.MaxIssuances < 1 || r.MaxIssuances > agentGuardrailMaxIssuances || r.WindowSeconds < 1 || r.WindowSeconds > agentGuardrailMaxWindowSeconds) {

@@ -50,16 +50,7 @@ func TestMcpOperationWithoutPublishedModel(t *testing.T) {
 	assertDecision(false)
 }
 
-//spec:covers REQ-AUTHORIZATION-001: 利用者のモデルから組み込み定義を上書きできない
-func TestMcpOperationModelCannotBeOverridden(t *testing.T) {
-	h := newBareHarness()
-	_, err := accesscontrolusecases.PutAuthorizationModel(context.Background(), h.deps, tenantID, 0, []accessdomain.ResourceTypeDefinition{{Name: "idmagic_mcp_operation"}}, now)
-	if err == nil {
-		t.Fatal("reserved type was published")
-	}
-}
-
-//spec:covers REQ-AUTHORIZATION-016, REQ-AUTHORIZATION-002: 段階は上の段階の割当も根拠にし、下の段階の割当は上の段階を許さない。旧い関係は書けず、読まれない。
+//spec:covers REQ-AUTHORIZATION-016: 段階は上の段階の割当も根拠にし、下の段階の割当は上の段階を許さない。旧い関係は書けず、読まれない。
 func TestMcpOperationStagesAccumulate(t *testing.T) {
 	h := newBareHarness()
 	h.deps.Principals = principalsByID{"agent:reader": true, "agent:writer": true, "agent:admin": true, "agent:legacy": true}

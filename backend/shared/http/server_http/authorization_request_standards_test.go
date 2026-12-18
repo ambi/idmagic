@@ -53,7 +53,7 @@ const (
 	arPassword     = "authorization-request-password-1234"
 	arScope        = "openid profile payments"
 	arResource     = "https://api.example/payments"
-	arDetailType   = "payment_initiation"
+	arDetailType   = spec.TokenVaultConnectionDetailType
 )
 
 // countingRequestStore は保存された認可リクエストを数える。「拒否したリクエストは
@@ -114,25 +114,7 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 
-	// payment_initiation は「金額の上限」と「操作の集合」を持つ型である。
-	// 上限のある型でないと、RFC9396-MONOTONIC-NARROWING の「狭めることだけを許す」を
-	// 区別する事例が作れない。
 	detailTypes := oauth2.NewMemoryModule().AuthzDetailTypeRepo
-	_ = detailTypes.Save(context.Background(), &oauthdomain.AuthorizationDetailType{
-		TenantID: tenancydomain.DefaultTenantID, Type: arDetailType,
-		Description: "支払いの開始", DisplayTemplate: "{actions} を実行する",
-		State: oauthdomain.DetailTypeEnabled,
-		Schema: oauthdomain.AuthorizationDetailsSchema{
-			Rules: []oauthdomain.AuthorizationDetailFieldRule{
-				{
-					Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true,
-					Allowed: []string{"initiate", "status"},
-				},
-				{Name: "instructedAmount", Semantics: oauthdomain.DetailFieldAtMost, Required: true},
-			},
-		},
-		CreatedAt: now, UpdatedAt: now,
-	})
 
 	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
@@ -693,7 +675,7 @@ func TestIssuerIdentifierAccompaniesAuthorizationResponsesAndRedirectedErrors(t 
 func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 
-	valid := `{"type":"` + arDetailType + `","actions":["initiate"],"fields":{"instructedAmount":100}}`
+	valid := `{"type":"` + arDetailType + `","actions":["POST"],"identifier":"connector-1","locations":["https://api.example"]}`
 
 	// 対照: 登録済みの型でスキーマに適合する detail は通る。
 	if redirect := fixture.completeFlow(t,
@@ -702,11 +684,11 @@ func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 	}
 
 	refused := map[string]string{
-		"未登録の型":         `[{"type":"unregistered_type","actions":["initiate"]}]`,
-		"許可されない action": `[{"type":"` + arDetailType + `","actions":["cancel"],"fields":{"instructedAmount":100}}]`,
-		"必須フィールドが無い":    `[{"type":"` + arDetailType + `","actions":["initiate"]}]`,
-		"型が空":           `[{"type":"","actions":["initiate"]}]`,
-		"JSON が配列ではない":  `{"type":"` + arDetailType + `"}`,
+		"未登録の型":        `[{"type":"unregistered_type","actions":["initiate"]}]`,
+		"未定義のフィールド":    `[{"type":"` + arDetailType + `","actions":["POST"],"identifier":"connector-1","locations":["https://api.example"],"fields":{"extra":true}}]`,
+		"必須フィールドが無い":   `[{"type":"` + arDetailType + `","actions":["initiate"]}]`,
+		"型が空":          `[{"type":"","actions":["initiate"]}]`,
+		"JSON が配列ではない": `{"type":"` + arDetailType + `"}`,
 		// 妥当なものと不当なものを混ぜる。部分的に受理する実装だけがここで割れる。
 		"妥当なものと未登録の型を混ぜる": `[` + valid + `,{"type":"unregistered_type"}]`,
 	}
@@ -751,7 +733,7 @@ func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 func TestAuthorizationDetailsCanOnlyNarrowAcrossExchange(t *testing.T) {
 	fixture := newAuthorizationRequestFixture(t)
 
-	granted := `[{"type":"` + arDetailType + `","actions":["initiate","status"],"fields":{"instructedAmount":100}}]`
+	granted := `[{"type":"` + arDetailType + `","actions":["GET","POST"],"identifier":"connector-1","locations":["https://api.example"]}]`
 	redirect := fixture.completeFlow(t, arQuery(map[string]string{
 		"scope": "openid profile payments", "authorization_details": granted,
 	}))
@@ -797,14 +779,14 @@ func TestAuthorizationDetailsCanOnlyNarrowAcrossExchange(t *testing.T) {
 	}
 
 	// 狭める交換は通る。これが無いと、以下の拒否が交換そのものの失敗と区別できない。
-	narrowed := `[{"type":"` + arDetailType + `","actions":["status"],"fields":{"instructedAmount":10}}]`
+	narrowed := `[{"type":"` + arDetailType + `","actions":["GET"],"identifier":"connector-1","locations":["https://api.example"]}]`
 	if status, body := exchange(narrowed); status != http.StatusOK {
 		t.Fatalf("狭める交換が拒否された: status=%d body=%s", status, body)
 	}
 
 	for name, details := range map[string]string{
-		"金額の上限を上げる":   `[{"type":"` + arDetailType + `","actions":["status"],"fields":{"instructedAmount":1000}}]`,
-		"許可されない操作を足す": `[{"type":"` + arDetailType + `","actions":["cancel"],"fields":{"instructedAmount":10}}]`,
+		"別の宛先を追加する":   `[{"type":"` + arDetailType + `","actions":["GET"],"identifier":"connector-1","locations":["https://other.example"]}]`,
+		"許可されない操作を足す": `[{"type":"` + arDetailType + `","actions":["DELETE"],"identifier":"connector-1","locations":["https://api.example"]}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, body := exchange(details)
@@ -861,7 +843,7 @@ func TestCoarseScopeConsentDoesNotCoverStructuredAuthorizationDetails(t *testing
 	// 同意を求め直す。scope は 1 回目とまったく同じにする。scope を広げてしまうと、
 	// 同意を求め直す理由が scope の不足になり、detail の扱いを観測できない。
 	detailed := arQuery(map[string]string{
-		"authorization_details": `[{"type":"` + arDetailType + `","actions":["initiate"],"fields":{"instructedAmount":100}}]`,
+		"authorization_details": `[{"type":"` + arDetailType + `","actions":["POST"],"identifier":"connector-1","locations":["https://api.example"]}]`,
 	})
 	detailedClient := browserClient(t)
 	response, err := detailedClient.Get(fixture.base + "/authorize?" + detailed.Encode())

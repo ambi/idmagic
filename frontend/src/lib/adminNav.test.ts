@@ -52,8 +52,6 @@ describe('adminNavItems', () => {
       ['ワークロード ID 連携', '/realms/test-tenant/admin/workload-identity'],
       ['外部サービス接続', '/realms/test-tenant/admin/token-vault'],
       ['承認と記録', '/realms/test-tenant/admin/consents'],
-      ['エージェントのアクセス権', '/realms/test-tenant/admin/authorization/access'],
-      ['OAuth2 認可詳細', '/realms/test-tenant/admin/authorization-detail-types'],
     ])
     expect(aiAgents?.items.find((item) => item.active)?.key).toBe('ai-agents')
   })

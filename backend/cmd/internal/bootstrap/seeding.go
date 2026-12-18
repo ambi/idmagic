@@ -35,8 +35,7 @@ func Seed(ctx context.Context, deps *Dependencies, request seedingdomain.Request
 		ClientRepo: deps.OAuth2.ClientRepo,
 		UserRepo:   deps.IdManagement.UserRepo, GroupRepo: deps.IdManagement.GroupRepo,
 		MfaFactorRepo: deps.Authentication.MfaFactorRepo, PasswordHistoryRepo: deps.Authentication.PasswordHistoryRepo,
-		AuthzDetailTypeRepo: deps.OAuth2.AuthzDetailTypeRepo,
-		RPRepo:              deps.WsFederation.RPRepo, SPRepo: deps.Saml.SPRepo,
+		RPRepo: deps.WsFederation.RPRepo, SPRepo: deps.Saml.SPRepo,
 		Applications: deps.Application.Repo, AssignmentRepo: deps.Application.AssignmentRepo,
 		Hasher: seedDeps.Authentication.PasswordHasher,
 	}, commands, materialized)

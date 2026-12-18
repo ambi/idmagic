@@ -22,15 +22,14 @@ var resourceAccessNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // 評価の不許可の理由。識別子を含めず、リソースサーバーへそのまま返す。
 const (
-	ReasonTokenRejected               = "token_rejected"
-	ReasonOperationNotRegistered      = "operation_not_registered"
-	ReasonAuthorizationDetailMismatch = "authorization_detail_mismatch"
-	ReasonPrincipalUnresolved         = "principal_unresolved"
-	ReasonSenderProofInvalid          = "sender_proof_invalid"
-	ReasonApprovalRequired            = "approval_required"
-	ReasonApprovedOperationMismatch   = "approved_operation_mismatch"
-	ReasonApprovalExpired             = "approval_expired"
-	ReasonApprovalAlreadyUsed         = "approval_already_used"
+	ReasonTokenRejected             = "token_rejected"
+	ReasonOperationNotRegistered    = "operation_not_registered"
+	ReasonPrincipalUnresolved       = "principal_unresolved"
+	ReasonSenderProofInvalid        = "sender_proof_invalid"
+	ReasonApprovalRequired          = "approval_required"
+	ReasonApprovedOperationMismatch = "approved_operation_mismatch"
+	ReasonApprovalExpired           = "approval_expired"
+	ReasonApprovalAlreadyUsed       = "approval_already_used"
 	// 評価が起票した承認の状態 (REQ-OAUTH2-093)。
 	ReasonApprovalPending              = "approval_pending"
 	ReasonApprovalDenied               = "approval_denied"
@@ -41,33 +40,27 @@ const (
 	ReasonTokenExchangeNotPermitted    = "token_exchange_not_permitted"
 )
 
-// ResourceAccessRule は評価できる 1 つの操作と、その操作がトークンへ求める制約である。
+// ApprovedOperationDetailType は、Gateway の規則が承認を求めた操作の承認の明細の組み込みの種類である (REQ-OAUTH2-065)。
+const ApprovedOperationDetailType = spec.ApprovedOperationDetailType
+
+// ResourceAccessRule は評価できる 1 つの操作と、その操作がトークンへ求めるスコープである。
+// 引数による拒否、承認、回数の上限は Gateway の規則が持つ。
 type ResourceAccessRule struct {
-	Tool                    *ResourceAccessTool `json:"tool,omitempty"`
-	ResourceType            string              `json:"resource_type"`
-	Relation                string              `json:"relation"`
-	Scopes                  []string            `json:"scopes"`
-	AuthorizationDetailType string              `json:"authorization_detail_type,omitempty"`
-	// RequiresApprovedOperation は、人が承認した一回の操作だけを許可する (REQ-OAUTH2-065)。
-	RequiresApprovedOperation bool `json:"requires_approved_operation,omitempty"`
-	// Condition は、ほかの制約を満たす操作の結果を分ける。
-	Condition *ResourceAccessCondition `json:"condition,omitempty"`
-	// Limits は、ほかの制約を満たす操作を許可する回数を抑える。
-	Limits []ResourceAccessLimit `json:"limits,omitempty"`
+	Tool         *ResourceAccessTool `json:"tool,omitempty"`
+	ResourceType string              `json:"resource_type"`
+	Relation     string              `json:"relation"`
+	Scopes       []string            `json:"scopes"`
 }
 
-// PermitsDetails は、規則が求める構造化された権限をトークンが持つかを判定する。
+// HoldsApprovedOperationDetail は、操作と一致する承認の明細をトークンが持つかを判定する。
 // RFC 9396 は locations と actions の省略の意味を種類に委ねるので、省略を全許可と
 // 読まず、明示して一致するものだけを受ける。
-func (r ResourceAccessRule) PermitsDetails(details []spec.AuthorizationDetail, resource, resourceID string) bool {
-	if r.AuthorizationDetailType == "" {
-		return true
-	}
+func HoldsApprovedOperationDetail(details []spec.AuthorizationDetail, resource, relation, resourceID string) bool {
 	return slices.ContainsFunc(details, func(d spec.AuthorizationDetail) bool {
-		return d.Type == r.AuthorizationDetailType &&
+		return d.Type == ApprovedOperationDetailType &&
 			slices.Contains(d.Locations, resource) &&
-			slices.Contains(d.Actions, r.Relation) &&
-			(d.Identifier == "" || d.Identifier == resourceID)
+			slices.Contains(d.Actions, relation) &&
+			d.Identifier == resourceID
 	})
 }
 
@@ -86,7 +79,6 @@ func (m McpResourceServer) validateAccessRules() error {
 		return fmt.Errorf("access_rules must not exceed %d", MaxResourceAccessRules)
 	}
 	seen := make(map[[3]string]struct{}, len(m.AccessRules))
-	toolTargets := make(map[[2]string]bool)
 	for _, rule := range m.AccessRules {
 		if !validResourceAccessName(rule.ResourceType) || !validResourceAccessName(rule.Relation) {
 			return errors.New("access_rules resource_type and relation must match ^[a-z][a-z0-9_]*$ within 64 characters")
@@ -98,33 +90,13 @@ func (m McpResourceServer) validateAccessRules() error {
 				return err
 			}
 			key = [3]string{"tool", rule.Tool.Name, ""}
-			if _, overlap := seen[[3]string{"legacy", rule.ResourceType, rule.Relation}]; overlap {
-				return errors.New("legacy and tool rules must not share a resource type and relation")
-			}
-			toolTargets[[2]string{rule.ResourceType, rule.Relation}] = true
 		case rule.ResourceType == spec.ResourceTypeMcpOperation:
 			return errors.New("built-in operations require a tool")
-		case toolTargets[[2]string{rule.ResourceType, rule.Relation}]:
-			return errors.New("legacy and tool rules must not share a resource type and relation")
 		}
 		if _, duplicate := seen[key]; duplicate {
 			return errors.New("access_rules must not repeat a resource_type and relation pair")
 		}
 		seen[key] = struct{}{}
-		if rule.RequiresApprovedOperation && rule.AuthorizationDetailType == "" {
-			return errors.New("access_rules requires_approved_operation needs authorization_detail_type")
-		}
-		if rule.Condition != nil {
-			if err := rule.Condition.Validate(); err != nil {
-				return err
-			}
-			if rule.RequiresApprovedOperation && rule.Condition.RequireApprovalWhen != "" {
-				return errors.New("access_rules require_approval_when must not be combined with requires_approved_operation")
-			}
-		}
-		if err := validateResourceAccessLimits(rule.Limits); err != nil {
-			return err
-		}
 		if len(rule.Scopes) == 0 {
 			return errors.New("access_rules scopes must not be empty")
 		}

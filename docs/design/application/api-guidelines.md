@@ -127,7 +127,7 @@ IdMagic が採番する識別子は、UUID v4 の正規形（小文字、ハイ�
 TypeSpec は `format: uuid` を宣言せず、クライアントは識別子を不透明な文字列として扱う。
 採番規則が別に定まる値はこのルールの対象外とする。
 署名鍵の `kid` は JWK Thumbprint、SCIM の `id` は 16 進数 32 桁である。
-`authorization-detail-types/{type}` や `notification_templates/{template_key}` のような名前によるキーは識別子に当たらない。
+`notification_templates/{template_key}` のような名前によるキーは識別子に当たらない。
 
 - **目的**：採番方式を変更しても API 契約を変更せずに済むようにする。
 - **担保手段**：識別子を生成する共通処理と、データベースの `UUID` 型の列。
@@ -539,7 +539,7 @@ Google AIP-136 の `:verb` 形式は採らない（[採用しない方式](#採�
 
 - **目的**：クライアントが 1 回に送信できる件数を API 契約から読み取れるようにする。
 - **担保手段**：TypeSpec の `@maxItems`。
-- **適用状況**：未適用。`WriteRelationTuples` の `writes`、`deletes`、`delete_objects` は要素数の上限を宣言しておらず、リクエストボディの 64 KiB の上限のみが件数を制約する。
+- **適用状況**：未適用。`WriteMcpAssignments` の `writes`、`deletes` は要素数の上限を宣言しておらず、リクエストボディの 64 KiB の上限のみが件数を制約する。
 
 ### CSV の一括転送
 

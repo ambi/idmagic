@@ -44,7 +44,6 @@ func TestParseApplicationProtocolScopes(t *testing.T) {
 	want := []Scope{
 		ScopeApplicationsRead, ScopeApplicationsWrite,
 		ScopeOAuthClientsRead, ScopeOAuthClientsWrite,
-		ScopeAuthorizationDetailTypesRead, ScopeAuthorizationDetailTypesWrite,
 		ScopeMcpResourceServersRead, ScopeMcpResourceServersWrite,
 		ScopeSamlRead, ScopeSamlWrite,
 		ScopeWsFedRead, ScopeWsFedWrite,

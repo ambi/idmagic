@@ -2,12 +2,15 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 )
 
@@ -18,6 +21,30 @@ type HostedMcpConfiguration struct {
 	Authentication string   `json:"authentication"`
 	ConnectorID    string   `json:"connector_id,omitempty"`
 	AllowedOrigins []string `json:"allowed_origins,omitempty"`
+	// GatewayRules はマネージド型の Gateway が適用するツールごとの規則である (REQ-OAUTH2-123)。
+	GatewayRules map[string]rules.ToolRule `json:"gateway_rules,omitempty"`
+}
+
+// Rules は検証済みの規則を返す。保存した規則は Validate を通っているので、誤りは保存後の改変を表す。
+func (h HostedMcpConfiguration) Rules() (*rules.Set, error) {
+	return rules.New(h.GatewayRules)
+}
+
+// Clone は一覧と保存の間で規則を共有しない写しを返す。
+func (h HostedMcpConfiguration) Clone() HostedMcpConfiguration {
+	h.AllowedOrigins = slices.Clone(h.AllowedOrigins)
+	if h.GatewayRules != nil {
+		cloned := make(map[string]rules.ToolRule, len(h.GatewayRules))
+		for name, rule := range h.GatewayRules {
+			rule.Limits = slices.Clone(rule.Limits)
+			for i := range rule.Limits {
+				rule.Limits[i].By = slices.Clone(rule.Limits[i].By)
+			}
+			cloned[name] = rule
+		}
+		h.GatewayRules = cloned
+	}
+	return h
 }
 
 func (h HostedMcpConfiguration) Validate() error {
@@ -41,6 +68,9 @@ func (h HostedMcpConfiguration) Validate() error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 			return errors.New("allowed_origins must contain HTTP origins without paths or credentials")
 		}
+	}
+	if _, err := h.Rules(); err != nil {
+		return fmt.Errorf("gateway_rules: %w", err)
 	}
 	return nil
 }

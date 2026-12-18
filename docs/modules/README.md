@@ -80,7 +80,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
 | [Authentication](authentication/README.md) | `backend/authentication` | 資格情報、MFA、ログインセッション、ステップアップ、認証イベント。`testing_kerberos` はテスト入力の生成専用 |
-| [AccessControl](authorization/README.md) | `backend/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、細粒度認可モデル、関係タプル、グラフ評価、整合トークン |
+| [AccessControl](authorization/README.md) | `backend/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、接続先の利用割当（関係タプル）、組み込みの定義の評価、整合トークン |
 | [Application](application/README.md) | `backend/application` | Application、プロトコルのバインディング、割り当て、表示分類の状態と更新、サインイン条件を適用するアクセス判定 |
 | [SignInPolicy](sign-in-policy/README.md) | `backend/signinpolicy` | サインイン条件の定義、検証、デフォルトと上書きの選択、評価、保存と更新イベント |
 | [ApplicationCatalog](application-catalog/README.md) | `backend/applicationcatalog` | Application と各プロトコルの管理の編成、管理とポータルの HTTP、表示用の変換 |

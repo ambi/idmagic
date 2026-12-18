@@ -13,8 +13,6 @@ https://openid.net/specs/authorization-api-1_0.html
 | AUTHZEN-REMOTE-DECISION | optional | MUST | リモートの PDP を使うとき、評価器は boolean の decision のみで許可を判定し、false には汎用の拒否理由 `remote_policy_denied` を返す（ローカル評価では規則表の判定を使う）。 |
 | AUTHZEN-REMOTE-IGNORED-MEMBERS | optional | MUST | リモートの PDP の応答の context、独自の permit と reasons は、判定と公開の拒否理由へ写さない。 |
 | AUTHZEN-REMOTE-FAIL-CLOSED | optional | MUST | リモートの PDP の応答の decision の欠落、null、型不正と、HTTP の異常応答と通信障害では許可しない。 |
-| AUTHZEN-FGA-SEARCH | optional | MAY | 主体を固定してリソースを列挙する探索 (Search) を提供する。 |
-| AUTHZEN-FGA-SEARCH-BOUNDED | optional | MAY | 探索 (Search) は上限つきの走査で行い、打ち切りを結果に示す。 |
 
 ## OAuth 2.0 Token Exchange
 

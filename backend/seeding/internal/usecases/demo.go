@@ -38,7 +38,6 @@ func SeedDemoData(
 	mfaFactors totpports.MfaFactorRepository,
 	passwordHistory passwordports.PasswordHistoryRepository,
 	groups groupports.GroupRepository,
-	authzDetailTypes oauthports.AuthorizationDetailTypeRepository,
 	hasher passwordports.PasswordHasher,
 	seed seedingdomain.DevelopmentDemoSeed,
 	clientSecret string,
@@ -89,9 +88,6 @@ func SeedDemoData(
 		}
 	}
 	if err := seedDemoGroups(ctx, groups, seed.Groups, now, operations, commands); err != nil {
-		return err
-	}
-	if err := seedDemoAuthorizationDetailTypes(ctx, authzDetailTypes, seed.AuthorizationDetailType, now, operations, commands); err != nil {
 		return err
 	}
 	if totpSecret == "" {
@@ -232,38 +228,6 @@ func SeedDemoApplications(
 	return nil
 }
 
-// seedDemoAuthorizationDetailTypes は RFC 9396 のサンプル type を 1 件投入する。
-// payment_initiation は actions を集合包含、creditorAccount を enum、instructedAmount を
-// 上限 (単調減少) として扱い、エージェントに「口座 X へ最大 N まで」を束縛させる例。
-func seedDemoAuthorizationDetailTypes(ctx context.Context, types oauthports.AuthorizationDetailTypeRepository, typeName string, now time.Time, operations *resourceOperations, commands ResourceCommands) error {
-	if types == nil {
-		return nil
-	}
-	desired := &oauthdomain.AuthorizationDetailType{
-		TenantID:    tenancydomain.DefaultTenantID,
-		Type:        typeName,
-		Description: "Initiate a transfer from an account up to a specified limit (RFC 9396 example)",
-		Schema: oauthdomain.AuthorizationDetailsSchema{
-			Rules: []oauthdomain.AuthorizationDetailFieldRule{
-				{Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true, Allowed: []string{"initiate", "status", "cancel"}},
-				{Name: "creditorAccount", Semantics: oauthdomain.DetailFieldEnum, Required: true},
-				{Name: "instructedAmount", Semantics: oauthdomain.DetailFieldAtMost, Required: true},
-			},
-		},
-		DisplayTemplate: "For account {creditorAccount}: {actions}, up to {instructedAmount}",
-		State:           oauthdomain.DetailTypeEnabled,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-	}
-	existing, err := types.FindByType(ctx, desired.TenantID, desired.Type)
-	if err != nil {
-		return err
-	}
-	return operations.ensure("authorization-detail-type:"+desired.Type, existing != nil, existing != nil && sameAuthorizationDetailType(existing, desired), func() error {
-		return commands.CreateAuthorizationDetailType(ctx, desired)
-	})
-}
-
 // seedDemoGroups は所属も独立した項目として比較し、途中失敗後は欠けた所属だけを補う。
 func seedDemoGroups(ctx context.Context, groups groupports.GroupRepository, seeds []seedingdomain.DemoGroupSeed, now time.Time, operations *resourceOperations, commands ResourceCommands) error {
 	for _, configured := range seeds {
@@ -351,11 +315,4 @@ func normalizedSeedOptionalText(description *string) *string {
 		return nil
 	}
 	return &value
-}
-
-func sameAuthorizationDetailType(actual, desired *oauthdomain.AuthorizationDetailType) bool {
-	left, right := *actual, *desired
-	left.CreatedAt, left.UpdatedAt = time.Time{}, time.Time{}
-	right.CreatedAt, right.UpdatedAt = time.Time{}, time.Time{}
-	return reflect.DeepEqual(left, right)
 }

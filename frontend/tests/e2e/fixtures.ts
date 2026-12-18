@@ -1,5 +1,4 @@
 import { accountSecurityDictionary } from '../../src/features/account/AccountSecurityPage.i18n'
-import { adminAuthorizationDictionary } from '../../src/features/admin-authorization/AdminAuthorizationPage.i18n'
 import { totpPageDictionary } from '../../src/features/auth-flow/TotpPage.i18n'
 import { createHash, createHmac } from 'node:crypto'
 import { closeSync, openSync, rmSync } from 'node:fs'
@@ -1347,30 +1346,6 @@ async function waitForPageToLeave(view: Bun.WebView, kind: string): Promise<void
     await Bun.sleep(POLL_INTERVAL_MS)
   }
   throw new Error(`timeout leaving page kind=${kind}`)
-}
-
-// 認可モデルはテナントに一つで、全 spec が同じテナントを共有する。どの spec が先に発行して
-// いても差分が出るよう、実行ごとに異なる目印の型を足して文書の閲覧を含むモデルを発行する。
-// 未発行のときだけ表示されるテンプレートのボタンは、実行順に依存しない DOM テストで確かめる。
-export async function publishDocumentViewerModel(view: Bun.WebView): Promise<void> {
-  await waitForPage(view, 'admin-authorization-model-edit')
-  const resourceTypes = [
-    { name: 'user', relations: [] },
-    { name: 'agent', relations: [] },
-    {
-      name: 'document',
-      relations: [
-        { name: 'viewer', rewrites: [{ kind: 'direct', direct_subject_types: ['user', 'agent'] }] },
-      ],
-    },
-    { name: `e2e_run_${Date.now()}`, relations: [] },
-  ]
-  await clickButtonByText(view, 'JSON')
-  await setInputValue(view, '#authorization-model-json', JSON.stringify(resourceTypes))
-  await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.diffTitle)
-  await waitForText(view, adminAuthorizationDictionary.en.diffDescription)
-  await clickEnabledButtonByText(view, adminAuthorizationDictionary.en.publish)
-  await waitForPage(view, 'admin-authorization-model')
 }
 
 // registerMicrosoft365InPage は、ページの中で評価して Microsoft Entra ID のアプリを登録し、その ID を返す式を

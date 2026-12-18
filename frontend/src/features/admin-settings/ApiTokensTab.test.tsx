@@ -304,8 +304,6 @@ describe('ApiTokensTab', () => {
       'applications:write',
       'oauth-clients:read',
       'oauth-clients:write',
-      'authorization-detail-types:read',
-      'authorization-detail-types:write',
       'mcp-resource-servers:read',
       'mcp-resource-servers:write',
       'saml:read',

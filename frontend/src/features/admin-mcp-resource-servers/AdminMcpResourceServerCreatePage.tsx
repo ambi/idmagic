@@ -48,8 +48,7 @@ function gatewayConfig(server: McpResourceServer, clientId: string): string {
     `  realm_url: ${realm}`,
     `  client_id: ${JSON.stringify(clientId)}`,
     '  client_secret_file: /etc/idmagic-mcp-gateway/client-secret',
-    'mapping:',
-    '  catalog: true',
+    'catalog: true',
     // 上流の宛先を登録したら、Gateway の設定にも同じ値を書かせる (REQ-OAUTH2-117)。
     ...(server.downstream
       ? [
@@ -92,6 +91,7 @@ export function AdminMcpResourceServerCreatePage({
     name: form.name,
     scopes: form.scopes,
     accessRules: form.accessRules,
+    gatewayRules: JSON.stringify(form.gatewayRules),
     upstreamURL: form.upstreamURL,
     connectorId: form.connectorId,
     downstreamResource: form.downstreamResource,

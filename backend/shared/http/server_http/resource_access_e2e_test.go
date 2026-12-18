@@ -66,19 +66,14 @@ func newResourceAccessFixtureWithLimiter(t *testing.T, limiter rlports.RateLimit
 	f := &resourceAccessFixture{agentRevocationFixture: newAgentRevocationFixtureWith(t,
 		[]stack.Option{stack.WithAuthorizationCodeFlow(), stack.WithAccessControl(), stack.WithRateLimiter(limiter)}, agentIDs...)}
 	f.cookie = f.s.AdminSessionCookie(t, "default")
-	f.adminSession(t, "/api/admin/v1/authorization/model", map[string]any{"expected_version": 0, "resource_types": []map[string]any{
-		{"name": "user"},
-		{"name": "agent"},
-		{"name": "document", "relations": []map[string]any{{
-			"name": "viewer", "rewrites": []map[string]any{{"kind": "direct", "direct_subject_types": []string{"user", "agent"}}},
-		}}},
-	}})
 	f.seedEvaluator(t)
 	return f
 }
 
-func (f *resourceAccessFixture) adminSession(t *testing.T, path string, body any) {
+// writeAssignments は管理 API で接続先の割当を書き換える。
+func (f *resourceAccessFixture) writeAssignments(t *testing.T, body any) {
 	t.Helper()
+	const path = "/api/admin/v1/mcp-assignments"
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -94,19 +89,6 @@ func (f *resourceAccessFixture) adminSession(t *testing.T, path string, body any
 	if recorder.Code/100 != 2 {
 		t.Fatalf("POST %s status=%d body=%s", path, recorder.Code, recorder.Body.String())
 	}
-}
-
-func d1ViewerTuple() map[string]any {
-	return map[string]any{
-		"resource_type": "document", "resource_id": "d1", "relation": "viewer",
-		"subject_type": "agent", "subject_id": "A1",
-	}
-}
-
-// grantD1 は文書 d1 の viewer の関係を Agent A1 へ与える。
-func (f *resourceAccessFixture) grantD1(t *testing.T) {
-	t.Helper()
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []map[string]any{d1ViewerTuple()}})
 }
 
 // seedEvaluator は評価用のクライアントを置き、登録の束縛と規則を設定する。
@@ -197,7 +179,6 @@ func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ t
 func TestResourceAccessRateLimitStopsBusinessEffect(t *testing.T) {
 	limiter := newResourceAccessLimiter(2)
 	f := newResourceAccessFixtureWithLimiter(t, limiter, "A1")
-	f.grantD1(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	business := f.businessServer(roundTripToEcho{f.s.Echo})
 	for i := 1; i <= 2; i++ {
@@ -232,7 +213,6 @@ func TestResourceAccessRateLimitStopsBusinessEffect(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 入力不正と認証失敗は予算を消費せず、不許可の評価は消費し、提示トークンや資源では予算を分けない
 func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.T) {
 	f := newResourceAccessFixtureWithLimiter(t, newResourceAccessLimiter(2), "A1")
-	f.grantD1(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	if w, _ := f.evaluate(t, evalResourceServerClient, "wrong", evalForm(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("認証失敗: %d", w.Code)
@@ -243,8 +223,9 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token)); w.Code != http.StatusOK || body["decision"] != true {
 		t.Fatalf("許可: %d %v", w.Code, body)
 	}
+	// 割当を見ない REST の規則では資源の識別子で拒否は分かれないので、登録していない関係で拒否させる。
 	denied := evalForm(token)
-	denied.Set("resource_id", "d2")
+	denied.Set("relation", "editor")
 	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, denied); w.Code != http.StatusOK || body["decision"] != false {
 		t.Fatalf("不許可: %d %v", w.Code, body)
 	}
@@ -284,7 +265,6 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 	limiter := newResourceAccessLimiter(1)
 	f := newResourceAccessFixtureWithLimiter(t, limiter, "A1")
-	f.grantD1(t)
 	key, jwk, _ := tpDPoPKey(t)
 	now := time.Now().UTC()
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(r *http.Request) {
@@ -330,7 +310,6 @@ func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 				limiter = clock
 			}
 			f := newResourceAccessFixtureWithLimiter(t, limiter, "A1")
-			f.grantD1(t)
 			token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 			before := len(f.s.Events.All())
 			w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token))
@@ -398,20 +377,19 @@ func (s *businessServer) call(t *testing.T, token, documentID string) int {
 	return recorder.Code
 }
 
-// 許可された操作は業務作用を一度起こし、停止の後、権限のない資源、評価不能では起こさない。
+// 参照 PEP は必要なスコープを持つ要求だけを通し、評価不能と停止後の要求で業務処理を始めない。
 //
-//spec:covers REQ-OAUTH2-062, REQ-AUTHORIZATION-004, REQ-AUTHORIZATION-005: 参照 PEP を通した業務作用の有無
+//spec:covers REQ-OAUTH2-062: 必要なスコープ、評価不能と停止の後の業務作用の有無
 func TestExternalPEPStopsBusinessEffectAfterAgentKill(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
-	f.grantD1(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	business := f.businessServer(roundTripToEcho{f.s.Echo})
 
 	if status := business.call(t, token, "d1"); status != http.StatusOK || business.effects != 1 {
 		t.Fatalf("許可の対照: status=%d effects=%d", status, business.effects)
 	}
-	if status := business.call(t, token, "d2"); status != http.StatusForbidden || business.effects != 1 {
-		t.Fatalf("権限のない資源: status=%d effects=%d", status, business.effects)
+	if status := business.call(t, token, "d2"); status != http.StatusOK || business.effects != 2 {
+		t.Fatalf("同じスコープで異なる対象: status=%d effects=%d", status, business.effects)
 	}
 	unavailable := f.businessServer(failingTransport{})
 	if status := unavailable.call(t, token, "d1"); status != http.StatusServiceUnavailable || unavailable.effects != 0 {
@@ -420,7 +398,7 @@ func TestExternalPEPStopsBusinessEffectAfterAgentKill(t *testing.T) {
 
 	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
 
-	if status := business.call(t, token, "d1"); status != http.StatusForbidden || business.effects != 1 {
+	if status := business.call(t, token, "d1"); status != http.StatusForbidden || business.effects != 2 {
 		t.Fatalf("停止の後: status=%d effects=%d", status, business.effects)
 	}
 }
@@ -430,7 +408,6 @@ func TestExternalPEPStopsBusinessEffectAfterAgentKill(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 別のテナントのトークンの拒否
 func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
-	f.grantD1(t)
 	token, _, err := f.s.Signer.SignAccessToken(f.s.RealmContext(t, stack.OtherRealm), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A1")}, Sub: agentClientID("A1"),
 		Scopes: []string{"tools:read"}, Audiences: []string{agentRevocationResource}, AgentID: "A1",
@@ -442,33 +419,18 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 	requireReason(t, body, oauthdomain.ReasonTokenRejected)
 }
 
-// 関係を取り消すと、同じトークンの次の評価から業務作用が起きない。
-//
-//spec:covers REQ-OAUTH2-062: 権限の変更が次の評価へ届くこと
-func TestExternalPEPStopsBusinessEffectAfterRelationRemoved(t *testing.T) {
-	f := newResourceAccessFixture(t, "A1")
-	f.grantD1(t)
-	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
-	business := f.businessServer(roundTripToEcho{f.s.Echo})
-	if status := business.call(t, token, "d1"); status != http.StatusOK || business.effects != 1 {
-		t.Fatalf("許可の対照: status=%d effects=%d", status, business.effects)
-	}
-
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []map[string]any{d1ViewerTuple()}})
-
-	if status := business.call(t, token, "d1"); status != http.StatusForbidden || business.effects != 1 {
-		t.Fatalf("取り消しの後: status=%d effects=%d", status, business.effects)
-	}
-}
-
 //spec:covers REQ-OAUTH2-062: 応答の再利用の禁止、許可の内容、申告した主体を使わないこと
 //verify:operation EvaluateResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
 func TestEvaluateResourceAccessContract(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1", "A2")
-	f.grantD1(t)
-	token := f.resourceToken(t, agentClientID("A2"), agentRevocationResource, nil)
-
-	// A2 は関係を持たない。本文で A1 を名乗っても判定は変わらない。
+	token, _, err := f.s.Signer.SignAccessToken(f.s.RealmContext(t, "default"), oauthports.AccessTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A2")}, Sub: agentClientID("A2"),
+		Audiences: []string{agentRevocationResource}, AgentID: "A2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 必要なスコープを持たないトークンが別の主体を名乗っても、判定は変わらない。
 	claimed := evalForm(token)
 	claimed.Set("subject", "agent:A1")
 	claimed.Set("actor", "agent:A1")
@@ -506,7 +468,6 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: audience の不一致、未束縛のクライアント、Disabled の登録
 func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
-	f.grantD1(t)
 	now := time.Now().UTC()
 	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-other", Resource: evalOtherResource,
@@ -548,7 +509,6 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
-	f.grantD1(t)
 	key, jwk, _ := tpDPoPKey(t)
 	otherKey, otherJWK, _ := tpDPoPKey(t)
 	now := time.Now().UTC()

@@ -547,31 +547,23 @@ func (ChangePassword) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
-// CheckAccess は操作 CheckAccess が宣言した状態コードの応答だけを書く。
-type CheckAccess struct{}
+// CheckMcpAssignment は操作 CheckMcpAssignment が宣言した状態コードの応答だけを書く。
+type CheckMcpAssignment struct{}
 
-func (CheckAccess) Status200(c *echo.Context, body Body) error {
+func (CheckMcpAssignment) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (CheckAccess) Status400(c *echo.Context, body Body) error {
+func (CheckMcpAssignment) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (CheckAccess) Status401(c *echo.Context, body Body) error {
+func (CheckMcpAssignment) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (CheckAccess) Status403(c *echo.Context, body Body) error {
+func (CheckMcpAssignment) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
-}
-
-func (CheckAccess) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (CheckAccess) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
 }
 
 // CheckSessionIframe は操作 CheckSessionIframe が宣言した状態コードの応答だけを書く。
@@ -1135,33 +1127,6 @@ func (CreateApplicationFromTemplate) Status409(c *echo.Context, body Body) error
 }
 
 func (CreateApplicationFromTemplate) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
-// CreateAuthorizationDetailType は操作 CreateAuthorizationDetailType が宣言した状態コードの応答だけを書く。
-type CreateAuthorizationDetailType struct{}
-
-func (CreateAuthorizationDetailType) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (CreateAuthorizationDetailType) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (CreateAuthorizationDetailType) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (CreateAuthorizationDetailType) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (CreateAuthorizationDetailType) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
-func (CreateAuthorizationDetailType) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
@@ -1765,21 +1730,6 @@ func (DeleteApplicationIcon) Status403(c *echo.Context, body Body) error {
 
 func (DeleteApplicationIcon) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
-}
-
-// DeleteAuthorizationDetailType は操作 DeleteAuthorizationDetailType が宣言した状態コードの応答だけを書く。
-type DeleteAuthorizationDetailType struct{}
-
-func (DeleteAuthorizationDetailType) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (DeleteAuthorizationDetailType) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DeleteAuthorizationDetailType) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
 }
 
 // DeleteGroup は操作 DeleteGroup が宣言した状態コードの応答だけを書く。
@@ -3601,48 +3551,6 @@ func (GetAppSignInPolicy) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
-// GetAuthorizationDetailType は操作 GetAuthorizationDetailType が宣言した状態コードの応答だけを書く。
-type GetAuthorizationDetailType struct{}
-
-func (GetAuthorizationDetailType) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetAuthorizationDetailType) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetAuthorizationDetailType) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (GetAuthorizationDetailType) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (GetAuthorizationDetailType) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
-// GetAuthorizationModel は操作 GetAuthorizationModel が宣言した状態コードの応答だけを書く。
-type GetAuthorizationModel struct{}
-
-func (GetAuthorizationModel) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetAuthorizationModel) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetAuthorizationModel) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (GetAuthorizationModel) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // GetBrowserDeviceContext は操作 GetBrowserDeviceContext が宣言した状態コードの応答だけを書く。
 type GetBrowserDeviceContext struct{}
 
@@ -4747,33 +4655,6 @@ func (LinkExternalIdentity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// ListAccessibleResources は操作 ListAccessibleResources が宣言した状態コードの応答だけを書く。
-type ListAccessibleResources struct{}
-
-func (ListAccessibleResources) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListAccessibleResources) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (ListAccessibleResources) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListAccessibleResources) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (ListAccessibleResources) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (ListAccessibleResources) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
 // ListAccessReviewPlans は操作 ListAccessReviewPlans が宣言した状態コードの応答だけを書く。
 type ListAccessReviewPlans struct{}
 
@@ -5191,21 +5072,6 @@ func (ListAuthenticationEventBuckets) Status403(c *echo.Context, body Body) erro
 	return body.writeWith(c, 403)
 }
 
-// ListAuthorizationDetailTypes は操作 ListAuthorizationDetailTypes が宣言した状態コードの応答だけを書く。
-type ListAuthorizationDetailTypes struct{}
-
-func (ListAuthorizationDetailTypes) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListAuthorizationDetailTypes) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListAuthorizationDetailTypes) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // ListDelegableAgents は操作 ListDelegableAgents が宣言した状態コードの応答だけを書く。
 type ListDelegableAgents struct{}
 
@@ -5445,6 +5311,25 @@ func (ListLinkedExternalIdentities) Status403(c *echo.Context, body Body) error 
 	return body.writeWith(c, 403)
 }
 
+// ListMcpAssignments は操作 ListMcpAssignments が宣言した状態コードの応答だけを書く。
+type ListMcpAssignments struct{}
+
+func (ListMcpAssignments) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListMcpAssignments) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (ListMcpAssignments) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListMcpAssignments) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // ListMyAccessReviews は操作 ListMyAccessReviews が宣言した状態コードの応答だけを書く。
 type ListMyAccessReviews struct{}
 
@@ -5626,25 +5511,6 @@ func (ListProvisioningTasks) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListProvisioningTasks) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListRelationTuples は操作 ListRelationTuples が宣言した状態コードの応答だけを書く。
-type ListRelationTuples struct{}
-
-func (ListRelationTuples) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListRelationTuples) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (ListRelationTuples) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListRelationTuples) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -6519,33 +6385,6 @@ func (PutAdminAgentGuardrailPolicy) Status404(c *echo.Context, body Body) error 
 
 func (PutAdminAgentGuardrailPolicy) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
-}
-
-// PutAuthorizationModel は操作 PutAuthorizationModel が宣言した状態コードの応答だけを書く。
-type PutAuthorizationModel struct{}
-
-func (PutAuthorizationModel) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (PutAuthorizationModel) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (PutAuthorizationModel) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (PutAuthorizationModel) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (PutAuthorizationModel) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
-func (PutAuthorizationModel) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
 }
 
 // PutResourceToolCatalog は操作 PutResourceToolCatalog が宣言した状態コードの応答だけを書く。
@@ -8977,33 +8816,6 @@ func (UpdateAppSignInPolicy) Status412(c *echo.Context, body Body) error {
 	return body.writeWith(c, 412)
 }
 
-// UpdateAuthorizationDetailType は操作 UpdateAuthorizationDetailType が宣言した状態コードの応答だけを書く。
-type UpdateAuthorizationDetailType struct{}
-
-func (UpdateAuthorizationDetailType) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (UpdateAuthorizationDetailType) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (UpdateAuthorizationDetailType) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UpdateAuthorizationDetailType) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UpdateAuthorizationDetailType) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (UpdateAuthorizationDetailType) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
 // UpdateDirectoryConnectorThresholds は操作 UpdateDirectoryConnectorThresholds が宣言した状態コードの応答だけを書く。
 type UpdateDirectoryConnectorThresholds struct{}
 
@@ -9678,30 +9490,26 @@ func (UserInfo) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
-// WriteRelationTuples は操作 WriteRelationTuples が宣言した状態コードの応答だけを書く。
-type WriteRelationTuples struct{}
+// WriteMcpAssignments は操作 WriteMcpAssignments が宣言した状態コードの応答だけを書く。
+type WriteMcpAssignments struct{}
 
-func (WriteRelationTuples) Status200(c *echo.Context, body Body) error {
+func (WriteMcpAssignments) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (WriteRelationTuples) Status400(c *echo.Context, body Body) error {
+func (WriteMcpAssignments) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (WriteRelationTuples) Status401(c *echo.Context, body Body) error {
+func (WriteMcpAssignments) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (WriteRelationTuples) Status403(c *echo.Context, body Body) error {
+func (WriteMcpAssignments) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (WriteRelationTuples) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (WriteRelationTuples) Status422(c *echo.Context, body Body) error {
+func (WriteMcpAssignments) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 

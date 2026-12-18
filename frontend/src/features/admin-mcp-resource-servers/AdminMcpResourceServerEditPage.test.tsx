@@ -424,20 +424,32 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect(saved).toHaveLength(0)
   })
 
-  //spec:covers REQ-OAUTH2-090: 行で承認を求めると明細の種類の不足を示して保存させず、入力欄のない項目を保ち、条件を空にすると除く。
-  it('edits approval and conditions in the rule row and keeps other fields', async () => {
+  //spec:covers REQ-OAUTH2-123: 保存したバージョンを示し、承認の併用を止め、Gateway の規則を hosting に送る。
+  it('edits managed Gateway rules and keeps existing limits', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const published = {
+    const published: McpResourceServer = {
       ...resourceServer,
       scopes: ['mcp'],
+      hosting: {
+        upstream_url: 'https://upstream.example/mcp',
+        authentication: 'token_exchange',
+        gateway_rules: {
+          version: 'a'.repeat(64),
+          tools: {
+            delete_document: {
+              deny_when: 'false',
+              require_approval_when: 'arguments.amount > 100',
+              limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
+            },
+          },
+        },
+      },
       access_rules: [
         {
           resource_type: 'idmagic_mcp_operation',
           relation: 'invoke',
           scopes: ['mcp'],
           tool: { id: 'op-1', name: 'delete_document', display_name: 'Delete' },
-          condition: { deny_when: 'false', version: 'v1' },
-          limits: [{ by: ['agent' as const], max_requests: 10, window_seconds: 60 }],
         },
       ],
     }
@@ -447,37 +459,37 @@ describe('AdminMcpResourceServerEditPage', () => {
     )
 
     expect(screen.getByLabelText(t.ruleLimitMaxRequests)).toHaveValue(10)
+    expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
     fireEvent.click(screen.getByLabelText(t.ruleApproval))
-    const detailType = screen.getByLabelText(t.ruleDetailType)
-    expect(detailType).toHaveAttribute('aria-invalid', 'true')
-    expect(detailType.getAttribute('aria-describedby')?.split(' ')).toContain(
-      screen.getByText(t.detailTypeRequired).id,
+    const condition = screen.getByLabelText(t.ruleRequireApprovalWhen)
+    expect(condition).toHaveAttribute('aria-invalid', 'true')
+    expect(condition.getAttribute('aria-describedby')?.split(' ')).toContain(
+      screen.getByText(t.approvalConditionConflict).id,
     )
     expect(screen.getByRole('button', { name: t.update })).toBeDisabled()
 
-    fireEvent.change(detailType, { target: { value: 'document_deletion' } })
+    fireEvent.change(condition, { target: { value: '' } })
     fireEvent.change(screen.getByLabelText(t.ruleDenyWhen), { target: { value: '' } })
-    expect(screen.queryByText(t.detailTypeRequired)).toBeNull()
+    expect(screen.queryByText(t.approvalConditionConflict)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: t.update }))
 
     await waitFor(() => expect(saved).toHaveLength(1))
-    expect((saved[0] as { access_rules: unknown[] }).access_rules).toEqual([
-      {
-        resource_type: 'idmagic_mcp_operation',
-        relation: 'invoke',
-        scopes: ['mcp'],
-        tool: { id: 'op-1', name: 'delete_document', display_name: 'Delete' },
-        limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
-        requires_approved_operation: true,
-        authorization_detail_type: 'document_deletion',
+    const request = saved[0] as Partial<McpResourceServer>
+    expect(request.access_rules).toEqual(published.access_rules)
+    expect(request.hosting?.gateway_rules).toEqual({
+      tools: {
+        delete_document: {
+          require_approval: true,
+          limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
+        },
       },
-    ])
+    })
   })
 
-  //spec:covers REQ-OAUTH2-090: 入力欄で表せない型の制約は読み取り専用に示し、行の編集で失わない。
-  it('shows constraints that the fields cannot represent as read-only JSON', async () => {
+  //spec:covers REQ-OAUTH2-123: セルフホスト型では Gateway の編集欄を表示しない。
+  it('keeps the rules editor out of self-hosted settings', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const odd = {
+    const selfHosted: McpResourceServer = {
       ...resourceServer,
       scopes: ['mcp'],
       access_rules: [
@@ -486,22 +498,15 @@ describe('AdminMcpResourceServerEditPage', () => {
           relation: 'invoke',
           scopes: ['mcp'],
           tool: { name: 'read_document', display_name: 'Read' },
-          limits: [{ by: ['tenant'], max_requests: 1, window_seconds: 60 }],
         },
       ],
-    } as unknown as McpResourceServer
-    const saved = routedFetch(response(200, odd))
-    await renderWithRouter(<AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={odd} />)
+    }
+    routedFetch(response(200, selfHosted))
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={selfHosted} />,
+    )
 
-    expect(screen.getByText(t.ruleConstraintsUnreadable)).toBeInTheDocument()
     expect(screen.queryByLabelText(t.ruleApproval)).toBeNull()
-    fireEvent.change(screen.getByLabelText(t.toolDisplayName), { target: { value: 'Read docs' } })
-    fireEvent.click(screen.getByRole('button', { name: t.update }))
-
-    await waitFor(() => expect(saved).toHaveLength(1))
-    expect((saved[0] as { access_rules: { limits: unknown }[] }).access_rules[0]?.limits).toEqual([
-      { by: ['tenant'], max_requests: 1, window_seconds: 60 },
-    ])
   })
 
   it('shows an error and keeps the form when updating fails', async () => {

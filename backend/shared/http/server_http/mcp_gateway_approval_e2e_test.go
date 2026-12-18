@@ -64,9 +64,17 @@ type approvedToolInput struct {
 	Currency string `json:"currency"`
 }
 
-func newMcpApprovalFixture(t *testing.T) *mcpApprovalFixture {
+func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixture {
 	t.Helper()
 	f := &mcpApprovalFixture{approvedOperationFixture: newApprovedOperationFixture(t)}
+	serverRegistration, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
+	if err != nil || serverRegistration == nil {
+		t.Fatalf("resource server: %v %v", serverRegistration, err)
+	}
+	serverRegistration.AccessRules = append(serverRegistration.AccessRules, gatewayToolOperation("other"))
+	if err := f.s.McpResourceServers.Save(t.Context(), serverRegistration); err != nil {
+		t.Fatal(err)
+	}
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
 	idmagic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.dropEvaluation.Load() && strings.HasSuffix(r.URL.Path, "/resource-access/evaluate") {
@@ -108,6 +116,10 @@ func newMcpApprovalFixture(t *testing.T) *mcpApprovalFixture {
 		}
 		return path
 	}
+	approvalRule := "require_approval: true"
+	if len(conditional) > 0 && conditional[0] {
+		approvalRule = "require_approval_when: 'arguments.amount >= 100.0'"
+	}
 	f.config = write("gateway.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
 resource: %s
 upstream: %s/
@@ -116,15 +128,15 @@ idmagic:
   ca_file: %s
   client_id: %s
   client_secret_file: %s
-mapping:
-  methods:
-    server/discover: {resource_type: document, relation: viewer, resource_id: d1}
+rules:
   tools:
-    execute: {resource_type: document, relation: viewer, resource_id: d1, attribute_arguments: [amount]}
-    other: {resource_type: document, relation: viewer, resource_id: d2}
+    execute:
+      %s
+    other:
+      require_approval: true
 `, agentRevocationResource, upstream.URL, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
-		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret))))
+		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret)), approvalRule))
 	return f
 }
 
@@ -301,12 +313,7 @@ func TestMcpGatewayDoesNotReleaseApprovalWhenEvaluationResponseIsLost(t *testing
 
 //spec:covers REQ-MCPGATEWAY-013, REQ-OAUTH2-065: 条件が承認を求める場合だけ承認を消費し、閾値以下は通常の認可で実行できること
 func TestMcpGatewayClaimsApprovalOnlyWhenTheConditionRequiresIt(t *testing.T) {
-	f := newMcpApprovalFixture(t)
-	if status, body := f.putCondition(t, map[string]any{
-		"require_approval_when": "attributes.amount >= 100", "approval_detail_type": approvedDetailType,
-	}); status != http.StatusOK {
-		t.Fatalf("condition: status=%d body=%v", status, body)
-	}
+	f := newMcpApprovalFixture(t, true)
 	gateway := f.gateway(t)
 	ordinaryToken := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
 	status, body := f.call(t, gateway, ordinaryToken, "execute", `{"amount":80,"currency":"JPY"}`, 1)
@@ -379,7 +386,7 @@ func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
 		t.Fatalf("status=%d body=%s", status, body)
 	}
 	headerJSON, dataJSON := remediationChallenge(t, header, body)
-	want := `{"authorization_details":[{"type":"payment","locations":["` + agentRevocationResource + `"],"actions":["viewer"],"identifier":"d1","fields":{"amount":100,"currency":"JPY"}}]}`
+	want := `{"authorization_details":[{"type":"idmagic_approved_operation","locations":["` + agentRevocationResource + `"],"actions":["invoke"],"identifier":"execute","fields":{"amount":100,"currency":"JPY"}}]}`
 	for name, got := range map[string]string{"header": headerJSON, "data": dataJSON} {
 		var gotValue, wantValue any
 		if err := json.Unmarshal([]byte(got), &gotValue); err != nil {
@@ -459,19 +466,6 @@ func (f *mcpApprovalFixture) genericClientToken(t *testing.T) string {
 	return token
 }
 
-// requireApprovalOverThreshold は閾値以上の金額にだけ人の承認を求め、利用者にも d1 の関係を与える。
-func (f *mcpApprovalFixture) requireApprovalOverThreshold(t *testing.T) {
-	t.Helper()
-	if status, body := f.putCondition(t, map[string]any{
-		"require_approval_when": "has(attributes.amount) && attributes.amount >= 100", "approval_detail_type": approvedDetailType,
-	}); status != http.StatusOK {
-		t.Fatalf("condition: status=%d body=%v", status, body)
-	}
-	tuple := d1ViewerTuple()
-	tuple["subject_type"], tuple["subject_id"] = "user", stack.UserID
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []map[string]any{tuple}})
-}
-
 // portal は本人のアカウントポータルの要求を送る。セッションはパスワードと TOTP で認証済みとし、
 // 判断に要るステップアップ認証を満たす。
 func (f *mcpApprovalFixture) portal(ctx context.Context, t *testing.T, method, path string, body any) (int, map[string]any) {
@@ -507,8 +501,7 @@ func (f *mcpApprovalFixture) portal(ctx context.Context, t *testing.T, method, p
 //
 //spec:covers REQ-MCPGATEWAY-014, REQ-OAUTH2-093, REQ-OAUTH2-043: URL の elicitation、本人の承認、再送の一回の転送、起票者の表示、辞退の拒否
 func TestMcpGatewayLeadsAGenericClientThroughHumanApproval(t *testing.T) {
-	f := newMcpApprovalFixture(t)
-	f.requireApprovalOverThreshold(t)
+	f := newMcpApprovalFixture(t, true)
 	gateway := f.gateway(t)
 	token := f.genericClientToken(t)
 

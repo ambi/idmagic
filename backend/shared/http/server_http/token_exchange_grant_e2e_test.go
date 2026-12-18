@@ -41,7 +41,6 @@ type grantFixture struct {
 func newGrantFixture(t *testing.T) *grantFixture {
 	t.Helper()
 	f := &grantFixture{resourceAccessFixture: newResourceAccessFixture(t, "A1")}
-	f.grantD1(t)
 	ctx := context.Background()
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, evalResourceServerClient)
 	if err != nil || client == nil || slices.Contains(client.GrantTypes, spec.GrantTokenExchange) {

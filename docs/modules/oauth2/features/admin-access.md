@@ -23,7 +23,7 @@
 
 #### REQ-OAUTH2-003 管理 API クライアントは OAuth リソースのスコープで許可された操作だけを実行できる
 
-- 管理者の API アクセストークンで OAuth2 の管理 API を要求されたとき、OAuth2 は、`oauth-clients:read` で OAuth2 のクライアントの参照を、`oauth-clients:write` でその変更を、`authorization-detail-types:read` と `authorization-detail-types:write` で認可詳細の種類の参照と変更を、`mcp-resource-servers:read` と `mcp-resource-servers:write` で MCP のリソースサーバーとアプリ間アクセスの許可の参照と変更を許可する。
+- 管理者の API アクセストークンで OAuth2 の管理 API を要求されたとき、OAuth2 は、`oauth-clients:read` で OAuth2 のクライアントの参照を、`oauth-clients:write` でその変更を、`mcp-resource-servers:read` と `mcp-resource-servers:write` で MCP のリソースサーバーとアプリ間アクセスの許可の参照と変更を許可する。
 - 読み取りのスコープだけで変更を要求されるか、別のリソースのスコープで操作を要求された場合、OAuth2 は、403 と `insufficient_scope` で拒否する。
 - トークンのテナントとリクエスト先のテナントが一致しない場合、OAuth2 は、401 と `invalid_token` で拒否する。
 - `authorize()` のポートが判定を返せないか、事実が欠けているか、ストアへ到達できない場合、OAuth2 は、許可せずに拒否する。
@@ -124,7 +124,7 @@
 
 - 管理者が MCP リソースサーバーの登録で評価用のクライアントの新規作成を選んだとき、OAuth2 は、`client_credentials` のグラントを持つ機密のサービスクライアントを作成し、その `client_id` を紐付けた登録を作成する。
 - 管理者が既存のクライアントの利用を選んだとき、OAuth2 は、テナントの機密のサービスクライアントを名前で選ばせ、`client_id` の入力を求めない。
-- 作成が完了したとき、OAuth2 は、`client_id`、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`mapping.catalog: true` を含む Gateway の設定の例を、管理者が次の操作を始めるまで表示し、それぞれをコピーできるようにする。
+- 作成が完了したとき、OAuth2 は、`client_id`、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`catalog: true` を含む Gateway の設定の例を、管理者が次の操作を始めるまで表示し、それぞれをコピーできるようにする。
 - 作成が完了したとき、OAuth2 は、Gateway の設定ファイルの保存先と、保護する MCP サーバーの URL およびシークレットを置くファイルの指定方法を説明する。
 - クライアントの作成後に登録の作成が失敗した場合、OAuth2 は、作成したクライアントを保持し、クライアントを再作成せず登録の作成だけを再試行できるようにする。
 - 管理者が MCP リソースサーバーを登録するとき、OAuth2 は、スコープの入力を「サーバー自身がトークンを検査する構成」の詳細設定に置き、デフォルトでは入力を求めない。

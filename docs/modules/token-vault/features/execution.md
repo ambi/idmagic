@@ -28,7 +28,7 @@ Vault のリソース識別子は `<発行者>/api/token-vault/v1` である。
 | 登録 | 用途 |
 | --- | --- |
 | `McpResourceServer`（`resource` が Vault のリソース識別子） | Agent が Token Exchange の `resource` に指定する |
-| `AuthorizationDetailType`（`type` が `token_vault_connection`） | 利用者の認可で `authorization_details` を要求する |
+| 組み込みの `authorization_details` の種類 `token_vault_connection` | 利用者の認可で `authorization_details` を要求する。登録は要らない |
 
 ## 操作
 

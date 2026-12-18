@@ -6,7 +6,6 @@ import (
 
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	approvaldomain "github.com/ambi/idmagic/backend/oauth2/internal/approval/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -14,7 +13,6 @@ const mcpMethodResourceType = "idmagic_mcp_method"
 
 type resourceOperation struct {
 	Rule        oauthdomain.ResourceAccessRule
-	Request     ResourceAccessRequest
 	Registered  bool
 	Preparation bool
 }
@@ -22,45 +20,31 @@ type resourceOperation struct {
 func resolveResourceOperation(server *oauthdomain.McpResourceServer, in ResourceAccessRequest) resourceOperation {
 	if in.ResourceType == mcpMethodResourceType && in.Relation == "access" {
 		registered := slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, in.ResourceID) && slices.ContainsFunc(server.AccessRules, func(r oauthdomain.ResourceAccessRule) bool { return r.Tool != nil })
-		return resourceOperation{Request: in, Registered: registered, Preparation: true}
+		return resourceOperation{Registered: registered, Preparation: true}
 	}
 	if in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke {
 		rule, ok := server.RuleFor(in.ResourceType, in.Relation)
-		return resourceOperation{Rule: rule, Request: in, Registered: ok}
+		return resourceOperation{Rule: rule, Registered: ok}
 	}
 	rule, ok := server.ToolRuleFor(in.ResourceID)
 	if !ok {
-		return resourceOperation{Request: in}
+		return resourceOperation{}
 	}
-	if rule.ResourceType == spec.ResourceTypeMcpOperation {
-		// 組み込みの型のツールは接続先の割当の段階だけで判定し、引数の対象を読まない (REQ-OAUTH2-083)。
-		in.ResourceID = server.OperationID(rule)
-	} else {
-		// テナントのモデルの型を宣言したツールは、引数の対象への従来の関係も求める。
-		args, err := approvaldomain.DecodeStrictJSONObject(in.OperationParameters)
-		if err != nil {
-			return resourceOperation{Request: in}
-		}
-		id, ok := args[rule.Tool.ResourceIDArgument].(string)
-		if !ok || id == "" {
-			return resourceOperation{Request: in}
-		}
-		in.ResourceID = id
-	}
-	in.ResourceType, in.Relation = rule.ResourceType, rule.Relation
-	return resourceOperation{Rule: rule, Request: in, Registered: rule.Tool.ID != ""}
+	// ツールは接続先の割当の段階だけで判定し、引数の対象を読まない (REQ-OAUTH2-083)。
+	return resourceOperation{Rule: rule, Registered: rule.Tool.ID != ""}
 }
 
 func operationPermission(ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, operation resourceOperation, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
-	rule, in := operation.Rule, operation.Request
-	check := accessports.RelationCheck{TenantID: in.TenantID, ResourceType: in.ResourceType, ResourceID: in.ResourceID, Relation: in.Relation, Subject: subject, Actors: actors, GrantedScopes: scopes, RequiredScopes: rule.Scopes}
+	rule := operation.Rule
 	if rule.Tool != nil {
-		decision, err := checkToolAssignment(ctx, deps.Relations, server, rule, subject, actors, scopes)
-		if err != nil || !decision.Permitted || rule.ResourceType == spec.ResourceTypeMcpOperation {
-			return decision, err
+		return checkToolAssignment(ctx, deps.Relations, server, rule, subject, actors, scopes)
+	}
+	for _, required := range rule.Scopes {
+		if !slices.Contains(scopes, required) {
+			return accessports.RelationDecision{Reasons: []string{"scope_subset_of_client_scope"}}, nil
 		}
 	}
-	return deps.Relations.CheckRelation(ctx, check)
+	return accessports.RelationDecision{Permitted: true}, nil
 }
 
 // assignedToolNames は一覧と接続準備に使う候補を求める。業務操作の条件、承認と回数は評価しない。
@@ -93,7 +77,6 @@ func checkToolAssignment(ctx context.Context, checker accessports.RelationChecke
 }
 
 // AssignedToolScopes は発行時も現在の割当を読み、資格情報の上限から権限を増やさない。
-// 対象別の権限は実際の対象が分かる実行時に再判定する。
 func AssignedToolScopes(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, agentID string, ceiling []string) ([]string, error) {
 	allowed := []string{}
 	for _, rule := range server.AccessRules {

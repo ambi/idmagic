@@ -26,8 +26,9 @@ import (
 // テナント、署名鍵、初期管理者とそのセッションだけを基盤として置く。
 // 検証対象の利用者、クライアント、Agent と業務設定は公開 API の応答を引き継ぐ。
 type publicSetupPath struct {
-	s     *stack.Stack
-	admin *http.Cookie
+	s           *stack.Stack
+	admin       *http.Cookie
+	mcpServerID string
 }
 
 func newPublicSetupPath(t *testing.T, extra ...stack.Option) *publicSetupPath {
@@ -210,35 +211,34 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	return code, &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
 }
 
-func (f *publicSetupPath) resource(t *testing.T, evaluator string) {
+func (f *publicSetupPath) resource(t *testing.T, evaluator string, mcpTool ...string) {
 	t.Helper()
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
+	accessRule := map[string]any{"resource_type": "document", "relation": "viewer", "scopes": []string{"read"}}
+	if len(mcpTool) > 0 {
+		accessRule = map[string]any{
+			"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"},
+			"tool": map[string]any{"name": mcpTool[0], "display_name": mcpTool[0]},
+		}
+	}
+	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Public documents", "resource": setupResource, "scopes": []string{"read"}, "client_id": evaluator,
-		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"read"}}},
+		"access_rules": []map[string]any{accessRule},
 	}, f.admin, http.StatusCreated)
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/model", map[string]any{"expected_version": 0, "resource_types": []map[string]any{
-		{"name": "user"},
-		{"name": "agent"},
-		{"name": "document", "relations": []map[string]any{{"name": "viewer", "rewrites": []map[string]any{
-			{"kind": "direct", "direct_subject_types": []string{"user", "agent"}},
-		}}}},
-	}}, f.admin, http.StatusCreated)
-}
-
-func setupTuple(subjectType, subjectID string) map[string]any {
-	return map[string]any{"resource_type": "document", "resource_id": "d1", "relation": "viewer", "subject_type": subjectType, "subject_id": subjectID}
+	f.mcpServerID = setupString(t, result, "id")
 }
 
 func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subjectID string) {
 	t.Helper()
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples",
-		map[string]any{operation: []map[string]any{setupTuple(subjectType, subjectID)}}, f.admin, http.StatusOK)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{operation: []map[string]any{{
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use_all",
+		"subject_type": subjectType, "subject_id": subjectID,
+	}}}, f.admin, http.StatusOK)
 }
 
 func (f *publicSetupPath) evaluate(t *testing.T, key *rsa.PrivateKey, evaluator, token string, want bool) {
 	t.Helper()
 	result := f.signedForm(t, key, evaluator, "/resource-access/evaluate", url.Values{
-		"token": {token}, "resource_type": {"document"}, "resource_id": {"d1"}, "relation": {"viewer"},
+		"token": {token}, "resource_type": {"idmagic_mcp_operation"}, "resource_id": {"read_document"}, "relation": {"invoke"},
 	}, http.StatusOK)
 	if result["decision"] != want {
 		t.Fatalf("resource access=%v, want decision=%v", result, want)
@@ -285,13 +285,12 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 	clientID, key := f.keyClient(t, "read", "client_credentials")
 	agentID := f.agent(t, owner, clientID, "autonomous")
 	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	f.resource(t, evaluator, "read_document")
+	f.relation(t, "writes", "agent", agentID)
 	issued := f.signedForm(t, key, clientID, "/token", url.Values{
 		"grant_type": {"client_credentials"}, "scope": {"read"}, "resource": {setupResource},
 	}, http.StatusOK)
 	token := setupString(t, issued, "access_token")
-	f.evaluate(t, evaluatorKey, evaluator, token, false)
-	f.relation(t, "writes", "agent", agentID)
 	f.evaluate(t, evaluatorKey, evaluator, token, true)
 	f.relation(t, "deletes", "agent", agentID)
 	f.evaluate(t, evaluatorKey, evaluator, token, false)
@@ -308,7 +307,7 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, userID, clientID, "autonomous")
 	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	f.resource(t, evaluator, "read_document")
 	f.relation(t, "writes", "user", userID)
 	f.relation(t, "writes", "agent", agentID)
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")

@@ -24,6 +24,7 @@ import (
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
+	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
@@ -45,6 +46,8 @@ type HostedMcpRuntime struct {
 	mu      sync.Mutex
 	total   int
 	tenants map[string]int
+	// rules は保存した Gateway の規則を版ごとにコンパイルして保つ (REQ-OAUTH2-123)。
+	rules mcprules.Cache
 }
 
 func NewHostedMcpRuntime(client *http.Client) *HostedMcpRuntime {
@@ -201,14 +204,16 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 		return hostedMcpError(c, http.StatusForbidden, message.ID, "operation parameters too large", nil)
 	}
 	in := tokenusecases.ResourceAccessRequest{TenantID: server.TenantID, ClientID: server.ClientID, Token: token, DPoPProof: request.Header.Get("DPoP"), HTM: http.MethodPost, HTU: server.Resource, OperationKey: rand.Text(), OperationParameters: string(parameters), RequestID: logging.RequestIDFromContext(request.Context())}
-	in.Attributes = "null"
-	// 属性が大きすぎる場合はオブジェクトを宣言せず、条件を持つ規則を既存評価の
-	// ConditionIndeterminate で拒否する。条件のない操作の本文は縮めない。
-	if len(parameters) <= maxAttributesLength {
-		in.Attributes = string(parameters)
-	}
 	if message.Method == mcp.MethodToolsCall {
 		in.ResourceType, in.Relation, in.ResourceID = "idmagic_mcp_operation", "invoke", message.ToolName
+		// 保存した規則をセルフホスト型と同じ計算で評価し、結果を評価に添える (REQ-MCPGATEWAY-017)。
+		set, err := d.HostedMcp.rules.Get(server.Hosting.GatewayRules)
+		if err != nil {
+			// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
+			return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
+		}
+		result := set.Evaluate(message.ToolName, string(parameters), time.Now().UTC())
+		in.GatewayRule = &result
 	} else {
 		if !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
 			return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)

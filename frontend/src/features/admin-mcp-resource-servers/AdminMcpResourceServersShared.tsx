@@ -26,6 +26,7 @@ import {
 import { LENGTH } from '../../lib/lengthLimits'
 import type {
   AdminApplication,
+  GatewayToolRule,
   McpResourceServer,
   McpToolDiscoveryResult,
   CatalogTool,
@@ -37,7 +38,7 @@ import { MCP_OPERATION_TYPE } from '../../lib/mcpAccess'
 import { useDictionary } from '../../lib/i18n'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AccessRuleConstraints } from './AccessRuleConstraints'
-import { accessRuleProblems, constraintsRepresentable, hasProblems } from './accessRuleProblems'
+import { accessRuleProblems, hasProblems } from './accessRuleProblems'
 
 type Dictionary = (typeof adminMcpResourceServersDictionary)['en']
 
@@ -48,6 +49,8 @@ export type FormState = {
   upstreamAuthentication: 'token_exchange' | 'token_vault'
   connectorId: string
   allowedOrigins: string
+  gatewayRules: Record<string, GatewayToolRule>
+  gatewayRulesVersion?: string
   resource: string
   name: string
   scopes: string
@@ -73,6 +76,7 @@ export const emptyForm: FormState = {
   upstreamAuthentication: 'token_exchange',
   connectorId: '',
   allowedOrigins: '',
+  gatewayRules: {},
   resource: '',
   name: '',
   scopes: DEFAULT_SCOPE,
@@ -109,6 +113,8 @@ export function toForm(resourceServer: McpResourceServer): FormState {
     upstreamAuthentication: resourceServer.hosting?.authentication ?? 'token_exchange',
     connectorId: resourceServer.hosting?.connector_id ?? '',
     allowedOrigins: resourceServer.hosting?.allowed_origins?.join(' ') ?? '',
+    gatewayRules: resourceServer.hosting?.gateway_rules?.tools ?? {},
+    gatewayRulesVersion: resourceServer.hosting?.gateway_rules?.version,
     resource: resourceServer.resource,
     name: resourceServer.name,
     scopes: resourceServer.scopes.join(' '),
@@ -161,18 +167,18 @@ export function resourceServerSchema(
     name: requiredText(LENGTH.displayName),
     scopes: requiredList(parseScopes),
     accessRules: rule(text(), (value) => {
-      const rules = parseAccessRules(value)
-      if (rules === null) return { kind: 'message', text: t.accessRulesInvalidError }
-      // 行の欄の問題は行に示し、ここでは保存を止めるだけにする (REQ-OAUTH2-090)。
-      const rowProblem = rules.some(
-        (rule) =>
-          typeof rule === 'object' &&
-          rule !== null &&
-          constraintsRepresentable(rule) &&
-          hasProblems(accessRuleProblems(rule)),
-      )
-      return rowProblem ? { kind: 'message', text: t.accessRulesRowsInvalid } : undefined
+      if (parseAccessRules(value) === null)
+        return { kind: 'message', text: t.accessRulesInvalidError }
     }),
+    gatewayRules: when(
+      managed,
+      rule(text(), (value) => {
+        const rules = JSON.parse(value) as Record<string, GatewayToolRule>
+        if (Object.values(rules).some((toolRule) => hasProblems(accessRuleProblems(toolRule)))) {
+          return { kind: 'message', text: t.accessRulesRowsInvalid }
+        }
+      }),
+    ),
   })
 }
 
@@ -187,7 +193,54 @@ export function hostingInput(form: FormState): McpResourceServer['hosting'] {
       ? { connector_id: form.connectorId.trim() }
       : {}),
     allowed_origins: form.allowedOrigins.split(/\s+/).filter(Boolean),
+    gateway_rules: { tools: form.gatewayRules },
   }
+}
+
+function GatewayRulesFields({
+  form,
+  onChange,
+  t,
+}: {
+  form: FormState
+  onChange: (next: FormState) => void
+  t: Dictionary
+}) {
+  const published = (parseAccessRules(form.accessRules) ?? []).flatMap((operation) => {
+    const name = operation?.tool?.name
+    return typeof name === 'string' && name.trim() ? [name] : []
+  })
+  const names = [...new Set([...published, ...Object.keys(form.gatewayRules)])]
+  if (names.length === 0 && !form.gatewayRulesVersion) return null
+
+  const update = (name: string, change: Partial<GatewayToolRule>) => {
+    const rules = { ...form.gatewayRules, [name]: { ...form.gatewayRules[name], ...change } }
+    if (!Object.values(rules[name]).some(Boolean)) delete rules[name]
+    onChange({ ...form, gatewayRules: rules })
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-2 md:col-span-2">
+      <legend className="text-sm font-medium">{t.gatewayRules}</legend>
+      {form.gatewayRulesVersion && (
+        <p className="break-all text-xs text-slate-600">
+          {t.gatewayRulesVersion} <code>{form.gatewayRulesVersion}</code>
+        </p>
+      )}
+      {names.map((name, index) => (
+        <div key={name} className="rounded-md border p-3">
+          <p className="mb-1 font-mono text-sm">{name}</p>
+          <AccessRuleConstraints
+            rule={Object.hasOwn(form.gatewayRules, name) ? form.gatewayRules[name] : {}}
+            index={index}
+            showProblems
+            onChange={(change) => update(name, change)}
+            t={t}
+          />
+        </div>
+      ))}
+    </fieldset>
+  )
 }
 
 // usesDownstream は、セルフホスト型の登録で宛先を入力しているかを返す。
@@ -216,12 +269,6 @@ export function newURL(): string {
   return tenantURL('/admin/mcp-resource-servers/new')
 }
 
-// legacyTargetRule は、API で登録した従来の対象別の行かを返す。画面からは新しく作らせず、既存の行の
-// 対象引数だけを編集できるように残す。組み込みの型のツールは対象を読まない (REQ-OAUTH2-083)。
-function legacyTargetRule(rule: ResourceAccessRule): boolean {
-  return rule.resource_type !== MCP_OPERATION_TYPE
-}
-
 export function McpResourceServerStatus({ state }: { state: McpResourceServer['state'] }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   return (
@@ -241,12 +288,10 @@ export function McpResourceServerStatus({ state }: { state: McpResourceServer['s
 function AccessRuleRows({
   form,
   onChange,
-  showProblems,
   t,
 }: {
   form: FormState
   onChange: (next: FormState) => void
-  showProblems: boolean
   t: Dictionary
 }) {
   const rules = parseAccessRules(form.accessRules)
@@ -303,20 +348,6 @@ function AccessRuleRows({
                   }
                 />
               </div>
-              {legacyTargetRule(rule) ? (
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor={`tool-argument-${index}`}>{t.toolArgument}</Label>
-                  <Input
-                    id={`tool-argument-${index}`}
-                    value={rule.tool.resource_id_argument ?? ''}
-                    onChange={(event) =>
-                      update(index, {
-                        tool: { ...rule.tool!, resource_id_argument: event.target.value },
-                      })
-                    }
-                  />
-                </div>
-              ) : null}
             </>
           ) : null}
           {!rule.tool || rule.resource_type !== MCP_OPERATION_TYPE ? (
@@ -364,13 +395,6 @@ function AccessRuleRows({
               </label>
             ))}
           </fieldset>
-          <AccessRuleConstraints
-            rule={rule}
-            index={index}
-            showProblems={showProblems}
-            onChange={(change) => update(index, change)}
-            t={t}
-          />
           <Button
             type="button"
             variant="outline"
@@ -661,12 +685,7 @@ export function McpResourceServerFormFields({
       <div className="flex flex-col gap-2 md:col-span-2">
         <p className="text-sm font-medium">{t.operationsHeading}</p>
         <p className="text-xs leading-5 text-slate-500">{t.accessRulesHelp}</p>
-        <AccessRuleRows
-          form={form}
-          onChange={onChange}
-          showProblems={validation.problem('accessRules') !== undefined}
-          t={t}
-        />
+        <AccessRuleRows form={form} onChange={onChange} t={t} />
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-600">{t.accessRulesAdvanced}</summary>
           <div className="mt-2 flex flex-col gap-1.5">
@@ -684,6 +703,9 @@ export function McpResourceServerFormFields({
           </div>
         </details>
       </div>
+      {form.hostingMode === 'managed' && (
+        <GatewayRulesFields form={form} onChange={onChange} t={t} />
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="state">{t.stateLabel}</Label>
         <Select

@@ -17,7 +17,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const (
@@ -26,14 +26,6 @@ const (
 	modeProxy           = "proxy"
 	modeEnvoyExtAuthz   = "envoy_ext_authz"
 )
-
-type fileOperation struct {
-	ResourceType       string   `yaml:"resource_type"`
-	Relation           string   `yaml:"relation"`
-	ResourceID         string   `yaml:"resource_id"`
-	ResourceIDArgument string   `yaml:"resource_id_argument"`
-	AttributeArguments []string `yaml:"attribute_arguments"`
-}
 
 // fileConfig は設定ファイルの形である。未知のキーは読み取りで拒否する (REQ-MCPGATEWAY-001)。
 type fileConfig struct {
@@ -55,11 +47,10 @@ type fileConfig struct {
 	} `yaml:"downstream"`
 	AllowedOrigins []string `yaml:"allowed_origins"`
 	MaxBodyBytes   *int64   `yaml:"max_body_bytes"`
-	Mapping        struct {
-		Catalog bool                     `yaml:"catalog"`
-		Methods map[string]fileOperation `yaml:"methods"`
-		Tools   map[string]fileOperation `yaml:"tools"`
-	} `yaml:"mapping"`
+	Catalog        bool     `yaml:"catalog"`
+	Rules          struct {
+		Tools map[string]rules.ToolRule `yaml:"tools"`
+	} `yaml:"rules"`
 }
 
 // Config は検証済みの設定である。
@@ -79,7 +70,10 @@ type Config struct {
 	Timeout            time.Duration
 	AllowedOrigins     []string
 	MaxBodyBytes       int64
-	Mapping            mcpgatewaydomain.Mapping
+	// Catalog なら、proxy で上流のツールのカタログを IdMagic へ送る。
+	Catalog bool
+	// Rules はツールごとの規則である (REQ-MCPGATEWAY-016)。
+	Rules *rules.Set
 }
 
 // LoadConfig は設定ファイルを読み、どの誤りも起動前に拒否する。
@@ -144,7 +138,8 @@ func LoadConfig(path string) (Config, error) {
 	if config.TLS, err = tlsConfig(file.IdMagic.CAFile); err != nil {
 		return Config{}, err
 	}
-	if config.Mapping, err = mapping(file); err != nil {
+	config.Catalog = file.Catalog
+	if config.Rules, err = rules.New(file.Rules.Tools); err != nil {
 		return Config{}, err
 	}
 	return config, nil
@@ -233,52 +228,4 @@ func tlsConfig(caFile string) (*tls.Config, error) {
 		return nil, errors.New("idmagic.ca_file has no certificate")
 	}
 	return config, nil
-}
-
-func mapping(file fileConfig) (mcpgatewaydomain.Mapping, error) {
-	result := mcpgatewaydomain.Mapping{Catalog: file.Mapping.Catalog, Methods: map[string]mcpgatewaydomain.OperationRule{}, Tools: map[string]mcpgatewaydomain.OperationRule{}}
-	for method, operation := range file.Mapping.Methods {
-		if method == mcpgatewaydomain.MethodToolsCall {
-			return mcpgatewaydomain.Mapping{}, errors.New("mapping.methods must not name tools/call; declare mapping.tools")
-		}
-		if operation.ResourceIDArgument != "" {
-			return mcpgatewaydomain.Mapping{}, fmt.Errorf("mapping.methods.%s must use resource_id", method)
-		}
-		// 方法の要求は引数を持たない。
-		if operation.AttributeArguments != nil {
-			return mcpgatewaydomain.Mapping{}, fmt.Errorf("mapping.methods.%s must not declare attribute_arguments", method)
-		}
-		rule, err := operationRule("mapping.methods."+method, operation)
-		if err != nil {
-			return mcpgatewaydomain.Mapping{}, err
-		}
-		result.Methods[method] = rule
-	}
-	for tool, operation := range file.Mapping.Tools {
-		rule, err := operationRule("mapping.tools."+tool, operation)
-		if err != nil {
-			return mcpgatewaydomain.Mapping{}, err
-		}
-		result.Tools[tool] = rule
-	}
-	return result, nil
-}
-
-func operationRule(name string, operation fileOperation) (mcpgatewaydomain.OperationRule, error) {
-	if operation.ResourceType == "" || operation.Relation == "" {
-		return mcpgatewaydomain.OperationRule{}, fmt.Errorf("%s requires resource_type and relation", name)
-	}
-	if (operation.ResourceID == "") == (operation.ResourceIDArgument == "") {
-		return mcpgatewaydomain.OperationRule{}, fmt.Errorf("%s requires exactly one of resource_id and resource_id_argument", name)
-	}
-	for i, key := range operation.AttributeArguments {
-		if key == "" || slices.Contains(operation.AttributeArguments[:i], key) {
-			return mcpgatewaydomain.OperationRule{}, fmt.Errorf("%s.attribute_arguments must name distinct non-empty keys", name)
-		}
-	}
-	return mcpgatewaydomain.OperationRule{
-		ResourceType: operation.ResourceType, Relation: operation.Relation,
-		ResourceID: operation.ResourceID, ResourceIDArgument: operation.ResourceIDArgument,
-		AttributeArguments: operation.AttributeArguments,
-	}, nil
 }

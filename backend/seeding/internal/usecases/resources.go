@@ -19,7 +19,7 @@ func NewContributor(deps ResourceDependencies, commands ResourceCommands, manife
 	if commands == nil {
 		return nil, fmt.Errorf("seed resource commands are required")
 	}
-	if deps.ClientRepo == nil || deps.UserRepo == nil || deps.GroupRepo == nil || deps.MfaFactorRepo == nil || deps.PasswordHistoryRepo == nil || deps.AuthzDetailTypeRepo == nil || deps.RPRepo == nil || deps.SPRepo == nil || deps.Applications == nil || deps.AssignmentRepo == nil || deps.Hasher == nil {
+	if deps.ClientRepo == nil || deps.UserRepo == nil || deps.GroupRepo == nil || deps.MfaFactorRepo == nil || deps.PasswordHistoryRepo == nil || deps.RPRepo == nil || deps.SPRepo == nil || deps.Applications == nil || deps.AssignmentRepo == nil || deps.Hasher == nil {
 		return nil, fmt.Errorf("seed resource readers and password verifier are required")
 	}
 	return &seedContributor{deps: deps, commands: commands, manifest: manifest}, nil
@@ -125,7 +125,7 @@ func (c *seedContributor) operations(ctx context.Context, request seedingdomain.
 		return operations, nil
 	}
 	demoOperations := &resourceOperations{apply: apply, items: operations}
-	if err := SeedDemoData(ctx, c.deps.ClientRepo, c.deps.UserRepo, c.deps.MfaFactorRepo, c.deps.PasswordHistoryRepo, c.deps.GroupRepo, c.deps.AuthzDetailTypeRepo, c.deps.Hasher,
+	if err := SeedDemoData(ctx, c.deps.ClientRepo, c.deps.UserRepo, c.deps.MfaFactorRepo, c.deps.PasswordHistoryRepo, c.deps.GroupRepo, c.deps.Hasher,
 		*demo.Demo, c.manifest.Secret(demo.LogicalKey, "client_secret"), c.manifest.Secret(demo.LogicalKey, "user_password"), c.manifest.Secret(demo.LogicalKey, "totp_secret"), demoOperations, c.commands); err != nil {
 		return demoOperations.items, err
 	}

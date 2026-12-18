@@ -122,15 +122,8 @@ func FuzzInspect(f *testing.F) {
 	})
 }
 
-//spec:covers REQ-MCPGATEWAY-003: 宣言のある操作の選択、宣言のないツールの監査専用の評価、長い名前と引数の欠落の無評価の拒否、未知の方法
+//spec:covers REQ-MCPGATEWAY-003: ツールと準備の方法を固定の操作で評価し、長い名前は評価せずに拒否し、ほかの方法は見つからないとする
 func TestDecideSelectsTheOperation(t *testing.T) {
-	mapping := Mapping{
-		Methods: map[string]OperationRule{"tools/list": {ResourceType: "mcp_server", Relation: "list", ResourceID: "main"}},
-		Tools: map[string]OperationRule{
-			"read":  {ResourceType: "document", Relation: "viewer", ResourceIDArgument: "id"},
-			"fixed": {ResourceType: "document", Relation: "viewer", ResourceID: "d9"},
-		},
-	}
 	long := make([]rune, 129)
 	for i := range long {
 		long[i] = 'x'
@@ -140,86 +133,22 @@ func TestDecideSelectsTheOperation(t *testing.T) {
 		in   Message
 		kind EvaluationKind
 		op   Operation
-		tool string
 	}{
-		{"argument", Message{Method: MethodToolsCall, ToolName: "read", Arguments: idArgument(`"d1"`)}, EvaluateAndForward, Operation{"document", "viewer", "d1"}, "read"},
-		{"fixed id", Message{Method: MethodToolsCall, ToolName: "fixed"}, EvaluateAndForward, Operation{"document", "viewer", "d9"}, "fixed"},
-		{"missing argument", Message{Method: MethodToolsCall, ToolName: "read"}, DenyWithoutEvaluation, Operation{}, "read"},
-		{"number argument", Message{Method: MethodToolsCall, ToolName: "read", Arguments: idArgument(`1`)}, DenyWithoutEvaluation, Operation{}, "read"},
-		{"empty argument", Message{Method: MethodToolsCall, ToolName: "read", Arguments: idArgument(`""`)}, DenyWithoutEvaluation, Operation{}, "read"},
-		{"unmapped tool", Message{Method: MethodToolsCall, ToolName: "drop"}, EvaluateForAuditOnly, Operation{"mcp_tool", "unmapped", "drop"}, UnmappedTool},
-		{"128 runes is evaluated", Message{Method: MethodToolsCall, ToolName: string(long[:128])}, EvaluateForAuditOnly, Operation{"mcp_tool", "unmapped", string(long[:128])}, UnmappedTool},
-		{"129 runes is not", Message{Method: MethodToolsCall, ToolName: string(long)}, DenyWithoutEvaluation, Operation{}, UnmappedTool},
-		{"mapped method", Message{Method: "tools/list"}, EvaluateAndForward, Operation{"mcp_server", "list", "main"}, ""},
-		{"unknown method", Message{Method: "initialize"}, MethodNotFound, Operation{}, ""},
+		{"tool", Message{Method: MethodToolsCall, ToolName: "read", Arguments: map[string]json.RawMessage{"id": json.RawMessage(`"d1"`)}}, EvaluateAndForward, Operation{"idmagic_mcp_operation", "invoke", "read"}},
+		{"128 runes is evaluated", Message{Method: MethodToolsCall, ToolName: string(long[:128])}, EvaluateAndForward, Operation{"idmagic_mcp_operation", "invoke", string(long[:128])}},
+		{"129 runes is not", Message{Method: MethodToolsCall, ToolName: string(long)}, DenyWithoutEvaluation, Operation{}},
+		{"tools/list", Message{Method: "tools/list"}, EvaluateAndForward, Operation{"idmagic_mcp_method", "access", "tools/list"}},
+		{"initialize", Message{Method: "initialize"}, EvaluateAndForward, Operation{"idmagic_mcp_method", "access", "initialize"}},
+		{"unknown method", Message{Method: "resources/read"}, MethodNotFound, Operation{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Decide(tc.in, mapping)
-			if got.Kind != tc.kind || got.Operation != tc.op || got.ToolLabel != tc.tool {
+			got := Decide(tc.in)
+			if got.Kind != tc.kind || got.Operation != tc.op {
 				t.Fatalf("got %+v", got)
 			}
 		})
 	}
-}
-
-func idArgument(raw string) map[string]json.RawMessage {
-	return map[string]json.RawMessage{"id": json.RawMessage(raw)}
-}
-
-//spec:covers REQ-MCPGATEWAY-003: 名指したキーだけを値を変えずに attributes にすること、宣言のない操作は送らないこと、16 KiB の境界
-func TestDecideSelectsDeclaredAttributes(t *testing.T) {
-	mapping := Mapping{Tools: map[string]OperationRule{
-		"pay":   {ResourceType: "account", Relation: "payer", ResourceID: "a1", AttributeArguments: []string{"amount", "currency"}},
-		"plain": {ResourceType: "account", Relation: "payer", ResourceID: "a1"},
-	}}
-	call := func(tool string, arguments map[string]json.RawMessage) Message {
-		return Message{Method: MethodToolsCall, ToolName: tool, Arguments: arguments}
-	}
-	cases := []struct {
-		name       string
-		in         Message
-		kind       EvaluationKind
-		attributes string
-	}{
-		{"declared keys only", call("pay", map[string]json.RawMessage{
-			"amount": json.RawMessage(`1e2`), "currency": json.RawMessage(`"USD"`), "secret": json.RawMessage(`"s"`),
-		}), EvaluateAndForward, `{"amount":1e2,"currency":"USD"}`},
-		{"structured value is kept", call("pay", map[string]json.RawMessage{"amount": json.RawMessage(`{"value": 5}`)}), EvaluateAndForward, `{"amount":{"value":5}}`},
-		{"missing keys are omitted", call("pay", map[string]json.RawMessage{"other": json.RawMessage(`1`)}), EvaluateAndForward, `{}`},
-		{"no arguments", call("pay", nil), EvaluateAndForward, `{}`},
-		{"undeclared tool sends none", call("plain", map[string]json.RawMessage{"amount": json.RawMessage(`1`)}), EvaluateAndForward, ""},
-		{"16 KiB is evaluated", call("pay", map[string]json.RawMessage{"amount": sizedString(maxAttributesBytes - len(`{"amount":}`))}), EvaluateAndForward, ""},
-		{"over 16 KiB is not", call("pay", map[string]json.RawMessage{"amount": sizedString(maxAttributesBytes - len(`{"amount":}`) + 1)}), DenyWithoutEvaluation, ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := Decide(tc.in, mapping)
-			if got.Kind != tc.kind {
-				t.Fatalf("got %+v", got)
-			}
-			if tc.kind == DenyWithoutEvaluation {
-				if got.Reason != "attributes_too_large" || got.Attributes != "" {
-					t.Fatalf("got %+v", got)
-				}
-				return
-			}
-			if strings.HasPrefix(tc.name, "16 KiB") {
-				if len(got.Attributes) != maxAttributesBytes {
-					t.Fatalf("len=%d", len(got.Attributes))
-				}
-				return
-			}
-			if got.Attributes != tc.attributes {
-				t.Fatalf("attributes=%s", got.Attributes)
-			}
-		})
-	}
-}
-
-// sizedString は直列化すると n バイトになる JSON の文字列である。
-func sizedString(n int) json.RawMessage {
-	return json.RawMessage(`"` + strings.Repeat("x", n-2) + `"`)
 }
 
 //spec:covers REQ-MCPGATEWAY-014: elicitation の url をオブジェクトで宣言した要求だけを URL 対応と読み、再送の requestState と inputResponses を取り出すこと

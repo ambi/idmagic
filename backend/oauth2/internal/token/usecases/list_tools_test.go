@@ -27,16 +27,15 @@ func (r listedToolRelations) CheckRelation(_ context.Context, check accessports.
 	return accessports.RelationDecision{Permitted: allowed}, nil
 }
 
-//spec:covers REQ-OAUTH2-099: 一覧は割当とスコープだけを使い、引数の必要な承認、条件と回数の依存を呼ばない。
+//spec:covers REQ-OAUTH2-099: 一覧は割当とスコープだけを使い、承認と回数の依存を呼ばない。
 func TestListedToolsUseAssignmentsWithoutExecutingRules(t *testing.T) {
 	rules := []oauthdomain.ResourceAccessRule{}
 	changes := map[string]string{"write": "irreversible", "read": "none", "other_scope": "none"}
 	for _, name := range []string{"write", "read", "other_scope"} {
 		rule := evalRule
+		rule.ResourceType, rule.Relation = "idmagic_mcp_operation", "invoke"
 		personal := false
-		rule.Tool = &oauthdomain.ResourceAccessTool{ID: name, Name: name, DisplayName: name, ResourceIDArgument: "document_id", Impact: &oauthdomain.PermissionImpact{Changes: changes[name], PersonalData: &personal}}
-		rule.RequiresApprovedOperation = true
-		rule.AuthorizationDetailType = "approval"
+		rule.Tool = &oauthdomain.ResourceAccessTool{ID: name, Name: name, DisplayName: name, Impact: &oauthdomain.PermissionImpact{Changes: changes[name], PersonalData: &personal}}
 		if name == "other_scope" {
 			rule.Scopes = []string{"other"}
 		}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const maxResponseBytes = 1 << 20
@@ -26,8 +27,8 @@ type Request struct {
 	Operation           mcpgatewaydomain.Operation
 	OperationKey        string
 	OperationParameters string
-	// Attributes は規則の条件が読む JSON オブジェクトで、空なら送らない。
-	Attributes string
+	// GatewayRule はツールの呼び出しの規則の結果で、ほかの方法では nil である (REQ-MCPGATEWAY-017)。
+	GatewayRule *rules.Result
 	// DPoPProof があれば htm と htu を添える。
 	DPoPProof string
 	HTU       string
@@ -101,8 +102,13 @@ func (c Client) Evaluate(ctx context.Context, in Request) (Result, error) {
 	if in.OperationKey != "" {
 		form.Set("operation_key", in.OperationKey)
 	}
-	if in.Attributes != "" {
-		form.Set("attributes", in.Attributes)
+	if in.GatewayRule != nil {
+		// 文字列、数、真偽値だけの構造なので、符号化は失敗しない。
+		encoded, err := json.Marshal(in.GatewayRule)
+		if err != nil {
+			return Result{}, err
+		}
+		form.Set("gateway_rule", string(encoded))
 	}
 	if in.ApprovalStart {
 		form.Set("approval_start", "true")

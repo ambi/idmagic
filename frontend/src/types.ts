@@ -592,34 +592,15 @@ export type ProvisioningTestConnectionResult = {
   error?: string
 }
 
-export type AuthorizationDetailFieldRule = {
-  name: string
-  semantics: 'set' | 'at_most' | 'enum' | 'exact'
-  required?: boolean
-  allowed?: string[]
-}
-
-export type AuthorizationDetailType = {
-  impact?: PermissionImpact
-  tenant_id: string
-  type: string
-  description?: string
-  schema: { rules: AuthorizationDetailFieldRule[] }
-  display_template: string
-  state: 'enabled' | 'disabled'
-  created_at: string
-  updated_at: string
-}
-
-export type ResourceAccessCondition = {
+export type GatewayToolRule = {
   deny_when?: string
   require_approval_when?: string
-  approval_detail_type?: string
-  version?: string
+  require_approval?: boolean
+  limits?: ResourceAccessLimit[]
 }
 
 export type ResourceAccessLimit = {
-  by?: Array<'agent' | 'user' | 'resource'>
+  by?: Array<'agent' | 'user'>
   max_requests: number
   window_seconds: number
 }
@@ -629,16 +610,11 @@ export type ResourceAccessRule = {
     impact?: PermissionImpact
     name: string
     display_name: string
-    resource_id_argument?: string
     id?: string
   }
   resource_type: string
   relation: string
   scopes: string[]
-  authorization_detail_type?: string
-  requires_approved_operation?: boolean
-  condition?: ResourceAccessCondition
-  limits?: ResourceAccessLimit[]
 }
 
 export type HostedMcpConfiguration = {
@@ -646,6 +622,7 @@ export type HostedMcpConfiguration = {
   authentication: 'token_exchange' | 'token_vault'
   connector_id?: string
   allowed_origins?: string[]
+  gateway_rules?: { tools?: Record<string, GatewayToolRule>; version?: string }
 }
 
 export type McpDownstreamDestination = {
@@ -1488,8 +1465,6 @@ export type ApiTokenScope =
   | 'applications:write'
   | 'oauth-clients:read'
   | 'oauth-clients:write'
-  | 'authorization-detail-types:read'
-  | 'authorization-detail-types:write'
   | 'mcp-resource-servers:read'
   | 'mcp-resource-servers:write'
   | 'saml:read'
@@ -1679,7 +1654,6 @@ export type RelationTupleFilters = {
 export type RelationTupleWriteInput = {
   writes?: RelationTuple[]
   deletes?: RelationTuple[]
-  delete_objects?: { type: string; id: string }[]
 }
 
 export type RelationTupleWriteResult = {
@@ -1693,34 +1667,18 @@ export type FgaActor = {
   id: string
 }
 
-export type ListAccessibleResourcesInput = {
+export type CheckAccessInput = {
   resource_type: string
+  resource_id: string
   relation: string
   subject_type: string
   subject_id: string
   actor_chain?: FgaActor[]
-  minimum_consistency?: string
-  granted_scopes?: string[]
-  required_scopes?: string[]
-}
-
-export type CheckAccessInput = ListAccessibleResourcesInput & {
-  resource_id: string
 }
 
 export type FgaCheckResult = {
   permitted: boolean
-  model_version: number
-  consistency: string
-  relation_path: string[]
   reasons: string[]
-}
-
-export type FgaListAccessibleResourcesResult = {
-  resource_ids: string[]
-  truncated: boolean
-  model_version: number
-  consistency: string
 }
 
 export type DirectoryConnectorStatus = 'awaiting_enrollment' | 'active' | 'disabled'

@@ -10,14 +10,6 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func detailImpact(detail *oauthdomain.AuthorizationDetailType) map[string]*oauthdomain.PermissionImpact {
-	out := map[string]*oauthdomain.PermissionImpact{}
-	if detail != nil && detail.Impact != nil {
-		out[detail.Type] = detail.Impact.Clone()
-	}
-	return out
-}
-
 func resourceImpact(server *oauthdomain.McpResourceServer) map[string]*oauthdomain.PermissionImpact {
 	out := map[string]*oauthdomain.PermissionImpact{}
 	if server == nil {

@@ -72,85 +72,58 @@ func impactGet(t *testing.T, e *echo.Echo, path string) map[string]any {
 
 //spec:covers REQ-OAUTH2-097: 管理 API で明示した false を保存して読み戻し、省略と解除を区別し、不正値の拒否後は値と監査を変えない。
 func TestPermissionImpactRegistration(t *testing.T) {
-	for _, kind := range []string{"type", "resource"} {
-		t.Run(kind, func(t *testing.T) {
-			module := oauth2.NewMemoryModule()
-			e, events := impactAdmin(t, module)
-			csrf, cookie := adminCSRF(t, e)
-			path := "/api/admin/v1/authorization-detail-types"
-			payload := validTypePayload()
-			key := "impact"
-			hint := map[string]any{"changes": "reversible", "personal_data": false}
-			if kind == "resource" {
-				path = "/api/admin/v1/mcp-resource-servers"
-				payload = validMcpResourceServerPayload()
-				key = "scope_hints"
-				payload[key] = map[string]any{"mcp.read": hint}
-			} else {
-				payload[key] = hint
-			}
-			created := impactBody(t, adminJSONRequest(t, e, "POST", path, csrf, cookie, payload), 201)
-			id, _ := created["type"].(string)
-			if kind == "resource" {
-				id = created["id"].(string)
-			}
-			target := path + "/" + id
-			if got := impactGet(t, e, target)[key]; !reflect.DeepEqual(got, payload[key]) {
-				t.Fatalf("影響度=%v want=%v", got, payload[key])
-			}
-			if len(*events) != 1 || (*events)[0]["actorUserId"] != "admin" || (*events)[0]["tenantId"] != tenancydomain.DefaultTenantID || !reflect.DeepEqual((*events)[0]["before"], map[string]any{}) {
-				t.Fatalf("作成の監査=%v", *events)
-			}
-			previous := created[key]
-			delete(payload, key)
-			updated := impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
-			if !reflect.DeepEqual(updated[key], previous) || len(*events) != 1 {
-				t.Fatalf("省略で値か監査が変化: %v %v", updated, *events)
-			}
-			for _, invalid := range []any{map[string]any{"changes": "none"}, map[string]any{"changes": "unknown", "personal_data": true}, map[string]any{"personal_data": false}, map[string]any{"changes": "none", "personal_data": nil}} {
-				payload[key] = invalid
-				if kind == "resource" {
-					payload[key] = map[string]any{"mcp.read": invalid}
-				}
-				status := 422
-				if kind == "resource" {
-					status = 400
-				}
-				impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), status)
-				if !reflect.DeepEqual(impactGet(t, e, target)[key], previous) || len(*events) != 1 {
-					t.Fatal("拒否後に値か監査が変化")
-				}
-			}
-			payload[key] = nil
-			if kind == "resource" {
-				payload[key] = map[string]any{"unregistered": hint}
-				impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 400)
-				if !reflect.DeepEqual(impactGet(t, e, target)[key], previous) || len(*events) != 1 {
-					t.Fatal("未知のスコープの拒否後に値か監査が変化")
-				}
-			}
-			payload[key] = nil
-			if kind == "resource" {
-				payload[key] = map[string]any{}
-			}
-			cleared := impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
-			if value, ok := cleared[key]; ok && value != nil {
-				t.Fatalf("解除後=%v", value)
-			}
-			if len(*events) != 2 || reflect.DeepEqual((*events)[1]["before"], (*events)[1]["after"]) {
-				t.Fatalf("解除の監査=%v", *events)
-			}
-			payload[key] = previous
-			impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
-			deleted := adminJSONRequest(t, e, "DELETE", target, csrf, cookie, nil)
-			if deleted.Code != 204 || len(*events) != 4 || !reflect.DeepEqual((*events)[3]["after"], map[string]any{}) || (*events)[3]["targetId"] != id {
-				t.Fatalf("削除の監査=%v response=%s", *events, deleted.Body)
-			}
-		})
+	module := oauth2.NewMemoryModule()
+	e, events := impactAdmin(t, module)
+	csrf, cookie := adminCSRF(t, e)
+	path := "/api/admin/v1/mcp-resource-servers"
+	payload := validMcpResourceServerPayload()
+	hint := map[string]any{"changes": "reversible", "personal_data": false}
+	payload["scope_hints"] = map[string]any{"mcp.read": hint}
+	created := impactBody(t, adminJSONRequest(t, e, "POST", path, csrf, cookie, payload), 201)
+	id := created["id"].(string)
+	target := path + "/" + id
+	previous := created["scope_hints"]
+	if got := impactGet(t, e, target)["scope_hints"]; !reflect.DeepEqual(got, payload["scope_hints"]) {
+		t.Fatalf("影響度=%v want=%v", got, payload["scope_hints"])
+	}
+	if len(*events) != 1 || (*events)[0]["actorUserId"] != "admin" || (*events)[0]["tenantId"] != tenancydomain.DefaultTenantID || !reflect.DeepEqual((*events)[0]["before"], map[string]any{}) {
+		t.Fatalf("作成の監査=%v", *events)
+	}
+	delete(payload, "scope_hints")
+	updated := impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
+	if !reflect.DeepEqual(updated["scope_hints"], previous) || len(*events) != 1 {
+		t.Fatalf("省略で値か監査が変化: %v %v", updated, *events)
+	}
+	for _, invalid := range []map[string]any{
+		{"mcp.read": map[string]any{"changes": "none"}},
+		{"mcp.read": map[string]any{"changes": "unknown", "personal_data": true}},
+		{"mcp.read": map[string]any{"personal_data": false}},
+		{"mcp.read": map[string]any{"changes": "none", "personal_data": nil}},
+		{"unregistered": hint},
+	} {
+		payload["scope_hints"] = invalid
+		impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 400)
+		if !reflect.DeepEqual(impactGet(t, e, target)["scope_hints"], previous) || len(*events) != 1 {
+			t.Fatal("拒否後に値か監査が変化")
+		}
+	}
+	payload["scope_hints"] = map[string]any{}
+	cleared := impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
+	if value, ok := cleared["scope_hints"]; ok && value != nil {
+		t.Fatalf("解除後=%v", value)
+	}
+	if len(*events) != 2 || reflect.DeepEqual((*events)[1]["before"], (*events)[1]["after"]) {
+		t.Fatalf("解除の監査=%v", *events)
+	}
+	payload["scope_hints"] = previous
+	impactBody(t, adminJSONRequest(t, e, "PATCH", target, csrf, cookie, payload), 200)
+	deleted := adminJSONRequest(t, e, "DELETE", target, csrf, cookie, nil)
+	if deleted.Code != 204 || len(*events) != 4 || !reflect.DeepEqual((*events)[3]["after"], map[string]any{}) || (*events)[3]["targetId"] != id {
+		t.Fatalf("削除の監査=%v response=%s", *events, deleted.Body)
 	}
 }
 
-//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープと種類の影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
+//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープの影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
 func TestConsentPermissionImpact(t *testing.T) {
 	module := oauth2.NewMemoryModule()
 	admin, _ := impactAdmin(t, module)
@@ -160,9 +133,6 @@ func TestConsentPermissionImpact(t *testing.T) {
 	payload["scopes"] = []string{"openid"}
 	payload["scope_hints"] = map[string]any{"openid": hint}
 	impactBody(t, adminJSONRequest(t, admin, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
-	detail := validTypePayload()
-	detail["impact"] = hint
-	impactBody(t, adminJSONRequest(t, admin, "POST", "/api/admin/v1/authorization-detail-types", csrf, cookie, detail), 201)
 	requests := &consentStateStore{AuthorizationRequestStore: oauthmemory.NewAuthorizationRequestStore()}
 	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *httpadapter.Deps) {
 		d.OAuth2.RequestStore = requests
@@ -174,7 +144,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	if err != nil || req == nil {
 		t.Fatalf("同意待ち=%v %v", req, err)
 	}
-	req.AuthorizationDetails = []spec.AuthorizationDetail{{Type: "data_access", Actions: []string{"read"}}}
+	req.AuthorizationDetails = []spec.AuthorizationDetail{{Type: spec.TokenVaultConnectionDetailType, Actions: []string{"GET"}}}
 	if err := requests.Save(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +159,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 		t.Fatalf("同意のヒント=%v", body)
 	}
 	views := body["authorization_details"].([]any)
-	if len(views) != 1 || !reflect.DeepEqual(views[0].(map[string]any)["impact"], hint) {
+	if len(views) != 1 || views[0].(map[string]any)["impact"] != nil {
 		t.Fatalf("種類のヒント=%v", views)
 	}
 	delegation := impactGet(t, admin, "/api/account/v1/agent-delegations")
@@ -206,7 +176,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-098: 本人の承認一覧へスコープと種類と実際の対象ツールの影響度を運び、同名でも再登録した別のツールの申告は使わない。
+//spec:covers REQ-OAUTH2-098: 本人の承認一覧へスコープと実際の対象ツールの影響度を運び、同名でも再登録した別のツールの申告は使わない。
 func TestApprovalPermissionImpact(t *testing.T) {
 	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
 	module := oauth2.NewMemoryModule()
@@ -217,9 +187,6 @@ func TestApprovalPermissionImpact(t *testing.T) {
 	payload["scope_hints"] = map[string]any{"mcp.read": hint}
 	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "pay", "display_name": "Pay", "impact": hint}}}
 	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
-	detail := validTypePayload()
-	detail["impact"] = hint
-	impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/authorization-detail-types", csrf, cookie, detail), 201)
 	serverID := server["id"].(string)
 	tool := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)
 	id, err := spec.NewUUIDv4()
@@ -227,7 +194,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"mcp.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: "data_access"}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolID: tool["id"].(string)}
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"mcp.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolID: tool["id"].(string)}
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +203,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		return impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
 	}
 	body := list()
-	if !reflect.DeepEqual(body["tool_impact"], hint) || !reflect.DeepEqual(body["scope_hints"], map[string]any{"mcp.read": hint}) || !reflect.DeepEqual(body["detail_impacts"], map[string]any{"data_access": hint}) {
+	if !reflect.DeepEqual(body["tool_impact"], hint) || !reflect.DeepEqual(body["scope_hints"], map[string]any{"mcp.read": hint}) || body["detail_impacts"] != nil {
 		t.Fatalf("承認の影響度=%v", body)
 	}
 	request.ToolID = "deleted-tool"

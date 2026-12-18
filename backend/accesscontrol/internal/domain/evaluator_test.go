@@ -73,7 +73,7 @@ func user(id string) accessdomain.SubjectRef { return accessdomain.SubjectRef{Ty
 // 無いと、親の解決が壊れたときに 2 つの具体例が同時に落ち、どちらの経路が切れたのか
 // 読み手に伝わらない。
 //
-//spec:covers REQ-AUTHORIZATION-003: 直接・グループ・継承・親子のいずれの経路でも関係に到達する。
+//spec:covers REQ-AUTHORIZATION-016: 組み込みの定義を評価する探索は、直接・グループ・継承・親子のいずれの経路でも関係に到達する。
 //spec:covers EX-AUTHORIZATION-003-01: 許可と不許可の双方を返し、経路は関係名だけを並べる。
 //spec:covers EX-AUTHORIZATION-003-02: subject set の成員として間接的に関係を持つ主体を許可する。
 //spec:covers EX-AUTHORIZATION-003-03: 親オブジェクト側で関係を持つ主体を許可する。
@@ -142,7 +142,7 @@ func TestCheckTraversesGroupAndParent(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-AUTHORIZATION-003: 経路にオブジェクト識別子と主体識別子を含めない。
+//spec:covers REQ-AUTHORIZATION-009: 経路にオブジェクト識別子と主体識別子を含めない。
 //spec:covers EX-AUTHORIZATION-003-01: 具体例の 2 つ目の Then。経路の各段がオブジェクト識別子も主体識別子も含まないことを、識別子が見分けやすい名前のタプルで観測する。
 func TestCheckPathOmitsIdentifiers(t *testing.T) {
 	model := documentModel()

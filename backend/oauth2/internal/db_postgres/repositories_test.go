@@ -251,56 +251,6 @@ func TestConsentRepositoryRoundTrip(t *testing.T) {
 	}
 }
 
-func TestAuthorizationDetailTypeRepositoryRoundTrip(t *testing.T) {
-	db := pgtest.Require(t)
-	tenant := seedTenant(t, db)
-	repo := &oauth2postgres.AuthorizationDetailTypeRepository{Pool: db}
-	ctx := context.Background()
-
-	now := testClock()
-	detailType := &oauthdomain.AuthorizationDetailType{
-		TenantID:        tenant.ID,
-		Type:            "payment_initiation",
-		Description:     "Payment initiation details",
-		DisplayTemplate: "Pay {{.amount}}",
-		State:           oauthdomain.DetailTypeEnabled,
-		Schema: oauthdomain.AuthorizationDetailsSchema{
-			Rules: []oauthdomain.AuthorizationDetailFieldRule{
-				{Name: "currency", Semantics: oauthdomain.DetailFieldEnum, Allowed: []string{"USD", "JPY"}},
-			},
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if err := repo.Save(ctx, detailType); err != nil {
-		t.Fatalf("save: %v", err)
-	}
-
-	got, err := repo.FindByType(ctx, tenant.ID, "payment_initiation")
-	if err != nil || got == nil {
-		t.Fatalf("find by type: %v %+v", err, got)
-	}
-	if got.DisplayTemplate != "Pay {{.amount}}" || got.State != oauthdomain.DetailTypeEnabled {
-		t.Fatalf("unexpected detail type: %+v", got)
-	}
-	if len(got.Schema.Rules) != 1 || got.Schema.Rules[0].Semantics != oauthdomain.DetailFieldEnum {
-		t.Fatalf("schema not round-tripped: %+v", got.Schema)
-	}
-
-	list, err := repo.ListAll(ctx, tenant.ID)
-	if err != nil || len(list) != 1 {
-		t.Fatalf("list by tenant: %v len=%d", err, len(list))
-	}
-
-	if err := repo.Delete(ctx, tenant.ID, "payment_initiation"); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	got, err = repo.FindByType(ctx, tenant.ID, "payment_initiation")
-	if err != nil || got != nil {
-		t.Fatalf("expected deleted: %v %+v", err, got)
-	}
-}
-
 func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := seedTenant(t, db)
@@ -317,7 +267,7 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 		Scopes:   []string{"mcp.read", "mcp.write"},
 		ClientID: "rs-client",
 		AccessRules: []oauthdomain.ResourceAccessRule{{
-			ResourceType: "document", Relation: "viewer", Scopes: []string{"mcp.read"}, AuthorizationDetailType: "doc",
+			ResourceType: "document", Relation: "viewer", Scopes: []string{"mcp.read"},
 		}},
 		State:     oauthdomain.McpResourceServerActive,
 		CreatedAt: now,
@@ -333,7 +283,7 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	}
 	byClient, err := repo.FindByClientID(ctx, tenant.ID, "rs-client")
 	if err != nil || byClient == nil || byClient.ID != resourceServerID ||
-		len(byClient.AccessRules) != 1 || byClient.AccessRules[0].AuthorizationDetailType != "doc" {
+		len(byClient.AccessRules) != 1 || byClient.AccessRules[0].Relation != "viewer" {
 		t.Fatalf("find by client: %v %+v", err, byClient)
 	}
 	if missing, err := repo.FindByClientID(ctx, tenant.ID, ""); err != nil || missing != nil {

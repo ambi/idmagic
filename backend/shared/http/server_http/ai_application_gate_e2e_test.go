@@ -46,7 +46,7 @@ func (f *aiApplicationPath) allow(t *testing.T, ids []string, want int) map[stri
 
 func (f *aiApplicationPath) assign(t *testing.T, operation, userID string) {
 	t.Helper()
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{operation: []any{map[string]any{
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{operation: []any{map[string]any{
 		"resource_type": "idmagic_mcp_operation", "resource_id": f.serverID, "relation": "use_read", "subject_type": "user", "subject_id": userID,
 	}}}, f.admin, http.StatusOK)
 }

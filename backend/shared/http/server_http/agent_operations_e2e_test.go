@@ -29,7 +29,7 @@ func TestAgentOperationCatalogPublicSetup(t *testing.T) {
 		t.Fatal("tool still exposes a per-tool assignment reference")
 	}
 	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": setupString(t, server, "id"), "relation": "use_read", "subject_type": "agent", "subject_id": agent}
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
 	issue := func() map[string]any {
 		return f.signedForm(t, key, client, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {setupResource}}, http.StatusOK)
 	}
@@ -52,10 +52,10 @@ func TestAgentOperationCatalogPublicSetup(t *testing.T) {
 	if denied["error"] != "invalid_scope" {
 		t.Fatalf("scope outside the assigned stage: %v", denied)
 	}
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{assignment}}, f.admin, http.StatusOK)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{assignment}}, f.admin, http.StatusOK)
 	evaluate("read_document", false)
 	f.signedForm(t, key, client, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {setupResource}}, http.StatusBadRequest)
-	f.request(t, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
 	evaluate("read_document", true)
 	// 接続定義から外したツールは評価で拒否し、登録し直すと接続先の割当の段階で許す。
 	path := "/api/admin/v1/mcp-resource-servers/" + setupString(t, server, "id")

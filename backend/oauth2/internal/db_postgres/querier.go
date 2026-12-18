@@ -24,7 +24,6 @@ type Querier interface {
 	DecideApprovalRequest(ctx context.Context, arg DecideApprovalRequestParams) (*DecideApprovalRequestRow, error)
 	DeleteAgentGuardrailPolicy(ctx context.Context, arg DeleteAgentGuardrailPolicyParams) error
 	DeleteApprovalRequestsForUser(ctx context.Context, arg DeleteApprovalRequestsForUserParams) error
-	DeleteAuthorizationDetailType(ctx context.Context, arg DeleteAuthorizationDetailTypeParams) error
 	DeleteClient(ctx context.Context, arg DeleteClientParams) error
 	DeleteClientSessionsForClient(ctx context.Context, arg DeleteClientSessionsForClientParams) error
 	DeleteConsentsForClient(ctx context.Context, arg DeleteConsentsForClientParams) (int64, error)
@@ -64,7 +63,6 @@ type Querier interface {
 	FindPendingResourceServerApproval(ctx context.Context, arg FindPendingResourceServerApprovalParams) (*FindPendingResourceServerApprovalRow, error)
 	GetAgentDelegation(ctx context.Context, arg GetAgentDelegationParams) (*GetAgentDelegationRow, error)
 	GetAgentGuardrailPolicy(ctx context.Context, arg GetAgentGuardrailPolicyParams) (*GetAgentGuardrailPolicyRow, error)
-	GetAuthorizationDetailType(ctx context.Context, arg GetAuthorizationDetailTypeParams) (*AuthorizationDetailType, error)
 	GetClientByID(ctx context.Context, arg GetClientByIDParams) (*Oauth2Client, error)
 	GetConsent(ctx context.Context, arg GetConsentParams) (*GetConsentRow, error)
 	GetCrossAppAccessIssuePolicy(ctx context.Context, arg GetCrossAppAccessIssuePolicyParams) (*CrossAppAccessIssuePolicy, error)
@@ -92,7 +90,6 @@ type Querier interface {
 	ListAgentDelegationsByTenantPageAfter(ctx context.Context, arg ListAgentDelegationsByTenantPageAfterParams) ([]*ListAgentDelegationsByTenantPageAfterRow, error)
 	ListAgentDelegationsByTenantPageBefore(ctx context.Context, arg ListAgentDelegationsByTenantPageBeforeParams) ([]*ListAgentDelegationsByTenantPageBeforeRow, error)
 	ListAgentDelegationsForUser(ctx context.Context, arg ListAgentDelegationsForUserParams) ([]*ListAgentDelegationsForUserRow, error)
-	ListAuthorizationDetailTypesByTenant(ctx context.Context, tenantID string) ([]*AuthorizationDetailType, error)
 	ListClientSecretCredentials(ctx context.Context, clientID string) ([]*Oauth2ClientSecret, error)
 	ListClientSessionsBySid(ctx context.Context, arg ListClientSessionsBySidParams) ([]*Oauth2ClientSession, error)
 	ListClientsByTenant(ctx context.Context, tenantID string) ([]*Oauth2Client, error)
@@ -158,7 +155,6 @@ type Querier interface {
 	UpdateClientSecretCredential(ctx context.Context, arg UpdateClientSecretCredentialParams) error
 	UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg UpdateMcpResourceServerIfUnchangedParams) (int64, error)
 	UpsertAgentDelegation(ctx context.Context, arg UpsertAgentDelegationParams) error
-	UpsertAuthorizationDetailType(ctx context.Context, arg UpsertAuthorizationDetailTypeParams) error
 	UpsertClient(ctx context.Context, arg UpsertClientParams) error
 	UpsertClientSession(ctx context.Context, arg UpsertClientSessionParams) error
 	UpsertConsent(ctx context.Context, arg UpsertConsentParams) error

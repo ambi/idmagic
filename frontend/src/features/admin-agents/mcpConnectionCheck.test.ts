@@ -189,29 +189,18 @@ it('does not count require_approval demotions as token limit gaps', () => {
   expect(gapsOf(result, 'tokenLimits')).toEqual([])
 })
 
-//spec:covers REQ-OAUTH2-094: ガードレールの deny を、資源、認可詳細の種類、期限切れと、拒否した層で区別して示す。
+//spec:covers REQ-OAUTH2-094: ガードレールの deny を、リソース、期限切れと、拒否した層で区別して示す。
 it('flags guardrail denials by kind and by the layer that denies', () => {
   const result = check({
     servers: [
       server({
-        access_rules: [
-          toolRule(
-            'read',
-            ['read'],
-            {
-              authorization_detail_type: 'mcp_read',
-              condition: { approval_detail_type: 'mcp_approval' },
-            },
-            'none',
-          ),
-        ],
+        access_rules: [toolRule('read', ['read'], {}, 'none')],
       }),
     ],
     guardrails: {
       agent: {
         version: 'v',
         updated_at: '',
-        allowed_authorization_detail_types: ['mcp_read'],
         expires_at: '2026-11-12T00:00:00Z',
       },
       tenant_default: {
@@ -223,7 +212,6 @@ it('flags guardrail denials by kind and by the layer that denies', () => {
     now: new Date('2026-11-13T00:00:00Z'),
   })
   expect(gapsOf(result, 'tokenLimits')).toEqual([
-    'agent_guardrail_detail_type',
     'agent_guardrail_expired',
     'tenant_guardrail_resource',
   ])

@@ -7,7 +7,6 @@ package db_postgres
 
 import (
 	"context"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -59,49 +58,6 @@ func (q *Queries) DeleteRelationTuple(ctx context.Context, arg DeleteRelationTup
 	return result.RowsAffected(), nil
 }
 
-const deleteRelationTuplesForObject = `-- name: DeleteRelationTuplesForObject :execrows
-DELETE FROM authorization_relation_tuples
-WHERE tenant_id=$1
-  AND ((resource_type=$2 AND resource_id=$3) OR (subject_type=$2 AND subject_id=$3))
-`
-
-type DeleteRelationTuplesForObjectParams struct {
-	TenantID     string
-	ResourceType string
-	ResourceID   string
-}
-
-func (q *Queries) DeleteRelationTuplesForObject(ctx context.Context, arg DeleteRelationTuplesForObjectParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRelationTuplesForObject, arg.TenantID, arg.ResourceType, arg.ResourceID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const getAuthorizationModelByVersion = `-- name: GetAuthorizationModelByVersion :one
-SELECT id,tenant_id,version,definition,created_at
-FROM authorization_models WHERE tenant_id=$1 AND version=$2
-`
-
-type GetAuthorizationModelByVersionParams struct {
-	TenantID string
-	Version  int32
-}
-
-func (q *Queries) GetAuthorizationModelByVersion(ctx context.Context, arg GetAuthorizationModelByVersionParams) (*AuthorizationModel, error) {
-	row := q.db.QueryRow(ctx, getAuthorizationModelByVersion, arg.TenantID, arg.Version)
-	var i AuthorizationModel
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.Version,
-		&i.Definition,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
-
 const getAuthorizationWriteVersion = `-- name: GetAuthorizationWriteVersion :one
 SELECT version FROM authorization_write_versions WHERE tenant_id=$1
 `
@@ -111,62 +67,6 @@ func (q *Queries) GetAuthorizationWriteVersion(ctx context.Context, tenantID str
 	var version int64
 	err := row.Scan(&version)
 	return version, err
-}
-
-const getLatestAuthorizationModel = `-- name: GetLatestAuthorizationModel :one
-SELECT id,tenant_id,version,definition,created_at
-FROM authorization_models WHERE tenant_id=$1 ORDER BY version DESC LIMIT 1
-`
-
-func (q *Queries) GetLatestAuthorizationModel(ctx context.Context, tenantID string) (*AuthorizationModel, error) {
-	row := q.db.QueryRow(ctx, getLatestAuthorizationModel, tenantID)
-	var i AuthorizationModel
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.Version,
-		&i.Definition,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
-
-const insertAuthorizationModel = `-- name: InsertAuthorizationModel :one
-INSERT INTO authorization_models (id,tenant_id,version,definition,created_at)
-SELECT $1, $2, $3::int + 1,
-       $4, $5
-WHERE (SELECT COALESCE(MAX(version),0) FROM authorization_models WHERE tenant_id=$2)
-      = $3::int
-RETURNING id,tenant_id,version,definition,created_at
-`
-
-type InsertAuthorizationModelParams struct {
-	ID              string
-	TenantID        string
-	ExpectedVersion int32
-	Definition      []byte
-	CreatedAt       time.Time
-}
-
-// 最新が expected_version のときだけ次のバージョンを挿入する。条件に合わなければ行を返さない。
-// 同時に同じ条件を通った挿入は (tenant_id, version) の一意制約で一つだけが残る。
-func (q *Queries) InsertAuthorizationModel(ctx context.Context, arg InsertAuthorizationModelParams) (*AuthorizationModel, error) {
-	row := q.db.QueryRow(ctx, insertAuthorizationModel,
-		arg.ID,
-		arg.TenantID,
-		arg.ExpectedVersion,
-		arg.Definition,
-		arg.CreatedAt,
-	)
-	var i AuthorizationModel
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.Version,
-		&i.Definition,
-		&i.CreatedAt,
-	)
-	return &i, err
 }
 
 const insertRelationTuple = `-- name: InsertRelationTuple :execrows
@@ -200,40 +100,6 @@ func (q *Queries) InsertRelationTuple(ctx context.Context, arg InsertRelationTup
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const listRelationTupleResourceIDs = `-- name: ListRelationTupleResourceIDs :many
-SELECT DISTINCT resource_id
-FROM authorization_relation_tuples
-WHERE tenant_id=$1 AND resource_type=$2
-ORDER BY resource_id
-LIMIT $3
-`
-
-type ListRelationTupleResourceIDsParams struct {
-	TenantID     string
-	ResourceType string
-	Limit        int32
-}
-
-func (q *Queries) ListRelationTupleResourceIDs(ctx context.Context, arg ListRelationTupleResourceIDsParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listRelationTupleResourceIDs, arg.TenantID, arg.ResourceType, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var resource_id string
-		if err := rows.Scan(&resource_id); err != nil {
-			return nil, err
-		}
-		items = append(items, resource_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listRelationTupleSubjects = `-- name: ListRelationTupleSubjects :many

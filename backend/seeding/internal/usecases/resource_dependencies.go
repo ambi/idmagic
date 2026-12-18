@@ -19,7 +19,6 @@ type ResourceDependencies struct {
 	GroupRepo           groupports.GroupRepository
 	MfaFactorRepo       totpports.MfaFactorRepository
 	PasswordHistoryRepo passwordports.PasswordHistoryRepository
-	AuthzDetailTypeRepo oauthports.AuthorizationDetailTypeRepository
 	RPRepo              wsfedports.WsFedRelyingPartyRepository
 	SPRepo              samlports.SamlServiceProviderRepository
 	Applications        appports.ApplicationRepository

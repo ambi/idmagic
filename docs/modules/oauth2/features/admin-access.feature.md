@@ -5,15 +5,14 @@
 ### Example: EX-OAUTH2-003-01 通常経路
 
 - Given クライアントは対象テナントの有効な API access トークンを提示している
-- When クライアントが OAuth2 クライアント、認可詳細タイプ、または MCP リソースサーバーの操作をリクエストする
+- When クライアントが OAuth2 クライアントまたは MCP リソースサーバーの操作をリクエストする
 - Then oauth-clients:read scope は OAuth2 クライアントの参照だけを許可する
-- Then `authorization-detail-types:write` スコープは認可詳細タイプの変更だけを許可する
 - Then `mcp-resource-servers:read` スコープは MCP リソースサーバーの参照だけを許可する
 
 ### Scenario Outline: 条件ごとの結果
 
 - Given クライアントは対象テナントの有効な API access トークンを提示している
-- When クライアントが OAuth2 クライアント、認可詳細タイプ、または MCP リソースサーバーの操作をリクエストする
+- When クライアントが OAuth2 クライアントまたは MCP リソースサーバーの操作をリクエストする
 - But <condition>
 - Then <result>
 

@@ -23,12 +23,10 @@ import (
 )
 
 const (
-	oauthScopeClientsPath     = "/api/admin/v1/clients"
-	oauthScopeDetailTypesPath = "/api/admin/v1/authorization-detail-types"
-	oauthScopeMcpPath         = "/api/admin/v1/mcp-resource-servers"
+	oauthScopeClientsPath = "/api/admin/v1/clients"
+	oauthScopeMcpPath     = "/api/admin/v1/mcp-resource-servers"
 
 	oauthScopeNewClientName = "scoped-client"
-	oauthScopeNewDetailType = "scoped_payment_initiation"
 	oauthScopeNewMcpName    = "scoped-mcp"
 )
 
@@ -36,11 +34,6 @@ func oauthScopeClientBody() string {
 	return `{"client_name":"` + oauthScopeNewClientName + `","client_type":"confidential",` +
 		`"redirect_uris":["https://scoped.example.com/callback"],` +
 		`"token_endpoint_auth_method":"client_secret_basic"}`
-}
-
-func oauthScopeDetailTypeBody() string {
-	return `{"type":"` + oauthScopeNewDetailType + `","description":"scoped",` +
-		`"display_template":"Scoped payment","schema":{"rules":[{"name":"actions","semantics":"set"}]}}`
 }
 
 func oauthScopeMcpBody() string {
@@ -80,20 +73,6 @@ func storedClientNames(t *testing.T, s *stack.Stack) []string {
 	return names
 }
 
-func storedDetailTypes(t *testing.T, s *stack.Stack) []string {
-	t.Helper()
-	realm := tenancydomain.DefaultRealm
-	types, err := s.AuthzDetailTypes.ListAll(s.RealmContext(t, realm), s.TenantID(t, realm))
-	if err != nil {
-		t.Fatalf("list authorization detail types: %v", err)
-	}
-	names := make([]string, 0, len(types))
-	for _, detailType := range types {
-		names = append(names, detailType.Type)
-	}
-	return names
-}
-
 func storedMcpResourceServers(t *testing.T, s *stack.Stack) []string {
 	t.Helper()
 	realm := tenancydomain.DefaultRealm
@@ -108,7 +87,6 @@ func storedMcpResourceServers(t *testing.T, s *stack.Stack) []string {
 	return names
 }
 
-// `authorization-detail-types:write` は認可詳細タイプの変更だけを、
 // `mcp-resource-servers:read` は MCP リソースサーバーの参照だけを許す。
 //
 // 具体例は `Then` を 3 つ並べていて、resource ごとに別のスコープを名指ししている。
@@ -119,7 +97,7 @@ func storedMcpResourceServers(t *testing.T, s *stack.Stack) []string {
 func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
 	clientsRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsRead)
-	detailTypesWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeAuthorizationDetailTypesWrite)
+
 	mcpRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeMcpResourceServersRead)
 
 	// oauth-clients:read は参照へ届く。
@@ -137,25 +115,6 @@ func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
 	}
 	if after := storedClientNames(t, s); len(after) != len(before) {
 		t.Fatalf("参照スコープの登録が保存された: before=%v after=%v", before, after)
-	}
-
-	// authorization-detail-types:write は変更へ届き、保存される。
-	created := oauthAdminRequest(s,
-		http.MethodPost, oauthScopeDetailTypesPath, detailTypesWrite, oauthScopeDetailTypeBody())
-	if created.Code != http.StatusCreated {
-		t.Fatalf("authorization-detail-types:write の登録 status=%d body=%s, want 201",
-			created.Code, created.Body.String())
-	}
-	if stored := storedDetailTypes(t, s); len(stored) != 1 || stored[0] != oauthScopeNewDetailType {
-		t.Fatalf("登録が保存されていない: %v", stored)
-	}
-	// authorization-detail-types:write は参照へ届かない。参照を配らずに変更だけを配ることが、
-	// 粒度の意味である。
-	if recorder := oauthAdminRequest(s,
-		http.MethodGet, oauthScopeDetailTypesPath, detailTypesWrite, "",
-	); recorder.Code != http.StatusForbidden {
-		t.Fatalf("authorization-detail-types:write の参照 status=%d body=%s, want 403",
-			recorder.Code, recorder.Body.String())
 	}
 
 	// mcp-resource-servers:read は参照へ届く。
@@ -177,20 +136,19 @@ func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
 	}
 }
 
-// テナントの一致しない API アクセストークンは、OAuth2 クライアント・認可詳細タイプ・
+// テナントの一致しない API アクセストークンは、OAuth2 クライアント・MCP リソースサーバー・
 // MCP リソースサーバーのどの管理 API でも 401 invalid_token で拒否する。管理発行トークンの
 // 照合はリクエスト先テナントで jti を探し (`apitoken/usecases` の `AuthenticateClaims`)、
 // 見つからなければ RFC 7662 の非開示に従って active: false を返す。403 AccessDeniedError に
 // すると、「このトークン自体は有効だが、このテナントでは使えない」という事実を別テナントの
 // 提示者へ伝えてしまう。EX-SAML-005-03 と同じ経路、同じ結論である。
-// 3 resource で確かめないと、一部だけ配線された実装を見分けられない。
+// 両方の API でテナント境界を確かめる。
 //
 //spec:covers EX-OAUTH2-003-04: トークンのテナントとリクエスト先のテナントが一致しないとき、操作を 401 の InvalidAccessTokenError で拒否する。
 func TestForeignTenantApiTokenCannotOperateOAuth2AdminResources(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
 	foreignClientsRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeOAuthClientsRead)
 	foreignClientsWrite, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeOAuthClientsWrite)
-	foreignDetailTypesWrite, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeAuthorizationDetailTypesWrite)
 	foreignMcpRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeMcpResourceServersRead)
 
 	// OAuth2 クライアント: 参照は届かず、登録も届かず何も保存されない。
@@ -199,12 +157,6 @@ func TestForeignTenantApiTokenCannotOperateOAuth2AdminResources(t *testing.T) {
 	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodPost, oauthScopeClientsPath, foreignClientsWrite, oauthScopeClientBody()))
 	if after := storedClientNames(t, s); len(after) != len(beforeClients) {
 		t.Fatalf("拒否されたのに OAuth2 クライアントが登録されている: before=%v after=%v", beforeClients, after)
-	}
-
-	// 認可詳細タイプ: 登録は届かず、何も保存されない。
-	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodPost, oauthScopeDetailTypesPath, foreignDetailTypesWrite, oauthScopeDetailTypeBody()))
-	if stored := storedDetailTypes(t, s); len(stored) != 0 {
-		t.Fatalf("拒否されたのに認可詳細タイプが登録されている: %v", stored)
 	}
 
 	// MCP リソースサーバー: 参照は届かず、登録も届かず何も保存されない。
@@ -276,8 +228,8 @@ func TestOAuth2ReadScopeCannotChangeOAuth2Clients(t *testing.T) {
 	}
 }
 
-// スコープの粒度は resource で切ってあるので、`authorization-detail-types:write` を持って
-// いても OAuth2 クライアントには届かず、`oauth-clients:write` を持っていても認可詳細タイプ
+// スコープの粒度は resource で切ってあるので、`mcp-resource-servers:write` を持って
+// いても OAuth2 クライアントには届かず、`oauth-clients:write` を持っていてもMCP リソースサーバー
 // には届かない。両方向を読むのは、片方向だけでは「この resource は誰にも書けない」実装と
 // 区別できないためである。対照として、正しいスコープなら同じ要求が通ることも読む。
 //
@@ -285,12 +237,12 @@ func TestOAuth2ReadScopeCannotChangeOAuth2Clients(t *testing.T) {
 func TestOAuth2ScopeOfAnotherResourceCannotReachTheOperation(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
 	clientsWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsWrite)
-	detailTypesWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeAuthorizationDetailTypesWrite)
+	mcpWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeMcpResourceServersWrite)
 
-	// 認可詳細タイプのスコープは OAuth2 クライアントの登録へ届かない。
+	// MCP リソースサーバーのスコープは OAuth2 クライアントの登録へ届かない。
 	before := storedClientNames(t, s)
 	refused := oauthAdminRequest(s,
-		http.MethodPost, oauthScopeClientsPath, detailTypesWrite, oauthScopeClientBody())
+		http.MethodPost, oauthScopeClientsPath, mcpWrite, oauthScopeClientBody())
 	if refused.Code != http.StatusForbidden {
 		t.Fatalf("別 resource のスコープでのクライアント登録 status=%d body=%s, want 403",
 			refused.Code, refused.Body.String())
@@ -299,14 +251,14 @@ func TestOAuth2ScopeOfAnotherResourceCannotReachTheOperation(t *testing.T) {
 		t.Fatalf("別 resource のスコープでの登録が保存された: before=%v after=%v", before, after)
 	}
 
-	// OAuth2 クライアントのスコープは認可詳細タイプの登録へ届かない。
+	// OAuth2 クライアントのスコープはMCP リソースサーバーの登録へ届かない。
 	refused = oauthAdminRequest(s,
-		http.MethodPost, oauthScopeDetailTypesPath, clientsWrite, oauthScopeDetailTypeBody())
+		http.MethodPost, oauthScopeMcpPath, clientsWrite, oauthScopeMcpBody())
 	if refused.Code != http.StatusForbidden {
-		t.Fatalf("別 resource のスコープでの認可詳細タイプ登録 status=%d body=%s, want 403",
+		t.Fatalf("別 resource のスコープでのMCP リソースサーバー登録 status=%d body=%s, want 403",
 			refused.Code, refused.Body.String())
 	}
-	if stored := storedDetailTypes(t, s); len(stored) != 0 {
+	if stored := storedMcpResourceServers(t, s); len(stored) != 0 {
 		t.Fatalf("別 resource のスコープでの登録が保存された: %v", stored)
 	}
 
@@ -319,9 +271,9 @@ func TestOAuth2ScopeOfAnotherResourceCannotReachTheOperation(t *testing.T) {
 			allowed.Code, allowed.Body.String())
 	}
 	if allowed := oauthAdminRequest(s,
-		http.MethodPost, oauthScopeDetailTypesPath, detailTypesWrite, oauthScopeDetailTypeBody(),
+		http.MethodPost, oauthScopeMcpPath, mcpWrite, oauthScopeMcpBody(),
 	); allowed.Code != http.StatusCreated {
-		t.Fatalf("前提が壊れている: authorization-detail-types:write の登録が status=%d body=%s",
+		t.Fatalf("前提が壊れている: mcp-resource-servers:write の登録が status=%d body=%s",
 			allowed.Code, allowed.Body.String())
 	}
 }

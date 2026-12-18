@@ -270,6 +270,10 @@ Go の生イベントと分位点は `.verification/resource-access-load.jsonl` 
 
 ### 条件式のコンパイル費用
 
+2026-12-17 に、条件式は IdMagic の接続先の規則から MCP Gateway の規則へ移った。
+Gateway は規則の読み込みで式を一度だけコンパイルし、IdMagic の評価は式を評価しないので、この節の HTTP の測定が示した評価ごとのコンパイル費用は評価の経路にない。
+コンパイルと評価の単体の測定は、同じ入力で `backend/shared/protocol/mcp/rules` のベンチマークが再現する。
+
 2026-11-15 に、測定コードを `08bc88f8b` へ加えたソースで、1024 コードポイントの条件式を測定した。
 環境は macOS、Apple M3、arm64、8 論理 CPU、Go 1.27.3、CEL v0.33.1 であり、通常ビルドを使った。
 以下のメモリ量は一回あたりの累積割り当て量であり、常駐メモリやピーク使用量ではない。
@@ -335,8 +339,8 @@ Go の生イベントと分位点は `.verification/resource-access-load.jsonl` 
 #### 再現と判断
 
 ```console
-GOFLAGS=-benchtime=100ms mise run benchmark-go-package -- ./backend/oauth2/domain '^BenchmarkResourceCondition' 5
-GOFLAGS=-benchtime=1x mise run benchmark-go-package -- ./backend/oauth2/domain '^BenchmarkResourceConditionCompile$/^supplementary$' 1
+GOFLAGS=-benchtime=100ms mise run benchmark-go-package -- ./backend/shared/protocol/mcp/rules '^BenchmarkRule' 5
+GOFLAGS=-benchtime=1x mise run benchmark-go-package -- ./backend/shared/protocol/mcp/rules '^BenchmarkRuleExpressionCompile$/^supplementary$' 1
 mise run measure-resource-access
 ```
 

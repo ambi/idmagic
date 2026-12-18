@@ -175,6 +175,8 @@ export function AdminAgentAccessPage({
               <tbody>
                 {rules.map(({ server, rule }) => {
                   const stage = server.id in stages ? stages[server.id] : 'unknown'
+                  const gatewayRule =
+                    rule.tool && server.hosting?.gateway_rules?.tools?.[rule.tool.name]
                   return (
                     <tr
                       key={`${server.id}/${rule.tool?.name ?? `${rule.resource_type}#${rule.relation}`}`}
@@ -211,35 +213,34 @@ export function AdminAgentAccessPage({
                           : `${t.relation}: ${rule.resource_type}#${rule.relation}`}
                       </td>
                       <td className="space-y-2 p-2">
-                        {rule.condition?.deny_when ? (
+                        {gatewayRule?.deny_when ? (
                           <div>
                             {t.denyWhen}
                             <code className="block whitespace-pre-wrap">
-                              {rule.condition.deny_when}
+                              {gatewayRule.deny_when}
                             </code>
                           </div>
                         ) : null}
-                        {rule.condition?.require_approval_when ? (
+                        {gatewayRule?.require_approval_when ? (
                           <div>
                             {t.approvalWhen}
                             <code className="block whitespace-pre-wrap">
-                              {rule.condition.require_approval_when}
+                              {gatewayRule.require_approval_when}
                             </code>
-                            <p>{rule.condition.approval_detail_type}</p>
                           </div>
                         ) : null}
-                        {rule.requires_approved_operation ? (
-                          <p>
-                            {t.approval}: {rule.authorization_detail_type}
-                          </p>
-                        ) : null}
-                        {!rule.condition && !rule.requires_approved_operation
-                          ? t.noConditions
-                          : null}
+                        {gatewayRule?.require_approval && <p>{t.approval}</p>}
+                        {!server.hosting
+                          ? t.selfHostedRules
+                          : !gatewayRule?.deny_when &&
+                              !gatewayRule?.require_approval_when &&
+                              !gatewayRule?.require_approval
+                            ? t.noConditions
+                            : null}
                       </td>
                       <td className="p-2">
-                        {rule.limits?.length
-                          ? rule.limits.map((limit) => (
+                        {gatewayRule?.limits?.length
+                          ? gatewayRule.limits.map((limit) => (
                               <p
                                 key={`${limit.window_seconds}/${[...(limit.by ?? [])].sort().join(',')}`}
                               >
@@ -247,20 +248,16 @@ export function AdminAgentAccessPage({
                                   .replace(
                                     '{by}',
                                     (limit.by ?? [])
-                                      .map((by) =>
-                                        by === 'agent'
-                                          ? t.agent
-                                          : by === 'user'
-                                            ? t.user
-                                            : t.resource,
-                                      )
+                                      .map((by) => (by === 'agent' ? t.agent : t.user))
                                       .join(', ') || t.global,
                                   )
                                   .replace('{seconds}', String(limit.window_seconds))
                                   .replace('{count}', String(limit.max_requests))}
                               </p>
                             ))
-                          : t.noLimits}
+                          : server.hosting
+                            ? t.noLimits
+                            : t.selfHostedRules}
                       </td>
                     </tr>
                   )
@@ -321,14 +318,10 @@ function McpConnectionCheckCard({
         return { text: t.gapTokenLimitsScope, href: agentPage('/credentials') }
       case 'agent_guardrail_resource':
         return { text: t.gapAgentGuardrailResource, href: agentPage('/edit#agent-guardrails') }
-      case 'agent_guardrail_detail_type':
-        return { text: t.gapAgentGuardrailDetailType, href: agentPage('/edit#agent-guardrails') }
       case 'agent_guardrail_expired':
         return { text: t.gapAgentGuardrailExpired, href: agentPage('/edit#agent-guardrails') }
       case 'tenant_guardrail_resource':
         return { text: t.gapTenantGuardrailResource }
-      case 'tenant_guardrail_detail_type':
-        return { text: t.gapTenantGuardrailDetailType }
       case 'tenant_guardrail_expired':
         return { text: t.gapTenantGuardrailExpired }
       case 'catalog_not_received':

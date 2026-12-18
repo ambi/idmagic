@@ -10,18 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type AuthorizationDetailType struct {
-	TenantID        string
-	Type            string
-	Description     pgtype.Text
-	Schema          []byte
-	DisplayTemplate string
-	State           string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Impact          []byte
-}
-
 type CrossAppAccessIssuePolicy struct {
 	TenantID                 string
 	ID                       string
