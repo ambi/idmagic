@@ -1,4 +1,3 @@
-import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useRef, useState } from 'react'
 import {
@@ -27,7 +26,7 @@ import {
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AdminAgent, McpResourceServer } from '../../types'
+import type { McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { OwnerSelect } from './AdminAgentsShared'
@@ -35,34 +34,53 @@ import { parsePublicKey } from './publicKey'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
 import {
   prepareWorkloadCredential,
+  useAllWorkloadTrustBundles,
   useWorkloadTrustBundles,
   type WorkloadProgress,
 } from './workloadCredential'
-import { spiffeCredentialDictionary } from './spiffeCredential.i18n'
-import { SpiffeCredentialFields, useSpiffeCredentialForm } from './SpiffeCredentialFields'
 import { OidcCredentialFields, useOidcCredentialForm } from './OidcCredentialFields'
 import { oidcCredentialDictionary } from './oidcCredential.i18n'
+import { useWorkloadPresetForm, WorkloadPresetFields } from './WorkloadPresetFields'
+import { workloadPresetDictionary } from './workloadPreset.i18n'
+import {
+  emptyPresetValues,
+  type PresetValues,
+  presetExample,
+  PRESET_MAX_TTL_SECONDS,
+  type WorkloadPreset,
+} from './workloadPresets'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
 // X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
-type AuthMethod = 'key' | 'spiffe' | 'oidc' | 'later'
+type AuthMethod = WorkloadPreset | 'key' | 'oidc' | 'later'
+
+const PRESETS: readonly WorkloadPreset[] = ['github', 'gitlab', 'kubernetes', 'spiffe']
+
+function isPreset(method: AuthMethod): method is WorkloadPreset {
+  return (PRESETS as readonly string[]).includes(method)
+}
 
 // 配置先へ渡す token_endpoint_auth_method の値。「後で設定する」ではクライアントを作らないので示さない。
 const AUTH_METHOD_VALUES: Record<AuthMethod, string> = {
-  key: 'private_key_jwt',
+  github: 'federated_jwt',
+  gitlab: 'federated_jwt',
+  kubernetes: 'federated_jwt',
   spiffe: 'spiffe_jwt',
+  key: 'private_key_jwt',
   oidc: 'federated_jwt',
   later: '',
 }
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
-// SPIFFE ID と OIDC のワークロード ID では、関連付けの段階が加わる。
+// ワークロードで認証する手段では、信頼設定と関連付けの段階が加わる。
 type Progress = WorkloadProgress & { agentID?: string }
 
 // AdminAgentCreatePage はエージェントの登録と認証の準備を一つの送信で行う。選んだ接続先には割当を作らず、
-// 完了の画面から各接続先の画面へ案内する (REQ-IDMANAGEMENT-105、REQ-OAUTH2-119)。
+// 完了の画面から各接続先の画面へ案内する (REQ-IDMANAGEMENT-105、REQ-OAUTH2-119)。発行元の
+// プリセットは、同じ発行元の信頼設定を使い、なければ登録と同時に作る (REQ-IDMANAGEMENT-118)。
+// 登録画面は自律ジョブの準備に絞り、区分は autonomous で登録する。
 export function AdminAgentCreatePage({
   csrfToken,
   actorUsername,
@@ -75,20 +93,26 @@ export function AdminAgentCreatePage({
   const listPath = tenantURL('/admin/agents')
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
-  const sf = useDictionary(spiffeCredentialDictionary)
   const oc = useDictionary(oidcCredentialDictionary)
+  const wp = useDictionary(workloadPresetDictionary)
   const activeServers = resourceServers.filter((server) => server.state === 'active')
+  // tenantIssuer はテナントの発行者識別子である。トークンエンドポイントと同じく、管理画面を開いた
+  // origin とテナントのパスから求める。ワークロードのトークンの aud はこの値だけにする。
+  const tenantIssuer = new URL(tenantURL('') || '/', window.location.origin)
+    .toString()
+    .replace(/\/$/, '')
+  const tokenEndpoint = `${tenantIssuer}/token`
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
   const [owner, setOwner] = useState('')
   const [method, setMethod] = useState<AuthMethod>('key')
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
-  const [spiffeID, setSpiffeID] = useState('')
-  const trustBundles = useWorkloadTrustBundles('spiffe', method === 'spiffe')
-  const spiffeForm = useSpiffeCredentialForm(spiffeID, trustBundles)
+  const [presetValues, setPresetValues] = useState<PresetValues>(emptyPresetValues)
+  const preset = isPreset(method) ? method : undefined
+  const allBundles = useAllWorkloadTrustBundles(preset !== undefined)
+  const presetForm = useWorkloadPresetForm(preset, presetValues, allBundles, tenantIssuer)
   const [oidcBundleID, setOidcBundleID] = useState('')
   const [oidcSubject, setOidcSubject] = useState('')
   const oidcBundles = useWorkloadTrustBundles('oidc', method === 'oidc')
@@ -97,7 +121,7 @@ export function AdminAgentCreatePage({
     oidcBundles,
   )
   // workloadForm は鍵を持たずワークロードで認証する手段の入力であり、ほかの手段では undefined である。
-  const workloadForm = method === 'spiffe' ? spiffeForm : method === 'oidc' ? oidcForm : undefined
+  const workloadForm = preset ? presetForm : method === 'oidc' ? oidcForm : undefined
   const useJwksURI = method === 'key' && keySource === 'jwks_uri'
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
@@ -120,6 +144,12 @@ export function AdminAgentCreatePage({
   const form = useFormValidation(schema, { name, description, publicKey, jwksURI })
 
   const chosen = activeServers.filter((server) => selected.has(server.id))
+  const presetLabels: Record<WorkloadPreset, string> = {
+    github: wp.githubLabel,
+    gitlab: wp.gitlabLabel,
+    kubernetes: wp.kubernetesLabel,
+    spiffe: wp.spiffeLabel,
+  }
   const summary = flow.summary
     .replace('{name}', name.trim() || '—')
     .replace(
@@ -128,8 +158,8 @@ export function AdminAgentCreatePage({
         ? useJwksURI
           ? flow.summaryAuthJwksUri
           : flow.summaryAuthKey
-        : method === 'spiffe'
-          ? sf.summaryAuth
+        : preset
+          ? wp.summaryAuth.replace('{preset}', presetLabels[preset])
           : method === 'oidc'
             ? oc.summaryAuth
             : flow.summaryAuthLater,
@@ -185,7 +215,7 @@ export function AdminAgentCreatePage({
         const created = await registerAdminAgent(csrfToken, {
           name: data.name,
           description: data.description,
-          kind,
+          kind: 'autonomous',
           owner_user_id: owner || undefined,
         })
         next.agentID = created.id
@@ -229,6 +259,9 @@ export function AdminAgentCreatePage({
       }
       setDone(true)
     } catch (cause) {
+      // 信頼設定の登録が失敗したら、同じ発行元の信頼設定がほかの操作で作られた場合に備えて
+      // 読み直す。再試行は読み直した信頼設定で、使うか作るかを決め直す。
+      if (preset && !next.trustBundleID) void allBundles.reload()
       setError(
         cause instanceof AuthenticationAPIError
           ? cause.code === 'agent_client_auth_method_not_allowed'
@@ -242,8 +275,21 @@ export function AdminAgentCreatePage({
     }
   }
 
-  const tokenEndpoint = new URL(tenantURL('/token'), window.location.origin).toString()
   const resources = [...new Set(chosen.map((server) => server.resource))]
+  const resolution = presetForm.resolution
+  const example =
+    preset && progress.clientID
+      ? presetExample(preset, presetValues, {
+          tenantIssuer,
+          tokenEndpoint,
+          clientID: progress.clientID,
+          resources,
+          maxTTLSeconds:
+            resolution?.kind === 'existing'
+              ? resolution.bundle.max_subject_token_ttl_seconds
+              : PRESET_MAX_TTL_SECONDS,
+        })
+      : ''
   const config = progress.clientID
     ? [
         `token_endpoint: ${tokenEndpoint}`,
@@ -306,6 +352,19 @@ export function AdminAgentCreatePage({
                     {config}
                   </pre>
                 </dd>
+                {example ? (
+                  <>
+                    <dt className="font-medium">{wp.resultExample}</dt>
+                    <dd>
+                      <pre
+                        id="result-agent-example"
+                        className="overflow-x-auto rounded-md bg-slate-50 p-3 text-xs"
+                      >
+                        {example}
+                      </pre>
+                    </dd>
+                  </>
+                ) : null}
               </dl>
             </>
           ) : (
@@ -348,11 +407,12 @@ export function AdminAgentCreatePage({
                     role="status"
                   >
                     {progress.agentID ? `${flow.stageAgent} ` : ''}
+                    {progress.trustBundleID && preset ? `${wp.stageTrustBundle} ` : ''}
                     {progress.clientID
                       ? `${flow.stageClient.replace('{clientId}', progress.clientID)} `
                       : ''}
                     {progress.bound ? `${flow.stageBound} ` : ''}
-                    {progress.bindingID ? `${sf.stageBinding} ` : ''}
+                    {progress.bindingID ? `${flow.stageBinding} ` : ''}
                     {flow.stageRetry}
                   </p>
                 ) : null}
@@ -391,19 +451,6 @@ export function AdminAgentCreatePage({
                   <FieldError form={form} name="description" />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="agent-kind">{t.kindLabel}</Label>
-                  <Select
-                    id="agent-kind"
-                    value={kind}
-                    disabled={Boolean(progress.agentID)}
-                    onValueChange={(next) => setKind(next as AdminAgent['kind'])}
-                    options={[
-                      { value: 'autonomous', label: t.kindAutonomousOption },
-                      { value: 'supervised', label: t.kindSupervisedOption },
-                    ]}
-                  />
-                </div>
-                <div className="grid gap-1.5">
                   <Label htmlFor="agent-owner" optional>
                     {t.ownerOptionalLabel}
                   </Label>
@@ -422,9 +469,12 @@ export function AdminAgentCreatePage({
                   <div className="flex flex-wrap gap-4 text-sm">
                     {(
                       [
+                        ['github', wp.githubLabel],
+                        ['gitlab', wp.gitlabLabel],
+                        ['kubernetes', wp.kubernetesLabel],
+                        ['spiffe', wp.spiffeLabel],
                         ['key', flow.authKey],
-                        ['spiffe', sf.kindLabel],
-                        ['oidc', oc.kindLabel],
+                        ['oidc', wp.otherOidcLabel],
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
@@ -434,8 +484,8 @@ export function AdminAgentCreatePage({
                           name="auth-method"
                           value={value}
                           checked={method === value}
-                          // クライアントを作った後は、手段を変えさせない。
-                          disabled={Boolean(progress.clientID)}
+                          // 信頼設定かクライアントを準備した後は、手段を変えさせない。
+                          disabled={Boolean(progress.clientID || progress.trustBundleID)}
                           onChange={() => setMethod(value)}
                         />
                         {label}
@@ -462,13 +512,16 @@ export function AdminAgentCreatePage({
                       disabled={busy || Boolean(progress.clientID)}
                     />
                   ) : null}
-                  {method === 'spiffe' ? (
-                    <SpiffeCredentialFields
-                      spiffeID={spiffeID}
-                      onChange={setSpiffeID}
-                      validation={spiffeForm}
-                      trustBundles={trustBundles}
-                      disabled={busy || Boolean(progress.bindingID)}
+                  {preset ? (
+                    <WorkloadPresetFields
+                      csrfToken={csrfToken}
+                      preset={preset}
+                      values={presetValues}
+                      onChange={setPresetValues}
+                      validation={presetForm}
+                      trustBundles={allBundles}
+                      // 信頼設定を準備した後は、発行元と主体を変えさせない。
+                      disabled={busy || Boolean(progress.trustBundleID)}
                     />
                   ) : null}
                   {method === 'oidc' ? (

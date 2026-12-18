@@ -166,6 +166,30 @@ GitHub Actions では `audience` に IdMagic の issuer を指定して ID ト�
 同じ JWT は有効期限まで繰り返し使える。
 漏えいしたときに使える期間を短くするため、信頼設定の最大有効期間を発行基盤の設定に合う範囲で短くする。
 
+### GitHub Actions のプリセットで登録する
+
+Agent の登録画面で GitHub Actions を選ぶと、信頼設定、`federated_jwt` のクライアント、紐付け、関連付けを一度の送信で作れる。
+
+1. リポジトリと所有者の数値 ID を確かめる。
+
+   ```sh
+   gh api repos/OWNER/REPO --jq '{id, owner_id: .owner.id}'
+   ```
+
+2. 2026-07-15 より前に作ったリポジトリでは、ID を含む主体の形式を有効にする。
+   この形式でない主体のトークンは関連付けに一致しない。
+   有効にするのは、リポジトリまたは組織の OIDC の設定（REST API の `PUT /repos/{owner}/{repo}/actions/oidc/customization/sub` などの `use_immutable_subject`）である。
+3. 管理画面の「Agent の登録」で認証の方法に GitHub Actions を選び、所有者、所有者 ID、リポジトリ、リポジトリ ID と、ブランチか environment の一方を入力する。
+   environment を参照する job のトークンの `sub` は environment の形式になるので、その job には environment の条件を選ぶ。
+4. 画面が示す照合の主体とワークロード ID 連携先を確かめて登録する。
+   同じ発行者の連携先が有効ならそれを使い、なければ発行者 `https://token.actions.githubusercontent.com` の連携先を作る。
+   同じ発行者の連携先が無効のときは登録できないので、連携先を有効にしてからやり直す。
+5. 登録後に示される workflow の例を、リポジトリの workflow に写す。
+   例は `permissions: id-token: write` の下で、`audience` に IdMagic の issuer を指定して ID トークンを得て、`client_credentials` でアクセストークンを要求する。
+
+GitLab CI、Kubernetes、SPIFFE のプリセットも、同じく発行元の入力から主体を組み立て、登録後にトークンを得る例を示す。
+GitLab の ID トークンの有効期間は job のタイムアウトなので、タイムアウトを連携先の最大有効期間（新しく作る連携先では 1 時間）以下にする。
+
 信頼設定や関連付けを無効化すると、その経路による以後の認証と交換が止まる。
 発行済みトークンも止める必要がある場合は、Agent の無効化を併せて行う。
 実際の CI や SPIFFE 基盤は別途用意し、発行した証明の `iss`、`sub`、`aud` と登録値を照合する。

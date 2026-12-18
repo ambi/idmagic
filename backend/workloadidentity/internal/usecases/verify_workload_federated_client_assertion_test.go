@@ -115,3 +115,58 @@ func TestVerifyWorkloadClientAssertion_OIDCDoesNotUseSPIFFEBundle(t *testing.T) 
 		t.Fatalf("result=%+v err=%v rejects=%+v, want unregistered_issuer", got, err, f.rejects)
 	}
 }
+
+// githubActionsIssuer は GitHub Actions の OIDC の発行者である。管理画面のプリセットが連携先に使う。
+const githubActionsIssuer = "https://token.actions.githubusercontent.com"
+
+// 管理画面の GitHub Actions のプリセットは、所有者とリポジトリの ID を含む主体を完全一致で関連付ける。
+// その関連付けは、条件の違うワークロードのトークンを一つも通さない。
+//
+//spec:covers REQ-WORKLOADIDENTITY-019, REQ-IDMANAGEMENT-118: GitHub Actions のプリセットの関連付けは、同じリポジトリ ID とブランチまたは environment のトークンだけを通し、別の ID、別のブランチ、environment の job、名前だけの形式を no_binding_match で拒否する。
+func TestVerifyWorkloadClientAssertion_GitHubActionsPresetSubjects(t *testing.T) {
+	const (
+		branch      = "repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main"
+		environment = "repo:octo-org@123456/octo-repo@456789:environment:production"
+	)
+	cases := map[string]struct {
+		pattern string
+		subject string
+		reason  string
+	}{
+		"一致するブランチ":                   {branch, branch, ""},
+		"一致する environment":           {environment, environment, ""},
+		"別のブランチ":                     {branch, "repo:octo-org@123456/octo-repo@456789:ref:refs/heads/dev", "no_binding_match"},
+		"同じ名前で別のリポジトリ ID":            {branch, "repo:octo-org@123456/octo-repo@999999:ref:refs/heads/main", "no_binding_match"},
+		"同じ名前で別の所有者 ID":              {branch, "repo:octo-org@777777/octo-repo@456789:ref:refs/heads/main", "no_binding_match"},
+		"名前だけの形式":                    {branch, "repo:octo-org/octo-repo:ref:refs/heads/main", "no_binding_match"},
+		"environment を参照する job":      {branch, environment, "no_binding_match"},
+		"ブランチの条件に environment の job": {environment, branch, "no_binding_match"},
+		"別の environment":             {environment, "repo:octo-org@123456/octo-repo@456789:environment:staging", "no_binding_match"},
+		"ブランチ名を前方に含む別のブランチ":          {branch, branch + "-hotfix", "no_binding_match"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			bundle := f.registerBundle(t, testTenant, func(b *workloaddomain.WorkloadTrustBundle) {
+				b.Issuer = githubActionsIssuer
+			})
+			f.registerAgent(t, "agent_1", true)
+			f.registerBinding(t, bundle.ID, tc.pattern, "agent_1")
+			token := f.signClientSVID(t, func(c map[string]any) {
+				c["iss"] = githubActionsIssuer
+				c["sub"] = tc.subject
+				c["jti"] = "gha-1"
+			})
+			got, err := f.authenticateFederated(t, "agent_1-client", token)
+			if tc.reason == "" {
+				if err != nil || got == nil || got.AgentID != "agent_1" || got.Subject != tc.subject {
+					t.Fatalf("result=%+v err=%v rejects=%+v, want agent_1", got, err, f.rejects)
+				}
+				return
+			}
+			if err == nil || got != nil || len(f.rejects) != 1 || f.rejects[0].Reason != tc.reason {
+				t.Fatalf("result=%+v err=%v rejects=%+v, want %s", got, err, f.rejects, tc.reason)
+			}
+		})
+	}
+}
