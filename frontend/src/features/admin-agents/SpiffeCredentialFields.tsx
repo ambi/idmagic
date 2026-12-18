@@ -36,7 +36,11 @@ export function useSpiffeCredentialForm(spiffeID: string, trustBundles: Workload
     : undefined
   const input: WorkloadCredentialInput | undefined =
     form.data && bundle
-      ? { method: 'spiffe_jwt', trustBundleID: bundle.id, subjectPattern: form.data.spiffeID }
+      ? {
+          method: 'spiffe_jwt',
+          trustBundle: { id: bundle.id },
+          subjectPattern: form.data.spiffeID,
+        }
       : undefined
   return { form, input, trustDomain, bundle }
 }

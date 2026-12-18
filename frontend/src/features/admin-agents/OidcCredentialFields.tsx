@@ -34,7 +34,11 @@ export function useOidcCredentialForm(
   const bundle = trustBundles.bundles?.find((item) => item.id === trustBundleID)
   const input: WorkloadCredentialInput | undefined =
     form.data && bundle
-      ? { method: 'federated_jwt', trustBundleID: bundle.id, subjectPattern: form.data.subject }
+      ? {
+          method: 'federated_jwt',
+          trustBundle: { id: bundle.id },
+          subjectPattern: form.data.subject,
+        }
       : undefined
   return { form, input, trustBundleID, bundle }
 }

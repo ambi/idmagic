@@ -757,7 +757,6 @@ test('admin application lifecycle and agent credential binding work from the bro
     // 認証用クライアントはこのテストでは作らない。
     await clickSelector(view, 'input[name="auth-method"][value="later"]')
     await setInputValue(view, '#agent-description', 'E2E credential binding')
-    await setSelectValue(view, '#agent-kind', 'supervised')
     await view.click('form button[type="submit"]')
     await waitForPage(view, 'admin-agent-detail')
 

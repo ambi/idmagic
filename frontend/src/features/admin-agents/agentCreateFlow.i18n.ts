@@ -31,6 +31,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     stageAgent: 'エージェントは登録済みです。',
     stageClient: '認証用クライアントは追加済みです（{clientId}）。',
     stageBound: '認証用クライアントは紐付け済みです。',
+    stageBinding: 'ワークロードの主体を関連付けました。',
     stageRetry: '再試行すると、未完了の段階だけを続けます。作り直しはしません。',
     resultHeading: '登録しました',
     resultIntro:
@@ -74,6 +75,7 @@ export const agentCreateFlowDictionary = defineDictionary(
     stageAgent: 'The agent is registered.',
     stageClient: 'The authentication client was added ({clientId}).',
     stageBound: 'The authentication client is bound.',
+    stageBinding: 'The workload subject is bound.',
     stageRetry: 'Retrying continues only the unfinished steps. Nothing is added again.',
     resultHeading: 'Registered',
     resultIntro:
