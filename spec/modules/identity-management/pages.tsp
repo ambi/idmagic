@@ -20,10 +20,12 @@ model AdminAgentPages {
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者", "公開鍵を使う、SPIFFE ID を使う、あとで設定するの選択", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内", "利用する接続先（割当は接続先の画面で行う）", "段階ごとの進捗と失敗した段階からの再試行"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者（区分は autonomous で登録し、選ばせない）", "GitHub Actions、GitLab CI、Kubernetes、SPIFFE、公開鍵、そのほかの OIDC 連携先、あとで設定するの選択", "発行元のプリセットの入力、組み立てた主体のパターンと、既存または新しく作るワークロード ID 連携先の表示", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "利用する接続先（割当は接続先の画面で行う）", "段階ごとの進捗と失敗した段階からの再試行", "登録後の配置先へ渡す値と、トークンを得る設定の例"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{event: "接続先で割り当てる", from: "success", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
-    @transition(#{...update, event: "登録", result: "Agent、資格情報と関連付けを順に登録し、結果と接続先で割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
+    @transition(#{...update, event: "登録", result: "Agent、ワークロード ID 連携先（既存のものがなければ）、資格情報と関連付けを順に登録し、結果、設定の例と接続先で割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
+    @transition(#{...update, event: "発行者情報を読み込む", condition: "GitLab CI または Kubernetes", result: "検証した JWKS の URL を入力欄へ反映する"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.DiscoverWorkloadIssuerMetadata) discover: unknown;
+    @transition(#{event: "無効または種別の異なる連携先を開く", condition: "同じ発行元の連携先が使えない"}, WorkloadIdentityPages.detail) provider: unknown;
     @transition(#{...update, event: "失敗した登録を再試行", condition: "途中の段階が失敗", result: "作成済みの対象を保ち、残りの設定を再試行する"}, AdminAgentPages.create) retry: unknown;
     @transition(#{event: "作成した Agent を開く", from: "success"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "ワークロード ID 連携先を登録"}, WorkloadIdentityPages.create) registerProvider: unknown;
