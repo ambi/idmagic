@@ -14,7 +14,7 @@ enum PersonalApiTokenScope {
 model InsufficientScopeError is ProblemDetails;
 
 
-@doc("API アクセストークンに付与できるスコープの正式な一覧。`<resource>:<action>` の形で書き、参照には read、変更には write を使う。`scim:*` のスコープは SCIM 2.0 の受信プロビジョニング API だけに属し、ユーザーとグループを read と write に分ける。SCIM のディスカバリーエンドポイント（ServiceProviderConfig、ResourceTypes、Schemas）は、どの `scim:*` スコープでも読める。Application 集約とそのプロトコルのバインディングは `applications:*` の下にあり、単独のプロトコルとリソースの管理 API は `oauth-clients:*`、`authorization-detail-types:*`、`mcp-resource-servers:*`、`saml:*`、`wsfed:*`、`provisioning:*`、`workload-identity:*`、`shared-signals:*` に分かれる。`account:*` のスコープはトークンの発行者自身のセルフサービス API に属し、read と write を分けたうえで、MFA、セッション、同意、パスワードという機微な側面を個別のスコープにする。公開、プロトコル、ステップアップ、メール確認のエンドポイントはスコープを求めない。")
+@doc("API アクセストークンに付与できるスコープの正式な一覧。`<resource>:<action>` の形で書き、参照には read、変更には write を使う。`scim:*` のスコープは SCIM 2.0 の受信プロビジョニング API だけに属し、ユーザーとグループを read と write に分ける。SCIM のディスカバリーエンドポイント（ServiceProviderConfig、ResourceTypes、Schemas）は、どの `scim:*` スコープでも読める。Application 集約とそのプロトコルのバインディングは `applications:*` の下にあり、単独のプロトコルとリソースの管理 API は `oauth-clients:*`、`mcp-resource-servers:*`、`saml:*`、`wsfed:*`、`provisioning:*`、`workload-identity:*`、`shared-signals:*` に分かれる。`account:*` のスコープはトークンの発行者自身のセルフサービス API に属し、read と write を分けたうえで、MFA、セッション、同意、パスワードという機微な側面を個別のスコープにする。公開、プロトコル、ステップアップ、メール確認のエンドポイントはスコープを求めない。")
 enum ApiTokenScope {
   users_read: "users:read",
   users_write: "users:write",
@@ -44,8 +44,6 @@ enum ApiTokenScope {
   applications_write: "applications:write",
   oauth_clients_read: "oauth-clients:read",
   oauth_clients_write: "oauth-clients:write",
-  authorization_detail_types_read: "authorization-detail-types:read",
-  authorization_detail_types_write: "authorization-detail-types:write",
   mcp_resource_servers_read: "mcp-resource-servers:read",
   mcp_resource_servers_write: "mcp-resource-servers:write",
   saml_read: "saml:read",

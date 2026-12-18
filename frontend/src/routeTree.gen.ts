@@ -42,7 +42,6 @@ import { Route as AdminAiAgentsRouteImport } from './routes/admin/ai-agents'
 import { Route as AdminApiTokensRouteImport } from './routes/admin/api-tokens'
 import { Route as AdminApplicationsRouteImport } from './routes/admin/applications'
 import { Route as AdminAudit_eventsRouteImport } from './routes/admin/audit_events'
-import { Route as AdminAuthorizationDetailTypesRouteImport } from './routes/admin/authorization-detail-types'
 import { Route as AdminConsentsRouteImport } from './routes/admin/consents'
 import { Route as AdminCrossAppAccessRouteImport } from './routes/admin/cross-app-access'
 import { Route as AdminDirectoryConnectorsRouteImport } from './routes/admin/directory-connectors'
@@ -78,11 +77,6 @@ import { Route as AdminAgentsNewRouteImport } from './routes/admin/agents_/new'
 import { Route as AdminApiTokensNewRouteImport } from './routes/admin/api-tokens_/new'
 import { Route as AdminApplicationsApplicationIdRouteImport } from './routes/admin/applications_/$applicationId'
 import { Route as AdminApplicationsNewRouteImport } from './routes/admin/applications_/new'
-import { Route as AdminAuthorizationDetailTypesNewRouteImport } from './routes/admin/authorization-detail-types_/new'
-import { Route as AdminAuthorizationAccessRouteImport } from './routes/admin/authorization/access'
-import { Route as AdminAuthorizationCheckRouteImport } from './routes/admin/authorization/check'
-import { Route as AdminAuthorizationModelRouteImport } from './routes/admin/authorization/model'
-import { Route as AdminAuthorizationRelationTuplesRouteImport } from './routes/admin/authorization/relation-tuples'
 import { Route as AdminCrossAppAccessNewIssueRouteImport } from './routes/admin/cross-app-access_/new-issue'
 import { Route as AdminCrossAppAccessNewRedeemRouteImport } from './routes/admin/cross-app-access_/new-redeem'
 import { Route as AdminDirectoryConnectorsConnectorIdRouteImport } from './routes/admin/directory-connectors_/$connectorId'
@@ -120,11 +114,6 @@ import { Route as AdminApplicationsApplicationIdIndexRouteImport } from './route
 import { Route as AdminApplicationsApplicationIdEditRouteImport } from './routes/admin/applications_/$applicationId.edit'
 import { Route as AdminApplicationsApplicationIdProvisioningRouteImport } from './routes/admin/applications_/$applicationId.provisioning'
 import { Route as AdminApplicationsEntraIdNewRouteImport } from './routes/admin/applications_/entra-id.new'
-import { Route as AdminAuthorizationDetailTypesTypeEditRouteImport } from './routes/admin/authorization-detail-types_/$type.edit'
-import { Route as AdminAuthorizationAccessNewRouteImport } from './routes/admin/authorization/access_/new'
-import { Route as AdminAuthorizationModelEditRouteImport } from './routes/admin/authorization/model_/edit'
-import { Route as AdminAuthorizationModelNewRouteImport } from './routes/admin/authorization/model_/new'
-import { Route as AdminAuthorizationRelationTuplesNewRouteImport } from './routes/admin/authorization/relation-tuples_/new'
 import { Route as AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRouteImport } from './routes/admin/directory-connectors_/$connectorId_.delegated-authentication'
 import { Route as AdminGroupsGroupIdIndexRouteImport } from './routes/admin/groups_/$groupId.index'
 import { Route as AdminGroupsGroupIdEditRouteImport } from './routes/admin/groups_/$groupId.edit'
@@ -324,12 +313,6 @@ const AdminAudit_eventsRoute = AdminAudit_eventsRouteImport.update({
   path: '/audit_events',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminAuthorizationDetailTypesRoute =
-  AdminAuthorizationDetailTypesRouteImport.update({
-    id: '/authorization-detail-types',
-    path: '/authorization-detail-types',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
 const AdminConsentsRoute = AdminConsentsRouteImport.update({
   id: '/consents',
   path: '/consents',
@@ -508,34 +491,6 @@ const AdminApplicationsNewRoute = AdminApplicationsNewRouteImport.update({
   path: '/applications/new',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminAuthorizationDetailTypesNewRoute =
-  AdminAuthorizationDetailTypesNewRouteImport.update({
-    id: '/authorization-detail-types_/new',
-    path: '/authorization-detail-types/new',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationAccessRoute =
-  AdminAuthorizationAccessRouteImport.update({
-    id: '/authorization/access',
-    path: '/authorization/access',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationCheckRoute = AdminAuthorizationCheckRouteImport.update({
-  id: '/authorization/check',
-  path: '/authorization/check',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
-const AdminAuthorizationModelRoute = AdminAuthorizationModelRouteImport.update({
-  id: '/authorization/model',
-  path: '/authorization/model',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
-const AdminAuthorizationRelationTuplesRoute =
-  AdminAuthorizationRelationTuplesRouteImport.update({
-    id: '/authorization/relation-tuples',
-    path: '/authorization/relation-tuples',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
 const AdminCrossAppAccessNewIssueRoute =
   AdminCrossAppAccessNewIssueRouteImport.update({
     id: '/cross-app-access_/new-issue',
@@ -741,36 +696,6 @@ const AdminApplicationsEntraIdNewRoute =
   AdminApplicationsEntraIdNewRouteImport.update({
     id: '/applications_/entra-id/new',
     path: '/applications/entra-id/new',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationDetailTypesTypeEditRoute =
-  AdminAuthorizationDetailTypesTypeEditRouteImport.update({
-    id: '/authorization-detail-types_/$type/edit',
-    path: '/authorization-detail-types/$type/edit',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationAccessNewRoute =
-  AdminAuthorizationAccessNewRouteImport.update({
-    id: '/authorization/access_/new',
-    path: '/authorization/access/new',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationModelEditRoute =
-  AdminAuthorizationModelEditRouteImport.update({
-    id: '/authorization/model_/edit',
-    path: '/authorization/model/edit',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationModelNewRoute =
-  AdminAuthorizationModelNewRouteImport.update({
-    id: '/authorization/model_/new',
-    path: '/authorization/model/new',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminAuthorizationRelationTuplesNewRoute =
-  AdminAuthorizationRelationTuplesNewRouteImport.update({
-    id: '/authorization/relation-tuples_/new',
-    path: '/authorization/relation-tuples/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
 const AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute =
@@ -997,7 +922,6 @@ export interface FileRoutesByFullPath {
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
-  '/admin/authorization-detail-types': typeof AdminAuthorizationDetailTypesRoute
   '/admin/consents': typeof AdminConsentsRoute
   '/admin/cross-app-access': typeof AdminCrossAppAccessRoute
   '/admin/directory-connectors': typeof AdminDirectoryConnectorsRoute
@@ -1034,11 +958,6 @@ export interface FileRoutesByFullPath {
   '/admin/api-tokens/new': typeof AdminApiTokensNewRoute
   '/admin/applications/$applicationId': typeof AdminApplicationsApplicationIdRouteWithChildren
   '/admin/applications/new': typeof AdminApplicationsNewRoute
-  '/admin/authorization-detail-types/new': typeof AdminAuthorizationDetailTypesNewRoute
-  '/admin/authorization/access': typeof AdminAuthorizationAccessRoute
-  '/admin/authorization/check': typeof AdminAuthorizationCheckRoute
-  '/admin/authorization/model': typeof AdminAuthorizationModelRoute
-  '/admin/authorization/relation-tuples': typeof AdminAuthorizationRelationTuplesRoute
   '/admin/cross-app-access/new-issue': typeof AdminCrossAppAccessNewIssueRoute
   '/admin/cross-app-access/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
@@ -1074,11 +993,6 @@ export interface FileRoutesByFullPath {
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
   '/admin/applications/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
-  '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
-  '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
-  '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
-  '/admin/authorization/model/new': typeof AdminAuthorizationModelNewRoute
-  '/admin/authorization/relation-tuples/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors/$connectorId/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
@@ -1145,7 +1059,6 @@ export interface FileRoutesByTo {
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
-  '/admin/authorization-detail-types': typeof AdminAuthorizationDetailTypesRoute
   '/admin/consents': typeof AdminConsentsRoute
   '/admin/cross-app-access': typeof AdminCrossAppAccessRoute
   '/admin/directory-connectors': typeof AdminDirectoryConnectorsRoute
@@ -1179,11 +1092,6 @@ export interface FileRoutesByTo {
   '/admin/agents/new': typeof AdminAgentsNewRoute
   '/admin/api-tokens/new': typeof AdminApiTokensNewRoute
   '/admin/applications/new': typeof AdminApplicationsNewRoute
-  '/admin/authorization-detail-types/new': typeof AdminAuthorizationDetailTypesNewRoute
-  '/admin/authorization/access': typeof AdminAuthorizationAccessRoute
-  '/admin/authorization/check': typeof AdminAuthorizationCheckRoute
-  '/admin/authorization/model': typeof AdminAuthorizationModelRoute
-  '/admin/authorization/relation-tuples': typeof AdminAuthorizationRelationTuplesRoute
   '/admin/cross-app-access/new-issue': typeof AdminCrossAppAccessNewIssueRoute
   '/admin/cross-app-access/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
@@ -1213,11 +1121,6 @@ export interface FileRoutesByTo {
   '/admin/applications/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
   '/admin/applications/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
-  '/admin/authorization-detail-types/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
-  '/admin/authorization/access/new': typeof AdminAuthorizationAccessNewRoute
-  '/admin/authorization/model/edit': typeof AdminAuthorizationModelEditRoute
-  '/admin/authorization/model/new': typeof AdminAuthorizationModelNewRoute
-  '/admin/authorization/relation-tuples/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors/$connectorId/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   '/admin/groups/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers/$id/edit': typeof AdminIdentityProvidersIdEditRoute
@@ -1287,7 +1190,6 @@ export interface FileRoutesById {
   '/admin/api-tokens': typeof AdminApiTokensRoute
   '/admin/applications': typeof AdminApplicationsRoute
   '/admin/audit_events': typeof AdminAudit_eventsRoute
-  '/admin/authorization-detail-types': typeof AdminAuthorizationDetailTypesRoute
   '/admin/consents': typeof AdminConsentsRoute
   '/admin/cross-app-access': typeof AdminCrossAppAccessRoute
   '/admin/directory-connectors': typeof AdminDirectoryConnectorsRoute
@@ -1324,11 +1226,6 @@ export interface FileRoutesById {
   '/admin/api-tokens_/new': typeof AdminApiTokensNewRoute
   '/admin/applications_/$applicationId': typeof AdminApplicationsApplicationIdRouteWithChildren
   '/admin/applications_/new': typeof AdminApplicationsNewRoute
-  '/admin/authorization-detail-types_/new': typeof AdminAuthorizationDetailTypesNewRoute
-  '/admin/authorization/access': typeof AdminAuthorizationAccessRoute
-  '/admin/authorization/check': typeof AdminAuthorizationCheckRoute
-  '/admin/authorization/model': typeof AdminAuthorizationModelRoute
-  '/admin/authorization/relation-tuples': typeof AdminAuthorizationRelationTuplesRoute
   '/admin/cross-app-access_/new-issue': typeof AdminCrossAppAccessNewIssueRoute
   '/admin/cross-app-access_/new-redeem': typeof AdminCrossAppAccessNewRedeemRoute
   '/admin/directory-connectors_/$connectorId': typeof AdminDirectoryConnectorsConnectorIdRoute
@@ -1364,11 +1261,6 @@ export interface FileRoutesById {
   '/admin/applications_/$applicationId/edit': typeof AdminApplicationsApplicationIdEditRoute
   '/admin/applications_/$applicationId/provisioning': typeof AdminApplicationsApplicationIdProvisioningRoute
   '/admin/applications_/entra-id/new': typeof AdminApplicationsEntraIdNewRoute
-  '/admin/authorization-detail-types_/$type/edit': typeof AdminAuthorizationDetailTypesTypeEditRoute
-  '/admin/authorization/access_/new': typeof AdminAuthorizationAccessNewRoute
-  '/admin/authorization/model_/edit': typeof AdminAuthorizationModelEditRoute
-  '/admin/authorization/model_/new': typeof AdminAuthorizationModelNewRoute
-  '/admin/authorization/relation-tuples_/new': typeof AdminAuthorizationRelationTuplesNewRoute
   '/admin/directory-connectors_/$connectorId_/delegated-authentication': typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   '/admin/groups_/$groupId/edit': typeof AdminGroupsGroupIdEditRoute
   '/admin/identity-providers_/$id/edit': typeof AdminIdentityProvidersIdEditRoute
@@ -1440,7 +1332,6 @@ export interface FileRouteTypes {
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
-    | '/admin/authorization-detail-types'
     | '/admin/consents'
     | '/admin/cross-app-access'
     | '/admin/directory-connectors'
@@ -1477,11 +1368,6 @@ export interface FileRouteTypes {
     | '/admin/api-tokens/new'
     | '/admin/applications/$applicationId'
     | '/admin/applications/new'
-    | '/admin/authorization-detail-types/new'
-    | '/admin/authorization/access'
-    | '/admin/authorization/check'
-    | '/admin/authorization/model'
-    | '/admin/authorization/relation-tuples'
     | '/admin/cross-app-access/new-issue'
     | '/admin/cross-app-access/new-redeem'
     | '/admin/directory-connectors/$connectorId'
@@ -1517,11 +1403,6 @@ export interface FileRouteTypes {
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
     | '/admin/applications/entra-id/new'
-    | '/admin/authorization-detail-types/$type/edit'
-    | '/admin/authorization/access/new'
-    | '/admin/authorization/model/edit'
-    | '/admin/authorization/model/new'
-    | '/admin/authorization/relation-tuples/new'
     | '/admin/directory-connectors/$connectorId/delegated-authentication'
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
@@ -1588,7 +1469,6 @@ export interface FileRouteTypes {
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
-    | '/admin/authorization-detail-types'
     | '/admin/consents'
     | '/admin/cross-app-access'
     | '/admin/directory-connectors'
@@ -1622,11 +1502,6 @@ export interface FileRouteTypes {
     | '/admin/agents/new'
     | '/admin/api-tokens/new'
     | '/admin/applications/new'
-    | '/admin/authorization-detail-types/new'
-    | '/admin/authorization/access'
-    | '/admin/authorization/check'
-    | '/admin/authorization/model'
-    | '/admin/authorization/relation-tuples'
     | '/admin/cross-app-access/new-issue'
     | '/admin/cross-app-access/new-redeem'
     | '/admin/directory-connectors/$connectorId'
@@ -1656,11 +1531,6 @@ export interface FileRouteTypes {
     | '/admin/applications/$applicationId/edit'
     | '/admin/applications/$applicationId/provisioning'
     | '/admin/applications/entra-id/new'
-    | '/admin/authorization-detail-types/$type/edit'
-    | '/admin/authorization/access/new'
-    | '/admin/authorization/model/edit'
-    | '/admin/authorization/model/new'
-    | '/admin/authorization/relation-tuples/new'
     | '/admin/directory-connectors/$connectorId/delegated-authentication'
     | '/admin/groups/$groupId/edit'
     | '/admin/identity-providers/$id/edit'
@@ -1729,7 +1599,6 @@ export interface FileRouteTypes {
     | '/admin/api-tokens'
     | '/admin/applications'
     | '/admin/audit_events'
-    | '/admin/authorization-detail-types'
     | '/admin/consents'
     | '/admin/cross-app-access'
     | '/admin/directory-connectors'
@@ -1766,11 +1635,6 @@ export interface FileRouteTypes {
     | '/admin/api-tokens_/new'
     | '/admin/applications_/$applicationId'
     | '/admin/applications_/new'
-    | '/admin/authorization-detail-types_/new'
-    | '/admin/authorization/access'
-    | '/admin/authorization/check'
-    | '/admin/authorization/model'
-    | '/admin/authorization/relation-tuples'
     | '/admin/cross-app-access_/new-issue'
     | '/admin/cross-app-access_/new-redeem'
     | '/admin/directory-connectors_/$connectorId'
@@ -1806,11 +1670,6 @@ export interface FileRouteTypes {
     | '/admin/applications_/$applicationId/edit'
     | '/admin/applications_/$applicationId/provisioning'
     | '/admin/applications_/entra-id/new'
-    | '/admin/authorization-detail-types_/$type/edit'
-    | '/admin/authorization/access_/new'
-    | '/admin/authorization/model_/edit'
-    | '/admin/authorization/model_/new'
-    | '/admin/authorization/relation-tuples_/new'
     | '/admin/directory-connectors_/$connectorId_/delegated-authentication'
     | '/admin/groups_/$groupId/edit'
     | '/admin/identity-providers_/$id/edit'
@@ -2098,13 +1957,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAudit_eventsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/authorization-detail-types': {
-      id: '/admin/authorization-detail-types'
-      path: '/authorization-detail-types'
-      fullPath: '/admin/authorization-detail-types'
-      preLoaderRoute: typeof AdminAuthorizationDetailTypesRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/admin/consents': {
       id: '/admin/consents'
       path: '/consents'
@@ -2348,41 +2200,6 @@ declare module '@tanstack/react-router' {
       path: '/applications/new'
       fullPath: '/admin/applications/new'
       preLoaderRoute: typeof AdminApplicationsNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization-detail-types_/new': {
-      id: '/admin/authorization-detail-types_/new'
-      path: '/authorization-detail-types/new'
-      fullPath: '/admin/authorization-detail-types/new'
-      preLoaderRoute: typeof AdminAuthorizationDetailTypesNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/access': {
-      id: '/admin/authorization/access'
-      path: '/authorization/access'
-      fullPath: '/admin/authorization/access'
-      preLoaderRoute: typeof AdminAuthorizationAccessRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/check': {
-      id: '/admin/authorization/check'
-      path: '/authorization/check'
-      fullPath: '/admin/authorization/check'
-      preLoaderRoute: typeof AdminAuthorizationCheckRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/model': {
-      id: '/admin/authorization/model'
-      path: '/authorization/model'
-      fullPath: '/admin/authorization/model'
-      preLoaderRoute: typeof AdminAuthorizationModelRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/relation-tuples': {
-      id: '/admin/authorization/relation-tuples'
-      path: '/authorization/relation-tuples'
-      fullPath: '/admin/authorization/relation-tuples'
-      preLoaderRoute: typeof AdminAuthorizationRelationTuplesRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/cross-app-access_/new-issue': {
@@ -2642,41 +2459,6 @@ declare module '@tanstack/react-router' {
       path: '/applications/entra-id/new'
       fullPath: '/admin/applications/entra-id/new'
       preLoaderRoute: typeof AdminApplicationsEntraIdNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization-detail-types_/$type/edit': {
-      id: '/admin/authorization-detail-types_/$type/edit'
-      path: '/authorization-detail-types/$type/edit'
-      fullPath: '/admin/authorization-detail-types/$type/edit'
-      preLoaderRoute: typeof AdminAuthorizationDetailTypesTypeEditRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/access_/new': {
-      id: '/admin/authorization/access_/new'
-      path: '/authorization/access/new'
-      fullPath: '/admin/authorization/access/new'
-      preLoaderRoute: typeof AdminAuthorizationAccessNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/model_/edit': {
-      id: '/admin/authorization/model_/edit'
-      path: '/authorization/model/edit'
-      fullPath: '/admin/authorization/model/edit'
-      preLoaderRoute: typeof AdminAuthorizationModelEditRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/model_/new': {
-      id: '/admin/authorization/model_/new'
-      path: '/authorization/model/new'
-      fullPath: '/admin/authorization/model/new'
-      preLoaderRoute: typeof AdminAuthorizationModelNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/authorization/relation-tuples_/new': {
-      id: '/admin/authorization/relation-tuples_/new'
-      path: '/authorization/relation-tuples/new'
-      fullPath: '/admin/authorization/relation-tuples/new'
-      preLoaderRoute: typeof AdminAuthorizationRelationTuplesNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/directory-connectors_/$connectorId_/delegated-authentication': {
@@ -3117,7 +2899,6 @@ interface AdminRouteRouteChildren {
   AdminApiTokensRoute: typeof AdminApiTokensRoute
   AdminApplicationsRoute: typeof AdminApplicationsRoute
   AdminAudit_eventsRoute: typeof AdminAudit_eventsRoute
-  AdminAuthorizationDetailTypesRoute: typeof AdminAuthorizationDetailTypesRoute
   AdminConsentsRoute: typeof AdminConsentsRoute
   AdminCrossAppAccessRoute: typeof AdminCrossAppAccessRoute
   AdminDirectoryConnectorsRoute: typeof AdminDirectoryConnectorsRoute
@@ -3143,11 +2924,6 @@ interface AdminRouteRouteChildren {
   AdminApiTokensNewRoute: typeof AdminApiTokensNewRoute
   AdminApplicationsApplicationIdRoute: typeof AdminApplicationsApplicationIdRouteWithChildren
   AdminApplicationsNewRoute: typeof AdminApplicationsNewRoute
-  AdminAuthorizationDetailTypesNewRoute: typeof AdminAuthorizationDetailTypesNewRoute
-  AdminAuthorizationAccessRoute: typeof AdminAuthorizationAccessRoute
-  AdminAuthorizationCheckRoute: typeof AdminAuthorizationCheckRoute
-  AdminAuthorizationModelRoute: typeof AdminAuthorizationModelRoute
-  AdminAuthorizationRelationTuplesRoute: typeof AdminAuthorizationRelationTuplesRoute
   AdminCrossAppAccessNewIssueRoute: typeof AdminCrossAppAccessNewIssueRoute
   AdminCrossAppAccessNewRedeemRoute: typeof AdminCrossAppAccessNewRedeemRoute
   AdminDirectoryConnectorsConnectorIdRoute: typeof AdminDirectoryConnectorsConnectorIdRoute
@@ -3174,11 +2950,6 @@ interface AdminRouteRouteChildren {
   AdminWorkloadIdentityNewRoute: typeof AdminWorkloadIdentityNewRoute
   AdminWorkloadIdentityWagProvidersRoute: typeof AdminWorkloadIdentityWagProvidersRoute
   AdminApplicationsEntraIdNewRoute: typeof AdminApplicationsEntraIdNewRoute
-  AdminAuthorizationDetailTypesTypeEditRoute: typeof AdminAuthorizationDetailTypesTypeEditRoute
-  AdminAuthorizationAccessNewRoute: typeof AdminAuthorizationAccessNewRoute
-  AdminAuthorizationModelEditRoute: typeof AdminAuthorizationModelEditRoute
-  AdminAuthorizationModelNewRoute: typeof AdminAuthorizationModelNewRoute
-  AdminAuthorizationRelationTuplesNewRoute: typeof AdminAuthorizationRelationTuplesNewRoute
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute: typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   AdminLifecycleWorkflowsWorkflowIdEditRoute: typeof AdminLifecycleWorkflowsWorkflowIdEditRoute
   AdminMcpResourceServersResourceServerIdEditRoute: typeof AdminMcpResourceServersResourceServerIdEditRoute
@@ -3200,7 +2971,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminApiTokensRoute: AdminApiTokensRoute,
   AdminApplicationsRoute: AdminApplicationsRoute,
   AdminAudit_eventsRoute: AdminAudit_eventsRoute,
-  AdminAuthorizationDetailTypesRoute: AdminAuthorizationDetailTypesRoute,
   AdminConsentsRoute: AdminConsentsRoute,
   AdminCrossAppAccessRoute: AdminCrossAppAccessRoute,
   AdminDirectoryConnectorsRoute: AdminDirectoryConnectorsRoute,
@@ -3227,11 +2997,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminApplicationsApplicationIdRoute:
     AdminApplicationsApplicationIdRouteWithChildren,
   AdminApplicationsNewRoute: AdminApplicationsNewRoute,
-  AdminAuthorizationDetailTypesNewRoute: AdminAuthorizationDetailTypesNewRoute,
-  AdminAuthorizationAccessRoute: AdminAuthorizationAccessRoute,
-  AdminAuthorizationCheckRoute: AdminAuthorizationCheckRoute,
-  AdminAuthorizationModelRoute: AdminAuthorizationModelRoute,
-  AdminAuthorizationRelationTuplesRoute: AdminAuthorizationRelationTuplesRoute,
   AdminCrossAppAccessNewIssueRoute: AdminCrossAppAccessNewIssueRoute,
   AdminCrossAppAccessNewRedeemRoute: AdminCrossAppAccessNewRedeemRoute,
   AdminDirectoryConnectorsConnectorIdRoute:
@@ -3261,13 +3026,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminWorkloadIdentityWagProvidersRoute:
     AdminWorkloadIdentityWagProvidersRoute,
   AdminApplicationsEntraIdNewRoute: AdminApplicationsEntraIdNewRoute,
-  AdminAuthorizationDetailTypesTypeEditRoute:
-    AdminAuthorizationDetailTypesTypeEditRoute,
-  AdminAuthorizationAccessNewRoute: AdminAuthorizationAccessNewRoute,
-  AdminAuthorizationModelEditRoute: AdminAuthorizationModelEditRoute,
-  AdminAuthorizationModelNewRoute: AdminAuthorizationModelNewRoute,
-  AdminAuthorizationRelationTuplesNewRoute:
-    AdminAuthorizationRelationTuplesNewRoute,
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute:
     AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute,
   AdminLifecycleWorkflowsWorkflowIdEditRoute:

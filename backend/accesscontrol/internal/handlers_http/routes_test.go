@@ -1,16 +1,14 @@
 package handlers_http_test
 
-// 主要ユースケース追跡: REQ-AUTHORIZATION-003。
-
-//spec:covers REQ-AUTHORIZATION-001, REQ-AUTHORIZATION-002, REQ-AUTHORIZATION-004, REQ-AUTHORIZATION-006: /api/admin/v1/authorization/* 経由で検証する。
-
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,10 +60,15 @@ func activeAgent(id string) *agentdomain.Agent {
 	}
 }
 
-// newServer は組み立てたサーバーに加えて、発行イベントと保管庫を返す。拒否された
-// ことは応答だけでは分からないので、拒否された書き込みが保管庫に何も残していない
-// ことを、テストが API を介さずに読み直せるようにしている。
-func newServer(t *testing.T, user *userdomain.User, agents ...*agentdomain.Agent) (*echo.Echo, *[]spec.DomainEvent, *authorizationmemory.Store) {
+// newServer は利用者と Agent を置いて組み立てたサーバーを返す。
+func newServer(t *testing.T, user *userdomain.User, agents ...*agentdomain.Agent) *echo.Echo {
+	t.Helper()
+	return newServerOn(t, authorizationmemory.NewStore(), user, agents...)
+}
+
+// newServerOn は割当の保管庫を共有するサーバーを組み立てる。拒否された書き込みが保管庫に
+// 何も残さないことを、別の利用者のサーバーから読み直して確かめるために使う。
+func newServerOn(t *testing.T, store *authorizationmemory.Store, user *userdomain.User, agents ...*agentdomain.Agent) *echo.Echo {
 	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), user)
@@ -85,22 +88,20 @@ func newServer(t *testing.T, user *userdomain.User, agents ...*agentdomain.Agent
 			t.Fatal(err)
 		}
 	}
-	store := authorizationmemory.NewStore()
-	events := make([]spec.DomainEvent, 0)
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo:   tenantRepo,
-		Emit:         func(event spec.DomainEvent) { events = append(events, event) },
-		IdManagement: idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
+		PaginationCodec: support.NewCursorCodec([]byte("authorization-cursor-secret")),
+		TenantRepo:      tenantRepo,
+		Emit:            func(spec.DomainEvent) {},
+		IdManagement:    idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
 		AccessControl: accesscontrol.Module{
 			TupleRepo: authorizationmemory.NewRelationTupleRepository(store),
-			ModelRepo: authorizationmemory.NewAuthorizationModelRepository(store),
 		},
 		Authorizer:    authorizationLocal.Local{},
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: user.ID, AuthTime: time.Now().Unix()}},
 	})
-	return e, &events, store
+	return e
 }
 
 func get(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
@@ -139,422 +140,157 @@ func post(t *testing.T, e *echo.Echo, path string, body any) *httptest.ResponseR
 	return rec
 }
 
-func referenceModelRequest() map[string]any {
-	directOn := func(types ...string) map[string]any {
-		return map[string]any{"kind": "direct", "direct_subject_types": types}
+const assignmentsPath = realmPrefix + "/api/admin/v1/mcp-assignments"
+
+//spec:covers REQ-OAUTH2-119, REQ-OAUTH2-120, REQ-AUTHORIZATION-016: 接続先の利用割当を追加、一覧、確認、取消し、別のリソース型を拒否する。
+//verify:operation WriteMcpAssignments: 追加と取消の 200 と不正な型の 422 を確認する。
+//verify:operation ListMcpAssignments: 保存した割当を一覧できることを確認する。
+//verify:operation CheckMcpAssignment: 許可と取消後の拒否の応答を確認する。
+func TestMcpAssignmentAdminRoutes(t *testing.T) {
+	e := newServer(t, actor("admin", []string{"admin"}), activeAgent("reader"))
+	assignment := map[string]any{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
+		"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": "reader",
 	}
-	// 各テストは未登録のテナントへ初めて登録するので、基にしたバージョンは 0 である。
-	return map[string]any{"expected_version": 0, "resource_types": []map[string]any{
-		{"name": "user"},
-		{"name": "agent"},
-		{"name": "document", "relations": []map[string]any{
-			{"name": "viewer", "rewrites": []map[string]any{directOn("user", "agent")}},
-		}},
-	}}
-}
-
-func viewerTuple(subjectType, subjectID string) map[string]any {
-	return map[string]any{
-		"resource_type": "document", "resource_id": "d1", "relation": "viewer",
-		"subject_type": subjectType, "subject_id": subjectID,
+	expect := func(rec *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if rec.Code != status {
+			t.Fatalf("status=%d want=%d body=%s", rec.Code, status, rec.Body.String())
+		}
 	}
-}
-
-func decode(t *testing.T, rec *httptest.ResponseRecorder, into any) {
-	t.Helper()
-	if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
-		t.Fatalf("decode %s: %v", rec.Body.String(), err)
+	expect(post(t, e, assignmentsPath, map[string]any{"writes": []any{assignment}}), http.StatusOK)
+	listed := get(t, e, assignmentsPath+"?resource_id=connection-1")
+	expect(listed, http.StatusOK)
+	var page struct {
+		Tuples []json.RawMessage `json:"tuples"`
 	}
-}
-
-//verify:operation PutAuthorizationModel: JSON のモデル登録に対する 201 本文のバージョン、型と整合トークン、および非管理者の 403 本文を照合する。
-//verify:operation GetAuthorizationModel: 登録済みモデルを読む 200 本文と、未登録時 404、非管理者の 403 の本文を照合する。
-//verify:operation WriteRelationTuples: タプルの書き込みの 200 本文の件数と整合トークン、および非管理者の 403 本文を照合する。
-//verify:operation ListRelationTuples: GET の 200 本文から保存済みタプルと整合トークンを読み、非管理者の 403 本文を照合する。
-//verify:operation CheckAccess: 主体とリソースを指定した POST の 200 本文の関係の成否と、非管理者の 403 本文を照合する。
-//verify:operation ListAccessibleResources: POST の 200 本文の資源識別子と打ち切りの有無、および非管理者の 403 本文を照合する。
-func TestAuthorizationAdminRoutes(t *testing.T) {
-	t.Run("publishing a model, writing tuples, and checking access", func(t *testing.T) {
-		e, events, _ := newServer(t, actor("admin", []string{"admin"}))
-
-		assertAuthorizationProblem(t, get(t, e, realmPrefix+"/api/admin/v1/authorization/model"), http.StatusNotFound, "authorization_model_not_found")
-		// TypeSpec が未登録を 404 と宣言する 3 操作を、実際の応答と照合する。
-		assertAuthorizationProblem(t, post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{{"resource_type": "document", "resource_id": "d1", "relation": "viewer", "subject_type": "user", "subject_id": "u1"}},
-		}), http.StatusNotFound, "authorization_model_not_found")
-		assertAuthorizationProblem(t, post(t, e, realmPrefix+"/api/admin/v1/authorization/check", map[string]any{
-			"resource_type": "document", "resource_id": "d1", "relation": "viewer", "subject_type": "user", "subject_id": "u1",
-		}), http.StatusNotFound, "authorization_model_not_found")
-		assertAuthorizationProblem(t, post(t, e, realmPrefix+"/api/admin/v1/authorization/list-accessible-resources", map[string]any{
-			"resource_type": "document", "relation": "viewer", "subject_type": "user", "subject_id": "u1",
-		}), http.StatusNotFound, "authorization_model_not_found")
-
-		rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", referenceModelRequest())
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("PutAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		var published struct {
-			AuthorizationModel struct {
-				ID            string           `json:"id"`
-				TenantID      string           `json:"tenant_id"`
-				Version       int              `json:"version"`
-				ResourceTypes []map[string]any `json:"resource_types"`
-				CreatedAt     time.Time        `json:"created_at"`
-			} `json:"authorization_model"`
-			Consistency string `json:"consistency"`
-		}
-		decode(t, rec, &published)
-		if published.AuthorizationModel.Version != 1 || published.Consistency == "" || published.AuthorizationModel.ID == "" || published.AuthorizationModel.TenantID != "acme" || len(published.AuthorizationModel.ResourceTypes) != 3 || published.AuthorizationModel.CreatedAt.IsZero() {
-			t.Fatalf("unexpected publish response: %+v", published)
-		}
-		modelResponse := get(t, e, realmPrefix+"/api/admin/v1/authorization/model")
-		if modelResponse.Code != http.StatusOK {
-			t.Fatalf("GetAuthorizationModel status=%d body=%s", modelResponse.Code, modelResponse.Body.String())
-		}
-		var publishedBody, retrievedBody map[string]any
-		decode(t, rec, &publishedBody)
-		decode(t, modelResponse, &retrievedBody)
-		if !reflect.DeepEqual(retrievedBody, publishedBody) {
-			t.Fatalf("retrieved=%v, want published model %v", retrievedBody, publishedBody)
-		}
-
-		rec = post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{viewerTuple("user", "alice"), viewerTuple("agent", "researcher")},
-		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("WriteRelationTuples status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		var written struct {
-			WrittenCount int    `json:"written_count"`
-			DeletedCount *int   `json:"deleted_count"`
-			Consistency  string `json:"consistency"`
-		}
-		decode(t, rec, &written)
-		if written.WrittenCount != 2 || written.DeletedCount == nil || *written.DeletedCount != 0 || written.Consistency == "" {
-			t.Fatalf("written_count = %d, want 2", written.WrittenCount)
-		}
-		tuplesResponse := get(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples?subject_type=user&subject_id=alice")
-		if tuplesResponse.Code != http.StatusOK {
-			t.Fatalf("ListRelationTuples status=%d body=%s", tuplesResponse.Code, tuplesResponse.Body.String())
-		}
-		var tuples struct {
-			Tuples      []map[string]any `json:"tuples"`
-			Consistency string           `json:"consistency"`
-		}
-		decode(t, tuplesResponse, &tuples)
-		if !reflect.DeepEqual(tuples.Tuples, []map[string]any{viewerTuple("user", "alice")}) || tuples.Consistency != written.Consistency {
-			t.Fatalf("listed tuples=%+v, want Alice's saved tuple at written consistency", tuples)
-		}
-
-		rec = post(t, e, realmPrefix+"/api/admin/v1/authorization/check", map[string]any{
-			"resource_type": "document", "resource_id": "d1", "relation": "viewer",
-			"subject_type": "user", "subject_id": "alice",
-			"minimum_consistency": written.Consistency,
-		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("CheckAccess status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		var checked struct {
-			Result struct {
-				Permitted    bool     `json:"permitted"`
-				RelationPath []string `json:"relation_path"`
-				Reasons      []string `json:"reasons"`
-			} `json:"result"`
-		}
-		decode(t, rec, &checked)
-		if !checked.Result.Permitted {
-			t.Fatalf("expected permit, got reasons %v", checked.Result.Reasons)
-		}
-
-		rec = post(t, e, realmPrefix+"/api/admin/v1/authorization/list-accessible-resources", map[string]any{
-			"resource_type": "document", "relation": "viewer",
-			"subject_type": "user", "subject_id": "alice",
-		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("ListAccessibleResources status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		var listed struct {
-			Result struct {
-				ResourceIDs []string `json:"resource_ids"`
-				Truncated   *bool    `json:"truncated"`
-			} `json:"result"`
-		}
-		decode(t, rec, &listed)
-		if len(listed.Result.ResourceIDs) != 1 || listed.Result.ResourceIDs[0] != "d1" || listed.Result.Truncated == nil || *listed.Result.Truncated {
-			t.Fatalf("resource_ids = %v, want [d1]", listed.Result.ResourceIDs)
-		}
-
-		//spec:covers REQ-AUTHORIZATION-009: 監査には非 PII の要約だけが残る。
-		var evaluated int
-		for _, event := range *events {
-			if event.EventType() == "FgaCheckEvaluated" {
-				evaluated++
-			}
-		}
-		if evaluated == 0 {
-			t.Fatal("CheckAccess must emit FgaCheckEvaluated")
-		}
-	})
-
-	// 手動確認の手順と同じく、文書 A だけを許可し、エージェント代行で
-	// A は許可・B は拒否になることを HTTP 経由で確かめる。
-	t.Run("an agent delegate reaches only the document the user was granted", func(t *testing.T) {
-		e, _, _ := newServer(t, actor("admin", []string{"admin"}), activeAgent("researcher"))
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", referenceModelRequest()); rec.Code != http.StatusCreated {
-			t.Fatalf("PutAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		grant := func(resourceID, subjectType, subjectID string) map[string]any {
-			return map[string]any{
-				"resource_type": "document", "resource_id": resourceID, "relation": "viewer",
-				"subject_type": subjectType, "subject_id": subjectID,
-			}
-		}
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{
-				grant("A", "user", "alice"), grant("A", "agent", "researcher"),
-				// 文書 B は誰にも許可しないが、候補として現れるよう別主体の関係だけ置く。
-				grant("B", "user", "bob"),
-			},
-		}); rec.Code != http.StatusOK {
-			t.Fatalf("WriteRelationTuples status=%d body=%s", rec.Code, rec.Body.String())
-		}
-
-		check := func(resourceID string) bool {
-			rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/check", map[string]any{
-				"resource_type": "document", "resource_id": resourceID, "relation": "viewer",
-				"subject_type": "user", "subject_id": "alice",
-				"actor_chain": []map[string]any{{"type": "agent", "id": "researcher"}},
-			})
-			if rec.Code != http.StatusOK {
-				t.Fatalf("CheckAccess(%s) status=%d body=%s", resourceID, rec.Code, rec.Body.String())
-			}
-			var body struct {
-				Result struct {
-					Permitted bool `json:"permitted"`
-				} `json:"result"`
-			}
-			decode(t, rec, &body)
-			return body.Result.Permitted
-		}
-		if !check("A") {
-			t.Fatal("alice and her agent both hold viewer on document A")
-		}
-		if check("B") {
-			t.Fatal("document B was never granted to alice")
-		}
-	})
-
-	// 代行チェーン上の User の有効性は IdManagement の記録で判定する。記録を引けない
-	// 組み立てでは fail-closed で拒否されるので、許可されることが結線の証拠になる。
-	t.Run("a user delegate is resolved from the IdManagement record", func(t *testing.T) {
-		e, _, _ := newServer(t, actor("admin", []string{"admin"}))
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", referenceModelRequest()); rec.Code != http.StatusCreated {
-			t.Fatalf("PutAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{viewerTuple("user", "alice"), viewerTuple("user", "admin")},
-		}); rec.Code != http.StatusOK {
-			t.Fatalf("WriteRelationTuples status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/check", map[string]any{
-			"resource_type": "document", "resource_id": "d1", "relation": "viewer",
-			"subject_type": "user", "subject_id": "alice",
-			"actor_chain": []map[string]any{{"type": "user", "id": "admin"}},
-		})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("CheckAccess status=%d body=%s", rec.Code, rec.Body.String())
-		}
+	if err := json.Unmarshal(listed.Body.Bytes(), &page); err != nil || len(page.Tuples) != 1 {
+		t.Fatalf("list=%s err=%v", listed.Body.String(), err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		rec := post(t, e, assignmentsPath+"/check", assignment)
+		expect(rec, http.StatusOK)
 		var body struct {
 			Result struct {
 				Permitted bool `json:"permitted"`
 			} `json:"result"`
 		}
-		decode(t, rec, &body)
-		if !body.Result.Permitted {
-			t.Fatal("the active admin user in the chain also holds viewer on d1")
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Result.Permitted != want {
+			t.Fatalf("decision=%s want=%t err=%v", rec.Body.String(), want, err)
 		}
-	})
+	}
+	check(true)
+	expect(post(t, e, assignmentsPath, map[string]any{"deletes": []any{assignment}}), http.StatusOK)
+	check(false)
 
-	t.Run("an inconsistent model is rejected with 422", func(t *testing.T) {
-		e, _, _ := newServer(t, actor("admin", []string{"admin"}))
-		rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", map[string]any{
-			"expected_version": 0,
-			"resource_types": []map[string]any{
-				{"name": "document", "relations": []map[string]any{
-					{"name": "viewer", "rewrites": []map[string]any{
-						{"kind": "computed_userset", "computed_relation": "editor"},
-					}},
-				}},
-			},
-		})
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status=%d body=%s, want 422", rec.Code, rec.Body.String())
-		}
-	})
-
-	t.Run("a tuple the model does not declare is rejected with 422", func(t *testing.T) {
-		e, _, _ := newServer(t, actor("admin", []string{"admin"}))
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", referenceModelRequest()); rec.Code != http.StatusCreated {
-			t.Fatalf("PutAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{viewerTuple("robot", "r2")},
-		})
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status=%d body=%s, want 422", rec.Code, rec.Body.String())
-		}
-	})
-
-	//spec:covers REQ-AUTHORIZATION-006: 呼び出し元のテナントで解決した境界が常に優先される。
-	t.Run("tuples written in one realm are invisible from another", func(t *testing.T) {
-		e, _, _ := newServer(t, actor("admin", []string{"admin"}))
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/model", referenceModelRequest()); rec.Code != http.StatusCreated {
-			t.Fatalf("PutAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		if rec := post(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples", map[string]any{
-			"writes": []map[string]any{viewerTuple("user", "alice")},
-		}); rec.Code != http.StatusOK {
-			t.Fatalf("WriteRelationTuples status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		// 別レルムでは、そのレルムにモデルが無いので判定に到達すらしない。
-		if rec := get(t, e, "/realms/globex/api/admin/v1/authorization/model"); rec.Code == http.StatusOK {
-			t.Fatalf("globex must not see acme's model: %s", rec.Body.String())
-		}
-	})
-
-	//spec:covers REQ-AUTHORIZATION-010: 認可モデルとタプルの更新も判定の呼び出しも管理者に限られる。
-	//spec:covers EX-AUTHORIZATION-010-01: PutAuthorizationModel と WriteRelationTuples が拒否され、認可モデルのバージョンが 1 つも作られず、タプルが 1 件も書き込まれない。
-	//spec:covers EX-AUTHORIZATION-010-02: CheckAccess と ListAccessibleResources が拒否され、応答が判定を載せない。
-	// 拒否は 403 だけでは確かめたことにならない。妥当な本文をそのまま送って拒否させ、
-	// バージョンもタプルも 1 つも増えていないことを保管庫から読み直す。判定の 2 つは保管庫を
-	// 変えないので、拒否が防いだ効果は「応答が判定を載せていないこと」で読む。
-	t.Run("a non-administrator is rejected on every endpoint", func(t *testing.T) {
-		e, _, store := newServer(t, actor("alice", nil))
-		assertAuthorizationProblem(t, get(t, e, realmPrefix+"/api/admin/v1/authorization/model"), http.StatusForbidden, "access_denied")
-		assertAuthorizationProblem(t, get(t, e, realmPrefix+"/api/admin/v1/authorization/relation-tuples"), http.StatusForbidden, "access_denied")
-		decision := map[string]any{
-			"resource_type": "document", "resource_id": "d1", "relation": "viewer",
-			"subject_type": "user", "subject_id": "alice",
-		}
-		for _, call := range []struct {
-			path string
-			body map[string]any
-		}{
-			{"/api/admin/v1/authorization/model", referenceModelRequest()},
-			{"/api/admin/v1/authorization/relation-tuples", map[string]any{
-				"writes": []map[string]any{viewerTuple("user", "alice")},
-			}},
-			{"/api/admin/v1/authorization/check", decision},
-			{"/api/admin/v1/authorization/list-accessible-resources", decision},
-		} {
-			rec := post(t, e, realmPrefix+call.path, call.body)
-			assertAuthorizationProblem(t, rec, http.StatusForbidden, "access_denied")
-			if rec.Code != http.StatusForbidden {
-				t.Fatalf("POST %s status=%d, want 403", call.path, rec.Code)
-			}
-			// 403 を返しながら判定も載せる応答を見逃さない。
-			if strings.Contains(strings.ReplaceAll(rec.Body.String(), " ", ""), `"permitted"`) {
-				t.Fatalf("POST %s refused but still carried a decision: %s", call.path, rec.Body.String())
-			}
-		}
-
-		ctx := context.Background()
-		model, err := authorizationmemory.NewAuthorizationModelRepository(store).Latest(ctx, "acme")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if model != nil {
-			t.Fatalf("model = %+v, want the refused publish to have created no version", model)
-		}
-		version, err := authorizationmemory.NewRelationTupleRepository(store).Version(ctx, "acme")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if version != 0 {
-			t.Fatalf("tuple version = %d, want the refused write to have left the store untouched", version)
-		}
-	})
+	assignment["resource_type"] = "document"
+	expect(post(t, e, assignmentsPath, map[string]any{"writes": []any{assignment}}), http.StatusUnprocessableEntity)
+	expect(post(t, e, assignmentsPath+"/check", assignment), http.StatusBadRequest)
+	expect(get(t, e, assignmentsPath+"?resource_type=document"), http.StatusBadRequest)
 }
 
-func assertAuthorizationProblem(t *testing.T, response *httptest.ResponseRecorder, status int, code string) {
+//spec:covers REQ-AUTHORIZATION-020: 管理者でない利用者は割当の一覧、書き込み、確認のどれも 403 で拒否される。
+//spec:covers EX-AUTHORIZATION-020-01: 拒否された書き込みは、同じ保管庫を読む管理者の一覧に 1 件も現れない。
+//spec:covers EX-AUTHORIZATION-020-02: 一覧と確認の拒否は、割当も判定も応答に載せない。
+func TestMcpAssignmentRoutesRequireAnAdministrator(t *testing.T) {
+	store := authorizationmemory.NewStore()
+	member := newServerOn(t, store, actor("member", nil), activeAgent("reader"))
+	admin := newServerOn(t, store, actor("admin", []string{"admin"}), activeAgent("reader"))
+	assignment := map[string]any{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
+		"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": "reader",
+	}
+	for _, rec := range []*httptest.ResponseRecorder{
+		get(t, member, assignmentsPath),
+		post(t, member, assignmentsPath, map[string]any{"writes": []any{assignment}}),
+		post(t, member, assignmentsPath+"/check", assignment),
+	} {
+		body := rec.Body.String()
+		if rec.Code != http.StatusForbidden || !strings.Contains(body, "access_denied") || strings.Contains(body, `"tuples"`) || strings.Contains(body, `"permitted"`) {
+			t.Fatalf("status=%d body=%s, want a bare 403 access_denied", rec.Code, body)
+		}
+	}
+	if keys := assignmentKeys(t, get(t, admin, assignmentsPath)); len(keys) != 0 {
+		t.Fatalf("a refused write left assignments: %v", keys)
+	}
+}
+
+// assignmentKeys は一覧応答の本文から各割当の主体を取る。
+func assignmentKeys(t *testing.T, rec *httptest.ResponseRecorder) []string {
 	t.Helper()
-	var problem support.Problem
-	decode(t, response, &problem)
-	if response.Code != status || response.Header().Get("Content-Type") != support.ProblemContentType || problem.Status != status || problem.Type != "urn:idmagic:error:"+code {
-		t.Fatalf("status=%d Content-Type=%q problem=%+v, want %d %s", response.Code, response.Header().Get("Content-Type"), problem, status, code)
-	}
-}
-
-func modelRequestFrom(expectedVersion int) map[string]any {
-	request := referenceModelRequest()
-	request["expected_version"] = expectedVersion
-	return request
-}
-
-func publishedModelEvents(events []spec.DomainEvent) int {
-	count := 0
-	for _, event := range events {
-		if event.EventType() == "AuthorizationModelPublished" {
-			count++
-		}
-	}
-	return count
-}
-
-func latestModelVersion(t *testing.T, e *echo.Echo) int {
-	t.Helper()
-	rec := get(t, e, realmPrefix+"/api/admin/v1/authorization/model")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GetAuthorizationModel status=%d body=%s", rec.Code, rec.Body.String())
-	}
 	var body struct {
-		AuthorizationModel struct {
-			Version int `json:"version"`
-		} `json:"authorization_model"`
+		Tuples []map[string]any `json:"tuples"`
 	}
-	decode(t, rec, &body)
-	return body.AuthorizationModel.Version
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(body.Tuples))
+	for _, tuple := range body.Tuples {
+		keys = append(keys, fmt.Sprintf("%s:%s", tuple["subject_type"], tuple["subject_id"]))
+	}
+	return keys
 }
 
-// 最新に合わせた再送は次のバージョンを作り、欠落と負の値は 400 で拒否する。
-//
-//spec:covers REQ-AUTHORIZATION-018: 最新でない expected_version の登録を 409 で拒否し、バージョンもイベントも残さず、
-//verify:operation PutAuthorizationModel: expected_version の不一致に対する 409 と、欠落、負の値に対する 400 の本文を照合する。
-func TestPutAuthorizationModelRejectsStaleExpectedVersion(t *testing.T) {
-	e, events, _ := newServer(t, actor("admin", []string{"admin"}))
-	path := realmPrefix + "/api/admin/v1/authorization/model"
+// linkCursor は Link ヘッダーから rel のカーソル値を取る。rel がなければ空を返す。
+func linkCursor(t *testing.T, rec *httptest.ResponseRecorder, rel string) string {
+	t.Helper()
+	for link := range strings.SplitSeq(rec.Header().Get("Link"), ",") {
+		if !strings.Contains(link, `rel="`+rel+`"`) {
+			continue
+		}
+		_, cursor, found := strings.Cut(link, "cursor=")
+		if !found {
+			t.Fatalf("%s link has no cursor: %s", rel, link)
+		}
+		if end := strings.IndexAny(cursor, "&>"); end >= 0 {
+			cursor = cursor[:end]
+		}
+		return cursor
+	}
+	return ""
+}
 
-	// 未登録のテナントでは 0 だけが最新に一致する。
-	assertAuthorizationProblem(t, post(t, e, path, modelRequestFrom(1)), http.StatusConflict, "authorization_model_version_conflict")
-	if rec := post(t, e, path, modelRequestFrom(0)); rec.Code != http.StatusCreated {
-		t.Fatalf("first publish status=%d body=%s", rec.Code, rec.Body.String())
+//spec:covers REQ-AUTHORIZATION-012: 割当の一覧は辞書順のキーセットでページングし、前後は Link の署名付きカーソルで辿り、絞り込みを変えたカーソルは拒否する。
+func TestMcpAssignmentListPaginatesThroughLinkCursors(t *testing.T) {
+	e := newServer(t, actor("admin", []string{"admin"}), activeAgent("a1"), activeAgent("a2"), activeAgent("a3"))
+	var writes []any
+	for _, id := range []string{"a1", "a2", "a3"} {
+		writes = append(writes, map[string]any{
+			"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
+			"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": id,
+		})
 	}
-	publishedBefore := publishedModelEvents(*events)
-
-	// 同じバージョン 0 を基にした二人目の登録は、先の登録を上書きしない。
-	assertAuthorizationProblem(t, post(t, e, path, modelRequestFrom(0)), http.StatusConflict, "authorization_model_version_conflict")
-	// 最新より先のバージョンも一致しない。
-	assertAuthorizationProblem(t, post(t, e, path, modelRequestFrom(2)), http.StatusConflict, "authorization_model_version_conflict")
-	if got := latestModelVersion(t, e); got != 1 {
-		t.Fatalf("latest version after rejected publishes = %d, want 1", got)
+	if rec := post(t, e, assignmentsPath, map[string]any{"writes": writes}); rec.Code != http.StatusOK {
+		t.Fatalf("write status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if got := publishedModelEvents(*events); got != publishedBefore {
-		t.Fatalf("AuthorizationModelPublished count after rejected publishes = %d, want %d", got, publishedBefore)
+	var pages [][]string
+	var cursors []string
+	listURL := assignmentsPath + "?limit=1"
+	for range 3 {
+		rec := get(t, e, listURL)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		pages = append(pages, assignmentKeys(t, rec))
+		cursors = append(cursors, linkCursor(t, rec, "next"))
+		listURL = assignmentsPath + "?limit=1&cursor=" + url.QueryEscape(cursors[len(cursors)-1])
 	}
-
-	missing := referenceModelRequest()
-	delete(missing, "expected_version")
-	assertAuthorizationProblem(t, post(t, e, path, missing), http.StatusBadRequest, "invalid_request")
-	assertAuthorizationProblem(t, post(t, e, path, modelRequestFrom(-1)), http.StatusBadRequest, "invalid_request")
-	if got := latestModelVersion(t, e); got != 1 {
-		t.Fatalf("latest version after malformed publishes = %d, want 1", got)
+	if got := slices.Concat(pages...); !slices.Equal(got, []string{"agent:a1", "agent:a2", "agent:a3"}) {
+		t.Fatalf("pages=%v, want three single pages in dictionary order", pages)
 	}
-
-	rec := post(t, e, path, modelRequestFrom(1))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("publish from the latest version status=%d body=%s", rec.Code, rec.Body.String())
+	if cursors[0] == "" || cursors[1] == "" || cursors[2] != "" {
+		t.Fatalf("next cursors=%v, want next on all but the last page", cursors)
 	}
-	if got := latestModelVersion(t, e); got != 2 {
-		t.Fatalf("latest version after publishing from 1 = %d, want 2", got)
+	middle := get(t, e, assignmentsPath+"?limit=1&cursor="+url.QueryEscape(cursors[0]))
+	prev := linkCursor(t, middle, "prev")
+	if prev == "" {
+		t.Fatal("a middle page must offer prev")
+	}
+	if back := assignmentKeys(t, get(t, e, assignmentsPath+"?limit=1&cursor="+url.QueryEscape(prev))); !slices.Equal(back, pages[0]) {
+		t.Fatalf("prev page=%v, want %v", back, pages[0])
+	}
+	if bad := get(t, e, assignmentsPath+"?limit=1&resource_id=other&cursor="+url.QueryEscape(cursors[0])); bad.Code != http.StatusBadRequest {
+		t.Fatalf("cursor under a changed filter: status=%d body=%s", bad.Code, bad.Body.String())
 	}
 }

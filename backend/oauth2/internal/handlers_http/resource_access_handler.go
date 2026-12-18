@@ -2,6 +2,7 @@
 package handlers_http
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -57,8 +59,27 @@ type approvedOperationResponse struct {
 const (
 	maxOperationKeyLength        = 256
 	maxOperationParametersLength = 64 << 10
-	maxAttributesLength          = 16 << 10
+	// 八つの上限と版で 1 KiB 程度に収まる。
+	maxGatewayRuleLength = 4 << 10
 )
+
+// decodeGatewayRule は gateway_rule の JSON を読む。省略は規則の結果のない評価である。
+// 形の検査は評価のユースケースが行い、ここでは未知の項目と大きすぎる本文を断る。
+func decodeGatewayRule(raw string) (*rules.Result, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	if len(raw) > maxGatewayRuleLength {
+		return nil, false
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	var result rules.Result
+	if decoder.Decode(&result) != nil || decoder.More() {
+		return nil, false
+	}
+	return &result, true
+}
 
 // validOperationInput は REQ-OAUTH2-065 の形だけを確かめる。鍵を要求するかは規則が決めるので、
 // 空は「規則が求めるときに不足」として扱い、ここでは拒否しない。
@@ -94,7 +115,6 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		DPoPProof: form("dpop_proof"), HTM: form("htm"), HTU: form("htu"),
 		CertificateThumbprint: form("client_certificate_thumbprint"),
 		OperationKey:          form("operation_key"), OperationParameters: form("operation_parameters"),
-		Attributes:            form("attributes"),
 		TokenExchangeResource: form("token_exchange_resource"),
 		RequestID:             logging.RequestIDFromContext(c.Request().Context()),
 	}
@@ -108,10 +128,12 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "approval_start or approval_request_id is not acceptable"))
 	}
-	if len(in.Attributes) > maxAttributesLength {
+	gatewayRule, ruleOK := decodeGatewayRule(form("gateway_rule"))
+	if !ruleOK {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
-			support.OAuthErrorBody("invalid_request", "attributes is not acceptable"))
+			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
 	}
+	in.GatewayRule = gatewayRule
 	if in.Token == "" || in.ResourceType == "" || in.ResourceID == "" || in.Relation == "" {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "token, resource_type, resource_id and relation are required"))
@@ -136,6 +158,10 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
 	}, in, time.Now().UTC())
+	if errors.Is(err, tokenusecases.ErrInvalidGatewayRule) {
+		return support.NoStoreJSON(c, http.StatusBadRequest,
+			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
+	}
 	if errors.Is(err, tokenusecases.ErrOperationKeyRequired) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "operation_key is required for this operation"))

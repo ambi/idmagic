@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 // 判断があると読めるのは decision を持つ 200 だけである。
@@ -74,18 +75,32 @@ func TestEvaluatePermitsOnlyOnAnExplicitDecision(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-003: 選んだ attributes だけを評価の form に載せ、選んでいない評価には載せないこと
-func TestEvaluateSendsAttributesOnlyWhenSelected(t *testing.T) {
-	for _, attributes := range []string{`{"amount":80}`, ""} {
+//spec:covers REQ-MCPGATEWAY-017: 規則の結果を gateway_rule の JSON で送り、結果のない評価には載せないこと
+func TestEvaluateSendsTheGatewayRule(t *testing.T) {
+	version := strings.Repeat("ab", 32)
+	for _, tc := range []struct {
+		result *rules.Result
+		want   string
+	}{
+		{
+			&rules.Result{Version: version, Outcome: rules.RequireApproval, Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 3, WindowSeconds: 60}}},
+			`{"version":"` + version + `","outcome":"require_approval","limits":[{"by":["user"],"max_requests":3,"window_seconds":60}]}`,
+		},
+		{&rules.Result{Version: version, Outcome: rules.Allow}, `{"version":"` + version + `","outcome":"allow"}`},
+		{nil, ""},
+	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_ = r.ParseForm()
-			if got, sent := r.PostForm["attributes"]; (attributes == "") == sent || (sent && got[0] != attributes) {
-				t.Errorf("attributes = %v (want %q)", got, attributes)
+			if got, sent := r.PostForm["gateway_rule"]; (tc.want == "") == sent || (sent && got[0] != tc.want) {
+				t.Errorf("gateway_rule = %v (want %q)", got, tc.want)
+			}
+			if _, sent := r.PostForm["attributes"]; sent {
+				t.Error("attributes was sent")
 			}
 			_, _ = w.Write([]byte(`{"decision":true}`))
 		}))
 		client := Client{EvaluateURL: server.URL, ClientID: "rs", ClientSecret: "secret", HTTPClient: server.Client()}
-		if _, err := client.Evaluate(t.Context(), Request{Token: "t", Attributes: attributes}); err != nil {
+		if _, err := client.Evaluate(t.Context(), Request{Token: "t", GatewayRule: tc.result}); err != nil {
 			t.Fatal(err)
 		}
 		server.Close()

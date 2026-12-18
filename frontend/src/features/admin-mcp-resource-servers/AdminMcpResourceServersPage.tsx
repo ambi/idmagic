@@ -17,7 +17,6 @@ import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { editURL, newURL, McpResourceServerStatus } from './AdminMcpResourceServersShared'
-import { shellDictionary } from '../../components/shell.i18n'
 import { McpConnectionGuide } from './McpConnectionGuide'
 
 // AdminMcpResourceServersPage は MCP リソースサーバーの参照専用一覧。作成/編集は専用ルート
@@ -38,7 +37,6 @@ export function AdminMcpResourceServersPage({
   const [notice, setNotice] = useState('')
   const dict = useDictionary(adminMcpResourceServersDictionary)
   const common = useDictionary(commonDictionary)
-  const access = useDictionary(shellDictionary)
   const [target, setTarget] = useState<McpResourceServer | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -163,21 +161,6 @@ export function AdminMcpResourceServersPage({
                 >
                   {dict.accessTitle}
                 </Button>
-                {(selected.access_rules ?? []).some((rule) => !rule.tool) ? (
-                  <Button
-                    variant="outline"
-                    nativeButton={false}
-                    render={
-                      <a
-                        href={tenantURL(
-                          `/admin/authorization/access?server=${encodeURIComponent(selected.id)}`,
-                        )}
-                      />
-                    }
-                  >
-                    {access.authorization}
-                  </Button>
-                ) : null}
                 <Button
                   variant="outline"
                   nativeButton={false}

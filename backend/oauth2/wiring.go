@@ -52,7 +52,7 @@ func NewMemoryModule() Module {
 	return Module{
 		ClientRepo:                 db_memory.NewClientRepository(),
 		ConsentRepo:                db_memory.NewConsentRepository(),
-		AuthzDetailTypeRepo:        db_memory.NewAuthorizationDetailTypeRepository(),
+		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      db_memory.NewMcpResourceServerRepository(),
 		McpToolCatalogRepo:         db_memory.NewMcpToolCatalogRepository(),
 		AgentGuardrailPolicies:     db_memory.NewAgentGuardrailPolicyRepository(),
@@ -79,7 +79,7 @@ func NewPostgresModule(pool postgres.DB) Module {
 	return Module{
 		ClientRepo:                 &clientpostgres.OAuth2ClientRepository{Pool: pool},
 		ConsentRepo:                &consentpostgres.ConsentRepository{Pool: pool},
-		AuthzDetailTypeRepo:        &db_postgres.AuthorizationDetailTypeRepository{Pool: pool},
+		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      &db_postgres.McpResourceServerRepository{Pool: pool},
 		McpToolCatalogRepo:         &db_postgres.McpToolCatalogRepository{Pool: pool},
 		AgentGuardrailPolicies:     &db_postgres.AgentGuardrailPolicyRepository{Pool: pool},

@@ -105,18 +105,17 @@ type DemoApplicationSeed struct {
 }
 
 type DevelopmentDemoSeed struct {
-	ClientID                string                `yaml:"client_id" json:"client_id"`
-	ClientRedirectURIs      []string              `yaml:"client_redirect_uris" json:"client_redirect_uris"`
-	Users                   []DemoUserSeed        `yaml:"users" json:"users"`
-	Groups                  []DemoGroupSeed       `yaml:"groups" json:"groups"`
-	AuthorizationDetailType string                `yaml:"authorization_detail_type" json:"authorization_detail_type"`
-	WsFedRealm              string                `yaml:"wsfed_realm" json:"wsfed_realm"`
-	WsFedDisplayName        string                `yaml:"wsfed_display_name" json:"wsfed_display_name"`
-	WsFedReplyURLs          []string              `yaml:"wsfed_reply_urls" json:"wsfed_reply_urls"`
-	SamlEntityID            string                `yaml:"saml_entity_id" json:"saml_entity_id"`
-	SamlDisplayName         string                `yaml:"saml_display_name" json:"saml_display_name"`
-	SamlACSURLs             []string              `yaml:"saml_acs_urls" json:"saml_acs_urls"`
-	Applications            []DemoApplicationSeed `yaml:"applications" json:"applications"`
+	ClientID           string                `yaml:"client_id" json:"client_id"`
+	ClientRedirectURIs []string              `yaml:"client_redirect_uris" json:"client_redirect_uris"`
+	Users              []DemoUserSeed        `yaml:"users" json:"users"`
+	Groups             []DemoGroupSeed       `yaml:"groups" json:"groups"`
+	WsFedRealm         string                `yaml:"wsfed_realm" json:"wsfed_realm"`
+	WsFedDisplayName   string                `yaml:"wsfed_display_name" json:"wsfed_display_name"`
+	WsFedReplyURLs     []string              `yaml:"wsfed_reply_urls" json:"wsfed_reply_urls"`
+	SamlEntityID       string                `yaml:"saml_entity_id" json:"saml_entity_id"`
+	SamlDisplayName    string                `yaml:"saml_display_name" json:"saml_display_name"`
+	SamlACSURLs        []string              `yaml:"saml_acs_urls" json:"saml_acs_urls"`
+	Applications       []DemoApplicationSeed `yaml:"applications" json:"applications"`
 }
 
 type Generator struct {

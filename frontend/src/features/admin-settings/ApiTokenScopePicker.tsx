@@ -44,11 +44,6 @@ const managementResources: ScopeResource[] = [
   resource('applicationsScopeResourceLabel', 'applications:read', 'applications:write'),
   resource('oauthClientsScopeResourceLabel', 'oauth-clients:read', 'oauth-clients:write'),
   resource(
-    'authorizationDetailTypesScopeResourceLabel',
-    'authorization-detail-types:read',
-    'authorization-detail-types:write',
-  ),
-  resource(
     'mcpResourceServersScopeResourceLabel',
     'mcp-resource-servers:read',
     'mcp-resource-servers:write',

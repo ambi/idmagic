@@ -7,7 +7,6 @@ import (
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
 	accessinternalports "github.com/ambi/idmagic/backend/accesscontrol/internal/ports"
-	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // TupleWriteOutcome は適用件数と適用後の整合トークン。
@@ -27,29 +26,10 @@ func WriteRelationTuples(
 	write accessinternalports.TupleWrite,
 	now time.Time,
 ) (TupleWriteOutcome, error) {
-	// 組み込み型だけの差分は利用者のモデルを不要にする。混在する通常型は従来どおり公開モデルで検証する。
-	onlyOperations := len(write.Writes)+len(write.Deletes)+len(write.DeleteObjects) > 0
-	for _, tuple := range append(append([]accessdomain.RelationTuple{}, write.Writes...), write.Deletes...) {
-		onlyOperations = onlyOperations && tuple.Resource.Type == spec.ResourceTypeMcpOperation
-	}
-	for _, object := range write.DeleteObjects {
-		onlyOperations = onlyOperations && object.Type == spec.ResourceTypeMcpOperation
-	}
-	modelType := ""
-	if onlyOperations {
-		modelType = spec.ResourceTypeMcpOperation
-	}
-	model, err := modelForResource(ctx, d, tenantID, modelType)
-	if err != nil {
-		return TupleWriteOutcome{}, err
-	}
+	model := accessdomain.McpOperationModel(tenantID)
 	seen := map[string]struct{}{}
 	for _, t := range write.Writes {
-		tupleModel := model
-		if t.Resource.Type == spec.ResourceTypeMcpOperation {
-			tupleModel = accessdomain.McpOperationModel(tenantID)
-		}
-		if err := tupleModel.ValidateTuple(t); err != nil {
+		if err := model.ValidateTuple(t); err != nil {
 			return TupleWriteOutcome{}, err
 		}
 		seen[t.Key()] = struct{}{}
@@ -61,11 +41,6 @@ func WriteRelationTuples(
 		}
 		if _, conflict := seen[t.Key()]; conflict {
 			return TupleWriteOutcome{}, fmt.Errorf("%w: %s appears in both writes and deletes", accessdomain.ErrTupleInvalid, t)
-		}
-	}
-	for _, object := range write.DeleteObjects {
-		if object.Type == "" || object.ID == "" {
-			return TupleWriteOutcome{}, fmt.Errorf("%w: delete_objects entries require a type and an id", accessdomain.ErrTupleInvalid)
 		}
 	}
 

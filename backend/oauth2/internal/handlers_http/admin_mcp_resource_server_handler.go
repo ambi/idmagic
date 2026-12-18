@@ -3,8 +3,11 @@
 package handlers_http
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +16,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -24,14 +28,54 @@ type mcpResourceServerRequest struct {
 	Name       string                                   `json:"name"`
 	Scopes     []string                                 `json:"scopes"`
 	// ClientID と AccessRules は、更新で省くと変えない (REQ-OAUTH2-064)。
-	ClientID    *string                             `json:"client_id"`
-	AccessRules []oauthdomain.ResourceAccessRule    `json:"access_rules"`
-	State       oauthdomain.McpResourceServerState  `json:"state"`
-	Hosting     *oauthdomain.HostedMcpConfiguration `json:"hosting"`
+	ClientID    *string                            `json:"client_id"`
+	AccessRules []oauthdomain.ResourceAccessRule   `json:"access_rules"`
+	State       oauthdomain.McpResourceServerState `json:"state"`
+	Hosting     *hostedMcpConfigurationRequest     `json:"hosting"`
 	// Downstream は省くと変えず、null なら除く (REQ-OAUTH2-117)。
 	Downstream json.RawMessage `json:"downstream"`
 	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
 	AIApplicationIDs *[]string `json:"ai_application_ids"`
+}
+
+// hostedMcpConfigurationRequest は hosting の本文である。gateway_rules は API では tools と読み取り専用の version を持ち、
+// 保存はツール名から規則への対応だけを持つ (REQ-OAUTH2-123)。
+type hostedMcpConfigurationRequest struct {
+	oauthdomain.HostedMcpConfiguration
+	GatewayRules json.RawMessage `json:"gateway_rules"`
+}
+
+type gatewayRulesRequest struct {
+	Tools map[string]json.RawMessage `json:"tools"`
+	// Version は応答の値を送り返す画面のために受け、読まない。
+	Version string `json:"version"`
+}
+
+func (r *hostedMcpConfigurationRequest) domain() (*oauthdomain.HostedMcpConfiguration, error) {
+	if r == nil {
+		return nil, nil //nolint:nilnil // hosting を省いた本文はマネージド型の設定を持たない。
+	}
+	hosting := r.HostedMcpConfiguration
+	hosting.GatewayRules = nil
+	if len(r.GatewayRules) > 0 {
+		var input gatewayRulesRequest
+		decoder := json.NewDecoder(bytes.NewReader(r.GatewayRules))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil {
+			return nil, fmt.Errorf("hosting.gateway_rules: %w", err)
+		}
+		hosting.GatewayRules = make(map[string]mcprules.ToolRule, len(input.Tools))
+		for _, name := range slices.Sorted(maps.Keys(input.Tools)) {
+			var rule mcprules.ToolRule
+			decoder := json.NewDecoder(bytes.NewReader(input.Tools[name]))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&rule); err != nil {
+				return nil, fmt.Errorf("hosting.gateway_rules.tools[%q]: %w", name, err)
+			}
+			hosting.GatewayRules[name] = rule
+		}
+	}
+	return &hosting, nil
 }
 
 // applyDownstream は本文の downstream を登録へ写す。読めない値は不正な本文として扱う。
@@ -188,6 +232,10 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
+	hosting, err := req.Hosting.domain()
+	if err != nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
+	}
 	if req.Hosting == nil && strings.TrimSpace(req.Resource) == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource is required.")
 	}
@@ -218,7 +266,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	m := &oauthdomain.McpResourceServer{
 		ScopeHints: req.ScopeHints,
 		TenantID:   tenantID, ID: id, Resource: req.Resource,
-		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state, Hosting: req.Hosting,
+		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state, Hosting: hosting,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if req.ClientID != nil {
@@ -273,7 +321,11 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "The hosting mode and public URL are immutable.")
 	}
 	if req.Hosting != nil {
-		existing.Hosting = req.Hosting
+		hosting, err := req.Hosting.domain()
+		if err != nil {
+			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
+		}
+		existing.Hosting = hosting
 	}
 	// resource (canonical URI) は不変 — 発行済みトークンの aud 意味が変わるため更新不可。
 	expectedUpdatedAt := existing.UpdatedAt
@@ -368,17 +420,17 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 }
 
 func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt *time.Time) error {
-	// 長さの違反は汎用 API の 422 へ渡し、CEL の構文や組み合わせの 400 と分ける。
-	for _, rule := range m.AccessRules {
-		if rule.Condition == nil {
-			continue
-		}
-		for _, field := range []struct{ name, value string }{
-			{"deny_when", rule.Condition.DenyWhen},
-			{"require_approval_when", rule.Condition.RequireApprovalWhen},
-		} {
-			if err := spec.CheckMaxChars("access_rules.condition."+field.name, field.value, oauthdomain.MaxConditionExpressionChars); err != nil {
-				return err
+	// 長さの違反は汎用 API の 422 へ渡し、CEL の構文や組み合わせの 400 と分ける (REQ-OAUTH2-123)。
+	if m.Hosting != nil {
+		for _, name := range slices.Sorted(maps.Keys(m.Hosting.GatewayRules)) {
+			rule := m.Hosting.GatewayRules[name]
+			for _, field := range []struct{ name, value string }{
+				{"deny_when", rule.DenyWhen},
+				{"require_approval_when", rule.RequireApprovalWhen},
+			} {
+				if err := spec.CheckMaxChars("hosting.gateway_rules.tools."+name+"."+field.name, field.value, mcprules.MaxExpressionChars); err != nil {
+					return err
+				}
 			}
 		}
 	}

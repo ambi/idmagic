@@ -78,8 +78,11 @@ idmagic:
   realm_url: https://idp.example/realms/default
   client_id: "<評価用のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/secret
-mapping:
-  catalog: true
+catalog: true
+rules:
+  tools:
+    publish_document:
+      require_approval: true
 ```
 
 ```sh
@@ -90,22 +93,14 @@ idmagic-mcp-gateway --config gateway.yaml
 `https://mcp.example/mcp` から `127.0.0.1:8090` への転送は、TLS を終端するリバースプロキシで行う。
 起動したゲートウェイは MCP サーバーのツールの一覧を IdMagic へ報告する。
 
-### 3. ツールを公開し、条件と承認を設定する
+`rules` の `publish_document` は、文書の公開に毎回人の承認を求める。
+規則の書き方は [Gateway の規則](../../docs/modules/mcp-gateway/features/runtime.md#gateway-の規則)が定める。
+
+### 3. ツールを公開する
 
 接続先の編集で、報告された 4 つのツールを「公開する」。
-次に「条件や上限を JSON で編集する」を開く。
-欄には公開したツールごとの規則が配列で入っているので、`tool.name` が `write_document` と `publish_document` の要素に、それぞれ次のキーを足して更新する。
-
-```json
-{ "condition": { "deny_when": "token.principal_type == \"agent\"" } }
-```
-
-```json
-{ "requires_approved_operation": true, "authorization_detail_type": "document_publication" }
-```
-
-一つ目の `deny_when` の式は、Agent が自分の資格で呼んだ更新を拒否する。
-条件の書き方は[条件の評価](../../docs/modules/oauth2/features/resource-access.md#条件の評価)を参照する。
+変更度は、`read_document` を「変更しない」、`write_document` と `publish_document` を「取り消せない変更」にする。
+Agent が自分の資格で更新できないことは、次の手順で Agent に「読み取りだけ」の段階を割り当てて表す。
 
 ### 4. Agent を登録する
 

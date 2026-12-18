@@ -30,9 +30,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | addApp | ready | AI アプリを追加 | 常時 | IdMagic.Application.Operations.CreateAdminApplication、IdMagic.Application.Operations.UpdateApplicationOidcConfig、IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 同じ URL のアプリケーションを使うか作り、接続先の AI アプリに加える | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
 | removeApp | ready | AI アプリを外す | 常時 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 接続先の AI アプリから除く | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| assign | ready | 主体と段階を選んで割当を確定 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | その主体の段階を置き換えて一覧を更新する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteRelationTuples | その主体の段階の割当を削除して一覧を更新する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| check | ready | 利用者と Agent を選んで確認 | 常時 | IdMagic.Authorization.Operations.CheckAccess | 段階ごとの結論を表示する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| assign | ready | 主体と段階を選んで割当を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の段階を置き換えて一覧を更新する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の段階の割当を削除して一覧を更新する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| check | ready | 利用者と Agent を選んで確認 | 常時 | IdMagic.Authorization.Operations.CheckMcpAssignment | 段階ごとの結論を表示する | [接続先](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 

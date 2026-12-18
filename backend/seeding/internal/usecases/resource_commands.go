@@ -21,7 +21,6 @@ type ResourceCommands interface {
 	CreateGroup(context.Context, *groupdomain.Group) error
 	AddGroupMember(context.Context, *groupdomain.GroupMember) error
 	CreateTOTP(context.Context, *totpdomain.MfaFactor) error
-	CreateAuthorizationDetailType(context.Context, *oauthdomain.AuthorizationDetailType) error
 	CreateRelyingParty(context.Context, *wsfeddomain.WsFedRelyingParty) error
 	CreateServiceProvider(context.Context, *samldomain.SamlServiceProvider) error
 	CreateApplication(context.Context, *appdomain.Application) error

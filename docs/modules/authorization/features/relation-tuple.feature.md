@@ -1,20 +1,16 @@
 # Feature: 関係タプルの例
 
-## Rule: REQ-AUTHORIZATION-002 関係タプルの書き込みは登録済みモデルに適合するものだけを一括で適用する
-
-### Background:
-
-- Given テナントに認可モデルが登録済みである
+## Rule: REQ-AUTHORIZATION-002 関係タプルの書き込みは組み込みの割当の形に適合するものだけを一括で適用する
 
 ### Example: EX-AUTHORIZATION-002-01 通常経路
 
-- When 管理者が追加と削除を含む差分を WriteRelationTuples へ渡す
+- When 管理者が追加と削除を含む割当の差分を WriteMcpAssignments へ渡す
 - Then 差分は 1 トランザクションで適用され、既に存在する組の再追加は冪等に扱われる
-- Then レスポンスは書き込み後の整合トークンを返し、以後の判定へ渡せる
+- Then レスポンスは書き込み後の整合トークンを返す
 
 ### Scenario Outline: 条件ごとの結果
 
-- When 管理者が追加と削除を含む差分を WriteRelationTuples へ渡す
+- When 管理者が追加と削除を含む割当の差分を WriteMcpAssignments へ渡す
 - But <condition>
 - Then <result>
 
@@ -22,16 +18,20 @@
 
   | example_id | condition | result |
   | --- | --- | --- |
-  | EX-AUTHORIZATION-002-02 | モデルが宣言していない型・関係を含む | RelationTupleInvalidError で拒否し、1 件も適用しない |
-  | EX-AUTHORIZATION-002-03 | `direct` 規則が許していない主体型またはワイルドカードを含む | RelationTupleInvalidError で拒否し、1 件も適用しない |
+  | EX-AUTHORIZATION-002-02 | 組み込みの型でない型か、定義にない段階を含む | RelationTupleInvalidError で拒否し、1 件も適用しない |
   | EX-AUTHORIZATION-002-04 | 同じ組が追加と削除の双方に現れる | RelationTupleInvalidError で拒否し、1 件も適用しない |
-  | EX-AUTHORIZATION-002-05 | テナントに認可モデルが未登録である | AuthorizationModelNotFoundError で拒否する |
 
-## Rule: REQ-AUTHORIZATION-008 オブジェクトの削除はその両側の関係タプルを取り除く
+## Rule: REQ-AUTHORIZATION-020 接続先の利用割当の書き込み、一覧、確認は管理者に限られる
 
-### Example: EX-AUTHORIZATION-008-01 通常経路
+### Example: EX-AUTHORIZATION-020-01 管理者でない利用者の書き込み
 
-- Given あるオブジェクトが、リソース側と主体側の双方でタプルに現れている
-- When 管理者がそのオブジェクトを削除対象として WriteRelationTuples へ渡す
-- Then そのオブジェクトを参照するタプルは、リソース側・主体側のいずれも残らない
-- Then 削除に依存していた間接的な関係は以後成立しなくなり、整合トークンが進む
+- Given "alice" は認証済みだが `admin` ロールを持たない
+- When "alice" が WriteMcpAssignments を呼ぶ
+- Then AccessDeniedError で拒否される
+- Then 割当は 1 件も書き込まれない
+
+### Example: EX-AUTHORIZATION-020-02 管理者でない利用者の一覧と確認
+
+- Given "alice" は認証済みだが `admin` ロールを持たない
+- When "alice" が ListMcpAssignments または CheckMcpAssignment を呼ぶ
+- Then AccessDeniedError で拒否され、応答は割当も判定も載せない

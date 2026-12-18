@@ -73,48 +73,10 @@ func TestMcpResourceServerAdminHTTPContracts(t *testing.T) {
 	}
 }
 
-//verify:operation CreateAuthorizationDetailType: authorization detail type の作成、取得、更新の HTTP 応答と保存結果
-//verify:operation GetAuthorizationDetailType: authorization detail type の作成、取得、更新の HTTP 応答と保存結果
-//verify:operation UpdateAuthorizationDetailType: authorization detail type の作成、取得、更新の HTTP 応答と保存結果
-func TestAuthorizationDetailTypeAdminHTTPContracts(t *testing.T) {
-	e := newAdminAuthzTypeHandler()
-	csrf, cookie := adminCSRF(t, e)
-	created := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/authorization-detail-types", csrf, cookie, validTypePayload()), http.StatusCreated)
-	if created["tenant_id"] != tenancydomain.DefaultTenantID || created["type"] != "data_access" || created["description"] != "文書アクセス" || created["display_template"] != "{datatypes} を {actions}" || created["state"] != "enabled" {
-		t.Fatalf("created=%v", created)
-	}
-	rules := created["schema"].(map[string]any)["rules"].([]any)
-	if len(rules) != 2 || rules[0].(map[string]any)["name"] != "actions" || rules[0].(map[string]any)["semantics"] != "set" || rules[0].(map[string]any)["required"] != true || !reflect.DeepEqual(rules[0].(map[string]any)["allowed"], []any{"read", "write"}) || rules[1].(map[string]any)["name"] != "datatypes" {
-		t.Fatalf("schema=%v", created["schema"])
-	}
-	oauthContractTime(t, created, "created_at")
-	oauthContractTime(t, created, "updated_at")
-	get := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/authorization-detail-types/data_access", csrf, cookie, nil), http.StatusOK)
-	if !reflect.DeepEqual(get, created) {
-		t.Fatalf("get=%v created=%v", get, created)
-	}
-	payload := validTypePayload()
-	delete(payload, "type")
-	payload["description"] = "Updated contract"
-	payload["state"] = "disabled"
-	updated := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/authorization-detail-types/data_access", csrf, cookie, payload), http.StatusOK)
-	if updated["type"] != created["type"] || updated["tenant_id"] != created["tenant_id"] || updated["created_at"] != created["created_at"] || updated["description"] != "Updated contract" || updated["state"] != "disabled" || updated["display_template"] != created["display_template"] || !reflect.DeepEqual(updated["schema"], created["schema"]) {
-		t.Fatalf("updated=%v", updated)
-	}
-	oauthContractTime(t, updated, "updated_at")
-	get = oauthContractJSON(t, adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/authorization-detail-types/data_access", csrf, cookie, nil), http.StatusOK)
-	if !reflect.DeepEqual(get, updated) {
-		t.Fatalf("update was not saved: get=%v updated=%v", get, updated)
-	}
-}
-
 //verify:operation CreateAdminOAuth2Client: 非管理者への 403 Problem Details
 //verify:operation GetAdminOAuth2Client: 非管理者への 403 Problem Details
 //verify:operation UpdateAdminOAuth2Client: 非管理者への 403 Problem Details
 //verify:operation DeleteAdminOAuth2Client: 非管理者への 403 Problem Details
-//verify:operation CreateAuthorizationDetailType: 非管理者への 403 Problem Details
-//verify:operation GetAuthorizationDetailType: 非管理者への 403 Problem Details
-//verify:operation UpdateAuthorizationDetailType: 非管理者への 403 Problem Details
 //verify:operation CreateAdminMcpResourceServer: 非管理者への 403 Problem Details
 //verify:operation GetAdminMcpResourceServer: 非管理者への 403 Problem Details
 //verify:operation UpdateAdminMcpResourceServer: 非管理者への 403 Problem Details
@@ -132,9 +94,6 @@ func TestOAuthAdminHTTPContractsRefuseNonAdmin(t *testing.T) {
 		{clients, http.MethodGet, "/api/admin/v1/clients/missing"},
 		{clients, http.MethodPatch, "/api/admin/v1/clients/missing"},
 		{clients, http.MethodDelete, "/api/admin/v1/clients/missing"},
-		{newAdminAuthzTypeHandler(), http.MethodPost, "/api/admin/v1/authorization-detail-types"},
-		{newAdminAuthzTypeHandler(), http.MethodGet, "/api/admin/v1/authorization-detail-types/missing"},
-		{newAdminAuthzTypeHandler(), http.MethodPatch, "/api/admin/v1/authorization-detail-types/missing"},
 		{newAdminMcpResourceServerHandler(), http.MethodPost, "/api/admin/v1/mcp-resource-servers"},
 		{newAdminMcpResourceServerHandler(), http.MethodGet, "/api/admin/v1/mcp-resource-servers/missing"},
 		{newAdminMcpResourceServerHandler(), http.MethodPatch, "/api/admin/v1/mcp-resource-servers/missing"},
@@ -154,7 +113,6 @@ func TestOAuthAdminHTTPContractsRefuseNonAdmin(t *testing.T) {
 }
 
 //verify:operation GetAdminOAuth2Client: 存在しない管理対象への 404 Problem Details
-//verify:operation GetAuthorizationDetailType: 存在しない管理対象への 404 Problem Details
 //verify:operation GetAdminMcpResourceServer: 存在しない管理対象への 404 Problem Details
 func TestOAuthAdminHTTPContractsRefuseMissingResources(t *testing.T) {
 	clients, _, _ := newAdminOAuth2ClientHandler(t)
@@ -163,7 +121,6 @@ func TestOAuthAdminHTTPContractsRefuseMissingResources(t *testing.T) {
 		path, code string
 	}{
 		{clients, "/api/admin/v1/clients/missing", "client_not_found"},
-		{newAdminAuthzTypeHandler(), "/api/admin/v1/authorization-detail-types/missing", "type_not_found"},
 		{newAdminMcpResourceServerHandler(), "/api/admin/v1/mcp-resource-servers/missing", "resource_server_not_found"},
 	} {
 		csrf, cookie := adminCSRF(t, resource.server)

@@ -774,25 +774,6 @@ CREATE TABLE group_agent_members (
 
 CREATE INDEX group_agent_members_agent_idx ON group_agent_members (tenant_id, agent_id);
 
-CREATE TABLE authorization_detail_types (
-    tenant_id UUID NOT NULL,
-    type TEXT NOT NULL,
-    description TEXT,
-    "schema" JSONB NOT NULL DEFAULT jsonb_build_object('rules', jsonb_build_array()),
-    display_template TEXT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'enabled'
-        CHECK (state IN ('disabled', 'enabled')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    impact JSONB,
-    PRIMARY KEY (tenant_id, type),
-    CONSTRAINT authorization_detail_types_tenant_id_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
-    CONSTRAINT authorization_detail_types_type_length CHECK (char_length(type) <= 100),
-    CONSTRAINT authorization_detail_types_description_length CHECK (description IS NULL OR char_length(description) <= 500),
-    CONSTRAINT authorization_detail_types_display_template_length CHECK (char_length(display_template) <= 500)
-);
-
 CREATE TABLE mcp_resource_servers (
     tenant_id UUID NOT NULL,
     id UUID PRIMARY KEY,
@@ -1420,7 +1401,6 @@ CREATE TABLE api_tokens (
             'audit:read',
             'applications:read', 'applications:write',
             'oauth-clients:read', 'oauth-clients:write',
-            'authorization-detail-types:read', 'authorization-detail-types:write',
             'mcp-resource-servers:read', 'mcp-resource-servers:write',
             'saml:read', 'saml:write',
             'wsfed:read', 'wsfed:write',
@@ -2284,18 +2264,6 @@ CREATE TABLE received_security_events (
         FOREIGN KEY (stream_id) REFERENCES ssf_streams(id) ON DELETE CASCADE,
     CONSTRAINT received_security_events_stream_jti_key
         UNIQUE (stream_id, set_jti)
-);
-
-CREATE TABLE authorization_models (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    version INTEGER NOT NULL,
-    definition JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT authorization_models_tenant_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
-    CONSTRAINT authorization_models_tenant_version_key
-        UNIQUE (tenant_id, version)
 );
 
 CREATE TABLE authorization_relation_tuples (

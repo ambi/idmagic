@@ -132,7 +132,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：243
+経路の数：239
 
 | 経路 | メソッド |
 | --- | --- |
@@ -224,12 +224,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/applications/{id}/sign-in-policy` | GET, PUT |
 | `/api/admin/v1/applications/{id}/wsfed` | PATCH |
 | `/api/admin/v1/audit-events/{id}` | GET |
-| `/api/admin/v1/authorization-detail-types` | GET, POST |
-| `/api/admin/v1/authorization-detail-types/{type}` | DELETE, GET, PATCH |
-| `/api/admin/v1/authorization/check` | POST |
-| `/api/admin/v1/authorization/list-accessible-resources` | POST |
-| `/api/admin/v1/authorization/model` | GET, POST |
-| `/api/admin/v1/authorization/relation-tuples` | GET, POST |
 | `/api/admin/v1/clients` | GET, POST |
 | `/api/admin/v1/clients/{client_id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/consents` | GET |
@@ -283,6 +277,8 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/lifecycle-workflows/{workflow_id}/disable` | POST |
 | `/api/admin/v1/lifecycle-workflows/{workflow_id}/enable` | POST |
 | `/api/admin/v1/lifecycle-workflows/{workflow_id}/runs` | GET |
+| `/api/admin/v1/mcp-assignments` | GET, POST |
+| `/api/admin/v1/mcp-assignments/check` | POST |
 | `/api/admin/v1/mcp-resource-servers` | GET, POST |
 | `/api/admin/v1/mcp-resource-servers/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/mcp-resource-servers/{id}/tool-catalog` | GET |

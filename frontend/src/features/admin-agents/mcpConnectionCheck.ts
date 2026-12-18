@@ -5,7 +5,6 @@ import type {
   AgentGuardrailPolicy,
   AgentGuardrailPolicySet,
   McpResourceServer,
-  ResourceAccessRule,
   ToolCatalog,
 } from '../../types'
 
@@ -32,10 +31,8 @@ export type ConnectionCheckGap =
   | 'assignment_unknown'
   | 'token_limits_scope'
   | 'agent_guardrail_resource'
-  | 'agent_guardrail_detail_type'
   | 'agent_guardrail_expired'
   | 'tenant_guardrail_resource'
-  | 'tenant_guardrail_detail_type'
   | 'tenant_guardrail_expired'
   | 'catalog_not_received'
   | 'catalog_fetch_failed'
@@ -60,12 +57,10 @@ function coversScopes(clientScopes: string[], required: string[]): boolean {
 const GUARDRAIL_GAPS = {
   agent: {
     resource: 'agent_guardrail_resource',
-    detailType: 'agent_guardrail_detail_type',
     expired: 'agent_guardrail_expired',
   },
   tenant: {
     resource: 'tenant_guardrail_resource',
-    detailType: 'tenant_guardrail_detail_type',
     expired: 'tenant_guardrail_expired',
   },
 } as const satisfies Record<string, Record<string, ConnectionCheckGap>>
@@ -77,7 +72,6 @@ function guardrailDeniedGaps(
   layer: keyof typeof GUARDRAIL_GAPS,
   policy: AgentGuardrailPolicy | undefined,
   server: McpResourceServer,
-  detailTypes: string[],
   now: Date,
 ): ConnectionCheckGap[] {
   if (!policy) return []
@@ -92,14 +86,6 @@ function guardrailDeniedGaps(
   ) {
     result.push(gaps.resource)
   }
-  const allowedTypes = policy.allowed_authorization_detail_types
-  if (
-    allowedTypes !== undefined &&
-    detailTypes.some((type) => !allowedTypes.includes(type)) &&
-    deny(policy.on_violation?.allowed_authorization_detail_types)
-  ) {
-    result.push(gaps.detailType)
-  }
   if (
     policy.expires_at !== undefined &&
     now.getTime() >= new Date(policy.expires_at).getTime() &&
@@ -108,16 +94,6 @@ function guardrailDeniedGaps(
     result.push(gaps.expired)
   }
   return result
-}
-
-// requiredDetailTypes は、割当済みの規則がトークンに求める認可詳細の種類を集める。
-function requiredDetailTypes(rules: ResourceAccessRule[]): string[] {
-  const types = new Set<string>()
-  for (const rule of rules) {
-    if (rule.authorization_detail_type) types.add(rule.authorization_detail_type)
-    if (rule.condition?.approval_detail_type) types.add(rule.condition.approval_detail_type)
-  }
-  return [...types]
 }
 
 // checkMcpConnections は、接続先ごとに四項目の状態を保存値から求める (REQ-OAUTH2-094)。
@@ -165,10 +141,9 @@ export function checkMcpConnections({
     ) {
       tokenLimits.push('token_limits_scope')
     }
-    const detailTypes = requiredDetailTypes(assigned)
     tokenLimits.push(
-      ...guardrailDeniedGaps('agent', guardrails.agent, server, detailTypes, now),
-      ...guardrailDeniedGaps('tenant', guardrails.tenant_default, server, detailTypes, now),
+      ...guardrailDeniedGaps('agent', guardrails.agent, server, now),
+      ...guardrailDeniedGaps('tenant', guardrails.tenant_default, server, now),
     )
 
     const catalog = catalogs[server.id]

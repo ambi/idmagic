@@ -16,6 +16,7 @@ import (
 	approvalports "github.com/ambi/idmagic/backend/oauth2/internal/approval/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -54,7 +55,7 @@ func newStartFixture(t *testing.T) *startFixture {
 		t: t, now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC), store: approvalmemory.NewApprovalRequestStore(),
 		notified: &recordedNotifications{}, relation: accessports.RelationDecision{Permitted: true}, rule: approvedRule(),
 	}
-	f.servers = evalServer(t, f.rule)
+	f.servers = evalServer(t, f.rule, toolEvaluationRule("d2"))
 	return f
 }
 
@@ -150,7 +151,7 @@ func TestEvaluationStartsAnApprovalAndPermitsItsReferenceOnce(t *testing.T) {
 	}
 	rec := f.stored(approval.ID)
 	wantDetail := spec.AuthorizationDetail{
-		Type: "payment", Locations: []string{evalResource}, Actions: []string{"viewer"}, Identifier: "d1",
+		Type: oauthdomain.ApprovedOperationDetailType, Locations: []string{evalResource}, Actions: []string{spec.RelationMcpInvoke}, Identifier: "d1",
 		Fields: map[string]any{"amount": float64(100)},
 	}
 	if rec.State != spec.ApprovalPending || rec.UserID != "alice" || rec.ClientID != "generic-client" || rec.AgentID != nil ||
@@ -308,8 +309,8 @@ func TestApprovalStartIsLimitedToMissingApprovals(t *testing.T) {
 	})
 	t.Run("承認が不要な操作", func(t *testing.T) {
 		f := newStartFixture(t)
-		f.servers = evalServer(t, evalRule)
 		in := startRequest("k", parameters)
+		in.GatewayRule = gatewayRule(rules.Allow)
 		in.ApprovalRequestID = "0b6f2c8e-6a59-4f1e-9a0f-3f1d6c2b7a10"
 		if decision := f.evaluate(startUserToken(), in); !decision.Permitted || decision.ApprovedOperation != nil || len(f.notified.sent) != 0 {
 			t.Fatalf("decision=%+v notifications=%d", decision, len(f.notified.sent))

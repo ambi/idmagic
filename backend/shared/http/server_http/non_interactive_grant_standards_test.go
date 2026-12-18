@@ -66,7 +66,7 @@ const (
 	nigUsername         = "alice"
 	nigPassword         = "non-interactive-password-1234"
 	nigScope            = "openid profile payments"
-	nigDetailType       = "payment_initiation"
+	nigDetailType       = spec.ApprovedOperationDetailType
 	nigVerifier         = "non-interactive-grant-standards-pkce-verifier-0123456789"
 )
 
@@ -189,25 +189,7 @@ func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 
-	// binding_message の標準要件は「クライアント、要求スコープ、authorization_details と
-	// 併せて示す」ことを言っている。構造化された詳細を持てる型が登録されていないと、
-	// 4 つを併せて示していることを区別する事例が作れない。
 	detailTypes := oauth2.NewMemoryModule().AuthzDetailTypeRepo
-	_ = detailTypes.Save(context.Background(), &oauthdomain.AuthorizationDetailType{
-		TenantID: tenancydomain.DefaultTenantID, Type: nigDetailType,
-		Description: "支払いの開始", DisplayTemplate: "{actions} を実行する",
-		State: oauthdomain.DetailTypeEnabled,
-		Schema: oauthdomain.AuthorizationDetailsSchema{
-			Rules: []oauthdomain.AuthorizationDetailFieldRule{
-				{
-					Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true,
-					Allowed: []string{"initiate", "status"},
-				},
-				{Name: "instructedAmount", Semantics: oauthdomain.DetailFieldAtMost, Required: true},
-			},
-		},
-		CreatedAt: now, UpdatedAt: now,
-	})
 
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
@@ -833,7 +815,7 @@ func TestApprovalListCarriesBindingMessageWithTheRequestItBinds(t *testing.T) {
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, _ := fixture.signIn(t)
 
-	details := `[{"type":"` + nigDetailType + `","actions":["initiate"],"fields":{"instructedAmount":100}}]`
+	details := `[{"type":"` + nigDetailType + `","actions":["invoke"],"locations":["https://mcp.example"],"identifier":"send_payment","fields":{"amount":100}}]`
 	status, body := fixture.startBackchannelAuthentication(t, map[string]string{
 		"scope": "openid profile payments", "binding_message": "W-123",
 		"authorization_details": details,

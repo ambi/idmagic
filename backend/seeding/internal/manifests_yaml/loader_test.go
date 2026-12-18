@@ -36,7 +36,6 @@ resources:
       users:
         - {id: user, preferred_username: user, email: user@example.com, roles: []}
       groups: []
-      authorization_detail_type: payment_initiation
       wsfed_realm: demo
       wsfed_display_name: Demo
       wsfed_reply_urls: []

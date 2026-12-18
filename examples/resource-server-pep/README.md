@@ -15,7 +15,7 @@
 
 ## 承認した操作
 
-規則が `requires_approved_operation` を持つ操作では、`Operation.Key` に業務要求ごとの鍵を、`Operation.Parameters` に実際に使う引数の JSON オブジェクトを渡す。
+自身の規則の結果（`gateway_rule`）が承認を求める操作では、`Operation.Key` に業務要求ごとの鍵を、`Operation.Parameters` に実際に使う引数の JSON オブジェクトを渡す。
 業務処理は `OperationLedger` のように鍵ごとの結果を自身の記録として確定する。
 成功と不明の結果は再実行せず、確実に失敗したときだけ同じ鍵で再実行してよい。
 結果は応答の `approval_request_id` と `operation_digest` とともに記録する。

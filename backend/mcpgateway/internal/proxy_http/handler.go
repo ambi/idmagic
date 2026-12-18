@@ -25,6 +25,7 @@ import (
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 // 実装が定義できる範囲 (-32000 から -32019) から割り当てるコードである。
@@ -87,8 +88,9 @@ type Options struct {
 	RealmURL       string
 	AllowedOrigins []string
 	MaxBodyBytes   int64
-	Mapping        mcpgatewaydomain.Mapping
-	Evaluator      Evaluator
+	// Rules はツールごとの規則で、nil なら規則を持たない (REQ-MCPGATEWAY-017)。
+	Rules     *rules.Set
+	Evaluator Evaluator
 	// DownstreamResource と Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
 	DownstreamResource string
 	Downstream         Exchanger
@@ -217,8 +219,13 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	record.method = message.Method
 	record.rpcID = message.ID
 	record.tool = truncateRunes(message.ToolName, maxLoggedValue)
-	evaluation := mcpgatewaydomain.Decide(message, h.options.Mapping)
-	record.toolLabel = evaluation.ToolLabel
+	evaluation := mcpgatewaydomain.Decide(message)
+	if message.Method == mcpgatewaydomain.MethodToolsCall {
+		record.toolLabel = mcpgatewaydomain.UnmappedTool
+		if h.options.Rules.Has(message.ToolName) {
+			record.toolLabel = message.ToolName
+		}
+	}
 	record.operation = evaluation.Operation
 	switch evaluation.Kind {
 	case mcpgatewaydomain.MethodNotFound:
@@ -240,9 +247,8 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	started := time.Now()
 	in := evaluation_http.Request{
 		CorrelationID: record.correlationID, Token: token, Operation: evaluation.Operation, HTU: h.options.Resource.String(),
-		Attributes: evaluation.Attributes,
 	}
-	if message.Method == mcpgatewaydomain.MethodToolsCall && evaluation.Kind == mcpgatewaydomain.EvaluateAndForward {
+	if message.Method == mcpgatewaydomain.MethodToolsCall {
 		parameters, err := json.Marshal(message.Arguments)
 		if err != nil {
 			record.outcome = outcomeDenied
@@ -260,16 +266,16 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		// 要求ごとに別の鍵を使う。同じ承認の再送も並行要求も、最初の使用と同じ組にはしない。
 		in.OperationKey = newCorrelationID()
 		in.OperationParameters = string(parameters)
+		// 規則は評価の直前の時刻で求め、結果を評価に添えて一回の往復に収める (REQ-MCPGATEWAY-017)。
+		result := h.options.Rules.Evaluate(message.ToolName, in.OperationParameters, time.Now())
+		in.GatewayRule = &result
 	}
 	if len(proof) == 1 {
 		in.DPoPProof = proof[0]
 	}
-	// 転送しない宣言のないツールには、下流へ渡す根拠を発行させない。
-	if evaluation.Kind == mcpgatewaydomain.EvaluateAndForward {
-		in.TokenExchangeResource = h.options.DownstreamResource
-	}
+	in.TokenExchangeResource = h.options.DownstreamResource
 	// Envoy は 200 を許可と読むので、InputRequiredResult を返せる proxy だけが承認へ導く。
-	guidesApproval := message.Method == mcpgatewaydomain.MethodToolsCall && evaluation.Kind == mcpgatewaydomain.EvaluateAndForward && !h.options.EnvoyExtAuthz
+	guidesApproval := message.Method == mcpgatewaydomain.MethodToolsCall && !h.options.EnvoyExtAuthz
 	if guidesApproval {
 		reference, ours, refusal := h.approvalReference(message, time.Now())
 		if refusal != "" {
@@ -332,19 +338,14 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
 		return
 	}
-	if evaluation.Kind != mcpgatewaydomain.EvaluateAndForward {
-		record.outcome = outcomeDenied
-		record.reasons = []string{"tool_not_mapped"}
-		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
-		return
-	}
 	if h.options.EnvoyExtAuthz {
 		record.outcome = outcomePermitted
 		w.Header().Set(envoyHeadersToRemove, credentialHeadersToStrip)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	if h.options.Mapping.Catalog && message.Method == mcp.MethodToolsList {
+	// 一覧は評価の allowed_tools で絞り込む (REQ-MCPGATEWAY-015)。
+	if message.Method == mcp.MethodToolsList {
 		if !mcp.ValidAllowedTools(result.AllowedTools) {
 			record.outcome = outcomeUnavailable
 			writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "tool list authorization is unavailable", nil)

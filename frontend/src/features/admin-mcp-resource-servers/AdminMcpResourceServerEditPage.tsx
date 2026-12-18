@@ -52,6 +52,7 @@ export function AdminMcpResourceServerEditPage({
     name: form.name,
     scopes: form.scopes,
     accessRules: form.accessRules,
+    gatewayRules: JSON.stringify(form.gatewayRules),
     upstreamURL: form.upstreamURL,
     connectorId: form.connectorId,
     downstreamResource: form.downstreamResource,

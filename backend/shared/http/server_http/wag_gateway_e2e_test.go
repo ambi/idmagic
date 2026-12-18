@@ -85,7 +85,7 @@ func (f *wagGatewayFixture) assign(t *testing.T) map[string]any {
 		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID, "relation": "use_read",
 		"subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple}})
+	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
 	return tuple
 }
 
@@ -158,7 +158,7 @@ func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 		t.Fatalf("before revocation: %d", status)
 	}
 
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{assignment}})
+	f.writeAssignments(t, map[string]any{"deletes": []any{assignment}})
 	if status := f.callRead(t, token); status != http.StatusForbidden {
 		t.Fatalf("after assignment revocation: %d", status)
 	}
@@ -212,7 +212,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID,
 		"relation": "use_all", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}}}
-	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", otherAssignment), http.StatusOK)
+	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", otherAssignment), http.StatusOK)
 	if response, _ := f.post(t, "delete_document", gatewayBearer(f.token(t, "cross-assignment"))); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("assignment from another tenant: %d", response.StatusCode)
 	}

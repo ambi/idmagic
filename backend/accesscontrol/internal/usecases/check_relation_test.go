@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
+	accessinternalports "github.com/ambi/idmagic/backend/accesscontrol/internal/ports"
 	accesscontrolusecases "github.com/ambi/idmagic/backend/accesscontrol/internal/usecases"
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 )
@@ -18,7 +20,7 @@ func (p principalsByID) IsPrincipalActive(_ context.Context, _, principalType, p
 
 func relationCheck() accessports.RelationCheck {
 	return accessports.RelationCheck{
-		TenantID: tenantID, ResourceType: "document", ResourceID: "d1", Relation: "viewer",
+		TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use_all",
 		Subject:       accessports.PrincipalRef{Type: "user", ID: "alice"},
 		Actors:        []accessports.PrincipalRef{{Type: "agent", ID: "researcher"}},
 		GrantedScopes: []string{"docs:read"}, RequiredScopes: []string{"docs:read"},
@@ -27,9 +29,15 @@ func relationCheck() accessports.RelationCheck {
 
 func relationHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newHarness(t)
+	h := newBareHarness()
 	h.deps.Principals = principalsByID{"user:alice": true, "agent:researcher": true}
-	h.write(t, viewerTuple("user", "alice"), viewerTuple("agent", "researcher"))
+	_, err := accesscontrolusecases.WriteRelationTuples(t.Context(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{
+		{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}},
+		{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "agent", ID: "researcher"}},
+	}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return h
 }
 
@@ -75,13 +83,13 @@ func TestRelationCheckerComposesTheSameRules(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-AUTHORIZATION-005: モデルの未登録は不許可、ストアの障害はエラー
+//spec:covers REQ-AUTHORIZATION-005: 組み込みの型でない判定は不許可、ストアの障害はエラー
 func TestRelationCheckerFailsClosed(t *testing.T) {
-	bare := newBareHarness()
-	bare.deps.Principals = principalsByID{"user:alice": true, "agent:researcher": true}
-	decision, err := accesscontrolusecases.RelationChecker{Deps: bare.deps}.CheckRelation(context.Background(), relationCheck())
-	if err != nil || decision.Permitted || !slices.Contains(decision.Reasons, "authorization_model_not_found") {
-		t.Fatalf("モデルの未登録: decision=%+v err=%v", decision, err)
+	unsupported := relationCheck()
+	unsupported.ResourceType = "document"
+	decision, err := accesscontrolusecases.RelationChecker{Deps: relationHarness(t).deps}.CheckRelation(context.Background(), unsupported)
+	if err != nil || decision.Permitted || !slices.Contains(decision.Reasons, "operation_assignment_not_supported") {
+		t.Fatalf("組み込みの型でない判定: decision=%+v err=%v", decision, err)
 	}
 
 	h := relationHarness(t)

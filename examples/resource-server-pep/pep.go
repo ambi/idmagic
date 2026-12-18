@@ -26,14 +26,14 @@ type Operation struct {
 	ResourceType string
 	ResourceID   string
 	Relation     string
-	// Key and Parameters apply to rules with requires_approved_operation. Key must keep the
+	// Key and Parameters apply when GatewayRule asks for approval. Key must keep the
 	// same value across retries of one business request, and Parameters must be a JSON object
 	// built from the values the handler will actually use, not copied from the approval.
 	Key        string
 	Parameters string
-	// Attributes is a JSON object of business facts a rule's condition reads. IdMagic treats
-	// it as this server's declaration, so build it from the values the handler will use.
-	Attributes string
+	// GatewayRule is the JSON result of this enforcement point's own rule evaluation
+	// ({"version", "outcome", "limits"}). Leave it empty when the point has no rules.
+	GatewayRule string
 }
 
 // ApprovedOperation correlates a permitted use with the human approval. Store it with the
@@ -85,8 +85,8 @@ func (e Enforcer) Evaluate(ctx context.Context, r *http.Request, op Operation) (
 	if op.Parameters != "" {
 		form.Set("operation_parameters", op.Parameters)
 	}
-	if op.Attributes != "" {
-		form.Set("attributes", op.Attributes)
+	if op.GatewayRule != "" {
+		form.Set("gateway_rule", op.GatewayRule)
 	}
 	if proof := r.Header.Get("DPoP"); proof != "" {
 		form.Set("dpop_proof", proof)

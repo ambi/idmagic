@@ -1,8 +1,8 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
-import { agentAccessDictionary } from '../../src/features/admin-authorization/agentAccess.i18n'
-import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
+import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
+import { assignStage, connectionPath } from './mcp-connection'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,15 +13,11 @@ import {
   clickButtonByText,
   clickElementByAriaLabel,
   clickEnabledButtonByText,
-  clickLinkByText,
   clickMenuItemByText,
   navigateAndLogin,
   openWebView,
-  publishDocumentViewerModel,
   setInputValue,
   setSelectValue,
-  selectOptionByLabel,
-  selectedOptionLabel,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -63,7 +59,7 @@ function fieldValue(view: Bun.WebView, label: string): Promise<string> {
   })()`) as Promise<string>
 }
 
-//spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-104, REQ-AUTHORIZATION-014: 画面で資格情報と直接付与を設定し、実在のゲートウェイ越しの許可、拒否、停止を観測する。
+//spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-104, REQ-OAUTH2-119: 画面で資格情報と接続先の割当を設定し、実在のゲートウェイ越しの許可、拒否、停止を観測する。
 test('administrator governs a real agent from the console', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-${process.pid}`)
@@ -84,16 +80,11 @@ test('administrator governs a real agent from the console', async () => {
     const unmanaged = await run('unmanaged')
     expect(unmanaged.map((item) => item.executed)).toEqual([true, true, true])
 
-    // 手順 1：文書の閲覧を含む認可モデルを発行する。
     await navigateAndLogin(
       view,
-      '/realms/default/admin/authorization/model/edit',
-      'admin-authorization-model-edit',
+      '/realms/default/admin/applications/new',
+      'admin-application-create',
     )
-    await publishDocumentViewerModel(view)
-
-    // 手順 2：ゲートウェイのサービスを登録する。スコープは空のまま。
-    await view.navigate(`${uiOrigin}/realms/default/admin/applications/new`)
     const gatewayName = `文書ゲートウェイ-${Date.now()}`
     await setInputValue(view, '#app-name', gatewayName)
     await view.evaluate(
@@ -128,12 +119,9 @@ test('administrator governs a real agent from the console', async () => {
     // 評価用のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
     // setSelectValue が開いた一覧に項目が現れるのを待つ。
     await setSelectValue(view, '#evaluator-client', gatewayClientID)
-    await view.evaluate(
-      `[...document.querySelectorAll('summary')].find(node=>node.textContent===${JSON.stringify(adminMcpResourceServersDictionary.en.legacyRuleAdd)})?.click()`,
-    )
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.legacyRuleAdd)
-    await setInputValue(view, '#rule-type-0', 'document')
-    await setInputValue(view, '#rule-relation-0', 'viewer')
+    await clickButtonByText(view, adminMcpResourceServersDictionary.en.ruleAdd)
+    await setInputValue(view, '#tool-name-0', 'read_document')
+    await setInputValue(view, '#tool-label-0', 'Read documents')
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForText(view, adminMcpResourceServersDictionary.en.resultHeading)
 
@@ -148,7 +136,6 @@ test('administrator governs a real agent from the console', async () => {
     await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForPage(view, 'admin-agent-detail')
     const detailURL = view.url
-    const agentID = decodeURIComponent(new URL(detailURL).pathname.split('/').pop() ?? '')
 
     // 手順 5：PEM の公開鍵を貼り、登録済みの認証上限を使ってクレデンシャルを作る。
     await view.navigate(`${detailURL}/credentials`)
@@ -160,25 +147,9 @@ test('administrator governs a real agent from the console', async () => {
     )
     expect(agentClientID).not.toBe('')
 
-    // 手順 6：対象と Agent の選択で付与する。ID は入力しない。
-    await view.navigate(detailURL)
-    await waitForPage(view, 'admin-agent-detail')
-    await view.evaluate(`document.querySelector('main a[href$="/resources"]').click()`)
-    await waitForPage(view, 'admin-agent-resources')
-    await clickLinkByText(view, agentResourcesDictionary.en.advanced)
-    await waitForPage(view, 'admin-agent-access')
-    await clickLinkByText(view, agentAccessDictionary.en.add)
-    await waitForPage(view, 'admin-agent-access-create')
-    const serverID = await selectOptionByLabel(view, '#access-connection', connectionName)
-    await setSelectValue(view, '#access-permission', 'document:viewer')
-    await setInputValue(view, '#access-resource', state.public_document)
-    expect(await selectedOptionLabel(view, '#access-agent')).toBe(name)
-    await clickEnabledButtonByText(view, agentAccessDictionary.en.grant)
-    await waitForPage(view, 'admin-agent-access')
-    await waitForText(view, agentAccessDictionary.en.granted)
-    await waitForText(view, state.public_document)
+    const path = await connectionPath(view, connectionName)
+    await assignStage(view, path, 'agent', name, 'use_all')
 
-    // 従来の文書別の経路で接続する。デモの画面は通常の管理の流れだけを案内するので、接続は API で行う。
     const connectResponse = await fetch(`${demoOrigin}/api/connect`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -191,40 +162,17 @@ test('administrator governs a real agent from the console', async () => {
     })
     const connected = (await connectResponse.json()) as { steps: Step[] }
     expect(connected.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
-    await view.navigate(`${demoOrigin}/`)
-    await waitForText(view, '設定済みで始める')
-    await clickButtonByText(view, '給与テーブルを読む')
-    await waitForText(view, 'ゲートウェイが止めました')
-
-    const allowed = (await run('read-public')).at(-1)
-    expect(allowed).toMatchObject({ outcome: 'allowed', executed: true })
-    expect((await run('read-secret')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
+    expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
     expect((await run('delete')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
 
-    // 給与テーブルへの直接の関係を足すと、トークンを取り直さずに読める。
-    await view.navigate(
-      `${uiOrigin}/realms/default/admin/authorization/access/new?agent=${encodeURIComponent(agentID)}`,
+    const detail = adminMcpResourceServerDetailDictionary.en
+    await view.evaluate(
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(name)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(detail.revoke)}) button.click() })`,
     )
-    await waitForPage(view, 'admin-agent-access-create')
-    await setSelectValue(view, '#access-connection', serverID)
-    await setSelectValue(view, '#access-permission', 'document:viewer')
-    await setInputValue(view, '#access-resource', state.secret_document)
-    await clickEnabledButtonByText(view, agentAccessDictionary.en.grant)
-    await waitForPage(view, 'admin-agent-access')
-    await waitForText(view, state.secret_document)
-    const granted = await run('read-secret')
-    expect(granted).toHaveLength(1)
-    expect(granted[0]).toMatchObject({ outcome: 'allowed', executed: true })
-
-    // 取消は給与テーブルだけに効き、就業規則の付与は残る。
-    await view.evaluate(`(() => {
-      const row = [...document.querySelectorAll('tbody tr')].find(node => node.textContent.includes(${JSON.stringify(state.secret_document)}))
-      row.querySelector('button').click()
-    })()`)
-    await waitForText(view, agentAccessDictionary.en.revokeTitle)
-    await view.evaluate(`document.querySelector('[role="dialog"] button:last-child').click()`)
-    await waitForText(view, agentAccessDictionary.en.revoked)
-    expect((await run('read-secret')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
+    await clickButtonByText(view, detail.revokeConfirm)
+    await waitForText(view, detail.revoked.replace('{name}', name))
+    expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
+    await assignStage(view, path, 'agent', name, 'use_all')
     expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
 
     // 停止は発行済みのトークンと新しい発行の両方に効く。

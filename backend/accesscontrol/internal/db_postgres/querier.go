@@ -11,15 +11,8 @@ import (
 type Querier interface {
 	BumpAuthorizationWriteVersion(ctx context.Context, tenantID string) (int64, error)
 	DeleteRelationTuple(ctx context.Context, arg DeleteRelationTupleParams) (int64, error)
-	DeleteRelationTuplesForObject(ctx context.Context, arg DeleteRelationTuplesForObjectParams) (int64, error)
-	GetAuthorizationModelByVersion(ctx context.Context, arg GetAuthorizationModelByVersionParams) (*AuthorizationModel, error)
 	GetAuthorizationWriteVersion(ctx context.Context, tenantID string) (int64, error)
-	GetLatestAuthorizationModel(ctx context.Context, tenantID string) (*AuthorizationModel, error)
-	// 最新が expected_version のときだけ次のバージョンを挿入する。条件に合わなければ行を返さない。
-	// 同時に同じ条件を通った挿入は (tenant_id, version) の一意制約で一つだけが残る。
-	InsertAuthorizationModel(ctx context.Context, arg InsertAuthorizationModelParams) (*AuthorizationModel, error)
 	InsertRelationTuple(ctx context.Context, arg InsertRelationTupleParams) (int64, error)
-	ListRelationTupleResourceIDs(ctx context.Context, arg ListRelationTupleResourceIDsParams) ([]string, error)
 	ListRelationTupleSubjects(ctx context.Context, arg ListRelationTupleSubjectsParams) ([]*ListRelationTupleSubjectsRow, error)
 	// 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
 	// その行より後ろのページを読む (基準点のない要求は先頭から)。

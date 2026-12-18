@@ -26,16 +26,13 @@ import (
 // bootstrap が永続層 (memory / postgres) ごとに組み立てて渡す。
 type Module struct {
 	TupleRepo accessinternalports.RelationTupleRepository
-	ModelRepo accessinternalports.AuthorizationModelRepository
 }
 
-// NewMemoryModule はプロセス内に保存する Module を作る。
-// タプルとモデルの書き込みバージョンは 1 つの Store が共有する。
+// NewMemoryModule は接続先の割当をプロセス内に保存する Module を作る。
 func NewMemoryModule() Module {
 	store := db_memory.NewStore()
 	return Module{
 		TupleRepo: db_memory.NewRelationTupleRepository(store),
-		ModelRepo: db_memory.NewAuthorizationModelRepository(store),
 	}
 }
 
@@ -43,7 +40,6 @@ func NewMemoryModule() Module {
 func NewPostgresModule(pool sharedpg.DB) Module {
 	return Module{
 		TupleRepo: &db_postgres.RelationTupleRepository{Pool: pool},
-		ModelRepo: &db_postgres.AuthorizationModelRepository{Pool: pool},
 	}
 }
 
@@ -75,23 +71,23 @@ type RelationCheckerDeps struct {
 // RelationChecker は、外部の資源の評価へ関係の判定を渡す入口を返す。
 // 保存先を組み立てていない Module は nil を返し、呼び出し側が評価不能として扱う。
 func (m Module) RelationChecker(d RelationCheckerDeps) accessports.RelationChecker {
-	if m.TupleRepo == nil || m.ModelRepo == nil {
+	if m.TupleRepo == nil {
 		return nil
 	}
 	principals := principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users, Groups: d.Groups}
 	return accesscontrolusecases.RelationChecker{Deps: accesscontrolusecases.Deps{
-		Tuples: m.TupleRepo, Models: m.ModelRepo,
+		Tuples:     m.TupleRepo,
 		Principals: principals, Groups: principals,
 		Authorizer: d.Authorizer, Emit: d.Emit,
 	}}
 }
 
-// RegisterRoutes は認可モデル、関係の判定と管理ロール一覧の経路を登録する。
+// RegisterRoutes は接続先の割当と管理ロール一覧の経路を登録する。
 func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
 	principals := principals_idmanagement.Resolver{Agents: d.Agents, Users: d.Users, Groups: d.Groups}
 	handlers_http.RegisterRoutes(g, handlers_http.Deps{
 		Deps: d.Deps, Authenticator: d.Authenticator,
-		TupleRepo: m.TupleRepo, ModelRepo: m.ModelRepo,
+		TupleRepo:  m.TupleRepo,
 		Principals: principals, Groups: principals,
 		Authorizer: d.Authorizer,
 	})

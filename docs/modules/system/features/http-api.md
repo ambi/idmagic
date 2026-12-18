@@ -133,7 +133,7 @@ Problem Details の `instance` は再送の相関 ID に合わせる。
 
 #### REQ-SYSTEM-035 汎用 API の独自の列挙値は小文字のスネークケースで表す
 
-- 汎用 API で `AuthorizationDetailTypeState`、`McpResourceServerState`、`SsfStreamDirection`、`ClientSecretCredentialStatus`、`KeyProvider`、`KeyUsage`、`SigningKeyState`、`RequiredAuthnStrength`、`RevocationReason` を送受信するとき、System は、TypeSpec が宣言する小文字のスネークケースを使う。
+- 汎用 API で `McpResourceServerState`、`SsfStreamDirection`、`ClientSecretCredentialStatus`、`KeyProvider`、`KeyUsage`、`SigningKeyState`、`RequiredAuthnStrength`、`RevocationReason` を送受信するとき、System は、TypeSpec が宣言する小文字のスネークケースを使う。
 - **判断**：標準が定める値と、SharedSignals が SET 内で送る理由の表記は、それぞれの標準仕様に従う。
 
 #### REQ-SYSTEM-029 バックエンドの応答はセキュリティヘッダーを伴う

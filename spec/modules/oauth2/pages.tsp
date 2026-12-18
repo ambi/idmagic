@@ -51,32 +51,12 @@ model McpResourceServerPages {
   detail: PageData<{
     @transition(#{...update, event: "AI アプリを追加", result: "同じ URL のアプリケーションを使うか作り、接続先の AI アプリに加える"}, McpResourceServerPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) addApp: unknown;
     @transition(#{...update, event: "AI アプリを外す", result: "接続先の AI アプリから除く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) removeApp: unknown;
-    @transition(#{...update, event: "主体と段階を選んで割当を確定", result: "その主体の段階を置き換えて一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) assign: unknown;
-    @transition(#{...update, event: "割当の取消を確定", result: "その主体の段階の割当を削除して一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteRelationTuples) revoke: unknown;
-    @transition(#{...update, event: "利用者と Agent を選んで確認", result: "段階ごとの結論を表示する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.CheckAccess) check: unknown;
+    @transition(#{...update, event: "主体と段階を選んで割当を確定", result: "その主体の段階を置き換えて一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
+    @transition(#{...update, event: "割当の取消を確定", result: "その主体の段階の割当を削除して一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
+    @transition(#{...update, event: "利用者と Agent を選んで確認", result: "段階ごとの結論を表示する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.CheckMcpAssignment) check: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;
   }, ReadStates>;
-}
-
-model AuthorizationDetailTypePages {
-  @page(#{...adminContext, id: "admin-authz-detail-types", name: "認可詳細の型", entry: "管理メニュー", purpose: "認可詳細のスキーマと利用するアプリを管理する", content: #["型、説明とスキーマ", "再取得、編集と削除確認", "アプリケーション管理への案内"]}) @category(Category.authorization)
-  list: PageData<{
-    @transition(#{event: "追加"}, AuthorizationDetailTypePages.create) create: unknown;
-    @transition(#{event: "編集"}, AuthorizationDetailTypePages.edit) edit: unknown;
-    @transition(#{...update, event: "再取得または削除を確認", result: "型の一覧を更新する"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.ListAuthorizationDetailTypes, IdMagic.OAuth2.Operations.DeleteAuthorizationDetailType) refresh: unknown;
-    @transition(#{event: "アプリケーションへ"}, AdminApplicationPages.list) applications: unknown;
-  }, ListStates>;
-  @page(#{...adminContext, id: "admin-authz-detail-type-create", name: "認可詳細の型の追加", entry: "認可詳細の型一覧", purpose: "型の識別子と JSON Schema を登録する", content: #["型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "作成とキャンセル"]}) @category(Category.authorization)
-  create: PageData<{
-    @transition(#{event: "追加", condition: "登録が成功", result: "型の一覧へ戻る"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.CreateAuthorizationDetailType) save: unknown;
-    @transition(#{event: "キャンセル"}, AuthorizationDetailTypePages.list) cancel: unknown;
-  }>;
-  @page(#{...adminContext, id: "admin-authz-detail-type-edit", name: "認可詳細の型の編集", entry: "認可詳細の型一覧", purpose: "既存の型の説明とスキーマを変更する", content: #["現在の型、説明と JSON Schema", "変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.authorization)
-  edit: PageData<{
-    @transition(#{event: "保存", condition: "更新が成功", result: "型の一覧へ戻る"}, AuthorizationDetailTypePages.list) @uses(IdMagic.OAuth2.Operations.UpdateAuthorizationDetailType) save: unknown;
-    @transition(#{event: "キャンセル"}, AuthorizationDetailTypePages.list) cancel: unknown;
-  }>;
 }
 
 model OAuthPages {

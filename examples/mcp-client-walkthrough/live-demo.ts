@@ -87,7 +87,7 @@ export async function configureLiveDemo(admin: AdminCall, serverID: string, name
   const group = await admin<{ id: string }>("POST", "/api/admin/v1/groups", { name: "storage-readers", member_type: "user" });
   await admin("POST", `/api/admin/v1/groups/${group.id}/members/${subject.sub}`);
   const assignment = { resource_type: operationType, resource_id: serverID, relation: "use_read", subject_type: "group", subject_id: group.id, subject_relation: "member" };
-  await admin("POST", "/api/admin/v1/authorization/relation-tuples", { writes: [assignment] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [assignment] });
   const { application } = await admin<{ application: { id: string } }>("POST", "/api/admin/v1/applications", {
     name: "Claude Code", type: "oidc", client_id_metadata_document: claudeMetadataURL, scope: "mcp offline_access",
   });

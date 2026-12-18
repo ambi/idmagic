@@ -24,6 +24,13 @@ func timestamptzPtr(t pgtype.Timestamptz) *time.Time {
 	return &value
 }
 
+func textOrNil(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *value, Valid: true}
+}
+
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {
 		return nil

@@ -1,34 +1,21 @@
 package domain
 
-import "encoding/json"
+import "slices"
 
-// UnmappedTool は宣言のないツールの指標のラベルである。呼び出し元が決める名前を系列にしない。
+// UnmappedTool は規則のないツールの指標のラベルである。呼び出し元が決める名前を系列にしない。
 const UnmappedTool = "unmapped"
 
 const (
-	unmappedResourceType = "mcp_tool"
-	unmappedRelation     = "unmapped"
+	// maxEvaluatedToolName は評価するツール名のコードポイント数の上限である。
 	maxEvaluatedToolName = 128
-	// maxAttributesBytes は評価が受け付ける attributes の上限である。超える値は評価が 400 で拒否する。
-	maxAttributesBytes = 16 << 10
+	toolResourceType     = "idmagic_mcp_operation"
+	toolRelation         = "invoke"
+	methodResourceType   = "idmagic_mcp_method"
+	methodRelation       = "access"
 )
 
-// OperationRule は設定が宣言する一つの操作である。ResourceID と ResourceIDArgument はちょうど一方を持つ。
-type OperationRule struct {
-	ResourceType       string
-	Relation           string
-	ResourceID         string
-	ResourceIDArgument string
-	// AttributeArguments は評価の attributes として渡す arguments の直下のキーである。
-	AttributeArguments []string
-}
-
-// Mapping はツールと方法から操作への対応である。
-type Mapping struct {
-	Catalog bool
-	Methods map[string]OperationRule
-	Tools   map[string]OperationRule
-}
+// preparationMethods はツールの呼び出しのほかに評価して転送する方法である (REQ-MCPGATEWAY-003)。
+var preparationMethods = []string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}
 
 // Operation は評価へ渡す組である。
 type Operation struct {
@@ -43,11 +30,9 @@ type EvaluationKind int
 const (
 	// EvaluateAndForward は評価が許可したときだけ転送する。
 	EvaluateAndForward EvaluationKind = iota
-	// EvaluateForAuditOnly は試行者の記録のために評価し、結果によらず転送しない。
-	EvaluateForAuditOnly
 	// DenyWithoutEvaluation は評価せず 403 で拒否する。
 	DenyWithoutEvaluation
-	// MethodNotFound は宣言のない方法である。
+	// MethodNotFound は評価する操作のどれでもない方法である。
 	MethodNotFound
 )
 
@@ -55,75 +40,21 @@ const (
 type Evaluation struct {
 	Kind      EvaluationKind
 	Operation Operation
-	// Attributes は評価へ渡す attributes の JSON オブジェクトである。空なら送らない。
-	Attributes string
-	// ToolLabel は指標のラベルである。
-	ToolLabel string
 	// Reason は評価せずに拒否した理由である。
 	Reason string
 }
 
-// Decide は解釈した要求から評価する操作を選ぶ (REQ-MCPGATEWAY-003)。
-func Decide(message Message, mapping Mapping) Evaluation {
+// Decide は解釈した要求から評価する操作を選ぶ (REQ-MCPGATEWAY-003)。ツールは組み込みの型の invoke、
+// 準備の方法は idmagic_mcp_method の access で評価し、誰が使えるかは IdMagic の割当が決める。
+func Decide(message Message) Evaluation {
 	if message.Method != MethodToolsCall {
-		rule, ok := mapping.Methods[message.Method]
-		if !ok {
-			if mapping.Catalog && (message.Method == "server/discover" || message.Method == "initialize" || message.Method == "notifications/initialized" || message.Method == "ping" || message.Method == "tools/list") {
-				return Evaluation{Kind: EvaluateAndForward, Operation: Operation{ResourceType: "idmagic_mcp_method", Relation: "access", ResourceID: message.Method}}
-			}
-			return Evaluation{Kind: MethodNotFound, Reason: "method_not_mapped"}
+		if !slices.Contains(preparationMethods, message.Method) {
+			return Evaluation{Kind: MethodNotFound, Reason: "method_not_supported"}
 		}
-		return Evaluation{Kind: EvaluateAndForward, Operation: rule.operation(rule.ResourceID)}
+		return Evaluation{Kind: EvaluateAndForward, Operation: Operation{ResourceType: methodResourceType, Relation: methodRelation, ResourceID: message.Method}}
 	}
-	rule, ok := mapping.Tools[message.ToolName]
-	if !ok {
-		if len([]rune(message.ToolName)) > maxEvaluatedToolName {
-			return Evaluation{Kind: DenyWithoutEvaluation, ToolLabel: UnmappedTool, Reason: "tool_name_too_long"}
-		}
-		if mapping.Catalog {
-			return Evaluation{Kind: EvaluateAndForward, ToolLabel: UnmappedTool, Operation: Operation{ResourceType: "idmagic_mcp_operation", Relation: "invoke", ResourceID: message.ToolName}}
-		}
-		return Evaluation{
-			Kind:      EvaluateForAuditOnly,
-			ToolLabel: UnmappedTool,
-			Operation: Operation{ResourceType: unmappedResourceType, Relation: unmappedRelation, ResourceID: message.ToolName},
-		}
+	if len([]rune(message.ToolName)) > maxEvaluatedToolName {
+		return Evaluation{Kind: DenyWithoutEvaluation, Reason: "tool_name_too_long"}
 	}
-	resourceID := rule.ResourceID
-	if rule.ResourceIDArgument != "" {
-		var argument string
-		if err := json.Unmarshal(message.Arguments[rule.ResourceIDArgument], &argument); err != nil || argument == "" {
-			return Evaluation{Kind: DenyWithoutEvaluation, ToolLabel: message.ToolName, Reason: "resource_id_unresolved"}
-		}
-		resourceID = argument
-	}
-	attributes, ok := rule.attributes(message.Arguments)
-	if !ok {
-		return Evaluation{Kind: DenyWithoutEvaluation, ToolLabel: message.ToolName, Reason: "attributes_too_large"}
-	}
-	return Evaluation{Kind: EvaluateAndForward, ToolLabel: message.ToolName, Operation: rule.operation(resourceID), Attributes: attributes}
-}
-
-// attributes は名指したキーのうち引数にあるものだけを、値を変えずに JSON オブジェクトにする。
-// 名指しがなければ空を返し、上限を超えれば偽を返す。
-func (r OperationRule) attributes(arguments map[string]json.RawMessage) (string, bool) {
-	if len(r.AttributeArguments) == 0 {
-		return "", true
-	}
-	selected := map[string]json.RawMessage{}
-	for _, key := range r.AttributeArguments {
-		if value, ok := arguments[key]; ok {
-			selected[key] = value
-		}
-	}
-	// Inspect が検証した JSON の値だけを持つので、直列化は失敗しない。
-	raw, err := json.Marshal(selected)
-	if err != nil || len(raw) > maxAttributesBytes {
-		return "", false
-	}
-	return string(raw), true
-}
-
-func (r OperationRule) operation(resourceID string) Operation {
-	return Operation{ResourceType: r.ResourceType, Relation: r.Relation, ResourceID: resourceID}
+	return Evaluation{Kind: EvaluateAndForward, Operation: Operation{ResourceType: toolResourceType, Relation: toolRelation, ResourceID: message.ToolName}}
 }

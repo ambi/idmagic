@@ -111,16 +111,11 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 		"rules": []any{map[string]any{"id": "mcp", "method": "POST", "origin": vaultAPIOrigin, "path_prefix": "/mcp", "required_scopes": []string{"read"}}},
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
-	f.request(t, "POST", "/api/admin/v1/authorization-detail-types", map[string]any{"type": "token_vault_connection", "display_template": "{identifier}: {actions}", "schema": map[string]any{"rules": []any{
-		map[string]any{"name": "identifier", "semantics": "exact", "required": true},
-		map[string]any{"name": "actions", "semantics": "set", "required": true},
-		map[string]any{"name": "locations", "semantics": "set", "required": true},
-	}}}, f.admin, 201)
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID}, "access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	for _, subject := range []struct{ kind, id string }{{"user", alice}, {"agent", agent}} {
-		f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
+		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
 	}
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")
 	details, err := json.Marshal([]any{map[string]any{"type": "token_vault_connection", "identifier": connectorID, "actions": []string{"POST"}, "locations": []string{vaultAPIOrigin}}})
@@ -301,7 +296,7 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 		t.Fatalf("private or invalid gateway key: %v", err)
 	}
 	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent}
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{assignment}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment}}, f.admin, 200)
 	issued := f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
 	token := setupString(t, issued, "access_token")
 	response := managedMcpCall(t, f, resource, token, "read_document", 200)
@@ -356,25 +351,60 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 		}
 	}
 	hold.Store(false)
+	path := "/api/admin/v1/mcp-resource-servers/" + setupString(t, server, "id")
+	hosting := func(toolRule map[string]any) map[string]any {
+		return map[string]any{"hosting": map[string]any{
+			"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange",
+			"gateway_rules": map[string]any{"tools": map[string]any{"read_document": toolRule}},
+		}}
+	}
+	lastVersion := ""
 	for _, tc := range []struct {
-		expression, arguments string
-		want                  int
-	}{{"false", "{}", 200}, {"true", "{}", 403}, {"attributes.missing > 0", "{}", 403}, {"attributes.amount > 100", `{"amount":5}`, 200}, {"attributes.amount > 100", `{"amount":150}`, 403}, {"false", `{"large":"` + strings.Repeat("x", 16<<10) + `"}`, 403}} {
-		conditioned := rule("read_document")
-		conditioned["condition"] = map[string]any{"deny_when": tc.expression}
-		f.request(t, "PATCH", "/api/admin/v1/mcp-resource-servers/"+setupString(t, server, "id"), map[string]any{"access_rules": []any{conditioned, rule("delete_document")}}, f.admin, 200)
+		fields    map[string]any
+		arguments string
+		want      int
+		approval  bool
+	}{
+		{map[string]any{"deny_when": "false"}, "{}", 200, false},
+		{map[string]any{"deny_when": "true"}, "{}", 403, false},
+		{map[string]any{"deny_when": "arguments.missing > 0.0"}, "{}", 403, false},
+		{map[string]any{"deny_when": "arguments.amount > 101.0"}, `{"amount":5}`, 200, false},
+		{map[string]any{"deny_when": "arguments.amount > 100.0"}, `{"amount":150}`, 403, false},
+		{map[string]any{"require_approval_when": "arguments.amount > 100.0"}, `{"amount":5}`, 200, false},
+		{map[string]any{"require_approval_when": "arguments.amount > 90.0"}, `{"amount":150}`, 403, true},
+		{map[string]any{"require_approval": true}, "{}", 403, true},
+	} {
+		updated := f.request(t, "PATCH", path, hosting(tc.fields), f.admin, 200)
+		saved := updated["hosting"].(map[string]any)["gateway_rules"].(map[string]any)
+		version := setupString(t, saved, "version")
+		if len(version) != 64 || version == lastVersion {
+			t.Fatalf("rule version: %q, previous %q", version, lastVersion)
+		}
+		lastVersion = version
 		expectedArguments = tc.arguments
-		managedMcpCall(t, f, resource, token, "read_document", tc.want, tc.arguments)
+		response := managedMcpCall(t, f, resource, token, "read_document", tc.want, tc.arguments)
+		if strings.Contains(response.Body.String(), `"type":"idmagic_approved_operation"`) != tc.approval {
+			t.Fatalf("approval remediation: %s", response.Body.String())
+		}
 	}
-	if forwarded != 3 {
-		t.Fatalf("condition evaluation forwarded %d requests, want 3", forwarded)
+	if forwarded != 4 {
+		t.Fatalf("condition evaluation forwarded %d requests, want 4", forwarded)
 	}
-	f.request(t, "PATCH", "/api/admin/v1/mcp-resource-servers/"+setupString(t, server, "id"), map[string]any{"access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 200)
+	f.request(t, "PATCH", path, hosting(map[string]any{"unknown": true}), f.admin, 400)
+	f.request(t, "PATCH", path, hosting(map[string]any{"deny_when": "false" + strings.Repeat(" ", 1020)}), f.admin, 422)
+	saved := f.request(t, "GET", path, nil, f.admin, 200)["hosting"].(map[string]any)["gateway_rules"].(map[string]any)
+	if saved["version"] != lastVersion {
+		t.Fatalf("invalid update changed the rule version: %v", saved)
+	}
+	f.request(t, "PATCH", path, hosting(map[string]any{"limits": []map[string]any{{"by": []string{"agent"}, "max_requests": 1, "window_seconds": 3600}}}), f.admin, 200)
+	expectedArguments = "{}"
+	managedMcpCall(t, f, resource, token, "read_document", 200)
+	managedMcpCall(t, f, resource, token, "read_document", 403)
 	managedMcpCall(t, f, resource, token, "delete_document", 403)
 	managedMcpCall(t, f, resource, token, "missing", 403)
-	f.request(t, "POST", "/api/admin/v1/authorization/relation-tuples", map[string]any{"deletes": []any{assignment}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{assignment}}, f.admin, 200)
 	managedMcpCall(t, f, resource, token, "read_document", 403)
-	if forwarded != 3 {
+	if forwarded != 5 {
 		t.Fatalf("denied requests reached upstream: %d", forwarded)
 	}
 	for _, path := range []string{stack.Issuer + "/.well-known/oauth-protected-resource" + strings.TrimPrefix(resource, stack.Issuer), strings.Replace(resource, "/mcp/", "/.well-known/oauth-protected-resource/mcp/", 1)} {
@@ -389,7 +419,7 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	managedMcpCall(t, f, strings.Replace(resource, "/realms/default/", "/realms/other/", 1), token, "read_document", 404)
 	f.request(t, "PATCH", "/api/admin/v1/mcp-resource-servers/"+setupString(t, server, "id"), map[string]any{"state": "disabled"}, f.admin, 200)
 	managedMcpCall(t, f, resource, token, "read_document", 404)
-	if forwarded != 3 {
+	if forwarded != 5 {
 		t.Fatal("disabled or cross-tenant request was forwarded")
 	}
 }

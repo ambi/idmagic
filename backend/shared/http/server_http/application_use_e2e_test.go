@@ -34,7 +34,7 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 	}
 	assign(t)
 	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	f.resource(t, evaluator, "read_document")
 	f.relation(t, "writes", "user", userID)
 
 	code, _ := f.login(t, "app-user", clientID, scope, map[string]string{"resource": setupResource})

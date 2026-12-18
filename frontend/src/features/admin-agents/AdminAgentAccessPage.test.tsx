@@ -56,6 +56,19 @@ it('shows access materials without claiming an execution decision', async () => 
           state: 'active',
           created_at: '',
           updated_at: '',
+          hosting: {
+            upstream_url: 'https://upstream.example/mcp',
+            authentication: 'token_exchange',
+            gateway_rules: {
+              tools: {
+                read: {
+                  deny_when: 'request.hour > 20',
+                  require_approval_when: 'request.risky',
+                  limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
+                },
+              },
+            },
+          },
           access_rules: [
             {
               resource_type: 'idmagic_mcp_operation',
@@ -66,12 +79,6 @@ it('shows access materials without claiming an execution decision', async () => 
                 display_name: 'Read documents',
                 impact: { changes: 'none', personal_data: false },
               },
-              condition: {
-                deny_when: 'request.hour > 20',
-                require_approval_when: 'request.risky',
-                approval_detail_type: 'approval',
-              },
-              limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
             },
           ],
         },

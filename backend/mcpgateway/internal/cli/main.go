@@ -62,7 +62,7 @@ func Load(path string, audit io.Writer) (*Gateway, error) {
 	}
 	handler, err := proxy_http.NewHandler(proxy_http.Options{
 		Resource: config.Resource, Upstream: config.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
-		AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Mapping: config.Mapping,
+		AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: config.Rules,
 		Evaluator: evaluation_http.Client{
 			EvaluateURL: config.RealmURL + "/resource-access/evaluate",
 			ClientID:    config.ClientID, ClientSecret: config.ClientSecret,
@@ -78,7 +78,7 @@ func Load(path string, audit io.Writer) (*Gateway, error) {
 		return nil, err
 	}
 	gateway := &Gateway{Config: config, Handler: handler, Metrics: metrics.Handler()}
-	if config.Mapping.Catalog && !config.EnvoyExtAuthz {
+	if config.Catalog && !config.EnvoyExtAuthz {
 		gateway.Publisher = &catalog_http.Publisher{
 			Upstream: config.Upstream.String(), CatalogURL: config.RealmURL + "/resource-access/tools",
 			ClientID: config.ClientID, ClientSecret: config.ClientSecret, DownstreamResource: config.DownstreamResource,

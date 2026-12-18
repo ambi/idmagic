@@ -1,6 +1,6 @@
 # 操作の認可と人の承認
 
-この文書は、MCP ツールと対象の割当、実行条件、回数制限、発行ガードレール、権限の影響表示、人の承認の設定と確認を説明する。
+この文書は、MCP 接続先の利用割当、実行条件、回数制限、発行ガードレール、権限の影響表示、人の承認の設定と確認を説明する。
 [ID と認証](identity.md)で Agent を、[接続](connections.md#配置の選択)で接続先を準備し、利用者の権限を使う場合は[本人の委任](delegation.md)も先に行う。
 [ガイドの入口](README.md)に使い方の一覧がある。
 
@@ -15,7 +15,7 @@ Agent 自身のクライアントで、他のリソースサーバーの判定�
 | --- | --- |
 | 発行 | クライアント認証、Agent と所有者の状態、グラント、対象、スコープ、本人の委任、ガードレール |
 | 操作の直前 | 評価元と接続先の対応、登録した操作、トークンの有効性と対象、送信者の証明、スコープ、主体と操作者のアクセス権 |
-| 追加の制約 | 必要な認可詳細、CEL 条件、人が承認した操作との一致、実行回数の上限 |
+| 追加の制約 | Gateway の規則による引数の条件、承認要求、実行回数の上限 |
 | 業務の実行 | 許可された要求だけを上流へ渡す。業務の成功と重複排除は実行側が管理する |
 
 判定はすべてを満たす必要がある。
@@ -48,73 +48,47 @@ HTTP 200 の応答にも `decision=false` があるため、呼び出す側は `
 | --- | --- | --- |
 | `read_document`（変更なし） | 読み取りだけ | 実行される |
 | `delete_document`（取り消せない変更） | 読み取りだけ | 閲覧と同じスコープでも拒否される |
-| `delete_document` | すべてに広げた後 | トークンを取り直さずに実行される |
+| `delete_document` | すべてに広げた後 | Gateway の規則も許可した場合に実行される |
 | `read_document` | 割り当てを取り消した後 | 既発行トークンでも次の呼び出しから拒否される |
 
 公開と割り当ては別の設定である。
 カタログに載っただけでは公開も割り当ても行われない。
 割り当ては対象（文書など）を区別しない。
-`tools/list` は利用者ごとの実効許可一覧ではなく、ツールを見られることだけで実行できるとは判断しない。
-従来のモデル、型、関係による ReBAC を使う場合は、接続先の段階の割り当てと対象別の関係の両方が必要になる。
+`tools/list` には割当とスコープを満たすツールだけが残る。引数、承認、実行回数は呼び出し時に確かめる。
 
 ## 条件と実行回数
 
-### CEL による条件
+条件、承認と回数の上限はツール名ごとに設定する。マネージド型では接続先の編集画面で公開したツールの「条件、承認と上限」を開いて保存する。API で設定する場合は `hosting.gateway_rules.tools` にツール名と規則を送る。
 
-MCP リソースサーバーの評価規則に `condition` を設定する。
-たとえば少額は自動、高額は承認、上限超過は拒否にする場合、規則の条件部分を次のようにする。
-`approval_detail_type` の `expense` は、先に登録した認可詳細の型名に置き換える。
+セルフホスト型では、次のように Gateway の YAML に `rules.tools` を書き、設定を読み込ませる。
 
-```json
-{
-  "condition": {
-    "deny_when": "attributes.amount > 100000.0",
-    "require_approval_when": "attributes.amount > 10000.0",
-    "approval_detail_type": "expense"
-  }
-}
+```yaml
+rules:
+  tools:
+    send_payment:
+      deny_when: 'arguments.amount > 100000.0'
+      require_approval_when: 'arguments.amount > 10000.0'
+      limits:
+        - {by: [agent], max_requests: 10, window_seconds: 60}
+        - {max_requests: 1000, window_seconds: 86400}
+    delete_document:
+      require_approval: true
 ```
 
-これは評価規則の一部であり、この JSON だけでは接続先や操作は作成されない。
-登録画面または管理 API で、操作の型、関係、必要スコープとともに保存する。
-`requires_approved_operation` による常時承認と `require_approval_when` は併用しない。
+CEL の式はツール名 `tool`、呼び出しの引数 `arguments`、評価時刻 `now` を読み、真偽値を返す。金額の比較値には `.0` を付ける。Gateway は拒否の式を先に評価し、拒否が真でなければ承認の条件を評価する。常に承認を求めるツールには `require_approval: true` を指定する。
 
-| 入力 | 期待結果 |
+| 送金の引数 | 期待結果 |
 | --- | --- |
-| `amount=5000` | 他の条件を満たせば承認なしで許可 |
+| `amount=5000` | 割当や上限などを満たせば承認なしで許可 |
 | `amount=20000` | 承認が必要 |
-| `amount=200000` | 拒否。承認しても許可されない |
+| `amount=200000` | 拒否 |
 | `amount` がない、または数値でない | 評価不能として拒否 |
 
-CEL は検証済みの `token`、IdMagic が決める `now`、要求の `operation`、実行側が申告する `attributes` を読む。
-数値は `double` のため、例の比較値には `.0` を付けている。
-IdMagic は `attributes.amount` が業務上の本当の金額であることまでは保証しない。
-実行側で金額を確定し、判定した値と同じ値で業務処理を行う。
-セルフホスト型 Gateway ではツール対応の `attribute_arguments` に送信する引数を指定し、指定しない引数を式で読めるものとしない。
-マネージド型 Gateway は MCP の `params.arguments` を属性として評価する。
+上の送金の規則は Agent ごとに 1 分 10 回、ツール全体で 1 日 1000 回まで許可する。上限は `agent`、`user` またはその組み合わせで回数を分けられる。単位を省くとツール全体で数え、指定した単位の主体が評価から分からない場合はその上限を適用しない。
 
-### 実行回数の制限
+IdMagic は同じ接続先を使う Gateway の呼び出しを合算する。評価が許可した時点で回数を使うため、上流への転送に失敗しても回数は戻らない。`max_requests` を変更すると次の評価から新しい上限を使い、単位や窓の長さの変更では新しい回数を数える。
 
-評価規則に、たとえば次の `limits` を追加する。
-これは Agent ごとに 1 分 10 回と、規則全体で 1 日 1000 回の二つの上限である。
-
-```json
-{
-  "limits": [
-    {"by": ["agent"], "max_requests": 10, "window_seconds": 60},
-    {"max_requests": 1000, "window_seconds": 86400}
-  ]
-}
-```
-
-`by` は `agent`、`user`、`resource` またはそれらの組み合わせで、省略すると規則全体の上限になる。
-該当する Agent や利用者がない評価では、その単位の制限は適用されないため、利用者だけの呼び出しも抑えるなら全体の上限などを併せる。
-`resource` は評価要求の `resource_id` の単位であり、MCP の設定によっては文書ではなくツール名になる。
-文書ごとの制限を意図する場合は、対応付けた値を確認する。
-
-数えるのは許可した評価であり、業務の成功回数ではない。
-許可後の通信失敗や同じ要求の再送も回数を使い、上限を超えると `limit_exceeded` で拒否される。
-規則の `max_requests` の変更は次の評価から効き、`by` や窓の長さを変えると新しい回数で数える。
+マネージド型の規則のバージョンは接続先の画面で確認できる。許可された割当に規則を適用した評価の記録では、`gatewayRuleVersion` と `gatewayRuleOutcome` で使われた規則とその結果を確認できる。
 
 ## 発行ガードレール
 
@@ -123,7 +97,7 @@ IdMagic は `attributes.amount` が業務上の本当の金額であることま
 テナントのデフォルトと Agent 個別の二層をそれぞれ検査し、個別設定でデフォルトの拒否を緩めることはできない。
 
 1. Agent の詳細からガードレールの編集を開く。
-2. 許可するリソースと認可詳細の型、発行回数、期限、委任の深さ、トークン有効期間など必要な上限を設定する。
+2. 許可するリソースと組み込みの認可詳細の型、発行回数、期限、委任の深さ、トークン有効期間など必要な上限を設定する。
 3. 超過時に拒否する項目と、所有者の承認を求める項目を選んで保存する。
 4. 範囲内と範囲外の発行を試し、応答の有効期間と `AgentGuardrailEvaluated` を確認する。
 
@@ -155,7 +129,7 @@ API ではまず `GET /api/admin/v1/agents/{agent_id}/guardrail-policy` で二�
 ## 権限の影響の説明
 
 同意、Agent への本人の付与、承認の画面には、権限が何を変更し、個人情報を扱うかを判断前に表示する。
-管理者は MCP リソースサーバーのスコープに `scope_hints`、認可詳細の型と公開ツールに `impact` を登録する。
+管理者は MCP リソースサーバーのスコープに `scope_hints`、公開ツールに `impact` を登録する。
 影響の値は次の形である。
 
 ```json
@@ -207,24 +181,16 @@ Agent が CIBA で操作の明細を承認してもらい、ゲートウェイ�
 
 ## 一回の操作の承認
 
-削除や送金のように、承認した対象と引数の組を一回だけ実行したい場合に使う。
-認可詳細の型を登録し、規則に `authorization_detail_type` と `requires_approved_operation=true` を設定するか、CEL の承認条件と `approval_detail_type` を設定する。
-RAR の明細は型に登録したスキーマを通し、`locations` は接続先、`actions` は関係、`identifier` は対象、`fields` は実行する引数と一致させる。
-ここでいう対象は評価の `resource_id` であり、MCP カタログ方式では文書 ID とは限らない。
-明細を手で推測せず、評価応答の認可修復情報を使うと、対象と操作の対応を保てる。
+削除や送金のように、人が確認したツールと引数の組を一回だけ実行したい場合に使う。Gateway の規則に `require_approval: true` または `require_approval_when` を設定する。
 
-認可詳細の型は管理画面、または `/api/admin/v1/authorization-detail-types` で登録する。
-スキーマは受け付けるフィールドごとに、集合を狭める `set`、数値の上限を下げる `at_most`、許可値を選ぶ `enum`、値を固定する `exact` の意味を指定する。
-未登録のフィールドや型の不一致は拒否される。
-たとえば先の `expense` では `locations` と `actions` を `set`、`identifier` と通貨を `exact`、金額を `at_most` として、表示テンプレートに金額と対象を含める。
-操作の実行時には、金額の上限内であるだけでなく、本人が承認した実際の引数と一致することも検査する。
+承認に使う明細の種類は `idmagic_approved_operation` である。`locations` は接続先の URL、`actions` は `["invoke"]`、`identifier` はツール名、`fields` は実行する引数に対応する。クライアントは Gateway が応答に載せた明細を承認の要求に使う。
 
 ### 利用者のトークンから起票する手順
 
-1. Gateway または PEP が、実行する操作に新しい `operation_key` を作り、`operation_parameters` に引数の JSON 文字列を入れて評価する。
+1. Gateway が、実行する操作に新しい `operation_key` を作り、`operation_parameters` に引数の JSON 文字列を入れて評価する。
 2. 利用者を主体とするトークンで `approval_start=true` を添えると、承認が必要な場合に `decision=false`、`reason=approval_pending` と `approval_request` が返る。
 3. クライアントは応答の `approval_uri` を本人へ示し、本人はログインとステップアップ認証を経て、対象と引数を確認して承認する。
-4. 元のトークン、同じ対象と引数、同じ `operation_key` に `approval_request_id` を添えて再評価する。
+4. 元のトークン、同じツールと引数、新しい `operation_key` に `approval_request_id` を添えて再評価する。
 5. `decision=true` の場合だけ一回実行し、返された承認 ID と `operation_digest` を実行記録に結び付ける。
 
 この経路ではトークンを取り直す必要はない。
@@ -248,7 +214,6 @@ Agent から本人を指定して依頼する場合は、評価応答の `author
 MCP Gateway は明細を JSON-RPC のエラーの `data.authorization_remediation` にも載せるので、HTTP のヘッダーを読めないクライアントもこの値を使える。
 
 MCP Gateway は許可された要求の転送を最大一回に限定し、タイムアウト時に自動再送しない。
-独自 PEP が同じ `operation_key` の再送を受け入れる場合は、業務結果を保存して重複実行を防ぐ。
 IdMagic の許可の消費だけでは、業務の成功やちょうど一回の完了は保証されない。
 
 ## 自動の確認

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 // permissionImpactResponse は権限の影響の外部形である。personal_data は不明を null で返す。
@@ -167,105 +168,55 @@ func toCatalogToolResponses(tools []oauthdomain.CatalogTool) []catalogToolRespon
 
 // resourceAccessRuleResponse は MCP リソースサーバーのアクセス規則の外部形である。
 type resourceAccessRuleResponse struct {
-	Tool                      *resourceAccessToolResponse      `json:"tool,omitempty"`
-	ResourceType              string                           `json:"resource_type"`
-	Relation                  string                           `json:"relation"`
-	Scopes                    []string                         `json:"scopes"`
-	AuthorizationDetailType   string                           `json:"authorization_detail_type,omitempty"`
-	RequiresApprovedOperation bool                             `json:"requires_approved_operation,omitempty"`
-	Condition                 *resourceAccessConditionResponse `json:"condition,omitempty"`
-	Limits                    []resourceAccessLimitResponse    `json:"limits,omitempty"`
+	Tool         *resourceAccessToolResponse `json:"tool,omitempty"`
+	ResourceType string                      `json:"resource_type"`
+	Relation     string                      `json:"relation"`
+	Scopes       []string                    `json:"scopes"`
 }
 
 type resourceAccessToolResponse struct {
-	Impact             *permissionImpactResponse `json:"impact,omitempty"`
-	ID                 string                    `json:"id,omitempty"`
-	Name               string                    `json:"name"`
-	DisplayName        string                    `json:"display_name"`
-	ResourceIDArgument string                    `json:"resource_id_argument,omitempty"`
-}
-
-// resourceAccessConditionResponse は条件の外部形である。version は式から導いたバージョンであり、
-// 画面が編集の競合を検出するのに使う。
-type resourceAccessConditionResponse struct {
-	DenyWhen            string `json:"deny_when,omitempty"`
-	RequireApprovalWhen string `json:"require_approval_when,omitempty"`
-	ApprovalDetailType  string `json:"approval_detail_type,omitempty"`
-	Version             string `json:"version"`
-}
-
-type resourceAccessLimitResponse struct {
-	By            []oauthdomain.ResourceAccessLimitUnit `json:"by,omitempty"`
-	MaxRequests   int                                   `json:"max_requests"`
-	WindowSeconds int                                   `json:"window_seconds"`
+	Impact      *permissionImpactResponse `json:"impact,omitempty"`
+	ID          string                    `json:"id,omitempty"`
+	Name        string                    `json:"name"`
+	DisplayName string                    `json:"display_name"`
 }
 
 func toResourceAccessRuleResponse(r oauthdomain.ResourceAccessRule) resourceAccessRuleResponse {
-	out := resourceAccessRuleResponse{
-		ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes,
-		AuthorizationDetailType: r.AuthorizationDetailType, RequiresApprovedOperation: r.RequiresApprovedOperation,
-	}
+	out := resourceAccessRuleResponse{ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes}
 	if t := r.Tool; t != nil {
 		out.Tool = &resourceAccessToolResponse{
-			Impact: toPermissionImpactResponse(t.Impact), ID: t.ID,
-			Name: t.Name, DisplayName: t.DisplayName, ResourceIDArgument: t.ResourceIDArgument,
-		}
-	}
-	if c := r.Condition; c != nil {
-		out.Condition = &resourceAccessConditionResponse{
-			DenyWhen: c.DenyWhen, RequireApprovalWhen: c.RequireApprovalWhen, ApprovalDetailType: c.ApprovalDetailType,
-			Version: c.Version(),
-		}
-	}
-	if r.Limits != nil {
-		out.Limits = make([]resourceAccessLimitResponse, len(r.Limits))
-		for i, limit := range r.Limits {
-			out.Limits[i] = resourceAccessLimitResponse{
-				By: limit.By, MaxRequests: limit.MaxRequests, WindowSeconds: limit.WindowSeconds,
-			}
+			Impact: toPermissionImpactResponse(t.Impact), ID: t.ID, Name: t.Name, DisplayName: t.DisplayName,
 		}
 	}
 	return out
 }
 
+// gatewayRulesResponse はマネージド型の Gateway の規則の外部形である。version は規則の内容から導き、
+// 評価の記録の gatewayRuleVersion と照らせる (REQ-OAUTH2-123)。
+type gatewayRulesResponse struct {
+	Tools   map[string]mcprules.ToolRule `json:"tools"`
+	Version string                       `json:"version"`
+}
+
 // hostedMcpConfigurationResponse は IdMagic が代理する MCP サーバーの設定の外部形である。
 type hostedMcpConfigurationResponse struct {
-	UpstreamURL    string   `json:"upstream_url"`
-	Authentication string   `json:"authentication"`
-	ConnectorID    string   `json:"connector_id,omitempty"`
-	AllowedOrigins []string `json:"allowed_origins,omitempty"`
+	UpstreamURL    string                `json:"upstream_url"`
+	Authentication string                `json:"authentication"`
+	ConnectorID    string                `json:"connector_id,omitempty"`
+	AllowedOrigins []string              `json:"allowed_origins,omitempty"`
+	GatewayRules   *gatewayRulesResponse `json:"gateway_rules,omitempty"`
 }
 
 func toHostedMcpConfigurationResponse(h *oauthdomain.HostedMcpConfiguration) *hostedMcpConfigurationResponse {
 	if h == nil {
 		return nil
 	}
-	return &hostedMcpConfigurationResponse{
+	out := &hostedMcpConfigurationResponse{
 		UpstreamURL: h.UpstreamURL, Authentication: h.Authentication, ConnectorID: h.ConnectorID, AllowedOrigins: h.AllowedOrigins,
 	}
-}
-
-// authorizationDetailsSchemaResponse は authorization_details の型の検査規則の外部形である。
-type authorizationDetailsSchemaResponse struct {
-	Rules []authorizationDetailFieldRuleResponse `json:"rules"`
-}
-
-type authorizationDetailFieldRuleResponse struct {
-	Name      string                                        `json:"name"`
-	Semantics oauthdomain.AuthorizationDetailFieldSemantics `json:"semantics"`
-	Required  bool                                          `json:"required"`
-	Allowed   []string                                      `json:"allowed,omitempty"`
-}
-
-func toAuthorizationDetailsSchemaResponse(s oauthdomain.AuthorizationDetailsSchema) authorizationDetailsSchemaResponse {
-	out := authorizationDetailsSchemaResponse{}
-	if s.Rules != nil {
-		out.Rules = make([]authorizationDetailFieldRuleResponse, len(s.Rules))
-		for i, rule := range s.Rules {
-			out.Rules[i] = authorizationDetailFieldRuleResponse{
-				Name: rule.Name, Semantics: rule.Semantics, Required: rule.Required, Allowed: rule.Allowed,
-			}
-		}
+	// 保存した規則は検証を通っている。読めなければ版を示さず、規則も示さない。
+	if set, err := h.Rules(); err == nil {
+		out.GatewayRules = &gatewayRulesResponse{Tools: set.Tools(), Version: set.Version()}
 	}
 	return out
 }

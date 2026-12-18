@@ -154,7 +154,6 @@ const (
 	ActionAdminGroupsRead                      = "admin:groups_read"
 	ActionAdminGroupsWrite                     = "admin:groups_write"
 	ActionAdminAgentsManage                    = "admin:agents_manage"
-	ActionAdminAuthorizationDetailTypesManage  = "admin:authorization_detail_types_manage"
 	ActionAdminApplicationsManage              = "admin:applications_manage"
 	ActionAdminApplicationAssignmentsManage    = "admin:application_assignments_manage"
 	ActionAdminApplicationPoliciesManage       = "admin:application_policies_manage"
@@ -165,7 +164,7 @@ const (
 	ActionScimProvision                        = "scim:provision"
 	ActionManageScimSettings                   = "admin:scim_settings_manage"
 	ActionAdminBrandingUpdate                  = "admin:branding_update"
-	ActionAdminAuthorizationModelManage        = "admin:authorization_model_manage"
+	ActionAdminMcpAssignmentsManage            = "admin:mcp_assignments_manage"
 	// ActionResourceAccess は Authorization モジュールの関係ベース判定を合成する
 	// アクション。管理面のロール認可ではなく、データ資源 1 件へのアクセスを表す。
 	ActionResourceAccess = "resource:access"
@@ -202,7 +201,6 @@ var actionNameMapping = map[string]string{
 	"AdminGroupsRead":                      ActionAdminGroupsRead,
 	"AdminGroupsWrite":                     ActionAdminGroupsWrite,
 	"AdminAgentsManage":                    ActionAdminAgentsManage,
-	"AdminAuthorizationDetailTypesManage":  ActionAdminAuthorizationDetailTypesManage,
 	"AdminApplicationsManage":              ActionAdminApplicationsManage,
 	"AdminApplicationAssignmentsManage":    ActionAdminApplicationAssignmentsManage,
 	"AdminApplicationPoliciesManage":       ActionAdminApplicationPoliciesManage,
@@ -213,7 +211,7 @@ var actionNameMapping = map[string]string{
 	"ScimProvision":                        ActionScimProvision,
 	"ManageScimSettings":                   ActionManageScimSettings,
 	"BrandingUpdate":                       ActionAdminBrandingUpdate,
-	"AdminAuthorizationModelManage":        ActionAdminAuthorizationModelManage,
+	"AdminMcpAssignmentsManage":            ActionAdminMcpAssignmentsManage,
 }
 
 func ActionNameForCapability(capabilityName string) (string, bool) {
@@ -308,9 +306,6 @@ var actionRules = map[string][]string{
 	ActionAdminAgentsManage: {
 		"actor_is_admin", "actor_is_active", "actor_is_authenticated", "actor_and_resource_share_tenant",
 	},
-	ActionAdminAuthorizationDetailTypesManage: {
-		"actor_is_admin", "actor_is_active", "actor_is_authenticated", "actor_and_resource_share_tenant",
-	},
 	ActionAdminApplicationsManage: {
 		"actor_is_admin", "actor_is_active", "actor_is_authenticated", "actor_and_resource_share_tenant",
 	},
@@ -339,7 +334,7 @@ var actionRules = map[string][]string{
 	ActionAdminBrandingUpdate: {
 		"actor_is_admin_or_system_admin", "actor_is_active", "actor_is_authenticated", "actor_and_resource_share_tenant",
 	},
-	ActionAdminAuthorizationModelManage: {
+	ActionAdminMcpAssignmentsManage: {
 		"actor_is_admin", "actor_is_active", "actor_is_authenticated", "actor_and_resource_share_tenant",
 	},
 	// resource:access は関係の事実、代行チェーン、スコープ、テナントの論理積である。

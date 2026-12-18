@@ -233,12 +233,11 @@ func TestMcpResourceServerValidateAccessRules(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 詳細の省略を全許可と読まないこと
-func TestResourceAccessRulePermitsDetails(t *testing.T) {
-	rule := ResourceAccessRule{Relation: "viewer", AuthorizationDetailType: "doc"}
-	matching := spec.AuthorizationDetail{Type: "doc", Locations: []string{"https://rs/"}, Actions: []string{"viewer"}}
-	identified := matching
-	identified.Identifier = "d1"
+//spec:covers REQ-OAUTH2-065: 承認の明細の省略を全許可と読まないこと
+func TestHoldsApprovedOperationDetail(t *testing.T) {
+	matching := spec.AuthorizationDetail{Type: ApprovedOperationDetailType, Locations: []string{"https://rs/"}, Actions: []string{"invoke"}, Identifier: "d1"}
+	withoutIdentifier := matching
+	withoutIdentifier.Identifier = ""
 	withoutLocations := matching
 	withoutLocations.Locations = nil
 	withoutActions := matching
@@ -251,20 +250,17 @@ func TestResourceAccessRulePermitsDetails(t *testing.T) {
 		permits bool
 	}{
 		{"一致", matching, true},
-		{"identifier の一致", identified, true},
+		{"identifier の省略", withoutIdentifier, false},
 		{"locations の省略", withoutLocations, false},
 		{"actions の省略", withoutActions, false},
 		{"別の種類", otherType, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := rule.PermitsDetails([]spec.AuthorizationDetail{tc.detail}, "https://rs/", "d1"); got != tc.permits {
+			if got := HoldsApprovedOperationDetail([]spec.AuthorizationDetail{tc.detail}, "https://rs/", "invoke", "d1"); got != tc.permits {
 				t.Fatalf("got %v", got)
 			}
 		})
-	}
-	if !(ResourceAccessRule{}).PermitsDetails(nil, "https://rs/", "d1") {
-		t.Fatal("種類を指定しない規則は詳細を求めない")
 	}
 }
 

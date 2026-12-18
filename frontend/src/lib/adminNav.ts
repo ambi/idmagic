@@ -13,7 +13,6 @@ import {
   IconRoute,
   IconServer,
   IconSettings,
-  IconSitemap,
   IconArrowsExchange,
   IconPlugConnected,
   IconShieldLock,
@@ -39,8 +38,6 @@ export type AdminNavKey =
   | 'directory-connectors'
   | 'sign-in-policy'
   | 'identity-providers'
-  | 'authorization'
-  | 'authz-detail-types'
   | 'mcp-resource-servers'
   | 'cross-app-access'
   | 'workload-identity'
@@ -137,20 +134,6 @@ export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): Admin
       icon: IconCheckupList,
       href: tenantURL('/admin/consents'),
       active: active === 'consents',
-    },
-    {
-      key: 'authorization',
-      label: t.authorization,
-      icon: IconSitemap,
-      href: tenantURL('/admin/authorization/access'),
-      active: active === 'authorization',
-    },
-    {
-      key: 'authz-detail-types',
-      label: t.authorizationDetailTypes,
-      icon: IconForms,
-      href: tenantURL('/admin/authorization-detail-types'),
-      active: active === 'authz-detail-types',
     },
     {
       key: 'workflows',
@@ -289,8 +272,6 @@ const navGroup: Record<AdminNavKey, AdminNavGroupKey> = {
   'identity-providers': 'integrations',
   roles: 'access',
   'sign-in-policy': 'access',
-  authorization: 'agents',
-  'authz-detail-types': 'agents',
   'mcp-resource-servers': 'agents',
   'cross-app-access': 'agents',
   'workload-identity': 'agents',

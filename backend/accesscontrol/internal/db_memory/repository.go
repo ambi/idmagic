@@ -4,7 +4,6 @@ package db_memory
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -18,14 +17,12 @@ import (
 type Store struct {
 	mu       sync.RWMutex
 	tuples   map[string]map[string]accessdomain.RelationTuple // tenantID -> tuple key -> tuple
-	models   map[string][]*accessdomain.AuthorizationModel    // tenantID -> version 昇順
 	versions map[string]int64                                 // tenantID -> 書き込みバージョン
 }
 
 func NewStore() *Store {
 	return &Store{
 		tuples:   map[string]map[string]accessdomain.RelationTuple{},
-		models:   map[string][]*accessdomain.AuthorizationModel{},
 		versions: map[string]int64{},
 	}
 }
@@ -104,29 +101,6 @@ func matchesFilter(t accessdomain.RelationTuple, f accessinternalports.RelationT
 	return true
 }
 
-func (r *RelationTupleRepository) ListResourceIDs(_ context.Context, tenantID, resourceType string, limit int) ([]string, error) {
-	s := r.store
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	seen := map[string]struct{}{}
-	out := make([]string, 0)
-	for _, t := range s.tuples[tenantID] {
-		if t.Resource.Type != resourceType {
-			continue
-		}
-		if _, dup := seen[t.Resource.ID]; dup {
-			continue
-		}
-		seen[t.Resource.ID] = struct{}{}
-		out = append(out, t.Resource.ID)
-	}
-	slices.Sort(out)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
-}
-
 func (r *RelationTupleRepository) Write(_ context.Context, tenantID string, write accessinternalports.TupleWrite) (accessinternalports.TupleWriteResult, error) {
 	s := r.store
 	s.mu.Lock()
@@ -141,14 +115,6 @@ func (r *RelationTupleRepository) Write(_ context.Context, tenantID string, writ
 		if _, ok := tenant[t.Key()]; ok {
 			delete(tenant, t.Key())
 			deleted++
-		}
-	}
-	for _, object := range write.DeleteObjects {
-		for key, t := range tenant {
-			if t.Resource == object || t.Subject.Object() == object {
-				delete(tenant, key)
-				deleted++
-			}
 		}
 	}
 	written := 0
@@ -167,54 +133,4 @@ func (r *RelationTupleRepository) Version(_ context.Context, tenantID string) (i
 	return r.store.versions[tenantID], nil
 }
 
-// AuthorizationModelRepository は Store 上の追記のみのモデルのバージョンのアダプター。
-type AuthorizationModelRepository struct{ store *Store }
-
-func NewAuthorizationModelRepository(store *Store) *AuthorizationModelRepository {
-	return &AuthorizationModelRepository{store: store}
-}
-
-func cloneModel(m *accessdomain.AuthorizationModel) *accessdomain.AuthorizationModel {
-	cloned := *m
-	cloned.ResourceTypes = slices.Clone(m.ResourceTypes)
-	return &cloned
-}
-
-func (r *AuthorizationModelRepository) Publish(_ context.Context, model *accessdomain.AuthorizationModel, expectedVersion int) (*accessdomain.AuthorizationModel, int64, error) {
-	if model.CreatedAt.IsZero() {
-		return nil, 0, errors.New("authorization model requires its creation time")
-	}
-	s := r.store
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if latest := len(s.models[model.TenantID]); latest != expectedVersion {
-		return nil, 0, accessdomain.ErrModelVersionConflict
-	}
-	stored := cloneModel(model)
-	stored.Version = expectedVersion + 1
-	s.models[model.TenantID] = append(s.models[model.TenantID], stored)
-	return cloneModel(stored), s.bumpVersion(model.TenantID), nil
-}
-
-func (r *AuthorizationModelRepository) Latest(_ context.Context, tenantID string) (*accessdomain.AuthorizationModel, error) {
-	s := r.store
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	versions := s.models[tenantID]
-	if len(versions) == 0 {
-		return nil, nil
-	}
-	return cloneModel(versions[len(versions)-1]), nil
-}
-
-func (r *AuthorizationModelRepository) FindByVersion(_ context.Context, tenantID string, version int) (*accessdomain.AuthorizationModel, error) {
-	s := r.store
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, m := range s.models[tenantID] {
-		if m.Version == version {
-			return cloneModel(m), nil
-		}
-	}
-	return nil, nil
-}
+// Authori

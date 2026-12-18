@@ -3,6 +3,7 @@ package domain
 import (
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -363,13 +364,12 @@ type ResourceAccessEvaluated struct {
 	ApprovalRequestID string `json:"approvalRequestId,omitempty"`
 	OperationDigest   string `json:"operationDigest,omitempty"`
 	Replayed          bool   `json:"replayed,omitempty"`
-	// 以下は評価した条件の相関。属性はリソースサーバーの申告であり、平文を残さない。
-	ConditionVersion         string `json:"conditionVersion,omitempty"`
-	ConditionOutcome         string `json:"conditionOutcome,omitempty"`
-	DeclaredAttributesDigest string `json:"declaredAttributesDigest,omitempty"`
+	// 以下は適用した Gateway の規則の相関。トークンと割当の判定を通った評価だけが持つ。
+	GatewayRuleVersion string `json:"gatewayRuleVersion,omitempty"`
+	GatewayRuleOutcome string `json:"gatewayRuleOutcome,omitempty"`
 	// 以下は超えた上限。応答では語らず、管理者が監査で確かめる。
-	ExceededLimitBy            []ResourceAccessLimitUnit `json:"exceededLimitBy,omitempty"`
-	ExceededLimitWindowSeconds int                       `json:"exceededLimitWindowSeconds,omitempty"`
+	ExceededLimitBy            []rules.LimitUnit `json:"exceededLimitBy,omitempty"`
+	ExceededLimitWindowSeconds int               `json:"exceededLimitWindowSeconds,omitempty"`
 }
 
 func (e *ResourceAccessEvaluated) EventType() string     { return "ResourceAccessEvaluated" }

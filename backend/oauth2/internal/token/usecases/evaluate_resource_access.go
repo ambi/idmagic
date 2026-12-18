@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,6 +19,7 @@ import (
 	approvalports "github.com/ambi/idmagic/backend/oauth2/internal/approval/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -33,6 +33,25 @@ var ErrResourceAccessNotConfigured = errors.New("resource access evaluation is n
 
 // ErrOperationKeyRequired は、承認した操作の評価に operation_key がないことを表す。
 var ErrOperationKeyRequired = errors.New("operation_key is required")
+
+// ErrInvalidGatewayRule は、Gateway の規則の結果の形が不正であることを表す (REQ-OAUTH2-062)。
+var ErrInvalidGatewayRule = errors.New("gateway_rule is invalid")
+
+// validateGatewayRule は Gateway の申告の形を確かめる。式は Gateway が評価済みであり、ここでは読まない。
+func validateGatewayRule(g rules.Result) error {
+	if len(g.Version) != sha256.Size*2 || strings.Trim(g.Version, "0123456789abcdef") != "" {
+		return ErrInvalidGatewayRule
+	}
+	switch g.Outcome {
+	case rules.Allow, rules.Deny, rules.RequireApproval, rules.Indeterminate:
+	default:
+		return ErrInvalidGatewayRule
+	}
+	if rules.ValidateLimits(g.Limits) != nil {
+		return ErrInvalidGatewayRule
+	}
+	return nil
+}
 
 // ResourceAccessDeps は評価の境界である。Tokens は失効の判定まで済ませた結果を返す。
 type ResourceAccessDeps struct {
@@ -73,8 +92,8 @@ type ResourceAccessRequest struct {
 	CertificateThumbprint string
 	OperationKey          string
 	OperationParameters   string
-	// Attributes はリソースサーバーが申告する条件の入力で、規則が条件を持つときだけ読む。
-	Attributes string
+	// GatewayRule は Gateway の規則の結果で、ツールの呼び出しでだけ持つ。
+	GatewayRule *rules.Result
 	// TokenExchangeResource は許可の後に交換する宛先である (REQ-OAUTH2-079)。
 	TokenExchangeResource string
 	// RequestID は応答の X-Request-ID と同じ値で、監査イベントの相関に使う。
@@ -144,7 +163,7 @@ func EvaluateResourceAccess(ctx context.Context, deps ResourceAccessDeps, in Res
 		if started := decision.StartedApproval; started != nil {
 			event.ApprovalRequestID = started.ID
 		}
-		event.ConditionVersion, event.ConditionOutcome, event.DeclaredAttributesDigest = audit.conditionVersion, string(audit.conditionOutcome), audit.attributesDigest
+		event.GatewayRuleVersion, event.GatewayRuleOutcome = audit.gatewayRuleVersion, string(audit.gatewayRuleOutcome)
 		if exceeded := audit.exceededLimit; exceeded != nil {
 			event.ExceededLimitBy, event.ExceededLimitWindowSeconds = exceeded.By, exceeded.WindowSeconds
 		}
@@ -164,12 +183,11 @@ type evaluationAudit struct {
 	externalSubject string
 	wagProviderID   string
 	wagPolicyID     string
-	// 以下は評価した条件の相関。関係の判定まで届いた評価だけが持つ。
-	conditionVersion string
-	conditionOutcome oauthdomain.ConditionOutcome
-	attributesDigest string
+	// 以下は適用した Gateway の規則の相関。割当の判定まで届いた評価だけが持つ。
+	gatewayRuleVersion string
+	gatewayRuleOutcome rules.Outcome
 	// exceededLimit は不許可の原因になった上限である。
-	exceededLimit *oauthdomain.ResourceAccessLimit
+	exceededLimit *rules.Limit
 }
 
 func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, actors []accessports.PrincipalRef) evaluationAudit {
@@ -194,12 +212,16 @@ func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accesspor
 func evaluateForServer(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, in ResourceAccessRequest, now time.Time,
 ) (ResourceAccessDecision, evaluationAudit, error) {
-	operation := resolveResourceOperation(server, in)
-	rule, registered := operation.Rule, operation.Registered
-	in = operation.Request
-	if registered && rule.RequiresApprovedOperation && in.OperationKey == "" {
-		return ResourceAccessDecision{}, evaluationAudit{}, ErrOperationKeyRequired
+	if in.GatewayRule != nil {
+		if in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke {
+			return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidGatewayRule
+		}
+		if err := validateGatewayRule(*in.GatewayRule); err != nil {
+			return ResourceAccessDecision{}, evaluationAudit{}, err
+		}
 	}
+	operation := resolveResourceOperation(server, in)
+	registered := operation.Registered
 	// 規則にない操作も試行者を記録するためにトークンを確かめるが、理由は語り分けない。
 	reasonFor := func(reason string) string {
 		if !registered {
@@ -232,14 +254,8 @@ func evaluateForServer(
 	if !registered {
 		return denyResourceAccess(oauthdomain.ReasonOperationNotRegistered), audit, nil
 	}
-	// 承認を求める規則では、明細のないトークンを関係の判定の後に承認の不足として断る。
-	// 権限のない呼び出し元に承認の要否を知らせず、権限のある Agent には承認の要求へ導く。
-	detailsPresent := rule.PermitsDetails(token.AuthorizationDetails, server.Resource, in.ResourceID)
 	// 承認を承認リクエストの識別子で扱う評価では、承認の明細をトークンに求めない (REQ-OAUTH2-093)。
 	byReference := referencesStartedApproval(in, token)
-	if !detailsPresent && !rule.RequiresApprovedOperation {
-		return denyResourceAccess(oauthdomain.ReasonAuthorizationDetailMismatch), audit, nil
-	}
 	if !resolved {
 		return denyResourceAccess(oauthdomain.ReasonPrincipalUnresolved), audit, nil
 	}
@@ -266,29 +282,22 @@ func evaluateForServer(
 	if !relation.Permitted {
 		return ResourceAccessDecision{Reasons: relation.Reasons}, audit, nil
 	}
-	approvalDetailType := ""
-	if rule.RequiresApprovedOperation {
-		approvalDetailType = rule.AuthorizationDetailType
-	}
-	if rule.Condition != nil {
-		attributes, digest := declaredAttributes(in.Attributes)
-		outcome := oauthdomain.ConditionIndeterminate
-		if attributes != nil {
-			outcome = rule.Condition.Evaluate(conditionInput(token, in, attributes, now))
-		}
-		audit.conditionVersion, audit.conditionOutcome, audit.attributesDigest = rule.Condition.Version(), outcome, digest
-		switch outcome {
-		case oauthdomain.ConditionDeny:
+	// Gateway の規則の結果は、トークンと割当が許可した評価にだけ適用し、記録する (REQ-OAUTH2-062)。
+	// 権限のない呼び出し元には、規則の結果も承認の要否も知らせない。
+	approvalRequired := false
+	if gatewayRule := in.GatewayRule; gatewayRule != nil {
+		audit.gatewayRuleVersion, audit.gatewayRuleOutcome = gatewayRule.Version, gatewayRule.Outcome
+		switch gatewayRule.Outcome {
+		case rules.Deny:
 			return denyResourceAccess(oauthdomain.ReasonConditionDenied), audit, nil
-		case oauthdomain.ConditionIndeterminate:
+		case rules.Indeterminate:
 			return denyResourceAccess(oauthdomain.ReasonConditionIndeterminate), audit, nil
-		case oauthdomain.ConditionRequireApproval:
-			approvalDetailType = rule.Condition.ApprovalDetailType
-			detail := oauthdomain.ResourceAccessRule{AuthorizationDetailType: approvalDetailType, Relation: in.Relation}
-			if !byReference && (token.ApprovalRequestID == "" || !detail.PermitsDetails(token.AuthorizationDetails, server.Resource, in.ResourceID)) {
-				return denyApproval(server, rule, approvalDetailType, in, oauthdomain.ReasonApprovalRequired), audit, nil
+		case rules.RequireApproval:
+			approvalRequired = true
+			holds := oauthdomain.HoldsApprovedOperationDetail(token.AuthorizationDetails, server.Resource, in.Relation, in.ResourceID)
+			if !byReference && (token.ApprovalRequestID == "" || !holds) {
+				return denyApproval(server, in, oauthdomain.ReasonApprovalRequired), audit, nil
 			}
-			// 規則だけでは鍵が要るか決まらないので、承認の経路へ進むときに確かめる。
 			if in.OperationKey == "" {
 				return ResourceAccessDecision{}, audit, ErrOperationKeyRequired
 			}
@@ -297,13 +306,13 @@ func evaluateForServer(
 	// 承認の使用権と上限の回数を減らす前に断る。交換先は登録が一つだけ決める (REQ-OAUTH2-079)。
 	// 交換の派生は承認を引き継がないので、承認の操作には出さない。
 	// 外部ワークロードを subject にした交換は定めていないので、許可を出さない (REQ-OAUTH2-115)。
-	if in.TokenExchangeResource != "" && (approvalDetailType != "" || in.TokenExchangeResource != server.TokenExchangeResource() || token.JTI == "" ||
+	if in.TokenExchangeResource != "" && (approvalRequired || in.TokenExchangeResource != server.TokenExchangeResource() || token.JTI == "" ||
 		token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
 		return denyResourceAccess(oauthdomain.ReasonTokenExchangeNotPermitted), audit, nil
 	}
 	var approval *matchedApproval
-	if approvalDetailType != "" && byReference {
-		outcome, err := resolveStartedApproval(ctx, deps, server, rule, approvalDetailType, token, subject, in, now)
+	if approvalRequired && byReference {
+		outcome, err := resolveStartedApproval(ctx, deps, server, operation.Rule, token, subject, in, now)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
@@ -311,22 +320,18 @@ func evaluateForServer(
 			return *outcome.deny, audit, nil
 		}
 		approval = outcome.matched
-	} else if approvalDetailType != "" {
-		// 条件の拒否と交換の不許可を優先し、その後で明細のないトークンを承認の不足とする。
-		if !detailsPresent {
-			return denyApproval(server, rule, approvalDetailType, in, oauthdomain.ReasonApprovalRequired), audit, nil
-		}
-		matched, reason, err := matchApprovedOperation(ctx, deps, server, approvalDetailType, token, in, now)
+	} else if approvalRequired {
+		matched, reason, err := matchApprovedOperation(ctx, deps, server, token, in, now)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
 		if reason != "" {
-			return denyApproval(server, rule, approvalDetailType, in, reason), audit, nil
+			return denyApproval(server, in, reason), audit, nil
 		}
 		approval = matched
 	}
 	// 上限は照合の後に数え、不一致の要求に予算を減らさせない。
-	limit, exceeded, err := enforceResourceAccessLimits(ctx, deps, server, rule, audit, in, now)
+	limit, exceeded, err := enforceResourceAccessLimits(ctx, deps, server, audit, in, now)
 	if err != nil {
 		return ResourceAccessDecision{}, audit, err
 	}
@@ -342,7 +347,7 @@ func evaluateForServer(
 			return ResourceAccessDecision{}, audit, err
 		}
 		if reason != "" {
-			return denyApproval(server, rule, approvalDetailType, in, reason), audit, nil
+			return denyApproval(server, in, reason), audit, nil
 		}
 		approved = use
 	}
@@ -382,50 +387,50 @@ func issueTokenExchangeGrant(ctx context.Context, deps ResourceAccessDeps, in Re
 	return grant, nil
 }
 
-// enforceResourceAccessLimits は規則の上限を順に数え、超えた上限を返す。超えた上限より後は数えない。
+// enforceResourceAccessLimits は Gateway の規則の上限を順に数え、超えた上限を返す。超えた上限より後は数えない。
 func enforceResourceAccessLimits(
-	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule,
+	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	audit evaluationAudit, in ResourceAccessRequest, now time.Time,
-) (oauthdomain.ResourceAccessLimit, bool, error) {
-	if len(rule.Limits) == 0 {
-		return oauthdomain.ResourceAccessLimit{}, false, nil
+) (rules.Limit, bool, error) {
+	if in.GatewayRule == nil || len(in.GatewayRule.Limits) == 0 {
+		return rules.Limit{}, false, nil
 	}
 	if deps.Limiter == nil {
-		return oauthdomain.ResourceAccessLimit{}, false, ErrResourceAccessNotConfigured
+		return rules.Limit{}, false, ErrResourceAccessNotConfigured
 	}
 	// 外部ワークロードは自律して振る舞う主体なので、Agent の単位の上限をその不透明な主体で数える (REQ-OAUTH2-115)。
 	agentID := audit.agentID
 	if audit.externalSubject != "" {
 		agentID = audit.externalSubject
 	}
-	subject := oauthdomain.ResourceAccessLimitSubject{AgentID: agentID, UserID: audit.userID, ResourceID: in.ResourceID}
-	for _, limit := range rule.OrderedLimits() {
-		key, applies := resourceAccessLimitKey(server, rule, limit, subject, in.TenantID)
+	subject := oauthdomain.ResourceAccessLimitSubject{AgentID: agentID, UserID: audit.userID}
+	for _, limit := range oauthdomain.OrderedLimits(in.GatewayRule.Limits) {
+		key, applies := resourceAccessLimitKey(server, limit, subject, in)
 		if !applies {
 			continue
 		}
 		result, err := deps.Limiter.AllowWithin(ctx, resourceAccessLimitPolicyID, key,
 			rlports.RateLimitPolicyConfig{MaxRequests: limit.MaxRequests, WindowSeconds: limit.WindowSeconds}, now)
 		if err != nil {
-			return oauthdomain.ResourceAccessLimit{}, false, err
+			return rules.Limit{}, false, err
 		}
 		if !result.Allowed {
 			return limit, true, nil
 		}
 	}
-	return oauthdomain.ResourceAccessLimit{}, false, nil
+	return rules.Limit{}, false, nil
 }
 
-// resourceAccessLimitKey は回数の鍵を作る。識別子を含むので、応答とログへ出さない。
+// resourceAccessLimitKey は回数の鍵を作る。回数は接続先と操作ごとに分け、規則の版を含めない。
+// 識別子を含むので、応答とログへ出さない。
 func resourceAccessLimitKey(
-	server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule, limit oauthdomain.ResourceAccessLimit,
-	subject oauthdomain.ResourceAccessLimitSubject, tenantID string,
+	server *oauthdomain.McpResourceServer, limit rules.Limit, subject oauthdomain.ResourceAccessLimitSubject, in ResourceAccessRequest,
 ) (string, bool) {
-	bucket, applies := limit.Bucket(subject)
+	bucket, applies := oauthdomain.LimitBucket(limit, subject)
 	if !applies {
 		return "", false
 	}
-	return fmt.Sprintf("%q:%q:%q:%q:%s", tenantID, server.ID, rule.ResourceType, rule.Relation, bucket), true
+	return fmt.Sprintf("%q:%q:%q:%q:%q:%s", in.TenantID, server.ID, in.ResourceType, in.Relation, in.ResourceID, bucket), true
 }
 
 // matchedApproval は照合を通った承認で、使用権の記録に渡す。
@@ -437,7 +442,7 @@ type matchedApproval struct {
 
 // matchApprovedOperation は実際の操作を承認と照合する。読むだけで、使用権を記録しない (REQ-OAUTH2-065)。
 func matchApprovedOperation(
-	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, detailType string,
+	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	token *oauthports.IntrospectionResult, in ResourceAccessRequest, now time.Time,
 ) (*matchedApproval, string, error) {
 	if deps.Approvals == nil {
@@ -458,7 +463,7 @@ func matchApprovedOperation(
 		return nil, oauthdomain.ReasonApprovedOperationMismatch, nil //nolint:nilerr // 比較できない引数は評価不能ではなく不一致である。
 	}
 	switch approvaldomain.MatchApprovedOperation(rec, approvaldomain.OperationBinding{
-		DetailType: detailType, Location: server.Resource, Action: in.Relation, Identifier: in.ResourceID,
+		DetailType: oauthdomain.ApprovedOperationDetailType, Location: server.Resource, Action: in.Relation, Identifier: in.ResourceID,
 	}, digest, now) {
 	case approvaldomain.ApprovedOperationExpired:
 		return nil, oauthdomain.ReasonApprovalExpired, nil
@@ -488,67 +493,24 @@ func claimApprovedOperation(ctx context.Context, deps ResourceAccessDeps, approv
 	return &ApprovedOperationUse{ApprovalRequestID: approval.requestID, OperationDigest: approval.digest, Replayed: !recorded}, "", nil
 }
 
-// declaredAttributes は申告を読み、監査のダイジェストとともに返す。読めない申告は nil で、
-// 平文を残さずに試行を突き合わせられるよう生の文字列のダイジェストを返す。
-func declaredAttributes(raw string) (map[string]any, string) {
-	attributes, err := approvaldomain.DecodeStrictJSONObject(raw)
-	if err != nil {
-		sum := sha256.Sum256([]byte(raw))
-		return nil, hex.EncodeToString(sum[:])
-	}
-	digest, err := approvaldomain.DigestOperationFields(attributes)
-	if err != nil {
-		return nil, ""
-	}
-	return attributes, digest
-}
-
-// conditionInput は式へ渡す値を作る。値のないクレームはキーを持たず、式が has で区別する。
-func conditionInput(token *oauthports.IntrospectionResult, in ResourceAccessRequest, attributes map[string]any, now time.Time) oauthdomain.ConditionInput {
-	claims := map[string]any{
-		"scope": strings.Fields(token.Scope), "aud": token.Aud, "iat": token.Iat, "exp": token.Exp,
-		"delegation_mode": string(oauthdomain.DeriveDelegationMode(oauthdomain.DelegationSubject{
-			Sub: token.Sub, ClientID: token.ClientID, PrincipalType: token.PrincipalType, Act: token.Act,
-		})),
-	}
-	for key, value := range map[string]string{
-		"sub": token.Sub, "client_id": token.ClientID, "principal_type": token.PrincipalType, "agent_id": token.AgentID,
-	} {
-		if value != "" {
-			claims[key] = value
-		}
-	}
-	if len(token.AgentChain) > 0 {
-		claims["agent_chain"] = token.AgentChain
-	}
-	return oauthdomain.ConditionInput{
-		Token: claims, Now: now, Attributes: attributes,
-		Operation: map[string]any{"resource_type": in.ResourceType, "resource_id": in.ResourceID, "relation": in.Relation},
-	}
-}
-
 func denyResourceAccess(reason string) ResourceAccessDecision {
 	return ResourceAccessDecision{Reasons: []string{reason}}
 }
 
 // denyApproval は承認の経路の不許可で、承認がないか使えないときだけ承認に求める明細を添える。
 // 使用済みの承認には添えない。結果を確かめずに新しい承認で再実行させないためである (REQ-OAUTH2-065)。
-func denyApproval(
-	server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule, approvalDetailType string, in ResourceAccessRequest, reason string,
-) ResourceAccessDecision {
+func denyApproval(server *oauthdomain.McpResourceServer, in ResourceAccessRequest, reason string) ResourceAccessDecision {
 	decision := denyResourceAccess(reason)
 	switch reason {
 	case oauthdomain.ReasonApprovalRequired, oauthdomain.ReasonApprovalExpired, oauthdomain.ReasonApprovedOperationMismatch:
-		decision.Remediation = approvalRemediation(server, rule, approvalDetailType, in)
+		decision.Remediation = approvalRemediation(server, in)
 	}
 	return decision
 }
 
 // approvalRemediation は要求と登録の写しから、承認に求める明細を組み立てる。照合と同じ規則で
 // 読めない引数には明細を示さず、nil を返す。
-func approvalRemediation(
-	server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule, approvalDetailType string, in ResourceAccessRequest,
-) []spec.AuthorizationDetail {
+func approvalRemediation(server *oauthdomain.McpResourceServer, in ResourceAccessRequest) []spec.AuthorizationDetail {
 	var fields map[string]any
 	if strings.TrimSpace(in.OperationParameters) != "" {
 		decoded, err := approvaldomain.DecodeStrictJSONObject(in.OperationParameters)
@@ -561,19 +523,10 @@ func approvalRemediation(
 		}
 		fields = decoded
 	}
-	detail := func(detailType string) spec.AuthorizationDetail {
-		return spec.AuthorizationDetail{
-			Type: detailType, Locations: []string{server.Resource}, Actions: []string{in.Relation}, Identifier: in.ResourceID,
-		}
-	}
-	var details []spec.AuthorizationDetail
-	// 条件が承認を求めた操作では、承認したトークンも規則の明細を満たす必要がある。
-	if rule.AuthorizationDetailType != "" && rule.AuthorizationDetailType != approvalDetailType {
-		details = append(details, detail(rule.AuthorizationDetailType))
-	}
-	approval := detail(approvalDetailType)
-	approval.Fields = fields
-	return append(details, approval)
+	return []spec.AuthorizationDetail{{
+		Type: oauthdomain.ApprovedOperationDetailType, Locations: []string{server.Resource}, Actions: []string{in.Relation},
+		Identifier: in.ResourceID, Fields: fields,
+	}}
 }
 
 // senderProofHolds は送信者制約に応じた提示の証明を確かめる。制約のないトークンでは、送られた

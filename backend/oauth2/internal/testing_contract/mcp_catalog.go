@@ -7,6 +7,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
@@ -56,8 +57,8 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	}
 }
 
-// mcpServerRoundTrip は、評価と委譲が読む保護リソースの項目をすべて読み戻すことを確かめる。評価は読み出した規則、条件、
-// 上限で許可を決め、ホスティングは読み出した上流と認証方式で転送する。
+// mcpServerRoundTrip は、評価と委譲が読む保護リソースの項目をすべて読み戻すことを確かめる。評価は読み出した規則で
+// 許可を決め、ホスティングは読み出した上流、認証方式と Gateway の規則で転送する。
 func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
@@ -65,26 +66,31 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	full := &oauthdomain.McpResourceServer{
 		TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/mcp", Name: "Round trip", Scopes: []string{"pay"},
 		ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, ClientID: "client-" + id,
-		Hosting:          &oauthdomain.HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"}},
+		Hosting: &oauthdomain.HostedMcpConfiguration{
+			UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"},
+			GatewayRules: map[string]rules.ToolRule{
+				"pay": {
+					DenyWhen: "arguments.blocked == true", RequireApprovalWhen: "arguments.amount > 100",
+					Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},
+				},
+			},
+		},
 		AIApplicationIDs: []string{"app-" + id},
 		AccessRules: []oauthdomain.ResourceAccessRule{{
-			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", Name: "pay", DisplayName: "支払う", ResourceIDArgument: "account_id"},
-			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"}, AuthorizationDetailType: "payment",
-			Condition: &oauthdomain.ResourceAccessCondition{DenyWhen: "attributes.blocked == true", RequireApprovalWhen: "attributes.amount > 100", ApprovalDetailType: "payment"},
-			Limits:    []oauthdomain.ResourceAccessLimit{{By: []oauthdomain.ResourceAccessLimitUnit{oauthdomain.ResourceAccessLimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},
+			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", Name: "pay", DisplayName: "支払う"},
+			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
 		}},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),
 	}
-	// 検証は承認の条件と承認済みの操作の要求を同じ規則に置くことを許さない。後者は下で足す規則で往復させる。
 	// 上流の宛先はセルフホスト型だけが持てるので、ホスティングを外した登録で往復させる。
 	testing_roundtrip.RequireFullyPopulated(t, *full,
-		testing_roundtrip.Except("AccessRules[].RequiresApprovedOperation", "二つ目の規則で真を往復させる"),
-		testing_roundtrip.Except("Downstream", "ホスティングを外した登録で往復させる"))
+		testing_roundtrip.Except("Downstream", "ホスティングを外した登録で往復させる"),
+		testing_roundtrip.Except("Hosting.GatewayRules[].RequireApproval", "条件による承認と併用できないので、下で足す refund の規則で往復させる"))
+	// 常時の承認と条件の承認は同じツールに置けないので、別のツールで真を往復させる。
+	full.Hosting.GatewayRules["refund"] = rules.ToolRule{RequireApproval: true}
 	full.AccessRules = append(full.AccessRules, oauthdomain.ResourceAccessRule{
 		ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
-		Tool:                      &oauthdomain.ResourceAccessTool{ID: "tool-2", Name: "refund", DisplayName: "返金する"},
-		AuthorizationDetailType:   "payment",
-		RequiresApprovedOperation: true,
+		Tool: &oauthdomain.ResourceAccessTool{ID: "tool-2", Name: "refund", DisplayName: "返金する"},
 	})
 	if err := full.Validate(); err != nil {
 		t.Fatalf("契約の入力が検証を通らない: %v", err)

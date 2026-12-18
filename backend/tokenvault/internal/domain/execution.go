@@ -10,7 +10,7 @@ import (
 )
 
 // AuthorizationDetailType は代理実行の権限を表す authorization_details の型である。
-const AuthorizationDetailType = "token_vault_connection"
+const AuthorizationDetailType = spec.TokenVaultConnectionDetailType
 
 // MaxRequestBodyBytes と MaxResponseBodyBytes は代理実行の本文の上限である
 // (REQ-TOKENVAULT-009、REQ-TOKENVAULT-011)。

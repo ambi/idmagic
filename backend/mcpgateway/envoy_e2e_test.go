@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const (
@@ -120,7 +121,11 @@ func newEnvoyFixture(t *testing.T) *envoyFixture {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		permitted := r.FormValue("token") == envoyGoodToken && (r.FormValue("resource_id") == "d1" || r.FormValue("resource_type") == "mcp_tool")
+		var rule rules.Result
+		validRule := json.Unmarshal([]byte(r.FormValue("gateway_rule")), &rule) == nil
+		permitted := r.FormValue("token") == envoyGoodToken &&
+			r.FormValue("resource_type") == "idmagic_mcp_operation" && r.FormValue("relation") == "invoke" &&
+			r.FormValue("resource_id") == "read_document" && validRule && rule.Outcome == rules.Allow
 		_ = json.NewEncoder(w).Encode(map[string]any{"decision": permitted, "reasons": []string{}})
 	}))
 	t.Cleanup(idmagic.Close)
@@ -155,11 +160,10 @@ idmagic:
   client_id: gateway
   client_secret_file: %s
 allowed_origins: [https://allowed.example]
-mapping:
-  methods:
-    tools/list: { resource_type: mcp_server, relation: list_tools, resource_id: d1 }
+rules:
   tools:
-    read_document: { resource_type: document, relation: viewer, resource_id_argument: document_id }
+    read_document:
+      deny_when: 'arguments.document_id != "d1"'
 `, envoyResource, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		write("secret", []byte("secret\n"))))
@@ -354,7 +358,7 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			status: http.StatusBadRequest, code: -32020, noEvaluations: true,
 		},
 		{
-			name:   "tool without a declaration is evaluated and not forwarded",
+			name:   "tool without an assignment is evaluated and not forwarded",
 			send:   func() *http.Response { return toolCall(t, target, "delete_document", "d1", nil) },
 			status: http.StatusForbidden, code: -32000,
 		},

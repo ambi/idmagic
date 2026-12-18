@@ -1,24 +1,20 @@
 package server_http_test
 
-// 人が承認した操作の実行を、/bc-authorize、/token、評価、別配布の参照 PEP を通して確かめる。
-// 業務作用は PEP の台帳が呼ぶ処理の回数で読む。token の発行回数は操作の回数の証拠にならない。
+// 人が承認した操作を /bc-authorize、/token、評価 API を通して確かめる。
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	pep "github.com/ambi/idmagic/examples/resource-server-pep"
-
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -26,7 +22,8 @@ import (
 )
 
 const (
-	approvedDetailType = "payment"
+	approvedDetailType = oauthdomain.ApprovedOperationDetailType
+	approvedToolName   = "execute"
 	approvedParameters = `{"amount":100,"currency":"JPY"}`
 )
 
@@ -46,7 +43,6 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, limiter, "A1"),
 		clientID:              agentClientID("A1"),
 	}
-	f.grantD1(t)
 	ctx := context.Background()
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, f.clientID)
 	if err != nil || client == nil {
@@ -57,32 +53,16 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 	if err := f.s.Clients.Save(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
-	if err := f.s.AuthzDetailTypes.Save(ctx, &oauthdomain.AuthorizationDetailType{
-		TenantID: tenancydomain.DefaultTenantID, Type: approvedDetailType, Description: "payment",
-		DisplayTemplate: "{actions}", State: oauthdomain.DetailTypeEnabled,
-		Schema: oauthdomain.AuthorizationDetailsSchema{Rules: []oauthdomain.AuthorizationDetailFieldRule{
-			{Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true},
-			{Name: "locations", Semantics: oauthdomain.DetailFieldSet, Required: true},
-			{Name: "identifier", Semantics: oauthdomain.DetailFieldExact, Required: true},
-			{Name: "amount", Semantics: oauthdomain.DetailFieldAtMost, Required: true},
-			{Name: "currency", Semantics: oauthdomain.DetailFieldExact, Required: true},
-		}},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.AccessRules = []oauthdomain.ResourceAccessRule{{
-		ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"},
-		AuthorizationDetailType: approvedDetailType, RequiresApprovedOperation: true,
-	}}
+	server.AccessRules = []oauthdomain.ResourceAccessRule{gatewayToolOperation(approvedToolName)}
 	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
 		t.Fatal(err)
 	}
+	f.grantGatewayStage(t, server.ID, "agent", "A1")
+	f.grantGatewayStage(t, server.ID, "user", stack.UserID)
 	return f
 }
 
@@ -122,8 +102,8 @@ func (f *approvedOperationFixture) approve(t *testing.T, location string) (*oaut
 		t.Fatalf("user: %v %v", user, err)
 	}
 	details, err := json.Marshal([]map[string]any{{
-		"type": approvedDetailType, "locations": []string{location}, "actions": []string{"viewer"},
-		"identifier": "d1", "fields": map[string]any{"amount": 100, "currency": "JPY"},
+		"type": approvedDetailType, "locations": []string{location}, "actions": []string{spec.RelationMcpInvoke},
+		"identifier": approvedToolName, "fields": map[string]any{"amount": 100, "currency": "JPY"},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -163,76 +143,10 @@ func (f *approvedOperationFixture) approvedToken(t *testing.T) string {
 }
 
 func approvedForm(token, key, parameters string) url.Values {
-	form := evalForm(token)
+	form := gatewayEvaluationForm(token, rules.RequireApproval, nil)
 	form.Set("operation_key", key)
 	form.Set("operation_parameters", parameters)
 	return form
-}
-
-// approvedBusiness は参照 PEP と冪等性の台帳で包んだ送金の業務処理である。
-type approvedBusiness struct {
-	effects int
-	ledger  pep.OperationLedger
-	handler http.Handler
-}
-
-func (f *approvedOperationFixture) business() *approvedBusiness {
-	server := &approvedBusiness{}
-	server.handler = pep.Enforcer{
-		EvaluateURL: stack.Issuer + "/realms/default/resource-access/evaluate",
-		ClientID:    evalResourceServerClient, ClientSecret: evalResourceServerSecret,
-		PublicBaseURL: agentRevocationResource,
-		HTTPClient:    &http.Client{Transport: roundTripToEcho{f.s.Echo}},
-	}.Protect(func(r *http.Request) pep.Operation {
-		raw, _ := io.ReadAll(r.Body)
-		return pep.Operation{
-			ResourceType: "document", ResourceID: strings.TrimPrefix(r.URL.Path, "/documents/"), Relation: "viewer",
-			Key: r.Header.Get("Idempotency-Key"), Parameters: string(raw),
-		}
-	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		server.ledger.Run(r.Header.Get("Idempotency-Key"), func() pep.ExecuteResult {
-			server.effects++
-			return pep.ExecuteSucceeded
-		})
-		w.WriteHeader(http.StatusOK)
-	}))
-	return server
-}
-
-func (s *approvedBusiness) call(token, documentID, key, parameters string) int {
-	request := httptest.NewRequest(http.MethodPost, agentRevocationResource+"documents/"+documentID, strings.NewReader(parameters))
-	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("Idempotency-Key", key)
-	recorder := httptest.NewRecorder()
-	s.handler.ServeHTTP(recorder, request)
-	return recorder.Code
-}
-
-// 承認した操作は業務作用を一度起こす。対象と引数の差分は承認を消費せず、結果の不明な
-// 要求の再送は作用を繰り返さず、別の業務要求としての再利用は作用を起こさない。
-//
-//spec:covers REQ-OAUTH2-065: 承認と同じ操作の成功、引数差分の拒否、再送と別の鍵で作用が一つであること
-//spec:covers REQ-OAUTH2-041: 登録済みの locations を aud にすること
-func TestExternalPEPRunsApprovedOperationOnce(t *testing.T) {
-	f := newApprovedOperationFixture(t)
-	token := f.approvedToken(t)
-	business := f.business()
-
-	if status := business.call(token, "d1", "k1", `{"amount":101,"currency":"JPY"}`); status != http.StatusForbidden || business.effects != 0 {
-		t.Fatalf("引数の差分: status=%d effects=%d", status, business.effects)
-	}
-	if status := business.call(token, "d2", "k1", approvedParameters); status != http.StatusForbidden || business.effects != 0 {
-		t.Fatalf("対象の差分: status=%d effects=%d", status, business.effects)
-	}
-	if status := business.call(token, "d1", "k1", `{"currency":"JPY","amount":100}`); status != http.StatusOK || business.effects != 1 {
-		t.Fatalf("承認と同じ操作: status=%d effects=%d", status, business.effects)
-	}
-	if status := business.call(token, "d1", "k1", approvedParameters); status != http.StatusOK || business.effects != 1 {
-		t.Fatalf("同じ鍵の再送: status=%d effects=%d", status, business.effects)
-	}
-	if status := business.call(token, "d1", "k2", approvedParameters); status != http.StatusForbidden || business.effects != 1 {
-		t.Fatalf("別の鍵: status=%d effects=%d", status, business.effects)
-	}
 }
 
 //spec:covers REQ-OAUTH2-065: 応答の相関と不許可の理由
@@ -289,10 +203,6 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// 関係の判定で止まらないように、派生のトークンの主体である利用者にも関係を与える。
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []map[string]any{{
-		"resource_type": "document", "resource_id": "d1", "relation": "viewer", "subject_type": "user", "subject_id": stack.UserID,
-	}}})
 	status, exchanged := f.post(t, "token", f.clientID, url.Values{
 		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token": {token},
 		"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "resource": {agentRevocationResource}, "scope": {"tools:read"},
@@ -341,10 +251,8 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		f := newApprovedOperationFixture(t)
 		token := f.approvedToken(t)
 		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
-		business := f.business()
-		if status := business.call(token, "d1", "k1", approvedParameters); status != http.StatusForbidden || business.effects != 0 {
-			t.Fatalf("status=%d effects=%d", status, business.effects)
-		}
+		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		requireReason(t, body, oauthdomain.ReasonTokenRejected)
 	})
 	t.Run("トークンの失効", func(t *testing.T) {
 		f := newApprovedOperationFixture(t)
@@ -352,10 +260,8 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		if status, body := f.post(t, "revoke", f.clientID, url.Values{"token": {token}}); status != http.StatusOK {
 			t.Fatalf("revoke status=%d body=%v", status, body)
 		}
-		business := f.business()
-		if status := business.call(token, "d1", "k1", approvedParameters); status != http.StatusForbidden || business.effects != 0 {
-			t.Fatalf("status=%d effects=%d", status, business.effects)
-		}
+		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		requireReason(t, body, oauthdomain.ReasonTokenRejected)
 	})
 }
 

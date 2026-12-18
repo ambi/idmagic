@@ -6,9 +6,9 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、評価する操作の選択、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
+| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、評価する操作の選択、[Gateway の規則](#gateway-の規則)の評価、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
 | 行為者 | ゲートウェイを配置する運用者、MCP クライアント、McpGateway |
-| 扱わないもの | 判断と主体の導出は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
+| 扱わないもの | トークン、割当、主体の判定と、上限の数え上げ、承認の起票と使用は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
 ゲートウェイは単体のバイナリで、状態を持たない。
 対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
@@ -36,34 +36,71 @@
 | `max_body_bytes` | 要求の本文の上限 | `4194304` |
 | `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic に登録した `resource`。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
-| `mapping.methods` | `tools/call` 以外で転送する方法から操作への対応 | なし |
-| `mapping.tools` | ツール名から操作への対応 | なし |
-| `mapping.catalog` | 明示した対応にない要求を、接続先の操作カタログで評価する。`proxy` では起動後と上流の変更通知のたびに、上流のツールのカタログを送る | `false` |
+| `catalog` | `proxy` で、起動後と上流の変更通知のたびに、上流のツールのカタログを IdMagic へ送る | `false` |
+| `rules` | ツールごとの規則。形は[Gateway の規則](#gateway-の規則)にある | なし（どのツールにも規則を適用しない） |
 
-操作は `resource_type`、`relation` と、`resource_id` か `resource_id_argument` のちょうど一方を持つ。
-`resource_id_argument` は `tools/call` の `arguments` の直下のキーを名指し、その文字列の値を `resource_id` にする。
-`mapping.tools` の操作は、任意で `attribute_arguments` に `arguments` の直下のキーの一覧を持ち、名指した引数を評価の `attributes` として渡す。
+### 評価する操作
+
+ゲートウェイは、`tools/call` を `idmagic_mcp_operation`／`invoke`／ツール名の操作として評価する。
+`server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` は、`idmagic_mcp_method`／`access`／方法名の操作として評価する。
+どのツールと方法を誰が使えるかは、IdMagic の接続先の登録と割当が決める。
+マネージド型の Gateway（[REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）も同じ操作を評価する。
+
+### Gateway の規則
+
+規則は、IdMagic の割当が許可したツールの呼び出しに、引数による拒否、人の承認、回数の上限を加える。
+セルフホスト型は設定ファイルの `rules` に、マネージド型は接続先のマネージド型の設定に置き、どちらも同じ形と同じ評価を使う。
 
 ```yaml
-mapping:
-  methods:
-    server/discover: { resource_type: mcp_server, relation: discover, resource_id: main }
-    tools/list: { resource_type: mcp_server, relation: list_tools, resource_id: main }
+rules:
   tools:
-    read_document: { resource_type: document, relation: viewer, resource_id_argument: document_id }
-    send_payment: { resource_type: account, relation: payer, resource_id_argument: account_id, attribute_arguments: [amount, currency] }
+    send_payment:
+      deny_when: 'arguments.amount > 100000.0'
+      require_approval_when: 'arguments.amount > 10000.0'
+      limits:
+        - { by: [user], max_requests: 10, window_seconds: 3600 }
+    delete_repository:
+      require_approval: true
 ```
+
+| 項目 | 内容 |
+| --- | --- |
+| `tools` | ツール名から、そのツールの規則への対応。ツール名は 1 文字以上 128 文字以下 |
+| `deny_when` | 真なら拒否する [CEL](https://cel.dev/) の式。`require_approval_when` より優先する |
+| `require_approval_when` | 真なら人の承認を求める CEL の式 |
+| `require_approval` | `true` なら常に人の承認を求める。`require_approval_when` と併用できない |
+| `limits` | 許可する回数の固定窓の上限。8 個まで。各要素は `by`（`agent` と `user` の部分集合）、`max_requests`（1 以上 10 億以下）、`window_seconds`（1 以上 2592000 以下）を持つ |
+
+式は Unicode のコードポイント数で 1024 文字以下とし、次の変数を読んで真偽値を返す。
+
+| 変数 | 内容 |
+| --- | --- |
+| `tool` | 呼ばれたツール名 |
+| `arguments` | `params.arguments` の JSON オブジェクト。省略時は空のオブジェクト。数は `double` になる |
+| `now` | 評価の時刻の `timestamp` |
+
+| `require_approval` | `deny_when` | `require_approval_when` | 結果 |
+| --- | --- | --- | --- |
+| 問わない | 真 | 問わない | 拒否 |
+| 問わない | 評価不能 | 問わない | 評価不能 |
+| 真 | 偽か省略 | 省略 | 承認要求 |
+| 偽か省略 | 偽か省略 | 真 | 承認要求 |
+| 偽か省略 | 偽か省略 | 評価不能 | 評価不能 |
+| 偽か省略 | 偽か省略 | 偽か省略 | 許可 |
+
+規則の版は、規則全体を正規化した JSON の SHA-256 の 16 進表現である。
+同じ内容は同じ版になるので、IdMagic の判定の記録を規則の変更と突き合わせられる。
+
+上限の回数はツールごとに分かれ、`by` を省くとそのツールの全体で一つの回数を持つ。
+`by` の値は IdMagic が導く。`agent` は主体か先頭の行為者である Agent、`user` は利用者である主体である。
+上限は IdMagic が数えるので、同じ接続先の複数のゲートウェイと、マネージド型とセルフホスト型の間でも回数を共有する。
+数え方は[実行回数の上限](../../oauth2/features/resource-access.md#実行回数の上限)にある。
 
 ### 公開 URL と登録の関係
 
 MCP クライアントは `resource` を宛先としてトークンを取得し、DPoP の証明の `htu` に `resource` を書く。
 ゲートウェイは `htm` を `POST`、`htu` を `resource` として評価へ渡す。
 このため `htu` は常に登録の `resource` の配下であり、前段のプロキシで内部の URL が変わっても値は変わらない。
-
-### 宣言のないツールの操作
-
-宣言のない `tools/call` は、資源の型 `mcp_tool`、関係 `unmapped`、資源の識別子にツール名を指定して評価へ送る。
-この評価は試行者を監査へ残すためにあり、結果によらず上流へ転送しない。
 
 ## 操作
 
@@ -75,9 +112,8 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - `realm_url` か `resource` が `https://` でない場合、McpGateway は、起動しない。
 - `mode` が `proxy` と `envoy_ext_authz` のどちらでもないか、`mode` が `envoy_ext_authz` で `upstream` を持つ場合、McpGateway は、起動しない。
 - `downstream.resource` が `https://` の URL でないか、`downstream.dpop_key_file` を P-256 の秘密鍵として読めないか、`mode` が `envoy_ext_authz` で `downstream` を持つ場合、McpGateway は、起動しない。
-- 操作が `resource_id` と `resource_id_argument` の両方を持つか、どちらも持たないか、`mapping.methods` が `tools/call` を名指す場合、McpGateway は、起動しない。
-- `mapping.methods` の操作が `attribute_arguments` を持つか、`attribute_arguments` が空の文字列か重複したキーを含む場合、McpGateway は、起動しない。
-- ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、`resource_id_argument` で名指したもの以外のツールの引数を含めない。
+- `rules` が [REQ-MCPGATEWAY-016](#req-mcpgateway-016-規則は検証を通ったものだけを使い版は内容から決まる) の検証を通らない場合、McpGateway は、起動しない。
+- ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、ツールの引数を含めない。
 - **判断**：`resource` にも `https://` を求める。トークンの宛先と DPoP の `htu` になる値であり、TLS を前段で終端しても利用者から見える URL は `https://` である。
 
 #### REQ-MCPGATEWAY-002 解釈できない要求は評価せず上流へ送らない
@@ -93,7 +129,7 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - `MCP-Protocol-Version`、`Mcp-Method`、`Mcp-Name` のヘッダーが必要なのにないか、複数あるか、本文の値と一致しない場合、McpGateway は、400 と JSON-RPC の `-32020` を返す。
 - `Mcp-Name` が `=?base64?...?=` の形の場合、McpGateway は、復号した値を本文と比べる。
 - `params._meta` の `io.modelcontextprotocol/protocolVersion` が `2026-07-28` でない場合、McpGateway は、400、JSON-RPC の `-32022`、`supported` に `2026-07-28` だけを持つ `data` を返す。
-- `tools/call` でなく `mapping.methods` にもない方法の場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
+- [評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
 - この要件のどれかで拒否した場合、McpGateway は、評価を呼ばず、上流へ送らない。
 - **判断**：バッチ、通知、古いバージョンを通さない。2026-07-28 バージョンは一つの本文に一つの要求だけを許し、通知を定めていない。
 - **判断**：キーの重複を拒否する。JSON の実装ごとに先勝ちと後勝ち、大文字と小文字の扱いが異なり、ゲートウェイと上流で別の方法やツール名に読まれると許可の取り違えになる。
@@ -101,7 +137,7 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### REQ-MCPGATEWAY-003 評価が許可した要求だけを上流へ送る
 
-- 宣言したツールの `tools/call` と宣言した方法を受けたとき、McpGateway は、一つの要求につき一回だけ評価を呼び、結果を再利用しない。
+- `tools/call` と[評価する操作](#評価する操作)の方法を受けたとき、McpGateway は、一つの要求につき一回だけ評価を呼び、結果を再利用しない。
 - `decision=true` の応答を受けたとき、McpGateway は、[承認した操作の転送](#req-mcpgateway-013-承認した操作の転送は最大一回であり結果不明でも再送しない)の条件を満たせば、受け取った本文を REQ-MCPGATEWAY-014 で除く項目のほかはそのまま上流へ一回だけ転送する。
 - `Authorization` が一つでないか、`Bearer` か `DPoP` のトークンを持たないか、トークンがカンマを含む場合、McpGateway は、401、`resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32001` を返し、評価を呼ばず、上流へ送らない。
 - `DPoP` のヘッダーが複数あるか、値がカンマを含む場合、McpGateway は、401、`error="invalid_token"` を持つ `WWW-Authenticate`、JSON-RPC の `-32001` を返し、評価を呼ばず、上流へ送らない。
@@ -113,21 +149,13 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - 評価の通信が失敗するか、200 以外の応答か、解釈できない応答を受けた場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
 - 評価が 429 と `Retry-After` を返した場合、McpGateway は、同じ `Retry-After` を 503 に付ける。
 - 不許可と評価不能で応答するとき、McpGateway は、承認の使用済みを表す REQ-MCPGATEWAY-013 の応答と、承認に求める明細を除き、評価の理由を MCP クライアントへ返さない。
-- `resource_id_argument` の値がないか文字列でない場合、McpGateway は、403 と JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
-- `attribute_arguments` を持つツールの `tools/call` を評価するとき、McpGateway は、名指したキーのうち `arguments` にあるものだけを値を変えずに持つ JSON オブジェクトを `attributes` に載せ、どれもなければ空のオブジェクトを載せる。
-- `attribute_arguments` を持たない操作を評価するとき、McpGateway は、`attributes` を送らない。
-- `attributes` が 16 KiB を超える場合、McpGateway は、403 と JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
-- 宣言のない `tools/call` を受けたとき、McpGateway は、[宣言のないツールの操作](#宣言のないツールの操作)を評価し、結果が許可でも 403 と JSON-RPC の `-32000` を返し、上流へ送らない。
-- ツール名が 129 文字以上の宣言のない `tools/call` を受けたとき、McpGateway は、403 と JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
+- ツール名が 129 文字以上の `tools/call` を受けたとき、McpGateway は、403 と JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
 - **判断**：カンマを複数の値として扱う。トークンと DPoP の証明はカンマを含まず、Envoy は重複したヘッダーを連結して渡すので、値だけでは一つか複数かを区別できない。
 - **判断**：`tools/list` と `server/discover` も評価する。未認証の呼び出しへ 401 を返すことが MCP の認可の入口であり、公開の例外を設けると設定の誤りが素通しになる。
-- **判断**：通常の拒否の理由を返さない。別の資源宛てのトークンの有効性や権限の構成を呼び出し元へ知らせない。承認の使用済みは、結果を確認せずに再実行することを防ぐため区別する。承認に求める明細は、IdMagic が関係の判定を許可した後にだけ返すので、権限のない呼び出し元には届かない。
+- **判断**：通常の拒否の理由を返さない。別の資源宛てのトークンの有効性や権限の構成を呼び出し元へ知らせない。承認の使用済みは、結果を確認せずに再実行することを防ぐため区別する。承認に求める明細は、IdMagic がトークンと割当の判定を許可した後にだけ返すので、権限のない呼び出し元には届かない。
 - **判断**：明細の不足を 401 ではなく 403 で返す。採用する草案は 401 を使うが、MCP は無効なトークンに 401、実行時の権限の不足に 403 を求め、MCP の SDK は 401 で認可をやり直す。
 - **判断**：明細を `error.data` にも載せる。MCP の SDK が HTTP のヘッダーを呼び出し元へ渡さない場合も Agent が読め、ヘッダーの大きさの上限を超える `fields` も伝えられる。
-- **判断**：条件に渡す引数を名指す。承認の照合用の `operation_parameters` は全引数を持つが、`attributes` の入力は上流が引数を足しても自動で広がらない。
-- **判断**：名指したキーの不足をゲートウェイで拒否しない。属性を読む条件は IdMagic で評価不能となり拒否されるので、判定を一か所に保つ。
-- **判断**：上限を超える `attributes` を評価せずに拒否する。IdMagic は 400 で拒否するので、評価不能の 503 として成功しない再試行を促さない。
-- **例**：EX-MCPGATEWAY-003-01、EX-MCPGATEWAY-003-02、EX-MCPGATEWAY-003-03
+- **例**：EX-MCPGATEWAY-003-01、EX-MCPGATEWAY-003-02
 
 #### REQ-MCPGATEWAY-013 承認した操作の転送は最大一回であり、結果不明でも再送しない
 
@@ -234,9 +262,9 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### EX-MCPGATEWAY-003-01 許可されたツールの呼び出しだけが上流で実行される
 
-- **前提**：Agent に `d1` の `viewer` の関係がある。
-- **操作**：`read_document` を `d1`、`d2` の順に呼ぶ。
-- **結果**：`d1` は上流のツールを一回実行し、`d2` は 403 になり実行しない。
+- **前提**：Agent に `read_document` は割り当てられ、`delete_document` は割り当てられていない。
+- **操作**：`read_document`、`delete_document` の順に呼ぶ。
+- **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 になり実行しない。
 
 #### EX-MCPGATEWAY-003-02 評価できないときは上流へ届かない
 
@@ -244,50 +272,76 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 - **操作**：`read_document` を呼ぶ。
 - **結果**：503 になり、上流のツールは実行されない。
 
-#### EX-MCPGATEWAY-003-03 名指した引数で条件が金額の閾値を判定する
-
-- **前提**：規則の条件が `attributes.amount > 100` で拒否し、ツールの対応が `attribute_arguments: [amount]` を持つ。
-- **操作**：同じツールを `amount` が 80 と 150 で呼ぶ。
-- **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。
-
 #### EX-MCPGATEWAY-007-01 Envoy の背後でも不許可の呼び出しは上流へ届かない
 
-- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、`d1` だけを許可する。
-- **操作**：`read_document` を `d1`、`d2` の順に Envoy へ送る。
-- **結果**：`d1` は資格情報のない要求として上流へ一回届き、`d2` はゲートウェイの 403 と `-32000` になり上流へ届かない。
+- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、`read_document` だけが割り当てられている。
+- **操作**：`read_document`、`delete_document` の順に Envoy へ送る。
+- **結果**：`read_document` は資格情報のない要求として上流へ一回届き、`delete_document` はゲートウェイの 403 と `-32000` になり上流へ届かない。
+
+#### EX-MCPGATEWAY-017-01 規則の引数の条件が金額の閾値を判定する
+
+- **前提**：`send_payment` が割り当てられ、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
+- **操作**：`send_payment` を `amount` が 80 と 150 で呼ぶ。
+- **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。IdMagic には 150 の評価が理由 `condition_denied` と規則の版とともに記録される。
+
+#### EX-MCPGATEWAY-017-02 二つのゲートウェイが上限の回数を共有する
+
+- **前提**：同じ接続先の二つのゲートウェイが、`send_payment` に `{ by: [user], max_requests: 2, window_seconds: 3600 }` の規則を持つ。
+- **操作**：同じ利用者が一つ目へ二回、二つ目へ一回、窓の中で呼ぶ。
+- **結果**：初めの二回は上流で実行され、三回目は 403 になり実行しない。
+
+### 規則の適用
+
+#### REQ-MCPGATEWAY-016 規則は検証を通ったものだけを使い、版は内容から決まる
+
+- 規則が、未知のキー、空のツール名か 129 文字以上のツール名、規則を一つも持たないツール、コンパイルできない式、真偽値を返さない式、入れ子の内包、1024 文字を超える式、`require_approval` と `require_approval_when` の併用を含む場合、McpGateway は、その規則を使わない。
+- 上限が 9 個以上あるか、`by` に `agent` と `user` 以外の値か重複した値を含むか、`max_requests` か `window_seconds` が範囲の外か、同じ `by` の集合と `window_seconds` の組を二つ以上含む場合、McpGateway は、その規則を使わない。
+- 規則の版を求めるとき、McpGateway は、ツール名の順、`by` の値の順に正規化し、省略と `false` と空の一覧を同じものとして符号化した JSON の SHA-256 を 16 進で表す。
+- **判断**：数の正規化と省略の同一視で、書き方だけが違う規則に同じ版を与える。版を変えずに意味を変える書き換えはできない。
+- **判断**：式は IdMagic の検証を受けない。規則を持つのは Gateway であり、IdMagic は Gateway の結果だけを受け取る。
+
+#### REQ-MCPGATEWAY-017 ツールの呼び出しは規則の結果と上限を添えて評価する
+
+- `tools/call` を評価するとき、McpGateway は、そのツールの規則を `tool`、`arguments`、評価の直前の時刻で[Gateway の規則](#gateway-の規則)の表に従って評価し、結果、上限、規則の版を評価の `gateway_rule` に載せる。
+- 規則のないツールの `tools/call` を評価するとき、McpGateway は、結果を許可、上限を空として、規則の版とともに `gateway_rule` に載せる。
+- `arguments` に、絶対値が 2 の 53 乗以上の数、有効桁が 15 桁を超える数がある場合、McpGateway は、結果を評価不能とする。
+- 式の評価が費用の上限を超えるか、式の参照する値がないか型が演算に合わない場合、McpGateway は、結果を評価不能とする。
+- `tools/call` 以外の方法を評価するとき、McpGateway は、`gateway_rule` を載せない。
+- 規則の結果によらず、McpGateway は、IdMagic の評価が許可した要求だけを転送する（[REQ-MCPGATEWAY-003](#req-mcpgateway-003-評価が許可した要求だけを上流へ送る)）。
+- **判断**：規則の結果を評価の前に求めて一回の往復に収める。IdMagic はトークンと割当を先に判定してから結果を使うので、権限のない呼び出し元に規則の結果は届かず、上限も数えない。
+- **判断**：式にトークンを読ませない。ゲートウェイはトークンを検証できず、主体の種類や所属による区別は IdMagic の割当で行う。
+- **判断**：評価不能を拒否として扱うのは IdMagic である。結果をすべて IdMagic へ送り、不許可の判定と記録を一か所に保つ。
+- **例**：EX-MCPGATEWAY-017-01、EX-MCPGATEWAY-017-02
 
 ### 呼び出し元に提示するツール一覧の絞り込み
 
 #### REQ-MCPGATEWAY-015 ゲートウェイは一覧の評価で選んだツール定義だけを返す
 
-- `mapping.catalog` が真の `proxy` で `tools/list` を許可されたとき、McpGateway は、REQ-OAUTH2-099 の `allowed_tools` にある名前の定義だけを上流の一覧の各ページに残す。
+- `proxy` で `tools/list` を許可されたとき、McpGateway は、REQ-OAUTH2-099 の `allowed_tools` にある名前の定義だけを上流の一覧の各ページに残す。
 - 絞り込むとき、McpGateway は、残す定義と順序と `nextCursor` を保ち、そのページのツールがなくてもカーソルを保つ。
 - 一覧の応答を返すとき、McpGateway は、`ttlMs` を `0`、`cacheScope` を `private`、HTTP の `Cache-Control` を `no-store` にして JSON で返す。
 - `allowed_tools` が欠落か `null`、空でない文字列の配列でないか、重複または 101 件以上を含む場合、McpGateway は、503 で拒否し、上流へ一覧を要求しない。
 - 一覧を上流から受けるとき、McpGateway は、200 の非圧縮 JSON または SSE の本文を 30 秒と 4 MiB の上限で読み、要求の `id` に対応する一つの JSON-RPC 結果を検査する。
 - SSE の一覧を受けるとき、McpGateway は、複数行の `data` を一つのイベントとして読み、途中通知を返さず、対応する一つの結果だけを JSON で返す。
 - 上流の本文が上限を超えるか、不正な JSON、重複キー、不正または重複したツール名、エラー、対応する結果の欠落や複数の結果を含む場合、McpGateway は、上流の本文を返さず 502 にする。
-- `envoy_ext_authz` か `mapping.catalog` が偽の構成では、McpGateway は、この絞り込みを適用しない。
+- `envoy_ext_authz` の構成では、McpGateway は、この絞り込みを適用しない。
 - **判断**：応答本文を扱わない `ext_authz` に一覧の秘匿を保証しない。必要な場合は `proxy` を使う。古い評価サーバーに対しては未検査の一覧を透過せず、両方を更新する。
 
 ### 接続先の操作カタログの参照
 
-#### REQ-MCPGATEWAY-010 カタログ参照は登録と割当の判定を通った操作だけを転送する
+#### REQ-MCPGATEWAY-010 カタログ参照は登録と割当の判定を通った操作だけを転送する (superseded by REQ-MCPGATEWAY-003)
 
-- `mapping.catalog` が有効な構成では、明示した対応にないツールを呼ばれたとき、McpGateway は、`idmagic_mcp_operation/invoke` とツール名、実際の引数を評価へ送り、許可された要求だけを転送する。
-- カタログを参照する構成では、明示した対応にない `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` を受けたとき、McpGateway は、`idmagic_mcp_method/access` として評価し、許可された要求だけを転送する。
-- 明示した対応がある要求を受けたとき、McpGateway は、従来の対応を優先する。
-- `mapping.catalog` が省略か偽の構成では、McpGateway は、従来どおり未登録のツールを転送しない。
+ツールと方法の対応の設定をなくし、すべての構成が[評価する操作](#評価する操作)を評価するようにした。
 
 #### REQ-MCPGATEWAY-011 カタログを参照する構成は、起動後に上流のツールカタログを IdMagic へ送る
 
-- `proxy` の構成で `mapping.catalog` が有効なとき、McpGateway は、起動後に上流へ `tools/list` を送り、`nextCursor` をたどって集めたツールをカタログとして `/resource-access/tools` へ送る。
+- `proxy` の構成で `catalog` が有効なとき、McpGateway は、起動後に上流へ `tools/list` を送り、`nextCursor` をたどって集めたツールをカタログとして `/resource-access/tools` へ送る。
 - ページの応答が文字列の `nextCursor` を持つとき、McpGateway は、空文字列であってもその値を `cursor` に載せて次のページを要求し、`nextCursor` がないか `null` のページで一覧を終える。
 - 送信するとき、McpGateway は、`downstream` があれば `downstream.resource` を `downstream_resource` として載せる。
 - 送信するとき、McpGateway は、ツールの `name`、`title`、`description`、`inputSchema.properties` のキーだけを送り、`title` を256文字、`description` を2048文字、キーを32件までに切り詰める。
 - ツールが100件を超えるか、10ページを超えるか、二ページ目以降の取得が失敗した場合、McpGateway は、取得できたツールを `complete=false` で送信する。
 - 最初のページを取得できないか、カタログの送信が失敗した場合、McpGateway は、ログに理由を残してその回のカタログの送信をやめ、要求の執行を続ける。
-- `envoy_ext_authz` の構成と、`mapping.catalog` が無効な構成では、McpGateway は、カタログを送らない。
+- `envoy_ext_authz` の構成と、`catalog` が無効な構成では、McpGateway は、カタログを送らない。
 - ログを書くとき、McpGateway は、クライアントシークレットとツールの説明を含めない。
 - **判断**：一覧の終わりを `nextCursor` の有無で決める。MCP の 2026-07-28 バージョンの[ページング](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination)は、空文字列を有効なカーソルとし、終わりとして扱うことを禁じるためである。
 
@@ -331,12 +385,16 @@ API キーや独自の OAuth を求める上流には、ゲートウェイが資
 配置後は[迂回の検査](../../../../examples/envoy-mcp-gateway/README.md#迂回の検査)を行う。
 判定の入口へ直接届いても上流へは転送されないが、評価の流量の予算を消費するので、Envoy からだけ到達できるように置く。
 
-`attribute_arguments` で渡す属性は MCP クライアントが送った引数であり、業務の事実ではない。
-ゲートウェイは評価した本文を変えずに転送し、キーの重複を拒否するので、上流は評価と同じ値を受け取る。
-条件が実行される引数を判定できるのは、上流がその値で実行する場合に限られる。
-承認の照合と対象の解決のため、`operation_parameters` は転送するツールの引数全体を IdMagic へ TLS で送る。
+規則の式が読む `arguments` は MCP クライアントが送った引数であり、業務の事実ではない。
+ゲートウェイは評価した本文を変えずに転送し、キーの重複を拒否するので、上流は規則と同じ値を受け取る。
+規則が実行される引数を判定できるのは、上流がその値で実行する場合に限られる。
+承認の照合のため、`operation_parameters` は転送するツールの引数全体を IdMagic へ TLS で送る。
 引数は承認時の `fields` と同じくシークレットを含めず、ゲートウェイの監査へも出さない。
-`attribute_arguments` の指定は条件への入力を限定するもので、引数の一部を IdMagic への送信から除く設定ではない。
+
+規則の結果と上限は、登録に束縛した評価用クライアントの申告である。
+IdMagic はトークンと割当を先に判定するので、規則を偽っても割当の外の操作はできない。
+規則を書き換えるか上限を送らないゲートウェイは、規則による拒否、承認、上限を外せる。
+これはゲートウェイが転送の可否を決める位置にあることの帰結であり、規則と評価用クライアントのシークレットはゲートウェイを管理する者が守る。
 
 承認の消費後にゲートウェイや通信が止まっても、同じ承認を未使用に戻さない。
 実行結果の確認前に新たな承認を出すと、実行済みの処理をもう一度許可し得る。
@@ -354,5 +412,11 @@ API キーや独自の OAuth を求める上流には、ゲートウェイが資
 
 ### アーキテクチャ
 
-中核は `Inspect(headers, body) -> Message` と `Decide(message, mapping) -> Evaluation` の決定論的な計算である。
+中核は `Inspect(headers, body) -> Message`、`Decide(message) -> Evaluation`、`rules.Evaluate(tool, arguments, now) -> Result` の決定論的な計算である。
 評価の呼び出しと HTTP の転送は、この計算の外の作用として編成する。
+
+規則の解析、検証、版、評価は、作用のない共有のパッケージ `backend/shared/protocol/mcp/rules` が持ち、セルフホスト型とマネージド型が同じものを使う。
+式の解析には CEL の Pratt パーサーと標準マクロを使い、公開 API で AST を変換して、共通の CEL 環境の型検査と AST 検証器へ渡す。
+両パーサーで再帰の数え方が異なるため、再帰を生み得る構文文字が 249 個以上の式と、Pratt が構文を拒否した式は、従来のパーサーへ渡して受理範囲を維持する。
+式は規則の読み込みで一度だけコンパイルし、評価では最適化と評価費用の上限を維持し、評価に失敗した式を許可へ倒さない。
+採用の比較と局所測定は[条件式のコンパイル費用](../../../design/performance/scaling.md#条件式のコンパイル費用)にある。

@@ -6,9 +6,17 @@ package spec
 // PAR / device / token claimsと、それらが参照する実行時
 // AuthorizationDetail（複数 context 予定の型から参照されるため shared に残置）が残る。
 
-// AuthorizationDetail は RFC 9396 authorization_details の 1 要素。type で識別される
-// 構造化された細粒度権限を表し、登録済み AuthorizationDetailType に対し fail-closed に検証する。
-// AuthorizationDetailType 自体は internal/oauth2/domain へ移設済み。
+const (
+	TokenVaultConnectionDetailType = "token_vault_connection"
+	ApprovedOperationDetailType    = "idmagic_approved_operation"
+)
+
+// IsBuiltinAuthorizationDetailType は製品が意味を定める認可詳細の種類を判定する。
+func IsBuiltinAuthorizationDetailType(name string) bool {
+	return name == TokenVaultConnectionDetailType || name == ApprovedOperationDetailType
+}
+
+// AuthorizationDetail は RFC 9396 の authorization_details の一要素である。
 type AuthorizationDetail struct {
 	Type       string         `json:"type"`
 	Locations  []string       `json:"locations,omitempty"`

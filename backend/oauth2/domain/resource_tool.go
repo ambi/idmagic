@@ -8,14 +8,13 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// ResourceAccessTool は接続定義が承認したツールと業務操作の対応である。
-// テナントのモデルの型を宣言したツールでは、ResourceIDArgument の対象で対象別の判定も必要になる。
+// ResourceAccessTool は接続定義が公開したツールである。ツールの操作は組み込みの型
+// idmagic_mcp_operation の invoke で、接続先の割当の段階だけで判定する (REQ-OAUTH2-083)。
 type ResourceAccessTool struct {
-	Impact             *PermissionImpact `json:"impact,omitempty"`
-	ID                 string            `json:"id,omitempty"`
-	Name               string            `json:"name"`
-	DisplayName        string            `json:"display_name"`
-	ResourceIDArgument string            `json:"resource_id_argument,omitempty"`
+	Impact      *PermissionImpact `json:"impact,omitempty"`
+	ID          string            `json:"id,omitempty"`
+	Name        string            `json:"name"`
+	DisplayName string            `json:"display_name"`
 }
 
 // StageRelation は、このツールを含む最も狭い割当の段階の関係を返す (REQ-OAUTH2-083)。
@@ -39,16 +38,11 @@ func (r ResourceAccessRule) validateTool() error {
 	if err := tool.Impact.Validate(); err != nil {
 		return err
 	}
-	if tool.ID == "" || tool.Name == "" || utf8.RuneCountInString(tool.Name) > 128 || strings.ContainsAny(tool.Name, ":#") || strings.TrimSpace(tool.DisplayName) == "" || utf8.RuneCountInString(tool.DisplayName) > 256 || utf8.RuneCountInString(tool.ResourceIDArgument) > 128 {
-		return errors.New("invalid tool name, display name or target argument")
+	if tool.ID == "" || tool.Name == "" || utf8.RuneCountInString(tool.Name) > 128 || strings.ContainsAny(tool.Name, ":#") || strings.TrimSpace(tool.DisplayName) == "" || utf8.RuneCountInString(tool.DisplayName) > 256 {
+		return errors.New("invalid tool name or display name")
 	}
-	if r.ResourceType == spec.ResourceTypeMcpOperation {
-		// 組み込みの型のツールは、接続先の割当の段階だけで判定し、対象を読まない (REQ-OAUTH2-083)。
-		if r.Relation != spec.RelationMcpInvoke {
-			return errors.New("built-in tool operations must use invoke")
-		}
-	} else if tool.ResourceIDArgument == "" {
-		return errors.New("resource-specific tools require a target argument")
+	if r.ResourceType != spec.ResourceTypeMcpOperation || r.Relation != spec.RelationMcpInvoke {
+		return errors.New("tool operations must use the built-in idmagic_mcp_operation invoke")
 	}
 	return nil
 }

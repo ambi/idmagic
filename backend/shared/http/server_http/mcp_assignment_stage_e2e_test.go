@@ -9,7 +9,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
-//spec:covers REQ-OAUTH2-083, REQ-AUTHORIZATION-016, REQ-MCPGATEWAY-010: 接続先の割当の段階はツールの変更度で効き、対象で判定を変えず、段階の変更と取消が次の評価に効く。
+//spec:covers REQ-OAUTH2-083, REQ-AUTHORIZATION-016, REQ-MCPGATEWAY-003: 接続先の割当の段階はツールの変更度で効き、対象で判定を変えず、段階の変更と取消が次の評価に効く。
 func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	f := newMcpGatewayFixture(t, true)
 	ctx := context.Background()
@@ -21,7 +21,7 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	server.AccessRules = []oauthdomain.ResourceAccessRule{
 		{
 			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"},
-			Tool: &oauthdomain.ResourceAccessTool{ID: "operation-read", Name: "read_document", DisplayName: "閲覧", ResourceIDArgument: "document_id", Impact: &oauthdomain.PermissionImpact{Changes: "none", PersonalData: &personal}},
+			Tool: &oauthdomain.ResourceAccessTool{ID: "operation-read", Name: "read_document", DisplayName: "閲覧", Impact: &oauthdomain.PermissionImpact{Changes: "none", PersonalData: &personal}},
 		},
 		{
 			// 変更度を登録していないツールは「すべて」の段階にだけ含む。
@@ -41,7 +41,7 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 		for index, item := range tuples {
 			items[index] = item
 		}
-		f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{key: items})
+		f.writeAssignments(t, map[string]any{key: items})
 	}
 	var token string
 	expect := func(tool, documentID string, want int) {
@@ -63,7 +63,7 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	expect("delete_document", "d1", http.StatusForbidden)
 
 	// 「すべて」へ置き換えると、変更度のないツールも許す。
-	f.adminSession(t, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": []any{tuple("use_all")}, "deletes": []any{tuple("use_read")}})
+	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_all")}, "deletes": []any{tuple("use_read")}})
 	expect("delete_document", "d1", http.StatusOK)
 	expect("read_document", "d1", http.StatusOK)
 

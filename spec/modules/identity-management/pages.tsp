@@ -56,10 +56,9 @@ model AdminAgentPages {
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent のリソース", entry: "Agent 詳細", purpose: "リソースへの割り当てを読み取り専用で確認する", content: #["接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク", "認可モデルに応じたリソースと関係", "アクセス管理、資格情報とリソースサーバーへの案内"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent のリソース", entry: "Agent 詳細", purpose: "接続先の利用段階を確認する", content: #["接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク", "資格情報とリソースサーバーへの案内"]}) @category(Category.agents)
   resources: PageData<{
     @transition(#{event: "接続先の画面を開く", data: "接続先の ID"}, McpResourceServerPages.detail) server: unknown;
-    @transition(#{event: "アクセス管理"}, AuthorizationPages.access) access: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "リソースサーバー"}, McpResourceServerPages.list) resourceServers: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;

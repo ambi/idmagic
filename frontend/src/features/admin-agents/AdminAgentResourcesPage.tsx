@@ -99,12 +99,6 @@ export function AdminAgentResourcesPage({
           </table>
         )}
         <div className="flex gap-4 text-sm">
-          <a
-            className="underline"
-            href={tenantURL(`/admin/authorization/access?agent=${encodeURIComponent(agent.id)}`)}
-          >
-            {t.advanced}
-          </a>
           <a className="underline" href={tenantURL('/admin/mcp-resource-servers')}>
             {t.setup}
           </a>

@@ -7,6 +7,7 @@ import (
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 func externalWorkloadToken(sub string) *oauthports.IntrospectionResult {
@@ -19,16 +20,15 @@ func externalWorkloadToken(sub string) *oauthports.IntrospectionResult {
 
 //spec:covers REQ-OAUTH2-115: 関係の判定へ発行ポリシーを主体、行為者なしで渡し、Agent の単位の上限を外部主体ごとに数え、利用者の上限を適用しない
 func TestExternalWorkloadEvaluationUsesThePolicyAndCountsPerWorkload(t *testing.T) {
-	agentLimit := oauthdomain.ResourceAccessLimit{By: []oauthdomain.ResourceAccessLimitUnit{oauthdomain.ResourceAccessLimitByAgent}, MaxRequests: 1, WindowSeconds: 60}
-	userLimit := oauthdomain.ResourceAccessLimit{By: []oauthdomain.ResourceAccessLimitUnit{oauthdomain.ResourceAccessLimitByUser}, MaxRequests: 1, WindowSeconds: 30}
-	rule := limitedRule(agentLimit, userLimit)
+	agentLimit := rules.Limit{By: []rules.LimitUnit{rules.LimitByAgent}, MaxRequests: 1, WindowSeconds: 60}
+	userLimit := rules.Limit{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 1, WindowSeconds: 30}
 	limiter := newRecordingLimiter()
 	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
 	evaluate := func(token *oauthports.IntrospectionResult) ResourceAccessDecision {
 		t.Helper()
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t, rule), Tokens: evalTokens{result: token}, Relations: relations, Limiter: limiter,
-		}, evalRequest(), limitNow)
+			Servers: evalServer(t, evalRule), Tokens: evalTokens{result: token}, Relations: relations, Limiter: limiter,
+		}, limitedRequest(agentLimit, userLimit), limitNow)
 		if err != nil {
 			t.Fatal(err)
 		}

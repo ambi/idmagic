@@ -71,7 +71,7 @@ flowchart LR
 | [Agent 詳細](admin-agent-detail.md) | `/admin/agents/$agentId` | Agent の責任者、状態と利用を管理する |
 | [Agent の編集](admin-agent-edit.md) | `/admin/agents/$agentId/edit` | 基本情報とガードレールを一度に保存する |
 | [Agent の資格情報](admin-agent-credentials.md) | `/admin/agents/$agentId/credentials` | 認証に使う資格情報を作成または関連付ける |
-| [Agent のリソース](admin-agent-resources.md) | `/admin/agents/$agentId/resources` | リソースへの割り当てを読み取り専用で確認する |
+| [Agent のリソース](admin-agent-resources.md) | `/admin/agents/$agentId/resources` | 接続先の利用段階を確認する |
 | [Agent のアクセス概要](admin-agent-access-summary.md) | `/admin/agents/$agentId/access` | Agent に関連する認証、委任、リソースへの権限を確認する |
 
 ## ユーザー管理

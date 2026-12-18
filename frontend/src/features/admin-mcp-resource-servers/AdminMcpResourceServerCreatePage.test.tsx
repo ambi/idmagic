@@ -76,6 +76,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
       upstream_url: 'https://upstream.example/mcp',
       authentication: 'token_exchange',
       allowed_origins: [],
+      gateway_rules: { tools: {} },
     })
     expect(calls.find((call) => call.method === 'PATCH')?.body?.grant_types).toContain(
       'urn:ietf:params:oauth:grant-type:token-exchange',

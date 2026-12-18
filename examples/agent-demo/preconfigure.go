@@ -24,7 +24,6 @@ const (
 	adminConsoleScope    = "openid profile idmagic.admin"
 	demoConnectionName   = "社内文書 MCP"
 	demoAgentName        = "社内文書アシスタント"
-	deletionDetailType   = "document_deletion"
 	maxLoginRedirects    = 10
 )
 
@@ -310,21 +309,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "user", "subject_id": agent.OwnerUserID},
 		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": agent.ID},
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization/relation-tuples", map[string]any{"writes": writes}, nil); err != nil {
-		return nil, nil, err
-	}
-	// 承認の場面で削除の明細を受け付ける種類。影響の申告は承認画面に「元に戻せない」として出る (REQ-OAUTH2-098)。
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/authorization-detail-types", map[string]any{
-		"type": deletionDetailType, "description": "社内文書の削除",
-		"display_template": "{identifier} で {fields.document_id} を削除する",
-		"impact":           map[string]any{"changes": "irreversible", "personal_data": false},
-		"schema": map[string]any{"rules": []map[string]any{
-			{"name": "actions", "semantics": "set", "required": true},
-			{"name": "locations", "semantics": "set", "required": true},
-			{"name": "identifier", "semantics": "exact"},
-			{"name": "document_id", "semantics": "exact", "required": true},
-		}},
-	}, nil); err != nil {
+	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": writes}, nil); err != nil {
 		return nil, nil, err
 	}
 	connected, err := d.connect(ctx, connectInput{Catalog: true, AgentClientID: client.Client.ClientID})
@@ -342,8 +327,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 		{Item: "エージェント", Value: demoAgentName, Origin: "fixed", Why: "ログインした管理者が責任者になる", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 		{Item: "認証用クライアント", Value: client.Client.ClientID, Origin: "generated", Why: "このデモの公開鍵で認証する。秘密鍵はデモのプロセスのメモリだけにある", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/credentials"},
 		{Item: "割り当てた段階", Value: "読み取りだけ", Origin: "chosen", Why: "まず読み取りだけを許可した。更新と削除は第 4 節で段階を広げて許可する", Path: "/admin/mcp-resource-servers/" + url.PathEscape(server.ID)},
-		{Item: "承認者の操作", Value: strings.TrimSpace(username) + " に閲覧、更新、削除", Origin: "fixed", Why: "承認を経たトークンは承認者を主体にし、承認者にも操作の割当が要る。利用者へ割り当てる画面がないため、管理 API の関係の書き込みで作った"},
-		{Item: "承認の明細の種類", Value: deletionDetailType + "（元に戻せない、個人情報なし）", Origin: "fixed", Why: "第 5 節で削除に人の承認を求めるときに選ぶ。影響は承認画面に表示される", Path: "/admin/authorization-detail-types"},
+		{Item: "承認者の操作", Value: strings.TrimSpace(username) + " に閲覧、更新、削除", Origin: "fixed", Why: "承認を経たトークンは承認者を主体にし、承認者にも操作の割当が要る。接続先の利用割当を管理 API で設定した"},
 		{Item: "アクセス判定の記録", Value: "エージェントの詳細の「アクセス判定の記録」", Origin: "fixed", Why: "この Agent のツール呼び出しの判定だけを監査イベントから一覧する", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 	}
 	return items, append(steps, connected...), nil

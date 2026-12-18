@@ -39,6 +39,15 @@ type exchangeGatewayFixture struct {
 func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 	t.Helper()
 	f := &exchangeGatewayFixture{grantFixture: newGrantFixture(t)}
+	server, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
+	if err != nil || server == nil {
+		t.Fatalf("resource server: %v %v", server, err)
+	}
+	server.AccessRules = append(server.AccessRules, gatewayToolOperation("read_document"))
+	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
+		t.Fatal(err)
+	}
+	f.grantGatewayStage(t, server.ID, "agent", "A1")
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -89,10 +98,6 @@ idmagic:
 downstream:
   resource: %s
   dpop_key_file: %s
-mapping:
-  tools:
-    read_document: { resource_type: document, relation: viewer, resource_id_argument: document_id }
-    other_document: { resource_type: document, relation: other, resource_id_argument: document_id }
 `, agentRevocationResource, upstream.URL, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")),

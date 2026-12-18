@@ -17,7 +17,6 @@ resources:
       groups:
         - {id: 00000000-0000-4000-8000-000000000011, name: engineering, description: プロダクト開発チーム, roles: ["catalog:read"], members: [00000000-0000-4000-8000-000000000001]}
         - {id: 00000000-0000-4000-8000-000000000012, name: support, description: カスタマーサポートチーム, roles: ["invoice:read"]}
-      authorization_detail_type: payment_initiation
       wsfed_realm: urn:idmagic:demo-rp
       wsfed_display_name: Demo WS-Federation RP
       wsfed_reply_urls: [https://rp.example/wsfed]

@@ -24,6 +24,7 @@ import (
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const resourceURL = "https://mcp.example.test/mcp"
@@ -74,11 +75,8 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	options := Options{
 		Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
 		MaxBodyBytes: 4096,
-		Mapping: mcpgatewaydomain.Mapping{
-			Methods: map[string]mcpgatewaydomain.OperationRule{"tools/list": {ResourceType: "mcp_server", Relation: "list", ResourceID: "main"}},
-			Tools:   map[string]mcpgatewaydomain.OperationRule{"read": {ResourceType: "document", Relation: "viewer", ResourceID: "d1"}},
-		},
-		Evaluator: h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
+		Rules:        harnessRules(t),
+		Evaluator:    h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
 		Transport: http.DefaultTransport,
 	}
 	if change != nil {
@@ -95,6 +93,16 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	}))
 	t.Cleanup(h.gateway.Close)
 	return h
+}
+
+// harnessRules は read に承認の条件を持つ規則である。ほかのツールは規則を持たない。
+func harnessRules(t *testing.T) *rules.Set {
+	t.Helper()
+	set, err := rules.New(map[string]rules.ToolRule{"read": {RequireApprovalWhen: "arguments.amount > 50"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
 }
 
 func toolBody(name string) string {
@@ -178,13 +186,9 @@ func TestForwardDropsCredentialsAndKeepsTheBody(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-013: 同じ本文の要求でも鍵が異なり、条件用 attributes と承認用の全引数を分けること
+//spec:covers REQ-MCPGATEWAY-013, REQ-MCPGATEWAY-017: 同じ本文の要求でも鍵が異なり、全引数を承認に結び付け、規則の結果を評価に添えること
 func TestToolCallsUseNewKeysAndBindAllArguments(t *testing.T) {
-	h := newHarness(t, accepted, func(options *Options) {
-		rule := options.Mapping.Tools["read"]
-		rule.AttributeArguments = []string{"amount"}
-		options.Mapping.Tools["read"] = rule
-	})
+	h := newHarness(t, accepted, nil)
 	keys := map[string]bool{}
 	for range 2 {
 		request := toolRequest(t, h.gateway.URL, "read")
@@ -199,8 +203,11 @@ func TestToolCallsUseNewKeysAndBindAllArguments(t *testing.T) {
 			t.Fatalf("operation key reused or logged as correlation: %q", in.OperationKey)
 		}
 		keys[in.OperationKey] = true
-		if in.Attributes != `{"amount":100}` || in.OperationParameters != `{"amount":100,"currency":"JPY"}` {
-			t.Fatalf("attributes=%s parameters=%s", in.Attributes, in.OperationParameters)
+		if in.OperationParameters != `{"amount":100,"currency":"JPY"}` {
+			t.Fatalf("parameters=%s", in.OperationParameters)
+		}
+		if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.RequireApproval || in.GatewayRule.Version != harnessRules(t).Version() {
+			t.Fatalf("gateway_rule=%+v", in.GatewayRule)
 		}
 	}
 }
@@ -340,18 +347,46 @@ func body2string(body map[string]any) string {
 	return string(raw)
 }
 
-//spec:covers REQ-MCPGATEWAY-003: 評価が許可でも宣言のないツールを転送しない
-func TestUnmappedToolIsNeverForwardedEvenWhenPermitted(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-006: 規則のないツールは許可の結果と規則の版を添えて評価し、指標のラベルを unmapped にする
+func TestToolWithoutRuleIsEvaluatedWithAllow(t *testing.T) {
 	h := newHarness(t, accepted, nil)
 	response, body := do(t, toolRequest(t, h.gateway.URL, "drop_table"))
-	if response.StatusCode != http.StatusForbidden || errorCode(body) != -32000 || h.calls.Load() != 0 {
+	if response.StatusCode != http.StatusOK || h.calls.Load() != 1 {
 		t.Fatalf("status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 	}
-	if h.evaluator.calls.Load() != 1 || h.evaluator.last.Operation.ResourceID != "drop_table" {
-		t.Fatalf("evaluation = %+v", h.evaluator.last)
+	in := h.evaluator.last
+	if in.Operation != (mcpgatewaydomain.Operation{ResourceType: "idmagic_mcp_operation", Relation: "invoke", ResourceID: "drop_table"}) {
+		t.Fatalf("operation = %+v", in.Operation)
 	}
-	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", mcpgatewaydomain.UnmappedTool, outcomeDenied)); got != 1 {
+	if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.Allow || in.GatewayRule.Version != harnessRules(t).Version() || in.GatewayRule.Limits != nil {
+		t.Fatalf("gateway_rule = %+v", in.GatewayRule)
+	}
+	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", mcpgatewaydomain.UnmappedTool, outcomeForwarded)); got != 1 {
 		t.Fatalf("metric = %v", got)
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-017: 規則の拒否と評価不能も IdMagic へ送り、評価の不許可に従って転送しない
+func TestRuleOutcomeIsLeftToTheEvaluation(t *testing.T) {
+	h := newHarness(t, accepted, func(options *Options) {
+		set, err := rules.New(map[string]rules.ToolRule{"read": {DenyWhen: "arguments.amount > 50"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Rules = set
+	})
+	h.evaluator.result = evaluation_http.Result{Available: true, Reasons: []string{"condition_denied"}}
+	for arguments, want := range map[string]rules.Outcome{`{"amount":100}`: rules.Deny, `{"amount":9007199254740993}`: rules.Indeterminate} {
+		request := toolRequest(t, h.gateway.URL, "read")
+		request.Body = io.NopCloser(strings.NewReader(strings.Replace(toolBody("read"), `"name":"read"`, `"name":"read","arguments":`+arguments, 1)))
+		request.ContentLength = -1
+		response, body := do(t, request)
+		if response.StatusCode != http.StatusForbidden || errorCode(body) != -32000 || h.calls.Load() != 0 {
+			t.Fatalf("%s: status=%d body=%v upstream=%d", arguments, response.StatusCode, body, h.calls.Load())
+		}
+		if got := h.evaluator.last.GatewayRule; got == nil || got.Outcome != want {
+			t.Fatalf("%s: gateway_rule = %+v", arguments, got)
+		}
 	}
 }
 
@@ -378,13 +413,13 @@ func TestProtocolRejections(t *testing.T) {
 		t.Fatalf("large: status=%d", response.StatusCode)
 	}
 
-	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`
-	request, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, h.gateway.URL+"/mcp", strings.NewReader(initialize))
+	unknown := `{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`
+	request, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, h.gateway.URL+"/mcp", strings.NewReader(unknown))
 	request.Header = toolRequest(t, h.gateway.URL, "read").Header.Clone()
-	request.Header.Set("Mcp-Method", "initialize")
+	request.Header.Set("Mcp-Method", "resources/read")
 	response, body := do(t, request)
 	if response.StatusCode != http.StatusNotFound || errorCode(body) != mcpgatewaydomain.CodeMethodNotFound {
-		t.Fatalf("initialize: status=%d body=%v", response.StatusCode, body)
+		t.Fatalf("unknown method: status=%d body=%v", response.StatusCode, body)
 	}
 	if h.evaluator.calls.Load() != 0 || h.calls.Load() != 0 {
 		t.Fatalf("evaluated=%d upstream=%d", h.evaluator.calls.Load(), h.calls.Load())
@@ -727,11 +762,12 @@ func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 			t.Fatalf("status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 		}
 	})
-	t.Run("undeclared tool asks for no grant", func(t *testing.T) {
+	t.Run("tool without a rule can exchange a credential", func(t *testing.T) {
 		exchanger := &stubExchanger{}
 		h := newHarness(t, accepted, downstreamMode(exchanger))
+		h.evaluator.result.TokenExchangeGrant = "grant-value"
 		response, _ := do(t, toolRequest(t, h.gateway.URL, "unknown"))
-		if response.StatusCode != http.StatusForbidden || h.evaluator.last.TokenExchangeResource != "" || exchanger.calls.Load() != 0 {
+		if response.StatusCode != http.StatusOK || h.evaluator.last.TokenExchangeResource != "https://down.example/mcp" || exchanger.calls.Load() != 1 {
 			t.Fatalf("status=%d evaluation=%+v", response.StatusCode, h.evaluator.last)
 		}
 	})

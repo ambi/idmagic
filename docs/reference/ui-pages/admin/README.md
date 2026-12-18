@@ -15,7 +15,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [アプリケーション](applications/README.md) | 5 |
 | [監査](audit/README.md) | 1 |
 | [フェデレーション](federation/README.md) | 12 |
-| [認可](authorization/README.md) | 14 |
 | [入口と共通表示](navigation/README.md) | 1 |
 | [Agent 管理](agents/README.md) | 13 |
 | [ライフサイクル](lifecycle/README.md) | 7 |
@@ -23,6 +22,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [グループ管理](groups/README.md) | 8 |
 | [ジョブ](jobs/README.md) | 1 |
 | [同意と承認](consent/README.md) | 1 |
+| [認可](authorization/README.md) | 3 |
 | [プロビジョニング](provisioning/README.md) | 2 |
 | [鍵](keys/README.md) | 2 |
 | [ディレクトリ連携](directories/README.md) | 4 |

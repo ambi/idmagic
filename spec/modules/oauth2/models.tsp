@@ -136,22 +136,6 @@ enum PARRecordState {
 }
 
 
-@doc("登録した authorization_details のスキーマで、各フィールドが持つ絞り込みの半順序。`set` は集合の包含（リクエストが同意または元の部分集合である）、`at_most` は単調な減少（リクエストが同意または元以下である）、`enum` は許可リストとの完全一致、`exact` は不透明な値の完全一致である。判定できないものはフェイルクローズで拒否の側に倒す。")
-enum AuthorizationDetailFieldSemantics {
-  set: "set",
-  at_most: "at_most",
-  enum_: "enum",
-  exact: "exact",
-}
-
-
-@doc("AuthorizationDetailType の運用上の状態。受け付けるのは `enabled` だけで、`disabled` は新しいリクエストを拒否し、発行済みのトークンは期限が切れるまで有効なままである。")
-enum AuthorizationDetailTypeState {
-  Enabled: "enabled",
-  Disabled: "disabled",
-}
-
-
 @doc("OAuth 2.0 / OpenID Connect のプロトコルのエラーコード。OAuthError のボディの `error` のメンバーで運ぶ。送受信の値は、RFC 6749 の 4.1.2.1 節と 5.2 節、RFC 6750 の 3.1 節（invalid_token、insufficient_scope）、RFC 8628 の 3.5 節（authorization_pending、slow_down、expired_token）、RFC 8707 の 2 節（invalid_target）、RFC 9449 の 7.1 節（invalid_dpop_proof）、RFC 7591 の 3.2.2 節（invalid_client_metadata、invalid_redirect_uri）、RFC 9126 の 2.2 節（invalid_request_uri）、RFC 9396 の 5 節（invalid_authorization_details）、OpenID Connect Core の 3.1.2.6 節（login_required）、OpenID Connect CIBA Core の 13 節（unknown_user_id、invalid_binding_message）が登録する。")
 enum OAuthErrorCode {
   InvalidRequest: "invalid_request",
@@ -264,9 +248,14 @@ model Consent {
 }
 
 
-@doc("RFC 9396 の `authorization_details` の一要素。`type` で識別する、構造化された細かい権限である。リクエスト、同意、トークンへの反映を通じて一貫して扱い、登録した AuthorizationDetailType に照らしてフェイルクローズで検証する。")
+union BuiltinAuthorizationDetailType {
+  "idmagic_approved_operation",
+  "token_vault_connection",
+}
+
+@doc("RFC 9396 の `authorization_details` の一要素。IdMagic が定義する種類ごとに形を検証する。")
 model AuthorizationDetail {
-  @doc("登録した AuthorizationDetailType の識別子。たとえば `payment_initiation`。")
+  @doc("組み込みの種類（`token_vault_connection`、`idmagic_approved_operation`）の識別子。")
   @minLength(1)
   type: string;
   @doc("RFC 9396：詳細が対象とするリソースサーバーの URI。")
@@ -279,29 +268,8 @@ model AuthorizationDetail {
   identifier?: string;
   @doc("RFC 9396：対象に対する権限の水準。")
   privileges?: string[];
-  @doc("種類に固有の構造化されたフィールド。たとえば `instructedAmount` と `creditorAccount`。登録したスキーマがその意味を定める。")
+  @doc("種類に固有の構造化されたフィールド。たとえば `instructedAmount` と `creditorAccount`。種類がその意味を定める。")
   fields?: Record<unknown>;
-}
-
-
-@doc("AuthorizationDetailsSchema の一つのフィールドの規則。絞り込みの半順序と許可する値を定める。")
-model AuthorizationDetailFieldRule {
-  @doc("規則が扱うフィールド。`actions` のような標準のフィールド、または `fields` のマップの中のキーである。")
-  @minLength(1)
-  name: string;
-  @doc("部分集合の検査に使う半順序。")
-  semantics: AuthorizationDetailFieldSemantics;
-  @doc("true のとき、詳細はこのフィールドを含まなければならない。")
-  required: boolean = false;
-  @doc("`semantics` が `set` または `enum` のときに許可する値の閉じた集合。空は制限なしを意味する。")
-  allowed?: string[];
-}
-
-
-@doc("一つの種類の構造のスキーマ。受け付けるフィールドと、それぞれの絞り込みの半順序を並べる。未登録のフィールド、スキーマとの不一致、許可する集合の外の値は、いずれもフェイルクローズで拒否する。")
-model AuthorizationDetailsSchema {
-  @doc("フィールドの規則。")
-  rules: AuthorizationDetailFieldRule[];
 }
 
 
@@ -310,24 +278,6 @@ model PermissionImpact {
   changes: "none" | "reversible" | "irreversible";
   personal_data: boolean;
 }
-
-@doc("テナントが登録する `authorization_details` の種類の定義。種類の識別子、検証のスキーマ、同意の UI のための表示のテンプレートをまとめる。受け付けるのは `enabled` の種類だけである。管理は AdminAuthorizationDetailTypesManage が守る。")
-model AuthorizationDetailType {
-  @doc("属するテナント。")
-  tenant_id: string = "default";
-  @doc("`authorization_details` の種類の識別子。")
-  @minLength(1)
-  type: string;
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @doc("同意の UI で詳細を人に示すテンプレート。たとえば `up to {fields.instructedAmount} to {identifier}`。")
-  display_template: string;
-  impact?: PermissionImpact;
-  state: AuthorizationDetailTypeState = AuthorizationDetailTypeState.Enabled;
-  created_at: utcDateTime;
-  updated_at: utcDateTime;
-}
-
 
 @doc("McpResourceServer の運用上の状態。リソースインジケーターの検査を通るのは `active` だけで、`disabled` は新たな発行を拒否し、発行済みのトークンは期限が切れるまで有効なままである。")
 enum McpResourceServerState {
@@ -453,6 +403,8 @@ model HostedMcpConfiguration {
   authentication: "token_exchange" | "token_vault";
   connector_id?: string;
   allowed_origins?: url[];
+  @doc("マネージド型の Gateway が適用するツールごとの規則（REQ-MCPGATEWAY-016）。省くとどのツールにも規則を適用しない。")
+  gateway_rules?: GatewayRules;
 }
 
 
@@ -812,7 +764,7 @@ model DiscoveryDocument {
   claims_supported?: string[] = #["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp", "name", "given_name", "family_name", "preferred_username", "email", "email_verified", "updated_at"];
   acr_values_supported?: string[] = #["urn:idmagic:acr:pwd", "urn:idmagic:acr:mfa"];
   ui_locales_supported?: string[] = #["en", "ja"];
-  @doc("RFC 9396：このテナントが受け付ける `authorization_details` の種類。有効な AuthorizationDetailType から導く。")
+  @doc("RFC 9396：このテナントが受け付ける `authorization_details` の種類。組み込みの種類を広告する。")
   authorization_details_types_supported?: string[];
 }
 
@@ -870,56 +822,6 @@ model ClientIDMetadataDocument {
   jwks_uri?: url;
   @doc("ないときは `openid` だけを許す。")
   scope?: string;
-}
-
-
-@doc("管理者が `authorization_details` の種類（RFC 9396）を登録または更新する JSON のリクエスト。`type` は作成時にだけ設定できる。")
-model AuthorizationDetailTypeRequest {
-  @doc("作成する種類の URN。更新では含まない。更新ではパスが種類を指定し、一つのリクエストに同じ名前を二度宣言しないように、UpdateAuthorizationDetailTypeRequest はこれを省く。")
-  @maxLength(100)
-  type?: string;
-  @maxLength(500)
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @minLength(1)
-  @maxLength(500)
-  display_template: string;
-  impact?: PermissionImpact | null;
-  state?: AuthorizationDetailTypeState;
-}
-
-
-@doc("更新のボディ。`type` を含まないことを除き、AuthorizationDetailTypeRequest と同じである。どの種類を更新するかはパスがすでに指定しており、ハンドラーはそこから読む。")
-model UpdateAuthorizationDetailTypeRequest {
-  @maxLength(500)
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  @minLength(1)
-  @maxLength(500)
-  display_template: string;
-  @doc("省略は維持、null は解除。")
-  impact?: PermissionImpact | null;
-  state?: AuthorizationDetailTypeState;
-}
-
-
-@doc("`authorization_details` の種類の表現。管理 UI の一覧と詳細の表示は同じ表現を返す。")
-model AuthorizationDetailTypeResponse {
-  tenant_id: string;
-  type: string;
-  description?: string;
-  schema: AuthorizationDetailsSchema;
-  display_template: string;
-  impact?: PermissionImpact;
-  state: AuthorizationDetailTypeState;
-  created_at: utcDateTime;
-  updated_at: utcDateTime;
-}
-
-
-@doc("管理 API の `authorization_details` の種類の一覧。")
-model AuthorizationDetailTypeListResponse {
-  types: AuthorizationDetailTypeResponse[];
 }
 
 
@@ -1243,11 +1145,11 @@ model IntrospectionResponse {
 model ResourceAccessEvaluationRequest {
   @doc("リソースサーバーへ提示されたアクセストークン。")
   token: string;
-  @doc("認可モデルの資源の型。")
+  @doc("操作の種類。MCP のツールでは `idmagic_mcp_operation`、方法では `idmagic_mcp_method` である。")
   resource_type: string;
-  @doc("資源の識別子。")
+  @doc("操作の対象の識別子。MCP ではツール名か方法名である。記録と承認の照合にだけ使う。")
   resource_id: string;
-  @doc("操作に必要な関係。")
+  @doc("操作の動詞。MCP のツールでは `invoke`、方法では `access` である。")
   relation: string;
   @doc("リソースサーバーが受け取った DPoP の証明。DPoP に束縛したトークンで必須である。")
   dpop_proof?: string;
@@ -1257,13 +1159,13 @@ model ResourceAccessEvaluationRequest {
   htu?: string;
   @doc("リソースサーバーが終端した mTLS の接続のクライアント証明書の SHA-256 拇印。mTLS に束縛したトークンで必須である。")
   client_certificate_thumbprint?: string;
-  @doc("承認の使用を一つの実行へ結び付ける、執行点が決めた鍵。規則が `requires_approved_operation` を持つ操作で必須である。同じ鍵の再送を許す執行点は実行の重複を排除する。MCP ゲートウェイは要求ごとに新しい鍵を使い、転送を最大一回に制限する。")
+  @doc("承認の使用を一つの実行へ結び付ける、執行点が決めた鍵。`gateway_rule` が承認を求める操作で必須である。同じ鍵の再送を許す執行点は実行の重複を排除する。MCP ゲートウェイは要求ごとに新しい鍵を使い、転送を最大一回に制限する。")
   @maxLength(256)
   operation_key?: string;
   @doc("実行しようとする引数の JSON オブジェクトを表す文字列。承認した明細の `fields` と比べる。")
   operation_parameters?: string;
-  @doc("規則の `condition` が `attributes` として読む JSON オブジェクトを表す文字列。リソースサーバーの申告であり、IdMagic は業務の事実を保証しない。16 KiB まで。")
-  attributes?: string;
+  @doc("Gateway が評価の前に求めた規則の結果（REQ-MCPGATEWAY-017）。Gateway の申告であり、IdMagic はトークンと割当が許可した評価にだけ適用する。")
+  gateway_rule?: GatewayRuleResult;
   @doc("許可の後にトークンを交換する宛先の `resource`。登録の交換先（REQ-OAUTH2-079）でなければ不許可である。")
   token_exchange_resource?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
@@ -1324,26 +1226,57 @@ model AuthorizationRemediation {
 }
 
 
-@doc("操作ごとに結果を分ける CEL の条件。各式は Unicode のコードポイント数で 1024 文字以下とし、`token`、`now`、`operation`、`attributes` を読み、真偽値を返す。少なくとも一方の式を持つ。")
-model ResourceAccessCondition {
+@doc("Gateway の規則の結果（REQ-MCPGATEWAY-017）。")
+union GatewayRuleOutcome {
+  "allow",
+  "deny",
+  "require_approval",
+  "indeterminate",
+}
+
+
+@doc("一つのツールの Gateway の規則。式は Unicode のコードポイント数で 1024 文字以下とし、`tool`、`arguments`、`now` を読み、真偽値を返す。")
+model GatewayToolRule {
   @doc("真なら拒否する。`require_approval_when` より優先する。")
   @maxLength(1024)
   deny_when?: string;
-  @doc("真なら人の承認を求める。`approval_detail_type` を必須とする。")
+  @doc("真なら人の承認を求める。`require_approval` と併用できない。")
   @maxLength(1024)
   require_approval_when?: string;
-  @doc("承認を求めるとき、承認リクエストの明細に求める `type`。")
-  approval_detail_type?: string;
-  @doc("条件の内容から導いた SHA-256 の 16 進表現。リクエストでは読まない。")
+  @doc("真なら常に人の承認を求める。")
+  require_approval?: boolean;
+  @doc("許可する回数の上限。ほかの制約を満たす評価だけを IdMagic が数える。")
+  @maxItems(8)
+  limits?: ResourceAccessLimit[];
+}
+
+
+@doc("Gateway のツールごとの規則（REQ-MCPGATEWAY-016）。")
+model GatewayRules {
+  @doc("ツール名から規則への対応。")
+  tools?: Record<GatewayToolRule>;
+  @doc("規則の内容から導いた SHA-256 の 16 進表現。リクエストでは読まない。")
   @visibility(Lifecycle.Read)
   version?: string;
 }
 
 
+@doc("評価の要求に添える、Gateway が求めた規則の結果。")
+model GatewayRuleResult {
+  @doc("規則の版。")
+  @pattern("^[0-9a-f]{64}$")
+  version: string;
+  outcome: GatewayRuleOutcome;
+  @doc("そのツールの規則の上限。IdMagic はほかの判定が許可した評価だけを数える。")
+  @maxItems(8)
+  limits?: ResourceAccessLimit[];
+}
+
+
 @doc("操作を許可する回数の固定窓の上限。流量と総回数は窓の長さで区別する。")
 model ResourceAccessLimit {
-  @doc("回数を分ける単位。省くと規則の操作の全体で一つの回数を持つ。")
-  by?: ("agent" | "user" | "resource")[];
+  @doc("回数を分ける単位。省くとツールの全体で一つの回数を持つ。")
+  by?: ("agent" | "user")[];
   @minValue(1)
   @maxValue(1000000000)
   max_requests: int32;
@@ -1353,7 +1286,7 @@ model ResourceAccessLimit {
 }
 
 
-@doc("接続先で公開する MCP ツールと表示名。対象別の規則では対象 ID を読む引数を宣言する。")
+@doc("接続先で公開する MCP ツールと表示名。")
 model ResourceAccessTool {
   @doc("ツールの影響度。`changes` は、このツールを含む割当の段階を決める（REQ-OAUTH2-083）。省くと「すべて」の段階にだけ含む。")
   impact?: PermissionImpact;
@@ -1366,14 +1299,11 @@ model ResourceAccessTool {
   @minLength(1)
   @maxLength(256)
   display_name: string;
-  @minLength(1)
-  @maxLength(128)
-  resource_id_argument?: string;
 }
 
 @doc("リソースサーバーが評価を求められる操作の規則。登録にない操作は不許可になる。")
 model ResourceAccessRule {
-  @doc("MCP ツールとの対応。指定した操作は接続先ごとの利用割当を必須にし、対象の型と関係があれば併せて判定する。")
+  @doc("MCP ツールとの対応。指定した操作は接続先ごとの利用割当を必須にする。")
   tool?: ResourceAccessTool;
   @pattern("^[a-z][a-z0-9_]*$")
   @maxLength(64)
@@ -1384,15 +1314,6 @@ model ResourceAccessRule {
   @doc("この操作にトークンが持つべきスコープ。登録の `scopes` の部分集合である。")
   @minItems(1)
   scopes: string[];
-  @doc("指定すると、この `type` の一致する `authorization_details` をトークンに求める。")
-  authorization_detail_type?: string;
-  @doc("真のとき、人が承認した一回の操作だけを許可する。`authorization_detail_type` を必須とする。")
-  requires_approved_operation?: boolean;
-  @doc("指定すると、ほかの制約を満たす操作に条件を適用する。`require_approval_when` は `requires_approved_operation` と併用できない。")
-  condition?: ResourceAccessCondition;
-  @doc("この操作を許可する回数の上限。ほかの制約を満たす評価だけを数える。")
-  @maxItems(8)
-  limits?: ResourceAccessLimit[];
 }
 
 
@@ -1681,9 +1602,6 @@ model InvalidDpopProofError is OAuthError;
 model OAuthInsufficientScopeError is OAuthError;
 
 
-@doc("AuthorizationDetailType のスキーマの定義が不正である。検証に失敗したか、未知の Semantics の値を参照している。トークンエンドポイントではなく管理 API が返す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_type` である。")
-model InvalidAuthorizationDetailTypeError is ProblemDetails;
-
 
 @doc("Device Authorization Grant で、`device_code` が期限を過ぎた（RFC 8628 の 3.5 節、expired_token）。")
 model ExpiredTokenError is OAuthError;
@@ -1968,14 +1886,12 @@ model ResourceAccessEvaluated {
   @doc("正規化した引数の SHA-256 の 16 進表現。")
   operationDigest?: string;
   replayed?: boolean;
-  @doc("評価した条件の版。")
-  conditionVersion?: string;
-  @doc("条件の結果。")
-  conditionOutcome?: "allow" | "deny" | "require_approval" | "indeterminate";
-  @doc("リソースサーバーが申告した `attributes` の SHA-256 の 16 進表現。読めない申告は生の文字列の値である。平文は残さない。")
-  declaredAttributesDigest?: string;
+  @doc("適用した Gateway の規則の版。")
+  gatewayRuleVersion?: string;
+  @doc("Gateway が申告した規則の結果。")
+  gatewayRuleOutcome?: GatewayRuleOutcome;
   @doc("超えた上限の `by`。全体の上限では空である。理由が `limit_exceeded` のときだけ持つ。")
-  exceededLimitBy?: ("agent" | "user" | "resource")[];
+  exceededLimitBy?: ("agent" | "user")[];
   @doc("超えた上限の窓の秒数。")
   exceededLimitWindowSeconds?: int32;
 }
@@ -2037,7 +1953,7 @@ model CrossAppAccessIssuePolicy {
   @doc("与えてよいスコープ。リソースの認可サーバーでの意味を持つ。")
   scopes: string[];
   @doc("載せてよい `authorization_details` の種類。")
-  authorization_detail_types: string[];
+  authorization_detail_types: BuiltinAuthorizationDetailType[];
   @doc("確認済みのメールアドレスを ID-JAG に載せるかどうか。")
   release_email: boolean;
   created_at: utcDateTime;
@@ -2052,7 +1968,7 @@ model CrossAppAccessIssuePolicyRequest {
   target_client_id: string;
   resources: string[];
   scopes: string[];
-  authorization_detail_types?: string[];
+  authorization_detail_types?: BuiltinAuthorizationDetailType[];
   release_email?: boolean;
 }
 
@@ -2528,12 +2444,6 @@ model ClientRegistrationResponse {
 model OAuth2ClientNotFoundError is ProblemDetails;
 
 
-@doc("リクエストが指定した `authorization_details` の種類は、このテナントに登録されていない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:type_not_found` である。")
-model AuthorizationDetailTypeNotFoundError is ProblemDetails;
-
-
-@doc("同じ名前の `authorization_details` の種類が、このテナントにすでに登録されている。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:type_exists` である。")
-model AuthorizationDetailTypeExistsError is ProblemDetails;
 
 
 @doc("リクエストが指定した MCP のリソースサーバーが、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:resource_server_not_found` である。")
@@ -2601,7 +2511,7 @@ model AgentGuardrailLimits {
   @maxItems(100)
   allowed_resources?: string[];
   @maxItems(100)
-  allowed_authorization_detail_types?: string[];
+  allowed_authorization_detail_types?: BuiltinAuthorizationDetailType[];
   issuance_rate?: AgentGuardrailIssuanceRate;
   @minValue(1)
   @maxValue(86400)

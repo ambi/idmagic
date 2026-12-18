@@ -41,13 +41,6 @@ WHERE tenant_id=$1
 ORDER BY resource_type DESC,resource_id DESC,relation DESC,subject_type DESC,subject_id DESC,subject_relation DESC
 LIMIT $7;
 
--- name: ListRelationTupleResourceIDs :many
-SELECT DISTINCT resource_id
-FROM authorization_relation_tuples
-WHERE tenant_id=$1 AND resource_type=$2
-ORDER BY resource_id
-LIMIT $3;
-
 -- name: InsertRelationTuple :execrows
 INSERT INTO authorization_relation_tuples
  (tenant_id,resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
@@ -59,11 +52,6 @@ DELETE FROM authorization_relation_tuples
 WHERE tenant_id=$1 AND resource_type=$2 AND resource_id=$3 AND relation=$4
   AND subject_type=$5 AND subject_id=$6 AND subject_relation=$7;
 
--- name: DeleteRelationTuplesForObject :execrows
-DELETE FROM authorization_relation_tuples
-WHERE tenant_id=$1
-  AND ((resource_type=$2 AND resource_id=$3) OR (subject_type=$2 AND subject_id=$3));
-
 -- name: GetAuthorizationWriteVersion :one
 SELECT version FROM authorization_write_versions WHERE tenant_id=$1;
 
@@ -73,21 +61,3 @@ VALUES ($1,1,now())
 ON CONFLICT (tenant_id) DO UPDATE
  SET version=authorization_write_versions.version+1,updated_at=now()
 RETURNING version;
-
--- name: InsertAuthorizationModel :one
--- 最新が expected_version のときだけ次のバージョンを挿入する。条件に合わなければ行を返さない。
--- 同時に同じ条件を通った挿入は (tenant_id, version) の一意制約で一つだけが残る。
-INSERT INTO authorization_models (id,tenant_id,version,definition,created_at)
-SELECT sqlc.arg(id), sqlc.arg(tenant_id), sqlc.arg(expected_version)::int + 1,
-       sqlc.arg(definition), sqlc.arg(created_at)
-WHERE (SELECT COALESCE(MAX(version),0) FROM authorization_models WHERE tenant_id=sqlc.arg(tenant_id))
-      = sqlc.arg(expected_version)::int
-RETURNING id,tenant_id,version,definition,created_at;
-
--- name: GetLatestAuthorizationModel :one
-SELECT id,tenant_id,version,definition,created_at
-FROM authorization_models WHERE tenant_id=$1 ORDER BY version DESC LIMIT 1;
-
--- name: GetAuthorizationModelByVersion :one
-SELECT id,tenant_id,version,definition,created_at
-FROM authorization_models WHERE tenant_id=$1 AND version=$2;

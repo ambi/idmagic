@@ -26,12 +26,10 @@ type RelationTuplePage struct {
 	Limit int
 }
 
-// TupleWrite は 1 トランザクションで適用する差分。DeleteObjects に挙げた
-// オブジェクトは、リソース側・主体側の双方のタプルを取り除く。
+// TupleWrite は 1 トランザクションで適用する差分。
 type TupleWrite struct {
-	Writes        []accessdomain.RelationTuple
-	Deletes       []accessdomain.RelationTuple
-	DeleteObjects []accessdomain.ObjectRef
+	Writes  []accessdomain.RelationTuple
+	Deletes []accessdomain.RelationTuple
 }
 
 // TupleWriteResult は適用件数と、適用後のテナントの書き込みバージョン。
@@ -48,28 +46,10 @@ type RelationTupleRepository interface {
 
 	// List は絞り込んだタプルをキーセットの窓で返す。
 	List(ctx context.Context, tenantID string, filter RelationTupleFilter, page RelationTuplePage) ([]accessdomain.RelationTuple, error)
-	// ListResourceIDs は、そのテナント・そのリソース型に現れる識別子を limit 件まで返す。
-	// ListAccessibleResources の走査対象になる。
-	ListResourceIDs(ctx context.Context, tenantID, resourceType string, limit int) ([]string, error)
 	// Write は差分を 1 トランザクションで適用し、書き込みバージョンを進める。
 	Write(ctx context.Context, tenantID string, write TupleWrite) (TupleWriteResult, error)
 	// Version はテナントの現在の書き込みバージョンを返す。書き込みのないテナントは 0。
 	Version(ctx context.Context, tenantID string) (int64, error)
-}
-
-// AuthorizationModelRepository は追記のみの認可モデルのバージョンを保持する。
-type AuthorizationModelRepository interface {
-	// Publish は、最新のバージョンが expectedVersion（未登録なら 0）のときだけ、
-	// expectedVersion+1 を採番して保存し、テナントの書き込みバージョンを進める。
-	// 一致しなければ、同時の登録に先を越された場合も含めて domain.ErrModelVersionConflict
-	// を返し、何も保存しない。比較と採番は一つのトランザクションの中で行う。
-	// 呼び出し側は ID / TenantID / ResourceTypes / CreatedAt を埋め、Version は
-	// この実装が決める。
-	Publish(ctx context.Context, model *accessdomain.AuthorizationModel, expectedVersion int) (*accessdomain.AuthorizationModel, int64, error)
-	// Latest は最新バージョンを返す。1 バージョンも無ければ nil を返す。
-	Latest(ctx context.Context, tenantID string) (*accessdomain.AuthorizationModel, error)
-	// FindByVersion は指定したバージョンを返す。無ければ nil を返す。
-	FindByVersion(ctx context.Context, tenantID string, version int) (*accessdomain.AuthorizationModel, error)
 }
 
 // PrincipalStatusResolver は代行チェーン上のプリンシパルが有効かどうかを解決する。
