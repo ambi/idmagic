@@ -42,6 +42,7 @@ type IngestionDeps struct {
 	GroupCorrelations directoryinternalports.GroupCorrelationRepository
 	Groups            groupports.GroupRepository
 	Users             userports.UserRepository
+	Schemas           userports.TenantUserAttributeSchemaRepository
 	Writes            directoryports.IdentityWrites
 	Lifecycle         directoryports.UserLifecycle
 }
@@ -440,6 +441,20 @@ func (i *Ingestion) applyItem(ctx context.Context, run directorydomain.Ingestion
 	if err != nil {
 		return directorydomain.ItemResult{}, err
 	}
+	if !item.Deleted && len(item.CustomAttributes) > 0 {
+		valid, err := i.validCustomAttributes(ctx, run.TenantID, item.CustomAttributes)
+		if err != nil {
+			return directorydomain.ItemResult{}, err
+		}
+		if !valid {
+			if correlation != nil {
+				if err := i.deps.Correlations.MarkSeen(ctx, run.TenantID, run.ConnectorID, item.ExternalID, run.ID); err != nil {
+					return directorydomain.ItemResult{}, err
+				}
+			}
+			return failed(item, directorydomain.ItemErrorInvalidAttribute), nil
+		}
+	}
 	if correlation == nil {
 		if item.Deleted {
 			return outcome(item, directorydomain.OutcomeUnchanged), nil
@@ -455,6 +470,26 @@ func (i *Ingestion) applyItem(ctx context.Context, run directorydomain.Ingestion
 		return directorydomain.ItemResult{}, err
 	}
 	return result, nil
+}
+
+func (i *Ingestion) validCustomAttributes(ctx context.Context, tenantID string, values map[string]string) (bool, error) {
+	if i.deps.Schemas == nil {
+		return false, nil
+	}
+	schema, err := i.deps.Schemas.FindByTenant(ctx, tenantID)
+	if err != nil || schema == nil {
+		return false, err
+	}
+	allowed := make(map[string]bool, len(schema.Attributes))
+	for _, def := range schema.Attributes {
+		allowed[def.Key] = def.Type == idmdomain.AttributeTypeString && !def.MultiValued
+	}
+	for key := range values {
+		if !allowed[key] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (i *Ingestion) createUser(ctx context.Context, run directorydomain.IngestionRun, item directorydomain.UserItem) (directorydomain.ItemResult, error) {
@@ -525,6 +560,7 @@ func sourceAttributes(item directorydomain.UserItem) sourceuser.Attributes {
 		FamilyName: item.FamilyName, Email: item.Email,
 		EmployeeNumber: item.EmployeeNumber, Department: item.Department,
 		OnPremisesImmutableID: new(item.OnPremisesImmutableID),
+		CustomAttributes:      item.CustomAttributes,
 	}
 }
 

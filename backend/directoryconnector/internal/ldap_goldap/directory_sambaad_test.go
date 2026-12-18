@@ -128,6 +128,12 @@ func TestDelegatedPasswordAgainstSambaAD(t *testing.T) {
 	if got := directory.VerifyPassword(t.Context(), scope, alice.ExternalID, "wrong-password"); got != "invalid_credentials" {
 		t.Fatalf("a wrong password: %s, want invalid_credentials", got)
 	}
+	if got := directory.VerifyIdentifierPassword(t.Context(), scope, alice.ExternalID, testing_sambaad.AlicePassword, "userPrincipalName", "ALICE@EXAMPLE.COM"); got != "accepted" {
+		t.Fatalf("alice's UPN: %s, want accepted", got)
+	}
+	if got := directory.VerifyIdentifierPassword(t.Context(), scope, alice.ExternalID, testing_sambaad.AlicePassword, "userPrincipalName", "bob@example.com"); got != "invalid_credentials" {
+		t.Fatalf("another UPN: %s, want invalid_credentials", got)
+	}
 
 	server.Do(t, func(conn *ldap.Conn) error {
 		change := ldap.NewModifyRequest("CN=alice,"+testing_sambaad.UsersDN, nil)

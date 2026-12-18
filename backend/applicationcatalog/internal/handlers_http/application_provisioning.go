@@ -78,13 +78,14 @@ func (r *createApplicationRequest) UnmarshalJSON(raw []byte) error {
 }
 
 type wsfedConfig struct {
-	Wtrealm      string                     `json:"wtrealm"`
-	ReplyURLs    []string                   `json:"reply_urls"`
-	Audience     string                     `json:"audience"`
-	TokenType    wsfeddomain.WsFedTokenType `json:"token_type"`
-	NameIDFormat string                     `json:"name_id_format"`
-	NameIDSource string                     `json:"name_id_source"`
-	Rules        []claimMappingRuleResponse `json:"rules"`
+	Wtrealm                 string                               `json:"wtrealm"`
+	ReplyURLs               []string                             `json:"reply_urls"`
+	Audience                string                               `json:"audience"`
+	TokenType               wsfeddomain.WsFedTokenType           `json:"token_type"`
+	NameIDFormat            string                               `json:"name_id_format"`
+	NameIDSource            string                               `json:"name_id_source"`
+	Rules                   []claimMappingRuleResponse           `json:"rules"`
+	UsernameTokenIdentifier *wsfeddomain.UsernameTokenIdentifier `json:"username_token_identifier,omitempty"`
 }
 
 type samlConfig struct {
@@ -410,7 +411,8 @@ func (d Deps) resolveProtocolConfig(c *echo.Context, app *appdomain.Application)
 					Wtrealm: rp.Wtrealm, ReplyURLs: rp.ReplyURLs,
 					Audience: rp.Audience, TokenType: rp.EffectiveTokenType(),
 					NameIDFormat: rp.ClaimPolicy.NameID.Format, NameIDSource: rp.ClaimPolicy.NameID.SourceAttribute,
-					Rules: nonNilRules(rp.ClaimPolicy.Rules),
+					Rules:                   nonNilRules(rp.ClaimPolicy.Rules),
+					UsernameTokenIdentifier: rp.UsernameTokenIdentifier,
 				}
 			}
 		case appdomain.ApplicationProtocolSAML:
@@ -576,12 +578,13 @@ func (d Deps) emitProtocolConfigUpdated(tenantID, actorUserID, applicationID str
 }
 
 type updateWsFedRequest struct {
-	ReplyURLs    *[]string                       `json:"reply_urls"`
-	Audience     *string                         `json:"audience"`
-	TokenType    *wsfeddomain.WsFedTokenType     `json:"token_type"`
-	NameIDFormat *string                         `json:"name_id_format"`
-	NameIDSource *string                         `json:"name_id_source"`
-	Rules        *[]claimdomain.ClaimMappingRule `json:"rules"`
+	ReplyURLs               *[]string                       `json:"reply_urls"`
+	Audience                *string                         `json:"audience"`
+	TokenType               *wsfeddomain.WsFedTokenType     `json:"token_type"`
+	NameIDFormat            *string                         `json:"name_id_format"`
+	NameIDSource            *string                         `json:"name_id_source"`
+	Rules                   *[]claimdomain.ClaimMappingRule `json:"rules"`
+	UsernameTokenIdentifier json.RawMessage                 `json:"username_token_identifier"`
 }
 
 // specifiedFields は、要求で指定した項目の JSON の名前を返す。
@@ -593,6 +596,7 @@ func (r updateWsFedRequest) specifiedFields() []string {
 		field{r.NameIDFormat != nil, "name_id_format"},
 		field{r.NameIDSource != nil, "name_id_source"},
 		field{r.Rules != nil, "rules"},
+		field{r.UsernameTokenIdentifier != nil, "username_token_identifier"},
 	)
 }
 
@@ -616,18 +620,29 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 	if wtrealm == "" || d.RelyingParties == nil {
 		return r.Status400(c, contract.Problem("invalid_request", "The WS-Federation binding does not exist."))
 	}
-	if isMicrosoft365(app) {
-		return r.Status409(c, problemEntraRelyingParty)
-	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
-	rp, err := d.RelyingParties.Find(ctx, tenantID, wtrealm)
-	if err != nil || rp == nil {
-		return r.Status404(c, problemRelyingPartyNotFound)
-	}
 	var req updateWsFedRequest
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
+	}
+	var identifier *wsfeddomain.UsernameTokenIdentifier
+	if req.UsernameTokenIdentifier != nil {
+		if err := json.Unmarshal(req.UsernameTokenIdentifier, &identifier); err != nil {
+			return r.Status400(c, contract.Problem("invalid_request", "The UsernameToken identifier is invalid."))
+		}
+	}
+	var entraApplicationID string
+	if isMicrosoft365(app) {
+		if req.UsernameTokenIdentifier == nil || len(req.specifiedFields()) != 1 {
+			return r.Status409(c, problemEntraRelyingParty)
+		}
+		entraApplicationID = app.ID
+	} else {
+		rp, err := d.RelyingParties.Find(ctx, tenantID, wtrealm)
+		if err != nil || rp == nil {
+			return r.Status404(c, problemRelyingPartyNotFound)
+		}
 	}
 	if req.Rules != nil {
 		defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
@@ -643,10 +658,13 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 		TenantID: tenantID, Wtrealm: wtrealm,
 		ReplyURLs: req.ReplyURLs, Audience: req.Audience, TokenType: req.TokenType,
 		NameIDFormat: req.NameIDFormat, NameIDSource: req.NameIDSource, Rules: req.Rules, Now: now,
+		IdentifierSpecified: req.UsernameTokenIdentifier != nil, UsernameTokenIdentifier: identifier, EntraApplicationID: entraApplicationID,
 	}); err != nil {
 		switch {
 		case errors.Is(err, wsfedports.ErrInvalidTokenType):
 			return r.Status400(c, contract.Problem("invalid_request", "The token_type is invalid."))
+		case errors.Is(err, wsfedports.ErrInvalidUsernameTokenIdentifier):
+			return r.Status400(c, contract.Problem("invalid_request", "The UsernameToken identifier or directory connector is invalid."))
 		case errors.Is(err, wsfedports.ErrRelyingPartyNotFound):
 			return r.Status404(c, problemRelyingPartyNotFound)
 		}

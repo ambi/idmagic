@@ -3,6 +3,8 @@ package ports
 import (
 	"context"
 
+	passwordports "github.com/ambi/idmagic/backend/authentication/password/ports"
+
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 )
 
@@ -24,8 +26,9 @@ const (
 
 // PasswordAttempt は、ユーザー名とパスワードによる一回の認証の試みである。
 type PasswordAttempt struct {
-	Username string
-	Password string
+	Username   string
+	Password   string
+	Identifier *passwordports.DirectoryIdentifier
 	// ClientIP は試行の制限と監査に使う発信元の IP である。空なら IP 単位の制限を数えない。
 	ClientIP  string
 	UserAgent string

@@ -78,7 +78,8 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - 連携したドメインがある間、管理者がアプリの詳細の画面で削除を選んだとき、Application は、削除を要求せず、先にドメインの解除（Entra の切り戻しの確認を含む）が必要なこと、各ドメインの詳細への入口、編集で状態を無効にすると全員のサインインを止められることを表示する。
 - 画面での削除が `entra_relying_party` で拒否されたとき、Application は、同じ案内を表示し、連携したドメインの一覧を取り直す。
 - **判断**：ドメインが残る間の削除を、ボタンを隠さずに選ばせて案内するのは、無効なボタンや隠したボタンでは削除の手段と拒否の理由が見えないからである。削除の前の無効化を必須にしないのは、削除の前提が連携の解除で足りるからである。
-- 管理者が Microsoft Entra ID の Application のプロトコル設定をアプリから変更した場合、Application は、409 と `entra_relying_party` で拒否する。
+- 管理者が Microsoft Entra ID の Application のプロトコル設定のうち UsernameToken の照合設定以外をアプリから変更した場合、Application は、409 と `entra_relying_party` で拒否する。
+- 管理者が Microsoft Entra ID の Application の UsernameToken の照合設定だけを変更したとき、Application は、WsFederation に設定の検証と保存を求める。
 - **判断**：Entra はどのテナントの要求でも同じ realm を送るので、アプリはエンドポイントで区別する。一つの Entra のテナントのドメインは一つのアプリにまとめ、同じテナントに二つのアプリを作らせない。
 
 ### 管理者による統合テンプレートからのアプリケーションの作成

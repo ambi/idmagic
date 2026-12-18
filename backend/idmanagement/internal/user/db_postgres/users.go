@@ -109,6 +109,47 @@ func (r *UserRepository) FindByUsername(ctx context.Context, tenantID, username 
 	return userFromRow(row)
 }
 
+func (r *UserRepository) FindByLoginIdentifier(ctx context.Context, tenantID, attributeKey, identifier string) (*userdomain.User, error) {
+	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*userdomain.User, error) {
+		q := New(tx)
+		if err := q.LockUniqueAttributeValuesShared(ctx, tenantID); err != nil {
+			return nil, err
+		}
+		schema, err := findUserAttributeSchema(ctx, q, tenantID)
+		if err != nil || schema == nil {
+			return nil, err
+		}
+		def, valid := schema.LoginIdentifier(attributeKey)
+		if !valid {
+			return nil, nil
+		}
+		want := idmdomain.NameKey(identifier)
+		id, err := q.FindUniqueAttributeUserID(ctx, FindUniqueAttributeUserIDParams{TenantID: tenantID, AttributeKey: attributeKey, Value: want})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		row, err := q.FindUserBySub(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		u, err := userFromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		value, ok := u.UniqueValue(def)
+		if u.TenantID != tenantID || !ok || value != want {
+			return nil, nil
+		}
+		return u, nil
+	})
+}
+
 func (r *UserRepository) FindByEmail(ctx context.Context, tenantID, email string) (*userdomain.User, error) {
 	key := idmdomain.EmailKey(email)
 	if key == "" {
@@ -391,9 +432,9 @@ func writeUniqueAttributeValues(ctx context.Context, q *Queries, u *userdomain.U
 	if schema == nil {
 		schema = &userdomain.TenantUserAttributeSchema{}
 	}
-	values := u.UniqueAttributeValues(schema.UniqueKeys())
-	for _, key := range schema.UniqueKeys() {
-		value, ok := values[key]
+	for _, def := range schema.UniqueDefs() {
+		key := def.Key
+		value, ok := u.UniqueValue(def)
 		if !ok {
 			continue
 		}

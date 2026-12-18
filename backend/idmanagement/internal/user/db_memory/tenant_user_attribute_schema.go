@@ -64,7 +64,7 @@ func (r *TenantUserAttributeSchemaRepository) Update(_ context.Context, tenantID
 	cloned := cloneUserAttributeSchema(updated)
 	cloned.TenantID = tenantID
 	if r.users != nil {
-		if err := r.users.firstSharedLocked(tenantID, cloned.UniqueKeys(), nil, func(key string) error { return &userports.AttributeValuesNotUniqueError{Key: key} }); err != nil {
+		if err := r.users.firstSharedLocked(tenantID, cloned.UniqueDefs(), nil, func(key string) error { return &userports.AttributeValuesNotUniqueError{Key: key} }); err != nil {
 			return nil, err
 		}
 	}

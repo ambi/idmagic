@@ -72,42 +72,50 @@ func UpdateUserProfile(
 		return nil, nil, err
 	}
 
-	updated := *user
 	changed := []string{}
-	if in.Name != nil && !idmusecases.EqualOptionalString(user.Name, in.Name) {
-		updated.Name = in.Name
-		changed = append(changed, "name")
-	}
-	if in.GivenName != nil && !idmusecases.EqualOptionalString(user.GivenName, in.GivenName) {
-		updated.GivenName = in.GivenName
-		changed = append(changed, "given_name")
-	}
-	if in.FamilyName != nil && !idmusecases.EqualOptionalString(user.FamilyName, in.FamilyName) {
-		updated.FamilyName = in.FamilyName
-		changed = append(changed, "family_name")
-	}
-	if in.Attributes != nil {
-		merged, err := mergeEditableAttributes(user.Attributes, *in.Attributes, defs)
-		if err != nil {
-			return nil, nil, err
+	now := idmusecases.NormalizedNow(in.Now)
+	updated, err := deps.UserRepo.Update(ctx, user.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != user.TenantID {
+			return false, idmusecases.ErrUserNotFound
 		}
-		if !maps.EqualFunc(user.Attributes, merged, func(before, after userdomain.AttributeValue) bool {
-			return reflect.DeepEqual(before, after)
-		}) {
-			updated.Attributes = merged
-			changed = append(changed, "attributes")
+		if in.Name != nil && !idmusecases.EqualOptionalString(current.Name, in.Name) {
+			current.Name = in.Name
+			changed = append(changed, "name")
 		}
+		if in.GivenName != nil && !idmusecases.EqualOptionalString(current.GivenName, in.GivenName) {
+			current.GivenName = in.GivenName
+			changed = append(changed, "given_name")
+		}
+		if in.FamilyName != nil && !idmusecases.EqualOptionalString(current.FamilyName, in.FamilyName) {
+			current.FamilyName = in.FamilyName
+			changed = append(changed, "family_name")
+		}
+		if in.Attributes != nil {
+			merged, err := mergeEditableAttributes(current.Attributes, *in.Attributes, defs)
+			if err != nil {
+				return false, err
+			}
+			if !maps.EqualFunc(current.Attributes, merged, func(before, after userdomain.AttributeValue) bool {
+				return reflect.DeepEqual(before, after)
+			}) {
+				current.Attributes = merged
+				changed = append(changed, "attributes")
+			}
+		}
+		if len(changed) == 0 {
+			return false, nil
+		}
+		current.UpdatedAt = now
+		return true, current.Validate()
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	if updated == nil {
+		return nil, nil, idmusecases.ErrUserNotFound
 	}
 	if len(changed) == 0 {
-		return &updated, defs, nil
-	}
-	now := idmusecases.NormalizedNow(in.Now)
-	updated.UpdatedAt = now
-	if err := updated.Validate(); err != nil {
-		return nil, nil, err
-	}
-	if err := deps.UserRepo.Save(ctx, &updated); err != nil {
-		return nil, nil, err
+		return updated, defs, nil
 	}
 	// self 編集は actorUserID == targetUserID。changedFields の粒度で記録する。
 	if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.UserUpdated{
@@ -115,7 +123,7 @@ func UpdateUserProfile(
 	}); err != nil {
 		return nil, nil, err
 	}
-	return &updated, defs, nil
+	return updated, defs, nil
 }
 
 func loadSelf(ctx context.Context, repo userports.UserRepository, sub string) (*userdomain.User, error) {

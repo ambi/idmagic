@@ -20,6 +20,7 @@ type PasswordAPI interface {
 }
 type PasswordDirectory interface {
 	VerifyPassword(context.Context, directoryconnectordomain.Scope, string, string) string
+	VerifyIdentifierPassword(context.Context, directoryconnectordomain.Scope, string, string, string, string) string
 }
 
 type PasswordReceiver struct {
@@ -28,6 +29,7 @@ type PasswordReceiver struct {
 	Key         *ecdsa.PrivateKey
 	ConnectorID string
 	Scope       directoryconnectordomain.Scope
+	Mapping     directoryconnectordomain.Mapping
 	Now         func() time.Time
 	Sleep       func(context.Context, time.Duration) error
 }
@@ -85,7 +87,13 @@ func (r PasswordReceiver) Run(ctx context.Context) {
 		}
 		seen[challenge.ID] = challenge.ExpiresAt
 		deadline, cancel := context.WithTimeout(ctx, min(5*time.Second, challenge.ExpiresAt.Sub(now)))
-		result := r.Directory.VerifyPassword(deadline, r.Scope, payload.ExternalID, payload.Password)
+		var result string
+		if payload.Operation == "verify_password_for_identifier" {
+			ldapAttribute := r.Mapping["custom:"+payload.IdentifierAttribute]
+			result = r.Directory.VerifyIdentifierPassword(deadline, r.Scope, payload.ExternalID, payload.Password, ldapAttribute, payload.Identifier)
+		} else {
+			result = r.Directory.VerifyPassword(deadline, r.Scope, payload.ExternalID, payload.Password)
+		}
 		payload.Password = ""
 		for deadline.Err() == nil {
 			err := r.API.CompletePassword(deadline, challenge.ID, result)

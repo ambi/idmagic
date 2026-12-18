@@ -2101,6 +2101,7 @@ export type UpdateApplicationWsFedInput = {
   name_id_format?: string
   name_id_source?: string
   rules?: WsFedClaimMappingRule[]
+  username_token_identifier?: import('../types').UsernameTokenIdentifier | null
 }
 
 export type UpdateApplicationSamlInput = {

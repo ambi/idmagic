@@ -36,6 +36,11 @@ func relyingPartyFromRow[R relyingPartyRow](r *R) (*wsfeddomain.WsFedRelyingPart
 	if err := json.Unmarshal(row.ClaimPolicy, &rp.ClaimPolicy); err != nil {
 		return nil, err
 	}
+	if len(row.UsernameTokenIdentifier) > 0 {
+		if err := json.Unmarshal(row.UsernameTokenIdentifier, &rp.UsernameTokenIdentifier); err != nil {
+			return nil, err
+		}
+	}
 	if len(row.EntraProfile) > 0 && string(row.EntraProfile) != "null" {
 		profile := &rp.EntraProfile
 		if err := json.Unmarshal(row.EntraProfile, profile); err != nil {
@@ -125,10 +130,15 @@ func writeRelyingParty(ctx context.Context, db DBTX, rp *wsfeddomain.WsFedRelyin
 	if rp.EntraProfile != nil {
 		return errors.New("entra federation: save the Entra profile through UpdateEntra")
 	}
+	identifier, err := json.Marshal(rp.UsernameTokenIdentifier)
+	if err != nil {
+		return err
+	}
 	return New(db).UpsertWsFedRelyingParty(ctx, UpsertWsFedRelyingPartyParams{
 		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, DisplayName: rp.DisplayName, ReplyUrls: replyURLs,
 		Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy,
 		CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
+		UsernameTokenIdentifier: identifier,
 	})
 }
 
@@ -189,6 +199,7 @@ func (r *WsFedRelyingPartyRepository) UpdateEntra(ctx context.Context, tenantID,
 		TenantID: params.TenantID, ApplicationID: params.ApplicationID, DisplayName: params.DisplayName,
 		ReplyUrls: params.ReplyUrls, Audience: params.Audience, TokenType: params.TokenType,
 		ClaimPolicy: params.ClaimPolicy, EntraProfile: params.EntraProfile, UpdatedAt: params.UpdatedAt,
+		UsernameTokenIdentifier: params.UsernameTokenIdentifier,
 	}); err != nil {
 		return err
 	}
@@ -230,10 +241,15 @@ func entraRowParams(rp *wsfeddomain.WsFedRelyingParty) (InsertEntraRelyingPartyP
 	if err != nil {
 		return InsertEntraRelyingPartyParams{}, err
 	}
+	identifier, err := json.Marshal(rp.UsernameTokenIdentifier)
+	if err != nil {
+		return InsertEntraRelyingPartyParams{}, err
+	}
 	return InsertEntraRelyingPartyParams{
 		TenantID: rp.TenantID, Wtrealm: rp.Wtrealm, ApplicationID: appID, DisplayName: rp.DisplayName,
 		ReplyUrls: replyURLs, Audience: rp.Audience, TokenType: string(rp.TokenType), ClaimPolicy: claimPolicy,
 		EntraProfile: profile, CreatedAt: rp.CreatedAt, UpdatedAt: rp.UpdatedAt,
+		UsernameTokenIdentifier: identifier,
 	}, nil
 }
 

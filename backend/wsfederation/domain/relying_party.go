@@ -21,17 +21,23 @@ func (t WsFedTokenType) Valid() bool {
 
 // WsFedRelyingParty は WS-Federation passive の relying party 登録。
 type WsFedRelyingParty struct {
-	TenantID      string                         `json:"tenant_id"`
-	Wtrealm       string                         `json:"wtrealm"`
-	ApplicationID string                         `json:"application_id,omitempty"`
-	DisplayName   string                         `json:"display_name,omitempty"`
-	ReplyURLs     []string                       `json:"reply_urls"`
-	Audience      string                         `json:"audience,omitempty"`
-	TokenType     WsFedTokenType                 `json:"token_type,omitempty"`
-	ClaimPolicy   claimdomain.ClaimMappingPolicy `json:"claim_policy"`
-	EntraProfile  *EntraFederationProfile        `json:"entra_profile,omitempty"`
-	CreatedAt     time.Time                      `json:"created_at"`
-	UpdatedAt     time.Time                      `json:"updated_at"`
+	TenantID                string                         `json:"tenant_id"`
+	Wtrealm                 string                         `json:"wtrealm"`
+	ApplicationID           string                         `json:"application_id,omitempty"`
+	DisplayName             string                         `json:"display_name,omitempty"`
+	ReplyURLs               []string                       `json:"reply_urls"`
+	Audience                string                         `json:"audience,omitempty"`
+	TokenType               WsFedTokenType                 `json:"token_type,omitempty"`
+	ClaimPolicy             claimdomain.ClaimMappingPolicy `json:"claim_policy"`
+	UsernameTokenIdentifier *UsernameTokenIdentifier       `json:"username_token_identifier,omitempty"`
+	EntraProfile            *EntraFederationProfile        `json:"entra_profile,omitempty"`
+	CreatedAt               time.Time                      `json:"created_at"`
+	UpdatedAt               time.Time                      `json:"updated_at"`
+}
+
+type UsernameTokenIdentifier struct {
+	AttributeKey string `json:"attribute_key"`
+	ConnectorID  string `json:"connector_id"`
 }
 
 // Validate は RP 登録が保存できる形かを検査する。wtrealm は主キーの成分なので、

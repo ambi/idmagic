@@ -5,6 +5,8 @@ import (
 	"time"
 
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
 	directoryusecases "github.com/ambi/idmagic/backend/sourcing/internal/directory/usecases"
 )
 
@@ -14,6 +16,15 @@ func (m Module) PurgeExpiredPasswordChallenges(ctx context.Context, now time.Tim
 		return nil
 	}
 	return m.passwordChallenges.Sweep(ctx, now)
+}
+
+// DelegatedConnectorAvailable reports whether a tenant can use the registered Connector for password verification.
+func (m Module) DelegatedConnectorAvailable(ctx context.Context, tenantID, connectorID string) (bool, error) {
+	if m.connectors == nil || !sharedpg.IsUUIDText(connectorID) {
+		return false, nil
+	}
+	c, err := m.connectors.Find(ctx, tenantID, connectorID)
+	return c != nil && c.Status == directorydomain.StatusActive && c.DelegatedAuthentication, err
 }
 
 // PasswordDelegation は配送と取り込み元の選択を一つの公開操作群に閉じる。

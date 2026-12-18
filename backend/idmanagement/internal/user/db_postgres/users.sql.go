@@ -67,6 +67,24 @@ func (q *Queries) DeleteUserUniqueAttributeValues(ctx context.Context, userID st
 	return err
 }
 
+const findUniqueAttributeUserID = `-- name: FindUniqueAttributeUserID :one
+SELECT user_id FROM user_unique_attribute_values
+WHERE tenant_id = $1 AND attribute_key = $2 AND value = $3
+`
+
+type FindUniqueAttributeUserIDParams struct {
+	TenantID     string
+	AttributeKey string
+	Value        string
+}
+
+func (q *Queries) FindUniqueAttributeUserID(ctx context.Context, arg FindUniqueAttributeUserIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, findUniqueAttributeUserID, arg.TenantID, arg.AttributeKey, arg.Value)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const findUserByEmail = `-- name: FindUserByEmail :one
 SELECT id,tenant_id,preferred_username,password_hash,name,given_name,family_name,email,
 email_verified,mfa_enrolled,created_at,updated_at,roles,lifecycle,attributes,search_text,preferred_username_key,email_key FROM users

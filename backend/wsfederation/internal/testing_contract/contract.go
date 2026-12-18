@@ -33,6 +33,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		TenantID: f.TenantA, Wtrealm: "urn:example:rp", DisplayName: "Example RP",
 		ReplyURLs: []string{"https://rp.example/callback"}, Audience: "urn:example:audience",
 		TokenType: wsfeddomain.TokenTypeSAML11, CreatedAt: f.Now, UpdatedAt: f.Now,
+		UsernameTokenIdentifier: &wsfeddomain.UsernameTokenIdentifier{AttributeKey: "ad_upn", ConnectorID: "directory"},
 	}
 	if err := f.Repository.Save(ctx, rp); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -40,6 +41,9 @@ func Run(t *testing.T, newFixture NewFixture) {
 	got, err := f.Repository.FindByWtrealm(ctx, f.TenantA, rp.Wtrealm)
 	if err != nil || got == nil || got.DisplayName != rp.DisplayName || len(got.ReplyURLs) != 1 {
 		t.Fatalf("FindByWtrealm = (%+v, %v), want round trip", got, err)
+	}
+	if got.UsernameTokenIdentifier == nil || *got.UsernameTokenIdentifier != *rp.UsernameTokenIdentifier {
+		t.Fatalf("identifier round trip: %+v", got.UsernameTokenIdentifier)
 	}
 	if leaked, err := f.Repository.FindByWtrealm(ctx, f.TenantB, rp.Wtrealm); err != nil || leaked != nil {
 		t.Fatalf("other tenant FindByWtrealm = (%+v, %v)", leaked, err)
@@ -117,6 +121,9 @@ func runUpdate(t *testing.T, f Fixture, stored wsfeddomain.WsFedRelyingParty) {
 	if err != nil || got == nil || len(got.ReplyURLs) != len(stored.ReplyURLs)+writers {
 		t.Fatalf("Find after concurrent Updates = (%+v, %v), want %d reply URLs", got, err, len(stored.ReplyURLs)+writers)
 	}
+	if got.UsernameTokenIdentifier == nil || *got.UsernameTokenIdentifier != *stored.UsernameTokenIdentifier {
+		t.Fatalf("concurrent update changed identifier: %+v", got.UsernameTokenIdentifier)
+	}
 
 	if err := f.Repository.Update(ctx, f.TenantA, stored.Wtrealm, func(*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
 		return wsfedports.RelyingPartyDeleted, nil
@@ -190,15 +197,16 @@ func RunEntra(t *testing.T, newFixture func(t *testing.T) EntraFixture) {
 	}
 	if err := f.Repository.UpdateEntra(ctx, f.TenantA, appA, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
 		addContoso(t, rp)
+		rp.UsernameTokenIdentifier = &wsfeddomain.UsernameTokenIdentifier{AttributeKey: "ad_upn", ConnectorID: "directory"}
 		return wsfedports.RelyingPartySaved, nil
 	}); err != nil {
 		t.Fatalf("UpdateEntra: %v", err)
 	}
 	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appA); err != nil || got == nil || len(got.EntraProfile.Domains) != 1 ||
-		got.EntraProfile.Domains[0].EntraTenantID != tenantX {
+		got.EntraProfile.Domains[0].EntraTenantID != tenantX || got.UsernameTokenIdentifier == nil || got.UsernameTokenIdentifier.AttributeKey != "ad_upn" || got.UsernameTokenIdentifier.ConnectorID != "directory" {
 		t.Fatalf("FindEntra after UpdateEntra = (%+v, %v), want contoso.com with the tenant of A", got, err)
 	}
-	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 {
+	if got, err := f.Repository.FindEntra(ctx, f.TenantA, appB); err != nil || got == nil || len(got.EntraProfile.Domains) != 0 || got.UsernameTokenIdentifier != nil {
 		t.Fatalf("application B after updating A = (%+v, %v), want unchanged", got, err)
 	}
 	if err := f.Repository.UpdateEntra(ctx, f.TenantA, other, func(rp *wsfeddomain.WsFedRelyingParty, others []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {

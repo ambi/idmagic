@@ -126,18 +126,18 @@ func (r *UserRepository) checkUniqueLocked(ctx context.Context, u *userdomain.Us
 			schema = found
 		}
 	}
-	return r.firstSharedLocked(u.TenantID, schema.UniqueKeys(), u, func(key string) error {
+	return r.firstSharedLocked(u.TenantID, schema.UniqueDefs(), u, func(key string) error {
 		return &userports.UniqueAttributeConflictError{Key: key}
 	})
 }
 
 // firstSharedLocked は、keys の順に、テナントの User の間で値が重なる最初の属性を conflict で返す。
 // candidate が nil でなければ、candidate の値とほかの User の値を比べる。nil なら User どうしを比べる。
-func (r *UserRepository) firstSharedLocked(tenantID string, keys []string, candidate *userdomain.User, conflict func(string) error) error {
-	for _, key := range keys {
+func (r *UserRepository) firstSharedLocked(tenantID string, defs []userdomain.UserAttributeDef, candidate *userdomain.User, conflict func(string) error) error {
+	for _, def := range defs {
 		holders := map[string]string{}
 		if candidate != nil {
-			value, ok := candidate.UniqueAttributeValues([]string{key})[key]
+			value, ok := candidate.UniqueValue(def)
 			if !ok {
 				continue
 			}
@@ -147,12 +147,12 @@ func (r *UserRepository) firstSharedLocked(tenantID string, keys []string, candi
 			if other.TenantID != tenantID || (candidate != nil && other.ID == candidate.ID) {
 				continue
 			}
-			value, ok := other.UniqueAttributeValues([]string{key})[key]
+			value, ok := other.UniqueValue(def)
 			if !ok {
 				continue
 			}
 			if holder, taken := holders[value]; taken && holder != other.ID {
-				return conflict(key)
+				return conflict(def.Key)
 			}
 			if candidate == nil {
 				holders[value] = other.ID
@@ -164,6 +164,40 @@ func (r *UserRepository) firstSharedLocked(tenantID string, keys []string, candi
 
 func userNameKey(u *userdomain.User) string {
 	return sharedmem.ScopedKey(u.TenantID, idmdomain.NameKey(u.PreferredUsername), kernel.DefaultTenantID)
+}
+
+func (r *UserRepository) FindByLoginIdentifier(ctx context.Context, tenantID, attributeKey, identifier string) (*userdomain.User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.schemas == nil {
+		return nil, nil
+	}
+	schema, err := r.schemas.FindByTenant(ctx, tenantID)
+	if err != nil || schema == nil {
+		return nil, err
+	}
+	def, valid := schema.LoginIdentifier(attributeKey)
+	if !valid {
+		return nil, nil
+	}
+	want := idmdomain.NameKey(identifier)
+	var found *userdomain.User
+	for _, u := range r.bySub {
+		if u.TenantID != tenantID {
+			continue
+		}
+		value, ok := u.UniqueValue(def)
+		if ok && value == want {
+			if found != nil {
+				return nil, nil
+			}
+			found = u
+		}
+	}
+	if found == nil {
+		return nil, nil
+	}
+	return cloneUser(found), nil
 }
 
 func (r *UserRepository) FindBySub(_ context.Context, sub string) (*userdomain.User, error) {

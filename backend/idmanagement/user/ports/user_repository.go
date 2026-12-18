@@ -16,6 +16,8 @@ type UserRepository interface {
 	// DeleteUser use case の冪等判定や監査経路から呼ばれる。
 	FindBySubIncludingDeleted(ctx context.Context, sub string) (*userdomain.User, error)
 	FindByUsername(ctx context.Context, tenantID, username string) (*userdomain.User, error)
+	// FindByLoginIdentifier は、代替サインイン名に使える属性から同じテナントの一件の User を解決する。
+	FindByLoginIdentifier(ctx context.Context, tenantID, attributeKey, identifier string) (*userdomain.User, error)
 	FindByEmail(ctx context.Context, tenantID, email string) (*userdomain.User, error)
 	FindAll(ctx context.Context, tenantID string) ([]*userdomain.User, error)
 	ListRoleNames(ctx context.Context, tenantID string) ([]string, error)

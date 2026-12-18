@@ -20,6 +20,7 @@ type Querier interface {
 	DeleteTenantUserAttributeSchema(ctx context.Context, tenantID string) error
 	DeleteUserUniqueAttributeValues(ctx context.Context, userID string) error
 	FindTenantUserAttributeSchemaByTenant(ctx context.Context, tenantID string) (*TenantUserAttributeSchema, error)
+	FindUniqueAttributeUserID(ctx context.Context, arg FindUniqueAttributeUserIDParams) (string, error)
 	FindUnusedEmailChangeToken(ctx context.Context, tokenHash string) (*FindUnusedEmailChangeTokenRow, error)
 	FindUserByEmail(ctx context.Context, arg FindUserByEmailParams) (*User, error)
 	FindUserBySub(ctx context.Context, id string) (*User, error)

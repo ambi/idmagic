@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	passwordports "github.com/ambi/idmagic/backend/authentication/password/ports"
+
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
@@ -49,8 +51,13 @@ func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "unknown relying party")
 	}
 	clientIP := c.RealIP()
+	var identifier *passwordports.DirectoryIdentifier
+	if rp.UsernameTokenIdentifier != nil {
+		identifier = &passwordports.DirectoryIdentifier{AttributeKey: rp.UsernameTokenIdentifier.AttributeKey, ConnectorID: rp.UsernameTokenIdentifier.ConnectorID}
+	}
 	authenticated, err := d.Passwords.AuthenticatePassword(c.Request().Context(), signinports.PasswordAttempt{
 		Username: rst.Username, Password: rst.Password, ClientIP: clientIP, UserAgent: c.Request().UserAgent(),
+		Identifier: identifier,
 	})
 	if err != nil {
 		return err
@@ -65,6 +72,15 @@ func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
 		return c.String(http.StatusForbidden, "password change required")
 	}
 	user := authenticated.User
+	current, err := wsfedusecases.FindRelyingParty(c.Request().Context(), d.WsFedRPRepo, tenantID, c.Param("application_id"), rst.AppliesTo)
+	if err != nil {
+		return err
+	}
+	if current == nil || !sameUsernameTokenIdentifier(current.UsernameTokenIdentifier, rp.UsernameTokenIdentifier) {
+		d.emit(&wsfeddomain.WsTrustTokenRejected{At: now, TenantID: tenantID, AppliesTo: rst.AppliesTo, Reason: "identifier configuration changed"})
+		return c.String(http.StatusUnauthorized, "invalid credentials")
+	}
+	rp = current
 
 	decision, err := d.wsTrustService().IssueToken(c.Request().Context(), tenantID, d.AttrSchemaRepo, wsfedusecases.TokenRequest{
 		RP:                 *rp,
@@ -117,6 +133,13 @@ func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
 	d.emit(&wsfeddomain.WsTrustTokenIssued{At: now, TenantID: tenantID, AppliesTo: rst.AppliesTo, UserID: user.ID})
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.Blob(http.StatusOK, "application/soap+xml; charset=utf-8", out)
+}
+
+func sameUsernameTokenIdentifier(a, b *wsfeddomain.UsernameTokenIdentifier) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (d Deps) recordWsTrustMessageID(c *echo.Context, messageID string, now time.Time) (bool, error) {

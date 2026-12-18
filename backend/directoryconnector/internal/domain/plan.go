@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -37,13 +38,14 @@ func DefaultUserFilter(dialect Dialect) string {
 // Scope は検索の範囲である。変わると前回の位置と比べられないので、完全な再同期にする。
 // GroupFilter が空なら Group を読まない。
 type Scope struct {
-	BaseDNs     []string `json:"base_dns"`
-	Filter      string   `json:"filter"`
-	GroupFilter string   `json:"group_filter,omitempty"`
+	BaseDNs                []string `json:"base_dns"`
+	Filter                 string   `json:"filter"`
+	GroupFilter            string   `json:"group_filter,omitempty"`
+	CustomAttributeMapping Mapping  `json:"custom_attribute_mapping,omitempty"`
 }
 
 func (s Scope) Equal(other Scope) bool {
-	return s.Filter == other.Filter && s.GroupFilter == other.GroupFilter && slices.Equal(s.BaseDNs, other.BaseDNs)
+	return s.Filter == other.Filter && s.GroupFilter == other.GroupFilter && slices.Equal(s.BaseDNs, other.BaseDNs) && maps.Equal(s.CustomAttributeMapping, other.CustomAttributeMapping)
 }
 
 // ValidateBaseDNs は、起点が 1 件以上あり、どの起点もほかの起点と同じでもその配下でもないことを確かめる

@@ -90,12 +90,39 @@ func rewriteUniqueAttributeValues(ctx context.Context, q *Queries, s *userdomain
 	if err := q.DeleteTenantUniqueAttributeValues(ctx, s.TenantID); err != nil {
 		return err
 	}
-	for _, key := range s.UniqueKeys() {
-		err := q.CopyUniqueAttributeValues(ctx, CopyUniqueAttributeValuesParams{AttributeKey: key, TenantID: s.TenantID})
+	for _, def := range s.UniqueDefs() {
+		key := def.Key
+		var err error
+		if def.CaseInsensitive {
+			err = copyNormalizedUniqueValues(ctx, q, s.TenantID, def)
+		} else {
+			err = q.CopyUniqueAttributeValues(ctx, CopyUniqueAttributeValuesParams{AttributeKey: key, TenantID: s.TenantID})
+		}
 		if isUniqueAttributeValueViolation(err) {
 			return &userports.AttributeValuesNotUniqueError{Key: key}
 		}
 		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyNormalizedUniqueValues(ctx context.Context, q *Queries, tenantID string, def userdomain.UserAttributeDef) error {
+	rows, err := q.ListUsersByTenant(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		u, err := userFromRow(row)
+		if err != nil {
+			return err
+		}
+		value, ok := u.UniqueValue(def)
+		if !ok {
+			continue
+		}
+		if err := q.InsertUserUniqueAttributeValue(ctx, InsertUserUniqueAttributeValueParams{TenantID: tenantID, AttributeKey: def.Key, Value: value, UserID: u.ID}); err != nil {
 			return err
 		}
 	}

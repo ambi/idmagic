@@ -50,6 +50,7 @@
 #### REQ-AUTHENTICATION-044 委譲対象のパスワード認証は取り込み元の照合結果だけを使う
 
 - 委譲を有効にした Directory Connector の User がパスワードを提示したとき、Authentication は、アカウントと IP の試行の制限を先に適用し、Sourcing の対応が指す外部の不変 ID について Connector に照合を求める。
+- WS-Trust で属性の照合が設定されている場合、Authentication は、指定された Connector の対応と LDAP の識別子が一致することも委譲認証で確認し、解決した User の通常のユーザー名の試行制限を使う。
 - Connector が受理し、認証の完了時にも User と Connector と設定の世代が有効な場合、Authentication は、ローカルのパスワードポリシーを重ねずにパスワード認証を成立させ、既存の MFA、必須操作とアプリケーションの関門へ進ませる。
 - パスワードが空か、AD が照合を拒否するか、AD のアカウントがロック、無効または期限切れか、AD がパスワードの変更を求めるか、Connector または AD と通信できない場合、Authentication は、ブラウザーでは 401 と `invalid_credentials` で拒否し、セッションを発行しない。
 - 委譲を有効にした User の照合を行うとき、Authentication は、残っているローカルハッシュへ退避せず、提示されたパスワードのハッシュと履歴を保存しない。

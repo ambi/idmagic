@@ -117,7 +117,7 @@ func (c *seedContributor) ensureBinding(ctx context.Context, tenantID string, se
 		if err != nil {
 			return err
 		}
-		same := existing != nil && belongs(existing.ApplicationID) &&
+		same := existing != nil && existing.UsernameTokenIdentifier == nil && belongs(existing.ApplicationID) &&
 			reflect.DeepEqual(seedingdomain.WsFedRelyingPartySeedFrom(existing), seedingdomain.WsFedRelyingPartySeedFrom(desired))
 		return operations.ensure(key, existing != nil, same, func() error { return c.commands.CreateRelyingParty(ctx, desired) })
 	}

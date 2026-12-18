@@ -129,3 +129,26 @@ func TestDelegationRejectsAResultFromAnEarlierConfiguration(t *testing.T) {
 		t.Fatalf("cancelled request remains=%+v %v", item, err)
 	}
 }
+
+//spec:covers REQ-SOURCING-026, REQ-WSFEDERATION-004: 指定した Connector またはテナントと異なる対応の代替サインイン名を拒否する。
+func TestIdentifierDelegationRejectsAnotherConnectorAndTenant(t *testing.T) {
+	ctx, d, c, jwk := delegationFixture(t)
+	if _, err := d.RegisterEncryption(ctx, c, jwk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Configure(ctx, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		ctx         context.Context
+		connectorID string
+	}{
+		{ctx, "another-connector"},
+		{tenantports.WithTenantID(ctx, "another-tenant"), c.ID},
+	} {
+		got, err := d.VerifyIdentifier(tc.ctx, tc.connectorID, "directory-user", "upn", "user@corp.local", "password")
+		if err != nil || !got.Delegated || got.Result != directorydomain.PasswordInvalid {
+			t.Fatalf("foreign authority: %+v %v", got, err)
+		}
+	}
+}

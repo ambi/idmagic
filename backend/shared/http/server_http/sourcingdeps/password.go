@@ -23,6 +23,10 @@ func PasswordDelegation(source sourcing.Module, users userports.UserRepository) 
 			got, err := service.Verify(ctx, userID, password)
 			return passwordports.PasswordVerification{Delegated: got.Delegated, Accepted: got.Result == "accepted", Unavailable: got.Result == "connector_unavailable" || got.Result == "directory_unavailable"}, err
 		},
+		verifyIdentifier: func(ctx context.Context, userID string, identifier passwordports.DirectoryIdentifier, username, password string) (passwordports.PasswordVerification, error) {
+			got, err := service.VerifyIdentifier(ctx, identifier.ConnectorID, userID, identifier.AttributeKey, username, password)
+			return passwordports.PasswordVerification{Delegated: got.Delegated, Accepted: got.Result == "accepted", Unavailable: got.Result == "connector_unavailable" || got.Result == "directory_unavailable"}, err
+		},
 		write: func(ctx context.Context, userID string, apply func() error) error {
 			return service.WithPasswordConfigurationLock(ctx, func() error {
 				allowed, err := service.AllowsLocalPassword(ctx, userID)
@@ -39,8 +43,13 @@ func PasswordDelegation(source sourcing.Module, users userports.UserRepository) 
 }
 
 type passwordDelegation struct {
-	verify func(context.Context, string, string) (passwordports.PasswordVerification, error)
-	write  func(context.Context, string, func() error) error
+	verify           func(context.Context, string, string) (passwordports.PasswordVerification, error)
+	verifyIdentifier func(context.Context, string, passwordports.DirectoryIdentifier, string, string) (passwordports.PasswordVerification, error)
+	write            func(context.Context, string, func() error) error
+}
+
+func (d passwordDelegation) VerifyIdentifierPassword(ctx context.Context, userID string, identifier passwordports.DirectoryIdentifier, username, password string) (passwordports.PasswordVerification, error) {
+	return d.verifyIdentifier(ctx, userID, identifier, username, password)
 }
 
 func (d passwordDelegation) VerifyPassword(ctx context.Context, userID, password string) (passwordports.PasswordVerification, error) {

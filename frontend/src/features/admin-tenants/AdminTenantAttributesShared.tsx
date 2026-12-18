@@ -74,6 +74,8 @@ export function normalizeAttribute(draft: UserAttributeDef): UserAttributeDef {
     multi_valued: draft.type === 'string_array',
     // 一意にできるのは単一の値の文字列だけなので、ほかの型へ変えたら外す。
     unique: draft.type === 'string' && Boolean(draft.unique),
+    case_insensitive:
+      draft.type === 'string' && draft.unique && draft.case_insensitive ? true : undefined,
     claim_name: draft.claim_name?.trim() || undefined,
     oidc_scope: draft.oidc_scope?.trim() || undefined,
   }
@@ -253,6 +255,14 @@ export function AttributeFormFields({
             label={t.uniqueToggle}
             checked={Boolean(draft.unique)}
             onChange={(checked) => onChange({ unique: checked })}
+          />
+        ) : null}
+        {draft.type === 'string' && draft.unique ? (
+          <Toggle
+            id="attr-case-insensitive"
+            label={t.caseInsensitiveToggle}
+            checked={Boolean(draft.case_insensitive)}
+            onChange={(checked) => onChange({ case_insensitive: checked })}
           />
         ) : null}
         <Toggle

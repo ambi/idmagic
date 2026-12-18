@@ -67,6 +67,8 @@ Graph の権限の不足、手順の未実行、取得の失敗は観測文書�
 
 - 同じ `wtrealm` の RP がない間、管理者が RP を登録したとき、WsFederation は、RP を作り、201 と保存した RP を返す。
 - 同じ `wtrealm` の RP がある間、管理者が RP を登録したとき、WsFederation は、作成時刻を保って RP を置き換え、200 と保存した RP を返す。
+- 管理者が UsernameToken の代替サインイン名として有効な属性と同じテナントの委譲認証を有効にした Connector を指定したとき、WsFederation は、RP の照合設定にその属性と Connector を保存する。
+- 管理者が UsernameToken の代替サインイン名に REQ-WSFEDERATION-004 の条件を満たさない属性か Connector を指定した場合、WsFederation は、400 と `invalid_request` で拒否する。
 - 管理者が RP を一覧したとき、WsFederation は、テナントのすべての RP を 200 で返す。
 - 管理者が `wtrealm` を指定して Entra の定型設定を持たない RP を削除したとき、WsFederation は、その RP を消して 204 を返す。
 - 管理者が Microsoft Entra ID の Application を指定して Entra のドメインフェデレーションを構成したとき、WsFederation は、そのアプリの SAML 1.1 の RP に、ドメインと IssuerUri（省略時は `urn:idmagic:entra:<ドメイン>`）の組を追加または置き換え、`EntraFederationConfigured` を発行し、PowerShell に渡す設定値とともに返す。

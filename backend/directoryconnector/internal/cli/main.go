@@ -126,7 +126,7 @@ func run(ctx context.Context, config Config, httpClient *http.Client, once bool,
 			log.Error("cannot load encryption key")
 			return 1
 		}
-		receiver := directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Directory: directory, Key: encryptionKey, ConnectorID: enrollment.ConnectorID, Scope: config.Scope, Now: time.Now, Sleep: sleep}
+		receiver := directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Directory: directory, Key: encryptionKey, ConnectorID: enrollment.ConnectorID, Scope: config.Scope, Mapping: config.Mapping, Now: time.Now, Sleep: sleep}
 		receiveCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); receiver.Run(receiveCtx) }()

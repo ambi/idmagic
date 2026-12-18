@@ -12,6 +12,16 @@ type PasswordVerification struct {
 	Unavailable bool
 }
 
+// DirectoryIdentifier は User の代替サインイン名の属性と、照合する Connector を指定する。
+type DirectoryIdentifier struct {
+	AttributeKey string `json:"attribute_key"`
+	ConnectorID  string `json:"connector_id"`
+}
+
+type IdentifierPasswordDelegation interface {
+	VerifyIdentifierPassword(ctx context.Context, userID string, identifier DirectoryIdentifier, username, password string) (PasswordVerification, error)
+}
+
 var ErrPasswordDelegated = errors.New("password is managed by the directory")
 
 // PasswordDelegation は取り込み元の対応と配送を認証から隠す。書き込みは、委譲の切り替えと

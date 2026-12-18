@@ -37,6 +37,7 @@ type Module struct {
 	// IdManagement の操作である。actor を directory_connector にして組み立て地点が設定する。
 	DirectoryWrites        directoryports.IdentityWrites
 	DirectoryUserLifecycle directoryports.UserLifecycle
+	UserAttributeSchemas   userports.TenantUserAttributeSchemaRepository
 	PasswordDiagnosticGate directoryports.PasswordDiagnosticGate
 	connectors             directoryinternalports.ConnectorRepository
 	correlations           directoryinternalports.CorrelationRepository
@@ -65,6 +66,7 @@ func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *suppor
 	if m.connectors != nil && emit != nil {
 		ingestion = directoryusecases.NewIngestion(directoryusecases.IngestionDeps{
 			Connectors: m.connectors, Emit: emit, Runs: m.runs, Correlations: m.correlations, Users: userRepo,
+			Schemas:           m.UserAttributeSchemas,
 			GroupCorrelations: m.groupCorrelations, Groups: groupRepo,
 			Writes: m.DirectoryWrites, Lifecycle: m.DirectoryUserLifecycle,
 		})

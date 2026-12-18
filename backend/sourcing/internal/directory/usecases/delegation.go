@@ -105,7 +105,25 @@ func (d *Delegation) Verify(ctx context.Context, userID, password string) (Passw
 	if !c.DelegatedAuthentication {
 		return PasswordVerification{}, nil
 	}
-	result, err := d.verify(ctx, c, corr.ExternalID, password)
+	result, err := d.verify(ctx, c, corr.ExternalID, password, "", "")
+	return PasswordVerification{Delegated: true, Result: result}, err
+}
+
+func (d *Delegation) VerifyIdentifier(ctx context.Context, connectorID, userID, attributeKey, identifier, password string) (PasswordVerification, error) {
+	tenantID := tenantports.TenantID(ctx)
+	refused := PasswordVerification{Delegated: true, Result: directorydomain.PasswordInvalid}
+	if connectorID == "" || attributeKey == "" || identifier == "" {
+		return refused, nil
+	}
+	corr, err := d.Correlations.FindByUser(ctx, tenantID, userID)
+	if err != nil || corr == nil || corr.ConnectorID != connectorID {
+		return refused, err
+	}
+	c, err := d.Service.Get(ctx, tenantID, connectorID)
+	if err != nil || !c.DelegatedAuthentication {
+		return refused, err
+	}
+	result, err := d.verify(ctx, c, corr.ExternalID, password, attributeKey, identifier)
 	return PasswordVerification{Delegated: true, Result: result}, err
 }
 
@@ -133,10 +151,10 @@ func (d *Delegation) Test(ctx context.Context, connectorID, userID, password str
 	if err != nil {
 		return "", err
 	}
-	return d.verify(ctx, c, corr.ExternalID, password)
+	return d.verify(ctx, c, corr.ExternalID, password, "", "")
 }
 
-func (d *Delegation) verify(ctx context.Context, c directorydomain.Connector, externalID, password string) (directorydomain.PasswordResult, error) {
+func (d *Delegation) verify(ctx context.Context, c directorydomain.Connector, externalID, password, attributeKey, identifier string) (directorydomain.PasswordResult, error) {
 	if password == "" || len(password) > 16384 {
 		return directorydomain.PasswordInvalid, nil
 	}
@@ -145,7 +163,11 @@ func (d *Delegation) verify(ctx context.Context, c directorydomain.Connector, ex
 	}
 	now := d.Now().UTC().Truncate(time.Microsecond)
 	challenge := directorydomain.PasswordChallenge{ID: uuid.NewV4().String(), TenantID: c.TenantID, ConnectorID: c.ID, KeyID: c.EncryptionKeyID, Revision: c.Revision, ExpiresAt: now.Add(directorydomain.PasswordChallengeLifetime)}
-	payload, err := json.Marshal(directorydomain.PasswordPayload{ID: challenge.ID, TenantID: c.TenantID, ConnectorID: c.ID, KeyID: c.EncryptionKeyID, ExpiresAt: challenge.ExpiresAt, Operation: "verify_password", ExternalID: externalID, Password: password}) //nolint:gosec // 直後に公開鍵で暗号化し、平文はログと保存先へ出さない。
+	operation := "verify_password"
+	if attributeKey != "" {
+		operation = "verify_password_for_identifier"
+	}
+	payload, err := json.Marshal(directorydomain.PasswordPayload{ID: challenge.ID, TenantID: c.TenantID, ConnectorID: c.ID, KeyID: c.EncryptionKeyID, ExpiresAt: challenge.ExpiresAt, Operation: operation, ExternalID: externalID, Password: password, IdentifierAttribute: attributeKey, Identifier: identifier}) //nolint:gosec // 直後に公開鍵で暗号化し、平文はログと保存先へ出さない。
 	if err != nil {
 		return "", err
 	}
