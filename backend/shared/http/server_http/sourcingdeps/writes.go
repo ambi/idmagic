@@ -98,7 +98,7 @@ func (w *writes) inSCIMTransaction(ctx context.Context, bind func(scimports.Scim
 	}
 }
 
-func (w *writes) CreateUser(ctx context.Context, scimID string, user *userdomain.User) (*userdomain.User, error) {
+func (w *writes) CreateUser(ctx context.Context, ref scimports.ScimUserRef, user *userdomain.User) (*userdomain.User, error) {
 	var created *userdomain.User
 	var refs scimports.ScimRepository
 	err := w.create(w.inSCIMTransaction(ctx, func(bound scimports.ScimRepository) { refs = bound }), func(commands idmanagement.SourceCommands) error {
@@ -107,12 +107,30 @@ func (w *writes) CreateUser(ctx context.Context, scimID string, user *userdomain
 		if err != nil {
 			return err
 		}
-		return refs.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: created.TenantID, ScimID: scimID, UserID: created.ID})
+		ref.TenantID, ref.UserID = created.TenantID, created.ID
+		return refs.SaveUserRef(ctx, &ref)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return created, nil
+}
+
+func (w *writes) UpdateUserSourceAnchor(ctx context.Context, ref scimports.ScimUserRef, user *userdomain.User) (*userdomain.User, error) {
+	var updated *userdomain.User
+	var refs scimports.ScimRepository
+	err := w.create(w.inSCIMTransaction(ctx, func(bound scimports.ScimRepository) { refs = bound }), func(commands idmanagement.SourceCommands) error {
+		var err error
+		updated, err = commands.UpdateUser(ctx, user)
+		if err != nil {
+			return err
+		}
+		return refs.SetUserSourceAnchor(ctx, ref)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (w *writes) CreateGroup(ctx context.Context, scimID string, group *groupdomain.Group, members []string) (*groupdomain.Group, error) {

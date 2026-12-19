@@ -18,6 +18,10 @@ model ScimUserRef {
   tenant_id: string;
   scim_id: string;
   user_id: string;
+  source_token_id?: string;
+  source_anchor?: string;
+  delegation_connector_id?: string;
+  delegation_external_id?: string;
 }
 
 
@@ -29,7 +33,7 @@ model ScimGroupRef {
 }
 
 
-@doc("/Users と /Groups のエンドポイントへ送り、そこから返る SCIM のリソース（RFC 7643）。含まれる属性はリソースが `schemas` で宣言するスキーマによって決まるので、契約は一つの属性の集合に固定せず、開いた JSON オブジェクトとして記録する。サーバーが従う属性の定義は GetScimSchemas が報告する。IdMagic は User と Group のコアスキーマと、User の enterprise 拡張に対応する。User の作成と置換では、文字列の name.formatted（空文字列を含む）を優先し、省略または null のときは displayName を正規の名前に使う。両方が未割当なら空にする。二つの名前は文字列または null とし、型の不正な値は invalidValue で拒否する。読み戻しの name.formatted は正規の名前を示し、空でなければ displayName も同じ値を示す。")
+@doc("/Users と /Groups のエンドポイントへ送り、そこから返る SCIM のリソース（RFC 7643）。含まれる属性はリソースが `schemas` で宣言するスキーマによって決まるので、契約は一つの属性の集合に固定せず、開いた JSON オブジェクトとして記録する。サーバーが従う属性の定義は GetScimSchemas が報告する。IdMagic は User と Group のコアスキーマと、User の enterprise 拡張、信頼する SCIM 取り込み元向けの AD 連携拡張（urn:ietf:params:scim:schemas:extension:idmagic:2.0:User）に対応する。AD 連携拡張は onPremisesImmutableId と onPremisesUserPrincipalName を扱う。User の作成と置換では、文字列の name.formatted（空文字列を含む）を優先し、省略または null のときは displayName を正規の名前に使う。両方が未割当なら空にする。二つの名前は文字列または null とし、型の不正な値は invalidValue で拒否する。読み戻しの name.formatted は正規の名前を示し、空でなければ displayName も同じ値を示す。")
 model ScimResource is Record<unknown>;
 
 
@@ -211,6 +215,10 @@ model DirectoryConnector {
   delegated_authentication_enabled: boolean;
   @doc("現在の登録に束縛された暗号化用公開鍵の ID。能力の登録がない間は返さない。")
   encryption_key_id?: string;
+  @doc("認証専用 Connector が信頼する SCIM の API トークンの ID。")
+  scim_source_token_id?: string;
+  @doc("SCIM が渡す元の AD UPN の保存先カスタム属性キー。")
+  scim_upn_attribute?: string;
   @minValue(0)
   @maxValue(2147483647)
   accidental_deletion_count_threshold: int64;
@@ -235,6 +243,8 @@ model CreateDirectoryConnectorRequest {
   @doc("前後の空白を除いて保存する。空白だけの値は拒否する。")
   @maxLength(200)
   display_name: string;
+  scim_source_token_id?: string;
+  scim_upn_attribute?: string;
 }
 
 
@@ -316,13 +326,20 @@ model DirectoryPasswordPayload {
   connector_id: string;
   key_id: string;
   expires_at: utcDateTime;
-  operation: "verify_password" | "verify_password_for_identifier";
+  operation: "verify_password" | "verify_password_for_identifier" | "verify_source_anchor";
   external_id: string;
   password: string;
   @doc("verify_password_for_identifier のときに必須のカスタム属性キー。Connector 側で LDAP 属性を対応付ける。")
   identifier_attribute?: string;
   @doc("verify_password_for_identifier のときに必須のクライアントが提示した識別子。")
   identifier?: string;
+  @doc("verify_source_anchor のときに照合する AD の sourceAnchor。")
+  source_anchor?: string;
+}
+
+@doc("SCIM User に関連付ける AD の objectGUID。標準 base64 表記で指定する。")
+model LinkScimDirectoryUserRequest {
+  external_id: string;
 }
 
 @doc("秘密と LDAP の診断原文を含まない照合結果。")

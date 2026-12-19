@@ -42,6 +42,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | `ldap.group_transforms` | Group の `name` に適用する正規表現による置換の設定 | なし |
 | `sync.interval` | 同期を繰り返す間隔 | `5m` |
 | `sync.full_interval` | 完全な再同期を行う間隔 | `24h` |
+| `sync.authentication_only` | AD の認証専用 Connector として起動する。常駐中の認証要求の取得を行う | `false` |
 
 ### 状態のディレクトリ
 
@@ -206,6 +207,13 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 - 未対応の暗号化能力の API を返す旧サーバーへ接続した場合、DirectoryConnector は、委譲の受信だけを停止し、既存の同期を継続する。
 - 運用者が `run -once` を実行した場合、DirectoryConnector は、一回の同期だけを行い、認証要求の待機を開始しない。
 - 期限に達するか停止の合図を受けたとき、DirectoryConnector は、LDAP の接続と待機をキャンセルし、パスワードをログと状態ファイルへ書かない。
+
+#### REQ-DIRECTORYCONNECTOR-011 認証専用 Connector は AD の sourceAnchor を検証する
+
+- AD の `sync.authentication_only` を有効にして常駐を起動したとき、DirectoryConnector は、暗号化能力の登録と照合要求の取得を行い、User と Group の同期を開始しない。
+- 認証専用の設定で `run -once` を指定された場合、DirectoryConnector は、起動を拒否する。
+- 操作 `verify_source_anchor` を受けたとき、DirectoryConnector は、設定した検索の範囲で `ldap.attributes.on_premises_immutable_id`（`objectGUID` または `mS-DS-ConsistencyGuid`）の 16 バイトの値を検索し、一件だけ見つかった AD エントリの `objectGUID` を指定値と照合する。
+- sourceAnchor の欠落、重複、不一致または objectGUID の不一致がある場合、DirectoryConnector は、照合を拒否する。
 
 ### 利用者のパスワードの照合
 

@@ -117,7 +117,7 @@ func (h handler) testDelegation(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	// 所属を検査してから試行を数える。別の Connector の User を試す入口にしない。
-	corr, err := h.deps.Delegation.Correlations.FindByUser(ctx, support.RequestTenantID(c), request.UserID)
+	corr, err := h.deps.Delegation.CorrelationForUser(ctx, support.RequestTenantID(c), request.UserID)
 	if err != nil {
 		return err
 	}
@@ -158,4 +158,46 @@ func (h handler) testDelegation(c *echo.Context) error {
 		}
 	}
 	return r.Status200(c, contract.JSON(map[string]string{"result": string(result)}))
+}
+
+func (h handler) linkSCIMUser(c *echo.Context) error {
+	if err := h.requireAdministratorChange(c); err != nil {
+		return err
+	}
+	r := contract.LinkScimDirectoryUser{}
+	var request struct {
+		ExternalID string `json:"external_id"`
+	}
+	if err := support.DecodeJSON(c.Request(), &request); err != nil || request.ExternalID == "" {
+		return r.Status400(c, invalidRequest("external_id is required"))
+	}
+	err := h.deps.Delegation.LinkSCIMUser(c.Request().Context(), c.Param("connector_id"), c.Param("user_id"), request.ExternalID)
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
+}
+
+func (h handler) unlinkSCIMUser(c *echo.Context) error {
+	if err := h.requireAdministratorChange(c); err != nil {
+		return err
+	}
+	r := contract.UnlinkScimDirectoryUser{}
+	err := h.deps.Delegation.UnlinkSCIMUser(c.Request().Context(), c.Param("connector_id"), c.Param("user_id"))
+	if body, ok := connectorMissing(err); ok {
+		return r.Status404(c, body)
+	}
+	if body, ok := delegationUnavailable(err); ok {
+		return r.Status409(c, body)
+	}
+	if err != nil {
+		return err
+	}
+	return r.Status204(c, contract.NoContent())
 }

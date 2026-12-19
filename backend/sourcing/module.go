@@ -56,9 +56,20 @@ func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *suppor
 	userRepo userports.UserRepository, groupRepo groupports.GroupRepository, emit func(spec.DomainEvent),
 	apiTokenAuthenticator apitokenports.Authenticator, replay tokens_jose.ReplayStore,
 ) {
+	scim := scimusecases.NewUsecases(m.ScimRepo, userRepo, groupRepo, m.UserLifecycle, emit, m.Writes)
+	if m.connectors != nil {
+		scim.SourceSettings = m.scimSourceSettings
+		scim.SourceLock = func(ctx context.Context, tenantID string, apply func() error) error {
+			err := m.runs.WithConnectorLock(ctx, tenantID, "password-configuration", apply)
+			if errors.Is(err, directoryinternalports.ErrRunBusy) {
+				return scimports.ErrSourceConflict
+			}
+			return err
+		}
+	}
 	scimhttp.RegisterRoutes(g, scimhttp.Deps{
 		Deps: deps, Authenticator: authenticator,
-		Usecases:              scimusecases.NewUsecases(m.ScimRepo, userRepo, groupRepo, m.UserLifecycle, emit, m.Writes),
+		Usecases:              scim,
 		ApiTokenAuthenticator: apiTokenAuthenticator,
 	})
 	// ルート列挙は依存のないゼロ値で呼ぶので、経路の登録と実行用の構築を分ける。
@@ -78,7 +89,21 @@ func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *suppor
 		Delegation:     m.PasswordDelegation(userRepo),
 		DiagnosticGate: m.PasswordDiagnosticGate,
 		Users:          userRepo,
+		Schemas:        m.UserAttributeSchemas,
 	})
+}
+
+func (m Module) scimSourceSettings(ctx context.Context, tenantID, tokenID string) (string, bool, error) {
+	connectors, err := m.connectors.List(ctx, tenantID)
+	if err != nil {
+		return "", false, err
+	}
+	for _, connector := range connectors {
+		if connector.ScimSourceTokenID != "" && connector.ScimSourceTokenID == tokenID {
+			return connector.ScimUPNAttribute, true, nil
+		}
+	}
+	return "", false, nil
 }
 
 // prefixedReplay は、Connector の jti を、同じ保存先を使うほかの用途の jti と分ける。

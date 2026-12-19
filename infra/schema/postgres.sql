@@ -1423,6 +1423,11 @@ CREATE TABLE scim_user_refs (
     tenant_id UUID NOT NULL,
     scim_id TEXT NOT NULL,
     user_id UUID NOT NULL,
+    source_token_id TEXT NOT NULL DEFAULT '',
+    source_anchor TEXT NOT NULL DEFAULT '',
+    delegation_connector_id TEXT NOT NULL DEFAULT '',
+    delegation_external_id TEXT NOT NULL DEFAULT '',
+    delegation_revision BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, scim_id),
@@ -1433,6 +1438,9 @@ CREATE TABLE scim_user_refs (
     CONSTRAINT scim_user_refs_user_id_fkey
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE UNIQUE INDEX scim_user_refs_source_anchor_key ON scim_user_refs (tenant_id, source_token_id, source_anchor) WHERE source_anchor <> '';
+CREATE UNIQUE INDEX scim_user_refs_delegation_key ON scim_user_refs (tenant_id, delegation_connector_id, delegation_external_id) WHERE delegation_connector_id <> '';
 
 CREATE TABLE scim_group_refs (
     tenant_id UUID NOT NULL,
@@ -1461,6 +1469,8 @@ CREATE TABLE directory_connectors (
     encryption_public_key JSONB,
     encryption_key_id TEXT,
     delegated_authentication BOOLEAN NOT NULL DEFAULT FALSE,
+    scim_source_token_id TEXT NOT NULL DEFAULT '',
+    scim_upn_attribute TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL,
     enrolled_at TIMESTAMPTZ,
     last_seen_at TIMESTAMPTZ,
@@ -1488,6 +1498,7 @@ CREATE TABLE directory_connectors (
 );
 
 CREATE INDEX directory_connectors_tenant_id_created_at_idx ON directory_connectors (tenant_id, created_at, id);
+CREATE UNIQUE INDEX directory_connectors_scim_source_key ON directory_connectors (tenant_id, scim_source_token_id) WHERE scim_source_token_id <> '';
 CREATE UNIQUE INDEX directory_connectors_enrollment_token_hash_key
     ON directory_connectors (tenant_id, enrollment_token_hash) WHERE enrollment_token_hash IS NOT NULL;
 

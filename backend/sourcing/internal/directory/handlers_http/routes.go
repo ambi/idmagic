@@ -6,6 +6,10 @@ import (
 	"strings"
 	"time"
 
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	directoryinternalports "github.com/ambi/idmagic/backend/sourcing/internal/directory/ports"
+
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	directoryports "github.com/ambi/idmagic/backend/sourcing/directory/ports"
 	"github.com/labstack/echo/v5"
@@ -24,6 +28,7 @@ type Deps struct {
 	Delegation     *directoryusecases.Delegation
 	DiagnosticGate directoryports.PasswordDiagnosticGate
 	Users          userports.UserRepository
+	Schemas        userports.TenantUserAttributeSchemaRepository
 }
 
 func RegisterRoutes(g *echo.Group, d Deps) {
@@ -44,6 +49,8 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/directory-connector/v1/password-challenges/:challenge_id/result", h.completePasswordChallenge)
 	g.PUT("/api/admin/v1/directory-connectors/:connector_id/delegated-authentication", h.configureDelegation)
 	g.POST("/api/admin/v1/directory-connectors/:connector_id/delegated-authentication/test", h.testDelegation)
+	g.PUT("/api/admin/v1/directory-connectors/:connector_id/delegated-authentication/users/:user_id", h.linkSCIMUser)
+	g.DELETE("/api/admin/v1/directory-connectors/:connector_id/delegated-authentication/users/:user_id", h.unlinkSCIMUser)
 	g.GET("/api/admin/v1/directory-connectors/:connector_id/ingestion-runs", h.listIngestionRuns)
 	g.GET("/api/admin/v1/directory-connectors/:connector_id/ingestion-runs/:run_id", h.getIngestionRun)
 	g.POST("/directory-connector/v1/ingestion-runs", h.startIngestionRun)
@@ -67,6 +74,8 @@ type connectorResponse struct {
 	DisabledAt              *time.Time `json:"disabled_at,omitempty"`
 	DelegatedAuthentication bool       `json:"delegated_authentication_enabled"`
 	EncryptionKeyID         string     `json:"encryption_key_id,omitempty"`
+	ScimSourceTokenID       string     `json:"scim_source_token_id,omitempty"`
+	ScimUPNAttribute        string     `json:"scim_upn_attribute,omitempty"`
 }
 
 // connectorJSON は登録トークンのハッシュと公開鍵を含めずに Connector を写す。
@@ -77,6 +86,7 @@ func connectorJSON(c directorydomain.Connector) connectorResponse {
 		ID:                        c.ID, DisplayName: c.DisplayName, Status: string(c.Status), CreatedAt: c.CreatedAt,
 		EnrolledAt: c.EnrolledAt, LastSeenAt: c.LastSeenAt, DisabledAt: c.DisabledAt,
 		DelegatedAuthentication: c.DelegatedAuthentication,
+		ScimSourceTokenID:       c.ScimSourceTokenID, ScimUPNAttribute: c.ScimUPNAttribute,
 	}
 	switch c.Status {
 	case directorydomain.StatusActive:
@@ -115,12 +125,40 @@ func (h handler) createConnector(c *echo.Context) error {
 	}
 	r := contract.CreateDirectoryConnector{}
 	var request struct {
-		DisplayName string `json:"display_name"`
+		DisplayName       string `json:"display_name"`
+		ScimSourceTokenID string `json:"scim_source_token_id"`
+		ScimUPNAttribute  string `json:"scim_upn_attribute"`
 	}
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
 		return r.Status400(c, invalidRequest("invalid directory connector request"))
 	}
-	grant, err := h.deps.Service.Create(c.Request().Context(), support.RequestTenantID(c), request.DisplayName)
+	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
+	if request.ScimSourceTokenID != "" && !sharedpg.IsUUIDText(request.ScimSourceTokenID) || request.ScimSourceTokenID == "" && request.ScimUPNAttribute != "" {
+		return r.Status400(c, invalidRequest("invalid SCIM source configuration"))
+	}
+	if request.ScimUPNAttribute != "" {
+		valid := false
+		if h.deps.Schemas != nil {
+			schema, err := h.deps.Schemas.FindByTenant(ctx, tenantID)
+			if err != nil {
+				return err
+			}
+			if schema != nil {
+				for _, def := range schema.Attributes {
+					if def.Key == request.ScimUPNAttribute && def.Type == idmdomain.AttributeTypeString && !def.MultiValued {
+						valid = true
+					}
+				}
+			}
+		}
+		if !valid {
+			return r.Status400(c, invalidRequest("SCIM UPN attribute must be a custom string attribute"))
+		}
+	}
+	grant, err := h.deps.Service.CreateWithSCIMSource(ctx, tenantID, request.DisplayName, request.ScimSourceTokenID, request.ScimUPNAttribute)
+	if errors.Is(err, directoryinternalports.ErrSourceConfigured) {
+		return r.Status400(c, invalidRequest("SCIM source already configured"))
+	}
 	if errors.Is(err, directorydomain.ErrDisplayNameRequired) {
 		return r.Status400(c, invalidRequest(err.Error()))
 	}

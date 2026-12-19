@@ -29,6 +29,11 @@ func NewConnectorRepository() *ConnectorRepository {
 func (r *ConnectorRepository) Create(_ context.Context, connector directorydomain.Connector) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	for _, existing := range r.connectors {
+		if connector.ScimSourceTokenID != "" && existing.TenantID == connector.TenantID && existing.ScimSourceTokenID == connector.ScimSourceTokenID {
+			return directoryinternalports.ErrSourceConfigured
+		}
+	}
 	r.connectors[key{connector.TenantID, connector.ID}] = clone(connector)
 	return nil
 }

@@ -234,7 +234,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | ID | 分類 | 脅威 | モジュール | 制御 | 状態 |
 | --- | --- | --- | --- | --- | --- |
 | THREAT-106 | Information disclosure | 配送用の保存先、ログまたは診断から利用者の AD のパスワードが出る | Sourcing, DirectoryConnector | REQ-SOURCING-026、REQ-SOURCING-028、REQ-DIRECTORYCONNECTOR-007 | `covered` |
-| THREAT-107 | Spoofing | 別の取り込み元、設定変更前または期限後の結果でログインする | Sourcing, Authentication | REQ-SOURCING-026、REQ-SOURCING-027、REQ-AUTHENTICATION-044 | `covered` |
+| THREAT-107 | Spoofing | 別の取り込み元、設定変更前または期限後の結果でログインする | Sourcing, Authentication | REQ-SOURCING-026、REQ-SOURCING-027、REQ-SOURCING-033、REQ-SOURCING-034、REQ-AUTHENTICATION-044 | `covered` |
 
 暗号文は Connector の別の秘密鍵でだけ復号でき、配送の確定時にキューから消す。
 期限と削除は、WAL、バックアップとプロセスのメモリからの物理消去を保証しない。

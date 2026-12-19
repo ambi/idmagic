@@ -3,6 +3,7 @@ package testing_contract
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
@@ -21,7 +22,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 	t.Helper()
 	f := newFixture(t)
 	ctx := context.Background()
-	userRef := &scimports.ScimUserRef{TenantID: f.TenantID, ScimID: "scim-user-contract", UserID: f.UserID}
+	userRef := &scimports.ScimUserRef{TenantID: f.TenantID, ScimID: "scim-user-contract", UserID: f.UserID, SourceTokenID: "source-token"}
 	if err := f.Repository.SaveUserRef(ctx, userRef); err != nil {
 		t.Fatalf("SaveUserRef: %v", err)
 	}
@@ -30,6 +31,46 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	if got, err := f.Repository.FindUserRefByUserID(ctx, f.TenantID, f.UserID); err != nil || got == nil || got.ScimID != userRef.ScimID {
 		t.Fatalf("FindUserRefByUserID = (%+v, %v)", got, err)
+	}
+	userRef.SourceAnchor = "MDEyMzQ1Njc4OWFiY2RlZg=="
+	if err := f.Repository.SetUserSourceAnchor(ctx, *userRef); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.Repository.FindUserRefByAnchor(ctx, f.TenantID, userRef.SourceTokenID, userRef.SourceAnchor)
+	if err != nil || got == nil || got.UserID != userRef.UserID {
+		t.Fatalf("source reference=%+v %v", got, err)
+	}
+	if wrong, err := f.Repository.FindUserRefByAnchor(ctx, f.TenantID, "other-token", userRef.SourceAnchor); err != nil || wrong != nil {
+		t.Fatalf("another source reference=%+v %v", wrong, err)
+	}
+	duplicate := *userRef
+	duplicate.ScimID = "duplicate"
+	if err := f.Repository.SaveUserRef(ctx, &duplicate); !errors.Is(err, scimports.ErrSourceConflict) {
+		t.Fatalf("duplicate anchor=%v", err)
+	}
+	changed := *userRef
+	changed.SourceAnchor = "ESIzRFVmd4iZqrvM3e7/AA=="
+	if err := f.Repository.SetUserSourceAnchor(ctx, changed); !errors.Is(err, scimports.ErrSourceConflict) {
+		t.Fatalf("changed source anchor=%v", err)
+	}
+	userRef.DelegationConnectorID, userRef.DelegationExternalID = "connector", "guid"
+	if err := f.Repository.SetUserDelegation(ctx, *userRef); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Repository.SetUserDelegation(ctx, *userRef); !errors.Is(err, scimports.ErrSourceConflict) {
+		t.Fatalf("stale delegation=%v", err)
+	}
+	got, err = f.Repository.FindUserRefByUserID(ctx, f.TenantID, f.UserID)
+	if err != nil || got == nil || got.DelegationConnectorID != "connector" || got.DelegationRevision != 1 {
+		t.Fatalf("delegation=%+v %v", got, err)
+	}
+	got.DelegationConnectorID, got.DelegationExternalID = "", ""
+	if err := f.Repository.SetUserDelegation(ctx, *got); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.Repository.FindUserRefByScimID(ctx, f.TenantID, userRef.ScimID)
+	if err != nil || got == nil || got.DelegationConnectorID != "" || got.DelegationRevision != 2 || got.SourceAnchor != userRef.SourceAnchor {
+		t.Fatalf("unlinked reference=%+v %v", got, err)
 	}
 	groupRef := &scimports.ScimGroupRef{TenantID: f.TenantID, ScimID: "scim-group-contract", GroupID: f.GroupID}
 	if err := f.Repository.SaveGroupRef(ctx, groupRef); err != nil {

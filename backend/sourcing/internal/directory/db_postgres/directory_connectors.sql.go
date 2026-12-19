@@ -17,8 +17,8 @@ INSERT INTO directory_connectors (
     id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at,
     public_key, key_id, created_at, enrolled_at, last_seen_at, disabled_at, revision,
     accidental_deletion_count_threshold, accidental_deletion_percent_threshold,
-    encryption_public_key, encryption_key_id, delegated_authentication
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+    encryption_public_key, encryption_key_id, delegated_authentication, scim_source_token_id, scim_upn_attribute
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
 `
 
 type CreateDirectoryConnectorParams struct {
@@ -40,6 +40,8 @@ type CreateDirectoryConnectorParams struct {
 	EncryptionPublicKey                []byte
 	EncryptionKeyID                    pgtype.Text
 	DelegatedAuthentication            bool
+	ScimSourceTokenID                  string
+	ScimUpnAttribute                   string
 }
 
 func (q *Queries) CreateDirectoryConnector(ctx context.Context, arg CreateDirectoryConnectorParams) error {
@@ -62,12 +64,14 @@ func (q *Queries) CreateDirectoryConnector(ctx context.Context, arg CreateDirect
 		arg.EncryptionPublicKey,
 		arg.EncryptionKeyID,
 		arg.DelegatedAuthentication,
+		arg.ScimSourceTokenID,
+		arg.ScimUpnAttribute,
 	)
 	return err
 }
 
 const findDirectoryConnector = `-- name: FindDirectoryConnector :one
-SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, scim_source_token_id, scim_upn_attribute, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 AND id = $2
 `
 
 type FindDirectoryConnectorParams struct {
@@ -90,6 +94,8 @@ func (q *Queries) FindDirectoryConnector(ctx context.Context, arg FindDirectoryC
 		&i.EncryptionPublicKey,
 		&i.EncryptionKeyID,
 		&i.DelegatedAuthentication,
+		&i.ScimSourceTokenID,
+		&i.ScimUpnAttribute,
 		&i.CreatedAt,
 		&i.EnrolledAt,
 		&i.LastSeenAt,
@@ -102,7 +108,7 @@ func (q *Queries) FindDirectoryConnector(ctx context.Context, arg FindDirectoryC
 }
 
 const findDirectoryConnectorByEnrollmentTokenHash = `-- name: FindDirectoryConnectorByEnrollmentTokenHash :one
-SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 AND enrollment_token_hash = $2
+SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, scim_source_token_id, scim_upn_attribute, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 AND enrollment_token_hash = $2
 `
 
 type FindDirectoryConnectorByEnrollmentTokenHashParams struct {
@@ -125,6 +131,8 @@ func (q *Queries) FindDirectoryConnectorByEnrollmentTokenHash(ctx context.Contex
 		&i.EncryptionPublicKey,
 		&i.EncryptionKeyID,
 		&i.DelegatedAuthentication,
+		&i.ScimSourceTokenID,
+		&i.ScimUpnAttribute,
 		&i.CreatedAt,
 		&i.EnrolledAt,
 		&i.LastSeenAt,
@@ -137,7 +145,7 @@ func (q *Queries) FindDirectoryConnectorByEnrollmentTokenHash(ctx context.Contex
 }
 
 const listDirectoryConnectors = `-- name: ListDirectoryConnectors :many
-SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 ORDER BY created_at, id
+SELECT id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at, public_key, key_id, encryption_public_key, encryption_key_id, delegated_authentication, scim_source_token_id, scim_upn_attribute, created_at, enrolled_at, last_seen_at, disabled_at, revision, accidental_deletion_count_threshold, accidental_deletion_percent_threshold FROM directory_connectors WHERE tenant_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListDirectoryConnectors(ctx context.Context, tenantID string) ([]*DirectoryConnector, error) {
@@ -161,6 +169,8 @@ func (q *Queries) ListDirectoryConnectors(ctx context.Context, tenantID string) 
 			&i.EncryptionPublicKey,
 			&i.EncryptionKeyID,
 			&i.DelegatedAuthentication,
+			&i.ScimSourceTokenID,
+			&i.ScimUpnAttribute,
 			&i.CreatedAt,
 			&i.EnrolledAt,
 			&i.LastSeenAt,

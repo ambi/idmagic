@@ -4655,6 +4655,33 @@ func (LinkExternalIdentity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+// LinkScimDirectoryUser は操作 LinkScimDirectoryUser が宣言した状態コードの応答だけを書く。
+type LinkScimDirectoryUser struct{}
+
+func (LinkScimDirectoryUser) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (LinkScimDirectoryUser) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (LinkScimDirectoryUser) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (LinkScimDirectoryUser) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (LinkScimDirectoryUser) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (LinkScimDirectoryUser) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
 // ListAccessReviewPlans は操作 ListAccessReviewPlans が宣言した状態コードの応答だけを書く。
 type ListAccessReviewPlans struct{}
 
@@ -8451,6 +8478,29 @@ func (UnlinkMyTokenVaultConnection) Status403(c *echo.Context, body Body) error 
 
 func (UnlinkMyTokenVaultConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
+}
+
+// UnlinkScimDirectoryUser は操作 UnlinkScimDirectoryUser が宣言した状態コードの応答だけを書く。
+type UnlinkScimDirectoryUser struct{}
+
+func (UnlinkScimDirectoryUser) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (UnlinkScimDirectoryUser) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UnlinkScimDirectoryUser) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UnlinkScimDirectoryUser) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UnlinkScimDirectoryUser) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
 }
 
 // UpdateAccessReviewPlan は操作 UpdateAccessReviewPlan が宣言した状態コードの応答だけを書く。

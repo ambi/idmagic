@@ -10,7 +10,10 @@ import (
 )
 
 // ErrStaleConnector は、読んだ後にほかの更新が Connector を変えたことを表す。
-var ErrStaleConnector = errors.New("directory connector: stale revision")
+var (
+	ErrStaleConnector   = errors.New("directory connector: stale revision")
+	ErrSourceConfigured = errors.New("SCIM source already configured")
+)
 
 // ConnectorRepository は Directory Connector を保存する。テナントの外の Connector は存在しない
 // ものとして扱い、Find と FindByEnrollmentTokenHash は見つからなければ nil を返す。

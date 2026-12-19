@@ -7,7 +7,7 @@ model DirectoryConnectorPages {
     @transition(#{event: "登録"}, DirectoryConnectorPages.create) create: unknown;
     @transition(#{event: "詳細"}, DirectoryConnectorPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-directory-connector-create", name: "Directory Connector の登録", entry: "ディレクトリ同期の一覧", purpose: "接続を登録し、登録トークンを取得する", content: #["接続名の登録", "登録トークンの一度だけの表示", "登録後のセットアップ案内"]}) @category(Category.directories)
+  @page(#{...adminContext, id: "admin-directory-connector-create", name: "Directory Connector の登録", entry: "ディレクトリ同期の一覧", purpose: "接続を登録し、登録トークンを取得する", content: #["接続名の登録", "認証専用 Connector の SCIM 取り込み元とカスタム属性の設定", "登録トークンの一度だけの表示", "登録後のセットアップ案内"]}) @category(Category.directories)
   create: PageData<{
     @transition(#{...update, event: "登録", result: "登録トークンを表示する", toState: "success"}, DirectoryConnectorPages.create) @uses(IdMagic.Sourcing.Operations.CreateDirectoryConnector) save: unknown;
     @transition(#{event: "詳細へ", from: "success"}, DirectoryConnectorPages.detail) detail: unknown;
@@ -20,10 +20,12 @@ model DirectoryConnectorPages {
     @transition(#{event: "委任認証"}, DirectoryConnectorPages.delegation) delegation: unknown;
     @transition(#{event: "戻る"}, DirectoryConnectorPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-directory-delegated-authentication", name: "ディレクトリの委任認証", entry: "Directory Connector の詳細", purpose: "認証委任の設定と疎通を確認する", content: #["有効状態、ドメインと失敗時の扱い", "ユーザーとパスワードによる認証テスト", "テスト後にパスワードを消し結果を表示する"]}) @category(Category.directories)
+  @page(#{...adminContext, id: "admin-directory-delegated-authentication", name: "ディレクトリの委任認証", entry: "Directory Connector の詳細", purpose: "認証委任の設定と疎通を確認する", content: #["有効状態、ドメインと失敗時の扱い", "認証専用 Connector での SCIM User の関連付けと解除", "ユーザーとパスワードによる認証テスト", "テスト後にパスワードを消し結果を表示する"]}) @category(Category.directories)
   delegation: PageData<{
     @transition(#{...update, event: "保存", result: "委任認証の設定を更新する"}, DirectoryConnectorPages.delegation) @uses(IdMagic.Sourcing.Operations.ConfigureDirectoryDelegation) save: unknown;
     @transition(#{...update, event: "認証をテスト", result: "認証結果を表示し送信したパスワードを消す"}, DirectoryConnectorPages.delegation) @uses(IdMagic.Sourcing.Operations.TestDirectoryDelegation) test: unknown;
+    @transition(#{...update, event: "検証して関連付ける", result: "AD 認証の関連付けの成否を表示する"}, DirectoryConnectorPages.delegation) @uses(IdMagic.Sourcing.Operations.LinkScimDirectoryUser) link: unknown;
+    @transition(#{...update, event: "関連付けの解除を確認", result: "解除の成否を表示する"}, DirectoryConnectorPages.delegation) @uses(IdMagic.Sourcing.Operations.UnlinkScimDirectoryUser) unlink: unknown;
     @transition(#{event: "戻る"}, DirectoryConnectorPages.detail) back: unknown;
   }>;
 }

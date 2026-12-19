@@ -22,6 +22,8 @@ type DirectoryConnector struct {
 	EncryptionPublicKey                []byte
 	EncryptionKeyID                    pgtype.Text
 	DelegatedAuthentication            bool
+	ScimSourceTokenID                  string
+	ScimUpnAttribute                   string
 	CreatedAt                          time.Time
 	EnrolledAt                         pgtype.Timestamptz
 	LastSeenAt                         pgtype.Timestamptz

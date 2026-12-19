@@ -16,20 +16,62 @@ var entryUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-
 
 func identityFilter(dialect directoryconnectordomain.Dialect, externalID string) (string, bool) {
 	if dialect == directoryconnectordomain.ActiveDirectory {
-		raw, err := base64.StdEncoding.Strict().DecodeString(externalID)
-		if err != nil || len(raw) != 16 {
-			return "", false
-		}
-		var value strings.Builder
-		for _, b := range raw {
-			fmt.Fprintf(&value, `\%02x`, b)
-		}
-		return "(objectGUID=" + value.String() + ")", true
+		return guidFilter("objectGUID", externalID)
 	}
 	if !entryUUIDPattern.MatchString(externalID) {
 		return "", false
 	}
 	return "(entryUUID=" + ldap.EscapeFilter(externalID) + ")", true
+}
+
+func guidFilter(attribute, encoded string) (string, bool) {
+	raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if err != nil || len(raw) != 16 || base64.StdEncoding.EncodeToString(raw) != encoded {
+		return "", false
+	}
+	var value strings.Builder
+	for _, b := range raw {
+		fmt.Fprintf(&value, `\%02x`, b)
+	}
+	return "(" + attribute + "=" + value.String() + ")", true
+}
+
+// VerifySourceAnchor は AD の設定済み sourceAnchor で一意に対象を検索し、objectGUID を照合する。
+func (d *Directory) VerifySourceAnchor(ctx context.Context, scope directoryconnectordomain.Scope, externalID, anchor, attribute string) string {
+	if d.config.Dialect != directoryconnectordomain.ActiveDirectory || !strings.EqualFold(attribute, "objectGUID") && !strings.EqualFold(attribute, "mS-DS-ConsistencyGuid") {
+		return "invalid_credentials"
+	}
+	filter, ok := guidFilter(attribute, anchor)
+	if !ok {
+		return "invalid_credentials"
+	}
+	if _, ok := guidFilter("objectGUID", externalID); !ok {
+		return "invalid_credentials"
+	}
+	service, err := d.connect(ctx, d.config.BindDN, d.config.BindPassword)
+	if err != nil {
+		return "directory_unavailable"
+	}
+	defer func() { _ = service.Close() }()
+	var matches int
+	for _, base := range scope.BaseDNs {
+		result, err := service.conn.Search(ldap.NewSearchRequest(base, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, 0, false, "(&"+scope.Filter+filter+")", []string{"objectGUID", attribute}, nil))
+		if err != nil || len(result.Referrals) > 0 {
+			return "directory_unavailable"
+		}
+		for _, entry := range result.Entries {
+			matches++
+			guid := entry.GetEqualFoldRawAttributeValues("objectGUID")
+			anchors := entry.GetEqualFoldRawAttributeValues(attribute)
+			if len(guid) != 1 || len(anchors) != 1 || base64.StdEncoding.EncodeToString(guid[0]) != externalID || base64.StdEncoding.EncodeToString(anchors[0]) != anchor {
+				return "invalid_credentials"
+			}
+		}
+	}
+	if matches != 1 {
+		return "invalid_credentials"
+	}
+	return "accepted"
 }
 
 // VerifyPassword はサービス接続と利用者の bind を分ける。再 bind で同期中の接続を変更しない。

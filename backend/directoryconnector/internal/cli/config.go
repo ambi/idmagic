@@ -43,8 +43,9 @@ type fileConfig struct {
 		GroupTransforms  map[string]fileTransform `yaml:"group_transforms"`
 	} `yaml:"ldap"`
 	Sync struct {
-		Interval     string `yaml:"interval"`
-		FullInterval string `yaml:"full_interval"`
+		AuthenticationOnly bool   `yaml:"authentication_only"`
+		Interval           string `yaml:"interval"`
+		FullInterval       string `yaml:"full_interval"`
 	} `yaml:"sync"`
 }
 
@@ -58,15 +59,16 @@ type Config struct {
 	RealmURL   string
 	IdMagicTLS *tls.Config
 	// Proxy は IdMagic への要求を中継するプロキシである。nil なら直接つなぐ。
-	Proxy        *url.URL
-	StateDir     string
-	LDAP         ldap_goldap.Config
-	Dialect      directoryconnectordomain.Dialect
-	Scope        directoryconnectordomain.Scope
-	Mapping      directoryconnectordomain.AttributeMapping
-	GroupMapping directoryconnectordomain.AttributeMapping
-	Interval     time.Duration
-	FullInterval time.Duration
+	Proxy              *url.URL
+	StateDir           string
+	LDAP               ldap_goldap.Config
+	Dialect            directoryconnectordomain.Dialect
+	Scope              directoryconnectordomain.Scope
+	Mapping            directoryconnectordomain.AttributeMapping
+	GroupMapping       directoryconnectordomain.AttributeMapping
+	Interval           time.Duration
+	FullInterval       time.Duration
+	AuthenticationOnly bool
 }
 
 const (
@@ -102,7 +104,7 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, errors.New(strings.Join(problems, "; "))
 	}
 
-	config := Config{RealmURL: file.IdMagic.RealmURL, StateDir: file.StateDir}
+	config := Config{RealmURL: file.IdMagic.RealmURL, StateDir: file.StateDir, AuthenticationOnly: file.Sync.AuthenticationOnly}
 	if realm, err := url.Parse(file.IdMagic.RealmURL); err != nil || realm.Scheme != "https" || realm.Host == "" {
 		return Config{}, errors.New("idmagic.realm_url must be an https:// url")
 	}
@@ -118,6 +120,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if config.Dialect, err = directoryconnectordomain.ParseDialect(file.LDAP.Dialect); err != nil {
 		return Config{}, fmt.Errorf("ldap.dialect: %w", err)
+	}
+	if config.AuthenticationOnly && config.Dialect != directoryconnectordomain.ActiveDirectory {
+		return Config{}, errors.New("sync.authentication_only requires Active Directory")
 	}
 	if err := directoryconnectordomain.ValidateBaseDNs(file.LDAP.BaseDNs); err != nil {
 		return Config{}, err
@@ -137,6 +142,10 @@ func LoadConfig(path string) (Config, error) {
 	attributes, err := directoryconnectordomain.EffectiveMapping(config.Dialect, file.LDAP.Attributes)
 	if err != nil {
 		return Config{}, err
+	}
+	anchorAttribute := attributes["on_premises_immutable_id"]
+	if config.AuthenticationOnly && !strings.EqualFold(anchorAttribute, "objectGUID") && !strings.EqualFold(anchorAttribute, "mS-DS-ConsistencyGuid") {
+		return Config{}, errors.New("sync.authentication_only requires objectGUID or mS-DS-ConsistencyGuid as sourceAnchor")
 	}
 	if config.Mapping, err = attributeMapping(attributes, file.LDAP.Transforms, "ldap.transforms"); err != nil {
 		return Config{}, err

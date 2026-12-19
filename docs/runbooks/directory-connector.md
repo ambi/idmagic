@@ -106,6 +106,42 @@ Connector または DC が使えない間は、対象の User のパスワード
 鍵の再登録後は常駐を再起動し、新しい能力を登録する。
 委譲を有効にしたまま、委譲を解釈できない旧サーバーへ戻さない。
 
+## Entra の SCIM 同期と AD の委譲認証を併用する
+
+Entra を User のライフサイクルの取り込み元にし、閉域の AD へパスワードの照合を委譲する構成に使う。
+
+1. IdMagic の管理画面で Entra 専用の SCIM API トークンを発行し、トークンの ID を控える。元の AD UPN を保存する場合は、文字列型の単一値のカスタム属性を登録する。
+2. Connector の登録画面で信頼する SCIM API トークンの ID と、任意の AD UPN の保存先の属性キーを入力する。登録トークンから Connector を登録する。
+3. Connector の設定ファイルに `sync.authentication_only: true` を設定する。`ldap.attributes.on_premises_immutable_id` は Entra Connect が使用する sourceAnchor の AD 属性に合わせる。
+
+   ```yaml
+   ldap:
+     attributes:
+       on_premises_immutable_id: mS-DS-ConsistencyGuid
+   sync:
+     authentication_only: true
+   ```
+
+4. 常駐プロセスを起動して暗号化能力を登録し、委譲認証を有効にする。
+5. Entra の SCIM プロビジョニングの対象属性に、次の単一値の文字列属性を追加して対応付ける。設定した取り込み元の SCIM Discovery でも拡張を確認できる。
+
+   | Entra の値 | SCIM の対象属性 |
+   | --- | --- |
+   | AD の sourceAnchor の base64 表記（Entra の `onPremisesImmutableId` に対応する値） | `urn:ietf:params:scim:schemas:extension:idmagic:2.0:User:onPremisesImmutableId` |
+   | 元の AD UPN（設定したソース属性または同期したディレクトリ拡張の値） | `urn:ietf:params:scim:schemas:extension:idmagic:2.0:User:onPremisesUserPrincipalName` |
+
+   Entra の属性マッピングで実際に選択できる属性と送信値を確認する。
+   手順は [Microsoft の SCIM 拡張属性の設定](https://learn.microsoft.com/en-us/entra/identity/app-provisioning/customize-application-attributes#provisioning-a-custom-extension-attribute-to-a-scim-compliant-application) を参照する。
+   sourceAnchor は [Entra Connect の構成](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/plan-connect-design-concepts#sourceanchor) に従って確定する。
+6. 検証用の AD と Entra の UPN が異なる User を同期し、IdMagic で対応する User ID とカスタム属性の値を確認する。
+7. AD 管理者に対象の `objectGUID` を確認してもらう。PowerShell で `([Convert]::ToBase64String((Get-ADUser -Identity yamada).ObjectGUID.ToByteArray()))` を実行すると、Connector が使う表記を取得できる。
+8. Connector の委譲認証画面で User ID と `objectGUID` の base64 表記を入力し、「検証して関連付ける」を実行する。
+9. IdMagic のユーザー名と AD のパスワードでログインし、対応する User ID であることを確認する。解除後は同じパスワードによるログインが拒否され、SCIM の User と割り当てが残ることを確認する。
+
+関連付けの解除は同じ画面で User ID を指定して実行する。
+既存の SCIM User に作成元の記録がない場合、IdMagic は関連付けを拒否する。
+本機能の取り込み元は API トークンの ID で識別するため、別のトークンを発行しても同じ取り込み元として扱われない。
+
 ## Entra のドメインフェデレーションと併用する
 
 Entra Connect が同じ AD を Entra へ同期し、IdMagic が Entra のドメインフェデレーションのサインインを担う構成では、取り込んだ User の UPN と sourceAnchor を Entra の利用者に合わせる。

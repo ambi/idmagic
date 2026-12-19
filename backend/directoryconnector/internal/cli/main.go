@@ -104,6 +104,10 @@ func enroll(ctx context.Context, config Config, httpClient *http.Client, stdin i
 
 func run(ctx context.Context, config Config, httpClient *http.Client, once bool, stderr io.Writer) int {
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	if once && config.AuthenticationOnly {
+		log.Error("authentication-only connector requires continuous mode")
+		return 2
+	}
 	store := state_file.New(config.StateDir)
 	key, enrollment, err := store.LoadCredentials()
 	if err != nil {
@@ -128,6 +132,10 @@ func run(ctx context.Context, config Config, httpClient *http.Client, once bool,
 			return 1
 		}
 		receiver := directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Directory: directory, Key: encryptionKey, ConnectorID: enrollment.ConnectorID, Scope: config.Scope, Mapping: config.Mapping.Attributes, Now: time.Now, Sleep: sleep}
+		if config.AuthenticationOnly {
+			receiver.Run(ctx)
+			return 0
+		}
 		receiveCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); receiver.Run(receiveCtx) }()

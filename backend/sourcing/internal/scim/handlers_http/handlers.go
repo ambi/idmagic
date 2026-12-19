@@ -14,6 +14,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/logging"
 	scimdomain "github.com/ambi/idmagic/backend/sourcing/internal/scim/domain"
 	scimusecases "github.com/ambi/idmagic/backend/sourcing/internal/scim/usecases"
+	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 )
 
 type Handler struct {
@@ -49,6 +50,7 @@ func (h *Handler) authenticate(c *echo.Context, allowedScopes ...apitokendomain.
 	if reqTenantID != principal.TenantID {
 		return "", apitokendomain.ErrInvalidToken
 	}
+	c.SetRequest(c.Request().WithContext(scimports.WithTokenID(c.Request().Context(), principal.TokenID)))
 
 	return reqTenantID, nil
 }
@@ -107,7 +109,7 @@ func (h *Handler) writeMutationError(c *echo.Context, notFoundDetail string, err
 	if errors.Is(err, scimusecases.ErrNotFound) {
 		return h.writeScimError(c, http.StatusNotFound, notFoundDetail, "")
 	}
-	if errors.Is(err, scimusecases.ErrDuplicate) {
+	if errors.Is(err, scimusecases.ErrDuplicate) || errors.Is(err, scimports.ErrSourceConflict) {
 		return h.writeScimError(c, http.StatusConflict, err.Error(), "uniqueness")
 	}
 	if mutErr, ok := errors.AsType[*scimdomain.MutationError](err); ok {
@@ -180,7 +182,8 @@ func (h *Handler) refuseDiscoveryFilter(c *echo.Context) (bool, error) {
 }
 
 func (h *Handler) handleGetResourceTypes(c *echo.Context) error {
-	if _, err := h.authenticate(c, apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite, apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite); err != nil {
+	tenantID, err := h.authenticate(c, apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite, apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite)
+	if err != nil {
 		return h.writeScimAuthError(c, err)
 	}
 	if refused, err := h.refuseDiscoveryFilter(c); refused {
@@ -208,6 +211,13 @@ func (h *Handler) handleGetResourceTypes(c *echo.Context) error {
 			Schema:      "urn:ietf:params:scim:schemas:core:2.0:Group",
 		},
 	}
+	trusted, err := h.deps.Usecases.DirectoryExtension(c.Request().Context(), tenantID)
+	if err != nil {
+		return h.writeInternalError(c, err)
+	}
+	if trusted {
+		types[0].SchemaExtensions = append(types[0].SchemaExtensions, scimdomain.SchemaExtension{Schema: scimdomain.DirectoryUserSchemaURN})
+	}
 
 	c.Response().Header().Set("Content-Type", "application/scim+json")
 	return c.JSON(http.StatusOK, discoveryListResponse{
@@ -220,7 +230,8 @@ func (h *Handler) handleGetResourceTypes(c *echo.Context) error {
 }
 
 func (h *Handler) handleGetSchemas(c *echo.Context) error {
-	if _, err := h.authenticate(c, apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite, apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite); err != nil {
+	tenantID, err := h.authenticate(c, apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite, apitokendomain.ScopeScimGroupsRead, apitokendomain.ScopeScimGroupsWrite)
+	if err != nil {
 		return h.writeScimAuthError(c, err)
 	}
 	if refused, err := h.refuseDiscoveryFilter(c); refused {
@@ -228,6 +239,13 @@ func (h *Handler) handleGetSchemas(c *echo.Context) error {
 	}
 
 	schemas := []scimdomain.Schema{scimdomain.UserCoreSchema(), scimdomain.EnterpriseUserSchema(), scimdomain.GroupCoreSchema()}
+	trusted, err := h.deps.Usecases.DirectoryExtension(c.Request().Context(), tenantID)
+	if err != nil {
+		return h.writeInternalError(c, err)
+	}
+	if trusted {
+		schemas = append(schemas, scimdomain.DirectoryUserSchema())
+	}
 
 	c.Response().Header().Set("Content-Type", "application/scim+json")
 	return c.JSON(http.StatusOK, discoveryListResponse{

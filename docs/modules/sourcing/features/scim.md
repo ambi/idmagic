@@ -72,6 +72,19 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 
 ### SCIM クライアントによる User の同期
 
+#### REQ-SOURCING-033 SCIM の AD 連携拡張は取り込み元と不変 ID を対応に記録する
+
+- SCIM クライアントが User を作成したとき、Sourcing は、認証した API トークンの ID を SCIM の対応と一緒に記録する。
+- [認証専用 Connector](directory.md#認証専用-connector-の作成) が信頼するトークンから `urn:ietf:params:scim:schemas:extension:idmagic:2.0:User` の `onPremisesImmutableId` を受けたとき、Sourcing は、16 バイトの標準 base64 表記を検証して SCIM の対応に記録する。
+- 同じ取り込み元の別の User に記録した値、取り込み元が異なる User への書き込み、記録済みの値の変更または削除を受けた場合、Sourcing は、拒否する。
+- 同じ拡張の `onPremisesUserPrincipalName` を受けたとき、Sourcing は、管理者が設定した文字列型のカスタム属性へ IdManagement の変更を通して保存する。
+- 信頼する取り込み元が PUT で AD UPN を省略したとき、Sourcing は、設定済みの保存先属性の値を消し、記録済みの不変 ID を保持する。
+- POST または PUT を受けたとき、Sourcing は、拡張のオブジェクトを受け付け、`schemas` に拡張 URN がなくても属性を処理する。
+- PATCH を受けたとき、Sourcing は、URN で修飾したパスとパスを省いた拡張オブジェクトを受け付ける。
+- 拡張属性を送った取り込み元が信頼されていないか、保存先の設定がない場合、Sourcing は、400 `invalidValue` で拒否する。
+- 信頼する取り込み元への User のレスポンスを返すとき、Sourcing は、保存した拡張属性を含める。
+- 信頼する取り込み元から Discovery を受けたとき、Sourcing は、拡張を広告する。
+
 #### REQ-SOURCING-002 外部 IdP から SCIM でユーザーのライフサイクルを同期できる
 
 - SCIM クライアントが `active=true` または `active` を省略して User を作成したとき、Sourcing は、`Active` の User を作り、201 と SCIM の User を返す。

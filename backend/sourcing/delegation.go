@@ -33,5 +33,5 @@ func (m Module) PasswordDelegation(users userports.UserRepository) *directoryuse
 	if m.connectors == nil {
 		return nil
 	}
-	return &directoryusecases.Delegation{Service: directoryusecases.New(m.connectors, nil, nil), Correlations: m.correlations, Challenges: m.passwordChallenges, Locks: m.runs, Users: users, Now: time.Now}
+	return &directoryusecases.Delegation{Service: directoryusecases.New(m.connectors, nil, nil), Correlations: m.correlations, Challenges: m.passwordChallenges, Locks: m.runs, Users: users, ScimRefs: m.ScimRepo, Now: time.Now}
 }

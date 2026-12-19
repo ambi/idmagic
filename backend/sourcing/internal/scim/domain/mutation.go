@@ -48,6 +48,8 @@ type UserWrite struct {
 	EmployeeNumber string
 	Department     string
 	ManagerValue   string
+	SourceAnchor   *string
+	ADUPN          *string
 }
 
 // ProjectCanonicalEmail validates every SCIM emails element and projects the
@@ -180,6 +182,26 @@ func ParseUserWrite(body map[string]any) (UserWrite, error) {
 		}
 	}
 
+	if raw, exists := body[DirectoryUserSchemaURN]; exists {
+		ext, ok := raw.(map[string]any)
+		if !ok {
+			return UserWrite{}, newMutationError("invalidValue", "%s must be an object", DirectoryUserSchemaURN)
+		}
+		for key, value := range ext {
+			v, ok := value.(string)
+			if !ok && value != nil {
+				return UserWrite{}, newMutationError("invalidValue", "%s must be a string", key)
+			}
+			switch key {
+			case "onPremisesImmutableId":
+				w.SourceAnchor = &v
+			case "onPremisesUserPrincipalName":
+				w.ADUPN = &v
+			default:
+				return UserWrite{}, newMutationError("invalidValue", "unsupported directory attribute %s", key)
+			}
+		}
+	}
 	return w, nil
 }
 
@@ -269,9 +291,13 @@ const (
 	UserAttrEmployeeNumber UserAttr = "employeeNumber"
 	UserAttrDepartment     UserAttr = "department"
 	UserAttrManager        UserAttr = "manager"
+	UserAttrSourceAnchor   UserAttr = "onPremisesImmutableId"
+	UserAttrADUPN          UserAttr = "onPremisesUserPrincipalName"
 )
 
 var userPatchAttrs = map[string]UserAttr{
+	"urn:ietf:params:scim:schemas:extension:idmagic:2.0:user:onpremisesimmutableid":       UserAttrSourceAnchor,
+	"urn:ietf:params:scim:schemas:extension:idmagic:2.0:user:onpremisesuserprincipalname": UserAttrADUPN,
 	"username":        UserAttrUserName,
 	"name":            UserAttrName,
 	"name.givenname":  UserAttrGivenName,
@@ -402,7 +428,7 @@ func parseUserPatchOp(op, path string, value any) (UserPatchOp, error) {
 			return UserPatchOp{}, err
 		}
 		value = projected
-	case UserAttrEmployeeNumber, UserAttrDepartment:
+	case UserAttrEmployeeNumber, UserAttrDepartment, UserAttrSourceAnchor, UserAttrADUPN:
 		if _, isString := value.(string); !isString {
 			return UserPatchOp{}, newMutationError("invalidValue", "%s value must be a string", attr)
 		}
@@ -566,7 +592,7 @@ func patchTargets(op string, opMap map[string]any, resourceID string) ([]patchTa
 			namesOwnID = true
 			continue
 		}
-		if !strings.EqualFold(name, EnterpriseUserSchemaURN) {
+		if !strings.EqualFold(name, EnterpriseUserSchemaURN) && !strings.EqualFold(name, DirectoryUserSchemaURN) {
 			targets = append(targets, patchTarget{path: name, value: member})
 			continue
 		}

@@ -6,9 +6,9 @@
 
 | Aggregate | 境界の内側にあるもの | 他の Aggregate との関係 |
 | --- | --- | --- |
-| `ScimUserRef` | テナント、SCIM の ID、内部の User の ID | `User` を参照する |
+| `ScimUserRef` | テナント、SCIM の ID、内部の User の ID、作成したトークンの ID、sourceAnchor、任意の AD 認証の関連付けとその世代 | `User` と認証専用 `DirectoryConnector` を参照する |
 | `ScimGroupRef` | テナント、SCIM の ID、内部の Group の ID | `Group` を参照する |
-| `DirectoryConnector` | テナント、ID、表示名、状態、登録トークンのハッシュと有効期限、署名と暗号化それぞれの公開鍵と鍵の ID、委譲認証の有効状態、作成、登録、最終接続、無効化の時刻、完全再同期の無効化の件数と割合のしきい値 | なし |
+| `DirectoryConnector` | テナント、ID、表示名、状態、登録トークンのハッシュと有効期限、署名と暗号化それぞれの公開鍵と鍵の ID、委譲認証の有効状態、作成、登録、最終接続、無効化の時刻、完全再同期の無効化の件数と割合のしきい値、認証専用の場合は信頼する SCIM トークンの ID と AD UPN の保存先 | なし |
 | `DirectoryUserCorrelation` | テナント、Connector、外部の不変 ID、内部の User の ID、最後に現れた実行 | `DirectoryConnector` と `User` を参照する |
 | `DirectoryGroupCorrelation` | テナント、Connector、外部の不変 ID、内部の Group の ID、最後に現れた実行 | `DirectoryConnector` と `Group` を参照する |
 | `PasswordChallenge` | tenant、Connector、設定の世代、暗号化鍵の ID、期限、配信前だけの暗号文、配信と結果の確定 | `DirectoryConnector` を参照する。結果は User の認証状態そのものではない |
@@ -27,6 +27,14 @@
 ### `directory_connectors`
 
 - `enrollment_token_hash`：未使用の登録トークンの SHA-256 の 16 進表記。登録と無効化で `NULL` にする。
+- `scim_source_token_id`：信頼する SCIM の API トークンの ID。値がある Connector は認証専用になる。
+
+### `scim_user_refs`
+
+`source_token_id` と `source_anchor` は作成元から受け取った関連付けの根拠を記録する。
+認証の対応は `delegation_connector_id` と `delegation_external_id` に保持する。
+解除はこれらを空にして `delegation_revision` を進める。
+既存の対応に作成元の記録がない場合は AD 認証の関連付けを拒否する。
 
 ### `directory_user_correlations`
 

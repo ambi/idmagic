@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Directory Connector の詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 有効状態、ドメインと失敗時の扱い、ユーザーとパスワードによる認証テスト、テスト後にパスワードを消し結果を表示する |
+| 表示内容 | 有効状態、ドメインと失敗時の扱い、認証専用 Connector での SCIM User の関連付けと解除、ユーザーとパスワードによる認証テスト、テスト後にパスワードを消し結果を表示する |
 
 利用手順は[Sourcing のページ一覧](README.md)にまとめる。
 
@@ -30,6 +30,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 保存 | 常時 | IdMagic.Sourcing.Operations.ConfigureDirectoryDelegation | 委任認証の設定を更新する | [ディレクトリの委任認証](admin-directory-delegated-authentication.md) / ready | 対象の識別子と操作の入力値 |
 | test | ready | 認証をテスト | 常時 | IdMagic.Sourcing.Operations.TestDirectoryDelegation | 認証結果を表示し送信したパスワードを消す | [ディレクトリの委任認証](admin-directory-delegated-authentication.md) / ready | 対象の識別子と操作の入力値 |
+| link | ready | 検証して関連付ける | 常時 | IdMagic.Sourcing.Operations.LinkScimDirectoryUser | AD 認証の関連付けの成否を表示する | [ディレクトリの委任認証](admin-directory-delegated-authentication.md) / ready | 対象の識別子と操作の入力値 |
+| unlink | ready | 関連付けの解除を確認 | 常時 | IdMagic.Sourcing.Operations.UnlinkScimDirectoryUser | 解除の成否を表示する | [ディレクトリの委任認証](admin-directory-delegated-authentication.md) / ready | 対象の識別子と操作の入力値 |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Directory Connector の詳細](admin-directory-connector-detail.md) / ready | なし |
 
 ## 表示状態

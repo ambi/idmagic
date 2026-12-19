@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { configureDirectoryDelegation, testDirectoryDelegation } from '../../api/admin'
+import {
+  configureDirectoryDelegation,
+  linkScimDirectoryUser,
+  testDirectoryDelegation,
+  unlinkScimDirectoryUser,
+} from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { Alert } from '../../components/ui/alert'
@@ -31,6 +36,32 @@ export function DelegatedAuthenticationPage({
   const [result, setResult] = useState<DirectoryPasswordResult>()
   const [testing, setTesting] = useState(false)
   const [testError, setTestError] = useState('')
+  const [linkUserID, setLinkUserID] = useState('')
+  const [externalID, setExternalID] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkError, setLinkError] = useState('')
+  const [linkResult, setLinkResult] = useState('')
+  const [unlinkConfirming, setUnlinkConfirming] = useState(false)
+
+  async function changeLink(unlink: boolean) {
+    setLinkBusy(true)
+    setLinkError('')
+    setLinkResult('')
+    try {
+      if (unlink) {
+        await unlinkScimDirectoryUser(csrfToken, connector.id, linkUserID.trim())
+        setUnlinkConfirming(false)
+        setLinkResult(t.unlinked)
+      } else {
+        await linkScimDirectoryUser(csrfToken, connector.id, linkUserID.trim(), externalID.trim())
+        setLinkResult(t.linked)
+      }
+    } catch {
+      setLinkError(t.linkFailed)
+    } finally {
+      setLinkBusy(false)
+    }
+  }
 
   async function configure() {
     setBusy(true)
@@ -116,6 +147,92 @@ export function DelegatedAuthenticationPage({
           />
         ) : null}
       </Card>
+      {connector.scim_source_token_id ? (
+        <Card className="space-y-4 p-4">
+          <h2 className="font-semibold">{t.scimLinkTitle}</h2>
+          <p>
+            {t.sourceToken}: {connector.scim_source_token_id}
+          </p>
+          {connector.scim_upn_attribute ? (
+            <p>
+              {t.upnAttribute}: {connector.scim_upn_attribute}
+            </p>
+          ) : null}
+          <form
+            className="admin-form space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void changeLink(false)
+            }}
+          >
+            <div>
+              <Label htmlFor="scim-link-user-id" required>
+                {t.userID}
+              </Label>
+              <Input
+                id="scim-link-user-id"
+                value={linkUserID}
+                onChange={(e) => {
+                  setLinkUserID(e.target.value)
+                  setLinkResult('')
+                }}
+                required
+                disabled={linkBusy}
+              />
+            </div>
+            <div>
+              <Label htmlFor="scim-link-external-id" required>
+                {t.adObjectGUID}
+              </Label>
+              <Input
+                id="scim-link-external-id"
+                value={externalID}
+                onChange={(e) => {
+                  setExternalID(e.target.value)
+                  setLinkResult('')
+                }}
+                required
+                disabled={linkBusy}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="submit"
+                disabled={
+                  linkBusy || !enabled || !capable || !linkUserID.trim() || !externalID.trim()
+                }
+              >
+                {linkBusy ? t.working : t.link}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={linkBusy || !linkUserID.trim()}
+                onClick={() => {
+                  setLinkError('')
+                  setUnlinkConfirming(true)
+                }}
+              >
+                {t.unlink}
+              </Button>
+            </div>
+          </form>
+          {linkError ? <Alert variant="destructive">{linkError}</Alert> : null}
+          {linkResult ? <p role="status">{linkResult}</p> : null}
+          {unlinkConfirming ? (
+            <ConfirmActionDialog
+              title={t.unlink}
+              target={linkUserID}
+              description={t.unlinkDescription}
+              confirmLabel={t.unlink}
+              busy={linkBusy}
+              error={linkError}
+              onClose={() => setUnlinkConfirming(false)}
+              onConfirm={() => void changeLink(true)}
+            />
+          ) : null}
+        </Card>
+      ) : null}
       <Card className="space-y-4 p-4">
         <h2 className="font-semibold">{t.testTitle}</h2>
         <p>{t.testDescription}</p>

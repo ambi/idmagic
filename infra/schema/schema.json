@@ -3295,6 +3295,18 @@
           "default": "false"
         },
         {
+          "name": "scim_source_token_id",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "scim_upn_attribute",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false
@@ -3348,6 +3360,15 @@
           "table": "public.directory_connectors",
           "columns": [
             "id"
+          ]
+        },
+        {
+          "name": "directory_connectors_scim_source_key",
+          "def": "CREATE UNIQUE INDEX directory_connectors_scim_source_key ON public.directory_connectors USING btree (tenant_id, scim_source_token_id) WHERE (scim_source_token_id <> ''::text)",
+          "table": "public.directory_connectors",
+          "columns": [
+            "tenant_id",
+            "scim_source_token_id"
           ]
         },
         {
@@ -10951,6 +10972,36 @@
           "nullable": false
         },
         {
+          "name": "source_token_id",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "source_anchor",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "delegation_connector_id",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "delegation_external_id",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "delegation_revision",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false,
@@ -10965,12 +11016,32 @@
       ],
       "indexes": [
         {
+          "name": "scim_user_refs_delegation_key",
+          "def": "CREATE UNIQUE INDEX scim_user_refs_delegation_key ON public.scim_user_refs USING btree (tenant_id, delegation_connector_id, delegation_external_id) WHERE (delegation_connector_id <> ''::text)",
+          "table": "public.scim_user_refs",
+          "columns": [
+            "tenant_id",
+            "delegation_connector_id",
+            "delegation_external_id"
+          ]
+        },
+        {
           "name": "scim_user_refs_pkey",
           "def": "CREATE UNIQUE INDEX scim_user_refs_pkey ON public.scim_user_refs USING btree (tenant_id, scim_id)",
           "table": "public.scim_user_refs",
           "columns": [
             "tenant_id",
             "scim_id"
+          ]
+        },
+        {
+          "name": "scim_user_refs_source_anchor_key",
+          "def": "CREATE UNIQUE INDEX scim_user_refs_source_anchor_key ON public.scim_user_refs USING btree (tenant_id, source_token_id, source_anchor) WHERE (source_anchor <> ''::text)",
+          "table": "public.scim_user_refs",
+          "columns": [
+            "tenant_id",
+            "source_token_id",
+            "source_anchor"
           ]
         }
       ],

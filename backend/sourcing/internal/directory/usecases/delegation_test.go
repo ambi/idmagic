@@ -16,6 +16,8 @@ import (
 	"github.com/ambi/idmagic/backend/sourcing/internal/directory/db_memory"
 	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
 	directoryinternalports "github.com/ambi/idmagic/backend/sourcing/internal/directory/ports"
+	scimdb "github.com/ambi/idmagic/backend/sourcing/internal/scim/db_memory"
+	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
@@ -51,6 +53,53 @@ func delegationFixture(t *testing.T) (context.Context, *Delegation, directorydom
 		t.Fatal(err)
 	}
 	return ctx, d, c, jwk
+}
+
+//spec:covers REQ-SOURCING-034: 関連付けの解除より前に配送した照合が成功しても、解除後には認証に使わない。
+func TestSCIMDelegationRejectsAnInFlightResultAfterUnlinking(t *testing.T) {
+	ctx, d, c, jwk := delegationFixture(t)
+	grant, err := d.Service.CreateWithSCIMSource(ctx, c.TenantID, "SCIM AD", "source-token", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := d.Service.Enroll(ctx, c.TenantID, grant.Token, ecJWK)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.RegisterEncryption(ctx, connector, jwk); err != nil {
+		t.Fatal(err)
+	}
+	connector, err = d.Configure(ctx, connector.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.ScimRefs = scimdb.NewScimRepository()
+	ref := scimports.ScimUserRef{TenantID: c.TenantID, UserID: "scim-user", ScimID: "scim-id", SourceTokenID: "source-token", SourceAnchor: "MDEyMzQ1Njc4OWFiY2RlZg=="}
+	if err := d.ScimRefs.SaveUserRef(ctx, &ref); err != nil {
+		t.Fatal(err)
+	}
+	ref.DelegationConnectorID, ref.DelegationExternalID = connector.ID, "ESIzRFVmd4iZqrvM3e7/AA=="
+	if err := d.ScimRefs.SetUserDelegation(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan PasswordVerification, 1)
+	go func() { got, _ := d.Verify(ctx, ref.UserID, "password"); result <- got }()
+	challenge, err := d.Poll(ctx, connector)
+	if err != nil || challenge == nil {
+		t.Fatalf("poll: %+v %v", challenge, err)
+	}
+	if err := d.UnlinkSCIMUser(ctx, connector.ID, ref.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Complete(ctx, connector, challenge.ID, directorydomain.PasswordAccepted); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-result; !got.Delegated || got.Result == directorydomain.PasswordAccepted {
+		t.Fatalf("accepted result after unlink: %+v", got)
+	}
+	if local, err := d.AllowsLocalPassword(ctx, ref.UserID); err != nil || !local {
+		t.Fatalf("local password after unlink=%v, %v", local, err)
+	}
 }
 
 //spec:covers REQ-SOURCING-027 REQ-AUTHENTICATION-044: 能力とローカル資格情報の検査を通った設定だけが有効になり、停止時にもローカル認証を許さない。
