@@ -46,7 +46,7 @@ model AdminApplicationPages {
     @transition(#{...update, event: "追加", condition: "作成が拒否された", result: "入力を保持して理由を表示する", toState: "error"}, AdminApplicationPages.templateCreate) failure: unknown;
     @transition(#{event: "キャンセルまたは作成へ戻る"}, AdminApplicationPages.create) cancel: unknown;
   }, FormStates>;
-  @page(#{...adminContext, id: "admin-application-edit", name: "アプリケーションの編集", entry: "一覧または詳細", purpose: "アプリケーションの表示情報、接続・認証設定、資格情報、割り当てとカテゴリを管理する", content: #["基本情報とアイコンの追加・削除", "方式別の接続設定と SAML 専用 IdP プロファイルの作成", "サインイン規則", "複数の保存先の検査と失敗時の入力保持", "ローテーションできる OIDC シークレットの発行、初回だけの表示と失効確認", "ユーザーとグループへの割り当ての追加と解除", "カテゴリの作成・削除と割り当て"]}) @category(Category.applications)
+  @page(#{...adminContext, id: "admin-application-edit", name: "アプリケーションの編集", entry: "一覧または詳細", purpose: "アプリケーションの表示情報、接続・認証設定、資格情報、割り当てとカテゴリを管理する", content: #["基本情報とアイコンの追加・削除", "方式別の接続設定と SAML 専用 IdP プロファイルの作成", "WS-Trust のサインイン名の属性と委譲認証先", "サインイン規則", "複数の保存先の検査と失敗時の入力保持", "ローテーションできる OIDC シークレットの発行、初回だけの表示と失効確認", "ユーザーとグループへの割り当ての追加と解除", "カテゴリの作成・削除と割り当て"]}) @category(Category.applications)
   edit: PageData<{
     @transition(#{...update, event: "専用の IdP プロファイルを作成", condition: "SAML アプリケーション", result: "作成したプロファイルを選択肢に加えて選ぶ"}, AdminApplicationPages.edit) @uses(IdMagic.Saml.Operations.CreateSamlIdentityProviderProfile) samlProfile: unknown;
     @transition(#{...update, event: "シークレットを発行", condition: "シークレットをローテーションできる", result: "発行したシークレットを一度だけ表示する", toState: "secret"}, AdminApplicationPages.edit) @uses(IdMagic.Application.Operations.IssueApplicationClientSecret) issue: unknown;

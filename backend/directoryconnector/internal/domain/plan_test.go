@@ -57,6 +57,11 @@ func TestPlanRun(t *testing.T) {
 			adCursor, root,
 			ModeFull, adScope.Filter,
 		},
+		"added custom attribute mapping": {
+			ActiveDirectory,
+			Scope{BaseDNs: adScope.BaseDNs, Filter: adScope.Filter, CustomAttributeMapping: Mapping{"custom:upn": "userPrincipalName"}},
+			adCursor, root, ModeFull, adScope.Filter,
+		},
 		"changed dialect": {
 			OpenLDAP, ldapScope, with(ldapCursor, func(c *Cursor) { c.Dialect = ActiveDirectory }),
 			RootInfo{},

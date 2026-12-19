@@ -1308,6 +1308,7 @@ CREATE TABLE wsfed_relying_parties (
     token_type TEXT NOT NULL DEFAULT '',
     claim_policy JSONB NOT NULL,
     entra_profile JSONB,
+    username_token_identifier JSONB,
     entra_application_key TEXT NOT NULL GENERATED ALWAYS AS (
         CASE WHEN entra_profile IS NULL THEN '' ELSE COALESCE(application_id::text, '') END
     ) STORED,

@@ -89,7 +89,8 @@ type UserItem struct {
 	EmployeeNumber    string `json:"employee_number"`
 	Department        string `json:"department"`
 	// OnPremisesImmutableID は Entra の sourceAnchor であり、User の同名の組み込みの属性に保存する。
-	OnPremisesImmutableID string `json:"on_premises_immutable_id"`
+	OnPremisesImmutableID string            `json:"on_premises_immutable_id"`
+	CustomAttributes      map[string]string `json:"custom_attributes,omitempty"`
 }
 
 type ItemOutcome string

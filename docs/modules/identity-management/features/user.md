@@ -47,7 +47,8 @@
 | `required` | 値を必須とするか |
 | `editable_by_user` | 本人のセルフサービスで変更できるか |
 | `write_authority` | `upstream` は上流からの書き込みを許し、`local` はローカル専用とする。省略した既存の定義は `upstream` とする |
-| `unique` | 同じテナントの削除されていないほかの User と同じ値を持てないか。設定できるのは、単一の値の `string` の属性だけである。値は保存した文字列の完全一致で比べる |
+| `unique` | 同じテナントの削除されていないほかの User と同じ値を持てないか。設定できるのは、単一の値の `string` の属性だけである |
+| `case_insensitive` | `unique` の属性の比較でユーザー名と同じ Unicode case folding と前後空白の除去を適用するか。省略か `false` のときは保存した文字列の完全一致で比較する |
 | `visibility` | `private`、`self_readable`、`admin_readable`、`claim_exposed` のいずれか。relying party へ開示するのは `claim_exposed` だけである |
 | `claim_name`、`oidc_scope` | `visibility` が `claim_exposed` のときに使うクレーム名とスコープ |
 | `pii` | 個人情報か。デフォルトは `true` であり、保存と監査では平文ではなく SHA-256 の要約を記録する |

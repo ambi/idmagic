@@ -140,3 +140,37 @@ func runUniqueAttributeValues(t *testing.T, newFixture NewFixture) {
 	mustSaveSchema(uniqueSchema(f.TenantA, f, stringDef("source_anchor", false), stringDef("employee_no", true)), "source_anchor no longer unique")
 	mustSave(withString(user(t, f.TenantA, "again", f.Now), "source_anchor", "anchor-2"), "a value shared after unique was removed")
 }
+
+//spec:covers REQ-TENANCY-002, REQ-IDMANAGEMENT-089: 正規化で重なる既存値の定義への変更を拒否し、有効化後の値の重なりも拒否する。
+func runCaseInsensitiveUniqueAttribute(t *testing.T, newFixture NewFixture) {
+	t.Helper()
+	f := newFixture(t)
+	ctx := t.Context()
+	const key = "upn"
+	a := withString(user(t, f.TenantA, "yamada", f.Now), key, "Yamada@corp.local")
+	b := withString(user(t, f.TenantA, "second", f.Now), key, "yamada@corp.local")
+	for _, u := range []*userdomain.User{a, b} {
+		if err := f.Users.Save(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	def := stringDef(key, true)
+	def.CaseInsensitive = true
+	var conflict *userports.AttributeValuesNotUniqueError
+	if err := f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, def)); !errors.As(err, &conflict) {
+		t.Fatalf("schema with case collision: %v", err)
+	}
+	if err := f.Users.Save(ctx, withString(b, key, "other@corp.local")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Schemas.Save(ctx, uniqueSchema(f.TenantA, f, def)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.Users.FindByLoginIdentifier(ctx, f.TenantA, key, "YAMADA@CORP.LOCAL"); err != nil || got == nil || got.ID != a.ID {
+		t.Fatalf("lookup: %v %v", got, err)
+	}
+	if got, err := f.Users.FindByLoginIdentifier(ctx, f.TenantB, key, "YAMADA@CORP.LOCAL"); err != nil || got != nil {
+		t.Fatalf("cross-tenant lookup: %v %v", got, err)
+	}
+	wantConflict(t, f.Users.Save(ctx, withString(b, key, "YAMADA@CORP.LOCAL")), key, "case-insensitive collision")
+}

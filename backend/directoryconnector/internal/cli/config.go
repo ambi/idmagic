@@ -128,6 +128,12 @@ func LoadConfig(path string) (Config, error) {
 	if config.Mapping, err = directoryconnectordomain.EffectiveMapping(config.Dialect, file.LDAP.Attributes); err != nil {
 		return Config{}, err
 	}
+	config.Scope.CustomAttributeMapping = make(directoryconnectordomain.Mapping)
+	for key, value := range config.Mapping {
+		if strings.HasPrefix(key, "custom:") {
+			config.Scope.CustomAttributeMapping[key] = value
+		}
+	}
 	pageSize := defaultPageSize
 	if file.LDAP.PageSize != nil {
 		pageSize = *file.LDAP.PageSize

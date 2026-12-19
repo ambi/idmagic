@@ -45,6 +45,10 @@ RSTR は SOAP 1.2 で署名した SAML Assertion を返す。
 - SAML 1.1 と SAML 2.0 以外のトークンの型を指定された場合、WsFederation は、400 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。
 - Assertion の有効期間（5 分）の間に同じ `MessageID` の RST を再び受けた場合、WsFederation は、400 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。
 - UsernameToken のパスワードを照合するとき、WsFederation は、ログインの API と同じアカウント単位と IP 単位の試行の制限、失敗の数え方と集約、`AuthenticationFailed` と `LoginThrottled` の発行（[サインイン](../../authentication/features/sign-in.md)の REQ-AUTHENTICATION-007 と REQ-AUTHENTICATION-009）を使う。
+- RP に `username_token_identifier` が設定されているとき、WsFederation は、指定された同じテナントの、単一値の文字列かつ `unique`、`case_insensitive`、本人編集不可のカスタム属性から一件の User を解決し、指定 Connector の不変 ID の対応で現在の LDAP の識別子とパスワードを照合する。
+- 代替サインイン名から一件の User を解決したとき、WsFederation は、解決した User の通常のユーザー名でのパスワード認証と試行制限を共有する。
+- 設定された属性が条件を満たさないか、照合が一件に定まらないか、対応する Connector が異なるか、LDAP で識別子を照合できない場合、WsFederation は、401 で拒否し、トークンを発行しない。
+- RP の代替サインイン名設定がない場合、WsFederation は、`preferred_username` で照合する。
 - 委譲認証を有効にした取り込み元の User の UsernameToken を照合するとき、WsFederation は、Authentication の REQ-AUTHENTICATION-044 を使い、AD の照合の拒否、期限切れ、変更要求と通信障害を 401 で拒否し、トークンを発行しない。
 - UsernameToken のユーザー名が未知か、パスワードが誤っているか、パスワードがパスワードのポリシーを満たさないか、User が `Active` でないか、アカウントか発信元の IP のログインの試行の制限に達している場合、WsFederation は、401 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。
 - 認証した User のパスワードが期限切れか、User が必須操作 `update_password` を持つ場合、WsFederation は、403 で拒否し、`WsTrustTokenRejected` を発行し、トークンを発行しない。

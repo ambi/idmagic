@@ -9,6 +9,7 @@ import (
 	"time"
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -18,11 +19,12 @@ import (
 )
 
 type relyingPartyRequest struct {
-	Wtrealm     string                         `json:"wtrealm"`
-	DisplayName string                         `json:"display_name"`
-	ReplyURLs   []string                       `json:"reply_urls"`
-	Audience    string                         `json:"audience"`
-	ClaimPolicy claimdomain.ClaimMappingPolicy `json:"claim_policy"`
+	Wtrealm                 string                               `json:"wtrealm"`
+	DisplayName             string                               `json:"display_name"`
+	ReplyURLs               []string                             `json:"reply_urls"`
+	Audience                string                               `json:"audience"`
+	ClaimPolicy             claimdomain.ClaimMappingPolicy       `json:"claim_policy"`
+	UsernameTokenIdentifier *wsfeddomain.UsernameTokenIdentifier `json:"username_token_identifier"`
 }
 
 func (r relyingPartyRequest) validate() error {
@@ -67,10 +69,23 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 	if err := req.validate(); err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 	}
+	if req.UsernameTokenIdentifier != nil {
+		if d.IdentifierValidator == nil {
+			return r.Status400(c, contract.Problem("invalid_request", "The UsernameToken identifier is unavailable."))
+		}
+		valid, err := d.IdentifierValidator(c.Request().Context(), support.RequestTenantID(c), *req.UsernameTokenIdentifier)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return r.Status400(c, contract.Problem("invalid_request", "The UsernameToken identifier or directory connector is invalid."))
+		}
+	}
 
 	rp, created, err := d.relyingParties().Register(c.Request().Context(), wsfedusecases.RegisterRelyingPartyInput{
 		TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, DisplayName: req.DisplayName,
 		ReplyURLs: req.ReplyURLs, Audience: req.Audience, ClaimPolicy: req.ClaimPolicy, Now: time.Now().UTC(),
+		UsernameTokenIdentifier: req.UsernameTokenIdentifier,
 	})
 	if body, ok := entraRealmReserved(err); ok {
 		return r.Status400(c, body)

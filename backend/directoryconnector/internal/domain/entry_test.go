@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -46,7 +47,7 @@ func TestMapEntryFromActiveDirectory(t *testing.T) {
 		Name: "Alice Liddell", GivenName: "Alice", FamilyName: "Liddell", Email: "alice@corp.example", EmployeeNumber: "E-1",
 		OnPremisesImmutableID: "/xmWb4aLEdC0LQDAT8lk/w==",
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("item = %+v, want %+v", got, want)
 	}
 
@@ -72,7 +73,7 @@ func TestMapEntryFromOpenLDAP(t *testing.T) {
 		ExternalID: "a51b5086-63a5-1041-89ef-19b4010f7284", Enabled: true, PreferredUsername: "carol",
 		Name: "Carol", Email: "carol@example.test", Department: "R&D",
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("item = %+v, want %+v", got, want)
 	}
 }
@@ -171,5 +172,42 @@ func TestMapEntryCarriesTheEntraSourceAnchor(t *testing.T) {
 func TestEffectiveMappingRefusesAnUnknownAttribute(t *testing.T) {
 	if _, err := EffectiveMapping(OpenLDAP, map[string]string{"phone": "telephoneNumber"}); err == nil {
 		t.Fatal("unknown canonical attribute accepted")
+	}
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-004: AD の UPN をユーザー名とは別のカスタム属性へ対応付けられること。
+func TestEffectiveMappingIncludesADUPNAsCustomAttribute(t *testing.T) {
+	mapping, err := EffectiveMapping(ActiveDirectory, map[string]string{
+		"preferred_username":                     "sAMAccountName",
+		"custom:on_premises_user_principal_name": "userPrincipalName",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requested := RequestedAttributes(ActiveDirectory, mapping)
+	for _, name := range []string{"sAMAccountName", "userPrincipalName"} {
+		if !slices.Contains(requested, name) {
+			t.Fatalf("requested attributes missing %s: %v", name, requested)
+		}
+	}
+	for _, test := range []struct {
+		name string
+		upn  []string
+		want string
+	}{
+		{name: "single", upn: []string{"Yamada@corp.local"}, want: "Yamada@corp.local"},
+		{name: "missing"},
+		{name: "multiple", upn: []string{"Yamada@corp.local", "other@corp.local"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := MapEntry(ActiveDirectory, mapping, entry("CN=Yamada", "objectGUID", guid, "sAMAccountName", "yamada", "userPrincipalName", test.upn, "userAccountControl", "512"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			value, present := got.CustomAttributes["on_premises_user_principal_name"]
+			if got.PreferredUsername != "yamada" || !present || value != test.want {
+				t.Fatalf("item = %+v, want username yamada and UPN %q", got, test.want)
+			}
+		})
 	}
 }

@@ -12,8 +12,9 @@ import (
 var (
 	ErrRelyingPartyNotFound = errors.New("relying party does not exist")
 	// ErrRelyingPartyAlreadyRegistered は、作成しようとした wtrealm の RP がテナントにすでにあることを表す。
-	ErrRelyingPartyAlreadyRegistered = errors.New("relying party is already registered")
-	ErrInvalidTokenType              = errors.New("token type is invalid")
+	ErrRelyingPartyAlreadyRegistered  = errors.New("relying party is already registered")
+	ErrInvalidTokenType               = errors.New("token type is invalid")
+	ErrInvalidUsernameTokenIdentifier = errors.New("UsernameToken identifier is invalid")
 )
 
 // RelyingPartyAdministration は、Application のカタログが自身に属する RP を作成、更新、
@@ -50,13 +51,16 @@ type CreateApplicationRelyingPartyInput struct {
 }
 
 type UpdateRelyingPartyInput struct {
-	TenantID     string
-	Wtrealm      string
-	ReplyURLs    *[]string
-	Audience     *string
-	TokenType    *wsfeddomain.WsFedTokenType
-	NameIDFormat *string
-	NameIDSource *string
-	Rules        *[]claimdomain.ClaimMappingRule
-	Now          time.Time
+	TenantID                string
+	Wtrealm                 string
+	ReplyURLs               *[]string
+	Audience                *string
+	TokenType               *wsfeddomain.WsFedTokenType
+	NameIDFormat            *string
+	NameIDSource            *string
+	Rules                   *[]claimdomain.ClaimMappingRule
+	IdentifierSpecified     bool
+	UsernameTokenIdentifier *wsfeddomain.UsernameTokenIdentifier
+	EntraApplicationID      string
+	Now                     time.Time
 }

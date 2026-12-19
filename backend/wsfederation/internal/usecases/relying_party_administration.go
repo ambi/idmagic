@@ -18,7 +18,8 @@ const (
 
 // RelyingPartyAdministration は wsfedports.RelyingPartyAdministration を RP の保存先で実装する。
 type RelyingPartyAdministration struct {
-	RPRepo wsfedports.WsFedRelyingPartyRepository
+	RPRepo             wsfedports.WsFedRelyingPartyRepository
+	ValidateIdentifier func(context.Context, string, wsfeddomain.UsernameTokenIdentifier) (bool, error)
 }
 
 var _ wsfedports.RelyingPartyAdministration = RelyingPartyAdministration{}
@@ -58,36 +59,62 @@ func (a RelyingPartyAdministration) CreateSeed(ctx context.Context, rp *wsfeddom
 }
 
 func (a RelyingPartyAdministration) Update(ctx context.Context, in wsfedports.UpdateRelyingPartyInput) error {
-	rp, err := a.RPRepo.FindByWtrealm(ctx, in.TenantID, in.Wtrealm)
-	if err != nil {
-		return err
+	if in.IdentifierSpecified && in.UsernameTokenIdentifier != nil {
+		if a.ValidateIdentifier == nil {
+			return wsfedports.ErrInvalidUsernameTokenIdentifier
+		}
+		valid, err := a.ValidateIdentifier(ctx, in.TenantID, *in.UsernameTokenIdentifier)
+		if err != nil {
+			return err
+		}
+		if !valid {
+			return wsfedports.ErrInvalidUsernameTokenIdentifier
+		}
 	}
-	if rp == nil {
-		return wsfedports.ErrRelyingPartyNotFound
+	if in.EntraApplicationID != "" {
+		if !in.IdentifierSpecified {
+			return wsfedports.ErrInvalidUsernameTokenIdentifier
+		}
+		return a.RPRepo.UpdateEntra(ctx, in.TenantID, in.EntraApplicationID, func(rp *wsfeddomain.WsFedRelyingParty, _ []*wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+			if rp == nil {
+				return wsfedports.RelyingPartyUnchanged, wsfedports.ErrRelyingPartyNotFound
+			}
+			rp.UsernameTokenIdentifier = in.UsernameTokenIdentifier
+			rp.UpdatedAt = in.Now
+			return wsfedports.RelyingPartySaved, nil
+		})
 	}
 	if in.TokenType != nil && *in.TokenType != "" && !in.TokenType.Valid() {
 		return wsfedports.ErrInvalidTokenType
 	}
-	if in.ReplyURLs != nil {
-		rp.ReplyURLs = *in.ReplyURLs
-	}
-	if in.Audience != nil {
-		rp.Audience = strings.TrimSpace(*in.Audience)
-	}
-	if in.TokenType != nil {
-		rp.TokenType = *in.TokenType
-	}
-	if in.NameIDFormat != nil {
-		rp.ClaimPolicy.NameID.Format = *in.NameIDFormat
-	}
-	if in.NameIDSource != nil {
-		rp.ClaimPolicy.NameID.SourceAttribute = *in.NameIDSource
-	}
-	if in.Rules != nil {
-		rp.ClaimPolicy.Rules = *in.Rules
-	}
-	rp.UpdatedAt = in.Now
-	return a.RPRepo.Save(ctx, rp)
+	return a.RPRepo.Update(ctx, in.TenantID, in.Wtrealm, func(rp *wsfeddomain.WsFedRelyingParty) (wsfedports.RelyingPartyOutcome, error) {
+		if rp == nil {
+			return wsfedports.RelyingPartyUnchanged, wsfedports.ErrRelyingPartyNotFound
+		}
+		if in.ReplyURLs != nil {
+			rp.ReplyURLs = *in.ReplyURLs
+		}
+		if in.Audience != nil {
+			rp.Audience = strings.TrimSpace(*in.Audience)
+		}
+		if in.TokenType != nil {
+			rp.TokenType = *in.TokenType
+		}
+		if in.NameIDFormat != nil {
+			rp.ClaimPolicy.NameID.Format = *in.NameIDFormat
+		}
+		if in.NameIDSource != nil {
+			rp.ClaimPolicy.NameID.SourceAttribute = *in.NameIDSource
+		}
+		if in.Rules != nil {
+			rp.ClaimPolicy.Rules = *in.Rules
+		}
+		if in.IdentifierSpecified {
+			rp.UsernameTokenIdentifier = in.UsernameTokenIdentifier
+		}
+		rp.UpdatedAt = in.Now
+		return wsfedports.RelyingPartySaved, nil
+	})
 }
 
 var (
@@ -100,13 +127,14 @@ var (
 
 // RegisterRelyingPartyInput は、管理 API の登録が RP を置き換える内容である。
 type RegisterRelyingPartyInput struct {
-	TenantID    string
-	Wtrealm     string
-	DisplayName string
-	ReplyURLs   []string
-	Audience    string
-	ClaimPolicy claimdomain.ClaimMappingPolicy
-	Now         time.Time
+	TenantID                string
+	Wtrealm                 string
+	DisplayName             string
+	ReplyURLs               []string
+	Audience                string
+	ClaimPolicy             claimdomain.ClaimMappingPolicy
+	UsernameTokenIdentifier *wsfeddomain.UsernameTokenIdentifier
+	Now                     time.Time
 }
 
 // Register は管理 API の登録（REQ-WSFEDERATION-001）で、同じ wtrealm の RP を作成時刻を保って置き換えるか作る。
@@ -126,6 +154,7 @@ func (a RelyingPartyAdministration) Register(ctx context.Context, in RegisterRel
 	rp := &wsfeddomain.WsFedRelyingParty{
 		TenantID: in.TenantID, Wtrealm: in.Wtrealm, DisplayName: in.DisplayName, ReplyURLs: in.ReplyURLs,
 		Audience: in.Audience, ClaimPolicy: in.ClaimPolicy, CreatedAt: in.Now, UpdatedAt: in.Now,
+		UsernameTokenIdentifier: in.UsernameTokenIdentifier,
 	}
 	if err := rp.Validate(); err != nil {
 		return nil, false, err

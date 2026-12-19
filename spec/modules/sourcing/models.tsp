@@ -316,9 +316,13 @@ model DirectoryPasswordPayload {
   connector_id: string;
   key_id: string;
   expires_at: utcDateTime;
-  operation: "verify_password";
+  operation: "verify_password" | "verify_password_for_identifier";
   external_id: string;
   password: string;
+  @doc("verify_password_for_identifier のときに必須のカスタム属性キー。Connector 側で LDAP 属性を対応付ける。")
+  identifier_attribute?: string;
+  @doc("verify_password_for_identifier のときに必須のクライアントが提示した識別子。")
+  identifier?: string;
 }
 
 @doc("秘密と LDAP の診断原文を含まない照合結果。")
@@ -510,6 +514,8 @@ model DirectoryUserItem {
   department?: string;
   @doc("Entra のドメインフェデレーションの sourceAnchor にする値。User の組み込みの属性 `on_premises_immutable_id` に保存する。AD の Connector は `objectGUID` のバイト列を標準の base64 にして送る。")
   on_premises_immutable_id?: string;
+  @doc("Connector の設定で対応付けた単一値のカスタム属性。対応付けた属性に単一の値がなければ空文字列を送り、対応付けていない属性のキーは省く。")
+  custom_attributes?: Record<string>;
 }
 
 

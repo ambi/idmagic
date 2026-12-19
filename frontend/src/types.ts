@@ -424,6 +424,12 @@ export type ApplicationWsFedConfig = {
   name_id_format: string
   name_id_source: string
   rules: WsFedClaimMappingRule[]
+  username_token_identifier?: UsernameTokenIdentifier
+}
+
+export type UsernameTokenIdentifier = {
+  attribute_key: string
+  connector_id: string
 }
 
 export type ApplicationSamlConfig = {
@@ -1278,6 +1284,7 @@ export type UserAttributeDef = {
   required: boolean
   editable_by_user: boolean
   unique?: boolean
+  case_insensitive?: boolean
   claim_name?: string
   oidc_scope?: string
   visibility: AttrVisibility

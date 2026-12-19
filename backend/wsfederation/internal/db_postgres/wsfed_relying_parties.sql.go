@@ -41,7 +41,7 @@ func (q *Queries) DeleteWsFedRelyingParty(ctx context.Context, arg DeleteWsFedRe
 }
 
 const getEntraRelyingParty = `-- name: GetEntraRelyingParty :one
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2
 `
 
@@ -63,6 +63,7 @@ type GetEntraRelyingPartyRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) GetEntraRelyingParty(ctx context.Context, arg GetEntraRelyingPartyParams) (*GetEntraRelyingPartyRow, error) {
@@ -81,12 +82,13 @@ func (q *Queries) GetEntraRelyingParty(ctx context.Context, arg GetEntraRelyingP
 		&i.EntraProfile,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsernameTokenIdentifier,
 	)
 	return &i, err
 }
 
 const getWsFedRelyingParty = `-- name: GetWsFedRelyingParty :one
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 AND wtrealm = $2 AND entra_application_key = ''
 `
 
@@ -108,6 +110,7 @@ type GetWsFedRelyingPartyRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) GetWsFedRelyingParty(ctx context.Context, arg GetWsFedRelyingPartyParams) (*GetWsFedRelyingPartyRow, error) {
@@ -126,12 +129,13 @@ func (q *Queries) GetWsFedRelyingParty(ctx context.Context, arg GetWsFedRelyingP
 		&i.EntraProfile,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsernameTokenIdentifier,
 	)
 	return &i, err
 }
 
 const getWsFedRelyingPartyForUpdate = `-- name: GetWsFedRelyingPartyForUpdate :one
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 AND wtrealm = $2 AND entra_application_key = '' FOR UPDATE
 `
 
@@ -153,6 +157,7 @@ type GetWsFedRelyingPartyForUpdateRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) GetWsFedRelyingPartyForUpdate(ctx context.Context, arg GetWsFedRelyingPartyForUpdateParams) (*GetWsFedRelyingPartyForUpdateRow, error) {
@@ -171,27 +176,29 @@ func (q *Queries) GetWsFedRelyingPartyForUpdate(ctx context.Context, arg GetWsFe
 		&i.EntraProfile,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsernameTokenIdentifier,
 	)
 	return &i, err
 }
 
 const insertEntraRelyingParty = `-- name: InsertEntraRelyingParty :exec
-INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, application_id, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, application_id, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 `
 
 type InsertEntraRelyingPartyParams struct {
-	TenantID      string
-	Wtrealm       string
-	ApplicationID pgtype.UUID
-	DisplayName   string
-	ReplyUrls     []byte
-	Audience      string
-	TokenType     string
-	ClaimPolicy   []byte
-	EntraProfile  []byte
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	TenantID                string
+	Wtrealm                 string
+	ApplicationID           pgtype.UUID
+	DisplayName             string
+	ReplyUrls               []byte
+	Audience                string
+	TokenType               string
+	ClaimPolicy             []byte
+	EntraProfile            []byte
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) InsertEntraRelyingParty(ctx context.Context, arg InsertEntraRelyingPartyParams) error {
@@ -207,12 +214,13 @@ func (q *Queries) InsertEntraRelyingParty(ctx context.Context, arg InsertEntraRe
 		arg.EntraProfile,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.UsernameTokenIdentifier,
 	)
 	return err
 }
 
 const listWsFedRelyingPartiesByTenant = `-- name: ListWsFedRelyingPartiesByTenant :many
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 ORDER BY wtrealm, entra_application_key
 `
 
@@ -229,6 +237,7 @@ type ListWsFedRelyingPartiesByTenantRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID string) ([]*ListWsFedRelyingPartiesByTenantRow, error) {
@@ -253,6 +262,7 @@ func (q *Queries) ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID 
 			&i.EntraProfile,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UsernameTokenIdentifier,
 		); err != nil {
 			return nil, err
 		}
@@ -265,7 +275,7 @@ func (q *Queries) ListWsFedRelyingPartiesByTenant(ctx context.Context, tenantID 
 }
 
 const lockEntraRelyingParties = `-- name: LockEntraRelyingParties :many
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 AND entra_profile IS NOT NULL ORDER BY application_id FOR UPDATE
 `
 
@@ -282,6 +292,7 @@ type LockEntraRelyingPartiesRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) LockEntraRelyingParties(ctx context.Context, tenantID string) ([]*LockEntraRelyingPartiesRow, error) {
@@ -306,6 +317,7 @@ func (q *Queries) LockEntraRelyingParties(ctx context.Context, tenantID string) 
 			&i.EntraProfile,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UsernameTokenIdentifier,
 		); err != nil {
 			return nil, err
 		}
@@ -318,7 +330,7 @@ func (q *Queries) LockEntraRelyingParties(ctx context.Context, tenantID string) 
 }
 
 const lockEntraRelyingParty = `-- name: LockEntraRelyingParty :one
-SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at
+SELECT tenant_id, wtrealm, application_id, application_protocol_type, display_name, reply_urls, audience, token_type, claim_policy, entra_profile, created_at, updated_at, username_token_identifier
 FROM wsfed_relying_parties WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2 FOR UPDATE
 `
 
@@ -340,6 +352,7 @@ type LockEntraRelyingPartyRow struct {
 	EntraProfile            []byte
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) LockEntraRelyingParty(ctx context.Context, arg LockEntraRelyingPartyParams) (*LockEntraRelyingPartyRow, error) {
@@ -358,25 +371,27 @@ func (q *Queries) LockEntraRelyingParty(ctx context.Context, arg LockEntraRelyin
 		&i.EntraProfile,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsernameTokenIdentifier,
 	)
 	return &i, err
 }
 
 const updateEntraRelyingParty = `-- name: UpdateEntraRelyingParty :exec
-UPDATE wsfed_relying_parties SET display_name=$3, reply_urls=$4, audience=$5, token_type=$6, claim_policy=$7, entra_profile=$8, updated_at=$9
+UPDATE wsfed_relying_parties SET display_name=$3, reply_urls=$4, audience=$5, token_type=$6, claim_policy=$7, entra_profile=$8, updated_at=$9, username_token_identifier=$10
 WHERE tenant_id = $1 AND entra_profile IS NOT NULL AND application_id = $2
 `
 
 type UpdateEntraRelyingPartyParams struct {
-	TenantID      string
-	ApplicationID pgtype.UUID
-	DisplayName   string
-	ReplyUrls     []byte
-	Audience      string
-	TokenType     string
-	ClaimPolicy   []byte
-	EntraProfile  []byte
-	UpdatedAt     time.Time
+	TenantID                string
+	ApplicationID           pgtype.UUID
+	DisplayName             string
+	ReplyUrls               []byte
+	Audience                string
+	TokenType               string
+	ClaimPolicy             []byte
+	EntraProfile            []byte
+	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRelyingPartyParams) error {
@@ -390,27 +405,29 @@ func (q *Queries) UpdateEntraRelyingParty(ctx context.Context, arg UpdateEntraRe
 		arg.ClaimPolicy,
 		arg.EntraProfile,
 		arg.UpdatedAt,
+		arg.UsernameTokenIdentifier,
 	)
 	return err
 }
 
 const upsertWsFedRelyingParty = `-- name: UpsertWsFedRelyingParty :exec
-INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, display_name, reply_urls, audience, token_type, claim_policy, created_at, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+INSERT INTO wsfed_relying_parties (tenant_id, wtrealm, display_name, reply_urls, audience, token_type, claim_policy, created_at, updated_at, username_token_identifier)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 ON CONFLICT (tenant_id, wtrealm, entra_application_key) DO UPDATE SET display_name=EXCLUDED.display_name, reply_urls=EXCLUDED.reply_urls,
- audience=EXCLUDED.audience, token_type=EXCLUDED.token_type, claim_policy=EXCLUDED.claim_policy, updated_at=EXCLUDED.updated_at
+ audience=EXCLUDED.audience, token_type=EXCLUDED.token_type, claim_policy=EXCLUDED.claim_policy, updated_at=EXCLUDED.updated_at, username_token_identifier=EXCLUDED.username_token_identifier
 `
 
 type UpsertWsFedRelyingPartyParams struct {
-	TenantID    string
-	Wtrealm     string
-	DisplayName string
-	ReplyUrls   []byte
-	Audience    string
-	TokenType   string
-	ClaimPolicy []byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	TenantID                string
+	Wtrealm                 string
+	DisplayName             string
+	ReplyUrls               []byte
+	Audience                string
+	TokenType               string
+	ClaimPolicy             []byte
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	UsernameTokenIdentifier []byte
 }
 
 func (q *Queries) UpsertWsFedRelyingParty(ctx context.Context, arg UpsertWsFedRelyingPartyParams) error {
@@ -424,6 +441,7 @@ func (q *Queries) UpsertWsFedRelyingParty(ctx context.Context, arg UpsertWsFedRe
 		arg.ClaimPolicy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.UsernameTokenIdentifier,
 	)
 	return err
 }

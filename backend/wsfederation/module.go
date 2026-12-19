@@ -2,11 +2,14 @@
 package wsfederation
 
 import (
+	"context"
+
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	claimports "github.com/ambi/idmagic/backend/claimmapping/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedhttp "github.com/ambi/idmagic/backend/wsfederation/internal/handlers_http"
 	wsfedusecases "github.com/ambi/idmagic/backend/wsfederation/internal/usecases"
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
@@ -20,7 +23,8 @@ type Module struct {
 	ObservationRepo wsfedports.EntraFederationObservationRepository
 	// RealmDiscovery は、ドメインの解除の前に Microsoft のレルム探索で Entra の送り先を確かめる。
 	// API の組み立て地点が設定から結ぶ。nil なら探索を無効として扱い、観測記録だけで判定する。
-	RealmDiscovery wsfedports.EntraRealmDiscovery
+	RealmDiscovery     wsfedports.EntraRealmDiscovery
+	ValidateIdentifier func(context.Context, string, wsfeddomain.UsernameTokenIdentifier) (bool, error)
 }
 
 func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *support.Authenticator,
@@ -34,6 +38,7 @@ func (m Module) Register(g *echo.Group, deps support.Deps, authenticator *suppor
 		SecondFactors: secondFactors, WsFedRPRepo: m.RPRepo, EntraObservations: m.ObservationRepo, EntraRealms: m.RealmDiscovery,
 		UserRepo: userRepo, FederationSigner: federationSigner, MessageIDReplayStore: messageIDReplayStore,
 		Passwords: passwords, AttrSchemaRepo: attrSchemaRepo, SourceOwnership: sourceOwnership,
+		IdentifierValidator: m.ValidateIdentifier,
 	})
 }
 
@@ -43,5 +48,21 @@ func (m Module) RelyingPartyAdministration() wsfedports.RelyingPartyAdministrati
 	if m.RPRepo == nil {
 		return nil
 	}
-	return wsfedusecases.RelyingPartyAdministration{RPRepo: m.RPRepo}
+	return wsfedusecases.RelyingPartyAdministration{RPRepo: m.RPRepo, ValidateIdentifier: m.ValidateIdentifier}
+}
+
+func UsernameTokenIdentifierValidator(schemas claimports.TenantAttributeSchemaRepo, connectorAvailable func(context.Context, string, string) (bool, error)) func(context.Context, string, wsfeddomain.UsernameTokenIdentifier) (bool, error) {
+	return func(ctx context.Context, tenantID string, identifier wsfeddomain.UsernameTokenIdentifier) (bool, error) {
+		if schemas == nil || connectorAvailable == nil {
+			return false, nil
+		}
+		schema, err := schemas.FindByTenant(ctx, tenantID)
+		if err != nil || schema == nil {
+			return false, err
+		}
+		if _, valid := schema.LoginIdentifier(identifier.AttributeKey); !valid {
+			return false, nil
+		}
+		return connectorAvailable(ctx, tenantID, identifier.ConnectorID)
+	}
 }

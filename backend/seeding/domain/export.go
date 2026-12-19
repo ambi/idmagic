@@ -12,18 +12,19 @@ import (
 
 // 書き出さない構成の理由 (REQ-SEEDING-015)。
 const (
-	OmissionDisabledApplication  = "disabled applications are created as active by the configuration seed"
-	OmissionMicrosoft365         = "Microsoft 365 applications use a dedicated registration"
-	OmissionCustomIDPProfile     = "SAML IdP profiles other than the default are not exported"
-	OmissionSpiffeClient         = "spiffe_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
-	OmissionFederatedClient      = "federated_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
-	OmissionMissingBinding       = "the protocol binding of the application was not found"
-	OmissionFirstPartyClient     = "first-party clients are created by the bootstrap profile"
-	OmissionMetadataDocument     = "client ID metadata document allowances are not part of the configuration manifest"
-	OmissionIconAndCategories    = "application icons and categories are not exported"
-	OmissionUnboundBinding       = "protocol bindings that do not belong to an application are not exported"
-	clientSecretLocatorDirectory = "clients/"
-	clientSecretInitialVersion   = "v1"
+	OmissionDisabledApplication     = "disabled applications are created as active by the configuration seed"
+	OmissionMicrosoft365            = "Microsoft 365 applications use a dedicated registration"
+	OmissionCustomIDPProfile        = "SAML IdP profiles other than the default are not exported"
+	OmissionUsernameTokenIdentifier = "WS-Federation alternative sign-in names depend on directory connectors and attribute schemas that are not exported"
+	OmissionSpiffeClient            = "spiffe_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
+	OmissionFederatedClient         = "federated_jwt clients depend on WorkloadIdentity trust and bindings that are not exported"
+	OmissionMissingBinding          = "the protocol binding of the application was not found"
+	OmissionFirstPartyClient        = "first-party clients are created by the bootstrap profile"
+	OmissionMetadataDocument        = "client ID metadata document allowances are not part of the configuration manifest"
+	OmissionIconAndCategories       = "application icons and categories are not exported"
+	OmissionUnboundBinding          = "protocol bindings that do not belong to an application are not exported"
+	clientSecretLocatorDirectory    = "clients/"
+	clientSecretInitialVersion      = "v1"
 )
 
 // ConfigurationSnapshot は書き出し元のテナントから読んだ構成である。
@@ -121,6 +122,9 @@ func exportApplication(current ApplicationSnapshot) (Resource, string) {
 		sp := SAMLServiceProviderSeedFrom(current.ServiceProvider)
 		seed.SAML = &sp
 	case app.Protocol.Type == appdomain.ApplicationProtocolWsFed && current.RelyingParty != nil:
+		if current.RelyingParty.UsernameTokenIdentifier != nil {
+			return Resource{}, OmissionUsernameTokenIdentifier
+		}
 		rp := WsFedRelyingPartySeedFrom(current.RelyingParty)
 		seed.WsFed = &rp
 	default:

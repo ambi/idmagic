@@ -44,6 +44,9 @@ func cloneRelyingParty(rp *wsfeddomain.WsFedRelyingParty) *wsfeddomain.WsFedRely
 	cloned := *rp
 	cloned.ReplyURLs = slices.Clone(rp.ReplyURLs)
 	cloned.ClaimPolicy.Rules = slices.Clone(rp.ClaimPolicy.Rules)
+	if rp.UsernameTokenIdentifier != nil {
+		cloned.UsernameTokenIdentifier = new(*rp.UsernameTokenIdentifier)
+	}
 	if rp.EntraProfile != nil {
 		profile := *rp.EntraProfile
 		profile.Domains = slices.Clone(rp.EntraProfile.Domains)

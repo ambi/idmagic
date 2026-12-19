@@ -31,6 +31,8 @@
 - 組み込みの属性とキーが衝突する定義、キーが重複する定義、`IdManagement` が定める属性定義の形式に反する定義を指定された場合、Tenancy は、422 と `invalid_attribute_schema` で拒否する。
 - テナント管理者が属性を `unique` に変える保存をしたとき、Tenancy は、その属性の既存の値を、以後の保存が重複を拒否する一意性の対象に加える。
 - 削除されていない二人以上の User が同じ値を持つ属性を `unique` に変える保存を要求された場合、Tenancy は、409 と `attribute_values_not_unique` で拒否する。
+- `case_insensitive` によって既存値の比較キーが重なる属性の定義を保存するよう要求された場合、Tenancy は、409 と `attribute_values_not_unique` で拒否する。
+- 比較規則の更新と User の保存が競合する場合、Tenancy は、IdManagement と共有する排他を使って一意性を保つ。
 - 保存を拒否した場合、Tenancy は、スキーマを変えず、イベントを発行しない。
 - **例**：EX-TENANCY-002-01
 

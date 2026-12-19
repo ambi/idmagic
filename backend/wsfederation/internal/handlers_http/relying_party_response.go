@@ -10,17 +10,18 @@ import (
 // relyingPartyResponse は管理 API が返す WS-Federation の RP の外部形である。
 // ドメインの型を直接直列化せず、応答に出すフィールドをここで写す。
 type relyingPartyResponse struct {
-	TenantID      string                          `json:"tenant_id"`
-	Wtrealm       string                          `json:"wtrealm"`
-	ApplicationID string                          `json:"application_id,omitempty"`
-	DisplayName   string                          `json:"display_name,omitempty"`
-	ReplyURLs     []string                        `json:"reply_urls"`
-	Audience      string                          `json:"audience,omitempty"`
-	TokenType     wsfeddomain.WsFedTokenType      `json:"token_type,omitempty"`
-	ClaimPolicy   claimMappingPolicyResponse      `json:"claim_policy"`
-	EntraProfile  *entraFederationProfileResponse `json:"entra_profile,omitempty"`
-	CreatedAt     time.Time                       `json:"created_at"`
-	UpdatedAt     time.Time                       `json:"updated_at"`
+	TenantID                string                               `json:"tenant_id"`
+	Wtrealm                 string                               `json:"wtrealm"`
+	ApplicationID           string                               `json:"application_id,omitempty"`
+	DisplayName             string                               `json:"display_name,omitempty"`
+	ReplyURLs               []string                             `json:"reply_urls"`
+	Audience                string                               `json:"audience,omitempty"`
+	TokenType               wsfeddomain.WsFedTokenType           `json:"token_type,omitempty"`
+	ClaimPolicy             claimMappingPolicyResponse           `json:"claim_policy"`
+	UsernameTokenIdentifier *wsfeddomain.UsernameTokenIdentifier `json:"username_token_identifier,omitempty"`
+	EntraProfile            *entraFederationProfileResponse      `json:"entra_profile,omitempty"`
+	CreatedAt               time.Time                            `json:"created_at"`
+	UpdatedAt               time.Time                            `json:"updated_at"`
 }
 
 type claimMappingPolicyResponse struct {
@@ -78,17 +79,18 @@ func toRelyingPartyResponse(rp *wsfeddomain.WsFedRelyingParty) *relyingPartyResp
 		return nil
 	}
 	return &relyingPartyResponse{
-		TenantID:      rp.TenantID,
-		Wtrealm:       rp.Wtrealm,
-		ApplicationID: rp.ApplicationID,
-		DisplayName:   rp.DisplayName,
-		ReplyURLs:     rp.ReplyURLs,
-		Audience:      rp.Audience,
-		TokenType:     rp.TokenType,
-		ClaimPolicy:   toClaimMappingPolicyResponse(rp.ClaimPolicy),
-		EntraProfile:  toEntraFederationProfileResponse(rp.EntraProfile),
-		CreatedAt:     rp.CreatedAt,
-		UpdatedAt:     rp.UpdatedAt,
+		TenantID:                rp.TenantID,
+		Wtrealm:                 rp.Wtrealm,
+		ApplicationID:           rp.ApplicationID,
+		DisplayName:             rp.DisplayName,
+		ReplyURLs:               rp.ReplyURLs,
+		Audience:                rp.Audience,
+		TokenType:               rp.TokenType,
+		ClaimPolicy:             toClaimMappingPolicyResponse(rp.ClaimPolicy),
+		UsernameTokenIdentifier: rp.UsernameTokenIdentifier,
+		EntraProfile:            toEntraFederationProfileResponse(rp.EntraProfile),
+		CreatedAt:               rp.CreatedAt,
+		UpdatedAt:               rp.UpdatedAt,
 	}
 }
 

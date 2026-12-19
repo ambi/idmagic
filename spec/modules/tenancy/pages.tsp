@@ -52,13 +52,13 @@ model AdminSettingsPages {
 }
 
 model TenantAttributePages {
-  @page(#{...adminContext, id: "admin-tenant-attributes", name: "ユーザー属性の定義", entry: "管理メニュー", purpose: "ユーザーのカスタム属性の型と公開範囲を管理する", content: #["型、表示名、編集・閲覧範囲と並び順", "属性を編集するダイアログと削除の確認", "新規定義への入口"]}) @category(Category.settings)
+  @page(#{...adminContext, id: "admin-tenant-attributes", name: "ユーザー属性の定義", entry: "管理メニュー", purpose: "ユーザーのカスタム属性の型と公開範囲を管理する", content: #["型、表示名、編集・閲覧範囲と並び順", "一意性と大小文字の比較設定", "属性を編集するダイアログと削除の確認", "新規定義への入口"]}) @category(Category.settings)
   users: PageData<{
     @transition(#{event: "追加"}, TenantAttributePages.createUser) create: unknown;
     @transition(#{...update, event: "編集を保存または削除を確認", result: "属性の定義を更新する"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.UpdateTenantUserAttributeSchema) save: unknown;
     @transition(#{...update, event: "再取得", result: "現在の定義を表示する"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.GetTenantUserAttributeSchema) refresh: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-tenant-attribute-create", name: "ユーザー属性の追加", entry: "ユーザー属性の定義", purpose: "新しいカスタム属性を登録する", content: #["型、名前、公開範囲と入力の選択肢", "保存とキャンセル"]}) @category(Category.settings)
+  @page(#{...adminContext, id: "admin-tenant-attribute-create", name: "ユーザー属性の追加", entry: "ユーザー属性の定義", purpose: "新しいカスタム属性を登録する", content: #["型、名前、公開範囲と入力の選択肢", "一意性と大小文字の比較設定", "保存とキャンセル"]}) @category(Category.settings)
   createUser: PageData<{
     @transition(#{event: "保存", condition: "定義の更新が成功", result: "ユーザー属性の一覧へ戻る"}, TenantAttributePages.users) @uses(IdMagic.Tenancy.Operations.UpdateTenantUserAttributeSchema) save: unknown;
     @transition(#{event: "キャンセル"}, TenantAttributePages.users) cancel: unknown;

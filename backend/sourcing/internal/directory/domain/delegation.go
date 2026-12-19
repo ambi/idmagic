@@ -40,12 +40,14 @@ type PasswordChallenge struct {
 
 // PasswordPayload は公開の配送情報と復号後にも照合する束縛である。永続化しない。
 type PasswordPayload struct {
-	ID          string    `json:"id"`
-	TenantID    string    `json:"tenant_id"`
-	ConnectorID string    `json:"connector_id"`
-	KeyID       string    `json:"key_id"`
-	ExpiresAt   time.Time `json:"expires_at"`
-	Operation   string    `json:"operation"`
-	ExternalID  string    `json:"external_id"`
-	Password    string    `json:"password"`
+	ID                  string    `json:"id"`
+	TenantID            string    `json:"tenant_id"`
+	ConnectorID         string    `json:"connector_id"`
+	KeyID               string    `json:"key_id"`
+	ExpiresAt           time.Time `json:"expires_at"`
+	Operation           string    `json:"operation"`
+	ExternalID          string    `json:"external_id"`
+	Password            string    `json:"password"`
+	IdentifierAttribute string    `json:"identifier_attribute,omitempty"`
+	Identifier          string    `json:"identifier,omitempty"`
 }

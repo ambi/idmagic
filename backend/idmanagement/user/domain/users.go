@@ -251,12 +251,13 @@ type UserAttributeDef struct {
 	EditableByUser bool                    `json:"editable_by_user"`
 	WriteAuthority AttributeWriteAuthority `json:"write_authority,omitempty"`
 	// Unique は、同じテナントの削除されていないほかの User と同じ値を持てないことを表す。
-	// 単一の値の string の属性だけに付けられ、保存した文字列の完全一致で比べる。
-	Unique     bool                     `json:"unique"`
-	ClaimName  *string                  `json:"claim_name,omitempty"` // OIDC claim 名 (露出時)
-	OIDCScope  *string                  `json:"oidc_scope,omitempty"` // 露出を解禁する OIDC scope
-	Visibility idmdomain.AttrVisibility `json:"visibility"`
-	PII        bool                     `json:"pii"` // 省略時は PII 扱い (hash 化) が安全側 default
+	// 単一の値の string の属性だけに付けられ、CaseInsensitive が false の場合は完全一致で比べる。
+	Unique          bool                     `json:"unique"`
+	CaseInsensitive bool                     `json:"case_insensitive,omitempty"`
+	ClaimName       *string                  `json:"claim_name,omitempty"` // OIDC claim 名 (露出時)
+	OIDCScope       *string                  `json:"oidc_scope,omitempty"` // 露出を解禁する OIDC scope
+	Visibility      idmdomain.AttrVisibility `json:"visibility"`
+	PII             bool                     `json:"pii"` // 省略時は PII 扱い (hash 化) が安全側 default
 }
 
 func (d UserAttributeDef) Validate() error {
@@ -282,7 +283,19 @@ func (d UserAttributeDef) Validate() error {
 	if d.Unique && (d.Type != idmdomain.AttributeTypeString || d.MultiValued) {
 		return fmt.Errorf("attribute %q: unique requires a single-valued string attribute", d.Key)
 	}
+	if d.CaseInsensitive && !d.Unique {
+		return fmt.Errorf("attribute %q: case_insensitive requires unique", d.Key)
+	}
 	return nil
+}
+
+// UniqueValue は一意性の表と検索で使う一つの比較キーを返す。
+func (u User) UniqueValue(def UserAttributeDef) (string, bool) {
+	value, ok := u.UniqueAttributeValues([]string{def.Key})[def.Key]
+	if def.CaseInsensitive {
+		value = idmdomain.NameKey(value)
+	}
+	return value, ok && value != ""
 }
 
 // UniqueAttributeValues は、keys の属性のうち、User が空でない文字列の値を持つものを返す。
@@ -341,6 +354,26 @@ func (s TenantUserAttributeSchema) UniqueKeys() []string {
 		}
 	}
 	return keys
+}
+
+func (s TenantUserAttributeSchema) UniqueDefs() []UserAttributeDef {
+	var defs []UserAttributeDef
+	for _, d := range s.EffectiveDefs() {
+		if d.Unique {
+			defs = append(defs, d)
+		}
+	}
+	return defs
+}
+
+// LoginIdentifier は代替サインイン名として使える一件のカスタム属性を返す。
+func (s TenantUserAttributeSchema) LoginIdentifier(key string) (UserAttributeDef, bool) {
+	for _, def := range s.Attributes {
+		if def.Key == key && def.Unique && def.CaseInsensitive && !def.EditableByUser && !def.MultiValued && def.Type == idmdomain.AttributeTypeString {
+			return def, true
+		}
+	}
+	return UserAttributeDef{}, false
 }
 
 // EffectiveDefs は組み込み属性 + tenant custom 属性を結合した実効定義を返す。

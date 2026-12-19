@@ -504,6 +504,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	if d.Sourcing.ScimRepo != nil {
 		sourceOwnership = d.Sourcing.UserOwnershipGuard()
 	}
+	d.WsFederation.ValidateIdentifier = wsfederation.UsernameTokenIdentifierValidator(d.IdManagement.AttrSchemaRepo, d.Sourcing.DelegatedConnectorAvailable)
 	d.WsFederation.Register(g, d.Deps, authenticator, appGate,
 		wsfederation.Sessions{
 			AuthnResolver: d.Authentication.AuthnResolver, SessionManager: wsfedSessionRevoker,
@@ -549,6 +550,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	if d.Sourcing.ScimRepo != nil && d.Sourcing.DirectoryWrites == nil {
 		d.Sourcing.DirectoryWrites = sourcingdeps.NewDirectoryWrites(d.IdManagement, sourceLifecycle, d.Sourcing, d.Emit)
 	}
+	d.Sourcing.UserAttributeSchemas = d.IdManagement.AttrSchemaRepo
 	if d.Sourcing.ScimRepo != nil && d.Sourcing.DirectoryUserLifecycle == nil {
 		lifecycle := sourceLifecycle
 		lifecycle.TrustedDevices = d.Authentication.UserDeviceRevoker()

@@ -28,5 +28,6 @@ type Item struct {
 	EmployeeNumber    string `json:"employee_number,omitempty"`
 	Department        string `json:"department,omitempty"`
 	// OnPremisesImmutableID は Entra の sourceAnchor にする値であり、AD だけが送る。
-	OnPremisesImmutableID string `json:"on_premises_immutable_id,omitempty"`
+	OnPremisesImmutableID string            `json:"on_premises_immutable_id,omitempty"`
+	CustomAttributes      map[string]string `json:"custom_attributes,omitempty"`
 }

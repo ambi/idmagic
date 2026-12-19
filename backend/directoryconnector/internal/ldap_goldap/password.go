@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	directoryconnectordomain "github.com/ambi/idmagic/backend/directoryconnector/internal/domain"
+	"github.com/ambi/idmagic/backend/shared/kernel"
 	"github.com/go-ldap/ldap/v3"
 )
 
@@ -33,6 +34,18 @@ func identityFilter(dialect directoryconnectordomain.Dialect, externalID string)
 
 // VerifyPassword はサービス接続と利用者の bind を分ける。再 bind で同期中の接続を変更しない。
 func (d *Directory) VerifyPassword(ctx context.Context, scope directoryconnectordomain.Scope, externalID, password string) string {
+	return d.verifyPassword(ctx, scope, externalID, password, "", "")
+}
+
+// VerifyIdentifierPassword は不変 ID で引いた同じエントリで、サインイン名も照合する。
+func (d *Directory) VerifyIdentifierPassword(ctx context.Context, scope directoryconnectordomain.Scope, externalID, password, ldapAttribute, identifier string) string {
+	if ldapAttribute == "" || kernel.NameKey(identifier) == "" {
+		return "invalid_credentials"
+	}
+	return d.verifyPassword(ctx, scope, externalID, password, ldapAttribute, identifier)
+}
+
+func (d *Directory) verifyPassword(ctx context.Context, scope directoryconnectordomain.Scope, externalID, password, ldapAttribute, identifier string) string {
 	filter, ok := identityFilter(d.config.Dialect, externalID)
 	if !ok || password == "" {
 		return "invalid_credentials"
@@ -43,12 +56,27 @@ func (d *Directory) VerifyPassword(ctx context.Context, scope directoryconnector
 	}
 	defer func() { _ = service.Close() }()
 	var dns []string
+	requested := []string{"1.1"}
+	if ldapAttribute != "" {
+		requested = []string{ldapAttribute}
+	}
 	for _, base := range scope.BaseDNs {
-		result, err := service.conn.Search(ldap.NewSearchRequest(base, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, 0, false, "(&"+scope.Filter+filter+")", []string{"1.1"}, nil))
+		result, err := service.conn.Search(ldap.NewSearchRequest(base, ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 2, 0, false, "(&"+scope.Filter+filter+")", requested, nil))
 		if err != nil || len(result.Referrals) > 0 {
 			return "directory_unavailable"
 		}
 		for _, entry := range result.Entries {
+			if ldapAttribute != "" {
+				var values []string
+				for _, attribute := range entry.Attributes {
+					if strings.EqualFold(attribute.Name, ldapAttribute) {
+						values = append(values, attribute.Values...)
+					}
+				}
+				if len(values) != 1 || kernel.NameKey(values[0]) != kernel.NameKey(identifier) {
+					return "invalid_credentials"
+				}
+			}
 			dns = append(dns, entry.DN)
 		}
 		if len(dns) > 1 {

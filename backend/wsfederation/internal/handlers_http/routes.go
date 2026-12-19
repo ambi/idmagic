@@ -13,6 +13,7 @@ import (
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
 
 	"github.com/labstack/echo/v5"
@@ -35,8 +36,9 @@ type Deps struct {
 	MessageIDReplayStore wsfedports.MessageIDReplayStore
 	// Passwords は UsernameToken を、対話のログインと同じ試行の制限と監査で認証する。
 	// Authentication が所有し、組み立て地点が結ぶ。
-	Passwords      signinports.PasswordAuthenticator
-	AttrSchemaRepo claimports.TenantAttributeSchemaRepo
+	Passwords           signinports.PasswordAuthenticator
+	AttrSchemaRepo      claimports.TenantAttributeSchemaRepo
+	IdentifierValidator func(context.Context, string, wsfeddomain.UsernameTokenIdentifier) (bool, error)
 	// SourceOwnership は取り込み元の管理下の User を選ぶ。Sourcing が所有し、組み立て地点が結ぶ。
 	// 取り込み元のない構成では nil であり、Entra の構成は取り込み元の User を示さない。
 	SourceOwnership userports.UserSourceOwnershipGuard

@@ -55,11 +55,19 @@ var _ signinports.PasswordAuthenticator = PasswordAuthentication{}
 func (p PasswordAuthentication) AuthenticatePassword(
 	ctx context.Context, in signinports.PasswordAttempt,
 ) (signinports.PasswordOutcome, error) {
+	user, err := p.resolvePasswordUser(ctx, in)
+	if err != nil {
+		return signinports.PasswordOutcome{}, err
+	}
 	normalizedUsername := strings.ToLower(in.Username)
+	if user != nil {
+		normalizedUsername = strings.ToLower(user.PreferredUsername)
+	}
 	accountThrottle, err := p.acquireLoginThrottle(ctx, sessionports.LoginThrottleAccount, normalizedUsername)
 	if err != nil {
 		return signinports.PasswordOutcome{}, err
-	} else if !accountThrottle.Allowed {
+	}
+	if !accountThrottle.Allowed {
 		return throttled(accountThrottle), nil
 	}
 	var ipThrottle sessionports.LoginThrottleResult
@@ -70,22 +78,26 @@ func (p PasswordAuthentication) AuthenticatePassword(
 			return throttled(ipThrottle), nil
 		}
 	}
-
-	user, err := p.UserRepo.FindByUsername(ctx, tenantports.TenantID(ctx), in.Username)
-	if err != nil {
-		return signinports.PasswordOutcome{}, err
-	}
 	hashToVerify := p.SentinelPasswordHash
 	if user != nil {
 		hashToVerify = user.PasswordHash
 	}
 	verification := passwordports.PasswordVerification{}
-	if user != nil && p.PasswordDelegation != nil {
-		verification, err = p.PasswordDelegation.VerifyPassword(ctx, user.ID, in.Password)
-		if err != nil || verification.Unavailable {
-			p.emitAuthenticationFailure(ctx, in, "invalid_credentials")
-			return signinports.PasswordOutcome{Refusal: signinports.PasswordRefusalInvalidCredentials}, nil //nolint:nilerr // 配送障害とユーザーの存在を公開の応答で区別しない。
+	if in.Identifier != nil {
+		verification.Delegated = true
+		if delegate, ok := p.PasswordDelegation.(passwordports.IdentifierPasswordDelegation); ok && user != nil {
+			verification, err = delegate.VerifyIdentifierPassword(ctx, user.ID, *in.Identifier, in.Username, in.Password)
+			if !verification.Delegated {
+				verification.Accepted = false
+			}
+			verification.Delegated = true
 		}
+	} else if user != nil && p.PasswordDelegation != nil {
+		verification, err = p.PasswordDelegation.VerifyPassword(ctx, user.ID, in.Password)
+	}
+	if err != nil || verification.Unavailable {
+		p.emitAuthenticationFailure(ctx, in, "invalid_credentials")
+		return signinports.PasswordOutcome{Refusal: signinports.PasswordRefusalInvalidCredentials}, nil //nolint:nilerr // 配送障害とユーザーの存在を公開の応答で区別しない。
 	}
 	ok := false
 	if verification.Delegated {
@@ -106,11 +118,16 @@ func (p PasswordAuthentication) AuthenticatePassword(
 		return refused, nil
 	}
 	if verification.Delegated {
-		user, err = p.UserRepo.FindBySub(ctx, user.ID)
+		originalID := user.ID
+		if in.Identifier != nil {
+			user, err = p.resolvePasswordUser(ctx, in)
+		} else {
+			user, err = p.UserRepo.FindBySub(ctx, user.ID)
+		}
 		if err != nil {
 			return signinports.PasswordOutcome{}, err
 		}
-		if user == nil {
+		if user == nil || user.ID != originalID {
 			return signinports.PasswordOutcome{Refusal: signinports.PasswordRefusalInvalidCredentials}, nil
 		}
 	}
@@ -130,6 +147,14 @@ func (p PasswordAuthentication) AuthenticatePassword(
 		User: user, PasswordChangeRequired: passwordChangeRequired(ctx, user),
 		AccountRecentFailures: accountThrottle.RecentFailures, IPRecentFailures: ipThrottle.RecentFailures,
 	}, nil
+}
+
+func (p PasswordAuthentication) resolvePasswordUser(ctx context.Context, in signinports.PasswordAttempt) (*userdomain.User, error) {
+	tenantID := tenantports.TenantID(ctx)
+	if in.Identifier != nil {
+		return p.UserRepo.FindByLoginIdentifier(ctx, tenantID, in.Identifier.AttributeKey, in.Username)
+	}
+	return p.UserRepo.FindByUsername(ctx, tenantID, in.Username)
 }
 
 func throttled(result sessionports.LoginThrottleResult) signinports.PasswordOutcome {

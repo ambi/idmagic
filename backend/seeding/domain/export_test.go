@@ -66,7 +66,7 @@ func fullRelyingParty() *wsfeddomain.WsFedRelyingParty {
 var (
 	clientFieldsNotExported = []string{"TenantID", "ApplicationID", "ClientSecretHash", "FirstParty", "MetadataDocument", "CreatedAt", "UpdatedAt"}
 	spFieldsNotExported     = []string{"TenantID", "ApplicationID", "CreatedAt", "UpdatedAt"}
-	rpFieldsNotExported     = []string{"TenantID", "ApplicationID", "EntraProfile", "CreatedAt", "UpdatedAt"}
+	rpFieldsNotExported     = []string{"TenantID", "ApplicationID", "EntraProfile", "UsernameTokenIdentifier", "CreatedAt", "UpdatedAt"}
 	appFieldsNotExported    = []string{"TenantID", "Status", "IconURL", "IconObjectKey", "CategoryIDs", "CreatedAt", "UpdatedAt", "Protocol"}
 )
 
@@ -182,6 +182,8 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 	metadataDocument := fullClient()
 	metadataDocument.MetadataDocument = true
 	customProfile.IDPProfileID = "custom"
+	identifierRP := fullRelyingParty()
+	identifierRP.UsernameTokenIdentifier = &wsfeddomain.UsernameTokenIdentifier{AttributeKey: "ad_upn", ConnectorID: "directory"}
 
 	manifest, report := ExportConfiguration(ConfigurationSnapshot{
 		Source: ConfigurationSource{TenantID: "tenant-a", Realm: "acme"},
@@ -192,6 +194,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 			{Application: disabled},
 			{Application: active("e-m365", wsfed), Microsoft365: true},
 			{Application: active("f-custom-idp", saml), ServiceProvider: customProfile},
+			{Application: active("f-identifier", wsfed), RelyingParty: identifierRP},
 			{Application: active("g-spiffe", oidc), Client: spiffe},
 			{Application: active("g2-federated", oidc), Client: federated},
 			{Application: active("h-missing", oidc)},
@@ -216,6 +219,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 		{LogicalKey: "application:d-disabled", Reason: OmissionDisabledApplication},
 		{LogicalKey: "application:e-m365", Reason: OmissionMicrosoft365},
 		{LogicalKey: "application:f-custom-idp", Reason: OmissionCustomIDPProfile},
+		{LogicalKey: "application:f-identifier", Reason: OmissionUsernameTokenIdentifier},
 		{LogicalKey: "application:g-spiffe", Reason: OmissionSpiffeClient},
 		{LogicalKey: "application:g2-federated", Reason: OmissionFederatedClient},
 		{LogicalKey: "application:h-missing", Reason: OmissionMissingBinding},

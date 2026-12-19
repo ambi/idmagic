@@ -18,18 +18,19 @@ type AttributeValueResponse struct {
 
 // UserAttributeDefResponse は User の属性定義の外部形である。
 type UserAttributeDefResponse struct {
-	Key            string                             `json:"key"`
-	Label          string                             `json:"label,omitempty"`
-	Type           idmdomain.AttributeType            `json:"type"`
-	MultiValued    bool                               `json:"multi_valued"`
-	Required       bool                               `json:"required"`
-	EditableByUser bool                               `json:"editable_by_user"`
-	WriteAuthority userdomain.AttributeWriteAuthority `json:"write_authority,omitempty"`
-	Unique         bool                               `json:"unique"`
-	ClaimName      *string                            `json:"claim_name,omitempty"`
-	OIDCScope      *string                            `json:"oidc_scope,omitempty"`
-	Visibility     idmdomain.AttrVisibility           `json:"visibility"`
-	PII            bool                               `json:"pii"`
+	Key             string                             `json:"key"`
+	Label           string                             `json:"label,omitempty"`
+	Type            idmdomain.AttributeType            `json:"type"`
+	MultiValued     bool                               `json:"multi_valued"`
+	Required        bool                               `json:"required"`
+	EditableByUser  bool                               `json:"editable_by_user"`
+	WriteAuthority  userdomain.AttributeWriteAuthority `json:"write_authority,omitempty"`
+	Unique          bool                               `json:"unique"`
+	CaseInsensitive bool                               `json:"case_insensitive,omitempty"`
+	ClaimName       *string                            `json:"claim_name,omitempty"`
+	OIDCScope       *string                            `json:"oidc_scope,omitempty"`
+	Visibility      idmdomain.AttrVisibility           `json:"visibility"`
+	PII             bool                               `json:"pii"`
 }
 
 // ToAttributeValuesResponse は属性値のマップを写す。nil と空の区別を保つ。
@@ -55,18 +56,19 @@ func ToUserAttributeDefsResponse(defs []userdomain.UserAttributeDef) []UserAttri
 	out := make([]UserAttributeDefResponse, len(defs))
 	for i, d := range defs {
 		out[i] = UserAttributeDefResponse{
-			Key:            d.Key,
-			Label:          d.Label,
-			Type:           d.Type,
-			MultiValued:    d.MultiValued,
-			Required:       d.Required,
-			EditableByUser: d.EditableByUser,
-			WriteAuthority: d.WriteAuthority,
-			Unique:         d.Unique,
-			ClaimName:      d.ClaimName,
-			OIDCScope:      d.OIDCScope,
-			Visibility:     d.Visibility,
-			PII:            d.PII,
+			Key:             d.Key,
+			Label:           d.Label,
+			Type:            d.Type,
+			MultiValued:     d.MultiValued,
+			Required:        d.Required,
+			EditableByUser:  d.EditableByUser,
+			WriteAuthority:  d.WriteAuthority,
+			Unique:          d.Unique,
+			CaseInsensitive: d.CaseInsensitive,
+			ClaimName:       d.ClaimName,
+			OIDCScope:       d.OIDCScope,
+			Visibility:      d.Visibility,
+			PII:             d.PII,
 		}
 	}
 	return out

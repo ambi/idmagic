@@ -30,6 +30,7 @@ type Attributes struct {
 	Department            string
 	ManagerSub            *string
 	OnPremisesImmutableID *string
+	CustomAttributes      map[string]string
 }
 
 // Apply は user の管理する属性を a で置き換える。値のない属性は空にするか消す。
@@ -45,6 +46,9 @@ func (a Attributes) Apply(user *userdomain.User) {
 	if a.OnPremisesImmutableID != nil {
 		SetString(user, AttrOnPremisesImmutableID, *a.OnPremisesImmutableID)
 	}
+	for key, value := range a.CustomAttributes {
+		SetString(user, key, value)
+	}
 }
 
 // Matches は user の管理する属性が a と同じかを返す。空の文字列と値のないことを区別しない。
@@ -59,6 +63,14 @@ func (a Attributes) Matches(user userdomain.User) bool {
 	}
 	if a.OnPremisesImmutableID != nil {
 		same = same && stringOrEmpty(user.Attributes, AttrOnPremisesImmutableID) == *a.OnPremisesImmutableID
+	}
+	for key, value := range a.CustomAttributes {
+		if strings.TrimSpace(value) == "" {
+			_, present := user.Attributes[key]
+			same = same && !present
+			continue
+		}
+		same = same && stringOrEmpty(user.Attributes, key) == value
 	}
 	return same
 }

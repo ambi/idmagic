@@ -227,6 +227,9 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 - 対応のない外部の不変 ID の、削除でない項目を適用するとき、Sourcing は、IdManagement の作成を通し、項目の有効かどうかに合わせた `Active` か `Disabled` の User を作り、User と対応を一緒に確定し、`created` を返す。
 - 対応のある外部の不変 ID の、削除でない項目を適用するとき、Sourcing は、項目にない任意の属性を空として User の属性を IdManagement の変更を通して置き換え、項目の有効かどうかに合わせて IdManagement の無効化か再有効化を通し、`updated` を返す。
 - 対応のある User の属性と有効かどうかが項目と同じとき、Sourcing は、User を書かず、`unchanged` を返す。
+- `custom_attributes` が指定されたとき、Sourcing は、カスタム属性を User へ投影し、省略されたキーの値を維持する。
+- `custom_attributes` の値が空の場合、Sourcing は、その属性の値を消す。
+- 定義のないキー、組み込み属性のキー、または単一値の文字列以外の定義を指定した項目を受け取ったとき、Sourcing は、`invalid_attribute` で拒否する。
 - 対応のある外部の不変 ID の削除の項目を適用するとき、Sourcing は、IdManagement の削除の予約を通して User を `PendingDeletion` にし、`deleted` を返す。
 - 対応のない外部の不変 ID の削除の項目か、対応の User が `PendingDeletion` か削除済みの削除の項目を適用するとき、Sourcing は、User を変えず、`unchanged` を返す。
 - Sourcing が User を作成または変更するとき、Sourcing は、管理 API と同じ使用量の確認、作成または変更のイベント、ライフサイクルワークフローの捕捉と下流への通知を伴わせ、イベントの actor を `directory_connector` にする。
@@ -383,6 +386,8 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 
 - 有効な Connector が暗号化能力を登録したとき、Sourcing は、署名用とは別の公開 P-256 の JWK とその鍵の ID を登録済みの署名鍵に束縛する。
 - 委譲対象の User の照合を求められたとき、Sourcing は、一意な要求 ID、tenant、Connector、鍵の ID、操作 `verify_password`、外部の不変 ID、パスワードと発行から 5 秒の期限を JWE `ECDH-ES` と `A256GCM` で暗号化し、Connector の要求キューへ置く。
+- 指定された Connector に対応する代替識別子の照合を求められたとき、Sourcing は、操作 `verify_password_for_identifier` と、カスタム属性キーおよび提示された識別子を暗号化する。
+- 対応する Connector が異なるか委譲認証が無効の場合、Sourcing は、要求を作らず拒否する。
 - 要求を保存するとき、Sourcing は、暗号文と相関用の情報だけを短期保持し、平文とパスワードのハッシュを保存せず、平文と暗号文をログとイベントに出さない。
 - Connector が取得を要求したとき、Sourcing は、既存の JWT の認証を適用し、その tenant、Connector、鍵と設定の世代の未配信かつ期限内の要求を一件だけ返し、配信と同時に保存先の暗号文を消す。
 - 取得できる要求がない場合、Sourcing は、最大 20 秒待ち、204 を返す。

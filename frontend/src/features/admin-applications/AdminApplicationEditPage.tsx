@@ -88,6 +88,8 @@ import type {
   WsFedClaimMappingRule,
   WsFedTokenType,
   McpResourceServer,
+  DirectoryConnector,
+  UserAttributeDef,
 } from '../../types'
 
 export function AdminApplicationEditPage({
@@ -96,6 +98,8 @@ export function AdminApplicationEditPage({
   detail,
   samlIDPProfiles: initialSamlIDPProfiles = [],
   aiConnections = [],
+  userAttributes = [],
+  directoryConnectors = [],
 }: {
   csrfToken: string
   actorUsername?: string
@@ -103,10 +107,12 @@ export function AdminApplicationEditPage({
   samlIDPProfiles?: AdminSamlIDPProfile[]
   // aiConnections は、このアプリケーションを AI アプリとして許可した接続先である (REQ-OAUTH2-121)。
   aiConnections?: McpResourceServer[]
+  userAttributes?: UserAttributeDef[]
+  directoryConnectors?: DirectoryConnector[]
 }) {
   const app = detail.application
   const entra = useDictionary(adminEntraFederationDictionary)
-  // Microsoft Entra ID のアプリの WS-Fed の設定は Entra ID の連携が持ち、アプリからは変えられない（REQ-APPLICATION-019）。
+  // Entra ID のクレーム発行の設定は Entra の連携が持つ（REQ-APPLICATION-019）。
   const editableWsFed = detail.wsfed?.wtrealm === ENTRA_REALM ? undefined : detail.wsfed
   const [name, setName] = useState(app.name)
   const [iconFile, setIconFile] = useState<File | null>(null)
@@ -140,6 +146,12 @@ export function AdminApplicationEditPage({
     detail.wsfed?.name_id_source || DEFAULT_NAMEID_SOURCE,
   )
   const [wsfedRules, setWsfedRules] = useState<WsFedClaimMappingRule[]>(detail.wsfed?.rules ?? [])
+  const [usernameTokenAttribute, setUsernameTokenAttribute] = useState(
+    detail.wsfed?.username_token_identifier?.attribute_key ?? '',
+  )
+  const [usernameTokenConnector, setUsernameTokenConnector] = useState(
+    detail.wsfed?.username_token_identifier?.connector_id ?? '',
+  )
   const [samlACS, setSamlACS] = useState((detail.saml?.acs_urls ?? []).join('\n'))
   const samlIDPProfileID = useRef(detail.saml?.idp_profile_id ?? 'default')
   const [samlSLO, setSamlSLO] = useState(detail.saml?.slo_url ?? '')
@@ -261,6 +273,15 @@ export function AdminApplicationEditPage({
       form.revealAll()
       return
     }
+    const identifierChanged =
+      detail.wsfed &&
+      (usernameTokenAttribute !== (detail.wsfed.username_token_identifier?.attribute_key ?? '') ||
+        (usernameTokenAttribute &&
+          usernameTokenConnector !== (detail.wsfed.username_token_identifier?.connector_id ?? '')))
+    if (identifierChanged && usernameTokenAttribute && !usernameTokenConnector) {
+      setError(t.usernameTokenConnectorRequired)
+      return
+    }
     setSaving(true)
     setError('')
     try {
@@ -346,6 +367,13 @@ export function AdminApplicationEditPage({
             rules: wsfedRules,
           })
         }
+      }
+      if (identifierChanged) {
+        await updateApplicationWsFedConfig(csrfToken, app.id, {
+          username_token_identifier: usernameTokenAttribute
+            ? { attribute_key: usernameTokenAttribute, connector_id: usernameTokenConnector }
+            : null,
+        })
       }
       if (detail.saml) {
         const nextACS = data.acs ?? []
@@ -720,6 +748,54 @@ export function AdminApplicationEditPage({
                   <p className="text-xs text-slate-500">{t.claimMappingRulesHelp}</p>
                 </div>
                 <ClaimReleaseAttributesPreview />
+              </section>
+            ) : null}
+            {detail.wsfed ? (
+              <section className="grid gap-4 border-t border-slate-200 pt-5">
+                <SectionTitle>{t.usernameTokenSection}</SectionTitle>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="ws-trust-identifier-attribute">{t.usernameTokenAttribute}</Label>
+                  <Select
+                    id="ws-trust-identifier-attribute"
+                    value={usernameTokenAttribute}
+                    onValueChange={setUsernameTokenAttribute}
+                    options={[
+                      { value: '', label: t.usernameTokenDefault },
+                      ...userAttributes
+                        .filter(
+                          (def) =>
+                            def.type === 'string' &&
+                            def.unique &&
+                            def.case_insensitive &&
+                            !def.editable_by_user &&
+                            !def.multi_valued,
+                        )
+                        .map((def) => ({ value: def.key, label: def.label || def.key })),
+                    ]}
+                  />
+                </div>
+                {usernameTokenAttribute ? (
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="ws-trust-identifier-connector">
+                      {t.usernameTokenConnector}
+                    </Label>
+                    <Select
+                      id="ws-trust-identifier-connector"
+                      value={usernameTokenConnector}
+                      onValueChange={setUsernameTokenConnector}
+                      options={directoryConnectors
+                        .filter(
+                          (connector) =>
+                            connector.status === 'active' &&
+                            connector.delegated_authentication_enabled,
+                        )
+                        .map((connector) => ({
+                          value: connector.id,
+                          label: connector.display_name,
+                        }))}
+                    />
+                  </div>
+                ) : null}
               </section>
             ) : null}
             {detail.saml ? (

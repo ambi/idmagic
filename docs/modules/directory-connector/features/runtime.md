@@ -36,7 +36,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | `ldap.user_filter` | User を選ぶ LDAP のフィルター | 方言のデフォルト値 |
 | `ldap.group_filter` | 取り込む Group を選ぶ LDAP のフィルター。省くとグループを読まない | なし |
 | `ldap.page_size` | ページングした検索の 1 ページの件数。1 から 1000 | `500` |
-| `ldap.attributes` | 正規の属性名から LDAP の属性名への対応のうち、デフォルト値を上書きするもの | なし |
+| `ldap.attributes` | 正規の属性名から LDAP の属性名への対応のうち、デフォルト値を上書きするもの。`custom:<属性キー>` で単一値のカスタム属性への対応を追加できる | なし |
 | `sync.interval` | 同期を繰り返す間隔 | `5m` |
 | `sync.full_interval` | 完全な再同期を行う間隔 | `24h` |
 
@@ -118,6 +118,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | --- | --- | --- |
 | 位置がない | `full` | 検索の範囲の全件 |
 | 位置の方言か検索の範囲が設定と異なる | `full` | 検索の範囲の全件 |
+| 位置のカスタム属性の対応が設定と異なる | `full` | 検索の範囲の全件 |
 | `active_directory` で、位置のサーバーが接続先の `dsServiceName` と異なる | `full` | 検索の範囲の全件 |
 | 最後の完全な再同期から `sync.full_interval` を過ぎた | `full` | 検索の範囲の全件 |
 | 上のどれにも当たらない `active_directory` | `incremental` | `uSNChanged` が位置の uSN より大きい User |
@@ -134,6 +135,7 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 
 - DirectoryConnector は、`ldap.base_dns` の起点を並べた順に、それぞれの配下を `ldap.user_filter` で `ldap.page_size` 件ずつページングして検索し、対応付けに使う属性だけを要求する。
 - DirectoryConnector は、各エントリを[方言ごとのデフォルト値](#方言ごとのデフォルト値)と `ldap.attributes` の対応で User の項目へ写し、多値の属性は最初の値を使い、値のない属性を空にする。
+- `ldap.attributes` に `custom:<属性キー>` の対応があるとき、DirectoryConnector は、対応する LDAP 属性を読み、`custom_attributes` に属性キーと文字列を入れて送る。値がないか複数あるときは、そのキーの値を空文字列にする。たとえば `custom:on_premises_user_principal_name` を `userPrincipalName` に、`preferred_username` を `sAMAccountName` に対応付けると、AD のサインイン名をユーザー名と別に送れる。
 - `active_directory` のエントリを写すとき、DirectoryConnector は、`on_premises_immutable_id` に対応する属性の値のバイト列を標準の base64（RFC 4648 の 4 節、パディング付き）にして写す。
 - `openldap` の設定の `ldap.attributes` に `on_premises_immutable_id` がある場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
 - DirectoryConnector は、写した項目を読んだ順に 100 件ずつ、`<実行の ID>-<1 から始まる連番>` のバッチの ID で送り、最後に送った項目の数で実行の完了を報告する。
@@ -190,6 +192,8 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 #### REQ-DIRECTORYCONNECTOR-008 委譲の照合は同期の不変 ID で解決した一件の User とだけ bind する
 
 - 委譲の要求を検証したとき、DirectoryConnector は、設定した検索範囲とフィルターの中で AD の `objectGUID` または OpenLDAP の `entryUUID` から一件のエントリを解決し、検証済み TLS の別の接続でその DN と提示されたパスワードによる simple bind を実行する。
+- 操作 `verify_password_for_identifier` の場合、DirectoryConnector は、カスタム属性キーに対応する LDAP 属性もそのエントリから読み、その単一の値と提示された識別子をユーザー名と同じ比較方法で照合する。
+- 対応がないか値が欠落、多値、不一致の場合、DirectoryConnector は、利用者の bind を行わず拒否する。
 - パスワードが空、検索結果が 0 件または複数件、外部 ID の形式が不正または要求の期限切れの場合、DirectoryConnector は、利用者の bind を行わずに拒否する。
 - LDAP がリファーラルを返した場合、DirectoryConnector は、接続先を追ってパスワードを転送せずに拒否する。
 - bind が成功したとき、DirectoryConnector は、`accepted` を返し、LDAP の拒否のときは資格情報または AD のアカウントの状態の分類を、接続、TLS とサービスアカウントの失敗では `directory_unavailable` を返す。

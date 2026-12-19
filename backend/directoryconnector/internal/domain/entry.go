@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,8 +30,26 @@ func (e Entry) first(name string) ([]byte, bool) {
 	return nil, false
 }
 
+// single は LDAP 属性の値が一つだけの場合に返す。
+func (e Entry) single(name string) string {
+	var values [][]byte
+	for _, attribute := range e.Attributes {
+		if strings.EqualFold(attribute.Name, name) {
+			values = append(values, attribute.Values...)
+		}
+	}
+	if len(values) != 1 {
+		return ""
+	}
+	return string(values[0])
+}
+
 // Mapping は User の項目の属性名から LDAP の属性名への対応である。
 type Mapping map[string]string
+
+const customAttributePrefix = "custom:"
+
+var customAttributeKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 // 写せる属性の名前。preferred_username は必須である。
 const (
@@ -64,7 +83,8 @@ func defaultMapping(dialect Dialect) Mapping {
 func EffectiveMapping(dialect Dialect, overrides map[string]string) (Mapping, error) {
 	mapping := defaultMapping(dialect)
 	for name, ldapName := range overrides {
-		if _, known := mapping[name]; !known {
+		key, custom := strings.CutPrefix(name, customAttributePrefix)
+		if _, known := mapping[name]; !known && (!custom || !customAttributeKey.MatchString(key)) {
 			return nil, fmt.Errorf("ldap.attributes: unknown attribute %q", name)
 		}
 		if strings.TrimSpace(ldapName) == "" {
@@ -146,6 +166,16 @@ func MapEntry(dialect Dialect, mapping Mapping, entry Entry) (Item, error) {
 	item.Email = value(attrEmail)
 	item.EmployeeNumber = value(attrEmployeeNumber)
 	item.Department = value(attrDepartment)
+	for name, ldapName := range mapping {
+		key, custom := strings.CutPrefix(name, customAttributePrefix)
+		if !custom {
+			continue
+		}
+		if item.CustomAttributes == nil {
+			item.CustomAttributes = make(map[string]string)
+		}
+		item.CustomAttributes[key] = entry.single(ldapName)
+	}
 	if dialect == ActiveDirectory {
 		if raw, ok := entry.first(mapping[attrOnPremisesImmutableID]); ok {
 			item.OnPremisesImmutableID = base64.StdEncoding.EncodeToString(raw)

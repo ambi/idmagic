@@ -27,10 +27,17 @@ model WsFedRelyingParty {
   token_type?: WsFedTokenType;
   @doc("この RP に対するクレームの発行のポリシー。")
   claim_policy: ClaimMappingPolicy;
+  username_token_identifier?: UsernameTokenIdentifier;
   @doc("Microsoft Entra のドメインフェデレーションのプリセット。フェデレーションを設定するときに使う必須のクレームと sourceAnchor の属性をまとめる。")
   entra_profile?: EntraFederationProfile;
   created_at: utcDateTime;
   updated_at: utcDateTime;
+}
+
+@doc("WS-Trust の UsernameToken に使う単一値の一意なカスタム属性と、その資格情報を検証する同一テナントの Directory Connector。属性は大小文字を区別せず、本人編集不可とする。省略時は preferred_username で照合する。")
+model UsernameTokenIdentifier {
+  attribute_key: string;
+  connector_id: string;
 }
 
 
@@ -290,6 +297,7 @@ model WsFedRelyingPartyRequest {
   audience?: string;
   @doc("この RP に対するクレームの発行のポリシー。")
   claim_policy: ClaimMappingPolicy;
+  username_token_identifier?: UsernameTokenIdentifier;
 }
 
 @doc("sourceAnchor に指定した属性が、属性スキーマで `unique` でない。値が重なると、二人の利用者に同じ ImmutableID を発行する。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:source_anchor_not_unique` である。")

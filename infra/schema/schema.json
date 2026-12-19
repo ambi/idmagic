@@ -14929,6 +14929,11 @@
           "nullable": true
         },
         {
+          "name": "username_token_identifier",
+          "type": "jsonb",
+          "nullable": true
+        },
+        {
           "name": "entra_application_key",
           "type": "text",
           "nullable": false,

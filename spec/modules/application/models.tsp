@@ -481,6 +481,7 @@ model ApplicationWsFedConfig {
   name_id_format: string;
   name_id_source: string;
   rules: ClaimMappingRule[];
+  username_token_identifier?: UsernameTokenIdentifier;
 }
 
 
@@ -570,6 +571,8 @@ model ApplicationWsFedConfigUpdateRequest {
   name_id_format?: string;
   name_id_source?: string;
   rules?: ClaimMappingRule[];
+  @doc("UsernameToken の照合設定。null を指定すると設定を解除する。Entra のアプリではこの項目だけ変更できる。")
+  username_token_identifier?: UsernameTokenIdentifier | null;
 }
 
 

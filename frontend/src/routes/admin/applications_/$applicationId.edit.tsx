@@ -2,6 +2,8 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   getAdminApplication,
   getAppSignInPolicy,
+  getTenantUserAttributeSchema,
+  listDirectoryConnectors,
   listMcpResourceServers,
   listSamlIDPProfiles,
 } from '../../../api/admin'
@@ -20,11 +22,16 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/edit')
       listMcpResourceServers(),
     ])
     detail.sign_in_policy = signInPolicy
+    const [attributeSchema, directoryConnectors] = detail.wsfed
+      ? await Promise.all([getTenantUserAttributeSchema(), listDirectoryConnectors()])
+      : [undefined, []]
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       detail,
       samlIDPProfiles,
+      userAttributes: attributeSchema?.attributes ?? [],
+      directoryConnectors,
       aiConnections: aiConnectionsOf(params.applicationId, servers),
     }
   },

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
@@ -191,6 +192,67 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
     )
 
     expect(screen.queryByLabelText(t.replyUrlFieldLabel)).not.toBeInTheDocument()
+  })
+
+  //spec:covers REQ-WSFEDERATION-004: 本人編集不可で大小文字を区別しない一意属性と委譲認証先を設定する。
+  it('saves a WS-Trust identifier using only eligible attributes and connectors', async () => {
+    stubGlobal('location', { ...window.location, assign: mock() })
+    const fetchMock = mock((_url: string, _init?: RequestInit) =>
+      Promise.resolve(response(200, { assignments: [], categories: [], groups: [], users: [] })),
+    )
+    stubGlobal('fetch', fetchMock)
+    const attribute = {
+      key: 'ad_upn',
+      type: 'string' as const,
+      multi_valued: false,
+      required: false,
+      editable_by_user: false,
+      unique: true,
+      case_insensitive: true,
+      visibility: 'admin_readable' as const,
+      pii: true,
+    }
+    const connector = {
+      id: 'ad',
+      display_name: 'Corporate AD',
+      status: 'active' as const,
+      delegated_authentication_enabled: true,
+      created_at: '2026-01-01T00:00:00Z',
+      accidental_deletion_count_threshold: 10,
+      accidental_deletion_percent_threshold: 5,
+    }
+    await renderWithRouter(
+      <AdminApplicationEditPage
+        csrfToken="csrf"
+        detail={{
+          application: { ...app, protocol: { type: 'wsfed', wtrealm: ENTRA_REALM } },
+          wsfed: {
+            wtrealm: ENTRA_REALM,
+            reply_urls: [],
+          } as unknown as AdminApplicationDetail['wsfed'],
+        }}
+        userAttributes={[attribute, { ...attribute, key: 'editable', editable_by_user: true }]}
+        directoryConnectors={[
+          connector,
+          { ...connector, id: 'disabled', delegated_authentication_enabled: false },
+        ]}
+      />,
+    )
+    const attributeControl = screen.getByLabelText(t.usernameTokenAttribute)
+    expect(await selectOptionValues(attributeControl)).toEqual(['', 'ad_upn'])
+    await chooseSelectValue(attributeControl, 'ad_upn')
+    const connectorControl = screen.getByLabelText(t.usernameTokenConnector)
+    expect(await selectOptionValues(connectorControl)).toEqual(['ad'])
+    await chooseSelectValue(connectorControl, 'ad')
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const writes = fetchMock.mock.calls.filter(
+      ([url, init]) => String(url).endsWith('/wsfed') && init?.method === 'PATCH',
+    )
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(String(writes[0]?.[1]?.body))).toEqual({
+      username_token_identifier: { attribute_key: 'ad_upn', connector_id: 'ad' },
+    })
   })
 
   //spec:covers REQ-APPLICATION-009: 上書きのリスクの規則は、基本の規則と並べて表示し、変えずに保存しても失われない。
