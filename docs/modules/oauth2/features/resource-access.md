@@ -6,9 +6,9 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | リソースサーバーの認証と登録の解決、規則の照合、トークンの検証、送信者制約の確認、割当の判定との合成、Gateway の規則の結果の適用、上限の数え上げ |
+| 責務 | リソースサーバーの認証と登録の解決、規則の照合、トークンの検証、送信者制約の確認、割当の判定との合成、Gateway の規則の結果の適用 |
 | 行為者 | 登録したリソースサーバー |
-| 扱わないもの | 割当の判定は [AccessControl](../../authorization/features/check.md) が、ツールの規則の内容と評価は [McpGateway](../../mcp-gateway/features/runtime.md#gateway-の規則) が、Agent の発行の上限とポリシーは[ガードレール](guardrail.md)が、業務処理の成功と原子性はリソースサーバーが扱う |
+| 扱わないもの | 割当の判定は [AccessControl](../../authorization/features/check.md) が、ツールの規則の内容と評価、上限の数え上げは [McpGateway](../../mcp-gateway/features/runtime.md#gateway-の規則) が、Agent の発行の上限とポリシーは[ガードレール](guardrail.md)が、業務処理の成功と原子性はリソースサーバーが扱う |
 
 ## モデル
 
@@ -21,9 +21,11 @@
 5. ツールと MCP の方法では、トークンが求める段階のスコープを持ち、AccessControl がその段階の接続先の現在の割当から、トークンの主体と行為者を許可する（REQ-OAUTH2-083）。ほかの操作では、トークンのスコープが規則の `scopes` をすべて含む。
 6. 要求が [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)の結果 `gateway_rule` を持つなら、結果が拒否でも評価不能でもなく、承認要求なら 7 へ進む。
 7. 結果が承認要求なら、[承認した操作の評価](#承認した操作の評価)が許可する。
-8. `gateway_rule` が上限を持つなら、[実行回数の上限](#実行回数の上限)を超えない。
+8. マネージド型の Gateway の評価なら、その Gateway の[回数の上限](../../mcp-gateway/features/runtime.md#回数の上限)を超えない（[REQ-OAUTH2-092](hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）。
 
-規則の結果と上限は Gateway が決め、IdMagic は 1 から 5 を満たした評価にだけそれを適用する。
+規則の結果は Gateway が決め、IdMagic は 1 から 5 を満たした評価にだけそれを適用する。
+上限は Gateway が数え、評価の入口は上限を受け取らない。
+マネージド型の Gateway は IdMagic の中にあるので、評価の途中の 7 と承認の使用権の記録の間で数える。
 
 主体と行為者は、提示されたトークンだけから導く。
 
@@ -53,18 +55,17 @@
 - **判断**：割当の単位を、ツールごとと対象ごとから、接続先の全体とツールの分類の段階へ変える。Gateway がなくても効く範囲に割当を限り、ツールと対象の単位の規則は Gateway に置くためである（[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）。申告のないツールを最も広い段階にだけ含めるのは、分類のないツールを読み取りとして扱うと、管理者が確かめていない変更を許すためである。
 - **判断**：ツールの変更度を Gateway の申告として受ける。ツールの集合と変更度の正本は Gateway の規則にあり（ADR-ARCH-008）、申告を偽っても、トークンの段階のスコープと割当の外の段階は使えない。
 - **判断**：スコープと現在の割当の両方を求める。スコープは発行の時点の割当であり、割当の取り消しを次の評価から効かせるために、#223 の失効の通知が入るまで現在の割当も読む。
-- ツールを評価したとき、OAuth2 は、REQ-OAUTH2-062 のトークン、宛先、送信者制約、主体の検査と、Gateway の規則の結果、承認、上限を適用する。
+- ツールを評価したとき、OAuth2 は、REQ-OAUTH2-062 のトークン、宛先、送信者制約、主体の検査と、Gateway の規則の結果と承認を適用する。
 - `idmagic_mcp_method/access` で `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` の評価を受けたとき、OAuth2 は、トークンが段階のスコープを一つ以上持ち、そのうち一つ以上の段階の現在の割当を持つ主体だけに接続の準備を許可する。
 - トークンが段階のスコープを持たない場合、OAuth2 は、`decision=false` と `insufficient_scope` を返し、接続の準備を許可しない。
 - 接続の準備に利用できる割当がない場合、OAuth2 は、`decision=false` と `operation_assignment_required` を返し、接続の準備を許可しない。
-- 割当かスコープが不許可である場合、OAuth2 は、承認の有無によらず実行を拒否し、承認の使用権と実行回数を消費しない。
+- 割当かスコープが不許可である場合、OAuth2 は、承認の有無によらず実行を拒否し、承認の使用権を消費しない。
 - 管理者が割当を取り消したとき、OAuth2 は、既発行トークンによる次の操作評価にも現在の割当を適用する。
 
 #### REQ-OAUTH2-115 外部ワークロードの評価は記録した発行ポリシーへの操作割当で判定する
 
-- [WAG から発行した](workload-authorization-grant.md)トークンを評価するとき、OAuth2 は、トークンに記録した発行ポリシーを主体、行為者を空として、REQ-OAUTH2-083 と REQ-OAUTH2-099 の操作割当とスコープ、Gateway の規則の結果と上限を適用する。
+- [WAG から発行した](workload-authorization-grant.md)トークンを評価するとき、OAuth2 は、トークンに記録した発行ポリシーを主体、行為者を空として、REQ-OAUTH2-083 と REQ-OAUTH2-099 の操作割当とスコープ、Gateway の規則の結果を適用する。
 - 外部ワークロードのトークンが `act` を持つか、発行ポリシーを記録していない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
-- 外部ワークロードの評価で上限を数えるとき、OAuth2 は、`by` の `agent` の値に外部主体の不透明な `sub` を使い、`user` の上限を適用しない。
 - 外部ワークロードの評価で人の承認が必要になった場合、OAuth2 は、承認を起票せず、200 と `decision=false`、理由 `approval_required` を返す。
 - 外部ワークロードの評価で `token_exchange_resource` を受けた場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `token_exchange_not_permitted` を返し、交換の許可を発行しない。
 - 外部ワークロードの評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に外部主体の不透明な `sub`、発行元 ID と発行ポリシー ID を含め、`userId` と `agentId` を含めない。
@@ -78,7 +79,7 @@
 
 - `idmagic_mcp_method/access` の `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` の評価を許可するとき、OAuth2 は、トークンの段階のスコープのうち現在の割当が満たすものだけを、`scope` の段階のスコープとして返す。
 - 割当の確認を完了できない場合、OAuth2 は、部分的なスコープを返さず評価不能にする。
-- 一覧を評価するとき、OAuth2 は、実行引数や対象を必要とする条件と承認を評価せず、承認、規則の実行回数を消費しない。
+- 一覧を評価するとき、OAuth2 は、実行引数や対象を必要とする条件と承認を評価せず、承認を消費しない。
 - 接続準備の評価で上流宛の交換を求められ、許可したとき、OAuth2 は、REQ-OAUTH2-079 の登録の交換先だけに既存の単回使用の交換許可を発行する。
 - **判断**：ツール名を返さない。ツールの集合と変更度は Gateway の規則にあり、IdMagic は段階を返して、Gateway が一覧を絞る（REQ-MCPGATEWAY-019）。具体的な引数による規則の結果、承認、上限による最終的な実行可否は呼び出しごとに評価する。
 
@@ -110,22 +111,13 @@
 - `outcome` が `deny` である場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `condition_denied` を返す。
 - `outcome` が `indeterminate` である場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `condition_indeterminate` を返す。
 - `outcome` が `require_approval` である場合、OAuth2 は、REQ-OAUTH2-065 の判定へ進む。
-- `gateway_rule` の `version` が 64 桁の小文字の 16 進でないか、`outcome` が四つの値のどれでもないか、`limits` が [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)の上限の検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否する。
+- `gateway_rule` の `version` が 64 桁の小文字の 16 進でないか、`outcome` が四つの値のどれでもないか、`gateway_rule` が `version` と `outcome` 以外のメンバー（`limits` を含む）を持つ場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - `idmagic_mcp_operation/invoke` 以外の操作に `gateway_rule` が添えられた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - トークンの拒否、送信者の証明の不正、主体の未解決、割当かスコープの不許可で不許可を返すとき、OAuth2 は、`gateway_rule` の結果を適用せず、記録しない。
 - `gateway_rule` の結果を適用した評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に `gatewayRuleVersion` と `gatewayRuleOutcome` を含める。
 - REQ-OAUTH2-065 の操作でないものを許可したとき、OAuth2 は、応答と `ResourceAccessEvaluated` に承認の相関を含めない。
 - `token`、`resource_type`、`resource_id`、`relation` のどれかがない場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- `gateway_rule` が `limits` を持つ操作で、ほかの論理積を満たす評価を受けたとき、OAuth2 は、適用する上限ごとに固定窓の回数を数える。
-- 適用するどの上限の回数も `max_requests` 以内である評価を受けたとき、OAuth2 は、上限を理由に拒否しない。
-- 同じ窓の回数が `max_requests` を超えた場合、OAuth2 は、200 と `decision=false`、理由 `limit_exceeded` を返し、超えた上限と再試行の時刻を応答に含めない。
-- トークンの拒否、送信者の証明の不正、規則にない操作、主体の未解決、割当かスコープの不許可、規則の拒否か評価不能、承認の不足か不一致で不許可を返すとき、OAuth2 は、上限の回数を数えない。
-- `gateway_rule` が `limits` を持たないとき、OAuth2 は、上限の回数を読み書きしない。
-- 上限の `by` の単位の値を評価から導けない場合、OAuth2 は、その上限を適用しない。
-- 回数を超えて不許可を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に超えた上限の `exceededLimitBy` と `exceededLimitWindowSeconds` を含める。
-- 上限の回数を読み書きできないか、レートリミッターが配線されていない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、許可しない。
-- Gateway の規則の `max_requests` が変わったとき、OAuth2 は、次の評価から新しい値で今の窓の回数を判定する。
-- Gateway の規則の `by` か `window_seconds` が変わったとき、OAuth2 は、その上限を新しい回数から数える。
+- 評価の入口で評価するとき、OAuth2 は、Gateway の規則の上限の回数を読み書きしない。
 - クライアントの認証と入力の検査を通る評価を受けたとき、OAuth2 は、テナントと認証したクライアント ID の組ごとに、`resource_access` ポリシーの固定窓の回数を数え、上限までは評価を続ける。
 - 同じ窓の上限を超えた場合、OAuth2 は、評価せずに 429 と `rate_limited`、`Cache-Control: no-store`、窓の残り秒数を切り上げた同じ値の `Retry-After` と `retry_after_seconds` を返す。
 - 要求元の IP、提示トークン、資源、操作が変わっても認証したクライアントが同じ場合、OAuth2 は、同じ予算を使い、許可と不許可の両方を数える。
@@ -137,10 +129,8 @@
 - **判断**：トークンの拒否の理由を語り分けない。リソースサーバーは拒否の種類で動作を変える必要がなく、語り分けると別の資源宛てのトークンの有効性を知らせることになる。
 - **判断**：応答を再利用させない。停止の保証を「次の評価から不許可」とするためであり、評価の後に確定した業務操作は取り消さない。
 - **判断**：主体を応答ではなく監査イベントへ残す。不許可の試行も記録でき、リソースサーバーへ渡す情報を増やさない。提示の証明が成り立たないトークンの持ち主を記録すると、盗んだトークンの試行が本人の操作に見えるので記録しない。
-- **判断**：上限の超過を 429 にしない。429 はリソースサーバー自身の過負荷を表し、超過は操作を許さないという判定なので、他の不許可と同じ形で返す。
-- **判断**：超えた上限を応答で語らない。Agent が応答から上限を探れないようにし、管理者には監査で示す。
-- **判断**：規則の結果を Gateway の申告として受け、式を IdMagic で評価しない。規則を持つのは Gateway であり、IdMagic は割当を先に判定するので、申告を偽っても割当の外の操作はできない（[REQ-MCPGATEWAY-017](../../mcp-gateway/features/runtime.md#req-mcpgateway-017-ツールの呼び出しは規則の結果と上限を添えて評価する)）。
-- **判断**：上限を Gateway ではなく IdMagic が数える。複数の Gateway とマネージド型が共有の保存先を持たずに回数を共有でき、不許可を数えない意味を保てる。
+- **判断**：規則の結果を Gateway の申告として受け、式を IdMagic で評価しない。規則を持つのは Gateway であり、IdMagic は割当を先に判定するので、申告を偽っても割当の外の操作はできない（[REQ-MCPGATEWAY-017](../../mcp-gateway/features/runtime.md#req-mcpgateway-017-ツールの呼び出しは規則の結果を添えて評価する)）。
+- **判断**：上限を IdMagic ではなく Gateway が数える。上限の一次情報源は Gateway の規則であり、数えるためだけに要求ごとの往復を求めない（[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）。
 
 #### REQ-OAUTH2-063 送信者制約付きのトークンの評価は IdMagic が提示の証明を確かめる
 
@@ -186,25 +176,6 @@
 - **判断**：上流の宛先への交換は、宛先のスコープを発行する。ゲートウェイのスコープと上流のスコープは別の名前空間で、元のトークンの部分集合に限ると、上流にゲートウェイのスコープ名を受け入れさせるか、ゲートウェイのトークンに上流のスコープを要求させることになる。広げる根拠は、管理者が登録した宛先と、呼び出しごとに評価が出す一回限りの許可である。Microsoft Entra ID の On-Behalf-Of も、管理者の同意をもとに下流の API のスコープを発行する。
 - **判断**：評価用のクライアントのグラントとスコープを宛先から導く。管理者が宛先を登録すれば、クライアントの設定を別の画面で合わせる必要がない。許可を伴わない交換には導かないので、クライアントの権限はゲートウェイの宛先の外へ広がらない。
 
-### 実行回数の上限
-
-`gateway_rule` の `limits` は、そのツールの操作を許可する回数を固定窓で抑える。
-数えるのは評価で許可した数であり、業務が実行した数ではない。
-評価の後に業務が実行しなかった操作も、再送も、一回に数える。
-回数は、接続先、操作の `resource_type`、`relation`、`resource_id`、上限の `by` の集合、`window_seconds` の組ごとに持ち、規則の版を含めない。
-
-| `by` の単位 | 分ける値 | 値がない評価 |
-| --- | --- | --- |
-| `agent` | 主体か先頭の行為者である Agent | Agent のいない利用者のトークン |
-| `user` | 利用者である主体 | 主体が Agent のトークン |
-
-`by` を省いた上限は、そのツールの全体で一つの回数を持つ。
-流量と総回数は窓の長さの違いであり、たとえば 1 秒の窓で 10 回と 1 日の窓で 1000 回を併せて宣言できる。
-
-上限は宣言の順序によらず、`by` の単位の多いものから、同じなら窓の短いものから順に数え、超えた上限で止める。
-超えた要求は、止めるまでに数えた上限の回数を減らす。
-狭い単位と短い窓を先に数えるので、暴走した Agent が共有の回数と長い窓の回数を使い切りにくい。
-
 ### 承認した操作の評価
 
 `gateway_rule` の結果が承認要求の操作は、人が承認した一回の操作として評価する。
@@ -237,8 +208,8 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 - 別の `operation_key` で使用権が記録済みの場合、OAuth2 は、200 と `decision=false`、理由 `approval_already_used` を返す。
 - 別の `operation_key` の要求が並行した場合、OAuth2 は、ちょうど一方だけを許可する。
 - トークンの拒否、送信者の証明の不正、割当の不許可で不許可を返すとき、OAuth2 は、使用権を記録しない。
-- `gateway_rule` の上限の超過で不許可を返すとき、OAuth2 は、使用権を記録しない。
-- 別の `operation_key` の要求が並行して使用権を得られなかった場合、OAuth2 は、その要求が数えた上限の回数を戻さない。
+- マネージド型の Gateway の上限の超過で不許可を返すとき、OAuth2 は、使用権を記録しない（REQ-OAUTH2-092）。
+- マネージド型の Gateway の評価で、別の `operation_key` の要求が並行して使用権を得られなかった場合、OAuth2 は、その要求が数えた上限の回数を戻さない。
 - 承認要求の操作で `operation_key` がないか、`operation_key` が 256 文字を超えるか制御文字を含むか、`operation_parameters` が 64 KiB を超える場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - 使用権の記録を読み書きできない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、許可しない。
 - 理由 `approval_required`、`approval_expired`、`approved_operation_mismatch` で不許可を返すとき、OAuth2 は、`authorization_remediation` の `authorization_details` に、`type` が `idmagic_approved_operation`、`locations` が登録の `resource` だけ、`actions` が `relation` だけ、`identifier` が `resource_id`、`fields` が `operation_parameters` の明細を返す。
@@ -291,11 +262,7 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 ## セキュリティ上の考慮
 
 `gateway_rule` は評価用クライアントを持つ Gateway の申告であり、IdMagic は引数と規則の内容を確かめない。
-申告を偽る Gateway は規則による拒否、承認、上限を外せるので、規則は Agent の行動を抑えるものであり、Gateway を管理する者を抑えない。
-
-上限の回数の鍵は利用者と Agent の識別子を含み、PostgreSQL にはハッシュだけを保存する。
-応答とログに鍵を出さない。
-メモリのアダプターは単一プロセスの中でだけ上限を守るので、複数のプロセスで動かす構成は PostgreSQL を使う。
+申告を偽る Gateway は規則による拒否と承認を外せ、上限は Gateway が数えるので、規則は Agent の行動を抑えるものであり、Gateway を管理する者を抑えない。
 
 `fields` は承認の画面に表示し、トークンにも載る。
 シークレットの値は `fields` に入れず、必要なら資源と取り決めた鍵付きハッシュを置く。
@@ -325,5 +292,6 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 
 OAuth2 が入口と編成を持ち、割当の判定は公開ポート `RelationChecker` を通して AccessControl へ委ねる。
 失効の判定は `/introspect` と同じ検査を通す。
-Gateway の規則の式は評価せず、上限の宣言の検証だけを [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)と共有の計算で行う。
+Gateway の規則の式を評価せず、上限を数えない。
+マネージド型の Gateway の規則の評価と上限の数え上げは、セルフホスト型と共有の計算で行う（[Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)）。
 リソースサーバーとは公開の HTTP 契約だけで結ぶ。参照の実装は `examples/resource-server-pep` にある。

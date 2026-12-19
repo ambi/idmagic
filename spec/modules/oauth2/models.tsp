@@ -1257,7 +1257,7 @@ model GatewayToolRule {
   require_approval_when?: string;
   @doc("真なら常に人の承認を求める。")
   require_approval?: boolean;
-  @doc("許可する回数の上限。ほかの制約を満たす評価だけを IdMagic が数える。")
+  @doc("許可した呼び出しの回数の上限。Gateway がほかのすべての判定を通した呼び出しを数える（REQ-MCPGATEWAY-021）。評価の入口には送らない。")
   @maxItems(8)
   limits?: ResourceAccessLimit[];
 }
@@ -1273,15 +1273,12 @@ model GatewayRules {
 }
 
 
-@doc("評価の要求に添える、Gateway が求めた規則の結果。")
+@doc("評価の要求に添える、Gateway が求めた規則の結果。上限は含めず、Gateway が数える。ほかのメンバーを持つ値は `invalid_request` で拒否する。")
 model GatewayRuleResult {
   @doc("規則の版。")
   @pattern("^[0-9a-f]{64}$")
   version: string;
   outcome: GatewayRuleOutcome;
-  @doc("そのツールの規則の上限。IdMagic はほかの判定が許可した評価だけを数える。")
-  @maxItems(8)
-  limits?: ResourceAccessLimit[];
 }
 
 
@@ -1886,7 +1883,7 @@ model ResourceAccessEvaluated {
   gatewayRuleVersion?: string;
   @doc("Gateway が申告した規則の結果。")
   gatewayRuleOutcome?: GatewayRuleOutcome;
-  @doc("超えた上限の `by`。全体の上限では空である。理由が `limit_exceeded` のときだけ持つ。")
+  @doc("超えた上限の `by`。全体の上限では空である。マネージド型の Gateway の評価で、理由が `limit_exceeded` のときだけ持つ（REQ-OAUTH2-092）。")
   exceededLimitBy?: ("agent" | "user")[];
   @doc("超えた上限の窓の秒数。")
   exceededLimitWindowSeconds?: int32;
