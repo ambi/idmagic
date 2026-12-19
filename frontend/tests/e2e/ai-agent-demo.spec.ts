@@ -59,7 +59,7 @@ function fieldValue(view: Bun.WebView, label: string): Promise<string> {
   })()`) as Promise<string>
 }
 
-//spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-104, REQ-OAUTH2-119: 画面で資格情報と接続先の割当を設定し、実在のゲートウェイ越しの許可、拒否、停止を観測する。
+//spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-104, REQ-OAUTH2-119: 画面で資格情報と接続先の割当を設定し、ツールの規則を Gateway の設定に置いたまま、実在のゲートウェイ越しの許可、拒否、停止を観測する。
 test('administrator governs a real agent from the console', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-${process.pid}`)
@@ -111,17 +111,13 @@ test('administrator governs a real agent from the console', async () => {
     await view.navigate(`${uiOrigin}/realms/default/admin/applications/${serviceID}`)
     await waitForPage(view, 'admin-application-detail')
 
-    // 手順 3：保護する MCP サーバーを行の入力で登録する。
+    // 手順 3：保護する MCP サーバーを登録する。ツールと変更度はデモのゲートウェイの設定の規則にあり、スコープも入力しない。
     await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/new`)
     await setInputValue(view, '#resource', state.resource)
     await setInputValue(view, '#name', connectionName)
-    await setInputValue(view, '#scopes', state.read_scope)
     // 評価用のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
     // setSelectValue が開いた一覧に項目が現れるのを待つ。
     await setSelectValue(view, '#evaluator-client', gatewayClientID)
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.ruleAdd)
-    await setInputValue(view, '#tool-name-0', 'read_document')
-    await setInputValue(view, '#tool-label-0', 'Read documents')
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForText(view, adminMcpResourceServersDictionary.en.resultHeading)
 
@@ -154,7 +150,6 @@ test('administrator governs a real agent from the console', async () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        catalog: false,
         agent_client_id: agentClientID,
         gateway_client_id: gatewayClientID,
         gateway_client_secret: gatewaySecret,
@@ -163,6 +158,7 @@ test('administrator governs a real agent from the console', async () => {
     const connected = (await connectResponse.json()) as { steps: Step[] }
     expect(connected.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
     expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
+    // 「すべて」の段階は削除を覆うが、デモのゲートウェイの規則が削除に人の承認を求めるので届かない。
     expect((await run('delete')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
 
     const detail = adminMcpResourceServerDetailDictionary.en

@@ -300,10 +300,16 @@ type rpcResponse struct {
 
 // toolCall はゲートウェイか MCP サーバーへの一回の要求の結果と、上流で実行されたかの観測である。
 type toolCall struct {
-	status   int
-	response rpcResponse
-	raw      string
-	executed bool
+	status    int
+	challenge string
+	response  rpcResponse
+	raw       string
+	executed  bool
+}
+
+// insufficientScope は、ゲートウェイがトークンの段階のスコープの不足で拒否したかを返す (REQ-MCPGATEWAY-019)。
+func (c toolCall) insufficientScope() bool {
+	return c.status == http.StatusForbidden && strings.Contains(c.challenge, `error="insufficient_scope"`)
 }
 
 // mcpRequest は Streamable HTTP の要求を一つ送る。tool が空なら tools/list を送る。
@@ -344,7 +350,7 @@ func (d *demo) mcpRequest(ctx context.Context, target, credentialHeader, credent
 	if err != nil {
 		return toolCall{status: response.StatusCode}, err
 	}
-	call := toolCall{status: response.StatusCode, raw: lastEvent(raw), executed: d.docs.count() > before}
+	call := toolCall{status: response.StatusCode, challenge: response.Header.Get("WWW-Authenticate"), raw: lastEvent(raw), executed: d.docs.count() > before}
 	_ = json.Unmarshal([]byte(call.raw), &call.response)
 	return call, nil
 }
@@ -381,6 +387,8 @@ func (c toolCall) refusal() string {
 	switch {
 	case c.status == http.StatusForbidden && len(c.response.Error.Data.AuthorizationRemediation) > 0:
 		return "ゲートウェイが止めました。この操作には人の承認が必要で、応答に承認を求める明細が付いています。文書サーバーには要求が届いていません。"
+	case c.insufficientScope():
+		return "ゲートウェイが止めました。トークンにこのツールの段階のスコープがありません。Agent に割り当てた段階がこのツールの変更度を覆っていません。文書サーバーには要求が届いていません。"
 	case c.response.Error.Code == -32004:
 		return "ゲートウェイが止めました。この承認はすでに一度使われています。文書サーバーには要求が届いていません。"
 	default:
@@ -474,8 +482,7 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 		if token == "" {
 			return steps, nil
 		}
-		request := governedRequests[scenario]
-		return append(steps, d.toolStep(ctx, request.title, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments, gatewaySpecs)), nil
+		return append(steps, d.governedStep(ctx, governedRequests[scenario], token)...), nil
 	case "list-tools":
 		if !d.connected() {
 			return nil, errors.New("先に「接続」の手順で接続してください。")
@@ -489,6 +496,26 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 		return d.runAfterStop(ctx)
 	}
 	return nil, fmt.Errorf("未知のシナリオです: %s", scenario)
+}
+
+// governedStep は依頼を送る。MCP クライアントと同じく、段階のスコープが足りなければトークンを取り直して一度だけ
+// 送り直す。広げた段階は次に発行するトークンから効くので、取り直したトークンが新しい段階のスコープを持つ (REQ-OAUTH2-124)。
+func (d *demo) governedStep(ctx context.Context, request governedRequest, token string) []step {
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	if err != nil || !call.insufficientScope() {
+		return []step{callStep(request.title, gatewaySpecs, call, err)}
+	}
+	steps := []step{callStep(request.title, gatewaySpecs, call, nil)}
+	d.mu.Lock()
+	d.token = ""
+	d.mu.Unlock()
+	token, issued := d.currentToken(ctx)
+	steps = append(steps, issued...)
+	if token == "" {
+		return steps
+	}
+	call, err = d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	return append(steps, callStep("トークンを取り直して"+request.title+"を送り直す", gatewaySpecs, call, err))
 }
 
 // listToolsStep は、Agent がゲートウェイから受け取るツールの一覧を示す。一覧は現在の割当で絞られる (REQ-MCPGATEWAY-015)。
@@ -595,7 +622,7 @@ func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	clientID, approver := d.clientID, d.approver
 	d.mu.Unlock()
 	status, result, err := d.authenticated(ctx, clientID, "bc-authorize", url.Values{
-		"scope": {"openid mcp"}, "login_hint": {approver}, "binding_message": {"就業規則の削除を承認してください"},
+		"scope": {"openid mcp.read mcp.write mcp.destructive"}, "login_hint": {approver}, "binding_message": {"就業規則の削除を承認してください"},
 		"authorization_details": {string(details)},
 	})
 	if err != nil {

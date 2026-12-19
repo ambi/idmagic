@@ -25,14 +25,17 @@
 1. MCP リソースサーバーを「セルフホスト型」で登録し、Agent に公開する HTTPS のリソース URI を指定する。
 2. 登録結果の評価用クライアント ID とシークレットを Gateway 側に配置する。Agent の認証用クライアントとは分ける。
 3. Gateway の設定を作り、前段の TLS、Agent からの経路、上流への到達経路を構成する。
-4. Gateway を起動し、カタログを管理画面で受信できることを確認する。
-5. 公開するツールを選択し、Agent に接続先の利用段階を割り当てる。
+4. Gateway の設定の `rules.tools` に、上流のツール名と変更度（`impact`）を書いて起動する。
+5. 接続先の画面で、Agent と、本人かその所属する Group に段階を割り当てる。
 6. Agent の接続先とトークン要求の `resource` を、Gateway の公開 URL にする。
 
 登録の後に MCP クライアントへ配る値は、「アプリケーション」の「MCP リソースサーバー」の一覧で接続先を選んだ詳細の「接続の準備と配布」に出る。
 接続 URL は登録のリソース URI であり、`tools/list` を割当で絞ることと URL の elicitation で人の承認へ導くことは `mode: proxy` でだけ働く。
 評価用クライアントの資格情報は Gateway だけに置き、MCP クライアントへ配らない。
-MCP クライアントにスコープを設定する必要はない。`scope` を省いて接続先の `resource` を送ると、IdMagic はリソースのスコープのうちクライアントに登録したものをデフォルトにする。
+MCP クライアントにスコープを設定する必要はない。
+`scope` を省いて接続先の `resource` を送ると、IdMagic は段階のスコープ（`mcp.read`、`mcp.write`、`mcp.destructive`）を主体の現在の割当に絞って発行する。
+段階を広げた後は、次に発行するトークンから新しい段階のスコープが載る。
+Gateway が `insufficient_scope` で拒否したら、MCP クライアントはトークンを取り直す。
 ネイティブの MCP クライアントの `redirect_uri` は、`http://localhost/callback` のようにポートを付けずに登録する。
 
 以下は配置先で使う設定例で、各値を自分の登録結果と URL に置き換える。
@@ -47,11 +50,15 @@ idmagic:
   realm_url: https://id.example.com/realms/default
   client_id: "<評価用クライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-catalog: true
 rules:
   tools:
+    read_document:
+      impact: none
     update_document:
+      impact: reversible
       deny_when: 'arguments.document_id == "handbook"'
+    delete_document:
+      impact: irreversible
 ```
 
 Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイル>` で起動する。
@@ -59,25 +66,26 @@ Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイ�
 `realm_url` と `resource` は HTTPS が必須のため、ローカルの HTTP の issuer をそのまま指定しない。
 リポジトリ内で接続までまとめて再現する場合は、TLS の準備も含む `mise run test-mcp-client-walkthrough` を使う。
 
-`catalog: true` で Gateway から候補を報告し、IdMagic の接続先でツールを公開する。
-既存の YAML を更新するときは `mapping` を削除し、`catalog` を最上位へ、引数による制約を `rules.tools` へ移す。
-転送には、ツールの公開登録と接続先の利用割当が要る。
+ツールと変更度は Gateway の規則にだけ書き、IdMagic には登録しない。
+変更度は、ツールを含む段階と、呼び出しに要る段階のスコープを決める。
+`none` は `mcp.read`、`reversible` は `mcp.write`、`irreversible` と変更度のないツールは `mcp.destructive` を要る。
+規則にないツールは転送しない。
+既存の YAML を更新するときは `catalog` を削除し、ツールごとに `impact` を書く。
+転送には、規則にあるツール、トークンの段階のスコープ、接続先の利用割当が要る。
 上流は Gateway からだけ到達できるようにし、Agent が上流へ直接接続して認可を迂回できないことを確認する。
 
-### ツール発見と公開
+### ツールの発見と規則への記入
 
 | 方法 | 前提 | 動作と管理者の作業 |
 | --- | --- | --- |
-| Gateway からの報告 | Gateway が上流へ接続でき、`catalog: true` | 起動後と上流の一覧変更通知で `tools/list` を報告する。管理画面で受信時刻、追加、変更、消えた候補を確認し、公開するものを選ぶ |
-| IdMagic から直接取得 | 有効なセルフホスト型の登録、公開 HTTPS の MCP、対応する Protected Resource Metadata | 管理画面で「MCP サーバーから取得」を実行し、取得結果と候補のスコープを確認して保存する |
-| 管理者が登録 | 自動取得できないサーバー、マネージド型の接続先 | 公開するツール名、表示名、規則を入力する |
+| IdMagic から直接取得 | 公開 HTTPS の MCP と、対応する Protected Resource Metadata。マネージド型では `token_exchange` の上流 | 管理画面で「MCP サーバーから取得」を実行し、取得したツールと、注釈から提案した変更度を確かめる。セルフホスト型では Gateway の設定の `rules.tools` に書き、マネージド型では「規則に加える」で Gateway の規則へ入れて保存する |
+| 管理者が記入 | 自動取得できないサーバー、閉域の上流 | Gateway の規則にツール名と変更度を書く。マネージド型では編集画面でツール名を入れて加える |
 
 直接取得は、対象のメタデータが登録した resource と IdMagic の issuer を信頼すると宣言していることを確かめてから、一覧取得専用のトークンを送る。
 任意の URL に Agent の資格情報を送って探索する方式ではない。
-候補の取得とスコープの提案は、公開設定や割当を自動で変更しない。
+取得したツールは保存せず、登録、規則、割当を自動で変更しない。
+変更度の提案は MCP サーバーの注釈（`readOnlyHint`、`destructiveHint`）から求めた自己申告なので、管理者が確かめてから規則に書く。
 直接取得は管理者が実行する操作であり、定期的な自動発見ではない。
-閉域の上流は Gateway からのカタログ報告を使う。
-マネージド型にはこの直接取得の機能を適用せず、公開するツールを管理者が登録する。
 
 ## マネージド型 Gateway
 
@@ -88,7 +96,7 @@ Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイ�
 3. 新しい接続先を「マネージド型」で登録し、上流の HTTPS URL と認証方式 `token_exchange` を指定する。交換先は、この上流の URL である。
 4. 登録結果の公開 URL と Gateway 専用の公開 JWK を控える。
 5. 上流は上流宛てのトークンに加え、その公開鍵の JKT に束縛した DPoP Proof だけを受け入れるように設定する。
-6. Agent に公開操作を割り当て、公開 URL を `resource` として取得したトークンで接続する。
+6. 編集画面の Gateway の規則にツールと変更度を書き、接続先の画面で Agent に段階を割り当て、公開 URL を `resource` として取得したトークンで接続する。
 
 公開 URL は `<issuer>/mcp/{resource_server_id}` として生成される。
 Gateway は毎回操作を評価し、許可された要求だけに、一回限りの交換許可で取得した短命な上流用 DPoP トークンを注入する。

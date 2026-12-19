@@ -10,13 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'bun'
 import {
   clickButtonByText,
-  clickElementByAriaLabel,
   clickLinkByText,
   navigateAndLogin,
   openWebView,
   setInputValue,
   selectedOptionLabel,
-  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -55,7 +53,7 @@ async function last(scenario: string): Promise<Step | undefined> {
   return (await post('/api/run', { scenario })).steps.at(-1)
 }
 
-//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-MCPGATEWAY-011, REQ-OAUTH2-084, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-017: 一つの画面で接続先と評価用クライアントを登録し、Gateway が送ったカタログのツールを名前の入力なしに公開して変更度を付け、接続先の画面で段階を広げて狭める。同じスコープでも段階が覆わない削除は拒否し、覆った削除は Gateway の規則が承認を求めて止める。
+//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-OAUTH2-124, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-019: 一つの画面で接続先と評価用クライアントを登録し、ツールの変更度を Gateway の設定の規則に置き、接続先の画面で段階を広げて狭める。トークンは割当の段階のスコープを持ち、広げた段階は取り直したトークンから効き、段階が覆わない削除は拒否し、覆った削除は Gateway の規則が承認を求めて止め、狭めた段階は手元のトークンの次の依頼から効く。
 test('administrator enables writing and deletion independently in the agent demo', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-operations-${process.pid}`)
@@ -99,36 +97,23 @@ test('administrator enables writing and deletion independently in the agent demo
     const gatewaySecret = String(
       await view.evaluate(`document.querySelector('#result-client-secret').textContent`),
     )
-    expect(
+    // 設定の例は、ツールごとの変更度を書く規則のひな形と、変更度が求める段階のスコープの説明を含む。
+    const config = String(
       await view.evaluate(`document.querySelector('#result-gateway-config').textContent`),
-    ).toContain('catalog: true')
+    )
+    expect(config).toContain('rules:\n  tools:\n    read_document:\n      impact: none')
+    expect(config).toContain('mcp.destructive')
 
-    // デモのゲートウェイを起動すると、実在のゲートウェイが上流の三つのツールを報告する。
+    // デモのゲートウェイは、閲覧を none、更新を reversible、削除を irreversible とする規則で起動する。
     const started = await post('/api/gateway', {
-      catalog: true,
       gateway_client_id: gatewayClientID,
       gateway_client_secret: gatewaySecret,
     })
     expect(started.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
 
-    // MCP サーバーのツールを名前の入力なしで公開する。表示名は MCP の title から入る。
+    // セルフホスト型の規則は Gateway の設定にあるので、IdMagic でツールを登録せず、接続先の画面へ進む。
     await clickLinkByText(view, adminMcpResourceServersDictionary.en.resultEdit)
-    await waitForPage(view, 'admin-mcp-resource-server-edit')
-    await waitForText(view, '文書の削除')
-    for (const tool of ['read_document', 'write_document', 'delete_document']) {
-      await clickElementByAriaLabel(view, `Publish ${tool}`)
-    }
-    expect(
-      await view.evaluate(
-        `[...document.querySelectorAll('[id^="tool-label-"]')].map((node) => node.value)`,
-      ),
-    ).toEqual(['文書の閲覧', '文書の作成・更新', '文書の削除'])
-    // 変更度が段階を決める。閲覧は読み取りだけ、更新は元に戻せる変更まで、削除はすべてに含まれる。
-    await setSelectValue(view, '#tool-impact-0-changes', 'none')
-    await setSelectValue(view, '#tool-impact-1-changes', 'reversible')
-    await setSelectValue(view, '#tool-impact-2-changes', 'irreversible')
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
-    await waitForPage(view, 'admin-mcp-resource-servers')
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
 
     // 一つの登録画面で Agent と公開鍵の認証を作り、使う接続先を選ぶ。割当は接続先の画面で行う。Agent ID は控えない。
     const name = `社内文書アシスタント-${Date.now()}`
@@ -156,21 +141,30 @@ test('administrator enables writing and deletion independently in the agent demo
     const serverPath = new URL(view.url).pathname
     await assignStage(view, serverPath, 'agent', name, 'use_read')
 
-    // 読み取りだけを割り当てた状態で接続する。スコープを省略した発行は IdMagic が決める。
-    const connected = await post('/api/connect', { catalog: true, agent_client_id: agentClientID })
+    // 読み取りだけを割り当てた状態で接続する。スコープを省略した発行は、段階のスコープを現在の割当に絞る。
+    const connected = await post('/api/connect', { agent_client_id: agentClientID })
     expect(connected.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
-    expect(connected.steps.at(-1)?.evidence).toBe('発行されたスコープ: mcp')
+    expect(connected.steps.at(-1)?.evidence).toContain('mcp.read')
+    expect(connected.steps.at(-1)?.evidence).not.toContain('mcp.write')
     expect(await last('read-public')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('read-secret')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('write')).toMatchObject({ outcome: 'denied', executed: false })
     expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
 
-    // 元に戻せる変更まで広げると取り直さずに更新できる。同じスコープでも段階が覆わない削除は拒否のまま。
+    // 元に戻せる変更まで広げても、手元のトークンは mcp.write を持たない。デモの Agent は insufficient_scope を
+    // 受けてトークンを取り直し、送り直した更新が通る。段階が覆わない削除は、取り直しても拒否のまま。
     await assignStage(view, serverPath, 'agent', name, 'use_reversible')
-    expect(await last('write')).toMatchObject({ outcome: 'allowed', executed: true })
+    const widened = (await post('/api/run', { scenario: 'write' })).steps
+    expect(widened.map(({ outcome, executed }) => ({ outcome, executed }))).toEqual([
+      { outcome: 'denied', executed: false },
+      { outcome: 'allowed', executed: false },
+      { outcome: 'allowed', executed: true },
+    ])
+    expect(widened[1]?.evidence).toContain('mcp.write')
+    expect(widened[1]?.evidence).not.toContain('mcp.destructive')
     expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
 
-    // すべてへ広げると、削除も次の依頼から割当を通る。デモのゲートウェイの規則が削除に人の承認を
+    // すべてへ広げると、取り直したトークンの削除が割当を通る。デモのゲートウェイの規則が削除に人の承認を
     // 求めるので (REQ-MCPGATEWAY-017)、文書サーバーへは届かず、承認を求める明細の付いた拒否になる。
     // 割当で止まる拒否には明細が付かないので、説明の違いで二つを見分ける。
     await assignStage(view, serverPath, 'agent', name, 'use_all')
@@ -178,7 +172,7 @@ test('administrator enables writing and deletion independently in the agent demo
     expect(approvalRequired).toMatchObject({ outcome: 'denied', executed: false })
     expect(approvalRequired?.detail).toContain('人の承認が必要')
 
-    // 元に戻せる変更まで狭めると、手元のトークンの次の依頼から削除を割当で拒否し、更新は許可したままにする。
+    // 元に戻せる変更まで狭めると、mcp.destructive を持つ手元のトークンでも次の依頼から削除を割当で拒否し、更新は許可したままにする。
     await assignStage(view, serverPath, 'agent', name, 'use_reversible')
     const narrowed = await last('delete')
     expect(narrowed).toMatchObject({ outcome: 'denied', executed: false })

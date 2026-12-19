@@ -289,7 +289,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	if err := admin.post(ctx, "/api/admin/v1/clients", map[string]any{
 		"client_name": demoAgentName, "client_type": "confidential", "redirect_uris": []string{},
 		"grant_types":                []string{"client_credentials", "urn:openid:params:grant-type:ciba"},
-		"token_endpoint_auth_method": "private_key_jwt", "scope": "openid profile mcp",
+		"token_endpoint_auth_method": "private_key_jwt", "scope": "openid profile",
 		"jwks": map[string]any{"keys": []any{d.publicJWK()}}, "fapi_profile": "none",
 	}, &client); err != nil {
 		return nil, nil, err
