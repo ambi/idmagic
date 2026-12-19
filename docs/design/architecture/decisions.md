@@ -12,7 +12,7 @@
 | [ADR-ARCH-005](#adr-arch-005) | 現在の値を保存し、イベントソーシングを採らない |
 | [ADR-ARCH-006](#adr-arch-006) | ブラウザー向けの UI と API を同一オリジンにする |
 | [ADR-ARCH-007](#adr-arch-007) | 単一ホストのクラウドと OS の構成管理を分ける |
-| [ADR-ARCH-008](#adr-arch-008) | AI エージェントの統制を、IdMagic のトークンと失効の通知と、Gateway の執行に分け、標準でつなぐ |
+| [ADR-ARCH-008](#adr-arch-008) | AI エージェントの統制を、IdMagic が標準のトークンとクレームで公開する割当と、Gateway の執行に分ける |
 
 <a id="adr-arch-001"></a>
 
@@ -293,7 +293,7 @@ GKE Autopilot、ネットワーク、Cloud SQL と IAM は OpenTofu で管理す
 [移行と復旧の条件](../reliability/recovery.md)。
 
 <a id="adr-arch-008"></a>
-## AI エージェントの統制を、IdMagic のトークンと失効の通知と、Gateway の執行に分け、標準でつなぐ
+## AI エージェントの統制を、IdMagic が標準のトークンとクレームで公開する割当と、Gateway の執行に分ける
 
 ### 背景
 
@@ -304,19 +304,38 @@ Gateway は呼び出しのたびに IdMagic の独自の評価 API（`POST /reso
 この形では、別製品の Gateway を実行点（PEP）に使えない。
 独自 API を実装しない Gateway は割当を判定できず、Envoy の構成でも判定を返すのは IdMagic の Gateway である。
 また、外部サービスのトークンは IdMagic が保管し、IdMagic が代理で外部 API を呼ぶ（TokenVault）。
-トークンを使うのは中継する側だけなのに、その正本がアイデンティティの関心の中にある。
+トークンを使うのは中継する側だけなのに、その一次情報源がアイデンティティの関心の中にある。
 
 同種の製品が、IdP と Gateway の間をどうつなぎ、どこで判定するかを比べた。
 確認日は 2026-12-17 と 2026-12-19 であり、公式文書の本文を読んだ。
 各製品の画面を操作した結果ではない。
+表の「記載がない」は、読んだ範囲の文書に記載がないことを示し、機能がないことを確かめたものではない。
+
+まず、IdP の側の製品と、IdP と組んで判定する製品である。
 
 | 製品と出典 | 判定と規則の置き場所 | 回数の上限 | 外部サービスのトークン |
 | --- | --- | --- | --- |
-| Okta（[AI agents](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agents.htm)、[Resource connections](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agent-connected-resource.htm)、[Add an Agent Gateway](https://help.okta.com/oie/en-us/content/topics/ai-agents/add-agent-gateway.htm)） | エージェントのリソース接続（すべて許可、指定だけ許可、不許可）を IdP に置き、Gateway がツールを選ぶ。AI エージェントの無効化は、発行済みのトークンの期限前でも Gateway の要求を止める | 読んだ範囲に記載がない | IdP（Okta と Auth0 の Token Vault）がアプリに返す |
+| Okta（[AI agents](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agents.htm)、[Resource connections](https://help.okta.com/oie/en-us/content/topics/ai-agents/ai-agent-connected-resource.htm)、[Add an Agent Gateway](https://help.okta.com/oie/en-us/content/topics/ai-agents/add-agent-gateway.htm)） | エージェントのリソース接続（すべて許可、指定だけ許可、不許可）を IdP に置き、Gateway がツールを選ぶ。AI エージェントの無効化は、発行済みのトークンの期限前でも Gateway の要求を止める | 記載がない | IdP（Okta と Auth0 の Token Vault）がアプリに返す |
 | Microsoft Entra Agent ID（[Key concepts](https://learn.microsoft.com/en-us/entra/agent-id/key-concepts)）、[Continuous access evaluation](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-continuous-access-evaluation) | 許可の単位はアプリロールとスコープで、トークンに載る。利用者の削除と無効化、パスワードの変更、更新トークンの取り消し、高いリスクをリソースへ伝え、リソースは期限前のトークンを拒否してクライアントに取り直させる。伝わるまで最大 15 分かかることがある | 記載がない | 対象外 |
-| agentgateway（[MCP authorization](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authorization/mcp-authz.md)、[JWT authentication](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authentication/jwt-authn.md)、[External authorization](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authorization/external-authz.md)） | JWT を JWKS で手元で検証し、クレームとツール名の CEL の規則で `tools/call` を判定し、`tools/list` も絞り込む。外部の判定（Envoy の `ext_authz`）も選べる | [手元の回数](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/resiliency/rate-limits.md)はレプリカの間で共有しない。共有するなら Envoy の Rate Limit サービス（Redis など）を使う | 対象外 |
 | Azure API Management（[Credential manager](https://learn.microsoft.com/en-us/azure/api-management/credentials-overview)） | Gateway のポリシーで判定する | Gateway のポリシー | Gateway の側が更新トークンを暗号化して保管し、期限が近づくと更新する。利用者は一度だけ同意する |
 | PingOne（[MCP authorization flow](https://docs.pingidentity.com/pingone/authorization_using_pingone_authorize/p1az_mcp_authorization_flow.html)） | Gateway は判定をせず、MCP サーバー全体への要求を PDP に問い合わせる。人の承認は CIBA で行う | 記載がない | 対象外 |
+
+次に、IdMagic の割当を執行させたい MCP Gateway である。
+OSS と製品から二つずつ選んだ。
+Envoy AI Gateway も候補にしたが、文書の URL が別のドメインへ転送され、同じ事業の文書かを確かめられなかったので読んでいない。
+
+| 製品と出典 | IdMagic から受け取るもの | ツールの単位の判定 | 取り消し | 回数の上限 | 上流の資格情報 |
+| --- | --- | --- | --- | --- | --- |
+| agentgateway（OSS。[JWT](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authentication/jwt-authn.md)、[MCP の認証](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authentication/mcp-authn.md)、[MCP の認可](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authorization/mcp-authz.md)、[回数の上限](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/resiliency/rate-limits.md)、[トークン交換](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/backend-authn/token-exchange/standard.md)） | JWT を JWKS で検証する。`audiences` はリスナーか経路の方針に置く。保護リソースのメタデータを返す | JWT のクレームとツール名の CEL の規則。拒否したツールを `tools/list` から除き、呼び出しには JSON-RPC の -32602 を返す。403 と `insufficient_scope` は記載がない | SSF、イントロスペクション、DPoP は記載がない。外部の判定は Envoy の `ext_authz` | 手元か Envoy の Rate Limit サービス。ツールごとのキーを書ける | RFC 8693 のトークン交換、ID-JAG、パススルー |
+| IBM ContextForge（OSS。[SSO](https://ibm.github.io/mcp-context-forge/manage/sso/)、[RBAC](https://ibm.github.io/mcp-context-forge/manage/rbac/)、[RFC 9728](https://ibm.github.io/mcp-context-forge/architecture/rfc9728-compliance/)、[上流の OAuth](https://ibm.github.io/mcp-context-forge/manage/oauth/)） | IdP へ SSO し、Gateway が自分の JWT を発行する。IdP の属性をチームとロールへ対応させる | チーム、ツールの公開範囲、RBAC のロール。OPA と Cedar のプラグイン | Gateway のトークンの `jti` による失効。SSF と SCIM は記載がない | プラグインで利用者、テナント、ツールごと | 利用者ごとの認可コードのトークンを暗号化して保管する |
+| Cloudflare MCP server portal（[MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)、[OIDC のカスタムクレーム](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/generic-oidc/)、[SCIM](https://developers.cloudflare.com/cloudflare-one/team-and-resources/users/scim/)、[Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)） | Access が OIDC の RP として IdMagic にログインし、ID トークンのカスタムクレームを Access ポリシーの条件に使う。MCP クライアントには Access が不透明なトークンを発行する | MCP サーバーごとの Access ポリシー。ツールはポータルごとに有効と無効を切り替え、利用者ごとには変えられない | IdP の SCIM で利用者を削除すると Access のセッションを取り消す。トークンの更新のたびにポリシーを評価し直す | 記載がない | 利用者ごとの OAuth の許可か管理者の資格情報を Cloudflare が保管する |
+| AWS Bedrock AgentCore Gateway（[受信の認可](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-inbound-auth.html)、[Policy](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-getting-started.html)、[インターセプター](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-interceptors.html)、[送信の認証](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-outbound-auth.html)） | Discovery の URL、許可する `aud`、クライアント、スコープで JWT を検証する。設定は Gateway ごとに一つ。保護リソースのメタデータと、403 と `insufficient_scope` を返す | Cedar の方針はツールと引数を条件にし、JWT のクレームを参照する方法は記載がない。クレームでの判定は要求のインターセプター（Lambda）で行う | 記載がない | 記載がない | OAuth のクライアントクレデンシャル、認可コード、トークン交換、API キー |
+
+MCP Gateway には二つの型がある。
+agentgateway と AgentCore Gateway は、IdMagic のアクセストークンを受け取って手元で検証する（以下、**リソースサーバー型**）。
+ContextForge と Cloudflare は、Gateway 自身が MCP クライアントにトークンを発行し、IdMagic をログインにだけ使う（以下、**ログイン連携型**）。
+ログイン連携型には IdMagic のアクセストークンが届かないので、スコープでは割当を伝えられない。
+また、読んだ 4 製品のどれも、SSF の受信、AuthZEN の PEP、DPoP の検証、人の承認を記載していない。
 
 IdP が外部サービスのトークンを持つ Okta と Auth0 は、トークンをアプリに返す方式である。
 IdMagic はトークンを Agent に渡さないので、この理由は当てはまらない。
@@ -325,68 +344,84 @@ IdMagic はトークンを Agent に渡さないので、この理由は当て�
 
 - [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) の JWT のアクセストークンは、Gateway が JWKS だけで検証できる。IdMagic はこれをデフォルトにし、有効期間を 600 秒にしている（[トークンの設計](../../modules/oauth2/features/token.md#データ)）。
 - [MCP の認可](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)は、スコープの不足を 403 と `insufficient_scope` で示し、クライアントにスコープを足して取り直させる。MCP のクライアントが認可で送るのは `resource` とスコープであり、`authorization_details` を送らないクライアントがある。
-- [SSF 1.0、CAEP 1.0、RISC 1.0](https://openid.net/wg/sharedsignals/specifications/)（2025 年 8 月に Final）は、セッションの失効（`session-revoked`）、トークンのクレームの変化（`token-claims-change`）、アカウントの無効化と削除（`account-disabled`、`account-purged`）を受信者へ送る。
-- [AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html)（2026 年 1 月に Final）は、PEP が PDP に要求ごとの判定を問い合わせる。`subject` は必須で、PEP の認証方式は仕様の範囲外である。
+- [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html) の ID トークンは、ログインした RP へ主体の属性をクレームで渡す。
+- [SCIM 2.0](https://www.rfc-editor.org/rfc/rfc7644.html) は、下流のサービスへ利用者と Group の作成、変更、無効化、削除を送る。
+- [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html) の保護リソースのメタデータは、`dpop_bound_access_tokens_required` で、DPoP で束縛したトークンを求めるかを示す。
+- [SSF 1.0、CAEP 1.0、RISC 1.0](https://openid.net/wg/sharedsignals/specifications/) と [AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html) も比べたが、読んだ MCP Gateway はどれも記載していない。
 - [MCP のツールの注釈](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)（`readOnlyHint`、`destructiveHint`）は、信頼できるサーバーから来たもの以外は信頼しないことがクライアントに求められている。
 
 ### 決定
 
-IdMagic はアイデンティティの関心（誰が、誰の代わりに、どの接続先で、どの段階まで使えるか）を持ち、トークンと失効の通知で Gateway へ伝える。
+IdMagic はアイデンティティの関心（誰が、誰の代わりに、どの接続先で、どの段階まで使えるか）を持つ。
+それを、Gateway の型に合わせた標準の形で公開する。
 Gateway は資源へのアクセスの執行の関心を持ち、判定を手元で行う。
 分担の基準は二つある。
 一つは、Gateway を外しても IdMagic の割当がトークンの `aud` とスコープで意味を保つことである。
-もう一つは、同じ事実の正本を二か所に置かないことである。
+もう一つは、同じ事実の一次情報源を二か所に置かないことである。
 
 | 層 | 持つもの |
 | --- | --- |
-| IdMagic | 主体、Group（人とエージェントの種別）、接続先と割当、割当を段階のスコープにしたトークンの発行、委任、承認の実行、停止、失効の通知（SSF の送信者）、監査 |
-| Gateway | トークンの検証、ツールの集合と変更度、スコープによるツールの判定と `tools/list` の絞り込み、ツールごとの規則（引数の条件、承認を求める条件、回数の上限と数え上げ）、上流と上流の資格情報（外部サービスのトークンを含む） |
+| IdMagic | 主体、Group（人とエージェントの種別）、接続先と割当、割当を表すトークンとクレームの発行、委任、承認の実行、停止、下流への SCIM の送信、監査 |
+| Gateway | トークンの検証、ツールの集合と変更度、段階によるツールの判定と `tools/list` の絞り込み、ツールごとの規則（引数の条件、承認を求める条件、回数の上限と数え上げ）、上流と上流の資格情報（外部サービスのトークンを含む） |
 
-#### 割当をスコープとしてトークンに載せる
+#### 割当を、トークンの形とクレームの形で公開する
 
-割当の段階（読み取りだけ、取り消せる変更まで、すべて）は、接続先ごとの三つのスコープとして表す。
+割当の段階（読み取りだけ、取り消せる変更まで、すべて）は、接続先ごとに持つ一つの値である。
+IdMagic はこれを、Gateway の型に応じて次の二つの形で公開する。
+Gateway の判定には IdMagic の独自 API を使わせず、IdMagic の Gateway も同じ形だけで判定する。
+
+| 形 | 対象の Gateway | IdMagic が出すもの | Gateway の執行 |
+| --- | --- | --- | --- |
+| トークンの形 | リソースサーバー型（agentgateway、AgentCore Gateway、IdMagic の Gateway） | RFC 9068 のアクセストークン。`aud` は接続先、`scope` は段階のスコープ | ツールごとに判定する（agentgateway の CEL、IdMagic の Gateway の規則）か、Gateway の入口ごとに判定する（AgentCore の許可するスコープと要求のインターセプター） |
+| クレームの形 | ログイン連携型（Cloudflare MCP server portal、ContextForge） | Gateway をアプリケーションとして登録した OIDC の ID トークンに、接続先ごとの段階のクレームを載せる | Gateway に段階ごとの入口（ポータル、仮想サーバー）を作り、クレームの値を条件にした方針で振り分ける |
+
+段階のスコープは `mcp.read`、`mcp.write`、`mcp.destructive` であり、下位の段階も累積して載せる。
 IdMagic は、トークンを発行するときに、要求されたスコープを主体の現在の割当の範囲に絞る。
 本人の代理で動くエージェントのトークンは、本人とエージェントの両方の割当を満たす段階に絞る（REQ-AUTHORIZATION-004）。
-ツールとその変更度（`none`、`reversible`、`irreversible`）の正本は Gateway の設定である。
-Gateway は、ツールの変更度が求める段階のスコープがトークンにあるときだけ、そのツールを一覧に示して呼び出しを通す。
-変更度のないツールは、すべての段階のスコープを求める。
-スコープが足りないとき、Gateway は MCP の認可に従って 403 と `insufficient_scope` を返す。
 
+クレームの形は、ツールの単位ではなく、Gateway が作る段階ごとの入口の単位で効く。
+クレームの形で使う接続先も、IdMagic の側では一つの接続先であり、段階ごとの入口を別の接続先として登録しない。
+
+ツールとその変更度（`none`、`reversible`、`irreversible`）の一次情報源は、どちらの形でも Gateway の設定である。
+変更度のないツールは、すべての段階を求める。
 ツールの変更度は、管理者が Gateway の設定で確定する。
 MCP のツールの注釈は、ツールを取り込むときの初期値の提案にだけ使う。
 マネージド型の設定は IdMagic の管理画面で編集するが、それはマネージド型の Gateway の設定であり、アイデンティティの割当とは別に持つ。
 
-#### 取り消しを SSF で送り、遅れの上限をトークンの有効期間にする
+#### 取り消しを、製品が従う標準の手段で伝える
 
-IdMagic は SSF の送信者として、次の変化を受信者へ送る。
+Gateway 向けに失効を押し出す経路（SSF の受信、要求ごとの問い合わせ）は設けない。
+読んだ MCP Gateway のどれも、それを受けないからである。
+取り消しは、形ごとに次の手段で伝える。
 
-| 変化 | イベント |
-| --- | --- |
-| 割当の縮小、代行の取り消し | CAEP の `token-claims-change`。`claims` に新しいスコープを載せる |
-| セッションの失効、Agent の強制終了 | CAEP の `session-revoked` |
-| 利用者と Agent の無効化 | RISC の `account-disabled` |
-| 利用者と Agent の削除 | RISC の `account-purged` |
+| 形 | 割当の縮小 | 利用者と Agent の無効化、削除、強制終了 |
+| --- | --- | --- |
+| トークンの形 | トークンの更新のたびに割当へ絞り直す。遅れの上限はアクセストークンの有効期間 | 更新と取り直しを拒否する。遅れの上限はアクセストークンの有効期間 |
+| クレームの形 | Gateway がセッションかトークンの更新でログインを評価し直すまで遅れる | SCIM で Gateway に無効化と削除を送る。Cloudflare は削除でセッションを取り消す |
 
-SSF を受信する Gateway は、イベントの主体について、イベントの時刻より前に発行されたトークンを 401 で退ける。
-クライアントはトークンを取り直し、IdMagic は取り直しの時点の割当と失効を適用する。
-アカウントが削除されたときは、Gateway はその主体の外部サービスの接続も消す。
-
-遅れの上限は、どの構成でもアクセストークンの有効期間（600 秒）とする。
-SSF を受信する Gateway と、要求ごとに問い合わせる Gateway は、遅れをそれより短くする。
+アクセストークンの有効期間は接続先ごとに短くでき、デフォルトは 600 秒とする。
+Agent をすぐに止めたい接続先では、有効期間を短くする。
+クレームの形では、管理者が Gateway のセッションを短くして遅れを抑える。
 人の承認を求める呼び出しは、承認の使用を確定するために IdMagic へ問い合わせるので、その時点の割当と失効で止まる。
 
-#### 要求ごとの問い合わせを AuthZEN の形で任意にする
+SharedSignals の SSF の送信は、SSF の受信者一般のために残す。
+Gateway の要件にはしない。
 
-独自の評価 API は、AuthZEN Authorization API 1.0 の Access Evaluation に置き換え、即時の反映と承認の連携が要る構成だけが任意で使う。
-PEP は接続先に束縛した機密クライアントで認証し、提示されたトークンを `subject.properties` に入れて送る。
-IdMagic は主体をトークンから導き、`subject` の `type` と `id` がトークンから導いた主体と一致しなければ拒否する。
-任意の主体を問わせると、PEP の資格情報を持つ者が他人の権限を探索できるからである。
-承認の起票と一回の消費は、この問い合わせの `context` で行う。
-回数の上限は、この経路でも Gateway が数える。
+#### 判定の評価 API をなくし、承認の API だけを残す
+
+独自の評価 API はなくす。
+判定はトークンの形かクレームの形で足りる。
+
+人の承認の依頼、承認者への通知、承認の記録と一回の消費は、IdMagic が実行する。
+Gateway は、どの呼び出しに承認を求めるかの条件だけを持つ。
+読んだ MCP Gateway のどれも人の承認を持たないので、承認は IdMagic の Gateway の機能とし、承認の起票と一回の消費だけを行う API を残す。
+この API は、提示されたトークンの主体についてだけ起票し、任意の主体を問う入口にしない。
+PEP の資格情報を持つ者が、他人の権限を探索できないようにするためである。
 
 #### 回数の上限を Gateway の配置ごとに数える
 
-回数の上限の正本は Gateway の規則なので、数えるのも Gateway である。
+回数の上限の一次情報源は Gateway の規則なので、数えるのも Gateway である。
+読んだ MCP Gateway も、上限を Gateway の側に持つ。
 回数は Gateway の配置ごとに持ち、同じ接続先の複数の配置の間でも、マネージド型とセルフホスト型の間でも共有しない。
 マネージド型は IdMagic の DB で数え、セルフホスト型は手元で数える。
 セルフホスト型を複数台で動かして回数を共有したいときは、Envoy の Rate Limit サービスを任意で使う。
@@ -394,12 +429,13 @@ IdMagic は主体をトークンから導き、`subject` の `type` と `id` が
 #### 外部サービスのトークンを Gateway の側に置く
 
 外部サービスへのコネクタ、本人の接続、トークンの更新は、Gateway の側の部品として持つ。
+読んだ MCP Gateway も、上流の資格情報を自分で保管するか、トークン交換で得る。
+したがって、この部品は IdMagic の Gateway のためのものであり、別製品の Gateway には求めない。
 マネージド型とセルフホスト型の両方がこの部品を持つ。
-更新トークンは失うと利用者全員が同意をやり直すので正本であり、配置ごとに一か所の DB に暗号化して置き、更新の排他もそこで行う。
+更新トークンは失うと利用者全員が同意をやり直すので元のデータであり、配置ごとに一か所の DB に暗号化して置き、更新の排他もそこで行う。
 アクセストークンは更新トークンから取り直せるキャッシュとして扱う。
 本人の接続の画面は Gateway が配信し、本人の認証は Gateway を IdMagic の OIDC の RP にして行う。
 本人がその接続の利用を委任した根拠は、Gateway 宛てのトークンの主体が接続の持ち主と一致することに置き、認可詳細の種類 `token_vault_connection` を使わない。
-利用者の停止と削除は、SSF のイベントで接続に反映する。
 Auth0 の製品名である Token Vault の名前は使わない。
 
 #### 承認の影響度を段階と Gateway の申告から得る
@@ -410,14 +446,25 @@ Auth0 の製品名である Token Vault の名前は使わない。
 
 #### 別製品の Gateway が PEP になる条件
 
+トークンの形の Gateway には、次の条件を求める。
+
 | 区分 | 条件 |
 | --- | --- |
-| 必須 | RFC 9068 の JWT の署名、`iss`、`aud`、`exp` を検証する。`cnf.jkt` を持つトークンでは DPoP の証明を検証する（RFC 9449） |
-| 必須 | ツールの変更度と段階のスコープの対応で、`tools/call` を判定し、`tools/list` を絞り込む |
+| 必須 | RFC 9068 の JWT の署名、`iss`、`exp` を検証し、`aud` が経路の接続先と一致することを検証する。経路の間で `aud` の一覧を共有しない |
+| 必須 | ツールの変更度と段階のスコープの対応で、`tools/call` を拒否する |
 | 必須 | 提示されたトークンを上流へ渡さない（MCP の認可） |
-| 任意 | SSF の受信者になる。遅れを 600 秒より短くする |
-| 任意 | AuthZEN で要求ごとに問い合わせる。即時の反映と、IdMagic による人の承認を使う |
-| 任意 | 上流へのトークン交換（RFC 8693） |
+| 推奨 | `tools/list` から呼べないツールを除く |
+| 推奨 | スコープが足りないとき、403 と `insufficient_scope` で必要なスコープを示す |
+| 接続先が求めるとき | `cnf.jkt` を持つトークンで DPoP の証明を検証する（RFC 9449） |
+| 任意 | 上流へのトークン交換（RFC 8693）か ID-JAG |
+
+段階のスコープの名前は接続先に共通なので、`aud` だけが接続先を分ける。
+経路の間で `aud` の一覧を共有すると、ある接続先宛ての `mcp.destructive` のトークンが別の接続先でも通る。
+
+IdMagic は、接続先の登録が DPoP を求めるときだけ、トークンを DPoP で束縛する。
+DPoP を検証できない Gateway の前で束縛したトークンを発行すると、拒否されるか、`cnf` を無視して Bearer として通るかのどちらかになるからである。
+
+クレームの形の Gateway には、段階のクレームを条件にできる方針と、SCIM の無効化と削除でセッションを止めることを求める。
 
 #### 引き継ぐ判断
 
@@ -434,7 +481,6 @@ Auth0 の製品名である Token Vault の名前は使わない。
 
 - **割当の保存先**：割当は、関係タプルの組み込みの型 `idmagic_mcp_operation` に保存し続ける。管理者には型とタプルを見せない。
 - **廃止したもの**：テナントが定義する認可モデル、関係タプルの直接の編集、管理者が登録する認可詳細の型。業務データの単位の認可は業務システムの役割とする。
-- **承認の分担**：承認の依頼、承認者への通知、承認の記録と一回の消費は IdMagic が実行する。Gateway は、どの呼び出しに承認を求めるかの条件だけを持つ。
 - **Group の種別**：Group に人とエージェントの種別を持たせ、エージェントの Group はエージェントだけを含む。人の Group の割当をエージェントの許可の根拠にしない規則（REQ-AUTHORIZATION-016）を保ったまま、エージェントをまとめて割り当てられるようにするためである。
 - **本人の代理**：AI アプリは自分の ID を持たないので、本人の割当だけで動く。
 - **エージェントの一覧**：エージェントの一覧に AI アプリを並べない。読んだ製品はいずれも、自分の ID で動く Agent を、利用者が使うアプリと別に管理する。
@@ -447,17 +493,20 @@ Auth0 の製品名である Token Vault の名前は使わない。
 
 | 問い | 方式 | 採否と理由 | 再検討の条件 |
 | --- | --- | --- | --- |
-| 判定の分担 | 割当を段階のスコープにし、Gateway が手元で判定する | 採用。標準のトークンの検証とスコープの検査だけで、別製品の Gateway が判定できる。Gateway がなくても、スコープを検査するリソースサーバーで割当が効く | なし |
-| 判定の分担 | IdMagic が毎回判定する（最初の分担） | 不採用。独自 API を実装しない Gateway は割当を判定できず、別製品の Gateway を PEP に使えない | なし（即時の反映には AuthZEN を任意で使う） |
+| 判定の分担 | 割当を公開し、Gateway が手元で判定する | 採用。標準のトークンの検証とスコープの検査、またはログインのクレームだけで、別製品の Gateway が判定できる。Gateway がなくても、スコープを検査するリソースサーバーで割当が効く | なし |
+| 判定の分担 | IdMagic が毎回判定する（最初の分担） | 不採用。独自 API を実装しない Gateway は割当を判定できず、別製品の Gateway を PEP に使えない | なし |
+| 割当の公開の形 | トークンの形だけにする | 不採用。ログイン連携型の Gateway（Cloudflare、ContextForge）には IdMagic のアクセストークンが届かず、割当を使えない | なし |
+| 割当の公開の形 | ログイン連携型で、段階ごとの入口を別の接続先として登録する | 不採用。一つの割当が複数の接続先に分かれ、割当の一次情報源が二重になる | なし |
 | トークンへの載せ方 | ツールごとの `authorization_details` | 不採用。明細を送らない MCP クライアントがあり、トークンがツールの数だけ大きくなる | MCP のクライアントが明細を送るのが一般的になる |
 | トークンへの載せ方 | `roles` などの独自のクレーム | 不採用。接続先ごとの段階を表す標準の意味がなく、MCP のステップアップはスコープで行う | なし |
-| ツールの変更度の正本 | IdMagic に残す（最初の分担） | 不採用。Gateway の判定がツールの変更度を要するのに IdMagic にあると、別製品の Gateway は IdMagic の独自 API で取りに来る必要がある | Gateway なしでツールの単位を判定する経路が主な使い方になる |
-| ツールの変更度の正本 | MCP のツールの注釈から決める | 不採用。注釈は上流の自己申告であり、MCP 仕様も信頼しないことを求める | 上流のサーバーを信頼できるものとして登録する仕組みを持つ |
-| 取り消しの反映 | 短い有効期間だけに頼る | 不採用。遅れの上限としては残すが、SSF を受けられる Gateway でも縮められない | なし |
-| 取り消しの反映 | イントロスペクションを毎回求める | 不採用。要求ごとの往復を全構成に課すことになり、AuthZEN の任意の経路と役割が重なる | なし |
-| 要求ごとの問い合わせ | 独自の評価 API を残す | 不採用。同じ役割の標準があり、別製品の Gateway が使えない | AuthZEN で承認の連携を表せないと分かる |
-| 要求ごとの問い合わせ | 経路をなくす | 不採用。即時の反映と IdMagic による人の承認を使う手段がなくなる | なし |
-| 回数の上限 | IdMagic が数え、全配置で共有する（最初の分担） | 不採用。規則の正本は Gateway にあり、数えるためだけに要求ごとの往復が要る | 配置をまたいだ総回数の上限が要件になる |
+| ツールの変更度の一次情報源 | IdMagic に残す（最初の分担） | 不採用。Gateway の判定がツールの変更度を要するのに IdMagic にあると、別製品の Gateway は IdMagic の独自 API で取りに来る必要がある | Gateway なしでツールの単位を判定する経路が主な使い方になる |
+| ツールの変更度の一次情報源 | MCP のツールの注釈から決める | 不採用。注釈は上流の自己申告であり、MCP 仕様も信頼しないことを求める | 上流のサーバーを信頼できるものとして登録する仕組みを持つ |
+| 取り消しの反映 | Gateway 向けに SSF を送り、受信を任意にする（#219 の分担） | 不採用。読んだ MCP Gateway のどれも受信しない。受けるのが IdMagic の Gateway だけなら、有効期間を短くして同じ遅れを得られる | 主要な MCP Gateway が SSF の受信を備える |
+| 取り消しの反映 | イントロスペクションを毎回求める | 不採用。要求ごとの往復を全構成に課し、読んだ MCP Gateway も記載していない | なし |
+| 要求ごとの問い合わせ | 独自の評価 API を残す | 不採用。判定はトークンとクレームで足り、別製品の Gateway は使えない | なし |
+| 要求ごとの問い合わせ | AuthZEN の Access Evaluation に置き換える（#219 の分担） | 不採用。読んだ MCP Gateway に AuthZEN の PEP として動くものがなく、汎用の判定の入口はトークンの形と役割が重なる | 主要な MCP Gateway が AuthZEN の PEP を備える |
+| DPoP | 検証を Gateway の必須の条件にする | 不採用。読んだ MCP Gateway のどれも DPoP の検証を記載していない | 主要な MCP Gateway が DPoP を検証する |
+| 回数の上限 | IdMagic が数え、全配置で共有する（最初の分担） | 不採用。規則の一次情報源は Gateway にあり、数えるためだけに要求ごとの往復が要る | 配置をまたいだ総回数の上限が要件になる |
 | 外部サービスのトークン | IdMagic に残す（最初の分担） | 不採用。トークンを使うのは中継する側だけであり、別製品の Gateway からは独自 API で代理実行を頼むことになる | なし |
 | 外部サービスのトークン | マネージド型だけに持たせる | 不採用。ドメインの処理は両方で同じであり、閉じたネットワークの中の Gateway からも外部 SaaS を呼べるほうがよい | なし |
 | 外部サービスのトークン | アクセストークンを Agent に渡す（Okta、Auth0 の方式） | 不採用。渡した後の呼び出しを統制できず、漏洩の範囲が広がる | なし |
@@ -466,9 +515,13 @@ Auth0 の製品名である Token Vault の名前は使わない。
 
 ### 結果と再検討の条件
 
-別製品の Gateway は、JWT の検証とスコープの検査だけで、IdMagic の割当を接続先とツールの変更度の段階まで効かせられる。
-SSF の受信と AuthZEN は、遅れを縮めるときと、IdMagic による人の承認を使うときだけ要る。
-一方、SSF も AuthZEN も使わない構成では、割当の縮小と停止の反映に最大 600 秒かかる。
+リソースサーバー型の Gateway は、JWT の検証とスコープの検査だけで、IdMagic の割当を接続先とツールの変更度の段階まで効かせられる。
+ログイン連携型の Gateway は、ID トークンのクレームで、割当を Gateway の段階ごとの入口の単位まで効かせられる。
+どちらの形でも、IdMagic の独自 API は人の承認を使うときだけ要る。
+
+一方、割当の縮小と停止の反映は、トークンの形ではアクセストークンの有効期間まで、クレームの形では Gateway がログインを評価し直すまで遅れる。
+即時の停止は、有効期間を短くすることでしか得られない。
+人の承認は IdMagic の Gateway だけが使える。
 ツールの変更度を管理者が確かめる場所は Gateway の設定になり、セルフホスト型では設定ファイルに書く。
 回数の上限は配置ごとになり、配置をまたいだ総回数は数えない。
 セルフホスト型は外部サービスのトークンを保管するために DB と鍵を持ち、設定ファイルだけで動く形ではなくなる。
@@ -476,13 +529,18 @@ SSF の受信と AuthZEN は、遅れを縮めるときと、IdMagic による�
 
 要件は、この分担の実装が終わるまで、IdMagic が毎回判定する最初の分担を定める。
 
-同種の製品が、ツールの分類や承認の条件をゲートウェイに置かず ID 基盤に置くように変わったとき、または、600 秒の遅れが許されない使い方が SSF も AuthZEN も使えない構成で主になったときに見直す。
+次のときに見直す。
+
+- 同種の製品が、ツールの分類や承認の条件を Gateway に置かず ID 基盤に置くように変わったとき。
+- 主要な MCP Gateway が、SSF の受信、AuthZEN の PEP、DPoP の検証、人の承認の連携のいずれかを備えたとき。
+- 有効期間の遅れが許されない使い方が主になったとき。
 
 ### 関連する要件
 
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-062、REQ-OAUTH2-083、REQ-OAUTH2-099 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
+| REQ-OAUTH2-124 | [トークン](../../modules/oauth2/features/token.md) |
 | REQ-OAUTH2-091、REQ-OAUTH2-123 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
 | REQ-OAUTH2-098 | [同意](../../modules/oauth2/features/consent.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
