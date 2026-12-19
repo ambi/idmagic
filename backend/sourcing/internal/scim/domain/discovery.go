@@ -40,6 +40,15 @@ func UserCoreSchema() Schema {
 // costCenter, division, and organization are out of scope.
 const EnterpriseUserSchemaURN = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
 
+const DirectoryUserSchemaURN = "urn:ietf:params:scim:schemas:extension:idmagic:2.0:User"
+
+func DirectoryUserSchema() Schema {
+	return Schema{Schemas: []string{"urn:ietf:params:scim:schemas:core:2.0:Schema"}, ID: DirectoryUserSchemaURN, Name: "IdMagicDirectoryUser", Description: "AD source attributes", Attributes: []SchemaAttribute{
+		{Name: "onPremisesImmutableId", Type: "string", CaseExact: true, Mutability: "immutable", Returned: "default"},
+		{Name: "onPremisesUserPrincipalName", Type: "string", Mutability: "readWrite", Returned: "default"},
+	}}
+}
+
 // EnterpriseUserSchema describes the RFC7643-ENTERPRISE-EXTENSION
 // adoption:partial attribute subset this server implements, for
 // GetScimSchemas.

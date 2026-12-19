@@ -23,8 +23,36 @@ func (q *Queries) DeleteScimUserRef(ctx context.Context, arg DeleteScimUserRefPa
 	return err
 }
 
+const findScimUserRefByAnchor = `-- name: FindScimUserRefByAnchor :one
+SELECT tenant_id, scim_id, user_id, source_token_id, source_anchor, delegation_connector_id, delegation_external_id, delegation_revision, created_at, updated_at FROM scim_user_refs WHERE tenant_id = $1 AND source_token_id = $2 AND source_anchor = $3 AND source_anchor <> ''
+`
+
+type FindScimUserRefByAnchorParams struct {
+	TenantID      string
+	SourceTokenID string
+	SourceAnchor  string
+}
+
+func (q *Queries) FindScimUserRefByAnchor(ctx context.Context, arg FindScimUserRefByAnchorParams) (*ScimUserRef, error) {
+	row := q.db.QueryRow(ctx, findScimUserRefByAnchor, arg.TenantID, arg.SourceTokenID, arg.SourceAnchor)
+	var i ScimUserRef
+	err := row.Scan(
+		&i.TenantID,
+		&i.ScimID,
+		&i.UserID,
+		&i.SourceTokenID,
+		&i.SourceAnchor,
+		&i.DelegationConnectorID,
+		&i.DelegationExternalID,
+		&i.DelegationRevision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 const findScimUserRefByScimID = `-- name: FindScimUserRefByScimID :one
-SELECT tenant_id, scim_id, user_id FROM scim_user_refs WHERE tenant_id = $1 AND scim_id = $2
+SELECT tenant_id, scim_id, user_id, source_token_id, source_anchor, delegation_connector_id, delegation_external_id, delegation_revision, created_at, updated_at FROM scim_user_refs WHERE tenant_id = $1 AND scim_id = $2
 `
 
 type FindScimUserRefByScimIDParams struct {
@@ -32,21 +60,26 @@ type FindScimUserRefByScimIDParams struct {
 	ScimID   string
 }
 
-type FindScimUserRefByScimIDRow struct {
-	TenantID string
-	ScimID   string
-	UserID   string
-}
-
-func (q *Queries) FindScimUserRefByScimID(ctx context.Context, arg FindScimUserRefByScimIDParams) (*FindScimUserRefByScimIDRow, error) {
+func (q *Queries) FindScimUserRefByScimID(ctx context.Context, arg FindScimUserRefByScimIDParams) (*ScimUserRef, error) {
 	row := q.db.QueryRow(ctx, findScimUserRefByScimID, arg.TenantID, arg.ScimID)
-	var i FindScimUserRefByScimIDRow
-	err := row.Scan(&i.TenantID, &i.ScimID, &i.UserID)
+	var i ScimUserRef
+	err := row.Scan(
+		&i.TenantID,
+		&i.ScimID,
+		&i.UserID,
+		&i.SourceTokenID,
+		&i.SourceAnchor,
+		&i.DelegationConnectorID,
+		&i.DelegationExternalID,
+		&i.DelegationRevision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return &i, err
 }
 
 const findScimUserRefByUserID = `-- name: FindScimUserRefByUserID :one
-SELECT tenant_id, scim_id, user_id FROM scim_user_refs WHERE tenant_id = $1 AND user_id = $2
+SELECT tenant_id, scim_id, user_id, source_token_id, source_anchor, delegation_connector_id, delegation_external_id, delegation_revision, created_at, updated_at FROM scim_user_refs WHERE tenant_id = $1 AND user_id = $2
 `
 
 type FindScimUserRefByUserIDParams struct {
@@ -54,21 +87,26 @@ type FindScimUserRefByUserIDParams struct {
 	UserID   string
 }
 
-type FindScimUserRefByUserIDRow struct {
-	TenantID string
-	ScimID   string
-	UserID   string
-}
-
-func (q *Queries) FindScimUserRefByUserID(ctx context.Context, arg FindScimUserRefByUserIDParams) (*FindScimUserRefByUserIDRow, error) {
+func (q *Queries) FindScimUserRefByUserID(ctx context.Context, arg FindScimUserRefByUserIDParams) (*ScimUserRef, error) {
 	row := q.db.QueryRow(ctx, findScimUserRefByUserID, arg.TenantID, arg.UserID)
-	var i FindScimUserRefByUserIDRow
-	err := row.Scan(&i.TenantID, &i.ScimID, &i.UserID)
+	var i ScimUserRef
+	err := row.Scan(
+		&i.TenantID,
+		&i.ScimID,
+		&i.UserID,
+		&i.SourceTokenID,
+		&i.SourceAnchor,
+		&i.DelegationConnectorID,
+		&i.DelegationExternalID,
+		&i.DelegationRevision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return &i, err
 }
 
 const listScimUserRefsByUserIDs = `-- name: ListScimUserRefsByUserIDs :many
-SELECT tenant_id, scim_id, user_id FROM scim_user_refs
+SELECT tenant_id, scim_id, user_id, source_token_id, source_anchor, delegation_connector_id, delegation_external_id, delegation_revision, created_at, updated_at FROM scim_user_refs
 WHERE tenant_id = $1 AND user_id = ANY($2::text[]::uuid[])
 `
 
@@ -77,24 +115,29 @@ type ListScimUserRefsByUserIDsParams struct {
 	UserIds  []string
 }
 
-type ListScimUserRefsByUserIDsRow struct {
-	TenantID string
-	ScimID   string
-	UserID   string
-}
-
 // 接続は uuid を text として登録しているが、uuid[] の要素はバイナリで符号化されるため、
 // 配列は text[] で受け取ってから uuid[] にする。
-func (q *Queries) ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUserRefsByUserIDsParams) ([]*ListScimUserRefsByUserIDsRow, error) {
+func (q *Queries) ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUserRefsByUserIDsParams) ([]*ScimUserRef, error) {
 	rows, err := q.db.Query(ctx, listScimUserRefsByUserIDs, arg.TenantID, arg.UserIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*ListScimUserRefsByUserIDsRow
+	var items []*ScimUserRef
 	for rows.Next() {
-		var i ListScimUserRefsByUserIDsRow
-		if err := rows.Scan(&i.TenantID, &i.ScimID, &i.UserID); err != nil {
+		var i ScimUserRef
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ScimID,
+			&i.UserID,
+			&i.SourceTokenID,
+			&i.SourceAnchor,
+			&i.DelegationConnectorID,
+			&i.DelegationExternalID,
+			&i.DelegationRevision,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -106,20 +149,81 @@ func (q *Queries) ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUse
 }
 
 const saveScimUserRef = `-- name: SaveScimUserRef :exec
-INSERT INTO scim_user_refs (tenant_id, scim_id, user_id)
-VALUES ($1, $2, $3)
+INSERT INTO scim_user_refs (tenant_id, scim_id, user_id, source_token_id, source_anchor)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (tenant_id, scim_id) DO UPDATE SET
     user_id=EXCLUDED.user_id,
     updated_at=now()
 `
 
 type SaveScimUserRefParams struct {
-	TenantID string
-	ScimID   string
-	UserID   string
+	TenantID      string
+	ScimID        string
+	UserID        string
+	SourceTokenID string
+	SourceAnchor  string
 }
 
 func (q *Queries) SaveScimUserRef(ctx context.Context, arg SaveScimUserRefParams) error {
-	_, err := q.db.Exec(ctx, saveScimUserRef, arg.TenantID, arg.ScimID, arg.UserID)
+	_, err := q.db.Exec(ctx, saveScimUserRef,
+		arg.TenantID,
+		arg.ScimID,
+		arg.UserID,
+		arg.SourceTokenID,
+		arg.SourceAnchor,
+	)
 	return err
+}
+
+const setScimUserDelegation = `-- name: SetScimUserDelegation :execrows
+UPDATE scim_user_refs SET delegation_connector_id = $1, delegation_external_id = $2, delegation_revision = delegation_revision + 1
+WHERE tenant_id = $3 AND scim_id = $4 AND delegation_revision = $5
+`
+
+type SetScimUserDelegationParams struct {
+	DelegationConnectorID string
+	DelegationExternalID  string
+	TenantID              string
+	ScimID                string
+	DelegationRevision    int64
+}
+
+func (q *Queries) SetScimUserDelegation(ctx context.Context, arg SetScimUserDelegationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setScimUserDelegation,
+		arg.DelegationConnectorID,
+		arg.DelegationExternalID,
+		arg.TenantID,
+		arg.ScimID,
+		arg.DelegationRevision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setScimUserSourceAnchor = `-- name: SetScimUserSourceAnchor :execrows
+UPDATE scim_user_refs SET source_anchor = $1
+WHERE tenant_id = $2 AND scim_id = $3 AND source_token_id = $4
+  AND (source_anchor = '' OR source_anchor = $1)
+`
+
+type SetScimUserSourceAnchorParams struct {
+	SourceAnchor  string
+	TenantID      string
+	ScimID        string
+	SourceTokenID string
+}
+
+func (q *Queries) SetScimUserSourceAnchor(ctx context.Context, arg SetScimUserSourceAnchorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setScimUserSourceAnchor,
+		arg.SourceAnchor,
+		arg.TenantID,
+		arg.ScimID,
+		arg.SourceTokenID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

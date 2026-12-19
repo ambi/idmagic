@@ -61,6 +61,10 @@ func New(repository directoryinternalports.ConnectorRepository, replay tokens_jo
 }
 
 func (s *Service) Create(ctx context.Context, tenantID, displayName string) (Grant, error) {
+	return s.CreateWithSCIMSource(ctx, tenantID, displayName, "", "")
+}
+
+func (s *Service) CreateWithSCIMSource(ctx context.Context, tenantID, displayName, sourceTokenID, upnAttribute string) (Grant, error) {
 	token, hash, err := newEnrollmentToken()
 	if err != nil {
 		return Grant{}, err
@@ -70,6 +74,7 @@ func (s *Service) Create(ctx context.Context, tenantID, displayName string) (Gra
 	if err != nil {
 		return Grant{}, err
 	}
+	connector.ScimSourceTokenID, connector.ScimUPNAttribute = sourceTokenID, upnAttribute
 	if err := s.repository.Create(ctx, connector); err != nil {
 		return Grant{}, err
 	}

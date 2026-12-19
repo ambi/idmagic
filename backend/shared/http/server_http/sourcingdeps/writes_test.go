@@ -26,6 +26,7 @@ import (
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
 	"github.com/ambi/idmagic/backend/sourcing"
 	directoryports "github.com/ambi/idmagic/backend/sourcing/directory/ports"
+	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -136,7 +137,7 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 			if resource == "user" {
 				workflowID = seedCreationWorkflow(t, governance, tenant.ID, now)
 				create = func() error {
-					_, err := writes.CreateUser(ctx, "external", &userdomain.User{
+					_, err := writes.CreateUser(ctx, scimports.ScimUserRef{ScimID: "external"}, &userdomain.User{
 						TenantID: tenant.ID, PreferredUsername: "from-scim", CreatedAt: now,
 					})
 					return err

@@ -3,3 +3,20 @@
 //   sqlc v1.31.1
 
 package db_postgres
+
+import (
+	"time"
+)
+
+type ScimUserRef struct {
+	TenantID              string
+	ScimID                string
+	UserID                string
+	SourceTokenID         string
+	SourceAnchor          string
+	DelegationConnectorID string
+	DelegationExternalID  string
+	DelegationRevision    int64
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}

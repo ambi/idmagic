@@ -13,16 +13,19 @@ type Querier interface {
 	DeleteScimUserRef(ctx context.Context, arg DeleteScimUserRefParams) error
 	FindScimGroupRefByGroupID(ctx context.Context, arg FindScimGroupRefByGroupIDParams) (*FindScimGroupRefByGroupIDRow, error)
 	FindScimGroupRefByScimID(ctx context.Context, arg FindScimGroupRefByScimIDParams) (*FindScimGroupRefByScimIDRow, error)
-	FindScimUserRefByScimID(ctx context.Context, arg FindScimUserRefByScimIDParams) (*FindScimUserRefByScimIDRow, error)
-	FindScimUserRefByUserID(ctx context.Context, arg FindScimUserRefByUserIDParams) (*FindScimUserRefByUserIDRow, error)
+	FindScimUserRefByAnchor(ctx context.Context, arg FindScimUserRefByAnchorParams) (*ScimUserRef, error)
+	FindScimUserRefByScimID(ctx context.Context, arg FindScimUserRefByScimIDParams) (*ScimUserRef, error)
+	FindScimUserRefByUserID(ctx context.Context, arg FindScimUserRefByUserIDParams) (*ScimUserRef, error)
 	// 接続は uuid を text として登録しているが、uuid[] の要素はバイナリで符号化されるため、
 	// 配列は text[] で受け取ってから uuid[] にする。
 	ListScimGroupRefsByGroupIDs(ctx context.Context, arg ListScimGroupRefsByGroupIDsParams) ([]*ListScimGroupRefsByGroupIDsRow, error)
 	// 接続は uuid を text として登録しているが、uuid[] の要素はバイナリで符号化されるため、
 	// 配列は text[] で受け取ってから uuid[] にする。
-	ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUserRefsByUserIDsParams) ([]*ListScimUserRefsByUserIDsRow, error)
+	ListScimUserRefsByUserIDs(ctx context.Context, arg ListScimUserRefsByUserIDsParams) ([]*ScimUserRef, error)
 	SaveScimGroupRef(ctx context.Context, arg SaveScimGroupRefParams) error
 	SaveScimUserRef(ctx context.Context, arg SaveScimUserRefParams) error
+	SetScimUserDelegation(ctx context.Context, arg SetScimUserDelegationParams) (int64, error)
+	SetScimUserSourceAnchor(ctx context.Context, arg SetScimUserSourceAnchorParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -26,8 +26,59 @@ func (r *ScimRepository) SaveUserRef(_ context.Context, ref *scimports.ScimUserR
 	if r.userRefs[ref.TenantID] == nil {
 		r.userRefs[ref.TenantID] = make(map[string]*scimports.ScimUserRef)
 	}
+	for _, existing := range r.userRefs[ref.TenantID] {
+		if existing.ScimID != ref.ScimID && ref.SourceAnchor != "" && existing.SourceTokenID == ref.SourceTokenID && existing.SourceAnchor == ref.SourceAnchor {
+			return scimports.ErrSourceConflict
+		}
+	}
 	cloned := *ref
 	r.userRefs[ref.TenantID][ref.ScimID] = &cloned
+	return nil
+}
+
+func (r *ScimRepository) FindUserRefByAnchor(_ context.Context, tenantID, tokenID, anchor string) (*scimports.ScimUserRef, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, ref := range r.userRefs[tenantID] {
+		if anchor != "" && ref.SourceTokenID == tokenID && ref.SourceAnchor == anchor {
+			cloned := *ref
+			return &cloned, nil
+		}
+	}
+	return nil, nil
+}
+
+func (r *ScimRepository) SetUserSourceAnchor(_ context.Context, ref scimports.ScimUserRef) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	current := r.userRefs[ref.TenantID][ref.ScimID]
+	if current == nil || current.SourceTokenID != ref.SourceTokenID || current.SourceAnchor != "" && current.SourceAnchor != ref.SourceAnchor {
+		return scimports.ErrSourceConflict
+	}
+	for _, existing := range r.userRefs[ref.TenantID] {
+		if existing.ScimID != ref.ScimID && existing.SourceTokenID == ref.SourceTokenID && existing.SourceAnchor == ref.SourceAnchor {
+			return scimports.ErrSourceConflict
+		}
+	}
+	current.SourceAnchor = ref.SourceAnchor
+	return nil
+}
+
+func (r *ScimRepository) SetUserDelegation(_ context.Context, ref scimports.ScimUserRef) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	current := r.userRefs[ref.TenantID][ref.ScimID]
+	if current == nil || current.DelegationRevision != ref.DelegationRevision {
+		return scimports.ErrSourceConflict
+	}
+	for _, existing := range r.userRefs[ref.TenantID] {
+		if existing.ScimID != ref.ScimID && ref.DelegationConnectorID != "" && existing.DelegationConnectorID == ref.DelegationConnectorID && existing.DelegationExternalID == ref.DelegationExternalID {
+			return scimports.ErrSourceConflict
+		}
+	}
+	current.DelegationConnectorID = ref.DelegationConnectorID
+	current.DelegationExternalID = ref.DelegationExternalID
+	current.DelegationRevision++
 	return nil
 }
 

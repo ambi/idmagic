@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
@@ -28,15 +29,21 @@ func (r *ConnectorRepository) Create(ctx context.Context, c directorydomain.Conn
 	if err != nil {
 		return err
 	}
-	return New(r.Pool).CreateDirectoryConnector(ctx, CreateDirectoryConnectorParams{
+	err = New(r.Pool).CreateDirectoryConnector(ctx, CreateDirectoryConnectorParams{
 		ID: c.ID, TenantID: c.TenantID, DisplayName: c.DisplayName, Status: string(c.Status),
 		EnrollmentTokenHash: text(c.EnrollmentTokenHash), EnrollmentExpiresAt: instant(c.EnrollmentExpiresAt),
 		PublicKey: publicKey, KeyID: text(c.KeyID), CreatedAt: c.CreatedAt,
 		EnrolledAt: optional(c.EnrolledAt), LastSeenAt: optional(c.LastSeenAt), DisabledAt: optional(c.DisabledAt),
 		Revision:            c.Revision,
 		EncryptionPublicKey: encryptionKey, EncryptionKeyID: text(c.EncryptionKeyID), DelegatedAuthentication: c.DelegatedAuthentication,
+		ScimSourceTokenID: c.ScimSourceTokenID, ScimUpnAttribute: c.ScimUPNAttribute,
 		AccidentalDeletionCountThreshold: int32(c.Thresholds.Count), AccidentalDeletionPercentThreshold: int32(c.Thresholds.Percent), //nolint:gosec // 検証済みの INTEGER の範囲。
 	})
+	var pgerr *pgconn.PgError
+	if errors.As(err, &pgerr) && pgerr.ConstraintName == "directory_connectors_scim_source_key" {
+		return directoryinternalports.ErrSourceConfigured
+	}
+	return err
 }
 
 func (r *ConnectorRepository) Update(ctx context.Context, c directorydomain.Connector) error {
@@ -122,6 +129,7 @@ func toDomain(row *DirectoryConnector) (directorydomain.Connector, error) {
 		EnrollmentTokenHash: row.EnrollmentTokenHash.String, KeyID: row.KeyID.String,
 		CreatedAt: row.CreatedAt.UTC(), Revision: row.Revision,
 		EncryptionKeyID: row.EncryptionKeyID.String, DelegatedAuthentication: row.DelegatedAuthentication,
+		ScimSourceTokenID: row.ScimSourceTokenID, ScimUPNAttribute: row.ScimUpnAttribute,
 		Thresholds: directorydomain.DisableThresholds{Count: int(row.AccidentalDeletionCountThreshold), Percent: int(row.AccidentalDeletionPercentThreshold)},
 		EnrolledAt: pointer(row.EnrolledAt), LastSeenAt: pointer(row.LastSeenAt), DisabledAt: pointer(row.DisabledAt),
 	}

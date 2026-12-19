@@ -1686,6 +1686,8 @@ export type DirectoryConnector = {
   disabled_at?: string
   delegated_authentication_enabled?: boolean
   encryption_key_id?: string
+  scim_source_token_id?: string
+  scim_upn_attribute?: string
   accidental_deletion_count_threshold: number
   accidental_deletion_percent_threshold: number
 }

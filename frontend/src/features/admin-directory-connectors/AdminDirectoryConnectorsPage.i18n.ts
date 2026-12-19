@@ -18,6 +18,13 @@ export const adminDirectoryConnectorsDictionary = defineDictionary(
 
     displayNameLabel: '表示名',
     displayNameHelp: '取り込み元が分かる名前を付けます。200 文字までです。',
+    scimSourceToken: '信頼する SCIM API トークンの ID',
+    scimSourceNone: 'ディレクトリ同期',
+    scimSourceHelp:
+      '指定すると、SCIM ユーザーの AD 認証専用 Connector を登録します。通常の同期には空欄にします。',
+    scimUPNAttribute: '元の AD UPN の保存先',
+    scimUPNNone: '保存しない',
+    scimUPNHelp: '保存先の文字列型カスタム属性のキーを指定します。',
     saveFailedError: 'Connector を登録できませんでした。',
 
     statusAwaitingEnrollment: '登録待ち',
@@ -118,6 +125,13 @@ export const adminDirectoryConnectorsDictionary = defineDictionary(
 
     displayNameLabel: 'Display name',
     displayNameHelp: 'A name that identifies the source, up to 200 characters.',
+    scimSourceToken: 'Trusted SCIM API token ID',
+    scimSourceNone: 'Directory synchronization',
+    scimSourceHelp:
+      'Enter an ID to register an AD authentication-only connector for SCIM users. Leave empty for directory synchronization.',
+    scimUPNAttribute: 'Original AD UPN destination',
+    scimUPNNone: 'Do not store',
+    scimUPNHelp: 'Enter the key of a custom string attribute.',
     saveFailedError: "Couldn't register the connector.",
 
     statusAwaitingEnrollment: 'Awaiting enrollment',

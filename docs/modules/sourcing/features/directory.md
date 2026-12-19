@@ -387,6 +387,7 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 - 有効な Connector が暗号化能力を登録したとき、Sourcing は、署名用とは別の公開 P-256 の JWK とその鍵の ID を登録済みの署名鍵に束縛する。
 - 委譲対象の User の照合を求められたとき、Sourcing は、一意な要求 ID、tenant、Connector、鍵の ID、操作 `verify_password`、外部の不変 ID、パスワードと発行から 5 秒の期限を JWE `ECDH-ES` と `A256GCM` で暗号化し、Connector の要求キューへ置く。
 - 指定された Connector に対応する代替識別子の照合を求められたとき、Sourcing は、操作 `verify_password_for_identifier` と、カスタム属性キーおよび提示された識別子を暗号化する。
+- SCIM User の AD アカウントの関連付けの検証を求められたとき、Sourcing は、操作 `verify_source_anchor` と、objectGUID および sourceAnchor を暗号化する。
 - 対応する Connector が異なるか委譲認証が無効の場合、Sourcing は、要求を作らず拒否する。
 - 要求を保存するとき、Sourcing は、暗号文と相関用の情報だけを短期保持し、平文とパスワードのハッシュを保存せず、平文と暗号文をログとイベントに出さない。
 - Connector が取得を要求したとき、Sourcing は、既存の JWT の認証を適用し、その tenant、Connector、鍵と設定の世代の未配信かつ期限内の要求を一件だけ返し、配信と同時に保存先の暗号文を消す。
@@ -398,6 +399,26 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 - 期限に達するか呼び出し元が切断した場合、Sourcing は、照合を失敗させ、要求を削除し、再配送しない。
 - 過去の期限切れの要求を検出したとき、Sourcing は、残った暗号文と結果を削除する。
 - 同じ Connector の期限内の未完了要求が 64 件に達した場合、Sourcing は、新しい照合を通信不能として拒否し、キューを増やさない。
+
+### 認証専用 Connector の作成
+
+#### REQ-SOURCING-032 管理者は信頼する SCIM の取り込み元を Connector に束縛できる
+
+- 管理者が Connector の作成で SCIM API トークンの ID と任意の AD UPN の保存先カスタム属性キーを指定したとき、Sourcing は、それらを認証専用 Connector の設定として保存する。
+- 同じテナントで同じ取り込み元を構成済みの場合、Sourcing は、作成を拒否する。
+- 認証専用 Connector から取り込みの実行の開始を受けた場合、Sourcing は、409 で拒否する。
+
+### SCIM User の委譲認証の関連付け
+
+#### REQ-SOURCING-034 管理者は検証済みの AD アカウントを SCIM User に関連付けられる
+
+- 管理者が認証専用 Connector と User ID、AD の objectGUID の標準 base64 表記を指定したとき、Sourcing は、User にローカルパスワードがなく、同じテナントの SCIM の対応に信頼する取り込み元と不変 ID が記録され、Connector が有効な委譲能力を持つことを確認する。
+- 関連付けの検証を求められたとき、Sourcing は、Connector に objectGUID と sourceAnchor の照合を依頼する。
+- 対象範囲に sourceAnchor を持つ AD エントリが一つだけあり、その objectGUID と指定値が一致した場合、Sourcing は、認証の対応を保存する。
+- 不変 ID の欠落、重複、不一致または別の User に関連付け済みの AD アカウントを検出した場合、Sourcing は、関連付けを拒否し User を変更しない。
+- 関連付け済みの User のパスワード照合を求められたとき、Sourcing は、objectGUID を使って照合を依頼する。
+- Connector が停止したか委譲が無効の場合、Sourcing は、照合を拒否する。
+- 管理者が関連付けの解除を要求したとき、Sourcing は、その認証の対応を消し、保留中の照合結果を無効にし、User と SCIM の対応を保持する。
 
 ### 管理者による委譲認証の設定
 

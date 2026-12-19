@@ -49,6 +49,8 @@ type Connector struct {
 	DelegatedAuthentication bool
 	EncryptionPublicKey     map[string]any
 	EncryptionKeyID         string
+	ScimSourceTokenID       string
+	ScimUPNAttribute        string
 }
 
 // NewConnector は、登録トークンのハッシュを持つ登録待ちの Connector を作る。

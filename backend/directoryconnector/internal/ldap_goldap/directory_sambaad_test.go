@@ -125,6 +125,31 @@ func TestDelegatedPasswordAgainstSambaAD(t *testing.T) {
 	if got := directory.VerifyPassword(t.Context(), scope, alice.ExternalID, testing_sambaad.AlicePassword); got != "accepted" {
 		t.Fatalf("alice's password: %s, want accepted", got)
 	}
+	//spec:covers REQ-SOURCING-034: AD の sourceAnchor が objectGUID と異なる場合も同じエントリの不変 ID を照合する。
+	if got := directory.VerifySourceAnchor(t.Context(), scope, alice.ExternalID, alice.ExternalID, "objectGUID"); got != "accepted" {
+		t.Fatalf("objectGUID verification: %s", got)
+	}
+	anchor := []byte("0123456789abcdef")
+	anchorValue := base64.StdEncoding.EncodeToString(anchor)
+	server.Do(t, func(conn *ldap.Conn) error {
+		change := ldap.NewModifyRequest("CN=alice,"+testing_sambaad.UsersDN, nil)
+		change.Replace("mS-DS-ConsistencyGuid", []string{string(anchor)})
+		return conn.Modify(change)
+	})
+	if got := directory.VerifySourceAnchor(t.Context(), scope, alice.ExternalID, anchorValue, "mS-DS-ConsistencyGuid"); got != "accepted" {
+		t.Fatalf("ConsistencyGuid verification: %s", got)
+	}
+	if got := directory.VerifySourceAnchor(t.Context(), scope, alice.ExternalID, alice.ExternalID, "mS-DS-ConsistencyGuid"); got != "invalid_credentials" {
+		t.Fatalf("mismatched sourceAnchor: %s", got)
+	}
+	server.Do(t, func(conn *ldap.Conn) error {
+		change := ldap.NewModifyRequest("CN=svc-sso,"+testing_sambaad.UsersDN, nil)
+		change.Replace("mS-DS-ConsistencyGuid", []string{string(anchor)})
+		return conn.Modify(change)
+	})
+	if got := directory.VerifySourceAnchor(t.Context(), scope, alice.ExternalID, anchorValue, "mS-DS-ConsistencyGuid"); got == "accepted" {
+		t.Fatal("duplicated sourceAnchor accepted")
+	}
 	if got := directory.VerifyPassword(t.Context(), scope, alice.ExternalID, "wrong-password"); got != "invalid_credentials" {
 		t.Fatalf("a wrong password: %s, want invalid_credentials", got)
 	}

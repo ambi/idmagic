@@ -23,6 +23,18 @@ export const delegatedAuthenticationDictionary = defineDictionary(
     testDescription:
       'この Connector から取り込んだユーザーの ID と AD のパスワードを入力します。試験はログインセッションを発行しません。',
     userID: 'ユーザーの ID',
+    scimLinkTitle: 'SCIM ユーザーとの関連付け',
+    sourceToken: 'SCIM API トークンの ID',
+    upnAttribute: 'AD UPN の保存先',
+    adObjectGUID: 'AD の objectGUID（base64）',
+    link: '検証して関連付ける',
+    unlink: '関連付けを解除する',
+    linked: 'AD 認証の関連付けを保存しました。',
+    unlinked: 'AD 認証の関連付けを解除しました。',
+    linkFailed:
+      '関連付けを変更できませんでした。User、取り込み元、不変 ID と Connector の状態を確認してください。',
+    unlinkDescription:
+      'この User の AD パスワード認証を停止します。SCIM の User は残り、再度検証して関連付けられます。',
     password: 'AD のパスワード',
     test: '照合を試す',
     testing: '照合中…',
@@ -61,6 +73,18 @@ export const delegatedAuthenticationDictionary = defineDictionary(
     testDescription:
       'Enter the ID of a user imported by this connector and their AD password. This test does not issue a login session.',
     userID: 'User ID',
+    scimLinkTitle: 'SCIM user association',
+    sourceToken: 'SCIM API token ID',
+    upnAttribute: 'AD UPN destination',
+    adObjectGUID: 'AD objectGUID (base64)',
+    link: 'Verify and associate',
+    unlink: 'Remove association',
+    linked: 'AD authentication association saved.',
+    unlinked: 'AD authentication association removed.',
+    linkFailed:
+      "Couldn't change the association. Check the user, source, immutable ID, and connector status.",
+    unlinkDescription:
+      'AD password authentication for this user will stop. The SCIM user remains and can be associated again after verification.',
     password: 'AD password',
     test: 'Test credentials',
     testing: 'Testing…',

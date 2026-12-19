@@ -7,6 +7,7 @@ import (
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // ScimRepository は SCIM user-ref/group-ref を PostgreSQL に永続化する。クエリは
@@ -14,9 +15,54 @@ import (
 type ScimRepository struct{ Pool sharedpg.DB }
 
 func (r *ScimRepository) SaveUserRef(ctx context.Context, ref *scimports.ScimUserRef) error {
-	return New(r.Pool).SaveScimUserRef(ctx, SaveScimUserRefParams{
-		TenantID: ref.TenantID, ScimID: ref.ScimID, UserID: ref.UserID,
-	})
+	return sourceConflict(New(r.Pool).SaveScimUserRef(ctx, SaveScimUserRefParams{
+		TenantID: ref.TenantID, ScimID: ref.ScimID, UserID: ref.UserID, SourceTokenID: ref.SourceTokenID, SourceAnchor: ref.SourceAnchor,
+	}))
+}
+
+func sourceConflict(err error) error {
+	var pgerr *pgconn.PgError
+	if errors.As(err, &pgerr) && pgerr.Code == "23505" {
+		return scimports.ErrSourceConflict
+	}
+	return err
+}
+
+func refFromRow(row *ScimUserRef) *scimports.ScimUserRef {
+	return &scimports.ScimUserRef{TenantID: row.TenantID, ScimID: row.ScimID, UserID: row.UserID, SourceTokenID: row.SourceTokenID, SourceAnchor: row.SourceAnchor, DelegationConnectorID: row.DelegationConnectorID, DelegationExternalID: row.DelegationExternalID, DelegationRevision: row.DelegationRevision}
+}
+
+func (r *ScimRepository) FindUserRefByAnchor(ctx context.Context, tenantID, tokenID, anchor string) (*scimports.ScimUserRef, error) {
+	row, err := New(r.Pool).FindScimUserRefByAnchor(ctx, FindScimUserRefByAnchorParams{TenantID: tenantID, SourceTokenID: tokenID, SourceAnchor: anchor})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return refFromRow(row), nil
+}
+
+func (r *ScimRepository) SetUserSourceAnchor(ctx context.Context, ref scimports.ScimUserRef) error {
+	n, err := New(r.Pool).SetScimUserSourceAnchor(ctx, SetScimUserSourceAnchorParams{TenantID: ref.TenantID, ScimID: ref.ScimID, SourceTokenID: ref.SourceTokenID, SourceAnchor: ref.SourceAnchor})
+	if err != nil {
+		return sourceConflict(err)
+	}
+	if n != 1 {
+		return scimports.ErrSourceConflict
+	}
+	return nil
+}
+
+func (r *ScimRepository) SetUserDelegation(ctx context.Context, ref scimports.ScimUserRef) error {
+	n, err := New(r.Pool).SetScimUserDelegation(ctx, SetScimUserDelegationParams{TenantID: ref.TenantID, ScimID: ref.ScimID, DelegationConnectorID: ref.DelegationConnectorID, DelegationExternalID: ref.DelegationExternalID, DelegationRevision: ref.DelegationRevision})
+	if err != nil {
+		return sourceConflict(err)
+	}
+	if n != 1 {
+		return scimports.ErrSourceConflict
+	}
+	return nil
 }
 
 func (r *ScimRepository) FindUserRefByScimID(ctx context.Context, tenantID, scimID string) (*scimports.ScimUserRef, error) {
@@ -27,10 +73,13 @@ func (r *ScimRepository) FindUserRefByScimID(ctx context.Context, tenantID, scim
 	if err != nil {
 		return nil, err
 	}
-	return &scimports.ScimUserRef{TenantID: row.TenantID, ScimID: row.ScimID, UserID: row.UserID}, nil
+	return refFromRow(row), nil
 }
 
 func (r *ScimRepository) FindUserRefByUserID(ctx context.Context, tenantID, userID string) (*scimports.ScimUserRef, error) {
+	if !sharedpg.IsUUIDText(userID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindScimUserRefByUserID(ctx, FindScimUserRefByUserIDParams{TenantID: tenantID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -38,7 +87,7 @@ func (r *ScimRepository) FindUserRefByUserID(ctx context.Context, tenantID, user
 	if err != nil {
 		return nil, err
 	}
-	return &scimports.ScimUserRef{TenantID: row.TenantID, ScimID: row.ScimID, UserID: row.UserID}, nil
+	return refFromRow(row), nil
 }
 
 func (r *ScimRepository) FindUserRefsByUserIDs(ctx context.Context, tenantID string, userIDs []string) ([]*scimports.ScimUserRef, error) {
@@ -51,7 +100,7 @@ func (r *ScimRepository) FindUserRefsByUserIDs(ctx context.Context, tenantID str
 	}
 	result := make([]*scimports.ScimUserRef, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, &scimports.ScimUserRef{TenantID: row.TenantID, ScimID: row.ScimID, UserID: row.UserID})
+		result = append(result, refFromRow(row))
 	}
 	return result, nil
 }

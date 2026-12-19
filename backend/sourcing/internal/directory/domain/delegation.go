@@ -50,4 +50,5 @@ type PasswordPayload struct {
 	Password            string    `json:"password"`
 	IdentifierAttribute string    `json:"identifier_attribute,omitempty"`
 	Identifier          string    `json:"identifier,omitempty"`
+	SourceAnchor        string    `json:"source_anchor,omitempty"`
 }

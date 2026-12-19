@@ -76,6 +76,26 @@ func TestMainRefusesAnInvalidConfiguration(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-DIRECTORYCONNECTOR-011: 認証専用設定は AD に限定し、一回限りの同期を拒否する。
+func TestAuthenticationOnlyConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	base := baseConfig(t, dir, "https://idp.test/realms/acme")
+	option := "sync:\n  authentication_only: true\n"
+	if _, err := cli.LoadConfig(write(t, dir, "config.yaml", base+option)); err == nil {
+		t.Fatal("OpenLDAP authentication-only configuration accepted")
+	}
+	ad := strings.Replace(base, "dialect: openldap", "dialect: active_directory", 1)
+	path := write(t, dir, "config.yaml", ad+option)
+	config, err := cli.LoadConfig(path)
+	if err != nil || !config.AuthenticationOnly {
+		t.Fatalf("authentication-only configuration: %+v %v", config, err)
+	}
+	var stderr bytes.Buffer
+	if code := cli.Main(t.Context(), []string{"run", "-config", path, "-once"}, strings.NewReader(""), io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), "authentication-only") {
+		t.Fatalf("run -once=%d: %s", code, stderr.String())
+	}
+}
+
 // 設定のデフォルト値は仕様の値であり、page_size は 1 と 1000 を受け付ける。
 func TestLoadConfigAppliesTheDefaultsAndPageSizeBounds(t *testing.T) {
 	dir := t.TempDir()

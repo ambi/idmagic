@@ -2,12 +2,31 @@ package ports
 
 import (
 	"context"
+	"errors"
 )
 
+var ErrSourceConflict = errors.New("SCIM source correspondence conflict")
+
+type tokenIDKey struct{}
+
+func WithTokenID(ctx context.Context, tokenID string) context.Context {
+	return context.WithValue(ctx, tokenIDKey{}, tokenID)
+}
+
+func TokenID(ctx context.Context) string {
+	id, _ := ctx.Value(tokenIDKey{}).(string)
+	return id
+}
+
 type ScimUserRef struct {
-	TenantID string
-	ScimID   string
-	UserID   string
+	TenantID              string
+	ScimID                string
+	UserID                string
+	SourceTokenID         string
+	SourceAnchor          string
+	DelegationConnectorID string
+	DelegationExternalID  string
+	DelegationRevision    int64
 }
 
 type ScimGroupRef struct {
@@ -20,6 +39,9 @@ type ScimRepository interface {
 	SaveUserRef(ctx context.Context, ref *ScimUserRef) error
 	FindUserRefByScimID(ctx context.Context, tenantID, scimID string) (*ScimUserRef, error)
 	FindUserRefByUserID(ctx context.Context, tenantID, userID string) (*ScimUserRef, error)
+	FindUserRefByAnchor(ctx context.Context, tenantID, tokenID, anchor string) (*ScimUserRef, error)
+	SetUserSourceAnchor(ctx context.Context, ref ScimUserRef) error
+	SetUserDelegation(ctx context.Context, ref ScimUserRef) error
 	FindUserRefsByUserIDs(ctx context.Context, tenantID string, userIDs []string) ([]*ScimUserRef, error)
 	DeleteUserRef(ctx context.Context, tenantID, scimID string) error
 

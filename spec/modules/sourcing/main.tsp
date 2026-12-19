@@ -79,7 +79,7 @@ model GetScimSchemasError400 {
   @body body: GetScimSchemasError400Body;
 }
 
-@doc("SCIM 2.0 の /Schemas を読む。RFC7643-CORE-RESOURCES が扱う User と Group の属性と、RFC7643-ENTERPRISE-EXTENSION が扱う enterprise 拡張（urn:ietf:params:scim:schemas:extension:enterprise:2.0:User）の `employeeNumber`、`department`、`manager` を、それぞれの `type`、`multiValued`、`required`、`mutability`（readOnly または readWrite）、`returned`、`uniqueness` とともに示す。User の emails が単一の正規のメールアドレスへ射影されることと、Group の members の `referenceTypes` が User だけであることを示し、対応していないもの（phoneNumbers、addresses、メンバーとしての Group、costCenter、division、organization）は示さない。空の属性の配列は返さない。三つのスキーマは RFC 7644 の 4 節の ListResponse で返す。ソートとページングの引数は無視し、`filter` の引数には値が空でも 403 の ScimProtocolError を返す。")
+@doc("SCIM 2.0 の /Schemas を読む。RFC7643-CORE-RESOURCES が扱う User と Group の属性と、RFC7643-ENTERPRISE-EXTENSION が扱う enterprise 拡張（urn:ietf:params:scim:schemas:extension:enterprise:2.0:User）の `employeeNumber`、`department`、`manager` を、それぞれの `type`、`multiValued`、`required`、`mutability`（readOnly または readWrite）、`returned`、`uniqueness` とともに示す。User の emails が単一の正規のメールアドレスへ射影されることと、Group の members の `referenceTypes` が User だけであることを示し、対応していないもの（phoneNumbers、addresses、メンバーとしての Group、costCenter、division、organization）は示さない。空の属性の配列は返さない。信頼する SCIM 取り込み元に AD 連携拡張（urn:ietf:params:scim:schemas:extension:idmagic:2.0:User）の onPremisesImmutableId と onPremisesUserPrincipalName も示す。対応するスキーマを RFC 7644 の 4 節の ListResponse で返す。ソートとページングの引数は無視し、`filter` の引数には値が空でも 403 の ScimProtocolError を返す。")
 @TypeSpec.OpenAPI.operationId("GetScimSchemas")
 @route("/scim/v2/Schemas")
 @get
@@ -711,6 +711,27 @@ op ConfigureDirectoryDelegation(
   @body body: IdMagic.Contract.ConfigureDirectoryDelegationRequest
 ): DirectoryConnectorSuccess_200 | EnrollDirectoryConnectorError400 | IdMagic.Contract.AuthenticationRequiredResponse | DirectoryConnectorAdminWriteError403 | DirectoryConnectorNotFoundError404 | DelegationUnavailableError409;
 
+@doc("認証専用 Connector に SCIM User の AD アカウントを検証して関連付ける。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
+@TypeSpec.OpenAPI.operationId("LinkScimDirectoryUser")
+@route("/api/admin/v1/directory-connectors/{connector_id}/delegated-authentication/users/{user_id}")
+@put
+op LinkScimDirectoryUser(
+  @path connector_id: string,
+  @path user_id: string,
+  @body body: IdMagic.Contract.LinkScimDirectoryUserRequest
+): ReportDirectoryConnectorHeartbeatSuccess_204 | EnrollDirectoryConnectorError400 | IdMagic.Contract.AuthenticationRequiredResponse | DirectoryConnectorAdminWriteError403 | DirectoryConnectorNotFoundError404 | DelegationUnavailableError409;
+
+@doc("SCIM User の AD 認証の関連付けを解除する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
+@TypeSpec.OpenAPI.operationId("UnlinkScimDirectoryUser")
+@route("/api/admin/v1/directory-connectors/{connector_id}/delegated-authentication/users/{user_id}")
+@delete
+op UnlinkScimDirectoryUser(
+  @path connector_id: string,
+  @path user_id: string
+): ReportDirectoryConnectorHeartbeatSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DirectoryConnectorAdminWriteError403 | DirectoryConnectorNotFoundError404 | DelegationUnavailableError409;
+
 @doc("この Connector の User のパスワード照合を管理者が試す。試行を制限し、詳細な結果だけを返す。セッションとトークンを発行しない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
 @TypeSpec.OpenAPI.operationId("TestDirectoryDelegation")
@@ -774,7 +795,7 @@ model IngestionRunNotFoundError404 {
 op StartDirectoryIngestionRun(
   @header authorization: string,
   @body body: IdMagic.Contract.StartIngestionRunRequest
-): IngestionRunSuccess_201 | DirectoryIngestionError400 | DirectoryConnectorInvalidTokenError401 | IngestionRunBusyError409;
+): IngestionRunSuccess_201 | DirectoryIngestionError400 | DirectoryConnectorInvalidTokenError401 | IngestionRunBusyError409 | DelegationUnavailableError409;
 
 model DirectoryUserBatchSuccess_200 {
   @statusCode statusCode: 200;

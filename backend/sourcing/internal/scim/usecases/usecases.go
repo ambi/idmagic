@@ -32,12 +32,14 @@ func scimDeleted(user *userdomain.User) bool {
 }
 
 type Usecases struct {
-	ScimRepo      scimports.ScimRepository
-	UserRepo      userports.UserRepository
-	GroupRepo     groupports.GroupRepository
-	UserLifecycle scimports.UserLifecycle
-	Emit          func(spec.DomainEvent)
-	Writes        scimports.IdentityWrites
+	ScimRepo       scimports.ScimRepository
+	UserRepo       userports.UserRepository
+	GroupRepo      groupports.GroupRepository
+	UserLifecycle  scimports.UserLifecycle
+	Emit           func(spec.DomainEvent)
+	Writes         scimports.IdentityWrites
+	SourceSettings func(context.Context, string, string) (string, bool, error)
+	SourceLock     func(context.Context, string, func() error) error
 }
 
 func NewUsecases(

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -25,6 +25,40 @@ const response = (status: number, body: unknown) => ({
 afterEach(restoreGlobals)
 
 describe('委譲認証の設定と診断', () => {
+  //spec:covers REQ-SOURCING-034: 認証専用 Connector に User の関連付けを送り、解除では確認してから要求する。
+  it('SCIM User を関連付けて解除する', async () => {
+    const fetch = mock().mockResolvedValue(response(204, undefined))
+    stubGlobal('fetch', fetch)
+    await renderWithRouter(
+      <DelegatedAuthenticationPage
+        csrfToken="csrf"
+        connector={{
+          ...connector,
+          delegated_authentication_enabled: true,
+          scim_source_token_id: 'source-token',
+        }}
+      />,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: t.adObjectGUID }), {
+      target: { value: 'MDEyMzQ1Njc4OWFiY2RlZg==' },
+    })
+    const linkUser = screen.getByLabelText(t.userID, { selector: '#scim-link-user-id' })
+    fireEvent.change(linkUser, { target: { value: 'scim-user' } })
+    fireEvent.click(screen.getByRole('button', { name: t.link }))
+    expect(await screen.findByText(t.linked)).toBeTruthy()
+    expect(fetch.mock.calls[0][0]).toContain(
+      'connector%2F1/delegated-authentication/users/scim-user',
+    )
+    expect(fetch.mock.calls[0][1].method).toBe('PUT')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      external_id: 'MDEyMzQ1Njc4OWFiY2RlZg==',
+    })
+    fireEvent.click(screen.getByRole('button', { name: t.unlink }))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.unlink }))
+    expect(await screen.findByText(t.unlinked)).toBeTruthy()
+    expect(fetch.mock.calls[1][1].method).toBe('DELETE')
+  })
   //spec:covers REQ-SOURCING-028: 試験中にパスワードを消し、返された分類だけを表示する。
   it('試験の秘密を送信直後に消す', async () => {
     let finish!: (value: ReturnType<typeof response>) => void

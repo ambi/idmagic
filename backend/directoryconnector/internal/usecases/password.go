@@ -21,6 +21,7 @@ type PasswordAPI interface {
 type PasswordDirectory interface {
 	VerifyPassword(context.Context, directoryconnectordomain.Scope, string, string) string
 	VerifyIdentifierPassword(context.Context, directoryconnectordomain.Scope, string, string, string, string) string
+	VerifySourceAnchor(context.Context, directoryconnectordomain.Scope, string, string, string) string
 }
 
 type PasswordReceiver struct {
@@ -88,10 +89,13 @@ func (r PasswordReceiver) Run(ctx context.Context) {
 		seen[challenge.ID] = challenge.ExpiresAt
 		deadline, cancel := context.WithTimeout(ctx, min(5*time.Second, challenge.ExpiresAt.Sub(now)))
 		var result string
-		if payload.Operation == "verify_password_for_identifier" {
+		switch payload.Operation {
+		case "verify_source_anchor":
+			result = r.Directory.VerifySourceAnchor(deadline, r.Scope, payload.ExternalID, payload.SourceAnchor, r.Mapping["on_premises_immutable_id"])
+		case "verify_password_for_identifier":
 			ldapAttribute := r.Mapping["custom:"+payload.IdentifierAttribute]
 			result = r.Directory.VerifyIdentifierPassword(deadline, r.Scope, payload.ExternalID, payload.Password, ldapAttribute, payload.Identifier)
-		} else {
+		default:
 			result = r.Directory.VerifyPassword(deadline, r.Scope, payload.ExternalID, payload.Password)
 		}
 		payload.Password = ""

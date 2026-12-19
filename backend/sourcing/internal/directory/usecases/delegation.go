@@ -10,6 +10,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	directorydomain "github.com/ambi/idmagic/backend/sourcing/internal/directory/domain"
 	directoryinternalports "github.com/ambi/idmagic/backend/sourcing/internal/directory/ports"
+	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
@@ -19,6 +20,7 @@ type Delegation struct {
 	Challenges   directoryinternalports.PasswordChallengeStore
 	Locks        directoryinternalports.IngestionRunRepository
 	Users        userports.UserRepository
+	ScimRefs     scimports.ScimRepository
 	Now          func() time.Time
 }
 
@@ -91,7 +93,7 @@ func (d *Delegation) Configure(ctx context.Context, id string, enabled bool) (di
 
 func (d *Delegation) Verify(ctx context.Context, userID, password string) (PasswordVerification, error) {
 	tenantID := tenantports.TenantID(ctx)
-	corr, err := d.Correlations.FindByUser(ctx, tenantID, userID)
+	corr, ref, err := d.passwordCorrelation(ctx, tenantID, userID)
 	if err != nil {
 		return PasswordVerification{Delegated: true, Result: directorydomain.PasswordConnectorUnavailable}, err
 	}
@@ -103,9 +105,12 @@ func (d *Delegation) Verify(ctx context.Context, userID, password string) (Passw
 		return PasswordVerification{Delegated: true, Result: directorydomain.PasswordConnectorUnavailable}, err
 	}
 	if !c.DelegatedAuthentication {
+		if ref != nil {
+			return PasswordVerification{Delegated: true, Result: directorydomain.PasswordConnectorUnavailable}, nil
+		}
 		return PasswordVerification{}, nil
 	}
-	result, err := d.verify(ctx, c, corr.ExternalID, password, "", "")
+	result, err := d.verifyCorrelation(ctx, c, corr.ExternalID, password, "", "", ref)
 	return PasswordVerification{Delegated: true, Result: result}, err
 }
 
@@ -115,7 +120,7 @@ func (d *Delegation) VerifyIdentifier(ctx context.Context, connectorID, userID, 
 	if connectorID == "" || attributeKey == "" || identifier == "" {
 		return refused, nil
 	}
-	corr, err := d.Correlations.FindByUser(ctx, tenantID, userID)
+	corr, ref, err := d.passwordCorrelation(ctx, tenantID, userID)
 	if err != nil || corr == nil || corr.ConnectorID != connectorID {
 		return refused, err
 	}
@@ -123,24 +128,27 @@ func (d *Delegation) VerifyIdentifier(ctx context.Context, connectorID, userID, 
 	if err != nil || !c.DelegatedAuthentication {
 		return refused, err
 	}
-	result, err := d.verify(ctx, c, corr.ExternalID, password, attributeKey, identifier)
+	result, err := d.verifyCorrelation(ctx, c, corr.ExternalID, password, attributeKey, identifier, ref)
 	return PasswordVerification{Delegated: true, Result: result}, err
 }
 
 func (d *Delegation) AllowsLocalPassword(ctx context.Context, userID string) (bool, error) {
-	corr, err := d.Correlations.FindByUser(ctx, tenantports.TenantID(ctx), userID)
+	corr, ref, err := d.passwordCorrelation(ctx, tenantports.TenantID(ctx), userID)
 	if err != nil {
 		return false, err
 	}
 	if corr == nil {
 		return true, nil
 	}
+	if ref != nil {
+		return false, nil
+	}
 	c, err := d.Service.Get(ctx, corr.TenantID, corr.ConnectorID)
 	return err == nil && !c.DelegatedAuthentication, err
 }
 
 func (d *Delegation) Test(ctx context.Context, connectorID, userID, password string) (directorydomain.PasswordResult, error) {
-	corr, err := d.Correlations.FindByUser(ctx, tenantports.TenantID(ctx), userID)
+	corr, ref, err := d.passwordCorrelation(ctx, tenantports.TenantID(ctx), userID)
 	if err != nil {
 		return "", err
 	}
@@ -151,23 +159,28 @@ func (d *Delegation) Test(ctx context.Context, connectorID, userID, password str
 	if err != nil {
 		return "", err
 	}
-	return d.verify(ctx, c, corr.ExternalID, password, "", "")
+	return d.verifyCorrelation(ctx, c, corr.ExternalID, password, "", "", ref)
 }
 
 func (d *Delegation) verify(ctx context.Context, c directorydomain.Connector, externalID, password, attributeKey, identifier string) (directorydomain.PasswordResult, error) {
 	if password == "" || len(password) > 16384 {
 		return directorydomain.PasswordInvalid, nil
 	}
+	operation := "verify_password"
+	if attributeKey != "" {
+		operation = "verify_password_for_identifier"
+	}
+	return d.challenge(ctx, c, directorydomain.PasswordPayload{Operation: operation, ExternalID: externalID, Password: password, IdentifierAttribute: attributeKey, Identifier: identifier})
+}
+
+func (d *Delegation) challenge(ctx context.Context, c directorydomain.Connector, request directorydomain.PasswordPayload) (directorydomain.PasswordResult, error) {
 	if c.Status != directorydomain.StatusActive || c.EncryptionPublicKey == nil || c.EncryptionKeyID == "" {
 		return directorydomain.PasswordConnectorUnavailable, nil
 	}
 	now := d.Now().UTC().Truncate(time.Microsecond)
 	challenge := directorydomain.PasswordChallenge{ID: uuid.NewV4().String(), TenantID: c.TenantID, ConnectorID: c.ID, KeyID: c.EncryptionKeyID, Revision: c.Revision, ExpiresAt: now.Add(directorydomain.PasswordChallengeLifetime)}
-	operation := "verify_password"
-	if attributeKey != "" {
-		operation = "verify_password_for_identifier"
-	}
-	payload, err := json.Marshal(directorydomain.PasswordPayload{ID: challenge.ID, TenantID: c.TenantID, ConnectorID: c.ID, KeyID: c.EncryptionKeyID, ExpiresAt: challenge.ExpiresAt, Operation: operation, ExternalID: externalID, Password: password, IdentifierAttribute: attributeKey, Identifier: identifier}) //nolint:gosec // 直後に公開鍵で暗号化し、平文はログと保存先へ出さない。
+	request.ID, request.TenantID, request.ConnectorID, request.KeyID, request.ExpiresAt = challenge.ID, c.TenantID, c.ID, c.EncryptionKeyID, challenge.ExpiresAt
+	payload, err := json.Marshal(request) //nolint:gosec // 直後に公開鍵で暗号化し、平文はログと保存先へ出さない。
 	if err != nil {
 		return "", err
 	}

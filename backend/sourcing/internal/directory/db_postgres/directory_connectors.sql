@@ -3,8 +3,8 @@ INSERT INTO directory_connectors (
     id, tenant_id, display_name, status, enrollment_token_hash, enrollment_expires_at,
     public_key, key_id, created_at, enrolled_at, last_seen_at, disabled_at, revision,
     accidental_deletion_count_threshold, accidental_deletion_percent_threshold,
-    encryption_public_key, encryption_key_id, delegated_authentication
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
+    encryption_public_key, encryption_key_id, delegated_authentication, scim_source_token_id, scim_upn_attribute
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);
 
 -- name: UpdateDirectoryConnector :execrows
 -- 最終接続時刻は TouchDirectoryConnectorLastSeen だけが書くので、ここでは触れない。

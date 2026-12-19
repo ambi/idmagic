@@ -1197,9 +1197,9 @@ depends = ["setup-tools"]
 run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector/internal/testing_openldap"
 
 [tasks.test-go-sambaad]
-description = "Run the Active Directory dialect of the LDAP adapter against an isolated Samba AD domain controller (requires Docker)"
+description = "Run the Active Directory LDAP adapter and SCIM password delegation against an isolated Samba AD domain controller (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./backend/directoryconnector/internal/ldap_goldap"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector"
 
 [tasks.test-kerberos-ad]
 description = "Verify Kerberos tickets against an isolated Samba AD domain controller"

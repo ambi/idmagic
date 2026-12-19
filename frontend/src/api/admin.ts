@@ -2860,10 +2860,34 @@ export function getDirectoryConnector(connectorID: string): Promise<DirectoryCon
 export function createDirectoryConnector(
   csrfToken: string,
   displayName: string,
+  scimSource?: { scim_source_token_id: string; scim_upn_attribute?: string },
 ): Promise<DirectoryConnectorEnrollmentGrant> {
   return request(
     DIRECTORY_CONNECTORS,
-    adminRequest(csrfToken, 'POST', { display_name: displayName }),
+    adminRequest(csrfToken, 'POST', { display_name: displayName, ...scimSource }),
+  )
+}
+
+export function linkScimDirectoryUser(
+  csrfToken: string,
+  connectorID: string,
+  userID: string,
+  externalID: string,
+): Promise<void> {
+  return request(
+    `${directoryConnectorPath(connectorID)}/delegated-authentication/users/${encodeURIComponent(userID)}`,
+    adminRequest(csrfToken, 'PUT', { external_id: externalID }),
+  )
+}
+
+export function unlinkScimDirectoryUser(
+  csrfToken: string,
+  connectorID: string,
+  userID: string,
+): Promise<void> {
+  return request(
+    `${directoryConnectorPath(connectorID)}/delegated-authentication/users/${encodeURIComponent(userID)}`,
+    adminRequest(csrfToken, 'DELETE'),
   )
 }
 

@@ -7,8 +7,9 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
+import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
-import type { DirectoryConnectorEnrollmentGrant } from '../../types'
+import type { ApiToken, DirectoryConnectorEnrollmentGrant, UserAttributeDef } from '../../types'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 import { EnrollmentTokenNotice } from './EnrollmentTokenNotice'
 import { detailURL, listURL } from './presentation'
@@ -16,11 +17,17 @@ import { detailURL, listURL } from './presentation'
 export function AdminDirectoryConnectorCreatePage({
   csrfToken,
   actorUsername,
+  tokens = [],
+  attributes = [],
 }: {
   csrfToken: string
   actorUsername?: string
+  tokens?: Pick<ApiToken, 'id' | 'description' | 'scopes' | 'revoked_at' | 'expires_at'>[]
+  attributes?: Pick<UserAttributeDef, 'key' | 'label' | 'type' | 'multi_valued'>[]
 }) {
   const [displayName, setDisplayName] = useState('')
+  const [sourceTokenID, setSourceTokenID] = useState('')
+  const [upnAttribute, setUPNAttribute] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   // 応答を受けても遷移しない。遷移で渡すとトークンが URL か遷移の状態に残る。
@@ -32,7 +39,14 @@ export function AdminDirectoryConnectorCreatePage({
     setError('')
     setSaving(true)
     try {
-      setGrant(await createDirectoryConnector(csrfToken, displayName))
+      setGrant(
+        sourceTokenID.trim()
+          ? await createDirectoryConnector(csrfToken, displayName, {
+              scim_source_token_id: sourceTokenID.trim(),
+              scim_upn_attribute: upnAttribute.trim() || undefined,
+            })
+          : await createDirectoryConnector(csrfToken, displayName),
+      )
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
     } finally {
@@ -78,6 +92,49 @@ export function AdminDirectoryConnectorCreatePage({
               />
               <p className="text-xs leading-5 text-slate-500">{t.displayNameHelp}</p>
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="scim_source_token_id">{t.scimSourceToken}</Label>
+              <Select
+                id="scim_source_token_id"
+                value={sourceTokenID}
+                onValueChange={setSourceTokenID}
+                options={[
+                  { value: '', label: t.scimSourceNone },
+                  ...tokens
+                    .filter(
+                      (token) =>
+                        token.scopes.includes('scim:users:write') &&
+                        !token.revoked_at &&
+                        (!token.expires_at || Date.parse(token.expires_at) > Date.now()),
+                    )
+                    .map((token) => ({
+                      value: token.id,
+                      label: token.description ? `${token.description} (${token.id})` : token.id,
+                    })),
+                ]}
+              />
+              <p className="text-xs leading-5 text-slate-500">{t.scimSourceHelp}</p>
+            </div>
+            {sourceTokenID.trim() ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="scim_upn_attribute">{t.scimUPNAttribute}</Label>
+                <Select
+                  id="scim_upn_attribute"
+                  value={upnAttribute}
+                  onValueChange={setUPNAttribute}
+                  options={[
+                    { value: '', label: t.scimUPNNone },
+                    ...attributes
+                      .filter((attribute) => attribute.type === 'string' && !attribute.multi_valued)
+                      .map((attribute) => ({
+                        value: attribute.key,
+                        label: attribute.label || attribute.key,
+                      })),
+                  ]}
+                />
+                <p className="text-xs leading-5 text-slate-500">{t.scimUPNHelp}</p>
+              </div>
+            ) : null}
             <div className="flex gap-2.5">
               <Button type="submit" disabled={saving}>
                 {t.create}

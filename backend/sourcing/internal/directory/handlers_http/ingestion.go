@@ -91,6 +91,9 @@ func (h handler) startIngestionRun(c *echo.Context) error {
 	if !ok {
 		return err
 	}
+	if connector.ScimSourceTokenID != "" {
+		return r.Status409(c, problemDelegationUnavailable)
+	}
 	var request struct {
 		Mode string `json:"mode"`
 	}

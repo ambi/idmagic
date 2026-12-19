@@ -13,9 +13,14 @@ import (
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	scimdomain "github.com/ambi/idmagic/backend/sourcing/internal/scim/domain"
 	"github.com/ambi/idmagic/backend/sourcing/internal/sourceuser"
+	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 )
 
 func (u *Usecases) CreateUser(ctx context.Context, tenantID string, body map[string]any) (map[string]any, error) {
+	return u.writeDirectoryUser(ctx, tenantID, func() (map[string]any, error) { return u.createUser(ctx, tenantID, body) })
+}
+
+func (u *Usecases) createUser(ctx context.Context, tenantID string, body map[string]any) (map[string]any, error) {
 	w, err := scimdomain.ParseUserWrite(body)
 	if err != nil {
 		return nil, err
@@ -55,7 +60,11 @@ func (u *Usecases) CreateUser(ctx context.Context, tenantID string, body map[str
 	}
 	attributes.Apply(user)
 
-	user, err = u.Writes.CreateUser(ctx, scimID, user)
+	ref := scimports.ScimUserRef{TenantID: tenantID, ScimID: scimID, SourceTokenID: scimports.TokenID(ctx)}
+	if err := u.applyDirectoryAttributes(ctx, &ref, user, w.SourceAnchor, w.ADUPN, false); err != nil {
+		return nil, err
+	}
+	user, err = u.Writes.CreateUser(ctx, ref, user)
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +91,10 @@ func (u *Usecases) GetUser(ctx context.Context, tenantID, scimID string) (map[st
 // UpdateUser は PUT の省略属性を既定値へ戻し、属性を所有者の操作へ渡す。
 // 本文の検証と参照の解決は、書き込みの前に終える。
 func (u *Usecases) UpdateUser(ctx context.Context, tenantID, scimID string, body map[string]any) (map[string]any, error) {
+	return u.writeDirectoryUser(ctx, tenantID, func() (map[string]any, error) { return u.updateUser(ctx, tenantID, scimID, body) })
+}
+
+func (u *Usecases) updateUser(ctx context.Context, tenantID, scimID string, body map[string]any) (map[string]any, error) {
 	user, err := u.findLiveUserByScimID(ctx, tenantID, scimID)
 	if err != nil {
 		return nil, err
@@ -106,8 +119,15 @@ func (u *Usecases) UpdateUser(ctx context.Context, tenantID, scimID string, body
 	}
 	attributes.Apply(user)
 	user.UpdatedAt = time.Now()
-
-	user, err = u.Writes.UpdateUser(ctx, user)
+	ref, err := u.directoryRef(ctx, tenantID, scimID)
+	if err != nil {
+		return nil, err
+	}
+	previousAnchor := ref.SourceAnchor
+	if err := u.applyDirectoryAttributes(ctx, ref, user, w.SourceAnchor, w.ADUPN, true); err != nil {
+		return nil, err
+	}
+	user, err = u.saveDirectoryUser(ctx, user, ref, previousAnchor)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +142,10 @@ func (u *Usecases) UpdateUser(ctx context.Context, tenantID, scimID string, body
 // PatchUser は RFC 7644 §3.5.2 の操作を検証し、投影した属性を所有者の操作へ渡す。
 // active の変更は、属性の保存後に既存のライフサイクル操作へ渡す。
 func (u *Usecases) PatchUser(ctx context.Context, tenantID, scimID string, body map[string]any) (map[string]any, error) {
+	return u.writeDirectoryUser(ctx, tenantID, func() (map[string]any, error) { return u.patchUser(ctx, tenantID, scimID, body) })
+}
+
+func (u *Usecases) patchUser(ctx context.Context, tenantID, scimID string, body map[string]any) (map[string]any, error) {
 	user, err := u.findLiveUserByScimID(ctx, tenantID, scimID)
 	if err != nil {
 		return nil, err
@@ -134,7 +158,24 @@ func (u *Usecases) PatchUser(ctx context.Context, tenantID, scimID string, body 
 	}
 
 	active := user.Lifecycle.Status == idmdomain.UserStatusActive
+	ref, err := u.directoryRef(ctx, tenantID, scimID)
+	if err != nil {
+		return nil, err
+	}
+	previousAnchor := ref.SourceAnchor
 	for _, op := range ops {
+		switch op.Attr {
+		case scimdomain.UserAttrSourceAnchor:
+			if err := u.applyDirectoryAttributes(ctx, ref, user, patchStringField(op), nil, false); err != nil {
+				return nil, err
+			}
+			continue
+		case scimdomain.UserAttrADUPN:
+			if err := u.applyDirectoryAttributes(ctx, ref, user, nil, patchStringField(op), false); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if op.Attr == scimdomain.UserAttrActive {
 			active = patchActiveValue(op)
 			continue
@@ -145,7 +186,7 @@ func (u *Usecases) PatchUser(ctx context.Context, tenantID, scimID string, body 
 	}
 
 	user.UpdatedAt = time.Now()
-	user, err = u.Writes.UpdateUser(ctx, user)
+	user, err = u.saveDirectoryUser(ctx, user, ref, previousAnchor)
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +196,13 @@ func (u *Usecases) PatchUser(ctx context.Context, tenantID, scimID string, body 
 	}
 
 	return u.toScimUser(ctx, tenantID, user, scimID)
+}
+
+func (u *Usecases) saveDirectoryUser(ctx context.Context, user *userdomain.User, ref *scimports.ScimUserRef, previousAnchor string) (*userdomain.User, error) {
+	if ref.SourceAnchor != previousAnchor {
+		return u.Writes.UpdateUserSourceAnchor(ctx, *ref, user)
+	}
+	return u.Writes.UpdateUser(ctx, user)
 }
 
 func (u *Usecases) applyUserPatchOp(ctx context.Context, tenantID string, user *userdomain.User, op scimdomain.UserPatchOp) error {
@@ -468,6 +516,14 @@ func (u *Usecases) toScimUser(ctx context.Context, tenantID string, user *userdo
 	}
 	if len(ext) > 0 {
 		resource[scimdomain.EnterpriseUserSchemaURN] = ext
+	}
+	directory, err := u.projectDirectoryAttributes(ctx, tenantID, scimID, user)
+	if err != nil {
+		return nil, err
+	}
+	if len(directory) > 0 {
+		resource["schemas"] = append(schemas, scimdomain.DirectoryUserSchemaURN)
+		resource[scimdomain.DirectoryUserSchemaURN] = directory
 	}
 	return resource, nil
 }

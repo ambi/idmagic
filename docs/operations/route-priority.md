@@ -131,7 +131,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：238
+経路の数：239
 
 | 経路 | メソッド |
 | --- | --- |
@@ -237,6 +237,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/directory-connectors/{connector_id}` | GET |
 | `/api/admin/v1/directory-connectors/{connector_id}/delegated-authentication` | PUT |
 | `/api/admin/v1/directory-connectors/{connector_id}/delegated-authentication/test` | POST |
+| `/api/admin/v1/directory-connectors/{connector_id}/delegated-authentication/users/{user_id}` | DELETE, PUT |
 | `/api/admin/v1/directory-connectors/{connector_id}/deletion-thresholds` | PUT |
 | `/api/admin/v1/directory-connectors/{connector_id}/disable` | POST |
 | `/api/admin/v1/directory-connectors/{connector_id}/enrollment-tokens` | POST |
