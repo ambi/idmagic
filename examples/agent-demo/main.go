@@ -139,10 +139,10 @@ func (d *documents) restore() {
 	d.bodies = maps.Clone(documentBodies)
 }
 
-// demoTools は文書サーバーが公開するツールの名前、表示名、変更度である。設定済みの開始点も同じ値で公開する。
+// demoTools は文書サーバーが公開するツールの名前と表示名である。変更度はゲートウェイの規則に書く。
 // 変更度は、ツールを含む接続先の割当の段階を決める。
-var demoTools = []struct{ name, title, changes string }{
-	{"read_document", "文書の閲覧", "none"}, {"write_document", "文書の作成・更新", "reversible"}, {"delete_document", "文書の削除", "irreversible"},
+var demoTools = []struct{ name, title string }{
+	{"read_document", "文書の閲覧"}, {"write_document", "文書の作成・更新"}, {"delete_document", "文書の削除"},
 }
 
 func (d *documents) handler() http.Handler {
@@ -167,7 +167,6 @@ type demo struct {
 
 	mu       sync.Mutex
 	clientID string
-	catalog  bool
 	// prepared は設定済みの開始点を一度だけ作るための印である。
 	prepared  bool
 	gateway   http.Handler
@@ -241,17 +240,12 @@ func (d *demo) authenticated(ctx context.Context, clientID, endpoint string, for
 	return response.StatusCode, result, nil
 }
 
-// clientCredentials は通常の発行と承認の前の発行で共有する要求を作る。
-// カタログの接続ではスコープを省略し、IdMagic が現在の操作割当と認証上限から決める。
-// 文書別の接続は従来どおり閲覧のスコープを明示する。
+// clientCredentials は通常の発行と承認の前の発行で共有する要求を作る。スコープを省略し、IdMagic が段階の
+// スコープを現在の割当に絞って決める (REQ-OAUTH2-124)。
 func (d *demo) clientCredentials() (string, url.Values) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	form := url.Values{"grant_type": {"client_credentials"}, "resource": {d.resource}}
-	if !d.catalog {
-		form.Set("scope", readScope)
-	}
-	return d.clientID, form
+	return d.clientID, url.Values{"grant_type": {"client_credentials"}, "resource": {d.resource}}
 }
 
 func (d *demo) issueToken(ctx context.Context) (string, step) {
@@ -306,10 +300,16 @@ type rpcResponse struct {
 
 // toolCall はゲートウェイか MCP サーバーへの一回の要求の結果と、上流で実行されたかの観測である。
 type toolCall struct {
-	status   int
-	response rpcResponse
-	raw      string
-	executed bool
+	status    int
+	challenge string
+	response  rpcResponse
+	raw       string
+	executed  bool
+}
+
+// insufficientScope は、ゲートウェイがトークンの段階のスコープの不足で拒否したかを返す (REQ-MCPGATEWAY-019)。
+func (c toolCall) insufficientScope() bool {
+	return c.status == http.StatusForbidden && strings.Contains(c.challenge, `error="insufficient_scope"`)
 }
 
 // mcpRequest は Streamable HTTP の要求を一つ送る。tool が空なら tools/list を送る。
@@ -350,7 +350,7 @@ func (d *demo) mcpRequest(ctx context.Context, target, credentialHeader, credent
 	if err != nil {
 		return toolCall{status: response.StatusCode}, err
 	}
-	call := toolCall{status: response.StatusCode, raw: lastEvent(raw), executed: d.docs.count() > before}
+	call := toolCall{status: response.StatusCode, challenge: response.Header.Get("WWW-Authenticate"), raw: lastEvent(raw), executed: d.docs.count() > before}
 	_ = json.Unmarshal([]byte(call.raw), &call.response)
 	return call, nil
 }
@@ -387,6 +387,8 @@ func (c toolCall) refusal() string {
 	switch {
 	case c.status == http.StatusForbidden && len(c.response.Error.Data.AuthorizationRemediation) > 0:
 		return "ゲートウェイが止めました。この操作には人の承認が必要で、応答に承認を求める明細が付いています。文書サーバーには要求が届いていません。"
+	case c.insufficientScope():
+		return "ゲートウェイが止めました。トークンにこのツールの段階のスコープがありません。Agent に割り当てた段階がこのツールの変更度を覆っていません。文書サーバーには要求が届いていません。"
 	case c.response.Error.Code == -32004:
 		return "ゲートウェイが止めました。この承認はすでに一度使われています。文書サーバーには要求が届いていません。"
 	default:
@@ -480,8 +482,7 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 		if token == "" {
 			return steps, nil
 		}
-		request := governedRequests[scenario]
-		return append(steps, d.toolStep(ctx, request.title, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments, gatewaySpecs)), nil
+		return append(steps, d.governedStep(ctx, governedRequests[scenario], token)...), nil
 	case "list-tools":
 		if !d.connected() {
 			return nil, errors.New("先に「接続」の手順で接続してください。")
@@ -495,6 +496,26 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 		return d.runAfterStop(ctx)
 	}
 	return nil, fmt.Errorf("未知のシナリオです: %s", scenario)
+}
+
+// governedStep は依頼を送る。MCP クライアントと同じく、段階のスコープが足りなければトークンを取り直して一度だけ
+// 送り直す。広げた段階は次に発行するトークンから効くので、取り直したトークンが新しい段階のスコープを持つ (REQ-OAUTH2-124)。
+func (d *demo) governedStep(ctx context.Context, request governedRequest, token string) []step {
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	if err != nil || !call.insufficientScope() {
+		return []step{callStep(request.title, gatewaySpecs, call, err)}
+	}
+	steps := []step{callStep(request.title, gatewaySpecs, call, nil)}
+	d.mu.Lock()
+	d.token = ""
+	d.mu.Unlock()
+	token, issued := d.currentToken(ctx)
+	steps = append(steps, issued...)
+	if token == "" {
+		return steps
+	}
+	call, err = d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	return append(steps, callStep("トークンを取り直して"+request.title+"を送り直す", gatewaySpecs, call, err))
 }
 
 // listToolsStep は、Agent がゲートウェイから受け取るツールの一覧を示す。一覧は現在の割当で絞られる (REQ-MCPGATEWAY-015)。
@@ -601,7 +622,7 @@ func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	clientID, approver := d.clientID, d.approver
 	d.mu.Unlock()
 	status, result, err := d.authenticated(ctx, clientID, "bc-authorize", url.Values{
-		"scope": {"openid mcp"}, "login_hint": {approver}, "binding_message": {"就業規則の削除を承認してください"},
+		"scope": {"openid mcp.read mcp.write mcp.destructive"}, "login_hint": {approver}, "binding_message": {"就業規則の削除を承認してください"},
 		"authorization_details": {string(details)},
 	})
 	if err != nil {
@@ -662,15 +683,13 @@ func (d *demo) pollApproval(ctx context.Context) (map[string]any, error) {
 }
 
 type connectInput struct {
-	Catalog         bool   `json:"catalog"`
 	AgentClientID   string `json:"agent_client_id"`
 	GatewayClientID string `json:"gateway_client_id"`
 	GatewaySecret   string `json:"gateway_client_secret"`
 }
 
-// startGateway は配布する形式の設定でゲートウェイを起動する。カタログを参照する構成では、
-// 実在のゲートウェイが上流の一覧を IdMagic へ報告する (REQ-MCPGATEWAY-011)。
-func (d *demo) startGateway(ctx context.Context, input connectInput) ([]step, error) {
+// startGateway は配布する形式の設定でゲートウェイを起動する。ツールの変更度は Gateway の規則が持つ (REQ-MCPGATEWAY-019)。
+func (d *demo) startGateway(input connectInput) ([]step, error) {
 	input.GatewayClientID = strings.TrimSpace(input.GatewayClientID)
 	input.GatewaySecret = strings.TrimSpace(input.GatewaySecret)
 	if input.GatewayClientID == "" || input.GatewaySecret == "" {
@@ -689,12 +708,16 @@ idmagic:
   ca_file: %s
   client_id: %q
   client_secret_file: %s
-catalog: %t
 rules:
   tools:
+    read_document:
+      impact: none
+    write_document:
+      impact: reversible
     delete_document:
+      impact: irreversible
       require_approval: true
-`, d.resource, d.upstreamURL, d.proxyURL, d.caFile, input.GatewayClientID, secretFile, input.Catalog)
+`, d.resource, d.upstreamURL, d.proxyURL, d.caFile, input.GatewayClientID, secretFile)
 	if err := os.WriteFile(configFile, []byte(config), 0o600); err != nil {
 		return nil, err
 	}
@@ -703,24 +726,12 @@ rules:
 		return nil, fmt.Errorf("ゲートウェイの設定を読めません: %w", err)
 	}
 	d.mu.Lock()
-	d.catalog, d.gateway, d.token = input.Catalog, loaded.Handler(), ""
+	d.gateway, d.token = loaded.Handler(), ""
 	d.mu.Unlock()
-	started := step{
+	return []step{{
 		Title: "ゲートウェイを起動", Outcome: "allowed", Specs: []string{"Model Context Protocol 2026-07-28"},
-		Detail: "評価用のクライアントで IdMagic に問い合わせるゲートウェイが、文書サーバーの手前で待ち受けています。",
-	}
-	if !input.Catalog {
-		return []step{started}, nil
-	}
-	reported := step{Title: "上流のツールの一覧を IdMagic へ報告", Specs: []string{"MCP tools/list"}}
-	result, err := loaded.SendToolCatalog(ctx)
-	if err != nil {
-		reported.Outcome, reported.Detail = "denied", err.Error()
-	} else {
-		reported.Outcome = "allowed"
-		reported.Detail = fmt.Sprintf("%d 件のツールを報告しました。IdMagic の接続先の編集で、公開するツールを選びます。報告しただけでは実行されません。", result.Tools)
-	}
-	return []step{started, reported}, nil
+		Detail: "トークンを手元で検証し、ツールの変更度と段階のスコープで判定してから IdMagic に問い合わせるゲートウェイが、文書サーバーの手前で待ち受けています。",
+	}}, nil
 }
 
 // connect は Agent の鍵でトークンを取得する。ゲートウェイの値があれば先に起動し直す。
@@ -731,7 +742,7 @@ func (d *demo) connect(ctx context.Context, input connectInput) ([]step, error) 
 	}
 	var steps []step
 	if strings.TrimSpace(input.GatewayClientID) != "" || !d.connected() {
-		started, err := d.startGateway(ctx, input)
+		started, err := d.startGateway(input)
 		if err != nil {
 			return nil, err
 		}
@@ -786,7 +797,7 @@ func (d *demo) routes() http.Handler {
 		if err := json.Unmarshal(body, &input); err != nil {
 			return nil, err
 		}
-		steps, err := d.startGateway(ctx, input)
+		steps, err := d.startGateway(input)
 		return map[string]any{"steps": steps}, err
 	}))
 	mux.HandleFunc("POST /api/connect", d.jsonAction(func(ctx context.Context, body []byte) (any, error) {

@@ -24,6 +24,7 @@ import (
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
@@ -42,9 +43,25 @@ func (s *stubEvaluator) Evaluate(_ context.Context, in evaluation_http.Request) 
 	return s.result, s.err
 }
 
+// stubVerifier は手元の検証の代役で、既定ではすべての段階のスコープを持つトークンとして通す。
+type stubVerifier struct {
+	scopes []string
+	err    error
+	calls  atomic.Int32
+	scheme string
+	proof  string
+}
+
+func (s *stubVerifier) Verify(_ context.Context, scheme, _, proof string) (verification_http.Verified, error) {
+	s.calls.Add(1)
+	s.scheme, s.proof = scheme, proof
+	return verification_http.Verified{Scopes: s.scopes}, s.err
+}
+
 type harness struct {
 	gateway   *httptest.Server
 	evaluator *stubEvaluator
+	tokens    *stubVerifier
 	calls     *atomic.Int32
 	received  *atomic.Value
 	audit     *bytes.Buffer
@@ -62,6 +79,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	t.Helper()
 	h := &harness{
 		evaluator: &stubEvaluator{result: evaluation_http.Result{Available: true, Permitted: true, RequestID: "eval-1"}},
+		tokens:    &stubVerifier{scopes: []string{"mcp.read", "mcp.write", "mcp.destructive"}},
 		calls:     &atomic.Int32{}, received: &atomic.Value{}, audit: &bytes.Buffer{}, metrics: NewMetrics(),
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +94,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 		Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
 		MaxBodyBytes: 4096,
 		Rules:        harnessRules(t),
+		Tokens:       h.tokens,
 		Evaluator:    h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
 		Transport: http.DefaultTransport,
 	}

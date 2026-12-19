@@ -35,29 +35,29 @@ func TestManagedMcpConfigurationEditsRequireSave(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 保存または読み取りで得たカタログの編集は、保存前の正本を変えない。
-func TestToolCatalogEditsRequireSave(t *testing.T) {
+//spec:covers REQ-OAUTH2-064: 保存または読み取りで得たアクセス規則の編集は、保存前の正本を変えない。
+func TestAccessRuleEditsRequireSave(t *testing.T) {
 	ctx := context.Background()
 	repo := NewMcpResourceServerRepository()
-	server := &oauthdomain.McpResourceServer{TenantID: "tenant-1", ID: "catalog", Resource: "https://catalog.example/", AccessRules: []oauthdomain.ResourceAccessRule{{Scopes: []string{"read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + "read_document", Name: "read_document", DisplayName: "閲覧"}}}}
+	server := &oauthdomain.McpResourceServer{TenantID: "tenant-1", ID: "catalog", Resource: "https://catalog.example/", AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"read"}}}}
 	if err := repo.Save(ctx, server); err != nil {
 		t.Fatal(err)
 	}
-	server.AccessRules[0].Tool.Name = "delete_document"
+	server.AccessRules[0].Relation = "editor"
 	server.AccessRules[0].Scopes[0] = "write"
 	loaded, err := repo.FindByID(ctx, "tenant-1", "catalog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.AccessRules[0].Tool.Name != "read_document" || loaded.AccessRules[0].Scopes[0] != "read" {
+	if loaded.AccessRules[0].Relation != "viewer" || loaded.AccessRules[0].Scopes[0] != "read" {
 		t.Fatal("input changed saved catalog")
 	}
-	loaded.AccessRules[0].Tool.Name = "delete_document"
+	loaded.AccessRules[0].Scopes[0] = "write"
 	again, err := repo.FindByResource(ctx, "tenant-1", "https://catalog.example/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.AccessRules[0].Tool.Name != "read_document" {
+	if again.AccessRules[0].Scopes[0] != "read" {
 		t.Fatal("read changed saved catalog")
 	}
 }
@@ -73,7 +73,7 @@ func TestMcpResourceServerRepository(t *testing.T) {
 			ID:        "rs-1",
 			Resource:  "https://mcp.example.com/tools/github",
 			Name:      "GitHub MCP Tools",
-			Scopes:    []string{"mcp.read"},
+			Scopes:    []string{"docs.read"},
 			State:     oauthdomain.McpResourceServerActive,
 			CreatedAt: now,
 			UpdatedAt: now,
@@ -106,7 +106,7 @@ func TestMcpResourceServerRepository(t *testing.T) {
 		m := &oauthdomain.McpResourceServer{
 			TenantID: "tenant-1", ID: "rs-2",
 			Resource: "https://mcp.example.com/tools/slack", Name: "Slack MCP",
-			Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerActive,
+			Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 			CreatedAt: now, UpdatedAt: now,
 		}
 		if err := repo.Save(ctx, m); err != nil {

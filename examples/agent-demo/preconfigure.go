@@ -207,8 +207,9 @@ func doJSON(client *http.Client, request *http.Request, out any) error {
 	return json.Unmarshal(raw, out)
 }
 
-// call は管理 API を Bearer トークンで呼ぶ。Bearer はブラウザーの資格情報ではないので CSRF の検査を受けない。
-func (s *adminSession) call(ctx context.Context, method, path string, body, out any) error {
+// post は管理 API を Bearer トークンで POST する。Bearer はブラウザーの資格情報ではないので CSRF の検査を受けない。
+func (s *adminSession) post(ctx context.Context, path string, body, out any) error {
+	const method = http.MethodPost
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -239,7 +240,7 @@ func (d *demo) publicJWK() map[string]any {
 }
 
 // preconfigure は管理者が入力した資格情報でログインし、通常の管理と同じ管理 API で、接続先、評価用の
-// クライアント、公開するツール、Agent、認証、閲覧の割当を作り、ゲートウェイを起動して接続する。
+// クライアント、Agent、認証、閲覧の割当を作り、ゲートウェイを起動して接続する。
 func (d *demo) preconfigure(ctx context.Context, username, password string) ([]preparedItem, []step, error) {
 	d.mu.Lock()
 	if d.prepared {
@@ -258,32 +259,26 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/applications", map[string]any{"name": demoConnectionName + " Gateway", "type": "service"}, &application); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/applications", map[string]any{"name": demoConnectionName + " Gateway", "type": "service"}, &application); err != nil {
 		return nil, nil, err
 	}
 	var server struct {
 		ID string `json:"id"`
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"resource": d.resource, "name": demoConnectionName, "client_id": application.ClientID}, &server); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/mcp-resource-servers", map[string]any{"resource": d.resource, "name": demoConnectionName, "client_id": application.ClientID}, &server); err != nil {
 		return nil, nil, err
 	}
-	steps, err := d.startGateway(ctx, connectInput{Catalog: true, GatewayClientID: application.ClientID, GatewaySecret: application.ClientSecret})
+	steps, err := d.startGateway(connectInput{GatewayClientID: application.ClientID, GatewaySecret: application.ClientSecret})
 	if err != nil {
 		return nil, nil, err
 	}
-	tools := []map[string]any{}
-	for _, tool := range demoTools {
-		tools = append(tools, map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp"}, "tool": map[string]any{"name": tool.name, "display_name": tool.title, "impact": map[string]any{"changes": tool.changes, "personal_data": false}}})
-	}
-	if err := admin.call(ctx, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"name": demoConnectionName, "access_rules": tools}, nil); err != nil {
-		return nil, nil, err
-	}
+
 	// 所有者はログインした管理者になり、承認の場面ではその管理者が承認者になる。
 	var agent struct {
 		ID          string `json:"id"`
 		OwnerUserID string `json:"owner_user_id"`
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/agents", map[string]any{"name": demoAgentName, "kind": "autonomous"}, &agent); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/agents", map[string]any{"name": demoAgentName, "kind": "autonomous"}, &agent); err != nil {
 		return nil, nil, err
 	}
 	var client struct {
@@ -291,15 +286,15 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 			ClientID string `json:"client_id"`
 		} `json:"client"`
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/clients", map[string]any{
+	if err := admin.post(ctx, "/api/admin/v1/clients", map[string]any{
 		"client_name": demoAgentName, "client_type": "confidential", "redirect_uris": []string{},
 		"grant_types":                []string{"client_credentials", "urn:openid:params:grant-type:ciba"},
-		"token_endpoint_auth_method": "private_key_jwt", "scope": "openid profile mcp",
+		"token_endpoint_auth_method": "private_key_jwt", "scope": "openid profile",
 		"jwks": map[string]any{"keys": []any{d.publicJWK()}}, "fapi_profile": "none",
 	}, &client); err != nil {
 		return nil, nil, err
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/agents/"+agent.ID+"/credentials", map[string]string{"client_id": client.Client.ClientID}, nil); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/agents/"+agent.ID+"/credentials", map[string]string{"client_id": client.Client.ClientID}, nil); err != nil {
 		return nil, nil, err
 	}
 	// Agent には接続先の「読み取り」の段階を割り当て、閲覧だけを許す。承認を経た CIBA のトークンは承認者を主体とし、
@@ -309,10 +304,10 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "user", "subject_id": agent.OwnerUserID},
 		{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": agent.ID},
 	}
-	if err := admin.call(ctx, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": writes}, nil); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/mcp-assignments", map[string]any{"writes": writes}, nil); err != nil {
 		return nil, nil, err
 	}
-	connected, err := d.connect(ctx, connectInput{Catalog: true, AgentClientID: client.Client.ClientID})
+	connected, err := d.connect(ctx, connectInput{AgentClientID: client.Client.ClientID})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -322,8 +317,8 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	d.mu.Unlock()
 	items := []preparedItem{
 		{Item: "接続先", Value: demoConnectionName + "（" + d.resource + "）", Origin: "fixed", Why: "Agent が接続する Gateway の公開 URL。トークンの宛先になる", Path: "/admin/mcp-resource-servers"},
-		{Item: "評価用のクライアント", Value: application.ClientID, Origin: "generated", Why: "Gateway が IdMagic へ判定を問い合わせ、ツールを報告する資格情報。登録と同時に作成した", Path: "/admin/applications"},
-		{Item: "公開したツール", Value: "read_document、write_document、delete_document", Origin: "reported", Why: "Gateway が報告した一覧から公開した。名前と表示名は報告の値", Path: "/admin/mcp-resource-servers/" + url.PathEscape(server.ID) + "/edit"},
+		{Item: "評価用のクライアント", Value: application.ClientID, Origin: "generated", Why: "Gateway が IdMagic へ判定を問い合わせる資格情報。登録と同時に作成した", Path: "/admin/applications"},
+		{Item: "ツールの変更度", Value: "read_document は変更なし、write_document は取り消せる変更、delete_document は取り消せない変更", Origin: "fixed", Why: "Gateway の規則に書いた。変更度が求める段階のスコープを、Gateway がトークンで確かめる"},
 		{Item: "エージェント", Value: demoAgentName, Origin: "fixed", Why: "ログインした管理者が責任者になる", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 		{Item: "認証用クライアント", Value: client.Client.ClientID, Origin: "generated", Why: "このデモの公開鍵で認証する。秘密鍵はデモのプロセスのメモリだけにある", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/credentials"},
 		{Item: "割り当てた段階", Value: "読み取りだけ", Origin: "chosen", Why: "まず読み取りだけを許可した。更新と削除は第 4 節で段階を広げて許可する", Path: "/admin/mcp-resource-servers/" + url.PathEscape(server.ID)},

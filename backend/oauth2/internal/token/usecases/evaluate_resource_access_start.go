@@ -46,7 +46,7 @@ type startedApprovalOutcome struct {
 
 // resolveStartedApproval は参照した承認を照合し、使えなければ起票する。トークンの承認の明細は求めない。
 func resolveStartedApproval(
-	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, rule oauthdomain.ResourceAccessRule,
+	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, in ResourceAccessRequest, now time.Time,
 ) (startedApprovalOutcome, error) {
 	if deps.Approvals == nil {
@@ -91,12 +91,10 @@ func resolveStartedApproval(
 		return deny(oauthdomain.ReasonApprovalRequired)
 	}
 	toolName := ""
-	toolID := ""
-	if rule.Tool != nil {
-		toolName = rule.Tool.Name
-		toolID = rule.Tool.ID
+	if in.ResourceType == spec.ResourceTypeMcpOperation && in.Relation == spec.RelationMcpInvoke {
+		toolName = in.ResourceID
 	}
-	return startApproval(ctx, deps, server, token, binding, digest, in, now, toolName, toolID)
+	return startApproval(ctx, deps, server, token, binding, digest, in, now, toolName)
 }
 
 // referable は、参照した承認が評価した登録の、同じ利用者、クライアント、Agent の評価で起票したものかを返す。
@@ -108,7 +106,7 @@ func referable(rec *approvaldomain.ApprovalRequest, server *oauthdomain.McpResou
 
 func startApproval(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
-	token *oauthports.IntrospectionResult, binding approvaldomain.OperationBinding, digest string, in ResourceAccessRequest, now time.Time, toolName, toolID string,
+	token *oauthports.IntrospectionResult, binding approvaldomain.OperationBinding, digest string, in ResourceAccessRequest, now time.Time, toolName string,
 ) (startedApprovalOutcome, error) {
 	if deps.ApprovalURL == "" {
 		return startedApprovalOutcome{}, ErrResourceAccessNotConfigured
@@ -121,9 +119,8 @@ func startApproval(
 	details := approvalRemediation(server, in)
 	operationDigest := approvaldomain.OperationStartDigest(binding, digest)
 	rec := &approvaldomain.ApprovalRequest{
-		ToolName: toolName,
-		ToolID:   toolID,
-		ID:       id, TenantID: tenantports.TenantID(ctx), ClientID: token.ClientID, AgentID: optionalPointer(token.AgentID), UserID: token.Sub,
+		ToolName: toolName, ToolImpact: string(in.ToolImpact),
+		ID: id, TenantID: tenantports.TenantID(ctx), ClientID: token.ClientID, AgentID: optionalPointer(token.AgentID), UserID: token.Sub,
 		AuthorizationDetails: details, State: spec.ApprovalPending,
 		Initiator: approvaldomain.InitiatedByResourceServer, ResourceServerID: &server.ID, OperationDigest: &operationDigest,
 		RequestedAt: now, ExpiresAt: now.Add(approvaldomain.ResourceServerApprovalTTL),

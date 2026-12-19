@@ -105,3 +105,24 @@ func TestToolsListRequestCarriesTheProtocolVersionAndCursor(t *testing.T) {
 		t.Fatalf("an empty cursor is not sent: %s", empty)
 	}
 }
+
+//spec:covers REQ-OAUTH2-095: ツールの注釈の readOnlyHint と destructiveHint を読み、省略を区別する。
+func TestParseToolsListPageReadsAnnotations(t *testing.T) {
+	raw := `{"jsonrpc":"2.0","id":1,"result":{"tools":[` +
+		`{"name":"read","annotations":{"readOnlyHint":true}},` +
+		`{"name":"edit","annotations":{"readOnlyHint":false,"destructiveHint":false}},` +
+		`{"name":"plain"}]}}`
+	tools, _, err := ParseToolsListPage([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tools[0].ReadOnlyHint == nil || !*tools[0].ReadOnlyHint || tools[0].DestructiveHint != nil {
+		t.Fatalf("read = %+v", tools[0])
+	}
+	if tools[1].DestructiveHint == nil || *tools[1].DestructiveHint || tools[1].ReadOnlyHint == nil || *tools[1].ReadOnlyHint {
+		t.Fatalf("edit = %+v", tools[1])
+	}
+	if tools[2].ReadOnlyHint != nil || tools[2].DestructiveHint != nil {
+		t.Fatalf("plain = %+v", tools[2])
+	}
+}

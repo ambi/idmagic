@@ -15,6 +15,7 @@ import (
 	deviceusecases "github.com/ambi/idmagic/backend/oauth2/internal/device/usecases"
 	policytenancy "github.com/ambi/idmagic/backend/oauth2/internal/policy_tenancy"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
@@ -72,8 +73,14 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 	return d, agent, nil
 }
 
-func (d Deps) tokenExchangeDeps() tokenusecases.ExchangeTokenDeps {
+// tierScopes は、要求したクライアントの Agent を行為者に含めて段階のスコープを絞る部品を返す (REQ-OAUTH2-124)。
+func (d Deps) tierScopes(requestingAgentID string) oauthusecases.TierScopeNarrower {
+	return oauthusecases.TierScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+}
+
+func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.ExchangeTokenDeps {
 	return tokenusecases.ExchangeTokenDeps{
+		TierScopes: d.tierScopes(requestingAgentID),
 		ClientRepo: d.ClientRepo, Introspector: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		TokenIssuer: d.TokenIssuer, Authorizer: d.Authorizer,
 		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo,
@@ -201,7 +208,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			RefreshStore: d.RefreshStore, UserEpochs: d.UserRevocationEpochRepo, TokenIssuer: d.TokenIssuer,
 			Applications: d.ApplicationUse, AIApplications: d.AIApplications,
 			Authorizer: d.Authorizer, Emit: d.Emit,
-			McpResourceServerRepo: d.McpResourceServerRepo,
+			McpResourceServerRepo: d.McpResourceServerRepo, TierScopes: d.tierScopes(requestingAgentID),
 		}, tokenusecases.RefreshInput{
 			ClientID: clientStub.ID, RefreshToken: rt,
 			Scope: c.Request().PostFormValue("scope"), Resource: c.Request().PostForm["resource"],
@@ -219,25 +226,28 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if client.ClientType != spec.ClientConfidential {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("unauthorized_client", "public client not allowed"))
 		}
-		scope := c.Request().PostFormValue("scope")
-		if scope == "" {
-			scope = client.Scope
-		}
-		scopes := strings.Fields(scope)
-		declared := map[string]bool{}
-		for s := range strings.FieldsSeq(client.Scope) {
-			declared[s] = true
-		}
-		for _, s := range scopes {
-			if !declared[s] {
-				return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not declared."))
-			}
-		}
 		// RFC 8707 resource indicator — 指定時は登録済み Active な
 		// McpResourceServer に audience を限定する。未指定時は従来どおり client_id。
 		mcpResourceServer, err := tokenusecases.ResolveResourceIndicator(ctx, d.McpResourceServerRepo, support.RequestTenantID(c), c.Request().PostForm["resource"], nil)
 		if err != nil {
 			return writeOAuthError(c, err)
+		}
+		scopes := strings.Fields(c.Request().PostFormValue("scope"))
+		if len(scopes) == 0 {
+			scopes = strings.Fields(client.Scope)
+			if mcpResourceServer != nil {
+				scopes = mcpResourceServer.DefaultScopesFor(*client)
+			}
+		}
+		declared := map[string]bool{}
+		for s := range strings.FieldsSeq(client.Scope) {
+			declared[s] = true
+		}
+		for _, s := range scopes {
+			// 段階のスコープは登録の外でも要求でき、割当で絞る (REQ-OAUTH2-124)。
+			if !declared[s] && (mcpResourceServer == nil || !spec.IsMcpTierScope(s)) {
+				return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not declared."))
+			}
 		}
 		var audiences []string
 		if mcpResourceServer != nil {
@@ -254,26 +264,22 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if err := tokenusecases.RejectAgentIssuanceWithoutApproval(ctx, d.Emit, agent, client.ClientID, grantType, now); err != nil {
 			return writeOAuthError(c, err)
 		}
-		if agent != nil && mcpResourceServer != nil && mcpResourceServer.HasOnlyToolRules() {
-			allowed, err := tokenusecases.AssignedToolScopes(ctx, d.RelationChecker, mcpResourceServer, agent.ID, strings.Fields(client.Scope))
-			if err != nil {
-				return writeOAuthError(c, tokenusecases.NewOAuthError("temporarily_unavailable", "operation assignments are unavailable"))
-			}
-			if c.Request().PostFormValue("scope") == "" {
-				scopes = slices.DeleteFunc(scopes, func(value string) bool { return !slices.Contains(allowed, value) })
-			}
-			if len(scopes) == 0 || slices.ContainsFunc(scopes, func(value string) bool { return !slices.Contains(allowed, value) }) {
-				return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not assigned to this agent."))
-			}
-		}
-		if mcpResourceServer != nil && slices.ContainsFunc(scopes, func(value string) bool { return !slices.Contains(mcpResourceServer.Scopes, value) }) {
+		if mcpResourceServer != nil && slices.ContainsFunc(scopes, func(value string) bool { return !mcpResourceServer.AllowsScope(value) }) {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "request exceeds allowed scope of the resource"))
 		}
-		token, jti, err := d.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+		if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {
+			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "tier scopes require a resource"))
+		}
+		input := oauthports.AccessTokenInput{
 			Client: client, Sub: client.ClientID, Scopes: scopes,
 			SenderConstraint: sc, AuthTime: now.Unix(), AgentID: requestingAgentID,
 			Audiences: audiences,
-		})
+		}
+		if err := d.tierScopes(requestingAgentID).NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+			return writeOAuthError(c, err)
+		}
+		scopes = input.Scopes
+		token, jti, err := d.TokenIssuer.SignAccessToken(ctx, input)
 		if err != nil {
 			return writeOAuthError(c, err)
 		}
@@ -303,6 +309,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			DeviceCodeStore: d.DeviceCodeStore, RefreshStore: d.RefreshStore,
 			TokenIssuer:           d.TokenIssuer,
 			McpResourceServerRepo: d.McpResourceServerRepo, AIApplications: d.AIApplications,
+			TierScopes:           d.tierScopes(requestingAgentID),
 			Emit:                 d.Emit,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, deviceusecases.ExchangeDeviceCodeInput{
@@ -330,6 +337,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, AgentRepo: d.AgentRepo,
 			Store: d.ApprovalRequestStore, TokenIssuer: d.TokenIssuer,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs, ResourceServers: d.McpResourceServerRepo, Emit: d.Emit,
+			TierScopes: d.tierScopes(requestingAgentID),
 		}, approvalusecases.ExchangeApprovalInput{
 			ClientID: clientStub.ID, AuthReqID: c.Request().PostFormValue("auth_req_id"),
 			ProofJKT: dpopJKT, ProofX5TS256: clientStub.MTLSThumbprintS256,
@@ -346,7 +354,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if d.CrossAppAccessPolicies == nil || d.IDJAGReplayStore == nil {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("unsupported_grant_type", "Unsupported grant_type: "+grantType))
 		}
-		return d.redeemIDJAG(c, clientStub, grantType, dpopJKT)
+		return d.redeemIDJAG(c, clientStub, grantType, dpopJKT, requestingAgentID)
 
 	case "urn:ietf:params:oauth:grant-type:token-exchange":
 		if c.Request().PostFormValue("requested_token_type") == tokenusecases.TokenTypeIDJAGURN {
@@ -359,7 +367,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if err != nil {
 			return writeOAuthError(c, err)
 		}
-		res, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(), tokenusecases.ExchangeTokenInput{
+		res, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(requestingAgentID), tokenusecases.ExchangeTokenInput{
 			ClientID:             clientStub.ID,
 			SubjectToken:         c.Request().PostFormValue("subject_token"),
 			SubjectTokenType:     c.Request().PostFormValue("subject_token_type"),

@@ -15,7 +15,7 @@ const agent: AdminAgent = {
   created_at: '',
 }
 
-//spec:covers REQ-IDMANAGEMENT-106: 期限切れと撤回、欠落、段階、条件と上限、二層のガードレールを許可判定と区別する。
+//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、段階と段階のスコープ、規則の条件と上限、セルフホスト型の規則の所在、関係の規則、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
     <AdminAgentAccessPage
@@ -62,6 +62,7 @@ it('shows access materials without claiming an execution decision', async () => 
             gateway_rules: {
               tools: {
                 read: {
+                  impact: 'none',
                   deny_when: 'request.hour > 20',
                   require_approval_when: 'request.risky',
                   limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
@@ -69,24 +70,20 @@ it('shows access materials without claiming an execution decision', async () => 
               },
             },
           },
-          access_rules: [
-            {
-              resource_type: 'idmagic_mcp_operation',
-              relation: 'invoke',
-              scopes: ['read'],
-              tool: {
-                name: 'read',
-                display_name: 'Read documents',
-                impact: { changes: 'none', personal_data: false },
-              },
-            },
-          ],
+          access_rules: [{ resource_type: 'document', relation: 'viewer', scopes: ['read'] }],
+        },
+        {
+          id: 'self',
+          tenant_id: 't',
+          name: 'Self-hosted',
+          resource: 'https://self.example',
+          scopes: [],
+          state: 'active',
+          created_at: '',
+          updated_at: '',
         },
       ]}
-      stages={{ s: 'use_read' }}
-      catalogs={{
-        s: { tools: [], complete: true, received_at: '2026-11-13T00:00:00Z' },
-      }}
+      stages={{ s: 'use_read', self: 'use_reversible' }}
     />,
   )
   for (const value of [
@@ -95,6 +92,9 @@ it('shows access materials without claiming an execution decision', async () => 
     'Revoked',
     'Read only',
     "Included in the agent's stage",
+    'document#viewer',
+    'Tools and change levels are in the Gateway configuration rules',
+    'Up to reversible changes',
     'request.hour > 20',
     'request.risky',
     '10 requests per 60 seconds by Agent',
@@ -103,6 +103,9 @@ it('shows access materials without claiming an execution decision', async () => 
   ]) {
     expect(screen.getByText(value)).toBeTruthy()
   }
+  // 規則の表と接続確認の割当の項目が、段階のスコープをそれぞれ示す。
+  expect(screen.getAllByText('mcp.read')).toHaveLength(2)
+  expect(screen.getAllByText('mcp.read mcp.write')).toHaveLength(2)
   expect(screen.getByText(/does not guarantee permission/)).toBeTruthy()
   expect(document.querySelector('form')).toBeNull()
 })
@@ -116,7 +119,6 @@ it('explains empty materials', async () => {
       guardrails={{}}
       resourceServers={[]}
       stages={{}}
-      catalogs={{}}
     />,
   )
   expect(screen.getByText('No authentication clients are bound.')).toBeTruthy()
@@ -125,18 +127,7 @@ it('explains empty materials', async () => {
   expect(screen.getAllByText('Not configured')).toHaveLength(2)
 })
 
-const toolRule = (name: string, scopes: string[]) => ({
-  resource_type: 'idmagic_mcp_operation',
-  relation: 'invoke',
-  scopes,
-  tool: {
-    name,
-    display_name: name,
-    impact: { changes: 'none' as const, personal_data: false },
-  },
-})
-
-//spec:covers REQ-OAUTH2-094: 接続先ごとに四項目の状態と、不足している設定とその修正先を示す。
+//spec:covers REQ-OAUTH2-094: 接続先ごとに三項目の状態と、不足している設定とその修正先を示す。
 it('shows per-server check states with guidance linking to where each gap is fixed', async () => {
   await renderWithRouter(
     <AdminAgentAccessPage
@@ -169,7 +160,6 @@ it('shows per-server check states with guidance linking to where each gap is fix
           state: 'active',
           created_at: '',
           updated_at: '',
-          access_rules: [toolRule('read', ['read'])],
         },
         {
           id: 'srv-gap',
@@ -180,28 +170,22 @@ it('shows per-server check states with guidance linking to where each gap is fix
           state: 'disabled',
           created_at: '',
           updated_at: '',
-          access_rules: [toolRule('admin', ['admin'])],
         },
       ]}
       stages={{ 'srv-ok': 'use_read', 'srv-gap': null }}
-      catalogs={{
-        'srv-ok': { tools: [], complete: true, received_at: '2026-11-13T00:00:00Z' },
-        'srv-gap': { tools: [], complete: false },
-      }}
     />,
   )
-  expect(screen.getAllByText('No issues')).toHaveLength(4)
-  expect(screen.getAllByText('Missing settings')).toHaveLength(4)
+  expect(screen.getAllByText('No issues')).toHaveLength(3)
+  expect(screen.getAllByText('Missing settings')).toHaveLength(3)
   const serverEdit = '/admin/mcp-resource-servers/srv-gap/edit'
   for (const [guidance, href] of [
     ['The registration is disabled.', serverEdit],
     ['No evaluation client is bound.', serverEdit],
-    ["The agent's stage includes no published tool.", '/admin/mcp-resource-servers/srv-gap'],
+    ['The Agent has no stage on this connection.', '/admin/mcp-resource-servers/srv-gap'],
     [
       'The Agent guardrail denies issuance for this connection.',
       '/admin/agents/agent-1/edit#agent-guardrails',
     ],
-    ['No tool catalog has been received.', serverEdit],
   ] as const) {
     expect(screen.getByRole('link', { name: new RegExp(guidance) })).toHaveAttribute('href', href)
   }

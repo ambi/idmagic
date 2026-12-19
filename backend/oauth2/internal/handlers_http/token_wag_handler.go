@@ -30,7 +30,7 @@ func (d Deps) handleWAG(c *echo.Context) error {
 	ctx, cancel := d.OperationContext(request.Context())
 	defer cancel()
 	out, err := tokenusecases.RedeemWAG(ctx, tokenusecases.RedeemWAGDeps{
-		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
+		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
 	}, tokenusecases.RedeemWAGInput{
 		TenantID: tenantID, Audience: support.RequestIssuer(c, d.Issuer), Assertion: request.PostFormValue("assertion"),
 		Resource: request.PostFormValue("resource"), Scope: request.PostFormValue("scope"),

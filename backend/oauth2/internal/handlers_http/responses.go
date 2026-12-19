@@ -145,50 +145,15 @@ func toCrossAppAccessRedeemPolicyResponses(policies []*oauthdomain.CrossAppAcces
 	return out
 }
 
-// catalogToolResponse は MCP サーバーから受け取ったツールの外部形である。
-type catalogToolResponse struct {
-	Name        string   `json:"name"`
-	Title       string   `json:"title,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Arguments   []string `json:"arguments,omitempty"`
-}
-
-func toCatalogToolResponse(t oauthdomain.CatalogTool) catalogToolResponse {
-	return catalogToolResponse{Name: t.Name, Title: t.Title, Description: t.Description, Arguments: t.Arguments}
-}
-
-// toCatalogToolResponses はツールの列を写し、nil を空の配列に正規化する。
-func toCatalogToolResponses(tools []oauthdomain.CatalogTool) []catalogToolResponse {
-	out := make([]catalogToolResponse, len(tools))
-	for i, t := range tools {
-		out[i] = toCatalogToolResponse(t)
-	}
-	return out
-}
-
 // resourceAccessRuleResponse は MCP リソースサーバーのアクセス規則の外部形である。
 type resourceAccessRuleResponse struct {
-	Tool         *resourceAccessToolResponse `json:"tool,omitempty"`
-	ResourceType string                      `json:"resource_type"`
-	Relation     string                      `json:"relation"`
-	Scopes       []string                    `json:"scopes"`
-}
-
-type resourceAccessToolResponse struct {
-	Impact      *permissionImpactResponse `json:"impact,omitempty"`
-	ID          string                    `json:"id,omitempty"`
-	Name        string                    `json:"name"`
-	DisplayName string                    `json:"display_name"`
+	ResourceType string   `json:"resource_type"`
+	Relation     string   `json:"relation"`
+	Scopes       []string `json:"scopes"`
 }
 
 func toResourceAccessRuleResponse(r oauthdomain.ResourceAccessRule) resourceAccessRuleResponse {
-	out := resourceAccessRuleResponse{ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes}
-	if t := r.Tool; t != nil {
-		out.Tool = &resourceAccessToolResponse{
-			Impact: toPermissionImpactResponse(t.Impact), ID: t.ID, Name: t.Name, DisplayName: t.DisplayName,
-		}
-	}
-	return out
+	return resourceAccessRuleResponse{ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes}
 }
 
 // gatewayRulesResponse はマネージド型の Gateway の規則の外部形である。version は規則の内容から導き、

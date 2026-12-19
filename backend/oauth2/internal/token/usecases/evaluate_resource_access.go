@@ -37,6 +37,9 @@ var ErrOperationKeyRequired = errors.New("operation_key is required")
 // ErrInvalidGatewayRule は、Gateway の規則の結果の形が不正であることを表す (REQ-OAUTH2-062)。
 var ErrInvalidGatewayRule = errors.New("gateway_rule is invalid")
 
+// ErrInvalidToolImpact は、tool_impact が三つの変更度のどれでもないか、ツールの呼び出し以外に添えられたことを表す。
+var ErrInvalidToolImpact = errors.New("tool_impact is invalid")
+
 // validateGatewayRule は Gateway の申告の形を確かめる。式は Gateway が評価済みであり、ここでは読まない。
 func validateGatewayRule(g rules.Result) error {
 	if len(g.Version) != sha256.Size*2 || strings.Trim(g.Version, "0123456789abcdef") != "" {
@@ -94,6 +97,9 @@ type ResourceAccessRequest struct {
 	OperationParameters   string
 	// GatewayRule は Gateway の規則の結果で、ツールの呼び出しでだけ持つ。
 	GatewayRule *rules.Result
+	// ToolImpact は Gateway の規則が宣言したツールの変更度で、ツールの呼び出しでだけ持つ。空は申告がないことを表す
+	// (REQ-OAUTH2-083)。
+	ToolImpact rules.Impact
 	// TokenExchangeResource は許可の後に交換する宛先である (REQ-OAUTH2-079)。
 	TokenExchangeResource string
 	// RequestID は応答の X-Request-ID と同じ値で、監査イベントの相関に使う。
@@ -113,8 +119,6 @@ type ApprovedOperationUse struct {
 
 // ResourceAccessDecision は評価の結果である。不許可ではトークンのクレームを持たない。
 type ResourceAccessDecision struct {
-	// AllowedTools は tools/list の許可でだけ持つ、現在の操作割当を満たす名前である。
-	AllowedTools []string
 	// Caller は内部の代理転送だけが使う検証済みの事実。HTTP 応答へは変換しない。
 	Caller               *oauthports.IntrospectionResult `json:"-"`
 	Permitted            bool
@@ -212,6 +216,9 @@ func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accesspor
 func evaluateForServer(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, in ResourceAccessRequest, now time.Time,
 ) (ResourceAccessDecision, evaluationAudit, error) {
+	if in.ToolImpact != "" && (!in.ToolImpact.Valid() || in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke) {
+		return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidToolImpact
+	}
 	if in.GatewayRule != nil {
 		if in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke {
 			return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidGatewayRule
@@ -259,28 +266,24 @@ func evaluateForServer(
 	if !resolved {
 		return denyResourceAccess(oauthdomain.ReasonPrincipalUnresolved), audit, nil
 	}
-	var allowedTools []string
-	var relation accessports.RelationDecision
+	scope := token.Scope
 	if operation.Preparation {
-		names, listErr := assignedToolNames(ctx, deps, server, subject, actors, strings.Fields(token.Scope))
-		if listErr != nil {
-			return ResourceAccessDecision{}, audit, listErr
+		satisfied, reason, prepErr := preparationScopes(ctx, deps.Relations, server, subject, actors, strings.Fields(token.Scope))
+		if prepErr != nil {
+			return ResourceAccessDecision{}, audit, prepErr
 		}
-		if len(names) == 0 {
-			return denyResourceAccess("operation_assignment_required"), audit, nil
+		if reason != "" {
+			return denyResourceAccess(reason), audit, nil
 		}
-		relation.Permitted = true
-		if in.ResourceID == "tools/list" {
-			allowedTools = names
-		}
+		scope = satisfied
 	} else {
-		relation, err = operationPermission(ctx, deps, server, operation, subject, actors, strings.Fields(token.Scope))
-	}
-	if err != nil {
-		return ResourceAccessDecision{}, audit, err
-	}
-	if !relation.Permitted {
-		return ResourceAccessDecision{Reasons: relation.Reasons}, audit, nil
+		relation, err := operationPermission(ctx, deps, server, operation, in, subject, actors, strings.Fields(token.Scope))
+		if err != nil {
+			return ResourceAccessDecision{}, audit, err
+		}
+		if !relation.Permitted {
+			return ResourceAccessDecision{Reasons: relation.Reasons}, audit, nil
+		}
 	}
 	// Gateway の規則の結果は、トークンと割当が許可した評価にだけ適用し、記録する (REQ-OAUTH2-062)。
 	// 権限のない呼び出し元には、規則の結果も承認の要否も知らせない。
@@ -312,7 +315,7 @@ func evaluateForServer(
 	}
 	var approval *matchedApproval
 	if approvalRequired && byReference {
-		outcome, err := resolveStartedApproval(ctx, deps, server, operation.Rule, token, subject, in, now)
+		outcome, err := resolveStartedApproval(ctx, deps, server, token, subject, in, now)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
@@ -356,12 +359,11 @@ func evaluateForServer(
 		return ResourceAccessDecision{}, audit, err
 	}
 	return ResourceAccessDecision{
-		AllowedTools:       allowedTools,
 		Permitted:          true,
 		Caller:             token,
 		ApprovedOperation:  approved,
 		TokenExchangeGrant: grant,
-		Scope:              token.Scope,
+		Scope:              scope,
 		DelegationMode: oauthdomain.DeriveDelegationMode(oauthdomain.DelegationSubject{
 			Sub: token.Sub, ClientID: token.ClientID, PrincipalType: token.PrincipalType, Act: token.Act,
 		}),

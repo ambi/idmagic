@@ -51,7 +51,9 @@ type RefreshDeps struct {
 	AIApplications AIApplications
 	TokenIssuer    oauthports.TokenIssuer
 	Authorizer     accessports.Authorizer
-	Emit           func(spec.DomainEvent)
+	// TierScopes は段階のスコープをその時点の割当で絞り直す (REQ-OAUTH2-125)。
+	TierScopes TierScopeNarrower
+	Emit       func(spec.DomainEvent)
 }
 
 func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now time.Time) (*RefreshResult, error) {
@@ -155,9 +157,17 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		audiences = []string{*record.Resource}
 	}
 
+	// 段階のスコープは元の付与を上限に、その時点の割当で絞り直す (REQ-OAUTH2-125)。ローテーションの前に絞り、
+	// 何も残らないか割当を読めない更新でリフレッシュトークンを消費しない。
+	narrowed := oauthports.AccessTokenInput{Client: client, Sub: record.UserID, Scopes: scopes, Audiences: audiences}
+	if err := deps.TierScopes.NarrowIssuance(ctx, &narrowed, "invalid_grant"); err != nil {
+		return nil, err
+	}
+	scopes = narrowed.Scopes
+
 	// ローテーションの確定後に拒否すると、再試行が再利用と判定されファミリーごと失効する (REQ-OAUTH2-075)。
 	if guard, ok := deps.TokenIssuer.(oauthports.IssuanceGuard); ok {
-		if err := guard.Precheck(ctx, oauthports.AccessTokenInput{Client: client, Sub: record.UserID, Scopes: scopes, Audiences: audiences}); err != nil {
+		if err := guard.Precheck(ctx, oauthports.AccessTokenInput{Client: client, Sub: record.UserID, Scopes: scopes, Audiences: audiences, TierScopesNarrowed: true}); err != nil {
 			return nil, err
 		}
 	}
@@ -195,6 +205,8 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		AMR:              record.AMR,
 		ACR:              acr,
 		Audiences:        audiences,
+
+		TierScopesNarrowed: true,
 	})
 	if err != nil {
 		return nil, err

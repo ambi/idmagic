@@ -28,11 +28,6 @@ func TestAgentGuardrailPolicyRepositoryContract(t *testing.T) {
 	})
 }
 
-//spec:covers REQ-OAUTH2-086: メモリの保存先がカタログの置き換え、テナントの分離、削除の共有契約を満たすこと
-func TestMcpToolCatalogRepositoryContract(t *testing.T) {
-	testing_contract.RunMcpToolCatalogs(t, NewMcpToolCatalogRepository(), "tenant-a", "tenant-b", "server-a", time.Now().UTC().Truncate(time.Microsecond))
-}
-
 func TestReplayContract(t *testing.T) {
 	for name, store := range map[string]func() oauthports.DpopReplayStore{
 		"dpop":             func() oauthports.DpopReplayStore { return NewDpopReplayStore() },

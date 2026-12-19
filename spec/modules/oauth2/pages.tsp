@@ -35,19 +35,19 @@ model McpResourceServerPages {
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "接続先を開く"}, McpResourceServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "ツールとアクセスの規則", "スコープとツールの変更度、個人データの扱いと申告の説明", "登録結果と初期資格情報の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "マネージド型の Gateway の規則とツール以外の操作の規則", "スコープの個人データの扱いと申告の説明", "登録結果、初期資格情報と、段階の説明と規則のひな形を含む Gateway の設定例の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{...update, event: "登録", result: "必要なアプリケーションと接続先を登録し結果を表示する", toState: "success"}, McpResourceServerPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "ツールを設定", from: "success"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "キャンセルまたは一覧へ"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先とツール・アクセス規則を更新する", content: #["現在の接続設定と規則", "ツールの取得とカタログ", "スコープとツールの変更度、個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先と Gateway の規則を更新する", content: #["現在の接続設定と規則", "マネージド型の Gateway の規則（ツール名、変更度、条件、承認と上限）", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "スコープの個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
   edit: PageData<{
     @transition(#{...update, event: "ツールを取得", result: "発見したツールを編集候補として表示する"}, McpResourceServerPages.edit) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools) discover: unknown;
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "接続先", entry: "リソースサーバー一覧", purpose: "社員の AI アプリから接続先を使うための許可を一か所で終える", content: #["接続先の URL、スコープ、段階ごとのツール", "許可した AI アプリと AI アプリごとの接続の手順", "利用者、Group、Agent、WAG 発行ポリシーへの段階の割当と、検索による追加", "利用者と Agent の組が実行できるかの結論", "本人の代理で動く Agent には本人と Agent の両方の割当が要ることの説明"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "接続先", entry: "リソースサーバー一覧", purpose: "社員の AI アプリから接続先を使うための許可を一か所で終える", content: #["接続先の URL、スコープ、段階ごとの段階のスコープと変更度、マネージド型の段階ごとのツール", "許可した AI アプリと AI アプリごとの接続の手順", "利用者、Group、Agent、WAG 発行ポリシーへの段階の割当と、検索による追加", "利用者と Agent の組が実行できるかの結論", "本人の代理で動く Agent には本人と Agent の両方の割当が要ることの説明"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{...update, event: "AI アプリを追加", result: "同じ URL のアプリケーションを使うか作り、接続先の AI アプリに加える"}, McpResourceServerPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) addApp: unknown;
     @transition(#{...update, event: "AI アプリを外す", result: "接続先の AI アプリから除く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) removeApp: unknown;

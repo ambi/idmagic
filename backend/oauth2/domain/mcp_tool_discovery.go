@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 )
 
 // 一覧取得用の主体と、そのトークンの印である (REQ-OAUTH2-096)。主体は資格情報を持たず、
@@ -105,29 +103,6 @@ func stringArray(raw json.RawMessage) ([]string, bool) {
 		return nil, false
 	}
 	return values, true
-}
-
-// CatalogToolsFromListed は取得した一覧をカタログにする。項目と切り詰めは REQ-MCPGATEWAY-011、
-// 件数と名前の上限は REQ-OAUTH2-086 に揃える。100件を超えた分は捨てて complete を偽にし、
-// 名前が上限を満たさないか重複すれば、Gateway の報告と同じく全体を拒否する。
-func CatalogToolsFromListed(listed []mcp.ListedTool) ([]CatalogTool, bool, error) {
-	complete := len(listed) <= maxCatalogTools
-	listed = listed[:min(len(listed), maxCatalogTools)]
-	tools := make([]CatalogTool, 0, len(listed))
-	seen := make(map[string]bool, len(listed))
-	for _, item := range listed {
-		tool := CatalogTool{
-			Name: item.Name, Title: truncateRunes(item.Title, maxCatalogToolTitle),
-			Description: truncateRunes(item.Description, maxCatalogToolDescription),
-			Arguments:   item.Arguments[:min(len(item.Arguments), maxCatalogToolArguments)],
-		}
-		if !validCatalogTool(tool) || seen[tool.Name] {
-			return nil, false, errInvalidToolCatalog
-		}
-		seen[tool.Name] = true
-		tools = append(tools, tool)
-	}
-	return tools, complete, nil
 }
 
 func truncateRunes(value string, limit int) string {

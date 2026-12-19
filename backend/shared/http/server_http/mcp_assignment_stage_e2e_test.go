@@ -5,43 +5,19 @@ import (
 	"net/http"
 	"testing"
 
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
-//spec:covers REQ-OAUTH2-083, REQ-AUTHORIZATION-016, REQ-MCPGATEWAY-003: 接続先の割当の段階はツールの変更度で効き、対象で判定を変えず、段階の変更と取消が次の評価に効く。
+//spec:covers REQ-OAUTH2-083, REQ-OAUTH2-124, REQ-AUTHORIZATION-016, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-019: 段階はツールの変更度で効き、対象で判定を変えない。縮小と取消は既発行のトークンにも次の評価から効き、拡大は次に発行するトークンから効く。
 func TestConnectionStageCoversToolsByImpact(t *testing.T) {
-	f := newMcpGatewayFixture(t, true)
+	f := newStagedMcpGatewayFixture(t)
 	ctx := context.Background()
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
-	personal := false
-	server.AccessRules = []oauthdomain.ResourceAccessRule{
-		{
-			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"},
-			Tool: &oauthdomain.ResourceAccessTool{ID: "operation-read", Name: "read_document", DisplayName: "閲覧", Impact: &oauthdomain.PermissionImpact{Changes: "none", PersonalData: &personal}},
-		},
-		{
-			// 変更度を登録していないツールは「すべて」の段階にだけ含む。
-			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"},
-			Tool: &oauthdomain.ResourceAccessTool{ID: "operation-delete", Name: "delete_document", DisplayName: "削除"},
-		},
-	}
-	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
-		t.Fatal(err)
-	}
 	tuple := func(relation string) map[string]any {
 		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": relation, "subject_type": "agent", "subject_id": "A1"}
-	}
-	change := func(key string, tuples ...map[string]any) {
-		t.Helper()
-		items := make([]any, len(tuples))
-		for index, item := range tuples {
-			items[index] = item
-		}
-		f.writeAssignments(t, map[string]any{key: items})
 	}
 	var token string
 	expect := func(tool, documentID string, want int) {
@@ -55,19 +31,24 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	}
 
 	// 読み取りの段階は、変更しないツールをどの対象でも許し、変更度のないツールを許さない。
-	change("writes", tuple("use_read"))
+	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_read")}})
 	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	_ = f.connect(t, token)
 	expect("read_document", "d1", http.StatusOK)
 	expect("read_document", "d2", http.StatusOK)
 	expect("delete_document", "d1", http.StatusForbidden)
 
-	// 「すべて」へ置き換えると、変更度のないツールも許す。
+	// 「すべて」へ広げても、既発行のトークンは読み取りの段階のスコープしか持たない。
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_all")}, "deletes": []any{tuple("use_read")}})
+	expect("delete_document", "d1", http.StatusForbidden)
+	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	expect("delete_document", "d1", http.StatusOK)
 	expect("read_document", "d1", http.StatusOK)
 
-	// 取り消すと、既発行のトークンでも次の評価から拒否する。
-	change("deletes", tuple("use_all"))
+	// 読み取りへ縮めると、既発行のトークンでも次の評価から削除を拒否し、取り消すと閲覧も拒否する。
+	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_read")}, "deletes": []any{tuple("use_all")}})
+	expect("delete_document", "d1", http.StatusForbidden)
+	expect("read_document", "d1", http.StatusOK)
+	f.writeAssignments(t, map[string]any{"deletes": []any{tuple("use_read")}})
 	expect("read_document", "d1", http.StatusForbidden)
 }

@@ -7,12 +7,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/testing_mcptwin"
 )
@@ -55,9 +57,8 @@ func (discoveryTokens) AccessTokenTTLSeconds() int { return 60 }
 func (discoveryTokens) IDTokenTTLSeconds() int     { return 60 }
 
 type discoveryFixture struct {
-	deps     McpToolDiscoveryDeps
-	catalogs *db_memory.McpToolCatalogRepository
-	in       McpToolDiscoveryRequest
+	deps McpToolDiscoveryDeps
+	in   McpToolDiscoveryRequest
 }
 
 // newDiscoveryFixture は resource を持つ Active のセルフホスト型の登録を置き、upstream へ接続する取得の作用を組む。
@@ -71,28 +72,30 @@ func newDiscoveryFixture(t *testing.T, resource, issuer string, upstream *httpte
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalogs := db_memory.NewMcpToolCatalogRepository()
 	return discoveryFixture{
 		deps: McpToolDiscoveryDeps{
-			Servers: servers, Catalogs: catalogs, Limiter: rlmemory.NewRateLimiter(nil),
+			Servers: servers, Limiter: rlmemory.NewRateLimiter(nil),
 			Fetcher: redirectFetcher{upstream: target, client: upstream.Client()}, Tokens: discoveryTokens{},
 		},
-		catalogs: catalogs,
-		in:       McpToolDiscoveryRequest{TenantID: "tenant-a", ServerID: "server-a", ActorUserID: "admin", Issuer: issuer},
+		in: McpToolDiscoveryRequest{TenantID: "tenant-a", ServerID: "server-a", ActorUserID: "admin", Issuer: issuer},
 	}
 }
 
-func (f discoveryFixture) discover(t *testing.T) (*McpToolDiscoveryResult, *oauthdomain.McpToolCatalog) {
+func (f discoveryFixture) discover(t *testing.T) *McpToolDiscoveryResult {
 	t.Helper()
 	result, err := DiscoverMcpServerTools(context.Background(), f.deps, f.in, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := f.catalogs.Find(context.Background(), "tenant-a", "server-a")
-	if err != nil {
-		t.Fatal(err)
+	return result
+}
+
+func toolNames(tools []oauthdomain.DiscoveredTool) []string {
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = tool.Name
 	}
-	return result, catalog
+	return names
 }
 
 // RFC 9728 §3.2 の例の資源と、その authorization_servers の一つ目である。
@@ -101,10 +104,11 @@ const (
 	recordedIssuer   = "https://as1.example.com"
 )
 
-// MCP 2026-07-28 の server/tools の例のツールを、カタログの項目に読んだ値である。
-var recordedCatalog = []oauthdomain.CatalogTool{
-	{Name: "get_weather", Title: "Weather Information Provider", Description: "Get current weather information for a location", Arguments: []string{"location"}},
-	{Name: "get_current_time", Description: "Returns the current server time", Arguments: []string{}},
+// MCP 2026-07-28 の server/tools の例のツールを、取得の候補に読んだ値である。例は注釈を持たないので、
+// 変更度の提案は MCP のデフォルトから irreversible になる。
+var recordedTools = []oauthdomain.DiscoveredTool{
+	{Name: "get_weather", Title: "Weather Information Provider", SuggestedImpact: rules.ImpactIrreversible},
+	{Name: "get_current_time", SuggestedImpact: rules.ImpactIrreversible},
 }
 
 func recordedDiscovery(t *testing.T, mcpExchanges ...string) *httptest.Server {
@@ -114,53 +118,33 @@ func recordedDiscovery(t *testing.T, mcpExchanges ...string) *httptest.Server {
 	return testing_mcptwin.NewReplayServer(t, exchanges...)
 }
 
-//spec:covers REQ-OAUTH2-095: RFC 9728 の例の PRM を読み、IdMagic を宣言した資源へ MCP の例の tools/list を二ページたどってカタログに保存する。
+//spec:covers REQ-OAUTH2-095: RFC 9728 の例の PRM を読み、IdMagic を宣言した資源へ MCP の例の tools/list を二ページたどって候補として返す。
 func TestDiscoverMcpServerTools_ReadsRecordedMetadataAndTools(t *testing.T) {
 	f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, "tools-list-first-page", "tools-list-last-page"))
 
-	result, catalog := f.discover(t)
+	result := f.discover(t)
 	wantMetadata := DiscoveredMetadata{
 		Status: oauthdomain.MetadataFound, URL: recordedResource + "/.well-known/oauth-protected-resource",
 		AuthorizationServers: []string{"https://as1.example.com", "https://as2.example.net"}, ScopesSupported: []string{"profile", "email", "phone"},
 		IssuerTrusted: true,
 	}
-	if !reflect.DeepEqual(result.Metadata, wantMetadata) || result.Tools != (DiscoveredTools{Status: oauthdomain.ToolsFetched, Count: 2, Complete: true}) {
-		t.Fatalf("DiscoverMcpServerTools() = %+v, want metadata %+v and 2 complete tools", result, wantMetadata)
-	}
-	if catalog == nil || !reflect.DeepEqual(catalog.Tools, recordedCatalog) || !catalog.Complete {
-		t.Errorf("catalog = %+v, want %+v complete", catalog, recordedCatalog)
+	want := DiscoveredTools{Status: oauthdomain.ToolsFetched, Items: recordedTools, Complete: true}
+	if !reflect.DeepEqual(result.Metadata, wantMetadata) || !reflect.DeepEqual(result.Tools, want) {
+		t.Fatalf("DiscoverMcpServerTools() = %+v, want metadata %+v and tools %+v", result, wantMetadata, want)
 	}
 }
 
-//spec:covers REQ-OAUTH2-095: 取得したカタログは、直前のカタログでゲートウェイが報告した downstream_resource を引き継ぐ。
-func TestDiscoverMcpServerTools_KeepsTheReportedDownstreamResource(t *testing.T) {
-	f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, "tools-list-first-page", "tools-list-last-page"))
-	if err := f.catalogs.Save(context.Background(), &oauthdomain.McpToolCatalog{
-		TenantID: "tenant-a", ResourceServerID: "server-a", Complete: true, ReceivedAt: time.Now(),
-		Tools: []oauthdomain.CatalogTool{{Name: "old"}}, DownstreamResource: "https://storage.example/mcp",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	_, catalog := f.discover(t)
-	if catalog == nil || !reflect.DeepEqual(catalog.Tools, recordedCatalog) || catalog.DownstreamResource != "https://storage.example/mcp" {
-		t.Errorf("catalog = %+v, want the recorded tools with the reported downstream resource", catalog)
-	}
-}
-
-//spec:covers REQ-OAUTH2-095: 空文字列の nextCursor を終わりと読まず、cursor に空文字列を載せて次のページを取り、両ページをカタログに保存する。
+//spec:covers REQ-OAUTH2-095: 空文字列の nextCursor を終わりと読まず、cursor に空文字列を載せて次のページを取り、両ページを返す。
 func TestDiscoverMcpServerTools_FollowsEmptyNextCursor(t *testing.T) {
 	f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, "tools-list-empty-cursor", "tools-list-after-empty-cursor"))
 
-	result, catalog := f.discover(t)
-	if result.Tools != (DiscoveredTools{Status: oauthdomain.ToolsFetched, Count: 2, Complete: true}) {
-		t.Fatalf("tools = %+v, want 2 complete tools", result.Tools)
-	}
-	if catalog == nil || !reflect.DeepEqual(catalog.Tools, recordedCatalog) {
-		t.Errorf("catalog = %+v, want %+v", catalog, recordedCatalog)
+	result := f.discover(t)
+	if want := (DiscoveredTools{Status: oauthdomain.ToolsFetched, Items: recordedTools, Complete: true}); !reflect.DeepEqual(result.Tools, want) {
+		t.Fatalf("tools = %+v, want %+v", result.Tools, want)
 	}
 }
 
-//spec:covers REQ-OAUTH2-095: MCP の例の 401 と 403 の一ページ目は unauthorized と forbidden にし、カタログを変えない。
+//spec:covers REQ-OAUTH2-095: MCP の例の 401 と 403 の一ページ目は unauthorized と forbidden にし、ツールを返さない。
 func TestDiscoverMcpServerTools_ClassifiesRecordedRefusals(t *testing.T) {
 	for exchange, want := range map[string]oauthdomain.ToolsStatus{
 		"tools-list-unauthorized":       oauthdomain.ToolsUnauthorized,
@@ -168,9 +152,9 @@ func TestDiscoverMcpServerTools_ClassifiesRecordedRefusals(t *testing.T) {
 	} {
 		t.Run(exchange, func(t *testing.T) {
 			f := newDiscoveryFixture(t, recordedResource, recordedIssuer, recordedDiscovery(t, exchange))
-			result, catalog := f.discover(t)
-			if result.Tools.Status != want || catalog != nil {
-				t.Errorf("tools = %+v and catalog %+v, want %s and no catalog", result.Tools, catalog, want)
+			result := f.discover(t)
+			if result.Tools.Status != want || result.Tools.Items != nil {
+				t.Errorf("tools = %+v, want %s without items", result.Tools, want)
 			}
 		})
 	}
@@ -181,7 +165,7 @@ func TestDiscoverMcpServerTools_ClassifiesRecordedRefusals(t *testing.T) {
 //spec:covers REQ-OAUTH2-095: PRM がテナントの issuer を宣言しなければ一覧を skipped にする。
 func TestDiscoverMcpServerTools_SkipsToolsWhenTheRecordedMetadataDoesNotTrustTheIssuer(t *testing.T) {
 	f := newDiscoveryFixture(t, recordedResource, "https://idmagic.example.com/t1", recordedDiscovery(t))
-	result, _ := f.discover(t)
+	result := f.discover(t)
 	if result.Metadata.Status != oauthdomain.MetadataFound || result.Metadata.IssuerTrusted || result.Tools.Status != oauthdomain.ToolsSkipped {
 		t.Errorf("DiscoverMcpServerTools() = %+v, want found, untrusted and skipped", result)
 	}
@@ -210,12 +194,12 @@ func twinDiscovery(t *testing.T, tw *testing_mcptwin.Twin) discoveryFixture {
 func TestDiscoverMcpServerTools_FollowsTwinPagination(t *testing.T) {
 	tw := discoveryTwin("a", "b", "c")
 	tw.PageSize, tw.Cursors = 1, []string{"", "opaque=="}
-	result, catalog := twinDiscovery(t, tw).discover(t)
-	if result.Metadata.URL != "https://mcp.example.com/.well-known/oauth-protected-resource/mcp" || result.Tools != (DiscoveredTools{Status: oauthdomain.ToolsFetched, Count: 3, Complete: true}) {
-		t.Fatalf("DiscoverMcpServerTools() = %+v, want path-inherited metadata and 3 complete tools", result)
+	result := twinDiscovery(t, tw).discover(t)
+	if result.Metadata.URL != "https://mcp.example.com/.well-known/oauth-protected-resource/mcp" || result.Tools.Status != oauthdomain.ToolsFetched || !result.Tools.Complete {
+		t.Fatalf("DiscoverMcpServerTools() = %+v, want path-inherited metadata and complete tools", result)
 	}
-	if catalog == nil || len(catalog.Tools) != 3 || catalog.Tools[2].Name != "c" {
-		t.Errorf("catalog = %+v, want a, b, c", catalog)
+	if got := toolNames(result.Tools.Items); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("tools = %v, want a, b, c", got)
 	}
 }
 
@@ -245,8 +229,8 @@ func TestDiscoverMcpServerTools_HandlesTwinFaults(t *testing.T) {
 			tw := discoveryTwin("a", "b")
 			tw.PageSize = 1
 			tc.setup(tw)
-			result, _ := twinDiscovery(t, tw).discover(t)
-			if result.Tools != (DiscoveredTools{Status: tc.status, Count: tc.count, Complete: tc.complete}) {
+			result := twinDiscovery(t, tw).discover(t)
+			if result.Tools.Status != tc.status || len(result.Tools.Items) != tc.count || result.Tools.Complete != tc.complete {
 				t.Errorf("tools = %+v, want %s with %d tools and complete=%t", result.Tools, tc.status, tc.count, tc.complete)
 			}
 		})

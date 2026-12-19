@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-edit`　`/admin/mcp-resource-servers/$resourceServerId/edit`
 
-接続先とツール・アクセス規則を更新する
+接続先と Gateway の規則を更新する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | リソースサーバー一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 現在の接続設定と規則、ツールの取得とカタログ、スコープとツールの変更度、個人データの扱いと申告の説明、保存とキャンセル |
+| 表示内容 | 現在の接続設定と規則、マネージド型の Gateway の規則（ツール名、変更度、条件、承認と上限）、MCP サーバーからのツールの取得と、注釈から提案した変更度、スコープの個人データの扱いと申告の説明、保存とキャンセル |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 

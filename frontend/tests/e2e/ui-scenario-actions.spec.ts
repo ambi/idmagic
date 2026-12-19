@@ -289,10 +289,11 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/new$/)
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', 'MCP E2E')
-    await setInputValue(view, '#scopes', 'mcp.read, mcp.write')
+    // 段階のスコープ（mcp.read など）は割当から載るので、登録のスコープには使えない。
+    await setInputValue(view, '#scopes', 'files:read, files:write')
     // Gateway を使わない接続先として登録し、登録後に一覧へ戻る。
     await setSelectValue(view, '#evaluator-client', '')
-    // 「Register tool」も「Register」を含むので、送信のボタンを直接押す。
+    // 送信のボタンは文言でなく形で選ぶ。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForUrl(view, /\/admin\/mcp-resource-servers$/)
     await waitForText(view, resource)
@@ -306,7 +307,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await view.evaluate(`${deleteButton}.parentElement.querySelector('a[href$="/edit"]').click()`)
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/[^/]+\/edit$/)
     await setInputValue(view, '#name', 'MCP E2E updated')
-    await setInputValue(view, '#scopes', 'mcp.read')
+    await setInputValue(view, '#scopes', 'files:read')
     await setSelectValue(view, '#state', 'disabled')
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     // 'Disabled' is also literal <option> text in the still-current edit form, so wait

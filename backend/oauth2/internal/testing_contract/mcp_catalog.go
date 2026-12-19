@@ -18,7 +18,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	t.Helper()
 	ctx := context.Background()
 	mcpServerRoundTrip(t, repo, tenantID, id, now)
-	rule := oauthdomain.ResourceAccessRule{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "operation-first", Name: "read", DisplayName: "閲覧"}}
+	rule := oauthdomain.ResourceAccessRule{ResourceType: "document", Relation: "viewer", Scopes: []string{"read"}}
 	server := &oauthdomain.McpResourceServer{TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/", Name: "Catalog", Scopes: []string{"read"}, AccessRules: []oauthdomain.ResourceAccessRule{rule}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now}
 	if err := repo.Save(ctx, server); err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 		t.Fatalf("remove: %v %v", saved, err)
 	}
 	previous = server.UpdatedAt
-	rule.Tool.ID = "operation-second"
+	rule.Relation = "editor"
 	server.AccessRules = []oauthdomain.ResourceAccessRule{rule}
 	server.UpdatedAt = now.Add(2 * time.Microsecond)
 	if saved, err := repo.SaveIfUnchanged(ctx, server, previous); err != nil || !saved {
@@ -46,7 +46,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 		t.Fatalf("stale update: %v %v", saved, err)
 	}
 	current, err := repo.FindByID(ctx, tenantID, id)
-	if err != nil || current.Name != "Catalog" || current.AccessRules[0].Tool.ID != "operation-second" {
+	if err != nil || current.Name != "Catalog" || current.AccessRules[0].Relation != "editor" {
 		t.Fatalf("current=%+v err=%v", current, err)
 	}
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
@@ -70,6 +70,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 			UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"},
 			GatewayRules: map[string]rules.ToolRule{
 				"pay": {
+					Impact:   rules.ImpactIrreversible,
 					DenyWhen: "arguments.blocked == true", RequireApprovalWhen: "arguments.amount > 100",
 					Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},
 				},
@@ -77,8 +78,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		},
 		AIApplicationIDs: []string{"app-" + id},
 		AccessRules: []oauthdomain.ResourceAccessRule{{
-			Tool:         &oauthdomain.ResourceAccessTool{Impact: impact, ID: "tool-1", Name: "pay", DisplayName: "支払う"},
-			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
+			ResourceType: "payment", Relation: "payer", Scopes: []string{"pay"},
 		}},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),
 	}
@@ -88,10 +88,6 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		testing_roundtrip.Except("Hosting.GatewayRules[].RequireApproval", "条件による承認と併用できないので、下で足す refund の規則で往復させる"))
 	// 常時の承認と条件の承認は同じツールに置けないので、別のツールで真を往復させる。
 	full.Hosting.GatewayRules["refund"] = rules.ToolRule{RequireApproval: true}
-	full.AccessRules = append(full.AccessRules, oauthdomain.ResourceAccessRule{
-		ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"},
-		Tool: &oauthdomain.ResourceAccessTool{ID: "tool-2", Name: "refund", DisplayName: "返金する"},
-	})
 	if err := full.Validate(); err != nil {
 		t.Fatalf("契約の入力が検証を通らない: %v", err)
 	}

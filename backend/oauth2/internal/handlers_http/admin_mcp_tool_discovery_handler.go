@@ -21,9 +21,9 @@ type mcpToolDiscoveryMetadataResponse struct {
 }
 
 type mcpToolDiscoveryToolsResponse struct {
-	Status   oauthdomain.ToolsStatus `json:"status"`
-	Count    *int                    `json:"count,omitempty"`
-	Complete *bool                   `json:"complete,omitempty"`
+	Status   oauthdomain.ToolsStatus      `json:"status"`
+	Complete *bool                        `json:"complete,omitempty"`
+	Items    []oauthdomain.DiscoveredTool `json:"items,omitempty"`
 }
 
 type mcpToolDiscoveryResponse struct {
@@ -42,7 +42,7 @@ func (d Deps) handleDiscoverAdminMcpTools(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	result, err := tokenusecases.DiscoverMcpServerTools(c.Request().Context(), tokenusecases.McpToolDiscoveryDeps{
-		Servers: d.McpResourceServerRepo, Catalogs: d.McpToolCatalogRepo, Limiter: d.RateLimiter,
+		Servers: d.McpResourceServerRepo, Limiter: d.RateLimiter,
 		Fetcher: d.McpToolDiscovery, Tokens: d.TokenIssuer, Emit: d.Emit,
 	}, tokenusecases.McpToolDiscoveryRequest{
 		TenantID: support.RequestTenantID(c), ServerID: c.Param("id"), ActorUserID: principal.ID,
@@ -53,7 +53,7 @@ func (d Deps) handleDiscoverAdminMcpTools(c *echo.Context) error {
 	case errors.Is(err, tokenusecases.ErrMcpServerNotFound):
 		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
 	case errors.Is(err, tokenusecases.ErrMcpServerNotDiscoverable):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "Only an active self-hosted MCP resource server with a public HTTPS resource can be discovered.")
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "Only an active MCP resource server whose self-hosted resource or token_exchange upstream is a public HTTPS URL can be discovered.")
 	case errors.As(err, &limited):
 		return support.WriteRateLimited(c, limited.RetryAfterSeconds)
 	case errors.Is(err, tokenusecases.ErrDiscoveryUnavailable):
@@ -77,8 +77,12 @@ func toMcpToolDiscoveryResponse(result *tokenusecases.McpToolDiscoveryResult) mc
 		response.Metadata.IssuerTrusted = &trusted
 	}
 	if result.Tools.Status == oauthdomain.ToolsFetched {
-		count, complete := result.Tools.Count, result.Tools.Complete
-		response.Tools.Count, response.Tools.Complete = &count, &complete
+		complete := result.Tools.Complete
+		response.Tools.Complete = &complete
+		response.Tools.Items = result.Tools.Items
+		if response.Tools.Items == nil {
+			response.Tools.Items = []oauthdomain.DiscoveredTool{}
+		}
 	}
 	return response
 }

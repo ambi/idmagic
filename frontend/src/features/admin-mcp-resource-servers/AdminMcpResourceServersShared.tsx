@@ -5,7 +5,6 @@ import { PermissionImpactFields } from '../../components/PermissionImpactFields'
 import {
   AuthenticationAPIError,
   discoverMcpTools,
-  getMcpToolCatalog,
   listAdminApplications,
   tenantURL,
 } from '../../api'
@@ -16,6 +15,7 @@ import { Input } from '../../components/ui/input'
 import {
   type FormValidation,
   formSchema,
+  optionalList,
   requiredList,
   requiredText,
   requiredUrl,
@@ -26,15 +26,14 @@ import {
 import { LENGTH } from '../../lib/lengthLimits'
 import type {
   AdminApplication,
+  DiscoveredTool,
   GatewayToolRule,
   McpResourceServer,
   McpToolDiscoveryResult,
-  CatalogTool,
-  ToolCatalogChanges,
-  ToolCatalog,
   ResourceAccessRule,
+  ToolChanges,
 } from '../../types'
-import { MCP_OPERATION_TYPE } from '../../lib/mcpAccess'
+import { MCP_TIER_SCOPES } from '../../lib/mcpAccess'
 import { useDictionary } from '../../lib/i18n'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AccessRuleConstraints } from './AccessRuleConstraints'
@@ -65,9 +64,8 @@ export type FormState = {
 // NEW_EVALUATOR は、保存と同時に評価用のクライアントを作成することを表す選択肢の値である。
 export const NEW_EVALUATOR = '__new__'
 
-// DEFAULT_SCOPE は、Gateway が執行する構成で IdMagic の中だけに使うスコープである。
-// サーバーも省略時に同じ値を補う (REQ-OAUTH2-064)。
-export const DEFAULT_SCOPE = 'mcp'
+// TIER_SCOPES はトークンに載る段階のスコープで、登録のスコープには入れられない (REQ-OAUTH2-064)。
+const TIER_SCOPES = MCP_TIER_SCOPES.use_all
 
 export const emptyForm: FormState = {
   scopeHints: {},
@@ -79,29 +77,12 @@ export const emptyForm: FormState = {
   gatewayRules: {},
   resource: '',
   name: '',
-  scopes: DEFAULT_SCOPE,
+  scopes: '',
   clientId: NEW_EVALUATOR,
   accessRules: '',
   state: 'active',
   downstreamResource: '',
   downstreamScopes: '',
-}
-
-// publishCatalogTool はカタログのツールを、名前と表示名を入れた公開の行として足す。
-// 必要なスコープは登録のスコープをすべて選ぶ。既に公開中なら何もしない。
-export function publishCatalogTool(form: FormState, tool: CatalogTool): FormState {
-  const rules = parseAccessRules(form.accessRules) ?? []
-  if (rules.some((rule) => rule.tool?.name === tool.name)) return form
-  const next: ResourceAccessRule[] = [
-    ...rules,
-    {
-      resource_type: MCP_OPERATION_TYPE,
-      relation: 'invoke',
-      scopes: parseScopes(form.scopes),
-      tool: { name: tool.name, display_name: tool.title?.trim() || tool.name },
-    },
-  ]
-  return { ...form, accessRules: JSON.stringify(next, null, 2) }
 }
 
 export function toForm(resourceServer: McpResourceServer): FormState {
@@ -165,7 +146,12 @@ export function resourceServerSchema(
     upstreamURL: when(managed, requiredUrl({ https: true, noFragment: true })),
     connectorId: when(managed && vault, requiredText()),
     name: requiredText(LENGTH.displayName),
-    scopes: requiredList(parseScopes),
+    // Gateway が執行する構成ではスコープを入れなくてよい。段階のスコープはトークンにだけ載る。
+    scopes: rule(optionalList(parseScopes), (scopes) =>
+      scopes.some((scope) => TIER_SCOPES.includes(scope))
+        ? { kind: 'message', text: t.scopesTierReserved }
+        : undefined,
+    ),
     accessRules: rule(text(), (value) => {
       if (parseAccessRules(value) === null)
         return { kind: 'message', text: t.accessRulesInvalidError }
@@ -197,6 +183,8 @@ export function hostingInput(form: FormState): McpResourceServer['hosting'] {
   }
 }
 
+// GatewayRulesFields はマネージド型の Gateway の規則を、ツールごとに変更度、条件、承認、上限で編集する (REQ-OAUTH2-123)。
+// ツールの集合と変更度の正本はこの規則であり、IdMagic はほかにツールを持たない。
 function GatewayRulesFields({
   form,
   onChange,
@@ -206,32 +194,58 @@ function GatewayRulesFields({
   onChange: (next: FormState) => void
   t: Dictionary
 }) {
-  const published = (parseAccessRules(form.accessRules) ?? []).flatMap((operation) => {
-    const name = operation?.tool?.name
-    return typeof name === 'string' && name.trim() ? [name] : []
-  })
-  const names = [...new Set([...published, ...Object.keys(form.gatewayRules)])]
-  if (names.length === 0 && !form.gatewayRulesVersion) return null
+  const [newName, setNewName] = useState('')
+  const names = Object.keys(form.gatewayRules).sort()
+  const trimmed = newName.trim()
+  const duplicate = Object.hasOwn(form.gatewayRules, trimmed)
 
-  const update = (name: string, change: Partial<GatewayToolRule>) => {
-    const rules = { ...form.gatewayRules, [name]: { ...form.gatewayRules[name], ...change } }
-    if (!Object.values(rules[name]).some(Boolean)) delete rules[name]
+  const update = (name: string, change: Partial<GatewayToolRule>) =>
+    onChange({
+      ...form,
+      gatewayRules: { ...form.gatewayRules, [name]: { ...form.gatewayRules[name], ...change } },
+    })
+  const remove = (name: string) => {
+    const rules = { ...form.gatewayRules }
+    delete rules[name]
     onChange({ ...form, gatewayRules: rules })
+  }
+  const add = () => {
+    if (!trimmed || duplicate) return
+    onChange({ ...form, gatewayRules: { ...form.gatewayRules, [trimmed]: {} } })
+    setNewName('')
   }
 
   return (
     <fieldset className="flex flex-col gap-2 md:col-span-2">
       <legend className="text-sm font-medium">{t.gatewayRules}</legend>
+      <p className="text-xs leading-5 text-slate-500">{t.gatewayRulesHelp}</p>
       {form.gatewayRulesVersion && (
         <p className="break-all text-xs text-slate-600">
           {t.gatewayRulesVersion} <code>{form.gatewayRulesVersion}</code>
         </p>
       )}
+      {names.length === 0 ? <p className="text-sm text-slate-600">{t.gatewayRulesEmpty}</p> : null}
       {names.map((name, index) => (
-        <div key={name} className="rounded-md border p-3">
-          <p className="mb-1 font-mono text-sm">{name}</p>
+        <div key={name} className="flex flex-col gap-2 rounded-md border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-sm">{name}</p>
+            <Button
+              type="button"
+              variant="outline"
+              aria-label={`${t.ruleRemove} ${name}`}
+              onClick={() => remove(name)}
+            >
+              {t.ruleRemove}
+            </Button>
+          </div>
+          <ToolImpactField
+            id={`tool-impact-${index}`}
+            value={form.gatewayRules[name].impact}
+            onChange={(impact) => update(name, { impact })}
+            t={t}
+          />
           <AccessRuleConstraints
-            rule={Object.hasOwn(form.gatewayRules, name) ? form.gatewayRules[name] : {}}
+            rule={form.gatewayRules[name]}
             index={index}
             showProblems
             onChange={(change) => update(name, change)}
@@ -239,7 +253,59 @@ function GatewayRulesFields({
           />
         </div>
       ))}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="gateway-tool-name">{t.toolName}</Label>
+          <Input
+            id="gateway-tool-name"
+            value={newName}
+            onChange={(event) => setNewName(event.target.value)}
+            aria-invalid={duplicate || undefined}
+            aria-describedby={duplicate ? 'gateway-tool-name-error' : undefined}
+          />
+        </div>
+        <Button type="button" variant="outline" disabled={!trimmed || duplicate} onClick={add}>
+          {t.ruleAdd}
+        </Button>
+      </div>
+      {duplicate ? (
+        <p id="gateway-tool-name-error" className="text-xs text-red-700">
+          {t.toolNameDuplicate}
+        </p>
+      ) : null}
     </fieldset>
+  )
+}
+
+// ToolImpactField はツールの変更度を選ぶ。空は変更度がなく、「すべて」の段階にだけ含まれることを示す (REQ-OAUTH2-123)。
+function ToolImpactField({
+  id,
+  value,
+  onChange,
+  t,
+}: {
+  id: string
+  value: ToolChanges | undefined
+  onChange: (impact: ToolChanges | undefined) => void
+  t: Dictionary
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Label htmlFor={id}>{t.toolImpact}</Label>
+      <Select
+        id={id}
+        value={value ?? ''}
+        className="max-w-md"
+        onValueChange={(next) => onChange(next ? (next as ToolChanges) : undefined)}
+        options={[
+          { value: 'none', label: t.toolImpactNone },
+          { value: 'reversible', label: t.toolImpactReversible },
+          { value: 'irreversible', label: t.toolImpactIrreversible },
+          { value: '', label: t.toolImpactUnset },
+        ]}
+      />
+      {value ? null : <p className="text-xs text-slate-600">{t.toolImpactUnsetHelp}</p>}
+    </div>
   )
 }
 
@@ -259,6 +325,11 @@ export function downstreamInput(form: FormState): McpResourceServer['downstream'
 
 export function listURL(): string {
   return tenantURL('/admin/mcp-resource-servers')
+}
+
+// detailURL は接続先の画面で、割当と実行の確認を行う (REQ-OAUTH2-119)。
+export function detailURL(resourceServerID: string): string {
+  return tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
 }
 
 export function editURL(resourceServerID: string): string {
@@ -284,7 +355,8 @@ export function McpResourceServerStatus({ state }: { state: McpResourceServer['s
   )
 }
 
-// AccessRuleRows は規則を行で編集する。JSON を正とし、行にない項目（操作の識別子など）は保つ。
+// AccessRuleRows はツール以外の操作の規則を行で編集する。JSON を正とし、行にない項目は保つ。
+// ツールの規則は Gateway が持ち、ここには置かない (REQ-OAUTH2-064)。
 function AccessRuleRows({
   form,
   onChange,
@@ -319,59 +391,24 @@ function AccessRuleRows({
         // 行は内容で識別できず、並べ替えもない。
         // biome-ignore lint/suspicious/noArrayIndexKey: 位置だけが行を識別する。
         <div key={index} className="flex flex-wrap items-end gap-3 rounded-md border p-3">
-          {rule.tool ? (
-            <>
-              <PermissionImpactFields
-                id={`tool-impact-${index}`}
-                value={rule.tool.impact}
-                onChange={(impact) =>
-                  update(index, { tool: { ...rule.tool!, impact: impact ?? undefined } })
-                }
-              />
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`tool-name-${index}`}>{t.toolName}</Label>
-                <Input
-                  id={`tool-name-${index}`}
-                  value={rule.tool.name}
-                  onChange={(event) =>
-                    update(index, { tool: { ...rule.tool!, name: event.target.value } })
-                  }
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`tool-label-${index}`}>{t.toolDisplayName}</Label>
-                <Input
-                  id={`tool-label-${index}`}
-                  value={rule.tool.display_name}
-                  onChange={(event) =>
-                    update(index, { tool: { ...rule.tool!, display_name: event.target.value } })
-                  }
-                />
-              </div>
-            </>
-          ) : null}
-          {!rule.tool || rule.resource_type !== MCP_OPERATION_TYPE ? (
-            <>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`rule-type-${index}`}>{t.ruleResourceType}</Label>
-                <Input
-                  id={`rule-type-${index}`}
-                  value={rule.resource_type}
-                  placeholder="document"
-                  onChange={(event) => update(index, { resource_type: event.target.value })}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`rule-relation-${index}`}>{t.ruleRelation}</Label>
-                <Input
-                  id={`rule-relation-${index}`}
-                  value={rule.relation}
-                  placeholder="viewer"
-                  onChange={(event) => update(index, { relation: event.target.value })}
-                />
-              </div>
-            </>
-          ) : null}
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`rule-type-${index}`}>{t.ruleResourceType}</Label>
+            <Input
+              id={`rule-type-${index}`}
+              value={rule.resource_type}
+              placeholder="document"
+              onChange={(event) => update(index, { resource_type: event.target.value })}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`rule-relation-${index}`}>{t.ruleRelation}</Label>
+            <Input
+              id={`rule-relation-${index}`}
+              value={rule.relation}
+              placeholder="viewer"
+              onChange={(event) => update(index, { relation: event.target.value })}
+            />
+          </div>
           {/* スコープが一つなら選ぶものがないので、行ごとの選択を出さない。 */}
           <fieldset className="flex flex-col gap-1" hidden={scopes.length === 1}>
             <legend className="text-sm font-medium">{t.ruleScopes}</legend>
@@ -408,30 +445,10 @@ function AccessRuleRows({
         <Button
           type="button"
           variant="outline"
-          onClick={() =>
-            save([
-              ...rules,
-              {
-                resource_type: MCP_OPERATION_TYPE,
-                relation: 'invoke',
-                scopes,
-                tool: { name: '', display_name: '' },
-              },
-            ])
-          }
+          onClick={() => save([...rules, { resource_type: '', relation: '', scopes }])}
         >
-          {t.ruleAdd}
+          {t.relationRuleAdd}
         </Button>
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm">{t.legacyRuleAdd}</summary>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => save([...rules, { resource_type: '', relation: '', scopes }])}
-          >
-            {t.legacyRuleAdd}
-          </Button>
-        </details>
       </div>
     </div>
   )
@@ -481,38 +498,6 @@ function DownstreamFields({
         </div>
       </div>
     </details>
-  )
-}
-
-// DownstreamMismatchWarning は、ゲートウェイが報告した downstream.resource と登録の宛先のずれを示す (REQ-OAUTH2-087)。
-// カタログを受信していなければ、比べる値がないので何も示さない。
-export function DownstreamMismatchWarning({
-  resourceServer,
-  catalog,
-  t,
-}: {
-  resourceServer: McpResourceServer
-  catalog: ToolCatalog | undefined
-  t: Dictionary
-}) {
-  if (!catalog?.received_at || resourceServer.hosting) return null
-  const reported = catalog.downstream_resource ?? ''
-  const registered = resourceServer.downstream?.resource ?? ''
-  if (reported === registered) return null
-  return (
-    <div
-      role="alert"
-      className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-    >
-      <p className="font-medium">{t.downstreamMismatchTitle}</p>
-      <p>
-        {t.downstreamMismatchReported}: <code>{reported || t.downstreamMismatchNone}</code>
-      </p>
-      <p>
-        {t.downstreamMismatchRegistered}: <code>{registered || t.downstreamMismatchNone}</code>
-      </p>
-      <p className="mt-1">{t.downstreamMismatchHelp}</p>
-    </div>
   )
 }
 
@@ -646,18 +631,15 @@ export function McpResourceServerFormFields({
         <FieldError form={validation} name="name" />
       </div>
       <EvaluatorClientField form={form} onChange={onChange} allowCreate={!locked} t={t} />
-      <details className="text-sm md:col-span-2" open={form.scopes.trim() !== DEFAULT_SCOPE}>
+      <details className="text-sm md:col-span-2" open={form.scopes.trim() !== ''}>
         <summary className="cursor-pointer text-slate-600">{t.scopesAdvanced}</summary>
         <div className="mt-2 flex flex-col gap-1.5">
-          <Label htmlFor="scopes" required>
-            {t.scopesLabel}
-          </Label>
+          <Label htmlFor="scopes">{t.scopesLabel}</Label>
           <Input
             id="scopes"
             value={form.scopes}
             placeholder={t.scopesPlaceholder}
             onChange={(event) => onChange({ ...form, scopes: event.target.value })}
-            required
             {...validation.fieldProps('scopes')}
           />
           <FieldError form={validation} name="scopes" />
@@ -682,9 +664,15 @@ export function McpResourceServerFormFields({
       {form.hostingMode === 'self_hosted' ? (
         <DownstreamFields form={form} onChange={onChange} validation={validation} t={t} />
       ) : null}
-      <div className="flex flex-col gap-2 md:col-span-2">
-        <p className="text-sm font-medium">{t.operationsHeading}</p>
-        <p className="text-xs leading-5 text-slate-500">{t.accessRulesHelp}</p>
+      {form.hostingMode === 'managed' && (
+        <GatewayRulesFields form={form} onChange={onChange} t={t} />
+      )}
+      <details
+        className="flex flex-col gap-2 text-sm md:col-span-2"
+        open={form.accessRules.trim() !== ''}
+      >
+        <summary className="cursor-pointer text-slate-600">{t.operationsHeading}</summary>
+        <p className="mt-2 text-xs leading-5 text-slate-500">{t.accessRulesHelp}</p>
         <AccessRuleRows form={form} onChange={onChange} t={t} />
         <details className="text-sm">
           <summary className="cursor-pointer text-slate-600">{t.accessRulesAdvanced}</summary>
@@ -702,10 +690,7 @@ export function McpResourceServerFormFields({
             <FieldError form={validation} name="accessRules" />
           </div>
         </details>
-      </div>
-      {form.hostingMode === 'managed' && (
-        <GatewayRulesFields form={form} onChange={onChange} t={t} />
-      )}
+      </details>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="state">{t.stateLabel}</Label>
         <Select
@@ -784,23 +769,20 @@ function EvaluatorClientField({
   )
 }
 
-// ToolCatalogPanel は Gateway がカタログのツールを、公開中のツールと区別して示す (REQ-OAUTH2-087)。
-// 「公開する」は編集中のフォームへ行を足すだけで、保存するまで何も公開しない。
 // ToolDiscoveryPanel は公開された MCP サーバーから PRM と一覧を取得する操作と結果を示す (REQ-OAUTH2-095)。
-// メタデータのスコープは選ぶまで登録へ加えず、取得した一覧はカタログの読み直しで示す。
+// メタデータのスコープも取得したツールも、選ぶまで登録や規則へ加えない。マネージド型では、ツールを注釈から
+// 提案した変更度とともに編集中の規則へ加えられる (REQ-OAUTH2-123)。保存するまで何も変えない。
 export function ToolDiscoveryPanel({
   csrfToken,
   resourceServerID,
   form,
   onChange,
-  onCatalogUpdated,
   t,
 }: {
   csrfToken: string
   resourceServerID: string
   form: FormState
   onChange: (next: FormState) => void
-  onCatalogUpdated: () => void
   t: Dictionary
 }) {
   const [result, setResult] = useState<McpToolDiscoveryResult | null>(null)
@@ -813,7 +795,6 @@ export function ToolDiscoveryPanel({
     try {
       const discovered = await discoverMcpTools(csrfToken, resourceServerID)
       setResult(discovered)
-      if (discovered.tools.status === 'fetched') onCatalogUpdated()
     } catch (cause) {
       const limited = cause instanceof AuthenticationAPIError && cause.code === 'rate_limited'
       setError(limited ? t.discoverRateLimited : t.discoverFailed)
@@ -833,7 +814,7 @@ export function ToolDiscoveryPanel({
     : ''
   const toolsMessage = result
     ? {
-        fetched: t.discoverToolsFetched.replace('{count}', String(result.tools.count ?? 0)),
+        fetched: t.discoverToolsFetched.replace('{count}', String(result.tools.items?.length ?? 0)),
         skipped: t.discoverToolsSkipped,
         unauthorized: t.discoverToolsUnauthorized,
         forbidden: t.discoverToolsForbidden,
@@ -842,8 +823,9 @@ export function ToolDiscoveryPanel({
       }[result.tools.status]
     : ''
   const registered = new Set(parseScopes(form.scopes))
+  // 段階のスコープは割当から載るので、登録の候補にしない (REQ-OAUTH2-064)。
   const candidates = (result?.metadata.scopes_supported ?? []).filter(
-    (scope) => !registered.has(scope),
+    (scope) => !registered.has(scope) && !TIER_SCOPES.includes(scope),
   )
   return (
     <section className="flex flex-col gap-2 md:col-span-2" aria-labelledby="tool-discovery-heading">
@@ -895,7 +877,13 @@ export function ToolDiscoveryPanel({
           ) : null}
           <p className={result.tools.status === 'fetched' ? '' : 'text-amber-800'}>
             {toolsMessage}
+            {result.tools.status === 'fetched' && !result.tools.complete
+              ? ` ${t.discoverToolsIncomplete}`
+              : ''}
           </p>
+          {result.tools.items?.length ? (
+            <DiscoveredToolList items={result.tools.items} form={form} onChange={onChange} t={t} />
+          ) : null}
           {result.tools.status === 'fetched' ? null : (
             <p className="text-xs text-slate-600">
               {t.discoverClientIDHint} <code>{result.client_id}</code>
@@ -907,187 +895,68 @@ export function ToolDiscoveryPanel({
   )
 }
 
-export function ToolCatalogPanel({
-  resourceServer,
+// DiscoveredToolList は取得したツールと、注釈から提案した変更度を示す。注釈は MCP サーバーの自己申告なので、
+// 提案は規則の初期値にだけ使い、保存する前に管理者が確かめる (REQ-OAUTH2-095、REQ-OAUTH2-123)。
+function DiscoveredToolList({
+  items,
   form,
   onChange,
   t,
 }: {
-  resourceServer: McpResourceServer
+  items: DiscoveredTool[]
   form: FormState
   onChange: (next: FormState) => void
   t: Dictionary
 }) {
-  const [catalog, setCatalog] = useState<ToolCatalog | null>(null)
-  const [failed, setFailed] = useState(false)
-  const resourceServerID = resourceServer.id
-  useEffect(() => {
-    let active = true
-    getMcpToolCatalog(resourceServerID)
-      .then((value) => {
-        if (active) setCatalog(value)
-      })
-      .catch(() => {
-        if (active) setFailed(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [resourceServerID])
-  const published = new Set(
-    (parseAccessRules(form.accessRules) ?? []).flatMap((rule) =>
-      rule.tool ? [rule.tool.name] : [],
-    ),
-  )
-  const catalogNames = new Set(catalog?.tools.map((tool) => tool.name) ?? [])
-  const missing = catalog?.complete ? [...published].filter((name) => !catalogNames.has(name)) : []
+  const managed = form.hostingMode === 'managed'
+  const impactLabel: Record<ToolChanges, string> = {
+    none: t.toolImpactNone,
+    reversible: t.toolImpactReversible,
+    irreversible: t.toolImpactIrreversible,
+  }
   return (
-    <section className="flex flex-col gap-2 md:col-span-2" aria-labelledby="tool-catalog-heading">
-      <p id="tool-catalog-heading" className="text-sm font-medium">
-        {t.catalogHeading}
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-slate-600">
+        {managed ? t.discoverToolsManagedHelp : t.discoverToolsSelfHostedHelp}
       </p>
-      {failed ? <p className="text-sm text-red-700">{t.catalogLoadFailed}</p> : null}
-      <DownstreamMismatchWarning
-        resourceServer={resourceServer}
-        catalog={catalog ?? undefined}
-        t={t}
-      />
-      {catalog && !catalog.received_at ? (
-        <p className="text-xs leading-5 text-slate-500">{t.catalogNone}</p>
-      ) : null}
-      {catalog?.received_at ? (
-        <p className="text-xs leading-5 text-slate-500">
-          {t.catalogAt.replace('{time}', new Date(catalog.received_at).toLocaleString())}
-          {catalog.complete ? '' : ` ${t.catalogIncomplete}`}
-        </p>
-      ) : null}
-      {catalog && catalog.tools.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {catalog.tools.map((tool) => (
-            <li
-              key={tool.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
-            >
-              <span className="flex flex-col">
-                <span className="text-sm font-medium">{tool.title || tool.name}</span>
-                <code className="text-xs text-slate-600">{tool.name}</code>
-                {tool.description ? (
-                  <span className="text-xs text-slate-600">{tool.description}</span>
-                ) : null}
+      <ul className="flex flex-col gap-2">
+        {items.map((tool) => (
+          <li
+            key={tool.name}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
+          >
+            <span className="flex flex-col">
+              <span className="text-sm font-medium">{tool.title || tool.name}</span>
+              <code className="text-xs text-slate-600">{tool.name}</code>
+              <span className="text-xs text-slate-600">
+                {t.discoverSuggestedImpact.replace('{impact}', impactLabel[tool.suggested_impact])}
               </span>
-              {published.has(tool.name) ? (
-                <span className="text-xs text-slate-600">{t.catalogPublished}</span>
+            </span>
+            {managed ? (
+              Object.hasOwn(form.gatewayRules, tool.name) ? (
+                <span className="text-xs text-slate-600">{t.discoverToolInRules}</span>
               ) : (
                 <Button
                   type="button"
                   variant="outline"
-                  aria-label={`${t.catalogPublish} ${tool.name}`}
-                  onClick={() => onChange(publishCatalogTool(form, tool))}
+                  aria-label={`${t.discoverAddTool} ${tool.name}`}
+                  onClick={() =>
+                    onChange({
+                      ...form,
+                      gatewayRules: {
+                        ...form.gatewayRules,
+                        [tool.name]: { impact: tool.suggested_impact },
+                      },
+                    })
+                  }
                 >
-                  {t.catalogPublish}
+                  {t.discoverAddTool}
                 </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {missing.length > 0 ? (
-        <p className="text-sm text-amber-800">
-          {t.catalogMissing.replace('{names}', missing.join(', '))}
-        </p>
-      ) : null}
-      {catalog?.changes ? (
-        <ToolCatalogChangesList changes={catalog.changes} published={published} t={t} />
-      ) : null}
-    </section>
-  )
-}
-
-// ToolCatalogChangesList は直前のカタログからの差分を示す (REQ-OAUTH2-087)。操作を持たず、公開設定を変えない。
-// 公開中のツールの説明や引数の変化に気付けるよう、公開中かどうかと変更前の定義を並べる。
-function ToolCatalogChangesList({
-  changes,
-  published,
-  t,
-}: {
-  changes: ToolCatalogChanges
-  published: Set<string>
-  t: Dictionary
-}) {
-  const fieldLabel = {
-    title: t.changeFieldTitle,
-    description: t.changeFieldDescription,
-    arguments: t.changeFieldArguments,
-  }
-  const mark = (name: string) =>
-    published.has(name) ? (
-      <span className="text-xs text-slate-600"> ({t.catalogPublished})</span>
-    ) : null
-  const groups = [
-    { key: 'added', label: t.changesAdded, names: changes.added },
-    { key: 'removed', label: t.changesRemoved, names: changes.removed },
-  ]
-  return (
-    <section
-      className="flex flex-col gap-2 rounded-md border border-amber-300 p-2"
-      aria-labelledby="catalog-changes-heading"
-    >
-      <p id="catalog-changes-heading" className="text-sm font-medium">
-        {t.changesHeading}
-      </p>
-      <p className="text-xs leading-5 text-slate-500">
-        {t.changesAt.replace('{time}', new Date(changes.changed_at).toLocaleString())}
-      </p>
-      {groups.map((group) =>
-        group.names.length > 0 ? (
-          <div key={group.key} data-change={group.key} className="text-sm">
-            <span className="font-medium">
-              {group.label}
-              {t.changesLabelSeparator}
-            </span>
-            {group.names.map((name, index) => (
-              <span key={name}>
-                {index > 0 ? ', ' : ''}
-                <code>{name}</code>
-                {mark(name)}
-              </span>
-            ))}
-          </div>
-        ) : null,
-      )}
-      {changes.modified.length > 0 ? (
-        <div data-change="modified" className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t.changesModified}</span>
-          <ul className="flex flex-col gap-1">
-            {changes.modified.map((tool) => (
-              <li key={tool.name} className="flex flex-col">
-                <span>
-                  <code>{tool.name}</code>
-                  {mark(tool.name)}
-                  {t.changesLabelSeparator}
-                  {tool.fields.map((field) => fieldLabel[field]).join(', ')}
-                </span>
-                {tool.fields.includes('description') ? (
-                  <span className="text-xs text-slate-600">
-                    {t.changesPreviousDescription.replace(
-                      '{description}',
-                      tool.previous.description ?? '',
-                    )}
-                  </span>
-                ) : null}
-                {tool.fields.includes('arguments') ? (
-                  <span className="text-xs text-slate-600">
-                    {t.changesPreviousArguments.replace(
-                      '{arguments}',
-                      (tool.previous.arguments ?? []).join(', '),
-                    )}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </section>
+              )
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

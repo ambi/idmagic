@@ -51,11 +51,6 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	for i := range cloned.AccessRules {
 		rule := &cloned.AccessRules[i]
 		rule.Scopes = slices.Clone(rule.Scopes)
-		if rule.Tool != nil {
-			tool := *rule.Tool
-			tool.Impact = rule.Tool.Impact.Clone()
-			rule.Tool = &tool
-		}
 	}
 	return &cloned
 }

@@ -61,7 +61,7 @@ func (m *discoveryMcpServer) client() *http.Client {
 				break
 			}
 			if call.Params.Cursor == "" {
-				_, _ = recorder.WriteString(`{"jsonrpc":"2.0","id":1,"result":{"nextCursor":"p2","tools":[{"name":"search","title":"Search","inputSchema":{"type":"object","properties":{"query":{}}}}]}}`)
+				_, _ = recorder.WriteString(`{"jsonrpc":"2.0","id":1,"result":{"nextCursor":"p2","tools":[{"name":"search","title":"Search","annotations":{"readOnlyHint":true},"inputSchema":{"type":"object","properties":{"query":{}}}}]}}`)
 			} else {
 				_, _ = recorder.WriteString(`{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"delete_file","description":"Delete a file"}]}}`)
 			}
@@ -98,8 +98,8 @@ func (r *discoveryReplay) RecordIfNew(_ context.Context, jti string, _ int, _ ti
 	return true, nil
 }
 
-//spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧を登録を変えずにカタログとして保存する。
-//verify:operation DiscoverAdminMcpResourceServerTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の件数と complete、一覧取得用の client_id を返す。
+//spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧と注釈が示す変更度の候補を、登録を変えずに返す。
+//verify:operation DiscoverAdminMcpResourceServerTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の項目と complete、一覧取得用の client_id を返す。
 func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 	f, server, id := newDiscoveryFixture(t)
 	before := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
@@ -113,7 +113,14 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 		t.Fatalf("metadata=%v", metadata)
 	}
 	tools, _ := result["tools"].(map[string]any)
-	if tools["status"] != "fetched" || tools["count"] != float64(2) || tools["complete"] != true {
+	// 注釈の示唆は変更度の候補で、登録にもカタログにも保存しない。
+	items, _ := tools["items"].([]any)
+	suggested := map[string]any{}
+	for _, item := range items {
+		suggested[item.(map[string]any)["name"].(string)] = item.(map[string]any)["suggested_impact"]
+	}
+	if tools["status"] != "fetched" || tools["complete"] != true || len(items) != 2 ||
+		suggested["search"] != "none" || suggested["delete_file"] != "irreversible" {
 		t.Fatalf("tools=%v", tools)
 	}
 
@@ -144,15 +151,6 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 		}
 	}
 
-	catalog := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-catalog", nil, f.admin, http.StatusOK)
-	var names []string
-	for _, tool := range catalog["tools"].([]any) {
-		names = append(names, tool.(map[string]any)["name"].(string))
-	}
-	slices.Sort(names)
-	if !slices.Equal(names, []string{"delete_file", "search"}) || catalog["complete"] != true || catalog["received_at"] == nil {
-		t.Fatalf("catalog=%v", catalog)
-	}
 	after := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
 	if after["updated_at"] != before["updated_at"] || !reflectStrings(after["scopes"], "files:read") {
 		t.Fatalf("registration changed: before=%v after=%v", before, after)
@@ -169,7 +167,7 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-095: PRM が IdMagic を認可サーバーとして宣言しないか resource が登録と異なる場合は、トークンを発行せず tools/list を送らず、カタログを作らない。
+//spec:covers REQ-OAUTH2-095: PRM が IdMagic を認可サーバーとして宣言しないか resource が登録と異なる場合は、トークンを発行せず tools/list を送らない。
 func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 	cases := map[string]struct {
 		metadata string
@@ -193,10 +191,6 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 			}
 			if authorization, _, _ := server.received(); len(authorization) != 0 {
 				t.Fatalf("tools/list was sent: %v", authorization)
-			}
-			catalog := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-catalog", nil, f.admin, http.StatusOK)
-			if catalog["received_at"] != nil {
-				t.Fatalf("catalog=%v", catalog)
 			}
 		})
 	}

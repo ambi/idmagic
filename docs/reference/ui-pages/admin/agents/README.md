@@ -20,5 +20,5 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [Agent のアクセス概要](../../../../modules/identity-management/pages/admin-agent-access-summary.md) | `/admin/agents/$agentId/access` | Agent に関連する認証、委任、リソースへの権限を確認する |
 | [MCP リソースサーバー](../../../../modules/oauth2/pages/admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | MCP の接続先、認証とアクセス規則を管理する |
 | [MCP リソースサーバーの登録](../../../../modules/oauth2/pages/admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 接続先と認証・アクセス規則を登録する |
-| [MCP リソースサーバーの編集](../../../../modules/oauth2/pages/admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先とツール・アクセス規則を更新する |
+| [MCP リソースサーバーの編集](../../../../modules/oauth2/pages/admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先と Gateway の規則を更新する |
 | [接続先](../../../../modules/oauth2/pages/admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | 社員の AI アプリから接続先を使うための許可を一か所で終える |

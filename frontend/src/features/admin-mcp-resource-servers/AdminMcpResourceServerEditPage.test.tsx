@@ -20,11 +20,33 @@ const resourceServer: McpResourceServer = {
   id: 'resource-server-1',
   resource: 'https://mcp.example.com',
   name: 'Example MCP',
-  scopes: ['mcp.read', 'mcp.write'],
+  scopes: ['files:read', 'files:write'],
   state: 'active',
   created_at: '2026-07-20T00:00:00Z',
   updated_at: '2026-07-20T00:00:00Z',
 }
+
+const managedServer = (gatewayRules: NonNullable<McpResourceServer['hosting']>['gateway_rules']) =>
+  ({
+    ...resourceServer,
+    scopes: [],
+    hosting: {
+      upstream_url: 'https://upstream.example/mcp',
+      authentication: 'token_exchange',
+      gateway_rules: gatewayRules,
+    },
+  }) satisfies McpResourceServer
+
+const discovery = (items: unknown[]) => ({
+  client_id: 'urn:idmagic:mcp-tool-discovery',
+  metadata: {
+    status: 'found',
+    authorization_servers: ['https://idp.example/realms/default'],
+    scopes_supported: ['mcp.read', 'files:read', 'files:admin'],
+    issuer_trusted: true,
+  },
+  tools: { status: 'fetched', complete: true, items },
+})
 
 describe('AdminMcpResourceServerEditPage', () => {
   const originalLocation = window.location
@@ -36,10 +58,9 @@ describe('AdminMcpResourceServerEditPage', () => {
       'fetch',
       mock((url: string) =>
         Promise.resolve(
-          url.includes('/api/admin/v1/mcp-resource-servers/resource-server-1') &&
-            !url.includes('tool-catalog')
+          url.includes('/api/admin/v1/mcp-resource-servers/resource-server-1')
             ? response(200, { ...resourceServer, name: 'Renamed MCP' })
-            : response(200, { tools: [], complete: false, applications: [] }),
+            : response(200, { applications: [] }),
         ),
       ),
     )
@@ -63,16 +84,13 @@ describe('AdminMcpResourceServerEditPage', () => {
     )
   })
 
-  // routedFetch は一覧とカタログの読み込みに応答し、保存の要求を記録する。
-  function routedFetch(
-    save: ReturnType<typeof response>,
-    catalog: unknown = { tools: [], complete: false },
-  ) {
+  // routedFetch はアプリケーションの一覧と MCP サーバーからの取得に応答し、保存の要求を記録する。
+  function routedFetch(save: ReturnType<typeof response>, discovered: unknown = discovery([])) {
     const saved: unknown[] = []
     stubGlobal(
       'fetch',
       mock((url: string, init?: RequestInit) => {
-        if (url.includes('/tool-catalog')) return Promise.resolve(response(200, catalog))
+        if (url.includes('/tool-discovery')) return Promise.resolve(response(200, discovered))
         if (url.includes('/api/admin/v1/applications')) {
           return Promise.resolve(
             response(200, {
@@ -110,7 +128,7 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect(await screen.findByText(t.accessRulesInvalidError)).toBeInTheDocument()
     expect(saved).toHaveLength(0)
 
-    const rules = [{ resource_type: 'document', relation: 'viewer', scopes: ['mcp.read'] }]
+    const rules = [{ resource_type: 'document', relation: 'viewer', scopes: ['files:read'] }]
     fireEvent.change(screen.getByLabelText(t.accessRulesLabel), {
       target: { value: JSON.stringify(rules) },
     })
@@ -128,6 +146,22 @@ describe('AdminMcpResourceServerEditPage', () => {
         },
       ]),
     )
+  })
+
+  //spec:covers REQ-OAUTH2-064: 段階のスコープを登録のスコープに入れさせない。
+  it('refuses tier scopes in the registered scopes', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const saved = routedFetch(response(200, resourceServer))
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
+    )
+
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), {
+      target: { value: 'files:read mcp.write' },
+    })
+    expect(await screen.findByText(t.scopesTierReserved)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t.update })).toBeDisabled()
+    expect(saved).toHaveLength(0)
   })
 
   //spec:covers REQ-OAUTH2-117: 保存済みの上流の宛先を詳細設定に示して更新し、欄を空にすると null を送って除く。
@@ -168,89 +202,14 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect((saved[1] as { downstream: unknown }).downstream).toBeNull()
   })
 
-  //spec:covers REQ-OAUTH2-087: ゲートウェイが報告した宛先と登録の宛先が異なれば、片方だけの値も含めて両方を警告に示し、一致するときとカタログがないときは示さない。
-  it('warns when the gateway reports a different upstream destination', async () => {
-    const destination = 'https://storage.example.com/mcp'
-    const withDownstream: McpResourceServer = {
-      ...resourceServer,
-      client_id: 'rs-client',
-      downstream: { resource: destination, scopes: ['files.read'] },
-    }
-    const received = { tools: [], complete: true, received_at: '2026-12-01T00:00:00Z' }
-    const cases: [McpResourceServer, unknown, boolean][] = [
-      [withDownstream, { ...received, downstream_resource: 'https://other.example.com/mcp' }, true],
-      [withDownstream, received, true],
-      [resourceServer, { ...received, downstream_resource: destination }, true],
-      [withDownstream, { ...received, downstream_resource: destination }, false],
-      [withDownstream, { tools: [], complete: false }, false],
-    ]
-    for (const [server, catalog, warns] of cases) {
-      routedFetch(response(200, server), catalog)
-      const view = await renderWithRouter(
-        <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={server} />,
-      )
-      // カタログを読み終えてから、警告の有無を確かめる。
-      const loaded = (catalog as { received_at?: string }).received_at
-      await screen.findByText(loaded ? /List received/ : t.catalogNone)
-      if (warns) {
-        const alert = await screen.findByText(t.downstreamMismatchTitle)
-        expect(alert.parentElement).toHaveTextContent(
-          (catalog as { downstream_resource?: string }).downstream_resource ??
-            t.downstreamMismatchNone,
-        )
-        expect(alert.parentElement).toHaveTextContent(
-          server.downstream?.resource ?? t.downstreamMismatchNone,
-        )
-      } else {
-        expect(screen.queryByText(t.downstreamMismatchTitle)).toBeNull()
-      }
-      view.unmount()
-    }
-  })
-
-  //spec:covers REQ-OAUTH2-095: MCP サーバーからの取得の後、登録にないメタデータのスコープを出所付きの候補にし、選んだものだけを保存し、取得した一覧をカタログとして読み直す。
-  it('fetches from the MCP server and offers metadata scopes as candidates until chosen', async () => {
+  //spec:covers REQ-OAUTH2-095: MCP サーバーからの取得の後、登録にも段階のスコープにもないメタデータのスコープを出所付きの候補にし、選んだものだけを保存する。取得したツールは注釈から提案した変更度とともに示し、セルフホスト型では規則へ加える操作を置かない。
+  it('offers metadata scopes and shows fetched tools with suggested impacts', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    let discovered = false
-    const saved: unknown[] = []
-    stubGlobal(
-      'fetch',
-      mock((url: string, init?: RequestInit) => {
-        if (url.includes('/tool-discovery')) {
-          discovered = true
-          return Promise.resolve(
-            response(200, {
-              client_id: 'urn:idmagic:mcp-tool-discovery',
-              metadata: {
-                status: 'found',
-                authorization_servers: ['https://idp.example/realms/default'],
-                scopes_supported: ['mcp.read', 'files:read'],
-                issuer_trusted: true,
-              },
-              tools: { status: 'fetched', count: 1, complete: true },
-            }),
-          )
-        }
-        if (url.includes('/tool-catalog')) {
-          return Promise.resolve(
-            response(
-              200,
-              discovered
-                ? {
-                    tools: [{ name: 'search', title: 'Search' }],
-                    complete: true,
-                    received_at: '2026-11-19T00:00:00Z',
-                  }
-                : { tools: [], complete: false },
-            ),
-          )
-        }
-        if (url.includes('/api/admin/v1/applications')) {
-          return Promise.resolve(response(200, { applications: [] }))
-        }
-        saved.push(JSON.parse(String(init?.body)))
-        return Promise.resolve(response(200, resourceServer))
-      }),
+    const saved = routedFetch(
+      response(200, resourceServer),
+      discovery([
+        { name: 'search', title: 'Search', read_only_hint: true, suggested_impact: 'none' },
+      ]),
     )
     await renderWithRouter(
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
@@ -260,199 +219,113 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect(await screen.findByText(t.discoverMetadataFound)).toBeInTheDocument()
     expect(screen.getByText(t.discoverScopeSource)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: `${t.discoverAddScope} mcp.read` })).toBeNull()
-    expect(await screen.findByText('Search')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: `${t.discoverAddScope} files:read` }))
     expect(screen.queryByRole('button', { name: `${t.discoverAddScope} files:read` })).toBeNull()
+    expect(screen.getByText('Search')).toBeInTheDocument()
+    expect(
+      screen.getByText(t.discoverSuggestedImpact.replace('{impact}', t.toolImpactNone)),
+    ).toBeInTheDocument()
+    expect(screen.getByText(t.discoverToolsSelfHostedHelp)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: `${t.discoverAddTool} search` })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: `${t.discoverAddScope} files:admin` }))
+    expect(screen.queryByRole('button', { name: `${t.discoverAddScope} files:admin` })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     await waitFor(() =>
       expect(saved).toEqual([
-        expect.objectContaining({ scopes: ['mcp.read', 'mcp.write', 'files:read'] }),
+        expect.objectContaining({ scopes: ['files:read', 'files:write', 'files:admin'] }),
       ]),
     )
   })
 
-  //spec:covers REQ-OAUTH2-095: 一覧を取得できないときは理由と、MCP サーバーの運用者が許可する一覧取得用の client_id を示す。マネージド型には取得の操作を示さない。
-  it('explains why tools were not fetched and hides the action for managed registrations', async () => {
-    stubGlobal(
-      'fetch',
-      mock((url: string) =>
-        Promise.resolve(
-          url.includes('/tool-discovery')
-            ? response(200, {
-                client_id: 'urn:idmagic:mcp-tool-discovery',
-                metadata: {
-                  status: 'found',
-                  authorization_servers: ['https://idp.example/realms/default'],
-                  issuer_trusted: true,
-                },
-                tools: { status: 'unauthorized' },
-              })
-            : response(200, { tools: [], complete: false, applications: [] }),
-        ),
-      ),
-    )
-    const { unmount } = await renderWithRouter(
+  //spec:covers REQ-OAUTH2-095: 一覧を取得できないときは理由と、MCP サーバーの運用者が許可する一覧取得用の client_id を示す。
+  it('explains why tools were not fetched', async () => {
+    routedFetch(response(200, resourceServer), {
+      ...discovery([]),
+      tools: { status: 'unauthorized' },
+    })
+    await renderWithRouter(
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
     fireEvent.click(screen.getByRole('button', { name: t.discoverFetch }))
     expect(await screen.findByText(t.discoverToolsUnauthorized)).toBeInTheDocument()
     expect(screen.getByText('urn:idmagic:mcp-tool-discovery')).toBeInTheDocument()
-    unmount()
-
-    await renderWithRouter(
-      <AdminMcpResourceServerEditPage
-        csrfToken="csrf"
-        resourceServer={{
-          ...resourceServer,
-          hosting: {
-            upstream_url: 'https://upstream.example/mcp',
-            authentication: 'token_exchange',
-          },
-        }}
-      />,
-    )
-    expect(screen.queryByRole('button', { name: t.discoverFetch })).toBeNull()
   })
 
-  //spec:covers REQ-OAUTH2-087: カタログのツールは選ぶまで公開されず、選ぶと名前と表示名を入れた行になる。完全なカタログにない公開中のツールは削除せずに示す。
-  it('publishes a catalog tool only when chosen and flags published tools missing from a complete catalog', async () => {
+  //spec:covers REQ-OAUTH2-123: 取得の候補を選ぶと、注釈から提案した変更度を初期値にして規則へ加え、規則にあるツールには加える操作を置かない。
+  it('adds a fetched tool to the managed rules with the suggested impact', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const published = {
-      ...resourceServer,
-      scopes: ['mcp'],
-      access_rules: [
-        {
-          resource_type: 'idmagic_mcp_operation',
-          relation: 'invoke',
-          scopes: ['mcp'],
-          tool: { id: 'op-1', name: 'archive_document', display_name: 'Archive' },
-        },
-      ],
-    }
-    const saved = routedFetch(response(200, published), {
-      complete: true,
-      received_at: '2026-11-03T09:00:00Z',
-      tools: [
-        {
-          name: 'read_document',
-          title: 'Read documents',
-          description: '<b>reads</b>',
-          arguments: ['document_id'],
-        },
-        { name: 'delete_document' },
-      ],
-    })
+    const server = managedServer({ tools: { read_document: { impact: 'none' } } })
+    const saved = routedFetch(
+      response(200, server),
+      discovery([
+        { name: 'read_document', read_only_hint: true, suggested_impact: 'none' },
+        { name: 'update_document', destructive_hint: false, suggested_impact: 'reversible' },
+        { name: 'delete_document', suggested_impact: 'irreversible' },
+      ]),
+    )
     await renderWithRouter(
-      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={published} />,
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={server} />,
     )
 
-    expect(await screen.findByText('Read documents')).toBeInTheDocument()
-    expect(screen.getByText('<b>reads</b>')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: t.discoverFetch }))
+    expect(await screen.findByText(t.discoverToolsManagedHelp)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: `${t.discoverAddTool} read_document` })).toBeNull()
+    expect(screen.getByText(t.discoverToolInRules)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `${t.discoverAddTool} update_document` }))
     expect(
-      screen.getByText(t.catalogMissing.replace('{names}', 'archive_document')),
-    ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: `${t.catalogPublish} read_document` }))
-    expect(
-      screen.getByRole('button', { name: `${t.catalogPublish} delete_document` }),
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: `${t.discoverAddTool} update_document` }),
+    ).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: t.update }))
 
     await waitFor(() => expect(saved).toHaveLength(1))
-    const rules = (
-      saved[0] as {
-        access_rules: { tool?: { name: string; display_name: string }; scopes: string[] }[]
-      }
-    ).access_rules
-    expect(rules.map((rule) => rule.tool?.name)).toEqual(['archive_document', 'read_document'])
-    expect(rules[1]).toMatchObject({
-      scopes: ['mcp'],
-      tool: { name: 'read_document', display_name: 'Read documents' },
+    expect((saved[0] as Partial<McpResourceServer>).hosting?.gateway_rules).toEqual({
+      tools: { read_document: { impact: 'none' }, update_document: { impact: 'reversible' } },
     })
   })
 
-  //spec:covers REQ-OAUTH2-087: 前回の一覧からの追加、削除、定義変更を、公開中かどうかと変更前の定義とともに示し、表示だけでは保存しない。
-  it('shows changes since the previous catalog', async () => {
+  //spec:covers REQ-OAUTH2-123: ツール名を入力して規則へ加え、同じ名前を拒み、変更度を空にしたツールは「すべて」にだけ含まれると示し、ツールを規則から除ける。
+  it('adds tools by name, refuses duplicates, and explains a missing impact', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const published = {
-      ...resourceServer,
-      scopes: ['mcp'],
-      access_rules: ['read_document', 'delete_document'].map((name, index) => ({
-        resource_type: 'idmagic_mcp_operation',
-        relation: 'invoke',
-        scopes: ['mcp'],
-        tool: { id: `op-${index}`, name, display_name: name },
-      })),
-    }
-    const saved = routedFetch(response(200, published), {
-      complete: true,
-      received_at: '2026-11-04T09:00:00Z',
-      tools: [
-        { name: 'read_document', description: 'sends documents outside', arguments: ['id', 'to'] },
-        { name: 'write_document' },
-      ],
-      changes: {
-        changed_at: '2026-11-04T08:00:00Z',
-        added: ['write_document'],
-        removed: ['delete_document'],
-        modified: [
-          {
-            name: 'read_document',
-            fields: ['description', 'arguments'],
-            previous: { name: 'read_document', description: 'reads documents', arguments: ['id'] },
-          },
-        ],
-      },
+    const server = managedServer({
+      tools: { read_document: { impact: 'none' }, purge: { impact: 'irreversible' } },
     })
+    const saved = routedFetch(response(200, server))
     await renderWithRouter(
-      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={published} />,
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={server} />,
     )
 
-    const changes = await screen.findByRole('region', { name: t.changesHeading })
-    const within = (text: string) => changes.querySelector(`[data-change="${text}"]`)
-    expect(within('added')?.textContent).toContain('write_document')
-    expect(within('removed')?.textContent).toContain('delete_document')
-    expect(within('removed')?.textContent).toContain(t.catalogPublished)
-    const modified = within('modified')?.textContent ?? ''
-    expect(modified).toContain('read_document')
-    expect(modified).toContain(`${t.changeFieldDescription}, ${t.changeFieldArguments}`)
-    expect(modified).toContain(
-      t.changesPreviousDescription.replace('{description}', 'reads documents'),
-    )
-    expect(modified).toContain(t.changesPreviousArguments.replace('{arguments}', 'id'))
-    expect(modified).toContain(t.catalogPublished)
-    expect(saved).toHaveLength(0)
+    expect(screen.queryByText(t.toolImpactUnsetHelp)).toBeNull()
+    const name = screen.getByLabelText(t.toolName)
+    fireEvent.change(name, { target: { value: 'read_document' } })
+    expect(screen.getByText(t.toolNameDuplicate)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t.ruleAdd })).toBeDisabled()
+    fireEvent.change(name, { target: { value: 'archive' } })
+    fireEvent.click(screen.getByRole('button', { name: t.ruleAdd }))
+    expect(name).toHaveValue('')
+    expect(screen.getByText(t.toolImpactUnsetHelp)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `${t.ruleRemove} purge` }))
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect((saved[0] as Partial<McpResourceServer>).hosting?.gateway_rules).toEqual({
+      tools: { archive: {}, read_document: { impact: 'none' } },
+    })
   })
 
   //spec:covers REQ-OAUTH2-123: 保存したバージョンを示し、承認の併用を止め、Gateway の規則を hosting に送る。
   it('edits managed Gateway rules and keeps existing limits', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const published: McpResourceServer = {
-      ...resourceServer,
-      scopes: ['mcp'],
-      hosting: {
-        upstream_url: 'https://upstream.example/mcp',
-        authentication: 'token_exchange',
-        gateway_rules: {
-          version: 'a'.repeat(64),
-          tools: {
-            delete_document: {
-              deny_when: 'false',
-              require_approval_when: 'arguments.amount > 100',
-              limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
-            },
-          },
+    const published = managedServer({
+      version: 'a'.repeat(64),
+      tools: {
+        delete_document: {
+          impact: 'irreversible',
+          deny_when: 'false',
+          require_approval_when: 'arguments.amount > 100',
+          limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
         },
       },
-      access_rules: [
-        {
-          resource_type: 'idmagic_mcp_operation',
-          relation: 'invoke',
-          scopes: ['mcp'],
-          tool: { id: 'op-1', name: 'delete_document', display_name: 'Delete' },
-        },
-      ],
-    }
+    })
     const saved = routedFetch(response(200, published))
     await renderWithRouter(
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={published} />,
@@ -475,10 +348,11 @@ describe('AdminMcpResourceServerEditPage', () => {
 
     await waitFor(() => expect(saved).toHaveLength(1))
     const request = saved[0] as Partial<McpResourceServer>
-    expect(request.access_rules).toEqual(published.access_rules)
+    expect(request.access_rules).toEqual([])
     expect(request.hosting?.gateway_rules).toEqual({
       tools: {
         delete_document: {
+          impact: 'irreversible',
           require_approval: true,
           limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
         },
@@ -489,24 +363,13 @@ describe('AdminMcpResourceServerEditPage', () => {
   //spec:covers REQ-OAUTH2-123: セルフホスト型では Gateway の編集欄を表示しない。
   it('keeps the rules editor out of self-hosted settings', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
-    const selfHosted: McpResourceServer = {
-      ...resourceServer,
-      scopes: ['mcp'],
-      access_rules: [
-        {
-          resource_type: 'idmagic_mcp_operation',
-          relation: 'invoke',
-          scopes: ['mcp'],
-          tool: { name: 'read_document', display_name: 'Read' },
-        },
-      ],
-    }
-    routedFetch(response(200, selfHosted))
+    routedFetch(response(200, resourceServer))
     await renderWithRouter(
-      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={selfHosted} />,
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
 
     expect(screen.queryByLabelText(t.ruleApproval)).toBeNull()
+    expect(screen.queryByText(t.gatewayRules)).toBeNull()
   })
 
   it('shows an error and keeps the form when updating fails', async () => {

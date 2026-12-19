@@ -27,13 +27,13 @@ func (r *conflictingMcpRepo) SaveIfUnchanged(ctx context.Context, m *oauthdomain
 	return r.McpResourceServerRepository.SaveIfUnchanged(ctx, m, expected)
 }
 
-//spec:covers REQ-OAUTH2-085: 読み取り後の競合で、古い操作IDとメタデータを保存しない。
+//spec:covers REQ-OAUTH2-085: 読み取り後の競合で、古い規則とメタデータを保存しない。
 func TestMcpCatalogConcurrentUpdateCannotRestoreRemovedOperation(t *testing.T) {
 	repo := &conflictingMcpRepo{McpResourceServerRepository: db_memory.NewMcpResourceServerRepository()}
 	e := newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo, repo)
 	csrf, cookie := adminCSRF(t, e)
 	payload := validMcpResourceServerPayload()
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "read", "display_name": "閲覧"}}}
+	payload["access_rules"] = []any{map[string]any{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}}
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
 	var server oauthdomain.McpResourceServer
 	if err := json.Unmarshal(created.Body.Bytes(), &server); err != nil {

@@ -78,11 +78,18 @@ idmagic:
   realm_url: https://idp.example/realms/default
   client_id: "<評価用のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/secret
-catalog: true
 rules:
   tools:
+    read_document:
+      impact: none
+    write_document:
+      impact: reversible
+      deny_when: 'arguments.document_id == "handbook"'
     publish_document:
+      impact: reversible
       require_approval: true
+    delete_document:
+      impact: irreversible
 ```
 
 ```sh
@@ -91,18 +98,14 @@ idmagic-mcp-gateway --config gateway.yaml
 
 設定の各項目は [MCP Gateway の実行環境](../../docs/modules/mcp-gateway/features/runtime.md#設定)が定める。
 `https://mcp.example/mcp` から `127.0.0.1:8090` への転送は、TLS を終端するリバースプロキシで行う。
-起動したゲートウェイは MCP サーバーのツールの一覧を IdMagic へ報告する。
+ゲートウェイは、IdMagic の Discovery が示す公開鍵でトークンを手元で検証し、ツールの一覧を IdMagic へ送らない。
 
-`rules` の `publish_document` は、文書の公開に毎回人の承認を求める。
+`rules` の `impact` は各ツールの変更度で、そのツールを含む割当の段階と、呼び出しに要る段階のスコープを決める。
+削除だけを「取り消せない変更」にする。
+`write_document` の `deny_when` は文書 `handbook` の更新を拒否し、`publish_document` は文書の公開に毎回人の承認を求める。
 規則の書き方は [Gateway の規則](../../docs/modules/mcp-gateway/features/runtime.md#gateway-の規則)が定める。
 
-### 3. ツールを公開する
-
-接続先の編集で、報告された 4 つのツールを「公開する」。
-変更度は、`read_document` を「変更しない」、`write_document` と `publish_document` を「取り消せない変更」にする。
-Agent が自分の資格で更新できないことは、次の手順で Agent に「読み取りだけ」の段階を割り当てて表す。
-
-### 4. Agent を登録する
+### 3. Agent を登録する
 
 鍵の組を作る。
 
@@ -112,27 +115,31 @@ bun run keygen.ts agent-private.jwk.json > agent-public.jwk.json
 
 管理画面の「エージェント」で Agent を登録し、「公開鍵からクレデンシャルを作成」に `agent-public.jwk.json` の内容を貼り付ける。
 作成されたクライアント ID を控える。
-「利用する接続先」で、`read_document`、`write_document`、`publish_document` を割り当てる。
-`delete_document` は割り当てない。
+「利用する接続先」で、この接続先の「取り消せる変更まで」を割り当てる。
+閲覧、更新、公開はこの段階に含み、削除は含まない。
+発行されるトークンには、段階のスコープ `mcp.read` と `mcp.write` が載る。
 
-### 5. クライアントで呼ぶ
+### 4. クライアントで呼ぶ
 
 ```sh
 export MCP_URL=https://mcp.example/mcp
 export IDMAGIC_REALM=https://idp.example/realms/default
-export AGENT_CLIENT_ID=<4 で控えたクライアント ID>
+export AGENT_CLIENT_ID=<3 で控えたクライアント ID>
 export AGENT_PRIVATE_JWK=agent-private.jwk.json
 
-bun run agent.ts                                # ツールの一覧
+bun run agent.ts                                # ツールの一覧。削除は含まない
 bun run agent.ts read_document handbook         # 許可
-bun run agent.ts delete_document handbook       # 割当のない操作。403
+bun run agent.ts delete_document handbook       # 段階を超える操作。403 と insufficient_scope
 bun run agent.ts write_document handbook        # 条件の拒否。403
 bun run agent.ts publish_document handbook      # 承認が必要な操作。403
 ```
 
-### 6. 撤回と停止
+削除の 403 は `scope="mcp.destructive"` を示す。
+SDK はそのスコープを足してトークンを取り直すが、IdMagic が割当に絞るので、取り直したトークンにも載らない。
 
-「利用する接続先」で `read_document` の割当を外してから `read_document` を呼ぶと 403 になる。
+### 5. 撤回と停止
+
+「利用する接続先」で割当を外してから `read_document` を呼ぶと 403 になる。
 割当を戻すと再び実行される。
 エージェントの操作メニューで「無効化」を選ぶと、次の呼び出しは 401 になり、トークンの取り直しも拒否される。
 
@@ -146,7 +153,7 @@ mise run test-mcp-client-walkthrough
 ```
 
 タスクは IdMagic とゲートウェイを現在のソースからビルドし、メモリの永続化と開発用のシードで IdMagic を起動する。
-管理者として認可コードフローでログインし、管理画面と同じ管理 API で手順 2 から 6 を行い、各段階の結果と MCP サーバーへの到達を確かめる。
+管理者として認可コードフローでログインし、管理画面と同じ管理 API で手順 2 から 5 を行い、各段階の結果と MCP サーバーへの到達を確かめる。
 localhost で待ち受けるので、サンドボックスのある実行環境では外で実行する。
 
 ## 確認した範囲

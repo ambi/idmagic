@@ -21,7 +21,7 @@ Chrome の場所を指定する場合は `CHROME_BIN` に実行ファイルの�
 起動時に作る設定は管理画面で確認できる。
 
 1. 「アプリケーション」の「MCP リソースサーバー」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
-2. 接続先にカタログが届いたら「文書の閲覧」を変更の有無「変更なし」で公開する。
+2. ゲートウェイの設定の `rules.tools` は「文書の閲覧」を変更度 `none` で持つ。IdMagic でツールを登録する手順はない。
 3. 接続先の画面の「使ってよい AI アプリ」に Claude Code を追加する。Claude Code のアプリケーションは、CIMD の URL `https://claude.ai/oauth/claude-code-client-metadata` で作られる。アプリケーションの割り当ては要らない。
 4. 「グループ」で `storage-readers` を作って `alice` を入れ、接続先の画面の「割り当てを追加」で、その Group に「読み取りだけ」を割り当てる。
 

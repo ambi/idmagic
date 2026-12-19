@@ -22,7 +22,6 @@ idmagic:
   realm_url: https://id.example.test/realms/default
   client_id: rs
   client_secret_file: SECRET
-catalog: true
 rules:
   tools:
     read:
@@ -52,8 +51,8 @@ func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	if config.ClientSecret != "s3cret-value" || config.MaxBodyBytes != defaultMaxBodyBytes || config.Timeout != defaultTimeout {
 		t.Fatalf("config = %+v", config)
 	}
-	if !config.Catalog {
-		t.Fatal("catalog is disabled")
+	if !config.Evaluate {
+		t.Fatal("evaluation is off by default")
 	}
 	if got := config.Rules.Evaluate("read", `{"amount":101}`, time.Time{}); got.Outcome != rules.Deny {
 		t.Fatalf("rule result = %+v", got)
@@ -126,6 +125,11 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		"downstream without key":      validConfig + "downstream:\n  resource: https://down.example/mcp\n",
 		"plain downstream":            validConfig + "downstream:\n  resource: http://down.example/mcp\n  dpop_key_file: SECRET\n",
 		"downstream key is not a key": validConfig + "downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: SECRET\n",
+		"removed catalog":             validConfig + "catalog: true\n",
+		"evaluate without client":     replace("  client_id: rs\n", "  evaluate: true\n"),
+		"local approval":              replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval: true\n",
+		"local approval condition":    replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval_when: \"arguments.amount > 1.0\"\n",
+		"local limits":                replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      limits:\n        - {by: [agent], max_requests: 1, window_seconds: 60}\n",
 		"envoy with downstream":       "mode: envoy_ext_authz\n" + replace("upstream: http://127.0.0.1:9000/mcp\n", "") + "downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: SECRET\n",
 	}
 	for name, content := range cases {
@@ -138,5 +142,32 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 				t.Fatalf("secret in error: %v", err)
 			}
 		})
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-020: 評価を呼ばない構成は評価用のクライアントなしで起動し、下流の交換を持つと起動しない
+func TestLoadConfigWithoutEvaluation(t *testing.T) {
+	local := strings.ReplaceAll(strings.ReplaceAll(validConfig, "  client_id: rs\n", "  evaluate: false\n"), "  client_secret_file: SECRET\n", "")
+	config, err := LoadConfig(writeConfig(t, local))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Evaluate || config.ClientID != "" || config.ClientSecret != "" {
+		t.Fatalf("config = %+v", config)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "key.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfig(writeConfig(t, local+"downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: "+path+"\n")); err == nil {
+		t.Fatal("accepted a downstream exchange without evaluation")
 	}
 }

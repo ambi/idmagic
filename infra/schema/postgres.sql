@@ -799,24 +799,6 @@ CREATE TABLE mcp_resource_servers (
     CONSTRAINT mcp_resource_servers_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
 );
 
-CREATE TABLE mcp_tool_catalogs (
-    tenant_id UUID NOT NULL,
-    resource_server_id UUID PRIMARY KEY,
-    tools JSONB NOT NULL,
-    complete BOOLEAN NOT NULL,
-    received_at TIMESTAMPTZ NOT NULL,
-    fingerprint TEXT NOT NULL DEFAULT '',
-    previous_tools JSONB,
-    previous_complete BOOLEAN,
-    changed_at TIMESTAMPTZ,
-    downstream_resource TEXT,
-    CONSTRAINT mcp_tool_catalogs_previous_together CHECK (
-        (previous_tools IS NULL) = (previous_complete IS NULL) AND (previous_tools IS NULL) = (changed_at IS NULL)
-    ),
-    CONSTRAINT mcp_tool_catalogs_resource_server_id_fkey
-        FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE CASCADE
-);
-
 CREATE TABLE agent_guardrail_policies (
     tenant_id UUID NOT NULL,
     scope_key TEXT NOT NULL,

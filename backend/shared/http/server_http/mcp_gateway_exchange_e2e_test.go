@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
@@ -43,11 +44,11 @@ func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.AccessRules = append(server.AccessRules, gatewayToolOperation("read_document"))
-	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
-		t.Fatal(err)
-	}
 	f.grantGatewayStage(t, server.ID, "agent", "A1")
+	// 段階のスコープは発行時の割当に絞られるので、段階を割り当ててからトークンを取り直す。
+	f.token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(request *http.Request) {
+		request.Header.Set("DPoP", tpDPoPProof(t, f.agentKey, f.agentJWK, tpDPoPProofInput{htm: http.MethodPost, htu: tokenEndpoint, jti: "issue-with-stage", iat: time.Now().UTC()}))
+	})
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +99,10 @@ idmagic:
 downstream:
   resource: %s
   dpop_key_file: %s
+rules:
+  tools:
+    read_document:
+      impact: none
 `, agentRevocationResource, upstream.URL, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")),
@@ -108,7 +113,7 @@ downstream:
 			t.Logf("gateway audit:\n%s", audit)
 		}
 	})
-	gateway, err := mcpgateway.Load(config, audit)
+	gateway, err := mcpgateway.Load(config, audit, localIdMagic(idmagic))
 	if err != nil {
 		t.Fatal(err)
 	}

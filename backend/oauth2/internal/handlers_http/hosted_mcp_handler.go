@@ -28,6 +28,7 @@ import (
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
+	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -120,7 +121,7 @@ func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"resource": server.Resource, "authorization_servers": []string{support.RequestIssuer(c, d.Issuer)},
-		"scopes_supported": server.Scopes, "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
+		"scopes_supported": server.SupportedScopes(), "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
 	})
 }
 
@@ -204,21 +205,21 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 		return hostedMcpError(c, http.StatusForbidden, message.ID, "operation parameters too large", nil)
 	}
 	in := tokenusecases.ResourceAccessRequest{TenantID: server.TenantID, ClientID: server.ClientID, Token: token, DPoPProof: request.Header.Get("DPoP"), HTM: http.MethodPost, HTU: server.Resource, OperationKey: rand.Text(), OperationParameters: string(parameters), RequestID: logging.RequestIDFromContext(request.Context())}
+	// 保存した規則をセルフホスト型と同じ計算で評価し、結果と変更度を評価に添える (REQ-MCPGATEWAY-017)。
+	set, err := d.HostedMcp.rules.Get(server.Hosting.GatewayRules)
+	if err != nil {
+		// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
+		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
+	}
 	if message.Method == mcp.MethodToolsCall {
-		in.ResourceType, in.Relation, in.ResourceID = "idmagic_mcp_operation", "invoke", message.ToolName
-		// 保存した規則をセルフホスト型と同じ計算で評価し、結果を評価に添える (REQ-MCPGATEWAY-017)。
-		set, err := d.HostedMcp.rules.Get(server.Hosting.GatewayRules)
-		if err != nil {
-			// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
-			return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
-		}
+		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, message.ToolName
 		result := set.Evaluate(message.ToolName, string(parameters), time.Now().UTC())
-		in.GatewayRule = &result
+		in.GatewayRule, in.ToolImpact = &result, set.Impact(message.ToolName)
 	} else {
 		if !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
 			return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)
 		}
-		in.ResourceType, in.Relation, in.ResourceID = "idmagic_mcp_method", "access", message.Method
+		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpMethod, "access", message.Method
 	}
 	if server.Hosting.Authentication == "token_exchange" {
 		in.TokenExchangeResource = server.Hosting.UpstreamURL
@@ -232,6 +233,13 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	if !decision.Permitted || (decision.ApprovedOperation != nil && decision.ApprovedOperation.Replayed) {
 		if slices.Contains(decision.Reasons, oauthdomain.ReasonTokenRejected) || slices.Contains(decision.Reasons, oauthdomain.ReasonSenderProofInvalid) {
 			return d.hostedMcpChallenge(c, server, message.ID)
+		}
+		if slices.Contains(decision.Reasons, "insufficient_scope") {
+			required := spec.ScopeMcpRead
+			if message.Method == mcp.MethodToolsCall {
+				required = set.RequiredScope(message.ToolName)
+			}
+			return d.hostedMcpInsufficientScope(c, server, message.ID, required)
 		}
 		var data any
 		if len(decision.Remediation) > 0 {
@@ -270,7 +278,11 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	}
 	defer func() { _ = upstream.Body.Close() }()
 	if message.Method == mcp.MethodToolsList {
-		if err := mcp.FilterToolsListResponse(upstream, message.ID, decision.AllowedTools); err != nil {
+		// 評価が返した現在の割当の段階とトークンの段階の両方にある段階で絞る (REQ-MCPGATEWAY-015)。評価の scope は
+		// トークンの scope から割当の満たさない段階を除いたものなので、評価の scope だけで両方を表す。
+		usable := strings.Fields(decision.Scope)
+		keep := func(name string) bool { return set.Permits(name, usable) }
+		if err := mcp.FilterToolsListResponse(upstream, message.ID, keep); err != nil {
 			return hostedMcpError(c, http.StatusBadGateway, message.ID, "upstream tool list is not supported", nil)
 		}
 	}
@@ -302,6 +314,14 @@ func (d Deps) hostedMcpChallenge(c *echo.Context, server *oauthdomain.McpResourc
 	return hostedMcpError(c, http.StatusUnauthorized, id, "unauthorized", nil)
 }
 
+// hostedMcpInsufficientScope は REQ-MCPGATEWAY-019 と同じく、求める段階のスコープだけを scope に載せた 403 を返す。
+func (d Deps) hostedMcpInsufficientScope(c *echo.Context, server *oauthdomain.McpResourceServer, id json.RawMessage, required string) error {
+	resource, _ := url.Parse(server.Resource)
+	metadata := resource.Scheme + "://" + resource.Host + "/.well-known/oauth-protected-resource" + resource.Path
+	c.Response().Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", required, metadata))
+	return hostedMcpError(c, http.StatusForbidden, id, "insufficient_scope", nil)
+}
+
 func hostedMcpError(c *echo.Context, status int, id json.RawMessage, message string, data any) error {
 	rpcError := map[string]any{"code": -32000, "message": message}
 	if data != nil {
@@ -327,7 +347,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 	if err != nil {
 		return nil, err
 	}
-	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(), tokenusecases.ExchangeTokenInput{ClientID: server.ClientID, SubjectToken: token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{server.Hosting.UpstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
+	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: server.ClientID, SubjectToken: token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{server.Hosting.UpstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

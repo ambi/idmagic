@@ -26,26 +26,13 @@ type wagGatewayFixture struct {
 
 func newWAGGatewayFixture(t *testing.T) *wagGatewayFixture {
 	t.Helper()
-	gateway := newMcpGatewayFixture(t, true)
+	// 閲覧は読み取りの段階に、書き込みは取り消せる変更の段階に含め、削除は変更度を宣言せず「すべて」の段階にだけ含める。
+	gateway := newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      impact: none\n    write_document:\n      impact: reversible\n")
 	server, err := gateway.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
-	// 削除は変更度を登録せず「すべて」の段階にだけ含め、閲覧と書き込みは読み取りの段階に含める。
-	tool := func(id, name, scope string) oauthdomain.ResourceAccessRule {
-		rule := oauthdomain.ResourceAccessRule{
-			ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{scope},
-			Tool: &oauthdomain.ResourceAccessTool{ID: id, Name: name, DisplayName: name},
-		}
-		if id != "delete" {
-			rule.Tool.Impact = &oauthdomain.PermissionImpact{Changes: "none", PersonalData: new(bool)}
-		}
-		return rule
-	}
 	server.Scopes = []string{"tools:read", "tools:write"}
-	server.AccessRules = []oauthdomain.ResourceAccessRule{
-		tool("read", "read_document", "tools:read"), tool("delete", "delete_document", "tools:read"), tool("write", "write_document", "tools:write"),
-	}
 	if err := gateway.s.McpResourceServers.Save(t.Context(), server); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +58,7 @@ func wagGatewayProvider(f *wagFixture, realm string) map[string]any {
 		"issuer_partition": map[string]string{"name": "tenant", "value": realm}, "audience_tenant": "account-" + realm,
 		"jwks": wagPublicKeys(f.key),
 		"policies": []map[string]any{{
-			"resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}, "default_scopes": []string{"tools:read"},
+			"resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write", "mcp.read", "mcp.write", "mcp.destructive"}, "default_scopes": []string{"tools:read"},
 			"claims": []map[string]string{{"name": "workspace", "value": "engineering"}},
 		}},
 	}
@@ -89,11 +76,13 @@ func (f *wagGatewayFixture) assign(t *testing.T) map[string]any {
 	return tuple
 }
 
-// token は発行ポリシーのデフォルトスコープでアクセストークンを得る。
+// token は三つの段階のスコープを要求してアクセストークンを得る。段階は発行ポリシーの割当に絞られる。
 func (f *wagGatewayFixture) token(t *testing.T, jti string) string {
 	t.Helper()
-	assertion := f.wag.assertion(wagRealm, f.wag.key, jti, func(_, claims map[string]any) { claims["scope"] = "tools:read tools:write" })
-	issued := requireWAGStatus(t, f.wag.exchange(wagRealm, assertion, agentRevocationResource, ""), http.StatusOK)
+	assertion := f.wag.assertion(wagRealm, f.wag.key, jti, func(_, claims map[string]any) {
+		claims["scope"] = "tools:read tools:write mcp.read mcp.write mcp.destructive"
+	})
+	issued := requireWAGStatus(t, f.wag.exchange(wagRealm, assertion, agentRevocationResource, "tools:read mcp.read mcp.write mcp.destructive"), http.StatusOK)
 	return issued["access_token"].(string)
 }
 
@@ -103,7 +92,7 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 	return response.StatusCode
 }
 
-//spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割当のない操作、スコープの不足、交換の許可を拒否して、上流へ提示トークンを渡さない。
+//spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てた段階を超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
 func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
@@ -133,7 +122,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 		t.Fatalf("unassigned operation: status=%d", response.StatusCode)
 	}
 	if response, _ := f.post(t, "write_document", gatewayBearer(token)); response.StatusCode != http.StatusForbidden {
-		t.Fatalf("operation without the granted scope: status=%d", response.StatusCode)
+		t.Fatalf("operation beyond the assigned stage: status=%d", response.StatusCode)
 	}
 	if f.deleted.Load() != 0 {
 		t.Fatal("unassigned operation reached upstream")
@@ -141,7 +130,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 
 	_, decision := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, url.Values{
 		"token": {token}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {"read_document"},
-		"token_exchange_resource": {agentRevocationResource},
+		"tool_impact": {"none"}, "token_exchange_resource": {agentRevocationResource},
 	})
 	if decision["decision"] != false || decision["token_exchange_grant"] != nil ||
 		!containsReason(decision, oauthdomain.ReasonTokenExchangeNotPermitted) {

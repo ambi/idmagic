@@ -32,7 +32,9 @@ type RedeemIDJAGDeps struct {
 	TokenIssuer         oauthports.TokenIssuer
 	AgentRepo           agentports.AgentRepository
 	Consents            oauthports.ConsentRepository
-	Emit                func(spec.DomainEvent)
+	// TierScopes は段階のスコープを利用者の割当に絞る (REQ-OAUTH2-124)。
+	TierScopes TierScopeNarrower
+	Emit       func(spec.DomainEvent)
 }
 
 type RedeemIDJAGInput struct {
@@ -159,6 +161,16 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 		return nil, err
 	}
 
+	// 段階のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
+	narrowed := oauthports.AccessTokenInput{Client: client, Sub: userID, Scopes: scopes, Audiences: claims.Resources}
+	if err := deps.TierScopes.NarrowIssuance(ctx, &narrowed, "invalid_scope"); err != nil {
+		if oe, ok := errors.AsType[*OAuthError](err); ok {
+			return nil, reject(oe.Code, oe.Description)
+		}
+		return nil, err
+	}
+	scopes = narrowed.Scopes
+
 	// すべての検証の後で jti を記憶する。proof の失敗で消費すると、クライアントが nonce に
 	// 応じて同じ ID-JAG で再試行できない (jwt-dpop-grant-02)。
 	window := int(claims.ExpiresAt.Add(tokens_jose.IDJAGClockSkew).Sub(now).Seconds()) + 1
@@ -177,6 +189,7 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 	token, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		Client: client, Sub: userID, Scopes: scopes, SenderConstraint: sc, AuthTime: authTime,
 		AMR: claims.AMR, ACR: claims.ACR, Audiences: claims.Resources, AuthorizationDetails: details,
+		TierScopesNarrowed: true,
 	})
 	if err != nil {
 		return nil, err
@@ -232,7 +245,10 @@ func decideIDJAGBinding(cnf *tokens_jose.IDJAGConfirmation, grant spec.GrantType
 func idJagAccessTokenScopes(requested, policy, client, resources []string) []string {
 	var out []string
 	for _, scope := range requested {
-		if slices.Contains(policy, scope) && slices.Contains(client, scope) && slices.Contains(resources, scope) && !slices.Contains(out, scope) {
+		// 段階のスコープはすべての接続先が持ち、クライアントの登録の外でも要求できる (REQ-OAUTH2-124)。上限は
+		// 信頼のポリシーと割当が決める。
+		tier := spec.IsMcpTierScope(scope)
+		if slices.Contains(policy, scope) && (tier || slices.Contains(client, scope) && slices.Contains(resources, scope)) && !slices.Contains(out, scope) {
 			out = append(out, scope)
 		}
 	}

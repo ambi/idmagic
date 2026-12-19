@@ -3,10 +3,14 @@ package mcpgateway_test
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,13 +25,42 @@ import (
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
+	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
 const (
-	envoyResource   = "https://mcp.example/mcp"
-	envoyBodyLimit  = 4194304
-	envoyGoodToken  = "good-token"
-	envoyLimitToken = "limited-token"
+	envoyResource  = "https://mcp.example/mcp"
+	envoyBodyLimit = 4194304
+	// envoyIssuer は評価のダブルの Discovery が返す発行者である。鍵は jwks_uri から取るので、名前は解決しなくてよい。
+	envoyIssuer = "https://idmagic.envoy.test/realms/default"
+	envoyKeyID  = "envoy-key"
+)
+
+// envoySigningKey はゲートウェイが手元で検証するアクセストークンの署名鍵である (REQ-MCPGATEWAY-018)。
+var envoySigningKey = sync.OnceValue(func() *rsa.PrivateKey {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return key
+})
+
+func envoyAccessToken(subject string) string {
+	token, err := tokens_jose.SignJWT(envoySigningKey(), "PS256", map[string]any{"typ": "at+jwt", "kid": envoyKeyID}, map[string]any{
+		"iss": envoyIssuer, "aud": envoyResource, "sub": subject, "scope": "mcp.read",
+		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		panic(err)
+	}
+	return token
+}
+
+// envoyGoodToken は評価のダブルが許可するトークンで、envoyLimitToken は評価のダブルが流量で断るトークンである。
+// どちらも読み取りの段階のスコープだけを持つ。
+var (
+	envoyGoodToken  = sync.OnceValue(func() string { return envoyAccessToken("good") })
+	envoyLimitToken = sync.OnceValue(func() string { return envoyAccessToken("limited") })
 )
 
 // envoyFixture は、配布する設定例を読み込んだ実在の Envoy と、その背後のゲートウェイ、評価のダブル、上流である。
@@ -110,20 +143,34 @@ func newEnvoyFixture(t *testing.T) *envoyFixture {
 	_ = os.Getenv("VERIFICATION_RUN_ID")
 	f := &envoyFixture{}
 
-	idmagic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var idmagic *httptest.Server
+	idmagic = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/realms/default/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": envoyIssuer, "jwks_uri": idmagic.URL + "/realms/default/jwks"})
+			return
+		case "/realms/default/jwks":
+			public := envoySigningKey().PublicKey
+			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
+				"kty": "RSA", "kid": envoyKeyID, "use": "sig", "alg": "PS256",
+				"n": base64.RawURLEncoding.EncodeToString(public.N.Bytes()),
+				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(public.E)).Bytes()),
+			}}})
+			return
+		}
 		f.evaluations.Add(1)
 		if r.FormValue("dpop_proof") != "" {
 			f.proofs.Add(1)
 		}
 		w.Header().Set("X-Request-ID", "evaluation-id")
-		if r.FormValue("token") == envoyLimitToken {
+		if r.FormValue("token") == envoyLimitToken() {
 			w.Header().Set("Retry-After", "7")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		var rule rules.Result
 		validRule := json.Unmarshal([]byte(r.FormValue("gateway_rule")), &rule) == nil
-		permitted := r.FormValue("token") == envoyGoodToken &&
+		permitted := r.FormValue("token") == envoyGoodToken() &&
 			r.FormValue("resource_type") == "idmagic_mcp_operation" && r.FormValue("relation") == "invoke" &&
 			r.FormValue("resource_id") == "read_document" && validRule && rule.Outcome == rules.Allow
 		_ = json.NewEncoder(w).Encode(map[string]any{"decision": permitted, "reasons": []string{}})
@@ -163,6 +210,7 @@ allowed_origins: [https://allowed.example]
 rules:
   tools:
     read_document:
+      impact: none
       deny_when: 'arguments.document_id != "d1"'
 `, envoyResource, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
@@ -216,7 +264,7 @@ func TestEnvoyDoesNotRetryAfterOnePermit(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
 	f.upstreamHandler.Store(&handler)
 	response := toolCall(t, f.url+"/mcp", "read_document", "d1", func(request *http.Request) {
-		request.Header.Set("Authorization", "Bearer "+envoyGoodToken)
+		request.Header.Set("Authorization", "Bearer "+envoyGoodToken())
 		request.Header.Set("X-Envoy-Retry-On", "5xx")
 		request.Header.Set("X-Envoy-Max-Retries", "3")
 		request.Header.Set("X-Envoy-Hedge-On-Per-Try-Timeout", "true")
@@ -249,7 +297,7 @@ func postBody(t *testing.T, target, tool, body string, change func(*http.Request
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+envoyGoodToken)
+	request.Header.Set("Authorization", "Bearer "+envoyGoodToken())
 	request.Header.Set("Mcp-Protocol-Version", "2026-07-28")
 	request.Header.Set("Mcp-Method", "tools/call")
 	request.Header.Set("Mcp-Name", tool)
@@ -358,14 +406,15 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			status: http.StatusBadRequest, code: -32020, noEvaluations: true,
 		},
 		{
-			name:   "tool without an assignment is evaluated and not forwarded",
+			name:   "tool beyond the token's tier is refused before the evaluation",
 			send:   func() *http.Response { return toolCall(t, target, "delete_document", "d1", nil) },
-			status: http.StatusForbidden, code: -32000,
+			status: http.StatusForbidden, code: -32000, header: "WWW-Authenticate", noEvaluations: true,
+			headerValue: `Bearer error="insufficient_scope", scope="mcp.destructive", resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
 			name: "rate limited evaluation stays closed without Retry-After",
 			send: func() *http.Response {
-				return toolCall(t, target, "read_document", "d1", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+envoyLimitToken) })
+				return toolCall(t, target, "read_document", "d1", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+envoyLimitToken()) })
 			},
 			status: http.StatusServiceUnavailable, code: -32002,
 		},

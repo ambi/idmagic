@@ -42,7 +42,6 @@ import type {
   CrossAppAccessRedeemPolicy,
   McpResourceServer,
   McpToolDiscoveryResult,
-  ToolCatalog,
   ResourceAccessRule,
   TenantUserAttributeSchema,
   GroupAttributeDef,
@@ -638,12 +637,6 @@ export async function createMcpResourceServer(
 
 export async function getMcpResourceServer(resourceServerID: string): Promise<McpResourceServer> {
   return request(`/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
-}
-
-export async function getMcpToolCatalog(resourceServerID: string): Promise<ToolCatalog> {
-  return request(
-    `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}/tool-catalog`,
-  )
 }
 
 export async function discoverMcpTools(

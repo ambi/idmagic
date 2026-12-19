@@ -16,6 +16,9 @@ import { useDictionary, useFormatters } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { accountApprovalsDictionary } from './AccountApprovalsPage.i18n'
 
+// APPROVED_OPERATION_TYPE は、Gateway の承認が求める組み込みの認可詳細の種類である。
+const APPROVED_OPERATION_TYPE = 'idmagic_approved_operation'
+
 export function AccountApprovalsPage({
   csrfToken,
   username,
@@ -191,7 +194,17 @@ export function AccountApprovalsPresentation({
                   ).map((type) => (
                     <div key={type}>
                       <p>{type}</p>
-                      <PermissionImpact impact={request.detail_impacts?.[type]} />
+                      {/* 承認の対象のツールの変更度は Gateway の申告として出所を示す (REQ-OAUTH2-098)。 */}
+                      {type === APPROVED_OPERATION_TYPE && request.declared_tool_changes ? (
+                        <>
+                          <p className="text-xs text-slate-600">{t.declaredByGateway}</p>
+                          <PermissionImpact
+                            impact={{ changes: request.declared_tool_changes, personal_data: null }}
+                          />
+                        </>
+                      ) : (
+                        <PermissionImpact impact={request.detail_impacts?.[type]} />
+                      )}
                     </div>
                   ))}
                   <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-slate-950 p-3 text-xs text-slate-100">
@@ -202,8 +215,8 @@ export function AccountApprovalsPresentation({
 
               {request.tool_name ? (
                 <div>
-                  <p>{request.tool_name}</p>
-                  <PermissionImpact impact={request.tool_impact} />
+                  <p className="text-xs font-semibold text-slate-700">{t.tool}</p>
+                  <p className="font-mono text-xs">{request.tool_name}</p>
                 </div>
               ) : null}
               <ImpactDisclaimer />

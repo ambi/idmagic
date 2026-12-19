@@ -95,7 +95,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
       expect(screen.getByLabelText(t.accessRulesLabel)).toHaveValue(value)
       expect(screen.getByText(t.accessRulesUnreadable)).toBeInTheDocument()
       fireEvent.change(screen.getByLabelText(t.accessRulesLabel), { target: { value: '[]' } })
-      expect(screen.getByRole('button', { name: t.ruleAdd })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: t.relationRuleAdd })).toBeInTheDocument()
     },
   )
 
@@ -155,7 +155,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     id: 'resource-server-1',
     resource: 'https://mcp.example.com',
     name: 'Example MCP',
-    scopes: ['mcp'],
+    scopes: [],
     state: 'active',
   })
 
@@ -194,7 +194,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     await chooseSelectValue(screen.getByLabelText(t.evaluatorLabel), '')
     openScopes()
     fireEvent.change(screen.getByLabelText(t.scopesLabel), {
-      target: { value: 'mcp.read,  mcp.write profile' },
+      target: { value: 'files:read,  files:write profile' },
     })
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
@@ -204,13 +204,13 @@ describe('AdminMcpResourceServerCreatePage', () => {
     expect(calls.find((call) => call.url.includes('mcp-resource-servers'))?.body).toEqual({
       resource: 'https://mcp.example.com',
       name: 'Example MCP',
-      scopes: ['mcp.read', 'mcp.write', 'profile'],
+      scopes: ['files:read', 'files:write', 'profile'],
       scope_hints: {},
       state: 'active',
     })
   })
 
-  //spec:covers REQ-OAUTH2-088: 評価用のクライアントを同じ送信で作成して束縛し、シークレットと Gateway の設定を示す。client_id とスコープは入力しない。
+  //spec:covers REQ-OAUTH2-088: 評価用のクライアントを同じ送信で作成して束縛し、シークレットと、段階の説明と規則のひな形を含む Gateway の設定を示す。client_id とスコープは入力しない。
   it('creates and binds a new evaluation client and shows the gateway configuration', async () => {
     const calls = routedFetch([created])
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
@@ -229,7 +229,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     expect(calls.find((call) => call.url.includes('mcp-resource-servers'))?.body).toEqual({
       resource: 'https://mcp.example.com',
       name: 'Example MCP',
-      scopes: ['mcp'],
+      scopes: [],
       client_id: 'new-client',
       scope_hints: {},
       state: 'active',
@@ -238,7 +238,11 @@ describe('AdminMcpResourceServerCreatePage', () => {
     const config = document.querySelector('#result-gateway-config')?.textContent ?? ''
     expect(config).toContain('resource: https://mcp.example.com')
     expect(config).toContain('client_id: "new-client"')
-    expect(config).toContain('catalog: true')
+    expect(config).toContain(
+      '# Write a change level (impact) for each tool. none requires mcp.read, reversible requires mcp.write,\n# and irreversible',
+    )
+    expect(config).toContain('rules:\n  tools:\n    read_document:\n      impact: none')
+    expect(config).toContain('    delete_document:\n      impact: irreversible')
     expect(config).not.toContain('new-secret')
     const writeText = mock().mockResolvedValue(undefined)
     const originalClipboard = navigator.clipboard
@@ -258,9 +262,10 @@ describe('AdminMcpResourceServerCreatePage', () => {
         value: originalClipboard,
       })
     }
-    expect(screen.getByRole('button', { name: 'Publish tools' })).toHaveAttribute(
+    // セルフホスト型の規則は Gateway の設定にあるので、次は割り当てを行う接続先の画面へ進む。
+    expect(screen.getByRole('button', { name: t.resultEdit })).toHaveAttribute(
       'href',
-      '/admin/mcp-resource-servers/resource-server-1/edit#tool-catalog-heading',
+      '/admin/mcp-resource-servers/resource-server-1',
     )
   })
 
@@ -344,30 +349,27 @@ describe('AdminMcpResourceServerCreatePage', () => {
     expect(document.querySelector('#result-client-secret')).toHaveTextContent('new-secret')
   })
 
-  //spec:covers REQ-OAUTH2-064, REQ-OAUTH2-088: スコープが一つなら行ごとの選択を出さず、ツールの行はそのスコープを使う。
-  it('hides per-tool scope choices while only the default scope exists', async () => {
+  //spec:covers REQ-OAUTH2-064: 関係の規則はスコープが一つなら行ごとの選択を出さず、そのスコープを使う。
+  it('hides per-rule scope choices while only one scope exists', async () => {
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
+    openScopes()
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
 
-    fireEvent.click(screen.getByRole('button', { name: t.ruleAdd }))
+    fireEvent.click(screen.getByRole('button', { name: t.relationRuleAdd }))
     expect(screen.getByText(t.ruleScopes).closest('fieldset')).not.toBeVisible()
     expect(
-      JSON.parse((screen.getByLabelText(t.accessRulesLabel) as HTMLTextAreaElement).value)[0]
-        .scopes,
-    ).toEqual(['mcp'])
+      JSON.parse((screen.getByLabelText(t.accessRulesLabel) as HTMLTextAreaElement).value)[0],
+    ).toEqual({ resource_type: '', relation: '', scopes: ['files:read'] })
   })
 
-  //spec:covers REQ-OAUTH2-064, REQ-OAUTH2-083: ツールは組み込みの型のまま公開し、対象の限定、型、関係、対象引数の入力を求めない。
-  it('publishes tools on the built-in type without target, type, or relation inputs', async () => {
+  //spec:covers REQ-OAUTH2-064, REQ-OAUTH2-123: セルフホスト型の登録はツールの規則を持たず、Gateway の規則の欄はマネージド型にだけ示す。
+  it('shows the tool rules editor only for managed registrations', async () => {
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
+    expect(screen.queryByText(t.gatewayRules)).toBeNull()
+    expect(document.querySelector('#gateway-tool-name')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: t.ruleAdd }))
-    expect(screen.queryByLabelText(t.toolArgument)).toBeNull()
-    expect(document.querySelector('#rule-type-0')).toBeNull()
-    expect(document.querySelector('#rule-relation-0')).toBeNull()
-    const [rule] = JSON.parse(
-      (screen.getByLabelText(t.accessRulesLabel) as HTMLTextAreaElement).value,
-    )
-    expect(rule).toMatchObject({ resource_type: 'idmagic_mcp_operation', relation: 'invoke' })
-    expect(rule.tool).not.toHaveProperty('resource_id_argument')
+    await chooseSelectValue(screen.getByLabelText(t.hostingMode), 'managed')
+    expect(screen.getByText(t.gatewayRules)).toBeInTheDocument()
+    expect(screen.getByText(t.gatewayRulesEmpty)).toBeInTheDocument()
   })
 })

@@ -23,29 +23,18 @@ const server: McpResourceServer = {
   tenant_id: 't',
   name: 'Team Docs',
   resource: 'https://idmagic.example/realms/t/mcp/s1',
-  scopes: ['mcp'],
+  scopes: [],
   state: 'active',
   created_at: '',
   updated_at: '',
   ai_application_ids: [],
-  access_rules: [
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['mcp'],
-      tool: {
-        name: 'read',
-        display_name: 'Read documents',
-        impact: { changes: 'none', personal_data: false },
-      },
+  hosting: {
+    upstream_url: 'https://upstream.example/mcp',
+    authentication: 'token_exchange',
+    gateway_rules: {
+      tools: { read_documents: { impact: 'none' }, purge_documents: { require_approval: true } },
     },
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['mcp'],
-      tool: { name: 'purge', display_name: 'Purge documents' },
-    },
-  ],
+  },
 }
 const users = [{ id: 'u1', preferred_username: 'alice', status: 'active' }] as AdminUser[]
 const groups = [
@@ -104,14 +93,28 @@ async function renderPage(
 }
 
 describe('AdminMcpResourceServerDetailPage', () => {
-  //spec:covers REQ-OAUTH2-119: 段階ごとに含むツールを示し、変更度のないツールは「すべて」にだけ含める
-  it('lists the tools of each cumulative stage', async () => {
+  //spec:covers REQ-OAUTH2-119: 段階ごとに段階のスコープと変更度を示し、マネージド型では規則の変更度から含むツールを示し、変更度のないツールは「すべて」にだけ含める
+  it('lists the tier scopes and the tools of each cumulative stage', async () => {
     await renderPage()
     const read = screen.getByText('読み取りだけ', { selector: 'dt' }).parentElement!
-    expect(read.textContent).toContain('Read documents')
-    expect(read.textContent).not.toContain('Purge documents')
+    expect(read.textContent).toContain('mcp.read')
+    expect(read.textContent).not.toContain('mcp.write')
+    expect(read.textContent).toContain('read_documents')
+    expect(read.textContent).not.toContain('purge_documents')
     const all = screen.getByText('すべて', { selector: 'dt' }).parentElement!
-    expect(all.textContent).toContain('Purge documents （変更度が未登録）')
+    expect(all.textContent).toContain('mcp.read mcp.write mcp.destructive')
+    expect(all.textContent).toContain('purge_documents （変更度が未登録）')
+  })
+
+  //spec:covers REQ-OAUTH2-119: セルフホスト型ではツール名を示さず、規則が Gateway の設定にあることを示す
+  it('shows no tool names for a self-hosted gateway', async () => {
+    await renderPage({ server: { ...server, hosting: undefined } })
+    const read = screen.getByText('読み取りだけ', { selector: 'dt' }).parentElement!
+    expect(read.textContent).toContain('mcp.read')
+    expect(read.textContent).not.toContain('含むツールはありません')
+    expect(
+      screen.getByText(/セルフホスト型のツールと変更度は Gateway の設定の rules にあります/),
+    ).toBeTruthy()
   })
 
   //spec:covers REQ-OAUTH2-119: 割り当て済みの主体を種類と段階で示し、段階の変更と取消をそれぞれ一つの差分で書く
@@ -194,7 +197,8 @@ describe('AdminMcpResourceServerDetailPage', () => {
       name: 'Claude Code',
       type: 'oidc',
       client_id_metadata_document: CLAUDE_CODE_METADATA_URL,
-      scope: 'mcp offline_access',
+      // 段階のスコープは登録しなくても許されるので、接続先のスコープが空なら offline_access だけを登録する (REQ-OAUTH2-124)。
+      scope: 'offline_access',
     })
     expect(calls[1]).toMatchObject({
       method: 'PATCH',

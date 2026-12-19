@@ -49,12 +49,12 @@ func (r *evalRelations) CheckRelation(_ context.Context, check accessports.Relat
 	return r.decision, r.err
 }
 
-func evalServer(t *testing.T, accessRules ...oauthdomain.ResourceAccessRule) oauthports.McpResourceServerRepository {
+func evalServer(t *testing.T) oauthports.McpResourceServerRepository {
 	t.Helper()
 	repo := db_memory.NewMcpResourceServerRepository()
 	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
 		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
-		ClientID: evalClient, AccessRules: accessRules, State: oauthdomain.McpResourceServerActive,
+		ClientID: evalClient, State: oauthdomain.McpResourceServerActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,12 +62,12 @@ func evalServer(t *testing.T, accessRules ...oauthdomain.ResourceAccessRule) oau
 }
 
 // evalExchangeServer は、上流の宛先を持つセルフホスト型の登録である (REQ-OAUTH2-117)。
-func evalExchangeServer(t *testing.T, downstream string, accessRules ...oauthdomain.ResourceAccessRule) oauthports.McpResourceServerRepository {
+func evalExchangeServer(t *testing.T, downstream string) oauthports.McpResourceServerRepository {
 	t.Helper()
 	repo := db_memory.NewMcpResourceServerRepository()
 	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
 		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
-		ClientID: evalClient, AccessRules: accessRules, State: oauthdomain.McpResourceServerActive,
+		ClientID: evalClient, State: oauthdomain.McpResourceServerActive,
 		Downstream: &oauthdomain.McpDownstream{Resource: downstream, Scopes: []string{"files.read"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -84,17 +84,8 @@ func evalRequest() ResourceAccessRequest {
 
 func evalAgentToken() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti", Sub: "agent-client", ClientID: "agent-client", Scope: "docs:read",
+		Active: true, JTI: "jti", Sub: "agent-client", ClientID: "agent-client", Scope: "docs:read mcp.destructive",
 		Aud: []string{evalResource}, PrincipalType: oauthdomain.PrincipalTypeAgent, AgentID: "A1",
-	}
-}
-
-var evalRule = toolEvaluationRule("d1")
-
-func toolEvaluationRule(name string) oauthdomain.ResourceAccessRule {
-	return oauthdomain.ResourceAccessRule{
-		ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"docs:read"},
-		Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + name, Name: name, DisplayName: name},
 	}
 }
 
@@ -107,23 +98,22 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 	}
 	cases := []struct {
 		name   string
-		rule   oauthdomain.ResourceAccessRule
 		token  *oauthports.IntrospectionResult
 		mutate func(*ResourceAccessRequest)
 		reason string
 	}{
-		{name: "無効なトークン", rule: evalRule, token: &oauthports.IntrospectionResult{Active: false}, reason: oauthdomain.ReasonTokenRejected},
-		{name: "別の資源宛て", rule: evalRule, token: withToken(func(r *oauthports.IntrospectionResult) { r.Aud = []string{"https://other.example/"} }), reason: oauthdomain.ReasonTokenRejected},
-		{name: "未登録の関係", rule: evalRule, token: evalAgentToken(), mutate: func(r *ResourceAccessRequest) { r.Relation = "owner" }, reason: oauthdomain.ReasonOperationNotRegistered},
-		{name: "未登録の型", rule: evalRule, token: evalAgentToken(), mutate: func(r *ResourceAccessRequest) { r.ResourceType = "folder" }, reason: oauthdomain.ReasonOperationNotRegistered},
-		{name: "Agent へ解決できない act", rule: evalRule, token: withToken(func(r *oauthports.IntrospectionResult) {
+		{name: "無効なトークン", token: &oauthports.IntrospectionResult{Active: false}, reason: oauthdomain.ReasonTokenRejected},
+		{name: "別の資源宛て", token: withToken(func(r *oauthports.IntrospectionResult) { r.Aud = []string{"https://other.example/"} }), reason: oauthdomain.ReasonTokenRejected},
+		{name: "未登録の関係", token: evalAgentToken(), mutate: func(r *ResourceAccessRequest) { r.Relation = "owner" }, reason: oauthdomain.ReasonOperationNotRegistered},
+		{name: "未登録の型", token: evalAgentToken(), mutate: func(r *ResourceAccessRequest) { r.ResourceType = "folder" }, reason: oauthdomain.ReasonOperationNotRegistered},
+		{name: "Agent へ解決できない act", token: withToken(func(r *oauthports.IntrospectionResult) {
 			r.PrincipalType, r.AgentID, r.Sub = "", "", "alice"
 			r.Act = map[string]any{"sub": "some-client"}
 		}), reason: oauthdomain.ReasonPrincipalUnresolved},
-		{name: "mTLS の拇印がない", rule: evalRule, token: withToken(func(r *oauthports.IntrospectionResult) {
+		{name: "mTLS の拇印がない", token: withToken(func(r *oauthports.IntrospectionResult) {
 			r.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "thumb"}
 		}), reason: oauthdomain.ReasonSenderProofInvalid},
-		{name: "mTLS の拇印が違う", rule: evalRule, token: withToken(func(r *oauthports.IntrospectionResult) {
+		{name: "mTLS の拇印が違う", token: withToken(func(r *oauthports.IntrospectionResult) {
 			r.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "thumb"}
 		}), mutate: func(r *ResourceAccessRequest) { r.CertificateThumbprint = "other" }, reason: oauthdomain.ReasonSenderProofInvalid},
 	}
@@ -135,7 +125,7 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 				tc.mutate(&in)
 			}
 			decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t, tc.rule), Tokens: evalTokens{result: tc.token}, Relations: relations,
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token}, Relations: relations,
 			}, in, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -153,7 +143,7 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 主体と行為者をトークンから導き、規則のスコープを求めること
+//spec:covers REQ-OAUTH2-062: 主体と行為者をトークンから導き、ツールの段階の割当を判定すること
 func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	token := evalAgentToken()
 	token.PrincipalType, token.AgentID, token.Sub = "", "A1", "alice"
@@ -164,7 +154,7 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	var events []spec.DomainEvent
 
 	decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t, evalRule), Tokens: evalTokens{result: token}, Relations: relations,
+		Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, evalRequest(), time.Now())
 	if err != nil {
@@ -178,7 +168,7 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	if got.Subject != (accessports.PrincipalRef{Type: "user", ID: "alice"}) || !slices.Equal(got.Actors, want) {
 		t.Fatalf("subject=%+v actors=%+v", got.Subject, got.Actors)
 	}
-	if got.TenantID != evalTenant || !slices.Equal(got.RequiredScopes, []string{"docs:read"}) || !slices.Equal(got.GrantedScopes, []string{"docs:read"}) {
+	if got.TenantID != evalTenant || got.Relation != spec.RelationMcpUseAll || len(got.RequiredScopes) != 0 || !slices.Equal(got.GrantedScopes, []string{"docs:read", "mcp.destructive"}) {
 		t.Fatalf("check=%+v", got)
 	}
 	event, ok := events[0].(*oauthdomain.ResourceAccessEvaluated)
@@ -190,7 +180,7 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 //spec:covers REQ-OAUTH2-062, REQ-AUTHORIZATION-005: 評価不能を許可へ倒さないこと
 func TestEvaluateResourceAccessFailsClosed(t *testing.T) {
 	boom := errors.New("down")
-	server := evalServer(t, evalRule)
+	server := evalServer(t)
 	cases := map[string]ResourceAccessDeps{
 		"トークンの検証の失敗": {Servers: server, Tokens: evalTokens{err: boom}, Relations: &evalRelations{}},
 		"関係のストアの失敗":  {Servers: server, Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{err: boom}},
@@ -225,11 +215,6 @@ func TestHTUWithinResource(t *testing.T) {
 			t.Errorf("htuWithinResource(%q, %q)=%v", tc.htu, tc.resource, got)
 		}
 	}
-}
-
-// approvedRule は承認を求める操作の規則である。承認の要否は Gateway の規則の結果が決める。
-func approvedRule() oauthdomain.ResourceAccessRule {
-	return evalRule
 }
 
 func approvedDetail() spec.AuthorizationDetail {
@@ -307,7 +292,7 @@ func TestApprovedOperationDenialsDoNotClaim(t *testing.T) {
 			ctx := evalTenantContext()
 			store := approvedStore(t, now)
 			decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-				Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -332,7 +317,7 @@ func TestApprovedOperationConcurrentKeysHaveOneWinner(t *testing.T) {
 	ctx := evalTenantContext()
 	store := approvedStore(t, now)
 	deps := ResourceAccessDeps{
-		Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 	}
 	// evalRelations は呼び出しを記録するので、並行の主題は比較交換に絞って一つのストアへ向ける。
@@ -371,7 +356,7 @@ func TestApprovedOperationEventCarriesNoSecretValues(t *testing.T) {
 	var events []spec.DomainEvent
 	in := approvedRequest("secret-operation-key", `{"amount":100}`)
 	decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-		Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: approvedStore(t, now),
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, in, now)
@@ -405,7 +390,7 @@ func TestApprovedOperationFailsClosed(t *testing.T) {
 	now := time.Now().UTC()
 	ctx := evalTenantContext()
 	base := ResourceAccessDeps{
-		Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 	}
 	unwired := base
@@ -480,7 +465,7 @@ func TestEvaluateResourceAccessAppliesTheGatewayRule(t *testing.T) {
 		in := evalRequest()
 		in.GatewayRule = result
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t, evalRule), Tokens: evalTokens{result: token}, Relations: relations,
+			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
 			Emit: func(recorded spec.DomainEvent) { event, _ = recorded.(*oauthdomain.ResourceAccessEvaluated) },
 		}, in, time.Now().UTC())
 		if err != nil {
@@ -544,7 +529,7 @@ func TestEvaluateResourceAccessRejectsMalformedGatewayRule(t *testing.T) {
 			in := evalRequest()
 			in.GatewayRule = result
 			_, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t, evalRule), Tokens: evalTokens{result: evalAgentToken()},
+				Servers: evalServer(t), Tokens: evalTokens{result: evalAgentToken()},
 				Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 			}, in, time.Now().UTC())
 			if !errors.Is(err, ErrInvalidGatewayRule) {
@@ -569,7 +554,7 @@ func TestEvaluateIssuesATokenExchangeGrant(t *testing.T) {
 		in := evalRequest()
 		in.TokenExchangeResource = resource
 		return EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalExchangeServer(t, "https://down.example/mcp", evalRule), Tokens: evalTokens{result: evalAgentToken()},
+			Servers: evalExchangeServer(t, "https://down.example/mcp"), Tokens: evalTokens{result: evalAgentToken()},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: store,
 		}, in, now)
 	}
@@ -608,7 +593,7 @@ func TestApprovedOperationGetsNoTokenExchangeGrant(t *testing.T) {
 	in := approvedRequest("k", `{"amount":100}`)
 	in.TokenExchangeResource = "https://down.example/mcp"
 	decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-		Servers: evalExchangeServer(t, "https://down.example/mcp", approvedRule()), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalExchangeServer(t, "https://down.example/mcp"), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 		Grants: db_memory.NewTokenExchangeGrantStore(),
 	}, in, now)
@@ -628,7 +613,7 @@ func TestEvaluateResolvesAnAgentBehindAGateway(t *testing.T) {
 	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
 	evaluate := func() ResourceAccessDecision {
 		decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t, evalRule), Tokens: evalTokens{result: token}, Relations: relations,
+			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
 		}, evalRequest(), time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
@@ -676,7 +661,6 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 
 	cases := []struct {
 		name     string
-		rule     oauthdomain.ResourceAccessRule
 		token    *oauthports.IntrospectionResult
 		relation accessports.RelationDecision
 		store    func(*testing.T) *approvalmemory.ApprovalRequestStore
@@ -685,32 +669,32 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 		want     []spec.AuthorizationDetail
 	}{
 		{
-			name: "明細のない通常のトークン", rule: approvedRule(), token: plainToken(), relation: allow,
+			name: "明細のない通常のトークン", token: plainToken(), relation: allow,
 			in: approvedRequest("k", `{"amount":100}`), reason: oauthdomain.ReasonApprovalRequired,
 			want: []spec.AuthorizationDetail{paymentFor(map[string]any{"amount": float64(100)})},
 		},
 		{
-			name: "引数のない操作", rule: approvedRule(), token: plainToken(), relation: allow,
+			name: "引数のない操作", token: plainToken(), relation: allow,
 			in: approvedRequest("k", ""), reason: oauthdomain.ReasonApprovalRequired,
 			want: []spec.AuthorizationDetail{paymentFor(nil)},
 		},
 		{
-			name: "承認と異なる引数", rule: approvedRule(), token: approvedToken(), relation: allow,
+			name: "承認と異なる引数", token: approvedToken(), relation: allow,
 			in: approvedRequest("k", `{"amount":1}`), reason: oauthdomain.ReasonApprovedOperationMismatch,
 			want: []spec.AuthorizationDetail{paymentFor(map[string]any{"amount": float64(1)})},
 		},
 		{
-			name: "期限切れの承認", rule: approvedRule(), token: approvedToken(), relation: allow, store: expiredStore,
+			name: "期限切れの承認", token: approvedToken(), relation: allow, store: expiredStore,
 			in: approvedRequest("k", `{"amount":100}`), reason: oauthdomain.ReasonApprovalExpired,
 			want: []spec.AuthorizationDetail{paymentFor(map[string]any{"amount": float64(100)})},
 		},
 		{
-			name: "関係の不許可", rule: approvedRule(), token: plainToken(),
+			name: "関係の不許可", token: plainToken(),
 			relation: accessports.RelationDecision{Reasons: []string{"no_relation"}},
 			in:       approvedRequest("k", `{"amount":100}`), reason: "no_relation",
 		},
 		{
-			name: "オブジェクトでない引数", rule: approvedRule(), token: approvedToken(), relation: allow,
+			name: "オブジェクトでない引数", token: approvedToken(), relation: allow,
 			in: approvedRequest("k", `[]`), reason: oauthdomain.ReasonApprovedOperationMismatch,
 		},
 	}
@@ -721,7 +705,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 				store = tc.store(t)
 			}
 			decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-				Servers: evalServer(t, tc.rule), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -741,7 +725,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 	t.Run("使用済みの承認", func(t *testing.T) {
 		store := approvedStore(t, now)
 		deps := ResourceAccessDeps{
-			Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: approvedToken()},
+			Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 			Relations: &evalRelations{decision: allow}, Approvals: store,
 		}
 		if first, err := EvaluateResourceAccess(evalTenantContext(), deps, approvedRequest("first", `{"amount":100}`), now); err != nil || !first.Permitted {

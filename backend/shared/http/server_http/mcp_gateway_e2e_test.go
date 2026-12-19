@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,6 +43,7 @@ type mcpGatewayFixture struct {
 	idmagic  *httptest.Server
 	gateway  *httptest.Server
 	loaded   *mcpgateway.Server
+	serverID string
 	config   string
 	audit    *bytes.Buffer
 	effects  atomic.Int32
@@ -66,7 +68,33 @@ type sendPaymentInput struct {
 	Memo       string  `json:"memo"`
 }
 
-func newMcpGatewayFixture(t *testing.T, catalog ...bool) *mcpGatewayFixture {
+// gatewayRules は既定の Gateway の規則で、ツールの変更度と引数の条件と上限を宣言する。delete_document は変更度を
+// 持たず、最上位の段階を求める。
+const gatewayRules = `rules:
+  tools:
+    read_document:
+      impact: none
+      deny_when: 'arguments.document_id != "d1"'
+    send_payment:
+      impact: irreversible
+      deny_when: 'arguments.amount > 100.0'
+      limits:
+        - {by: [agent], max_requests: 2, window_seconds: 3600}
+`
+
+// newMcpGatewayFixture は A1 にすべての段階を割り当て、既定の規則で Gateway を組む。
+func newMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
+	t.Helper()
+	return newGatewayFixture(t, true, gatewayRules)
+}
+
+// newStagedMcpGatewayFixture は段階を割り当てず、変更度だけを宣言した規則で Gateway を組む。段階はテストが割り当てる。
+func newStagedMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
+	t.Helper()
+	return newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      impact: none\n")
+}
+
+func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFixture {
 	t.Helper()
 	f := &mcpGatewayFixture{
 		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}, "A1"),
@@ -76,13 +104,8 @@ func newMcpGatewayFixture(t *testing.T, catalog ...bool) *mcpGatewayFixture {
 	if err != nil || serverRegistration == nil {
 		t.Fatalf("resource server: %v %v", serverRegistration, err)
 	}
-	serverRegistration.AccessRules = []oauthdomain.ResourceAccessRule{
-		gatewayToolOperation("read_document"), gatewayToolOperation("send_payment"),
-	}
-	if err := f.s.McpResourceServers.Save(t.Context(), serverRegistration); err != nil {
-		t.Fatal(err)
-	}
-	if len(catalog) == 0 || !catalog[0] {
+	f.serverID = serverRegistration.ID
+	if grant {
 		f.grantGatewayStage(t, serverRegistration.ID, "agent", "A1")
 	}
 	// 本番の cmd/idmagic と同じく要求 ID を入口で付ける。受信した値は信頼しない。
@@ -115,20 +138,6 @@ func newMcpGatewayFixture(t *testing.T, catalog ...bool) *mcpGatewayFixture {
 		}
 		return path
 	}
-	var settings string
-	if len(catalog) > 0 && catalog[0] {
-		settings = "catalog: true\n"
-	} else {
-		settings = `rules:
-  tools:
-    read_document:
-      deny_when: 'arguments.document_id != "d1"'
-    send_payment:
-      deny_when: 'arguments.amount > 100.0'
-      limits:
-        - {by: [agent], max_requests: 2, window_seconds: 3600}
-`
-	}
 	f.config = write("config.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
 resource: %s
 upstream: %s/
@@ -140,7 +149,7 @@ idmagic:
 %s`, agentRevocationResource, upstream.URL, f.idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.idmagic.Certificate().Raw})),
 		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")), settings))
-	gateway, err := mcpgateway.Load(f.config, f.audit)
+	gateway, err := mcpgateway.Load(f.config, f.audit, localIdMagic(f.idmagic))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,13 +159,6 @@ idmagic:
 	return f
 }
 
-func gatewayToolOperation(name string) oauthdomain.ResourceAccessRule {
-	return oauthdomain.ResourceAccessRule{
-		ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"},
-		Tool: &oauthdomain.ResourceAccessTool{ID: "operation-" + name, Name: name, DisplayName: name},
-	}
-}
-
 // grantGatewayStage は主体に接続先のすべての段階（use_all）を割り当てる。
 func (f *resourceAccessFixture) grantGatewayStage(t *testing.T, serverID, subjectType, subjectID string) {
 	t.Helper()
@@ -164,6 +166,24 @@ func (f *resourceAccessFixture) grantGatewayStage(t *testing.T, serverID, subjec
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUseAll,
 		"subject_type": subjectType, "subject_id": subjectID,
 	}}})
+}
+
+// toLocalIdMagic は Gateway の IdMagic への通信を手元の IdMagic へ向ける。Discovery の jwks_uri は発行者の名前
+// (stack.Issuer) を指し、テストではその名前を解決できないためである。
+type toLocalIdMagic struct{ server *httptest.Server }
+
+func (l toLocalIdMagic) RoundTrip(request *http.Request) (*http.Response, error) {
+	target, err := url.Parse(l.server.URL)
+	if err != nil {
+		return nil, err
+	}
+	local := request.Clone(request.Context())
+	local.URL.Scheme, local.URL.Host, local.Host = target.Scheme, target.Host, ""
+	return l.server.Client().Transport.RoundTrip(local)
+}
+
+func localIdMagic(server *httptest.Server) mcpgateway.Option {
+	return mcpgateway.WithIdMagicTransport(toLocalIdMagic{server: server})
 }
 
 type presentToken struct{ token string }
@@ -270,9 +290,14 @@ func (f *mcpGatewayFixture) lastEvaluated(t *testing.T) *oauthdomain.ResourceAcc
 
 // 無改修のサーバーのツールは、許可した呼び出しでだけ実行される。評価の通信が切れたら実行されない。
 //
-//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, EX-MCPGATEWAY-003-01, EX-MCPGATEWAY-003-02: SDK の実クライアントと実サーバーの間で、許可、関係の不許可、宣言のないツール、評価不能のツールの実行回数と、上流へトークンを渡さないこと
+//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01, EX-MCPGATEWAY-003-02: SDK の実クライアントと実サーバーの間で、許可、規則の不許可、段階を超えるツール、評価不能のツールの実行回数と、上流へトークンを渡さないこと
 func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	f := newMcpGatewayFixture(t)
+	// 読み取りの段階だけを割り当て、変更度のない delete_document を段階の外に置く。
+	stage := func(relation string) map[string]any {
+		return map[string]any{"resource_type": spec.ResourceTypeMcpOperation, "resource_id": f.serverID, "relation": relation, "subject_type": "agent", "subject_id": "A1"}
+	}
+	f.writeAssignments(t, map[string]any{"deletes": []any{stage(spec.RelationMcpUseAll)}, "writes": []any{stage(spec.RelationMcpUseRead)}})
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	session := f.connect(t, token)
 
@@ -293,10 +318,10 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	}
 
 	if _, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "delete_document", Arguments: readDocumentInput{DocumentID: "d1"}}); err == nil {
-		t.Fatal("宣言のないツールが成功した")
+		t.Fatal("段階を超えるツールが成功した")
 	}
 	if got := f.deleted.Load(); got != 0 {
-		t.Fatalf("宣言のないツールが実行された: %d", got)
+		t.Fatalf("段階を超えるツールが実行された: %d", got)
 	}
 
 	f.idmagic.Close()
@@ -308,22 +333,22 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 
 // ゲートウェイのログと IdMagic の記録は同じ ID で結ばれ、主体は検証できた呼び出しにだけ残る。
 //
-//spec:covers REQ-OAUTH2-062, REQ-MCPGATEWAY-006: 宣言のないツールの試行者、評価の X-Request-ID と requestId の一致、ログに資格情報がないこと、証明のないトークンと別の audience の主体を残さないこと
+//spec:covers REQ-OAUTH2-062, REQ-MCPGATEWAY-006, REQ-MCPGATEWAY-018: 規則で拒否した試行者、評価の X-Request-ID と requestId の一致、ログに資格情報がないこと、手元で検証できない証明のないトークンと別の audience を評価へ送らないこと
 func TestMcpGatewayAuditJoinsToVerifiedPrincipal(t *testing.T) {
 	f := newMcpGatewayFixture(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 
-	response, _ := f.post(t, "delete_document", gatewayBearer(token))
+	response, _ := f.postDocument(t, "read_document", "d2", gatewayBearer(token))
 	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("status=%d", response.StatusCode)
 	}
 	event := f.lastEvaluated(t)
-	if event.AgentID != "A1" || event.Permitted || len(event.Reasons) != 1 || event.Reasons[0] != oauthdomain.ReasonOperationNotRegistered {
-		t.Fatalf("宣言のないツールの試行者が残らない: %+v", event)
+	if event.AgentID != "A1" || event.Permitted || !slices.Contains(event.Reasons, oauthdomain.ReasonConditionDenied) {
+		t.Fatalf("規則で拒否した試行者が残らない: %+v", event)
 	}
 	lines := f.auditLines(t)
 	line := lines[len(lines)-1]
-	if line["kind"] != "mcp_gateway_request" || line["tool"] != "delete_document" || line["outcome"] != "denied" ||
+	if line["kind"] != "mcp_gateway_request" || line["tool"] != "read_document" || line["outcome"] != "denied" ||
 		line["correlation_id"] != response.Header.Get("X-Request-ID") || line["correlation_id"] == "" {
 		t.Fatalf("audit line: %v (X-Request-ID %q)", line, response.Header.Get("X-Request-ID"))
 	}
@@ -342,22 +367,30 @@ func TestMcpGatewayAuditJoinsToVerifiedPrincipal(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	evaluated := f.evaluatedCount()
 	other := f.resourceToken(t, agentClientID("A1"), evalOtherResource, nil)
 	if response, _ := f.post(t, "read_document", gatewayBearer(other)); response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("別の audience: status=%d", response.StatusCode)
 	}
-	if event := f.lastEvaluated(t); event.AgentID != "" || event.UserID != "" {
-		t.Fatalf("拒否したトークンの主体が残った: %+v", event)
-	}
-
 	key, jwk, _ := tpDPoPKey(t)
 	bound := f.dpopToken(t, key, jwk)
 	if response, _ := f.post(t, "read_document", gatewayBearer(bound)); response.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("証明なし: status=%d", response.StatusCode)
 	}
-	if event := f.lastEvaluated(t); event.AgentID != "" || event.UserID != "" || event.Reasons[0] != oauthdomain.ReasonSenderProofInvalid {
-		t.Fatalf("証明のないトークンの持ち主が残った: %+v", event)
+	if got := f.evaluatedCount(); got != evaluated {
+		t.Fatalf("手元で拒否したトークンが評価へ送られた: %d -> %d", evaluated, got)
 	}
+}
+
+// evaluatedCount は IdMagic が記録した評価の数である。
+func (f *mcpGatewayFixture) evaluatedCount() int {
+	count := 0
+	for _, recorded := range f.s.Events.All() {
+		if _, ok := recorded.(*oauthdomain.ResourceAccessEvaluated); ok {
+			count++
+		}
+	}
+	return count
 }
 
 func (f *mcpGatewayFixture) dpopToken(t *testing.T, key *rsa.PrivateKey, jwk map[string]any) string {
@@ -435,7 +468,7 @@ func TestMcpGatewayAppliesArgumentRuleAndSharesLimit(t *testing.T) {
 		f.paid.Add(1)
 		return nil, readDocumentOutput{}, nil
 	})
-	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{})
+	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{}, localIdMagic(f.idmagic))
 	if err != nil {
 		t.Fatal(err)
 	}

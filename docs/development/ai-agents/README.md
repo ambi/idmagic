@@ -99,9 +99,9 @@ flowchart LR
 | トークンの保護 | リソース指定、スコープと RAR の上限、DPoP または mTLS による送信者の束縛、refresh token のローテーション | [委任とトークン](delegation.md) |
 | 委任 | 本人が許可する Agent、スコープ、有効期限、取消、複数 Agent の `act`、ID-JAG | [委任とトークン](delegation.md) |
 | 発行の制限 | テナントのデフォルトと Agent 個別のガードレール、発行頻度、期限、リソース、明細の種類、委任の深さ、トークン有効期間、承認 | [認可と人の承認](authorization.md) |
-| 実行の認可 | 公開する MCP ツール、Agent ごとの操作と対象の割当、ReBAC、CEL 条件、回数制限、操作一回の承認 | [認可と人の承認](authorization.md) |
-| 権限の説明 | スコープ、RAR の種類、ツールに登録した変更の影響と個人情報の有無を、同意、委任、承認の前に表示 | [認可と人の承認](authorization.md#権限の影響の説明) |
-| 接続 | MCP のツール発見とカタログ報告、割当による `tools/list` の絞り込み、配置方法ごとの接続 URL と対応条件の案内、マネージド型 Gateway、上流への Token Exchange、TokenVault、Envoy、独自 PEP | [接続](connections.md) |
+| 実行の認可 | Gateway の規則のツールと変更度、段階のスコープ、接続先への段階の割当、ReBAC、CEL 条件、回数制限、操作一回の承認 | [認可と人の承認](authorization.md) |
+| 権限の説明 | スコープ、段階のスコープ、RAR の種類、Gateway が申告したツールの変更度と個人情報の有無を、同意、委任、承認の前に表示 | [認可と人の承認](authorization.md#権限の影響の説明) |
+| 接続 | MCP のツール発見と変更度の提案、段階のスコープと割当による `tools/list` の絞り込み、配置方法ごとの接続 URL と対応条件の案内、マネージド型 Gateway、上流への Token Exchange、TokenVault、Envoy、独自 PEP | [接続](connections.md) |
 | 運用 | 所有者が停止した Agent の停止、既発行トークンのオンライン失効、棚卸し、外部観測の照合と確認、権限資料、Agent の詳細から辿るアクセス判定の記録、監査 | [停止、棚卸し、監査](operations.md) |
 
 ## 識別子と役割
@@ -116,7 +116,7 @@ flowchart LR
 | 認証用クライアント ID | Agent に紐付けた OAuth クライアントの ID | Agent がトークンを要求するときの `client_id` |
 | 評価用クライアント ID | MCP リソースサーバーの登録時に作成または設定するクライアント | Gateway や業務 API が IdMagic に認可を照会するときの認証 |
 | リソース URI | MCP リソースサーバーなどに登録した保護対象の URI | トークン要求の `resource` と対象の照合。末尾の `/` も含めて一致させる |
-| ツール名 / 操作 ID | MCP の `tools/call` で使う名前 / 公開時に作成する操作の識別子 | カタログと公開ツールの対応、Agent の操作割当 |
+| ツール名 | MCP の `tools/call` で使う名前 | Gateway の規則、承認の明細、アクセス判定の記録 |
 | 対象 ID | 文書システムなどが決める `handbook` のような識別子 | ツール引数、対象ごとのアクセス権、承認明細 |
 | 所有者 | Agent の管理責任を持つ利用者 | ライフサイクル、棚卸し、ガードレールの承認。所有者であるだけでは本人の代理実行の委任にならない |
 | 委任する本人 | 自分の権限を Agent に使わせる利用者 | 「接続済みアプリ」での委任、TokenVault の接続。所有者と同じ人物である必要はない |
@@ -173,7 +173,7 @@ Gateway を迂回して上流を直接呼べる構成では、この流れによ
 
 | 公式資料と確認日 | 資料が示す扱い | このガイドとデモへの取り入れ |
 | --- | --- | --- |
-| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)（2026-11-30） | 複数の MCP サーバーを一つのポータルに集め、ツールは接続時に取得して新しいものをデフォルトで有効にする。利用者はポータルのホームページで接続 URL を得る | IdMagic はカタログと公開を分け、割当のないツールを `tools/list` から除く。デモの第 3 節で見せる |
+| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)（2026-11-30） | 複数の MCP サーバーを一つのポータルに集め、ツールは接続時に取得して新しいものをデフォルトで有効にする。利用者はポータルのホームページで接続 URL を得る | IdMagic は Gateway の規則にないツールを実行させず、段階のスコープと割当が覆わないツールを `tools/list` から除く。デモの第 3 節で見せる |
 | [Okta Agent Gateway](https://help.okta.com/OIE/en-us/content/topics/ai-agents/agent-gateway.htm)、[View Agent Gateway activity](https://help.okta.com/OIE/en-us/content/topics/ai-agents/agent-gateway-activity.htm)（2026-11-30） | ゲートウェイの画面に 30 日分のツール呼び出しを並べる。接続はクライアントの設定にゲートウェイの URL を足す | Agent の詳細からアクセス判定の記録へ移る導線と、接続先の詳細の接続 URL の案内 |
 | [PingOne: Managing AI agents](https://docs.pingidentity.com/pingone/ai_agents/p1_managing_ai_agents.html)（2026-11-30） | Agent を OAuth クライアントとして登録し、CIBA を含むグラントと認証方式を選ぶ | Agent の登録、認証方式、利用するリソースとスコープを分けて示す |
 | [Microsoft Entra Agent ID: Key concepts](https://learn.microsoft.com/en-us/entra/agent-id/key-concepts)（2026-11-30） | 利用者の代理で動く対話型 Agent と、自分の ID で動く自律型 Agent を区別し、所有者とスポンサーの役割を分ける | 自律型の Agent は承認者がクライアントの前にいないので、デモの承認は所有者への CIBA で行う |

@@ -98,7 +98,8 @@ func StartApproval(ctx context.Context, deps StartApprovalDeps, in StartApproval
 	scopes := strings.Fields(in.Scope)
 	allowed := strings.Fields(client.Scope)
 	for _, scope := range scopes {
-		if !slices.Contains(allowed, scope) {
+		// 段階のスコープは登録の外でも要求でき、トークンの発行で割当に絞る (REQ-OAUTH2-124)。
+		if !slices.Contains(allowed, scope) && !spec.IsMcpTierScope(scope) {
 			return nil, oauthusecases.NewOAuthError("invalid_scope", "scope is not declared by the client")
 		}
 	}
@@ -206,7 +207,9 @@ type ExchangeApprovalDeps struct {
 	TokenIssuer          oauthports.TokenIssuer
 	ResolveAttributeDefs func(context.Context, string) ([]userdomain.UserAttributeDef, error)
 	ResourceServers      oauthports.McpResourceServerRepository
-	Emit                 func(spec.DomainEvent)
+	// TierScopes は段階のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
+	TierScopes oauthusecases.TierScopeNarrower
+	Emit       func(spec.DomainEvent)
 }
 
 type ExchangeApprovalResult struct {
@@ -331,11 +334,17 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 		authTime = consumed.DecidedAt.Unix()
 	}
 	agentID := deref(consumed.AgentID)
-	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	input := oauthports.AccessTokenInput{
 		Client: client, Sub: user.ID, Scopes: consumed.Scopes, SenderConstraint: constraint,
 		AuthTime: authTime, AgentID: agentID, AuthorizationDetails: consumed.AuthorizationDetails,
 		Audiences: audiences, ApprovalRequestID: consumed.ID,
-	})
+	}
+	// 段階のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
+	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		return nil, err
+	}
+	scopes := input.Scopes
+	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -346,9 +355,9 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 	if err != nil {
 		return nil, err
 	}
-	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: consumed.TenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: slices.Clone(consumed.Scopes), SenderConstraint: senderConstraintTag(constraint), AgentID: agentID})
+	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: consumed.TenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: slices.Clone(scopes), SenderConstraint: senderConstraintTag(constraint), AgentID: agentID})
 	tokenType := oauthdomain.PresentationTokenType(constraint)
-	return &ExchangeApprovalResult{AccessToken: access, IDToken: idToken, TokenType: tokenType, ExpiresIn: deps.TokenIssuer.AccessTokenTTLSeconds(), Scope: strings.Join(consumed.Scopes, " ")}, nil
+	return &ExchangeApprovalResult{AccessToken: access, IDToken: idToken, TokenType: tokenType, ExpiresIn: deps.TokenIssuer.AccessTokenTTLSeconds(), Scope: strings.Join(scopes, " ")}, nil
 }
 
 // approvedAudiences は、承認した明細の locations のうち登録済みの Active なリソースを返す

@@ -29,7 +29,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/accesscontrol"
 	"github.com/ambi/idmagic/backend/authentication"
+	authorizationlocal "github.com/ambi/idmagic/backend/shared/policy/authorization_local"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 
@@ -223,7 +225,10 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			McpResourceServerRepo:      resourceServers,
 			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
 			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
+			Authorizer:                 authorizationlocal.Local{},
 		},
+		// 接続先を指す発行は段階のスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
+		AccessControl:     accesscontrol.NewMemoryModule(),
 		UserRepo:          users,
 		Authentication:    authentication.Module{TrustedDeviceRepo: authentication.NewMemoryModule(nil).TrustedDeviceRepo},
 		KeyStore:          keyStore,

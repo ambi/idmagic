@@ -32,15 +32,19 @@ const baseProps = {
 }
 
 describe('AccountApprovalsPresentation', () => {
-  //spec:covers REQ-OAUTH2-098: スコープ、種類、対象ツールの影響度を本人が承認する前にそれぞれ示す。
-  it('shows scope, detail and tool impact before deciding', async () => {
+  //spec:covers REQ-OAUTH2-098: スコープ、種類、Gateway が申告した対象ツールの変更度を、出所と不明な個人データの扱いとともに本人が承認する前に示す。
+  it('shows scope, detail and declared tool impact before deciding', async () => {
     const request: AccountApprovalRequest = {
       ...approvalRequest,
       scopes: ['read'],
       scope_hints: { read: { changes: 'none', personal_data: false } },
+      authorization_details: [
+        { type: 'payment_initiation' },
+        { type: 'idmagic_approved_operation', identifier: 'pay' },
+      ],
       detail_impacts: { payment_initiation: { changes: 'reversible', personal_data: true } },
       tool_name: 'pay',
-      tool_impact: { changes: 'irreversible', personal_data: true },
+      declared_tool_changes: 'irreversible',
     }
     await renderWithRouter(
       <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
@@ -49,7 +53,22 @@ describe('AccountApprovalsPresentation', () => {
     expect(screen.getByText('個人データを扱わない')).toBeInTheDocument()
     expect(screen.getByText('取り消せる変更')).toBeInTheDocument()
     expect(screen.getByText('取り消せない変更')).toBeInTheDocument()
+    expect(screen.getByText(/Gateway の申告です/)).toBeInTheDocument()
+    expect(screen.getByText('個人データの扱いは不明')).toBeInTheDocument()
     expect(screen.getByText('pay')).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-OAUTH2-098: 申告のない承認の操作は影響度未登録として示す。
+  it('shows an undeclared approved operation as unregistered', async () => {
+    const request: AccountApprovalRequest = {
+      ...approvalRequest,
+      authorization_details: [{ type: 'idmagic_approved_operation', identifier: 'pay' }],
+    }
+    await renderWithRouter(
+      <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
+    )
+    expect(screen.queryByText(/Gateway の申告です/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('影響度未登録').length).toBeGreaterThan(0)
   })
   //spec:covers CIBA-CORE-BINDING-MESSAGE: binding_message を承認画面が実際に描き、クライアント、
   // 要求スコープ、authorization_details と併せて示すことを固定する。API が 4 つを

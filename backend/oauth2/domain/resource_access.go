@@ -46,10 +46,9 @@ const ApprovedOperationDetailType = spec.ApprovedOperationDetailType
 // ResourceAccessRule は評価できる 1 つの操作と、その操作がトークンへ求めるスコープである。
 // 引数による拒否、承認、回数の上限は Gateway の規則が持つ。
 type ResourceAccessRule struct {
-	Tool         *ResourceAccessTool `json:"tool,omitempty"`
-	ResourceType string              `json:"resource_type"`
-	Relation     string              `json:"relation"`
-	Scopes       []string            `json:"scopes"`
+	ResourceType string   `json:"resource_type"`
+	Relation     string   `json:"relation"`
+	Scopes       []string `json:"scopes"`
 }
 
 // HoldsApprovedOperationDetail は、操作と一致する承認の明細をトークンが持つかを判定する。
@@ -67,7 +66,7 @@ func HoldsApprovedOperationDetail(details []spec.AuthorizationDetail, resource, 
 // RuleFor は型と関係の組に一致する規則を返す。
 func (m McpResourceServer) RuleFor(resourceType, relation string) (ResourceAccessRule, bool) {
 	for _, rule := range m.AccessRules {
-		if rule.Tool == nil && rule.ResourceType == resourceType && rule.Relation == relation {
+		if rule.ResourceType == resourceType && rule.Relation == relation {
 			return rule, true
 		}
 	}
@@ -78,21 +77,16 @@ func (m McpResourceServer) validateAccessRules() error {
 	if len(m.AccessRules) > MaxResourceAccessRules {
 		return fmt.Errorf("access_rules must not exceed %d", MaxResourceAccessRules)
 	}
-	seen := make(map[[3]string]struct{}, len(m.AccessRules))
+	seen := make(map[[2]string]struct{}, len(m.AccessRules))
 	for _, rule := range m.AccessRules {
 		if !validResourceAccessName(rule.ResourceType) || !validResourceAccessName(rule.Relation) {
 			return errors.New("access_rules resource_type and relation must match ^[a-z][a-z0-9_]*$ within 64 characters")
 		}
-		key := [3]string{"legacy", rule.ResourceType, rule.Relation}
-		switch {
-		case rule.Tool != nil:
-			if err := rule.validateTool(); err != nil {
-				return err
-			}
-			key = [3]string{"tool", rule.Tool.Name, ""}
-		case rule.ResourceType == spec.ResourceTypeMcpOperation:
-			return errors.New("built-in operations require a tool")
+		// 組み込みの型はツールと MCP の方法の評価に使い、規則を持たない (REQ-OAUTH2-064)。
+		if rule.ResourceType == spec.ResourceTypeMcpOperation || rule.ResourceType == spec.ResourceTypeMcpMethod {
+			return errors.New("access_rules must not use the built-in resource types")
 		}
+		key := [2]string{rule.ResourceType, rule.Relation}
 		if _, duplicate := seen[key]; duplicate {
 			return errors.New("access_rules must not repeat a resource_type and relation pair")
 		}

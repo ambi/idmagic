@@ -26,7 +26,13 @@ const demoOrigin = 'http://127.0.0.1:5187'
 // ほかのデモの例と同じテナントへ登録するため、接続先の URI を分ける。
 const resource = 'https://docs-mcp-preconfigured.agent-demo.example/'
 
-type Step = { title: string; outcome: string; executed: boolean; tools?: string[] }
+type Step = {
+  title: string
+  outcome: string
+  executed: boolean
+  detail?: string
+  tools?: string[]
+}
 
 async function post(path: string, body: unknown = {}): Promise<unknown> {
   const response = await fetch(`${demoOrigin}${path}`, {
@@ -43,7 +49,7 @@ async function last(scenario: string): Promise<Step | undefined> {
   return ((await post('/api/run', { scenario })) as { steps: Step[] }).steps.at(-1)
 }
 
-//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-OAUTH2-098, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、一覧を段階の割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
+//spec:covers REQ-OAUTH2-088, REQ-IDMANAGEMENT-105, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-OAUTH2-124, REQ-MCPGATEWAY-015, REQ-MCPGATEWAY-019, REQ-OAUTH2-065, REQ-OAUTH2-098, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、一覧をトークンの段階のスコープと割当で絞り、広げた段階は取り直したトークンから効かせ、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
 test('administrator starts the agent demo preconfigured and widens its stage', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-preconfigured-${process.pid}`)
@@ -71,7 +77,7 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
 
     // 自分で設定する場合の量を固定する。増えたら見直す。
     expect(await view.evaluate(`({ ...document.querySelector('#setup-counts').dataset })`)).toEqual(
-      { steps: '5', decided: '3', copied: '3' },
+      { steps: '4', decided: '3', copied: '3' },
     )
 
     // 管理者として一度ログインすると、デモが同じ管理 API で一式を作って接続する。
@@ -96,7 +102,7 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
     )
     for (const expected of [
       '評価用のクライアント',
-      'ゲートウェイが報告',
+      'ツールの変更度',
       'IdMagic が作成',
       '割り当てた段階',
     ]) {
@@ -124,7 +130,7 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
     const preparedLinks = `[...document.querySelectorAll('#prepared-items a')].map((node) => new URL(node.href).pathname)`
     const serverPath = String(
       await view.evaluate(
-        `${preparedLinks}.find((path) => path.endsWith('/edit')).replace(/\\/edit$/, '')`,
+        `${preparedLinks}.find((path) => path.split('/').at(-2) === 'mcp-resource-servers')`,
       ),
     )
     const agentID = String(
@@ -146,16 +152,26 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
     // 削除に人の承認を求める規則は、デモが配布するゲートウェイの設定 (rules.tools) が持つ
     // (REQ-MCPGATEWAY-016)。IdMagic の接続先の画面では設定しない。
 
-    // Agent の段階を「すべて」へ広げると、トークンを取り直さずに一覧へ更新と削除が加わる。
+    // Agent の段階を「すべて」へ広げても、手元のトークンは読み取りの段階のスコープしか持たないので、一覧は変わらない。
     await assignStage(view, serverPath, 'agent', agentName, 'use_all')
+    expect((await last('list-tools'))?.tools).toEqual(['read_document'])
+
+    // 削除は段階のスコープの不足で拒否され、デモの Agent は MCP クライアントと同じくトークンを取り直して送り直す。
+    // 割り当てても、承認のない削除は文書サーバーへ届かない。
+    const deleted = ((await post('/api/run', { scenario: 'delete' })) as { steps: Step[] }).steps
+    expect(deleted.map(({ outcome, executed }) => ({ outcome, executed }))).toEqual([
+      { outcome: 'denied', executed: false },
+      { outcome: 'allowed', executed: false },
+      { outcome: 'denied', executed: false },
+    ])
+    expect(deleted.at(-1)?.detail).toContain('人の承認が必要')
+
+    // 取り直したトークンは「すべて」の段階のスコープを持ち、一覧に更新と削除が加わる。
     expect((await last('list-tools'))?.tools).toEqual([
       'delete_document',
       'read_document',
       'write_document',
     ])
-
-    // 割り当てても、承認のない削除は文書サーバーへ届かない。
-    expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
 
     // Agent は拒否の明細のまま所有者へ依頼し、所有者は承認画面で影響を見て承認する。
     const started = (await post('/api/approval/start')) as { steps: Step[]; interval: number }

@@ -23,24 +23,13 @@ const server: McpResourceServer = {
   state: 'active',
   created_at: '',
   updated_at: '',
-  access_rules: [
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['read'],
-      tool: {
-        name: 'read_document',
-        display_name: 'Read documents',
-        impact: { changes: 'none', personal_data: false },
-      },
+  hosting: {
+    upstream_url: 'https://upstream.example/mcp',
+    authentication: 'token_exchange',
+    gateway_rules: {
+      tools: { read_document: { impact: 'none' }, delete_document: { require_approval: true } },
     },
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['write'],
-      tool: { name: 'delete_document', display_name: 'Delete documents' },
-    },
-  ],
+  },
 }
 const stageTuple = (relation: string, subjectID = 'a1') => ({
   resource_type: 'idmagic_mcp_operation',
@@ -61,9 +50,9 @@ it('shows the direct stage per connection and links to the connection page witho
   )
   const row = screen.getByRole('row', { name: /Documents/ })
   expect(row.textContent).toContain('Read only')
-  expect(row.textContent).toContain('Read documents')
+  expect(row.textContent).toContain('read_document')
   // 変更度のないツールは「すべて」にだけ含まれるので、読み取りの段階には出ない。
-  expect(row.textContent).not.toContain('Delete documents')
+  expect(row.textContent).not.toContain('delete_document')
   expect(
     screen.getByRole('link', { name: 'Open the connection page' }).getAttribute('href'),
   ).toEndWith('/admin/mcp-resource-servers/s1')

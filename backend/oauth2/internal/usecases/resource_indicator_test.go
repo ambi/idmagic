@@ -78,7 +78,7 @@ func TestResolveResourceIndicator_disabledResource_rejectedAsInvalidTarget(t *te
 	repo := newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
 		TenantID: "tenant-1", ID: "rs-1",
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
-		Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerDisabled,
+		Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerDisabled,
 	})
 	_, err := ResolveResourceIndicator(context.Background(), repo, "tenant-1",
 		[]string{"https://mcp.example.com/tools"}, nil)
@@ -89,11 +89,11 @@ func TestResolveResourceIndicator_registeredActive_returnsResourceServer(t *test
 	rs := &oauthdomain.McpResourceServer{
 		TenantID: "tenant-1", ID: "rs-1",
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
-		Scopes: []string{"mcp.read", "mcp.write"}, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"docs.read", "docs.write"}, State: oauthdomain.McpResourceServerActive,
 	}
 	repo := newFakeMcpResourceServerRepo(rs)
 	got, err := ResolveResourceIndicator(context.Background(), repo, "tenant-1",
-		[]string{"https://mcp.example.com/tools"}, []string{"mcp.read"})
+		[]string{"https://mcp.example.com/tools"}, []string{"docs.read"})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -106,11 +106,11 @@ func TestResolveResourceIndicator_scopeExceedsResourceAllowlist_rejectedAsInvali
 	rs := &oauthdomain.McpResourceServer{
 		TenantID: "tenant-1", ID: "rs-1",
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
-		Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 	}
 	repo := newFakeMcpResourceServerRepo(rs)
 	_, err := ResolveResourceIndicator(context.Background(), repo, "tenant-1",
-		[]string{"https://mcp.example.com/tools"}, []string{"mcp.read", "mcp.admin"})
+		[]string{"https://mcp.example.com/tools"}, []string{"docs.read", "mcp.admin"})
 	assertOAuthError(t, err, "invalid_scope")
 }
 
@@ -118,7 +118,7 @@ func TestResolveResourceIndicator_crossTenantResource_rejectedAsInvalidTarget(t 
 	rs := &oauthdomain.McpResourceServer{
 		TenantID: "tenant-other", ID: "rs-1",
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
-		Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 	}
 	repo := newFakeMcpResourceServerRepo(rs)
 	_, err := ResolveResourceIndicator(context.Background(), repo, "tenant-1",

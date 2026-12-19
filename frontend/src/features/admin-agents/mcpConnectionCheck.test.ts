@@ -4,12 +4,10 @@ import type {
   AdminAgent,
   AgentGuardrailPolicySet,
   McpResourceServer,
-  ResourceAccessRule,
 } from '../../types'
 import {
   type AgentStageResult,
   CONNECTION_CHECK_ITEMS,
-  type CatalogResult,
   checkMcpConnections,
   type ConnectionCheckGap,
   type ConnectionCheckItem,
@@ -32,42 +30,20 @@ const summary = (clients: AgentAccessSummary['clients']): AgentAccessSummary => 
   delegations: [],
 })
 
-const boundClient = { client_id: 'c1', scopes: ['read', 'write'], missing: false }
-
-const toolRule = (
-  name: string,
-  scopes: string[],
-  extra: Partial<ResourceAccessRule> = {},
-  changes?: 'none' | 'reversible' | 'irreversible',
-): ResourceAccessRule => ({
-  resource_type: 'idmagic_mcp_operation',
-  relation: 'invoke',
-  scopes,
-  tool: {
-    name,
-    display_name: name,
-    ...(changes ? { impact: { changes, personal_data: false } } : {}),
-  },
-  ...extra,
-})
+const boundClient = { client_id: 'c1', scopes: ['read'], missing: false }
 
 const server = (overrides: Partial<McpResourceServer> = {}): McpResourceServer => ({
   id: 'srv-1',
   tenant_id: 't',
   name: 'Docs',
   resource: 'https://docs.example',
-  scopes: ['read'],
+  scopes: [],
   client_id: 'eval-client',
   state: 'active',
   created_at: '',
   updated_at: '',
-  access_rules: [toolRule('read', ['read'], {}, 'none')],
   ...overrides,
 })
-
-const catalogs: Record<string, CatalogResult> = {
-  'srv-1': { tools: [], complete: true, received_at: '2026-11-13T00:00:00Z' },
-}
 
 function check(overrides: {
   agent?: AdminAgent
@@ -75,7 +51,6 @@ function check(overrides: {
   guardrails?: AgentGuardrailPolicySet
   servers?: McpResourceServer[]
   stage?: AgentStageResult
-  catalogs?: Record<string, CatalogResult>
   now?: Date
 }) {
   const result = checkMcpConnections({
@@ -84,7 +59,6 @@ function check(overrides: {
     guardrails: overrides.guardrails ?? {},
     resourceServers: overrides.servers ?? [server()],
     stages: { 'srv-1': overrides.stage === undefined ? 'use_read' : overrides.stage },
-    catalogs: overrides.catalogs ?? catalogs,
     now: overrides.now,
   })
   expect(result).toHaveLength(overrides.servers?.length ?? 1)
@@ -93,12 +67,14 @@ function check(overrides: {
 
 const gapsOf = (result: ReturnType<typeof check>, item: ConnectionCheckItem) => result.items[item]
 
-//spec:covers REQ-OAUTH2-094: 登録、割当、トークンの上限、一覧の取得を保存値だけで判定する。
+//spec:covers REQ-OAUTH2-094: 登録、割当、トークンの上限の三項目を保存値と割当の判定だけで求め、ツールの単位の確認は示さない。
 it('reports no gaps for a fully configured connection', () => {
   const result = check({})
+  expect(CONNECTION_CHECK_ITEMS).toEqual(['registration', 'assignment', 'tokenLimits'])
   for (const item of CONNECTION_CHECK_ITEMS) {
     expect(gapsOf(result, item)).toEqual([])
   }
+  expect(result.stage).toBe('use_read')
 })
 
 //spec:covers REQ-OAUTH2-094: 登録の不足は状態と評価用クライアントの紐付けで示す。
@@ -112,7 +88,7 @@ it('flags inactive registration and missing evaluation client separately', () =>
   ])
 })
 
-//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、ツール、Agent の段階で示す。
+//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、Agent の段階で示す。
 it('flags each assignment gap independently', () => {
   const cases: Array<{
     name: string
@@ -130,18 +106,8 @@ it('flags each assignment gap independently', () => {
       expected: ['assignment_no_credentials'],
     },
     {
-      name: 'no published tools',
-      overrides: { servers: [server({ access_rules: [] })] },
-      expected: ['assignment_no_tools'],
-    },
-    {
       name: 'no stage',
       overrides: { stage: null },
-      expected: ['assignment_unassigned'],
-    },
-    {
-      name: 'stage includes no published tool',
-      overrides: { servers: [server({ access_rules: [toolRule('write', ['read'])] })] },
       expected: ['assignment_unassigned'],
     },
   ]
@@ -158,19 +124,10 @@ it('does not claim missing assignments when the stage could not be decided', () 
   expect(gapsOf(check({ stage: 'unknown' }), 'assignment')).toEqual(['assignment_unknown'])
 })
 
-//spec:covers REQ-OAUTH2-094: トークンの上限は Agent の段階が含むツールごとのスコープ被覆とガードレールの deny で判定する。
-it('requires a bound client covering the scopes of each tool in the agent stage', () => {
-  const servers = [
-    server({
-      access_rules: [toolRule('read', ['read'], {}, 'none'), toolRule('write', ['write'])],
-    }),
-  ]
-  const narrow = summary([{ client_id: 'c1', scopes: ['read'], missing: false }])
-  // 変更度のない write は「すべて」にだけ含まれるので、読み取りの段階では数えない。
-  expect(gapsOf(check({ summary: narrow, servers, stage: 'use_read' }), 'tokenLimits')).toEqual([])
-  expect(gapsOf(check({ summary: narrow, servers, stage: 'use_all' }), 'tokenLimits')).toEqual([
-    'token_limits_scope',
-  ])
+//spec:covers REQ-OAUTH2-124: 段階のスコープはクライアントの登録の外でも発行されるので、束縛先のスコープは不足に数えない。
+it('does not count client scopes as token limit gaps', () => {
+  const unscoped = summary([{ client_id: 'c1', scopes: [], missing: false }])
+  expect(gapsOf(check({ summary: unscoped, stage: 'use_all' }), 'tokenLimits')).toEqual([])
 })
 
 //spec:covers REQ-OAUTH2-094: require_approval への降格は発行の不足に数えない。
@@ -192,11 +149,6 @@ it('does not count require_approval demotions as token limit gaps', () => {
 //spec:covers REQ-OAUTH2-094: ガードレールの deny を、リソース、期限切れと、拒否した層で区別して示す。
 it('flags guardrail denials by kind and by the layer that denies', () => {
   const result = check({
-    servers: [
-      server({
-        access_rules: [toolRule('read', ['read'], {}, 'none')],
-      }),
-    ],
     guardrails: {
       agent: {
         version: 'v',
@@ -214,15 +166,5 @@ it('flags guardrail denials by kind and by the layer that denies', () => {
   expect(gapsOf(result, 'tokenLimits')).toEqual([
     'agent_guardrail_expired',
     'tenant_guardrail_resource',
-  ])
-})
-
-//spec:covers REQ-OAUTH2-094: カタログの未到着と取得の失敗を区別する。
-it('distinguishes missing catalog from catalog fetch failure', () => {
-  expect(
-    gapsOf(check({ catalogs: { 'srv-1': { tools: [], complete: false } } }), 'catalog'),
-  ).toEqual(['catalog_not_received'])
-  expect(gapsOf(check({ catalogs: { 'srv-1': 'failed' } }), 'catalog')).toEqual([
-    'catalog_fetch_failed',
   ])
 })

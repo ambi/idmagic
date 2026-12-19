@@ -22,7 +22,6 @@ import (
 )
 
 type resourceAccessResponse struct {
-	AllowedTools         []string                   `json:"allowed_tools,omitempty"`
 	Decision             bool                       `json:"decision"`
 	Reasons              []string                   `json:"reasons,omitempty"`
 	Scope                string                     `json:"scope,omitempty"`
@@ -134,6 +133,11 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
 	}
 	in.GatewayRule = gatewayRule
+	in.ToolImpact = rules.Impact(form("tool_impact"))
+	if _, present := c.Request().PostForm["tool_impact"]; present && !in.ToolImpact.Valid() {
+		return support.NoStoreJSON(c, http.StatusBadRequest,
+			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
+	}
 	if in.Token == "" || in.ResourceType == "" || in.ResourceID == "" || in.Relation == "" {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "token, resource_type, resource_id and relation are required"))
@@ -158,6 +162,10 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
 	}, in, time.Now().UTC())
+	if errors.Is(err, tokenusecases.ErrInvalidToolImpact) {
+		return support.NoStoreJSON(c, http.StatusBadRequest,
+			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
+	}
 	if errors.Is(err, tokenusecases.ErrInvalidGatewayRule) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
@@ -177,8 +185,7 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 			support.OAuthErrorBody("temporarily_unavailable", "the evaluation could not complete"))
 	}
 	response := resourceAccessResponse{
-		AllowedTools: decision.AllowedTools,
-		Decision:     decision.Permitted, Reasons: decision.Reasons, Scope: decision.Scope,
+		Decision: decision.Permitted, Reasons: decision.Reasons, Scope: decision.Scope,
 		DelegationMode: decision.DelegationMode, AuthorizationDetails: decision.AuthorizationDetails,
 		TokenExchangeGrant: decision.TokenExchangeGrant,
 	}

@@ -65,20 +65,29 @@ const MaxAIApplications = 50
 // リソースサーバーのスコープとの照合から除く (REQ-OAUTH2-054)。
 const OfflineAccessScope = "offline_access"
 
+// SupportedScopes は保護リソースのメタデータの scopes_supported に載せるスコープで、すべての接続先が持つ段階の
+// スコープを登録のスコープの前に並べる (REQ-OAUTH2-126)。登録は段階のスコープの名前を持てないので重複しない。
+func (m McpResourceServer) SupportedScopes() []string {
+	return append(slices.Clone(spec.McpTierScopes), m.Scopes...)
+}
+
+// AllowsScope は、このリソースを指す要求が scope を求めてよいかを返す (REQ-OAUTH2-054)。段階のスコープは
+// すべての接続先が持ち (REQ-OAUTH2-124)、offline_access はリソースへの権限ではないので比べない。
+func (m McpResourceServer) AllowsScope(scope string) bool {
+	return scope == OfflineAccessScope || spec.IsMcpTierScope(scope) || slices.Contains(m.Scopes, scope)
+}
+
 // DefaultScopesFor は、scope を省いてこのリソースを指した認可要求で、client が要求したものとして扱う
-// スコープを返す (REQ-OAUTH2-054)。リソースのスコープのうち client が登録したものに、client が
-// offline_access を登録しリフレッシュを許されていれば offline_access を加える。リソースと client に
-// 共通するスコープがなければ空を返す。
+// スコープを返す (REQ-OAUTH2-054、REQ-OAUTH2-124)。三つの段階のスコープと、リソースのスコープのうち client が
+// 登録したものに、client が offline_access を登録しリフレッシュを許されていれば offline_access を加える。
+// 段階のスコープはクライアントの登録によらず含め、発行で割当に絞る。
 func (m McpResourceServer) DefaultScopesFor(client OAuth2Client) []string {
 	registered := strings.Fields(client.Scope)
-	var scopes []string
+	scopes := slices.Clone(spec.McpTierScopes)
 	for _, scope := range m.Scopes {
 		if scope != OfflineAccessScope && slices.Contains(registered, scope) && !slices.Contains(scopes, scope) {
 			scopes = append(scopes, scope)
 		}
-	}
-	if len(scopes) == 0 {
-		return nil
 	}
 	if slices.Contains(registered, OfflineAccessScope) && slices.Contains(client.GrantTypes, spec.GrantRefreshToken) {
 		scopes = append(scopes, OfflineAccessScope)
@@ -109,6 +118,9 @@ func (m McpResourceServer) Validate() error {
 	if err := m.validateDownstream(); err != nil {
 		return err
 	}
+	if slices.ContainsFunc(m.Scopes, spec.IsMcpTierScope) {
+		return errors.New("scopes must not include the tier scopes")
+	}
 	if len(m.AIApplicationIDs) > MaxAIApplications {
 		return errors.New("too many ai applications")
 	}
@@ -122,7 +134,6 @@ func (m McpResourceServer) Validate() error {
 		spec.Required("Resource", m.Resource, spec.URL(), spec.Must(isAbsoluteURIWithoutFragment,
 			"resource must be an absolute URI without a fragment (RFC 8707 §2)")),
 		spec.Required("Name", m.Name, spec.Chars(1, spec.LengthDisplayName)),
-		spec.NonEmpty("Scopes", m.Scopes),
 		spec.Required("State", m.State, spec.Must(McpResourceServerState.Valid, "mcp resource server state is not in enum")),
 		spec.Required("CreatedAt", m.CreatedAt),
 		spec.Required("UpdatedAt", m.UpdatedAt),

@@ -5,7 +5,7 @@
 利用者の環境で既存の MCP サーバーの手前に置く実行単位 `idmagic-mcp-gateway` として、MCP の要求を解釈し、IdMagic の評価が許可した要求だけを上流へ転送する。
 役割は Policy Enforcement Point であり、判断は IdMagic が行う。
 IdMagic のサーバーとは別に配布され、別々にバージョンが進む。
-このモジュールとサーバーの間の契約は、TypeSpec の `POST /resource-access/evaluate` と `POST /resource-access/tools` だけである。
+このモジュールとサーバーの間の契約は、RFC 9068 のアクセストークン、OpenID の Discovery と JWKS、TypeSpec の `POST /resource-access/evaluate` だけである。
 IdMagic 側で提供する[マネージド型 MCP Gateway](../oauth2/features/hosted-mcp.md) は OAuth2 が担当する。
 両者が使う純粋な MCP の構文検査は共有し、評価の呼び出し方と資格情報の準備はそれぞれが担当する。
 

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -158,7 +157,7 @@ func TestApprovalForwardsTheRemediationDetailsUnchanged(t *testing.T) {
 	t.Cleanup(gateway.Close)
 	d := newTestDemo(t)
 	d.realm, d.gatewayURL = idmagic.URL, gateway.URL
-	d.clientID, d.gateway, d.catalog = "agent-client", http.NotFoundHandler(), true
+	d.clientID, d.gateway = "agent-client", http.NotFoundHandler()
 	result, err := d.startApproval(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -181,12 +180,9 @@ func TestApprovalForwardsTheRemediationDetailsUnchanged(t *testing.T) {
 	}
 }
 
-// カタログの接続では発行スコープを省略し、文書別の接続では閲覧のスコープを明示する。
-func TestTokenRequestsOmitScopeOnlyForCatalogConnections(t *testing.T) {
-	for _, tc := range []struct {
-		catalog bool
-		want    []string
-	}{{catalog: true, want: nil}, {catalog: false, want: []string{"tools:read"}}} {
+// 発行スコープを省略し、IdMagic に段階のスコープを現在の割当で決めさせる。
+func TestTokenRequestsOmitScope(t *testing.T) {
+	{
 		var forms []url.Values
 		idmagic := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if err := r.ParseForm(); err != nil {
@@ -199,18 +195,18 @@ func TestTokenRequestsOmitScopeOnlyForCatalogConnections(t *testing.T) {
 		}))
 		d := newTestDemo(t)
 		d.realm = idmagic.URL
-		d.clientID, d.gateway, d.catalog = "agent-client", http.NotFoundHandler(), tc.catalog
+		d.clientID, d.gateway = "agent-client", http.NotFoundHandler()
 		d.issueToken(context.Background())
 		idmagic.Close()
 		if len(forms) != 1 {
-			t.Fatalf("catalog=%v requests=%d, want one issuance", tc.catalog, len(forms))
+			t.Fatalf("requests=%d, want one issuance", len(forms))
 		}
 		for _, form := range forms {
 			if form.Get("grant_type") != "client_credentials" || form.Get("resource") != gatewayResource {
-				t.Fatalf("catalog=%v form=%v", tc.catalog, form)
+				t.Fatalf("form=%v", form)
 			}
-			if got := form["scope"]; !slices.Equal(got, tc.want) {
-				t.Fatalf("catalog=%v scope=%v, want %v", tc.catalog, got, tc.want)
+			if got := form["scope"]; got != nil {
+				t.Fatalf("scope=%v, want none", got)
 			}
 		}
 	}

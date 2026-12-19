@@ -1,4 +1,4 @@
-import type { McpResourceServer, RelationTuple, ResourceAccessRule } from '../types'
+import type { McpResourceServer, RelationTuple, ToolChanges } from '../types'
 
 export const MCP_OPERATION_TYPE = 'idmagic_mcp_operation'
 
@@ -16,15 +16,32 @@ export type McpSubject = { type: 'agent' | 'user' | 'group' | 'wag_policy'; id: 
 
 export const WAG_POLICY_SUBJECT_TYPE = 'wag_policy'
 
-export type ToolRule = ResourceAccessRule & { tool: NonNullable<ResourceAccessRule['tool']> }
-
-export function toolRules(server: McpResourceServer): ToolRule[] {
-  return (server.access_rules ?? []).filter((rule): rule is ToolRule => rule.tool !== undefined)
+// MCP_TIER_SCOPES は段階ごとにトークンへ載る段階のスコープである。上位の段階は下位のスコープも載せる (REQ-OAUTH2-124)。
+export const MCP_TIER_SCOPES: Record<McpStage, string[]> = {
+  use_read: ['mcp.read'],
+  use_reversible: ['mcp.read', 'mcp.write'],
+  use_all: ['mcp.read', 'mcp.write', 'mcp.destructive'],
 }
 
-// toolStage は、ツールを含む最も狭い段階を返す。変更度を登録していないツールは「すべて」にだけ含む。
-export function toolStage(rule: ToolRule): McpStage {
-  switch (rule.tool.impact?.changes) {
+// stageScope は、段階が含む最も広いツールに要る段階のスコープである。
+export function stageScope(stage: McpStage): string {
+  return MCP_TIER_SCOPES[stage][MCP_TIER_SCOPES[stage].length - 1]
+}
+
+// GatewayTool は Gateway の規則が持つツールと変更度である。
+export type GatewayTool = { name: string; impact?: ToolChanges }
+
+// gatewayTools は、マネージド型の規則が持つツールを名前の順に返す。セルフホスト型の規則は Gateway の設定にあり、
+// IdMagic はツールを知らないので空を返す (REQ-OAUTH2-119)。
+export function gatewayTools(server: McpResourceServer): GatewayTool[] {
+  return Object.entries(server.hosting?.gateway_rules?.tools ?? {})
+    .map(([name, rule]) => ({ name, impact: rule.impact }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// impactStage は、変更度のツールを含む最も狭い段階を返す。変更度のないツールは「すべて」にだけ含む。
+export function impactStage(impact: ToolChanges | undefined): McpStage {
+  switch (impact) {
     case 'none':
       return 'use_read'
     case 'reversible':
@@ -39,9 +56,9 @@ export function stageCovers(stage: McpStage, required: McpStage): boolean {
   return MCP_STAGES.indexOf(stage) >= MCP_STAGES.indexOf(required)
 }
 
-// stageTools は、段階が含む公開中のツールを返す。
-export function stageTools(server: McpResourceServer, stage: McpStage): ToolRule[] {
-  return toolRules(server).filter((rule) => stageCovers(stage, toolStage(rule)))
+// stageTools は、マネージド型の規則のツールのうち段階が含むものを返す。
+export function stageTools(server: McpResourceServer, stage: McpStage): GatewayTool[] {
+  return gatewayTools(server).filter((tool) => stageCovers(stage, impactStage(tool.impact)))
 }
 
 export function isMcpStage(relation: string): relation is McpStage {

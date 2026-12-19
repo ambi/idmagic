@@ -69,7 +69,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					client := &oauthdomain.OAuth2Client{ClientID: f.agentClient}
 					input := oauthports.AccessTokenInput{
 						Client: client, Sub: f.agentClient, AgentID: f.agentID,
-						Scopes: []string{"tools:read"}, Audiences: []string{f.resource},
+						Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
 					}
 					if scenario.dpop {
 						input.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: thumbprint}
@@ -101,7 +101,6 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 						}
 						forms[i] = form.Encode()
 					}
-					f.setRule(t)
 					for _, form := range forms[:warmup] {
 						f.evaluate(t, form, !scenario.revoked)
 					}
@@ -150,45 +149,15 @@ func resourceLoadGatewayRule(outcome string) string {
 	return `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"` + outcome + `"}`
 }
 
-// 規則の登録も管理 HTTP 契約から行い、読み戻した応答で取りこぼしを検査する。
-func (f *resourceLoadFixture) setRule(tb testing.TB) {
-	tb.Helper()
-	server, err := f.deps.OAuth2.McpResourceServerRepo.FindByClientID(f.ctx, f.tenantID, f.evaluator)
-	if err != nil || server == nil {
-		tb.Fatalf("規則の登録先: server=%v err=%v", server, err)
-	}
-	body, err := json.Marshal(map[string]any{"access_rules": []oauthdomain.ResourceAccessRule{{
-		ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "read-document", Name: "read_document", DisplayName: "Read document"},
-	}}})
-	if err != nil {
-		tb.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodPatch, "https://load.example/realms/default/api/admin/v1/mcp-resource-servers/"+server.ID, strings.NewReader(string(body)))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "https://load.example")
-	req.Header.Set(support.CSRFHeader, "load-csrf")
-	req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "load-csrf"})
-	req.AddCookie(f.adminCookie)
-	recorder := httptest.NewRecorder()
-	f.e.ServeHTTP(recorder, req)
-	var saved struct {
-		AccessRules []oauthdomain.ResourceAccessRule `json:"access_rules"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &saved); err != nil || recorder.Code != http.StatusOK || len(saved.AccessRules) != 1 {
-		tb.Fatalf("規則の保存: status=%d body=%s err=%v", recorder.Code, recorder.Body.String(), err)
-	}
-}
-
 //spec:covers REQ-OAUTH2-062: 両保存構成で Gateway の規則の結果が HTTP の評価へ届き、拒否と評価不能の理由を返し、形の不正を 400 で拒否する。
 //verify:operation EvaluateResourceAccess: gateway_rule の結果ごとの許可、拒否と理由、不正な gateway_rule の 400
 func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, nil)
-			f.setRule(t)
 			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read"}, Audiences: []string{f.resource},
+				Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -239,7 +208,7 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "2", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60", "TRUSTED_PROXY_CIDRS": "192.0.2.1/32, 10.0.0.1/32"})
 			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read"}, Audiences: []string{f.resource},
+				Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -271,7 +240,7 @@ func TestResourceAccessLimitHoldsAcrossProcesses(t *testing.T) {
 	second.e = first.newProcess(t, settings)
 	token, _, err := first.signer.SignAccessToken(first.ctx, oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: first.agentClient}, Sub: first.agentClient, AgentID: first.agentID,
-		Scopes: []string{"tools:read"}, Audiences: []string{first.resource},
+		Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{first.resource},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +371,7 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
 		ID: serverID, TenantID: tenant.ID,
 		Resource: f.resource, Name: f.evaluator, ClientID: f.evaluator, State: oauthdomain.McpResourceServerActive,
-		Scopes: []string{"tools:read"}, AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: spec.ResourceTypeMcpOperation, Relation: spec.RelationMcpInvoke, Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "read-document", Name: "read_document", DisplayName: "Read document"}}},
+		Scopes:    []string{"tools:read"},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		tb.Fatal(err)

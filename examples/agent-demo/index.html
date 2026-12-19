@@ -71,7 +71,7 @@ a{color:var(--accent)}
 <div class="compare">
   <div class="panel">
     <h3>設定済みで始める</h3>
-    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、評価用のクライアント、公開するツール、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
+    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、評価用のクライアント、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
     <label for="admin-username">管理者のユーザー名</label>
     <input id="admin-username" value="alice" autocomplete="username">
     <label for="admin-password">パスワード（デモでは <code>demo-password-1234</code>）</label>
@@ -90,11 +90,11 @@ a{color:var(--accent)}
 <div id="setup"></div>
 
 <h2>3. Agent に見えるツール：割り当てたものだけが見える</h2>
-<p>Agent は実在の MCP クライアントと同じく、最初にゲートウェイへ <code>tools/list</code> を送ります。ゲートウェイは IdMagic に現在の割当を問い合わせ、割り当てていないツールを一覧から除きます。MCP サーバーが持つツールでも、公開と割当がなければ Agent には見えません。</p>
+<p>Agent は実在の MCP クライアントと同じく、最初にゲートウェイへ <code>tools/list</code> を送ります。ゲートウェイは、トークンの段階のスコープと IdMagic に問い合わせた現在の割当の両方が覆わないツールを一覧から除きます。MCP サーバーが持つツールでも、Gateway の規則と割当がなければ Agent には見えません。</p>
 <div class="panel">
   <div class="actions"><button data-run="list-tools" data-out="tools-out">ツールの一覧を求める</button></div>
   <div id="tools-out"></div>
-  <p class="note">次の節で割当を足したり取り消したりしてから、もう一度押すと一覧が変わります。トークンは取り直しません。</p>
+  <p class="note">次の節で割当を取り消すと、手元のトークンのまま、もう一度押した一覧から消えます。広げた段階のツールは、エージェントがトークンを取り直してから一覧に加わります。</p>
 </div>
 
 <h2>4. 実行と拒否：段階が覆わない操作は止まる</h2>
@@ -111,7 +111,7 @@ a{color:var(--accent)}
   </div>
   <div class="panel">
     <h3>権限をその場で変える</h3>
-    <p class="note">トークンを取り直さなくても、判定は要求ごとに行われます。</p>
+    <p class="note">割当の取り消しと縮小は、トークンを取り直さなくても次の依頼から効きます。広げた段階は、次に発行するトークンの段階のスコープから効きます。</p>
     <p id="grant-help">給与テーブルへのアクセス権を追加して、左の「給与テーブルを読む」をもう一度押します。付与を取り消せば、また拒否に戻ります。エージェントは名前で選べます。</p>
     <p><a id="tuples-link" target="_blank" rel="noreferrer">接続先の一覧を開く</a></p>
     <p class="note">ゲートウェイは拒否の理由を Agent に返しません。権限を探らせないためです。管理者はエージェントの詳細の「アクセス判定の記録」で理由を読み、「権限の材料」の不足の案内から直す画面へ移ります。</p>
@@ -124,9 +124,9 @@ a{color:var(--accent)}
   <div class="panel">
     <h3>管理画面で設定する</h3>
     <ol>
-      <li>「AI エージェント」の「接続先」の「社内文書 MCP」を編集し、「文書の削除」で人の承認を求め、認可詳細の種類に <code>document_deletion</code> を入力して更新します。</li>
-      <li>同じ接続先の画面で、エージェントの段階を「すべて」に変えます。</li>
+      <li>「社内文書 MCP」の接続先の画面で、エージェントの段階を「すべて」に変えます。</li>
     </ol>
+    <p class="note">削除に人の承認を求める規則は、デモが書いたゲートウェイの設定の <code>rules.tools</code>（<code>require_approval: true</code>）にあり、管理画面では設定しません。</p>
     <p class="note">承認者にも削除を含む段階の割り当てが要ります。承認は割り当ての不足を上書きしないためです。自分で設定した場合は、接続先の画面で承認者の利用者に「すべて」を割り当てます。「設定済みで始める」は管理 API で作ります。</p>
   </div>
   <div class="panel">
@@ -219,7 +219,7 @@ document.addEventListener('click', async (event) => {
   } catch (error) { renderError(out, error) } finally { button.disabled = false }
 })
 // ORIGIN は値の出所の印である。利用者が決める値と、写すだけの値を区別する。
-const ORIGIN = { you: 'あなたが決める', demo: 'デモが渡す', prev: '前の手順の結果', generated: 'IdMagic が作成', reported: 'ゲートウェイが報告', fixed: 'デモの値', chosen: 'あなたが選んだ' }
+const ORIGIN = { you: 'あなたが決める', demo: 'デモが渡す', prev: '前の手順の結果', generated: 'IdMagic が作成', fixed: 'デモの値', chosen: 'あなたが選んだ' }
 function field(label, value, origin) {
   const row = document.createElement('div')
   row.className = 'field'
@@ -269,11 +269,7 @@ async function init() {
       todo: '表示名とリソース URI を入れ、評価用のクライアントは「新しく作成する」のまま「登録」を押します。結果に出るクライアント ID とシークレットを下へ写し、「ゲートウェイを起動」を押します。',
       fields: [['リソース URI', state.resource, 'demo'], ['表示名', '社内文書 MCP', 'you']],
       keep: [['gateway-client', '評価用のクライアント ID'], ['gateway-secret', 'クライアントシークレット', 'password']],
-      action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { catalog: true, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
-    { title: '公開するツール', path: '/admin/mcp-resource-servers',
-      why: 'ゲートウェイが報告したツールのうち、Agent に使わせてよいものを選びます。報告しただけのツールは実行されません。変更の有無は、割り当ての段階がどのツールを含むかを決めます。',
-      todo: '「社内文書 MCP」の「編集」を開き、「Gateway から報告されたツール」の三つの「公開する」を押します。変更の有無を、閲覧は「変更なし」、作成・更新は「取り消せる変更」、削除は「取り消せない変更」にして「更新」を押します。名前と表示名は報告から入ります。',
-      fields: [['公開するツール', 'read_document、write_document、delete_document', 'prev']] },
+      action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
     { title: 'エージェント', path: '/admin/agents/new',
       why: 'エージェントの登録と、秘密鍵の署名による認証を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。',
       todo: '名前と公開鍵を入れ、「利用する接続先」で「社内文書 MCP」を選んで「登録」を押します。結果に出るクライアント ID を下へ写し、「接続先の画面で割り当てる」を開きます。エージェントの ID は写しません。',
@@ -386,7 +382,7 @@ async function init() {
     button.onclick = async () => {
       button.disabled = true
       try {
-        const result = await post('/api/connect', { catalog: true, agent_client_id: $('agent-client').value, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value })
+        const result = await post('/api/connect', { agent_client_id: $('agent-client').value, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value })
         renderSteps(out, result.steps)
       } catch (error) { renderError(out, error) } finally { button.disabled = false }
     }
@@ -399,7 +395,7 @@ async function init() {
     $('setup').append(card)
   })
   show(0)
-  $('grant-help').textContent = '接続先の一覧から「社内文書 MCP」を開き、エージェントの段階を「取り消せる変更まで」に変えて「就業規則を更新する」を押します。第 3 節の一覧にも更新のツールが加わります。トークンを取り直さなくても更新は実行されますが、段階が覆わない削除は拒否されます。続けて段階を「すべて」にすると削除できます。割り当てを取り消せば、手元のトークンでも次の依頼から拒否されます。'
+  $('grant-help').textContent = '接続先の一覧から「社内文書 MCP」を開き、エージェントの段階を「取り消せる変更まで」に変えて「就業規則を更新する」を押します。手元のトークンには更新の段階のスコープがないので、エージェントは実在の MCP クライアントと同じくトークンを取り直して送り直し、更新が実行されます。段階が覆わない削除は、取り直しても拒否されます。続けて段階を「すべて」にすると、削除も割当を通ります。第 3 節の一覧には、取り直したトークンの段階のツールが出ます。割り当てを取り消せば、手元のトークンでも次の依頼から拒否されます。'
   $('preconfigure').onclick = async () => {
     const button = $('preconfigure')
     const target = $('prepared-out')

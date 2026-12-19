@@ -117,6 +117,13 @@ func (s *AuthorizationRequestStore) AttachAuthentication(ctx context.Context, id
 	})
 }
 
+func (s *AuthorizationRequestStore) ReplaceScope(ctx context.Context, id, scope string) error {
+	return s.mutate(ctx, id, func(req *oauthdomain.AuthorizationRequest) error {
+		req.Scope = scope
+		return nil
+	})
+}
+
 func (s *AuthorizationRequestStore) SetPendingResponse(ctx context.Context, id string, parameters map[string]string) error {
 	return s.mutate(ctx, id, func(req *oauthdomain.AuthorizationRequest) error {
 		req.PendingResponse = maps.Clone(parameters)

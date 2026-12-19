@@ -3384,25 +3384,6 @@ func (GetAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
-// GetAdminMcpResourceServerToolCatalog は操作 GetAdminMcpResourceServerToolCatalog が宣言した状態コードの応答だけを書く。
-type GetAdminMcpResourceServerToolCatalog struct{}
-
-func (GetAdminMcpResourceServerToolCatalog) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetAdminMcpResourceServerToolCatalog) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetAdminMcpResourceServerToolCatalog) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (GetAdminMcpResourceServerToolCatalog) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // GetAdminOAuth2Client は操作 GetAdminOAuth2Client が宣言した状態コードの応答だけを書く。
 type GetAdminOAuth2Client struct{}
 
@@ -6385,33 +6366,6 @@ func (PutAdminAgentGuardrailPolicy) Status404(c *echo.Context, body Body) error 
 
 func (PutAdminAgentGuardrailPolicy) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
-}
-
-// PutResourceToolCatalog は操作 PutResourceToolCatalog が宣言した状態コードの応答だけを書く。
-type PutResourceToolCatalog struct{}
-
-func (PutResourceToolCatalog) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (PutResourceToolCatalog) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (PutResourceToolCatalog) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (PutResourceToolCatalog) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (PutResourceToolCatalog) Status429(c *echo.Context, body Body) error {
-	return body.writeWith(c, 429)
-}
-
-func (PutResourceToolCatalog) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // PutWagSettings は操作 PutWagSettings が宣言した状態コードの応答だけを書く。

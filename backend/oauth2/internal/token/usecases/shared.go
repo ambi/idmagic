@@ -27,4 +27,7 @@ var (
 
 type AgentIssuanceDeps = oauthusecases.AgentIssuanceDeps
 
+// TierScopeNarrower は段階のスコープを主体の現在の割当に絞る部品である (REQ-OAUTH2-124)。
+type TierScopeNarrower = oauthusecases.TierScopeNarrower
+
 type AgentGuardrailDeps = oauthusecases.AgentGuardrailDeps

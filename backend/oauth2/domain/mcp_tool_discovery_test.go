@@ -2,10 +2,7 @@ package domain
 
 import (
 	"slices"
-	"strings"
 	"testing"
-
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 )
 
 //spec:covers REQ-OAUTH2-095: メタデータは resource の path を継いだ URL、次に origin 直下の URL の順に探す。path が空なら一件だけである。
@@ -66,40 +63,5 @@ func TestParseProtectedResourceMetadataClassifiesTheDocument(t *testing.T) {
 	withoutOptional, status := ParseProtectedResourceMetadata([]byte(`{"resource":"https://mcp.example.com/mcp","authorization_servers":["https://idp.example.com/t1"],"scopes_supported":"bad","dpop_signing_alg_values_supported":["PS256"]}`), resource)
 	if status != MetadataFound || withoutOptional.ScopesSupported != nil || withoutOptional.SupportsES256DPoP() {
 		t.Fatalf("optional members: status=%s %+v", status, withoutOptional)
-	}
-}
-
-//spec:covers REQ-OAUTH2-095: 取得した一覧は REQ-MCPGATEWAY-011 と同じく切り詰め、100件を超えれば不完全にし、カタログの上限を満たさない名前を含めば全体を拒否する。
-func TestCatalogToolsFromListedAppliesTheCatalogRules(t *testing.T) {
-	arguments := make([]string, 40)
-	for index := range arguments {
-		arguments[index] = string(rune('a'+index%26)) + strings.Repeat("z", index/26)
-	}
-	slices.Sort(arguments)
-	listed := []mcp.ListedTool{{Name: "search", Title: strings.Repeat("題", 300), Description: strings.Repeat("説", 3000), Arguments: arguments}}
-	tools, complete, err := CatalogToolsFromListed(listed)
-	if err != nil || !complete || len(tools) != 1 {
-		t.Fatalf("tools=%+v complete=%v err=%v", tools, complete, err)
-	}
-	if got := tools[0]; len([]rune(got.Title)) != 256 || len([]rune(got.Description)) != 2048 || len(got.Arguments) != 32 || got.Arguments[0] != arguments[0] {
-		t.Fatalf("truncation: %+v", got)
-	}
-
-	many := make([]mcp.ListedTool, 101)
-	for index := range many {
-		many[index] = mcp.ListedTool{Name: "tool_" + string(rune('a'+index%26)) + strings.Repeat("x", index/26)}
-	}
-	tools, complete, err = CatalogToolsFromListed(many)
-	if err != nil || complete || len(tools) != 100 {
-		t.Fatalf("over the limit: %d complete=%v err=%v", len(tools), complete, err)
-	}
-
-	for _, name := range []string{"", "a:b", "a#b", strings.Repeat("n", 129)} {
-		if _, _, err := CatalogToolsFromListed([]mcp.ListedTool{{Name: name}}); err == nil {
-			t.Fatalf("name %q accepted", name)
-		}
-	}
-	if _, _, err := CatalogToolsFromListed([]mcp.ListedTool{{Name: "dup"}, {Name: "dup"}}); err == nil {
-		t.Fatal("duplicate names accepted")
 	}
 }

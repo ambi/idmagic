@@ -19,6 +19,7 @@ import (
 	"cel.dev/cel-go/common/types"
 
 	"github.com/ambi/idmagic/backend/shared/protocol/jsonobject"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // Outcome は規則の結果である。
@@ -30,6 +31,20 @@ const (
 	RequireApproval Outcome = "require_approval"
 	Indeterminate   Outcome = "indeterminate"
 )
+
+// Impact はツールの変更度である。語彙は権限の影響度の changes と同じである (REQ-OAUTH2-097)。
+type Impact string
+
+const (
+	ImpactNone         Impact = "none"
+	ImpactReversible   Impact = "reversible"
+	ImpactIrreversible Impact = "irreversible"
+)
+
+// Valid は値が三つの変更度のどれかかを返す。
+func (i Impact) Valid() bool {
+	return i == ImpactNone || i == ImpactReversible || i == ImpactIrreversible
+}
 
 // LimitUnit は上限の回数を分ける単位である。
 type LimitUnit string
@@ -59,6 +74,9 @@ type Limit struct {
 
 // ToolRule は一つのツールの規則である。
 type ToolRule struct {
+	// Impact はツールの変更度で、none、reversible、irreversible のどれかである。省くと変更度のないツールとして
+	// 扱い、最も広い段階のスコープを求める (REQ-MCPGATEWAY-019)。
+	Impact              Impact  `json:"impact,omitempty" yaml:"impact,omitempty"`
 	DenyWhen            string  `json:"deny_when,omitempty" yaml:"deny_when,omitempty"`
 	RequireApprovalWhen string  `json:"require_approval_when,omitempty" yaml:"require_approval_when,omitempty"`
 	RequireApproval     bool    `json:"require_approval,omitempty" yaml:"require_approval,omitempty"`
@@ -141,6 +159,25 @@ func (s *Set) Has(tool string) bool {
 	return ok
 }
 
+// Impact はツールの変更度を返す。規則にないツールと impact を省いたツールは空を返す (REQ-MCPGATEWAY-019)。
+func (s *Set) Impact(tool string) Impact {
+	if s == nil {
+		return ""
+	}
+	return s.tools[tool].rule.Impact
+}
+
+// RequiredScope はツールの呼び出しに求める段階のスコープを返す (REQ-MCPGATEWAY-019)。規則にないツールと
+// impact を省いたツールは mcp.destructive を求める。
+func (s *Set) RequiredScope(tool string) string {
+	return spec.McpRequiredScope(string(s.Impact(tool)))
+}
+
+// Permits は、scopes の段階のスコープがツールの変更度の求める段階を満たすかを返す (REQ-MCPGATEWAY-019)。
+func (s *Set) Permits(tool string, scopes []string) bool {
+	return spec.McpScopeHolds(scopes, s.RequiredScope(tool))
+}
+
 // Evaluate はツールの呼び出しに規則を適用する (REQ-MCPGATEWAY-017)。arguments は params.arguments の
 // JSON で、空なら空のオブジェクトである。読めない引数と評価できない式は許可へ倒さず評価不能にする。
 func (s *Set) Evaluate(tool, arguments string, now time.Time) Result {
@@ -205,8 +242,11 @@ func compileRule(name string, rule ToolRule) (compiledRule, error) {
 	if name == "" || utf8.RuneCountInString(name) > MaxToolNameChars {
 		return compiledRule{}, fmt.Errorf("rules tools %q: tool name must have 1 to %d characters", name, MaxToolNameChars)
 	}
-	if rule.DenyWhen == "" && rule.RequireApprovalWhen == "" && !rule.RequireApproval && len(rule.Limits) == 0 {
-		return compiledRule{}, fmt.Errorf("rules tools %q: rule must set deny_when, require_approval_when, require_approval or limits", name)
+	if rule.Impact == "" && rule.DenyWhen == "" && rule.RequireApprovalWhen == "" && !rule.RequireApproval && len(rule.Limits) == 0 {
+		return compiledRule{}, fmt.Errorf("rules tools %q: rule must set impact, deny_when, require_approval_when, require_approval or limits", name)
+	}
+	if rule.Impact != "" && !rule.Impact.Valid() {
+		return compiledRule{}, fmt.Errorf("rules tools %q: impact must be none, reversible or irreversible", name)
 	}
 	if rule.RequireApproval && rule.RequireApprovalWhen != "" {
 		return compiledRule{}, fmt.Errorf("rules tools %q: require_approval must not be combined with require_approval_when", name)

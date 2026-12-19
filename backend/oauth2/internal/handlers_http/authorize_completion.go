@@ -57,6 +57,11 @@ func (d Deps) completeAfterAuthn(
 	if req.State == spec.AuthFlowConsentPending {
 		return authorizationNext{Path: support.TenantRoute(c, "/consent")}, nil
 	}
+	if req.State == spec.AuthFlowAuthenticated {
+		if next, stop, err := d.narrowAuthorizationScopes(ctx, req, authn.UserID); err != nil || stop {
+			return next, err
+		}
+	}
 	// first-party クライアント (IdP 自身の管理コンソール / アカウントポータル) は
 	// resource owner が IdP 利用者自身であるため consent をスキップする。
 	if req.State != spec.AuthFlowConsented && d.ConsentRepo != nil && !client.FirstParty {
@@ -219,4 +224,52 @@ func (d Deps) issueCode(
 		})
 	}
 	return respondNext(authorizationCodeResponse(out.Request, iss, out.Code.Code)), nil
+}
+
+// narrowAuthorizationScopes は、接続先を指す認可の要求の段階のスコープを、認証した利用者と要求したクライアントの
+// Agent の現在の割当に絞って要求に保存する (REQ-OAUTH2-124)。同意の画面と認可コードは絞った範囲を使う。
+// 何も残らなければ、割当のない AI アプリの利用者には access_denied を (REQ-OAUTH2-122)、ほかには invalid_scope を
+// 返す。stop が true のときは、返した遷移で認可を終える。
+func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.AuthorizationRequest, userID string) (authorizationNext, bool, error) {
+	if req.Resource == nil {
+		return authorizationNext{}, false, nil
+	}
+	iss := tenantports.Issuer(ctx, d.Issuer)
+	var requestingAgentID string
+	if d.AgentRepo != nil {
+		agent, err := d.AgentRepo.FindByClientID(ctx, req.TenantID, req.ClientID)
+		if err != nil {
+			return authorizationNext{}, false, err
+		}
+		if agent != nil {
+			requestingAgentID = agent.ID
+		}
+	}
+	narrower := oauthusecases.TierScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+	requested := strings.Fields(req.Scope)
+	narrowed, err := narrower.Narrow(ctx, []string{*req.Resource}, oauthusecases.TierPrincipal{Sub: userID, ClientID: req.ClientID}, requested)
+	if errors.Is(err, oauthusecases.ErrTierScopesUnavailable) {
+		return respondNext(authorizationErrorResponse(req, iss, "temporarily_unavailable", "The assignments of the resource are unavailable.")), true, nil
+	}
+	if err != nil {
+		return authorizationNext{}, false, err
+	}
+	if !oauthusecases.GrantsResourceAccess(narrowed) {
+		ai, err := d.AIApplications.Check(ctx, req.TenantID, req.ClientID, userID, *req.Resource)
+		if err != nil {
+			return authorizationNext{}, false, err
+		}
+		if ai.Error != "" {
+			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to use this connection from the AI application.")), true, nil
+		}
+		return respondNext(authorizationErrorResponse(req, iss, "invalid_scope", "The user is assigned none of the requested scopes of the resource.")), true, nil
+	}
+	if len(narrowed) == len(requested) {
+		return authorizationNext{}, false, nil
+	}
+	req.Scope = strings.Join(narrowed, " ")
+	if err := d.RequestStore.ReplaceScope(ctx, req.ID, req.Scope); err != nil {
+		return authorizationNext{}, false, err
+	}
+	return authorizationNext{}, false, nil
 }
