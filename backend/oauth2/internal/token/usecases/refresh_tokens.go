@@ -146,7 +146,8 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 	if err := checkCIMDScopeCeiling(client, scopes); err != nil {
 		return nil, err
 	}
-	if err := validateRefreshResource(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, record.Resource, scopes); err != nil {
+	resourceServer, err := validateRefreshResource(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, record.Resource, scopes)
+	if err != nil {
 		if oe, ok := errors.AsType[*OAuthError](err); ok && oe.Code == "invalid_target" {
 			emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: now, TenantID: tenantID, ClientID: client.ClientID, Reason: "invalid_target"})
 		}
@@ -196,18 +197,20 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 	if record.ACR != nil {
 		acr = *record.ACR
 	}
-	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client:           client,
-		Sub:              record.UserID,
-		Scopes:           scopes,
-		SenderConstraint: record.SenderConstraint,
-		AuthTime:         authTime,
-		AMR:              record.AMR,
-		ACR:              acr,
-		Audiences:        audiences,
+	input := oauthports.AccessTokenInput{
+		Client:             client,
+		Sub:                record.UserID,
+		Scopes:             scopes,
+		SenderConstraint:   record.SenderConstraint,
+		AuthTime:           authTime,
+		AMR:                record.AMR,
+		ACR:                acr,
+		Audiences:          audiences,
+		MaxLifetimeSeconds: resourceServer.TokenLifetimeSeconds(),
 
 		TierScopesNarrowed: true,
-	})
+	}
+	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -221,23 +224,34 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		AccessToken:  access,
 		RefreshToken: newTok.Token,
 		TokenType:    tokenType,
-		ExpiresIn:    deps.TokenIssuer.AccessTokenTTLSeconds(),
+		ExpiresIn:    input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()),
 		Scope:        strings.Join(scopes, " "),
 	}, nil
 }
 
-func validateRefreshResource(ctx context.Context, repo oauthports.McpResourceServerRepository, tenantID string, requested []string, bound *string, scopes []string) error {
+func validateRefreshResource(ctx context.Context, repo oauthports.McpResourceServerRepository, tenantID string, requested []string, bound *string, scopes []string) (*oauthdomain.McpResourceServer, error) {
 	if len(requested) > 1 {
-		return NewOAuthError("invalid_target", "only one resource can be specified (1 token = 1 resource)")
+		return nil, NewOAuthError("invalid_target", "only one resource can be specified (1 token = 1 resource)")
 	}
 	if len(requested) == 0 || requested[0] == "" {
-		return nil
+		return findBoundResource(ctx, repo, tenantID, bound)
 	}
 	if bound == nil || requested[0] != *bound {
-		return NewOAuthError("invalid_target", "The requested resource does not match the original grant.")
+		return nil, NewOAuthError("invalid_target", "The requested resource does not match the original grant.")
 	}
-	_, err := ResolveResourceIndicator(ctx, repo, tenantID, requested, scopes)
-	return err
+	return ResolveResourceIndicator(ctx, repo, tenantID, requested, scopes)
+}
+
+// findBoundResource は元の付与の宛先の現在の設定を読む。省略時の宛先は元の付与が決めるため、
+// 登録の停止や削除によって束縛を変えない (RFC8707-REFRESH-RESOURCE)。
+func findBoundResource(ctx context.Context, repo oauthports.McpResourceServerRepository, tenantID string, bound *string) (*oauthdomain.McpResourceServer, error) {
+	if bound == nil {
+		return nil, nil //nolint:nilnil // 接続先を持たない付与
+	}
+	if repo == nil {
+		return nil, NewOAuthError("temporarily_unavailable", "Resource settings are unavailable.")
+	}
+	return repo.FindByResource(ctx, tenantID, *bound)
 }
 
 func evaluateRefreshPolicy(

@@ -49,11 +49,16 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 	if err := refreshStore.Save(testing_tenant.Default(context.Background()), gen.Record); err != nil {
 		t.Fatal(err)
 	}
+	servers := oauth2memory.NewMcpResourceServerRepository()
+	if resource != nil {
+		servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: *resource, State: oauthdomain.McpResourceServerActive})
+	}
 
 	return refreshFixture{
 		deps: RefreshDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo,
 			RefreshStore: refreshStore, TokenIssuer: issuer,
+			McpResourceServerRepo: servers,
 		},
 		token:  gen.Token,
 		record: gen.Record,

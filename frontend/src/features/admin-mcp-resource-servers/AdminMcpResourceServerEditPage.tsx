@@ -35,6 +35,7 @@ export function AdminMcpResourceServerEditPage({
   const validation = useFormValidation(schema, {
     resource: form.resource,
     name: form.name,
+    accessTokenTTLSeconds: form.accessTokenTTLSeconds,
     scopes: form.scopes,
     accessRules: form.accessRules,
     gatewayRules: JSON.stringify(form.gatewayRules),
@@ -57,6 +58,7 @@ export function AdminMcpResourceServerEditPage({
     try {
       await updateMcpResourceServer(csrfToken, resourceServer.id, {
         name: data.name,
+        access_token_ttl_seconds: data.accessTokenTTLSeconds,
         scopes: data.scopes,
         scope_hints: Object.fromEntries(
           data.scopes.flatMap((scope) =>

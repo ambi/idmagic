@@ -174,7 +174,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			RequestStore: d.RequestStore, CodeStore: d.CodeStore,
 			RefreshStore: d.RefreshStore, AccessTokenDenylist: d.AccessTokenDenylist,
 			TokenIssuer: d.TokenIssuer, ClientSessionStore: d.ClientSessionStore,
-			Emit: d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
+			McpResourceServerRepo: d.McpResourceServerRepo,
+			Emit:                  d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, tokenusecases.ExchangeCodeInput{
 			ClientID: clientStub.ID, Code: c.Request().PostFormValue("code"),
 			CodeVerifier: c.Request().PostFormValue("code_verifier"),
@@ -273,7 +274,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		input := oauthports.AccessTokenInput{
 			Client: client, Sub: client.ClientID, Scopes: scopes,
 			SenderConstraint: sc, AuthTime: now.Unix(), AgentID: requestingAgentID,
-			Audiences: audiences,
+			Audiences:          audiences,
+			MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 		}
 		if err := d.tierScopes(requestingAgentID).NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 			return writeOAuthError(c, err)
@@ -296,7 +298,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		tokenType := oauthdomain.PresentationTokenType(sc)
 		return c.JSON(http.StatusOK, map[string]any{
 			"access_token": token, "token_type": tokenType,
-			"expires_in": d.TokenIssuer.AccessTokenTTLSeconds(), "scope": strings.Join(scopes, " "),
+			"expires_in": input.LifetimeSeconds(d.TokenIssuer.AccessTokenTTLSeconds()), "scope": strings.Join(scopes, " "),
 		})
 
 	case "urn:ietf:params:oauth:grant-type:device_code":

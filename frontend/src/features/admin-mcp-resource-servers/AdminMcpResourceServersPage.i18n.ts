@@ -205,6 +205,9 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       'ツール以外の操作を関係で判定するときに使います。ツールの規則は Gateway の規則に書きます。',
     accessRulesInvalidError: '操作の規則は JSON の配列で入力してください。',
     stateLabel: '状態',
+    accessTokenTTLLabel: 'アクセストークンの有効期間（秒）',
+    accessTokenTTLHelp:
+      '60〜600 秒。トークンの期限で検証する接続先では、割り当ての縮小と停止が反映されるまでの遅れの上限になります。変更は次のトークン発行から適用されます。',
     update: '更新',
     register: '登録',
     cancel: 'キャンセル',
@@ -477,6 +480,9 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       'Use these to decide operations other than tools by relationships. Write tool rules in the gateway rules.',
     accessRulesInvalidError: 'Enter the operation rules as a JSON array.',
     stateLabel: 'State',
+    accessTokenTTLLabel: 'Access token lifetime (seconds)',
+    accessTokenTTLHelp:
+      '60–600 seconds. For resources that enforce token expiration, this bounds the delay before reduced access or suspension takes effect. Changes apply to newly issued tokens.',
     update: 'Update',
     register: 'Register',
     cancel: 'Cancel',

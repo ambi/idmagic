@@ -143,6 +143,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 	var resource string
 	var resourceScopes []string
+	var maxLifetimeSeconds int32
 	if downstream != nil {
 		resource, resourceScopes = downstream.Resource, downstream.Scopes
 	} else {
@@ -155,6 +156,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		}
 		// 段階のスコープはすべての接続先が持つ (REQ-OAUTH2-124)。
 		resource, resourceScopes = mcpResourceServer.Resource, append(slices.Clone(mcpResourceServer.Scopes), spec.McpTierScopes...)
+		maxLifetimeSeconds = mcpResourceServer.TokenLifetimeSeconds()
 	}
 	if in.RequestedTokenType != "" && in.RequestedTokenType != tokenTypeAccessTokenURN {
 		return reject("", NewOAuthError("invalid_request", "unsupported requested_token_type"))
@@ -396,6 +398,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		return nil, err
 	}
 	grantedScopes = input.Scopes
+	input.MaxLifetimeSeconds = maxLifetimeSeconds
 
 	// --- 再束縛の許可 (REQ-OAUTH2-079) ---
 	// 消費は最後の判定にする。ほかの理由で拒否する要求に許可を失わせない。
@@ -416,6 +419,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if err != nil {
 		return nil, err
 	}
+	expiresIn = min(expiresIn, input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()))
 	for _, delegatingAgent := range delegatingAgents {
 		if err := deps.Consents.TouchAgentDelegation(ctx, tenantID, subject.Sub, delegatingAgent, now); err != nil {
 			return nil, err

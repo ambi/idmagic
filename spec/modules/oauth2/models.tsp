@@ -313,6 +313,10 @@ model McpResourceServer {
   @doc("評価できる操作の規則。")
   @maxItems(100)
   access_rules: ResourceAccessRule[];
+  @doc("接続先宛てのアクセストークンの有効期間の上限（秒）。")
+  @minValue(60)
+  @maxValue(600)
+  access_token_ttl_seconds: int32 = 600;
   state: McpResourceServerState = McpResourceServerState.Active;
   created_at: utcDateTime;
   updated_at: utcDateTime;
@@ -352,6 +356,10 @@ model McpResourceServerRequest {
   @doc("更新で省くと変えない。")
   @maxItems(100)
   access_rules?: ResourceAccessRule[];
+  @doc("アクセストークンの有効期間の上限（秒）。作成で省くと 600、更新で省くと維持する。")
+  @minValue(60)
+  @maxValue(600)
+  access_token_ttl_seconds?: int32;
   state?: McpResourceServerState;
   @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
   @maxItems(50)
@@ -368,6 +376,9 @@ model McpResourceServerResponse {
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
   access_rules: ResourceAccessRule[];
+  @minValue(60)
+  @maxValue(600)
+  access_token_ttl_seconds: int32;
   state: McpResourceServerState;
   @doc("AI アプリとして許可したアプリケーションの ID。削除したアプリケーションの ID は含めない（REQ-OAUTH2-121）。")
   ai_application_ids: string[];

@@ -110,6 +110,7 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 		return nil, invalid()
 	}
 	var resourceScopes []string
+	maxLifetimeSeconds := oauthdomain.DefaultMcpAccessTokenTTLSeconds
 	for _, resource := range claims.Resources {
 		server, err := deps.ResourceServers.FindByResource(ctx, tenantID, resource)
 		if err != nil {
@@ -119,6 +120,7 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 			return nil, invalid()
 		}
 		resourceScopes = append(resourceScopes, server.Scopes...)
+		maxLifetimeSeconds = min(maxLifetimeSeconds, server.TokenLifetimeSeconds())
 	}
 
 	policy, err := deps.Policies.FindRedeemPolicyFor(ctx, tenantID, trusted.ProviderID, in.ClientID)
@@ -186,11 +188,13 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 	if authTime == 0 {
 		authTime = now.Unix()
 	}
-	token, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	input := oauthports.AccessTokenInput{
 		Client: client, Sub: userID, Scopes: scopes, SenderConstraint: sc, AuthTime: authTime,
 		AMR: claims.AMR, ACR: claims.ACR, Audiences: claims.Resources, AuthorizationDetails: details,
 		TierScopesNarrowed: true,
-	})
+		MaxLifetimeSeconds: maxLifetimeSeconds,
+	}
+	token, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +209,7 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 		At: now, TenantID: tenantID, Issuer: issuer, ClientID: client.ClientID, UserID: userID, JTI: claims.JTI,
 	})
 	return &RedeemIDJAGResult{
-		AccessToken: token, TokenType: oauthdomain.PresentationTokenType(sc), ExpiresIn: deps.TokenIssuer.AccessTokenTTLSeconds(),
+		AccessToken: token, TokenType: oauthdomain.PresentationTokenType(sc), ExpiresIn: input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()),
 		Scope: strings.Join(scopes, " "), AuthorizationDetails: details,
 	}, nil
 }

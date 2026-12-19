@@ -601,6 +601,7 @@ export async function retryLifecycleWorkflowRun(
 
 // MCP resource server (RFC 9728 / RFC 8707) の管理 API クライアント。
 export type McpResourceServerInput = {
+  access_token_ttl_seconds?: number
   scope_hints?: McpResourceServer['scope_hints']
   resource?: string
   name: string

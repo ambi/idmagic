@@ -23,11 +23,12 @@ import (
 // =====================================================================
 
 type ExchangeCodeDeps struct {
-	ClientRepo   oauthports.OAuth2ClientRepository
-	UserRepo     userports.UserRepository
-	RequestStore oauthports.AuthorizationRequestStore
-	CodeStore    oauthports.AuthorizationCodeStore
-	RefreshStore oauthports.RefreshTokenStore
+	ClientRepo            oauthports.OAuth2ClientRepository
+	UserRepo              userports.UserRepository
+	RequestStore          oauthports.AuthorizationRequestStore
+	CodeStore             oauthports.AuthorizationCodeStore
+	McpResourceServerRepo oauthports.McpResourceServerRepository
+	RefreshStore          oauthports.RefreshTokenStore
 	// AccessTokenDenylist は再提示で最初のアクセストークンを失効させる。nil なら失効させない。
 	AccessTokenDenylist oauthports.AccessTokenDenylist
 	TokenIssuer         oauthports.TokenIssuer
@@ -127,6 +128,10 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if !user.IsActive() {
 		return nil, NewOAuthError("invalid_grant", "user is disabled")
 	}
+	resourceServer, err := findBoundResource(ctx, deps.McpResourceServerRepo, tenantID, rec.Resource)
+	if err != nil {
+		return nil, err
+	}
 	redeemed, err := deps.CodeStore.Redeem(ctx, in.Code, now)
 	if err != nil {
 		return nil, err
@@ -156,7 +161,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if rec.Resource != nil {
 		audiences = []string{*rec.Resource}
 	}
-	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	input := oauthports.AccessTokenInput{
 		Client:               client,
 		Sub:                  user.ID,
 		Scopes:               scopes,
@@ -166,9 +171,11 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		ACR:                  optionalValue(rec.ACR),
 		AuthorizationDetails: rec.AuthorizationDetails,
 		Audiences:            audiences,
+		MaxLifetimeSeconds:   resourceServer.TokenLifetimeSeconds(),
 		// 認可コードの段階のスコープは、認証の後、同意の前に割当へ絞ってある (REQ-OAUTH2-124)。
 		TierScopesNarrowed: true,
-	})
+	}
+	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +246,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		IDToken:      idToken,
 		RefreshToken: refreshToken,
 		TokenType:    tokenType,
-		ExpiresIn:    deps.TokenIssuer.AccessTokenTTLSeconds(),
+		ExpiresIn:    input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()),
 		Scope:        strings.Join(scopes, " "),
 	}, nil
 }

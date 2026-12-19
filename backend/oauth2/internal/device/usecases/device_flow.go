@@ -426,7 +426,8 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	}
 	input := oauthports.AccessTokenInput{
 		Client: client, Sub: user.ID, Scopes: scopes, SenderConstraint: sc, AuthTime: *rec.AuthTime,
-		Audiences: audiences,
+		Audiences:          audiences,
+		MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 	}
 	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		return nil, err
@@ -475,7 +476,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		RefreshToken: refreshToken,
 		IDToken:      idTok,
 		TokenType:    tokenType,
-		ExpiresIn:    deps.TokenIssuer.AccessTokenTTLSeconds(),
+		ExpiresIn:    input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()),
 		Scope:        strings.Join(scopes, " "),
 	}, nil
 }

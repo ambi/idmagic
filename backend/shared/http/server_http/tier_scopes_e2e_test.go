@@ -111,6 +111,42 @@ func tierScopesOf(body map[string]any) []string {
 	return slices.DeleteFunc(strings.Fields(scope), func(value string) bool { return !spec.IsMcpTierScope(value) })
 }
 
+//spec:covers REQ-OAUTH2-134: 認可コードの交換と resource の省略された更新は発行時の接続先の期限を使う。
+func TestResourceTokenLifetimeFollowsCurrentRegistration(t *testing.T) {
+	f := newTierScopePath(t)
+	f.stage(t, "user", stack.UserID, spec.RelationMcpUseAll)
+	f.stage(t, "agent", tierAgent, spec.RelationMcpUseAll)
+	setLifetime := func(seconds int32) {
+		t.Helper()
+		ctx := t.Context()
+		server, err := f.s.McpResourceServers.FindByID(ctx, tenancydomain.DefaultTenantID, f.serverID)
+		if err != nil || server == nil {
+			t.Fatalf("server=%v err=%v", server, err)
+		}
+		server.AccessTokenTTLSeconds = seconds
+		if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(status int, body map[string]any, want float64) {
+		t.Helper()
+		if status != http.StatusOK {
+			t.Fatalf("status=%d body=%v", status, body)
+		}
+		_, claims := jwtParts(t, body["access_token"].(string))
+		if claims["exp"].(float64)-claims["iat"].(float64) != want || body["expires_in"] != want {
+			t.Fatalf("exp-iat=%v expires_in=%v want=%v", claims["exp"].(float64)-claims["iat"].(float64), body["expires_in"], want)
+		}
+	}
+	setLifetime(60)
+	code := f.authorize(t, "mcp.read offline_access").Get("code")
+	status, issued := f.token(t, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {tierRedirectURI}, "code_verifier": {tierVerifier}})
+	check(status, issued, 60)
+	setLifetime(120)
+	status, refreshed := f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {issued["refresh_token"].(string)}})
+	check(status, refreshed, 120)
+}
+
 // 利用者と Agent の割当の段階が違うとき、トークンの段階のスコープは両方が持つ段階に絞られる。
 // 割当を縮めて更新すると段階のスコープが縮み、広げて更新すると元の付与の範囲まで戻り、
 // どの段階も残らない更新は invalid_grant で拒否される。

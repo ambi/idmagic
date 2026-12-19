@@ -12,6 +12,7 @@ const resourceServer: McpResourceServer = {
   id: 'resource-server-1',
   resource: 'https://mcp.example.com',
   name: 'Example MCP',
+  access_token_ttl_seconds: 60,
   scopes: ['files:read', 'files:write'],
   state: 'active',
   created_at: '2026-07-20T00:00:00Z',
@@ -36,6 +37,8 @@ describe('AdminMcpResourceServerEditPage', () => {
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
     expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
+    expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('60')
+    fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '120' } })
     for (const label of [
       t.evaluatorLabel,
       t.hostingMode,
@@ -59,6 +62,7 @@ describe('AdminMcpResourceServerEditPage', () => {
       expect(saved).toEqual([
         {
           name: 'Renamed MCP',
+          access_token_ttl_seconds: 120,
           scopes: resourceServer.scopes,
           scope_hints: {},
           access_rules: rules,

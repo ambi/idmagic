@@ -120,14 +120,18 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 		"scope":     strings.Join(in.Scopes, " "),
 		"jti":       jti,
 		"iat":       now,
-		"exp":       now + accessTokenTTLSeconds,
+		"exp":       now + int64(in.LifetimeSeconds(accessTokenTTLSeconds)),
 	}
 	// 0 は認証の時刻を持たない付与を表す。時刻を補うと認証の新しさを偽るので載せない。
 	if in.AuthTime > 0 {
 		claims["auth_time"] = in.AuthTime
 	}
 	if in.ExpiresAt > 0 {
-		claims["exp"] = in.ExpiresAt
+		expiresAt := in.ExpiresAt
+		if in.MaxLifetimeSeconds > 0 {
+			expiresAt = min(expiresAt, now+int64(in.MaxLifetimeSeconds))
+		}
+		claims["exp"] = expiresAt
 	}
 	if in.Managed {
 		claims["token_use"] = "managed_api_token"

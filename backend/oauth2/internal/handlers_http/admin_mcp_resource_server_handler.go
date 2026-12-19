@@ -28,7 +28,8 @@ type mcpResourceServerRequest struct {
 	AccessRules []oauthdomain.ResourceAccessRule   `json:"access_rules"`
 	State       oauthdomain.McpResourceServerState `json:"state"`
 	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
-	AIApplicationIDs *[]string `json:"ai_application_ids"`
+	AIApplicationIDs      *[]string `json:"ai_application_ids"`
+	AccessTokenTTLSeconds *int32    `json:"access_token_ttl_seconds"`
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -38,12 +39,13 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		accessRules[i] = toResourceAccessRuleResponse(rule)
 	}
 	response := map[string]any{
-		"tenant_id":    m.TenantID,
-		"id":           m.ID,
-		"resource":     m.Resource,
-		"name":         m.Name,
-		"scopes":       m.Scopes,
-		"access_rules": accessRules,
+		"tenant_id":                m.TenantID,
+		"id":                       m.ID,
+		"resource":                 m.Resource,
+		"name":                     m.Name,
+		"scopes":                   m.Scopes,
+		"access_rules":             accessRules,
+		"access_token_ttl_seconds": m.TokenLifetimeSeconds(),
 		// 許可した AI アプリがない登録も null でなく空の配列で返す。
 		"ai_application_ids": nonNilStrings(m.AIApplicationIDs),
 		"state":              m.State,
@@ -138,9 +140,16 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		TenantID:   tenantID, ID: id, Resource: req.Resource,
 		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state,
 		CreatedAt: now, UpdatedAt: now,
+		AccessTokenTTLSeconds: oauthdomain.DefaultMcpAccessTokenTTLSeconds,
 	}
 	if req.AIApplicationIDs != nil {
 		m.AIApplicationIDs = *req.AIApplicationIDs
+	}
+	if req.AccessTokenTTLSeconds != nil {
+		if !oauthdomain.ValidMcpAccessTokenTTLSeconds(*req.AccessTokenTTLSeconds) {
+			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "access_token_ttl_seconds must be between 60 and 600")
+		}
+		m.AccessTokenTTLSeconds = *req.AccessTokenTTLSeconds
 	}
 	if err := d.saveValidatedMcpResourceServer(c, m, nil); err != nil {
 		return err
@@ -194,6 +203,12 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.AIApplicationIDs != nil {
 		existing.AIApplicationIDs = *req.AIApplicationIDs
+	}
+	if req.AccessTokenTTLSeconds != nil {
+		if !oauthdomain.ValidMcpAccessTokenTTLSeconds(*req.AccessTokenTTLSeconds) {
+			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "access_token_ttl_seconds must be between 60 and 600")
+		}
+		existing.AccessTokenTTLSeconds = *req.AccessTokenTTLSeconds
 	}
 	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {

@@ -25,6 +25,30 @@ func TestAccessTokenAndIDTokenTTLSeconds(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-134: 接続先の上限と発行経路の絶対期限のうち、早い時刻を exp にする。
+func TestSignAccessTokenUsesEarlierOfResourceAndAbsoluteExpiry(t *testing.T) {
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := NewJWTSigner("https://idp.test", ks)
+	for _, absoluteSeconds := range []int64{30, 300} {
+		deadline := time.Now().Unix() + absoluteSeconds
+		token, _, err := signer.SignAccessToken(testing_tenant.Default(t.Context()), oauthports.AccessTokenInput{
+			Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, Sub: "user-1",
+			Audiences: []string{"https://mcp.example"}, MaxLifetimeSeconds: 60, ExpiresAt: deadline,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		claims := idTokenClaims(t, token)
+		want := min(claims["iat"].(float64)+60, float64(deadline))
+		if claims["exp"] != want {
+			t.Fatalf("absoluteSeconds=%d exp=%v want=%v", absoluteSeconds, claims["exp"], want)
+		}
+	}
+}
+
 func TestSignIDTokenIncludesAtHash(t *testing.T) {
 	ks, err := signingkeys.NewDefaultTenantKeyStore()
 	if err != nil {

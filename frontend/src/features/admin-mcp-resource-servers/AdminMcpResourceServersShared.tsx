@@ -15,6 +15,7 @@ import { Input } from '../../components/ui/input'
 import {
   type FormValidation,
   formSchema,
+  integerInRange,
   optionalList,
   requiredList,
   requiredText,
@@ -52,6 +53,7 @@ export type FormState = {
   gatewayRulesVersion?: string
   resource: string
   name: string
+  accessTokenTTLSeconds: string
   scopes: string
   clientId: string
   accessRules: string
@@ -77,6 +79,7 @@ export const emptyForm: FormState = {
   gatewayRules: {},
   resource: '',
   name: '',
+  accessTokenTTLSeconds: '600',
   scopes: '',
   clientId: NEW_EVALUATOR,
   accessRules: '',
@@ -98,6 +101,7 @@ export function toForm(resourceServer: McpResourceServer): FormState {
     gatewayRulesVersion: resourceServer.hosting?.gateway_rules?.version,
     resource: resourceServer.resource,
     name: resourceServer.name,
+    accessTokenTTLSeconds: String(resourceServer.access_token_ttl_seconds ?? 600),
     scopes: resourceServer.scopes.join(' '),
     clientId: resourceServer.client_id ?? '',
     accessRules: rules.length > 0 ? JSON.stringify(rules, null, 2) : '',
@@ -146,6 +150,7 @@ export function resourceServerSchema(
     upstreamURL: when(managed, requiredUrl({ https: true, noFragment: true })),
     connectorId: when(managed && vault, requiredText()),
     name: requiredText(LENGTH.displayName),
+    accessTokenTTLSeconds: integerInRange(60, 600, { required: true }),
     // Gateway が執行する構成ではスコープを入れなくてよい。段階のスコープはトークンにだけ載る。
     scopes: rule(optionalList(parseScopes), (scopes) =>
       scopes.some((scope) => TIER_SCOPES.includes(scope))
@@ -651,6 +656,21 @@ export function McpResourceServerFormFields({
           {...validation.fieldProps('name')}
         />
         <FieldError form={validation} name="name" />
+      </div>
+      <div className="flex flex-col gap-1.5 md:col-span-2">
+        <Label htmlFor="access-token-ttl" required>
+          {t.accessTokenTTLLabel}
+        </Label>
+        <Input
+          id="access-token-ttl"
+          inputMode="numeric"
+          value={form.accessTokenTTLSeconds}
+          onChange={(event) => onChange({ ...form, accessTokenTTLSeconds: event.target.value })}
+          {...validation.fieldProps('accessTokenTTLSeconds')}
+          required
+        />
+        <FieldError form={validation} name="accessTokenTTLSeconds" />
+        <p className="text-xs leading-5 text-slate-500">{t.accessTokenTTLHelp}</p>
       </div>
       <details className="text-sm md:col-span-2" open={form.scopes.trim() !== ''}>
         <summary className="cursor-pointer text-slate-600">{t.scopesAdvanced}</summary>

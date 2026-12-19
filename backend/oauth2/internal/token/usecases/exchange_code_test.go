@@ -105,11 +105,14 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	// 保持する。応答だけを読むと、失効の記録は残しつつ通知を出さない実装を見分けられない。
 	events := &[]spec.DomainEvent{}
 	denylist := oauth2memory.NewAccessTokenDenylist()
+	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: "https://mcp.example.com/tools", State: oauthdomain.McpResourceServerActive})
 	return exchangeFixture{
 		deps: ExchangeCodeDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo, CodeStore: codeStore,
 			RefreshStore: refreshStore, AccessTokenDenylist: denylist, TokenIssuer: issuer,
-			Emit: func(event spec.DomainEvent) { *events = append(*events, event) },
+			McpResourceServerRepo: servers,
+			Emit:                  func(event spec.DomainEvent) { *events = append(*events, event) },
 		},
 		codeStore: codeStore, refreshStore: refreshStore, denylist: denylist, code: code, issuer: issuer,
 		events: events,
