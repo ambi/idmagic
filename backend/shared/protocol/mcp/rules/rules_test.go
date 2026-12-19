@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -58,14 +59,15 @@ func TestEvaluateFollowsTheOutcomeTable(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-017: 規則のないツールは上限なしで許可し、規則の上限をそのツールの結果に添える
-func TestEvaluateCarriesTheToolLimits(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-017: 規則のないツールと上限だけの規則は許可し、結果に上限を添えない
+func TestEvaluateLeavesLimitsOutOfTheResult(t *testing.T) {
 	limit := Limit{By: []LimitUnit{LimitByUser}, MaxRequests: 10, WindowSeconds: 3600}
 	set := mustSet(t, map[string]ToolRule{"send_payment": {Limits: []Limit{limit}}})
-	if got := set.Evaluate("send_payment", `{}`, evaluatedAt); got.Outcome != Allow || len(got.Limits) != 1 || got.Limits[0].MaxRequests != 10 {
-		t.Fatalf("send_payment = %+v", got)
+	got := set.Evaluate("send_payment", `{}`, evaluatedAt)
+	if raw, err := json.Marshal(got); got.Outcome != Allow || err != nil || strings.Contains(string(raw), "limits") {
+		t.Fatalf("send_payment = %s", raw)
 	}
-	if got := set.Evaluate("read_document", `{}`, evaluatedAt); got.Outcome != Allow || len(got.Limits) != 0 {
+	if got := set.Evaluate("read_document", `{}`, evaluatedAt); got.Outcome != Allow {
 		t.Fatalf("read_document = %+v", got)
 	}
 	var empty *Set

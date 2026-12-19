@@ -113,7 +113,13 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 `impact` を書かないツールは変更度のないツールとして扱い、「すべて」の段階（`mcp.destructive`）を持つトークンにだけ使わせる。
 変更度の候補は、管理画面の接続先の編集の「ツールの取得」で上流の注釈から得られる（REQ-OAUTH2-095）。取得した結果は保存されないので、設定ファイルへ書き写す。
 規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
-同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。上限の回数は IdMagic が数えるので、ゲートウェイの間で共有される。
+同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。
+上限の回数は各ゲートウェイがプロセスのメモリーで数え、ゲートウェイの間で共有しない。
+再起動すると回数は 0 に戻る。
+複数台で動かすときは、全体で許したい回数を台数で割った値を `max_requests` に書く。
+振り分けが偏ると、上限より早く止まる呼び出し元が出る。
+上限を超えた呼び出しは、監査ログの `reasons` が `limit_exceeded` になり、超えた上限の `exceeded_limit_by` と `exceeded_limit_window_seconds` が載る。
+IdMagic の評価の記録は許可のままである。
 
 ## 上流へ直接届かないことの確認
 
@@ -169,12 +175,12 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 割当の段階を広げても、発行済みのトークンの段階のスコープは広がらない。MCP クライアントにトークンを取り直させる。
 割当の縮小と取消は、評価を呼ぶ構成では次の要求から効く。
 
-`idmagic.evaluate: false` にすると、評価を呼ばず、手元の検証と段階の判定と `deny_when` だけで転送する（REQ-MCPGATEWAY-020）。
+`idmagic.evaluate: false` にすると、評価を呼ばず、手元の検証と段階の判定と `deny_when` と上限だけで転送する（REQ-MCPGATEWAY-020）。
 評価用のクライアントの資格情報は要らない。
 次の点に注意する。
 
 - 割当の縮小と取消は、トークンの有効期間（600 秒）まで反映されない。
-- `require_approval`、`require_approval_when`、`limits`、`downstream` を書くと起動しない。
+- `require_approval`、`require_approval_when`、`downstream` を書くと起動しない。上限（`limits`）は書ける。
 - 監査ログの `evaluation_request_id` は空になり、IdMagic に `ResourceAccessEvaluated` は残らない。
 
 ## 監査ログと評価の記録の突き合わせ

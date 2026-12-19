@@ -139,7 +139,7 @@ func (f *approvedOperationFixture) approvedToken(t *testing.T) string {
 }
 
 func approvedForm(token, key, parameters string) url.Values {
-	form := gatewayEvaluationForm(token, rules.RequireApproval, nil)
+	form := gatewayEvaluationForm(token, rules.RequireApproval)
 	form.Set("operation_key", key)
 	form.Set("operation_parameters", parameters)
 	return form

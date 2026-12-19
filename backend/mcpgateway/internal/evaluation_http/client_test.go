@@ -82,10 +82,7 @@ func TestEvaluateSendsTheGatewayRule(t *testing.T) {
 		result *rules.Result
 		want   string
 	}{
-		{
-			&rules.Result{Version: version, Outcome: rules.RequireApproval, Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 3, WindowSeconds: 60}}},
-			`{"version":"` + version + `","outcome":"require_approval","limits":[{"by":["user"],"max_requests":3,"window_seconds":60}]}`,
-		},
+		{&rules.Result{Version: version, Outcome: rules.RequireApproval}, `{"version":"` + version + `","outcome":"require_approval"}`},
 		{&rules.Result{Version: version, Outcome: rules.Allow}, `{"version":"` + version + `","outcome":"allow"}`},
 		{nil, ""},
 	} {

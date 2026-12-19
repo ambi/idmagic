@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
@@ -40,6 +41,8 @@ var (
 // Verified は検証を通ったトークンの、判定に使う値である。
 type Verified struct {
 	Scopes []string
+	// Principal は上限の単位の値を導くクレームである (REQ-MCPGATEWAY-021)。
+	Principal mcpgatewaydomain.Principal
 }
 
 // Verifier は realm の Discovery と JWKS でトークンを検証する。
@@ -104,7 +107,18 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 		}
 	}
 	scope, _ := claims["scope"].(string)
-	return Verified{Scopes: strings.Fields(scope)}, nil
+	principal := mcpgatewaydomain.Principal{}
+	principal.Subject, _ = claims["sub"].(string)
+	principal.Type, _ = claims["principal_type"].(string)
+	principal.AgentID, _ = claims["agent_id"].(string)
+	if chain, ok := claims["agent_chain"].([]any); ok {
+		for _, agent := range chain {
+			if id, ok := agent.(string); ok {
+				principal.AgentChain = append(principal.AgentChain, id)
+			}
+		}
+	}
+	return Verified{Scopes: strings.Fields(scope), Principal: principal}, nil
 }
 
 func (v *Verifier) now() time.Time {

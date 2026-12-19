@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -287,5 +288,26 @@ func TestAcceptableJWKSURI(t *testing.T) {
 		if got := acceptableJWKSURI(raw); got != want {
 			t.Errorf("%q: got %v, want %v", raw, got, want)
 		}
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-021: 上限の単位の値を導くクレームを、検証したトークンから渡すこと
+func TestVerifyPassesThePrincipalClaims(t *testing.T) {
+	r := newRealm(t)
+	token := r.token(t, nil, map[string]any{"sub": "u1", "agent_chain": []string{"a1", "a2"}})
+	verified, err := r.verifier(nil).Verify(t.Context(), "Bearer", token, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := verified.Principal; p.Subject != "u1" || p.Type != "" || !slices.Equal(p.AgentChain, []string{"a1", "a2"}) {
+		t.Fatalf("principal = %+v", p)
+	}
+	token = r.token(t, nil, map[string]any{"sub": "client", "principal_type": "agent", "agent_id": "a9"})
+	verified, err = r.verifier(nil).Verify(t.Context(), "Bearer", token, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := verified.Principal; p.Type != "agent" || p.AgentID != "a9" || p.LimitSubject().AgentID != "a9" {
+		t.Fatalf("principal = %+v", p)
 	}
 }

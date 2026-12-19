@@ -129,7 +129,6 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		"evaluate without client":     replace("  client_id: rs\n", "  evaluate: true\n"),
 		"local approval":              replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval: true\n",
 		"local approval condition":    replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval_when: \"arguments.amount > 1.0\"\n",
-		"local limits":                replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      limits:\n        - {by: [agent], max_requests: 1, window_seconds: 60}\n",
 		"envoy with downstream":       "mode: envoy_ext_authz\n" + replace("upstream: http://127.0.0.1:9000/mcp\n", "") + "downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: SECRET\n",
 	}
 	for name, content := range cases {
@@ -145,7 +144,7 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-020: 評価を呼ばない構成は評価用のクライアントなしで起動し、下流の交換を持つと起動しない
+//spec:covers REQ-MCPGATEWAY-020, REQ-MCPGATEWAY-001: 評価を呼ばない構成は評価用のクライアントなしで、上限を持っても起動し、下流の交換を持つと起動しない
 func TestLoadConfigWithoutEvaluation(t *testing.T) {
 	local := strings.ReplaceAll(strings.ReplaceAll(validConfig, "  client_id: rs\n", "  evaluate: false\n"), "  client_secret_file: SECRET\n", "")
 	config, err := LoadConfig(writeConfig(t, local))
@@ -154,6 +153,10 @@ func TestLoadConfigWithoutEvaluation(t *testing.T) {
 	}
 	if config.Evaluate || config.ClientID != "" || config.ClientSecret != "" {
 		t.Fatalf("config = %+v", config)
+	}
+	limited, err := LoadConfig(writeConfig(t, local+"    write:\n      limits:\n        - {by: [agent], max_requests: 1, window_seconds: 60}\n"))
+	if err != nil || len(limited.Rules.Limits("write")) != 1 {
+		t.Fatalf("上限を持つ評価のない構成 = %v", err)
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
