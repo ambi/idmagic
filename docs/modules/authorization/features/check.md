@@ -58,7 +58,7 @@
 
 #### REQ-AUTHORIZATION-004 代行するエージェントは主体と自身の双方が関係を持つときだけ許可される
 
-- 主体と代行チェーンのすべての actor が同じ段階を持ち、すべての actor が有効で、要求した段階に対応するスコープがトークンのスコープの集合に含まれ、主体とリソースのテナントが一致する間、代行チェーンを伴う判定を要求されたとき、AccessControl は、許可する。
+- 主体と代行チェーンのすべての actor が同じ段階を持ち、すべての actor が有効で、要求した段階に対応する段階のスコープ（`use_read` は `mcp.read`、`use_reversible` は `mcp.write`、`use_all` は `mcp.destructive`。[段階のスコープ](../../oauth2/features/token.md#クライアントによる接続先宛てのトークンの取得)）がトークンのスコープの集合に含まれ、主体とリソースのテナントが一致する間、代行チェーンを伴う判定を要求されたとき、AccessControl は、許可する。
 - 主体と代行チェーンの actor のどれかが段階を持たないか、actor が有効でないか、actor の状態を解決できないか、スコープが足りないか、テナントが一致しない場合、AccessControl は、許可しない。
 - **例**：EX-AUTHORIZATION-004-01、EX-AUTHORIZATION-004-02、EX-AUTHORIZATION-004-03、EX-AUTHORIZATION-004-04
 

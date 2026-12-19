@@ -273,6 +273,14 @@ model AuthorizationDetail {
 }
 
 
+@doc("ツールの変更度。`none` は変更しない、`reversible` は取り消せる変更、`irreversible` は取り消せない変更である。ツールが求める段階のスコープを決める（REQ-OAUTH2-083）。")
+union ToolChanges {
+  "none",
+  "reversible",
+  "irreversible",
+}
+
+
 @doc("登録者が申告した権限の影響度。省略と personal_data=false を区別する。")
 model PermissionImpact {
   changes: "none" | "reversible" | "irreversible";
@@ -299,7 +307,7 @@ model McpResourceServer {
   @minLength(1)
   @maxLength(200)
   name: string;
-  @doc("このリソースにアクセスするときに許すスコープの許可リスト。`resource` とともに求めるスコープは、その部分集合でなければならない。")
+  @doc("このリソースにアクセスするときに許す、段階のスコープ以外のスコープの許可リスト。空でもよい。`resource` とともに求めるスコープは、これと段階のスコープ（`mcp.read`、`mcp.write`、`mcp.destructive`）の部分集合でなければならない。段階のスコープの名前は含められない。")
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
   @doc("`/resource-access/evaluate` を呼べるクライアント。テナントの中で一つの登録だけに束縛できる。なければ評価できない。")
@@ -325,6 +333,7 @@ model ProtectedResourceMetadata {
   resource: url;
   @doc("このリソースを守る認可サーバー、すなわち IdMagic の発行者。")
   authorization_servers: url[];
+  @doc("外部のリソースでは、段階のスコープと登録のスコープ（REQ-OAUTH2-126）。")
   scopes_supported: string[];
   bearer_methods_supported: string[] = #["header"];
   dpop_signing_alg_values_supported?: string[];
@@ -1166,6 +1175,8 @@ model ResourceAccessEvaluationRequest {
   operation_parameters?: string;
   @doc("Gateway が評価の前に求めた規則の結果（REQ-MCPGATEWAY-017）。Gateway の申告であり、IdMagic はトークンと割当が許可した評価にだけ適用する。")
   gateway_rule?: GatewayRuleResult;
+  @doc("Gateway の規則が宣言したツールの変更度（REQ-OAUTH2-083）。`idmagic_mcp_operation` の `invoke` にだけ添える。省くと `irreversible` として扱う。Gateway の申告である。")
+  tool_impact?: ToolChanges;
   @doc("許可の後にトークンを交換する宛先の `resource`。登録の交換先（REQ-OAUTH2-079）でなければ不許可である。")
   token_exchange_resource?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
@@ -1198,13 +1209,11 @@ model ApprovedOperationUse {
 
 @doc("`/resource-access/evaluate` のレスポンス。応答は再利用せず、業務操作ごとに評価する。不許可ではトークンのクレームを返さない。")
 model ResourceAccessEvaluationResponse {
-  @doc("tools/list を許可した場合だけ返す、現在の操作割当とスコープを満たす公開ツール名。実行時の条件、対象、承認と上限は呼び出し時に再評価する。")
-  allowed_tools?: string[];
   @doc("`true` のときだけ業務処理を実行してよい。")
   decision: boolean;
   @doc("不許可の理由。識別子を含まない。")
   reasons?: string[];
-  @doc("許可したトークンのスコープ。")
+  @doc("許可したトークンのスコープ。MCP の方法（`idmagic_mcp_method`）の評価では、トークンの段階のスコープのうち現在の割当が満たすものと、ほかのスコープを返す（REQ-OAUTH2-099）。")
   scope?: string;
   delegation_mode?: DelegationMode;
   @doc("許可したトークンの構造化された権限。リソースサーバーが業務上の上限を確かめるために使う。")
@@ -1237,6 +1246,8 @@ union GatewayRuleOutcome {
 
 @doc("一つのツールの Gateway の規則。式は Unicode のコードポイント数で 1024 文字以下とし、`tool`、`arguments`、`now` を読み、真偽値を返す。")
 model GatewayToolRule {
+  @doc("ツールの変更度。ツールが求める段階のスコープを決める。省くと `irreversible` と同じく `mcp.destructive` を求める。")
+  impact?: ToolChanges;
   @doc("真なら拒否する。`require_approval_when` より優先する。")
   @maxLength(1024)
   deny_when?: string;
@@ -1286,25 +1297,8 @@ model ResourceAccessLimit {
 }
 
 
-@doc("接続先で公開する MCP ツールと表示名。")
-model ResourceAccessTool {
-  @doc("ツールの影響度。`changes` は、このツールを含む割当の段階を決める（REQ-OAUTH2-083）。省くと「すべて」の段階にだけ含む。")
-  impact?: PermissionImpact;
-  @doc("サーバーが発行する操作の識別子。入力された値は使わず、削除後の再登録には新しい値を発行する。")
-  id?: string;
-  @pattern("^[^:#]+$")
-  @minLength(1)
-  @maxLength(128)
-  name: string;
-  @minLength(1)
-  @maxLength(256)
-  display_name: string;
-}
-
-@doc("リソースサーバーが評価を求められる操作の規則。登録にない操作は不許可になる。")
+@doc("リソースサーバーが評価を求められる操作の規則。登録にない操作は不許可になる。MCP のツールと方法（`idmagic_mcp_operation`、`idmagic_mcp_method`）は組み込みの操作であり、規則に書けない。")
 model ResourceAccessRule {
-  @doc("MCP ツールとの対応。指定した操作は接続先ごとの利用割当を必須にする。")
-  tool?: ResourceAccessTool;
   @pattern("^[a-z][a-z0-9_]*$")
   @maxLength(64)
   resource_type: string;
@@ -1394,7 +1388,8 @@ model AccountApprovalRequest {
   scope_hints?: Record<PermissionImpact>;
   detail_impacts?: Record<PermissionImpact>;
   tool_name?: string;
-  tool_impact?: PermissionImpact;
+  @doc("承認を求めた Gateway が申告したツールの変更度。Gateway の申告であり、IdMagic は確かめない。")
+  declared_tool_changes?: ToolChanges;
   id: string;
   client_id: string;
   @doc("client_id から解決した表示名。`OAuth2Client.client_name`、Application のカタログの名前の順に解決し、どちらもなければ client_id そのものを使う。")
@@ -2575,66 +2570,6 @@ model AgentGuardrailPolicyChanged {
 
 
 
-@doc("リソースサーバーが送信するツールのカタログ。公開の候補にだけ使い、評価と発行は読まない。")
-model ResourceToolCatalogRequest {
-  @doc("`CatalogTool` の JSON の配列。100件まで。")
-  tools: string;
-  @doc("上流の一覧をすべて取得できたなら `true`。")
-  complete: "true" | "false";
-  @doc("ゲートウェイの設定の `downstream.resource`。登録の上流の宛先とのずれを管理画面に示すためにだけ使う。")
-  @maxLength(2048)
-  downstream_resource?: string;
-}
-
-
-@doc("リソースサーバーのカタログに含まれるツール。MCP の `tools/list` の申告であり、権限や承認の要否の根拠にしない。")
-model CatalogTool {
-  @minLength(1)
-  @maxLength(128)
-  name: string;
-  @maxLength(256)
-  title?: string;
-  @maxLength(2048)
-  description?: string;
-  @doc("`inputSchema.properties` のキー。")
-  @maxItems(32)
-  arguments?: string[];
-}
-
-
-@doc("内容の変わった直前のカタログから定義が変わったツール。")
-model CatalogToolModification {
-  name: string;
-  @doc("値が異なる項目。")
-  fields: ("title" | "description" | "arguments")[];
-  @doc("直前のカタログでの定義。")
-  previous: CatalogTool;
-}
-
-
-@doc("内容の変わった直前のカタログから最新のカタログへの差分。表示だけに使い、公開設定を変えない。")
-model ToolCatalogChanges {
-  @doc("最新の内容を初めて受信した時刻。")
-  changed_at: utcDateTime;
-  @doc("直前のカタログにないツールの名前。直前のカタログが完全なときだけ示す。")
-  added: string[];
-  @doc("最新のカタログにないツールの名前。最新のカタログが完全なときだけ示す。")
-  removed: string[];
-  modified: CatalogToolModification[];
-}
-
-
-@doc("MCP リソースサーバーの最新のツールカタログ。カタログがなければ `tools` は空で、`received_at` を含めない。内容の変わった直前のカタログがなければ `changes` を含めない。")
-model ToolCatalog {
-  tools: CatalogTool[];
-  complete: boolean;
-  received_at?: utcDateTime;
-  changes?: ToolCatalogChanges;
-  @doc("最新のカタログとともにゲートウェイが報告した `downstream.resource`。")
-  downstream_resource?: string;
-}
-
-
 @doc("MCP サーバーの Protected Resource Metadata の取得の結果。`found` のときだけメタデータの値を含める。")
 model McpToolDiscoveryMetadata {
   status: "found" | "not_found" | "invalid" | "resource_mismatch" | "unreachable";
@@ -2650,14 +2585,31 @@ model McpToolDiscoveryMetadata {
 @doc("MCP サーバーの `tools/list` の取得の結果。`skipped` はメタデータが IdMagic を認可サーバーとして宣言していないため、トークンを送らなかったことを表す。")
 model McpToolDiscoveryTools {
   status: "fetched" | "skipped" | "unauthorized" | "forbidden" | "unreachable" | "invalid_response";
-  @doc("`fetched` のとき、保存したツールの件数。")
-  count?: int32;
   @doc("`fetched` のとき、上流の一覧をすべて取得できたなら `true`。")
   complete?: boolean;
+  @doc("`fetched` のとき、取得したツール。100 件まで。Gateway の規則の候補にだけ使い、保存しない。")
+  @maxItems(100)
+  items?: DiscoveredTool[];
 }
 
 
-@doc("MCP サーバーからの取得の結果。取得した一覧はカタログとして保存し、この応答には含めない。")
+@doc("MCP サーバーの `tools/list` で取得したツール。注釈は上流の自己申告であり、変更度の提案にだけ使う。")
+model DiscoveredTool {
+  @minLength(1)
+  @maxLength(128)
+  name: string;
+  @maxLength(256)
+  title?: string;
+  @doc("MCP の注釈の `readOnlyHint`。省略は上流が示さなかったことを表す。")
+  read_only_hint?: boolean;
+  @doc("MCP の注釈の `destructiveHint`。省略は上流が示さなかったことを表す。")
+  destructive_hint?: boolean;
+  @doc("注釈から求めた変更度の提案（REQ-OAUTH2-095）。管理者が確かめて規則に書く。")
+  suggested_impact: ToolChanges;
+}
+
+
+@doc("MCP サーバーからの取得の結果。取得したツールは保存しない。")
 model McpToolDiscoveryResult {
   @doc("一覧取得用のトークンの `sub` と `client_id`。MCP サーバーの運用者が許可に使う。")
   client_id: string;

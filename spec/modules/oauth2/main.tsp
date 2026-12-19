@@ -588,20 +588,6 @@ op EvaluateResourceAccess(
   @body body: IdMagic.Contract.ResourceAccessEvaluationRequest
 ): EvaluateResourceAccessSuccess_200 | EvaluateResourceAccessError400 | EvaluateResourceAccessError401 | EvaluateResourceAccessError403 | EvaluateResourceAccessError429 | EvaluateResourceAccessError503;
 
-model PutResourceToolCatalogSuccess_204 {
-  @statusCode statusCode: 204;
-  @header cacheControl: "no-store";
-}
-
-@doc("登録したリソースサーバーが、上流の MCP サーバーのツールのカタログを送る。最新のカタログで前回のカタログを置き換え、公開中のツール、操作の識別子、割当を変えない。")
-@TypeSpec.OpenAPI.operationId("PutResourceToolCatalog")
-@route("/resource-access/tools")
-@post
-op PutResourceToolCatalog(
-  @header contentType: "application/x-www-form-urlencoded",
-  @body body: IdMagic.Contract.ResourceToolCatalogRequest
-): PutResourceToolCatalogSuccess_204 | EvaluateResourceAccessError400 | EvaluateResourceAccessError401 | EvaluateResourceAccessError403 | EvaluateResourceAccessError429 | EvaluateResourceAccessError503;
-
 model RevokeSuccess_200 {
   @statusCode statusCode: 200;
   @header cacheControl: "no-store";
@@ -1242,20 +1228,6 @@ op GetAdminMcpResourceServer(
   @path id: string
 ): GetAdminMcpResourceServerSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminMcpResourceServerError403 | GetAdminMcpResourceServerError404 | McpResourceServerTemporarilyUnavailable;
 
-model GetAdminMcpResourceServerToolCatalogSuccess_200 {
-  @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.ToolCatalog;
-}
-
-@doc("管理者が、MCP リソースサーバーから受け取った最新のツールカタログを読む。公開中のツールとは別の記録であり、読むだけでは何も公開しない。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:read"])
-@TypeSpec.OpenAPI.operationId("GetAdminMcpResourceServerToolCatalog")
-@route("/api/admin/v1/mcp-resource-servers/{id}/tool-catalog")
-@get
-op GetAdminMcpResourceServerToolCatalog(
-  @path id: string
-): GetAdminMcpResourceServerToolCatalogSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminMcpResourceServerError403 | GetAdminMcpResourceServerError404;
-
 model DiscoverAdminMcpResourceServerToolsSuccess_200 {
   @statusCode statusCode: 200;
   @header cacheControl: "no-store";
@@ -1271,7 +1243,7 @@ model DiscoverAdminMcpResourceServerToolsError429 {
   @body body: IdMagic.Contract.RateLimitedError;
 }
 
-@doc("管理者が、セルフホスト型の McpResourceServer の `resource` から Protected Resource Metadata を取得し、IdMagic を認可サーバーとして宣言していれば一覧取得用のトークンで `tools/list` を取得して最新のカタログとして保存する。登録と公開設定は変えない。")
+@doc("管理者が、セルフホスト型の McpResourceServer の `resource` か、`token_exchange` のマネージド型の上流 URL から Protected Resource Metadata を取得し、IdMagic を認可サーバーとして宣言していれば一覧取得用のトークンで `tools/list` を取得して、Gateway の規則の候補として返す。登録と規則は変えない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("DiscoverAdminMcpResourceServerTools")
 @route("/api/admin/v1/mcp-resource-servers/{id}/tool-discovery")
