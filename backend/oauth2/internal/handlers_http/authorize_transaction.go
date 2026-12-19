@@ -72,11 +72,53 @@ func (d Deps) handleTransaction(c *echo.Context) error {
 	if req.Resource != nil {
 		resource = *req.Resource
 	}
+	aggregationNames, err := d.aggregationResourceNames(c, resource)
+	if err != nil {
+		return err
+	}
 	return support.NoStoreJSON(c, http.StatusOK, transactionResponse{
 		Kind: "consent", CSRFToken: csrf, ClientName: name, Scopes: strings.Fields(req.Scope),
-		ScopeHints:           d.scopeHints(c, resource),
-		AuthorizationDetails: d.renderConsentDetails(c, req.AuthorizationDetails),
+		ScopeHints:               d.scopeHints(c, resource),
+		AuthorizationDetails:     d.renderConsentDetails(c, req.AuthorizationDetails),
+		AggregationResourceNames: aggregationNames,
 	})
+}
+
+func (d Deps) aggregationResourceNames(c *echo.Context, resource string) ([]string, error) {
+	if resource == "" || d.McpResourceServerRepo == nil || d.McpGatewayRepo == nil {
+		return nil, nil
+	}
+	ctx := c.Request().Context()
+	tenant := support.RequestTenantID(c)
+	server, err := d.McpResourceServerRepo.FindByResource(ctx, tenant, resource)
+	if err != nil || server == nil {
+		return nil, err
+	}
+	gateway, err := d.McpGatewayRepo.FindByResourceServer(ctx, tenant, server.ID)
+	if err != nil || gateway == nil {
+		return nil, err
+	}
+	for _, aggregation := range gateway.Aggregations {
+		if aggregation.ResourceServerID != server.ID {
+			continue
+		}
+		names := make([]string, 0, len(aggregation.Members))
+		for _, member := range aggregation.Members {
+			upstream, ok := gateway.Upstream(member.UpstreamPath)
+			if !ok {
+				continue
+			}
+			target, err := d.McpResourceServerRepo.FindByID(ctx, tenant, upstream.ResourceServerID)
+			if err != nil {
+				return nil, err
+			}
+			if target != nil {
+				names = append(names, target.Name)
+			}
+		}
+		return names, nil
+	}
+	return nil, nil
 }
 
 func (d Deps) transactionRequest(c *echo.Context) (*oauthdomain.AuthorizationRequest, error) {

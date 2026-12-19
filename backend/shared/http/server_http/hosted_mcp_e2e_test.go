@@ -61,6 +61,118 @@ func managedMcpCall(t *testing.T, f *publicSetupPath, resource, token, name stri
 	return recorder
 }
 
+//spec:covers REQ-OAUTH2-091, REQ-OAUTH2-092, REQ-OAUTH2-127, REQ-OAUTH2-130, REQ-OAUTH2-131, REQ-OAUTH2-132: 二つの公開 URL と集約から上流ごとの資格情報で呼び出し、割当取消と上流の故障を独立に扱い、集約の同意に上流の接続先名を示す。
+func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
+	const first = "https://first.example/mcp"
+	const second = "https://second.example/mcp"
+	var firstUnavailable atomic.Bool
+	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() == first && firstUnavailable.Load() {
+			return nil, fmt.Errorf("first upstream unavailable")
+		}
+		if r.URL.String() != first && r.URL.String() != second {
+			t.Errorf("unexpected upstream: %s", r.URL)
+		}
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "DPoP ")
+		claims := unverifiedClaims(t, token)
+		if claims["aud"] != r.URL.String() || r.Header.Get("DPoP") == "" {
+			t.Errorf("wrong upstream credential: %v", claims)
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		result := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"result":{"upstream":%q}}`, r.URL.String())
+		if strings.Contains(string(body), `"method":"tools/list"`) {
+			result = `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_document","inputSchema":{"type":"object"}}]}}`
+		} else if r.Header.Get("Mcp-Name") != "read_document" || !strings.Contains(string(body), `"name":"read_document"`) {
+			t.Errorf("tool name not restored: %s", body)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(result))}, nil
+	})}
+	f := newPublicSetupPath(t, stack.WithAccessControl(), stack.WithManagedMcpHTTPClient(client))
+	owner := f.user(t, "aggregate-owner")
+	agentClient, key := f.keyClient(t, "read", "client_credentials")
+	agent := f.agent(t, owner, agentClient, "autonomous")
+	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
+	register := func(name, resource string) map[string]any {
+		return f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": name, "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
+	}
+	register("First upstream", first)
+	register("Second upstream", second)
+	base := stack.Issuer + "/realms/default/mcp/"
+	a, b, all := register("First", base+"first"), register("Second", base+"second"), register("All", base+"all")
+	upstream := func(path, url string, resource map[string]any) map[string]any {
+		return map[string]any{"path": path, "resource_server_id": resource["id"], "upstream_url": url, "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}
+	}
+	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{
+		"name": "Multiple upstreams", "hosting": "managed", "client_id": evaluator,
+		"upstreams":    []any{upstream("first", first, a), upstream("second", second, b)},
+		"aggregations": []any{map[string]any{"path": "all", "resource_server_id": all["id"], "members": []any{map[string]any{"upstream_path": "first"}, map[string]any{"upstream_path": "second"}}}},
+	}, f.admin, 201)
+	browserClient, _ := f.keyClient(t, "read", "authorization_code")
+	browser := f.s.Browser(t, "default")
+	_ = browser.Authorize(t, stack.AuthorizationQuery(setupVerifier, map[string]string{
+		"client_id": browserClient, "redirect_uri": setupRedirect, "scope": "read", "resource": base + "all", "prompt": "consent",
+	})).Body.Close()
+	browser.SignIn(t, "aggregate-owner", setupPassword)
+	transaction := browser.Transaction(t)
+	if !reflectStrings(transaction["aggregation_resource_names"], "First", "Second") {
+		t.Fatalf("aggregation consent: %v", transaction)
+	}
+	browser.Consent(t, "allow")
+	assignment := func(server map[string]any) map[string]any {
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent}
+	}
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment(a), assignment(b), assignment(all)}}, f.admin, 200)
+	issue := func(path string) string {
+		return setupString(t, f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {base + path}}, 200), "access_token")
+	}
+	at, bt, aggregateToken := issue("first"), issue("second"), issue("all")
+	call := func(path, token, name, expected string) {
+		t.Helper()
+		rec := managedMcpCall(t, f, base+path, token, name, 200)
+		if !strings.Contains(rec.Body.String(), expected) {
+			t.Fatalf("wrong upstream response: %s", rec.Body)
+		}
+	}
+	list := func(want ...string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", base+"all", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", "tools/list")
+		req.Header.Set("Authorization", "Bearer "+aggregateToken)
+		rec := httptest.NewRecorder()
+		f.s.Echo.ServeHTTP(rec, req)
+		var result struct {
+			Result struct{ Tools []struct{ Name string } }
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &result) != nil || len(result.Result.Tools) != len(want) {
+			t.Fatalf("aggregate list: %d %s", rec.Code, rec.Body)
+		}
+		for i, name := range want {
+			if result.Result.Tools[i].Name != name {
+				t.Fatalf("aggregate tool name: %v, want %s", result.Result.Tools, name)
+			}
+		}
+	}
+	call("first", at, "read_document", first)
+	call("second", bt, "read_document", second)
+	list("first_read_document", "second_read_document")
+	call("all", aggregateToken, "first_read_document", first)
+	call("all", aggregateToken, "second_read_document", second)
+	firstUnavailable.Store(true)
+	list("second_read_document")
+	call("all", aggregateToken, "second_read_document", second)
+	firstUnavailable.Store(false)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{assignment(a)}}, f.admin, 200)
+	managedMcpCall(t, f, base+"first", at, "read_document", 403)
+	managedMcpCall(t, f, base+"all", aggregateToken, "first_read_document", 403)
+	call("second", bt, "read_document", second)
+	list("second_read_document")
+}
+
 //spec:covers REQ-TOKENVAULT-016, REQ-OAUTH2-092, REQ-OAUTH2-101: 本人の連携と復旧の案内を通し、別本人の接続へ退避せず、401 の MCP 操作を再送しない。
 func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	var sent []string
@@ -116,7 +228,8 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "resource": stack.Issuer + "/realms/default/mcp/vault", "scopes": []string{"read"}}, f.admin, 201)
+	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed vault", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "vault", "resource_server_id": server["id"], "upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	for _, subject := range []struct{ kind, id string }{{"user", alice}, {"agent", agent}} {
 		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
@@ -284,12 +397,13 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	// delete_document は変更度を宣言せず、「すべて」の段階にだけ含める。
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
+	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	if !strings.HasPrefix(resource, stack.Issuer+"/realms/default/mcp/") {
 		t.Fatalf("non-canonical resource: %s", resource)
 	}
-	jwk := server["gateway_dpop_jwk"].(map[string]any)
+	jwk := gateway["gateway_dpop_jwk"].(map[string]any)
 	jkt, err := tokens_jose.ValidatePublicSigningJWK(jwk)
 	if err != nil {
 		t.Fatalf("private or invalid gateway key: %v", err)
@@ -350,15 +464,16 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 		}
 	}
 	hold.Store(false)
-	path := "/api/admin/v1/mcp-resource-servers/" + setupString(t, server, "id")
+	path := "/api/admin/v1/mcp-gateways/" + setupString(t, gateway, "id")
 	// read_document は読み取りの段階に含めたまま、条件だけを替える。
 	hosting := func(toolRule map[string]any) map[string]any {
 		rule := maps.Clone(toolRule)
 		rule["impact"] = "none"
-		return map[string]any{"hosting": map[string]any{
+		return map[string]any{"upstreams": []any{map[string]any{
+			"path": "documents", "resource_server_id": server["id"],
 			"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange",
 			"gateway_rules": map[string]any{"tools": map[string]any{"read_document": rule}},
-		}}
+		}}}
 	}
 	lastVersion := ""
 	for _, tc := range []struct {
@@ -377,7 +492,7 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 		{map[string]any{"require_approval": true}, "{}", 403, true},
 	} {
 		updated := f.request(t, "PATCH", path, hosting(tc.fields), f.admin, 200)
-		saved := updated["hosting"].(map[string]any)["gateway_rules"].(map[string]any)
+		saved := updated["upstreams"].([]any)[0].(map[string]any)["gateway_rules"].(map[string]any)
 		version := setupString(t, saved, "version")
 		if len(version) != 64 || version == lastVersion {
 			t.Fatalf("rule version: %q, previous %q", version, lastVersion)
@@ -394,7 +509,7 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	}
 	f.request(t, "PATCH", path, hosting(map[string]any{"unknown": true}), f.admin, 400)
 	f.request(t, "PATCH", path, hosting(map[string]any{"deny_when": "false" + strings.Repeat(" ", 1020)}), f.admin, 422)
-	saved := f.request(t, "GET", path, nil, f.admin, 200)["hosting"].(map[string]any)["gateway_rules"].(map[string]any)
+	saved := f.request(t, "GET", path, nil, f.admin, 200)["upstreams"].([]any)[0].(map[string]any)["gateway_rules"].(map[string]any)
 	if saved["version"] != lastVersion {
 		t.Fatalf("invalid update changed the rule version: %v", saved)
 	}

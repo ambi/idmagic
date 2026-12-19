@@ -68,16 +68,23 @@ func newDiscoveryFixture(t *testing.T, resource, issuer string, upstream *httpte
 	servers.Seed(&oauthdomain.McpResourceServer{
 		TenantID: "tenant-a", ID: "server-a", Resource: resource, Name: "MCP", Scopes: []string{}, State: oauthdomain.McpResourceServerActive,
 	})
+	gateways := db_memory.NewMcpGatewayRepository()
+	if err := gateways.Create(context.Background(), &oauthdomain.McpGateway{
+		TenantID: "tenant-a", ID: "gateway-a", Name: "Gateway", Hosting: oauthdomain.McpGatewaySelfHosted, ClientID: "evaluator",
+		Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "mcp", ResourceServerID: "server-a"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	target, err := url.Parse(upstream.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return discoveryFixture{
 		deps: McpToolDiscoveryDeps{
-			Servers: servers, Limiter: rlmemory.NewRateLimiter(nil),
+			Gateways: gateways, Servers: servers, Limiter: rlmemory.NewRateLimiter(nil),
 			Fetcher: redirectFetcher{upstream: target, client: upstream.Client()}, Tokens: discoveryTokens{},
 		},
-		in: McpToolDiscoveryRequest{TenantID: "tenant-a", ServerID: "server-a", ActorUserID: "admin", Issuer: issuer},
+		in: McpToolDiscoveryRequest{TenantID: "tenant-a", GatewayID: "gateway-a", UpstreamPath: "mcp", ActorUserID: "admin", Issuer: issuer},
 	}
 }
 

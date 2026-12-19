@@ -30,7 +30,7 @@ func (d Deps) handleWAG(c *echo.Context) error {
 	ctx, cancel := d.OperationContext(request.Context())
 	defer cancel()
 	out, err := tokenusecases.RedeemWAG(ctx, tokenusecases.RedeemWAGDeps{
-		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
+		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
 	}, tokenusecases.RedeemWAGInput{
 		TenantID: tenantID, Audience: support.RequestIssuer(c, d.Issuer), Assertion: request.PostFormValue("assertion"),
 		Resource: request.PostFormValue("resource"), Scope: request.PostFormValue("scope"),
@@ -56,9 +56,15 @@ func (d Deps) rejectWAGRequest(c *echo.Context, reason, code, description string
 }
 
 func (d Deps) canIntrospectWAG(c *echo.Context, clientID string, audience []string) (bool, error) {
-	if len(audience) != 1 || clientID == "" || d.McpResourceServerRepo == nil {
+	if len(audience) != 1 || clientID == "" || d.McpResourceServerRepo == nil || d.McpGatewayRepo == nil {
 		return false, nil
 	}
-	server, err := d.McpResourceServerRepo.FindByResource(c.Request().Context(), support.RequestTenantID(c), audience[0])
-	return server != nil && server.IsActive() && server.ClientID == clientID, err
+	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
+	server, err := d.McpResourceServerRepo.FindByResource(ctx, tenantID, audience[0])
+	if err != nil || server == nil || !server.IsActive() {
+		return false, err
+	}
+	// 接続先を中継する Gateway の評価用クライアントだけがトークンを確かめられる。
+	gateway, err := d.McpGatewayRepo.FindByResourceServer(ctx, tenantID, server.ID)
+	return gateway != nil && gateway.ClientID == clientID, err
 }

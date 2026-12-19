@@ -32,6 +32,9 @@ import (
 
 const (
 	evalResourceServerClient = "rs-evaluator"
+	// evalGatewayID と evalUpstreamPath は、評価用クライアントを束縛したセルフホスト型の Gateway とその上流である。
+	evalGatewayID            = "00000000-0000-4000-8000-0000000000a7"
+	evalUpstreamPath         = "agent"
 	evalResourceServerSecret = "rs-evaluator-secret"
 	evalOtherResource        = "https://mcp.other.example/"
 )
@@ -108,9 +111,16 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.ClientID = evalResourceServerClient
 	server.AccessRules = []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}}}
 	if err := f.s.McpResourceServers.Save(context.Background(), server); err != nil {
+		t.Fatal(err)
+	}
+	// 評価用クライアントは、接続先を中継するセルフホスト型の Gateway の登録から接続先を決める (REQ-OAUTH2-127)。
+	if err := f.s.McpGateways.Create(context.Background(), &oauthdomain.McpGateway{
+		TenantID: tenancydomain.DefaultTenantID, ID: evalGatewayID, Name: "Evaluator", Hosting: oauthdomain.McpGatewaySelfHosted,
+		ClientID: evalResourceServerClient, Upstreams: []oauthdomain.McpGatewayUpstream{{Path: evalUpstreamPath, ResourceServerID: server.ID}},
+		Aggregations: []oauthdomain.McpGatewayAggregation{}, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -336,7 +346,7 @@ func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 }
 
 func evalForm(token string) url.Values {
-	return url.Values{"token": {token}, "resource_type": {"document"}, "resource_id": {"d1"}, "relation": {"viewer"}}
+	return url.Values{"token": {token}, "resource": {agentRevocationResource}, "resource_type": {"document"}, "resource_id": {"d1"}, "relation": {"viewer"}}
 }
 
 func requireReason(t *testing.T, body map[string]any, reason string) {
@@ -359,6 +369,7 @@ func (f *resourceAccessFixture) businessServer(transport http.RoundTripper) *bus
 		EvaluateURL: stack.Issuer + "/realms/default/resource-access/evaluate",
 		ClientID:    evalResourceServerClient, ClientSecret: evalResourceServerSecret,
 		PublicBaseURL: agentRevocationResource,
+		Resource:      agentRevocationResource,
 		HTTPClient:    &http.Client{Transport: transport},
 	}.Protect(func(r *http.Request) pep.Operation {
 		return pep.Operation{ResourceType: "document", ResourceID: strings.TrimPrefix(r.URL.Path, "/documents/"), Relation: "viewer"}

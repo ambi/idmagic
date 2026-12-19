@@ -352,8 +352,6 @@ function McpConnectionCheckCard({
     switch (gap) {
       case 'registration_inactive':
         return { text: t.gapRegistrationInactive, href: serverEdit }
-      case 'registration_no_client':
-        return { text: t.gapRegistrationNoClient, href: serverEdit }
       case 'assignment_agent_inactive':
         return { text: t.gapAssignmentAgentInactive, href: agentPage('/edit') }
       case 'assignment_no_credentials':

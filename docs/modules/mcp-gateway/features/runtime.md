@@ -26,8 +26,7 @@ IdMagic の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数
 | `mode` | `proxy` は自分で上流へ転送する。`envoy_ext_authz` は Envoy の判定の入口になり、転送しない | `proxy` |
 | `listen` | MCP クライアントか Envoy を受ける待ち受けのアドレス | 必須 |
 | `metrics_listen` | 指標を公開する待ち受けのアドレス | なし（公開しない） |
-| `resource` | 登録の `resource` と同じ、ゲートウェイの公開 URL。経路がゲートウェイの MCP の入口になる | 必須 |
-| `upstream` | 保護する MCP サーバーの MCP の入口の URL | `proxy` では必須。`envoy_ext_authz` では指定できない |
+| `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | 必須 |
 | `idmagic.realm_url` | テナントの realm の `https://` の URL | 必須 |
 | `idmagic.ca_file` | IdMagic のサーバーの証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
 | `idmagic.evaluate` | `true` なら手元の判定の後に IdMagic の評価を呼ぶ。`false` なら評価を呼ばず、手元の判定だけで転送する（[REQ-MCPGATEWAY-020](#req-mcpgateway-020-評価を呼ばない構成は手元の判定だけで転送する)） | `true` |
@@ -36,7 +35,15 @@ IdMagic の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数
 | `idmagic.timeout` | 一回の評価と公開鍵の取得の上限 | `5s` |
 | `allowed_origins` | 受け入れる `Origin` の値の一覧 | なし |
 | `max_body_bytes` | 要求の本文の上限 | `4194304` |
-| `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic に登録した `resource`。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
+
+`upstreams` の各項目は、一つの MCP サーバーとその接続先を表す。
+IdMagic の Gateway の登録の上流（[REQ-OAUTH2-127](../../oauth2/features/admin-access.md#req-oauth2-127-gateway-の登録は接続先と別に配置方法評価用クライアント上流の一覧を持って保存される)）と、`resource` で対応する。
+
+| 項目 | 内容 | デフォルト値 |
+| --- | --- | --- |
+| `resource` | 上流の接続先の `resource` と同じ、この上流の公開 URL。経路がこの上流の MCP の入口になる | 必須 |
+| `upstream` | 保護する MCP サーバーの MCP の入口の URL | `proxy` では必須。`envoy_ext_authz` では指定できない |
+| `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic の Gateway の上流に登録した宛先。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
 | `rules` | ツールごとの変更度と規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールを変更度のないツールとして扱い、規則を適用しない） |
 
@@ -138,9 +145,9 @@ rules:
 
 ### 公開 URL と登録の関係
 
-MCP クライアントは `resource` を宛先としてトークンを取得し、DPoP の証明の `htu` に `resource` を書く。
-ゲートウェイは `htm` を `POST`、`htu` を `resource` として評価へ渡す。
-このため `htu` は常に登録の `resource` の配下であり、前段のプロキシで内部の URL が変わっても値は変わらない。
+MCP クライアントは上流の `resource` を宛先としてトークンを取得し、DPoP の証明の `htu` に `resource` を書く。
+ゲートウェイは、要求の経路から上流を決め（[REQ-MCPGATEWAY-022](#req-mcpgateway-022-ゲートウェイは要求の経路から上流を決めどの上流にも当たらない要求を評価しない)）、評価の要求の `resource` にその上流の `resource`、`htm` に `POST`、`htu` に `resource` を渡す。
+このため `htu` は常に上流の接続先の `resource` の配下であり、前段のプロキシで内部の URL が変わっても値は変わらない。
 
 ## 操作
 
@@ -148,19 +155,27 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### REQ-MCPGATEWAY-001 設定の誤りでは起動せず、シークレットをログへ出さない
 
-- 必須の項目がないか、未知のキーがあるか、`resource`、`upstream`、`realm_url` の URL が不正な場合、McpGateway は、起動せず、標準エラーへ理由を出して 0 以外で終了する。
-- `realm_url` か `resource` が `https://` でない場合、McpGateway は、起動しない。
+- 必須の項目がないか、未知のキーがあるか、上流の `resource`、`upstream`、`realm_url` の URL が不正な場合、McpGateway は、起動せず、標準エラーへ理由を出して 0 以外で終了する。
+- `realm_url` か上流の `resource` が `https://` でない場合、McpGateway は、起動しない。
+- `upstreams` が空か 51 件以上であるか、二つの上流の `resource` の経路が同じであるか、一方の経路がもう一方の経路の `/` 区切りの前方にある場合、McpGateway は、起動しない。
 - `mode` が `proxy` と `envoy_ext_authz` のどちらでもないか、`mode` が `envoy_ext_authz` で `upstream` を持つ場合、McpGateway は、起動しない。
 - `downstream.resource` が `https://` の URL でないか、`downstream.dpop_key_file` を P-256 の秘密鍵として読めないか、`mode` が `envoy_ext_authz` で `downstream` を持つ場合、McpGateway は、起動しない。
-- `rules` が [REQ-MCPGATEWAY-016](#req-mcpgateway-016-規則は検証を通ったものだけを使い版は内容から決まる) の検証を通らない場合、McpGateway は、起動しない。
+- 上流の `rules` が [REQ-MCPGATEWAY-016](#req-mcpgateway-016-規則は検証を通ったものだけを使い版は内容から決まる) の検証を通らない場合、McpGateway は、起動しない。
 - `idmagic.evaluate` が `true` で `idmagic.client_id` か `idmagic.client_secret_file` がない場合、McpGateway は、起動しない。
-- `idmagic.evaluate` が `false` で、`downstream` を持つか、規則が `require_approval` か `require_approval_when` を持つ場合、McpGateway は、起動しない（REQ-MCPGATEWAY-020）。
+- `idmagic.evaluate` が `false` で、どれかの上流が `downstream` を持つか、規則が `require_approval` か `require_approval_when` を持つ場合、McpGateway は、起動しない（REQ-MCPGATEWAY-020）。
 - ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、ツールの引数を含めない。
 - **判断**：`resource` にも `https://` を求める。トークンの宛先と DPoP の `htu` になる値であり、TLS を前段で終端しても利用者から見える URL は `https://` である。
 
+#### REQ-MCPGATEWAY-022 ゲートウェイは要求の経路から上流を決め、どの上流にも当たらない要求を評価しない
+
+- 要求を受けたとき、McpGateway は、要求の経路と一致する `resource` の経路を持つ上流を選び、その上流の `upstream`、`downstream`、`rules` で以降の検査、評価、転送を行う。
+- 要求の経路がどの上流の `resource` の経路とも一致しない場合、McpGateway は、保護リソースのメタデータを除いて 404 を返し、評価せず、どの上流へも送らない。
+- `envoy_ext_authz` で判定を求められたとき、McpGateway は、Envoy が渡した元の要求の経路で上流を選ぶ。
+- 一つの上流の評価、交換、転送が失敗したとき、McpGateway は、ほかの上流への要求を変わらず処理する。
+- **判断**：上流を経路で選ぶ。MCP クライアントは上流ごとの公開 URL へ接続し、トークンの `aud` も上流ごとに異なるので、経路のほかに上流を選ぶ手がかりは要らない。経路の前方一致を起動時に拒否するのは、一致を最長一致の規則に頼らせないためである。
+
 #### REQ-MCPGATEWAY-002 解釈できない要求は評価せず上流へ送らない
 
-- `resource` の経路以外への要求を受けたとき、McpGateway は、保護リソースのメタデータを除いて 404 を返す。
 - `POST` 以外の方法を受けたとき、McpGateway は、405 と `Allow: POST` を返す。
 - `Origin` があり `allowed_origins` にない場合、McpGateway は、403 を返す。
 - `Content-Type` が `application/json` でないか、`Content-Encoding` が `identity` 以外の場合、McpGateway は、415 を返す。
@@ -246,7 +261,9 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### REQ-MCPGATEWAY-005 保護リソースのメタデータを公開する
 
-- `/.well-known/oauth-protected-resource` か、その後に `resource` の経路を続けた位置への `GET` を受けたとき、McpGateway は、評価を呼ばず、`resource`、`authorization_servers` に `idmagic.realm_url`、`scopes_supported` に三つの段階のスコープを持つ JSON を 200 で返す。
+- `/.well-known/oauth-protected-resource` の後に上流の `resource` の経路を続けた位置への `GET` を受けたとき、McpGateway は、評価を呼ばず、その上流の `resource`、`authorization_servers` に `idmagic.realm_url`、`scopes_supported` に三つの段階のスコープを持つ JSON を 200 で返す。
+- 上流が一つだけの間、`/.well-known/oauth-protected-resource` への `GET` を受けたとき、McpGateway は、その上流のメタデータを 200 で返す。
+- 上流が二つ以上ある間、`/.well-known/oauth-protected-resource` への `GET` を受けたとき、McpGateway は、404 を返す。
 - **判断**：`scopes_supported` に三つとも載せる理由は [REQ-OAUTH2-126](../../oauth2/features/token.md#req-oauth2-126-接続先の保護リソースのメタデータは段階のスコープを広告する) にある。
 - **判断**：改修しないサーバーはゲートウェイの `resource` を知らないので、RFC 9728 の文書はゲートウェイが返す。MCP クライアントはこの文書から認可サーバーを見つける。
 - **上位の要件**：マネージド型のメタデータは [REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する) が定める。
@@ -287,12 +304,12 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### REQ-MCPGATEWAY-008 `downstream` があれば許可した呼び出しごとに下流宛のトークンへ差し替える
 
-- `downstream` があるとき、McpGateway は、評価の要求の `token_exchange_resource` に `downstream.resource` を載せる。
+- 要求を受けた上流が `downstream` を持つとき、McpGateway は、評価の要求の `token_exchange_resource` にその上流の `downstream.resource` を載せる。
 - 許可の判断と `token_exchange_grant` を受けたとき、McpGateway は、提示されたトークンと許可を `downstream.dpop_key_file` の鍵の証明とともに `/token` で交換し、結果を `Authorization: DPoP` と `downstream.resource` を `htu` にした新しい証明で上流へ一回だけ転送する。
 - 許可の判断に `token_exchange_grant` がないか、交換が失敗した場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
 - 交換の結果の `token_type` が `DPoP` でない場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
 - 交換が失敗した要求を記録するとき、McpGateway は、結果を `unavailable`、判断の理由を `token_exchange_failed` にし、トークンと許可をログへ出さない。
-- `downstream` がないとき、McpGateway は、`token_exchange_resource` を送らず、交換しない。
+- 要求を受けた上流が `downstream` を持たないとき、McpGateway は、`token_exchange_resource` を送らず、交換しない。
 - **判断**：トークンを呼び出しごとに得て、再利用しない。REQ-OAUTH2-079 の許可は一回限りで、結果を保持しないことでゲートウェイを状態のないままにできる。
 - **判断**：`htu` に `downstream.resource` を使う。REQ-MCPGATEWAY の公開 URL と同じ考え方で、下流の前段で内部の URL が変わっても値は変わらない。
 
@@ -464,7 +481,7 @@ API キーや独自の OAuth を求める上流には、ゲートウェイが資
 指標の待ち受けは認証を持たないので、内部のネットワークにだけ公開する。
 
 下流の DPoP の鍵のファイルは、クライアントシークレットと同じく、ゲートウェイを動かすアカウントだけが読めるように置く。
-下流へ差し替えるとき、IdMagic の登録の上流の宛先（[REQ-OAUTH2-117](../../oauth2/features/admin-access.md#req-oauth2-117-管理者はセルフホスト型の登録に上流の宛先を設定できる)）を `downstream.resource` と同じ値にする。評価用のクライアントのグラントとスコープは、IdMagic が宛先から導く。
+下流へ差し替えるとき、IdMagic の登録の上流の宛先（[REQ-OAUTH2-117](../../oauth2/features/admin-access.md#req-oauth2-117-セルフホスト型の-gateway-の上流は交換で得るトークンの宛先を持てる)）を `downstream.resource` と同じ値にする。評価用のクライアントのグラントとスコープは、IdMagic が宛先から導く。
 
 `envoy_ext_authz` では、上流へ Envoy 以外から到達できず、Envoy のすべての経路が `ext_authz` を通ることが執行の前提になる。
 `allowed_headers` から `origin` を除くと `Origin` の検査だけが効かなくなり、ゲートウェイから検出できない。

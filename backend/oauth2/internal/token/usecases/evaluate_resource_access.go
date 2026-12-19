@@ -55,7 +55,9 @@ func validateGatewayRule(g rules.Result) error {
 
 // ResourceAccessDeps は評価の境界である。Tokens は失効の判定まで済ませた結果を返す。
 type ResourceAccessDeps struct {
-	Servers   oauthports.McpResourceServerRepository
+	Servers oauthports.McpResourceServerRepository
+	// Gateways は評価用クライアントに束縛した Gateway を解決する (REQ-OAUTH2-062)。
+	Gateways  oauthports.McpGatewayRepository
 	Tokens    oauthports.TokenIntrospector
 	Clients   oauthports.OAuth2ClientRepository
 	Relations accessports.RelationChecker
@@ -80,8 +82,15 @@ const resourceAccessLimitPolicyID = "resource_access_rule_limit"
 // ResourceAccessRequest は 1 回の評価の入力である。ClientID は認証済みの値で、主体と行為者は
 // 受け取らない。
 type ResourceAccessRequest struct {
-	TenantID              string
-	ClientID              string
+	TenantID string
+	ClientID string
+	// Resource は要求を受けた上流の接続先の resource で、Gateway の上流か集約の中から接続先を決める。
+	Resource string
+	// AggregateResource は集約の公開 URL への要求で、集約の接続先の resource である。トークンの宛先、提示の
+	// 証明、承認は集約の接続先で確かめ、割当は集約と上流の両方で確かめる (REQ-OAUTH2-131)。内部の転送だけが設定する。
+	AggregateResource string
+	// AggregateToolName は集約で MCP クライアントが示したツール名で、承認の明細の識別子にする。
+	AggregateToolName     string
 	Token                 string
 	ResourceType          string
 	ResourceID            string
@@ -139,17 +148,15 @@ type ResourceAccessDecision struct {
 // EvaluateResourceAccess は登録、規則、トークン、提示の証明、関係の判定の論理積で許可する。
 // error は評価不能を表し、呼び出し側はこれを許可へ退避してはならない。
 func EvaluateResourceAccess(ctx context.Context, deps ResourceAccessDeps, in ResourceAccessRequest, now time.Time) (ResourceAccessDecision, error) {
-	if deps.Servers == nil || deps.Tokens == nil || deps.Relations == nil {
+	if deps.Servers == nil || deps.Gateways == nil || deps.Tokens == nil || deps.Relations == nil {
 		return ResourceAccessDecision{}, ErrResourceAccessNotConfigured
 	}
-	server, err := deps.Servers.FindByClientID(ctx, in.TenantID, in.ClientID)
+	target, err := resolveGatewayTarget(ctx, deps, in)
 	if err != nil {
 		return ResourceAccessDecision{}, err
 	}
-	if server == nil || !server.IsActive() {
-		return ResourceAccessDecision{}, ErrResourceServerNotRegistered
-	}
-	decision, audit, err := evaluateForServer(ctx, deps, server, in, now)
+	server := target.server
+	decision, audit, err := evaluateForServer(ctx, deps, target, in, now)
 	if err != nil {
 		return ResourceAccessDecision{}, err
 	}
@@ -213,9 +220,78 @@ func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accesspor
 	return audit
 }
 
+// evaluationTarget は評価の対象である。server は規則、上限、交換先を持つ接続先で、presented はトークンが
+// 宛てられた接続先である。集約を経た要求でだけ二つは異なる (REQ-OAUTH2-131)。
+type evaluationTarget struct {
+	server           *oauthdomain.McpResourceServer
+	presented        *oauthdomain.McpResourceServer
+	exchangeResource string
+}
+
+func (t evaluationTarget) viaAggregate() bool { return t.presented.ID != t.server.ID }
+
+// resolveGatewayTarget は評価用クライアントに束縛した Gateway の上流か集約のうち、接続先の resource が要求の
+// resource と一致する有効な接続先と、その上流の交換先を返す。集約を経た要求では、上流が集約に載っていることも
+// 求める。見つからなければ ErrResourceServerNotRegistered を返す。
+func resolveGatewayTarget(ctx context.Context, deps ResourceAccessDeps, in ResourceAccessRequest) (evaluationTarget, error) {
+	gateway, err := deps.Gateways.FindByClientID(ctx, in.TenantID, in.ClientID)
+	if err != nil {
+		return evaluationTarget{}, err
+	}
+	if gateway == nil || in.Resource == "" {
+		return evaluationTarget{}, ErrResourceServerNotRegistered
+	}
+	server, err := activeGatewayServer(ctx, deps, gateway, in.TenantID, in.Resource)
+	if err != nil || server == nil {
+		return evaluationTarget{}, err
+	}
+	target := evaluationTarget{server: server, presented: server}
+	upstream, isUpstream := gateway.UpstreamForResourceServer(server.ID)
+	if isUpstream {
+		target.exchangeResource = upstream.TokenExchangeResource()
+	}
+	if in.AggregateResource == "" {
+		return target, nil
+	}
+	aggregate, err := activeGatewayServer(ctx, deps, gateway, in.TenantID, in.AggregateResource)
+	if err != nil || aggregate == nil {
+		return evaluationTarget{}, err
+	}
+	for _, aggregation := range gateway.Aggregations {
+		if aggregation.ResourceServerID != aggregate.ID || !isUpstream {
+			continue
+		}
+		if _, ok := aggregation.Member(upstream.Path); ok {
+			target.presented = aggregate
+			return target, nil
+		}
+	}
+	return evaluationTarget{}, ErrResourceServerNotRegistered
+}
+
+// activeGatewayServer は Gateway の上流か集約の、resource が一致する有効な接続先を返す。なければ
+// ErrResourceServerNotRegistered を返す。
+func activeGatewayServer(ctx context.Context, deps ResourceAccessDeps, gateway *oauthdomain.McpGateway, tenantID, resource string) (*oauthdomain.McpResourceServer, error) {
+	server, err := deps.Servers.FindByResource(ctx, tenantID, resource)
+	if err != nil {
+		return nil, err
+	}
+	if server == nil || !server.IsActive() || !slices.Contains(gateway.ResourceServerIDs(), server.ID) {
+		return nil, ErrResourceServerNotRegistered
+	}
+	return server, nil
+}
+
 func evaluateForServer(
-	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, in ResourceAccessRequest, now time.Time,
+	ctx context.Context, deps ResourceAccessDeps, target evaluationTarget, in ResourceAccessRequest, now time.Time,
 ) (ResourceAccessDecision, evaluationAudit, error) {
+	server, presented, exchangeResource := target.server, target.presented, target.exchangeResource
+	// 承認は MCP クライアントが見た接続先とツール名で扱う。集約では上流ごとのツール名を区別するため、
+	// 名前空間付きの名前を識別子にする (REQ-OAUTH2-131)。
+	approvalIn := in
+	if target.viaAggregate() && in.AggregateToolName != "" {
+		approvalIn.ResourceID = in.AggregateToolName
+	}
 	if in.ToolImpact != "" && (!in.ToolImpact.Valid() || in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke) {
 		return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidToolImpact
 	}
@@ -240,11 +316,11 @@ func evaluateForServer(
 	if err != nil {
 		return ResourceAccessDecision{}, evaluationAudit{}, err
 	}
-	if token == nil || !token.Active || !slices.Contains(token.Aud, server.Resource) {
+	if token == nil || !token.Active || !slices.Contains(token.Aud, presented.Resource) {
 		return denyResourceAccess(reasonFor(oauthdomain.ReasonTokenRejected)), evaluationAudit{}, nil
 	}
 	audit := evaluationAudit{tokenID: token.JTI}
-	proved, err := senderProofHolds(ctx, deps, server, token, in, now)
+	proved, err := senderProofHolds(ctx, deps, presented, token, in, now)
 	if err != nil {
 		return ResourceAccessDecision{}, audit, err
 	}
@@ -267,17 +343,24 @@ func evaluateForServer(
 		return denyResourceAccess(oauthdomain.ReasonPrincipalUnresolved), audit, nil
 	}
 	scope := token.Scope
-	if operation.Preparation {
-		satisfied, reason, prepErr := preparationScopes(ctx, deps.Relations, server, subject, actors, strings.Fields(token.Scope))
-		if prepErr != nil {
-			return ResourceAccessDecision{}, audit, prepErr
+	// 集約を経た要求は、集約の接続先と上流の接続先の両方の割当を求める (REQ-OAUTH2-131)。
+	assigned := []*oauthdomain.McpResourceServer{server}
+	if target.viaAggregate() {
+		assigned = append(assigned, presented)
+	}
+	for _, checked := range assigned {
+		if operation.Preparation {
+			satisfied, reason, prepErr := preparationScopes(ctx, deps.Relations, checked, subject, actors, strings.Fields(scope))
+			if prepErr != nil {
+				return ResourceAccessDecision{}, audit, prepErr
+			}
+			if reason != "" {
+				return denyResourceAccess(reason), audit, nil
+			}
+			scope = satisfied
+			continue
 		}
-		if reason != "" {
-			return denyResourceAccess(reason), audit, nil
-		}
-		scope = satisfied
-	} else {
-		relation, err := operationPermission(ctx, deps, server, operation, in, subject, actors, strings.Fields(token.Scope))
+		relation, err := operationPermission(ctx, deps, checked, operation, in, subject, actors, strings.Fields(token.Scope))
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
@@ -297,9 +380,9 @@ func evaluateForServer(
 			return denyResourceAccess(oauthdomain.ReasonConditionIndeterminate), audit, nil
 		case rules.RequireApproval:
 			approvalRequired = true
-			holds := oauthdomain.HoldsApprovedOperationDetail(token.AuthorizationDetails, server.Resource, in.Relation, in.ResourceID)
+			holds := oauthdomain.HoldsApprovedOperationDetail(token.AuthorizationDetails, presented.Resource, approvalIn.Relation, approvalIn.ResourceID)
 			if !byReference && (token.ApprovalRequestID == "" || !holds) {
-				return denyApproval(server, in, oauthdomain.ReasonApprovalRequired), audit, nil
+				return denyApproval(presented, approvalIn, oauthdomain.ReasonApprovalRequired), audit, nil
 			}
 			if in.OperationKey == "" {
 				return ResourceAccessDecision{}, audit, ErrOperationKeyRequired
@@ -309,13 +392,13 @@ func evaluateForServer(
 	// 承認の使用権と上限の回数を減らす前に断る。交換先は登録が一つだけ決める (REQ-OAUTH2-079)。
 	// 交換の派生は承認を引き継がないので、承認の操作には出さない。
 	// 外部ワークロードを subject にした交換は定めていないので、許可を出さない (REQ-OAUTH2-115)。
-	if in.TokenExchangeResource != "" && (approvalRequired || in.TokenExchangeResource != server.TokenExchangeResource() || token.JTI == "" ||
+	if in.TokenExchangeResource != "" && (approvalRequired || in.TokenExchangeResource != exchangeResource || token.JTI == "" ||
 		token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
 		return denyResourceAccess(oauthdomain.ReasonTokenExchangeNotPermitted), audit, nil
 	}
 	var approval *matchedApproval
 	if approvalRequired && byReference {
-		outcome, err := resolveStartedApproval(ctx, deps, server, token, subject, in, now)
+		outcome, err := resolveStartedApproval(ctx, deps, presented, token, subject, approvalIn, now)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
@@ -324,12 +407,12 @@ func evaluateForServer(
 		}
 		approval = outcome.matched
 	} else if approvalRequired {
-		matched, reason, err := matchApprovedOperation(ctx, deps, server, token, in, now)
+		matched, reason, err := matchApprovedOperation(ctx, deps, presented, token, approvalIn, now)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
 		if reason != "" {
-			return denyApproval(server, in, reason), audit, nil
+			return denyApproval(presented, approvalIn, reason), audit, nil
 		}
 		approval = matched
 	}
@@ -350,7 +433,7 @@ func evaluateForServer(
 			return ResourceAccessDecision{}, audit, err
 		}
 		if reason != "" {
-			return denyApproval(server, in, reason), audit, nil
+			return denyApproval(presented, approvalIn, reason), audit, nil
 		}
 		approved = use
 	}
@@ -616,9 +699,9 @@ func actIsResourceServer(ctx context.Context, deps ResourceAccessDeps, tenantID 
 	if subject.Type != oauthdomain.PrincipalTypeAgent || clientID == "" || act["act"] != nil {
 		return false, nil
 	}
-	server, err := deps.Servers.FindByClientID(ctx, tenantID, clientID)
+	gateway, err := deps.Gateways.FindByClientID(ctx, tenantID, clientID)
 	if err != nil {
 		return false, err
 	}
-	return server != nil && server.IsActive(), nil
+	return gateway != nil, nil
 }

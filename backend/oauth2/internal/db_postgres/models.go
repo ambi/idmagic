@@ -33,20 +33,29 @@ type CrossAppAccessRedeemPolicy struct {
 	CreatedAt  time.Time
 }
 
+type McpGateway struct {
+	TenantID     string
+	ID           string
+	Name         string
+	Hosting      string
+	ClientID     string
+	Upstreams    []byte
+	Aggregations []byte
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
 type McpResourceServer struct {
 	TenantID         string
 	ID               string
 	Resource         string
 	Name             string
 	Scopes           []byte
-	ClientID         pgtype.Text
 	AccessRules      []byte
-	Hosting          []byte
 	State            string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	ScopeHints       []byte
-	Downstream       []byte
 	AiApplicationIds []byte
 }
 

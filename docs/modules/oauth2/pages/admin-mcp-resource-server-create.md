@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-create`　`/admin/mcp-resource-servers/new`
 
-接続先と認証・アクセス規則を登録する
+リソース識別子とスコープで接続先を登録する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | リソースサーバー一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 既存アプリケーションの利用または新規作成、接続 URL、リソース識別子と認証、マネージド型の Gateway の規則とツール以外の操作の規則、スコープの個人データの扱いと申告の説明、登録結果、初期資格情報と、段階の説明と規則のひな形を含む Gateway の設定例の表示、マネージド型の対応条件と準備手順、作成途中の失敗時は作成済みの対象を保持 |
+| 表示内容 | リソース識別子、名前とスコープ、ツール以外の操作の規則、スコープの個人データの扱いと申告の説明、Gateway を使う接続先は Gateway の画面で上流として作ることの案内 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 常時 | IdMagic.Application.Operations.CreateAdminApplication、IdMagic.Application.Operations.UpdateApplicationOidcConfig、IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 必要なアプリケーションと接続先を登録し結果を表示する | [MCP リソースサーバーの登録](admin-mcp-resource-server-create.md) / success | 対象の識別子と操作の入力値 |
-| edit | success | ツールを設定 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
-| cancel | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
+| save | ready | 登録 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 接続先の画面を開く | [接続先](admin-mcp-resource-server-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態
 

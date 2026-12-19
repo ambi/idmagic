@@ -310,8 +310,6 @@ model McpResourceServer {
   @doc("このリソースにアクセスするときに許す、段階のスコープ以外のスコープの許可リスト。空でもよい。`resource` とともに求めるスコープは、これと段階のスコープ（`mcp.read`、`mcp.write`、`mcp.destructive`）の部分集合でなければならない。段階のスコープの名前は含められない。")
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
-  @doc("`/resource-access/evaluate` を呼べるクライアント。テナントの中で一つの登録だけに束縛できる。なければ評価できない。")
-  client_id?: string;
   @doc("評価できる操作の規則。")
   @maxItems(100)
   access_rules: ResourceAccessRule[];
@@ -342,8 +340,6 @@ model ProtectedResourceMetadata {
 
 @doc("管理者が McpResourceServer を登録または更新する JSON のリクエスト。`resource` は作成時にだけ設定できる。")
 model McpResourceServerRequest {
-  @doc("省くと自前設置。作成後に運用場所は変えられない。")
-  hosting?: HostedMcpConfiguration;
   @doc("作成時は必須で、更新では変えられない。変えると、発行済みのトークンの `aud` の意味が変わってしまうためである。")
   resource?: string;
   @minLength(1)
@@ -354,13 +350,9 @@ model McpResourceServerRequest {
   @doc("省略は維持、空のオブジェクトは解除。登録したスコープだけを指定できる。")
   scope_hints?: Record<PermissionImpact>;
   @doc("更新で省くと変えない。")
-  client_id?: string;
-  @doc("更新で省くと変えない。")
   @maxItems(100)
   access_rules?: ResourceAccessRule[];
   state?: McpResourceServerState;
-  @doc("セルフホスト型だけが持てる上流の宛先（REQ-OAUTH2-117）。省略は維持、null は解除。")
-  downstream?: McpDownstreamDestination | null;
   @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
   @maxItems(50)
   ai_application_ids?: string[];
@@ -369,19 +361,14 @@ model McpResourceServerRequest {
 
 @doc("McpResourceServer の表現。管理 UI の一覧と詳細の表示は同じ表現を返す。")
 model McpResourceServerResponse {
-  hosting?: HostedMcpConfiguration;
-  @doc("登録専用の下流 DPoP の公開鍵。秘密の要素は含めない。")
-  gateway_dpop_jwk?: Record<unknown>;
   tenant_id: string;
   id: string;
   resource: url;
   name: string;
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
-  client_id?: string;
   access_rules: ResourceAccessRule[];
   state: McpResourceServerState;
-  downstream?: McpDownstreamDestination;
   @doc("AI アプリとして許可したアプリケーションの ID。削除したアプリケーションの ID は含めない（REQ-OAUTH2-121）。")
   ai_application_ids: string[];
   created_at: utcDateTime;
@@ -389,9 +376,9 @@ model McpResourceServerResponse {
 }
 
 
-@doc("セルフホスト型のゲートウェイが交換で得るトークンの宛先。評価の交換先と、交換で発行するトークンの `aud` とスコープになる。")
+@doc("セルフホスト型の Gateway の上流が交換で得るトークンの宛先（REQ-OAUTH2-117）。評価の交換先と、交換で発行するトークンの `aud` とスコープになる。")
 model McpDownstreamDestination {
-  @doc("ゲートウェイの `downstream.resource` と同じ値。`https` の絶対 URL で、登録の `resource` と異なる。")
+  @doc("Gateway の設定の上流の `downstream.resource` と同じ値。`https` の絶対 URL で、上流の接続先の `resource` と異なる。")
   @maxLength(2048)
   resource: url;
   @doc("交換で発行するスコープ。`offline_access` と `account:` で始まるスコープは指定できない。")
@@ -406,14 +393,112 @@ model McpResourceServerListResponse {
   resource_servers: McpResourceServerResponse[];
 }
 
-@doc("IdMagic がホストする接続先の設定。公開 URL はサーバーが決める。")
-model HostedMcpConfiguration {
-  upstream_url: url;
-  authentication: "token_exchange" | "token_vault";
+@doc("Gateway の配置方法。`managed` は IdMagic の `api` プロセスが中継し、`self_hosted` は利用者が配置した `idmagic-mcp-gateway` が中継する。作成後は変えられない。")
+enum McpGatewayHosting {
+  Managed: "managed",
+  SelfHosted: "self_hosted",
+}
+
+
+@doc("Gateway の上流の公開パス。小文字の英数字とハイフンの 1〜63 文字で、先頭と末尾はハイフンでない。`_` は集約のツール名の区切りに使うので含められない（REQ-OAUTH2-127）。")
+@pattern("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+scalar McpGatewayPath extends string;
+
+
+@doc("Gateway が中継する一つの MCP サーバー。上流ごとに一つの接続先が対応する（REQ-OAUTH2-127）。")
+model McpGatewayUpstream {
+  path: McpGatewayPath;
+  @doc("この上流に対応する、同じテナントの接続先の ID。一つの接続先はテナントの中で一つの上流か集約にだけ対応する。マネージド型では、接続先の `resource` が `{issuer}/mcp/{path}` でなければならない。")
+  resource_server_id: string;
+  @doc("上流の MCP サーバーの MCP の入口の URL。マネージド型では必須で、セルフホスト型では持たない（セルフホスト型の上流は設定ファイルに書く）。")
+  upstream_url?: url;
+  @doc("マネージド型の上流の認証の方式。マネージド型では必須である。")
+  authentication?: "token_exchange" | "token_vault";
+  @doc("`token_vault` の上流のコネクタ ID。")
   connector_id?: string;
+  @doc("マネージド型の公開 URL が受け入れる `Origin` の値。")
+  @maxItems(20)
   allowed_origins?: url[];
-  @doc("マネージド型の Gateway が適用するツールごとの規則（REQ-MCPGATEWAY-016）。省くとどのツールにも規則を適用しない。")
+  @doc("マネージド型の Gateway が適用するツールごとの規則（REQ-OAUTH2-123）。セルフホスト型の規則は設定ファイルに書く。")
   gateway_rules?: GatewayRules;
+  @doc("セルフホスト型の上流が交換で得るトークンの宛先（REQ-OAUTH2-117）。マネージド型では持たない。")
+  downstream?: McpDownstreamDestination;
+}
+
+
+@doc("Gateway の上流の表現。")
+model McpGatewayUpstreamResponse {
+  ...McpGatewayUpstream;
+  @doc("対応する接続先の `resource`。マネージド型では MCP クライアントが接続する公開 URL である。")
+  resource: url;
+}
+
+
+@doc("集約に載せる一つの上流と、その上流から載せるツール（REQ-OAUTH2-129）。")
+model McpGatewayAggregationMember {
+  @doc("同じ Gateway の上流の公開パス。")
+  upstream_path: McpGatewayPath;
+  @doc("載せるツールの元の名前。省くとその上流のすべてのツールを載せる。")
+  @maxItems(200)
+  tools?: string[];
+}
+
+
+@doc("マネージド型の Gateway の、複数の上流を一つの公開 URL に集めた接続先（REQ-OAUTH2-129）。ツール名は `{upstream_path}_{元のツール名}` になる。")
+model McpGatewayAggregation {
+  path: McpGatewayPath;
+  @doc("集約に対応する、同じテナントの接続先の ID。接続先の `resource` は `{issuer}/mcp/{path}` でなければならない。")
+  resource_server_id: string;
+  @minItems(1)
+  @maxItems(20)
+  members: McpGatewayAggregationMember[];
+}
+
+
+@doc("集約の表現。")
+model McpGatewayAggregationResponse {
+  ...McpGatewayAggregation;
+  @doc("対応する接続先の `resource`。MCP クライアントが接続する公開 URL である。")
+  resource: url;
+}
+
+
+@doc("管理者が McpGateway を作成または更新する JSON のリクエスト。更新で省いた項目は変えない。`upstreams` と `aggregations` は送ると一覧全体を置き換える。")
+model McpGatewayRequest {
+  @doc("作成時は必須で、更新では変えられない。")
+  hosting?: McpGatewayHosting;
+  @minLength(1)
+  @maxLength(200)
+  name?: string;
+  @doc("`/resource-access/evaluate` を呼ぶ、同じテナントの機密クライアント。テナントの中で一つの Gateway にだけ束縛できる。作成時は必須である。")
+  client_id?: string;
+  @maxItems(50)
+  upstreams?: McpGatewayUpstream[];
+  @doc("マネージド型だけが持てる。")
+  @maxItems(20)
+  aggregations?: McpGatewayAggregation[];
+}
+
+
+@doc("Gateway の登録の表現。接続先とは別に、配置方法、評価用クライアント、上流、集約を持つ（REQ-OAUTH2-127）。管理は AdminMcpResourcesManage が守る。")
+model McpGatewayResponse {
+  tenant_id: string;
+  id: string;
+  name: string;
+  hosting: McpGatewayHosting;
+  client_id: string;
+  upstreams: McpGatewayUpstreamResponse[];
+  aggregations: McpGatewayAggregationResponse[];
+  @doc("マネージド型の Gateway 専用の下流 DPoP の公開鍵。`token_exchange` の上流は、この鍵に束縛したトークンだけを受け付ける。秘密の要素は含めない。")
+  gateway_dpop_jwk?: Record<unknown>;
+  created_at: utcDateTime;
+  updated_at: utcDateTime;
+}
+
+
+@doc("管理 API の McpGateway の一覧。")
+model McpGatewayListResponse {
+  gateways: McpGatewayResponse[];
 }
 
 
@@ -1155,6 +1240,9 @@ model IntrospectionResponse {
 model ResourceAccessEvaluationRequest {
   @doc("リソースサーバーへ提示されたアクセストークン。")
   token: string;
+  @doc("要求を受けた上流の接続先の `resource`。認証したクライアントに束縛した Gateway の上流の中から接続先を決める（REQ-OAUTH2-062）。")
+  @maxLength(2048)
+  resource: url;
   @doc("操作の種類。MCP のツールでは `idmagic_mcp_operation`、方法では `idmagic_mcp_method` である。")
   resource_type: string;
   @doc("操作の対象の識別子。MCP ではツール名か方法名である。記録と承認の照合にだけ使う。")
@@ -1178,7 +1266,7 @@ model ResourceAccessEvaluationRequest {
   gateway_rule?: GatewayRuleResult;
   @doc("Gateway の規則が宣言したツールの変更度（REQ-OAUTH2-083）。`idmagic_mcp_operation` の `invoke` にだけ添える。省くと `irreversible` として扱う。Gateway の申告である。")
   tool_impact?: ToolChanges;
-  @doc("許可の後にトークンを交換する宛先の `resource`。登録の交換先（REQ-OAUTH2-079）でなければ不許可である。")
+  @doc("許可の後にトークンを交換する宛先の `resource`。`resource` が指す上流の交換先（REQ-OAUTH2-079）でなければ不許可である。")
   token_exchange_resource?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
   approval_start?: boolean;
@@ -1466,6 +1554,8 @@ model BrowserDeviceRequest {
 model BrowserTransactionResponse {
   scope_hints?: Record<PermissionImpact>;
   authorization_details?: ConsentDetailView[];
+  @doc("集約の接続先への同意で示す、集約に載る上流の接続先の名前（REQ-OAUTH2-132）。")
+  aggregation_resource_names?: string[];
   @doc("描画する画面。login、totp、consent、device で、要素が加わればさらに増える。")
   kind: string;
   csrf_token: string;
@@ -2458,6 +2548,18 @@ model AdminInvalidClientMetadataError is ProblemDetails;
 
 @doc("MCP リソースサーバーの設定または操作対象が無効である。型は urn:idmagic:error:invalid_resource_server。")
 model InvalidMcpResourceServerError is ProblemDetails;
+
+@doc("Gateway の上流か集約が参照している接続先は削除できない（REQ-OAUTH2-128）。型は urn:idmagic:error:resource_server_in_use。")
+model McpResourceServerInUseError is ProblemDetails;
+
+@doc("Gateway の登録が無効である。型は urn:idmagic:error:invalid_mcp_gateway。")
+model InvalidMcpGatewayError is ProblemDetails;
+
+@doc("リクエストが指定した Gateway が、このテナントに存在しない。他のテナントの Gateway は存在しないものとして扱う。型は urn:idmagic:error:mcp_gateway_not_found。")
+model McpGatewayNotFoundError is ProblemDetails;
+
+@doc("読み取り後に Gateway が変更され、古い更新を保存できない。型は urn:idmagic:error:mcp_gateway_conflict。")
+model McpGatewayConflictError is ProblemDetails;
 
 @doc("MCP リソースサーバーのゲートウェイ署名鍵またはツール検出を利用できない。型は urn:idmagic:error:temporarily_unavailable。")
 model McpResourceServerTemporarilyUnavailableError is ProblemDetails;

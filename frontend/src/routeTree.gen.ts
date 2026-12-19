@@ -50,6 +50,7 @@ import { Route as AdminIdentityProvidersRouteImport } from './routes/admin/ident
 import { Route as AdminJobsRouteImport } from './routes/admin/jobs'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminLifecycleWorkflowsRouteImport } from './routes/admin/lifecycle-workflows'
+import { Route as AdminMcpGatewaysRouteImport } from './routes/admin/mcp-gateways'
 import { Route as AdminMcpResourceServersRouteImport } from './routes/admin/mcp-resource-servers'
 import { Route as AdminProvisioningRouteImport } from './routes/admin/provisioning'
 import { Route as AdminRolesRouteImport } from './routes/admin/roles'
@@ -89,6 +90,8 @@ import { Route as AdminIdentityProvidersIdRouteImport } from './routes/admin/ide
 import { Route as AdminIdentityProvidersNewRouteImport } from './routes/admin/identity-providers_/new'
 import { Route as AdminKeysXmlFederationRouteImport } from './routes/admin/keys_/xml-federation'
 import { Route as AdminLifecycleWorkflowsNewRouteImport } from './routes/admin/lifecycle-workflows_/new'
+import { Route as AdminMcpGatewaysGatewayIdRouteImport } from './routes/admin/mcp-gateways_/$gatewayId'
+import { Route as AdminMcpGatewaysNewRouteImport } from './routes/admin/mcp-gateways_/new'
 import { Route as AdminMcpResourceServersNewRouteImport } from './routes/admin/mcp-resource-servers_/new'
 import { Route as AdminRolesNameRouteImport } from './routes/admin/roles_/$name'
 import { Route as AdminSettingsSamlIdpProfilesRouteImport } from './routes/admin/settings_/saml-idp-profiles'
@@ -354,6 +357,11 @@ const AdminLifecycleWorkflowsRoute = AdminLifecycleWorkflowsRouteImport.update({
   path: '/lifecycle-workflows',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminMcpGatewaysRoute = AdminMcpGatewaysRouteImport.update({
+  id: '/mcp-gateways',
+  path: '/mcp-gateways',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminMcpResourceServersRoute = AdminMcpResourceServersRouteImport.update({
   id: '/mcp-resource-servers',
   path: '/mcp-resource-servers',
@@ -558,6 +566,17 @@ const AdminLifecycleWorkflowsNewRoute =
     path: '/lifecycle-workflows/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const AdminMcpGatewaysGatewayIdRoute =
+  AdminMcpGatewaysGatewayIdRouteImport.update({
+    id: '/mcp-gateways_/$gatewayId',
+    path: '/mcp-gateways/$gatewayId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminMcpGatewaysNewRoute = AdminMcpGatewaysNewRouteImport.update({
+  id: '/mcp-gateways_/new',
+  path: '/mcp-gateways/new',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminMcpResourceServersNewRoute =
   AdminMcpResourceServersNewRouteImport.update({
     id: '/mcp-resource-servers_/new',
@@ -930,6 +949,7 @@ export interface FileRoutesByFullPath {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
+  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
@@ -970,6 +990,8 @@ export interface FileRoutesByFullPath {
   '/admin/identity-providers/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows/new': typeof AdminLifecycleWorkflowsNewRoute
+  '/admin/mcp-gateways/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
+  '/admin/mcp-gateways/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles/$name': typeof AdminRolesNameRoute
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
@@ -1067,6 +1089,7 @@ export interface FileRoutesByTo {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
+  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
@@ -1102,6 +1125,8 @@ export interface FileRoutesByTo {
   '/admin/identity-providers/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows/new': typeof AdminLifecycleWorkflowsNewRoute
+  '/admin/mcp-gateways/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
+  '/admin/mcp-gateways/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles/$name': typeof AdminRolesNameRoute
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
@@ -1198,6 +1223,7 @@ export interface FileRoutesById {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
+  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
@@ -1238,6 +1264,8 @@ export interface FileRoutesById {
   '/admin/identity-providers_/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys_/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows_/new': typeof AdminLifecycleWorkflowsNewRoute
+  '/admin/mcp-gateways_/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
+  '/admin/mcp-gateways_/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers_/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles_/$name': typeof AdminRolesNameRoute
   '/admin/settings_/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
@@ -1340,6 +1368,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
+    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
@@ -1380,6 +1409,8 @@ export interface FileRouteTypes {
     | '/admin/identity-providers/new'
     | '/admin/keys/xml-federation'
     | '/admin/lifecycle-workflows/new'
+    | '/admin/mcp-gateways/$gatewayId'
+    | '/admin/mcp-gateways/new'
     | '/admin/mcp-resource-servers/new'
     | '/admin/roles/$name'
     | '/admin/settings/saml-idp-profiles'
@@ -1477,6 +1508,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
+    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
@@ -1512,6 +1544,8 @@ export interface FileRouteTypes {
     | '/admin/identity-providers/new'
     | '/admin/keys/xml-federation'
     | '/admin/lifecycle-workflows/new'
+    | '/admin/mcp-gateways/$gatewayId'
+    | '/admin/mcp-gateways/new'
     | '/admin/mcp-resource-servers/new'
     | '/admin/roles/$name'
     | '/admin/settings/saml-idp-profiles'
@@ -1607,6 +1641,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
+    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
@@ -1647,6 +1682,8 @@ export interface FileRouteTypes {
     | '/admin/identity-providers_/new'
     | '/admin/keys_/xml-federation'
     | '/admin/lifecycle-workflows_/new'
+    | '/admin/mcp-gateways_/$gatewayId'
+    | '/admin/mcp-gateways_/new'
     | '/admin/mcp-resource-servers_/new'
     | '/admin/roles_/$name'
     | '/admin/settings_/saml-idp-profiles'
@@ -2013,6 +2050,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLifecycleWorkflowsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/mcp-gateways': {
+      id: '/admin/mcp-gateways'
+      path: '/mcp-gateways'
+      fullPath: '/admin/mcp-gateways'
+      preLoaderRoute: typeof AdminMcpGatewaysRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/mcp-resource-servers': {
       id: '/admin/mcp-resource-servers'
       path: '/mcp-resource-servers'
@@ -2284,6 +2328,20 @@ declare module '@tanstack/react-router' {
       path: '/lifecycle-workflows/new'
       fullPath: '/admin/lifecycle-workflows/new'
       preLoaderRoute: typeof AdminLifecycleWorkflowsNewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/mcp-gateways_/$gatewayId': {
+      id: '/admin/mcp-gateways_/$gatewayId'
+      path: '/mcp-gateways/$gatewayId'
+      fullPath: '/admin/mcp-gateways/$gatewayId'
+      preLoaderRoute: typeof AdminMcpGatewaysGatewayIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/mcp-gateways_/new': {
+      id: '/admin/mcp-gateways_/new'
+      path: '/mcp-gateways/new'
+      fullPath: '/admin/mcp-gateways/new'
+      preLoaderRoute: typeof AdminMcpGatewaysNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/mcp-resource-servers_/new': {
@@ -2907,6 +2965,7 @@ interface AdminRouteRouteChildren {
   AdminJobsRoute: typeof AdminJobsRoute
   AdminKeysRoute: typeof AdminKeysRoute
   AdminLifecycleWorkflowsRoute: typeof AdminLifecycleWorkflowsRoute
+  AdminMcpGatewaysRoute: typeof AdminMcpGatewaysRoute
   AdminMcpResourceServersRoute: typeof AdminMcpResourceServersRoute
   AdminProvisioningRoute: typeof AdminProvisioningRoute
   AdminRolesRoute: typeof AdminRolesRoute
@@ -2936,6 +2995,8 @@ interface AdminRouteRouteChildren {
   AdminIdentityProvidersNewRoute: typeof AdminIdentityProvidersNewRoute
   AdminKeysXmlFederationRoute: typeof AdminKeysXmlFederationRoute
   AdminLifecycleWorkflowsNewRoute: typeof AdminLifecycleWorkflowsNewRoute
+  AdminMcpGatewaysGatewayIdRoute: typeof AdminMcpGatewaysGatewayIdRoute
+  AdminMcpGatewaysNewRoute: typeof AdminMcpGatewaysNewRoute
   AdminMcpResourceServersNewRoute: typeof AdminMcpResourceServersNewRoute
   AdminRolesNameRoute: typeof AdminRolesNameRoute
   AdminSettingsSamlIdpProfilesRoute: typeof AdminSettingsSamlIdpProfilesRoute
@@ -2979,6 +3040,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminJobsRoute: AdminJobsRoute,
   AdminKeysRoute: AdminKeysRoute,
   AdminLifecycleWorkflowsRoute: AdminLifecycleWorkflowsRoute,
+  AdminMcpGatewaysRoute: AdminMcpGatewaysRoute,
   AdminMcpResourceServersRoute: AdminMcpResourceServersRoute,
   AdminProvisioningRoute: AdminProvisioningRoute,
   AdminRolesRoute: AdminRolesRoute,
@@ -3010,6 +3072,8 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminIdentityProvidersNewRoute: AdminIdentityProvidersNewRoute,
   AdminKeysXmlFederationRoute: AdminKeysXmlFederationRoute,
   AdminLifecycleWorkflowsNewRoute: AdminLifecycleWorkflowsNewRoute,
+  AdminMcpGatewaysGatewayIdRoute: AdminMcpGatewaysGatewayIdRoute,
+  AdminMcpGatewaysNewRoute: AdminMcpGatewaysNewRoute,
   AdminMcpResourceServersNewRoute: AdminMcpResourceServersNewRoute,
   AdminRolesNameRoute: AdminRolesNameRoute,
   AdminSettingsSamlIdpProfilesRoute: AdminSettingsSamlIdpProfilesRoute,

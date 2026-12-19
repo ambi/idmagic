@@ -200,21 +200,22 @@ func newEnvoyFixture(t *testing.T) *envoyFixture {
 	}
 	config := write("gateway.yaml", fmt.Appendf(nil, `mode: envoy_ext_authz
 listen: 127.0.0.1:0
-resource: %s
 idmagic:
   realm_url: %s/realms/default
   ca_file: %s
   client_id: gateway
   client_secret_file: %s
 allowed_origins: [https://allowed.example]
-rules:
-  tools:
-    read_document:
-      impact: none
-      deny_when: 'arguments.document_id != "d1"'
-`, envoyResource, idmagic.URL,
+upstreams:
+  - resource: %s
+    rules:
+      tools:
+        read_document:
+          impact: none
+          deny_when: 'arguments.document_id != "d1"'
+`, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
-		write("secret", []byte("secret\n"))))
+		write("secret", []byte("secret\n")), envoyResource))
 	gateway, err := mcpgateway.Load(config, io.Discard)
 	if err != nil {
 		t.Fatal(err)

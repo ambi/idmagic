@@ -265,7 +265,6 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 		Resource: "https://mcp.example.com/tools/github",
 		Name:     "GitHub MCP Tools",
 		Scopes:   []string{"docs.read", "docs.write"},
-		ClientID: "rs-client",
 		AccessRules: []oauthdomain.ResourceAccessRule{{
 			ResourceType: "document", Relation: "viewer", Scopes: []string{"docs.read"},
 		}},
@@ -281,19 +280,8 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	if err != nil || got == nil {
 		t.Fatalf("find by id: %v %+v", err, got)
 	}
-	byClient, err := repo.FindByClientID(ctx, tenant.ID, "rs-client")
-	if err != nil || byClient == nil || byClient.ID != resourceServerID ||
-		len(byClient.AccessRules) != 1 || byClient.AccessRules[0].Relation != "viewer" {
-		t.Fatalf("find by client: %v %+v", err, byClient)
-	}
-	if missing, err := repo.FindByClientID(ctx, tenant.ID, ""); err != nil || missing != nil {
-		t.Fatalf("空の client_id は登録へ解決しない: %v %+v", err, missing)
-	}
-	duplicate := *m
-	duplicate.ID = newUUID(t)
-	duplicate.Resource = "https://mcp.example.com/tools/other"
-	if err := repo.Save(ctx, &duplicate); err == nil {
-		t.Fatal("同じテナントの別の登録へ同じ client_id を束縛できた")
+	if len(got.AccessRules) != 1 || got.AccessRules[0].Relation != "viewer" {
+		t.Fatalf("access rules not round-tripped: %+v", got.AccessRules)
 	}
 	if got.Resource != m.Resource || got.State != oauthdomain.McpResourceServerActive {
 		t.Fatalf("unexpected resource server: %+v", got)

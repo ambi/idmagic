@@ -21,7 +21,6 @@ export const CONNECTION_CHECK_ITEMS: ConnectionCheckItem[] = [
 // ガードレールの拒否は、修正先が異なるため Agent 別とテナントのデフォルトの層で分ける。
 export type ConnectionCheckGap =
   | 'registration_inactive'
-  | 'registration_no_client'
   | 'assignment_agent_inactive'
   | 'assignment_no_credentials'
   | 'assignment_unassigned'
@@ -106,7 +105,6 @@ export function checkMcpConnections({
   return resourceServers.map((server) => {
     const registration: ConnectionCheckGap[] = []
     if (server.state !== 'active') registration.push('registration_inactive')
-    if (!server.client_id) registration.push('registration_no_client')
 
     const stage = server.id in stages ? stages[server.id] : 'unknown'
     const assignment: ConnectionCheckGap[] = []

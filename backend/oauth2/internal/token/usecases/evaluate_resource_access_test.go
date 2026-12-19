@@ -54,21 +54,25 @@ func evalServer(t *testing.T) oauthports.McpResourceServerRepository {
 	repo := db_memory.NewMcpResourceServerRepository()
 	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
 		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
-		ClientID: evalClient, State: oauthdomain.McpResourceServerActive,
+		State: oauthdomain.McpResourceServerActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return repo
 }
 
-// evalExchangeServer は、上流の宛先を持つセルフホスト型の登録である (REQ-OAUTH2-117)。
-func evalExchangeServer(t *testing.T, downstream string) oauthports.McpResourceServerRepository {
+// evalGateway は、評価用クライアントを rs-1 の上流を持つセルフホスト型の Gateway に束縛する。downstream が
+// 空でなければ、上流はその宛先を持つ (REQ-OAUTH2-117)。
+func evalGateway(t *testing.T, downstream string) oauthports.McpGatewayRepository {
 	t.Helper()
-	repo := db_memory.NewMcpResourceServerRepository()
-	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
-		ClientID: evalClient, State: oauthdomain.McpResourceServerActive,
-		Downstream: &oauthdomain.McpDownstream{Resource: downstream, Scopes: []string{"files.read"}},
+	repo := db_memory.NewMcpGatewayRepository()
+	upstream := oauthdomain.McpGatewayUpstream{Path: "rs", ResourceServerID: "rs-1"}
+	if downstream != "" {
+		upstream.Downstream = &oauthdomain.McpDownstream{Resource: downstream, Scopes: []string{"files.read"}}
+	}
+	if err := repo.Create(context.Background(), &oauthdomain.McpGateway{
+		TenantID: evalTenant, ID: "gateway-1", Name: "gateway", Hosting: oauthdomain.McpGatewaySelfHosted, ClientID: evalClient,
+		Upstreams: []oauthdomain.McpGatewayUpstream{upstream},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +81,7 @@ func evalExchangeServer(t *testing.T, downstream string) oauthports.McpResourceS
 
 func evalRequest() ResourceAccessRequest {
 	return ResourceAccessRequest{
-		TenantID: evalTenant, ClientID: evalClient, Token: "token",
+		TenantID: evalTenant, ClientID: evalClient, Resource: evalResource, Token: "token",
 		ResourceType: spec.ResourceTypeMcpOperation, ResourceID: "d1", Relation: spec.RelationMcpInvoke,
 	}
 }
@@ -125,7 +129,7 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 				tc.mutate(&in)
 			}
 			decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t), Tokens: evalTokens{result: tc.token}, Relations: relations,
+				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token}, Relations: relations,
 			}, in, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -154,7 +158,7 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	var events []spec.DomainEvent
 
 	decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, evalRequest(), time.Now())
 	if err != nil {
@@ -182,9 +186,9 @@ func TestEvaluateResourceAccessFailsClosed(t *testing.T) {
 	boom := errors.New("down")
 	server := evalServer(t)
 	cases := map[string]ResourceAccessDeps{
-		"トークンの検証の失敗": {Servers: server, Tokens: evalTokens{err: boom}, Relations: &evalRelations{}},
-		"関係のストアの失敗":  {Servers: server, Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{err: boom}},
-		"未配線":        {Servers: server, Tokens: evalTokens{result: evalAgentToken()}},
+		"トークンの検証の失敗": {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{err: boom}, Relations: &evalRelations{}},
+		"関係のストアの失敗":  {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{err: boom}},
+		"未配線":        {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}},
 	}
 	for name, deps := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -292,7 +296,7 @@ func TestApprovedOperationDenialsDoNotClaim(t *testing.T) {
 			ctx := evalTenantContext()
 			store := approvedStore(t, now)
 			decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -317,7 +321,7 @@ func TestApprovedOperationConcurrentKeysHaveOneWinner(t *testing.T) {
 	ctx := evalTenantContext()
 	store := approvedStore(t, now)
 	deps := ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 	}
 	// evalRelations は呼び出しを記録するので、並行の主題は比較交換に絞って一つのストアへ向ける。
@@ -356,7 +360,7 @@ func TestApprovedOperationEventCarriesNoSecretValues(t *testing.T) {
 	var events []spec.DomainEvent
 	in := approvedRequest("secret-operation-key", `{"amount":100}`)
 	decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: approvedStore(t, now),
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, in, now)
@@ -390,7 +394,7 @@ func TestApprovedOperationFailsClosed(t *testing.T) {
 	now := time.Now().UTC()
 	ctx := evalTenantContext()
 	base := ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 	}
 	unwired := base
@@ -465,7 +469,7 @@ func TestEvaluateResourceAccessAppliesTheGatewayRule(t *testing.T) {
 		in := evalRequest()
 		in.GatewayRule = result
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
 			Emit: func(recorded spec.DomainEvent) { event, _ = recorded.(*oauthdomain.ResourceAccessEvaluated) },
 		}, in, time.Now().UTC())
 		if err != nil {
@@ -522,7 +526,7 @@ func TestEvaluateResourceAccessRejectsMalformedGatewayRule(t *testing.T) {
 			in := evalRequest()
 			in.GatewayRule = result
 			_, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t), Tokens: evalTokens{result: evalAgentToken()},
+				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()},
 				Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 			}, in, time.Now().UTC())
 			if !errors.Is(err, ErrInvalidGatewayRule) {
@@ -547,7 +551,7 @@ func TestEvaluateIssuesATokenExchangeGrant(t *testing.T) {
 		in := evalRequest()
 		in.TokenExchangeResource = resource
 		return EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalExchangeServer(t, "https://down.example/mcp"), Tokens: evalTokens{result: evalAgentToken()},
+			Servers: evalServer(t), Gateways: evalGateway(t, "https://down.example/mcp"), Tokens: evalTokens{result: evalAgentToken()},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: store,
 		}, in, now)
 	}
@@ -586,7 +590,7 @@ func TestApprovedOperationGetsNoTokenExchangeGrant(t *testing.T) {
 	in := approvedRequest("k", `{"amount":100}`)
 	in.TokenExchangeResource = "https://down.example/mcp"
 	decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-		Servers: evalExchangeServer(t, "https://down.example/mcp"), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Gateways: evalGateway(t, "https://down.example/mcp"), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 		Grants: db_memory.NewTokenExchangeGrantStore(),
 	}, in, now)
@@ -606,7 +610,7 @@ func TestEvaluateResolvesAnAgentBehindAGateway(t *testing.T) {
 	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
 	evaluate := func() ResourceAccessDecision {
 		decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations,
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
 		}, evalRequest(), time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
@@ -698,7 +702,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 				store = tc.store(t)
 			}
 			decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -718,7 +722,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 	t.Run("使用済みの承認", func(t *testing.T) {
 		store := approvedStore(t, now)
 		deps := ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
 			Relations: &evalRelations{decision: allow}, Approvals: store,
 		}
 		if first, err := EvaluateResourceAccess(evalTenantContext(), deps, approvedRequest("first", `{"amount":100}`), now); err != nil || !first.Permitted {

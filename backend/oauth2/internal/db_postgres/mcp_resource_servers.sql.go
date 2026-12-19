@@ -8,8 +8,6 @@ package db_postgres
 import (
 	"context"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteMcpResourceServer = `-- name: DeleteMcpResourceServer :exec
@@ -27,7 +25,7 @@ func (q *Queries) DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpReso
 }
 
 const getMcpResourceServer = `-- name: GetMcpResourceServer :one
-SELECT tenant_id, id, resource, name, scopes, client_id, access_rules, hosting, state, created_at, updated_at, scope_hints, downstream, ai_application_ids
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND id = $2
 `
@@ -46,54 +44,18 @@ func (q *Queries) GetMcpResourceServer(ctx context.Context, arg GetMcpResourceSe
 		&i.Resource,
 		&i.Name,
 		&i.Scopes,
-		&i.ClientID,
 		&i.AccessRules,
-		&i.Hosting,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ScopeHints,
-		&i.Downstream,
-		&i.AiApplicationIds,
-	)
-	return &i, err
-}
-
-const getMcpResourceServerByClientID = `-- name: GetMcpResourceServerByClientID :one
-SELECT tenant_id, id, resource, name, scopes, client_id, access_rules, hosting, state, created_at, updated_at, scope_hints, downstream, ai_application_ids
-FROM mcp_resource_servers
-WHERE tenant_id = $1 AND client_id = $2
-`
-
-type GetMcpResourceServerByClientIDParams struct {
-	TenantID string
-	ClientID pgtype.Text
-}
-
-func (q *Queries) GetMcpResourceServerByClientID(ctx context.Context, arg GetMcpResourceServerByClientIDParams) (*McpResourceServer, error) {
-	row := q.db.QueryRow(ctx, getMcpResourceServerByClientID, arg.TenantID, arg.ClientID)
-	var i McpResourceServer
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Resource,
-		&i.Name,
-		&i.Scopes,
-		&i.ClientID,
-		&i.AccessRules,
-		&i.Hosting,
-		&i.State,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ScopeHints,
-		&i.Downstream,
 		&i.AiApplicationIds,
 	)
 	return &i, err
 }
 
 const getMcpResourceServerByResource = `-- name: GetMcpResourceServerByResource :one
-SELECT tenant_id, id, resource, name, scopes, client_id, access_rules, hosting, state, created_at, updated_at, scope_hints, downstream, ai_application_ids
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND resource = $2
 `
@@ -112,21 +74,18 @@ func (q *Queries) GetMcpResourceServerByResource(ctx context.Context, arg GetMcp
 		&i.Resource,
 		&i.Name,
 		&i.Scopes,
-		&i.ClientID,
 		&i.AccessRules,
-		&i.Hosting,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ScopeHints,
-		&i.Downstream,
 		&i.AiApplicationIds,
 	)
 	return &i, err
 }
 
 const listMcpResourceServersByTenant = `-- name: ListMcpResourceServersByTenant :many
-SELECT tenant_id, id, resource, name, scopes, client_id, access_rules, hosting, state, created_at, updated_at, scope_hints, downstream, ai_application_ids
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids
 FROM mcp_resource_servers
 WHERE tenant_id = $1
 ORDER BY resource
@@ -147,14 +106,11 @@ func (q *Queries) ListMcpResourceServersByTenant(ctx context.Context, tenantID s
 			&i.Resource,
 			&i.Name,
 			&i.Scopes,
-			&i.ClientID,
 			&i.AccessRules,
-			&i.Hosting,
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ScopeHints,
-			&i.Downstream,
 			&i.AiApplicationIds,
 		); err != nil {
 			return nil, err
@@ -169,20 +125,17 @@ func (q *Queries) ListMcpResourceServersByTenant(ctx context.Context, tenantID s
 
 const updateMcpResourceServerIfUnchanged = `-- name: UpdateMcpResourceServerIfUnchanged :execrows
 UPDATE mcp_resource_servers SET
-  name = $1, scopes = $2, client_id = $3,
-  scope_hints = $4,
-  access_rules = $5, hosting = $6, downstream = $7, ai_application_ids = $8, state = $9, updated_at = $10
-WHERE tenant_id = $11 AND id = $12 AND updated_at = $13
+  name = $1, scopes = $2,
+  scope_hints = $3,
+  access_rules = $4, ai_application_ids = $5, state = $6, updated_at = $7
+WHERE tenant_id = $8 AND id = $9 AND updated_at = $10
 `
 
 type UpdateMcpResourceServerIfUnchangedParams struct {
 	Name              string
 	Scopes            []byte
-	ClientID          pgtype.Text
 	ScopeHints        []byte
 	AccessRules       []byte
-	Hosting           []byte
-	Downstream        []byte
 	AiApplicationIds  []byte
 	State             string
 	UpdatedAt         time.Time
@@ -195,11 +148,8 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 	result, err := q.db.Exec(ctx, updateMcpResourceServerIfUnchanged,
 		arg.Name,
 		arg.Scopes,
-		arg.ClientID,
 		arg.ScopeHints,
 		arg.AccessRules,
-		arg.Hosting,
-		arg.Downstream,
 		arg.AiApplicationIds,
 		arg.State,
 		arg.UpdatedAt,
@@ -214,16 +164,13 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 }
 
 const upsertMcpResourceServer = `-- name: UpsertMcpResourceServer :exec
-INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, client_id, access_rules, state, created_at, updated_at, hosting, scope_hints, downstream, ai_application_ids)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   scopes = EXCLUDED.scopes,
   scope_hints = EXCLUDED.scope_hints,
-  client_id = EXCLUDED.client_id,
   access_rules = EXCLUDED.access_rules,
-  hosting = EXCLUDED.hosting,
-  downstream = EXCLUDED.downstream,
   ai_application_ids = EXCLUDED.ai_application_ids,
   state = EXCLUDED.state,
   updated_at = EXCLUDED.updated_at
@@ -235,14 +182,11 @@ type UpsertMcpResourceServerParams struct {
 	Resource         string
 	Name             string
 	Scopes           []byte
-	ClientID         pgtype.Text
 	AccessRules      []byte
 	State            string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
-	Hosting          []byte
 	ScopeHints       []byte
-	Downstream       []byte
 	AiApplicationIds []byte
 }
 
@@ -253,14 +197,11 @@ func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpReso
 		arg.Resource,
 		arg.Name,
 		arg.Scopes,
-		arg.ClientID,
 		arg.AccessRules,
 		arg.State,
 		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.Hosting,
 		arg.ScopeHints,
-		arg.Downstream,
 		arg.AiApplicationIds,
 	)
 	return err

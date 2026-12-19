@@ -93,6 +93,8 @@ type ExchangeTokenDeps struct {
 	Authorizer            accessports.Authorizer
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository
+	// McpGatewayRepo は許可を伴う交換の上流の宛先を引く (REQ-OAUTH2-079)。
+	McpGatewayRepo oauthports.McpGatewayRepository
 	// AgentRepo は交換に関与する Agent の自律性区分を引く (REQ-OAUTH2-050)。nil の
 	// 配線ではこのゲートを行わない。Agent を持たない構成の軽量な配線に合わせた、
 	// 本コードベース共通の nil-skips-enforcement に倣う。
@@ -135,7 +137,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 	// 許可を伴う交換は、要求したクライアントの登録の上流の宛先を名指せる (REQ-OAUTH2-079)。
 	// 宛先は登録済みのリソースではないので、宛先のスコープを対象のスコープにする。
-	downstream, _, err := gatewayDownstream(ctx, deps.McpResourceServerRepo, tenantID, in)
+	downstream, _, err := gatewayDownstream(ctx, deps.McpGatewayRepo, deps.McpResourceServerRepo, tenantID, in)
 	if err != nil {
 		return nil, err
 	}
@@ -642,25 +644,34 @@ func rejectSupervisedAgents(
 	return actingAgentID, check(acting, in.ClientID)
 }
 
-// gatewayDownstream は、許可を伴う交換の resource が、要求したクライアントに束縛した有効な登録の
-// 上流の宛先であれば、その宛先と真を返す。許可のない交換と、ほかの resource には偽を返す (REQ-OAUTH2-079)。
-func gatewayDownstream(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID string, in ExchangeTokenInput) (*oauthdomain.McpDownstream, bool, error) {
+// gatewayDownstream は、許可を伴う交換の resource が、要求したクライアントに束縛した Gateway の、接続先が
+// 有効な上流の宛先であれば、その宛先と真を返す。許可のない交換と、ほかの resource には偽を返す (REQ-OAUTH2-079)。
+func gatewayDownstream(ctx context.Context, gateways oauthports.McpGatewayRepository, servers oauthports.McpResourceServerRepository, tenantID string, in ExchangeTokenInput) (*oauthdomain.McpDownstream, bool, error) {
 	resources := nonEmpty(in.Resource)
-	if in.TokenExchangeGrant == "" || len(resources) != 1 || servers == nil {
+	if in.TokenExchangeGrant == "" || len(resources) != 1 || gateways == nil || servers == nil {
 		return nil, false, nil
 	}
-	gateway, err := servers.FindByClientID(ctx, tenantID, in.ClientID)
+	gateway, err := gateways.FindByClientID(ctx, tenantID, in.ClientID)
 	if err != nil || gateway == nil {
 		return nil, false, err
 	}
-	downstream := gateway.DownstreamFor(in.ClientID, resources[0])
-	return downstream, downstream != nil, nil
+	for _, upstream := range gateway.Upstreams {
+		if upstream.Downstream == nil || upstream.Downstream.Resource != resources[0] {
+			continue
+		}
+		server, err := servers.FindByID(ctx, tenantID, upstream.ResourceServerID)
+		if err != nil || server == nil || !server.IsActive() {
+			return nil, false, err
+		}
+		return upstream.Downstream, true, nil
+	}
+	return nil, false, nil
 }
 
 // GatewayExchangeClient は、上流の宛先への許可を伴う交換なら、グラントの宣言を確かめる前の client に
 // Token Exchange のグラントと宛先のスコープを導く。ほかの要求には client をそのまま返す (REQ-OAUTH2-079)。
-func GatewayExchangeClient(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID string, client *oauthdomain.OAuth2Client, resources []string, grant string) (*oauthdomain.OAuth2Client, error) {
-	downstream, found, err := gatewayDownstream(ctx, servers, tenantID, ExchangeTokenInput{ClientID: client.ClientID, Resource: resources, TokenExchangeGrant: grant})
+func GatewayExchangeClient(ctx context.Context, gateways oauthports.McpGatewayRepository, servers oauthports.McpResourceServerRepository, tenantID string, client *oauthdomain.OAuth2Client, resources []string, grant string) (*oauthdomain.OAuth2Client, error) {
+	downstream, found, err := gatewayDownstream(ctx, gateways, servers, tenantID, ExchangeTokenInput{ClientID: client.ClientID, Resource: resources, TokenExchangeGrant: grant})
 	if err != nil || !found {
 		return client, err
 	}

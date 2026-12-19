@@ -60,6 +60,7 @@ type Enforcer struct {
 	EvaluateURL  string
 	ClientID     string
 	ClientSecret string
+	Resource     string
 	// PublicBaseURL is the URL clients use to reach this resource server. It is the base
 	// of the htu a DPoP proof must name, which the server cannot infer behind a proxy.
 	PublicBaseURL string
@@ -75,6 +76,7 @@ func (e Enforcer) Evaluate(ctx context.Context, r *http.Request, op Operation) (
 	}
 	form := url.Values{
 		"token":         {token},
+		"resource":      {e.Resource},
 		"resource_type": {op.ResourceType},
 		"resource_id":   {op.ResourceID},
 		"relation":      {op.Relation},

@@ -15,6 +15,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       '段階は累積です。広い段階は狭い段階のツールをすべて含みます。段階はトークンの段階のスコープとして載り、Gateway は規則の変更度とスコープでツールを判定します。変更度のないツールは「すべて」にだけ含まれます。',
     stagesSelfHosted:
       'セルフホスト型のツールと変更度は Gateway の設定の rules にあります。IdMagic はツールの一覧を持ちません。',
+    stagesExternal: '利用できるツールは接続先と現在の権限によって決まります。',
     stageUseRead: '読み取りだけ',
     stageUseReversible: '取り消せる変更まで',
     stageUseAll: 'すべて',
@@ -113,6 +114,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       'Stages are cumulative: a wider stage includes every tool of the narrower ones. A stage is carried in tokens as tier scopes, and the gateway decides each tool from its rule\'s change level and those scopes. Tools without a change level are only in "All".',
     stagesSelfHosted:
       'For a self-hosted gateway, tools and their change levels are in the rules of the gateway configuration. IdMagic keeps no list of tools.',
+    stagesExternal: 'Available tools depend on the connection and current permissions.',
     stageUseRead: 'Read only',
     stageUseReversible: 'Up to reversible changes',
     stageUseAll: 'All',

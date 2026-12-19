@@ -8,6 +8,7 @@
 
 | 構成 | 向く接続先 | 配置するもの | 上流の資格情報 |
 | --- | --- | --- | --- |
+| Gateway を使わない | IdMagic のアクセストークンを直接検証する MCP | MCP サーバー | 接続先を宛先とするトークン |
 | セルフホスト型 Gateway | 閉域やローカルの MCP、自分で運用する MCP | `idmagic-mcp-gateway` と HTTPS の公開口 | デフォルトでは呼び出し元の資格情報を除去。必要なら下流 Token Exchange |
 | マネージド型、`token_exchange` | IdMagic のトークンと DPoP を検証できる公開 MCP | IdMagic の API プロセス内で動作 | Gateway 専用鍵に束縛した上流用トークン |
 | マネージド型、`token_vault` | 外部 OAuth で本人が接続する公開 MCP | IdMagic 内の Gateway と TokenVault コネクタ | 本人が接続した外部サービスのトークン |
@@ -18,12 +19,19 @@
 上流は公開アドレスの HTTPS が前提で、localhost やプライベート IP の MCP はセルフホスト型を選ぶ。
 マネージド型の公開 URL と配置方法は作成後に変えられないため、変更時は新しい登録へ移行する。
 
+## Gateway を使わない接続
+
+1. 管理画面の「MCP リソースサーバー」で、MCP サーバーの公開 URL をリソース URI として登録する。
+2. MCP サーバーが検査するスコープを登録し、接続先の画面で AI アプリと主体の利用を許可する。
+3. MCP サーバーは IdMagic の issuer、署名、有効期限、接続先と一致する `aud`、操作に必要なスコープを検証する。
+4. AI アプリは公開 URL を接続先と認可の `resource` に指定して取得したトークンを使う。
+
 ## セルフホスト型 Gateway
 
 ### 接続先の登録と配置
 
-1. MCP リソースサーバーを「セルフホスト型」で登録し、Agent に公開する HTTPS のリソース URI を指定する。
-2. 登録結果の評価用クライアント ID とシークレットを Gateway 側に配置する。Agent の認証用クライアントとは分ける。
+1. 「MCP Gateway」でセルフホスト型の Gateway を登録する。
+2. 上流ごとに公開パスと接続先を追加し、Agent に公開する HTTPS のリソース URI を指定する。登録結果の評価用クライアント ID とシークレットは Gateway 側に配置する。
 3. Gateway の設定を作り、前段の TLS、Agent からの経路、上流への到達経路を構成する。
 4. Gateway の設定の `rules.tools` に、上流のツール名と変更度（`impact`）を書いて起動する。
 5. 接続先の画面で、Agent と、本人かその所属する Group に段階を割り当てる。
@@ -44,21 +52,28 @@ Gateway が `insufficient_scope` で拒否したら、MCP クライアントは�
 ```yaml
 mode: proxy
 listen: 127.0.0.1:8090
-resource: https://mcp.example.com/mcp
-upstream: http://127.0.0.1:3001/
+upstreams:
+  - resource: https://mcp.example.com/mcp/documents
+    upstream: http://127.0.0.1:3001/
+    rules:
+      tools:
+        read_document:
+          impact: none
+        update_document:
+          impact: reversible
+          deny_when: 'arguments.document_id == "handbook"'
+        delete_document:
+          impact: irreversible
+  - resource: https://mcp.example.com/mcp/calendar
+    upstream: http://127.0.0.1:3002/
+    rules:
+      tools:
+        read_events:
+          impact: none
 idmagic:
   realm_url: https://id.example.com/realms/default
   client_id: "<評価用クライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-rules:
-  tools:
-    read_document:
-      impact: none
-    update_document:
-      impact: reversible
-      deny_when: 'arguments.document_id == "handbook"'
-    delete_document:
-      impact: irreversible
 ```
 
 Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイル>` で起動する。
@@ -87,18 +102,19 @@ Gateway の実行ファイルは `idmagic-mcp-gateway --config <設定ファイ�
 変更度の提案は MCP サーバーの注釈（`readOnlyHint`、`destructiveHint`）から求めた自己申告なので、管理者が確かめてから規則に書く。
 直接取得は管理者が実行する操作であり、定期的な自動発見ではない。
 
-## マネージド型 Gateway
+## マネージド型 Gateway の別々の URL
 
 ### 上流が IdMagic のトークンを受け入れる構成
 
 1. 上流の MCP を、同じテナントの有効なリソースサーバーとして登録する。
 2. Gateway の評価用クライアントで Token Exchange のグラントを有効にする。
-3. 新しい接続先を「マネージド型」で登録し、上流の HTTPS URL と認証方式 `token_exchange` を指定する。交換先は、この上流の URL である。
-4. 登録結果の公開 URL と Gateway 専用の公開 JWK を控える。
+3. 「MCP Gateway」でマネージド型の Gateway を登録し、上流ごとに公開パス、接続先、上流の HTTPS URL と認証方式 `token_exchange` を指定する。交換先はその上流の URL である。
+4. 上流ごとの公開 URL と Gateway 専用の公開 JWK を控える。
 5. 上流は上流宛てのトークンに加え、その公開鍵の JKT に束縛した DPoP Proof だけを受け入れるように設定する。
 6. 編集画面の Gateway の規則にツールと変更度を書き、接続先の画面で Agent に段階を割り当て、公開 URL を `resource` として取得したトークンで接続する。
 
-公開 URL は `<issuer>/mcp/{resource_server_id}` として生成される。
+公開 URL は `<issuer>/mcp/{path}` であり、接続先のリソース URI と一致させる。
+一つの Gateway に複数の上流を追加すると、公開パスごとに中継する。
 Gateway は毎回操作を評価し、許可された要求だけに、一回限りの交換許可で取得した短命な上流用 DPoP トークンを注入する。
 元のトークン、Cookie、任意の認証ヘッダーを上流へそのまま流さない。
 
@@ -110,8 +126,8 @@ Gateway は毎回操作を評価し、許可された要求だけに、一回限
 
 上流が IdMagic の別の宛先のトークンを求める場合は、管理画面だけで設定できる。
 
-1. 接続先の登録の詳細設定「Gateway が上流へ別のトークンで転送する構成」に、上流の宛先の `resource` とスコープを入力する。
-2. Gateway の設定に、同じ値の `downstream.resource` と `downstream.dpop_key_file` を書く。登録の結果に示す設定の例がこの値を含む。
+1. セルフホスト型 Gateway の上流の設定に、下流の宛先の `resource` とスコープを入力する。
+2. Gateway の設定の対応する `upstreams` の項目に、同じ値の `downstream.resource` と `downstream.dpop_key_file` を書く。
 3. 上流は、宛先の `resource` を `aud` に持ち、Gateway の鍵の JKT に束縛したトークンだけを受け入れるように設定する。
 
 上流を別の接続先として登録する必要はない。
@@ -128,6 +144,19 @@ Agent には MCP の操作を割り当て、本人の委任を受けたトーク
 Gateway は現在の操作割当と条件を検査し、TokenVault は本人の接続、明細、コネクタ規則とスコープを検査する。
 Agent 自身の M2M トークンを、本人の接続を選ぶ代わりには使えない。
 別の利用者の接続が混ざらないことと、委任または接続の取消後に転送されないことを確かめる。
+
+## マネージド型 Gateway の集約
+
+1. 一つの Gateway に中継する上流を登録し、それぞれの接続先に必要な割当を設定する。
+2. Gateway の詳細で「集約を追加」を選び、集約の公開パスと接続先を指定する。
+3. 集約に載せる上流とツールを選び、集約の接続先にも段階を割り当てる。
+4. AI アプリには集約の公開 URL と、その URL を `resource` に指定する手順を配る。
+
+集約のツール名は上流の公開パスと元のツール名を `_` でつないだ名前になる。
+一覧には、現在の割当とスコープで利用できるツールが載る。
+一つの上流から一覧を取得できなくなっても、ほかの上流のツールを利用できる。
+呼び出しでは集約と上流の両方の割当を評価し、上流ごとの認証で取得した資格情報を使う。
+利用者は集約に含まれる接続先を確認して集約の URL に同意する。
 
 ## 外部サービスとの OAuth 連携
 

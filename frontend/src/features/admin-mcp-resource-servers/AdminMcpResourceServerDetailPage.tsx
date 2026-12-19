@@ -98,6 +98,14 @@ export function AdminMcpResourceServerDetailPage({
             value={server.resource}
             copyLabel={t.copyConnectionURL}
           />
+          {server.gateway_id && (
+            <a
+              className="text-sm underline"
+              href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}
+            >
+              MCP Gateway / {server.gateway_path}
+            </a>
+          )}
         </Card>
         <Card className="p-6">
           <McpAiApplications
@@ -105,7 +113,7 @@ export function AdminMcpResourceServerDetailPage({
             server={server}
             applications={applications}
             onChange={(next, nextApplications) => {
-              setServer(next)
+              setServer({ ...server, ...next })
               setApplications(nextApplications)
             }}
           />
@@ -142,7 +150,11 @@ export function AdminMcpResourceServerDetailPage({
               )
             })}
           </dl>
-          {server.hosting ? null : <p className="text-sm text-slate-600">{t.stagesSelfHosted}</p>}
+          {server.hosting ? null : (
+            <p className="text-sm text-slate-600">
+              {server.gateway_hosting === 'self_hosted' ? t.stagesSelfHosted : t.stagesExternal}
+            </p>
+          )}
         </Card>
         <Card className="p-6">
           <McpStageAssignments

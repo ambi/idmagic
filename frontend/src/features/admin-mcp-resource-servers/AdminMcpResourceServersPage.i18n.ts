@@ -3,6 +3,10 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminMcpResourceServersDictionary = defineDictionary(
   {
     hostingMode: 'Gateway の提供形態',
+    gatewaySetup: 'Gateway 経由で接続する場合は MCP Gateway の画面から上流を追加します。',
+    directConnectionPublish: '接続先を利用する AI アプリと主体の割り当てを設定します。',
+    gatewayInUse:
+      'この接続先は Gateway が参照しています。先に Gateway の上流または集約から外してください。',
     managed: 'マネージド型',
     selfHosted: 'セルフホスト型',
     managedHelp: 'IdMagic 側で実行します。Gateway の別途配置は不要です。',
@@ -271,6 +275,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
   },
   {
     hostingMode: 'Gateway hosting',
+    gatewaySetup: 'To connect through a gateway, add an upstream on the MCP Gateway page.',
+    directConnectionPublish:
+      'Configure the AI applications and principals that can use this connection.',
+    gatewayInUse:
+      'This connection is used by a gateway. Remove it from the upstreams or aggregations first.',
     managed: 'Managed',
     selfHosted: 'Self-hosted',
     managedHelp: 'Runs with IdMagic. No separate gateway deployment is needed.',

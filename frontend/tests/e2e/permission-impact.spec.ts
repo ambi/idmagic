@@ -3,7 +3,6 @@ import { permissionImpactDictionary } from '../../src/components/PermissionImpac
 import { expect, test } from 'bun:test'
 import {
   authorizePath,
-  clickElementByAriaLabel,
   clickSelector,
   clickSummaryByText,
   navigateAndLogin,
@@ -29,15 +28,12 @@ test('permission impact is saved and shown before consent', async () => {
     )
     await setInputValue(view, '#resource', `https://impact-${suffix}.example/mcp`)
     await setInputValue(view, '#name', name)
-    await setSelectValue(view, '#evaluator-client', '')
     await clickSummaryByText(view, adminMcpResourceServersDictionary.en.scopesAdvanced)
     await setInputValue(view, '#scopes', 'openid')
     await setSelectValue(view, '#scope-impact-0-changes', 'reversible')
     await setSelectValue(view, '#scope-impact-0-personal-data', 'false')
     await clickSelector(view, 'form button[type="submit"]')
-    await waitForPage(view, 'admin-mcp-resource-servers')
-    await waitForText(view, name)
-    await clickElementByAriaLabel(view, `Show details for ${name}`)
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
     await clickSelector(view, 'main a[href$="/edit"]')
     await waitForPage(view, 'admin-mcp-resource-server-edit')
     expect(await selectedOptionLabel(view, '#scope-impact-0-changes')).toBe(

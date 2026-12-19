@@ -2,7 +2,6 @@ import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
-  clickElementByAriaLabel,
   clickSelector,
   navigateAndLogin,
   openWebView,
@@ -39,15 +38,23 @@ test('administrator sets the gateway rules of a managed connection', async () =>
     )
     await setInputValue(view, '#resource', upstream)
     await setInputValue(view, '#name', `Upstream-${suffix}`)
-    await setSelectValue(view, '#evaluator-client', '')
     await clickSelector(view, 'form button[type="submit"]')
-    await waitForPage(view, 'admin-mcp-resource-servers')
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
 
-    await view.navigate(view.url.replace(/\/admin\/.*$/, '/admin/mcp-resource-servers/new'))
-    await waitForPage(view, 'admin-mcp-resource-server-create')
-    await setSelectValue(view, '#hosting-mode', 'managed')
+    await view.navigate(view.url.replace(/\/admin\/.*$/, '/admin/mcp-gateways/new'))
+    await waitForPage(view, 'admin-mcp-gateway-create')
+    await setSelectValue(view, '#gateway-hosting', 'managed')
+    await setInputValue(view, '#gateway-name', connection)
+    await clickSelector(view, 'form button[type="submit"]')
+    await waitForText(view, 'Add upstream')
+    await view.evaluate(
+      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
+    )
+    await waitForPage(view, 'admin-mcp-gateway-detail')
+    await clickButtonByText(view, 'Add upstream')
+    await setInputValue(view, '#public-path', `rules-${suffix}`)
     await setSelectValue(view, '#upstream-authentication', 'token_exchange')
-    await setInputValue(view, '#name', connection)
+    await setInputValue(view, '#connection-name', connection)
     await setInputValue(view, '#upstream-url', upstream)
     await waitForText(view, t.gatewayRules)
     // ツールは名前を入れて規則へ加え、変更度を選ぶ。
@@ -83,14 +90,10 @@ test('administrator sets the gateway rules of a managed connection', async () =>
     expect(await view.evaluate(submitDisabled)).toBe(false)
 
     await clickSelector(view, 'form button[type="submit"]')
-    await waitForText(view, t.resultHeading)
-
-    await view.navigate(view.url.replace(/\/new.*$/, ''))
-    await waitForPage(view, 'admin-mcp-resource-servers')
-    await waitForText(view, connection)
-    await clickElementByAriaLabel(view, `Show details for ${connection}`)
-    await clickSelector(view, `main a[href$="/edit"]`)
-    await waitForPage(view, 'admin-mcp-resource-server-edit')
+    await waitForText(view, `/mcp/rules-${suffix}`)
+    await view.navigate(view.url)
+    await waitForPage(view, 'admin-mcp-gateway-detail')
+    await clickButtonByText(view, t.edit)
     await waitForText(view, t.gatewayRulesVersion)
     expect(await view.evaluate(`document.querySelector('#rule-approval-0').checked`)).toBe(true)
     expect(await selectedOptionLabel(view, '#tool-impact-0')).toBe(t.toolImpactIrreversible)

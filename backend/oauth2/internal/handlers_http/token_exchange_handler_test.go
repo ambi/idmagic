@@ -74,6 +74,7 @@ func newTokenExchangeServer(t *testing.T, options ...func(*httpadapter.Deps)) st
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: oauth2memory.NewConsentRepository(), RefreshStore: oauth2memory.NewRefreshTokenStore(),
 			McpResourceServerRepo: resourceServers,
+			McpGatewayRepo:        oauth2memory.NewMcpGatewayRepository(),
 		},
 		UserRepo: idmanagement.NewMemoryModule().UserRepo,
 		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,

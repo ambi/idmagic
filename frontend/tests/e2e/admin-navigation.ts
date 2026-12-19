@@ -39,6 +39,13 @@ export const adminNavigationPages = [
     marker: 'admin-mcp-resource-servers',
   },
   {
+    key: 'mcp-gateways',
+    label: ['MCP Gateway', 'MCP Gateway'],
+    group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
+    path: '/admin/mcp-gateways',
+    marker: 'admin-mcp-gateways',
+  },
+  {
     key: 'cross-app-access',
     label: [shellDictionary.ja.crossAppAccess, shellDictionary.en.crossAppAccess],
     group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],

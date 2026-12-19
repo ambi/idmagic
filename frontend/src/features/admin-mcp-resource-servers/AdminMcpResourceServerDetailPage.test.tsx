@@ -108,7 +108,7 @@ describe('AdminMcpResourceServerDetailPage', () => {
 
   //spec:covers REQ-OAUTH2-119: セルフホスト型ではツール名を示さず、規則が Gateway の設定にあることを示す
   it('shows no tool names for a self-hosted gateway', async () => {
-    await renderPage({ server: { ...server, hosting: undefined } })
+    await renderPage({ server: { ...server, hosting: undefined, gateway_hosting: 'self_hosted' } })
     const read = screen.getByText('読み取りだけ', { selector: 'dt' }).parentElement!
     expect(read.textContent).toContain('mcp.read')
     expect(read.textContent).not.toContain('含むツールはありません')

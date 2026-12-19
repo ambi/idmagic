@@ -59,6 +59,7 @@ type Module struct {
 	ConsentRepo            oauthports.ConsentRepository
 	AuthzDetailTypeRepo    oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo  oauthports.McpResourceServerRepository
+	McpGatewayRepo         oauthports.McpGatewayRepository
 	AgentGuardrailPolicies oauthports.AgentGuardrailPolicyRepository
 	CrossAppAccessPolicies oauthports.CrossAppAccessPolicyRepository
 	IDJAGReplayStore       oauthports.ClientAssertionReplayStore

@@ -162,26 +162,3 @@ type gatewayRulesResponse struct {
 	Tools   map[string]mcprules.ToolRule `json:"tools"`
 	Version string                       `json:"version"`
 }
-
-// hostedMcpConfigurationResponse は IdMagic が代理する MCP サーバーの設定の外部形である。
-type hostedMcpConfigurationResponse struct {
-	UpstreamURL    string                `json:"upstream_url"`
-	Authentication string                `json:"authentication"`
-	ConnectorID    string                `json:"connector_id,omitempty"`
-	AllowedOrigins []string              `json:"allowed_origins,omitempty"`
-	GatewayRules   *gatewayRulesResponse `json:"gateway_rules,omitempty"`
-}
-
-func toHostedMcpConfigurationResponse(h *oauthdomain.HostedMcpConfiguration) *hostedMcpConfigurationResponse {
-	if h == nil {
-		return nil
-	}
-	out := &hostedMcpConfigurationResponse{
-		UpstreamURL: h.UpstreamURL, Authentication: h.Authentication, ConnectorID: h.ConnectorID, AllowedOrigins: h.AllowedOrigins,
-	}
-	// 保存した規則は検証を通っている。読めなければ版を示さず、規則も示さない。
-	if set, err := h.Rules(); err == nil {
-		out.GatewayRules = &gatewayRulesResponse{Tools: set.Tools(), Version: set.Version()}
-	}
-	return out
-}

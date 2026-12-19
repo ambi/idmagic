@@ -57,7 +57,10 @@ func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testin
 	if err := json.Unmarshal(keysResponse.Body.Bytes(), &keys); err != nil {
 		t.Fatal(err)
 	}
-	resourceClaims := exerciseWAGMCPResource(t, accessToken, keys, f.issuer(wagRealm), wagResource)
+	resourceClaims := exerciseMCPResource(t, accessToken, keys, f.issuer(wagRealm), wagResource, wagScope)
+	if !strings.HasPrefix(resourceClaims.Subject, "wag:") {
+		t.Fatalf("wrong workload subject: %s", resourceClaims.Subject)
+	}
 	form := url.Values{"token": {accessToken}, "token_type_hint": {"access_token"}}
 	introspection := requireWAGStatus(t, f.request(wagRealm, http.MethodPost, "/introspect", "application/x-www-form-urlencoded", form.Encode(), func(req *http.Request) {
 		req.SetBasicAuth(stack.ResourceServerClientID, stack.ResourceServerSecret)
@@ -250,9 +253,10 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 
 func (f *wagFixture) registerResource(realm string) {
 	f.t.Helper()
-	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID,
+	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
+		"name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope},
 	}), http.StatusCreated)
+	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "WAG test gateway", "hosting": "self_hosted", "client_id": stack.ResourceServerClientID, "upstreams": []any{map[string]any{"path": "wag", "resource_server_id": server["id"]}}}), http.StatusCreated)
 }
 
 func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {
@@ -324,7 +328,7 @@ func requireWAGStatus(t *testing.T, response *httptest.ResponseRecorder, status 
 	return body
 }
 
-func exerciseWAGMCPResource(t *testing.T, accessToken string, keys jose.JSONWebKeySet, issuer, resource string) jwt.Claims {
+func exerciseMCPResource(t *testing.T, accessToken string, keys jose.JSONWebKeySet, issuer, resource, scope string) jwt.Claims {
 	t.Helper()
 	var claims jwt.Claims
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -345,7 +349,7 @@ func exerciseWAGMCPResource(t *testing.T, accessToken string, keys jose.JSONWebK
 			Scope string `json:"scope"`
 		}
 		if len(publicKeys) != 1 || signed.Claims(publicKeys[0].Key, &claims, &privateClaims) != nil ||
-			claims.Validate(jwt.Expected{Issuer: issuer, AnyAudience: jwt.Audience{resource}, Time: time.Now()}) != nil || privateClaims.Scope != wagScope {
+			claims.Validate(jwt.Expected{Issuer: issuer, AnyAudience: jwt.Audience{resource}, Time: time.Now()}) != nil || privateClaims.Scope != scope {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -356,7 +360,7 @@ func exerciseWAGMCPResource(t *testing.T, accessToken string, keys jose.JSONWebK
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, req)
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"name":"sample"`) || len(claims.Audience) != 1 || !strings.HasPrefix(claims.Subject, "wag:") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"name":"sample"`) || len(claims.Audience) != 1 {
 		t.Fatalf("MCP rejected the token: status = %d, claims = %+v", response.Code, claims)
 	}
 	return claims

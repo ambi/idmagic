@@ -39,6 +39,7 @@ export type AdminNavKey =
   | 'sign-in-policy'
   | 'identity-providers'
   | 'mcp-resource-servers'
+  | 'mcp-gateways'
   | 'cross-app-access'
   | 'workload-identity'
   | 'consents'
@@ -161,6 +162,13 @@ const entries: readonly AdminNavEntry[] = [
     label: (t) => t.mcpResourceServers,
     icon: IconPlugConnected,
     path: '/admin/mcp-resource-servers',
+  },
+  {
+    key: 'mcp-gateways',
+    group: 'applications',
+    label: () => 'MCP Gateway',
+    icon: IconRoute,
+    path: '/admin/mcp-gateways',
   },
   {
     key: 'token-vault',

@@ -299,7 +299,8 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	}
 	started := time.Now()
 	in := evaluation_http.Request{
-		CorrelationID: record.correlationID, Token: token, Operation: evaluation.Operation, HTU: h.options.Resource.String(),
+		CorrelationID: record.correlationID, Resource: h.options.Resource.String(), Token: token, Operation: evaluation.Operation,
+		HTU: h.options.Resource.String(),
 	}
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
 		parameters, err := json.Marshal(message.Arguments)

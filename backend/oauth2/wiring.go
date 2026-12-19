@@ -54,6 +54,7 @@ func NewMemoryModule() Module {
 		ConsentRepo:                db_memory.NewConsentRepository(),
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      db_memory.NewMcpResourceServerRepository(),
+		McpGatewayRepo:             db_memory.NewMcpGatewayRepository(),
 		AgentGuardrailPolicies:     db_memory.NewAgentGuardrailPolicyRepository(),
 		CrossAppAccessPolicies:     db_memory.NewCrossAppAccessPolicyRepository(),
 		IDJAGReplayStore:           db_memory.NewClientAssertionReplayStore(),
@@ -80,6 +81,7 @@ func NewPostgresModule(pool postgres.DB) Module {
 		ConsentRepo:                &consentpostgres.ConsentRepository{Pool: pool},
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      &db_postgres.McpResourceServerRepository{Pool: pool},
+		McpGatewayRepo:             &db_postgres.McpGatewayRepository{Pool: pool},
 		AgentGuardrailPolicies:     &db_postgres.AgentGuardrailPolicyRepository{Pool: pool},
 		CrossAppAccessPolicies:     &db_postgres.CrossAppAccessPolicyRepository{Pool: pool},
 		IDJAGReplayStore:           &db_postgres.ReplayStore{Pool: pool, Kind: "id_jag"},
@@ -202,7 +204,7 @@ func (m Module) mcpToolDiscoveryFetcher() oauthports.McpServerFetcher {
 
 // RegisterMcpPathMetadata は経路形式の resource の RFC 9728 メタデータを公開する。
 func (m Module) RegisterMcpPathMetadata(g *echo.Group, deps support.Deps) {
-	oauth2http.RegisterHostedMcpPathMetadata(g, oauth2http.Deps{Deps: deps, McpResourceServerRepo: m.McpResourceServerRepo})
+	oauth2http.RegisterHostedMcpPathMetadata(g, oauth2http.Deps{Deps: deps, McpResourceServerRepo: m.McpResourceServerRepo, McpGatewayRepo: m.McpGatewayRepo})
 }
 
 // SignInContinuation は、Authentication の対話のログインが認証を終えたあとに、認可要求を
@@ -277,6 +279,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		},
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
+		McpGatewayRepo:             m.McpGatewayRepo,
 		HostedMcp:                  m.hostedMcp,
 		McpToolDiscovery:           m.mcpToolDiscoveryFetcher(),
 		McpForwarder:               d.McpForwarder,

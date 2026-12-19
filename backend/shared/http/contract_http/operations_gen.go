@@ -960,6 +960,33 @@ func (CreateAdminCrossAppAccessRedeemPolicy) Status409(c *echo.Context, body Bod
 	return body.writeWith(c, 409)
 }
 
+// CreateAdminMcpGateway は操作 CreateAdminMcpGateway が宣言した状態コードの応答だけを書く。
+type CreateAdminMcpGateway struct{}
+
+func (CreateAdminMcpGateway) Status201(c *echo.Context, body Body) error {
+	return body.writeWith(c, 201)
+}
+
+func (CreateAdminMcpGateway) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (CreateAdminMcpGateway) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (CreateAdminMcpGateway) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (CreateAdminMcpGateway) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
+func (CreateAdminMcpGateway) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // CreateAdminMcpResourceServer は操作 CreateAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type CreateAdminMcpResourceServer struct{}
 
@@ -985,10 +1012,6 @@ func (CreateAdminMcpResourceServer) Status409(c *echo.Context, body Body) error 
 
 func (CreateAdminMcpResourceServer) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
-}
-
-func (CreateAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // CreateAdminOAuth2Client は操作 CreateAdminOAuth2Client が宣言した状態コードの応答だけを書く。
@@ -1579,6 +1602,21 @@ func (DeleteAdminCrossAppAccessRedeemPolicy) Status404(c *echo.Context, body Bod
 	return body.writeWith(c, 404)
 }
 
+// DeleteAdminMcpGateway は操作 DeleteAdminMcpGateway が宣言した状態コードの応答だけを書く。
+type DeleteAdminMcpGateway struct{}
+
+func (DeleteAdminMcpGateway) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (DeleteAdminMcpGateway) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DeleteAdminMcpGateway) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // DeleteAdminMcpResourceServer は操作 DeleteAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type DeleteAdminMcpResourceServer struct{}
 
@@ -1592,6 +1630,10 @@ func (DeleteAdminMcpResourceServer) Status401(c *echo.Context, body Body) error 
 
 func (DeleteAdminMcpResourceServer) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+func (DeleteAdminMcpResourceServer) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
 }
 
 // DeleteAdminOAuth2Client は操作 DeleteAdminOAuth2Client が宣言した状態コードの応答だけを書く。
@@ -2355,34 +2397,34 @@ func (DiscardDirectoryIngestionRun) Status409(c *echo.Context, body Body) error 
 	return body.writeWith(c, 409)
 }
 
-// DiscoverAdminMcpResourceServerTools は操作 DiscoverAdminMcpResourceServerTools が宣言した状態コードの応答だけを書く。
-type DiscoverAdminMcpResourceServerTools struct{}
+// DiscoverAdminMcpGatewayUpstreamTools は操作 DiscoverAdminMcpGatewayUpstreamTools が宣言した状態コードの応答だけを書く。
+type DiscoverAdminMcpGatewayUpstreamTools struct{}
 
-func (DiscoverAdminMcpResourceServerTools) Status200(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status400(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status401(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status403(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status404(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status429(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status429(c *echo.Context, body Body) error {
 	return body.writeWith(c, 429)
 }
 
-func (DiscoverAdminMcpResourceServerTools) Status503(c *echo.Context, body Body) error {
+func (DiscoverAdminMcpGatewayUpstreamTools) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
@@ -3361,6 +3403,29 @@ func (GetAdminKey) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
+// GetAdminMcpGateway は操作 GetAdminMcpGateway が宣言した状態コードの応答だけを書く。
+type GetAdminMcpGateway struct{}
+
+func (GetAdminMcpGateway) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetAdminMcpGateway) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetAdminMcpGateway) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (GetAdminMcpGateway) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (GetAdminMcpGateway) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // GetAdminMcpResourceServer は操作 GetAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type GetAdminMcpResourceServer struct{}
 
@@ -3378,10 +3443,6 @@ func (GetAdminMcpResourceServer) Status403(c *echo.Context, body Body) error {
 
 func (GetAdminMcpResourceServer) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
-}
-
-func (GetAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // GetAdminOAuth2Client は操作 GetAdminOAuth2Client が宣言した状態コードの応答だけを書く。
@@ -4846,6 +4907,21 @@ func (ListAdminKeys) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListAdminKeys) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+// ListAdminMcpGateways は操作 ListAdminMcpGateways が宣言した状態コードの応答だけを書く。
+type ListAdminMcpGateways struct{}
+
+func (ListAdminMcpGateways) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListAdminMcpGateways) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListAdminMcpGateways) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -8507,6 +8583,41 @@ func (UpdateAdminApplication) Status412(c *echo.Context, body Body) error {
 	return body.writeWith(c, 412)
 }
 
+// UpdateAdminMcpGateway は操作 UpdateAdminMcpGateway が宣言した状態コードの応答だけを書く。
+type UpdateAdminMcpGateway struct{}
+
+func (UpdateAdminMcpGateway) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateAdminMcpGateway) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateAdminMcpGateway) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateAdminMcpGateway) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateAdminMcpGateway) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UpdateAdminMcpGateway) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func (UpdateAdminMcpGateway) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
+func (UpdateAdminMcpGateway) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // UpdateAdminMcpResourceServer は操作 UpdateAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type UpdateAdminMcpResourceServer struct{}
 
@@ -8536,10 +8647,6 @@ func (UpdateAdminMcpResourceServer) Status409(c *echo.Context, body Body) error 
 
 func (UpdateAdminMcpResourceServer) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
-}
-
-func (UpdateAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // UpdateAdminOAuth2Client は操作 UpdateAdminOAuth2Client が宣言した状態コードの応答だけを書く。

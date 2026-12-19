@@ -103,22 +103,25 @@ func handleListAccountConsents(d Deps, c *echo.Context) error {
     expect(handlers.get('handleListAccountConsents')?.requestType).toBe('listRequest')
   })
 
-  it('resolves the decoded request type through the local declaration', () => {
-    const handlers = collectGoHandlers([
-      {
-        path: 'h.go',
-        source: `
+  it.each(['DecodeJSON', 'DecodeStrictJSON'])(
+    'resolves the decoded request type through %s',
+    (decoder) => {
+      const handlers = collectGoHandlers([
+        {
+          path: 'h.go',
+          source: `
 func (d Deps) handleA(c *echo.Context) error {
 	var req registerConnectionRequest
-	if err := support.DecodeJSON(c.Request(), &req); err != nil {
+	if err := support.${decoder}(c.Request(), &req); err != nil {
 		return err
 	}
 	return nil
 }`,
-      },
-    ])
-    expect(handlers.get('handleA')?.requestType).toBe('registerConnectionRequest')
-  })
+        },
+      ])
+      expect(handlers.get('handleA')?.requestType).toBe('registerConnectionRequest')
+    },
+  )
 
   it('resolves c.Bind as well as DecodeJSON', () => {
     const handlers = collectGoHandlers([

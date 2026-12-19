@@ -42,18 +42,18 @@ func (d Deps) handleDiscoverAdminMcpTools(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	result, err := tokenusecases.DiscoverMcpServerTools(c.Request().Context(), tokenusecases.McpToolDiscoveryDeps{
-		Servers: d.McpResourceServerRepo, Limiter: d.RateLimiter,
+		Gateways: d.McpGatewayRepo, Servers: d.McpResourceServerRepo, Limiter: d.RateLimiter,
 		Fetcher: d.McpToolDiscovery, Tokens: d.TokenIssuer, Emit: d.Emit,
 	}, tokenusecases.McpToolDiscoveryRequest{
-		TenantID: support.RequestTenantID(c), ServerID: c.Param("id"), ActorUserID: principal.ID,
+		TenantID: support.RequestTenantID(c), GatewayID: c.Param("id"), UpstreamPath: c.Param("path"), ActorUserID: principal.ID,
 		Issuer: support.RequestIssuer(c, d.Issuer),
 	}, time.Now().UTC())
 	var limited *tokenusecases.DiscoveryRateLimitedError
 	switch {
 	case errors.Is(err, tokenusecases.ErrMcpServerNotFound):
-		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
+		return writeMcpGatewayNotFound(c)
 	case errors.Is(err, tokenusecases.ErrMcpServerNotDiscoverable):
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "Only an active MCP resource server whose self-hosted resource or token_exchange upstream is a public HTTPS URL can be discovered.")
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_mcp_gateway", "Only an upstream of the gateway whose resource server is active and whose self-hosted resource or token_exchange upstream is a public HTTPS URL can be discovered.")
 	case errors.As(err, &limited):
 		return support.WriteRateLimited(c, limited.RetryAfterSeconds)
 	case errors.Is(err, tokenusecases.ErrDiscoveryUnavailable):

@@ -94,31 +94,75 @@ func (r *HostedMcpRuntime) acquire(tenant string) (func(), hostedMcpCapacity) {
 	}, hostedMcpAvailable
 }
 
-func (d Deps) hostedMcpServer(c *echo.Context) (*oauthdomain.McpResourceServer, error) {
-	if d.McpResourceServerRepo == nil {
+// hostedMcpRoute は公開パスから解決した、マネージド型の Gateway の上流か集約である (REQ-OAUTH2-092)。
+type hostedMcpRoute struct {
+	gateway *oauthdomain.McpGateway
+	// server は公開パスの接続先で、resource が公開 URL である。
+	server *oauthdomain.McpResourceServer
+	// upstream と aggregation はどちらか一つだけを持つ。
+	upstream    *oauthdomain.McpGatewayUpstream
+	aggregation *oauthdomain.McpGatewayAggregation
+}
+
+func (d Deps) hostedMcpRoute(c *echo.Context) (*hostedMcpRoute, error) {
+	if d.McpResourceServerRepo == nil || d.McpGatewayRepo == nil {
 		return nil, tokenusecases.ErrResourceAccessNotConfigured
 	}
-	server, err := d.McpResourceServerRepo.FindByID(c.Request().Context(), support.RequestTenantID(c), c.Param("server_id"))
+	ctx, tenantID, path := c.Request().Context(), support.RequestTenantID(c), c.Param("path")
+	if !oauthdomain.ValidMcpGatewayPath(path) {
+		return nil, errHostedMcpNotFound
+	}
+	gateway, err := d.McpGatewayRepo.FindManagedByPath(ctx, tenantID, path)
 	if err != nil {
 		return nil, err
 	}
-	if server == nil || !server.IsActive() || server.Hosting == nil {
+	if gateway == nil || !gateway.IsManaged() {
 		return nil, errHostedMcpNotFound
 	}
-	return server, nil
+	route := &hostedMcpRoute{gateway: gateway}
+	var serverID string
+	if upstream, ok := gateway.Upstream(path); ok {
+		route.upstream, serverID = upstream, upstream.ResourceServerID
+	} else if aggregation, ok := gateway.Aggregation(path); ok {
+		route.aggregation, serverID = aggregation, aggregation.ResourceServerID
+	} else {
+		return nil, errHostedMcpNotFound
+	}
+	server, err := d.McpResourceServerRepo.FindByID(ctx, tenantID, serverID)
+	if err != nil {
+		return nil, err
+	}
+	if server == nil || !server.IsActive() {
+		return nil, errHostedMcpNotFound
+	}
+	route.server = server
+	return route, nil
+}
+
+// allowsOrigin は Origin を受け入れるかを返す。集約の要求はどの上流へも届き得るので、載せたすべての上流が
+// 許可する Origin だけを受け入れる。
+func (r hostedMcpRoute) allowsOrigin(origin string) bool {
+	if r.upstream != nil {
+		return slices.Contains(r.upstream.AllowedOrigins, origin)
+	}
+	for _, member := range r.aggregation.Members {
+		upstream, ok := r.gateway.Upstream(member.UpstreamPath)
+		if !ok || !slices.Contains(upstream.AllowedOrigins, origin) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
-	server, err := d.hostedMcpServer(c)
+	route, err := d.hostedMcpRoute(c)
 	if errors.Is(err, errHostedMcpNotFound) {
 		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	if err != nil {
 		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "metadata is unavailable", nil)
 	}
-	if server == nil {
-		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
-	}
+	server := route.server
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"resource": server.Resource, "authorization_servers": []string{support.RequestIssuer(c, d.Issuer)},
 		"scopes_supported": server.SupportedScopes(), "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
@@ -127,20 +171,34 @@ func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
 
 // RegisterHostedMcpPathMetadata は RFC 9728 の origin 直下の経路だけを追加する。
 func RegisterHostedMcpPathMetadata(g *echo.Group, d Deps) {
-	g.GET("/mcp/:server_id", d.handleHostedMcpMetadata)
+	g.GET("/mcp/:path", d.handleHostedMcpMetadata)
+}
+
+// hostedMcpCall は一つの上流への評価と転送の入力である。集約を経た要求では presented が集約の接続先で、
+// presentedToolName が MCP クライアントの示した名前空間付きのツール名である (REQ-OAUTH2-131)。
+type hostedMcpCall struct {
+	gateway           *oauthdomain.McpGateway
+	upstream          oauthdomain.McpGatewayUpstream
+	server            *oauthdomain.McpResourceServer
+	presented         *oauthdomain.McpResourceServer
+	presentedToolName string
+	message           mcp.Message
+	parameters        string
+	token, proof      string
+	htu               string
+	body              []byte
+	headers           http.Header
 }
 
 func (d Deps) handleHostedMcp(c *echo.Context) error {
-	server, err := d.hostedMcpServer(c)
+	route, err := d.hostedMcpRoute(c)
 	if errors.Is(err, errHostedMcpNotFound) {
 		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
 	}
 	if err != nil {
 		return hostedMcpError(c, http.StatusServiceUnavailable, nil, "gateway is unavailable", nil)
 	}
-	if server == nil {
-		return hostedMcpError(c, http.StatusNotFound, nil, "not found", nil)
-	}
+	server := route.server
 	request := c.Request()
 	if request.Method != http.MethodPost {
 		c.Response().Header().Set("Allow", "POST")
@@ -149,7 +207,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	if request.URL.RawQuery != "" || request.URL.ForceQuery {
 		return hostedMcpError(c, http.StatusBadRequest, nil, "query parameters are not supported", nil)
 	}
-	if origins := request.Header.Values("Origin"); len(origins) > 1 || (len(origins) == 1 && !slices.Contains(server.Hosting.AllowedOrigins, origins[0])) {
+	if origins := request.Header.Values("Origin"); len(origins) > 1 || (len(origins) == 1 && !route.allowsOrigin(origins[0])) {
 		return hostedMcpError(c, http.StatusForbidden, nil, "origin is not allowed", nil)
 	}
 	content, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
@@ -187,7 +245,7 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	}
 	message, violation := mcp.Inspect(request.Header.Values, body)
 	if violation != nil {
-		return support.NoStoreJSON(c, http.StatusBadRequest, map[string]any{"jsonrpc": "2.0", "id": violation.ID, "error": map[string]any{"code": violation.Code, "message": violation.Message}})
+		return hostedMcpRPCError(c, http.StatusBadRequest, violation.ID, violation.Code, violation.Message)
 	}
 	token, ok := hostedMcpToken(request.Header)
 	proofs := request.Header.Values("DPoP")
@@ -204,97 +262,159 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 	if len(parameters) > maxOperationParametersLength {
 		return hostedMcpError(c, http.StatusForbidden, message.ID, "operation parameters too large", nil)
 	}
-	in := tokenusecases.ResourceAccessRequest{TenantID: server.TenantID, ClientID: server.ClientID, Token: token, DPoPProof: request.Header.Get("DPoP"), HTM: http.MethodPost, HTU: server.Resource, OperationKey: rand.Text(), OperationParameters: string(parameters), RequestID: logging.RequestIDFromContext(request.Context())}
-	// 保存した規則をセルフホスト型と同じ計算で評価し、結果と変更度を評価に添える (REQ-MCPGATEWAY-017)。
-	set, err := d.HostedMcp.rules.Get(server.Hosting.GatewayRules)
-	if err != nil {
-		// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
-		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
-	}
-	if message.Method == mcp.MethodToolsCall {
-		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, message.ToolName
-		result := set.Evaluate(message.ToolName, string(parameters), time.Now().UTC())
-		in.GatewayRule, in.ToolImpact = &result, set.Impact(message.ToolName)
-		// マネージド型の Gateway の上限は、評価の途中、承認の使用権の記録の前に数える (REQ-OAUTH2-092)。
-		in.Limits = set.Limits(message.ToolName)
-	} else {
-		if !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
-			return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)
-		}
-		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpMethod, "access", message.Method
-	}
-	if server.Hosting.Authentication == "token_exchange" {
-		in.TokenExchangeResource = server.Hosting.UpstreamURL
-	}
-	ctx, cancel := context.WithTimeout(request.Context(), hostedMcpTimeout)
-	defer cancel()
-	decision, err := tokenusecases.EvaluateResourceAccess(ctx, tokenusecases.ResourceAccessDeps{Servers: d.McpResourceServerRepo, Tokens: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()}, Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore, Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit}, in, time.Now().UTC())
-	if err != nil {
-		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "authorization is unavailable", nil)
-	}
-	if !decision.Permitted || (decision.ApprovedOperation != nil && decision.ApprovedOperation.Replayed) {
-		if slices.Contains(decision.Reasons, oauthdomain.ReasonTokenRejected) || slices.Contains(decision.Reasons, oauthdomain.ReasonSenderProofInvalid) {
-			return d.hostedMcpChallenge(c, server, message.ID)
-		}
-		if slices.Contains(decision.Reasons, "insufficient_scope") {
-			required := spec.ScopeMcpRead
-			if message.Method == mcp.MethodToolsCall {
-				required = set.RequiredScope(message.ToolName)
-			}
-			return d.hostedMcpInsufficientScope(c, server, message.ID, required)
-		}
-		var data any
-		if len(decision.Remediation) > 0 {
-			data = map[string]any{"authorization_remediation": map[string]any{"authorization_details": decision.Remediation}}
-		}
-		return hostedMcpError(c, http.StatusForbidden, message.ID, "forbidden", data)
-	}
 	headers := http.Header{}
 	for _, name := range []string{"Accept", "Content-Type", "Mcp-Protocol-Version", "Mcp-Method", "Mcp-Name", "Mcp-Session-Id"} {
 		if value := request.Header.Get(name); value != "" {
 			headers.Set(name, value)
 		}
 	}
+	call := hostedMcpCall{
+		gateway: route.gateway, server: server, presented: server, message: message, parameters: string(parameters),
+		token: token, proof: request.Header.Get("DPoP"), htu: server.Resource, body: body, headers: headers,
+	}
+	if route.aggregation != nil {
+		return d.handleAggregatedMcp(c, route, call)
+	}
+	if message.Method != mcp.MethodToolsCall && !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
+		return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)
+	}
+	call.upstream = *route.upstream
+	return d.relayHostedMcp(c, call)
+}
+
+// relayHostedMcp は一つの上流への要求を評価し、許可した要求を転送して応答を返す (REQ-OAUTH2-092)。
+//
+//status:follow
+func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
+	id := call.message.ID
+	ctx, cancel := context.WithTimeout(c.Request().Context(), hostedMcpTimeout)
+	defer cancel()
+	decision, set, err := d.evaluateHostedMcp(ctx, call)
+	if err != nil {
+		return hostedMcpError(c, http.StatusServiceUnavailable, id, "authorization is unavailable", nil)
+	}
+	if !decision.Permitted || (decision.ApprovedOperation != nil && decision.ApprovedOperation.Replayed) {
+		return d.writeHostedMcpDenied(c, call, decision, set)
+	}
+	send, err := d.hostedMcpSender(ctx, call, decision)
 	var upstream *http.Response
-	if server.Hosting.Authentication == "token_vault" {
-		if d.McpForwarder == nil {
-			return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "credentials are unavailable", nil)
-		}
-		upstream, err = d.McpForwarder.ForwardMCP(ctx, oauthports.McpForwardRequest{TenantID: server.TenantID, ConnectorID: server.Hosting.ConnectorID, URL: server.Hosting.UpstreamURL, Caller: decision.Caller, Headers: headers, Body: body})
-		switch {
-		case errors.Is(err, oauthports.ErrMcpConnectionRequired):
-			return d.hostedMcpConnectionError(c, server, message.ID, "connection_required", "Link your upstream service in External services, then try again.")
-		case errors.Is(err, oauthports.ErrMcpReauthorizationRequired):
-			return d.hostedMcpConnectionError(c, server, message.ID, "reauthorization_required", "Link your upstream service again in External services, then try again.")
-		case errors.Is(err, oauthports.ErrMcpUpstreamCredentialsRejected):
-			return d.hostedMcpConnectionError(c, server, message.ID, "upstream_credentials_rejected", "The upstream rejected its credentials. You can link the service again in External services, or ask an administrator to check its connection settings.")
-		}
-		if errors.Is(err, oauthports.ErrMcpForwardDenied) {
-			return hostedMcpError(c, http.StatusForbidden, message.ID, "forbidden", nil)
-		}
-	} else {
-		upstream, err = d.openHostedMcpExchange(ctx, server, token, decision.TokenExchangeGrant, headers, body)
+	if err == nil {
+		upstream, err = send(call.body, call.headers)
+	}
+	switch {
+	case errors.Is(err, oauthports.ErrMcpConnectionRequired):
+		return d.hostedMcpConnectionError(c, call.upstream, id, "connection_required", "Link your upstream service in External services, then try again.")
+	case errors.Is(err, oauthports.ErrMcpReauthorizationRequired):
+		return d.hostedMcpConnectionError(c, call.upstream, id, "reauthorization_required", "Link your upstream service again in External services, then try again.")
+	case errors.Is(err, oauthports.ErrMcpUpstreamCredentialsRejected):
+		return d.hostedMcpConnectionError(c, call.upstream, id, "upstream_credentials_rejected", "The upstream rejected its credentials. You can link the service again in External services, or ask an administrator to check its connection settings.")
+	case errors.Is(err, oauthports.ErrMcpForwardDenied):
+		return hostedMcpError(c, http.StatusForbidden, id, "forbidden", nil)
+	case errors.Is(err, errHostedMcpCredentialsUnavailable):
+		return hostedMcpError(c, http.StatusServiceUnavailable, id, "credentials are unavailable", nil)
 	}
 	if err != nil || upstream == nil {
-		return hostedMcpError(c, http.StatusServiceUnavailable, message.ID, "upstream is unavailable", nil)
+		return hostedMcpError(c, http.StatusServiceUnavailable, id, "upstream is unavailable", nil)
 	}
 	defer func() { _ = upstream.Body.Close() }()
-	if message.Method == mcp.MethodToolsList {
+	if call.message.Method == mcp.MethodToolsList {
 		// 評価が返した現在の割当の段階とトークンの段階の両方にある段階で絞る (REQ-MCPGATEWAY-015)。評価の scope は
 		// トークンの scope から割当の満たさない段階を除いたものなので、評価の scope だけで両方を表す。
 		usable := strings.Fields(decision.Scope)
 		keep := func(name string) bool { return set.Permits(name, usable) }
-		if err := mcp.FilterToolsListResponse(upstream, message.ID, keep); err != nil {
-			return hostedMcpError(c, http.StatusBadGateway, message.ID, "upstream tool list is not supported", nil)
+		if err := mcp.FilterToolsListResponse(upstream, id, keep); err != nil {
+			return hostedMcpError(c, http.StatusBadGateway, id, "upstream tool list is not supported", nil)
 		}
 	}
-	return streamHostedMcp(c, upstream, message.ID, hostedMcpResponseLimit)
+	return streamHostedMcp(c, upstream, id, hostedMcpResponseLimit)
 }
 
-func (d Deps) hostedMcpConnectionError(c *echo.Context, server *oauthdomain.McpResourceServer, id json.RawMessage, reason, message string) error {
+// evaluateHostedMcp は上流の規則を評価し、結果を添えて既存の資源アクセスの評価を一回行う (REQ-OAUTH2-092)。
+func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenusecases.ResourceAccessDecision, *mcprules.Set, error) {
+	message := call.message
+	in := tokenusecases.ResourceAccessRequest{
+		TenantID: call.server.TenantID, ClientID: call.gateway.ClientID, Resource: call.server.Resource, Token: call.token,
+		DPoPProof: call.proof, HTM: http.MethodPost, HTU: call.htu, OperationKey: rand.Text(), OperationParameters: call.parameters,
+		RequestID: logging.RequestIDFromContext(ctx),
+	}
+	if call.presented.ID != call.server.ID {
+		in.AggregateResource, in.AggregateToolName = call.presented.Resource, call.presentedToolName
+	}
+	// 保存した規則をセルフホスト型と同じ計算で評価し、結果と変更度を評価に添える (REQ-MCPGATEWAY-017)。
+	set, err := d.HostedMcp.rules.Get(call.upstream.GatewayRules)
+	if err != nil {
+		// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
+		return tokenusecases.ResourceAccessDecision{}, nil, err
+	}
+	if message.Method == mcp.MethodToolsCall {
+		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, message.ToolName
+		result := set.Evaluate(message.ToolName, call.parameters, time.Now().UTC())
+		in.GatewayRule, in.ToolImpact = &result, set.Impact(message.ToolName)
+		// マネージド型の Gateway の上限は、評価の途中、承認の使用権の記録の前に数える (REQ-OAUTH2-092)。
+		in.Limits = set.Limits(message.ToolName)
+	} else {
+		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpMethod, "access", message.Method
+	}
+	in.TokenExchangeResource = call.upstream.TokenExchangeResource()
+	decision, err := d.evaluateResourceAccess(ctx, in)
+	return decision, set, err
+}
+
+func (d Deps) evaluateResourceAccess(ctx context.Context, in tokenusecases.ResourceAccessRequest) (tokenusecases.ResourceAccessDecision, error) {
+	return tokenusecases.EvaluateResourceAccess(ctx, tokenusecases.ResourceAccessDeps{
+		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo, Tokens: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
+		Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore, Approvals: d.ApprovalRequestStore,
+		Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit,
+	}, in, time.Now().UTC())
+}
+
+// writeHostedMcpDenied は不許可の評価を REQ-OAUTH2-092 の状態とエラーで返す。
+func (d Deps) writeHostedMcpDenied(c *echo.Context, call hostedMcpCall, decision tokenusecases.ResourceAccessDecision, set *mcprules.Set) error {
+	id := call.message.ID
+	if slices.Contains(decision.Reasons, oauthdomain.ReasonTokenRejected) || slices.Contains(decision.Reasons, oauthdomain.ReasonSenderProofInvalid) {
+		return d.hostedMcpChallenge(c, call.presented, id)
+	}
+	if slices.Contains(decision.Reasons, "insufficient_scope") {
+		required := spec.ScopeMcpRead
+		if call.message.Method == mcp.MethodToolsCall && set != nil {
+			required = set.RequiredScope(call.message.ToolName)
+		}
+		return d.hostedMcpInsufficientScope(c, call.presented, id, required)
+	}
+	var data any
+	if len(decision.Remediation) > 0 {
+		data = map[string]any{"authorization_remediation": map[string]any{"authorization_details": decision.Remediation}}
+	}
+	return hostedMcpError(c, http.StatusForbidden, id, "forbidden", data)
+}
+
+var errHostedMcpCredentialsUnavailable = errors.New("managed MCP credentials are unavailable")
+
+// hostedMcpSend は許可した上流へ本文を一つ送る。一覧のページをたどるときは同じ資格情報で何度も送る。
+type hostedMcpSend func(body []byte, headers http.Header) (*http.Response, error)
+
+// hostedMcpSender は上流の認証の方式で資格情報を得て、送る関数を返す。上流へは上流ごとの資格情報だけを渡し、
+// 公開 URL へ提示されたトークンを渡さない (REQ-OAUTH2-131)。
+func (d Deps) hostedMcpSender(ctx context.Context, call hostedMcpCall, decision tokenusecases.ResourceAccessDecision) (hostedMcpSend, error) {
+	upstream := call.upstream
+	if upstream.Authentication == "token_vault" {
+		if d.McpForwarder == nil {
+			return nil, errHostedMcpCredentialsUnavailable
+		}
+		return func(body []byte, headers http.Header) (*http.Response, error) {
+			return d.McpForwarder.ForwardMCP(ctx, oauthports.McpForwardRequest{
+				TenantID: call.server.TenantID, ConnectorID: upstream.ConnectorID, URL: upstream.UpstreamURL,
+				Caller: decision.Caller, Headers: headers, Body: body,
+			})
+		}, nil
+	}
+	return d.openHostedMcpExchange(ctx, call, decision.TokenExchangeGrant)
+}
+
+func (d Deps) hostedMcpConnectionError(c *echo.Context, upstream oauthdomain.McpGatewayUpstream, id json.RawMessage, reason, message string) error {
 	return hostedMcpError(c, http.StatusForbidden, id, message, map[string]any{
 		"upstream_connection": map[string]string{
-			"reason": reason, "connector_id": server.Hosting.ConnectorID,
+			"reason": reason, "connector_id": upstream.ConnectorID,
 			"uri": support.RequestIssuer(c, d.Issuer) + "/account/connections",
 		},
 	})
@@ -332,8 +452,15 @@ func hostedMcpError(c *echo.Context, status int, id json.RawMessage, message str
 	return support.NoStoreJSON(c, status, map[string]any{"jsonrpc": "2.0", "id": id, "error": rpcError})
 }
 
-func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.McpResourceServer, token, grant string, headers http.Header, body []byte) (*http.Response, error) {
-	client, err := d.ClientRepo.FindByID(ctx, server.TenantID, server.ClientID)
+func hostedMcpRPCError(c *echo.Context, status int, id json.RawMessage, code int, message string) error {
+	return support.NoStoreJSON(c, status, map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": code, "message": message}})
+}
+
+// openHostedMcpExchange は単回使用の交換許可で上流の URL 宛ての DPoP トークンを一度だけ得て、送るたびに
+// Gateway 専用の鍵の新しい証明を付ける関数を返す (REQ-OAUTH2-092)。
+func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall, grant string) (hostedMcpSend, error) {
+	gateway, upstreamURL := call.gateway, call.upstream.UpstreamURL
+	client, err := d.ClientRepo.FindByID(ctx, gateway.TenantID, gateway.ClientID)
 	if err != nil || client == nil {
 		return nil, oauthports.ErrMcpForwardUnavailable
 	}
@@ -341,7 +468,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 	if err != nil {
 		return nil, err
 	}
-	key, err := d.mcpGatewayKey(ctx, server.ID)
+	key, err := d.mcpGatewayKey(ctx, gateway.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +476,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 	if err != nil {
 		return nil, err
 	}
-	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: server.ClientID, SubjectToken: token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{server.Hosting.UpstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
+	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: gateway.ClientID, SubjectToken: call.token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{upstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -357,19 +484,22 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 		return nil, oauthports.ErrMcpForwardUnavailable
 	}
 	sum := sha256.Sum256([]byte(result.AccessToken))
-	proof, err := tokens_jose.SignJWT(key.PrivateKey, string(key.Alg), map[string]any{"typ": "dpop+jwt", "jwk": key.PublicJWK}, map[string]any{"htm": "POST", "htu": server.Hosting.UpstreamURL, "iat": time.Now().Unix(), "jti": rand.Text(), "ath": base64.RawURLEncoding.EncodeToString(sum[:])})
-	if err != nil {
-		return nil, err
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.Hosting.UpstreamURL, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	request.GetBody = nil
-	request.Header = headers.Clone()
-	request.Header.Set("Authorization", "DPoP "+result.AccessToken)
-	request.Header.Set("DPoP", proof)
-	return d.HostedMcp.client.Do(request)
+	ath := base64.RawURLEncoding.EncodeToString(sum[:])
+	return func(body []byte, headers http.Header) (*http.Response, error) {
+		proof, err := tokens_jose.SignJWT(key.PrivateKey, string(key.Alg), map[string]any{"typ": "dpop+jwt", "jwk": key.PublicJWK}, map[string]any{"htm": "POST", "htu": upstreamURL, "iat": time.Now().Unix(), "jti": rand.Text(), "ath": ath})
+		if err != nil {
+			return nil, err
+		}
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		request.GetBody = nil
+		request.Header = headers.Clone()
+		request.Header.Set("Authorization", "DPoP "+result.AccessToken)
+		request.Header.Set("DPoP", proof)
+		return d.HostedMcp.client.Do(request)
+	}, nil
 }
 
 func streamHostedMcp(c *echo.Context, upstream *http.Response, id json.RawMessage, limit int64) error {

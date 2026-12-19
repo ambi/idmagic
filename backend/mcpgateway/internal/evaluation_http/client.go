@@ -22,7 +22,9 @@ const maxResponseBytes = 1 << 20
 
 // Request は一回の評価の入力である。
 type Request struct {
-	CorrelationID       string
+	CorrelationID string
+	// Resource は要求を受けた上流の resource で、IdMagic は Gateway の上流からこの接続先を選ぶ。
+	Resource            string
 	Token               string
 	Operation           mcpgatewaydomain.Operation
 	OperationKey        string
@@ -87,6 +89,7 @@ type Client struct {
 func (c Client) Evaluate(ctx context.Context, in Request) (Result, error) {
 	form := url.Values{
 		"token":         {in.Token},
+		"resource":      {in.Resource},
 		"resource_type": {in.Operation.ResourceType},
 		"resource_id":   {in.Operation.ResourceID},
 		"relation":      {in.Operation.Relation},

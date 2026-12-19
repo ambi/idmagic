@@ -1,5 +1,4 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
-import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { agentCreateFlowDictionary } from '../../src/features/admin-agents/agentCreateFlow.i18n'
 import { credentialFlowDictionary } from '../../src/features/admin-agents/credentialFlow.i18n'
 import { expect, test } from 'bun:test'
@@ -81,28 +80,36 @@ test('administrator enables writing and deletion independently in the agent demo
     // 接続先を登録する。評価用のクライアントは同じ送信で作られ、client_id もスコープも入力しない。
     await navigateAndLogin(
       view,
-      '/realms/default/admin/mcp-resource-servers/new',
-      'admin-mcp-resource-server-create',
+      '/realms/default/admin/mcp-gateways/new',
+      'admin-mcp-gateway-create',
     )
-    await setInputValue(view, '#resource', resource)
-    await setInputValue(view, '#name', connectionName)
+    await setInputValue(view, '#gateway-name', connectionName)
     expect(await selectedOptionLabel(view, '#evaluator-client')).toBe(
       credentialFlowDictionary.en.create,
     )
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, agentCreateFlowDictionary.en.resultHeading)
+    await waitForText(view, 'Add upstream')
     const gatewayClientID = String(
-      await view.evaluate(`document.querySelector('#result-client-id').textContent`),
+      await view.evaluate(`document.querySelector('#gateway-client-id').textContent`),
     )
     const gatewaySecret = String(
-      await view.evaluate(`document.querySelector('#result-client-secret').textContent`),
+      await view.evaluate(`document.querySelector('#gateway-secret').textContent`),
     )
+    await view.evaluate(
+      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
+    )
+    await waitForPage(view, 'admin-mcp-gateway-detail')
+    await clickButtonByText(view, 'Add upstream')
+    await setInputValue(view, '#public-path', 'documents')
+    await setInputValue(view, '#connection-resource', resource)
+    await setInputValue(view, '#connection-name', connectionName)
+    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
+    await waitForText(view, resource)
     // 設定の例は、ツールごとの変更度を書く規則のひな形と、変更度が求める段階のスコープの説明を含む。
     const config = String(
-      await view.evaluate(`document.querySelector('#result-gateway-config').textContent`),
+      await view.evaluate(`document.querySelector('#gateway-config').textContent`),
     )
-    expect(config).toContain('rules:\n  tools:\n    read_document:\n      impact: none')
-    expect(config).toContain('mcp.destructive')
+    expect(config).toContain('rules:\n      tools:\n        read_document:\n          impact: none')
 
     // デモのゲートウェイは、閲覧を none、更新を reversible、削除を irreversible とする規則で起動する。
     const started = await post('/api/gateway', {
@@ -112,7 +119,7 @@ test('administrator enables writing and deletion independently in the agent demo
     expect(started.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
 
     // セルフホスト型の規則は Gateway の設定にあるので、IdMagic でツールを登録せず、接続先の画面へ進む。
-    await clickLinkByText(view, adminMcpResourceServersDictionary.en.resultEdit)
+    await clickLinkByText(view, 'documents')
     await waitForPage(view, 'admin-mcp-resource-server-detail')
 
     // 一つの登録画面で Agent と公開鍵の認証を作り、使う接続先を選ぶ。割当は接続先の画面で行う。Agent ID は控えない。

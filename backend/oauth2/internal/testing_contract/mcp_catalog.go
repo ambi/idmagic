@@ -7,13 +7,12 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 // RunMcpCatalogCAS は、保護リソースの全項目の往復と、操作の削除と再登録を挟んだ古い保存の拒否を両保存先で確認する。
 //
-//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度、評価できるクライアント、ホスティング、規則とその条件、回数の上限、上流の宛先をすべて読み戻すこと。
+//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度、割当の規則、許可した AI アプリをすべて読み戻すこと。
 func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
@@ -58,36 +57,21 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 }
 
 // mcpServerRoundTrip は、評価と委譲が読む保護リソースの項目をすべて読み戻すことを確かめる。評価は読み出した規則で
-// 許可を決め、ホスティングは読み出した上流、認証方式と Gateway の規則で転送する。
+// 許可を決める。Gateway の項目は Gateway の登録が持つ (RunMcpGatewayContract)。
 func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	impact := &oauthdomain.PermissionImpact{Changes: "irreversible", PersonalData: new(true)}
 	full := &oauthdomain.McpResourceServer{
 		TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/mcp", Name: "Round trip", Scopes: []string{"pay"},
-		ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, ClientID: "client-" + id,
-		Hosting: &oauthdomain.HostedMcpConfiguration{
-			UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault", ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"},
-			GatewayRules: map[string]rules.ToolRule{
-				"pay": {
-					Impact:   rules.ImpactIrreversible,
-					DenyWhen: "arguments.blocked == true", RequireApprovalWhen: "arguments.amount > 100",
-					Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},
-				},
-			},
-		},
+		ScopeHints:       map[string]*oauthdomain.PermissionImpact{"pay": impact},
 		AIApplicationIDs: []string{"app-" + id},
 		AccessRules: []oauthdomain.ResourceAccessRule{{
 			ResourceType: "payment", Relation: "payer", Scopes: []string{"pay"},
 		}},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),
 	}
-	// 上流の宛先はセルフホスト型だけが持てるので、ホスティングを外した登録で往復させる。
-	testing_roundtrip.RequireFullyPopulated(t, *full,
-		testing_roundtrip.Except("Downstream", "ホスティングを外した登録で往復させる"),
-		testing_roundtrip.Except("Hosting.GatewayRules[].RequireApproval", "条件による承認と併用できないので、下で足す refund の規則で往復させる"))
-	// 常時の承認と条件の承認は同じツールに置けないので、別のツールで真を往復させる。
-	full.Hosting.GatewayRules["refund"] = rules.ToolRule{RequireApproval: true}
+	testing_roundtrip.RequireFullyPopulated(t, *full)
 	if err := full.Validate(); err != nil {
 		t.Fatalf("契約の入力が検証を通らない: %v", err)
 	}
@@ -101,22 +85,5 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	testing_roundtrip.AssertEqual(t, *full, *got)
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
 		t.Fatalf("Delete: %v", err)
-	}
-	selfHosted := *full
-	selfHosted.Hosting = nil
-	selfHosted.Downstream = &oauthdomain.McpDownstream{Resource: "https://downstream.example/mcp", Scopes: []string{"files.read", "files.write"}}
-	if err := selfHosted.Validate(); err != nil {
-		t.Fatalf("セルフホスト型の入力が検証を通らない: %v", err)
-	}
-	if err := repo.Save(ctx, &selfHosted); err != nil {
-		t.Fatalf("Save self-hosted: %v", err)
-	}
-	got, err = repo.FindByID(ctx, tenantID, id)
-	if err != nil || got == nil {
-		t.Fatalf("FindByID self-hosted = (%+v, %v)", got, err)
-	}
-	testing_roundtrip.AssertEqual(t, selfHosted, *got)
-	if err := repo.Delete(ctx, tenantID, id); err != nil {
-		t.Fatalf("Delete self-hosted: %v", err)
 	}
 }

@@ -3,8 +3,7 @@ package handlers_http_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,7 +19,6 @@ import (
 
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
@@ -32,33 +30,6 @@ import (
 
 func newAdminMcpResourceServerHandler() *echo.Echo {
 	return newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo)
-}
-
-//spec:covers REQ-OAUTH2-091, REQ-SIGNINGKEYS-014: 専用鍵を取得できなければ登録を保存せず、拒否後に成功応答へ進まない。
-func TestManagedMcpRegistrationStopsAfterKeyFailure(t *testing.T) {
-	clients := oauth2.NewMemoryModule().ClientRepo
-	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{TenantID: tenancydomain.DefaultTenantID, ClientID: "gateway", ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}}); err != nil {
-		t.Fatal(err)
-	}
-	servers := oauth2memory.NewMcpResourceServerRepository()
-	e := newAdminMcpResourceServerHandlerWith(clients, servers)
-	csrf, cookie := adminCSRF(t, e)
-	response := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, map[string]any{"name": "Unavailable gateway", "client_id": "gateway", "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_vault", "connector_id": "external"}})
-	if response.Code != 503 {
-		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
-	}
-	decoder := json.NewDecoder(response.Body)
-	var body map[string]any
-	if err := decoder.Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if err := decoder.Decode(&body); !errors.Is(err, io.EOF) {
-		t.Fatalf("more than one response was written: %v", err)
-	}
-	saved, err := servers.ListAll(context.Background(), tenancydomain.DefaultTenantID)
-	if err != nil || len(saved) != 0 {
-		t.Fatalf("key failure persisted a registration: %v %v", saved, err)
-	}
 }
 
 func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
@@ -79,7 +50,7 @@ func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientReposit
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer: "http://idp.test",
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, ClientRepo: clients},
+		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients},
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return e
@@ -233,25 +204,14 @@ func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 束縛と規則の往復、省略した更新、不正な束縛と規則の拒否
-//verify:operation CreateAdminMcpResourceServer: client_id と access_rules の本文、拒否の状態コード
-//verify:operation UpdateAdminMcpResourceServer: client_id と access_rules の本文、拒否の状態コード
+//spec:covers REQ-OAUTH2-064: 規則の往復、省略した更新、Gateway の項目と不正な規則の拒否
+//verify:operation CreateAdminMcpResourceServer: access_rules の本文、Gateway の項目と拒否の状態コード
+//verify:operation UpdateAdminMcpResourceServer: access_rules の本文、Gateway の項目と拒否の状態コード
 func TestAdminMcpResourceServerAccessRules(t *testing.T) {
-	clients := oauth2.NewMemoryModule().ClientRepo
-	for _, clientID := range []string{"rs-a", "rs-b"} {
-		if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-			TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ClientType: spec.ClientConfidential,
-			TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-			GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	e := newAdminMcpResourceServerHandlerWith(clients)
+	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)
 	rules := []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}}
 	payload := validMcpResourceServerPayload()
-	payload["client_id"] = "rs-a"
 	payload["access_rules"] = rules
 
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
@@ -260,33 +220,37 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 	}
 	var body struct {
 		ID          string           `json:"id"`
-		ClientID    string           `json:"client_id"`
 		AccessRules []map[string]any `json:"access_rules"`
 	}
 	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.ClientID != "rs-a" || len(body.AccessRules) != 1 {
+	if len(body.AccessRules) != 1 || strings.Contains(created.Body.String(), `"client_id"`) || strings.Contains(created.Body.String(), `"hosting"`) {
 		t.Fatalf("created=%s", created.Body.String())
 	}
 
 	path := "/api/admin/v1/mcp-resource-servers/" + body.ID
 	updated := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed", "scopes": []string{"docs.read"}})
-	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"client_id":"rs-a"`) || !strings.Contains(updated.Body.String(), `"relation":"viewer"`) {
+	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"relation":"viewer"`) {
 		t.Fatalf("省略した更新: status=%d body=%s", updated.Code, updated.Body.String())
 	}
 
 	other := validMcpResourceServerPayload()
 	other["resource"] = "https://mcp.example.com/tools/other"
-	other["client_id"] = "rs-a"
-	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest {
-		t.Fatalf("束縛の重複: status=%d", rec.Code)
+	for field, value := range map[string]any{
+		"client_id":  "gateway",
+		"hosting":    "managed",
+		"downstream": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}},
+	} {
+		withField := maps.Clone(other)
+		withField[field] = value
+		if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, withField); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") {
+			t.Fatalf("作成の %s: status=%d body=%s", field, rec.Code, rec.Body.String())
+		}
+		if rec := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{field: value}); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") {
+			t.Fatalf("更新の %s: status=%d body=%s", field, rec.Code, rec.Body.String())
+		}
 	}
-	other["client_id"] = "unknown"
-	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest {
-		t.Fatalf("未知のクライアント: status=%d", rec.Code)
-	}
-	other["client_id"] = "rs-b"
 	other["access_rules"] = []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"not-allowed"}}}
 	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest {
 		t.Fatalf("範囲外のスコープ: status=%d", rec.Code)
@@ -297,49 +261,9 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 			t.Fatalf("組み込みの型 %s: status=%d body=%s", builtIn, rec.Code, rec.Body.String())
 		}
 	}
-}
-
-//spec:covers REQ-OAUTH2-117: 宛先の作成と応答、省いた更新での維持、検証を通らない宛先の拒否、null による除去
-//verify:operation UpdateAdminMcpResourceServer: downstream の省略、null、不正な値の状態コード
-func TestAdminMcpResourceServerDownstream(t *testing.T) {
-	clients := oauth2.NewMemoryModule().ClientRepo
-	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "gateway", ClientType: spec.ClientConfidential,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	e := newAdminMcpResourceServerHandlerWith(clients)
-	csrf, cookie := adminCSRF(t, e)
-	downstream := map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}}
-	payload := validMcpResourceServerPayload()
-	payload["client_id"] = "gateway"
-	payload["downstream"] = downstream
-	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
-	var body struct {
-		ID         string         `json:"id"`
-		Downstream map[string]any `json:"downstream"`
-	}
-	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || created.Code != http.StatusCreated || body.Downstream["resource"] != downstream["resource"] {
-		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
-	}
-	path := "/api/admin/v1/mcp-resource-servers/" + body.ID
-	if kept := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed"}); kept.Code != http.StatusOK ||
-		!strings.Contains(kept.Body.String(), `"downstream":{"resource":"https://storage.example/mcp","scopes":["files.read"]}`) {
-		t.Fatalf("省いた更新: status=%d body=%s", kept.Code, kept.Body.String())
-	}
-	for name, invalid := range map[string]any{
-		"http":           map[string]any{"resource": "http://storage.example/mcp", "scopes": []string{"files.read"}},
-		"offline_access": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"offline_access"}},
-		"not an object":  "https://storage.example/mcp",
-	} {
-		if rec := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"downstream": invalid}); rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s: status=%d body=%s", name, rec.Code, rec.Body.String())
-		}
-	}
-	if cleared := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"downstream": nil}); cleared.Code != http.StatusOK ||
-		strings.Contains(cleared.Body.String(), `"downstream"`) {
-		t.Fatalf("null: status=%d body=%s", cleared.Code, cleared.Body.String())
+	listed := listMcpResourceServers(t, e)
+	if len(listed) != 1 {
+		t.Fatalf("拒否した要求が保存された: %v", listed)
 	}
 }
 

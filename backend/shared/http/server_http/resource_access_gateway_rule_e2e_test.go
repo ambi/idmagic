@@ -19,7 +19,7 @@ func gatewayEvaluationForm(token string, outcome rules.Outcome) url.Values {
 		panic(err)
 	}
 	return url.Values{
-		"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation},
+		"token": {token}, "resource": {agentRevocationResource}, "resource_type": {spec.ResourceTypeMcpOperation},
 		"resource_id": {approvedToolName}, "relation": {spec.RelationMcpInvoke}, "gateway_rule": {string(result)},
 	}
 }

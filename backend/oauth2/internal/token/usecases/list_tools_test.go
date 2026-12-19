@@ -37,7 +37,7 @@ func TestPreparationReturnsTheTiersTheAssignmentSatisfies(t *testing.T) {
 	token := evalAgentToken()
 	token.Scope = "docs:read mcp.read mcp.write"
 	relations := &stageRelations{allowed: []string{"use_read"}}
-	deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations}
+	deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations}
 	result, err := EvaluateResourceAccess(context.Background(), deps, preparationRequest("tools/list"), time.Now())
 	if err != nil || !result.Permitted || result.Scope != "docs:read mcp.read" || result.ApprovedOperation != nil || result.TokenExchangeGrant != "" {
 		t.Fatalf("result = %+v %v", result, err)
@@ -61,7 +61,7 @@ func TestPreparationRequiresATierAndAnAssignment(t *testing.T) {
 			token := evalAgentToken()
 			token.Scope = tc.scope
 			relations := &stageRelations{allowed: tc.allowed}
-			deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations}
+			deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations}
 			result, err := EvaluateResourceAccess(context.Background(), deps, preparationRequest("initialize"), time.Now())
 			if err != nil || result.Permitted || !slices.Equal(result.Reasons, []string{tc.reason}) || result.Scope != "" {
 				t.Fatalf("result = %+v %v", result, err)
@@ -74,7 +74,7 @@ func TestPreparationRequiresATierAndAnAssignment(t *testing.T) {
 func TestPreparationFailsClosedOnAssignmentFailure(t *testing.T) {
 	token := evalAgentToken()
 	token.Scope = "mcp.read mcp.write"
-	deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: &stageRelations{allowed: []string{"use_read"}, fail: "use_reversible"}}
+	deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: &stageRelations{allowed: []string{"use_read"}, fail: "use_reversible"}}
 	if result, err := EvaluateResourceAccess(context.Background(), deps, preparationRequest("tools/list"), time.Now()); err == nil || result.Permitted {
 		t.Fatalf("returned a partial scope after an assignment failure: %+v", result)
 	}
@@ -96,7 +96,7 @@ func TestToolRequiresTheTierOfTheDeclaredImpact(t *testing.T) {
 			token := evalAgentToken()
 			token.Scope = tc.scope
 			relations := &stageRelations{allowed: []string{"use_read", "use_reversible", "use_all"}}
-			deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations}
+			deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations}
 			in := evalRequest()
 			in.ToolImpact = rules.Impact(tc.impact)
 			result, err := EvaluateResourceAccess(context.Background(), deps, in, time.Now())
@@ -115,7 +115,7 @@ func TestToolRequiresTheTierOfTheDeclaredImpact(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-083: tool_impact が三つの値のどれでもないか、ツールの呼び出し以外に添えられた場合、評価しない。
 func TestToolImpactMustBeValidAndOnInvoke(t *testing.T) {
-	deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: evalAgentToken()}, Relations: &stageRelations{}}
+	deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}, Relations: &stageRelations{}}
 	invalid := evalRequest()
 	invalid.ToolImpact = "destructive"
 	misplaced := preparationRequest("tools/list")

@@ -115,22 +115,23 @@ func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixtur
 		approvalRule = "require_approval_when: 'arguments.amount >= 100.0'"
 	}
 	f.config = write("gateway.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
-resource: %s
-upstream: %s/
+upstreams:
+  - resource: %s
+    upstream: %s/
+    rules:
+      tools:
+        execute:
+          %s
+        other:
+          require_approval: true
 idmagic:
   realm_url: %s/realms/default
   ca_file: %s
   client_id: %s
   client_secret_file: %s
-rules:
-  tools:
-    execute:
-      %s
-    other:
-      require_approval: true
-`, agentRevocationResource, upstream.URL, idmagic.URL,
+`, agentRevocationResource, upstream.URL, approvalRule, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
-		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret)), approvalRule))
+		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret))))
 	return f
 }
 

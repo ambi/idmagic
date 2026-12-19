@@ -37,15 +37,6 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	cloned := *m
 	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
 	cloned.Scopes = slices.Clone(m.Scopes)
-	if m.Hosting != nil {
-		hosting := m.Hosting.Clone()
-		cloned.Hosting = &hosting
-	}
-	if m.Downstream != nil {
-		downstream := *m.Downstream
-		downstream.Scopes = slices.Clone(m.Downstream.Scopes)
-		cloned.Downstream = &downstream
-	}
 	cloned.AIApplicationIDs = slices.Clone(m.AIApplicationIDs)
 	cloned.AccessRules = slices.Clone(m.AccessRules)
 	for i := range cloned.AccessRules {
@@ -86,17 +77,6 @@ func (r *McpResourceServerRepository) FindByResource(_ context.Context, tenantID
 		return nil, nil
 	}
 	return cloneMcpResourceServer(m), nil
-}
-
-func (r *McpResourceServerRepository) FindByClientID(_ context.Context, tenantID, clientID string) (*oauthdomain.McpResourceServer, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for _, m := range r.byID {
-		if m.TenantID == tenantID && clientID != "" && m.ClientID == clientID {
-			return cloneMcpResourceServer(m), nil
-		}
-	}
-	return nil, nil
 }
 
 func (r *McpResourceServerRepository) Save(_ context.Context, m *oauthdomain.McpResourceServer) error {

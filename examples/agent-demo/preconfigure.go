@@ -265,7 +265,10 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	var server struct {
 		ID string `json:"id"`
 	}
-	if err := admin.post(ctx, "/api/admin/v1/mcp-resource-servers", map[string]any{"resource": d.resource, "name": demoConnectionName, "client_id": application.ClientID}, &server); err != nil {
+	if err := admin.post(ctx, "/api/admin/v1/mcp-resource-servers", map[string]any{"resource": d.resource, "name": demoConnectionName}, &server); err != nil {
+		return nil, nil, err
+	}
+	if err := admin.post(ctx, "/api/admin/v1/mcp-gateways", map[string]any{"name": demoConnectionName, "hosting": "self_hosted", "client_id": application.ClientID, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server.ID}}}, nil); err != nil {
 		return nil, nil, err
 	}
 	steps, err := d.startGateway(connectInput{GatewayClientID: application.ClientID, GatewaySecret: application.ClientSecret})

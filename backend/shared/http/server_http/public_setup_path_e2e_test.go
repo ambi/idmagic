@@ -215,10 +215,11 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 func (f *publicSetupPath) resource(t *testing.T, evaluator string) {
 	t.Helper()
 	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Public documents", "resource": setupResource, "scopes": []string{"read"}, "client_id": evaluator,
+		"name": "Public documents", "resource": setupResource, "scopes": []string{"read"},
 		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"read"}}},
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID = setupString(t, result, "id")
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public documents", "hosting": "self_hosted", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": f.mcpServerID}}}, f.admin, http.StatusCreated)
 }
 
 func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subjectID string) {
@@ -232,7 +233,7 @@ func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subject
 func (f *publicSetupPath) evaluate(t *testing.T, key *rsa.PrivateKey, evaluator, token string, want bool) {
 	t.Helper()
 	result := f.signedForm(t, key, evaluator, "/resource-access/evaluate", url.Values{
-		"token": {token}, "resource_type": {"idmagic_mcp_operation"}, "resource_id": {"read_document"}, "relation": {"invoke"},
+		"token": {token}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "resource_id": {"read_document"}, "relation": {"invoke"},
 		"tool_impact": {"none"},
 	}, http.StatusOK)
 	if result["decision"] != want {

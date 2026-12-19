@@ -185,7 +185,7 @@ export function hostingInput(form: FormState): McpResourceServer['hosting'] {
 
 // GatewayRulesFields はマネージド型の Gateway の規則を、ツールごとに変更度、条件、承認、上限で編集する (REQ-OAUTH2-123)。
 // ツールの集合と変更度の正本はこの規則であり、IdMagic はほかにツールを持たない。
-function GatewayRulesFields({
+export function GatewayRulesFields({
   form,
   onChange,
   t,
@@ -456,7 +456,7 @@ function AccessRuleRows({
 
 // DownstreamFields は、セルフホスト型のゲートウェイが交換で得るトークンの宛先の入力である (REQ-OAUTH2-117)。
 // 交換を使わない構成では空のままでよいので、詳細設定に置く。
-function DownstreamFields({
+export function DownstreamFields({
   form,
   validation,
   onChange,
@@ -503,7 +503,7 @@ function DownstreamFields({
 
 // McpResourceServerFormFields は作成/編集ページで共有するフォーム本体。
 // resource (URI) は編集時のみ変更不可にする (locked)。
-export function McpResourceServerFormFields({
+export function GatewayUpstreamFields({
   form,
   validation,
   onChange,
@@ -598,25 +598,47 @@ export function McpResourceServerFormFields({
           </div>
         </>
       ) : null}
-      {form.hostingMode === 'self_hosted' || locked ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="resource" required>
-            {t.resourceLabel}
-          </Label>
-          <Input
-            id="resource"
-            type="url"
-            value={form.resource}
-            disabled={locked}
-            placeholder={t.resourcePlaceholder}
-            onChange={(event) => onChange({ ...form, resource: event.target.value })}
-            required
-            {...validation.fieldProps('resource')}
-          />
-          <FieldError form={validation} name="resource" />
-          <p className="text-xs leading-5 text-slate-500">{t.resourceHelp}</p>
-        </div>
-      ) : null}
+      {form.hostingMode === 'self_hosted' ? (
+        <DownstreamFields form={form} onChange={onChange} validation={validation} t={t} />
+      ) : (
+        <GatewayRulesFields form={form} onChange={onChange} t={t} />
+      )}
+    </>
+  )
+}
+
+export function McpResourceServerFormFields({
+  form,
+  validation,
+  onChange,
+  locked,
+  t,
+}: {
+  form: FormState
+  validation: ResourceServerValidation
+  onChange: (next: FormState) => void
+  locked: boolean
+  t: Dictionary
+}) {
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="resource" required>
+          {t.resourceLabel}
+        </Label>
+        <Input
+          id="resource"
+          type="url"
+          value={form.resource}
+          disabled={locked}
+          placeholder={t.resourcePlaceholder}
+          onChange={(event) => onChange({ ...form, resource: event.target.value })}
+          required
+          {...validation.fieldProps('resource')}
+        />
+        <FieldError form={validation} name="resource" />
+        <p className="text-xs leading-5 text-slate-500">{t.resourceHelp}</p>
+      </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="name" required>
           {t.nameLabel}
@@ -630,7 +652,6 @@ export function McpResourceServerFormFields({
         />
         <FieldError form={validation} name="name" />
       </div>
-      <EvaluatorClientField form={form} onChange={onChange} allowCreate={!locked} t={t} />
       <details className="text-sm md:col-span-2" open={form.scopes.trim() !== ''}>
         <summary className="cursor-pointer text-slate-600">{t.scopesAdvanced}</summary>
         <div className="mt-2 flex flex-col gap-1.5">
@@ -661,12 +682,6 @@ export function McpResourceServerFormFields({
           <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
         </div>
       </details>
-      {form.hostingMode === 'self_hosted' ? (
-        <DownstreamFields form={form} onChange={onChange} validation={validation} t={t} />
-      ) : null}
-      {form.hostingMode === 'managed' && (
-        <GatewayRulesFields form={form} onChange={onChange} t={t} />
-      )}
       <details
         className="flex flex-col gap-2 text-sm md:col-span-2"
         open={form.accessRules.trim() !== ''}
@@ -710,7 +725,7 @@ export function McpResourceServerFormFields({
 
 // EvaluatorClientField は評価用のクライアントを、新規作成、既存のサービスの名前、なしから選ばせる。
 // client_id を手で写させない (REQ-OAUTH2-088)。
-function EvaluatorClientField({
+export function EvaluatorClientField({
   form,
   onChange,
   allowCreate,
@@ -774,13 +789,15 @@ function EvaluatorClientField({
 // 提案した変更度とともに編集中の規則へ加えられる (REQ-OAUTH2-123)。保存するまで何も変えない。
 export function ToolDiscoveryPanel({
   csrfToken,
-  resourceServerID,
+  gatewayID,
+  path,
   form,
   onChange,
   t,
 }: {
   csrfToken: string
-  resourceServerID: string
+  gatewayID: string
+  path: string
   form: FormState
   onChange: (next: FormState) => void
   t: Dictionary
@@ -793,7 +810,7 @@ export function ToolDiscoveryPanel({
     setRunning(true)
     setError('')
     try {
-      const discovered = await discoverMcpTools(csrfToken, resourceServerID)
+      const discovered = await discoverMcpTools(csrfToken, gatewayID, path)
       setResult(discovered)
     } catch (cause) {
       const limited = cause instanceof AuthenticationAPIError && cause.code === 'rate_limited'

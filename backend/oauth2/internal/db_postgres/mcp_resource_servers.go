@@ -9,7 +9,9 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 )
 
 // McpResourceServerRepository は MCP resource server 登録 を PostgreSQL に
@@ -23,7 +25,6 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 		ID:        row.ID,
 		Resource:  row.Resource,
 		Name:      row.Name,
-		ClientID:  row.ClientID.String,
 		State:     oauthdomain.McpResourceServerState(row.State),
 		CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt,
@@ -40,16 +41,6 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 	}
 	if len(row.AccessRules) > 0 {
 		if err := json.Unmarshal(row.AccessRules, &m.AccessRules); err != nil {
-			return nil, err
-		}
-	}
-	if len(row.Hosting) > 0 {
-		if err := json.Unmarshal(row.Hosting, &m.Hosting); err != nil {
-			return nil, err
-		}
-	}
-	if len(row.Downstream) > 0 {
-		if err := json.Unmarshal(row.Downstream, &m.Downstream); err != nil {
 			return nil, err
 		}
 	}
@@ -103,29 +94,8 @@ func (r *McpResourceServerRepository) FindByResource(ctx context.Context, tenant
 	return mcpResourceServerFromRow(row)
 }
 
-func (r *McpResourceServerRepository) FindByClientID(ctx context.Context, tenantID, clientID string) (*oauthdomain.McpResourceServer, error) {
-	row, err := New(r.Pool).GetMcpResourceServerByClientID(ctx, GetMcpResourceServerByClientIDParams{
-		TenantID: tenantID, ClientID: pgtype.Text{String: clientID, Valid: clientID != ""},
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return mcpResourceServerFromRow(row)
-}
-
 func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.McpResourceServer) error {
-	var downstream []byte
 	hints, err := json.Marshal(m.ScopeHints)
-	if err != nil {
-		return err
-	}
-	hosting, err := json.Marshal(m.Hosting)
-	if err == nil {
-		downstream, err = json.Marshal(m.Downstream)
-	}
 	if err != nil {
 		return err
 	}
@@ -152,10 +122,7 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 		Resource:    m.Resource,
 		Name:        m.Name,
 		Scopes:      scopes,
-		ClientID:    pgtype.Text{String: m.ClientID, Valid: m.ClientID != ""},
 		AccessRules: accessRules,
-		Hosting:     hosting,
-		Downstream:  downstream,
 		// AiApplicationIds は AI アプリとして許可したアプリケーションの ID である (REQ-OAUTH2-121)。
 		AiApplicationIds: aiApplications,
 		State:            string(m.State),
@@ -165,21 +132,19 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 }
 
 func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, resourceServerID string) error {
-	return New(r.Pool).DeleteMcpResourceServer(ctx, DeleteMcpResourceServerParams{
+	err := New(r.Pool).DeleteMcpResourceServer(ctx, DeleteMcpResourceServerParams{
 		TenantID: tenantID, ID: resourceServerID,
 	})
+	// ON DELETE RESTRICT は 23001 (restrict_violation)、NO ACTION は 23503 で報告される。
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "23001" || pgErr.Code == "23503") && pgErr.ConstraintName == "mcp_gateway_routes_resource_server_id_fkey" {
+		return oauthports.ErrMcpResourceServerInUse
+	}
+	return err
 }
 
 func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt time.Time) (bool, error) {
-	var downstream []byte
 	hints, err := json.Marshal(m.ScopeHints)
-	if err != nil {
-		return false, err
-	}
-	hosting, err := json.Marshal(m.Hosting)
-	if err == nil {
-		downstream, err = json.Marshal(m.Downstream)
-	}
 	if err != nil {
 		return false, err
 	}
@@ -201,7 +166,7 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	}
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
 		ScopeHints: hints,
-		TenantID:   m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, ClientID: pgtype.Text{String: m.ClientID, Valid: m.ClientID != ""}, AccessRules: accessRules, Hosting: hosting, Downstream: downstream, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
+		TenantID:   m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AccessRules: accessRules, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	return rows == 1, err
 }
