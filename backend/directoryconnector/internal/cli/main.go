@@ -70,7 +70,7 @@ func check(ctx context.Context, config Config, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "check: %v\n", err)
 		return 2
 	}
-	result, err := directoryconnectorusecases.Check(ctx, directory, config.Dialect, config.Scope, config.Mapping)
+	result, err := directoryconnectorusecases.Check(ctx, directory, config.Dialect, config.Scope, config.Mapping, config.GroupMapping)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "check: %v\n", err)
 		return 1
@@ -117,7 +117,8 @@ func run(ctx context.Context, config Config, httpClient *http.Client, once bool,
 	}
 	syncer := directoryconnectorusecases.Syncer{
 		Directory: directory, API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Cursors: store,
-		Dialect: config.Dialect, Scope: config.Scope, Mapping: config.Mapping, FullInterval: config.FullInterval,
+		Dialect: config.Dialect, Scope: config.Scope, Mapping: config.Mapping,
+		GroupMapping: config.GroupMapping, FullInterval: config.FullInterval,
 		Now: time.Now, Sleep: sleep, Log: log,
 	}
 	if !once {
@@ -126,7 +127,7 @@ func run(ctx context.Context, config Config, httpClient *http.Client, once bool,
 			log.Error("cannot load encryption key")
 			return 1
 		}
-		receiver := directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Directory: directory, Key: encryptionKey, ConnectorID: enrollment.ConnectorID, Scope: config.Scope, Mapping: config.Mapping, Now: time.Now, Sleep: sleep}
+		receiver := directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(config.RealmURL, httpClient, key, enrollment, time.Now), Directory: directory, Key: encryptionKey, ConnectorID: enrollment.ConnectorID, Scope: config.Scope, Mapping: config.Mapping.Attributes, Now: time.Now, Sleep: sleep}
 		receiveCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); receiver.Run(receiveCtx) }()

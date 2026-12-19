@@ -51,7 +51,7 @@ func readUsers(t *testing.T, directory *ldap_goldap.Directory, prev *directoryco
 		directoryconnectordomain.RequestedAttributes(directoryconnectordomain.ActiveDirectory, mapping),
 		func(page []directoryconnectordomain.Entry) error {
 			for _, entry := range page {
-				item, err := directoryconnectordomain.MapEntry(directoryconnectordomain.ActiveDirectory, mapping, entry)
+				item, err := directoryconnectordomain.MapEntry(directoryconnectordomain.ActiveDirectory, directoryconnectordomain.AttributeMapping{Attributes: mapping}, entry)
 				if err != nil {
 					t.Logf("skipped %s: %v", entry.DN, err)
 					continue
@@ -194,7 +194,7 @@ func TestActiveDirectoryGroupReadsEveryMember(t *testing.T) {
 	defer func() { _ = session.Close() }()
 	var groups []directoryconnectordomain.Entry
 	err = session.Search(t.Context(), testing_sambaad.UsersDN, "(&(objectClass=group)(cn=Everyone Large))",
-		directoryconnectordomain.GroupAttributes(directoryconnectordomain.ActiveDirectory),
+		directoryconnectordomain.GroupAttributes(directoryconnectordomain.ActiveDirectory, directoryconnectordomain.AttributeMapping{}),
 		func(page []directoryconnectordomain.Entry) error {
 			groups = append(groups, page...)
 			return nil
@@ -206,7 +206,7 @@ func TestActiveDirectoryGroupReadsEveryMember(t *testing.T) {
 	for dn := range want {
 		ids[dn] = dn
 	}
-	item, err := directoryconnectordomain.MapGroupEntry(directoryconnectordomain.ActiveDirectory, groups[0], ids)
+	item, err := directoryconnectordomain.MapGroupEntry(directoryconnectordomain.ActiveDirectory, directoryconnectordomain.AttributeMapping{}, groups[0], ids)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,7 @@ import (
 // LDAP 上の名前の変更を次の差分の同期で同じ User に反映することを確かめる。
 //
 //spec:covers REQ-DIRECTORYCONNECTOR-001, REQ-DIRECTORYCONNECTOR-003, REQ-DIRECTORYCONNECTOR-004, REQ-DIRECTORYCONNECTOR-005, REQ-DIRECTORYCONNECTOR-006, REQ-DIRECTORYCONNECTOR-009: 確認は送らずに件数を示し、標準入力のトークンで登録し、初回は full で全員と選んだグループを作り、2 回目は incremental で名前と属性の変更を同じ User へ、グループの名前と直接のメンバーの変更を同じ Group へ反映する。
+//spec:covers REQ-DIRECTORYCONNECTOR-010, REQ-SOURCING-016, REQ-SOURCING-030: 置換規則の追加、変更、削除を完全再同期で同じ User と Group の名前に反映し、割り当てと所属を保つ。名前が衝突した項目を username_conflict として報告し、衝突先の User を変えず残りの項目を同期する。
 func TestDirectoryConnectorSyncsOpenLDAPUsers(t *testing.T) {
 	directory := testing_openldap.Start(t)
 	directory.AddPerson(t, "alice", "Alice", "alice@example.test")
@@ -38,7 +40,7 @@ func TestDirectoryConnectorSyncsOpenLDAPUsers(t *testing.T) {
 	outside := "uid=carol,ou=elsewhere,dc=example,dc=test"
 	directory.AddGroup(t, "sales", "uid=alice,"+testing_openldap.PeopleDN, outside)
 
-	stack := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(), testing_stack.WithSCIM())
+	stack := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(), testing_stack.WithSCIM(), testing_stack.WithApplicationApi())
 	idmagic := httptest.NewTLSServer(stack.Echo)
 	t.Cleanup(idmagic.Close)
 	token := createConnector(t, stack)
@@ -144,6 +146,137 @@ ldap:
 	if group, members := findGroup(t, stack); group == nil || group.Name != "sales-team" || !slices.Equal(members, []string{bob.ID}) {
 		t.Fatalf("group = %+v members = %v, want sales renamed to sales-team with bob only", group, members)
 	}
+	originalGroup, _ := findGroup(t, stack)
+	directory.Do(t, func(conn *ldap.Conn) error {
+		modify := ldap.NewModifyRequest("cn=sales-team,"+testing_openldap.PeopleDN, nil)
+		modify.Replace("description", []string{"Sales Division"})
+		return conn.Modify(modify)
+	})
+
+	admin := func(method, path, body string, wantStatus int) []byte {
+		t.Helper()
+		request := httptest.NewRequest(method, testing_stack.Issuer+"/realms/default/api/admin/v1"+path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", testing_stack.Issuer)
+		request.Header.Set(support.CSRFHeader, "csrf")
+		request.AddCookie(stack.AdminSessionCookie(t, "default"))
+		request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		response := httptest.NewRecorder()
+		stack.Echo.ServeHTTP(response, request)
+		if response.Code != wantStatus {
+			t.Fatalf("%s %s: status=%d body=%s", method, path, response.Code, response.Body.String())
+		}
+		return response.Body.Bytes()
+	}
+	var application struct {
+		Application struct {
+			ID string `json:"id"`
+		} `json:"application"`
+	}
+	if err := json.Unmarshal(admin(http.MethodPost, "/applications",
+		`{"name":"Portal","type":"weblink","launch_url":"https://example.test"}`, http.StatusCreated), &application); err != nil {
+		t.Fatal(err)
+	}
+	appID := application.Application.ID
+	admin(http.MethodPost, "/applications/"+appID+"/assignments",
+		fmt.Sprintf(`{"subject_type":"user","subject_id":%q}`, alice.ID), http.StatusCreated)
+
+	mappedConfig := append(slices.Clone(configBytes), []byte("  attributes:\n    preferred_username: mail\n")...)
+	fullSync := func(suffix string) {
+		t.Helper()
+		content := slices.Clone(mappedConfig)
+		if suffix != "" {
+			content = fmt.Appendf(content, "  transforms:\n    preferred_username:\n      pattern: '([^@]+)@example\\.test$'\n      replacement: %q\n", "${1}"+suffix)
+			content = append(content, []byte("    name:\n      pattern: '^'\n      replacement: 'Staff '\n  group_attributes:\n    name: description\n")...)
+			content = fmt.Appendf(content, "  group_transforms:\n    name:\n      pattern: '^'\n      replacement: %q\n", strings.TrimPrefix(suffix, "@")+"-")
+		}
+		write("config.yaml", content)
+		main("", "check")
+		if err := os.Remove(filepath.Join(dir, "state", "cursor.json")); err != nil {
+			t.Fatal(err)
+		}
+		if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"full"`) {
+			t.Fatalf("full sync log = %s", log)
+		}
+		wantGroupName := "sales-team"
+		bobUsername, wantBobName := "robert@example.test", "Bob"
+		if suffix != "" {
+			wantGroupName = strings.TrimPrefix(suffix, "@") + "-Sales Division"
+			bobUsername, wantBobName = "robert"+suffix, "Staff Bob"
+		}
+		if group, members := findGroup(t, stack); group.ID != originalGroup.ID || group.Name != wantGroupName || !slices.Equal(members, []string{bob.ID}) {
+			t.Fatalf("group = %+v members=%v, want name %q, same ID and membership", group, members, wantGroupName)
+		}
+		bobUser, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, bobUsername)
+		if err != nil || bobUser == nil || bobUser.ID != bob.ID || bobUser.Name == nil || *bobUser.Name != wantBobName {
+			t.Fatalf("bob = %+v, err=%v, want name %q and original ID", bobUser, err, wantBobName)
+		}
+	}
+	assertAlice := func(username string) {
+		t.Helper()
+		got := findUser(t, stack, username)
+		if got == nil || got.ID != alice.ID || got.Email != alice.Email {
+			t.Fatalf("%s = %+v, want the original Alice %s", username, got, alice.ID)
+		}
+		assignments, err := stack.ApplicationAssignments.ListByApplication(t.Context(), tenancydomain.DefaultTenantID, appID)
+		if err != nil || len(assignments) != 1 || assignments[0].SubjectID != alice.ID {
+			t.Fatalf("assignments = %+v, err=%v", assignments, err)
+		}
+	}
+
+	fullSync("@mapped.test")
+	assertAlice("alice@mapped.test")
+	fullSync("@next.test")
+	assertAlice("alice@next.test")
+	if old := findUser(t, stack, "alice@mapped.test"); old != nil {
+		t.Fatalf("old username = %+v", old)
+	}
+
+	admin(http.MethodPost, "/users",
+		`{"preferred_username":"alice@blocked.test","name":"Local Alice","email":"local@example.test","password":"local-password-1234"}`, http.StatusCreated)
+	before, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, "alice@blocked.test")
+	if err != nil || before == nil {
+		t.Fatalf("collision target = %+v, err=%v", before, err)
+	}
+	fullSync("@blocked.test")
+	assertAlice("alice@next.test")
+	after, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, "alice@blocked.test")
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("collision target changed: before=%+v after=%+v err=%v", before, after, err)
+	}
+	if other := findUser(t, stack, "robert@blocked.test"); other == nil || other.ID != bob.ID {
+		t.Fatalf("other user = %+v, want %s", other, bob.ID)
+	}
+	var enrollment struct {
+		ConnectorID string `json:"connector_id"`
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "state", "enrollment.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &enrollment); err != nil {
+		t.Fatal(err)
+	}
+	runsPath := "/directory-connectors/" + enrollment.ConnectorID + "/ingestion-runs"
+	var runs struct {
+		Runs []struct {
+			ID string `json:"id"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(admin(http.MethodGet, runsPath, "", http.StatusOK), &runs); err != nil || len(runs.Runs) == 0 {
+		t.Fatalf("runs = %+v, err=%v", runs, err)
+	}
+	var details struct {
+		Failures []struct {
+			Error string `json:"error"`
+		} `json:"failures"`
+	}
+	if err := json.Unmarshal(admin(http.MethodGet, runsPath+"/"+runs.Runs[0].ID, "", http.StatusOK), &details); err != nil ||
+		len(details.Failures) != 1 || details.Failures[0].Error != "username_conflict" {
+		t.Fatalf("failures = %+v, err=%v", details.Failures, err)
+	}
+	fullSync("")
+	assertAlice("alice@example.test")
 }
 
 // findGroup は default のテナントのただ一つの Group と、メンバーの User の ID を返す。

@@ -37,6 +37,9 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 | `ldap.group_filter` | 取り込む Group を選ぶ LDAP のフィルター。省くとグループを読まない | なし |
 | `ldap.page_size` | ページングした検索の 1 ページの件数。1 から 1000 | `500` |
 | `ldap.attributes` | 正規の属性名から LDAP の属性名への対応のうち、デフォルト値を上書きするもの。`custom:<属性キー>` で単一値のカスタム属性への対応を追加できる | なし |
+| `ldap.transforms` | User の標準文字列属性名をキーとする正規表現による置換の設定。属性ごとに `pattern` と `replacement` を指定する | なし |
+| `ldap.group_attributes` | Group の `name` の取得元となる LDAP の属性名 | `name: cn` |
+| `ldap.group_transforms` | Group の `name` に適用する正規表現による置換の設定 | なし |
 | `sync.interval` | 同期を繰り返す間隔 | `5m` |
 | `sync.full_interval` | 完全な再同期を行う間隔 | `24h` |
 
@@ -142,6 +145,21 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 - 外部の不変 ID か `preferred_username` の属性がないエントリの場合、DirectoryConnector は、そのエントリを送らず、識別名と欠けた属性の名前をログへ出し、残りのエントリの同期を続ける。
 - DirectoryConnector は、属性の値をログへ出さない。
 
+#### REQ-DIRECTORYCONNECTOR-010 同期は、属性ごとに設定した正規表現で値を変換する
+
+- `ldap.transforms` のキーに `preferred_username`、`name`、`given_name`、`family_name`、`email`、`employee_number`、`department` 以外の属性名を指定した場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
+- `ldap.group_transforms` のキーに `name` 以外の属性名を指定した場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
+- 各規則の `pattern` が欠落、空文字列または Go の正規表現（RE2）の構文に合わない場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
+- `replacement` が欠落しているか、存在しないキャプチャを参照しているか、`$` の構文が不正な場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
+- 変換を設定した属性に対応する LDAP 属性の値がある場合、DirectoryConnector は、値の中で `pattern` に一致する重ならない箇所をすべて `replacement` で置換する。置換文字列は Go の正規表現の展開構文に従い、`$name` と `${name}` で番号または名前の付いたキャプチャを参照し、`$$` で文字どおりの `$` を表す。
+- 置換文字列が空文字列の場合、DirectoryConnector は、一致した箇所を取り除く。一致しなかったキャプチャの参照は空文字列に展開する。
+- 設定を省略した場合、または正規表現に一致しない場合、DirectoryConnector は、取得した値をそのまま使う。
+- 対応する LDAP 属性の値が欠落か空文字列の場合、DirectoryConnector は、REQ-DIRECTORYCONNECTOR-004 と同じように扱う。変換によって値を補わない。
+- DirectoryConnector は、設定の確認（REQ-DIRECTORYCONNECTOR-006）でも同じ変換を適用する。ユーザー名か Group の名前の変換結果が空文字列か空白だけの場合、DirectoryConnector は、エントリの識別名とエラーを報告して確認または同期を中断し、その回の同期の完了を報告せず、差分の位置を変えない。
+- 任意属性の変換結果が空文字列の場合、DirectoryConnector は、値のない属性として送る。
+- **判断**：変換で空の名前ができたエントリを読み飛ばすと、完全な再同期から欠落した User や Group として無効化または削除され得るので、その回の同期を中断する。
+- **判断**：外部の不変 ID と Entra の sourceAnchor の表現を保つ。変換後の属性の妥当性と名前の衝突は Sourcing の [REQ-SOURCING-016](../../sourcing/features/directory.md#connector-による-user-のバッチの送信) と [REQ-SOURCING-030](../../sourcing/features/directory.md#connector-による-group-のバッチの送信) で扱う。
+
 #### REQ-DIRECTORYCONNECTOR-005 同期は、一時的な失敗を同じバッチで送り直し、完了が受理されてから位置を進める
 
 - DirectoryConnector は、Connector API の要求ごとに、新しい `jti` と 2 分後の `exp` を持つ JWT を状態のディレクトリの秘密鍵で署名する。
@@ -154,12 +172,14 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 
 #### REQ-DIRECTORYCONNECTOR-009 同期は、User を送り終えてから、選んだグループとその直接のメンバーを Group の項目として送る
 
-- `ldap.group_filter` を設定したとき、DirectoryConnector は、User の項目をすべて送った後、`ldap.base_dns` の起点を並べた順に、それぞれの配下を `ldap.group_filter` でページングして検索し、[方言ごとのデフォルト値](#方言ごとのデフォルト値)で Group の項目へ写す。
+- `ldap.group_filter` を設定したとき、DirectoryConnector は、User の項目をすべて送った後、`ldap.base_dns` の起点を並べた順に、それぞれの配下を `ldap.group_filter` でページングして検索し、[方言ごとのデフォルト値](#方言ごとのデフォルト値)と `ldap.group_attributes` の対応で Group の項目へ写す。
+- DirectoryConnector は、`ldap.group_attributes.name` に対応する LDAP 属性を名前として読み、`ldap.group_transforms.name` に規則があれば変換する（REQ-DIRECTORYCONNECTOR-010）。
+- `ldap.group_attributes` のキーに `name` 以外の属性名を指定するか、対応する LDAP 属性名が空文字列か空白だけの場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
 - `active_directory` のグループの `member` が範囲付きで返ったとき、DirectoryConnector は、`member;range=<次の始め>-*` を、終わりが `*` の範囲が返るまで読み、すべての値をメンバーとする。
 - Group のメンバーを写すとき、DirectoryConnector は、検索の範囲の User を外部の不変 ID の属性だけ要求して引いた表で、`member` の DN を User の外部の不変 ID へ写し、表にない DN を送らない。
 - DirectoryConnector は、Group の項目を読んだ順に、1 バッチに 100 件以下、メンバーの参照を合わせて 1,000 件以下、本文を 64 KiB 以下にして、User のバッチに続く連番のバッチの ID で送る。
 - 1 バッチに収まらないメンバーを持つ Group では、DirectoryConnector は、同じ外部の不変 ID と `name` の項目を、メンバーを分けて続くバッチへ送る。
-- 外部の不変 ID か `cn` がないグループの場合、DirectoryConnector は、そのグループを送らず、識別名と欠けた属性の名前をログへ出し、残りの同期を続ける。
+- 外部の不変 ID か `name` に対応する属性の値がないグループの場合、DirectoryConnector は、そのグループを送らず、識別名と欠けた属性の名前をログへ出し、残りの同期を続ける。
 - `ldap.group_filter` を設定しないとき、DirectoryConnector は、グループを読まず、Group の項目を送らない。
 - 実行の完了を報告するとき、DirectoryConnector は、User と Group の項目の数の和を送る。
 - **判断**：Group を User の後に送るのは、同じ実行で作った User を、Sourcing がメンバーとして解決できるようにするためである。

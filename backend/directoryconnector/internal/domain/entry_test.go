@@ -35,7 +35,7 @@ func TestMapEntryFromActiveDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := MapEntry(ActiveDirectory, mapping, entry("CN=Alice,OU=Staff",
+	got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, entry("CN=Alice,OU=Staff",
 		"objectGUID", guid, "sAMAccountName", "alice", "userPrincipalName", "alice@contoso.com", "displayName", "Alice Liddell",
 		"givenName", "Alice", "SN", "Liddell", "mail", []string{"alice@corp.example", "a@corp.example"},
 		"employeeNumber", "E-1", "userAccountControl", "514"))
@@ -51,7 +51,7 @@ func TestMapEntryFromActiveDirectory(t *testing.T) {
 		t.Fatalf("item = %+v, want %+v", got, want)
 	}
 
-	enabled, err := MapEntry(ActiveDirectory, mapping, entry("CN=Bob", "objectGUID", guid, "userPrincipalName", "bob", "userAccountControl", "512"))
+	enabled, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, entry("CN=Bob", "objectGUID", guid, "userPrincipalName", "bob", "userAccountControl", "512"))
 	if err != nil || !enabled.Enabled {
 		t.Fatalf("userAccountControl 512: item=%+v err=%v, want enabled", enabled, err)
 	}
@@ -63,7 +63,7 @@ func TestMapEntryFromOpenLDAP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := MapEntry(OpenLDAP, mapping, entry("uid=carol,ou=people",
+	got, err := MapEntry(OpenLDAP, AttributeMapping{Attributes: mapping}, entry("uid=carol,ou=people",
 		"entryUUID", "a51b5086-63a5-1041-89ef-19b4010f7284", "uid", "carol", "cn", "Carol",
 		"mail", "ignored@example.test", "mailAlternateAddress", "carol@example.test", "departmentNumber", "R&D"))
 	if err != nil {
@@ -91,7 +91,7 @@ func TestMapEntryRefusesAnEntryWithoutIdentity(t *testing.T) {
 		"no account control":   {entry("CN=X", "objectGUID", guid, "userPrincipalName", "x"), "userAccountControl"},
 	}
 	for name, c := range cases {
-		_, err := MapEntry(ActiveDirectory, mapping, c.entry)
+		_, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, c.entry)
 		var incomplete *IncompleteEntryError
 		if !errors.As(err, &incomplete) || incomplete.Attribute != c.missing || incomplete.DN != "CN=X" {
 			t.Errorf("%s: error = %v, want missing %s", name, err, c.missing)
@@ -104,13 +104,13 @@ func TestMapEntryTreatsAnAttributeWithoutValuesAsMissing(t *testing.T) {
 	mapping, _ := EffectiveMapping(OpenLDAP, nil)
 	e := entry("uid=x", "entryUUID", "u-1", "uid", "x")
 	e.Attributes = append(e.Attributes, Attribute{Name: "mail"})
-	got, err := MapEntry(OpenLDAP, mapping, e)
+	got, err := MapEntry(OpenLDAP, AttributeMapping{Attributes: mapping}, e)
 	if err != nil || got.Email != "" {
 		t.Fatalf("item=%+v err=%v, want an empty email", got, err)
 	}
 	e.Attributes[0].Values = nil
 	var incomplete *IncompleteEntryError
-	if _, err := MapEntry(OpenLDAP, mapping, e); !errors.As(err, &incomplete) || incomplete.Attribute != "entryUUID" {
+	if _, err := MapEntry(OpenLDAP, AttributeMapping{Attributes: mapping}, e); !errors.As(err, &incomplete) || incomplete.Attribute != "entryUUID" {
 		t.Fatalf("error = %v, want a missing entryUUID", err)
 	}
 }
@@ -144,7 +144,7 @@ func TestMapEntryCarriesTheEntraSourceAnchor(t *testing.T) {
 	}
 
 	defaults, _ := EffectiveMapping(ActiveDirectory, nil)
-	if got, err := MapEntry(ActiveDirectory, defaults, account("mS-DS-ConsistencyGuid", consistency)); err != nil || got.OnPremisesImmutableID != "/xmWb4aLEdC0LQDAT8lk/w==" {
+	if got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: defaults}, account("mS-DS-ConsistencyGuid", consistency)); err != nil || got.OnPremisesImmutableID != "/xmWb4aLEdC0LQDAT8lk/w==" {
 		t.Fatalf("default: item=%+v err=%v, want the objectGUID base64", got, err)
 	}
 
@@ -152,11 +152,11 @@ func TestMapEntryCarriesTheEntraSourceAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := MapEntry(ActiveDirectory, consistencyGuid, account("ms-ds-consistencyguid", consistency))
+	got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: consistencyGuid}, account("ms-ds-consistencyguid", consistency))
 	if err != nil || got.OnPremisesImmutableID != "+/+/AQIDBAUGBwgJCgsMDQ==" || got.ExternalID != "/xmWb4aLEdC0LQDAT8lk/w==" {
 		t.Fatalf("consistency guid: item=%+v err=%v, want the ConsistencyGuid base64 and the objectGUID external id", got, err)
 	}
-	if got, err := MapEntry(ActiveDirectory, consistencyGuid, account()); err != nil || got.OnPremisesImmutableID != "" {
+	if got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: consistencyGuid}, account()); err != nil || got.OnPremisesImmutableID != "" {
 		t.Fatalf("no consistency guid: item=%+v err=%v, want an empty source anchor", got, err)
 	}
 
@@ -164,7 +164,7 @@ func TestMapEntryCarriesTheEntraSourceAnchor(t *testing.T) {
 		t.Fatal("openldap accepted an on_premises_immutable_id mapping")
 	}
 	openldap, _ := EffectiveMapping(OpenLDAP, nil)
-	if got, err := MapEntry(OpenLDAP, openldap, entry("uid=x", "entryUUID", "u-1", "uid", "x")); err != nil || got.OnPremisesImmutableID != "" {
+	if got, err := MapEntry(OpenLDAP, AttributeMapping{Attributes: openldap}, entry("uid=x", "entryUUID", "u-1", "uid", "x")); err != nil || got.OnPremisesImmutableID != "" {
 		t.Fatalf("openldap: item=%+v err=%v, want no source anchor", got, err)
 	}
 }
@@ -200,7 +200,7 @@ func TestEffectiveMappingIncludesADUPNAsCustomAttribute(t *testing.T) {
 		{name: "multiple", upn: []string{"Yamada@corp.local", "other@corp.local"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := MapEntry(ActiveDirectory, mapping, entry("CN=Yamada", "objectGUID", guid, "sAMAccountName", "yamada", "userPrincipalName", test.upn, "userAccountControl", "512"))
+			got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, entry("CN=Yamada", "objectGUID", guid, "sAMAccountName", "yamada", "userPrincipalName", test.upn, "userAccountControl", "512"))
 			if err != nil {
 				t.Fatal(err)
 			}

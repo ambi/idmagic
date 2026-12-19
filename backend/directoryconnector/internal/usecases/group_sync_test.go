@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +28,55 @@ func groupEntry(dn, uuid, cn string, members ...string) directoryconnectordomain
 	}
 	entry.Attributes = append(entry.Attributes, directoryconnectordomain.Attribute{Name: "member", Values: values})
 	return entry
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-009, REQ-DIRECTORYCONNECTOR-010: Group の選択した名前の属性を変換し、不変 ID と所属を保つ。変換結果が空白だけなら同期と設定確認を中断し、完了と位置の更新を行わない。
+func TestSyncTransformsGroupNameAndRejectsEmptyResult(t *testing.T) {
+	h := newHarness(t, people(1))
+	h.syncer.Scope.GroupFilter = groupFilter
+	entry := groupEntry("cn=sales,ou=groups", "uuid-sales", "sales", "uid=u0,ou=people")
+	entry.Attributes = append(entry.Attributes, directoryconnectordomain.Attribute{Name: "description", Values: [][]byte{[]byte("Sales Team")}})
+	h.dir.byFilter = map[string][]directoryconnectordomain.Entry{groupFilter: {entry}}
+	mapping, err := directoryconnectordomain.EffectiveGroupMapping(map[string]string{"name": "description"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transform, err := directoryconnectordomain.NewAttributeTransform("^", "AD-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.syncer.GroupMapping = directoryconnectordomain.AttributeMapping{Attributes: mapping, Transforms: directoryconnectordomain.AttributeTransforms{"name": transform}}
+	if _, err := h.syncer.SyncOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []directoryconnectordomain.GroupItem{{ExternalID: "uuid-sales", Name: "AD-Sales Team", Members: []string{"uuid-0"}}}
+	if got := h.api.groups["run1-2"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("groups = %+v, want %+v", got, want)
+	}
+
+	committed := *h.cursors.cursor
+	h.now = h.now.Add(h.syncer.FullInterval)
+	h.api.calls = nil
+	empty, err := directoryconnectordomain.NewAttributeTransform("^.+$", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.syncer.GroupMapping.Transforms["name"] = empty
+	if _, err := h.syncer.SyncOnce(t.Context()); err == nil || !strings.Contains(err.Error(), "group name transform produced an empty name") {
+		t.Fatalf("sync: err=%v", err)
+	}
+	if want := []string{"heartbeat", "start full", "batch run2-1"}; !slices.Equal(h.api.calls, want) {
+		t.Fatalf("calls = %v, want %v", h.api.calls, want)
+	}
+	if !reflect.DeepEqual(*h.cursors.cursor, committed) {
+		t.Fatalf("cursor = %+v, want %+v", h.cursors.cursor, committed)
+	}
+	h.api.calls = nil
+	if _, err := Check(t.Context(), h.dir, h.syncer.Dialect, h.syncer.Scope, h.syncer.Mapping, h.syncer.GroupMapping); err == nil ||
+		!strings.Contains(err.Error(), "group name transform produced an empty name") || len(h.api.calls) != 0 ||
+		!reflect.DeepEqual(*h.cursors.cursor, committed) {
+		t.Fatalf("check: err=%v calls=%v cursor=%+v", err, h.api.calls, h.cursors.cursor)
+	}
 }
 
 //spec:covers REQ-DIRECTORYCONNECTOR-009: User を送り終えてから Group を続く番号のバッチで送り、member の DN を検索の範囲の User の外部の不変 ID へ写して範囲外の DN を落とし、cn のないグループをログへ出して飛ばし、User と Group の項目の和で完了する。
