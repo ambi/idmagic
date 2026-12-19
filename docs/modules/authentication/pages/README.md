@@ -40,7 +40,7 @@ flowchart TB
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [外部 IdP の一覧](admin-identity-providers.md) | `/admin/identity-providers` | 外部認証の接続状態と設定を管理する |
+| [外部 ID プロバイダーの一覧](admin-identity-providers.md) | `/admin/identity-providers` | 外部認証の接続状態と設定を管理する |
 | [外部 IdP の詳細](admin-identity-provider-detail.md) | `/admin/identity-providers/$id` | 認証先の接続、マッピングと状態を確認する |
 | [外部 IdP の登録](admin-identity-provider-create.md) | `/admin/identity-providers/new` | 接続方式、認証先と属性マッピングを登録する |
 | [外部 IdP の編集](admin-identity-provider-edit.md) | `/admin/identity-providers/$id/edit` | 接続と属性マッピングを変更し試す |

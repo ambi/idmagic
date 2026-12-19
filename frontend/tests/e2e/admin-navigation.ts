@@ -6,7 +6,7 @@ export const adminNavigationPages = [
   {
     key: 'applications',
     label: [shellDictionary.ja.applications, shellDictionary.en.applications],
-    group: [shellDictionary.ja.navIntegrations, shellDictionary.en.navIntegrations],
+    group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
     path: '/admin/applications',
     marker: 'admin-applications',
   },
@@ -20,7 +20,7 @@ export const adminNavigationPages = [
   {
     key: 'agents',
     label: [shellDictionary.ja.agentList, shellDictionary.en.agentList],
-    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
+    group: [shellDictionary.ja.navDirectory, shellDictionary.en.navDirectory],
     path: '/admin/agents',
     marker: 'admin-agents',
   },
@@ -33,15 +33,15 @@ export const adminNavigationPages = [
   },
   {
     key: 'mcp-resource-servers',
-    label: [shellDictionary.ja.connections, shellDictionary.en.connections],
-    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
+    label: [shellDictionary.ja.mcpResourceServers, shellDictionary.en.mcpResourceServers],
+    group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
     path: '/admin/mcp-resource-servers',
     marker: 'admin-mcp-resource-servers',
   },
   {
     key: 'cross-app-access',
-    label: [shellDictionary.ja.aiApps, shellDictionary.en.aiApps],
-    group: [shellDictionary.ja.navAgents, shellDictionary.en.navAgents],
+    label: [shellDictionary.ja.crossAppAccess, shellDictionary.en.crossAppAccess],
+    group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
     path: '/admin/cross-app-access',
     marker: 'admin-cross-app-access',
   },
@@ -68,9 +68,11 @@ export const adminNavigationPages = [
   },
 ] as const
 
+type AdminNavigationPage = (typeof adminNavigationPages)[number]
+
 export async function clickAdminNavigation(
   view: Pick<Bun.WebView, 'evaluate'>,
-  page: (typeof adminNavigationPages)[number],
+  page: AdminNavigationPage,
 ): Promise<void> {
   const state = await view.evaluate(`(() => {
     const nav = [...document.querySelectorAll('nav')]
@@ -101,4 +103,30 @@ export async function clickAdminNavigation(
     }
   }
   throw new Error(`admin navigation link not found: ${page.path}`)
+}
+
+// 項目名を、移った先の画面の見出しとタブの題名の先頭に見つけるまで待つ (REQ-FRONTEND-010)。
+// 表示言語は実行環境で決まるので、項目の日英どちらかの名前と一致すればよい。
+export async function waitForPageNamedAfter(
+  view: Bun.WebView,
+  page: AdminNavigationPage,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let seen = ''
+  while (Date.now() < deadline) {
+    seen = String(
+      await view
+        .evaluate(
+          `JSON.stringify([document.querySelector('main h1')?.textContent?.trim() ?? '', document.title.split(' | ')[0]])`,
+        )
+        .catch(() => '[]'),
+    )
+    const [heading, title] = JSON.parse(seen) as [string?, string?]
+    if (heading && heading === title && page.label.some((label) => label === heading)) return
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(
+    `page ${page.key} is not named ${page.label.join(' / ')}: [heading, title]=${seen}`,
+  )
 }

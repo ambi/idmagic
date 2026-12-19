@@ -2006,11 +2006,11 @@ model CrossAppAccessRedeemPolicyListResponse {
 }
 
 
-@doc("指定したアプリ間アクセスの許可が、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:cross_app_access_policy_not_found` である。")
+@doc("指定したCross App Access の許可が、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:cross_app_access_policy_not_found` である。")
 model CrossAppAccessPolicyNotFoundError is ProblemDetails;
 
 
-@doc("同じ組のアプリ間アクセスの許可が、このテナントにすでにある。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:cross_app_access_policy_exists` である。")
+@doc("同じ組のCross App Access の許可が、このテナントにすでにある。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:cross_app_access_policy_exists` である。")
 model CrossAppAccessPolicyExistsError is ProblemDetails;
 
 
@@ -2050,7 +2050,7 @@ model IdJagRejected {
 }
 
 
-@doc("アプリ間アクセスの許可を登録した。")
+@doc("Cross App Access の許可を登録した。")
 model CrossAppAccessPolicyCreated {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -2061,7 +2061,7 @@ model CrossAppAccessPolicyCreated {
 }
 
 
-@doc("アプリ間アクセスの許可を削除した。")
+@doc("Cross App Access の許可を削除した。")
 model CrossAppAccessPolicyDeleted {
   occurredAt: utcDateTime;
   tenantId: string;

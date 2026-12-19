@@ -1,10 +1,10 @@
-# 外部 IdP の一覧
+# 外部 ID プロバイダーの一覧
 
-この文書は、外部 IdP の一覧の操作と状態を示す。
+この文書は、外部 ID プロバイダーの一覧の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Authentication](../README.md) / [ページ一覧](README.md) / 外部 IdP の一覧
+[Authentication](../README.md) / [ページ一覧](README.md) / 外部 ID プロバイダーの一覧
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [フェデレーション](../../../reference/ui-pages/admin/federation/README.md)
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得または接続テスト | 常時 | IdMagic.Authentication.Operations.ListIdentityProviderConnections、IdMagic.Authentication.Operations.TestIdentityProviderConnection | 接続状態またはテスト結果を表示する | [外部 IdP の一覧](admin-identity-providers.md) / ready | 対象の識別子と操作の入力値 |
-| status | ready | 有効化または無効化・削除を確認 | 常時 | IdMagic.Authentication.Operations.ActivateIdentityProviderConnection、IdMagic.Authentication.Operations.DisableIdentityProviderConnection、IdMagic.Authentication.Operations.DeleteIdentityProviderConnection | 対象の状態と一覧を更新する | [外部 IdP の一覧](admin-identity-providers.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得または接続テスト | 常時 | IdMagic.Authentication.Operations.ListIdentityProviderConnections、IdMagic.Authentication.Operations.TestIdentityProviderConnection | 接続状態またはテスト結果を表示する | [外部 ID プロバイダーの一覧](admin-identity-providers.md) / ready | 対象の識別子と操作の入力値 |
+| status | ready | 有効化または無効化・削除を確認 | 常時 | IdMagic.Authentication.Operations.ActivateIdentityProviderConnection、IdMagic.Authentication.Operations.DisableIdentityProviderConnection、IdMagic.Authentication.Operations.DeleteIdentityProviderConnection | 対象の状態と一覧を更新する | [外部 ID プロバイダーの一覧](admin-identity-providers.md) / ready | 対象の識別子と操作の入力値 |
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [外部 IdP の登録](admin-identity-provider-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [外部 IdP の詳細](admin-identity-provider-detail.md) / ready | なし |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [外部 IdP の編集](admin-identity-provider-edit.md) / ready | なし |

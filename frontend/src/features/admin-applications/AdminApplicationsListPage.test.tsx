@@ -49,7 +49,7 @@ describe('locale', () => {
       <AdminApplicationsPage csrfToken="csrf" applications={[]} nextCursor={null} />,
     )
     expect(
-      screen.getByRole('heading', { name: adminApplicationsDictionary.en.pageTitle }),
+      screen.getByRole('heading', { level: 1, name: adminApplicationsDictionary.en.pageTitle }),
     ).toBeInTheDocument()
     expect(
       screen.getByText(adminApplicationsDictionary.en.selectApplicationPrompt),
@@ -68,7 +68,7 @@ describe('locale', () => {
       },
     )
     expect(
-      screen.getByRole('heading', { name: adminApplicationsDictionary.ja.pageTitle }),
+      screen.getByRole('heading', { level: 1, name: adminApplicationsDictionary.ja.pageTitle }),
     ).toBeInTheDocument()
   })
 })

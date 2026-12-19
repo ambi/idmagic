@@ -6,6 +6,7 @@ import { cn } from '../lib/utils'
 import { useDictionary, useLocale } from '../lib/i18n'
 import { systemNavItems, type SystemNavKey } from '../lib/systemNav'
 import { Brand } from './Brand'
+import { LanguageSwitcher } from './LanguageSwitcher'
 import { shellDictionary } from './shell.i18n'
 import {
   DropdownMenu,
@@ -57,57 +58,60 @@ export function SystemShell({
               {t.systemConsole} ({t.allTenants})
             </span>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <button
-                  type="button"
-                  className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/30"
-                  aria-label={t.accountMenu}
-                />
-              }
-            >
-              <div className="hidden text-right sm:block">
-                <p className="text-sm font-semibold text-slate-800">
-                  {actorUsername ?? 'system administrator'}
-                </p>
-                <p className="text-xs text-slate-500">{t.systemAdministrator}</p>
-              </div>
-              <span className="flex size-9 items-center justify-center rounded-full bg-amber-500 text-sm font-semibold text-white">
-                {(actorUsername ?? 'S').slice(0, 1).toUpperCase()}
-              </span>
-              <IconChevronDown size={15} className="text-slate-400" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>
-                <p className="text-xs font-medium text-slate-500">{t.signedInAs}</p>
-                <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                  {actorUsername ?? 'system administrator'}
-                </p>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator className="my-1 h-px bg-slate-200" />
-              <DropdownMenuItem render={<Link to="/admin" preload={false} />}>
-                <IconArrowLeft size={17} aria-hidden="true" />
-                {t.returnToAdminConsole}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="my-1 h-px bg-slate-200" />
-              <DropdownMenuItem
-                nativeButton
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <DropdownMenu>
+              <DropdownMenuTrigger
                 render={
                   <button
                     type="button"
-                    onClick={() => {
-                      void logout('admin')
-                    }}
-                    className="w-full text-left text-red-700"
+                    className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/30"
+                    aria-label={t.accountMenu}
                   />
                 }
               >
-                <IconLogout size={17} aria-hidden="true" />
-                {t.signOut}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <div className="hidden text-right sm:block">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {actorUsername ?? 'system administrator'}
+                  </p>
+                  <p className="text-xs text-slate-500">{t.systemAdministrator}</p>
+                </div>
+                <span className="flex size-9 items-center justify-center rounded-full bg-amber-500 text-sm font-semibold text-white">
+                  {(actorUsername ?? 'S').slice(0, 1).toUpperCase()}
+                </span>
+                <IconChevronDown size={15} className="text-slate-400" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>
+                  <p className="text-xs font-medium text-slate-500">{t.signedInAs}</p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                    {actorUsername ?? 'system administrator'}
+                  </p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator className="my-1 h-px bg-slate-200" />
+                <DropdownMenuItem render={<Link to="/admin" preload={false} />}>
+                  <IconArrowLeft size={17} aria-hidden="true" />
+                  {t.returnToAdminConsole}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="my-1 h-px bg-slate-200" />
+                <DropdownMenuItem
+                  nativeButton
+                  render={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void logout('admin')
+                      }}
+                      className="w-full text-left text-red-700"
+                    />
+                  }
+                >
+                  <IconLogout size={17} aria-hidden="true" />
+                  {t.signOut}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </header>
 

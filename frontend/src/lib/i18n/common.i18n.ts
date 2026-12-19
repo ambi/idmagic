@@ -1,11 +1,9 @@
 import { defineDictionary } from './dictionary'
 
-// common.i18n は特定 feature に属さない横断文言（言語切替 UI、通信不能時の既定文言）を持つ。
+// common.i18n は特定 feature に属さない横断文言（言語の切り替えの名前、通信不能時の既定文言）を持つ。
 export const commonDictionary = defineDictionary(
   {
     languageSwitcherLabel: '表示言語',
-    japanese: '日本語',
-    english: 'English',
     networkError: '認証サービスに接続できませんでした。',
     editConflict:
       'ほかの操作で更新されています。ページを再読み込みし、最新の内容を確認してから編集してください。入力した変更は保存していません。',
@@ -88,8 +86,6 @@ export const commonDictionary = defineDictionary(
   },
   {
     languageSwitcherLabel: 'Display language',
-    japanese: '日本語',
-    english: 'English',
     networkError: "Couldn't connect to the authentication service.",
     editConflict:
       'This resource has changed. Reload the page and review the latest values before editing. Your changes were not saved.',

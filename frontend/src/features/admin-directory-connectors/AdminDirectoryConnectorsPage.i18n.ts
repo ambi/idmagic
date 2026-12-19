@@ -4,7 +4,7 @@ import { defineDictionary } from '../../lib/i18n'
 // DirectoryItemError に対応する。仕様が値を増やしたらここも増やす。
 export const adminDirectoryConnectorsDictionary = defineDictionary(
   {
-    pageTitle: 'ディレクトリ同期（Directory Connector）',
+    pageTitle: 'ディレクトリ同期',
     pageDescription:
       '閉域の Active Directory と LDAP から User を取り込む Connector を登録し、同期の状態を確かめます。',
     createConnector: 'Connector を登録',
@@ -104,7 +104,7 @@ export const adminDirectoryConnectorsDictionary = defineDictionary(
     itemErrorGroupNameConflict: 'グループ名が既存の Group と衝突しています',
   },
   {
-    pageTitle: 'Directory Connector',
+    pageTitle: 'Directory synchronization',
     pageDescription:
       'Register connectors that ingest users from Active Directory and LDAP on private networks, and check how they sync.',
     createConnector: 'Register connector',

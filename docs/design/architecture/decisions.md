@@ -351,8 +351,9 @@ PEP があれば、ツールの分類の単位まで効かせる。
 - **エージェントの一覧**：エージェントの一覧に AI アプリを並べない。読んだ製品はいずれも、自分の ID で動く Agent を、利用者が使うアプリと別に管理する。AI アプリは割当を持たないので、同じ一覧に並べると割当の画面で選べないものが混ざる。
 - **ツールの分類**：ツールの分類は、管理者が登録する変更度（`none`、`reversible`、`irreversible`）で決める。MCP のツールの注釈（`readOnlyHint`、`destructiveHint`）は、ツールを取り込むときの初期値の提案にだけ使い、管理者の確定なしに分類にしない。注釈は上流のサーバーが自己申告する値であり、分類は割当の範囲を決めるためである。
 
-管理画面のメニューは「AI エージェント」の一つのまとまりにし、入口のページで四つの使い方（社員の AI アプリ、アプリ間の ID 連携、自律エージェント、外部 SaaS の代理実行）を示す。
-承認、棚卸し、停止、監査は、すべての使い方に共通する運用として扱う。
+管理画面では、四つの名詞を管理対象ごとの領域に置く。
+エージェントはディレクトリに、接続先、AI アプリ、外部サービス接続（画面の名前は「外部サービスの OAuth 設定」）はアプリケーションに置き、配置は[管理コンソールのサイドバー](../../modules/frontend/features/admin-console.md#サイドバー)が定める。
+四つの使い方（社員の AI アプリ、アプリ間の ID 連携、自律エージェント、外部 SaaS の代理実行）と、すべての使い方に共通する承認、棚卸し、停止、監査の運用は、[AI エージェントのガイド](../../development/ai-agents/README.md#使い方)が案内する。
 
 ### 検討した代替案
 
@@ -384,4 +385,4 @@ Gateway を使わない接続先は、Gateway の設定を入力せずに登録�
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
 | REQ-AUTHORIZATION-002、REQ-AUTHORIZATION-020 | [関係タプル](../../modules/authorization/features/relation-tuple.md) |
 | REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017 | [MCP Gateway の実行](../../modules/mcp-gateway/features/runtime.md) |
-| REQ-FRONTEND-009 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |
+| REQ-FRONTEND-010 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |

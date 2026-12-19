@@ -32,7 +32,13 @@ const resource = 'https://docs-mcp-operations.agent-demo.example/'
 const connectionName = `社内文書 MCP ${Date.now()}`
 
 type DemoState = { public_key: string }
-type Step = { title: string; outcome: string; executed: boolean; evidence?: string }
+type Step = {
+  title: string
+  outcome: string
+  executed: boolean
+  detail?: string
+  evidence?: string
+}
 
 async function post(path: string, body: unknown): Promise<{ steps: Step[] }> {
   const response = await fetch(`${demoOrigin}${path}`, {
@@ -49,7 +55,7 @@ async function last(scenario: string): Promise<Step | undefined> {
   return (await post('/api/run', { scenario })).steps.at(-1)
 }
 
-//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-MCPGATEWAY-011, REQ-OAUTH2-084, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-010: 一つの画面で接続先と評価用クライアントを登録し、Gateway が送ったカタログのツールを名前の入力なしに公開して変更度を付け、接続先の画面で段階を広げて狭める。同じスコープでも段階が覆わない削除は拒否する。
+//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-MCPGATEWAY-011, REQ-OAUTH2-084, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-017: 一つの画面で接続先と評価用クライアントを登録し、Gateway が送ったカタログのツールを名前の入力なしに公開して変更度を付け、接続先の画面で段階を広げて狭める。同じスコープでも段階が覆わない削除は拒否し、覆った削除は Gateway の規則が承認を求めて止める。
 test('administrator enables writing and deletion independently in the agent demo', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-operations-${process.pid}`)
@@ -164,13 +170,19 @@ test('administrator enables writing and deletion independently in the agent demo
     expect(await last('write')).toMatchObject({ outcome: 'allowed', executed: true })
     expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
 
-    // すべてへ広げると、削除も次の依頼から効く。
+    // すべてへ広げると、削除も次の依頼から割当を通る。デモのゲートウェイの規則が削除に人の承認を
+    // 求めるので (REQ-MCPGATEWAY-017)、文書サーバーへは届かず、承認を求める明細の付いた拒否になる。
+    // 割当で止まる拒否には明細が付かないので、説明の違いで二つを見分ける。
     await assignStage(view, serverPath, 'agent', name, 'use_all')
-    expect(await last('delete')).toMatchObject({ outcome: 'allowed', executed: true })
+    const approvalRequired = await last('delete')
+    expect(approvalRequired).toMatchObject({ outcome: 'denied', executed: false })
+    expect(approvalRequired?.detail).toContain('人の承認が必要')
 
-    // 元に戻せる変更まで狭めると、手元のトークンの次の依頼から削除を拒否し、更新は許可したままにする。
+    // 元に戻せる変更まで狭めると、手元のトークンの次の依頼から削除を割当で拒否し、更新は許可したままにする。
     await assignStage(view, serverPath, 'agent', name, 'use_reversible')
-    expect(await last('delete')).toMatchObject({ outcome: 'denied', executed: false })
+    const narrowed = await last('delete')
+    expect(narrowed).toMatchObject({ outcome: 'denied', executed: false })
+    expect(narrowed?.detail).not.toContain('人の承認が必要')
     expect(await last('write')).toMatchObject({ outcome: 'allowed', executed: true })
   } finally {
     await view.close?.()

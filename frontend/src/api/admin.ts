@@ -2735,7 +2735,7 @@ export async function deleteTokenVaultConnector(csrfToken: string, id: string): 
   )
 }
 
-// アプリ間アクセスの許可 (REQ-OAUTH2-072) の管理 API クライアント。
+// Cross App Access の許可 (REQ-OAUTH2-072) の管理 API クライアント。
 export type CrossAppAccessIssuePolicyInput = {
   client_id: string
   audience: string

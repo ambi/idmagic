@@ -54,10 +54,9 @@ describe('AccountDataPage', () => {
       'fetch',
       mock().mockResolvedValue({ ...response(200), json: () => exportedData.promise }),
     )
-    const createObjectURL = mock().mockReturnValue('blob:mock')
-    const revokeObjectURL = mock()
-    URL.createObjectURL = createObjectURL
-    URL.revokeObjectURL = revokeObjectURL
+    // 直接の代入は mock.restore() で戻らず、後のファイルの spyOn がこの呼び出し記録を引き継ぐ。
+    const createObjectURL = spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock')
+    const revokeObjectURL = spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const anchorClick = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     await renderWithRouter(<AccountDataPage username="taro" isAdmin={false} />)

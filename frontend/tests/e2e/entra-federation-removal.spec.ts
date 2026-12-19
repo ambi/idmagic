@@ -1,9 +1,8 @@
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   answerEntraRealm,
-  clickButtonByText,
+  selectDisplayLanguage,
   clickEnabledButtonByText,
   navigateAndLogin,
   openWebView,
@@ -50,7 +49,7 @@ test('administrator removes one domain only after Entra stops sending it to IdMa
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')
-    await clickButtonByText(view, commonDictionary.en.japanese)
+    await selectDisplayLanguage(view, 'ja')
     const setup = JSON.parse(
       (await view.evaluate(`(async () => {
         const api = await import('/src/api.ts')

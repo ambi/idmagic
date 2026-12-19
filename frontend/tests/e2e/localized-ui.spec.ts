@@ -1,12 +1,11 @@
 import { accountHomeDictionary } from '../../src/features/account/AccountHomePage.i18n'
 import { adminDashboardDictionary } from '../../src/features/admin-dashboard/AdminDashboardPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { loginPageDictionary } from '../../src/features/auth-flow/LoginPage.i18n'
 import { test } from 'bun:test'
 
 import {
   openWebView,
-  clickButtonByText,
+  selectDisplayLanguage,
   loginFromCurrentPage,
   uiOrigin,
   waitForAnyText,
@@ -20,7 +19,7 @@ test('selected locale renders authentication account and admin surfaces', async 
   try {
     await view.navigate(`${uiOrigin}/account`)
     await waitForPage(view, 'login')
-    await clickButtonByText(view, commonDictionary.en.japanese)
+    await selectDisplayLanguage(view, 'ja')
     await waitForAnyText(view, [loginPageDictionary.ja.submit])
 
     await loginFromCurrentPage(view)

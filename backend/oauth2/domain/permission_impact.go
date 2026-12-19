@@ -73,3 +73,34 @@ func impactRank(changes string) int {
 		return 2
 	}
 }
+
+// PublishedToolImpact は有効な登録の同名の公開ツールに申告された影響度を返す。
+// 登録が無効か、ツールがないか、影響度が未登録か不正なら nil を返す。
+func PublishedToolImpact(server *McpResourceServer, name string) *PermissionImpact {
+	if server == nil || !server.IsActive() {
+		return nil
+	}
+	rule, ok := server.ToolRuleFor(name)
+	if !ok || rule.Tool.Impact == nil || rule.Tool.Impact.Validate() != nil {
+		return nil
+	}
+	return rule.Tool.Impact.Clone()
+}
+
+// StrongerImpact は二つの影響度を、ScopeHints と同じく最も強い変更の有無と個人データの論理和に
+// まとめる。どちらかが nil ならもう一方の複製を返す。
+func StrongerImpact(current, hint *PermissionImpact) *PermissionImpact {
+	if current == nil {
+		return hint.Clone()
+	}
+	if hint == nil {
+		return current.Clone()
+	}
+	out := current.Clone()
+	if impactRank(hint.Changes) > impactRank(out.Changes) {
+		out.Changes = hint.Changes
+	}
+	personal := *out.PersonalData || *hint.PersonalData
+	out.PersonalData = &personal
+	return out
+}

@@ -16,12 +16,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [認証コールバック](callback.md) | `/callback` | ポータルの認証応答を処理し、処理できない応答の結果を表示する |
 | [認証と承認の結果](status.md) | `/status` | 操作が終わったことと次の入口を案内する |
 
-## Agent 管理
-
-| ページ | URL | 目的 |
-| --- | --- | --- |
-| [AI エージェントの使い方](admin-ai-agents.md) | `/admin/ai-agents` | 使い方を選び、その使い方で最初に設定する画面へ進む |
-
 ## 共通表示
 
 [共通表示と外部の到達先](shared.md)

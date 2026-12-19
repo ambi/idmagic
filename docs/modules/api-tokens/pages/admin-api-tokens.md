@@ -1,10 +1,10 @@
-# 管理 API トークン
+# API アクセストークン
 
-この文書は、管理 API トークンの操作と状態を示す。
+この文書は、API アクセストークンの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[ApiTokens](../README.md) / [ページ一覧](README.md) / 管理 API トークン
+[ApiTokens](../README.md) / [ページ一覧](README.md) / API アクセストークン
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [API トークン](../../../reference/ui-pages/admin/api-tokens/README.md)
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得 | 常時 | IdMagic.ApiTokens.Operations.ListApiTokens | 現在のトークン一覧を表示する | [管理 API トークン](admin-api-tokens.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 発行 | 常時 | UI 内の操作 | 移動先を表示する | [管理 API トークンの発行](admin-api-token-create.md) / ready | なし |
-| revoke | ready | 失効を確認 | 常時 | IdMagic.ApiTokens.Operations.RevokeApiToken | 対象トークンを失効として表示する | [管理 API トークン](admin-api-tokens.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得 | 常時 | IdMagic.ApiTokens.Operations.ListApiTokens | 現在のトークン一覧を表示する | [API アクセストークン](admin-api-tokens.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 発行 | 常時 | UI 内の操作 | 移動先を表示する | [API アクセストークンの発行](admin-api-token-create.md) / ready | なし |
+| revoke | ready | 失効を確認 | 常時 | IdMagic.ApiTokens.Operations.RevokeApiToken | 対象トークンを失効として表示する | [API アクセストークン](admin-api-tokens.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 

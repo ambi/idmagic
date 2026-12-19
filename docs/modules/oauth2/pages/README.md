@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [同意と Agent 委任の管理](admin-consents.md) | `/admin/consents` | 利用者の同意を確認して取り消し、Agent への委任を確認する |
+| [同意と委任](admin-consents.md) | `/admin/consents` | 利用者の同意を確認して取り消し、Agent への委任を確認する |
 | [アプリケーションへの同意](consent.md) | `/consent` | 開示する情報と認可詳細を確認して許可または拒否する |
 | [デバイスの認可](device.md) | `/device` | デバイスのコードを指定して認可を許可または拒否する |
 | [本人の同意と Agent への委任](account-applications.md) | `/account/applications` | アプリケーションへの同意を取り消し、Agent の委任を管理する |
@@ -20,9 +20,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [アプリ間アクセスの規則](admin-cross-app-access.md) | `/admin/cross-app-access` | アプリ間の発行と受け入れの規則を管理する |
-| [アプリ間の発行規則の追加](admin-cross-app-access-new-issue.md) | `/admin/cross-app-access/new-issue` | 対象アプリと発行できる範囲を登録する |
-| [アプリ間の受け入れ規則の追加](admin-cross-app-access-new-redeem.md) | `/admin/cross-app-access/new-redeem` | 受け入れる発行者と利用範囲を登録する |
+| [Cross App Access](admin-cross-app-access.md) | `/admin/cross-app-access` | Cross App Access の発行と受け入れの許可を管理する |
+| [発行の許可の追加](admin-cross-app-access-new-issue.md) | `/admin/cross-app-access/new-issue` | 対象アプリと発行できる範囲を登録する |
+| [受け入れの許可の追加](admin-cross-app-access-new-redeem.md) | `/admin/cross-app-access/new-redeem` | 受け入れる発行者と利用範囲を登録する |
 
 ## Agent 管理
 

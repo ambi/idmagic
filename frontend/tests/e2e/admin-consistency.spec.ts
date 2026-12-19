@@ -141,8 +141,9 @@ test('connector creation uses a dedicated route', async () => {
   }
 }, 60_000)
 
-//spec:covers REQ-FRONTEND-001: 件数と更新の配置、エージェントの代理実行先の分類を正式なルートで観測する。
-test('resource lists share counts and refresh while agent destinations stay grouped', async () => {
+//spec:covers REQ-FRONTEND-001: 件数と更新の配置を正式なルートで観測する。
+//spec:covers REQ-FRONTEND-010: 外部サービスの OAuth 設定は、アプリケーションの領域のナビゲーションから開く。
+test('resource lists share counts and refresh while external service OAuth settings sit under applications', async () => {
   const view = await openWebView({ width: 1440, height: 1100 })
   try {
     await navigateAndLogin(view, '/admin/groups', 'admin-groups')
@@ -169,7 +170,7 @@ test('resource lists share counts and refresh while agent destinations stay grou
       const link = document.querySelector('aside a[href$="/admin/token-vault"]')
       return link?.closest('section')?.getAttribute('aria-label')
     })()`),
-    ).toBe(adminSettingsDictionary.en.agentsScopeResourceLabel)
+    ).toBe(shellDictionary.en.navApplications)
   } finally {
     view.close()
   }

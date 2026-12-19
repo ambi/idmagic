@@ -1,10 +1,10 @@
-# アプリ間の受け入れ規則の追加
+# 受け入れの許可の追加
 
-この文書は、アプリ間の受け入れ規則の追加の操作と状態を示す。
+この文書は、受け入れの許可の追加の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / アプリ間の受け入れ規則の追加
+[OAuth2](../README.md) / [ページ一覧](README.md) / 受け入れの許可の追加
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [認可](../../../reference/ui-pages/admin/authorization/README.md)
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | アプリ間アクセスの一覧 |
+| 入口 | Cross App Access |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 発行者、対象と権限の制約、作成とキャンセル |
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 追加 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy | 規則の一覧へ戻る | [アプリ間アクセスの規則](admin-cross-app-access.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間アクセスの規則](admin-cross-app-access.md) / ready | なし |
+| save | ready | 追加 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy | 許可の一覧へ戻る | [Cross App Access](admin-cross-app-access.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [Cross App Access](admin-cross-app-access.md) / ready | なし |
 
 ## 表示状態
 

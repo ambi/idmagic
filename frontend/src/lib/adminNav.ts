@@ -1,6 +1,7 @@
 import {
   IconActivity,
   IconApps,
+  IconArrowsExchange,
   IconCertificate,
   IconCheckupList,
   IconCloudUpload,
@@ -9,16 +10,16 @@ import {
   IconLayoutDashboard,
   IconListCheck,
   IconNetwork,
+  IconPlugConnected,
   IconRobot,
   IconRoute,
   IconServer,
   IconSettings,
-  IconArrowsExchange,
-  IconPlugConnected,
   IconShieldLock,
+  IconUserCheck,
+  IconUsers,
   IconUsersGroup,
   IconUserShield,
-  IconUsers,
 } from '@tabler/icons-react'
 import { tenantURL } from '../api'
 import type { Locale } from './i18n'
@@ -28,7 +29,6 @@ export type AdminNavKey =
   | 'dashboard'
   | 'users'
   | 'groups'
-  | 'ai-agents'
   | 'agents'
   | 'workflows'
   | 'access-reviews'
@@ -59,228 +59,223 @@ export type AdminNavItem = {
   active: boolean
 }
 
-export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): AdminNavItem[] {
-  const t = shellDictionary[locale]
-  const items: AdminNavItem[] = [
-    {
-      key: 'dashboard',
-      label: t.dashboard,
-      icon: IconLayoutDashboard,
-      href: tenantURL('/admin'),
-      active: active === 'dashboard',
-    },
-    {
-      key: 'users',
-      label: t.users,
-      icon: IconUsers,
-      href: tenantURL('/admin/users'),
-      active: active === 'users',
-    },
-    {
-      key: 'groups',
-      label: t.groups,
-      icon: IconUsersGroup,
-      href: tenantURL('/admin/groups'),
-      active: active === 'groups',
-    },
-    // AI エージェントのまとまりは、入口、四つの名詞、共通の運用、廃止までの項目の順に並べる
-    // (ADR-ARCH-008、docs/modules/frontend/features/admin-console.md のサイドバー)。
-    {
-      key: 'ai-agents',
-      label: t.aiAgentUseCases,
-      icon: IconRoute,
-      href: tenantURL('/admin/ai-agents'),
-      active: active === 'ai-agents',
-    },
-    {
-      key: 'mcp-resource-servers',
-      label: t.connections,
-      icon: IconPlugConnected,
-      href: tenantURL('/admin/mcp-resource-servers'),
-      active: active === 'mcp-resource-servers',
-    },
-    {
-      key: 'cross-app-access',
-      label: t.aiApps,
-      icon: IconArrowsExchange,
-      href: tenantURL('/admin/cross-app-access'),
-      active: active === 'cross-app-access',
-    },
-    {
-      key: 'agents',
-      label: t.agentList,
-      icon: IconRobot,
-      href: tenantURL('/admin/agents'),
-      active: active === 'agents',
-    },
-    // ワークロード ID 連携は Agent の資格情報が使う信頼設定なので、Agent の直後に置く。
-    {
-      key: 'workload-identity',
-      label: t.workloadIdentity,
-      icon: IconCertificate,
-      href: tenantURL('/admin/workload-identity'),
-      active: active === 'workload-identity',
-    },
-    {
-      key: 'token-vault',
-      label: t.externalServiceConnections,
-      icon: IconKey,
-      href: tenantURL('/admin/token-vault'),
-      active: active === 'token-vault',
-    },
-    {
-      key: 'consents',
-      label: t.approvalsAndRecords,
-      icon: IconCheckupList,
-      href: tenantURL('/admin/consents'),
-      active: active === 'consents',
-    },
-    {
-      key: 'workflows',
-      label: t.workflows,
-      icon: IconActivity,
-      href: tenantURL('/admin/lifecycle-workflows'),
-      active: active === 'workflows',
-    },
-    {
-      key: 'access-reviews',
-      label: t.accessReviews,
-      icon: IconActivity,
-      href: tenantURL('/admin/access-reviews'),
-      active: active === 'access-reviews',
-    },
-    {
-      key: 'roles',
-      label: t.roles,
-      icon: IconUserShield,
-      href: tenantURL('/admin/roles'),
-      active: active === 'roles',
-    },
-    {
-      key: 'applications',
-      label: t.applications,
-      icon: IconApps,
-      href: tenantURL('/admin/applications'),
-      active: active === 'applications',
-    },
-    {
-      key: 'provisioning',
-      label: t.provisioning,
-      icon: IconCloudUpload,
-      href: tenantURL('/admin/provisioning'),
-      active: active === 'provisioning',
-    },
-    {
-      key: 'directory-connectors',
-      label: t.directoryConnectors,
-      icon: IconServer,
-      href: tenantURL('/admin/directory-connectors'),
-      active: active === 'directory-connectors',
-    },
-    {
-      key: 'sign-in-policy',
-      label: t.signInPolicy,
-      icon: IconShieldLock,
-      href: tenantURL('/admin/sign-in-policy'),
-      active: active === 'sign-in-policy',
-    },
-    {
-      key: 'audit-events',
-      label: t.auditEvents,
-      icon: IconActivity,
-      href: tenantURL('/admin/audit_events'),
-      active: active === 'audit-events',
-    },
-    {
-      key: 'jobs',
-      label: t.jobs,
-      icon: IconListCheck,
-      href: tenantURL('/admin/jobs'),
-      active: active === 'jobs',
-    },
-    {
-      key: 'keys',
-      label: t.signingKeys,
-      icon: IconShieldLock,
-      href: tenantURL('/admin/keys'),
-      active: active === 'keys',
-    },
-    // OAuth2 クライアント / WS-Federation RP の設定は「アプリケーション」に一本化した。
-    // 高度な OIDC 設定 (grant / response 種別・PAR・DPoP、作成時の認証方式) もアプリ編集画面に
-    // 畳んだため、専用の低レベル client 画面は撤去した。
-  ]
-  items.push({
-    key: 'tenant-attributes',
-    label: t.userAttributes,
-    icon: IconForms,
-    href: tenantURL('/admin/tenant/attributes'),
-    active: active === 'tenant-attributes',
-  })
-  items.push({
-    key: 'tenant-group-attributes',
-    label: t.groupAttributes,
-    icon: IconForms,
-    href: tenantURL('/admin/tenant/group_attributes'),
-    active: active === 'tenant-group-attributes',
-  })
-  items.push({
-    key: 'identity-providers',
-    label: t.identityProviders,
-    icon: IconNetwork,
-    href: tenantURL('/admin/identity-providers'),
-    active: active === 'identity-providers',
-  })
-  items.push({
-    key: 'settings',
-    label: t.settings,
-    icon: IconSettings,
-    href: tenantURL('/admin/settings'),
-    active: active === 'settings',
-  })
-  items.push({
-    key: 'api-tokens',
-    label: t.apiTokens,
-    icon: IconShieldLock,
-    href: tenantURL('/admin/api-tokens'),
-    active: active === 'api-tokens',
-  })
-  return items
-}
-
 type AdminNavGroupKey =
   | 'overview'
   | 'directory'
-  | 'agents'
-  | 'integrations'
-  | 'access'
+  | 'applications'
+  | 'security'
+  | 'governance'
   | 'operations'
 
-const navGroup: Record<AdminNavKey, AdminNavGroupKey> = {
-  dashboard: 'overview',
-  users: 'directory',
-  groups: 'directory',
-  'ai-agents': 'agents',
-  agents: 'agents',
-  workflows: 'directory',
-  'access-reviews': 'directory',
-  'tenant-attributes': 'directory',
-  'tenant-group-attributes': 'directory',
-  applications: 'integrations',
-  provisioning: 'integrations',
-  'directory-connectors': 'integrations',
-  'token-vault': 'agents',
-  'identity-providers': 'integrations',
-  roles: 'access',
-  'sign-in-policy': 'access',
-  'mcp-resource-servers': 'agents',
-  'cross-app-access': 'agents',
-  'workload-identity': 'agents',
-  consents: 'agents',
-  'api-tokens': 'access',
-  'audit-events': 'operations',
-  jobs: 'operations',
-  keys: 'operations',
-  settings: 'operations',
+type ShellText = (typeof shellDictionary)[Locale]
+
+type AdminNavEntry = {
+  key: AdminNavKey
+  group: AdminNavGroupKey
+  label: (t: ShellText) => string
+  icon: typeof IconUsers
+  path: string
+  /** 移る画面の PageMarker の kind。省略時は admin-<key>。 */
+  pageKind?: string
+}
+
+// 管理対象と業務の領域ごとに、サイドバーの表示順で並べる。項目名は移る画面のタイトルに揃える
+// (REQ-FRONTEND-010、docs/modules/frontend/features/admin-console.md のサイドバー)。
+const entries: readonly AdminNavEntry[] = [
+  {
+    key: 'dashboard',
+    group: 'overview',
+    label: (t) => t.dashboard,
+    icon: IconLayoutDashboard,
+    path: '/admin',
+  },
+  {
+    key: 'users',
+    group: 'directory',
+    label: (t) => t.users,
+    icon: IconUsers,
+    path: '/admin/users',
+  },
+  {
+    key: 'groups',
+    group: 'directory',
+    label: (t) => t.groups,
+    icon: IconUsersGroup,
+    path: '/admin/groups',
+  },
+  // Agent は自分の ID で動く非人間のアイデンティティなので、ユーザーとグループに並べる。
+  {
+    key: 'agents',
+    group: 'directory',
+    label: (t) => t.agentList,
+    icon: IconRobot,
+    path: '/admin/agents',
+  },
+  // ワークロード ID 連携は Agent の資格情報だけが使う信頼設定なので、Agent の直後に置く。
+  {
+    key: 'workload-identity',
+    group: 'directory',
+    label: (t) => t.workloadIdentity,
+    icon: IconCertificate,
+    path: '/admin/workload-identity',
+  },
+  {
+    key: 'tenant-attributes',
+    group: 'directory',
+    label: (t) => t.userAttributes,
+    icon: IconForms,
+    path: '/admin/tenant/attributes',
+  },
+  {
+    key: 'tenant-group-attributes',
+    group: 'directory',
+    label: (t) => t.groupAttributes,
+    icon: IconForms,
+    path: '/admin/tenant/group_attributes',
+  },
+  {
+    key: 'directory-connectors',
+    group: 'directory',
+    label: (t) => t.directoryConnectors,
+    icon: IconServer,
+    path: '/admin/directory-connectors',
+  },
+  // OAuth2 クライアント / WS-Federation RP の設定は「アプリケーション」に一本化した。
+  {
+    key: 'applications',
+    group: 'applications',
+    label: (t) => t.applications,
+    icon: IconApps,
+    path: '/admin/applications',
+  },
+  {
+    key: 'cross-app-access',
+    group: 'applications',
+    label: (t) => t.crossAppAccess,
+    icon: IconArrowsExchange,
+    path: '/admin/cross-app-access',
+  },
+  {
+    key: 'mcp-resource-servers',
+    group: 'applications',
+    label: (t) => t.mcpResourceServers,
+    icon: IconPlugConnected,
+    path: '/admin/mcp-resource-servers',
+  },
+  {
+    key: 'token-vault',
+    group: 'applications',
+    label: (t) => t.externalServiceOAuthSettings,
+    icon: IconKey,
+    path: '/admin/token-vault',
+  },
+  {
+    key: 'provisioning',
+    group: 'applications',
+    label: (t) => t.provisioning,
+    icon: IconCloudUpload,
+    path: '/admin/provisioning',
+  },
+  {
+    key: 'sign-in-policy',
+    group: 'security',
+    label: (t) => t.signInPolicy,
+    icon: IconShieldLock,
+    path: '/admin/sign-in-policy',
+  },
+  // 外部 IdP は、利用者の認証の信頼設定としてセキュリティに置く。
+  {
+    key: 'identity-providers',
+    group: 'security',
+    label: (t) => t.identityProviders,
+    icon: IconNetwork,
+    path: '/admin/identity-providers',
+  },
+  {
+    key: 'roles',
+    group: 'security',
+    label: (t) => t.roles,
+    icon: IconUserShield,
+    path: '/admin/roles',
+  },
+  {
+    key: 'workflows',
+    group: 'governance',
+    label: (t) => t.workflows,
+    icon: IconRoute,
+    path: '/admin/lifecycle-workflows',
+    pageKind: 'admin-lifecycle-workflows',
+  },
+  {
+    key: 'access-reviews',
+    group: 'governance',
+    label: (t) => t.accessReviews,
+    icon: IconUserCheck,
+    path: '/admin/access-reviews',
+  },
+  {
+    key: 'consents',
+    group: 'governance',
+    label: (t) => t.consentsAndDelegations,
+    icon: IconCheckupList,
+    path: '/admin/consents',
+  },
+  {
+    key: 'audit-events',
+    group: 'operations',
+    label: (t) => t.auditEvents,
+    icon: IconActivity,
+    path: '/admin/audit_events',
+  },
+  {
+    key: 'jobs',
+    group: 'operations',
+    label: (t) => t.jobs,
+    icon: IconListCheck,
+    path: '/admin/jobs',
+  },
+  {
+    key: 'keys',
+    group: 'operations',
+    label: (t) => t.signingKeys,
+    icon: IconShieldLock,
+    path: '/admin/keys',
+  },
+  // 管理 API を自動化に使う管理者本人のトークンなので、認証の方針ではなく運用に置く。
+  {
+    key: 'api-tokens',
+    group: 'operations',
+    label: (t) => t.apiTokens,
+    icon: IconShieldLock,
+    path: '/admin/api-tokens',
+  },
+  {
+    key: 'settings',
+    group: 'operations',
+    label: (t) => t.settings,
+    icon: IconSettings,
+    path: '/admin/settings',
+  },
+]
+
+export function adminNavItems(active: AdminNavKey, locale: Locale = 'ja'): AdminNavItem[] {
+  const t = shellDictionary[locale]
+  return entries.map((entry) => ({
+    key: entry.key,
+    label: entry.label(t),
+    icon: entry.icon,
+    href: tenantURL(entry.path),
+    active: active === entry.key,
+  }))
+}
+
+// adminNavPageLabels はメニューの各項目が移る画面の kind と、その項目名の対応である。
+// タブの題名をメニューの項目名から作り、メニュー、パンくず、題名の名前を一か所で決める。
+export function adminNavPageLabels(locale: Locale): Record<string, string> {
+  const t = shellDictionary[locale]
+  return Object.fromEntries(
+    entries.map((entry) => [entry.pageKind ?? `admin-${entry.key}`, entry.label(t)]),
+  )
 }
 
 export function adminNavGroups(active: AdminNavKey, locale: Locale = 'ja') {
@@ -289,14 +284,14 @@ export function adminNavGroups(active: AdminNavKey, locale: Locale = 'ja') {
   const labels: Record<AdminNavGroupKey, string> = {
     overview: t.navOverview,
     directory: t.navDirectory,
-    agents: t.navAgents,
-    integrations: t.navIntegrations,
-    access: t.navAccess,
+    applications: t.navApplications,
+    security: t.navSecurity,
+    governance: t.navGovernance,
     operations: t.navOperations,
   }
   return (Object.keys(labels) as AdminNavGroupKey[]).map((key) => ({
     key,
     label: labels[key],
-    items: items.filter((item) => navGroup[item.key] === key),
+    items: items.filter((_, index) => entries[index]?.group === key),
   }))
 }

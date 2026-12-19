@@ -2,9 +2,9 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const adminCrossAppAccessDictionary = defineDictionary(
   {
-    pageTitle: 'アプリ間アクセス',
+    pageTitle: 'Cross App Access',
     pageDescription:
-      'ID-JAG によるアプリ間アクセスの許可を管理します。登録がなければ、発行も受け入れも拒否します。',
+      'アプリが、サインインした利用者の代わりに別のアプリへアクセスすることを許可します。ID-JAG の発行と受け入れの許可を登録し、登録がなければどちらも拒否します。',
     issueSectionTitle: '発行の許可',
     issueSectionDescription:
       'このテナントのクライアントに、別の認可サーバー向けの ID-JAG の取得を許可します。',
@@ -42,9 +42,9 @@ export const adminCrossAppAccessDictionary = defineDictionary(
     providerLabel: 'ID プロバイダーの接続 ID',
   },
   {
-    pageTitle: 'Cross-app access',
+    pageTitle: 'Cross App Access',
     pageDescription:
-      'Manage what is allowed for cross-app access through ID-JAG. Without a policy, issuance and redemption are refused.',
+      'Allow apps to access other apps on behalf of the signed-in user. Register which ID-JAG issuance and redemption are allowed; without a policy, both are refused.',
     issueSectionTitle: 'Issue policies',
     issueSectionDescription:
       'Allow a client in this tenant to obtain an ID-JAG for another authorization server.',

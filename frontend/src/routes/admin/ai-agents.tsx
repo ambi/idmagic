@@ -1,21 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { AdminAiAgentsPage } from '../../features/admin-ai-agents/AdminAiAgentsPage'
-import { requirePortalAccount } from '../-guards'
-import { PageMarker } from '../-page'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+// AI エージェントの使い方の入口は廃止した (REQ-FRONTEND-010)。保存済みのリンクは、
+// 管理対象の入口である Agent の一覧へ転送する。
 export const Route = createFileRoute('/admin/ai-agents')({
-  loader: async ({ location }) => {
-    const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    return { actorUsername: account.preferred_username }
+  beforeLoad: () => {
+    throw redirect({ to: '/admin/agents', replace: true })
   },
-  component: AdminAiAgentsRoute,
 })
-
-function AdminAiAgentsRoute() {
-  const data = Route.useLoaderData()
-  return (
-    <PageMarker kind="admin-ai-agents">
-      <AdminAiAgentsPage {...data} />
-    </PageMarker>
-  )
-}

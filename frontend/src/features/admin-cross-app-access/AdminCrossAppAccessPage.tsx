@@ -19,7 +19,7 @@ import { useDictionary } from '../../lib/i18n'
 import type { CrossAppAccessIssuePolicy, CrossAppAccessRedeemPolicy } from '../../types'
 import { adminCrossAppAccessDictionary } from './AdminCrossAppAccessPage.i18n'
 
-// AdminCrossAppAccessPage はアプリ間アクセスの許可の一覧と削除である。作成は専用ルートに置く。
+// AdminCrossAppAccessPage はCross App Access の許可の一覧と削除である。作成は専用ルートに置く。
 export function AdminCrossAppAccessPage({
   csrfToken,
   actorUsername,

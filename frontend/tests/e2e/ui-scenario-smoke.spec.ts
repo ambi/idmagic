@@ -6,7 +6,11 @@ import { systemTenantsDictionary } from '../../src/features/system-tenants/Syste
 // ブラウザ E2E として固定する。低レベル usecase の重複検査ではなく、
 // SPA route loader、OIDC RP ログイン、サイドバー遷移、フォーム送信の接続を検証する。
 import { test } from 'bun:test'
-import { adminNavigationPages, clickAdminNavigation } from './admin-navigation'
+import {
+  adminNavigationPages,
+  clickAdminNavigation,
+  waitForPageNamedAfter,
+} from './admin-navigation'
 import {
   openWebView,
   clickNavLinkByAnyText,
@@ -99,6 +103,7 @@ test('account portal scenarios are reachable after account-audience login', asyn
   }
 }, 90_000)
 
+//spec:covers REQ-FRONTEND-010: メニューの各項目から移った画面は、項目名を見出しとタブの題名に示す。
 test('admin console scenarios are reachable after admin-audience login', async () => {
   const view = await openWebView({ width: 1280, height: 2200 })
   try {
@@ -108,6 +113,7 @@ test('admin console scenarios are reachable after admin-audience login', async (
       await clickAdminNavigation(view, page)
       await waitForLocationPath(view, page.path)
       await waitForPage(view, page.marker)
+      await waitForPageNamedAfter(view, page)
     }
   } finally {
     view.close()

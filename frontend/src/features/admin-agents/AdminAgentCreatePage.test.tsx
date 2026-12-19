@@ -101,6 +101,9 @@ describe('AdminAgentCreatePage', () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls = routedFetch()
     const download = spyOn(URL, 'createObjectURL').mockReturnValue('blob:agent-private-key')
+    // 先に走ったファイルが同じ関数を差し替えたままだと、その呼び出し記録を引き継ぐ。この操作の
+    // ダウンロードだけを見るため、記録を空にしてから始める。
+    download.mockClear()
     const revoke = spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     try {

@@ -1,10 +1,10 @@
-# テナントのジョブ
+# 非同期ジョブ
 
-この文書は、テナントのジョブの操作と状態を示す。
+この文書は、非同期ジョブの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Jobs](../README.md) / [ページ一覧](README.md) / テナントのジョブ
+[Jobs](../README.md) / [ページ一覧](README.md) / 非同期ジョブ
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ジョブ](../../../reference/ui-pages/admin/jobs/README.md)
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| search | ready | 検索・再取得・追加取得 | 常時 | IdMagic.Jobs.Operations.ListJobs | 対象ジョブと進捗を表示する | [テナントのジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
-| detail | ready | ジョブを選択 | 常時 | UI 内の操作 | 選択したジョブの内容を表示する | [テナントのジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
-| cancel | ready | キャンセルを確認 | 停止可能なジョブ | IdMagic.Jobs.Operations.CancelJob | 停止を要求し状態を更新する | [テナントのジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
+| search | ready | 検索・再取得・追加取得 | 常時 | IdMagic.Jobs.Operations.ListJobs | 対象ジョブと進捗を表示する | [非同期ジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
+| detail | ready | ジョブを選択 | 常時 | UI 内の操作 | 選択したジョブの内容を表示する | [非同期ジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
+| cancel | ready | キャンセルを確認 | 停止可能なジョブ | IdMagic.Jobs.Operations.CancelJob | 停止を要求し状態を更新する | [非同期ジョブ](admin-jobs.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 

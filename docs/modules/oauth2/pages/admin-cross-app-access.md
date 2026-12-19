@@ -1,16 +1,16 @@
-# アプリ間アクセスの規則
+# Cross App Access
 
-この文書は、アプリ間アクセスの規則の操作と状態を示す。
+この文書は、Cross App Accessの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / アプリ間アクセスの規則
+[OAuth2](../README.md) / [ページ一覧](README.md) / Cross App Access
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [認可](../../../reference/ui-pages/admin/authorization/README.md)
 
 `admin-cross-app-access`　`/admin/cross-app-access`
 
-アプリ間の発行と受け入れの規則を管理する
+Cross App Access の発行と受け入れの許可を管理する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 発行規則と受け入れ規則の一覧、再取得、作成と削除の確認 |
+| 表示内容 | 発行の許可と受け入れの許可の一覧、再取得、追加と削除の確認 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminCrossAppAccessIssuePolicies、IdMagic.OAuth2.Operations.ListAdminCrossAppAccessRedeemPolicies、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessIssuePolicy、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessRedeemPolicy | 発行と受け入れの規則を更新する | [アプリ間アクセスの規則](admin-cross-app-access.md) / ready | 対象の識別子と操作の入力値 |
-| issue | ready | 発行規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の発行規則の追加](admin-cross-app-access-new-issue.md) / ready | なし |
-| redeem | ready | 受け入れ規則を追加 | 常時 | UI 内の操作 | 移動先を表示する | [アプリ間の受け入れ規則の追加](admin-cross-app-access-new-redeem.md) / ready | なし |
+| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminCrossAppAccessIssuePolicies、IdMagic.OAuth2.Operations.ListAdminCrossAppAccessRedeemPolicies、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessIssuePolicy、IdMagic.OAuth2.Operations.DeleteAdminCrossAppAccessRedeemPolicy | 発行と受け入れの許可を更新する | [Cross App Access](admin-cross-app-access.md) / ready | 対象の識別子と操作の入力値 |
+| issue | ready | 発行の許可を追加 | 常時 | UI 内の操作 | 移動先を表示する | [発行の許可の追加](admin-cross-app-access-new-issue.md) / ready | なし |
+| redeem | ready | 受け入れの許可を追加 | 常時 | UI 内の操作 | 移動先を表示する | [受け入れの許可の追加](admin-cross-app-access-new-redeem.md) / ready | なし |
 
 ## 表示状態
 

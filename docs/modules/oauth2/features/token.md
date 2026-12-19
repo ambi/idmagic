@@ -291,9 +291,9 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 - **判断**：DPoP に束縛した assertion を `jwt-bearer` で受けると、束縛が Bearer へ格下げされる。proof の失敗で `jti` を記憶しないのは、クライアントが nonce に応じて同じ ID-JAG で再試行できるようにするためである。
 
-### 管理者によるアプリ間アクセスの許可の管理
+### 管理者によるCross App Access の許可の管理
 
-#### REQ-OAUTH2-072 管理者はアプリ間アクセスの許可を登録、一覧、削除できる
+#### REQ-OAUTH2-072 管理者はCross App Access の許可を登録、一覧、削除できる
 
 - 管理者が要求したとき、OAuth2 は、自身のテナントの `CrossAppAccessIssuePolicy` と `CrossAppAccessRedeemPolicy` を登録、一覧、削除する。
 - 同じクライアントと `audience` の発行の許可か、同じ接続とクライアントの受け入れの許可を登録しようとした場合、OAuth2 は、409 と `cross_app_access_policy_exists` で拒否する。
