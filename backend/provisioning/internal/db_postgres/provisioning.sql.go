@@ -431,17 +431,16 @@ func (q *Queries) InsertProvisioningFullResync(ctx context.Context, arg InsertPr
 const insertProvisioningFullResyncTask = `-- name: InsertProvisioningFullResyncTask :execrows
 WITH inserted AS (
   INSERT INTO provisioning_tasks (id, tenant_id, connection_id, source_type, source_id, source_version, operation, status, created_at, updated_at)
-  VALUES ($2, $3, $4, $5, $6, $7,
-          $8, $9, $10, $11)
+  VALUES ($1, $2, $3, $4, $5, $6,
+          $7, $8, $9, $10)
   ON CONFLICT ON CONSTRAINT provisioning_tasks_idempotency_unique DO NOTHING
   RETURNING id
 )
 INSERT INTO provisioning_full_resync_tasks (task_id, full_resync_id)
-SELECT inserted.id, $1 FROM inserted
+SELECT inserted.id, $11 FROM inserted
 `
 
 type InsertProvisioningFullResyncTaskParams struct {
-	FullResyncID  string
 	ID            string
 	TenantID      string
 	ConnectionID  string
@@ -452,12 +451,12 @@ type InsertProvisioningFullResyncTaskParams struct {
 	Status        string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	FullResyncID  string
 }
 
 // プロビジョニングタスクの挿入とフル同期への関連付けを一文で行う。冪等キーで挿入しなかったときは関連付けもしない。
 func (q *Queries) InsertProvisioningFullResyncTask(ctx context.Context, arg InsertProvisioningFullResyncTaskParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertProvisioningFullResyncTask,
-		arg.FullResyncID,
 		arg.ID,
 		arg.TenantID,
 		arg.ConnectionID,
@@ -468,6 +467,7 @@ func (q *Queries) InsertProvisioningFullResyncTask(ctx context.Context, arg Inse
 		arg.Status,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.FullResyncID,
 	)
 	if err != nil {
 		return 0, err

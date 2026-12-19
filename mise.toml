@@ -5,7 +5,11 @@ go = "1.27.4"
 bun = "1.4.5"
 "aqua:opentofu/opentofu" = "1.13.11"
 "aqua:golangci/golangci-lint" = "2.15.0"
-"aqua:sqlc-dev/sqlc" = "1.31.1"
+# 1.31.1 までの配布バイナリは PostgreSQL のパーサーを起動のたびに WebAssembly からコンパイルし、
+# `sqlc parse` に約 0.5 秒かかる。純 Go のパーサー（oliphant）を含む版はまだリリースされていないので、
+# 検証した main のコミットを Go の擬似バージョンで固定する。コミットのハッシュで書くと、
+# update-development-tools が 1.31.1 を新しい版とみなして戻す。リリースされたら aqua の版指定へ戻す（#228）。
+"go:github.com/sqlc-dev/sqlc/cmd/sqlc" = "1.31.2-0.20261209144432-2f3020603c46"
 "aqua:kubernetes-sigs/kustomize" = "5.8.3"
 "aqua:sqldef/sqldef/psqldef" = "3.11.31"
 # 出力の形が版で変わるとスキーマを変えていない差分が出るので、更新したら generate-schema-reference で作り直す。

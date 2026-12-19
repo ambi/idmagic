@@ -35,7 +35,7 @@ type ConsumeFederatedLoginAttemptRow struct {
 	PkceVerifier string
 	RequestID    string
 	ReturnTo     string
-	LinkUserID   interface{}
+	LinkUserID   any
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
 	ConsumedAt   pgtype.Timestamptz

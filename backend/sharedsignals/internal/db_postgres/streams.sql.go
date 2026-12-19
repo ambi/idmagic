@@ -104,25 +104,25 @@ func (q *Queries) ListSsfStreamsByTenant(ctx context.Context, tenantID string) (
 
 const recordSsfStreamDeliveryFailure = `-- name: RecordSsfStreamDeliveryFailure :one
 WITH prior AS (
-  SELECT status FROM ssf_streams WHERE tenant_id=$4 AND id=$5 FOR UPDATE
+  SELECT status FROM ssf_streams WHERE tenant_id=$1 AND id=$2 FOR UPDATE
 )
 UPDATE ssf_streams s SET
   consecutive_failures=s.consecutive_failures+1,
-  first_failure_at=COALESCE(s.first_failure_at,$1::timestamptz),
-  status=CASE WHEN s.status='enabled' AND s.consecutive_failures+1>=$2::int
-    AND $1::timestamptz-COALESCE(s.first_failure_at,$1::timestamptz)>=make_interval(secs=>$3::float8)
+  first_failure_at=COALESCE(s.first_failure_at,$3::timestamptz),
+  status=CASE WHEN s.status='enabled' AND s.consecutive_failures+1>=$4::int
+    AND $3::timestamptz-COALESCE(s.first_failure_at,$3::timestamptz)>=make_interval(secs=>$5::float8)
     THEN 'disabled' ELSE s.status END
 FROM prior
-WHERE s.tenant_id=$4 AND s.id=$5
+WHERE s.tenant_id=$1 AND s.id=$2
 RETURNING prior.status AS previous_status,s.status AS new_status
 `
 
 type RecordSsfStreamDeliveryFailureParams struct {
+	TenantID          string
+	ID                string
 	Now               time.Time
 	Threshold         int32
 	MinElapsedSeconds float64
-	TenantID          string
-	ID                string
 }
 
 type RecordSsfStreamDeliveryFailureRow struct {
@@ -132,11 +132,11 @@ type RecordSsfStreamDeliveryFailureRow struct {
 
 func (q *Queries) RecordSsfStreamDeliveryFailure(ctx context.Context, arg RecordSsfStreamDeliveryFailureParams) (*RecordSsfStreamDeliveryFailureRow, error) {
 	row := q.db.QueryRow(ctx, recordSsfStreamDeliveryFailure,
+		arg.TenantID,
+		arg.ID,
 		arg.Now,
 		arg.Threshold,
 		arg.MinElapsedSeconds,
-		arg.TenantID,
-		arg.ID,
 	)
 	var i RecordSsfStreamDeliveryFailureRow
 	err := row.Scan(&i.PreviousStatus, &i.NewStatus)

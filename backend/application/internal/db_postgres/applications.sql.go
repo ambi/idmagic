@@ -400,7 +400,7 @@ WHERE tenant_id = $1 AND $2 = ANY(category_ids)
 
 type RemoveApplicationCategoryParams struct {
 	TenantID    string
-	ArrayRemove interface{}
+	ArrayRemove any
 }
 
 func (q *Queries) RemoveApplicationCategory(ctx context.Context, arg RemoveApplicationCategoryParams) error {

@@ -7,7 +7,7 @@
  * 記録する時刻にだけ許す。代入の値が `CASE` なら、結果の位置にだけ許す。
  * それ以外の位置 (WHERE、ORDER BY、比較、算術、SELECT の列、CASE の条件) は判定とみなす。
  *
- * 構文木は `sqlc parse` の JSON で、ノードの型名を持たないので、型だけが持つフィールドの組で見分ける。
+ * 構文木は `sqlc parse` の JSON で、各ノードは型名を `tag` に持つ。
  * 列の既定値のように、クエリに現れない時刻は対象外である。
  */
 
@@ -46,6 +46,9 @@ const SQL_VALUE_FUNCTION_TIME_OPS = new Map([
 /** `'now'::timestamptz` のように、型変換で現在の時刻になる文字列。 */
 const CLOCK_LITERALS = new Set(['now', 'today', 'tomorrow', 'yesterday'])
 
+/** sqlc が構文木へ変換しないノードの `tag`。省略された節も同じ値になる。 */
+const UNCONVERTED = 'TODO'
+
 /** 文ごとに、記録の位置の外で時計を読む式を返す。 */
 export function clockReadings(statements: readonly SqlStatement[]): ClockReading[] {
   const readings: ClockReading[] = []
@@ -62,24 +65,25 @@ export function clockReadings(statements: readonly SqlStatement[]): ClockReading
         if (!recorded) readings.push({ query, expression: clock })
         return
       }
-      if (recorded && isCaseExpression(node)) {
+      if (recorded && isNode(node, 'CaseExpr')) {
         visitCase(node)
         return
       }
+      const assigns = isNode(node, 'UpdateStmt') || isNode(node, 'OnConflictClause')
       for (const [key, child] of Object.entries(node)) {
-        if (key === 'TargetList' && assignsColumns(node)) visitAssignments(child)
-        else if (key === 'ValuesLists') visitValues(child)
-        else if (key === 'Ctequery' && isOpaque(child)) opaque = true
+        if (key === 'target_list' && assigns) visitAssignments(child)
+        else if (key === 'values_lists') visitValues(child)
+        else if (key === 'ctequery' && isNode(child, UNCONVERTED)) opaque = true
         else visit(child, false)
       }
     }
-    // sqlc が構文木へ変換しない文や CTE は空のオブジェクトになる。位置を確かめられないので、
+    // sqlc が構文木へ変換しない文や CTE は `TODO` のノードになる。位置を確かめられないので、
     // 本文が時計を読む式を含めば判定として扱い、見逃さない。
-    let opaque = isOpaque(statement.tree)
+    let opaque = isNode(statement.tree, UNCONVERTED)
     const visitAssignments = (list: unknown): void => {
       for (const target of items(list)) {
         if (!isRecord(target)) continue
-        for (const [key, child] of Object.entries(target)) visit(child, key === 'Val')
+        for (const [key, child] of Object.entries(target)) visit(child, key === 'val')
       }
     }
     const visitValues = (list: unknown): void => {
@@ -89,11 +93,11 @@ export function clockReadings(statements: readonly SqlStatement[]): ClockReading
     }
     const visitCase = (node: Record<string, unknown>): void => {
       for (const [key, child] of Object.entries(node)) {
-        if (key === 'Defresult') visit(child, true)
-        else if (key === 'Args') {
+        if (key === 'defresult') visit(child, true)
+        else if (key === 'args') {
           for (const when of items(child)) {
             if (!isRecord(when)) continue
-            for (const [whenKey, part] of Object.entries(when)) visit(part, whenKey === 'Result')
+            for (const [whenKey, part] of Object.entries(when)) visit(part, whenKey === 'result')
           }
         } else visit(child, false)
       }
@@ -110,24 +114,20 @@ export function clockReadings(statements: readonly SqlStatement[]): ClockReading
 const CLOCK_TEXT =
   /\b(?:now|clock_timestamp|statement_timestamp|transaction_timestamp|timeofday)\s*\(|\b(?:current_date|current_time|current_timestamp|localtime|localtimestamp)\b|'(?:now|today|tomorrow|yesterday)'/i
 
-function isOpaque(node: unknown): boolean {
-  return isRecord(node) && Object.keys(node).length === 0
-}
-
 function clockExpression(node: Record<string, unknown>): string | undefined {
-  if ('Funcname' in node) {
-    const names = items(node.Funcname).flatMap((part) =>
-      isRecord(part) && typeof part.Str === 'string' ? [part.Str] : [],
+  if (isNode(node, 'FuncCall')) {
+    const names = items(node.funcname).flatMap((part) =>
+      isNode(part, 'String') && typeof part.str === 'string' ? [part.str] : [],
     )
     const name = names.at(-1)
     if (name && CLOCK_FUNCTIONS.has(name.toLowerCase())) return `${names.join('.')}()`
     return undefined
   }
-  if (isSqlValueFunction(node) && typeof node.Op === 'number') {
-    return SQL_VALUE_FUNCTION_TIME_OPS.get(node.Op)
+  if (isNode(node, 'SQLValueFunction') && typeof node.op === 'number') {
+    return SQL_VALUE_FUNCTION_TIME_OPS.get(node.op)
   }
-  if ('TypeName' in node && isRecord(node.Arg) && isRecord(node.Arg.Val)) {
-    const literal = node.Arg.Val.Str
+  if (isNode(node, 'TypeCast') && isNode(node.arg, 'A_Const') && isNode(node.arg.val, 'String')) {
+    const literal = node.arg.val.str
     if (typeof literal === 'string' && CLOCK_LITERALS.has(literal.trim().toLowerCase())) {
       return `'${literal}'::`
     }
@@ -135,25 +135,15 @@ function clockExpression(node: Record<string, unknown>): string | undefined {
   return undefined
 }
 
-/** UPDATE の文と ON CONFLICT DO UPDATE の節だけが、TargetList を列への代入として持つ。 */
-function assignsColumns(node: Record<string, unknown>): boolean {
-  const isUpdate = 'Relations' in node && 'WhereClause' in node && 'FromClause' in node
-  const isOnConflict = 'Action' in node && 'Infer' in node
-  return isUpdate || isOnConflict
-}
+type Node = { tag: string; [field: string]: unknown }
 
-function isCaseExpression(node: Record<string, unknown>): boolean {
-  return 'Casetype' in node && 'Args' in node && 'Defresult' in node
-}
-
-function isSqlValueFunction(node: Record<string, unknown>): boolean {
-  const keys = Object.keys(node).sort().join(',')
-  return keys === 'Location,Op,Type,Typmod,Xpr'
+function isNode(value: unknown, tag: string): value is Node {
+  return isRecord(value) && value.tag === tag
 }
 
 function items(list: unknown): unknown[] {
   if (Array.isArray(list)) return list
-  if (isRecord(list) && Array.isArray(list.Items)) return list.Items
+  if (isNode(list, 'List') && Array.isArray(list.items)) return list.items
   return []
 }
 

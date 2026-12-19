@@ -41,35 +41,35 @@ const claimDueSecurityEventDeliveries = `-- name: ClaimDueSecurityEventDeliverie
 WITH ranked AS (
   SELECT d.id,row_number() OVER (PARTITION BY d.stream_id ORDER BY d.created_at,d.id) AS position
   FROM security_event_deliveries d JOIN ssf_streams s ON s.id=d.stream_id
-  WHERE d.status IN ('pending','failed') AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=$2::timestamptz)
+  WHERE d.status IN ('pending','failed') AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=$1::timestamptz)
     AND s.status='enabled'
 ), locked AS (
   SELECT d.id FROM security_event_deliveries d JOIN ranked r ON r.id=d.id
-  WHERE r.position<=$3::bigint AND d.status IN ('pending','failed')
-    AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=$2::timestamptz)
+  WHERE r.position<=$2::bigint AND d.status IN ('pending','failed')
+    AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=$1::timestamptz)
   ORDER BY d.created_at,d.id
-  LIMIT $4::int
+  LIMIT $3::int
   FOR UPDATE OF d SKIP LOCKED
 )
-UPDATE security_event_deliveries SET next_attempt_at=$1::timestamptz
+UPDATE security_event_deliveries SET next_attempt_at=$4::timestamptz
 WHERE id IN (SELECT id FROM locked)
 RETURNING id,tenant_id,stream_id,set_jti,set_payload,status,attempt_count,next_attempt_at,
 last_error,created_at,delivered_at,audit_event
 `
 
 type ClaimDueSecurityEventDeliveriesParams struct {
-	LeaseUntil time.Time
 	Now        time.Time
 	PerStream  int64
 	RowLimit   int32
+	LeaseUntil time.Time
 }
 
 func (q *Queries) ClaimDueSecurityEventDeliveries(ctx context.Context, arg ClaimDueSecurityEventDeliveriesParams) ([]*SecurityEventDelivery, error) {
 	rows, err := q.db.Query(ctx, claimDueSecurityEventDeliveries,
-		arg.LeaseUntil,
 		arg.Now,
 		arg.PerStream,
 		arg.RowLimit,
+		arg.LeaseUntil,
 	)
 	if err != nil {
 		return nil, err

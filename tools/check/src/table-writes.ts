@@ -3,8 +3,9 @@
  *
  * SQL は `sqlc parse` が返す PostgreSQL の構文木から読む。コメント、文字列、引用識別子、
  * スキーマ修飾、別名の区別は構文解析器に任せ、単語の照合では書き込み先を決めない。
- * 構文木の JSON はノードの型名を持たないので、文の種類はその型だけが持つフィールドの組で見分ける。
- * sqlc が構文木へ変換しない文（MERGE など）は空のオブジェクトになるため、書き込みなしとは扱わず診断にする。
+ * 構文木の各ノードは型名を `tag` に持つので、文の種類はその値で見分ける。
+ * sqlc が構文木へ変換しない文（MERGE など）は `tag` が `TODO` のノードになるため、
+ * 書き込みなしとは扱わず診断にする。
  *
  * 判定するのは SQL に書いた直接の対象だけであり、外部キーの cascade、トリガー、関数の呼び出し、
  * `//sql:raw` の動的な SQL による書き込みは対象外である。
@@ -58,7 +59,7 @@ export async function parseSql(sql: string): Promise<SqlStatement[]> {
 
 /**
  * 複数のクエリ入力を一度の `sqlc parse` で読み、文をファイルへ振り分ける。
- * 起動が一回ごとに約 0.5 秒かかるため、ファイルごとには呼ばない。
+ * 起動はプロセスの生成を伴うため、ファイルごとには呼ばない。
  * 連結した入力が解析できないときだけ、ファイルごとに読み直して誤りのあるファイルを示す。
  */
 export async function parseSqlFiles(
@@ -126,29 +127,28 @@ async function runSqlParser(sql: string): Promise<LocatedStatement[]> {
   ])
   if (exitCode !== 0) throw new Error(`sqlc parse: ${stderr.trim()}`)
   const bytes = Buffer.from(sql)
-  // 出力は整形した JSON の連続であり、文の境界だけが行頭の `{` から始まる。
-  return stdout
-    .split(/\n(?=\{)/)
-    .filter((chunk) => chunk.trim() !== '')
-    .map((chunk) => {
-      const raw = JSON.parse(chunk) as { Stmt: unknown; StmtLocation: number; StmtLen: number }
-      const end = raw.StmtLen === 0 ? bytes.length : raw.StmtLocation + raw.StmtLen
-      return { text: bytes.subarray(raw.StmtLocation, end).toString(), tree: raw.Stmt, end }
-    })
+  // 出力は文ごとの `RawStmt` の配列で、位置と長さは入力のバイト数で数える。
+  // 末尾の `;` がない最後の文は長さが 0 になるので、入力の終わりまでを文とする。
+  const raws = JSON.parse(stdout) as {
+    ast: { stmt: unknown; stmt_location: number; stmt_len: number }
+  }[]
+  return raws.map(({ ast }) => {
+    const end = ast.stmt_len === 0 ? bytes.length : ast.stmt_location + ast.stmt_len
+    return { text: bytes.subarray(ast.stmt_location, end).toString(), tree: ast.stmt, end }
+  })
 }
 
 /** スキーマの `CREATE TABLE` から、テーブルごとの列を宣言順に読む。 */
 export function schemaColumns(statements: readonly SqlStatement[]): Map<string, string[]> {
   const tables = new Map<string, string[]>()
   for (const { tree } of statements) {
-    if (!isRecord(tree) || !isRecord(tree.Name) || !Array.isArray(tree.Cols)) continue
-    if (!('ReferTable' in tree && 'Inherits' in tree)) continue
-    const name = tree.Name.Name
+    if (!isNode(tree, 'CreateTableStmt') || !isRecord(tree.name)) continue
+    const name = tree.name.name
     if (typeof name !== 'string') continue
     tables.set(
       name,
-      tree.Cols.flatMap((column) =>
-        isRecord(column) && typeof column.Colname === 'string' ? [column.Colname] : [],
+      listItems(tree.cols).flatMap((column) =>
+        isNode(column, 'ColumnDef') && typeof column.colname === 'string' ? [column.colname] : [],
       ),
     )
   }
@@ -187,14 +187,14 @@ export function extractTableWrites(
           columns: [...new Set(columns)].sort(),
         })
       }
-      if (isRecord(node.Ctequery) && Object.keys(node.Ctequery).length === 0) {
+      if (isNode(node, 'CommonTableExpr') && isNode(node.ctequery, UNCONVERTED)) {
         diagnostics.push(
           `${query}: the SQL parser does not expose a CTE statement; table writes cannot be extracted`,
         )
       }
       Object.values(node).forEach(visit)
     }
-    if (isRecord(statement.tree) && Object.keys(statement.tree).length === 0) {
+    if (isNode(statement.tree, UNCONVERTED)) {
       diagnostics.push(
         `${query}: the SQL parser does not expose this statement; table writes cannot be extracted`,
       )
@@ -269,38 +269,38 @@ type WriteTarget = {
   columns: string[] | 'all-declared'
 }
 
-/** 書き込み文のノードなら、その対象を返す。フィールドの組は sqlc の ast パッケージの型に対応する。 */
+/** 書き込み文のノードなら、その対象を返す。フィールド名は sqlc の ast パッケージの型に対応する。 */
 function writeTargets(node: Record<string, unknown>): WriteTarget[] {
-  if ('Relation' in node && 'Cols' in node && 'SelectStmt' in node && 'OnConflictClause' in node) {
-    const declared = names(listItems(node.Cols))
-    const updated = isRecord(node.OnConflictClause)
-      ? names(listItems(node.OnConflictClause.TargetList))
+  if (isNode(node, 'InsertStmt')) {
+    const declared = names(listItems(node.cols))
+    const updated = isNode(node.on_conflict_clause, 'OnConflictClause')
+      ? names(listItems(node.on_conflict_clause.target_list))
       : []
     return [
       {
         operation: 'insert',
-        relation: node.Relation,
+        relation: node.relation,
         columns: declared.length === 0 ? 'all-declared' : [...declared, ...updated],
       },
     ]
   }
-  if ('Relations' in node && 'Behavior' in node && 'RestartSeqs' in node) {
-    return listItems(node.Relations).map((relation) => ({
+  if (isNode(node, 'TruncateStmt')) {
+    return listItems(node.relations).map((relation) => ({
       operation: 'truncate',
       relation,
       columns: [ALL_COLUMNS],
     }))
   }
-  if ('Relations' in node && 'UsingClause' in node) {
-    return listItems(node.Relations).map((relation) => ({
+  if (isNode(node, 'DeleteStmt')) {
+    return listItems(node.relations).map((relation) => ({
       operation: 'delete',
       relation,
       columns: [ALL_COLUMNS],
     }))
   }
-  if ('Relations' in node && 'TargetList' in node && 'FromClause' in node) {
-    const columns = names(listItems(node.TargetList))
-    return listItems(node.Relations).map((relation) => ({ operation: 'update', relation, columns }))
+  if (isNode(node, 'UpdateStmt')) {
+    const columns = names(listItems(node.target_list))
+    return listItems(node.relations).map((relation) => ({ operation: 'update', relation, columns }))
   }
   return []
 }
@@ -309,27 +309,41 @@ function resolveTable(
   relation: unknown,
   columnsByTable: ReadonlyMap<string, readonly string[]>,
 ): string | { problem: string } {
-  if (!isRecord(relation) || typeof relation.Relname !== 'string') {
+  if (!isNode(relation, 'RangeVar') || typeof relation.relname !== 'string') {
     return { problem: 'a write target is not a plain table reference' }
   }
-  const schema = typeof relation.Schemaname === 'string' ? relation.Schemaname : undefined
+  const table = relation.relname
+  // スキーマ修飾のない参照は、フィールドを持たないか空文字列になる。
+  const schema =
+    typeof relation.schemaname === 'string' && relation.schemaname !== ''
+      ? relation.schemaname
+      : undefined
   if (schema !== undefined && schema !== 'public') {
-    return { problem: `write target ${schema}.${relation.Relname} is outside the public schema` }
+    return { problem: `write target ${schema}.${table} is outside the public schema` }
   }
-  if (!columnsByTable.has(relation.Relname)) {
-    return { problem: `write target ${relation.Relname} is not a table of the schema` }
+  if (!columnsByTable.has(table)) {
+    return { problem: `write target ${table} is not a table of the schema` }
   }
-  return relation.Relname
+  return table
+}
+
+/** sqlc が構文木へ変換しないノードの `tag`。省略された節も同じ値になる。 */
+const UNCONVERTED = 'TODO'
+
+type Node = { tag: string; [field: string]: unknown }
+
+function isNode(value: unknown, tag: string): value is Node {
+  return isRecord(value) && value.tag === tag
 }
 
 function listItems(list: unknown): unknown[] {
   if (Array.isArray(list)) return list
-  return isRecord(list) && Array.isArray(list.Items) ? list.Items : []
+  return isNode(list, 'List') && Array.isArray(list.items) ? list.items : []
 }
 
 function names(items: readonly unknown[]): string[] {
   return items.flatMap((item) =>
-    isRecord(item) && typeof item.Name === 'string' ? [item.Name] : [],
+    isNode(item, 'ResTarget') && typeof item.name === 'string' ? [item.name] : [],
   )
 }
 

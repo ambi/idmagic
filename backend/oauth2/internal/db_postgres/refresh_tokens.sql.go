@@ -34,7 +34,7 @@ type GetRefreshTokenByHashRow struct {
 	ID                string
 	Hash              string
 	FamilyID          string
-	ParentID          interface{}
+	ParentID          any
 	ClientID          string
 	UserID            string
 	Scopes            []byte
@@ -44,7 +44,7 @@ type GetRefreshTokenByHashRow struct {
 	Revoked           bool
 	Rotated           bool
 	SenderConstraint  []byte
-	Sid               interface{}
+	Sid               any
 	Resource          pgtype.Text
 	AuthTime          pgtype.Int8
 	Amr               []string
@@ -122,7 +122,7 @@ type InsertRefreshTokenParams struct {
 	AbsoluteExpiresAt time.Time
 	Revoked           bool
 	Rotated           bool
-	Column13          interface{}
+	Column13          any
 	Sid               pgtype.UUID
 	Resource          pgtype.Text
 	AuthTime          pgtype.Int8
