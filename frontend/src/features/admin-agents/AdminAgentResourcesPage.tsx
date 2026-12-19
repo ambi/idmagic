@@ -80,7 +80,9 @@ export function AdminAgentResourcesPage({
                     </td>
                     <td className="p-2">{stageLabel[stage]}</td>
                     <td className="p-2">
-                      {tools.map((rule) => rule.tool.display_name).join(', ') || t.noTools}
+                      {server.hosting
+                        ? tools.map((tool) => tool.name).join(', ') || t.noTools
+                        : t.toolsInGateway}
                     </td>
                     <td className="p-2 text-right">
                       <a

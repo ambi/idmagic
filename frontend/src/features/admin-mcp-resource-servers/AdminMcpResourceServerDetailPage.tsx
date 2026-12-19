@@ -7,7 +7,7 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import { MCP_STAGES, stageTools } from '../../lib/mcpAccess'
+import { MCP_STAGES, MCP_TIER_SCOPES, stageTools } from '../../lib/mcpAccess'
 import type {
   AdminAgent,
   AdminApplication,
@@ -49,6 +49,11 @@ export function AdminMcpResourceServerDetailPage({
   wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
+  const stageChanges = {
+    use_read: t.stageChangesRead,
+    use_reversible: t.stageChangesReversible,
+    use_all: t.stageChangesAll,
+  }
   const [server, setServer] = useState(initialServer)
   const [applications, setApplications] = useState(initialApplications)
 
@@ -112,26 +117,32 @@ export function AdminMcpResourceServerDetailPage({
             {MCP_STAGES.map((stage) => {
               const tools = stageTools(server, stage)
               return (
-                <div key={stage} className="rounded-md border p-3 text-sm">
+                <div key={stage} className="flex flex-col gap-1 rounded-md border p-3 text-sm">
                   <dt className="font-medium">{stageLabel(t, stage)}</dt>
-                  <dd>
-                    {tools.length === 0 ? (
-                      <span className="text-slate-600">{t.stageNoTools}</span>
-                    ) : (
-                      <ul className="list-disc pl-5">
-                        {tools.map((rule) => (
-                          <li key={rule.tool.name}>
-                            {rule.tool.display_name}
-                            {rule.tool.impact ? null : ` ${t.stageUnclassified}`}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </dd>
+                  <dd className="font-mono text-xs">{MCP_TIER_SCOPES[stage].join(' ')}</dd>
+                  <dd className="text-slate-600">{stageChanges[stage]}</dd>
+                  {/* ツール名はマネージド型の規則にだけある。セルフホスト型の規則は Gateway の設定にある (REQ-OAUTH2-119)。 */}
+                  {server.hosting ? (
+                    <dd>
+                      {tools.length === 0 ? (
+                        <span className="text-slate-600">{t.stageNoTools}</span>
+                      ) : (
+                        <ul className="list-disc pl-5">
+                          {tools.map((tool) => (
+                            <li key={tool.name}>
+                              <code>{tool.name}</code>
+                              {tool.impact ? null : ` ${t.stageUnclassified}`}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </dd>
+                  ) : null}
                 </div>
               )
             })}
           </dl>
+          {server.hosting ? null : <p className="text-sm text-slate-600">{t.stagesSelfHosted}</p>}
         </Card>
         <Card className="p-6">
           <McpStageAssignments

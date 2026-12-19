@@ -40,6 +40,7 @@ export const agentAccessDictionary = defineDictionary(
     limits: '要求の上限',
     noLimits: '規則の上限なし',
     selfHostedRules: 'Gateway の設定を参照',
+    selfHostedTools: 'ツールと変更度は Gateway の設定の rules にある',
     global: '操作全体',
     limit: '{by} ごとに {seconds} 秒間で {count} 回',
     agent: 'Agent',
@@ -71,7 +72,7 @@ export const agentAccessDictionary = defineDictionary(
     itemRegistration: '登録',
     itemAssignment: '割り当て',
     itemTokenLimits: 'トークンの上限',
-    itemCatalog: '一覧の取得',
+    stageScopes: 'トークンに載る段階のスコープ：',
     gapRegistrationInactive: '登録が無効です。編集画面で有効化してください。',
     gapRegistrationNoClient:
       '評価用のクライアントが紐付いていません。編集画面でクライアントを選んでください。',
@@ -79,13 +80,10 @@ export const agentAccessDictionary = defineDictionary(
       'Agent が停止中のためトークンを発行できません。Agent を有効にしてください。',
     gapAssignmentNoCredentials:
       '認証用クライアントが束縛されていません。資格情報の画面で束縛してください。',
-    gapAssignmentNoTools: '公開中のツールがありません。編集画面でツールを公開してください。',
     gapAssignmentUnassigned:
-      'Agent の段階が公開中のツールを一つも含みません。接続先の画面で段階を割り当ててください。',
+      'Agent はこの接続先の段階を持ちません。接続先の画面で段階を割り当ててください。',
     gapAssignmentUnknown:
       '判定を求められなかったため、割り当ての有無を確かめられません。接続先の画面で確認してください。',
-    gapTokenLimitsScope:
-      'Agent の段階が含むツールが要求するスコープをすべて含むクライアントがありません。資格情報の画面で束縛を見直してください。',
     gapAgentGuardrailResource:
       'Agent のガードレールがこの接続先への発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
     gapAgentGuardrailDetailType:
@@ -98,10 +96,6 @@ export const agentAccessDictionary = defineDictionary(
       'テナントのデフォルトのガードレールが認可詳細の種類を許可していません。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する種類を見直してください。',
     gapTenantGuardrailExpired:
       'テナントのデフォルトのガードレールの期限を過ぎています。管理 API の PUT /api/admin/v1/agent-guardrail-default で期限を見直してください。',
-    gapCatalogNotReceived:
-      'ツールのカタログがまだありません。公開された MCP サーバーなら編集画面で MCP サーバーから取得し、閉域のサーバーなら Gateway の設定と上流への到達を確認してください。',
-    gapCatalogFetchFailed:
-      'カタログを取得できなかったため、一覧の取得を確かめられません。再読み込みしてください。',
   },
   {
     title: 'Access materials',
@@ -142,6 +136,7 @@ export const agentAccessDictionary = defineDictionary(
     limits: 'Request limits',
     noLimits: 'No rule limits',
     selfHostedRules: 'See the Gateway configuration',
+    selfHostedTools: 'Tools and change levels are in the Gateway configuration rules',
     global: 'the entire operation',
     limit: '{count} requests per {seconds} seconds by {by}',
     agent: 'Agent',
@@ -173,20 +168,17 @@ export const agentAccessDictionary = defineDictionary(
     itemRegistration: 'Registration',
     itemAssignment: 'Assignment',
     itemTokenLimits: 'Token limits',
-    itemCatalog: 'Catalog retrieval',
+    stageScopes: 'Tier scopes in tokens:',
     gapRegistrationInactive: 'The registration is disabled. Enable it on the edit page.',
     gapRegistrationNoClient: 'No evaluation client is bound. Choose a client on the edit page.',
     gapAssignmentAgentInactive:
       'The Agent is not active, so tokens cannot be issued. Enable the Agent.',
     gapAssignmentNoCredentials:
       'No authentication client is bound. Bind one on the credentials page.',
-    gapAssignmentNoTools: 'No tools are published. Publish tools on the edit page.',
     gapAssignmentUnassigned:
-      "The agent's stage includes no published tool. Assign a stage on the connection page.",
+      'The Agent has no stage on this connection. Assign a stage on the connection page.',
     gapAssignmentUnknown:
       "Couldn't get a decision, so assignments couldn't be checked. Check them on the connection page.",
-    gapTokenLimitsScope:
-      "No bound client covers all scopes the tools in the agent's stage require. Review the bindings on the credentials page.",
     gapAgentGuardrailResource:
       'The Agent guardrail denies issuance for this connection. Review allowed resources on the guardrail edit page.',
     gapAgentGuardrailDetailType:
@@ -199,9 +191,5 @@ export const agentAccessDictionary = defineDictionary(
       'The tenant default guardrail does not allow the authorization detail types. Review allowed types with PUT /api/admin/v1/agent-guardrail-default.',
     gapTenantGuardrailExpired:
       'The tenant default guardrail has expired. Review its expiry with PUT /api/admin/v1/agent-guardrail-default.',
-    gapCatalogNotReceived:
-      'No tool catalog has been received. For a public MCP server, fetch it from the MCP server on the edit page; for a private one, check the Gateway configuration and upstream reachability.',
-    gapCatalogFetchFailed:
-      "The catalog couldn't be loaded, so catalog retrieval was not checked. Reload the page.",
   },
 )

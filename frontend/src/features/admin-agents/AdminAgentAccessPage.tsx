@@ -3,7 +3,15 @@ import { AdminShell } from '../../components/AdminShell'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { stageCovers, toolStage } from '../../lib/mcpAccess'
+import {
+  type GatewayTool,
+  gatewayTools,
+  impactStage,
+  MCP_TIER_SCOPES,
+  type McpStage,
+  stageCovers,
+  stageScope,
+} from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
   AdminAgent,
@@ -11,17 +19,22 @@ import type {
   AgentGuardrailPolicySet,
   McpResourceServer,
   RelationTuple,
+  ResourceAccessRule,
 } from '../../types'
 import { agentAccessDictionary } from './AdminAgentAccessPage.i18n'
 import {
   CONNECTION_CHECK_ITEMS,
   checkMcpConnections,
   type AgentStageResult,
-  type CatalogResult,
   type ConnectionCheckGap,
   type ConnectionCheckItem,
   type McpConnectionCheck,
 } from './mcpConnectionCheck'
+
+type AccessRow =
+  | { kind: 'tool'; key: string; server: McpResourceServer; tool: GatewayTool }
+  | { kind: 'gateway'; key: string; server: McpResourceServer }
+  | { kind: 'relation'; key: string; server: McpResourceServer; rule: ResourceAccessRule }
 
 export function AdminAgentAccessPage({
   actorUsername,
@@ -30,7 +43,6 @@ export function AdminAgentAccessPage({
   guardrails,
   resourceServers,
   stages,
-  catalogs,
 }: {
   csrfToken?: string
   actorUsername?: string
@@ -40,7 +52,6 @@ export function AdminAgentAccessPage({
   resourceServers: McpResourceServer[]
   tuples?: RelationTuple[]
   stages: Record<string, AgentStageResult>
-  catalogs: Record<string, CatalogResult>
 }) {
   const t = useDictionary(agentAccessDictionary)
   const stageNames = {
@@ -50,16 +61,30 @@ export function AdminAgentAccessPage({
   }
   const { locale } = useLocale()
   const date = (value: string) => new Date(value).toLocaleString(locale)
-  const rules = resourceServers.flatMap((server) =>
-    (server.access_rules ?? []).map((rule) => ({ server, rule })),
-  )
+  // 行は、マネージド型の規則のツール、セルフホスト型の Gateway の規則（IdMagic はツールを知らない）、
+  // ツール以外の操作の関係の規則である (REQ-IDMANAGEMENT-106)。
+  const rows: AccessRow[] = resourceServers.flatMap((server) => [
+    ...(server.hosting
+      ? gatewayTools(server).map((tool) => ({
+          kind: 'tool' as const,
+          key: tool.name,
+          server,
+          tool,
+        }))
+      : [{ kind: 'gateway' as const, key: 'gateway', server }]),
+    ...(server.access_rules ?? []).map((rule) => ({
+      kind: 'relation' as const,
+      key: `${rule.resource_type}#${rule.relation}`,
+      server,
+      rule,
+    })),
+  ])
   const checks = checkMcpConnections({
     agent,
     summary,
     guardrails,
     resourceServers,
     stages,
-    catalogs,
   })
   return (
     <AdminShell
@@ -157,7 +182,7 @@ export function AdminAgentAccessPage({
         </Card>
         <Card className="space-y-3 overflow-x-auto p-6">
           <h2 className="text-lg font-semibold">{t.rules}</h2>
-          {rules.length === 0 ? (
+          {rows.length === 0 ? (
             <p>{t.noRules}</p>
           ) : (
             <table className="w-full text-left text-sm">
@@ -173,15 +198,21 @@ export function AdminAgentAccessPage({
                 </tr>
               </thead>
               <tbody>
-                {rules.map(({ server, rule }) => {
+                {rows.map((row) => {
+                  const { server } = row
                   const stage = server.id in stages ? stages[server.id] : 'unknown'
+                  const coverage = (required: McpStage) =>
+                    stage === 'unknown'
+                      ? t.stageUnknown
+                      : stage && stageCovers(stage, required)
+                        ? t.assigned
+                        : t.unassigned
                   const gatewayRule =
-                    rule.tool && server.hosting?.gateway_rules?.tools?.[rule.tool.name]
+                    row.kind === 'tool'
+                      ? server.hosting?.gateway_rules?.tools?.[row.tool.name]
+                      : undefined
                   return (
-                    <tr
-                      key={`${server.id}/${rule.tool?.name ?? `${rule.resource_type}#${rule.relation}`}`}
-                      className="border-t align-top"
-                    >
+                    <tr key={`${server.id}/${row.key}`} className="border-t align-top">
                       <td className="p-2">
                         <a
                           className="underline"
@@ -194,24 +225,44 @@ export function AdminAgentAccessPage({
                         <p>{server.resource}</p>
                         <p>{server.state}</p>
                       </td>
-                      <td className="p-2">
-                        <p>{rule.tool?.display_name ?? `${rule.resource_type}#${rule.relation}`}</p>
-                        <p>
-                          {rule.tool
-                            ? stage === 'unknown'
+                      {row.kind === 'tool' ? (
+                        <>
+                          <td className="p-2">
+                            <p className="font-mono">{row.tool.name}</p>
+                            <p>{coverage(impactStage(row.tool.impact))}</p>
+                          </td>
+                          <td className="p-2 font-mono">
+                            {stageScope(impactStage(row.tool.impact))}
+                          </td>
+                          <td className="p-2">{stageNames[impactStage(row.tool.impact)]}</td>
+                        </>
+                      ) : row.kind === 'gateway' ? (
+                        // セルフホスト型のツールと変更度は Gateway の設定にあり、IdMagic は段階だけを示す。
+                        <>
+                          <td className="p-2">{t.selfHostedTools}</td>
+                          <td className="p-2 font-mono">
+                            {stage && stage !== 'unknown' ? MCP_TIER_SCOPES[stage].join(' ') : '—'}
+                          </td>
+                          <td className="p-2">
+                            {stage === 'unknown'
                               ? t.stageUnknown
-                              : stage && stageCovers(stage, toolStage({ ...rule, tool: rule.tool }))
-                                ? t.assigned
-                                : t.unassigned
-                            : t.relation}
-                        </p>
-                      </td>
-                      <td className="p-2">{rule.scopes.join(', ')}</td>
-                      <td className="whitespace-pre-line p-2">
-                        {rule.tool
-                          ? stageNames[toolStage({ ...rule, tool: rule.tool })]
-                          : `${t.relation}: ${rule.resource_type}#${rule.relation}`}
-                      </td>
+                              : stage
+                                ? stageNames[stage]
+                                : t.unassigned}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="p-2">
+                            <p>{`${row.rule.resource_type}#${row.rule.relation}`}</p>
+                            <p>{t.relation}</p>
+                          </td>
+                          <td className="p-2">{row.rule.scopes.join(', ')}</td>
+                          <td className="p-2">
+                            {`${t.relation}: ${row.rule.resource_type}#${row.rule.relation}`}
+                          </td>
+                        </>
+                      )}
                       <td className="space-y-2 p-2">
                         {gatewayRule?.deny_when ? (
                           <div>
@@ -230,7 +281,7 @@ export function AdminAgentAccessPage({
                           </div>
                         ) : null}
                         {gatewayRule?.require_approval && <p>{t.approval}</p>}
-                        {!server.hosting
+                        {row.kind === 'gateway'
                           ? t.selfHostedRules
                           : !gatewayRule?.deny_when &&
                               !gatewayRule?.require_approval_when &&
@@ -255,9 +306,9 @@ export function AdminAgentAccessPage({
                                   .replace('{count}', String(limit.max_requests))}
                               </p>
                             ))
-                          : server.hosting
-                            ? t.noLimits
-                            : t.selfHostedRules}
+                          : row.kind === 'gateway'
+                            ? t.selfHostedRules
+                            : t.noLimits}
                       </td>
                     </tr>
                   )
@@ -290,7 +341,6 @@ function McpConnectionCheckCard({
     registration: t.itemRegistration,
     assignment: t.itemAssignment,
     tokenLimits: t.itemTokenLimits,
-    catalog: t.itemCatalog,
   }
   const agentPage = (suffix: string) => `/admin/agents/${encodeURIComponent(agent.id)}${suffix}`
   // 不足ごとの案内と修正先。修正先の画面がない不足は href を持たない。
@@ -308,14 +358,10 @@ function McpConnectionCheckCard({
         return { text: t.gapAssignmentAgentInactive, href: agentPage('/edit') }
       case 'assignment_no_credentials':
         return { text: t.gapAssignmentNoCredentials, href: agentPage('/credentials') }
-      case 'assignment_no_tools':
-        return { text: t.gapAssignmentNoTools, href: serverEdit }
       case 'assignment_unassigned':
         return { text: t.gapAssignmentUnassigned, href: connectionPage }
       case 'assignment_unknown':
         return { text: t.gapAssignmentUnknown, href: connectionPage }
-      case 'token_limits_scope':
-        return { text: t.gapTokenLimitsScope, href: agentPage('/credentials') }
       case 'agent_guardrail_resource':
         return { text: t.gapAgentGuardrailResource, href: agentPage('/edit#agent-guardrails') }
       case 'agent_guardrail_expired':
@@ -324,10 +370,6 @@ function McpConnectionCheckCard({
         return { text: t.gapTenantGuardrailResource }
       case 'tenant_guardrail_expired':
         return { text: t.gapTenantGuardrailExpired }
-      case 'catalog_not_received':
-        return { text: t.gapCatalogNotReceived, href: serverEdit }
-      case 'catalog_fetch_failed':
-        return { text: t.gapCatalogFetchFailed }
     }
   }
   return (
@@ -337,7 +379,7 @@ function McpConnectionCheckCard({
       {checks.length === 0 ? (
         <p>{t.noConnections}</p>
       ) : (
-        checks.map(({ server, items }) => {
+        checks.map(({ server, stage, items }) => {
           const serverEdit = `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}/edit`
           return (
             <section
@@ -358,6 +400,12 @@ function McpConnectionCheckCard({
                         <span className="font-medium">{itemLabels[item]}</span>{' '}
                         {gaps.length === 0 ? t.checkOk : t.checkGap}
                       </p>
+                      {/* 割当の項目には、Agent の段階でトークンに載る段階のスコープを示す (REQ-OAUTH2-094)。 */}
+                      {item === 'assignment' && stage && stage !== 'unknown' ? (
+                        <p>
+                          {t.stageScopes} <code>{MCP_TIER_SCOPES[stage].join(' ')}</code>
+                        </p>
+                      ) : null}
                       {gaps.map((gap) => {
                         const { text, href } = gapGuide(
                           gap,

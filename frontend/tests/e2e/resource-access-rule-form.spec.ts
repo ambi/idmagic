@@ -6,6 +6,7 @@ import {
   clickSelector,
   navigateAndLogin,
   openWebView,
+  selectedOptionLabel,
   setInputValue,
   setSelectValue,
   waitForPage,
@@ -23,7 +24,7 @@ function describedBy(selector: string): string {
   })()`
 }
 
-//spec:covers REQ-OAUTH2-123: 式の文字数と承認の併用を送信前に示し、上限ちょうどの多バイトの式と常時の承認を保存後に読み戻せる。
+//spec:covers REQ-OAUTH2-123: ツール名を入れて規則へ加え、式の文字数と承認の併用を送信前に示し、変更度、上限ちょうどの多バイトの式と常時の承認を保存後に読み戻せる。
 test('administrator sets the gateway rules of a managed connection', async () => {
   const view = await openWebView({ width: 1440, height: 1800 })
   try {
@@ -48,10 +49,11 @@ test('administrator sets the gateway rules of a managed connection', async () =>
     await setSelectValue(view, '#upstream-authentication', 'token_exchange')
     await setInputValue(view, '#name', connection)
     await setInputValue(view, '#upstream-url', upstream)
-    await clickButtonByText(view, t.ruleAdd)
-    await setInputValue(view, '#tool-name-0', 'delete_document')
-    await setInputValue(view, '#tool-label-0', 'Delete documents')
     await waitForText(view, t.gatewayRules)
+    // ツールは名前を入れて規則へ加え、変更度を選ぶ。
+    await setInputValue(view, '#gateway-tool-name', 'delete_document')
+    await clickButtonByText(view, t.ruleAdd)
+    await setSelectValue(view, '#tool-impact-0', 'irreversible')
 
     const expression = `arguments.name == '${'𠮷'.repeat(1024 - "arguments.name == ''".length)}'`
     for (const selector of ['#rule-deny-when-0', '#rule-require-approval-when-0']) {
@@ -91,6 +93,7 @@ test('administrator sets the gateway rules of a managed connection', async () =>
     await waitForPage(view, 'admin-mcp-resource-server-edit')
     await waitForText(view, t.gatewayRulesVersion)
     expect(await view.evaluate(`document.querySelector('#rule-approval-0').checked`)).toBe(true)
+    expect(await selectedOptionLabel(view, '#tool-impact-0')).toBe(t.toolImpactIrreversible)
     expect(await view.evaluate(`document.querySelector('#rule-deny-when-0').value`)).toBe(
       expression,
     )

@@ -18,6 +18,7 @@ import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { McpConnectionGuide } from './McpConnectionGuide'
 import {
+  detailURL,
   editURL,
   emptyForm,
   listURL,
@@ -38,7 +39,7 @@ function evaluatorName(name: string): string {
 }
 
 // gatewayConfig は配置先へ渡す設定の例を組み立てる。シークレットの値はファイルへ置かせ、設定に書かない。
-function gatewayConfig(server: McpResourceServer, clientId: string): string {
+function gatewayConfig(server: McpResourceServer, clientId: string, rulesComment: string): string {
   const realm = new URL(tenantURL(''), window.location.origin).toString().replace(/\/$/, '')
   return [
     'listen: 127.0.0.1:8080',
@@ -48,7 +49,16 @@ function gatewayConfig(server: McpResourceServer, clientId: string): string {
     `  realm_url: ${realm}`,
     `  client_id: ${JSON.stringify(clientId)}`,
     '  client_secret_file: /etc/idmagic-mcp-gateway/client-secret',
-    'catalog: true',
+    // ツールと変更度は Gateway の規則が持つ。変更度は割当の段階と、呼び出しに要る段階のスコープを決める (REQ-OAUTH2-088)。
+    ...rulesComment.split('\n').map((line) => `# ${line}`),
+    'rules:',
+    '  tools:',
+    '    read_document:',
+    '      impact: none',
+    '    update_document:',
+    '      impact: reversible',
+    '    delete_document:',
+    '      impact: irreversible',
     // 上流の宛先を登録したら、Gateway の設定にも同じ値を書かせる (REQ-OAUTH2-117)。
     ...(server.downstream
       ? [
@@ -122,7 +132,7 @@ export function AdminMcpResourceServerCreatePage({
         const result = await createAdminApplication(csrfToken, {
           name: evaluatorName(form.name),
           type: 'service',
-          ...(managed ? { scope: data.scopes.join(' ') } : {}),
+          ...(managed && data.scopes.length > 0 ? { scope: data.scopes.join(' ') } : {}),
         })
         if (!result.client_id || !result.client_secret) throw new Error(t.saveFailedError)
         client = {
@@ -135,7 +145,7 @@ export function AdminMcpResourceServerCreatePage({
       if (managed && creatingClient && client && form.upstreamAuthentication === 'token_exchange') {
         await updateApplicationOidcConfig(csrfToken, client.applicationId, {
           grant_types: ['client_credentials', 'urn:ietf:params:oauth:grant-type:token-exchange'],
-          scope: data.scopes.join(' '),
+          ...(data.scopes.length > 0 ? { scope: data.scopes.join(' ') } : {}),
         })
       }
       const clientId = creatingClient ? client?.clientId : form.clientId
@@ -243,7 +253,7 @@ export function AdminMcpResourceServerCreatePage({
                 <p className="mb-2 text-xs leading-5 text-slate-500">{t.resultConfigHelp}</p>
                 <CopyableValue
                   id="result-gateway-config"
-                  value={gatewayConfig(registered, resultClientId)}
+                  value={gatewayConfig(registered, resultClientId, t.configRulesComment)}
                   copyLabel={t.copy.replace('{label}', t.resultConfig)}
                   multiline
                 />
@@ -257,7 +267,9 @@ export function AdminMcpResourceServerCreatePage({
           <div className="mt-3 flex gap-2.5">
             <Button
               nativeButton={false}
-              render={<a href={`${editURL(registered.id)}#tool-catalog-heading`} />}
+              render={
+                <a href={registered.hosting ? editURL(registered.id) : detailURL(registered.id)} />
+              }
             >
               {t.resultEdit}
             </Button>

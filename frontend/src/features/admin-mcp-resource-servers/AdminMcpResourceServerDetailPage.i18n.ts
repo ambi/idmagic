@@ -12,10 +12,15 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     stagesHeading: '段階が含むツール',
     stagesHelp:
-      '段階は累積です。広い段階は狭い段階のツールをすべて含みます。変更度を登録していないツールは「すべて」にだけ含まれます。',
+      '段階は累積です。広い段階は狭い段階のツールをすべて含みます。段階はトークンの段階のスコープとして載り、Gateway は規則の変更度とスコープでツールを判定します。変更度のないツールは「すべて」にだけ含まれます。',
+    stagesSelfHosted:
+      'セルフホスト型のツールと変更度は Gateway の設定の rules にあります。IdMagic はツールの一覧を持ちません。',
     stageUseRead: '読み取りだけ',
     stageUseReversible: '取り消せる変更まで',
     stageUseAll: 'すべて',
+    stageChangesRead: '変更しないツール',
+    stageChangesReversible: '変更しないツールと、取り消せる変更のツール',
+    stageChangesAll: 'すべてのツール（取り消せない変更と、変更度のないツールを含む）',
     stageNoTools: '含むツールはありません。',
     stageUnclassified: '（変更度が未登録）',
 
@@ -105,10 +110,15 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     stagesHeading: 'Tools in each stage',
     stagesHelp:
-      'Stages are cumulative: a wider stage includes every tool of the narrower ones. Tools without a registered change level are only in "All".',
+      'Stages are cumulative: a wider stage includes every tool of the narrower ones. A stage is carried in tokens as tier scopes, and the gateway decides each tool from its rule\'s change level and those scopes. Tools without a change level are only in "All".',
+    stagesSelfHosted:
+      'For a self-hosted gateway, tools and their change levels are in the rules of the gateway configuration. IdMagic keeps no list of tools.',
     stageUseRead: 'Read only',
     stageUseReversible: 'Up to reversible changes',
     stageUseAll: 'All',
+    stageChangesRead: 'Tools that change nothing',
+    stageChangesReversible: 'Tools that change nothing or make reversible changes',
+    stageChangesAll: 'All tools, including irreversible ones and tools without a change level',
     stageNoTools: 'No tools.',
     stageUnclassified: '(no change level)',
 

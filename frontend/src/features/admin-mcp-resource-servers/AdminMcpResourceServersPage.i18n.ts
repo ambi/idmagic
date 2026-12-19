@@ -23,7 +23,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionProtocol:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントと上流を使います。tools/list と tools/call を提供します。',
     connectionPublish:
-      '編集画面で上流のツール名と必要な権限を登録し、Agent と、本人かその所属する Group に利用を割り当てます。上流のツールの追加や名前の変更も管理者が反映します。割り当ては次の画面で行います：',
+      '編集画面の Gateway の規則に上流のツール名と変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。上流のツールの追加や名前の変更も管理者が規則へ反映します。割り当ては次の画面で行います：',
     connectionVault:
       '利用者本人が次の画面で対象の外部サービスを連携します。上流が接続を拒否した場合は再連携か、管理者による接続設定の確認を行います。',
     connectionServices: '本人の外部サービス接続',
@@ -38,16 +38,17 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selfHostedConnectionModes:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントを使います。tools/list を現在の割り当てで絞ることと、URL の elicitation を宣言したクライアントを人の承認へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
     selfHostedConnectionPublish:
-      '編集画面でツールを公開し、Agent と、本人かその所属する Group に利用を割り当てます。割り当ては次の画面で行います：',
+      'Gateway の設定の rules にツールと変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。割り当ては次の画面で行います：',
     publicKey: 'Gateway の専用公開鍵（JWK）',
     exchangeBypassHelp:
       '上流では、この公開鍵のサムプリント（JKT）に束縛したトークンだけを受け付けてください。',
     vaultBypassHelp:
       '上流の資格情報は IdMagic だけが保持し、Agent が上流を直接呼べないようにしてください。',
-    managedResultNext: '公開するツールを登録し、エージェントへ利用を割り当てます。',
+    managedResultNext:
+      '編集画面の Gateway の規則にツールと変更度を書き、接続先の画面で段階を割り当てます。',
     statusActive: '有効',
     statusDisabled: '無効',
-    toolCount: '公開中のツール',
+    toolCount: 'Gateway の規則のツール',
     selectServer: '{name} の詳細を表示',
     selectServerNotice: '一覧からリソースサーバーを選んでください。',
     emptyHelp: '「リソースサーバーを登録」から登録できます。',
@@ -56,7 +57,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultConfigHelp:
       'idmagic-mcp-gateway の設定ファイルとして保存します。upstream を保護する MCP サーバーの URL に置き換え、client_secret_file で指定したファイルにクライアントシークレットを書きます。',
     resultNext:
-      'Gateway を起動すると、MCP サーバーのツールが編集画面に表示されます。ツールは公開するまで実行されません。',
+      'Gateway は、設定の rules に書いたツールを変更度とトークンの段階のスコープで判定します。rules にないツールは実行されません。次に接続先の画面で段階を割り当てます。',
     updatedNotice: '{resource} を更新しました。',
     registeredNotice: '{resource} を登録しました。',
     saveFailedError: '保存できませんでした。',
@@ -71,9 +72,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourcePlaceholder: 'https://mcp.example.com',
     nameLabel: '表示名',
     scopesLabel: 'サーバーが検査するスコープ',
-    scopesPlaceholder: 'mcp.read, mcp.write',
+    scopesPlaceholder: 'files:read, files:write',
     scopesHelp:
-      'Gateway で守る構成では、スコープは IdMagic の中だけで使う上限であり、変更は不要です。MCP サーバー自身がトークンを検査する構成だけ、サーバーが定めたスコープ名を空白かカンマで区切って入力します。',
+      'Gateway で守る構成では入力は不要です。トークンには割り当てた段階が段階のスコープ（mcp.read、mcp.write、mcp.destructive）として載ります。MCP サーバー自身がトークンを検査する構成だけ、サーバーが定めたスコープ名を空白かカンマで区切って入力します。',
+    scopesTierReserved:
+      '段階のスコープ（mcp.read、mcp.write、mcp.destructive）は入力できません。割り当てた段階から載ります。',
     scopesAdvanced: 'MCP サーバー自身がトークンを検査する構成',
     downstreamAdvanced: 'Gateway が上流へ別のトークンで転送する構成（トークン交換）',
     downstreamHelp:
@@ -83,17 +86,17 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     downstreamScopesHelp:
       '空白区切りで指定します。交換したトークンはこのスコープを持ち、更新トークンは発行されません。',
     downstreamScopesReserved: 'offline_access と account:* のスコープは指定できません。',
-    downstreamMismatchTitle: 'Gateway の上流の宛先が登録と異なります',
-    downstreamMismatchReported: 'Gateway の設定（downstream.resource）',
-    downstreamMismatchRegistered: 'この登録の上流の宛先',
-    downstreamMismatchNone: '未設定',
-    downstreamMismatchHelp:
-      'この状態では、Gateway のトークン交換が拒否されます。どちらかを直して揃えてください。',
-    operationsHeading: '公開するツールと必要な権限',
+    operationsHeading: 'ツール以外の操作の規則',
     toolName: 'MCP ツール名',
-    toolDisplayName: '操作の表示名',
+    toolNameDuplicate: '同じ名前のツールが規則にあります。',
+    toolImpact: '変更度',
+    toolImpactNone: '変更しない（読み取りだけ）',
+    toolImpactReversible: '取り消せる変更',
+    toolImpactIrreversible: '取り消せない変更',
+    toolImpactUnset: '未設定',
+    toolImpactUnsetHelp:
+      '変更度のないツールは「すべて」の段階にだけ含まれ、mcp.destructive を要ります。',
     toolArgument: '対象 ID を渡す引数',
-    legacyRuleAdd: '従来の評価規則を追加',
     assignments: '利用するエージェント',
     assignmentEdit: '割り当てを編集',
     selectAgent: 'エージェントを選択',
@@ -143,11 +146,16 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleRelation: '必要な関係',
     ruleScopes: '必要なスコープ',
     ruleScopesEmpty: '先に許可スコープを入力します。',
-    ruleAdd: 'ツールを登録',
+    ruleAdd: 'ツールを追加',
+    relationRuleAdd: '関係の規則を追加',
     ruleRemove: '削除',
-    accessRulesAdvanced: '公開する操作を JSON で編集する',
+    accessRulesAdvanced: '規則を JSON で編集する',
     accessRulesUnreadable: 'JSON を読み取れません。下の JSON を直してください。',
     gatewayRules: 'Gateway の規則',
+    gatewayRulesHelp:
+      'ツールと変更度はここで決めます。変更度は、ツールを含む段階と、呼び出しに要る段階のスコープを決めます。規則にないツールは実行されません。',
+    gatewayRulesEmpty:
+      '規則にツールはまだありません。ツール名を入れるか、MCP サーバーからの取得の候補から加えます。',
     gatewayRulesVersion: '保存済みのバージョン',
     ruleConstraints: '条件、承認と上限',
     ruleConstraintsUnreadable:
@@ -190,7 +198,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     accessRulesPlaceholder:
       '[{"resource_type": "document", "relation": "viewer", "scopes": ["mcp.read"]}]',
     accessRulesHelp:
-      'MCP サーバーに実在するツールを登録し、必要なスコープと変更度を設定します。未登録のツールは許可しません。',
+      'ツール以外の操作を関係で判定するときに使います。ツールの規則は Gateway の規則に書きます。',
     accessRulesInvalidError: '操作の規則は JSON の配列で入力してください。',
     stateLabel: '状態',
     update: '更新',
@@ -207,12 +215,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     evaluatorNew: '新しく追加する',
     evaluatorNone: 'なし（判定を問い合わせない）',
     evaluatorHelp:
-      'Gateway が IdMagic へ「この要求を通してよいか」を問い合わせ、ツールのカタログを送るための資格情報です。新しく追加すると、保存と同時に追加して紐付けます。既存のサービスは名前で選びます。エージェントの資格情報ではありません。',
+      'Gateway が IdMagic へ「この要求を通してよいか」を問い合わせるための資格情報です。新しく追加すると、保存と同時に追加して紐付けます。既存のサービスは名前で選びます。エージェントの資格情報ではありません。',
     evaluatorUnlisted: '一覧にないクライアント（{clientId}）',
     summaryNew: '「{name}」を登録し、評価用のクライアント「{client}」を新しく追加して紐付けます。',
     summaryExisting: '「{name}」を登録し、既存の評価用のクライアントを紐付けます。',
     summaryNone:
-      '「{name}」を登録します。評価用のクライアントがないので、Gateway は判定もツールのカタログの送信もできません。',
+      '「{name}」を登録します。評価用のクライアントがないので、Gateway は判定を問い合わせられません。トークンの段階のスコープと規則の条件だけで判定する構成（idmagic.evaluate: false）で使います。',
     createdClientPending:
       '評価用のクライアントは追加済みです（{clientId}）。MCP リソースサーバーの登録だけが未完了です。再試行してもクライアントを追加し直しません。',
     resultHeading: '登録しました',
@@ -221,13 +229,13 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultClientID: '評価用のクライアント ID',
     resultSecret: 'クライアントシークレット',
     resultConfig: 'Gateway の設定ファイル（YAML）',
-    resultEdit: 'ツールを公開',
-    catalogHeading: 'MCP サーバーのツール',
-    catalogNone:
-      'ツールの一覧はまだありません。公開された MCP サーバーなら「MCP サーバーから取得」で、閉域のサーバーなら Gateway をカタログ参照（catalog: true）で起動すると表示されます。',
+    resultEdit: '次の設定へ進む',
+    configRulesComment:
+      'ツールごとに変更度（impact）を書きます。none は mcp.read、reversible は mcp.write、\n' +
+      'irreversible と変更度のないツールは mcp.destructive を要ります。割り当てた段階がトークンのスコープを決めます。',
     discoverHeading: 'MCP サーバーからの取得',
     discoverHelp:
-      'MCP サーバーの Protected Resource Metadata を読み、IdMagic を認可サーバーとして宣言していれば、一覧取得専用のトークンで tools/list を取得します。登録と公開設定は変えません。',
+      'MCP サーバーの Protected Resource Metadata を読み、IdMagic を認可サーバーとして宣言していれば、一覧取得専用のトークンで tools/list を取得します。取得したツールは保存せず、登録と規則も変えません。',
     discoverFetch: 'MCP サーバーから取得',
     discoverRunning: '取得中…',
     discoverFailed: 'MCP サーバーから取得できませんでした。',
@@ -244,30 +252,22 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     discoverAuthorizationServers: '宣言された認可サーバー：{servers}',
     discoverScopeSource: '出所：MCP サーバーの Protected Resource Metadata',
     discoverAddScope: 'スコープに追加',
-    discoverToolsFetched: '{count} 件のツールを取得し、一覧を更新しました。',
+    discoverToolsFetched: '{count} 件のツールを取得しました。',
+    discoverToolsIncomplete:
+      '一覧は一部です。上限で打ち切ったか、途中のページを取得できませんでした。',
+    discoverToolsManagedHelp:
+      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。規則へ加えてから確かめ、保存します。',
+    discoverToolsSelfHostedHelp:
+      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。確かめて Gateway の設定の rules に書きます。',
+    discoverSuggestedImpact: '変更度の候補：{impact}',
+    discoverToolInRules: '規則にあります',
+    discoverAddTool: '規則に加える',
     discoverToolsSkipped: 'ツールの一覧は取得していません。',
     discoverToolsUnauthorized: 'MCP サーバーが一覧取得用のトークンを受け付けませんでした（401）。',
     discoverToolsForbidden: 'MCP サーバーが一覧の取得を許可しませんでした（403）。',
     discoverToolsUnreachable: 'tools/list の要求が MCP サーバーへ届きませんでした。',
     discoverToolsInvalid: 'tools/list の応答を一覧として読めませんでした。',
     discoverClientIDHint: 'MCP サーバーの運用者は、次の client_id の一覧取得を許可してください：',
-    catalogAt: '一覧の受信：{time}',
-    catalogIncomplete: '一覧は一部です。MCP サーバーからすべてを取得できませんでした。',
-    catalogPublish: '公開',
-    catalogPublished: '公開中',
-    catalogMissing: 'MCP サーバーに見つからない公開中のツール：{names}。自動では削除しません。',
-    catalogLoadFailed: 'ツールの一覧を読み込めませんでした。',
-    changesHeading: '前回の一覧からの変更',
-    changesAt: '変更を受信した時刻：{time}',
-    changesLabelSeparator: '：',
-    changesAdded: '追加',
-    changesRemoved: '削除',
-    changesModified: '定義の変更',
-    changeFieldTitle: '表示名',
-    changeFieldDescription: '説明',
-    changeFieldArguments: '引数',
-    changesPreviousDescription: '変更前の説明：{description}',
-    changesPreviousArguments: '変更前の引数：{arguments}',
   },
   {
     hostingMode: 'Gateway hosting',
@@ -291,7 +291,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionProtocol:
       'Use a client and upstream supporting MCP 2026-07-28 stateless HTTP. The gateway provides tools/list and tools/call.',
     connectionPublish:
-      'Register the upstream tool names and required permissions on the edit page, then assign access to the agent and to the user or a group they belong to. Administrators also reflect added or renamed upstream tools. Make assignments on this page:',
+      'Write the upstream tool names and change levels in the gateway rules on the edit page, then assign a stage to the agent and to the user or a group they belong to. Administrators also reflect added or renamed upstream tools in the rules. Make assignments on this page:',
     connectionVault:
       'Each user links the upstream service on the page below. If the upstream rejects its credentials, link again or ask an administrator to check the connection settings.',
     connectionServices: 'Your external service connections',
@@ -306,16 +306,17 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selfHostedConnectionModes:
       'Use a client supporting MCP 2026-07-28 stateless HTTP. Only in proxy mode does the gateway narrow tools/list to current assignments and lead clients that declare URL elicitation to human approval. Neither works in envoy_ext_authz mode.',
     selfHostedConnectionPublish:
-      'Publish the tools on the edit page, then assign access to the agent and to the user or a group they belong to. Make assignments on this page:',
+      'Write the tools and change levels in the rules of the gateway configuration, then assign a stage to the agent and to the user or a group they belong to. Make assignments on this page:',
     publicKey: 'Dedicated gateway public key (JWK)',
     exchangeBypassHelp:
       'Configure the upstream to accept only tokens bound to this public key’s thumbprint (JKT).',
     vaultBypassHelp:
       'Keep upstream credentials only in IdMagic so agents cannot call the upstream directly.',
-    managedResultNext: 'Register the published tools and assign them to agents.',
+    managedResultNext:
+      'Write the tools and change levels in the gateway rules on the edit page, then assign stages on the connection page.',
     statusActive: 'Active',
     statusDisabled: 'Disabled',
-    toolCount: 'Published tools',
+    toolCount: 'Tools in gateway rules',
     selectServer: 'Show details for {name}',
     selectServerNotice: 'Choose a resource server from the list.',
     emptyHelp: 'Register one with Register resource server.',
@@ -324,7 +325,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultConfigHelp:
       'Save this as the idmagic-mcp-gateway configuration file. Replace upstream with the URL of the MCP server to protect, and write the client secret to the file specified by client_secret_file.',
     resultNext:
-      'Start the gateway to see the MCP server’s tools on the edit page. Tools cannot execute until published.',
+      'The gateway decides the tools in its rules from their change levels and the tier scopes in tokens. Tools missing from the rules never run. Next, assign stages on the connection page.',
     updatedNotice: '{resource} has been updated.',
     registeredNotice: '{resource} has been registered.',
     saveFailedError: "Couldn't save.",
@@ -339,9 +340,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourcePlaceholder: 'https://mcp.example.com',
     nameLabel: 'Display name',
     scopesLabel: 'Scopes checked by the server',
-    scopesPlaceholder: 'mcp.read, mcp.write',
+    scopesPlaceholder: 'files:read, files:write',
     scopesHelp:
-      'When a gateway protects the server, scopes are a ceiling used only inside IdMagic and need no change. Only when the MCP server checks tokens itself, enter the scope names it defines, separated by spaces or commas.',
+      'Leave this empty when a gateway protects the server: tokens carry the assigned stage as tier scopes (mcp.read, mcp.write, mcp.destructive). Only when the MCP server checks tokens itself, enter the scope names it defines, separated by spaces or commas.',
+    scopesTierReserved:
+      'The tier scopes (mcp.read, mcp.write, mcp.destructive) cannot be entered. They come from the assigned stage.',
     scopesAdvanced: 'The MCP server checks tokens itself',
     downstreamAdvanced: 'The gateway forwards with a different token (token exchange)',
     downstreamHelp:
@@ -351,17 +354,17 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     downstreamScopesHelp:
       'Separate with spaces. The exchanged token carries these scopes, and no refresh token is issued.',
     downstreamScopesReserved: 'offline_access and scopes starting with account: are not allowed.',
-    downstreamMismatchTitle: 'The gateway’s upstream destination differs from this registration',
-    downstreamMismatchReported: 'Gateway configuration (downstream.resource)',
-    downstreamMismatchRegistered: 'Upstream destination of this registration',
-    downstreamMismatchNone: 'Not set',
-    downstreamMismatchHelp:
-      'Token exchange by the gateway is rejected in this state. Correct one of them so they match.',
-    operationsHeading: 'Published tools and required permissions',
+    operationsHeading: 'Rules for operations other than tools',
     toolName: 'MCP tool name',
-    toolDisplayName: 'Operation display name',
+    toolNameDuplicate: 'The rules already have a tool with this name.',
+    toolImpact: 'Change level',
+    toolImpactNone: 'No changes (read only)',
+    toolImpactReversible: 'Reversible changes',
+    toolImpactIrreversible: 'Irreversible changes',
+    toolImpactUnset: 'Not set',
+    toolImpactUnsetHelp:
+      'A tool without a change level is only in the "All" stage and requires mcp.destructive.',
     toolArgument: 'Argument that carries the target ID',
-    legacyRuleAdd: 'Add a legacy evaluation rule',
     assignments: 'Assigned agents',
     assignmentEdit: 'Edit assignment',
     selectAgent: 'Select an agent',
@@ -410,11 +413,16 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleRelation: 'Required relation',
     ruleScopes: 'Required scopes',
     ruleScopesEmpty: 'Enter the allowed scopes first.',
-    ruleAdd: 'Register tool',
+    ruleAdd: 'Add tool',
+    relationRuleAdd: 'Add relationship rule',
     ruleRemove: 'Remove',
-    accessRulesAdvanced: 'Edit conditions and limits as JSON',
+    accessRulesAdvanced: 'Edit the rules as JSON',
     accessRulesUnreadable: "The JSON couldn't be read. Fix it below.",
     gatewayRules: 'Gateway rules',
+    gatewayRulesHelp:
+      'Tools and their change levels are defined here. A change level decides which stages include the tool and which tier scope a call needs. Tools missing from the rules never run.',
+    gatewayRulesEmpty:
+      'The rules have no tools yet. Enter a tool name, or add one of the tools fetched from the MCP server.',
     gatewayRulesVersion: 'Saved version',
     ruleConstraints: 'Conditions, approval, and limits',
     ruleConstraintsUnreadable:
@@ -457,7 +465,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     accessRulesPlaceholder:
       '[{"resource_type": "document", "relation": "viewer", "scopes": ["mcp.read"]}]',
     accessRulesHelp:
-      'Map existing tool names to the operation names administrators choose in MCP resource servers. Add resource restrictions only to tools that need them. Unregistered tools are denied.',
+      'Use these to decide operations other than tools by relationships. Write tool rules in the gateway rules.',
     accessRulesInvalidError: 'Enter the operation rules as a JSON array.',
     stateLabel: 'State',
     update: 'Update',
@@ -474,12 +482,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     evaluatorNew: 'Add a new client',
     evaluatorNone: 'None (no decisions are requested)',
     evaluatorHelp:
-      'The credential the gateway uses to ask IdMagic whether to allow a request and to send the tool catalog. A new client is added and bound when you save. Choose an existing service by name. This is not the credential of an agent.',
+      'The credential the gateway uses to ask IdMagic whether to allow a request. A new client is added and bound when you save. Choose an existing service by name. This is not the credential of an agent.',
     evaluatorUnlisted: 'Client not in the list ({clientId})',
     summaryNew: 'Register "{name}" and add and bind a new evaluation client "{client}".',
     summaryExisting: 'Register "{name}" and bind the selected evaluation client.',
     summaryNone:
-      'Register "{name}". Without an evaluation client, the gateway can neither request decisions nor send the tool catalog.',
+      'Register "{name}". Without an evaluation client, the gateway cannot request decisions. Use this for a gateway that decides only from tier scopes and rule conditions (idmagic.evaluate: false).',
     createdClientPending:
       'The evaluation client was added ({clientId}), but the MCP resource server is not registered yet. Retrying does not add another client.',
     resultHeading: 'Registered',
@@ -488,13 +496,13 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultClientID: 'Evaluation client ID',
     resultSecret: 'Client secret',
     resultConfig: 'Gateway configuration file (YAML)',
-    resultEdit: 'Publish tools',
-    catalogHeading: 'MCP server tools',
-    catalogNone:
-      'No tool list yet. For a public MCP server, use "Fetch from MCP server"; for a private one, start the gateway with catalog lookup (catalog: true).',
+    resultEdit: 'Continue setup',
+    configRulesComment:
+      'Write a change level (impact) for each tool. none requires mcp.read, reversible requires mcp.write,\n' +
+      'and irreversible or no impact requires mcp.destructive. The assigned stage decides the scopes in tokens.',
     discoverHeading: 'Fetch from the MCP server',
     discoverHelp:
-      "Reads the MCP server's Protected Resource Metadata and, if it names IdMagic as an authorization server, fetches tools/list with a token used only for listing. The registration and published tools do not change.",
+      "Reads the MCP server's Protected Resource Metadata and, if it names IdMagic as an authorization server, fetches tools/list with a token used only for listing. Fetched tools are not stored, and the registration and rules do not change.",
     discoverFetch: 'Fetch from MCP server',
     discoverRunning: 'Fetching…',
     discoverFailed: "Couldn't fetch from the MCP server.",
@@ -511,30 +519,20 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     discoverAuthorizationServers: 'Declared authorization servers: {servers}',
     discoverScopeSource: "Source: the MCP server's Protected Resource Metadata",
     discoverAddScope: 'Add to scopes',
-    discoverToolsFetched: '{count} tools have been fetched and the list has been updated.',
+    discoverToolsFetched: '{count} tools have been fetched.',
+    discoverToolsIncomplete: 'The list is partial: it reached the limit or a later page failed.',
+    discoverToolsManagedHelp:
+      "Suggested change levels come from the MCP server's annotations, which the server declares itself. Add a tool to the rules, check it, then save.",
+    discoverToolsSelfHostedHelp:
+      "Suggested change levels come from the MCP server's annotations, which the server declares itself. Check them and write them in the rules of the gateway configuration.",
+    discoverSuggestedImpact: 'Suggested change level: {impact}',
+    discoverToolInRules: 'In the rules',
+    discoverAddTool: 'Add to rules',
     discoverToolsSkipped: 'The tool list was not fetched.',
     discoverToolsUnauthorized: 'The MCP server rejected the listing token (401).',
     discoverToolsForbidden: 'The MCP server did not allow listing tools (403).',
     discoverToolsUnreachable: 'The tools/list request did not reach the MCP server.',
     discoverToolsInvalid: "The tools/list response couldn't be read as a tool list.",
     discoverClientIDHint: 'Ask the MCP server operator to allow listing for this client_id:',
-    catalogAt: 'List received: {time}',
-    catalogIncomplete: 'The list is partial. Not all tools could be retrieved from the MCP server.',
-    catalogPublish: 'Publish',
-    catalogPublished: 'Published',
-    catalogMissing:
-      'Published tools not found on the MCP server: {names}. They are not removed automatically.',
-    catalogLoadFailed: "The tool list couldn't be loaded.",
-    changesHeading: 'Changes from the previous list',
-    changesAt: 'Change received: {time}',
-    changesLabelSeparator: ': ',
-    changesAdded: 'Added',
-    changesRemoved: 'Removed',
-    changesModified: 'Changed definitions',
-    changeFieldTitle: 'title',
-    changeFieldDescription: 'description',
-    changeFieldArguments: 'arguments',
-    changesPreviousDescription: 'Previous description: {description}',
-    changesPreviousArguments: 'Previous arguments: {arguments}',
   },
 )

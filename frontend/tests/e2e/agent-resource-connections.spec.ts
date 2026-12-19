@@ -37,11 +37,9 @@ test('administrator assigns a stage to an agent on the connection page', async (
     await setInputValue(view, '#name', connection)
     await setInputValue(view, '#scopes', 'documents:read')
     // Gateway を使わない接続先として登録し、登録後に一覧へ戻る。
+    // セルフホスト型のツールと変更度は Gateway の設定の規則にあり、IdMagic には登録しない。
     await setSelectValue(view, '#evaluator-client', '')
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.ruleAdd)
-    await setInputValue(view, '#tool-name-0', 'read_document')
-    await setInputValue(view, '#tool-label-0', 'Read documents')
-    expect(await view.evaluate(`document.querySelector('#rule-type-0')===null`)).toBe(true)
+    expect(await view.evaluate(`document.querySelector('#gateway-tool-name')===null`)).toBe(true)
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForPage(view, 'admin-mcp-resource-servers')
     const serverPath = await connectionPath(view, connection)
@@ -59,7 +57,6 @@ test('administrator assigns a stage to an agent on the connection page', async (
     await waitForPage(view, 'admin-agent-detail')
     const detailPath = String(await view.evaluate('window.location.pathname'))
 
-    // 変更度を登録していないツールは「すべて」の段階にだけ含まれる。
     await assignStage(view, serverPath, 'agent', agentName, 'use_all')
 
     // 本人の割当がない利用者と割当のある Agent の組は、どの段階も「本人の割当が足りない」になり、
@@ -113,9 +110,10 @@ test('administrator assigns a stage to an agent on the connection page', async (
     const assignedRow = await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
     )
-    expect(String(assignedRow)).toContain('Read documents')
-    expect(String(assignedRow)).toContain(agentAccessDictionary.en.assigned)
-    expect(String(assignedRow)).toContain('documents:read')
+    // セルフホスト型の行は、ツールの代わりに規則の所在と、割り当てた段階のスコープを示す。
+    expect(String(assignedRow)).toContain(agentAccessDictionary.en.selfHostedTools)
+    expect(String(assignedRow)).toContain('mcp.read mcp.write mcp.destructive')
+    expect(String(assignedRow)).not.toContain(agentAccessDictionary.en.unassigned)
     expect(await view.evaluate(`document.querySelector('form')===null`)).toBe(true)
 
     await view.navigate(`${uiOrigin}${detailPath}/resources`)
@@ -143,12 +141,12 @@ test('administrator assigns a stage to an agent on the connection page', async (
 
     await view.navigate(`${uiOrigin}${serverPath}/edit`)
     await waitForPage(view, 'admin-mcp-resource-server-edit')
-    await setInputValue(view, '#tool-label-0', 'Read reviewed documents')
+    await setInputValue(view, '#name', `${connection} reviewed`)
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     await waitForPage(view, 'admin-mcp-resource-servers')
     await view.navigate(`${uiOrigin}${detailPath}/access`)
     await waitForPage(view, 'admin-agent-access')
-    await waitForText(view, 'Read reviewed documents')
+    await waitForText(view, `${connection} reviewed`)
   } finally {
     view.close()
   }

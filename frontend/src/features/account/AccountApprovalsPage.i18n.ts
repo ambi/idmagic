@@ -13,6 +13,8 @@ export const accountApprovalsDictionary = defineDictionary(
       'このリンクの承認リクエストは、すでに判断されたか、期限が切れたか、あなた宛てではありません。',
     scopes: '要求された権限',
     details: '操作の詳細',
+    tool: 'ツール',
+    declaredByGateway: 'ツールの変更度は Gateway の申告です。IdMagic は確かめていません。',
     bindingMessage: '確認メッセージ',
     expires: '有効期限：{date}',
     approve: '承認',
@@ -34,6 +36,9 @@ export const accountApprovalsDictionary = defineDictionary(
       'The approval request in this link has already been decided, has expired, or is not addressed to you.',
     scopes: 'Requested permissions',
     details: 'Action details',
+    tool: 'Tool',
+    declaredByGateway:
+      'The gateway declared how this tool changes data. IdMagic has not verified it.',
     bindingMessage: 'Verification message',
     expires: 'Expires: {date}',
     approve: 'Approve',

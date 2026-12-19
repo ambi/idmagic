@@ -42,28 +42,6 @@ const server: McpResourceServer = {
   state: 'active',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-  access_rules: [
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['mcp'],
-      tool: {
-        id: 'op-read',
-        name: 'read_document',
-        display_name: 'Read documents',
-      },
-    },
-    {
-      resource_type: 'idmagic_mcp_operation',
-      relation: 'invoke',
-      scopes: ['mcp'],
-      tool: {
-        id: 'op-delete',
-        name: 'delete_document',
-        display_name: 'Delete documents',
-      },
-    },
-  ],
 }
 
 const publicJWK = '{"kty":"EC","crv":"P-256","x":"x-value","y":"y-value"}'

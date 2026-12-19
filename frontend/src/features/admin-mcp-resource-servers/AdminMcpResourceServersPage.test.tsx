@@ -90,14 +90,11 @@ const servers: McpResourceServer[] = [
     state: 'active',
     scopes: ['docs'],
     client_id: 'docs-client',
-    access_rules: [
-      {
-        scopes: ['docs'],
-        resource_type: 'idmagic_mcp_operation',
-        relation: 'invoke',
-        tool: { name: 'read', display_name: 'Read' },
-      },
-    ],
+    hosting: {
+      upstream_url: 'https://upstream.example/mcp',
+      authentication: 'token_exchange',
+      gateway_rules: { tools: { read: { impact: 'none' } } },
+    },
   },
   {
     tenant_id: 'default',

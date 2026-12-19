@@ -112,7 +112,10 @@ export function AdminMcpResourceServersPage({
                     <McpResourceServerStatus state={item.state} />
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {(item.access_rules ?? []).filter((rule) => rule.tool).length}
+                    {/* セルフホスト型のツールは Gateway の設定にあり、IdMagic は数を知らない。 */}
+                    {item.hosting
+                      ? Object.keys(item.hosting.gateway_rules?.tools ?? {}).length
+                      : '—'}
                   </td>
                 </tr>
               ))}

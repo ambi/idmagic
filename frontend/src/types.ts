@@ -1,8 +1,13 @@
 import type { DomainLabelsDictionary } from './lib/i18n/domainLabels.i18n'
 
+// ToolChanges はツールや権限が業務の状態を変えるかの度合いである。
+export type ToolChanges = 'none' | 'reversible' | 'irreversible'
+
+// PermissionImpact の personal_data が null なら、個人データの扱いは不明である。段階のスコープと
+// Gateway が申告したツールの変更度は、個人データの扱いを持たない (REQ-OAUTH2-098)。
 export type PermissionImpact = {
-  changes: 'none' | 'reversible' | 'irreversible'
-  personal_data: boolean
+  changes: ToolChanges
+  personal_data: boolean | null
 }
 
 export type ScopeHints = Record<string, PermissionImpact>
@@ -598,7 +603,10 @@ export type ProvisioningTestConnectionResult = {
   error?: string
 }
 
+// GatewayToolRule はマネージド型の Gateway の規則のツールごとの項目である。impact がツールを含む段階を決め、
+// 空なら「すべて」にだけ含む (REQ-OAUTH2-123)。
 export type GatewayToolRule = {
+  impact?: ToolChanges
   deny_when?: string
   require_approval_when?: string
   require_approval?: boolean
@@ -611,13 +619,8 @@ export type ResourceAccessLimit = {
   window_seconds: number
 }
 
+// ResourceAccessRule はツール以外の操作の規則である。ツールの規則は Gateway が持つ (REQ-OAUTH2-064)。
 export type ResourceAccessRule = {
-  tool?: {
-    impact?: PermissionImpact
-    name: string
-    display_name: string
-    id?: string
-  }
   resource_type: string
   relation: string
   scopes: string[]
@@ -656,37 +659,17 @@ export type McpResourceServer = {
   updated_at: string
 }
 
-// CatalogTool は Gateway が上流の tools/list からカタログとして送ったツールである。公開の候補にだけ使う。
-export type CatalogTool = {
+// DiscoveredTool は取得したツールと、注釈から提案した変更度である。注釈は上流の自己申告であり、
+// IdMagic は保存しない。Gateway の規則へ加える候補にだけ使う (REQ-OAUTH2-095、REQ-OAUTH2-123)。
+export type DiscoveredTool = {
   name: string
   title?: string
-  description?: string
-  arguments?: string[]
-}
-
-// ToolCatalogChanges は内容の変わった直前のカタログからの差分である。表示だけに使う。
-export type ToolCatalogChanges = {
-  changed_at: string
-  added: string[]
-  removed: string[]
-  modified: {
-    name: string
-    fields: ('title' | 'description' | 'arguments')[]
-    previous: CatalogTool
-  }[]
-}
-
-export type ToolCatalog = {
-  tools: CatalogTool[]
-  complete: boolean
-  received_at?: string
-  changes?: ToolCatalogChanges
-  // downstream_resource はゲートウェイが最新のカタログとともに報告した downstream.resource である。
-  downstream_resource?: string
+  read_only_hint?: boolean
+  destructive_hint?: boolean
+  suggested_impact: ToolChanges
 }
 
 // McpToolDiscoveryResult は公開された MCP サーバーからの取得の結果 (REQ-OAUTH2-095)。
-// 取得した一覧はカタログに保存され、ここには含まれない。
 export type McpToolDiscoveryResult = {
   client_id: string
   metadata: {
@@ -704,8 +687,8 @@ export type McpToolDiscoveryResult = {
       | 'forbidden'
       | 'unreachable'
       | 'invalid_response'
-    count?: number
     complete?: boolean
+    items?: DiscoveredTool[]
   }
 }
 

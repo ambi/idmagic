@@ -1,41 +1,34 @@
 import { describe, expect, it } from 'bun:test'
-import type { McpResourceServer, RelationTuple, ResourceAccessRule } from '../types'
+import type { McpResourceServer, RelationTuple, ToolChanges } from '../types'
 import {
+  impactStage,
   MCP_OPERATION_TYPE,
   stageAssignmentChange,
   stageAssignments,
   stageTools,
-  toolStage,
-  type ToolRule,
 } from './mcpAccess'
-
-const tool = (name: string, changes?: 'none' | 'reversible' | 'irreversible'): ToolRule => ({
-  resource_type: MCP_OPERATION_TYPE,
-  relation: 'invoke',
-  scopes: ['read'],
-  tool: {
-    name,
-    display_name: name,
-    ...(changes ? { impact: { changes, personal_data: false } } : {}),
-  },
-})
 
 const server: McpResourceServer = {
   id: 's1',
   tenant_id: 't',
   name: 'Docs',
   resource: 'https://docs.example',
-  scopes: ['read'],
+  scopes: [],
   state: 'active',
   created_at: '',
   updated_at: '',
-  access_rules: [
-    tool('read', 'none'),
-    tool('edit', 'reversible'),
-    tool('delete', 'irreversible'),
-    tool('unclassified'),
-    { resource_type: 'document', relation: 'viewer', scopes: ['read'] } as ResourceAccessRule,
-  ],
+  hosting: {
+    upstream_url: 'https://upstream.example/mcp',
+    authentication: 'token_exchange',
+    gateway_rules: {
+      tools: {
+        read: { impact: 'none' },
+        edit: { impact: 'reversible' },
+        delete: { impact: 'irreversible' },
+        unclassified: { require_approval: true },
+      },
+    },
+  },
 }
 
 const tuple = (
@@ -52,16 +45,23 @@ const tuple = (
 })
 
 describe('stages', () => {
-  //spec:covers REQ-OAUTH2-083: ツールの変更度が段階を決め、変更度のないツールは「すべて」にだけ含まれる
+  //spec:covers REQ-OAUTH2-083, REQ-OAUTH2-119: 規則の変更度が段階を決め、変更度のないツールは「すべて」にだけ含まれる
   it('places each tool in the narrowest stage that covers its change level', () => {
     expect(
-      server.access_rules!.filter((rule) => rule.tool).map((rule) => toolStage(rule as ToolRule)),
+      ['none', 'reversible', 'irreversible', undefined].map((impact) =>
+        impactStage(impact as ToolChanges | undefined),
+      ),
     ).toEqual(['use_read', 'use_reversible', 'use_all', 'use_all'])
     const names = (stage: 'use_read' | 'use_reversible' | 'use_all') =>
-      stageTools(server, stage).map((rule) => rule.tool.name)
+      stageTools(server, stage).map((tool) => tool.name)
     expect(names('use_read')).toEqual(['read'])
-    expect(names('use_reversible')).toEqual(['read', 'edit'])
-    expect(names('use_all')).toEqual(['read', 'edit', 'delete', 'unclassified'])
+    expect(names('use_reversible')).toEqual(['edit', 'read'])
+    expect(names('use_all')).toEqual(['delete', 'edit', 'read', 'unclassified'])
+  })
+
+  //spec:covers REQ-OAUTH2-119: セルフホスト型の規則は Gateway の設定にあり、IdMagic はツールを示さない
+  it('knows no tools of a self-hosted gateway', () => {
+    expect(stageTools({ ...server, hosting: undefined }, 'use_all')).toEqual([])
   })
 })
 

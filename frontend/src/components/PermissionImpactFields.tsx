@@ -45,7 +45,7 @@ export function PermissionImpactFields({
           <Label htmlFor={`${id}-personal-data`}>{t.personalLabel}</Label>
           <Select
             id={`${id}-personal-data`}
-            value={String(value.personal_data)}
+            value={String(value.personal_data ?? true)}
             onValueChange={(next) => onChange({ ...value, personal_data: next === 'true' })}
             options={[
               { value: 'true', label: t.yes },
