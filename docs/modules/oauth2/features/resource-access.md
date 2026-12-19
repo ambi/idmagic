@@ -48,7 +48,7 @@
 | `reversible` | `use_reversible` | 取り消せる変更まで、すべて |
 | `irreversible`、または変更度を登録していない | `use_all` | すべて |
 
-- **判断**：割当の単位を、ツールごとと対象ごとから、接続先の全体とツールの分類の段階へ変える。Gateway がなくても効く範囲に割当を限り、ツールと対象の単位の規則は Gateway に置くためである（[ADR-ARCH の二層の分担](../../../design/architecture/decisions.md#ai-エージェントの統制をidmagic-の登録と割当と取り外せる-mcp-gateway-の規則の二層に分ける)）。変更度を登録していないツールを最も広い段階にだけ含めるのは、分類のないツールを読み取りとして扱うと、管理者が確かめていない変更を許すためである。
+- **判断**：割当の単位を、ツールごとと対象ごとから、接続先の全体とツールの分類の段階へ変える。Gateway がなくても効く範囲に割当を限り、ツールと対象の単位の規則は Gateway に置くためである（[ADR-ARCH の二層の分担](../../../design/architecture/decisions.md#adr-arch-008)）。変更度を登録していないツールを最も広い段階にだけ含めるのは、分類のないツールを読み取りとして扱うと、管理者が確かめていない変更を許すためである。
 - 登録したツールを評価したとき、OAuth2 は、REQ-OAUTH2-062 のトークン、宛先、送信者制約、主体、スコープの検査と、Gateway の規則の結果、承認、上限を適用する。
 - ツールに対応した規則を従来の型と関係で直接評価された場合、OAuth2 は、`operation_not_registered` で拒否し、操作割当の検査を省略しない。
 - `idmagic_mcp_method/access` で `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` の評価を受けたとき、OAuth2 は、現在の割当と必要スコープを満たす登録済みツールが一つ以上ある主体だけに接続の準備を許可する。
