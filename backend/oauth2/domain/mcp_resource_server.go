@@ -36,11 +36,6 @@ type McpResourceServer struct {
 	Resource   string                       `json:"resource"`
 	Name       string                       `json:"name"`
 	Scopes     []string                     `json:"scopes"`
-	// ClientID は /resource-access/evaluate を呼べるクライアント。空なら評価できない。
-	ClientID string                  `json:"client_id,omitempty"`
-	Hosting  *HostedMcpConfiguration `json:"hosting,omitempty"`
-	// Downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
-	Downstream *McpDownstream `json:"downstream,omitempty"`
 	// AccessRules は評価できる操作。ここにない操作は不許可になる。
 	AccessRules []ResourceAccessRule `json:"access_rules"`
 	// AIApplicationIDs は、この接続先が AI アプリとして許可した OIDC のアプリケーションの ID である
@@ -105,17 +100,6 @@ func isAbsoluteURIWithoutFragment(value string) bool {
 
 func (m McpResourceServer) Validate() error {
 	if err := m.validateScopeHints(); err != nil {
-		return err
-	}
-	if m.Hosting != nil {
-		if m.ClientID == "" {
-			return errors.New("client_id is required for a managed gateway")
-		}
-		if err := m.Hosting.Validate(); err != nil {
-			return err
-		}
-	}
-	if err := m.validateDownstream(); err != nil {
 		return err
 	}
 	if slices.ContainsFunc(m.Scopes, spec.IsMcpTierScope) {

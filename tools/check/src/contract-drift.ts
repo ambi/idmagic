@@ -363,7 +363,7 @@ function goImports(source: string, directories: ReadonlySet<string>): Map<string
  */
 /** 要求の本文を decode する呼び出し。共有の DecodeJSON、echo の Bind、標準の json.Unmarshal と Decoder.Decode を読む。 */
 const DECODE_INTO =
-  /(?:DecodeJSON\([^,]+,\s*&|\.Bind\(\s*&|json\.Unmarshal\([^,]+,\s*&|\.Decode\(\s*&)(\w+)\s*\)/
+  /(?:Decode(?:Strict)?JSON\([^,]+,\s*&|\.Bind\(\s*&|json\.Unmarshal\([^,]+,\s*&|\.Decode\(\s*&)(\w+)\s*\)/
 
 function readAnonymousRequest(body: string): string | undefined {
   const local = body.match(DECODE_INTO)?.[1]

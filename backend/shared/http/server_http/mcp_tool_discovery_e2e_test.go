@@ -78,14 +78,16 @@ func (m *discoveryMcpServer) received() ([]string, []string, []string) {
 	return slices.Clone(m.authorization), slices.Clone(m.proofs), slices.Clone(m.requested)
 }
 
-func newDiscoveryFixture(t *testing.T) (*publicSetupPath, *discoveryMcpServer, string) {
+func newDiscoveryFixture(t *testing.T) (*publicSetupPath, *discoveryMcpServer, string, string) {
 	t.Helper()
 	server := newDiscoveryMcpServer(stack.Issuer + "/realms/default")
 	f := newPublicSetupPath(t, stack.WithAudit(), stack.WithMcpToolDiscoveryHTTPClient(server.client()))
 	created := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Public files", "resource": discoveryResource, "scopes": []string{"files:read"},
 	}, f.admin, http.StatusCreated)
-	return f, server, setupString(t, created, "id")
+	client, _ := f.keyClient(t, "files:read", "client_credentials")
+	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public files", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "files", "resource_server_id": created["id"]}}}, f.admin, 201)
+	return f, server, setupString(t, created, "id"), "/api/admin/v1/mcp-gateways/" + setupString(t, gateway, "id") + "/upstreams/files/tool-discovery"
 }
 
 type discoveryReplay struct{ seen map[string]bool }
@@ -99,12 +101,12 @@ func (r *discoveryReplay) RecordIfNew(_ context.Context, jti string, _ int, _ ti
 }
 
 //spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧と注釈が示す変更度の候補を、登録を変えずに返す。
-//verify:operation DiscoverAdminMcpResourceServerTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の項目と complete、一覧取得用の client_id を返す。
+//verify:operation DiscoverAdminMcpGatewayUpstreamTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の項目と complete、一覧取得用の client_id を返す。
 func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
-	f, server, id := newDiscoveryFixture(t)
+	f, server, id, discovery := newDiscoveryFixture(t)
 	before := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
 
-	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-discovery", nil, f.admin, http.StatusOK)
+	result := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
 	if result["client_id"] != oauthdomain.McpToolDiscoveryClientID {
 		t.Fatalf("client_id=%v", result["client_id"])
 	}
@@ -178,9 +180,9 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			f, server, id := newDiscoveryFixture(t)
+			f, server, _, discovery := newDiscoveryFixture(t)
 			server.metadata = tc.metadata
-			result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-discovery", nil, f.admin, http.StatusOK)
+			result := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
 			metadata, _ := result["metadata"].(map[string]any)
 			tools, _ := result["tools"].(map[string]any)
 			if metadata["status"] != tc.status || tools["status"] != "skipped" {
@@ -198,8 +200,8 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-096: MCP サーバーが受け取った一覧取得用のトークンは、introspection で active=false になり、トークン交換と管理 API で拒否される。
 func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
-	f, server, id := newDiscoveryFixture(t)
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-discovery", nil, f.admin, http.StatusOK)
+	f, server, _, discovery := newDiscoveryFixture(t)
+	f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
 	authorization, _, _ := server.received()
 	if len(authorization) == 0 {
 		t.Fatal("no token reached the MCP server")
@@ -223,13 +225,15 @@ func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-095: 取得できない登録と流量の超過は外へ接続せずに拒否する。
 func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) {
-	f, server, id := newDiscoveryFixture(t)
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/missing/tool-discovery", nil, f.admin, http.StatusNotFound)
+	f, server, _, discovery := newDiscoveryFixture(t)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/missing/upstreams/files/tool-discovery", nil, f.admin, http.StatusNotFound)
 	disabled := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled",
 	}, f.admin, http.StatusCreated)
-	refused := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+setupString(t, disabled, "id")+"/tool-discovery", nil, f.admin, http.StatusBadRequest)
-	if refused["type"] != "urn:idmagic:error:invalid_resource_server" {
+	client, _ := f.keyClient(t, "read", "client_credentials")
+	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Disabled", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "disabled", "resource_server_id": disabled["id"]}}}, f.admin, 201)
+	refused := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/"+setupString(t, gateway, "id")+"/upstreams/disabled/tool-discovery", nil, f.admin, http.StatusBadRequest)
+	if refused["type"] != "urn:idmagic:error:invalid_mcp_gateway" {
 		t.Fatalf("disabled=%v", refused)
 	}
 	if _, _, requested := server.received(); len(requested) != 0 {
@@ -237,10 +241,10 @@ func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) 
 	}
 
 	for range 6 {
-		f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-discovery", nil, f.admin, http.StatusOK)
+		f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
 	}
 	_, _, before := server.received()
-	limited := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers/"+id+"/tool-discovery", nil, f.admin, http.StatusTooManyRequests)
+	limited := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusTooManyRequests)
 	if limited["error"] != "rate_limited" {
 		t.Fatalf("limited=%v", limited)
 	}

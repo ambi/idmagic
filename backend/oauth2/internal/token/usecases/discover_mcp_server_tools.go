@@ -33,8 +33,9 @@ var discoveryRate = rlports.RateLimitPolicyConfig{MaxRequests: 6, WindowSeconds:
 
 var (
 	// ErrMcpServerNotFound は取得を求めた登録がテナントにないことを表す。
-	ErrMcpServerNotFound = errors.New("MCP resource server not found")
-	// ErrMcpServerNotDiscoverable は登録が Active でないか、取得の宛先がないか、宛先が HTTPS の公開 URL でないことを表す。
+	ErrMcpServerNotFound = errors.New("MCP gateway not found")
+	// ErrMcpServerNotDiscoverable は、公開パスの上流がないか、上流の接続先が Active でないか、取得の宛先がないか、
+	// 宛先が HTTPS の公開 URL でないことを表す。
 	ErrMcpServerNotDiscoverable = errors.New("MCP resource server cannot be discovered")
 	// ErrDiscoveryUnavailable は流量制限を実行できないことを表す。外へは接続していない。
 	ErrDiscoveryUnavailable = errors.New("MCP tool discovery is unavailable")
@@ -47,16 +48,17 @@ func (e *DiscoveryRateLimitedError) Error() string { return "MCP tool discovery 
 
 // McpToolDiscoveryDeps は取得の作用である。Fetcher は宛先を制限した外向きの通信である。
 type McpToolDiscoveryDeps struct {
-	Servers oauthports.McpResourceServerRepository
-	Limiter rlports.RateLimiter
-	Fetcher oauthports.McpServerFetcher
-	Tokens  oauthports.TokenIssuer
-	Emit    func(spec.DomainEvent)
+	Gateways oauthports.McpGatewayRepository
+	Servers  oauthports.McpResourceServerRepository
+	Limiter  rlports.RateLimiter
+	Fetcher  oauthports.McpServerFetcher
+	Tokens   oauthports.TokenIssuer
+	Emit     func(spec.DomainEvent)
 }
 
 // McpToolDiscoveryRequest は操作した管理者と、テナントの issuer である。
 type McpToolDiscoveryRequest struct {
-	TenantID, ServerID, ActorUserID, Issuer string
+	TenantID, GatewayID, UpstreamPath, ActorUserID, Issuer string
 }
 
 // DiscoveredMetadata はメタデータの取得の結果である。値は found のときだけ持つ。
@@ -84,14 +86,25 @@ type McpToolDiscoveryResult struct {
 // DiscoverMcpServerTools は、PRM が IdMagic を認可サーバーとして宣言した取得の宛先から、一覧取得用のトークンで
 // tools/list を取得し、Gateway の規則の候補として返す (REQ-OAUTH2-095)。登録も取得したツールも保存しない。
 func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in McpToolDiscoveryRequest, now time.Time) (*McpToolDiscoveryResult, error) {
-	server, err := deps.Servers.FindByID(ctx, in.TenantID, in.ServerID)
+	gateway, err := deps.Gateways.FindByID(ctx, in.TenantID, in.GatewayID)
+	if err != nil {
+		return nil, err
+	}
+	if gateway == nil {
+		return nil, ErrMcpServerNotFound
+	}
+	upstream, ok := gateway.Upstream(in.UpstreamPath)
+	if !ok {
+		return nil, ErrMcpServerNotDiscoverable
+	}
+	server, err := deps.Servers.FindByID(ctx, in.TenantID, upstream.ResourceServerID)
 	if err != nil {
 		return nil, err
 	}
 	if server == nil {
-		return nil, ErrMcpServerNotFound
+		return nil, ErrMcpServerNotDiscoverable
 	}
-	target, discoverable := server.DiscoveryTarget()
+	target, discoverable := gateway.DiscoveryTarget(*upstream, *server)
 	if !server.IsActive() || !discoverable || oauthdomain.ValidateMcpUpstreamURL(target) != nil {
 		return nil, ErrMcpServerNotDiscoverable
 	}

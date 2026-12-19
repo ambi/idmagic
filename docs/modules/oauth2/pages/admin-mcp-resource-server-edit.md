@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-edit`　`/admin/mcp-resource-servers/$resourceServerId/edit`
 
-接続先と Gateway の規則を更新する
+接続先の名前、スコープ、規則、状態を更新する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | リソースサーバー一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 現在の接続設定と規則、マネージド型の Gateway の規則（ツール名、変更度、条件、承認と上限）、MCP サーバーからのツールの取得と、注釈から提案した変更度、スコープの個人データの扱いと申告の説明、保存とキャンセル |
+| 表示内容 | 現在の名前、スコープ、ツール以外の操作の規則と状態、スコープの個人データの扱いと申告の説明、保存とキャンセル |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools | 発見したツールを編集候補として表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
 

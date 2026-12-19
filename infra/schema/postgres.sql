@@ -780,24 +780,55 @@ CREATE TABLE mcp_resource_servers (
     resource TEXT NOT NULL,
     name TEXT NOT NULL,
     scopes JSONB NOT NULL,
-    client_id TEXT,
     access_rules JSONB NOT NULL DEFAULT '[]',
-    hosting JSONB,
     state TEXT NOT NULL DEFAULT 'active'
         CHECK (state IN ('active', 'disabled')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     scope_hints JSONB,
-    downstream JSONB,
     ai_application_ids JSONB NOT NULL DEFAULT '[]',
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT mcp_resource_servers_tenant_resource_unique
         UNIQUE (tenant_id, resource),
-    CONSTRAINT mcp_resource_servers_tenant_client_unique
-        UNIQUE (tenant_id, client_id),
     CONSTRAINT mcp_resource_servers_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
 );
+
+CREATE TABLE mcp_gateways (
+    tenant_id UUID NOT NULL,
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    hosting TEXT NOT NULL
+        CHECK (hosting IN ('managed', 'self_hosted')),
+    client_id TEXT NOT NULL,
+    upstreams JSONB NOT NULL DEFAULT '[]',
+    aggregations JSONB NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT mcp_gateways_tenant_id_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+    CONSTRAINT mcp_gateways_tenant_client_unique
+        UNIQUE (tenant_id, client_id),
+    CONSTRAINT mcp_gateways_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
+);
+
+CREATE TABLE mcp_gateway_routes (
+    tenant_id UUID NOT NULL,
+    gateway_id UUID NOT NULL,
+    path TEXT NOT NULL,
+    managed BOOLEAN NOT NULL,
+    resource_server_id UUID NOT NULL,
+    PRIMARY KEY (gateway_id, path),
+    CONSTRAINT mcp_gateway_routes_gateway_id_fkey
+        FOREIGN KEY (gateway_id) REFERENCES mcp_gateways(id) ON DELETE CASCADE,
+    CONSTRAINT mcp_gateway_routes_resource_server_id_fkey
+        FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE RESTRICT,
+    CONSTRAINT mcp_gateway_routes_tenant_resource_server_unique
+        UNIQUE (tenant_id, resource_server_id)
+);
+
+CREATE UNIQUE INDEX mcp_gateway_routes_managed_path_unique
+    ON mcp_gateway_routes (tenant_id, path) WHERE managed;
 
 CREATE TABLE agent_guardrail_policies (
     tenant_id UUID NOT NULL,

@@ -50,8 +50,15 @@ func TestHostedMcpCountsTheSavedLimits(t *testing.T) {
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Limited documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": limitedHosting(2),
+		"name": "Limited documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"},
 	}, f.admin, http.StatusCreated)
+	upstream := func(limit int) map[string]any {
+		result := limitedHosting(limit)
+		result["path"] = "documents"
+		result["resource_server_id"] = server["id"]
+		return result
+	}
+	gateway := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Limited documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{upstream(2)}}, f.admin, http.StatusCreated)
 	resource := setupString(t, server, "resource")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{
 		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent},
@@ -73,7 +80,7 @@ func TestHostedMcpCountsTheSavedLimits(t *testing.T) {
 	}
 
 	// max_requests の変更は今の窓の回数のまま次の要求から効く。超えた呼び出しも回数に含むので、窓の回数は 3 である。
-	f.request(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+setupString(t, server, "id"), map[string]any{"hosting": limitedHosting(4)}, f.admin, http.StatusOK)
+	f.request(t, http.MethodPatch, "/api/admin/v1/mcp-gateways/"+setupString(t, gateway, "id"), map[string]any{"upstreams": []any{upstream(4)}}, f.admin, http.StatusOK)
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusForbidden)
 	if forwarded != 3 {

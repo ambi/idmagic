@@ -74,8 +74,6 @@ export const agentAccessDictionary = defineDictionary(
     itemTokenLimits: 'トークンの上限',
     stageScopes: 'トークンに載る段階のスコープ：',
     gapRegistrationInactive: '登録が無効です。編集画面で有効化してください。',
-    gapRegistrationNoClient:
-      '評価用のクライアントが紐付いていません。編集画面でクライアントを選んでください。',
     gapAssignmentAgentInactive:
       'Agent が停止中のためトークンを発行できません。Agent を有効にしてください。',
     gapAssignmentNoCredentials:
@@ -170,7 +168,6 @@ export const agentAccessDictionary = defineDictionary(
     itemTokenLimits: 'Token limits',
     stageScopes: 'Tier scopes in tokens:',
     gapRegistrationInactive: 'The registration is disabled. Enable it on the edit page.',
-    gapRegistrationNoClient: 'No evaluation client is bound. Choose a client on the edit page.',
     gapAssignmentAgentInactive:
       'The Agent is not active, so tokens cannot be issued. Enable the Agent.',
     gapAssignmentNoCredentials:

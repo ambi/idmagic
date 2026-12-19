@@ -13,7 +13,7 @@ import (
 //spec:covers REQ-OAUTH2-083: ツールは名前で評価し、接続先の段階の割当だけを判定して引数の対象を読まない。名前のないツールと規則のない操作は拒否する。
 func TestToolInvocationUsesTheConnectorStage(t *testing.T) {
 	relations := &stageRelations{allowed: []string{"use_all"}}
-	deps := ResourceAccessDeps{Servers: evalServer(t), Tokens: evalTokens{result: evalAgentToken()}, Relations: relations}
+	deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}, Relations: relations}
 	in := evalRequest()
 	in.ResourceID = "read_document"
 	in.OperationParameters = `{"document_id":"salary"}`

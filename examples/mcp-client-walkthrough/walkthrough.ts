@@ -316,37 +316,42 @@ async function main() {
   const serverName = live ? "ファイルストレージ MCP" : "文書 MCP";
   const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
-    resource, name: serverName, client_id: evaluator.client_id,
-    ...(storage ? { downstream: { resource: storageResource, scopes: [storageScope] } } : {}),
+    resource, name: serverName,
+  });
+  await admin("POST", "/api/admin/v1/mcp-gateways", {
+    name: serverName, hosting: "self_hosted", client_id: evaluator.client_id,
+    upstreams: [{ path: "mcp", resource_server_id: server.id,
+      ...(storage ? { downstream: { resource: storageResource, scopes: [storageScope] } } : {}),
+    }],
   });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${evaluator.client_secret}\n`, { mode: 0o600 });
   const configFile = join(workDir, "gateway.yaml");
   writeFileSync(configFile, [
     `listen: 127.0.0.1:${gatewayPort}`,
-    `resource: ${resource}`,
-    `upstream: ${upstream.url}`,
+    "upstreams:",
+    `  - resource: ${resource}`,
+    `    upstream: ${upstream.url}`,
+    ...(storage ? ["    downstream:", `      resource: ${storageResource}`, `      dpop_key_file: ${storage.keyFile}`] : []),
+    "    rules:",
+    "      tools:",
+    "        read_document:",
+    "          impact: none",
+    ...(!live ? [
+      "        write_document:",
+      "          impact: reversible",
+      "          deny_when: 'arguments.document_id == \"handbook\"'",
+      "        publish_document:",
+      "          impact: reversible",
+      "          require_approval: true",
+      "        delete_document:",
+      "          impact: irreversible",
+    ] : []),
     "idmagic:",
     `  realm_url: ${realm}`,
     `  ca_file: ${tls.certFile}`,
     `  client_id: "${evaluator.client_id}"`,
     `  client_secret_file: ${secretFile}`,
-    // 変更度は、ツールを含む割当の段階と、呼び出しに要る段階のスコープを決める。削除だけが元に戻せない変更である。
-    "rules:",
-    "  tools:",
-    "    read_document:",
-    "      impact: none",
-    ...(!live ? [
-      "    write_document:",
-      "      impact: reversible",
-      "      deny_when: 'arguments.document_id == \"handbook\"'",
-      "    publish_document:",
-      "      impact: reversible",
-      "      require_approval: true",
-      "    delete_document:",
-      "      impact: irreversible",
-    ] : []),
-    ...(storage ? ["downstream:", `  resource: ${storageResource}`, `  dpop_key_file: ${storage.keyFile}`] : []),
     "",
   ].join("\n"), { mode: 0o600 });
   const gateway = spawnLogged("gateway", [gatewayBin, "--config", configFile], {});

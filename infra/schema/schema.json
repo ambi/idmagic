@@ -6551,6 +6551,246 @@
       ]
     },
     {
+      "name": "public.mcp_gateway_routes",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "gateway_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "path",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "managed",
+          "type": "boolean",
+          "nullable": false
+        },
+        {
+          "name": "resource_server_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "mcp_gateway_routes_managed_path_unique",
+          "def": "CREATE UNIQUE INDEX mcp_gateway_routes_managed_path_unique ON public.mcp_gateway_routes USING btree (tenant_id, path) WHERE managed",
+          "table": "public.mcp_gateway_routes",
+          "columns": [
+            "tenant_id",
+            "path"
+          ]
+        },
+        {
+          "name": "mcp_gateway_routes_pkey",
+          "def": "CREATE UNIQUE INDEX mcp_gateway_routes_pkey ON public.mcp_gateway_routes USING btree (gateway_id, path)",
+          "table": "public.mcp_gateway_routes",
+          "columns": [
+            "gateway_id",
+            "path"
+          ]
+        },
+        {
+          "name": "mcp_gateway_routes_tenant_resource_server_unique",
+          "def": "CREATE UNIQUE INDEX mcp_gateway_routes_tenant_resource_server_unique ON public.mcp_gateway_routes USING btree (tenant_id, resource_server_id)",
+          "table": "public.mcp_gateway_routes",
+          "columns": [
+            "tenant_id",
+            "resource_server_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "mcp_gateway_routes_gateway_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (gateway_id) REFERENCES mcp_gateways(id) ON DELETE CASCADE",
+          "table": "public.mcp_gateway_routes",
+          "referenced_table": "public.mcp_gateways",
+          "columns": [
+            "gateway_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "mcp_gateway_routes_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (gateway_id, path)",
+          "table": "public.mcp_gateway_routes",
+          "referenced_table": "",
+          "columns": [
+            "gateway_id",
+            "path"
+          ]
+        },
+        {
+          "name": "mcp_gateway_routes_resource_server_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE RESTRICT",
+          "table": "public.mcp_gateway_routes",
+          "referenced_table": "public.mcp_resource_servers",
+          "columns": [
+            "resource_server_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "mcp_gateway_routes_tenant_resource_server_unique",
+          "type": "UNIQUE",
+          "def": "UNIQUE (tenant_id, resource_server_id)",
+          "table": "public.mcp_gateway_routes",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "resource_server_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.mcp_gateways",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "hosting",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "upstreams",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "aggregations",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "mcp_gateways_pkey",
+          "def": "CREATE UNIQUE INDEX mcp_gateways_pkey ON public.mcp_gateways USING btree (id)",
+          "table": "public.mcp_gateways",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "mcp_gateways_tenant_client_unique",
+          "def": "CREATE UNIQUE INDEX mcp_gateways_tenant_client_unique ON public.mcp_gateways USING btree (tenant_id, client_id)",
+          "table": "public.mcp_gateways",
+          "columns": [
+            "tenant_id",
+            "client_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "mcp_gateways_hosting_check",
+          "type": "CHECK",
+          "def": "CHECK ((hosting = ANY (ARRAY['managed'::text, 'self_hosted'::text])))",
+          "table": "public.mcp_gateways",
+          "referenced_table": "",
+          "columns": [
+            "hosting"
+          ]
+        },
+        {
+          "name": "mcp_gateways_name_length",
+          "type": "CHECK",
+          "def": "CHECK (((char_length(name) >= 1) AND (char_length(name) <= 200)))",
+          "table": "public.mcp_gateways",
+          "referenced_table": "",
+          "columns": [
+            "name"
+          ]
+        },
+        {
+          "name": "mcp_gateways_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.mcp_gateways",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "mcp_gateways_tenant_client_unique",
+          "type": "UNIQUE",
+          "def": "UNIQUE (tenant_id, client_id)",
+          "table": "public.mcp_gateways",
+          "referenced_table": "",
+          "columns": [
+            "tenant_id",
+            "client_id"
+          ]
+        },
+        {
+          "name": "mcp_gateways_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT",
+          "table": "public.mcp_gateways",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.mcp_resource_servers",
       "type": "BASE TABLE",
       "columns": [
@@ -6580,20 +6820,10 @@
           "nullable": false
         },
         {
-          "name": "client_id",
-          "type": "text",
-          "nullable": true
-        },
-        {
           "name": "access_rules",
           "type": "jsonb",
           "nullable": false,
           "default": "'[]'::jsonb"
-        },
-        {
-          "name": "hosting",
-          "type": "jsonb",
-          "nullable": true
         },
         {
           "name": "state",
@@ -6619,11 +6849,6 @@
           "nullable": true
         },
         {
-          "name": "downstream",
-          "type": "jsonb",
-          "nullable": true
-        },
-        {
           "name": "ai_application_ids",
           "type": "jsonb",
           "nullable": false,
@@ -6637,15 +6862,6 @@
           "table": "public.mcp_resource_servers",
           "columns": [
             "id"
-          ]
-        },
-        {
-          "name": "mcp_resource_servers_tenant_client_unique",
-          "def": "CREATE UNIQUE INDEX mcp_resource_servers_tenant_client_unique ON public.mcp_resource_servers USING btree (tenant_id, client_id)",
-          "table": "public.mcp_resource_servers",
-          "columns": [
-            "tenant_id",
-            "client_id"
           ]
         },
         {
@@ -6687,17 +6903,6 @@
           "referenced_table": "",
           "columns": [
             "state"
-          ]
-        },
-        {
-          "name": "mcp_resource_servers_tenant_client_unique",
-          "type": "UNIQUE",
-          "def": "UNIQUE (tenant_id, client_id)",
-          "table": "public.mcp_resource_servers",
-          "referenced_table": "",
-          "columns": [
-            "tenant_id",
-            "client_id"
           ]
         },
         {
@@ -16034,6 +16239,45 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.mcp_gateway_routes",
+      "columns": [
+        "gateway_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.mcp_gateways",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (gateway_id) REFERENCES mcp_gateways(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.mcp_gateway_routes",
+      "columns": [
+        "resource_server_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.mcp_resource_servers",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.mcp_gateways",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
     },
     {
       "table": "public.mcp_resource_servers",

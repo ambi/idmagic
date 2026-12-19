@@ -112,14 +112,24 @@ test('administrator governs a real agent from the console', async () => {
     await waitForPage(view, 'admin-application-detail')
 
     // 手順 3：保護する MCP サーバーを登録する。ツールと変更度はデモのゲートウェイの設定の規則にあり、スコープも入力しない。
-    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/new`)
-    await setInputValue(view, '#resource', state.resource)
-    await setInputValue(view, '#name', connectionName)
+    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-gateways/new`)
+    await waitForPage(view, 'admin-mcp-gateway-create')
+    await setInputValue(view, '#gateway-name', connectionName)
     // 評価用のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
     // setSelectValue が開いた一覧に項目が現れるのを待つ。
     await setSelectValue(view, '#evaluator-client', gatewayClientID)
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, adminMcpResourceServersDictionary.en.resultHeading)
+    await waitForText(view, 'Add upstream')
+    await view.evaluate(
+      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
+    )
+    await waitForPage(view, 'admin-mcp-gateway-detail')
+    await clickButtonByText(view, 'Add upstream')
+    await setInputValue(view, '#public-path', 'documents')
+    await setInputValue(view, '#connection-resource', state.resource)
+    await setInputValue(view, '#connection-name', connectionName)
+    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
+    await waitForText(view, state.resource)
 
     // 手順 4：エージェントを登録する。
     const name = `社内文書アシスタント-${Date.now()}`

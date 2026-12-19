@@ -125,7 +125,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: consents, RefreshStore: oauth2memory.NewRefreshTokenStore(),
-			AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(), McpResourceServerRepo: resources,
+			AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(), McpResourceServerRepo: resources, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(),
 			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
 		},
 		IdManagement:      idmanagement.Module{AgentRepo: agents, UserRepo: users},

@@ -180,7 +180,6 @@ it('shows per-server check states with guidance linking to where each gap is fix
   const serverEdit = '/admin/mcp-resource-servers/srv-gap/edit'
   for (const [guidance, href] of [
     ['The registration is disabled.', serverEdit],
-    ['No evaluation client is bound.', serverEdit],
     ['The Agent has no stage on this connection.', '/admin/mcp-resource-servers/srv-gap'],
     [
       'The Agent guardrail denies issuance for this connection.',

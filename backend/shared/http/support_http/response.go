@@ -1,6 +1,7 @@
 package support_http
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -50,12 +51,38 @@ const maxJSONBodyBytes = 64 << 10
 // 未知のプロパティは前方互換性のため無視する。
 // 担保するルールは docs/design/application/api-guidelines.md の「リクエストボディのサイズ」と「未知のプロパティ」。
 func DecodeJSON(request *http.Request, destination any) error {
-	body, err := io.ReadAll(io.LimitReader(request.Body, maxJSONBodyBytes+1))
+	body, err := readJSONBody(request)
 	if err != nil {
 		return err
 	}
-	if len(body) > maxJSONBodyBytes {
-		return fmt.Errorf("JSON request body exceeds %d bytes", maxJSONBodyBytes)
-	}
 	return json.Unmarshal(body, destination)
+}
+
+// DecodeStrictJSON は未知のプロパティと後続の JSON 値を拒む。これらの拒否を個別に定めた契約で使う。
+func DecodeStrictJSON(request *http.Request, destination any) error {
+	body, err := readJSONBody(request)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return fmt.Errorf("JSON request body has trailing data")
+	}
+	return nil
+}
+
+func readJSONBody(request *http.Request) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(request.Body, maxJSONBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxJSONBodyBytes {
+		return nil, fmt.Errorf("JSON request body exceeds %d bytes", maxJSONBodyBytes)
+	}
+	return body, nil
 }

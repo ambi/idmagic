@@ -88,7 +88,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					forms := make([]string, warmup+samples)
 					sum := sha256.Sum256([]byte(token))
 					for i := range forms {
-						form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
+						form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
 						if scenario.gatewayRule {
 							form.Set("gateway_rule", resourceLoadGatewayRule("allow"))
 						}
@@ -161,7 +161,7 @@ func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
 			for _, step := range []struct {
 				name, gatewayRule, reason string
 				status                    int
@@ -212,7 +212,7 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}.Encode()
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}.Encode()
 			f.evaluate(t, form, true)
 			f.evaluate(t, form, true)
 			w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
@@ -294,8 +294,15 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	serverID := pgfixtures.NewUUID(tb)
 	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
 		ID: serverID, TenantID: tenant.ID,
-		Resource: f.resource, Name: f.evaluator, ClientID: f.evaluator, State: oauthdomain.McpResourceServerActive,
+		Resource: f.resource, Name: f.evaluator, State: oauthdomain.McpResourceServerActive,
 		Scopes:    []string{"tools:read"},
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		tb.Fatal(err)
+	}
+	if err := deps.OAuth2.McpGatewayRepo.Create(ctx, &oauthdomain.McpGateway{
+		ID: pgfixtures.NewUUID(tb), TenantID: tenant.ID, Name: f.evaluator, Hosting: oauthdomain.McpGatewaySelfHosted, ClientID: f.evaluator,
+		Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "load", ResourceServerID: serverID}},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		tb.Fatal(err)

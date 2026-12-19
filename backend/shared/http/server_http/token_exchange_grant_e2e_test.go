@@ -50,12 +50,11 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	// 管理画面と同じ管理 API の要求で、ゲートウェイの登録に上流の宛先を設定する。上流は別に登録しない。
-	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID,
-		map[string]any{"downstream": map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}}})
+	// 管理画面と同じ管理 API の要求で、Gateway の上流に宛先を設定する。宛先は別に登録しない。
+	f.setDownstream(t, server.ID, map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}})
 	// 宛先と別の登録済みのリソースは、許可の流用を試す相手である。
 	other := *server
-	other.ID, other.Resource, other.ClientID, other.AccessRules, other.Downstream = "downstream-other", exchangeOtherDownstream, "", nil, nil
+	other.ID, other.Resource, other.AccessRules = "downstream-other", exchangeOtherDownstream, nil
 	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +64,16 @@ func newGrantFixture(t *testing.T) *grantFixture {
 		request.Header.Set("DPoP", tpDPoPProof(t, f.agentKey, f.agentJWK, tpDPoPProofInput{htm: http.MethodPost, htu: tokenEndpoint, jti: "issue", iat: time.Now().UTC()}))
 	})
 	return f
+}
+
+// setDownstream は評価用の Gateway の上流を、宛先を持つか (downstream が nil なら持たない) 一つの上流で置き換える。
+func (f *resourceAccessFixture) setDownstream(t *testing.T, resourceServerID string, downstream map[string]any) {
+	t.Helper()
+	upstream := map[string]any{"path": evalUpstreamPath, "resource_server_id": resourceServerID}
+	if downstream != nil {
+		upstream["downstream"] = downstream
+	}
+	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-gateways/"+evalGatewayID, map[string]any{"upstreams": []any{upstream}})
 }
 
 func (f *grantFixture) jti(prefix string) string {

@@ -77,15 +77,13 @@ it('reports no gaps for a fully configured connection', () => {
   expect(result.stage).toBe('use_read')
 })
 
-//spec:covers REQ-OAUTH2-094: 登録の不足は状態と評価用クライアントの紐付けで示す。
-it('flags inactive registration and missing evaluation client separately', () => {
+//spec:covers REQ-OAUTH2-094: 登録の不足は接続先の状態で示す。
+it('flags an inactive registration and accepts a direct connection', () => {
   const result = check({
     servers: [server({ state: 'disabled', client_id: undefined })],
   })
-  expect(gapsOf(result, 'registration')).toEqual([
-    'registration_inactive',
-    'registration_no_client',
-  ])
+  expect(gapsOf(result, 'registration')).toEqual(['registration_inactive'])
+  expect(gapsOf(check({ servers: [server({ client_id: undefined })] }), 'registration')).toEqual([])
 })
 
 //spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、Agent の段階で示す。

@@ -90,7 +90,7 @@ func startRequest(key, parameters string) ResourceAccessRequest {
 func (f *startFixture) deps(token *oauthports.IntrospectionResult) ResourceAccessDeps {
 	email := "alice@example.com"
 	return ResourceAccessDeps{
-		Servers: f.servers, Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: f.relation},
+		Servers: f.servers, Gateways: evalGateway(f.t, ""), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: f.relation},
 		Approvals: f.store, Notifier: f.notified, ApprovalURL: startApprovalURL,
 		Recipients: startRecipients{"alice": {ID: "alice", TenantID: evalTenant, PreferredUsername: "alice", Email: &email}},
 		Emit:       func(event spec.DomainEvent) { f.events = append(f.events, event) },

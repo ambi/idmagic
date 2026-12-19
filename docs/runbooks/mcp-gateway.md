@@ -52,11 +52,14 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 
 ## IdMagic 側の準備
 
-1. 管理画面の「アプリケーション」の「MCP リソースサーバー」で、ゲートウェイの公開 URL を接続先として登録し、評価用のクライアントを同時に作る。
-2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
+1. 管理画面の「MCP Gateway」でセルフホスト型の Gateway を登録し、評価用のクライアントを同時に作る。
+2. 登録の完了画面でクライアント ID と一度だけ表示するクライアントシークレットを控える（REQ-OAUTH2-088）。Gateway の詳細で上流ごとに接続先を登録し、設定の例を得る。
 3. 評価用のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
 Agent と本人への利用割当は接続先の画面で段階（読み取りだけ、取り消せる変更まで、すべて）を選ぶ。どのツールがどの段階に含まれるかは、ゲートウェイの設定ファイルの `rules` の `impact` で決まる。
+
+既存の接続先の登録を保存して Gateway の登録へ移行する環境では、旧カラムを削除するスキーマ変更の前に [データ移行 SQL](../../infra/schema/data-migrations/20261220-mcp-gateway-upstreams.sql) を適用する。
+移行した Gateway の識別子は元の接続先の識別子と一致するため、マネージド型の公開 URL と専用鍵を引き継げる。
 
 ## 導入
 
@@ -68,23 +71,24 @@ Agent と本人への利用割当は接続先の画面で段階（読み取り�
 ```yaml
 listen: 127.0.0.1:8090
 metrics_listen: 127.0.0.1:9090
-resource: https://mcp.example.com/mcp
-upstream: http://127.0.0.1:3001/
+upstreams:
+  - resource: https://mcp.example.com/mcp
+    upstream: http://127.0.0.1:3001/
+    rules:
+      tools:
+        search_documents:
+          impact: none
+        update_document:
+          impact: reversible
+        send_payment:
+          impact: irreversible
+          require_approval_when: 'arguments.amount > 10000.0'
+          limits:
+            - { by: [user], max_requests: 10, window_seconds: 3600 }
 idmagic:
   realm_url: https://idp.example.com/realms/acme
   client_id: "<評価用のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-rules:
-  tools:
-    search_documents:
-      impact: none
-    update_document:
-      impact: reversible
-    send_payment:
-      impact: irreversible
-      require_approval_when: 'arguments.amount > 10000.0'
-      limits:
-        - { by: [user], max_requests: 10, window_seconds: 3600 }
 ```
 
 IdMagic のサーバーの証明書を OS の信頼する CA で検証できないときは `idmagic.ca_file` を、ブラウザーから接続する MCP クライアントがあるときは `allowed_origins` を足す。

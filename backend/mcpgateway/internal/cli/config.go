@@ -29,11 +29,10 @@ const (
 
 // fileConfig は設定ファイルの形である。未知のキーは読み取りで拒否する (REQ-MCPGATEWAY-001)。
 type fileConfig struct {
-	Mode          string `yaml:"mode"`
-	Listen        string `yaml:"listen"`
-	MetricsListen string `yaml:"metrics_listen"`
-	Resource      string `yaml:"resource"`
-	Upstream      string `yaml:"upstream"`
+	Mode          string         `yaml:"mode"`
+	Listen        string         `yaml:"listen"`
+	MetricsListen string         `yaml:"metrics_listen"`
+	Upstreams     []fileUpstream `yaml:"upstreams"`
 	IdMagic       struct {
 		RealmURL         string `yaml:"realm_url"`
 		CAFile           string `yaml:"ca_file"`
@@ -42,38 +41,52 @@ type fileConfig struct {
 		ClientSecretFile string `yaml:"client_secret_file"`
 		Timeout          string `yaml:"timeout"`
 	} `yaml:"idmagic"`
+	AllowedOrigins []string `yaml:"allowed_origins"`
+	MaxBodyBytes   *int64   `yaml:"max_body_bytes"`
+}
+
+// fileUpstream は upstreams の一つの項目である (REQ-MCPGATEWAY-022)。
+type fileUpstream struct {
+	Resource   string `yaml:"resource"`
+	Upstream   string `yaml:"upstream"`
 	Downstream struct {
 		Resource    string `yaml:"resource"`
 		DPoPKeyFile string `yaml:"dpop_key_file"`
 	} `yaml:"downstream"`
-	AllowedOrigins []string `yaml:"allowed_origins"`
-	MaxBodyBytes   *int64   `yaml:"max_body_bytes"`
-	Rules          struct {
+	Rules struct {
 		Tools map[string]rules.ToolRule `yaml:"tools"`
 	} `yaml:"rules"`
 }
 
-// Config は検証済みの設定である。
-type Config struct {
-	Listen        string
-	MetricsListen string
-	Resource      *url.URL
-	Upstream      *url.URL
-	EnvoyExtAuthz bool
+// maxUpstreams は一つのゲートウェイが中継する上流の上限で、IdMagic の Gateway の登録と同じである。
+const maxUpstreams = 50
+
+// UpstreamConfig は検証済みの一つの上流である。
+type UpstreamConfig struct {
+	Resource *url.URL
+	Upstream *url.URL
 	// DownstreamResource が空でなければ、転送ごとに DownstreamKey で束縛したトークンへ差し替える。
 	DownstreamResource string
 	DownstreamKey      *ecdsa.PrivateKey
-	RealmURL           string
-	TLS                *tls.Config
-	ClientID           string
-	ClientSecret       string
-	Timeout            time.Duration
-	AllowedOrigins     []string
-	MaxBodyBytes       int64
-	// Evaluate が偽なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
-	Evaluate bool
 	// Rules はツールごとの規則である (REQ-MCPGATEWAY-016)。
 	Rules *rules.Set
+}
+
+// Config は検証済みの設定である。
+type Config struct {
+	Listen         string
+	MetricsListen  string
+	Upstreams      []UpstreamConfig
+	EnvoyExtAuthz  bool
+	RealmURL       string
+	TLS            *tls.Config
+	ClientID       string
+	ClientSecret   string
+	Timeout        time.Duration
+	AllowedOrigins []string
+	MaxBodyBytes   int64
+	// Evaluate が偽なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
+	Evaluate bool
 }
 
 // LoadConfig は設定ファイルを読み、どの誤りも起動前に拒否する。
@@ -97,19 +110,9 @@ func LoadConfig(path string) (Config, error) {
 	if config.Evaluate && config.ClientID == "" {
 		return Config{}, errors.New("idmagic.client_id is required when idmagic.evaluate is true")
 	}
-	if config.Resource, err = absoluteURL("resource", file.Resource, "https"); err != nil {
-		return Config{}, err
-	}
 	switch file.Mode {
 	case "", modeProxy:
-		if config.Upstream, err = absoluteURL("upstream", file.Upstream, "http", "https"); err != nil {
-			return Config{}, err
-		}
 	case modeEnvoyExtAuthz:
-		// 転送の先を持つと、Envoy を通らない経路があるように読める。
-		if file.Upstream != "" {
-			return Config{}, errors.New("upstream must not be set when mode is envoy_ext_authz")
-		}
 		config.EnvoyExtAuthz = true
 	default:
 		return Config{}, fmt.Errorf("mode must be %s or %s", modeProxy, modeEnvoyExtAuthz)
@@ -119,7 +122,7 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, err
 	}
 	config.RealmURL = strings.TrimSuffix(realm.String(), "/")
-	if err := loadDownstream(file, &config); err != nil {
+	if config.Upstreams, err = loadUpstreams(file.Upstreams, config.EnvoyExtAuthz); err != nil {
 		return Config{}, err
 	}
 	if file.MaxBodyBytes != nil {
@@ -141,9 +144,6 @@ func LoadConfig(path string) (Config, error) {
 	if config.TLS, err = tlsConfig(file.IdMagic.CAFile); err != nil {
 		return Config{}, err
 	}
-	if config.Rules, err = rules.New(file.Rules.Tools); err != nil {
-		return Config{}, err
-	}
 	if !config.Evaluate {
 		if err := withoutEvaluation(config); err != nil {
 			return Config{}, err
@@ -156,31 +156,74 @@ func LoadConfig(path string) (Config, error) {
 // 使用を記録し、下流の交換は評価の許可に依るので、黙って無視すると規則が効かない。上限はゲートウェイが数えるので
 // この構成でも持てる (REQ-MCPGATEWAY-020、REQ-MCPGATEWAY-021)。
 func withoutEvaluation(config Config) error {
-	if config.DownstreamResource != "" {
-		return errors.New("downstream must not be set when idmagic.evaluate is false")
-	}
-	for name, rule := range config.Rules.Tools() {
-		if rule.RequireApproval || rule.RequireApprovalWhen != "" {
-			return fmt.Errorf("rules tools %q: require_approval and require_approval_when need idmagic.evaluate", name)
+	for i, upstream := range config.Upstreams {
+		if upstream.DownstreamResource != "" {
+			return fmt.Errorf("upstreams[%d]: downstream must not be set when idmagic.evaluate is false", i)
+		}
+		for name, rule := range upstream.Rules.Tools() {
+			if rule.RequireApproval || rule.RequireApprovalWhen != "" {
+				return fmt.Errorf("upstreams[%d] rules tools %q: require_approval and require_approval_when need idmagic.evaluate", i, name)
+			}
 		}
 	}
 	return nil
 }
 
-func loadDownstream(file fileConfig, config *Config) error {
-	if file.Downstream.Resource == "" && file.Downstream.DPoPKeyFile == "" {
-		return nil
+// loadUpstreams は上流の一覧を検証する。経路が同じか、一方がもう一方の / 区切りの前方にある上流は、要求を
+// 一つの上流へ決められないので拒否する (REQ-MCPGATEWAY-001、REQ-MCPGATEWAY-022)。
+func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
+	if len(files) == 0 || len(files) > maxUpstreams {
+		return nil, fmt.Errorf("upstreams must have 1 to %d entries", maxUpstreams)
 	}
-	if config.EnvoyExtAuthz {
-		return errors.New("downstream must not be set when mode is envoy_ext_authz")
+	upstreams := make([]UpstreamConfig, 0, len(files))
+	for i, file := range files {
+		name := fmt.Sprintf("upstreams[%d]", i)
+		var upstream UpstreamConfig
+		var err error
+		if upstream.Resource, err = absoluteURL(name+".resource", file.Resource, "https"); err != nil {
+			return nil, err
+		}
+		if envoy {
+			// 転送の先を持つと、Envoy を通らない経路があるように読める。
+			if file.Upstream != "" {
+				return nil, fmt.Errorf("%s.upstream must not be set when mode is envoy_ext_authz", name)
+			}
+		} else if upstream.Upstream, err = absoluteURL(name+".upstream", file.Upstream, "http", "https"); err != nil {
+			return nil, err
+		}
+		if file.Downstream.Resource != "" || file.Downstream.DPoPKeyFile != "" {
+			if envoy {
+				return nil, fmt.Errorf("%s.downstream must not be set when mode is envoy_ext_authz", name)
+			}
+			resource, err := absoluteURL(name+".downstream.resource", file.Downstream.Resource, "https")
+			if err != nil {
+				return nil, err
+			}
+			upstream.DownstreamResource = resource.String()
+			if upstream.DownstreamKey, err = readP256Key(file.Downstream.DPoPKeyFile); err != nil {
+				return nil, fmt.Errorf("%s.%w", name, err)
+			}
+		}
+		if upstream.Rules, err = rules.New(file.Rules.Tools); err != nil {
+			return nil, fmt.Errorf("%s.rules: %w", name, err)
+		}
+		for j, other := range upstreams {
+			if pathsOverlap(upstreamPath(upstream.Resource), upstreamPath(other.Resource)) {
+				return nil, fmt.Errorf("%s.resource and upstreams[%d].resource must not share a path or a path prefix", name, j)
+			}
+		}
+		upstreams = append(upstreams, upstream)
 	}
-	resource, err := absoluteURL("downstream.resource", file.Downstream.Resource, "https")
-	if err != nil {
-		return err
-	}
-	config.DownstreamResource = resource.String()
-	config.DownstreamKey, err = readP256Key(file.Downstream.DPoPKeyFile)
-	return err
+	return upstreams, nil
+}
+
+// upstreamPath は resource の経路を、末尾の / を除いて返す。経路のない resource は空になる。
+func upstreamPath(resource *url.URL) string {
+	return strings.TrimSuffix(resource.EscapedPath(), "/")
+}
+
+func pathsOverlap(a, b string) bool {
+	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }
 
 func readP256Key(path string) (*ecdsa.PrivateKey, error) {

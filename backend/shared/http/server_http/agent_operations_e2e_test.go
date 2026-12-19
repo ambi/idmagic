@@ -18,7 +18,8 @@ func TestAgentOperationStagesPublicSetup(t *testing.T) {
 	client, key := f.keyClient(t, "openid read write", "client_credentials")
 	agent := f.agent(t, owner, client, "autonomous")
 	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Documents", "resource": setupResource, "scopes": []string{"read", "write"}, "client_id": evaluator}, f.admin, http.StatusCreated)
+	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Documents", "resource": setupResource, "scopes": []string{"read", "write"}}, f.admin, http.StatusCreated)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Documents", "hosting": "self_hosted", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"]}}}, f.admin, http.StatusCreated)
 	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": setupString(t, server, "id"), "relation": "use_read", "subject_type": "agent", "subject_id": agent}
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
 	issue := func(scope string, status int) map[string]any {
@@ -39,7 +40,7 @@ func TestAgentOperationStagesPublicSetup(t *testing.T) {
 	token := setupString(t, issued, "access_token")
 	evaluate := func(tool, impact string, want bool) {
 		t.Helper()
-		form := url.Values{"token": {token}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {tool}}
+		form := url.Values{"token": {token}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {tool}}
 		if impact != "" {
 			form.Set("tool_impact", impact)
 		}

@@ -27,7 +27,7 @@ func TestExternalWorkloadEvaluationUsesThePolicyAndCountsPerWorkload(t *testing.
 	evaluate := func(token *oauthports.IntrospectionResult) ResourceAccessDecision {
 		t.Helper()
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations, Limiter: limiter,
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations, Limiter: limiter,
 		}, limitedRequest(agentLimit, userLimit), limitNow)
 		if err != nil {
 			t.Fatal(err)
@@ -60,7 +60,7 @@ func TestExternalWorkloadGetsNoApprovalOrExchangeGrant(t *testing.T) {
 	in := approvedRequest("key", `{"amount":1}`)
 	in.ApprovalStart = true
 	decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: approvals,
 		ApprovalURL: "https://idp.example/account/approvals",
 	}, in, limitNow)
@@ -72,7 +72,7 @@ func TestExternalWorkloadGetsNoApprovalOrExchangeGrant(t *testing.T) {
 	request.TokenExchangeResource = "https://downstream.example/"
 	grants := &recordingGrantStore{}
 	decision, err = EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalExchangeServer(t, "https://downstream.example/"), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
+		Servers: evalServer(t), Gateways: evalGateway(t, "https://downstream.example/"), Tokens: evalTokens{result: externalWorkloadToken("wag:one")},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: grants,
 	}, request, limitNow)
 	if err != nil || decision.Permitted || decision.TokenExchangeGrant != "" || decision.Reasons[0] != oauthdomain.ReasonTokenExchangeNotPermitted || grants.saved != 0 {

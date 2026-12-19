@@ -450,6 +450,10 @@ erDiagram
     }
     mcp_resource_servers {
     }
+    mcp_gateways {
+    }
+    mcp_gateway_routes {
+    }
     agent_guardrail_policies {
     }
     cross_app_access_issue_policies {
@@ -515,6 +519,9 @@ erDiagram
     token_vault_attempts {
     }
     tenants ||--o{ mcp_resource_servers : リソースサーバーを持つ
+    tenants ||--o{ mcp_gateways : Gateway を持つ
+    mcp_gateways ||--o{ mcp_gateway_routes : 公開パスを持つ
+    mcp_resource_servers ||--o| mcp_gateway_routes : 接続先に対応する
     tenants ||--o{ agent_guardrail_policies : ガードレールを持つ
     agents ||--o| agent_guardrail_policies : ガードレールを持つ
     tenants ||--o{ cross_app_access_issue_policies : ID-JAG の発行を許可する
@@ -563,7 +570,9 @@ erDiagram
 
 | テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
 | --- | --- | --- | --- |
-| `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、評価用のクライアントと規則、マネージド型の上流設定、セルフホスト型の交換の上流の宛先 |
+| `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープと操作の規則 |
+| `mcp_gateways` | OAuth2 | 非キーカラム | Gateway の配置方法、評価用クライアント、上流と集約の設定 |
+| `mcp_gateway_routes` | OAuth2 | 非キーカラム | Gateway の公開パスと接続先の対応、テナント内の一意性と接続先の参照整合性 |
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
 | `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |
 | `cross_app_access_redeem_policies` | OAuth2 | 非キーカラム | ID-JAG の受け入れの許可 |

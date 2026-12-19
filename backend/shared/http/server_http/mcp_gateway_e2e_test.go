@@ -139,16 +139,18 @@ func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFix
 		return path
 	}
 	f.config = write("config.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
-resource: %s
-upstream: %s/
+upstreams:
+  - resource: %s
+    upstream: %s/
+%s
 idmagic:
   realm_url: %s/realms/default
   ca_file: %s
   client_id: %s
   client_secret_file: %s
-%s`, agentRevocationResource, upstream.URL, f.idmagic.URL,
+`, agentRevocationResource, upstream.URL, "    "+strings.ReplaceAll(strings.TrimSuffix(settings, "\n"), "\n", "\n    "), f.idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.idmagic.Certificate().Raw})),
-		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")), settings))
+		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n"))))
 	gateway, err := mcpgateway.Load(f.config, f.audit, localIdMagic(f.idmagic))
 	if err != nil {
 		t.Fatal(err)

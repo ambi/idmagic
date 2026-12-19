@@ -41,6 +41,9 @@ import type {
   CrossAppAccessIssuePolicy,
   CrossAppAccessRedeemPolicy,
   McpResourceServer,
+  McpGateway,
+  McpGatewayUpstream,
+  McpGatewayAggregation,
   McpToolDiscoveryResult,
   ResourceAccessRule,
   TenantUserAttributeSchema,
@@ -602,12 +605,49 @@ export type McpResourceServerInput = {
   resource?: string
   name: string
   scopes: string[]
-  client_id?: string
   access_rules?: ResourceAccessRule[]
   state?: McpResourceServer['state']
-  hosting?: McpResourceServer['hosting']
-  // downstream は省けば変えず、null なら上流の宛先を除く (REQ-OAUTH2-117)。
-  downstream?: McpResourceServer['downstream'] | null
+}
+
+export type McpGatewayInput = {
+  name?: string
+  hosting?: McpGateway['hosting']
+  client_id?: string
+  upstreams?: McpGatewayUpstream[]
+  aggregations?: McpGatewayAggregation[]
+}
+
+export async function listMcpGateways(): Promise<McpGateway[]> {
+  return (await request<{ gateways: McpGateway[] }>('/api/admin/v1/mcp-gateways')).gateways
+}
+
+export async function getMcpGateway(id: string): Promise<McpGateway> {
+  return request(`/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`)
+}
+
+export async function createMcpGateway(
+  csrfToken: string,
+  input: McpGatewayInput,
+): Promise<McpGateway> {
+  return request('/api/admin/v1/mcp-gateways', adminRequest(csrfToken, 'POST', input))
+}
+
+export async function updateMcpGateway(
+  csrfToken: string,
+  id: string,
+  input: McpGatewayInput,
+): Promise<McpGateway> {
+  return request(
+    `/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`,
+    adminRequest(csrfToken, 'PATCH', input),
+  )
+}
+
+export async function deleteMcpGateway(csrfToken: string, id: string): Promise<void> {
+  await request(
+    `/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`,
+    adminRequest(csrfToken, 'DELETE'),
+  )
 }
 
 // updateMcpResourceServerAIApplications は、接続先が AI アプリとして許可するアプリケーションだけを置き換える (REQ-OAUTH2-121)。
@@ -628,6 +668,42 @@ export async function listMcpResourceServers(): Promise<McpResourceServer[]> {
   ).resource_servers
 }
 
+// 接続先の画面で使う規則と Gateway へのリンクを、別の登録から解決する。
+export function withMcpGateway(
+  server: McpResourceServer,
+  gateways: McpGateway[],
+): McpResourceServer {
+  for (const gateway of gateways) {
+    const upstream = gateway.upstreams.find((item) => item.resource_server_id === server.id)
+    const aggregation = gateway.aggregations.find((item) => item.resource_server_id === server.id)
+    if (upstream || aggregation) {
+      return {
+        ...server,
+        gateway_id: gateway.id,
+        gateway_hosting: gateway.hosting,
+        gateway_path: upstream?.path ?? aggregation?.path,
+        ...(upstream?.upstream_url && upstream.authentication
+          ? {
+              hosting: {
+                upstream_url: upstream.upstream_url,
+                authentication: upstream.authentication,
+                connector_id: upstream.connector_id,
+                allowed_origins: upstream.allowed_origins,
+                gateway_rules: upstream.gateway_rules,
+              },
+            }
+          : {}),
+      }
+    }
+  }
+  return server
+}
+
+export async function listMcpResourceServersWithGateways(): Promise<McpResourceServer[]> {
+  const [servers, gateways] = await Promise.all([listMcpResourceServers(), listMcpGateways()])
+  return servers.map((server) => withMcpGateway(server, gateways))
+}
+
 export async function createMcpResourceServer(
   csrfToken: string,
   input: McpResourceServerInput,
@@ -641,10 +717,11 @@ export async function getMcpResourceServer(resourceServerID: string): Promise<Mc
 
 export async function discoverMcpTools(
   csrfToken: string,
-  resourceServerID: string,
+  gatewayID: string,
+  path: string,
 ): Promise<McpToolDiscoveryResult> {
   return request(
-    `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}/tool-discovery`,
+    `/api/admin/v1/mcp-gateways/${encodeURIComponent(gatewayID)}/upstreams/${encodeURIComponent(path)}/tool-discovery`,
     adminRequest(csrfToken, 'POST'),
   )
 }

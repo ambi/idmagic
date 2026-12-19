@@ -3,20 +3,17 @@
 package handlers_http
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"maps"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -27,68 +24,11 @@ type mcpResourceServerRequest struct {
 	Resource   string                                   `json:"resource"`
 	Name       string                                   `json:"name"`
 	Scopes     []string                                 `json:"scopes"`
-	// ClientID と AccessRules は、更新で省くと変えない (REQ-OAUTH2-064)。
-	ClientID    *string                            `json:"client_id"`
+	// AccessRules は、更新で省くと変えない (REQ-OAUTH2-064)。
 	AccessRules []oauthdomain.ResourceAccessRule   `json:"access_rules"`
 	State       oauthdomain.McpResourceServerState `json:"state"`
-	Hosting     *hostedMcpConfigurationRequest     `json:"hosting"`
-	// Downstream は省くと変えず、null なら除く (REQ-OAUTH2-117)。
-	Downstream json.RawMessage `json:"downstream"`
 	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
 	AIApplicationIDs *[]string `json:"ai_application_ids"`
-}
-
-// hostedMcpConfigurationRequest は hosting の本文である。gateway_rules は API では tools と読み取り専用の version を持ち、
-// 保存はツール名から規則への対応だけを持つ (REQ-OAUTH2-123)。
-type hostedMcpConfigurationRequest struct {
-	oauthdomain.HostedMcpConfiguration
-	GatewayRules json.RawMessage `json:"gateway_rules"`
-}
-
-type gatewayRulesRequest struct {
-	Tools map[string]json.RawMessage `json:"tools"`
-	// Version は応答の値を送り返す画面のために受け、読まない。
-	Version string `json:"version"`
-}
-
-func (r *hostedMcpConfigurationRequest) domain() (*oauthdomain.HostedMcpConfiguration, error) {
-	if r == nil {
-		return nil, nil //nolint:nilnil // hosting を省いた本文はマネージド型の設定を持たない。
-	}
-	hosting := r.HostedMcpConfiguration
-	hosting.GatewayRules = nil
-	if len(r.GatewayRules) > 0 {
-		var input gatewayRulesRequest
-		decoder := json.NewDecoder(bytes.NewReader(r.GatewayRules))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&input); err != nil {
-			return nil, fmt.Errorf("hosting.gateway_rules: %w", err)
-		}
-		hosting.GatewayRules = make(map[string]mcprules.ToolRule, len(input.Tools))
-		for _, name := range slices.Sorted(maps.Keys(input.Tools)) {
-			var rule mcprules.ToolRule
-			decoder := json.NewDecoder(bytes.NewReader(input.Tools[name]))
-			decoder.DisallowUnknownFields()
-			if err := decoder.Decode(&rule); err != nil {
-				return nil, fmt.Errorf("hosting.gateway_rules.tools[%q]: %w", name, err)
-			}
-			hosting.GatewayRules[name] = rule
-		}
-	}
-	return &hosting, nil
-}
-
-// applyDownstream は本文の downstream を登録へ写す。読めない値は不正な本文として扱う。
-func (r mcpResourceServerRequest) applyDownstream(m *oauthdomain.McpResourceServer) bool {
-	if r.Downstream == nil {
-		return true
-	}
-	var downstream *oauthdomain.McpDownstream
-	if err := json.Unmarshal(r.Downstream, &downstream); err != nil {
-		return false
-	}
-	m.Downstream = downstream
-	return true
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -112,15 +52,6 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 	}
 	if len(m.ScopeHints) > 0 {
 		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
-	}
-	if m.ClientID != "" {
-		response["client_id"] = m.ClientID
-	}
-	if m.Hosting != nil {
-		response["hosting"] = toHostedMcpConfigurationResponse(m.Hosting)
-	}
-	if m.Downstream != nil {
-		response["downstream"] = m.Downstream
 	}
 	return response
 }
@@ -158,7 +89,7 @@ func (d Deps) handleGetAdminMcpResourceServer(c *echo.Context) error {
 	}
 	response, err := d.mcpResourceServerResponse(c.Request().Context(), m)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The gateway signing key is unavailable.")
+		return err
 	}
 	return support.NoStoreJSON(c, http.StatusOK, response)
 }
@@ -173,14 +104,10 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	}
 
 	var req mcpResourceServerRequest
-	if err := support.DecodeJSON(c.Request(), &req); err != nil {
+	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
-	hosting, err := req.Hosting.domain()
-	if err != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
-	}
-	if req.Hosting == nil && strings.TrimSpace(req.Resource) == "" {
+	if strings.TrimSpace(req.Resource) == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource is required.")
 	}
 	tenantID := support.RequestTenantID(c)
@@ -194,9 +121,6 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	id, err := spec.NewUUIDv4()
 	if err != nil {
 		return err
-	}
-	if req.Hosting != nil {
-		req.Resource = support.TenantURL(c, "/mcp/"+id, d.Issuer)
 	}
 	now := time.Now().UTC()
 	state := req.State
@@ -212,17 +136,11 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	m := &oauthdomain.McpResourceServer{
 		ScopeHints: req.ScopeHints,
 		TenantID:   tenantID, ID: id, Resource: req.Resource,
-		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state, Hosting: hosting,
+		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state,
 		CreatedAt: now, UpdatedAt: now,
-	}
-	if req.ClientID != nil {
-		m.ClientID = *req.ClientID
 	}
 	if req.AIApplicationIDs != nil {
 		m.AIApplicationIDs = *req.AIApplicationIDs
-	}
-	if !req.applyDownstream(m) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
 	if err := d.saveValidatedMcpResourceServer(c, m, nil); err != nil {
 		return err
@@ -249,7 +167,7 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
 	}
 	var req mcpResourceServerRequest
-	if err := support.DecodeJSON(c.Request(), &req); err != nil {
+	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
 	existing, err = d.withoutDeletedAIApplications(c.Request().Context(), existing)
@@ -260,16 +178,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if req.ScopeHints != nil {
 		existing.ScopeHints = req.ScopeHints
 	}
-	if req.Hosting != nil && existing.Hosting == nil || (existing.Hosting != nil && req.Resource != "" && req.Resource != existing.Resource) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "The hosting mode and public URL are immutable.")
-	}
-	if req.Hosting != nil {
-		hosting, err := req.Hosting.domain()
-		if err != nil {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
-		}
-		existing.Hosting = hosting
-	}
 	// resource (canonical URI) は不変 — 発行済みトークンの aud 意味が変わるため更新不可。
 	expectedUpdatedAt := existing.UpdatedAt
 	if req.Name != "" {
@@ -277,9 +185,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.Scopes != nil {
 		existing.Scopes = req.Scopes
-	}
-	if req.ClientID != nil {
-		existing.ClientID = *req.ClientID
 	}
 	if req.AccessRules != nil {
 		existing.AccessRules = req.AccessRules
@@ -289,9 +194,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.AIApplicationIDs != nil {
 		existing.AIApplicationIDs = *req.AIApplicationIDs
-	}
-	if !req.applyDownstream(existing) {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
 	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {
@@ -318,7 +220,19 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := d.McpResourceServerRepo.Delete(ctx, tenantID, c.Param("id")); err != nil {
+	// Gateway の上流か集約が参照する接続先は消さない。PostgreSQL では参照の制約が同時の変更も拒む (REQ-OAUTH2-128)。
+	inUse, err := d.McpGatewayRepo.FindByResourceServer(ctx, tenantID, c.Param("id"))
+	if err != nil {
+		return err
+	}
+	err = nil
+	if inUse == nil {
+		err = d.McpResourceServerRepo.Delete(ctx, tenantID, c.Param("id"))
+	}
+	if inUse != nil || errors.Is(err, oauthports.ErrMcpResourceServerInUse) {
+		return support.WriteProblem(c, http.StatusConflict, "resource_server_in_use", "A gateway upstream or aggregation uses the resource server. Remove it from the gateway first.")
+	}
+	if err != nil {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", c.Param("id"), resourceImpact(existing), nil)
@@ -327,28 +241,8 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 }
 
 func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt *time.Time) error {
-	// 長さの違反は汎用 API の 422 へ渡し、CEL の構文や組み合わせの 400 と分ける (REQ-OAUTH2-123)。
-	if m.Hosting != nil {
-		for _, name := range slices.Sorted(maps.Keys(m.Hosting.GatewayRules)) {
-			rule := m.Hosting.GatewayRules[name]
-			for _, field := range []struct{ name, value string }{
-				{"deny_when", rule.DenyWhen},
-				{"require_approval_when", rule.RequireApprovalWhen},
-			} {
-				if err := spec.CheckMaxChars("hosting.gateway_rules.tools."+name+"."+field.name, field.value, mcprules.MaxExpressionChars); err != nil {
-					return err
-				}
-			}
-		}
-	}
 	if err := m.Validate(); err != nil {
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
-		return support.ErrResponseWritten
-	}
-	if problem, err := d.resourceServerClientProblem(c.Request().Context(), m); err != nil {
-		return err
-	} else if problem != "" {
-		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", problem)
 		return support.ErrResponseWritten
 	}
 	if ok, err := d.knownAIApplications(c.Request().Context(), m); err != nil {
@@ -356,12 +250,6 @@ func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.Mcp
 	} else if !ok {
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "ai_application_ids must name OIDC applications of the tenant.")
 		return support.ErrResponseWritten
-	}
-	if m.Hosting != nil {
-		if err := d.provisionMcpGatewayKey(c.Request().Context(), m.ID); err != nil {
-			_ = support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The gateway signing key is unavailable.")
-			return support.ErrResponseWritten
-		}
 	}
 	if expectedUpdatedAt == nil {
 		return d.McpResourceServerRepo.Save(c.Request().Context(), m)
@@ -377,45 +265,10 @@ func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.Mcp
 	return nil
 }
 
-// resourceServerClientProblem は、評価用に束縛するクライアントがテナントの機密クライアントで、
-// 別の登録に束縛されていないことを確かめる (REQ-OAUTH2-064)。
-func (d Deps) resourceServerClientProblem(ctx context.Context, m *oauthdomain.McpResourceServer) (string, error) {
-	if m.ClientID == "" {
-		return "", nil
-	}
-	client, err := d.ClientRepo.FindByID(ctx, m.TenantID, m.ClientID)
-	if err != nil {
-		return "", err
-	}
-	if client == nil || client.ClientType != spec.ClientConfidential {
-		return "client_id must name a confidential client of this tenant.", nil
-	}
-	bound, err := d.McpResourceServerRepo.FindByClientID(ctx, m.TenantID, m.ClientID)
-	if err != nil {
-		return "", err
-	}
-	if bound != nil && bound.ID != m.ID {
-		return "client_id is already bound to another resource server.", nil
-	}
-	if m.Hosting != nil && m.Hosting.Authentication == "token_exchange" {
-		if !slices.Contains(client.GrantTypes, spec.GrantType("urn:ietf:params:oauth:grant-type:token-exchange")) {
-			return "The evaluation client must declare the token exchange grant.", nil
-		}
-		upstream, err := d.McpResourceServerRepo.FindByResource(ctx, m.TenantID, m.Hosting.UpstreamURL)
-		if err != nil {
-			return "", err
-		}
-		if upstream == nil || !upstream.IsActive() || upstream.ID == m.ID {
-			return "upstream_url must name an active resource of this tenant.", nil
-		}
-	}
-	return "", nil
-}
-
 func (d Deps) writeMcpResourceServer(c *echo.Context, status int, m *oauthdomain.McpResourceServer) error {
 	response, err := d.mcpResourceServerResponse(c.Request().Context(), m)
 	if err != nil {
-		return support.WriteProblem(c, http.StatusServiceUnavailable, "temporarily_unavailable", "The gateway signing key is unavailable.")
+		return err
 	}
 	return support.NoStoreJSON(c, status, response)
 }
@@ -461,15 +314,7 @@ func (d Deps) mcpResourceServerResponse(ctx context.Context, m *oauthdomain.McpR
 	if err != nil {
 		return nil, err
 	}
-	response := toMcpResourceServerResponse(m)
-	if m.Hosting != nil {
-		key, err := d.mcpGatewayKey(ctx, m.ID)
-		if err != nil {
-			return nil, err
-		}
-		response["gateway_dpop_jwk"] = key.PublicJWK
-	}
-	return response, nil
+	return toMcpResourceServerResponse(m), nil
 }
 
 func nonNilStrings(values []string) []string {

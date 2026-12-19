@@ -28,26 +28,24 @@ model CrossAppAccessPages {
 }
 
 model McpResourceServerPages {
-  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP リソースサーバー", entry: "管理メニュー", purpose: "MCP の接続先、認証とアクセス規則を管理する", content: #["接続先と有効状態", "選択した対象の詳細、編集と削除確認", "マネージド型の接続 URL、対応条件と準備手順", "AI アプリと割当の概要"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP リソースサーバー", entry: "管理メニュー", purpose: "AI アプリが使う MCP の接続先と、ツール以外の操作の規則を管理する", content: #["接続先と有効状態", "選択した対象の詳細、編集と削除確認", "Gateway の上流か集約が参照する接続先の削除の拒否", "AI アプリと割当の概要"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "対象サーバーの一覧を更新する"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpResourceServers, IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer) refresh: unknown;
     @transition(#{event: "登録"}, McpResourceServerPages.create) create: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "接続先を開く"}, McpResourceServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "接続先と認証・アクセス規則を登録する", content: #["既存アプリケーションの利用または新規作成", "接続 URL、リソース識別子と認証", "マネージド型の Gateway の規則とツール以外の操作の規則", "スコープの個人データの扱いと申告の説明", "登録結果、初期資格情報と、段階の説明と規則のひな形を含む Gateway の設定例の表示", "マネージド型の対応条件と準備手順", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "リソース識別子とスコープで接続先を登録する", content: #["リソース識別子、名前とスコープ", "ツール以外の操作の規則", "スコープの個人データの扱いと申告の説明", "Gateway を使う接続先は Gateway の画面で上流として作ることの案内"]}) @category(Category.agents)
   create: PageData<{
-    @transition(#{...update, event: "登録", result: "必要なアプリケーションと接続先を登録し結果を表示する", toState: "success"}, McpResourceServerPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
-    @transition(#{event: "ツールを設定", from: "success"}, McpResourceServerPages.edit) edit: unknown;
-    @transition(#{event: "キャンセルまたは一覧へ"}, McpResourceServerPages.list) cancel: unknown;
+    @transition(#{event: "登録", condition: "登録が成功", result: "接続先の画面を開く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
+    @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先と Gateway の規則を更新する", content: #["現在の接続設定と規則", "マネージド型の Gateway の規則（ツール名、変更度、条件、承認と上限）", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "スコープの個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先の名前、スコープ、規則、状態を更新する", content: #["現在の名前、スコープ、ツール以外の操作の規則と状態", "スコープの個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
   edit: PageData<{
-    @transition(#{...update, event: "ツールを取得", result: "発見したツールを編集候補として表示する"}, McpResourceServerPages.edit) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpResourceServerTools) discover: unknown;
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "接続先", entry: "リソースサーバー一覧", purpose: "社員の AI アプリから接続先を使うための許可を一か所で終える", content: #["接続先の URL、スコープ、段階ごとの段階のスコープと変更度、マネージド型の段階ごとのツール", "許可した AI アプリと AI アプリごとの接続の手順", "利用者、Group、Agent、WAG 発行ポリシーへの段階の割当と、検索による追加", "利用者と Agent の組が実行できるかの結論", "本人の代理で動く Agent には本人と Agent の両方の割当が要ることの説明"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "接続先", entry: "リソースサーバー一覧", purpose: "社員の AI アプリから接続先を使うための許可を一か所で終える", content: #["接続先の URL、スコープ、段階ごとの段階のスコープと変更度、Gateway の上流の規則による段階ごとのツール", "接続先を中継する Gateway の上流か集約へのリンク","許可した AI アプリと AI アプリごとの接続の手順", "利用者、Group、Agent、WAG 発行ポリシーへの段階の割当と、検索による追加", "利用者と Agent の組が実行できるかの結論", "本人の代理で動く Agent には本人と Agent の両方の割当が要ることの説明"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{...update, event: "AI アプリを追加", result: "同じ URL のアプリケーションを使うか作り、接続先の AI アプリに加える"}, McpResourceServerPages.detail) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) addApp: unknown;
     @transition(#{...update, event: "AI アプリを外す", result: "接続先の AI アプリから除く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) removeApp: unknown;
@@ -59,9 +57,32 @@ model McpResourceServerPages {
   }, ReadStates>;
 }
 
+model McpGatewayPages {
+  @page(#{...adminContext, id: "admin-mcp-gateways", name: "MCP Gateway", entry: "管理メニュー", purpose: "MCP サーバーを中継する Gateway の配置、上流、集約を管理する", content: #["Gateway と配置方法、上流と集約の数", "削除確認"]}) @category(Category.agents)
+  list: PageData<{
+    @transition(#{...update, event: "再取得または削除を確認", result: "Gateway の一覧を更新する"}, McpGatewayPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpGateways, IdMagic.OAuth2.Operations.DeleteAdminMcpGateway) refresh: unknown;
+    @transition(#{event: "登録"}, McpGatewayPages.create) create: unknown;
+    @transition(#{event: "Gateway を開く"}, McpGatewayPages.detail) detail: unknown;
+  }, ListStates>;
+  @page(#{...adminContext, id: "admin-mcp-gateway-create", name: "MCP Gateway の登録", entry: "MCP Gateway の一覧", purpose: "配置方法と評価用クライアントを選んで Gateway を登録する", content: #["名前と配置方法（マネージド型、セルフホスト型）", "評価用クライアントの既存アプリケーションの利用または新規作成", "登録結果と初期資格情報", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
+  create: PageData<{
+    @transition(#{...update, event: "登録", result: "必要なアプリケーションと Gateway を登録し結果を表示する", toState: "success"}, McpGatewayPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.CreateAdminMcpGateway) save: unknown;
+    @transition(#{event: "上流を追加", from: "success"}, McpGatewayPages.detail) detail: unknown;
+    @transition(#{event: "キャンセルまたは一覧へ"}, McpGatewayPages.list) cancel: unknown;
+  }>;
+  @page(#{...adminContext, id: "admin-mcp-gateway-detail", name: "MCP Gateway", entry: "MCP Gateway の一覧", purpose: "Gateway の上流と集約を編集し、接続と配置の手順を得る", content: #["上流ごとの公開パス、接続先、上流 URL と認証（マネージド型）、下流の宛先（セルフホスト型）", "上流を追加するときの接続先の作成または選択", "マネージド型の上流の Gateway の規則（ツール名、変更度、条件、承認と上限）", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "集約の公開パス、載せる上流とツール", "マネージド型の公開 URL、対応条件と準備手順", "セルフホスト型の設定ファイルの例"]}) @category(Category.agents)
+  detail: PageData<{
+    @transition(#{...update, event: "上流を追加", result: "接続先を作るか選び、Gateway の上流に加える"}, McpGatewayPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer, IdMagic.OAuth2.Operations.UpdateAdminMcpGateway) addUpstream: unknown;
+    @transition(#{...update, event: "ツールを取得", result: "発見したツールを規則の候補として表示する"}, McpGatewayPages.detail) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools) discover: unknown;
+    @transition(#{...update, event: "保存", result: "上流、規則、集約を保存して表示を更新する"}, McpGatewayPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpGateway, IdMagic.OAuth2.Operations.GetAdminMcpGateway) save: unknown;
+    @transition(#{event: "接続先を開く"}, McpResourceServerPages.detail) resourceServer: unknown;
+    @transition(#{event: "戻る"}, McpGatewayPages.list) back: unknown;
+  }, ReadStates>;
+}
+
 model OAuthPages {
   // 経路は kind を認可トランザクションから決めるため、route を明示する。
-  @page(#{...browserContext, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "権限ごとの変更度と個人データの扱い、未登録の注意と申告の説明", "許可と拒否"]}) @category(Category.consent)
+  @page(#{...browserContext, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "集約の接続先では集約に載る接続先","権限ごとの変更度と個人データの扱い、未登録の注意と申告の説明", "許可と拒否"]}) @category(Category.consent)
   consent: PageData<{
     @transition(#{...update, event: "許可・拒否", condition: "判断の記録成功", result: "認可トランザクションの結果を呼び出し元へ返す", toState: "external"}, Destinations.client) @uses(IdMagic.OAuth2.Operations.SubmitBrowserConsent) decide: unknown;
     @transition(#{...update, event: "送信", condition: "拒否または通信失敗", result: "判断が完了していないことを表示し再試行できる", toState: "error"}, OAuthPages.consent) failure: unknown;

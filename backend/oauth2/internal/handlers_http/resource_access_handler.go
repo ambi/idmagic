@@ -109,13 +109,16 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 	}
 	form := c.Request().PostFormValue
 	in := tokenusecases.ResourceAccessRequest{
-		TenantID: support.RequestTenantID(c), ClientID: client.ID, Token: form("token"),
+		TenantID: support.RequestTenantID(c), ClientID: client.ID, Resource: form("resource"), Token: form("token"),
 		ResourceType: form("resource_type"), ResourceID: form("resource_id"), Relation: form("relation"),
 		DPoPProof: form("dpop_proof"), HTM: form("htm"), HTU: form("htu"),
 		CertificateThumbprint: form("client_certificate_thumbprint"),
 		OperationKey:          form("operation_key"), OperationParameters: form("operation_parameters"),
 		TokenExchangeResource: form("token_exchange_resource"),
 		RequestID:             logging.RequestIDFromContext(c.Request().Context()),
+	}
+	if in.Resource == "" || len(in.Resource) > 2048 {
+		return support.NoStoreJSON(c, http.StatusBadRequest, support.OAuthErrorBody("invalid_request", "resource is required"))
 	}
 	if !validOperationInput(in.OperationKey, in.OperationParameters) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
@@ -155,7 +158,7 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		return nil
 	}
 	decision, err := tokenusecases.EvaluateResourceAccess(c.Request().Context(), tokenusecases.ResourceAccessDeps{
-		Servers: d.McpResourceServerRepo,
+		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo,
 		Tokens:  tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore,
 		Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit,

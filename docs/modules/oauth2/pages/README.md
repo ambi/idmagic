@@ -28,7 +28,10 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [MCP リソースサーバー](admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | MCP の接続先、認証とアクセス規則を管理する |
-| [MCP リソースサーバーの登録](admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 接続先と認証・アクセス規則を登録する |
-| [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先と Gateway の規則を更新する |
+| [MCP リソースサーバー](admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | AI アプリが使う MCP の接続先と、ツール以外の操作の規則を管理する |
+| [MCP リソースサーバーの登録](admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | リソース識別子とスコープで接続先を登録する |
+| [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | 接続先の名前、スコープ、規則、状態を更新する |
 | [接続先](admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | 社員の AI アプリから接続先を使うための許可を一か所で終える |
+| [MCP Gateway](admin-mcp-gateways.md) | `/admin/mcp-gateways` | MCP サーバーを中継する Gateway の配置、上流、集約を管理する |
+| [MCP Gateway の登録](admin-mcp-gateway-create.md) | `/admin/mcp-gateways/new` | 配置方法と評価用クライアントを選んで Gateway を登録する |
+| [MCP Gateway](admin-mcp-gateway-detail.md) | `/admin/mcp-gateways/$gatewayId` | Gateway の上流と集約を編集し、接続と配置の手順を得る |

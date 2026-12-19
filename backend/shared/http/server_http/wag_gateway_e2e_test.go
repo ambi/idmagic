@@ -129,7 +129,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	}
 
 	_, decision := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, url.Values{
-		"token": {token}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {"read_document"},
+		"token": {token}, "resource": {agentRevocationResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {"read_document"},
 		"tool_impact": {"none"}, "token_exchange_resource": {agentRevocationResource},
 	})
 	if decision["decision"] != false || decision["token_exchange_grant"] != nil ||
@@ -185,7 +185,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	other := &wagFixture{t: t, stack: f.s, key: otherKey, cookies: f.wag.cookies}
 	other.setEnabled(stack.OtherRealm, true)
 	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read"}, "client_id": stack.ResourceServerClientID,
+		"name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read"},
 	}), http.StatusCreated)
 	created := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, wagProvidersPath, wagGatewayProvider(other, stack.OtherRealm)), http.StatusCreated)
 	if created["policies"].([]any)[0].(map[string]any)["id"] == f.policy {

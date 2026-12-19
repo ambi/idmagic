@@ -701,22 +701,23 @@ func (d *demo) startGateway(input connectInput) ([]step, error) {
 	}
 	configFile := filepath.Join(d.workDir, "gateway.yaml")
 	config := fmt.Sprintf(`listen: 127.0.0.1:0
-resource: %s
-upstream: %s
+upstreams:
+  - resource: %s
+    upstream: %s
+    rules:
+      tools:
+        read_document:
+          impact: none
+        write_document:
+          impact: reversible
+        delete_document:
+          impact: irreversible
+          require_approval: true
 idmagic:
   realm_url: %s/realms/default
   ca_file: %s
   client_id: %q
   client_secret_file: %s
-rules:
-  tools:
-    read_document:
-      impact: none
-    write_document:
-      impact: reversible
-    delete_document:
-      impact: irreversible
-      require_approval: true
 `, d.resource, d.upstreamURL, d.proxyURL, d.caFile, input.GatewayClientID, secretFile)
 	if err := os.WriteFile(configFile, []byte(config), 0o600); err != nil {
 		return nil, err

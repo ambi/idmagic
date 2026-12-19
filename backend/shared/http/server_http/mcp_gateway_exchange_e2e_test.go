@@ -89,23 +89,25 @@ func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 		t.Fatal(err)
 	}
 	config := write("config.yaml", fmt.Appendf(nil, `listen: 127.0.0.1:0
-resource: %s
-upstream: %s/
 idmagic:
   realm_url: %s/realms/default
   ca_file: %s
   client_id: %s
   client_secret_file: %s
-downstream:
-  resource: %s
-  dpop_key_file: %s
-rules:
-  tools:
-    read_document:
-      impact: none
-`, agentRevocationResource, upstream.URL, idmagic.URL,
+upstreams:
+  - resource: %s
+    upstream: %s/
+    downstream:
+      resource: %s
+      dpop_key_file: %s
+    rules:
+      tools:
+        read_document:
+          impact: none
+`, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		evalResourceServerClient, write("secret", []byte(evalResourceServerSecret+"\n")),
+		agentRevocationResource, upstream.URL,
 		exchangeDownstream, write("key.pem", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))))
 	audit := &bytes.Buffer{}
 	t.Cleanup(func() {
@@ -177,9 +179,9 @@ func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+server.ID, map[string]any{"downstream": nil})
-	if cleared, err := f.s.McpResourceServers.FindByID(ctx, tenancydomain.DefaultTenantID, server.ID); err != nil || cleared.Downstream != nil {
-		t.Fatalf("downstream after null: %+v %v", cleared, err)
+	f.setDownstream(t, server.ID, nil)
+	if cleared, err := f.s.McpGateways.FindByID(ctx, tenancydomain.DefaultTenantID, evalGatewayID); err != nil || cleared.Upstreams[0].Downstream != nil {
+		t.Fatalf("downstream after replacing the upstreams: %+v %v", cleared, err)
 	}
 	if response := f.call(t); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("status = %d", response.StatusCode)

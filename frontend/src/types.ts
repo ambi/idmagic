@@ -639,6 +639,35 @@ export type McpDownstreamDestination = {
   scopes: string[]
 }
 
+export type McpGatewayUpstream = {
+  path: string
+  resource_server_id: string
+  upstream_url?: string
+  authentication?: 'token_exchange' | 'token_vault'
+  connector_id?: string
+  allowed_origins?: string[]
+  gateway_rules?: HostedMcpConfiguration['gateway_rules']
+  downstream?: McpDownstreamDestination
+}
+
+export type McpGatewayAggregation = {
+  path: string
+  resource_server_id: string
+  members: { upstream_path: string; tools?: string[] }[]
+}
+
+export type McpGateway = {
+  id: string
+  name: string
+  hosting: 'managed' | 'self_hosted'
+  client_id: string
+  upstreams: (McpGatewayUpstream & { resource: string })[]
+  aggregations: (McpGatewayAggregation & { resource: string })[]
+  gateway_dpop_jwk?: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
 export type McpResourceServer = {
   scope_hints?: ScopeHints
   tenant_id: string
@@ -646,6 +675,10 @@ export type McpResourceServer = {
   resource: string
   name: string
   scopes: string[]
+  // 管理画面の表示用に、Gateway の別の登録から解決する値。
+  gateway_id?: string
+  gateway_path?: string
+  gateway_hosting?: McpGateway['hosting']
   client_id?: string
   hosting?: HostedMcpConfiguration
   gateway_dpop_jwk?: Record<string, unknown>

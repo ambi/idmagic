@@ -43,13 +43,6 @@ func Load(path string, audit io.Writer, idmagic http.RoundTripper) (*Gateway, er
 		Transport: evaluationTransport, Timeout: config.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	var downstream proxy_http.Exchanger
-	if config.DownstreamResource != "" {
-		downstream = exchange_http.Client{
-			TokenURL: config.RealmURL + "/token", ClientID: config.ClientID, ClientSecret: config.ClientSecret,
-			Resource: config.DownstreamResource, Key: config.DownstreamKey, HTTPClient: backchannel,
-		}
-	}
 	var evaluator proxy_http.Evaluator
 	if config.Evaluate {
 		evaluator = evaluation_http.Client{
@@ -58,21 +51,34 @@ func Load(path string, audit io.Writer, idmagic http.RoundTripper) (*Gateway, er
 			HTTPClient: backchannel,
 		}
 	}
-	handler, err := proxy_http.NewHandler(proxy_http.Options{
-		Resource: config.Resource, Upstream: config.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
-		AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: config.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
-		Tokens:             &verification_http.Verifier{RealmURL: config.RealmURL, Resource: config.Resource.String(), Client: backchannel},
-		Evaluator:          evaluator,
-		DownstreamResource: config.DownstreamResource, Downstream: downstream,
-		RequestStateKey: mcpgatewaydomain.RequestStateKey(config.ClientSecret),
-		Audit:           slog.New(slog.NewJSONHandler(audit, nil)),
-		Metrics:         metrics,
-		Transport:       upstreamTransport,
-	})
-	if err != nil {
-		return nil, err
+	logger := slog.New(slog.NewJSONHandler(audit, nil))
+	// 上流ごとに手元の検証、規則、上限の回数、下流の交換を分け、要求の経路で選ぶ (REQ-MCPGATEWAY-022)。
+	handlers := make([]*proxy_http.Handler, 0, len(config.Upstreams))
+	for _, upstream := range config.Upstreams {
+		var downstream proxy_http.Exchanger
+		if upstream.DownstreamResource != "" {
+			downstream = exchange_http.Client{
+				TokenURL: config.RealmURL + "/token", ClientID: config.ClientID, ClientSecret: config.ClientSecret,
+				Resource: upstream.DownstreamResource, Key: upstream.DownstreamKey, HTTPClient: backchannel,
+			}
+		}
+		handler, err := proxy_http.NewHandler(proxy_http.Options{
+			Resource: upstream.Resource, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
+			AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: upstream.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
+			Tokens:             &verification_http.Verifier{RealmURL: config.RealmURL, Resource: upstream.Resource.String(), Client: backchannel},
+			Evaluator:          evaluator,
+			DownstreamResource: upstream.DownstreamResource, Downstream: downstream,
+			RequestStateKey: mcpgatewaydomain.RequestStateKey(config.ClientSecret),
+			Audit:           logger,
+			Metrics:         metrics,
+			Transport:       upstreamTransport,
+		})
+		if err != nil {
+			return nil, err
+		}
+		handlers = append(handlers, handler)
 	}
-	return &Gateway{Config: config, Handler: handler, Metrics: metrics.Handler()}, nil
+	return &Gateway{Config: config, Handler: proxy_http.NewRouter(handlers...), Metrics: metrics.Handler()}, nil
 }
 
 // Main は引数の設定で待ち受け、ctx の終了で止まる。

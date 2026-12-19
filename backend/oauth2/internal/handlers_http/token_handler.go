@@ -83,7 +83,7 @@ func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.Exchange
 		TierScopes: d.tierScopes(requestingAgentID),
 		ClientRepo: d.ClientRepo, Introspector: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		TokenIssuer: d.TokenIssuer, Authorizer: d.Authorizer,
-		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo,
+		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo, McpGatewayRepo: d.McpGatewayRepo,
 		AgentRepo: d.AgentRepo, Consents: d.ConsentRepo, WorkloadVerifier: d.WorkloadVerifier, Emit: d.Emit,
 		DelegationPolicy: policytenancy.DelegationPolicyResolver{Tenants: d.TenantRepo}, Grants: d.TokenExchangeGrantStore,
 	}
@@ -122,7 +122,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 	}
 	if grantType == string(spec.GrantTokenExchange) {
 		// ゲートウェイの評価用のクライアントは、上流の宛先への許可を伴う交換に限り、グラントを宣言したものとして扱う。
-		client, err = tokenusecases.GatewayExchangeClient(c.Request().Context(), d.McpResourceServerRepo, support.RequestTenantID(c),
+		client, err = tokenusecases.GatewayExchangeClient(c.Request().Context(), d.McpGatewayRepo, d.McpResourceServerRepo, support.RequestTenantID(c),
 			client, c.Request().PostForm["resource"], c.Request().PostFormValue("token_exchange_grant"))
 		if err != nil {
 			return writeOAuthError(c, err)

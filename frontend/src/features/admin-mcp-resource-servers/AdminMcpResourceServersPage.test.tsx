@@ -118,9 +118,9 @@ describe('AdminMcpResourceServersPage', () => {
     const row = within(table).getByRole('row', { name: /Documents/ })
     expect(row).toHaveTextContent('Active')
     expect(row).toHaveTextContent('1')
-    expect(screen.getByText('docs-client')).toBeInTheDocument()
+    expect(screen.queryByText('docs-client')).toBeNull()
     fireEvent.click(within(table).getByRole('button', { name: 'Show details for Archive' }))
-    expect(screen.getByText('archive-client')).toBeInTheDocument()
+    expect(screen.queryByText('archive-client')).toBeNull()
     expect(screen.queryByText('docs-client')).toBeNull()
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute(
       'href',

@@ -10,6 +10,8 @@ import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage
 export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const hosting = server.hosting
+  const selfHosted = server.gateway_hosting === 'self_hosted' || !!server.client_id
+  const managed = server.gateway_hosting === 'managed' || !!hosting
 
   return (
     <section className="mt-4 flex flex-col gap-3 text-sm" aria-label={t.connectionGuide}>
@@ -19,17 +21,21 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
         value={server.resource}
         copyLabel={t.copy.replace('{label}', t.publicURL)}
       />
-      {hosting ? (
+      {managed ? (
         <p>{t.connectionProtocol}</p>
-      ) : (
+      ) : selfHosted ? (
         <>
           <p>{t.selfHostedConnectionURL}</p>
           <p>{t.selfHostedConnectionModes}</p>
         </>
-      )}
+      ) : null}
       <ol className="list-decimal space-y-2 pl-5">
         <li>
-          {hosting ? t.connectionPublish : t.selfHostedConnectionPublish}{' '}
+          {managed
+            ? t.connectionPublish
+            : selfHosted
+              ? t.selfHostedConnectionPublish
+              : t.directConnectionPublish}{' '}
           <a
             className="text-blue-700 underline"
             href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
@@ -50,8 +56,15 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
         ) : null}
         <li>{t.connectionAuthorize}</li>
       </ol>
-      {hosting ? <p className="text-xs text-slate-600">{t.connectionUnsupported}</p> : null}
-      <p className="text-xs text-slate-600">{t.connectionCredentials}</p>
+      {managed ? <p className="text-xs text-slate-600">{t.connectionUnsupported}</p> : null}
+      {(managed || selfHosted) && (
+        <p className="text-xs text-slate-600">{t.connectionCredentials}</p>
+      )}
+      {server.gateway_id && (
+        <a className="underline" href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}>
+          MCP Gateway / {server.gateway_path}
+        </a>
+      )}
     </section>
   )
 }

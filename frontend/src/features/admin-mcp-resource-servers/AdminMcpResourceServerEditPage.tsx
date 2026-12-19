@@ -13,12 +13,8 @@ import {
   listURL,
   McpResourceServerFormFields,
   parseAccessRules,
-  ToolDiscoveryPanel,
   resourceServerSchema,
   toForm,
-  hostingInput,
-  downstreamInput,
-  usesDownstream,
 } from './AdminMcpResourceServersShared'
 
 // AdminMcpResourceServerEditPage は MCP リソースサーバー編集の専用画面。
@@ -35,16 +31,7 @@ export function AdminMcpResourceServerEditPage({
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const t = useDictionary(adminMcpResourceServersDictionary)
-  const schema = useMemo(
-    () =>
-      resourceServerSchema(
-        t,
-        form.hostingMode === 'managed',
-        form.upstreamAuthentication === 'token_vault',
-        usesDownstream(form),
-      ),
-    [t, form],
-  )
+  const schema = useMemo(() => resourceServerSchema(t), [t])
   const validation = useFormValidation(schema, {
     resource: form.resource,
     name: form.name,
@@ -76,13 +63,8 @@ export function AdminMcpResourceServerEditPage({
             form.scopeHints[scope] ? [[scope, form.scopeHints[scope]]] : [],
           ),
         ),
-        client_id: form.clientId,
         access_rules: accessRules,
         state: form.state,
-        // セルフホスト型では、空の宛先を null として送り、登録から除く (REQ-OAUTH2-117)。
-        ...(resourceServer.hosting
-          ? { hosting: hostingInput(form) }
-          : { downstream: downstreamInput(form) }),
       })
       window.location.assign(listURL())
     } catch (cause) {
@@ -112,13 +94,6 @@ export function AdminMcpResourceServerEditPage({
             validation={validation}
             onChange={setForm}
             locked={true}
-            t={t}
-          />
-          <ToolDiscoveryPanel
-            csrfToken={csrfToken}
-            resourceServerID={resourceServer.id}
-            form={form}
-            onChange={setForm}
             t={t}
           />
           <div className="flex gap-2.5 md:col-span-2">

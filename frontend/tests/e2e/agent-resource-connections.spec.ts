@@ -13,7 +13,6 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
-  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -38,10 +37,9 @@ test('administrator assigns a stage to an agent on the connection page', async (
     await setInputValue(view, '#scopes', 'documents:read')
     // Gateway を使わない接続先として登録し、登録後に一覧へ戻る。
     // セルフホスト型のツールと変更度は Gateway の設定の規則にあり、IdMagic には登録しない。
-    await setSelectValue(view, '#evaluator-client', '')
     expect(await view.evaluate(`document.querySelector('#gateway-tool-name')===null`)).toBe(true)
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForPage(view, 'admin-mcp-resource-servers')
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
     const serverPath = await connectionPath(view, connection)
     const serverID = decodeURIComponent(serverPath.split('/').at(-1) ?? '')
 

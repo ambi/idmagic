@@ -44,6 +44,8 @@ type Message struct {
 	// RequestState と InputResponses は、MRTR の再送が運ぶ値である。どちらも呼び出し元の入力として扱う。
 	RequestState   string
 	InputResponses map[string]json.RawMessage
+	// HasCursor は params が cursor を持つことを表す。集約は一覧を一つの応答で返すので、カーソルを受けない。
+	HasCursor bool
 }
 
 const clientCapabilitiesMetaKey = "io.modelcontextprotocol/clientCapabilities"
@@ -104,6 +106,7 @@ func Inspect(headers Headers, body []byte) (Message, *Violation) {
 		Meta           map[string]json.RawMessage `json:"_meta"`
 		RequestState   *string                    `json:"requestState"`
 		InputResponses map[string]json.RawMessage `json:"inputResponses"`
+		Cursor         json.RawMessage            `json:"cursor"`
 	}
 	if len(envelope.Params) > 0 {
 		if err := json.Unmarshal(envelope.Params, &params); err != nil {
@@ -113,6 +116,7 @@ func Inspect(headers Headers, body []byte) (Message, *Violation) {
 	message := Message{
 		ID: id, Method: *envelope.Method, Arguments: params.Arguments,
 		ElicitationURL: declaresElicitationURL(params.Meta), InputResponses: params.InputResponses,
+		HasCursor: params.Cursor != nil,
 	}
 	if params.RequestState != nil {
 		message.RequestState = *params.RequestState

@@ -275,7 +275,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | TokenVault | REQ-TOKENVAULT-009、REQ-TOKENVAULT-010 | `covered` |
 | THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | TokenVault, OAuth2 | REQ-TOKENVAULT-004、REQ-TOKENVAULT-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
 | THREAT-095 | Denial of service | 回転する更新トークンの競合で接続を壊す | TokenVault | REQ-TOKENVAULT-012、REQ-TOKENVAULT-013 | `covered` |
-| THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録や別本人の接続を使い、上流を代理実行する | OAuth2, TokenVault | REQ-OAUTH2-092、REQ-TOKENVAULT-016 | `covered` |
+| THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録、別本人の接続、割当のない集約の上流を使い、上流を代理実行する | OAuth2, TokenVault | REQ-OAUTH2-092、REQ-OAUTH2-127、REQ-OAUTH2-131、REQ-TOKENVAULT-016 | `covered` |
 | THREAT-109 | Information disclosure | マネージド型 Gateway の上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | OAuth2, TokenVault | REQ-OAUTH2-091、REQ-OAUTH2-092 | `covered` |
 | THREAT-110 | Denial of service | MCP の応答を無制限に開くか過大な本文を送り、API の受付資源を占有する | OAuth2, System | REQ-OAUTH2-092、REQ-SYSTEM-018 | `covered` |
 | THREAT-111 | Denial of service | 同じ API プロセスで動くマネージド型 Gateway のメモリ枯渇やプロセス停止が、認証も同時に停止させる | OAuth2, System | REQ-OAUTH2-092: 転送予算による抑制。プロセスの停止の隔離はない | `accepted` |

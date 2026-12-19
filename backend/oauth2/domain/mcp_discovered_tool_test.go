@@ -53,19 +53,3 @@ func TestDiscoveredToolsFromListedAppliesLimits(t *testing.T) {
 		}
 	}
 }
-
-//spec:covers REQ-OAUTH2-095: 取得の宛先はセルフホスト型の resource か token_exchange の上流 URL で、ほかのマネージド型は取得しない。
-func TestDiscoveryTargetFollowsTheHosting(t *testing.T) {
-	selfHosted := McpResourceServer{Resource: "https://mcp.example/"}
-	if target, ok := selfHosted.DiscoveryTarget(); !ok || target != "https://mcp.example/" {
-		t.Fatalf("self-hosted = %q %v", target, ok)
-	}
-	exchange := McpResourceServer{Resource: "https://idp.example/mcp/1", Hosting: &HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_exchange"}}
-	if target, ok := exchange.DiscoveryTarget(); !ok || target != "https://upstream.example/mcp" {
-		t.Fatalf("token_exchange = %q %v", target, ok)
-	}
-	vault := McpResourceServer{Hosting: &HostedMcpConfiguration{UpstreamURL: "https://upstream.example/mcp", Authentication: "token_vault"}}
-	if _, ok := vault.DiscoveryTarget(); ok {
-		t.Fatal("token_vault is discoverable")
-	}
-}

@@ -39,6 +39,26 @@ func TestDecodeJSON(t *testing.T) {
 	}
 }
 
+func TestDecodeStrictJSON(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"Name":"alice"}`, true},
+		{`{"Name":"alice"} `, true},
+		{`{"Name":"alice","Extra":1}`, false},
+		{`{"Name":"alice"} {}`, false},
+		{`{"Name":"alice"} ]`, false},
+		{`{"Name":"alice"}` + strings.Repeat(" ", maxJSONBodyBytes), false},
+	} {
+		var dest struct{ Name string }
+		req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(tc.body))
+		if err := DecodeStrictJSON(req, &dest); (err == nil) != tc.valid || tc.valid && dest.Name != "alice" {
+			t.Fatalf("valid=%v: got err=%v dest=%+v", tc.valid, err, dest)
+		}
+	}
+}
+
 //spec:covers REQ-PLATFORM-005, EX-PLATFORM-005-01: 未知のプロパティを無視し、既知のプロパティを復号する。
 func TestDecodeJSONIgnoresUnknownProperties_REQ_PLATFORM_005(t *testing.T) {
 	var dest struct{ Name string }

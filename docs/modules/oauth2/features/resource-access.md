@@ -14,7 +14,7 @@
 
 許可は次の論理積である。
 
-1. 呼び出し元のクライアントを認証でき、そのクライアントに束縛した `Active` の `McpResourceServer` がある。
+1. 呼び出し元のクライアントを認証でき、そのクライアントに束縛した `McpGateway` があり、要求の `resource` がその Gateway の上流の接続先の `resource` と一致し、その `McpResourceServer` が `Active` である。以下の「登録」はこの接続先を指す。
 2. ツールと MCP の方法（`idmagic_mcp_operation` と `idmagic_mcp_method`）は、すべての接続先の組み込みの操作である。ほかの操作は、要求した `resource_type` と `relation` の組が登録の `access_rules` にある。
 3. 提示されたトークンが有効で、失効しておらず、要求先のテナントのものであり、`aud` が登録の `resource` を含む。
 4. 送信者制約付きのトークンなら、提示の証明が一致する。
@@ -93,7 +93,7 @@
 
 #### REQ-OAUTH2-062 登録したリソースサーバーは自身の規則の操作だけを提示トークンで評価できる
 
-- 束縛した `Active` の登録を持つクライアントが、モデルの論理積を満たす操作を評価したとき、OAuth2 は、200 と `Cache-Control: no-store`、`decision=true`、スコープ、`delegation_mode`、`authorization_details` を返し、`ResourceAccessEvaluated` を発行する。
+- 束縛した Gateway を持つクライアントが、モデルの論理積を満たす操作を評価したとき、OAuth2 は、200 と `Cache-Control: no-store`、`decision=true`、スコープ、`delegation_mode`、`authorization_details` を返し、`ResourceAccessEvaluated` を発行する。
 - 要求の本文が `subject`、`actor`、`tenant_id` を含むとき、OAuth2 は、その値を判定に使わない。
 - 提示されたトークンが無効、失効、期限切れ、別のテナントのものであるか、`aud` が登録の `resource` を含まない場合、OAuth2 は、200 と `decision=false`、理由 `token_rejected` だけを返し、割当の判定を要求しない。
 - 組が `access_rules` にない場合、OAuth2 は、200 と `decision=false`、理由 `operation_not_registered` を返す。
@@ -102,7 +102,7 @@
 - MCP のツールと方法以外の操作では、OAuth2 は、トークンが規則の `scopes` を一つでも欠くと、200 と `decision=false`、理由 `scope_subset_of_client_scope` を返す。
 - 不許可を返すとき、OAuth2 は、トークンのクレームを返さない。
 - クライアントを認証できない場合、OAuth2 は、401 と `invalid_client` で拒否する。
-- 認証したクライアントに束縛した `Active` の登録がない場合、OAuth2 は、403 と `access_denied` で拒否する。
+- 認証したクライアントに束縛した Gateway がないか、要求の `resource` がその Gateway の上流の接続先でないか、その接続先が `Active` でない場合、OAuth2 は、403 と `access_denied` で拒否する。
 - 組が `access_rules` にない評価を受けたとき、OAuth2 は、トークンと提示の証明を確かめ、拒否の理由を `operation_not_registered` のままにする。
 - トークンが有効で提示の証明が成り立ち、主体を導けた評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に、利用者である主体の `userId`、主体か先頭の行為者である Agent の `agentId`、行為者の Agent の `actorChain` を含める。
 - 評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に応答の `X-Request-ID` と同じ `requestId` を含める。
@@ -142,12 +142,13 @@
 
 #### REQ-OAUTH2-079 評価は登録の上流の宛先への一回限りの交換の許可を発行できる
 
-登録の交換先は、配置方法ごとに一つに決まる。
+交換先は、要求の `resource` が指す Gateway の上流ごとに一つに決まる。
+以下の「登録の交換先」はこの値を指す。
 
-| 登録 | 交換先 |
+| Gateway の上流 | 交換先 |
 | --- | --- |
 | セルフホスト型で、上流の宛先（REQ-OAUTH2-117）を持つ | 宛先の `resource` |
-| マネージド型で、認証の方式が `token_exchange` | `hosting.upstream_url` |
+| マネージド型で、認証の方式が `token_exchange` | 上流の `upstream_url` |
 | それ以外 | なし |
 
 - `token_exchange_resource` を持つ評価が REQ-OAUTH2-062 の論理積を満たし、値が登録の交換先と一致するとき、OAuth2 は、`decision=true` と、有効期間が 60 秒で一回だけ使える `token_exchange_grant` を返す。
@@ -161,16 +162,16 @@
 - 同じ許可の Token Exchange が並行した場合、OAuth2 は、ちょうど一方だけにトークンを発行する。
 - `token_exchange_grant` を `actor_token` か外部ワークロードの `subject_token` とともに受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - 許可を伴う交換で発行したとき、OAuth2 は、`TokenExchanged` の `senderConstraintRebound` を真にする。
-- 許可を伴う Token Exchange の `resource` が、要求したクライアントに束縛した `Active` の登録の上流の宛先と一致するとき、OAuth2 は、`aud` を宛先の `resource`、スコープを宛先の `scopes` にしたトークンを発行し、リフレッシュトークンを返さない。
+- 許可を伴う Token Exchange の `resource` が、要求したクライアントに束縛した Gateway の、接続先が `Active` の上流の宛先と一致するとき、OAuth2 は、`aud` を宛先の `resource`、スコープを宛先の `scopes` にしたトークンを発行し、リフレッシュトークンを返さない。
 - 上流の宛先への交換が宛先の `scopes` の部分集合の `scope` を含むとき、OAuth2 は、そのスコープで発行する。
 - 上流の宛先への交換が宛先の `scopes` を超える `scope` を含む場合、OAuth2 は、400 と `invalid_scope` で拒否する。
 - 上流の宛先への交換では、OAuth2 は、`subject_token` のスコープの部分集合の検査（REQ-OAUTH2-048）を適用せず、Agent の付与（REQ-OAUTH2-060）を `subject_token` のスコープで確かめる。
 - 上流の宛先への交換では、OAuth2 は、クライアントが Token Exchange のグラントと宛先のスコープを登録していなくても、それらを登録したものとして発行の条件を判定する。
 - 主体が Agent の `subject_token` を許可とともに交換したとき、OAuth2 は、発行するトークンの主体を同じ Agent のままにする。
-- 主体が Agent で、`act` が `Active` の登録に束縛したクライアントだけであるトークンを評価するとき、OAuth2 は、そのクライアントを行為者に数えず、主体を導く。
+- 主体が Agent で、`act` が Gateway に束縛したクライアントだけであるトークンを評価するとき、OAuth2 は、そのクライアントを行為者に数えず、主体を導く。
 - `subject_token` の Agent か利用者を失効させた後の評価と交換では、OAuth2 は、許可を発行せず、発行済みの許可でも交換を拒否する。
 - **判断**：許可を評価に載せる。評価は元の鍵の証明を確かめる唯一の場所であり、登録だけを根拠にすると盗んだトークンをゲートウェイへ持ち込める。
-- **判断**：宛先を登録で一つだけ宣言する。ゲートウェイの上流は一つなので、ツールごとに同じ宛先を繰り返させると、入れ忘れたツールだけが上流で失敗する。ツールごとの宣言と登録のデフォルト値を併せ持つ案は、一つの上流に二つの指定方法を作るので採らない。
+- **判断**：宛先を上流ごとに一つだけ宣言する。上流ごとに中継する MCP サーバーは一つなので、ツールごとに同じ宛先を繰り返させると、入れ忘れたツールだけが上流で失敗する。ツールごとの宣言と登録のデフォルト値を併せ持つ案は、一つの上流に二つの指定方法を作るので採らない。
 - **判断**：承認の操作へ許可を出さない。交換の派生は承認を引き継がないので、下流で承認の照合が成り立たない。
 - **判断**：有効期間を短くする。許可は呼び出しごとに得るので、再利用する理由がなく、ゲートウェイの鍵の漏洩の影響を抑える。
 - **判断**：上流の宛先への交換は、宛先のスコープを発行する。ゲートウェイのスコープと上流のスコープは別の名前空間で、元のトークンの部分集合に限ると、上流にゲートウェイのスコープ名を受け入れさせるか、ゲートウェイのトークンに上流のスコープを要求させることになる。広げる根拠は、管理者が登録した宛先と、呼び出しごとに評価が出す一回限りの許可である。Microsoft Entra ID の On-Behalf-Of も、管理者の同意をもとに下流の API のスコープを発行する。

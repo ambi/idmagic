@@ -63,7 +63,7 @@ func evaluateLimited(
 	t.Helper()
 	var event *oauthdomain.ResourceAccessEvaluated
 	decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
+		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 		Limiter: limiter,
 		Emit:    func(recorded spec.DomainEvent) { event, _ = recorded.(*oauthdomain.ResourceAccessEvaluated) },
 	}, in, now)
@@ -163,7 +163,7 @@ func TestResourceAccessLimitCountsOnlyOtherwisePermitted(t *testing.T) {
 		"規則":   {denied, limitAgentToken("a1"), accessports.RelationDecision{Permitted: true}, oauthdomain.ReasonConditionDenied},
 	} {
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: attempt.token}, Relations: &evalRelations{decision: attempt.relations}, Limiter: limiter,
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: attempt.token}, Relations: &evalRelations{decision: attempt.relations}, Limiter: limiter,
 		}, attempt.in, limitNow)
 		if err != nil || decision.Permitted || !slices.Equal(decision.Reasons, []string{attempt.reason}) {
 			t.Fatalf("%s: %+v %v", name, decision, err)
@@ -205,7 +205,7 @@ func TestResourceAccessLimitFailsClosed(t *testing.T) {
 	broken.err = errors.New("counter unavailable")
 	for name, limiter := range map[string]rlports.RateLimiter{"障害": broken, "未配線": nil} {
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: limitAgentToken("a1")},
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: limitAgentToken("a1")},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Limiter: limiter,
 		}, in, limitNow)
 		if err == nil || decision.Permitted {
@@ -227,7 +227,7 @@ func TestResourceAccessLimitConcurrentEvaluations(t *testing.T) {
 	for range attempts {
 		wg.Go(func() {
 			decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: servers, Tokens: evalTokens{result: limitAgentToken("a1")},
+				Servers: servers, Gateways: evalGateway(t, ""), Tokens: evalTokens{result: limitAgentToken("a1")},
 				Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Limiter: limiter,
 			}, limitedRequest(rules.Limit{By: byAgent, MaxRequests: limit, WindowSeconds: 60}), limitNow)
 			if err != nil {
@@ -265,7 +265,7 @@ func TestResourceAccessLimitKeepsApprovalUnclaimed(t *testing.T) {
 	evaluate := func(in ResourceAccessRequest, at time.Time) ResourceAccessDecision {
 		t.Helper()
 		decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
+			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 			Approvals: store, Limiter: limiter,
 		}, in, at)
@@ -322,7 +322,7 @@ func TestResourceAccessLimitDecisionCarriesNoLimitValues(t *testing.T) {
 func limitKeyForTest(t *testing.T, in ResourceAccessRequest, limit rules.Limit) string {
 	t.Helper()
 	servers := evalServer(t)
-	server, err := servers.FindByClientID(evalTenantContext(), evalTenant, evalClient)
+	server, err := servers.FindByResource(evalTenantContext(), evalTenant, evalResource)
 	if err != nil || server == nil {
 		t.Fatalf("server: %v %v", server, err)
 	}

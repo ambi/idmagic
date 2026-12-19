@@ -3,7 +3,7 @@ import { useState } from 'react'
 import {
   AuthenticationAPIError,
   deleteMcpResourceServer,
-  listMcpResourceServers,
+  listMcpResourceServersWithGateways,
   tenantURL,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -64,7 +64,7 @@ export function AdminMcpResourceServersPage({
       list={{
         total: items.length,
         displayed: items.length,
-        onRefresh: async () => setItems(await listMcpResourceServers()),
+        onRefresh: async () => setItems(await listMcpResourceServersWithGateways()),
       }}
       actions={
         <Button nativeButton={false} render={<a href={newURL()} />}>
@@ -146,8 +146,6 @@ export function AdminMcpResourceServersPage({
                     </span>
                   ))}
                 </dd>
-                <dt className="font-medium">{dict.clientIdLabel}</dt>
-                <dd className="break-all font-mono text-xs">{selected.client_id || '—'}</dd>
               </dl>
               <McpConnectionGuide server={selected} />
               <div className="mt-4 flex flex-wrap gap-2">
@@ -196,6 +194,19 @@ export function AdminMcpResourceServersPage({
           title={dict.delete}
           target={target.name || target.resource}
           description={common.deleteResourceDescription}
+          details={
+            target.gateway_id && (
+              <p className="text-sm">
+                {dict.gatewayInUse}{' '}
+                <a
+                  className="underline"
+                  href={tenantURL(`/admin/mcp-gateways/${target.gateway_id}`)}
+                >
+                  MCP Gateway / {target.gateway_path}
+                </a>
+              </p>
+            )
+          }
           confirmLabel={dict.delete}
           busy={busy}
           error={error}

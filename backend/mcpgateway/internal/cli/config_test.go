@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -16,17 +17,32 @@ import (
 )
 
 const validConfig = `listen: 127.0.0.1:8080
-resource: https://mcp.example.test/mcp
-upstream: http://127.0.0.1:9000/mcp
 idmagic:
   realm_url: https://id.example.test/realms/default
   client_id: rs
   client_secret_file: SECRET
-rules:
-  tools:
-    read:
-      deny_when: 'arguments.amount > 100.0'
+upstreams:
+  - resource: https://mcp.example.test/mcp
+    upstream: http://127.0.0.1:9000/mcp
+    rules:
+      tools:
+        read:
+          deny_when: 'arguments.amount > 100.0'
 `
+
+// downstreamOf は最後の上流に下流の宛先を足す設定の断片である。
+func downstreamOf(resource, key string) string {
+	return "    downstream:\n      resource: " + resource + "\n      dpop_key_file: " + key + "\n"
+}
+
+// toolOf は最後の上流の規則にツールを足す設定の断片である。body の各行は規則の項目である。
+func toolOf(name string, body ...string) string {
+	out := "        " + name + ":\n"
+	for _, line := range body {
+		out += "          " + line + "\n"
+	}
+	return out
+}
 
 func writeConfig(t *testing.T, content string) string {
 	t.Helper()
@@ -54,18 +70,18 @@ func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	if !config.Evaluate {
 		t.Fatal("evaluation is off by default")
 	}
-	if got := config.Rules.Evaluate("read", `{"amount":101}`, time.Time{}); got.Outcome != rules.Deny {
+	if got := config.Upstreams[0].Rules.Evaluate("read", `{"amount":101}`, time.Time{}); got.Outcome != rules.Deny {
 		t.Fatalf("rule result = %+v", got)
 	}
 }
 
 func TestLoadConfigAcceptsEnvoyExtAuthzWithoutUpstream(t *testing.T) {
-	content := "mode: envoy_ext_authz\n" + strings.ReplaceAll(validConfig, "upstream: http://127.0.0.1:9000/mcp\n", "")
+	content := "mode: envoy_ext_authz\n" + strings.ReplaceAll(validConfig, "    upstream: http://127.0.0.1:9000/mcp\n", "")
 	config, err := LoadConfig(writeConfig(t, content))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !config.EnvoyExtAuthz || config.Upstream != nil {
+	if !config.EnvoyExtAuthz || config.Upstreams[0].Upstream != nil {
 		t.Fatalf("config = %+v", config)
 	}
 }
@@ -85,7 +101,7 @@ func TestLoadConfigReadsTheDownstreamKey(t *testing.T) {
 		if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, err = LoadConfig(writeConfig(t, validConfig+"downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: "+path+"\n"))
+		_, err = LoadConfig(writeConfig(t, validConfig+downstreamOf("https://down.example/mcp", path)))
 		return err
 	}
 	if err := load(elliptic.P256()); err != nil {
@@ -105,6 +121,10 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		}
 		return strings.ReplaceAll(validConfig, from, to)
 	}
+	_, upstreamConfigPart, ok := strings.Cut(validConfig, "upstreams:")
+	if !ok {
+		t.Fatal("fixture has no upstreams")
+	}
 	cases := map[string]string{
 		"unknown key":                 validConfig + "surprise: true\n",
 		"no listen":                   replace("listen: 127.0.0.1:8080\n", ""),
@@ -121,15 +141,20 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		"bad timeout":                 replace("  client_id: rs\n", "  client_id: rs\n  timeout: soon\n"),
 		"unknown mode":                "mode: sidecar\n" + validConfig,
 		"envoy with upstream":         "mode: envoy_ext_authz\n" + validConfig,
-		"proxy no upstream":           "mode: proxy\n" + replace("upstream: http://127.0.0.1:9000/mcp\n", ""),
-		"downstream without key":      validConfig + "downstream:\n  resource: https://down.example/mcp\n",
-		"plain downstream":            validConfig + "downstream:\n  resource: http://down.example/mcp\n  dpop_key_file: SECRET\n",
-		"downstream key is not a key": validConfig + "downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: SECRET\n",
+		"proxy no upstream":           "mode: proxy\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", ""),
+		"downstream without key":      validConfig + "    downstream:\n      resource: https://down.example/mcp\n",
+		"plain downstream":            validConfig + downstreamOf("http://down.example/mcp", "SECRET"),
+		"downstream key is not a key": validConfig + downstreamOf("https://down.example/mcp", "SECRET"),
+		"no upstreams":                replace("upstreams:"+upstreamConfigPart, ""),
+		"same path":                   validConfig + sibling("https://other.example.test/mcp"),
+		"prefix path":                 validConfig + sibling("https://mcp.example.test/mcp/admin"),
+		"root path":                   validConfig + sibling("https://mcp.example.test"),
+		"too many upstreams":          validConfig + manySiblings(maxUpstreams),
 		"removed catalog":             validConfig + "catalog: true\n",
 		"evaluate without client":     replace("  client_id: rs\n", "  evaluate: true\n"),
-		"local approval":              replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval: true\n",
-		"local approval condition":    replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + "    write:\n      require_approval_when: \"arguments.amount > 1.0\"\n",
-		"envoy with downstream":       "mode: envoy_ext_authz\n" + replace("upstream: http://127.0.0.1:9000/mcp\n", "") + "downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: SECRET\n",
+		"local approval":              replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + toolOf("write", "require_approval: true"),
+		"local approval condition":    replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + toolOf("write", `require_approval_when: "arguments.amount > 1.0"`),
+		"envoy with downstream":       "mode: envoy_ext_authz\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", "") + downstreamOf("https://down.example/mcp", "SECRET"),
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -154,8 +179,8 @@ func TestLoadConfigWithoutEvaluation(t *testing.T) {
 	if config.Evaluate || config.ClientID != "" || config.ClientSecret != "" {
 		t.Fatalf("config = %+v", config)
 	}
-	limited, err := LoadConfig(writeConfig(t, local+"    write:\n      limits:\n        - {by: [agent], max_requests: 1, window_seconds: 60}\n"))
-	if err != nil || len(limited.Rules.Limits("write")) != 1 {
+	limited, err := LoadConfig(writeConfig(t, local+toolOf("write", "limits:", "  - {by: [agent], max_requests: 1, window_seconds: 60}")))
+	if err != nil || len(limited.Upstreams[0].Rules.Limits("write")) != 1 {
 		t.Fatalf("上限を持つ評価のない構成 = %v", err)
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -170,7 +195,58 @@ func TestLoadConfigWithoutEvaluation(t *testing.T) {
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadConfig(writeConfig(t, local+"downstream:\n  resource: https://down.example/mcp\n  dpop_key_file: "+path+"\n")); err == nil {
+	if _, err := LoadConfig(writeConfig(t, local+downstreamOf("https://down.example/mcp", path))); err == nil {
 		t.Fatal("accepted a downstream exchange without evaluation")
+	}
+}
+
+// sibling は上流の一覧へ resource の上流を一つ足す設定の断片である。
+func sibling(resource string) string {
+	return "  - resource: " + resource + "\n    upstream: http://127.0.0.1:9001/mcp\n"
+}
+
+// manySiblings は経路の重ならない n 個の上流を足す。
+func manySiblings(n int) string {
+	out := ""
+	for i := range n {
+		out += sibling("https://mcp.example.test/other-" + strconv.Itoa(i))
+	}
+	return out
+}
+
+//spec:covers REQ-MCPGATEWAY-022: 経路の重ならない複数の上流を、それぞれの規則と下流の宛先で読む
+func TestLoadConfigReadsSeveralUpstreams(t *testing.T) {
+	keyFile := func() string {
+		t.Helper()
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "key.pem")
+		if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	config, err := LoadConfig(writeConfig(t, validConfig+downstreamOf("https://documents.example/mcp", keyFile())+
+		sibling("https://mcp.example.test/files")+"    rules:\n      tools:\n"+toolOf("upload", "impact: reversible")+
+		downstreamOf("https://files.example/mcp", keyFile())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Upstreams) != 2 || config.Upstreams[1].Resource.Path != "/files" || !config.Upstreams[1].Rules.Has("upload") || config.Upstreams[0].Rules.Has("upload") {
+		t.Fatalf("upstreams = %+v", config.Upstreams)
+	}
+	first, second := config.Upstreams[0], config.Upstreams[1]
+	if first.DownstreamResource != "https://documents.example/mcp" || second.DownstreamResource != "https://files.example/mcp" ||
+		first.DownstreamKey == nil || second.DownstreamKey == nil || first.DownstreamKey.Equal(second.DownstreamKey) {
+		t.Fatal("downstream destinations or keys were not kept separate")
+	}
+	if _, err := LoadConfig(writeConfig(t, validConfig+manySiblings(maxUpstreams-1))); err != nil {
+		t.Fatalf("%d upstreams: %v", maxUpstreams, err)
 	}
 }

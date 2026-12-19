@@ -62,14 +62,14 @@ func DiscoveredToolsFromListed(listed []mcp.ListedTool) ([]DiscoveredTool, bool,
 	return tools, complete, nil
 }
 
-// DiscoveryTarget は取得の宛先を返す。セルフホスト型は登録の resource、token_exchange の上流のマネージド型は
-// 上流 URL で、ほかのマネージド型は取得できない (REQ-OAUTH2-095)。
-func (m McpResourceServer) DiscoveryTarget() (string, bool) {
-	if m.Hosting == nil {
-		return m.Resource, true
+// DiscoveryTarget は上流からの取得の宛先を返す。セルフホスト型は上流の接続先の resource、token_exchange の
+// マネージド型の上流は上流 URL で、ほかのマネージド型の上流は取得できない (REQ-OAUTH2-095)。
+func (g McpGateway) DiscoveryTarget(upstream McpGatewayUpstream, server McpResourceServer) (string, bool) {
+	if !g.IsManaged() {
+		return server.Resource, true
 	}
-	if m.Hosting.Authentication == "token_exchange" {
-		return m.Hosting.UpstreamURL, true
+	if upstream.Authentication == "token_exchange" {
+		return upstream.UpstreamURL, true
 	}
 	return "", false
 }
