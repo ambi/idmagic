@@ -219,11 +219,6 @@
   color: var(--admin-theme-link);
 }
 
-[data-admin-theme] header [aria-pressed="true"] {
-  background-color: var(--admin-theme-interactive);
-  color: var(--admin-theme-on-color);
-}
-
 [data-admin-theme] :is(input, select, textarea):focus {
   border-color: var(--admin-theme-focus);
 }

@@ -1,9 +1,9 @@
 import { adminDirectoryConnectorsDictionary } from '../../src/features/admin-directory-connectors/AdminDirectoryConnectorsPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { delegatedAuthenticationDictionary } from '../../src/features/admin-directory-connectors/DelegatedAuthenticationPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  selectDisplayLanguage,
   clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLogin,
@@ -29,7 +29,7 @@ test('Directory connector creation shows the enrollment token once', async () =>
       '/admin/directory-connectors/new',
       'admin-directory-connector-create',
     )
-    await clickButtonByText(view, commonDictionary.en.japanese)
+    await selectDisplayLanguage(view, 'ja')
     await setInputValue(view, '#display_name', displayName)
     await clickEnabledButtonByText(view, adminDirectoryConnectorsDictionary.ja.create)
     await waitForText(view, adminDirectoryConnectorsDictionary.ja.tokenNotice)

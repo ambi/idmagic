@@ -1,8 +1,8 @@
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  selectDisplayLanguage,
   clickEnabledButtonByText,
   clickLinkByHrefSuffix,
   clickLinkByText,
@@ -25,7 +25,7 @@ test('administrator registers Microsoft Entra ID, adds a domain and revisits its
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications/new', 'admin-application-create')
-    await clickButtonByText(view, commonDictionary.en.japanese)
+    await selectDisplayLanguage(view, 'ja')
     await clickLinkByHrefSuffix(view, '/admin/applications/entra-id/new')
     await waitForPage(view, 'admin-entra-id-register')
     originalAttributes = (await view.evaluate(`(async () => {

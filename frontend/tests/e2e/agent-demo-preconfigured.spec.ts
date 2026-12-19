@@ -1,6 +1,5 @@
 import { accountApprovalsDictionary } from '../../src/features/account/AccountApprovalsPage.i18n'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
-import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { permissionImpactDictionary } from '../../src/components/PermissionImpact.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -44,7 +43,7 @@ async function last(scenario: string): Promise<Step | undefined> {
   return ((await post('/api/run', { scenario })) as { steps: Step[] }).steps.at(-1)
 }
 
-//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、一覧を段階の割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
+//spec:covers REQ-OAUTH2-088, REQ-OAUTH2-087, REQ-IDMANAGEMENT-105, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-MCPGATEWAY-015, REQ-OAUTH2-065, REQ-OAUTH2-098, REQ-MCPGATEWAY-013, REQ-IDMANAGEMENT-107: 管理者のログインだけで設定済みの開始点を作り、一覧を段階の割当で絞り、承認した削除を一度だけ転送し、Agent の詳細から判定の記録へ移る。
 test('administrator starts the agent demo preconfigured and widens its stage', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-preconfigured-${process.pid}`)
@@ -144,18 +143,8 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
       return (await api.getAdminAgent(${JSON.stringify(decodeURIComponent(agentID))})).name
     })()`)
 
-    // 削除に人の承認を求める。明細の種類は設定済みの開始点が「取り消せない変更」の影響で作った。
-    await view.navigate(`${uiOrigin}${serverPath}/edit`)
-    await waitForPage(view, 'admin-mcp-resource-server-edit')
-    const deleteRow = Number(
-      await view.evaluate(
-        `[...document.querySelectorAll('[id^="tool-name-"]')].findIndex((node) => node.value === 'delete_document')`,
-      ),
-    )
-    await view.evaluate(`document.querySelector('#rule-approval-${deleteRow}').click()`)
-    await setInputValue(view, `#rule-detail-type-${deleteRow}`, 'document_deletion')
-    await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
-    await waitForPage(view, 'admin-mcp-resource-servers')
+    // 削除に人の承認を求める規則は、デモが配布するゲートウェイの設定 (rules.tools) が持つ
+    // (REQ-MCPGATEWAY-016)。IdMagic の接続先の画面では設定しない。
 
     // Agent の段階を「すべて」へ広げると、トークンを取り直さずに一覧へ更新と削除が加わる。
     await assignStage(view, serverPath, 'agent', agentName, 'use_all')

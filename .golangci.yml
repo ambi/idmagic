@@ -1,7 +1,8 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # CI はビルドキャッシュなしで型検査から始める。モジュールが増えて 2026-12 に 5 分を超えたので広げる。
+  timeout: 10m
 
 linters:
   default: none

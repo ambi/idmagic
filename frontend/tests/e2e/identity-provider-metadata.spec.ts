@@ -1,8 +1,8 @@
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { identityProvidersDictionary } from '../../src/features/admin-identity-providers/AdminIdentityProvidersPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  selectDisplayLanguage,
   clickEnabledButtonByText,
   navigateAndLogin,
   openWebView,
@@ -30,7 +30,7 @@ test('metadata input assistance rejects a local issuer and keeps manual configur
   const view = await openWebView({ width: 1280, height: 1800 })
   try {
     await navigateAndLogin(view, '/admin/identity-providers/new', 'admin-identity-provider-create')
-    await clickButtonByText(view, commonDictionary.en.english)
+    await selectDisplayLanguage(view, 'en')
     await fill(view, identityProvidersDictionary.en.displayName, 'Metadata preview E2E')
     await fill(view, identityProvidersDictionary.en.issuer, 'https://127.0.0.1')
     await clickButtonByText(view, identityProvidersDictionary.en.fetchMetadata)

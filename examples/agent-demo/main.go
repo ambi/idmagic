@@ -594,7 +594,7 @@ func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	if details == nil {
 		return map[string]any{"steps": append(steps, step{
 			Title: "承認を依頼できません", Outcome: "denied", Specs: approvalSpecs,
-			Detail: "応答に承認を求める明細がありません。「文書の削除」に人の承認と認可詳細の種類を設定し、Agent に削除を割り当てたか確かめてください。",
+			Detail: "応答に承認を求める明細がありません。ゲートウェイの設定の規則が「文書の削除」に人の承認を求めているか、Agent に削除を割り当てたか確かめてください。",
 		})}, nil
 	}
 	d.mu.Lock()

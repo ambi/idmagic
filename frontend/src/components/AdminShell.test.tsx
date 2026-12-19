@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../test/globals'
+import { chooseDisplayLanguage } from '../test/displayLanguage'
 import { renderWithRouter } from '../test/renderWithRouter'
 import { AdminShell } from './AdminShell'
 import { AdminTheme } from './AdminTheme'
@@ -100,7 +101,7 @@ describe('AdminShell', () => {
       screen.getByRole('navigation', { name: shellDictionary.ja.breadcrumb }),
     ).toHaveTextContent(shellDictionary.ja.adminConsole)
 
-    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    await chooseDisplayLanguage('en')
 
     expect(
       screen.getByRole('navigation', { name: shellDictionary.en.breadcrumb }),

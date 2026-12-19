@@ -1,6 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
 import type { McpResourceServer } from '../../types'
+import { chooseDisplayLanguage } from '../../test/displayLanguage'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServersPage } from './AdminMcpResourceServersPage'
@@ -128,7 +129,7 @@ describe('AdminMcpResourceServersPage', () => {
       'href',
       '/admin/mcp-resource-servers/two/edit',
     )
-    fireEvent.click(screen.getByRole('button', { name: '日本語' }))
+    await chooseDisplayLanguage('ja')
     expect(within(table).getByText('有効')).toBeInTheDocument()
     expect(within(table).getByText('無効')).toBeInTheDocument()
   })

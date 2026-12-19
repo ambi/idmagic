@@ -22,3 +22,10 @@ export function parseLocaleTag(tag: string | null | undefined): Locale | undefin
   const primary = tag.split('-')[0]?.toLowerCase()
   return isSupportedLocale(primary) ? primary : undefined
 }
+
+// 言語の切り替えでは、各言語をその言語自身の名称で示す。今の表示言語を読めない利用者も
+// 自分の言語を見つけられるよう、表示言語の辞書では翻訳しない。
+export const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
+  ja: '日本語',
+  en: 'English',
+}

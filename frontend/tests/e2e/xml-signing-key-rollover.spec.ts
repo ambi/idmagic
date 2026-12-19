@@ -1,9 +1,9 @@
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { xmlFederationKeyDictionary } from '../../src/features/admin-keys/XmlFederationKeyPage.i18n'
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  selectDisplayLanguage,
   navigateAndLogin,
   openWebView,
   registerMicrosoft365InPage,
@@ -74,7 +74,7 @@ test('administrator prepares the shared XML key and activates it after every tru
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, rolloverPath, 'admin-xml-federation-key')
-    await clickButtonByText(view, commonDictionary.en.japanese)
+    await selectDisplayLanguage(view, 'ja')
     const setup = JSON.parse(
       (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')

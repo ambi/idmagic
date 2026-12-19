@@ -214,3 +214,61 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		t.Fatalf("別のツールの申告を使用=%v", body)
 	}
 }
+
+// Agent が拒否の明細のまま CIBA で依頼した承認は、起票した登録もツールの識別子も持たない。
+// 明細の接続先とツール名から公開ツールの影響度を引かなければ、削除のような取り消せない操作が
+// 「未登録」と表示される。登録にないツール名と、無効にした接続先は解決しない。
+//
+//spec:covers REQ-OAUTH2-098: 承認の明細 idmagic_approved_operation の接続先と同名の公開ツールの影響度を、その種類の影響度として示す。
+func TestApprovalDetailImpactFromPublishedTool(t *testing.T) {
+	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
+	module := oauth2.NewMemoryModule()
+	e, _ := impactAdmin(t, module)
+	csrf, cookie := adminCSRF(t, e)
+	hint := map[string]any{"changes": "irreversible", "personal_data": false}
+	payload := validMcpResourceServerPayload()
+	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "delete_document", "display_name": "Delete", "impact": hint}}}
+	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
+	resource := server["resource"].(string)
+	id, err := spec.NewUUIDv4()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"mcp"}, RequestedAt: now, ExpiresAt: now.Add(time.Minute)}
+	impactOf := func(detail spec.AuthorizationDetail) any {
+		t.Helper()
+		request.AuthorizationDetails = []spec.AuthorizationDetail{detail}
+		if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		body := impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
+		impacts, _ := body["detail_impacts"].(map[string]any)
+		return impacts[spec.ApprovedOperationDetailType]
+	}
+	operation := spec.AuthorizationDetail{Type: spec.ApprovedOperationDetailType, Locations: []string{resource}, Actions: []string{"invoke"}, Identifier: "delete_document"}
+	if got := impactOf(operation); !reflect.DeepEqual(got, hint) {
+		t.Fatalf("公開ツールの影響度=%v", got)
+	}
+	unknown := operation
+	unknown.Identifier = "missing_tool"
+	if got := impactOf(unknown); got != nil {
+		t.Fatalf("登録にないツールを解決=%v", got)
+	}
+	elsewhere := operation
+	elsewhere.Locations = []string{resource, "https://unregistered.example/mcp"}
+	if got := impactOf(elsewhere); got != nil {
+		t.Fatalf("解決できない接続先を含むのに解決=%v", got)
+	}
+	stored, err := module.McpResourceServerRepo.FindByResource(ctx, tenancydomain.DefaultTenantID, resource)
+	if err != nil || stored == nil {
+		t.Fatalf("接続先=%v %v", stored, err)
+	}
+	stored.State = oauthdomain.McpResourceServerDisabled
+	if err := module.McpResourceServerRepo.Save(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+	if got := impactOf(operation); got != nil {
+		t.Fatalf("無効な接続先を解決=%v", got)
+	}
+}

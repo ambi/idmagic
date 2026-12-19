@@ -16,6 +16,8 @@ import {
 } from './chrome-profiles'
 import { createWebViewProcessLease } from './webview-process-lease'
 import { POLL_INTERVAL_MS } from './polling'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import type { Locale } from '../../src/lib/i18n'
 
 export { POLL_INTERVAL_MS } from './polling'
 
@@ -773,6 +775,35 @@ export async function clickButtonByText(view: Bun.WebView, text: string): Promis
   })()`)
   const error = buttonClickError(result, text)
   if (error) throw error
+}
+
+// selectDisplayLanguage はヘッダーの言語の切り替えを開き、指定した言語を選ぶ。切り替えの名前は
+// 表示言語で替わるので、どちらの辞書の名前で始まるボタンでも受け付ける。
+export async function selectDisplayLanguage(view: Bun.WebView, locale: Locale): Promise<void> {
+  const labels = [
+    commonDictionary.ja.languageSwitcherLabel,
+    commonDictionary.en.languageSwitcherLabel,
+  ]
+  const opened = await view.evaluate(`(() => {
+    const trigger = [...document.querySelectorAll('button[aria-haspopup="menu"]')]
+      .find((button) => ${JSON.stringify(labels)}.some((label) => (button.getAttribute('aria-label') ?? '').startsWith(label)))
+    if (!trigger) return false
+    trigger.click()
+    return true
+  })()`)
+  if (opened !== true) throw new Error('language switcher not found')
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const chosen = await view.evaluate(`(() => {
+      const option = document.querySelector('[role="menuitemradio"][lang=${JSON.stringify(locale)}]')
+      if (!option) return false
+      option.click()
+      return true
+    })()`)
+    if (chosen === true) return
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+  throw new Error(`language option not found: ${locale}`)
 }
 
 export async function clickEnabledButtonByText(

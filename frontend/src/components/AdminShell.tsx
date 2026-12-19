@@ -64,7 +64,7 @@ export function AdminShell({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <LanguageSwitcher className="hidden sm:flex" />
+            <LanguageSwitcher />
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={

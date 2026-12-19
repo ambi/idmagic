@@ -1,12 +1,12 @@
 import { adminDirectoryConnectorsDictionary } from '../../src/features/admin-directory-connectors/AdminDirectoryConnectorsPage.i18n'
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
   openWebView,
   navigateAndLogin,
   waitForPage,
   clickButtonByText,
+  selectDisplayLanguage,
   registerMicrosoft365InPage,
   removeEntraFederationInPage,
   setInputValue,
@@ -35,7 +35,7 @@ async function registerApplication(view: Bun.WebView): Promise<string> {
 // openAddPage は、ログインして Microsoft Entra ID のアプリを登録し、そのアプリのドメインの追加の画面を開く。
 async function openAddPage(view: Bun.WebView): Promise<string> {
   await navigateAndLogin(view, '/admin/applications', 'admin-applications')
-  await clickButtonByText(view, commonDictionary.en.japanese)
+  await selectDisplayLanguage(view, 'ja')
   const applicationID = await registerApplication(view)
   await view.navigate(`${uiOrigin}/admin/applications/${applicationID}/entra/new`)
   await waitForPage(view, 'admin-entra-federation-add')
