@@ -280,9 +280,9 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### EX-MCPGATEWAY-003-01 許可されたツールの呼び出しだけが上流で実行される
 
-- **前提**：Agent に `read_document` は割り当てられ、`delete_document` は割り当てられていない。
+- **前提**：規則が `read_document` を `impact: none` にし、`delete_document` に変更度を書かない。Agent には接続先の「読み取りだけ」の段階が割り当てられ、トークンには `mcp.read` だけが載る。
 - **操作**：`read_document`、`delete_document` の順に呼ぶ。
-- **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 になり実行しない。
+- **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 と `scope="mcp.destructive"` の `insufficient_scope` になり実行しない。
 
 #### EX-MCPGATEWAY-003-02 評価できないときは上流へ届かない
 
@@ -292,13 +292,13 @@ MCP クライアントは `resource` を宛先としてトークンを取得し�
 
 #### EX-MCPGATEWAY-007-01 Envoy の背後でも不許可の呼び出しは上流へ届かない
 
-- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、`read_document` だけが割り当てられている。
+- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、規則が `read_document` だけを `impact: none` にし、トークンには `mcp.read` だけが載る。
 - **操作**：`read_document`、`delete_document` の順に Envoy へ送る。
 - **結果**：`read_document` は資格情報のない要求として上流へ一回届き、`delete_document` はゲートウェイの 403 と `-32000` になり上流へ届かない。
 
 #### EX-MCPGATEWAY-017-01 規則の引数の条件が金額の閾値を判定する
 
-- **前提**：`send_payment` が割り当てられ、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
+- **前提**：`send_payment` を含む段階が割り当てられ、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
 - **操作**：`send_payment` を `amount` が 80 と 150 で呼ぶ。
 - **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。IdMagic には 150 の評価が理由 `condition_denied` と規則の版とともに記録される。
 

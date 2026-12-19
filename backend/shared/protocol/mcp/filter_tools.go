@@ -7,7 +7,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,31 +15,16 @@ import (
 
 const maxFilteredToolsListBytes = 4 << 20
 
-// ValidAllowedTools は評価サーバーから受けた一覧を検証する。nil は未対応の応答であり、空の一覧とは区別する。
-func ValidAllowedTools(names []string) bool {
-	if names == nil || len(names) > 100 {
-		return false
-	}
-	seen := map[string]bool{}
-	for _, name := range names {
-		if name == "" || utf8.RuneCountInString(name) > 128 || seen[name] {
-			return false
-		}
-		seen[name] = true
-	}
-	return true
-}
-
-// FilterToolsListResponse は上流の一ページを検査し、指定された名前の定義だけを返す。
+// FilterToolsListResponse は上流の一ページを検査し、keep が真を返す名前の定義だけを返す (REQ-MCPGATEWAY-015)。
 // 上限まで読み切ってから本文を差し替え、未検査の SSE の断片を呼び出し元へ渡さない。
-func FilterToolsListResponse(response *http.Response, id json.RawMessage, allowed []string) error {
+func FilterToolsListResponse(response *http.Response, id json.RawMessage, keep func(name string) bool) error {
 	if response == nil || response.Body == nil {
 		return errors.New("tools/list has no response body")
 	}
 	originalBody := response.Body
 	defer func() { _ = originalBody.Close() }()
 	content, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
-	if err != nil || response.StatusCode != http.StatusOK || !ValidAllowedTools(allowed) || (response.Header.Get("Content-Encoding") != "" && response.Header.Get("Content-Encoding") != "identity") {
+	if err != nil || response.StatusCode != http.StatusOK || keep == nil || (response.Header.Get("Content-Encoding") != "" && response.Header.Get("Content-Encoding") != "identity") {
 		return errors.New("tools/list response is not supported")
 	}
 	raw, err := readToolsListBody(response.Body, 30*time.Second)
@@ -51,7 +35,7 @@ func FilterToolsListResponse(response *http.Response, id json.RawMessage, allowe
 	if err != nil {
 		return err
 	}
-	filtered, err := filterToolsListMessage(message, id, allowed)
+	filtered, err := filterToolsListMessage(message, id, keep)
 	if err != nil {
 		return err
 	}
@@ -119,7 +103,7 @@ func toolsListMessage(raw []byte, content string) ([]byte, error) {
 	return found, nil
 }
 
-func filterToolsListMessage(raw, id json.RawMessage, allowed []string) ([]byte, error) {
+func filterToolsListMessage(raw, id json.RawMessage, keep func(name string) bool) ([]byte, error) {
 	if !utf8.Valid(raw) {
 		return nil, errors.New("tools/list response is not UTF-8")
 	}
@@ -148,7 +132,7 @@ func filterToolsListMessage(raw, id json.RawMessage, allowed []string) ([]byte, 
 			return nil, errors.New("tools/list has invalid or duplicate tool names")
 		}
 		seen[name] = true
-		if slices.Contains(allowed, name) {
+		if keep(name) {
 			kept = append(kept, tool)
 		}
 	}

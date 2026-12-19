@@ -61,7 +61,7 @@ func evaluateLimited(
 	t.Helper()
 	var event *oauthdomain.ResourceAccessEvaluated
 	decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t, evalRule, toolEvaluationRule("d2")), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
+		Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 		Limiter: limiter,
 		Emit:    func(recorded spec.DomainEvent) { event, _ = recorded.(*oauthdomain.ResourceAccessEvaluated) },
 	}, in, now)
@@ -161,7 +161,7 @@ func TestResourceAccessLimitCountsOnlyOtherwisePermitted(t *testing.T) {
 		"規則":   {denied, limitAgentToken("a1"), accessports.RelationDecision{Permitted: true}, oauthdomain.ReasonConditionDenied},
 	} {
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t, evalRule), Tokens: evalTokens{result: attempt.token}, Relations: &evalRelations{decision: attempt.relations}, Limiter: limiter,
+			Servers: evalServer(t), Tokens: evalTokens{result: attempt.token}, Relations: &evalRelations{decision: attempt.relations}, Limiter: limiter,
 		}, attempt.in, limitNow)
 		if err != nil || decision.Permitted || !slices.Equal(decision.Reasons, []string{attempt.reason}) {
 			t.Fatalf("%s: %+v %v", name, decision, err)
@@ -203,7 +203,7 @@ func TestResourceAccessLimitFailsClosed(t *testing.T) {
 	broken.err = errors.New("counter unavailable")
 	for name, limiter := range map[string]rlports.RateLimiter{"障害": broken, "未配線": nil} {
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t, evalRule), Tokens: evalTokens{result: limitAgentToken("a1")},
+			Servers: evalServer(t), Tokens: evalTokens{result: limitAgentToken("a1")},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Limiter: limiter,
 		}, in, limitNow)
 		if err == nil || decision.Permitted {
@@ -218,7 +218,7 @@ func TestResourceAccessLimitFailsClosed(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 並行した評価の許可の合計が上限と等しいこと
 func TestResourceAccessLimitConcurrentEvaluations(t *testing.T) {
 	const limit, attempts = 7, 64
-	servers := evalServer(t, evalRule)
+	servers := evalServer(t)
 	limiter := newRecordingLimiter()
 	permitted := make(chan bool, attempts)
 	var wg sync.WaitGroup
@@ -263,7 +263,7 @@ func TestResourceAccessLimitKeepsApprovalUnclaimed(t *testing.T) {
 	evaluate := func(in ResourceAccessRequest, at time.Time) ResourceAccessDecision {
 		t.Helper()
 		decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t, approvedRule()), Tokens: evalTokens{result: approvedToken()},
+			Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 			Approvals: store, Limiter: limiter,
 		}, in, at)
@@ -319,7 +319,7 @@ func TestResourceAccessLimitDecisionCarriesNoLimitValues(t *testing.T) {
 
 func limitKeyForTest(t *testing.T, in ResourceAccessRequest, limit rules.Limit) string {
 	t.Helper()
-	servers := evalServer(t, evalRule)
+	servers := evalServer(t)
 	server, err := servers.FindByClientID(evalTenantContext(), evalTenant, evalClient)
 	if err != nil || server == nil {
 		t.Fatalf("server: %v %v", server, err)

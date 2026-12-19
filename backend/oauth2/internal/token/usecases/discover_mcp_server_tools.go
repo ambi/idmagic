@@ -34,7 +34,7 @@ var discoveryRate = rlports.RateLimitPolicyConfig{MaxRequests: 6, WindowSeconds:
 var (
 	// ErrMcpServerNotFound は取得を求めた登録がテナントにないことを表す。
 	ErrMcpServerNotFound = errors.New("MCP resource server not found")
-	// ErrMcpServerNotDiscoverable は登録が Active のセルフホスト型でないか、resource が取得の宛先にできないことを表す。
+	// ErrMcpServerNotDiscoverable は登録が Active でないか、取得の宛先がないか、宛先が HTTPS の公開 URL でないことを表す。
 	ErrMcpServerNotDiscoverable = errors.New("MCP resource server cannot be discovered")
 	// ErrDiscoveryUnavailable は流量制限を実行できないことを表す。外へは接続していない。
 	ErrDiscoveryUnavailable = errors.New("MCP tool discovery is unavailable")
@@ -47,12 +47,11 @@ func (e *DiscoveryRateLimitedError) Error() string { return "MCP tool discovery 
 
 // McpToolDiscoveryDeps は取得の作用である。Fetcher は宛先を制限した外向きの通信である。
 type McpToolDiscoveryDeps struct {
-	Servers  oauthports.McpResourceServerRepository
-	Catalogs oauthports.McpToolCatalogRepository
-	Limiter  rlports.RateLimiter
-	Fetcher  oauthports.McpServerFetcher
-	Tokens   oauthports.TokenIssuer
-	Emit     func(spec.DomainEvent)
+	Servers oauthports.McpResourceServerRepository
+	Limiter rlports.RateLimiter
+	Fetcher oauthports.McpServerFetcher
+	Tokens  oauthports.TokenIssuer
+	Emit    func(spec.DomainEvent)
 }
 
 // McpToolDiscoveryRequest は操作した管理者と、テナントの issuer である。
@@ -69,21 +68,21 @@ type DiscoveredMetadata struct {
 	IssuerTrusted        bool
 }
 
-// DiscoveredTools は一覧の取得の結果である。件数と complete は fetched のときだけ意味を持つ。
+// DiscoveredTools は一覧の取得の結果である。Items と Complete は fetched のときだけ意味を持つ。
 type DiscoveredTools struct {
 	Status   oauthdomain.ToolsStatus
-	Count    int
+	Items    []oauthdomain.DiscoveredTool
 	Complete bool
 }
 
-// McpToolDiscoveryResult は取得の結果である。取得した一覧はカタログに保存し、ここには含めない。
+// McpToolDiscoveryResult は取得の結果である。取得したツールは保存しない (REQ-OAUTH2-095)。
 type McpToolDiscoveryResult struct {
 	Metadata DiscoveredMetadata
 	Tools    DiscoveredTools
 }
 
-// DiscoverMcpServerTools は、PRM が IdMagic を認可サーバーとして宣言したセルフホスト型の登録から、
-// 一覧取得用のトークンで tools/list を取得してカタログに保存する (REQ-OAUTH2-095)。登録は変えない。
+// DiscoverMcpServerTools は、PRM が IdMagic を認可サーバーとして宣言した取得の宛先から、一覧取得用のトークンで
+// tools/list を取得し、Gateway の規則の候補として返す (REQ-OAUTH2-095)。登録も取得したツールも保存しない。
 func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in McpToolDiscoveryRequest, now time.Time) (*McpToolDiscoveryResult, error) {
 	server, err := deps.Servers.FindByID(ctx, in.TenantID, in.ServerID)
 	if err != nil {
@@ -92,7 +91,8 @@ func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in M
 	if server == nil {
 		return nil, ErrMcpServerNotFound
 	}
-	if !server.IsActive() || server.Hosting != nil || oauthdomain.ValidateMcpUpstreamURL(server.Resource) != nil {
+	target, discoverable := server.DiscoveryTarget()
+	if !server.IsActive() || !discoverable || oauthdomain.ValidateMcpUpstreamURL(target) != nil {
 		return nil, ErrMcpServerNotDiscoverable
 	}
 	if deps.Limiter == nil {
@@ -109,37 +109,23 @@ func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in M
 	ctx, cancel := context.WithTimeout(ctx, discoveryOverallTimeout)
 	defer cancel()
 	result := &McpToolDiscoveryResult{Tools: DiscoveredTools{Status: oauthdomain.ToolsSkipped}}
-	metadata := fetchMetadata(ctx, deps.Fetcher, server.Resource, &result.Metadata)
+	metadata := fetchMetadata(ctx, deps.Fetcher, target, &result.Metadata)
 	if metadata != nil {
 		result.Metadata.AuthorizationServers = metadata.AuthorizationServers
 		result.Metadata.ScopesSupported = metadata.ScopesSupported
 		result.Metadata.IssuerTrusted = metadata.Trusts(in.Issuer)
 	}
 	if metadata != nil && result.Metadata.IssuerTrusted {
-		catalog, status, err := fetchTools(ctx, deps, server, metadata.SupportsES256DPoP(), now)
+		tools, err := fetchTools(ctx, deps, server, target, metadata.SupportsES256DPoP(), now)
 		if err != nil {
 			return nil, err
 		}
-		result.Tools.Status = status
-		if catalog != nil {
-			// 取得の経路はゲートウェイの設定を知らないので、報告された宛先を引き継ぐ (REQ-OAUTH2-095)。
-			previous, err := deps.Catalogs.Find(ctx, server.TenantID, server.ID)
-			if err != nil {
-				return nil, err
-			}
-			if previous != nil {
-				catalog.DownstreamResource = previous.DownstreamResource
-			}
-			if err := deps.Catalogs.Save(ctx, catalog); err != nil {
-				return nil, err
-			}
-			result.Tools.Count, result.Tools.Complete = len(catalog.Tools), catalog.Complete
-		}
+		result.Tools = tools
 	}
 	if deps.Emit != nil {
 		deps.Emit(&oauthdomain.McpToolDiscoveryAttempted{
 			At: now, TenantID: server.TenantID, ActorUserID: in.ActorUserID, ResourceServerID: server.ID,
-			Resource: server.Resource, MetadataStatus: string(result.Metadata.Status), ToolsStatus: string(result.Tools.Status),
+			Resource: target, MetadataStatus: string(result.Metadata.Status), ToolsStatus: string(result.Tools.Status),
 		})
 	}
 	return result, nil
@@ -184,10 +170,10 @@ func fetchMetadata(ctx context.Context, fetcher oauthports.McpServerFetcher, res
 
 // fetchTools は一覧取得用のトークンで、空文字列を含む nextCursor をたどる。一ページ目の失敗だけを状態として返し、
 // 二ページ目以降の失敗と上限は REQ-MCPGATEWAY-011 と同じく取得できた分を不完全にする。
-func fetchTools(ctx context.Context, deps McpToolDiscoveryDeps, server *oauthdomain.McpResourceServer, useDPoP bool, now time.Time) (*oauthdomain.McpToolCatalog, oauthdomain.ToolsStatus, error) {
-	presenter, err := newDiscoveryPresenter(ctx, deps.Tokens, server, useDPoP, now)
+func fetchTools(ctx context.Context, deps McpToolDiscoveryDeps, server *oauthdomain.McpResourceServer, target string, useDPoP bool, now time.Time) (DiscoveredTools, error) {
+	presenter, err := newDiscoveryPresenter(ctx, deps.Tokens, server.TenantID, target, useDPoP, now)
 	if err != nil {
-		return nil, "", err
+		return DiscoveredTools{}, err
 	}
 	var (
 		listed   []mcp.ListedTool
@@ -195,10 +181,10 @@ func fetchTools(ctx context.Context, deps McpToolDiscoveryDeps, server *oauthdom
 		cursor   *string
 	)
 	for page := range discoveryMaxPages {
-		tools, next, status := fetchToolsPage(ctx, deps.Fetcher, presenter, server.Resource, cursor)
+		tools, next, status := fetchToolsPage(ctx, deps.Fetcher, presenter, target, cursor)
 		if status != "" {
 			if page == 0 {
-				return nil, status, nil
+				return DiscoveredTools{Status: status}, nil
 			}
 			break
 		}
@@ -209,13 +195,11 @@ func fetchTools(ctx context.Context, deps McpToolDiscoveryDeps, server *oauthdom
 		}
 		cursor = next
 	}
-	tools, withinLimit, err := oauthdomain.CatalogToolsFromListed(listed)
+	tools, withinLimit, err := oauthdomain.DiscoveredToolsFromListed(listed)
 	if err != nil {
-		return nil, oauthdomain.ToolsInvalidResponse, nil //nolint:nilerr // 上限を満たさない一覧は取得の結果の状態であり、操作の失敗ではない (REQ-OAUTH2-095)
+		return DiscoveredTools{Status: oauthdomain.ToolsInvalidResponse}, nil //nolint:nilerr // 上限を満たさない一覧は取得の結果の状態であり、操作の失敗ではない (REQ-OAUTH2-095)
 	}
-	return &oauthdomain.McpToolCatalog{
-		TenantID: server.TenantID, ResourceServerID: server.ID, Tools: tools, Complete: complete && withinLimit, ReceivedAt: now,
-	}, oauthdomain.ToolsFetched, nil
+	return DiscoveredTools{Status: oauthdomain.ToolsFetched, Items: tools, Complete: complete && withinLimit}, nil
 }
 
 // fetchToolsPage は cursor が nil なら一ページ目を、そうでなければ cursor の値（空文字列を含む）のページを取得する。
@@ -265,11 +249,11 @@ type discoveryPresenter struct {
 	htu   string
 }
 
-func newDiscoveryPresenter(ctx context.Context, tokens oauthports.TokenIssuer, server *oauthdomain.McpResourceServer, useDPoP bool, now time.Time) (*discoveryPresenter, error) {
-	presenter := &discoveryPresenter{htu: server.Resource}
+func newDiscoveryPresenter(ctx context.Context, tokens oauthports.TokenIssuer, tenantID, target string, useDPoP bool, now time.Time) (*discoveryPresenter, error) {
+	presenter := &discoveryPresenter{htu: target}
 	input := oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{TenantID: server.TenantID, ClientID: oauthdomain.McpToolDiscoveryClientID},
-		Sub:    oauthdomain.McpToolDiscoveryClientID, Audiences: []string{server.Resource},
+		Client: &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: oauthdomain.McpToolDiscoveryClientID},
+		Sub:    oauthdomain.McpToolDiscoveryClientID, Audiences: []string{target},
 		ExpiresAt: now.Add(discoveryTokenLifetime).Unix(), ToolDiscovery: true,
 	}
 	if useDPoP {

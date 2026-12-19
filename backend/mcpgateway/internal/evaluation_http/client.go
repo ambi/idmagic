@@ -29,6 +29,8 @@ type Request struct {
 	OperationParameters string
 	// GatewayRule はツールの呼び出しの規則の結果で、ほかの方法では nil である (REQ-MCPGATEWAY-017)。
 	GatewayRule *rules.Result
+	// ToolImpact は規則が宣言したツールの変更度で、空なら送らない (REQ-MCPGATEWAY-017)。
+	ToolImpact rules.Impact
 	// DPoPProof があれば htm と htu を添える。
 	DPoPProof string
 	HTU       string
@@ -49,7 +51,8 @@ type ApprovalRequest struct {
 
 // Result は評価の結果である。Available が偽なら判断はなく、許可として扱わない。
 type Result struct {
-	AllowedTools      []string
+	// Scope は許可したトークンのスコープで、応答が文字列の scope を持たなければ nil である (REQ-MCPGATEWAY-015)。
+	Scope             *string
 	Available         bool
 	Permitted         bool
 	Reasons           []string
@@ -110,6 +113,9 @@ func (c Client) Evaluate(ctx context.Context, in Request) (Result, error) {
 		}
 		form.Set("gateway_rule", string(encoded))
 	}
+	if in.ToolImpact != "" {
+		form.Set("tool_impact", string(in.ToolImpact))
+	}
 	if in.ApprovalStart {
 		form.Set("approval_start", "true")
 	}
@@ -136,10 +142,10 @@ func (c Client) Evaluate(ctx context.Context, in Request) (Result, error) {
 		return result, fmt.Errorf("evaluation returned status %d", response.StatusCode)
 	}
 	var body struct {
-		AllowedTools       []string `json:"allowed_tools"`
-		Decision           *bool    `json:"decision"`
-		Reasons            []string `json:"reasons"`
-		TokenExchangeGrant string   `json:"token_exchange_grant"`
+		Scope              json.RawMessage `json:"scope"`
+		Decision           *bool           `json:"decision"`
+		Reasons            []string        `json:"reasons"`
+		TokenExchangeGrant string          `json:"token_exchange_grant"`
 		ApprovedOperation  *struct {
 			ApprovalRequestID string `json:"approval_request_id"`
 			OperationDigest   string `json:"operation_digest"`
@@ -158,7 +164,10 @@ func (c Client) Evaluate(ctx context.Context, in Request) (Result, error) {
 	if body.Decision == nil {
 		return result, fmt.Errorf("evaluation response has no decision")
 	}
-	result.AllowedTools = body.AllowedTools
+	var scope string
+	if len(body.Scope) > 0 && json.Unmarshal(body.Scope, &scope) == nil {
+		result.Scope = &scope
+	}
 	if approval := body.ApprovedOperation; approval != nil {
 		digest, err := hex.DecodeString(approval.OperationDigest)
 		if approval.ApprovalRequestID == "" || err != nil || len(digest) != 32 || approval.Replayed == nil {

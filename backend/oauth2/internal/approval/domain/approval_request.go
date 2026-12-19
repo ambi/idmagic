@@ -45,10 +45,11 @@ const MaxPendingResourceServerApprovals = 10
 // ApprovalRequest holds the human decision for one requested action.
 type ApprovalRequest struct {
 	ToolName string `json:"tool_name,omitempty"`
-	ToolID   string `json:"tool_id,omitempty"`
-	ID       string `json:"id"`
-	TenantID string `json:"tenant_id"`
-	ClientID string `json:"client_id"`
+	// ToolImpact は承認を求めた Gateway が申告したツールの変更度で、IdMagic は確かめない (REQ-OAUTH2-093)。
+	ToolImpact string `json:"tool_impact,omitempty"`
+	ID         string `json:"id"`
+	TenantID   string `json:"tenant_id"`
+	ClientID   string `json:"client_id"`
 	// AgentID identifies the agent bound to the client, when one exists.
 	AgentID *string `json:"agent_id,omitempty"`
 	// UserID is the only subject allowed to decide this request.

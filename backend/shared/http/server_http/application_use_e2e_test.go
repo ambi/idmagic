@@ -17,7 +17,7 @@ import (
 func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 	f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl())
 	userID := f.user(t, "app-user")
-	const scope = "read offline_access"
+	const scope = "read mcp.read offline_access"
 	created := f.request(t, http.MethodPost, "/api/admin/v1/applications", map[string]any{
 		"name": "MCP client", "type": "oidc", "redirect_uris": []string{setupRedirect}, "scope": scope,
 	}, f.admin, http.StatusCreated)
@@ -34,7 +34,7 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 	}
 	assign(t)
 	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator, "read_document")
+	f.resource(t, evaluator)
 	f.relation(t, "writes", "user", userID)
 
 	code, _ := f.login(t, "app-user", clientID, scope, map[string]string{"resource": setupResource})

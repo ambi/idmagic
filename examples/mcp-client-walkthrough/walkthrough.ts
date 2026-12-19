@@ -331,28 +331,34 @@ async function main() {
     `  ca_file: ${tls.certFile}`,
     `  client_id: "${evaluator.client_id}"`,
     `  client_secret_file: ${secretFile}`,
-    "catalog: true",
+    // 変更度は、ツールを含む割当の段階と、呼び出しに要る段階のスコープを決める。削除だけが元に戻せない変更である。
+    "rules:",
+    "  tools:",
+    "    read_document:",
+    "      impact: none",
     ...(!live ? [
-      "rules:",
-      "  tools:",
       "    write_document:",
+      "      impact: reversible",
       "      deny_when: 'arguments.document_id == \"handbook\"'",
       "    publish_document:",
+      "      impact: reversible",
       "      require_approval: true",
+      "    delete_document:",
+      "      impact: irreversible",
     ] : []),
     ...(storage ? ["downstream:", `  resource: ${storageResource}`, `  dpop_key_file: ${storage.keyFile}`] : []),
     "",
   ].join("\n"), { mode: 0o600 });
   const gateway = spawnLogged("gateway", [gatewayBin, "--config", configFile], {});
 
-  // 5. Gateway が送ったカタログのツールを公開する。
-  const catalog = await waitFor("Gateway のツールカタログ", async () => {
+  // 5. Gateway の起動を待つ。ツールとその変更度は Gateway の規則が持ち、IdMagic へは送らない。
+  await waitFor("Gateway の起動", async () => {
     if (gateway.child.exitCode !== null) throw new Error(`ゲートウェイが終了しました（${gateway.logFile}.err）`);
-    const body = await admin<{ tools?: { name: string; title?: string }[] }>("GET", `/api/admin/v1/mcp-resource-servers/${server.id}/tool-catalog`).catch(() => undefined);
-    return body?.tools?.length === (storage ? 1 : 4) ? body.tools : undefined;
+    const response = await fetch(`${resource.replace(/\/mcp$/, "")}/.well-known/oauth-protected-resource/mcp`, { tls: { ca: tls.cert } } as RequestInit).catch(() => undefined);
+    return response?.ok ? true : undefined;
   });
   if (live) {
-    const { applicationID, assignment } = await configureLiveDemo(admin, server.id, serverName, catalog);
+    const { applicationID, assignment } = await configureLiveDemo(admin, server.id);
     if (verifyCimd) {
       const token = await loginWithAuthorizationCode(realm, tls.cert, resource);
       const requests: Recorded[] = [];
@@ -400,22 +406,7 @@ async function main() {
     await Promise.race([idmagicExit, unexpectedExit(gateway)]);
     return;
   }
-  check("ツールカタログの送信", "上流の 4 つのツールが IdMagic へカタログとして送られる", catalog.map((t) => t.name).sort().join(", "), catalog.length === 4);
-  // 変更度は、ツールを含む接続先の割当の段階を決める。削除だけが元に戻せない変更である。
-  const changes: Record<string, string> = { read_document: "none", write_document: "reversible", delete_document: "irreversible", publish_document: "reversible" };
-  const rule = (name: string) => ({
-    resource_type: "idmagic_mcp_operation", relation: "invoke", scopes: ["mcp"],
-    tool: { name, display_name: catalog.find((t) => t.name === name)?.title ?? name, impact: { changes: changes[name], personal_data: false } },
-  });
-  await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, {
-    name: "文書 MCP",
-    access_rules: [
-      rule("read_document"),
-      rule("write_document"),
-      rule("delete_document"),
-      rule("publish_document"),
-    ],
-  });
+
 
   // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「取り消せる変更まで」を割り当てる。
   // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
@@ -457,9 +448,13 @@ async function main() {
   };
 
   await callAndObserve("許可", "read_document", true, "割り当てた閲覧が上流で実行される");
-  const forbidden = await callAndObserve("割当の段階に含まれない操作", "delete_document", false, "割り当てた段階に含まれない削除は 403 で止まり、上流へ届かない");
-  // T004：403 に insufficient_scope がないので、SDK は認可をやり直さない。
-  check("403 への応答", "クライアントはトークンを取り直さず、エラーとして返す", `HTTP ${forbidden?.status}`, forbidden?.status === 403);
+  const forbidden = await callAndObserve("割当の段階に含まれない操作", "delete_document", false, "割り当てた段階に含まれない削除は 403 で止まり、上流へ届かない", true);
+  // REQ-MCPGATEWAY-019：段階のスコープの不足は insufficient_scope の 403 になる。SDK は段階を足して取り直すが、
+  // IdMagic が割当に絞るので、取り直したトークンにも削除の段階は載らない。
+  const scopeChallenge = forbidden?.wwwAuthenticate ?? "";
+  check("403 への応答", "insufficient_scope と必要な段階のスコープを示し、取り直しても段階は広がらない",
+    `HTTP ${forbidden?.status}; ${scopeChallenge}`,
+    forbidden?.status === 403 && scopeChallenge.includes('error="insufficient_scope"') && scopeChallenge.includes('scope="mcp.destructive"'));
   await callAndObserve("条件の拒否", "write_document", false, "割り当てていても、条件が真なら 403 で止まり、上流へ届かない");
   const approval = await callAndObserve("承認が必要な操作", "publish_document", false, "人の承認が必要な操作は安全側で止まり、上流へ届かない");
   // REQ-MCPGATEWAY-003：承認の不足は、取得すべき明細を示す insufficient_authorization の 403 になる。

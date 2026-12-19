@@ -1,0 +1,249 @@
+// Package verification_http は、提示されたアクセストークンと DPoP の証明を、IdMagic の Discovery と JWKS で
+// 手元で検証する (REQ-MCPGATEWAY-018)。公開鍵と使用済みの jti だけをプロセスのメモリーに持つ。
+package verification_http
+
+import (
+	"context"
+	"crypto"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
+)
+
+const (
+	maxDocumentBytes = 1 << 20
+	// refetchInterval は、未知の鍵 ID で JWKS を取り直す最小の間隔である。
+	refetchInterval = 30 * time.Second
+	// replayRetention は使用済みの jti を覚える期間で、replayCapacity は覚える件数の上限である。
+	replayRetention = 120 * time.Second
+	replayCapacity  = 100_000
+	// accessTokenAlgorithm は IdMagic がアクセストークンに使う署名の方式である。
+	accessTokenAlgorithm = "PS256"
+)
+
+var (
+	// ErrInvalidToken は、トークンか DPoP の証明を検証できないことを表す。401 で拒否する。
+	ErrInvalidToken = errors.New("the access token is invalid")
+	// ErrUnavailable は、Discovery か JWKS を取得できないか、使用済みの jti を覚えられないことを表す。503 で拒否する。
+	ErrUnavailable = errors.New("token verification is unavailable")
+)
+
+// Verified は検証を通ったトークンの、判定に使う値である。
+type Verified struct {
+	Scopes []string
+}
+
+// Verifier は realm の Discovery と JWKS でトークンを検証する。
+type Verifier struct {
+	RealmURL string
+	Resource string
+	Client   *http.Client
+	Now      func() time.Time
+
+	mu        sync.Mutex
+	issuer    string
+	jwksURI   string
+	keys      map[string]crypto.PublicKey
+	fetchedAt time.Time
+	replay    replayMemory
+}
+
+// Verify は Authorization の方式とトークン、DPoP の証明を検証する。proof は DPoP ヘッダーの値で、なければ空である。
+func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Verified, error) {
+	now := v.now()
+	issuer, err := v.discover(ctx)
+	if err != nil {
+		return Verified{}, err
+	}
+	var unavailable error
+	claims, err := tokens_jose.VerifyJWT(token, accessTokenAlgorithm, func(header map[string]any) (crypto.PublicKey, error) {
+		if typ, _ := header["typ"].(string); !strings.EqualFold(typ, "at+jwt") {
+			return nil, errors.New("typ must be at+jwt")
+		}
+		kid, _ := header["kid"].(string)
+		key, keyErr := v.key(ctx, kid, now)
+		if errors.Is(keyErr, ErrUnavailable) {
+			unavailable = keyErr
+		}
+		return key, keyErr
+	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: v.Resource, RequireExpiration: true, Now: now})
+	if unavailable != nil {
+		return Verified{}, unavailable
+	}
+	if err != nil {
+		return Verified{}, ErrInvalidToken
+	}
+	jkt := ""
+	if cnf, ok := claims["cnf"].(map[string]any); ok {
+		jkt, _ = cnf["jkt"].(string)
+	}
+	dpop := strings.EqualFold(scheme, "DPoP")
+	if jkt == "" {
+		if dpop || proof != "" {
+			return Verified{}, ErrInvalidToken
+		}
+	} else {
+		if !dpop {
+			return Verified{}, ErrInvalidToken
+		}
+		result, err := tokens_jose.VerifyDPoPForResource(ctx, proof, http.MethodPost, v.Resource, token, &v.replay, now)
+		if errors.Is(err, tokens_jose.ErrDPoPReplayStoreUnavailable) {
+			return Verified{}, ErrUnavailable
+		}
+		if err != nil || result == nil || result.JKT != jkt {
+			return Verified{}, ErrInvalidToken
+		}
+	}
+	scope, _ := claims["scope"].(string)
+	return Verified{Scopes: strings.Fields(scope)}, nil
+}
+
+func (v *Verifier) now() time.Time {
+	if v.Now != nil {
+		return v.Now()
+	}
+	return time.Now()
+}
+
+// discover は Discovery の issuer と jwks_uri を一度だけ得る。失敗は覚えず、次の要求で取り直す。
+func (v *Verifier) discover(ctx context.Context) (string, error) {
+	v.mu.Lock()
+	issuer := v.issuer
+	v.mu.Unlock()
+	if issuer != "" {
+		return issuer, nil
+	}
+	var document struct {
+		Issuer  string `json:"issuer"`
+		JWKSURI string `json:"jwks_uri"`
+	}
+	if err := v.getJSON(ctx, strings.TrimSuffix(v.RealmURL, "/")+"/.well-known/openid-configuration", &document); err != nil {
+		return "", err
+	}
+	if document.Issuer == "" || !acceptableJWKSURI(document.JWKSURI) {
+		return "", fmt.Errorf("%w: discovery has no issuer or https jwks_uri", ErrUnavailable)
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.issuer, v.jwksURI = document.Issuer, document.JWKSURI
+	return v.issuer, nil
+}
+
+// key は鍵 ID の公開鍵を返す。覚えた鍵になければ、前の取得から 30 秒を過ぎていれば JWKS を取り直す。
+func (v *Verifier) key(ctx context.Context, kid string, now time.Time) (crypto.PublicKey, error) {
+	v.mu.Lock()
+	key, known := v.keys[kid]
+	stale := v.keys == nil || now.Sub(v.fetchedAt) >= refetchInterval
+	uri := v.jwksURI
+	v.mu.Unlock()
+	if known {
+		return key, nil
+	}
+	if !stale {
+		return nil, errors.New("unknown key id")
+	}
+	var document map[string]any
+	if err := v.getJSON(ctx, uri, &document); err != nil {
+		return nil, err
+	}
+	raw, err := tokens_jose.InlineJWKs(document)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	keys := make(map[string]crypto.PublicKey, len(raw))
+	for _, jwk := range raw {
+		id, _ := jwk["kid"].(string)
+		if use, _ := jwk["use"].(string); use != "" && use != "sig" {
+			continue
+		}
+		if public, err := tokens_jose.PublicKeyFromJWK(jwk); err == nil {
+			keys[id] = public
+		}
+	}
+	v.mu.Lock()
+	v.keys, v.fetchedAt = keys, now
+	v.mu.Unlock()
+	if key, ok := keys[kid]; ok {
+		return key, nil
+	}
+	return nil, errors.New("unknown key id")
+}
+
+func (v *Verifier) getJSON(ctx context.Context, target string, out any) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := v.Client.Do(request)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("%w: %s returned %d", ErrUnavailable, target, response.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxDocumentBytes)).Decode(out); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return nil
+}
+
+// replayMemory は使用済みの DPoP の証明の jti を、記録から 120 秒、100000 件まで覚える。
+type replayMemory struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (r *replayMemory) RecordIfNew(_ context.Context, jti string, _ int, now time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.seen == nil {
+		r.seen = map[string]time.Time{}
+	}
+	if at, ok := r.seen[jti]; ok && now.Sub(at) < replayRetention {
+		return false, nil
+	}
+	if len(r.seen) >= replayCapacity {
+		for id, at := range r.seen {
+			if now.Sub(at) >= replayRetention {
+				delete(r.seen, id)
+			}
+		}
+		if len(r.seen) >= replayCapacity {
+			return false, errors.New("too many DPoP proofs to remember")
+		}
+	}
+	r.seen[jti] = now
+	return true, nil
+}
+
+// acceptableJWKSURI は https の jwks_uri か、手元で開発する IdMagic のループバックの http の jwks_uri を受ける。
+// realm_url は https に限るので、平文の鍵の取得をほかのホストへ向けさせない。
+func acceptableJWKSURI(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return false
+	}
+	switch parsed.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := parsed.Hostname()
+		if host == "localhost" {
+			return true
+		}
+		ip := net.ParseIP(host)
+		return ip != nil && ip.IsLoopback()
+	}
+	return false
+}

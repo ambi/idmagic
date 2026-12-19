@@ -56,33 +56,32 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | 25 | `/token` | 接頭辞 | `interactive_auth` |
 | 26 | `/introspect` | 接頭辞 | `interactive_auth` |
 | 27 | `/resource-access/evaluate` | 接頭辞 | `interactive_auth` |
-| 28 | `/resource-access/tools` | 接頭辞 | `interactive_auth` |
-| 29 | `/revoke` | 接頭辞 | `interactive_auth` |
-| 30 | `/userinfo` | 接頭辞 | `interactive_auth` |
-| 31 | `/par` | 接頭辞 | `interactive_auth` |
-| 32 | `/bc-authorize` | 接頭辞 | `interactive_auth` |
-| 33 | `/device_authorization` | 接頭辞 | `interactive_auth` |
-| 34 | `/end_session` | 接頭辞 | `interactive_auth` |
-| 35 | `/session/check` | 接頭辞 | `interactive_auth` |
-| 36 | `/.well-known` | 接頭辞 | `interactive_auth` |
-| 37 | `/jwks` | 接頭辞 | `interactive_auth` |
-| 38 | `/api/auth` | 接頭辞 | `interactive_auth` |
-| 39 | `/saml` | 接頭辞 | `interactive_auth` |
-| 40 | `/wsfed` | 接頭辞 | `interactive_auth` |
-| 41 | `/trust` | 接頭辞 | `interactive_auth` |
-| 42 | `/federationmetadata` | 接頭辞 | `interactive_auth` |
-| 43 | `/api/branding` | 接頭辞 | `interactive_auth` |
-| 44 | `/tenant-branding-assets` | 接頭辞 | `interactive_auth` |
-| 45 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
-| 46 | `/register` | 接頭辞 | `management` |
-| 47 | `/api/admin/v1` | 接頭辞 | `management` |
-| 48 | `/api/token-vault` | 接頭辞 | `management` |
-| 49 | `/mcp` | 接頭辞 | `management` |
-| 50 | `/api/account/v1` | 接頭辞 | `management` |
-| 51 | `/scim/v2` | 接頭辞 | `management` |
-| 52 | `/ssf` | 接頭辞 | `management` |
-| 53 | `/directory-connector/v1` | 接頭辞 | `management` |
-| 54 | `/application-icons` | 接頭辞 | `management` |
+| 28 | `/revoke` | 接頭辞 | `interactive_auth` |
+| 29 | `/userinfo` | 接頭辞 | `interactive_auth` |
+| 30 | `/par` | 接頭辞 | `interactive_auth` |
+| 31 | `/bc-authorize` | 接頭辞 | `interactive_auth` |
+| 32 | `/device_authorization` | 接頭辞 | `interactive_auth` |
+| 33 | `/end_session` | 接頭辞 | `interactive_auth` |
+| 34 | `/session/check` | 接頭辞 | `interactive_auth` |
+| 35 | `/.well-known` | 接頭辞 | `interactive_auth` |
+| 36 | `/jwks` | 接頭辞 | `interactive_auth` |
+| 37 | `/api/auth` | 接頭辞 | `interactive_auth` |
+| 38 | `/saml` | 接頭辞 | `interactive_auth` |
+| 39 | `/wsfed` | 接頭辞 | `interactive_auth` |
+| 40 | `/trust` | 接頭辞 | `interactive_auth` |
+| 41 | `/federationmetadata` | 接頭辞 | `interactive_auth` |
+| 42 | `/api/branding` | 接頭辞 | `interactive_auth` |
+| 43 | `/tenant-branding-assets` | 接頭辞 | `interactive_auth` |
+| 44 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
+| 45 | `/register` | 接頭辞 | `management` |
+| 46 | `/api/admin/v1` | 接頭辞 | `management` |
+| 47 | `/api/token-vault` | 接頭辞 | `management` |
+| 48 | `/mcp` | 接頭辞 | `management` |
+| 49 | `/api/account/v1` | 接頭辞 | `management` |
+| 50 | `/scim/v2` | 接頭辞 | `management` |
+| 51 | `/ssf` | 接頭辞 | `management` |
+| 52 | `/directory-connector/v1` | 接頭辞 | `management` |
+| 53 | `/application-icons` | 接頭辞 | `management` |
 
 ## `management_bulk`
 
@@ -132,7 +131,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：239
+経路の数：238
 
 | 経路 | メソッド |
 | --- | --- |
@@ -281,7 +280,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/mcp-assignments/check` | POST |
 | `/api/admin/v1/mcp-resource-servers` | GET, POST |
 | `/api/admin/v1/mcp-resource-servers/{id}` | DELETE, GET, PATCH |
-| `/api/admin/v1/mcp-resource-servers/{id}/tool-catalog` | GET |
 | `/api/admin/v1/mcp-resource-servers/{id}/tool-discovery` | POST |
 | `/api/admin/v1/policy/roles` | GET |
 | `/api/admin/v1/provisioning/connections` | GET |
@@ -378,7 +376,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `interactive_auth`
 
-経路の数：60
+経路の数：59
 
 | 経路 | メソッド |
 | --- | --- |
@@ -422,7 +420,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/jwks` | GET |
 | `/par` | POST |
 | `/resource-access/evaluate` | POST |
-| `/resource-access/tools` | POST |
 | `/revoke` | POST |
 | `/saml/idp/{profile_id}/metadata` | GET |
 | `/saml/idp/{profile_id}/signing-certificate.pem` | GET |

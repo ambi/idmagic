@@ -592,8 +592,9 @@ model DeviceAuthorization {
 
 @doc("人が確定するまでクライアントのリクエストを保留する承認のリクエスト。判断の状態と内容は CIBA のトランスポートの管理情報とは分けて保持するが、競合する判断と問い合わせが一つのストアの境界の中で直列化するように、同じ記録に置く。`id` は UUID で、`auth_req_id` は SHA-256 のハッシュだけを索引として保存する。")
 model ApprovalRequest {
-  tool_id?: string;
   tool_name?: string;
+  @doc("承認を求めた Gateway が申告したツールの変更度（REQ-OAUTH2-093）。Gateway の申告であり、IdMagic は確かめない。")
+  tool_impact?: ToolChanges;
   id: string;
   @doc("属するテナント。")
   tenant_id: string = "default";

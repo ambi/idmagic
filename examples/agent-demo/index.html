@@ -71,7 +71,7 @@ a{color:var(--accent)}
 <div class="compare">
   <div class="panel">
     <h3>設定済みで始める</h3>
-    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、評価用のクライアント、公開するツール、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
+    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、評価用のクライアント、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
     <label for="admin-username">管理者のユーザー名</label>
     <input id="admin-username" value="alice" autocomplete="username">
     <label for="admin-password">パスワード（デモでは <code>demo-password-1234</code>）</label>
@@ -219,7 +219,7 @@ document.addEventListener('click', async (event) => {
   } catch (error) { renderError(out, error) } finally { button.disabled = false }
 })
 // ORIGIN は値の出所の印である。利用者が決める値と、写すだけの値を区別する。
-const ORIGIN = { you: 'あなたが決める', demo: 'デモが渡す', prev: '前の手順の結果', generated: 'IdMagic が作成', reported: 'ゲートウェイが報告', fixed: 'デモの値', chosen: 'あなたが選んだ' }
+const ORIGIN = { you: 'あなたが決める', demo: 'デモが渡す', prev: '前の手順の結果', generated: 'IdMagic が作成', fixed: 'デモの値', chosen: 'あなたが選んだ' }
 function field(label, value, origin) {
   const row = document.createElement('div')
   row.className = 'field'
@@ -269,11 +269,8 @@ async function init() {
       todo: '表示名とリソース URI を入れ、評価用のクライアントは「新しく作成する」のまま「登録」を押します。結果に出るクライアント ID とシークレットを下へ写し、「ゲートウェイを起動」を押します。',
       fields: [['リソース URI', state.resource, 'demo'], ['表示名', '社内文書 MCP', 'you']],
       keep: [['gateway-client', '評価用のクライアント ID'], ['gateway-secret', 'クライアントシークレット', 'password']],
-      action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { catalog: true, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
-    { title: '公開するツール', path: '/admin/mcp-resource-servers',
-      why: 'ゲートウェイが報告したツールのうち、Agent に使わせてよいものを選びます。報告しただけのツールは実行されません。変更の有無は、割り当ての段階がどのツールを含むかを決めます。',
-      todo: '「社内文書 MCP」の「編集」を開き、「Gateway から報告されたツール」の三つの「公開する」を押します。変更の有無を、閲覧は「変更なし」、作成・更新は「取り消せる変更」、削除は「取り消せない変更」にして「更新」を押します。名前と表示名は報告から入ります。',
-      fields: [['公開するツール', 'read_document、write_document、delete_document', 'prev']] },
+      action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
+
     { title: 'エージェント', path: '/admin/agents/new',
       why: 'エージェントの登録と、秘密鍵の署名による認証を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。',
       todo: '名前と公開鍵を入れ、「利用する接続先」で「社内文書 MCP」を選んで「登録」を押します。結果に出るクライアント ID を下へ写し、「接続先の画面で割り当てる」を開きます。エージェントの ID は写しません。',
@@ -386,7 +383,7 @@ async function init() {
     button.onclick = async () => {
       button.disabled = true
       try {
-        const result = await post('/api/connect', { catalog: true, agent_client_id: $('agent-client').value, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value })
+        const result = await post('/api/connect', { agent_client_id: $('agent-client').value, gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value })
         renderSteps(out, result.steps)
       } catch (error) { renderError(out, error) } finally { button.disabled = false }
     }

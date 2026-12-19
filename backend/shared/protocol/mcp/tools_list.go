@@ -18,6 +18,10 @@ type ListedTool struct {
 	Title       string
 	Description string
 	Arguments   []string
+	// ReadOnlyHint と DestructiveHint はツールの注釈で、省かれていれば nil である。上流の自己申告であり、
+	// 許可の根拠にしない。
+	ReadOnlyHint    *bool
+	DestructiveHint *bool
 }
 
 // ToolsListRequest は一ページ分の tools/list の要求の本文を作る。cursor が nil なら最初のページで、
@@ -51,6 +55,10 @@ func ParseToolsListPage(raw []byte) ([]ListedTool, *string, error) {
 				InputSchema struct {
 					Properties map[string]json.RawMessage `json:"properties"`
 				} `json:"inputSchema"`
+				Annotations struct {
+					ReadOnlyHint    *bool `json:"readOnlyHint"`
+					DestructiveHint *bool `json:"destructiveHint"`
+				} `json:"annotations"`
 			} `json:"tools"`
 			NextCursor *string `json:"nextCursor"`
 		} `json:"result"`
@@ -69,7 +77,10 @@ func ParseToolsListPage(raw []byte) ([]ListedTool, *string, error) {
 			arguments = append(arguments, name)
 		}
 		slices.Sort(arguments)
-		tools = append(tools, ListedTool{Name: listed.Name, Title: listed.Title, Description: listed.Description, Arguments: arguments})
+		tools = append(tools, ListedTool{
+			Name: listed.Name, Title: listed.Title, Description: listed.Description, Arguments: arguments,
+			ReadOnlyHint: listed.Annotations.ReadOnlyHint, DestructiveHint: listed.Annotations.DestructiveHint,
+		})
 	}
 	return tools, message.Result.NextCursor, nil
 }

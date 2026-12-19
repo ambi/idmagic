@@ -257,7 +257,8 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 - 承認が必要な操作で、`approval_start` が `true` の評価がほかの論理積を満たし、トークンの主体が利用者で、トークンが CIBA の承認から発行されたものでなく、`approval_request_id` を伴わないとき、OAuth2 は、明細を組み立てた `Pending` の承認リクエストを有効期間 600 秒で作り、本人のメールアドレスへ承認の依頼を通知し、200 と `decision=false`、理由 `approval_pending`、`approval_request` の `id`、`status`、`expires_at`、`approval_uri` を返す。
 - 承認リクエストを起票するとき、OAuth2 は、`type` が `idmagic_approved_operation`、`locations` が登録の `resource` だけ、`actions` が `relation` だけ、`identifier` が `resource_id`、`fields` が `operation_parameters` の明細を一つだけ置き、`operation_parameters` がない操作では `fields` を置かない。
 - 承認リクエストを起票するとき、OAuth2 は、トークンの `sub` を判断する利用者、トークンのクライアントと Agent を起票の相手、評価した登録を起票したリソースサーバーとして記録し、スコープと `binding_message` を記録しない。
-- `tool_impact` を伴う評価で承認リクエストを起票するとき、OAuth2 は、その値を Gateway が申告したツールの変更度として承認リクエストに記録し、申告がなければ記録しない。
+- `tool_impact` を伴う評価で承認リクエストを起票するとき、OAuth2 は、その値を Gateway が申告したツールの変更度として承認リクエストに記録する。
+- `tool_impact` を伴わない評価で承認リクエストを起票するとき、OAuth2 は、申告した変更度を記録しない。
 - `approval_uri` を返すとき、OAuth2 は、アカウントポータルの承認リクエストの画面の URL に承認リクエストの `id` だけを付ける。
 - テナント、利用者、クライアント、Agent、登録、承認の明細、正規化した引数が同じで期限内の `Pending` の承認リクエストがある場合、OAuth2 は、新たに起票せず、その承認リクエストを `approval_request` に返し、通知を送らない。
 - リソースサーバーが起票した期限内の `Pending` の承認リクエストを、同じ利用者が 10 件持つ場合、OAuth2 は、起票せず、200 と `decision=false`、理由 `approval_request_limit_exceeded` を返し、通知を送らない。

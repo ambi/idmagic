@@ -2,6 +2,7 @@ package handlers_http_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -123,7 +124,18 @@ func TestPermissionImpactRegistration(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープの影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
+// withTierHints は段階のスコープの固定の影響度を加える。個人データの扱いは不明（null）である。
+func withTierHints(hints map[string]any) map[string]any {
+	out := map[string]any{
+		"mcp.read":        map[string]any{"changes": "none", "personal_data": nil},
+		"mcp.write":       map[string]any{"changes": "reversible", "personal_data": nil},
+		"mcp.destructive": map[string]any{"changes": "irreversible", "personal_data": nil},
+	}
+	maps.Copy(out, hints)
+	return out
+}
+
+//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープの影響度と、登録によらない段階のスコープの影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
 func TestConsentPermissionImpact(t *testing.T) {
 	module := oauth2.NewMemoryModule()
 	admin, _ := impactAdmin(t, module)
@@ -155,7 +167,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, get)
 	body := impactBody(t, response, 200)
-	if !reflect.DeepEqual(body["scope_hints"], map[string]any{"openid": hint}) {
+	if !reflect.DeepEqual(body["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
 		t.Fatalf("同意のヒント=%v", body)
 	}
 	views := body["authorization_details"].([]any)
@@ -163,7 +175,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 		t.Fatalf("種類のヒント=%v", views)
 	}
 	delegation := impactGet(t, admin, "/api/account/v1/agent-delegations")
-	if !reflect.DeepEqual(delegation["scope_hints"], map[string]any{"openid": hint}) {
+	if !reflect.DeepEqual(delegation["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
 		t.Fatalf("付与前のヒント=%v", delegation)
 	}
 	foreign := &oauthdomain.McpResourceServer{TenantID: "other", ID: "other", Resource: "https://other.example", State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}}
@@ -171,12 +183,12 @@ func TestConsentPermissionImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	delegation = impactGet(t, admin, "/api/account/v1/agent-delegations")
-	if !reflect.DeepEqual(delegation["scope_hints"], map[string]any{"openid": hint}) {
+	if !reflect.DeepEqual(delegation["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
 		t.Fatalf("別テナントの申告が混在=%v", delegation)
 	}
 }
 
-//spec:covers REQ-OAUTH2-098: 本人の承認一覧へスコープと実際の対象ツールの影響度を運び、同名でも再登録した別のツールの申告は使わない。
+//spec:covers REQ-OAUTH2-098: 本人の承認一覧へスコープの影響度と、Gateway が申告したツールの変更度を運ぶ。申告のない承認には変更度を示さない。
 func TestApprovalPermissionImpact(t *testing.T) {
 	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
 	module := oauth2.NewMemoryModule()
@@ -185,16 +197,14 @@ func TestApprovalPermissionImpact(t *testing.T) {
 	hint := map[string]any{"changes": "irreversible", "personal_data": true}
 	payload := validMcpResourceServerPayload()
 	payload["scope_hints"] = map[string]any{"docs.read": hint}
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"docs.read"}, "tool": map[string]any{"name": "pay", "display_name": "Pay", "impact": hint}}}
 	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
 	serverID := server["id"].(string)
-	tool := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)
 	id, err := spec.NewUUIDv4()
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolID: tool["id"].(string)}
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolImpact: "reversible"}
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}
@@ -203,72 +213,14 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		return impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
 	}
 	body := list()
-	if !reflect.DeepEqual(body["tool_impact"], hint) || !reflect.DeepEqual(body["scope_hints"], map[string]any{"docs.read": hint}) || body["detail_impacts"] != nil {
+	if body["declared_tool_changes"] != "reversible" || !reflect.DeepEqual(body["scope_hints"], withTierHints(map[string]any{"docs.read": hint})) || body["detail_impacts"] != nil {
 		t.Fatalf("承認の影響度=%v", body)
 	}
-	request.ToolID = "deleted-tool"
+	request.ToolImpact = ""
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}
-	if body = list(); body["tool_impact"] != nil {
-		t.Fatalf("別のツールの申告を使用=%v", body)
-	}
-}
-
-// Agent が拒否の明細のまま CIBA で依頼した承認は、起票した登録もツールの識別子も持たない。
-// 明細の接続先とツール名から公開ツールの影響度を引かなければ、削除のような取り消せない操作が
-// 「未登録」と表示される。登録にないツール名と、無効にした接続先は解決しない。
-//
-//spec:covers REQ-OAUTH2-098: 承認の明細 idmagic_approved_operation の接続先と同名の公開ツールの影響度を、その種類の影響度として示す。
-func TestApprovalDetailImpactFromPublishedTool(t *testing.T) {
-	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
-	module := oauth2.NewMemoryModule()
-	e, _ := impactAdmin(t, module)
-	csrf, cookie := adminCSRF(t, e)
-	hint := map[string]any{"changes": "irreversible", "personal_data": false}
-	payload := validMcpResourceServerPayload()
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"docs.read"}, "tool": map[string]any{"name": "delete_document", "display_name": "Delete", "impact": hint}}}
-	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
-	resource := server["resource"].(string)
-	id, err := spec.NewUUIDv4()
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"mcp"}, RequestedAt: now, ExpiresAt: now.Add(time.Minute)}
-	impactOf := func(detail spec.AuthorizationDetail) any {
-		t.Helper()
-		request.AuthorizationDetails = []spec.AuthorizationDetail{detail}
-		if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
-			t.Fatal(err)
-		}
-		body := impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
-		impacts, _ := body["detail_impacts"].(map[string]any)
-		return impacts[spec.ApprovedOperationDetailType]
-	}
-	operation := spec.AuthorizationDetail{Type: spec.ApprovedOperationDetailType, Locations: []string{resource}, Actions: []string{"invoke"}, Identifier: "delete_document"}
-	if got := impactOf(operation); !reflect.DeepEqual(got, hint) {
-		t.Fatalf("公開ツールの影響度=%v", got)
-	}
-	unknown := operation
-	unknown.Identifier = "missing_tool"
-	if got := impactOf(unknown); got != nil {
-		t.Fatalf("登録にないツールを解決=%v", got)
-	}
-	elsewhere := operation
-	elsewhere.Locations = []string{resource, "https://unregistered.example/mcp"}
-	if got := impactOf(elsewhere); got != nil {
-		t.Fatalf("解決できない接続先を含むのに解決=%v", got)
-	}
-	stored, err := module.McpResourceServerRepo.FindByResource(ctx, tenancydomain.DefaultTenantID, resource)
-	if err != nil || stored == nil {
-		t.Fatalf("接続先=%v %v", stored, err)
-	}
-	stored.State = oauthdomain.McpResourceServerDisabled
-	if err := module.McpResourceServerRepo.Save(ctx, stored); err != nil {
-		t.Fatal(err)
-	}
-	if got := impactOf(operation); got != nil {
-		t.Fatalf("無効な接続先を解決=%v", got)
+	if body = list(); body["declared_tool_changes"] != nil {
+		t.Fatalf("申告のない承認に変更度を示した=%v", body)
 	}
 }

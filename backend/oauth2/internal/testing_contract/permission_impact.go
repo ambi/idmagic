@@ -21,18 +21,18 @@ func RunPermissionImpact(t *testing.T, f ImpactFixture) {
 	ctx := context.Background()
 	no := false
 	impact := &oauthdomain.PermissionImpact{Changes: "irreversible", PersonalData: &no}
-	server := &oauthdomain.McpResourceServer{TenantID: f.TenantID, ID: f.ServerID, Resource: "https://impact.example/mcp", Name: "Impact", Scopes: []string{"pay"}, ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, State: oauthdomain.McpResourceServerActive, CreatedAt: f.Now, UpdatedAt: f.Now, AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"pay"}, Tool: &oauthdomain.ResourceAccessTool{ID: "tool", Name: "pay", DisplayName: "Pay", Impact: impact}}}}
+	server := &oauthdomain.McpResourceServer{TenantID: f.TenantID, ID: f.ServerID, Resource: "https://impact.example/mcp", Name: "Impact", Scopes: []string{"pay"}, ScopeHints: map[string]*oauthdomain.PermissionImpact{"pay": impact}, State: oauthdomain.McpResourceServerActive, CreatedAt: f.Now, UpdatedAt: f.Now}
 	if err := f.Servers.Save(ctx, server); err != nil {
 		t.Fatal(err)
 	}
 	check := func() {
 		t.Helper()
 		got, err := f.Servers.FindByID(ctx, f.TenantID, f.ServerID)
-		if err != nil || got == nil || !reflect.DeepEqual(got.ScopeHints, server.ScopeHints) || !reflect.DeepEqual(got.AccessRules[0].Tool.Impact, impact) {
-			t.Fatalf("リソースとツールの保存=%+v err=%v", got, err)
+		if err != nil || got == nil || !reflect.DeepEqual(got.ScopeHints, server.ScopeHints) {
+			t.Fatalf("リソースの保存=%+v err=%v", got, err)
 		}
 		got.ScopeHints["pay"].Changes = "none"
-		*got.AccessRules[0].Tool.Impact.PersonalData = true
+		*got.ScopeHints["pay"].PersonalData = true
 	}
 	check()
 	check()
@@ -42,12 +42,11 @@ func RunPermissionImpact(t *testing.T, f ImpactFixture) {
 	before := server.UpdatedAt
 	server.UpdatedAt = before.Add(time.Second)
 	server.ScopeHints = nil
-	server.AccessRules[0].Tool.Impact = nil
 	if saved, err := f.Servers.SaveIfUnchanged(ctx, server, before); err != nil || !saved {
 		t.Fatalf("影響度の解除=%v %v", saved, err)
 	}
 	gotServer, err := f.Servers.FindByID(ctx, f.TenantID, f.ServerID)
-	if err != nil || gotServer == nil || len(gotServer.ScopeHints) != 0 || gotServer.AccessRules[0].Tool.Impact != nil {
+	if err != nil || gotServer == nil || len(gotServer.ScopeHints) != 0 {
 		t.Fatalf("解除の保存=%+v %v", gotServer, err)
 	}
 }

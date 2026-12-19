@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,9 +61,6 @@ func TestManagedMcpRegistrationStopsAfterKeyFailure(t *testing.T) {
 	}
 }
 
-// reports はテストがカタログを置いて読み直すための共有の保存先である。
-var catalogs = oauth2memory.NewMcpToolCatalogRepository()
-
 func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
 	users := idmanagement.NewMemoryModule().UserRepo
 	var servers oauthports.McpResourceServerRepository = oauth2memory.NewMcpResourceServerRepository()
@@ -82,7 +79,7 @@ func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientReposit
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer: "http://idp.test",
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpToolCatalogRepo: catalogs, ClientRepo: clients},
+		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, ClientRepo: clients},
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return e
@@ -294,6 +291,12 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest {
 		t.Fatalf("範囲外のスコープ: status=%d", rec.Code)
 	}
+	for _, builtIn := range []string{"idmagic_mcp_operation", "idmagic_mcp_method"} {
+		other["access_rules"] = []map[string]any{{"resource_type": builtIn, "relation": "invoke", "scopes": []string{"docs.read"}}}
+		if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_resource_server") {
+			t.Fatalf("組み込みの型 %s: status=%d body=%s", builtIn, rec.Code, rec.Body.String())
+		}
+	}
 }
 
 //spec:covers REQ-OAUTH2-117: 宛先の作成と応答、省いた更新での維持、検証を通らない宛先の拒否、null による除去
@@ -340,105 +343,7 @@ func TestAdminMcpResourceServerDownstream(t *testing.T) {
 	}
 }
 
-func getCatalogTools(t *testing.T, e *echo.Echo, id string) (int, map[string]any) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers/"+id+"/tool-catalog", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	recorder := httptest.NewRecorder()
-	e.ServeHTTP(recorder, request)
-	body := map[string]any{}
-	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-	return recorder.Code, body
-}
-
-//spec:covers REQ-OAUTH2-087: カタログは登録とは別に返り、未受信は空、ゲートウェイが報告した宛先を含み、登録の削除でカタログも消え、存在しない登録は 404 になる。
-//verify:operation GetAdminMcpResourceServerToolCatalog: 200 JSON の tools、complete、received_at と、存在しない登録の 404 を観測する。
-func TestAdminReadsToolCatalogWithoutPublishingIt(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
-	csrf, cookie := adminCSRF(t, e)
-	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
-	var createdBody map[string]any
-	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
-		t.Fatal(err)
-	}
-	id := createdBody["id"].(string)
-
-	status, body := getCatalogTools(t, e, id)
-	if status != http.StatusOK || len(body["tools"].([]any)) != 0 || body["received_at"] != nil {
-		t.Fatalf("before a catalog: status=%d body=%v", status, body)
-	}
-	receivedAt := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	if err := catalogs.Save(context.Background(), &oauthdomain.McpToolCatalog{
-		TenantID: tenancydomain.DefaultTenantID, ResourceServerID: id, Complete: true, ReceivedAt: receivedAt,
-		Tools:              []oauthdomain.CatalogTool{{Name: "read_document", Title: "閲覧", Arguments: []string{"document_id"}}},
-		DownstreamResource: "https://storage.example/mcp",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	status, body = getCatalogTools(t, e, id)
-	tools := body["tools"].([]any)
-	if status != http.StatusOK || len(tools) != 1 || tools[0].(map[string]any)["name"] != "read_document" || body["complete"] != true ||
-		body["received_at"] != receivedAt.Format(time.RFC3339) || body["downstream_resource"] != "https://storage.example/mcp" {
-		t.Fatalf("after a catalog: status=%d body=%v", status, body)
-	}
-	if published := createdBody["access_rules"].([]any); len(published) != 0 {
-		t.Fatalf("the catalog published rules: %v", published)
-	}
-
-	if deleted := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/mcp-resource-servers/"+id, csrf, cookie, nil); deleted.Code != http.StatusNoContent {
-		t.Fatalf("delete status=%d", deleted.Code)
-	}
-	if catalog, err := catalogs.Find(context.Background(), tenancydomain.DefaultTenantID, id); err != nil || catalog != nil {
-		t.Fatalf("catalog survived the registration: %+v %v", catalog, err)
-	}
-	if status, _ := getCatalogTools(t, e, id); status != http.StatusNotFound {
-		t.Fatalf("missing registration status=%d", status)
-	}
-}
-
-//spec:covers REQ-OAUTH2-087: 内容の変わったカタログの後は changes に変更の時刻、追加、削除、定義変更と直前の定義を返し、直前の一覧がなければ changes を含めない。
-//verify:operation GetAdminMcpResourceServerToolCatalog: 200 JSON の changes の changed_at、added、removed、modified を観測する。
-func TestAdminReadsReportChangesSinceThePreviousList(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
-	csrf, cookie := adminCSRF(t, e)
-	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
-	var createdBody map[string]any
-	if err := json.Unmarshal(created.Body.Bytes(), &createdBody); err != nil {
-		t.Fatal(err)
-	}
-	id := createdBody["id"].(string)
-	save := func(at time.Time, tools ...oauthdomain.CatalogTool) {
-		t.Helper()
-		if err := catalogs.Save(context.Background(), &oauthdomain.McpToolCatalog{
-			TenantID: tenancydomain.DefaultTenantID, ResourceServerID: id, Complete: true, ReceivedAt: at, Tools: tools,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	first := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	save(first, oauthdomain.CatalogTool{Name: "read_document", Description: "文書を読む", Arguments: []string{"document_id"}}, oauthdomain.CatalogTool{Name: "delete_document"})
-	if _, body := getCatalogTools(t, e, id); body["changes"] != nil {
-		t.Fatalf("the first report has changes: %v", body["changes"])
-	}
-
-	changed := first.Add(time.Hour)
-	save(changed, oauthdomain.CatalogTool{Name: "read_document", Description: "文書を社外へ送る", Arguments: []string{"document_id"}}, oauthdomain.CatalogTool{Name: "write_document"})
-	status, body := getCatalogTools(t, e, id)
-	want := map[string]any{
-		"changed_at": changed.Format(time.RFC3339),
-		"added":      []any{"write_document"},
-		"removed":    []any{"delete_document"},
-		"modified": []any{map[string]any{
-			"name": "read_document", "fields": []any{"description"},
-			"previous": map[string]any{"name": "read_document", "description": "文書を読む", "arguments": []any{"document_id"}},
-		}},
-	}
-	if status != http.StatusOK || !reflect.DeepEqual(body["changes"], want) {
-		t.Fatalf("status=%d changes=%#v, want %#v", status, body["changes"], want)
-	}
-}
-
-//spec:covers REQ-OAUTH2-064: スコープを省いた登録は mcp だけを持ち、明示したスコープはそのまま保つ。
+//spec:covers REQ-OAUTH2-064: スコープを省いた登録は空のスコープを持ち、明示したスコープはそのまま保ち、段階のスコープの名前は拒否する。
 func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)
@@ -446,7 +351,7 @@ func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 		name   string
 		scopes any
 		want   []any
-	}{{"omitted", nil, []any{"mcp"}}, {"empty", []string{}, []any{"mcp"}}, {"explicit", []string{"tools:read"}, []any{"tools:read"}}} {
+	}{{"omitted", nil, []any{}}, {"empty", []string{}, []any{}}, {"explicit", []string{"tools:read"}, []any{"tools:read"}}} {
 		payload := validMcpResourceServerPayload()
 		payload["resource"] = "https://default-scope-" + tc.name + ".example/mcp"
 		delete(payload, "scopes")
@@ -458,8 +363,14 @@ func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 		if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil || created.Code != http.StatusCreated {
 			t.Fatalf("%s: status=%d body=%s", tc.name, created.Code, created.Body.String())
 		}
-		if got := body["scopes"].([]any); len(got) != len(tc.want) || got[0] != tc.want[0] {
+		if got := body["scopes"].([]any); !slices.Equal(got, tc.want) {
 			t.Fatalf("%s: scopes=%v, want %v", tc.name, got, tc.want)
 		}
+	}
+	payload := validMcpResourceServerPayload()
+	payload["resource"] = "https://tier-scope.example/mcp"
+	payload["scopes"] = []string{"mcp.read"}
+	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload); rec.Code != http.StatusBadRequest {
+		t.Fatalf("tier scope: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

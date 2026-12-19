@@ -163,62 +163,6 @@ func (d Deps) handleGetAdminMcpResourceServer(c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, response)
 }
 
-// handleGetAdminMcpToolCatalog は最新のカタログを公開中のツールと別に返す (REQ-OAUTH2-087)。
-func (d Deps) handleGetAdminMcpToolCatalog(c *echo.Context) error {
-	if _, err := d.RequireAdmin(c); err != nil {
-		return d.WriteAdminAccessError(c, err)
-	}
-	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
-	m, err := d.McpResourceServerRepo.FindByID(ctx, tenantID, c.Param("id"))
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
-	}
-	response := map[string]any{"tools": []catalogToolResponse{}, "complete": false}
-	catalog, err := d.McpToolCatalogRepo.Find(ctx, tenantID, m.ID)
-	if err != nil {
-		return err
-	}
-	if catalog != nil {
-		response["tools"], response["complete"], response["received_at"] = toCatalogToolResponses(catalog.Tools), catalog.Complete, catalog.ReceivedAt
-		if changes := catalog.Changes(); changes != nil {
-			response["changes"] = toToolCatalogChangesResponse(changes)
-		}
-		if catalog.DownstreamResource != "" {
-			response["downstream_resource"] = catalog.DownstreamResource
-		}
-	}
-	return support.NoStoreJSON(c, http.StatusOK, response)
-}
-
-// toolCatalogChangesResponse は TypeSpec の ToolCatalogChanges の形である。
-type toolCatalogChangesResponse struct {
-	ChangedAt time.Time                         `json:"changed_at"`
-	Added     []string                          `json:"added"`
-	Removed   []string                          `json:"removed"`
-	Modified  []catalogToolModificationResponse `json:"modified"`
-}
-
-type catalogToolModificationResponse struct {
-	Name     string              `json:"name"`
-	Fields   []string            `json:"fields"`
-	Previous catalogToolResponse `json:"previous"`
-}
-
-func toToolCatalogChangesResponse(changes *oauthdomain.ToolCatalogChanges) toolCatalogChangesResponse {
-	modified := make([]catalogToolModificationResponse, len(changes.Modified))
-	for index, tool := range changes.Modified {
-		modified[index] = catalogToolModificationResponse{Name: tool.Name, Fields: tool.Fields, Previous: toCatalogToolResponse(tool.Previous)}
-	}
-	return toolCatalogChangesResponse{ChangedAt: changes.ChangedAt, Added: changes.Added, Removed: changes.Removed, Modified: modified}
-}
-
-// defaultMcpScope は、スコープを省いた登録に補う唯一のスコープである。Gateway が執行する構成では
-// スコープは IdMagic の中だけの認証上限なので、管理者に名前を考えさせない (REQ-OAUTH2-064)。
-const defaultMcpScope = "mcp"
-
 func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
@@ -259,9 +203,11 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if state == "" {
 		state = oauthdomain.McpResourceServerActive
 	}
+	// スコープを省いた登録は空のスコープを持つ。Gateway が執行する構成でトークンが持つべきスコープは段階の
+	// スコープだけである (REQ-OAUTH2-064)。
 	scopes := req.Scopes
-	if len(scopes) == 0 {
-		scopes = []string{defaultMcpScope}
+	if scopes == nil {
+		scopes = []string{}
 	}
 	m := &oauthdomain.McpResourceServer{
 		ScopeHints: req.ScopeHints,
@@ -277,9 +223,6 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if !req.applyDownstream(m) {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
-	}
-	if err := prepareMcpToolIDs(m.AccessRules, nil); err != nil {
-		return err
 	}
 	if err := d.saveValidatedMcpResourceServer(c, m, nil); err != nil {
 		return err
@@ -339,9 +282,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 		existing.ClientID = *req.ClientID
 	}
 	if req.AccessRules != nil {
-		if err := prepareMcpToolIDs(req.AccessRules, existing.AccessRules); err != nil {
-			return err
-		}
 		existing.AccessRules = req.AccessRules
 	}
 	if req.State != "" {
@@ -364,32 +304,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	return d.writeMcpResourceServer(c, http.StatusOK, existing)
 }
 
-// 同名の公開中ツールは識別を保つ。削除・改名後の再登録には必ず新しい識別を発行し、
-// 古い割当を再有効化しない。本文の ID と割当参照は信頼しない。
-func prepareMcpToolIDs(rules, previous []oauthdomain.ResourceAccessRule) error {
-	ids := map[string]string{}
-	for _, rule := range previous {
-		if rule.Tool != nil {
-			ids[rule.Tool.Name] = rule.Tool.ID
-		}
-	}
-	for i := range rules {
-		if rules[i].Tool == nil {
-			continue
-		}
-		id := ids[rules[i].Tool.Name]
-		if id == "" {
-			var err error
-			id, err = spec.NewUUIDv4()
-			if err != nil {
-				return err
-			}
-		}
-		rules[i].Tool.ID = id
-	}
-	return nil
-}
-
 func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
@@ -408,13 +322,6 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", c.Param("id"), resourceImpact(existing), nil)
-	// PostgreSQL は外部キーで消すが、メモリの保存先にも同じ結果を保証する。
-	// カタログの保存先を配線しない構成には消すカタログもない。
-	if d.McpToolCatalogRepo != nil {
-		if err := d.McpToolCatalogRepo.Delete(ctx, tenantID, c.Param("id")); err != nil {
-			return err
-		}
-	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
 }

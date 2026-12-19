@@ -52,6 +52,7 @@ func (a *approvalGatewayAudit) String() string {
 type mcpApprovalFixture struct {
 	*approvedOperationFixture
 	config         string
+	idmagic        *httptest.Server
 	audit          approvalGatewayAudit
 	effects        atomic.Int32
 	dropResponse   atomic.Bool
@@ -67,14 +68,6 @@ type approvedToolInput struct {
 func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixture {
 	t.Helper()
 	f := &mcpApprovalFixture{approvedOperationFixture: newApprovedOperationFixture(t)}
-	serverRegistration, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
-	if err != nil || serverRegistration == nil {
-		t.Fatalf("resource server: %v %v", serverRegistration, err)
-	}
-	serverRegistration.AccessRules = append(serverRegistration.AccessRules, gatewayToolOperation("other"))
-	if err := f.s.McpResourceServers.Save(t.Context(), serverRegistration); err != nil {
-		t.Fatal(err)
-	}
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
 	idmagic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.dropEvaluation.Load() && strings.HasSuffix(r.URL.Path, "/resource-access/evaluate") {
@@ -85,6 +78,7 @@ func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixtur
 		f.s.Echo.ServeHTTP(w, r)
 	}))
 	t.Cleanup(idmagic.Close)
+	f.idmagic = idmagic
 	server := mcp.NewServer(&mcp.Implementation{Name: "ordinary-mcp-server", Version: "1"}, nil)
 	for _, name := range []string{"execute", "other"} {
 		mcp.AddTool(server, &mcp.Tool{Name: name}, func(context.Context, *mcp.CallToolRequest, approvedToolInput) (*mcp.CallToolResult, readDocumentOutput, error) {
@@ -142,7 +136,7 @@ rules:
 
 func (f *mcpApprovalFixture) gateway(t *testing.T) *httptest.Server {
 	t.Helper()
-	loaded, err := mcpgateway.Load(f.config, &f.audit)
+	loaded, err := mcpgateway.Load(f.config, &f.audit, localIdMagic(f.idmagic))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +410,7 @@ func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
 		t.Fatalf("user: %v %v", user, err)
 	}
 	status, started := f.post(t, "bc-authorize", f.clientID, url.Values{
-		"login_hint": {user.PreferredUsername}, "scope": {"openid tools:read"},
+		"login_hint": {user.PreferredUsername}, "scope": {"openid tools:read mcp.read mcp.write mcp.destructive"},
 		"authorization_details": {string(remediation.AuthorizationDetails)},
 	})
 	authReqID, _ := started["auth_req_id"].(string)
@@ -458,7 +452,9 @@ func (f *mcpApprovalFixture) genericClientToken(t *testing.T) string {
 		t.Fatalf("client: %v %v", client, err)
 	}
 	token, _, err := f.s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: client, Sub: stack.UserID, Scopes: []string{"tools:read"}, Audiences: []string{agentRevocationResource},
+		// 署名器へ直に渡すので、発行の絞り込みを済ませたものとして段階のスコープを載せる。stack.UserID は「すべて」を持つ。
+		Client: client, Sub: stack.UserID, Scopes: []string{"tools:read", spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive},
+		Audiences: []string{agentRevocationResource}, TierScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatal(err)

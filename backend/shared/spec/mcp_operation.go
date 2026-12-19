@@ -4,6 +4,9 @@ package spec
 // 対象 ID は接続先の登録 ID とし、テナントのモデルでは上書きしない。
 const ResourceTypeMcpOperation = "idmagic_mcp_operation"
 
+// ResourceTypeMcpMethod は Gateway がツール以外の MCP の方法を評価させる組み込みの型である。
+const ResourceTypeMcpMethod = "idmagic_mcp_method"
+
 // RelationMcpInvoke は、Gateway が評価でツールの実行を求めるときの関係である。資源 ID はツール名で、
 // 割当の関係ではない。OAuth2 はツールの変更度から段階の関係を選んで割当を判定する (REQ-OAUTH2-083)。
 const RelationMcpInvoke = "invoke"
@@ -72,6 +75,20 @@ func McpRequiredScope(impact string) string {
 	default:
 		return ScopeMcpDestructive
 	}
+}
+
+// McpTierChanges は段階のスコープが許す最も強い変更度を返す。段階のスコープでなければ空を返す。同意の画面は、
+// 登録を読まずにこの値を影響度として示す (REQ-OAUTH2-098)。
+func McpTierChanges(scope string) string {
+	switch scope {
+	case ScopeMcpRead:
+		return "none"
+	case ScopeMcpWrite:
+		return "reversible"
+	case ScopeMcpDestructive:
+		return "irreversible"
+	}
+	return ""
 }
 
 // McpStageRelationForImpact はツールの変更度について判定する割当の段階の関係を返す。

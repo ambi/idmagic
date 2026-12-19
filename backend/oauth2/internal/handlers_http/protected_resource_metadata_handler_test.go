@@ -58,7 +58,7 @@ func TestProtectedResourceMetadata_registeredResource_returnsMetadata(t *testing
 	if len(body.AuthorizationServers) != 1 || body.AuthorizationServers[0] != "https://idp.example/realms/default" {
 		t.Fatalf("unexpected authorization_servers: %v", body.AuthorizationServers)
 	}
-	if len(body.ScopesSupported) != 2 {
+	if !slices.Equal(body.ScopesSupported, []string{"mcp.read", "mcp.write", "mcp.destructive", "docs.read", "docs.write"}) {
 		t.Fatalf("unexpected scopes_supported: %v", body.ScopesSupported)
 	}
 }

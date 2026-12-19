@@ -44,7 +44,6 @@ type startFixture struct {
 	store    *approvalmemory.ApprovalRequestStore
 	notified *recordedNotifications
 	relation accessports.RelationDecision
-	rule     oauthdomain.ResourceAccessRule
 	servers  oauthports.McpResourceServerRepository
 	events   []spec.DomainEvent
 }
@@ -53,35 +52,32 @@ func newStartFixture(t *testing.T) *startFixture {
 	t.Helper()
 	f := &startFixture{
 		t: t, now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC), store: approvalmemory.NewApprovalRequestStore(),
-		notified: &recordedNotifications{}, relation: accessports.RelationDecision{Permitted: true}, rule: approvedRule(),
+		notified: &recordedNotifications{}, relation: accessports.RelationDecision{Permitted: true},
 	}
-	f.servers = evalServer(t, f.rule, toolEvaluationRule("d2"))
+	f.servers = evalServer(t)
 	return f
 }
 
-//spec:covers REQ-OAUTH2-098: 評価が選んだツールの名前と識別子を、承認の表示で使えるように起票時に保持する。
-func TestStartedApprovalKeepsToolIdentity(t *testing.T) {
+//spec:covers REQ-OAUTH2-093: 起票した承認リクエストに、ツールの名前と Gateway が申告した変更度を記録する。
+func TestStartedApprovalKeepsToolNameAndDeclaredImpact(t *testing.T) {
 	f := newStartFixture(t)
-	f.rule.ResourceType = spec.ResourceTypeMcpOperation
-	f.rule.Relation = spec.RelationMcpInvoke
-	f.rule.Tool = &oauthdomain.ResourceAccessTool{ID: "tool-1", Name: "delete", DisplayName: "Delete"}
-	f.servers = evalServer(t, f.rule)
 	in := startRequest("tool-key", `{"amount":100}`)
 	in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, "delete"
+	in.ToolImpact = rules.ImpactIrreversible
 	decision := f.evaluate(startUserToken(), in)
 	requireReason(t, decision, oauthdomain.ReasonApprovalPending)
 	if decision.StartedApproval == nil {
 		t.Fatal("承認が起票されない")
 	}
 	rec := f.stored(decision.StartedApproval.ID)
-	if rec.ToolName != "delete" || rec.ToolID != "tool-1" {
-		t.Fatalf("対象ツール=%q %q", rec.ToolName, rec.ToolID)
+	if rec.ToolName != "delete" || rec.ToolImpact != "irreversible" {
+		t.Fatalf("対象ツール=%q %q", rec.ToolName, rec.ToolImpact)
 	}
 }
 
 func startUserToken() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-user", Sub: "alice", ClientID: "generic-client", Scope: "docs:read", Aud: []string{evalResource},
+		Active: true, JTI: "jti-user", Sub: "alice", ClientID: "generic-client", Scope: "docs:read mcp.destructive", Aud: []string{evalResource},
 	}
 }
 

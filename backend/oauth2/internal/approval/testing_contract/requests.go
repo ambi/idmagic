@@ -81,7 +81,7 @@ func approvalRoundTrip(t *testing.T, f ApprovalFixture) {
 	agent, message, server, digest := f.NewID(), "Pay 100 JPY", "mcp-contract", "digest-contract"
 	polled, decided, consumed := now.Add(time.Second), now.Add(2*time.Second), now.Add(3*time.Second)
 	full := newApproval(f, f.UserID, now)
-	full.ToolName, full.ToolID, full.AgentID, full.BindingMessage = "transfer", "tool-1", &agent, &message
+	full.ToolName, full.ToolImpact, full.AgentID, full.BindingMessage = "transfer", "irreversible", &agent, &message
 	full.AuthorizationDetails = []spec.AuthorizationDetail{{
 		Type: "payment_initiation", Locations: []string{"https://rs.example.test"}, Actions: []string{"initiate"},
 		Datatypes: []string{"account"}, Identifier: "payment-1", Privileges: []string{"admin"}, Fields: map[string]any{"currency": "JPY"},

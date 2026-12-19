@@ -230,7 +230,8 @@ AI アプリの許可、主体への割当、実行できるかの確認、接�
 - メタデータへ接続できない場合、OAuth2 は、`status` を `unreachable` にする。
 - メタデータが `found` で `authorization_servers` がテナントの issuer を含むとき、OAuth2 は、[REQ-OAUTH2-096](#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない) のトークンを付けて、取得の宛先へ 2026-07-28 バージョンの `tools/list` を送り、空文字列を含む文字列の `nextCursor` をたどり、`nextCursor` がないか `null` のページで一覧を終える。
 - メタデータが `found` でないか、`authorization_servers` がテナントの issuer を含まない場合、OAuth2 は、トークンを発行せず、`tools/list` を送らず、一覧の `status` を `skipped` にする。
-- 一覧の一ページ目が成功したとき、OAuth2 は、一覧の `status` を `fetched` にし、取得したツールごとに `name`、`title`、注釈の `readOnlyHint` と `destructiveHint`、提案する変更度を、100 件と 10 ページまでで返し、上限で打ち切ったか二ページ目以降が失敗したときは `complete` を偽にする。
+- 一覧の一ページ目が成功したとき、OAuth2 は、一覧の `status` を `fetched` にし、取得したツールごとに `name`、`title`、注釈の `readOnlyHint` と `destructiveHint`、提案する変更度を、100 件と 10 ページまでで返す。
+- 一覧を上限で打ち切ったか、二ページ目以降が失敗した場合、OAuth2 は、一覧の `complete` を偽にする。
 - 一ページ目が 401 を返した場合、OAuth2 は、一覧の `status` を `unauthorized` にする。
 - 一ページ目が 403 を返した場合、OAuth2 は、一覧の `status` を `forbidden` にする。
 - 一ページ目へ接続できない場合、OAuth2 は、一覧の `status` を `unreachable` にする。

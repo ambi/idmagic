@@ -24,8 +24,10 @@ import (
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // 実装が定義できる範囲 (-32000 から -32019) から割り当てるコードである。
@@ -68,6 +70,11 @@ type Evaluator interface {
 	Evaluate(ctx context.Context, in evaluation_http.Request) (evaluation_http.Result, error)
 }
 
+// TokenVerifier はトークンと DPoP の証明を手元で検証する (REQ-MCPGATEWAY-018)。
+type TokenVerifier interface {
+	Verify(ctx context.Context, scheme, token, proof string) (verification_http.Verified, error)
+}
+
 // Exchanger は許可を下流宛のトークンへ交換する。
 type Exchanger interface {
 	Exchange(ctx context.Context, subjectToken, grant, correlationID string) (exchange_http.Credential, error)
@@ -89,7 +96,9 @@ type Options struct {
 	AllowedOrigins []string
 	MaxBodyBytes   int64
 	// Rules はツールごとの規則で、nil なら規則を持たない (REQ-MCPGATEWAY-017)。
-	Rules     *rules.Set
+	Rules *rules.Set
+	// Tokens は手元の検証である。Evaluator が nil なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
+	Tokens    TokenVerifier
 	Evaluator Evaluator
 	// DownstreamResource と Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
 	DownstreamResource string
@@ -112,6 +121,9 @@ type Handler struct {
 
 // NewHandler はハンドラーを組み立てる。
 func NewHandler(options Options) (*Handler, error) {
+	if options.Tokens == nil {
+		return nil, errors.New("proxy_http: Tokens is required")
+	}
 	path := options.Resource.EscapedPath()
 	if path == "" {
 		path = "/"
@@ -139,7 +151,9 @@ func NewHandler(options Options) (*Handler, error) {
 }
 
 type requestRecord struct {
-	allowedTools                                        []string
+	// filterTools は tools/list の応答を usableScopes の段階で絞ることを表す (REQ-MCPGATEWAY-015)。
+	filterTools                                         bool
+	usableScopes                                        []string
 	correlationID, method, methodLabel, tool, toolLabel string
 	operation                                           mcpgatewaydomain.Operation
 	outcome, evaluationRequestID                        string
@@ -196,7 +210,7 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	token, ok := presentedToken(r.Header)
+	scheme, token, ok := presentedToken(r.Header)
 	if !ok {
 		record.outcome = outcomeUnauthenticated
 		h.challenge(w, nil, "")
@@ -244,6 +258,33 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		h.challenge(w, message.ID, `error="invalid_token"`)
 		return
 	}
+	presentedProof := ""
+	if len(proof) == 1 {
+		presentedProof = proof[0]
+	}
+	verified, err := h.options.Tokens.Verify(r.Context(), scheme, token, presentedProof)
+	switch {
+	case errors.Is(err, verification_http.ErrUnavailable):
+		record.outcome, record.reasons = outcomeUnavailable, []string{"token_verification_unavailable"}
+		h.options.Audit.LogAttrs(r.Context(), slog.LevelWarn, "token verification unavailable",
+			slog.String("correlation_id", record.correlationID), slog.String("error", err.Error()))
+		writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "authorization is unavailable", nil)
+		return
+	case err != nil:
+		record.outcome, record.reasons = outcomeUnauthenticated, []string{"token_rejected"}
+		h.challenge(w, message.ID, `error="invalid_token"`)
+		return
+	}
+	// ツールは変更度が求める段階のスコープを、ほかの方法はどれかの段階のスコープを求める (REQ-MCPGATEWAY-019)。
+	held := slices.ContainsFunc(verified.Scopes, spec.IsMcpTierScope)
+	if message.Method == mcpgatewaydomain.MethodToolsCall {
+		held = h.options.Rules.Permits(message.ToolName, verified.Scopes)
+	}
+	if !held {
+		record.outcome, record.reasons = outcomeDenied, []string{"insufficient_scope"}
+		h.insufficientScope(w, message, h.requiredTierScope(message))
+		return
+	}
 	started := time.Now()
 	in := evaluation_http.Request{
 		CorrelationID: record.correlationID, Token: token, Operation: evaluation.Operation, HTU: h.options.Resource.String(),
@@ -268,12 +309,16 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		in.OperationParameters = string(parameters)
 		// 規則は評価の直前の時刻で求め、結果を評価に添えて一回の往復に収める (REQ-MCPGATEWAY-017)。
 		result := h.options.Rules.Evaluate(message.ToolName, in.OperationParameters, time.Now())
-		in.GatewayRule = &result
+		in.GatewayRule, in.ToolImpact = &result, h.options.Rules.Impact(message.ToolName)
 	}
 	if len(proof) == 1 {
 		in.DPoPProof = proof[0]
 	}
 	in.TokenExchangeResource = h.options.DownstreamResource
+	if h.options.Evaluator == nil {
+		h.forwardWithoutEvaluation(w, r, record, message, in, verified.Scopes, body)
+		return
+	}
 	// Envoy は 200 を許可と読むので、InputRequiredResult を返せる proxy だけが承認へ導く。
 	guidesApproval := message.Method == mcpgatewaydomain.MethodToolsCall && !h.options.EnvoyExtAuthz
 	if guidesApproval {
@@ -331,6 +376,10 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 			return
 		}
 		record.outcome = outcomeDenied
+		if slices.Contains(result.Reasons, "insufficient_scope") {
+			h.insufficientScope(w, message, h.requiredTierScope(message))
+			return
+		}
 		if result.Remediation != nil {
 			h.remediate(w, message.ID, result.Remediation)
 			return
@@ -339,19 +388,19 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		return
 	}
 	if h.options.EnvoyExtAuthz {
-		record.outcome = outcomePermitted
-		w.Header().Set(envoyHeadersToRemove, credentialHeadersToStrip)
-		w.WriteHeader(http.StatusOK)
+		h.permitEnvoy(w, record)
 		return
 	}
-	// 一覧は評価の allowed_tools で絞り込む (REQ-MCPGATEWAY-015)。
+	// 一覧は、評価の scope とトークンの scope の両方にある段階のスコープで絞る (REQ-MCPGATEWAY-015)。
 	if message.Method == mcp.MethodToolsList {
-		if !mcp.ValidAllowedTools(result.AllowedTools) {
+		if result.Scope == nil {
 			record.outcome = outcomeUnavailable
 			writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "tool list authorization is unavailable", nil)
 			return
 		}
-		record.allowedTools = result.AllowedTools
+		evaluated := strings.Fields(*result.Scope)
+		record.usableScopes = slices.DeleteFunc(slices.Clone(verified.Scopes), func(scope string) bool { return !slices.Contains(evaluated, scope) })
+		record.filterTools = true
 	}
 	if h.options.Downstream != nil {
 		if !h.obtainDownstream(r.Context(), record, token, result.TokenExchangeGrant) {
@@ -359,6 +408,35 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 			return
 		}
 	}
+	h.forward(w, r, record, body)
+}
+
+// forwardWithoutEvaluation は、評価を呼ばない構成で、手元の検証と判定と規則の deny_when だけで転送する
+// (REQ-MCPGATEWAY-020)。承認、上限、下流の交換を持つ構成は起動しないので、ここでは扱わない。
+func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, in evaluation_http.Request, scopes []string, body []byte) {
+	if in.GatewayRule != nil && in.GatewayRule.Outcome != rules.Allow {
+		record.outcome, record.reasons = outcomeDenied, []string{"gateway_rule_" + string(in.GatewayRule.Outcome)}
+		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
+		return
+	}
+	if h.options.EnvoyExtAuthz {
+		h.permitEnvoy(w, record)
+		return
+	}
+	if message.Method == mcp.MethodToolsList {
+		record.usableScopes, record.filterTools = scopes, true
+	}
+	h.forward(w, r, record, body)
+}
+
+func (h *Handler) permitEnvoy(w http.ResponseWriter, record *requestRecord) {
+	record.outcome = outcomePermitted
+	w.Header().Set(envoyHeadersToRemove, credentialHeadersToStrip)
+	w.WriteHeader(http.StatusOK)
+}
+
+// forward は検査した本文を上流へ一回だけ送る。
+func (h *Handler) forward(w http.ResponseWriter, r *http.Request, record *requestRecord, body []byte) {
 	record.outcome = outcomeForwarded
 	if record.approval != nil {
 		// 応答の途中で ReverseProxy が接続を切って中断した場合も、結果不明として監査へ残す。
@@ -417,8 +495,9 @@ func (h *Handler) rewrite(request *httputil.ProxyRequest) {
 func (h *Handler) modifyResponse(response *http.Response) error {
 	if record, ok := response.Request.Context().Value(recordKey{}).(*requestRecord); ok {
 		response.Header.Set("X-Request-ID", record.correlationID)
-		if record.allowedTools != nil {
-			return mcp.FilterToolsListResponse(response, record.rpcID, record.allowedTools)
+		if record.filterTools {
+			keep := func(name string) bool { return h.options.Rules.Permits(name, record.usableScopes) }
+			return mcp.FilterToolsListResponse(response, record.rpcID, keep)
 		}
 	}
 	return nil
@@ -437,6 +516,20 @@ func (h *Handler) upstreamFailed(w http.ResponseWriter, r *http.Request, err err
 		}
 	}
 	writeError(w, http.StatusBadGateway, nil, codeUpstreamFailed, "the MCP server is unavailable", nil)
+}
+
+// insufficientScope は、求める段階のスコープだけを scope に載せた 403 を返す (REQ-MCPGATEWAY-019)。
+func (h *Handler) insufficientScope(w http.ResponseWriter, message mcpgatewaydomain.Message, required string) {
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", required, h.metadataURL))
+	writeError(w, http.StatusForbidden, message.ID, codeForbidden, "insufficient_scope", nil)
+}
+
+// requiredTierScope は要求が求める段階のスコープである。ツールは変更度で決まり、ほかの方法は最下位の段階で足りる。
+func (h *Handler) requiredTierScope(message mcpgatewaydomain.Message) string {
+	if message.Method == mcpgatewaydomain.MethodToolsCall {
+		return h.options.Rules.RequiredScope(message.ToolName)
+	}
+	return spec.ScopeMcpRead
 }
 
 func (h *Handler) challenge(w http.ResponseWriter, id json.RawMessage, parameter string) {
@@ -610,16 +703,16 @@ func acceptableContent(headers http.Header) bool {
 }
 
 // presentedToken はトークンを解析せずに取り出す。Envoy は重複したヘッダーをカンマで連結するので、カンマは複数の値を表す。
-func presentedToken(headers http.Header) (string, bool) {
+func presentedToken(headers http.Header) (string, string, bool) {
 	values := headers.Values("Authorization")
 	if len(values) != 1 {
-		return "", false
+		return "", "", false
 	}
 	scheme, token, found := strings.Cut(values[0], " ")
 	if !found || token == "" || strings.Contains(token, ",") || (!strings.EqualFold(scheme, "Bearer") && !strings.EqualFold(scheme, "DPoP")) {
-		return "", false
+		return "", "", false
 	}
-	return token, true
+	return scheme, token, true
 }
 
 type errorData struct {

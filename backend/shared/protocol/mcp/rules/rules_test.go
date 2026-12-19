@@ -157,3 +157,25 @@ func TestValidateLimitsIsTheSameCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+//spec:covers REQ-MCPGATEWAY-016: impact だけの規則を受け付け、三値でない impact を拒否し、impact を版に含める。
+func TestImpactIsValidatedAndVersioned(t *testing.T) {
+	onlyImpact := mustSet(t, map[string]ToolRule{"read_document": {Impact: ImpactNone}})
+	if onlyImpact.Impact("read_document") != ImpactNone || onlyImpact.Impact("missing") != "" {
+		t.Fatalf("Impact = %q, %q", onlyImpact.Impact("read_document"), onlyImpact.Impact("missing"))
+	}
+	if _, err := New(map[string]ToolRule{"t": {Impact: "destructive"}}); err == nil {
+		t.Fatal("an unknown impact was accepted")
+	}
+	if _, err := New(map[string]ToolRule{"t": {}}); err == nil {
+		t.Fatal("a rule without impact or conditions was accepted")
+	}
+	changed := mustSet(t, map[string]ToolRule{"read_document": {Impact: ImpactReversible}})
+	if onlyImpact.Version() == changed.Version() {
+		t.Fatal("the version did not change with the impact")
+	}
+	var empty *Set
+	if empty.Impact("t") != "" {
+		t.Fatal("a nil set reported an impact")
+	}
+}

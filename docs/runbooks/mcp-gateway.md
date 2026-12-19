@@ -53,10 +53,10 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 ## IdMagic 側の準備
 
 1. 管理画面の「アプリケーション」の「MCP リソースサーバー」で、ゲートウェイの公開 URL を接続先として登録し、評価用のクライアントを同時に作る。
-2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL、`catalog: true` を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
+2. 登録の完了画面は、クライアント ID、一度だけ表示するクライアントシークレット、`resource`、realm の URL を含む設定の例を示す（REQ-OAUTH2-088）。画面を閉じる前に、設定の例とシークレットを控える。
 3. 評価用のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
-ツールの公開、Agent と本人への利用割当、条件と承認の規則は、ゲートウェイを起動してツールが報告された後に行う。
+Agent と本人への利用割当は接続先の画面で段階（読み取りだけ、取り消せる変更まで、すべて）を選ぶ。どのツールがどの段階に含まれるかは、ゲートウェイの設定ファイルの `rules` の `impact` で決まる。
 
 ## 導入
 
@@ -74,10 +74,14 @@ idmagic:
   realm_url: https://idp.example.com/realms/acme
   client_id: "<評価用のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
-catalog: true
 rules:
   tools:
+    search_documents:
+      impact: none
+    update_document:
+      impact: reversible
     send_payment:
+      impact: irreversible
       require_approval_when: 'arguments.amount > 10000.0'
       limits:
         - { by: [user], max_requests: 10, window_seconds: 3600 }
@@ -103,10 +107,11 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 | --- | --- | --- |
 | 待ち受けている | `curl -s https://mcp.example.com/.well-known/oauth-protected-resource/mcp` | 200 と、`resource` が公開 URL、`authorization_servers` が realm の URL の JSON。評価を呼ばないので、生存の確認にも使える |
 | トークンがなければ通さない | `curl -i -X POST https://mcp.example.com/mcp -H 'Content-Type: application/json' -d '{}'` | 401 と、`resource_metadata` を持つ `WWW-Authenticate` |
-| ツールが報告された | 管理画面で接続先の編集を開く | 上流のツールが公開の候補に並ぶ。`catalog` が有効な `proxy` だけが報告する |
+| 段階のスコープを確かめる | 段階を割り当てた Agent のトークンで `tools/list` を呼ぶ | 割り当てた段階が含む変更度のツールだけが並ぶ |
 
-ツールが報告されたら、接続先の編集でツールを公開し、エージェントの「利用する接続先」で割り当てる。
-引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
+ツールの変更度、引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
+`impact` を書かないツールは変更度のないツールとして扱い、「すべて」の段階（`mcp.destructive`）を持つトークンにだけ使わせる。
+変更度の候補は、管理画面の接続先の編集の「ツールの取得」で上流の注釈から得られる（REQ-OAUTH2-095）。取得した結果は保存されないので、設定ファイルへ書き写す。
 規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
 同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。上限の回数は IdMagic が数えるので、ゲートウェイの間で共有される。
 
@@ -120,9 +125,9 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 | MCP サーバーの近く | ゲートウェイの外のホストか Agent の動くネットワークから、`upstream` のホストとポートへ接続する | 接続できない。上流がループバックで待ち受けるなら、`ss -ltn`（Windows では `netstat -an`）で待ち受けのアドレスが `127.0.0.1` か `::1` だけであることも確かめる |
 | 専用ホスト | ゲートウェイを通さずに、Agent が自分で得た `downstream.resource` 宛てのトークンで上流を呼ぶ | 上流が拒否する |
 | どちらでも | 割り当てていないツールを、有効なトークンでゲートウェイ経由で呼ぶ | 403。MCP サーバーのログにその呼び出しが現れない |
-| どちらでも | 割り当てたツールを、有効なトークンでゲートウェイ経由で呼ぶ | MCP サーバーで実行され、監査ログの結果が `forwarded` になる |
+| どちらでも | 割り当てた段階のツールを、有効なトークンでゲートウェイ経由で呼ぶ | MCP サーバーで実行され、監査ログの結果が `forwarded` になる |
 
-有効なトークンを得て呼び出す手順は、[実在の MCP クライアントで確かめる手順](../../examples/mcp-client-walkthrough/README.md#5-クライアントで呼ぶ)の Agent のクライアントを使える。
+有効なトークンを得て呼び出す手順は、[実在の MCP クライアントで確かめる手順](../../examples/mcp-client-walkthrough/README.md#4-クライアントで呼ぶ)の Agent のクライアントを使える。
 
 ## 下流のトークンへの差し替え
 
@@ -135,7 +140,7 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic-mcp-gateway/downstream-dpop.pem
 ```
 
-3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、ゲートウェイがカタログを送った後に、編集画面が警告を示す。
+3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、評価が交換を許さず、要求は 403 になる（`ResourceAccessEvaluated` の理由は `token_exchange_not_permitted`）。
 4. 上流で、`aud` が宛先の `resource` であり、`cnf.jkt` がこの鍵の公開部分の JWK サムプリント（RFC 7638、SHA-256 の base64url）であるトークンだけを受け付ける。上流は DPoP の証明もこの鍵で検証する。
 
 上流が API キーや独自の OAuth を求める場合、ゲートウェイは資格情報を注入しないので、この構成を使えない。
@@ -150,20 +155,27 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 - 設定ファイルに `mode: envoy_ext_authz` を書き、`upstream` と `downstream` を書かない。`resource` は Envoy の公開 URL にする。
 - ゲートウェイの `listen` へは Envoy からだけ届くようにする。直接届いても上流へは転送されないが、評価の流量の予算を消費する。
-- ゲートウェイはツールのカタログを IdMagic へ送らない（REQ-MCPGATEWAY-011）。接続先の編集にツールは報告されない。
+
 - 配置の後と設定の変更のたびに、設定例の[迂回の検査](../../examples/envoy-mcp-gateway/README.md#迂回の検査)を行う。
 - 上流へ接続できないときの応答は Envoy の 503 になり、監査ログの結果は `forwarded` ではなく `permitted` になる。
 
-## カタログの参照
+## トークンの手元の検証と評価を呼ばない構成
 
-`catalog: true` の `proxy` は、起動後と上流の変更通知のたびに、上流のツールの一覧を IdMagic へ送る（REQ-MCPGATEWAY-011、012）。
-ツールの呼び出しは、ツールの名前を操作として評価する。`catalog` は評価の対象を変えず、IdMagic に公開の候補を示すだけである（REQ-MCPGATEWAY-003）。
+ゲートウェイは、評価の前にトークンと DPoP の証明を手元で検証する（REQ-MCPGATEWAY-018）。
+鍵は `idmagic.realm_url` の Discovery の `jwks_uri` から取り、未知の鍵 ID を見たときに取り直す（30 秒に一回まで）。
+IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒待ってから呼び直させる。
 
-- 上流が変更通知の受信確認に `toolsListChanged` を含めないか 4xx を返すと、ゲートウェイは待ち受けをやめ、起動時の一覧だけを送る。上流が 5xx を返す間は、最長 5 分の間隔で待ち受けを開き直し、標準エラーに `tool change listener reconnecting` が繰り返し出る。どちらの場合も、上流のツールを変えたらゲートウェイを再起動する。
-- 一覧の取得か送信の失敗は、標準エラーの `tool catalog failed` の行に理由が残り、要求の執行は続く。前回送った一覧のまま評価される。
-- ツールが 100 件か 10 ページを超えると、一覧は途中までになる。
+ツールの呼び出しは、`impact` が求める段階のスコープをトークンが持つかを手元で判定し、持たなければ評価を呼ばずに 403 と求めるスコープを返す（REQ-MCPGATEWAY-019）。
+割当の段階を広げても、発行済みのトークンの段階のスコープは広がらない。MCP クライアントにトークンを取り直させる。
+割当の縮小と取消は、評価を呼ぶ構成では次の要求から効く。
 
-`catalog` を書かないか偽にしても、接続先に公開したツールは評価で転送される。カタログを送らないので、新しいツールは公開の候補に出ない。
+`idmagic.evaluate: false` にすると、評価を呼ばず、手元の検証と段階の判定と `deny_when` だけで転送する（REQ-MCPGATEWAY-020）。
+評価用のクライアントの資格情報は要らない。
+次の点に注意する。
+
+- 割当の縮小と取消は、トークンの有効期間（600 秒）まで反映されない。
+- `require_approval`、`require_approval_when`、`limits`、`downstream` を書くと起動しない。
+- 監査ログの `evaluation_request_id` は空になり、IdMagic に `ResourceAccessEvaluated` は残らない。
 
 ## 監査ログと評価の記録の突き合わせ
 
@@ -200,9 +212,11 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |
 | ブラウザーのクライアントだけ 403 になる | `Origin` が `allowed_origins` にない | 値を足して再起動する |
-| ツールが公開の候補に出ない | `catalog` が無効、`envoy_ext_authz` の構成、上流へ届かない | 標準エラーのカタログの送信の失敗を確かめる。接続先の編集で報告の時刻を確かめる |
+| すべての呼び出しが 401 になる | トークンの宛先（`aud`）が `resource` と違う、IdMagic の発行者が Discovery の `issuer` と違う、DPoP の証明の `htu` が `resource` と違う | トークンの `aud` と `iss` を確かめ、MCP クライアントの接続 URL を `resource` に揃える |
+| すべての呼び出しが 503 になり、理由が `token_verification_unavailable` | Discovery か `jwks_uri` へ届かない、`jwks_uri` が `https` でない | 同じ相関 ID の `token verification unavailable` の行の `error` を確かめる。`jwks_uri` はループバック以外では `https` に限る |
+| ツールが 403 で、`WWW-Authenticate` に `insufficient_scope` がある | トークンが `impact` の求める段階のスコープを持たない | 割当の段階を確かめ、広げた後ならトークンを取り直させる。`impact` を書き忘れたツールは「すべて」を求める |
 | 承認の後の再送が拒否され、理由が `request_state_invalid` | クライアントシークレットを更新した、台ごとにシークレットが違う | 承認を待つ要求は最初から呼び直させる。複数台は同じシークレットで同時に再起動する |
-| 割り当てたツールが 403 になる | 割当、条件、ツールの公開 | `ResourceAccessEvaluated` の記録の理由を確かめる |
+| 割り当てたツールが 403 になる | 割当の段階、条件 | `ResourceAccessEvaluated` の記録の理由を確かめる |
 
 クライアントシークレットを更新するときは、新しいシークレットのファイルを置いてから全台を再起動する。
 古いシークレットで動く台が残る間、その台の評価は `evaluation_failed` で 503 になる。

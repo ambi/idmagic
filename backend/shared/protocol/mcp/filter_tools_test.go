@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestFilterToolsListKeepsOnlyAllowedDefinitions(t *testing.T) {
 				raw = ": keepalive\r\n\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"message\":\"hidden progress\"}}\r\n\r\nevent: message\r\ndata: " + strings.Replace(page, `"result":`, "\r\ndata: \"result\":", 1) + "\r\n\r\n"
 			}
 			response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {content}, "Etag": {"public"}}, Body: io.NopCloser(strings.NewReader(raw))}
-			if err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{"read"}); err != nil {
+			if err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames("read")); err != nil {
 				t.Fatal(err)
 			}
 			body, _ := io.ReadAll(response.Body)
@@ -37,7 +38,7 @@ func TestFilterToolsListRejectsUnverifiableResponses(t *testing.T) {
 		`{"jsonrpc":"2.0","id":7,"result":{"tools":[{"name":"hidden"}],"nextCursor":""}}`,
 	} {
 		response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}
-		if err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{}); err != nil {
+		if err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames()); err != nil {
 			t.Fatal(err)
 		}
 		body, _ := io.ReadAll(response.Body)
@@ -59,7 +60,7 @@ func TestFilterToolsListRejectsUnverifiableResponses(t *testing.T) {
 		strings.Repeat(" ", (4<<20)+1),
 	} {
 		response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}
-		if err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{"read"}); err == nil {
+		if err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames("read")); err == nil {
 			t.Fatalf("accepted unverifiable body: %.100s", raw)
 		}
 	}
@@ -81,7 +82,7 @@ func TestFilteredToolsListSizeBoundary(t *testing.T) {
 	for _, size := range []int{4 << 20, (4 << 20) + 1} {
 		raw := page + strings.Repeat(" ", size-len(page))
 		response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(raw))}
-		err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{})
+		err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames())
 		if (err == nil) != (size == 4<<20) {
 			t.Fatalf("size=%d err=%v", size, err)
 		}
@@ -104,7 +105,7 @@ func TestFilteredToolsListRejectsUnsafeTransportResponses(t *testing.T) {
 	} {
 		response := &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {tc.content}}, Body: io.NopCloser(strings.NewReader(tc.body))}
 		response.Header.Set("Content-Encoding", tc.encoding)
-		if err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{}); err == nil {
+		if err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames()); err == nil {
 			t.Fatalf("accepted unsafe response: %+v", tc)
 		}
 	}
@@ -123,7 +124,7 @@ func FuzzToolsListFiltering(f *testing.F) {
 			content = "text/event-stream"
 		}
 		response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {content}}, Body: io.NopCloser(strings.NewReader(string(raw)))}
-		if err := FilterToolsListResponse(response, json.RawMessage(`7`), []string{"read"}); err != nil {
+		if err := FilterToolsListResponse(response, json.RawMessage(`7`), allowNames("read")); err != nil {
 			return
 		}
 		var result struct {
@@ -138,4 +139,8 @@ func FuzzToolsListFiltering(f *testing.F) {
 			}
 		}
 	})
+}
+
+func allowNames(names ...string) func(string) bool {
+	return func(name string) bool { return slices.Contains(names, name) }
 }

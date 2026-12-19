@@ -1,6 +1,7 @@
 package tokens_jose
 
 import (
+	"crypto"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -35,4 +36,9 @@ func ValidatePublicSigningJWK(jwk map[string]any) (string, error) {
 		}
 	}
 	return jwkThumbprint(jwk)
+}
+
+// PublicKeyFromJWK は RSA か EC の公開鍵の JWK から検証に使う公開鍵を作る。
+func PublicKeyFromJWK(jwk map[string]any) (crypto.PublicKey, error) {
+	return publicKeyFromJWK(jwk)
 }

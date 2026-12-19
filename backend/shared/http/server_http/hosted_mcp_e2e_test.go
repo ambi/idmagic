@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +23,9 @@ import (
 type managedMcpTransport func(*http.Request) (*http.Response, error)
 
 func (f managedMcpTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// readOnlyGatewayRules はマネージド型の規則で、read_document を変更しないツールとして読み取りの段階に含める。
+var readOnlyGatewayRules = map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}}}
 
 type managedMcpTrackedBody struct {
 	io.ReadCloser
@@ -112,7 +116,7 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID}, "access_rules": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": map[string]any{"name": "read_document", "display_name": "Read documents"}}}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": vaultAPIOrigin + "/mcp", "authentication": "token_vault", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	for _, subject := range []struct{ kind, id string }{{"user", alice}, {"agent", agent}} {
 		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
@@ -122,8 +126,9 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, aliceCookie := f.login(t, "managed-alice", browserClient, "openid read", map[string]string{"authorization_details": string(details)})
-	subject := f.signedForm(t, browserKey, browserClient, "/token", url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {setupRedirect}, "code_verifier": {setupVerifier}}, 200)
+	// 段階のスコープは宛先の接続先に結び付くので、本人のトークンを接続先宛てに取り、代行の付与にも含める。
+	code, aliceCookie := f.login(t, "managed-alice", browserClient, "read mcp.read", map[string]string{"authorization_details": string(details), "resource": resource})
+	subject := f.signedForm(t, browserKey, browserClient, "/token", url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {setupRedirect}, "code_verifier": {setupVerifier}, "resource": {resource}}, 200)
 	_, bobCookie := f.login(t, "managed-bob", browserClient, "openid read")
 	link := func(cookie *http.Cookie, code string) {
 		t.Helper()
@@ -142,8 +147,8 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 		}
 	}
 	link(bobCookie, "bob")
-	f.request(t, "POST", "/api/account/v1/agent-delegations", map[string]any{"agent_id": agent, "scopes": []string{"read"}}, aliceCookie, 201)
-	issued := f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "subject_token": {setupString(t, subject, "access_token")}, "resource": {resource}, "scope": {"read"}}, 200)
+	f.request(t, "POST", "/api/account/v1/agent-delegations", map[string]any{"agent_id": agent, "scopes": []string{"read", "mcp.read"}}, aliceCookie, 201)
+	issued := f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "subject_token": {setupString(t, subject, "access_token")}, "resource": {resource}, "scope": {"read mcp.read"}}, 200)
 	token := setupString(t, issued, "access_token")
 	assertRemediation := func(response *httptest.ResponseRecorder, reason string) {
 		t.Helper()
@@ -278,14 +283,8 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
-	rule := func(name string) map[string]any {
-		tool := map[string]any{"name": name, "display_name": name}
-		if name == "read_document" {
-			tool["impact"] = map[string]any{"changes": "none", "personal_data": false}
-		}
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": tool}
-	}
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"}, "access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 201)
+	// delete_document は変更度を宣言せず、「すべて」の段階にだけ含める。
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	if !strings.HasPrefix(resource, stack.Issuer+"/realms/default/mcp/") {
 		t.Fatalf("non-canonical resource: %s", resource)
@@ -352,10 +351,13 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	}
 	hold.Store(false)
 	path := "/api/admin/v1/mcp-resource-servers/" + setupString(t, server, "id")
+	// read_document は読み取りの段階に含めたまま、条件だけを替える。
 	hosting := func(toolRule map[string]any) map[string]any {
+		rule := maps.Clone(toolRule)
+		rule["impact"] = "none"
 		return map[string]any{"hosting": map[string]any{
 			"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange",
-			"gateway_rules": map[string]any{"tools": map[string]any{"read_document": toolRule}},
+			"gateway_rules": map[string]any{"tools": map[string]any{"read_document": rule}},
 		}}
 	}
 	lastVersion := ""

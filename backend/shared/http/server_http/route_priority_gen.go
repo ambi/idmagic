@@ -30,7 +30,6 @@ var declaredRouteClassRules = []routeClassRule{
 	{path: "/token", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/introspect", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/resource-access/evaluate", exact: false, class: support.PriorityClass("interactive_auth")},
-	{path: "/resource-access/tools", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/revoke", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/userinfo", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/par", exact: false, class: support.PriorityClass("interactive_auth")},

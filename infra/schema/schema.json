@@ -6706,110 +6706,6 @@
       ]
     },
     {
-      "name": "public.mcp_tool_catalogs",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "tenant_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "resource_server_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "tools",
-          "type": "jsonb",
-          "nullable": false
-        },
-        {
-          "name": "complete",
-          "type": "boolean",
-          "nullable": false
-        },
-        {
-          "name": "received_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        },
-        {
-          "name": "fingerprint",
-          "type": "text",
-          "nullable": false,
-          "default": "''::text"
-        },
-        {
-          "name": "previous_tools",
-          "type": "jsonb",
-          "nullable": true
-        },
-        {
-          "name": "previous_complete",
-          "type": "boolean",
-          "nullable": true
-        },
-        {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "nullable": true
-        },
-        {
-          "name": "downstream_resource",
-          "type": "text",
-          "nullable": true
-        }
-      ],
-      "indexes": [
-        {
-          "name": "mcp_tool_catalogs_pkey",
-          "def": "CREATE UNIQUE INDEX mcp_tool_catalogs_pkey ON public.mcp_tool_catalogs USING btree (resource_server_id)",
-          "table": "public.mcp_tool_catalogs",
-          "columns": [
-            "resource_server_id"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "mcp_tool_catalogs_pkey",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (resource_server_id)",
-          "table": "public.mcp_tool_catalogs",
-          "referenced_table": "",
-          "columns": [
-            "resource_server_id"
-          ]
-        },
-        {
-          "name": "mcp_tool_catalogs_previous_together",
-          "type": "CHECK",
-          "def": "CHECK ((((previous_tools IS NULL) = (previous_complete IS NULL)) AND ((previous_tools IS NULL) = (changed_at IS NULL))))",
-          "table": "public.mcp_tool_catalogs",
-          "referenced_table": "",
-          "columns": [
-            "previous_tools",
-            "previous_complete",
-            "changed_at"
-          ]
-        },
-        {
-          "name": "mcp_tool_catalogs_resource_server_id_fkey",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE CASCADE",
-          "table": "public.mcp_tool_catalogs",
-          "referenced_table": "public.mcp_resource_servers",
-          "columns": [
-            "resource_server_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        }
-      ]
-    },
-    {
       "name": "public.mfa_enrollment_bypasses",
       "type": "BASE TABLE",
       "columns": [
@@ -16080,19 +15976,6 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
-    },
-    {
-      "table": "public.mcp_tool_catalogs",
-      "columns": [
-        "resource_server_id"
-      ],
-      "cardinality": "zero_or_one",
-      "parent_table": "public.mcp_resource_servers",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE CASCADE"
     },
     {
       "table": "public.mfa_enrollment_bypasses",

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -32,12 +31,9 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
-	rule := func(name string) map[string]any {
-		changes := map[string]string{"read_document": "none", "delete_document": "irreversible"}[name]
-		tool := map[string]any{"name": name, "display_name": name, "impact": map[string]any{"changes": changes, "personal_data": false}}
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"read"}, "tool": tool}
-	}
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Listed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange"}, "access_rules": []any{rule("read_document"), rule("delete_document")}}, f.admin, 201)
+	// hidden は変更度を持たず、最上位の段階にだけ含まれる。
+	gatewayRules := map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}, "delete_document": map[string]any{"impact": "irreversible"}}}
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Listed documents", "scopes": []string{"read"}, "client_id": evaluator, "hosting": map[string]any{"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": gatewayRules}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	tuple := func(relation string) map[string]any {
 		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": relation, "subject_type": "agent", "subject_id": agent}
@@ -73,27 +69,27 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	}
 	list("read_document")
 	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{tuple("use_read")}, "writes": []any{tuple("use_all")}}, f.admin, 200)
-	list("read_document", "delete_document")
+	// 段階の拡大は、発行済みのトークンの段階のスコープを広げない。
+	list("read_document")
+	issued = f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
+	token = setupString(t, issued, "access_token")
+	list("read_document", "delete_document", "hidden")
 	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{tuple("use_all")}}, f.admin, 200)
 	managedMcpCall(t, f, resource, token, "read_document", 403)
-	if forwarded != 2 {
+	if forwarded != 3 {
 		t.Fatalf("unexpected upstream requests: %d", forwarded)
 	}
 }
 
-//spec:covers REQ-OAUTH2-099, REQ-MCPGATEWAY-015: 独立配布の Gateway と実際の MCP SDK が公開された評価応答を使って一覧を絞り、割当取消後は取得を拒否する。
-//verify:operation EvaluateResourceAccess: tools/list の許可応答の名前と、不許可応答を独立した Gateway と SDK の結果で観測する。
-func TestCatalogGatewayToolListUsesEvaluationNames(t *testing.T) {
-	f := newMcpGatewayFixture(t, true)
+//spec:covers REQ-OAUTH2-099, REQ-MCPGATEWAY-015: 独立配布の Gateway と実際の MCP SDK が評価応答の scope とトークンの段階で一覧を絞り、割当取消後は取得を拒否する。
+//verify:operation EvaluateResourceAccess: tools/list の許可応答の scope と、不許可応答を独立した Gateway と SDK の結果で観測する。
+func TestGatewayToolListFollowsTierScopes(t *testing.T) {
+	f := newStagedMcpGatewayFixture(t)
 	server, err := f.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
-	server.AccessRules = []oauthdomain.ResourceAccessRule{{ResourceType: "idmagic_mcp_operation", Relation: "invoke", Scopes: []string{"tools:read"}, Tool: &oauthdomain.ResourceAccessTool{ID: "read", Name: "read_document", DisplayName: "閲覧"}}}
-	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
-		t.Fatal(err)
-	}
-	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_all", "subject_type": "agent", "subject_id": "A1"}
+	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": "A1"}
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	session := f.connect(t, token)
