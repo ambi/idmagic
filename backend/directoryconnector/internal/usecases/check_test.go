@@ -15,7 +15,7 @@ func TestCheckCountsTheItemsWithoutSending(t *testing.T) {
 	h.dir.byBase = map[string][]directoryconnectordomain.Entry{"ou=staff": append(people(3), incomplete), "ou=contractors": people(2)}
 	scope := directoryconnectordomain.Scope{BaseDNs: []string{"ou=staff", "ou=contractors"}, Filter: directoryconnectordomain.DefaultUserFilter(directoryconnectordomain.OpenLDAP)}
 
-	result, err := Check(context.Background(), h.dir, directoryconnectordomain.OpenLDAP, scope, h.syncer.Mapping)
+	result, err := Check(context.Background(), h.dir, directoryconnectordomain.OpenLDAP, scope, h.syncer.Mapping, h.syncer.GroupMapping)
 	if err != nil {
 		t.Fatal(err)
 	}

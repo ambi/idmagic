@@ -26,23 +26,31 @@ type fileConfig struct {
 	} `yaml:"idmagic"`
 	StateDir string `yaml:"state_dir"`
 	LDAP     struct {
-		URL              string            `yaml:"url"`
-		StartTLS         bool              `yaml:"start_tls"`
-		CAFile           string            `yaml:"ca_file"`
-		ServerName       string            `yaml:"server_name"`
-		Dialect          string            `yaml:"dialect"`
-		BindDN           string            `yaml:"bind_dn"`
-		BindPasswordFile string            `yaml:"bind_password_file"`
-		BaseDNs          []string          `yaml:"base_dns"`
-		UserFilter       string            `yaml:"user_filter"`
-		GroupFilter      string            `yaml:"group_filter"`
-		PageSize         *int              `yaml:"page_size"`
-		Attributes       map[string]string `yaml:"attributes"`
+		URL              string                   `yaml:"url"`
+		StartTLS         bool                     `yaml:"start_tls"`
+		CAFile           string                   `yaml:"ca_file"`
+		ServerName       string                   `yaml:"server_name"`
+		Dialect          string                   `yaml:"dialect"`
+		BindDN           string                   `yaml:"bind_dn"`
+		BindPasswordFile string                   `yaml:"bind_password_file"`
+		BaseDNs          []string                 `yaml:"base_dns"`
+		UserFilter       string                   `yaml:"user_filter"`
+		GroupFilter      string                   `yaml:"group_filter"`
+		PageSize         *int                     `yaml:"page_size"`
+		Attributes       map[string]string        `yaml:"attributes"`
+		Transforms       map[string]fileTransform `yaml:"transforms"`
+		GroupAttributes  map[string]string        `yaml:"group_attributes"`
+		GroupTransforms  map[string]fileTransform `yaml:"group_transforms"`
 	} `yaml:"ldap"`
 	Sync struct {
 		Interval     string `yaml:"interval"`
 		FullInterval string `yaml:"full_interval"`
 	} `yaml:"sync"`
+}
+
+type fileTransform struct {
+	Pattern     string  `yaml:"pattern"`
+	Replacement *string `yaml:"replacement"`
 }
 
 // Config は検証済みの設定である。
@@ -55,7 +63,8 @@ type Config struct {
 	LDAP         ldap_goldap.Config
 	Dialect      directoryconnectordomain.Dialect
 	Scope        directoryconnectordomain.Scope
-	Mapping      directoryconnectordomain.Mapping
+	Mapping      directoryconnectordomain.AttributeMapping
+	GroupMapping directoryconnectordomain.AttributeMapping
 	Interval     time.Duration
 	FullInterval time.Duration
 }
@@ -125,11 +134,22 @@ func LoadConfig(path string) (Config, error) {
 		}
 		config.Scope.GroupFilter = file.LDAP.GroupFilter
 	}
-	if config.Mapping, err = directoryconnectordomain.EffectiveMapping(config.Dialect, file.LDAP.Attributes); err != nil {
+	attributes, err := directoryconnectordomain.EffectiveMapping(config.Dialect, file.LDAP.Attributes)
+	if err != nil {
+		return Config{}, err
+	}
+	if config.Mapping, err = attributeMapping(attributes, file.LDAP.Transforms, "ldap.transforms"); err != nil {
+		return Config{}, err
+	}
+	groupAttributes, err := directoryconnectordomain.EffectiveGroupMapping(file.LDAP.GroupAttributes)
+	if err != nil {
+		return Config{}, err
+	}
+	if config.GroupMapping, err = attributeMapping(groupAttributes, file.LDAP.GroupTransforms, "ldap.group_transforms"); err != nil {
 		return Config{}, err
 	}
 	config.Scope.CustomAttributeMapping = make(directoryconnectordomain.Mapping)
-	for key, value := range config.Mapping {
+	for key, value := range attributes {
 		if strings.HasPrefix(key, "custom:") {
 			config.Scope.CustomAttributeMapping[key] = value
 		}
@@ -164,6 +184,24 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, err
 	}
 	return config, nil
+}
+
+func attributeMapping(attributes directoryconnectordomain.Mapping, rules map[string]fileTransform, field string) (directoryconnectordomain.AttributeMapping, error) {
+	mapping := directoryconnectordomain.AttributeMapping{Attributes: attributes, Transforms: make(directoryconnectordomain.AttributeTransforms, len(rules))}
+	for name, rule := range rules {
+		if !attributes.SupportsTransform(name) {
+			return directoryconnectordomain.AttributeMapping{}, fmt.Errorf("%s: unsupported attribute %q", field, name)
+		}
+		if rule.Replacement == nil {
+			return directoryconnectordomain.AttributeMapping{}, fmt.Errorf("%s.%s.replacement is required", field, name)
+		}
+		transform, err := directoryconnectordomain.NewAttributeTransform(rule.Pattern, *rule.Replacement)
+		if err != nil {
+			return directoryconnectordomain.AttributeMapping{}, fmt.Errorf("%s.%s: %w", field, name, err)
+		}
+		mapping.Transforms[name] = transform
+	}
+	return mapping, nil
 }
 
 func tlsConfig(caFile, serverName, field string) (*tls.Config, error) {

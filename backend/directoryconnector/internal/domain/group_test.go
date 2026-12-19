@@ -17,7 +17,7 @@ func TestMapGroupEntry(t *testing.T) {
 		{Name: "cn", Values: [][]byte{[]byte("Sales")}},
 		{Name: "Member", Values: [][]byte{[]byte("cn=alice, ou=people, dc=example"), []byte("CN=Carol,OU=Elsewhere"), []byte("CN=Bob,OU=People,DC=example"), []byte("CN=Alice,OU=People,DC=example")}},
 	}}
-	item, err := MapGroupEntry(ActiveDirectory, entry, members)
+	item, err := MapGroupEntry(ActiveDirectory, AttributeMapping{}, entry, members)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestMapGroupEntry(t *testing.T) {
 		"no uuid":    {OpenLDAP, Entry{DN: "cn=g", Attributes: []Attribute{{Name: "cn", Values: [][]byte{[]byte("G")}}}}, "entryUUID"},
 		"blank cn":   {OpenLDAP, Entry{DN: "cn=g", Attributes: []Attribute{{Name: "entryUUID", Values: [][]byte{[]byte("u")}}, {Name: "cn", Values: [][]byte{[]byte("  ")}}}}, "cn"},
 	} {
-		_, err := MapGroupEntry(broken.dialect, broken.entry, members)
+		_, err := MapGroupEntry(broken.dialect, AttributeMapping{}, broken.entry, members)
 		if incomplete, ok := errors.AsType[*IncompleteEntryError](err); !ok || incomplete.Attribute != broken.attribute {
 			t.Errorf("%s: err = %v, want missing %s", name, err, broken.attribute)
 		}

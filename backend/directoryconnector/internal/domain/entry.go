@@ -47,6 +47,12 @@ func (e Entry) single(name string) string {
 // Mapping は User の項目の属性名から LDAP の属性名への対応である。
 type Mapping map[string]string
 
+// SupportsTransform は取り込み可能な標準の文字列属性に変換を許す。
+func (m Mapping) SupportsTransform(name string) bool {
+	_, mapped := m[name]
+	return mapped && name != attrOnPremisesImmutableID && !strings.HasPrefix(name, customAttributePrefix)
+}
+
 const customAttributePrefix = "custom:"
 
 var customAttributeKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
@@ -128,7 +134,7 @@ func (e *IncompleteEntryError) Error() string {
 }
 
 // MapEntry はエントリを User の項目へ写す (REQ-DIRECTORYCONNECTOR-004)。
-func MapEntry(dialect Dialect, mapping Mapping, entry Entry) (Item, error) {
+func MapEntry(dialect Dialect, mapping AttributeMapping, entry Entry) (Item, error) {
 	item := Item{Enabled: true}
 	missing := func(attribute string) (Item, error) {
 		return Item{}, &IncompleteEntryError{DN: entry.DN, Attribute: attribute}
@@ -154,19 +160,23 @@ func MapEntry(dialect Dialect, mapping Mapping, entry Entry) (Item, error) {
 		item.ExternalID = string(uuid)
 	}
 	value := func(name string) string {
-		raw, _ := entry.first(mapping[name])
+		raw, _ := entry.first(mapping.Attributes[name])
 		return string(raw)
 	}
 	if item.PreferredUsername = value(attrPreferredUsername); item.PreferredUsername == "" {
-		return missing(mapping[attrPreferredUsername])
+		return missing(mapping.Attributes[attrPreferredUsername])
 	}
-	item.Name = value(attrName)
-	item.GivenName = value(attrGivenName)
-	item.FamilyName = value(attrFamilyName)
-	item.Email = value(attrEmail)
-	item.EmployeeNumber = value(attrEmployeeNumber)
-	item.Department = value(attrDepartment)
-	for name, ldapName := range mapping {
+	item.PreferredUsername = mapping.transform(attrPreferredUsername, item.PreferredUsername)
+	if mapping.Transforms[attrPreferredUsername] != nil && strings.TrimSpace(item.PreferredUsername) == "" {
+		return Item{}, fmt.Errorf("ldap entry %q: preferred_username transform produced an empty username", entry.DN)
+	}
+	item.Name = mapping.transform(attrName, value(attrName))
+	item.GivenName = mapping.transform(attrGivenName, value(attrGivenName))
+	item.FamilyName = mapping.transform(attrFamilyName, value(attrFamilyName))
+	item.Email = mapping.transform(attrEmail, value(attrEmail))
+	item.EmployeeNumber = mapping.transform(attrEmployeeNumber, value(attrEmployeeNumber))
+	item.Department = mapping.transform(attrDepartment, value(attrDepartment))
+	for name, ldapName := range mapping.Attributes {
 		key, custom := strings.CutPrefix(name, customAttributePrefix)
 		if !custom {
 			continue
@@ -177,7 +187,7 @@ func MapEntry(dialect Dialect, mapping Mapping, entry Entry) (Item, error) {
 		item.CustomAttributes[key] = entry.single(ldapName)
 	}
 	if dialect == ActiveDirectory {
-		if raw, ok := entry.first(mapping[attrOnPremisesImmutableID]); ok {
+		if raw, ok := entry.first(mapping.Attributes[attrOnPremisesImmutableID]); ok {
 			item.OnPremisesImmutableID = base64.StdEncoding.EncodeToString(raw)
 		}
 	}

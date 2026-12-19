@@ -20,7 +20,8 @@ type Syncer struct {
 	Cursors      directoryconnectorports.CursorStore
 	Dialect      directoryconnectordomain.Dialect
 	Scope        directoryconnectordomain.Scope
-	Mapping      directoryconnectordomain.Mapping
+	Mapping      directoryconnectordomain.AttributeMapping
+	GroupMapping directoryconnectordomain.AttributeMapping
 	FullInterval time.Duration
 	Now          func() time.Time
 	Sleep        func(context.Context, time.Duration) error
@@ -78,7 +79,7 @@ func (s Syncer) SyncOnce(ctx context.Context) (Result, error) {
 		err = sender.flush()
 	}
 	if err == nil && plan.GroupFilter != "" {
-		err = readGroups(ctx, session, s.Dialect, s.Scope, plan.GroupFilter, sender.addGroup, skip)
+		err = readGroups(ctx, session, s.Dialect, s.Scope, plan.GroupFilter, s.GroupMapping, sender.addGroup, skip)
 	}
 	if err == nil {
 		err = sender.flushGroups()
@@ -101,9 +102,9 @@ func (s Syncer) SyncOnce(ctx context.Context) (Result, error) {
 // readItems は起点を並べた順に検索し、写せたエントリを emit へ、写せないエントリを skip へ渡す
 // (REQ-DIRECTORYCONNECTOR-004)。
 func readItems(ctx context.Context, session directoryconnectorports.DirectorySession, dialect directoryconnectordomain.Dialect, baseDNs []string, filter string,
-	mapping directoryconnectordomain.Mapping, emit func(directoryconnectordomain.Item) error, skip func(*directoryconnectordomain.IncompleteEntryError),
+	mapping directoryconnectordomain.AttributeMapping, emit func(directoryconnectordomain.Item) error, skip func(*directoryconnectordomain.IncompleteEntryError),
 ) error {
-	attributes := directoryconnectordomain.RequestedAttributes(dialect, mapping)
+	attributes := directoryconnectordomain.RequestedAttributes(dialect, mapping.Attributes)
 	for _, baseDN := range baseDNs {
 		err := session.Search(ctx, baseDN, filter, attributes, func(entries []directoryconnectordomain.Entry) error {
 			for _, entry := range entries {
@@ -131,7 +132,7 @@ func readItems(ctx context.Context, session directoryconnectorports.DirectorySes
 // readGroups は、検索の範囲の User の識別名から外部の不変 ID への表を作ってから、起点を並べた順に
 // groupFilter でグループを検索し、写せたグループを emit へ、写せないグループを skip へ渡す
 // (REQ-DIRECTORYCONNECTOR-009)。表は差分の実行でも範囲の全件から作る。
-func readGroups(ctx context.Context, session directoryconnectorports.DirectorySession, dialect directoryconnectordomain.Dialect, scope directoryconnectordomain.Scope, groupFilter string,
+func readGroups(ctx context.Context, session directoryconnectorports.DirectorySession, dialect directoryconnectordomain.Dialect, scope directoryconnectordomain.Scope, groupFilter string, mapping directoryconnectordomain.AttributeMapping,
 	emit func(directoryconnectordomain.GroupItem) error, skip func(*directoryconnectordomain.IncompleteEntryError),
 ) error {
 	members := map[string]string{}
@@ -149,9 +150,9 @@ func readGroups(ctx context.Context, session directoryconnectorports.DirectorySe
 		}
 	}
 	for _, baseDN := range scope.BaseDNs {
-		err := session.Search(ctx, baseDN, groupFilter, directoryconnectordomain.GroupAttributes(dialect), func(entries []directoryconnectordomain.Entry) error {
+		err := session.Search(ctx, baseDN, groupFilter, directoryconnectordomain.GroupAttributes(dialect, mapping), func(entries []directoryconnectordomain.Entry) error {
 			for _, entry := range entries {
-				item, err := directoryconnectordomain.MapGroupEntry(dialect, entry, members)
+				item, err := directoryconnectordomain.MapGroupEntry(dialect, mapping, entry, members)
 				if incomplete, ok := errors.AsType[*directoryconnectordomain.IncompleteEntryError](err); ok {
 					skip(incomplete)
 					continue

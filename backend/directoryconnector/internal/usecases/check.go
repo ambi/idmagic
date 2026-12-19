@@ -18,7 +18,7 @@ type CheckResult struct {
 
 // Check は同期と同じ接続、検索、対応付けで検索の範囲の全件を読み、IdMagic へは何も送らない
 // (REQ-DIRECTORYCONNECTOR-006)。差分の位置も読み書きしない。
-func Check(ctx context.Context, directory directoryconnectorports.Directory, dialect directoryconnectordomain.Dialect, scope directoryconnectordomain.Scope, mapping directoryconnectordomain.Mapping) (CheckResult, error) {
+func Check(ctx context.Context, directory directoryconnectorports.Directory, dialect directoryconnectordomain.Dialect, scope directoryconnectordomain.Scope, mapping, groupMapping directoryconnectordomain.AttributeMapping) (CheckResult, error) {
 	session, err := directory.Connect(ctx)
 	if err != nil {
 		return CheckResult{}, fmt.Errorf("connect to ldap: %w", err)
@@ -34,7 +34,7 @@ func Check(ctx context.Context, directory directoryconnectorports.Directory, dia
 			return nil
 		}, skip)
 	if err == nil && scope.GroupFilter != "" {
-		err = readGroups(ctx, session, dialect, scope, scope.GroupFilter, func(directoryconnectordomain.GroupItem) error {
+		err = readGroups(ctx, session, dialect, scope, scope.GroupFilter, groupMapping, func(directoryconnectordomain.GroupItem) error {
 			result.Groups++
 			return nil
 		}, skip)

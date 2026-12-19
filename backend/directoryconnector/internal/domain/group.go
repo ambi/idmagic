@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -26,9 +27,30 @@ const (
 	groupMemberAttribute = "member"
 )
 
+func EffectiveGroupMapping(overrides map[string]string) (Mapping, error) {
+	mapping := Mapping{attrName: groupNameAttribute}
+	for name, ldapName := range overrides {
+		if name != attrName {
+			return nil, fmt.Errorf("ldap.group_attributes: unknown attribute %q", name)
+		}
+		if strings.TrimSpace(ldapName) == "" {
+			return nil, fmt.Errorf("ldap.group_attributes: empty ldap attribute for %q", name)
+		}
+		mapping[name] = ldapName
+	}
+	return mapping, nil
+}
+
+func (m AttributeMapping) groupNameAttribute() string {
+	if name := m.Attributes[attrName]; name != "" {
+		return name
+	}
+	return groupNameAttribute
+}
+
 // GroupAttributes は Group の検索で要求する属性である。
-func GroupAttributes(dialect Dialect) []string {
-	return []string{externalIDAttribute(dialect), groupNameAttribute, groupMemberAttribute}
+func GroupAttributes(dialect Dialect, mapping AttributeMapping) []string {
+	return []string{externalIDAttribute(dialect), mapping.groupNameAttribute(), groupMemberAttribute}
 }
 
 // IDAttributes は、メンバーの DN を外部の不変 ID へ写す表を作るために User の検索で要求する属性である。
@@ -70,16 +92,21 @@ func NormalizeDN(dn string) string {
 
 // MapGroupEntry はグループのエントリを Group の項目へ写す。member の DN は members で外部の
 // 不変 ID へ写し、表にない DN を落とす (REQ-DIRECTORYCONNECTOR-009)。
-func MapGroupEntry(dialect Dialect, entry Entry, members map[string]string) (GroupItem, error) {
+func MapGroupEntry(dialect Dialect, mapping AttributeMapping, entry Entry, members map[string]string) (GroupItem, error) {
 	externalID, ok := ExternalID(dialect, entry)
 	if !ok {
 		return GroupItem{}, &IncompleteEntryError{DN: entry.DN, Attribute: externalIDAttribute(dialect)}
 	}
-	name, ok := entry.first(groupNameAttribute)
+	nameAttribute := mapping.groupNameAttribute()
+	name, ok := entry.first(nameAttribute)
 	if !ok || strings.TrimSpace(string(name)) == "" {
-		return GroupItem{}, &IncompleteEntryError{DN: entry.DN, Attribute: groupNameAttribute}
+		return GroupItem{}, &IncompleteEntryError{DN: entry.DN, Attribute: nameAttribute}
 	}
-	item := GroupItem{ExternalID: externalID, Name: string(name), Members: []string{}}
+	groupName := mapping.transform(attrName, string(name))
+	if strings.TrimSpace(groupName) == "" {
+		return GroupItem{}, fmt.Errorf("ldap entry %q: group name transform produced an empty name", entry.DN)
+	}
+	item := GroupItem{ExternalID: externalID, Name: groupName, Members: []string{}}
 	seen := map[string]bool{}
 	for _, attribute := range entry.Attributes {
 		if !strings.EqualFold(attribute.Name, groupMemberAttribute) {

@@ -108,6 +108,77 @@ func TestLoadConfigAppliesTheDefaultsAndPageSizeBounds(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-DIRECTORYCONNECTOR-010: 有効な正規表現と空の置換文字列を読み込み、無効なパターン、キャプチャ参照、対象属性を起動時に拒否する。
+func TestLoadConfigChecksUsernameTransform(t *testing.T) {
+	dir := t.TempDir()
+	base := baseConfig(t, dir, "https://idp.test/realms/acme")
+	for _, rule := range []string{
+		"{pattern: '([^@]+)@corp\\.local$', replacement: '${1}@example.com'}",
+		"{pattern: '@corp\\.local$', replacement: ''}",
+		"{pattern: '(?P<name>[^@]+)', replacement: '$name'}",
+		"{pattern: '^', replacement: '$$'}",
+		"{pattern: ' ', replacement: ''}",
+	} {
+		valid := base + "  transforms:\n    preferred_username: " + rule + "\n"
+		if _, err := cli.LoadConfig(write(t, dir, "config.yaml", valid)); err != nil {
+			t.Fatalf("valid transform %s: %v", rule, err)
+		}
+	}
+	for _, rule := range []string{
+		"{}",
+		"{pattern: '@corp.local'}",
+		"{replacement: '@example.com'}",
+		"{pattern: '', replacement: '@example.com'}",
+		"{pattern: '(', replacement: '@example.com'}",
+		"{pattern: '(.*)', replacement: '${2}'}",
+		"{pattern: '(.*)', replacement: '${missing}'}",
+		"{pattern: '(.*)', replacement: '$1suffix'}",
+		"{pattern: '(.*)', replacement: '${1'}",
+		"{pattern: '(.*)', replacement: null}",
+		"{pattern: '@corp.local', replacement: '@example.com', typo: x}",
+	} {
+		path := write(t, dir, "config.yaml", base+"  transforms:\n    preferred_username: "+rule+"\n")
+		var stderr bytes.Buffer
+		code := cli.Main(t.Context(), []string{"check", "-config", path}, strings.NewReader(""), io.Discard, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), "preferred_username") {
+			t.Errorf("rule %s: code=%d stderr=%s", rule, code, stderr.String())
+		}
+	}
+	attributes := base + "  transforms:\n" +
+		"    preferred_username: {pattern: '@corp.local', replacement: '@example.com'}\n" +
+		"    email: {pattern: '@corp.local', replacement: '@example.com'}\n" +
+		"    name: {pattern: '^', replacement: 'Staff '}\n" +
+		"    department: {pattern: '^', replacement: 'Dept '}\n" +
+		"  group_attributes: {name: description}\n" +
+		"  group_transforms:\n    name: {pattern: '^', replacement: 'AD-'}\n"
+	if _, err := cli.LoadConfig(write(t, dir, "config.yaml", attributes)); err != nil {
+		t.Fatalf("transforms for multiple attributes: %v", err)
+	}
+	for _, name := range []string{"external_id", "on_premises_immutable_id", "enabled", "custom:upn", "unknown"} {
+		unsupported := base + "  transforms:\n    " + name + ": {pattern: '.*', replacement: 'x'}\n"
+		if _, err := cli.LoadConfig(write(t, dir, "config.yaml", unsupported)); err == nil {
+			t.Fatalf("transform for %s was not rejected", name)
+		}
+	}
+	ad := strings.Replace(base, "dialect: openldap", "dialect: active_directory", 1)
+	anchor := ad + "  transforms:\n    on_premises_immutable_id: {pattern: '.*', replacement: x}\n"
+	if _, err := cli.LoadConfig(write(t, dir, "config.yaml", anchor)); err == nil {
+		t.Fatal("transform of the AD sourceAnchor was not rejected")
+	}
+	for _, rule := range []string{
+		"  group_attributes: {name: ''}\n",
+		"  group_attributes: {member: member}\n",
+		"  group_transforms: {external_id: {pattern: '.*', replacement: x}}\n",
+		"  group_transforms: {members: {pattern: '.*', replacement: x}}\n",
+		"  group_transforms: {name: {pattern: '(', replacement: x}}\n",
+		"  attributes: {custom:upn: userPrincipalName}\n  transforms: {custom:upn: {pattern: '.*', replacement: x}}\n",
+	} {
+		if _, err := cli.LoadConfig(write(t, dir, "config.yaml", base+rule)); err == nil {
+			t.Fatalf("invalid mapping or transform was accepted: %s", rule)
+		}
+	}
+}
+
 //spec:covers REQ-DIRECTORYCONNECTOR-002, REQ-DIRECTORYCONNECTOR-006: 登録の前の同期と、LDAP へ接続できない設定の確認を 0 以外で終える。
 func TestMainFailsWithoutEnrollmentOrLDAP(t *testing.T) {
 	dir := t.TempDir()

@@ -142,6 +142,55 @@ Entra を使わず `sAMAccountName` で取り込む場合は、`attributes:` に
 保存の結果に、UPN がフェデレーションしたドメインに属さない取り込んだユーザーの数が出た場合は、AD の UPN サフィックスか `attributes:` の上書きを確かめる。
 そのユーザーは Entra にサインインできない。
 
+## 同期する属性を正規表現で変換する
+
+たとえば AD の UPN が `yamada@corp.local` で、IdMagic では `yamada@example.com` を使う場合、設定ファイルに次の項目を追加する。
+
+```yaml
+ldap:
+  transforms:
+    preferred_username:
+      pattern: '([^@]+)@corp\.local$'
+      replacement: '${1}@example.com'
+    email:
+      pattern: '@corp\.local$'
+      replacement: '@example.com'
+  group_attributes:
+    name: cn
+  group_transforms:
+    name:
+      pattern: '^'
+      replacement: 'AD-'
+```
+
+`ldap.transforms` には `preferred_username`、`name`、`given_name`、`family_name`、`email`、`employee_number`、`department` の規則を指定できる。
+それぞれ `ldap.attributes` で上書きした LDAP 属性か、方言のデフォルトの属性から取得した値に置換を適用する。
+Group の名前にも同じ形式で `ldap.group_transforms.name` を指定できる。
+Group の名前の取得元は `ldap.group_attributes.name` で指定し、省略時は `cn` を使う。
+`pattern` は [Go の正規表現の構文](https://pkg.go.dev/regexp/syntax)で指定する。
+値の中で一致する箇所をすべて置換し、一致しない値はそのまま使う。
+`replacement` にはキャプチャの参照（`${1}`、`${name}`）や空文字列を指定できる。
+
+| 目的 | `pattern` | `replacement` | 入力と出力 |
+| --- | --- | --- | --- |
+| サフィックスの除去 | `@corp\.local$` | `''` | `yamada@corp.local` → `yamada` |
+| プレフィックスの追加 | `^` | `staff-` | `yamada` → `staff-yamada` |
+| 大文字小文字を区別しないサフィックスの置換 | `(?i)@corp\.local$` | `@example.com` | `yamada@CORP.LOCAL` → `yamada@example.com` |
+
+不正な正規表現や存在しないキャプチャを参照する規則は起動時に拒否される。
+変換後のユーザー名または Group の名前が空文字列か空白だけの場合、確認や同期はエラーで中断する。
+任意属性を空文字列に変換した場合は IdMagic 上の値を消す。
+LDAP 属性の値が欠落していれば、変換によって値を補うことはない。
+
+1. Connector を止め、設定ファイルを編集する。
+2. `check` で設定と検索範囲の件数を確認する。
+3. `state_dir` 内の `cursor.json` だけを削除して Connector を起動し、完全な再同期を実行する。
+4. 管理画面でユーザー名と同期の失敗を確認する。名前が既存の User と衝突した項目は `username_conflict` になる。
+
+設定の変更や取り消しにも同じ手順を使う。
+取り消すときは `ldap.transforms` または `ldap.group_transforms` 内の対応する属性の項目を削除する。
+完全な再同期では Connector と外部の不変 ID で対応する User の名前を更新するため、User ID とアプリケーションの割り当てを保つ。
+
 ## 鍵の更新と失効
 
 1. 管理者が管理 API の `POST /api/admin/v1/directory-connectors/{connector_id}/enrollment-tokens` で登録トークンを再発行する。この時点で以前の鍵は使えなくなる。

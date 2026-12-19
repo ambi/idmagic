@@ -164,7 +164,7 @@ func newHarness(t *testing.T, entries []directoryconnectordomain.Entry) *harness
 	h.syncer = Syncer{
 		Directory: h.dir, API: h.api, Cursors: h.cursors,
 		Dialect: directoryconnectordomain.OpenLDAP, Scope: directoryconnectordomain.Scope{BaseDNs: []string{"ou=people"}, Filter: directoryconnectordomain.DefaultUserFilter(directoryconnectordomain.OpenLDAP)},
-		Mapping: mapping, FullInterval: 24 * time.Hour,
+		Mapping: directoryconnectordomain.AttributeMapping{Attributes: mapping}, FullInterval: 24 * time.Hour,
 		Now: func() time.Time { return h.now },
 		Sleep: func(_ context.Context, d time.Duration) error {
 			h.sleeps = append(h.sleeps, d)
@@ -218,6 +218,146 @@ func TestSyncSendsAFullRunInBatchesOf100(t *testing.T) {
 	}
 	if h.api.calls[7] != "start incremental" {
 		t.Fatalf("second run = %s, want incremental", h.api.calls[7])
+	}
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-010: AD の選択した属性値に正規表現による置換を適用し、外部の不変 ID とほかの属性を保つ。規則の省略または不一致時は取得した値を使う。
+func TestSyncTransformsTheSelectedADUsername(t *testing.T) {
+	guid := []byte("0123456789abcdef")
+	entry := directoryconnectordomain.Entry{DN: "CN=Yamada,OU=Staff", Attributes: []directoryconnectordomain.Attribute{
+		{Name: "objectGUID", Values: [][]byte{guid}},
+		{Name: "userAccountControl", Values: [][]byte{[]byte("512")}},
+		{Name: "userPrincipalName", Values: [][]byte{[]byte("yamada@corp.local")}},
+		{Name: "mail", Values: [][]byte{[]byte("other@corp.local")}},
+		{Name: "displayName", Values: [][]byte{[]byte("Yamada")}},
+	}}
+	for _, tc := range []struct {
+		name        string
+		attribute   string
+		pattern     string
+		replacement string
+		want        string
+	}{
+		{"UPN", "userPrincipalName", `([^@]+)@corp\.local$`, "${1}@example.com", "yamada@example.com"},
+		{"selected attribute", "mail", `@corp\.local$`, "@example.com", "other@example.com"},
+		{"case mismatch", "userPrincipalName", `@CORP\.LOCAL$`, "@example.com", "yamada@corp.local"},
+		{"case insensitive", "userPrincipalName", `(?i)@CORP\.LOCAL$`, "@example.com", "yamada@example.com"},
+		{"not at end", "userPrincipalName", `@corp$`, "@example", "yamada@corp.local"},
+		{"remove suffix", "userPrincipalName", `@corp\.local$`, "", "yamada"},
+		{"add prefix", "userPrincipalName", "^", "staff-", "staff-yamada@corp.local"},
+		{"named capture", "userPrincipalName", `^(?P<account>[^@]+)@(?P<domain>.+)$`, "${domain}/${account}", "corp.local/yamada"},
+		{"unmatched optional capture", "userPrincipalName", `^(yamada)(x)?@corp\.local$`, "${1}${2}@example.com", "yamada@example.com"},
+		{"all matches", "userPrincipalName", "a", "_", "y_m_d_@corp.loc_l"},
+		{"no recursive replacement", "userPrincipalName", `@corp\.local$`, "@example.com@corp.local", "yamada@example.com@corp.local"},
+		{"literal dollar", "userPrincipalName", `([^@]+)@corp\.local$`, "$$${1}", "$yamada"},
+		{"no rule", "userPrincipalName", "", "", "yamada@corp.local"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, []directoryconnectordomain.Entry{entry})
+			h.syncer.Dialect = directoryconnectordomain.ActiveDirectory
+			mapping, err := directoryconnectordomain.EffectiveMapping(h.syncer.Dialect, map[string]string{"preferred_username": tc.attribute})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.syncer.Mapping.Attributes = mapping
+			if tc.pattern != "" {
+				transform, err := directoryconnectordomain.NewAttributeTransform(tc.pattern, tc.replacement)
+				if err != nil {
+					t.Fatal(err)
+				}
+				h.syncer.Mapping.Transforms = directoryconnectordomain.AttributeTransforms{"preferred_username": transform}
+			}
+			result, err := h.syncer.SyncOnce(t.Context())
+			if err != nil || result.Mode != directoryconnectordomain.ModeFull || result.Items != 1 {
+				t.Fatalf("sync = %+v, err=%v", result, err)
+			}
+			items := h.api.batches["run1-1"]
+			if len(items) != 1 || items[0].PreferredUsername != tc.want ||
+				items[0].ExternalID != "MDEyMzQ1Njc4OWFiY2RlZg==" ||
+				items[0].OnPremisesImmutableID != "MDEyMzQ1Njc4OWFiY2RlZg==" ||
+				items[0].Email != "other@corp.local" || items[0].Name != "Yamada" {
+				t.Fatalf("items = %+v, want username %q and the original identity and attributes", items, tc.want)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-010: 標準の文字列属性を独立に変換し、任意属性の欠落値を補わず、空への置換を許容する。
+func TestSyncTransformsUserAttributesIndependently(t *testing.T) {
+	h := newHarness(t, people(2))
+	h.dir.entries[0].Attributes = append(h.dir.entries[0].Attributes,
+		directoryconnectordomain.Attribute{Name: "cn", Values: [][]byte{[]byte("Yamada")}},
+		directoryconnectordomain.Attribute{Name: "givenName", Values: [][]byte{[]byte("Taro")}},
+		directoryconnectordomain.Attribute{Name: "sn", Values: [][]byte{[]byte("Yamada")}},
+		directoryconnectordomain.Attribute{Name: "employeeNumber", Values: [][]byte{[]byte("0012")}},
+		directoryconnectordomain.Attribute{Name: "departmentNumber", Values: [][]byte{[]byte("10")}},
+	)
+	h.syncer.Mapping.Transforms = make(directoryconnectordomain.AttributeTransforms)
+	for _, rule := range []struct{ name, pattern, replacement string }{
+		{"preferred_username", "^", "staff-"},
+		{"name", "^", "Staff "},
+		{"given_name", "^", "G-"},
+		{"family_name", "^", "F-"},
+		{"email", `@example\.test$`, "@example.com"},
+		{"employee_number", "^.+$", ""},
+		{"department", "^", "Dept-"},
+	} {
+		transform, err := directoryconnectordomain.NewAttributeTransform(rule.pattern, rule.replacement)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.syncer.Mapping.Transforms[rule.name] = transform
+	}
+	if _, err := h.syncer.SyncOnce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	items := h.api.batches["run1-1"]
+	want := []directoryconnectordomain.Item{
+		{
+			ExternalID: "uuid-0", Enabled: true, PreferredUsername: "staff-u0", Name: "Staff Yamada", GivenName: "G-Taro", FamilyName: "F-Yamada",
+			Email: "secret-mail-0@example.com", Department: "Dept-10",
+		},
+		{ExternalID: "uuid-1", Enabled: true, PreferredUsername: "staff-u1", Email: "secret-mail-1@example.com"},
+	}
+	if !reflect.DeepEqual(items, want) {
+		t.Fatalf("items = %+v, want %+v", items, want)
+	}
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-010: 変換結果が空文字列か空白だけになると同期の完了を報告せず、既存の位置を維持する。設定の確認も同じエラーで中断する。
+func TestEmptyTransformedUsernameAbortsSyncAndCheck(t *testing.T) {
+	for _, replacement := range []string{"", "  "} {
+		t.Run(fmt.Sprintf("replacement %q", replacement), func(t *testing.T) {
+			h := newHarness(t, people(101))
+			if _, err := h.syncer.SyncOnce(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			committed := *h.cursors.cursor
+			h.now = h.now.Add(h.syncer.FullInterval)
+			h.api.calls = nil
+			transform, err := directoryconnectordomain.NewAttributeTransform("^u100$", replacement)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.syncer.Mapping.Transforms = directoryconnectordomain.AttributeTransforms{"preferred_username": transform}
+			result, err := h.syncer.SyncOnce(t.Context())
+			if err == nil || !strings.Contains(err.Error(), "uid=u100,ou=people") || !strings.Contains(err.Error(), "empty username") ||
+				result.Mode != directoryconnectordomain.ModeFull {
+				t.Fatalf("sync = %+v, err=%v, want failed full sync", result, err)
+			}
+			if want := []string{"heartbeat", "start full", "batch run2-1"}; !slices.Equal(h.api.calls, want) {
+				t.Fatalf("calls = %v, want %v", h.api.calls, want)
+			}
+			if !reflect.DeepEqual(*h.cursors.cursor, committed) {
+				t.Fatalf("cursor = %+v, want %+v", h.cursors.cursor, committed)
+			}
+			h.api.calls = nil
+			checked, err := Check(t.Context(), h.dir, h.syncer.Dialect, h.syncer.Scope, h.syncer.Mapping, h.syncer.GroupMapping)
+			if err == nil || !strings.Contains(err.Error(), "empty username") || checked.Items != 100 || len(checked.Skipped) != 0 ||
+				len(h.api.calls) != 0 || !reflect.DeepEqual(*h.cursors.cursor, committed) {
+				t.Fatalf("check = %+v, err=%v, calls=%v cursor=%+v", checked, err, h.api.calls, h.cursors.cursor)
+			}
+		})
 	}
 }
 
