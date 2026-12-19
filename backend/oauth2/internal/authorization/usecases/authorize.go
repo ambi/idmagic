@@ -130,7 +130,8 @@ func authorizeForKnownRedirectURI(
 	}
 	allowedScopes := strings.Fields(client.Scope)
 	for _, scope := range requestedScopes {
-		if !slices.Contains(allowedScopes, scope) {
+		// 段階のスコープはクライアントの登録の外でも要求でき、接続先の割当で絞る (REQ-OAUTH2-124)。
+		if !slices.Contains(allowedScopes, scope) && !spec.IsMcpTierScope(scope) {
 			return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
 		}
 	}
@@ -159,8 +160,8 @@ func authorizeForKnownRedirectURI(
 		emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: time.Now().UTC(), TenantID: tenantID, ClientID: in.ClientID, Reason: errorCode(err)})
 		return nil, err
 	}
-	if mcp != nil && len(requestedScopes) == 0 {
-		return nil, NewOAuthError("invalid_scope", "the client is registered for none of the scopes of the resource")
+	if mcp == nil && slices.ContainsFunc(requestedScopes, spec.IsMcpTierScope) {
+		return nil, NewOAuthError("invalid_scope", "tier scopes require a resource")
 	}
 	var resource *string
 	if mcp != nil {

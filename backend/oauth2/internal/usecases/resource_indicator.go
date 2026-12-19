@@ -4,7 +4,6 @@ package usecases
 
 import (
 	"context"
-	"slices"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -28,7 +27,7 @@ func nonEmpty(values []string) []string {
 //   - resources が複数、または tenant 内に登録された Active な McpResourceServer が
 //
 // 見つからない場合は fail-closed で invalid_target を返す。
-//   - requestedScopes が resource の許可 scope (allowlist) の部分集合でない場合は
+//   - requestedScopes が resource の許可 scope (allowlist) と段階のスコープの部分集合でない場合は
 //     invalid_scope を返す。offline_access はリソースへの権限ではないので比べない。
 func ResolveResourceIndicator(
 	ctx context.Context,
@@ -56,7 +55,7 @@ func ResolveResourceIndicator(
 		return nil, NewOAuthError("invalid_target", "The resource is not registered or is disabled.")
 	}
 	for _, scope := range requestedScopes {
-		if scope != oauthdomain.OfflineAccessScope && !slices.Contains(mcp.Scopes, scope) {
+		if !mcp.AllowsScope(scope) {
 			return nil, NewOAuthError("invalid_scope", "request exceeds allowed scope of the resource")
 		}
 	}

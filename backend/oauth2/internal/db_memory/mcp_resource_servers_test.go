@@ -73,7 +73,7 @@ func TestMcpResourceServerRepository(t *testing.T) {
 			ID:        "rs-1",
 			Resource:  "https://mcp.example.com/tools/github",
 			Name:      "GitHub MCP Tools",
-			Scopes:    []string{"mcp.read"},
+			Scopes:    []string{"docs.read"},
 			State:     oauthdomain.McpResourceServerActive,
 			CreatedAt: now,
 			UpdatedAt: now,
@@ -106,7 +106,7 @@ func TestMcpResourceServerRepository(t *testing.T) {
 		m := &oauthdomain.McpResourceServer{
 			TenantID: "tenant-1", ID: "rs-2",
 			Resource: "https://mcp.example.com/tools/slack", Name: "Slack MCP",
-			Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerActive,
+			Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 			CreatedAt: now, UpdatedAt: now,
 		}
 		if err := repo.Save(ctx, m); err != nil {

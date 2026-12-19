@@ -86,6 +86,9 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	default:
 		return "", "", errors.New("access token requires a client")
 	}
+	if !in.TierScopesNarrowed && slices.ContainsFunc(in.Scopes, spec.IsMcpTierScope) {
+		return "", "", errors.New("access token carries tier scopes that were not narrowed to the assignments")
+	}
 	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
 	if err != nil {
 		return "", "", err

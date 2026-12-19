@@ -120,7 +120,7 @@ func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"resource": server.Resource, "authorization_servers": []string{support.RequestIssuer(c, d.Issuer)},
-		"scopes_supported": server.Scopes, "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
+		"scopes_supported": server.SupportedScopes(), "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
 	})
 }
 
@@ -327,7 +327,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, server *oauthdomain.Mcp
 	if err != nil {
 		return nil, err
 	}
-	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(), tokenusecases.ExchangeTokenInput{ClientID: server.ClientID, SubjectToken: token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{server.Hosting.UpstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
+	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: server.ClientID, SubjectToken: token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{server.Hosting.UpstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

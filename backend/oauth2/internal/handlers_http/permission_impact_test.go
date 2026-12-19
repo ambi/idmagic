@@ -78,7 +78,7 @@ func TestPermissionImpactRegistration(t *testing.T) {
 	path := "/api/admin/v1/mcp-resource-servers"
 	payload := validMcpResourceServerPayload()
 	hint := map[string]any{"changes": "reversible", "personal_data": false}
-	payload["scope_hints"] = map[string]any{"mcp.read": hint}
+	payload["scope_hints"] = map[string]any{"docs.read": hint}
 	created := impactBody(t, adminJSONRequest(t, e, "POST", path, csrf, cookie, payload), 201)
 	id := created["id"].(string)
 	target := path + "/" + id
@@ -95,10 +95,10 @@ func TestPermissionImpactRegistration(t *testing.T) {
 		t.Fatalf("省略で値か監査が変化: %v %v", updated, *events)
 	}
 	for _, invalid := range []map[string]any{
-		{"mcp.read": map[string]any{"changes": "none"}},
-		{"mcp.read": map[string]any{"changes": "unknown", "personal_data": true}},
-		{"mcp.read": map[string]any{"personal_data": false}},
-		{"mcp.read": map[string]any{"changes": "none", "personal_data": nil}},
+		{"docs.read": map[string]any{"changes": "none"}},
+		{"docs.read": map[string]any{"changes": "unknown", "personal_data": true}},
+		{"docs.read": map[string]any{"personal_data": false}},
+		{"docs.read": map[string]any{"changes": "none", "personal_data": nil}},
 		{"unregistered": hint},
 	} {
 		payload["scope_hints"] = invalid
@@ -184,8 +184,8 @@ func TestApprovalPermissionImpact(t *testing.T) {
 	csrf, cookie := adminCSRF(t, e)
 	hint := map[string]any{"changes": "irreversible", "personal_data": true}
 	payload := validMcpResourceServerPayload()
-	payload["scope_hints"] = map[string]any{"mcp.read": hint}
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "pay", "display_name": "Pay", "impact": hint}}}
+	payload["scope_hints"] = map[string]any{"docs.read": hint}
+	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"docs.read"}, "tool": map[string]any{"name": "pay", "display_name": "Pay", "impact": hint}}}
 	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
 	serverID := server["id"].(string)
 	tool := server["access_rules"].([]any)[0].(map[string]any)["tool"].(map[string]any)
@@ -194,7 +194,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"mcp.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolID: tool["id"].(string)}
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolID: tool["id"].(string)}
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		return impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
 	}
 	body := list()
-	if !reflect.DeepEqual(body["tool_impact"], hint) || !reflect.DeepEqual(body["scope_hints"], map[string]any{"mcp.read": hint}) || body["detail_impacts"] != nil {
+	if !reflect.DeepEqual(body["tool_impact"], hint) || !reflect.DeepEqual(body["scope_hints"], map[string]any{"docs.read": hint}) || body["detail_impacts"] != nil {
 		t.Fatalf("承認の影響度=%v", body)
 	}
 	request.ToolID = "deleted-tool"
@@ -227,7 +227,7 @@ func TestApprovalDetailImpactFromPublishedTool(t *testing.T) {
 	csrf, cookie := adminCSRF(t, e)
 	hint := map[string]any{"changes": "irreversible", "personal_data": false}
 	payload := validMcpResourceServerPayload()
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "delete_document", "display_name": "Delete", "impact": hint}}}
+	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"docs.read"}, "tool": map[string]any{"name": "delete_document", "display_name": "Delete", "impact": hint}}}
 	server := impactBody(t, adminJSONRequest(t, e, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
 	resource := server["resource"].(string)
 	id, err := spec.NewUUIDv4()

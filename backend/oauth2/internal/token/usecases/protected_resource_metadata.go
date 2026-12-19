@@ -57,7 +57,7 @@ func BuildProtectedResourceMetadata(
 	return &ProtectedResourceMetadata{
 		Resource:               m.Resource,
 		AuthorizationServers:   []string{issuer},
-		ScopesSupported:        m.Scopes,
+		ScopesSupported:        m.SupportedScopes(),
 		BearerMethodsSupported: []string{"header"},
 	}, nil
 }

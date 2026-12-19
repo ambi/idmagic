@@ -53,6 +53,10 @@ type AccessTokenInput struct {
 	// ToolDiscovery は公開された MCP サーバーの一覧取得だけに使うトークンを表す (REQ-OAUTH2-096)。
 	// IdMagic の検証はこの印を持つトークンを無効として扱う。
 	ToolDiscovery bool
+	// TierScopesNarrowed は、Scopes の段階のスコープを主体の現在の割当に絞ったことを表す (REQ-OAUTH2-124)。
+	// 段階のスコープを含むのにこの印がなければ、署名器は発行を拒む。絞り忘れたグラントが割当を超える段階を
+	// 発行しないための安全網である。
+	TierScopesNarrowed bool
 }
 
 type IDTokenInput struct {

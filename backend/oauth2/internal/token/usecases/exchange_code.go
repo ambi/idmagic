@@ -166,6 +166,8 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		ACR:                  optionalValue(rec.ACR),
 		AuthorizationDetails: rec.AuthorizationDetails,
 		Audiences:            audiences,
+		// 認可コードの段階のスコープは、認証の後、同意の前に割当へ絞ってある (REQ-OAUTH2-124)。
+		TierScopesNarrowed: true,
 	})
 	if err != nil {
 		return nil, err
@@ -248,7 +250,8 @@ func checkCIMDScopeCeiling(client *oauthdomain.OAuth2Client, scopes []string) er
 	}
 	allowed := strings.Fields(client.Scope)
 	for _, scope := range scopes {
-		if !slices.Contains(allowed, scope) {
+		// 段階のスコープは登録の外でも要求でき、割当が上限を決める (REQ-OAUTH2-124)。
+		if !slices.Contains(allowed, scope) && !spec.IsMcpTierScope(scope) {
 			return NewOAuthError("invalid_scope", "The requested scope exceeds the client scope allowance.")
 		}
 	}

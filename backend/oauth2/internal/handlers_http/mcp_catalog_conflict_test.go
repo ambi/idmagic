@@ -33,7 +33,7 @@ func TestMcpCatalogConcurrentUpdateCannotRestoreRemovedOperation(t *testing.T) {
 	e := newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo, repo)
 	csrf, cookie := adminCSRF(t, e)
 	payload := validMcpResourceServerPayload()
-	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"mcp.read"}, "tool": map[string]any{"name": "read", "display_name": "閲覧"}}}
+	payload["access_rules"] = []any{map[string]any{"resource_type": "idmagic_mcp_operation", "relation": "invoke", "scopes": []string{"docs.read"}, "tool": map[string]any{"name": "read", "display_name": "閲覧"}}}
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
 	var server oauthdomain.McpResourceServer
 	if err := json.Unmarshal(created.Body.Bytes(), &server); err != nil {

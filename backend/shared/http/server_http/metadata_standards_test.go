@@ -781,6 +781,7 @@ func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *tes
 // 返すことまで読む。到達できない発行者を指す文書は、クライアントの経路を組み立てない。
 //
 //spec:covers RFC9728-METADATA (required): 登録済みの `McpResourceServer` ごとに、対象リソースに
+//spec:covers REQ-OAUTH2-126: 接続先の scopes_supported は段階のスコープと登録のスコープを返す
 func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *testing.T) {
 	fixture := newMetadataFixture(t)
 
@@ -797,8 +798,10 @@ func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *t
 		if got := stringOf(t, metadata, "resource"); got != testCase.resource {
 			t.Errorf("resource = %q, want %q", got, testCase.resource)
 		}
-		if got := stringsOf(t, metadata, "scopes_supported"); !slices.Equal(got, testCase.scopes) {
-			t.Errorf("%s の scopes_supported = %v, want %v", testCase.resource, got, testCase.scopes)
+		// 段階のスコープはすべての接続先が持ち、登録のスコープの前に並ぶ (REQ-OAUTH2-126)。
+		want := append(slices.Clone(spec.McpTierScopes), testCase.scopes...)
+		if got := stringsOf(t, metadata, "scopes_supported"); !slices.Equal(got, want) {
+			t.Errorf("%s の scopes_supported = %v, want %v", testCase.resource, got, want)
 		}
 		servers := stringsOf(t, metadata, "authorization_servers")
 		if !slices.Equal(servers, []string{mdRealmIssuer}) {

@@ -85,6 +85,8 @@ type ExchangeTokenResult struct {
 }
 
 type ExchangeTokenDeps struct {
+	// TierScopes は段階のスコープを主体と行為者の割当に絞る (REQ-OAUTH2-124)。
+	TierScopes            TierScopeNarrower
 	ClientRepo            oauthports.OAuth2ClientRepository
 	Introspector          oauthports.TokenIntrospector
 	TokenIssuer           oauthports.TokenIssuer
@@ -149,7 +151,8 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 			}
 			return nil, err
 		}
-		resource, resourceScopes = mcpResourceServer.Resource, mcpResourceServer.Scopes
+		// 段階のスコープはすべての接続先が持つ (REQ-OAUTH2-124)。
+		resource, resourceScopes = mcpResourceServer.Resource, append(slices.Clone(mcpResourceServer.Scopes), spec.McpTierScopes...)
 	}
 	if in.RequestedTokenType != "" && in.RequestedTokenType != tokenTypeAccessTokenURN {
 		return reject("", NewOAuthError("invalid_request", "unsupported requested_token_type"))
@@ -364,23 +367,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		return reject(currentActorSub, NewOAuthError("invalid_grant", "The user has not granted delegation to the agent."))
 	}
 
-	// --- 再束縛の許可 (REQ-OAUTH2-079) ---
-	// 消費は最後の判定にする。ほかの理由で拒否する要求に許可を失わせない。
-	var expiresAt int64
-	expiresIn := deps.TokenIssuer.AccessTokenTTLSeconds()
-	if rebinding {
-		claimed, err := claimTokenExchangeGrant(ctx, deps.Grants, in, subject.JTI, resource, now)
-		if err != nil {
-			return nil, err
-		}
-		if !claimed {
-			return reject(currentActorSub, NewOAuthError("invalid_grant", "The token_exchange_grant is invalid or expired."))
-		}
-		expiresAt = min(now.Add(oauthdomain.TokenExchangeGrantTTL).Unix(), subject.Exp)
-		expiresIn = int(expiresAt - now.Unix())
-	}
-
-	// --- 発行 (DELEGATION ONLY: sub = subject.sub, aud = [resource], act 必須) ---
+	// --- 発行の主体 (DELEGATION ONLY: sub = subject.sub, aud = [resource], act 必須) ---
 	var agentID string
 	if workloadGrant != nil {
 		agentID = workloadGrant.AgentID
@@ -393,13 +380,37 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	// 交換後のトークンが無効になるようにする (REQ-OAUTH2-012)。要求したクライアントの Agent は、
 	// 全グラントに共通して token ハンドラーが発行器で加える。
 	agentChain := oauthdomain.MergeAgentChain([]string{subject.AgentID}, subject.AgentChain, actorAgents, []string{agentID})
-	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	input := oauthports.AccessTokenInput{
 		Client: client, Sub: subject.Sub, Scopes: grantedScopes,
 		SenderConstraint: sc, AuthTime: now.Unix(),
 		Audiences: []string{resource}, Act: act,
 		AuthorizationDetails: grantedDetails, AgentID: agentID, AgentChain: agentChain,
-		ExpiresAt: expiresAt,
-	})
+	}
+	// 段階のスコープを主体と行為者の割当に絞る (REQ-OAUTH2-124)。再束縛の許可を消費する前に判定する。
+	// 上流の宛先のスコープは上流の語彙で、名前が同じでも段階のスコープではない。
+	if downstream != nil {
+		input.TierScopesNarrowed = true
+	} else if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		return nil, err
+	}
+	grantedScopes = input.Scopes
+
+	// --- 再束縛の許可 (REQ-OAUTH2-079) ---
+	// 消費は最後の判定にする。ほかの理由で拒否する要求に許可を失わせない。
+	expiresIn := deps.TokenIssuer.AccessTokenTTLSeconds()
+	if rebinding {
+		claimed, err := claimTokenExchangeGrant(ctx, deps.Grants, in, subject.JTI, resource, now)
+		if err != nil {
+			return nil, err
+		}
+		if !claimed {
+			return reject(currentActorSub, NewOAuthError("invalid_grant", "The token_exchange_grant is invalid or expired."))
+		}
+		input.ExpiresAt = min(now.Add(oauthdomain.TokenExchangeGrantTTL).Unix(), subject.Exp)
+		expiresIn = int(input.ExpiresAt - now.Unix())
+	}
+
+	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}

@@ -77,7 +77,8 @@ func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDep
 	}
 	allowedScopes := strings.Fields(client.Scope)
 	for _, scope := range scopes {
-		if !slices.Contains(allowedScopes, scope) {
+		// 段階のスコープは登録の外でも要求でき、トークンの要求の resource の割当で絞る (REQ-OAUTH2-124)。
+		if !slices.Contains(allowedScopes, scope) && !spec.IsMcpTierScope(scope) {
 			return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
 		}
 	}
@@ -305,6 +306,8 @@ type ExchangeDeviceCodeDeps struct {
 	Emit                  func(spec.DomainEvent)
 	// AIApplications は、AI アプリのトークンを、要求の resource の接続先の割当で判定する (REQ-OAUTH2-122)。
 	AIApplications AIApplications
+	// TierScopes は段階のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
+	TierScopes TierScopeNarrower
 	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
@@ -418,10 +421,18 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		return nil, NewOAuthError(ai.Error, "The AI application requires a resource the user is assigned to.")
 	}
 
-	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {
+		return nil, NewOAuthError("invalid_scope", "tier scopes require a resource")
+	}
+	input := oauthports.AccessTokenInput{
 		Client: client, Sub: user.ID, Scopes: scopes, SenderConstraint: sc, AuthTime: *rec.AuthTime,
 		Audiences: audiences,
-	})
+	}
+	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		return nil, err
+	}
+	scopes = input.Scopes
+	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
 	}

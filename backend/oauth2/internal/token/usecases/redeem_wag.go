@@ -2,9 +2,12 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
+
+	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -17,9 +20,11 @@ const wagAccessTokenTTL = 60 * time.Second
 type RedeemWAGDeps struct {
 	Trust   oauthports.WAGTrust
 	Servers oauthports.McpResourceServerRepository
-	Issuer  oauthports.TokenIssuer
-	Emit    func(spec.DomainEvent)
-	Now     func() time.Time
+	// Relations は段階のスコープを発行ポリシーの割当で絞る (REQ-OAUTH2-124)。
+	Relations accessports.RelationChecker
+	Issuer    oauthports.TokenIssuer
+	Emit      func(spec.DomainEvent)
+	Now       func() time.Time
 }
 
 type RedeemWAGInput struct {
@@ -102,15 +107,27 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	if in.Scope == "" {
 		requested = policy.DefaultScopes
 	}
-	scopes, ok := allowedWAGScopes(requested, policy.Scopes, server.Scopes, grant.Claims["scope"])
+	// 段階のスコープはすべての接続先が持つ (REQ-OAUTH2-124)。上限は発行ポリシーと署名した scope が決める。
+	scopes, ok := allowedWAGScopes(requested, policy.Scopes, append(slices.Clone(server.Scopes), spec.McpTierScopes...), grant.Claims["scope"])
 	if !ok {
 		return deny("forbidden_scope", "invalid_scope", invalidScope)
 	}
-	accessToken, jti, err := deps.Issuer.SignAccessToken(ctx, oauthports.AccessTokenInput{
+	input := oauthports.AccessTokenInput{
 		ExternalWorkload: true, Sub: grant.SubjectID(), Audiences: []string{in.Resource}, Scopes: scopes,
 		ExpiresAt: expiresAt.Unix(),
 		WAG:       &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, PolicyID: policy.ID, ProviderRevision: grant.ProviderRevision},
-	})
+	}
+	// 段階のスコープを発行ポリシーの割当に絞る (REQ-OAUTH2-124)。
+	narrower := TierScopeNarrower{Servers: deps.Servers, Relations: deps.Relations}
+	if err := narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		if oe, isOAuth := errors.AsType[*OAuthError](err); isOAuth && oe.Code == "invalid_scope" {
+			return deny("forbidden_scope", "invalid_scope", invalidScope)
+		}
+		event.Reason = "assignment_unavailable"
+		return RedeemWAGOutput{}, err
+	}
+	scopes = input.Scopes
+	accessToken, jti, err := deps.Issuer.SignAccessToken(ctx, input)
 	if err != nil {
 		event.Reason = "signing_failed"
 		return RedeemWAGOutput{}, err

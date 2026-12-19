@@ -92,7 +92,7 @@ func validMcpResourceServerPayload() map[string]any {
 	return map[string]any{
 		"resource": "https://mcp.example.com/tools/github",
 		"name":     "GitHub MCP Tools",
-		"scopes":   []string{"mcp.read", "mcp.write"},
+		"scopes":   []string{"docs.read", "docs.write"},
 	}
 }
 
@@ -176,7 +176,7 @@ func TestAdminUpdatesMcpResourceServerNameScopesState(t *testing.T) {
 
 	update := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+id, csrf, cookie, map[string]any{
 		"name":   "GitHub Tools (renamed)",
-		"scopes": []string{"mcp.read"},
+		"scopes": []string{"docs.read"},
 		"state":  "disabled",
 	})
 	if update.Code != http.StatusOK {
@@ -252,7 +252,7 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 	}
 	e := newAdminMcpResourceServerHandlerWith(clients)
 	csrf, cookie := adminCSRF(t, e)
-	rules := []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"mcp.read"}}}
+	rules := []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}}
 	payload := validMcpResourceServerPayload()
 	payload["client_id"] = "rs-a"
 	payload["access_rules"] = rules
@@ -274,7 +274,7 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 	}
 
 	path := "/api/admin/v1/mcp-resource-servers/" + body.ID
-	updated := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed", "scopes": []string{"mcp.read"}})
+	updated := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed", "scopes": []string{"docs.read"}})
 	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"client_id":"rs-a"`) || !strings.Contains(updated.Body.String(), `"relation":"viewer"`) {
 		t.Fatalf("省略した更新: status=%d body=%s", updated.Code, updated.Body.String())
 	}

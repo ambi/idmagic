@@ -70,13 +70,14 @@ func (d Deps) issueIDJAG(c *echo.Context, client authedClient, dpopJKT string) e
 	return c.JSON(http.StatusOK, body)
 }
 
-func (d Deps) redeemIDJAG(c *echo.Context, client authedClient, grant, dpopJKT string) error {
+func (d Deps) redeemIDJAG(c *echo.Context, client authedClient, grant, dpopJKT, requestingAgentID string) error {
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
 	res, err := tokenusecases.RedeemIDJAG(ctx, tokenusecases.RedeemIDJAGDeps{
 		ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, Policies: d.CrossAppAccessPolicies, Trust: d.IDJAGTrust,
 		ResourceServers: d.McpResourceServerRepo, AuthzDetailTypeRepo: d.AuthzDetailTypeRepo,
 		Replay: d.IDJAGReplayStore, TokenIssuer: d.TokenIssuer, AgentRepo: d.AgentRepo, Consents: d.ConsentRepo, Emit: d.Emit,
+		TierScopes: d.tierScopes(requestingAgentID),
 	}, tokenusecases.RedeemIDJAGInput{
 		ClientID: client.ID, GrantType: spec.GrantType(grant), Assertion: c.Request().PostFormValue("assertion"),
 		SelfIssuer: support.RequestIssuer(c, d.Issuer), ProofJKT: dpopJKT, ProofX5TS256: client.MTLSThumbprintS256,

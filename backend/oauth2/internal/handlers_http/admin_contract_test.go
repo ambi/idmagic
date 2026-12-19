@@ -53,7 +53,7 @@ func TestMcpResourceServerAdminHTTPContracts(t *testing.T) {
 	csrf, cookie := adminCSRF(t, e)
 	created := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload()), http.StatusCreated)
 	id, ok := created["id"].(string)
-	if !ok || id == "" || created["tenant_id"] != tenancydomain.DefaultTenantID || created["resource"] != "https://mcp.example.com/tools/github" || created["name"] != "GitHub MCP Tools" || created["state"] != "active" || !reflect.DeepEqual(created["scopes"], []any{"mcp.read", "mcp.write"}) {
+	if !ok || id == "" || created["tenant_id"] != tenancydomain.DefaultTenantID || created["resource"] != "https://mcp.example.com/tools/github" || created["name"] != "GitHub MCP Tools" || created["state"] != "active" || !reflect.DeepEqual(created["scopes"], []any{"docs.read", "docs.write"}) {
 		t.Fatalf("created=%v", created)
 	}
 	oauthContractTime(t, created, "created_at")
@@ -62,8 +62,8 @@ func TestMcpResourceServerAdminHTTPContracts(t *testing.T) {
 	if !reflect.DeepEqual(get, created) {
 		t.Fatalf("get=%v created=%v", get, created)
 	}
-	updated := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+id, csrf, cookie, map[string]any{"name": "Contract renamed", "scopes": []string{"mcp.read"}, "state": "disabled"}), http.StatusOK)
-	if updated["id"] != id || updated["tenant_id"] != created["tenant_id"] || updated["resource"] != created["resource"] || updated["created_at"] != created["created_at"] || updated["name"] != "Contract renamed" || updated["state"] != "disabled" || !reflect.DeepEqual(updated["scopes"], []any{"mcp.read"}) {
+	updated := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+id, csrf, cookie, map[string]any{"name": "Contract renamed", "scopes": []string{"docs.read"}, "state": "disabled"}), http.StatusOK)
+	if updated["id"] != id || updated["tenant_id"] != created["tenant_id"] || updated["resource"] != created["resource"] || updated["created_at"] != created["created_at"] || updated["name"] != "Contract renamed" || updated["state"] != "disabled" || !reflect.DeepEqual(updated["scopes"], []any{"docs.read"}) {
 		t.Fatalf("updated=%v", updated)
 	}
 	oauthContractTime(t, updated, "updated_at")

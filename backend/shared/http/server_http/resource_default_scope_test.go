@@ -45,7 +45,7 @@ func (f *tiFixture) publicCodeExchange(t *testing.T, code string) tiTokenRespons
 	return out
 }
 
-//spec:covers REQ-OAUTH2-054, REQ-OAUTH2-005: scope を省いて resource を指定した認可の要求が、リソースとクライアントに共通するスコープと、リフレッシュを許したクライアントの offline_access のトークンになり、resource もない要求は openid のままである
+//spec:covers REQ-OAUTH2-054, REQ-OAUTH2-005, REQ-OAUTH2-124: scope を省いて resource を指定した認可の要求が、割当に絞った段階のスコープ、リソースとクライアントに共通するスコープと、リフレッシュを許したクライアントの offline_access のトークンになり、resource もない要求は openid のままである
 func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T) {
 	f := newTokenIssuanceFixture(t)
 
@@ -84,16 +84,15 @@ func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T)
 	})
 }
 
-//spec:covers REQ-OAUTH2-054: scope を省いた認可の要求で、リソースとクライアントに共通するスコープがなければ invalid_scope を、resource が使えなければ invalid_target を、ログインの前に redirect_uri へ返す
+//spec:covers REQ-OAUTH2-054: scope を省いた認可の要求で、resource が使えなければ invalid_target を、ログインの前に redirect_uri へ返す
 func TestAuthorizationWithoutScopeRefusesAResourceItCannotDefaultFrom(t *testing.T) {
 	f := newTokenIssuanceFixture(t)
 	for name, tc := range map[string]struct {
 		resource  string
 		wantError string
 	}{
-		"共通するスコープがない": {resource: tiUnsharedResource, wantError: "invalid_scope"},
-		"無効なリソース":     {resource: tiOtherResource, wantError: "invalid_target"},
-		"登録のないリソース":   {resource: "https://mcp.example/unknown", wantError: "invalid_target"},
+		"無効なリソース":   {resource: tiOtherResource, wantError: "invalid_target"},
+		"登録のないリソース": {resource: "https://mcp.example/unknown", wantError: "invalid_target"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			response, err := browserClient(t).Get(f.base + "/authorize?" +

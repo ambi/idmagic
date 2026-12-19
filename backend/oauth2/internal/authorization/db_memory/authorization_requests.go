@@ -79,6 +79,17 @@ func (s *AuthorizationRequestStore) AttachAuthentication(
 	return nil
 }
 
+func (s *AuthorizationRequestStore) ReplaceScope(_ context.Context, id, scope string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	req, ok := s.requests[id]
+	if !ok {
+		return fmt.Errorf("authorization request %q not found", id)
+	}
+	req.Scope = scope
+	return nil
+}
+
 func (s *AuthorizationRequestStore) SetPendingResponse(_ context.Context, id string, parameters map[string]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

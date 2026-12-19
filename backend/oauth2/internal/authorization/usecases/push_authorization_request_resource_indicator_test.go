@@ -44,7 +44,7 @@ func TestPushAuthorizationRequest_registeredResource_accepted(t *testing.T) {
 	rs := &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: "rs-1",
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
-		Scopes: []string{"mcp.read"}, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 	}
 	deps, clientRepo := parDepsWithResourceServer(rs)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
@@ -55,7 +55,7 @@ func TestPushAuthorizationRequest_registeredResource_accepted(t *testing.T) {
 
 	res, err := PushAuthorizationRequest(ctx, deps, PARInput{
 		ClientID:   "client-1",
-		Parameters: map[string]string{"response_type": "code", "scope": "mcp.read"},
+		Parameters: map[string]string{"response_type": "code", "scope": "docs.read"},
 		Resource:   []string{"https://mcp.example.com/tools"},
 	}, time.Now().UTC())
 	if err != nil {

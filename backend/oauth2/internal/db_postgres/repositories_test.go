@@ -264,10 +264,10 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 		ID:       resourceServerID,
 		Resource: "https://mcp.example.com/tools/github",
 		Name:     "GitHub MCP Tools",
-		Scopes:   []string{"mcp.read", "mcp.write"},
+		Scopes:   []string{"docs.read", "docs.write"},
 		ClientID: "rs-client",
 		AccessRules: []oauthdomain.ResourceAccessRule{{
-			ResourceType: "document", Relation: "viewer", Scopes: []string{"mcp.read"},
+			ResourceType: "document", Relation: "viewer", Scopes: []string{"docs.read"},
 		}},
 		State:     oauthdomain.McpResourceServerActive,
 		CreatedAt: now,

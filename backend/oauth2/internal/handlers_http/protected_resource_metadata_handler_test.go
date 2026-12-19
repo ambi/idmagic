@@ -23,7 +23,7 @@ func newProtectedResourceMetadataHandler() *echo.Echo {
 	servers.Seed(&oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: "rs-1",
 		Resource: "https://mcp.example.com/tools/github", Name: "GitHub MCP Tools",
-		Scopes: []string{"mcp.read", "mcp.write"}, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"docs.read", "docs.write"}, State: oauthdomain.McpResourceServerActive,
 	})
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
