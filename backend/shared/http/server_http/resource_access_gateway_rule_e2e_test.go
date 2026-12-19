@@ -13,8 +13,8 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-func gatewayEvaluationForm(token string, outcome rules.Outcome, limits []rules.Limit) url.Values {
-	result, err := json.Marshal(rules.Result{Version: strings.Repeat("a", 64), Outcome: outcome, Limits: limits})
+func gatewayEvaluationForm(token string, outcome rules.Outcome) url.Values {
+	result, err := json.Marshal(rules.Result{Version: strings.Repeat("a", 64), Outcome: outcome})
 	if err != nil {
 		panic(err)
 	}
@@ -42,7 +42,7 @@ func TestEvaluateGatewayRuleDeniesAndFailsClosed(t *testing.T) {
 	for outcome, reason := range map[rules.Outcome]string{
 		rules.Deny: oauthdomain.ReasonConditionDenied, rules.Indeterminate: oauthdomain.ReasonConditionIndeterminate,
 	} {
-		form := gatewayEvaluationForm(token, outcome, nil)
+		form := gatewayEvaluationForm(token, outcome)
 		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
 		requireReason(t, body, reason)
 		event := f.lastEvaluated(t)
@@ -57,7 +57,7 @@ func TestEvaluateGatewayRuleDeniesAndFailsClosed(t *testing.T) {
 		"oversized":       `{"version":"` + strings.Repeat("a", 4096) + `","outcome":"deny"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			form := gatewayEvaluationForm(token, rules.Allow, nil)
+			form := gatewayEvaluationForm(token, rules.Allow)
 			form.Set("gateway_rule", raw)
 			response, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
 			if response.Code != http.StatusBadRequest || body["error"] != "invalid_request" {

@@ -215,6 +215,8 @@ func (d Deps) handleHostedMcp(c *echo.Context) error {
 		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, message.ToolName
 		result := set.Evaluate(message.ToolName, string(parameters), time.Now().UTC())
 		in.GatewayRule, in.ToolImpact = &result, set.Impact(message.ToolName)
+		// マネージド型の Gateway の上限は、評価の途中、承認の使用権の記録の前に数える (REQ-OAUTH2-092)。
+		in.Limits = set.Limits(message.ToolName)
 	} else {
 		if !slices.Contains([]string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}, message.Method) {
 			return hostedMcpError(c, http.StatusNotFound, message.ID, "method not found", nil)

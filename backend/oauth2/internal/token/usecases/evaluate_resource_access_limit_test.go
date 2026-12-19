@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -42,10 +43,11 @@ func (l *recordingLimiter) AllowWithin(ctx context.Context, policyID, key string
 	return l.RateLimiter.AllowWithin(ctx, policyID, key, config, now)
 }
 
-// limitedRequest は上限を持つ Gateway の規則の結果を添えた評価である。
+// limitedRequest は、マネージド型の Gateway が上限を渡した評価である (REQ-OAUTH2-092)。
 func limitedRequest(limits ...rules.Limit) ResourceAccessRequest {
 	in := evalRequest()
-	in.GatewayRule = gatewayRule(rules.Allow, limits...)
+	in.GatewayRule = gatewayRule(rules.Allow)
+	in.Limits = limits
 	return in
 }
 
@@ -73,7 +75,7 @@ func evaluateLimited(
 
 var byAgent = []rules.LimitUnit{rules.LimitByAgent}
 
-//spec:covers REQ-OAUTH2-062: 上限の値、その次、窓の後の境界と、単位ごとに別の回数を持つこと
+//spec:covers REQ-OAUTH2-092: 上限の値、その次、窓の後の境界と、単位ごとに別の回数を持つこと
 func TestResourceAccessLimitBoundaryAndUnits(t *testing.T) {
 	agentLimit := rules.Limit{By: byAgent, MaxRequests: 2, WindowSeconds: 60}
 	limiter := newRecordingLimiter()
@@ -112,7 +114,7 @@ func TestResourceAccessLimitBoundaryAndUnits(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 回数は規則の版によらず、版の変更で数え直さないこと
+//spec:covers REQ-OAUTH2-092: 回数は規則の版によらず、版の変更で数え直さないこと
 func TestResourceAccessLimitSurvivesRuleVersionChange(t *testing.T) {
 	limit := rules.Limit{By: byAgent, MaxRequests: 1, WindowSeconds: 60}
 	limiter := newRecordingLimiter()
@@ -126,7 +128,7 @@ func TestResourceAccessLimitSurvivesRuleVersionChange(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 単位の値がない評価にその上限を適用しないこと
+//spec:covers REQ-OAUTH2-092: 単位の値がない評価にその上限を適用しないこと
 func TestResourceAccessLimitSkipsUnitWithoutValue(t *testing.T) {
 	userLimit := rules.Limit{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 1, WindowSeconds: 60}
 	limiter := newRecordingLimiter()
@@ -142,7 +144,7 @@ func TestResourceAccessLimitSkipsUnitWithoutValue(t *testing.T) {
 
 // 他の理由の不許可の後に同じ Agent の予算が残っていれば、計数が論理積の最後にあると言える。
 //
-//spec:covers REQ-OAUTH2-062: ほかの理由で不許可の評価は上限の回数を数えないこと
+//spec:covers REQ-OAUTH2-092: ほかの理由で不許可の評価は上限の回数を数えないこと
 func TestResourceAccessLimitCountsOnlyOtherwisePermitted(t *testing.T) {
 	limit := rules.Limit{By: byAgent, MaxRequests: 1, WindowSeconds: 60}
 	limiter := newRecordingLimiter()
@@ -175,7 +177,7 @@ func TestResourceAccessLimitCountsOnlyOtherwisePermitted(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 宣言の順序によらず狭い単位と短い窓から数え、超えた上限で止めること
+//spec:covers REQ-OAUTH2-092: 宣言の順序によらず狭い単位と短い窓から数え、超えた上限で止めること
 func TestResourceAccessLimitOrderProtectsSharedBudget(t *testing.T) {
 	in := limitedRequest(
 		rules.Limit{MaxRequests: 100, WindowSeconds: 30},
@@ -196,7 +198,7 @@ func TestResourceAccessLimitOrderProtectsSharedBudget(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 上限の回数を読み書きできないか未配線の評価を許可しないこと
+//spec:covers REQ-OAUTH2-092: 上限の回数を読み書きできないか未配線の評価を許可しないこと
 func TestResourceAccessLimitFailsClosed(t *testing.T) {
 	in := limitedRequest(rules.Limit{MaxRequests: 5, WindowSeconds: 60})
 	broken := newRecordingLimiter()
@@ -215,7 +217,7 @@ func TestResourceAccessLimitFailsClosed(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 並行した評価の許可の合計が上限と等しいこと
+//spec:covers REQ-OAUTH2-092: 並行した評価の許可の合計が上限と等しいこと
 func TestResourceAccessLimitConcurrentEvaluations(t *testing.T) {
 	const limit, attempts = 7, 64
 	servers := evalServer(t)
@@ -249,12 +251,12 @@ func TestResourceAccessLimitConcurrentEvaluations(t *testing.T) {
 
 // 計数を使用権の前に置くので、超過で承認が失われない。照合を計数の前に置くので、不一致は予算を減らさない。
 //
-//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-065: 超過で使用権を記録せず、承認の不一致で回数を数えないこと
+//spec:covers REQ-OAUTH2-092, REQ-OAUTH2-065: 超過で使用権を記録せず、承認の不一致で回数を数えないこと
 func TestResourceAccessLimitKeepsApprovalUnclaimed(t *testing.T) {
 	limit := rules.Limit{MaxRequests: 1, WindowSeconds: 10}
 	approved := func(key, parameters string) ResourceAccessRequest {
 		in := approvedRequest(key, parameters)
-		in.GatewayRule.Limits = []rules.Limit{limit}
+		in.Limits = []rules.Limit{limit}
 		return in
 	}
 	now := time.Now().UTC()
@@ -306,7 +308,7 @@ func TestResourceAccessLimitKeepsApprovalUnclaimed(t *testing.T) {
 
 // 監査と応答に計数の鍵の材料を増やさない。
 //
-//spec:covers REQ-OAUTH2-062: 超過の不許可が上限の値を応答へ語らないこと
+//spec:covers REQ-OAUTH2-092: 超過の不許可が上限の値を応答へ語らないこと
 func TestResourceAccessLimitDecisionCarriesNoLimitValues(t *testing.T) {
 	in := limitedRequest(rules.Limit{MaxRequests: 1, WindowSeconds: 77})
 	limiter := newRecordingLimiter()
@@ -324,9 +326,9 @@ func limitKeyForTest(t *testing.T, in ResourceAccessRequest, limit rules.Limit) 
 	if err != nil || server == nil {
 		t.Fatalf("server: %v %v", server, err)
 	}
-	key, ok := resourceAccessLimitKey(server, limit, oauthdomain.ResourceAccessLimitSubject{}, in)
-	if !ok {
+	counted := rules.CountedLimits(in.ResourceID, []rules.Limit{limit}, rules.LimitSubject{})
+	if len(counted) != 1 {
 		t.Fatal("key")
 	}
-	return key
+	return fmt.Sprintf("%q:%q:%s", in.TenantID, server.ID, counted[0].Key)
 }

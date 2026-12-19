@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -226,81 +225,6 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			}
 		})
 	}
-}
-
-// 二つの組み立ては別々の接続プールとリミッターを持ち、同じ PostgreSQL だけを共有するので、
-// API プロセスを増やした構成と同じ条件で計数の原子性を観測できる。
-//
-//spec:covers REQ-OAUTH2-062: 複数のプロセスの並行した評価でも許可の合計が上限と等しいこと
-func TestResourceAccessLimitHoldsAcrossProcesses(t *testing.T) {
-	const limit, attemptsPerProcess = 9, 24
-	settings := map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "100000", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60"}
-	first := newResourceLoadFixture(t, "postgres", settings)
-	second := *first
-	second.e = first.newProcess(t, settings)
-	token, _, err := first.signer.SignAccessToken(first.ctx, oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{ClientID: first.agentClient}, Sub: first.agentClient, AgentID: first.agentID,
-		Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{first.resource},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// 上限は Gateway の規則の結果に載り、二つのプロセスは同じ回数を数える。
-	gatewayRule := fmt.Sprintf(`{"version":%q,"outcome":"allow","limits":[{"by":["agent"],"max_requests":%d,"window_seconds":3600}]}`, strings.Repeat("0f", 32), limit)
-	form := url.Values{"token": {token}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "gateway_rule": {gatewayRule}}.Encode()
-	var permitted, exceeded atomic.Int64
-	var wg sync.WaitGroup
-	for _, process := range []*resourceLoadFixture{first, &second} {
-		for range attemptsPerProcess {
-			wg.Go(func() {
-				w := process.response(form)
-				var body struct {
-					Decision bool     `json:"decision"`
-					Reasons  []string `json:"reasons"`
-				}
-				if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
-					t.Errorf("評価: status=%d body=%s err=%v", w.Code, w.Body.String(), err)
-					return
-				}
-				switch {
-				case body.Decision:
-					permitted.Add(1)
-				case len(body.Reasons) == 1 && body.Reasons[0] == oauthdomain.ReasonLimitExceeded:
-					exceeded.Add(1)
-				default:
-					t.Errorf("想定しない不許可: %s", w.Body.String())
-				}
-			})
-		}
-	}
-	wg.Wait()
-	if permitted.Load() != limit || exceeded.Load() != 2*attemptsPerProcess-limit {
-		t.Fatalf("許可 %d、超過 %d、上限 %d", permitted.Load(), exceeded.Load(), limit)
-	}
-}
-
-// newProcess は同じ設定で別の組み立てを作り、そこへ評価の入口を登録する。DB だけを共有する。
-func (f *resourceLoadFixture) newProcess(tb testing.TB, settings map[string]string) *echo.Echo {
-	tb.Helper()
-	env := map[string]string{
-		"PERSISTENCE": "postgres", "ISSUER": "https://load.example", "KEY_PROVIDER": "local",
-		"DATABASE_URL":      pgtest.Require(tb).Config().ConnString(),
-		"DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(tb),
-	}
-	maps.Copy(env, settings)
-	loader := NewConfigLoader(func(key string) string { return env[key] })
-	shared, api := LoadSharedConfig(loader), LoadAPIConfig(loader)
-	if err := loader.Err(); err != nil {
-		tb.Fatal(err)
-	}
-	deps, err := Assemble(context.Background(), shared)
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(deps.Close)
-	e := echo.New()
-	registerResourceLoadRoutes(tb, e, deps, shared, api)
-	return e
 }
 
 // 公開モジュールの正式なアダプターを Assemble し、モデルとタプルは管理 HTTP 契約から入れる。

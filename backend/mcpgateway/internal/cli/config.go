@@ -152,15 +152,16 @@ func LoadConfig(path string) (Config, error) {
 	return config, nil
 }
 
-// withoutEvaluation は、評価を呼ばない構成が IdMagic に依る規則を持たないことを確かめる。承認と上限は IdMagic が
-// 数え、下流の交換は評価の許可に依るので、黙って無視すると規則が効かない (REQ-MCPGATEWAY-020)。
+// withoutEvaluation は、評価を呼ばない構成が IdMagic に依る規則を持たないことを確かめる。承認は IdMagic が
+// 使用を記録し、下流の交換は評価の許可に依るので、黙って無視すると規則が効かない。上限はゲートウェイが数えるので
+// この構成でも持てる (REQ-MCPGATEWAY-020、REQ-MCPGATEWAY-021)。
 func withoutEvaluation(config Config) error {
 	if config.DownstreamResource != "" {
 		return errors.New("downstream must not be set when idmagic.evaluate is false")
 	}
 	for name, rule := range config.Rules.Tools() {
-		if rule.RequireApproval || rule.RequireApprovalWhen != "" || len(rule.Limits) > 0 {
-			return fmt.Errorf("rules tools %q: require_approval, require_approval_when and limits need idmagic.evaluate", name)
+		if rule.RequireApproval || rule.RequireApprovalWhen != "" {
+			return fmt.Errorf("rules tools %q: require_approval and require_approval_when need idmagic.evaluate", name)
 		}
 	}
 	return nil

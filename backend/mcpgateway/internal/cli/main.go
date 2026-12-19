@@ -60,7 +60,7 @@ func Load(path string, audit io.Writer, idmagic http.RoundTripper) (*Gateway, er
 	}
 	handler, err := proxy_http.NewHandler(proxy_http.Options{
 		Resource: config.Resource, Upstream: config.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
-		AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: config.Rules,
+		AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: config.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
 		Tokens:             &verification_http.Verifier{RealmURL: config.RealmURL, Resource: config.Resource.String(), Client: backchannel},
 		Evaluator:          evaluator,
 		DownstreamResource: config.DownstreamResource, Downstream: downstream,

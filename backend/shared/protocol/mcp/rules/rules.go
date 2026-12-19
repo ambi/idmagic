@@ -1,6 +1,6 @@
 // Package rules は、MCP Gateway のツールごとの規則の検証、版、評価を、作用のない計算として持つ
-// (REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017)。セルフホスト型とマネージド型が同じものを使う。
-// 時刻は引数で受け、上限は宣言だけを返す。数えるのは IdMagic である。
+// (REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017、REQ-MCPGATEWAY-021)。セルフホスト型とマネージド型が同じものを使う。
+// 時刻は引数で受け、上限は数える鍵と順序だけを返す。数えるのは Gateway である。
 package rules
 
 import (
@@ -83,12 +83,10 @@ type ToolRule struct {
 	Limits              []Limit `json:"limits,omitempty" yaml:"limits,omitempty"`
 }
 
-// Result は一つの呼び出しの規則の結果である。Limits は結果によらず、そのツールの上限である。
-// JSON の形は評価 API の gateway_rule である。
+// Result は一つの呼び出しの規則の結果である。JSON の形は評価 API の gateway_rule であり、上限を含めない。
 type Result struct {
 	Version string  `json:"version"`
 	Outcome Outcome `json:"outcome"`
-	Limits  []Limit `json:"limits,omitempty"`
 }
 
 type compiledRule struct {
@@ -188,9 +186,7 @@ func (s *Set) Evaluate(tool, arguments string, now time.Time) Result {
 	if !ok {
 		return Result{Outcome: Allow, Version: s.version}
 	}
-	result := Result{Limits: slices.Clone(compiled.rule.Limits), Version: s.version}
-	result.Outcome = compiled.evaluate(tool, arguments, now)
-	return result
+	return Result{Version: s.version, Outcome: compiled.evaluate(tool, arguments, now)}
 }
 
 func (c compiledRule) evaluate(tool, arguments string, now time.Time) Outcome {
@@ -282,7 +278,7 @@ func compileExpression(expression string) (cel.Program, error) {
 	return compile(expression)
 }
 
-// ValidateLimits は上限の宣言を検証する。評価の入口が Gateway の申告を確かめるときにも使う。
+// ValidateLimits は上限の宣言を検証する。
 func ValidateLimits(limits []Limit) error {
 	if len(limits) > MaxLimits {
 		return fmt.Errorf("limits must not exceed %d", MaxLimits)

@@ -458,27 +458,31 @@ func TestMcpGatewayRejectsWhatItCannotAuthorize(t *testing.T) {
 	}
 }
 
-// 規則の条件は名指したツールの引数を読み、閾値を超える呼び出しは無改修のサーバーで実行されない。
-//
-//spec:covers REQ-MCPGATEWAY-017, REQ-OAUTH2-062: 引数で拒否し、二つの Gateway が許可した呼び出しの回数を共有すること
-func TestMcpGatewayAppliesArgumentRuleAndSharesLimit(t *testing.T) {
-	f := newMcpGatewayFixture(t)
-	// ツールの一覧の件数を読むテストと共有する上流なので、このテストでだけ足す。
+// addSendPayment は送金のツールを上流に足し、payFor はそのツールを呼ぶ。ツールの一覧の件数を読むテストと共有する
+// 上流なので、使うテストでだけ足す。
+func (f *mcpGatewayFixture) addSendPayment() {
 	mcp.AddTool(f.mcp, &mcp.Tool{Name: "send_payment"}, func(context.Context, *mcp.CallToolRequest, sendPaymentInput) (*mcp.CallToolResult, readDocumentOutput, error) {
 		f.paid.Add(1)
 		return nil, readDocumentOutput{}, nil
 	})
-	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{}, localIdMagic(f.idmagic))
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherGateway := httptest.NewServer(second.Handler())
-	t.Cleanup(otherGateway.Close)
+}
+
+const sendPaymentMemo = "memo-not-for-evaluation"
+
+func (f *mcpGatewayFixture) payFor(t *testing.T, token string, amount int) (*http.Response, string) {
+	t.Helper()
+	return f.postArguments(t, "send_payment", fmt.Sprintf(`{"document_id":"d1","amount":%d,"memo":%q}`, amount, sendPaymentMemo), gatewayBearer(token))
+}
+
+// 規則の条件は名指したツールの引数を読み、閾値を超える呼び出しは無改修のサーバーで実行されない。
+//
+//spec:covers REQ-MCPGATEWAY-017, EX-MCPGATEWAY-017-01: 引数の条件で拒否し、IdMagic に条件の拒否を記録すること
+func TestMcpGatewayAppliesArgumentRule(t *testing.T) {
+	f := newMcpGatewayFixture(t)
+	f.addSendPayment()
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
-	const memo = "memo-not-for-evaluation"
-	pay := func(amount int) (*http.Response, string) {
-		return f.postArguments(t, "send_payment", fmt.Sprintf(`{"document_id":"d1","amount":%d,"memo":%q}`, amount, memo), gatewayBearer(token))
-	}
+	const memo = sendPaymentMemo
+	pay := func(amount int) (*http.Response, string) { return f.payFor(t, token, amount) }
 
 	if response, body := pay(80); response.StatusCode != http.StatusOK || strings.Contains(body, `"isError":true`) || f.paid.Load() != 1 {
 		t.Fatalf("閾値以下: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
@@ -496,16 +500,51 @@ func TestMcpGatewayAppliesArgumentRuleAndSharesLimit(t *testing.T) {
 	if strings.Contains(f.audit.String(), memo) {
 		t.Fatal("ログに引数がある")
 	}
-	firstGateway := f.gateway
+}
+
+// 二つのゲートウェイはそれぞれ自分の回数を数え、上限を超えた呼び出しは無改修のサーバーで実行されない。
+// IdMagic の評価は許可し、拒否はゲートウェイの監査ログにだけ残る。
+//
+//spec:covers REQ-MCPGATEWAY-021, EX-MCPGATEWAY-021-01: 許可した呼び出しを配置ごとに数え、超えた呼び出しを上流へ送らないこと
+func TestMcpGatewaysCountLimitsSeparately(t *testing.T) {
+	f := newMcpGatewayFixture(t)
+	f.addSendPayment()
+	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{}, localIdMagic(f.idmagic))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherGateway := httptest.NewServer(second.Handler())
+	t.Cleanup(otherGateway.Close)
+	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+
+	// 規則の拒否は許可していないので数えない。
+	if response, body := f.payFor(t, token, 150); response.StatusCode != http.StatusForbidden || f.paid.Load() != 0 {
+		t.Fatalf("規則の拒否: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
+	}
+	for i := range 2 {
+		if response, body := f.payFor(t, token, 90); response.StatusCode != http.StatusOK || f.paid.Load() != int32(i+1) {
+			t.Fatalf("一つ目の %d 回目: status=%d body=%s paid=%d", i+1, response.StatusCode, body, f.paid.Load())
+		}
+	}
+	response, body := f.payFor(t, token, 90)
+	if response.StatusCode != http.StatusForbidden || f.paid.Load() != 2 || !strings.Contains(body, `"code":-32000`) || strings.Contains(body, "3600") {
+		t.Fatalf("一つ目の三回目: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
+	}
+	if event := f.lastEvaluated(t); !event.Permitted || event.ExceededLimitWindowSeconds != 0 {
+		t.Fatalf("IdMagic が上限を数えた: %+v", event)
+	}
+	lines := f.auditLines(t)
+	line := lines[len(lines)-1]
+	if line["outcome"] != "denied" || !slices.Equal(line["reasons"].([]any), []any{"limit_exceeded"}) ||
+		line["exceeded_limit_window_seconds"] != float64(3600) || !slices.Equal(line["exceeded_limit_by"].([]any), []any{"agent"}) {
+		t.Fatalf("監査ログ: %v", line)
+	}
+	if raw, err := json.Marshal(line); err != nil || strings.Contains(string(raw), `"A1"`) {
+		t.Fatalf("監査ログに単位の値がある: %s", raw)
+	}
+
 	f.gateway = otherGateway
-	if response, body := pay(90); response.StatusCode != http.StatusOK || f.paid.Load() != 2 {
+	if response, body := f.payFor(t, token, 90); response.StatusCode != http.StatusOK || f.paid.Load() != 3 {
 		t.Fatalf("二つ目の Gateway: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
-	}
-	f.gateway = firstGateway
-	if response, body := pay(90); response.StatusCode != http.StatusForbidden || f.paid.Load() != 2 {
-		t.Fatalf("共有上限の超過: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
-	}
-	if event := f.lastEvaluated(t); !slices.Contains(event.Reasons, oauthdomain.ReasonLimitExceeded) {
-		t.Fatalf("上限の拒否でない: %+v", event)
 	}
 }

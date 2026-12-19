@@ -45,17 +45,18 @@ func (s *stubEvaluator) Evaluate(_ context.Context, in evaluation_http.Request) 
 
 // stubVerifier は手元の検証の代役で、既定ではすべての段階のスコープを持つトークンとして通す。
 type stubVerifier struct {
-	scopes []string
-	err    error
-	calls  atomic.Int32
-	scheme string
-	proof  string
+	scopes    []string
+	principal mcpgatewaydomain.Principal
+	err       error
+	calls     atomic.Int32
+	scheme    string
+	proof     string
 }
 
 func (s *stubVerifier) Verify(_ context.Context, scheme, _, proof string) (verification_http.Verified, error) {
 	s.calls.Add(1)
 	s.scheme, s.proof = scheme, proof
-	return verification_http.Verified{Scopes: s.scopes}, s.err
+	return verification_http.Verified{Scopes: s.scopes, Principal: s.principal}, s.err
 }
 
 type harness struct {
@@ -94,6 +95,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 		Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
 		MaxBodyBytes: 4096,
 		Rules:        harnessRules(t),
+		Limits:       &mcpgatewaydomain.LimitCounter{},
 		Tokens:       h.tokens,
 		Evaluator:    h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
 		Transport: http.DefaultTransport,
@@ -377,7 +379,7 @@ func TestToolWithoutRuleIsEvaluatedWithAllow(t *testing.T) {
 	if in.Operation != (mcpgatewaydomain.Operation{ResourceType: "idmagic_mcp_operation", Relation: "invoke", ResourceID: "drop_table"}) {
 		t.Fatalf("operation = %+v", in.Operation)
 	}
-	if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.Allow || in.GatewayRule.Version != harnessRules(t).Version() || in.GatewayRule.Limits != nil {
+	if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.Allow || in.GatewayRule.Version != harnessRules(t).Version() {
 		t.Fatalf("gateway_rule = %+v", in.GatewayRule)
 	}
 	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", mcpgatewaydomain.UnmappedTool, outcomeForwarded)); got != 1 {

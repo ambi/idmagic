@@ -50,9 +50,6 @@ func validateGatewayRule(g rules.Result) error {
 	default:
 		return ErrInvalidGatewayRule
 	}
-	if rules.ValidateLimits(g.Limits) != nil {
-		return ErrInvalidGatewayRule
-	}
 	return nil
 }
 
@@ -65,7 +62,7 @@ type ResourceAccessDeps struct {
 	Replay    oauthports.DpopReplayStore
 	// Approvals は承認した操作の照合と使用権に使う。該当の規則を未配線で評価しない。
 	Approvals approvalports.ApprovalRequestStore
-	// Limiter は規則の上限を数える。上限を持つ規則を未配線で評価しない。
+	// Limiter はマネージド型の Gateway の上限を数える。上限を持つ評価を未配線で許可しない (REQ-OAUTH2-092)。
 	Limiter rlports.RateLimiter
 	// Grants は交換の許可を保存する。交換を求める評価を未配線で許可しない。
 	Grants oauthports.TokenExchangeGrantStore
@@ -77,7 +74,7 @@ type ResourceAccessDeps struct {
 	Emit        func(spec.DomainEvent)
 }
 
-// resourceAccessLimitPolicyID は規則の上限の回数の名前空間で、入口の resource_access の予算と分ける。
+// resourceAccessLimitPolicyID はマネージド型の Gateway の上限の回数の名前空間で、入口の resource_access の予算と分ける。
 const resourceAccessLimitPolicyID = "resource_access_rule_limit"
 
 // ResourceAccessRequest は 1 回の評価の入力である。ClientID は認証済みの値で、主体と行為者は
@@ -100,6 +97,9 @@ type ResourceAccessRequest struct {
 	// ToolImpact は Gateway の規則が宣言したツールの変更度で、ツールの呼び出しでだけ持つ。空は申告がないことを表す
 	// (REQ-OAUTH2-083)。
 	ToolImpact rules.Impact
+	// Limits はマネージド型の Gateway が評価の途中で数える、そのツールの上限である (REQ-OAUTH2-092)。評価の入口は
+	// 上限を受け取らないので、HTTP の要求からは設定しない。
+	Limits []rules.Limit
 	// TokenExchangeResource は許可の後に交換する宛先である (REQ-OAUTH2-079)。
 	TokenExchangeResource string
 	// RequestID は応答の X-Request-ID と同じ値で、監査イベントの相関に使う。
@@ -389,50 +389,37 @@ func issueTokenExchangeGrant(ctx context.Context, deps ResourceAccessDeps, in Re
 	return grant, nil
 }
 
-// enforceResourceAccessLimits は Gateway の規則の上限を順に数え、超えた上限を返す。超えた上限より後は数えない。
+// enforceResourceAccessLimits は、マネージド型の Gateway が渡した上限を数える順に数え、超えた上限を返す
+// (REQ-OAUTH2-092、REQ-MCPGATEWAY-021)。超えた上限より後は数えない。
 func enforceResourceAccessLimits(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	audit evaluationAudit, in ResourceAccessRequest, now time.Time,
 ) (rules.Limit, bool, error) {
-	if in.GatewayRule == nil || len(in.GatewayRule.Limits) == 0 {
+	if len(in.Limits) == 0 {
 		return rules.Limit{}, false, nil
 	}
 	if deps.Limiter == nil {
 		return rules.Limit{}, false, ErrResourceAccessNotConfigured
 	}
-	// 外部ワークロードは自律して振る舞う主体なので、Agent の単位の上限をその不透明な主体で数える (REQ-OAUTH2-115)。
+	// 外部ワークロードは自律して振る舞う主体なので、Agent の単位の上限をその不透明な主体で数える。
 	agentID := audit.agentID
 	if audit.externalSubject != "" {
 		agentID = audit.externalSubject
 	}
-	subject := oauthdomain.ResourceAccessLimitSubject{AgentID: agentID, UserID: audit.userID}
-	for _, limit := range oauthdomain.OrderedLimits(in.GatewayRule.Limits) {
-		key, applies := resourceAccessLimitKey(server, limit, subject, in)
-		if !applies {
-			continue
-		}
+	subject := rules.LimitSubject{AgentID: agentID, UserID: audit.userID}
+	for _, counted := range rules.CountedLimits(in.ResourceID, in.Limits, subject) {
+		// 回数は接続先ごとに分ける。鍵は識別子を含むので、応答とログへ出さない。
+		key := fmt.Sprintf("%q:%q:%s", in.TenantID, server.ID, counted.Key)
 		result, err := deps.Limiter.AllowWithin(ctx, resourceAccessLimitPolicyID, key,
-			rlports.RateLimitPolicyConfig{MaxRequests: limit.MaxRequests, WindowSeconds: limit.WindowSeconds}, now)
+			rlports.RateLimitPolicyConfig{MaxRequests: counted.Limit.MaxRequests, WindowSeconds: counted.Limit.WindowSeconds}, now)
 		if err != nil {
 			return rules.Limit{}, false, err
 		}
 		if !result.Allowed {
-			return limit, true, nil
+			return counted.Limit, true, nil
 		}
 	}
 	return rules.Limit{}, false, nil
-}
-
-// resourceAccessLimitKey は回数の鍵を作る。回数は接続先と操作ごとに分け、規則の版を含めない。
-// 識別子を含むので、応答とログへ出さない。
-func resourceAccessLimitKey(
-	server *oauthdomain.McpResourceServer, limit rules.Limit, subject oauthdomain.ResourceAccessLimitSubject, in ResourceAccessRequest,
-) (string, bool) {
-	bucket, applies := oauthdomain.LimitBucket(limit, subject)
-	if !applies {
-		return "", false
-	}
-	return fmt.Sprintf("%q:%q:%q:%q:%q:%s", in.TenantID, server.ID, in.ResourceType, in.Relation, in.ResourceID, bucket), true
 }
 
 // matchedApproval は照合を通った承認で、使用権の記録に渡す。

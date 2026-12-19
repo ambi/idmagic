@@ -453,8 +453,8 @@ func TestEvaluationAuditNamesTheExternalWorkloadAndPolicy(t *testing.T) {
 // gatewayRuleVersion は試験の規則の版である。IdMagic は版を読まず、記録だけする。
 var gatewayRuleVersion = strings.Repeat("ab", 32)
 
-func gatewayRule(outcome rules.Outcome, limits ...rules.Limit) *rules.Result {
-	return &rules.Result{Version: gatewayRuleVersion, Outcome: outcome, Limits: limits}
+func gatewayRule(outcome rules.Outcome) *rules.Result {
+	return &rules.Result{Version: gatewayRuleVersion, Outcome: outcome}
 }
 
 //spec:covers REQ-OAUTH2-062: Gateway の規則の結果は割当の判定の後に適用し、監査に版と結果を残すこと
@@ -512,18 +512,11 @@ func TestEvaluateResourceAccessAppliesTheGatewayRule(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062: 形の不正な gateway_rule を評価の前に拒否すること
 func TestEvaluateResourceAccessRejectsMalformedGatewayRule(t *testing.T) {
-	tooMany := make([]rules.Limit, 9)
-	for i := range tooMany {
-		tooMany[i] = rules.Limit{MaxRequests: 1, WindowSeconds: i + 1}
-	}
 	for name, result := range map[string]*rules.Result{
-		"短い版":      {Version: "ab", Outcome: rules.Allow},
-		"大文字の版":    {Version: strings.Repeat("AB", 32), Outcome: rules.Allow},
-		"未知の結果":    {Version: gatewayRuleVersion, Outcome: "maybe"},
-		"空の結果":     {Version: gatewayRuleVersion},
-		"9 件の上限":   {Version: gatewayRuleVersion, Outcome: rules.Allow, Limits: tooMany},
-		"未知の単位":    {Version: gatewayRuleVersion, Outcome: rules.Allow, Limits: []rules.Limit{{By: []rules.LimitUnit{"resource"}, MaxRequests: 1, WindowSeconds: 1}}},
-		"回数 0 の上限": {Version: gatewayRuleVersion, Outcome: rules.Allow, Limits: []rules.Limit{{MaxRequests: 0, WindowSeconds: 1}}},
+		"短い版":   {Version: "ab", Outcome: rules.Allow},
+		"大文字の版": {Version: strings.Repeat("AB", 32), Outcome: rules.Allow},
+		"未知の結果": {Version: gatewayRuleVersion, Outcome: "maybe"},
+		"空の結果":  {Version: gatewayRuleVersion},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := evalRequest()

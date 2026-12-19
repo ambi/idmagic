@@ -80,6 +80,11 @@ type Exchanger interface {
 	Exchange(ctx context.Context, subjectToken, grant, correlationID string) (exchange_http.Credential, error)
 }
 
+// LimitCounter は許可した呼び出しを上限で数える (REQ-MCPGATEWAY-021)。
+type LimitCounter interface {
+	Exceeded(tool string, limits []rules.Limit, subject rules.LimitSubject, now time.Time) (rules.Limit, bool)
+}
+
 // Recorder はツール別の指標を記録する。
 type Recorder interface {
 	Request(method, tool, outcome string)
@@ -97,6 +102,8 @@ type Options struct {
 	MaxBodyBytes   int64
 	// Rules はツールごとの規則で、nil なら規則を持たない (REQ-MCPGATEWAY-017)。
 	Rules *rules.Set
+	// Limits は規則の上限を数える。規則が上限を持つなら必須である (REQ-MCPGATEWAY-021)。
+	Limits LimitCounter
 	// Tokens は手元の検証である。Evaluator が nil なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
 	Tokens    TokenVerifier
 	Evaluator Evaluator
@@ -123,6 +130,9 @@ type Handler struct {
 func NewHandler(options Options) (*Handler, error) {
 	if options.Tokens == nil {
 		return nil, errors.New("proxy_http: Tokens is required")
+	}
+	if options.Limits == nil {
+		return nil, errors.New("proxy_http: Limits is required")
 	}
 	path := options.Resource.EscapedPath()
 	if path == "" {
@@ -160,6 +170,8 @@ type requestRecord struct {
 	reasons                                             []string
 	downstream                                          exchange_http.Credential
 	approval                                            *evaluation_http.ApprovedOperationUse
+	// exceededLimit は拒否の原因になった上限で、監査ログに by と窓だけを載せる (REQ-MCPGATEWAY-021)。
+	exceededLimit *rules.Limit
 	// pendingApprovalID は、InputRequiredResult で利用者へ示した承認リクエストである。
 	pendingApprovalID string
 	rpcID             json.RawMessage
@@ -316,7 +328,7 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	}
 	in.TokenExchangeResource = h.options.DownstreamResource
 	if h.options.Evaluator == nil {
-		h.forwardWithoutEvaluation(w, r, record, message, in, verified.Scopes, body)
+		h.forwardWithoutEvaluation(w, r, record, message, in, verified, body)
 		return
 	}
 	// Envoy は 200 を許可と読むので、InputRequiredResult を返せる proxy だけが承認へ導く。
@@ -387,6 +399,9 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
 		return
 	}
+	if h.limitExceeded(w, record, message, verified) {
+		return
+	}
 	if h.options.EnvoyExtAuthz {
 		h.permitEnvoy(w, record)
 		return
@@ -411,12 +426,15 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	h.forward(w, r, record, body)
 }
 
-// forwardWithoutEvaluation は、評価を呼ばない構成で、手元の検証と判定と規則の deny_when だけで転送する
-// (REQ-MCPGATEWAY-020)。承認、上限、下流の交換を持つ構成は起動しないので、ここでは扱わない。
-func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, in evaluation_http.Request, scopes []string, body []byte) {
+// forwardWithoutEvaluation は、評価を呼ばない構成で、手元の検証と判定と規則の deny_when と上限だけで転送する
+// (REQ-MCPGATEWAY-020)。承認と下流の交換を持つ構成は起動しないので、ここでは扱わない。
+func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, in evaluation_http.Request, verified verification_http.Verified, body []byte) {
 	if in.GatewayRule != nil && in.GatewayRule.Outcome != rules.Allow {
 		record.outcome, record.reasons = outcomeDenied, []string{"gateway_rule_" + string(in.GatewayRule.Outcome)}
 		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
+		return
+	}
+	if h.limitExceeded(w, record, message, verified) {
 		return
 	}
 	if h.options.EnvoyExtAuthz {
@@ -424,9 +442,24 @@ func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if message.Method == mcp.MethodToolsList {
-		record.usableScopes, record.filterTools = scopes, true
+		record.usableScopes, record.filterTools = verified.Scopes, true
 	}
 	h.forward(w, r, record, body)
+}
+
+// limitExceeded は、許可した tools/call を上限で数え、超えたら 403 で拒否して真を返す (REQ-MCPGATEWAY-021)。
+// 不許可の呼び出しはここへ届かないので数えない。承認の使用を許可された呼び出しが超えても、承認は戻さない。
+func (h *Handler) limitExceeded(w http.ResponseWriter, record *requestRecord, message mcpgatewaydomain.Message, verified verification_http.Verified) bool {
+	if message.Method != mcpgatewaydomain.MethodToolsCall {
+		return false
+	}
+	limit, exceeded := h.options.Limits.Exceeded(message.ToolName, h.options.Rules.Limits(message.ToolName), verified.Principal.LimitSubject(), time.Now())
+	if !exceeded {
+		return false
+	}
+	record.outcome, record.reasons, record.exceededLimit = outcomeDenied, []string{"limit_exceeded"}, &limit
+	writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
+	return true
 }
 
 func (h *Handler) permitEnvoy(w http.ResponseWriter, record *requestRecord) {
@@ -688,6 +721,10 @@ func (h *Handler) finish(ctx context.Context, record *requestRecord) {
 		attributes = append(attributes, slog.String("approval_request_id", approval.ApprovalRequestID), slog.String("operation_digest", approval.OperationDigest))
 	} else if record.pendingApprovalID != "" {
 		attributes = append(attributes, slog.String("approval_request_id", record.pendingApprovalID))
+	}
+	if limit := record.exceededLimit; limit != nil {
+		// 単位の値は識別子なので載せず、どの上限かだけを示す。
+		attributes = append(attributes, slog.Any("exceeded_limit_by", rules.CanonicalLimit(*limit).By), slog.Int("exceeded_limit_window_seconds", limit.WindowSeconds))
 	}
 	h.options.Audit.LogAttrs(ctx, slog.LevelInfo, "mcp gateway request", attributes...)
 }
