@@ -48,6 +48,8 @@ type AccessTokenInput struct {
 	// ExpiresAt は管理発行 token など、通常の短期 TTL と異なる絶対期限を指定する。
 	// 0 の場合は AccessTokenTTLSeconds を使う。
 	ExpiresAt int64
+	// MaxLifetimeSeconds は接続先が指定する、iat からの有効期間の上限である。0 は指定なし。
+	MaxLifetimeSeconds int32
 	// Managed は Authorization Server が lifecycle record を持つ管理発行 token を表す。
 	Managed bool
 	// ToolDiscovery は公開された MCP サーバーの一覧取得だけに使うトークンを表す (REQ-OAUTH2-096)。
@@ -57,6 +59,13 @@ type AccessTokenInput struct {
 	// 段階のスコープを含むのにこの印がなければ、署名器は発行を拒む。絞り忘れたグラントが割当を超える段階を
 	// 発行しないための安全網である。
 	TierScopesNarrowed bool
+}
+
+func (in AccessTokenInput) LifetimeSeconds(defaultSeconds int) int {
+	if in.MaxLifetimeSeconds > 0 {
+		return min(defaultSeconds, int(in.MaxLifetimeSeconds))
+	}
+	return defaultSeconds
 }
 
 type IDTokenInput struct {

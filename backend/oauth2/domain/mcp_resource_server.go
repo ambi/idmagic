@@ -30,12 +30,13 @@ func (s McpResourceServerState) Valid() bool {
 }
 
 type McpResourceServer struct {
-	ScopeHints map[string]*PermissionImpact `json:"scope_hints,omitempty"`
-	TenantID   string                       `json:"tenant_id"`
-	ID         string                       `json:"id"`
-	Resource   string                       `json:"resource"`
-	Name       string                       `json:"name"`
-	Scopes     []string                     `json:"scopes"`
+	ScopeHints            map[string]*PermissionImpact `json:"scope_hints,omitempty"`
+	TenantID              string                       `json:"tenant_id"`
+	ID                    string                       `json:"id"`
+	Resource              string                       `json:"resource"`
+	Name                  string                       `json:"name"`
+	Scopes                []string                     `json:"scopes"`
+	AccessTokenTTLSeconds int32                        `json:"access_token_ttl_seconds"`
 	// AccessRules は評価できる操作。ここにない操作は不許可になる。
 	AccessRules []ResourceAccessRule `json:"access_rules"`
 	// AIApplicationIDs は、この接続先が AI アプリとして許可した OIDC のアプリケーションの ID である
@@ -47,6 +48,24 @@ type McpResourceServer struct {
 }
 
 func (m McpResourceServer) IsActive() bool { return m.State == McpResourceServerActive }
+
+const DefaultMcpAccessTokenTTLSeconds int32 = 600
+
+func ValidMcpAccessTokenTTLSeconds(seconds int32) bool {
+	return seconds >= 60 && seconds <= DefaultMcpAccessTokenTTLSeconds
+}
+
+// TokenLifetimeSeconds は、旧来の登録のゼロ値をデフォルトとして扱う。
+// 接続先のない発行には上限を追加しない。
+func (m *McpResourceServer) TokenLifetimeSeconds() int32 {
+	if m == nil {
+		return 0
+	}
+	if m.AccessTokenTTLSeconds == 0 {
+		return DefaultMcpAccessTokenTTLSeconds
+	}
+	return m.AccessTokenTTLSeconds
+}
 
 // AllowsAIApplication は、この接続先がアプリケーションを AI アプリとして許可したかを返す。
 func (m McpResourceServer) AllowsAIApplication(applicationID string) bool {
@@ -99,6 +118,9 @@ func isAbsoluteURIWithoutFragment(value string) bool {
 }
 
 func (m McpResourceServer) Validate() error {
+	if !ValidMcpAccessTokenTTLSeconds(m.TokenLifetimeSeconds()) {
+		return errors.New("access_token_ttl_seconds must be between 60 and 600")
+	}
 	if err := m.validateScopeHints(); err != nil {
 		return err
 	}

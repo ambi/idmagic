@@ -101,6 +101,62 @@ func TestAdminCreatesAndListsMcpResourceServer(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-133: 作成と更新で受け付ける有効期間の範囲と省略時の値を確かめる。
+func TestAdminMcpResourceServerAccessTokenTTL(t *testing.T) {
+	e := newAdminMcpResourceServerHandler()
+	csrf, cookie := adminCSRF(t, e)
+	path := "/api/admin/v1/mcp-resource-servers"
+	for _, ttl := range []int{-1, 0, 59, 601} {
+		body := validMcpResourceServerPayload()
+		body["access_token_ttl_seconds"] = ttl
+		if got := adminJSONRequest(t, e, http.MethodPost, path, csrf, cookie, body); got.Code != http.StatusBadRequest {
+			t.Fatalf("ttl=%d: status=%d body=%s", ttl, got.Code, got.Body.String())
+		}
+	}
+	created := adminJSONRequest(t, e, http.MethodPost, path, csrf, cookie, validMcpResourceServerPayload())
+	var body map[string]any
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if created.Code != http.StatusCreated || body["access_token_ttl_seconds"] != float64(600) {
+		t.Fatalf("default: status=%d body=%v", created.Code, body)
+	}
+	short := validMcpResourceServerPayload()
+	short["resource"] = "https://mcp.example.com/short"
+	short["access_token_ttl_seconds"] = 60
+	shortResponse := adminJSONRequest(t, e, http.MethodPost, path, csrf, cookie, short)
+	var shortBody map[string]any
+	if err := json.Unmarshal(shortResponse.Body.Bytes(), &shortBody); err != nil {
+		t.Fatal(err)
+	}
+	if shortResponse.Code != http.StatusCreated || shortBody["access_token_ttl_seconds"] != float64(60) {
+		t.Fatalf("short registration: status=%d body=%v", shortResponse.Code, shortBody)
+	}
+	path += "/" + body["id"].(string)
+	for _, update := range []map[string]any{{"name": "Short", "access_token_ttl_seconds": 60}, {"name": "Renamed"}} {
+		got := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, update)
+		if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got.Code != http.StatusOK || body["access_token_ttl_seconds"] != float64(60) {
+			t.Fatalf("update: status=%d body=%v", got.Code, body)
+		}
+	}
+	for _, ttl := range []int{-1, 0, 59, 601} {
+		got := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "Renamed", "access_token_ttl_seconds": ttl})
+		if got.Code != http.StatusBadRequest {
+			t.Fatalf("update ttl=%d: status=%d body=%s", ttl, got.Code, got.Body.String())
+		}
+	}
+	got := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "Renamed"})
+	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != http.StatusOK || body["access_token_ttl_seconds"] != float64(60) {
+		t.Fatalf("after rejected updates: status=%d body=%v", got.Code, body)
+	}
+}
+
 func TestAdminRejectsDuplicateResource(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)

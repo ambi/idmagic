@@ -6853,6 +6853,12 @@
           "type": "jsonb",
           "nullable": false,
           "default": "'[]'::jsonb"
+        },
+        {
+          "name": "access_token_ttl_seconds",
+          "type": "integer",
+          "nullable": false,
+          "default": "600"
         }
       ],
       "indexes": [
@@ -6875,6 +6881,16 @@
         }
       ],
       "constraints": [
+        {
+          "name": "mcp_resource_servers_access_token_ttl_seconds_check",
+          "type": "CHECK",
+          "def": "CHECK (((access_token_ttl_seconds >= 60) AND (access_token_ttl_seconds <= 600)))",
+          "table": "public.mcp_resource_servers",
+          "referenced_table": "",
+          "columns": [
+            "access_token_ttl_seconds"
+          ]
+        },
         {
           "name": "mcp_resource_servers_name_length",
           "type": "CHECK",

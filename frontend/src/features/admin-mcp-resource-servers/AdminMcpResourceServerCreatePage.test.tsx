@@ -31,6 +31,10 @@ describe('AdminMcpResourceServerCreatePage', () => {
     )
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
     fill()
+    expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('600')
+    fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '59' } })
+    expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '60' } })
     for (const label of [
       t.hostingMode,
       t.evaluatorLabel,
@@ -56,6 +60,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
         {
           resource: 'https://mcp.example.com',
           name: 'Example MCP',
+          access_token_ttl_seconds: 60,
           scopes: ['files:read', 'files:write', 'profile'],
           scope_hints: {},
           state: 'active',

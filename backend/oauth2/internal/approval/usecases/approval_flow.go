@@ -312,7 +312,7 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 			return nil, oauthusecases.NewOAuthError("invalid_grant", "agent owner is offboarded")
 		}
 	}
-	audiences, err := approvedAudiences(ctx, deps.ResourceServers, rec)
+	audiences, maxLifetimeSeconds, err := approvedAudiences(ctx, deps.ResourceServers, rec)
 	if err != nil {
 		return nil, err
 	}
@@ -338,6 +338,7 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 		Client: client, Sub: user.ID, Scopes: consumed.Scopes, SenderConstraint: constraint,
 		AuthTime: authTime, AgentID: agentID, AuthorizationDetails: consumed.AuthorizationDetails,
 		Audiences: audiences, ApprovalRequestID: consumed.ID,
+		MaxLifetimeSeconds: maxLifetimeSeconds,
 	}
 	// 段階のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
 	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
@@ -357,16 +358,17 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 	}
 	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: consumed.TenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: slices.Clone(scopes), SenderConstraint: senderConstraintTag(constraint), AgentID: agentID})
 	tokenType := oauthdomain.PresentationTokenType(constraint)
-	return &ExchangeApprovalResult{AccessToken: access, IDToken: idToken, TokenType: tokenType, ExpiresIn: deps.TokenIssuer.AccessTokenTTLSeconds(), Scope: strings.Join(scopes, " ")}, nil
+	return &ExchangeApprovalResult{AccessToken: access, IDToken: idToken, TokenType: tokenType, ExpiresIn: input.LifetimeSeconds(deps.TokenIssuer.AccessTokenTTLSeconds()), Scope: strings.Join(scopes, " ")}, nil
 }
 
 // approvedAudiences は、承認した明細の locations のうち登録済みの Active なリソースを返す
 // (REQ-OAUTH2-041)。未登録の location を aud にすると、任意の宛先のトークンを作れてしまう。
-func approvedAudiences(ctx context.Context, servers oauthports.McpResourceServerRepository, rec *approvaldomain.ApprovalRequest) ([]string, error) {
+func approvedAudiences(ctx context.Context, servers oauthports.McpResourceServerRepository, rec *approvaldomain.ApprovalRequest) ([]string, int32, error) {
 	if servers == nil {
-		return nil, nil
+		return nil, 0, nil
 	}
 	var audiences []string
+	var maxLifetimeSeconds int32
 	for _, detail := range rec.AuthorizationDetails {
 		for _, location := range detail.Locations {
 			if slices.Contains(audiences, location) {
@@ -374,14 +376,17 @@ func approvedAudiences(ctx context.Context, servers oauthports.McpResourceServer
 			}
 			server, err := servers.FindByResource(ctx, tenantports.TenantID(ctx), location)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			if server != nil && server.IsActive() {
 				audiences = append(audiences, location)
+				if maxLifetimeSeconds == 0 || server.TokenLifetimeSeconds() < maxLifetimeSeconds {
+					maxLifetimeSeconds = server.TokenLifetimeSeconds()
+				}
 			}
 		}
 	}
-	return audiences, nil
+	return audiences, maxLifetimeSeconds, nil
 }
 
 func ListPendingApprovals(ctx context.Context, store approvalports.ApprovalRequestStore, userID string, now time.Time) ([]*approvaldomain.ApprovalRequest, error) {

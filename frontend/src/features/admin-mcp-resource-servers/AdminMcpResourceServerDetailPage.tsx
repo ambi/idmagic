@@ -98,6 +98,13 @@ export function AdminMcpResourceServerDetailPage({
             value={server.resource}
             copyLabel={t.copyConnectionURL}
           />
+          <p className="text-sm font-medium">
+            {t.accessTokenLifetime.replace(
+              '{seconds}',
+              String(server.access_token_ttl_seconds ?? 600),
+            )}
+          </p>
+          <p className="text-sm text-slate-600">{t.accessTokenLifetimeHelp}</p>
           {server.gateway_id && (
             <a
               className="text-sm underline"

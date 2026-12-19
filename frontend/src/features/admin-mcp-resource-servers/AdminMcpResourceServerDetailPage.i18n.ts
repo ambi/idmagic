@@ -7,6 +7,9 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     backToList: '一覧へ戻る',
     edit: '登録を編集',
     connectionURL: '接続先の URL',
+    accessTokenLifetime: 'アクセストークンの有効期間（{seconds} 秒）',
+    accessTokenLifetimeHelp:
+      'JWT の期限で検証する接続先では、割り当ての縮小と停止の反映にかかる遅れの上限です。',
     copyConnectionURL: '接続先の URL をコピー',
     disabledNotice: 'この接続先は無効です。トークンは発行されず、新しい割り当ても追加できません。',
 
@@ -105,6 +108,9 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     backToList: 'Back to list',
     edit: 'Edit registration',
     connectionURL: 'Connection URL',
+    accessTokenLifetime: 'Access token lifetime ({seconds} seconds)',
+    accessTokenLifetimeHelp:
+      'For resources that enforce JWT expiration, this bounds the delay before reduced access or suspension takes effect.',
     copyConnectionURL: 'Copy the connection URL',
     disabledNotice:
       'This connection is disabled. No tokens are issued and new assignments cannot be added.',

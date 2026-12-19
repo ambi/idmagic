@@ -28,6 +28,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	}
 	previous := server.UpdatedAt
 	server.AccessRules = nil
+	server.AccessTokenTTLSeconds = 60
 	server.UpdatedAt = now.Add(time.Microsecond)
 	if saved, err := repo.SaveIfUnchanged(ctx, server, previous); err != nil || !saved {
 		t.Fatalf("remove: %v %v", saved, err)
@@ -45,7 +46,7 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 		t.Fatalf("stale update: %v %v", saved, err)
 	}
 	current, err := repo.FindByID(ctx, tenantID, id)
-	if err != nil || current.Name != "Catalog" || current.AccessRules[0].Relation != "editor" {
+	if err != nil || current.Name != "Catalog" || current.AccessRules[0].Relation != "editor" || current.TokenLifetimeSeconds() != 60 {
 		t.Fatalf("current=%+v err=%v", current, err)
 	}
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
@@ -64,8 +65,9 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	impact := &oauthdomain.PermissionImpact{Changes: "irreversible", PersonalData: new(true)}
 	full := &oauthdomain.McpResourceServer{
 		TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/mcp", Name: "Round trip", Scopes: []string{"pay"},
-		ScopeHints:       map[string]*oauthdomain.PermissionImpact{"pay": impact},
-		AIApplicationIDs: []string{"app-" + id},
+		ScopeHints:            map[string]*oauthdomain.PermissionImpact{"pay": impact},
+		AIApplicationIDs:      []string{"app-" + id},
+		AccessTokenTTLSeconds: 120,
 		AccessRules: []oauthdomain.ResourceAccessRule{{
 			ResourceType: "payment", Relation: "payer", Scopes: []string{"pay"},
 		}},

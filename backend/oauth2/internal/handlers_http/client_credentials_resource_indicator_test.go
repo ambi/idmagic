@@ -5,6 +5,7 @@ package handlers_http_test
 // 強制する。既存の他クライアント (resource 未指定) の挙動は無変更。
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,49 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
+
+//spec:covers REQ-OAUTH2-134: 接続先ごとの期限が JWT と expires_in に反映される。
+func TestClientCredentialsResourceTokenLifetime(t *testing.T) {
+	f := newTokenServer(t)
+	for _, tc := range []struct {
+		resource   string
+		configured int32
+		want       int
+	}{{"https://mcp.example.com/short", 60, 60}, {"https://mcp.example.com/default", 0, 600}, {"", 0, 600}} {
+		if tc.resource != "" {
+			f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{ID: tc.resource, Resource: tc.resource, Name: tc.resource, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}, AccessTokenTTLSeconds: tc.configured})
+		}
+		form := url.Values{"client_id": {"client-conf"}, "client_secret": {"secret-conf"}, "grant_type": {"client_credentials"}, "scope": {"openid"}}
+		if tc.resource != "" {
+			form.Set("resource", tc.resource)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/realms/default/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		res := httptest.NewRecorder()
+		f.e.ServeHTTP(res, req)
+		if res.Code != http.StatusOK {
+			t.Fatalf("resource=%s: status=%d body=%s", tc.resource, res.Code, res.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		payload, err := base64.RawURLEncoding.DecodeString(strings.Split(body["access_token"].(string), ".")[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var claims struct {
+			Iat int `json:"iat"`
+			Exp int `json:"exp"`
+		}
+		if err := json.Unmarshal(payload, &claims); err != nil {
+			t.Fatal(err)
+		}
+		if claims.Exp-claims.Iat != tc.want || body["expires_in"] != float64(tc.want) {
+			t.Fatalf("resource=%s: exp-iat=%d expires_in=%v want=%d", tc.resource, claims.Exp-claims.Iat, body["expires_in"], tc.want)
+		}
+	}
+}
 
 //spec:covers RFC8707-ALL-PATHS: client_credentials の経路で、未登録の resource を invalid_target で拒否する。
 func TestTokenClientCredentials_unregisteredResource_rejectedAsInvalidTarget(t *testing.T) {

@@ -669,6 +669,7 @@ export type McpGateway = {
 }
 
 export type McpResourceServer = {
+  access_token_ttl_seconds?: number
   scope_hints?: ScopeHints
   tenant_id: string
   id: string
