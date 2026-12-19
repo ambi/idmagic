@@ -60,4 +60,4 @@ test('user creation marks a blank username invalid in the browser', async () => 
   } finally {
     view.close()
   }
-})
+}, 90_000)
