@@ -97,9 +97,15 @@ describe('clockReadings', () => {
           'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED AND t.expires_at < now() THEN DELETE;',
           '-- name: MergeByParameter :exec',
           'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED AND t.expires_at < @now THEN DELETE;',
+          '-- name: MergeInCte :many',
+          'WITH m AS (MERGE INTO t USING s ON t.id = s.id',
+          '  WHEN MATCHED AND t.expires_at < now() THEN DELETE RETURNING t.id) SELECT id FROM m;',
         ].join('\n'),
       ),
-    ).toEqual(['Merge: a clock read the SQL parser does not expose'])
+    ).toEqual([
+      'Merge: a clock read the SQL parser does not expose',
+      'MergeInCte: a clock read the SQL parser does not expose',
+    ])
   })
 
   it('時刻でない SQL の値関数と、パラメーターの比較を許す', async () => {

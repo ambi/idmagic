@@ -167,11 +167,11 @@ LIMIT $7
 
 type ListRelationTuplesParams struct {
 	TenantID             string
-	Column2              interface{}
-	Column3              interface{}
-	Column4              interface{}
-	Column5              interface{}
-	Column6              interface{}
+	Column2              any
+	Column3              any
+	Column4              any
+	Column5              any
+	Column6              any
 	Limit                int32
 	AfterResourceType    pgtype.Text
 	AfterResourceID      pgtype.Text
@@ -253,11 +253,11 @@ LIMIT $7
 
 type ListRelationTuplesBeforeParams struct {
 	TenantID              string
-	Column2               interface{}
-	Column3               interface{}
-	Column4               interface{}
-	Column5               interface{}
-	Column6               interface{}
+	Column2               any
+	Column3               any
+	Column4               any
+	Column5               any
+	Column6               any
 	Limit                 int32
 	BeforeResourceType    pgtype.Text
 	BeforeResourceID      pgtype.Text

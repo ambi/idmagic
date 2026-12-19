@@ -88,6 +88,20 @@ describe('extractTableWrites', () => {
     ])
   })
 
+  it('diagnoses a CTE whose statement the parser does not convert', async () => {
+    const result = await writesOf(
+      [
+        '-- name: SyncReturning :many',
+        'WITH m AS (MERGE INTO users u USING jobs j ON u.id = j.id WHEN MATCHED THEN DELETE RETURNING u.id)',
+        'SELECT id FROM m;',
+      ].join('\n'),
+    )
+
+    expect(result.diagnostics).toEqual([
+      'SyncReturning: the SQL parser does not expose a CTE statement; table writes cannot be extracted',
+    ])
+  })
+
   it('diagnoses a write target that the schema does not declare or a non-public schema', async () => {
     const result = await writesOf(
       '-- name: Odd :exec\nUPDATE "Users" SET name = 1;\n-- name: Other :exec\nDELETE FROM audit.jobs;',
