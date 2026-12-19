@@ -1,10 +1,10 @@
-# 管理 API トークンの発行
+# API アクセストークンの発行
 
-この文書は、管理 API トークンの発行の操作と状態を示す。
+この文書は、API アクセストークンの発行の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[ApiTokens](../README.md) / [ページ一覧](README.md) / 管理 API トークンの発行
+[ApiTokens](../README.md) / [ページ一覧](README.md) / API アクセストークンの発行
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [API トークン](../../../reference/ui-pages/admin/api-tokens/README.md)
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [ApiTokens](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 管理 API トークン一覧 |
+| 入口 | API アクセストークン一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 説明、スコープと有効日数、発行したトークンの一度だけの表示とコピー |
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| issue | ready | 発行 | 常時 | IdMagic.ApiTokens.Operations.IssueApiToken | 生成したトークンを表示する | [管理 API トークンの発行](admin-api-token-create.md) / success | 対象の識別子と操作の入力値 |
-| back | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [管理 API トークン](admin-api-tokens.md) / ready | なし |
+| issue | ready | 発行 | 常時 | IdMagic.ApiTokens.Operations.IssueApiToken | 生成したトークンを表示する | [API アクセストークンの発行](admin-api-token-create.md) / success | 対象の識別子と操作の入力値 |
+| back | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [API アクセストークン](admin-api-tokens.md) / ready | なし |
 
 ## 表示状態
 

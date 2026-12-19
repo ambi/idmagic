@@ -4,7 +4,7 @@ export const adminConsentsDictionary = defineDictionary(
   {
     genericActionError: '同意の操作を完了できませんでした。',
     revokedNotice: '同意を取り消しました。',
-    pageTitle: '同意',
+    pageTitle: '同意と委任',
     pageDescription:
       'ユーザーがアプリケーションに与えた scope の付与状況。取り消しは即時に反映されます。',
     filterPlaceholder: 'ユーザー / アプリ / scope で絞り込み',
@@ -42,7 +42,7 @@ export const adminConsentsDictionary = defineDictionary(
   {
     genericActionError: "Couldn't complete the consent action.",
     revokedNotice: 'The consent has been revoked.',
-    pageTitle: 'Consents',
+    pageTitle: 'Consents and delegations',
     pageDescription:
       'The scope grant status users have given to applications. Revocation takes effect immediately.',
     filterPlaceholder: 'Filter by user / app / scope',

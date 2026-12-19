@@ -415,7 +415,7 @@ type IdJagRejected struct {
 func (e *IdJagRejected) EventType() string     { return "IdJagRejected" }
 func (e *IdJagRejected) OccurredAt() time.Time { return e.At }
 
-// CrossAppAccessPolicyCreated はアプリ間アクセスの許可を登録した (REQ-OAUTH2-072)。
+// CrossAppAccessPolicyCreated はCross App Access の許可を登録した (REQ-OAUTH2-072)。
 type CrossAppAccessPolicyCreated struct {
 	At        time.Time `json:"-"`
 	TenantID  string    `json:"tenantId"`
@@ -427,7 +427,7 @@ type CrossAppAccessPolicyCreated struct {
 func (e *CrossAppAccessPolicyCreated) EventType() string     { return "CrossAppAccessPolicyCreated" }
 func (e *CrossAppAccessPolicyCreated) OccurredAt() time.Time { return e.At }
 
-// CrossAppAccessPolicyDeleted はアプリ間アクセスの許可を削除した (REQ-OAUTH2-072)。
+// CrossAppAccessPolicyDeleted はCross App Access の許可を削除した (REQ-OAUTH2-072)。
 type CrossAppAccessPolicyDeleted struct {
 	At        time.Time `json:"-"`
 	TenantID  string    `json:"tenantId"`

@@ -1,13 +1,13 @@
 namespace IdMagicUi;
 
 model ApiTokenPages {
-  @page(#{...adminContext, id: "admin-api-tokens", name: "管理 API トークン", entry: "管理メニュー", purpose: "管理用トークンの範囲、有効期限と失効状態を確認する", content: #["説明、スコープ、期限と利用状態", "発行への入口と失効の確認"]}) @category(Category.apiTokens)
+  @page(#{...adminContext, id: "admin-api-tokens", name: "API アクセストークン", entry: "管理メニュー", purpose: "管理用トークンの範囲、有効期限と失効状態を確認する", content: #["説明、スコープ、期限と利用状態", "発行への入口と失効の確認"]}) @category(Category.apiTokens)
   admin: PageData<{
     @transition(#{...update, event: "再取得", result: "現在のトークン一覧を表示する"}, ApiTokenPages.admin) @uses(IdMagic.ApiTokens.Operations.ListApiTokens) refresh: unknown;
     @transition(#{event: "発行"}, ApiTokenPages.createAdmin) create: unknown;
     @transition(#{...update, event: "失効を確認", result: "対象トークンを失効として表示する"}, ApiTokenPages.admin) @uses(IdMagic.ApiTokens.Operations.RevokeApiToken) revoke: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-api-token-create", name: "管理 API トークンの発行", entry: "管理 API トークン一覧", purpose: "用途と権限を指定してトークンを発行する", content: #["説明、スコープと有効日数", "発行したトークンの一度だけの表示とコピー"]}) @category(Category.apiTokens)
+  @page(#{...adminContext, id: "admin-api-token-create", name: "API アクセストークンの発行", entry: "API アクセストークン一覧", purpose: "用途と権限を指定してトークンを発行する", content: #["説明、スコープと有効日数", "発行したトークンの一度だけの表示とコピー"]}) @category(Category.apiTokens)
   createAdmin: PageData<{
     @transition(#{...update, event: "発行", result: "生成したトークンを表示する", toState: "success"}, ApiTokenPages.createAdmin) @uses(IdMagic.ApiTokens.Operations.IssueApiToken) issue: unknown;
     @transition(#{event: "キャンセルまたは一覧へ"}, ApiTokenPages.admin) back: unknown;

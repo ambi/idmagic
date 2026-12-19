@@ -1,15 +1,15 @@
 namespace IdMagicUi;
 
 model TokenVaultAdminPages {
-  @page(#{...adminContext, id: "admin-token-vault", name: "外部サービスの接続定義", entry: "管理メニュー", purpose: "外部サービスの認可と呼び出しの接続定義を管理する", content: #["接続名、状態、トークン URL と規則数", "再取得、新規登録、有効化と停止・削除の確認"]}) @category(Category.connections)
+  @page(#{...adminContext, id: "admin-token-vault", name: "外部サービスの OAuth 設定", entry: "管理メニュー", purpose: "エージェントが利用者の代わりに呼ぶ外部サービスの OAuth クライアントの設定を管理する", content: #["接続名、状態、トークン URL と規則数", "再取得、新規登録、有効化と停止・削除の確認"]}) @category(Category.connections)
   list: PageData<{
     @transition(#{event: "登録"}, TokenVaultAdminPages.create) create: unknown;
-    @transition(#{...update, event: "再取得", result: "接続定義を更新する"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.ListTokenVaultConnectors) refresh: unknown;
+    @transition(#{...update, event: "再取得", result: "外部サービスの一覧を更新する"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.ListTokenVaultConnectors) refresh: unknown;
     @transition(#{...update, event: "有効化または停止・削除を確認", result: "定義の状態と一覧を更新する"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.UpdateTokenVaultConnector, IdMagic.TokenVault.Operations.DeleteTokenVaultConnector) status: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-token-vault-create", name: "外部サービスの接続定義の登録", entry: "接続定義の一覧", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["認可とトークンの接続先、クライアント認証", "接続を使えるアプリケーション", "要求の規則と権限"]}) @category(Category.connections)
+  @page(#{...adminContext, id: "admin-token-vault-create", name: "外部サービスの登録", entry: "外部サービスの OAuth 設定", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["認可とトークンの接続先、クライアント認証", "接続を使えるアプリケーション", "要求の規則と権限"]}) @category(Category.connections)
   create: PageData<{
-    @transition(#{event: "登録", condition: "作成が成功", result: "接続定義の一覧へ戻る"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.CreateTokenVaultConnector) save: unknown;
+    @transition(#{event: "登録", condition: "作成が成功", result: "外部サービスの一覧へ戻る"}, TokenVaultAdminPages.list) @uses(IdMagic.TokenVault.Operations.CreateTokenVaultConnector) save: unknown;
     @transition(#{event: "キャンセル"}, TokenVaultAdminPages.list) cancel: unknown;
   }>;
 }

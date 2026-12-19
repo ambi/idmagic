@@ -5,7 +5,7 @@ export const adminKeysDictionary = defineDictionary(
     genericActionError: '署名鍵の操作を完了できませんでした。',
     rotatedNotice: '新しい署名鍵に切り替えました。旧鍵は JWKS の verifying に残ります。',
     disabledNotice: '鍵 {kid} を無効化しました。JWKS から除外されます。',
-    pageTitle: '署名鍵（Signing Keys）',
+    pageTitle: '署名鍵',
     pageDescription:
       'ID Token / Access Token の署名に使う JWKS の鍵集合。鍵はテナントごとに分離されています。',
     reloadAriaLabel: '一覧を再読み込み',

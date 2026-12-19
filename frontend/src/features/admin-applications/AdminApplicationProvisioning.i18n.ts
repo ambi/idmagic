@@ -163,7 +163,7 @@ export const provisioningDictionary = defineDictionary(
     sourceTypeUser: 'ユーザー',
     sourceTypeGroup: 'グループ',
     unknownDate: '不明',
-    overviewHeading: 'プロビジョニング接続',
+    overviewHeading: 'プロビジョニング',
     overviewDescription:
       'テナント内のすべてのアプリケーションのプロビジョニング接続を一覧します（読み取り専用）。',
     overviewLoadFailedError: '接続一覧を取得できませんでした。',
@@ -340,7 +340,7 @@ export const provisioningDictionary = defineDictionary(
     sourceTypeUser: 'User',
     sourceTypeGroup: 'Group',
     unknownDate: 'Unknown',
-    overviewHeading: 'Provisioning connections',
+    overviewHeading: 'Provisioning',
     overviewDescription:
       'Lists provisioning connections for every application in the tenant (read-only).',
     overviewLoadFailedError: "Couldn't load the connection list.",

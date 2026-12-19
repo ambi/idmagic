@@ -10,7 +10,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [AI エージェントの使い方](../../../../modules/frontend/pages/admin-ai-agents.md) | `/admin/ai-agents` | 使い方を選び、その使い方で最初に設定する画面へ進む |
 | [Agent 一覧](../../../../modules/identity-management/pages/admin-agents.md) | `/admin/agents` | Agent を選び、状態と責任者を確認する |
 | [Agent の棚卸し](../../../../modules/identity-management/pages/admin-agent-inventory.md) | `/admin/agents/inventory` | 責任者、資格情報、利用状態の問題を見つける |
 | [Agent の登録](../../../../modules/identity-management/pages/admin-agent-create.md) | `/admin/agents/new` | 責任者と初期の資格情報・アクセスを指定する |

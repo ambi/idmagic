@@ -1,7 +1,7 @@
 namespace IdMagicUi;
 
 model IdentityProviderPages {
-  @page(#{...adminContext, id: "admin-identity-providers", name: "外部 IdP の一覧", entry: "管理メニュー", purpose: "外部認証の接続状態と設定を管理する", content: #["接続方式、状態と選択対象の概要", "接続テスト、有効化、無効化と削除確認"]}) @category(Category.federation)
+  @page(#{...adminContext, id: "admin-identity-providers", name: "外部 ID プロバイダーの一覧", entry: "管理メニュー", purpose: "外部認証の接続状態と設定を管理する", content: #["接続方式、状態と選択対象の概要", "接続テスト、有効化、無効化と削除確認"]}) @category(Category.federation)
   list: PageData<{
     @transition(#{...update, event: "再取得または接続テスト", result: "接続状態またはテスト結果を表示する"}, IdentityProviderPages.list) @uses(IdMagic.Authentication.Operations.ListIdentityProviderConnections, IdMagic.Authentication.Operations.TestIdentityProviderConnection) refresh: unknown;
     @transition(#{...update, event: "有効化または無効化・削除を確認", result: "対象の状態と一覧を更新する"}, IdentityProviderPages.list) @uses(IdMagic.Authentication.Operations.ActivateIdentityProviderConnection, IdMagic.Authentication.Operations.DisableIdentityProviderConnection, IdMagic.Authentication.Operations.DeleteIdentityProviderConnection) status: unknown;

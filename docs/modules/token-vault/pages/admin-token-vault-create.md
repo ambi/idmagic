@@ -1,10 +1,10 @@
-# 外部サービスの接続定義の登録
+# 外部サービスの登録
 
-この文書は、外部サービスの接続定義の登録の操作と状態を示す。
+この文書は、外部サービスの登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの接続定義の登録
+[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの登録
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [外部サービス接続](../../../reference/ui-pages/admin/connections/README.md)
 
@@ -16,7 +16,7 @@ OAuth の接続先と利用を許可する要求を登録する
 | --- | --- |
 | 主担当 | [TokenVault](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 接続定義の一覧 |
+| 入口 | 外部サービスの OAuth 設定 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 認可とトークンの接続先、クライアント認証、接続を使えるアプリケーション、要求の規則と権限 |
 
@@ -28,8 +28,8 @@ OAuth の接続先と利用を許可する要求を登録する
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 作成が成功 | IdMagic.TokenVault.Operations.CreateTokenVaultConnector | 接続定義の一覧へ戻る | [外部サービスの接続定義](admin-token-vault.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの接続定義](admin-token-vault.md) / ready | なし |
+| save | ready | 登録 | 作成が成功 | IdMagic.TokenVault.Operations.CreateTokenVaultConnector | 外部サービスの一覧へ戻る | [外部サービスの OAuth 設定](admin-token-vault.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの OAuth 設定](admin-token-vault.md) / ready | なし |
 
 ## 表示状態
 

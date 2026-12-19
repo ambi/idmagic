@@ -13,7 +13,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [Audit](../../modules/audit/pages/README.md) | 2 |
 | [Authentication](../../modules/authentication/pages/README.md) | 12 |
 | [DataKeys](../../modules/data-keys/pages/README.md) | 1 |
-| [Frontend](../../modules/frontend/pages/README.md) | 6 |
+| [Frontend](../../modules/frontend/pages/README.md) | 5 |
 | [IdGovernance](../../modules/identity-governance/pages/README.md) | 8 |
 | [IdManagement](../../modules/identity-management/pages/README.md) | 29 |
 | [Jobs](../../modules/jobs/pages/README.md) | 2 |
@@ -33,7 +33,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- |
 | [認証](authentication/README.md) | サインイン、アカウント復旧、入口と共通表示、プロフィール、同意と承認 | 11 |
 | [アカウントポータル](account/README.md) | API トークン、アプリケーション、セキュリティ、入口と共通表示、ライフサイクル、プロフィール、同意と承認、外部サービス接続 | 15 |
-| [管理コンソール](admin/README.md) | API トークン、セキュリティ、アプリケーション、監査、フェデレーション、入口と共通表示、Agent 管理、ライフサイクル、ユーザー管理、グループ管理、ジョブ、同意と承認、認可、プロビジョニング、鍵、ディレクトリ連携、設定、外部サービス接続、ワークロード ID 連携 | 86 |
+| [管理コンソール](admin/README.md) | API トークン、セキュリティ、アプリケーション、監査、フェデレーション、入口と共通表示、ライフサイクル、Agent 管理、ユーザー管理、グループ管理、ジョブ、同意と承認、認可、プロビジョニング、鍵、ディレクトリ連携、設定、外部サービス接続、ワークロード ID 連携 | 85 |
 | [システムコンソール](system/README.md) | 監査、鍵、ジョブ、テナント | 10 |
 
 ## 共通の設計

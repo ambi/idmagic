@@ -1578,7 +1578,7 @@ export type TokenVaultMyConnection = {
   last_used_at?: string
 }
 
-// アプリ間アクセスの許可 (REQ-OAUTH2-072)。
+// Cross App Access の許可 (REQ-OAUTH2-072)。
 export type CrossAppAccessIssuePolicy = {
   tenant_id: string
   id: string

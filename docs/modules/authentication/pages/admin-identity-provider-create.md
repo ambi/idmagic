@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | preview | ready | メタデータを取得 | 常時 | IdMagic.Authentication.Operations.PreviewIdentityProviderMetadata | 設定に適用できる候補を表示する | [外部 IdP の登録](admin-identity-provider-create.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 登録 | 登録が成功 | IdMagic.Authentication.Operations.CreateIdentityProviderConnection | 接続の詳細へ進む | [外部 IdP の詳細](admin-identity-provider-detail.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [外部 IdP の一覧](admin-identity-providers.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [外部 ID プロバイダーの一覧](admin-identity-providers.md) / ready | なし |
 
 ## 表示状態
 

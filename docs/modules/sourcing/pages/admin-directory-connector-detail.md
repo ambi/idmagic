@@ -1,10 +1,10 @@
-# ディレクトリ接続の詳細
+# Directory Connector の詳細
 
-この文書は、ディレクトリ接続の詳細の操作と状態を示す。
+この文書は、Directory Connector の詳細の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[Sourcing](../README.md) / [ページ一覧](README.md) / ディレクトリ接続の詳細
+[Sourcing](../README.md) / [ページ一覧](README.md) / Directory Connector の詳細
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ディレクトリ連携](../../../reference/ui-pages/admin/directories/README.md)
 
@@ -28,10 +28,10 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| reissue | ready | 登録トークンの再発行を確認 | 常時 | IdMagic.Sourcing.Operations.ReissueDirectoryConnectorEnrollment | 新しいトークンを一度だけ表示する | [ディレクトリ接続の詳細](admin-directory-connector-detail.md) / ready | 対象の識別子と操作の入力値 |
-| disable | ready | 無効化を確認 | 常時 | IdMagic.Sourcing.Operations.DisableDirectoryConnector | 接続の無効状態を表示する | [ディレクトリ接続の詳細](admin-directory-connector-detail.md) / ready | 対象の識別子と操作の入力値 |
+| reissue | ready | 登録トークンの再発行を確認 | 常時 | IdMagic.Sourcing.Operations.ReissueDirectoryConnectorEnrollment | 新しいトークンを一度だけ表示する | [Directory Connector の詳細](admin-directory-connector-detail.md) / ready | 対象の識別子と操作の入力値 |
+| disable | ready | 無効化を確認 | 常時 | IdMagic.Sourcing.Operations.DisableDirectoryConnector | 接続の無効状態を表示する | [Directory Connector の詳細](admin-directory-connector-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delegation | ready | 委任認証 | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリの委任認証](admin-directory-delegated-authentication.md) / ready | なし |
-| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ接続](admin-directory-connectors.md) / ready | なし |
+| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ディレクトリ同期](admin-directory-connectors.md) / ready | なし |
 
 ## 表示状態
 

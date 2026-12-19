@@ -1,10 +1,10 @@
-# 同意と Agent 委任の管理
+# 同意と委任
 
-この文書は、同意と Agent 委任の管理の操作と状態を示す。
+この文書は、同意と委任の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / 同意と Agent 委任の管理
+[OAuth2](../README.md) / [ページ一覧](README.md) / 同意と委任
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [同意と承認](../../../reference/ui-pages/admin/consent/README.md)
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 検索または再取得 | 常時 | IdMagic.OAuth2.Operations.ListAdminConsents、IdMagic.OAuth2.Operations.ListAdminAgentDelegations | 対象の同意と委任を表示する | [同意と Agent 委任の管理](admin-consents.md) / ready | 対象の識別子と操作の入力値 |
-| revoke | ready | 取消を確認 | 常時 | IdMagic.OAuth2.Operations.RevokeAdminConsent | 対象の同意を取り消し一覧を更新する | [同意と Agent 委任の管理](admin-consents.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 検索または再取得 | 常時 | IdMagic.OAuth2.Operations.ListAdminConsents、IdMagic.OAuth2.Operations.ListAdminAgentDelegations | 対象の同意と委任を表示する | [同意と委任](admin-consents.md) / ready | 対象の識別子と操作の入力値 |
+| revoke | ready | 取消を確認 | 常時 | IdMagic.OAuth2.Operations.RevokeAdminConsent | 対象の同意を取り消し一覧を更新する | [同意と委任](admin-consents.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 

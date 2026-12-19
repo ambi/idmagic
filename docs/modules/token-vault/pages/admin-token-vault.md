@@ -1,16 +1,16 @@
-# 外部サービスの接続定義
+# 外部サービスの OAuth 設定
 
-この文書は、外部サービスの接続定義の操作と状態を示す。
+この文書は、外部サービスの OAuth 設定の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの接続定義
+[TokenVault](../README.md) / [ページ一覧](README.md) / 外部サービスの OAuth 設定
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [外部サービス接続](../../../reference/ui-pages/admin/connections/README.md)
 
 `admin-token-vault`　`/admin/token-vault`
 
-外部サービスの認可と呼び出しの接続定義を管理する
+エージェントが利用者の代わりに呼ぶ外部サービスの OAuth クライアントの設定を管理する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの接続定義の登録](admin-token-vault-create.md) / ready | なし |
-| refresh | ready | 再取得 | 常時 | IdMagic.TokenVault.Operations.ListTokenVaultConnectors | 接続定義を更新する | [外部サービスの接続定義](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
-| status | ready | 有効化または停止・削除を確認 | 常時 | IdMagic.TokenVault.Operations.UpdateTokenVaultConnector、IdMagic.TokenVault.Operations.DeleteTokenVaultConnector | 定義の状態と一覧を更新する | [外部サービスの接続定義](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [外部サービスの登録](admin-token-vault-create.md) / ready | なし |
+| refresh | ready | 再取得 | 常時 | IdMagic.TokenVault.Operations.ListTokenVaultConnectors | 外部サービスの一覧を更新する | [外部サービスの OAuth 設定](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
+| status | ready | 有効化または停止・削除を確認 | 常時 | IdMagic.TokenVault.Operations.UpdateTokenVaultConnector、IdMagic.TokenVault.Operations.DeleteTokenVaultConnector | 定義の状態と一覧を更新する | [外部サービスの OAuth 設定](admin-token-vault.md) / ready | 対象の識別子と操作の入力値 |
 
 ## 表示状態
 

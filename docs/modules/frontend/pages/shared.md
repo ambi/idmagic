@@ -36,5 +36,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | `/account` | layout | 本人向けの子ページを収める Outlet。概要ページは /account/ が描画する。 |
 | `/admin` | layout | 管理コンソールの子ページを収める Outlet。概要ページは /admin/ が描画する。 |
 | `/system` | layout | システムコンソールの子ページを収める Outlet。 |
+| `/admin/ai-agents` | redirect | 廃止した AI エージェントの使い方の入口への保存済みのリンクを、Agent の一覧へ転送する。 |
 | `/system/` | redirect | /system/tenants へ転送する入口。専用ダッシュボードはまだない。 |
 | `/account/profile` | layout | プロフィールの詳細と編集を束ねる Outlet。詳細は /account/profile_/ が描画する。 |

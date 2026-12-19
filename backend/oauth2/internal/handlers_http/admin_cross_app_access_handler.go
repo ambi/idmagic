@@ -1,4 +1,4 @@
-// アプリ間アクセスの許可の管理 API (REQ-OAUTH2-072)。テナント境界に閉じる。
+// Cross App Access の許可の管理 API (REQ-OAUTH2-072)。テナント境界に閉じる。
 package handlers_http
 
 import (

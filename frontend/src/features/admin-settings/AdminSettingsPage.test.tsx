@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { shellDictionary } from '../../components/shell.i18n'
 import { AdminSettingsPage } from './AdminSettingsPage'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { notificationTemplatesTabDictionary } from './NotificationTemplatesTab.i18n'
@@ -320,8 +321,8 @@ describe('AdminSettingsPage', () => {
     )
 
     expect(screen.queryByRole('button', { name: t.tabApiTokensLabel })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Access control' }))
-    expect(await screen.findByRole('menuitem', { name: t.tabApiTokensLabel })).toHaveAttribute(
+    // 設定と同じ運用と設定の領域にあるので、展開済みのサイドバーから直接開ける。
+    expect(screen.getByRole('link', { name: shellDictionary.en.apiTokens })).toHaveAttribute(
       'href',
       '/admin/api-tokens',
     )

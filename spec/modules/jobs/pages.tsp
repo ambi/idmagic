@@ -1,7 +1,7 @@
 namespace IdMagicUi;
 
 model JobPages {
-  @page(#{...adminContext, id: "admin-jobs", name: "テナントのジョブ", entry: "管理メニュー", purpose: "非同期処理の進捗と失敗を調べ、停止を要求する", content: #["種類、状態と期間による絞り込み", "追加取得と選択したジョブの詳細", "進捗、失敗とキャンセルの確認"]}) @category(Category.jobs)
+  @page(#{...adminContext, id: "admin-jobs", name: "非同期ジョブ", entry: "管理メニュー", purpose: "非同期処理の進捗と失敗を調べ、停止を要求する", content: #["種類、状態と期間による絞り込み", "追加取得と選択したジョブの詳細", "進捗、失敗とキャンセルの確認"]}) @category(Category.jobs)
   admin: PageData<{
     @transition(#{...update, event: "検索・再取得・追加取得", result: "対象ジョブと進捗を表示する"}, JobPages.admin) @uses(IdMagic.Jobs.Operations.ListJobs) search: unknown;
     @transition(#{...update, event: "ジョブを選択", result: "選択したジョブの内容を表示する"}, JobPages.admin) detail: unknown;
