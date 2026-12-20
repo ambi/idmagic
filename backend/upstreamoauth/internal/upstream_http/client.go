@@ -52,7 +52,7 @@ func withoutRedirects(client *http.Client) *http.Client {
 // OpenMCP は同じ安全な transport を使って応答を開く。要求を再作成するための
 // GetBody を持たせず、Transport にも POST の再送を許さない。
 func (c *Client) OpenMCP(ctx context.Context, request upstreamoauthports.OutboundRequest) (*http.Response, error) {
-	outbound, err := http.NewRequestWithContext(ctx, http.MethodPost, request.URL, bytes.NewReader(request.Body))
+	outbound, err := http.NewRequestWithContext(ctx, request.Method, request.URL, bytes.NewReader(request.Body))
 	if err != nil {
 		return nil, upstreamoauthports.ErrUpstreamUnreachable
 	}

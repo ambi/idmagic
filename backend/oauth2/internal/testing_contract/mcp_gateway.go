@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
@@ -45,6 +46,10 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 			{
 				Path: "docs", ResourceServerID: docs, UpstreamURL: "https://docs.example/mcp", Authentication: "upstream_oauth",
 				ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"},
+				REST: &mcp.RESTConfig{
+					OpenAPI: `{"openapi":"3.1.0","paths":{"/pay":{"post":{"operationId":"pay"}}}}`,
+					Tools:   []mcp.RESTSelection{{OperationID: "pay", Name: "pay", Description: "Pay"}},
+				},
 				GatewayRules: map[string]rules.ToolRule{
 					"pay": {
 						Impact:   rules.ImpactIrreversible,
@@ -56,6 +61,10 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 			{
 				Path: "mail", ResourceServerID: mail, UpstreamURL: "https://mail.example/mcp", Authentication: "upstream_oauth",
 				ConnectorID: "connector-2", AllowedOrigins: []string{"https://app.example", "https://mail.example"},
+				REST: &mcp.RESTConfig{
+					OpenAPI: `{"openapi":"3.0.3","paths":{"/send":{"post":{"operationId":"send","requestBody":{"content":{"application/json":{"schema":{"type":"object"}}}}}}}}`,
+					Tools:   []mcp.RESTSelection{{OperationID: "send", Name: "send", Description: "Send mail"}},
+				},
 				GatewayRules: map[string]rules.ToolRule{"send": {
 					Impact: rules.ImpactReversible, DenyWhen: "arguments.to == \"\"", RequireApprovalWhen: "arguments.external == true",
 					Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 10, WindowSeconds: 3600}},

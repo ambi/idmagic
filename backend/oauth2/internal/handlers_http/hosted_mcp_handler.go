@@ -290,6 +290,25 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 	id := call.message.ID
 	ctx, cancel := context.WithTimeout(c.Request().Context(), hostedMcpTimeout)
 	defer cancel()
+	var restTools []mcp.RESTTool
+	var restRequest mcp.RESTRequest
+	if call.upstream.REST != nil {
+		var err error
+		restTools, err = call.upstream.REST.Compile()
+		if err != nil {
+			return hostedMcpError(c, http.StatusServiceUnavailable, id, "gateway is unavailable", nil)
+		}
+		if call.message.Method == mcp.MethodToolsCall {
+			index := slices.IndexFunc(restTools, func(tool mcp.RESTTool) bool { return tool.Name == call.message.ToolName })
+			if index == -1 {
+				return hostedMcpRPCError(c, http.StatusOK, id, mcp.CodeInvalidParams, "unknown tool")
+			}
+			restRequest, err = restTools[index].Request(call.upstream.UpstreamURL, call.message.Arguments)
+			if err != nil {
+				return hostedMcpRPCError(c, http.StatusOK, id, mcp.CodeInvalidParams, "invalid tool arguments")
+			}
+		}
+	}
 	decision, set, err := d.evaluateHostedMcp(ctx, call)
 	if err != nil {
 		return hostedMcpError(c, http.StatusServiceUnavailable, id, "authorization is unavailable", nil)
@@ -297,10 +316,30 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 	if !decision.Permitted || (decision.ApprovedOperation != nil && decision.ApprovedOperation.Replayed) {
 		return d.writeHostedMcpDenied(c, call, decision, set)
 	}
-	send, err := d.hostedMcpSender(ctx, call, decision)
+	if call.upstream.REST != nil && call.message.Method != mcp.MethodToolsCall {
+		if call.message.Method == mcp.MethodToolsList {
+			if call.message.HasCursor {
+				return hostedMcpRPCError(c, http.StatusOK, id, mcp.CodeInvalidParams, "the REST tool list has no pages")
+			}
+			tools := []map[string]any{}
+			for _, tool := range restTools {
+				if set.Permits(tool.Name, strings.Fields(decision.Scope)) {
+					tools = append(tools, tool.Definition())
+				}
+			}
+			return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"tools": tools, "ttlMs": 0, "cacheScope": "private"}})
+		}
+		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": aggregatedLocalResult(call.message.Method)})
+	}
 	var upstream *http.Response
-	if err == nil {
-		upstream, err = send(call.body, call.headers)
+	if call.upstream.REST != nil {
+		upstream, err = d.sendHostedREST(ctx, call, decision, restRequest)
+	} else {
+		var send hostedMcpSend
+		send, err = d.hostedMcpSender(ctx, call, decision)
+		if err == nil {
+			upstream, err = send(call.body, call.headers)
+		}
 	}
 	switch {
 	case errors.Is(err, oauthports.ErrMcpConnectionRequired):
@@ -318,6 +357,14 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 		return hostedMcpError(c, http.StatusServiceUnavailable, id, "upstream is unavailable", nil)
 	}
 	defer func() { _ = upstream.Body.Close() }()
+	if call.upstream.REST != nil {
+		body, err := io.ReadAll(io.LimitReader(upstream.Body, hostedMcpResponseLimit+1))
+		if err != nil || len(body) > hostedMcpResponseLimit {
+			return hostedMcpError(c, http.StatusBadGateway, id, "upstream response exceeded its budget", nil)
+		}
+		result := map[string]any{"content": []map[string]string{{"type": "text", "text": string(body)}}, "isError": upstream.StatusCode < 200 || upstream.StatusCode >= 300}
+		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+	}
 	if call.message.Method == mcp.MethodToolsList {
 		// 評価が返した現在の割当の段階とトークンの段階の両方にある段階で絞る (REQ-MCPGATEWAY-015)。評価の scope は
 		// トークンの scope から割当の満たさない段階を除いたものなので、評価の scope だけで両方を表す。
@@ -358,7 +405,7 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 	} else {
 		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpMethod, "access", message.Method
 	}
-	in.ExchangeRequested = call.upstream.TokenExchangeResource() != ""
+	in.ExchangeRequested = call.upstream.TokenExchangeResource() != "" && (call.upstream.REST == nil || message.Method == mcp.MethodToolsCall)
 	decision, err := d.evaluateResourceAccess(ctx, in)
 	return decision, set, err
 }
@@ -466,6 +513,27 @@ func hostedMcpRPCError(c *echo.Context, status int, id json.RawMessage, code int
 // openHostedMcpExchange は単回使用の交換許可で上流の URL 宛ての DPoP トークンを一度だけ得て、送るたびに
 // Gateway 専用の鍵の新しい証明を付ける関数を返す (REQ-OAUTH2-092)。
 func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall) (hostedMcpSend, error) {
+	return d.openHostedMcpExchangeFor(ctx, call, http.MethodPost, call.upstream.UpstreamURL)
+}
+
+func (d Deps) sendHostedREST(ctx context.Context, call hostedMcpCall, decision tokenusecases.ResourceAccessDecision, request mcp.RESTRequest) (*http.Response, error) {
+	if call.upstream.Authentication == "upstream_oauth" {
+		if d.McpForwarder == nil {
+			return nil, errHostedMcpCredentialsUnavailable
+		}
+		return d.McpForwarder.ForwardMCP(ctx, oauthports.McpForwardRequest{
+			TenantID: call.server.TenantID, ConnectorID: call.upstream.ConnectorID, URL: request.URL, Method: request.Method,
+			Caller: decision.Caller, Headers: request.Headers, Body: request.Body,
+		})
+	}
+	send, err := d.openHostedMcpExchangeFor(ctx, call, request.Method, request.URL)
+	if err != nil {
+		return nil, err
+	}
+	return send(request.Body, request.Headers)
+}
+
+func (d Deps) openHostedMcpExchangeFor(ctx context.Context, call hostedMcpCall, method, target string) (hostedMcpSend, error) {
 	gateway, upstreamURL := call.gateway, call.upstream.UpstreamURL
 	client, err := d.ClientRepo.FindByID(ctx, gateway.TenantID, gateway.ClientID)
 	if err != nil || client == nil {
@@ -493,11 +561,11 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall) (ho
 	sum := sha256.Sum256([]byte(result.AccessToken))
 	ath := base64.RawURLEncoding.EncodeToString(sum[:])
 	return func(body []byte, headers http.Header) (*http.Response, error) {
-		proof, err := tokens_jose.SignJWT(key.PrivateKey, string(key.Alg), map[string]any{"typ": "dpop+jwt", "jwk": key.PublicJWK}, map[string]any{"htm": "POST", "htu": upstreamURL, "iat": time.Now().Unix(), "jti": rand.Text(), "ath": ath})
+		proof, err := tokens_jose.SignJWT(key.PrivateKey, string(key.Alg), map[string]any{"typ": "dpop+jwt", "jwk": key.PublicJWK}, map[string]any{"htm": method, "htu": strings.SplitN(target, "?", 2)[0], "iat": time.Now().Unix(), "jti": rand.Text(), "ath": ath})
 		if err != nil {
 			return nil, err
 		}
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(body))
+		request, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}

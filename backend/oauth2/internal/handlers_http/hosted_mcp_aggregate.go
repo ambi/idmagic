@@ -131,14 +131,34 @@ func (d Deps) memberToolsList(ctx context.Context, route *hostedMcpRoute, call h
 	if !decision.Permitted {
 		return nil, aggregatedMemberError("authorization denied")
 	}
-	send, err := d.hostedMcpSender(ctx, memberCall, decision)
-	if err != nil {
-		return nil, aggregatedMemberError("upstream credentials are unavailable")
-	}
 	usable := strings.Fields(decision.Scope)
 	keep := func(name string) bool {
 		return member.Includes(name) && set.Permits(name, usable) &&
 			utf8.RuneCountInString(oauthdomain.McpGatewayToolName(member.UpstreamPath, name)) <= aggregatedToolNameChars
+	}
+	if upstream.REST != nil {
+		selected, err := upstream.REST.Compile()
+		if err != nil {
+			return nil, aggregatedMemberError("REST tools are unavailable")
+		}
+		var tools []json.RawMessage
+		for _, tool := range selected {
+			if !keep(tool.Name) {
+				continue
+			}
+			definition := tool.Definition()
+			definition["name"] = oauthdomain.McpGatewayToolName(member.UpstreamPath, tool.Name)
+			encoded, err := json.Marshal(definition)
+			if err != nil {
+				return nil, aggregatedMemberError("REST tool is invalid")
+			}
+			tools = append(tools, encoded)
+		}
+		return tools, nil
+	}
+	send, err := d.hostedMcpSender(ctx, memberCall, decision)
+	if err != nil {
+		return nil, aggregatedMemberError("upstream credentials are unavailable")
 	}
 	var tools []json.RawMessage
 	body := call.body

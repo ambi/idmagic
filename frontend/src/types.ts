@@ -645,6 +645,10 @@ export type McpGatewayUpstream = {
   upstream_url?: string
   authentication?: 'token_exchange' | 'upstream_oauth'
   connector_id?: string
+  rest?: {
+    openapi: string
+    tools: { operation_id: string; name: string; description: string }[]
+  }
   allowed_origins?: string[]
   gateway_rules?: HostedMcpConfiguration['gateway_rules']
   downstream?: McpDownstreamDestination

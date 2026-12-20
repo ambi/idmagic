@@ -25,6 +25,7 @@ type Caller = upstreamoauthdomain.CallerToken
 // ForwardRequest は Gateway が許可した上流への要求である。
 type ForwardRequest struct {
 	TenantID, ConnectorID, URL string
+	Method                     string
 	Caller                     Caller
 	Headers                    http.Header
 	Body                       []byte
@@ -57,8 +58,12 @@ func (m Module) ForwardMCP(ctx context.Context, in ForwardRequest, emit func(spe
 		headers[name] = in.Headers.Get(name)
 	}
 	deps := upstreamoauthusecases.Deps{Connectors: m.Connectors, Connections: m.Connections, Upstream: m.Upstream, Emit: emit}
+	method := in.Method
+	if method == "" {
+		method = http.MethodPost
+	}
 	response, err := upstreamoauthusecases.ExecuteMCP(ctx, deps, upstream, upstreamoauthusecases.ExecuteInput{
-		TenantID: in.TenantID, ConnectorID: in.ConnectorID, Method: http.MethodPost, URL: in.URL, Headers: headers, Body: in.Body,
+		TenantID: in.TenantID, ConnectorID: in.ConnectorID, Method: method, URL: in.URL, Headers: headers, Body: in.Body,
 	}, in.Caller)
 	if errors.Is(err, upstreamoauthusecases.ErrConnectorNotFound) {
 		return nil, ErrAccessDenied
