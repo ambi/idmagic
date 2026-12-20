@@ -437,15 +437,16 @@ func (d Deps) resolveProtocolConfig(c *echo.Context, app *appdomain.Application)
 }
 
 type updateOIDCRequest struct {
-	RedirectURIs       *[]string                       `json:"redirect_uris"`
-	GrantTypes         *[]spec.GrantType               `json:"grant_types"`
-	ResponseTypes      *[]spec.ResponseType            `json:"response_types"`
-	Scope              *string                         `json:"scope"`
-	RequirePAR         *bool                           `json:"require_pushed_authorization_requests"`
-	DpopBoundTokens    *bool                           `json:"dpop_bound_access_tokens"`
-	SubSourceAttribute *string                         `json:"sub_source_attribute"`
-	Rules              *[]claimdomain.ClaimMappingRule `json:"rules"`
-	fields             map[string]json.RawMessage
+	McpEntitlementResourceIDs *[]string                       `json:"mcp_entitlement_resource_ids"`
+	RedirectURIs              *[]string                       `json:"redirect_uris"`
+	GrantTypes                *[]spec.GrantType               `json:"grant_types"`
+	ResponseTypes             *[]spec.ResponseType            `json:"response_types"`
+	Scope                     *string                         `json:"scope"`
+	RequirePAR                *bool                           `json:"require_pushed_authorization_requests"`
+	DpopBoundTokens           *bool                           `json:"dpop_bound_access_tokens"`
+	SubSourceAttribute        *string                         `json:"sub_source_attribute"`
+	Rules                     *[]claimdomain.ClaimMappingRule `json:"rules"`
+	fields                    map[string]json.RawMessage
 }
 
 func (r *updateOIDCRequest) UnmarshalJSON(raw []byte) error {
@@ -467,6 +468,7 @@ func (r updateOIDCRequest) specifiedFields() []string {
 		field{r.DpopBoundTokens != nil, "dpop_bound_access_tokens"},
 		field{r.SubSourceAttribute != nil, "sub_source_attribute"},
 		field{r.Rules != nil, "rules"},
+		field{r.McpEntitlementResourceIDs != nil, "mcp_entitlement_resource_ids"},
 	)
 }
 
@@ -513,6 +515,9 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	if req.Rules != nil {
+		if err := oauthdomain.ValidateEntitlementClaimRules(*req.Rules); err != nil {
+			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
+		}
 		defs, err := d.resolveClaimAttributeDefs(ctx, tenantID)
 		if err != nil {
 			return err
@@ -535,7 +540,8 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		},
 		RedirectURIs: req.RedirectURIs, GrantTypes: req.GrantTypes, ResponseTypes: req.ResponseTypes,
 		Scope: req.Scope, RequirePAR: req.RequirePAR, DpopBoundTokens: req.DpopBoundTokens,
-		Now: time.Now().UTC(),
+		McpEntitlementResourceIDs: req.McpEntitlementResourceIDs,
+		Now:                       time.Now().UTC(),
 	}); err != nil {
 		if errors.Is(err, errCIMDScopeOnly) {
 			return r.Status400(c, contract.Problem("invalid_request", "Only scope can be updated for a client ID metadata document."))

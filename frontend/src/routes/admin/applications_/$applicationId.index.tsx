@@ -39,6 +39,7 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/')({
       integrationEndpoints,
       samlIDPProfiles,
       aiConnections: aiConnectionsOf(params.applicationId, servers),
+      entitlementConnections: servers,
     }
   },
   component: AdminApplicationDetailRoute,

@@ -145,6 +145,11 @@ export const adminApplicationsDictionary = defineDictionary(
     audienceDefaultSuffix: '{value}（既定）',
     tokenTypeFieldLabel: 'トークン種別',
     claimMappingRulesFieldLabel: 'クレームマッピング',
+    mcpEntitlementsHeading: 'Gateway に公開する接続先の割り当て',
+    mcpEntitlementsHelp:
+      '選んだ接続先の利用段階を ID トークンの idmagic_mcp_entitlements に載せます。',
+    mcpEntitlementsDeletedConnection: '削除された接続先',
+    mcpEntitlementsNoConnections: 'MCP リソースサーバーの画面で接続先を登録してください。',
     nameIdOnlyNotice: 'NameID のみ',
     entityIdFieldLabel: 'エンティティ ID（SP）',
     acsUrlFieldLabel: 'ACS URL',
@@ -481,6 +486,11 @@ export const adminApplicationsDictionary = defineDictionary(
     audienceDefaultSuffix: '{value} (default)',
     tokenTypeFieldLabel: 'Token type',
     claimMappingRulesFieldLabel: 'Claim mapping rules',
+    mcpEntitlementsHeading: 'Connection assignments shared with the gateway',
+    mcpEntitlementsHelp:
+      'Include the selected connections’ access tiers in the idmagic_mcp_entitlements ID token claim.',
+    mcpEntitlementsDeletedConnection: 'Deleted connection',
+    mcpEntitlementsNoConnections: 'Register a connection on the MCP resource servers page.',
     subSourceAttributeFieldLabel: 'sub source attribute',
     subSourceAttributeHelp: "Leave blank to use the user's internal id (default behavior).",
     claimReleasePreviewHeading: 'Available attributes (Private excluded)',

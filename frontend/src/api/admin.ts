@@ -2107,6 +2107,7 @@ export type UpdateAdminApplicationInput = {
 }
 
 export type UpdateApplicationOidcInput = {
+  mcp_entitlement_resource_ids?: string[]
   redirect_uris?: string[]
   grant_types?: string[]
   response_types?: string[]

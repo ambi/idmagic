@@ -382,6 +382,10 @@ IdMagic は、トークンを発行するときに、要求されたスコープ
 
 クレームの形は、ツールの単位ではなく、Gateway が作る段階ごとの入口の単位で効く。
 クレームの形で使う接続先も、IdMagic の側では一つの接続先であり、段階ごとの入口を別の接続先として登録しない。
+管理者は OIDC アプリケーションごとにクレームを公開する接続先を選ぶ。
+クレーム名は `idmagic_mcp_entitlements` とし、値は `resource` の URL と段階のスコープを `#` で結ぶ。
+Cloudflare の Access ポリシーが配列の値全体を照合することと、`resource` がフラグメントを許さない URI であることから、この表現を選んだ。
+ログイン連携型 Gateway の構成は [導入と運用](../../runbooks/login-connected-mcp-gateway.md) に記す。
 
 ツールとその変更度（`none`、`reversible`、`irreversible`）の一次情報源は、どちらの形でも Gateway の設定である。
 変更度のないツールは、すべての段階を求める。
@@ -559,7 +563,8 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-062、REQ-OAUTH2-083、REQ-OAUTH2-099 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
-| REQ-OAUTH2-124 | [トークン](../../modules/oauth2/features/token.md) |
+| REQ-OAUTH2-124、REQ-OAUTH2-138 | [トークン](../../modules/oauth2/features/token.md) |
+| REQ-APPLICATION-023 | [アプリケーションの管理](../../modules/application/features/catalog.md) |
 | REQ-OAUTH2-091、REQ-OAUTH2-123 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
 | REQ-OAUTH2-098 | [同意](../../modules/oauth2/features/consent.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |

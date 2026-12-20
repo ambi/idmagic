@@ -90,6 +90,7 @@ func roundTrip(t *testing.T, f Fixture) {
 	full.BackChannelLogoutURI, full.BackChannelLogoutSessionRequired = &back, true
 	full.FrontChannelLogoutURI, full.FrontChannelLogoutSessionRequired = &front, true
 	full.PostLogoutRedirectURIs = []string{"https://client.example/bye"}
+	full.McpEntitlementResourceIDs = []string{"resource-a", "resource-b"}
 	full.UpdatedAt = f.Now.Add(time.Minute)
 	full.ClaimPolicy = &claimdomain.ClaimMappingPolicy{
 		NameID: claimdomain.NameIdConfiguration{Format: "persistent", SourceAttribute: "sub"},

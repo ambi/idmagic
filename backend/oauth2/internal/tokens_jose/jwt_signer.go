@@ -235,6 +235,12 @@ func (s *JWTSigner) SignIDToken(ctx context.Context, in oauthports.IDTokenInput)
 		return "", err
 	}
 	claims["sub"] = sub
+	if len(in.Client.McpEntitlementResourceIDs) != 0 {
+		if in.McpEntitlements == nil {
+			return "", errors.New("MCP entitlement claims have not been resolved")
+		}
+		claims[spec.McpEntitlementsClaim] = in.McpEntitlements
+	}
 	for name, value := range released {
 		if _, exists := claims[name]; !exists {
 			claims[name] = value

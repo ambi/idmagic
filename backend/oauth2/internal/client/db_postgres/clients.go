@@ -58,6 +58,7 @@ func clientFromRow(row *oauth2pg.Oauth2Client) (*oauthdomain.OAuth2Client, error
 		ClientType:                         spec.ClientType(row.ClientType),
 		TokenEndpointAuthMethod:            oauthdomain.TokenEndpointAuthMethod(row.TokenEndpointAuthMethod),
 		Scope:                              row.Scope,
+		McpEntitlementResourceIDs:          append([]string(nil), row.McpEntitlementResourceIds...),
 		IDTokenSignedResponseAlg:           signingdomain.SignatureAlgorithm(row.IDTokenSignedResponseAlg),
 		RequirePushedAuthorizationRequests: row.RequirePushedAuthorizationRequests,
 		RequirePKCE:                        row.RequirePkce,
@@ -288,6 +289,7 @@ func (r *OAuth2ClientRepository) Save(ctx context.Context, c *oauthdomain.OAuth2
 		CreatedAt:                          c.CreatedAt,
 		UpdatedAt:                          c.UpdatedAt,
 		ClaimPolicy:                        claimPolicy,
+		McpEntitlementResourceIds:          nonNilStrings(c.McpEntitlementResourceIDs),
 		PostLogoutRedirectUris:             postLogoutRedirectURIs,
 		MetadataDocument:                   c.MetadataDocument,
 	})

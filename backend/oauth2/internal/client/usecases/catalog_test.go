@@ -35,7 +35,7 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			repo := db_memory.NewClientRepository()
-			client := &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client", Scope: "openid", ClaimPolicy: tc.policy}
+			client := &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client", Scope: "openid", ClaimPolicy: tc.policy, McpEntitlementResourceIDs: []string{"server"}}
 			other := &oauthdomain.OAuth2Client{TenantID: "other", ClientID: "client", ApplicationID: "other-app"}
 			if err := repo.Save(ctx, client); err != nil {
 				t.Fatal(err)
@@ -52,7 +52,7 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, _ := repo.FindByID(ctx, "tenant", "client")
-			if got.ApplicationID != "app" || got.Scope != "openid" || got.UpdatedAt != now || got.ClaimPolicy.NameID.SourceAttribute != tc.wantSub || got.ClaimPolicy.NameID.Format != tc.wantFormat || !reflect.DeepEqual(got.ClaimPolicy.Rules, tc.wantRules) {
+			if got.ApplicationID != "app" || got.Scope != "openid" || got.UpdatedAt != now || got.ClaimPolicy.NameID.SourceAttribute != tc.wantSub || got.ClaimPolicy.NameID.Format != tc.wantFormat || !reflect.DeepEqual(got.ClaimPolicy.Rules, tc.wantRules) || !reflect.DeepEqual(got.McpEntitlementResourceIDs, client.McpEntitlementResourceIDs) {
 				t.Fatalf("client=%+v policy=%+v", got, got.ClaimPolicy)
 			}
 			if err := a.DeleteForApplication(ctx, "tenant", "client"); err != nil {
@@ -102,6 +102,16 @@ func (r catalogFailureRepository) Save(ctx context.Context, client *oauthdomain.
 		return r.saveErr
 	}
 	return r.OAuth2ClientRepository.Save(ctx, client)
+}
+
+func (r catalogFailureRepository) Update(ctx context.Context, tenantID, clientID string, change func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	if r.saveErr != nil {
+		return nil, r.saveErr
+	}
+	return r.OAuth2ClientRepository.Update(ctx, tenantID, clientID, change)
 }
 
 func (r catalogFailureRepository) Delete(ctx context.Context, tenantID, clientID string) error {

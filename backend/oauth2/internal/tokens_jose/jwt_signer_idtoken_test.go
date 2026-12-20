@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 func idTokenClaims(t *testing.T, token string) map[string]any {
@@ -177,6 +179,49 @@ func TestSignIDTokenClaimPolicyAddsOverrideClaim(t *testing.T) {
 	claims := idTokenClaims(t, token)
 	if claims["department"] != "R&D" {
 		t.Fatalf("expected claim_policy override claim, got %#v", claims)
+	}
+}
+
+//spec:covers REQ-OAUTH2-138: 属性と既存の対応付けの値で予約済みの段階のクレームを作ったり上書きしたりできない。
+func TestSignIDTokenProtectsMCPEntitlementClaim(t *testing.T) {
+	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := NewJWTSigner("https://idp.test", ks)
+	user := idTokenTestUser()
+	user.Attributes["entitlements"] = userdomain.AttributeValue{Type: idmdomain.AttributeTypeString, String: new("forged")}
+	resolve := func(context.Context, string) ([]userdomain.UserAttributeDef, error) {
+		return []userdomain.UserAttributeDef{{
+			Key: "entitlements", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityClaimExposed,
+			ClaimName: new(spec.McpEntitlementsClaim),
+		}}, nil
+	}
+	policy := &claimdomain.ClaimMappingPolicy{
+		NameID: claimdomain.NameIdConfiguration{Format: "sub", SourceAttribute: "user_id"},
+		Rules:  []claimdomain.ClaimMappingRule{{ClaimType: spec.McpEntitlementsClaim, Source: claimdomain.ClaimSourceFixed, FixedValue: "forged"}},
+	}
+	in := oauthports.IDTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, User: user,
+		Scopes: []string{"openid", "custom_attribute"}, ResolveAttributeDefs: resolve, ClaimPolicy: policy,
+	}
+	ctx := testing_tenant.Default(t.Context())
+	token, err := signer.SignIDToken(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := idTokenClaims(t, token)[spec.McpEntitlementsClaim]; exists {
+		t.Fatal("unconfigured client received a forged entitlement claim")
+	}
+	in.Client.McpEntitlementResourceIDs = []string{"srv"}
+	in.McpEntitlements = []string{"https://mcp.example/#mcp.read"}
+	token, err = signer.SignIDToken(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claim, ok := idTokenClaims(t, token)[spec.McpEntitlementsClaim].([]any)
+	if !ok || !slices.Equal(claim, []any{"https://mcp.example/#mcp.read"}) {
+		t.Fatalf("entitlements=%v, want evaluated stage", claim)
 	}
 }
 

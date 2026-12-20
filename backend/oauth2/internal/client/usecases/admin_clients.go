@@ -26,8 +26,9 @@ var (
 )
 
 type AdminOAuth2ClientDeps struct {
-	ClientRepo oauthports.OAuth2ClientRepository
-	Emit       func(spec.DomainEvent)
+	McpResourceServers oauthports.McpResourceServerRepository
+	ClientRepo         oauthports.OAuth2ClientRepository
+	Emit               func(spec.DomainEvent)
 	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients
 	// , bridged into RegisterClient which owns the actual check.
 	QuotaRepo         tenantports.QuotaRepository
@@ -91,6 +92,21 @@ type UpdateAdminOAuth2ClientInput = clientports.UpdateAdminOAuth2ClientInput
 
 func UpdateAdminOAuth2Client(ctx context.Context, deps AdminOAuth2ClientDeps, in UpdateAdminOAuth2ClientInput) (*oauthdomain.OAuth2Client, error) {
 	tenantID := tenantports.TenantID(ctx)
+	if in.McpEntitlementResourceIDs != nil && len(*in.McpEntitlementResourceIDs) != 0 {
+		if deps.McpResourceServers == nil {
+			return nil, errors.New("MCP resource servers are not wired")
+		}
+		servers, err := deps.McpResourceServers.ListAll(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		ids := *in.McpEntitlementResourceIDs
+		for i, id := range ids {
+			if id == "" || slices.Contains(ids[:i], id) || !slices.ContainsFunc(servers, func(s *oauthdomain.McpResourceServer) bool { return s.ID == id }) {
+				return nil, NewOAuthError("invalid_client_metadata", "MCP entitlement resource IDs must be distinct registered resource servers in this tenant.")
+			}
+		}
+	}
 	var changed []string
 	updated, err := deps.ClientRepo.Update(ctx, tenantID, in.ClientID, func(client *oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error) {
 		if client == nil {
@@ -104,11 +120,21 @@ func UpdateAdminOAuth2Client(ctx context.Context, deps AdminOAuth2ClientDeps, in
 		if client.MetadataDocument && (in.ClientName != nil || in.RedirectURIs != nil || in.GrantTypes != nil ||
 			in.ResponseTypes != nil || in.RequirePAR != nil || in.RequirePKCE != nil || in.DpopBoundTokens != nil ||
 			in.BackChannelLogoutURI != nil || in.BackChannelLogoutSessionRequired != nil ||
-			in.FrontChannelLogoutURI != nil || in.FrontChannelLogoutSessionRequired != nil) {
+			in.FrontChannelLogoutURI != nil || in.FrontChannelLogoutSessionRequired != nil || in.McpEntitlementResourceIDs != nil) {
 			return nil, NewOAuthError("invalid_client_metadata", "Only scope can be updated for a client ID metadata document.")
 		}
 		updated := *client
 		changed = []string{}
+		if in.McpEntitlementResourceIDs != nil {
+			ids := *in.McpEntitlementResourceIDs
+			if len(ids) != 0 && client.ApplicationID == "" {
+				return nil, NewOAuthError("invalid_client_metadata", "MCP entitlement claims require an application.")
+			}
+			if !slices.Equal(client.McpEntitlementResourceIDs, ids) {
+				updated.McpEntitlementResourceIDs = slices.Clone(ids)
+				changed = append(changed, "mcp_entitlement_resource_ids")
+			}
+		}
 		if in.ClientName != nil && !adminEqualOptionalString(client.ClientName, in.ClientName) {
 			updated.ClientName = in.ClientName
 			changed = append(changed, "client_name")

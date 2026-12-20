@@ -4,6 +4,9 @@ package spec
 // 対象 ID は接続先の登録 ID とし、テナントのモデルでは上書きしない。
 const ResourceTypeMcpOperation = "idmagic_mcp_operation"
 
+// McpEntitlementsClaim はログイン連携型 Gateway に公開する段階のクレーム名である (REQ-OAUTH2-138)。
+const McpEntitlementsClaim = "idmagic_mcp_entitlements"
+
 // ResourceTypeMcpMethod は Gateway がツール以外の MCP の方法を評価させる組み込みの型である。
 const ResourceTypeMcpMethod = "idmagic_mcp_method"
 

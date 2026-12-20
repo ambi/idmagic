@@ -64,7 +64,7 @@ func fullRelyingParty() *wsfeddomain.WsFedRelyingParty {
 
 // 構成マニフェストが表さない項目。表に載せた理由は書き出しの仕様（REQ-SEEDING-015）とモデルの節が定める。
 var (
-	clientFieldsNotExported = []string{"TenantID", "ApplicationID", "ClientSecretHash", "FirstParty", "MetadataDocument", "CreatedAt", "UpdatedAt"}
+	clientFieldsNotExported = []string{"TenantID", "ApplicationID", "ClientSecretHash", "FirstParty", "MetadataDocument", "CreatedAt", "UpdatedAt", "McpEntitlementResourceIDs"}
 	spFieldsNotExported     = []string{"TenantID", "ApplicationID", "CreatedAt", "UpdatedAt"}
 	rpFieldsNotExported     = []string{"TenantID", "ApplicationID", "EntraProfile", "UsernameTokenIdentifier", "CreatedAt", "UpdatedAt"}
 	appFieldsNotExported    = []string{"TenantID", "Status", "IconURL", "IconObjectKey", "CategoryIDs", "CreatedAt", "UpdatedAt", "Protocol"}
@@ -181,6 +181,8 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 	federated.TokenEndpointAuthMethod = oauthdomain.AuthMethodFederatedJwt
 	metadataDocument := fullClient()
 	metadataDocument.MetadataDocument = true
+	entitlementClient := fullClient()
+	entitlementClient.McpEntitlementResourceIDs = []string{"mcp-resource"}
 	customProfile.IDPProfileID = "custom"
 	identifierRP := fullRelyingParty()
 	identifierRP.UsernameTokenIdentifier = &wsfeddomain.UsernameTokenIdentifier{AttributeKey: "ad_upn", ConnectorID: "directory"}
@@ -200,6 +202,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 			{Application: active("h-missing", oidc)},
 			{Application: active("i-first-party", oidc), Client: firstParty},
 			{Application: active("j-cimd", oidc), Client: metadataDocument},
+			{Application: active("k-entitlements", oidc), Client: entitlementClient},
 		},
 		UnboundBindings: []string{"wsfed-rp:urn:z", "oauth2-client:dcr"},
 	})
@@ -225,6 +228,7 @@ func TestExportConfigurationOrdersApplicationsAndReportsOmissions(t *testing.T) 
 		{LogicalKey: "application:h-missing", Reason: OmissionMissingBinding},
 		{LogicalKey: "application:i-first-party", Reason: OmissionFirstPartyClient},
 		{LogicalKey: "application:j-cimd", Reason: OmissionMetadataDocument},
+		{LogicalKey: "application:k-entitlements", Reason: OmissionMcpEntitlements},
 		{LogicalKey: "oauth2-client:dcr", Reason: OmissionUnboundBinding},
 		{LogicalKey: "wsfed-rp:urn:z", Reason: OmissionUnboundBinding},
 	}

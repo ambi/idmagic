@@ -1,0 +1,18 @@
+package domain
+
+import (
+	"strings"
+
+	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
+	"github.com/ambi/idmagic/backend/shared/spec"
+)
+
+// ValidateEntitlementClaimRules は、OIDC の規則が発行器の段階のクレームを占めないことを確かめる。
+func ValidateEntitlementClaimRules(rules []claimdomain.ClaimMappingRule) error {
+	for _, rule := range rules {
+		if strings.EqualFold(strings.TrimSpace(rule.ClaimType), spec.McpEntitlementsClaim) {
+			return &claimdomain.ClaimReleaseDeniedError{Reason: "The MCP entitlement claim is reserved."}
+		}
+	}
+	return nil
+}

@@ -77,7 +77,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
+  created_at, updated_at, first_party, claim_policy, mcp_entitlement_resource_ids, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1 AND client_id = $2
 `
@@ -119,6 +119,7 @@ func (q *Queries) GetClientByID(ctx context.Context, arg GetClientByIDParams) (*
 		&i.UpdatedAt,
 		&i.FirstParty,
 		&i.ClaimPolicy,
+		&i.McpEntitlementResourceIds,
 		&i.PostLogoutRedirectUris,
 		&i.MetadataDocument,
 	)
@@ -223,7 +224,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
+  created_at, updated_at, first_party, claim_policy, mcp_entitlement_resource_ids, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
 ORDER BY created_at
@@ -267,6 +268,7 @@ func (q *Queries) ListClientsByTenant(ctx context.Context, tenantID string) ([]*
 			&i.UpdatedAt,
 			&i.FirstParty,
 			&i.ClaimPolicy,
+			&i.McpEntitlementResourceIds,
 			&i.PostLogoutRedirectUris,
 			&i.MetadataDocument,
 		); err != nil {
@@ -286,7 +288,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
+  created_at, updated_at, first_party, claim_policy, mcp_entitlement_resource_ids, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
 ORDER BY client_id
@@ -339,6 +341,7 @@ func (q *Queries) ListClientsByTenantPage(ctx context.Context, arg ListClientsBy
 			&i.UpdatedAt,
 			&i.FirstParty,
 			&i.ClaimPolicy,
+			&i.McpEntitlementResourceIds,
 			&i.PostLogoutRedirectUris,
 			&i.MetadataDocument,
 		); err != nil {
@@ -358,7 +361,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
+  created_at, updated_at, first_party, claim_policy, mcp_entitlement_resource_ids, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
   AND client_id > $2::text
@@ -412,6 +415,7 @@ func (q *Queries) ListClientsByTenantPageAfter(ctx context.Context, arg ListClie
 			&i.UpdatedAt,
 			&i.FirstParty,
 			&i.ClaimPolicy,
+			&i.McpEntitlementResourceIds,
 			&i.PostLogoutRedirectUris,
 			&i.MetadataDocument,
 		); err != nil {
@@ -431,7 +435,7 @@ SELECT tenant_id, client_id, application_id, application_protocol_type, client_s
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, require_pkce, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, post_logout_redirect_uris, metadata_document
+  created_at, updated_at, first_party, claim_policy, mcp_entitlement_resource_ids, post_logout_redirect_uris, metadata_document
 FROM oauth2_clients
 WHERE tenant_id = $1
   AND client_id < $2::text
@@ -483,6 +487,7 @@ func (q *Queries) ListClientsByTenantPageBefore(ctx context.Context, arg ListCli
 			&i.UpdatedAt,
 			&i.FirstParty,
 			&i.ClaimPolicy,
+			&i.McpEntitlementResourceIds,
 			&i.PostLogoutRedirectUris,
 			&i.MetadataDocument,
 		); err != nil {
@@ -597,8 +602,8 @@ INSERT INTO oauth2_clients (
   tls_client_auth_subject_dn, id_token_signed_response_alg,
   require_pushed_authorization_requests, dpop_bound_access_tokens, fapi_profile,
   backchannel_logout_uri, backchannel_logout_session_required, frontchannel_logout_uri, frontchannel_logout_session_required,
-  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
+  created_at, updated_at, first_party, claim_policy, require_pkce, post_logout_redirect_uris, metadata_document, mcp_entitlement_resource_ids
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
 ON CONFLICT (tenant_id, client_id) DO UPDATE SET
   client_secret_hash = COALESCE(EXCLUDED.client_secret_hash, oauth2_clients.client_secret_hash),
   client_name = EXCLUDED.client_name,
@@ -622,6 +627,7 @@ ON CONFLICT (tenant_id, client_id) DO UPDATE SET
   frontchannel_logout_session_required = EXCLUDED.frontchannel_logout_session_required,
   first_party = EXCLUDED.first_party,
   claim_policy = EXCLUDED.claim_policy,
+  mcp_entitlement_resource_ids = EXCLUDED.mcp_entitlement_resource_ids,
   post_logout_redirect_uris = EXCLUDED.post_logout_redirect_uris,
   updated_at = EXCLUDED.updated_at
 `
@@ -655,6 +661,7 @@ type UpsertClientParams struct {
 	RequirePkce                        bool
 	PostLogoutRedirectUris             []byte
 	MetadataDocument                   bool
+	McpEntitlementResourceIds          []string
 }
 
 func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) error {
@@ -687,6 +694,7 @@ func (q *Queries) UpsertClient(ctx context.Context, arg UpsertClientParams) erro
 		arg.RequirePkce,
 		arg.PostLogoutRedirectUris,
 		arg.MetadataDocument,
+		arg.McpEntitlementResourceIds,
 	)
 	return err
 }
