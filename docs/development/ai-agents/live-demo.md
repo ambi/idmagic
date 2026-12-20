@@ -20,10 +20,11 @@ Chrome の場所を指定する場合は `CHROME_BIN` に実行ファイルの�
 
 起動時に作る設定は管理画面で確認できる。
 
-1. 「アプリケーション」の「MCP リソースサーバー」でセルフホスト型のゲートウェイを登録し、上流の宛先の `resource` に `https://storage.example/mcp`、スコープに `files.read` を指定する。ゲートウェイの設定には同じ宛先と、P-256 の秘密鍵のファイルを指定する。
-2. ゲートウェイの設定の `rules.tools` は「文書の閲覧」を変更度 `none` で持つ。IdMagic でツールを登録する手順はない。
-3. 接続先の画面の「使ってよい AI アプリ」に Claude Code を追加する。Claude Code のアプリケーションは、CIMD の URL `https://claude.ai/oauth/claude-code-client-metadata` で作られる。アプリケーションの割り当ては要らない。
-4. 「グループ」で `storage-readers` を作って `alice` を入れ、接続先の画面の「割り当てを追加」で、その Group に「読み取りだけ」を割り当てる。
+1. 「アプリケーション」の「MCP リソースサーバー」に、ゲートウェイの公開 URL（起動した端末の「接続先」）を接続先「ファイルストレージ MCP」として登録する。
+2. 「アプリケーション」の「MCP Gateway」に、セルフホスト型のゲートウェイ「ファイルストレージ MCP」を登録する。評価用クライアントは、アプリケーション「ファイルストレージ MCP Gateway」である。上流は公開パス `mcp` で 1 の接続先を指し、下流の宛先として `resource` に `https://storage.example/mcp`、スコープに `files.read` を持つ。
+3. ゲートウェイの実行設定は、`cd` で移るディレクトリの `gateway.yaml` にあり、管理画面からは開けない。上流の `downstream` に 2 と同じ宛先と P-256 の秘密鍵のファイル `gateway-dpop.pem` を指定し、`rules.tools` に「文書の閲覧」（`read_document`）を変更度 `none` で持つ。IdMagic でツールを登録する手順はない。管理画面のゲートウェイの詳細に出る設定ファイルは配置用の例であり、デモが使う設定ではない。
+4. 「MCP リソースサーバー」で開く接続先の画面の「使ってよい AI アプリ」に Claude Code を追加する。Claude Code のアプリケーションは、CIMD の URL `https://claude.ai/oauth/claude-code-client-metadata` で作られる。アプリケーションの割り当ては要らない。
+5. 「グループ」で `storage-readers` を作って `alice` を入れ、接続先の画面の「割り当てを追加」で、その Group に「読み取りだけ」を割り当てる。
 
 Claude Code を接続する。
 モデルのログインと IdMagic への MCP のログインは別の操作である。
