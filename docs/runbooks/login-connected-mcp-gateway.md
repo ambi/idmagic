@@ -75,7 +75,7 @@ Cloudflare の SCIM の説明では、利用者を SCIM アプリケーション
 | テスト利用者を削除し、SCIM の DELETE が成功する | Cloudflare がセッションを取り消し、既存の MCP トークンによるツール実行と再ログインが拒否される |
 
 2026-12-21 時点では Cloudflare Zero Trust の専用検証環境がないため、上の実機検証は未実施である。
-実際の SCIM 接続の成立、セッション取り消しから MCP の呼び出しが拒否されるまでの時間、各ポータルの拒否結果は [#226](https://github.com/ambi/idmagic/issues/226) に記録する。
+実際の SCIM 接続の成立、セッション取り消しから MCP の呼び出しが拒否されるまでの時間、各ポータルの拒否結果は [#214](https://github.com/ambi/idmagic/issues/214) に記録する。
 
 ## IBM ContextForge
 
@@ -86,3 +86,4 @@ Cloudflare の SCIM の説明では、利用者を SCIM アプリケーション
 
 カスタムクレームの名前は [ContextForge の設定](https://ibm.github.io/mcp-context-forge/manage/configuration/) と[チームへの対応付けの説明](https://github.com/IBM/mcp-context-forge/discussions/5655) で確認した。
 ID トークンだけのクレームで対応付けが成立すること、再ログイン後にチームの所属が縮むこと、既存の MCP セッションから上位の実行が拒否されることは実機で確認する必要がある。
+確認結果は [#214](https://github.com/ambi/idmagic/issues/214) に記録する。
