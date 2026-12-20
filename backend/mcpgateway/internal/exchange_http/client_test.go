@@ -59,6 +59,34 @@ func TestExchangeSendsTheGrantAndProvesBothCalls(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-MCPGATEWAY-024: REST では交換の宛先を維持し、実際のメソッドとクエリを除いた URL に証明を束縛する。
+func TestExchangeForRESTBindsTheActualRequest(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("resource") != resource || r.FormValue("subject_token") != "subject" {
+			t.Errorf("form = %v", r.PostForm)
+		}
+		if claims := proofClaims(t, r.Header.Get("DPoP"), key); claims["htm"] != "POST" || claims["htu"] != "http://"+r.Host+"/token" {
+			t.Errorf("token proof = %v", claims)
+		}
+		_, _ = w.Write([]byte(`{"access_token":"downstream","token_type":"DPoP"}`))
+	}))
+	defer server.Close()
+	client := Client{TokenURL: server.URL + "/token", Resource: resource, Key: key, HTTPClient: server.Client()}
+	credential, err := client.ExchangeFor(t.Context(), "subject", "id", http.MethodGet, "https://api.example/v1/documents/a%20b?verbose=true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := proofClaims(t, credential.Proof, key)
+	sum := sha256.Sum256([]byte(credential.Token))
+	if claims["htm"] != "GET" || claims["htu"] != "https://api.example/v1/documents/a%20b" || claims["ath"] != base64.RawURLEncoding.EncodeToString(sum[:]) {
+		t.Fatalf("REST proof = %v", claims)
+	}
+}
+
 //spec:covers REQ-MCPGATEWAY-008: 200 以外と DPoP でない結果は資格情報にしない
 func TestExchangeRefusesWhatItCannotPresent(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

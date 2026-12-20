@@ -42,7 +42,11 @@ type Client struct {
 
 // Exchange は提示されたトークンを下流宛のトークンへ交換する。どの失敗でも資格情報を返さない。
 func (c Client) Exchange(ctx context.Context, subjectToken, correlationID string) (Credential, error) {
-	proof, err := c.proof(c.TokenURL, "")
+	return c.ExchangeFor(ctx, subjectToken, correlationID, http.MethodPost, c.Resource)
+}
+
+func (c Client) ExchangeFor(ctx context.Context, subjectToken, correlationID, method, target string) (Credential, error) {
+	proof, err := c.proof(http.MethodPost, c.TokenURL, "")
 	if err != nil {
 		return Credential{}, err
 	}
@@ -76,15 +80,15 @@ func (c Client) Exchange(ctx context.Context, subjectToken, correlationID string
 	if body.AccessToken == "" || !strings.EqualFold(body.TokenType, "DPoP") {
 		return Credential{}, fmt.Errorf("token exchange returned token type %q", body.TokenType)
 	}
-	forward, err := c.proof(c.Resource, body.AccessToken)
+	forward, err := c.proof(method, strings.SplitN(target, "?", 2)[0], body.AccessToken)
 	if err != nil {
 		return Credential{}, err
 	}
 	return Credential{Token: body.AccessToken, Proof: forward}, nil
 }
 
-func (c Client) proof(htu, accessToken string) (string, error) {
-	claims := map[string]any{"jti": rand.Text(), "htm": http.MethodPost, "htu": htu, "iat": time.Now().Unix()}
+func (c Client) proof(method, htu, accessToken string) (string, error) {
+	claims := map[string]any{"jti": rand.Text(), "htm": method, "htu": htu, "iat": time.Now().Unix()}
 	if accessToken != "" {
 		sum := sha256.Sum256([]byte(accessToken))
 		claims["ath"] = base64.RawURLEncoding.EncodeToString(sum[:])

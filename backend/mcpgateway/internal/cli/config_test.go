@@ -72,6 +72,60 @@ func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-MCPGATEWAY-023: 正式な YAML から REST の操作を読み、無効な設定は起動前に拒否する。
+func TestLoadConfigREST(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(t.TempDir(), "key.pem")
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	content := strings.ReplaceAll(validConfig, "http://127.0.0.1:9000/mcp", "https://api.example.test/v1")
+	content = strings.ReplaceAll(content, "          deny_when:", "          impact: none\n          deny_when:")
+	rest := `    rest:
+      openapi: '{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"}}}}'
+      tools:
+        - {operation_id: read, name: read, description: 文書を読む}
+`
+	content += downstreamOf("https://api.example.test/v1", keyFile) + rest
+	if _, err := LoadConfig(writeConfig(t, content)); err != nil {
+		t.Fatalf("valid REST configuration: %v", err)
+	}
+	rawExample, err := os.ReadFile("testdata/rest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, _, _ := strings.Cut(validConfig, "upstreams:")
+	example := prefix + strings.ReplaceAll(string(rawExample), "/etc/idmagic-mcp-gateway/downstream-key.pem", keyFile)
+	if _, err := LoadConfig(writeConfig(t, example)); err != nil {
+		t.Fatalf("runbook REST configuration: %v", err)
+	}
+	for name, invalid := range map[string]string{
+		"unknown key":                 strings.Replace(content, "operation_id: read", "operation: read", 1),
+		"unknown operation":           strings.Replace(content, "operation_id: read", "operation_id: missing", 1),
+		"missing impact":              strings.Replace(content, "          impact: none\n", "", 1),
+		"invalid impact":              strings.Replace(content, "impact: none", "impact: invalid", 1),
+		"no authentication":           strings.Replace(content, downstreamOf("https://api.example.test/v1", keyFile), "", 1),
+		"both authentication methods": content + "    connector_id: connector\n",
+		"http upstream":               strings.Replace(content, "upstream: https:", "upstream: http:", 1),
+		"envoy":                       "mode: envoy_ext_authz\n" + strings.Replace(content, "    upstream: https://api.example.test/v1\n", "", 1),
+		"empty tools":                 strings.Replace(content, "        - {operation_id: read, name: read, description: 文書を読む}", "", 1),
+		"external reference":          strings.Replace(content, `"get":{"operationId":"read"}`, `"$ref":"https://external.example/path"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadConfig(writeConfig(t, invalid)); err == nil {
+				t.Fatal("invalid REST configuration was accepted")
+			}
+		})
+	}
+}
+
 func TestLoadConfigAcceptsEnvoyExtAuthzWithoutUpstream(t *testing.T) {
 	content := "mode: envoy_ext_authz\n" + strings.ReplaceAll(validConfig, "    upstream: http://127.0.0.1:9000/mcp\n", "")
 	config, err := LoadConfig(writeConfig(t, content))

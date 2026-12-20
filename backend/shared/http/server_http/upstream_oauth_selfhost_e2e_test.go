@@ -26,6 +26,16 @@ import (
 
 //spec:covers REQ-UPSTREAMOAUTH-018, REQ-UPSTREAMOAUTH-016, REQ-UPSTREAMOAUTH-012, REQ-UPSTREAMOAUTH-017: 正式な設定で起動した二台の Gateway で、本人の連携、更新の排他、別人の拒否、永久削除を確認する。
 func TestSelfHostedUpstreamOAuthConnection(t *testing.T) {
+	testSelfHostedUpstreamOAuthConnection(t, false)
+}
+
+//spec:covers REQ-MCPGATEWAY-023, REQ-MCPGATEWAY-024: 正式な設定と接続操作を通し、選択した REST 操作を本人の接続と段階、規則、回数で制限する。
+func TestSelfHostedRESTUpstreamOAuthConnection(t *testing.T) {
+	testSelfHostedUpstreamOAuthConnection(t, true)
+}
+
+func testSelfHostedUpstreamOAuthConnection(t *testing.T, rest bool) {
+	t.Helper()
 	const issuer = "https://idp.example/realms/default"
 	const public = "https://gateway.example"
 	const resource = public + "/mcp"
@@ -33,6 +43,10 @@ func TestSelfHostedUpstreamOAuthConnection(t *testing.T) {
 	const bob = "22222222-2222-4222-8222-222222222222"
 	const connector = "33333333-3333-4333-8333-333333333333"
 	pool := pgtest.Require(t)
+	schemaName := "gateway_connections"
+	if rest {
+		schemaName = "gateway_rest_connections"
+	}
 	schema, err := os.ReadFile("../../../upstreamoauth/selfhost/schema.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +56,7 @@ func TestSelfHostedUpstreamOAuthConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(t.Context())
-	if _, err = tx.Exec(t.Context(), "CREATE SCHEMA gateway_connections; SET LOCAL search_path TO gateway_connections"); err != nil {
+	if _, err = tx.Exec(t.Context(), "CREATE SCHEMA "+schemaName+"; SET LOCAL search_path TO "+schemaName); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = tx.Exec(t.Context(), string(schema)); err != nil {
@@ -56,7 +70,7 @@ func TestSelfHostedUpstreamOAuthConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	query := dsn.Query()
-	query.Set("search_path", "gateway_connections")
+	query.Set("search_path", schemaName)
 	dsn.RawQuery = query.Encode()
 	dir := t.TempDir()
 	write := func(name string, contents []byte) string {
@@ -99,6 +113,27 @@ upstream_oauth:
       rules:
         - {id: mcp, method: POST, origin: %s, path_prefix: /mcp, required_scopes: [read]}
 `, issuer, resource, vaultAPIOrigin, connector, public, write("database", []byte(dsn.String())), write("keyset", keyset), write("login-secret", []byte("browser-secret")), connector, vaultAuthorizeURL, vaultTokenURL, vaultRevokeURL, write("external-secret", []byte("external-secret")), vaultAPIOrigin)))
+	if rest {
+		content, err := os.ReadFile(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings := `    rest:
+      openapi: '{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"},"delete":{"operationId":"delete"}},"/private":{"get":{"operationId":"unpublished"}}}}'
+      tools:
+        - {operation_id: read, name: read_document, description: 文書を読む}
+        - {operation_id: delete, name: delete_document, description: 文書を削除する}
+        - {operation_id: read, name: blocked_document, description: 拒否する操作}
+        - {operation_id: read, name: limited_document, description: 回数を制限する操作}
+`
+		text := strings.Replace(string(content), "upstream_oauth:", settings+"upstream_oauth:", 1)
+		text = strings.Replace(text, "method: POST", "method: GET", 1)
+		text = strings.Replace(text, "        read_document: {impact: none}", `        read_document: {impact: none}
+        delete_document: {impact: irreversible}
+        blocked_document: {impact: none, deny_when: 'true'}
+        limited_document: {impact: none, limits: [{max_requests: 1, window_seconds: 3600}]}`, 1)
+		config = write("rest-gateway.yaml", []byte(text))
+	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -133,9 +168,18 @@ upstream_oauth:
 		return w.Result(), nil
 	})
 	upstream := &vaultUpstream{expiresIn: 1}
+	var transport http.RoundTripper = upstream
+	if rest {
+		transport = managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host == strings.TrimPrefix(vaultAPIOrigin, "https://") && (r.Method != http.MethodGet || r.URL.Path != "/mcp/document" || r.Header.Get("Cookie") != "") {
+				t.Errorf("unexpected REST request: %s %s", r.Method, r.URL)
+			}
+			return upstream.RoundTrip(r)
+		})
+	}
 	open := func() *mcpgateway.Server {
 		t.Helper()
-		s, err := mcpgateway.Load(config, io.Discard, mcpgateway.WithIdMagicTransport(idmagic), mcpgateway.WithUpstreamTransport(upstream))
+		s, err := mcpgateway.Load(config, io.Discard, mcpgateway.WithIdMagicTransport(idmagic), mcpgateway.WithUpstreamTransport(transport))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +278,7 @@ upstream_oauth:
 		}
 	}
 	// 二台目が保存された更新トークンを読み直す経路を観測する。
-	if _, err := pool.Exec(t.Context(), "UPDATE gateway_connections.upstream_oauth_connections SET expires_at=$1 WHERE user_id=$2", time.Now().Add(-time.Minute), alice); err != nil {
+	if _, err := pool.Exec(t.Context(), "UPDATE "+schemaName+".upstream_oauth_connections SET expires_at=$1 WHERE user_id=$2", time.Now().Add(-time.Minute), alice); err != nil {
 		t.Fatal(err)
 	}
 	if w := call(second, aliceToken); w.Code != 200 || upstream.refreshes != 2 || len(upstream.apiAuth) != 3 {
@@ -260,13 +304,55 @@ upstream_oauth:
 	if w := call(first, aliceToken); w.Code != 200 || len(upstream.apiAuth) != 4 {
 		t.Fatalf("enabled: %d %s", w.Code, w.Body.String())
 	}
+	if rest {
+		invoke := func(method, name, token string, status int) *httptest.ResponseRecorder {
+			t.Helper()
+			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":%q,"params":{"name":%q,"arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, method, name)
+			r := httptest.NewRequest("POST", resource, strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Mcp-Protocol-Version", mcpProtocolVersion)
+			r.Header.Set("Mcp-Method", method)
+			if method == "tools/call" {
+				r.Header.Set("Mcp-Name", name)
+			}
+			r.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			first.Handler().ServeHTTP(w, r)
+			if w.Code != status {
+				t.Fatalf("%s %s: %d %s", method, name, w.Code, w.Body.String())
+			}
+			return w
+		}
+		before := len(upstream.apiAuth)
+		listed := invoke("tools/list", "", aliceToken, 200)
+		if !strings.Contains(listed.Body.String(), "read_document") || strings.Contains(listed.Body.String(), "delete_document") || strings.Contains(listed.Body.String(), "unpublished") {
+			t.Fatalf("unexpected REST list: %s", listed.Body.String())
+		}
+		invoke("tools/call", "delete_document", aliceToken, 403)
+		invoke("tools/call", "blocked_document", aliceToken, 403)
+		unknown := invoke("tools/call", "unpublished", aliceToken, 200)
+		if !strings.Contains(unknown.Body.String(), `"code":-32602`) {
+			t.Fatalf("unpublished operation: %s", unknown.Body.String())
+		}
+		noAssignment := sign("PS256", "at+jwt", map[string]any{"iss": issuer, "aud": resource, "sub": alice, "client_id": "ai-app", "scope": "read", "exp": time.Now().Add(time.Minute).Unix()})
+		invoke("tools/call", "read_document", noAssignment, 403)
+		if len(upstream.apiAuth) != before {
+			t.Fatal("refused REST operation reached upstream")
+		}
+		invoke("tools/call", "limited_document", aliceToken, 200)
+		invoke("tools/call", "limited_document", aliceToken, 403)
+		if len(upstream.apiAuth) != before+1 {
+			t.Fatal("REST limit did not stop the second call")
+		}
+	}
+	sentBeforePurge := len(upstream.apiAuth)
 	sendEvent("account-purged", now)
 	sendEvent("account-enabled", now)
-	if w := call(first, aliceToken); w.Code != 403 || len(upstream.apiAuth) != 4 {
+	if w := call(first, aliceToken); w.Code != 403 || len(upstream.apiAuth) != sentBeforePurge {
 		t.Fatalf("purged: %d %s", w.Code, w.Body.String())
 	}
 	var remaining int
-	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM gateway_connections.upstream_oauth_connections WHERE user_id=$1", alice).Scan(&remaining); err != nil || remaining != 0 {
+	if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM "+schemaName+".upstream_oauth_connections WHERE user_id=$1", alice).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("purged connection remains: %d %v", remaining, err)
 	}
 }

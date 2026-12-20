@@ -41,7 +41,8 @@ IdMagic の Gateway の登録の上流（[REQ-OAUTH2-127](../../oauth2/features/
 | 項目 | 内容 | デフォルト値 |
 | --- | --- | --- |
 | `resource` | 上流の接続先の `resource` と同じ、この上流の公開 URL。経路がこの上流の MCP の入口になる | 必須 |
-| `upstream` | 保護する MCP サーバーの MCP の入口の URL | `proxy` では必須。`envoy_ext_authz` では指定できない |
+| `upstream` | 保護する MCP サーバーの入口、または REST API の固定の HTTPS 基底 URL | `proxy` では必須。`envoy_ext_authz` では指定できない |
+| `rest` | OpenAPI の文書と公開する操作。[REST 操作の公開](#rest-操作の公開)に従う | なし（MCP 上流） |
 | `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic の Gateway の上流に登録した宛先。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
 | `rules` | ツールごとの変更度と規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールを変更度のないツールとして扱い、規則を適用しない） |
@@ -293,6 +294,30 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - 交換が失敗した場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
 - 承認を求める規則の操作で `downstream` がある場合、McpGateway は、承認の起票と消費の前に拒否し、上流へ送らない。
 - **判断**：交換後のトークンは呼び出しごとに取得する。交換は登録済みの宛先に限り、Gateway の鍵で束縛する（REQ-OAUTH2-079）。
+
+### REST 操作の公開
+
+#### REQ-MCPGATEWAY-023 REST の設定は起動時に検証し、公開する操作を明示する
+
+- `upstreams` の項目が `rest` を持つとき、McpGateway は、`rest.openapi` の OpenAPI 3.0 または 3.1 の JSON／YAML と、`rest.tools` の `operation_id`、`name`、`description` から公開する操作を選ぶ。
+- 文書の大きさ、操作数、文書内参照、対応するパラメーターと JSON 本文、名前と説明の検証では、McpGateway は、[REQ-OAUTH2-135](../../oauth2/features/hosted-mcp.md#req-oauth2-135-管理者が選んだ-rest-api-の操作を-gateway-のツールとして登録できる) と同じ制約を適用する。
+- `rest` が不正か、選択したツールの `rules.tools` に有効な `impact` がない場合、McpGateway は、起動しない。
+- `rest` があり、`mode` が `proxy` でないか、`upstream` が固定の HTTPS URL でないか、`connector_id` と `downstream` のどちらもないか両方ある場合、McpGateway は、起動しない。
+- `rest` を省いた場合、McpGateway は、従来の MCP 上流として処理する。
+
+#### REQ-MCPGATEWAY-024 REST の上流には選んだ操作だけを既存の認可と認証を通して送る
+
+- REST の上流への要求を受けたとき、McpGateway は、既存のトークン検証、段階のスコープ、Gateway の規則、承認と回数の上限を適用する。
+- 準備操作を許可したとき、McpGateway は、`server/discover` と `initialize` にツールだけの能力と `2026-07-28` のバージョンを返し、`notifications/initialized` と `ping` に空の結果を返し、上流もトークン交換も呼ばない。
+- `tools/list` を許可したとき、McpGateway は、選択した操作のうちトークンの段階が含むものだけを `tools` に、`ttlMs: 0` と `cacheScope: private` を添えて返し、上流もトークン交換も呼ばない。
+- `tools/list` がカーソルを持つか、`tools/call` が未公開のツールまたはスキーマに合わない引数を指定した場合、McpGateway は、200 と JSON-RPC の `-32602` を返し、上流へ送らない。
+- 有効な `tools/call` を許可したとき、McpGateway は、登録した操作のメソッド、パス、クエリ、JSON 本文から要求を作り、固定の `upstream` へ一回だけ送る。
+- 上流 OAuth を使うとき、McpGateway は、既存の本人とテナント、Agent の代行の規則、コネクタの送信規則と本人の接続を満たす場合だけ、その接続の資格情報で送る。
+- トークン交換を使うとき、McpGateway は、`downstream.resource` 宛てに交換し、実際の HTTP メソッドを `htm`、クエリを除いた実際の送信 URL を `htu` に持つ DPoP の証明で送る。
+- 上流へ送るとき、McpGateway は、呼び出し元の資格情報と任意のヘッダーを引き継がず、自動再送とリダイレクト追従をしない。
+- 上流の応答を受けたとき、McpGateway は、本文を MCP の `content` の `text` とし、HTTP が 2xx 以外なら `isError: true` として 200 の JSON-RPC の結果を返し、上流のヘッダーを返さない。
+- REST の送信と応答の読み取りでは、McpGateway は、120 秒と本文 16 MiB を上限とし、失敗では既存の転送失敗または承認の結果不明の応答を返す。
+- REST の結果と一覧を返すとき、McpGateway は、`Cache-Control: no-store` を付ける。
 
 ### 例
 
