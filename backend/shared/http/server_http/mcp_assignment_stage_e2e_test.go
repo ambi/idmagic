@@ -45,10 +45,14 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	expect("delete_document", "d1", http.StatusOK)
 	expect("read_document", "d1", http.StatusOK)
 
-	// 読み取りへ縮めると、既発行のトークンでも次の評価から削除を拒否し、取り消すと閲覧も拒否する。
+	// 読み取りへ縮めると、次の発行で段階を狭める。
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_read")}, "deletes": []any{tuple("use_all")}})
+	expect("delete_document", "d1", http.StatusOK)
+	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	expect("delete_document", "d1", http.StatusForbidden)
 	expect("read_document", "d1", http.StatusOK)
 	f.writeAssignments(t, map[string]any{"deletes": []any{tuple("use_read")}})
+	expect("read_document", "d1", http.StatusOK)
+	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 	expect("read_document", "d1", http.StatusForbidden)
 }

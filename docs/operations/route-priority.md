@@ -55,7 +55,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | 24 | `/authorize` | 接頭辞 | `interactive_auth` |
 | 25 | `/token` | 接頭辞 | `interactive_auth` |
 | 26 | `/introspect` | 接頭辞 | `interactive_auth` |
-| 27 | `/resource-access/evaluate` | 接頭辞 | `interactive_auth` |
+| 27 | `/resource-access/approval` | 接頭辞 | `interactive_auth` |
 | 28 | `/revoke` | 接頭辞 | `interactive_auth` |
 | 29 | `/userinfo` | 接頭辞 | `interactive_auth` |
 | 30 | `/par` | 接頭辞 | `interactive_auth` |
@@ -422,7 +422,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/introspect` | POST |
 | `/jwks` | GET |
 | `/par` | POST |
-| `/resource-access/evaluate` | POST |
+| `/resource-access/approval` | POST |
 | `/revoke` | POST |
 | `/saml/idp/{profile_id}/metadata` | GET |
 | `/saml/idp/{profile_id}/signing-certificate.pem` | GET |

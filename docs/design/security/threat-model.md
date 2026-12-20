@@ -199,8 +199,8 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-051 | Denial of service | プロトコルエンドポイントへの大量リクエストで正規の利用を妨げる | OAuth2 | REQ-OAUTH2-040、[スケーリング・負荷設計：アドミッションコントロール](../performance/scaling.md#アドミッションコントロール)、[可用性設計：ロードシェディング](../reliability/availability.md#ロードシェディング) | `covered` |
 | THREAT-052 | Tampering | 署名アルゴリズムの取り違えを突いて署名検証を回避する | OAuth2, SigningKeys | RFC7518-SIGNATURE-ALGORITHMS、RFC9068-ASYMMETRIC-SIGNATURE | `covered` |
 | THREAT-083 | Information disclosure | 登録したバックチャネルログアウト通知先を経由して内部ネットワークへ到達する | OAuth2 | [ログアウト：OIDC セッションの関連付けとログアウトの伝播](../../modules/oauth2/features/logout.md#oidc-セッションの関連付けとログアウトの伝播)、REQ-OAUTH2-025 | `covered` |
-| THREAT-084 | Elevation of privilege | リソースサーバーが評価の入口を使い、任意の主体や他の資源の関係を探索するか、別の資源宛てのトークンで許可を得る | OAuth2, AccessControl | REQ-OAUTH2-062、REQ-OAUTH2-064 | `covered` |
-| THREAT-085 | Spoofing | 持ち出した送信者制約付きのトークンを、証明を確かめないリソースサーバーで使う | OAuth2 | REQ-OAUTH2-063 | `covered` |
+| THREAT-084 | Elevation of privilege | リソースサーバーが承認の入口を使い、任意の主体の承認を起票か消費するか、別の資源宛てのトークンで承認を得る | OAuth2, AccessControl | REQ-OAUTH2-062、REQ-OAUTH2-093 | `covered` |
+| THREAT-085 | Spoofing | 持ち出した送信者制約付きのトークンを、証明を確かめないリソースサーバーで使う | OAuth2, McpGateway | REQ-OAUTH2-063、REQ-MCPGATEWAY-018、REQ-OAUTH2-079 | `covered` |
 | THREAT-086 | Tampering | 人が一件の操作として承認したトークンを、別の対象や引数に使うか、同じ操作を別の業務要求として再実行する | OAuth2 | REQ-OAUTH2-065 | `covered` |
 | THREAT-113 | Tampering | `requestState` を書き換えるか承認リクエストの識別子を差し替え、別の利用者、クライアント、登録の承認や別の引数で操作を実行する | OAuth2, McpGateway | REQ-OAUTH2-093、REQ-MCPGATEWAY-014: 状態の認証付き暗号と、IdMagic での参照の照合 | `covered` |
 | THREAT-087 | Elevation of privilege | 無効化、パスワードの変更、セッションの失効の後も、発行済みの User のトークンで資源へ到達し続けるか、refresh で取り直す | OAuth2, SharedSignals | REQ-SHAREDSIGNALS-012 | `covered` |

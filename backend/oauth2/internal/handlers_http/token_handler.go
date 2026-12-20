@@ -85,7 +85,7 @@ func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.Exchange
 		TokenIssuer: d.TokenIssuer, Authorizer: d.Authorizer,
 		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo, McpGatewayRepo: d.McpGatewayRepo,
 		AgentRepo: d.AgentRepo, Consents: d.ConsentRepo, WorkloadVerifier: d.WorkloadVerifier, Emit: d.Emit,
-		DelegationPolicy: policytenancy.DelegationPolicyResolver{Tenants: d.TenantRepo}, Grants: d.TokenExchangeGrantStore,
+		DelegationPolicy: policytenancy.DelegationPolicyResolver{Tenants: d.TenantRepo},
 	}
 }
 
@@ -121,9 +121,12 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_client", "unknown client_id"))
 	}
 	if grantType == string(spec.GrantTokenExchange) {
+		if c.Request().PostFormValue("token_exchange_grant") != "" {
+			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_request", "token_exchange_grant is no longer supported"))
+		}
 		// ゲートウェイの評価用のクライアントは、上流の宛先への許可を伴う交換に限り、グラントを宣言したものとして扱う。
 		client, err = tokenusecases.GatewayExchangeClient(c.Request().Context(), d.McpGatewayRepo, d.McpResourceServerRepo, support.RequestTenantID(c),
-			client, c.Request().PostForm["resource"], c.Request().PostFormValue("token_exchange_grant"))
+			client, c.Request().PostForm["resource"])
 		if err != nil {
 			return writeOAuthError(c, err)
 		}
@@ -382,7 +385,6 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			ProofJKT:             dpopJKT,
 			ProofX5TS256:         clientStub.MTLSThumbprintS256,
 			AuthorizationDetails: exchangeDetails,
-			TokenExchangeGrant:   c.Request().PostFormValue("token_exchange_grant"),
 		}, now)
 		if err != nil {
 			return writeOAuthError(c, err)

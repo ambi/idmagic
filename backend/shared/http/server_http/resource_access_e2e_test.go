@@ -1,8 +1,6 @@
 package server_http_test
 
-// 外部のリソースサーバーの評価を、製品と同じ `Register` の組み立てと、別配布の参照 PEP を
-// 通して確かめる。業務作用は PEP が包むハンドラーの呼び出し回数で読む。PEP の判断の表示では
-// なく、作用の有無が保証そのものだからである。
+// 承認 API の認証、宛先、提示の証明、流量制限を製品の HTTP 経路で確かめる。
 
 import (
 	"context"
@@ -17,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	pep "github.com/ambi/idmagic/examples/resource-server-pep"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -38,21 +34,6 @@ const (
 	evalResourceServerSecret = "rs-evaluator-secret"
 	evalOtherResource        = "https://mcp.other.example/"
 )
-
-// roundTripToEcho は参照 PEP の HTTP 要求を、ソケットを開かずに製品の経路へ渡す。
-type roundTripToEcho struct{ handler http.Handler }
-
-func (r roundTripToEcho) RoundTrip(request *http.Request) (*http.Response, error) {
-	recorder := httptest.NewRecorder()
-	r.handler.ServeHTTP(recorder, request)
-	return recorder.Result(), nil
-}
-
-type failingTransport struct{}
-
-func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("network down")
-}
 
 type resourceAccessFixture struct {
 	*agentRevocationFixture
@@ -150,7 +131,7 @@ func (f *resourceAccessFixture) resourceToken(t *testing.T, clientID, resource s
 
 func (f *resourceAccessFixture) evaluate(t *testing.T, clientID, secret string, values url.Values, mutate ...func(*http.Request)) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, stack.Issuer+"/realms/default/resource-access/evaluate", strings.NewReader(values.Encode()))
+	request := httptest.NewRequest(http.MethodPost, stack.Issuer+"/realms/default/resource-access/approval", strings.NewReader(values.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.SetBasicAuth(clientID, secret)
 	for _, change := range mutate {
@@ -186,45 +167,40 @@ func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ t
 }
 
 //spec:covers REQ-OAUTH2-062: 上限までの許可、429 の本文と再試行指示、超過後の評価と業務作用の不実行
-//verify:operation EvaluateResourceAccess: 429 の本文、no-store と Retry-After、窓の上限と復帰
-func TestResourceAccessRateLimitStopsBusinessEffect(t *testing.T) {
+//verify:operation ApproveResourceAccess: 429 の本文、no-store と Retry-After、窓の上限と復帰
+func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
 	limiter := newResourceAccessLimiter(2)
-	f := newResourceAccessFixtureWithLimiter(t, limiter, "A1")
-	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
-	business := f.businessServer(roundTripToEcho{f.s.Echo})
-	for i := 1; i <= 2; i++ {
-		if status := business.call(t, token, "d1"); status != http.StatusOK || business.effects != i {
-			t.Fatalf("上限まで: status=%d effects=%d want=%d", status, business.effects, i)
+	f := newApprovedOperationFixtureWithLimiter(t, limiter)
+	token := f.approvedToken(t)
+	for range 2 {
+		if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "first", approvedParameters)); w.Code != http.StatusOK || body["decision"] != true {
+			t.Fatalf("within budget: %d %v", w.Code, body)
 		}
 	}
 	eventsBefore := len(f.s.Events.All())
-	w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token))
+	w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "first", approvedParameters))
 	if w.Code != http.StatusTooManyRequests || body["error"] != "rate_limited" || body["retry_after_seconds"] != float64(60) ||
 		w.Header().Get("Retry-After") != "60" || w.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("超過: status=%d headers=%v body=%v", w.Code, w.Header(), body)
-	}
-	if status := business.call(t, token, "d1"); status != http.StatusServiceUnavailable || business.effects != 2 {
-		t.Fatalf("超過後の PEP: status=%d effects=%d", status, business.effects)
+		t.Fatalf("over budget: status=%d headers=%v body=%v", w.Code, w.Header(), body)
 	}
 	if got := len(f.s.Events.All()); got != eventsBefore {
-		t.Fatalf("超過後のイベント: %d -> %d", eventsBefore, got)
+		t.Fatalf("events: %d -> %d", eventsBefore, got)
 	}
-	// 窓が切れる直前は拒否し、ちょうど期限に達すると同じクライアントで再開できる。
 	limiter.now = limiter.now.Add(60*time.Second - time.Nanosecond)
-	w, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token))
+	w, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "first", approvedParameters))
 	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "1" || body["retry_after_seconds"] != float64(1) {
-		t.Fatalf("窓の直前: status=%d headers=%v body=%v", w.Code, w.Header(), body)
+		t.Fatalf("before window boundary: %d %v", w.Code, body)
 	}
 	limiter.now = limiter.now.Add(time.Nanosecond)
-	if status := business.call(t, token, "d1"); status != http.StatusOK || business.effects != 3 {
-		t.Fatalf("窓の復帰: status=%d effects=%d", status, business.effects)
+	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "first", approvedParameters)); w.Code != http.StatusOK || body["decision"] != true {
+		t.Fatalf("window recovery: %d %v", w.Code, body)
 	}
 }
 
 //spec:covers REQ-OAUTH2-062: 入力不正と認証失敗は予算を消費せず、不許可の評価は消費し、提示トークンや資源では予算を分けない
 func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.T) {
-	f := newResourceAccessFixtureWithLimiter(t, newResourceAccessLimiter(2), "A1")
-	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	f := newApprovedOperationFixtureWithLimiter(t, newResourceAccessLimiter(2))
+	token := f.approvedToken(t)
 	if w, _ := f.evaluate(t, evalResourceServerClient, "wrong", evalForm(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("認証失敗: %d", w.Code)
 	}
@@ -234,9 +210,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token)); w.Code != http.StatusOK || body["decision"] != true {
 		t.Fatalf("許可: %d %v", w.Code, body)
 	}
-	// 割当を見ない REST の規則では資源の識別子で拒否は分かれないので、登録していない関係で拒否させる。
-	denied := evalForm(token)
-	denied.Set("relation", "editor")
+	denied := evalForm("invalid-token")
 	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, denied); w.Code != http.StatusOK || body["decision"] != false {
 		t.Fatalf("不許可: %d %v", w.Code, body)
 	}
@@ -267,7 +241,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token), func(r *http.Request) { r.URL.Path = "/realms/acme/resource-access/evaluate" }); w.Code != http.StatusForbidden {
+	if w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(token), func(r *http.Request) { r.URL.Path = "/realms/acme/resource-access/approval" }); w.Code != http.StatusForbidden {
 		t.Fatalf("別テナント: %d %s", w.Code, w.Body.String())
 	}
 }
@@ -275,7 +249,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-063: 超過で止めた要求の DPoP 証明は次の窓で一度だけ使える
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 	limiter := newResourceAccessLimiter(1)
-	f := newResourceAccessFixtureWithLimiter(t, limiter, "A1")
+	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	key, jwk, _ := tpDPoPKey(t)
 	now := time.Now().UTC()
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(r *http.Request) {
@@ -301,8 +275,10 @@ func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 		t.Fatal("超過した評価がイベントを発行した")
 	}
 	limiter.now = limiter.now.Add(time.Minute)
-	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form); w.Code != http.StatusOK || body["decision"] != true {
+	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form); w.Code != http.StatusOK {
 		t.Fatalf("未消費の証明: %d %v", w.Code, body)
+	} else {
+		requireReason(t, body, oauthdomain.ReasonApprovalRequired)
 	}
 	limiter.now = limiter.now.Add(time.Minute)
 	_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
@@ -310,7 +286,7 @@ func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-062: カウンターの障害と未配線で業務処理と評価イベントを起こさない
-//verify:operation EvaluateResourceAccess: カウンター障害時の 429 と未配線時の 503 のエラー本文
+//verify:operation ApproveResourceAccess: カウンター障害時の 429 と未配線時の 503 のエラー本文
 func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 	for _, unavailable := range []bool{false, true} {
 		t.Run(fmt.Sprint(unavailable), func(t *testing.T) {
@@ -334,19 +310,15 @@ func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 			if unavailable && (w.Header().Get("Retry-After") != "30" || body["retry_after_seconds"] != float64(30)) {
 				t.Fatalf("障害時の再試行指示: headers=%v body=%v", w.Header(), body)
 			}
-			business := f.businessServer(roundTripToEcho{f.s.Echo})
-			if status := business.call(t, token, "d1"); status != http.StatusServiceUnavailable || business.effects != 0 {
-				t.Fatalf("PEP: status=%d effects=%d", status, business.effects)
-			}
-			if got := len(f.s.Events.All()); got != before {
-				t.Fatalf("イベント: %d -> %d", before, got)
+			if len(f.s.Events.All()) != before {
+				t.Fatal("流量制限の障害時に承認のイベントが発行された")
 			}
 		})
 	}
 }
 
 func evalForm(token string) url.Values {
-	return url.Values{"token": {token}, "resource": {agentRevocationResource}, "resource_type": {"document"}, "resource_id": {"d1"}, "relation": {"viewer"}}
+	return approvedForm(token, "operation", approvedParameters)
 }
 
 func requireReason(t *testing.T, body map[string]any, reason string) {
@@ -357,66 +329,6 @@ func requireReason(t *testing.T, body map[string]any, reason string) {
 	}
 }
 
-// businessServer は参照 PEP で包んだ、独立した MCP サーバーの業務処理である。
-type businessServer struct {
-	effects int
-	handler http.Handler
-}
-
-func (f *resourceAccessFixture) businessServer(transport http.RoundTripper) *businessServer {
-	server := &businessServer{}
-	server.handler = pep.Enforcer{
-		EvaluateURL: stack.Issuer + "/realms/default/resource-access/evaluate",
-		ClientID:    evalResourceServerClient, ClientSecret: evalResourceServerSecret,
-		PublicBaseURL: agentRevocationResource,
-		Resource:      agentRevocationResource,
-		HTTPClient:    &http.Client{Transport: transport},
-	}.Protect(func(r *http.Request) pep.Operation {
-		return pep.Operation{ResourceType: "document", ResourceID: strings.TrimPrefix(r.URL.Path, "/documents/"), Relation: "viewer"}
-	}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		server.effects++
-		w.WriteHeader(http.StatusOK)
-	}))
-	return server
-}
-
-func (s *businessServer) call(t *testing.T, token, documentID string) int {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, agentRevocationResource+"documents/"+documentID, http.NoBody)
-	request.Header.Set("Authorization", "Bearer "+token)
-	recorder := httptest.NewRecorder()
-	s.handler.ServeHTTP(recorder, request)
-	return recorder.Code
-}
-
-// 参照 PEP は必要なスコープを持つ要求だけを通し、評価不能と停止後の要求で業務処理を始めない。
-//
-//spec:covers REQ-OAUTH2-062: 必要なスコープ、評価不能と停止の後の業務作用の有無
-func TestExternalPEPStopsBusinessEffectAfterAgentKill(t *testing.T) {
-	f := newResourceAccessFixture(t, "A1")
-	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
-	business := f.businessServer(roundTripToEcho{f.s.Echo})
-
-	if status := business.call(t, token, "d1"); status != http.StatusOK || business.effects != 1 {
-		t.Fatalf("許可の対照: status=%d effects=%d", status, business.effects)
-	}
-	if status := business.call(t, token, "d2"); status != http.StatusOK || business.effects != 2 {
-		t.Fatalf("同じスコープで異なる対象: status=%d effects=%d", status, business.effects)
-	}
-	unavailable := f.businessServer(failingTransport{})
-	if status := unavailable.call(t, token, "d1"); status != http.StatusServiceUnavailable || unavailable.effects != 0 {
-		t.Fatalf("評価不能: status=%d effects=%d", status, unavailable.effects)
-	}
-
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
-
-	if status := business.call(t, token, "d1"); status != http.StatusForbidden || business.effects != 2 {
-		t.Fatalf("停止の後: status=%d effects=%d", status, business.effects)
-	}
-}
-
-// 別のテナントで署名したトークンは、audience と Agent が同じでも評価を通らない。
-//
 //spec:covers REQ-OAUTH2-062: 別のテナントのトークンの拒否
 func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
@@ -432,12 +344,12 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-062: 応答の再利用の禁止、許可の内容、申告した主体を使わないこと
-//verify:operation EvaluateResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
+//verify:operation ApproveResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
 func TestEvaluateResourceAccessContract(t *testing.T) {
-	f := newResourceAccessFixture(t, "A1", "A2")
+	f := newApprovedOperationFixture(t)
 	token, _, err := f.s.Signer.SignAccessToken(f.s.RealmContext(t, "default"), oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A2")}, Sub: agentClientID("A2"),
-		Audiences: []string{agentRevocationResource}, AgentID: "A2",
+		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A1")}, Sub: agentClientID("A1"),
+		Audiences: []string{agentRevocationResource}, AgentID: "A1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -454,9 +366,9 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 		t.Fatalf("不許可でクレームを返した: %v", body)
 	}
 
-	permitted := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	permitted := f.approvedToken(t)
 	recorder, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, evalForm(permitted))
-	if recorder.Code != http.StatusOK || body["decision"] != true || body["scope"] != "tools:read" {
+	if recorder.Code != http.StatusOK || body["decision"] != true || body["approved_operation"] == nil {
 		t.Fatalf("許可: status=%d body=%v", recorder.Code, body)
 	}
 	if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
@@ -471,8 +383,22 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 	}
 	unknownRule := evalForm(permitted)
 	unknownRule.Set("relation", "owner")
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, unknownRule)
-	requireReason(t, body, oauthdomain.ReasonOperationNotRegistered)
+	if w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, unknownRule); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid operation: %d", w.Code)
+	}
+}
+
+func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
+	f := newApprovedOperationFixture(t)
+	token := f.approvedToken(t)
+	for _, path := range []string{"/resource-access/evaluate", "/resource-access/tools"} {
+		w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "unused", approvedParameters), func(r *http.Request) {
+			r.URL.Path = "/realms/default" + path
+		})
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("obsolete path %s returned %d", path, w.Code)
+		}
+	}
 }
 
 // 別の資源宛てのトークン、未束縛のクライアント、無効にした登録を拒否する。
@@ -520,7 +446,7 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
-	f := newResourceAccessFixture(t, "A1")
+	f := newApprovedOperationFixture(t)
 	key, jwk, _ := tpDPoPKey(t)
 	otherKey, otherJWK, _ := tpDPoPKey(t)
 	now := time.Now().UTC()
@@ -553,9 +479,7 @@ func TestEvaluateRequiresSenderProof(t *testing.T) {
 
 	proof := tpDPoPProof(t, key, jwk, tpDPoPProofInput{htm: http.MethodPost, htu: htu, jti: "good", ath: ath, iat: now})
 	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, withProof(proof, htu))
-	if body["decision"] != true {
-		t.Fatalf("正しい証明: %v", body)
-	}
+	requireReason(t, body, oauthdomain.ReasonApprovalRequired)
 	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, withProof(proof, htu))
 	requireReason(t, body, oauthdomain.ReasonSenderProofInvalid)
 }

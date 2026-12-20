@@ -230,17 +230,6 @@ func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subject
 	}}}, f.admin, http.StatusOK)
 }
 
-func (f *publicSetupPath) evaluate(t *testing.T, key *rsa.PrivateKey, evaluator, token string, want bool) {
-	t.Helper()
-	result := f.signedForm(t, key, evaluator, "/resource-access/evaluate", url.Values{
-		"token": {token}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "resource_id": {"read_document"}, "relation": {"invoke"},
-		"tool_impact": {"none"},
-	}, http.StatusOK)
-	if result["decision"] != want {
-		t.Fatalf("resource access=%v, want decision=%v", result, want)
-	}
-}
-
 //spec:covers REQ-OAUTH2-005, REQ-OAUTH2-001, REQ-OAUTH2-006: 登録した User とクライアントでログインと PKCE を通し、本人 API、リフレッシュのローテーションと失効を観測する。
 func TestRegisteredUserUsesAndRevokesOAuthTokens(t *testing.T) {
 	f := newPublicSetupPath(t)
@@ -280,20 +269,26 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 	owner := f.user(t, "public-owner")
 	clientID, key := f.keyClient(t, "read", "client_credentials")
 	agentID := f.agent(t, owner, clientID, "autonomous")
-	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
+	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	f.resource(t, evaluator)
 	f.relation(t, "writes", "agent", agentID)
 	issued := f.signedForm(t, key, clientID, "/token", url.Values{
 		"grant_type": {"client_credentials"}, "scope": {"read mcp.read"}, "resource": {setupResource},
 	}, http.StatusOK)
 	token := setupString(t, issued, "access_token")
-	f.evaluate(t, evaluatorKey, evaluator, token, true)
+	if issued["scope"] != "read mcp.read" {
+		t.Fatalf("issued scopes: %v", issued)
+	}
 	f.relation(t, "deletes", "agent", agentID)
-	f.evaluate(t, evaluatorKey, evaluator, token, false)
+	denied := f.signedForm(t, key, clientID, "/token", url.Values{"grant_type": {"client_credentials"}, "scope": {"mcp.read"}, "resource": {setupResource}}, http.StatusBadRequest)
+	if denied["error"] != "invalid_scope" {
+		t.Fatalf("scope after withdrawal: %v", denied)
+	}
 	f.relation(t, "writes", "agent", agentID)
-	f.evaluate(t, evaluatorKey, evaluator, token, true)
 	f.request(t, http.MethodPost, "/api/admin/v1/agents/"+agentID+"/kill", nil, f.admin, http.StatusNoContent)
-	f.evaluate(t, evaluatorKey, evaluator, token, false)
+	if inactive := f.signedForm(t, key, clientID, "/introspect", url.Values{"token": {token}}, http.StatusOK); inactive["active"] != false {
+		t.Fatalf("revoked identity: %v", inactive)
+	}
 }
 
 //spec:covers REQ-OAUTH2-060, REQ-OAUTH2-062: 管理 API で作成した利用者のトークンは、本人の付与後だけ Agent に委譲でき、主体と行為者を保持し、両者の関係を評価する。
@@ -302,7 +297,7 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	userID := f.user(t, "public-delegator")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, userID, clientID, "autonomous")
-	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
+	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	f.resource(t, evaluator)
 	f.relation(t, "writes", "user", userID)
 	f.relation(t, "writes", "agent", agentID)
@@ -333,9 +328,10 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	if !ok || claims["sub"] != userID || actor["sub"] != clientID || claims["scope"] != "read mcp.read" {
 		t.Fatalf("delegated identity=%v, want user=%s actor=%s and read", claims, userID, clientID)
 	}
-	f.evaluate(t, evaluatorKey, evaluator, token, true)
 	f.relation(t, "deletes", "user", userID)
-	f.evaluate(t, evaluatorKey, evaluator, token, false)
+	if narrowed := exchange(http.StatusOK); narrowed["scope"] != "read" {
+		t.Fatalf("exchange after removing the user assignment: %v", narrowed)
+	}
 	f.request(t, http.MethodPost, "/api/account/v1/agent-delegations/"+agentID+"/revoke", nil, cookie, http.StatusNoContent)
 	denied = exchange(http.StatusBadRequest)
 	if denied["error"] != "invalid_grant" || denied["access_token"] != nil {

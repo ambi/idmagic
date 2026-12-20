@@ -39,7 +39,7 @@ func TestPreparationReturnsTheTiersTheAssignmentSatisfies(t *testing.T) {
 	relations := &stageRelations{allowed: []string{"use_read"}}
 	deps := ResourceAccessDeps{Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations}
 	result, err := EvaluateResourceAccess(context.Background(), deps, preparationRequest("tools/list"), time.Now())
-	if err != nil || !result.Permitted || result.Scope != "docs:read mcp.read" || result.ApprovedOperation != nil || result.TokenExchangeGrant != "" {
+	if err != nil || !result.Permitted || result.Scope != "docs:read mcp.read" || result.ApprovedOperation != nil {
 		t.Fatalf("result = %+v %v", result, err)
 	}
 	if !slices.Equal(relations.got, []string{"use_read", "use_reversible"}) {

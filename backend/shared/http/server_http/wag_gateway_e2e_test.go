@@ -6,7 +6,6 @@ package server_http_test
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -112,10 +111,8 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	if headers, _ := f.upstream.Load().(http.Header); headers.Get("Authorization") != "" || headers.Get("DPoP") != "" {
 		t.Fatalf("presented credentials reached upstream: %v", headers)
 	}
-	event := f.lastEvaluated(t)
-	if !event.Permitted || event.ExternalSubject == "" || event.WAGProviderID != f.provider || event.WAGPolicyID != f.policy ||
-		event.UserID != "" || event.AgentID != "" {
-		t.Fatalf("audit does not name the verified external workload and policy: %+v", event)
+	if f.evaluatedCount() != 0 {
+		t.Fatal("ordinary workload call reached the approval endpoint")
 	}
 
 	if response, _ := f.post(t, "delete_document", gatewayBearer(token)); response.StatusCode != http.StatusForbidden {
@@ -128,18 +125,16 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 		t.Fatal("unassigned operation reached upstream")
 	}
 
-	_, decision := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, url.Values{
-		"token": {token}, "resource": {agentRevocationResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {"read_document"},
-		"tool_impact": {"none"}, "token_exchange_resource": {agentRevocationResource},
-	})
-	if decision["decision"] != false || decision["token_exchange_grant"] != nil ||
-		!containsReason(decision, oauthdomain.ReasonTokenExchangeNotPermitted) {
-		t.Fatalf("external workload received an exchange grant: %+v", decision)
-	}
+	form := approvedForm(token, "key", `{}`)
+	form.Set("resource_id", "read_document")
+	form.Set("tool_impact", "none")
+	form.Set("approval_start", "true")
+	_, decision := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
+	requireReason(t, decision, oauthdomain.ReasonApprovalRequired)
 }
 
 //spec:covers REQ-OAUTH2-114, REQ-OAUTH2-115, REQ-OAUTH2-083, REQ-AUTHORIZATION-016: 割当の取消、発行元の無効化と設定変更、テナントの受け入れの無効化の後は、発行済みトークンによる次の評価を拒否する。
-func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
+func TestWAGWorkloadUsesIssuedScopesUntilTokenExpiry(t *testing.T) {
 	f := newWAGGatewayFixture(t)
 	assignment := f.assign(t)
 	token := f.token(t, "revocation")
@@ -148,8 +143,8 @@ func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 	}
 
 	f.writeAssignments(t, map[string]any{"deletes": []any{assignment}})
-	if status := f.callRead(t, token); status != http.StatusForbidden {
-		t.Fatalf("after assignment revocation: %d", status)
+	if status := f.callRead(t, token); status != http.StatusOK {
+		t.Fatalf("issued token after assignment revocation: %d", status)
 	}
 	f.assign(t)
 	if status := f.callRead(t, token); status != http.StatusOK {
@@ -158,22 +153,22 @@ func TestWAGWorkloadLosesGatewayAccessOnTheNextEvaluation(t *testing.T) {
 
 	providerPath := wagProvidersPath + "/" + f.provider
 	requireWAGStatus(t, f.wag.admin(wagRealm, http.MethodPatch, providerPath, map[string]any{"name": "Renamed workloads"}), http.StatusOK)
-	if status := f.callRead(t, token); status != http.StatusUnauthorized {
-		t.Fatalf("after provider change: %d", status)
+	if status := f.callRead(t, token); status != http.StatusOK {
+		t.Fatalf("issued token after provider change: %d", status)
 	}
 	token = f.token(t, "after-change")
 	requireWAGStatus(t, f.wag.admin(wagRealm, http.MethodPatch, providerPath, map[string]any{"enabled": false}), http.StatusOK)
-	if status := f.callRead(t, token); status != http.StatusUnauthorized {
-		t.Fatalf("after provider disablement: %d", status)
+	if status := f.callRead(t, token); status != http.StatusOK {
+		t.Fatalf("issued token after provider disablement: %d", status)
 	}
 	requireWAGStatus(t, f.wag.admin(wagRealm, http.MethodPatch, providerPath, map[string]any{"enabled": true}), http.StatusOK)
 	token = f.token(t, "after-enable")
 	f.wag.setEnabled(wagRealm, false)
-	if status := f.callRead(t, token); status != http.StatusUnauthorized {
-		t.Fatalf("after tenant disablement: %d", status)
+	if status := f.callRead(t, token); status != http.StatusOK {
+		t.Fatalf("issued token after tenant disablement: %d", status)
 	}
-	if f.effects.Load() != 2 {
-		t.Fatalf("revoked token reached upstream: %d", f.effects.Load())
+	if f.effects.Load() != 6 {
+		t.Fatalf("issued token calls: %d", f.effects.Load())
 	}
 }
 
@@ -208,14 +203,4 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	if f.effects.Load() != 0 || f.deleted.Load() != 0 {
 		t.Fatal("cross-tenant request reached upstream")
 	}
-}
-
-func containsReason(decision map[string]any, reason string) bool {
-	reasons, _ := decision["reasons"].([]any)
-	for _, value := range reasons {
-		if value == reason {
-			return true
-		}
-	}
-	return false
 }

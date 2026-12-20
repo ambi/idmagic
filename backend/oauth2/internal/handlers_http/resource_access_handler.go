@@ -1,8 +1,7 @@
-// /resource-access/evaluate (REQ-OAUTH2-062)
+// /resource-access/approval (REQ-OAUTH2-062)
 package handlers_http
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,7 +10,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
@@ -22,13 +20,9 @@ import (
 )
 
 type resourceAccessResponse struct {
-	Decision             bool                       `json:"decision"`
-	Reasons              []string                   `json:"reasons,omitempty"`
-	Scope                string                     `json:"scope,omitempty"`
-	DelegationMode       oauthdomain.DelegationMode `json:"delegation_mode,omitempty"`
-	AuthorizationDetails []spec.AuthorizationDetail `json:"authorization_details,omitempty"`
-	ApprovedOperation    *approvedOperationResponse `json:"approved_operation,omitempty"`
-	TokenExchangeGrant   string                     `json:"token_exchange_grant,omitempty"`
+	Decision          bool                       `json:"decision"`
+	Reasons           []string                   `json:"reasons,omitempty"`
+	ApprovedOperation *approvedOperationResponse `json:"approved_operation,omitempty"`
 	// AuthorizationRemediation は承認に求める明細で、承認がないか使えない不許可だけが持つ。
 	AuthorizationRemediation *authorizationRemediationResponse `json:"authorization_remediation,omitempty"`
 	// ApprovalRequest は理由が approval_pending のときだけ持つ、起票したか参照した承認リクエストである。
@@ -58,27 +52,7 @@ type approvedOperationResponse struct {
 const (
 	maxOperationKeyLength        = 256
 	maxOperationParametersLength = 64 << 10
-	// 八つの上限と版で 1 KiB 程度に収まる。
-	maxGatewayRuleLength = 4 << 10
 )
-
-// decodeGatewayRule は gateway_rule の JSON を読む。省略は規則の結果のない評価である。
-// 形の検査は評価のユースケースが行い、ここでは未知の項目と大きすぎる本文を断る。
-func decodeGatewayRule(raw string) (*rules.Result, bool) {
-	if raw == "" {
-		return nil, true
-	}
-	if len(raw) > maxGatewayRuleLength {
-		return nil, false
-	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	var result rules.Result
-	if decoder.Decode(&result) != nil || decoder.More() {
-		return nil, false
-	}
-	return &result, true
-}
 
 // validOperationInput は REQ-OAUTH2-065 の形だけを確かめる。鍵を要求するかは規則が決めるので、
 // 空は「規則が求めるときに不足」として扱い、ここでは拒否しない。
@@ -99,7 +73,7 @@ func optionalFormBool(raw string) (bool, bool) {
 	return false, false
 }
 
-func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
+func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 	if err := c.Request().ParseForm(); err != nil {
 		return support.NoStoreJSON(c, http.StatusBadRequest, support.OAuthErrorBody("invalid_request", "form parse"))
 	}
@@ -114,13 +88,12 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		DPoPProof: form("dpop_proof"), HTM: form("htm"), HTU: form("htu"),
 		CertificateThumbprint: form("client_certificate_thumbprint"),
 		OperationKey:          form("operation_key"), OperationParameters: form("operation_parameters"),
-		TokenExchangeResource: form("token_exchange_resource"),
-		RequestID:             logging.RequestIDFromContext(c.Request().Context()),
+		RequestID: logging.RequestIDFromContext(c.Request().Context()),
 	}
 	if in.Resource == "" || len(in.Resource) > 2048 {
 		return support.NoStoreJSON(c, http.StatusBadRequest, support.OAuthErrorBody("invalid_request", "resource is required"))
 	}
-	if !validOperationInput(in.OperationKey, in.OperationParameters) {
+	if in.OperationKey == "" || !validOperationInput(in.OperationKey, in.OperationParameters) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "operation_key or operation_parameters is not acceptable"))
 	}
@@ -130,18 +103,17 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "approval_start or approval_request_id is not acceptable"))
 	}
-	gatewayRule, ruleOK := decodeGatewayRule(form("gateway_rule"))
-	if !ruleOK {
+	if form("gateway_rule") != "" || form("token_exchange_resource") != "" {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
-			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
+			support.OAuthErrorBody("invalid_request", "approval requests do not accept rule results or exchange resources"))
 	}
-	in.GatewayRule = gatewayRule
+	in.ApprovalRequired = true
 	in.ToolImpact = rules.Impact(form("tool_impact"))
 	if _, present := c.Request().PostForm["tool_impact"]; present && !in.ToolImpact.Valid() {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
 	}
-	if in.Token == "" || in.ResourceType == "" || in.ResourceID == "" || in.Relation == "" {
+	if in.Token == "" || in.ResourceType != spec.ResourceTypeMcpOperation || in.ResourceID == "" || in.Relation != spec.RelationMcpInvoke {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "token, resource_type, resource_id and relation are required"))
 	}
@@ -161,17 +133,13 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo,
 		Tokens:  tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore,
-		Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit,
+		Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Emit: d.Emit,
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
 	}, in, time.Now().UTC())
 	if errors.Is(err, tokenusecases.ErrInvalidToolImpact) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
-	}
-	if errors.Is(err, tokenusecases.ErrInvalidGatewayRule) {
-		return support.NoStoreJSON(c, http.StatusBadRequest,
-			support.OAuthErrorBody("invalid_request", "gateway_rule is not acceptable"))
 	}
 	if errors.Is(err, tokenusecases.ErrOperationKeyRequired) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
@@ -188,9 +156,7 @@ func (d Deps) handleEvaluateResourceAccess(c *echo.Context) error {
 			support.OAuthErrorBody("temporarily_unavailable", "the evaluation could not complete"))
 	}
 	response := resourceAccessResponse{
-		Decision: decision.Permitted, Reasons: decision.Reasons, Scope: decision.Scope,
-		DelegationMode: decision.DelegationMode, AuthorizationDetails: decision.AuthorizationDetails,
-		TokenExchangeGrant: decision.TokenExchangeGrant,
+		Decision: decision.Permitted, Reasons: decision.Reasons,
 	}
 	if use := decision.ApprovedOperation; use != nil {
 		response.ApprovedOperation = &approvedOperationResponse{

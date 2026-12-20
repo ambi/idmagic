@@ -17,7 +17,7 @@ func TestAgentOperationStagesPublicSetup(t *testing.T) {
 	owner := f.user(t, "stage-owner")
 	client, key := f.keyClient(t, "openid read write", "client_credentials")
 	agent := f.agent(t, owner, client, "autonomous")
-	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
+	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Documents", "resource": setupResource, "scopes": []string{"read", "write"}}, f.admin, http.StatusCreated)
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Documents", "hosting": "self_hosted", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"]}}}, f.admin, http.StatusCreated)
 	assignment := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": setupString(t, server, "id"), "relation": "use_read", "subject_type": "agent", "subject_id": agent}
@@ -37,30 +37,16 @@ func TestAgentOperationStagesPublicSetup(t *testing.T) {
 	if got := tiers(issued); !slices.Equal(got, []string{"mcp.read"}) {
 		t.Fatalf("scope=%v, want only the read tier", issued["scope"])
 	}
-	token := setupString(t, issued, "access_token")
-	evaluate := func(tool, impact string, want bool) {
-		t.Helper()
-		form := url.Values{"token": {token}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"}, "resource_id": {tool}}
-		if impact != "" {
-			form.Set("tool_impact", impact)
-		}
-		result := f.signedForm(t, evaluatorKey, evaluator, "/resource-access/evaluate", form, http.StatusOK)
-		if result["decision"] != want {
-			t.Fatalf("tool=%s result=%v want=%v", tool, result, want)
-		}
-	}
-	evaluate("read_document", "none", true)
-	evaluate("write_document", "reversible", false)
-	evaluate("delete_document", "", false)
 	if denied := issue("mcp.write", http.StatusBadRequest); denied["error"] != "invalid_scope" {
 		t.Fatalf("tier outside the assigned stage: %v", denied)
 	}
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{assignment}}, f.admin, http.StatusOK)
-	evaluate("read_document", "none", false)
 	if got := tiers(issue("", http.StatusOK)); len(got) != 0 {
 		t.Fatalf("tiers after revocation: %v", got)
 	}
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{assignment}}, f.admin, http.StatusOK)
-	evaluate("read_document", "none", true)
+	if got := tiers(issue("", http.StatusOK)); !slices.Equal(got, []string{"mcp.read"}) {
+		t.Fatalf("tiers after restoring assignment: %v", got)
+	}
 	f.request(t, http.MethodGet, "/api/admin/v1/authorization/model", nil, f.admin, http.StatusNotFound)
 }

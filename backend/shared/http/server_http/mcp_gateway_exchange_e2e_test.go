@@ -172,7 +172,7 @@ func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 // 上流の宛先を外した登録では、許可にならず下流は呼ばれない。
 //
 //spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-117: 交換の許可を得られない呼び出しは上流へ送らない。null の宛先は登録から宛先を除く
-func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
+func TestMcpGatewayDoesNotForwardWhenTheExchangeDestinationIsRemoved(t *testing.T) {
 	f := newExchangeGatewayFixture(t)
 	ctx := context.Background()
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
@@ -183,7 +183,7 @@ func TestMcpGatewayDoesNotForwardWithoutAGrant(t *testing.T) {
 	if cleared, err := f.s.McpGateways.FindByID(ctx, tenancydomain.DefaultTenantID, evalGatewayID); err != nil || cleared.Upstreams[0].Downstream != nil {
 		t.Fatalf("downstream after replacing the upstreams: %+v %v", cleared, err)
 	}
-	if response := f.call(t); response.StatusCode != http.StatusForbidden {
+	if response := f.call(t); response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", response.StatusCode)
 	}
 	if f.decisions.Load() != 0 {

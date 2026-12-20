@@ -2,39 +2,21 @@
 
 ## 概要
 
-この文書は、登録したリソースサーバーが、提示されたアクセストークンで自身の資源への操作を実行してよいかを、業務処理の直前に評価する仕様である。
-
-| 項目 | 内容 |
-| --- | --- |
-| 責務 | リソースサーバーの認証と登録の解決、規則の照合、トークンの検証、送信者制約の確認、割当の判定との合成、Gateway の規則の結果の適用 |
-| 行為者 | 登録したリソースサーバー |
-| 扱わないもの | 割当の判定は [AccessControl](../../authorization/features/check.md) が、ツールの規則の内容と評価、上限の数え上げは [McpGateway](../../mcp-gateway/features/runtime.md#gateway-の規則) が、Agent の発行の上限とポリシーは[ガードレール](guardrail.md)が、業務処理の成功と原子性はリソースサーバーが扱う |
+登録した Gateway は、トークンの検証、段階のスコープ、Gateway の規則から操作の可否を決める。
+人の承認を求めた操作では、IdMagic の承認の API を呼ぶ。
+上流宛のトークンはトークンエンドポイントで交換する。
 
 ## モデル
 
-許可は次の論理積である。
-
-1. 呼び出し元のクライアントを認証でき、そのクライアントに束縛した `McpGateway` があり、要求の `resource` がその Gateway の上流の接続先の `resource` と一致し、その `McpResourceServer` が `Active` である。以下の「登録」はこの接続先を指す。
-2. ツールと MCP の方法（`idmagic_mcp_operation` と `idmagic_mcp_method`）は、すべての接続先の組み込みの操作である。ほかの操作は、要求した `resource_type` と `relation` の組が登録の `access_rules` にある。
-3. 提示されたトークンが有効で、失効しておらず、要求先のテナントのものであり、`aud` が登録の `resource` を含む。
-4. 送信者制約付きのトークンなら、提示の証明が一致する。
-5. ツールと MCP の方法では、トークンが求める段階のスコープを持ち、AccessControl がその段階の接続先の現在の割当から、トークンの主体と行為者を許可する（REQ-OAUTH2-083）。ほかの操作では、トークンのスコープが規則の `scopes` をすべて含む。
-6. 要求が [Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)の結果 `gateway_rule` を持つなら、結果が拒否でも評価不能でもなく、承認要求なら 7 へ進む。
-7. 結果が承認要求なら、[承認した操作の評価](#承認した操作の評価)が許可する。
-8. マネージド型の Gateway の評価なら、その Gateway の[回数の上限](../../mcp-gateway/features/runtime.md#回数の上限)を超えない（[REQ-OAUTH2-092](hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）。
-
-規則の結果は Gateway が決め、IdMagic は 1 から 5 を満たした評価にだけそれを適用する。
-上限は Gateway が数え、評価の入口は上限を受け取らない。
-マネージド型の Gateway は IdMagic の中にあるので、評価の途中の 7 と承認の使用権の記録の間で数える。
-
-主体と行為者は、提示されたトークンだけから導く。
+承認の API は、認証した機密クライアントに束縛した Gateway の有効な接続先と、提示されたトークンを照合する。
+トークンから主体と行為者を導き、提示の証明、現在の割当、承認の明細を確かめる。
 
 | トークン | 主体 | 行為者 |
 | --- | --- | --- |
 | `principal_type` が `agent` | `agent:<agent_id>` | `agent_chain` のうち主体を除く Agent |
 | `principal_type` が `external_workload` | `wag_policy:<発行元 ID>/<発行ポリシー ID>` | なし |
 | サブジェクトが登録されたクライアントでない | `user:<sub>` | `agent_id` と `agent_chain` の Agent |
-| 上のどれでもない | 評価しない | 評価しない |
+| 上のどれでもない | 拒否する | 拒否する |
 
 ## 操作
 
@@ -42,148 +24,96 @@
 
 #### REQ-OAUTH2-083 ツールの実行には、ツールの変更度が求める段階のスコープと、その段階の現在の割当を要求する
 
-- `idmagic_mcp_operation/invoke` とツール名の評価を受けたとき、OAuth2 は、Gateway が申告した `tool_impact` から次の表で段階を選び、トークンがその段階のスコープを持つことと、その関係についての接続先への現在の割当を判定する。
+- 承認の API でツールの操作を受けたとき、OAuth2 は、Gateway が申告した `tool_impact` から次の表で段階を選び、トークンの段階のスコープと現在の割当の両方を確かめる。
 
-| 申告した変更度（`tool_impact`） | 求める段階のスコープ | 判定する関係 | その関係を満たす割当の段階 |
-| --- | --- | --- | --- |
-| `none` | `mcp.read` | `use_read` | 読み取りだけ、取り消せる変更まで、すべて |
-| `reversible` | `mcp.write` | `use_reversible` | 取り消せる変更まで、すべて |
-| `irreversible`、または申告がない | `mcp.destructive` | `use_all` | すべて |
+| 申告した変更度（`tool_impact`） | 求める段階のスコープ | 判定する関係 |
+| --- | --- | --- |
+| `none` | `mcp.read` | `use_read` |
+| `reversible` | `mcp.write` | `use_reversible` |
+| `irreversible`、または申告がない | `mcp.destructive` | `use_all` |
 
-- トークンが求める段階のスコープを持たない場合、OAuth2 は、割当を判定せずに 200 と `decision=false`、理由 `insufficient_scope` を返す。
-- `tool_impact` が三つの値のどれでもないか、`idmagic_mcp_operation/invoke` 以外の操作に添えられた場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- **判断**：割当の単位を、ツールごとと対象ごとから、接続先の全体とツールの分類の段階へ変える。Gateway がなくても効く範囲に割当を限り、ツールと対象の単位の規則は Gateway に置くためである（[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）。申告のないツールを最も広い段階にだけ含めるのは、分類のないツールを読み取りとして扱うと、管理者が確かめていない変更を許すためである。
-- **判断**：ツールの変更度を Gateway の申告として受ける。ツールの集合と変更度の正本は Gateway の規則にあり（ADR-ARCH-008）、申告を偽っても、トークンの段階のスコープと割当の外の段階は使えない。
-- **判断**：スコープと現在の割当の両方を求める。スコープは発行の時点の割当であり、割当の取り消しを次の評価から効かせるために、#223 の失効の通知が入るまで現在の割当も読む。
-- ツールを評価したとき、OAuth2 は、REQ-OAUTH2-062 のトークン、宛先、送信者制約、主体の検査と、Gateway の規則の結果と承認を適用する。
-- `idmagic_mcp_method/access` で `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` の評価を受けたとき、OAuth2 は、トークンが段階のスコープを一つ以上持ち、そのうち一つ以上の段階の現在の割当を持つ主体だけに接続の準備を許可する。
-- トークンが段階のスコープを持たない場合、OAuth2 は、`decision=false` と `insufficient_scope` を返し、接続の準備を許可しない。
-- 接続の準備に利用できる割当がない場合、OAuth2 は、`decision=false` と `operation_assignment_required` を返し、接続の準備を許可しない。
-- 割当かスコープが不許可である場合、OAuth2 は、承認の有無によらず実行を拒否し、承認の使用権を消費しない。
-- 管理者が割当を取り消したとき、OAuth2 は、既発行トークンによる次の操作評価にも現在の割当を適用する。
+- トークンが求める段階のスコープを持たない場合、OAuth2 は、200 と `decision=false`、理由 `insufficient_scope` を返す。
+- `tool_impact` が三つの値のどれでもない場合、OAuth2 は、400 と `invalid_request` で拒否する。
+- 通常のマネージド型の操作では、OAuth2 は、トークンの段階のスコープで判定する。
+- マネージド型の集約の操作では、OAuth2 は、上流の現在の割当も確かめる（REQ-OAUTH2-131）。
 
 #### REQ-OAUTH2-115 外部ワークロードの評価は記録した発行ポリシーへの操作割当で判定する
 
-- [WAG から発行した](workload-authorization-grant.md)トークンを評価するとき、OAuth2 は、トークンに記録した発行ポリシーを主体、行為者を空として、REQ-OAUTH2-083 と REQ-OAUTH2-099 の操作割当とスコープ、Gateway の規則の結果を適用する。
-- 外部ワークロードのトークンが `act` を持つか、発行ポリシーを記録していない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
-- 外部ワークロードの評価で人の承認が必要になった場合、OAuth2 は、承認を起票せず、200 と `decision=false`、理由 `approval_required` を返す。
-- 外部ワークロードの評価で `token_exchange_resource` を受けた場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `token_exchange_not_permitted` を返し、交換の許可を発行しない。
-- 外部ワークロードの評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に外部主体の不透明な `sub`、発行元 ID と発行ポリシー ID を含め、`userId` と `agentId` を含めない。
-- **判断**：主体を個々の外部主体ではなく発行ポリシーにする。ポリシーは署名済みクレームの完全一致で外部ワークロードの集合を決めるので、初回の利用より前に割り当てられ、`workspace` や `agent_id` の違いで区別できる。Google Cloud IAM の principalSet と OpenBao の JWT 認証のロールも、発行元とクレームの条件で権限を与える。
-- **判断**：交換の許可を出さない。外部ワークロードを subject にした Token Exchange は定めていないので、`downstream` を使う Gateway とマネージド型の `token_exchange` は外部ワークロードを転送しない。
-- **判断**：承認を起票しない。外部ワークロードには承認を判断する本人がいない。
+- 外部ワークロードの承認の API と集約の上流の割当を判定するとき、OAuth2 は、トークンに記録した発行ポリシーを主体として使う。
+- 外部ワークロードのトークンで承認の起票か上流宛の交換を求められたとき、OAuth2 は、拒否する。
 
 ### リソースサーバーによる表示可能なツールの取得
 
 #### REQ-OAUTH2-099 ツール一覧の評価は、現在の割当が満たす段階のスコープを返す
 
-- `idmagic_mcp_method/access` の `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` の評価を許可するとき、OAuth2 は、トークンの段階のスコープのうち現在の割当が満たすものだけを、`scope` の段階のスコープとして返す。
-- 割当の確認を完了できない場合、OAuth2 は、部分的なスコープを返さず評価不能にする。
-- 一覧を評価するとき、OAuth2 は、実行引数や対象を必要とする条件と承認を評価せず、承認を消費しない。
-- 接続準備の評価で上流宛の交換を求められ、許可したとき、OAuth2 は、REQ-OAUTH2-079 の登録の交換先だけに既存の単回使用の交換許可を発行する。
-- **判断**：ツール名を返さない。ツールの集合と変更度は Gateway の規則にあり、IdMagic は段階を返して、Gateway が一覧を絞る（REQ-MCPGATEWAY-019）。具体的な引数による規則の結果、承認、上限による最終的な実行可否は呼び出しごとに評価する。
+- マネージド型の集約のツール一覧を作るとき、OAuth2 は、上流の現在の割当が満たす段階のスコープとトークンの段階のスコープの両方を満たすツールを含める（REQ-OAUTH2-130）。
+- マネージド型の直接の接続先のツール一覧を作るとき、OAuth2 は、トークンの段階のスコープで絞る（REQ-MCPGATEWAY-015）。
 
 ### リソースサーバーによるツールカタログの送信
 
 #### REQ-OAUTH2-086 リソースサーバーはツールのカタログを送信でき、カタログは公開設定を変えない (superseded by REQ-OAUTH2-123)
 
-ツールの集合と変更度を接続先の登録に持たず、Gateway の規則に置くようにした（ADR-ARCH-008）。カタログの受信の入口と保存をなくした。
+ツールの集合と変更度は Gateway の規則に置く。
 
 ### リソースサーバーによる操作の評価
 
-#### REQ-OAUTH2-062 登録したリソースサーバーは自身の規則の操作だけを提示トークンで評価できる
+#### REQ-OAUTH2-062 登録した Gateway は提示トークンの主体の承認だけを扱える
 
-- 束縛した Gateway を持つクライアントが、モデルの論理積を満たす操作を評価したとき、OAuth2 は、200 と `Cache-Control: no-store`、`decision=true`、スコープ、`delegation_mode`、`authorization_details` を返し、`ResourceAccessEvaluated` を発行する。
-- 要求の本文が `subject`、`actor`、`tenant_id` を含むとき、OAuth2 は、その値を判定に使わない。
-- 提示されたトークンが無効、失効、期限切れ、別のテナントのものであるか、`aud` が登録の `resource` を含まない場合、OAuth2 は、200 と `decision=false`、理由 `token_rejected` だけを返し、割当の判定を要求しない。
-- 組が `access_rules` にない場合、OAuth2 は、200 と `decision=false`、理由 `operation_not_registered` を返す。
-- 主体か行為者をトークンから導けない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
-- AccessControl が許可しない場合、OAuth2 は、200 と `decision=false`、その理由を返す。
-- MCP のツールと方法以外の操作では、OAuth2 は、トークンが規則の `scopes` を一つでも欠くと、200 と `decision=false`、理由 `scope_subset_of_client_scope` を返す。
-- 不許可を返すとき、OAuth2 は、トークンのクレームを返さない。
+- `POST /resource-access/approval` では、OAuth2 は、`idmagic_mcp_operation/invoke` の承認の起票と参照と消費を行う。
 - クライアントを認証できない場合、OAuth2 は、401 と `invalid_client` で拒否する。
-- 認証したクライアントに束縛した Gateway がないか、要求の `resource` がその Gateway の上流の接続先でないか、その接続先が `Active` でない場合、OAuth2 は、403 と `access_denied` で拒否する。
-- 組が `access_rules` にない評価を受けたとき、OAuth2 は、トークンと提示の証明を確かめ、拒否の理由を `operation_not_registered` のままにする。
-- トークンが有効で提示の証明が成り立ち、主体を導けた評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に、利用者である主体の `userId`、主体か先頭の行為者である Agent の `agentId`、行為者の Agent の `actorChain` を含める。
-- 評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に応答の `X-Request-ID` と同じ `requestId` を含める。
-- トークンが無効か提示の証明が成り立たない評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に主体と Agent を含めない。
-- `gateway_rule` の `outcome` が `allow` か、`gateway_rule` がない操作で、ほかの論理積を満たすとき、OAuth2 は、人の承認を求めずに許可する。
-- `outcome` が `deny` である場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `condition_denied` を返す。
-- `outcome` が `indeterminate` である場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `condition_indeterminate` を返す。
-- `outcome` が `require_approval` である場合、OAuth2 は、REQ-OAUTH2-065 の判定へ進む。
-- `gateway_rule` の `version` が 64 桁の小文字の 16 進でないか、`outcome` が四つの値のどれでもないか、`gateway_rule` が `version` と `outcome` 以外のメンバー（`limits` を含む）を持つ場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- `idmagic_mcp_operation/invoke` 以外の操作に `gateway_rule` が添えられた場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- トークンの拒否、送信者の証明の不正、主体の未解決、割当かスコープの不許可で不許可を返すとき、OAuth2 は、`gateway_rule` の結果を適用せず、記録しない。
-- `gateway_rule` の結果を適用した評価を記録するとき、OAuth2 は、`ResourceAccessEvaluated` に `gatewayRuleVersion` と `gatewayRuleOutcome` を含める。
-- REQ-OAUTH2-065 の操作でないものを許可したとき、OAuth2 は、応答と `ResourceAccessEvaluated` に承認の相関を含めない。
-- `token`、`resource_type`、`resource_id`、`relation` のどれかがない場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- 評価の入口で評価するとき、OAuth2 は、Gateway の規則の上限の回数を読み書きしない。
-- クライアントの認証と入力の検査を通る評価を受けたとき、OAuth2 は、テナントと認証したクライアント ID の組ごとに、`resource_access` ポリシーの固定窓の回数を数え、上限までは評価を続ける。
-- 同じ窓の上限を超えた場合、OAuth2 は、評価せずに 429 と `rate_limited`、`Cache-Control: no-store`、窓の残り秒数を切り上げた同じ値の `Retry-After` と `retry_after_seconds` を返す。
-- 要求元の IP、提示トークン、資源、操作が変わっても認証したクライアントが同じ場合、OAuth2 は、同じ予算を使い、許可と不許可の両方を数える。
-- 制限の設定が省略されているとき、OAuth2 は、一クライアント当たり 1 秒の固定窓で 100 回を上限にし、運用者が API プロセスの `RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS` と `RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS` で正の整数へ変更できるようにする。
-- 共有カウンターを読み書きできない場合、OAuth2 は、評価せずに 429 と `rate_limited`、`Cache-Control: no-store`、30 秒の `Retry-After` と `retry_after_seconds` を返す。
-- レートリミッターが配線されていない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、評価しない。
-- 流量制限で評価しない場合、OAuth2 は、`ResourceAccessEvaluated` を発行せず、DPoP の証明と承認の使用権を消費しない。
-- トークンの状態、失効、割当のストア、提示の証明のリプレイ記録を読めない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、許可しない。
-- **判断**：トークンの拒否の理由を語り分けない。リソースサーバーは拒否の種類で動作を変える必要がなく、語り分けると別の資源宛てのトークンの有効性を知らせることになる。
-- **判断**：応答を再利用させない。停止の保証を「次の評価から不許可」とするためであり、評価の後に確定した業務操作は取り消さない。
-- **判断**：主体を応答ではなく監査イベントへ残す。不許可の試行も記録でき、リソースサーバーへ渡す情報を増やさない。提示の証明が成り立たないトークンの持ち主を記録すると、盗んだトークンの試行が本人の操作に見えるので記録しない。
-- **判断**：規則の結果を Gateway の申告として受け、式を IdMagic で評価しない。規則を持つのは Gateway であり、IdMagic は割当を先に判定するので、申告を偽っても割当の外の操作はできない（[REQ-MCPGATEWAY-017](../../mcp-gateway/features/runtime.md#req-mcpgateway-017-ツールの呼び出しは規則の結果を添えて評価する)）。
-- **判断**：上限を IdMagic ではなく Gateway が数える。上限の一次情報源は Gateway の規則であり、数えるためだけに要求ごとの往復を求めない（[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）。
+- 認証したクライアントに束縛した Gateway がないか、要求の `resource` がその Gateway の上流の接続先でないか、その接続先が有効でない場合、OAuth2 は、403 と `access_denied` で拒否する。
+- 提示されたトークンが無効、失効、期限切れ、別のテナントのものか、`aud` が登録の `resource` を含まない場合、OAuth2 は、200 と `decision=false`、理由 `token_rejected` を返す。
+- OAuth2 は、主体と行為者をトークンから導く。
+- 要求の主体と行為者とテナントの申告を受けたとき、OAuth2 は、その値を使わない。
+- 主体か行為者をトークンから導けない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
+- トークンの段階のスコープと現在の割当が許可する場合、OAuth2 は、REQ-OAUTH2-065 と REQ-OAUTH2-093 に従って承認を起票、参照、消費する。
+- 承認の API の応答では、OAuth2 は、`Cache-Control: no-store` と承認の結果を返す。
+- `token`、`resource_type`、`resource_id`、`relation`、`operation_key` のどれかがない場合、OAuth2 は、400 と `invalid_request` で拒否する。
+- `gateway_rule` か `token_exchange_resource` を伴う要求を受けたとき、OAuth2 は、400 と `invalid_request` で拒否する。
+- クライアントの認証と入力の検査を通る要求を受けたとき、OAuth2 は、テナントとクライアント ID ごとに `resource_access` の固定窓の回数を数える。
+- 固定窓の上限を超えた場合、OAuth2 は、429 と `rate_limited` と残り秒数の `Retry-After` を返し、承認や提示の証明を消費しない。
+- 流量制限の設定が省略されているとき、OAuth2 は、一秒に 100 回の固定窓を適用する。
+- 流量制限の設定を変更するとき、OAuth2 は、正の整数の `RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS` と `RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS` を受け付ける。
+- 共有カウンターの障害では、OAuth2 は、429 と `rate_limited`、30 秒の `Retry-After` を返す。
+- レートリミッターが未配線か必要なストアを読み書きできない場合、OAuth2 は、503 と `temporarily_unavailable` で拒否する。
+- OAuth2 は、承認の結果を `ResourceAccessEvaluated` に記録する。
+- トークンと提示の証明を検証して主体を導けたとき、OAuth2 は、主体と行為者と要求の相関をイベントに含める。
+- 提示の証明が成り立たない場合、OAuth2 は、主体をイベントに含めない。
 
-#### REQ-OAUTH2-063 送信者制約付きのトークンの評価は IdMagic が提示の証明を確かめる
+#### REQ-OAUTH2-063 承認の API は送信者制約付きトークンの提示の証明を確かめる
 
-- DPoP に束縛したトークンの評価で、`dpop_proof` の鍵が束縛と一致し、`htm`、`htu`、`ath`、`iat` が正しく、`htu` が登録の `resource` の配下であるとき、OAuth2 は、証明の `jti` を記録して評価を続ける。
-- mTLS に束縛したトークンの評価で、`client_certificate_thumbprint` が束縛と一致するとき、OAuth2 は、評価を続ける。
-- 証明か拇印がない、一致しない、または再利用された場合、OAuth2 は、200 と `decision=false`、理由 `sender_proof_invalid` を返す。
-- 送信者制約のないトークンの評価で証明を受けたとき、OAuth2 は、証明を検証せず、`jti` を記録しない。
-- **判断**：検証を IdMagic に置く。リソースサーバーの実装漏れが許可へ倒れないようにするためである。mTLS の接続はリソースサーバーが終端するので、拇印は認証済みのリソースサーバーの申告として受ける。
+- DPoP に束縛したトークンで、`dpop_proof` の鍵、`htm`、`htu`、`ath`、`iat` が正しく、`htu` が登録の `resource` の配下であるとき、OAuth2 は、証明の `jti` を共有の保存先に記録する。
+- mTLS に束縛したトークンでは、OAuth2 は、Gateway が終端した接続の証明書の拇印が束縛と一致することを確かめる。
+- 証明がないか、不一致か、再利用された場合、OAuth2 は、200 と `decision=false`、理由 `sender_proof_invalid` を返す。
+- 送信者制約のないトークンでは、OAuth2 は、証明の `jti` を記録しない。
 
-#### REQ-OAUTH2-079 評価は登録の上流の宛先への一回限りの交換の許可を発行できる
+#### REQ-OAUTH2-079 Gateway は登録の上流の宛先へトークンを交換できる
 
-交換先は、要求の `resource` が指す Gateway の上流ごとに一つに決まる。
-以下の「登録の交換先」はこの値を指す。
+Gateway の登録で定めた上流宛に RFC 8693 のトークン交換を行う。
 
 | Gateway の上流 | 交換先 |
 | --- | --- |
-| セルフホスト型で、上流の宛先（REQ-OAUTH2-117）を持つ | 宛先の `resource` |
-| マネージド型で、認証の方式が `token_exchange` | 上流の `upstream_url` |
+| セルフホスト型で上流の宛先を持つ | 宛先の `resource` |
+| マネージド型で認証の方式が `token_exchange` | 上流の `upstream_url` |
 | それ以外 | なし |
 
-- `token_exchange_resource` を持つ評価が REQ-OAUTH2-062 の論理積を満たし、値が登録の交換先と一致するとき、OAuth2 は、`decision=true` と、有効期間が 60 秒で一回だけ使える `token_exchange_grant` を返す。
-- `token_exchange_resource` がない評価を許可したとき、OAuth2 は、`token_exchange_grant` を返さない。
-- `token_exchange_resource` が登録の交換先と一致しないか、登録に交換先がないか、人の承認を求める操作の場合、OAuth2 は、ほかの論理積を満たす評価に 200 と `decision=false`、理由 `token_exchange_not_permitted` を返し、承認の使用権を記録しない。
-- ほかの理由で不許可を返すとき、OAuth2 は、`token_exchange_grant` を返さない。
-- 許可を保存できない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、許可しない。
-- `token_exchange_grant` を伴う Token Exchange を受けたとき、OAuth2 は、許可を発行した評価のクライアント、`subject_token`、宛先のすべてが要求と一致し、期限内で未使用であることを確かめる。
-- 許可を確かめられないか、使用済みか、期限切れか、一致しない場合、OAuth2 は、400 と `invalid_grant` で拒否し、トークンを発行せず、`TokenExchangeRejected` を発行する。
-- 別のクライアント、`subject_token`、宛先の要求を拒否するとき、OAuth2 は、許可を消費しない。
-- 同じ許可の Token Exchange が並行した場合、OAuth2 は、ちょうど一方だけにトークンを発行する。
-- `token_exchange_grant` を `actor_token` か外部ワークロードの `subject_token` とともに受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- 許可を伴う交換で発行したとき、OAuth2 は、`TokenExchanged` の `senderConstraintRebound` を真にする。
-- 許可を伴う Token Exchange の `resource` が、要求したクライアントに束縛した Gateway の、接続先が `Active` の上流の宛先と一致するとき、OAuth2 は、`aud` を宛先の `resource`、スコープを宛先の `scopes` にしたトークンを発行し、リフレッシュトークンを返さない。
-- 上流の宛先への交換が宛先の `scopes` の部分集合の `scope` を含むとき、OAuth2 は、そのスコープで発行する。
-- 上流の宛先への交換が宛先の `scopes` を超える `scope` を含む場合、OAuth2 は、400 と `invalid_scope` で拒否する。
-- 上流の宛先への交換では、OAuth2 は、`subject_token` のスコープの部分集合の検査（REQ-OAUTH2-048）を適用せず、Agent の付与（REQ-OAUTH2-060）を `subject_token` のスコープで確かめる。
-- 上流の宛先への交換では、OAuth2 は、クライアントが Token Exchange のグラントと宛先のスコープを登録していなくても、それらを登録したものとして発行の条件を判定する。
-- 主体が Agent の `subject_token` を許可とともに交換したとき、OAuth2 は、発行するトークンの主体を同じ Agent のままにする。
-- 主体が Agent で、`act` が Gateway に束縛したクライアントだけであるトークンを評価するとき、OAuth2 は、そのクライアントを行為者に数えず、主体を導く。
-- `subject_token` の Agent か利用者を失効させた後の評価と交換では、OAuth2 は、許可を発行せず、発行済みの許可でも交換を拒否する。
-- **判断**：許可を評価に載せる。評価は元の鍵の証明を確かめる唯一の場所であり、登録だけを根拠にすると盗んだトークンをゲートウェイへ持ち込める。
-- **判断**：宛先を上流ごとに一つだけ宣言する。上流ごとに中継する MCP サーバーは一つなので、ツールごとに同じ宛先を繰り返させると、入れ忘れたツールだけが上流で失敗する。ツールごとの宣言と登録のデフォルト値を併せ持つ案は、一つの上流に二つの指定方法を作るので採らない。
-- **判断**：承認の操作へ許可を出さない。交換の派生は承認を引き継がないので、下流で承認の照合が成り立たない。
-- **判断**：有効期間を短くする。許可は呼び出しごとに得るので、再利用する理由がなく、ゲートウェイの鍵の漏洩の影響を抑える。
-- **判断**：上流の宛先への交換は、宛先のスコープを発行する。ゲートウェイのスコープと上流のスコープは別の名前空間で、元のトークンの部分集合に限ると、上流にゲートウェイのスコープ名を受け入れさせるか、ゲートウェイのトークンに上流のスコープを要求させることになる。広げる根拠は、管理者が登録した宛先と、呼び出しごとに評価が出す一回限りの許可である。Microsoft Entra ID の On-Behalf-Of も、管理者の同意をもとに下流の API のスコープを発行する。
-- **判断**：評価用のクライアントのグラントとスコープを宛先から導く。管理者が宛先を登録すれば、クライアントの設定を別の画面で合わせる必要がない。許可を伴わない交換には導かないので、クライアントの権限はゲートウェイの宛先の外へ広がらない。
+- 認証した機密クライアントに束縛された Gateway が、登録の上流の宛先を `resource` として交換するとき、OAuth2 は、元トークンの `aud` がその上流か上流を含む集約の有効な接続先に一致し、元トークンが段階のスコープを持つことを確かめる。
+- 登録済み Gateway の上流宛の交換では、OAuth2 は、Gateway が証明した DPoP か mTLS の鍵へ交換後のトークンを束縛する。
+- 登録済み Gateway の上流宛の交換では、OAuth2 は、トークンの失効、委任の付与、委任の深さの検査を適用する。
+- 登録済み Gateway の上流宛の交換では、OAuth2 は、発行するトークンの宛先を登録の交換先にし、スコープを登録の宛先のスコープか要求された部分集合に限る。
+- OAuth2 は、Gateway の登録から交換グラントと宛先のスコープを導き、交換後のトークンの寿命を 60 秒と元のトークンの残り時間の短い方に限る。
+- Gateway が `actor_token` または外部ワークロードを主体にして交換を求めた場合、OAuth2 は、拒否する。
+- マネージド型の Gateway が人の承認を要する操作と上流交換を併用する場合、OAuth2 は、承認の使用を確定せずに拒否する。
+- OAuth2 は、上流への交換で `TokenExchanged` の `senderConstraintRebound` を真にする。
+- **判断**：Gateway の認証と登録された宛先の照合を交換の根拠とする。元トークンの証明の検証は Gateway を信頼する。この信頼は、管理者がクライアントと上流を束縛する登録の範囲に限る。
 
 ### 承認した操作の評価
 
-`gateway_rule` の結果が承認要求の操作は、人が承認した一回の操作として評価する。
+承認の API へ送る操作は、人が承認した一回の操作として評価する。
 対象は、承認リクエストの `authorization_details` のうち、`type` が組み込みの `idmagic_approved_operation`、`locations` が登録の `resource` を含み、`actions` が `relation` を含み、`identifier` が `resource_id` と等しい明細である。
 引数は明細の `fields` と比べる。
 承認の使用権はリソースサーバーと `operation_key` の組が得る。
-承認リクエストは、Agent が CIBA で起票してトークンへ引き換えるか、執行点の求めで評価が起票してトークンを変えずに識別子で参照する（REQ-OAUTH2-093）。
+承認リクエストは、Agent が CIBA で起票してトークンへ引き換えるか、執行点の求めで承認の API が起票してトークンを変えずに識別子で参照する（REQ-OAUTH2-093）。
 
 | 状況 | 結果 |
 | --- | --- |
@@ -199,12 +129,12 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 
 #### REQ-OAUTH2-065 承認が必要な操作は承認と同じ対象と引数で一度だけ許可する
 
-- `gateway_rule` の結果が承認要求の操作で、REQ-OAUTH2-062 の論理積を満たし、トークンの承認リクエストの明細が操作と一致し、`operation_parameters` が明細の `fields` と等しく、使用権が未使用か同じ組のものであるとき、OAuth2 は、200 と `decision=true`、`approved_operation` の `approval_request_id`、`operation_digest`、`replayed` を返し、それらを載せた `ResourceAccessEvaluated` を発行する。
+- 承認の API へ送る操作で、REQ-OAUTH2-062 の論理積を満たし、トークンの承認リクエストの明細が操作と一致し、`operation_parameters` が明細の `fields` と等しく、使用権が未使用か同じ組のものであるとき、OAuth2 は、200 と `decision=true`、`approved_operation` の `approval_request_id`、`operation_digest`、`replayed` を返し、それらを載せた `ResourceAccessEvaluated` を発行する。
 - `operation_parameters` と `fields` を比べるとき、OAuth2 は、キーの順序と空白を無視し、文字列を正規化せず、どちらもないものを等しいものとして扱う。
 - 明細が一致しないか、引数が等しくない場合、OAuth2 は、200 と `decision=false`、理由 `approved_operation_mismatch` を返し、使用権を記録しない。
 - `operation_parameters` が JSON のオブジェクトでないか、キーが重複するか、絶対値が 2 の 53 乗以上の数か有効桁が 15 桁を超える数を含む場合、OAuth2 は、200 と `decision=false`、理由 `approved_operation_mismatch` を返す。
 - 承認要求の操作で、REQ-OAUTH2-093 の参照も起票も伴わず、トークンが CIBA の承認から発行されたものでないか、`idmagic_approved_operation` の一致する明細を持たないか、トークン交換で派生したものである場合、OAuth2 は、REQ-OAUTH2-062 の割当の判定の後に、200 と `decision=false`、理由 `approval_required` を返す。
-- 承認要求でない操作を許可するとき、OAuth2 は、トークンが持つ承認の使用権を記録しない。
+- マネージド型の Gateway が承認を求めない操作を許可するとき、OAuth2 は、トークンが持つ承認の使用権を記録しない。
 - 承認リクエストの `expires_at` を過ぎたか、承認リクエストが残っていないか、トークンの主体とクライアントが承認リクエストと異なる場合、OAuth2 は、200 と `decision=false`、理由 `approval_expired` を返す。
 - 別の `operation_key` で使用権が記録済みの場合、OAuth2 は、200 と `decision=false`、理由 `approval_already_used` を返す。
 - 別の `operation_key` の要求が並行した場合、OAuth2 は、ちょうど一方だけを許可する。
@@ -223,7 +153,7 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 - **判断**：承認の明細を組み込みの一つの型にする。承認を求めるかどうかを決めるのは Gateway の規則であり、明細の型ごとの検証と表示を管理者に定義させる必要がない。
 - **判断**：使用の期限をトークンの期限で延ばさない。人が判断した有効期間を超えて操作を実行させないためである。
 
-#### REQ-OAUTH2-093 評価は承認を起票でき、起票した承認を参照する評価をトークンを差し替えずに一度だけ許可する
+#### REQ-OAUTH2-093 承認の API は起票と参照と単回使用を扱う
 
 - **上位の要件**：[REQ-OAUTH2-065](#req-oauth2-065-承認が必要な操作は承認と同じ対象と引数で一度だけ許可する)
 - 承認が必要な操作で、`approval_start` が `true` の評価がほかの論理積を満たし、トークンの主体が利用者で、トークンが CIBA の承認から発行されたものでなく、`approval_request_id` を伴わないとき、OAuth2 は、明細を組み立てた `Pending` の承認リクエストを有効期間 600 秒で作り、本人のメールアドレスへ承認の依頼を通知し、200 と `decision=false`、理由 `approval_pending`、`approval_request` の `id`、`status`、`expires_at`、`approval_uri` を返す。
@@ -243,12 +173,11 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 - 参照した承認リクエストの明細か引数が一致しない場合、OAuth2 は、200 と `decision=false`、理由 `approved_operation_mismatch` を返し、起票しない。
 - 参照した承認リクエストの使用権が別の `operation_key` で記録済みの場合、OAuth2 は、200 と `decision=false`、理由 `approval_already_used` を返す。
 - トークンの主体が Agent である場合、OAuth2 は、起票せず、REQ-OAUTH2-065 の `approval_required` の応答を返す。
-- トークンの拒否、送信者の証明の不正、規則にない操作、主体の未解決、割当かスコープの不許可、規則の拒否か評価不能、交換の不許可で不許可を返すとき、OAuth2 は、起票せず、承認リクエストを参照しない。
-- 承認が必要でない操作で `approval_start` か `approval_request_id` を受けたとき、OAuth2 は、それらを読まずに評価する。
+- トークンの拒否、送信者の証明の不正、主体の未解決、割当かスコープの不許可で不許可を返すとき、OAuth2 は、起票せず、承認リクエストを参照しない。
 - 起票か保留中の参照で不許可を返すとき、OAuth2 は、`ResourceAccessEvaluated` にその承認リクエストの `approvalRequestId` を含める。
 - `approval_start` が `true` と `false` のどちらでもないか、`approval_request_id` が UUID でない場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - 承認ストアを読み書きできない場合、OAuth2 は、503 と `temporarily_unavailable` を返し、許可も起票もしない。
-- **判断**：起票を評価に統合する。DPoP の証明は一回しか使えず、執行点は一つの要求で評価と起票を別々に呼べない。評価と起票の間で状態が変わることもない。
+- **判断**：起票、参照、消費を一つの入口に置く。DPoP の証明は一回しか使えず、Gateway は一回の操作でこの API を一回だけ呼ぶ。
 - **判断**：承認をトークンではなく承認リクエストに置く。汎用の MCP クライアントはトークンを差し替えず、承認それ自体は許可を与えず、再評価で判定する。
 - **判断**：参照できる承認を、同じ登録が同じ利用者、クライアント、Agent の評価で起票したものに限る。CIBA の承認と他人の承認を、識別子を知るだけで使わせない。
 - **判断**：起票を割当の判定などの後に置く。権限のない呼び出し元に本人へのメールを送らせない。
@@ -257,42 +186,17 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 
 ## 品質
 
-評価の応答時間は [SLO-RESOURCE-ACCESS-LATENCY](../../../requirements/quality.md#サービス目標) に従う。
-処理量の局所測定は [CAP-RESOURCE-ACCESS-THROUGHPUT](../../../requirements/quality.md#リソースアクセス評価の局所測定) に従い、本番のキャパシティ受入れとは区別する。
+承認の応答時間は [SLO-RESOURCE-ACCESS-LATENCY](../../../requirements/quality.md#サービス目標) に従う。
 
 ## セキュリティ上の考慮
 
-`gateway_rule` は評価用クライアントを持つ Gateway の申告であり、IdMagic は引数と規則の内容を確かめない。
-申告を偽る Gateway は規則による拒否と承認を外せ、上限は Gateway が数えるので、規則は Agent の行動を抑えるものであり、Gateway を管理する者を抑えない。
-
-`fields` は承認の画面に表示し、トークンにも載る。
-シークレットの値は `fields` に入れず、必要なら資源と取り決めた鍵付きハッシュを置く。
-監査イベントは `operation_digest` だけを持ち、`operation_key` の平文と引数を持たない。
-
-評価による起票は、割当の判定を通った呼び出し元に本人へのメールを送らせる。
-同じ操作の重複を除き、保留中の件数を一人当たり 10 件に限るが、上限までの通知は防がない。
-`approval_uri` は承認リクエストの UUID だけを含み、開いた者がアカウントポータルで本人として認証されなければ内容も判断も得られない。
-承認リクエストの識別子は秘密ではなく、参照する評価は利用者、クライアント、Agent、登録の一致を IdMagic で確かめる。
-
-この入口は、管理 API の診断の経路とは別である。
-リソースサーバーは、提示されたトークンの主体についてだけ、自身が登録した種類の資源を尋ねられる。
-任意の主体の権限を探索する経路はない。
-
-`token_exchange_grant` は送信者制約の保証を弱める値で、ログと監査イベントへ出さず、PostgreSQL にはハッシュだけを保存する。
-
-`Disabled` にした登録、登録の削除、クライアントの削除は、次の評価から効く。
-
-`tool_impact` も Gateway の申告である。
-申告を偽る Gateway は、取り消せない変更のツールを読み取りとして申告し、読み取りだけの主体に呼ばせられる。
-接続先の外のツールと、割当のない主体には呼ばせられない。
-ツールの変更度の正本は Gateway の規則なので、これは規則と同じく Gateway を管理する者の責任であり、承認の画面は申告であることを示す。
+承認の明細と主体は提示されたトークンに束縛する。
+保留中の承認を本人だけが開けるようにし、同じ利用者、クライアント、Agent、接続先、操作の承認だけを消費する。
+Gateway の資格情報を守る責任は Gateway の管理者が持つ。
 
 ## 実現方式
 
 ### アーキテクチャ
 
-OAuth2 が入口と編成を持ち、割当の判定は公開ポート `RelationChecker` を通して AccessControl へ委ねる。
-失効の判定は `/introspect` と同じ検査を通す。
-Gateway の規則の式を評価せず、上限を数えない。
-マネージド型の Gateway の規則の評価と上限の数え上げは、セルフホスト型と共有の計算で行う（[Gateway の規則](../../mcp-gateway/features/runtime.md#gateway-の規則)）。
-リソースサーバーとは公開の HTTP 契約だけで結ぶ。参照の実装は `examples/resource-server-pep` にある。
+OAuth2 は承認の起票と参照と使用を編成し、現在の割当は `RelationChecker` へ委ねる。
+Gateway は通常の操作をトークンと規則で判定し、承認を要する操作だけ承認の API を呼ぶ。

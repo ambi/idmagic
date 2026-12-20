@@ -44,7 +44,7 @@ API のメトリクス収集対象が区分を通じて一つ以上利用可能�
 | SLO-PAR-LATENCY | `POST /par` | p99 ≤ 200 ms | `http_request_duration_seconds` |
 | SLO-TOKEN-LATENCY | `POST /token` | p99 ≤ 300 ms | `http_request_duration_seconds` |
 | SLO-INTROSPECT-LATENCY | `POST /introspect` | p99 ≤ 50 ms | `http_request_duration_seconds` |
-| SLO-RESOURCE-ACCESS-LATENCY | `POST /resource-access/evaluate` | p99 ≤ 100 ms | `http_request_duration_seconds` |
+| SLO-RESOURCE-ACCESS-LATENCY | `POST /resource-access/approval` | p99 ≤ 100 ms | `http_request_duration_seconds` |
 | SLO-REVOKE-LATENCY | `POST /revoke` | p99 ≤ 100 ms | `http_request_duration_seconds` |
 | SLO-USERINFO-LATENCY | `GET` と `POST /userinfo` | p99 ≤ 100 ms | `http_request_duration_seconds` |
 | SLO-DISCOVERY-LATENCY | OIDC Discovery と OAuth Authorization Server Metadata | p99 ≤ 20 ms | `http_request_duration_seconds` |

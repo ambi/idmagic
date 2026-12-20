@@ -1,9 +1,8 @@
-// /resource-access/evaluate の中核 (REQ-OAUTH2-062、REQ-OAUTH2-063)。
+// 承認の API とマネージド型 Gateway の判定 (REQ-OAUTH2-062、REQ-OAUTH2-063)。
 package usecases
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -66,8 +65,6 @@ type ResourceAccessDeps struct {
 	Approvals approvalports.ApprovalRequestStore
 	// Limiter はマネージド型の Gateway の上限を数える。上限を持つ評価を未配線で許可しない (REQ-OAUTH2-092)。
 	Limiter rlports.RateLimiter
-	// Grants は交換の許可を保存する。交換を求める評価を未配線で許可しない。
-	Grants oauthports.TokenExchangeGrantStore
 	// Recipients と Notifier は評価が起票した承認を本人へ知らせる。ApprovalURL はアカウントポータルの
 	// 承認の画面で、起票を求める評価に必須である (REQ-OAUTH2-093)。
 	Recipients  ApprovalRecipients
@@ -103,14 +100,20 @@ type ResourceAccessRequest struct {
 	OperationParameters   string
 	// GatewayRule は Gateway の規則の結果で、ツールの呼び出しでだけ持つ。
 	GatewayRule *rules.Result
+	// ApprovalRequired は承認専用の HTTP 入口で設定する。
+	ApprovalRequired bool
+	// LocalGateway は通常の直接呼び出しをトークンの段階で判定する。
+	LocalGateway bool
+	// AggregateListCaller は集約の一覧要求で既に検証したトークンである。同じ証明を各上流で再消費しない。
+	AggregateListCaller *oauthports.IntrospectionResult
 	// ToolImpact は Gateway の規則が宣言したツールの変更度で、ツールの呼び出しでだけ持つ。空は申告がないことを表す
 	// (REQ-OAUTH2-083)。
 	ToolImpact rules.Impact
 	// Limits はマネージド型の Gateway が評価の途中で数える、そのツールの上限である (REQ-OAUTH2-092)。評価の入口は
 	// 上限を受け取らないので、HTTP の要求からは設定しない。
 	Limits []rules.Limit
-	// TokenExchangeResource は許可の後に交換する宛先である (REQ-OAUTH2-079)。
-	TokenExchangeResource string
+	// ExchangeRequested はマネージド型が上流のトークン交換を行う操作を表す。
+	ExchangeRequested bool
 	// RequestID は応答の X-Request-ID と同じ値で、監査イベントの相関に使う。
 	RequestID string
 	// ApprovalStart は、承認が足りないときに承認リクエストを起票させる。ApprovalRequestID は、
@@ -136,8 +139,6 @@ type ResourceAccessDecision struct {
 	DelegationMode       oauthdomain.DelegationMode
 	AuthorizationDetails []spec.AuthorizationDetail
 	ApprovedOperation    *ApprovedOperationUse
-	// TokenExchangeGrant は宛先への一回限りの交換の許可で、ログと監査へ出さない。
-	TokenExchangeGrant string
 	// Remediation は承認がないか使えないことで拒否したときだけ持つ、承認に求める明細である。
 	// 要求と登録の写しであり、トークンのクレームを含まない (REQ-OAUTH2-065)。
 	Remediation []spec.AuthorizationDetail
@@ -223,9 +224,8 @@ func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accesspor
 // evaluationTarget は評価の対象である。server は規則、上限、交換先を持つ接続先で、presented はトークンが
 // 宛てられた接続先である。集約を経た要求でだけ二つは異なる (REQ-OAUTH2-131)。
 type evaluationTarget struct {
-	server           *oauthdomain.McpResourceServer
-	presented        *oauthdomain.McpResourceServer
-	exchangeResource string
+	server    *oauthdomain.McpResourceServer
+	presented *oauthdomain.McpResourceServer
 }
 
 func (t evaluationTarget) viaAggregate() bool { return t.presented.ID != t.server.ID }
@@ -247,9 +247,6 @@ func resolveGatewayTarget(ctx context.Context, deps ResourceAccessDeps, in Resou
 	}
 	target := evaluationTarget{server: server, presented: server}
 	upstream, isUpstream := gateway.UpstreamForResourceServer(server.ID)
-	if isUpstream {
-		target.exchangeResource = upstream.TokenExchangeResource()
-	}
 	if in.AggregateResource == "" {
 		return target, nil
 	}
@@ -285,7 +282,7 @@ func activeGatewayServer(ctx context.Context, deps ResourceAccessDeps, gateway *
 func evaluateForServer(
 	ctx context.Context, deps ResourceAccessDeps, target evaluationTarget, in ResourceAccessRequest, now time.Time,
 ) (ResourceAccessDecision, evaluationAudit, error) {
-	server, presented, exchangeResource := target.server, target.presented, target.exchangeResource
+	server, presented := target.server, target.presented
 	// 承認は MCP クライアントが見た接続先とツール名で扱う。集約では上流ごとのツール名を区別するため、
 	// 名前空間付きの名前を識別子にする (REQ-OAUTH2-131)。
 	approvalIn := in
@@ -312,22 +309,38 @@ func evaluateForServer(
 		}
 		return reason
 	}
-	token, err := deps.Tokens.IntrospectAccessToken(ctx, in.Token)
-	if err != nil {
-		return ResourceAccessDecision{}, evaluationAudit{}, err
+	token := in.AggregateListCaller
+	proofVerified := in.LocalGateway && target.viaAggregate() && in.ResourceType == spec.ResourceTypeMcpMethod && in.ResourceID == "tools/list" && token != nil
+	if !proofVerified {
+		var err error
+		token, err = deps.Tokens.IntrospectAccessToken(ctx, in.Token)
+		if err != nil {
+			return ResourceAccessDecision{}, evaluationAudit{}, err
+		}
 	}
-	if token == nil || !token.Active || !slices.Contains(token.Aud, presented.Resource) {
+	if token == nil || !token.Active || !slices.Contains(token.Aud, presented.Resource) || (in.LocalGateway && token.Exp <= now.Unix()) {
 		return denyResourceAccess(reasonFor(oauthdomain.ReasonTokenRejected)), evaluationAudit{}, nil
 	}
 	audit := evaluationAudit{tokenID: token.JTI}
-	proved, err := senderProofHolds(ctx, deps, presented, token, in, now)
-	if err != nil {
-		return ResourceAccessDecision{}, audit, err
+	if !proofVerified {
+		proved, err := senderProofHolds(ctx, deps, presented, token, in, now)
+		if err != nil {
+			return ResourceAccessDecision{}, audit, err
+		}
+		if !proved {
+			return denyResourceAccess(reasonFor(oauthdomain.ReasonSenderProofInvalid)), audit, nil
+		}
 	}
-	if !proved {
-		return denyResourceAccess(reasonFor(oauthdomain.ReasonSenderProofInvalid)), audit, nil
+	approvalRequired := in.ApprovalRequired || (in.GatewayRule != nil && in.GatewayRule.Outcome == rules.RequireApproval)
+	var subject accessports.PrincipalRef
+	var actors []accessports.PrincipalRef
+	var resolved bool
+	var err error
+	if in.LocalGateway && !approvalRequired && !target.viaAggregate() {
+		subject, actors, resolved = principalsFromClaims(token)
+	} else {
+		subject, actors, resolved, err = principalsFromToken(ctx, deps, in.TenantID, token)
 	}
-	subject, actors, resolved, err := principalsFromToken(ctx, deps, in.TenantID, token)
 	if err != nil {
 		return ResourceAccessDecision{}, audit, err
 	}
@@ -344,9 +357,21 @@ func evaluateForServer(
 	}
 	scope := token.Scope
 	// 集約を経た要求は、集約の接続先と上流の接続先の両方の割当を求める (REQ-OAUTH2-131)。
-	assigned := []*oauthdomain.McpResourceServer{server}
-	if target.viaAggregate() {
-		assigned = append(assigned, presented)
+	var assigned []*oauthdomain.McpResourceServer
+	if !in.LocalGateway || approvalRequired {
+		assigned = append(assigned, server)
+		if target.viaAggregate() {
+			assigned = append(assigned, presented)
+		}
+	} else if target.viaAggregate() {
+		assigned = append(assigned, server)
+	}
+	if in.LocalGateway {
+		scopes := strings.Fields(scope)
+		if (operation.Tool && !spec.McpScopeHolds(scopes, spec.McpRequiredScope(string(in.ToolImpact)))) ||
+			(operation.Preparation && !slices.ContainsFunc(scopes, spec.IsMcpTierScope)) {
+			return denyResourceAccess(reasonInsufficientScope), audit, nil
+		}
 	}
 	for _, checked := range assigned {
 		if operation.Preparation {
@@ -370,7 +395,6 @@ func evaluateForServer(
 	}
 	// Gateway の規則の結果は、トークンと割当が許可した評価にだけ適用し、記録する (REQ-OAUTH2-062)。
 	// 権限のない呼び出し元には、規則の結果も承認の要否も知らせない。
-	approvalRequired := false
 	if gatewayRule := in.GatewayRule; gatewayRule != nil {
 		audit.gatewayRuleVersion, audit.gatewayRuleOutcome = gatewayRule.Version, gatewayRule.Outcome
 		switch gatewayRule.Outcome {
@@ -380,20 +404,21 @@ func evaluateForServer(
 			return denyResourceAccess(oauthdomain.ReasonConditionIndeterminate), audit, nil
 		case rules.RequireApproval:
 			approvalRequired = true
-			holds := oauthdomain.HoldsApprovedOperationDetail(token.AuthorizationDetails, presented.Resource, approvalIn.Relation, approvalIn.ResourceID)
-			if !byReference && (token.ApprovalRequestID == "" || !holds) {
-				return denyApproval(presented, approvalIn, oauthdomain.ReasonApprovalRequired), audit, nil
-			}
-			if in.OperationKey == "" {
-				return ResourceAccessDecision{}, audit, ErrOperationKeyRequired
-			}
+		}
+	}
+	if approvalRequired {
+		holds := oauthdomain.HoldsApprovedOperationDetail(token.AuthorizationDetails, presented.Resource, approvalIn.Relation, approvalIn.ResourceID)
+		if !byReference && (token.ApprovalRequestID == "" || !holds) {
+			return denyApproval(presented, approvalIn, oauthdomain.ReasonApprovalRequired), audit, nil
+		}
+		if in.OperationKey == "" {
+			return ResourceAccessDecision{}, audit, ErrOperationKeyRequired
 		}
 	}
 	// 承認の使用権と上限の回数を減らす前に断る。交換先は登録が一つだけ決める (REQ-OAUTH2-079)。
 	// 交換の派生は承認を引き継がないので、承認の操作には出さない。
 	// 外部ワークロードを subject にした交換は定めていないので、許可を出さない (REQ-OAUTH2-115)。
-	if in.TokenExchangeResource != "" && (approvalRequired || in.TokenExchangeResource != exchangeResource || token.JTI == "" ||
-		token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
+	if in.ExchangeRequested && (approvalRequired || token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload) {
 		return denyResourceAccess(oauthdomain.ReasonTokenExchangeNotPermitted), audit, nil
 	}
 	var approval *matchedApproval
@@ -437,16 +462,11 @@ func evaluateForServer(
 		}
 		approved = use
 	}
-	grant, err := issueTokenExchangeGrant(ctx, deps, in, token.JTI, now)
-	if err != nil {
-		return ResourceAccessDecision{}, audit, err
-	}
 	return ResourceAccessDecision{
-		Permitted:          true,
-		Caller:             token,
-		ApprovedOperation:  approved,
-		TokenExchangeGrant: grant,
-		Scope:              scope,
+		Permitted:         true,
+		Caller:            token,
+		ApprovedOperation: approved,
+		Scope:             scope,
 		DelegationMode: oauthdomain.DeriveDelegationMode(oauthdomain.DelegationSubject{
 			Sub: token.Sub, ClientID: token.ClientID, PrincipalType: token.PrincipalType, Act: token.Act,
 		}),
@@ -454,22 +474,27 @@ func evaluateForServer(
 	}, audit, nil
 }
 
-// issueTokenExchangeGrant は許可の判断の後に許可を保存する。保存できなければ評価不能にし、値のない許可を返さない。
-func issueTokenExchangeGrant(ctx context.Context, deps ResourceAccessDeps, in ResourceAccessRequest, subjectTokenID string, now time.Time) (string, error) {
-	if in.TokenExchangeResource == "" {
-		return "", nil
+// principalsFromClaims は Gateway の監査と上限に使う主体を検証済みのクレームから導く。
+func principalsFromClaims(token *oauthports.IntrospectionResult) (accessports.PrincipalRef, []accessports.PrincipalRef, bool) {
+	if token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		if token.WAG == nil || len(token.Act) > 0 {
+			return accessports.PrincipalRef{}, nil, false
+		}
+		return accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeWAGPolicy, ID: token.WAG.PolicySubjectID()}, nil, true
 	}
-	if deps.Grants == nil {
-		return "", ErrResourceAccessNotConfigured
+	subject := accessports.PrincipalRef{Type: "user", ID: token.Sub}
+	if token.PrincipalType == oauthdomain.PrincipalTypeAgent && token.AgentID != "" {
+		subject = accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeAgent, ID: token.AgentID}
+	} else if token.Sub == "" || token.Sub == token.ClientID {
+		return accessports.PrincipalRef{}, nil, false
 	}
-	grant := rand.Text()
-	if err := deps.Grants.Save(ctx, oauthdomain.HashTokenExchangeGrant(grant), oauthdomain.TokenExchangeGrant{
-		ClientID: in.ClientID, SubjectTokenID: subjectTokenID, Resource: in.TokenExchangeResource,
-		ExpiresAt: now.Add(oauthdomain.TokenExchangeGrantTTL),
-	}); err != nil {
-		return "", err
+	var actors []accessports.PrincipalRef
+	for _, agentID := range oauthdomain.MergeAgentChain([]string{token.AgentID}, token.AgentChain) {
+		if subject.Type != oauthdomain.PrincipalTypeAgent || agentID != subject.ID {
+			actors = append(actors, accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeAgent, ID: agentID})
+		}
 	}
-	return grant, nil
+	return subject, actors, true
 }
 
 // enforceResourceAccessLimits は、マネージド型の Gateway が渡した上限を数える順に数え、超えた上限を返す

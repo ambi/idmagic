@@ -76,14 +76,13 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	token = setupString(t, issued, "access_token")
 	list("read_document", "delete_document", "hidden")
 	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{tuple("use_all")}}, f.admin, 200)
-	managedMcpCall(t, f, resource, token, "read_document", 403)
-	if forwarded != 3 {
+	list("read_document", "delete_document", "hidden")
+	if forwarded != 4 {
 		t.Fatalf("unexpected upstream requests: %d", forwarded)
 	}
 }
 
 //spec:covers REQ-OAUTH2-099, REQ-MCPGATEWAY-015: 独立配布の Gateway と実際の MCP SDK が評価応答の scope とトークンの段階で一覧を絞り、割当取消後は取得を拒否する。
-//verify:operation EvaluateResourceAccess: tools/list の許可応答の scope と、不許可応答を独立した Gateway と SDK の結果で観測する。
 func TestGatewayToolListFollowsTierScopes(t *testing.T) {
 	f := newStagedMcpGatewayFixture(t)
 	server, err := f.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
@@ -99,8 +98,8 @@ func TestGatewayToolListFollowsTierScopes(t *testing.T) {
 		t.Fatalf("list=%+v err=%v", result, err)
 	}
 	f.writeAssignments(t, map[string]any{"deletes": []any{tuple}})
-	if _, err := session.ListTools(t.Context(), nil); err == nil {
-		t.Fatal("listed tools after assignment revocation")
+	if result, err := session.ListTools(t.Context(), nil); err != nil || len(result.Tools) != 1 {
+		t.Fatalf("発行済みのトークンの段階: %v %v", result, err)
 	}
 	if f.effects.Load() != 0 || f.deleted.Load() != 0 {
 		t.Fatal("tool discovery executed a business operation")

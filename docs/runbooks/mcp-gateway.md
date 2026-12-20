@@ -171,26 +171,21 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 ## トークンの手元の検証と評価を呼ばない構成
 
-ゲートウェイは、評価の前にトークンと DPoP の証明を手元で検証する（REQ-MCPGATEWAY-018）。
+ゲートウェイは、トークンと DPoP の証明を手元で検証する（REQ-MCPGATEWAY-018）。
 鍵は `idmagic.realm_url` の Discovery の `jwks_uri` から取り、未知の鍵 ID を見たときに取り直す（30 秒に一回まで）。
 IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒待ってから呼び直させる。
 
 ツールの呼び出しは、`impact` が求める段階のスコープをトークンが持つかを手元で判定し、持たなければ評価を呼ばずに 403 と求めるスコープを返す（REQ-MCPGATEWAY-019）。
 割当の段階を広げても、発行済みのトークンの段階のスコープは広がらない。MCP クライアントにトークンを取り直させる。
-割当の縮小と取消は、評価を呼ぶ構成では次の要求から効く。
-
-`idmagic.evaluate: false` にすると、評価を呼ばず、手元の検証と段階の判定と `deny_when` と上限だけで転送する（REQ-MCPGATEWAY-020）。
-評価用のクライアントの資格情報は要らない。
-次の点に注意する。
-
-- 割当の縮小と取消は、トークンの有効期間（600 秒）まで反映されない。
-- `require_approval`、`require_approval_when`、`downstream` を書くと起動しない。上限（`limits`）は書ける。
-- 監査ログの `evaluation_request_id` は空になり、IdMagic に `ResourceAccessEvaluated` は残らない。
+割当の縮小と取消は、通常の操作では接続先のトークンの有効期間まで遅れる。
+承認を求める操作では、IdMagic の承認の API が現在の割当と失効を確かめる。
+`require_approval`、`require_approval_when` または `downstream` を使う構成では、Gateway に束縛した機密クライアントの資格情報を設定する。
+通常の要求の監査ログでは `evaluation_request_id` が空になる。
 
 ## 監査ログと評価の記録の突き合わせ
 
 ゲートウェイは要求ごとに、`kind` が `mcp_gateway_request` の 1 行を標準出力へ書く（REQ-MCPGATEWAY-006）。
-ゲートウェイの記録は主体と Agent を持たないので、誰の呼び出しかは IdMagic の `ResourceAccessEvaluated` で確かめる。
+人の承認を求めた呼び出しの主体と Agent は、IdMagic の `ResourceAccessEvaluated` と相関して確かめる。
 
 1. ゲートウェイの行の `evaluation_request_id` を控える。行の `correlation_id` は、MCP クライアントへの応答と上流への要求の `X-Request-ID` と同じ値である。
 2. 管理画面の「監査イベント」で `ResourceAccessEvaluated` を開き、`requestId` が控えた値と一致する記録を探す。

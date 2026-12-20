@@ -339,7 +339,7 @@ type DeviceAuthorizationDenied struct {
 func (e *DeviceAuthorizationDenied) EventType() string     { return "DeviceAuthorizationDenied" }
 func (e *DeviceAuthorizationDenied) OccurredAt() time.Time { return e.At }
 
-// ResourceAccessEvaluated は /resource-access/evaluate の結果 (REQ-OAUTH2-062)。
+// ResourceAccessEvaluated は承認の API とマネージド型 Gateway の判定の結果 (REQ-OAUTH2-062)。
 // 資源の識別子は残さない。資源の相関は AccessControl の FgaCheckEvaluated が担う。
 type ResourceAccessEvaluated struct {
 	At         time.Time `json:"-"`

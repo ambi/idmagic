@@ -14,7 +14,6 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -139,7 +138,7 @@ func (f *approvedOperationFixture) approvedToken(t *testing.T) string {
 }
 
 func approvedForm(token, key, parameters string) url.Values {
-	form := gatewayEvaluationForm(token, rules.RequireApproval)
+	form := url.Values{"token": {token}, "resource": {agentRevocationResource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {approvedToolName}, "relation": {spec.RelationMcpInvoke}}
 	form.Set("operation_key", key)
 	form.Set("operation_parameters", parameters)
 	return form

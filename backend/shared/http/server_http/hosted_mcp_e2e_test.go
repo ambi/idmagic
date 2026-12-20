@@ -167,7 +167,7 @@ func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
 	call("all", aggregateToken, "second_read_document", second)
 	firstUnavailable.Store(false)
 	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"deletes": []any{assignment(a)}}, f.admin, 200)
-	managedMcpCall(t, f, base+"first", at, "read_document", 403)
+	call("first", at, "read_document", first)
 	managedMcpCall(t, f, base+"all", aggregateToken, "first_read_document", 403)
 	call("second", bt, "read_document", second)
 	list("second_read_document")

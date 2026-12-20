@@ -21,8 +21,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
@@ -30,14 +30,14 @@ import (
 
 const resourceURL = "https://mcp.example.test/mcp"
 
-type stubEvaluator struct {
-	result evaluation_http.Result
+type stubApprover struct {
+	result approval_http.Result
 	err    error
 	calls  atomic.Int32
-	last   evaluation_http.Request
+	last   approval_http.Request
 }
 
-func (s *stubEvaluator) Evaluate(_ context.Context, in evaluation_http.Request) (evaluation_http.Result, error) {
+func (s *stubApprover) Approve(_ context.Context, in approval_http.Request) (approval_http.Result, error) {
 	s.calls.Add(1)
 	s.last = in
 	return s.result, s.err
@@ -61,7 +61,7 @@ func (s *stubVerifier) Verify(_ context.Context, scheme, _, proof string) (verif
 
 type harness struct {
 	gateway   *httptest.Server
-	evaluator *stubEvaluator
+	evaluator *stubApprover
 	tokens    *stubVerifier
 	calls     *atomic.Int32
 	received  *atomic.Value
@@ -79,7 +79,7 @@ func (h *harness) auditLog() string {
 func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) *harness {
 	t.Helper()
 	h := &harness{
-		evaluator: &stubEvaluator{result: evaluation_http.Result{Available: true, Permitted: true, RequestID: "eval-1"}},
+		evaluator: &stubApprover{result: approval_http.Result{Available: true, Permitted: true, RequestID: "eval-1", ApprovedOperation: &approval_http.ApprovedOperationUse{ApprovalRequestID: "a1", OperationDigest: strings.Repeat("a", 64)}}},
 		tokens:    &stubVerifier{scopes: []string{"mcp.read", "mcp.write", "mcp.destructive"}},
 		calls:     &atomic.Int32{}, received: &atomic.Value{}, audit: &bytes.Buffer{}, metrics: NewMetrics(),
 	}
@@ -97,7 +97,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 		Rules:        harnessRules(t),
 		Limits:       &mcpgatewaydomain.LimitCounter{},
 		Tokens:       h.tokens,
-		Evaluator:    h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
+		Approver:     h.evaluator, Audit: slog.New(slog.NewJSONHandler(h.audit, nil)), Metrics: h.metrics,
 		Transport: http.DefaultTransport,
 	}
 	if change != nil {
@@ -116,10 +116,10 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	return h
 }
 
-// harnessRules は read に承認の条件を持つ規則である。ほかのツールは規則を持たない。
+// harnessRules は read に承認を求める規則である。ほかのツールは規則を持たない。
 func harnessRules(t *testing.T) *rules.Set {
 	t.Helper()
-	set, err := rules.New(map[string]rules.ToolRule{"read": {RequireApprovalWhen: "arguments.amount > 50"}})
+	set, err := rules.New(map[string]rules.ToolRule{"read": {RequireApproval: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestForwardDropsCredentialsAndKeepsTheBody(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-013, REQ-MCPGATEWAY-017: 同じ本文の要求でも鍵が異なり、全引数を承認に結び付け、規則の結果を評価に添えること
+//spec:covers REQ-MCPGATEWAY-013, REQ-MCPGATEWAY-017: 同じ本文の要求でも鍵が異なり、全引数を承認に結び付けること
 func TestToolCallsUseNewKeysAndBindAllArguments(t *testing.T) {
 	h := newHarness(t, accepted, nil)
 	keys := map[string]bool{}
@@ -227,9 +227,6 @@ func TestToolCallsUseNewKeysAndBindAllArguments(t *testing.T) {
 		if in.OperationParameters != `{"amount":100,"currency":"JPY"}` {
 			t.Fatalf("parameters=%s", in.OperationParameters)
 		}
-		if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.RequireApproval || in.GatewayRule.Version != harnessRules(t).Version() {
-			t.Fatalf("gateway_rule=%+v", in.GatewayRule)
-		}
 	}
 }
 
@@ -237,7 +234,7 @@ func TestToolCallsUseNewKeysAndBindAllArguments(t *testing.T) {
 func TestReplayedApprovalIsNeverForwarded(t *testing.T) {
 	for _, mode := range []bool{false, true} {
 		h := newHarness(t, accepted, func(options *Options) { options.EnvoyExtAuthz = mode })
-		h.evaluator.result.ApprovedOperation = &evaluation_http.ApprovedOperationUse{
+		h.evaluator.result.ApprovedOperation = &approval_http.ApprovedOperationUse{
 			ApprovalRequestID: "a1", OperationDigest: strings.Repeat("a", 64), Replayed: true,
 		}
 		request := toolRequest(t, h.gateway.URL, "read")
@@ -263,7 +260,7 @@ func TestApprovedResponseInterruptedAfterHeadersIsUnknown(t *testing.T) {
 		_, _ = buffer.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"jsonrpc\":")
 		_ = buffer.Flush()
 	}, nil)
-	h.evaluator.result.ApprovedOperation = &evaluation_http.ApprovedOperationUse{
+	h.evaluator.result.ApprovedOperation = &approval_http.ApprovedOperationUse{
 		ApprovalRequestID: "a1", OperationDigest: strings.Repeat("a", 64),
 	}
 	response, err := http.DefaultClient.Do(toolRequest(t, h.gateway.URL, "read"))
@@ -305,7 +302,7 @@ func TestOperationParametersSizeBoundary(t *testing.T) {
 func TestNothingReachesTheUpstreamWithoutAPermit(t *testing.T) {
 	cases := []struct {
 		name        string
-		result      evaluation_http.Result
+		result      approval_http.Result
 		err         error
 		change      func(*http.Request)
 		status      int
@@ -313,11 +310,11 @@ func TestNothingReachesTheUpstreamWithoutAPermit(t *testing.T) {
 		evaluations int32
 		outcome     string
 	}{
-		{name: "denied", result: evaluation_http.Result{Available: true, Reasons: []string{"relation_denied"}}, status: 403, code: -32000, evaluations: 1, outcome: outcomeDenied},
-		{name: "token rejected", result: evaluation_http.Result{Available: true, Reasons: []string{"token_rejected"}}, status: 401, code: -32001, evaluations: 1, outcome: outcomeUnauthenticated},
-		{name: "sender proof", result: evaluation_http.Result{Available: true, Reasons: []string{"sender_proof_invalid"}}, status: 401, code: -32001, evaluations: 1, outcome: outcomeUnauthenticated},
+		{name: "denied", result: approval_http.Result{Available: true, Reasons: []string{"relation_denied"}}, status: 403, code: -32000, evaluations: 1, outcome: outcomeDenied},
+		{name: "token rejected", result: approval_http.Result{Available: true, Reasons: []string{"token_rejected"}}, status: 401, code: -32001, evaluations: 1, outcome: outcomeUnauthenticated},
+		{name: "sender proof", result: approval_http.Result{Available: true, Reasons: []string{"sender_proof_invalid"}}, status: 401, code: -32001, evaluations: 1, outcome: outcomeUnauthenticated},
 		{name: "evaluation failed", err: errors.New("down"), status: 503, code: -32002, evaluations: 1, outcome: outcomeUnavailable},
-		{name: "no decision", result: evaluation_http.Result{}, status: 503, code: -32002, evaluations: 1, outcome: outcomeUnavailable},
+		{name: "no decision", result: approval_http.Result{}, status: 503, code: -32002, evaluations: 1, outcome: outcomeUnavailable},
 		{name: "no token", change: func(r *http.Request) { r.Header.Del("Authorization") }, status: 401, code: -32001, outcome: outcomeUnauthenticated},
 		{name: "basic scheme", change: func(r *http.Request) { r.Header.Set("Authorization", "Basic abc") }, status: 401, code: -32001, outcome: outcomeUnauthenticated},
 		{name: "two tokens", change: func(r *http.Request) { r.Header.Add("Authorization", "Bearer other") }, status: 401, code: -32001, outcome: outcomeUnauthenticated},
@@ -368,27 +365,23 @@ func body2string(body map[string]any) string {
 	return string(raw)
 }
 
-//spec:covers REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-006: 規則のないツールは許可の結果と規則の版を添えて評価し、指標のラベルを unmapped にする
-func TestToolWithoutRuleIsEvaluatedWithAllow(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-006: 規則のないツールは手元で判定し、指標のラベルを unmapped にする
+func TestToolWithoutRuleUsesLocalPermit(t *testing.T) {
 	h := newHarness(t, accepted, nil)
 	response, body := do(t, toolRequest(t, h.gateway.URL, "drop_table"))
 	if response.StatusCode != http.StatusOK || h.calls.Load() != 1 {
 		t.Fatalf("status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 	}
-	in := h.evaluator.last
-	if in.Operation != (mcpgatewaydomain.Operation{ResourceType: "idmagic_mcp_operation", Relation: "invoke", ResourceID: "drop_table"}) {
-		t.Fatalf("operation = %+v", in.Operation)
-	}
-	if in.GatewayRule == nil || in.GatewayRule.Outcome != rules.Allow || in.GatewayRule.Version != harnessRules(t).Version() {
-		t.Fatalf("gateway_rule = %+v", in.GatewayRule)
+	if h.evaluator.calls.Load() != 0 {
+		t.Fatal("normal call reached the approval endpoint")
 	}
 	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", mcpgatewaydomain.UnmappedTool, outcomeForwarded)); got != 1 {
 		t.Fatalf("metric = %v", got)
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-017: 規則の拒否と評価不能も IdMagic へ送り、評価の不許可に従って転送しない
-func TestRuleOutcomeIsLeftToTheEvaluation(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-017: 規則の拒否と評価不能は承認の API を呼ばずに拒否する
+func TestRuleOutcomeIsEnforcedLocally(t *testing.T) {
 	h := newHarness(t, accepted, func(options *Options) {
 		set, err := rules.New(map[string]rules.ToolRule{"read": {DenyWhen: "arguments.amount > 50"}})
 		if err != nil {
@@ -396,8 +389,8 @@ func TestRuleOutcomeIsLeftToTheEvaluation(t *testing.T) {
 		}
 		options.Rules = set
 	})
-	h.evaluator.result = evaluation_http.Result{Available: true, Reasons: []string{"condition_denied"}}
-	for arguments, want := range map[string]rules.Outcome{`{"amount":100}`: rules.Deny, `{"amount":9007199254740993}`: rules.Indeterminate} {
+	h.evaluator.result = approval_http.Result{Available: true, Reasons: []string{"condition_denied"}}
+	for _, arguments := range []string{`{"amount":100}`, `{"amount":9007199254740993}`} {
 		request := toolRequest(t, h.gateway.URL, "read")
 		request.Body = io.NopCloser(strings.NewReader(strings.Replace(toolBody("read"), `"name":"read"`, `"name":"read","arguments":`+arguments, 1)))
 		request.ContentLength = -1
@@ -405,8 +398,8 @@ func TestRuleOutcomeIsLeftToTheEvaluation(t *testing.T) {
 		if response.StatusCode != http.StatusForbidden || errorCode(body) != -32000 || h.calls.Load() != 0 {
 			t.Fatalf("%s: status=%d body=%v upstream=%d", arguments, response.StatusCode, body, h.calls.Load())
 		}
-		if got := h.evaluator.last.GatewayRule; got == nil || got.Outcome != want {
-			t.Fatalf("%s: gateway_rule = %+v", arguments, got)
+		if h.evaluator.calls.Load() != 0 {
+			t.Fatal("a refused call reached the approval endpoint")
 		}
 	}
 }
@@ -414,7 +407,7 @@ func TestRuleOutcomeIsLeftToTheEvaluation(t *testing.T) {
 //spec:covers REQ-MCPGATEWAY-003, REQ-OAUTH2-062: 429 の Retry-After を 503 へ写し、上流を呼ばない
 func TestRateLimitedEvaluationKeepsRetryAfter(t *testing.T) {
 	h := newHarness(t, accepted, nil)
-	h.evaluator.result, h.evaluator.err = evaluation_http.Result{RetryAfter: "7", RequestID: "eval-2"}, errors.New("status 429")
+	h.evaluator.result, h.evaluator.err = approval_http.Result{RetryAfter: "7", RequestID: "eval-2"}, errors.New("status 429")
 	response, _ := do(t, toolRequest(t, h.gateway.URL, "read"))
 	if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Retry-After") != "7" || h.calls.Load() != 0 {
 		t.Fatalf("status=%d retry=%q upstream=%d", response.StatusCode, response.Header.Get("Retry-After"), h.calls.Load())
@@ -526,7 +519,7 @@ func TestUpstreamFailureIsReported(t *testing.T) {
 			return nil, errors.New("refused")
 		})
 	})
-	response, body := do(t, toolRequest(t, h.gateway.URL, "read"))
+	response, body := do(t, toolRequest(t, h.gateway.URL, "ordinary"))
 	if response.StatusCode != http.StatusBadGateway || errorCode(body) != -32003 || attempts.Load() != 1 {
 		t.Fatalf("status=%d body=%v attempts=%d", response.StatusCode, body, attempts.Load())
 	}
@@ -730,14 +723,14 @@ type stubExchanger struct {
 	calls      atomic.Int32
 }
 
-func (s *stubExchanger) Exchange(context.Context, string, string, string) (exchange_http.Credential, error) {
+func (s *stubExchanger) Exchange(context.Context, string, string) (exchange_http.Credential, error) {
 	s.calls.Add(1)
 	return s.credential, s.err
 }
 
 func downstreamMode(exchanger Exchanger) func(*Options) {
 	return func(options *Options) {
-		options.DownstreamResource, options.Downstream = "https://down.example/mcp", exchanger
+		options.Downstream = exchanger
 	}
 }
 
@@ -745,8 +738,7 @@ func downstreamMode(exchanger Exchanger) func(*Options) {
 func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 	exchanger := &stubExchanger{credential: exchange_http.Credential{Token: "downstream-token", Proof: "downstream-proof"}}
 	h := newHarness(t, accepted, downstreamMode(exchanger))
-	h.evaluator.result.TokenExchangeGrant = "grant-value"
-	request := toolRequest(t, h.gateway.URL, "read")
+	request := toolRequest(t, h.gateway.URL, "ordinary")
 	request.Header.Set("DPoP", "agent-proof")
 	response, _ := do(t, request)
 	if response.StatusCode != http.StatusOK {
@@ -756,8 +748,8 @@ func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 	if got.Header.Get("Authorization") != "DPoP downstream-token" || got.Header.Get("DPoP") != "downstream-proof" {
 		t.Fatalf("headers = %v", got.Header)
 	}
-	if h.evaluator.last.TokenExchangeResource != "https://down.example/mcp" {
-		t.Fatalf("evaluation = %+v", h.evaluator.last)
+	if h.evaluator.calls.Load() != 0 || exchanger.calls.Load() != 1 {
+		t.Fatalf("approval=%d exchange=%d", h.evaluator.calls.Load(), exchanger.calls.Load())
 	}
 	for _, secret := range []string{"downstream-token", "downstream-proof", "grant-value"} {
 		if strings.Contains(h.auditLog(), secret) {
@@ -765,20 +757,16 @@ func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 		}
 	}
 
-	t.Run("no grant", func(t *testing.T) {
+	t.Run("approval cannot be exchanged", func(t *testing.T) {
 		h := newHarness(t, accepted, downstreamMode(exchanger))
 		response, body := do(t, toolRequest(t, h.gateway.URL, "read"))
-		if response.StatusCode != http.StatusServiceUnavailable || errorCode(body) != codeUnavailable || h.calls.Load() != 0 {
+		if response.StatusCode != http.StatusForbidden || errorCode(body) != codeForbidden || h.calls.Load() != 0 || h.evaluator.calls.Load() != 0 {
 			t.Fatalf("status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
-		}
-		if !strings.Contains(h.auditLog(), "token_exchange_failed") {
-			t.Fatalf("audit = %s", h.auditLog())
 		}
 	})
 	t.Run("exchange failure", func(t *testing.T) {
 		h := newHarness(t, accepted, downstreamMode(&stubExchanger{err: errors.New("status 400")}))
-		h.evaluator.result.TokenExchangeGrant = "grant-value"
-		response, body := do(t, toolRequest(t, h.gateway.URL, "read"))
+		response, body := do(t, toolRequest(t, h.gateway.URL, "ordinary"))
 		if response.StatusCode != http.StatusServiceUnavailable || errorCode(body) != codeUnavailable || h.calls.Load() != 0 {
 			t.Fatalf("status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 		}
@@ -786,9 +774,8 @@ func TestDownstreamCredentialReplacesThePresentedToken(t *testing.T) {
 	t.Run("tool without a rule can exchange a credential", func(t *testing.T) {
 		exchanger := &stubExchanger{}
 		h := newHarness(t, accepted, downstreamMode(exchanger))
-		h.evaluator.result.TokenExchangeGrant = "grant-value"
 		response, _ := do(t, toolRequest(t, h.gateway.URL, "unknown"))
-		if response.StatusCode != http.StatusOK || h.evaluator.last.TokenExchangeResource != "https://down.example/mcp" || exchanger.calls.Load() != 1 {
+		if response.StatusCode != http.StatusOK || h.evaluator.calls.Load() != 0 || exchanger.calls.Load() != 1 {
 			t.Fatalf("status=%d evaluation=%+v", response.StatusCode, h.evaluator.last)
 		}
 	})
@@ -824,7 +811,7 @@ func TestRemediationIsReturnedAsAChallenge(t *testing.T) {
 			t.Run(fmt.Sprintf("envoy=%t/%s", mode, tc.name), func(t *testing.T) {
 				h := newHarness(t, accepted, func(options *Options) { options.EnvoyExtAuthz = mode })
 				remediation := remediationOfEncodedLength(tc.encodedLength)
-				h.evaluator.result = evaluation_http.Result{Available: true, Reasons: []string{"approval_required"}, Remediation: remediation}
+				h.evaluator.result = approval_http.Result{Available: true, Reasons: []string{"approval_required"}, Remediation: remediation}
 				request := toolRequest(t, h.gateway.URL, "read")
 				if mode {
 					request.Header.Set(envoyPartialBodyHeader, "false")

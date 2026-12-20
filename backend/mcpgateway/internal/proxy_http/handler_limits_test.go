@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
@@ -79,18 +79,19 @@ func TestLimitStopsCallsTheEvaluationPermitted(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-021: 評価が不許可にした呼び出しと評価できなかった呼び出しは数えないこと
 func TestLimitIgnoresCallsTheEvaluationRefused(t *testing.T) {
-	h := limitedHarness(t, nil)
-	h.evaluator.result = evaluation_http.Result{Available: true, Reasons: []string{"no_relation"}}
+	h := limitedHarness(t, requireLimitedApproval(t))
+	permitted := h.evaluator.result
+	h.evaluator.result = approval_http.Result{Available: true, Reasons: []string{"no_relation"}}
 	for range 3 {
 		if response, _ := do(t, toolRequest(t, h.gateway.URL, "send")); response.StatusCode != http.StatusForbidden {
 			t.Fatalf("不許可: status=%d", response.StatusCode)
 		}
 	}
-	h.evaluator.result = evaluation_http.Result{}
+	h.evaluator.result = approval_http.Result{}
 	if response, _ := do(t, toolRequest(t, h.gateway.URL, "send")); response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("評価不能: status=%d", response.StatusCode)
 	}
-	h.evaluator.result = evaluation_http.Result{Available: true, Permitted: true}
+	h.evaluator.result = permitted
 	for i := range 2 {
 		if response, _ := do(t, toolRequest(t, h.gateway.URL, "send")); response.StatusCode != http.StatusOK {
 			t.Fatalf("許可の %d 回目が予算を失っていた: status=%d", i+1, response.StatusCode)
@@ -100,7 +101,7 @@ func TestLimitIgnoresCallsTheEvaluationRefused(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-021, REQ-MCPGATEWAY-020: 評価を呼ばない構成でも、手元の判定が許可した呼び出しを数えること
 func TestLimitAppliesWithoutEvaluation(t *testing.T) {
-	h := limitedHarness(t, func(options *Options) { options.Evaluator = nil })
+	h := limitedHarness(t, func(options *Options) { options.Approver = nil })
 	for range 2 {
 		do(t, toolRequest(t, h.gateway.URL, "send"))
 	}
@@ -124,8 +125,8 @@ func TestLimitIsEnforcedBehindEnvoy(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-021: 承認の使用が許可された呼び出しでも、超えれば上流へ送らず、承認を監査に残すこと
 func TestLimitRefusesApprovedCallsOverTheLimit(t *testing.T) {
-	h := limitedHarness(t, nil)
-	h.evaluator.result = evaluation_http.Result{Available: true, Permitted: true, ApprovedOperation: &evaluation_http.ApprovedOperationUse{
+	h := limitedHarness(t, requireLimitedApproval(t))
+	h.evaluator.result = approval_http.Result{Available: true, Permitted: true, ApprovedOperation: &approval_http.ApprovedOperationUse{
 		ApprovalRequestID: "approval-1", OperationDigest: strings.Repeat("d", 64),
 	}}
 	for range 2 {
@@ -136,6 +137,21 @@ func TestLimitRefusesApprovedCallsOverTheLimit(t *testing.T) {
 	}
 	if line := lastAudit(t, h); line["approval_request_id"] != "approval-1" || line["outcome"] != outcomeDenied {
 		t.Fatalf("監査: %v", line)
+	}
+}
+
+func requireLimitedApproval(t *testing.T) func(*Options) {
+	t.Helper()
+	return func(options *Options) {
+		toolRules := options.Rules.Tools()
+		rule := toolRules["send"]
+		rule.RequireApproval = true
+		toolRules["send"] = rule
+		set, err := rules.New(toolRules)
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Rules = set
 	}
 }
 

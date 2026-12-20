@@ -481,7 +481,7 @@ model McpGatewayRequest {
   @minLength(1)
   @maxLength(200)
   name?: string;
-  @doc("`/resource-access/evaluate` を呼ぶ、同じテナントの機密クライアント。テナントの中で一つの Gateway にだけ束縛できる。作成時は必須である。")
+  @doc("承認の API と上流へのトークン交換を行う同じテナントの機密クライアント。テナントの中で一つの Gateway にだけ束縛できる。作成時は必須である。")
   client_id?: string;
   @maxItems(50)
   upstreams?: McpGatewayUpstream[];
@@ -1186,8 +1186,6 @@ model TokenRequest {
   @doc("RFC 8693 のトークン交換のグラントの任意の `actor_token`。自身が発行したアクセストークンでなければならない。")
   actor_token?: string;
   actor_token_type?: string;
-  @doc("REQ-OAUTH2-079 の評価が発行した一回限りの交換の許可。別の鍵への束縛の根拠になる。")
-  token_exchange_grant?: string;
   requested_token_type?: string;
   @doc("RFC 9396：トークン交換で絞り込みを求める、構造化された詳細の JSON の文字列。任意である。")
   authorization_details?: string;
@@ -1247,19 +1245,19 @@ model IntrospectionResponse {
 }
 
 
-@doc("リソースサーバーが、提示されたトークンで自身の資源への操作を実行してよいかを尋ねる `/resource-access/evaluate` のリクエスト。主体、行為者、テナントは受け取らず、トークンと要求先のテナントから導く。")
-model ResourceAccessEvaluationRequest {
+@doc("リソースサーバーが、提示されたトークンの主体について承認を起票または消費する `/resource-access/approval` のリクエスト。主体、行為者、テナントはトークンと要求先のテナントから導く。")
+model ResourceAccessApprovalRequest {
   @doc("リソースサーバーへ提示されたアクセストークン。")
   token: string;
   @doc("要求を受けた上流の接続先の `resource`。認証したクライアントに束縛した Gateway の上流の中から接続先を決める（REQ-OAUTH2-062）。")
   @maxLength(2048)
   resource: url;
-  @doc("操作の種類。MCP のツールでは `idmagic_mcp_operation`、方法では `idmagic_mcp_method` である。")
-  resource_type: string;
-  @doc("操作の対象の識別子。MCP ではツール名か方法名である。記録と承認の照合にだけ使う。")
+  @doc("承認する操作の種類。")
+  resource_type: "idmagic_mcp_operation";
+  @doc("承認するツール名。記録と承認の照合に使う。")
   resource_id: string;
-  @doc("操作の動詞。MCP のツールでは `invoke`、方法では `access` である。")
-  relation: string;
+  @doc("承認する操作の動詞。")
+  relation: "invoke";
   @doc("リソースサーバーが受け取った DPoP の証明。DPoP に束縛したトークンで必須である。")
   dpop_proof?: string;
   @doc("DPoP の証明が対象とする HTTP メソッド。")
@@ -1268,17 +1266,13 @@ model ResourceAccessEvaluationRequest {
   htu?: string;
   @doc("リソースサーバーが終端した mTLS の接続のクライアント証明書の SHA-256 拇印。mTLS に束縛したトークンで必須である。")
   client_certificate_thumbprint?: string;
-  @doc("承認の使用を一つの実行へ結び付ける、執行点が決めた鍵。`gateway_rule` が承認を求める操作で必須である。同じ鍵の再送を許す執行点は実行の重複を排除する。MCP ゲートウェイは要求ごとに新しい鍵を使い、転送を最大一回に制限する。")
+  @doc("承認の使用を一つの実行へ結び付ける、執行点が決めた鍵。同じ鍵の再送を許す執行点は実行の重複を排除する。MCP ゲートウェイは要求ごとに新しい鍵を使い、転送を最大一回に制限する。")
   @maxLength(256)
-  operation_key?: string;
+  operation_key: string;
   @doc("実行しようとする引数の JSON オブジェクトを表す文字列。承認した明細の `fields` と比べる。")
   operation_parameters?: string;
-  @doc("Gateway が評価の前に求めた規則の結果（REQ-MCPGATEWAY-017）。Gateway の申告であり、IdMagic はトークンと割当が許可した評価にだけ適用する。")
-  gateway_rule?: GatewayRuleResult;
   @doc("Gateway の規則が宣言したツールの変更度（REQ-OAUTH2-083）。`idmagic_mcp_operation` の `invoke` にだけ添える。省くと `irreversible` として扱う。Gateway の申告である。")
   tool_impact?: ToolChanges;
-  @doc("許可の後にトークンを交換する宛先の `resource`。`resource` が指す上流の交換先（REQ-OAUTH2-079）でなければ不許可である。")
-  token_exchange_resource?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
   approval_start?: boolean;
   @doc("この入口の起票で作られた承認リクエストの UUID。トークンを差し替えずに、その承認で評価する。")
@@ -1307,20 +1301,13 @@ model ApprovedOperationUse {
 }
 
 
-@doc("`/resource-access/evaluate` のレスポンス。応答は再利用せず、業務操作ごとに評価する。不許可ではトークンのクレームを返さない。")
-model ResourceAccessEvaluationResponse {
-  @doc("`true` のときだけ業務処理を実行してよい。")
+@doc("`/resource-access/approval` のレスポンス。承認の起票または使用の結果を返す。")
+model ResourceAccessApprovalResponse {
+  @doc("承認の使用を確定したときに真になる。")
   decision: boolean;
   @doc("不許可の理由。識別子を含まない。")
   reasons?: string[];
-  @doc("許可したトークンのスコープ。MCP の方法（`idmagic_mcp_method`）の評価では、トークンの段階のスコープのうち現在の割当が満たすものと、ほかのスコープを返す（REQ-OAUTH2-099）。")
-  scope?: string;
-  delegation_mode?: DelegationMode;
-  @doc("許可したトークンの構造化された権限。リソースサーバーが業務上の上限を確かめるために使う。")
-  authorization_details?: AuthorizationDetail[];
   approved_operation?: ApprovedOperationUse;
-  @doc("`token_exchange_resource` への一回限りの交換の許可。60 秒で失効する。")
-  token_exchange_grant?: string;
   @doc("承認がないか使えないことで不許可にしたときだけ返す、承認に求める明細。")
   authorization_remediation?: AuthorizationRemediation;
   @doc("理由が `approval_pending` のときだけ返す、起票したか参照した承認リクエスト。")
@@ -1964,7 +1951,7 @@ model TokenIntrospected {
 }
 
 
-@doc("`/resource-access/evaluate` で操作を評価した。主体と資源の識別子を含めない。")
+@doc("承認の API またはマネージド型 Gateway で操作を判定した。")
 model ResourceAccessEvaluated {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -2008,7 +1995,7 @@ model TokenExchanged {
   maxDelegationDepth: int64;
   @doc("発行したトークンの委任のモード。イントロスペクションと同じ導出の関数が生成する。")
   delegationMode: DelegationMode;
-  @doc("REQ-OAUTH2-079 の交換の許可で別の鍵へ束縛したとき真である。")
+  @doc("REQ-OAUTH2-079 の登録済み Gateway の交換で別の鍵へ束縛したとき真である。")
   senderConstraintRebound?: boolean;
   @doc("交換するクライアントが Agent に結び付いているときの、その Agent。操作者の種類を推測ではなくイベントから読めるようにし、監査の `actor.type` と `agent.id` の軸が必要とする（REQ-AUDIT-005）。")
   agentId?: string;

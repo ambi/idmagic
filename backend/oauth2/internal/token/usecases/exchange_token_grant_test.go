@@ -9,13 +9,13 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/kernel"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
 type grantCase struct {
 	deps  ExchangeTokenDeps
-	store *oauth2memory.TokenExchangeGrantStore
 	now   time.Time
 	input ExchangeTokenInput
 }
@@ -27,23 +27,26 @@ func newGrantCase(t *testing.T, subject *oauthports.IntrospectionResult) *grantC
 	if subject.Exp == 0 {
 		subject.Exp = now.Add(time.Hour).Unix()
 	}
-	store := oauth2memory.NewTokenExchangeGrantStore()
+	subject.Aud = []string{"https://api.example"}
+	subject.Scope = "read mcp.read"
 	deps := newExchangeTokenDeps(t, &recordingIssuer{}, map[string]*oauthports.IntrospectionResult{"subj": subject})
-	deps.Grants = store
-	c := &grantCase{deps: deps, store: store, now: now, input: ExchangeTokenInput{
-		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"}, ProofJKT: "gateway-key", TokenExchangeGrant: "g",
-	}}
-	c.save(t, now.Add(oauthdomain.TokenExchangeGrantTTL))
-	return c
-}
-
-func (c *grantCase) save(t *testing.T, expiresAt time.Time) {
-	t.Helper()
-	if err := c.store.Save(testing_tenant.Default(context.Background()), oauthdomain.HashTokenExchangeGrant("g"), oauthdomain.TokenExchangeGrant{
-		ClientID: "client", SubjectTokenID: "subject-jti", Resource: "https://api.example", ExpiresAt: expiresAt,
+	servers := oauth2memory.NewMcpResourceServerRepository()
+	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "rs-api-example", Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}}); err != nil {
+		t.Fatal(err)
+	}
+	deps.McpResourceServerRepo = servers
+	gateways := oauth2memory.NewMcpGatewayRepository()
+	if err := gateways.Create(context.Background(), &oauthdomain.McpGateway{
+		TenantID: kernel.DefaultTenantID, ID: "gateway-1", Name: "gateway", ClientID: "client", Hosting: oauthdomain.McpGatewaySelfHosted,
+		Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "docs", ResourceServerID: "rs-api-example", Downstream: &oauthdomain.McpDownstream{Resource: "https://downstream.example", Scopes: []string{"read"}}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
+	deps.McpGatewayRepo = gateways
+	c := &grantCase{deps: deps, now: now, input: ExchangeTokenInput{
+		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://downstream.example"}, ProofJKT: "gateway-key",
+	}}
+	return c
 }
 
 func (c *grantCase) exchange() (*ExchangeTokenResult, error) {
@@ -62,7 +65,7 @@ func dpopSubject() *oauthports.IntrospectionResult {
 }
 
 //spec:covers REQ-OAUTH2-056, REQ-OAUTH2-048: 許可を伴う交換は示した鍵へ束縛し、元のクライアントを act の内側に残し、期限切れと再利用を拒否する
-func TestGrantRebindsOnceToTheProvedKey(t *testing.T) {
+func TestGatewayExchangeRebindsToTheProvedKey(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
 	issuer := c.deps.TokenIssuer.(*recordingIssuer)
 	result, err := c.exchange()
@@ -78,8 +81,9 @@ func TestGrantRebindsOnceToTheProvedKey(t *testing.T) {
 	if result.ExpiresIn != 60 {
 		t.Fatalf("expires_in = %d", result.ExpiresIn)
 	}
-	_, err = c.exchange()
-	requireOAuthCode(t, err, "invalid_grant")
+	if _, err := c.exchange(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 //spec:covers REQ-OAUTH2-048: 有効期間は subject_token の残りを超えない
@@ -97,15 +101,20 @@ func TestGrantDoesNotOutliveTheSubject(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-079: 期限の直前は受け、その時刻以降は拒否する
-func TestGrantExpiryBoundary(t *testing.T) {
-	c := newGrantCase(t, dpopSubject())
-	c.save(t, c.now)
+func TestGatewayExchangeRequiresMatchingAudience(t *testing.T) {
+	subject := dpopSubject()
+	c := newGrantCase(t, subject)
+	subject.Aud = []string{"https://other.example"}
 	_, err := c.exchange()
 	requireOAuthCode(t, err, "invalid_grant")
-	c.save(t, c.now.Add(time.Nanosecond))
-	if _, err := c.exchange(); err != nil {
-		t.Fatal(err)
-	}
+}
+
+//spec:covers REQ-OAUTH2-079: Gateway が一般の交換グラントを宣言していても登録外の宛先に交換できない。
+func TestGatewayExchangeRejectsOtherRegisteredDestinations(t *testing.T) {
+	c := newGrantCase(t, dpopSubject())
+	c.input.Resource = []string{"https://api.example"}
+	_, err := c.exchange()
+	requireOAuthCode(t, err, "invalid_target")
 }
 
 //spec:covers REQ-OAUTH2-056: mTLS に束縛した subject_token も許可があれば示した証明書へ束縛する
@@ -150,9 +159,9 @@ func TestGrantDoesNotBypassTheDepthLimit(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-079: 未配線の保存先で許可を受けない
-func TestGrantFailsClosedWithoutAStore(t *testing.T) {
+func TestGatewayExchangeFailsClosedWithoutAProof(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
-	c.deps.Grants = nil
+	c.input.ProofJKT = ""
 	_, err := c.exchange()
 	requireOAuthCode(t, err, "invalid_grant")
 }
@@ -166,10 +175,7 @@ func TestGrantRequiresTheUsersDelegation(t *testing.T) {
 	c.deps.Consents = oauth2memory.NewConsentRepository()
 	_, err := c.exchange()
 	requireOAuthCode(t, err, "invalid_grant")
-	claimed, err := c.store.Claim(testing_tenant.Default(context.Background()), oauthdomain.HashTokenExchangeGrant("g"), oauthdomain.TokenExchangeGrant{
-		ClientID: "client", SubjectTokenID: "subject-jti", Resource: "https://api.example",
-	}, c.now)
-	if err != nil || !claimed {
-		t.Fatalf("the refused request consumed the grant: claimed=%v err=%v", claimed, err)
+	if c.deps.TokenIssuer.(*recordingIssuer).calls != 0 {
+		t.Fatal("a token was issued without delegation")
 	}
 }

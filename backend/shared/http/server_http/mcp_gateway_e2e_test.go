@@ -30,7 +30,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	ratelimitmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -279,20 +278,9 @@ func (f *mcpGatewayFixture) auditLines(t *testing.T) []map[string]any {
 	return lines
 }
 
-func (f *mcpGatewayFixture) lastEvaluated(t *testing.T) *oauthdomain.ResourceAccessEvaluated {
-	t.Helper()
-	for _, recorded := range slices.Backward(f.s.Events.All()) {
-		if event, ok := recorded.(*oauthdomain.ResourceAccessEvaluated); ok {
-			return event
-		}
-	}
-	t.Fatal("ResourceAccessEvaluated が発行されていない")
-	return nil
-}
-
-// 無改修のサーバーのツールは、許可した呼び出しでだけ実行される。評価の通信が切れたら実行されない。
+// 無改修のサーバーのツールは、Gateway の手元の判定を通った呼び出しでだけ実行される。
 //
-//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01, EX-MCPGATEWAY-003-02: SDK の実クライアントと実サーバーの間で、許可、規則の不許可、段階を超えるツール、評価不能のツールの実行回数と、上流へトークンを渡さないこと
+//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01: SDK の実クライアントと実サーバーの間で、手元の許可と拒否、段階を超えるツールの拒否、IdMagic の接続断後の通常の転送と資格情報の除去を観測する。
 func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	f := newMcpGatewayFixture(t)
 	// 読み取りの段階だけを割り当て、変更度のない delete_document を段階の外に置く。
@@ -328,15 +316,15 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 
 	f.idmagic.Close()
 	response, body := f.post(t, "read_document", gatewayBearer(token))
-	if response.StatusCode != http.StatusServiceUnavailable || f.effects.Load() != 1 {
-		t.Fatalf("評価不能: status=%d body=%s effects=%d", response.StatusCode, body, f.effects.Load())
+	if response.StatusCode != http.StatusOK || f.effects.Load() != 2 {
+		t.Fatalf("手元の判定: status=%d body=%s effects=%d", response.StatusCode, body, f.effects.Load())
 	}
 }
 
-// ゲートウェイのログと IdMagic の記録は同じ ID で結ばれ、主体は検証できた呼び出しにだけ残る。
+// 通常の要求の拒否は Gateway のログに残り、承認の API を呼ばない。
 //
-//spec:covers REQ-OAUTH2-062, REQ-MCPGATEWAY-006, REQ-MCPGATEWAY-018: 規則で拒否した試行者、評価の X-Request-ID と requestId の一致、ログに資格情報がないこと、手元で検証できない証明のないトークンと別の audience を評価へ送らないこと
-func TestMcpGatewayAuditJoinsToVerifiedPrincipal(t *testing.T) {
+//spec:covers REQ-MCPGATEWAY-006, REQ-MCPGATEWAY-018: 規則で拒否した要求と相関 ID を記録し、資格情報を記録せず、証明のないトークンや別の audience を手元で拒否する。
+func TestMcpGatewayAuditsLocalDecisions(t *testing.T) {
 	f := newMcpGatewayFixture(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 
@@ -344,18 +332,14 @@ func TestMcpGatewayAuditJoinsToVerifiedPrincipal(t *testing.T) {
 	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("status=%d", response.StatusCode)
 	}
-	event := f.lastEvaluated(t)
-	if event.AgentID != "A1" || event.Permitted || !slices.Contains(event.Reasons, oauthdomain.ReasonConditionDenied) {
-		t.Fatalf("規則で拒否した試行者が残らない: %+v", event)
-	}
 	lines := f.auditLines(t)
 	line := lines[len(lines)-1]
 	if line["kind"] != "mcp_gateway_request" || line["tool"] != "read_document" || line["outcome"] != "denied" ||
 		line["correlation_id"] != response.Header.Get("X-Request-ID") || line["correlation_id"] == "" {
 		t.Fatalf("audit line: %v (X-Request-ID %q)", line, response.Header.Get("X-Request-ID"))
 	}
-	if event.RequestID == "" || line["evaluation_request_id"] != event.RequestID {
-		t.Fatalf("相関できない: log=%v event=%q", line["evaluation_request_id"], event.RequestID)
+	if line["evaluation_request_id"] != "" || f.evaluatedCount() != 0 {
+		t.Fatalf("通常の拒否が承認の API に届いた: %v", line)
 	}
 	if strings.Contains(f.audit.String(), token) {
 		t.Fatal("ログにトークンがある")
@@ -478,7 +462,7 @@ func (f *mcpGatewayFixture) payFor(t *testing.T, token string, amount int) (*htt
 
 // 規則の条件は名指したツールの引数を読み、閾値を超える呼び出しは無改修のサーバーで実行されない。
 //
-//spec:covers REQ-MCPGATEWAY-017, EX-MCPGATEWAY-017-01: 引数の条件で拒否し、IdMagic に条件の拒否を記録すること
+//spec:covers REQ-MCPGATEWAY-017, EX-MCPGATEWAY-017-01: 引数の条件で手元で拒否し、承認の API に送らないこと
 func TestMcpGatewayAppliesArgumentRule(t *testing.T) {
 	f := newMcpGatewayFixture(t)
 	f.addSendPayment()
@@ -489,15 +473,17 @@ func TestMcpGatewayAppliesArgumentRule(t *testing.T) {
 	if response, body := pay(80); response.StatusCode != http.StatusOK || strings.Contains(body, `"isError":true`) || f.paid.Load() != 1 {
 		t.Fatalf("閾値以下: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
 	}
-	if event := f.lastEvaluated(t); event.GatewayRuleOutcome != string(rules.Allow) || len(event.GatewayRuleVersion) != 64 {
-		t.Fatalf("条件が評価されていない: %+v", event)
-	}
 
 	if response, body := pay(150); response.StatusCode != http.StatusForbidden || f.paid.Load() != 1 {
 		t.Fatalf("閾値超過: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
 	}
-	if event := f.lastEvaluated(t); event.GatewayRuleOutcome != string(rules.Deny) || !slices.Contains(event.Reasons, oauthdomain.ReasonConditionDenied) {
-		t.Fatalf("条件の拒否でない: %+v", event)
+	if f.evaluatedCount() != 0 {
+		t.Fatal("通常の許可と拒否が承認の API に届いた")
+	}
+	lines := f.auditLines(t)
+	line := lines[len(lines)-1]
+	if line["outcome"] != "denied" || !slices.Equal(line["reasons"].([]any), []any{"gateway_rule_deny"}) {
+		t.Fatalf("規則の拒否の監査: %v", line)
 	}
 	if strings.Contains(f.audit.String(), memo) {
 		t.Fatal("ログに引数がある")
@@ -532,8 +518,8 @@ func TestMcpGatewaysCountLimitsSeparately(t *testing.T) {
 	if response.StatusCode != http.StatusForbidden || f.paid.Load() != 2 || !strings.Contains(body, `"code":-32000`) || strings.Contains(body, "3600") {
 		t.Fatalf("一つ目の三回目: status=%d body=%s paid=%d", response.StatusCode, body, f.paid.Load())
 	}
-	if event := f.lastEvaluated(t); !event.Permitted || event.ExceededLimitWindowSeconds != 0 {
-		t.Fatalf("IdMagic が上限を数えた: %+v", event)
+	if f.evaluatedCount() != 0 {
+		t.Fatal("上限の判定が承認の API に届いた")
 	}
 	lines := f.auditLines(t)
 	line := lines[len(lines)-1]

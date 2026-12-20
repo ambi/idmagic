@@ -169,6 +169,33 @@ func (ApproveDirectoryIngestionRun) Status409(c *echo.Context, body Body) error 
 	return body.writeWith(c, 409)
 }
 
+// ApproveResourceAccess は操作 ApproveResourceAccess が宣言した状態コードの応答だけを書く。
+type ApproveResourceAccess struct{}
+
+func (ApproveResourceAccess) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ApproveResourceAccess) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (ApproveResourceAccess) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ApproveResourceAccess) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ApproveResourceAccess) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
+}
+
+func (ApproveResourceAccess) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // AssignApplication は操作 AssignApplication が宣言した状態コードの応答だけを書く。
 type AssignApplication struct{}
 
@@ -2911,33 +2938,6 @@ func (EntraWsTrustMetadataExchange) Status200(c *echo.Context, body Body) error 
 
 func (EntraWsTrustMetadataExchange) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
-}
-
-// EvaluateResourceAccess は操作 EvaluateResourceAccess が宣言した状態コードの応答だけを書く。
-type EvaluateResourceAccess struct{}
-
-func (EvaluateResourceAccess) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (EvaluateResourceAccess) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (EvaluateResourceAccess) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (EvaluateResourceAccess) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (EvaluateResourceAccess) Status429(c *echo.Context, body Body) error {
-	return body.writeWith(c, 429)
-}
-
-func (EvaluateResourceAccess) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // ExcludeAgentObservation は操作 ExcludeAgentObservation が宣言した状態コードの応答だけを書く。

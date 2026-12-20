@@ -46,9 +46,11 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
 	f.request(t, http.MethodDelete, "/api/admin/v1/groups/"+group+"/members/"+alice, nil, f.admin, http.StatusNoContent)
-	managedMcpCall(t, f, resource, token, "read_document", http.StatusForbidden)
-	if forwarded != 1 {
-		t.Fatalf("forwarded %d requests, want only the one made while alice was a member", forwarded)
+	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
+	issued = f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "subject_token": {setupString(t, subject, "access_token")}, "resource": {resource}, "scope": {"read mcp.read"}}, http.StatusOK)
+	managedMcpCall(t, f, resource, setupString(t, issued, "access_token"), "read_document", http.StatusForbidden)
+	if forwarded != 2 {
+		t.Fatalf("forwarded %d requests, want two using the issued token", forwarded)
 	}
 }
 
@@ -95,8 +97,10 @@ func TestHostedMcpAgentGroupAssignmentFollowsMembership(t *testing.T) {
 	token := setupString(t, issued, "access_token")
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
 	f.request(t, http.MethodDelete, "/api/admin/v1/groups/"+group+"/agent-members/"+agent, nil, f.admin, http.StatusNoContent)
-	managedMcpCall(t, f, resource, token, "read_document", http.StatusForbidden)
-	if forwarded != 1 {
-		t.Fatalf("forwarded %d requests, want only the one made while the agent was a member", forwarded)
+	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
+	issued = f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, http.StatusOK)
+	managedMcpCall(t, f, resource, setupString(t, issued, "access_token"), "read_document", http.StatusForbidden)
+	if forwarded != 2 {
+		t.Fatalf("forwarded %d requests, want two using the issued token", forwarded)
 	}
 }
