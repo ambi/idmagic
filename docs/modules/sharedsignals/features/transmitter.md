@@ -69,6 +69,11 @@
 
 ### SET の形
 
+#### REQ-SHAREDSIGNALS-020 利用者のライフサイクルを RISC で配送する
+
+- 利用者が無効化、再有効化、永久削除されたとき、SharedSignals は、対応する RISC の `account-disabled`、`account-enabled`、`account-purged` を購読する送信側のストリームに署名済み SET の配送を作る。
+- SET を作るとき、SharedSignals は、正規 issuer とストリームの audience、`iss_sub` 形式の主体、発生時刻を載せる。
+
 #### REQ-SHAREDSIGNALS-014 送信する SET は最上位に sub_id を持つ
 
 - SET を署名するとき、SharedSignals は、最上位に `format` が `opaque` の `sub_id` を含め、`sub` と `exp` を含めない。

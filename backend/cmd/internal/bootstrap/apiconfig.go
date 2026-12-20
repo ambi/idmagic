@@ -20,7 +20,6 @@ type APIConfig struct {
 	OTelServiceName       string
 	LogLevel              string
 	RequestIDTrustInbound bool
-	TenantBaseDomain      string
 	TrustedProxies        []netip.Prefix
 	DrainGracePeriod      int // seconds
 
@@ -48,7 +47,6 @@ func LoadAPIConfig(l *ConfigLoader) APIConfig {
 	cfg.OTelServiceName = values.OTEL_SERVICE_NAME
 	cfg.LogLevel = values.LOG_LEVEL
 	cfg.RequestIDTrustInbound = values.REQUEST_ID_TRUST_INBOUND
-	cfg.TenantBaseDomain = values.TENANT_BASE_DOMAIN
 	cfg.TrustedProxies = loadTrustedProxies(l, "TRUSTED_PROXY_CIDRS", values.TRUSTED_PROXY_CIDRS)
 	cfg.DrainGracePeriod = values.DRAIN_GRACE_PERIOD_SECONDS
 	cfg.PaginationCursorSecret = values.PAGINATION_CURSOR_SECRET

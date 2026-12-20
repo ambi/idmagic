@@ -96,9 +96,9 @@ import type {
   WorkloadTrustBundleProfile,
   WorkloadTrustBundleRefreshResult,
   AgentWorkloadBinding,
-  TokenVaultConnector,
-  TokenVaultConnectorCreateInput,
-  TokenVaultConnectorStatus,
+  UpstreamOAuthConnector,
+  UpstreamOAuthConnectorCreateInput,
+  UpstreamOAuthConnectorStatus,
   CheckAccessInput,
   FgaCheckResult,
   RelationTuple,
@@ -2776,32 +2776,33 @@ export async function listAdminTenantProvisioningConnections(): Promise<Provisio
   ).connections
 }
 
-export async function listTokenVaultConnectors(): Promise<TokenVaultConnector[]> {
-  return (await request<{ items: TokenVaultConnector[] }>('/api/admin/v1/token-vault/connectors'))
-    .items
+export async function listUpstreamOAuthConnectors(): Promise<UpstreamOAuthConnector[]> {
+  return (
+    await request<{ items: UpstreamOAuthConnector[] }>('/api/admin/v1/upstream-oauth/connectors')
+  ).items
 }
 
-export async function createTokenVaultConnector(
+export async function createUpstreamOAuthConnector(
   csrfToken: string,
-  input: TokenVaultConnectorCreateInput,
-): Promise<TokenVaultConnector> {
-  return request('/api/admin/v1/token-vault/connectors', adminRequest(csrfToken, 'POST', input))
+  input: UpstreamOAuthConnectorCreateInput,
+): Promise<UpstreamOAuthConnector> {
+  return request('/api/admin/v1/upstream-oauth/connectors', adminRequest(csrfToken, 'POST', input))
 }
 
-export async function setTokenVaultConnectorStatus(
+export async function setUpstreamOAuthConnectorStatus(
   csrfToken: string,
   id: string,
-  status: TokenVaultConnectorStatus,
-): Promise<TokenVaultConnector> {
+  status: UpstreamOAuthConnectorStatus,
+): Promise<UpstreamOAuthConnector> {
   return request(
-    `/api/admin/v1/token-vault/connectors/${encodeURIComponent(id)}`,
+    `/api/admin/v1/upstream-oauth/connectors/${encodeURIComponent(id)}`,
     adminRequest(csrfToken, 'PATCH', { status }),
   )
 }
 
-export async function deleteTokenVaultConnector(csrfToken: string, id: string): Promise<void> {
+export async function deleteUpstreamOAuthConnector(csrfToken: string, id: string): Promise<void> {
   await request(
-    `/api/admin/v1/token-vault/connectors/${encodeURIComponent(id)}`,
+    `/api/admin/v1/upstream-oauth/connectors/${encodeURIComponent(id)}`,
     adminRequest(csrfToken, 'DELETE'),
   )
 }

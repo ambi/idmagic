@@ -37,7 +37,8 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/applicationdeps"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/sourcingdeps"
-	"github.com/ambi/idmagic/backend/tokenvault"
+	"github.com/ambi/idmagic/backend/upstreamoauth"
+	upstreamoauthmanaged "github.com/ambi/idmagic/backend/upstreamoauth/managed"
 
 	"github.com/ambi/idmagic/backend/shared/http/server_http/tenancydeps"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -119,7 +120,7 @@ type Deps struct {
 	Jobs                            jobs.Module
 	Provisioning                    provisioning.Module
 	ProvisioningTargetClientFactory provisioning.TargetClientFactory
-	TokenVault                      tokenvault.Module
+	UpstreamOAuth                   upstreamoauth.Module
 	WorkloadIdentity                workloadidentity.Module
 	SharedSignals                   sharedsignals.Module
 	AccessControl                   accesscontrol.Module
@@ -324,7 +325,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		DefaultSignInPolicyRepo: d.SignInPolicy.DefaultRepo,
 	}
 	oauthRoutes := oauth2.RouteDeps{
-		McpForwarder:              d.TokenVault.McpForwarder(d.Emit),
+		McpForwarder:              upstreamoauthmanaged.McpForwarder(d.UpstreamOAuth, d.Emit),
 		WorkloadVerifier:          workloadVerifier,
 		WAGTrust:                  d.WorkloadIdentity.WAGService(),
 		IDJAGTrust:                idJagTrust,
@@ -565,11 +566,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 
 	d.Provisioning.Register(g, d.Deps, authenticator, d.Application.AssignmentRepo, d.IdManagement.UserRepo, d.IdManagement.GroupRepo, d.ProvisioningTargetClientFactory)
 
-	d.TokenVault.Register(g, d.Deps, authenticator, d.OAuth2.RevocationCheckedTokens(
-		d.IdManagement.AgentRepo, d.SharedSignals.RevocationEpochRepo,
-		d.IdManagement.UserRepo, d.SharedSignals.UserRevocationEpochRepo,
-		applicationUse(d),
-	), d.OAuth2.DpopReplayStore)
+	upstreamoauthmanaged.Register(d.UpstreamOAuth, g, d.Deps, authenticator)
 }
 
 // accountConsentExport は、同意の保存型を本人データに含める表示値へ写す。

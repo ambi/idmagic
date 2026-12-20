@@ -276,14 +276,14 @@ func (u McpGatewayUpstream) validate(hosting McpGatewayHosting) error {
 	switch u.Authentication {
 	case "token_exchange":
 		if u.ConnectorID != "" {
-			return errors.New("connector_id is only valid for token_vault")
+			return errors.New("connector_id is only valid for upstream_oauth")
 		}
-	case "token_vault":
+	case "upstream_oauth":
 		if strings.TrimSpace(u.ConnectorID) == "" {
-			return errors.New("connector_id is required for token_vault")
+			return errors.New("connector_id is required for upstream_oauth")
 		}
 	default:
-		return errors.New("authentication must be token_exchange or token_vault")
+		return errors.New("authentication must be token_exchange or upstream_oauth")
 	}
 	if len(u.AllowedOrigins) > maxMcpGatewayAllowedOrigins {
 		return fmt.Errorf("allowed_origins must not exceed %d", maxMcpGatewayAllowedOrigins)

@@ -404,7 +404,7 @@ type hostedMcpSend func(body []byte, headers http.Header) (*http.Response, error
 // 公開 URL へ提示されたトークンを渡さない (REQ-OAUTH2-131)。
 func (d Deps) hostedMcpSender(ctx context.Context, call hostedMcpCall, decision tokenusecases.ResourceAccessDecision) (hostedMcpSend, error) {
 	upstream := call.upstream
-	if upstream.Authentication == "token_vault" {
+	if upstream.Authentication == "upstream_oauth" {
 		if d.McpForwarder == nil {
 			return nil, errHostedMcpCredentialsUnavailable
 		}

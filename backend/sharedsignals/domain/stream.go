@@ -41,7 +41,7 @@ func (s SsfStream) Validate() error {
 		return errEmptyEventTypes
 	}
 	for _, t := range s.EventTypes {
-		if !t.Valid() {
+		if !t.Valid() || (s.Direction == SsfStreamDirectionReceive && t.IsRISC()) {
 			return errInvalidEventType
 		}
 	}

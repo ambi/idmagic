@@ -56,7 +56,7 @@ import { Route as AdminProvisioningRouteImport } from './routes/admin/provisioni
 import { Route as AdminRolesRouteImport } from './routes/admin/roles'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminSignInPolicyRouteImport } from './routes/admin/sign-in-policy'
-import { Route as AdminTokenVaultRouteImport } from './routes/admin/token-vault'
+import { Route as AdminUpstreamOauthRouteImport } from './routes/admin/upstream-oauth'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AdminWorkloadIdentityRouteImport } from './routes/admin/workload-identity'
 import { Route as SystemIndexRouteImport } from './routes/system/index'
@@ -97,7 +97,7 @@ import { Route as AdminRolesNameRouteImport } from './routes/admin/roles_/$name'
 import { Route as AdminSettingsSamlIdpProfilesRouteImport } from './routes/admin/settings_/saml-idp-profiles'
 import { Route as AdminTenantAttributesRouteImport } from './routes/admin/tenant/attributes'
 import { Route as AdminTenantGroup_attributesRouteImport } from './routes/admin/tenant/group_attributes'
-import { Route as AdminTokenVaultNewRouteImport } from './routes/admin/token-vault_/new'
+import { Route as AdminUpstreamOauthNewRouteImport } from './routes/admin/upstream-oauth_/new'
 import { Route as AdminUsersIdRouteImport } from './routes/admin/users_/$id'
 import { Route as AdminUsersExportsRouteImport } from './routes/admin/users_/exports'
 import { Route as AdminUsersImportRouteImport } from './routes/admin/users_/import'
@@ -387,9 +387,9 @@ const AdminSignInPolicyRoute = AdminSignInPolicyRouteImport.update({
   path: '/sign-in-policy',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminTokenVaultRoute = AdminTokenVaultRouteImport.update({
-  id: '/token-vault',
-  path: '/token-vault',
+const AdminUpstreamOauthRoute = AdminUpstreamOauthRouteImport.update({
+  id: '/upstream-oauth',
+  path: '/upstream-oauth',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
@@ -605,9 +605,9 @@ const AdminTenantGroup_attributesRoute =
     path: '/tenant/group_attributes',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminTokenVaultNewRoute = AdminTokenVaultNewRouteImport.update({
-  id: '/token-vault_/new',
-  path: '/token-vault/new',
+const AdminUpstreamOauthNewRoute = AdminUpstreamOauthNewRouteImport.update({
+  id: '/upstream-oauth_/new',
+  path: '/upstream-oauth/new',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminUsersIdRoute = AdminUsersIdRouteImport.update({
@@ -955,7 +955,7 @@ export interface FileRoutesByFullPath {
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/token-vault': typeof AdminTokenVaultRoute
+  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
@@ -997,7 +997,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/token-vault/new': typeof AdminTokenVaultNewRoute
+  '/admin/upstream-oauth/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users/$id': typeof AdminUsersIdRouteWithChildren
   '/admin/users/exports': typeof AdminUsersExportsRoute
   '/admin/users/import': typeof AdminUsersImportRoute
@@ -1095,7 +1095,7 @@ export interface FileRoutesByTo {
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/token-vault': typeof AdminTokenVaultRoute
+  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
@@ -1132,7 +1132,7 @@ export interface FileRoutesByTo {
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/token-vault/new': typeof AdminTokenVaultNewRoute
+  '/admin/upstream-oauth/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users/exports': typeof AdminUsersExportsRoute
   '/admin/users/import': typeof AdminUsersImportRoute
   '/admin/users/new': typeof AdminUsersNewRoute
@@ -1229,7 +1229,7 @@ export interface FileRoutesById {
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/token-vault': typeof AdminTokenVaultRoute
+  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
@@ -1271,7 +1271,7 @@ export interface FileRoutesById {
   '/admin/settings_/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/token-vault_/new': typeof AdminTokenVaultNewRoute
+  '/admin/upstream-oauth_/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users_/$id': typeof AdminUsersIdRouteWithChildren
   '/admin/users_/exports': typeof AdminUsersExportsRoute
   '/admin/users_/import': typeof AdminUsersImportRoute
@@ -1374,7 +1374,7 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/token-vault'
+    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
     | '/system/audit-events'
@@ -1416,7 +1416,7 @@ export interface FileRouteTypes {
     | '/admin/settings/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/token-vault/new'
+    | '/admin/upstream-oauth/new'
     | '/admin/users/$id'
     | '/admin/users/exports'
     | '/admin/users/import'
@@ -1514,7 +1514,7 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/token-vault'
+    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
     | '/system/audit-events'
@@ -1551,7 +1551,7 @@ export interface FileRouteTypes {
     | '/admin/settings/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/token-vault/new'
+    | '/admin/upstream-oauth/new'
     | '/admin/users/exports'
     | '/admin/users/import'
     | '/admin/users/new'
@@ -1647,7 +1647,7 @@ export interface FileRouteTypes {
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/token-vault'
+    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
     | '/system/audit-events'
@@ -1689,7 +1689,7 @@ export interface FileRouteTypes {
     | '/admin/settings_/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/token-vault_/new'
+    | '/admin/upstream-oauth_/new'
     | '/admin/users_/$id'
     | '/admin/users_/exports'
     | '/admin/users_/import'
@@ -2092,11 +2092,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSignInPolicyRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/token-vault': {
-      id: '/admin/token-vault'
-      path: '/token-vault'
-      fullPath: '/admin/token-vault'
-      preLoaderRoute: typeof AdminTokenVaultRouteImport
+    '/admin/upstream-oauth': {
+      id: '/admin/upstream-oauth'
+      path: '/upstream-oauth'
+      fullPath: '/admin/upstream-oauth'
+      preLoaderRoute: typeof AdminUpstreamOauthRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/users': {
@@ -2379,11 +2379,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTenantGroup_attributesRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/token-vault_/new': {
-      id: '/admin/token-vault_/new'
-      path: '/token-vault/new'
-      fullPath: '/admin/token-vault/new'
-      preLoaderRoute: typeof AdminTokenVaultNewRouteImport
+    '/admin/upstream-oauth_/new': {
+      id: '/admin/upstream-oauth_/new'
+      path: '/upstream-oauth/new'
+      fullPath: '/admin/upstream-oauth/new'
+      preLoaderRoute: typeof AdminUpstreamOauthNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/users_/$id': {
@@ -2971,7 +2971,7 @@ interface AdminRouteRouteChildren {
   AdminRolesRoute: typeof AdminRolesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSignInPolicyRoute: typeof AdminSignInPolicyRoute
-  AdminTokenVaultRoute: typeof AdminTokenVaultRoute
+  AdminUpstreamOauthRoute: typeof AdminUpstreamOauthRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminWorkloadIdentityRoute: typeof AdminWorkloadIdentityRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -3002,7 +3002,7 @@ interface AdminRouteRouteChildren {
   AdminSettingsSamlIdpProfilesRoute: typeof AdminSettingsSamlIdpProfilesRoute
   AdminTenantAttributesRoute: typeof AdminTenantAttributesRoute
   AdminTenantGroup_attributesRoute: typeof AdminTenantGroup_attributesRoute
-  AdminTokenVaultNewRoute: typeof AdminTokenVaultNewRoute
+  AdminUpstreamOauthNewRoute: typeof AdminUpstreamOauthNewRoute
   AdminUsersIdRoute: typeof AdminUsersIdRouteWithChildren
   AdminUsersExportsRoute: typeof AdminUsersExportsRoute
   AdminUsersImportRoute: typeof AdminUsersImportRoute
@@ -3046,7 +3046,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminRolesRoute: AdminRolesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminSignInPolicyRoute: AdminSignInPolicyRoute,
-  AdminTokenVaultRoute: AdminTokenVaultRoute,
+  AdminUpstreamOauthRoute: AdminUpstreamOauthRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminWorkloadIdentityRoute: AdminWorkloadIdentityRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -3079,7 +3079,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminSettingsSamlIdpProfilesRoute: AdminSettingsSamlIdpProfilesRoute,
   AdminTenantAttributesRoute: AdminTenantAttributesRoute,
   AdminTenantGroup_attributesRoute: AdminTenantGroup_attributesRoute,
-  AdminTokenVaultNewRoute: AdminTokenVaultNewRoute,
+  AdminUpstreamOauthNewRoute: AdminUpstreamOauthNewRoute,
   AdminUsersIdRoute: AdminUsersIdRouteWithChildren,
   AdminUsersExportsRoute: AdminUsersExportsRoute,
   AdminUsersImportRoute: AdminUsersImportRoute,

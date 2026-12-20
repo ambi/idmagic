@@ -33,8 +33,8 @@ func aggregateRepos(t *testing.T, members ...oauthdomain.McpGatewayAggregationMe
 	if err := gateways.Create(context.Background(), &oauthdomain.McpGateway{
 		TenantID: evalTenant, ID: "gateway-1", Name: "gateway", Hosting: oauthdomain.McpGatewayManaged, ClientID: evalClient,
 		Upstreams: []oauthdomain.McpGatewayUpstream{
-			{Path: "docs", ResourceServerID: "rs-1", UpstreamURL: "https://docs.example/mcp", Authentication: "token_vault", ConnectorID: "c"},
-			{Path: "other", ResourceServerID: "rs-other", UpstreamURL: "https://other.example/mcp", Authentication: "token_vault", ConnectorID: "c"},
+			{Path: "docs", ResourceServerID: "rs-1", UpstreamURL: "https://docs.example/mcp", Authentication: "upstream_oauth", ConnectorID: "c"},
+			{Path: "other", ResourceServerID: "rs-other", UpstreamURL: "https://other.example/mcp", Authentication: "upstream_oauth", ConnectorID: "c"},
 		},
 		Aggregations: []oauthdomain.McpGatewayAggregation{{Path: "all", ResourceServerID: "rs-all", Members: members}},
 	}); err != nil {

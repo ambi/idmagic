@@ -22,8 +22,8 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 
 - マネージド型の Gateway に上流を保存するとき、OAuth2 は、上流の接続先の `resource` がテナントの正規 issuer に `/mcp/{公開パス}` を継いだ URL と一致することを求める。
 - 管理者がマネージド型の上流を指定したとき、OAuth2 は、HTTPS の絶対 URL と認証の方式を保存する。
-- 管理者が `token_vault` の上流を指定したとき、OAuth2 は、コネクタ ID を保存する。
-- 認証の方式が `token_exchange` と `token_vault` のどちらでもないか、上流 URL に利用者情報、クエリ、フラグメント、非公開の IP リテラル、曖昧なパスがある場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
+- 管理者が `upstream_oauth` の上流を指定したとき、OAuth2 は、コネクタ ID を保存する。
+- 認証の方式が `token_exchange` と `upstream_oauth` のどちらでもないか、上流 URL に利用者情報、クエリ、フラグメント、非公開の IP リテラル、曖昧なパスがある場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - マネージド型の上流の接続先の `resource` が公開 URL と一致しないか、上流 URL か認証の方式がないか、`downstream` を持つ場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - `token_exchange` の上流 URL が同じテナントの有効な接続先の `resource` でない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - `token_exchange` の上流を持つ Gateway の評価用クライアントが Token Exchange の grant を宣言していない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
@@ -52,7 +52,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - 管理者がマネージド型の Gateway の画面を開いたとき、OAuth2 は、上流と集約ごとに、コピー可能な接続 URL と、MCP 2026-07-28 の stateless HTTP、tools/list と tools/call の対応条件を示す。
 - 接続の案内を示すとき、OAuth2 は、Gateway の規則へのツールと変更度の記入、Agent と、本人かその所属する Group への利用割当、クライアントの認可を経て呼び出す順序を示し、割り当てを行う接続先の画面へのリンクを示す。
 - 集約の接続の案内を示すとき、OAuth2 は、集約の接続先と、載せた上流の接続先の両方に割当が要ることを示す。
-- `token_vault` の接続の案内を示すとき、OAuth2 は、本人が外部サービスの接続画面で連携してから使う手順と、その画面へのテナント内のリンク、コネクタ ID を示す。
+- `upstream_oauth` の接続の案内を示すとき、OAuth2 は、本人が外部サービスの接続画面で連携してから使う手順と、その画面へのテナント内のリンク、コネクタ ID を示す。
 - 接続の案内を示すとき、OAuth2 は、2025 バージョン、legacy SSE、prompts、resources と MCP Apps を提供しないこと、評価用クライアントの資格情報を MCP クライアントへ配らないことを示す。
 
 ### 要求の執行とメタデータ
@@ -80,8 +80,8 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - 評価が不許可か、評価と署名と流量制限のどれかを実行できない場合、OAuth2 は、上流へ送らず、無効なトークンを 401、権限不足を 403、評価不能を 503 で返す。
 - `token_exchange` の要求を許可したとき、OAuth2 は、単回使用の交換許可でその上流の URL 宛の DPoP トークンを得て、Gateway 専用の鍵の証明を付ける。
 - 内部からトークンを交換するとき、OAuth2 は、公開 token エンドポイントと同じ grant 宣言、Agent の発行条件、ガードレールと交換ポリシーを適用する。
-- `token_vault` の要求を許可したとき、OAuth2 は、検証済みの本人と Agent と認可詳細を TokenVault へ渡す。
-- TokenVault が [REQ-TOKENVAULT-016](../../token-vault/features/execution.md#req-tokenvault-016-マネージド型-mcp-の代理転送でも本人の接続と規則を守る) を満たして転送したとき、OAuth2 は、その応答を開く。
+- `upstream_oauth` の要求を許可したとき、OAuth2 は、検証済みの主体を UpstreamOAuth へ渡す。
+- UpstreamOAuth が [REQ-UPSTREAMOAUTH-016](../../upstream-oauth/features/execution.md#req-upstreamoauth-016-マネージド型-mcp-の代理転送でも本人の接続と規則を守る) を満たして転送したとき、OAuth2 は、その応答を開く。
 - 上流へ接続するとき、OAuth2 は、上流に登録した HTTPS の宛先だけを使い、DNS の全アドレスを接続時に検査し、非公開アドレスとリダイレクトによる別の宛先への転送を拒否する。
 - 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - 上流へ送るとき、OAuth2 は、検査した本文を変えず、MCP のメタデータ、Accept、Content-Type だけを送り直し、受信した資格情報、Cookie、Host、転送用ヘッダーを渡さない。
@@ -100,7 +100,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 
 #### REQ-OAUTH2-101 上流の本人の接続を復旧する案内を認可拒否と区別する
 
-- 資源アクセスと TokenVault の呼び出し元およびコネクタの規則を満たす要求に本人の接続がないとき、OAuth2 は、403 の JSON-RPC エラーの `data.upstream_connection` に `reason: connection_required`、上流の `connector_id`、正規 issuer に `/account/connections` を継いだ `uri` を返す。
+- 資源アクセスと UpstreamOAuth の呼び出し元およびコネクタの規則を満たす要求に本人の接続がないとき、OAuth2 は、403 の JSON-RPC エラーの `data.upstream_connection` に `reason: connection_required`、上流の `connector_id`、正規 issuer に `/account/connections` を継いだ `uri` を返す。
 - 同じ要求に本人の再認可が必要なとき、OAuth2 は、同じ案内を `reason: reauthorization_required` で返す。
 - 同じ要求で上流が 401 を返したとき、OAuth2 は、同じ案内を `reason: upstream_credentials_rejected` で返し、本人による再連携と管理者による接続設定の確認を案内し、上流へ要求を再送しない。
 - 復旧の案内を返すとき、OAuth2 は、`Cache-Control: no-store` を付け、`WWW-Authenticate`、上流の本文と資格情報、本人 ID、連携を開始する認可 URL を含めない。

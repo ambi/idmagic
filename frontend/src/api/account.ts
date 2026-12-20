@@ -11,7 +11,7 @@ import type {
   PortalCategory,
   ScopeHints,
   ToolChanges,
-  TokenVaultMyConnection,
+  UpstreamOAuthMyConnection,
   TotpEnrollmentStart,
 } from '../types'
 import { adminRequest, request, responseAPIError, StepUpRequiredError, tenantURL } from './core'
@@ -372,29 +372,31 @@ export async function revokeAccountAgentDelegation(
   )
 }
 
-export async function listMyTokenVaultConnections(): Promise<TokenVaultMyConnection[]> {
+export async function listMyUpstreamOAuthConnections(): Promise<UpstreamOAuthMyConnection[]> {
   return (
-    await request<{ items: TokenVaultMyConnection[] }>('/api/account/v1/token-vault/connections')
+    await request<{ items: UpstreamOAuthMyConnection[] }>(
+      '/api/account/v1/upstream-oauth/connections',
+    )
   ).items
 }
 
-export async function authorizeMyTokenVaultConnection(
+export async function authorizeMyUpstreamOAuthConnection(
   csrfToken: string,
   connectorId: string,
 ): Promise<string> {
   const response = await request<{ authorization_url: string }>(
-    `/api/account/v1/token-vault/connections/${encodeURIComponent(connectorId)}/authorize`,
+    `/api/account/v1/upstream-oauth/connections/${encodeURIComponent(connectorId)}/authorize`,
     adminRequest(csrfToken, 'POST', {}),
   )
   return response.authorization_url
 }
 
-export async function unlinkMyTokenVaultConnection(
+export async function unlinkMyUpstreamOAuthConnection(
   csrfToken: string,
   connectorId: string,
 ): Promise<void> {
   await request(
-    `/api/account/v1/token-vault/connections/${encodeURIComponent(connectorId)}`,
+    `/api/account/v1/upstream-oauth/connections/${encodeURIComponent(connectorId)}`,
     adminRequest(csrfToken, 'DELETE'),
   )
 }

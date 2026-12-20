@@ -109,6 +109,7 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 	scope, _ := claims["scope"].(string)
 	principal := mcpgatewaydomain.Principal{}
 	principal.Subject, _ = claims["sub"].(string)
+	principal.ClientID, _ = claims["client_id"].(string)
 	principal.Type, _ = claims["principal_type"].(string)
 	principal.AgentID, _ = claims["agent_id"].(string)
 	if chain, ok := claims["agent_chain"].([]any); ok {
@@ -119,6 +120,51 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 		}
 	}
 	return Verified{Scopes: strings.Fields(scope), Principal: principal}, nil
+}
+
+// VerifyIDToken は接続画面への OIDC ログインで、本人の ID Token を検証する。
+func (v *Verifier) VerifyIDToken(ctx context.Context, token, audience, nonce string) (string, error) {
+	issuer, err := v.discover(ctx)
+	if err != nil {
+		return "", err
+	}
+	if issuer != v.RealmURL || nonce == "" {
+		return "", ErrInvalidToken
+	}
+	claims, err := tokens_jose.VerifyJWT(token, "RS256", func(header map[string]any) (crypto.PublicKey, error) {
+		kid, _ := header["kid"].(string)
+		return v.key(ctx, kid, v.now())
+	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: audience, RequireExpiration: true, Now: v.now()})
+	if err != nil || claims["nonce"] != nonce || claims["token_use"] != "id_token" || claims["aud"] != audience {
+		return "", ErrInvalidToken
+	}
+	subject, _ := claims["sub"].(string)
+	return subject, nil
+}
+
+// VerifySecurityEvent は IdMagic の署名した SET を、受信先を固定して検証する。
+func (v *Verifier) VerifySecurityEvent(ctx context.Context, token, audience string) (map[string]any, error) {
+	issuer, err := v.discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if issuer != v.RealmURL || audience == "" {
+		return nil, ErrInvalidToken
+	}
+	claims, err := tokens_jose.VerifyJWT(token, accessTokenAlgorithm, func(header map[string]any) (crypto.PublicKey, error) {
+		if header["typ"] != "secevent+jwt" {
+			return nil, ErrInvalidToken
+		}
+		kid, _ := header["kid"].(string)
+		return v.key(ctx, kid, v.now())
+	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: audience, Now: v.now()})
+	if err != nil {
+		return nil, err
+	}
+	if jti, _ := claims["jti"].(string); jti == "" {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
 }
 
 func (v *Verifier) now() time.Time {

@@ -156,7 +156,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	if err != nil || req == nil {
 		t.Fatalf("同意待ち=%v %v", req, err)
 	}
-	req.AuthorizationDetails = []spec.AuthorizationDetail{{Type: spec.TokenVaultConnectionDetailType, Actions: []string{"GET"}}}
+	req.AuthorizationDetails = []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType, Actions: []string{"GET"}}}
 	if err := requests.Save(t.Context(), req); err != nil {
 		t.Fatal(err)
 	}

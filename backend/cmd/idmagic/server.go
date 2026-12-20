@@ -187,7 +187,7 @@ func Run() error {
 		if err != nil || tenant == nil {
 			return issuer
 		}
-		tenantIssuer, _ := tenancy.CanonicalLocation(tenant, issuer, api.TenantBaseDomain)
+		tenantIssuer, _ := tenancy.CanonicalLocation(tenant, issuer, shared.TenantBaseDomain)
 		return tenantIssuer
 	}
 	emit := deps.NewEmitFunc(logger)
@@ -206,7 +206,7 @@ func Run() error {
 		Admission:                 api.Admission,
 		Issuer:                    issuer,
 		Contract:                  runtimeContract,
-		TenantBaseDomain:          api.TenantBaseDomain,
+		TenantBaseDomain:          shared.TenantBaseDomain,
 		TrustedProxies:            api.TrustedProxies,
 		RateLimiter:               deps.RateLimit.RateLimiter,
 		OperationTimeout:          0, // 必要なら設定
@@ -244,7 +244,7 @@ func Run() error {
 		ApiTokens:        deps.ApiTokens,
 		Jobs:             jobsModule,
 		Provisioning:     deps.Provisioning,
-		TokenVault:       deps.TokenVault,
+		UpstreamOAuth:    deps.UpstreamOAuth,
 		WorkloadIdentity: deps.WorkloadIdentity,
 		SharedSignals:    deps.SharedSignals,
 		AccessControl:    deps.AccessControl,

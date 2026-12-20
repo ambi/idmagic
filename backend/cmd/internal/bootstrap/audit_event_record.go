@@ -8,7 +8,10 @@ import (
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
+	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
+	upstreamoauthmanaged "github.com/ambi/idmagic/backend/upstreamoauth/managed"
 )
 
 // AuditFailureMetrics は本文や識別子を指標へ渡さず、失敗した段階だけを記録する。
@@ -35,6 +38,7 @@ func (d *Dependencies) NewEmitFunc(logger logging.Logger) func(spec.DomainEvent)
 		if err := d.OAuth2.EventSink.Emit(eventCtx, event); err != nil {
 			logger.Error(eventCtx, "event sink emit failed", "error", err)
 		}
+		d.observeUpstreamOAuthLifecycle(eventCtx, logger, event)
 		// アカウントのセキュリティ通知は同じ配信点から購読する。監査への
 		// 書き込みと同じワイヤ表現を見るので、通知の対象は emit 済みの事実に一致する。
 		// 送信自体は切り離して走るため、この呼び出しは SMTP を待たない。
@@ -68,4 +72,32 @@ func (d *Dependencies) NewEmitFunc(logger logging.Logger) func(spec.DomainEvent)
 		}
 	}
 	return emit
+}
+
+func (d *Dependencies) observeUpstreamOAuthLifecycle(ctx context.Context, logger logging.Logger, event spec.DomainEvent) {
+	change, ok := upstreamoauthmanaged.IdentityChange(event)
+	if !ok {
+		return
+	}
+	if err := upstreamoauthmanaged.ApplyUserChange(ctx, d.UpstreamOAuth, change); err != nil {
+		logger.Error(ctx, "upstream OAuth lifecycle failed", "error", err)
+	}
+	if d.SharedSignals.StreamRepo == nil || d.Tenancy.TenantRepo == nil {
+		return
+	}
+	tenant, err := d.Tenancy.TenantRepo.FindByID(ctx, change.TenantID)
+	if err != nil || tenant == nil {
+		return
+	}
+	issuer, _ := tenancy.CanonicalLocation(tenant, d.Issuer, d.TenantBaseDomain)
+	kind := ssdomain.RiscEventTypeAccountDisabled
+	switch change.Status {
+	case "active":
+		kind = ssdomain.RiscEventTypeAccountEnabled
+	case "purged":
+		kind = ssdomain.RiscEventTypeAccountPurged
+	}
+	if err := d.SharedSignals.ProjectAccountLifecycle(ctx, d.SigningKeys.KeyStore, issuer, change.TenantID, change.UserID, kind, change.At); err != nil {
+		logger.Error(ctx, "RISC event projection failed", "error", err)
+	}
 }

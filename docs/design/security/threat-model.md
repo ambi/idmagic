@@ -271,12 +271,12 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-070 | Tampering | 署名の無い、または検証されないセキュリティイベントが受信側で信じられる | SharedSignals | RFC8417-SET-SIGNED、RFC8417-SET-VERIFY | `covered` |
 | THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
 | THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009 | `planned` |
-| THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | TokenVault | REQ-TOKENVAULT-008、REQ-TOKENVAULT-011、REQ-TOKENVAULT-015 | `covered` |
-| THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | TokenVault | REQ-TOKENVAULT-009、REQ-TOKENVAULT-010 | `covered` |
-| THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | TokenVault, OAuth2 | REQ-TOKENVAULT-004、REQ-TOKENVAULT-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
-| THREAT-095 | Denial of service | 回転する更新トークンの競合で接続を壊す | TokenVault | REQ-TOKENVAULT-012、REQ-TOKENVAULT-013 | `covered` |
-| THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録、別本人の接続、割当のない集約の上流を使い、上流を代理実行する | OAuth2, TokenVault | REQ-OAUTH2-092、REQ-OAUTH2-127、REQ-OAUTH2-131、REQ-TOKENVAULT-016 | `covered` |
-| THREAT-109 | Information disclosure | マネージド型 Gateway の上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | OAuth2, TokenVault | REQ-OAUTH2-091、REQ-OAUTH2-092 | `covered` |
+| THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | UpstreamOAuth | REQ-UPSTREAMOAUTH-008、REQ-UPSTREAMOAUTH-011、REQ-UPSTREAMOAUTH-015 | `covered` |
+| THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-009、REQ-UPSTREAMOAUTH-010 | `covered` |
+| THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | UpstreamOAuth, OAuth2 | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
+| THREAT-095 | Denial of service | 回転する更新トークンの競合で接続を壊す | UpstreamOAuth | REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013 | `covered` |
+| THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録、別本人の接続、割当のない集約の上流を使い、上流を代理実行する | OAuth2, UpstreamOAuth | REQ-OAUTH2-092、REQ-OAUTH2-127、REQ-OAUTH2-131、REQ-UPSTREAMOAUTH-016 | `covered` |
+| THREAT-109 | Information disclosure | マネージド型 Gateway の上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | OAuth2, UpstreamOAuth | REQ-OAUTH2-091、REQ-OAUTH2-092 | `covered` |
 | THREAT-110 | Denial of service | MCP の応答を無制限に開くか過大な本文を送り、API の受付資源を占有する | OAuth2, System | REQ-OAUTH2-092、REQ-SYSTEM-018 | `covered` |
 | THREAT-111 | Denial of service | 同じ API プロセスで動くマネージド型 Gateway のメモリ枯渇やプロセス停止が、認証も同時に停止させる | OAuth2, System | REQ-OAUTH2-092: 転送予算による抑制。プロセスの停止の隔離はない | `accepted` |
 | THREAT-115 | Information disclosure | 管理者が登録した MCP の `resource`、DNS、リダイレクトを使い、一覧の取得で内部資源へ接続させるか、IdMagic を信頼しない宛先へトークンを送らせる | OAuth2 | REQ-OAUTH2-095 | `covered` |
@@ -287,7 +287,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-096 | Spoofing | 偽の発見結果を取り込ませ、未登録の主体を管理済みの Agent として扱わせるか権限を得る | IdManagement | REQ-IDMANAGEMENT-095、REQ-IDMANAGEMENT-098、REQ-IDMANAGEMENT-101 | `covered` |
 | THREAT-097 | Denial of service | 取り込みの件数と未来の時刻で台帳を埋めるか、以後の観測を止める | IdManagement | REQ-IDMANAGEMENT-096、REQ-IDMANAGEMENT-097、REQ-IDMANAGEMENT-102 | `covered` |
 | THREAT-098 | Elevation of privilege | 持ち出した送信者制約付きのトークンをゲートウェイへ持ち込み、別の鍵へ束縛し直す | OAuth2, McpGateway | REQ-OAUTH2-056、REQ-OAUTH2-079 | `covered` |
-| THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, TokenVault | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-TOKENVAULT-016 | `covered` |
+| THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
 
 ## 永続化と非同期実行
 

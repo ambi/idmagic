@@ -20,6 +20,7 @@
 | `AUDIT_EXPORT_MAX_BYTES` | integer (> 0) | `268435456` | いいえ | 監査エクスポート一件の JSON 全体の最大バイト数。部分成果物は公開しない。 |
 | `AUDIT_EXPORT_TTL` | duration (> 0) | `24h0m0s` | いいえ | 完成した監査エクスポートを取得できる期間。 |
 | `ISSUER` | url | `http://localhost:8080` | いいえ | このデプロイメントがトークンと Security Event Token を発行する公開のベース URL。Relying Party と SSF の受信者が解決する値と一致させる。 |
+| `TENANT_BASE_DOMAIN` | string | — | いいえ | `{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。 |
 | `PERSISTENCE` | enum: `memory`, `postgres` | `memory` | いいえ | ストレージのバックエンド。`postgres` には DATABASE_URL が必要である。 |
 | `OBSERVABILITY` | enum: `noop`, `otel` | `noop` | いいえ | `otel` にすると OTLP でトレースとメトリクスを送る。この設定にかかわらず、取得型の /metrics は常に提供する。 |
 | `AUTHZEN` | enum: `local`, `remote` | `local` | いいえ | 認可の判定点。`remote` は判定を AuthZEN の PDP へ委ね、AUTHZEN_URL を必要とする。 |
@@ -77,7 +78,6 @@ HTTP の待ち受け、堅牢化、セキュリティヘッダー、エンドポ
 | `OTEL_SERVICE_NAME` | string | `idmagic` | いいえ | ログ、メトリクス、トレースに付ける service.name。 |
 | `LOG_LEVEL` | enum: `debug`, `info`, `warn`, `warning`, `error` | `info` | いいえ | 標準出力へ書く最低の重大度。 |
 | `REQUEST_ID_TRUST_INBOUND` | boolean: `true`, `false` | `false` | いいえ | 受け取った X-Request-ID を生成せずに再利用する。このヘッダーを所有して無害化するプロキシの背後でだけ有効にする。 |
-| `TENANT_BASE_DOMAIN` | string | — | いいえ | `{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。 |
 | `TRUSTED_PROXY_CIDRS` | list (CIDR) | — | いいえ | 送信元の解決で信頼する代理の CIDR をカンマ区切りで指定する。デフォルトは空で、転送ヘッダーを読まず接続相手を使う。設定した場合は接続相手から X-Forwarded-For を右から左へたどり、信頼しない最初のアドレスを使う。代理の背後で設定しないと、全利用者が代理の IP 単位の抑制を共有する。偽装を避けるため、実際の代理だけを含む狭い範囲を指定する。 |
 | `DRAIN_GRACE_PERIOD_SECONDS` | integer (>= 0) | `5` | いいえ | SIGTERM を受けてから待ち受けを閉じるまで処理を続ける秒数（idmagic）、または実行中のジョブを終えさせる秒数（idmagic-worker）。 |
 | `PAGINATION_CURSOR_SECRET` | secret | — | いいえ | キーセット方式のページングのカーソルに署名する HMAC のシークレット。複数のレプリカで動かすデプロイメントでは明示的に設定する。設定しないと各レプリカが起動時に自身の値を生成し、他のレプリカが発行したカーソルを拒否する。 |

@@ -57,7 +57,7 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-group-edit': `グループを編集 | ${ADMIN}`,
   'admin-group-export': `CSV エクスポート | ${ADMIN}`,
   'admin-role-detail': `ロール詳細 | ${ADMIN}`,
-  'admin-token-vault-create': `外部サービスの登録 | ${ADMIN}`,
+  'admin-upstream-oauth-create': `外部サービスの登録 | ${ADMIN}`,
   'account-api-tokens': `個人用 API トークン | ${ACCOUNT}`,
   'admin-api-token-create': `API アクセストークンを発行 | ${ADMIN}`,
   'account-api-token-create': `個人用 API トークンを発行 | ${ACCOUNT}`,

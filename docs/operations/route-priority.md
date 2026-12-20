@@ -75,7 +75,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | 44 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
 | 45 | `/register` | 接頭辞 | `management` |
 | 46 | `/api/admin/v1` | 接頭辞 | `management` |
-| 47 | `/api/token-vault` | 接頭辞 | `management` |
+| 47 | `/api/upstream-oauth` | 接頭辞 | `management` |
 | 48 | `/mcp` | 接頭辞 | `management` |
 | 49 | `/api/account/v1` | 接頭辞 | `management` |
 | 50 | `/scim/v2` | 接頭辞 | `management` |
@@ -131,7 +131,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：241
+経路の数：240
 
 | 経路 | メソッド |
 | --- | --- |
@@ -169,12 +169,12 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/account/v1/sessions/{id}/revoke` | POST |
 | `/api/account/v1/signin-activity` | GET |
 | `/api/account/v1/summary` | GET |
-| `/api/account/v1/token-vault/connections` | GET |
-| `/api/account/v1/token-vault/connections/{connector_id}` | DELETE |
-| `/api/account/v1/token-vault/connections/{connector_id}/authorize` | POST |
 | `/api/account/v1/trusted-devices` | GET |
 | `/api/account/v1/trusted-devices/revoke-all` | POST |
 | `/api/account/v1/trusted-devices/{id}/revoke` | POST |
+| `/api/account/v1/upstream-oauth/connections` | GET |
+| `/api/account/v1/upstream-oauth/connections/{connector_id}` | DELETE |
+| `/api/account/v1/upstream-oauth/connections/{connector_id}/authorize` | POST |
 | `/api/admin/v1/access-review-plans` | GET, POST |
 | `/api/admin/v1/access-review-plans/{plan_id}` | DELETE, PUT |
 | `/api/admin/v1/access-review-plans/{plan_id}/reviews` | GET |
@@ -320,8 +320,8 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/tenants/{target_tenant_id}/enable` | POST |
 | `/api/admin/v1/tenants/{target_tenant_id}/endpoint-style` | PUT |
 | `/api/admin/v1/tenants/{target_tenant_id}/quota` | PUT |
-| `/api/admin/v1/token-vault/connectors` | GET, POST |
-| `/api/admin/v1/token-vault/connectors/{id}` | DELETE, GET, PATCH |
+| `/api/admin/v1/upstream-oauth/connectors` | GET, POST |
+| `/api/admin/v1/upstream-oauth/connectors/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/users` | GET, POST |
 | `/api/admin/v1/users/{sub}` | DELETE, GET, PATCH |
 | `/api/admin/v1/users/{sub}/authenticator-reset` | POST |
@@ -354,8 +354,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}` | DELETE, GET |
 | `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}/observations` | POST |
 | `/api/admin/v1/wsfed/relying-parties` | DELETE, GET, POST |
-| `/api/token-vault/v1/callback/{connector_id}` | GET |
-| `/api/token-vault/v1/connectors/{connector_id}/execute` | POST |
+| `/api/upstream-oauth/v1/callback/{connector_id}` | GET |
 | `/application-icons/{application_id}/{id}` | GET |
 | `/directory-connector/v1/encryption-capability` | PUT |
 | `/directory-connector/v1/enrollment` | POST |

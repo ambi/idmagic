@@ -712,7 +712,7 @@ function UpstreamEditor({
       resourceServerSchema(
         t,
         gateway.hosting === 'managed',
-        form.upstreamAuthentication === 'token_vault',
+        form.upstreamAuthentication === 'upstream_oauth',
         usesDownstream(form),
       ),
     [t, gateway.hosting, form],

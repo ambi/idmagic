@@ -1,13 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { TokenVaultMyConnection } from '../../types'
+import type { UpstreamOAuthMyConnection } from '../../types'
 import { AccountConnectionsPage } from './AccountConnectionsPage'
 import { accountConnectionsDictionary } from './AccountConnectionsPage.i18n'
 
 const t = accountConnectionsDictionary.en
 const base = { csrfToken: 'csrf', username: 'taro', isAdmin: false }
-const linked: TokenVaultMyConnection = {
+const linked: UpstreamOAuthMyConnection = {
   connector_id: 'c1',
   connector_name: 'Calendar',
   connector_status: 'active',
@@ -28,7 +28,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 describe('AccountConnectionsPage', () => {
-  //spec:covers REQ-TOKENVAULT-005: 上流が接続を拒否しても、接続の状態を変えず本人が再連携を開始できる。
+  //spec:covers REQ-UPSTREAMOAUTH-005: 上流が接続を拒否しても、接続の状態を変えず本人が再連携を開始できる。
   it('offers linking again for an active connection as well as linking a new one', async () => {
     await renderWithRouter(
       <AccountConnectionsPage
@@ -103,7 +103,7 @@ describe('AccountConnectionsPage', () => {
     )
   })
 
-  //spec:covers REQ-TOKENVAULT-005: 再連携も本人用の既存開始 API を使い、失敗しても現在の連携を保つ。
+  //spec:covers REQ-UPSTREAMOAUTH-005: 再連携も本人用の既存開始 API を使い、失敗しても現在の連携を保つ。
   it('keeps the active connection when starting reauthorization fails', async () => {
     const navigate = mock((_url: string) => {})
     const calls: string[] = []
@@ -119,7 +119,7 @@ describe('AccountConnectionsPage', () => {
     expect(screen.getByText(t.statusActive)).toBeInTheDocument()
     expect(navigate).not.toHaveBeenCalled()
     expect(calls).toHaveLength(1)
-    expect(calls[0]).toMatch(/POST .*\/token-vault\/connections\/c1\/authorize$/)
+    expect(calls[0]).toMatch(/POST .*\/upstream-oauth\/connections\/c1\/authorize$/)
   })
 
   it('refreshes the list after unlinking', async () => {
@@ -135,7 +135,8 @@ describe('AccountConnectionsPage', () => {
     expect(
       calls.some(
         (call) =>
-          call.startsWith('DELETE') && call.includes('/api/account/v1/token-vault/connections/c1'),
+          call.startsWith('DELETE') &&
+          call.includes('/api/account/v1/upstream-oauth/connections/c1'),
       ),
     ).toBe(true)
   })

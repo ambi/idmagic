@@ -11,6 +11,7 @@ type declaredSharedValues struct {
 	AUDIT_EXPORT_MAX_BYTES       int
 	AUDIT_EXPORT_TTL             time.Duration
 	ISSUER                       string
+	TENANT_BASE_DOMAIN           string
 	PERSISTENCE                  string
 	OBSERVABILITY                string
 	AUTHZEN                      string
@@ -61,6 +62,7 @@ func loadDeclaredShared(l *ConfigLoader) declaredSharedValues {
 	values.AUDIT_EXPORT_MAX_BYTES = l.PositiveInt("AUDIT_EXPORT_MAX_BYTES", 268435456)
 	values.AUDIT_EXPORT_TTL = l.PositiveDuration("AUDIT_EXPORT_TTL", mustConfigDuration("24h"))
 	values.ISSUER = l.URL("ISSUER", "http://localhost:8080")
+	values.TENANT_BASE_DOMAIN = l.String("TENANT_BASE_DOMAIN", "")
 	values.PERSISTENCE = l.Enum("PERSISTENCE", "memory", "memory", "postgres")
 	values.OBSERVABILITY = l.EnumFold("OBSERVABILITY", "noop", "noop", "otel")
 	values.AUTHZEN = l.Enum("AUTHZEN", "local", "local", "remote")
@@ -163,6 +165,9 @@ func declaredSharedFields() []ConfigField {
 		}, ""),
 		mustDescribeConfigField(func(l *ConfigLoader) {
 			l.URL("ISSUER", "http://localhost:8080")
+		}, ""),
+		mustDescribeConfigField(func(l *ConfigLoader) {
+			l.String("TENANT_BASE_DOMAIN", "")
 		}, ""),
 		mustDescribeConfigField(func(l *ConfigLoader) {
 			l.Enum("PERSISTENCE", "memory", "memory", "postgres")
@@ -334,7 +339,6 @@ type declaredAPIValues struct {
 	OTEL_SERVICE_NAME                                    string
 	LOG_LEVEL                                            string
 	REQUEST_ID_TRUST_INBOUND                             bool
-	TENANT_BASE_DOMAIN                                   string
 	TRUSTED_PROXY_CIDRS                                  []string
 	DRAIN_GRACE_PERIOD_SECONDS                           int
 	PAGINATION_CURSOR_SECRET                             Secret
@@ -369,7 +373,6 @@ func loadDeclaredAPI(l *ConfigLoader) declaredAPIValues {
 	values.OTEL_SERVICE_NAME = l.String("OTEL_SERVICE_NAME", "idmagic")
 	values.LOG_LEVEL = l.Enum("LOG_LEVEL", "info", "debug", "info", "warn", "warning", "error")
 	values.REQUEST_ID_TRUST_INBOUND = l.Bool("REQUEST_ID_TRUST_INBOUND", false)
-	values.TENANT_BASE_DOMAIN = l.String("TENANT_BASE_DOMAIN", "")
 	values.TRUSTED_PROXY_CIDRS = l.StringList("TRUSTED_PROXY_CIDRS", nil)
 	l.constrain("TRUSTED_PROXY_CIDRS", "CIDR")
 	values.DRAIN_GRACE_PERIOD_SECONDS = l.NonNegativeInt("DRAIN_GRACE_PERIOD_SECONDS", 5)
@@ -415,9 +418,6 @@ func declaredAPIFields() []ConfigField {
 		}, ""),
 		mustDescribeConfigField(func(l *ConfigLoader) {
 			l.Bool("REQUEST_ID_TRUST_INBOUND", false)
-		}, ""),
-		mustDescribeConfigField(func(l *ConfigLoader) {
-			l.String("TENANT_BASE_DOMAIN", "")
 		}, ""),
 		mustDescribeConfigField(func(l *ConfigLoader) {
 			l.StringList("TRUSTED_PROXY_CIDRS", nil)
@@ -742,6 +742,7 @@ func declaredConfigDescriptions() map[string]string {
 		"AUDIT_EXPORT_MAX_BYTES":       "監査エクスポート一件の JSON 全体の最大バイト数。部分成果物は公開しない。",
 		"AUDIT_EXPORT_TTL":             "完成した監査エクスポートを取得できる期間。",
 		"ISSUER":                       "このデプロイメントがトークンと Security Event Token を発行する公開のベース URL。Relying Party と SSF の受信者が解決する値と一致させる。",
+		"TENANT_BASE_DOMAIN":           "`{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。",
 		"PERSISTENCE":                  "ストレージのバックエンド。`postgres` には DATABASE_URL が必要である。",
 		"OBSERVABILITY":                "`otel` にすると OTLP でトレースとメトリクスを送る。この設定にかかわらず、取得型の /metrics は常に提供する。",
 		"AUTHZEN":                      "認可の判定点。`remote` は判定を AuthZEN の PDP へ委ね、AUTHZEN_URL を必要とする。",
@@ -790,7 +791,6 @@ func declaredConfigDescriptions() map[string]string {
 		"OTEL_SERVICE_NAME":            "ログ、メトリクス、トレースに付ける service.name。",
 		"LOG_LEVEL":                    "標準出力へ書く最低の重大度。",
 		"REQUEST_ID_TRUST_INBOUND":     "受け取った X-Request-ID を生成せずに再利用する。このヘッダーを所有して無害化するプロキシの背後でだけ有効にする。",
-		"TENANT_BASE_DOMAIN":           "`{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。",
 		"TRUSTED_PROXY_CIDRS":          "送信元の解決で信頼する代理の CIDR をカンマ区切りで指定する。デフォルトは空で、転送ヘッダーを読まず接続相手を使う。設定した場合は接続相手から X-Forwarded-For を右から左へたどり、信頼しない最初のアドレスを使う。代理の背後で設定しないと、全利用者が代理の IP 単位の抑制を共有する。偽装を避けるため、実際の代理だけを含む狭い範囲を指定する。",
 		"DRAIN_GRACE_PERIOD_SECONDS":   "SIGTERM を受けてから待ち受けを閉じるまで処理を続ける秒数（idmagic）、または実行中のジョブを終えさせる秒数（idmagic-worker）。",
 		"PAGINATION_CURSOR_SECRET":     "キーセット方式のページングのカーソルに署名する HMAC のシークレット。複数のレプリカで動かすデプロイメントでは明示的に設定する。設定しないと各レプリカが起動時に自身の値を生成し、他のレプリカが発行したカーソルを拒否する。",

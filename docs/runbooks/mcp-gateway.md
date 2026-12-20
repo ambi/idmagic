@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | `proxy`、MCP サーバーの近く | MCP サーバーと同じホストか同じ閉じたネットワークにゲートウェイを置ける | なし。この手順書の基本の手順 |
 | `proxy`、専用ホスト | MCP サーバーのネットワークを制限できないが、上流が IdMagic の発行した DPoP のトークンを検査できる | [下流のトークンへの差し替え](#下流のトークンへの差し替え) |
+| `proxy`、外部サービス | 上流が利用者ごとの OAuth を求める | [セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth) |
 | `envoy_ext_authz` | 既存の Envoy を執行の位置にする | [Envoy の背後に置く](#envoy-の背後に置く) |
 
 `envoy_ext_authz` では、ゲートウェイがツールの一覧を現在の割当で絞らず、URL の elicitation で人の承認へ導かない（REQ-OAUTH2-102 の案内と同じ）。
@@ -153,10 +154,16 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、評価が交換を許さず、要求は 403 になる（`ResourceAccessEvaluated` の理由は `token_exchange_not_permitted`）。
 4. 上流で、`aud` が宛先の `resource` であり、`cnf.jkt` がこの鍵の公開部分の JWK サムプリント（RFC 7638、SHA-256 の base64url）であるトークンだけを受け付ける。上流は DPoP の証明もこの鍵で検証する。
 
-上流が API キーや独自の OAuth を求める場合、ゲートウェイは資格情報を注入しないので、この構成を使えない。
-その上流は MCP サーバーの近くに置くか、マネージド型を使う。
+上流が独自の OAuth を求める場合は、次の構成を使う。
 
 鍵を更新するときは、新しい鍵のサムプリントを上流に追加してからゲートウェイの鍵を差し替え、古いサムプリントを上流から外す。
+
+## セルフホスト型の上流 OAuth
+
+[セルフホスト型の配置](../development/ai-agents/connections.md#セルフホスト型の配置)に従って、専用の PostgreSQL、暗号化の鍵、OIDC のクライアント、上流のコネクタを設定する。
+公開 URL の `/connections` と `/connections/security-events` を Gateway に届ける。
+RISC の送信側ストリームの配送が成功することを確認する。
+複数台の Gateway は同じ DB と鍵を使い、DB と鍵のバックアップは別々に保管する。
 
 ## Envoy の背後に置く
 

@@ -21,7 +21,8 @@ import (
 type SharedConfig struct {
 	AuditExportPolicy auditdomain.ExportPolicy
 	// Issuer は API がトークンを、worker が失効を伝える SET を発行するときの公開 URL である。
-	Issuer string
+	Issuer           string
+	TenantBaseDomain string
 
 	Persistence   string
 	Observability string
@@ -82,6 +83,7 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 	}
 
 	cfg.Issuer = values.ISSUER
+	cfg.TenantBaseDomain = values.TENANT_BASE_DOMAIN
 	cfg.Persistence = values.PERSISTENCE
 	cfg.Observability = values.OBSERVABILITY
 	cfg.Features = LoadFeatureConfig(l, ProductFeatureRegistry())

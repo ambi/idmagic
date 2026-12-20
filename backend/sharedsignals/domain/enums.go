@@ -43,14 +43,21 @@ const (
 	CaepEventTypeTokenClaimsChange    CaepEventType = "token-claims-change"
 	CaepEventTypeCredentialChange     CaepEventType = "credential-change"
 	CaepEventTypeAssuranceLevelChange CaepEventType = "assurance-level-change"
+	RiscEventTypeAccountDisabled      CaepEventType = "account-disabled"
+	RiscEventTypeAccountEnabled       CaepEventType = "account-enabled"
+	RiscEventTypeAccountPurged        CaepEventType = "account-purged"
 )
 
 func (t CaepEventType) Valid() bool {
 	switch t {
-	case CaepEventTypeSessionRevoked, CaepEventTypeTokenClaimsChange, CaepEventTypeCredentialChange, CaepEventTypeAssuranceLevelChange:
+	case CaepEventTypeSessionRevoked, CaepEventTypeTokenClaimsChange, CaepEventTypeCredentialChange, CaepEventTypeAssuranceLevelChange, RiscEventTypeAccountDisabled, RiscEventTypeAccountEnabled, RiscEventTypeAccountPurged:
 		return true
 	}
 	return false
+}
+
+func (t CaepEventType) IsRISC() bool {
+	return t == RiscEventTypeAccountDisabled || t == RiscEventTypeAccountEnabled || t == RiscEventTypeAccountPurged
 }
 
 // RevocationReason は revocation epoch を前進させた起点。

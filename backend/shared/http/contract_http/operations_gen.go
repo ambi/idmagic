@@ -277,26 +277,26 @@ func (Authorize) Status429(c *echo.Context, body Body) error {
 	return body.writeWith(c, 429)
 }
 
-// AuthorizeMyTokenVaultConnection は操作 AuthorizeMyTokenVaultConnection が宣言した状態コードの応答だけを書く。
-type AuthorizeMyTokenVaultConnection struct{}
+// AuthorizeMyUpstreamOAuthConnection は操作 AuthorizeMyUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
+type AuthorizeMyUpstreamOAuthConnection struct{}
 
-func (AuthorizeMyTokenVaultConnection) Status200(c *echo.Context, body Body) error {
+func (AuthorizeMyUpstreamOAuthConnection) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (AuthorizeMyTokenVaultConnection) Status400(c *echo.Context, body Body) error {
+func (AuthorizeMyUpstreamOAuthConnection) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (AuthorizeMyTokenVaultConnection) Status401(c *echo.Context, body Body) error {
+func (AuthorizeMyUpstreamOAuthConnection) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (AuthorizeMyTokenVaultConnection) Status403(c *echo.Context, body Body) error {
+func (AuthorizeMyUpstreamOAuthConnection) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (AuthorizeMyTokenVaultConnection) Status404(c *echo.Context, body Body) error {
+func (AuthorizeMyUpstreamOAuthConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
@@ -734,10 +734,10 @@ func (CompleteStepUpAuthentication) Status503(c *echo.Context, body Body) error 
 	return body.writeWith(c, 503)
 }
 
-// CompleteTokenVaultConnection は操作 CompleteTokenVaultConnection が宣言した状態コードの応答だけを書く。
-type CompleteTokenVaultConnection struct{}
+// CompleteUpstreamOAuthConnection は操作 CompleteUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
+type CompleteUpstreamOAuthConnection struct{}
 
-func (CompleteTokenVaultConnection) Status302(c *echo.Context, body Body) error {
+func (CompleteUpstreamOAuthConnection) Status302(c *echo.Context, body Body) error {
 	return body.writeWith(c, 302)
 }
 
@@ -1423,26 +1423,26 @@ func (CreateTenant) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
-// CreateTokenVaultConnector は操作 CreateTokenVaultConnector が宣言した状態コードの応答だけを書く。
-type CreateTokenVaultConnector struct{}
+// CreateUpstreamOAuthConnector は操作 CreateUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
+type CreateUpstreamOAuthConnector struct{}
 
-func (CreateTokenVaultConnector) Status201(c *echo.Context, body Body) error {
+func (CreateUpstreamOAuthConnector) Status201(c *echo.Context, body Body) error {
 	return body.writeWith(c, 201)
 }
 
-func (CreateTokenVaultConnector) Status400(c *echo.Context, body Body) error {
+func (CreateUpstreamOAuthConnector) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (CreateTokenVaultConnector) Status401(c *echo.Context, body Body) error {
+func (CreateUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (CreateTokenVaultConnector) Status403(c *echo.Context, body Body) error {
+func (CreateUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (CreateTokenVaultConnector) Status409(c *echo.Context, body Body) error {
+func (CreateUpstreamOAuthConnector) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
@@ -2046,22 +2046,22 @@ func (DeleteTenantBrandingAsset) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// DeleteTokenVaultConnector は操作 DeleteTokenVaultConnector が宣言した状態コードの応答だけを書く。
-type DeleteTokenVaultConnector struct{}
+// DeleteUpstreamOAuthConnector は操作 DeleteUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
+type DeleteUpstreamOAuthConnector struct{}
 
-func (DeleteTokenVaultConnector) Status204(c *echo.Context, body Body) error {
+func (DeleteUpstreamOAuthConnector) Status204(c *echo.Context, body Body) error {
 	return body.writeWith(c, 204)
 }
 
-func (DeleteTokenVaultConnector) Status401(c *echo.Context, body Body) error {
+func (DeleteUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (DeleteTokenVaultConnector) Status403(c *echo.Context, body Body) error {
+func (DeleteUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (DeleteTokenVaultConnector) Status404(c *echo.Context, body Body) error {
+func (DeleteUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
@@ -2961,45 +2961,6 @@ func (ExcludeAgentObservation) Status404(c *echo.Context, body Body) error {
 
 func (ExcludeAgentObservation) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
-}
-
-// ExecuteTokenVaultRequest は操作 ExecuteTokenVaultRequest が宣言した状態コードの応答だけを書く。
-type ExecuteTokenVaultRequest struct{}
-
-func (ExecuteTokenVaultRequest) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ExecuteTokenVaultRequest) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (ExecuteTokenVaultRequest) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ExecuteTokenVaultRequest) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (ExecuteTokenVaultRequest) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (ExecuteTokenVaultRequest) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
-func (ExecuteTokenVaultRequest) Status413(c *echo.Context, body Body) error {
-	return body.writeWith(c, 413)
-}
-
-func (ExecuteTokenVaultRequest) Status502(c *echo.Context, body Body) error {
-	return body.writeWith(c, 502)
-}
-
-func (ExecuteTokenVaultRequest) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // ExportAccountData は操作 ExportAccountData が宣言した状態コードの応答だけを書く。
@@ -4199,22 +4160,22 @@ func (GetTenantUserAttributeSchema) Status403(c *echo.Context, body Body) error 
 	return body.writeWith(c, 403)
 }
 
-// GetTokenVaultConnector は操作 GetTokenVaultConnector が宣言した状態コードの応答だけを書く。
-type GetTokenVaultConnector struct{}
+// GetUpstreamOAuthConnector は操作 GetUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
+type GetUpstreamOAuthConnector struct{}
 
-func (GetTokenVaultConnector) Status200(c *echo.Context, body Body) error {
+func (GetUpstreamOAuthConnector) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (GetTokenVaultConnector) Status401(c *echo.Context, body Body) error {
+func (GetUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (GetTokenVaultConnector) Status403(c *echo.Context, body Body) error {
+func (GetUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (GetTokenVaultConnector) Status404(c *echo.Context, body Body) error {
+func (GetUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
@@ -5519,21 +5480,6 @@ func (ListMySignInActivity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// ListMyTokenVaultConnections は操作 ListMyTokenVaultConnections が宣言した状態コードの応答だけを書く。
-type ListMyTokenVaultConnections struct{}
-
-func (ListMyTokenVaultConnections) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListMyTokenVaultConnections) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListMyTokenVaultConnections) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // ListMyTrustedDevices は操作 ListMyTrustedDevices が宣言した状態コードの応答だけを書く。
 type ListMyTrustedDevices struct{}
 
@@ -5546,6 +5492,21 @@ func (ListMyTrustedDevices) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListMyTrustedDevices) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+// ListMyUpstreamOAuthConnections は操作 ListMyUpstreamOAuthConnections が宣言した状態コードの応答だけを書く。
+type ListMyUpstreamOAuthConnections struct{}
+
+func (ListMyUpstreamOAuthConnections) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListMyUpstreamOAuthConnections) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListMyUpstreamOAuthConnections) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -5866,18 +5827,18 @@ func (ListTenants) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// ListTokenVaultConnectors は操作 ListTokenVaultConnectors が宣言した状態コードの応答だけを書く。
-type ListTokenVaultConnectors struct{}
+// ListUpstreamOAuthConnectors は操作 ListUpstreamOAuthConnectors が宣言した状態コードの応答だけを書く。
+type ListUpstreamOAuthConnectors struct{}
 
-func (ListTokenVaultConnectors) Status200(c *echo.Context, body Body) error {
+func (ListUpstreamOAuthConnectors) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (ListTokenVaultConnectors) Status401(c *echo.Context, body Body) error {
+func (ListUpstreamOAuthConnectors) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (ListTokenVaultConnectors) Status403(c *echo.Context, body Body) error {
+func (ListUpstreamOAuthConnectors) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -8491,22 +8452,22 @@ func (UnlinkExternalIdentity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// UnlinkMyTokenVaultConnection は操作 UnlinkMyTokenVaultConnection が宣言した状態コードの応答だけを書く。
-type UnlinkMyTokenVaultConnection struct{}
+// UnlinkMyUpstreamOAuthConnection は操作 UnlinkMyUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
+type UnlinkMyUpstreamOAuthConnection struct{}
 
-func (UnlinkMyTokenVaultConnection) Status204(c *echo.Context, body Body) error {
+func (UnlinkMyUpstreamOAuthConnection) Status204(c *echo.Context, body Body) error {
 	return body.writeWith(c, 204)
 }
 
-func (UnlinkMyTokenVaultConnection) Status401(c *echo.Context, body Body) error {
+func (UnlinkMyUpstreamOAuthConnection) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (UnlinkMyTokenVaultConnection) Status403(c *echo.Context, body Body) error {
+func (UnlinkMyUpstreamOAuthConnection) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (UnlinkMyTokenVaultConnection) Status404(c *echo.Context, body Body) error {
+func (UnlinkMyUpstreamOAuthConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
@@ -9424,30 +9385,30 @@ func (UpdateTenantUserAttributeSchema) Status422(c *echo.Context, body Body) err
 	return body.writeWith(c, 422)
 }
 
-// UpdateTokenVaultConnector は操作 UpdateTokenVaultConnector が宣言した状態コードの応答だけを書く。
-type UpdateTokenVaultConnector struct{}
+// UpdateUpstreamOAuthConnector は操作 UpdateUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
+type UpdateUpstreamOAuthConnector struct{}
 
-func (UpdateTokenVaultConnector) Status200(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-func (UpdateTokenVaultConnector) Status400(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status400(c *echo.Context, body Body) error {
 	return body.writeWith(c, 400)
 }
 
-func (UpdateTokenVaultConnector) Status401(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
 	return body.writeWith(c, 401)
 }
 
-func (UpdateTokenVaultConnector) Status403(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-func (UpdateTokenVaultConnector) Status404(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
-func (UpdateTokenVaultConnector) Status409(c *echo.Context, body Body) error {
+func (UpdateUpstreamOAuthConnector) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 

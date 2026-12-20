@@ -52,7 +52,7 @@ rules:
   - {path: /api/account/v1/step-up, class: interactive_auth}
   - {path: /register, class: management}
   - {path: /api/admin/v1, class: management}
-  - {path: /api/token-vault, class: management}
+  - {path: /api/upstream-oauth, class: management}
   - {path: /mcp, class: management}
   - {path: /api/account/v1, class: management}
   - {path: /scim/v2, class: management}

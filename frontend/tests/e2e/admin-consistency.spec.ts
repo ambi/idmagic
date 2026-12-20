@@ -1,5 +1,5 @@
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
-import { adminTokenVaultDictionary } from '../../src/features/admin-token-vault/AdminTokenVaultPage.i18n'
+import { adminUpstreamOAuthDictionary } from '../../src/features/admin-upstream-oauth/AdminUpstreamOAuthPage.i18n'
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
@@ -91,10 +91,10 @@ test('navigation fits a short desktop and opens another area with keyboard or po
 test('connector creation uses a dedicated route', async () => {
   const view = await openWebView({ width: 1440, height: 1100 })
   try {
-    await navigateAndLogin(view, '/admin/token-vault', 'admin-token-vault')
+    await navigateAndLogin(view, '/admin/upstream-oauth', 'admin-upstream-oauth')
     expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
-    await clickLinkByText(view, adminTokenVaultDictionary.en.add)
-    await waitForPage(view, 'admin-token-vault-create')
+    await clickLinkByText(view, adminUpstreamOAuthDictionary.en.add)
+    await waitForPage(view, 'admin-upstream-oauth-create')
     expect(
       await view.evaluate(
         `document.querySelector('#service-connection-client_secret').getAttribute('autocomplete')`,
@@ -131,8 +131,8 @@ test('connector creation uses a dedicated route', async () => {
     )
     await setInputValue(view, '#service-connection-client_secret', 'example-machine-secret')
     await setInputValue(view, '#service-connection-allowed_scopes', 'read')
-    await clickEnabledButtonByText(view, adminTokenVaultDictionary.en.register)
-    await waitForPage(view, 'admin-token-vault')
+    await clickEnabledButtonByText(view, adminUpstreamOAuthDictionary.en.register)
+    await waitForPage(view, 'admin-upstream-oauth')
 
     await waitForText(view, name)
     expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
@@ -163,11 +163,11 @@ test('resource lists share counts and refresh while external service OAuth setti
       await clickButtonByText(view, commonDictionary.en.refresh)
       await waitForText(view, commonDictionary.en.refresh)
     }
-    await view.navigate(`${uiOrigin}/admin/token-vault`)
-    await waitForPage(view, 'admin-token-vault')
+    await view.navigate(`${uiOrigin}/admin/upstream-oauth`)
+    await waitForPage(view, 'admin-upstream-oauth')
     expect(
       await view.evaluate(`(() => {
-      const link = document.querySelector('aside a[href$="/admin/token-vault"]')
+      const link = document.querySelector('aside a[href$="/admin/upstream-oauth"]')
       return link?.closest('section')?.getAttribute('aria-label')
     })()`),
     ).toBe(shellDictionary.en.navApplications)
@@ -208,7 +208,7 @@ test('personal token issuance and revocation work from the account portal', asyn
 test('creation forms use one column on a narrow screen', async () => {
   const view = await openWebView({ width: 390, height: 844 })
   try {
-    await navigateAndLogin(view, '/admin/token-vault/new', 'admin-token-vault-create')
+    await navigateAndLogin(view, '/admin/upstream-oauth/new', 'admin-upstream-oauth-create')
     const layout = await view.evaluate<{ stacked: boolean; overflow: boolean }>(`(() => {
       const name = document.querySelector('#service-connection-name').getBoundingClientRect()
       const client = document.querySelector('#service-connection-client_id').getBoundingClientRect()

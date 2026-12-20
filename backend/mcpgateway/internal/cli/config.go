@@ -18,6 +18,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
+	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
 
 const (
@@ -40,15 +41,17 @@ type fileConfig struct {
 		ClientSecretFile string `yaml:"client_secret_file"`
 		Timeout          string `yaml:"timeout"`
 	} `yaml:"idmagic"`
-	AllowedOrigins []string `yaml:"allowed_origins"`
-	MaxBodyBytes   *int64   `yaml:"max_body_bytes"`
+	AllowedOrigins []string         `yaml:"allowed_origins"`
+	MaxBodyBytes   *int64           `yaml:"max_body_bytes"`
+	UpstreamOAuth  *selfhost.Config `yaml:"upstream_oauth"`
 }
 
 // fileUpstream は upstreams の一つの項目である (REQ-MCPGATEWAY-022)。
 type fileUpstream struct {
-	Resource   string `yaml:"resource"`
-	Upstream   string `yaml:"upstream"`
-	Downstream struct {
+	Resource    string `yaml:"resource"`
+	Upstream    string `yaml:"upstream"`
+	ConnectorID string `yaml:"connector_id"`
+	Downstream  struct {
 		Resource    string `yaml:"resource"`
 		DPoPKeyFile string `yaml:"dpop_key_file"`
 	} `yaml:"downstream"`
@@ -62,8 +65,9 @@ const maxUpstreams = 50
 
 // UpstreamConfig は検証済みの一つの上流である。
 type UpstreamConfig struct {
-	Resource *url.URL
-	Upstream *url.URL
+	Resource    *url.URL
+	Upstream    *url.URL
+	ConnectorID string
 	// DownstreamResource が空でなければ、転送ごとに DownstreamKey で束縛したトークンへ差し替える。
 	DownstreamResource string
 	DownstreamKey      *ecdsa.PrivateKey
@@ -84,6 +88,7 @@ type Config struct {
 	Timeout        time.Duration
 	AllowedOrigins []string
 	MaxBodyBytes   int64
+	UpstreamOAuth  *selfhost.Config
 }
 
 // LoadConfig は設定ファイルを読み、どの誤りも起動前に拒否する。
@@ -117,6 +122,30 @@ func LoadConfig(path string) (Config, error) {
 	config.RealmURL = strings.TrimSuffix(realm.String(), "/")
 	if config.Upstreams, err = loadUpstreams(file.Upstreams, config.EnvoyExtAuthz); err != nil {
 		return Config{}, err
+	}
+	config.UpstreamOAuth = file.UpstreamOAuth
+	if config.UpstreamOAuth != nil {
+		if config.EnvoyExtAuthz {
+			return Config{}, errors.New("upstream_oauth requires proxy mode")
+		}
+		if err := config.UpstreamOAuth.Validate(); err != nil {
+			return Config{}, err
+		}
+	}
+	for _, upstream := range config.Upstreams {
+		if config.UpstreamOAuth != nil && (upstream.Resource.Path == selfhost.Path || strings.HasPrefix(upstream.Resource.Path, selfhost.Path+"/")) {
+			return Config{}, errors.New("upstream resource overlaps the connection screen")
+		}
+		if upstream.ConnectorID == "" {
+			continue
+		}
+		if config.UpstreamOAuth == nil || upstream.DownstreamResource != "" || upstream.Upstream.Scheme != "https" {
+			return Config{}, errors.New("connector_id requires upstream_oauth and an HTTPS upstream")
+		}
+		found := slices.ContainsFunc(config.UpstreamOAuth.Connectors, func(c selfhost.ConnectorConfig) bool { return c.ID == upstream.ConnectorID })
+		if !found {
+			return Config{}, errors.New("upstream references an unknown connector")
+		}
 	}
 	needsClient := false
 	for _, upstream := range config.Upstreams {
@@ -163,6 +192,7 @@ func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
 	for i, file := range files {
 		name := fmt.Sprintf("upstreams[%d]", i)
 		var upstream UpstreamConfig
+		upstream.ConnectorID = file.ConnectorID
 		var err error
 		if upstream.Resource, err = absoluteURL(name+".resource", file.Resource, "https"); err != nil {
 			return nil, err

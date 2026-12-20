@@ -19,7 +19,7 @@ test('managed vault guide points users to their own connections', async () => {
     updated_at: '2026-11-29T00:00:00Z',
     hosting: {
       upstream_url: 'https://upstream.example/mcp',
-      authentication: 'token_vault',
+      authentication: 'upstream_oauth',
       connector_id: 'documents-connector',
     },
   }

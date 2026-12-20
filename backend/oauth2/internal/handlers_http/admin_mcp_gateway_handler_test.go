@@ -138,7 +138,7 @@ func managedGateway(clientID string, upstreams ...map[string]any) map[string]any
 func vaultUpstream(path, resourceServerID string) map[string]any {
 	return map[string]any{
 		"path": path, "resource_server_id": resourceServerID, "upstream_url": "https://upstream.example/" + path,
-		"authentication": "token_vault", "connector_id": "external",
+		"authentication": "upstream_oauth", "connector_id": "external",
 	}
 }
 

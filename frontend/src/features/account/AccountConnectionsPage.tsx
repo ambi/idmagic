@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
-  authorizeMyTokenVaultConnection,
-  listMyTokenVaultConnections,
-  unlinkMyTokenVaultConnection,
+  authorizeMyUpstreamOAuthConnection,
+  listMyUpstreamOAuthConnections,
+  unlinkMyUpstreamOAuthConnection,
 } from '../../api/account'
 import { AccountShell } from '../../components/AccountShell'
 import { Alert } from '../../components/ui/alert'
@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { TokenVaultMyConnection } from '../../types'
+import type { UpstreamOAuthMyConnection } from '../../types'
 import { accountConnectionsDictionary } from './AccountConnectionsPage.i18n'
 
 type Dictionary = (typeof accountConnectionsDictionary)['en']
@@ -33,7 +33,7 @@ function resultMessage(
   }
 }
 
-function statusLabel(connection: TokenVaultMyConnection, t: Dictionary): string {
+function statusLabel(connection: UpstreamOAuthMyConnection, t: Dictionary): string {
   if (connection.status === 'active') return t.statusActive
   if (connection.status === 'reauthorization_required') return t.statusReauthorization
   return t.statusNotLinked
@@ -50,7 +50,7 @@ export function AccountConnectionsPage({
   csrfToken: string
   username: string
   isAdmin: boolean
-  connections: TokenVaultMyConnection[]
+  connections: UpstreamOAuthMyConnection[]
   result?: string
   navigate?: (url: string) => void
 }) {
@@ -76,12 +76,12 @@ export function AccountConnectionsPage({
   }
 
   const link = (connectorId: string) =>
-    run(async () => navigate(await authorizeMyTokenVaultConnection(csrfToken, connectorId)))
+    run(async () => navigate(await authorizeMyUpstreamOAuthConnection(csrfToken, connectorId)))
 
   const unlink = (connectorId: string) =>
     run(async () => {
-      await unlinkMyTokenVaultConnection(csrfToken, connectorId)
-      setConnections(await listMyTokenVaultConnections())
+      await unlinkMyUpstreamOAuthConnection(csrfToken, connectorId)
+      setConnections(await listMyUpstreamOAuthConnections())
       setNotice(t.unlinkedNotice)
     })
 

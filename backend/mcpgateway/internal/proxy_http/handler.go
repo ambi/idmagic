@@ -28,6 +28,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
 
 // 実装が定義できる範囲 (-32000 から -32019) から割り当てるコードである。
@@ -108,7 +109,10 @@ type Options struct {
 	Tokens   TokenVerifier
 	Approver Approver
 	// Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
-	Downstream Exchanger
+	Downstream    Exchanger
+	UpstreamOAuth func(context.Context, selfhost.Caller, *http.Request) (*http.Response, error)
+	ConnectorID   string
+	ConnectionURL string
 	// RequestStateKey は承認を待つ再送の requestState を封じる鍵で、クライアントシークレットから導く (REQ-MCPGATEWAY-014)。
 	RequestStateKey []byte
 	Audit           *slog.Logger
@@ -148,6 +152,9 @@ func NewHandler(options Options) (*Handler, error) {
 		base.Path += options.Resource.Path
 	}
 	h := &Handler{options: options, path: path, metadataURL: base.String(), metadata: metadata}
+	if options.UpstreamOAuth != nil {
+		options.Transport = connectionTransport{forward: options.UpstreamOAuth}
+	}
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:        h.rewrite,
 		Transport:      options.Transport,
@@ -175,6 +182,7 @@ type requestRecord struct {
 	pendingApprovalID string
 	rpcID             json.RawMessage
 	proxyFailed       bool
+	principal         mcpgatewaydomain.Principal
 }
 
 type recordKey struct{}
@@ -286,6 +294,7 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		h.challenge(w, message.ID, `error="invalid_token"`)
 		return
 	}
+	record.principal = verified.Principal
 	// ツールは変更度が求める段階のスコープを、ほかの方法はどれかの段階のスコープを求める (REQ-MCPGATEWAY-019)。
 	held := slices.ContainsFunc(verified.Scopes, spec.IsMcpTierScope)
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
@@ -515,6 +524,16 @@ func (h *Handler) rewrite(request *httputil.ProxyRequest) {
 
 // modifyResponse は相関 ID を保ち、必要な場合だけツール一覧を検査して差し替える。
 func (h *Handler) modifyResponse(response *http.Response) error {
+	if h.options.UpstreamOAuth != nil {
+		for name := range response.Header {
+			switch http.CanonicalHeaderKey(name) {
+			case "Content-Type", "Mcp-Session-Id", "Mcp-Protocol-Version", "Content-Length":
+			default:
+				response.Header.Del(name)
+			}
+		}
+		response.Header.Set("Cache-Control", "no-store")
+	}
 	if record, ok := response.Request.Context().Value(recordKey{}).(*requestRecord); ok {
 		response.Header.Set("X-Request-ID", record.correlationID)
 		if record.filterTools {
@@ -528,6 +547,9 @@ func (h *Handler) modifyResponse(response *http.Response) error {
 func (h *Handler) upstreamFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if record, ok := r.Context().Value(recordKey{}).(*requestRecord); ok {
 		record.proxyFailed = true
+		if h.options.UpstreamOAuth != nil && h.connectionFailure(w, record, err) {
+			return
+		}
 		record.outcome = outcomeUpstreamFailed
 		h.options.Audit.LogAttrs(r.Context(), slog.LevelWarn, "upstream failed",
 			slog.String("correlation_id", record.correlationID), slog.String("error", err.Error()))
@@ -538,6 +560,50 @@ func (h *Handler) upstreamFailed(w http.ResponseWriter, r *http.Request, err err
 		}
 	}
 	writeError(w, http.StatusBadGateway, nil, codeUpstreamFailed, "the MCP server is unavailable", nil)
+}
+
+type connectionTransport struct {
+	forward func(context.Context, selfhost.Caller, *http.Request) (*http.Response, error)
+}
+
+func (t connectionTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	record, ok := request.Context().Value(recordKey{}).(*requestRecord)
+	if !ok {
+		return nil, selfhost.ErrAccessDenied
+	}
+	p := record.principal
+	response, err := t.forward(request.Context(), selfhost.Caller{Subject: p.Subject, ClientID: p.ClientID, PrincipalType: p.Type, AgentID: p.AgentID, AgentChain: p.AgentChain}, request)
+	if response != nil {
+		response.Request = request
+	}
+	return response, err
+}
+
+func (h *Handler) connectionFailure(w http.ResponseWriter, record *requestRecord, err error) bool {
+	var reason string
+	switch {
+	case errors.Is(err, selfhost.ErrConnectionRequired):
+		reason = "connection_required"
+	case errors.Is(err, selfhost.ErrReauthorizationRequired):
+		reason = "reauthorization_required"
+	case errors.Is(err, selfhost.ErrUpstreamCredentialsRejected):
+		reason = "upstream_credentials_rejected"
+	case errors.Is(err, selfhost.ErrAccessDenied):
+		record.outcome = outcomeDenied
+		writeError(w, http.StatusForbidden, record.rpcID, codeForbidden, "forbidden", nil)
+		return true
+	case errors.Is(err, selfhost.ErrUnavailable):
+		record.outcome = outcomeUnavailable
+		writeError(w, http.StatusServiceUnavailable, record.rpcID, codeUnavailable, "authorization is unavailable", nil)
+		return true
+	default:
+		return false
+	}
+	record.outcome = outcomeDenied
+	record.reasons = []string{reason}
+	w.Header().Set("Cache-Control", "no-store")
+	writeError(w, http.StatusForbidden, record.rpcID, codeForbidden, "upstream connection requires attention", &errorData{UpstreamConnection: &connectionRemediation{Reason: reason, ConnectorID: h.options.ConnectorID, URI: h.options.ConnectionURL}})
+	return true
 }
 
 // insufficientScope は、求める段階のスコープだけを scope に載せた 403 を返す (REQ-MCPGATEWAY-019)。
@@ -744,7 +810,14 @@ func presentedToken(headers http.Header) (string, string, bool) {
 type errorData struct {
 	Supported []string `json:"supported,omitempty"`
 	// AuthorizationRemediation は承認に求める明細で、HTTP のヘッダーを読めない MCP クライアントにも渡す。
-	AuthorizationRemediation json.RawMessage `json:"authorization_remediation,omitempty"`
+	AuthorizationRemediation json.RawMessage        `json:"authorization_remediation,omitempty"`
+	UpstreamConnection       *connectionRemediation `json:"upstream_connection,omitempty"`
+}
+
+type connectionRemediation struct {
+	Reason      string `json:"reason"`
+	ConnectorID string `json:"connector_id"`
+	URI         string `json:"uri"`
 }
 
 type errorBody struct {

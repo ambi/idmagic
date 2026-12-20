@@ -628,7 +628,7 @@ export type ResourceAccessRule = {
 
 export type HostedMcpConfiguration = {
   upstream_url: string
-  authentication: 'token_exchange' | 'token_vault'
+  authentication: 'token_exchange' | 'upstream_oauth'
   connector_id?: string
   allowed_origins?: string[]
   gateway_rules?: { tools?: Record<string, GatewayToolRule>; version?: string }
@@ -643,7 +643,7 @@ export type McpGatewayUpstream = {
   path: string
   resource_server_id: string
   upstream_url?: string
-  authentication?: 'token_exchange' | 'token_vault'
+  authentication?: 'token_exchange' | 'upstream_oauth'
   connector_id?: string
   allowed_origins?: string[]
   gateway_rules?: HostedMcpConfiguration['gateway_rules']
@@ -1554,10 +1554,10 @@ export type AdminAgentDelegation = {
   last_used_at?: string
 }
 
-export type TokenVaultConnectorStatus = 'active' | 'disabled'
-export type TokenVaultConnectionStatus = 'active' | 'reauthorization_required'
+export type UpstreamOAuthConnectorStatus = 'active' | 'disabled'
+export type UpstreamOAuthConnectionStatus = 'active' | 'reauthorization_required'
 
-export type TokenVaultExecutionRule = {
+export type UpstreamOAuthExecutionRule = {
   id: string
   method: string
   origin: string
@@ -1565,11 +1565,11 @@ export type TokenVaultExecutionRule = {
   required_scopes: string[]
 }
 
-export type TokenVaultConnector = {
+export type UpstreamOAuthConnector = {
   id: string
   tenant_id: string
   name: string
-  status: TokenVaultConnectorStatus
+  status: UpstreamOAuthConnectorStatus
   authorization_endpoint: string
   token_endpoint: string
   revocation_endpoint?: string
@@ -1577,12 +1577,12 @@ export type TokenVaultConnector = {
   token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post'
   client_secret_configured: boolean
   allowed_scopes: string[]
-  rules: TokenVaultExecutionRule[]
+  rules: UpstreamOAuthExecutionRule[]
   created_at: string
   updated_at: string
 }
 
-export type TokenVaultConnectorCreateInput = {
+export type UpstreamOAuthConnectorCreateInput = {
   name: string
   authorization_endpoint: string
   token_endpoint: string
@@ -1590,14 +1590,14 @@ export type TokenVaultConnectorCreateInput = {
   client_id: string
   client_secret: string
   allowed_scopes: string[]
-  rules: TokenVaultExecutionRule[]
+  rules: UpstreamOAuthExecutionRule[]
 }
 
-export type TokenVaultMyConnection = {
+export type UpstreamOAuthMyConnection = {
   connector_id: string
   connector_name: string
-  connector_status: TokenVaultConnectorStatus
-  status?: TokenVaultConnectionStatus
+  connector_status: UpstreamOAuthConnectorStatus
+  status?: UpstreamOAuthConnectionStatus
   granted_scopes: string[]
   last_used_at?: string
 }
