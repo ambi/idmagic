@@ -483,6 +483,20 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 			return steps, nil
 		}
 		return append(steps, d.governedStep(ctx, governedRequests[scenario], token)...), nil
+	case "read-public-reissued":
+		// 割当の取消は発行済みトークンに届かず、次の発行から効く (REQ-OAUTH2-092、REQ-OAUTH2-124)。
+		// 手元のトークンを捨ててから依頼を送る。
+		if !d.connected() {
+			return nil, errors.New("先に「接続」の手順で接続してください。")
+		}
+		d.mu.Lock()
+		d.token = ""
+		d.mu.Unlock()
+		token, steps := d.currentToken(ctx)
+		if token == "" {
+			return steps, nil
+		}
+		return append(steps, d.governedStep(ctx, governedRequests["read-public"], token)...), nil
 	case "list-tools":
 		if !d.connected() {
 			return nil, errors.New("先に「接続」の手順で接続してください。")

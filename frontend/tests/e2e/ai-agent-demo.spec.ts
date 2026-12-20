@@ -177,18 +177,22 @@ test('administrator governs a real agent from the console', async () => {
     )
     await clickButtonByText(view, detail.revokeConfirm)
     await waitForText(view, detail.revoked.replace('{name}', name))
-    expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
+    // 取消は発行済みのトークンに届かず、次の発行から段階が外れる。手元のトークンを捨てた依頼は拒否される。
+    const reissued = await run('read-public-reissued')
+    expect(reissued.at(-1)?.outcome).toBe('denied')
+    expect(reissued.at(-1)?.executed ?? false).toBe(false)
     await assignStage(view, path, 'agent', name, 'use_all')
     expect((await run('read-public')).at(-1)).toMatchObject({ outcome: 'allowed', executed: true })
 
-    // 停止は発行済みのトークンと新しい発行の両方に効く。
+    // 停止は新しい発行を拒否する。セルフホスト型の Gateway はトークンを手元で検証するため、
+    // 発行済みのトークンへは失効まで届かない。
     await view.navigate(detailURL)
     await waitForPage(view, 'admin-agent-detail')
     await clickElementByAriaLabel(view, adminAgentsDictionary.en.agentActionsAriaLabel)
     await clickMenuItemByText(view, adminAgentsDictionary.en.disable)
     await waitForText(view, adminAgentsDictionary.en.statusDisabled)
     const stopped = await run('after-stop')
-    expect(stopped[0]).toMatchObject({ outcome: 'denied', executed: false })
+    expect(stopped[0]).toMatchObject({ outcome: 'allowed', executed: true })
     expect(stopped[1]).toMatchObject({ outcome: 'denied' })
     expect(stopped).toHaveLength(2)
 
