@@ -28,8 +28,7 @@
  /token \
  /revoke \
  /introspect \
- /resource-access/evaluate \
- /resource-access/tools \
+ /resource-access/approval \
  /mcp/* \
  /userinfo \
  /register \

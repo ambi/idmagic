@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	ratelimitmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 )
@@ -34,7 +33,7 @@ func (failingLimitCounter) AllowWithin(context.Context, string, string, rlports.
 func TestEvaluateRejectsGatewayRuleWithLimits(t *testing.T) {
 	f := newApprovedOperationFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)})
 	token := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
-	form := gatewayEvaluationForm(token, rules.Allow)
+	form := approvedForm(token, "key", approvedParameters)
 	form.Set("gateway_rule", `{"version":"`+strings.Repeat("a", 64)+`","outcome":"allow","limits":[{"max_requests":1,"window_seconds":60}]}`)
 	response, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
 	if response.Code != http.StatusBadRequest || body["error"] != "invalid_request" {
@@ -47,9 +46,9 @@ func TestEvaluateRejectsGatewayRuleWithLimits(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 評価の入口で評価するとき、上限の回数を読み書きしないこと
 func TestEvaluateNeverCountsGatewayLimits(t *testing.T) {
 	f := newApprovedOperationFixtureWithLimiter(t, failingLimitCounter{})
-	token := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
+	token := f.approvedToken(t)
 	for i := range 3 {
-		if _, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, gatewayEvaluationForm(token, rules.Allow)); body["decision"] != true {
+		if _, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "key", approvedParameters)); body["decision"] != true {
 			t.Fatalf("%d 回目: %v", i+1, body)
 		}
 	}

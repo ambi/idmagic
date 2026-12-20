@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/proxy_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
@@ -43,10 +43,10 @@ func Load(path string, audit io.Writer, idmagic http.RoundTripper) (*Gateway, er
 		Transport: evaluationTransport, Timeout: config.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	var evaluator proxy_http.Evaluator
-	if config.Evaluate {
-		evaluator = evaluation_http.Client{
-			EvaluateURL: config.RealmURL + "/resource-access/evaluate",
+	var evaluator proxy_http.Approver
+	if config.ClientID != "" && config.ClientSecret != "" {
+		evaluator = approval_http.Client{
+			ApprovalURL: config.RealmURL + "/resource-access/approval",
 			ClientID:    config.ClientID, ClientSecret: config.ClientSecret,
 			HTTPClient: backchannel,
 		}
@@ -65,9 +65,9 @@ func Load(path string, audit io.Writer, idmagic http.RoundTripper) (*Gateway, er
 		handler, err := proxy_http.NewHandler(proxy_http.Options{
 			Resource: upstream.Resource, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
 			AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: upstream.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
-			Tokens:             &verification_http.Verifier{RealmURL: config.RealmURL, Resource: upstream.Resource.String(), Client: backchannel},
-			Evaluator:          evaluator,
-			DownstreamResource: upstream.DownstreamResource, Downstream: downstream,
+			Tokens:          &verification_http.Verifier{RealmURL: config.RealmURL, Resource: upstream.Resource.String(), Client: backchannel},
+			Approver:        evaluator,
+			Downstream:      downstream,
 			RequestStateKey: mcpgatewaydomain.RequestStateKey(config.ClientSecret),
 			Audit:           logger,
 			Metrics:         metrics,

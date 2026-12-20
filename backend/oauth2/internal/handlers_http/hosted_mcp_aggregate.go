@@ -55,6 +55,7 @@ func (d Deps) handleAggregatedMcp(c *echo.Context, route *hostedMcpRoute, call h
 	if message.Method != mcp.MethodToolsList {
 		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": aggregatedLocalResult(message.Method)})
 	}
+	call.verifiedCaller = decision.Caller
 	tools := d.aggregatedToolsList(ctx, route, call)
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": map[string]any{
 		"tools": tools, "ttlMs": 0, "cacheScope": "private",

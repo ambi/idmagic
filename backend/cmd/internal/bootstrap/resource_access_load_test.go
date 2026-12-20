@@ -53,12 +53,9 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 				name    string
 				dpop    bool
 				revoked bool
-				// gatewayRule は Gateway の規則の結果を添える。式は Gateway が評価済みであり、IdMagic は形だけを読む。
-				gatewayRule bool
 			}{
 				{name: "direct-bearer"},
 				{name: "direct-dpop", dpop: true},
-				{name: "gateway-rule", gatewayRule: true},
 				// 失効エポックを進めるケースは、このフィクスチャを使う最後に置く。
 				{name: "revoked", revoked: true},
 			} {
@@ -88,10 +85,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					forms := make([]string, warmup+samples)
 					sum := sha256.Sum256([]byte(token))
 					for i := range forms {
-						form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
-						if scenario.gatewayRule {
-							form.Set("gateway_rule", resourceLoadGatewayRule("allow"))
-						}
+						form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
 						if scenario.dpop {
 							htu := f.resource
 							form.Set("htm", http.MethodPost)
@@ -101,7 +95,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 						forms[i] = form.Encode()
 					}
 					for _, form := range forms[:warmup] {
-						f.evaluate(t, form, !scenario.revoked)
+						f.evaluate(t, form, scenario.revoked)
 					}
 					durations := make([]time.Duration, samples)
 					responses := make([]*httptest.ResponseRecorder, samples)
@@ -119,7 +113,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					group.Wait()
 					elapsed := time.Since(started)
 					for _, response := range responses {
-						assertResourceLoadResponse(t, response, !scenario.revoked)
+						assertResourceLoadResponse(t, response, scenario.revoked)
 					}
 					slices.Sort(durations)
 					rps, p99 := float64(samples)/elapsed.Seconds(), durations[(samples*99+99)/100-1]
@@ -149,8 +143,8 @@ func resourceLoadGatewayRule(outcome string) string {
 }
 
 //spec:covers REQ-OAUTH2-062: 両保存構成で Gateway の規則の結果が HTTP の評価へ届き、拒否と評価不能の理由を返し、形の不正を 400 で拒否する。
-//verify:operation EvaluateResourceAccess: gateway_rule の結果ごとの許可、拒否と理由、不正な gateway_rule の 400
-func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
+//verify:operation ApproveResourceAccess: gateway_rule の結果ごとの許可、拒否と理由、不正な gateway_rule の 400
+func TestApprovalEndpointRejectsRuleResultsInBothStorageModes(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, nil)
@@ -161,15 +155,15 @@ func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
 			for _, step := range []struct {
 				name, gatewayRule, reason string
 				status                    int
 			}{
-				{"許可", resourceLoadGatewayRule("allow"), "", http.StatusOK},
-				{"拒否", resourceLoadGatewayRule("deny"), "condition_denied", http.StatusOK},
-				{"評価不能", resourceLoadGatewayRule("indeterminate"), "condition_indeterminate", http.StatusOK},
-				{"規則なし", "", "", http.StatusOK},
+				{"許可の申告", resourceLoadGatewayRule("allow"), "", http.StatusBadRequest},
+				{"拒否の申告", resourceLoadGatewayRule("deny"), "", http.StatusBadRequest},
+				{"評価不能の申告", resourceLoadGatewayRule("indeterminate"), "", http.StatusBadRequest},
+				{"規則なし", "", "approval_required", http.StatusOK},
 				{"未知の結果", resourceLoadGatewayRule("maybe"), "", http.StatusBadRequest},
 				{"未知の項目", `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"allow","attributes":{}}`, "", http.StatusBadRequest},
 				{"JSON でない", `{`, "", http.StatusBadRequest},
@@ -200,7 +194,7 @@ func TestResourceAccessGatewayRuleReachesHTTP(t *testing.T) {
 }
 
 //spec:covers REQ-OAUTH2-062: 設定から正式な両アダプターを経て HTTP の評価が上限で止まる
-//verify:operation EvaluateResourceAccess: 許可の本文と、設定した固定窓の 429 の本文と再試行指示
+//verify:operation ApproveResourceAccess: 許可の本文と、設定した固定窓の 429 の本文と再試行指示
 func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
@@ -212,9 +206,9 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}}.Encode()
-			f.evaluate(t, form, true)
-			f.evaluate(t, form, true)
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}.Encode()
+			f.evaluate(t, form, false)
+			f.evaluate(t, form, false)
 			w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
 			var body map[string]any
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -367,27 +361,31 @@ func registerResourceLoadRoutes(tb testing.TB, e *echo.Echo, deps *Dependencies,
 	return signer
 }
 
-func (f *resourceLoadFixture) evaluate(tb testing.TB, form string, permitted bool) {
+func (f *resourceLoadFixture) evaluate(tb testing.TB, form string, revoked bool) {
 	tb.Helper()
-	assertResourceLoadResponse(tb, f.response(form), permitted)
+	assertResourceLoadResponse(tb, f.response(form), revoked)
 }
 
-func assertResourceLoadResponse(tb testing.TB, w *httptest.ResponseRecorder, permitted bool) {
+func assertResourceLoadResponse(tb testing.TB, w *httptest.ResponseRecorder, revoked bool) {
 	tb.Helper()
 	var body struct {
 		Decision bool     `json:"decision"`
 		Reasons  []string `json:"reasons"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || body.Decision != permitted {
-		tb.Fatalf("評価: status=%d body=%s error=%v want=%v", w.Code, w.Body.String(), err, permitted)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || body.Decision {
+		tb.Fatalf("評価: status=%d body=%s error=%v want=%v", w.Code, w.Body.String(), err, false)
 	}
-	if !permitted && (len(body.Reasons) != 1 || body.Reasons[0] != "token_rejected") {
+	reason := "approval_required"
+	if revoked {
+		reason = "token_rejected"
+	}
+	if len(body.Reasons) != 1 || body.Reasons[0] != reason {
 		tb.Fatalf("失効の拒否: %s", w.Body.String())
 	}
 }
 
 func (f *resourceLoadFixture) response(form string, mutate ...func(*http.Request)) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodPost, "https://load.example/realms/default/resource-access/evaluate", strings.NewReader(form))
+	r := httptest.NewRequest(http.MethodPost, "https://load.example/realms/default/resource-access/approval", strings.NewReader(form))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetBasicAuth(f.evaluator, f.secret)
 	for _, change := range mutate {

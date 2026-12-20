@@ -41,14 +41,14 @@ type Client struct {
 }
 
 // Exchange は提示されたトークンを下流宛のトークンへ交換する。どの失敗でも資格情報を返さない。
-func (c Client) Exchange(ctx context.Context, subjectToken, grant, correlationID string) (Credential, error) {
+func (c Client) Exchange(ctx context.Context, subjectToken, correlationID string) (Credential, error) {
 	proof, err := c.proof(c.TokenURL, "")
 	if err != nil {
 		return Credential{}, err
 	}
 	form := url.Values{
 		"grant_type": {grantType}, "subject_token": {subjectToken}, "subject_token_type": {accessTokenType},
-		"resource": {c.Resource}, "token_exchange_grant": {grant},
+		"resource": {c.Resource},
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {

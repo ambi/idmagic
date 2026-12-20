@@ -70,7 +70,7 @@ func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixtur
 	f := &mcpApprovalFixture{approvedOperationFixture: newApprovedOperationFixture(t)}
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
 	idmagic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if f.dropEvaluation.Load() && strings.HasSuffix(r.URL.Path, "/resource-access/evaluate") {
+		if f.dropEvaluation.Load() && strings.HasSuffix(r.URL.Path, "/resource-access/approval") {
 			f.s.Echo.ServeHTTP(httptest.NewRecorder(), r)
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -290,7 +290,7 @@ func TestMcpGatewayDoesNotRetryAnUnknownApprovedOutcome(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-013, REQ-OAUTH2-065: 使用を記録した評価の応答を失っても許可を推測せず、承認を再発行しないこと
+//spec:covers REQ-MCPGATEWAY-013, REQ-OAUTH2-065, EX-MCPGATEWAY-003-02: 使用を記録した承認の API の応答を失っても上流へ送らず、承認を再発行しないこと
 func TestMcpGatewayDoesNotReleaseApprovalWhenEvaluationResponseIsLost(t *testing.T) {
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
@@ -447,6 +447,11 @@ func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
 // 利用者のトークンに当たる。発行の経路は今回の故障と無関係なので、製品の署名器で直接発行する。
 func (f *mcpApprovalFixture) genericClientToken(t *testing.T) string {
 	t.Helper()
+	return f.genericClientTokenFor(t, stack.UserID)
+}
+
+func (f *mcpApprovalFixture) genericClientTokenFor(t *testing.T, subject string) string {
+	t.Helper()
 	ctx := f.s.RealmContext(t, "default")
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, f.clientID)
 	if err != nil || client == nil {
@@ -454,13 +459,65 @@ func (f *mcpApprovalFixture) genericClientToken(t *testing.T) string {
 	}
 	token, _, err := f.s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		// 署名器へ直に渡すので、発行の絞り込みを済ませたものとして段階のスコープを載せる。stack.UserID は「すべて」を持つ。
-		Client: client, Sub: stack.UserID, Scopes: []string{"tools:read", spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive},
+		Client: client, Sub: subject, Scopes: []string{"tools:read", spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive},
 		Audiences: []string{agentRevocationResource}, TierScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return token
+}
+
+//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-093: PEP の資格情報と他人の承認 ID で他人の承認を起票または消費できない。
+func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
+	f := newMcpApprovalFixture(t)
+	ctx := f.tenantContext()
+	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
+	if err != nil || server == nil {
+		t.Fatalf("resource server: %v %v", server, err)
+	}
+	f.grantGatewayStage(t, server.ID, "user", stack.AdminUserID)
+	userToken := f.genericClientToken(t)
+	otherToken := f.genericClientTokenFor(t, stack.AdminUserID)
+	form := approvedForm(userToken, "start", approvedParameters)
+	form.Set("approval_start", "true")
+	form.Set("subject", stack.AdminUserID)
+	w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
+	if w.Code != http.StatusOK {
+		t.Fatalf("start: %d %v", w.Code, body)
+	}
+	requireReason(t, body, oauthdomain.ReasonApprovalPending)
+	started := body["approval_request"].(map[string]any)
+	id := started["id"].(string)
+	stored, err := f.s.ApprovalRequests.FindByID(ctx, id)
+	if err != nil || stored == nil || stored.UserID != stack.UserID {
+		t.Fatalf("approval belongs to the claimed subject: %v %v", stored, err)
+	}
+	if status, body := f.portal(ctx, t, http.MethodPost, "/api/account/v1/approval-requests/"+id+"/decision", map[string]any{"decision": "approve"}); status != http.StatusNoContent {
+		t.Fatalf("approval: %d %v", status, body)
+	}
+	wrong := approvedForm(otherToken, "other-use", approvedParameters)
+	wrong.Set("approval_request_id", id)
+	wrong.Set("subject", stack.UserID)
+	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, wrong)
+	requireReason(t, body, oauthdomain.ReasonApprovalExpired)
+	wrong.Set("approval_start", "true")
+	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, wrong)
+	requireReason(t, body, oauthdomain.ReasonApprovalPending)
+	otherID := body["approval_request"].(map[string]any)["id"].(string)
+	other, err := f.s.ApprovalRequests.FindByID(ctx, otherID)
+	if err != nil || other == nil || other.UserID != stack.AdminUserID || otherID == id {
+		t.Fatalf("wrong subject start: %v %v", other, err)
+	}
+	use := approvedForm(userToken, "use", approvedParameters)
+	use.Set("approval_request_id", id)
+	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, use)
+	if body["decision"] != true || body["approved_operation"].(map[string]any)["replayed"] != false {
+		t.Fatalf("the rightful subject could not consume the approval: %v", body)
+	}
+	use.Set("operation_key", "repeat")
+	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, use)
+	requireReason(t, body, oauthdomain.ReasonApprovalAlreadyUsed)
 }
 
 // portal は本人のアカウントポータルの要求を送る。セッションはパスワードと TOTP で認証済みとし、

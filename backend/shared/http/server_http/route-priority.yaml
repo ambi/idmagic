@@ -32,7 +32,7 @@ rules:
   - {path: /authorize, class: interactive_auth}
   - {path: /token, class: interactive_auth}
   - {path: /introspect, class: interactive_auth}
-  - {path: /resource-access/evaluate, class: interactive_auth}
+  - {path: /resource-access/approval, class: interactive_auth}
   - {path: /revoke, class: interactive_auth}
   - {path: /userinfo, class: interactive_auth}
   - {path: /par, class: interactive_auth}

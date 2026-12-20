@@ -36,7 +36,6 @@ type fileConfig struct {
 	IdMagic       struct {
 		RealmURL         string `yaml:"realm_url"`
 		CAFile           string `yaml:"ca_file"`
-		Evaluate         *bool  `yaml:"evaluate"`
 		ClientID         string `yaml:"client_id"`
 		ClientSecretFile string `yaml:"client_secret_file"`
 		Timeout          string `yaml:"timeout"`
@@ -85,8 +84,6 @@ type Config struct {
 	Timeout        time.Duration
 	AllowedOrigins []string
 	MaxBodyBytes   int64
-	// Evaluate が偽なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
-	Evaluate bool
 }
 
 // LoadConfig は設定ファイルを読み、どの誤りも起動前に拒否する。
@@ -106,10 +103,6 @@ func LoadConfig(path string) (Config, error) {
 	if config.Listen == "" {
 		return Config{}, errors.New("listen is required")
 	}
-	config.Evaluate = file.IdMagic.Evaluate == nil || *file.IdMagic.Evaluate
-	if config.Evaluate && config.ClientID == "" {
-		return Config{}, errors.New("idmagic.client_id is required when idmagic.evaluate is true")
-	}
 	switch file.Mode {
 	case "", modeProxy:
 	case modeEnvoyExtAuthz:
@@ -125,6 +118,19 @@ func LoadConfig(path string) (Config, error) {
 	if config.Upstreams, err = loadUpstreams(file.Upstreams, config.EnvoyExtAuthz); err != nil {
 		return Config{}, err
 	}
+	needsClient := false
+	for _, upstream := range config.Upstreams {
+		needsClient = needsClient || upstream.DownstreamResource != ""
+		for _, rule := range upstream.Rules.Tools() {
+			needsClient = needsClient || rule.RequireApproval || rule.RequireApprovalWhen != ""
+		}
+	}
+	if needsClient && config.ClientID == "" {
+		return Config{}, errors.New("idmagic.client_id is required for approval or token exchange")
+	}
+	if (config.ClientID == "") != (file.IdMagic.ClientSecretFile == "") {
+		return Config{}, errors.New("idmagic.client_id and idmagic.client_secret_file must be configured together")
+	}
 	if file.MaxBodyBytes != nil {
 		if *file.MaxBodyBytes <= 0 {
 			return Config{}, errors.New("max_body_bytes must be positive")
@@ -136,7 +142,7 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, errors.New("idmagic.timeout must be a positive duration")
 		}
 	}
-	if config.Evaluate || file.IdMagic.ClientSecretFile != "" {
+	if needsClient || file.IdMagic.ClientSecretFile != "" {
 		if config.ClientSecret, err = readSecret(file.IdMagic.ClientSecretFile); err != nil {
 			return Config{}, err
 		}
@@ -144,29 +150,7 @@ func LoadConfig(path string) (Config, error) {
 	if config.TLS, err = tlsConfig(file.IdMagic.CAFile); err != nil {
 		return Config{}, err
 	}
-	if !config.Evaluate {
-		if err := withoutEvaluation(config); err != nil {
-			return Config{}, err
-		}
-	}
 	return config, nil
-}
-
-// withoutEvaluation は、評価を呼ばない構成が IdMagic に依る規則を持たないことを確かめる。承認は IdMagic が
-// 使用を記録し、下流の交換は評価の許可に依るので、黙って無視すると規則が効かない。上限はゲートウェイが数えるので
-// この構成でも持てる (REQ-MCPGATEWAY-020、REQ-MCPGATEWAY-021)。
-func withoutEvaluation(config Config) error {
-	for i, upstream := range config.Upstreams {
-		if upstream.DownstreamResource != "" {
-			return fmt.Errorf("upstreams[%d]: downstream must not be set when idmagic.evaluate is false", i)
-		}
-		for name, rule := range upstream.Rules.Tools() {
-			if rule.RequireApproval || rule.RequireApprovalWhen != "" {
-				return fmt.Errorf("upstreams[%d] rules tools %q: require_approval and require_approval_when need idmagic.evaluate", i, name)
-			}
-		}
-	}
-	return nil
 }
 
 // loadUpstreams は上流の一覧を検証する。経路が同じか、一方がもう一方の / 区切りの前方にある上流は、要求を

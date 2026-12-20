@@ -81,7 +81,6 @@ type Deps struct {
 	ApprovalRequestStore       oauthports.ApprovalRequestStore
 	Notifier                   notificationports.Notifier
 	DpopReplayStore            oauthports.DpopReplayStore
-	TokenExchangeGrantStore    oauthports.TokenExchangeGrantStore
 	RefreshStore               oauthports.RefreshTokenStore
 	TokenIssuer                oauthports.TokenIssuer
 	AgentRepo                  agentports.AgentRepository
@@ -102,7 +101,7 @@ type Deps struct {
 	BuiltinResource     tokenusecases.BuiltinResource
 	AttrSchemaRepo      userports.TenantUserAttributeSchemaRepository
 	Authorizer          accessports.Authorizer
-	// RelationChecker は /resource-access/evaluate の関係の判定。nil なら評価不能を返す。
+	// RelationChecker は承認と集約の上流の現在の割当を確かめる。
 	RelationChecker accessports.RelationChecker
 	HostedMcp       *HostedMcpRuntime
 	McpForwarder    oauthports.McpForwarder
@@ -202,7 +201,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/token", d.handleToken, forbidCaching)
 	g.POST("/revoke", d.handleRevoke, forbidCaching)
 	g.POST("/introspect", d.handleIntrospect, forbidCaching)
-	g.POST("/resource-access/evaluate", d.handleEvaluateResourceAccess)
+	g.POST("/resource-access/approval", d.handleApproveResourceAccess)
 	g.POST("/mcp/:path", d.handleHostedMcp)
 	g.GET("/.well-known/oauth-protected-resource/mcp/:path", d.handleHostedMcpMetadata)
 	g.GET("/userinfo", d.handleUserInfo, forbidCaching)

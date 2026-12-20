@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 )
 
@@ -20,14 +20,14 @@ const filesResourceURL = "https://mcp.example.test/files"
 // routedGateway は /mcp と /files の二つの上流を一つの待ち受けで中継する。
 type routedGateway struct {
 	gateway   *httptest.Server
-	evaluator *stubEvaluator
+	evaluator *stubApprover
 	reached   map[string]*atomic.Int32
 }
 
 func newRoutedGateway(t *testing.T, resources ...string) *routedGateway {
 	t.Helper()
 	g := &routedGateway{
-		evaluator: &stubEvaluator{result: evaluation_http.Result{Available: true, Permitted: true, RequestID: "eval-1", TokenExchangeGrant: "grant"}},
+		evaluator: &stubApprover{result: approval_http.Result{Available: true, Permitted: true, RequestID: "eval-1"}},
 		reached:   map[string]*atomic.Int32{},
 	}
 	tokens := &stubVerifier{scopes: []string{"mcp.read", "mcp.write", "mcp.destructive"}}
@@ -50,9 +50,9 @@ func newRoutedGateway(t *testing.T, resources ...string) *routedGateway {
 		handler, err := NewHandler(Options{
 			Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
 			MaxBodyBytes: 4096, Rules: harnessRules(t), Limits: &mcpgatewaydomain.LimitCounter{},
-			Tokens: tokens, Evaluator: g.evaluator, Audit: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Metrics: NewMetrics(),
-			Transport:          http.DefaultTransport,
-			DownstreamResource: destination, Downstream: exchanger,
+			Tokens: tokens, Approver: g.evaluator, Audit: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Metrics: NewMetrics(),
+			Transport:  http.DefaultTransport,
+			Downstream: exchanger,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func newRoutedGateway(t *testing.T, resources ...string) *routedGateway {
 
 func routedToolRequest(t *testing.T, base, path string) *http.Request {
 	t.Helper()
-	request := toolRequest(t, base, "read")
+	request := toolRequest(t, base, "ordinary")
 	request.URL.Path = path
 	return request
 }
@@ -79,8 +79,8 @@ func TestRouterSendsEachPathToItsUpstream(t *testing.T) {
 		if response, _ := do(t, routedToolRequest(t, g.gateway.URL, path)); response.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status=%d", path, response.StatusCode)
 		}
-		if g.evaluator.last.Resource != resource || g.evaluator.last.HTU != resource || g.evaluator.last.TokenExchangeResource != resource+"/downstream" {
-			t.Fatalf("%s: evaluation = %+v", path, g.evaluator.last)
+		if g.evaluator.calls.Load() != 0 {
+			t.Fatal("ordinary call reached the approval endpoint")
 		}
 		if g.reached[resource].Load() != before+1 {
 			t.Fatalf("%s did not reach its upstream", path)

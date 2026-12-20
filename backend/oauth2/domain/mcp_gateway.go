@@ -57,7 +57,7 @@ type McpGatewayUpstream struct {
 // Rules は検証済みの規則を返す。保存した規則は Validate を通っているので、誤りは保存後の改変を表す。
 func (u McpGatewayUpstream) Rules() (*rules.Set, error) { return rules.New(u.GatewayRules) }
 
-// TokenExchangeResource は、評価がこの上流に交換の許可を出せる唯一の宛先を返す。なければ空を返す (REQ-OAUTH2-079)。
+// TokenExchangeResource はこの上流に登録した交換の宛先を返す。なければ空を返す (REQ-OAUTH2-079)。
 func (u McpGatewayUpstream) TokenExchangeResource() string {
 	switch {
 	case u.Downstream != nil:

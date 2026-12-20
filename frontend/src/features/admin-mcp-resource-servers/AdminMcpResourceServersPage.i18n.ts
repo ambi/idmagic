@@ -227,7 +227,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     summaryNew: '「{name}」を登録し、評価用のクライアント「{client}」を新しく追加して紐付けます。',
     summaryExisting: '「{name}」を登録し、既存の評価用のクライアントを紐付けます。',
     summaryNone:
-      '「{name}」を登録します。評価用のクライアントがないので、Gateway は判定を問い合わせられません。トークンの段階のスコープと規則の条件だけで判定する構成（idmagic.evaluate: false）で使います。',
+      '「{name}」を登録します。Gateway はトークンの段階のスコープと規則で判定します。人の承認と上流へのトークン交換には、Gateway に束縛した機密クライアントが必要です。',
     createdClientPending:
       '評価用のクライアントは追加済みです（{clientId}）。MCP リソースサーバーの登録だけが未完了です。再試行してもクライアントを追加し直しません。',
     resultHeading: '登録しました',
@@ -502,7 +502,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     summaryNew: 'Register "{name}" and add and bind a new evaluation client "{client}".',
     summaryExisting: 'Register "{name}" and bind the selected evaluation client.',
     summaryNone:
-      'Register "{name}". Without an evaluation client, the gateway cannot request decisions. Use this for a gateway that decides only from tier scopes and rule conditions (idmagic.evaluate: false).',
+      'Register "{name}". The gateway decides from tier scopes and rules. Human approval and upstream token exchange require a confidential client bound to the gateway.',
     createdClientPending:
       'The evaluation client was added ({clientId}), but the MCP resource server is not registered yet. Retrying does not add another client.',
     resultHeading: 'Registered',

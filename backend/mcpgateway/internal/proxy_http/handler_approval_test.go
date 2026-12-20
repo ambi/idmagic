@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 )
 
 const approvalURI = "https://id.example.test/realms/default/account/approvals?request=a1"
@@ -32,10 +32,10 @@ func approvalCall(t *testing.T, target, arguments, capabilities, retry string) *
 
 const urlCapability = `{"elicitation":{"url":{}}}`
 
-func pendingResult() evaluation_http.Result {
-	return evaluation_http.Result{
+func pendingResult() approval_http.Result {
+	return approval_http.Result{
 		Available: true, Reasons: []string{"approval_pending"},
-		ApprovalRequest: &evaluation_http.ApprovalRequest{ID: "a1", ExpiresAt: time.Now().Add(10 * time.Minute), URI: approvalURI},
+		ApprovalRequest: &approval_http.ApprovalRequest{ID: "a1", ExpiresAt: time.Now().Add(10 * time.Minute), URI: approvalURI},
 	}
 }
 
@@ -116,7 +116,7 @@ func TestApprovalPendingIsReturnedAsInputRequired(t *testing.T) {
 func TestApprovalIsNotStartedWithoutURLElicitation(t *testing.T) {
 	for name, capabilities := range map[string]string{"empty": `{}`, "form only": `{"elicitation":{"form":{}}}`} {
 		h := newHarness(t, accepted, withApprovalKey)
-		h.evaluator.result = evaluation_http.Result{Available: true, Remediation: json.RawMessage(`{"authorization_details":[]}`)}
+		h.evaluator.result = approval_http.Result{Available: true, Remediation: json.RawMessage(`{"authorization_details":[]}`)}
 		response, body := do(t, approvalCall(t, h.gateway.URL, `{"amount":100}`, capabilities, ""))
 		if h.evaluator.last.ApprovalStart || response.StatusCode != http.StatusForbidden || errorCode(body) != codeForbidden {
 			t.Fatalf("%s: start=%v status=%d body=%v", name, h.evaluator.last.ApprovalStart, response.StatusCode, body)
@@ -136,7 +136,7 @@ func TestApprovalIsNotStartedWithoutURLElicitation(t *testing.T) {
 func TestApprovedRetryForwardsWithoutTheGatewayState(t *testing.T) {
 	var forwardedBody string
 	h := newHarness(t, capturing(&forwardedBody), withApprovalKey)
-	h.evaluator.result = evaluation_http.Result{Available: true, Permitted: true}
+	h.evaluator.result = approval_http.Result{Available: true, Permitted: true, ApprovedOperation: &approval_http.ApprovedOperationUse{ApprovalRequestID: "a1", OperationDigest: strings.Repeat("a", 64)}}
 	state := sealFor(t, time.Now().Add(time.Minute))
 	response, _ := do(t, approvalCall(t, h.gateway.URL, `{"amount":100}`, urlCapability, retryWith(state, "accept")))
 	if response.StatusCode != http.StatusOK || h.calls.Load() != 1 {
@@ -186,7 +186,7 @@ func TestRetryStateIsCheckedBeforeEvaluation(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, accepted, withApprovalKey)
-			h.evaluator.result = evaluation_http.Result{Available: true, Permitted: true}
+			h.evaluator.result = approval_http.Result{Available: true, Permitted: true}
 			response, body := do(t, approvalCall(t, h.gateway.URL, tc.arguments, urlCapability, tc.retry))
 			evaluated := h.evaluator.calls.Load() == 1
 			if evaluated != tc.evaluated {
@@ -215,7 +215,7 @@ func TestRetryStateIsCheckedBeforeEvaluation(t *testing.T) {
 func TestDeniedAndLimitedApprovalsAreForbidden(t *testing.T) {
 	for _, reason := range []string{"approval_denied", "approval_request_limit_exceeded"} {
 		h := newHarness(t, accepted, withApprovalKey)
-		h.evaluator.result = evaluation_http.Result{Available: true, Reasons: []string{reason}}
+		h.evaluator.result = approval_http.Result{Available: true, Reasons: []string{reason}}
 		response, body := do(t, approvalCall(t, h.gateway.URL, `{"amount":100}`, urlCapability, ""))
 		if response.StatusCode != http.StatusForbidden || errorCode(body) != codeForbidden || h.calls.Load() != 0 {
 			t.Fatalf("%s: status=%d body=%v", reason, response.StatusCode, body)

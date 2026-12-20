@@ -67,9 +67,6 @@ func TestLoadConfigAcceptsTheDocumentedForm(t *testing.T) {
 	if config.ClientSecret != "s3cret-value" || config.MaxBodyBytes != defaultMaxBodyBytes || config.Timeout != defaultTimeout {
 		t.Fatalf("config = %+v", config)
 	}
-	if !config.Evaluate {
-		t.Fatal("evaluation is off by default")
-	}
 	if got := config.Upstreams[0].Rules.Evaluate("read", `{"amount":101}`, time.Time{}); got.Outcome != rules.Deny {
 		t.Fatalf("rule result = %+v", got)
 	}
@@ -126,35 +123,35 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		t.Fatal("fixture has no upstreams")
 	}
 	cases := map[string]string{
-		"unknown key":                 validConfig + "surprise: true\n",
-		"no listen":                   replace("listen: 127.0.0.1:8080\n", ""),
-		"plain resource":              replace("resource: https://", "resource: http://"),
-		"plain realm":                 replace("realm_url: https://", "realm_url: http://"),
-		"resource with query":         replace("example.test/mcp", "example.test/mcp?x=1"),
-		"bad upstream scheme":         replace("upstream: http://", "upstream: ftp://"),
-		"no client":                   replace("  client_id: rs\n", ""),
-		"missing secret":              replace("client_secret_file: SECRET", "client_secret_file: /no/such/file"),
-		"removed mapping":             validConfig + "mapping: {}\n",
-		"unknown rule key":            replace("deny_when:", "unknown_when:"),
-		"invalid expression":          replace("arguments.amount > 100.0", "arguments.amount >"),
-		"conflicting approval rules":  replace("deny_when:", "require_approval: true\n      require_approval_when:"),
-		"bad timeout":                 replace("  client_id: rs\n", "  client_id: rs\n  timeout: soon\n"),
-		"unknown mode":                "mode: sidecar\n" + validConfig,
-		"envoy with upstream":         "mode: envoy_ext_authz\n" + validConfig,
-		"proxy no upstream":           "mode: proxy\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", ""),
-		"downstream without key":      validConfig + "    downstream:\n      resource: https://down.example/mcp\n",
-		"plain downstream":            validConfig + downstreamOf("http://down.example/mcp", "SECRET"),
-		"downstream key is not a key": validConfig + downstreamOf("https://down.example/mcp", "SECRET"),
-		"no upstreams":                replace("upstreams:"+upstreamConfigPart, ""),
-		"same path":                   validConfig + sibling("https://other.example.test/mcp"),
-		"prefix path":                 validConfig + sibling("https://mcp.example.test/mcp/admin"),
-		"root path":                   validConfig + sibling("https://mcp.example.test"),
-		"too many upstreams":          validConfig + manySiblings(maxUpstreams),
-		"removed catalog":             validConfig + "catalog: true\n",
-		"evaluate without client":     replace("  client_id: rs\n", "  evaluate: true\n"),
-		"local approval":              replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + toolOf("write", "require_approval: true"),
-		"local approval condition":    replace("  client_id: rs\n", "  evaluate: false\n  client_id: rs\n") + toolOf("write", `require_approval_when: "arguments.amount > 1.0"`),
-		"envoy with downstream":       "mode: envoy_ext_authz\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", "") + downstreamOf("https://down.example/mcp", "SECRET"),
+		"unknown key":                       validConfig + "surprise: true\n",
+		"no listen":                         replace("listen: 127.0.0.1:8080\n", ""),
+		"plain resource":                    replace("resource: https://", "resource: http://"),
+		"plain realm":                       replace("realm_url: https://", "realm_url: http://"),
+		"resource with query":               replace("example.test/mcp", "example.test/mcp?x=1"),
+		"bad upstream scheme":               replace("upstream: http://", "upstream: ftp://"),
+		"no client":                         replace("  client_id: rs\n", ""),
+		"missing secret":                    replace("client_secret_file: SECRET", "client_secret_file: /no/such/file"),
+		"removed mapping":                   validConfig + "mapping: {}\n",
+		"unknown rule key":                  replace("deny_when:", "unknown_when:"),
+		"invalid expression":                replace("arguments.amount > 100.0", "arguments.amount >"),
+		"conflicting approval rules":        replace("deny_when:", "require_approval: true\n      require_approval_when:"),
+		"bad timeout":                       replace("  client_id: rs\n", "  client_id: rs\n  timeout: soon\n"),
+		"unknown mode":                      "mode: sidecar\n" + validConfig,
+		"envoy with upstream":               "mode: envoy_ext_authz\n" + validConfig,
+		"proxy no upstream":                 "mode: proxy\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", ""),
+		"downstream without key":            validConfig + "    downstream:\n      resource: https://down.example/mcp\n",
+		"plain downstream":                  validConfig + downstreamOf("http://down.example/mcp", "SECRET"),
+		"downstream key is not a key":       validConfig + downstreamOf("https://down.example/mcp", "SECRET"),
+		"no upstreams":                      replace("upstreams:"+upstreamConfigPart, ""),
+		"same path":                         validConfig + sibling("https://other.example.test/mcp"),
+		"prefix path":                       validConfig + sibling("https://mcp.example.test/mcp/admin"),
+		"root path":                         validConfig + sibling("https://mcp.example.test"),
+		"too many upstreams":                validConfig + manySiblings(maxUpstreams),
+		"removed catalog":                   validConfig + "catalog: true\n",
+		"removed evaluate setting":          replace("  client_id: rs\n", "  evaluate: true\n"),
+		"approval without client":           replace("  client_id: rs\n", "") + toolOf("write", "require_approval: true"),
+		"approval condition without client": replace("  client_id: rs\n", "") + toolOf("write", `require_approval_when: "arguments.amount > 1.0"`),
+		"envoy with downstream":             "mode: envoy_ext_authz\n" + replace("    upstream: http://127.0.0.1:9000/mcp\n", "") + downstreamOf("https://down.example/mcp", "SECRET"),
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -171,12 +168,12 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-020, REQ-MCPGATEWAY-001: 評価を呼ばない構成は評価用のクライアントなしで、上限を持っても起動し、下流の交換を持つと起動しない
 func TestLoadConfigWithoutEvaluation(t *testing.T) {
-	local := strings.ReplaceAll(strings.ReplaceAll(validConfig, "  client_id: rs\n", "  evaluate: false\n"), "  client_secret_file: SECRET\n", "")
+	local := strings.ReplaceAll(strings.ReplaceAll(validConfig, "  client_id: rs\n", ""), "  client_secret_file: SECRET\n", "")
 	config, err := LoadConfig(writeConfig(t, local))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if config.Evaluate || config.ClientID != "" || config.ClientSecret != "" {
+	if config.ClientID != "" || config.ClientSecret != "" {
 		t.Fatalf("config = %+v", config)
 	}
 	limited, err := LoadConfig(writeConfig(t, local+toolOf("write", "limits:", "  - {by: [agent], max_requests: 1, window_seconds: 60}")))

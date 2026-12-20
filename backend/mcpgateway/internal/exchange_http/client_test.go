@@ -37,7 +37,7 @@ func TestExchangeSendsTheGrantAndProvesBothCalls(t *testing.T) {
 	var tokenProof string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenProof = r.Header.Get("DPoP")
-		if r.FormValue("token_exchange_grant") != "grant" || r.FormValue("subject_token") != "subject" || r.FormValue("resource") != resource {
+		if r.FormValue("token_exchange_grant") != "" || r.FormValue("subject_token") != "subject" || r.FormValue("resource") != resource {
 			t.Errorf("form = %v", r.PostForm)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "downstream", "token_type": "DPoP"})
@@ -45,7 +45,7 @@ func TestExchangeSendsTheGrantAndProvesBothCalls(t *testing.T) {
 	defer server.Close()
 	client := Client{TokenURL: server.URL + "/token", ClientID: "c", ClientSecret: "s", Resource: resource, Key: key, HTTPClient: server.Client()}
 
-	credential, err := client.Exchange(t.Context(), "subject", "grant", "id")
+	credential, err := client.Exchange(t.Context(), "subject", "id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestExchangeRefusesWhatItCannotPresent(t *testing.T) {
 			server := httptest.NewServer(handler)
 			defer server.Close()
 			client := Client{TokenURL: server.URL, Resource: resource, Key: key, HTTPClient: server.Client()}
-			credential, err := client.Exchange(t.Context(), "subject", "grant", "id")
+			credential, err := client.Exchange(t.Context(), "subject", "id")
 			if err == nil || credential.Token != "" {
 				t.Fatalf("credential=%+v err=%v", credential, err)
 			}

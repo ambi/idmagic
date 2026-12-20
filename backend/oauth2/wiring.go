@@ -130,7 +130,7 @@ type RouteDeps struct {
 	McpForwarder oauthports.McpForwarder
 	support.Deps
 	*support.Authenticator
-	// RelationChecker は /resource-access/evaluate へ関係の判定を渡す。AccessControl が実装する。
+	// RelationChecker は承認と集約の上流の現在の割当を確かめる。AccessControl が実装する。
 	RelationChecker accessports.RelationChecker
 	ApplicationGate oauth2http.ApplicationGate
 	// AIApplicationGate は、AI アプリのクライアントを割り当ての代わりに接続先の割当で判定するための
@@ -309,7 +309,6 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		ApprovalRequestStore:       m.ApprovalRequestStore,
 		Notifier:                   d.Notifier,
 		DpopReplayStore:            m.DpopReplayStore,
-		TokenExchangeGrantStore:    m.TokenExchangeGrantStore,
 		RefreshStore:               m.RefreshStore,
 		// User の失効と同じ秒の発行を次の秒へずらし、失効の前のトークンと見分けられるようにする
 		// (REQ-SHAREDSIGNALS-012)。トークンエンドポイントのすべてのグラントがこの発行器を通る。

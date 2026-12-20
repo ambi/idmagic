@@ -588,7 +588,7 @@ erDiagram
 | `oauth2_device_codes` | OAuth2 | 非キーカラム | デバイス認可フローのコードと承認の状態 |
 | `oauth2_approval_requests` | OAuth2 | 非キーカラム | CIBA と評価が起票した承認要求と、CIBA のクライアントのポーリングの状態 |
 | `oauth2_replay_jtis` | OAuth2 | 複合主キーの一部 | 一度だけ受け付ける JWT の `jti`。同じ JWT の再送を拒否する |
-| `oauth2_token_exchange_grants` | OAuth2 | 複合主キーの一部 | 評価が発行した一回限りの交換の許可のハッシュ。別の鍵への束縛の根拠を一度だけ受け付ける |
+| `oauth2_token_exchange_grants` | OAuth2 | 複合主キーの一部 | 旧評価 API が発行した一回限りの交換の許可のハッシュ。旧版へのロールバック用の保存先として残し、期限切れの値を定期削除する |
 | `oauth2_access_token_denylist` | OAuth2 | 複合主キーの一部 | 失効させたアクセストークンの `jti`。トークンの期限まで拒否する |
 | `saml_identity_provider_profiles` | Saml | 複合主キーの一部 | SAML IdP として名乗る設定の組。SP ごとに選ぶ |
 | `saml_service_providers` | Saml | 複合主キーの一部 | SAML SP の登録内容 |

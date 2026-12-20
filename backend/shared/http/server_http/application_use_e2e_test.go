@@ -51,7 +51,15 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 				t.Fatalf("introspection active=%v, want %v", got, want)
 			}
 		}
-		f.evaluate(t, evaluatorKey, evaluator, access, want)
+		approval := f.signedForm(t, evaluatorKey, evaluator, "/resource-access/approval", url.Values{
+			"token": {access}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"},
+			"resource_id": {"read_document"}, "tool_impact": {"none"}, "operation_key": {"application-use"}, "approval_start": {"true"},
+		}, http.StatusOK)
+		if want {
+			requireReason(t, approval, "approval_pending")
+		} else {
+			requireReason(t, approval, "token_rejected")
+		}
 	}
 	refreshFails := func(t *testing.T) {
 		t.Helper()

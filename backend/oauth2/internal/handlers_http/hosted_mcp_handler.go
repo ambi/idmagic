@@ -185,6 +185,7 @@ type hostedMcpCall struct {
 	message           mcp.Message
 	parameters        string
 	token, proof      string
+	verifiedCaller    *oauthports.IntrospectionResult
 	htu               string
 	body              []byte
 	headers           http.Header
@@ -335,7 +336,9 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 	in := tokenusecases.ResourceAccessRequest{
 		TenantID: call.server.TenantID, ClientID: call.gateway.ClientID, Resource: call.server.Resource, Token: call.token,
 		DPoPProof: call.proof, HTM: http.MethodPost, HTU: call.htu, OperationKey: rand.Text(), OperationParameters: call.parameters,
-		RequestID: logging.RequestIDFromContext(ctx),
+		RequestID:           logging.RequestIDFromContext(ctx),
+		LocalGateway:        true,
+		AggregateListCaller: call.verifiedCaller,
 	}
 	if call.presented.ID != call.server.ID {
 		in.AggregateResource, in.AggregateToolName = call.presented.Resource, call.presentedToolName
@@ -355,16 +358,20 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 	} else {
 		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpMethod, "access", message.Method
 	}
-	in.TokenExchangeResource = call.upstream.TokenExchangeResource()
+	in.ExchangeRequested = call.upstream.TokenExchangeResource() != ""
 	decision, err := d.evaluateResourceAccess(ctx, in)
 	return decision, set, err
 }
 
 func (d Deps) evaluateResourceAccess(ctx context.Context, in tokenusecases.ResourceAccessRequest) (tokenusecases.ResourceAccessDecision, error) {
+	tokens := d.TokenIntrospector
+	if in.ApprovalRequired || (in.GatewayRule != nil && in.GatewayRule.Outcome == mcprules.RequireApproval) {
+		tokens = tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()}
+	}
 	return tokenusecases.EvaluateResourceAccess(ctx, tokenusecases.ResourceAccessDeps{
-		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo, Tokens: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
+		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo, Tokens: tokens,
 		Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore, Approvals: d.ApprovalRequestStore,
-		Limiter: d.RateLimiter, Grants: d.TokenExchangeGrantStore, Emit: d.Emit,
+		Limiter: d.RateLimiter, Emit: d.Emit,
 	}, in, time.Now().UTC())
 }
 
@@ -408,7 +415,7 @@ func (d Deps) hostedMcpSender(ctx context.Context, call hostedMcpCall, decision 
 			})
 		}, nil
 	}
-	return d.openHostedMcpExchange(ctx, call, decision.TokenExchangeGrant)
+	return d.openHostedMcpExchange(ctx, call)
 }
 
 func (d Deps) hostedMcpConnectionError(c *echo.Context, upstream oauthdomain.McpGatewayUpstream, id json.RawMessage, reason, message string) error {
@@ -458,7 +465,7 @@ func hostedMcpRPCError(c *echo.Context, status int, id json.RawMessage, code int
 
 // openHostedMcpExchange は単回使用の交換許可で上流の URL 宛ての DPoP トークンを一度だけ得て、送るたびに
 // Gateway 専用の鍵の新しい証明を付ける関数を返す (REQ-OAUTH2-092)。
-func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall, grant string) (hostedMcpSend, error) {
+func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall) (hostedMcpSend, error) {
 	gateway, upstreamURL := call.gateway, call.upstream.UpstreamURL
 	client, err := d.ClientRepo.FindByID(ctx, gateway.TenantID, gateway.ClientID)
 	if err != nil || client == nil {
@@ -476,7 +483,7 @@ func (d Deps) openHostedMcpExchange(ctx context.Context, call hostedMcpCall, gra
 	if err != nil {
 		return nil, err
 	}
-	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: gateway.ClientID, SubjectToken: call.token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{upstreamURL}, ProofJKT: jkt, TokenExchangeGrant: grant}, time.Now().UTC())
+	result, err := tokenusecases.ExchangeToken(ctx, d.tokenExchangeDeps(""), tokenusecases.ExchangeTokenInput{ClientID: gateway.ClientID, SubjectToken: call.token, SubjectTokenType: "urn:ietf:params:oauth:token-type:access_token", Resource: []string{upstreamURL}, ProofJKT: jkt}, time.Now().UTC())
 	if err != nil {
 		return nil, err
 	}

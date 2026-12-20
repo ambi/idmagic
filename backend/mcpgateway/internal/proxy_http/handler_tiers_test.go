@@ -115,11 +115,8 @@ func TestToolCallsNeedTheirTierScope(t *testing.T) {
 	if h.evaluator.calls.Load() != 0 || h.calls.Load() != 0 {
 		t.Fatalf("evaluations=%d upstream=%d, want none", h.evaluator.calls.Load(), h.calls.Load())
 	}
-	if response, body := do(t, toolRequest(t, h.gateway.URL, "read")); response.StatusCode != http.StatusOK || h.evaluator.calls.Load() != 1 {
+	if response, body := do(t, callRequest(t, h.gateway.URL, "read", `{"amount":1}`)); response.StatusCode != http.StatusOK || h.evaluator.calls.Load() != 0 {
 		t.Fatalf("read: status=%d body=%v evaluations=%d", response.StatusCode, body, h.evaluator.calls.Load())
-	}
-	if got := h.evaluator.last.ToolImpact; got != rules.ImpactNone {
-		t.Fatalf("declared impact = %q", got)
 	}
 }
 
@@ -134,13 +131,11 @@ func TestOtherMethodsNeedSomeTierScope(t *testing.T) {
 }
 
 //spec:covers REQ-MCPGATEWAY-015: 一覧は、評価の scope とトークンの scope の両方にある段階のスコープが求めるツールだけに絞る
-func TestToolListUsesTiersInBothTokenAndEvaluation(t *testing.T) {
+func TestToolListUsesTokenTiers(t *testing.T) {
 	h := newHarness(t, listedTools, func(options *Options) { options.Rules = tierRules(t) })
 	h.tokens.scopes = []string{"mcp.read", "mcp.write"}
-	evaluated := "mcp.read mcp.destructive"
-	h.evaluator.result.Scope = &evaluated
 	response, body := do(t, listRequest(t, h.gateway.URL))
-	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read"}) {
+	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read", "write"}) || h.evaluator.calls.Load() != 0 {
 		t.Fatalf("status=%d tools=%v", response.StatusCode, got)
 	}
 }
@@ -149,7 +144,7 @@ func TestToolListUsesTiersInBothTokenAndEvaluation(t *testing.T) {
 func TestWithoutEvaluationTheGatewayDecidesLocally(t *testing.T) {
 	h := newHarness(t, listedTools, func(options *Options) {
 		options.Rules = tierRules(t)
-		options.Evaluator = nil
+		options.Approver = nil
 	})
 	h.tokens.scopes = []string{"mcp.read", "mcp.write"}
 	if response, body := do(t, callRequest(t, h.gateway.URL, "read", `{"amount":1}`)); response.StatusCode != http.StatusOK || h.calls.Load() != 1 {
@@ -172,7 +167,13 @@ func TestWithoutEvaluationTheGatewayDecidesLocally(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-003: 評価が insufficient_scope で拒否したら、手元の判定と同じ 403 と求めるスコープを返す
 func TestEvaluatedInsufficientScopeNamesTheRequiredTier(t *testing.T) {
-	h := newHarness(t, accepted, func(options *Options) { options.Rules = tierRules(t) })
+	h := newHarness(t, accepted, func(options *Options) {
+		set, err := rules.New(map[string]rules.ToolRule{"write": {Impact: rules.ImpactReversible, RequireApproval: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		options.Rules = set
+	})
 	h.evaluator.result.Permitted, h.evaluator.result.Reasons = false, []string{"insufficient_scope"}
 	response, body := do(t, toolRequest(t, h.gateway.URL, "write"))
 	challenge := response.Header.Get("WWW-Authenticate")

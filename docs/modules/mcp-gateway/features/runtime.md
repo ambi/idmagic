@@ -29,10 +29,9 @@ IdMagic の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数
 | `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | 必須 |
 | `idmagic.realm_url` | テナントの realm の `https://` の URL | 必須 |
 | `idmagic.ca_file` | IdMagic のサーバーの証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
-| `idmagic.evaluate` | `true` なら手元の判定の後に IdMagic の評価を呼ぶ。`false` なら評価を呼ばず、手元の判定だけで転送する（[REQ-MCPGATEWAY-020](#req-mcpgateway-020-評価を呼ばない構成は手元の判定だけで転送する)） | `true` |
-| `idmagic.client_id` | 登録に束縛した機密クライアントの ID | `idmagic.evaluate` が `true` なら必須 |
-| `idmagic.client_secret_file` | クライアントシークレットを置いたファイル。末尾の改行を除いて使う | `idmagic.evaluate` が `true` なら必須 |
-| `idmagic.timeout` | 一回の評価と公開鍵の取得の上限 | `5s` |
+| `idmagic.client_id` | 登録に束縛した機密クライアントの ID | 承認または上流交換を使う場合は必須 |
+| `idmagic.client_secret_file` | クライアントシークレットを置いたファイル。末尾の改行を除いて使う | 承認または上流交換を使う場合は必須 |
+| `idmagic.timeout` | 承認の API、上流交換、公開鍵の取得の上限 | `5s` |
 | `allowed_origins` | 受け入れる `Origin` の値の一覧 | なし |
 | `max_body_bytes` | 要求の本文の上限 | `4194304` |
 
@@ -161,8 +160,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - `mode` が `proxy` と `envoy_ext_authz` のどちらでもないか、`mode` が `envoy_ext_authz` で `upstream` を持つ場合、McpGateway は、起動しない。
 - `downstream.resource` が `https://` の URL でないか、`downstream.dpop_key_file` を P-256 の秘密鍵として読めないか、`mode` が `envoy_ext_authz` で `downstream` を持つ場合、McpGateway は、起動しない。
 - 上流の `rules` が [REQ-MCPGATEWAY-016](#req-mcpgateway-016-規則は検証を通ったものだけを使い版は内容から決まる) の検証を通らない場合、McpGateway は、起動しない。
-- `idmagic.evaluate` が `true` で `idmagic.client_id` か `idmagic.client_secret_file` がない場合、McpGateway は、起動しない。
-- `idmagic.evaluate` が `false` で、どれかの上流が `downstream` を持つか、規則が `require_approval` か `require_approval_when` を持つ場合、McpGateway は、起動しない（REQ-MCPGATEWAY-020）。
+- 承認の規則か `downstream` があり、`idmagic.client_id` か `idmagic.client_secret_file` がない場合、McpGateway は、起動しない。
 - ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、ツールの引数を含めない。
 - **判断**：`resource` にも `https://` を求める。トークンの宛先と DPoP の `htu` になる値であり、TLS を前段で終端しても利用者から見える URL は `https://` である。
 
@@ -192,27 +190,14 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - **判断**：キーの重複を拒否する。JSON の実装ごとに先勝ちと後勝ち、大文字と小文字の扱いが異なり、ゲートウェイと上流で別の方法やツール名に読まれると許可の取り違えになる。
 - **例**：EX-MCPGATEWAY-002-01
 
-#### REQ-MCPGATEWAY-003 評価が許可した要求だけを上流へ送る
+#### REQ-MCPGATEWAY-003 ゲートウェイが許可した要求だけを上流へ送る
 
-- `idmagic.evaluate` が `true` で、`tools/call` と[評価する操作](#評価する操作)の方法が [REQ-MCPGATEWAY-018](#req-mcpgateway-018-ゲートウェイはトークンと-dpop-の証明を手元で検証する) の検証と [REQ-MCPGATEWAY-019](#req-mcpgateway-019-ゲートウェイはツールの変更度と段階のスコープでツールを判定する) の判定を通ったとき、McpGateway は、一つの要求につき一回だけ評価を呼び、結果を再利用しない。
-- 理由が `insufficient_scope` の不許可を受けたとき、McpGateway は、REQ-MCPGATEWAY-019 と同じ 403 と `WWW-Authenticate` を返し、上流へ送らない。
-- `decision=true` の応答を受けたとき、McpGateway は、[承認した操作の転送](#req-mcpgateway-013-承認した操作の転送は最大一回であり結果不明でも再送しない)の条件を満たし、[REQ-MCPGATEWAY-021](#req-mcpgateway-021-ゲートウェイは許可した呼び出しを上限で数え超えた呼び出しを上流へ送らない) の上限を超えなければ、受け取った本文を REQ-MCPGATEWAY-014 で除く項目のほかはそのまま上流へ一回だけ転送する。
-- `Authorization` が一つでないか、`Bearer` か `DPoP` のトークンを持たないか、トークンがカンマを含む場合、McpGateway は、401、`resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32001` を返し、評価を呼ばず、上流へ送らない。
-- `DPoP` のヘッダーが複数あるか、値がカンマを含む場合、McpGateway は、401、`error="invalid_token"` を持つ `WWW-Authenticate`、JSON-RPC の `-32001` を返し、評価を呼ばず、上流へ送らない。
-- 理由が `token_rejected` か `sender_proof_invalid` の不許可を受けたとき、McpGateway は、401、`error="invalid_token"` を持つ `WWW-Authenticate`、JSON-RPC の `-32001` を返し、上流へ送らない。
-- `authorization_remediation` を伴う不許可を、REQ-MCPGATEWAY-014 の起票を求めなかった要求で受けたとき、McpGateway は、403、`error="insufficient_authorization"` と base64url で符号化した `authorization_remediation` と `resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32000` と、同じ明細の JSON の `error.data.authorization_remediation` を返し、上流へ送らない。
-- 符号化した `authorization_remediation` が 8 KiB を超える場合、McpGateway は、`WWW-Authenticate` から `authorization_remediation` を除き、`error.data` だけで明細を返す。
-- `authorization_remediation` が、`authorization_details` に配列を持つ JSON のオブジェクトでない場合、McpGateway は、解釈できない評価の応答として扱う。
-- それ以外の不許可を受けたとき、McpGateway は、403 と JSON-RPC の `-32000` を返し、上流へ送らない。
-- 評価の通信が失敗するか、200 以外の応答か、解釈できない応答を受けた場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
-- 評価が 429 と `Retry-After` を返した場合、McpGateway は、同じ `Retry-After` を 503 に付ける。
-- 不許可と評価不能で応答するとき、McpGateway は、承認の使用済みを表す REQ-MCPGATEWAY-013 の応答と、承認に求める明細を除き、評価の理由を MCP クライアントへ返さない。
-- ツール名が 129 文字以上の `tools/call` を受けたとき、McpGateway は、403 と JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
-- **判断**：カンマを複数の値として扱う。トークンと DPoP の証明はカンマを含まず、Envoy は重複したヘッダーを連結して渡すので、値だけでは一つか複数かを区別できない。
-- **判断**：`tools/list` と `server/discover` も評価する。未認証の呼び出しへ 401 を返すことが MCP の認可の入口であり、公開の例外を設けると設定の誤りが素通しになる。
-- **判断**：通常の拒否の理由を返さない。別の資源宛てのトークンの有効性や権限の構成を呼び出し元へ知らせない。承認の使用済みは、結果を確認せずに再実行することを防ぐため区別する。承認に求める明細は、IdMagic がトークンと割当の判定を許可した後にだけ返すので、権限のない呼び出し元には届かない。
-- **判断**：明細の不足を 401 ではなく 403 で返す。採用する草案は 401 を使うが、MCP は無効なトークンに 401、実行時の権限の不足に 403 を求め、MCP の SDK は 401 で認可をやり直す。
-- **判断**：明細を `error.data` にも載せる。MCP の SDK が HTTP のヘッダーを呼び出し元へ渡さない場合も Agent が読め、ヘッダーの大きさの上限を超える `fields` も伝えられる。
+- REQ-MCPGATEWAY-018 のトークンと提示の証明の検証、REQ-MCPGATEWAY-019 の段階の判定、REQ-MCPGATEWAY-017 の規則の判定を通った操作では、McpGateway は、REQ-MCPGATEWAY-021 の上限を超えなければ上流へ一回だけ転送する。
+- 規則が人の承認を求める場合、McpGateway は、提示されたトークンと操作を `POST /resource-access/approval` に一回送る。承認の使用を確定した応答を受けた場合だけ、REQ-MCPGATEWAY-013 と REQ-MCPGATEWAY-014 に従って転送する。
+- 承認が保留中の場合、McpGateway は、REQ-MCPGATEWAY-014 に従って利用者を承認へ導く。
+- 承認の応答が不許可の場合、McpGateway は、上流へ送らない。トークンか証明の拒否では 401、スコープの不足では 403 と `insufficient_scope`、承認の不足では 403 と承認に求める明細、それ以外では 403 と JSON-RPC の `-32000` を返す。
+- 承認の通信の失敗、200 以外、応答の解釈の失敗では、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。429 の応答の `Retry-After` があれば引き継ぐ。
+- 未承認か使用済みの承認の操作では、McpGateway は、実行を許可しない。
 - **例**：EX-MCPGATEWAY-003-01、EX-MCPGATEWAY-003-02
 
 #### REQ-MCPGATEWAY-013 承認した操作の転送は最大一回であり、結果不明でも再送しない
@@ -277,8 +262,8 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - 承認を求める `InputRequiredResult` を返したとき、McpGateway は、結果を `input_required` にし、監査ログに `approval_request_id` を載せる。
 - 承認した操作の上流との通信が失敗したとき、McpGateway は、結果を `approval_outcome_unknown` にする。
 - ツール別の呼び出しを数えるとき、McpGateway は、`mcp_gateway_requests_total` のラベル `method`、`tool`、`outcome` を使い、`tool` を宣言したツール名か `unmapped` か空に限る。
-- 評価の時間を測るとき、McpGateway は、`mcp_gateway_evaluation_duration_seconds` を使う。
-- **判断**：主体と Agent をゲートウェイに持たせない。評価に使った主体は IdMagic の `ResourceAccessEvaluated` が記録し、評価の応答の `X-Request-ID` で突き合わせる。評価まで届かない要求と評価できなかった要求には、信頼できる主体がなく、主体を残さない。
+- 承認の API の応答時間を測るとき、McpGateway は、`mcp_gateway_evaluation_duration_seconds` を使う。
+- **判断**：主体と Agent の識別子を Gateway の監査ログに残さない。承認を求めた要求では、IdMagic の `ResourceAccessEvaluated` と承認の応答の `X-Request-ID` で突き合わせる。
 - **判断**：指標のラベルを宣言した名前に限る。呼び出し元が決めるツール名で系列を増やさせない。
 
 #### REQ-MCPGATEWAY-007 Envoy の `ext_authz` の入口は判定だけを返し、設定例は失敗時に通さない
@@ -304,14 +289,10 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-008 `downstream` があれば許可した呼び出しごとに下流宛のトークンへ差し替える
 
-- 要求を受けた上流が `downstream` を持つとき、McpGateway は、評価の要求の `token_exchange_resource` にその上流の `downstream.resource` を載せる。
-- 許可の判断と `token_exchange_grant` を受けたとき、McpGateway は、提示されたトークンと許可を `downstream.dpop_key_file` の鍵の証明とともに `/token` で交換し、結果を `Authorization: DPoP` と `downstream.resource` を `htu` にした新しい証明で上流へ一回だけ転送する。
-- 許可の判断に `token_exchange_grant` がないか、交換が失敗した場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
-- 交換の結果の `token_type` が `DPoP` でない場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
-- 交換が失敗した要求を記録するとき、McpGateway は、結果を `unavailable`、判断の理由を `token_exchange_failed` にし、トークンと許可をログへ出さない。
-- 要求を受けた上流が `downstream` を持たないとき、McpGateway は、`token_exchange_resource` を送らず、交換しない。
-- **判断**：トークンを呼び出しごとに得て、再利用しない。REQ-OAUTH2-079 の許可は一回限りで、結果を保持しないことでゲートウェイを状態のないままにできる。
-- **判断**：`htu` に `downstream.resource` を使う。REQ-MCPGATEWAY の公開 URL と同じ考え方で、下流の前段で内部の URL が変わっても値は変わらない。
+- `downstream` がある構成で呼び出しを許可するとき、McpGateway は、提示されたトークンを `downstream.dpop_key_file` の鍵の証明とともに RFC 8693 の `/token` で交換し、`Authorization: DPoP` と `downstream.resource` を `htu` にした新しい証明で上流へ一回だけ転送する。
+- 交換が失敗した場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
+- 承認を求める規則の操作で `downstream` がある場合、McpGateway は、承認の起票と消費の前に拒否し、上流へ送らない。
+- **判断**：交換後のトークンは呼び出しごとに取得する。交換は登録済みの宛先に限り、Gateway の鍵で束縛する（REQ-OAUTH2-079）。
 
 ### 例
 
@@ -327,10 +308,10 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - **操作**：`read_document`、`delete_document` の順に呼ぶ。
 - **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 と `scope="mcp.destructive"` の `insufficient_scope` になり実行しない。
 
-#### EX-MCPGATEWAY-003-02 評価できないときは上流へ届かない
+#### EX-MCPGATEWAY-003-02 承認の API が応答できないときは上流へ届かない
 
-- **前提**：IdMagic へ接続できない。
-- **操作**：`read_document` を呼ぶ。
+- **前提**：実行に人の承認を求めるツールがあり、承認の API が応答できない。
+- **操作**：承認済みの操作を呼ぶ。
 - **結果**：503 になり、上流のツールは実行されない。
 
 #### EX-MCPGATEWAY-007-01 Envoy の背後でも不許可の呼び出しは上流へ届かない
@@ -343,7 +324,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 - **前提**：`send_payment` を含む段階が割り当てられ、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
 - **操作**：`send_payment` を `amount` が 80 と 150 で呼ぶ。
-- **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。IdMagic には 150 の評価が理由 `condition_denied` と規則の版とともに記録される。
+- **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。Gateway の監査ログには拒否の理由が残る。
 
 #### EX-MCPGATEWAY-021-01 二つのゲートウェイはそれぞれの回数を数える
 
@@ -361,20 +342,11 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - **判断**：数の正規化と省略の同一視で、書き方だけが違う規則に同じ版を与える。版を変えずに意味を変える書き換えはできない。
 - **判断**：式は IdMagic の検証を受けない。規則を持つのは Gateway であり、IdMagic は Gateway の結果だけを受け取る。
 
-#### REQ-MCPGATEWAY-017 ツールの呼び出しは規則の結果を添えて評価する
+#### REQ-MCPGATEWAY-017 ツールの規則を手元で判定する
 
-- `tools/call` を評価するとき、McpGateway は、そのツールの規則を `tool`、`arguments`、評価の直前の時刻で[Gateway の規則](#gateway-の規則)の表に従って評価し、結果と規則の版を評価の `gateway_rule` に載せ、規則の `impact` を評価の `tool_impact` に載せる。
-- 評価を求めるとき、McpGateway は、規則の上限を `gateway_rule` に載せない。
-- 変更度のないツールの `tools/call` を評価するとき、McpGateway は、`tool_impact` を載せない。
-- 規則のないツールの `tools/call` を評価するとき、McpGateway は、結果を許可として、規則の版とともに `gateway_rule` に載せる。
-- `arguments` に、絶対値が 2 の 53 乗以上の数、有効桁が 15 桁を超える数がある場合、McpGateway は、結果を評価不能とする。
-- 式の評価が費用の上限を超えるか、式の参照する値がないか型が演算に合わない場合、McpGateway は、結果を評価不能とする。
-- `tools/call` 以外の方法を評価するとき、McpGateway は、`gateway_rule` を載せない。
-- 規則の結果によらず、McpGateway は、IdMagic の評価が許可した要求だけを転送する（[REQ-MCPGATEWAY-003](#req-mcpgateway-003-評価が許可した要求だけを上流へ送る)）。
-- **判断**：規則の結果を評価の前に求めて一回の往復に収める。IdMagic はトークンと割当を先に判定してから結果を使うので、権限のない呼び出し元に規則の結果は届かない。
-- **判断**：式にトークンを読ませない。主体の種類や所属による区別は IdMagic の割当で行い、規則は引数と時刻だけを読む。
-- **判断**：評価不能を拒否として扱うのは IdMagic である。結果をすべて IdMagic へ送り、不許可の判定と記録を一か所に保つ。
-- **判断**：上限を IdMagic へ送らない。上限の一次情報源は Gateway の規則であり、数えるのもゲートウェイである（REQ-MCPGATEWAY-021、[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）。
+- `tools/call` の場合、McpGateway は、規則の式をツール名、引数、現在時刻で評価する。
+- `deny_when` が真か式が評価不能の場合、McpGateway は、403 と JSON-RPC の `-32000` を返し、上流へ送らない。
+- 規則が承認を求める場合、McpGateway は、承認の API を呼ぶ。承認を求めない場合、McpGateway は、承認の API を呼ばない。
 - **例**：EX-MCPGATEWAY-017-01
 
 #### REQ-MCPGATEWAY-021 ゲートウェイは許可した呼び出しを上限で数え、超えた呼び出しを上流へ送らない
@@ -404,43 +376,37 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - 署名の鍵 ID が覚えた鍵にないとき、McpGateway は、`jwks_uri` を取り直してから検証し、取り直しを 30 秒に一回までにする。
 - Discovery か `jwks_uri` を取得できない場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
 - 使用済みの `jti` を覚えるとき、McpGateway は、`iat` から 120 秒を過ぎた値を忘れ、件数が 100000 に達したら新しい証明を 503 で拒否する。
-- **判断**：IdMagic の評価の前に手元で検証する。別製品の Gateway と同じ条件（ADR-ARCH-008 の必須の条件）で動き、無効なトークンに評価の流量を使わせない。`idmagic.evaluate` が `true` の構成では、IdMagic も同じトークンを検証し、許可は両方の論理積になる。
-- **判断**：`jti` をプロセスのメモリーで覚える。複数のプロセスで動かすと、別のプロセスへの再送を止められない。DPoP の証明は `ath` と `htu` でこのトークンとゲートウェイに束縛され、再送できるのは同じ要求の写しに限られる。`idmagic.evaluate` が `true` なら IdMagic が `jti` を共有の保存先で確かめる。
+- **判断**：通常の判定では Gateway が手元で検証し、承認が必要な操作では IdMagic も提示の証明を確かめる。
+- **判断**：`jti` をプロセスのメモリーで覚える。複数のプロセスで動かすと、別のプロセスへの再送を止められない。DPoP の証明は `ath` と `htu` でこのトークンとゲートウェイに束縛され、再送できるのは同じ要求の写しに限られる。承認の API は `jti` を共有の保存先で確かめる。
 
 #### REQ-MCPGATEWAY-019 ゲートウェイはツールの変更度と段階のスコープでツールを判定する
 
 - `tools/call` を受けたとき、McpGateway は、そのツールの変更度が求める段階のスコープを、トークンの `scope` が[Gateway の規則](#gateway-の規則)の表に従って持つかを判定する。
 - 段階のスコープを持たない場合、McpGateway は、403、`error="insufficient_scope"`、求める段階のスコープだけを値にした `scope`、`resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
 - `tools/call` 以外の評価する操作を受けたとき、McpGateway は、トークンの `scope` が段階のスコープを一つ以上持つかを判定し、持たなければ `scope` を `mcp.read` にした同じ 403 を返す。
-- 段階のスコープを持つとき、McpGateway は、REQ-MCPGATEWAY-003 の評価へ進むか、`idmagic.evaluate` が `false` なら REQ-MCPGATEWAY-020 に従う。
+- 段階のスコープを持つとき、McpGateway は、REQ-MCPGATEWAY-003 に従って処理する。
 - **判断**：`scope` に求める段階のスコープだけを載せる。MCP の認可は、現在の操作に要るスコープを載せることを求め、前に与えたスコープを含める必要はないとする。
 - **判断**：上位の段階のスコープだけを持つトークンでも下位の段階を許す。IdMagic は累積して発行するが、MCP の認可は広いスコープが狭いスコープを含む階層を考慮するよう求める。
 
-#### REQ-MCPGATEWAY-020 評価を呼ばない構成は手元の判定だけで転送する
+#### REQ-MCPGATEWAY-020 通常の操作は手元で判定する
 
-- `idmagic.evaluate` が `false` で、REQ-MCPGATEWAY-018 の検証と REQ-MCPGATEWAY-019 の判定を通り、規則の `deny_when` が偽か省略の `tools/call` を受けたとき、McpGateway は、IdMagic の評価を呼ばずに、REQ-MCPGATEWAY-021 の上限を超えなければ上流へ一回だけ転送する。
-- `idmagic.evaluate` が `false` で、`deny_when` が真か評価不能の `tools/call` を受けた場合、McpGateway は、403 と JSON-RPC の `-32000` を返し、上流へ送らない。
-- `idmagic.evaluate` が `false` で、`tools/call` 以外の評価する操作を受けたとき、McpGateway は、REQ-MCPGATEWAY-019 の判定を通れば、評価を呼ばずに転送し、`tools/list` を REQ-MCPGATEWAY-015 に従って絞る。
-- `idmagic.evaluate` が `false` の構成で監査ログを書くとき、McpGateway は、評価の応答の `X-Request-ID` を空にする。
-- **判断**：評価を呼ばない構成を設ける。ADR-ARCH-008 の、別製品の Gateway が JWT の検証とスコープの検査だけで割当を執行できるという保証を、この実装でも確かめられるようにするためである。
-- **判断**：承認と上流の交換を持つ構成では起動しない。どちらも IdMagic の評価に依る（承認は #224 で、交換は REQ-OAUTH2-079 で）ので、黙って無視すると規則が効かない。上限はゲートウェイが数えるので、この構成でも効く（REQ-MCPGATEWAY-021）。
-- **判断**：この構成では、割当の縮小と停止の反映は、トークンの有効期間（600 秒）まで遅れる。
+- McpGateway は、REQ-MCPGATEWAY-018 と REQ-MCPGATEWAY-019、REQ-MCPGATEWAY-017 の判定を手元で行う。
+- 人の承認を求めない操作では、McpGateway は、承認の API を呼ばずに上流へ転送し、監査ログの承認の応答の要求 ID を空にする。
+- **判断**：割当の縮小と停止の反映は、接続先宛てトークンの有効期間まで遅れる。
 
 ### 呼び出し元に提示するツール一覧の絞り込み
 
 #### REQ-MCPGATEWAY-015 ゲートウェイは段階のスコープが含むツール定義だけを返す
 
 - `proxy` で `tools/list` を許可したとき、McpGateway は、使える段階のスコープが求める段階を満たす変更度のツールの定義だけを、上流の一覧の各ページに残す。
-- 使える段階のスコープを求めるとき、McpGateway は、`idmagic.evaluate` が `true` なら評価の応答の `scope`（REQ-OAUTH2-099）とトークンの `scope` の両方にある段階のスコープを、`false` ならトークンの `scope` の段階のスコープを使う。
+- 使える段階のスコープは、トークンの `scope` に含まれる段階のスコープとする。
 - 絞り込むとき、McpGateway は、残す定義と順序と `nextCursor` を保ち、そのページのツールがなくてもカーソルを保つ。
 - 一覧の応答を返すとき、McpGateway は、`ttlMs` を `0`、`cacheScope` を `private`、HTTP の `Cache-Control` を `no-store` にして JSON で返す。
-- 許可の評価の応答の `scope` が欠落か文字列でない場合、McpGateway は、503 で拒否し、上流へ一覧を要求しない。
 - 一覧を上流から受けるとき、McpGateway は、200 の非圧縮 JSON または SSE の本文を 30 秒と 4 MiB の上限で読み、要求の `id` に対応する一つの JSON-RPC 結果を検査する。
 - SSE の一覧を受けるとき、McpGateway は、複数行の `data` を一つのイベントとして読み、途中通知を返さず、対応する一つの結果だけを JSON で返す。
 - 上流の本文が上限を超えるか、不正な JSON、重複キー、不正または重複したツール名、エラー、対応する結果の欠落や複数の結果を含む場合、McpGateway は、上流の本文を返さず 502 にする。
 - `envoy_ext_authz` の構成では、McpGateway は、この絞り込みを適用しない。
 - **判断**：応答本文を扱わない `ext_authz` に一覧の秘匿を保証しない。必要な場合は `proxy` を使う。
-- **判断**：評価の応答とトークンの両方にある段階を使う。トークンは発行の時点の割当であり、評価は現在の割当なので、割当の縮小を次の一覧から反映する。
 
 ### 接続先の操作カタログの参照
 

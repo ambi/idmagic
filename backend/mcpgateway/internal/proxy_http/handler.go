@@ -21,8 +21,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/evaluation_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
@@ -65,9 +65,9 @@ const (
 	credentialHeadersToStrip = "authorization, dpop, cookie"
 )
 
-// Evaluator は評価の呼び出しである。
-type Evaluator interface {
-	Evaluate(ctx context.Context, in evaluation_http.Request) (evaluation_http.Result, error)
+// Approver は承認の API を呼び出す。
+type Approver interface {
+	Approve(ctx context.Context, in approval_http.Request) (approval_http.Result, error)
 }
 
 // TokenVerifier はトークンと DPoP の証明を手元で検証する (REQ-MCPGATEWAY-018)。
@@ -77,7 +77,7 @@ type TokenVerifier interface {
 
 // Exchanger は許可を下流宛のトークンへ交換する。
 type Exchanger interface {
-	Exchange(ctx context.Context, subjectToken, grant, correlationID string) (exchange_http.Credential, error)
+	Exchange(ctx context.Context, subjectToken, correlationID string) (exchange_http.Credential, error)
 }
 
 // LimitCounter は許可した呼び出しを上限で数える (REQ-MCPGATEWAY-021)。
@@ -104,12 +104,11 @@ type Options struct {
 	Rules *rules.Set
 	// Limits は規則の上限を数える。規則が上限を持つなら必須である (REQ-MCPGATEWAY-021)。
 	Limits LimitCounter
-	// Tokens は手元の検証である。Evaluator が nil なら評価を呼ばず、手元の判定だけで転送する (REQ-MCPGATEWAY-020)。
-	Tokens    TokenVerifier
-	Evaluator Evaluator
-	// DownstreamResource と Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
-	DownstreamResource string
-	Downstream         Exchanger
+	// Tokens は手元の検証である。承認の規則が必要な操作でだけ Approver を使う。
+	Tokens   TokenVerifier
+	Approver Approver
+	// Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
+	Downstream Exchanger
 	// RequestStateKey は承認を待つ再送の requestState を封じる鍵で、クライアントシークレットから導く (REQ-MCPGATEWAY-014)。
 	RequestStateKey []byte
 	Audit           *slog.Logger
@@ -169,7 +168,7 @@ type requestRecord struct {
 	outcome, evaluationRequestID                        string
 	reasons                                             []string
 	downstream                                          exchange_http.Credential
-	approval                                            *evaluation_http.ApprovedOperationUse
+	approval                                            *approval_http.ApprovedOperationUse
 	// exceededLimit は拒否の原因になった上限で、監査ログに by と窓だけを載せる (REQ-MCPGATEWAY-021)。
 	exceededLimit *rules.Limit
 	// pendingApprovalID は、InputRequiredResult で利用者へ示した承認リクエストである。
@@ -298,10 +297,11 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		return
 	}
 	started := time.Now()
-	in := evaluation_http.Request{
+	in := approval_http.Request{
 		CorrelationID: record.correlationID, Resource: h.options.Resource.String(), Token: token, Operation: evaluation.Operation,
 		HTU: h.options.Resource.String(),
 	}
+	ruleOutcome := rules.Allow
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
 		parameters, err := json.Marshal(message.Arguments)
 		if err != nil {
@@ -320,16 +320,20 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		// 要求ごとに別の鍵を使う。同じ承認の再送も並行要求も、最初の使用と同じ組にはしない。
 		in.OperationKey = newCorrelationID()
 		in.OperationParameters = string(parameters)
-		// 規則は評価の直前の時刻で求め、結果を評価に添えて一回の往復に収める (REQ-MCPGATEWAY-017)。
-		result := h.options.Rules.Evaluate(message.ToolName, in.OperationParameters, time.Now())
-		in.GatewayRule, in.ToolImpact = &result, h.options.Rules.Impact(message.ToolName)
+		// 規則は Gateway が現在時刻と操作の引数で判定する (REQ-MCPGATEWAY-017)。
+		ruleOutcome = h.options.Rules.Evaluate(message.ToolName, in.OperationParameters, time.Now()).Outcome
+		in.ToolImpact = h.options.Rules.Impact(message.ToolName)
 	}
 	if len(proof) == 1 {
 		in.DPoPProof = proof[0]
 	}
-	in.TokenExchangeResource = h.options.DownstreamResource
-	if h.options.Evaluator == nil {
-		h.forwardWithoutEvaluation(w, r, record, message, in, verified, body)
+	if ruleOutcome != rules.RequireApproval {
+		h.forwardLocally(w, r, record, message, ruleOutcome, in.Token, verified, body)
+		return
+	}
+	if h.options.Approver == nil || h.options.Downstream != nil {
+		record.outcome, record.reasons = outcomeDenied, []string{"approval_unavailable"}
+		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
 		return
 	}
 	// Envoy は 200 を許可と読むので、InputRequiredResult を返せる proxy だけが承認へ導く。
@@ -353,10 +357,10 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		}
 		in.ApprovalStart, in.ApprovalRequestID = message.ElicitationURL, reference
 	}
-	result, err := h.options.Evaluator.Evaluate(r.Context(), in)
+	result, err := h.options.Approver.Approve(r.Context(), in)
 	h.options.Metrics.Evaluation(time.Since(started))
 	record.evaluationRequestID = result.RequestID
-	if err != nil || !result.Available {
+	if err != nil || !result.Available || (result.Permitted && result.ApprovedOperation == nil) {
 		record.outcome = outcomeUnavailable
 		if err != nil {
 			record.reasons = []string{"evaluation_failed"}
@@ -407,31 +411,13 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		h.permitEnvoy(w, record)
 		return
 	}
-	// 一覧は、評価の scope とトークンの scope の両方にある段階のスコープで絞る (REQ-MCPGATEWAY-015)。
-	if message.Method == mcp.MethodToolsList {
-		if result.Scope == nil {
-			record.outcome = outcomeUnavailable
-			writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "tool list authorization is unavailable", nil)
-			return
-		}
-		evaluated := strings.Fields(*result.Scope)
-		record.usableScopes = slices.DeleteFunc(slices.Clone(verified.Scopes), func(scope string) bool { return !slices.Contains(evaluated, scope) })
-		record.filterTools = true
-	}
-	if h.options.Downstream != nil {
-		if !h.obtainDownstream(r.Context(), record, token, result.TokenExchangeGrant) {
-			writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "authorization is unavailable", nil)
-			return
-		}
-	}
 	h.forward(w, r, record, body)
 }
 
-// forwardWithoutEvaluation は、評価を呼ばない構成で、手元の検証と判定と規則の deny_when と上限だけで転送する
-// (REQ-MCPGATEWAY-020)。承認と下流の交換を持つ構成は起動しないので、ここでは扱わない。
-func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, in evaluation_http.Request, verified verification_http.Verified, body []byte) {
-	if in.GatewayRule != nil && in.GatewayRule.Outcome != rules.Allow {
-		record.outcome, record.reasons = outcomeDenied, []string{"gateway_rule_" + string(in.GatewayRule.Outcome)}
+// forwardLocally は人の承認を要しない操作を手元で判定し、必要なら上流のトークンを交換する。
+func (h *Handler) forwardLocally(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, ruleOutcome rules.Outcome, token string, verified verification_http.Verified, body []byte) {
+	if ruleOutcome != rules.Allow {
+		record.outcome, record.reasons = outcomeDenied, []string{"gateway_rule_" + string(ruleOutcome)}
 		writeError(w, http.StatusForbidden, message.ID, codeForbidden, "forbidden", nil)
 		return
 	}
@@ -444,6 +430,10 @@ func (h *Handler) forwardWithoutEvaluation(w http.ResponseWriter, r *http.Reques
 	}
 	if message.Method == mcp.MethodToolsList {
 		record.usableScopes, record.filterTools = verified.Scopes, true
+	}
+	if h.options.Downstream != nil && !h.obtainDownstream(r.Context(), record, token) {
+		writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "authorization is unavailable", nil)
+		return
 	}
 	h.forward(w, r, record, body)
 }
@@ -485,16 +475,14 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, record *reques
 }
 
 // obtainDownstream は下流の資格情報を得る。得られなければ転送しない。
-func (h *Handler) obtainDownstream(ctx context.Context, record *requestRecord, token, grant string) bool {
-	if grant != "" {
-		credential, err := h.options.Downstream.Exchange(ctx, token, grant, record.correlationID)
-		if err == nil {
-			record.downstream = credential
-			return true
-		}
-		h.options.Audit.LogAttrs(ctx, slog.LevelWarn, "token exchange failed",
-			slog.String("correlation_id", record.correlationID), slog.String("error", err.Error()))
+func (h *Handler) obtainDownstream(ctx context.Context, record *requestRecord, token string) bool {
+	credential, err := h.options.Downstream.Exchange(ctx, token, record.correlationID)
+	if err == nil {
+		record.downstream = credential
+		return true
 	}
+	h.options.Audit.LogAttrs(ctx, slog.LevelWarn, "token exchange failed",
+		slog.String("correlation_id", record.correlationID), slog.String("error", err.Error()))
 	record.outcome, record.reasons = outcomeUnavailable, []string{"token_exchange_failed"}
 	return false
 }
@@ -620,7 +608,7 @@ func (h *Handler) approvalReference(message mcpgatewaydomain.Message, now time.T
 
 // requireApproval は MRTR の InputRequiredResult で、承認の URL を開くよう求める。状態には承認リクエストの
 // 参照だけを封じ、許可は再送の評価が IdMagic で決める。
-func (h *Handler) requireApproval(w http.ResponseWriter, record *requestRecord, message mcpgatewaydomain.Message, approval *evaluation_http.ApprovalRequest) {
+func (h *Handler) requireApproval(w http.ResponseWriter, record *requestRecord, message mcpgatewaydomain.Message, approval *approval_http.ApprovalRequest) {
 	digest, err := mcpgatewaydomain.OperationDigest(message.ToolName, message.Arguments)
 	if err == nil {
 		var sealed string

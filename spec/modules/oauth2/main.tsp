@@ -540,37 +540,37 @@ op Introspect(
   @body body: IdMagic.Contract.IntrospectionRequest
 ): IntrospectSuccess_200 | IntrospectError400 | IntrospectError401;
 
-model EvaluateResourceAccessSuccess_200 {
+model ApproveResourceAccessSuccess_200 {
   @statusCode statusCode: 200;
   @header cacheControl: "no-store";
-  @body body: IdMagic.Contract.ResourceAccessEvaluationResponse;
+  @body body: IdMagic.Contract.ResourceAccessApprovalResponse;
 }
 
-model EvaluateResourceAccessError400 {
+model ApproveResourceAccessError400 {
   @statusCode statusCode: 400;
   @header contentType: "application/json";
   @body body: IdMagic.Contract.OAuthInvalidRequestError;
 }
 
-model EvaluateResourceAccessError401 {
+model ApproveResourceAccessError401 {
   @statusCode statusCode: 401;
   @header contentType: "application/json";
   @body body: IdMagic.Contract.InvalidClientError;
 }
 
-model EvaluateResourceAccessError403 {
+model ApproveResourceAccessError403 {
   @statusCode statusCode: 403;
   @header contentType: "application/json";
   @body body: IdMagic.Contract.OAuthAccessDeniedError;
 }
 
-model EvaluateResourceAccessError503 {
+model ApproveResourceAccessError503 {
   @statusCode statusCode: 503;
   @header contentType: "application/json";
   @body body: IdMagic.Contract.TemporarilyUnavailableError;
 }
 
-model EvaluateResourceAccessError429 {
+model ApproveResourceAccessError429 {
   @statusCode statusCode: 429;
   @header contentType: "application/json";
   @header cacheControl: "no-store";
@@ -579,14 +579,14 @@ model EvaluateResourceAccessError429 {
   @body body: IdMagic.Contract.RateLimitedError;
 }
 
-@doc("登録したリソースサーバーが、提示されたトークンで自身の資源への操作を実行してよいかを評価する。主体と行為者はトークンから導き、本文の申告を使わない。`decision` が `true` でなければ、どの応答でも業務処理を実行してはならない。")
-@TypeSpec.OpenAPI.operationId("EvaluateResourceAccess")
-@route("/resource-access/evaluate")
+@doc("登録したリソースサーバーが、提示されたトークンの主体について承認を起票し、承認した操作の使用を一回だけ確定する。主体と行為者はトークンから導く。")
+@TypeSpec.OpenAPI.operationId("ApproveResourceAccess")
+@route("/resource-access/approval")
 @post
-op EvaluateResourceAccess(
+op ApproveResourceAccess(
   @header contentType: "application/x-www-form-urlencoded",
-  @body body: IdMagic.Contract.ResourceAccessEvaluationRequest
-): EvaluateResourceAccessSuccess_200 | EvaluateResourceAccessError400 | EvaluateResourceAccessError401 | EvaluateResourceAccessError403 | EvaluateResourceAccessError429 | EvaluateResourceAccessError503;
+  @body body: IdMagic.Contract.ResourceAccessApprovalRequest
+): ApproveResourceAccessSuccess_200 | ApproveResourceAccessError400 | ApproveResourceAccessError401 | ApproveResourceAccessError403 | ApproveResourceAccessError429 | ApproveResourceAccessError503;
 
 model RevokeSuccess_200 {
   @statusCode statusCode: 200;

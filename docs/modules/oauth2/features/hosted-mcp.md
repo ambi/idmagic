@@ -66,8 +66,9 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - プロセス全体の同時転送が 64 本に達している場合、OAuth2 は、新たな要求を 503 で拒否する。
 - テナントの同時転送が 8 本に達している場合、OAuth2 は、そのテナントの新たな要求を 429 で拒否する。
 - 接続先への要求が 60 秒に 60 回を超える場合、OAuth2 は、429 で拒否し、上流へ送らない。
-- 操作を解決したとき、OAuth2 は、Gateway の評価用クライアントと上流の接続先の `resource` を使い、提示トークン、送信者の証明、現在の操作割当、Gateway の規則の結果、上限、承認の使用を既存の資源アクセスの評価で一回だけ確かめる。
-- `tools/call` を評価するとき、OAuth2 は、上流の `gateway_rules` を [REQ-MCPGATEWAY-017](../../mcp-gateway/features/runtime.md#req-mcpgateway-017-ツールの呼び出しは規則の結果を添えて評価する) と同じ規則で評価し、結果、版、ツールの変更度を評価に渡す。
+- 操作を解決したとき、OAuth2 は、提示トークンと送信者の証明を検証し、トークンの段階のスコープと規則と上限で判定する。
+- `tools/call` を判定するとき、OAuth2 は、上流の `gateway_rules` を [REQ-MCPGATEWAY-017](../../mcp-gateway/features/runtime.md#req-mcpgateway-017-ツールの規則を手元で判定する) と同じ規則で評価する。
+- 人の承認が必要な操作では、OAuth2 は、現在の割当と失効と承認の使用を確かめる（REQ-OAUTH2-065）。
 - 規則が `limits` を持つツールの `tools/call` で、評価がほかの論理積を満たし、承認を求める操作では承認の照合が一致したとき、OAuth2 は、承認の使用権を記録する前に、[回数の上限](../../mcp-gateway/features/runtime.md#回数の上限)に従って、接続先ごとの回数を共有の保存先で数える。
 - 同じ窓の回数が `max_requests` を超えた場合、OAuth2 は、403 と JSON-RPC の `-32000` を返し、上流へ送らず、承認の使用権を記録せず、超えた上限と再試行の時刻を応答に含めない。
 - 回数を超えて不許可にしたとき、OAuth2 は、理由 `limit_exceeded` と、超えた上限の `exceededLimitBy` と `exceededLimitWindowSeconds` を含めた `ResourceAccessEvaluated` を発行する。
@@ -144,7 +145,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 
 - 集約の公開 URL への `tools/call` を受けたとき、OAuth2 は、ツール名を最初の `_` で上流の公開パスと元の名前に分ける。
 - 分けた名前が集約に載せた上流とツールに当たるとき、OAuth2 は、本文の `params.name` だけを元の名前に変えて、その上流の REQ-OAUTH2-092 の評価と転送を行う。
-- 集約の `tools/call` を評価するとき、OAuth2 は、提示トークンの `aud` が集約の接続先の `resource` を含み、ツールの変更度が求める段階の集約の接続先の割当と、上流の接続先の割当の両方がトークンの主体と行為者を許可し、上流の `gateway_rules`、承認、上限を満たすことを求める。
+- 集約の `tools/call` を評価するとき、OAuth2 は、提示トークンの `aud` が集約の接続先の `resource` を含み、トークンの段階のスコープと上流の現在の割当と `gateway_rules`、承認、上限を満たすことを求める。
 - 集約の `tools/call` を許可したとき、OAuth2 は、上流の認証の方式で得た資格情報だけを上流へ渡し、集約の公開 URL へ提示されたトークンを上流へ渡さない。
 - 集約の `tools/call` で上流の回数の上限を数えるとき、OAuth2 は、上流の接続先の回数として数える。
 - 名前が `_` を含まないか、公開パスが集約に載せた上流でないか、元の名前が集約に載せたツールでない場合、OAuth2 は、JSON-RPC の `-32602` で拒否し、評価せず上流へ送らない。

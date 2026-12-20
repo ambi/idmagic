@@ -536,63 +536,16 @@ func TestEvaluateResourceAccessRejectsMalformedGatewayRule(t *testing.T) {
 	}
 }
 
-type failingGrantStore struct {
-	oauthports.TokenExchangeGrantStore
-}
-
-func (failingGrantStore) Save(context.Context, string, oauthdomain.TokenExchangeGrant) error {
-	return errors.New("unavailable")
-}
-
-//spec:covers REQ-OAUTH2-079: 登録の交換先だけに一度の許可を発行し、交換先でない宛先、未配線、保存の失敗で許可を返さない
-func TestEvaluateIssuesATokenExchangeGrant(t *testing.T) {
-	now := time.Now().UTC()
-	evaluate := func(store oauthports.TokenExchangeGrantStore, resource string) (ResourceAccessDecision, error) {
-		in := evalRequest()
-		in.TokenExchangeResource = resource
-		return EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t), Gateways: evalGateway(t, "https://down.example/mcp"), Tokens: evalTokens{result: evalAgentToken()},
-			Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Grants: store,
-		}, in, now)
-	}
-	store := db_memory.NewTokenExchangeGrantStore()
-	decision, err := evaluate(store, "https://down.example/mcp")
-	if err != nil || !decision.Permitted || decision.TokenExchangeGrant == "" {
-		t.Fatalf("decision=%+v err=%v", decision, err)
-	}
-	claimed, err := store.Claim(evalTenantContext(), oauthdomain.HashTokenExchangeGrant(decision.TokenExchangeGrant), oauthdomain.TokenExchangeGrant{
-		ClientID: evalClient, SubjectTokenID: "jti", Resource: "https://down.example/mcp",
-	}, now.Add(oauthdomain.TokenExchangeGrantTTL-time.Second))
-	if err != nil || !claimed {
-		t.Fatalf("claimed=%v err=%v", claimed, err)
-	}
-
-	if decision, err := evaluate(store, ""); err != nil || !decision.Permitted || decision.TokenExchangeGrant != "" {
-		t.Fatalf("without a destination: decision=%+v err=%v", decision, err)
-	}
-	decision, err = evaluate(store, "https://other.example/mcp")
-	if err != nil || decision.Permitted || decision.TokenExchangeGrant != "" || decision.Reasons[0] != oauthdomain.ReasonTokenExchangeNotPermitted {
-		t.Fatalf("undeclared: decision=%+v err=%v", decision, err)
-	}
-	if _, err := evaluate(nil, "https://down.example/mcp"); !errors.Is(err, ErrResourceAccessNotConfigured) {
-		t.Fatalf("no store: err=%v", err)
-	}
-	if decision, err := evaluate(failingGrantStore{}, "https://down.example/mcp"); err == nil || decision.Permitted {
-		t.Fatalf("failed save: decision=%+v err=%v", decision, err)
-	}
-}
-
 //spec:covers REQ-OAUTH2-079: 承認の操作は交換を求めると不許可になり、使用権を記録しない
 func TestApprovedOperationGetsNoTokenExchangeGrant(t *testing.T) {
 	now := time.Now().UTC()
 	ctx := evalTenantContext()
 	store := approvedStore(t, now)
 	in := approvedRequest("k", `{"amount":100}`)
-	in.TokenExchangeResource = "https://down.example/mcp"
+	in.ExchangeRequested = true
 	decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
 		Servers: evalServer(t), Gateways: evalGateway(t, "https://down.example/mcp"), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
-		Grants: db_memory.NewTokenExchangeGrantStore(),
 	}, in, now)
 	if err != nil || decision.Permitted || decision.Reasons[0] != oauthdomain.ReasonTokenExchangeNotPermitted {
 		t.Fatalf("decision=%+v err=%v", decision, err)

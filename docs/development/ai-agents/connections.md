@@ -257,23 +257,13 @@ Gateway の監査の `permitted` は上流の成功を意味しない。
 
 ### 業務 API の PEP
 
-1. 評価用 confidential クライアントを作り、保護するリソースの登録に紐付ける。
-2. API の操作を `access_rules` の `resource_type` と `relation` で識別し、必要なスコープを登録する。
-3. 業務処理の直前に、利用者または Agent のトークン、対象、操作と送信者の証明を評価へ送る。
-4. `decision=true` のときだけ業務処理を行い、応答を次の操作に使い回さない。
+1. 保護するリソースを登録し、必要なスコープを決める。
+2. OpenID の Discovery と JWKS でアクセストークンの署名、発行者、宛先、期限を検証する。
+3. 送信者制約付きトークンでは、DPoP の証明か mTLS の証明書を検証する。
+4. 操作に必要なスコープをトークンの `scope` と照合してから業務処理を始める。
 
-たとえば文書の閲覧に `documents:read` を求める API の評価フォームは、次の値を持つ。
-
-| フィールド | 値の例 |
-| --- | --- |
-| `token` | 実行者のアクセストークン |
-| `resource_type` | `document` |
-| `resource_id` | `handbook` |
-| `relation` | `viewer` |
-
-DPoP ではリソースが受け取った `dpop_proof`、実際の `htm` と `htu`、mTLS では検証済み接続の証明書の拇印も渡す。
-通信失敗、200 以外の応答、不正な判定応答では業務処理を始めない。
-実装の最小例は[参照 PEP](../../../examples/resource-server-pep/README.md)であり、`Enforcer.Protect` と操作結果を保持する `OperationLedger` を含む。
+人の承認が必要な MCP の操作では、登録した Gateway が承認の API を呼ぶ。
+承認した業務操作を同じ鍵で再試行する資源は、実行の重複を自身の永続的な業務記録で排除する。
 
 ## MCP クライアントと確認
 

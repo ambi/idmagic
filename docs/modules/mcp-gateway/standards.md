@@ -5,7 +5,7 @@
 draft-ietf-oauth-rar-metadata-remediation-00 — https://www.ietf.org/archive/id/draft-ietf-oauth-rar-metadata-remediation-00.html
 
 Internet-Draft である。`-00` に固定し、相互運用を主張しない。
-明細の組み立ては [REQ-OAUTH2-065](../oauth2/features/resource-access.md#req-oauth2-065-承認が必要な操作は承認と同じ対象と引数で一度だけ許可する)、MCP クライアントへの応答は [REQ-MCPGATEWAY-003](features/runtime.md#req-mcpgateway-003-評価が許可した要求だけを上流へ送る) が定める。
+明細の組み立ては [REQ-OAUTH2-065](../oauth2/features/resource-access.md#req-oauth2-065-承認が必要な操作は承認と同じ対象と引数で一度だけ許可する)、MCP クライアントへの応答は [REQ-MCPGATEWAY-003](features/runtime.md#req-mcpgateway-003-ゲートウェイが許可した要求だけを上流へ送る) が定める。
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
