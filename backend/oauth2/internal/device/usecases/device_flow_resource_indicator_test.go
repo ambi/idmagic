@@ -45,10 +45,41 @@ func TestExchangeDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *test
 	assertOAuthError(t, err, "invalid_target")
 }
 
+//spec:covers REQ-OAUTH2-010, REQ-OAUTH2-137: 証明が必須の接続先で拒否しても device_code を消費せず、不要の接続先では Bearer を返す。
+func TestDeviceResourceDPoPPolicy(t *testing.T) {
+	for _, required := range []bool{true, false} {
+		t.Run(map[bool]string{true: "required", false: "bearer"}[required], func(t *testing.T) {
+			repo := oauth2memory.NewMcpResourceServerRepository()
+			resource := "https://mcp.example.com/tools"
+			repo.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: resource, Scopes: []string{"openid"}, State: oauthdomain.McpResourceServerActive, DPoPRequired: &required})
+			f, code := newApprovedDeviceFixture(t, repo)
+			in := ExchangeDeviceCodeInput{ClientID: "device-client", DeviceCode: code, Resource: []string{resource}}
+			ctx := testing_tenant.Default(t.Context())
+			if required {
+				if out, err := ExchangeDeviceCode(ctx, f.deps, in, time.Now().UTC()); err == nil || out != nil {
+					t.Fatalf("missing proof: out=%v err=%v", out, err)
+				}
+			}
+			in.ProofJKT = "client-key"
+			out, err := ExchangeDeviceCode(ctx, f.deps, in, time.Now().UTC())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.TokenType != map[bool]string{true: "DPoP", false: "Bearer"}[required] {
+				t.Fatalf("token=%+v", out)
+			}
+			record, err := f.deps.RefreshStore.FindByHash(ctx, oauthdomain.HashRefreshToken(out.RefreshToken))
+			if err != nil || record == nil || record.SenderConstraint == nil || record.SenderConstraint.JKT != "client-key" {
+				t.Fatalf("refresh=%+v err=%v", record, err)
+			}
+		})
+	}
+}
+
 func TestExchangeDeviceCode_registeredResource_boundAudienceAndRefreshRecord(t *testing.T) {
 	repo := oauth2memory.NewMcpResourceServerRepository()
 	repo.Seed(&oauthdomain.McpResourceServer{
-		ID: "rs-1", Resource: "https://mcp.example.com/tools",
+		ID: "rs-1", Resource: "https://mcp.example.com/tools", DPoPRequired: new(false),
 		Name: "Tools", Scopes: []string{"openid", "offline_access"}, State: oauthdomain.McpResourceServerActive,
 	})
 	f, deviceCode := newApprovedDeviceFixture(t, repo)

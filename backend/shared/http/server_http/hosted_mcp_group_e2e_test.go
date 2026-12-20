@@ -22,10 +22,8 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 	agentClient, agentKey := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agent := f.agent(t, alice, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
-	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Group documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"},
-	}, f.admin, http.StatusCreated)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
+	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Group documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Group documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	operation := setupString(t, server, "id")
@@ -66,10 +64,8 @@ func TestHostedMcpAgentGroupAssignmentFollowsMembership(t *testing.T) {
 	agentClient, agentKey := f.keyClient(t, "read", "client_credentials")
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
-	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Agent documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"},
-	}, f.admin, http.StatusCreated)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
+	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Agent documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Agent documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 

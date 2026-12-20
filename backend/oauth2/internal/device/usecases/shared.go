@@ -11,8 +11,9 @@ type AIApplications = oauthusecases.AIApplications
 type TierScopeNarrower = oauthusecases.TierScopeNarrower
 
 var (
-	NewOAuthError            = oauthusecases.NewOAuthError
-	emit                     = oauthusecases.Emit
-	ResolveResourceIndicator = oauthusecases.ResolveResourceIndicator
-	senderConstraintTag      = oauthusecases.SenderConstraintTag
+	ResourceAccessTokenConstraint = oauthusecases.ResourceAccessTokenConstraint
+	NewOAuthError                 = oauthusecases.NewOAuthError
+	emit                          = oauthusecases.Emit
+	ResolveResourceIndicator      = oauthusecases.ResolveResourceIndicator
+	senderConstraintTag           = oauthusecases.SenderConstraintTag
 )

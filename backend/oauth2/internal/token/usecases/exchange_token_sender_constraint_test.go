@@ -77,6 +77,9 @@ func TestExchangeTokenInheritsMTLSConstraint(t *testing.T) {
 func TestExchangeTokenBindsWorkloadSubjectToTheProof(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, nil)
+	for _, server := range deps.McpResourceServerRepo.(*fakeMcpResourceServerRepo).byResource {
+		server.DPoPRequired = new(true)
+	}
 	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
 		ClientID: "agent-bound-client", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "read", CreatedAt: time.Now().UTC(),

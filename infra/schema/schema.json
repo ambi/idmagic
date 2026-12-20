@@ -6859,6 +6859,12 @@
           "type": "integer",
           "nullable": false,
           "default": "600"
+        },
+        {
+          "name": "dpop_bound_access_tokens_required",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
         }
       ],
       "indexes": [

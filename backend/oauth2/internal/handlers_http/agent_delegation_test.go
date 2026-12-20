@@ -101,7 +101,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 	})
 	resources := oauth2memory.NewMcpResourceServerRepository()
 	resources.Seed(&oauthdomain.McpResourceServer{
-		ID: "rs-orders", Resource: delegationResource, Name: "Orders API", TenantID: tenancydomain.DefaultTenantID,
+		DPoPRequired: new(false), ID: "rs-orders", Resource: delegationResource, Name: "Orders API", TenantID: tenancydomain.DefaultTenantID,
 		Scopes: []string{"read", "write"}, State: oauthdomain.McpResourceServerActive,
 	})
 	keyStore, err := signingkeys.NewDefaultTenantKeyStore()

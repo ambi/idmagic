@@ -30,6 +30,7 @@ type mcpResourceServerRequest struct {
 	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
 	AIApplicationIDs      *[]string `json:"ai_application_ids"`
 	AccessTokenTTLSeconds *int32    `json:"access_token_ttl_seconds"`
+	DPoPRequired          *bool     `json:"dpop_bound_access_tokens_required"`
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -39,13 +40,14 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		accessRules[i] = toResourceAccessRuleResponse(rule)
 	}
 	response := map[string]any{
-		"tenant_id":                m.TenantID,
-		"id":                       m.ID,
-		"resource":                 m.Resource,
-		"name":                     m.Name,
-		"scopes":                   m.Scopes,
-		"access_rules":             accessRules,
-		"access_token_ttl_seconds": m.TokenLifetimeSeconds(),
+		"tenant_id":                         m.TenantID,
+		"id":                                m.ID,
+		"resource":                          m.Resource,
+		"name":                              m.Name,
+		"scopes":                            m.Scopes,
+		"access_rules":                      accessRules,
+		"access_token_ttl_seconds":          m.TokenLifetimeSeconds(),
+		"dpop_bound_access_tokens_required": m.RequiresDPoP(),
 		// 許可した AI アプリがない登録も null でなく空の配列で返す。
 		"ai_application_ids": nonNilStrings(m.AIApplicationIDs),
 		"state":              m.State,
@@ -141,6 +143,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state,
 		CreatedAt: now, UpdatedAt: now,
 		AccessTokenTTLSeconds: oauthdomain.DefaultMcpAccessTokenTTLSeconds,
+		DPoPRequired:          req.DPoPRequired,
 	}
 	if req.AIApplicationIDs != nil {
 		m.AIApplicationIDs = *req.AIApplicationIDs
@@ -209,6 +212,9 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "access_token_ttl_seconds must be between 60 and 600")
 		}
 		existing.AccessTokenTTLSeconds = *req.AccessTokenTTLSeconds
+	}
+	if req.DPoPRequired != nil {
+		existing.DPoPRequired = req.DPoPRequired
 	}
 	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {

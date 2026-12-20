@@ -361,15 +361,6 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	if rec.State != spec.DeviceFlowApproved {
 		return nil, NewOAuthError("invalid_grant", "invalid device_code state: "+string(rec.State))
 	}
-	exchanged, err := deps.DeviceCodeStore.Exchange(ctx, hash)
-	if err != nil {
-		return nil, err
-	}
-	if exchanged == nil {
-		return nil, NewOAuthError("invalid_grant", "device_code has been exchanged by a concurrent request")
-	}
-	rec = exchanged
-
 	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)
 	if err != nil {
 		return nil, err
@@ -424,8 +415,12 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {
 		return nil, NewOAuthError("invalid_scope", "tier scopes require a resource")
 	}
+	accessConstraint, bindingErr := ResourceAccessTokenConstraint(mcpResourceServer, client, sc)
+	if bindingErr != nil {
+		return nil, bindingErr
+	}
 	input := oauthports.AccessTokenInput{
-		Client: client, Sub: user.ID, Scopes: scopes, SenderConstraint: sc, AuthTime: *rec.AuthTime,
+		Client: client, Sub: user.ID, Scopes: scopes, SenderConstraint: accessConstraint, AuthTime: *rec.AuthTime,
 		Audiences:          audiences,
 		MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 	}
@@ -433,6 +428,14 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		return nil, err
 	}
 	scopes = input.Scopes
+	exchanged, err := deps.DeviceCodeStore.Exchange(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	if exchanged == nil {
+		return nil, NewOAuthError("invalid_grant", "device_code has been exchanged by a concurrent request")
+	}
+	rec = exchanged
 	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
 		return nil, err
@@ -440,7 +443,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 	if mcpResourceServer != nil {
 		emit(deps.Emit, &oauthdomain.ResourceScopedTokenIssued{At: now, TenantID: tenantID, ClientID: client.ClientID, Resource: mcpResourceServer.Resource, Scopes: scopes})
 	}
-	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: scopes, SenderConstraint: senderConstraintTag(sc)})
+	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: scopes, SenderConstraint: senderConstraintTag(accessConstraint)})
 
 	idTok, err := deps.TokenIssuer.SignIDToken(ctx, oauthports.IDTokenInput{
 		Client: client, User: user, Scopes: scopes, AuthTime: *rec.AuthTime, AtHashFor: access,
@@ -470,7 +473,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		refreshToken = refresh.Token
 	}
 
-	tokenType := oauthdomain.PresentationTokenType(sc)
+	tokenType := oauthdomain.PresentationTokenType(accessConstraint)
 	return &ExchangeDeviceCodeResult{
 		AccessToken:  access,
 		RefreshToken: refreshToken,

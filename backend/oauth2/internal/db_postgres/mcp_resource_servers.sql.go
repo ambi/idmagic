@@ -25,7 +25,7 @@ func (q *Queries) DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpReso
 }
 
 const getMcpResourceServer = `-- name: GetMcpResourceServer :one
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND id = $2
 `
@@ -51,12 +51,13 @@ func (q *Queries) GetMcpResourceServer(ctx context.Context, arg GetMcpResourceSe
 		&i.ScopeHints,
 		&i.AiApplicationIds,
 		&i.AccessTokenTtlSeconds,
+		&i.DpopBoundAccessTokensRequired,
 	)
 	return &i, err
 }
 
 const getMcpResourceServerByResource = `-- name: GetMcpResourceServerByResource :one
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND resource = $2
 `
@@ -82,12 +83,13 @@ func (q *Queries) GetMcpResourceServerByResource(ctx context.Context, arg GetMcp
 		&i.ScopeHints,
 		&i.AiApplicationIds,
 		&i.AccessTokenTtlSeconds,
+		&i.DpopBoundAccessTokensRequired,
 	)
 	return &i, err
 }
 
 const listMcpResourceServersByTenant = `-- name: ListMcpResourceServersByTenant :many
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds
+SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1
 ORDER BY resource
@@ -115,6 +117,7 @@ func (q *Queries) ListMcpResourceServersByTenant(ctx context.Context, tenantID s
 			&i.ScopeHints,
 			&i.AiApplicationIds,
 			&i.AccessTokenTtlSeconds,
+			&i.DpopBoundAccessTokensRequired,
 		); err != nil {
 			return nil, err
 		}
@@ -130,22 +133,24 @@ const updateMcpResourceServerIfUnchanged = `-- name: UpdateMcpResourceServerIfUn
 UPDATE mcp_resource_servers SET
   name = $1, scopes = $2,
   scope_hints = $3,
-  access_rules = $4, ai_application_ids = $5, access_token_ttl_seconds = $6, state = $7, updated_at = $8
-WHERE tenant_id = $9 AND id = $10 AND updated_at = $11
+  dpop_bound_access_tokens_required = $4,
+  access_rules = $5, ai_application_ids = $6, access_token_ttl_seconds = $7, state = $8, updated_at = $9
+WHERE tenant_id = $10 AND id = $11 AND updated_at = $12
 `
 
 type UpdateMcpResourceServerIfUnchangedParams struct {
-	Name                  string
-	Scopes                []byte
-	ScopeHints            []byte
-	AccessRules           []byte
-	AiApplicationIds      []byte
-	AccessTokenTtlSeconds int32
-	State                 string
-	UpdatedAt             time.Time
-	TenantID              string
-	ID                    string
-	ExpectedUpdatedAt     time.Time
+	Name                          string
+	Scopes                        []byte
+	ScopeHints                    []byte
+	DpopBoundAccessTokensRequired bool
+	AccessRules                   []byte
+	AiApplicationIds              []byte
+	AccessTokenTtlSeconds         int32
+	State                         string
+	UpdatedAt                     time.Time
+	TenantID                      string
+	ID                            string
+	ExpectedUpdatedAt             time.Time
 }
 
 func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg UpdateMcpResourceServerIfUnchangedParams) (int64, error) {
@@ -153,6 +158,7 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 		arg.Name,
 		arg.Scopes,
 		arg.ScopeHints,
+		arg.DpopBoundAccessTokensRequired,
 		arg.AccessRules,
 		arg.AiApplicationIds,
 		arg.AccessTokenTtlSeconds,
@@ -169,8 +175,8 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 }
 
 const upsertMcpResourceServer = `-- name: UpsertMcpResourceServer :exec
-INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   scopes = EXCLUDED.scopes,
@@ -178,23 +184,25 @@ ON CONFLICT (id) DO UPDATE SET
   access_rules = EXCLUDED.access_rules,
   ai_application_ids = EXCLUDED.ai_application_ids,
   access_token_ttl_seconds = EXCLUDED.access_token_ttl_seconds,
+  dpop_bound_access_tokens_required = EXCLUDED.dpop_bound_access_tokens_required,
   state = EXCLUDED.state,
   updated_at = EXCLUDED.updated_at
 `
 
 type UpsertMcpResourceServerParams struct {
-	TenantID              string
-	ID                    string
-	Resource              string
-	Name                  string
-	Scopes                []byte
-	AccessRules           []byte
-	State                 string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	ScopeHints            []byte
-	AiApplicationIds      []byte
-	AccessTokenTtlSeconds int32
+	TenantID                      string
+	ID                            string
+	Resource                      string
+	Name                          string
+	Scopes                        []byte
+	AccessRules                   []byte
+	State                         string
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	ScopeHints                    []byte
+	AiApplicationIds              []byte
+	AccessTokenTtlSeconds         int32
+	DpopBoundAccessTokensRequired bool
 }
 
 func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpResourceServerParams) error {
@@ -211,6 +219,7 @@ func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpReso
 		arg.ScopeHints,
 		arg.AiApplicationIds,
 		arg.AccessTokenTtlSeconds,
+		arg.DpopBoundAccessTokensRequired,
 	)
 	return err
 }

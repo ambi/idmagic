@@ -235,7 +235,7 @@ async function registerAgent(admin: ReturnType<typeof adminAPI>, scope: string) 
 }
 
 async function directAgentToken(admin: ReturnType<typeof adminAPI>, realm: string, ca: string) {
-  await admin("POST", "/api/admin/v1/mcp-resource-servers", {
+  await admin("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
     resource: storageResource, name: "共有ストレージへの直接接続", scopes: [storageScope],
   });
   const { clientID, privateJwk } = await registerAgent(admin, storageScope);
@@ -315,8 +315,8 @@ async function main() {
   const resource = `https://localhost:${gatewayFront.port}/mcp`;
   const serverName = live ? "ファイルストレージ MCP" : "文書 MCP";
   const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
-  const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", {
-    resource, name: serverName,
+  const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
+    resource, name: serverName, ...(!live ? { access_token_ttl_seconds: 60 } : {}),
   });
   await admin("POST", "/api/admin/v1/mcp-gateways", {
     name: serverName, hosting: "self_hosted", client_id: evaluator.client_id,
@@ -422,13 +422,37 @@ async function main() {
   // 7. 実在のクライアントで接続する。
   const exchanges: Recorded[] = [];
   const tokenRequests = () => exchanges.filter((x) => x.url.endsWith("/token")).length;
+  const issuedTokens: { value: string; scope: string; expiresAt: number }[] = [];
+  const tokenFailures: { status: number; error: string }[] = [];
+  const recordedFetch = recordingFetch(tls.cert, exchanges);
+  let lastReadRequest: Request | undefined;
+  const agentFetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await recordedFetch(input, init);
+    if (response.ok && exchanges.at(-1)?.url === resource && typeof init?.body === "string") {
+      const message = JSON.parse(init.body);
+      if (message.method === "tools/call" && message.params.name === "read_document") lastReadRequest = new Request(input, { ...init, signal: null });
+    }
+    if (exchanges.at(-1)?.url.endsWith("/token")) {
+      const body = await response.clone().json();
+      if (response.ok) {
+        const claims = JSON.parse(Buffer.from(body.access_token.split(".")[1], "base64url").toString("utf8"));
+        issuedTokens.push({ value: body.access_token, scope: body.scope, expiresAt: claims.exp * 1000 });
+      } else {
+        tokenFailures.push({ status: response.status, error: body.error });
+      }
+    }
+    return response;
+  };
+  const openAgent = async () => {
+    const connected = await connectAgent({
+      url: resource, clientId: agentClientID, privateKey: privateJwk, issuer: realm, fetch: agentFetch,
+    });
+    cleanups.unshift(() => connected.close());
+    return connected;
+  };
   let client: Client;
   {
-    client = await connectAgent({
-      url: resource, clientId: agentClientID, privateKey: privateJwk, issuer: realm,
-      fetch: recordingFetch(tls.cert, exchanges),
-    });
-    cleanups.unshift(() => client.close());
+    client = await openAgent();
     const first = exchanges.find((x) => x.url === resource);
     const discovered = exchanges.some((x) => x.url.includes("/.well-known/oauth-protected-resource"));
     check("認可の入口", "最初の要求は 401 になり、クライアントが保護リソースのメタデータをたどってトークンを得る",
@@ -439,11 +463,11 @@ async function main() {
 
   const executed = () => upstream.calls.length;
   // reissue が false の段階では、クライアントがトークンを取り直さないことも確かめる。
-  // 撤回と拒否は既発行のトークンのまま次の呼び出しから効くことを、取り直しで見誤らないためである。
-  const callAndObserve = async (step: string, tool: string, wantOk: boolean, expected: string, reissue = false) => {
+  // Gateway の手元の判定と、IdMagic が新しい発行へ反映する割当と停止を区別するためである。
+  const callAndObserve = async (step: string, tool: string, wantOk: boolean, expected: string, reissue = false, documentId = "handbook") => {
     const before = executed();
     const tokensBefore = tokenRequests();
-    const result = await outcome(() => client.callTool({ name: tool, arguments: { document_id: "handbook" } }));
+    const result = await outcome(() => client.callTool({ name: tool, arguments: { document_id: documentId, ...(tool === "write_document" ? { body: "更新の検証" } : {}) } }));
     const reached = executed() > before;
     const reissued = tokenRequests() - tokensBefore;
     const last = [...exchanges].reverse().find((x) => x.url === resource);
@@ -470,19 +494,66 @@ async function main() {
     `HTTP ${approval?.status}; error=${challengeError}; authorization_remediation=${remediation}`,
     approval?.status === 403 && challengeError === "insufficient_authorization" && remediation);
 
-  // 8. 割当を撤回する。同じトークンのまま、次の呼び出しから拒否される。
-  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [stage] });
-  await callAndObserve("撤回", "read_document", false, "割当を取り消すと、トークンを取り直さずに次の呼び出しから 403 になる");
+  // 8. 割当を縮小する。既発行のトークンは変わらず、新しいトークンから段階が絞られる。
+  await callAndObserve("変更の許可", "write_document", true, "条件で拒否していない文書の更新が上流で実行される", false, "project-plan");
+  const readStage = { ...stage, relation: "use_read" };
+  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [stage], writes: [readStage] });
+  await callAndObserve("縮小前のトークン", "write_document", true, "既発行のトークンは期限まで変更のスコープを保つ", false, "project-plan");
+  const issuedBefore = issuedTokens.length;
+  client = await openAgent();
+  const narrowed = issuedTokens.at(-1)!;
+  const narrowedScopes = new Set(narrowed.scope.split(" "));
+  check("縮小後の発行", "新しいトークンは閲覧だけの段階を持つ", `scope=${narrowed.scope}`,
+    issuedTokens.length === issuedBefore + 1 && narrowedScopes.has("mcp.read") && !narrowedScopes.has("mcp.write") && !narrowedScopes.has("mcp.destructive"));
+  await callAndObserve("縮小後の閲覧", "read_document", true, "新しいトークンでも閲覧は実行される");
+  const narrowedCall = await callAndObserve("縮小後の変更", "write_document", false, "新しいトークンの変更は 403 で止まり、上流へ届かない", true, "project-plan");
+  check("縮小後の拒否理由", "変更の段階のスコープ不足を示す", `HTTP ${narrowedCall?.status}; ${narrowedCall?.wwwAuthenticate}`,
+    narrowedCall?.status === 403 && (narrowedCall.wwwAuthenticate ?? "").includes('scope="mcp.write"'));
+  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [readStage] });
+  const refusedBefore = executed();
+  const failuresBefore = tokenFailures.length;
+  const issuedBeforeRevocation = issuedTokens.length;
+  const revoked = await outcome(openAgent);
+  const revokedFailure = tokenFailures.at(-1);
+  check("全撤回後の発行", "割当がなければトークンの発行を invalid_scope で拒否し、上流へ届かない",
+    `${revoked.split("\n")[0]}; token HTTP ${revokedFailure?.status}; error=${revokedFailure?.error}`,
+    revoked !== "ok" && tokenFailures.length > failuresBefore && revokedFailure?.status === 400 && revokedFailure.error === "invalid_scope" && issuedTokens.length === issuedBeforeRevocation && executed() === refusedBefore);
   await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [stage] });
-  await callAndObserve("割当の再付与", "read_document", true, "割当を戻すと再び実行される");
+  client = await openAgent();
+  await callAndObserve("割当の再付与", "read_document", true, "割当を戻して得た新しいトークンでは再び実行される");
 
-  // 9. Agent を停止する。手元のトークンも新しい発行も止まる。
+  // 9. Agent が有効なまま期限切れを検査し、新しいトークンで通ることを確かめてから停止の反映を検査する。
+  const fixedToken = issuedTokens.at(-1)!;
+  const fixedRequest = lastReadRequest;
+  if (!fixedRequest || fixedRequest.headers.get("authorization") !== `Bearer ${fixedToken.value}`) throw new Error("SDK の成功した呼び出しとトークンを記録できませんでした。");
+  const replay = () => fetch(fixedRequest.clone(), { tls: { ca: tls.cert } } as RequestInit);
+  const beforeReplay = executed();
+  const validReplay = await replay();
+  await validReplay.body?.cancel();
+  check("期限前の直接呼び出し", "記録した同じトークンで上流へ届く", `HTTP ${validReplay.status}`, validReplay.status === 200 && executed() === beforeReplay + 1);
+  const remaining = fixedToken.expiresAt - Date.now();
+  check("トークンの有効期間", "期限の検査には公開設定の 60 秒以下の残り時間を使う", `remaining=${Math.ceil(remaining / 1000)}s`, remaining > 0 && remaining <= 60_000);
+  if (remaining > 60_000 || !Number.isFinite(remaining)) throw new Error("トークンの有効期間が試験の設定と一致しません。");
+  await Bun.sleep(Math.max(0, remaining) + 1000);
+  const expiredBefore = executed();
+  const tokensBeforeExpiry = tokenRequests();
+  const expired = await replay();
+  await expired.body?.cancel();
+  check("期限切れの拒否", "SDK で取り直さず、同じトークンを Gateway が 401 で拒否し、上流へ届かない",
+    `HTTP ${expired.status}; ${expired.headers.get("www-authenticate")}`,
+    expired.status === 401 && (expired.headers.get("www-authenticate") ?? "").includes('error="invalid_token"') && executed() === expiredBefore && tokenRequests() === tokensBeforeExpiry);
+  client = await openAgent();
+  await callAndObserve("期限後の新しいトークン", "read_document", true, "Agent が有効なら新しいトークンで再び上流へ届く");
   await admin("POST", `/api/admin/v1/agents/${agent.id}/disable`);
-  const tokensBefore = tokenRequests();
-  await callAndObserve("停止", "read_document", false, "無効にした Agent のトークンは拒否され、取り直しも拒否される", true);
-  const reissue = exchanges.filter((x) => x.url.endsWith("/token")).slice(tokensBefore);
-  check("停止後の発行", "クライアントは 401 を受けて取り直しを試み、IdMagic が拒否する", reissue.map((x) => `token HTTP ${x.status}`).join(", ") || "none",
-    reissue.length > 0 && reissue.every((x) => x.status >= 400));
+  await callAndObserve("停止前のトークン", "read_document", true, "停止前に発行したトークンは期限まで使える");
+  const stoppedBefore = executed();
+  const stoppedFailuresBefore = tokenFailures.length;
+  const stoppedIssuedBefore = issuedTokens.length;
+  const stopped = await outcome(openAgent);
+  const stoppedFailure = tokenFailures.at(-1);
+  check("停止後の発行", "新しいクライアントの発行要求を拒否し、上流へ届かない",
+    `${stopped.split("\n")[0]}; token HTTP ${stoppedFailure?.status}; error=${stoppedFailure?.error}`,
+    stopped !== "ok" && tokenFailures.length > stoppedFailuresBefore && stoppedFailure?.status === 401 && stoppedFailure.error === "invalid_client" && issuedTokens.length === stoppedIssuedBefore && executed() === stoppedBefore);
 }
 
 let failed = false;

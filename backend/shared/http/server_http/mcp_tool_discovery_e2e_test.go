@@ -82,9 +82,7 @@ func newDiscoveryFixture(t *testing.T) (*publicSetupPath, *discoveryMcpServer, s
 	t.Helper()
 	server := newDiscoveryMcpServer(stack.Issuer + "/realms/default")
 	f := newPublicSetupPath(t, stack.WithAudit(), stack.WithMcpToolDiscoveryHTTPClient(server.client()))
-	created := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Public files", "resource": discoveryResource, "scopes": []string{"files:read"},
-	}, f.admin, http.StatusCreated)
+	created := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Public files", "resource": discoveryResource, "scopes": []string{"files:read"}}, f.admin, http.StatusCreated)
 	client, _ := f.keyClient(t, "files:read", "client_credentials")
 	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public files", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "files", "resource_server_id": created["id"]}}}, f.admin, 201)
 	return f, server, setupString(t, created, "id"), "/api/admin/v1/mcp-gateways/" + setupString(t, gateway, "id") + "/upstreams/files/tool-discovery"
@@ -227,9 +225,7 @@ func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
 func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) {
 	f, server, _, discovery := newDiscoveryFixture(t)
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/missing/upstreams/files/tool-discovery", nil, f.admin, http.StatusNotFound)
-	disabled := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled",
-	}, f.admin, http.StatusCreated)
+	disabled := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled"}, f.admin, http.StatusCreated)
 	client, _ := f.keyClient(t, "read", "client_credentials")
 	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Disabled", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "disabled", "resource_server_id": disabled["id"]}}}, f.admin, 201)
 	refused := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/"+setupString(t, gateway, "id")+"/upstreams/disabled/tool-discovery", nil, f.admin, http.StatusBadRequest)

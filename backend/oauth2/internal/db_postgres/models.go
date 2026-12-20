@@ -46,18 +46,19 @@ type McpGateway struct {
 }
 
 type McpResourceServer struct {
-	TenantID              string
-	ID                    string
-	Resource              string
-	Name                  string
-	Scopes                []byte
-	AccessRules           []byte
-	State                 string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	ScopeHints            []byte
-	AiApplicationIds      []byte
-	AccessTokenTtlSeconds int32
+	TenantID                      string
+	ID                            string
+	Resource                      string
+	Name                          string
+	Scopes                        []byte
+	AccessRules                   []byte
+	State                         string
+	CreatedAt                     time.Time
+	UpdatedAt                     time.Time
+	ScopeHints                    []byte
+	AiApplicationIds              []byte
+	AccessTokenTtlSeconds         int32
+	DpopBoundAccessTokensRequired bool
 }
 
 type Oauth2Client struct {

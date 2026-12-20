@@ -263,6 +263,11 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		} else if clientStub.MTLSThumbprintS256 != "" {
 			sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: clientStub.MTLSThumbprintS256}
 		}
+		constraint, bindingErr := oauthusecases.ResourceAccessTokenConstraint(mcpResourceServer, client, sc)
+		if bindingErr != nil {
+			return writeOAuthError(c, bindingErr)
+		}
+		sc = constraint
 		// client_credentials は人間の承認を記録しないため、Autonomous と確認できた
 		// Agent だけが通る (REQ-OAUTH2-050)。
 		if err := tokenusecases.RejectAgentIssuanceWithoutApproval(ctx, d.Emit, agent, client.ClientID, grantType, now); err != nil {

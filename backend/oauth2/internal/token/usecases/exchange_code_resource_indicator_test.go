@@ -9,6 +9,51 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
+//spec:covers REQ-OAUTH2-010, REQ-OAUTH2-137: 接続先の設定でアクセストークンだけを束縛し、証明不足で認可コードを消費しない。
+func TestExchangeCodeResourceDPoPPolicy(t *testing.T) {
+	for _, required := range []bool{true, false} {
+		t.Run(map[bool]string{true: "required", false: "bearer"}[required], func(t *testing.T) {
+			ctx := testing_tenant.Default(context.Background())
+			f := newExchangeFixture(t, []string{"openid", "offline_access"})
+			resource := "https://mcp.example.com/tools"
+			f.code.Resource = &resource
+			if err := f.codeStore.Save(ctx, f.code); err != nil {
+				t.Fatal(err)
+			}
+			server, err := f.deps.McpResourceServerRepo.FindByResource(ctx, f.code.TenantID, resource)
+			if err != nil || server == nil {
+				t.Fatalf("server = %v, %v", server, err)
+			}
+			server.DPoPRequired = &required
+			if err := f.deps.McpResourceServerRepo.Save(ctx, server); err != nil {
+				t.Fatal(err)
+			}
+			in := exchangeInput("verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+			if required {
+				if out, err := ExchangeCodeForToken(ctx, f.deps, in); err == nil || out != nil {
+					t.Fatalf("missing proof issued tokens: %v, %v", out, err)
+				}
+				if f.issuer.lastAccessTokenInput.Client != nil || len(*f.events) != 0 {
+					t.Fatal("missing proof caused issuance")
+				}
+			}
+			in.DpopJKT = "client-key"
+			out, err := ExchangeCodeForToken(ctx, f.deps, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[bool]string{true: "DPoP", false: "Bearer"}[required]
+			if out.TokenType != want || (f.issuer.lastAccessTokenInput.SenderConstraint != nil) != required {
+				t.Fatalf("token = %s constraint=%+v", out.TokenType, f.issuer.lastAccessTokenInput.SenderConstraint)
+			}
+			record, err := f.refreshStore.FindByHash(ctx, oauthdomain.HashRefreshToken(out.RefreshToken))
+			if err != nil || record == nil || record.SenderConstraint == nil || record.SenderConstraint.JKT != "client-key" {
+				t.Fatalf("refresh binding = %+v, %v", record, err)
+			}
+		})
+	}
+}
+
 func TestExchangeCodeForToken_noResourceBound_audienceUnaffected(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid"})
 	out, err := ExchangeCodeForToken(testing_tenant.Default(context.Background()), f.deps,

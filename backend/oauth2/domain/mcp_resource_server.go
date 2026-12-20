@@ -37,6 +37,7 @@ type McpResourceServer struct {
 	Name                  string                       `json:"name"`
 	Scopes                []string                     `json:"scopes"`
 	AccessTokenTTLSeconds int32                        `json:"access_token_ttl_seconds"`
+	DPoPRequired          *bool                        `json:"dpop_bound_access_tokens_required,omitempty"`
 	// AccessRules は評価できる操作。ここにない操作は不許可になる。
 	AccessRules []ResourceAccessRule `json:"access_rules"`
 	// AIApplicationIDs は、この接続先が AI アプリとして許可した OIDC のアプリケーションの ID である
@@ -48,6 +49,10 @@ type McpResourceServer struct {
 }
 
 func (m McpResourceServer) IsActive() bool { return m.State == McpResourceServerActive }
+
+func (m McpResourceServer) RequiresDPoP() bool {
+	return m.DPoPRequired == nil || *m.DPoPRequired
+}
 
 const DefaultMcpAccessTokenTTLSeconds int32 = 600
 

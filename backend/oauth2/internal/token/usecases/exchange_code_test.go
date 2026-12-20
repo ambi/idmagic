@@ -106,7 +106,7 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	events := &[]spec.DomainEvent{}
 	denylist := oauth2memory.NewAccessTokenDenylist()
 	servers := oauth2memory.NewMcpResourceServerRepository()
-	servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: "https://mcp.example.com/tools", State: oauthdomain.McpResourceServerActive})
+	servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: "https://mcp.example.com/tools", State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
 	return exchangeFixture{
 		deps: ExchangeCodeDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo, CodeStore: codeStore,

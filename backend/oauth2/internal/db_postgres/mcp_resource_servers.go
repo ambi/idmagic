@@ -29,6 +29,7 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 		CreatedAt:             row.CreatedAt,
 		UpdatedAt:             row.UpdatedAt,
 		AccessTokenTTLSeconds: row.AccessTokenTtlSeconds,
+		DPoPRequired:          &row.DpopBoundAccessTokensRequired,
 	}
 	if len(row.Scopes) > 0 {
 		if err := json.Unmarshal(row.Scopes, &m.Scopes); err != nil {
@@ -125,11 +126,12 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 		Scopes:      scopes,
 		AccessRules: accessRules,
 		// AiApplicationIds は AI アプリとして許可したアプリケーションの ID である (REQ-OAUTH2-121)。
-		AiApplicationIds:      aiApplications,
-		AccessTokenTtlSeconds: m.TokenLifetimeSeconds(),
-		State:                 string(m.State),
-		CreatedAt:             m.CreatedAt,
-		UpdatedAt:             m.UpdatedAt,
+		AiApplicationIds:              aiApplications,
+		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
+		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
+		State:                         string(m.State),
+		CreatedAt:                     m.CreatedAt,
+		UpdatedAt:                     m.UpdatedAt,
 	})
 }
 
@@ -167,9 +169,10 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 		return false, err
 	}
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
-		AccessTokenTtlSeconds: m.TokenLifetimeSeconds(),
-		ScopeHints:            hints,
-		TenantID:              m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AccessRules: accessRules, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
+		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
+		ScopeHints:                    hints,
+		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
+		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AccessRules: accessRules, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	return rows == 1, err
 }

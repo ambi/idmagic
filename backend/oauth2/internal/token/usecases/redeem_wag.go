@@ -98,6 +98,9 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	if server == nil || !server.IsActive() {
 		return deny("unknown_resource", "invalid_target", invalidTarget)
 	}
+	if server.RequiresDPoP() {
+		return deny("sender_constraint_required", "invalid_target", invalidTarget)
+	}
 	gateway, err := deps.Gateways.FindByResourceServer(ctx, in.TenantID, server.ID)
 	if err != nil {
 		event.Reason = "resource_lookup_failed"

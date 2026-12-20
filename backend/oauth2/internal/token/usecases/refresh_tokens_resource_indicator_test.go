@@ -51,7 +51,7 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 	}
 	servers := oauth2memory.NewMcpResourceServerRepository()
 	if resource != nil {
-		servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: *resource, State: oauthdomain.McpResourceServerActive})
+		servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: *resource, State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
 	}
 
 	return refreshFixture{
@@ -62,6 +62,51 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 		},
 		token:  gen.Token,
 		record: gen.Record,
+	}
+}
+
+//spec:covers REQ-OAUTH2-010, REQ-OAUTH2-137: 発行するアクセスと refresh の束縛を分け、拒否した更新をローテーションしない。
+func TestRefreshResourceDPoPPolicy(t *testing.T) {
+	for _, required := range []bool{true, false} {
+		t.Run(map[bool]string{true: "required", false: "bearer"}[required], func(t *testing.T) {
+			ctx := testing_tenant.Default(t.Context())
+			resource := "https://mcp.example.com/tools"
+			f := newRefreshFixtureWithResource(t, &resource)
+			server, err := f.deps.McpResourceServerRepo.FindByResource(ctx, f.record.TenantID, resource)
+			if err != nil || server == nil {
+				t.Fatalf("server=%v err=%v", server, err)
+			}
+			server.DPoPRequired = &required
+			if err := f.deps.McpResourceServerRepo.Save(ctx, server); err != nil {
+				t.Fatal(err)
+			}
+			in := RefreshInput{ClientID: "client", RefreshToken: f.token}
+			if required {
+				if out, err := RefreshTokens(ctx, f.deps, in, time.Now().UTC()); err == nil || out != nil {
+					t.Fatalf("missing proof: out=%v err=%v", out, err)
+				}
+			}
+			in.ProofJKT = "client-key"
+			out, err := RefreshTokens(ctx, f.deps, in, time.Now().UTC())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.TokenType != map[bool]string{true: "DPoP", false: "Bearer"}[required] {
+				t.Fatalf("token=%+v", out)
+			}
+			in.RefreshToken, in.ProofJKT = out.RefreshToken, ""
+			if out, err := RefreshTokens(ctx, f.deps, in, time.Now().UTC()); err == nil || out != nil {
+				t.Fatalf("unbound refresh accepted: out=%v err=%v", out, err)
+			}
+			in.ProofJKT = "other-key"
+			if _, err := RefreshTokens(ctx, f.deps, in, time.Now().UTC()); err == nil {
+				t.Fatal("another key accepted")
+			}
+			in.ProofJKT = "client-key"
+			if _, err := RefreshTokens(ctx, f.deps, in, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

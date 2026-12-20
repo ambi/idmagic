@@ -113,7 +113,7 @@ func newVaultFixture(t *testing.T) *vaultFixture {
 	f.cookie = f.s.AdminSessionCookie(t, "default")
 	now := time.Now().UTC()
 	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "upstream-oauth", Resource: vaultResource, Name: "upstream OAuth",
+		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "upstream-oauth", Resource: vaultResource, Name: "upstream OAuth",
 		Scopes: []string{vaultScope}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

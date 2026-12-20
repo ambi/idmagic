@@ -347,7 +347,7 @@ func TestMcpGatewayAuditsLocalDecisions(t *testing.T) {
 
 	now := time.Now().UTC()
 	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-other", Resource: evalOtherResource,
+		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "mcp-other", Resource: evalOtherResource,
 		Name: "other", Scopes: []string{"tools:read"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -381,6 +381,7 @@ func (f *mcpGatewayFixture) evaluatedCount() int {
 
 func (f *mcpGatewayFixture) dpopToken(t *testing.T, key *rsa.PrivateKey, jwk map[string]any) string {
 	t.Helper()
+	f.requireResourceDPoP(t)
 	return f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(request *http.Request) {
 		request.Header.Set("DPoP", tpDPoPProof(t, key, jwk, tpDPoPProofInput{
 			htm: http.MethodPost, htu: stack.Issuer + "/realms/default/token", jti: "issue", iat: time.Now(),

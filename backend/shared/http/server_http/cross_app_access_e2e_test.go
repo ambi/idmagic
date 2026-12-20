@@ -72,7 +72,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 		t.Fatal(err)
 	}
 	if err := s.McpResourceServers.Save(ctx, &oauthdomain.McpResourceServer{
-		TenantID: otherTenant, ID: "22222222-2222-4222-8222-222222222222", Resource: xaaResource, Name: "chat",
+		DPoPRequired: new(false), TenantID: otherTenant, ID: "22222222-2222-4222-8222-222222222222", Resource: xaaResource, Name: "chat",
 		Scopes: []string{"chat.read", "chat.history"}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -464,6 +464,14 @@ func TestCrossAppAccessDPoPBinding_REQ_OAUTH2_071(t *testing.T) {
 	target, err := f.s.Clients.FindByID(ctx, f.s.TenantID(t, stack.OtherRealm), stack.BrowserClientID)
 	if err != nil || target == nil {
 		t.Fatalf("target client: %v %v", target, err)
+	}
+	server, err := f.s.McpResourceServers.FindByResource(ctx, f.s.TenantID(t, stack.OtherRealm), xaaResource)
+	if err != nil || server == nil {
+		t.Fatalf("server=%v err=%v", server, err)
+	}
+	server.DPoPRequired = new(true)
+	if err := f.s.McpResourceServers.Save(ctx, server); err != nil {
+		t.Fatal(err)
 	}
 	target.GrantTypes = append(target.GrantTypes, spec.GrantJWTDPoP)
 	if err := f.s.Clients.Save(ctx, target); err != nil {

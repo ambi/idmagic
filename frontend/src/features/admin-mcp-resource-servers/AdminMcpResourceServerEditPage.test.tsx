@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { chooseSelectValue } from '../../test/select'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServerEditPage } from './AdminMcpResourceServerEditPage'
@@ -13,6 +14,7 @@ const resourceServer: McpResourceServer = {
   resource: 'https://mcp.example.com',
   name: 'Example MCP',
   access_token_ttl_seconds: 60,
+  dpop_bound_access_tokens_required: false,
   scopes: ['files:read', 'files:write'],
   state: 'active',
   created_at: '2026-07-20T00:00:00Z',
@@ -37,6 +39,8 @@ describe('AdminMcpResourceServerEditPage', () => {
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
     expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
+    expect(screen.getByLabelText(t.dpopRequiredLabel)).toHaveTextContent(t.dpopNotRequired)
+    await chooseSelectValue(screen.getByLabelText(t.dpopRequiredLabel), 'true')
     expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('60')
     fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '120' } })
     for (const label of [
@@ -63,6 +67,7 @@ describe('AdminMcpResourceServerEditPage', () => {
         {
           name: 'Renamed MCP',
           access_token_ttl_seconds: 120,
+          dpop_bound_access_tokens_required: true,
           scopes: resourceServer.scopes,
           scope_hints: {},
           access_rules: rules,

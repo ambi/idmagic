@@ -250,6 +250,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 	limiter := newResourceAccessLimiter(1)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
+	f.requireResourceDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
 	now := time.Now().UTC()
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(r *http.Request) {
@@ -408,7 +409,7 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 	f := newResourceAccessFixture(t, "A1")
 	now := time.Now().UTC()
 	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-other", Resource: evalOtherResource,
+		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "mcp-other", Resource: evalOtherResource,
 		Name: "other", Scopes: []string{"tools:read"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -447,6 +448,7 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
 	f := newApprovedOperationFixture(t)
+	f.requireResourceDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
 	otherKey, otherJWK, _ := tpDPoPKey(t)
 	now := time.Now().UTC()

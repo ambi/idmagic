@@ -8,14 +8,16 @@ type OAuthError = oauthusecases.OAuthError
 type AIApplications = oauthusecases.AIApplications
 
 var (
-	NewOAuthError                = oauthusecases.NewOAuthError
-	emit                         = oauthusecases.Emit
-	senderConstraintTag          = oauthusecases.SenderConstraintTag
-	ParseAuthorizationDetails    = oauthusecases.ParseAuthorizationDetails
-	ValidateAuthorizationDetails = oauthusecases.ValidateAuthorizationDetails
-	LoadAuthorizationDetailTypes = oauthusecases.LoadAuthorizationDetailTypes
-	ResolveResourceIndicator     = oauthusecases.ResolveResourceIndicator
-	ResolveIssuableAgent         = oauthusecases.ResolveIssuableAgent
+	ResourceAccessTokenConstraint = oauthusecases.ResourceAccessTokenConstraint
+	ResolveAccessTokenConstraint  = oauthusecases.ResolveAccessTokenConstraint
+	NewOAuthError                 = oauthusecases.NewOAuthError
+	emit                          = oauthusecases.Emit
+	senderConstraintTag           = oauthusecases.SenderConstraintTag
+	ParseAuthorizationDetails     = oauthusecases.ParseAuthorizationDetails
+	ValidateAuthorizationDetails  = oauthusecases.ValidateAuthorizationDetails
+	LoadAuthorizationDetailTypes  = oauthusecases.LoadAuthorizationDetailTypes
+	ResolveResourceIndicator      = oauthusecases.ResolveResourceIndicator
+	ResolveIssuableAgent          = oauthusecases.ResolveIssuableAgent
 	// 承認を記録しない発行経路の区分ゲート (REQ-OAUTH2-050)。
 	ResolveIssuableAgentWithoutApproval = oauthusecases.ResolveIssuableAgentWithoutApproval
 	RejectAgentIssuanceWithoutApproval  = oauthusecases.RejectAgentIssuanceWithoutApproval

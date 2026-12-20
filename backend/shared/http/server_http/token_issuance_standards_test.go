@@ -170,23 +170,23 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 
 	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		ID: "rs-orders", Resource: tiResource, Name: "Orders API",
+		DPoPRequired: new(false), ID: "rs-orders", Resource: tiResource, Name: "Orders API",
 		Scopes: []string{"openid", "profile", "offline_access", "read", "write"},
 		State:  oauthdomain.McpResourceServerActive,
 	})
 	// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		ID: "rs-mcp", Resource: tiMcpResource, Name: "MCP",
+		DPoPRequired: new(false), ID: "rs-mcp", Resource: tiMcpResource, Name: "MCP",
 		Scopes: []string{"read", "tools:call"}, State: oauthdomain.McpResourceServerActive,
 	})
 	// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		ID: "rs-mcp-unshared", Resource: tiUnsharedResource, Name: "MCP unshared",
+		DPoPRequired: new(false), ID: "rs-mcp-unshared", Resource: tiUnsharedResource, Name: "MCP unshared",
 		Scopes: []string{"tools:call"}, State: oauthdomain.McpResourceServerActive,
 	})
 	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		ID: "rs-invoices", Resource: tiOtherResource, Name: "Invoices API",
+		DPoPRequired: new(false), ID: "rs-invoices", Resource: tiOtherResource, Name: "Invoices API",
 		Scopes: []string{"read"}, State: oauthdomain.McpResourceServerDisabled,
 	})
 

@@ -13,6 +13,7 @@ import (
 
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 const exchTokenHTU = "http://test/realms/default/token"
@@ -42,7 +43,60 @@ func newDPoPTokenExchangeServer(t *testing.T) string {
 	t.Helper()
 	return newTokenExchangeServer(t, func(deps *httpadapter.Deps) {
 		deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
+		server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
+		if err != nil || server == nil {
+			t.Fatalf("server=%v err=%v", server, err)
+		}
+		server.DPoPRequired = new(true)
+		if err := deps.OAuth2.McpResourceServerRepo.Save(t.Context(), server); err != nil {
+			t.Fatal(err)
+		}
 	})
+}
+
+//spec:covers REQ-OAUTH2-010, REQ-OAUTH2-137: 正式な token エンドポイントで接続先の省略、必須、不要を区別し、DPoP のある要求にも選択した形式を返す。
+func TestResourceDPoPPolicyAtTokenEndpoint(t *testing.T) {
+	for _, required := range []*bool{nil, new(true), new(false)} {
+		name := "default"
+		if required != nil {
+			name = map[bool]string{true: "required", false: "bearer"}[*required]
+		}
+		t.Run(name, func(t *testing.T) {
+			base := newTokenExchangeServer(t, func(deps *httpadapter.Deps) {
+				deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
+				server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
+				if err != nil || server == nil {
+					t.Fatalf("server=%v err=%v", server, err)
+				}
+				server.DPoPRequired = required
+				if err := deps.OAuth2.McpResourceServerRepo.Save(t.Context(), server); err != nil {
+					t.Fatal(err)
+				}
+			})
+			form := url.Values{"grant_type": {"client_credentials"}, "resource": {"https://api.example/orders"}, "scope": {"read"}}
+			wantType := "DPoP"
+			status, body := postTokenWithDPoP(t, base, form, "")
+			if required == nil || *required {
+				if status != http.StatusBadRequest || body["error"] != "invalid_request" {
+					t.Fatalf("missing proof: %d %v", status, body)
+				}
+			} else {
+				wantType = "Bearer"
+				if status != http.StatusOK || body["token_type"] != wantType {
+					t.Fatalf("Bearer: %d %v", status, body)
+				}
+			}
+			key := newExchDPoPKey(t)
+			status, body = postTokenWithDPoP(t, base, form, key.proof(t, "resource-issuance"))
+			if status != http.StatusOK || body["token_type"] != wantType {
+				t.Fatalf("proof: %d %v", status, body)
+			}
+			cnf := introspectCnf(t, base, body["access_token"].(string))
+			if (wantType == "Bearer" && cnf != nil) || (wantType == "DPoP" && cnf["jkt"] != key.jkt) {
+				t.Fatalf("cnf=%v", cnf)
+			}
+		})
+	}
 }
 
 func postTokenWithDPoP(t *testing.T, base string, form url.Values, proof string) (int, map[string]any) {

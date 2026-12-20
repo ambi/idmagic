@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 type fakeMcpResourceServerRepo struct {
@@ -48,6 +49,39 @@ func (r *fakeMcpResourceServerRepo) SaveIfUnchanged(context.Context, *oauthdomai
 }
 
 var _ oauthports.McpResourceServerRepository = (*fakeMcpResourceServerRepo)(nil)
+
+//spec:covers REQ-OAUTH2-010, REQ-OAUTH2-137: 未指定、DPoP 不要、クライアントの必須設定と mTLS の組み合わせを検証する。
+func TestResourceAccessTokenConstraint(t *testing.T) {
+	dpop := &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: "key"}
+	mtls := &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "cert"}
+	for _, tc := range []struct {
+		name        string
+		server      *oauthdomain.McpResourceServer
+		client      *oauthdomain.OAuth2Client
+		proof, want *oauthdomain.SenderConstraint
+		reject      bool
+	}{
+		{name: "接続先なしの DPoP は維持", proof: dpop, want: dpop},
+		{name: "未指定の接続先は証明が必須", server: &oauthdomain.McpResourceServer{}, reject: true},
+		{name: "未指定の接続先に DPoP", server: &oauthdomain.McpResourceServer{}, proof: dpop, want: dpop},
+		{name: "未指定の接続先に mTLS", server: &oauthdomain.McpResourceServer{}, proof: mtls, want: mtls},
+		{name: "不要なら証明なしで Bearer", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}},
+		{name: "不要なら DPoP の証明を受けても Bearer", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, proof: dpop},
+		{name: "不要でも mTLS は維持", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, proof: mtls, want: mtls},
+		{name: "クライアントの DPoP 必須は解除しない", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, client: &oauthdomain.OAuth2Client{DpopBoundAccessTokens: true}, proof: dpop, reject: true},
+		{name: "FAPI の必須制約は解除しない", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiSecurityProfileV2}, proof: dpop, reject: true},
+		{name: "mTLS でもクライアントの DPoP 必須は解除しない", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, client: &oauthdomain.OAuth2Client{DpopBoundAccessTokens: true}, proof: mtls, reject: true},
+		{name: "必須の接続先でもクライアントの DPoP は mTLS で置き換えない", server: &oauthdomain.McpResourceServer{}, client: &oauthdomain.OAuth2Client{DpopBoundAccessTokens: true}, proof: mtls, reject: true},
+		{name: "FAPI の mTLS は維持", server: &oauthdomain.McpResourceServer{DPoPRequired: new(false)}, client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiSecurityProfileV2}, proof: mtls, want: mtls},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResourceAccessTokenConstraint(tc.server, tc.client, tc.proof)
+			if (err != nil) != tc.reject || got != tc.want {
+				t.Fatalf("constraint=%+v err=%v", got, err)
+			}
+		})
+	}
+}
 
 func TestResolveResourceIndicator_noResourceRequested_returnsNilNil(t *testing.T) {
 	repo := newFakeMcpResourceServerRepo()

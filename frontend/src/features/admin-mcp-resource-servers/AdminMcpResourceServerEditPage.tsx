@@ -59,6 +59,7 @@ export function AdminMcpResourceServerEditPage({
       await updateMcpResourceServer(csrfToken, resourceServer.id, {
         name: data.name,
         access_token_ttl_seconds: data.accessTokenTTLSeconds,
+        dpop_bound_access_tokens_required: form.dpopRequired,
         scopes: data.scopes,
         scope_hints: Object.fromEntries(
           data.scopes.flatMap((scope) =>

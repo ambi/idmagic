@@ -58,7 +58,7 @@ func newTokenExchangeServer(t *testing.T, options ...func(*httpadapter.Deps)) st
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
 	resourceServers := oauth2memory.NewMcpResourceServerRepository()
 	resourceServers.Seed(&oauthdomain.McpResourceServer{
-		ID: "rs-orders", Resource: "https://api.example/orders", Name: "Orders API",
+		DPoPRequired: new(false), ID: "rs-orders", Resource: "https://api.example/orders", Name: "Orders API",
 		Scopes: []string{"read", "write"}, State: oauthdomain.McpResourceServerActive,
 	})
 	tenantRepo := tenancy.NewMemoryModule().TenantRepo

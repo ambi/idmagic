@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { chooseSelectValue } from '../../test/select'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServerCreatePage } from './AdminMcpResourceServerCreatePage'
 
@@ -31,6 +32,8 @@ describe('AdminMcpResourceServerCreatePage', () => {
     )
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
     fill()
+    expect(screen.getByLabelText(t.dpopRequiredLabel)).toHaveTextContent(t.dpopRequired)
+    await chooseSelectValue(screen.getByLabelText(t.dpopRequiredLabel), 'false')
     expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('600')
     fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '59' } })
     expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
@@ -61,6 +64,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
           resource: 'https://mcp.example.com',
           name: 'Example MCP',
           access_token_ttl_seconds: 60,
+          dpop_bound_access_tokens_required: false,
           scopes: ['files:read', 'files:write', 'profile'],
           scope_hints: {},
           state: 'active',

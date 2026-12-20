@@ -18,13 +18,17 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func newProtectedResourceMetadataHandler() *echo.Echo {
+func newProtectedResourceMetadataHandler(required ...bool) *echo.Echo {
 	servers := oauth2memory.NewMcpResourceServerRepository()
-	servers.Seed(&oauthdomain.McpResourceServer{
+	server := &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: "rs-1",
 		Resource: "https://mcp.example.com/tools/github", Name: "GitHub MCP Tools",
 		Scopes: []string{"docs.read", "docs.write"}, State: oauthdomain.McpResourceServerActive,
-	})
+	}
+	if len(required) > 0 {
+		server.DPoPRequired = &required[0]
+	}
+	servers.Seed(server)
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
 		Issuer: "https://idp.example",
@@ -47,9 +51,13 @@ func TestProtectedResourceMetadata_registeredResource_returnsMetadata(t *testing
 		Resource             string   `json:"resource"`
 		AuthorizationServers []string `json:"authorization_servers"`
 		ScopesSupported      []string `json:"scopes_supported"`
+		DPoPRequired         *bool    `json:"dpop_bound_access_tokens_required"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
+	}
+	if body.DPoPRequired == nil || !*body.DPoPRequired {
+		t.Fatalf("DPoP requirement = %v", body.DPoPRequired)
 	}
 	if body.Resource != "https://mcp.example.com/tools/github" {
 		t.Fatalf("unexpected resource: %q", body.Resource)
@@ -60,6 +68,23 @@ func TestProtectedResourceMetadata_registeredResource_returnsMetadata(t *testing
 	}
 	if !slices.Equal(body.ScopesSupported, []string{"mcp.read", "mcp.write", "mcp.destructive", "docs.read", "docs.write"}) {
 		t.Fatalf("unexpected scopes_supported: %v", body.ScopesSupported)
+	}
+}
+
+//spec:covers REQ-OAUTH2-137: 不要の設定をメタデータから省略せず false として返す。
+func TestProtectedResourceMetadataBearer(t *testing.T) {
+	e := newProtectedResourceMetadataHandler(false)
+	req := httptest.NewRequest(http.MethodGet, "/realms/default/.well-known/oauth-protected-resource?resource=https://mcp.example.com/tools/github", http.NoBody)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	var body struct {
+		Required *bool `json:"dpop_bound_access_tokens_required"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || body.Required == nil || *body.Required {
+		t.Fatalf("metadata=%s", rec.Body.String())
 	}
 }
 
