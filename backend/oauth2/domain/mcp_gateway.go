@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
@@ -49,6 +50,7 @@ type McpGatewayUpstream struct {
 	UpstreamURL      string                    `json:"upstream_url,omitempty"`
 	Authentication   string                    `json:"authentication,omitempty"`
 	ConnectorID      string                    `json:"connector_id,omitempty"`
+	REST             *mcp.RESTConfig           `json:"rest,omitempty"`
 	AllowedOrigins   []string                  `json:"allowed_origins,omitempty"`
 	GatewayRules     map[string]rules.ToolRule `json:"gateway_rules,omitempty"`
 	Downstream       *McpDownstream            `json:"downstream,omitempty"`
@@ -183,6 +185,11 @@ func (g McpGateway) Clone() McpGateway {
 }
 
 func (u McpGatewayUpstream) clone() McpGatewayUpstream {
+	if u.REST != nil {
+		rest := *u.REST
+		rest.Tools = slices.Clone(rest.Tools)
+		u.REST = &rest
+	}
 	u.AllowedOrigins = slices.Clone(u.AllowedOrigins)
 	if u.GatewayRules != nil {
 		cloned := make(map[string]rules.ToolRule, len(u.GatewayRules))
@@ -259,6 +266,9 @@ func (g McpGateway) Validate() error {
 
 func (u McpGatewayUpstream) validate(hosting McpGatewayHosting) error {
 	if hosting == McpGatewaySelfHosted {
+		if u.REST != nil {
+			return errors.New("rest is only valid for a managed gateway")
+		}
 		if u.UpstreamURL != "" || u.Authentication != "" || u.ConnectorID != "" || len(u.AllowedOrigins) > 0 {
 			return errors.New("upstream_url, authentication, connector_id and allowed_origins are only valid for a managed gateway")
 		}
@@ -296,6 +306,17 @@ func (u McpGatewayUpstream) validate(hosting McpGatewayHosting) error {
 	}
 	if _, err := u.Rules(); err != nil {
 		return fmt.Errorf("gateway_rules: %w", err)
+	}
+	if u.REST != nil {
+		tools, err := u.REST.Compile()
+		if err != nil {
+			return fmt.Errorf("rest: %w", err)
+		}
+		for _, tool := range tools {
+			if !u.GatewayRules[tool.Name].Impact.Valid() {
+				return fmt.Errorf("rest tool %q requires an impact", tool.Name)
+			}
+		}
 	}
 	return nil
 }

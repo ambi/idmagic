@@ -33,7 +33,7 @@ func (f mcpForwarder) ForwardMCP(ctx context.Context, in oauthports.McpForwardRe
 		return nil, oauthports.ErrMcpForwardDenied
 	}
 	caller := upstreamoauth.Caller{Subject: in.Caller.Sub, ClientID: in.Caller.ClientID, PrincipalType: in.Caller.PrincipalType, AgentID: in.Caller.AgentID, AgentChain: in.Caller.AgentChain}
-	response, err := f.module.ForwardMCP(ctx, upstreamoauth.ForwardRequest{TenantID: in.TenantID, ConnectorID: in.ConnectorID, URL: in.URL, Headers: in.Headers, Body: in.Body, Caller: caller}, f.emit)
+	response, err := f.module.ForwardMCP(ctx, upstreamoauth.ForwardRequest{TenantID: in.TenantID, ConnectorID: in.ConnectorID, URL: in.URL, Method: in.Method, Headers: in.Headers, Body: in.Body, Caller: caller}, f.emit)
 	switch {
 	case err == nil:
 		return response, nil

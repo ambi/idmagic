@@ -415,13 +415,31 @@ enum McpGatewayHosting {
 scalar McpGatewayPath extends string;
 
 
-@doc("Gateway が中継する一つの MCP サーバー。上流ごとに一つの接続先が対応する（REQ-OAUTH2-127）。")
+@doc("OpenAPI の操作から公開する MCP のツール（REQ-OAUTH2-135）。")
+model McpRestTool {
+  operation_id: string;
+  @maxLength(128)
+  name: string;
+  description: string;
+}
+
+@doc("REST の上流から公開する操作（REQ-OAUTH2-135）。")
+model McpRestUpstream {
+  @doc("OpenAPI 3.0 または 3.1 の JSON または YAML 文書。")
+  openapi: string;
+  @doc("公開する操作の明示的な選択。")
+  tools: McpRestTool[];
+}
+
+@doc("Gateway が中継する一つの MCP サーバーまたは REST API。上流ごとに一つの接続先が対応する（REQ-OAUTH2-127）。")
 model McpGatewayUpstream {
   path: McpGatewayPath;
   @doc("この上流に対応する、同じテナントの接続先の ID。一つの接続先はテナントの中で一つの上流か集約にだけ対応する。マネージド型では、接続先の `resource` が `{issuer}/mcp/{path}` でなければならない。")
   resource_server_id: string;
-  @doc("上流の MCP サーバーの MCP の入口の URL。マネージド型では必須で、セルフホスト型では持たない（セルフホスト型の上流は設定ファイルに書く）。")
+  @doc("上流の MCP の入口または REST API の固定の基底 URL。マネージド型では必須で、セルフホスト型では持たない（セルフホスト型の上流は設定ファイルに書く）。")
   upstream_url?: url;
+  @doc("REST の上流でのみ指定する OpenAPI と公開する操作。省略した場合は MCP の上流とする。")
+  rest?: McpRestUpstream;
   @doc("マネージド型の上流の認証の方式。マネージド型では必須である。")
   authentication?: "token_exchange" | "upstream_oauth";
   @doc("`upstream_oauth` の上流のコネクタ ID。")

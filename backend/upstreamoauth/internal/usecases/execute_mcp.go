@@ -26,7 +26,7 @@ func ExecuteMCP(ctx context.Context, deps Deps, upstream upstreamoauthports.McpU
 	if err != nil {
 		return nil, translateRefreshError(err)
 	}
-	response, err := upstream.OpenMCP(ctx, upstreamoauthports.OutboundRequest{Method: http.MethodPost, URL: in.URL, Headers: in.Headers, Body: in.Body, AccessToken: connection.AccessToken})
+	response, err := upstream.OpenMCP(ctx, upstreamoauthports.OutboundRequest{Method: in.Method, URL: in.URL, Headers: in.Headers, Body: in.Body, AccessToken: connection.AccessToken})
 	status := 0
 	if response != nil {
 		status = response.StatusCode

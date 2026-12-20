@@ -175,6 +175,16 @@ func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
 
 //spec:covers REQ-UPSTREAMOAUTH-016, REQ-OAUTH2-092, REQ-OAUTH2-101: 本人の連携と復旧の案内を通し、別本人の接続へ退避せず、401 の MCP 操作を再送しない。
 func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
+	testHostedMcpUsesOnlyTheDelegatingUsersConnection(t, false)
+}
+
+//spec:covers REQ-OAUTH2-135, REQ-OAUTH2-136: REST の上流は登録した操作だけを実行し、本人の接続と段階のスコープの両方を求める。
+func TestHostedRESTUsesOnlyTheDelegatingUsersConnection(t *testing.T) {
+	testHostedMcpUsesOnlyTheDelegatingUsersConnection(t, true)
+}
+
+func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) {
+	t.Helper()
 	var sent []string
 	refreshes := 0
 	status := http.StatusOK
@@ -200,6 +210,9 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 		case vaultRevokeURL:
 			recorder.WriteHeader(200)
 		default:
+			if rest && (r.Method != http.MethodGet || r.URL.Path != "/mcp/document") {
+				t.Errorf("unexpected REST request %s %s", r.Method, r.URL)
+			}
 			if unreachable {
 				return nil, fmt.Errorf("upstream unreachable")
 			}
@@ -222,14 +235,23 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	f.user(t, "managed-bob")
 	agentClient, agentKey := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agent := f.agent(t, alice, agentClient, "autonomous")
+	method := "POST"
+	if rest {
+		method = "GET"
+	}
 	connector := f.request(t, "POST", "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "Managed upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "revocation_endpoint": vaultRevokeURL, "client_id": "vault-client", "client_secret": "vault-secret", "allowed_scopes": []string{"read"},
-		"rules": []any{map[string]any{"id": "mcp", "method": "POST", "origin": vaultAPIOrigin, "path_prefix": "/mcp", "required_scopes": []string{"read"}}},
+		"rules": []any{map[string]any{"id": "mcp", "method": method, "origin": vaultAPIOrigin, "path_prefix": "/mcp", "required_scopes": []string{"read"}}},
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "resource": stack.Issuer + "/realms/default/mcp/vault", "scopes": []string{"read"}}, f.admin, 201)
-	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed vault", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "vault", "resource_server_id": server["id"], "upstream_url": vaultAPIOrigin + "/mcp", "authentication": "upstream_oauth", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
+	upstreamRegistration := map[string]any{"path": "vault", "resource_server_id": server["id"], "upstream_url": vaultAPIOrigin + "/mcp", "authentication": "upstream_oauth", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}
+	if rest {
+		upstreamRegistration["rest"] = map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"},"delete":{"operationId":"delete"}},"/private":{"get":{"operationId":"unpublished"}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}, map[string]string{"operation_id": "delete", "name": "delete_document", "description": "Delete document"}}}
+		upstreamRegistration["gateway_rules"] = map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}, "delete_document": map[string]any{"impact": "irreversible"}}}
+	}
+	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed vault", "hosting": "managed", "client_id": evaluator, "upstreams": []any{upstreamRegistration}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	for _, subject := range []struct{ kind, id string }{{"user", alice}, {"agent", agent}} {
 		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_all", "subject_type": subject.kind, "subject_id": subject.id}}}, f.admin, 200)
@@ -284,7 +306,11 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 		}
 	}
 	assertRemediation(managedMcpCall(t, f, resource, token, "read_document", 403), "connection_required")
-	denied := managedMcpCall(t, f, resource, token, "unpublished", 403)
+	unknownStatus := 403
+	if rest {
+		unknownStatus = 200
+	}
+	denied := managedMcpCall(t, f, resource, token, "unpublished", unknownStatus)
 	if strings.Contains(denied.Body.String(), "upstream_connection") {
 		t.Fatal("disclosed a connection to an unauthorized operation")
 	}
@@ -293,6 +319,22 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 	}
 	f.s.Events.AssertEmitted(t, "UpstreamOAuthExecutionDenied")
 	link(aliceCookie, "alice")
+	if rest {
+		managedMcpCall(t, f, resource, token, "delete_document", 403)
+		if len(sent) != 0 {
+			t.Fatal("a tool outside the token scope reached the REST upstream")
+		}
+		req := httptest.NewRequest("POST", resource, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+		req.Header.Set("Mcp-Method", "tools/list")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		f.s.Echo.ServeHTTP(rec, req)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "read_document") || strings.Contains(rec.Body.String(), "delete_document") || strings.Contains(rec.Body.String(), "unpublished") || len(sent) != 0 {
+			t.Fatalf("unexpected REST tools/list: %d %s", rec.Code, rec.Body)
+		}
+	}
 	managedMcpCall(t, f, resource, token, "read_document", 200)
 	if len(sent) != 1 || sent[0] != "Bearer stored-alice" {
 		t.Fatalf("wrong user's credentials: %v", sent)
@@ -349,6 +391,54 @@ func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
 //verify:operation HostedMcpRequest: 登録と正式なトークンから転送と拒否を観測する。
 //verify:operation HostedMcpMetadata: issuer 配下の公開資源のメタデータを観測する。
 //verify:operation HostedMcpPathMetadata: origin 直下の経路形式のメタデータを観測する。
+//spec:covers REQ-OAUTH2-136: トークン交換の REST の上流は登録した宛先へ実際のメソッドの証明で届け、上流の資格情報を返さない。
+func TestHostedRESTTokenExchange(t *testing.T) {
+	var upstreamToken, upstreamProof, upstreamTarget, upstreamMethod string
+	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+		for _, name := range []string{"Cookie", "Forwarded", "X-Request-ID"} {
+			if r.Header.Get(name) != "" {
+				t.Fatalf("forwarded private header %s", name)
+			}
+		}
+		upstreamMethod, upstreamTarget = r.Method, r.URL.String()
+		upstreamToken = strings.TrimPrefix(r.Header.Get("Authorization"), "DPoP ")
+		upstreamProof = r.Header.Get("DPoP")
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}, "Set-Cookie": {"upstream=secret"}, "Authorization": {"Bearer upstream-secret"}}, Body: io.NopCloser(strings.NewReader(`{"title":"t"}`))}, nil
+	})}
+	f := newPublicSetupPath(t, stack.WithAccessControl(), stack.WithManagedMcpHTTPClient(client))
+	owner := f.user(t, "rest-owner")
+	agentClient, key := f.keyClient(t, "read", "client_credentials")
+	agent := f.agent(t, owner, agentClient, "autonomous")
+	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
+	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "REST upstream", "resource": "https://upstream.example/api", "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed REST", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
+	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed REST", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{
+		"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/api", "authentication": "token_exchange",
+		"rest":          map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/documents/{id}":{"get":{"operationId":"read","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}},{"name":"verbose","in":"query","schema":{"type":"boolean"}}]}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}}},
+		"gateway_rules": readOnlyGatewayRules,
+	}}}, f.admin, 201)
+	resource := setupString(t, server, "resource")
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent}}}, f.admin, 200)
+	issued := f.signedForm(t, key, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
+	token := setupString(t, issued, "access_token")
+	response := managedMcpCall(t, f, resource, token, "read_document", 200, `{"id":"7","verbose":true}`)
+	if upstreamMethod != http.MethodGet || upstreamTarget != "https://upstream.example/api/documents/7?verbose=true" {
+		t.Fatalf("upstream request = %s %s", upstreamMethod, upstreamTarget)
+	}
+	claims := unverifiedClaims(t, upstreamToken)
+	if claims["aud"] != "https://upstream.example/api" || upstreamToken == token {
+		t.Fatalf("wrong exchange audience or reused credential: %v", claims)
+	}
+	proof := unverifiedClaims(t, upstreamProof)
+	if proof["htm"] != "GET" || proof["htu"] != "https://upstream.example/api/documents/7" {
+		t.Fatalf("wrong DPoP binding: %v", proof)
+	}
+	body := response.Body.String()
+	if !strings.Contains(body, `\"title\":\"t\"`) || response.Header().Get("Set-Cookie") != "" || response.Header().Get("Authorization") != "" {
+		t.Fatalf("upstream credentials were exposed or body was lost: %s", body)
+	}
+}
+
 func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	var forwarded int
 	var downstreamToken, downstreamProof string

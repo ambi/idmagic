@@ -19,6 +19,7 @@ var (
 // Caller は提示トークンの検証結果だけを渡し、受信 JSON からは作らない。
 type McpForwardRequest struct {
 	TenantID, ConnectorID, URL string
+	Method                     string
 	Caller                     *IntrospectionResult
 	Headers                    http.Header
 	Body                       []byte

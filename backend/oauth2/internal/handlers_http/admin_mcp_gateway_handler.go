@@ -17,6 +17,7 @@ import (
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -40,6 +41,7 @@ type mcpGatewayUpstreamRequest struct {
 	UpstreamURL      string                     `json:"upstream_url"`
 	Authentication   string                     `json:"authentication"`
 	ConnectorID      string                     `json:"connector_id"`
+	REST             *mcp.RESTConfig            `json:"rest"`
 	AllowedOrigins   []string                   `json:"allowed_origins"`
 	GatewayRules     json.RawMessage            `json:"gateway_rules"`
 	Downstream       *oauthdomain.McpDownstream `json:"downstream"`
@@ -54,7 +56,7 @@ type gatewayRulesRequest struct {
 func (r mcpGatewayUpstreamRequest) domain() (oauthdomain.McpGatewayUpstream, error) {
 	upstream := oauthdomain.McpGatewayUpstream{
 		Path: r.Path, ResourceServerID: r.ResourceServerID, UpstreamURL: r.UpstreamURL, Authentication: r.Authentication,
-		ConnectorID: r.ConnectorID, AllowedOrigins: r.AllowedOrigins, Downstream: r.Downstream,
+		ConnectorID: r.ConnectorID, REST: r.REST, AllowedOrigins: r.AllowedOrigins, Downstream: r.Downstream,
 	}
 	if len(r.GatewayRules) == 0 || string(r.GatewayRules) == "null" {
 		return upstream, nil
@@ -110,6 +112,7 @@ type mcpGatewayUpstreamResponse struct {
 	UpstreamURL      string                     `json:"upstream_url,omitempty"`
 	Authentication   string                     `json:"authentication,omitempty"`
 	ConnectorID      string                     `json:"connector_id,omitempty"`
+	REST             *mcp.RESTConfig            `json:"rest,omitempty"`
 	AllowedOrigins   []string                   `json:"allowed_origins,omitempty"`
 	GatewayRules     *gatewayRulesResponse      `json:"gateway_rules,omitempty"`
 	Downstream       *oauthdomain.McpDownstream `json:"downstream,omitempty"`
@@ -145,7 +148,7 @@ func toMcpGatewayResponse(g *oauthdomain.McpGateway, resources map[string]string
 	for i, u := range g.Upstreams {
 		out := mcpGatewayUpstreamResponse{
 			Path: u.Path, ResourceServerID: u.ResourceServerID, Resource: resources[u.ResourceServerID],
-			UpstreamURL: u.UpstreamURL, Authentication: u.Authentication, ConnectorID: u.ConnectorID,
+			UpstreamURL: u.UpstreamURL, Authentication: u.Authentication, ConnectorID: u.ConnectorID, REST: u.REST,
 			AllowedOrigins: u.AllowedOrigins, Downstream: u.Downstream,
 		}
 		// 保存した規則は検証を通っている。読めなければ版を示さず、規則も示さない。
