@@ -43,7 +43,7 @@ export type AdminNavKey =
   | 'cross-app-access'
   | 'workload-identity'
   | 'consents'
-  | 'token-vault'
+  | 'upstream-oauth'
   | 'audit-events'
   | 'jobs'
   | 'keys'
@@ -171,11 +171,11 @@ const entries: readonly AdminNavEntry[] = [
     path: '/admin/mcp-gateways',
   },
   {
-    key: 'token-vault',
+    key: 'upstream-oauth',
     group: 'applications',
     label: (t) => t.externalServiceOAuthSettings,
     icon: IconKey,
-    path: '/admin/token-vault',
+    path: '/admin/upstream-oauth',
   },
   {
     key: 'provisioning',

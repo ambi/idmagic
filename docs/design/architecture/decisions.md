@@ -298,13 +298,13 @@ GKE Autopilot、ネットワーク、Cloud SQL と IAM は OpenTofu で管理す
 
 ### 背景
 
-AI エージェントの統制は、OAuth2（接続先の登録と評価）、Authorization（関係タプル）、IdentityManagement（Agent と Group）、TokenVault（外部サービスの資格情報）、MCP Gateway（実行点）にまたがる。
+AI エージェントの統制は、OAuth2（接続先の登録と評価）、Authorization（関係タプル）、IdentityManagement（Agent と Group）、UpstreamOAuth（外部サービスの資格情報）、MCP Gateway（実行点）にまたがる。
 最初の分担では、IdMagic が接続先の登録と割当とツールの分類を持ち、Gateway がツールごとの規則（引数の条件、回数の上限、承認を求める条件）を持った。
 Gateway は呼び出しのたびに IdMagic の独自の評価 API（`POST /resource-access/evaluate` と `POST /resource-access/tools`）を呼び、割当の判定と回数の数え上げは IdMagic が行った。
 
 この形では、別製品の Gateway を実行点（PEP）に使えない。
 独自 API を実装しない Gateway は割当を判定できず、Envoy の構成でも判定を返すのは IdMagic の Gateway である。
-また、外部サービスのトークンは IdMagic が保管し、IdMagic が代理で外部 API を呼ぶ（TokenVault）。
+また、外部サービスのトークンは IdMagic が保管し、IdMagic が代理で外部 API を呼ぶ（UpstreamOAuth）。
 トークンを使うのは中継する側だけなのに、その一次情報源がアイデンティティの関心の中にある。
 
 同種の製品が、IdP と Gateway の間をどうつなぎ、どこで判定するかを比べた。
@@ -408,6 +408,8 @@ Agent をすぐに止めたい接続先では、有効期間を短くする。
 SharedSignals の SSF の送信は、SSF の受信者一般のために残す。
 Gateway の要件にはしない。
 
+上流 OAuth の資格情報を保管する Gateway は、利用者のライフサイクルを保管済みの接続へ反映するため、RISC の通知を受ける。
+
 #### 判定の評価 API をなくし、承認の API だけを残す
 
 独自の評価 API はなくす。
@@ -449,7 +451,7 @@ Gateway の資格情報とその Gateway 宛てのトークンを取得した者
 更新トークンは失うと利用者全員が同意をやり直すので元のデータであり、配置ごとに一か所の DB に暗号化して置き、更新の排他もそこで行う。
 アクセストークンは更新トークンから取り直せるキャッシュとして扱う。
 本人の接続の画面は Gateway が配信し、本人の認証は Gateway を IdMagic の OIDC の RP にして行う。
-本人がその接続の利用を委任した根拠は、Gateway 宛てのトークンの主体が接続の持ち主と一致することに置き、認可詳細の種類 `token_vault_connection` を使わない。
+本人がその接続の利用を委任した根拠は、Gateway 宛てのトークンの主体が接続の持ち主と一致することに置き、以前の認可詳細の種類 `token_vault_connection` を廃止する。
 Auth0 の製品名である Token Vault の名前は使わない。
 
 #### 承認の影響度を段階と Gateway の申告から得る
@@ -491,7 +493,7 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 | 接続先 | 守る MCP サーバーと API | リソースサーバーの登録（`mcp_resource_server`） |
 | AI アプリ | 利用者が使うクライアント。利用者の代理でだけ動き、自分の ID を持たない | OIDC アプリケーション、CIMD で識別するクライアント、ID-JAG の要求元 |
 | エージェント | 自分の ID で動く主体 | Agent と、それに紐付けた OAuth クライアント |
-| 外部サービス接続 | 外部 SaaS の資格情報を Gateway の側が預かる接続 | TokenVault のコネクタと本人の接続 |
+| 外部サービス接続 | 外部 SaaS の資格情報を Gateway の側が預かる接続 | UpstreamOAuth のコネクタと本人の接続 |
 
 - **割当の保存先**：割当は、関係タプルの組み込みの型 `idmagic_mcp_operation` に保存し続ける。管理者には型とタプルを見せない。
 - **廃止したもの**：テナントが定義する認可モデル、関係タプルの直接の編集、管理者が登録する認可詳細の型。業務データの単位の認可は業務システムの役割とする。
@@ -564,7 +566,7 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 | REQ-AUTHORIZATION-002、REQ-AUTHORIZATION-020 | [関係タプル](../../modules/authorization/features/relation-tuple.md) |
 | REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017 | [MCP Gateway の実行](../../modules/mcp-gateway/features/runtime.md) |
 | REQ-SHAREDSIGNALS-012 | [失効エポック](../../modules/sharedsignals/features/revocation.md) |
-| REQ-TOKENVAULT-008、REQ-TOKENVAULT-016 | [代理実行](../../modules/token-vault/features/execution.md) |
+| REQ-UPSTREAMOAUTH-008、REQ-UPSTREAMOAUTH-016 | [代理実行](../../modules/upstream-oauth/features/execution.md) |
 | REQ-FRONTEND-010 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |
 
 <a id="adr-arch-009"></a>

@@ -512,11 +512,13 @@ erDiagram
     }
     received_security_events {
     }
-    token_vault_connectors {
+    upstream_oauth_connectors {
     }
-    token_vault_connections {
+    upstream_oauth_subjects {
     }
-    token_vault_attempts {
+    upstream_oauth_connections {
+    }
+    upstream_oauth_attempts {
     }
     tenants ||--o{ mcp_resource_servers : リソースサーバーを持つ
     tenants ||--o{ mcp_gateways : Gateway を持つ
@@ -544,11 +546,12 @@ erDiagram
     applications ||--o| wsfed_relying_parties : WS-Federation設定を持つ
     tenants ||--o{ wsfed_entra_federation_observations : Entraの観測を持つ
     tenants ||--o{ oauth2_logout_notifications : ログアウト通知を持つ
-    tenants ||--o{ token_vault_connectors : コネクタを分離する
-    token_vault_connectors ||--o{ token_vault_connections : 接続を持つ
-    token_vault_connectors ||--o{ token_vault_attempts : 連携を持つ
-    users ||--o{ token_vault_connections : 接続を持つ
-    users ||--o{ token_vault_attempts : 連携を開始する
+    tenants ||--o{ upstream_oauth_connectors : コネクタを分離する
+    tenants ||--o{ upstream_oauth_subjects : 接続の利用停止と削除を記録する
+    upstream_oauth_connectors ||--o{ upstream_oauth_connections : 接続を持つ
+    upstream_oauth_connectors ||--o{ upstream_oauth_attempts : 連携を持つ
+    users ||--o{ upstream_oauth_connections : 接続を持つ
+    users ||--o{ upstream_oauth_attempts : 連携を開始する
     tenants ||--o{ oauth2_authorization_requests : 認可要求を持つ
     tenants ||--o{ oauth2_authorization_codes : 認可コードを持つ
     tenants ||--o{ oauth2_par_requests : PAR要求を持つ
@@ -602,9 +605,10 @@ erDiagram
 | `ssf_receiver_configs` | SharedSignals | 非キーカラム | 受信ストリームで信頼する発行者と鍵 |
 | `security_event_deliveries` | SharedSignals | 非キーカラム | 送信する SET の一件ごとの配送状態と再試行。監査の配送は内容を持ち、送信時に署名する |
 | `received_security_events` | SharedSignals | 非キーカラム | 受信した SET と、その検証結果、反映した時刻 |
-| `token_vault_connectors` | TokenVault | 非キーカラム | 外部サービスのコネクタ。クライアントシークレットは暗号化する |
-| `token_vault_connections` | TokenVault | 非キーカラム | 本人とコネクタの組ごとの上流トークン。トークンは暗号化する |
-| `token_vault_attempts` | TokenVault | 非キーカラム | 連携の `state` のハッシュと暗号化した PKCE の検証子。一度だけ消費する |
+| `upstream_oauth_connectors` | UpstreamOAuth | 非キーカラム | 外部サービスのコネクタ。クライアントシークレットは暗号化する |
+| `upstream_oauth_subjects` | UpstreamOAuth | 複合主キーの一部 | 本人の接続の停止と削除を記録し、後から届いた連携やイベントによる復活を防ぐ |
+| `upstream_oauth_connections` | UpstreamOAuth | 非キーカラム | 本人とコネクタの組ごとの上流トークン。トークンは暗号化する |
+| `upstream_oauth_attempts` | UpstreamOAuth | 非キーカラム | 連携の `state` のハッシュと暗号化した PKCE の検証子。一度だけ消費する |
 
 ### 所有と書き込みの境界
 

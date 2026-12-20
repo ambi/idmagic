@@ -30,7 +30,7 @@ Gateway を使わず JWT の署名と `exp` だけを検査するリソースに
 | 本人が Agent の付与を撤回する | 本人とその Agent が関わる代行 | 次の交換とオンライン評価で停止。他の利用者の付与は維持。再付与しても古いトークンは復活しない |
 | 本人がアプリへの OAuth 同意を撤回する | 本人と OAuth クライアント | 将来の認可に作用。Agent の付与取消や、既発行トークンの即時失効と同じ操作ではない |
 | 外部 OAuth 接続を切断する | 本人とコネクタ | 次の代理実行から停止。ほかの本人の接続は維持 |
-| TokenVault コネクタを無効化する | 全利用者のそのコネクタ | 新しい連携と次の代理実行を停止。接続を保持する |
+| UpstreamOAuth コネクタを無効化する | 全利用者のそのコネクタ | 新しい連携と次の代理実行を停止。接続を保持する |
 | ワークロードの信頼や関連付けを無効化する | その証明を使う以後の認証と交換 | 発行済みトークンを止める操作は別途必要 |
 | Agent の資格情報の紐付けを解除する | その紐付けと、発行時に Agent が関わったトークン | Agent の失効エポックが進み、既発行トークンもオンライン判定で失効。解除した OAuth クライアント自体の管理も別に行う |
 | Agent を無効化する | その Agent と、発行に関わる委任の連鎖 | 新しい発行と既発行トークンのオンライン利用を停止。有効化後は新しい発行が必要 |
@@ -137,7 +137,7 @@ Gateway のログには評価応答と同じリクエスト ID が残るため�
 | 人の承認 | `BackchannelAuthRequested`、`BackchannelAuthApproved`、評価結果の承認 ID と `operation_digest` |
 | 操作の判定 | `ResourceAccessEvaluated` の `requestId`、主体、Agent、行為者の連鎖、条件のバージョンと結果 |
 | Gateway | `forwarded`、`denied`、`input_required`、`approval_outcome_unknown` など。Envoy 構成では `permitted` |
-| 外部サービス | `TokenVaultExecutionPerformed`、`TokenVaultExecutionDenied`、本人の接続の状態 |
+| 外部サービス | `UpstreamOAuthExecutionPerformed`、`UpstreamOAuthExecutionDenied`、本人の接続の状態 |
 | アプリ間 | 発行元の `IdJagIssued`、受け入れ先の `IdJagRedeemed` または `IdJagRejected` |
 | 停止 | `AgentDisabled`、`AgentEnabled`、`AgentKilled`、`RevocationEpochAdvanced`、`AgentAccessRevoked` |
 | 影響の説明 | `PermissionImpactChanged` と対象の登録内容 |
@@ -174,7 +174,7 @@ Shared Signals の送信ストリームを設定すると、Agent の失効を�
 | ツールが実行できるはずなのに拒否 | Gateway の規則にツールと変更度があるか、Agent の割当がその変更度を覆うか、トークンが段階のスコープを持つか（`insufficient_scope` ならトークンを取り直す）、対象を許可したか |
 | 停止したのに動く | Gateway を迂回していないか、判定をキャッシュしていないか、JWT の署名だけで許可していないか、停止前に開始した処理ではないか |
 | `approval_already_used` または結果不明 | 自動再送を止め、承認 ID と digest で上流の実行結果を確認する |
-| TokenVault の 404 / 409 | 本人の接続とコネクタがあるか、有効か、再認可待ちか |
+| UpstreamOAuth の 404 / 409 | 本人の接続とコネクタがあるか、有効か、再認可待ちか |
 | マネージド MCP の上流接続に失敗 | HTTPS の公開アドレスか、DNS が非公開アドレスを含まないか、上流認証と専用 JKT、外部接続の規則が合うか |
 | 再起動後のデモだけ失敗 | 使い捨てのデータと鍵が作り直されるため、古い ID やトークンを使わず設定からやり直す |
 
@@ -191,7 +191,7 @@ Shared Signals の送信ストリームを設定すると、Agent の失効を�
 | 設定済みの開始点 | `mise run test-ui-e2e-file -- tests/e2e/agent-demo-preconfigured.spec.ts` | 一括準備した値と対象別の拒否 |
 | 実在の Envoy | `mise run test-envoy-mcp-gateway` | 配布設定の拒否、ヘッダー、経路、Gateway 障害時の挙動。Docker が必要 |
 
-本人の付与、ID-JAG、操作承認、マネージド MCP、TokenVault、ワークロードの個別検証は各ページのコマンドを使う。
+本人の付与、ID-JAG、操作承認、マネージド MCP、UpstreamOAuth、ワークロードの個別検証は各ページのコマンドを使う。
 ブラウザーと HTTP 統合テストには localhost の待受けが必要であり、実行環境のサンドボックスが禁止する場合は、その外で実行する。
 テスト用 IdP や上流の合格と、実際の外部サービスへ接続した結果は区別して記録する。
 

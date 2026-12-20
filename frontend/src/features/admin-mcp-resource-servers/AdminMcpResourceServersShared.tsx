@@ -46,7 +46,7 @@ export type FormState = {
   scopeHints: NonNullable<McpResourceServer['scope_hints']>
   hostingMode: 'managed' | 'self_hosted'
   upstreamURL: string
-  upstreamAuthentication: 'token_exchange' | 'token_vault'
+  upstreamAuthentication: 'token_exchange' | 'upstream_oauth'
   connectorId: string
   allowedOrigins: string
   gatewayRules: Record<string, GatewayToolRule>
@@ -180,7 +180,7 @@ export function hostingInput(form: FormState): McpResourceServer['hosting'] {
   return {
     upstream_url: form.upstreamURL.trim(),
     authentication: form.upstreamAuthentication,
-    ...(form.upstreamAuthentication === 'token_vault'
+    ...(form.upstreamAuthentication === 'upstream_oauth'
       ? { connector_id: form.connectorId.trim() }
       : {}),
     allowed_origins: form.allowedOrigins.split(/\s+/).filter(Boolean),
@@ -570,14 +570,14 @@ export function GatewayUpstreamFields({
               }
               options={[
                 { value: 'token_exchange', label: t.exchangeAuthentication },
-                { value: 'token_vault', label: t.vaultAuthentication },
+                { value: 'upstream_oauth', label: t.vaultAuthentication },
               ]}
             />
             <p className="text-xs text-slate-500">
               {form.upstreamAuthentication === 'token_exchange' ? t.exchangeHelp : t.vaultHelp}
             </p>
           </div>
-          {form.upstreamAuthentication === 'token_vault' ? (
+          {form.upstreamAuthentication === 'upstream_oauth' ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="connector-id" required>
                 {t.connectorID}

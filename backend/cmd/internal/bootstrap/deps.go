@@ -27,7 +27,7 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/sourcing"
 	"github.com/ambi/idmagic/backend/tenancy"
-	"github.com/ambi/idmagic/backend/tokenvault"
+	"github.com/ambi/idmagic/backend/upstreamoauth"
 	"github.com/ambi/idmagic/backend/workloadidentity"
 	"github.com/ambi/idmagic/backend/wsfederation"
 )
@@ -53,7 +53,7 @@ type Dependencies struct {
 	ApiTokens        apitoken.Module
 	Jobs             jobs.Module
 	Provisioning     provisioning.Module
-	TokenVault       tokenvault.Module
+	UpstreamOAuth    upstreamoauth.Module
 	WorkloadIdentity workloadidentity.Module
 	SharedSignals    sharedsignals.Module
 	AccessControl    accesscontrol.Module
@@ -65,9 +65,10 @@ type Dependencies struct {
 	SecurityNotifications SecurityNotificationConfig
 	// Issuer はこのデプロイメントの公開 URL で、SET の `iss` に使う。トークンを発行しない
 	// worker も、失効を外部へ伝える SET に署名するので同じ値を持つ。
-	Issuer string
-	Close  func()
-	DbPing func(context.Context) error
+	Issuer           string
+	TenantBaseDomain string
+	Close            func()
+	DbPing           func(context.Context) error
 	// SeedRequestLock は PostgreSQL 構成で適用と再計画の間、専用セッションの排他を保つ。
 	SeedRequestLock func(context.Context, seedingdomain.Request, func(context.Context) error) error
 }
@@ -113,6 +114,7 @@ func Assemble(ctx context.Context, cfg SharedConfig) (*Dependencies, error) {
 	}
 	deps.Authentication.WebAuthnRP = rp
 	deps.Issuer = cfg.Issuer
+	deps.TenantBaseDomain = cfg.TenantBaseDomain
 	if cfg.AuditExportPolicy.MaxEvents > 0 {
 		deps.Audit.ExportPolicy = cfg.AuditExportPolicy
 	}

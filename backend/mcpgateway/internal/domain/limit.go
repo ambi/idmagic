@@ -17,6 +17,7 @@ const (
 // Principal は検証したトークンの、上限の単位の値を導くクレームである。
 type Principal struct {
 	Subject    string
+	ClientID   string
 	Type       string
 	AgentID    string
 	AgentChain []string

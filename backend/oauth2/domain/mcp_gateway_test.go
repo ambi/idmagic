@@ -14,7 +14,7 @@ func validManagedGateway() McpGateway {
 		TenantID: "tenant-1", ID: "gateway-1", Name: "Gateway", Hosting: McpGatewayManaged, ClientID: "evaluator",
 		Upstreams: []McpGatewayUpstream{
 			{Path: "docs", ResourceServerID: "rs-docs", UpstreamURL: "https://docs.example/mcp", Authentication: "token_exchange"},
-			{Path: "mail", ResourceServerID: "rs-mail", UpstreamURL: "https://mail.example/mcp", Authentication: "token_vault", ConnectorID: "c"},
+			{Path: "mail", ResourceServerID: "rs-mail", UpstreamURL: "https://mail.example/mcp", Authentication: "upstream_oauth", ConnectorID: "c"},
 		},
 		Aggregations: []McpGatewayAggregation{{
 			Path: "all", ResourceServerID: "rs-all",
@@ -42,11 +42,11 @@ func TestManagedMcpUpstreamRejectsUnsafeTargets(t *testing.T) {
 		valid        bool
 	}{
 		{"exchange", `{"upstream_url":"https://upstream.example/mcp","authentication":"token_exchange"}`, true},
-		{"vault", `{"upstream_url":"https://upstream.example/mcp","authentication":"token_vault","connector_id":"external"}`, true},
+		{"vault", `{"upstream_url":"https://upstream.example/mcp","authentication":"upstream_oauth","connector_id":"external"}`, true},
 		{"unknown authentication", `{"upstream_url":"https://upstream.example/mcp","authentication":"password"}`, false},
 		{"missing authentication", `{"upstream_url":"https://upstream.example/mcp"}`, false},
 		{"missing upstream", `{"authentication":"token_exchange"}`, false},
-		{"missing connector", `{"upstream_url":"https://upstream.example/mcp","authentication":"token_vault"}`, false},
+		{"missing connector", `{"upstream_url":"https://upstream.example/mcp","authentication":"upstream_oauth"}`, false},
 		{"irrelevant connector", `{"upstream_url":"https://upstream.example/mcp","authentication":"token_exchange","connector_id":"external"}`, false},
 		{"http", `{"upstream_url":"http://upstream.example/mcp","authentication":"token_exchange"}`, false},
 		{"userinfo", `{"upstream_url":"https://user:secret@upstream.example/mcp","authentication":"token_exchange"}`, false},
@@ -127,7 +127,7 @@ func TestTokenExchangeResourceFollowsTheUpstream(t *testing.T) {
 		t.Errorf("managed token_exchange = %q", got)
 	}
 	if got := managed.Upstreams[1].TokenExchangeResource(); got != "" {
-		t.Errorf("managed token_vault = %q", got)
+		t.Errorf("managed upstream_oauth = %q", got)
 	}
 }
 
@@ -143,7 +143,7 @@ func TestDiscoveryTargetFollowsTheUpstream(t *testing.T) {
 		t.Fatalf("token_exchange = %q %v", target, ok)
 	}
 	if _, ok := managed.DiscoveryTarget(managed.Upstreams[1], server); ok {
-		t.Fatal("token_vault is discoverable")
+		t.Fatal("upstream_oauth is discoverable")
 	}
 }
 

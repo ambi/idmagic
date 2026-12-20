@@ -43,7 +43,7 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 		TenantID: f.TenantID, ID: f.NewID(), Name: "Managed", Hosting: oauthdomain.McpGatewayManaged, ClientID: "client-" + f.NewID(),
 		Upstreams: []oauthdomain.McpGatewayUpstream{
 			{
-				Path: "docs", ResourceServerID: docs, UpstreamURL: "https://docs.example/mcp", Authentication: "token_vault",
+				Path: "docs", ResourceServerID: docs, UpstreamURL: "https://docs.example/mcp", Authentication: "upstream_oauth",
 				ConnectorID: "connector-1", AllowedOrigins: []string{"https://app.example"},
 				GatewayRules: map[string]rules.ToolRule{
 					"pay": {
@@ -54,7 +54,7 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 				},
 			},
 			{
-				Path: "mail", ResourceServerID: mail, UpstreamURL: "https://mail.example/mcp", Authentication: "token_vault",
+				Path: "mail", ResourceServerID: mail, UpstreamURL: "https://mail.example/mcp", Authentication: "upstream_oauth",
 				ConnectorID: "connector-2", AllowedOrigins: []string{"https://app.example", "https://mail.example"},
 				GatewayRules: map[string]rules.ToolRule{"send": {
 					Impact: rules.ImpactReversible, DenyWhen: "arguments.to == \"\"", RequireApprovalWhen: "arguments.external == true",

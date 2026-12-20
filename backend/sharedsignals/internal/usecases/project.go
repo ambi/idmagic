@@ -78,7 +78,7 @@ func projectSessionRevoked(ctx context.Context, deps ProjectorDeps, caepEvent ss
 		return err
 	}
 	for _, stream := range streams {
-		if stream.Direction != ssdomain.SsfStreamDirectionTransmit || !stream.IsEnabled() || !stream.Subscribes(ssdomain.CaepEventTypeSessionRevoked) {
+		if stream.Direction != ssdomain.SsfStreamDirectionTransmit || !stream.IsEnabled() || !stream.Subscribes(caepEvent.EventType) {
 			continue
 		}
 		if err := deliverToStream(ctx, deps, stream, caepEvent, at); err != nil {
@@ -86,6 +86,11 @@ func projectSessionRevoked(ctx context.Context, deps ProjectorDeps, caepEvent ss
 		}
 	}
 	return nil
+}
+
+// ProjectAccountLifecycle は RISC の購読者へ利用者の状態変更を配送する。
+func ProjectAccountLifecycle(ctx context.Context, deps ProjectorDeps, tenantID, userID string, kind ssdomain.CaepEventType, at time.Time) error {
+	return projectSessionRevoked(ctx, deps, ssdomain.CaepEvent{EventType: kind, Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: tenantID, PrincipalID: userID}, EventTimestamp: at, InitiatingEntity: ssdomain.InitiatingEntityAdmin}, tenantID, at)
 }
 
 func deliverToStream(ctx context.Context, deps ProjectorDeps, stream *ssdomain.SsfStream, caepEvent ssdomain.CaepEvent, now time.Time) error {

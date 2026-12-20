@@ -689,7 +689,7 @@ type connectInput struct {
 }
 
 // startGateway は配布する形式の設定でゲートウェイを起動する。ツールの変更度は Gateway の規則が持つ (REQ-MCPGATEWAY-019)。
-func (d *demo) startGateway(input connectInput) ([]step, error) {
+func (d *demo) startGateway(ctx context.Context, input connectInput) ([]step, error) {
 	input.GatewayClientID = strings.TrimSpace(input.GatewayClientID)
 	input.GatewaySecret = strings.TrimSpace(input.GatewaySecret)
 	if input.GatewayClientID == "" || input.GatewaySecret == "" {
@@ -722,7 +722,7 @@ idmagic:
 	if err := os.WriteFile(configFile, []byte(config), 0o600); err != nil {
 		return nil, err
 	}
-	loaded, err := mcpgateway.Load(configFile, os.Stdout)
+	loaded, err := mcpgateway.LoadContext(ctx, configFile, os.Stdout)
 	if err != nil {
 		return nil, fmt.Errorf("ゲートウェイの設定を読めません: %w", err)
 	}
@@ -743,7 +743,7 @@ func (d *demo) connect(ctx context.Context, input connectInput) ([]step, error) 
 	}
 	var steps []step
 	if strings.TrimSpace(input.GatewayClientID) != "" || !d.connected() {
-		started, err := d.startGateway(input)
+		started, err := d.startGateway(ctx, input)
 		if err != nil {
 			return nil, err
 		}
@@ -798,7 +798,7 @@ func (d *demo) routes() http.Handler {
 		if err := json.Unmarshal(body, &input); err != nil {
 			return nil, err
 		}
-		steps, err := d.startGateway(input)
+		steps, err := d.startGateway(ctx, input)
 		return map[string]any{"steps": steps}, err
 	}))
 	mux.HandleFunc("POST /api/connect", d.jsonAction(func(ctx context.Context, body []byte) (any, error) {

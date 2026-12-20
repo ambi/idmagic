@@ -23,7 +23,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [SigningKeys](../../modules/signing-keys/pages/README.md) | 3 |
 | [Sourcing](../../modules/sourcing/pages/README.md) | 4 |
 | [Tenancy](../../modules/tenancy/pages/README.md) | 11 |
-| [TokenVault](../../modules/token-vault/pages/README.md) | 3 |
+| [UpstreamOAuth](../../modules/upstream-oauth/pages/README.md) | 3 |
 | [WorkloadIdentity](../../modules/workloadidentity/pages/README.md) | 8 |
 | [WsFederation](../../modules/ws-federation/pages/README.md) | 4 |
 

@@ -243,7 +243,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
 | WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
 | SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports` |
-| TokenVault | `internal` | なし |
+| UpstreamOAuth | `internal` | `backend/upstreamoauth/managed`, `backend/upstreamoauth/selfhost` |
 | McpGateway | `internal` | なし |
 
 ### 検査と負債

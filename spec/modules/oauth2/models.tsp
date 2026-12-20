@@ -250,12 +250,11 @@ model Consent {
 
 union BuiltinAuthorizationDetailType {
   "idmagic_approved_operation",
-  "token_vault_connection",
 }
 
 @doc("RFC 9396 の `authorization_details` の一要素。IdMagic が定義する種類ごとに形を検証する。")
 model AuthorizationDetail {
-  @doc("組み込みの種類（`token_vault_connection`、`idmagic_approved_operation`）の識別子。")
+  @doc("組み込みの種類または管理者が登録した種類の識別子。")
   @minLength(1)
   type: string;
   @doc("RFC 9396：詳細が対象とするリソースサーバーの URI。")
@@ -424,8 +423,8 @@ model McpGatewayUpstream {
   @doc("上流の MCP サーバーの MCP の入口の URL。マネージド型では必須で、セルフホスト型では持たない（セルフホスト型の上流は設定ファイルに書く）。")
   upstream_url?: url;
   @doc("マネージド型の上流の認証の方式。マネージド型では必須である。")
-  authentication?: "token_exchange" | "token_vault";
-  @doc("`token_vault` の上流のコネクタ ID。")
+  authentication?: "token_exchange" | "upstream_oauth";
+  @doc("`upstream_oauth` の上流のコネクタ ID。")
   connector_id?: string;
   @doc("マネージド型の公開 URL が受け入れる `Origin` の値。")
   @maxItems(20)

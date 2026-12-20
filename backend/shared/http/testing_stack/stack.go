@@ -77,7 +77,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/provisioning"
-	"github.com/ambi/idmagic/backend/tokenvault"
+	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
 
@@ -669,7 +669,7 @@ func WithProvisioning() Option {
 	}
 }
 
-// WithTokenVault は TokenVault の経路を配線する。外向きの通信は client を通る。
+// WithUpstreamOAuth は UpstreamOAuth の経路を配線する。外向きの通信は client を通る。
 func WithManagedMcpHTTPClient(client *http.Client) Option {
 	return func(b *builder) { b.deps.OAuth2 = b.deps.OAuth2.WithManagedMcpHTTPClient(client) }
 }
@@ -683,9 +683,9 @@ func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 	return func(b *builder) { b.deps.Admission = budget }
 }
 
-func WithTokenVault(client *http.Client) Option {
+func WithUpstreamOAuth(client *http.Client) Option {
 	return func(b *builder) {
-		b.deps.TokenVault = tokenvault.NewMemoryModule().WithUpstreamHTTPClient(client)
+		b.deps.UpstreamOAuth = upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(client)
 	}
 }
 

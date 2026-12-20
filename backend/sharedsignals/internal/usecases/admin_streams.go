@@ -242,6 +242,11 @@ func RegisterSsfReceiverStream(ctx context.Context, deps AdminStreamDeps, in Reg
 	if err := validateEventTypes(in.EventTypes); err != nil {
 		return nil, err
 	}
+	for _, kind := range in.EventTypes {
+		if kind.IsRISC() {
+			return nil, ErrEventTypeInvalid
+		}
+	}
 	if in.TrustedIssuer == "" || !strings.HasPrefix(in.TrustedIssuer, "https://") {
 		return nil, ErrTrustedIssuerInvalid
 	}

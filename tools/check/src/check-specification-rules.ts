@@ -43,7 +43,7 @@ const EARS_MODULES = new Set<string>([
   'identity-governance',
   'jobs',
   'provisioning',
-  'token-vault',
+  'upstream-oauth',
   'system',
   'frontend',
   'authentication',

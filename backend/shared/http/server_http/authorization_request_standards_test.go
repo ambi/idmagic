@@ -53,7 +53,7 @@ const (
 	arPassword     = "authorization-request-password-1234"
 	arScope        = "openid profile payments"
 	arResource     = "https://api.example/payments"
-	arDetailType   = spec.TokenVaultConnectionDetailType
+	arDetailType   = "example_payment"
 )
 
 // countingRequestStore は保存された認可リクエストを数える。「拒否したリクエストは
@@ -76,6 +76,24 @@ type arFixture struct {
 	clients  oauthports.OAuth2ClientRepository
 	consents oauthports.ConsentRepository
 	par      oauthports.PARStore
+}
+
+type arDetailRepository struct {
+	definition *oauthdomain.AuthorizationDetailType
+}
+
+func (r arDetailRepository) ListAll(_ context.Context, tenantID string) ([]*oauthdomain.AuthorizationDetailType, error) {
+	if r.definition.TenantID != tenantID {
+		return nil, nil
+	}
+	return []*oauthdomain.AuthorizationDetailType{r.definition}, nil
+}
+
+func (r arDetailRepository) FindByType(_ context.Context, tenantID, name string) (*oauthdomain.AuthorizationDetailType, error) {
+	if r.definition.TenantID != tenantID || r.definition.Type != name {
+		return nil, nil //nolint:nilnil // 未登録の種類を返す契約。
+	}
+	return r.definition, nil
 }
 
 // newAuthorizationRequestFixture は本番と同じ Register で認可・トークン・PAR・登録の
@@ -114,7 +132,14 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 
-	detailTypes := oauth2.NewMemoryModule().AuthzDetailTypeRepo
+	detailTypes := arDetailRepository{definition: &oauthdomain.AuthorizationDetailType{
+		TenantID: tenancydomain.DefaultTenantID, Type: arDetailType, State: oauthdomain.DetailTypeEnabled,
+		Schema: oauthdomain.AuthorizationDetailsSchema{Rules: []oauthdomain.AuthorizationDetailFieldRule{
+			{Name: "identifier", Semantics: oauthdomain.DetailFieldExact, Required: true},
+			{Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true},
+			{Name: "locations", Semantics: oauthdomain.DetailFieldSet, Required: true},
+		}},
+	}}
 
 	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{

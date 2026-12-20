@@ -96,7 +96,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
 | [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
 | [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効 |
-| [TokenVault](token-vault/README.md) | `backend/tokenvault` | 外部サービスのコネクタと本人の接続、上流トークンの保管と更新、Agent の要求の代理実行 |
+| [UpstreamOAuth](upstream-oauth/README.md) | `backend/upstreamoauth` | Gateway の共通部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
 | [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 利用者の環境で既存の MCP サーバーの手前に置き、IdMagic の評価が許可した要求だけを転送する別配布の実行単位 |
 
 ### モジュールの間の依存

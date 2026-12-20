@@ -1773,7 +1773,17 @@ CREATE TABLE lifecycle_workflow_steps (
     CONSTRAINT lifecycle_workflow_steps_run_fkey FOREIGN KEY (run_id) REFERENCES lifecycle_workflow_runs(id) ON DELETE CASCADE
 );
 
-CREATE TABLE token_vault_connectors (
+CREATE TABLE upstream_oauth_subjects (
+    tenant_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('active', 'disabled', 'purged')),
+    event_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (tenant_id, user_id),
+    CONSTRAINT upstream_oauth_subjects_tenant_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+
+CREATE TABLE upstream_oauth_connectors (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     name TEXT NOT NULL,
@@ -1791,13 +1801,13 @@ CREATE TABLE token_vault_connectors (
     version BIGINT NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT token_vault_connectors_tenant_id_fkey
+    CONSTRAINT upstream_oauth_connectors_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
-    CONSTRAINT token_vault_connectors_tenant_name_key UNIQUE (tenant_id, name),
-    CONSTRAINT token_vault_connectors_tenant_id_id_key UNIQUE (tenant_id, id)
+    CONSTRAINT upstream_oauth_connectors_tenant_name_key UNIQUE (tenant_id, name),
+    CONSTRAINT upstream_oauth_connectors_tenant_id_id_key UNIQUE (tenant_id, id)
 );
 
-CREATE TABLE token_vault_connections (
+CREATE TABLE upstream_oauth_connections (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     connector_id UUID NOT NULL,
@@ -1813,21 +1823,21 @@ CREATE TABLE token_vault_connections (
     last_used_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT token_vault_connections_connector_fkey
-        FOREIGN KEY (tenant_id, connector_id) REFERENCES token_vault_connectors(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT token_vault_connections_user_fkey
+    CONSTRAINT upstream_oauth_connections_connector_fkey
+        FOREIGN KEY (tenant_id, connector_id) REFERENCES upstream_oauth_connectors(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT upstream_oauth_connections_user_fkey
         FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT token_vault_connections_owner_key UNIQUE (tenant_id, connector_id, user_id),
-    CONSTRAINT token_vault_connections_tokens_check
+    CONSTRAINT upstream_oauth_connections_owner_key UNIQUE (tenant_id, connector_id, user_id),
+    CONSTRAINT upstream_oauth_connections_tokens_check
         CHECK (status = 'active' AND access_token_ciphertext IS NOT NULL AND token_key_version IS NOT NULL
             OR status = 'reauthorization_required' AND access_token_ciphertext IS NULL
                 AND refresh_token_ciphertext IS NULL AND token_key_version IS NULL)
 );
 
-CREATE INDEX token_vault_connections_user_idx ON token_vault_connections (tenant_id, user_id);
-CREATE INDEX token_vault_connections_key_version_idx ON token_vault_connections (tenant_id, token_key_version);
+CREATE INDEX upstream_oauth_connections_user_idx ON upstream_oauth_connections (tenant_id, user_id);
+CREATE INDEX upstream_oauth_connections_key_version_idx ON upstream_oauth_connections (tenant_id, token_key_version);
 
-CREATE TABLE token_vault_attempts (
+CREATE TABLE upstream_oauth_attempts (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
     connector_id UUID NOT NULL,
@@ -1837,12 +1847,12 @@ CREATE TABLE token_vault_attempts (
     verifier_ciphertext BYTEA NOT NULL,
     requested_scopes JSONB NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT token_vault_attempts_connector_fkey
-        FOREIGN KEY (tenant_id, connector_id) REFERENCES token_vault_connectors(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT token_vault_attempts_user_fkey
+    CONSTRAINT upstream_oauth_attempts_connector_fkey
+        FOREIGN KEY (tenant_id, connector_id) REFERENCES upstream_oauth_connectors(tenant_id, id) ON DELETE CASCADE,
+    CONSTRAINT upstream_oauth_attempts_user_fkey
         FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT token_vault_attempts_owner_key UNIQUE (tenant_id, connector_id, user_id),
-    CONSTRAINT token_vault_attempts_state_key UNIQUE (tenant_id, state_hash)
+    CONSTRAINT upstream_oauth_attempts_owner_key UNIQUE (tenant_id, connector_id, user_id),
+    CONSTRAINT upstream_oauth_attempts_state_key UNIQUE (tenant_id, state_hash)
 );
 
 CREATE TABLE provisioning_connections (

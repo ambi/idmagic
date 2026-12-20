@@ -271,7 +271,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	if err := admin.post(ctx, "/api/admin/v1/mcp-gateways", map[string]any{"name": demoConnectionName, "hosting": "self_hosted", "client_id": application.ClientID, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server.ID}}}, nil); err != nil {
 		return nil, nil, err
 	}
-	steps, err := d.startGateway(connectInput{GatewayClientID: application.ClientID, GatewaySecret: application.ClientSecret})
+	steps, err := d.startGateway(ctx, connectInput{GatewayClientID: application.ClientID, GatewaySecret: application.ClientSecret})
 	if err != nil {
 		return nil, nil, err
 	}

@@ -12,8 +12,7 @@ type BuiltinAuthorizationDetailTypes struct{}
 
 func (b BuiltinAuthorizationDetailTypes) ListAll(ctx context.Context, tenantID string) ([]*oauthdomain.AuthorizationDetailType, error) {
 	operation, _ := b.FindByType(ctx, tenantID, spec.ApprovedOperationDetailType)
-	connection, _ := b.FindByType(ctx, tenantID, spec.TokenVaultConnectionDetailType)
-	return []*oauthdomain.AuthorizationDetailType{operation, connection}, nil
+	return []*oauthdomain.AuthorizationDetailType{operation}, nil
 }
 
 func (BuiltinAuthorizationDetailTypes) FindByType(_ context.Context, tenantID, name string) (*oauthdomain.AuthorizationDetailType, error) {
@@ -23,13 +22,6 @@ func (BuiltinAuthorizationDetailTypes) FindByType(_ context.Context, tenantID, n
 	}
 	switch name {
 	case spec.ApprovedOperationDetailType:
-		return &definition, nil
-	case spec.TokenVaultConnectionDetailType:
-		definition.Schema.Rules = []oauthdomain.AuthorizationDetailFieldRule{
-			{Name: "identifier", Semantics: oauthdomain.DetailFieldExact, Required: true},
-			{Name: "actions", Semantics: oauthdomain.DetailFieldSet, Required: true},
-			{Name: "locations", Semantics: oauthdomain.DetailFieldSet, Required: true},
-		}
 		return &definition, nil
 	default:
 		return nil, nil //nolint:nilnil // 契約: 見つからない場合は (nil, nil)（AuthorizationDetailTypeRepository の FindByType と同一）。

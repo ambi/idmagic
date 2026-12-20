@@ -83,6 +83,11 @@ func (m Module) AgentRevocationReactor(agents agentports.AgentRepository, keys s
 	})
 }
 
+// ProjectAccountLifecycle は RISC の利用者状態変更を購読中の送信先に配送する。
+func (m Module) ProjectAccountLifecycle(ctx context.Context, keys signingports.KeyStore, issuer, tenantID, userID string, kind ssdomain.CaepEventType, at time.Time) error {
+	return ssusecases.ProjectAccountLifecycle(ctx, ssusecases.ProjectorDeps{StreamRepo: m.StreamRepo, TransmitterConfigRepo: m.TransmitterConfigRepo, DeliveryRepo: m.DeliveryRepo, Signer: &sign_jose.Signer{KeyStore: keys}, Issuer: issuer}, tenantID, userID, kind, at)
+}
+
 type RouteDeps struct {
 	support.Deps
 	*support.Authenticator

@@ -43,7 +43,7 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
             {t.accessTitle}
           </a>
         </li>
-        {hosting?.authentication === 'token_vault' ? (
+        {hosting?.authentication === 'upstream_oauth' ? (
           <li>
             {t.connectionVault}{' '}
             <a className="text-blue-700 underline" href={tenantURL('/account/connections')}>

@@ -49,7 +49,7 @@ var declaredRouteClassRules = []routeClassRule{
 	{path: "/api/account/v1/step-up", exact: false, class: support.PriorityClass("interactive_auth")},
 	{path: "/register", exact: false, class: support.PriorityClass("management")},
 	{path: "/api/admin/v1", exact: false, class: support.PriorityClass("management")},
-	{path: "/api/token-vault", exact: false, class: support.PriorityClass("management")},
+	{path: "/api/upstream-oauth", exact: false, class: support.PriorityClass("management")},
 	{path: "/mcp", exact: false, class: support.PriorityClass("management")},
 	{path: "/api/account/v1", exact: false, class: support.PriorityClass("management")},
 	{path: "/scim/v2", exact: false, class: support.PriorityClass("management")},

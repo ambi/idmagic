@@ -16,6 +16,9 @@ var caepEventTypeURIs = map[ssdomain.CaepEventType]string{
 	ssdomain.CaepEventTypeTokenClaimsChange:    "https://schemas.openid.net/secevent/caep/event-type/token-claims-change",
 	ssdomain.CaepEventTypeCredentialChange:     "https://schemas.openid.net/secevent/caep/event-type/credential-change",
 	ssdomain.CaepEventTypeAssuranceLevelChange: "https://schemas.openid.net/secevent/caep/event-type/assurance-level-change",
+	ssdomain.RiscEventTypeAccountDisabled:      "https://schemas.openid.net/secevent/risc/event-type/account-disabled",
+	ssdomain.RiscEventTypeAccountEnabled:       "https://schemas.openid.net/secevent/risc/event-type/account-enabled",
+	ssdomain.RiscEventTypeAccountPurged:        "https://schemas.openid.net/secevent/risc/event-type/account-purged",
 }
 
 func caepEventTypeURI(t ssdomain.CaepEventType) string {
@@ -69,6 +72,11 @@ func BuildAndSignSecurityEventToken(ctx context.Context, signer ssports.Security
 		"aud":    audience,
 		"sub_id": ssdomain.OpaqueSubjectID(event.Subject.PrincipalID),
 		"events": map[string]any{caepEventTypeURI(event.EventType): eventClaims},
+	}
+	if event.EventType.IsRISC() {
+		claims["sub_id"] = map[string]any{"format": "iss_sub", "iss": issuer, "sub": event.Subject.PrincipalID}
+		claims["events"] = map[string]any{caepEventTypeURI(event.EventType): map[string]any{}}
+		claims["toe"] = float64(event.EventTimestamp.UnixMicro()) / 1e6
 	}
 	compact, err := signer.Sign(ctx, event.Subject.TenantID, claims)
 	if err != nil {

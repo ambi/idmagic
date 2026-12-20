@@ -7,13 +7,12 @@ package spec
 // AuthorizationDetail（複数 context 予定の型から参照されるため shared に残置）が残る。
 
 const (
-	TokenVaultConnectionDetailType = "token_vault_connection"
-	ApprovedOperationDetailType    = "idmagic_approved_operation"
+	ApprovedOperationDetailType = "idmagic_approved_operation"
 )
 
 // IsBuiltinAuthorizationDetailType は製品が意味を定める認可詳細の種類を判定する。
 func IsBuiltinAuthorizationDetailType(name string) bool {
-	return name == TokenVaultConnectionDetailType || name == ApprovedOperationDetailType
+	return name == ApprovedOperationDetailType
 }
 
 // AuthorizationDetail は RFC 9396 の authorization_details の一要素である。

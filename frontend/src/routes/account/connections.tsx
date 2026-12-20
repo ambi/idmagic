@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listMyTokenVaultConnections } from '../../api/account'
+import { listMyUpstreamOAuthConnections } from '../../api/account'
 import { AccountConnectionsPage } from '../../features/account/AccountConnectionsPage'
 import { hasAdminRole, requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
@@ -13,7 +13,7 @@ export const Route = createFileRoute('/account/connections')({
     return {
       csrfToken: account.csrf_token,
       username: account.preferred_username ?? 'account',
-      connections: await listMyTokenVaultConnections(),
+      connections: await listMyUpstreamOAuthConnections(),
       isAdmin: hasAdminRole(account.roles),
     }
   },

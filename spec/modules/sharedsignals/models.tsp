@@ -67,12 +67,15 @@ enum SsfStreamStatus {
 }
 
 
-@doc("実装済みの CAEP のイベントの種類。")
+@doc("実装済みの CAEP と RISC のイベントの種類。")
 enum CaepEventType {
   session_revoked: "session-revoked",
   token_claims_change: "token-claims-change",
   credential_change: "credential-change",
   assurance_level_change: "assurance-level-change",
+  account_disabled: "account-disabled",
+  account_enabled: "account-enabled",
+  account_purged: "account-purged",
 }
 
 

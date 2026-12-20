@@ -2,6 +2,9 @@ package usecases_test
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +16,42 @@ import (
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
 	"github.com/ambi/idmagic/backend/signingkeys"
 )
+
+//spec:covers REQ-SHAREDSIGNALS-020: RISC の購読先だけに正規の主体とイベント URI を配送する。
+func TestProjectAccountLifecycle(t *testing.T) {
+	deps, streams, configs, deliveries := newProjectorDeps(t)
+	seedTransmitStream(t, streams, configs, "risc", ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.RiscEventTypeAccountPurged})
+	seedTransmitStream(t, streams, configs, "caep", ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
+	if err := ssusecases.ProjectAccountLifecycle(t.Context(), deps, projectTestTenantID, "user-one", ssdomain.RiscEventTypeAccountPurged, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := deliveries.ListByStream(t.Context(), projectTestTenantID, "risc")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("deliveries=%v err=%v", rows, err)
+	}
+	parts := strings.Split(rows[0].Set.Compact, ".")
+	if len(parts) != 3 {
+		t.Fatal("expected signed JWT")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims struct {
+		Subject map[string]any `json:"sub_id"`
+		Events  map[string]any `json:"events"`
+	}
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims.Subject["format"] != "iss_sub" || claims.Subject["iss"] != deps.Issuer || claims.Subject["sub"] != "user-one" || claims.Events["https://schemas.openid.net/secevent/risc/event-type/account-purged"] == nil {
+		t.Fatalf("claims=%s", raw)
+	}
+	other, err := deliveries.ListByStream(t.Context(), projectTestTenantID, "caep")
+	if err != nil || len(other) != 0 {
+		t.Fatalf("other=%v err=%v", other, err)
+	}
+}
 
 func newProjectorDeps(t *testing.T) (ssusecases.ProjectorDeps, *ssmemory.SsfStreamRepository, *ssmemory.SsfTransmitterConfigRepository, *ssmemory.SecurityEventDeliveryRepository) {
 	t.Helper()
