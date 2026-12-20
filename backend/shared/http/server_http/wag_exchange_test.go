@@ -192,6 +192,26 @@ func TestWAGProviderKeepsPolicyIDsAcrossUpdates(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-111, REQ-OAUTH2-137: 束縛が必須の接続先への WAG は拒否し、同じアサーションを Bearer の接続先で償還できる。
+func TestWAGResourceDPoPRefusalDoesNotConsumeAssertion(t *testing.T) {
+	f := newWAGFixture(t)
+	f.setEnabled(wagRealm, true)
+	f.registerProvider(wagRealm, f.key)
+	id := f.registerResource(wagRealm)
+	path := "/api/admin/v1/mcp-resource-servers/" + id
+	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"dpop_bound_access_tokens_required": true}), http.StatusOK)
+	assertion := f.assertion(wagRealm, f.key, "binding-refusal", nil)
+	denied := requireWAGStatus(t, f.exchange(wagRealm, assertion, wagResource, wagScope), http.StatusBadRequest)
+	if denied["error"] != "invalid_target" {
+		t.Fatalf("refusal=%v", denied)
+	}
+	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"dpop_bound_access_tokens_required": false}), http.StatusOK)
+	issued := requireWAGStatus(t, f.exchange(wagRealm, assertion, wagResource, wagScope), http.StatusOK)
+	if issued["token_type"] != "Bearer" {
+		t.Fatalf("token_type=%v", issued["token_type"])
+	}
+}
+
 type wagFixture struct {
 	t       *testing.T
 	stack   *stack.Stack
@@ -251,12 +271,11 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 	requireWAGStatus(f.t, f.admin(realm, http.MethodPut, wagSettingsPath, map[string]bool{"enabled": enabled}), http.StatusOK)
 }
 
-func (f *wagFixture) registerResource(realm string) {
+func (f *wagFixture) registerResource(realm string) string {
 	f.t.Helper()
-	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope},
-	}), http.StatusCreated)
+	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}}), http.StatusCreated)
 	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "WAG test gateway", "hosting": "self_hosted", "client_id": stack.ResourceServerClientID, "upstreams": []any{map[string]any{"path": "wag", "resource_server_id": server["id"]}}}), http.StatusCreated)
+	return setupString(f.t, server, "id")
 }
 
 func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {

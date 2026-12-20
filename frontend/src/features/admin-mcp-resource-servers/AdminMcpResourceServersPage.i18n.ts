@@ -206,6 +206,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     accessRulesInvalidError: '操作の規則は JSON の配列で入力してください。',
     stateLabel: '状態',
     accessTokenTTLLabel: 'アクセストークンの有効期間（秒）',
+    dpopRequiredLabel: 'DPoP の束縛',
+    dpopRequired: '必須',
+    dpopNotRequired: '不要（Bearer）',
+    dpopRequiredHelp:
+      'DPoP を検証できない Gateway では「不要」を選びます。DPoP によるアクセストークンの束縛を行わず、Bearer で発行します。mTLS の束縛とクライアント側の必須設定は維持します。必須の場合も mTLS の束縛で条件を満たします。',
     accessTokenTTLHelp:
       '60〜600 秒。トークンの期限で検証する接続先では、割り当ての縮小と停止が反映されるまでの遅れの上限になります。変更は次のトークン発行から適用されます。',
     update: '更新',
@@ -481,6 +486,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     accessRulesInvalidError: 'Enter the operation rules as a JSON array.',
     stateLabel: 'State',
     accessTokenTTLLabel: 'Access token lifetime (seconds)',
+    dpopRequiredLabel: 'DPoP binding',
+    dpopRequired: 'Required',
+    dpopNotRequired: 'Not required (Bearer)',
+    dpopRequiredHelp:
+      'Select Not required for gateways that cannot verify DPoP. DPoP proofs then result in Bearer access tokens. mTLS binding and client-required constraints remain enforced. mTLS binding also satisfies Required.',
     accessTokenTTLHelp:
       '60–600 seconds. For resources that enforce token expiration, this bounds the delay before reduced access or suspension takes effect. Changes apply to newly issued tokens.',
     update: 'Update',

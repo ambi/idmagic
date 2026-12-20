@@ -35,6 +35,8 @@ func (r *McpResourceServerRepository) Seed(m *oauthdomain.McpResourceServer) {
 
 func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpResourceServer {
 	cloned := *m
+	required := m.RequiresDPoP()
+	cloned.DPoPRequired = &required
 	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
 	cloned.Scopes = slices.Clone(m.Scopes)
 	cloned.AIApplicationIDs = slices.Clone(m.AIApplicationIDs)

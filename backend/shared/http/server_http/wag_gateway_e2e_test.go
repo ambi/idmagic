@@ -179,9 +179,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	otherKey := newWAGKey(t)
 	other := &wagFixture{t: t, stack: f.s, key: otherKey, cookies: f.wag.cookies}
 	other.setEnabled(stack.OtherRealm, true)
-	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read"},
-	}), http.StatusCreated)
+	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read"}}), http.StatusCreated)
 	created := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, wagProvidersPath, wagGatewayProvider(other, stack.OtherRealm)), http.StatusCreated)
 	if created["policies"].([]any)[0].(map[string]any)["id"] == f.policy {
 		t.Fatal("policy id is shared across tenants")

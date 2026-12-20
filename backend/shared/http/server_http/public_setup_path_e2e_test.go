@@ -215,7 +215,7 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 func (f *publicSetupPath) resource(t *testing.T, evaluator string) {
 	t.Helper()
 	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Public documents", "resource": setupResource, "scopes": []string{"read"},
+		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read"},
 		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"read"}}},
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID = setupString(t, result, "id")

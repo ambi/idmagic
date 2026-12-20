@@ -54,6 +54,7 @@ export type FormState = {
   resource: string
   name: string
   accessTokenTTLSeconds: string
+  dpopRequired: boolean
   scopes: string
   clientId: string
   accessRules: string
@@ -80,6 +81,7 @@ export const emptyForm: FormState = {
   resource: '',
   name: '',
   accessTokenTTLSeconds: '600',
+  dpopRequired: true,
   scopes: '',
   clientId: NEW_EVALUATOR,
   accessRules: '',
@@ -102,6 +104,7 @@ export function toForm(resourceServer: McpResourceServer): FormState {
     resource: resourceServer.resource,
     name: resourceServer.name,
     accessTokenTTLSeconds: String(resourceServer.access_token_ttl_seconds ?? 600),
+    dpopRequired: resourceServer.dpop_bound_access_tokens_required ?? true,
     scopes: resourceServer.scopes.join(' '),
     clientId: resourceServer.client_id ?? '',
     accessRules: rules.length > 0 ? JSON.stringify(rules, null, 2) : '',
@@ -671,6 +674,19 @@ export function McpResourceServerFormFields({
         />
         <FieldError form={validation} name="accessTokenTTLSeconds" />
         <p className="text-xs leading-5 text-slate-500">{t.accessTokenTTLHelp}</p>
+      </div>
+      <div className="flex flex-col gap-1.5 md:col-span-2">
+        <Label htmlFor="dpop-required">{t.dpopRequiredLabel}</Label>
+        <Select
+          id="dpop-required"
+          value={String(form.dpopRequired)}
+          onValueChange={(next) => onChange({ ...form, dpopRequired: next === 'true' })}
+          options={[
+            { value: 'true', label: t.dpopRequired },
+            { value: 'false', label: t.dpopNotRequired },
+          ]}
+        />
+        <p className="text-xs leading-5 text-slate-500">{t.dpopRequiredHelp}</p>
       </div>
       <details className="text-sm md:col-span-2" open={form.scopes.trim() !== ''}>
         <summary className="cursor-pointer text-slate-600">{t.scopesAdvanced}</summary>

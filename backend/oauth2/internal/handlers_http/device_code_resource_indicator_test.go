@@ -125,7 +125,7 @@ func TestTokenDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *testing
 func TestTokenDeviceCode_registeredResource_boundAudience(t *testing.T) {
 	repo := oauth2memory.NewMcpResourceServerRepository()
 	repo.Seed(&oauthdomain.McpResourceServer{
-		ID: "rs-1", Resource: "https://mcp.example.com/tools",
+		DPoPRequired: new(false), ID: "rs-1", Resource: "https://mcp.example.com/tools",
 		Name: "Tools", Scopes: []string{"openid"}, State: oauthdomain.McpResourceServerActive,
 	})
 	e, deviceCode := newApprovedDeviceCodeServer(t, repo)

@@ -123,6 +123,15 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 		maxLifetimeSeconds = min(maxLifetimeSeconds, server.TokenLifetimeSeconds())
 	}
 
+	constraint, err := ResolveAccessTokenConstraint(ctx, deps.ResourceServers, tenantID, claims.Resources, client, sc)
+	if err != nil {
+		return nil, err
+	}
+	if claims.Confirmation != nil && sc != nil && constraint == nil {
+		return nil, reject("invalid_grant", "The assertion sender constraint cannot be removed.")
+	}
+	sc = constraint
+
 	policy, err := deps.Policies.FindRedeemPolicyFor(ctx, tenantID, trusted.ProviderID, in.ClientID)
 	if err != nil {
 		return nil, err

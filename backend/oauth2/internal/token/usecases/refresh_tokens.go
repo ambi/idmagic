@@ -153,6 +153,18 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		}
 		return nil, err
 	}
+	constraint := record.SenderConstraint
+	if resourceServer != nil && constraint == nil {
+		if in.ProofJKT != "" {
+			constraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.ProofJKT}
+		} else if in.ProofX5TS256 != "" {
+			constraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.ProofX5TS256}
+		}
+	}
+	accessConstraint, bindingErr := ResourceAccessTokenConstraint(resourceServer, client, constraint)
+	if bindingErr != nil {
+		return nil, bindingErr
+	}
 	var audiences []string
 	if record.Resource != nil {
 		audiences = []string{*record.Resource}
@@ -177,6 +189,7 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 	if err != nil {
 		return nil, err
 	}
+	newTok.Record.SenderConstraint = constraint
 	rotated, err := deps.RefreshStore.Rotate(ctx, record.ID, newTok.Record)
 	if err != nil {
 		return nil, err
@@ -201,7 +214,7 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		Client:             client,
 		Sub:                record.UserID,
 		Scopes:             scopes,
-		SenderConstraint:   record.SenderConstraint,
+		SenderConstraint:   accessConstraint,
 		AuthTime:           authTime,
 		AMR:                record.AMR,
 		ACR:                acr,
@@ -214,12 +227,12 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 	if err != nil {
 		return nil, err
 	}
-	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: record.UserID, Scopes: scopes, SenderConstraint: senderConstraintTag(record.SenderConstraint)})
+	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: record.UserID, Scopes: scopes, SenderConstraint: senderConstraintTag(accessConstraint)})
 	if newTok.Record.Resource != nil {
 		emit(deps.Emit, &oauthdomain.ResourceScopedTokenIssued{At: now, TenantID: tenantID, ClientID: client.ClientID, Resource: *newTok.Record.Resource, Scopes: scopes})
 	}
 
-	tokenType := oauthdomain.PresentationTokenType(record.SenderConstraint)
+	tokenType := oauthdomain.PresentationTokenType(accessConstraint)
 	return &RefreshResult{
 		AccessToken:  access,
 		RefreshToken: newTok.Token,

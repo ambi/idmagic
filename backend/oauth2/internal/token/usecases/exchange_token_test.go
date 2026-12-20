@@ -71,12 +71,13 @@ func newExchangeTokenDeps(t *testing.T, issuer *recordingIssuer, results map[str
 		Introspector: tokenIntrospector{results: results},
 		TokenIssuer:  issuer,
 		McpResourceServerRepo: newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
-			TenantID: kernel.DefaultTenantID,
-			ID:       "rs-api-example",
-			Resource: "https://api.example",
-			Name:     "API Example",
-			Scopes:   []string{"read", "write"},
-			State:    oauthdomain.McpResourceServerActive,
+			TenantID:     kernel.DefaultTenantID,
+			ID:           "rs-api-example",
+			Resource:     "https://api.example",
+			Name:         "API Example",
+			DPoPRequired: new(false),
+			Scopes:       []string{"read", "write"},
+			State:        oauthdomain.McpResourceServerActive,
 		}),
 	}
 }

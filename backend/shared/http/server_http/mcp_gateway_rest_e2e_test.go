@@ -35,7 +35,7 @@ func TestSelfHostedRESTTokenExchange(t *testing.T) {
 	}, f.admin, 201)
 	clientID := setupString(t, registered["client"].(map[string]any), "client_id")
 	secret := setupString(t, registered, "client_secret")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "REST documents", "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "REST documents", "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{
 		"name": "Self-hosted REST", "hosting": "self_hosted", "client_id": clientID,
 		"upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "downstream": map[string]any{"resource": target, "scopes": []string{"read"}}}},

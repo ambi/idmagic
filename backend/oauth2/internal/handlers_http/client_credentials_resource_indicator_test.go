@@ -25,7 +25,7 @@ func TestClientCredentialsResourceTokenLifetime(t *testing.T) {
 		want       int
 	}{{"https://mcp.example.com/short", 60, 60}, {"https://mcp.example.com/default", 0, 600}, {"", 0, 600}} {
 		if tc.resource != "" {
-			f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{ID: tc.resource, Resource: tc.resource, Name: tc.resource, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}, AccessTokenTTLSeconds: tc.configured})
+			f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{DPoPRequired: new(false), ID: tc.resource, Resource: tc.resource, Name: tc.resource, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}, AccessTokenTTLSeconds: tc.configured})
 		}
 		form := url.Values{"client_id": {"client-conf"}, "client_secret": {"secret-conf"}, "grant_type": {"client_credentials"}, "scope": {"openid"}}
 		if tc.resource != "" {
@@ -86,7 +86,7 @@ func TestTokenClientCredentials_unregisteredResource_rejectedAsInvalidTarget(t *
 func TestTokenClientCredentials_registeredResource_boundAudience(t *testing.T) {
 	f := newTokenServer(t)
 	f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{
-		ID:       "rs-1",
+		DPoPRequired: new(false), ID: "rs-1",
 		Resource: "https://mcp.example.com/tools",
 		Name:     "Tools",
 		Scopes:   []string{"openid", "profile"},

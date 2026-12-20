@@ -316,6 +316,8 @@ model McpResourceServer {
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds: int32 = 600;
+  @doc("接続先が DPoP の束縛を求めるか。省略した既存の登録も true として扱う（REQ-OAUTH2-137）。")
+  dpop_bound_access_tokens_required: boolean = true;
   state: McpResourceServerState = McpResourceServerState.Active;
   created_at: utcDateTime;
   updated_at: utcDateTime;
@@ -338,6 +340,7 @@ model ProtectedResourceMetadata {
   scopes_supported: string[];
   bearer_methods_supported: string[] = #["header"];
   dpop_signing_alg_values_supported?: string[];
+  dpop_bound_access_tokens_required?: boolean;
 }
 
 
@@ -359,6 +362,8 @@ model McpResourceServerRequest {
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds?: int32;
+  @doc("DPoP の束縛を求めるか。作成で省くと true、更新で省くと維持する（REQ-OAUTH2-137）。")
+  dpop_bound_access_tokens_required?: boolean;
   state?: McpResourceServerState;
   @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
   @maxItems(50)
@@ -378,6 +383,7 @@ model McpResourceServerResponse {
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds: int32;
+  dpop_bound_access_tokens_required: boolean;
   state: McpResourceServerState;
   @doc("AI アプリとして許可したアプリケーションの ID。削除したアプリケーションの ID は含めない（REQ-OAUTH2-121）。")
   ai_application_ids: string[];

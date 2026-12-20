@@ -140,6 +140,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	var resource string
 	var resourceScopes []string
 	var maxLifetimeSeconds int32
+	var resourceServer *oauthdomain.McpResourceServer
 	if downstream != nil {
 		resource, resourceScopes = downstream.Resource, downstream.Scopes
 	} else {
@@ -162,6 +163,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		// 段階のスコープはすべての接続先が持つ (REQ-OAUTH2-124)。
 		resource, resourceScopes = mcpResourceServer.Resource, append(slices.Clone(mcpResourceServer.Scopes), spec.McpTierScopes...)
 		maxLifetimeSeconds = mcpResourceServer.TokenLifetimeSeconds()
+		resourceServer = mcpResourceServer
 	}
 	if in.RequestedTokenType != "" && in.RequestedTokenType != tokenTypeAccessTokenURN {
 		return reject("", NewOAuthError("invalid_request", "unsupported requested_token_type"))
@@ -372,6 +374,15 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if !bound {
 		return reject(currentActorSub, NewOAuthError("invalid_grant", "The proof does not match the key bound to the subject_token."))
 	}
+
+	if resourceServer != nil && !resourceServer.RequiresDPoP() && subject.SenderConstraint != nil && subject.SenderConstraint.Type == spec.SenderConstraintDPoP {
+		return reject(currentActorSub, NewOAuthError("invalid_grant", "The subject_token sender constraint cannot be removed."))
+	}
+	constraint, bindingErr := ResourceAccessTokenConstraint(resourceServer, client, sc)
+	if bindingErr != nil {
+		return reject(currentActorSub, bindingErr)
+	}
+	sc = constraint
 
 	// --- 本人の代行の付与 (REQ-OAUTH2-060) ---
 	var delegatingAgents []string

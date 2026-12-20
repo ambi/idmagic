@@ -7,6 +7,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 func nonEmpty(values []string) []string {
@@ -60,4 +61,45 @@ func ResolveResourceIndicator(
 		}
 	}
 	return mcp, nil
+}
+
+func ResourceAccessTokenConstraint(server *oauthdomain.McpResourceServer, client *oauthdomain.OAuth2Client, proof *oauthdomain.SenderConstraint) (*oauthdomain.SenderConstraint, *OAuthError) {
+	if server == nil {
+		return proof, nil
+	}
+	if client != nil && client.DpopBoundAccessTokens && (proof == nil || proof.Type != spec.SenderConstraintDPoP || proof.JKT == "") {
+		return nil, NewOAuthError("invalid_request", "The client requires a DPoP-bound access token.")
+	}
+	if proof != nil && proof.Type == spec.SenderConstraintMTLS && proof.X5TS256 != "" {
+		return proof, nil
+	}
+	if server.RequiresDPoP() {
+		if proof == nil || proof.Type != spec.SenderConstraintDPoP || proof.JKT == "" {
+			return nil, NewOAuthError("invalid_request", "The resource requires a DPoP- or mTLS-bound access token.")
+		}
+		return proof, nil
+	}
+	if client != nil && (client.DpopBoundAccessTokens || client.UsesFapi2SecurityProfile()) {
+		return nil, NewOAuthError("invalid_request", "The resource cannot accept the client-required sender constraint.")
+	}
+	return nil, nil
+}
+
+func ResolveAccessTokenConstraint(ctx context.Context, repo oauthports.McpResourceServerRepository, tenantID string, resources []string, client *oauthdomain.OAuth2Client, proof *oauthdomain.SenderConstraint) (*oauthdomain.SenderConstraint, error) {
+	constraint := proof
+	for i, resource := range resources {
+		server, err := ResolveResourceIndicator(ctx, repo, tenantID, []string{resource}, nil)
+		if err != nil {
+			return nil, err
+		}
+		next, bindingErr := ResourceAccessTokenConstraint(server, client, proof)
+		if bindingErr != nil {
+			return nil, bindingErr
+		}
+		if i > 0 && (constraint == nil) != (next == nil) {
+			return nil, NewOAuthError("invalid_target", "The resources require incompatible sender constraints.")
+		}
+		constraint = next
+	}
+	return constraint, nil
 }

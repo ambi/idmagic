@@ -143,7 +143,7 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 
 	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
 	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		ID: "rs-payments", Resource: arResource, Name: "Payments API",
+		DPoPRequired: new(false), ID: "rs-payments", Resource: arResource, Name: "Payments API",
 		Scopes: []string{"openid", "profile", "payments"},
 		State:  oauthdomain.McpResourceServerActive,
 	})

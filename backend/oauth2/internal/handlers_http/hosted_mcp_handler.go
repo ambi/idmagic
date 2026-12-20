@@ -166,6 +166,7 @@ func (d Deps) handleHostedMcpMetadata(c *echo.Context) error {
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{
 		"resource": server.Resource, "authorization_servers": []string{support.RequestIssuer(c, d.Issuer)},
 		"scopes_supported": server.SupportedScopes(), "bearer_methods_supported": []string{"header"}, "dpop_signing_alg_values_supported": []string{"PS256", "ES256"},
+		"dpop_bound_access_tokens_required": server.RequiresDPoP(),
 	})
 }
 

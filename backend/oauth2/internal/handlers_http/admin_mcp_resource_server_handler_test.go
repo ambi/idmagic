@@ -157,6 +157,43 @@ func TestAdminMcpResourceServerAccessTokenTTL(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-137: 接続先の作成で未指定は必須、明示した false は保存し、更新での省略は維持する。
+func TestAdminMcpResourceServerDPoPRequirement(t *testing.T) {
+	e := newAdminMcpResourceServerHandler()
+	csrf, cookie := adminCSRF(t, e)
+	path := "/api/admin/v1/mcp-resource-servers"
+	created := adminJSONRequest(t, e, http.MethodPost, path, csrf, cookie, validMcpResourceServerPayload())
+	var body map[string]any
+	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if created.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != true {
+		t.Fatalf("default: status=%d body=%v", created.Code, body)
+	}
+	path += "/" + body["id"].(string)
+	for _, update := range []map[string]any{{"dpop_bound_access_tokens_required": false}, {"name": "Renamed"}} {
+		got := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, update)
+		clear(body)
+		if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got.Code != http.StatusOK || body["dpop_bound_access_tokens_required"] != false {
+			t.Fatalf("update: status=%d body=%v", got.Code, body)
+		}
+	}
+	payload := validMcpResourceServerPayload()
+	payload["resource"] = "https://mcp.example.com/bearer"
+	payload["dpop_bound_access_tokens_required"] = false
+	got := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
+	clear(body)
+	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != false {
+		t.Fatalf("explicit: status=%d body=%v", got.Code, body)
+	}
+}
+
 func TestAdminRejectsDuplicateResource(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)

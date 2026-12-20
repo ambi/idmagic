@@ -68,6 +68,7 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		ScopeHints:            map[string]*oauthdomain.PermissionImpact{"pay": impact},
 		AIApplicationIDs:      []string{"app-" + id},
 		AccessTokenTTLSeconds: 120,
+		DPoPRequired:          new(true),
 		AccessRules: []oauthdomain.ResourceAccessRule{{
 			ResourceType: "payment", Relation: "payer", Scopes: []string{"pay"},
 		}},

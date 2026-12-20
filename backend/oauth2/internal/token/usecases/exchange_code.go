@@ -128,9 +128,19 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if !user.IsActive() {
 		return nil, NewOAuthError("invalid_grant", "user is disabled")
 	}
+	var sc *oauthdomain.SenderConstraint
+	if in.DpopJKT != "" {
+		sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.DpopJKT}
+	} else if in.MTLSX5TS256 != "" {
+		sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.MTLSX5TS256}
+	}
 	resourceServer, err := findBoundResource(ctx, deps.McpResourceServerRepo, tenantID, rec.Resource)
 	if err != nil {
 		return nil, err
+	}
+	accessConstraint, bindingErr := ResourceAccessTokenConstraint(resourceServer, client, sc)
+	if bindingErr != nil {
+		return nil, bindingErr
 	}
 	redeemed, err := deps.CodeStore.Redeem(ctx, in.Code, now)
 	if err != nil {
@@ -150,13 +160,6 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	rec = redeemed
 	scopes, issueRefresh := oauthdomain.ExchangeScopes(client.GrantTypes, rec.Scopes)
 
-	var sc *oauthdomain.SenderConstraint
-	if in.DpopJKT != "" {
-		sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.DpopJKT}
-	} else if in.MTLSX5TS256 != "" {
-		sc = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.MTLSX5TS256}
-	}
-
 	var audiences []string
 	if rec.Resource != nil {
 		audiences = []string{*rec.Resource}
@@ -165,7 +168,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		Client:               client,
 		Sub:                  user.ID,
 		Scopes:               scopes,
-		SenderConstraint:     sc,
+		SenderConstraint:     accessConstraint,
 		AuthTime:             rec.AuthTime,
 		AMR:                  rec.AMR,
 		ACR:                  optionalValue(rec.ACR),
@@ -183,7 +186,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if err := deps.CodeStore.LinkAccessToken(ctx, rec.Code, jti); err != nil {
 		return nil, err
 	}
-	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: scopes, SenderConstraint: senderConstraintTag(sc)})
+	emit(deps.Emit, &oauthdomain.AccessTokenIssued{At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID, UserID: user.ID, Scopes: scopes, SenderConstraint: senderConstraintTag(accessConstraint)})
 	emit(deps.Emit, &oauthdomain.AuthorizationCodeRedeemed{At: now, TenantID: tenantID, ClientID: client.ClientID, UserID: user.ID})
 	if rec.Resource != nil {
 		emit(deps.Emit, &oauthdomain.ResourceScopedTokenIssued{At: now, TenantID: tenantID, ClientID: client.ClientID, Resource: *rec.Resource, Scopes: scopes})
@@ -240,7 +243,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		}
 	}
 
-	tokenType := oauthdomain.PresentationTokenType(sc)
+	tokenType := oauthdomain.PresentationTokenType(accessConstraint)
 	return &ExchangeCodeOutput{
 		AccessToken:  access,
 		IDToken:      idToken,

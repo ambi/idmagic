@@ -1174,6 +1174,19 @@ description = "Let node-saml judge the SAML responses and logout responses IdMag
 depends = ["setup-tools"]
 run = 'bash scripts/test-saml-consumers.sh'
 
+[tasks.test-agentgateway]
+description = "Verify IdMagic-issued tokens and assignments with a real agentgateway"
+depends = ["setup-tools"]
+env = { AGENTGATEWAY_IMAGE = "cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695" }
+run = '''
+#!/usr/bin/env sh
+set -eu
+VERIFICATION_RUN_ID=$(date +%s)
+export VERIFICATION_RUN_ID
+golangci-lint run --allow-serial-runners --build-tags=agentgateway ./backend/shared/http/server_http
+bun run tools/verification/src/main.ts --require-test TestAgentgatewayEnforcesIdMagicAssignments --report .verification/test-agentgateway.json -- -tags=agentgateway ./backend/shared/http/server_http -run '^TestAgentgatewayEnforcesIdMagicAssignments$'
+'''
+
 [tasks.test-envoy-mcp-gateway]
 description = "Verify the MCP gateway behind a real Envoy loaded with the distributed example configuration"
 depends = ["setup-tools"]

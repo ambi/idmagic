@@ -63,7 +63,7 @@ export async function demonstrateWag(realm: string, tls: { cert: string; key: st
   const client = new Client({ name: "external-workload-demo", version: "1.0.0" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
   try {
     const app = await admin<{ client_id: string }>("POST", "/api/admin/v1/applications", { name: "WAG demo resource", type: "service" });
-    const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { name: "WAG demo MCP", resource, scopes: [scope] });
+    const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false, name: "WAG demo MCP", resource, scopes: [scope] });
     await admin("POST", "/api/admin/v1/mcp-gateways", { name: "WAG demo Gateway", hosting: "self_hosted", client_id: app.client_id, upstreams: [{ path: "wag", resource_server_id: server.id }] });
     await admin("PUT", `${base}/wag-settings`, { enabled: true });
     const provider = await admin<{ id: string }>("POST", `${base}/wag-providers`, {

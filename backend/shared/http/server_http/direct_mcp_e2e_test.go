@@ -18,7 +18,7 @@ func TestDirectMcpConnectionWithoutGateway(t *testing.T) {
 	user := f.user(t, "direct-mcp-owner")
 	const resource = "https://direct.example/mcp"
 	const scope = "tools:read"
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Direct MCP", "resource": resource, "scopes": []string{scope}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Direct MCP", "resource": resource, "scopes": []string{scope}}, f.admin, 201)
 	for _, field := range []string{"client_id", "hosting", "downstream", "gateway_rules", "gateway_dpop_jwk"} {
 		if _, exists := server[field]; exists {
 			t.Fatalf("resource registration contains gateway field %s", field)

@@ -14,6 +14,7 @@ type ProtectedResourceMetadata struct {
 	ScopesSupported               []string `json:"scopes_supported"`
 	BearerMethodsSupported        []string `json:"bearer_methods_supported"`
 	DPoPSigningAlgValuesSupported []string `json:"dpop_signing_alg_values_supported,omitempty"`
+	DPoPRequired                  *bool    `json:"dpop_bound_access_tokens_required,omitempty"`
 }
 
 // BuiltinResource は、認可サーバー自身が保護する realm の API について、管理発行
@@ -54,7 +55,9 @@ func BuildProtectedResourceMetadata(
 	if m == nil || !m.IsActive() {
 		return nil, NewOAuthError("invalid_target", "The resource is not registered or is disabled.")
 	}
+	required := m.RequiresDPoP()
 	return &ProtectedResourceMetadata{
+		DPoPRequired:           &required,
 		Resource:               m.Resource,
 		AuthorizationServers:   []string{issuer},
 		ScopesSupported:        m.SupportedScopes(),

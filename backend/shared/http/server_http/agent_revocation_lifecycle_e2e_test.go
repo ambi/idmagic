@@ -49,7 +49,7 @@ func newAgentRevocationFixtureWith(t *testing.T, extra []stack.Option, agentIDs 
 	s := stack.New(t, options...)
 	now := time.Now().UTC()
 	if err := s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-agent-revocation", Resource: agentRevocationResource,
+		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "mcp-agent-revocation", Resource: agentRevocationResource,
 		Name: "agent revocation", Scopes: []string{"tools:read"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -178,6 +178,18 @@ func (f *agentRevocationFixture) mustExchange(t *testing.T, clientID, subjectTok
 		t.Fatalf("exchange by %s status=%d body=%v", clientID, status, body)
 	}
 	return token
+}
+
+func (f *agentRevocationFixture) requireResourceDPoP(t *testing.T) {
+	t.Helper()
+	server, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
+	if err != nil || server == nil {
+		t.Fatalf("server=%v err=%v", server, err)
+	}
+	server.DPoPRequired = new(true)
+	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *agentRevocationFixture) active(t *testing.T, token string) bool {

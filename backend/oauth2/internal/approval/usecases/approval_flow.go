@@ -316,18 +316,22 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 	if err != nil {
 		return nil, err
 	}
+	var proof *oauthdomain.SenderConstraint
+	if in.ProofJKT != "" {
+		proof = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.ProofJKT}
+	} else if in.ProofX5TS256 != "" {
+		proof = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.ProofX5TS256}
+	}
+	constraint, err := oauthusecases.ResolveAccessTokenConstraint(ctx, deps.ResourceServers, tenantports.TenantID(ctx), audiences, client, proof)
+	if err != nil {
+		return nil, err
+	}
 	consumed, err := deps.Store.Consume(ctx, hash, now)
 	if err != nil {
 		return nil, err
 	}
 	if consumed == nil {
 		return nil, oauthusecases.NewOAuthError("invalid_grant", "auth_req_id was consumed concurrently")
-	}
-	var constraint *oauthdomain.SenderConstraint
-	if in.ProofJKT != "" {
-		constraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.ProofJKT}
-	} else if in.ProofX5TS256 != "" {
-		constraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: in.ProofX5TS256}
 	}
 	authTime := now.Unix()
 	if consumed.DecidedAt != nil {

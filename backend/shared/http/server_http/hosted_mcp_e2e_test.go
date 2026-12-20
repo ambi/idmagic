@@ -96,7 +96,7 @@ func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	register := func(name, resource string) map[string]any {
-		return f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": name, "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
+		return f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": name, "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
 	}
 	register("First upstream", first)
 	register("Second upstream", second)
@@ -245,7 +245,7 @@ func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) 
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
 	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed vault", "resource": stack.Issuer + "/realms/default/mcp/vault", "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Managed vault", "resource": stack.Issuer + "/realms/default/mcp/vault", "scopes": []string{"read"}}, f.admin, 201)
 	upstreamRegistration := map[string]any{"path": "vault", "resource_server_id": server["id"], "upstream_url": vaultAPIOrigin + "/mcp", "authentication": "upstream_oauth", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}
 	if rest {
 		upstreamRegistration["rest"] = map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"},"delete":{"operationId":"delete"}},"/private":{"get":{"operationId":"unpublished"}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}, map[string]string{"operation_id": "delete", "name": "delete_document", "description": "Delete document"}}}
@@ -410,8 +410,8 @@ func TestHostedRESTTokenExchange(t *testing.T) {
 	agentClient, key := f.keyClient(t, "read", "client_credentials")
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "REST upstream", "resource": "https://upstream.example/api", "scopes": []string{"read"}}, f.admin, 201)
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed REST", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
+	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "REST upstream", "resource": "https://upstream.example/api", "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Managed REST", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed REST", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{
 		"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/api", "authentication": "token_exchange",
 		"rest":          map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/documents/{id}":{"get":{"operationId":"read","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}},{"name":"verbose","in":"query","schema":{"type":"boolean"}}]}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}}},
@@ -487,9 +487,9 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	agentClient, key := f.keyClient(t, "read", "client_credentials")
 	agent := f.agent(t, owner, agentClient, "autonomous")
 	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
+	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	// delete_document は変更度を宣言せず、「すべて」の段階にだけ含める。
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"name": "Managed documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Managed documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
 	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	if !strings.HasPrefix(resource, stack.Issuer+"/realms/default/mcp/") {

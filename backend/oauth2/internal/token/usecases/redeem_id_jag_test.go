@@ -80,7 +80,7 @@ func signRedeem(t *testing.T, key *rsa.PrivateKey, claims map[string]any) string
 	return token
 }
 
-func newIDJAGRedeemFixture(t *testing.T) *idJagRedeemFixture {
+func newIDJAGRedeemFixture(t *testing.T, dpop ...bool) *idJagRedeemFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC().Truncate(time.Second)
@@ -112,7 +112,7 @@ func newIDJAGRedeemFixture(t *testing.T) *idJagRedeemFixture {
 			subjects: map[string]string{redeemExternal: "local-1", "suspended": "local-suspended", "ghost": "local-ghost"},
 		},
 		ResourceServers: newFakeMcpResourceServerRepo(
-			&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "r1", Resource: redeemResource, Name: "chat", Scopes: []string{"chat.read", "chat.history"}, State: oauthdomain.McpResourceServerActive},
+			&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "r1", Resource: redeemResource, Name: "chat", DPoPRequired: new(len(dpop) > 0 && dpop[0]), Scopes: []string{"chat.read", "chat.history"}, State: oauthdomain.McpResourceServerActive},
 			&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "r2", Resource: "https://disabled.example/", Name: "off", Scopes: []string{"chat.read"}, State: oauthdomain.McpResourceServerDisabled},
 		),
 		Replay: oauth2memory.NewClientAssertionReplayStore(), TokenIssuer: f.issuer,
@@ -300,7 +300,7 @@ func TestRedeemIDJAGSenderConstraint_REQ_OAUTH2_071(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newIDJAGRedeemFixture(t)
+			f := newIDJAGRedeemFixture(t, tc.wantJKT != "")
 			claims := redeemClaims(f.now)
 			if tc.cnf != nil {
 				claims["cnf"] = tc.cnf
@@ -328,7 +328,7 @@ func TestRedeemIDJAGSenderConstraint_REQ_OAUTH2_071(t *testing.T) {
 		})
 	}
 	t.Run("a failed proof does not consume the jti", func(t *testing.T) {
-		f := newIDJAGRedeemFixture(t)
+		f := newIDJAGRedeemFixture(t, true)
 		claims := redeemClaims(f.now)
 		claims["cnf"] = map[string]any{"jkt": "k"}
 		f.in.Assertion = signRedeem(t, redeemKey, claims)
