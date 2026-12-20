@@ -41,7 +41,10 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 	if idmagic != nil {
 		evaluationTransport = idmagic
 	}
-	upstreamTransport := &http.Transport{ForceAttemptHTTP2: true}
+	var upstreamTransport http.RoundTripper = &http.Transport{ForceAttemptHTTP2: true}
+	if len(upstreamOverride) != 0 && upstreamOverride[0] != nil {
+		upstreamTransport = upstreamOverride[0]
+	}
 	metrics := proxy_http.NewMetrics()
 	backchannel := &http.Client{
 		Transport: evaluationTransport, Timeout: config.Timeout,
@@ -88,11 +91,13 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 	handlers := make([]*proxy_http.Handler, 0, len(config.Upstreams))
 	for _, upstream := range config.Upstreams {
 		var downstream proxy_http.Exchanger
+		var restExchange func(context.Context, string, string, string, string) (exchange_http.Credential, error)
 		if upstream.DownstreamResource != "" {
-			downstream = exchange_http.Client{
+			client := exchange_http.Client{
 				TokenURL: config.RealmURL + "/token", ClientID: config.ClientID, ClientSecret: config.ClientSecret,
 				Resource: upstream.DownstreamResource, Key: upstream.DownstreamKey, HTTPClient: backchannel,
 			}
+			downstream, restExchange = client, client.ExchangeFor
 		}
 		options := proxy_http.Options{
 			Resource: upstream.Resource, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
@@ -100,6 +105,8 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 			Tokens:          &verification_http.Verifier{RealmURL: config.RealmURL, Resource: upstream.Resource.String(), Client: backchannel},
 			Approver:        evaluator,
 			Downstream:      downstream,
+			REST:            upstream.REST,
+			RESTExchange:    restExchange,
 			RequestStateKey: mcpgatewaydomain.RequestStateKey(config.ClientSecret),
 			Audit:           logger,
 			Metrics:         metrics,
@@ -114,7 +121,7 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 				if err != nil {
 					return nil, err
 				}
-				return connections.ForwardMCP(ctx, selfhost.ForwardRequest{TenantID: tenant, ConnectorID: upstream.ConnectorID, URL: upstream.Upstream.String(), Caller: caller, Headers: request.Header, Body: body}, emit)
+				return connections.ForwardMCP(ctx, selfhost.ForwardRequest{TenantID: tenant, ConnectorID: upstream.ConnectorID, URL: request.URL.String(), Method: request.Method, Caller: caller, Headers: request.Header, Body: body}, emit)
 			}
 		}
 		handler, err := proxy_http.NewHandler(options)

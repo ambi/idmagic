@@ -91,6 +91,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | 上流の外部権威 | 外部 IdP、SCIM の取り込み元、アテステーション発行者が主張する属性と主体 |
 | 下流の外部受信者 | 配信先が正しいこと。受信側が署名を検証すること |
 | マネージド型 MCP Gateway と上流 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。呼び出し元が送った資格情報と本人の識別情報 |
+| セルフホスト型 Gateway の REST 上流 | 配置先の運用者が選んだ固定の HTTPS 宛先。閉域の宛先も許すため、到達範囲は運用者が管理する。呼び出し元の引数では操作と宛先を増やさず、上流のヘッダーとリダイレクトをクライアントへ渡さない |
 | 公開された MCP サーバーからの取得 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。PRM が宣言する認可サーバーとスコープ、`tools/list` の名前と説明。MCP サーバーへ渡した一覧取得用のトークンの使われ方 |
 | 永続化と非同期実行 | ジョブの `params` と `result` の中身。ハンドラーが 1 回だけ動くこと |
 | 運用者と制御面 | 実行環境を取れる者。起動時設定の値 |
@@ -288,6 +289,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-097 | Denial of service | 取り込みの件数と未来の時刻で台帳を埋めるか、以後の観測を止める | IdManagement | REQ-IDMANAGEMENT-096、REQ-IDMANAGEMENT-097、REQ-IDMANAGEMENT-102 | `covered` |
 | THREAT-098 | Elevation of privilege | 持ち出した送信者制約付きのトークンをゲートウェイへ持ち込み、別の鍵へ束縛し直す | OAuth2, McpGateway | REQ-OAUTH2-056、REQ-OAUTH2-079 | `covered` |
 | THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
+| THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
 
 ## 永続化と非同期実行
 

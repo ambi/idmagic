@@ -95,6 +95,33 @@ idmagic:
 IdMagic のサーバーの証明書を OS の信頼する CA で検証できないときは `idmagic.ca_file` を、ブラウザーから接続する MCP クライアントがあるときは `allowed_origins` を足す。
 各項目の意味とデフォルト値は[設定](../modules/mcp-gateway/features/runtime.md#設定)にある。
 
+## REST API をツールとして公開する
+
+MCP サーバーを持たない上流では、`proxy` の上流の項目に `rest` を追加する。
+[トークン交換を使う設定例](../../backend/mcpgateway/internal/cli/testdata/rest.yaml)の `upstreams` を設定へ組み込み、URL と秘密鍵のファイルを配置先に合わせる。
+この例は、正式な設定読み込みのテストでも使う。
+`idmagic` と秘密鍵の準備は[下流のトークンへの差し替え](#下流のトークンへの差し替え)と共通であり、IdMagic の登録の上流にも `downstream.resource` と同じ宛先とスコープを設定する。
+
+OpenAPI 文書は JSON または YAML を文字列として埋め込む。
+文書中の `servers` から宛先を取らず、固定の `upstream` を使う。
+公開する操作とツールの変更度を明示し、選ばなかった操作は公開しない。
+対応範囲と起動時の検証は [REST 操作の公開](../modules/mcp-gateway/features/runtime.md#rest-操作の公開)にある。
+
+上流が利用者ごとの OAuth を求めるなら、`downstream` を外し、代わりに[セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth)の `connector_id` と `upstream_oauth` を設定する。
+コネクタの送信規則は、変換後のメソッドとパス（この例では `GET /v1/documents/…`）を許可する必要がある。
+認証なしと、二つの認証方式の併用、`envoy_ext_authz` での REST 変換は提供しない。
+
+設定を置いて再起動した後、割当のあるトークンで公開 URL の `tools/list` を呼び、選択した操作のうち段階のスコープが含むものだけが出ることを確かめる。
+続いて `tools/call` の `arguments` に `{"id":"7"}` を指定し、上流が `GET /v1/documents/7` を一回受けることを確かめる。
+本人の接続がないトークン、段階の足りないトークン、未公開のツールでは、上流の呼び出し回数が増えないことも確かめる。
+一覧と準備操作は上流へ送らない。
+
+REST の応答は HTTP のヘッダーを中継せず、本文を MCP のテキスト結果として返す。
+HTTP が 2xx 以外なら `isError` が真になる。
+上流への呼び出しを自動再送せず、リダイレクトにも追従しない。
+旧バイナリへ戻すときは、先に REST の上流の項目を設定から外す。
+既存の MCP 上流と DB の移行は不要である。
+
 ## 起動
 
 ```sh
@@ -205,7 +232,7 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 | 結果 | 意味 | MCP サーバーへの到達 |
 | --- | --- | --- |
 | `forwarded` | 許可され、上流が応答した | 届いた |
-| `permitted` | `envoy_ext_authz` で許可を返した | Envoy が転送した。上流の結果は Envoy のログで確かめる |
+| `permitted` | `envoy_ext_authz` で許可を返したか、REST の準備操作と一覧に手元で応答した | Envoy の構成なら上流の結果を Envoy のログで確かめる。REST の準備操作と一覧は上流へ届かない |
 | `denied`、`unauthenticated`、`invalid`、`input_required` | 拒否、トークンの不備、解釈できない要求、人の承認待ち | 届いていない |
 | `unavailable` | 評価か下流のトークンの交換ができなかった | 届いていない |
 | `upstream_failed` | 許可した要求の上流との通信が失敗し、502 を返した | 接続の前に失敗したなら届いていない。途中で切れた場合は届いた可能性があるので、MCP サーバーのログで確かめる |

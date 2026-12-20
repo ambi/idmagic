@@ -110,6 +110,8 @@ type Options struct {
 	Approver Approver
 	// Downstream があれば、転送ごとにトークンを差し替える (REQ-MCPGATEWAY-008)。
 	Downstream    Exchanger
+	REST          []mcp.RESTTool
+	RESTExchange  func(context.Context, string, string, string, string) (exchange_http.Credential, error)
 	UpstreamOAuth func(context.Context, selfhost.Caller, *http.Request) (*http.Response, error)
 	ConnectorID   string
 	ConnectionURL string
@@ -136,6 +138,12 @@ func NewHandler(options Options) (*Handler, error) {
 	}
 	if options.Limits == nil {
 		return nil, errors.New("proxy_http: Limits is required")
+	}
+	if len(options.REST) != 0 {
+		oauth, exchange := options.UpstreamOAuth != nil, options.Downstream != nil
+		if options.EnvoyExtAuthz || oauth == exchange || (exchange && options.RESTExchange == nil) {
+			return nil, errors.New("proxy_http: REST requires proxy mode and exactly one complete upstream authentication method")
+		}
 	}
 	path := options.Resource.EscapedPath()
 	if path == "" {
@@ -183,6 +191,7 @@ type requestRecord struct {
 	rpcID             json.RawMessage
 	proxyFailed       bool
 	principal         mcpgatewaydomain.Principal
+	rest              *mcp.RESTRequest
 }
 
 type recordKey struct{}
@@ -206,6 +215,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *requestRecord) {
+	if len(h.options.REST) != 0 {
+		ctx, cancel := context.WithTimeout(r.Context(), restTimeout)
+		defer cancel()
+		r = r.WithContext(ctx)
+	}
 	// ext_authz はクエリを除けないので、判定していない値を上流へ渡さないよう拒否する。
 	if r.URL.EscapedPath() != h.path || (h.options.EnvoyExtAuthz && r.URL.RawQuery != "") {
 		http.NotFound(w, r)
@@ -295,6 +309,9 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		return
 	}
 	record.principal = verified.Principal
+	if len(h.options.REST) != 0 && !h.prepareREST(w, record, message) {
+		return
+	}
 	// ツールは変更度が求める段階のスコープを、ほかの方法はどれかの段階のスコープを求める (REQ-MCPGATEWAY-019)。
 	held := slices.ContainsFunc(verified.Scopes, spec.IsMcpTierScope)
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
@@ -440,6 +457,10 @@ func (h *Handler) forwardLocally(w http.ResponseWriter, r *http.Request, record 
 	if message.Method == mcp.MethodToolsList {
 		record.usableScopes, record.filterTools = verified.Scopes, true
 	}
+	if len(h.options.REST) != 0 && message.Method != mcp.MethodToolsCall {
+		h.serveRESTLocal(w, record, message, verified.Scopes)
+		return
+	}
 	if h.options.Downstream != nil && !h.obtainDownstream(r.Context(), record, token) {
 		writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "authorization is unavailable", nil)
 		return
@@ -475,6 +496,10 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, record *reques
 		// 応答の途中で ReverseProxy が接続を切って中断した場合も、結果不明として監査へ残す。
 		record.outcome = outcomeApprovalUnknown
 	}
+	if record.rest != nil {
+		h.forwardREST(w, r, record)
+		return
+	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	h.proxy.ServeHTTP(w, r)
@@ -485,7 +510,13 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request, record *reques
 
 // obtainDownstream は下流の資格情報を得る。得られなければ転送しない。
 func (h *Handler) obtainDownstream(ctx context.Context, record *requestRecord, token string) bool {
-	credential, err := h.options.Downstream.Exchange(ctx, token, record.correlationID)
+	var credential exchange_http.Credential
+	var err error
+	if record.rest != nil {
+		credential, err = h.options.RESTExchange(ctx, token, record.correlationID, record.rest.Method, record.rest.URL)
+	} else {
+		credential, err = h.options.Downstream.Exchange(ctx, token, record.correlationID)
+	}
 	if err == nil {
 		record.downstream = credential
 		return true

@@ -17,6 +17,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
@@ -48,9 +49,10 @@ type fileConfig struct {
 
 // fileUpstream は upstreams の一つの項目である (REQ-MCPGATEWAY-022)。
 type fileUpstream struct {
-	Resource    string `yaml:"resource"`
-	Upstream    string `yaml:"upstream"`
-	ConnectorID string `yaml:"connector_id"`
+	Resource    string          `yaml:"resource"`
+	Upstream    string          `yaml:"upstream"`
+	ConnectorID string          `yaml:"connector_id"`
+	REST        *mcp.RESTConfig `yaml:"rest"`
 	Downstream  struct {
 		Resource    string `yaml:"resource"`
 		DPoPKeyFile string `yaml:"dpop_key_file"`
@@ -68,6 +70,7 @@ type UpstreamConfig struct {
 	Resource    *url.URL
 	Upstream    *url.URL
 	ConnectorID string
+	REST        []mcp.RESTTool
 	// DownstreamResource が空でなければ、転送ごとに DownstreamKey で束縛したトークンへ差し替える。
 	DownstreamResource string
 	DownstreamKey      *ecdsa.PrivateKey
@@ -220,6 +223,19 @@ func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
 		}
 		if upstream.Rules, err = rules.New(file.Rules.Tools); err != nil {
 			return nil, fmt.Errorf("%s.rules: %w", name, err)
+		}
+		if file.REST != nil {
+			if envoy || upstream.Upstream.Scheme != "https" || (upstream.ConnectorID == "") == (upstream.DownstreamResource == "") {
+				return nil, fmt.Errorf("%s.rest requires proxy mode, an HTTPS upstream and exactly one authentication method", name)
+			}
+			if upstream.REST, err = file.REST.Compile(); err != nil {
+				return nil, fmt.Errorf("%s.rest: %w", name, err)
+			}
+			for _, tool := range upstream.REST {
+				if !file.Rules.Tools[tool.Name].Impact.Valid() {
+					return nil, fmt.Errorf("%s.rest tool %q requires an impact", name, tool.Name)
+				}
+			}
 		}
 		for j, other := range upstreams {
 			if pathsOverlap(upstreamPath(upstream.Resource), upstreamPath(other.Resource)) {

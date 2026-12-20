@@ -7,7 +7,8 @@
 IdMagic のサーバーとは別に配布され、別々にバージョンが進む。
 このモジュールとサーバーの間の契約は、RFC 9068 のアクセストークン、OpenID の Discovery と JWKS、`POST /resource-access/approval` と RFC 8693 のトークン交換である。
 IdMagic 側で提供する[マネージド型 MCP Gateway](../oauth2/features/hosted-mcp.md) は OAuth2 が担当する。
-両者は MCP の構文検査と [UpstreamOAuth](../upstream-oauth/README.md) の接続、資格情報の保管、更新、転送の処理を共用する。
+両者は MCP の構文検査、OpenAPI の選択した操作を MCP ツールへ変換する計算と、[UpstreamOAuth](../upstream-oauth/README.md) の接続、資格情報の保管、更新、転送の処理を共用する。
+REST API の上流は、配置先の設定で選んだ操作だけを既存の認可と上流の認証を通して実行する。
 
 [OAuth2](../oauth2/README.md) と [AccessControl](../authorization/README.md) が主体、送信者制約、関係を検査し、[Audit](../audit/README.md) が評価の記録を扱う。
 TLS の終端や汎用の通信制御は、前段のゲートウェイまたはリバースプロキシが担当する。
