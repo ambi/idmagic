@@ -105,5 +105,6 @@ func (m Module) SessionTokenRevoker() tokenusecases.SessionTokenRevoker {
 func (m Module) ClientAdministration(emit func(spec.DomainEvent), quota tenantports.QuotaRepository) clientports.ClientAdministration {
 	return clientusecases.ClientAdministration{Deps: clientusecases.AdminOAuth2ClientDeps{
 		ClientRepo: m.ClientRepo, Emit: emit, QuotaRepo: quota, DeleteClientState: m.deleteApplicationClientState,
+		McpResourceServers: m.McpResourceServerRepo,
 	}}
 }

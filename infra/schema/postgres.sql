@@ -935,6 +935,7 @@ CREATE TABLE oauth2_clients (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     first_party BOOLEAN NOT NULL DEFAULT FALSE,
     claim_policy JSONB,
+    mcp_entitlement_resource_ids TEXT[] NOT NULL DEFAULT '{}',
     post_logout_redirect_uris JSONB,
     metadata_document BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (tenant_id, client_id),

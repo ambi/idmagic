@@ -290,6 +290,8 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-098 | Elevation of privilege | 持ち出した送信者制約付きのトークンをゲートウェイへ持ち込み、別の鍵へ束縛し直す | OAuth2, McpGateway | REQ-OAUTH2-056、REQ-OAUTH2-079 | `covered` |
 | THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
 | THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
+| THREAT-132 | Information disclosure | ログイン連携型 Gateway が未選択の接続先や別テナントの割当を ID トークンから読む | Application, OAuth2 | REQ-APPLICATION-023、REQ-OAUTH2-138 | `covered` |
+| THREAT-133 | Elevation of privilege | Gateway のセッションに残った古い段階のクレームで、割当を縮小した後も上位のツールを呼び出す | OAuth2, Provisioning | REQ-OAUTH2-138: ID トークン発行時の再評価。Gateway のセッションの短縮と SCIM による停止を運用で設定する | `accepted` |
 
 ## 永続化と非同期実行
 
@@ -321,6 +323,11 @@ Cloud Run はデフォルトの公開 URL を無効にし、GKE の Ingress は 
 シークレット供給とアクセス権の分離は[シークレット設計](secrets.md#起動時シークレットの供給元)に従う。
 
 ## 受容した残留リスク
+
+**THREAT-133（ログイン連携型 Gateway の古いクレーム）**：割当の縮小は Gateway が IdMagic へログインし直すまで反映されない。
+Gateway のセッションを短く設定し、利用者の無効化と削除は SCIM で伝える（[ADR-ARCH-008](../architecture/decisions.md#adr-arch-008)）。
+Cloudflare の実機によるセッションの停止は未検証である。
+再検討の条件は、Gateway が割当変更の通知を受け取れるようになるか、再ログインまでの遅延を許容できない利用要件が生じたときである。
 
 **THREAT-111（マネージド型 Gateway と認証の同時停止）**：初期構成は [API のプレーンを分けない](../../modules/system/decisions.md#api-のプレーンを分けない)判断と同じ基準で、API に同居させる。
 転送の上限と受付制御は資源の消費を抑えるが、CPU、メモリとプロセス停止を隔離しない。

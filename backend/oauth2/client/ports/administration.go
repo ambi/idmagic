@@ -98,6 +98,7 @@ type CreateAdminOAuth2ClientInput struct {
 }
 
 type UpdateAdminOAuth2ClientInput struct {
+	McpEntitlementResourceIDs         *[]string
 	CheckCurrent                      func(*oauthdomain.OAuth2Client) error
 	ActorUserID                       string
 	ClientID                          string

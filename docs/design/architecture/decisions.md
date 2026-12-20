@@ -382,6 +382,10 @@ IdMagic は、トークンを発行するときに、要求されたスコープ
 
 クレームの形は、ツールの単位ではなく、Gateway が作る段階ごとの入口の単位で効く。
 クレームの形で使う接続先も、IdMagic の側では一つの接続先であり、段階ごとの入口を別の接続先として登録しない。
+管理者は OIDC アプリケーションごとにクレームを公開する接続先を選ぶ。
+クレーム名は `idmagic_mcp_entitlements` とし、値は `resource` の URL と段階のスコープを `#` で結ぶ。
+Cloudflare の Access ポリシーが配列の値全体を照合することと、`resource` がフラグメントを許さない URI であることから、この表現を選んだ。
+ログイン連携型 Gateway の構成は [導入と運用](../../runbooks/login-connected-mcp-gateway.md) に記す。
 
 ツールとその変更度（`none`、`reversible`、`irreversible`）の一次情報源は、どちらの形でも Gateway の設定である。
 変更度のないツールは、すべての段階を求める。
@@ -537,15 +541,13 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 どちらの形でも、IdMagic の独自 API は人の承認を使うときだけ要る。
 
 一方、割当の縮小と停止の反映は、トークンの形ではアクセストークンの有効期間まで、クレームの形では Gateway がログインを評価し直すまで遅れる。
-即時の停止は、有効期間を短くすることでしか得られない。
+トークンの形ではアクセストークンの有効期間を短くし、クレームの形では Gateway のセッションを短くすることで割当の縮小の反映までの遅れを抑える。
 人の承認は IdMagic の Gateway だけが使える。
 ツールの変更度を管理者が確かめる場所は Gateway の設定になり、セルフホスト型では設定ファイルに書く。
 回数の上限は配置ごとになり、セルフホスト型では台ごとになる。
 配置と台をまたいだ総回数は数えない。
 セルフホスト型は外部サービスのトークンを保管するために DB と鍵を持ち、設定ファイルだけで動く形ではなくなる。
 業務データの単位の認可（文書ごとの共有など）は IdMagic で表現せず、業務システムが持つ。
-
-要件は、この分担の実装が終わるまで、IdMagic が毎回判定する最初の分担を定める。
 
 次のときに見直す。
 
@@ -559,7 +561,8 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 | 要件 | 機能仕様 |
 | --- | --- |
 | REQ-OAUTH2-062、REQ-OAUTH2-083、REQ-OAUTH2-099 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
-| REQ-OAUTH2-124 | [トークン](../../modules/oauth2/features/token.md) |
+| REQ-OAUTH2-124、REQ-OAUTH2-138 | [トークン](../../modules/oauth2/features/token.md) |
+| REQ-APPLICATION-023 | [アプリケーションの管理](../../modules/application/features/catalog.md) |
 | REQ-OAUTH2-091、REQ-OAUTH2-123 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
 | REQ-OAUTH2-098 | [同意](../../modules/oauth2/features/consent.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |

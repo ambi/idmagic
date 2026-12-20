@@ -52,6 +52,7 @@ export function AdminApplicationDetailPage({
   entraFederation,
   entraAssigned = true,
   aiConnections = [],
+  entitlementConnections = [],
 }: {
   csrfToken: string
   actorUsername?: string
@@ -64,6 +65,7 @@ export function AdminApplicationDetailPage({
   entraAssigned?: boolean
   // aiConnections は、このアプリケーションを AI アプリとして許可した接続先である (REQ-OAUTH2-121)。
   aiConnections?: McpResourceServer[]
+  entitlementConnections?: McpResourceServer[]
 }) {
   const app = detail.application
   const microsoft365 = detail.wsfed?.wtrealm === ENTRA_REALM
@@ -318,6 +320,22 @@ export function AdminApplicationDetailPage({
                         </ul>
                       )}
                     </ReadOnlyField>
+                    {(detail.oidc.mcp_entitlement_resource_ids ?? []).length > 0 ? (
+                      <ReadOnlyField label={t.mcpEntitlementsHeading}>
+                        <ul className="grid gap-1 text-xs text-slate-700">
+                          {detail.oidc.mcp_entitlement_resource_ids?.map((id) => {
+                            const connection = entitlementConnections.find((item) => item.id === id)
+                            return (
+                              <li key={id} className="break-all">
+                                {connection
+                                  ? `${connection.name} (${connection.resource})`
+                                  : `${t.mcpEntitlementsDeletedConnection} (${id})`}
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </ReadOnlyField>
+                    ) : null}
                     {app.kind === 'service' ? (
                       <p className="text-xs text-slate-500">{t.m2mNoLoginNotice}</p>
                     ) : null}

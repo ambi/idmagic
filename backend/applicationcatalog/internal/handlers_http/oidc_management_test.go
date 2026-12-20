@@ -27,7 +27,8 @@ func TestOIDCConfigurationPreservesManagedValues(t *testing.T) {
 		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, Scope: "openid custom",
 		TokenEndpointAuthMethod:            oauthdomain.AuthMethodClientSecretPost,
 		RequirePushedAuthorizationRequests: true, DpopBoundAccessTokens: true, FapiProfile: oauthdomain.FapiSecurityProfileV2,
-		ClaimPolicy: &claimdomain.ClaimMappingPolicy{},
+		ClaimPolicy:               &claimdomain.ClaimMappingPolicy{},
+		McpEntitlementResourceIDs: []string{"resource-server"},
 	}
 	client.ClaimPolicy.NameID.SourceAttribute = "employee_id"
 	if err := repo.Save(ctx, client); err != nil {
@@ -40,6 +41,7 @@ func TestOIDCConfigurationPreservesManagedValues(t *testing.T) {
 		TokenEndpointAuthMethod: "client_secret_post", RequirePAR: true, DpopBoundAccessTokens: true,
 		FapiProfile: "fapi_2_security_profile", ClientSecretRotatable: true,
 		SecretCredentials: []clientSecretMetadata{}, SubSourceAttribute: "employee_id", Rules: []claimMappingRuleResponse{},
+		McpEntitlementResourceIDs: []string{"resource-server"},
 	}
 	got, err := (Deps{ClientRepo: repo}).oidcConfiguration(ctx, "tenant", "client", now)
 	if err != nil || !reflect.DeepEqual(got, want) {

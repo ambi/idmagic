@@ -69,13 +69,14 @@ func (in AccessTokenInput) LifetimeSeconds(defaultSeconds int) int {
 }
 
 type IDTokenInput struct {
-	Client   *oauthdomain.OAuth2Client
-	User     *userdomain.User
-	Scopes   []string
-	Nonce    *string
-	AuthTime int64
-	AMR      []string
-	ACR      string
+	McpEntitlements []string
+	Client          *oauthdomain.OAuth2Client
+	User            *userdomain.User
+	Scopes          []string
+	Nonce           *string
+	AuthTime        int64
+	AMR             []string
+	ACR             string
 	// Sid は OIDC session id。空文字列は browser session を持たない発行を表す。
 	Sid       string
 	AtHashFor string // access token whose hash goes into at_hash

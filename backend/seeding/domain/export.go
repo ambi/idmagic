@@ -21,6 +21,7 @@ const (
 	OmissionMissingBinding          = "the protocol binding of the application was not found"
 	OmissionFirstPartyClient        = "first-party clients are created by the bootstrap profile"
 	OmissionMetadataDocument        = "client ID metadata document allowances are not part of the configuration manifest"
+	OmissionMcpEntitlements         = "MCP entitlement claims depend on resource server registrations that are not exported"
 	OmissionIconAndCategories       = "application icons and categories are not exported"
 	OmissionUnboundBinding          = "protocol bindings that do not belong to an application are not exported"
 	clientSecretLocatorDirectory    = "clients/"
@@ -103,6 +104,8 @@ func exportApplication(current ApplicationSnapshot) (Resource, string) {
 			return Resource{}, OmissionFirstPartyClient
 		case current.Client.MetadataDocument:
 			return Resource{}, OmissionMetadataDocument
+		case len(current.Client.McpEntitlementResourceIDs) != 0:
+			return Resource{}, OmissionMcpEntitlements
 		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodSpiffeJwt:
 			return Resource{}, OmissionSpiffeClient
 		case current.Client.TokenEndpointAuthMethod == oauthdomain.AuthMethodFederatedJwt:

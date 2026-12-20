@@ -90,6 +90,7 @@ type Oauth2Client struct {
 	UpdatedAt                          time.Time
 	FirstParty                         bool
 	ClaimPolicy                        []byte
+	McpEntitlementResourceIds          []string
 	PostLogoutRedirectUris             []byte
 	MetadataDocument                   bool
 }

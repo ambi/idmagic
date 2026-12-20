@@ -135,6 +135,16 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - 属性か、クライアントのクレームの対応付けの方針が、ID トークンの登録済みのクレームか、前の箇条のクレームと同じ名前のクレームを出すとき、OAuth2 は、先にある値を保つ。
 - **判断**：OIDC Core §5.4 は、アクセストークンを発行する応答ではスコープのクレームを UserInfo から返すと定めるが、ID トークンに載せることを禁じない。RP が ID トークンだけで利用者を表示できるように、Auth0、Google、Entra ID、Keycloak と同じく両方に載せる。適合試験の `EnsureIdTokenDoesNotContainEmailForScopeEmail` の警告はこの選択による。
 
+#### REQ-OAUTH2-138 ログイン連携型 Gateway の ID トークンは選択した接続先の現在の割当を載せる
+
+- OIDC アプリケーションが公開する接続先を選んでいるとき、OAuth2 は、ID トークンの発行時に同じテナントの有効な接続先について利用者の現在の割当を判定し、`idmagic_mcp_entitlements` に文字列の配列を載せる。
+- OAuth2 は、各値を接続先の `resource`、`#`、段階のスコープを連結した文字列とし、REQ-OAUTH2-124 と同じ規則で下位の段階も含める。
+- 選択したどの接続先にも割当がない場合、OAuth2 は、空の配列を載せる。
+- 接続先が削除または無効化されているとき、OAuth2 は、その接続先の値を除く。
+- 接続先の選択が空の場合、OAuth2 は、クレームを省く。
+- 接続先または割当の読み取りに失敗した場合、OAuth2 は、ID トークンの発行を拒否する。
+- OAuth2 は、`idmagic_mcp_entitlements` を発行器が管理する予約済みの ID トークンのクレームとして扱う。
+
 #### REQ-OAUTH2-107 ID トークンは本文の token_use で種類を示す
 
 - ID トークンを発行するとき、OAuth2 は、JOSE ヘッダーに `typ` を付けず、本文に `token_use` を値 `id_token` で載せる。

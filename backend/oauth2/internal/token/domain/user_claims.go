@@ -5,6 +5,7 @@ import (
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // ReleasedUserClaims は、UserInfo と ID トークンが同じ規則で開示する利用者のクレームを返す
@@ -26,7 +27,7 @@ func ReleasedUserClaims(u userdomain.User, defs []userdomain.UserAttributeDef, s
 		claims["email_verified"] = u.EmailVerified
 	}
 	addMissing := func(name string, value any) {
-		if _, exists := claims[name]; !exists && name != "sub" {
+		if _, exists := claims[name]; !exists && name != "sub" && name != spec.McpEntitlementsClaim {
 			claims[name] = value
 		}
 	}

@@ -395,6 +395,7 @@ export type AppSignInPolicyView = {
 // advanced 項目を含め、低レベル client 画面を廃してアプリ編集画面に集約する。
 // client_type / token_endpoint_auth_method / fapi_profile は更新契約上の不変項目で表示専用。
 export type ApplicationOidcConfig = {
+  mcp_entitlement_resource_ids?: string[]
   client_id: string
   client_id_metadata_document?: string
   client_type: 'public' | 'confidential'

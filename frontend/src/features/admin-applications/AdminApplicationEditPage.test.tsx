@@ -116,6 +116,65 @@ describe('AdminApplicationEditPage', () => {
     expect(screen.queryByText(t.noIconFileChosen)).not.toBeInTheDocument()
   })
 
+  //spec:covers REQ-APPLICATION-023: OIDC の編集画面で公開する接続先を選択し、保存できる。
+  it('saves only the selected MCP entitlement connections', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const fetchMock = mock((_url: string, _init?: RequestInit) =>
+      Promise.resolve(response(200, { assignments: [], categories: [], groups: [], users: [] })),
+    )
+    stubGlobal('fetch', fetchMock)
+    await renderWithRouter(
+      <AdminApplicationEditPage
+        csrfToken="csrf"
+        detail={{
+          application: app,
+          oidc: {
+            client_id: 'client-1',
+            client_type: 'confidential',
+            redirect_uris: ['https://app.example/callback'],
+            grant_types: ['authorization_code'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'client_secret_basic',
+            scope: 'openid',
+            require_pushed_authorization_requests: false,
+            dpop_bound_access_tokens: false,
+            fapi_profile: 'none',
+            client_secret_rotatable: false,
+            secret_credentials: [],
+            sub_source_attribute: 'user_id',
+            rules: [],
+            mcp_entitlement_resource_ids: ['documents'],
+          },
+        }}
+        entitlementConnections={['documents', 'payments'].map((id) => ({
+          tenant_id: 'tenant-1',
+          id,
+          name: id,
+          resource: `https://${id}.example/mcp`,
+          scopes: [],
+          state: 'active',
+          created_at: app.created_at,
+          updated_at: app.updated_at,
+        }))}
+      />,
+    )
+    const documents = screen.getByRole('checkbox', { name: /documents/ })
+    const payments = screen.getByRole('checkbox', { name: /payments/ })
+    expect(documents).toBeChecked()
+    expect(payments).not.toBeChecked()
+    fireEvent.click(documents)
+    fireEvent.click(payments)
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const writes = fetchMock.mock.calls.filter(
+      ([url, init]) => String(url).endsWith('/oidc') && init?.method === 'PATCH',
+    )
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(String(writes[0]?.[1]?.body))).toEqual({
+      mcp_entitlement_resource_ids: ['payments'],
+    })
+  })
+
   it('links to the provisioning settings screen (T019: also reachable from edit, not just detail)', async () => {
     await renderWithRouter(<AdminApplicationEditPage csrfToken="csrf" detail={detail} />)
 

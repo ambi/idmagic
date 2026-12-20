@@ -98,6 +98,7 @@ export function AdminApplicationEditPage({
   detail,
   samlIDPProfiles: initialSamlIDPProfiles = [],
   aiConnections = [],
+  entitlementConnections = [],
   userAttributes = [],
   directoryConnectors = [],
 }: {
@@ -107,6 +108,7 @@ export function AdminApplicationEditPage({
   samlIDPProfiles?: AdminSamlIDPProfile[]
   // aiConnections は、このアプリケーションを AI アプリとして許可した接続先である (REQ-OAUTH2-121)。
   aiConnections?: McpResourceServer[]
+  entitlementConnections?: McpResourceServer[]
   userAttributes?: UserAttributeDef[]
   directoryConnectors?: DirectoryConnector[]
 }) {
@@ -134,6 +136,9 @@ export function AdminApplicationEditPage({
     detail.oidc?.sub_source_attribute || DEFAULT_NAMEID_SOURCE,
   )
   const [oidcRules, setOidcRules] = useState<WsFedClaimMappingRule[]>(detail.oidc?.rules ?? [])
+  const [entitlementResourceIDs, setEntitlementResourceIDs] = useState(
+    detail.oidc?.mcp_entitlement_resource_ids ?? [],
+  )
   const [replies, setReplies] = useState((detail.wsfed?.reply_urls ?? []).join('\n'))
   const [audience, setAudience] = useState(detail.wsfed?.audience ?? '')
   const [tokenType, setTokenType] = useState<WsFedTokenType>(
@@ -326,6 +331,9 @@ export function AdminApplicationEditPage({
         const subSourceChanged = oidcSubSource.trim() !== (detail.oidc.sub_source_attribute || '')
         const oidcRulesChanged =
           JSON.stringify(oidcRules) !== JSON.stringify(detail.oidc.rules ?? [])
+        const entitlementsChanged =
+          JSON.stringify(entitlementResourceIDs) !==
+          JSON.stringify(detail.oidc.mcp_entitlement_resource_ids ?? [])
         if (
           redirectsChanged ||
           scopeChanged ||
@@ -334,7 +342,8 @@ export function AdminApplicationEditPage({
           parChanged ||
           dpopChanged ||
           subSourceChanged ||
-          oidcRulesChanged
+          oidcRulesChanged ||
+          entitlementsChanged
         ) {
           await updateApplicationOidcConfig(csrfToken, app.id, {
             redirect_uris: redirectsChanged ? nextRedirects : undefined,
@@ -345,6 +354,7 @@ export function AdminApplicationEditPage({
             dpop_bound_access_tokens: dpopChanged ? dpopBound : undefined,
             sub_source_attribute: subSourceChanged ? oidcSubSource.trim() : undefined,
             rules: oidcRulesChanged ? oidcRules : undefined,
+            mcp_entitlement_resource_ids: entitlementsChanged ? entitlementResourceIDs : undefined,
           })
         }
       }
@@ -676,6 +686,58 @@ export function AdminApplicationEditPage({
                       <p className="text-xs text-slate-500">{t.claimMappingRulesHelp}</p>
                     </div>
                     <ClaimReleaseAttributesPreview />
+                    {app.kind !== 'service' ? (
+                      <fieldset className="grid gap-2">
+                        <legend className="text-sm font-medium">{t.mcpEntitlementsHeading}</legend>
+                        <p className="text-xs text-slate-500">{t.mcpEntitlementsHelp}</p>
+                        {entitlementConnections.map((connection) => (
+                          <label key={connection.id} className="flex items-start gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={entitlementResourceIDs.includes(connection.id)}
+                              onChange={(event) => {
+                                setEntitlementResourceIDs((ids) =>
+                                  event.target.checked
+                                    ? [...ids, connection.id]
+                                    : ids.filter((id) => id !== connection.id),
+                                )
+                              }}
+                            />
+                            <span>
+                              {connection.name}
+                              <span className="block break-all text-xs text-slate-500">
+                                {connection.resource}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                        {entitlementResourceIDs
+                          .filter(
+                            (id) =>
+                              !entitlementConnections.some((connection) => connection.id === id),
+                          )
+                          .map((id) => (
+                            <label key={id} className="flex items-start gap-2 text-sm">
+                              <input
+                                type="checkbox"
+                                checked
+                                onChange={() =>
+                                  setEntitlementResourceIDs((ids) =>
+                                    ids.filter((value) => value !== id),
+                                  )
+                                }
+                              />
+                              <span>
+                                {t.mcpEntitlementsDeletedConnection} ({id})
+                              </span>
+                            </label>
+                          ))}
+                        {entitlementConnections.length === 0 &&
+                        entitlementResourceIDs.length === 0 ? (
+                          <p className="text-sm text-slate-500">{t.mcpEntitlementsNoConnections}</p>
+                        ) : null}
+                      </fieldset>
+                    ) : null}
                   </>
                 ) : null}
               </section>

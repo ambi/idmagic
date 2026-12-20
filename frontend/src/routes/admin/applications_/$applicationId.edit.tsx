@@ -33,6 +33,7 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/edit')
       userAttributes: attributeSchema?.attributes ?? [],
       directoryConnectors,
       aiConnections: aiConnectionsOf(params.applicationId, servers),
+      entitlementConnections: servers,
     }
   },
   component: AdminApplicationEditRoute,

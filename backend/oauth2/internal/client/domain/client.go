@@ -93,7 +93,8 @@ type OAuth2Client struct {
 	// (allow/rename/remap within the tenant attribute-visibility floor).
 	// nil means no override: only the existing scope-gated standard claims
 	// (ClaimsForScopes) are issued.
-	ClaimPolicy *claimdomain.ClaimMappingPolicy `json:"claim_policy,omitempty"`
+	ClaimPolicy               *claimdomain.ClaimMappingPolicy `json:"claim_policy,omitempty"`
+	McpEntitlementResourceIDs []string                        `json:"mcp_entitlement_resource_ids,omitempty"`
 }
 
 // UsesFapi2SecurityProfile は クライアントが FAPI 2.0 Security Profile を選択して
