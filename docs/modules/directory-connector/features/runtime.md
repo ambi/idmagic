@@ -141,6 +141,9 @@ Connector は、起動の引数で与えた YAML の設定ファイルと、そ�
 - DirectoryConnector は、各エントリを[方言ごとのデフォルト値](#方言ごとのデフォルト値)と `ldap.attributes` の対応で User の項目へ写し、多値の属性は最初の値を使い、値のない属性を空にする。
 - `ldap.attributes` に `custom:<属性キー>` の対応があるとき、DirectoryConnector は、対応する LDAP 属性を読み、`custom_attributes` に属性キーと文字列を入れて送る。値がないか複数あるときは、そのキーの値を空文字列にする。たとえば `custom:on_premises_user_principal_name` を `userPrincipalName` に、`preferred_username` を `sAMAccountName` に対応付けると、AD のサインイン名をユーザー名と別に送れる。
 - `active_directory` のエントリを写すとき、DirectoryConnector は、`on_premises_immutable_id` に対応する属性の値のバイト列を標準の base64（RFC 4648 の 4 節、パディング付き）にして写す。
+- `active_directory` のエントリを写すとき、DirectoryConnector は、単一の有効な `objectSid` を SID の文字列表現で `ad_object_sid` に写す。
+- `objectSid` が欠落または不正な場合、または OpenLDAP のエントリを写すとき、DirectoryConnector は、`ad_object_sid` を省略する。
+- `ad_object_sid` の属性対応や変換を指定された場合、DirectoryConnector は、起動を拒否する。
 - `openldap` の設定の `ldap.attributes` に `on_premises_immutable_id` がある場合、DirectoryConnector は、起動を拒否し、LDAP にも IdMagic にも接続しない。
 - DirectoryConnector は、写した項目を読んだ順に 100 件ずつ、`<実行の ID>-<1 から始まる連番>` のバッチの ID で送り、最後に送った項目の数で実行の完了を報告する。
 - 外部の不変 ID か `preferred_username` の属性がないエントリの場合、DirectoryConnector は、そのエントリを送らず、識別名と欠けた属性の名前をログへ出し、残りのエントリの同期を続ける。

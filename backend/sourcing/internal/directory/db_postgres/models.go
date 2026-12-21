@@ -89,4 +89,5 @@ type DirectoryUserCorrelation struct {
 	ExternalID    string
 	UserID        string
 	LastSeenRunID string
+	AdObjectSid   string
 }

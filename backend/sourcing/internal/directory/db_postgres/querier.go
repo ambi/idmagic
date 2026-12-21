@@ -28,6 +28,7 @@ type Querier interface {
 	FindDirectoryPasswordChallenge(ctx context.Context, arg FindDirectoryPasswordChallengeParams) (*DirectoryPasswordChallenge, error)
 	FindDirectoryUserCorrelation(ctx context.Context, arg FindDirectoryUserCorrelationParams) (*DirectoryUserCorrelation, error)
 	FindDirectoryUserCorrelationByUser(ctx context.Context, arg FindDirectoryUserCorrelationByUserParams) (*DirectoryUserCorrelation, error)
+	FindDirectoryUsersBySID(ctx context.Context, arg FindDirectoryUsersBySIDParams) ([]string, error)
 	HasApplyingDirectoryIngestionRun(ctx context.Context, arg HasApplyingDirectoryIngestionRunParams) (bool, error)
 	InsertDirectoryIngestionBatch(ctx context.Context, arg InsertDirectoryIngestionBatchParams) (int64, error)
 	InsertDirectoryIngestionGroupMembers(ctx context.Context, arg InsertDirectoryIngestionGroupMembersParams) error
@@ -46,6 +47,7 @@ type Querier interface {
 	SaveDirectoryGroupCorrelation(ctx context.Context, arg SaveDirectoryGroupCorrelationParams) error
 	SaveDirectoryIngestionProgress(ctx context.Context, arg SaveDirectoryIngestionProgressParams) error
 	SaveDirectoryUserCorrelation(ctx context.Context, arg SaveDirectoryUserCorrelationParams) error
+	SetDirectoryUserSID(ctx context.Context, arg SetDirectoryUserSIDParams) error
 	SupersedeRunningDirectoryIngestionRuns(ctx context.Context, arg SupersedeRunningDirectoryIngestionRunsParams) error
 	SweepDirectoryPasswordChallenges(ctx context.Context, expiresAt time.Time) error
 	TouchDirectoryConnectorLastSeen(ctx context.Context, arg TouchDirectoryConnectorLastSeenParams) error

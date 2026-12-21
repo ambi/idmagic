@@ -1,6 +1,8 @@
 package authentication
 
 import (
+	"context"
+
 	"github.com/ambi/idmagic/backend/authentication/internal/negotiate/config_file"
 	"github.com/ambi/idmagic/backend/authentication/internal/negotiate/protocol_kerberos"
 	negotiateusecases "github.com/ambi/idmagic/backend/authentication/internal/negotiate/usecases"
@@ -11,7 +13,7 @@ import (
 
 // ConfigureNegotiate は起動時だけに呼び、管理者が配備した信頼設定を読み込む。
 // 返す fingerprint は配備の監査用であり、鍵と principal の内容をログへ出さない。
-func (m *Module) ConfigureNegotiate(path string, users userports.UserRepository) (fingerprint string, err error) {
+func (m *Module) ConfigureNegotiate(path string, users userports.UserRepository, directoryUser ...func(context.Context, string, string, string) (string, error)) (fingerprint string, err error) {
 	if path == "" {
 		return "", nil
 	}
@@ -19,7 +21,11 @@ func (m *Module) ConfigureNegotiate(path string, users userports.UserRepository)
 	if err != nil {
 		return "", err
 	}
-	service, err := negotiateusecases.New(config.Tenants, protocol_kerberos.Verifier{}, m.FederationReplayStore, users)
+	var lookup negotiateusecases.DirectoryUserLookup
+	if len(directoryUser) > 0 {
+		lookup = directoryUser[0]
+	}
+	service, err := negotiateusecases.New(config.Tenants, protocol_kerberos.Verifier{}, m.FederationReplayStore, users, lookup)
 	if err != nil {
 		return "", err
 	}

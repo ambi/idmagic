@@ -201,7 +201,7 @@ func (q *Queries) FindDirectoryIngestionRun(ctx context.Context, arg FindDirecto
 }
 
 const findDirectoryUserCorrelation = `-- name: FindDirectoryUserCorrelation :one
-SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id FROM directory_user_correlations WHERE tenant_id = $1 AND connector_id = $2 AND external_id = $3
+SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid FROM directory_user_correlations WHERE tenant_id = $1 AND connector_id = $2 AND external_id = $3
 `
 
 type FindDirectoryUserCorrelationParams struct {
@@ -219,8 +219,40 @@ func (q *Queries) FindDirectoryUserCorrelation(ctx context.Context, arg FindDire
 		&i.ExternalID,
 		&i.UserID,
 		&i.LastSeenRunID,
+		&i.AdObjectSid,
 	)
 	return &i, err
+}
+
+const findDirectoryUsersBySID = `-- name: FindDirectoryUsersBySID :many
+SELECT user_id FROM directory_user_correlations
+WHERE tenant_id = $1 AND connector_id = $2 AND ad_object_sid = $3 AND ad_object_sid <> '' LIMIT 2
+`
+
+type FindDirectoryUsersBySIDParams struct {
+	TenantID    string
+	ConnectorID string
+	AdObjectSid string
+}
+
+func (q *Queries) FindDirectoryUsersBySID(ctx context.Context, arg FindDirectoryUsersBySIDParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, findDirectoryUsersBySID, arg.TenantID, arg.ConnectorID, arg.AdObjectSid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const hasApplyingDirectoryIngestionRun = `-- name: HasApplyingDirectoryIngestionRun :one
@@ -503,7 +535,7 @@ func (q *Queries) ListDirectoryIngestionRuns(ctx context.Context, arg ListDirect
 }
 
 const listDirectoryUserCorrelations = `-- name: ListDirectoryUserCorrelations :many
-SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id FROM directory_user_correlations WHERE tenant_id = $1 AND connector_id = $2 ORDER BY external_id
+SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid FROM directory_user_correlations WHERE tenant_id = $1 AND connector_id = $2 ORDER BY external_id
 `
 
 type ListDirectoryUserCorrelationsParams struct {
@@ -526,6 +558,7 @@ func (q *Queries) ListDirectoryUserCorrelations(ctx context.Context, arg ListDir
 			&i.ExternalID,
 			&i.UserID,
 			&i.LastSeenRunID,
+			&i.AdObjectSid,
 		); err != nil {
 			return nil, err
 		}
@@ -538,7 +571,7 @@ func (q *Queries) ListDirectoryUserCorrelations(ctx context.Context, arg ListDir
 }
 
 const listDirectoryUserCorrelationsNotSeenIn = `-- name: ListDirectoryUserCorrelationsNotSeenIn :many
-SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id FROM directory_user_correlations
+SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid FROM directory_user_correlations
 WHERE tenant_id = $1 AND connector_id = $2 AND last_seen_run_id <> $3
 ORDER BY external_id
 `
@@ -564,6 +597,7 @@ func (q *Queries) ListDirectoryUserCorrelationsNotSeenIn(ctx context.Context, ar
 			&i.ExternalID,
 			&i.UserID,
 			&i.LastSeenRunID,
+			&i.AdObjectSid,
 		); err != nil {
 			return nil, err
 		}
@@ -675,8 +709,8 @@ func (q *Queries) SaveDirectoryIngestionProgress(ctx context.Context, arg SaveDi
 }
 
 const saveDirectoryUserCorrelation = `-- name: SaveDirectoryUserCorrelation :exec
-INSERT INTO directory_user_correlations (tenant_id, connector_id, external_id, user_id, last_seen_run_id)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO directory_user_correlations (tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type SaveDirectoryUserCorrelationParams struct {
@@ -685,6 +719,7 @@ type SaveDirectoryUserCorrelationParams struct {
 	ExternalID    string
 	UserID        string
 	LastSeenRunID string
+	AdObjectSid   string
 }
 
 func (q *Queries) SaveDirectoryUserCorrelation(ctx context.Context, arg SaveDirectoryUserCorrelationParams) error {
@@ -694,6 +729,29 @@ func (q *Queries) SaveDirectoryUserCorrelation(ctx context.Context, arg SaveDire
 		arg.ExternalID,
 		arg.UserID,
 		arg.LastSeenRunID,
+		arg.AdObjectSid,
+	)
+	return err
+}
+
+const setDirectoryUserSID = `-- name: SetDirectoryUserSID :exec
+UPDATE directory_user_correlations SET ad_object_sid = $1
+WHERE tenant_id = $2 AND connector_id = $3 AND external_id = $4
+`
+
+type SetDirectoryUserSIDParams struct {
+	AdObjectSid string
+	TenantID    string
+	ConnectorID string
+	ExternalID  string
+}
+
+func (q *Queries) SetDirectoryUserSID(ctx context.Context, arg SetDirectoryUserSIDParams) error {
+	_, err := q.db.Exec(ctx, setDirectoryUserSID,
+		arg.AdObjectSid,
+		arg.TenantID,
+		arg.ConnectorID,
+		arg.ExternalID,
 	)
 	return err
 }

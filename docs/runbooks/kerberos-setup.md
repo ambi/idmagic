@@ -58,6 +58,11 @@ TLS をゲートウェイで終端する場合は、その公開側のリーフ�
 例として `alice@EXAMPLE.COM` の principal は、realm `EXAMPLE.COM` と名前 `alice` に分ける。
 利用者が自身で編集できるプロフィールの属性には保存しない。
 
+AD から取り込んだ User の自動対応を有効にするには、API と Directory Connector を更新し、AD の完全同期を実行する。
+信頼ファイルの対象テナントに同じ AD ドメインを取り込む `directory_connector_id` を設定する。
+設定後は手動の `bindings` を持たない取り込み済み User でも試験ログインし、別の Connector の User や無効化した User では認証に失敗することを確認する。
+自動対応を止めるときは `directory_connector_id` を削除して API を再起動する。
+
 ```sh
 mise run check-kerberos-config -- /path/to/negotiate.json
 ```

@@ -441,6 +441,19 @@ func (i *Ingestion) applyItem(ctx context.Context, run directorydomain.Ingestion
 	if err != nil {
 		return directorydomain.ItemResult{}, err
 	}
+	if correlation != nil && (item.Deleted || correlation.ADObjectSID != item.ADObjectSID) && correlation.ADObjectSID != "" {
+		if err := i.deps.Correlations.SetADObjectSID(ctx, run.TenantID, run.ConnectorID, item.ExternalID, ""); err != nil {
+			return directorydomain.ItemResult{}, err
+		}
+	}
+	if !item.Deleted && item.ADObjectSID != "" && !directorydomain.ValidADObjectSID(item.ADObjectSID) {
+		if correlation != nil {
+			if err := i.deps.Correlations.MarkSeen(ctx, run.TenantID, run.ConnectorID, item.ExternalID, run.ID); err != nil {
+				return directorydomain.ItemResult{}, err
+			}
+		}
+		return failed(item, directorydomain.ItemErrorInvalidAttribute), nil
+	}
 	if !item.Deleted && len(item.CustomAttributes) > 0 {
 		valid, err := i.validCustomAttributes(ctx, run.TenantID, item.CustomAttributes)
 		if err != nil {
@@ -464,6 +477,12 @@ func (i *Ingestion) applyItem(ctx context.Context, run directorydomain.Ingestion
 	result, err := i.applyToCorrelatedUser(ctx, run, correlation.UserID, item)
 	if err != nil {
 		return directorydomain.ItemResult{}, err
+	}
+	if !item.Deleted && result.Outcome != directorydomain.OutcomeFailed && correlation.ADObjectSID != item.ADObjectSID {
+		if err := i.deps.Correlations.SetADObjectSID(ctx, run.TenantID, run.ConnectorID, item.ExternalID, item.ADObjectSID); err != nil {
+			return directorydomain.ItemResult{}, err
+		}
+		result.Outcome = directorydomain.OutcomeUpdated
 	}
 	// 失敗した項目にも印を付け、属性の誤りで変えられなかった User を完全な再同期で無効にしない。
 	if err := i.deps.Correlations.MarkSeen(ctx, run.TenantID, run.ConnectorID, item.ExternalID, run.ID); err != nil {
@@ -505,7 +524,7 @@ func (i *Ingestion) createUser(ctx context.Context, run directorydomain.Ingestio
 	}
 	sourceAttributes(item).Apply(user)
 	_, err := i.deps.Writes.CreateUser(ctx, directoryports.UserCorrelation{
-		TenantID: run.TenantID, ConnectorID: run.ConnectorID, ExternalID: item.ExternalID, LastSeenRunID: run.ID,
+		TenantID: run.TenantID, ConnectorID: run.ConnectorID, ExternalID: item.ExternalID, LastSeenRunID: run.ID, ADObjectSID: item.ADObjectSID,
 	}, user)
 	return writeOutcome(item, directorydomain.OutcomeCreated, err)
 }

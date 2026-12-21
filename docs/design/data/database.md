@@ -292,7 +292,7 @@ erDiagram
 | `scim_group_refs` | Sourcing | 複合主キーの一部 | SCIM クライアントが指定した外部 ID とグループの対応 |
 | `directory_connectors` | Sourcing | 非キーカラム | 閉域のディレクトリから取り込む Directory Connector の登録と状態 |
 | `directory_password_challenges` | Sourcing | 非キーカラム | 委譲認証の期限付き要求と単回の配信状態。暗号文は配信時に消し、結果は期限まで保持する |
-| `directory_user_correlations` | Sourcing | 複合主キーの一部 | Connector と外部の不変 ID の組から利用者への対応と、最後に現れた取り込みの実行 |
+| `directory_user_correlations` | Sourcing | 複合主キーの一部 | Connector と外部の不変 ID の組から利用者への対応、AD の利用者 SID、最後に現れた取り込みの実行 |
 | `directory_ingestion_runs` | Sourcing | 非キーカラム | Directory Connector の取り込みの実行の状態と結果ごとの件数 |
 | `directory_ingestion_batches` | Sourcing | 非キーカラム | 取り込みの実行に記録したバッチの項目のダイジェストと項目ごとの結果 |
 | `directory_group_correlations` | Sourcing | 複合主キーの一部 | Connector と外部の不変 ID の組からグループへの対応と、最後に現れた取り込みの実行 |

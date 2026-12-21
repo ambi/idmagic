@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -90,7 +92,24 @@ type UserItem struct {
 	Department        string `json:"department"`
 	// OnPremisesImmutableID は Entra の sourceAnchor であり、User の同名の組み込みの属性に保存する。
 	OnPremisesImmutableID string            `json:"on_premises_immutable_id"`
+	ADObjectSID           string            `json:"ad_object_sid,omitempty"`
 	CustomAttributes      map[string]string `json:"custom_attributes,omitempty"`
+}
+
+// ValidADObjectSID は AD のドメインアカウントの SID の正規の文字列表現を検査する。
+func ValidADObjectSID(sid string) bool {
+	suffix, ok := strings.CutPrefix(sid, "S-1-5-21-")
+	parts := strings.Split(suffix, "-")
+	if !ok || len(parts) != 4 {
+		return false
+	}
+	for _, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 32)
+		if err != nil || strconv.FormatUint(n, 10) != part {
+			return false
+		}
+	}
+	return true
 }
 
 type ItemOutcome string

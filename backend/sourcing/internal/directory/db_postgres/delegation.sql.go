@@ -178,7 +178,7 @@ func (q *Queries) FindDirectoryPasswordChallenge(ctx context.Context, arg FindDi
 }
 
 const findDirectoryUserCorrelationByUser = `-- name: FindDirectoryUserCorrelationByUser :one
-SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id FROM directory_user_correlations WHERE tenant_id=$1 AND user_id=$2
+SELECT tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid FROM directory_user_correlations WHERE tenant_id=$1 AND user_id=$2
 `
 
 type FindDirectoryUserCorrelationByUserParams struct {
@@ -195,6 +195,7 @@ func (q *Queries) FindDirectoryUserCorrelationByUser(ctx context.Context, arg Fi
 		&i.ExternalID,
 		&i.UserID,
 		&i.LastSeenRunID,
+		&i.AdObjectSid,
 	)
 	return &i, err
 }

@@ -29,5 +29,6 @@ type Item struct {
 	Department        string `json:"department,omitempty"`
 	// OnPremisesImmutableID は Entra の sourceAnchor にする値であり、AD だけが送る。
 	OnPremisesImmutableID string            `json:"on_premises_immutable_id,omitempty"`
+	ADObjectSID           string            `json:"ad_object_sid,omitempty"`
 	CustomAttributes      map[string]string `json:"custom_attributes,omitempty"`
 }

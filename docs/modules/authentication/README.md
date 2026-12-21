@@ -11,6 +11,8 @@ ACR と AMR の解釈は Authentication が担い、SignInPolicy の入力とな
 パスワードのデフォルト値は Tenancy の公開する定義を使い、設定の上書きの解決とパスワードの検証は Authentication が担う。
 Directory Connector の取り込み元が委譲を有効にした User では、Sourcing が公開する照合操作を使う。
 配送と LDAP の表現を認証へ持ち込まず、本人の変更と再設定も委譲の切り替えと共通の排他でローカルの資格情報の追加を防ぐ。
+Kerberos の利用者 SID による対応付けは、Sourcing が所有する Connector の対応を組み立て地点から渡された検索操作で解決する。
+チケットの検証と User の有効性の判定は Authentication が担う。
 
 User の完全削除を編成する IdManagement には、パスワード履歴、TOTP、信頼済み端末、WebAuthn、復旧コードを既存順に削除する一操作を提供する。
 各保存先で確定し、途中のエラーを呼び出し側へ返すため、一つのトランザクションを意味しない。
@@ -25,7 +27,7 @@ CSV には呼び出し側の Tx に束縛した履歴 writer を渡し、保存�
 | 機能群 | 機能 | 内容 |
 | --- | --- | --- |
 | ログインとセッション | [ログイン](features/sign-in.md) | パスワードによるログイン、ログインの流量の制限、無効なユーザーの拒否、ブラウザーの初期化 |
-| ログインとセッション | [Kerberos による無音サインイン](features/negotiate.md) | keytab での直接検証、社内だけのチャレンジと管理者による利用者の対応付け |
+| ログインとセッション | [Kerberos による無音サインイン](features/negotiate.md) | keytab での直接検証、社内だけの自動チャレンジと明示的な対応または AD の SID による対応 |
 | ログインとセッション | [ログインセッション](features/session.md) | セッションの保存、一覧、失効、サインアウト |
 | ログインとセッション | [外部 IdP との連携](features/federation.md) | 上流の IdP との接続、外部 subject の関連付け、JIT |
 | ログインとセッション | [サインインのリスク](features/sign-in-risk.md) | 一次認証の時点のリスクの算出、見慣れたサインインの性質の記録 |

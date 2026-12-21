@@ -81,12 +81,14 @@ func TestVerifierAgainstSambaAD(t *testing.T) {
 		}
 		config := f.Config
 		config.ServicePrincipal, config.KeytabFile = spn, keytabFile
+		config.DirectoryConnectorID = "00000000-0000-0000-0000-000000000123"
+		config.Bindings = nil
 		return (protocol_kerberos.Verifier{}).Verify(context.Background(), config, token, "")
 	}
 	// start.sh は svc-sso の msDS-SupportedEncryptionTypes を AES に限る。
 	t.Run("aes-service-account", func(t *testing.T) {
 		verified, err := verify(t, "HTTP/sso.example.com", os.Getenv("KERBEROS_KEYTAB_FILE"))
-		if err != nil || verified.Principal.Name != "alice" || verified.Principal.Realm != "EXAMPLE.COM" || len(verified.Reply) == 0 {
+		if err != nil || verified.Principal.Name != "alice" || verified.Principal.Realm != "EXAMPLE.COM" || len(verified.Reply) == 0 || verified.UserSID == "" || verified.UserSID != os.Getenv("KERBEROS_USER_SID") {
 			t.Fatalf("AD verification=%+v err=%v", verified, err)
 		}
 	})

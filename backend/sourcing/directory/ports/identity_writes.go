@@ -18,6 +18,7 @@ type UserCorrelation struct {
 	ExternalID    string
 	UserID        string
 	LastSeenRunID string
+	ADObjectSID   string
 }
 
 // CorrelationWriter は、User の作成と同じトランザクションで対応を保存する。

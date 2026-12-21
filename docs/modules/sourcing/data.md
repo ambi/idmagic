@@ -39,6 +39,7 @@
 ### `directory_user_correlations`
 
 - `external_id`：`objectGUID` や `entryUUID` のような外部の不変 ID。正規化せずに比べる。
+- `ad_object_sid`：AD の利用者 SID。空の場合は Kerberos の自動対応に使えない。同じ Connector に複数の対応があれば検索を拒否する。
 - `last_seen_run_id`：対応が最後に現れた取り込みの実行。完全な再同期の完了が、現れなかった対応を探すのに使う。
 
 ### `directory_password_challenges`

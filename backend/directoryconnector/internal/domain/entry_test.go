@@ -124,7 +124,7 @@ func TestDefaultsAndRequestedAttributesFollowTheDialect(t *testing.T) {
 		t.Fatalf("openldap filter = %s", got)
 	}
 	ad, _ := EffectiveMapping(ActiveDirectory, nil)
-	want := []string{"objectGUID", "userAccountControl", "department", "displayName", "employeeNumber", "givenName", "mail", "sn", "userPrincipalName"}
+	want := []string{"objectGUID", "userAccountControl", "objectSid", "department", "displayName", "employeeNumber", "givenName", "mail", "sn", "userPrincipalName"}
 	if got := RequestedAttributes(ActiveDirectory, ad); !slices.Equal(got, want) {
 		t.Fatalf("active directory attributes = %v, want %v", got, want)
 	}
@@ -132,6 +132,24 @@ func TestDefaultsAndRequestedAttributesFollowTheDialect(t *testing.T) {
 	want = []string{"entryUUID", "cn", "departmentNumber", "employeeNumber", "givenName", "mail", "sn", "uid"}
 	if got := RequestedAttributes(OpenLDAP, ldap); !slices.Equal(got, want) {
 		t.Fatalf("openldap attributes = %v, want %v", got, want)
+	}
+}
+
+//spec:covers REQ-DIRECTORYCONNECTOR-004: AD の objectSid を User の認証用 SID として写し、多値や不正なバイト列を省略する。
+func TestMapEntryCarriesADObjectSID(t *testing.T) {
+	mapping, _ := EffectiveMapping(ActiveDirectory, nil)
+	raw := []byte{1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 232, 3, 0, 0}
+	e := entry("CN=Alice", "objectGUID", guid, "userPrincipalName", "alice@example.com", "userAccountControl", "512", "objectSid", raw)
+	got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, e)
+	if err != nil || got.ADObjectSID != "S-1-5-21-1-2-3-1000" {
+		t.Fatalf("SID = %q, err = %v", got.ADObjectSID, err)
+	}
+	for _, values := range [][][]byte{{raw, raw}, {raw[:27]}} {
+		e.Attributes[len(e.Attributes)-1].Values = values
+		got, err := MapEntry(ActiveDirectory, AttributeMapping{Attributes: mapping}, e)
+		if err != nil || got.ADObjectSID != "" {
+			t.Fatalf("invalid SID = %q, err = %v", got.ADObjectSID, err)
+		}
 	}
 }
 

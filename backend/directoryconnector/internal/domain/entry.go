@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"maps"
 	"regexp"
@@ -103,6 +104,7 @@ func EffectiveMapping(dialect Dialect, overrides map[string]string) (Mapping, er
 
 const (
 	adObjectGUID         = "objectGUID"
+	adObjectSID          = "objectSid"
 	adAccountControl     = "userAccountControl"
 	adAccountDisabledBit = 0x2
 	openLDAPEntryUUID    = "entryUUID"
@@ -112,7 +114,7 @@ const (
 func RequestedAttributes(dialect Dialect, mapping Mapping) []string {
 	requested := []string{openLDAPEntryUUID}
 	if dialect == ActiveDirectory {
-		requested = []string{adObjectGUID, adAccountControl}
+		requested = []string{adObjectGUID, adAccountControl, adObjectSID}
 	}
 	for _, name := range slices.Compact(slices.Sorted(maps.Values(mapping))) {
 		if !slices.ContainsFunc(requested, func(r string) bool { return strings.EqualFold(r, name) }) {
@@ -146,6 +148,7 @@ func MapEntry(dialect Dialect, mapping AttributeMapping, entry Entry) (Item, err
 			return missing(adObjectGUID)
 		}
 		item.ExternalID = base64.StdEncoding.EncodeToString(guid)
+		item.ADObjectSID = domainAccountSID([]byte(entry.single(adObjectSID)))
 		control, ok := entry.first(adAccountControl)
 		flags, err := strconv.ParseInt(string(control), 10, 64)
 		if !ok || err != nil {
@@ -192,4 +195,12 @@ func MapEntry(dialect Dialect, mapping AttributeMapping, entry Entry) (Item, err
 		}
 	}
 	return item, nil
+}
+
+// domainAccountSID は AD のドメイン SID と RID を持つ objectSid を文字列にする。
+func domainAccountSID(raw []byte) string {
+	if len(raw) != 28 || raw[0] != 1 || raw[1] != 5 || binary.BigEndian.Uint64(raw[:8])&0xffffffffffff != 5 || binary.LittleEndian.Uint32(raw[8:12]) != 21 {
+		return ""
+	}
+	return fmt.Sprintf("S-1-5-21-%d-%d-%d-%d", binary.LittleEndian.Uint32(raw[12:16]), binary.LittleEndian.Uint32(raw[16:20]), binary.LittleEndian.Uint32(raw[20:24]), binary.LittleEndian.Uint32(raw[24:28]))
 }

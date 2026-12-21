@@ -143,10 +143,22 @@ func (Verifier) Verify(ctx context.Context, config negotiatedomain.Config, token
 		}
 	}
 	identity := negotiatedomain.Principal{Realm: request.Authenticator.CRealm, Name: request.Authenticator.CName.NameString[0]}
+	var userSID string
+	if config.DirectoryConnectorID != "" && config.UserID(identity) == "" {
+		// PAC はサービス鍵で署名を検証し、チケットの利用者と照合してから読む。
+		present, pac, err := request.Ticket.GetPACType(kt, nil, nil)
+		if err != nil {
+			return negotiateports.Verified{}, err
+		}
+		if present {
+			validation := pac.KerbValidationInfo
+			userSID = fmt.Sprintf("%s-%d", validation.LogonDomainID.String(), validation.UserID)
+		}
+	}
 	encoded, err := json.Marshal([]any{config.Realm, config.ServicePrincipal, identity.Name, request.Authenticator.CTime.Unix(), request.Authenticator.Cusec})
 	if err != nil {
 		return negotiateports.Verified{}, err
 	}
 	digest := sha256.Sum256(encoded)
-	return negotiateports.Verified{Principal: identity, ReplayID: hex.EncodeToString(digest[:]), Reply: reply}, nil
+	return negotiateports.Verified{Principal: identity, UserSID: userSID, ReplayID: hex.EncodeToString(digest[:]), Reply: reply}, nil
 }

@@ -31,6 +31,12 @@ API から AD への常時接続は置かない。
 この構成は、ディレクトリーの同期と認証の導入を分けるための選択であり、Okta の AD 連携全体と同じ構成ではない。
 keytab の利用には [Keycloak の Kerberos 構成](https://www.keycloak.org/docs/latest/server_admin/#_kerberos)の先例がある（2026-10-24 参照）。
 
+AD の同期を利用する場合は、検証済みチケットの PAC の利用者 SID と、指定した Connector から取り込んだ `objectSid` を照合する。
+[Microsoft Entra Seamless SSO](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-sso) もチケット内の SID で同期済み利用者を検索する。
+[Keycloak の LDAP ストレージ](https://github.com/keycloak/keycloak/blob/main/federation/ldap/src/main/java/org/keycloak/storage/ldap/LDAPStorageProvider.java) は principal 属性と LDAP UUID を確認し、Okta は AD Agent で UPN を検索する（2026-12-21 参照）。
+IdMagic は非同期取り込みのため、名前の再利用による誤った対応付けを防ぐ SID を採用する。
+対応は Sourcing が所有し、Authentication の利用者検索に組み立て地点から渡す。
+
 自動試行はデフォルトで無効とし、Windows のサインインを明示的に選べるようにする。
 任意の出口の公開 IP 条件は自動試行にだけ使う。
 Okta のルーティングにも `Anywhere` とネットワークゾーンの選択があり、固定 IP の登録は Kerberos の信頼の成立条件ではない。
