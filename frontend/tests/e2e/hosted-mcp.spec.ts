@@ -3,6 +3,7 @@ import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin
 import { assignStage, connectionPath } from './mcp-connection'
 import {
   clickButtonByText,
+  clickEnabledButtonByText,
   demo,
   navigateAndLogin,
   openWebView,
@@ -47,18 +48,14 @@ test('administrator registers two managed upstreams and an aggregation', async (
     )
     await waitForPage(view, 'admin-mcp-gateway-detail')
     for (const path of ['documents', 'calendar']) {
-      await view.evaluate(
-        `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add upstream').click()`,
-      )
+      await clickEnabledButtonByText(view, 'Add upstream')
       await setInputValue(view, '#public-path', `${path}-${suffix}`)
       await setInputValue(view, '#connection-name', `${path}-${suffix}`)
       await setInputValue(view, '#upstream-url', `https://${path}-${suffix}.example/mcp`)
       await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
       await waitForText(view, `/mcp/${path}-${suffix}`)
     }
-    await view.evaluate(
-      `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add aggregation').click()`,
-    )
+    await clickEnabledButtonByText(view, 'Add aggregation')
     await setInputValue(view, '#public-path', `all-${suffix}`)
     await setInputValue(view, '#connection-name', `All-${suffix}`)
     await view.evaluate(
