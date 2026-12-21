@@ -13,19 +13,16 @@ import { openWebView, uiOrigin, waitForAnyText, waitForPage } from './fixtures'
 const TAB = '\t'
 const ACTIVATE = ' '
 
-const LABELS = JSON.stringify([
+const LABELS = [
   commonDictionary.ja.languageSwitcherLabel,
   commonDictionary.en.languageSwitcherLabel,
-])
-const IS_TRIGGER = `((el) => el.matches('button[aria-haspopup="menu"]') &&
-  ${LABELS}.some((label) => (el.getAttribute('aria-label') ?? '').startsWith(label)))`
+]
 
-async function focused(view: Bun.WebView, match: string): Promise<boolean> {
-  return (
-    (await view.evaluate(
-      `(() => { const el = document.activeElement; return el ? Boolean((${match})(el)) : false })()`,
-    )) === true
+async function focused(view: Bun.WebView): Promise<boolean> {
+  const label = await view.evaluate<string | null>(
+    `document.activeElement?.matches('button[aria-haspopup="menu"]') ? document.activeElement.getAttribute('aria-label') : null`,
   )
+  return label !== null && LABELS.some((prefix) => label.startsWith(prefix))
 }
 
 async function waitUntil(view: Bun.WebView, script: string, what: string): Promise<void> {
@@ -46,19 +43,20 @@ test('a narrow screen reaches the language switcher and chooses a language with 
     await waitForAnyText(view, [loginPageDictionary.en.submit])
 
     // 狭い画面でも切り替えは表示され、言語名を省いてもボタンの名前で現在の言語を伝える。
-    const trigger = (await view.evaluate(`(() => {
-      const el = [...document.querySelectorAll('button')].find(${IS_TRIGGER})
-      if (!el) return null
+    const triggers = await view.evaluate<
+      { name: string | null; visible: boolean }[]
+    >(`[...document.querySelectorAll('button[aria-haspopup="menu"]')].map(el => {
       const rect = el.getBoundingClientRect()
       return { name: el.getAttribute('aria-label'), visible: rect.width > 0 && rect.height > 0 && rect.right <= innerWidth }
-    })()`)) as { name: string; visible: boolean } | null
+    })`)
+    const trigger = triggers.find((item) => LABELS.some((label) => item.name?.startsWith(label)))
     expect(trigger).toEqual({
       name: `${commonDictionary.en.languageSwitcherLabel}: ${LOCALE_NATIVE_NAMES.en}`,
       visible: true,
     })
 
     let pressed = 0
-    while (!(await focused(view, IS_TRIGGER))) {
+    while (!(await focused(view))) {
       if (pressed++ > 24) throw new Error('キーボードの走査で言語の切り替えに届かなかった')
       await view.press(TAB)
       await Bun.sleep(40)
@@ -87,11 +85,11 @@ test('a narrow screen reaches the language switcher and chooses a language with 
       `(() => !document.querySelector('[role="menu"]'))()`,
       'メニューを閉じること',
     )
-    await waitUntil(
-      view,
-      `(() => { const el = document.activeElement; return el ? Boolean((${IS_TRIGGER})(el)) : false })()`,
-      'トリガーへのフォーカスの復帰',
-    )
+    const deadline = Date.now() + 10_000
+    while (!(await focused(view))) {
+      if (Date.now() >= deadline) throw new Error('トリガーへのフォーカスが復帰しなかった')
+      await Bun.sleep(40)
+    }
     expect(await view.evaluate(`document.documentElement.lang`)).toBe('ja')
     expect(await view.evaluate(`localStorage.getItem('idmagic.displayLocale')`)).toBe('ja')
   } finally {

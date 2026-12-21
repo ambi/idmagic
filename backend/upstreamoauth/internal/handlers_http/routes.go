@@ -373,7 +373,7 @@ func (d Deps) handleCallback(c *echo.Context) error {
 		RedirectURI: d.callbackURI(c, connectorID),
 	})
 	if err != nil {
-		slog.ErrorContext(c.Request().Context(), "upstream OAuth callback failed", "connector_id", connectorID, "error", err)
+		slog.ErrorContext(c.Request().Context(), "upstream OAuth callback failed", "connector_id", connectorID)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.Redirect(http.StatusFound, support.TenantURL(c, "/account/connections?result="+result, d.Issuer))
