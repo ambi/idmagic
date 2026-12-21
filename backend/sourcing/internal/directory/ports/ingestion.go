@@ -18,6 +18,8 @@ type CorrelationRepository interface {
 	List(ctx context.Context, tenantID, connectorID string) ([]directoryports.UserCorrelation, error)
 	// Find は見つからなければ nil を返す。
 	Find(ctx context.Context, tenantID, connectorID, externalID string) (*directoryports.UserCorrelation, error)
+	FindUserBySID(ctx context.Context, tenantID, connectorID, sid string) (string, error)
+	SetADObjectSID(ctx context.Context, tenantID, connectorID, externalID, sid string) error
 	// MarkSeen は対応が runID の実行に現れたことを記録する。
 	MarkSeen(ctx context.Context, tenantID, connectorID, externalID, runID string) error
 	// ListNotSeenIn は、Connector の対応のうち、runID の実行に現れなかったものを返す。

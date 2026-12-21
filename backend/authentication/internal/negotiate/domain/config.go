@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"uuid"
 )
 
 // Principal は検証済みの KDC の名前であり、メールアドレスとは別の識別子である。
@@ -19,13 +20,14 @@ type Binding struct {
 
 // Config の対応付けは管理者の確認を信頼し、利用者の属性から推測しない。
 type Config struct {
-	TenantID         string    `json:"tenant_id"`
-	Realm            string    `json:"realm"`
-	ServicePrincipal string    `json:"service_principal"`
-	KeytabFile       string    `json:"keytab_file"`
-	CertificateFile  string    `json:"certificate_file"`
-	IntranetCIDRs    []string  `json:"intranet_cidrs"`
-	Bindings         []Binding `json:"bindings"`
+	TenantID             string    `json:"tenant_id"`
+	Realm                string    `json:"realm"`
+	ServicePrincipal     string    `json:"service_principal"`
+	KeytabFile           string    `json:"keytab_file"`
+	CertificateFile      string    `json:"certificate_file"`
+	IntranetCIDRs        []string  `json:"intranet_cidrs"`
+	Bindings             []Binding `json:"bindings"`
+	DirectoryConnectorID string    `json:"directory_connector_id,omitempty"`
 }
 
 func (c Config) Validate() error {
@@ -35,6 +37,12 @@ func (c Config) Validate() error {
 		strings.Count(c.ServicePrincipal, "/") != 1 || len(c.ServicePrincipal) <= 5 ||
 		strings.ContainsAny(c.ServicePrincipal, " @\t\r\n") || c.KeytabFile == "" || c.CertificateFile == "" {
 		return fmt.Errorf("negotiate: tenant, realm, HTTP SPN, keytab and certificate are required")
+	}
+	if c.DirectoryConnectorID != "" {
+		id, err := uuid.Parse(c.DirectoryConnectorID)
+		if err != nil || id.String() != c.DirectoryConnectorID {
+			return fmt.Errorf("negotiate: invalid directory connector ID")
+		}
 	}
 	for _, value := range c.IntranetCIDRs {
 		if _, err := netip.ParsePrefix(value); err != nil {

@@ -24,7 +24,7 @@ var (
 
 func (r *CorrelationRepository) SaveUserCorrelation(ctx context.Context, c directoryports.UserCorrelation) error {
 	return New(r.Pool).SaveDirectoryUserCorrelation(ctx, SaveDirectoryUserCorrelationParams{
-		TenantID: c.TenantID, ConnectorID: c.ConnectorID, ExternalID: c.ExternalID, UserID: c.UserID, LastSeenRunID: c.LastSeenRunID,
+		TenantID: c.TenantID, ConnectorID: c.ConnectorID, ExternalID: c.ExternalID, UserID: c.UserID, LastSeenRunID: c.LastSeenRunID, AdObjectSid: c.ADObjectSID,
 	})
 }
 
@@ -59,6 +59,18 @@ func (r *CorrelationRepository) MarkSeen(ctx context.Context, tenantID, connecto
 	return New(r.Pool).MarkDirectoryUserCorrelationSeen(ctx, MarkDirectoryUserCorrelationSeenParams{
 		RunID: runID, TenantID: tenantID, ConnectorID: connectorID, ExternalID: externalID,
 	})
+}
+
+func (r *CorrelationRepository) FindUserBySID(ctx context.Context, tenantID, connectorID, sid string) (string, error) {
+	ids, err := New(r.Pool).FindDirectoryUsersBySID(ctx, FindDirectoryUsersBySIDParams{TenantID: tenantID, ConnectorID: connectorID, AdObjectSid: sid})
+	if err != nil || len(ids) != 1 {
+		return "", err
+	}
+	return ids[0], nil
+}
+
+func (r *CorrelationRepository) SetADObjectSID(ctx context.Context, tenantID, connectorID, externalID, sid string) error {
+	return New(r.Pool).SetDirectoryUserSID(ctx, SetDirectoryUserSIDParams{TenantID: tenantID, ConnectorID: connectorID, ExternalID: externalID, AdObjectSid: sid})
 }
 
 func (r *CorrelationRepository) ListNotSeenIn(ctx context.Context, tenantID, connectorID, runID string) ([]directoryports.UserCorrelation, error) {
@@ -112,7 +124,7 @@ func (r *CorrelationRepository) CorrelatedUserIDs(ctx context.Context, tenantID 
 func correlationToPort(row *DirectoryUserCorrelation) directoryports.UserCorrelation {
 	return directoryports.UserCorrelation{
 		TenantID: row.TenantID, ConnectorID: row.ConnectorID, ExternalID: row.ExternalID,
-		UserID: row.UserID, LastSeenRunID: row.LastSeenRunID,
+		UserID: row.UserID, LastSeenRunID: row.LastSeenRunID, ADObjectSID: row.AdObjectSid,
 	}
 }
 

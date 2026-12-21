@@ -225,8 +225,12 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 - **上位の要件**：[REQ-SOURCING-010](directory.md#connector-による接続の報告)
 - Connector が `running` の実行へ 1 件から 100 件の User の項目のバッチを送ったとき、Sourcing は、項目を送られた順に一件ずつ適用して確定し、200 でバッチの ID と、項目ごとの外部の不変 ID、結果、`failed` のエラーコードを返す。
 - 対応のない外部の不変 ID の、削除でない項目を適用するとき、Sourcing は、IdManagement の作成を通し、項目の有効かどうかに合わせた `Active` か `Disabled` の User を作り、User と対応を一緒に確定し、`created` を返す。
+- `ad_object_sid` を受け取ったとき、Sourcing は、Connector と外部の不変 ID の対応に保存する。
+- 削除でない項目で `ad_object_sid` が省略された場合、Sourcing は、対応の SID を空にする。
+- SID が変わる場合、Sourcing は、古い SID を失効させ、成功した項目の SID だけを認証に使えるようにする。
+- 不正な SID を受け取った場合、Sourcing は、項目を `invalid_attribute` で拒否する。
 - 対応のある外部の不変 ID の、削除でない項目を適用するとき、Sourcing は、項目にない任意の属性を空として User の属性を IdManagement の変更を通して置き換え、項目の有効かどうかに合わせて IdManagement の無効化か再有効化を通し、`updated` を返す。
-- 対応のある User の属性と有効かどうかが項目と同じとき、Sourcing は、User を書かず、`unchanged` を返す。
+- 対応のある User の属性と有効かどうか、および SID が項目と同じとき、Sourcing は、User を書かず、`unchanged` を返す。
 - `custom_attributes` が指定されたとき、Sourcing は、カスタム属性を User へ投影し、省略されたキーの値を維持する。
 - `custom_attributes` の値が空の場合、Sourcing は、その属性の値を消す。
 - 定義のないキー、組み込み属性のキー、または単一値の文字列以外の定義を指定した項目を受け取ったとき、Sourcing は、`invalid_attribute` で拒否する。

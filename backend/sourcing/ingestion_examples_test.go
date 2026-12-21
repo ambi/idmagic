@@ -503,6 +503,40 @@ func TestDirectoryUsersCarryTheEntraSourceAnchor(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-SOURCING-016: 取り込み時の SID は User の対応に保持し、更新、重複、削除、省略を検索に反映する。
+func TestDirectorySIDCorrelation(t *testing.T) {
+	h := newIngestion(t)
+	ad, other := h.enrolled(), h.enrolled()
+	run := h.startRun(ad, "incremental")
+	const sid = "S-1-5-21-1-2-3-1000"
+	const secondSID = "S-1-5-21-1-2-3-1001"
+	lookup := func(connectorID, value, want string) {
+		t.Helper()
+		got, err := h.module.ResolveKerberosUser(t.Context(), tenancydomain.DefaultTenantID, connectorID, value)
+		if err != nil || got != want {
+			t.Fatalf("SID lookup = %q, %v; want %q", got, err, want)
+		}
+	}
+	expectResults(t, h.apply(ad, run, "b1", item{"external_id": "guid-alice", "preferred_username": "alice"}), result{"guid-alice", "created", ""})
+	lookup(ad.id, sid, "")
+	expectResults(t, h.apply(ad, run, "b2", item{"external_id": "guid-alice", "preferred_username": "alice", "ad_object_sid": sid}), result{"guid-alice", "updated", ""})
+	lookup(ad.id, sid, h.user("alice").ID)
+	lookup(other.id, sid, "")
+	expectResults(t, h.apply(ad, run, "b3", item{"external_id": "guid-bob", "preferred_username": "bob", "ad_object_sid": sid}), result{"guid-bob", "created", ""})
+	lookup(ad.id, sid, "")
+	expectResults(t, h.apply(ad, run, "b4", item{"external_id": "guid-alice", "preferred_username": "alice", "ad_object_sid": secondSID}), result{"guid-alice", "updated", ""})
+	lookup(ad.id, secondSID, h.user("alice").ID)
+	lookup(ad.id, sid, h.user("bob").ID)
+	expectResults(t, h.apply(ad, run, "b5", item{"external_id": "guid-alice", "deleted": true}), result{"guid-alice", "deleted", ""})
+	lookup(ad.id, secondSID, "")
+	expectResults(t, h.apply(ad, run, "b6", item{"external_id": "guid-bob", "preferred_username": "bob"}), result{"guid-bob", "updated", ""})
+	lookup(ad.id, sid, "")
+	expectResults(t, h.apply(ad, run, "b7", item{"external_id": "guid-bob", "preferred_username": "bob", "ad_object_sid": sid}), result{"guid-bob", "updated", ""})
+	lookup(ad.id, sid, h.user("bob").ID)
+	expectStatus(t, h.do(request{method: http.MethodPost, path: "/api/admin/v1/directory-connectors/" + ad.id + "/disable", admin: "admin"}), http.StatusOK, "")
+	lookup(ad.id, sid, "")
+}
+
 //
 //spec:covers REQ-SOURCING-016: User の Hard Quota を超える作成の項目は、User と対応を作らずに quota_exceeded で失敗し、後の項目の適用を続ける。
 func TestUserItemsBeyondTheQuotaFail(t *testing.T) {

@@ -182,7 +182,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-040 | Repudiation | 資格情報の変更が本人に知られないまま行われる | Authentication | REQ-AUTHENTICATION-030、REQ-AUTHENTICATION-031、REQ-AUTHENTICATION-032、REQ-AUTHENTICATION-033 | `covered` |
 | THREAT-041 | Spoofing | 承認リクエストを繰り返し送り、利用者が誤って承認する | OAuth2 | CIBA-CORE-BINDING-MESSAGE、REQ-OAUTH2-043、REQ-OAUTH2-040 | `covered` |
 | THREAT-112 | Spoofing | MCP クライアントへ渡った承認の URL を別人に開かせ、その人の判断で自分の操作を承認させる | OAuth2, McpGateway | REQ-OAUTH2-043、REQ-OAUTH2-093: URL は UUID だけを含み、本人宛ての承認リクエストだけを本人のセッションで判断させる | `covered` |
-| THREAT-083 | Spoofing | 盗んだ Kerberos 応答を別の接続やレプリカで再送し、メールの一致で別 User へ結び付ける | Authentication | REQ-AUTHENTICATION-042: SPN、realm、CBT、期限、共有の再送拒否と明示的な User の対応付け | `covered` |
+| THREAT-083 | Spoofing | 盗んだ Kerberos 応答を別の接続やレプリカで再送し、メールの一致や AD の名前の再利用で別 User へ結び付ける | Authentication, Sourcing | REQ-AUTHENTICATION-042、REQ-SOURCING-016: SPN、realm、CBT、期限、共有の再送拒否、明示的な対応または検証済み PAC の利用者 SID と指定した Connector の対応 | `covered` |
 
 ## プロトコルとトークン
 

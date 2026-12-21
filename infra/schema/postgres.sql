@@ -1524,6 +1524,7 @@ CREATE TABLE directory_user_correlations (
     external_id TEXT NOT NULL,
     user_id UUID NOT NULL,
     last_seen_run_id UUID NOT NULL,
+    ad_object_sid TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (tenant_id, connector_id, external_id),
     CONSTRAINT directory_user_correlations_external_id_length
         CHECK (char_length(external_id) BETWEEN 1 AND 256),
@@ -1533,6 +1534,8 @@ CREATE TABLE directory_user_correlations (
     CONSTRAINT directory_user_correlations_user_id_fkey
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE INDEX directory_user_correlations_sid_idx ON directory_user_correlations (tenant_id, connector_id, ad_object_sid) WHERE ad_object_sid <> '';
 
 CREATE TABLE directory_password_challenges (
     id UUID PRIMARY KEY,

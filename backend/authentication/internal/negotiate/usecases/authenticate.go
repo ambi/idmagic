@@ -20,19 +20,25 @@ type Users interface {
 	FindBySub(context.Context, string) (*userdomain.User, error)
 }
 
+type DirectoryUserLookup func(ctx context.Context, tenantID, connectorID, sid string) (string, error)
+
 // Service は検証と対応付けを編成し、セッションと HTTP の継続は呼び出し側に残す。
 type Service struct {
-	configs  map[string]negotiatedomain.Config
-	verifier negotiateports.Verifier
-	replay   negotiateports.ReplayStore
-	users    Users
+	configs       map[string]negotiatedomain.Config
+	verifier      negotiateports.Verifier
+	replay        negotiateports.ReplayStore
+	users         Users
+	directoryUser DirectoryUserLookup
 }
 
-func New(configs []negotiatedomain.Config, verifier negotiateports.Verifier, replay negotiateports.ReplayStore, users Users) (*Service, error) {
+func New(configs []negotiatedomain.Config, verifier negotiateports.Verifier, replay negotiateports.ReplayStore, users Users, directoryUser ...DirectoryUserLookup) (*Service, error) {
 	if verifier == nil || replay == nil || users == nil {
 		return nil, fmt.Errorf("negotiate: verifier, replay store and users are required")
 	}
 	s := &Service{configs: make(map[string]negotiatedomain.Config), verifier: verifier, replay: replay, users: users}
+	if len(directoryUser) > 0 {
+		s.directoryUser = directoryUser[0]
+	}
 	services := make(map[string]bool)
 	for _, config := range configs {
 		if err := config.Validate(); err != nil {
@@ -92,6 +98,12 @@ func (s *Service) Authenticate(ctx context.Context, tenantID string, token []byt
 		return reject("replay")
 	}
 	userID := config.UserID(verified.Principal)
+	if userID == "" && config.DirectoryConnectorID != "" && verified.Principal.Realm == config.Realm && negotiatedomain.ValidName(verified.Principal.Name) && verified.UserSID != "" && s.directoryUser != nil {
+		userID, err = s.directoryUser(ctx, tenantID, config.DirectoryConnectorID, verified.UserSID)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	if userID == "" {
 		return reject("mapping")
 	}

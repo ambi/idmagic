@@ -31,6 +31,47 @@ func (u users) FindBySub(context.Context, string) (*userdomain.User, error) { re
 
 type failedReplay struct{}
 
+//spec:covers REQ-AUTHENTICATION-042: SID 対応は明示的な対応に次ぐ経路であり、realm と Connector とテナントを限定して Active User だけを受理する。
+func TestDirectorySIDAuthentication(t *testing.T) {
+	const sid = "S-1-5-21-1-2-3-1000"
+	const connector = "00000000-0000-0000-0000-000000000123"
+	for _, tc := range []struct {
+		name, principal, realm, ticketSID, mappedID string
+		status                                      idmdomain.UserStatus
+		wantLookup, wantSuccess                     bool
+	}{
+		{"directory", "alice", "EXAMPLE.COM", sid, "id", idmdomain.UserStatusActive, true, true},
+		{"manual", "manual", "EXAMPLE.COM", sid, "", idmdomain.UserStatusActive, false, true},
+		{"missing PAC", "alice", "EXAMPLE.COM", "", "id", idmdomain.UserStatusActive, false, false},
+		{"unknown SID", "alice", "EXAMPLE.COM", sid, "", idmdomain.UserStatusActive, true, false},
+		{"other realm", "alice", "OTHER.COM", sid, "id", idmdomain.UserStatusActive, false, false},
+		{"disabled", "alice", "EXAMPLE.COM", sid, "id", idmdomain.UserStatusDisabled, true, false},
+		{"pending deletion", "alice", "EXAMPLE.COM", sid, "id", idmdomain.UserStatusPendingDeletion, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", DirectoryConnectorID: connector, Bindings: []negotiatedomain.Binding{{Principal: "manual", UserID: "id"}}}
+			v := verifier{value: negotiateports.Verified{Principal: negotiatedomain.Principal{Realm: tc.realm, Name: tc.principal}, UserSID: tc.ticketSID, ReplayID: "authenticator"}}
+			u := users{&userdomain.User{ID: "id", TenantID: "tenant", Lifecycle: userdomain.UserLifecycle{Status: tc.status}}}
+			called := false
+			lookup := func(_ context.Context, tenantID, connectorID, userSID string) (string, error) {
+				called = true
+				if tenantID != "tenant" || connectorID != connector || userSID != sid {
+					t.Fatalf("lookup scope %q %q %q", tenantID, connectorID, userSID)
+				}
+				return tc.mappedID, nil
+			}
+			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, memory.NewRepositories().Replay, u, lookup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			user, _, err := s.Authenticate(t.Context(), "tenant", []byte("ticket"), "", time.Now(), func(spec.DomainEvent) {})
+			if called != tc.wantLookup || (err == nil && user != nil) != tc.wantSuccess {
+				t.Fatalf("lookup=%v user=%+v err=%v", called, user, err)
+			}
+		})
+	}
+}
+
 func (failedReplay) Reserve(context.Context, string, string, time.Time, time.Duration) (bool, error) {
 	return false, errors.New("store unavailable")
 }

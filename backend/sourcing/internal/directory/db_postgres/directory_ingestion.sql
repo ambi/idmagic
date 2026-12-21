@@ -1,6 +1,14 @@
 -- name: SaveDirectoryUserCorrelation :exec
-INSERT INTO directory_user_correlations (tenant_id, connector_id, external_id, user_id, last_seen_run_id)
-VALUES ($1, $2, $3, $4, $5);
+INSERT INTO directory_user_correlations (tenant_id, connector_id, external_id, user_id, last_seen_run_id, ad_object_sid)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: FindDirectoryUsersBySID :many
+SELECT user_id FROM directory_user_correlations
+WHERE tenant_id = $1 AND connector_id = $2 AND ad_object_sid = $3 AND ad_object_sid <> '' LIMIT 2;
+
+-- name: SetDirectoryUserSID :exec
+UPDATE directory_user_correlations SET ad_object_sid = sqlc.arg(ad_object_sid)
+WHERE tenant_id = sqlc.arg(tenant_id) AND connector_id = sqlc.arg(connector_id) AND external_id = sqlc.arg(external_id);
 
 -- name: FindDirectoryUserCorrelation :one
 SELECT * FROM directory_user_correlations WHERE tenant_id = $1 AND connector_id = $2 AND external_id = $3;

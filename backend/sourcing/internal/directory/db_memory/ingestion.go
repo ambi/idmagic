@@ -68,6 +68,32 @@ func (r *CorrelationRepository) MarkSeen(_ context.Context, tenantID, connectorI
 	return nil
 }
 
+func (r *CorrelationRepository) FindUserBySID(_ context.Context, tenantID, connectorID, sid string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var userID string
+	for _, c := range r.correlations {
+		if c.TenantID == tenantID && c.ConnectorID == connectorID && sid != "" && c.ADObjectSID == sid {
+			if userID != "" {
+				return "", nil
+			}
+			userID = c.UserID
+		}
+	}
+	return userID, nil
+}
+
+func (r *CorrelationRepository) SetADObjectSID(_ context.Context, tenantID, connectorID, externalID, sid string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	k := correlationKey{tenantID, connectorID, externalID}
+	if c, ok := r.correlations[k]; ok {
+		c.ADObjectSID = sid
+		r.correlations[k] = c
+	}
+	return nil
+}
+
 func (r *CorrelationRepository) List(_ context.Context, tenantID, connectorID string) ([]directoryports.UserCorrelation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -531,6 +531,8 @@ model DirectoryUserItem {
   department?: string;
   @doc("Entra のドメインフェデレーションの sourceAnchor にする値。User の組み込みの属性 `on_premises_immutable_id` に保存する。AD の Connector は `objectGUID` のバイト列を標準の base64 にして送る。")
   on_premises_immutable_id?: string;
+  @doc("AD の objectSid の正規の文字列表現。Kerberos の利用者対応に使い、Connector の対応に保存する。OpenLDAP では省略する。")
+  ad_object_sid?: string;
   @doc("Connector の設定で対応付けた単一値のカスタム属性。対応付けた属性に単一の値がなければ空文字列を送り、対応付けていない属性のキーは省く。")
   custom_attributes?: Record<string>;
 }

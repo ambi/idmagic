@@ -2,15 +2,18 @@
 
 ## 概要
 
-HTTP Negotiate の Kerberos チケットを検証し、管理者が対応付けた既存 User のセッションを作る。
+HTTP Negotiate の Kerberos チケットを検証し、明示的な対応または AD の取り込みで対応する既存 User のセッションを作る。
 チケットの検証と対応付けは Authentication が、WS-Federation の要求と Assertion の発行は WsFederation が担当する。
-LDAP 同期、NTLM、WS-Trust の `windowstransport`、Hybrid Join と Entra Seamless SSO は扱わない。
+LDAP 同期は Sourcing が担当する。
+NTLM、WS-Trust の `windowstransport`、Hybrid Join と Entra Seamless SSO は扱わない。
 
 ## モデル
 
 運用管理者は、テナント ID、Kerberos realm、HTTP の SPN、keytab のファイル、TLS 終端証明書、社内 CIDR と、principal の名前から内部 User ID への対応を設定する。
 同じ realm と SPN の組を複数のテナントに設定しない。
-realm と principal の名前は、大文字と小文字を変換せずに完全一致で比較する。
+realm と明示的な対応の principal の名前は、大文字と小文字を変換せずに完全一致で比較する。
+信頼ファイルに `directory_connector_id` を設定すると、その realm の AD から取り込んだ User を、検証済みチケットの PAC の利用者 SID と取り込み元の `objectSid` で対応付ける。
+明示的な対応があればそちらを優先する。
 メールアドレスやユーザー名からの自動リンクと、新しい User の作成は行わない。
 
 利用開始には、AD 管理者がサービスアカウントと HTTP の SPN を登録し、そのサービス鍵を持つ keytab を API にデプロイする必要がある。
@@ -18,7 +21,7 @@ realm と principal の名前は、大文字と小文字を変換せずに完全
 利用者情報の同期がなくても検証できるが、AD の無効化を自動で取り込む保証はない。
 同期導入前は、管理者が idmagic の User または対応付けを無効化する。
 
-対応付けは、管理者が同一人物と確認して登録するものであり、AD から同期した属性という保証を持たない。
+明示的な対応付けは、管理者が同一人物と確認して登録する。
 設定ファイルの更新と再起動で追加、変更と削除を反映し、デプロイの監査にはファイルの SHA-256 を記録する。
 ディレクトリー同期へ移管する際は、既存 User ID と外部の不変 ID を確認した明示的な関連付けが必要である。
 認証処理は、チケットを検証する操作と、検証済み principal を対応付ける操作を分ける。
@@ -31,7 +34,9 @@ realm と principal の名前は、大文字と小文字を変換せずに完全
 
 - 指定した信頼ファイルが不正か、鍵と証明書に不整合がある場合、Authentication は、API の起動を失敗させる。
 - keytab が設定した SPN と realm の AES（RFC 3962、RFC 8009）の鍵を持たない場合、Authentication は、API の起動を失敗させる。
-- 設定した realm と SPN の有効な Kerberos チケットを受け、principal が同じテナントの Active User に明示的に対応付けられているとき、Authentication は、RFC 8176 の `wia` の AMR のセッションを作り、`NegotiateAuthSucceeded` を発行する。
+- 設定した realm と SPN の有効な Kerberos チケットを受け、principal の明示的な対応または設定した Connector の SID による対応が同じテナントの Active User を一意に指すとき、Authentication は、RFC 8176 の `wia` の AMR のセッションを作り、`NegotiateAuthSucceeded` を発行する。
+- 明示的な対応がなく `directory_connector_id` を設定したとき、Authentication は、検証済み PAC の利用者 SID を使い、同じテナントの Active な Connector の対応だけを検索する。
+- SID による検索で利用者 SID がないか、対応がないか、複数ある場合、Authentication は、ログインを拒否する。
 - Kerberos のセッションを作るとき、Authentication は、既存のサインインのポリシーと必須操作を適用する。
 - Kerberos による本人確認後に追加の要素が必要な状態の間、Authentication は、認証を保留して該当する画面へ進ませる。
 - Kerberos による認証がポリシーを満たして完了したとき、Authentication は、`UserAuthenticated` を発行する。
@@ -65,7 +70,9 @@ RC4-HMAC は RFC 8429 が非推奨とし、AD の KDC もデフォルトで AES 
 出口の公開 IP は自動試行の条件だけに使い、本人確認やドメイン参加の証拠として扱わない。
 ブラウザーが許可するサービス名を GPO などで設定する必要があり、非対応の端末にチャレンジを送ると OS の資格情報ダイアログが出る場合がある。
 keytab のサービス鍵を持つ者はチケットを偽造できるため、読み取り権限を API プロセスだけに限り、ログと管理 API に内容を出さない。
-AD アカウントの削除と名前の再利用の前に対応付けを失効させる。
+明示的な対応付けは AD アカウントの削除と名前の再利用の前に失効させる。
+SID による対応付けでは、AD の変更を同期するまで既存の User の状態が残る。
+サービス鍵を使う PAC の署名検証を信頼し、KDC の鍵を API にデプロイしない。
 
 ## 実現方式
 

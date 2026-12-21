@@ -14,6 +14,7 @@ var ErrUnsupportedEncryption = errors.New("negotiate: ticket encryption type is 
 
 type Verified struct {
 	Principal negotiatedomain.Principal
+	UserSID   string
 	ReplayID  string
 	Reply     []byte
 }

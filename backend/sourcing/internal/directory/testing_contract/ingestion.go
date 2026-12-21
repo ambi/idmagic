@@ -77,6 +77,30 @@ func RunIngestion(t *testing.T, f IngestionFixture) {
 		if err != nil || !managed[seen] || managed[foreignUser] || len(managed) != 1 {
 			t.Fatalf("CorrelatedUserIDs = %v, %v", managed, err)
 		}
+		// SID の検索は Connector とテナントを限定し、重複と空の SID を拒否する。
+		const sid = "S-1-5-21-1-2-3-1000"
+		setSID := func(externalID, value string) {
+			t.Helper()
+			if err := f.Correlations.SetADObjectSID(ctx, f.TenantID, connector, externalID, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		assertSID := func(tenantID, connectorID, value, want string) {
+			t.Helper()
+			got, err := f.Correlations.FindUserBySID(ctx, tenantID, connectorID, value)
+			if err != nil || got != want {
+				t.Fatalf("SID lookup = %q, %v; want %q", got, err, want)
+			}
+		}
+		setSID("b-seen", sid)
+		assertSID(f.TenantID, connector, sid, seen)
+		assertSID(f.TenantID, sibling, sid, "")
+		assertSID(f.OtherTenantID, connector, sid, "")
+		assertSID(f.TenantID, connector, "", "")
+		setSID("a-missed", sid)
+		assertSID(f.TenantID, connector, sid, "")
+		setSID("b-seen", "")
+		assertSID(f.TenantID, connector, sid, missed)
 	})
 
 	t.Run("runs", func(t *testing.T) {
