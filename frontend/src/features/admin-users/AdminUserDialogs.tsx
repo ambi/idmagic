@@ -1,6 +1,8 @@
+import { Dialog } from '@base-ui/react/dialog'
 import { IconAlertTriangle, IconBan, IconShieldX, IconTrash, IconX } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import type { AuthenticatorResetTarget } from '../../api'
+import { useAdminThemeProps } from '../../components/AdminTheme'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
@@ -159,69 +161,69 @@ export function DisableUserDialog({
   onConfirm: () => void
 }) {
   const t = useDictionary(adminUsersDictionary)
+  const theme = useAdminThemeProps()
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-5 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="disable-user-title"
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
     >
-      <button
-        type="button"
-        className="absolute inset-0 cursor-default"
-        aria-label={t.close}
-        onClick={onClose}
-      />
-      <Card className="relative w-full max-w-lg overflow-hidden shadow-2xl">
-        <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
-          <div className="flex gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
-              <IconBan size={18} aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-red-700">
-                {t.accountAccessBadge}
-              </p>
-              <h2 id="disable-user-title" className="mt-1 text-xl font-semibold">
-                {t.disableAccount}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                {user.name || user.preferred_username} (@{user.preferred_username})
-              </p>
+      <Dialog.Portal {...theme}>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-950/35 backdrop-blur-[2px]" />
+        <Dialog.Popup className="fixed inset-0 z-50 m-auto h-fit w-[calc(100%-2rem)] max-w-lg outline-none">
+          <Card className="relative w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
+              <div className="flex gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+                  <IconBan size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-red-700">
+                    {t.accountAccessBadge}
+                  </p>
+                  <Dialog.Title className="mt-1 text-xl font-semibold">
+                    {t.disableAccount}
+                  </Dialog.Title>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {user.name || user.preferred_username} (@{user.preferred_username})
+                  </p>
+                </div>
+              </div>
+              <Button variant="ghost" className="px-2.5" onClick={onClose} aria-label={t.close}>
+                <IconX size={18} aria-hidden="true" />
+              </Button>
             </div>
-          </div>
-          <Button variant="ghost" className="px-2.5" onClick={onClose} aria-label={t.close}>
-            <IconX size={18} aria-hidden="true" />
-          </Button>
-        </div>
 
-        <div className="grid gap-5 p-6">
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-900">
-            <p className="font-semibold">{t.disableConsequencesHeading}</p>
-            <ul className="mt-1.5 list-disc pl-5">
-              <li>{t.disableConsequenceLogin}</li>
-              <li>{t.disableConsequenceSessions}</li>
-              <li>{t.disableConsequenceRefresh}</li>
-            </ul>
-            <p className="mt-2">
-              {t.disableUndoNotePrefix}{' '}
-              <span className="font-semibold">{t.disableUndoNoteEmphasis}</span>{' '}
-              {t.disableUndoNoteSuffix}
-            </p>
-          </div>
-        </div>
+            <div className="grid gap-5 p-6">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-900">
+                <p className="font-semibold">{t.disableConsequencesHeading}</p>
+                <ul className="mt-1.5 list-disc pl-5">
+                  <li>{t.disableConsequenceLogin}</li>
+                  <li>{t.disableConsequenceSessions}</li>
+                  <li>{t.disableConsequenceRefresh}</li>
+                </ul>
+                <p className="mt-2">
+                  {t.disableUndoNotePrefix}{' '}
+                  <span className="font-semibold">{t.disableUndoNoteEmphasis}</span>{' '}
+                  {t.disableUndoNoteSuffix}
+                </p>
+              </div>
+            </div>
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
-          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
-            {t.cancel}
-          </Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>
-            <IconBan size={16} aria-hidden="true" />
-            {t.disableConfirm}
-          </Button>
-        </div>
-      </Card>
-    </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
+              <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+                {t.cancel}
+              </Button>
+              <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>
+                <IconBan size={16} aria-hidden="true" />
+                {t.disableConfirm}
+              </Button>
+            </div>
+          </Card>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }
 

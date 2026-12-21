@@ -8,6 +8,7 @@ const missingVariant: ComponentProps<typeof Alert> = { children: 'Saved' }
 void missingVariant
 
 describe('Alert Component', () => {
+  //spec:covers WCAG22-STATUS: 共通の失敗通知を alert として公開する。
   it('renders an explicitly destructive alert', () => {
     render(<Alert variant="destructive">Something went wrong</Alert>)
     const alert = screen.getByRole('alert')
@@ -17,6 +18,7 @@ describe('Alert Component', () => {
     expect(alert).toHaveTextContent('Something went wrong')
   })
 
+  //spec:covers WCAG22-STATUS: 共通の成功通知を status として公開する。
   it('renders alert with success variant', () => {
     render(<Alert variant="success">Operation successful</Alert>)
     const alert = screen.getByRole('status')

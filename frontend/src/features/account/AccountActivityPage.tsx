@@ -11,6 +11,7 @@ import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDia
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { Toast } from '../../components/ui/toast'
 import type { AccountSession, AccountSignInActivity } from '../../types'
 import { createFormatters, useDictionary, useFormatters } from '../../lib/i18n'
 import { accountActivityDictionary } from './AccountActivityPage.i18n'
@@ -121,14 +122,17 @@ export function AccountActivityPage({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [busyOthers, setBusyOthers] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const { guard, dialog } = useStepUpGuard()
 
   async function handleRevoke(id: string) {
     setBusyId(id)
     setError('')
+    setNotice('')
     try {
       await revokeAccountSession(csrfToken, id)
       setSessions((current) => current.filter((session) => session.id !== id))
+      setNotice(t.sessionEnded)
     } catch (cause) {
       setError(errorMessage(cause, t.revokeFailed))
     } finally {
@@ -139,9 +143,11 @@ export function AccountActivityPage({
   async function handleRevokeOthers() {
     setBusyOthers(true)
     setError('')
+    setNotice('')
     try {
       await guard(() => revokeOtherAccountSessions(csrfToken))
       setSessions((current) => current.filter((session) => session.current))
+      setNotice(t.otherSessionsEnded)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
       setError(errorMessage(cause, t.revokeOthersFailed))
@@ -158,6 +164,7 @@ export function AccountActivityPage({
       title={t.title}
       description={t.description}
     >
+      <Toast message={notice} onDismiss={() => setNotice('')} />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <SessionsSection

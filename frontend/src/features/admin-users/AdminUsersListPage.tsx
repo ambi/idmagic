@@ -313,14 +313,22 @@ export function AdminUsersPage({
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <UserAvatar user={user} />
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">
+                          <button
+                            type="button"
+                            aria-pressed={selectedUserId === user.id}
+                            className="min-w-0 rounded-sm text-left"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              selectUser(user)
+                            }}
+                          >
+                            <span className="block truncate font-semibold text-slate-900">
                               {user.name || user.preferred_username}
-                            </p>
-                            <p className="truncate text-xs text-slate-500">
+                            </span>
+                            <span className="block truncate text-xs text-slate-500">
                               {user.email || `@${user.preferred_username}`}
-                            </p>
-                          </div>
+                            </span>
+                          </button>
                         </div>
                       </td>
                       <td className="px-5 py-4">

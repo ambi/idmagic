@@ -80,6 +80,25 @@ describe('locale', () => {
 describe('AdminUsersPage', () => {
   afterEach(() => restoreGlobals())
 
+  //spec:covers WCAG22-KEYBOARD: 表の利用者を名前のあるボタンから選択できる。
+  it('selects a user through a named button in the table', async () => {
+    stubGlobal(
+      'fetch',
+      mock(() => Promise.resolve(response(200, { groups: [], group_roles: [] }))),
+    )
+    const other = { ...user, id: 'user-2', name: 'Jiro Yamada', preferred_username: 'jiro' }
+    await renderWithRouter(
+      <AdminUsersPage csrfToken="csrf" users={[user, other]} nextCursor={null} />,
+    )
+    const table = screen.getByRole('table')
+    const first = within(table).getByRole('button', { name: /Taro Yamada/ })
+    const second = within(table).getByRole('button', { name: /Jiro Yamada/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(second)
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('distinguishes the exact non-deleted total from the displayed count', async () => {
     stubGlobal(
       'fetch',

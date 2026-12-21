@@ -1,6 +1,9 @@
-import { describe, it, expect, mock } from 'bun:test'
+import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { restoreGlobals, stubGlobal } from '../../test/globals'
+import { renderWithRouter } from '../../test/renderWithRouter'
 import {
+  AccountActivityPage,
   ActivityHistorySection,
   SessionsSection,
   accountActivityMethodSummary,
@@ -10,6 +13,73 @@ import type { AccountSession, AccountSignInActivity } from '../../types'
 import { accountActivityDictionary } from './AccountActivityPage.i18n'
 
 const t = accountActivityDictionary.en
+
+describe('AccountActivityPage', () => {
+  afterEach(() => restoreGlobals())
+
+  const session: AccountSession = {
+    id: 'session-1',
+    current: false,
+    amr: ['pwd'],
+    acr: '1',
+    started_at: '2026-01-01T00:00:00Z',
+    expires_at: '2026-01-02T00:00:00Z',
+  }
+
+  //spec:covers WCAG22-STATUS: セッション終了の成功を通知し、終了した行を除く。
+  it.each([
+    [t.end, t.sessionEnded],
+    [t.endOther, t.otherSessionsEnded],
+  ])('announces successful revocation by %s', async (button, notice) => {
+    stubGlobal(
+      'fetch',
+      mock((url: string) =>
+        Promise.resolve(
+          url.endsWith('/api/branding') ? Response.json({}) : new Response(null, { status: 204 }),
+        ),
+      ),
+    )
+    await renderWithRouter(
+      <AccountActivityPage
+        csrfToken="csrf"
+        username="taro"
+        isAdmin={false}
+        activities={[]}
+        sessions={[session, { ...session, id: 'current', current: true }]}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(await screen.findByRole('status')).toHaveTextContent(notice)
+    expect(screen.queryByRole('button', { name: t.end })).not.toBeInTheDocument()
+    expect(screen.getByText(t.currentSession)).toBeInTheDocument()
+  })
+
+  //spec:covers WCAG22-STATUS: セッション終了の失敗を alert で通知し、終了できなかった行を残す。
+  it('announces a failed session revocation', async () => {
+    stubGlobal(
+      'fetch',
+      mock((url: string) =>
+        Promise.resolve(
+          url.endsWith('/api/branding')
+            ? Response.json({})
+            : Response.json({ message: 'Please try again.' }, { status: 500 }),
+        ),
+      ),
+    )
+    await renderWithRouter(
+      <AccountActivityPage
+        csrfToken="csrf"
+        username="taro"
+        isAdmin={false}
+        activities={[]}
+        sessions={[session]}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: t.end }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please try again.')
+    expect(screen.getByRole('button', { name: t.end })).toBeEnabled()
+  })
+})
 
 describe('formatAccountActivityDateTime', () => {
   it('formats a valid ISO date string', () => {
