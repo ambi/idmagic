@@ -93,6 +93,16 @@ describe('useStepUpGuard', () => {
 
   afterEach(() => restoreGlobals())
 
+  //spec:covers WCAG22-LABELS-ERRORS: 再認証のダイアログは名前と操作の説明を公開する。
+  it('exposes the reauthentication prompt with its description', async () => {
+    await openPrompt(mock().mockRejectedValue(stepUpRequired()))
+    expect(screen.getByRole('dialog', { name: t.stepUpTitle })).toHaveAccessibleDescription(
+      t.stepUpDescription,
+    )
+    fireEvent.click(screen.getByRole('button', { name: t.cancel }))
+    await waitFor(() => expect(result()).toBe('cancelled'))
+  })
+
   //spec:covers REQ-AUTHENTICATION-039: 再認証の要求で確認を出し、応答の max_age と acr_values を付けた再認可をポップアップで開き、得たトークンで元の操作を一回だけ再送すること
   it('reauthorizes in a popup and retries the action once', async () => {
     const action = mock()

@@ -4,6 +4,8 @@ export const accountActivityDictionary = defineDictionary(
   {
     revokeFailed: 'セッションを終了できませんでした。',
     revokeOthersFailed: '他のセッションを終了できませんでした。',
+    sessionEnded: 'セッションを終了しました。',
+    otherSessionsEnded: '他のセッションを終了しました。',
     title: 'アクティビティ',
     description: '有効なセッションと最近のサインイン履歴を確認できます。',
     session: 'セッション',
@@ -32,6 +34,8 @@ export const accountActivityDictionary = defineDictionary(
   {
     revokeFailed: "Couldn't end the session.",
     revokeOthersFailed: "Couldn't end the other sessions.",
+    sessionEnded: 'Session ended.',
+    otherSessionsEnded: 'Other sessions ended.',
     title: 'Activity',
     description: 'Review active sessions and recent sign-in activity.',
     session: 'Session',

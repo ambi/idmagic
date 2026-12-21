@@ -1,18 +1,28 @@
 import { accountApprovalsDictionary } from '../../src/features/account/AccountApprovalsPage.i18n'
 import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
-// docs/requirements/standards.md の WCAG22-KEYBOARD と WCAG22-FOCUS を、実ブラウザーの認証画面で観測する。
+// docs/requirements/standards.md の WCAG22-KEYBOARD と WCAG22-FOCUS を、実ブラウザーの認証画面、
+// アカウントポータル、管理コンソールで観測する。
 //
 // この 2 件の標準要件は算出後の状態でしか区別できない。前者は実キーの走査と活性化がフォーカスをどう
 // 動かすかであり、後者は Tailwind を算出したあとのスタイルとヒットテストである。Happy DOM の
 // 単体テストで書けるのは「クラス名が付いている」までなので、この 2 件は E2E が持つ。
-// 残る 2 件 (WCAG22-LABELS-ERRORS / WCAG22-STATUS) は
-// frontend/src/features/auth-flow/AuthFlowAccessibility.test.tsx が持つ。
+// 残る 2 件 (WCAG22-LABELS-ERRORS / WCAG22-STATUS) は認証画面、アカウントポータル、共通部品の単体テストが持つ。
 //
 // キーの送り方には条件がある。`press("Tab")` と `press("Enter")` は WebKit の編集コマンドへ
 // 写像されるので、ボタンの上では何も起きず、Tab ではフォーカスが 1 つも動かない。生の文字
 // (`"\t"` と `" "`) は raw keyDown/keyUp へ落ちるため、実際の走査と活性化になる。
 import { expect, test } from 'bun:test'
-import { authorizePath, demo, openWebView, uiOrigin, waitForPage, waitForUrl } from './fixtures'
+import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
+import { commonDictionary } from '../../src/lib/i18n/common.i18n'
+import {
+  authorizePath,
+  demo,
+  navigateAndLogin,
+  openWebView,
+  uiOrigin,
+  waitForPage,
+  waitForUrl,
+} from './fixtures'
 
 const TAB = '\t'
 const ACTIVATE = ' '
@@ -58,7 +68,7 @@ async function tabUntil(view: Bun.WebView, match: string, limit = 24): Promise<v
  * まで待ってから読む。待たずに読むと、透明なリング (遷移の初期フレーム) を「表示が無い」と
  * 読み違える。
  */
-const MEASURE_FOCUS = `(async () => {
+const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 350))
   const paint = (el) => {
     const style = getComputedStyle(el)
@@ -82,7 +92,7 @@ const MEASURE_FOCUS = `(async () => {
   const label = (el) => [el.tagName, el.getAttribute('type') ?? '', el.getAttribute('name') ?? '',
     (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)].join('|')
 
-  const elements = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+  const elements = [...document.querySelectorAll(${JSON.stringify(selector)})].slice(${start}, ${end})
   document.activeElement?.blur?.()
   await settle()
   const base = elements.map(paint)
@@ -115,8 +125,24 @@ const MEASURE_FOCUS = `(async () => {
   return JSON.stringify(report)
 })()`
 
-async function measureFocus(view: Bun.WebView): Promise<FocusReport[]> {
-  return JSON.parse(String(await view.evaluate(MEASURE_FOCUS))) as FocusReport[]
+async function measureFocus(
+  view: Bun.WebView,
+  selector = 'a[href], button, input, select, textarea, [tabindex]',
+): Promise<FocusReport[]> {
+  // セッションの一覧など、共有の E2E 環境で件数が増える画面もある。
+  // 1 回の evaluate が 10 秒の期限を越えないよう、各要素の表示が落ち着くまでの待機を分割する。
+  const count = await view.evaluate<number>(
+    `document.querySelectorAll(${JSON.stringify(selector)}).length`,
+  )
+  const report: FocusReport[] = []
+  const batchSize = 8
+  for (let start = 0; start < count; start += batchSize) {
+    const batch = JSON.parse(
+      String(await view.evaluate(MEASURE_FOCUS(selector, start, start + batchSize))),
+    ) as FocusReport[]
+    report.push(...batch)
+  }
+  return report
 }
 
 /** `tabUntil` へ渡す、表示文字列でボタンを選ぶ式。画面の言語が切り替わっても効くよう両方見る。 */
@@ -178,6 +204,120 @@ test('every authentication step completes with the keyboard alone', async () => 
     view.close()
   }
 }, 60_000)
+
+//spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: アカウントの各画面で現在地のリンクへ実キーで到達し、画面内の操作に視認可能なフォーカス表示があり、ナビゲーションをキーボードで実行できること。
+test.each([
+  ['/account', 'account-home'],
+  ['/account/security', 'account-security'],
+  ['/account/activity', 'account-activity'],
+  ['/account/applications', 'account-applications'],
+])(
+  'account keyboard and focus: %s',
+  async (path, marker) => {
+    const view = await openWebView({ width: 1280, height: 2000 })
+    try {
+      await navigateAndLogin(view, path, marker)
+      await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 40)
+      const report = await measureFocus(
+        view,
+        'nav a[aria-current="page"], main a[href], main button, main input, main select, main textarea',
+      )
+      expect(report.some((stop) => stop.focusable)).toBe(true)
+      expect(report.filter((stop) => stop.focusable && stop.indicator.length === 0)).toEqual([])
+      expect(report.filter((stop) => stop.focusable && stop.obscured)).toEqual([])
+      const destination = path === '/account' ? '/account/security' : '/account'
+      await tabUntil(
+        view,
+        `el.matches('nav a') && new URL(el.href).pathname.endsWith(${JSON.stringify(destination)})`,
+        60,
+      )
+      await view.press('\r')
+      await waitForPage(view, path === '/account' ? 'account-security' : 'account-home')
+    } finally {
+      view.close()
+    }
+  },
+  90_000,
+)
+
+//spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 管理者が表の利用者選択をキーボードで実行し、確認ダイアログ内で走査して取り消せること。
+test('admin user table and confirmation dialog can be operated with the keyboard', async () => {
+  const view = await openWebView({ width: 1600, height: 2000 })
+  try {
+    await navigateAndLogin(view, '/admin/users', 'admin-users')
+    await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 60)
+    await tabUntil(view, `el.matches('table button[aria-pressed="false"]')`, 60)
+    await view.press(ACTIVATE)
+    expect(await view.evaluate(`document.activeElement.getAttribute('aria-pressed')`)).toBe('true')
+    const report = await measureFocus(
+      view,
+      'table button[aria-pressed="true"], nav a[aria-current="page"]',
+    )
+    expect(report.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
+    expect(
+      report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
+    ).toEqual([])
+
+    // 最初の行を選び直して、確定の直前で取り消す。
+    await tabUntil(view, `el.matches('table tbody tr:first-child button')`, 80)
+    await view.press(ACTIVATE)
+    await tabUntil(
+      view,
+      buttonWithText([
+        adminUsersDictionary.en.disableAccount,
+        adminUsersDictionary.ja.disableAccount,
+      ]),
+      80,
+    )
+    await view.press(ACTIVATE)
+    await tabUntil(view, `el.closest('[role="dialog"]') && el.tagName === 'BUTTON'`, 10)
+    for (let index = 0; index < 4; index++) {
+      await view.press(TAB)
+      await Bun.sleep(40)
+      expect(
+        await view.evaluate(`Boolean(document.activeElement.closest('[role="dialog"]'))`),
+      ).toBe(true)
+    }
+    const dialogFocus = await measureFocus(view, '[role="dialog"] button')
+    expect(dialogFocus.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
+    expect(
+      dialogFocus.filter(
+        (stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0),
+      ),
+    ).toEqual([])
+    await tabUntil(
+      view,
+      buttonWithText([commonDictionary.en.cancel, commonDictionary.ja.cancel]),
+      4,
+    )
+    await view.press(ACTIVATE)
+    await Bun.sleep(350)
+    expect(await view.evaluate(`document.querySelector('[role="dialog"]') === null`)).toBe(true)
+    expect(await view.evaluate(`document.activeElement.textContent.trim()`)).toBe(
+      adminUsersDictionary.en.disableAccount,
+    )
+  } finally {
+    view.close()
+  }
+}, 90_000)
+
+//spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 管理者の共通フォームの入力欄に実キーで到達し、フォーカスした欄へ入力できること。
+test('admin creation form is reachable and usable with the keyboard', async () => {
+  const view = await openWebView({ width: 1280, height: 1600 })
+  try {
+    await navigateAndLogin(view, '/admin/users/new', 'admin-user-create')
+    await tabUntil(view, `el.matches('#preferred_username')`, 60)
+    await view.type('wcag-keyboard')
+    expect(await view.evaluate(`document.activeElement.value`)).toBe('wcag-keyboard')
+    const report = await measureFocus(view, '#preferred_username, #password')
+    expect(report.filter((stop) => stop.focusable)).toHaveLength(2)
+    expect(
+      report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
+    ).toEqual([])
+  } finally {
+    view.close()
+  }
+}, 90_000)
 
 //spec:covers WCAG22-FOCUS: 走査で止まる要素はどれも、視認できるフォーカス表示を持ち、他の要素に
 // 完全に隠れていない。表示の有無だけを見ると、透明なリングを描く実装も通ってしまうので、

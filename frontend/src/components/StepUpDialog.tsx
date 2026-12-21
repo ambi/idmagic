@@ -2,7 +2,8 @@
 // 確認を出し、利用者が押したボタンでポップアップの再認可を開き、成立後に元の操作を一回だけ
 // 再試行する共通フック。ポップアップは利用者の操作の中で同期的に開かないとブラウザーが
 // 遮断するので、確認のボタンを挟む。
-import { useState } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { useRef, useState } from 'react'
 import {
   isStepUpRequired,
   openReauthorizationWindow,
@@ -14,6 +15,7 @@ import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { commonDictionary } from '../lib/i18n/common.i18n'
 import { useDictionary } from '../lib/i18n'
+import { useAdminThemeProps } from './AdminTheme'
 
 // ユーザーが再認可の確認を閉じた (キャンセルした) ことを表す。呼び出し側はこれを
 // 「エラー表示なしの中断」として握りつぶす。
@@ -78,6 +80,8 @@ function ReauthorizationPrompt({
   onCancel,
 }: ReauthorizationPromptProps) {
   const t = useDictionary(commonDictionary)
+  const theme = useAdminThemeProps()
+  const continueButton = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -102,39 +106,41 @@ function ReauthorizationPrompt({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="step-up-title"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && !busy) onCancel()
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) onCancel()
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onCancel()
       }}
     >
-      <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
-        <h2 id="step-up-title" className="text-base font-semibold text-slate-900">
-          {t.stepUpTitle}
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">{t.stepUpDescription}</p>
+      <Dialog.Portal {...theme}>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-slate-900/40" />
+        <Dialog.Popup
+          initialFocus={continueButton}
+          className="fixed inset-0 z-50 m-auto h-fit w-[calc(100%-2rem)] max-w-sm rounded-xl bg-white p-6 shadow-xl"
+        >
+          <Dialog.Title className="text-base font-semibold text-slate-900">
+            {t.stepUpTitle}
+          </Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-slate-600">
+            {t.stepUpDescription}
+          </Dialog.Description>
 
-        {error ? (
-          <Alert variant="destructive" className="mt-4">
-            {error}
-          </Alert>
-        ) : null}
+          {error ? (
+            <Alert variant="destructive" className="mt-4">
+              {error}
+            </Alert>
+          ) : null}
 
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-            {t.cancel}
-          </Button>
-          <Button type="button" autoFocus disabled={busy} onClick={handleContinue}>
-            {busy ? t.stepUpWaiting : t.stepUpContinue}
-          </Button>
-        </div>
-      </div>
-    </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+              {t.cancel}
+            </Button>
+            <Button type="button" ref={continueButton} disabled={busy} onClick={handleContinue}>
+              {busy ? t.stepUpWaiting : t.stepUpContinue}
+            </Button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

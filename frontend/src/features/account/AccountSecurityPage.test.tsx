@@ -326,6 +326,7 @@ describe('AccountSecurityPage', () => {
     })
   })
 
+  //spec:covers WCAG22-STATUS: TOTP の登録結果を status で通知する。
   it('enrolls a TOTP factor and shows a success notice', async () => {
     stubGlobal(
       'fetch',
@@ -345,10 +346,11 @@ describe('AccountSecurityPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: t.completeEnrollment }))
 
-    expect(await screen.findByText(t.totpEnrolled)).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(t.totpEnrolled)
     expect(screen.getByText(t.configured)).toBeInTheDocument()
   })
 
+  //spec:covers WCAG22-LABELS-ERRORS, WCAG22-STATUS: 名前のある認証コード入力と、コードの誤りを伝える alert を観測する。
   it('shows an error when confirming the TOTP code fails', async () => {
     stubGlobal(
       'fetch',
@@ -370,7 +372,8 @@ describe('AccountSecurityPage', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: t.completeEnrollment }))
 
-    expect(await screen.findByText('The code is invalid')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is invalid')
+    expect(screen.getByLabelText(t.totpCode)).toHaveValue('000000')
     expect(screen.getByRole('button', { name: t.completeEnrollment })).toBeInTheDocument()
   })
 

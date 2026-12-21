@@ -126,6 +126,7 @@ describe('AccountApplicationsPage', () => {
 
   afterEach(() => restoreGlobals())
 
+  //spec:covers WCAG22-STATUS: 同意の取り消し結果を status で通知する。
   it('revokes access and removes the application with a notice', async () => {
     stubGlobal(
       'fetch',
@@ -141,10 +142,11 @@ describe('AccountApplicationsPage', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /アクセスを取り消す/ }))
 
-    expect(await screen.findByText(/アクセスを取り消しました/)).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(/アクセスを取り消しました/)
     expect(screen.queryByText('Example App')).not.toBeInTheDocument()
   })
 
+  //spec:covers WCAG22-STATUS: 同意の取り消し失敗を alert として通知する。
   it('shows an error message when revoking fails', async () => {
     stubGlobal(
       'fetch',
@@ -160,7 +162,7 @@ describe('AccountApplicationsPage', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /アクセスを取り消す/ }))
 
-    expect(await screen.findByText('一時的に利用できません')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('一時的に利用できません')
     expect(screen.getByText('Example App')).toBeInTheDocument()
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /アクセスを取り消す/ })).toBeEnabled(),
