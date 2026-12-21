@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
@@ -45,30 +44,50 @@ var envoySigningKey = sync.OnceValue(func() *rsa.PrivateKey {
 	return key
 })
 
-func envoyAccessToken(subject string) string {
-	token, err := tokens_jose.SignJWT(envoySigningKey(), "PS256", map[string]any{"typ": "at+jwt", "kid": envoyKeyID}, map[string]any{
+func envoyAccessToken(subject, jkt string) string {
+	claims := map[string]any{
 		"iss": envoyIssuer, "aud": envoyResource, "sub": subject, "scope": "mcp.read",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
-	})
+	}
+	if jkt != "" {
+		claims["cnf"] = map[string]any{"jkt": jkt}
+	}
+	token, err := tokens_jose.SignJWT(envoySigningKey(), "PS256", map[string]any{"typ": "at+jwt", "kid": envoyKeyID}, claims)
 	if err != nil {
 		panic(err)
 	}
 	return token
 }
 
-// envoyGoodToken は評価のダブルが許可するトークンで、envoyLimitToken は評価のダブルが流量で断るトークンである。
-// どちらも読み取りの段階のスコープだけを持つ。
-var (
-	envoyGoodToken  = sync.OnceValue(func() string { return envoyAccessToken("good") })
-	envoyLimitToken = sync.OnceValue(func() string { return envoyAccessToken("limited") })
-)
+// envoyGoodToken は読み取りの段階のスコープを持つトークンである。
+var envoyGoodToken = sync.OnceValue(func() string { return envoyAccessToken("good", "") })
+
+func envoyDPoPCredential(t *testing.T) (string, string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwk := map[string]any{"kty": "RSA", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())}
+	jkt, err := tokens_jose.ValidatePublicSigningJWK(jwk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := envoyAccessToken("good", jkt)
+	proof, err := tokens_jose.SignJWT(key, "PS256", map[string]any{"typ": "dpop+jwt", "jwk": jwk}, map[string]any{
+		"htm": http.MethodPost, "htu": envoyResource, "iat": time.Now().Unix(), "jti": "envoy-proof", "ath": tokens_jose.AccessTokenHash(token),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token, proof
+}
 
 // envoyFixture は、配布する設定例を読み込んだ実在の Envoy と、その背後のゲートウェイ、評価のダブル、上流である。
 type envoyFixture struct {
 	url             string
 	gateway         *httptest.Server
 	evaluations     atomic.Int64
-	proofs          atomic.Int64
 	upstreamMu      sync.Mutex
 	upstream        []upstreamCall
 	upstreamHandler atomic.Pointer[http.HandlerFunc]
@@ -159,21 +178,7 @@ func newEnvoyFixture(t *testing.T) *envoyFixture {
 			return
 		}
 		f.evaluations.Add(1)
-		if r.FormValue("dpop_proof") != "" {
-			f.proofs.Add(1)
-		}
-		w.Header().Set("X-Request-ID", "evaluation-id")
-		if r.FormValue("token") == envoyLimitToken() {
-			w.Header().Set("Retry-After", "7")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		var rule rules.Result
-		validRule := json.Unmarshal([]byte(r.FormValue("gateway_rule")), &rule) == nil
-		permitted := r.FormValue("token") == envoyGoodToken() &&
-			r.FormValue("resource_type") == "idmagic_mcp_operation" && r.FormValue("relation") == "invoke" &&
-			r.FormValue("resource_id") == "read_document" && validRule && rule.Outcome == rules.Allow
-		_ = json.NewEncoder(w).Encode(map[string]any{"decision": permitted, "reasons": []string{}})
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(idmagic.Close)
 
@@ -213,6 +218,9 @@ upstreams:
         read_document:
           impact: none
           deny_when: 'arguments.document_id != "d1"'
+          limits:
+            - max_requests: 2
+              window_seconds: 3600
 `, idmagic.URL,
 		write("ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: idmagic.Certificate().Raw})),
 		write("secret", []byte("secret\n")), envoyResource))
@@ -271,7 +279,7 @@ func TestEnvoyDoesNotRetryAfterOnePermit(t *testing.T) {
 		request.Header.Set("X-Envoy-Hedge-On-Per-Try-Timeout", "true")
 	})
 	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusServiceUnavailable || len(f.upstreamCalls()) != 1 || f.evaluations.Load() != 1 {
+	if response.StatusCode != http.StatusServiceUnavailable || len(f.upstreamCalls()) != 1 || f.evaluations.Load() != 0 {
 		t.Fatalf("status=%d calls=%d evaluations=%d", response.StatusCode, len(f.upstreamCalls()), f.evaluations.Load())
 	}
 	for _, name := range []string{"X-Envoy-Retry-On", "X-Envoy-Max-Retries", "X-Envoy-Hedge-On-Per-Try-Timeout"} {
@@ -331,8 +339,10 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 	f := newEnvoyFixture(t)
 	target := f.url + "/mcp"
 
+	token, proof := envoyDPoPCredential(t)
 	permitted := toolCall(t, target, "read_document", "d1", func(r *http.Request) {
-		r.Header.Set("DPoP", "proof")
+		r.Header.Set("Authorization", "DPoP "+token)
+		r.Header.Set("DPoP", proof)
 		r.Header.Set("Cookie", "session=1")
 		r.Header.Set("X-Request-ID", "client-chosen")
 	})
@@ -352,8 +362,8 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			t.Fatalf("%s reached the upstream", name)
 		}
 	}
-	if f.proofs.Load() != 1 {
-		t.Fatalf("the DPoP proof did not reach the evaluation")
+	if f.evaluations.Load() != 0 {
+		t.Fatal("the locally permitted operation called IdMagic")
 	}
 	correlation := permitted.Header.Values("X-Request-ID")
 	if len(correlation) != 1 || len(correlation[0]) != 32 || correlation[0] != call.headers.Get("X-Request-ID") {
@@ -370,9 +380,9 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 		noEvaluations bool
 	}{
 		{
-			name:   "denied by the evaluation",
+			name:   "denied by the local rule",
 			send:   func() *http.Response { return toolCall(t, target, "read_document", "d2", nil) },
-			status: http.StatusForbidden, code: -32000,
+			status: http.StatusForbidden, code: -32000, noEvaluations: true,
 		},
 		{
 			name: "no token",
@@ -413,11 +423,11 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			headerValue: `Bearer error="insufficient_scope", scope="mcp.destructive", resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
-			name: "rate limited evaluation stays closed without Retry-After",
+			name: "bearer token with a proof is refused",
 			send: func() *http.Response {
-				return toolCall(t, target, "read_document", "d1", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+envoyLimitToken()) })
+				return toolCall(t, target, "read_document", "d1", func(r *http.Request) { r.Header.Set("DPoP", "proof") })
 			},
-			status: http.StatusServiceUnavailable, code: -32002,
+			status: http.StatusUnauthorized, code: -32001, noEvaluations: true,
 		},
 		{
 			name: "origin outside the allowed list reaches the gateway check",
@@ -493,6 +503,24 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			t.Fatal("metadata reached the evaluation or the upstream")
 		}
 	})
+}
+
+//spec:covers REQ-MCPGATEWAY-021: Envoy の背後でも、上限を超えた操作を上流へ送らない。
+func TestEnvoyEnforcesLocalLimit(t *testing.T) {
+	f := newEnvoyFixture(t)
+	target := f.url + "/mcp"
+	for range 2 {
+		if response := toolCall(t, target, "read_document", "d1", nil); response.StatusCode != http.StatusOK {
+			t.Fatalf("permitted status = %d", response.StatusCode)
+		}
+	}
+	response := toolCall(t, target, "read_document", "d1", nil)
+	if response.StatusCode != http.StatusForbidden || rpcCode(t, response) != -32000 {
+		t.Fatalf("limited status = %d", response.StatusCode)
+	}
+	if len(f.upstreamCalls()) != 2 || f.evaluations.Load() != 0 {
+		t.Fatalf("calls=%d evaluations=%d", len(f.upstreamCalls()), f.evaluations.Load())
+	}
 }
 
 //spec:covers REQ-MCPGATEWAY-007: ゲートウェイの停止と本文の上限の超過で上流を呼ばない。上限ちょうどの本文と chunked の本文は同じバイト列で届く
