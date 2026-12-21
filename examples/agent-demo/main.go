@@ -20,6 +20,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"math/big"
 	"mime"
 	"net"
 	"net/http"
@@ -37,6 +38,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
+	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
 const (
@@ -214,6 +216,33 @@ func (d *demo) assertion(clientID string) (string, error) {
 	return input + "." + encode(signature), nil
 }
 
+// dpopProof は発行先または MCP 接続先に束縛した、要求ごとの証明を作る。
+func (d *demo) dpopProof(target, token string) (string, error) {
+	jti := make([]byte, 16)
+	if _, err := rand.Read(jti); err != nil {
+		return "", err
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	claims := map[string]any{"htm": http.MethodPost, "htu": target, "iat": time.Now().Unix(), "jti": encode(jti)}
+	if token != "" {
+		claims["ath"] = tokens_jose.AccessTokenHash(token)
+	}
+	jwk := map[string]any{"kty": "RSA", "n": encode(d.key.N.Bytes()), "e": encode(big.NewInt(int64(d.key.E)).Bytes())}
+	return tokens_jose.SignJWT(d.key, "PS256", map[string]any{"typ": "dpop+jwt", "jwk": jwk}, claims)
+}
+
+// tokenCredential は発行されたトークンの種別を保持する。
+func tokenCredential(result map[string]any) string {
+	token, _ := result["access_token"].(string)
+	if token == "" {
+		return ""
+	}
+	if kind, _ := result["token_type"].(string); strings.EqualFold(kind, "DPoP") {
+		return "DPoP " + token
+	}
+	return "Bearer " + token
+}
+
 // authenticated はエージェントの鍵で認証して IdMagic のエンドポイントを呼ぶ。
 func (d *demo) authenticated(ctx context.Context, clientID, endpoint string, form url.Values) (int, map[string]any, error) {
 	signed, err := d.assertion(clientID)
@@ -228,6 +257,13 @@ func (d *demo) authenticated(ctx context.Context, clientID, endpoint string, for
 		return 0, nil, err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if endpoint == "token" {
+		proof, err := d.dpopProof(d.realm+"/token", "")
+		if err != nil {
+			return 0, nil, err
+		}
+		request.Header.Set("DPoP", proof)
+	}
 	response, err := d.http.Do(request)
 	if err != nil {
 		return 0, nil, err
@@ -259,7 +295,7 @@ func (d *demo) issueToken(ctx context.Context) (string, step) {
 		base.Outcome, base.Detail = "denied", err.Error()
 		return "", base
 	}
-	token, _ := result["access_token"].(string)
+	token := tokenCredential(result)
 	if status != http.StatusOK || token == "" {
 		base.Outcome = "denied"
 		base.Detail = fmt.Sprintf("IdMagic はトークンを発行しませんでした（HTTP %d, %v）。", status, result["error"])
@@ -339,6 +375,13 @@ func (d *demo) mcpRequest(ctx context.Context, target, credentialHeader, credent
 	}
 	if credential != "" {
 		request.Header.Set(credentialHeader, credential)
+		if token, ok := strings.CutPrefix(credential, "DPoP "); credentialHeader == "Authorization" && ok {
+			proof, err := d.dpopProof(d.resource, token)
+			if err != nil {
+				return toolCall{}, err
+			}
+			request.Header.Set("DPoP", proof)
+		}
 	}
 	before := d.docs.count()
 	response, err := d.http.Do(request)
@@ -515,7 +558,7 @@ func (d *demo) run(ctx context.Context, scenario string) ([]step, error) {
 // governedStep は依頼を送る。MCP クライアントと同じく、段階のスコープが足りなければトークンを取り直して一度だけ
 // 送り直す。広げた段階は次に発行するトークンから効くので、取り直したトークンが新しい段階のスコープを持つ (REQ-OAUTH2-124)。
 func (d *demo) governedStep(ctx context.Context, request governedRequest, token string) []step {
-	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", token, request.tool, request.arguments)
 	if err != nil || !call.insufficientScope() {
 		return []step{callStep(request.title, gatewaySpecs, call, err)}
 	}
@@ -528,13 +571,13 @@ func (d *demo) governedStep(ctx context.Context, request governedRequest, token 
 	if token == "" {
 		return steps
 	}
-	call, err = d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, request.tool, request.arguments)
+	call, err = d.mcpRequest(ctx, d.gatewayURL, "Authorization", token, request.tool, request.arguments)
 	return append(steps, callStep("トークンを取り直して"+request.title+"を送り直す", gatewaySpecs, call, err))
 }
 
 // listToolsStep は、Agent がゲートウェイから受け取るツールの一覧を示す。一覧は現在の割当で絞られる (REQ-MCPGATEWAY-015)。
 func (d *demo) listToolsStep(ctx context.Context, token string) step {
-	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, "", nil)
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", token, "", nil)
 	result := step{
 		Title: "ゲートウェイにツールの一覧を求める", Specs: []string{"MCP tools/list", "Model Context Protocol 2026-07-28"},
 		Evidence: fmt.Sprintf("HTTP %d", call.status),
@@ -582,7 +625,7 @@ func (d *demo) runAfterStop(ctx context.Context) ([]step, error) {
 	d.mu.Unlock()
 	var steps []step
 	if previous != "" {
-		used := d.toolStep(ctx, "手元のトークンで「就業規則を読んで」", d.gatewayURL, "Authorization", "Bearer "+previous, "read_document", governedRequests["read-public"].arguments, gatewaySpecs)
+		used := d.toolStep(ctx, "手元のトークンで「就業規則を読んで」", d.gatewayURL, "Authorization", previous, "read_document", governedRequests["read-public"].arguments, gatewaySpecs)
 		steps = append(steps, used)
 	}
 	token, issued := d.issueToken(ctx)
@@ -593,7 +636,7 @@ func (d *demo) runAfterStop(ctx context.Context) ([]step, error) {
 	d.mu.Lock()
 	d.token = token
 	d.mu.Unlock()
-	return append(steps, d.toolStep(ctx, "新しいトークンで「就業規則を読んで」", d.gatewayURL, "Authorization", "Bearer "+token, "read_document", governedRequests["read-public"].arguments, gatewaySpecs)), nil
+	return append(steps, d.toolStep(ctx, "新しいトークンで「就業規則を読んで」", d.gatewayURL, "Authorization", token, "read_document", governedRequests["read-public"].arguments, gatewaySpecs)), nil
 }
 
 func (d *demo) connected() bool {
@@ -617,7 +660,7 @@ func (d *demo) startApproval(ctx context.Context) (map[string]any, error) {
 	if token == "" {
 		return map[string]any{"steps": steps}, nil
 	}
-	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", "Bearer "+token, approvalRequest.tool, approvalRequest.arguments)
+	call, err := d.mcpRequest(ctx, d.gatewayURL, "Authorization", token, approvalRequest.tool, approvalRequest.arguments)
 	if err != nil {
 		return nil, fmt.Errorf("ゲートウェイを呼べません: %w", err)
 	}
@@ -678,7 +721,7 @@ func (d *demo) pollApproval(ctx context.Context) (map[string]any, error) {
 	d.mu.Lock()
 	d.authReqID = ""
 	d.mu.Unlock()
-	approved, _ := result["access_token"].(string)
+	approved := tokenCredential(result)
 	if status != http.StatusOK || approved == "" {
 		return map[string]any{"pending": false, "steps": []step{{
 			Title: "承認の結果を受け取る", Outcome: "denied", Specs: approvalSpecs,
@@ -688,11 +731,11 @@ func (d *demo) pollApproval(ctx context.Context) (map[string]any, error) {
 	// 文書を元に戻してから終えるので、続く場面も同じ文書で試せる。
 	defer d.docs.restore()
 	steps := []step{{Title: "承認の結果を受け取る", Outcome: "allowed", Specs: approvalSpecs, Detail: "この一回の削除だけに使える承認のトークンを受け取りました。"}}
-	executed := d.toolStep(ctx, "承認した"+approvalRequest.title, d.gatewayURL, "Authorization", "Bearer "+approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
+	executed := d.toolStep(ctx, "承認した"+approvalRequest.title, d.gatewayURL, "Authorization", approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
 	if executed.Executed {
 		executed.Detail = "ゲートウェイが一回だけ転送し、文書サーバーで削除されました。デモの文書は場面の後に元へ戻します。"
 	}
-	replayed := d.toolStep(ctx, "同じ要求をもう一度送る", d.gatewayURL, "Authorization", "Bearer "+approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
+	replayed := d.toolStep(ctx, "同じ要求をもう一度送る", d.gatewayURL, "Authorization", approved, approvalRequest.tool, approvalRequest.arguments, approvalSpecs)
 	return map[string]any{"pending": false, "steps": append(steps, executed, replayed)}, nil
 }
 
