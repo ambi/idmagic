@@ -14,7 +14,6 @@ import (
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -50,7 +49,7 @@ func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
 	}
 	current := activation.Next
 	module := signingkeys.Module{KeyStore: store}
-	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *httpadapter.Deps) {
+	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *wsfedServer) {
 		d.FederationSigner = module.FederationSigner()
 	}, entraAlice)
 	for _, status := range []int{http.StatusCreated, http.StatusOK} {
@@ -162,7 +161,7 @@ func TestConfigureEntraFederationDoesNotSaveWithoutASigningCertificate(t *testin
 		{"missing signer", unavailableEntraSigner{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *httpadapter.Deps) {
+			s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *wsfedServer) {
 				d.FederationSigner = tc.provider
 			}, entraAlice)
 			before := get(s.e, "/api/admin/v1/wsfed/relying-parties").Body.String()

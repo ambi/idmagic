@@ -22,15 +22,12 @@ import (
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 
-	"github.com/ambi/idmagic/backend/oauth2"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/wsfederation"
@@ -87,8 +84,8 @@ func newServer(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Ech
 }
 
 // newServerWithSigner は組み立て済みサーバーと、RP が応答を検証するための IdP 署名者を返す。
-// configure は Register の直前に依存を足す。
-func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, configure ...func(*httpadapter.Deps)) (*echo.Echo, *[]spec.DomainEvent, *samltoken.Signer) {
+// configure は経路を組み立てる直前に依存を足す。
+func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, configure ...func(*wsfedServer)) (*echo.Echo, *[]spec.DomainEvent, *samltoken.Signer) {
 	t.Helper()
 
 	captured := &[]spec.DomainEvent{}
@@ -111,36 +108,20 @@ func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, 
 	})
 
 	userRepo := idmanagement.NewMemoryModule().UserRepo
-	hasher := testing_passwords.NewHasher()
-	passwordHash, err := hasher.Hash("correct-password")
-	if err != nil {
-		t.Fatalf("hash password: %v", err)
-	}
-	sentinel, err := hasher.Hash("sentinel-password")
-	if err != nil {
-		t.Fatalf("hash sentinel: %v", err)
-	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice", PasswordHash: passwordHash})
+	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
 
 	signer := devSigner(t)
-	deps := httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(),
-
-		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, WsFederation: wsfederation.Module{RPRepo: rpRepo, ObservationRepo: wsfederation.NewMemoryModule().ObservationRepo},
-		UserRepo:             userRepo,
-		PasswordHasher:       hasher,
-		SentinelPasswordHash: sentinel,
-		OAuth2:               oauth2.Module{ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore},
-		FederationSigner:     signer,
-		AuthnResolver:        stubResolver{ctx: authn},
+	server := wsfedServer{
+		Emit:             func(ev spec.DomainEvent) { *captured = append(*captured, ev) },
+		WsFederation:     wsfederation.Module{RPRepo: rpRepo, ObservationRepo: wsfederation.NewMemoryModule().ObservationRepo},
+		UserRepo:         userRepo,
+		FederationSigner: signer,
+		AuthnResolver:    stubResolver{ctx: authn},
 	}
 	for _, apply := range configure {
-		apply(&deps)
+		apply(&server)
 	}
-	e := echo.New()
-	httpadapter.Register(e, deps)
-	return e, captured, signer
+	return newWsFedServer(server), captured, signer
 }
 
 // hasEvent は指定 EventType の event が捕捉されたかを返す。
@@ -878,16 +859,13 @@ func newAdminServerWith(t *testing.T, module wsfederation.Module) *echo.Echo {
 			"object_guid": {Type: idmdomain.AttributeTypeString, String: &objectGUID},
 		},
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(), WsFederation: module,
+	return newWsFedServer(wsfedServer{
+		WsFederation:     module,
 		UserRepo:         userRepo,
 		AttrSchemaRepo:   identity.AttrSchemaRepo,
 		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: "admin-1"}},
 		FederationSigner: devSigner(t),
 	})
-	return e
 }
 
 func doJSON(e *echo.Echo, method, target, body string) *httptest.ResponseRecorder {
@@ -949,9 +927,9 @@ func TestAdminRelyingParty_RejectsInvalid(t *testing.T) {
 //
 //spec:covers EX-WSFEDERATION-001-04: admin のロールを持たない利用者の RP の管理は 403 の access_denied で拒否され、RP は残る
 func TestAdminRelyingParty_ForbiddenForNonAdmin(t *testing.T) {
-	var deps httpadapter.Deps
+	var deps wsfedServer
 	e, _, _ := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: "user-1"}, // 非 admin
-		func(d *httpadapter.Deps) { deps = *d })
+		func(d *wsfedServer) { deps = *d })
 	if rec := get(e, "/api/admin/v1/wsfed/relying-parties"); rec.Code != http.StatusForbidden ||
 		!strings.Contains(rec.Body.String(), "urn:idmagic:error:access_denied") {
 		t.Fatalf("list status=%d body=%s, want 403 access_denied", rec.Code, rec.Body.String())

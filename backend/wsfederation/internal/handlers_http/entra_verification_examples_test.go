@@ -16,8 +16,6 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
@@ -181,7 +179,7 @@ func newEntraVerificationServer(t *testing.T) (entraServer, entraKeys) {
 }
 
 // newEntraVerificationServerWith は、XML 署名鍵を持つ鍵ストアの署名器で、users を保存したサーバーを返す。
-func newEntraVerificationServerWith(t *testing.T, configure func(*httpadapter.Deps), users ...entraUser) (entraServer, entraKeys) {
+func newEntraVerificationServerWith(t *testing.T, configure func(*wsfedServer), users ...entraUser) (entraServer, entraKeys) {
 	t.Helper()
 	store, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
@@ -194,7 +192,7 @@ func newEntraVerificationServerWith(t *testing.T, configure func(*httpadapter.De
 		t.Fatal(err)
 	}
 	module := signingkeys.Module{KeyStore: store}
-	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *httpadapter.Deps) {
+	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(d *wsfedServer) {
 		d.FederationSigner = module.FederationSigner()
 		if configure != nil {
 			configure(d)
@@ -400,14 +398,14 @@ func problemOf(t *testing.T, rec *httptest.ResponseRecorder, status int, code st
 }
 
 // wsfed:read は詳細と一覧に届いて取り込みに届かず、wsfed:write は取り込みに届いて詳細に届かない。
-// 別テナントのトークンはどちらも 401 で拒否する。拒否のたびに確認の状態を読み直す。
+// 拒否のたびに確認の状態を読み直す。別テナントのトークンの拒否は、ApiTokens のテナントへの束縛に
+// 依るので組み立て地点のテストが確かめる。
 //
-//spec:covers REQ-WSFEDERATION-001: wsfed:read による一覧と詳細の取得、wsfed:write による観測文書の取り込み、読み取りのスコープと別テナントのトークンが観測記録を変えないこと。
+//spec:covers REQ-WSFEDERATION-001: wsfed:read による一覧と詳細の取得、wsfed:write による観測文書の取り込み、読み取りのスコープが観測記録を変えないこと。
 func TestEntraVerificationOperationsFollowTheGranularScopes(t *testing.T) {
-	s := newWsFedScopeStack(t)
-	read, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedRead)
-	write, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedWrite)
-	foreign, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedWrite)
+	s := newWsFedScopeServer(t)
+	read := s.issueApiToken(apitokendomain.ScopeWsFedRead)
+	write := s.issueApiToken(apitokendomain.ScopeWsFedWrite)
 	if rec := wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, write, wsfedScopeEntraBody()); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -426,9 +424,6 @@ func TestEntraVerificationOperationsFollowTheGranularScopes(t *testing.T) {
 	problemOf(t, refused, http.StatusForbidden, "insufficient_scope")
 	if got := refused.Header().Get("WWW-Authenticate"); !strings.Contains(got, `scope="wsfed:write"`) {
 		t.Fatalf("WWW-Authenticate=%q, want wsfed:write", got)
-	}
-	if rec := wsfedAdminRequest(s, http.MethodPost, contosoObservePath, foreign, document); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("foreign token: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := status(); got != "unverified" {
 		t.Fatalf("refused observations recorded %q", got)

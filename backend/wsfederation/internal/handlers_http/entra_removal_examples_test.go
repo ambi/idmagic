@@ -16,8 +16,6 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
@@ -128,7 +126,7 @@ func entraRemovalServer(t *testing.T) (entraServer, entraKeys, wsfedports.EntraF
 	t.Helper()
 	var observations wsfedports.EntraFederationObservationRepository
 	realms := &fakeRealms{answers: map[string]wsfeddomain.EntraDomainRealm{}}
-	s, keys := newEntraVerificationServerWith(t, func(d *httpadapter.Deps) {
+	s, keys := newEntraVerificationServerWith(t, func(d *wsfedServer) {
 		observations = d.WsFederation.ObservationRepo
 		d.WsFederation.RealmDiscovery = realms
 	}, entraAlice, entraDave)
@@ -369,16 +367,15 @@ func TestEntraDomainRemovalRefusesWhileEntraStillFederatesTheDomain(t *testing.T
 	})
 }
 
-// 解除は変更の操作なので wsfed:write だけが届き、wsfed:read と別テナントのトークンの拒否は RP を変えない。
-// このスタックは探索を配線しないので、解除は取り込んだ観測を根拠にする。
+// 解除は変更の操作なので wsfed:write だけが届き、wsfed:read の拒否は RP を変えない。
+// このサーバーは探索を配線しないので、解除は取り込んだ観測を根拠にする。
+// 別テナントのトークンの拒否は、ApiTokens のテナントへの束縛に依るので組み立て地点のテストが確かめる。
 //
-//spec:covers REQ-WSFEDERATION-001: wsfed:read のトークンによるドメインの解除を 403 の insufficient_scope で、別テナントのトークンを 401 で拒否して RP を変えず、wsfed:write のトークンの解除が RP から組を外すこと。
+//spec:covers REQ-WSFEDERATION-001: wsfed:read のトークンによるドメインの解除を 403 の insufficient_scope で拒否して RP を変えず、wsfed:write のトークンの解除が RP から組を外すこと。
 func TestEntraDomainRemovalFollowsTheGranularScopes(t *testing.T) {
-	s := newWsFedScopeStack(t)
-	realm := tenancydomain.DefaultRealm
-	read, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeWsFedRead)
-	write, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeWsFedWrite)
-	foreign, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedWrite)
+	s := newWsFedScopeServer(t)
+	read := s.issueApiToken(apitokendomain.ScopeWsFedRead)
+	write := s.issueApiToken(apitokendomain.ScopeWsFedWrite)
 	if rec := wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, write, wsfedScopeEntraBody()); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -386,27 +383,37 @@ func TestEntraDomainRemovalFollowsTheGranularScopes(t *testing.T) {
 	if rec := wsfedAdminRequest(s, http.MethodPost, contosoObservePath, write, managedRollbackObservation(t, managedAt)); rec.Code != http.StatusOK {
 		t.Fatalf("observation: status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	domains := func() int {
-		t.Helper()
-		rp, err := s.WsFedRPs.FindEntra(s.RealmContext(t, realm), s.TenantID(t, realm), entraAppID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if rp == nil || rp.EntraProfile == nil {
-			return 0
-		}
-		return len(rp.EntraProfile.Domains)
-	}
 	assertWsFedInsufficientScope(t, wsfedAdminRequest(s, http.MethodDelete, contosoDomainPath, read, ""))
-	assertWsFedInvalidToken(t, wsfedAdminRequest(s, http.MethodDelete, contosoDomainPath, foreign, ""), "foreign wsfed:write removal")
-	if got := domains(); got != 1 {
-		t.Fatalf("refused removals changed the RP: %d domains, want 1", got)
+	if got := s.entraDomains(t); got != 1 {
+		t.Fatalf("refused removal changed the RP: %d domains, want 1", got)
 	}
 	if rec := wsfedAdminRequest(s, http.MethodDelete, contosoDomainPath, write, ""); rec.Code != http.StatusOK {
 		t.Fatalf("wsfed:write removal: status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if got := domains(); got != 0 {
+	if got := s.entraDomains(t); got != 0 {
 		t.Fatalf("removal kept %d domains, want none", got)
+	}
+}
+
+//spec:covers REQ-WSFEDERATION-001: ドメインの解除はアプリを消さないので、連携を変更する権限だけを求める。
+func TestMicrosoft365ApplicationRemovalScopes(t *testing.T) {
+	t.Parallel()
+	s := newWsFedScopeServer(t)
+	path := "/api/admin/v1/wsfed/entra-federations/app-id/domains/contoso.example"
+	for _, test := range []struct {
+		name   string
+		scopes []apitokendomain.Scope
+		want   int
+	}{
+		{"federation only", []apitokendomain.Scope{apitokendomain.ScopeWsFedWrite}, http.StatusNotFound},
+		{"applications only", []apitokendomain.Scope{apitokendomain.ScopeApplicationsWrite}, http.StatusForbidden},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rec := wsfedAdminRequest(s, http.MethodDelete, path, s.issueApiToken(test.scopes...), "")
+			if rec.Code != test.want {
+				t.Fatalf("status=%d, want %d, body: %s", rec.Code, test.want, rec.Body)
+			}
+		})
 	}
 }
 
@@ -464,7 +471,7 @@ func TestEntraDomainRemovalCanResumeAfterStorageFailure(t *testing.T) {
 			var rps *failingRemovalRPs
 			var observations *failingRemovalObservations
 			realms := &fakeRealms{answers: map[string]wsfeddomain.EntraDomainRealm{}}
-			s, _ := newEntraVerificationServerWith(t, func(d *httpadapter.Deps) {
+			s, _ := newEntraVerificationServerWith(t, func(d *wsfedServer) {
 				rps = &failingRemovalRPs{WsFedRelyingPartyRepository: d.WsFederation.RPRepo}
 				observations = &failingRemovalObservations{EntraFederationObservationRepository: d.WsFederation.ObservationRepo}
 				d.WsFederation.RPRepo = rps
@@ -515,7 +522,7 @@ func (f realmDiscoveryFunc) Discover(ctx context.Context, domain string) (wsfedd
 //spec:covers REQ-WSFEDERATION-001: レルム探索の後に最新の RP を固定して読み直し、探索の間に追加された別のドメインを残して対象だけを外すこと。
 func TestEntraDomainRemovalPreservesAConfigurationSavedDuringDiscovery(t *testing.T) {
 	var s entraServer
-	s, _ = newEntraVerificationServerWith(t, func(d *httpadapter.Deps) {
+	s, _ = newEntraVerificationServerWith(t, func(d *wsfedServer) {
 		d.WsFederation.RealmDiscovery = realmDiscoveryFunc(func(context.Context, string) (wsfeddomain.EntraDomainRealm, error) {
 			// 探索の呼び出しの間に別の管理者が保存する操作列を、待機に頼らず再現する。
 			if rec := configureEntra(s.e, `{"domain":"fabrikam.com","issuer_uri":"`+fabrikamIssuer+`","source_anchor_attribute":"object_guid"}`); rec.Code != http.StatusCreated {

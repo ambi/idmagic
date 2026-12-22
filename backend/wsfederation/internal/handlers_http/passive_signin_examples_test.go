@@ -4,7 +4,6 @@ package handlers_http_test
 // 宣言する具体例を、パッシブの入口 `/wsfed` から観測する。
 
 import (
-	"context"
 	"crypto/x509"
 	"html"
 	"maps"
@@ -18,12 +17,9 @@ import (
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 
-	"github.com/ambi/idmagic/backend/application"
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 )
 
@@ -32,33 +28,18 @@ const (
 	passiveAllowedReply = "https://rp.example/wsfed/alternate"
 )
 
-// behindAnApplication は fixture の RP を Application の WS-Fed binding に属させる。
-// 割り当てのない利用者へ発行してはならないという判定は、Application が存在するときだけ効く。
-// Application を持たない組み立てでは、この分岐そのものが経路に無い。
-func behindAnApplication(t *testing.T, assigned bool) func(*httpadapter.Deps) {
+// behindAnApplication は fixture の RP を Application の WS-Fed binding に属させ、Application の
+// 判断として、割り当ての有無に応じた許可か拒否を返す。
+// 割り当ての有無から判断を導く規則は Application が持ち、組み立て地点のテストが WS-Federation の
+// 入口と通して確かめる。ここでは、Application の判断を受けた WS-Federation が発行するか拒否するかを観測する。
+func behindAnApplication(t *testing.T, assigned bool) func(*wsfedServer) {
 	t.Helper()
-	now := time.Now().UTC()
-	applications := application.NewMemoryModule().Repo
-	app := &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: "wsfed-app", Name: "WS-Fed RP",
-		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
-		Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: passiveRealm},
-	}
-	if err := applications.Save(context.Background(), app); err != nil {
-		t.Fatal(err)
-	}
-	assignments := application.NewMemoryModule().AssignmentRepo
+	decision := appdomain.ApplicationAccessDecision{ApplicationID: "wsfed-app", Reason: "subject not assigned to application"}
 	if assigned {
-		if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
-			TenantID: tenancydomain.DefaultTenantID, ApplicationID: app.ID,
-			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "user-1",
-			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		decision = appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: "wsfed-app"}
 	}
-	return func(deps *httpadapter.Deps) {
-		deps.Application = application.Module{Repo: applications, AssignmentRepo: assignments}
+	return func(s *wsfedServer) {
+		s.ApplicationGate = fixedApplicationGate{decision: decision}
 	}
 }
 
