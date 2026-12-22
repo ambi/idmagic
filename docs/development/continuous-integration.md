@@ -8,16 +8,44 @@ main に対する Go race 検査の定期実行の一次情報は [`.github/work
 main へのイメージ公開と PR でのコンテナのビルドは [`.github/workflows/idmagic-images.yaml`](../../.github/workflows/idmagic-images.yaml) が担う。
 公開には OIDC と Workload Identity を使い、サービスアカウントの鍵は登録しない。
 
-## CI で検証するもの
+## ジョブの一覧
 
-| 分類 | 検証内容 |
-| --- | --- |
-| 仕様と文書 | TypeSpec、規範シナリオ、文書リンク、用語 |
-| バックエンド | 静的検査、単体・統合テスト、ビルド、データベーススキーマ |
-| フロントエンド | 型検査、単体テスト、ビルド、ブラウザー E2E |
-| リポジトリ | 生成物の差分、依存関係、構成上の規則 |
+push と Pull Request の CI のジョブは次のとおりである。
+「選択」は、`plan-ci` が差分から選んだときだけ動くことを表す。
 
+| ジョブ（表示名） | 実行条件 | 主な検査対象 | 結果の見方 |
+| --- | --- | --- | --- |
+| `plan`（Plan verification groups） | 毎回 | 差分から選ぶ検査群 | 出力の JSON と job summary に、群ごとの選択と理由が出る |
+| `spec`（Verify specification and repository tools） | 毎回 | TypeSpec、生成物の照合、リポジトリ検査、`tools/` のテスト・型検査・lint、シェル、ワークフロー、シークレット | 失敗したステップのタスクを手元で実行する |
+| `dependency-audit` | 毎回 | Go と Bun の依存の既知の脆弱性、抑制の理由と期限 | 結果は code scanning にも SARIF で上がる |
+| `go-lint`（Lint Go） | 選択：Go | golangci-lint、OpenLDAP のタグ付きコード | ログの指摘 |
+| `go-test`（Test Go） | 選択：Go | Go の単体・統合テスト（PostgreSQL 必須）、設定・ルート優先度・ゲートウェイの参照 | job summary の要約と artifact `verification-evidence` |
+| `go-directory`（Test Go against real directories） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
+| `ui`（Verify UI） | 選択：UI | 依存、整形、lint、型検査、単体テスト、ビルド | artifact `frontend-coverage` に UI のカバレッジ |
+| `ui-e2e`（Run the browser end-to-end tests (n/4)） | 選択：ブラウザー | ブラウザー E2E を 4 つに分割して並行実行 | 分割ごとのログ。どれか一つの失敗で群が失敗する |
+| `schema-convergence` | 選択：スキーマ | 空のデータベースへの psqldef の適用と再適用の収束 | ログの差分 |
+| `verify`（Verify specification, backend, and UI） | 毎回、先行の失敗時も | 上記の結果の集約 | 必須チェック。群ごとの結果と選択理由を job summary に出す |
+
+定期実行（`idmagic-race.yaml`、`idmagic-scheduled.yaml`）は、Go race、実 Envoy、公式 MCP SDK、CodeQL、Go のカバレッジを担う。
+内容は後の節で述べる。
 ジョブを追加または削除するときはワークフローを変更する。
+
+## 所要時間を保つ構成
+
+完了時刻を決めるのは、`plan`、最も遅い選択ジョブ、`verify` の並びである。
+2026-12 の計測で効いた構成を次に挙げる。
+
+- `plan` と `verify` は bun だけを準備し、`MISE_TASK_RUN_AUTO_INSTALL=false` で `mise run` に残りのツールを入れさせない。
+  入れさせると、使わない sqlc のソースビルドなどで 1 ジョブにつき 90 秒ほど延びる。
+- Go を使うジョブは、ビルドとモジュールのキャッシュを `go.sum` と `mise.toml` の内容を鍵に復元する。
+  保存は `main` への push で鍵が一致しなかったときだけ行い、PR はキャッシュを増やさない。
+  テスト結果は `GOFLAGS=-count=1` で再利用しない。
+- 実ディレクトリを使う専用試験は `go-test` と並行する `go-directory` で動かす。
+- `server_http` のテストは、PostgreSQL のプールを共有するものを除いて `t.Parallel()` で並行に動かす。
+- ブラウザー E2E は `bun test --shard` で分割する。
+  分割はファイルごとの所要時間を記録した `frontend/tests/e2e/timings.json` で釣り合わせる。
+  ファイルの追加や所要時間の大きな変化で分割が偏ったら、`frontend/` で `bun test --config=tests/e2e/bunfig.toml tests/e2e/ --timings=tests/e2e/timings.json --update-timings` を実行して更新する。
+  記録にないファイルも実行されるので、更新を忘れても検査は欠けない。
 
 仕様とリポジトリ検査はすべての変更で実行する。
 製品検査の選択は `mise run plan-ci -- <base> <head>` が一か所で判断し、workflow の各ジョブはその出力を参照する。
@@ -47,7 +75,7 @@ Go テストが作ったビルド結果を利用し、仕様ジョブでバッ�
 手元の `check` は引き続き両方の検査を含む。
 
 push と Pull Request の Go 全体テストは `mise run test-go` による通常構成とし、race 検出器を使わない。
-同じ Go 検証で、OpenLDAP の結合試験と Connector の E2E をそれぞれ専用タスクで実行する。
+OpenLDAP の結合試験、Connector の E2E、Samba AD、Kerberos は、同じ選択で並行に動く `go-directory` でそれぞれ専用タスクとして実行する。
 タグ付きコードの静的検査も Go の lint に加える。
 Docker を使う経路を通常試験から分離し、選択した専用試験では Docker の不在を失敗として扱う。
 実行区分と前提環境は[OpenLDAP 試験の実行区分](testing.md#openldap-試験の実行区分)に従う。
@@ -65,6 +93,12 @@ CodeQL の新たな警告と Envoy の更新や設定例の変更による破損
 公式の MCP TypeScript SDK のクライアントで [MCP の執行の手順](../../examples/mcp-client-walkthrough/README.md)を再現する試験（`mise run test-mcp-client-walkthrough`）も、同じ定期実行で動く。
 IdMagic とゲートウェイの実行ファイルを毎回ビルドし、外部の SDK を使うので、時間に比べて日常の変更で結果が変わりにくいためである。
 クライアント認証、保護リソースのメタデータ、`backend/mcpgateway/` を変えるときは、手元でも実行する。
+
+Go のカバレッジ（`mise run test-go-cover`）も同じ定期実行で計測する。
+計装すると通常の Go テストの完了が遅れるので、push と Pull Request では計測しない。
+結果は実行の artifact `go-coverage` にあり、`coverage.out` がプロファイル、`coverage-func.txt` が関数ごとの集計で、全体の率は job summary にも出る。
+手元では `mise run test-go-cover -- [package] [skip-pattern]` で同じファイルを作り、`go tool cover -html=coverage.out` で行ごとに見られる。
+閾値は置かない。
 
 定期実行が失敗すると、GitHub は cron を最後に変更した利用者へ通知する。
 data race は実行のたびに現れるとは限らないので、次の順で原因を探す。
@@ -129,6 +163,6 @@ CI は同じ計画と群ごとの結果を job summary に表示する。
 失敗したステップが呼ぶ `mise run <task>` を同じ固定したツールのバージョンで実行する。集約ゲート (`check`、`verify-spec`、`verify`) は最初の失敗で打ち切らず、落ちたゲートを全部並べて終わるので、ログが挙げた分をまとめて手元で再現できる。検査を恒常的に無効化せず、不安定な検査は所有者と期限を持つ issue で修復または削除する。
 
 ブラウザー E2E (`test-ui-e2e`) は手元の `verify` には入っていない。Go のビルド、API サーバー、開発サーバー、初期データの投入という起動をこのテストだけが要求し、静的検査と単体テストのたびに毎回払う費用ではないからである。手元では `mise run verify-full` で、CI では独立した job で実行する。
-OpenLDAP の専用試験も `verify` には含めず、`verify-full` と CI の Go 検証で実行する。
+OpenLDAP の専用試験も `verify` には含めず、`verify-full` と CI の `go-directory` で実行する。
 
 Pull Request の要件は [コントリビューション](../../CONTRIBUTING.md)で、変更中に検査を広げる順序は [検証の進め方](specification-first-workflow.md#検証の進め方)で定める。
