@@ -54,6 +54,7 @@ function needs(paths: string[] | null) {
     spec: { result: 'success' },
     'go-lint': { result: plan.groups.go.selected ? 'success' : 'skipped' },
     'go-test': { result: plan.groups.go.selected ? 'success' : 'skipped' },
+    'go-directory': { result: plan.groups.go.selected ? 'success' : 'skipped' },
     ui: { result: plan.groups.ui.selected ? 'success' : 'skipped' },
     'ui-e2e': { result: plan.groups.browser.selected ? 'success' : 'skipped' },
     'schema-convergence': { result: plan.groups.schema.selected ? 'success' : 'skipped' },

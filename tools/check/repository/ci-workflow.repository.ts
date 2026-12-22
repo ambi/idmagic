@@ -20,8 +20,10 @@ const workflow = Bun.YAML.parse(
       outputs?: Record<string, string>
       if?: string
       env?: Record<string, string>
+      strategy?: { 'fail-fast'?: boolean; matrix?: { shard?: number[] } }
       steps?: {
         id?: string
+        uses?: string
         run?: string
         if?: string
         env?: Record<string, string>
@@ -35,6 +37,7 @@ describe('CI の全体結果', () => {
   it('計画と全検査を待ち、先行する失敗があっても既存名で集約する', () => {
     const gate = workflow.jobs.verify!
     expect(gate.needs?.toSorted()).toEqual([
+      'go-directory',
       'go-lint',
       'go-test',
       'plan',
@@ -73,12 +76,20 @@ describe('CI の全体結果', () => {
         plan: { result: 'success', outputs: { plan: JSON.stringify(plan) } },
         spec: { result: 'success' },
       }
-      for (const job of ['go-lint', 'go-test', 'ui', 'ui-e2e', 'schema-convergence']) {
+      for (const job of [
+        'go-lint',
+        'go-test',
+        'go-directory',
+        'ui',
+        'ui-e2e',
+        'schema-convergence',
+      ]) {
         const config = workflow.jobs[job]!
         expect(config.needs).toEqual(['plan'])
         const group = {
           'go-lint': 'go',
           'go-test': 'go',
+          'go-directory': 'go',
           ui: 'ui',
           'ui-e2e': 'browser',
           'schema-convergence': 'schema',
@@ -123,6 +134,38 @@ describe('CI の全体結果', () => {
       expect(workflow.jobs[job]!.if).toBeUndefined()
       expect(workflow.jobs[job]!.needs).toBeUndefined()
     }
+  })
+
+  it('計画と集約は bun だけを準備し、mise run に残りのツールを入れさせない', () => {
+    for (const job of ['plan', 'verify']) {
+      const config = workflow.jobs[job]!
+      const setup = config.steps!.find((step) => step.with?.install_args !== undefined)!
+      expect(setup.with?.install_args).toBe('bun')
+      expect(config.env?.MISE_TASK_RUN_AUTO_INSTALL).toBe('false')
+    }
+  })
+
+  it('Go のビルドキャッシュは main への push でだけ保存し、PR は復元だけにする', () => {
+    for (const job of ['go-test', 'go-lint', 'go-directory', 'ui-e2e']) {
+      const steps = workflow.jobs[job]!.steps ?? []
+      const restore = steps.find((step) => step.uses?.startsWith('actions/cache/restore@'))
+      expect(restore, job).toBeDefined()
+      const save = steps.find((step) => step.uses?.startsWith('actions/cache/save@'))
+      expect(save, job).toBeDefined()
+      expect(save!.if).toContain("github.event_name == 'push'")
+      expect(save!.if).toContain("github.ref == 'refs/heads/main'")
+      expect(steps.some((step) => step.uses?.startsWith('actions/cache@'))).toBe(false)
+    }
+  })
+
+  it('ブラウザー E2E を所要時間で釣り合わせた分割で並行に実行する', () => {
+    const job = workflow.jobs['ui-e2e']!
+    const shards = job.strategy?.matrix?.shard ?? []
+    expect(shards.length).toBeGreaterThan(1)
+    expect(job.strategy?.['fail-fast']).toBe(false)
+    const step = job.steps!.find((step) => step.run?.includes('test-ui-e2e'))!
+    expect(step.run).toContain(`--shard=\${{ matrix.shard }}/${shards.length}`)
+    expect(step.run).toContain('--timings=')
   })
 
   it('公開 API の互換性は全体検査へ一度だけ接続する', () => {

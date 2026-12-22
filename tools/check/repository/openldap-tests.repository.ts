@@ -44,7 +44,7 @@ it('通常検証では Docker を要求せず、全体検証と CI が専用試�
   for (const task of ['test-go-openldap-integration', 'test-go-openldap-e2e', 'lint-go-openldap']) {
     expect(normal.has(task)).toBe(false)
     expect(full.has(task)).toBe(true)
-    const job = task.startsWith('lint') ? 'go-lint' : 'go-test'
+    const job = task.startsWith('lint') ? 'go-lint' : 'go-directory'
     const step = workflow.jobs[job]!.steps.find((step) => step.run === `mise run ${task}`)
     expect(step).toBeDefined()
     expect(step?.if).toBeUndefined()
