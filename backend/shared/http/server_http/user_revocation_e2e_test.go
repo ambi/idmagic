@@ -74,6 +74,7 @@ func refreshStatus(t *testing.T, s *stack.Stack) (int, string) {
 //spec:covers REQ-SHAREDSIGNALS-012: 管理者の失効で発行済みのトークンが無効になり refresh でも取り直せないこと
 //spec:covers REQ-OAUTH2-047: User の失効が Bearer と同じ判定に入ること
 func TestAdminSessionRevocationStopsIssuedUserTokens(t *testing.T) {
+	t.Parallel()
 	s := newUserRevocationStack(t)
 	seedUserRefreshToken(t, s, time.Now().UTC().Add(-time.Minute))
 	token := userToken(t, s)
@@ -100,6 +101,7 @@ func TestAdminSessionRevocationStopsIssuedUserTokens(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-012: 無効化の前後と再有効化で判定が分かれること
 func TestUserDisableAndEnableKeepsOldTokensRevoked(t *testing.T) {
+	t.Parallel()
 	s := newUserRevocationStack(t)
 	token := userToken(t, s)
 	adminToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeUsersWrite)
@@ -122,6 +124,7 @@ func TestUserDisableAndEnableKeepsOldTokensRevoked(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-012: 物理削除の後のトークンを無効とすること
 func TestDeletedUserTokenIsInactive(t *testing.T) {
+	t.Parallel()
 	s := newUserRevocationStack(t)
 	ctx := s.RealmContext(t, "default")
 	client, err := s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, stack.BrowserClientID)
@@ -141,6 +144,7 @@ func TestDeletedUserTokenIsInactive(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-021: 管理者の個別失効も User 全体へ広げないこと
 //spec:covers REQ-SHAREDSIGNALS-012: 個別失効では User のエポックを進めないこと
 func TestIndividualSessionRevocationKeepsOtherUserTokens(t *testing.T) {
+	t.Parallel()
 	for _, admin := range []bool{false, true} {
 		t.Run(fmt.Sprintf("admin=%v", admin), func(t *testing.T) {
 			s := newUserRevocationStack(t)

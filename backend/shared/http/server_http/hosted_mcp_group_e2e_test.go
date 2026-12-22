@@ -12,6 +12,7 @@ import (
 
 //spec:covers REQ-OAUTH2-083, REQ-AUTHORIZATION-016: 管理 API で Group へ割り当てた操作を、所属する本人の委任で実行でき、所属を外すと次の呼び出しで拒否する。
 func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
+	t.Parallel()
 	forwarded := 0
 	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
 		forwarded++
@@ -54,6 +55,7 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-117, REQ-AUTHORIZATION-016, REQ-OAUTH2-119: エージェントの Group へ割り当てた接続先の段階を所属する Agent が使い、人の Group との混在を拒否し、所属を外すと次の呼び出しで拒否する。
 func TestHostedMcpAgentGroupAssignmentFollowsMembership(t *testing.T) {
+	t.Parallel()
 	forwarded := 0
 	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
 		forwarded++

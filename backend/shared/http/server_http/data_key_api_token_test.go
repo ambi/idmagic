@@ -10,6 +10,7 @@ import (
 
 //spec:covers REQ-DATAKEYS-008, REQ-DATAKEYS-009: API アクセストークンは、スコープによらず DEK の操作へ到達できず、insufficient_scope で拒否される。
 func TestApiTokenCannotReachDataKeyLifecycleActions(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens())
 	tenantID := s.TenantID(t, defaultRealm)
 	token, _ := s.IssueApiToken(t, defaultRealm, apitokendomain.ScopeAccountRead)

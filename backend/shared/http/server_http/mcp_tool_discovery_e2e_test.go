@@ -101,6 +101,7 @@ func (r *discoveryReplay) RecordIfNew(_ context.Context, jti string, _ int, _ ti
 //spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧と注釈が示す変更度の候補を、登録を変えずに返す。
 //verify:operation DiscoverAdminMcpGatewayUpstreamTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の項目と complete、一覧取得用の client_id を返す。
 func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
+	t.Parallel()
 	f, server, id, discovery := newDiscoveryFixture(t)
 	before := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
 
@@ -169,6 +170,7 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-095: PRM が IdMagic を認可サーバーとして宣言しないか resource が登録と異なる場合は、トークンを発行せず tools/list を送らない。
 func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		metadata string
 		status   string
@@ -198,6 +200,7 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-096: MCP サーバーが受け取った一覧取得用のトークンは、introspection で active=false になり、トークン交換と管理 API で拒否される。
 func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
+	t.Parallel()
 	f, server, _, discovery := newDiscoveryFixture(t)
 	f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
 	authorization, _, _ := server.received()
@@ -223,6 +226,7 @@ func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-095: 取得できない登録と流量の超過は外へ接続せずに拒否する。
 func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) {
+	t.Parallel()
 	f, server, _, discovery := newDiscoveryFixture(t)
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/missing/upstreams/files/tool-discovery", nil, f.admin, http.StatusNotFound)
 	disabled := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled"}, f.admin, http.StatusCreated)

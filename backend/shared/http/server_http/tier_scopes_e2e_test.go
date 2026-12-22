@@ -113,6 +113,7 @@ func tierScopesOf(body map[string]any) []string {
 
 //spec:covers REQ-OAUTH2-134: 認可コードの交換と resource の省略された更新は発行時の接続先の期限を使う。
 func TestResourceTokenLifetimeFollowsCurrentRegistration(t *testing.T) {
+	t.Parallel()
 	f := newTierScopePath(t)
 	f.stage(t, "user", stack.UserID, spec.RelationMcpUseAll)
 	f.stage(t, "agent", tierAgent, spec.RelationMcpUseAll)
@@ -153,6 +154,7 @@ func TestResourceTokenLifetimeFollowsCurrentRegistration(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-124, REQ-OAUTH2-125: 段階のスコープは利用者と Agent の割当の共通部分に絞られ、更新でその時点の割当に絞り直される
 func TestTierScopesFollowTheAssignmentsOfUserAndAgent(t *testing.T) {
+	t.Parallel()
 	f := newTierScopePath(t)
 	f.stage(t, "user", stack.UserID, spec.RelationMcpUseAll)
 	f.stage(t, "agent", tierAgent, spec.RelationMcpUseReversible)
@@ -214,6 +216,7 @@ func TestTierScopesFollowTheAssignmentsOfUserAndAgent(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-124: 何も残らない認可の要求は invalid_scope
 func TestTierScopesRejectAuthorizationWithoutAssignment(t *testing.T) {
+	t.Parallel()
 	f := newTierScopePath(t)
 	f.stage(t, "agent", tierAgent, spec.RelationMcpUseAll)
 	got := f.authorize(t, "mcp.read mcp.write mcp.destructive")
@@ -226,6 +229,7 @@ func TestTierScopesRejectAuthorizationWithoutAssignment(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-124: scope を省いた接続先宛ての要求は三つの段階を要求したものとして絞る
 func TestTierScopesDefaultForAgentClientCredentials(t *testing.T) {
+	t.Parallel()
 	f := newResourceAccessFixture(t, "A1")
 	server, err := f.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {

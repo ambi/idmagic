@@ -21,6 +21,7 @@ import (
 
 //spec:covers REQ-WORKLOADIDENTITY-020: 外部の JWKS URI を登録と更新で保存し、取得元の重複、欠落、Discovery の失敗を拒否する。
 func TestWAGAdminSavesRemoteKeySource(t *testing.T) {
+	t.Parallel()
 	f := newWAGFixture(t, stack.WithWAGRemoteKeys(workloadidentity.WAGRemoteKeys{
 		Discover: func(context.Context, string) (string, error) { return "", errors.New("metadata issuer mismatch") },
 	}))
@@ -73,6 +74,7 @@ func TestWAGAdminSavesRemoteKeySource(t *testing.T) {
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-WORKLOADIDENTITY-022, REQ-WORKLOADIDENTITY-023
 func TestWAGClaudeManagedAgentsExchangesAcrossKeyRotation(t *testing.T) {
+	t.Parallel()
 	const (
 		issuer = "https://identity.example.test/issuers/iss_sample"
 		uri    = "https://keys.example.test/iss_sample/jwks"

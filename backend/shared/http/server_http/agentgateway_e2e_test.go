@@ -25,6 +25,7 @@ import (
 
 //spec:covers REQ-OAUTH2-010, REQ-OAUTH2-124, REQ-OAUTH2-137: 実物の agentgateway は IdMagic の JWT と CEL だけで一覧と呼び出しを絞り、別の audience を拒否する。
 func TestAgentgatewayEnforcesIdMagicAssignments(t *testing.T) {
+	t.Parallel()
 	image := os.Getenv("AGENTGATEWAY_IMAGE")
 	if image == "" {
 		t.Fatal("AGENTGATEWAY_IMAGE is required; run mise run test-agentgateway")

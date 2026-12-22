@@ -68,6 +68,7 @@ func applicationProblemCode(t *testing.T, body []byte) string {
 //
 //spec:covers REQ-APPLICATION-003, EX-APPLICATION-003-01: account:read は自分に割り当てられた
 func TestAccountScopesReadAndWriteOnlyTheCallersOwnApplications(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	seedAssignedApplication(t, s)
 	ctx := s.RealmContext(t, defaultRealm)
@@ -133,6 +134,7 @@ func TestAccountScopesReadAndWriteOnlyTheCallersOwnApplications(t *testing.T) {
 //
 //spec:covers REQ-APPLICATION-003, EX-APPLICATION-003-03: account:read だけのトークンによる
 func TestAccountReadScopeAloneCannotSaveTheApplicationOrder(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	seedAssignedApplication(t, s)
 	ctx := s.RealmContext(t, defaultRealm)
@@ -168,6 +170,7 @@ func TestAccountReadScopeAloneCannotSaveTheApplicationOrder(t *testing.T) {
 //
 //spec:covers REQ-APPLICATION-004, EX-APPLICATION-004-01: applications:read は参照だけを、
 func TestApplicationAdminScopesAllowTheOperationsTheyName(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	seedAssignedApplication(t, s)
 
@@ -243,6 +246,7 @@ func TestApplicationAdminScopesAllowTheOperationsTheyName(t *testing.T) {
 //
 //spec:covers REQ-APPLICATION-004, EX-APPLICATION-004-02: applications:read だけのトークンによる
 func TestApplicationsReadScopeAloneCannotChangeAnApplication(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	seedAssignedApplication(t, s)
 

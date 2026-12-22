@@ -232,6 +232,7 @@ func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subject
 
 //spec:covers REQ-OAUTH2-005, REQ-OAUTH2-001, REQ-OAUTH2-006: 登録した User とクライアントでログインと PKCE を通し、本人 API、リフレッシュのローテーションと失効を観測する。
 func TestRegisteredUserUsesAndRevokesOAuthTokens(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	userID := f.user(t, "public-human")
 	const scope = "openid profile account:read offline_access"
@@ -265,6 +266,7 @@ func TestRegisteredUserUsesAndRevokesOAuthTokens(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-074, REQ-OAUTH2-055, REQ-OAUTH2-062, REQ-PLATFORM-001: 公開登録と束縛から鍵でトークンを取得し、同じトークンの認可が関係削除と Agent 停止で拒否に変わる。
 func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	owner := f.user(t, "public-owner")
 	clientID, key := f.keyClient(t, "read", "client_credentials")
@@ -293,6 +295,7 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-060, REQ-OAUTH2-062: 管理 API で作成した利用者のトークンは、本人の付与後だけ Agent に委譲でき、主体と行為者を保持し、両者の関係を評価する。
 func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	userID := f.user(t, "public-delegator")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
@@ -341,6 +344,7 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 
 //spec:covers REQ-WORKLOADIDENTITY-001, REQ-WORKLOADIDENTITY-006, REQ-OAUTH2-046: 信頼設定と関連付けを公開登録して実署名のアテステーションを交換し、未登録の信頼と停止した Agent では発行しない。停止したクライアント自身は共通入口で拒否する。
 func TestRegisteredWorkloadTrustControlsTokenExchange(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	owner := f.user(t, "public-workload-owner")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
@@ -399,6 +403,7 @@ func TestRegisteredWorkloadTrustControlsTokenExchange(t *testing.T) {
 //
 //spec:covers REQ-WORKLOADIDENTITY-001, RFC8693-SUBJECT-TOKEN-ATTESTATION-CLIENT: 束縛先のクライアントの交換は sub と client_id がそのクライアントのトークンを得て、束縛のないクライアントの交換は 400 と invalid_grant でトークンを得ない。
 func TestWorkloadTokenExchangeRequiresTheBoundClient(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	owner := f.user(t, "bound-workload-owner")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
@@ -444,6 +449,7 @@ func TestWorkloadTokenExchangeRequiresTheBoundClient(t *testing.T) {
 //
 //spec:covers REQ-WORKLOADIDENTITY-003, EX-WORKLOADIDENTITY-003-02, REQ-WORKLOADIDENTITY-008: 公開登録した spiffe の信頼設定で、x509-svid の鍵の署名を拒否し、jwt-svid の鍵の署名だけを交換し、再取得が jwt-svid の鍵の数を返す。
 func TestSPIFFEBundleVerifiesWithJWTSVIDKeysOnly(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	owner := f.user(t, "spiffe-bundle-owner")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
@@ -491,6 +497,7 @@ func TestSPIFFEBundleVerifiesWithJWTSVIDKeysOnly(t *testing.T) {
 
 //spec:covers REQ-SOURCING-002, REQ-SOURCING-005, REQ-PLATFORM-001: 公開発行した SCIM 資格情報で User と所属グループを取り込み、名前の変更と所有者の無効化を管理 API と Agent のアクセスへ反映する。
 func TestSCIMPublicCredentialsAndOwnerLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithSCIM())
 	credentials := f.request(t, http.MethodPost, "/api/admin/v1/api-tokens", map[string]any{
 		"description": "Public SCIM setup", "expiry_days": 1,
@@ -562,6 +569,7 @@ func TestSCIMPublicCredentialsAndOwnerLifecycle(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-035, REQ-OAUTH2-041, REQ-OAUTH2-050: 公開 API で User、CIBA クライアント、supervised Agent と束縛を作り、承認前の保留、人の承認後の発行、一回限りの交換を観測する。
 func TestRegisteredSupervisedAgentRequiresApproval(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	const username = "setup-approver"
 	const password = "public-setup-password-1234"

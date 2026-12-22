@@ -175,6 +175,7 @@ func directLoginRequest(t *testing.T, srv *httptest.Server, username, password s
 }
 
 func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -190,6 +191,7 @@ func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
 }
 
 func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -209,6 +211,7 @@ func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
 }
 
 func TestLoginMetricsRecordThrottledAfterRepeatedFailures(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -234,6 +237,7 @@ func TestLoginMetricsRecordThrottledAfterRepeatedFailures(t *testing.T) {
 }
 
 func TestTokenMetricsRecordSuccessfulClientCredentialsGrant(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 

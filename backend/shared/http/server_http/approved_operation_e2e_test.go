@@ -63,6 +63,7 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-065: 超過時に承認の使用権を消費せず、別の操作キーで最初の許可を得られる
 func TestResourceAccessRateLimitDoesNotClaimApproval(t *testing.T) {
+	t.Parallel()
 	limiter := newResourceAccessLimiter(1)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	token := f.approvedToken(t)
@@ -146,6 +147,7 @@ func approvedForm(token, key, parameters string) url.Values {
 
 //spec:covers REQ-OAUTH2-065: 応答の相関と不許可の理由
 func TestEvaluateApprovedOperationContract(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	rec, authReqID := f.approve(t, agentRevocationResource)
 	token := f.exchange(t, authReqID)
@@ -184,6 +186,7 @@ func TestEvaluateApprovedOperationContract(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-065: CIBA の承認から発行していないトークンと派生のトークンを拒否すること
 func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	plain := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
 	_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(plain, "k1", approvedParameters))
@@ -217,6 +220,7 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-065: 期限切れ、失効、停止、承認の記録の消失で実行しないこと
 func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
+	t.Parallel()
 	t.Run("期限", func(t *testing.T) {
 		f := newApprovedOperationFixture(t)
 		rec, authReqID := f.approve(t, agentRevocationResource)
@@ -264,6 +268,7 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-041: 未登録の locations を aud にしないこと
 func TestCIBATokenAudienceIgnoresUnregisteredLocation(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	_, authReqID := f.approve(t, evalOtherResource)
 	var claims struct {

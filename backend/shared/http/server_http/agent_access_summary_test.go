@@ -14,6 +14,7 @@ import (
 //spec:covers REQ-IDMANAGEMENT-106: 公開 API で作った束縛と付与の変更、正式な発行、別テナントと不在の拒否を観測する。
 //verify:operation GetAgentAccessSummary: 200 の本文、401、403、404 の Problem Details を照合する。
 func TestAgentAccessSummaryReflectsChangesAndTenantBoundary(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAudit(), stack.WithApiTokens())
 	client, key := f.keyClient(t, "read write", "client_credentials")
 	agent := f.agent(t, stack.UserID, client, "autonomous")

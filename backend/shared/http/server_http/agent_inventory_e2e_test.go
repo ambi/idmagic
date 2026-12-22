@@ -76,6 +76,7 @@ func decodeInventory(t *testing.T, recorder *httptest.ResponseRecorder) map[stri
 //
 //spec:covers REQ-IDMANAGEMENT-094: 所有者不在、休眠、未束縛の所見、所見による絞り込み、dormant_days の範囲
 func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithOAuth2Clients(), stack.WithTokenIssuance(), stack.WithApiTokens(), stack.WithAgentRevocation(), stack.WithAudit())
 	f := &agentRevocationFixture{s: s, credentials: map[string]*testing_clientauth.PrivateKeyJWT{}}
 	ctx := context.Background()

@@ -350,6 +350,7 @@ func (s *apiTokenStack) introspectWithHint(t *testing.T, realm, token, hint stri
 //
 //spec:covers RFC6750-API-TOKEN-HEADER: API アクセストークンを受け付ける提示の形は、Authorization ヘッダーの
 func TestApiTokenIsAcceptedOnlyFromTheAuthorizationHeaderScheme(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 
@@ -397,6 +398,7 @@ func TestApiTokenIsAcceptedOnlyFromTheAuthorizationHeaderScheme(t *testing.T) {
 //
 //spec:covers RFC6750-API-TOKEN-QUERY: URI クエリパラメーターによる提示は提供していない。
 func TestApiTokenIsNotAcceptedFromTheQueryString(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, _ := stack.issue(t, tenancydomain.DefaultRealm, "",
 		apitokendomain.ScopeUsersRead, apitokendomain.ScopeUsersWrite)
@@ -462,6 +464,7 @@ func (s *apiTokenStack) disableTarget(t *testing.T, path, authorization string) 
 //
 //spec:covers RFC9068-API-TOKEN-CLAIMS: 管理発行トークンは 8 つの claim を持つ。
 func TestManagedApiTokenCarriesTheRFC9068Claims(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, metadata := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 	if !reachedTheAdminAPI(stack.listUsers(apiTokenListPath, "Bearer "+literal, nil)) {
@@ -505,6 +508,7 @@ func TestManagedApiTokenCarriesTheRFC9068Claims(t *testing.T) {
 //
 //spec:covers RFC9068-API-TOKEN-SIGNATURE: 管理発行トークンは通常の OAuth アクセストークンと同じ
 func TestManagedApiTokenIsSignedWithTheTenantAccessTokenKey(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	ctx := stack.realmContext(t, tenancydomain.DefaultRealm)
 	literal, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
@@ -586,6 +590,7 @@ func verifyPS256WithKey(t *testing.T, token string, key *signingdomain.SigningKe
 //
 //spec:covers RFC9700-API-TOKEN-AUDIENCE: API アクセストークンは発行元レルムの API audience に束縛され、
 func TestApiTokenIsBoundToTheIssuingRealmAudience(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 
@@ -621,6 +626,7 @@ func TestApiTokenIsBoundToTheIssuingRealmAudience(t *testing.T) {
 //
 //spec:covers RFC9700-API-TOKEN-SENDER-CONSTRAINT: 送信者制約は発行時に選べる。
 func TestApiTokenSenderConstraintIsChosenAtIssuance(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	key, jwk, jkt := newApiTokenDPoPKey(t)
 
@@ -728,6 +734,7 @@ func apiTokenDPoPProof(t *testing.T, key *rsa.PrivateKey, jwk map[string]any, in
 //
 //spec:covers RFC9449-API-TOKEN-DPOP: `dpop_jkt` に束縛したトークンでは、DPoP 証明の署名、`htm`、`htu`、
 func TestDPoPBoundApiTokenVerifiesEveryProofElement(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	key, jwk, jkt := newApiTokenDPoPKey(t)
 	otherKey, otherJWK, _ := newApiTokenDPoPKey(t)
@@ -822,6 +829,7 @@ func TestDPoPBoundApiTokenVerifiesEveryProofElement(t *testing.T) {
 //
 //spec:covers RFC9449-API-TOKEN-DPOP: 保護リソースは `htu` をリクエストの絶対 URL と照合し、テナントの正規ロケーションの 2 形のどちらでも適合クライアントの証明を受理する。
 func TestDPoPBoundApiTokenAcceptsTheAbsoluteTargetURIAtEitherTenantStyle(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, realm, origin, prefix, adminSub, targetSub string
 	}{
@@ -884,6 +892,7 @@ func TestDPoPBoundApiTokenAcceptsTheAbsoluteTargetURIAtEitherTenantStyle(t *test
 //
 //spec:covers RFC7662-API-TOKEN-INTROSPECT: 認証済みリソースサーバーへ返す内省の内容を読む。
 func TestApiTokenIntrospectionReturnsTheIssuedTokenClaims(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	_, _, jkt := newApiTokenDPoPKey(t)
 	literal, metadata := stack.issue(t, tenancydomain.DefaultRealm, jkt,
@@ -932,6 +941,7 @@ func TestApiTokenIntrospectionReturnsTheIssuedTokenClaims(t *testing.T) {
 //
 //spec:covers RFC7662-API-TOKEN-HINT: `refresh_token`、未知の値、省略のいずれのヒントでも、`access_token` のヒントと同じ応答を返す。
 func TestApiTokenIntrospectionDoesNotDependOnTheHint(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 
@@ -963,6 +973,7 @@ func TestApiTokenIntrospectionDoesNotDependOnTheHint(t *testing.T) {
 //
 //spec:covers RFC7662-API-TOKEN-INACTIVE: 未知、失効済み、期限切れ、レルム不一致のいずれでも、返るのは
 func TestApiTokenIntrospectionRevealsNothingAboutInactiveTokens(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 
 	revoked, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
@@ -1030,6 +1041,7 @@ func (s *apiTokenStack) revoke(t *testing.T, token string) *httptest.ResponseRec
 //
 //spec:covers RFC7009-API-TOKEN-REVOKE: `access_token` ヒントと組み込みの公開クライアント ID で提示した
 func TestRevokingAManagedApiTokenTakesEffectImmediately(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	literal, metadata := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 
@@ -1077,6 +1089,7 @@ func TestRevokingAManagedApiTokenTakesEffectImmediately(t *testing.T) {
 //
 //spec:covers RFC7009-API-TOKEN-UNKNOWN: 未知または失効済みのトークンの失効要求も 200 の何もしない処理で
 func TestRevokingAnUnknownApiTokenIsAnIndistinguishableNoOp(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	live, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)
 	doomed, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeUsersRead)

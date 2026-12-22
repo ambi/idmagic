@@ -63,6 +63,7 @@ func managedMcpCall(t *testing.T, f *publicSetupPath, resource, token, name stri
 
 //spec:covers REQ-OAUTH2-091, REQ-OAUTH2-092, REQ-OAUTH2-127, REQ-OAUTH2-130, REQ-OAUTH2-131, REQ-OAUTH2-132: 二つの公開 URL と集約から上流ごとの資格情報で呼び出し、割当取消と上流の故障を独立に扱い、集約の同意に上流の接続先名を示す。
 func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
+	t.Parallel()
 	const first = "https://first.example/mcp"
 	const second = "https://second.example/mcp"
 	var firstUnavailable atomic.Bool
@@ -175,11 +176,13 @@ func TestHostedMcpMultipleUpstreamsAndAggregation(t *testing.T) {
 
 //spec:covers REQ-UPSTREAMOAUTH-016, REQ-OAUTH2-092, REQ-OAUTH2-101: 本人の連携と復旧の案内を通し、別本人の接続へ退避せず、401 の MCP 操作を再送しない。
 func TestHostedMcpUsesOnlyTheDelegatingUsersVaultConnection(t *testing.T) {
+	t.Parallel()
 	testHostedMcpUsesOnlyTheDelegatingUsersConnection(t, false)
 }
 
 //spec:covers REQ-OAUTH2-135, REQ-OAUTH2-136: REST の上流は登録した操作だけを実行し、本人の接続と段階のスコープの両方を求める。
 func TestHostedRESTUsesOnlyTheDelegatingUsersConnection(t *testing.T) {
+	t.Parallel()
 	testHostedMcpUsesOnlyTheDelegatingUsersConnection(t, true)
 }
 
@@ -393,6 +396,7 @@ func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) 
 //verify:operation HostedMcpPathMetadata: origin 直下の経路形式のメタデータを観測する。
 //spec:covers REQ-OAUTH2-136: トークン交換の REST の上流は登録した宛先へ実際のメソッドの証明で届け、上流の資格情報を返さない。
 func TestHostedRESTTokenExchange(t *testing.T) {
+	t.Parallel()
 	var upstreamToken, upstreamProof, upstreamTarget, upstreamMethod string
 	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
 		for _, name := range []string{"Cookie", "Forwarded", "X-Request-ID"} {
@@ -440,6 +444,7 @@ func TestHostedRESTTokenExchange(t *testing.T) {
 }
 
 func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
+	t.Parallel()
 	var forwarded int
 	var downstreamToken, downstreamProof string
 	expectedArguments := "{}"

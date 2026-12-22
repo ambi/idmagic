@@ -29,6 +29,7 @@ import (
 
 //spec:covers EX-AUTHENTICATION-035-01, EX-AUTHENTICATION-035-02, EX-AUTHENTICATION-035-03: SAML シングルログアウトと WS-Federation のサインアウトのどちらでも、`__Host-` 接頭辞つきの Cookie でも接頭辞のない Cookie でも、サーバー側のセッションが失効し、同じセッション ID を再提示しても認証されないことを固定する。
 func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
+	t.Parallel()
 	for _, signOut := range []struct {
 		name string
 		// target はサインアウトの入口。realm の下に置く。

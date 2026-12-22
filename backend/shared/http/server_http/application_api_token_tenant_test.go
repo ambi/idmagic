@@ -79,6 +79,7 @@ func seedApplicationOrder(t *testing.T, s *stack.Stack, applicationIDs ...string
 
 //spec:covers REQ-APPLICATION-003, EX-APPLICATION-003-02: 別テナント向けトークンを 401 invalid_token で拒否し、保存済みの並び順を変えない。
 func TestForeignTenantApiTokenCannotReorderApplications(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	seedApplicationOrder(t, s, "kept-app", "foreign-app")
 	token, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeAccountWrite)
@@ -107,6 +108,7 @@ func TestForeignTenantApiTokenCannotReorderApplications(t *testing.T) {
 
 //spec:covers REQ-APPLICATION-004, EX-APPLICATION-004-03: 別テナント向けトークンを 401 invalid_token で拒否し、Application を作成しない。
 func TestForeignTenantApiTokenCannotCreateApplication(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
 	token, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeApplicationsWrite)
 

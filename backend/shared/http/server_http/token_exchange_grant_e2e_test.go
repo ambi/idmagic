@@ -149,6 +149,7 @@ func unverifiedClaims(t *testing.T, token string) map[string]any {
 //
 //spec:covers REQ-OAUTH2-079, REQ-OAUTH2-056, REQ-OAUTH2-048: ゲートウェイの鍵の cnf、短い有効期間、act の連鎖、再束縛の記録
 func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
+	t.Parallel()
 	f := newGrantFixture(t)
 	recorder, issued := f.exchange(t, f.token, exchangeDownstream, true)
 	if recorder.Code != http.StatusOK || issued["token_type"] != "DPoP" {
@@ -195,6 +196,7 @@ func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-056, REQ-OAUTH2-079: 許可なしの再束縛、証明のない評価、登録の交換先でない宛先、許可の流用、宛先を超えるスコープ、証明のない交換の拒否と、拒否が許可を消費しないこと。グラントは許可を伴う宛先への交換にだけ導く
 func TestGatewayExchangeIsBoundToItsRegisteredDestination(t *testing.T) {
+	t.Parallel()
 	f := newGrantFixture(t)
 	t.Run("ordinary exchange is not derived for the gateway client", func(t *testing.T) {
 		recorder, body := f.exchange(t, f.token, exchangeOtherDownstream, true)
@@ -222,6 +224,7 @@ func TestGatewayExchangeIsBoundToItsRegisteredDestination(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-079: subject_token の失効と Agent の停止の後は、評価が許可を発行せず、発行済みの許可でも交換できない
 func TestGatewayExchangeDoesNotSurviveRevocation(t *testing.T) {
+	t.Parallel()
 	t.Run("agent killed after the grant", func(t *testing.T) {
 		f := newGrantFixture(t)
 		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)

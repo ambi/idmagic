@@ -28,6 +28,7 @@ func browserContractProblem(t *testing.T, response *http.Response, status int, c
 
 //verify:operation GetBrowserTransaction: 外部 return_to への 400 invalid_request と transaction cookie を発行しないこと
 func TestBrowserTransactionHTTPContractRefusesExternalReturnTo(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	response, err := browserClient(t).Get(srv.URL + "/realms/default/api/auth/transaction?return_to=https%3A%2F%2Fevil.example%2F")
@@ -46,6 +47,7 @@ func TestBrowserTransactionHTTPContractRefusesExternalReturnTo(t *testing.T) {
 //verify:operation StartBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
 //verify:operation ConfirmBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
 func TestBrowserWriteHTTPContractsRefuseCSRF(t *testing.T) {
+	t.Parallel()
 	srv := newServerWithTOTPPolicy(t, totpTestSecret, true)
 	defer srv.Close()
 	client := browserClient(t)
@@ -74,6 +76,7 @@ func TestBrowserWriteHTTPContractsRefuseCSRF(t *testing.T) {
 
 //verify:operation ResumeFederatedAuthorization: 未認証時の 401 とログイン後の 303 Location、transaction の遷移
 func TestFederatedAuthorizationResumeHTTPContractRequiresCompletedSession(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)

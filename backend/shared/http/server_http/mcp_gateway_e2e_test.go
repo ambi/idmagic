@@ -282,6 +282,7 @@ func (f *mcpGatewayFixture) auditLines(t *testing.T) []map[string]any {
 //
 //spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01: SDK の実クライアントと実サーバーの間で、手元の許可と拒否、段階を超えるツールの拒否、IdMagic の接続断後の通常の転送と資格情報の除去を観測する。
 func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
+	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	// 読み取りの段階だけを割り当て、変更度のない delete_document を段階の外に置く。
 	stage := func(relation string) map[string]any {
@@ -325,6 +326,7 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 //
 //spec:covers REQ-MCPGATEWAY-006, REQ-MCPGATEWAY-018: 規則で拒否した要求と相関 ID を記録し、資格情報を記録せず、証明のないトークンや別の audience を手元で拒否する。
 func TestMcpGatewayAuditsLocalDecisions(t *testing.T) {
+	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
 
@@ -393,6 +395,7 @@ func (f *mcpGatewayFixture) dpopToken(t *testing.T, key *rsa.PrivateKey, jwk map
 //
 //spec:covers REQ-MCPGATEWAY-002, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-005, REQ-OAUTH2-063: DPoP の公開 URL を htu にした評価、証明の再利用、バッチ、古い方法、未認証の 401 と保護リソースのメタデータ
 func TestMcpGatewayRejectsWhatItCannotAuthorize(t *testing.T) {
+	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	key, jwk, _ := tpDPoPKey(t)
 	token := f.dpopToken(t, key, jwk)
@@ -465,6 +468,7 @@ func (f *mcpGatewayFixture) payFor(t *testing.T, token string, amount int) (*htt
 //
 //spec:covers REQ-MCPGATEWAY-017, EX-MCPGATEWAY-017-01: 引数の条件で手元で拒否し、承認の API に送らないこと
 func TestMcpGatewayAppliesArgumentRule(t *testing.T) {
+	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	f.addSendPayment()
 	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
@@ -496,6 +500,7 @@ func TestMcpGatewayAppliesArgumentRule(t *testing.T) {
 //
 //spec:covers REQ-MCPGATEWAY-021, EX-MCPGATEWAY-021-01: 許可した呼び出しを配置ごとに数え、超えた呼び出しを上流へ送らないこと
 func TestMcpGatewaysCountLimitsSeparately(t *testing.T) {
+	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	f.addSendPayment()
 	second, err := mcpgateway.Load(f.config, &approvalGatewayAudit{}, localIdMagic(f.idmagic))

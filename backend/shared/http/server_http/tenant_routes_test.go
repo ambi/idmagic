@@ -35,6 +35,7 @@ func (r *fixedAuthnResolver) Resolve(
 
 //spec:covers EX-OAUTH2-033-01, EX-TENANCY-006-01, EX-TENANCY-010-01: realm 接頭辞付きの Discovery Metadata は、issuer と endpoint URL を同じ path 形式の正規ロケーションから組み立てる。
 func TestRealmDiscoveryUsesTenantIssuer(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
 		ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
@@ -63,6 +64,7 @@ func TestRealmDiscoveryUsesTenantIssuer(t *testing.T) {
 
 //spec:covers EX-TENANCY-006-02: 無効化済みの path 形式テナントは存在を漏らさない invalid request として拒否される。
 func TestBareRouteUsesDefaultAndDisabledTenantIsRejected(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
@@ -97,6 +99,7 @@ func TestBareRouteUsesDefaultAndDisabledTenantIsRejected(t *testing.T) {
 }
 
 func TestTenantAdminRequiresSystemAdmin(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
@@ -135,6 +138,7 @@ func TestTenantAdminRequiresSystemAdmin(t *testing.T) {
 // 別テナントのセッションがリクエストに紛れ込んだ場合、resolveAuthentication が
 // 未認証として弾くこと (cookie path 分離が破られたケースの defense-in-depth)。
 func TestCrossTenantSessionRejectsSystemAdmin(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
@@ -168,6 +172,7 @@ func TestCrossTenantSessionRejectsSystemAdmin(t *testing.T) {
 // 「ハンドラーが拒否する」という実行時の保証への切り替えを直接検証する
 // 回帰ガード。
 func TestControlPlaneRoutesUnreachableFromOtherRealm(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
@@ -204,6 +209,7 @@ func TestControlPlaneRoutesUnreachableFromOtherRealm(t *testing.T) {
 // (wi: echo v5.3.1 対応時に発見)。このテストはパラメータが正しく分離されている
 // ことを直接確認する。
 func TestControlPlaneGetTenantResolvesPathParamNotRequestRealm(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{

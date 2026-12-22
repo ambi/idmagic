@@ -135,6 +135,7 @@ func newPasswordExpiryServer(
 
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-01: 期限切れのパスワードでもログイン自体は成立し、update_password が付与されて変更画面へ誘導されること、変更を終えると必須操作が解除されて PasswordChanged が残ることを固定する。
 func TestLoginWithExpiredPasswordIsGatedToChangePassword(t *testing.T) {
+	t.Parallel()
 	srv, userRepo, events := newPasswordExpiryServer(t, passwordExpiryOptions{
 		maxAgeDays: 90, passwordChangedDaysAgo: 91,
 	})
@@ -219,6 +220,7 @@ func TestLoginWithinThePolicyGracePeriodIsNotGated(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-02: password_changed_at が 89 日前のログインはそのまま完了し、update_password が付与されないことを固定する。
 func TestLoginWithinPasswordMaxAgeIsNotGated(t *testing.T) {
+	t.Parallel()
 	srv, userRepo := newPasswordExpiryTestServer(t, 90, 89)
 	defer srv.Close()
 
@@ -246,6 +248,7 @@ func TestLoginWithinPasswordMaxAgeIsNotGated(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-03: max_age_days が未設定なら、経過日数によらず update_password が付与されないことを固定する。
 func TestLoginWithoutExpiryPolicyIsNeverGated(t *testing.T) {
+	t.Parallel()
 	srv, _ := newPasswordExpiryTestServer(t, 0, 4000)
 	defer srv.Close()
 

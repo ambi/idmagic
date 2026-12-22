@@ -33,6 +33,7 @@ const browserLoginVerifier = "authentication-browser-examples-pkce-verifier-0123
 
 //spec:covers EX-AUTHENTICATION-007-01: ブラウザーのログイン API に正しいパスワードを送るとセッション Cookie が発行され、認可コードが redirect_uri へ返り、UserAuthenticated が残ることを固定する。
 func TestBrowserLoginIssuesASessionCookieACodeAndARecord(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
@@ -62,6 +63,7 @@ func TestBrowserLoginIssuesASessionCookieACodeAndARecord(t *testing.T) {
 
 //spec:covers EX-AUTHENTICATION-007-02: SameSite の Cookie とリクエストのトークンが一致しないログイン要求は InvalidRequestError で拒否され、セッション Cookie も認証の記録も残らないことを固定する。
 func TestBrowserLoginWithATamperedCSRFTokenLeavesNoSession(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	_ = browser.Authorize(t, stack.AuthorizationQuery(browserLoginVerifier, nil)).Body.Close()
@@ -217,6 +219,7 @@ func TestBrowserEnrollmentAfterTheDeadlineSavesNoFactorAndDoesNotPromote(t *test
 //
 //spec:covers EX-AUTHENTICATION-018-04: 登録の確定に不正な TOTP コードを出すと InvalidRequestError で拒否され、認証要素が保存されず、LoginSession が Enrollment の保留のままであることを固定する。
 func TestBrowserEnrollmentWithAWrongCodeKeepsThePendingSession(t *testing.T) {
+	t.Parallel()
 	srv := newTOTPServer(t, totpServerOptions{requireMFA: true, enrollment: true})
 	defer srv.Close()
 	client := browserClient(t)

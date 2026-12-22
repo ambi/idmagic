@@ -181,6 +181,7 @@ func assertHealthRefusal(t *testing.T, rec *httptest.ResponseRecorder, findAllCa
 
 //spec:covers REQ-SIGNINGKEYS-009: 制御面テナント外の system_admin は、署名鍵ヘルスも横断収集も観測できない。
 func TestControlPlaneSigningKeyHealthRejectsSystemAdminOutsideControlPlaneTenant(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("acme-operator", "acme", "system_admin"))
 	rec := getControlPlaneBoundary(srv.e, "/realms/acme/api/admin/v1/keys/health")
 	assertHealthRefusal(t, rec, srv.tenants.findAllCalls.Load())
@@ -188,6 +189,7 @@ func TestControlPlaneSigningKeyHealthRejectsSystemAdminOutsideControlPlaneTenant
 
 //spec:covers REQ-DATAKEYS-006, EX-DATAKEYS-006-03: 制御面テナント外の system_admin は 403 access_denied で拒否され、本文に他テナントの識別子も DEK の状態も無く、横断収集の FindAll も呼ばれない。
 func TestControlPlaneDataKeyHealthRejectsSystemAdminOutsideControlPlaneTenant(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("acme-operator", "acme", "system_admin"))
 	rec := getControlPlaneBoundary(srv.e, "/realms/acme/api/admin/v1/data-keys/health")
 	assertHealthRefusal(t, rec, srv.tenants.findAllCalls.Load())
@@ -195,6 +197,7 @@ func TestControlPlaneDataKeyHealthRejectsSystemAdminOutsideControlPlaneTenant(t 
 
 //spec:covers EX-DATAKEYS-006-02: 制御面テナントに所属していても system_admin を持たない主体は 403 access_denied で拒否され、本文に DEK の状態が無く、横断収集の FindAll も呼ばれない。
 func TestControlPlaneDataKeyHealthRejectsControlPlaneMemberWithoutSystemAdmin(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-admin", tenancydomain.DefaultTenantID, "admin"))
 	rec := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/data-keys/health")
 	assertHealthRefusal(t, rec, srv.tenants.findAllCalls.Load())
@@ -202,6 +205,7 @@ func TestControlPlaneDataKeyHealthRejectsControlPlaneMemberWithoutSystemAdmin(t 
 
 //spec:covers EX-DATAKEYS-006-01: 制御面テナントの system_admin には、DEK を持つ各テナントの active_version、status、プロバイダーへの到達性が返り、wrapped_dek と master_key_id は応答のどこにも現れない。
 func TestControlPlaneDataKeyHealthListsEveryTenantWithoutKeyMaterial(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 	rec := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/data-keys/health")
 	if rec.Code != http.StatusOK {
@@ -280,6 +284,7 @@ func browserPost(t *testing.T, e *echo.Echo, path string) *httptest.ResponseReco
 
 //spec:covers REQ-JOBS-015 / EX-JOBS-015-01: 制御面主体はシステム経路で admin ロールなしに一覧、詳細、取消しを横断できる。
 func TestControlPlaneJobOversightNeedsNoAdminRole(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 
 	list := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/system/jobs")
@@ -310,6 +315,7 @@ func TestControlPlaneJobOversightNeedsNoAdminRole(t *testing.T) {
 
 //spec:covers EX-JOBS-015-03: ブラウザーからの要求であることを証明できない取消しは、Job を変えずに拒否される。
 func TestSystemJobCancelRefusesWithoutBrowserProof(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 
 	req := httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/system/jobs/"+srv.otherJob.ID+"/cancel", http.NoBody)
@@ -331,6 +337,7 @@ func TestSystemJobCancelRefusesWithoutBrowserProof(t *testing.T) {
 
 //spec:covers REQ-AUDIT-007 / EX-AUDIT-007-01: 制御面主体はシステム経路で全テナントの監査イベントを検索、参照、エクスポートできる。
 func TestSystemAuditEventsSpanEveryTenantForControlPlaneActor(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 
 	list := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/system/audit-events")
@@ -361,6 +368,7 @@ func TestSystemAuditEventsSpanEveryTenantForControlPlaneActor(t *testing.T) {
 //
 //spec:covers EX-AUDIT-007-02, EX-JOBS-015-02, EX-SYSTEM-020-03: 制御面主体でない実行者はシステム経路から
 func TestSystemRoutesRefuseNonControlPlaneActor(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("acme-operator", "acme", "system_admin", "admin"))
 
 	for _, path := range []string{
@@ -387,6 +395,7 @@ func TestSystemRoutesRefuseNonControlPlaneActor(t *testing.T) {
 //
 //spec:covers EX-JOBS-012-04, EX-JOBS-013-05, EX-SYSTEM-020-01: テナント管理経路は制御面主体に対しても
 func TestTenantAdminApisStayInsideRequestTenant(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t,
 		controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin", "admin"))
 
@@ -459,6 +468,7 @@ func (s *controlPlaneBoundaryServer) reencryptionJobs(t *testing.T, tenantID str
 //spec:covers REQ-DATAKEYS-008, REQ-DATAKEYS-002: 制御面主体の要求で、パスが指すテナントだけがローテーションされ、応答に鍵素材がなく、操作者付きのイベントと再暗号化のジョブが残る。
 //verify:operation RotateTenantDataKey: 200 の本文の tenant_id、active_version、previous_version と、保存後の active のバージョンを照合する。
 func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 
 	rec := browserPost(t, srv.e, "/realms/default/api/admin/v1/tenants/acme/data-key/rotate")
@@ -502,6 +512,7 @@ func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) 
 
 //spec:covers REQ-DATAKEYS-008, REQ-DATAKEYS-009: テナントの system_admin は、自テナントを指しても 403 access_denied で拒否され、バージョンは変わらない。
 func TestControlPlaneDataKeyActionsRefuseActorOutsideControlPlane(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("acme-operator", "acme", "system_admin", "admin"))
 
 	for _, path := range []string{
@@ -527,6 +538,7 @@ func TestControlPlaneDataKeyActionsRefuseActorOutsideControlPlane(t *testing.T) 
 
 //spec:covers REQ-DATAKEYS-008, REQ-DATAKEYS-009: ブラウザーからの要求であることを証明できない操作は、DEK を変えずに拒否される。
 func TestControlPlaneDataKeyActionsRefuseWithoutBrowserProof(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 
 	for _, path := range []string{
@@ -547,6 +559,7 @@ func TestControlPlaneDataKeyActionsRefuseWithoutBrowserProof(t *testing.T) {
 //spec:covers REQ-DATAKEYS-009, REQ-DATAKEYS-003, REQ-DATAKEYS-004: retiring のバージョンは 204 で disabled になり、保持した DEK も捨てられて復号が拒否される。active のバージョンの無効化は 400 で状態を変えない。
 //verify:operation DisableTenantDataKey: 204 と保存後の復号の拒否、active の指定への 400 invalid_request を照合する。
 func TestControlPlaneDisablesRetiringDataKeyAndRefusesActive(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 	cipher := srv.dataKeys.FieldCipher()
 	ctx := t.Context()
@@ -597,6 +610,7 @@ func TestControlPlaneDisablesRetiringDataKeyAndRefusesActive(t *testing.T) {
 //verify:operation RotateTenantDataKey: 存在しないテナントへの 404 tenant_not_found と、DEK のないテナントへの 400 invalid_request の本文を照合する。
 //verify:operation DisableTenantDataKey: 存在しないテナントとバージョンへの 404 と、不正なバージョンへの 400 の本文を照合する。
 func TestControlPlaneDataKeyActionsMapMissingTargets(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin"))
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
 	if err := srv.tenants.Save(t.Context(), &tenancydomain.Tenant{ID: "empty", Realm: "empty", DisplayName: "Empty", Status: tenancydomain.TenantStatusActive, CreatedAt: now}); err != nil {

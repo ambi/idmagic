@@ -15,6 +15,7 @@ import (
 //
 //spec:covers REQ-OAUTH2-116, REQ-APPLICATION-022: 割り当ての解除とアプリケーションの無効化で、発行済みのトークンのイントロスペクション、評価、リフレッシュが止まり、戻すと同じトークンが通る
 func TestApplicationUseStopsIssuedTokens(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl())
 	userID := f.user(t, "app-user")
 	const scope = "read mcp.read offline_access"

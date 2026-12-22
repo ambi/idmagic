@@ -198,6 +198,7 @@ func requireApprovalGatewayError(t *testing.T, status int, body string, wantStat
 
 //spec:covers REQ-MCPGATEWAY-013, REQ-MCPGATEWAY-006, REQ-OAUTH2-065: 対象と引数が一致する承認を一回だけ転送し、再送は拒否し、承認の相関だけを記録すること
 func TestMcpGatewayForwardsAnApprovalAtMostOnce(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
 	token := f.approvedToken(t)
@@ -234,6 +235,7 @@ func TestMcpGatewayForwardsAnApprovalAtMostOnce(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-013: 別プロセス相当のゲートウェイへの並行要求と再作成で承認を再利用しないこと
 func TestMcpGatewaySharesApprovalUseAcrossInstances(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	first, second := f.gateway(t), f.gateway(t)
 	token := f.approvedToken(t)
@@ -266,6 +268,7 @@ func TestMcpGatewaySharesApprovalUseAcrossInstances(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-013, REQ-MCPGATEWAY-006: 実行後に上流の応答が失われても使用を戻さず、結果不明を返して再送を拒否すること
 func TestMcpGatewayDoesNotRetryAnUnknownApprovedOutcome(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
 	token := f.approvedToken(t)
@@ -292,6 +295,7 @@ func TestMcpGatewayDoesNotRetryAnUnknownApprovedOutcome(t *testing.T) {
 
 //spec:covers REQ-MCPGATEWAY-013, REQ-OAUTH2-065, EX-MCPGATEWAY-003-02: 使用を記録した承認の API の応答を失っても上流へ送らず、承認を再発行しないこと
 func TestMcpGatewayDoesNotReleaseApprovalWhenEvaluationResponseIsLost(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
 	token := f.approvedToken(t)
@@ -308,6 +312,7 @@ func TestMcpGatewayDoesNotReleaseApprovalWhenEvaluationResponseIsLost(t *testing
 
 //spec:covers REQ-MCPGATEWAY-013, REQ-OAUTH2-065: 条件が承認を求める場合だけ承認を消費し、閾値以下は通常の認可で実行できること
 func TestMcpGatewayClaimsApprovalOnlyWhenTheConditionRequiresIt(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t, true)
 	gateway := f.gateway(t)
 	ordinaryToken := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
@@ -372,6 +377,7 @@ func remediationChallenge(t *testing.T, header http.Header, body string) (header
 //spec:covers REQ-OAUTH2-065, REQ-MCPGATEWAY-003: 承認の不足に明細を示し、その明細の承認で一回だけ実行すること
 //spec:covers RARREM-ERROR-CODE, RARREM-REMEDIATION, RARREM-STATUS, RARREM-REFERENCE: 403 の insufficient_authorization と、authorization_reference のない明細
 func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
 	ordinaryToken := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
@@ -470,6 +476,7 @@ func (f *mcpApprovalFixture) genericClientTokenFor(t *testing.T, subject string)
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-093: PEP の資格情報と他人の承認 ID で他人の承認を起票または消費できない。
 func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	ctx := f.tenantContext()
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
@@ -555,6 +562,7 @@ func (f *mcpApprovalFixture) portal(ctx context.Context, t *testing.T, method, p
 //
 //spec:covers REQ-MCPGATEWAY-014, REQ-OAUTH2-093, REQ-OAUTH2-043: URL の elicitation、本人の承認、再送の一回の転送、起票者の表示、辞退の拒否
 func TestMcpGatewayLeadsAGenericClientThroughHumanApproval(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t, true)
 	gateway := f.gateway(t)
 	token := f.genericClientToken(t)
@@ -630,6 +638,7 @@ func TestMcpGatewayLeadsAGenericClientThroughHumanApproval(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-093: approval_start の真偽値以外と UUID でない approval_request_id を 400 の invalid_request で拒否すること
 func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
+	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	token := f.genericClientToken(t)
 	for name, change := range map[string]func(url.Values){

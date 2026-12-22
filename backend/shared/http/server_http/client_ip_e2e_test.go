@@ -19,6 +19,7 @@ const clientIPVerifier = "client-ip-examples-pkce-verifier-0123456789abcdefgh"
 
 //spec:covers REQ-SYSTEM-032: 信頼する代理を設定しない構成では、X-Forwarded-For を変えても接続相手が同じなら同じ送信元として数える。
 func TestLoginIPThrottleKeysOnDirectPeer_REQ_SYSTEM_032(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	_ = browser.Authorize(t, stack.AuthorizationQuery(clientIPVerifier, nil)).Body.Close()

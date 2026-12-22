@@ -288,6 +288,7 @@ func adminCSRFToken(t *testing.T, client *http.Client, srv *httptest.Server) str
 //
 //spec:covers REQ-AUTHENTICATION-022, EX-AUTHENTICATION-022-01: 全リセットが TOTP と復旧コードを消して mfa_enrolled を false にし、reenrollment_required=true と単回限りのバイパスを返し、AuthenticatorResetRequested・AuthenticatorResetCompleted・MfaEnrollmentBypassIssued を残すこと、次のログインで同じ LoginSession が Enrollment の保留になり、新しい TOTP の確定で元の遷移先へ進むことを固定する。
 func TestAdminResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
+	t.Parallel()
 	srv, events := newServerForAuthenticatorResetWithEvents(t)
 	defer srv.Close()
 
@@ -348,6 +349,7 @@ func TestAdminResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-022, EX-AUTHENTICATION-022-03: MFA 不要のポリシーでは、全リセット後の新しい直接ログインと認可処理の両方が pwd だけで成立し、登録の許可が有効なまま残り、登録待ちと許可の消費イベントを発生させないことを固定する。
 func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin(t *testing.T) {
+	t.Parallel()
 	for _, direct := range []bool{true, false} {
 		name := "authorization"
 		if direct {
@@ -422,6 +424,7 @@ func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin(t *test
 // Resetting only recovery codes must not touch the TOTP factor, so alice
 // keeps completing MFA with her existing TOTP secret.
 func TestAdminResetUserAuthenticatorsPartialResetKeepsLoginWorking(t *testing.T) {
+	t.Parallel()
 	srv := newServerForAuthenticatorReset(t)
 	defer srv.Close()
 
@@ -475,6 +478,7 @@ func TestAdminResetUserAuthenticatorsPartialResetKeepsLoginWorking(t *testing.T)
 // 再登録を強制できる": an authenticated actor without the admin role cannot
 // reset another user's authenticators, and the target is left untouched.
 func TestAdminResetUserAuthenticatorsRejectsNonAdmin(t *testing.T) {
+	t.Parallel()
 	srv := newServerForAuthenticatorReset(t)
 	defer srv.Close()
 
@@ -548,6 +552,7 @@ func assertAliceTOTPNotReset(t *testing.T, srv *httptest.Server) {
 // (対象の指定されないリセット、範囲外の TTL を指定した enrollment bypass) は
 // 業務規則違反として 422 を返し、body は Problem Details である。
 func TestAdminMfaOperationsRejectDisallowedRequests(t *testing.T) {
+	t.Parallel()
 	srv := newServerForAuthenticatorReset(t)
 	defer srv.Close()
 
@@ -605,6 +610,7 @@ func TestAdminMfaOperationsRejectDisallowedRequests(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-023, EX-AUTHENTICATION-023-01: targets=[webauthn] のリセットが WebAuthn クレデンシャルだけを消し、TOTP が残るため mfa_enrolled が true のままで reenrollment_required=false かつバイパスを発行せず、次のログインが残った TOTP で完了することを固定する。
 func TestAdminResetUserAuthenticatorsWebauthnOnlyKeepsTheRemainingFactor(t *testing.T) {
+	t.Parallel()
 	srv := newServerForAuthenticatorReset(t)
 	defer srv.Close()
 

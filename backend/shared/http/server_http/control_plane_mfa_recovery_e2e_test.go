@@ -17,6 +17,7 @@ import (
 
 //spec:covers REQ-AUTHENTICATION-022: system_admin だけを持つ運用者の認証器を別の管理者が全リセットすると、運用者は次のログインで再登録し、system_admin のまま MFA で成立したセッションを得ることを固定する。
 func TestControlPlaneOperatorRecoversMfaThroughAnotherAdmin(t *testing.T) {
+	t.Parallel()
 	srv, _ := newServerForAuthenticatorResetWithEvents(t, resetServerOptions{aliceRoles: []string{"system_admin"}})
 	defer srv.Close()
 
@@ -29,6 +30,7 @@ func TestControlPlaneOperatorRecoversMfaThroughAnotherAdmin(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-022, REQ-OAUTH2-005: admin と system_admin を持つ運用者は、デフォルトのポリシーが MFA を求めない間、パスワードで管理画面へ入って自分の認証器を全リセットし、アカウントの画面で新しい TOTP を登録し、MFA の水準を求める再認可でその TOTP を使って MFA で成立したセッションを得ることを固定する。
 func TestControlPlaneOperatorRecoversMfaBySelfResetWithoutDefaultMfa(t *testing.T) {
+	t.Parallel()
 	srv, _ := newServerForAuthenticatorResetWithEvents(t, resetServerOptions{
 		aliceRoles: []string{"admin", "system_admin"}, noDefaultMFA: true,
 	})

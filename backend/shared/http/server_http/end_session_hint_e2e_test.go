@@ -187,6 +187,7 @@ func (f hintE2EFixture) assertNothingRevoked(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-024: 完全な id_token_hint はこの配線で通る。拒否のテストが
 func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
+	t.Parallel()
 	fixture := newHintE2EFixture(t)
 	response := fixture.endSessionWithHint(t, fixture.signHint(t, "alice", fixture.sessionID))
 
@@ -215,6 +216,7 @@ func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
 //
 //spec:covers OIDC-LOGOUT-ID-TOKEN-HINT: 検証済みヒントの `sid` と `aud` がログアウト対象の
 func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *testing.T) {
+	t.Parallel()
 	fixture := newHintE2EFixture(t)
 	other, err := fixture.manager.Create(testing_tenant.Default(context.Background()), "alice", []string{"pwd"}, time.Now().UTC())
 	if err != nil {
@@ -249,6 +251,7 @@ func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *te
 //
 //spec:covers REQ-OAUTH2-024 / EX-OAUTH2-024-05: `sid` を持たない ID Token を id_token_hint に
 func TestEndSessionRefusesIDTokenHintWithoutSid(t *testing.T) {
+	t.Parallel()
 	fixture := newHintE2EFixture(t)
 	response := fixture.endSessionWithHint(t, fixture.signHint(t, "alice", ""))
 
@@ -263,6 +266,7 @@ func TestEndSessionRefusesIDTokenHintWithoutSid(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-024 / EX-OAUTH2-024-06: `sid` が示す LoginSession の主体と違う `sub` を持つ
 func TestEndSessionRefusesIDTokenHintForAnotherSubject(t *testing.T) {
+	t.Parallel()
 	fixture := newHintE2EFixture(t)
 	response := fixture.endSessionWithHint(t, fixture.signHint(t, "mallory", fixture.sessionID))
 
@@ -278,6 +282,7 @@ func TestEndSessionRefusesIDTokenHintForAnotherSubject(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-016 REQ-OAUTH2-023 OIDC-LOGOUT-REDIRECT
 func TestDynamicallyRegisteredLogoutRedirect(t *testing.T) {
+	t.Parallel()
 	const (
 		authorizationRedirect = "https://registered-rp.example/callback"
 		logoutRedirect        = "https://registered-rp.example/logged-out"

@@ -77,6 +77,7 @@ func followBrowserRedirect(t *testing.T, client *http.Client, origin, redirectTo
 //spec:covers OAUTH-FORM-POST-RESPONSE, OAUTH-FORM-POST-NO-STORE: 認可コードを redirect_uri を action とする自動送信のフォームで返し、no-store を付けること
 //verify:operation DeliverAuthorizationResponse: 保存した応答の 200 text/html のフォーム（action、hidden の code、state、iss、no-store、CSP）と、二度目の取得への 401 transaction_unavailable
 func TestFormPostResponseModeDeliversTheCodeAfterBrowserConsent(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	base := srv.URL + "/realms/default"
@@ -132,6 +133,7 @@ func TestFormPostResponseModeDeliversTheCodeAfterBrowserConsent(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-103: 同意の API の拒否と、ログインの API が決める unmet_authentication_requirements を、配送の URL の error、state、iss を持つフォームで返すこと
 func TestFormPostResponseModeDeliversBrowserDenials(t *testing.T) {
+	t.Parallel()
 	t.Run("consent denied", func(t *testing.T) {
 		srv := newServer(t)
 		defer srv.Close()

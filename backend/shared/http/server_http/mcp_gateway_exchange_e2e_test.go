@@ -150,6 +150,7 @@ func (f *exchangeGatewayFixture) call(t *testing.T) *http.Response {
 //
 //spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-079, REQ-OAUTH2-117: 管理 API で宛先だけを設定したゲートウェイが、登録していない上流へ、宛先のスコープとゲートウェイの鍵のトークンを呼び出しごとに差し替えて送り、元のトークンを届けない
 func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
+	t.Parallel()
 	f := newExchangeGatewayFixture(t)
 	if response := f.call(t); response.StatusCode != http.StatusOK {
 		t.Fatalf("first call status = %d", response.StatusCode)
@@ -173,6 +174,7 @@ func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 //
 //spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-117: 交換の許可を得られない呼び出しは上流へ送らない。null の宛先は登録から宛先を除く
 func TestMcpGatewayDoesNotForwardWhenTheExchangeDestinationIsRemoved(t *testing.T) {
+	t.Parallel()
 	f := newExchangeGatewayFixture(t)
 	ctx := context.Background()
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)

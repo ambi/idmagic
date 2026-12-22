@@ -33,6 +33,7 @@ const (
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-OAUTH2-110, REQ-OAUTH2-112, REQ-OAUTH2-113, REQ-OAUTH2-114
 func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testing.T) {
+	t.Parallel()
 	f := newWAGFixture(t)
 	f.assertMetadata(wagRealm, false)
 	f.setEnabled(wagRealm, true)
@@ -96,6 +97,7 @@ func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testin
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-WORKLOADIDENTITY-021, REQ-OAUTH2-109, REQ-OAUTH2-110, REQ-OAUTH2-111
 func TestWorkloadAuthorizationGrantRefusesOtherTenantsAndInvalidGrants(t *testing.T) {
+	t.Parallel()
 	f := newWAGFixture(t)
 	f.setEnabled(wagRealm, true)
 	f.setEnabled(stack.OtherRealm, true)
@@ -156,6 +158,7 @@ func TestWorkloadAuthorizationGrantRefusesOtherTenantsAndInvalidGrants(t *testin
 
 //spec:covers REQ-WORKLOADIDENTITY-020: 発行ポリシーの ID は更新で保たれ、登録時の指定、未知と重複の ID を 400 で拒否し、除いた ID を再び使わない
 func TestWAGProviderKeepsPolicyIDsAcrossUpdates(t *testing.T) {
+	t.Parallel()
 	f := newWAGFixture(t)
 	provider := f.registerProvider(wagRealm, f.key)
 	path := wagProvidersPath + "/" + provider
@@ -194,6 +197,7 @@ func TestWAGProviderKeepsPolicyIDsAcrossUpdates(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-111, REQ-OAUTH2-137: 束縛が必須の接続先への WAG は拒否し、同じアサーションを Bearer の接続先で償還できる。
 func TestWAGResourceDPoPRefusalDoesNotConsumeAssertion(t *testing.T) {
+	t.Parallel()
 	f := newWAGFixture(t)
 	f.setEnabled(wagRealm, true)
 	f.registerProvider(wagRealm, f.key)

@@ -261,6 +261,7 @@ func cpStrings(t *testing.T, claims map[string]any, field string) []string {
 //
 //spec:covers RFC7591-REGISTER (optional): クライアントメタデータを受け取り、`client_id` と
 func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 
 	metadata := map[string]any{
@@ -326,6 +327,7 @@ func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T
 //
 //spec:covers RFC8176-AMR (required): 実際に成立した認証方法を `amr` 値として記録することを
 func TestIDTokenRecordsOnlyTheAuthenticationMethodsThatActuallyHappened(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 	tokens := fixture.signIn(t, cpClientID, cpClientSecret)
 

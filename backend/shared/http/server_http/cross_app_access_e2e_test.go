@@ -154,6 +154,7 @@ func xaaDecodeSegment(t *testing.T, token string, index int) map[string]any {
 
 //spec:covers REQ-OAUTH2-066, REQ-OAUTH2-069, REQ-OAUTH2-070, IDJAG-ISSUANCE, IDJAG-REDEMPTION, IDJAG-SIGNING-ALG: 発行、公開鍵、信頼、連携、再送の拒否を正式な入口から通す
 func TestCrossAppAccessIssueAndRedeem_REQ_OAUTH2_066(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	status, issued := f.issue(t)
 	if status != http.StatusOK {
@@ -210,6 +211,7 @@ func TestCrossAppAccessIssueAndRedeem_REQ_OAUTH2_066(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-067: ID Token ではない自身のトークンを subject_token に受けないこと
 func TestCrossAppAccessRefusesAccessTokenAsSubject_REQ_OAUTH2_067(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	f.idToken = f.access
 	status, body := f.issue(t)
@@ -248,6 +250,7 @@ func (f *xaaFixture) admin(t *testing.T, realm, method, path string, body any) *
 //verify:operation DeleteAdminCrossAppAccessRedeemPolicy: 削除の 204
 //spec:covers REQ-OAUTH2-072: 登録、重複の拒否、不正な入力の拒否、テナント境界、削除後の発行と償還の拒否
 func TestCrossAppAccessPolicyAdministration_REQ_OAUTH2_072(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	const issuePath = "/api/admin/v1/cross-app-access/issue-policies"
 	const redeemPath = "/api/admin/v1/cross-app-access/redeem-policies"
@@ -343,6 +346,7 @@ func TestCrossAppAccessPolicyAdministration_REQ_OAUTH2_072(t *testing.T) {
 
 //spec:covers IDJAG-METADATA, REQ-SIGNINGKEYS-013: メタデータの広告と、ID-JAG の鍵が JWKS で RS256 として公開されること
 func TestCrossAppAccessMetadataAndKeys_IDJAG_METADATA(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	if status, issued := f.issue(t); status != http.StatusOK {
 		t.Fatalf("issue %d %v", status, issued)
@@ -380,6 +384,7 @@ func xaaJSON(t *testing.T, value any) string {
 
 //spec:covers REQ-SIGNINGKEYS-013: 管理者が ID-JAG の鍵だけをローテーションでき、Signing の鍵が変わらず、用途の鍵にスコープを指定できないこと
 func TestCrossAppAccessKeyRotation_REQ_SIGNINGKEYS_013(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	_, first := f.issue(t)
 	firstToken, _ := first["access_token"].(string)
@@ -459,6 +464,7 @@ func (f *xaaFixture) postDPoP(t *testing.T, realm string, form url.Values, key *
 
 //spec:covers REQ-OAUTH2-068, REQ-OAUTH2-071, IDJAG-SENDER-CONSTRAINT: DPoP の証明が発行の cnf と償還の jwt-dpop を正式な入口で結び、jwt-bearer への格下げを拒否すること
 func TestCrossAppAccessDPoPBinding_REQ_OAUTH2_071(t *testing.T) {
+	t.Parallel()
 	f := newXAAFixture(t)
 	ctx := context.Background()
 	target, err := f.s.Clients.FindByID(ctx, f.s.TenantID(t, stack.OtherRealm), stack.BrowserClientID)

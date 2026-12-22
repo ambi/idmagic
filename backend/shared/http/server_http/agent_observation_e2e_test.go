@@ -153,6 +153,7 @@ func (f *observationFixture) agentSnapshot(t *testing.T) string {
 //spec:covers REQ-IDMANAGEMENT-099: 確認、別の決定の拒否、同じ確認の無作用、Agent の削除による解除
 //spec:covers REQ-IDMANAGEMENT-100: 除外と再開
 func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
+	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	f.seedAgent(t, "other")
@@ -281,6 +282,7 @@ func decodeConfirmedObservations(t *testing.T, recorder *httptest.ResponseRecord
 //spec:covers REQ-IDMANAGEMENT-095: 専用のスコープのトークンだけが取り込め、取り込みのトークンは一覧と決定に届かない
 //spec:covers REQ-IDMANAGEMENT-025: agent-observations:import は取り込みだけを許可する
 func TestAgentObservationImportAuthorization(t *testing.T) {
+	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	now := time.Now().UTC()
@@ -362,6 +364,7 @@ func TestAgentObservationImportAuthorization(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-098: Workload binding と束縛だけが候補になり、同名は候補にならず、複数の候補も確定しない
 func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
+	t.Parallel()
 	f := newObservationFixture(t)
 	ctx := f.s.RealmContext(t, "default")
 	now := time.Now().UTC()
@@ -450,6 +453,7 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-096: 上限の両側、不正な項目は全件を拒否し、一件も保存しない
 func TestAgentObservationBatchLimitsRejectWholeBatch(t *testing.T) {
+	t.Parallel()
 	f := newObservationFixture(t)
 	now := time.Now().UTC()
 	const importPath = "/api/admin/v1/agent-observations/import"
@@ -503,6 +507,7 @@ func decodeProblemType(t *testing.T, recorder *httptest.ResponseRecorder) string
 //verify:operation ExcludeAgentObservation: 決定後の応答本文、404 の Problem Details と状態コード
 //verify:operation ReopenAgentObservation: 戻した後の応答本文、404 の Problem Details と状態コード
 func TestAgentObservationHTTPContracts(t *testing.T) {
+	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	now := time.Now().UTC().Truncate(time.Second)

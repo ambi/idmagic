@@ -21,6 +21,7 @@ import (
 //spec:covers REQ-OAUTH2-028, REQ-OAUTH2-014, REQ-OAUTH2-030, RFC7523-CLIENT-ASSERTION: 事前登録した通常のクライアントは CIMD も Poppy 設定も使わず PS384 で認証できる。
 //verify:operation Token: 登録済みクライアントは PS384 で認証してトークンを取得する。
 func TestRegisteredClientAuthenticatesWithPS384(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	clientID, key := f.keyClient(t, "read", "client_credentials")
 	now := time.Now().UTC()

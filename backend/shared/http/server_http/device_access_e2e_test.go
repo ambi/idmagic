@@ -44,6 +44,7 @@ func deviceForm(t *testing.T, f *publicSetupPath, clientID, secret, path string,
 
 //spec:covers REQ-APPLICATION-009, REQ-APPLICATION-011, REQ-OAUTH2-027: 公開設定した MFA ポリシーで承認を保留し、第二要素後に同じコードへ戻り、再評価して承認とトークンの発行を完了する。
 func TestDeviceApprovalCompletesAfterSecondFactor(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithDeviceAuthorization())
 	userID := f.user(t, "device-user")
 	loginClient, _ := f.keyClient(t, "openid profile", "authorization_code")

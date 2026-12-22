@@ -93,6 +93,7 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 
 //spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てた段階を超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
 func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
+	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
 	token := f.token(t, "assigned")
@@ -135,6 +136,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-114, REQ-OAUTH2-115, REQ-OAUTH2-083, REQ-AUTHORIZATION-016: 割当の取消、発行元の無効化と設定変更、テナントの受け入れの無効化の後は、発行済みトークンによる次の評価を拒否する。
 func TestWAGWorkloadUsesIssuedScopesUntilTokenExpiry(t *testing.T) {
+	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	assignment := f.assign(t)
 	token := f.token(t, "revocation")
@@ -174,6 +176,7 @@ func TestWAGWorkloadUsesIssuedScopesUntilTokenExpiry(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-115, REQ-AUTHORIZATION-006, REQ-WORKLOADIDENTITY-020: 別テナントの同じ発行元とポリシーの割当とトークンは Gateway の判定に寄与しない。
 func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
+	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
 	otherKey := newWAGKey(t)

@@ -15,6 +15,7 @@ import (
 
 //spec:covers REQ-OAUTH2-104, RFC7518-ID-TOKEN-ALGORITHMS, OIDC-CORE-ID-TOKEN-SIGNING, RFC7591-REGISTER: 登録の省略と明示指定を保存し、認可コードで得た ID トークンが登録結果と公開鍵の方式で検証できること。
 func TestOIDCRegistrationSelectsIDTokenSigningAlgorithm(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, requested, want string
 	}{
@@ -70,6 +71,7 @@ func TestOIDCRegistrationSelectsIDTokenSigningAlgorithm(t *testing.T) {
 
 //spec:covers OIDC-DISCOVERY-SIGNING-ALGORITHMS: Discovery は実際に発行できる RS256 と PS256 を広告し、未対応方式を含めないこと。
 func TestDiscoveryAdvertisesImplementedIDTokenAlgorithms(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 	doc := getJSON[map[string]any](t, http.DefaultClient, fixture.base+"/.well-known/openid-configuration")
 	got := stringsOf(t, doc, "id_token_signing_alg_values_supported")

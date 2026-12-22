@@ -71,6 +71,7 @@ func (s *apiTokenStack) storedServiceProviders(t *testing.T) []string {
 //
 //spec:covers EX-SAML-005-01: `saml:read` はサービスプロバイダーの参照だけを許し、`saml:write` は登録と
 func TestSamlServiceProviderOperationsFollowTheGranularScopes(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	read, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeSamlRead)
 	write, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeSamlWrite)
@@ -120,6 +121,7 @@ func samlScopeDeleteQuery() string {
 //
 //spec:covers EX-SAML-005-02: `saml:read` だけで変更操作をリクエストすると、操作は拒否される。
 func TestSamlReadScopeCannotChangeServiceProviders(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	read, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeSamlRead)
 	write, _ := stack.issue(t, tenancydomain.DefaultRealm, "", apitokendomain.ScopeSamlWrite)
@@ -156,6 +158,7 @@ func TestSamlReadScopeCannotChangeServiceProviders(t *testing.T) {
 //
 //spec:covers EX-SAML-005-03: トークンのテナントとリクエスト先のテナントが一致しないとき、操作を 401 の InvalidAccessTokenError で拒否する。
 func TestForeignTenantApiTokenCannotOperateSamlServiceProviders(t *testing.T) {
+	t.Parallel()
 	stack := newApiTokenStack(t)
 	read, _ := stack.issue(t, apiTokenOtherRealm, "", apitokendomain.ScopeSamlRead)
 	write, _ := stack.issue(t, apiTokenOtherRealm, "", apitokendomain.ScopeSamlWrite)

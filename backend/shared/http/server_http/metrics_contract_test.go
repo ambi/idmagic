@@ -13,6 +13,7 @@ import (
 
 //verify:operation MetricsExposition: 正式な GET /metrics の 200 本文と Content-Type、未配線時の 503 JSON 本文を検証する。
 func TestMetricsHTTPContract(t *testing.T) {
+	t.Parallel()
 	t.Run("configured", func(t *testing.T) {
 		m, err := metrics.NewMetrics("contract-test", "test")
 		if err != nil {

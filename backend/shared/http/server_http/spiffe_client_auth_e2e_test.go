@@ -119,6 +119,7 @@ func assertInvalidClient(t *testing.T, name string, body map[string]any) {
 
 //spec:covers SPIFFECA03-JWT-SVID (partial), SPIFFECA03-JWT-SVID-TTL, SPIFFECA03-JWT-SVID-ISS, REQ-OAUTH2-089, REQ-WORKLOADIDENTITY-017, AIMS00-AGENT-CLIENT-AUTH: 公開 API で登録した `spiffe_jwt` の Agent のクライアントが、`iss` と `jti` のない JWT-SVID だけで `client_credentials` のトークンを得る。`aud` が発行者だけでないもの、信頼設定の audience だけのもの、`iat` のないもの、未登録のトラストドメインのものは 401 invalid_client を受ける。
 func TestRegisteredWorkloadAuthenticatesAgentClientWithJWTSVID(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	issued := f.token(t, url.Values{"client_id": {f.clientID}}, spiffeSVIDClaims(), http.StatusOK)
 	if claims := unverifiedClaims(t, setupString(t, issued, "access_token")); claims["sub"] != f.clientID {
@@ -158,6 +159,7 @@ func TestRegisteredWorkloadAuthenticatesAgentClientWithJWTSVID(t *testing.T) {
 //
 //spec:covers SPIFFECA03-CLIENT-ID-OMITTED: `client_id` を省いた要求を、SPIFFE ID と等しい `client_id` の、対応付けの Agent に束縛した `spiffe_jwt` のクライアントとして認証する。
 func TestJWTSVIDWithoutClientIDAuthenticatesTheClientNamedBySPIFFEID(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	original, err := f.s.Clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, f.clientID)
 	if err != nil || original == nil {
@@ -179,6 +181,7 @@ func TestJWTSVIDWithoutClientIDAuthenticatesTheClientNamedBySPIFFEID(t *testing.
 
 //spec:covers SPIFFECA03-CLIENT-ID (partial), SPIFFECA03-CLIENT-ID-OMITTED, REQ-WORKLOADIDENTITY-017: 関連付けの Agent に束縛していない `spiffe_jwt` のクライアント、`client_id` の省略（SPIFFE ID と等しい `client_id` がない）、`spiffe_jwt` でないクライアントは 401 invalid_client を受ける。
 func TestJWTSVIDAuthenticatesOnlyClientsOfTheMappedAgent(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	keyClient, _ := f.keyClient(t, "read", "client_credentials")
 	for name, form := range map[string]url.Values{
@@ -195,6 +198,7 @@ func TestJWTSVIDAuthenticatesOnlyClientsOfTheMappedAgent(t *testing.T) {
 
 //spec:covers SPIFFECA03-JTI (optional): `jti` を持つ JWT-SVID は一度だけ受け付け、`jti` のない同じ JWT-SVID は繰り返し受け付ける。
 func TestJWTSVIDReplayIsRejectedOnlyWithJTI(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	withoutJTI := spiffeSVIDClaims()
 	assertion := setupJWT(t, f.svidKey, withoutJTI)
@@ -212,6 +216,7 @@ func TestJWTSVIDReplayIsRejectedOnlyWithJTI(t *testing.T) {
 
 //spec:covers SPIFFECA03-METADATA, SPIFFECA03-X509-SVID (excluded), SPIFFECA03-WIT-SVID (excluded): メタデータは `spiffe_jwt` を三つの認証方式の一覧に載せ、`spiffe_x509` と `spiffe_wit` を載せない。イントロスペクションも同じ JWT-SVID で認証できる。
 func TestMetadataAdvertisesSpiffeJWTOnly(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	metadata := f.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, nil, http.StatusOK)
 	for _, field := range []string{
@@ -235,6 +240,7 @@ func TestMetadataAdvertisesSpiffeJWTOnly(t *testing.T) {
 
 //spec:covers SPIFFECA03-CIMD (excluded): URL 形式の `client_id` の `jwt-spiffe` の要求は、文書を取得せずに 401 invalid_client を受ける。
 func TestJWTSVIDWithClientIDMetadataDocumentIsRejected(t *testing.T) {
+	t.Parallel()
 	f := newSpiffeClientAuthFixture(t)
 	body := f.token(t, url.Values{"client_id": {"https://client.example/metadata.json"}}, spiffeSVIDClaims(), http.StatusUnauthorized)
 	assertInvalidClient(t, "CIMD の client_id", body)

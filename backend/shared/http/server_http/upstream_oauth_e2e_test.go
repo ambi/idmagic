@@ -236,6 +236,7 @@ func (f *vaultFixture) subjectToken(t *testing.T, details []spec.AuthorizationDe
 
 //spec:covers REQ-UPSTREAMOAUTH-005: PKCE と state を持つ連携の開始、REQ-UPSTREAMOAUTH-004: state の本人への束縛と一回性、REQ-UPSTREAMOAUTH-006: 一覧にトークンが現れないこと
 func TestCallbackBindsStateToUserAndConsumesItOnce(t *testing.T) {
+	t.Parallel()
 	f := newVaultFixture(t)
 	query := f.authorize(t)
 	if query.Get("code_challenge_method") != "S256" || query.Get("response_type") != "code" || query.Get("client_id") != "vault-client" {
@@ -288,6 +289,7 @@ func TestCallbackBindsStateToUserAndConsumesItOnce(t *testing.T) {
 
 //spec:covers REQ-UPSTREAMOAUTH-005: トークンでは連携を開始、解除できないこと
 func TestLinkingRequiresBrowserSession(t *testing.T) {
+	t.Parallel()
 	f := newVaultFixture(t)
 	f.link(t)
 	token := f.subjectToken(t, nil)
@@ -307,6 +309,7 @@ func TestLinkingRequiresBrowserSession(t *testing.T) {
 
 //spec:covers REQ-UPSTREAMOAUTH-001: 管理 API の検証、シークレットの維持、スコープとテナントの境界
 func TestConnectorManagementValidatesAndIsolates(t *testing.T) {
+	t.Parallel()
 	f := newVaultFixture(t)
 	bad := f.session(t, f.cookie, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "bad", "authorization_endpoint": "http://idp.example/a", "token_endpoint": vaultTokenURL, "client_id": "c", "client_secret": "s",
@@ -368,6 +371,7 @@ func vaultObject(t *testing.T, recorder *httptest.ResponseRecorder, status int) 
 //verify:operation UnlinkMyUpstreamOAuthConnection: 空の 204 を返し、接続がなければ 404 connection_not_found の Problem Details となる。
 //verify:operation CompleteUpstreamOAuthConnection: 302 の Location は結果だけを持ち、上流の値を含めない。
 func TestUpstreamOAuthHTTPContracts(t *testing.T) {
+	t.Parallel()
 	f := newVaultFixture(t)
 	base := "/api/admin/v1/upstream-oauth/connectors"
 	definition := map[string]any{

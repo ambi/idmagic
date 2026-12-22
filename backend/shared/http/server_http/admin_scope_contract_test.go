@@ -19,6 +19,7 @@ import (
 // 実行時の解決そのもので、router のテンプレート (`:sub`) と契約のテンプレート
 // (`{user_id}`) を突き合わせる正規化が実際に機能していることを固定する。
 func TestEveryAdminRouteResolvesDeclaredApiTokenScopes(t *testing.T) {
+	t.Parallel()
 	e := echo.New()
 	Register(e, Deps{})
 	contract := spec.CurrentRuntimeContract()

@@ -17,6 +17,7 @@ import (
 //spec:covers REQ-OAUTH2-099, REQ-MCPGATEWAY-015, REQ-OAUTH2-092: 公開登録と割当から一覧を絞り、既発行トークンでも割当の変更を次の一覧へ反映する。
 //verify:operation HostedMcpRequest: 一覧に許可した定義とカーソルだけが現れ、未割当の実行は拒否される。
 func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
+	t.Parallel()
 	forwarded := 0
 	client := &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
 		forwarded++
@@ -84,6 +85,7 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-099, REQ-MCPGATEWAY-015: 独立配布の Gateway と実際の MCP SDK が評価応答の scope とトークンの段階で一覧を絞り、割当取消後は取得を拒否する。
 func TestGatewayToolListFollowsTierScopes(t *testing.T) {
+	t.Parallel()
 	f := newStagedMcpGatewayFixture(t)
 	server, err := f.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {

@@ -553,6 +553,7 @@ var apiTokenScopeSample = []string{
 //spec:covers RFC7517-JWKS (required): 公開可能な検証鍵を JWK Set として配布する。
 //verify:operation ListTenantJwks: 宣言された唯一の 200 応答の公開鍵で実際の発行トークンを検証し、秘密鍵の非公開も読む。
 func TestJWKSPublishesOnlyPublicVerificationKeys(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	tokens := fixture.tokens(t)
@@ -616,6 +617,7 @@ const mdRealmIssuer = mdIssuer + mdRealmPath
 //spec:covers EX-OAUTH2-030-01: RFC 8414 のメタデータ文書は issuer、authorization_endpoint、token_endpoint、jwks_uri、grant_types_supported を OIDC Discovery と同等に返す。
 //verify:operation GetOauthAuthorizationServer: GET の 200 本文にある issuer、公開エンドポイントと機能を実際の要求と照合する。
 func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	metadata := fixture.document(t, "/.well-known/oauth-authorization-server", nil)
@@ -681,6 +683,7 @@ func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t
 //spec:covers EX-OAUTH2-014-01: Discovery Metadata は宣言された全エンドポイントを広告し、広告した先が実在する経路へ解決される。
 //verify:operation GetOpenidConfiguration: GET の 200 本文にある issuer、userinfo、署名アルゴリズムを実際の発行と照合する。
 func TestOpenIDProviderConfigurationPublishesTheIssuerEndpointsAndCapabilities(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	configuration := fixture.document(t, "/.well-known/openid-configuration", nil)
@@ -751,6 +754,7 @@ func TestOpenIDProviderConfigurationPublishesTheIssuerEndpointsAndCapabilities(t
 //
 //spec:covers RFC9728-WELL-KNOWN (required): `/.well-known/oauth-protected-resource` で `resource` を
 func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	metadata := fixture.document(t, "/.well-known/oauth-protected-resource",
@@ -783,6 +787,7 @@ func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *tes
 //spec:covers RFC9728-METADATA (required): 登録済みの `McpResourceServer` ごとに、対象リソースに
 //spec:covers REQ-OAUTH2-126: 接続先の scopes_supported は段階のスコープと登録のスコープを返す
 func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	for _, testCase := range []struct {
@@ -839,6 +844,7 @@ func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *t
 //
 //spec:covers RFC9728-IDMAGIC-API (required): `resource` が未指定であれば、realm の IdMagic API に
 func TestProtectedResourceMetadataWithoutAResourceDescribesTheRealmApi(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	metadata := fixture.document(t, "/.well-known/oauth-protected-resource", nil)
@@ -881,6 +887,7 @@ func TestProtectedResourceMetadataWithoutAResourceDescribesTheRealmApi(t *testin
 //spec:covers RFC9728-CHALLENGE (required): ベアラー保護リソースの `401 invalid_token` と
 //spec:covers EX-OAUTH2-044-01, EX-OAUTH2-044-02: 401 と 403 の WWW-Authenticate は、error と必要なスコープ、および辿れる resource_metadata URL を引用符付きの auth-param として運ぶ。
 func TestBearerChallengesPointAtTheRealmProtectedResourceMetadata(t *testing.T) {
+	t.Parallel()
 	fixture := newMetadataFixture(t)
 	tokens := fixture.tokens(t)
 

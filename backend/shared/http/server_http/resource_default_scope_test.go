@@ -47,6 +47,7 @@ func (f *tiFixture) publicCodeExchange(t *testing.T, code string) tiTokenRespons
 
 //spec:covers REQ-OAUTH2-054, REQ-OAUTH2-005, REQ-OAUTH2-124: scope を省いて resource を指定した認可の要求が、割当に絞った段階のスコープ、リソースとクライアントに共通するスコープと、リフレッシュを許したクライアントの offline_access のトークンになり、resource もない要求は openid のままである
 func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 
 	t.Run("リフレッシュを許したクライアント", func(t *testing.T) {
@@ -86,6 +87,7 @@ func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T)
 
 //spec:covers REQ-OAUTH2-054: scope を省いた認可の要求で、resource が使えなければ invalid_target を、ログインの前に redirect_uri へ返す
 func TestAuthorizationWithoutScopeRefusesAResourceItCannotDefaultFrom(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	for name, tc := range map[string]struct {
 		resource  string
@@ -117,6 +119,7 @@ func TestAuthorizationWithoutScopeRefusesAResourceItCannotDefaultFrom(t *testing
 
 //spec:covers REQ-OAUTH2-054, REQ-OAUTH2-021: offline_access を登録していないリソースサーバーを指定しても、offline_access を明示した要求でリフレッシュトークンを得られる
 func TestOfflineAccessIsNotCheckedAgainstTheScopesOfTheResource(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	code := f.authorizationCode(t, url.Values{"resource": {tiMcpResource}, "scope": {"read offline_access"}})
 	out := f.mustToken(t, f.codeExchangeForm(code, nil))

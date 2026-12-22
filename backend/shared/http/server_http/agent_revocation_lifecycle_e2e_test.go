@@ -217,6 +217,7 @@ func (f *agentRevocationFixture) requireInactive(t *testing.T, what, token strin
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 束縛を残した強制終了の対照
 func TestAgentKillWithBindingKeptRevokesIssuedToken(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1")
 	token := f.clientCredentials(t, agentClientID("A1"))
 	f.requireActive(t, "A1 のトークン", token)
@@ -231,6 +232,7 @@ func TestAgentKillWithBindingKeptRevokesIssuedToken(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 束縛の解除
 func TestUnbindingAgentCredentialRevokesIssuedToken(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1")
 	token := f.clientCredentials(t, agentClientID("A1"))
 	f.requireActive(t, "A1 のトークン", token)
@@ -245,6 +247,7 @@ func TestUnbindingAgentCredentialRevokesIssuedToken(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 別の Agent への再束縛
 func TestRebindingCredentialKeepsPreviousAgentRevocation(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1")
 	f.seedAgent(t, "B1")
 	clientID := agentClientID("A1")
@@ -263,6 +266,7 @@ func TestRebindingCredentialKeepsPreviousAgentRevocation(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: Agent の削除
 func TestDeletingAgentRevokesIssuedToken(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1")
 	token := f.clientCredentials(t, agentClientID("A1"))
 	f.requireActive(t, "A1 のトークン", token)
@@ -277,6 +281,7 @@ func TestDeletingAgentRevokesIssuedToken(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の subject の停止
 func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1", "B1")
 	subject := f.clientCredentials(t, agentClientID("A1"))
 	exchanged := f.mustExchange(t, agentClientID("B1"), subject)
@@ -291,6 +296,7 @@ func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の中間の停止
 func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
+	t.Parallel()
 	f := newAgentRevocationFixture(t, "A1", "B1", "C1")
 	subject := f.clientCredentials(t, agentClientID("A1"))
 	viaB := f.mustExchange(t, agentClientID("B1"), subject)
@@ -307,6 +313,7 @@ func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 //
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
 func TestTokenExchangeRejectsRevokedSubjectToken(t *testing.T) {
+	t.Parallel()
 	t.Run("強制終了した Agent のトークン", func(t *testing.T) {
 		f := newAgentRevocationFixture(t, "A1", "B1")
 		subject := f.clientCredentials(t, agentClientID("A1"))

@@ -64,6 +64,7 @@ func sessionCookieValue(t *testing.T, client *http.Client, base string) string {
 //
 //spec:covers EX-AUTHENTICATION-017-02: 誤った TOTP コードの送信は拒否され、LoginSession は
 func TestWrongTotpCodeLeavesTheLoginSessionPending(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newServerWithTOTPPolicy(t, secret, true)
 	defer srv.Close()

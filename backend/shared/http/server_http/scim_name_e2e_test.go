@@ -17,6 +17,7 @@ import (
 //verify:operation ListScimUsers: 検索結果の二つの名前が正規の名前を示すことを確認する。
 //verify:operation GetScimSchemas: displayName が単一の書き込み可能な文字列として広告されることを確認する。
 func TestSCIMUserDisplayNameReachesAdminProfile(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithSCIM())
 	credentials := f.request(t, http.MethodPost, "/api/admin/v1/api-tokens", map[string]any{
 		"description": "SCIM name regression", "expiry_days": 1,
