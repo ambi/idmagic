@@ -8,7 +8,6 @@ export type TestReference = {
   package: string
   name: string
   path: string
-  normativeIds: string[]
   operationIds: string[]
 }
 export type ReferenceResult = TestReference & { state: ExecutionState }
@@ -259,34 +258,21 @@ export function collectOperationReferences(
 export function collectReferences(
   modulePath: string,
   files: readonly { path: string; source: string }[],
-  declaredIds: readonly string[],
   operationIds: readonly string[],
 ): TestReference[] {
   const references = new Map<string, TestReference>()
   for (const file of files) {
     if (!file.path.endsWith('_test.go')) continue
     const packageName = `${modulePath}/${file.path.slice(0, file.path.lastIndexOf('/'))}`
-    const add = (name: string, id: string, field: 'normativeIds' | 'operationIds') => {
+    for (const { name, operationId } of collectOperationReferences(file.source, operationIds)
+      .references) {
       const key = `${packageName}\0${name}`
       let reference = references.get(key)
       if (!reference) {
-        reference = {
-          package: packageName,
-          name,
-          path: file.path,
-          normativeIds: [],
-          operationIds: [],
-        }
+        reference = { package: packageName, name, path: file.path, operationIds: [] }
         references.set(key, reference)
       }
-      if (!reference[field].includes(id)) reference[field].push(id)
-    }
-    for (const id of declaredIds.filter((id) => file.source.includes(id))) {
-      for (const name of specCitingTests(file.source, [id])) add(name, id, 'normativeIds')
-    }
-    for (const { name, operationId } of collectOperationReferences(file.source, operationIds)
-      .references) {
-      add(name, operationId, 'operationIds')
+      if (!reference.operationIds.includes(operationId)) reference.operationIds.push(operationId)
     }
   }
   return [...references.values()]

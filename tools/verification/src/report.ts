@@ -34,7 +34,7 @@ export function renderVerificationReport(
   const states = ['passed', 'failed', 'skipped', 'not-run'] as const
   const rows = states.map(
     (state) =>
-      `| ${state} | ${report.tests.filter((test) => test.name && test.state === state).length} | ${report.references.filter((test) => test.normativeIds.length && test.state === state).length} |`,
+      `| ${state} | ${report.tests.filter((test) => test.name && test.state === state).length} |`,
   )
   return [
     `Verification revision: \`${report.input.revision}\``,
@@ -42,8 +42,8 @@ export function renderVerificationReport(
     `Command: \`${report.command?.join(' ') ?? 'not recorded'}\`; scope=${report.scope ?? 'not recorded'}, required DB=${report.requireDB ?? 'not recorded'}, required test=${report.requiredTestPattern ?? 'not required'}`,
     resultCacheLine(report.cachedPackages),
     '',
-    '| Execution state | Tests | Tests citing normative IDs |',
-    '| --- | ---: | ---: |',
+    '| Execution state | Tests |',
+    '| --- | ---: |',
     ...rows,
     '',
     ...report.checks.flatMap((check) => check.lines),
