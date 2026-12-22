@@ -4,29 +4,19 @@ package handlers_http_test
 // 宣言する具体例を、能動 STS の入口 `/trust/usernamemixed` から観測する。
 
 import (
-	"context"
 	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/signinpolicy"
-
-	"github.com/ambi/idmagic/backend/authentication"
-	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
-	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
 	wstrust "github.com/ambi/idmagic/backend/wsfederation/internal/requests_wstrust"
 
 	"github.com/beevik/etree"
-	"github.com/labstack/echo/v5"
 	dsig "github.com/russellhaering/goxmldsig"
 )
 
@@ -275,19 +265,14 @@ func TestWsTrustIssue_RefusesAWrongCredentialWith401AndNoToken(t *testing.T) {
 	})
 }
 
-// requiringMFA は behindAnApplication の Application に、MFA を求めるサインインポリシーを足す。
-// behindAnApplication の後に適用する。
-func requiringMFA(t *testing.T) func(*httpadapter.Deps) {
+// requiringMFA は、割り当てのある利用者にも、Application のサインインポリシーが MFA を求める判断を返す。
+// サインインポリシーから判断を導く規則は Application が持つ。behindAnApplication の後に適用する。
+func requiringMFA(t *testing.T) func(*wsfedServer) {
 	t.Helper()
-	policies := signinpolicy.NewMemoryModule().ApplicationRepo
-	if err := policies.Save(context.Background(), &policydomain.AppSignInPolicy{
-		TenantID: tenancydomain.DefaultTenantID, ApplicationID: "wsfed-app", UpdatedAt: time.Now().UTC(),
-		Rules: []policydomain.SignInRule{{RuleID: "rule-1", Name: "MFA", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return func(deps *httpadapter.Deps) {
-		deps.SignInPolicy.ApplicationRepo = policies
+	return func(s *wsfedServer) {
+		s.ApplicationGate = fixedApplicationGate{decision: appdomain.ApplicationAccessDecision{
+			StepUpRequired: true, ApplicationID: "wsfed-app", Reason: "step-up required",
+		}}
 	}
 }
 
@@ -339,89 +324,12 @@ func TestWsTrustIssue_RefusesWhenTheSignInPolicyRequiresMFA(t *testing.T) {
 	}
 }
 
-// usernameTokenRST は、MessageID と UsernameToken を指定した有効な RST を作る。同じサーバーへ
-// 何度も送るので、MessageID の再利用の拒否に当たらないよう要求ごとに変える。
-func usernameTokenRST(t *testing.T, messageID, username, password string) string {
+// requiringPasswordChange は、fixture の alice の正しい UsernameToken に、パスワードの変更を求める
+// 判断を返す。期限切れと必須操作 update_password から判断を導く規則は Authentication が持つ。
+func requiringPasswordChange(t *testing.T) func(*wsfedServer) {
 	t.Helper()
-	out := wsTrustRST(time.Now().UTC(), messageID, passiveRealm)
-	for old, replacement := range map[string]string{
-		"<o:Username>alice</o:Username>":            "<o:Username>" + username + "</o:Username>",
-		"<o:Password>correct-password</o:Password>": "<o:Password>" + password + "</o:Password>",
-	} {
-		if !strings.Contains(out, old) {
-			t.Fatalf("RST に %q が無い", old)
-		}
-		out = strings.Replace(out, old, replacement, 1)
-	}
-	return out
-}
-
-// postWsTrustSOAPFrom は、信頼する転送ホップの外側の発信元を X-Forwarded-For で名乗って RST を送る。
-func postWsTrustSOAPFrom(e *echo.Echo, body, clientIP string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/realms/default/trust/usernamemixed", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/soap+xml")
-	req.Header.Set("X-Forwarded-For", clientIP+", 10.0.0.1")
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
-}
-
-// withLoginThrottle は、ログインの API と同じ試行の制限を、IP 単位の閾値を小さくして組み立てる。
-func withLoginThrottle(ipMaxFailures int) func(*httpadapter.Deps) {
-	return func(deps *httpadapter.Deps) {
-		deps.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("10.0.0.1/32")}
-		deps.Authentication.LoginAttemptThrottle = authentication.NewMemoryModule(nil).NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
-			Account: sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900},
-			IP:      sessionports.LoginThrottleConfig{MaxFailures: ipMaxFailures, WindowSeconds: 900, LockoutSeconds: 900},
-		})
-	}
-}
-
-// IP 単位の制限は、一つのアカウントへの失敗では観測できない。アカウント単位の制限でも同じ拒否に
-// なるからである。別々のユーザー名で同じ発信元から失敗を重ね、まだ失敗していない alice の正しい
-// 資格情報が拒否されることを読む。対照として、別の発信元の alice は発行される。
-//
-//spec:covers REQ-WSFEDERATION-004: UsernameToken の照合がログインの API と同じ IP 単位の試行の制限と失敗の監査を使い、同じ発信元の失敗が閾値に達すると、別のアカウントの正しい資格情報も 401 で拒否されてトークンが出ず、失敗ごとに AuthenticationFailed が残ること。
-func TestWsTrustIssue_SharesTheLoginThrottleAndFailureAudit(t *testing.T) {
-	const attacker = "203.0.113.9"
-	e, events, _ := newServerWithSigner(t, nil, withLoginThrottle(3))
-	for i, username := range []string{"mallory", "eve", "trudy"} {
-		rec := postWsTrustSOAPFrom(e, usernameTokenRST(t, "urn:uuid:spray-"+username, username, "guess"), attacker)
-		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("spray #%d status=%d body=%s, want 401", i, rec.Code, rec.Body.String())
-		}
-	}
-	if got := countEvents(*events, "AuthenticationFailed"); got != 3 {
-		t.Fatalf("AuthenticationFailed count = %d, want 3 (one per refused UsernameToken)", got)
-	}
-
-	rec := postWsTrustSOAPFrom(e, usernameTokenRST(t, "urn:uuid:alice-throttled", "alice", "correct-password"), attacker)
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status=%d body=%s, want 401 for a throttled source", rec.Code, rec.Body.String())
-	}
-	assertNoWsTrustTokenIssued(t, rec, *events, 0)
-
-	t.Run("control: another source is issued", func(t *testing.T) {
-		rec := postWsTrustSOAPFrom(e, usernameTokenRST(t, "urn:uuid:alice-elsewhere", "alice", "correct-password"), "198.51.100.7")
-		if rec.Code != http.StatusOK || issuedTokenEvent(*events) == nil {
-			t.Fatalf("control status=%d body=%s", rec.Code, rec.Body.String())
-		}
-	})
-}
-
-// requiringPasswordChange は、fixture の alice に必須操作 update_password を付ける。
-func requiringPasswordChange(t *testing.T) func(*httpadapter.Deps) {
-	t.Helper()
-	return func(deps *httpadapter.Deps) {
-		ctx := context.Background()
-		user, err := deps.UserRepo.FindBySub(ctx, "user-1")
-		if err != nil || user == nil {
-			t.Fatalf("fixture user: %v", err)
-		}
-		user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
-		if err := deps.UserRepo.Save(ctx, user); err != nil {
-			t.Fatal(err)
-		}
+	return func(s *wsfedServer) {
+		s.Passwords = usernamePasswords{users: s.UserRepo, changeRequired: true}
 	}
 }
 

@@ -11,13 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/sourcing"
-	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
-	"github.com/ambi/idmagic/backend/tenancy"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 type sourceAnchorProblem struct {
@@ -132,18 +126,14 @@ func TestEntraConfigurationChecksOnlyTheFederatedUsers(t *testing.T) {
 func TestEntraConfigurationReportsUnfederatedSourceUsers(t *testing.T) {
 	frank := entraUser{"frank-1", "frank", ""}
 	grace := entraUser{"grace-1", "grace@corp.local", ""}
-	sourced := func(userIDs ...string) func(*httpadapter.Deps) {
-		return func(d *httpadapter.Deps) {
-			module := sourcing.NewMemoryModule()
+	// 取り込み元の管理下にある User の判定は Sourcing が持つので、決まった User を選ぶ判断を渡す。
+	sourced := func(userIDs ...string) func(*wsfedServer) {
+		return func(d *wsfedServer) {
+			owned := sourcedUsers{}
 			for _, id := range userIDs {
-				if err := module.ScimRepo.SaveUserRef(t.Context(), &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: "scim-" + id, UserID: id}); err != nil {
-					t.Fatal(err)
-				}
+				owned[id] = true
 			}
-			// 組み立て地点は、Sourcing を配線すると取り込みの書き込みも組み立てる。
-			d.Sourcing = module
-			d.GroupRepo = idmanagement.NewMemoryModule().GroupRepo
-			d.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			d.SourceOwnership = owned
 		}
 	}
 	type unfederated struct {

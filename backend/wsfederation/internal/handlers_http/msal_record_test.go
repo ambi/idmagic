@@ -33,7 +33,6 @@ import (
 	"testing"
 	"time"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/testing_httprecord"
 )
 
@@ -111,7 +110,7 @@ func TestRecordMSALWsTrust(t *testing.T) {
 	port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 	issuer := "https://idp.example:" + port
 	// MEX の各エンドポイントの住所は発行者から作るので、MSAL が同じポートへ RST を送るよう発行者にポートを含める。
-	e, _, _ := newServerWithSigner(t, nil, func(d *httpadapter.Deps) { d.Issuer = issuer })
+	e, _, _ := newServerWithSigner(t, nil, func(d *wsfedServer) { d.Issuer = issuer })
 
 	certificate, certificatePEM := idpExampleCertificate(t)
 	recorded := &capture{}

@@ -13,13 +13,10 @@ import (
 
 	"github.com/beevik/etree"
 
-	"github.com/ambi/idmagic/backend/application"
-	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
@@ -92,7 +89,7 @@ func newEntraServerWith(t *testing.T, def userdomain.UserAttributeDef, users ...
 	return newEntraServerConfigured(t, def, nil, users...)
 }
 
-func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, configure func(*httpadapter.Deps), users ...entraUser) entraServer {
+func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, configure func(*wsfedServer), users ...entraUser) entraServer {
 	t.Helper()
 	ctx := context.Background()
 	current := &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: time.Now().Unix()}
@@ -105,15 +102,9 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 		}
 	}
 	saveSchema(def)
-	e, events, _ := newServerWithSigner(t, nil, func(d *httpadapter.Deps) {
-		hash, err := d.PasswordHasher.Hash("correct-password")
-		if err != nil {
-			t.Fatal(err)
-		}
+	e, events, _ := newServerWithSigner(t, nil, func(s *wsfedServer) {
 		for _, u := range append([]entraUser{entraAdmin}, users...) {
-			user := &userdomain.User{
-				ID: u.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: u.upn, PasswordHash: hash,
-			}
+			user := &userdomain.User{ID: u.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: u.upn}
 			if u == entraAdmin {
 				user.Roles = []string{"admin"}
 			}
@@ -127,12 +118,12 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 				t.Fatal(err)
 			}
 		}
-		d.AttrSchemaRepo = identity.AttrSchemaRepo
-		d.UserRepo = identity.UserRepo
-		d.AuthnResolver = switchResolver{current: &current}
-		seedEntraApplication(ctx, t, d, append([]entraUser{entraAdmin}, users...))
+		s.AttrSchemaRepo = identity.AttrSchemaRepo
+		s.UserRepo = identity.UserRepo
+		s.AuthnResolver = switchResolver{current: &current}
+		seedEntraRelyingParty(t, s.WsFederation.RPRepo)
 		if configure != nil {
-			configure(d)
+			configure(s)
 		}
 	})
 	return entraServer{
@@ -147,32 +138,9 @@ func configureEntra(e *echo.Echo, body string) *httptest.ResponseRecorder {
 	return doJSON(e, http.MethodPost, entraDomainsAPI, body)
 }
 
-// seedEntraApplication は、Microsoft 365 のアプリの登録が作るアプリ、ドメインのない連携、割り当てを保存する。
-// 登録は Application が所有するので、このモジュールのテストは保存先へ直接置く。アクセス条件の判定は
-// Application の判定を使い、users をアプリに割り当てる。
-func seedEntraApplication(ctx context.Context, t *testing.T, d *httpadapter.Deps, users []entraUser) {
-	t.Helper()
-	now := time.Now().UTC()
-	d.Application = application.NewMemoryModule()
-	if err := d.Application.Repo.Save(ctx, &appdomain.Application{
-		ID: entraAppID, TenantID: tenancydomain.DefaultTenantID, Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
-		Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
-		Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: entraRealm},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for _, user := range users {
-		if err := d.Application.AssignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{
-			TenantID: tenancydomain.DefaultTenantID, ApplicationID: entraAppID, SubjectType: appdomain.AssignmentSubjectUser,
-			SubjectID: user.id, Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	seedEntraRelyingParty(t, d.WsFederation.RPRepo)
-}
-
-// seedEntraRelyingParty は、テストのアプリのドメインのない Entra の連携を保存先へ置く。
+// seedEntraRelyingParty は、Microsoft 365 のアプリの登録が作る、テストのアプリのドメインのない
+// Entra の連携を保存先へ置く。登録は Application が所有するので、このモジュールのテストは保存先へ
+// 直接置く。アプリのアクセスの判定は、組み立ての既定どおりすべての利用者を許可する。
 func seedEntraRelyingParty(t *testing.T, repo any) {
 	t.Helper()
 	seeder, ok := repo.(interface {

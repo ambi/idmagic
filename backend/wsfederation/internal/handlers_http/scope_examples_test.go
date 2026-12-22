@@ -1,11 +1,13 @@
 package handlers_http_test
 
 // docs/modules/ws-federation/features/relying-party.md の REQ-WSFEDERATION-001 が宣言する具体例を、
-// 実際に発行した API アクセストークンで管理 API を叩いて観測する。
+// 管理発行の API アクセストークンを提示して管理 API を叩いて観測する。
 //
 // スコープの判定関数だけを呼ぶテストは、判定が正しくても配線されていない実装を素通りさせる。
-// ここでは testing_stack が Register と同じ組み立てで建てた経路を通し、拒否のたびに
-// 保存先を読み直して、拒否が防いだ効果まで確かめる。
+// ここでは WS-Federation の経路の登録を組み立て地点と同じ Echo の設定で載せ、スコープの判定を
+// `support_http.Authenticator` の本物の実装に通し、拒否のたびに保存先を読み直して、拒否が防いだ
+// 効果まで確かめる。トークンのテナントへの束縛は ApiTokens が持つので、別テナントのトークンの
+// 拒否は組み立て地点のテストが確かめる。
 
 import (
 	"context"
@@ -17,16 +19,26 @@ import (
 	"testing"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
+	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
+	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	"github.com/ambi/idmagic/backend/wsfederation"
+	wsfeddomain "github.com/ambi/idmagic/backend/wsfederation/domain"
+	wsfedports "github.com/ambi/idmagic/backend/wsfederation/ports"
+
+	"github.com/labstack/echo/v5"
 )
 
 const (
 	wsfedScopeRPPath    = "/api/admin/v1/wsfed/relying-parties"
 	wsfedScopeEntraPath = entraDomainsAPI
 	wsfedScopeWtrealm   = "urn:idmagic:scoped-rp"
+	// wsfedScopeSeededRealm は、スコープのテストのサーバーが最初から持つ RP である。
+	wsfedScopeSeededRealm = "urn:idmagic:scope-seeded-rp"
+	wsfedScopeAdminID     = "admin-1"
 )
 
 func wsfedScopeRPBody() string {
@@ -39,50 +51,92 @@ func wsfedScopeEntraBody() string {
 	return `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`
 }
 
-// newWsFedScopeStack は API アクセストークンと WS-Federation の管理 API を配線したスタックを建てる。
+// wsfedScopeServer は、管理 API に API アクセストークンを提示するスコープのテストのサーバーである。
+type wsfedScopeServer struct {
+	e          *echo.Echo
+	identities *testing_http.Identities
+	rpRepo     wsfedports.WsFedRelyingPartyRepository
+}
+
+// newWsFedScopeServer は、管理者と利用者、RP を一つ、ドメインのない Entra の連携を持つサーバーを返す。
 //
 // sourceAnchor を一意かつ本人が編集できない属性にして、スコープの判定を通った構成が
 // 属性スキーマの不備による 422 で止まらないようにする。
-func newWsFedScopeStack(t *testing.T) *stack.Stack {
+func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 	t.Helper()
-	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation())
-	if err := s.UserAttributeSchemas.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
+	ctx := context.Background()
+	identity := idmanagement.NewMemoryModule()
+	if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{protectedSourceAnchor()},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for i, id := range []string{stack.AdminUserID, stack.UserID} {
-		user, err := s.Users.FindBySub(s.RealmContext(t, tenancydomain.DefaultRealm), id)
-		if err != nil || user == nil {
-			t.Fatalf("user %s: %v %v", id, user, err)
-		}
+	for i, user := range []struct{ id, username, role string }{{wsfedScopeAdminID, "admin", "admin"}, {"user-1", "user", "user"}} {
 		guid := []string{"6f9619ff-8b86-d011-b42d-00c04fc964ff", "7a9619ff-8b86-d011-b42d-00c04fc964ff"}[i]
-		user.Attributes = map[string]userdomain.AttributeValue{
-			"object_guid": {Type: idmdomain.AttributeTypeString, String: &guid},
+		if err := identity.UserRepo.Save(ctx, &userdomain.User{
+			ID: user.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: user.username, Roles: []string{user.role},
+			Lifecycle:  userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+			Attributes: map[string]userdomain.AttributeValue{"object_guid": {Type: idmdomain.AttributeTypeString, String: &guid}},
+		}); err != nil {
+			t.Fatal(err)
 		}
-		_ = s.Users.Save(context.Background(), user)
 	}
-	seedEntraRelyingParty(t, s.WsFedRPs)
-	return s
+	module := wsfederation.NewMemoryModule()
+	if err := module.RPRepo.Save(ctx, &wsfeddomain.WsFedRelyingParty{
+		Wtrealm: wsfedScopeSeededRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
+		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
+			Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", SourceAttribute: "user_id",
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedEntraRelyingParty(t, module.RPRepo)
+	identities := testing_http.NewIdentities()
+	return &wsfedScopeServer{
+		e: newWsFedServer(wsfedServer{
+			WsFederation: module, UserRepo: identity.UserRepo, AttrSchemaRepo: identity.AttrSchemaRepo,
+			FederationSigner: devSigner(t), Identities: identities,
+		}),
+		identities: identities,
+		rpRepo:     module.RPRepo,
+	}
+}
+
+// issueApiToken は、管理者の API アクセストークンを scopes で発行する。
+func (s *wsfedScopeServer) issueApiToken(scopes ...apitokendomain.Scope) string {
+	return s.identities.IssueApiToken(wsfedScopeAdminID, apitokendomain.Scopes(scopes).Strings()...)
+}
+
+// entraDomains は保存先を読み直して、テストのアプリの Entra の連携のドメインの数を返す。
+func (s *wsfedScopeServer) entraDomains(t *testing.T) int {
+	t.Helper()
+	rp, err := s.rpRepo.FindEntra(t.Context(), tenancydomain.DefaultTenantID, entraAppID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rp == nil || rp.EntraProfile == nil {
+		return 0
+	}
+	return len(rp.EntraProfile.Domains)
 }
 
 // wsfedAdminRequest は 1 本のトークンで WS-Federation の管理 API を 1 回叩く。
-func wsfedAdminRequest(s *stack.Stack, method, path, token, body string) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(body))
+func wsfedAdminRequest(s *wsfedScopeServer, method, path, token, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, testIssuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
 	recorder := httptest.NewRecorder()
-	s.Echo.ServeHTTP(recorder, request)
+	s.e.ServeHTTP(recorder, request)
 	return recorder
 }
 
 // storedWtrealms は保存先を読み直して、default テナントの RP の wtrealm を返す。
 // 応答だけを見るテストは、拒否を書いてから保存する実装を見分けられない。
-func storedWtrealms(t *testing.T, s *stack.Stack) []string {
+func storedWtrealms(t *testing.T, s *wsfedScopeServer) []string {
 	t.Helper()
-	rps, err := s.WsFedRPs.ListAll(s.RealmContext(t, tenancydomain.DefaultRealm), s.TenantID(t, tenancydomain.DefaultRealm))
+	rps, err := s.rpRepo.ListAll(t.Context(), tenancydomain.DefaultTenantID)
 	if err != nil {
 		t.Fatalf("list relying parties: %v", err)
 	}
@@ -121,13 +175,12 @@ func assertWsFedInsufficientScope(t *testing.T, recorder *httptest.ResponseRecor
 //
 //spec:covers EX-WSFEDERATION-001-01: wsfed:read は RP の一覧だけに届いて登録に届かず、wsfed:write は RP の登録と削除と Entra フェデレーションの構成に届いてそれぞれが保存先に反映され、一覧には届かないこと。
 func TestWsFedAdminOperationsFollowTheGranularScopes(t *testing.T) {
-	s := newWsFedScopeStack(t)
-	read, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedRead)
-	write, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedWrite)
-	realm := tenancydomain.DefaultRealm
+	s := newWsFedScopeServer(t)
+	read := s.issueApiToken(apitokendomain.ScopeWsFedRead)
+	write := s.issueApiToken(apitokendomain.ScopeWsFedWrite)
 
 	listed := wsfedAdminRequest(s, http.MethodGet, wsfedScopeRPPath, read, "")
-	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), stack.WsFedRealm) {
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), wsfedScopeSeededRealm) {
 		t.Fatalf("wsfed:read の一覧 status=%d body=%s, want 200 with the seeded RP", listed.Code, listed.Body.String())
 	}
 	if recorder := wsfedAdminRequest(s, http.MethodPost, wsfedScopeRPPath, read, wsfedScopeRPBody()); recorder.Code != http.StatusForbidden {
@@ -143,7 +196,7 @@ func TestWsFedAdminOperationsFollowTheGranularScopes(t *testing.T) {
 	if recorder := wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, write, wsfedScopeEntraBody()); recorder.Code != http.StatusCreated {
 		t.Fatalf("wsfed:write の Entra 構成 status=%d body=%s, want 201", recorder.Code, recorder.Body.String())
 	}
-	entra, err := s.WsFedRPs.FindEntra(s.RealmContext(t, realm), s.TenantID(t, realm), entraAppID)
+	entra, err := s.rpRepo.FindEntra(t.Context(), tenancydomain.DefaultTenantID, entraAppID)
 	if err != nil || entra == nil || entra.EntraProfile == nil || len(entra.EntraProfile.Domains) != 1 || entra.EntraProfile.Domains[0].Domain != "contoso.com" {
 		t.Fatalf("Entra の構成が保存されていない: rp=%+v err=%v", entra, err)
 	}
@@ -167,82 +220,24 @@ func TestWsFedAdminOperationsFollowTheGranularScopes(t *testing.T) {
 //
 //spec:covers EX-WSFEDERATION-001-02: wsfed:read だけのトークンによる RP の登録と削除と Entra フェデレーションの構成が、wsfed:write を求める 403 insufficient_scope で拒否され、保存先の RP が増えも減りもしないこと。同じ削除が wsfed:write なら通ることを対照にする。
 func TestWsFedReadScopeCannotChangeTrustSettings(t *testing.T) {
-	s := newWsFedScopeStack(t)
-	read, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedRead)
-	write, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedWrite)
+	s := newWsFedScopeServer(t)
+	read := s.issueApiToken(apitokendomain.ScopeWsFedRead)
+	write := s.issueApiToken(apitokendomain.ScopeWsFedWrite)
 	before := storedWtrealms(t, s)
 
 	assertWsFedInsufficientScope(t, wsfedAdminRequest(s, http.MethodPost, wsfedScopeRPPath, read, wsfedScopeRPBody()))
 	assertWsFedInsufficientScope(t, wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, read, wsfedScopeEntraBody()))
-	assertWsFedInsufficientScope(t, wsfedAdminRequest(s, http.MethodDelete, wsfedScopeRPPath+"?wtrealm="+stack.WsFedRealm, read, ""))
+	assertWsFedInsufficientScope(t, wsfedAdminRequest(s, http.MethodDelete, wsfedScopeRPPath+"?wtrealm="+wsfedScopeSeededRealm, read, ""))
 	if after := storedWtrealms(t, s); !slices.Equal(after, before) {
 		t.Fatalf("拒否されたのに保存先が変わった: before=%v after=%v", before, after)
 	}
 
 	// 対照: 同じ削除でも wsfed:write なら通る。これが無いと、削除を配線していないスタックでも
 	// 上の拒否はそのまま緑になる。
-	if recorder := wsfedAdminRequest(s, http.MethodDelete, wsfedScopeRPPath+"?wtrealm="+stack.WsFedRealm, write, ""); recorder.Code != http.StatusNoContent {
+	if recorder := wsfedAdminRequest(s, http.MethodDelete, wsfedScopeRPPath+"?wtrealm="+wsfedScopeSeededRealm, write, ""); recorder.Code != http.StatusNoContent {
 		t.Fatalf("対照の削除 status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
-	if stored := storedWtrealms(t, s); slices.Contains(stored, stack.WsFedRealm) {
+	if stored := storedWtrealms(t, s); slices.Contains(stored, wsfedScopeSeededRealm) {
 		t.Fatalf("対照の削除が保存先に反映されていない: %v", stored)
-	}
-}
-
-// 管理発行トークンの照合はリクエスト先テナントで jti を探し、見つからなければ RFC 7662 の非開示に
-// 従って active: false を返す。403 AccessDeniedError にすると、「このトークン自体は有効だが、この
-// テナントでは使えない」という事実を別テナントの提示者へ伝えてしまうので、拒否は 401 invalid_token になる。
-// read と write の双方を 4 つの操作すべてへ提示する。スコープの判定より先にテナントで落ちることを
-// 確かめるには、スコープ上は通るはずの組み合わせ（read の一覧、write の変更）が要る。
-//
-//spec:covers EX-WSFEDERATION-001-03: acme で発行した wsfed:read と wsfed:write のトークンを default の RP の一覧、登録、削除と Entra フェデレーションの構成へ提示した 8 通りすべてが 401 の InvalidAccessTokenError で拒否され、保存先の RP が増えも減りもしないこと。同じ削除が default 発行の wsfed:write なら通ることを対照にする。
-func TestForeignTenantApiTokenCannotOperateWsFedTrustSettings(t *testing.T) {
-	s := newWsFedScopeStack(t)
-	read, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedRead)
-	write, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedWrite)
-	operations := []struct {
-		name, method, path, body string
-	}{
-		{"RP の一覧", http.MethodGet, wsfedScopeRPPath, ""},
-		{"RP の登録", http.MethodPost, wsfedScopeRPPath, wsfedScopeRPBody()},
-		{"RP の削除", http.MethodDelete, wsfedScopeRPPath + "?wtrealm=" + stack.WsFedRealm, ""},
-		{"Entra フェデレーションの構成", http.MethodPost, wsfedScopeEntraPath, wsfedScopeEntraBody()},
-	}
-	before := storedWtrealms(t, s)
-
-	for _, token := range []struct{ scope, value string }{{"wsfed:read", read}, {"wsfed:write", write}} {
-		for _, op := range operations {
-			recorder := wsfedAdminRequest(s, op.method, op.path, token.value, op.body)
-			assertWsFedInvalidToken(t, recorder, token.scope+" の "+op.name)
-		}
-	}
-	if after := storedWtrealms(t, s); !slices.Equal(after, before) {
-		t.Fatalf("拒否されたのに保存先が変わった: before=%v after=%v", before, after)
-	}
-
-	// 対照: 同じ削除でも default 発行の wsfed:write なら通る。これが無いと、削除を配線していない
-	// スタックでも上の拒否はそのまま緑になる。
-	sameRealmWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedWrite)
-	if recorder := wsfedAdminRequest(s, http.MethodDelete, wsfedScopeRPPath+"?wtrealm="+stack.WsFedRealm, sameRealmWrite, ""); recorder.Code != http.StatusNoContent {
-		t.Fatalf("対照の削除 status=%d body=%s", recorder.Code, recorder.Body.String())
-	}
-}
-
-func assertWsFedInvalidToken(t *testing.T, recorder *httptest.ResponseRecorder, attempt string) {
-	t.Helper()
-	if recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("%s: status=%d body=%s, want 401", attempt, recorder.Code, recorder.Body.String())
-	}
-	var problem struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil {
-		t.Fatalf("%s: problem body %s: %v", attempt, recorder.Body.String(), err)
-	}
-	if problem.Type != "urn:idmagic:error:invalid_token" {
-		t.Fatalf("%s: problem type=%q, want invalid_token", attempt, problem.Type)
-	}
-	if got := recorder.Header().Get("WWW-Authenticate"); !strings.Contains(got, `Bearer error="invalid_token"`) {
-		t.Fatalf("%s: WWW-Authenticate=%q, want invalid_token challenge", attempt, got)
 	}
 }
