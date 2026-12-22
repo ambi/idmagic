@@ -108,7 +108,7 @@ jobs:
       - name: OpenLDAP test lint
         run: mise run lint-go-openldap
       - name: Save Go caches
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'chore/issue-69-ci-under-five-minutes') && steps.go-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -164,7 +164,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - name: Save Go caches
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'chore/issue-69-ci-under-five-minutes') && steps.go-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -224,7 +224,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
       - name: Save Go caches
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'chore/issue-69-ci-under-five-minutes') && steps.go-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -295,7 +295,7 @@ jobs:
       - name: Test UI (End-to-end)
         run: mise run test-ui-e2e -- --shard=${{ matrix.shard }}/4 --timings=tests/e2e/timings.json
       - name: Save Go caches
-        if: ${{ matrix.shard == 1 && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.shard == 1 && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'chore/issue-69-ci-under-five-minutes') && steps.go-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
