@@ -6,6 +6,7 @@
 *.test
 *.out
 coverage.out
+coverage-func.txt
 
 # Git revision と作業ツリーに結び付けた検証結果。
 /.verification/

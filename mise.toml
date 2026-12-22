@@ -857,7 +857,8 @@ run = '''
 set -eu
 test "$#" -le 2 || { echo "usage: mise run test-go-cover -- [package] [skip-pattern]" >&2; exit 2; }
 bun run tools/verification/src/main.ts --report .verification/test-go-cover.json -- -coverprofile=coverage.out -covermode=atomic -skip "${2:-^$}" "${1:-./...}"
-go tool cover -func=coverage.out
+go tool cover -func=coverage.out > coverage-func.txt
+cat coverage-func.txt
 '''
 
 [tasks.report-uncovered-postgres-adapters]

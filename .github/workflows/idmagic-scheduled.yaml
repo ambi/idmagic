@@ -50,6 +50,38 @@ jobs:
       - name: Reproduce WAG exchange and MCP access
         run: mise run demo-wag
 
+  # 計装すると通常の Go テストの完了が遅れるので、カバレッジは push と PR の CI では計測しない。
+  # 閾値は置かない。値は、テストの薄い領域を探すときの手がかりに使う。
+  go-coverage:
+    name: Measure Go test coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GOFLAGS: -count=1
+      VERIFICATION_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+      - name: Compile the specification read by contract tests
+        run: mise run compile-spec
+      - name: Measure Go test coverage
+        run: |
+          mise run test-go-cover
+          tail -n 1 coverage-func.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Go coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-coverage
+          path: |
+            coverage.out
+            coverage-func.txt
+          if-no-files-found: error
+
   sast:
     name: CodeQL
     runs-on: ubuntu-latest
