@@ -15,7 +15,7 @@ import (
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -78,7 +78,7 @@ func newTokenServer(t *testing.T) tokenFixture {
 		CreatedAt:               time.Now().UTC(),
 	})
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

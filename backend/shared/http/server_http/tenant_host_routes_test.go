@@ -14,7 +14,7 @@ import (
 	oauth2signing "github.com/ambi/idmagic/backend/oauth2"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -210,7 +210,7 @@ func TestHostIsNormalizedBeforeMatching(t *testing.T) {
 //spec:covers EX-OAUTH2-044-03: ホストルート形式のレルムの resource_metadata は、ホストルートの発行者配下にある /.well-known/oauth-protected-resource を指す。
 func TestBearerChallengeOnAHostRoutedRealmPointsAtTheHostRootMetadata(t *testing.T) {
 	t.Parallel()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

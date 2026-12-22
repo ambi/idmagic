@@ -38,6 +38,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/beevik/etree"
 	"github.com/labstack/echo/v5"
@@ -133,7 +134,7 @@ func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*
 
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +629,7 @@ func newAdminServer(t *testing.T) *echo.Echo {
 // newAdminServerWith は、テストが SP を直接置いた保存先で管理 API を組み立てる。
 func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderRepository) *echo.Echo {
 	t.Helper()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

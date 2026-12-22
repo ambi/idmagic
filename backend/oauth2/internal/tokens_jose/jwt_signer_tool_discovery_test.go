@@ -7,13 +7,13 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
 //spec:covers REQ-OAUTH2-096: 一覧取得用のトークンは印を持ち、署名と期限が正しくても IdMagic の検証では無効になる。
 func TestToolDiscoveryTokenIsInactiveAtIdMagic(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

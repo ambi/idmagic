@@ -16,7 +16,7 @@ import (
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 )
 
 type capturingPusher struct{ sets []string }
@@ -55,7 +55,7 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	if err := deps.SigningKeys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := signingkeys.NewDefaultTenantKeyStore(tenantID)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(tenantID)
 	if err != nil {
 		t.Fatal(err)
 	}

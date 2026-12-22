@@ -19,10 +19,20 @@ func GenerateRSAJWKPair() (*rsa.PrivateKey, map[string]any, map[string]any, stri
 
 // GenerateRSAJWKPairFor は、JWK の alg を指定した RSA の鍵の組を作る。
 func GenerateRSAJWKPairFor(alg signingdomain.SignatureAlgorithm) (*rsa.PrivateKey, map[string]any, map[string]any, string, error) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := GenerateRSAKey()
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
+	return RSAJWKPairFor(priv, alg)
+}
+
+// GenerateRSAKey は、署名鍵に使う 2048 ビットの RSA の秘密鍵を新しく作る。
+func GenerateRSAKey() (*rsa.PrivateKey, error) {
+	return rsa.GenerateKey(rand.Reader, 2048)
+}
+
+// RSAJWKPairFor は、渡した RSA の秘密鍵から、alg を指定した公開と秘密の JWK と kid を作る。
+func RSAJWKPairFor(priv *rsa.PrivateKey, alg signingdomain.SignatureAlgorithm) (*rsa.PrivateKey, map[string]any, map[string]any, string, error) {
 	publicJWK := PublicJWK(&priv.PublicKey)
 	kid, err := Thumbprint(publicJWK)
 	if err != nil {

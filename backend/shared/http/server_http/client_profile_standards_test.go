@@ -43,6 +43,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -104,7 +105,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
 	tenancyModule := tenancy.NewMemoryModule()
 	tenants := tenancyModule.TenantRepo
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

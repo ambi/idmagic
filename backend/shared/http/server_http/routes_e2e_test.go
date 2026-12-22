@@ -28,8 +28,8 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -112,7 +112,7 @@ func newServerWithUserAccess(t *testing.T) (*httptest.Server, userports.UserRepo
 		CreatedAt: now, UpdatedAt: now,
 	})
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -316,7 +316,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -1773,7 +1773,7 @@ func TestHealthProbes(t *testing.T) {
 	t.Parallel()
 	clientRepo := oauth2.NewMemoryModule().ClientRepo
 	userRepo := idmanagement.NewMemoryModule().UserRepo
-	keyStore, _ := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, _ := testing_keys.NewDefaultTenantKeyStore()
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 	hasher := testing_passwords.NewHasher()

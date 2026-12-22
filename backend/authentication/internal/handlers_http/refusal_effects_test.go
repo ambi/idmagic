@@ -68,7 +68,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/actiontoken"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -206,7 +206,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *aut
 	// 本物の署名器を使う。API アクセストークンのテナント束縛は iss の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
 	// 消えてしまう。
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
 	if err != nil {
 		t.Fatal(err)
 	}
