@@ -1,0 +1,10 @@
+# Copied from https://github.com/ambi/skills. Columns: source, destination, upstream commit.
+# The commit is the upstream state the copy has been reviewed against, not proof that the files match it.
+skills/import-skills	.agents/skills/import-skills	9372ce4cdd7f
+skills/new-issue	.agents/skills/new-issue	9372ce4cdd7f
+skills/work-on-issue	.agents/skills/work-on-issue	9372ce4cdd7f
+skills/merge-without-pr	.agents/skills/merge-without-pr	9372ce4cdd7f
+skills/spec-change	.agents/skills/spec-change	9372ce4cdd7f
+skills/update-design	.agents/skills/update-design	9372ce4cdd7f
+skills/spec-first-workflow	docs/development/specification-first-workflow.md	9372ce4cdd7f
+skills/design-guidelines	docs/design/application/design-guidelines.md	9372ce4cdd7f
