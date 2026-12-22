@@ -32,8 +32,8 @@ import (
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlmemory "github.com/ambi/idmagic/backend/saml/internal/db_memory"
 	samlports "github.com/ambi/idmagic/backend/saml/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
@@ -139,15 +139,19 @@ func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*
 		t.Fatal(err)
 	}
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(),
-
-		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+	// 管理 API へは、SSO と同じセッションの利用者が管理者ではない主体として届く。
+	identities := testing_http.NewIdentities()
+	identities.AddPrincipal("user-1", tenancydomain.DefaultTenantID, "user")
+	if authn != nil {
+		identities.UseSession(authn)
+	}
+	e := newSamlServer(samlServer{
+		Emit:             func(ev spec.DomainEvent) { *captured = append(*captured, ev) },
+		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver:    stubResolver{ctx: authn},
+		Identities:       identities,
 	})
 	return e, captured, spRepo, keyStore
 }
@@ -423,10 +427,8 @@ func TestSamlSSO_UnsignedRequestRejectedWhenSignatureRequired(t *testing.T) {
 	})
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(), Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+	e := newSamlServer(samlServer{
+		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         userRepo,
 		FederationSigner: devSigner(t),
 		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()}},
@@ -449,11 +451,7 @@ func TestSamlSLO_RedirectsToRegisteredSLOURL(t *testing.T) {
 			NameID: claimdomain.NameIdConfiguration{Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id"},
 		},
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(),
-
+	e := newSamlServer(samlServer{
 		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
 		FederationSigner: devSigner(t),
@@ -486,11 +484,7 @@ func TestSamlSLO_LogoutRequestReturnsLogoutResponse(t *testing.T) {
 			NameID: claimdomain.NameIdConfiguration{Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id"},
 		},
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(),
-
+	e := newSamlServer(samlServer{
 		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
 		FederationSigner: devSigner(t),
@@ -639,22 +633,17 @@ func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderReposi
 // newAdminServerWithKeys は、プロファイルの作成が鍵を作る鍵ストアを指定して管理 API を組み立てる。
 func newAdminServerWithKeys(t *testing.T, spRepo samlports.SamlServiceProviderRepository, keyStore signingports.KeyStore) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID:                "admin-1",
-		TenantID:          tenancydomain.DefaultTenantID,
-		PreferredUsername: "admin@example.com",
-		Roles:             []string{"admin"},
-	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(), Saml: saml.Module{SPRepo: spRepo},
-		UserRepo:         userRepo,
-		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: "admin-1"}},
+	admin := &authdomain.AuthenticationContext{UserID: "admin-1"}
+	identities := testing_http.NewIdentities()
+	identities.AddPrincipal("admin-1", tenancydomain.DefaultTenantID, "admin")
+	identities.UseSession(admin)
+	return newSamlServer(samlServer{
+		Saml:             saml.Module{SPRepo: spRepo},
+		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
+		AuthnResolver:    stubResolver{ctx: admin},
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
+		Identities:       identities,
 	})
-	return e
 }
 
 func doJSON(e *echo.Echo, method, target, body string) *httptest.ResponseRecorder {

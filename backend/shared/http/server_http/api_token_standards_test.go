@@ -80,8 +80,8 @@ type apiTokenStack struct {
 	keyStore signingkeys.KeyStore
 	signer   *oauth2.JWTSigner
 	tenants  tenantports.TenantRepository
-	// samlSPs は SAML の管理 API が読み書きする保存先。粒度スコープの具体例は、拒否が
-	// 防いだ効果をここから読み直す。
+	// samlSPs は SAML の管理 API が読み書きする保存先。別のテナントのトークンの具体例は、
+	// 拒否が防いだ効果をここから読み直す。
 	samlSPs saml.ServiceProviderRepository
 }
 
@@ -147,9 +147,9 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	// 入口を通すことに意味があるのは、入口の組み立てが製品と同じときだけである。
 	managedIntrospector := apitoken.New(repo, apitoken.WithTokenIntrospector(signer))
 
-	// SAML を配線するのは、粒度スコープの具体例が「参照」と「登録・削除」を別のスコープに
-	// 割り当てているためである。スコープの判定だけを読むと、判定が正しくても保存が
-	// 起こったかどうかは分からない。
+	// SAML を配線するのは、別のテナントのトークンを SAML の参照、登録、削除のどれでも拒否する
+	// 具体例（EX-SAML-005-03）のためである。拒否の応答だけを読むと、保存が起こったかどうかは
+	// 分からない。
 	samlSPs := saml.NewSamlServiceProviderRepository()
 
 	e := echo.New()

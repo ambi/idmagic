@@ -2,7 +2,8 @@ package handlers_http_test
 
 // docs/modules/saml/ の機能スライスの例の付録が宣言する具体例を、製品の正式な入口から観測する。
 //
-// 入口は `httpadapter.Register` が組み立てた `/saml/*` と `/api/admin/v1/saml/*` である。
+// 入口は、SAML の経路の登録を組み立て地点と同じ Echo の設定で載せた `/saml/*` と
+// `/api/admin/v1/saml/*` である。
 // 具体例 1 件につきテスト 1 本を置き、その具体例の `Then` の数だけ観測を書く。`Then` が
 // 「発行しない」と「イベントを出す」の 2 つを言っているなら、観測も 2 つ要る。片方だけを
 // 読むテストは、拒否の応答を返しながら発行だけ済ませている実装を通してしまう。
@@ -28,14 +29,12 @@ import (
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 
-	"github.com/ambi/idmagic/backend/application"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/saml"
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlmemory "github.com/ambi/idmagic/backend/saml/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -73,9 +72,7 @@ func newServerWithKeyStore(t *testing.T) (*echo.Echo, signingkeys.KeyStore) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(),
+	e := newSamlServer(samlServer{
 		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
@@ -84,9 +81,9 @@ func newServerWithKeyStore(t *testing.T) (*echo.Echo, signingkeys.KeyStore) {
 	return e, keyStore
 }
 
-// newServerBehindAnApplication は SP を Application の SAML binding に属させたスタックを組む。
-// 割当が無い利用者に対して発行してはならないという判定は、Application が存在するときだけ
-// 効く。Application を持たない組み立てでは、この分岐そのものが経路に無い。
+// newServerBehindAnApplication は SP が Application の SAML binding に属するスタックを組む。
+// 割り当ての有無から判断を導く規則は Application が持ち、組み立て地点のテストが SAML の入口と
+// 通して確かめる。ここでは、Application の判断を受けた SAML が発行するか拒否するかを観測する。
 func newServerBehindAnApplication(t *testing.T, assign bool) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
 	spRepo := samlmemory.NewSamlServiceProviderRepository()
@@ -101,25 +98,9 @@ func newServerBehindAnApplication(t *testing.T, assign bool) (*echo.Echo, *[]spe
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice"})
 
-	now := time.Now().UTC()
-	appRepo := application.NewMemoryModule().Repo
-	app := &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: "app-1", Name: "SP", Kind: appdomain.ApplicationFederated,
-		Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
-		Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: "https://sp.example.com"},
-	}
-	if err := appRepo.Save(context.Background(), app); err != nil {
-		t.Fatal(err)
-	}
-	assignments := application.NewMemoryModule().AssignmentRepo
+	decision := appdomain.ApplicationAccessDecision{ApplicationID: "app-1", Reason: "subject not assigned to application"}
 	if assign {
-		if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
-			TenantID: tenancydomain.DefaultTenantID, ApplicationID: app.ID,
-			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "user-1",
-			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		decision = appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: "app-1"}
 	}
 
 	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
@@ -127,12 +108,10 @@ func newServerBehindAnApplication(t *testing.T, assign bool) (*echo.Echo, *[]spe
 		t.Fatal(err)
 	}
 	captured := &[]spec.DomainEvent{}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(),
+	e := newSamlServer(samlServer{
 		Emit:             func(event spec.DomainEvent) { *captured = append(*captured, event) },
 		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
-		Application:      application.Module{Repo: appRepo, AssignmentRepo: assignments},
+		ApplicationGate:  fixedApplicationGate{decision: decision},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver: stubResolver{ctx: &authdomain.AuthenticationContext{

@@ -127,18 +127,10 @@ type Deps struct {
 }
 
 func Register(e *echo.Echo, d Deps) {
-	e.IPExtractor = support.ClientIPExtractor(d.TrustedProxies)
-	// エラーレスポンスの既定形式 (Problem Details) と型付きエラーの写像は経路の
-	// 組み立てに属する。ここで入れないと、ハンドラのテストが本番と別のエラー経路を
-	// 通ってしまい、500 に落ちる分類漏れがテストからは見えない。ログとメトリクスを
-	// 持つ版は、起動時に cmd がこの後で差し替える。
-	e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
-	// 入場制御は routing の後、どのハンドラーよりも前に立つ (REQ-SYSTEM-018)。
-	// 経路を分類するのにルートパターンが要るので routing より後で、拒否した要求が
-	// 状態を一切変えないためにハンドラーより前でなければならない。組み立ての側に
-	// 置くのは、E2E がこの配線ごと通るようにするためである。
-	e.Use(support.AdmissionMiddleware(d.Admission, ClassifyRoute, d.Metrics))
-	e.Use(support.DeprecationHeadersMiddleware(d.Contract))
+	support.ConfigureServer(e, support.ServerConfig{
+		TrustedProxies: d.TrustedProxies, Admission: d.Admission, Classify: ClassifyRoute,
+		Metrics: d.Metrics, Contract: d.Contract,
+	})
 	d.OAuth2 = mergeLegacyOAuth2Deps(d.OAuth2, d)
 	d.OAuth2 = d.OAuth2.WithManagedMcpRuntime()
 	d.Authentication = mergeLegacyAuthenticationDeps(d.Authentication, d)
@@ -147,13 +139,8 @@ func Register(e *echo.Echo, d Deps) {
 	if d.ProvisioningTargetClientFactory == nil {
 		d.ProvisioningTargetClientFactory = provisioning.NewTargetClient
 	}
-	// テナントの正規ロケーションは 2 形あり、どちらか一方だけが有効になる。
-	// subdomain style は origin 直下の bare path、path style は /realms/{realm} 配下。
-	// 到達経路と endpoint_style の一致は resolver 側で確かめる。
 	hostTenant, pathTenant := (tenancy.Module{TenantRepo: d.TenantRepo}).HTTPMiddleware(d.Issuer, d.TenantBaseDomain)
-	registerTenantRoutes(e.Group("", hostTenant), d)
-	tenantGroup := e.Group("/realms/:tenant_id", pathTenant)
-	registerTenantRoutes(tenantGroup, d)
+	tenantGroup := support.RegisterTenantRoutes(e, hostTenant, pathTenant, func(g *echo.Group) { registerTenantRoutes(g, d) })
 	d.OAuth2.RegisterMcpPathMetadata(e.Group("/.well-known/oauth-protected-resource/realms/:tenant_id", pathTenant), d.Deps)
 
 	// 制御面の経路は管理発行の API アクセストークンを受けない。

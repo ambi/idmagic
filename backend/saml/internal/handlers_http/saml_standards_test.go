@@ -2,10 +2,9 @@ package handlers_http_test
 
 // docs/modules/saml/standards.md が宣言する標準要件を、製品の正式な入口から観測する。
 //
-// 入口は `httpadapter.Register` が組み立てた `/saml/*` である。ハーネスの配線は
-// `backend/cmd/idmagic/server.go`（`Saml: deps.Saml`、`FederationSigner:
-// signingkeys.Module{...}.FederationSigner()`）と同じ形にしてある。組み立てが本番と違うと、
-// 入口を通したという事実そのものが根拠にならない。
+// 入口は、SAML の経路の登録を組み立て地点と同じ Echo の設定で載せた `/saml/*` である。
+// SAML の Module と署名器（`signingkeys.Module{...}.FederationSigner()`）は本番と同じ形で
+// 渡す。組み立てが本番と違うと、入口を通したという事実そのものが根拠にならない。
 
 import (
 	"context"
@@ -28,8 +27,6 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlmemory "github.com/ambi/idmagic/backend/saml/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
@@ -693,9 +690,7 @@ func newServerRequiringSignedRequests(t *testing.T, signingCertificatePEM, sloUR
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(),
+	e := newSamlServer(samlServer{
 		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
