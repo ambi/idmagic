@@ -56,5 +56,5 @@ spec/idmagic.full.html
 # 作業用の worktree
 /.worktrees/
 
-# 起票前の issue の下書き。ambi/skills の new-issue が書き、起票したら消す
+# 起票前の issue の下書き。new-issue が書き、起票したら消す
 /.issues/drafts/
