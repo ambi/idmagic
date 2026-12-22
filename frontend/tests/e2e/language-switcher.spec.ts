@@ -3,15 +3,13 @@ import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { LOCALE_NATIVE_NAMES } from '../../src/lib/i18n/locale'
 import { expect, test } from 'bun:test'
 import { openWebView, uiOrigin, waitForAnyText, waitForPage } from './fixtures'
+import { ACTIVATE, pressTab } from './keyboard'
 
 // 言語の切り替えを、狭い画面の実ブラウザーでキーボードだけで操作する
 // (docs/design/application/user-interface.md の言語の切り替え)。
 // Happy DOM の単体テストは Base UI のメニューの実キーの走査と活性化を再現できないので、ここで持つ。
 //
-// キーの送り方は authentication-accessibility.spec.ts と同じ条件に従う。生の文字 (`"\t"` と `" "`)
-// は raw keyDown/keyUp へ落ちるため、実際の走査と活性化になる。
-const TAB = '\t'
-const ACTIVATE = ' '
+// キーの送り方と、結果を読む前の待ち合わせは keyboard.ts が定める。
 
 const LABELS = [
   commonDictionary.ja.languageSwitcherLabel,
@@ -58,8 +56,7 @@ test('a narrow screen reaches the language switcher and chooses a language with 
     let pressed = 0
     while (!(await focused(view))) {
       if (pressed++ > 24) throw new Error('キーボードの走査で言語の切り替えに届かなかった')
-      await view.press(TAB)
-      await Bun.sleep(40)
+      await pressTab(view)
     }
 
     await view.press(ACTIVATE)
