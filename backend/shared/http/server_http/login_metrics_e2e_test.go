@@ -20,8 +20,8 @@ import (
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/authentication"
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
@@ -109,7 +109,7 @@ func newMetricsTestServer(t *testing.T) (*httptest.Server, *metricsSpy) {
 		CreatedAt: now, UpdatedAt: now,
 	})
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -175,6 +175,7 @@ func directLoginRequest(t *testing.T, srv *httptest.Server, username, password s
 }
 
 func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -190,6 +191,7 @@ func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
 }
 
 func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -209,6 +211,7 @@ func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
 }
 
 func TestLoginMetricsRecordThrottledAfterRepeatedFailures(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 
@@ -234,6 +237,7 @@ func TestLoginMetricsRecordThrottledAfterRepeatedFailures(t *testing.T) {
 }
 
 func TestTokenMetricsRecordSuccessfulClientCredentialsGrant(t *testing.T) {
+	t.Parallel()
 	srv, spy := newMetricsTestServer(t)
 	defer srv.Close()
 

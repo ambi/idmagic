@@ -112,6 +112,7 @@ func (f *federatedClientAuthFixture) rejectionReasons() []string {
 
 //spec:covers REQ-OAUTH2-108, REQ-WORKLOADIDENTITY-019, AIMS00-AGENT-CLIENT-AUTH: 公開 API で登録した `federated_jwt` の Agent のクライアントが、OIDC のワークロードのトークンと `client_id` だけで `client_credentials` のトークンを得て、認証方式と主体を載せた `WorkloadClientAuthenticated` が残る。同じトークンは二度目も受け付ける。
 func TestFederatedJWTAuthenticatesAgentClientWithWorkloadToken(t *testing.T) {
+	t.Parallel()
 	f := newFederatedClientAuthFixture(t)
 	assertion := setupJWT(t, f.tokenKey, federatedClaims())
 	for range 2 {
@@ -135,6 +136,7 @@ func TestFederatedJWTAuthenticatesAgentClientWithWorkloadToken(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-108, REQ-WORKLOADIDENTITY-019: `aud` が発行者だけでないもの、未登録の発行者、`spiffe` の信頼設定の JWT-SVID、関連付けに一致しないもの、最大 TTL を超えるもの、期限切れは 401 invalid_client を受け、用途 client_authentication の拒否の理由が残る。
 func TestFederatedJWTRejectsTokensOutsideTheOIDCTrustBundle(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		mutate func(map[string]any)
 		reason string
@@ -165,6 +167,7 @@ func TestFederatedJWTRejectsTokensOutsideTheOIDCTrustBundle(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-108, REQ-WORKLOADIDENTITY-019: 関連付けの Agent に束縛していない `federated_jwt` のクライアント、`client_id` の省略（`sub` と等しい `client_id` の `federated_jwt` のクライアントがあっても）、`federated_jwt` でないクライアントは 401 invalid_client を受ける。
 func TestFederatedJWTAuthenticatesOnlyNamedClientsOfTheMappedAgent(t *testing.T) {
+	t.Parallel()
 	f := newFederatedClientAuthFixture(t)
 	original, err := f.s.Clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, f.otherClient)
 	if err != nil || original == nil {
@@ -192,6 +195,7 @@ func TestFederatedJWTAuthenticatesOnlyNamedClientsOfTheMappedAgent(t *testing.T)
 
 //spec:covers REQ-OAUTH2-108: メタデータは `federated_jwt` を三つの認証方式の一覧に載せ、イントロスペクションも同じトークンで認証できる。
 func TestMetadataAdvertisesFederatedJWT(t *testing.T) {
+	t.Parallel()
 	f := newFederatedClientAuthFixture(t)
 	metadata := f.request(t, http.MethodGet, "/.well-known/oauth-authorization-server", nil, nil, http.StatusOK)
 	for _, field := range []string{

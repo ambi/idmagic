@@ -38,8 +38,8 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -156,7 +156,7 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -420,6 +420,7 @@ func assertNoCredentialIssued(t *testing.T, what, body string) {
 //spec:covers RFC6749-AUTHORIZATION-CODE / RFC6749-DUPLICATE-PARAMETERS / RFC6749-AUTHORIZATION-ERROR-REDIRECT / RFC9700-AUTHORIZATION-CODE:
 //verify:operation Authorize: 重複パラメーターへの invalid_request（返す先を決める値の重複は 400、ほかは redirect_uri へのリダイレクト）と認可要求を保存しないこと
 func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	// 対照: 正式な入口だけを通って、認可コードがアクセストークンになる。
@@ -473,6 +474,7 @@ func TestAuthorizationCodeGrantSpansBothEndpointsAndRejectsDuplicatedParameters(
 //
 //spec:covers RFC6749-IMPLICIT / OIDC-CORE-HYBRID-IMPLICIT (excluded):
 func TestImplicitAndHybridResponseTypesAreRefused(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	// 対照: code だけは通る。以下の拒否が response_type の扱いによるものだと分かる。
@@ -502,6 +504,7 @@ func TestImplicitAndHybridResponseTypesAreRefused(t *testing.T) {
 //
 //spec:covers RFC7636-VERIFY:
 func TestPKCEVerifierIsCheckedAtTheTokenEndpointAndDuplicatesAreRefused(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	// 照合: 同じコードに対し、違う verifier では交換できず、正しい verifier では
@@ -545,6 +548,7 @@ func TestPKCEVerifierIsCheckedAtTheTokenEndpointAndDuplicatesAreRefused(t *testi
 //
 //spec:covers RFC7636-S256 / RFC7636-PLAIN (excluded):
 func TestOnlyS256CodeChallengeMethodIsAccepted(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	if redirect := fixture.completeFlow(t, arQuery(nil)); redirect.Query().Get("code") == "" {
@@ -571,6 +575,7 @@ func TestOnlyS256CodeChallengeMethodIsAccepted(t *testing.T) {
 //
 //spec:covers RFC9126-PAR (optional) / RFC9126-SINGLE-USE:
 func TestPushedAuthorizationRequestIsAuthenticatedShortLivedAndSingleUse(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	form := arQuery(nil)
@@ -654,6 +659,7 @@ func TestPushedAuthorizationRequestIsAuthenticatedShortLivedAndSingleUse(t *test
 //
 //spec:covers RFC9207-ISS:
 func TestIssuerIdentifierAccompaniesAuthorizationResponsesAndRedirectedErrors(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 	const wantIssuer = arIssuer + "/realms/default"
 
@@ -698,6 +704,7 @@ func TestIssuerIdentifierAccompaniesAuthorizationResponsesAndRedirectedErrors(t 
 //
 //spec:covers RFC9396-REGISTERED-TYPES:
 func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	valid := `{"type":"` + arDetailType + `","actions":["POST"],"identifier":"connector-1","locations":["https://api.example"]}`
@@ -756,6 +763,7 @@ func TestAuthorizationDetailsAreValidatedAgainstRegisteredTypes(t *testing.T) {
 //
 //spec:covers RFC9396-MONOTONIC-NARROWING / RFC9396-CONSENTED-SUBSET:
 func TestAuthorizationDetailsCanOnlyNarrowAcrossExchange(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	granted := `[{"type":"` + arDetailType + `","actions":["GET","POST"],"identifier":"connector-1","locations":["https://api.example"]}]`
@@ -832,6 +840,7 @@ func TestAuthorizationDetailsCanOnlyNarrowAcrossExchange(t *testing.T) {
 //
 //spec:covers RFC9396-SCOPE-PRECEDENCE:
 func TestCoarseScopeConsentDoesNotCoverStructuredAuthorizationDetails(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	// 1 回目のフローで scope への同意を残す。
@@ -898,6 +907,7 @@ func TestCoarseScopeConsentDoesNotCoverStructuredAuthorizationDetails(t *testing
 //
 //spec:covers RFC9700-REDIRECT-MATCH:
 func TestRedirectURIMustMatchARegisteredValueExactly(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	if redirect := fixture.completeFlow(t, arQuery(nil)); redirect.Query().Get("code") == "" {
@@ -955,6 +965,7 @@ func (f *arFixture) saveRedirectClient(t *testing.T, clientID string, redirectUR
 //
 //spec:covers RFC8252-LOOPBACK-PORT, RFC8252-LOCALHOST-PORT: ポートなしとポート付きの登録値に対し、IPv4、IPv6、localhost で別のポートを示した要求のコードがそのポートへ届き、トークンへ交換できる
 func TestLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 	const clientID = "authorization-request-loopback-client"
 	fixture.saveRedirectClient(t, clientID, "http://127.0.0.1/callback", "http://[::1]:8080/callback", "http://localhost/callback")
@@ -993,6 +1004,7 @@ func TestLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 //
 //spec:covers RFC9700-REDIRECT-MATCH, RFC8252-LOCALHOST-PORT, RFC8252-LOOPBACK-PORT-RANGE: ループバックと localhost の登録値に対するポート以外の違い、不正なポート、ループバック以外の登録値でのポートの違いを、リダイレクトせずに拒否する
 func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 	const clientID = "authorization-request-loopback-confined-client"
 	fixture.saveRedirectClient(t, clientID,
@@ -1047,6 +1059,7 @@ func TestLoopbackRedirectURIExceptionCoversOnlyThePort(t *testing.T) {
 //
 //spec:covers RFC6749-REDIRECT-URI-OPTIONAL / RFC6749-REDIRECT-URI-REQUIRED / RFC6749-REDIRECT-URI-EMPTY / EX-OAUTH2-005-09 / RFC6749-TOKEN-REDIRECT-URI-OMITTED:
 func TestAuthorizationRequestMayOmitTheRedirectURIOfASingleRegistration(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	redirect := fixture.completeFlow(t, arQuery(map[string]string{"redirect_uri": "", "scope": "profile"}))
@@ -1123,6 +1136,7 @@ func TestAuthorizationRequestMayOmitTheRedirectURIOfASingleRegistration(t *testi
 //
 //spec:covers RFC6749-TOKEN-REDIRECT-URI / RFC6749-TOKEN-REDIRECT-URI-NOT-CONSUMED / OIDC-CORE-TOKEN-REDIRECT-URI:
 func TestTokenRequestRepeatsTheRedirectURIOfTheAuthorizationRequest(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"openid profile", "profile"} {
 		t.Run(scope, func(t *testing.T) {
 			fixture := newAuthorizationRequestFixture(t)
@@ -1162,6 +1176,7 @@ func TestTokenRequestRepeatsTheRedirectURIOfTheAuthorizationRequest(t *testing.T
 //
 //spec:covers RFC7591-REDIRECT-URI:
 func TestDynamicRegistrationRequiresARedirectURIForTheCodeGrant(t *testing.T) {
+	t.Parallel()
 	fixture := newAuthorizationRequestFixture(t)
 
 	register := func(payload string) (int, string) {

@@ -38,6 +38,7 @@ func lastManagedEvaluation(t *testing.T, f *publicSetupPath) *oauthdomain.Resour
 
 //spec:covers REQ-OAUTH2-092: マネージド型は保存した規則の上限を数え、超えた呼び出しを転送せず監査に残し、規則の変更を次の要求から使うこと
 func TestHostedMcpCountsTheSavedLimits(t *testing.T) {
+	t.Parallel()
 	forwarded := 0
 	client := &http.Client{Transport: managedMcpTransport(func(*http.Request) (*http.Response, error) {
 		forwarded++

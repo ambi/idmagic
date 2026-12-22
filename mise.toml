@@ -333,6 +333,11 @@ run = "bun run build-site/src/write-ui-pages.ts --check"
 description = "Compile TypeSpec and emit OpenAPI"
 depends = ["setup-tools"]
 dir = "tools"
+# 入力が出力より新しいときだけコンパイルする。手元で test-go などを繰り返すたびに、
+# 変わっていない仕様を作り直さない。CI は毎回新しい checkout なので常に実行される。
+# コンパイラーとエミッターの版は bun.lock が決めるので、入力に含める。
+sources = ["../spec/**/*.tsp", "../spec/tspconfig.yaml", "package.json", "bun.lock"]
+outputs = ["../spec/generated/openapi/idmagic.openapi.json"]
 run = "bunx tsp compile ../spec/main.tsp --config ../spec/tspconfig.yaml"
 
 [tasks.compile-ui-spec]
@@ -857,7 +862,8 @@ run = '''
 set -eu
 test "$#" -le 2 || { echo "usage: mise run test-go-cover -- [package] [skip-pattern]" >&2; exit 2; }
 bun run tools/verification/src/main.ts --report .verification/test-go-cover.json -- -coverprofile=coverage.out -covermode=atomic -skip "${2:-^$}" "${1:-./...}"
-go tool cover -func=coverage.out
+go tool cover -func=coverage.out > coverage-func.txt
+cat coverage-func.txt
 '''
 
 [tasks.report-uncovered-postgres-adapters]

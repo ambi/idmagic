@@ -33,6 +33,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
@@ -81,7 +82,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	notifications := oauth2.NewMemoryModule().LogoutNotificationStore
 	jobRepo := jobs.NewJobRepository()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +132,7 @@ func (f logoutE2EFixture) endSession(t *testing.T) *http.Response {
 
 //spec:covers OIDC-FRONTCHANNEL-IFRAME: 本番配線の end_session 応答が参加済み RP の iframe を含む。
 func TestEndSessionFrontChannelLogout_OIDC_FRONTCHANNEL_IFRAME(t *testing.T) {
+	t.Parallel()
 	fixture := newLogoutE2EFixture(t, func(client *oauthdomain.OAuth2Client) {
 		uri := "https://rp.example/frontchannel-logout"
 		client.FrontChannelLogoutURI = &uri
@@ -219,6 +221,7 @@ func TestEndSessionFrontChannelUnreachable_OIDC_FRONTCHANNEL_BEST_EFFORT(t *test
 //spec:covers OIDC-BACKCHANNEL-DELIVERY-RETRY: backchannel_logout_uri への配信が試行を使い切って
 //spec:covers EX-OAUTH2-025-02, EX-OAUTH2-025-03: 配送が繰り返し失敗しても再試行が走り、最後は Failed へ確定し、ローカルのセッションと refresh トークンの失効は取り消されない。
 func TestEndSessionBackChannelDeliveryExhausted_OIDC_BACKCHANNEL_DELIVERY_RETRY(t *testing.T) {
+	t.Parallel()
 	var attempts atomic.Int64
 	rp := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		attempts.Add(1)
@@ -244,6 +247,7 @@ func TestEndSessionBackChannelDeliveryExhausted_OIDC_BACKCHANNEL_DELIVERY_RETRY(
 //spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: 本番配線の end_session が TLS の RP へ署名済み logout token を配送し、LogoutNotification は Delivered になる。
 //spec:covers OIDC-BACKCHANNEL-LOGOUT-SIGNING: RP が受け取った logout token が OP の署名鍵で検証できる。
 func TestEndSessionBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
+	t.Parallel()
 	for _, alg := range []signingdomain.SignatureAlgorithm{signingdomain.SigAlgPS256, signingdomain.SigAlgRS256} {
 		t.Run(string(alg), func(t *testing.T) { testEndSessionBackChannelAlgorithm(t, alg) })
 	}
@@ -302,6 +306,7 @@ func assertLogoutToken(t *testing.T, signer *oauth2.JWTSigner, token, audience, 
 //
 //spec:covers REQ-OAUTH2-023 OIDC-FRONTCHANNEL-IFRAME OIDC-FRONTCHANNEL-BEST-EFFORT
 func TestEndSessionFrontChannelLogoutAllowsFramesAndRedirectUnderCSP(t *testing.T) {
+	t.Parallel()
 	fixture := newLogoutE2EFixture(t, func(client *oauthdomain.OAuth2Client) {
 		uri := "https://rp.example:8443/frontchannel-logout"
 		client.FrontChannelLogoutURI = &uri

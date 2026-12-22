@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -17,7 +18,7 @@ import (
 // fail-closed で検証する。exp は検証しない。
 
 func TestVerifyIDTokenHintReturnsClaimsForValidToken(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestVerifyIDTokenHintReturnsClaimsForValidToken(t *testing.T) {
 }
 
 func TestVerifyIDTokenHintRejectsTamperedSignature(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,11 +69,11 @@ func TestVerifyIDTokenHintRejectsTamperedSignature(t *testing.T) {
 }
 
 func TestVerifyIDTokenHintRejectsOtherIssuer(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherKS, err := signingkeys.NewDefaultTenantKeyStore()
+	otherKS, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func signHintClaims(t *testing.T, signer *JWTSigner, ks signingkeys.KeyStore, cl
 // 署名も iss も正しいが sub または aud を欠く token は、ログアウトと CIBA の
 // どちらにとっても主体を決められない。claim を運ぶ前に fail-closed で拒否する。
 func TestVerifyIDTokenHintRejectsMissingSubjectOrAudience(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

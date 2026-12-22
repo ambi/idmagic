@@ -28,8 +28,8 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -112,7 +112,7 @@ func newServerWithUserAccess(t *testing.T) (*httptest.Server, userports.UserRepo
 		CreatedAt: now, UpdatedAt: now,
 	})
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -316,7 +316,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -431,6 +431,7 @@ func seedTrustedDeviceTenant(t *testing.T, maxAgeSeconds int) tenantports.Tenant
 //verify:operation SubmitBrowserLogin: 認可、transaction、ログイン、同意の JSON 応答、cookie、scope と認可コード
 //verify:operation SubmitBrowserConsent: 認可、transaction、ログイン、同意の JSON 応答、cookie、scope と認可コード
 func TestBrowserAuthorizationFlowUsesCookiesAndJSONAPI(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -540,6 +541,7 @@ func TestBrowserAuthorizationFlowUsesCookiesAndJSONAPI(t *testing.T) {
 // 使って認可コードをトークンへ交換し、refresh のローテーション後に新しい token だけが
 // 有効であることを確かめる (REQ-OAUTH2-005、REQ-OAUTH2-006)。
 func TestTokenLifecycleRotatesRefreshTokenAndInvalidatesTheUsedOne(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -635,6 +637,7 @@ func postTokenForm(t *testing.T, client *http.Client, baseURL string, form url.V
 
 //spec:covers REQ-AUTHENTICATION-015, EX-AUTHENTICATION-015-01: MFA 登録済みの利用者でも、実効ポリシーが Password なら LoginSession が authentication_pending=false で成立し、第二要素画面を挟まずに同意へ進むことを固定する。
 func TestBrowserAuthorizationFlowSkipsTOTPWhenPolicyAllowsPassword(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newServerWithTOTP(t, secret)
 	defer srv.Close()
@@ -675,6 +678,7 @@ func TestBrowserAuthorizationFlowSkipsTOTPWhenPolicyAllowsPassword(t *testing.T)
 //spec:covers REQ-AUTHENTICATION-015, EX-AUTHENTICATION-015-02, EX-AUTHENTICATION-017-01: 実効ポリシーが Mfa のとき LoginSession が authentication_pending=true へ切り替わって第二要素画面へ進み、正しい TOTP コードで認証が成立して認可が継続し、UserAuthenticated が残ることを固定する。
 //verify:operation SubmitBrowserTotp: TOTP の 200 応答と pending の解除、AMR と認可コード
 func TestBrowserAuthorizationFlowRequiresTOTPWhenPolicyRequiresMFA(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: secret, requireMFA: true})
 	defer srv.Close()
@@ -800,6 +804,7 @@ func loginUntilSecondFactor(t *testing.T, client *http.Client, baseURL, verifier
 
 //spec:covers REQ-AUTHENTICATION-017: 誤った TOTP のコードが AuthenticationFailed ではなく factorType=totp の MfaChallengeFailed を残し、続く正しいコードが MfaChallengeSucceeded と UserAuthenticated を残すことを固定する。
 func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: secret, requireMFA: true})
 	defer srv.Close()
@@ -834,6 +839,7 @@ func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-040: 検証できない WebAuthn のアサーションが 401 で拒否され、AuthenticationFailed ではなく factorType=webauthn の MfaChallengeFailed を残すことを固定する。
 func TestWebAuthnSecondFactorFailureRecordsChallengeFailed(t *testing.T) {
+	t.Parallel()
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: totpTestSecret, requireMFA: true, webAuthn: true})
 	defer srv.Close()
 	client := browserClient(t)
@@ -858,6 +864,7 @@ func TestWebAuthnSecondFactorFailureRecordsChallengeFailed(t *testing.T) {
 //verify:operation StartBrowserMfaEnrollment: TOTP 登録の JSON 応答、secret、登録確認と session の MFA 状態
 //verify:operation ConfirmBrowserMfaEnrollment: TOTP 登録の JSON 応答、secret、登録確認と session の MFA 状態
 func TestBrowserAuthorizationFlowEnrollsUnregisteredUserWithAdminBypass(t *testing.T) {
+	t.Parallel()
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{requireMFA: true, enrollment: true})
 	defer srv.Close()
 	client := browserClient(t)
@@ -927,6 +934,7 @@ func TestBrowserAuthorizationFlowEnrollsUnregisteredUserWithAdminBypass(t *testi
 //
 //spec:covers REQ-AUTHENTICATION-018, EX-AUTHENTICATION-018-02: 登録バイパスの無いユーザーはパスワードが正しくてもログインを完了できず、認証要素の登録 API も MfaEnrollmentNotAllowedError で拒否され、シークレットも認証要素も作られないことを固定する。
 func TestBrowserAuthorizationFlowRejectsUnregisteredUserWithoutEnrollmentApproval(t *testing.T) {
+	t.Parallel()
 	srv := newServerWithTOTPPolicy(t, "", true)
 	defer srv.Close()
 	client := browserClient(t)
@@ -959,6 +967,7 @@ func TestBrowserAuthorizationFlowRejectsUnregisteredUserWithoutEnrollmentApprova
 }
 
 func TestBrowserAuthorizationFlowRejectsExpiredEnrollmentApproval(t *testing.T) {
+	t.Parallel()
 	srv := newServerWithTOTPPolicy(t, "", true, true, true)
 	defer srv.Close()
 	client := browserClient(t)
@@ -974,6 +983,7 @@ func TestBrowserAuthorizationFlowRejectsExpiredEnrollmentApproval(t *testing.T) 
 }
 
 func TestBrowserAPIPostRejectsMissingCSRF(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -998,6 +1008,7 @@ func TestBrowserAPIPostRejectsMissingCSRF(t *testing.T) {
 }
 
 func TestDirectAdminLoginReturnsToRequestedPage(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1028,6 +1039,7 @@ func TestDirectAdminLoginReturnsToRequestedPage(t *testing.T) {
 }
 
 func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
+	t.Parallel()
 	srv, userRepo := newServerWithUserAccess(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1081,6 +1093,7 @@ func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
 }
 
 func TestDirectAdminLoginRejectsUnsafeReturnTo(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1112,6 +1125,7 @@ func TestDirectAdminLoginRejectsUnsafeReturnTo(t *testing.T) {
 }
 
 func TestDirectAdminLoginWithEnrolledTOTPReturnsToRequestedPage(t *testing.T) {
+	t.Parallel()
 	srv := newServerWithTOTP(t, totpTestSecret)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1138,6 +1152,7 @@ func TestDirectAdminLoginWithEnrolledTOTPReturnsToRequestedPage(t *testing.T) {
 
 //spec:covers REQ-APPLICATION-016: 管理コンソールへ戻る直接のログインで、テナントのデフォルトが MFA を要求するとき、パスワードの後は第二要素の画面へ進み、TOTP が成立して初めて管理コンソールへ戻る。
 func TestDirectAdminLoginRequiresTOTPWhenDefaultPolicyRequiresMFA(t *testing.T) {
+	t.Parallel()
 	srv := newServerWithTOTPPolicy(t, totpTestSecret, true)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1200,6 +1215,7 @@ func TestDirectAdminLoginRequiresTOTPWhenDefaultPolicyRequiresMFA(t *testing.T) 
 
 //spec:covers REQ-APPLICATION-016: first-party のクライアントの認可で、テナントのデフォルトが MFA を要求するとき、パスワードの後は第二要素の画面へ進み、TOTP が成立するまで認可コードを発行しない。
 func TestFirstPartyBrowserLoginRequiresTheSecondFactorUnderTheTenantDefault(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: secret, requireMFA: true, firstParty: true})
 	defer srv.Close()
@@ -1238,6 +1254,7 @@ func TestFirstPartyBrowserLoginRequiresTheSecondFactorUnderTheTenantDefault(t *t
 }
 
 func TestBrowserAPIPostRejectsForeignOrigin(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1265,6 +1282,7 @@ func TestBrowserAPIPostRejectsForeignOrigin(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-03: 直近の履歴に一致する新しいパスワードが password_reuse で拒否されることを HTTP の境界で固定する。変更そのものが成立することは対照として先に置く。
 func TestChangePasswordUpdatesCredentialsAndRejectsReuse(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1340,6 +1358,7 @@ func TestChangePasswordUpdatesCredentialsAndRejectsReuse(t *testing.T) {
 }
 
 func TestAccountContextRequiresAuthenticatedSession(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1364,6 +1383,7 @@ func TestAccountContextRequiresAuthenticatedSession(t *testing.T) {
 // resource server はこれを有効な資格情報として扱わず、SPA が保持トークンを破棄して
 // 再認可へ切り替えられるよう RFC 6750 の 401 invalid_token を返す (行き止まりにしない回復シグナル契約)。
 func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1397,6 +1417,7 @@ func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
 }
 
 func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1431,6 +1452,7 @@ func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-02: 12 文字未満の新しいパスワードが違反つきで拒否され、保存されたパスワードが変わらないことを HTTP の境界で固定する。
 func TestChangePasswordReturnsViolationsForPolicyError(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1534,6 +1556,7 @@ func assertPasswordUnchangedAfterRefusal(t *testing.T, client *http.Client, serv
 //
 //spec:covers REQ-AUTHENTICATION-009, EX-AUTHENTICATION-009-01: 無効なユーザーは新規ログインも既存セッションも拒否される。
 func TestDisabledUserLoginAndExistingSessionAreRejected(t *testing.T) {
+	t.Parallel()
 	srv, repo := newServerWithUserAccess(t)
 	defer srv.Close()
 	client := browserClient(t)
@@ -1609,6 +1632,7 @@ func TestDisabledUserLoginAndExistingSessionAreRejected(t *testing.T) {
 }
 
 func TestGoDoesNotServeFrontendAssets(t *testing.T) {
+	t.Parallel()
 	srv := newServer(t)
 	defer srv.Close()
 	for _, path := range []string{"/login", "/totp", "/ui/assets/app.css", "/ui/assets/app.js"} {
@@ -1746,9 +1770,10 @@ func mustJSON(t *testing.T, value any) string {
 //spec:covers EX-SYSTEM-002-01: 初期化完了後は生存・受付可否・起動完了の 3 つすべてが 200 healthy を返すこと。
 //spec:covers EX-SYSTEM-002-02: 初期化中とグレースフルドレイン中は生存確認が 200 healthy を維持し、受付可否または起動完了が 503 を返すこと。
 func TestHealthProbes(t *testing.T) {
+	t.Parallel()
 	clientRepo := oauth2.NewMemoryModule().ClientRepo
 	userRepo := idmanagement.NewMemoryModule().UserRepo
-	keyStore, _ := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, _ := testing_keys.NewDefaultTenantKeyStore()
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 	hasher := testing_passwords.NewHasher()

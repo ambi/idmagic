@@ -23,6 +23,7 @@ import (
 
 //spec:covers REQ-MCPGATEWAY-023, REQ-MCPGATEWAY-024: 公開 API で準備した登録と割当を正式な設定で使い、実際の REST URL の証明と上流の宛先を分け、未割当と未公開操作は送らない。
 func TestSelfHostedRESTTokenExchange(t *testing.T) {
+	t.Parallel()
 	const resource = "https://gateway.example/mcp/documents"
 	const target = "https://api.example/v1"
 	f := newPublicSetupPath(t, stack.WithAccessControl())

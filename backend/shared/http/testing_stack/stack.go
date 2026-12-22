@@ -90,6 +90,7 @@ import (
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/sourcing"
 	scimports "github.com/ambi/idmagic/backend/sourcing/scim/ports"
 
@@ -731,7 +732,7 @@ func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
 	created := time.Now().UTC()
 
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

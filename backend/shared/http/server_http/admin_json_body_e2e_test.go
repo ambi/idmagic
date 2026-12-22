@@ -111,6 +111,7 @@ func (f *adminJSONBodyFixture) putOversizedJSON(path, validJSON string) *httptes
 
 //spec:covers REQ-PLATFORM-005, EX-PLATFORM-005-02: 4 つの管理 API は 64 KiB を超える JSON 本文を拒否し、保存状態を変えない。
 func TestE2EAdminJSONBodiesRejectOversizedRequests_REQ_PLATFORM_005(t *testing.T) {
+	t.Parallel()
 	const claimPolicy = `"claim_policy":{"name_id":{"format":"urn:oasis:names:tc:SAML:2.0:nameid-format:persistent","source_attribute":"user_id"}}`
 	tests := []struct {
 		name, path, body string

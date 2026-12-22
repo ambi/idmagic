@@ -17,6 +17,7 @@ import (
 //verify:operation CreateScimUser: 201 の User と、上限時の 422 の SCIM エラーの status、schemas、scimType の省略を確認する。
 //verify:operation CreateScimGroup: 201 の Group と、上限時の 422 の SCIM エラーを確認する。
 func TestSCIMCreationEnforcesQuotaThroughTheRouter(t *testing.T) {
+	t.Parallel()
 	for _, resource := range []string{"Users", "Groups"} {
 		t.Run(resource, func(t *testing.T) {
 			s := testing_stack.New(t, testing_stack.WithSCIM())

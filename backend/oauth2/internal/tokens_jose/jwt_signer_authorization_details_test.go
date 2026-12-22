@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -14,7 +14,7 @@ import (
 )
 
 func TestSignAccessTokenIncludesAuthorizationDetails(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestSignAccessTokenIncludesAuthorizationDetails(t *testing.T) {
 }
 
 func TestSignAccessTokenOmitsAuthorizationDetailsWhenAbsent(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

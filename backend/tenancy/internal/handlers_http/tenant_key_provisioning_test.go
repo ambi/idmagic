@@ -11,6 +11,7 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
@@ -61,7 +62,7 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 	})
 
 	t.Run("provider failure leaves no tenant", func(t *testing.T) {
-		store, err := signingkeys.NewInMemoryKeyStore()
+		store, err := testing_keys.NewInMemoryKeyStore()
 		if err != nil {
 			t.Fatal(err)
 		}

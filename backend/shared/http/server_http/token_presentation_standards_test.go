@@ -47,8 +47,8 @@ import (
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	tokensJOSE "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -179,7 +179,7 @@ func newTokenPresentationFixture(t *testing.T) *tpFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,6 +547,7 @@ func tpDPoPProof(t *testing.T, key *rsa.PrivateKey, jwk map[string]any, in tpDPo
 //
 //spec:covers RFC6750-AUTHORIZATION-HEADER (required) / RFC6750-QUERY-TOKEN (excluded):
 func TestBearerTokenIsAcceptedOnlyFromTheAuthorizationHeader(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	issued := fixture.userToken(t, "openid profile")
 
@@ -609,6 +610,7 @@ func TestBearerTokenIsAcceptedOnlyFromTheAuthorizationHeader(t *testing.T) {
 //spec:covers OIDC-CORE-USERINFO (required): `openid` スコープのアクセストークンに対して
 //spec:covers EX-OAUTH2-013-01: openid と profile のアクセストークンでの UserInfo は sub、name、preferred_username を返す。
 func TestUserInfoReturnsTheSubjectForAnOpenIDScopedToken(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 
 	withOpenID := fixture.userToken(t, "openid profile email")
@@ -656,6 +658,7 @@ func TestUserInfoReturnsTheSubjectForAnOpenIDScopedToken(t *testing.T) {
 //
 //spec:covers RFC7662-INTROSPECT (required): 認証済みのリソースサーバーへ `active` と
 func TestIntrospectionAnswersAuthenticatedResourceServers(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	issued := fixture.userToken(t, "openid profile offline_access")
 	_, claims := jwtParts(t, issued.AccessToken)
@@ -736,6 +739,7 @@ func TestIntrospectionAnswersAuthenticatedResourceServers(t *testing.T) {
 //
 //spec:covers RFC7662-HINT-MISS (required): `access_token` のヒントを付けたリフレッシュトークンと、
 func TestIntrospectionSearchesEveryTokenTypeWhenTheHintMisses(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	issued := fixture.userToken(t, "openid profile offline_access")
 
@@ -771,6 +775,7 @@ func TestIntrospectionSearchesEveryTokenTypeWhenTheHintMisses(t *testing.T) {
 //
 //spec:covers RFC7662-HINT-UNKNOWN (required): 未知の値のヒントを付けた要求を拒否せず、
 func TestIntrospectionTreatsAnUnknownHintAsNoHint(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	issued := fixture.userToken(t, "openid profile offline_access")
 
@@ -810,6 +815,7 @@ func assertSameIntrospection(t *testing.T, got, want map[string]any) {
 //
 //spec:covers RFC7662-INACTIVE (required): 無効なトークンには `active=false` だけを返す。
 func TestIntrospectionRevealsNothingAboutInactiveTokens(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 
 	revoked := fixture.userToken(t, "openid profile offline_access")
@@ -872,6 +878,7 @@ func TestIntrospectionRevealsNothingAboutInactiveTokens(t *testing.T) {
 //spec:covers RFC7009-REVOCATION-ENDPOINT (required): 認証済みクライアントへトークン失効
 //spec:covers EX-OAUTH2-019-01: クライアント自身のリフレッシュトークンの失効は記録を Revoked にし、TokenRevoked を発行する。
 func TestRevocationIsOfferedToAuthenticatedClients(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 
 	issued := fixture.userToken(t, "openid profile offline_access")
@@ -936,6 +943,7 @@ func TestRevocationIsOfferedToAuthenticatedClients(t *testing.T) {
 //spec:covers RFC7009-UNKNOWN-TOKEN (required): 無効または他クライアント所有のトークンに対しても
 //spec:covers EX-OAUTH2-019-02: 所有者でないクライアントの失効要求には 200 OK だけを返し、対象のトークンは失効せず使えるままである。
 func TestRevokingAnUnknownOrForeignTokenIsAnIndistinguishableNoOp(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 
 	// 他クライアントが所有するトークン。失効を要求するのは既定のクライアントである。
@@ -993,6 +1001,7 @@ func TestRevokingAnUnknownOrForeignTokenIsAnIndistinguishableNoOp(t *testing.T) 
 //
 //spec:covers RFC7009-TOKEN-TYPE-HINT (required): ヒントの省略、種類と異なるヒント、未知のヒントのどれでも、アクセストークンとリフレッシュトークンを失効する。
 func TestRevocationFindsTheTokenRegardlessOfTheTypeHint(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 
 	for _, tc := range []struct {
@@ -1048,6 +1057,7 @@ func TestRevocationFindsTheTokenRegardlessOfTheTypeHint(t *testing.T) {
 //spec:covers EX-OAUTH2-010-01: DPoP 証明を付けた交換は、cnf.jkt が提示鍵のサムプリントであるアクセストークンと、センダー制約が Dpop のリフレッシュトークンを発行する。
 //spec:covers EX-OAUTH2-029-01: mTLS 証明書を提示した交換はその証明書に束縛されたアクセストークンを発行し、同じ証明書を提示した保護リソース要求だけが 200 を返す。
 func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, jkt := tpDPoPKey(t)
 	certificate, thumbprint := tpClientCertificate(t, "token-presentation-mtls-client")
@@ -1161,6 +1171,7 @@ func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
 //
 //spec:covers RFC8705-CLIENT-AUTH (optional) / RFC8705-CERT-BOUND (optional):
 func TestMutualTLSAuthenticatesTheClientAndBindsTheAccessTokenToItsCertificate(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	registered, thumbprint := tpClientCertificate(t, "token-presentation-mtls-client")
 	stranger, strangerThumbprint := tpClientCertificate(t, "someone-else")
@@ -1238,6 +1249,7 @@ func TestMutualTLSAuthenticatesTheClientAndBindsTheAccessTokenToItsCertificate(t
 //spec:covers RFC9449-PROOF (optional) / RFC9449-ATH (optional):
 //spec:covers EX-OAUTH2-045-04: ath を含まない proof をトークンエンドポイントへ提示した要求は受理され、アクセストークンが発行される。
 func TestDPoPProofElementsAreVerifiedAtTheTokenEndpointAndTheProtectedResource(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, jkt := tpDPoPKey(t)
 	otherKey, _, _ := tpDPoPKey(t)
@@ -1367,6 +1379,7 @@ func TestDPoPProofElementsAreVerifiedAtTheTokenEndpointAndTheProtectedResource(t
 //
 //spec:covers RFC9449-HTU-NORMALIZATION (partial): 要求の URI と文字列で一致する htu の proof だけが通り、スキームやホストの大文字、既定のポートの明示、パーセント符号化だけが異なる htu の proof は拒否する。
 func TestDPoPHTUIsComparedWithoutNormalization(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, _ := tpDPoPKey(t)
 	present := func(t *testing.T, htu string) (int, string) {
@@ -1409,6 +1422,7 @@ func TestDPoPHTUIsComparedWithoutNormalization(t *testing.T) {
 //
 //spec:covers RFC9449-SERVER-NONCE (excluded): nonce を持たない proof でトークンを発行し、応答に DPoP-Nonce を付けない。
 func TestDPoPProofWithoutNonceIsAcceptedAndNoNonceIsIssued(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, _ := tpDPoPKey(t)
 	form := url.Values{"grant_type": {"client_credentials"}, "scope": {"read"}}

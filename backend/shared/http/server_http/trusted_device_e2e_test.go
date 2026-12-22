@@ -151,6 +151,7 @@ func trustedDeviceCookieOf(t *testing.T, client *http.Client, base string) *http
 //
 //spec:covers REQ-AUTHENTICATION-026, EX-AUTHENTICATION-026-01: 同意した端末に realm scope の HttpOnly cookie が発行されて TrustedDeviceRegistered が残ること、同じブラウザーの次のログインが第二要素を挟まずに成立して amr に tdev が加わり acr が mfa になること、verifier が回転して cookie が再発行されることを固定する。
 func TestTrustedDeviceSkipsTheSecondFactorOnTheNextLogin(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -190,6 +191,7 @@ func TestTrustedDeviceSkipsTheSecondFactorOnTheNextLogin(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-01: 絶対期限を過ぎた cookie を提示したログインは第二要素の選択画面へ進み、そのセッションの amr に tdev が加わらないことを固定する。
 func TestTrustedDeviceBeyondTheAbsoluteLifetimeRequiresTheSecondFactor(t *testing.T) {
+	t.Parallel()
 	const lifetimeSeconds = 1
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
@@ -248,6 +250,7 @@ func currentSessionOf(t *testing.T, client *http.Client, base string) sessionVie
 
 //spec:covers REQ-AUTHENTICATION-026: 同意しなければ記憶しない。
 func TestTrustedDeviceIsNotIssuedWithoutConsent(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -268,6 +271,7 @@ func TestTrustedDeviceIsNotIssuedWithoutConsent(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-026, EX-AUTHENTICATION-026-02: テナントの trusted_device_max_age_seconds が未設定なら、同意しても cookie は発行されず、次のログインでも第二要素が要ることを固定する。
 func TestTrustedDeviceIsNotIssuedWhenTheTenantDisablesIt(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{totpSecret: secret, requireMFA: true})
 	defer srv.Close()
@@ -289,6 +293,7 @@ func TestTrustedDeviceIsNotIssuedWhenTheTenantDisablesIt(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-027: allow_trusted_device=false のアプリは毎回 MFA を要求する。
 func TestTrustedDeviceIsIgnoredWhenThePolicyRequiresMfaEveryTime(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	deny := false
 	srv := newTOTPServer(t, totpServerOptions{
@@ -313,6 +318,7 @@ func TestTrustedDeviceIsIgnoredWhenThePolicyRequiresMfaEveryTime(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-03: 回転前の古い cookie を提示しても第二要素を省略できないことを固定する。
 func TestTrustedDeviceRejectsTheCookieFromBeforeRotation(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -341,6 +347,7 @@ func TestTrustedDeviceRejectsTheCookieFromBeforeRotation(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-05: selector は正しいが verifier が一致しない cookie を提示しても第二要素を省略できないことを固定する。
 func TestTrustedDeviceRejectsATamperedCookie(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -366,6 +373,7 @@ func TestTrustedDeviceRejectsATamperedCookie(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-029: 信頼済みデバイスで成立したセッションはステップアップ済みでは
 func TestTrustedDeviceDoesNotSatisfyStepUp(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -401,6 +409,7 @@ func TestTrustedDeviceDoesNotSatisfyStepUp(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-01: 本人のパスワード変更で記憶済みの端末がすべて失効して TrustedDeviceRevoked が残り、その端末の次のログインで第二要素が再び要求されることを固定する。
 func TestTrustedDeviceIsRevokedWhenThePasswordChanges(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -424,6 +433,7 @@ func TestTrustedDeviceIsRevokedWhenThePasswordChanges(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-03: 本人が TOTP 認証要素を解除すると記憶済みの端末がすべて失効することを固定する。登録の側は TestCredentialChangingEntryPointsRevokeEveryTrustedDevice が持つ。
 func TestTrustedDeviceIsRevokedWhenTheSecondFactorIsRemoved(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
@@ -450,6 +460,7 @@ func TestTrustedDeviceIsRevokedWhenTheSecondFactorIsRemoved(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-029, EX-AUTHENTICATION-029-01: 自分の信頼済みデバイスの一覧が selector も verifier も含まず現在の端末を current として返すこと、ステップアップを成立させた失効で対象が一覧から消えて TrustedDeviceRevoked が残ることを固定する。
 func TestTrustedDeviceSelfRevocation(t *testing.T) {
+	t.Parallel()
 	secret := totpTestSecret
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: secret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,

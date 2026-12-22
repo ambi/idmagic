@@ -22,6 +22,7 @@ import (
 
 //spec:covers REQ-TENANCY-002, REQ-TENANCY-020: 正式なルートが IdManagement の保存先を使い、同じテナントの User と Group のカスタム定義を返す。
 func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Now().UTC()
 	tenants := tenancy.NewMemoryModule()

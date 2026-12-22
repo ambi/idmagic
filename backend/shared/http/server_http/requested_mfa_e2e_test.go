@@ -52,6 +52,7 @@ func loginWithPasswordAfter(t *testing.T, client *http.Client, base string, extr
 
 //spec:covers REQ-AUTHENTICATION-027: MFA の水準と再認証を同時に求めた認可では、信頼済みデバイスで第二要素を省略せず、通常のログインでは省略を続けることを固定する。
 func TestRequestedMfaReauthenticationDoesNotAcceptTheTrustedDevice(t *testing.T) {
+	t.Parallel()
 	srv := newTOTPServer(t, totpServerOptions{
 		totpSecret: totpTestSecret, requireMFA: true, trustedDeviceMaxAgeSeconds: trustedDeviceMaxAge,
 	})
@@ -85,6 +86,7 @@ func TestRequestedMfaReauthenticationDoesNotAcceptTheTrustedDevice(t *testing.T)
 
 //spec:covers REQ-OAUTH2-005: サインインポリシーが MFA を求めないアプリでも、acr_values が MFA を求めた認可はログインの後に第二要素へ進めることを固定する。
 func TestRequestedMfaIsEnforcedAfterLoginWithoutAPolicy(t *testing.T) {
+	t.Parallel()
 	srv := newTOTPServer(t, totpServerOptions{totpSecret: totpTestSecret})
 	defer srv.Close()
 	base := srv.URL + "/realms/default"
@@ -97,6 +99,7 @@ func TestRequestedMfaIsEnforcedAfterLoginWithoutAPolicy(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005: 既存のセッションに MFA の水準を求めたとき、TOTP 以外の第二要素だけを持つ利用者も第二要素の画面へ進めることを固定する。
 func TestRequestedMfaOnAnExistingSessionOffersAnyEnrolledFactor(t *testing.T) {
+	t.Parallel()
 	srv := newTOTPServer(t, totpServerOptions{recoveryCode: true})
 	defer srv.Close()
 	base := srv.URL + "/realms/default"
@@ -115,6 +118,7 @@ func TestRequestedMfaOnAnExistingSessionOffersAnyEnrolledFactor(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005, OIDC-UNMET-AUTHENTICATION-REQUIREMENTS: 第二要素を一つも持たない利用者に MFA の水準を求めたとき、既存のセッションでもログインの後でも unmet_authentication_requirements を返し、認可コードを発行しないことを固定する。
 func TestRequestedMfaWithoutAnyFactorIsUnmet(t *testing.T) {
+	t.Parallel()
 	srv := newTOTPServer(t, totpServerOptions{})
 	defer srv.Close()
 	base := srv.URL + "/realms/default"

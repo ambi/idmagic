@@ -12,7 +12,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	"github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -27,7 +27,7 @@ import (
 //spec:covers RFC8417-SET-SIGNED: 発行した SET が jti/iat/iss/aud/events の 5 つを実際に載せて
 func TestBuildAndSignSecurityEventToken(t *testing.T) {
 	ctx := context.Background()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestBuildAndSignSecurityEventToken(t *testing.T) {
 // イベント (session-revoked 以外のイベント種別を想定) では reason claim を出さない。
 func TestBuildAndSignSecurityEventToken_OmitsReasonWhenNil(t *testing.T) {
 	ctx := context.Background()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestBuildAndSignSecurityEventToken_OmitsReasonWhenNil(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-035, REQ-SHAREDSIGNALS-014: 管理 API の理由は小文字でも、署名後の SET は従来の理由表記を保持する。
 func TestRevocationReasonWireRepresentations(t *testing.T) {
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatal(err)
 	}

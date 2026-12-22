@@ -14,7 +14,7 @@ import (
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	"github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 )
 
 //spec:covers REQ-SHAREDSIGNALS-020: RISC の購読先だけに正規の主体とイベント URI を配送する。
@@ -55,7 +55,7 @@ func TestProjectAccountLifecycle(t *testing.T) {
 
 func newProjectorDeps(t *testing.T) (ssusecases.ProjectorDeps, *ssmemory.SsfStreamRepository, *ssmemory.SsfTransmitterConfigRepository, *ssmemory.SecurityEventDeliveryRepository) {
 	t.Helper()
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", err)
 	}

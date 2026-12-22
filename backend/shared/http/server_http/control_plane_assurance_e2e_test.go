@@ -86,6 +86,7 @@ func assertInsufficientUserAuthentication(t *testing.T, status int, header http.
 //verify:operation ListTenantKeyHealth: MFA のない認証には 401 insufficient_user_authentication の本文と MFA の acr_values を返し、MFA の認証には 200 を返す。
 //verify:operation ListTenantDataKeyHealth: MFA のない認証には 401 insufficient_user_authentication の本文と MFA の acr_values を返し、MFA の認証には 200 を返す。
 func TestControlPlaneReadRequiresMfa(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	anHourAgo := time.Now().Add(-time.Hour)
 	for _, path := range []string{"/api/admin/v1/tenants", "/api/admin/v1/keys/health", "/api/admin/v1/data-keys/health"} {
@@ -109,6 +110,7 @@ func TestControlPlaneReadRequiresMfa(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-033: 5 分より前の MFA やパスワードだけの認証のトークンではテナントの無効化を max_age 付きで拒否してテナントを Active に残し、直近の MFA の認証のトークンでは無効化できることを固定する。
 func TestControlPlaneChangeRequiresRecentMfa(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	seedControlPlaneTarget(t, f)
 	disable := "/api/admin/v1/tenants/" + controlPlaneTargetTenant + "/disable"

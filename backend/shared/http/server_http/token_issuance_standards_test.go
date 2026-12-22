@@ -48,8 +48,8 @@ import (
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -198,7 +198,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,6 +459,7 @@ func (f *tiFixture) refreshRecord(ctx context.Context, t *testing.T, token strin
 //
 //spec:covers RFC6749-CLIENT-CREDENTIALS (optional), RFC6749-PASSWORD-GRANT (excluded), EX-OAUTH2-026-01: confidential クライアントの client_credentials は sub=client_id の access_token だけを返して AccessTokenIssued を発行し、client_credentials を宣言した public クライアントは 400 unauthorized_client でトークンを受け取らず、password グラントは正しい資格情報でも通らない。
 func TestClientCredentialsIsConfidentialOnlyAndPasswordGrantIsNotOffered(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 
 	// 対照: confidential クライアントの client_credentials は通る。
@@ -511,6 +512,7 @@ func TestClientCredentialsIsConfidentialOnlyAndPasswordGrantIsNotOffered(t *test
 //
 //spec:covers RFC6749-CLIENT-CREDENTIALS-SCOPE (optional): scope を省いた client_credentials は、登録したスコープを応答とアクセストークンの両方に載せる。
 func TestClientCredentialsWithoutScopeUsesTheRegisteredScope(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	issue := func(t *testing.T, form url.Values) tiTokenResponse {
 		t.Helper()
@@ -555,6 +557,7 @@ func TestClientCredentialsWithoutScopeUsesTheRegisteredScope(t *testing.T) {
 //
 //spec:covers RFC6749-TOKEN-NO-STORE: 認可コード、リフレッシュ、client_credentials、トークン交換の成功と、400 と 401 のエラーが、no-store と no-cache を一つずつ持つ。
 func TestEveryTokenResponseForbidsCaching(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	assertNoStore := func(t *testing.T, what string, wantStatus int, form url.Values, decorate ...func(*http.Request)) string {
 		t.Helper()
@@ -610,6 +613,7 @@ func TestEveryTokenResponseForbidsCaching(t *testing.T) {
 //
 //spec:covers RFC7519-REGISTERED-CLAIMS / OIDC-CORE-ID-TOKEN / RFC8707-AUDIENCE:
 func TestIssuedTokensCarryTheRegisteredClaimsAndAnAsymmetricSignature(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	issued := fixture.mustToken(t, fixture.codeExchangeForm(code, nil))
@@ -753,6 +757,7 @@ func assertVerifiableWithPublishedKey(t *testing.T, base, token string) {
 //
 //spec:covers RFC8707-MCP-RESOURCE-BINDING / RFC8707-ALL-PATHS:
 func TestAccessTokenAudienceIsBoundToTheRequestedResource(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 
 	audienceOf := func(t *testing.T, token string) []string {
@@ -831,6 +836,7 @@ func TestAccessTokenAudienceIsBoundToTheRequestedResource(t *testing.T) {
 //spec:covers EX-OAUTH2-006-01: ローテーションは新しい access_token と refresh_token を返し、旧記録を Rotated にして RefreshTokenRotated・AccessTokenIssued・RefreshTokenIssued を発行する。
 //spec:covers EX-OAUTH2-006-02: ローテーション済みの旧リフレッシュトークンを再使用すると invalid_grant で拒否され、記録が Revoked になり family も失効し、RefreshTokenReuseDetected と TokenRevoked が発行される。
 func TestRefreshTokenRotatesAndReuseRevokesTheWholeFamily(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	first := fixture.mustToken(t, fixture.codeExchangeForm(code, nil))
@@ -892,6 +898,7 @@ func TestRefreshTokenRotatesAndReuseRevokesTheWholeFamily(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-005-08: 発行から 60 秒を超えた認可コードを正式な入口 (/token) から交換すると invalid_grant で拒否される。
 func TestExpiredAuthorizationCodeExchangeIsRejectedAtTheRealEntryPoint(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	fixture.expireCode(t, code)
@@ -908,6 +915,7 @@ func TestExpiredAuthorizationCodeExchangeIsRejectedAtTheRealEntryPoint(t *testin
 //
 //spec:covers REQ-OAUTH2-005, EX-OAUTH2-005-07, REQ-OAUTH2-020: 同じ認可コードを正式な入口 (/token) から照合の通る要求で 2 回交換すると、2 回目は InvalidGrantError で拒否され、1 回目のアクセストークンでの UserInfo が 401 と invalid_token になり、発行ファミリーの refresh token がすべて失効して RefreshTokenReuseDetected と TokenRevoked が発行される。
 func TestAuthorizationCodeReplayAtTheRealEntryPointRevokesAndNotifies(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	form := fixture.codeExchangeForm(code, nil)
@@ -966,6 +974,7 @@ func (f *tiFixture) userInfo(t *testing.T, accessToken string) (int, string) {
 //
 //spec:covers RFC8693-SUBJECT-TOKEN / RFC8693-DELEGATION-DEPTH:
 func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	subject := fixture.mustToken(t, fixture.codeExchangeForm(code, nil))
@@ -1072,6 +1081,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 //
 //spec:covers RFC8693-TARGET / RFC8693-TARGET-REQUIRED:
 func TestTokenExchangeAcceptsOnlyResourceAsTheTarget(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	code := fixture.authorizationCode(t, nil)
 	subject := fixture.mustToken(t, fixture.codeExchangeForm(code, nil))
@@ -1130,6 +1140,7 @@ func tamperedSubject(t *testing.T, token string) string {
 //
 //spec:covers RFC7523-CLIENT-ASSERTION (optional):
 func TestClientAssertionVerifiesEveryDeclaredElement(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 
 	assert := func(t *testing.T, mutate func(map[string]any)) (int, string) {
@@ -1193,6 +1204,7 @@ func TestClientAssertionVerifiesEveryDeclaredElement(t *testing.T) {
 //spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional), RFC7521-CLIENT-ID-MISMATCH (optional):
 //spec:covers REQ-OAUTH2-028: client_id を省いた要求はアサーションの sub の登録で検証され、異なる client_id は拒否される
 func TestClientAssertionIdentifiesTheClientWithoutClientID(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	post := func(t *testing.T, form url.Values, mutate func(map[string]any)) (int, string) {
 		t.Helper()
@@ -1244,6 +1256,7 @@ func TestClientAssertionIdentifiesTheClientWithoutClientID(t *testing.T) {
 //
 //spec:covers RFC7523-OPTIONAL-CLAIMS (optional), RFC7523-NBF (optional), RFC7523-AUD-ARRAY (optional): iat を省いたアサーションと aud が配列のアサーションでトークンを発行し、過去の nbf は受け入れ、未来の nbf は拒否する。
 func TestClientAssertionAcceptsOmittedOptionalClaimsAndAnAudienceArray(t *testing.T) {
+	t.Parallel()
 	fixture := newTokenIssuanceFixture(t)
 	post := func(t *testing.T, mutate func(map[string]any)) (int, string) {
 		t.Helper()

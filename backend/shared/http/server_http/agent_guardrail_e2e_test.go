@@ -45,6 +45,7 @@ func newGuardrailE2EFixture(t *testing.T) *agentRevocationFixture {
 
 //spec:covers REQ-OAUTH2-073, REQ-OAUTH2-074: 保存したポリシーが正式な /token の発行を止める
 func TestAgentGuardrailLimitsIssuanceThroughToken(t *testing.T) {
+	t.Parallel()
 	f := newGuardrailE2EFixture(t)
 	clientID := agentClientID("guarded-agent")
 	if status, body := f.putGuardrail(t, "guarded-agent", map[string]any{
@@ -71,6 +72,7 @@ func TestAgentGuardrailLimitsIssuanceThroughToken(t *testing.T) {
 //verify:operation PutAdminAgentGuardrailPolicy: 保存の応答とバージョン、400、404、409
 //verify:operation DeleteAdminAgentGuardrailPolicy: 削除の 204 と取得への反映
 func TestAdminAgentGuardrailPolicy(t *testing.T) {
+	t.Parallel()
 	f := newGuardrailE2EFixture(t)
 	status, saved := f.putGuardrail(t, "guarded-agent", map[string]any{"expected_version": "", "require_approval": true})
 	if status != http.StatusOK || saved["version"] == "" {
@@ -110,6 +112,7 @@ func TestAdminAgentGuardrailPolicy(t *testing.T) {
 //verify:operation PutAdminAgentGuardrailDefault: 既定の保存と 403
 //verify:operation DeleteAdminAgentGuardrailDefault: 既定の削除の 204
 func TestAdminAgentGuardrailScopesAndTenantDefault(t *testing.T) {
+	t.Parallel()
 	f := newGuardrailE2EFixture(t)
 	admin := f.adminToken
 	f.adminToken, _ = f.s.IssueApiToken(t, "default", apitokendomain.ScopeAgentsRead)

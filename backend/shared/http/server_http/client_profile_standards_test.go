@@ -43,6 +43,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -104,7 +105,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
 	tenancyModule := tenancy.NewMemoryModule()
 	tenants := tenancyModule.TenantRepo
-	keyStore, err := signingkeys.NewInMemoryKeyStore()
+	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +262,7 @@ func cpStrings(t *testing.T, claims map[string]any, field string) []string {
 //
 //spec:covers RFC7591-REGISTER (optional): クライアントメタデータを受け取り、`client_id` と
 func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 
 	metadata := map[string]any{
@@ -326,6 +328,7 @@ func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T
 //
 //spec:covers RFC8176-AMR (required): 実際に成立した認証方法を `amr` 値として記録することを
 func TestIDTokenRecordsOnlyTheAuthenticationMethodsThatActuallyHappened(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 	tokens := fixture.signIn(t, cpClientID, cpClientSecret)
 

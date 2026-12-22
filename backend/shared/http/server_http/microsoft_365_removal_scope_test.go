@@ -11,6 +11,7 @@ import (
 
 //spec:covers REQ-WSFEDERATION-001: ドメインの解除はアプリを消さないので、連携を変更する権限だけを求める。
 func TestMicrosoft365ApplicationRemovalScopes(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation())
 	path := "/realms/default/api/admin/v1/wsfed/entra-federations/app-id/domains/contoso.example"
 	for _, test := range []struct {

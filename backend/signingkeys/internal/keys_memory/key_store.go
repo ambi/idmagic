@@ -6,6 +6,7 @@ package keys_memory
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"strings"
 	"sync"
@@ -29,10 +30,22 @@ type tenantKeys struct {
 type InMemoryKeyStore struct {
 	mu       sync.RWMutex
 	byTenant map[string]*tenantKeys
+	newKey   KeySource
 }
 
+// KeySource は、署名鍵の素材にする RSA の秘密鍵を一つ返す。
+// 返す鍵は呼び出しごとに別の鍵でなければならない。同じ鍵を返すと、ローテーションの前後で kid が重なる。
+type KeySource func() (*rsa.PrivateKey, error)
+
 func NewInMemoryKeyStore() (*InMemoryKeyStore, error) {
-	return &InMemoryKeyStore{byTenant: map[string]*tenantKeys{}}, nil
+	return NewInMemoryKeyStoreWithKeySource(keysJOSE.GenerateRSAKey), nil
+}
+
+// NewInMemoryKeyStoreWithKeySource は、鍵を自分で生成せず source から受け取る鍵置き場を作る。
+// テストの組み立てが、生成済みの鍵を使い回して RSA の鍵生成を省くために使う。
+// 本番の組み立ては NewInMemoryKeyStore を使い、鍵をテナントと用途ごとに新しく生成する。
+func NewInMemoryKeyStoreWithKeySource(source KeySource) *InMemoryKeyStore {
+	return &InMemoryKeyStore{byTenant: map[string]*tenantKeys{}, newKey: source}
 }
 
 func (s *InMemoryKeyStore) GetActiveKey(ctx context.Context, _ time.Time) (*signingdomain.SigningKey, error) {
@@ -218,7 +231,11 @@ func (s *InMemoryKeyStore) createKey(tenantID string, usage signingdomain.KeyUsa
 	case signingdomain.ActiveKey(tk.keys) != nil && (signingdomain.RequiresPrepublication(usage, scopeID) || signingdomain.PreparedKey(tk.keys) != nil):
 		return signingdomain.RotationResult{}, signingdomain.ErrPrepublicationRequired
 	}
-	priv, jwk, _, kid, err := keysJOSE.GenerateRSAJWKPairFor(signingdomain.AlgorithmFor(usage))
+	material, err := s.newKey()
+	if err != nil {
+		return signingdomain.RotationResult{}, err
+	}
+	priv, jwk, _, kid, err := keysJOSE.RSAJWKPairFor(material, signingdomain.AlgorithmFor(usage))
 	if err != nil {
 		return signingdomain.RotationResult{}, err
 	}

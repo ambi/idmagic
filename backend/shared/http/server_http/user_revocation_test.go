@@ -14,6 +14,7 @@ import (
 
 //spec:covers REQ-SHAREDSIGNALS-012: 失効にする契機としない契機の両側
 func TestUserRevocationFor(t *testing.T) {
+	t.Parallel()
 	session := func(reason spec.SessionEndReason, actor string) spec.DomainEvent {
 		return &authdomain.SessionEnded{TenantID: "t", UserID: "u", ActorUserID: actor, Reason: reason}
 	}
@@ -64,6 +65,7 @@ func (r *recordingRevoker) RevokeUser(_ context.Context, revocation ssdomain.Use
 
 //spec:covers REQ-SHAREDSIGNALS-012: 記録を先に行い、反応の失敗で発行元を止めないこと
 func TestUserRevocationEmitRecordsBeforeReacting(t *testing.T) {
+	t.Parallel()
 	revoker := &recordingRevoker{err: errors.New("down")}
 	recorded := 0
 	emit := userRevocationEmit(func(spec.DomainEvent) {

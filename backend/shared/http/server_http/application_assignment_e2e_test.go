@@ -18,6 +18,7 @@ import (
 
 //spec:covers REQ-APPLICATION-007, EX-APPLICATION-007-02: 同じテナントに実在する User と Group だけを割り当て、存在しない主体と別テナントの主体は割当もイベントも残さず拒否する。
 func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		subjectType appdomain.AssignmentSubjectType

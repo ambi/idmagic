@@ -1,5 +1,5 @@
 const ciJobs = {
-  go: ['go-lint', 'go-test'],
+  go: ['go-lint', 'go-test', 'go-directory'],
   ui: ['ui'],
   browser: ['ui-e2e'],
   schema: ['schema-convergence'],

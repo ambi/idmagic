@@ -17,7 +17,6 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys/internal/signers_saml"
 	signingusecases "github.com/ambi/idmagic/backend/signingkeys/internal/usecases"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
@@ -26,6 +25,8 @@ import (
 // KeyStore は組み立て地点が選択する署名鍵の契約である。
 type KeyStore = signingports.KeyStore
 
+// NewInMemoryKeyStore は、テナントと用途ごとに鍵を新しく生成するメモリの鍵置き場を作る。
+// テストの組み立ては、生成済みの鍵を使い回す testing_keys の NewInMemoryKeyStore を使う。
 func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
 	return keys_memory.NewInMemoryKeyStore()
 }
@@ -34,22 +35,6 @@ func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
 func NewMemoryModule() Module {
 	store, _ := keys_memory.NewInMemoryKeyStore() // メモリの鍵ストアの作成は失敗しない。
 	return Module{KeyStore: store}
-}
-
-// NewDefaultTenantKeyStore は、default テナントと otherTenantIDs のテナントの鍵の集合を作った
-// メモリの鍵ストアを返す。テナントの作成を経ずに署名器を組み立てるテストが、テナントの作成と
-// 同じ操作で鍵を用意する。
-func NewDefaultTenantKeyStore(otherTenantIDs ...string) (*keys_memory.InMemoryKeyStore, error) {
-	store, err := keys_memory.NewInMemoryKeyStore()
-	if err != nil {
-		return nil, err
-	}
-	for _, tenantID := range append([]string{tenancydomain.DefaultTenantID}, otherTenantIDs...) {
-		if err := (Module{KeyStore: store}).ProvisionTenantKeys(context.Background(), tenantID, time.Now().UTC()); err != nil {
-			return nil, err
-		}
-	}
-	return store, nil
 }
 
 func NewKeyStore(ctx context.Context, pool postgres.DB) (signingports.KeyStore, error) {

@@ -36,6 +36,7 @@ import (
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -141,7 +142,7 @@ func newAuthCharacterization(t *testing.T) *authCharacterization {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,6 +279,7 @@ func assertCharacterized(t *testing.T, got, want characterizedResponse) {
 }
 
 func TestCharacterizeAdminAccessThroughTheSessionCookie(t *testing.T) {
+	t.Parallel()
 	t.Run("no credential", func(t *testing.T) {
 		h := newAuthCharacterization(t)
 		assertCharacterized(t, h.get(t, adminConsentPath, nil), authenticationRequired)
@@ -337,6 +339,7 @@ func TestCharacterizeAdminAccessThroughTheSessionCookie(t *testing.T) {
 }
 
 func TestCharacterizeAdminAccessThroughABearerToken(t *testing.T) {
+	t.Parallel()
 	adminToken := &oauthports.IntrospectionResult{
 		Active: true, JTI: "jti-1", ClientID: "client-1", Sub: "alice", Scope: "idmagic.admin",
 		Iat: time.Now().Unix(),
@@ -409,6 +412,7 @@ func TestCharacterizeAdminAccessThroughABearerToken(t *testing.T) {
 }
 
 func TestCharacterizeControlPlaneAccess(t *testing.T) {
+	t.Parallel()
 	t.Run("first user lookup fails", func(t *testing.T) {
 		h := newAuthCharacterization(t)
 		h.seedUser(t, "root", true, "system_admin")
@@ -433,6 +437,7 @@ func TestCharacterizeControlPlaneAccess(t *testing.T) {
 }
 
 func TestCharacterizeAdminActorResolution(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{adminKeysPath, apiTokensPath} {
 		t.Run(path+" first user lookup fails", func(t *testing.T) {
 			h := newAuthCharacterization(t)

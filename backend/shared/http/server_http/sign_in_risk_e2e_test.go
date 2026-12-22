@@ -97,6 +97,7 @@ func learnHome(t *testing.T, base string) *http.Client {
 //spec:covers REQ-AUTHENTICATION-046: 見慣れない端末と見慣れないネットワークのサインインは medium になり、SignInRiskDetected を発行し、UserAuthenticated に水準と信号を載せる。
 //spec:covers REQ-APPLICATION-016: IdMagic 自身の画面へのサインインで、min_sign_in_risk が medium の MFA の規則は、見慣れた端末では評価せず、見慣れない端末と見慣れないネットワークでは第二要素を求める。
 func TestRiskyDirectLoginRequiresTheSecondFactor(t *testing.T) {
+	t.Parallel()
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{
 		totpSecret: totpTestSecret, requireMFA: true, signInRisk: true,
 		defaultRules: []policydomain.SignInRule{riskRule(policydomain.SignInRiskMedium, false)},
@@ -196,6 +197,7 @@ func TestRiskyDirectLoginIsRefusedWithoutARemediation(t *testing.T) {
 
 //spec:covers REQ-APPLICATION-009: block_access の規則は、条件を満たすサインインをステップアップの機会なしに拒否し、AppAccessDeniedByPolicy を発行する。
 func TestRiskyFederationIsBlockedByTheApplicationPolicy(t *testing.T) {
+	t.Parallel()
 	srv, events := newTOTPServerWithEvents(t, totpServerOptions{
 		totpSecret: totpTestSecret, requireMFA: true, signInRisk: true,
 		defaultRules: []policydomain.SignInRule{},

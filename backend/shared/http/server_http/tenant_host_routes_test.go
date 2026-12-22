@@ -14,7 +14,7 @@ import (
 	oauth2signing "github.com/ambi/idmagic/backend/oauth2"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -68,6 +68,7 @@ func requestWithHost(host, target string) *http.Request {
 //
 //spec:covers EX-TENANCY-008-01: 未知の subdomain は default を含むどのテナントにも解決されず 404 になる。
 func TestUnknownSubdomainDoesNotResolveToDefaultTenant(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	rec := httptest.NewRecorder()
@@ -81,6 +82,7 @@ func TestUnknownSubdomainDoesNotResolveToDefaultTenant(t *testing.T) {
 //
 //spec:covers EX-TENANCY-006-03: realm prefix の無い /authorize は default テナントへ落ちず 404 tenant_not_found になる。
 func TestBareRouteOnBaseDomainIsNotATenantLocation(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	rec := httptest.NewRecorder()
@@ -95,6 +97,7 @@ func TestBareRouteOnBaseDomainIsNotATenantLocation(t *testing.T) {
 
 //spec:covers EX-TENANCY-007-01, EX-TENANCY-010-01: subdomain の Host から acme を解決し、issuer と endpoint URL を同じ host の正規ロケーションから組み立てる。
 func TestSubdomainTenantResolvesFromHost(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	rec := httptest.NewRecorder()
@@ -122,6 +125,7 @@ func TestSubdomainTenantResolvesFromHost(t *testing.T) {
 //
 //spec:covers EX-TENANCY-009-01, EX-TENANCY-009-02, EX-TENANCY-009-03: path と subdomain の各テナントは正規ロケーション以外から到達できず、同じ origin から別 realm へ越境できない。
 func TestTenantIsReachableOnlyAtItsCanonicalLocation(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	t.Run("subdomain tenant is absent on the path prefix route", func(t *testing.T) {
@@ -151,6 +155,7 @@ func TestTenantIsReachableOnlyAtItsCanonicalLocation(t *testing.T) {
 
 // base domain 未設定の配備では host 解決そのものが無効で、path 経路だけが残る。
 func TestWithoutTenantBaseDomainOnlyPathRoutingApplies(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "")
 
 	pathRoute := httptest.NewRecorder()
@@ -177,6 +182,7 @@ func TestWithoutTenantBaseDomainOnlyPathRoutingApplies(t *testing.T) {
 //
 //spec:covers EX-TENANCY-022-01: 大文字、ポート、末尾のドットを含む Host は、単独でも組み合わせても acme に解決する。
 func TestHostIsNormalizedBeforeMatching(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	for _, host := range []string{"ACME.idp.example", "acme.idp.example:8443", "acme.idp.example.", "ACME.IDP.EXAMPLE.:8443"} {
@@ -203,7 +209,8 @@ func TestHostIsNormalizedBeforeMatching(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-044-03: ホストルート形式のレルムの resource_metadata は、ホストルートの発行者配下にある /.well-known/oauth-protected-resource を指す。
 func TestBearerChallengeOnAHostRoutedRealmPointsAtTheHostRootMetadata(t *testing.T) {
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	t.Parallel()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

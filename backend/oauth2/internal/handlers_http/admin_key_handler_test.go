@@ -21,6 +21,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
@@ -47,7 +48,7 @@ func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signin
 	if actor != nil {
 		_ = userRepo.Save(context.Background(), actor)
 	}
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("acme")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("acme")
 	if err != nil {
 		t.Fatal(err)
 	}

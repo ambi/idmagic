@@ -66,6 +66,7 @@ func TestNormalizeContractOperations(t *testing.T) {
 }
 
 func TestAssembledRoutesMatchGeneratedOpenAPI(t *testing.T) {
+	t.Parallel()
 	e := echo.New()
 	Register(e, Deps{})
 
@@ -97,6 +98,7 @@ func TestAssembledRoutesMatchGeneratedOpenAPI(t *testing.T) {
 
 //spec:covers EX-TENANCY-003-02: テナント削除 operation は公開契約にも組み立て済み router にも存在しない。
 func TestAssembledRoutesExposeNoTenantDeleteOperation(t *testing.T) {
+	t.Parallel()
 	e := echo.New()
 	Register(e, Deps{})
 

@@ -169,6 +169,7 @@ func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ t
 //spec:covers REQ-OAUTH2-062: 上限までの許可、429 の本文と再試行指示、超過後の評価と業務作用の不実行
 //verify:operation ApproveResourceAccess: 429 の本文、no-store と Retry-After、窓の上限と復帰
 func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
+	t.Parallel()
 	limiter := newResourceAccessLimiter(2)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	token := f.approvedToken(t)
@@ -199,6 +200,7 @@ func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062: 入力不正と認証失敗は予算を消費せず、不許可の評価は消費し、提示トークンや資源では予算を分けない
 func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixtureWithLimiter(t, newResourceAccessLimiter(2))
 	token := f.approvedToken(t)
 	if w, _ := f.evaluate(t, evalResourceServerClient, "wrong", evalForm(token)); w.Code != http.StatusUnauthorized {
@@ -248,6 +250,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-063: 超過で止めた要求の DPoP 証明は次の窓で一度だけ使える
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
+	t.Parallel()
 	limiter := newResourceAccessLimiter(1)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	f.requireResourceDPoP(t)
@@ -289,6 +292,7 @@ func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: カウンターの障害と未配線で業務処理と評価イベントを起こさない
 //verify:operation ApproveResourceAccess: カウンター障害時の 429 と未配線時の 503 のエラー本文
 func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
+	t.Parallel()
 	for _, unavailable := range []bool{false, true} {
 		t.Run(fmt.Sprint(unavailable), func(t *testing.T) {
 			var limiter rlports.RateLimiter
@@ -332,6 +336,7 @@ func requireReason(t *testing.T, body map[string]any, reason string) {
 
 //spec:covers REQ-OAUTH2-062: 別のテナントのトークンの拒否
 func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
+	t.Parallel()
 	f := newResourceAccessFixture(t, "A1")
 	token, _, err := f.s.Signer.SignAccessToken(f.s.RealmContext(t, stack.OtherRealm), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A1")}, Sub: agentClientID("A1"),
@@ -347,6 +352,7 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 応答の再利用の禁止、許可の内容、申告した主体を使わないこと
 //verify:operation ApproveResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
 func TestEvaluateResourceAccessContract(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	token, _, err := f.s.Signer.SignAccessToken(f.s.RealmContext(t, "default"), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: agentClientID("A1")}, Sub: agentClientID("A1"),
@@ -390,6 +396,7 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 }
 
 func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	token := f.approvedToken(t)
 	for _, path := range []string{"/resource-access/evaluate", "/resource-access/tools"} {
@@ -406,6 +413,7 @@ func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-062: audience の不一致、未束縛のクライアント、Disabled の登録
 func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
+	t.Parallel()
 	f := newResourceAccessFixture(t, "A1")
 	now := time.Now().UTC()
 	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
@@ -447,6 +455,7 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	f.requireResourceDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)

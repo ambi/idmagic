@@ -45,9 +45,9 @@ import (
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -113,7 +113,7 @@ func newRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *refusal
 		})
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore(refusalOtherTenant)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(refusalOtherTenant)
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

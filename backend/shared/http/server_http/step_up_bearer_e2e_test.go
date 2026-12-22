@@ -19,6 +19,7 @@ import (
 //
 //spec:covers REQ-AUTHENTICATION-039: Bearer の要求を auth_time で判定し、古い認証とそのリフレッシュには 401 と insufficient_user_authentication、max_age を返してパスワードを変えず、新しい認証では変更を受け付けることを観測する。
 func TestBearerStepUpFollowsTheAuthenticationTimeOfTheToken(t *testing.T) {
+	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	scope := url.Values{"scope": {"openid profile offline_access idmagic.account"}}
 

@@ -10,6 +10,7 @@ import (
 
 //spec:covers REQ-OAUTH2-083, REQ-OAUTH2-124, REQ-AUTHORIZATION-016, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-019: 段階はツールの変更度で効き、対象で判定を変えない。縮小と取消は既発行のトークンにも次の評価から効き、拡大は次に発行するトークンから効く。
 func TestConnectionStageCoversToolsByImpact(t *testing.T) {
+	t.Parallel()
 	f := newStagedMcpGatewayFixture(t)
 	ctx := context.Background()
 	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)

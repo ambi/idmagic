@@ -18,6 +18,7 @@ import (
 
 //spec:covers REQ-SYSTEM-036: 正式な管理 API への同じキーの再送は同じ JWT とメタデータを返し、発行記録は一件だけになる。
 func TestAdminIdempotencyReplaysTheSameToken(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithIdempotency())
 	ctx := s.RealmContext(t, "default")
 	token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
@@ -79,6 +80,7 @@ func TestAdminIdempotencyReplaysTheSameToken(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: 対象の全操作で認可後、デコードと作用の前にキーの照合へ到達する。
 func TestEveryDeclaredAdminIdempotencyOperationUsesTheLedger(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithIdempotency())
 	ctx := s.RealmContext(t, "default")
 	tenantID := s.TenantID(t, "default")

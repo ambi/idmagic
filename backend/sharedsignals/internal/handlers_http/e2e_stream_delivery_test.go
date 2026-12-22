@@ -21,7 +21,7 @@ import (
 	sharedsignalspush "github.com/ambi/idmagic/backend/sharedsignals/internal/push_http"
 	sharedsignalssign "github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
@@ -82,7 +82,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 		t.Fatalf("stream=%+v err=%v", stream, err)
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

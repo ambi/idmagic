@@ -19,6 +19,7 @@ import (
 //
 //spec:covers REQ-TENANCY-011, REQ-TENANCY-027: tenants:write の API アクセストークンでのテナントの無効化、再開、正規ロケーションの切替が 401 invalid_token で拒否され、テナントの状態と正規ロケーションが変わらないことを固定する。
 func TestTenantLifecycleRefusesApiTokens(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens())
 	now := time.Now().UTC()
 	target := &tenancydomain.Tenant{

@@ -14,6 +14,7 @@ import (
 
 //spec:covers REQ-OAUTH2-052, REQ-OAUTH2-064: Gateway の登録なしで接続先を登録し、認可コードで発行したトークンを直接 MCP サーバーで検証する。
 func TestDirectMcpConnectionWithoutGateway(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	user := f.user(t, "direct-mcp-owner")
 	const resource = "https://direct.example/mcp"

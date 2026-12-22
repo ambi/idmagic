@@ -35,6 +35,7 @@ import (
 //
 //spec:covers REQ-PLATFORM-001, EX-PLATFORM-001-01: 管理 API による無効化 1 回で、利用者のステータスが disabled になり、既存セッションの `/api/auth/account` が 401 authentication_required、正しいパスワードの新規ログインが 401 invalid_credentials でセッションを作らず、所有 Agent 2 つの失効エポックが同じ時刻へ進んで発行済みトークンが `/introspect` で active=false になり、AgentAccessRevoked が Agent ごとに 1 件発行される。
 func TestAdminDisablingAUserClosesEveryPathToItAtOnce(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
 	agentIDs := []string{"A1", "A2"}
 	tokens := map[string]string{}
@@ -112,6 +113,7 @@ func TestAdminDisablingAUserClosesEveryPathToItAtOnce(t *testing.T) {
 //
 //spec:covers REQ-PLATFORM-002, EX-PLATFORM-002-01: 管理 API による削除の予約でステータスが pending_deletion になり、正しいパスワードのログインが 401 invalid_credentials でセッションを作らず、猶予期間内の管理 API による復元でステータスが active に戻って同じパスワードのログインが通る。
 func TestScheduledDeletionClosesLoginAndRestoreReopensIt(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow(), stack.WithApiTokens())
 	adminToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeUsersWrite)
 	if status, body := signInAttempt(t, s); status != http.StatusOK {

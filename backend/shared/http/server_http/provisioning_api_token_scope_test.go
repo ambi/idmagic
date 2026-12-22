@@ -32,6 +32,7 @@ func provisioningAPIRequestInRealm(t *testing.T, s *stack.Stack, realm, method, 
 
 //spec:covers EX-PROVISIONING-001-01: provisioning:read は接続一覧を参照でき、provisioning:write は接続を登録できる。
 func TestProvisioningScopesAllowOnlyTheirNamedOperations(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
 	readToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeProvisioningRead)
 	read := provisioningAPIRequest(t, s, http.MethodGet, "/api/admin/v1/provisioning/connections", readToken, "")
@@ -53,6 +54,7 @@ func TestProvisioningScopesAllowOnlyTheirNamedOperations(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-001-02: provisioning:read だけのトークンは接続登録を拒否し、接続を作らない。
 func TestProvisioningReadScopeCannotRegisterAConnection(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
 	readToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeProvisioningRead)
 	refused := provisioningAPIRequest(t, s, http.MethodPost, "/api/admin/v1/applications/app-1/provisioning", readToken,
@@ -74,6 +76,7 @@ func TestProvisioningReadScopeCannotRegisterAConnection(t *testing.T) {
 //
 //spec:covers EX-PROVISIONING-001-03: トークンのテナントとリクエスト先のテナントが一致しないとき、接続とプロビジョニングタスクの操作を 401 の InvalidAccessTokenError で拒否し、接続を作らない。
 func TestForeignTenantProvisioningTokenIsRejectedAsInvalid(t *testing.T) {
+	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
 	foreignRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeProvisioningRead)
 	foreignWrite, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeProvisioningWrite)

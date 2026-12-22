@@ -161,6 +161,7 @@ func assertSingleAuditEvent(t *testing.T, events []map[string]any, want map[stri
 
 //spec:covers REQ-TENANCY-012, EX-TENANCY-012-01: System 管理者がクォータを更新すると、システムの経路の監査イベント検索で、操作者、対象テナント、要求したリソースの名前を載せた TenantQuotaUpdated が 1 件読める
 func TestTenantQuotaUpdateIsReadableFromTheSystemAuditLog(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneAuditServer(t)
 
 	srv.put(t, "/api/admin/v1/tenants/"+controlPlaneAuditRealm+"/quota", `{"users":20000,"groups":5}`)
@@ -174,6 +175,7 @@ func TestTenantQuotaUpdateIsReadableFromTheSystemAuditLog(t *testing.T) {
 
 //spec:covers REQ-TENANCY-011, EX-TENANCY-011-01: System 管理者が正規ロケーションを切り替えると、システムの経路の監査イベント検索で、操作者、対象テナント、切り替える前と後の endpoint_style を載せた TenantEndpointStyleChanged が 1 件読める
 func TestTenantEndpointStyleSwitchIsReadableFromTheSystemAuditLog(t *testing.T) {
+	t.Parallel()
 	srv := newControlPlaneAuditServer(t)
 
 	srv.put(t, "/api/admin/v1/tenants/"+controlPlaneAuditRealm+"/endpoint-style", `{"endpoint_style":"subdomain"}`)

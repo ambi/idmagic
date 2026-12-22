@@ -8,6 +8,7 @@ import (
 
 //spec:covers REQ-OAUTH2-062: Gateway の拒否と評価不能を記録し、申告の不正な形は 400 で拒否する。
 func TestApprovalEndpointRejectsGatewayRuleResults(t *testing.T) {
+	t.Parallel()
 	f := newApprovedOperationFixture(t)
 	token := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
 	for name, raw := range map[string]string{

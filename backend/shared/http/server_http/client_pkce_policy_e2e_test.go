@@ -11,6 +11,7 @@ import (
 
 //spec:covers REQ-OAUTH2-005, REQ-OAUTH2-035, REQ-OAUTH2-014, RFC9700-PKCE-CONFIDENTIAL: 公開登録した confidential の非 PKCE フローと、管理 API による必須化をトークン取得まで確認する。
 func TestRegisteredConfidentialClientUsesPKCEPolicy(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	f.user(t, "pkce-policy-user")
 	clientID, key := f.keyClient(t, "openid profile", "authorization_code")
@@ -58,6 +59,7 @@ func TestRegisteredConfidentialClientUsesPKCEPolicy(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-016, REQ-OAUTH2-035, REQ-OAUTH2-005: 登録と管理 API の設定を保存し、public の明示 false でも PKCE の省略を拒否する。
 func TestClientPKCESettingsAreReturnedByRegistration(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	for _, tt := range []struct {
 		name, path, clientType string
@@ -112,6 +114,7 @@ func assertRefusedAtSetupRedirect(t *testing.T, response *http.Response, want st
 
 //spec:covers REQ-OAUTH2-016, REQ-OAUTH2-035: scope を省いて動的登録か管理 API で作成したクライアントは、discovery が広告する標準の利用者情報のスコープと、refresh_token のグラントがあれば offline_access を、登録し直さずに要求できる。IdMagic 固有のスコープは既定に入らない。
 func TestDynamicClientWithoutScopeMayRequestTheStandardScopes(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t)
 	f.user(t, "default-scope-user")
 	registered := f.request(t, http.MethodPost, "/register", map[string]any{

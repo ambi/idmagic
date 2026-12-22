@@ -139,6 +139,7 @@ func (c *directoryConnectorClient) send(path string, body any) *httptest.Respons
 //verify:operation SendDirectoryUserBatch: 正規位置の Connector API が項目から User を作る。
 //verify:operation CompleteDirectoryIngestionRun: 正規位置の Connector API が 200 で実行を完了する。
 func TestDirectoryConnectorThroughTheRouter(t *testing.T) {
+	t.Parallel()
 	s := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(), testing_stack.WithSCIM())
 	connector := enrollDirectoryConnector(t, s)
 	if want := testing_stack.Issuer + "/realms/default/directory-connector/v1"; connector.audience != want {

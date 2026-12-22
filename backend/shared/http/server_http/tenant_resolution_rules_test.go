@@ -76,6 +76,7 @@ func assertTenantNotFound(t *testing.T, rec *httptest.ResponseRecorder) {
 //
 //spec:covers EX-TENANCY-022-02: 二段のラベルを持つ Host は、右のラベルが実在の realm でも解決されず 404 tenant_not_found になる。
 func TestMultiLabelHostDoesNotResolveToTheInnerRealm(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	// 対照: 一段のラベルなら同じ realm に解決する。
@@ -90,6 +91,7 @@ func TestMultiLabelHostDoesNotResolveToTheInnerRealm(t *testing.T) {
 //
 //spec:covers EX-TENANCY-023-01: 無効な subdomain テナントへ path で到達すると、存在しない realm と同じ 404 本文になる。
 func TestDisabledTenantOffItsCanonicalLocationLooksAbsent(t *testing.T) {
+	t.Parallel()
 	e := disabledTenantFixture(t)
 
 	disabled := serve(e, "idp.example", "/realms/acme/.well-known/openid-configuration")
@@ -104,6 +106,7 @@ func TestDisabledTenantOffItsCanonicalLocationLooksAbsent(t *testing.T) {
 //
 //spec:covers EX-TENANCY-023-02: 無効な path テナントの公開ブランド設定の経路は 400 invalid_request を返し、ブランド設定を返さない。
 func TestDisabledTenantRefusesNonProtocolRoutes(t *testing.T) {
+	t.Parallel()
 	e := disabledTenantFixture(t)
 
 	for _, target := range []string{"/realms/beta/api/branding", "/realms/beta/.well-known/openid-configuration"} {
@@ -129,6 +132,7 @@ func TestDisabledTenantRefusesNonProtocolRoutes(t *testing.T) {
 //
 //spec:covers EX-TENANCY-024-01: 解決に成功した応答は Vary: Host を持つ。
 func TestResolvedTenantResponsesVaryByHost(t *testing.T) {
+	t.Parallel()
 	e := hostRoutingFixture(t, "idp.example")
 
 	for _, request := range []struct{ host, target string }{

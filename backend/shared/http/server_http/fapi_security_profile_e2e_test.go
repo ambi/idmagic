@@ -42,6 +42,7 @@ import (
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -124,7 +125,7 @@ func newFapiProfileFixture(t *testing.T) *fpFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,6 +368,7 @@ func fpAccessTokenClaims(t *testing.T, body string) map[string]any {
 //
 //spec:covers FAPI2-PAR-PKCE: プロファイルを選んだクライアントの認可リクエストが PAR 経由に
 func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
+	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	status, body := fixture.authorize(t, fpFapiClientID)
@@ -391,6 +393,7 @@ func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
 //
 //spec:covers FAPI2-CLIENT-AUTH: プロファイルを選んだクライアントが共有シークレットで認証
 func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testing.T) {
+	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 	jwks := map[string]any{"keys": []any{map[string]any{
 		"kty": "RSA", "kid": "registered-key",
@@ -463,6 +466,7 @@ func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testin
 //
 //spec:covers FAPI2-SENDER-CONSTRAINT: プロファイルを選んだクライアントが、送信者制約の証拠を
 func TestFapi2ClientCannotObtainAnUnconstrainedAccessToken(t *testing.T) {
+	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	status, body := fixture.tokenWithoutProof(t, fpFapiClientID)
@@ -494,6 +498,7 @@ func TestFapi2ClientCannotObtainAnUnconstrainedAccessToken(t *testing.T) {
 //
 //spec:covers FAPI2-PROFILE-SELECTION: 追加制約がプロファイルを選んだクライアントだけに掛かる
 func TestNonFapi2ClientKeepsWorkingWithoutTheProfileConstraints(t *testing.T) {
+	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	// PAR を経由しない認可リクエストが通る。

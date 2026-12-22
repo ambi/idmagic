@@ -19,6 +19,7 @@ import (
 //verify:operation ListMyAccessReviews: 他人の回答を拒否した後も本人の項目が未回答のまま返る。
 //verify:operation DecideAccessReview: 本人の判断を保存し、他人の 403 と確定した判断の変更の 409 を観測する。
 func TestAccessReviewPublicSetupAndReviewerBoundary(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessReviews())
 	reviewer := f.user(t, "reviewer")
 	other := f.user(t, "other-reviewer")
@@ -65,6 +66,7 @@ func TestAccessReviewPublicSetupAndReviewerBoundary(t *testing.T) {
 //spec:covers REQ-IDGOVERNANCE-027: 開始前の計画は一覧から除き、開始済みの計画と回を残す。
 //verify:operation DeleteAccessReviewPlan: 開始前は 204、古いリビジョンと開始後は 409 を返す。
 func TestDeleteAccessReviewPlanRejectsStartedPlan(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessReviews())
 	reviewer := f.user(t, "reviewer")
 	group := f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Review group"}, f.admin, http.StatusCreated)

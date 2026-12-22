@@ -134,6 +134,7 @@ func withSystemConsoleCSRF(token string) func(*http.Request) {
 //
 //spec:covers REQ-TENANCY-012 / REQ-PLATFORM-004 / EX-PLATFORM-004-01 / EX-PLATFORM-004-02: セッション Cookie
 func TestUpdateTenantQuotaRejectsCookieSessionWithoutCSRF(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, code string
 		mutate     func(*http.Request)
@@ -171,6 +172,7 @@ func TestUpdateTenantQuotaRejectsCookieSessionWithoutCSRF(t *testing.T) {
 //
 //spec:covers REQ-TENANCY-012, EX-TENANCY-012-01: 正しい Origin と double-submit された CSRF トークンを持つ
 func TestUpdateTenantQuotaAcceptsSystemConsoleSessionWithCSRF(t *testing.T) {
+	t.Parallel()
 	srv := newQuotaCsrfServer(t)
 
 	rec := srv.updateQuota(withSystemConsoleCSRF("console-token"))
@@ -188,6 +190,7 @@ func TestUpdateTenantQuotaAcceptsSystemConsoleSessionWithCSRF(t *testing.T) {
 // 与えないサーバーでも 403 が返る。新しい状態変更ルートを検査なしで足すと、この
 // 表に追加した時点で落ちる。
 func TestTenancyStateChangingAdminRoutesVerifyBrowserRequests(t *testing.T) {
+	t.Parallel()
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",

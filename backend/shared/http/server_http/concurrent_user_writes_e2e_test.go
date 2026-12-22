@@ -58,6 +58,7 @@ func loadAlice(t *testing.T, users userports.UserRepository) *userdomain.User {
 
 //spec:covers REQ-IDMANAGEMENT-010: ログインが最終ログインを記録する直前に管理者が User を無効化しても、ログインの記録が無効化を書き戻さず、User が Disabled のまま残ること。
 func TestLoginKeepsADisableMadeWhileItRecordsTheLogin(t *testing.T) {
+	t.Parallel()
 	race := &disableBeforeNextWrite{}
 	srv, users, _ := newPasswordExpiryServer(t, passwordExpiryOptions{
 		wrapUsers: func(inner userports.UserRepository) userports.UserRepository {
@@ -91,6 +92,7 @@ func TestLoginKeepsADisableMadeWhileItRecordsTheLogin(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-024: パスワードの変更が新しいハッシュを保存する直前に管理者が User を無効化しても、変更が無効化を書き戻さず、新しいパスワードと update_password の解除だけが残ること。
 func TestPasswordChangeKeepsADisableMadeWhileItSavesTheHash(t *testing.T) {
+	t.Parallel()
 	race := &disableBeforeNextWrite{}
 	srv, users, _ := newPasswordExpiryServer(t, passwordExpiryOptions{
 		maxAgeDays: 90, passwordChangedDaysAgo: 91,

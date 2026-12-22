@@ -26,6 +26,7 @@ var wresultField = regexp.MustCompile(`name="wresult" value="([^"]*)"`)
 //spec:covers REQ-SOURCING-016: Connector の項目の on_premises_immutable_id を、Entra の定型設定がそのまま ImmutableID として発行できる User の組み込みの属性に保存すること。
 //spec:covers REQ-WSFEDERATION-001: 組み込みの on_premises_immutable_id を sourceAnchor の属性とする Entra の構成を、取り込んだ User があるテナントで受け付けること。
 func TestEntraSignInForADirectoryIngestedUser(t *testing.T) {
+	t.Parallel()
 	s := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(),
 		testing_stack.WithSCIM(), testing_stack.WithWsFederation())
 	connector := enrollDirectoryConnector(t, s)

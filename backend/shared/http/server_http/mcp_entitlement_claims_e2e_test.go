@@ -11,6 +11,7 @@ import (
 
 //spec:covers REQ-APPLICATION-023, REQ-OAUTH2-138: 接続先の選択と現在の利用者の割当を、ID トークンの段階のクレームに反映する。
 func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
+	t.Parallel()
 	f := newAIApplicationPath(t)
 	userID := f.user(t, "gateway-user")
 	f.request(t, http.MethodPost, "/api/admin/v1/applications/"+f.appID+"/assignments", map[string]any{

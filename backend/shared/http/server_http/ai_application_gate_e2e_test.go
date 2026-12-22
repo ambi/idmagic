@@ -75,6 +75,7 @@ func (f *aiApplicationPath) authorize(t *testing.T, username string, extra map[s
 //
 //spec:covers REQ-OAUTH2-121, REQ-OAUTH2-122, REQ-APPLICATION-011: 接続先が許可した AI アプリは、割当のある利用者にだけ、resource の接続先へのトークンを得る
 func TestAIApplicationTokensFollowConnectionAssignment(t *testing.T) {
+	t.Parallel()
 	f := newAIApplicationPath(t)
 	assigned := f.user(t, "ai-assigned")
 	f.user(t, "ai-unassigned")
@@ -135,6 +136,7 @@ func TestAIApplicationTokensFollowConnectionAssignment(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-122: AI アプリのデバイスコードは、トークン要求の resource の接続先に割当のある利用者にだけ交換できる
 func TestAIApplicationDeviceFlowChecksResourceAtTokenRequest(t *testing.T) {
+	t.Parallel()
 	f := newAIApplicationPath(t)
 	assigned := f.user(t, "ai-device-assigned")
 	f.user(t, "ai-device-unassigned")

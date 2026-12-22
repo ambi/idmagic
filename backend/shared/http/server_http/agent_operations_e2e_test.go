@@ -12,6 +12,7 @@ import (
 
 //spec:covers REQ-OAUTH2-083, REQ-OAUTH2-124, REQ-AUTHORIZATION-016: 正式な登録からモデル発行なしで、割当の段階を段階のスコープとして発行し、段階を超える変更度のツールと取消後の旧トークンを拒否する。
 func TestAgentOperationStagesPublicSetup(t *testing.T) {
+	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
 	f.request(t, http.MethodGet, "/api/admin/v1/authorization/model", nil, f.admin, http.StatusNotFound)
 	owner := f.user(t, "stage-owner")

@@ -10,6 +10,7 @@ import (
 
 //spec:covers REQ-SIGNINGKEYS-016, EX-SIGNINGKEYS-016-01: 起動時の確認だけを終えた default テナントで、最初の署名の前に取得した JWKS だけを使い、その後に発行された RS256 の ID トークンと PS256 のアクセストークンを検証できること。
 func TestJWKSFetchedBeforeFirstSignatureVerifiesIssuedTokens(t *testing.T) {
+	t.Parallel()
 	fixture := newClientProfileFixture(t)
 	jwksBeforeSigning := getJSON[map[string]any](t, http.DefaultClient, fixture.base+"/jwks")
 

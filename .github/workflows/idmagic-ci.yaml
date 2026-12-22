@@ -12,6 +12,9 @@ jobs:
   plan:
     name: Plan verification groups
     runs-on: ubuntu-latest
+    env:
+      # bun だけで足りる。mise run の自動インストールに任せると、使わない sqlc のソースビルドなどで 90 秒ほど待つ。
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     outputs:
       plan: ${{ steps.selection.outputs.plan }}
       go: ${{ steps.selection.outputs.go }}
@@ -37,8 +40,10 @@ jobs:
   verify:
     name: Verify specification, backend, and UI
     runs-on: ubuntu-latest
-    needs: [plan, spec, go-lint, go-test, ui, ui-e2e, schema-convergence]
+    needs: [plan, spec, go-lint, go-test, go-directory, ui, ui-e2e, schema-convergence]
     if: ${{ always() }}
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,10 +92,30 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
+      # 依存のコンパイル結果と解析結果を再利用する。鍵は依存と道具の版だけで決め、
+      # 保存は main への push に限る。PR は main の結果を読むだけで、キャッシュを増やさない。
+      - name: Restore Go caches
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: go-lint-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
       - name: Go lint
         run: mise run lint-go
       - name: OpenLDAP test lint
         run: mise run lint-go-openldap
+      - name: Save Go caches
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   go-test:
     name: Test Go
@@ -110,18 +135,18 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
+      - name: Restore Go caches
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-test-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
       - name: Install dependencies
         run: mise run setup-tools
       - name: Test Go
         run: mise run test-go
-      - name: OpenLDAP adapter integration tests
-        run: mise run test-go-openldap-integration
-      - name: Directory Connector E2E
-        run: mise run test-go-openldap-e2e
-      - name: Active Directory dialect against Samba AD
-        run: mise run test-go-sambaad
-      - name: Kerberos tickets against Samba AD
-        run: mise run test-kerberos-ad
       - name: Verify generated Go references
         run: |
           mise run check-config-reference
@@ -130,6 +155,57 @@ jobs:
       - name: Publish verification results
         if: ${{ !cancelled() }}
         run: mise run report-verification -- .verification/test-go.json
+      - name: Upload verification evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-evidence
+          path: .verification/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Save Go caches
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # 実ディレクトリを使う専用試験は、通常の Go テストと並行に動かして完了時刻から外す。
+  # 選択は Go と同じにし、共有の組み立てや設定の変更による波及を取りこぼさない。
+  go-directory:
+    name: Test Go against real directories
+    needs: [plan]
+    if: ${{ needs.plan.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      GOFLAGS: -count=1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+      - name: Restore Go caches
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-directory-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
+      - name: Install dependencies
+        run: mise run setup-tools
+      - name: OpenLDAP adapter integration tests
+        run: mise run test-go-openldap-integration
+      - name: Directory Connector E2E
+        run: mise run test-go-openldap-e2e
+      - name: Active Directory dialect against Samba AD
+        run: mise run test-go-sambaad
+      - name: Kerberos tickets against Samba AD
+        run: mise run test-kerberos-ad
       - name: Publish OpenLDAP integration results
         if: ${{ !cancelled() }}
         run: mise run report-verification -- .verification/test-go-openldap-integration.json
@@ -139,14 +215,22 @@ jobs:
       - name: Publish Samba AD integration results
         if: ${{ !cancelled() }}
         run: mise run report-verification -- .verification/test-go-sambaad.json
-      - name: Upload verification evidence
+      - name: Upload directory verification evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: verification-evidence
+          name: directory-verification-evidence
           path: .verification/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Save Go caches
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   ui:
     name: Verify UI
@@ -180,11 +264,17 @@ jobs:
 
   # ブラウザー E2E はローカルの標準ゲートから外してある。スタック起動を要求するのは
   # このテストだけであり、静的検査と単体テストのたびに毎回払う費用ではない。後退検出はここが持つ。
+  # 各分割がスタックを起動し、記録したファイルごとの所要時間で釣り合うようにファイルを分ける。
+  # matrix のどれか一つが失敗、取消、欠落しても、needs の結果は成功にならない。
   ui-e2e:
-    name: Run the browser end-to-end tests
+    name: Run the browser end-to-end tests (${{ matrix.shard }}/4)
     needs: [plan]
     if: ${{ needs.plan.outputs.browser == 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -192,10 +282,26 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
+      - name: Restore Go caches
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ui-e2e-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
       - name: Install dependencies
         run: mise run setup
       - name: Test UI (End-to-end)
-        run: mise run test-ui-e2e
+        run: mise run test-ui-e2e -- --shard=${{ matrix.shard }}/4 --timings=tests/e2e/timings.json
+      - name: Save Go caches
+        if: ${{ matrix.shard == 1 && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   schema-convergence:
     name: Verify psqldef schema convergence

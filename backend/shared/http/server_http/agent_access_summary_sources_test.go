@@ -101,6 +101,7 @@ func readSummarySources(t *testing.T, d Deps) *httptest.ResponseRecorder {
 
 //spec:covers REQ-IDMANAGEMENT-106: 材料の失敗と未配線は部分成功を返さない。
 func TestAgentAccessSummaryRefusesIncompleteSources(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*Deps){
 		"agent read": func(d *Deps) {
 			d.IdManagement.AgentRepo = summaryFailingAgents{AgentRepository: d.IdManagement.AgentRepo}
@@ -129,6 +130,7 @@ func TestAgentAccessSummaryRefusesIncompleteSources(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-106: 多数の無関係な付与を含むテナントでも対象の材料だけを返し、欠落した束縛先を示す。
 func TestAgentAccessSummaryWithLargeTenant(t *testing.T) {
+	t.Parallel()
 	d := summarySourceDeps(t)
 	now := time.Now().UTC()
 	for i := range 10000 {

@@ -22,6 +22,7 @@ import (
 //spec:covers EX-SYSTEM-002-03, EX-SYSTEM-001-02: 永続化依存へ到達できないとき受付可否は 503 unavailable を返し、生存確認は 200 healthy を維持すること。
 //verify:operation ReadinessProbe: 依存の異常に対応する 503 の JSON 本文
 func TestReadinessReportsDependencyFailure(t *testing.T) {
+	t.Parallel()
 	var started atomic.Bool
 	started.Store(true)
 	d := Deps{
@@ -61,6 +62,7 @@ func TestReadinessReportsDependencyFailure(t *testing.T) {
 
 //verify:operation ReadinessProbe: 依存が正常な場合の 200 の JSON 本文
 func TestReadinessReportsHealthyDependencies(t *testing.T) {
+	t.Parallel()
 	var started atomic.Bool
 	started.Store(true)
 	d := Deps{

@@ -20,6 +20,20 @@ describe('重い検査の定期実行', () => {
     expect(Object.keys(parsed.on).sort()).toEqual(['schedule', 'workflow_dispatch'])
   })
 
+  it('Go のカバレッジを定期実行だけで計測し、プロファイルと関数ごとの集計を artifact に残す', async () => {
+    const scheduled = await parse('idmagic-scheduled.yaml')
+    const job = scheduled.jobs['go-coverage']!
+    const run = (job.steps ?? []).map((step) => step.run ?? '')
+    expect(run.some((line) => line.includes('mise run test-go-cover'))).toBe(true)
+    const upload = (job.steps ?? []).find((step) =>
+      step.uses?.startsWith('actions/upload-artifact@'),
+    ) as { with?: { path?: string } } | undefined
+    expect(upload?.with?.path).toContain('coverage.out')
+    expect(upload?.with?.path).toContain('coverage-func.txt')
+    const ci = steps(await parse('idmagic-ci.yaml'))
+    expect(ci.some((step) => step.run?.includes('test-go-cover'))).toBe(false)
+  })
+
   it('Envoy の試験と CodeQL を定期実行だけが持つ', async () => {
     const scheduled = steps(await parse('idmagic-scheduled.yaml'))
     expect(scheduled.some((step) => step.run === 'mise run test-envoy-mcp-gateway')).toBe(true)

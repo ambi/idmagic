@@ -24,6 +24,7 @@ import (
 //
 //spec:covers RFC7521-CLIENT-ID-OPTIONAL (optional), RFC7521-CLIENT-ID-MISMATCH (optional): PAR、イントロスペクション、失効、デバイス認可、CIBA が client_id を省いたアサーションをアサーションの sub のクライアントとして認証し、異なる client_id は invalid_client で拒否する。
 func TestClientAssertionWithoutClientIDAuthenticatesAtEveryClientEndpoint(t *testing.T) {
+	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	audience := nigIssuer + "/realms/default"
 	post := func(t *testing.T, path string, form url.Values, clientID string) (int, map[string]any) {

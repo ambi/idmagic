@@ -8,9 +8,7 @@ import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.
 // 単体テストで書けるのは「クラス名が付いている」までなので、この 2 件は E2E が持つ。
 // 残る 2 件 (WCAG22-LABELS-ERRORS / WCAG22-STATUS) は認証画面、アカウントポータル、共通部品の単体テストが持つ。
 //
-// キーの送り方には条件がある。`press("Tab")` と `press("Enter")` は WebKit の編集コマンドへ
-// 写像されるので、ボタンの上では何も起きず、Tab ではフォーカスが 1 つも動かない。生の文字
-// (`"\t"` と `" "`) は raw keyDown/keyUp へ落ちるため、実際の走査と活性化になる。
+// キーの送り方と、結果を読む前の待ち合わせは keyboard.ts が定める。
 import { expect, test } from 'bun:test'
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
@@ -23,9 +21,7 @@ import {
   waitForPage,
   waitForUrl,
 } from './fixtures'
-
-const TAB = '\t'
-const ACTIVATE = ' '
+import { ACTIVATE, pressTab, SETTLE_ANIMATIONS, settleFrames, waitForCondition } from './keyboard'
 
 type FocusReport = {
   label: string
@@ -52,11 +48,11 @@ async function activeLabel(view: Bun.WebView): Promise<string> {
  */
 async function tabUntil(view: Bun.WebView, match: string, limit = 24): Promise<void> {
   const test = `(() => { const el = document.activeElement; return el ? Boolean(${match}) : false })()`
+  // 直前の活性化 (ダイアログを開くなど) が焦点を動かし終えてから読み始める。
+  await settleFrames(view)
   for (let pressed = 0; pressed <= limit; pressed++) {
     if ((await view.evaluate(test)) === true) return
-    await view.press(TAB)
-    // 走査の反映は次のフレームなので、読む前に 1 拍おく。
-    await Bun.sleep(40)
+    await pressTab(view)
   }
   throw new Error(
     `キーボードの走査が ${limit} 回で ${match} に届かなかった。最後の焦点=${await activeLabel(view)}`,
@@ -64,12 +60,12 @@ async function tabUntil(view: Bun.WebView, match: string, limit = 24): Promise<v
 }
 
 /**
- * いま出ている画面のフォーカス表示を測る。`focus()` の直後は遷移の途中なので、値が落ち着く
- * まで待ってから読む。待たずに読むと、透明なリング (遷移の初期フレーム) を「表示が無い」と
+ * いま出ている画面のフォーカス表示を測る。`focus()` の直後は遷移の途中なので、要素の遷移が
+ * 終わってから読む。途中で読むと、透明なリング (遷移の初期フレーム) を「表示が無い」と
  * 読み違える。
  */
 const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 350))
+  const settle = ${SETTLE_ANIMATIONS}
   const paint = (el) => {
     const style = getComputedStyle(el)
     return {
@@ -94,14 +90,14 @@ const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async 
 
   const elements = [...document.querySelectorAll(${JSON.stringify(selector)})].slice(${start}, ${end})
   document.activeElement?.blur?.()
-  await settle()
+  await settle(elements)
   const base = elements.map(paint)
 
   const report = []
   for (let index = 0; index < elements.length; index++) {
     const el = elements[index]
     el.focus()
-    await settle()
+    await settle([el])
     const focusable = document.activeElement === el
     const focused = paint(el)
     const before = base[index]
@@ -116,7 +112,7 @@ const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async 
     const box = el.getBoundingClientRect()
     const topmost = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
     el.blur()
-    await settle()
+    await settle([el])
     report.push({
       label: label(el), focusable, indicator,
       obscured: !(topmost === el || el.contains(topmost)),
@@ -248,7 +244,11 @@ test('admin user table and confirmation dialog can be operated with the keyboard
     await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 60)
     await tabUntil(view, `el.matches('table button[aria-pressed="false"]')`, 60)
     await view.press(ACTIVATE)
-    expect(await view.evaluate(`document.activeElement.getAttribute('aria-pressed')`)).toBe('true')
+    await waitForCondition(
+      view,
+      `document.activeElement?.getAttribute('aria-pressed') === 'true'`,
+      '焦点のある行の選択',
+    )
     const report = await measureFocus(
       view,
       'table button[aria-pressed="true"], nav a[aria-current="page"]',
@@ -272,10 +272,9 @@ test('admin user table and confirmation dialog can be operated with the keyboard
     await view.press(ACTIVATE)
     await tabUntil(view, `el.closest('[role="dialog"]') && el.tagName === 'BUTTON'`, 10)
     for (let index = 0; index < 4; index++) {
-      await view.press(TAB)
-      await Bun.sleep(40)
+      await pressTab(view)
       expect(
-        await view.evaluate(`Boolean(document.activeElement.closest('[role="dialog"]'))`),
+        await view.evaluate(`Boolean(document.activeElement?.closest('[role="dialog"]'))`),
       ).toBe(true)
     }
     const dialogFocus = await measureFocus(view, '[role="dialog"] button')
@@ -291,10 +290,16 @@ test('admin user table and confirmation dialog can be operated with the keyboard
       4,
     )
     await view.press(ACTIVATE)
-    await Bun.sleep(350)
-    expect(await view.evaluate(`document.querySelector('[role="dialog"]') === null`)).toBe(true)
-    expect(await view.evaluate(`document.activeElement.textContent.trim()`)).toBe(
-      adminUsersDictionary.en.disableAccount,
+    // 閉じる遷移が終わってダイアログが外れ、焦点が開いたボタンへ戻るのを待つ。
+    await waitForCondition(
+      view,
+      `document.querySelector('[role="dialog"]') === null`,
+      '取り消したダイアログの消去',
+    )
+    await waitForCondition(
+      view,
+      `document.activeElement?.textContent.trim() === ${JSON.stringify(adminUsersDictionary.en.disableAccount)}`,
+      '開いたボタンへの焦点の復帰',
     )
   } finally {
     view.close()

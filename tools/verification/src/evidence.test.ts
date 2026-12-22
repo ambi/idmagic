@@ -17,7 +17,6 @@ const reference: TestReference = {
   package: 'example/backend/demo/handlers_http',
   name: 'TestContract',
   path: 'backend/demo/handlers_http/contract_test.go',
-  normativeIds: ['REQ-DEMO-001'],
   operationIds: ['Create'],
 }
 const operations = [{ operationId: 'Create', state: 'unverified' as const, reasons: ['dynamic'] }]
@@ -62,9 +61,9 @@ test('fuzz: 宣言した操作だけを受理し、ID と構文を改変した�
       references: [{ name: 'TestContract', operationId: id }],
       findings: [],
     })
-    expect(
-      collectReferences('example', [{ path: reference.path, source: valid }], [], [id]),
-    ).toEqual([{ ...reference, normativeIds: [], operationIds: [id] }])
+    expect(collectReferences('example', [{ path: reference.path, source: valid }], [id])).toEqual([
+      { ...reference, operationIds: [id] },
+    ])
     for (const broken of [
       `//verify:operation ${id}Extra: 本文と状態コード`,
       `//verify:operation ${id}`,
@@ -75,7 +74,7 @@ test('fuzz: 宣言した操作だけを受理し、ID と構文を改変した�
       const result = collectOperationReferences(source, [id])
       expect(result.references).toEqual([])
       expect(result.findings).toHaveLength(1)
-      expect(collectReferences('example', [{ path: reference.path, source }], [], [id])).toEqual([])
+      expect(collectReferences('example', [{ path: reference.path, source }], [id])).toEqual([])
     }
   }
 })
@@ -149,9 +148,9 @@ test('結果キャッシュから返したパッケージを、再生された�
   )
 })
 
-test('規範参照だけがあり実行イベントがないテストは未実行のまま残る', () => {
+test('契約テストの参照だけがあり実行イベントがないテストは未実行のまま残る', () => {
   const facts = referenceResults([reference], [])
-  expect(facts[0]).toMatchObject({ normativeIds: ['REQ-DEMO-001'], state: 'not-run' })
+  expect(facts[0]).toMatchObject({ operationIds: ['Create'], state: 'not-run' })
   expect(evaluateVerification(operations, new Set(['Create']), facts, [], false)).toEqual([
     'Create: no successful contract test for changed unverified operation',
   ])
@@ -208,7 +207,7 @@ test('DB パッケージのテストがゼロ、スキップ、起動失敗な�
   expect(databaseResults([pkg], success, executionResults(success))[0]?.state).toBe('verified')
 })
 
-test('規範参照と代替証拠をテストの直上の宣言から独立して導く', () => {
+test('代替証拠をテストの直上の宣言から導き、規範 ID の宣言に左右されない', () => {
   const source = `package demo
 // REQ-DEMO-002 は別項目の担当。
 //spec:covers REQ-DEMO-001: 拒否後の状態
@@ -222,12 +221,7 @@ func TestRead(t *testing.T) {
   t.Skip("unavailable")
 }
 `
-  const refs = collectReferences(
-    'example',
-    [{ path: reference.path, source }],
-    ['REQ-DEMO-001', 'REQ-DEMO-002'],
-    ['Create', 'Read'],
-  )
+  const refs = collectReferences('example', [{ path: reference.path, source }], ['Create', 'Read'])
   expect(refs).toEqual([reference, { ...reference, name: 'TestRead', operationIds: ['Read'] }])
 })
 
