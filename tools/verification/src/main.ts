@@ -2,8 +2,6 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { repositoryGoFiles } from '../../check/src/repository-inputs.ts'
-import { readWorkingTree } from '../../check/src/spec-diff.ts'
-import { validateDocument } from '../../check/src/specification-doc.ts'
 import {
   collectGoHandlers,
   collectRoutes,
@@ -59,14 +57,6 @@ const modulePath = (await snapshot.read('go.mod'))
   ?.slice(7)
   .trim()
 if (!modulePath) throw new Error('go.mod declares no module path')
-const declaredIds: string[] = []
-for (const [path, source] of await readWorkingTree(snapshot.root)) {
-  if (!path.endsWith('.md')) continue
-  const doc = validateDocument(path, source)
-  declaredIds.push(
-    ...[...doc.scenarioIds, ...doc.exampleIds, ...doc.standardIds].map((entry) => entry.id),
-  )
-}
 let ids: string[] = []
 let changed = new Set<string>()
 const checks = full
@@ -98,7 +88,9 @@ if (full) {
     moduleDependencies(files, modulePath),
   )
 }
-const references = collectReferences(modulePath, files, [...new Set(declaredIds)], ids)
+// 契約テストの結び付けは、変わった操作の代替証拠を判定する --full のときだけ使う。
+// 選んだパッケージだけを実行するときは集めない。
+const references = full ? collectReferences(modulePath, files, ids) : []
 const dbPackages = [
   ...new Set(
     files
@@ -186,9 +178,6 @@ for (const db of databases)
 for (const state of ['passed', 'failed', 'skipped', 'not-run'])
   console.log(`tests ${state}: ${tests.filter((test) => test.name && test.state === state).length}`)
 console.log(`cached packages: ${cached.length}; replayed from an earlier run with the same inputs`)
-console.log(
-  `normative references: ${facts.filter((fact) => fact.normativeIds.length).length} test(s); execution and change-resistance are separate facts`,
-)
 console.log(`verification report: ${reportPath}`)
 if (failures.length) {
   for (const failure of result.failures) console.error(`fail ${failure}`)

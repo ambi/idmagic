@@ -83,7 +83,7 @@ export function contractEvidencePreflight(
     })),
     moduleDependencies(files, modulePath),
   )
-  const references = collectReferences(modulePath, files, [], operationIds(document))
+  const references = collectReferences(modulePath, files, operationIds(document))
   const operations = inventory
     .filter((entry) => affected.has(entry.operationId))
     .map((entry) => ({
