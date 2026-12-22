@@ -34,7 +34,6 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlmemory "github.com/ambi/idmagic/backend/saml/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -124,11 +123,8 @@ func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[
 	}
 
 	captured := &[]spec.DomainEvent{}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "https://idp.example",
-		Contract: spec.CurrentRuntimeContract(),
-		Emit:     func(event spec.DomainEvent) { *captured = append(*captured, event) },
+	e := newSamlServer(samlServer{
+		Emit: func(event spec.DomainEvent) { *captured = append(*captured, event) },
 		Saml: saml.Module{
 			SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore(),
 		},
