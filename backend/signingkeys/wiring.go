@@ -25,6 +25,8 @@ import (
 // KeyStore は組み立て地点が選択する署名鍵の契約である。
 type KeyStore = signingports.KeyStore
 
+// NewInMemoryKeyStore は、テナントと用途ごとに鍵を新しく生成するメモリの鍵置き場を作る。
+// テストの組み立ては、生成済みの鍵を使い回す testing_keys の NewInMemoryKeyStore を使う。
 func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
 	return keys_memory.NewInMemoryKeyStore()
 }
