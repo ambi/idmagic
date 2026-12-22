@@ -125,3 +125,10 @@ skill の一般的な書き方は Anthropic の「Skill authoring best practices
 - `description` は、[文章の言語](writing-language.md)に従って日本語で、「〜する。〜のときに使う。」の二文にする。エージェントは description だけを読んで skill を選ぶので、使う場面を書かないと起動されない。
 - skill は手順と、各段階で読む開発文書と設計文書の節へのリンクだけを持つ。規則とその理由は開発文書と設計文書に置き、skill へ写さない。写すと、規則を変えたときに skill が古くなる。
 - `mise run` で呼ぶタスクは `mise.toml` に宣言されていなければならない。`check-agent-guidance` が検査する。
+
+### 外部から写した skill
+
+`new-issue`、`work-on-issue`、`merge-without-pr`、`spec-change`、`update-design` は、[ambi/skills](https://github.com/ambi/skills) のコミット `b32fa98`（2026-12-19）から写し、IdMagic の値と文書へのリンクに書き換えたものである。
+写した後は IdMagic が所有し、写した元の変更には追従しない。
+写した元で取り込みたい改善を見つけたら、`b32fa98` からの差分を読んで選び、取り込んだらこの節のコミットを書き換える。
+規則が別のリポジトリにあると、build-site でまとめて読めず、エージェントもリポジトリに合わせて直す対象と見なしにくいためである。

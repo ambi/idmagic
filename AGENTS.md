@@ -82,20 +82,8 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 表のツールが失敗したら、エラーと引数の解析を確かめて同じツールで直し、原因を確かめないまま表の「使用しないもの」や編集ツールへ切り替えない。
 必要な CLI がなければ `mise install` を実行する。
 
-## 開発プロセスの設定
+## issue の進め方
 
-作業は GitHub の issue で管理し、[ambi/skills](https://github.com/ambi/skills) の skills（`new-issue`、`work-on-issue`、`merge-without-pr`、`spec-change`、`update-design`）で進める。
-仕様と設計を変えるときの IdMagic の配置と生成は、[仕様と設計を変えるときの IdMagic の配置と生成](docs/development/specification-first-workflow.md#仕様と設計を変えるときの-idmagic-の配置と生成)に従う。
-次の表は ambi/skills の差し込み点への IdMagic の値であり、ここにない差し込み点はデフォルトを使う。
-
-| 差し込み点 | 値 |
-| --- | --- |
-| ラベル | デフォルトのラベルに [IdMagic の分類ラベル](docs/development/specification-first-workflow.md#issue-の分類)を加える |
-| 局所検査 | `mise` の節のタスク（`test-go-package`、`test-go-one`、`test-ui-unit`、`lint-go` など）と、上の参照先の表が示す検査 |
-| 集約検査 | `mise run verify-changed -- <基準のコミット>`。リリースの準備と、利用者が全体の検証を求めたときは `mise run verify` |
-| 仕様の置き場所 | モジュールの機能仕様と標準仕様（`docs/modules/`）、全体の要件（`docs/requirements/`）。形式は[要件と例の形式](docs/formats/specification-format.md#要件と例) |
-| 規範 ID | `REQ-<MODULE>-NNN` など。テストからの引用は[規範 ID の参照](docs/development/specification-first-workflow.md#規範-id-をテストから参照する) |
-| インターフェース定義 | TypeSpec（`spec/`）。検査は `mise run check-spec`、派生物の再生成は `mise run generate-contract` |
-| 設計文書 | `docs/design/` とモジュールの文書（`docs/modules/`）。割り当ては[一次情報源の割り当て](docs/formats/documentation-guide.md#一次情報源の割り当て) |
-| 判断記録 | 複数のアーキテクチャ文書に作用する判断は `docs/design/architecture/decisions.md`、一つのモジュールに閉じる判断はそのモジュールの `decisions.md` |
-| 公開状態 | `spec/release-state.json` の `phase` |
+作業は GitHub の issue で管理し、`.agents/skills/` の skills（`new-issue`、`work-on-issue`、`merge-without-pr`、`spec-change`、`update-design`）で進める。
+skill は手順だけを持ち、規則は上の表の開発文書と設計文書が持つ。
+skill と文書は、作業の中で食い違いや不足に気付いたらこのリポジトリで直す。
