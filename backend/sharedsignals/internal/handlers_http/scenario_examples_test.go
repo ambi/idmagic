@@ -50,6 +50,7 @@ import (
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -216,7 +217,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 		CreatedAt:               now,
 	})
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

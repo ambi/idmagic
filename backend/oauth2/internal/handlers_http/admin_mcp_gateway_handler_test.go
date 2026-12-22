@@ -22,7 +22,7 @@ import (
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
@@ -87,7 +87,7 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	if withKeys {
-		keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+		keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 		if err != nil {
 			t.Fatal(err)
 		}

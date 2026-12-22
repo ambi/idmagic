@@ -42,6 +42,7 @@ import (
 	tokensjose "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -129,7 +130,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		})
 	}
 
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore(apiTokenOtherRealm, apiTokenHostRealm)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(apiTokenOtherRealm, apiTokenHostRealm)
 	if err != nil {
 		t.Fatal(err)
 	}

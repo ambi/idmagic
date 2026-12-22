@@ -12,6 +12,7 @@ import (
 
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	dsig "github.com/russellhaering/goxmldsig"
@@ -20,7 +21,7 @@ import (
 //spec:covers REQ-SIGNINGKEYS-006: 共有 XML 鍵の準備は署名鍵を変えず、全連携先への登録を確認した切り替えでだけ新しい署名を使うこと。
 //spec:covers REQ-WSFEDERATION-001: 有効と準備済みの証明書を SigningCertificate と NextSigningCertificate に分けて返すこと。
 func TestEntraRotationPublishesBeforeSwitchingTheSignature(t *testing.T) {
-	store, err := signingkeys.NewDefaultTenantKeyStore()
+	store, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

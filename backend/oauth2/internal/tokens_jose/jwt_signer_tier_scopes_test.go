@@ -7,13 +7,13 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
 //spec:covers REQ-OAUTH2-124: 割当に絞っていない段階のスコープを持つアクセストークンは署名しない。
 func TestSignAccessTokenRefusesTierScopesThatWereNotNarrowed(t *testing.T) {
-	ks, err := signingkeys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

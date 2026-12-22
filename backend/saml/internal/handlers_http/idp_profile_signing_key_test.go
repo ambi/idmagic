@@ -11,9 +11,9 @@ import (
 
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
 	samlmemory "github.com/ambi/idmagic/backend/saml/internal/db_memory"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -24,7 +24,7 @@ import (
 //spec:covers REQ-SAML-004, REQ-SIGNINGKEYS-016: 管理者が作った追加の IdP プロファイルは、最初の署名の前から作成時に作った鍵の証明書をメタデータに公開し、鍵を作れなければ 503 key_store_unavailable で拒否してプロファイルを作らない。
 func TestIDPProfileCreationProvisionsItsSigningKey(t *testing.T) {
 	t.Run("created profile publishes the key made at creation", func(t *testing.T) {
-		keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+		keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestIDPProfileCreationProvisionsItsSigningKey(t *testing.T) {
 	})
 
 	t.Run("provider failure leaves no profile", func(t *testing.T) {
-		keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+		keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 		if err != nil {
 			t.Fatal(err)
 		}

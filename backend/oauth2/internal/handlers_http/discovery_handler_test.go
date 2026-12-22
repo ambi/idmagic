@@ -13,6 +13,7 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	"github.com/ambi/idmagic/backend/tenancy"
 
@@ -60,7 +61,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,6 +30,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -385,7 +386,7 @@ func newRevocationFixture(t *testing.T) *revocationFixture {
 	if err := saveWorkflowFixture(ctx, t, governance, &workflowFixture{ID: "workflow-1", TenantID: "tenant-a", Name: "Leaver", Status: "enabled", CurrentRevision: 1, EnabledRevision: new(int64(1)), CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore("tenant-a")
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatal(err)
 	}

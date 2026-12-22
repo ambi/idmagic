@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 )
 
 // assembleKeyStore は Run() と同じ順序を辿る。起動時設定を読み、拒否が 1 つも
@@ -22,7 +22,7 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 	if err := l.Err(); err != nil {
 		return nil, nil, err
 	}
-	persisted, storeErr := signingkeys.NewDefaultTenantKeyStore()
+	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore()
 	if storeErr != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", storeErr)
 	}

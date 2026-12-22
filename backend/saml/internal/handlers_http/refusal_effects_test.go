@@ -39,6 +39,7 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/beevik/etree"
@@ -90,7 +91,7 @@ func newProfileBoundServerWithRepository(t *testing.T) (*echo.Echo, *samlmemory.
 func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository) {
 	t.Helper()
 
-	memoryKeys, err := signingkeys.NewDefaultTenantKeyStore()
+	memoryKeys, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}

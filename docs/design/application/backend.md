@@ -222,7 +222,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Tenancy | `internal` | `backend/tenancy/domain`, `backend/tenancy/ports`, `backend/tenancy/testing_tenant` |
 | Jobs | `internal` | `backend/jobs/domain`, `backend/jobs/ports` |
 | Seeding | `internal` | `backend/seeding/domain` |
-| SigningKeys | `internal` | `backend/signingkeys/domain`, `backend/signingkeys/ports` |
+| SigningKeys | `internal` | `backend/signingkeys/domain`, `backend/signingkeys/ports`, `backend/signingkeys/testing_keys` |
 | DataKeys | `internal` | なし |
 | ApiTokens | `internal` | `backend/apitoken/domain`, `backend/apitoken/ports` |
 | Audit | `internal` | `backend/audit/ports`, `backend/audit/domain` |

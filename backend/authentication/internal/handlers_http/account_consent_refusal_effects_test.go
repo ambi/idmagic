@@ -23,7 +23,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/signingkeys"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -70,7 +70,7 @@ func newConsentRefusalFixture(t *testing.T) *consentRefusalFixture {
 	// 本物の署名器を使う。トークンのテナント束縛は iss の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
 	// 消えてしまう。
-	keyStore, err := signingkeys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
 	if err != nil {
 		t.Fatal(err)
 	}

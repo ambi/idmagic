@@ -10,9 +10,9 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
@@ -20,7 +20,7 @@ import (
 //spec:covers REQ-OAUTH2-067, IDJAG-ISSUANCE, RFC8693-SUBJECT-TOKEN-ID-JAG: 自身が署名した ID Token だけを受け、アクセストークン、ID-JAG、ログアウトトークン、token_use のない JWT を受けないこと
 func TestVerifyIDTokenAssertion_REQ_OAUTH2_067(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	store, err := signingkeys.NewDefaultTenantKeyStore()
+	store, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestVerifyIDTokenAssertion_REQ_OAUTH2_067(t *testing.T) {
 //spec:covers REQ-SIGNINGKEYS-013, IDJAG-SIGNING-ALG: ID-JAG は専用鍵の RS256 で署名し、アクセストークンの検証を通らないこと
 func TestSignIDJAGUsesDedicatedRS256Key_REQ_SIGNINGKEYS_013(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	store, err := signingkeys.NewDefaultTenantKeyStore()
+	store, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
