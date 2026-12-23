@@ -1,7 +1,7 @@
 package handlers_http_test
 
 // backend/authentication/handlers_http が直接所有するハンドラ
-// (account context / consents / security / signin_activity / admin signin_activity)
+// (account context / security / signin_activity / admin signin_activity)
 // の正常系・未認証系をカバーする。パッケージ内の他ハンドラは各自の feature
 // handlers_http (mfa/webauthn/session/...) が個別にテストする。
 
@@ -19,15 +19,15 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-
 	"github.com/ambi/idmagic/backend/audit"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/backend/signinpolicy/ports"
 
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
+	"github.com/ambi/idmagic/backend/authentication"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	recoverymemory "github.com/ambi/idmagic/backend/authentication/internal/recovery/db_memory"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	totpmemory "github.com/ambi/idmagic/backend/authentication/internal/totp/db_memory"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
 	webauthnmemory "github.com/ambi/idmagic/backend/authentication/internal/webauthn/db_memory"
@@ -36,13 +36,8 @@ import (
 	webauthndomain "github.com/ambi/idmagic/backend/authentication/webauthn/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	"github.com/ambi/idmagic/backend/oauth2"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
 )
@@ -50,42 +45,38 @@ import (
 type accountHandlerFixture struct {
 	e        *echo.Echo
 	users    userports.UserRepository
-	consents oauthports.ConsentRepository
 	factors  *totpmemory.MfaFactorRepository
 	audit    auditports.AuditEventRepository
 	webauthn *webauthnmemory.WebAuthnCredentialRepository
 	recovery *recoverymemory.RecoveryCodeRepository
 	policies policyports.DefaultSignInPolicyRepository
-	quotas   tenantports.QuotaRepository
 }
 
 func newAccountHandlerFixture(t *testing.T) *accountHandlerFixture {
 	t.Helper()
 	users := idmanagement.NewMemoryModule().UserRepo
-	consents := oauth2.NewMemoryModule().ConsentRepo
 	factors := totpmemory.NewMfaFactorRepository()
 	auditStore := audit.NewAuditEventStore(0)
 	webauthnRepo := webauthnmemory.NewWebAuthnCredentialRepository()
 	recoveryRepo := recoverymemory.NewRecoveryCodeRepository()
 	policies := signinpolicy.NewMemoryModule().DefaultRepo
-	quotas := tenancy.NewMemoryModule().QuotaRepo
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:                 "http://idp.test",
-		UserRepo:               users,
-		AuthnResolver:          authusecases.DemoHeaderResolver{},
-		OAuth2:                 oauth2.Module{ConsentRepo: consents},
-		Tenancy:                tenancy.Module{QuotaRepo: quotas},
-		Audit:                  audit.Module{AuditEventRepo: auditStore},
-		MfaFactorRepo:          factors,
-		WebAuthnCredentialRepo: webauthnRepo,
-		RecoveryCodeRepo:       recoveryRepo,
-		SignInPolicy:           signinpolicy.Module{DefaultRepo: policies},
+	e := testing_server.New(&testing_server.Server{
+		Module: authentication.Module{
+			AuthnResolver:          authusecases.DemoHeaderResolver{},
+			MfaFactorRepo:          factors,
+			WebAuthnCredentialRepo: webauthnRepo,
+			RecoveryCodeRepo:       recoveryRepo,
+		},
+		Routes: authentication.RouteDeps{
+			UserRepo:                users,
+			AuditEventRepo:          auditStore,
+			DefaultSignInPolicyRepo: policies,
+		},
 	})
 	return &accountHandlerFixture{
-		e: e, users: users, consents: consents, factors: factors, audit: auditStore,
-		webauthn: webauthnRepo, recovery: recoveryRepo, policies: policies, quotas: quotas,
+		e: e, users: users, factors: factors, audit: auditStore,
+		webauthn: webauthnRepo, recovery: recoveryRepo, policies: policies,
 	}
 }
 
@@ -132,227 +123,6 @@ func TestHandleAccountContextReturnsProfileAndCSRFCookie(t *testing.T) {
 	body := resp.Body.String()
 	if !strings.Contains(body, `"preferred_username":"alice"`) || !strings.Contains(body, `"admin"`) {
 		t.Fatalf("unexpected body=%s", body)
-	}
-}
-
-//verify:operation ListMyConsents: 未認証時の 401 Problem Details
-func TestHandleListAccountConsentsRequiresAuthentication(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	resp := f.request("/api/account/v1/consents", "")
-	authContractProblem(t, resp, http.StatusUnauthorized, "authentication_required")
-}
-
-//verify:operation ListMyConsents: 200 の JSON 応答に許可済みの同意だけが含まれること
-func TestHandleListAccountConsentsReturnsGrantedConsentsOnly(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", ClientID: "client-granted", Scopes: []string{"openid"},
-		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", ClientID: "client-revoked", Scopes: []string{"openid"},
-		State: oauthdomain.ConsentRevoked, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	resp := f.request("/api/account/v1/consents", "alice")
-	if resp.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
-	}
-	body := authContractJSON(t, resp, http.StatusOK)
-	consents, ok := body["consents"].([]any)
-	if !ok || len(consents) != 1 {
-		t.Fatalf("consents=%v", body)
-	}
-	consent := consents[0].(map[string]any)
-	if consent["client_id"] != "client-granted" || consent["client_name"] != "client-granted" || consent["state"] != "granted" {
-		t.Fatalf("consent=%v", consent)
-	}
-	scopes, ok := consent["scopes"].([]any)
-	if !ok || len(scopes) != 1 || scopes[0] != "openid" {
-		t.Fatalf("scopes=%v", consent)
-	}
-	authContractTime(t, consent, "granted_at")
-	authContractTime(t, consent, "expires_at")
-}
-
-//verify:operation RevokeMyConsent: CSRF 拒否の 403 Problem Details
-func TestHandleRevokeAccountConsentRequiresBrowserVerification(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", ClientID: "some-client", Scopes: []string{"openid"},
-		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/some-client/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "alice")
-	response := httptest.NewRecorder()
-	f.e.ServeHTTP(response, request)
-	authContractProblem(t, response, http.StatusForbidden, "invalid_origin")
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "alice", "some-client")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stored == nil || stored.State != oauthdomain.ConsentGranted {
-		t.Fatalf("refused revocation changed consent: %#v", stored)
-	}
-}
-
-//verify:operation RevokeMyConsent: 204 の空本文と保存した同意の失効
-func TestHandleRevokeAccountConsentSucceeds(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", ClientID: "client-1", Scopes: []string{"openid"},
-		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// Fetch a CSRF cookie/token through an authenticated GET first, then
-	// present both on the POST (double-submit) along with a matching Origin.
-	ctxReq := httptest.NewRequest(http.MethodGet, defaultRealmPath("/api/auth/account"), http.NoBody)
-	ctxReq.Header.Set("X-Demo-Sub", "alice")
-	ctxResp := httptest.NewRecorder()
-	f.e.ServeHTTP(ctxResp, ctxReq)
-	cookies := ctxResp.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatalf("expected a CSRF cookie from account context, status=%d body=%s", ctxResp.Code, ctxResp.Body.String())
-	}
-	csrfCookie := cookies[0]
-
-	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/client-1/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "alice")
-	request.Header.Set("Origin", "http://idp.test")
-	request.Header.Set("X-Csrf-Token", csrfCookie.Value)
-	request.AddCookie(csrfCookie)
-	response := httptest.NewRecorder()
-	f.e.ServeHTTP(response, request)
-	authContractEmpty(t, response)
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "alice", "client-1")
-	if err != nil || stored == nil || stored.State != oauthdomain.ConsentRevoked || stored.RevokedAt == nil {
-		t.Fatalf("revoked consent=%+v err=%v", stored, err)
-	}
-}
-
-// revokeConsent は、CSRF の cookie とトークンを揃えて本人の撤回を要求する。
-func (f *accountHandlerFixture) revokeConsent(t *testing.T, sub, clientID string) *httptest.ResponseRecorder {
-	t.Helper()
-	ctxReq := httptest.NewRequest(http.MethodGet, defaultRealmPath("/api/auth/account"), http.NoBody)
-	ctxReq.Header.Set("X-Demo-Sub", sub)
-	ctxResp := httptest.NewRecorder()
-	f.e.ServeHTTP(ctxResp, ctxReq)
-	cookies := ctxResp.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatalf("expected a CSRF cookie from account context, status=%d body=%s", ctxResp.Code, ctxResp.Body.String())
-	}
-	csrfCookie := cookies[0]
-
-	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/"+clientID+"/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", sub)
-	request.Header.Set("Origin", "http://idp.test")
-	request.Header.Set("X-Csrf-Token", csrfCookie.Value)
-	request.AddCookie(csrfCookie)
-	response := httptest.NewRecorder()
-	f.e.ServeHTTP(response, request)
-	return response
-}
-
-// seedGrantedConsents は、付与の経路と同じく同意ごとに consents の使用量を足す。
-func (f *accountHandlerFixture) seedGrantedConsents(t *testing.T, sub string, clientIDs ...string) {
-	t.Helper()
-	now := time.Now().UTC()
-	for _, clientID := range clientIDs {
-		if err := f.quotas.CheckAndIncrement(context.Background(), tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-			UserID: sub, ClientID: clientID, Scopes: []string{"openid"},
-			State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func (f *accountHandlerFixture) consentUsage(t *testing.T) int {
-	t.Helper()
-	usage, err := f.quotas.GetUsage(context.Background(), tenancydomain.DefaultTenantID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return usage.Consents
-}
-
-//spec:covers REQ-OAUTH2-032: 本人が Granted の同意を撤回すると consents の使用量が 1 減り、ほかの同意の分は残る
-func TestHandleRevokeAccountConsentReleasesConsentQuota(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	f.seedGrantedConsents(t, "alice", "client-1", "client-2")
-
-	authContractEmpty(t, f.revokeConsent(t, "alice", "client-1"))
-
-	if got := f.consentUsage(t); got != 1 {
-		t.Fatalf("consents usage=%d, want 1", got)
-	}
-}
-
-//spec:covers REQ-OAUTH2-032: 撤回済みの同意をもう一度撤回しても consents の使用量は変わらない
-func TestHandleRevokeAccountConsentAgainKeepsConsentQuota(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	f.seedGrantedConsents(t, "alice", "client-1", "client-2")
-	authContractEmpty(t, f.revokeConsent(t, "alice", "client-1"))
-	usageAfterFirst := f.consentUsage(t)
-
-	authContractEmpty(t, f.revokeConsent(t, "alice", "client-1"))
-
-	if got := f.consentUsage(t); got != usageAfterFirst {
-		t.Fatalf("consents usage=%d after the repeated revoke, want %d", got, usageAfterFirst)
-	}
-}
-
-//spec:covers REQ-OAUTH2-032: 本人に同意のないクライアントの撤回は 404 と consent_not_found で拒否され、ほかの利用者の同意を変えない
-//verify:operation RevokeMyConsent: 同意がないときの 404 Problem Details
-func TestHandleRevokeAccountConsentWithoutConsentReturnsNotFound(t *testing.T) {
-	f := newAccountHandlerFixture(t)
-	f.seedUser(t, "alice")
-	f.seedUser(t, "bob")
-	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "bob", ClientID: "client-1", Scopes: []string{"openid"},
-		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	ctxReq := httptest.NewRequest(http.MethodGet, defaultRealmPath("/api/auth/account"), http.NoBody)
-	ctxReq.Header.Set("X-Demo-Sub", "alice")
-	ctxResp := httptest.NewRecorder()
-	f.e.ServeHTTP(ctxResp, ctxReq)
-	cookies := ctxResp.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatalf("expected a CSRF cookie from account context, status=%d body=%s", ctxResp.Code, ctxResp.Body.String())
-	}
-	csrfCookie := cookies[0]
-
-	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/client-1/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "alice")
-	request.Header.Set("Origin", "http://idp.test")
-	request.Header.Set("X-Csrf-Token", csrfCookie.Value)
-	request.AddCookie(csrfCookie)
-	response := httptest.NewRecorder()
-	f.e.ServeHTTP(response, request)
-	authContractProblem(t, response, http.StatusNotFound, "consent_not_found")
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "bob", "client-1")
-	if err != nil || stored == nil || stored.State != oauthdomain.ConsentGranted {
-		t.Fatalf("other user's consent=%+v err=%v", stored, err)
 	}
 }
 

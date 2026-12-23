@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -150,7 +150,7 @@ func TestSessionHTTPContracts(t *testing.T) {
 //verify:operation RevokeMyTrustedDevice: trusted device 一覧と失効の HTTP 応答および保存結果
 //verify:operation RevokeMyTrustedDevices: trusted device 一覧と失効の HTTP 応答および保存結果
 func TestTrustedDeviceHTTPContracts(t *testing.T) {
-	f := newAuthRefusalServer(t, func(d *httpadapter.Deps) {
+	f := newAuthRefusalServer(t, func(d *testing_server.Server) {
 		tenant, err := d.TenantRepo.FindByID(t.Context(), tenancydomain.DefaultTenantID)
 		if err != nil {
 			t.Fatal(err)

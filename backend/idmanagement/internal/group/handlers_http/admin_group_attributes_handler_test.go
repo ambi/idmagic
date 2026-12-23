@@ -34,9 +34,9 @@ func newAdminGroupHandlerWithAttrSchema(t *testing.T) (*echo.Echo, *groupmemory.
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	e := testing_server.New(testing_server.Server{
-		Deps:          support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
-		Module:        idmanagement.Module{UserRepo: userRepo, GroupRepo: groupRepo, GroupAttrSchemaRepo: schemaRepo},
-		AuthnResolver: authentication.DemoHeaderResolver{},
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
+		Module:          idmanagement.Module{UserRepo: userRepo, GroupRepo: groupRepo, GroupAttrSchemaRepo: schemaRepo},
+		AuthnResolver:   authentication.DemoHeaderResolver{},
 	})
 	return e, schemaRepo
 }

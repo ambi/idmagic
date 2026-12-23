@@ -24,15 +24,11 @@ import (
 	"testing"
 	"time"
 
-	oauth2signing "github.com/ambi/idmagic/backend/oauth2"
-
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 
 	"github.com/ambi/idmagic/backend/shared/security/entropy"
-
-	"github.com/ambi/idmagic/backend/apitoken"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 
@@ -44,6 +40,7 @@ import (
 	recoverymemory "github.com/ambi/idmagic/backend/authentication/internal/recovery/db_memory"
 	sessionmemory "github.com/ambi/idmagic/backend/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	totpmemory "github.com/ambi/idmagic/backend/authentication/internal/totp/db_memory"
 	totpusecases "github.com/ambi/idmagic/backend/authentication/internal/totp/usecases"
 	trusteddevicememory "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/db_memory"
@@ -58,20 +55,15 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	emailmemory "github.com/ambi/idmagic/backend/shared/notification/email_memory"
-	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/security/actiontoken"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
@@ -154,15 +146,15 @@ type authRefusalFixture struct {
 	federation  federationmemory.Repositories
 	resetTokens *countingResetTokenStore
 	emails      *emailmemory.NoopEmailSender
-	apiTokens   *apitoken.Service
-	events      *[]spec.DomainEvent
-	// signer はポータルのアクセストークンを 1 本署名するために握る。
-	signer *oauth2signing.JWTSigner
+	// identities はポータルのアクセストークンと API アクセストークンを置く。トークンの署名と
+	// テナントへの束縛は OAuth2 と ApiTokens が持ち、それに依る拒否は組み立て地点のテストが確かめる。
+	identities *testing_http.Identities
+	events     *[]spec.DomainEvent
 	// devices は記憶済みの端末。資格情報の変更が端末を失効させたかは、ここからしか読めない。
 	devices *trusteddevicememory.TrustedDeviceRepository
 }
 
-func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *authRefusalFixture {
+func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server)) *authRefusalFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
@@ -203,15 +195,6 @@ func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *aut
 		}
 	}
 
-	// 本物の署名器を使う。API アクセストークンのテナント束縛は iss の照合として
-	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
-	// 消えてしまう。
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(authRefusalOtherTenant)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2signing.NewJWTSigner(authRefusalIssuer, keyStore)
-
 	relyingParty, err := webauthnusecases.NewRelyingParty(webauthnusecases.WebAuthnConfig{
 		RPID: "idp.test", RPDisplayName: "idmagic", RPOrigins: []string{authRefusalIssuer},
 	})
@@ -219,9 +202,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *aut
 		t.Fatal(err)
 	}
 
-	apiTokenRepo := apitoken.NewRepository()
 	fixture := &authRefusalFixture{
-		e:           echo.New(),
 		users:       users,
 		sessions:    sessionmemory.NewSessionStore(),
 		factors:     totpmemory.NewMfaFactorRepository(),
@@ -234,22 +215,21 @@ func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *aut
 				users, passwordmemory.NewPasswordHistoryRepository(),
 			),
 		},
-		emails: &emailmemory.NoopEmailSender{},
-		apiTokens: apitoken.Module{
-			Repo: apiTokenRepo, TokenIssuer: signer, TokenIntrospector: signer,
-		}.Service(),
-		events:  &[]spec.DomainEvent{},
-		signer:  signer,
-		devices: trusteddevicememory.NewTrustedDeviceRepository(),
+		emails:     &emailmemory.NoopEmailSender{},
+		identities: testing_http.NewIdentities(),
+		events:     &[]spec.DomainEvent{},
+		devices:    trusteddevicememory.NewTrustedDeviceRepository(),
 	}
+	fixture.identities.UseAudience(authRefusalIssuer + "/realms/" + tenancydomain.DefaultRealm)
 
 	sessionManager := sessionusecases.NewSessionManager(fixture.sessions)
-	deps := httpadapter.Deps{
-		Issuer:       authRefusalIssuer,
-		TenantRepo:   tenants,
-		Emit:         func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
-		IdManagement: idmanagement.Module{UserRepo: users, AttrSchemaRepo: idmanagement.NewMemoryModule().AttrSchemaRepo},
-		Authentication: authentication.Module{
+	server := &testing_server.Server{
+		Issuer:     authRefusalIssuer,
+		Emit:       func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
+		TenantRepo: tenants,
+		Routes:     authentication.RouteDeps{UserRepo: users, EmailSender: fixture.emails},
+		Identities: fixture.identities,
+		Module: authentication.Module{
 			SessionStore: fixture.sessions, SessionManager: sessionManager, AuthnResolver: sessionManager,
 			TrustedDeviceRepo: fixture.devices,
 			MfaFactorRepo:     fixture.factors, RecoveryCodeRepo: fixture.recovery,
@@ -265,30 +245,25 @@ func newAuthRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *aut
 			FederationAttemptStore:   fixture.federation.Attempts,
 			FederationReplayStore:    fixture.federation.Replay,
 		},
-		Notification:      notificationports.Module{EmailSender: fixture.emails},
-		ApiTokens:         apitoken.Module{Repo: apiTokenRepo},
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
 	}
 	for _, option := range options {
-		option(&deps)
+		option(server)
 	}
-	httpadapter.Register(fixture.e, deps)
+	fixture.e = testing_server.New(server)
 	return fixture
 }
 
-func withAuthRefusalRateLimiter(policies ...string) func(*httpadapter.Deps) {
+func withAuthRefusalRateLimiter(policies ...string) func(*testing_server.Server) {
 	blocked := map[string]bool{}
 	for _, policy := range policies {
 		blocked[policy] = true
 	}
-	return func(deps *httpadapter.Deps) { deps.RateLimiter = &authRefusalRateLimiter{blocked: blocked} }
+	return func(server *testing_server.Server) { server.RateLimiter = &authRefusalRateLimiter{blocked: blocked} }
 }
 
 // withoutWebAuthn は WebAuthn を利用できない構成にする。
-func withoutWebAuthn() func(*httpadapter.Deps) {
-	return func(deps *httpadapter.Deps) { deps.Authentication.WebAuthnRP = nil }
+func withoutWebAuthn() func(*testing_server.Server) {
+	return func(server *testing_server.Server) { server.Module.WebAuthnRP = nil }
 }
 
 // seedSession は指定した状態のセッションを保存し、その id を返す。
@@ -328,26 +303,11 @@ func realmFor(tenantID string) string {
 	return tenantID
 }
 
-// issueApiToken は指定テナントの利用者に固定した API アクセストークンを発行する。
-// テナント文脈を通して発行するので、iss がそのままトークンのテナント束縛になる。
-func (f *authRefusalFixture) issueApiToken(
-	t *testing.T, tenantID, userID string, scopes ...apitokendomain.Scope,
-) string {
+// issueApiToken は default テナントの利用者に固定した API アクセストークンを置く。
+// 別テナントで発行したトークンの拒否は、iss によるテナントへの束縛に依るので組み立て地点のテストが確かめる。
+func (f *authRefusalFixture) issueApiToken(t *testing.T, userID string, scopes ...apitokendomain.Scope) string {
 	t.Helper()
-	realm := realmFor(tenantID)
-	ctx := tenantports.WithTenant(
-		testing_tenant.Default(context.Background()),
-		&tenancydomain.Tenant{ID: tenantID, Realm: realm},
-		authRefusalIssuer+"/realms/"+realm,
-		"/realms/"+realm,
-	)
-	token, _, err := f.apiTokens.Issue(
-		ctx, tenantID, userID, "refusal effects", apitokendomain.Scopes(scopes).Strings(), 7, "",
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return f.identities.IssueApiToken(userID, apitokendomain.Scopes(scopes).Strings()...)
 }
 
 // authRefusalRequest は 1 本のリクエストを組み立てて送る。
@@ -583,7 +543,7 @@ func TestAccountContextWithoutAccountScopeLeaksNoContext(t *testing.T) {
 	fixture := newAuthRefusalServer(t)
 
 	// users:read は管理 API の粒度スコープで、アカウント API のどのスコープでもない。
-	unrelated := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice, apitokendomain.ScopeUsersRead)
+	unrelated := fixture.issueApiToken(t, authRefusalAlice, apitokendomain.ScopeUsersRead)
 	refused := fixture.send(t, authRefusalRequest{
 		method: http.MethodGet, path: "/api/auth/account", bearer: unrelated,
 	})
@@ -598,7 +558,7 @@ func TestAccountContextWithoutAccountScopeLeaksNoContext(t *testing.T) {
 	}
 
 	// 対照: account:read を持つ同じ形のトークンでは同じ要求が通る。
-	allowed := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice, apitokendomain.ScopeAccountRead)
+	allowed := fixture.issueApiToken(t, authRefusalAlice, apitokendomain.ScopeAccountRead)
 	accepted := fixture.send(t, authRefusalRequest{
 		method: http.MethodGet, path: "/api/auth/account", bearer: allowed,
 	})
@@ -637,7 +597,7 @@ func TestAccountApiTokenWithoutMatchingScopeLeavesRecoveryCodesUnchanged(t *test
 	fixture.seedRecoveryCodes(t)
 	before := fixture.recoveryCodeHashes(t)
 
-	readOnly := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice, apitokendomain.ScopeAccountRead)
+	readOnly := fixture.issueApiToken(t, authRefusalAlice, apitokendomain.ScopeAccountRead)
 	refused := fixture.send(t, authRefusalRequest{
 		method: http.MethodPost, path: "/api/account/v1/mfa/recovery-codes/generate",
 		bearer: readOnly, body: map[string]any{},
@@ -653,7 +613,7 @@ func TestAccountApiTokenWithoutMatchingScopeLeavesRecoveryCodesUnchanged(t *test
 	}
 
 	// 対照: account:mfa:write を持つトークンでは同じ要求が通り、復旧コードが入れ替わる。
-	writable := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice, apitokendomain.ScopeAccountMFAWrite)
+	writable := fixture.issueApiToken(t, authRefusalAlice, apitokendomain.ScopeAccountMFAWrite)
 	accepted := fixture.send(t, authRefusalRequest{
 		method: http.MethodPost, path: "/api/account/v1/mfa/recovery-codes/generate",
 		bearer: writable, body: map[string]any{},
@@ -687,7 +647,7 @@ func TestAccountApiTokenAcrossUserAndTenantLeavesSessionsActive(t *testing.T) {
 		target := fixture.seedSession(t, "sess-bob", tenancydomain.DefaultTenantID, authRefusalBob)
 
 		// alice のトークンで bob のセッション id を名指しして失効させにいく。
-		aliceToken := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+		aliceToken := fixture.issueApiToken(t, authRefusalAlice,
 			apitokendomain.ScopeAccountSessionsWrite)
 		refused := fixture.send(t, authRefusalRequest{
 			method: http.MethodPost, path: "/api/account/v1/sessions/" + target + "/revoke", bearer: aliceToken,
@@ -700,7 +660,7 @@ func TestAccountApiTokenAcrossUserAndTenantLeavesSessionsActive(t *testing.T) {
 		}
 
 		// 対照: bob 自身のトークンでは同じ要求が通り、そのセッションは失効する。
-		bobToken := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalBob,
+		bobToken := fixture.issueApiToken(t, authRefusalBob,
 			apitokendomain.ScopeAccountSessionsWrite)
 		accepted := fixture.send(t, authRefusalRequest{
 			method: http.MethodPost, path: "/api/account/v1/sessions/" + target + "/revoke", bearer: bobToken,
@@ -712,26 +672,8 @@ func TestAccountApiTokenAcrossUserAndTenantLeavesSessionsActive(t *testing.T) {
 			t.Fatal("前提が壊れている: 本人の失効でセッションが失効しなかった")
 		}
 	})
-
-	t.Run("別テナントのレルム", func(t *testing.T) {
-		fixture := newAuthRefusalServer(t)
-		target := fixture.seedSession(t, "sess-alice", tenancydomain.DefaultTenantID, authRefusalAlice)
-
-		// acme のテナント文脈で発行したトークンを default のレルムへ提示する。
-		// 束縛は iss の照合なので、拒否の種別が invalid_token であることまで確かめる。
-		// 「拒否された」だけでは、主体が default に居ないという後段の理由と区別できない。
-		foreign := fixture.issueApiToken(t, authRefusalOtherTenant, authRefusalForeignAdmin,
-			apitokendomain.ScopeAccountSessionsWrite)
-		refused := fixture.send(t, authRefusalRequest{
-			method: http.MethodPost, path: "/api/account/v1/sessions/" + target + "/revoke", bearer: foreign,
-		})
-		if code := problemCode(t, refused); code != "invalid_token" {
-			t.Fatalf("テナント束縛ではない理由で拒否された: status=%d body=%s", refused.Code, refused.Body.String())
-		}
-		if fixture.sessionRevoked(t, target, authRefusalAlice) {
-			t.Fatal("別テナントのトークンで alice のセッションが失効した")
-		}
-	})
+	// 別テナントで発行したトークンの拒否は、iss によるテナントへの束縛に依るので、
+	// 組み立て地点の TestAccountSessionTokenFromAnotherTenantLeavesSessionActive が確かめる。
 }
 
 // 到達できず、そのトークンではどのセッションのステップアップも成立しない。
@@ -745,7 +687,7 @@ func TestApiTokenCannotStepUpAnySession(t *testing.T) {
 			session.AuthTime = time.Now().Add(-time.Hour).UTC().Unix()
 		})
 
-	token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+	token := fixture.issueApiToken(t, authRefusalAlice,
 		apitokendomain.ScopeAccountRead, apitokendomain.ScopeAccountMFAWrite,
 		apitokendomain.ScopeAccountPasswordWrite)
 	for _, path := range []string{
@@ -912,7 +854,7 @@ func TestEnrollmentPendingSessionReachesNoOrdinaryResource(t *testing.T) {
 		{"アカウントコンテキスト", "/api/auth/account", authRefusalAlice},
 		{"自分のセッション一覧", "/api/account/v1/sessions", visible},
 		{"アカウントのセキュリティ設定", "/api/account/v1/security", "mfa_enrolled"},
-		{"管理 API の利用者一覧", "/api/admin/v1/users", authRefusalBob},
+		{"管理 API の利用者のセッション一覧", "/api/admin/v1/users/" + authRefusalAlice + "/sessions", visible},
 	} {
 		t.Run(resource.name, func(t *testing.T) {
 			refused := fixture.send(t, authRefusalRequest{
@@ -948,7 +890,7 @@ func TestAccountApiTokenScopesAllowExactlyTheirOwnOperations(t *testing.T) {
 	t.Run("account:read は参照を通す", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		own := fixture.seedSession(t, "sess-read", tenancydomain.DefaultTenantID, authRefusalAlice)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+		token := fixture.issueApiToken(t, authRefusalAlice,
 			apitokendomain.ScopeAccountRead)
 		for _, resource := range []struct{ name, path, want string }{
 			{"アカウントのセキュリティ設定", "/api/account/v1/security", "totp_enrolled"},
@@ -971,7 +913,7 @@ func TestAccountApiTokenScopesAllowExactlyTheirOwnOperations(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		fixture.seedRecoveryCodes(t)
 		before := fixture.recoveryCodeHashes(t)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+		token := fixture.issueApiToken(t, authRefusalAlice,
 			apitokendomain.ScopeAccountMFAWrite)
 		accepted := fixture.send(t, authRefusalRequest{
 			method: http.MethodPost, path: "/api/account/v1/mfa/recovery-codes/generate",
@@ -988,7 +930,7 @@ func TestAccountApiTokenScopesAllowExactlyTheirOwnOperations(t *testing.T) {
 	t.Run("account:sessions:write は自身のセッションを失効させる", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		target := fixture.seedSession(t, "sess-own", tenancydomain.DefaultTenantID, authRefusalAlice)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+		token := fixture.issueApiToken(t, authRefusalAlice,
 			apitokendomain.ScopeAccountSessionsWrite)
 		accepted := fixture.send(t, authRefusalRequest{
 			method: http.MethodPost, path: "/api/account/v1/sessions/" + target + "/revoke", bearer: token,
@@ -1003,7 +945,7 @@ func TestAccountApiTokenScopesAllowExactlyTheirOwnOperations(t *testing.T) {
 
 	t.Run("account:password:write と現在のパスワードはパスワードを変える", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+		token := fixture.issueApiToken(t, authRefusalAlice,
 			apitokendomain.ScopeAccountPasswordWrite)
 		const replacement = "refusal-password-9876"
 		accepted := fixture.send(t, authRefusalRequest{
@@ -1048,7 +990,7 @@ func TestRevokeOtherSessionsWithAccessTokenRevokesEverySession(t *testing.T) {
 	other := fixture.seedSession(t, "sess-bob", tenancydomain.DefaultTenantID, authRefusalBob)
 	fixture.seedTrustedDevice(t, authRefusalAlice)
 	fixture.seedTrustedDevice(t, authRefusalBob)
-	token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalAlice,
+	token := fixture.issueApiToken(t, authRefusalAlice,
 		apitokendomain.ScopeAccountSessionsWrite)
 
 	accepted := fixture.send(t, authRefusalRequest{
@@ -1116,7 +1058,7 @@ func TestAccountContextIsTheSameFromEveryAllowedCredential(t *testing.T) {
 		}},
 		{"自己管理 API クライアントの account:read", authRefusalRequest{
 			method: http.MethodGet, path: "/api/auth/account",
-			bearer: fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalHomeAdmin,
+			bearer: fixture.issueApiToken(t, authRefusalHomeAdmin,
 				apitokendomain.ScopeAccountRead),
 		}},
 	} {
@@ -1153,26 +1095,11 @@ func TestAccountContextIsTheSameFromEveryAllowedCredential(t *testing.T) {
 	}
 }
 
-// issuePortalToken は指定のポータルスコープを持つアクセストークンを 1 本署名する。
+// issuePortalToken は指定のポータルスコープを持つアクセストークンを 1 本置く。
 // ポータルスコープは OAuth2 の認可で降りるもので、API トークンの粒度スコープとは別物である。
 func (f *authRefusalFixture) issuePortalToken(t *testing.T, userID string, scopes ...string) string {
 	t.Helper()
-	ctx := tenantports.WithTenant(
-		testing_tenant.Default(context.Background()),
-		&tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm},
-		authRefusalIssuer+"/realms/"+tenancydomain.DefaultRealm,
-		"/realms/"+tenancydomain.DefaultRealm,
-	)
-	token, _, err := f.signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client:   &oauthdomain.OAuth2Client{ClientID: "portal"},
-		Sub:      userID,
-		Scopes:   scopes,
-		AuthTime: time.Now().UTC().Unix(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return f.identities.IssueAccessToken(userID, scopes...)
 }
 
 // ステップアップの WebAuthn チャレンジは、いま認証されているセッションへ束縛される。
@@ -1390,10 +1317,12 @@ func (f *authRefusalFixture) activeTrustedDevices(t *testing.T, userID string) i
 //
 // 端末を残すかどうかは応答に現れない。失効を配線し忘れた入口は、応答だけを読むテストを
 // 素通りしたまま、変更前の資格情報で成立した記憶を生かし続ける。入口ごとに保存層を
-// 読み直す。表は REQ-AUTHENTICATION-028 の契機を閉じて並べる。WebAuthn の登録は
-// ソフトウェア認証器を持つ webauthn_ceremony_test.go が、正当な登録の完了と端末の失効を観測する。
+// 読み直す。表は REQ-AUTHENTICATION-028 の契機のうち Authentication の経路が受けるものを並べる。
+// WebAuthn の登録はソフトウェア認証器を持つ webauthn_ceremony_test.go が、正当な登録の完了と
+// 端末の失効を観測する。IdManagement の経路が受ける無効化と削除の予約は、組み立て地点の
+// TestUserLifecycleRevokesEveryTrustedDevice が観測する。
 //
-//spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-02, EX-AUTHENTICATION-028-03, EX-AUTHENTICATION-028-04, EX-AUTHENTICATION-028-05, EX-AUTHENTICATION-028-06: パスワードの変更と再設定、TOTP の登録（アカウントとサインイン中の登録の両方）と解除、WebAuthn の解除、管理者による認証器のリセット、無効化、削除の予約、本人と管理者による全セッションの失効のいずれでも、記憶済みの端末がすべて失効することを固定する。
+//spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-02, EX-AUTHENTICATION-028-03, EX-AUTHENTICATION-028-04, EX-AUTHENTICATION-028-06: パスワードの変更と再設定、TOTP の登録（アカウントとサインイン中の登録の両方）と解除、WebAuthn の解除、管理者による認証器のリセット、本人と管理者による全セッションの失効のいずれでも、記憶済みの端末がすべて失効することを固定する。
 func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 	const totpSecret = "JBSWY3DPEHPK3PXP"
 	currentCode := func(t *testing.T) string {
@@ -1461,17 +1390,6 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 			},
 		},
 		{
-			name: "管理者が削除を予約する",
-			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
-				t.Helper()
-				admin := fixture.seedSession(t, "sess-admin-delete", tenancydomain.DefaultTenantID, authRefusalHomeAdmin)
-				return authRefusalRequest{
-					method: http.MethodDelete, sessionID: admin, csrf: authRefusalCSRF,
-					path: "/api/admin/v1/users/" + authRefusalAlice,
-				}
-			},
-		},
-		{
 			name: "管理者が全セッションを失効させる",
 			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
 				t.Helper()
@@ -1506,18 +1424,6 @@ func TestCredentialChangingEntryPointsRevokeEveryTrustedDevice(t *testing.T) {
 					method: http.MethodPost, sessionID: admin, csrf: authRefusalCSRF,
 					path: "/api/admin/v1/users/" + authRefusalAlice + "/authenticator-reset",
 					body: map[string]any{"targets": []string{"totp"}},
-				}
-			},
-		},
-		{
-			name: "管理者が無効化する",
-			arrange: func(t *testing.T, fixture *authRefusalFixture) authRefusalRequest {
-				t.Helper()
-				admin := fixture.seedSession(t, "sess-admin-disable", tenancydomain.DefaultTenantID, authRefusalHomeAdmin)
-				return authRefusalRequest{
-					method: http.MethodPost, sessionID: admin, csrf: authRefusalCSRF,
-					path: "/api/admin/v1/users/" + authRefusalAlice + "/disable",
-					body: map[string]any{},
 				}
 			},
 		},

@@ -23,12 +23,11 @@ import (
 	securitynotificationmemory "github.com/ambi/idmagic/backend/authentication/internal/securitynotification/db_memory"
 	sessionmemory "github.com/ambi/idmagic/backend/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -60,14 +59,11 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 	sm := sessionusecases.NewSessionManager(store)
 	federationRepos := federationmemory.NewRepositories()
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), TenantRepo: tenantRepo,
-		Emit:           func(spec.DomainEvent) {},
-		UserRepo:       userRepo,
-		AttrSchemaRepo: idmanagement.NewMemoryModule().AttrSchemaRepo,
-		SessionManager: sm, AuthnResolver: sm,
-		Authentication: authentication.Module{
+	e := testing_server.New(&testing_server.Server{
+		TenantRepo: tenantRepo,
+		Routes:     authentication.RouteDeps{UserRepo: userRepo},
+		Module: authentication.Module{
+			SessionManager: sm, AuthnResolver: sm,
 			FederationConnectionRepo:   federationRepos.Connections,
 			FederationIdentityRepo:     federationRepos.Identities,
 			FederationAttemptStore:     federationRepos.Attempts,

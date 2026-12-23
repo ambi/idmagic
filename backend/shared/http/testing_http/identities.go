@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 )
@@ -15,10 +16,13 @@ import (
 // ApiTokenClientID は、Identities が発行する API アクセストークンのクライアント ID である。
 const ApiTokenClientID = "testing-http-api-token"
 
+// AccessTokenClientID は、Identities が発行するポータルのアクセストークンのクライアント ID である。
+const AccessTokenClientID = "testing-http-portal"
+
 var errUnknownApiToken = errors.New("testing_http: unknown api token")
 
-// Identities は、`support_http.Authenticator` が引く主体、ログインセッション、提示された管理発行の
-// API アクセストークンをメモリに持つテストダブルである。
+// Identities は、`support_http.Authenticator` が引く主体、ログインセッション、提示されたアクセス
+// トークンと管理発行の API アクセストークンをメモリに持つテストダブルである。
 //
 // 主体とトークンの記録は IdManagement、OAuth2、ApiTokens が持つ。モジュールのテストは
 // それらを組み立てずに、スコープ、ロール、テナントの判定を `support_http.Authenticator` の
@@ -28,6 +32,7 @@ type Identities struct {
 	mu            sync.Mutex
 	principals    map[string]support.Principal
 	apiTokens     map[string]support.ApiTokenPrincipal
+	accessTokens  map[string]support.AccessToken
 	session       support.Authentication
 	endedSessions []string
 	audience      []string
@@ -35,7 +40,11 @@ type Identities struct {
 
 // NewIdentities は、主体もトークンも持たない Identities を返す。
 func NewIdentities() *Identities {
-	return &Identities{principals: map[string]support.Principal{}, apiTokens: map[string]support.ApiTokenPrincipal{}}
+	return &Identities{
+		principals:   map[string]support.Principal{},
+		apiTokens:    map[string]support.ApiTokenPrincipal{},
+		accessTokens: map[string]support.AccessToken{},
+	}
 }
 
 // AddPrincipal は、有効な主体を置く。
@@ -54,6 +63,20 @@ func (i *Identities) IssueApiToken(subject string, scopes ...string) string {
 		TokenID: tokenID, UserID: subject, ClientID: ApiTokenClientID, Scopes: slices.Clone(scopes),
 	}
 	return tokenID
+}
+
+// IssueAccessToken は、subject に認可サーバーが発行したアクセストークン（管理発行ではないもの）を置き、
+// 提示する文字列を返す。管理ポータルとアカウントポータルが提示する idmagic.admin や idmagic.account の
+// トークンを表す。認証の時刻は置いた時刻とする。
+func (i *Identities) IssueAccessToken(subject string, scopes ...string) string {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	token := "access-token-" + strconv.Itoa(len(i.accessTokens)+1)
+	i.accessTokens[token] = support.AccessToken{
+		Subject: subject, ClientID: AccessTokenClientID, Scope: strings.Join(scopes, " "),
+		AuthTime: time.Now().UTC().Unix(),
+	}
+	return token
 }
 
 // UseAudience は、置いたトークンが宛てる資源を audience にする。アカウント API は、account
@@ -117,11 +140,16 @@ func (*Identities) EffectiveRoles(_ context.Context, principal support.Principal
 	return slices.Clone(principal.Roles)
 }
 
-// IntrospectAccessToken は support_http.AccessTokenVerifier を満たす。置いた API アクセストークン
-// だけを有効とし、ほかは無効 (nil) とする。スコープは置いたとおりに、宛先は UseAudience の値を返す。
+// IntrospectAccessToken は support_http.AccessTokenVerifier を満たす。置いたアクセストークンと
+// API アクセストークンだけを有効とし、ほかは無効 (nil) とする。スコープは置いたとおりに、宛先は
+// UseAudience の値を返す。
 func (i *Identities) IntrospectAccessToken(_ context.Context, token string) (*support.AccessToken, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if access, ok := i.accessTokens[token]; ok {
+		access.Audience = slices.Clone(i.audience)
+		return &access, nil
+	}
 	record, ok := i.apiTokens[token]
 	if !ok {
 		return nil, nil //nolint:nilnil // AccessTokenVerifier は無効なトークンを nil で表す。

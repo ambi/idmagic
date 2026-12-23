@@ -14,9 +14,9 @@ import (
 	"github.com/ambi/idmagic/backend/authentication"
 	authnmemory "github.com/ambi/idmagic/backend/authentication/internal/db_memory"
 	authnports "github.com/ambi/idmagic/backend/authentication/internal/ports"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/labstack/echo/v5"
@@ -34,14 +34,13 @@ func newAdminAuthEventBucketPaginationHandler(t *testing.T) (*echo.Echo, *authnm
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	store := authnmemory.NewAuthEventBucketStore()
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:      users,
-		AuthnResolver: authusecases.DemoHeaderResolver{},
-		Authentication: authentication.Module{
+	e := testing_server.New(&testing_server.Server{
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
+		Module: authentication.Module{
+			AuthnResolver:        authusecases.DemoHeaderResolver{},
 			AuthEventBucketStore: store,
 		},
+		Routes: authentication.RouteDeps{UserRepo: users},
 	})
 	return e, store
 }

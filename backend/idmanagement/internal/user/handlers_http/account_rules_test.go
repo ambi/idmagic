@@ -66,7 +66,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	}
 	events := &[]spec.DomainEvent{}
 	e := testing_server.New(testing_server.Server{
-		Deps:       support.Deps{Emit: func(event spec.DomainEvent) { *events = append(*events, event) }},
+		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo: tenants,
 		Module:     idmanagement.Module{UserRepo: users, AttrSchemaRepo: schemas},
 		Routes:     idmanagement.RouteDeps{LifecycleDeps: idmanagement.LifecycleDeps{ConsentRepo: oauth2.NewMemoryModule().ConsentRepo}},

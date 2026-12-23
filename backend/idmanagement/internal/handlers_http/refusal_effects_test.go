@@ -237,14 +237,12 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 	sessionManager := authentication.Module{SessionStore: fixture.sessions}.NewSessionManager()
 	jobQuotas := tenancy.NewMemoryModule().QuotaRepo
 	server := testing_server.Server{
-		Deps: support.Deps{
-			Issuer: idmRefusalIssuer,
-			// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
-			// 署名へ束ねられるので、codec を省くとカーソルの拒否そのものが消える。
-			PaginationCodec: support.NewCursorCodec([]byte("refusal-effects-pagination-secret")),
-			Emit:            func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
-		},
-		TenantRepo: tenants,
+		Issuer: idmRefusalIssuer,
+		// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
+		// 署名へ束ねられるので、codec を省くとカーソルの拒否そのものが消える。
+		PaginationCodec: support.NewCursorCodec([]byte("refusal-effects-pagination-secret")),
+		Emit:            func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
+		TenantRepo:      tenants,
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, AgentRepo: agents,
 			CSVArtifacts: fixture.artifacts, EmailChangeTokenStore: fixture.emailTokens,

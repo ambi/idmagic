@@ -334,7 +334,7 @@ func newAdminUserHandler(
 		repo.Seed(user)
 	}
 	server := testing_server.Server{
-		Deps: support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: idmanagement.Module{
 			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupmemory.NewGroupRepository(),
 			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(repo),

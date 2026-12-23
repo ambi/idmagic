@@ -43,7 +43,7 @@ func newAdminGroupHandler(t *testing.T) (*echo.Echo, *groupmemory.GroupRepositor
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
 	e := testing_server.New(testing_server.Server{
-		Deps: support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: idmanagement.Module{
 			UserRepo: userRepo, GroupRepo: groupRepo, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},

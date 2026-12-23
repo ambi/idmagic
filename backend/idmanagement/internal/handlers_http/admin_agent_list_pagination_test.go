@@ -39,9 +39,9 @@ func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *agentmemory.Agen
 	})
 	agents := agentmemory.NewAgentRepository()
 	e := testing_server.New(testing_server.Server{
-		Deps:          support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
-		Module:        idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: groupmemory.NewGroupRepository()},
-		AuthnResolver: authentication.DemoHeaderResolver{},
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
+		Module:          idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: groupmemory.NewGroupRepository()},
+		AuthnResolver:   authentication.DemoHeaderResolver{},
 	})
 	return e, agents
 }

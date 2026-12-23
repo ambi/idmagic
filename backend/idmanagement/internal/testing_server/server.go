@@ -120,7 +120,10 @@ func New(s Server) *echo.Echo {
 // 発行を受けずに組を作る。
 func CSRF() (string, *http.Cookie) {
 	const token = "idmanagement-csrf-token"
-	return token, &http.Cookie{Name: support.CSRFCookie, Value: token, Path: "/realms/default"}
+	return token, &http.Cookie{
+		Name: support.CSRFCookie, Value: token, Path: "/realms/default",
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	}
 }
 
 // NoRevocation は、User と Agent を止めたイベントに反応しない失効の反応器である。

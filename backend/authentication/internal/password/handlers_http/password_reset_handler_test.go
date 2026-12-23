@@ -22,7 +22,7 @@ import (
 	trusteddevicememory "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	"github.com/ambi/idmagic/backend/shared/notification/email_memory"
 	"github.com/ambi/idmagic/backend/shared/policy/breaches_noop"
 	"github.com/ambi/idmagic/backend/shared/security/passwords_argon2id"
@@ -213,13 +213,13 @@ func newPasswordResetHandler(
 	if err := historyRepo.Add(context.Background(), "user-alice", hash, now); err != nil {
 		t.Fatal(err)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: userRepo, PasswordHasher: hasher,
-		PasswordHistoryRepo: historyRepo, Authentication: authentication.Module{
+	e := testing_server.New(&testing_server.Server{
+		Module: authentication.Module{
+			PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
 			PasswordResetTokenStore: tokenStore, TrustedDeviceRepo: trusteddevicememory.NewTrustedDeviceRepository(),
+			BreachedPasswordChecker: breaches_noop.NoopBreachedPasswordChecker{},
 		},
-		EmailSender: sender, BreachedPasswordChecker: breaches_noop.NoopBreachedPasswordChecker{},
+		Routes: authentication.RouteDeps{UserRepo: userRepo, EmailSender: sender},
 	})
 	return e, userRepo, sender, hasher
 }

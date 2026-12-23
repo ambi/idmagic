@@ -27,6 +27,7 @@ import (
 	passwordmemory "github.com/ambi/idmagic/backend/authentication/internal/password/db_memory"
 	sessionmemory "github.com/ambi/idmagic/backend/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	totpmemory "github.com/ambi/idmagic/backend/authentication/internal/totp/db_memory"
 	totpusecases "github.com/ambi/idmagic/backend/authentication/internal/totp/usecases"
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
@@ -36,7 +37,6 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	mfahttp "github.com/ambi/idmagic/backend/authentication/internal/mfa/handlers_http"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -62,8 +62,7 @@ func newStepUpServer(t *testing.T) (*echo.Echo, *sessionmemory.SessionStore, *[]
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	idmModule := idmanagement.NewMemoryModule()
-	userRepo := idmModule.UserRepo
+	userRepo := idmanagement.NewMemoryModule().UserRepo
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash(stepUpTestPassword)
 	if err != nil {
@@ -97,24 +96,21 @@ func newStepUpServer(t *testing.T) (*echo.Echo, *sessionmemory.SessionStore, *[]
 	federationRepos := federationmemory.NewRepositories()
 	var events []spec.DomainEvent
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
+	e := testing_server.New(&testing_server.Server{
+		Emit:       func(ev spec.DomainEvent) { events = append(events, ev) },
 		TenantRepo: tenantRepo,
-
-		Emit: func(ev spec.DomainEvent) { events = append(events, ev) }, UserRepo: userRepo,
-		AttrSchemaRepo:        idmanagement.NewMemoryModule().AttrSchemaRepo,
-		MfaFactorRepo:         mfaRepo,
-		PasswordHasher:        hasher,
-		PasswordHistoryRepo:   passwordmemory.NewPasswordHistoryRepository(),
-		EmailChangeTokenStore: idmModule.EmailChangeTokenStore,
-		SessionManager:        sm, AuthnResolver: sm,
-		Authentication: authentication.Module{
+		Module: authentication.Module{
+			MfaFactorRepo:            mfaRepo,
+			PasswordHasher:           hasher,
+			PasswordHistoryRepo:      passwordmemory.NewPasswordHistoryRepository(),
+			SessionManager:           sm,
+			AuthnResolver:            sm,
 			FederationConnectionRepo: federationRepos.Connections,
 			FederationIdentityRepo:   federationRepos.Identities,
 			FederationAttemptStore:   federationRepos.Attempts,
 			FederationReplayStore:    federationRepos.Replay,
 		},
+		Routes: authentication.RouteDeps{UserRepo: userRepo},
 	})
 	return e, store, &events
 }
@@ -169,7 +165,8 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return strings.TrimPrefix(problem.Type, "urn:idmagic:error:")
 }
 
-// 対象表: step-up が必要な sensitive 操作の全エンドポイント。
+// 対象表: Authentication の経路のうち step-up が必要な sensitive 操作の全エンドポイント。
+// IdManagement が持つメールアドレスの変更は、IdManagement の契約テストが step-up の拒否を確かめる。
 var stepUpGatedEndpoints = []struct {
 	name   string
 	method string
@@ -178,7 +175,6 @@ var stepUpGatedEndpoints = []struct {
 	{"change_password", http.MethodPost, "/realms/default/api/auth/change-password"},
 	{"totp_enroll_confirm", http.MethodPost, "/realms/default/api/account/v1/mfa/totp/enroll/confirm"},
 	{"totp_remove", http.MethodPost, "/realms/default/api/account/v1/mfa/totp/remove"},
-	{"email_change", http.MethodPost, "/realms/default/api/account/v1/email/change-request"},
 	{"revoke_others", http.MethodPost, "/realms/default/api/account/v1/sessions/revoke-others"},
 	{"webauthn_remove", http.MethodPost, "/realms/default/api/account/v1/mfa/webauthn/remove"},
 	{"recovery_codes_generate", http.MethodPost, "/realms/default/api/account/v1/mfa/recovery-codes/generate"},

@@ -8,17 +8,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-
 	"github.com/ambi/idmagic/backend/authentication"
 	authmemory "github.com/ambi/idmagic/backend/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/backend/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	trusteddevicememory "github.com/ambi/idmagic/backend/authentication/internal/trusteddevice/db_memory"
 	authusecases "github.com/ambi/idmagic/backend/authentication/internal/usecases"
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
@@ -27,18 +27,15 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 
-	"github.com/ambi/idmagic/backend/oauth2"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-
 	"github.com/labstack/echo/v5"
 )
 
 type adminSessionsFixture struct {
 	e            *echo.Echo
 	sessionStore *authmemory.SessionStore
-	refreshStore oauthports.RefreshTokenStore
+	// sessionTokens は、セッションの失効に伴う OAuth2 のトークンの失効の依頼を記録する。
+	// 依頼を受けた OAuth2 がリフレッシュトークンを失効させることは組み立て地点のテストが確かめる。
+	sessionTokens *testing_server.SessionTokens
 }
 
 func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
@@ -55,20 +52,18 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 	})
 
 	sessionStore := authmemory.NewSessionStore()
-	refreshStore := oauth2.NewMemoryModule().RefreshStore
+	sessionTokens := &testing_server.SessionTokens{}
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		UserRepo:      users,
-		AuthnResolver: authusecases.DemoHeaderResolver{},
-		Authentication: authentication.Module{
+	e := testing_server.New(&testing_server.Server{
+		Module: authentication.Module{
+			AuthnResolver:     authusecases.DemoHeaderResolver{},
 			TrustedDeviceRepo: trusteddevicememory.NewTrustedDeviceRepository(),
 			SessionManager:    sessionusecases.NewSessionManager(sessionStore),
 		},
-		OAuth2: oauth2.Module{RefreshStore: refreshStore},
+		Routes:        authentication.RouteDeps{UserRepo: users},
+		SessionTokens: sessionTokens,
 	})
-	return adminSessionsFixture{e: e, sessionStore: sessionStore, refreshStore: refreshStore}
+	return adminSessionsFixture{e: e, sessionStore: sessionStore, sessionTokens: sessionTokens}
 }
 
 func (f adminSessionsFixture) seedSession(t *testing.T, sid, userID string, authTime time.Time) {
@@ -76,18 +71,6 @@ func (f adminSessionsFixture) seedSession(t *testing.T, sid, userID string, auth
 	if err := f.sessionStore.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 		ID: sid, TenantID: tenancydomain.DefaultTenantID, UserID: userID, AuthTime: authTime.Unix(),
 		AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", ExpiresAt: authTime.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (f adminSessionsFixture) seedRefreshToken(t *testing.T, sid, clientID string) {
-	t.Helper()
-	if err := f.refreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
-		ID: clientID + "-rt", Hash: "hash-" + clientID, FamilyID: clientID + "-fam",
-		ClientID: clientID, UserID: "alice", Scopes: []string{"openid", "offline_access"},
-		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
-		Sid: &sid,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +148,6 @@ func TestAdminRevokeSessionCascadesToRefreshTokens(t *testing.T) {
 	f := newAdminSessionsFixture(t)
 	base := time.Now().UTC().Truncate(time.Second)
 	f.seedSession(t, "s1", "alice", base)
-	f.seedRefreshToken(t, "s1", "web-app")
 
 	req := adminMutationRequest(t, f.e, "/api/admin/v1/users/alice/sessions/s1/revoke")
 	rec := httptest.NewRecorder()
@@ -176,9 +158,8 @@ func TestAdminRevokeSessionCascadesToRefreshTokens(t *testing.T) {
 	if sess, _ := f.sessionStore.Find(testing_tenant.Default(context.Background()), "s1", time.Now().UTC()); sess != nil {
 		t.Fatal("session was not revoked")
 	}
-	rt, _ := f.refreshStore.FindByHash(testing_tenant.Default(context.Background()), "hash-web-app")
-	if rt == nil || !rt.Revoked {
-		t.Fatal("refresh token sharing the sid was not revoked")
+	if got := f.sessionTokens.Revoked(); !slices.Equal(got, []string{"s1"}) {
+		t.Fatalf("token revocation requested for sids %v, want [s1]", got)
 	}
 }
 

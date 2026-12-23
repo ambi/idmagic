@@ -28,6 +28,8 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/backend/apitoken"
+	"github.com/ambi/idmagic/backend/authentication"
+	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	apitokenports "github.com/ambi/idmagic/backend/apitoken/ports"
@@ -83,6 +85,9 @@ type apiTokenStack struct {
 	// samlSPs は SAML の管理 API が読み書きする保存先。別のテナントのトークンの具体例は、
 	// 拒否が防いだ効果をここから読み直す。
 	samlSPs saml.ServiceProviderRepository
+	// sessions は Authentication のログインセッションの保存先。別のテナントのトークンで
+	// セッションの失効を試みる具体例は、拒否のあともセッションが有効なことをここから読み直す。
+	sessions sessionports.SessionStore
 }
 
 func newApiTokenStack(t *testing.T) *apiTokenStack {
@@ -151,6 +156,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	// 具体例（EX-SAML-005-03）のためである。拒否の応答だけを読むと、保存が起こったかどうかは
 	// 分からない。
 	samlSPs := saml.NewSamlServiceProviderRepository()
+	sessions := authentication.Module{SessionStore: authentication.NewMemoryModule(users).SessionStore}
 
 	e := echo.New()
 	Register(e, Deps{
@@ -166,10 +172,11 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		ApiTokens:        apitoken.Module{Repo: repo, TokenIssuer: signer, TokenIntrospector: signer},
 		Saml:             saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
+		Authentication:   authentication.Module{SessionStore: sessions.SessionStore, SessionManager: sessions.NewSessionManager()},
 	})
 	return &apiTokenStack{
 		e: e, repo: repo, users: users, keyStore: keyStore, signer: signer, tenants: tenants,
-		samlSPs: samlSPs,
+		samlSPs: samlSPs, sessions: sessions.SessionStore,
 		tokens: apitoken.New(repo,
 			apitoken.WithTokenIssuer(signer), apitoken.WithTokenIntrospector(signer)),
 	}

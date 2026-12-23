@@ -207,7 +207,7 @@ func TestApiTokenCannotManageIdentityProviderConnections(t *testing.T) {
 
 	// 管理 API に届きうる粒度スコープを広く持たせる。それでも到達できないことが
 	// 「対話セッションに限る」の中身である。
-	token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalHomeAdmin,
+	token := fixture.issueApiToken(t, authRefusalHomeAdmin,
 		apitokendomain.ScopeSettingsWrite, apitokendomain.ScopeUsersWrite,
 		apitokendomain.ScopeTenantsWrite, apitokendomain.ScopeSamlWrite)
 	body := map[string]any{
@@ -373,7 +373,7 @@ func TestInteractiveSessionManagesConnectionsAndAdminScopesAllowTheirOwnOperatio
 	t.Run("sessions:read は利用者のセッションとサインイン履歴を参照できる", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		target := fixture.seedSession(t, "sess-target", tenancydomain.DefaultTenantID, authRefusalAlice)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalHomeAdmin,
+		token := fixture.issueApiToken(t, authRefusalHomeAdmin,
 			apitokendomain.ScopeSessionsRead)
 
 		sessions := fixture.send(t, authRefusalRequest{
@@ -393,7 +393,7 @@ func TestInteractiveSessionManagesConnectionsAndAdminScopesAllowTheirOwnOperatio
 	t.Run("sessions:write はセッションを失効させる", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		target := fixture.seedSession(t, "sess-revoke", tenancydomain.DefaultTenantID, authRefusalAlice)
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalHomeAdmin,
+		token := fixture.issueApiToken(t, authRefusalHomeAdmin,
 			apitokendomain.ScopeSessionsWrite)
 
 		accepted := fixture.send(t, authRefusalRequest{
@@ -411,7 +411,7 @@ func TestInteractiveSessionManagesConnectionsAndAdminScopesAllowTheirOwnOperatio
 	t.Run("users:write は認証器をリセットする", func(t *testing.T) {
 		fixture := newAuthRefusalServer(t)
 		fixture.seedTotpFactor(t, "JBSWY3DPEHPK3PXP")
-		token := fixture.issueApiToken(t, tenancydomain.DefaultTenantID, authRefusalHomeAdmin,
+		token := fixture.issueApiToken(t, authRefusalHomeAdmin,
 			apitokendomain.ScopeUsersWrite)
 
 		accepted := fixture.send(t, authRefusalRequest{

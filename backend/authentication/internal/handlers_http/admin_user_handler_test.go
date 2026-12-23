@@ -10,16 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/authentication"
+	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
 	"github.com/ambi/idmagic/backend/idmanagement"
-
-	"github.com/ambi/idmagic/backend/oauth2"
-
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
-	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -53,7 +49,6 @@ func rootTestCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
 
 func TestDisabledUserCannotLogIn(t *testing.T) {
 	repo := idmanagement.NewMemoryModule().UserRepo
-	requestStore := oauth2.NewMemoryModule().RequestStore
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("current-password-1")
 	if err != nil {
@@ -65,16 +60,11 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
 	})
-	if err := requestStore.Save(context.Background(), &oauthdomain.AuthorizationRequest{
-		ID: "transaction", State: spec.AuthFlowReceived, ExpiresAt: now.Add(time.Minute),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: repo,
-		OAuth2:         oauth2.Module{RequestStore: requestStore},
-		PasswordHasher: hasher,
+	authorization := &testing_server.PendingAuthorization{Client: "client"}
+	e := testing_server.New(&testing_server.Server{
+		Module:         authentication.Module{PasswordHasher: hasher},
+		Routes:         authentication.RouteDeps{UserRepo: repo},
+		Authorizations: authorization,
 	})
 	csrf, csrfCookie := rootTestCSRF(t, e)
 	requestBody, err := json.Marshal(map[string]string{
@@ -88,7 +78,6 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
 	request.AddCookie(csrfCookie)
-	request.AddCookie(&http.Cookie{Name: "idmagic_transaction", Value: "transaction"})
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusUnauthorized {
@@ -97,11 +86,7 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `"urn:idmagic:error:invalid_credentials"`) {
 		t.Fatalf("unexpected body=%s", response.Body.String())
 	}
-	stored, err := requestStore.Find(context.Background(), "transaction")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stored == nil || stored.State != spec.AuthFlowReceived {
-		t.Fatalf("disabled login advanced authorization transaction: %#v", stored)
+	if got := authorization.Continued(); got != 0 {
+		t.Fatalf("disabled login continued the authorization %d times", got)
 	}
 }

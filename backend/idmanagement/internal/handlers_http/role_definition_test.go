@@ -56,10 +56,8 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 	}
 	events := &[]spec.DomainEvent{}
 	e := testing_server.New(testing_server.Server{
-		Deps: support.Deps{
-			PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
-			Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
-		},
+		PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
+		Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(),
 			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(users),
