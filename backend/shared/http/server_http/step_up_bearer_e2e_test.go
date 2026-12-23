@@ -35,7 +35,7 @@ func TestBearerStepUpFollowsTheAuthenticationTimeOfTheToken(t *testing.T) {
 		if err := f.codes.Save(ctx, record); err != nil {
 			t.Fatal(err)
 		}
-		return f.mustToken(t, f.codeExchangeForm(code, nil))
+		return f.mustToken(t, f.codeExchangeForm(code))
 	}
 
 	for _, tc := range []struct {
@@ -72,7 +72,7 @@ func TestBearerStepUpFollowsTheAuthenticationTimeOfTheToken(t *testing.T) {
 	}
 
 	// 拒否がパスワードを変えていなければ、元のパスワードを現在のものとして変更できる。
-	fresh := f.mustToken(t, f.codeExchangeForm(f.authorizationCode(t, scope), nil))
+	fresh := f.mustToken(t, f.codeExchangeForm(f.authorizationCode(t, scope)))
 	if status, _, body := changePasswordWithBearer(t, f.base, fresh.AccessToken, tiPassword, "fresh-step-up-password-5678"); status != http.StatusNoContent {
 		t.Fatalf("新しい認証のトークンでの変更 status=%d body=%s, want 204", status, body)
 	}

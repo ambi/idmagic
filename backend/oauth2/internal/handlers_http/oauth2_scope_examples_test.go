@@ -4,21 +4,20 @@ package handlers_http_test
 // 実際に発行した API アクセストークンで OAuth2 の管理 API を叩いて観測する。
 //
 // 判定関数 `requireAdminApiTokenScope` だけを呼ぶテストは、判定が正しくても配線されて
-// いない実装を素通しさせる。ここでは `Register` が組み立てた経路をそのまま通し、拒否の
+// いない実装を素通しさせる。ここでは OAuth2 の経路を組み立ててそのまま通し、拒否の
 // たびに保存先を読み直して、拒否が防いだ効果まで確かめる。
 //
-// スタックは `testing_stack` が建てる。入口の組み立てを 1 箇所へ寄せてあるので、
-// この具体例が要求する配線は option 2 つで足り、保存先は型付きの field から読める。
+// API アクセストークンの発行と検証は ApiTokens が持つので、提示したトークンの記録は testing_http の
+// ダブルが返す。トークンのテナントへの束縛（EX-OAUTH2-003-04）は ApiTokens の照合なので、組み立て
+// 地点のテストが確かめる。
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -41,9 +40,9 @@ func oauthScopeMcpBody() string {
 }
 
 // oauthAdminRequest は 1 本のトークンで OAuth2 の管理 API を 1 回叩く。
-func oauthAdminRequest(s *stack.Stack, method, path, token, body string) *httptest.ResponseRecorder {
+func oauthAdminRequest(s *oauthStack, method, path, token, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(
-		method, stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(body))
+		method, stackIssuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer "+token)
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
@@ -55,7 +54,7 @@ func oauthAdminRequest(s *stack.Stack, method, path, token, body string) *httpte
 
 // storedClientNames などは保存先を読み直して名前の一覧を返す。応答だけを見るテストは、
 // 拒否を書いてから保存する実装を見分けられない。
-func storedClientNames(t *testing.T, s *stack.Stack) []string {
+func storedClientNames(t *testing.T, s *oauthStack) []string {
 	t.Helper()
 	realm := tenancydomain.DefaultRealm
 	clients, err := s.Clients.FindAll(s.RealmContext(t, realm), s.TenantID(t, realm))
@@ -73,7 +72,7 @@ func storedClientNames(t *testing.T, s *stack.Stack) []string {
 	return names
 }
 
-func storedMcpResourceServers(t *testing.T, s *stack.Stack) []string {
+func storedMcpResourceServers(t *testing.T, s *oauthStack) []string {
 	t.Helper()
 	realm := tenancydomain.DefaultRealm
 	servers, err := s.McpResourceServers.ListAll(s.RealmContext(t, realm), s.TenantID(t, realm))
@@ -95,10 +94,10 @@ func storedMcpResourceServers(t *testing.T, s *stack.Stack) []string {
 //
 //spec:covers EX-OAUTH2-003-01: `oauth-clients:read` は OAuth2 クライアントの参照だけを、
 func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
-	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
-	clientsRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsRead)
+	s := newOAuthStack(t, withApiTokens(), withOAuth2Clients())
+	clientsRead := s.IssueApiToken(t, apitokendomain.ScopeOAuthClientsRead)
 
-	mcpRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeMcpResourceServersRead)
+	mcpRead := s.IssueApiToken(t, apitokendomain.ScopeMcpResourceServersRead)
 
 	// oauth-clients:read は参照へ届く。
 	if recorder := oauthAdminRequest(s,
@@ -136,71 +135,14 @@ func TestOAuth2AdminOperationsFollowTheGranularScopes(t *testing.T) {
 	}
 }
 
-// テナントの一致しない API アクセストークンは、OAuth2 クライアント・MCP リソースサーバー・
-// MCP リソースサーバーのどの管理 API でも 401 invalid_token で拒否する。管理発行トークンの
-// 照合はリクエスト先テナントで jti を探し (`apitoken/usecases` の `AuthenticateClaims`)、
-// 見つからなければ RFC 7662 の非開示に従って active: false を返す。403 AccessDeniedError に
-// すると、「このトークン自体は有効だが、このテナントでは使えない」という事実を別テナントの
-// 提示者へ伝えてしまう。EX-SAML-005-03 と同じ経路、同じ結論である。
-// 両方の API でテナント境界を確かめる。
-//
-//spec:covers EX-OAUTH2-003-04: トークンのテナントとリクエスト先のテナントが一致しないとき、操作を 401 の InvalidAccessTokenError で拒否する。
-func TestForeignTenantApiTokenCannotOperateOAuth2AdminResources(t *testing.T) {
-	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
-	foreignClientsRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeOAuthClientsRead)
-	foreignClientsWrite, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeOAuthClientsWrite)
-	foreignMcpRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeMcpResourceServersRead)
-
-	// OAuth2 クライアント: 参照は届かず、登録も届かず何も保存されない。
-	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodGet, oauthScopeClientsPath, foreignClientsRead, ""))
-	beforeClients := storedClientNames(t, s)
-	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodPost, oauthScopeClientsPath, foreignClientsWrite, oauthScopeClientBody()))
-	if after := storedClientNames(t, s); len(after) != len(beforeClients) {
-		t.Fatalf("拒否されたのに OAuth2 クライアントが登録されている: before=%v after=%v", beforeClients, after)
-	}
-
-	// MCP リソースサーバー: 参照は届かず、登録も届かず何も保存されない。
-	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodGet, oauthScopeMcpPath, foreignMcpRead, ""))
-	assertOAuth2InvalidToken(t, oauthAdminRequest(s, http.MethodPost, oauthScopeMcpPath, foreignMcpRead, oauthScopeMcpBody()))
-	if stored := storedMcpResourceServers(t, s); len(stored) != 0 {
-		t.Fatalf("拒否されたのに MCP リソースサーバーが登録されている: %v", stored)
-	}
-
-	// 対照: 同じテナントで発行したトークンなら OAuth2 クライアントの参照が通る。
-	// 拒否したのがテナントの食い違いであって、スタックの配線そのものではないと示す。
-	sameRealmRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsRead)
-	if allowed := oauthAdminRequest(s, http.MethodGet, oauthScopeClientsPath, sameRealmRead, ""); allowed.Code != http.StatusOK {
-		t.Fatalf("前提が壊れている: 同一テナントの参照が status=%d body=%s", allowed.Code, allowed.Body.String())
-	}
-}
-
-func assertOAuth2InvalidToken(t *testing.T, recorder *httptest.ResponseRecorder) {
-	t.Helper()
-	if recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("status=%d body=%s, want 401", recorder.Code, recorder.Body.String())
-	}
-	var problem struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil {
-		t.Fatalf("problem body %s: %v", recorder.Body.String(), err)
-	}
-	if problem.Type != "urn:idmagic:error:invalid_token" {
-		t.Fatalf("problem type=%q, want invalid_token", problem.Type)
-	}
-	if got := recorder.Header().Get("WWW-Authenticate"); !strings.Contains(got, `Bearer error="invalid_token"`) {
-		t.Fatalf("WWW-Authenticate=%q, want invalid_token challenge", got)
-	}
-}
-
 // 契約 `CreateAdminOAuth2Client` などは 403 の本文として `InsufficientScopeError` を宣言して
 // いる。状態コードに加えて `WWW-Authenticate` が要求スコープ名を名指ししていることまで読み、
 // 変更 3 種 (登録、更新、削除) のどれについても保存先が変わっていないことを読み直す。
 //
 //spec:covers EX-OAUTH2-003-02: `oauth-clients:read` だけで OAuth2 クライアントの変更を要求すると拒否される。
 func TestOAuth2ReadScopeCannotChangeOAuth2Clients(t *testing.T) {
-	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
-	clientsRead, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsRead)
+	s := newOAuthStack(t, withApiTokens(), withOAuth2Clients())
+	clientsRead := s.IssueApiToken(t, apitokendomain.ScopeOAuthClientsRead)
 	before := storedClientNames(t, s)
 
 	for _, attempt := range []struct {
@@ -210,8 +152,8 @@ func TestOAuth2ReadScopeCannotChangeOAuth2Clients(t *testing.T) {
 		body   string
 	}{
 		{name: "登録", method: http.MethodPost, path: oauthScopeClientsPath, body: oauthScopeClientBody()},
-		{name: "更新", method: http.MethodPatch, path: oauthScopeClientsPath + "/" + stack.ResourceServerClientID, body: `{"client_name":"renamed"}`},
-		{name: "削除", method: http.MethodDelete, path: oauthScopeClientsPath + "/" + stack.ResourceServerClientID},
+		{name: "更新", method: http.MethodPatch, path: oauthScopeClientsPath + "/" + resourceServerClientID, body: `{"client_name":"renamed"}`},
+		{name: "削除", method: http.MethodDelete, path: oauthScopeClientsPath + "/" + resourceServerClientID},
 	} {
 		recorder := oauthAdminRequest(s, attempt.method, attempt.path, clientsRead, attempt.body)
 		if recorder.Code != http.StatusForbidden {
@@ -235,9 +177,9 @@ func TestOAuth2ReadScopeCannotChangeOAuth2Clients(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-003-03: 別 resource のスコープで操作を要求すると拒否される。
 func TestOAuth2ScopeOfAnotherResourceCannotReachTheOperation(t *testing.T) {
-	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients())
-	clientsWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeOAuthClientsWrite)
-	mcpWrite, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeMcpResourceServersWrite)
+	s := newOAuthStack(t, withApiTokens(), withOAuth2Clients())
+	clientsWrite := s.IssueApiToken(t, apitokendomain.ScopeOAuthClientsWrite)
+	mcpWrite := s.IssueApiToken(t, apitokendomain.ScopeMcpResourceServersWrite)
 
 	// MCP リソースサーバーのスコープは OAuth2 クライアントの登録へ届かない。
 	before := storedClientNames(t, s)

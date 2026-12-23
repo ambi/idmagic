@@ -1,4 +1,4 @@
-package server_http_test
+package handlers_http_test
 
 //spec:covers REQ-OAUTH2-024: のうち、`id_token_hint` が不完全なとき、あるいは `sid` が示す
 // LoginSession の主体と食い違うときの拒否を、本番と同じ配線の HTTP サーバー越しに
@@ -27,7 +27,6 @@ import (
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -104,9 +103,10 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 	signer := oauth2.NewJWTSigner(hintE2EIssuer+"/realms/"+tenancydomain.DefaultRealm, keyStore)
 
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:         hintE2EIssuer,
-		Authentication: authentication.Module{SessionManager: sessionManager},
+	registerOAuth2Server(e, serverDeps{
+		Issuer:        hintE2EIssuer,
+		AuthnResolver: sessionManager,
+		LoginSessions: authentication.Module{SessionManager: sessionManager}.LogoutSessions(nil),
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, RefreshStore: refreshStore,
 			TokenIssuer: signer, TokenIntrospector: signer, IDTokenHintVerifier: signer,

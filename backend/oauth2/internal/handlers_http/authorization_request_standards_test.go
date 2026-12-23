@@ -1,8 +1,8 @@
-package server_http_test
+package handlers_http_test
 
 // docs/modules/oauth2/standards.md のうち、認可リクエストの入口に立つ 15 件の標準要件を観測する。
 //
-// 入口は Register が組み立てたスタックへの HTTP である。認可リクエストの検証は
+// 入口は OAuth2 の経路を組み立てたスタックへの HTTP である。ログインはログインセッションを置いて認可を続けることで代える。認可リクエストの検証は
 // ハンドラー、use case、domain の 3 層に分かれて立っており、どれか 1 つの単体テストでは
 // 「関数は正しいが配線が落ちている」実装を素通りさせる。
 //
@@ -34,7 +34,6 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -50,6 +49,7 @@ const (
 	arClientSecret = "authorization-request-client-secret"
 	arRedirectURI  = "https://app.example/cb"
 	arUsername     = "alice"
+	arUserID       = "user_alice"
 	arPassword     = "authorization-request-password-1234"
 	arScope        = "openid profile payments"
 	arResource     = "https://api.example/payments"
@@ -76,6 +76,8 @@ type arFixture struct {
 	clients  oauthports.OAuth2ClientRepository
 	consents oauthports.ConsentRepository
 	par      oauthports.PARStore
+	// sessions はログインの代わりにログインセッションを置く先である。
+	sessions *authentication.SessionManager
 }
 
 type arDetailRepository struct {
@@ -96,7 +98,7 @@ func (r arDetailRepository) FindByType(_ context.Context, tenantID, name string)
 	return r.definition, nil
 }
 
-// newAuthorizationRequestFixture は本番と同じ Register で認可・トークン・PAR・登録の
+// newAuthorizationRequestFixture は OAuth2 の経路で認可・トークン・PAR・登録の
 // 各エンドポイントを 1 つのスタックへ載せる。routes_e2e_test.go の newServer を使わない
 // のは、あちらが authorization_details の type 登録簿と resource 登録簿を配線して
 // おらず、RFC 9396 と token-exchange の標準要件がその配線ごと観測できないためである。
@@ -128,7 +130,7 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 	}
 	users := idmanagement.NewMemoryModule().UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: arUsername, PasswordHash: passwordHash,
+		ID: arUserID, PreferredUsername: arUsername, PasswordHash: passwordHash,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 
@@ -166,14 +168,10 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 	consents := oauth2.NewMemoryModule().ConsentRepo
 	parStore := oauth2.NewMemoryModule().PARStore
 
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          arIssuer,
-		TenantRepo:      tenants,
-		StartupComplete: startupComplete,
-		ShuttingDown:    &atomic.Bool{},
+	registerOAuth2Server(e, serverDeps{
+		Issuer:     arIssuer,
+		TenantRepo: tenants,
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: consents,
 			RequestStore: requests, CodeStore: oauth2.NewMemoryModule().CodeStore,
@@ -184,15 +182,13 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
-		PasswordHasher:    hasher,
-		SessionManager:    sessionManager,
 		AuthnResolver:     sessionManager,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return &arFixture{
 		server: server, base: server.URL + "/realms/default",
-		requests: requests, clients: clients, consents: consents, par: parStore,
+		requests: requests, clients: clients, consents: consents, par: parStore, sessions: sessionManager,
 	}
 }
 
@@ -308,15 +304,6 @@ func accessTokenClaims(t *testing.T, accessToken string) map[string]any {
 	return claims
 }
 
-func readBody(t *testing.T, response *http.Response) string {
-	t.Helper()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	return string(body)
-}
-
 // completeFlow は login と consent を通し、クライアントへ返るリダイレクト先を返す。
 // 認可コードは正式な入口を通ってしか手に入らない。
 func (f *arFixture) completeFlow(t *testing.T, query url.Values) *url.URL {
@@ -347,8 +334,7 @@ func (f *arFixture) completeFlow(t *testing.T, query url.Values) *url.URL {
 	if transaction.Kind != "login" {
 		t.Fatalf("最初の transaction が login ではない: %+v", transaction)
 	}
-	next := postJSON[map[string]string](t, client, f.base+"/api/auth/login", transaction.CSRFToken,
-		map[string]string{"username": arUsername, "password": arPassword})
+	next := resumeWithLoginSession(t, client, f.base, tenancydomain.DefaultTenantID, f.sessions, arUserID)
 	if redirect := next["redirect_to"]; redirect != "" {
 		parsed, parseErr := url.Parse(redirect)
 		if parseErr != nil {
@@ -867,8 +853,7 @@ func TestCoarseScopeConsentDoesNotCoverStructuredAuthorizationDetails(t *testing
 		t.Fatalf("最初の transaction が login ではない: %+v", transaction)
 	}
 	_ = first
-	next := postJSON[map[string]string](t, client, fixture.base+"/api/auth/login", transaction.CSRFToken,
-		map[string]string{"username": arUsername, "password": arPassword})
+	next := resumeWithLoginSession(t, client, fixture.base, tenancydomain.DefaultTenantID, fixture.sessions, arUserID)
 	if next["redirect_to"] == "" {
 		t.Fatalf("scope だけのリクエストが同意済みなのに consent を要求した: %+v", next)
 	}
@@ -885,12 +870,7 @@ func TestCoarseScopeConsentDoesNotCoverStructuredAuthorizationDetails(t *testing
 		t.Fatalf("GET /authorize: %v", err)
 	}
 	_ = response.Body.Close()
-	loginTransaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, detailedClient, fixture.base+"/api/auth/transaction")
-	afterLogin := postJSON[map[string]string](t, detailedClient, fixture.base+"/api/auth/login",
-		loginTransaction.CSRFToken, map[string]string{"username": arUsername, "password": arPassword})
+	afterLogin := resumeWithLoginSession(t, detailedClient, fixture.base, tenancydomain.DefaultTenantID, fixture.sessions, arUserID)
 	if afterLogin["redirect_to"] != "" {
 		t.Fatalf("構造化された authorization_details が過去の scope 同意で自動承認された: %+v", afterLogin)
 	}

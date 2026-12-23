@@ -1,9 +1,9 @@
-package server_http_test
+package handlers_http_test
 
 // docs/modules/oauth2/standards.md のうち、トークンの発行と交換の入口に立つ 15 件の
 // 標準要件を観測する。
 //
-// 入口は Register が組み立てたスタックの `/token` である。この 15 件の標準要件が言っているのは
+// 入口は OAuth2 の経路を組み立てたスタックの `/token` である。この 15 件の標準要件が言っているのは
 // 「何を出すか」なので、出たトークンの payload を復号して直接読む。応答が 200 である
 // ことや、そのトークンで保護リソースへ到達できることでは足りない。
 // 標準要件が列挙して
@@ -25,7 +25,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -45,7 +44,6 @@ import (
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -82,9 +80,11 @@ type tiFixture struct {
 	codes           oauthports.AuthorizationCodeStore
 	users           userports.UserRepository
 	events          *eventRecorder
+	// sessions はログインの代わりにログインセッションを置く先である。
+	sessions *authentication.SessionManager
 }
 
-// newTokenIssuanceFixture は本番と同じ Register で `/authorize` と `/token` を 1 つの
+// newTokenIssuanceFixture は OAuth2 の経路で `/authorize` と `/token` を 1 つの
 // スタックへ載せる。テナント記録を持たせるのは、委譲深さの上限がテナントから
 // 解決されるためである。解決器を差し替えると、その配線ごと観測できなくなる。
 func newTokenIssuanceFixture(t *testing.T) *tiFixture {
@@ -207,16 +207,12 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	refreshTokens := oauth2.NewMemoryModule().RefreshStore
 	codes := oauth2.NewMemoryModule().CodeStore
 
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
 	events := &eventRecorder{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          tiIssuer,
-		TenantRepo:      tenants,
-		StartupComplete: startupComplete,
-		ShuttingDown:    &atomic.Bool{},
-		Emit:            events.record,
+	registerOAuth2Server(e, serverDeps{
+		Issuer:     tiIssuer,
+		TenantRepo: tenants,
+		Emit:       events.record,
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
 			RequestStore: oauth2.NewMemoryModule().RequestStore,
@@ -228,22 +224,19 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			Authorizer:                 authorizationlocal.Local{},
 		},
 		// 接続先を指す発行は段階のスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
-		AccessControl:     accesscontrol.NewMemoryModule(),
+		RelationChecker: accesscontrol.NewMemoryModule().RelationChecker(accesscontrol.RelationCheckerDeps{
+			Users: users, Authorizer: authorizationlocal.Local{}, Emit: events.record,
+		}),
 		UserRepo:          users,
-		Authentication:    authentication.Module{TrustedDeviceRepo: authentication.NewMemoryModule(nil).TrustedDeviceRepo},
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
-		PasswordHasher:    hasher,
-		// アカウント API のステップアップを Bearer で確かめるテストが、パスワードの変更まで進む。
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
-		SessionManager:      sessionManager,
-		AuthnResolver:       sessionManager,
+		AuthnResolver:     sessionManager,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return &tiFixture{
-		base: server.URL + "/realms/default", assertionKey: assertionKey,
+		base: server.URL + "/realms/default", assertionKey: assertionKey, sessions: sessionManager,
 		tenants: tenants, refreshTokens: refreshTokens, resourceServers: resourceServers, codes: codes, events: events, users: users,
 	}
 }
@@ -305,27 +298,6 @@ func (f *tiFixture) mustToken(t *testing.T, form url.Values) tiTokenResponse {
 	return parsed
 }
 
-// jwtParts は JWT の header と payload を復号して返す。
-func jwtParts(t *testing.T, token string) (header, payload map[string]any) {
-	t.Helper()
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		t.Fatalf("JWT ではない: %q", token)
-	}
-	decode := func(segment string) map[string]any {
-		raw, err := base64.RawURLEncoding.DecodeString(segment)
-		if err != nil {
-			t.Fatalf("復号: %v", err)
-		}
-		var out map[string]any
-		if err := json.Unmarshal(raw, &out); err != nil {
-			t.Fatalf("JSON ではない: %v", err)
-		}
-		return out
-	}
-	return decode(parts[0]), decode(parts[1])
-}
-
 // authorizationCode は正式な入口だけを通して認可コードを 1 本取る。
 func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 	t.Helper()
@@ -347,7 +319,7 @@ func (f *tiFixture) authorizationCode(t *testing.T, extra url.Values) string {
 }
 
 // authorizationRedirect は query のとおりに `/authorize` を要求し、ログインと同意を経て
-// クライアントへ返る宛先を返す。query に既定値を補わないので、省いたパラメーターを観測できる。
+// クライアントへ返る宛先を返す。ログインはログインセッションを置いて認可を続けることで代える。query に既定値を補わないので、省いたパラメーターを観測できる。
 func (f *tiFixture) authorizationRedirect(t *testing.T, query url.Values) *url.URL {
 	t.Helper()
 	client := browserClient(t)
@@ -362,12 +334,7 @@ func (f *tiFixture) authorizationRedirect(t *testing.T, query url.Values) *url.U
 	if location := response.Header.Get("Location"); strings.HasPrefix(location, tiRedirectURI) {
 		t.Fatalf("/authorize がログインの前にクライアントへ返した: %s", location)
 	}
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, f.base+"/api/auth/transaction")
-	next := postJSON[map[string]string](t, client, f.base+"/api/auth/login", transaction.CSRFToken,
-		map[string]string{"username": tiUsername, "password": tiPassword})
+	next := resumeWithLoginSession(t, client, f.base, tenancydomain.DefaultTenantID, f.sessions, tiUserID)
 	redirect := next["redirect_to"]
 	if redirect == "" {
 		consent := getJSON[struct {
@@ -474,7 +441,7 @@ func TestClientCredentialsIsConfidentialOnlyAndPasswordGrantIsNotOffered(t *test
 	if issued.RefreshToken != "" {
 		t.Fatalf("client_credentials がリフレッシュトークンを返した: %q", issued.RefreshToken)
 	}
-	if sub := accessTokenClaims(t, issued.AccessToken)["sub"]; sub != tiClientID {
+	if sub := jwtClaims(t, issued.AccessToken)["sub"]; sub != tiClientID {
 		t.Fatalf("sub = %#v, want %q (client_credentials の主体はクライアント自身)", sub, tiClientID)
 	}
 	fixture.events.assertEmitted(t, "AccessTokenIssued")
@@ -530,7 +497,7 @@ func TestClientCredentialsWithoutScopeUsesTheRegisteredScope(t *testing.T) {
 		return parsed
 	}
 	scopes := func(issued tiTokenResponse) (response, token []string) {
-		claim, _ := accessTokenClaims(t, issued.AccessToken)["scope"].(string)
+		claim, _ := jwtClaims(t, issued.AccessToken)["scope"].(string)
 		response, token = strings.Fields(issued.Scope), strings.Fields(claim)
 		slices.Sort(response)
 		slices.Sort(token)
@@ -604,149 +571,8 @@ func TestEveryTokenResponseForbidsCaching(t *testing.T) {
 		func(request *http.Request) { request.SetBasicAuth(tiM2MClientID, "wrong-secret") })
 }
 
-// RFC9068-CLAIMS / RFC9068-ASYMMETRIC-SIGNATURE / RFC7518-SIGNATURE-ALGORITHMS /
-// 発行するトークンの中身と署名を、復号した payload から直接読む。
-//
-// 到達できることだけでは足りない。認証が読まない claim は、入口の観測では固定
-// できないからである。署名は、テナントの公開鍵で実際に検証が通ることと、
-// アルゴリズムが非対称であることの両方を読む。
-//
-//spec:covers RFC7519-REGISTERED-CLAIMS / OIDC-CORE-ID-TOKEN / RFC8707-AUDIENCE:
-func TestIssuedTokensCarryTheRegisteredClaimsAndAnAsymmetricSignature(t *testing.T) {
-	t.Parallel()
-	fixture := newTokenIssuanceFixture(t)
-	code := fixture.authorizationCode(t, nil)
-	issued := fixture.mustToken(t, fixture.codeExchangeForm(code, nil))
-
-	accessHeader, accessClaims := jwtParts(t, issued.AccessToken)
-
-	//spec:covers RFC9068-CLAIMS: JWT アクセストークンが列挙された 7 つの claim を持つ。
-	for _, claim := range []string{"iss", "sub", "aud", "exp", "iat", "jti", "client_id"} {
-		if _, ok := accessClaims[claim]; !ok {
-			t.Errorf("アクセストークンに %s が無い: %v", claim, accessClaims)
-		}
-	}
-	if accessHeader["typ"] != "at+jwt" {
-		t.Errorf("アクセストークンの typ=%v, want at+jwt", accessHeader["typ"])
-	}
-
-	//spec:covers RFC7519-REGISTERED-CLAIMS: 発行した値が用途に合っている。
-	wantIssuer := tiIssuer + "/realms/default"
-	if accessClaims["iss"] != wantIssuer {
-		t.Errorf("iss=%v, want %q", accessClaims["iss"], wantIssuer)
-	}
-	if accessClaims["sub"] != tiUserID {
-		t.Errorf("sub=%v, want %q", accessClaims["sub"], tiUserID)
-	}
-	if accessClaims["client_id"] != tiClientID {
-		t.Errorf("client_id=%v, want %q", accessClaims["client_id"], tiClientID)
-	}
-	exp, expOK := accessClaims["exp"].(float64)
-	iat, iatOK := accessClaims["iat"].(float64)
-	if !expOK || !iatOK || exp <= iat {
-		t.Errorf("exp=%v iat=%v: exp は iat より後でなければならない", accessClaims["exp"], accessClaims["iat"])
-	}
-	if jti, _ := accessClaims["jti"].(string); jti == "" {
-		t.Error("jti が空である")
-	}
-
-	//spec:covers RFC8707-AUDIENCE: 空でない audience を持つ。resource 未指定なら client_id。
-	switch audience := accessClaims["aud"].(type) {
-	case string:
-		if audience == "" {
-			t.Error("aud が空である")
-		}
-		if audience != tiClientID {
-			t.Errorf("resource 未指定の aud=%q, want %q", audience, tiClientID)
-		}
-	case []any:
-		if len(audience) == 0 {
-			t.Error("aud が空の配列である")
-		}
-	default:
-		t.Errorf("aud=%v が空である", accessClaims["aud"])
-	}
-
-	//spec:covers RFC9068-ASYMMETRIC-SIGNATURE / RFC7518-SIGNATURE-ALGORITHMS / RFC7518-ID-TOKEN-ALGORITHMS:
-	// 署名は PS256 または ES256 であり、対称鍵ではない。
-	for name, header := range map[string]map[string]any{
-		"access_token": accessHeader,
-		"id_token":     mustHeader(t, issued.IDToken),
-	} {
-		alg, _ := header["alg"].(string)
-		if alg != "PS256" && alg != "ES256" {
-			t.Errorf("%s の alg=%q, want PS256 or ES256", name, alg)
-		}
-		if strings.HasPrefix(alg, "HS") || strings.HasPrefix(alg, "none") {
-			t.Errorf("%s が対称鍵または無署名である: alg=%q", name, alg)
-		}
-		if kid, _ := header["kid"].(string); kid == "" {
-			t.Errorf("%s に kid が無い。公開鍵での検証ができない", name)
-		}
-	}
-	// 公開鍵で実際に検証できることを JWKS 経由で確かめる。alg の宣言だけでは、
-	// 署名が対応する鍵で作られたことの証拠にならない。
-	assertVerifiableWithPublishedKey(t, fixture.base, issued.AccessToken)
-
-	//spec:covers OIDC-CORE-ID-TOKEN: ID トークンが 5 つの claim と認証コンテキストを持つ。
-	_, idClaims := jwtParts(t, issued.IDToken)
-	for _, claim := range []string{"iss", "sub", "aud", "exp", "iat"} {
-		if _, ok := idClaims[claim]; !ok {
-			t.Errorf("ID トークンに %s が無い: %v", claim, idClaims)
-		}
-	}
-	if idClaims["aud"] != tiClientID {
-		t.Errorf("ID トークンの aud=%v, want %q", idClaims["aud"], tiClientID)
-	}
-	for _, claim := range []string{"auth_time", "amr"} {
-		if _, ok := idClaims[claim]; !ok {
-			t.Errorf("ID トークンに認証コンテキスト %s が無い: %v", claim, idClaims)
-		}
-	}
-}
-
-func mustHeader(t *testing.T, token string) map[string]any {
-	t.Helper()
-	if token == "" {
-		t.Fatal("トークンが空である")
-	}
-	header, _ := jwtParts(t, token)
-	return header
-}
-
 // assertVerifiableWithPublishedKey は、公開している JWKS の中に、当のトークンの
 // kid を持つ非対称鍵があることを確かめる。
-func assertVerifiableWithPublishedKey(t *testing.T, base, token string) {
-	t.Helper()
-	header, _ := jwtParts(t, token)
-	kid, _ := header["kid"].(string)
-	response, err := http.Get(base + "/jwks")
-	if err != nil {
-		t.Fatalf("GET jwks: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	body, _ := io.ReadAll(response.Body)
-	var jwks struct {
-		Keys []map[string]any `json:"keys"`
-	}
-	if err := json.Unmarshal(body, &jwks); err != nil {
-		t.Fatalf("jwks が JSON ではない: %v body=%s", err, body)
-	}
-	for _, key := range jwks.Keys {
-		if key["kid"] != kid {
-			continue
-		}
-		kty, _ := key["kty"].(string)
-		if kty != "RSA" && kty != "EC" {
-			t.Fatalf("公開鍵の kty=%q が非対称ではない", kty)
-		}
-		if _, hasSecret := key["k"]; hasSecret {
-			t.Fatal("公開している鍵が対称鍵の素材を含んでいる")
-		}
-		return
-	}
-	t.Fatalf("kid=%q の公開鍵が JWKS に無い。公開鍵での検証ができない: %s", kid, body)
-}
 
 // `resource` で指定された McpResourceServer に audience を厳格に限定し、未登録・無効・
 // 複数指定は fail-closed で拒否する。`resource` が未指定なら client_id を audience とする。
@@ -762,7 +588,7 @@ func TestAccessTokenAudienceIsBoundToTheRequestedResource(t *testing.T) {
 
 	audienceOf := func(t *testing.T, token string) []string {
 		t.Helper()
-		_, claims := jwtParts(t, token)
+		claims := jwtClaims(t, token)
 		switch value := claims["aud"].(type) {
 		case string:
 			return []string{value}
@@ -998,7 +824,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &exchanged); err != nil {
 		t.Fatal(err)
 	}
-	_, claims := jwtParts(t, exchanged.AccessToken)
+	claims := jwtClaims(t, exchanged.AccessToken)
 	if claims["sub"] != tiUserID {
 		t.Fatalf("交換後の sub=%v, want %q (委譲は元の利用者を保つ)", claims["sub"], tiUserID)
 	}
@@ -1022,7 +848,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &second); err != nil {
 		t.Fatal(err)
 	}
-	_, secondClaims := jwtParts(t, second.AccessToken)
+	secondClaims := jwtClaims(t, second.AccessToken)
 	if secondClaims["sub"] != tiUserID {
 		t.Fatalf("2 段目の sub=%v, want %q", secondClaims["sub"], tiUserID)
 	}
@@ -1124,7 +950,7 @@ func tamperedSubject(t *testing.T, token string) string {
 	if len(parts) != 3 {
 		t.Fatalf("JWT ではない: %q", token)
 	}
-	_, payload := jwtParts(t, token)
+	payload := jwtClaims(t, token)
 	payload["sub"] = "attacker"
 	raw, err := json.Marshal(payload)
 	if err != nil {

@@ -1,19 +1,14 @@
 package server_http_test
 
-// docs/modules/oauth2/standards.md のうち、クライアントの登録と、成立した認証方法の
-// 記録を定める 2 件の標準要件を観測する。
+// docs/modules/oauth2/standards.md のうち、成立した認証方法の記録（RFC8176-AMR）を観測する。
 //
-// 入口は Register が組み立てたスタックの `/register` と、`/authorize` からログインを
-// 経て `/token` へ至る認可コードフローである。登録の使用例を組み立てる関数の単体
-// テストでは代わりにならない。関数が正しくても、その結果が保存されず配線もされて
-// いなければ、標準要件が言っている振る舞いは 1 度も起きないからである。
+// 入口は組み立て地点の `/authorize` から Authentication のログインを経て `/token` へ至る認可コードフローである。
+// ログインで成立した方法が ID トークンに届くのは二つのモジュールの結線なので、ここに置く。クライアントの
+// 登録（RFC7591-REGISTER）は OAuth2 の HTTP のテストが確かめる。このフィクスチャーは、SigningKeys が公開する
+// JWKS で ID トークンを検証するほかのファイルの具体例も使う。
 //
-// FAPI 2.0 の 4 件の標準要件は同じ入口を共有するが、
-// `fapi_security_profile_e2e_test.go` が実装と同時に消化した。
-//
-// 応答を読むだけでは足りない。`/register` は `client_id` を返すだけなら採番して
-// 捨てる実装でも通ってしまうし、`amr` は成立していない方法を並べても「値がある」
-// ことは満たしてしまう。2 件とも、返ったものが実際に効くことを対にして読む。
+// 応答を読むだけでは足りない。`amr` は成立していない方法を並べても「値がある」ことは満たしてしまうので、
+// 成立した方法が載ることと、成立していない方法が載らないことを対にして読む。
 
 import (
 	"context"
@@ -251,73 +246,6 @@ func cpStrings(t *testing.T, claims map[string]any, field string) []string {
 		values = append(values, value)
 	}
 	return values
-}
-
-// 登録結果を返すことを固定する。
-//
-// **採番した `client_id` を返すだけでは足りない。** それでは値を作って捨てる実装が
-// 通ってしまう。返った `client_id` と `client_secret` で実際に認可コードフローを
-// 通し、発行されたトークンがその `client_id` を名乗ることを対にして読む。これに
-// より、応答が「登録結果」であって採番の記録でないことが分かる。
-//
-//spec:covers RFC7591-REGISTER (optional): クライアントメタデータを受け取り、`client_id` と
-func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T) {
-	t.Parallel()
-	fixture := newClientProfileFixture(t)
-
-	metadata := map[string]any{
-		"client_name":                "dynamically registered",
-		"client_type":                "confidential",
-		"redirect_uris":              []string{cpRedirectURI},
-		"grant_types":                []string{"authorization_code"},
-		"token_endpoint_auth_method": "client_secret_basic",
-		"scope":                      cpScope,
-	}
-	raw, err := json.Marshal(metadata)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := http.Post(fixture.base+"/register", "application/json", strings.NewReader(string(raw)))
-	if err != nil {
-		t.Fatalf("POST /register: %v", err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {
-		t.Fatalf("/register status=%d body=%s", response.StatusCode, body)
-	}
-
-	registered := map[string]any{}
-	if err := json.Unmarshal(body, &registered); err != nil {
-		t.Fatalf("/register 応答が JSON ではない: %v body=%s", err, body)
-	}
-	clientID, _ := registered["client_id"].(string)
-	if clientID == "" {
-		t.Fatalf("client_id が返らなかった: %s", body)
-	}
-	clientSecret, _ := registered["client_secret"].(string)
-	if clientSecret == "" {
-		t.Fatalf("client_secret が返らなかった: %s", body)
-	}
-	// 登録結果は送ったメタデータを反映する。採番だけを返す実装はここで落ちる。
-	if got, _ := registered["token_endpoint_auth_method"].(string); got != "client_secret_basic" {
-		t.Fatalf("登録結果が送ったメタデータを反映していない: %s", body)
-	}
-	if got := registered["redirect_uris"]; got == nil {
-		t.Fatalf("登録結果に redirect_uris が無い: %s", body)
-	}
-
-	// 返った識別情報で実際に認可コードフローが通り、トークンがその client_id を
-	// 名乗る。ここが落ちるなら、応答は保存されていない値である。
-	tokens := fixture.signIn(t, clientID, clientSecret)
-	accessToken, _ := tokens["access_token"].(string)
-	if accessToken == "" {
-		t.Fatalf("登録したクライアントでトークンが取れなかった: %v", tokens)
-	}
-	claims := cpClaims(t, accessToken)
-	if got, _ := claims["client_id"].(string); got != clientID {
-		t.Fatalf("発行されたトークンが別のクライアントを名乗っている: got=%q want=%q", got, clientID)
-	}
 }
 
 // 固定する。

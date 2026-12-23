@@ -1,9 +1,9 @@
-package server_http_test
+package handlers_http_test
 
 // docs/modules/oauth2/standards.md のうち、発行済みトークンの提示・内省・失効・
 // 送信者制約に立つ 13 件の標準要件を観測する。
 //
-// 入口は Register が組み立てたスタックの `/userinfo`、`/introspect`、`/revoke` である。
+// 入口は OAuth2 の経路を組み立てたスタックの `/userinfo`、`/introspect`、`/revoke` である。
 // この 13 件が言っているのは「受け取ったトークンをどう扱うか」なので、観測は必ず
 // 発行済みのトークンを提示する形になる。検証関数の単体テストでは代わりにならない。
 // 提示の検査はミドルウェアと同じ位置にあり、関数が正しくても配線されていなければ
@@ -27,7 +27,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,7 +43,6 @@ import (
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	tokensJOSE "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -80,9 +78,11 @@ type tpFixture struct {
 	base          string
 	refreshTokens oauthports.RefreshTokenStore
 	events        *eventRecorder
+	// sessions はログインの代わりにログインセッションを置く先である。
+	sessions *authentication.SessionManager
 }
 
-// newTokenPresentationFixture は本番と同じ Register で、トークンを発行する
+// newTokenPresentationFixture は OAuth2 の経路で、トークンを発行する
 // `/authorize` と `/token`、および発行済みトークンを受け取る `/userinfo`、
 // `/introspect`、`/revoke` を 1 つのスタックへ載せる。
 //
@@ -186,17 +186,13 @@ func newTokenPresentationFixture(t *testing.T) *tpFixture {
 	signer := oauth2.NewJWTSigner(tpIssuer, keyStore)
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
 	refreshTokens := oauth2.NewMemoryModule().RefreshStore
 	events := &eventRecorder{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          tpIssuer,
-		TenantRepo:      tenants,
-		StartupComplete: startupComplete,
-		ShuttingDown:    &atomic.Bool{},
-		Emit:            events.record,
+	registerOAuth2Server(e, serverDeps{
+		Issuer:     tpIssuer,
+		TenantRepo: tenants,
+		Emit:       events.record,
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
 			RequestStore:               oauth2.NewMemoryModule().RequestStore,
@@ -212,14 +208,12 @@ func newTokenPresentationFixture(t *testing.T) *tpFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
-		PasswordHasher:    hasher,
-		SessionManager:    sessionManager,
 		AuthnResolver:     sessionManager,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return &tpFixture{
-		base: server.URL + "/realms/default", refreshTokens: refreshTokens, events: events,
+		base: server.URL + "/realms/default", refreshTokens: refreshTokens, events: events, sessions: sessionManager,
 	}
 }
 
@@ -298,11 +292,7 @@ func (f *tpFixture) authorizationCode(t *testing.T, clientID, scope string) stri
 	if response.StatusCode != http.StatusSeeOther {
 		t.Fatalf("/authorize status=%d", response.StatusCode)
 	}
-	transaction := getJSON[struct {
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, f.base+"/api/auth/transaction")
-	next := postJSON[map[string]string](t, client, f.base+"/api/auth/login", transaction.CSRFToken,
-		map[string]string{"username": tpUsername, "password": tpPassword})
+	next := resumeWithLoginSession(t, client, f.base, tenancydomain.DefaultTenantID, f.sessions, tpUserID)
 	redirect := next["redirect_to"]
 	if redirect == "" {
 		consent := getJSON[struct {
@@ -661,7 +651,7 @@ func TestIntrospectionAnswersAuthenticatedResourceServers(t *testing.T) {
 	t.Parallel()
 	fixture := newTokenPresentationFixture(t)
 	issued := fixture.userToken(t, "openid profile offline_access")
-	_, claims := jwtParts(t, issued.AccessToken)
+	claims := jwtClaims(t, issued.AccessToken)
 
 	status, body := fixture.introspect(t, issued.AccessToken, "access_token")
 	if status != http.StatusOK {
@@ -1065,7 +1055,7 @@ func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
 
 	// 1. 制約なし。cnf を持たず、ヘッダーだけで通る。
 	plain := fixture.userToken(t, "openid profile")
-	if _, claims := jwtParts(t, plain.AccessToken); claims["cnf"] != nil {
+	if claims := jwtClaims(t, plain.AccessToken); claims["cnf"] != nil {
 		t.Fatalf("制約なしのトークンが cnf を持っている: %v", claims["cnf"])
 	}
 	if plain.TokenType != "Bearer" {
@@ -1086,7 +1076,7 @@ func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
 				htm: http.MethodPost, htu: tpHTU(tpTokenPath), jti: "cnf-token", iat: now,
 			}))
 		})
-	_, dpopClaims := jwtParts(t, dpopIssued.AccessToken)
+	dpopClaims := jwtClaims(t, dpopIssued.AccessToken)
 	confirmation, ok := dpopClaims["cnf"].(map[string]any)
 	if !ok || confirmation["jkt"] != jkt {
 		t.Fatalf("DPoP トークンの cnf=%v, want jkt=%q", dpopClaims["cnf"], jkt)
@@ -1117,7 +1107,7 @@ func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
 	mtlsCode := fixture.authorizationCode(t, tpMTLSClientID, "openid profile")
 	mtlsIssued := fixture.mustToken(t, tpCodeExchangeForm(tpMTLSClientID, mtlsCode),
 		func(request *http.Request) { request.Header.Set("X-Client-Certificate", certificate) })
-	_, mtlsClaims := jwtParts(t, mtlsIssued.AccessToken)
+	mtlsClaims := jwtClaims(t, mtlsIssued.AccessToken)
 	confirmation, ok = mtlsClaims["cnf"].(map[string]any)
 	if !ok || confirmation["x5t#S256"] != thumbprint {
 		t.Fatalf("mTLS トークンの cnf=%v, want x5t#S256=%q", mtlsClaims["cnf"], thumbprint)
@@ -1202,7 +1192,7 @@ func TestMutualTLSAuthenticatesTheClientAndBindsTheAccessTokenToItsCertificate(t
 	code := fixture.authorizationCode(t, tpMTLSClientID, "openid profile")
 	bound := fixture.mustToken(t, tpCodeExchangeForm(tpMTLSClientID, code),
 		func(request *http.Request) { request.Header.Set("X-Client-Certificate", registered) })
-	_, claims := jwtParts(t, bound.AccessToken)
+	claims := jwtClaims(t, bound.AccessToken)
 	confirmation, ok := claims["cnf"].(map[string]any)
 	if !ok || confirmation["x5t#S256"] != thumbprint {
 		t.Fatalf("cnf=%v, want x5t#S256=%q", claims["cnf"], thumbprint)
@@ -1276,7 +1266,7 @@ func TestDPoPProofElementsAreVerifiedAtTheTokenEndpointAndTheProtectedResource(t
 	if err := json.Unmarshal([]byte(body), &first); err != nil {
 		t.Fatal(err)
 	}
-	if _, claims := jwtParts(t, first.AccessToken); claims["cnf"] == nil {
+	if claims := jwtClaims(t, first.AccessToken); claims["cnf"] == nil {
 		t.Fatal("前提が壊れている: 証明が通ったのにトークンが束縛されていない")
 	}
 	if first.TokenType != "DPoP" {
@@ -1334,7 +1324,7 @@ func TestDPoPProofElementsAreVerifiedAtTheTokenEndpointAndTheProtectedResource(t
 		request.SetBasicAuth(tpClientID, tpClientSecret)
 		request.Header.Set("DPoP", tpDPoPProof(t, key, jwk, intact("resource-token")))
 	})
-	if _, claims := jwtParts(t, bound.AccessToken); claims["cnf"] == nil {
+	if claims := jwtClaims(t, bound.AccessToken); claims["cnf"] == nil {
 		t.Fatalf("前提が壊れている: 束縛されていないトークンで ath を観測しようとしている jkt=%q", jkt)
 	}
 	resourceProof := func(jti, ath string) string {

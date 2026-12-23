@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -19,13 +18,13 @@ import (
 //
 //spec:covers RFC9110-AUTH-SCHEME-CASE-INSENSITIVE: 小文字の basic を /token、/par、/introspect、/revoke が client_secret_basic として認証し、誤った秘密は 401 の invalid_client になる。
 func TestClientSecretBasicAcceptsTheSchemeNameInAnyCase(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	post := func(path, scheme, secret string, form url.Values) (int, map[string]any) {
 		t.Helper()
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-			stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(form.Encode()))
+			stackIssuer+"/realms/"+tenancydomain.DefaultRealm+path, strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		credentials := base64.StdEncoding.EncodeToString([]byte(stack.BrowserClientID + ":" + secret))
+		credentials := base64.StdEncoding.EncodeToString([]byte(browserClientID + ":" + secret))
 		request.Header.Set("Authorization", scheme+" "+credentials)
 		recorder := httptest.NewRecorder()
 		s.Echo.ServeHTTP(recorder, request)
@@ -42,15 +41,15 @@ func TestClientSecretBasicAcceptsTheSchemeNameInAnyCase(t *testing.T) {
 	}{
 		{"/token", url.Values{
 			"grant_type": {"authorization_code"}, "code": {"unknown-code"},
-			"code_verifier": {codeVerifier}, "redirect_uri": {stack.BrowserRedirectURI},
+			"code_verifier": {codeVerifier}, "redirect_uri": {browserRedirectURI},
 		}, http.StatusBadRequest, "invalid_grant"},
-		{"/par", stack.AuthorizationQuery(codeVerifier, nil), http.StatusCreated, ""},
+		{"/par", browserAuthorizationQuery(codeVerifier, nil), http.StatusCreated, ""},
 		{"/introspect", url.Values{"token": {"unknown-token"}}, http.StatusOK, ""},
 		{"/revoke", url.Values{"token": {"unknown-token"}}, http.StatusOK, ""},
 	}
 	for _, scheme := range []string{"basic", "BASIC"} {
 		for _, tc := range cases {
-			status, body := post(tc.path, scheme, stack.BrowserClientSecret, tc.form)
+			status, body := post(tc.path, scheme, browserClientSecret, tc.form)
 			if status != tc.wantStatus || (tc.wantError != "" && body["error"] != tc.wantError) {
 				t.Errorf("%s %s: status=%d body=%v, want status=%d error=%q",
 					scheme, tc.path, status, body, tc.wantStatus, tc.wantError)
@@ -72,17 +71,17 @@ func TestClientSecretBasicAcceptsTheSchemeNameInAnyCase(t *testing.T) {
 //
 //spec:covers RFC9110-AUTH-SCHEME-MIXED: 小文字の basic と本文の client_secret を併せた /token の要求を、混在として 400 の invalid_request で拒否する。
 func TestLowercaseBasicSchemeCountsTowardsMixedClientAuthentication(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	for _, scheme := range []string{"Basic", "basic"} {
 		form := url.Values{
 			"grant_type": {"authorization_code"}, "code": {"unknown-code"},
-			"code_verifier": {codeVerifier}, "redirect_uri": {stack.BrowserRedirectURI},
-			"client_id": {stack.BrowserClientID}, "client_secret": {stack.BrowserClientSecret},
+			"code_verifier": {codeVerifier}, "redirect_uri": {browserRedirectURI},
+			"client_id": {browserClientID}, "client_secret": {browserClientSecret},
 		}
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-			stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+"/token", strings.NewReader(form.Encode()))
+			stackIssuer+"/realms/"+tenancydomain.DefaultRealm+"/token", strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		credentials := base64.StdEncoding.EncodeToString([]byte(stack.BrowserClientID + ":" + stack.BrowserClientSecret))
+		credentials := base64.StdEncoding.EncodeToString([]byte(browserClientID + ":" + browserClientSecret))
 		request.Header.Set("Authorization", scheme+" "+credentials)
 		recorder := httptest.NewRecorder()
 		s.Echo.ServeHTTP(recorder, request)

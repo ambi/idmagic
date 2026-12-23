@@ -1,4 +1,4 @@
-package server_http_test
+package handlers_http_test
 
 import (
 	"context"
@@ -96,7 +96,7 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 				authorize = url.Values{"resource": {tiResource}}
 				wantAud = tiResource
 			}
-			code := f.authorizationCode(t, authorize)
+			code := f.authorizationCode(t, authorize) //nolint:contextcheck // 認可コードはテナントの文脈を持たないブラウザーの要求で取る。
 			first := f.mustToken(t, f.codeExchangeForm(code, nil))
 			if tc.changeState != "" || tc.remove {
 				r, err := f.resourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, tiResource)
@@ -158,7 +158,7 @@ func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 		token := first.RefreshToken
 		for range 2 {
 			out := f.mustToken(t, refreshRequest(token, nil))
-			_, claims := jwtParts(t, out.AccessToken)
+			claims := jwtClaims(t, out.AccessToken)
 			if got, ok := claims["auth_time"].(float64); !ok || int64(got) != authenticatedAt {
 				t.Fatalf("auth_time=%v, want %d", claims["auth_time"], authenticatedAt)
 			}
@@ -173,14 +173,14 @@ func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 	})
 
 	t.Run("値のない記録からは載せない", func(t *testing.T) {
-		token := f.mustToken(t, f.codeExchangeForm(f.authorizationCode(t, nil), nil)).RefreshToken
+		token := f.mustToken(t, f.codeExchangeForm(f.authorizationCode(t, nil), nil)).RefreshToken //nolint:contextcheck // 認可コードはテナントの文脈を持たないブラウザーの要求で取る。
 		legacy := f.refreshRecord(ctx, t, token)
 		legacy.AuthTime, legacy.AMR, legacy.ACR = nil, nil, nil
 		if err := f.refreshTokens.Save(ctx, legacy); err != nil {
 			t.Fatal(err)
 		}
 		out := f.mustToken(t, refreshRequest(token, nil))
-		_, claims := jwtParts(t, out.AccessToken)
+		claims := jwtClaims(t, out.AccessToken)
 		for _, claim := range []string{"auth_time", "amr", "acr"} {
 			if value, present := claims[claim]; present {
 				t.Fatalf("%s=%v, want absent", claim, value)
@@ -197,7 +197,7 @@ func refreshRequest(token string, extra url.Values) url.Values {
 
 func assertRefreshClaims(t *testing.T, out tiTokenResponse, wantScope, wantAud string) {
 	t.Helper()
-	_, claims := jwtParts(t, out.AccessToken)
+	claims := jwtClaims(t, out.AccessToken)
 	if out.Scope != wantScope || claims["scope"] != wantScope {
 		t.Fatalf("scope: response=%q JWT=%v, want %q", out.Scope, claims["scope"], wantScope)
 	}

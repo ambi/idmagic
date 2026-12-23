@@ -5,7 +5,8 @@ package handlers_http_test
 // 手動で実行し（docs/development/conformance-suite.md）、毎回の CI はこのテストが担う。
 //
 // 期待値は OIDC Core 1.0 と RFC 6749 の条文から書き、IdMagic の定数から作らない。発行者と署名方式は
-// Discovery の文書から、署名の鍵は jwks_uri から読み、署名した側の鍵を直接使わない。
+// Discovery の文書から読む。公開の JWKS で ID トークンの署名を検証する試験（oidcc-server）は、SigningKeys の
+// 公開とそろえる結線を確かめるので組み立て地点のテストが担う。
 
 import (
 	"context"
@@ -16,50 +17,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/go-jose/go-jose/v4"
-
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
-
-// 試験モジュール oidcc-server。Core §3.1.3.7 が RP に求める ID トークンの検証を、OP の側から確かめる。
-// nonce を送らない認可コードの流れも成立することを同じ流れで読む（oidcc-ensure-request-without-nonce-succeeds-for-code-flow、
-// Core §3.1.2.1 は nonce を認可コードの流れでは任意とする）。
-//
-//spec:covers OIDC-CORE-ID-TOKEN, OIDC-CORE-ID-TOKEN-SIGNING: 公開の JWKS と Discovery が示す方式で ID トークンの署名を検証でき、iss、aud、sub、exp、iat が Core §2 の意味を持つ。
-func TestOIDCIDTokenVerifiesWithThePublishedJWKSAndCarriesTheCoreClaims(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
-	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	discovery := discoveryDocument(t, browser)
-
-	before := time.Now().Add(-time.Minute).Unix()
-	query := stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "openid"})
-	query.Del("nonce")
-	code, _ := browser.AuthorizationCode(t, query)
-	_, tokens := exchangeOrFail(t, browser, code)
-	idToken, _ := tokens["id_token"].(string)
-
-	claims := verifyIDToken(t, browser, discovery, idToken)
-	if claims["iss"] != discovery["issuer"] {
-		t.Fatalf("iss=%v, want the Discovery issuer %v (Core §3.1.3.7 step 2)", claims["iss"], discovery["issuer"])
-	}
-	if !audienceContains(claims["aud"], stack.BrowserClientID) {
-		t.Fatalf("aud=%v does not contain the client_id %q (Core §3.1.3.7 step 3)", claims["aud"], stack.BrowserClientID)
-	}
-	if sub, _ := claims["sub"].(string); sub == "" {
-		t.Fatalf("sub is missing: %v", claims)
-	}
-	iat, _ := claims["iat"].(float64)
-	exp, _ := claims["exp"].(float64)
-	if int64(iat) < before || int64(exp) <= time.Now().Unix() || exp <= iat {
-		t.Fatalf("iat=%v exp=%v are not a current validity window", iat, exp)
-	}
-	if _, present := claims["nonce"]; present {
-		t.Fatalf("the request sent no nonce, but the ID Token carries one: %v", claims["nonce"])
-	}
-}
 
 // 試験モジュール oidcc-display-page、oidcc-display-popup、oidcc-ui-locales、oidcc-claims-locales、
 // oidcc-login-hint、oidcc-ensure-request-with-unknown-parameter-succeeds。Core §15.1 は display、
@@ -77,9 +37,9 @@ func TestOIDCOptionalAndUnknownAuthorizationParametersDoNotCauseErrors(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			// 同意はスタックに残るので、事例ごとにスタックを分けて、毎回ログインと同意を通す。
-			s := stack.New(t, stack.WithBrowserFlow())
+			s := newOAuthStack(t, withBrowserFlow())
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
-			code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, extra))
+			code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier, extra))
 			exchangeOrFail(t, browser, code)
 		})
 	}
@@ -88,11 +48,11 @@ func TestOIDCOptionalAndUnknownAuthorizationParametersDoNotCauseErrors(t *testin
 // 試験モジュール oidcc-alternate-happy-flow。RFC 6749 §3.3 は scope を順序のない集合とし、
 // 問い合わせのパラメーターの順序にも意味はない。
 func TestOIDCAuthorizationDoesNotDependOnScopeOrParameterOrder(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
 	// url.Values.Encode はキーを並べ替えるので、逆順の文字列を手で組む。
-	ordered := stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "profile openid"})
+	ordered := browserAuthorizationQuery(codeVerifier, map[string]string{"scope": "profile openid"})
 	keys := make([]string, 0, len(ordered))
 	for key := range ordered {
 		keys = append(keys, key)
@@ -104,7 +64,7 @@ func TestOIDCAuthorizationDoesNotDependOnScopeOrParameterOrder(t *testing.T) {
 		parts = append(parts, url.QueryEscape(key)+"="+url.QueryEscape(ordered.Get(key)))
 	}
 	_ = browser.AuthorizeRawQuery(t, strings.Join(parts, "&")).Body.Close()
-	browser.SignIn(t, "user", stack.UserPassword)
+	browser.SignIn(t, "user", stackUserPassword)
 	redirect, err := url.Parse(browser.Consent(t, "allow"))
 	if err != nil {
 		t.Fatal(err)
@@ -125,9 +85,9 @@ func TestOIDCAuthorizationDoesNotDependOnScopeOrParameterOrder(t *testing.T) {
 //
 //spec:covers OIDC-CORE-CODE-FLOW, OIDC-CORE-PROMPT-NONE: セッションと同意のある prompt=none は UI を経ずに登録済みの redirect_uri へコードを返し、id_token_hint を添えても成功し、二つの ID トークンの sub が一致する。
 func TestOIDCPromptNoneWithASessionReturnsACodeForTheSameSubject(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, nil))
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier, nil))
 	_, first := exchangeOrFail(t, browser, code)
 	firstIDToken, _ := first["id_token"].(string)
 
@@ -136,7 +96,7 @@ func TestOIDCPromptNoneWithASessionReturnsACodeForTheSameSubject(t *testing.T) {
 		"prompt=none + id_token_hint": {"prompt": "none", "id_token_hint": firstIDToken},
 	} {
 		t.Run(name, func(t *testing.T) {
-			response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, extra))
+			response := browser.Authorize(t, browserAuthorizationQuery(codeVerifier, extra))
 			code := codeAtRedirectURI(t, response)
 			_, second := exchangeOrFail(t, browser, code)
 			secondIDToken, _ := second["id_token"].(string)
@@ -151,9 +111,9 @@ func TestOIDCPromptNoneWithASessionReturnsACodeForTheSameSubject(t *testing.T) {
 // max_age を超えたときだけ再認証を求め、max_age を使った ID トークンに auth_time を必須とする。
 // 期間を超えたときの再認証は TestAuthorizeMaxAgeBeyondLastAuthForcesReauthentication が確かめる。
 func TestOIDCMaxAgeWithinTheWindowSkipsLoginAndReturnsAuthTime(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier,
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"max_age": "15000"}))
 	_, first := exchangeOrFail(t, browser, code)
 	firstIDToken, _ := first["id_token"].(string)
@@ -162,7 +122,7 @@ func TestOIDCMaxAgeWithinTheWindowSkipsLoginAndReturnsAuthTime(t *testing.T) {
 		t.Fatalf("the ID Token for a max_age request has no auth_time: %v", jwtClaims(t, firstIDToken))
 	}
 
-	response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier,
+	response := browser.Authorize(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"max_age": "10000"}))
 	code = codeAtRedirectURI(t, response)
 	_, second := exchangeOrFail(t, browser, code)
@@ -175,9 +135,9 @@ func TestOIDCMaxAgeWithinTheWindowSkipsLoginAndReturnsAuthTime(t *testing.T) {
 // 試験モジュール oidcc-response-type-missing。RFC 6749 §4.1.1 は response_type を必須とし、ない要求に
 // コードを発行してはならない。
 func TestOIDCAuthorizationWithoutResponseTypeIssuesNoCode(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"response_type": ""}))
+	response := browser.Authorize(t, browserAuthorizationQuery(codeVerifier, map[string]string{"response_type": ""}))
 	assertNoAuthorizationCode(t, response, "response_type のない認可要求")
 	s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
 }
@@ -187,14 +147,14 @@ func TestOIDCAuthorizationWithoutResponseTypeIssuesNoCode(t *testing.T) {
 // §3.1.2.1 の acr_values は優先順の希望の並びなので、パスワードだけで認証した利用者にも成功を返す。
 // 第二要素を持たない利用者に MFA の値だけを求めた要求の拒否は、OIDC-UNMET-AUTHENTICATION-REQUIREMENTS が定める別の振る舞いである。
 func TestOIDCAuthorizationWithTheAdvertisedACRValuesSucceeds(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	advertised := stringList(t, discoveryDocument(t, browser)["acr_values_supported"])
 	if len(advertised) == 0 {
 		t.Fatal("Discovery advertises no acr_values_supported")
 	}
 
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier,
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"acr_values": strings.Join(advertised, " ")}))
 	exchangeOrFail(t, browser, code)
 }
@@ -204,9 +164,9 @@ func TestOIDCAuthorizationWithTheAdvertisedACRValuesSucceeds(t *testing.T) {
 //
 //spec:covers OIDC-CORE-USERINFO: GET と POST のどちらの UserInfo も、Bearer のアクセストークンに ID トークンと同じ sub を返す。
 func TestOIDCUserInfoAnswersGETAndPOSTWithTheIDTokenSubject(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, nil))
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier, nil))
 	_, tokens := exchangeOrFail(t, browser, code)
 	accessToken, _ := tokens["access_token"].(string)
 	idToken, _ := tokens["id_token"].(string)
@@ -232,8 +192,8 @@ func TestOIDCUserInfoAnswersGETAndPOSTWithTheIDTokenSubject(t *testing.T) {
 //spec:covers REQ-OAUTH2-106: profile と email を許可した認可コードの流れで、ID トークンが UserInfo の返す sub とクレームをすべて同じ値で持つ。
 //spec:covers REQ-OAUTH2-013: 未確認のメールアドレスの email_verified を UserInfo が省かずに false で返す。
 func TestOIDCIDTokenCarriesTheSameScopeClaimsAsUserInfo(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
-	user, err := s.Users.FindBySub(context.Background(), stack.UserID)
+	s := newOAuthStack(t, withBrowserFlow())
+	user, err := s.Users.FindBySub(context.Background(), stackUserID)
 	if err != nil || user == nil {
 		t.Fatalf("seeded user: user=%v err=%v", user, err)
 	}
@@ -243,11 +203,11 @@ func TestOIDCIDTokenCarriesTheSameScopeClaimsAsUserInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	discovery := discoveryDocument(t, browser)
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "openid profile email"}))
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier, map[string]string{"scope": "openid profile email"}))
 	_, tokens := exchangeOrFail(t, browser, code)
 	accessToken, _ := tokens["access_token"].(string)
-	idToken := verifyIDToken(t, browser, discovery, tokens["id_token"].(string))
+	// 署名の検証は公開の JWKS を読む組み立て地点のテストが確かめる。ここではクレームの一致だけを読む。
+	idToken := jwtClaims(t, tokens["id_token"].(string))
 
 	status, userInfo := browser.UserInfo(t, http.MethodGet, accessToken)
 	if status != http.StatusOK {
@@ -274,16 +234,16 @@ func TestOIDCIDTokenCarriesTheSameScopeClaimsAsUserInfo(t *testing.T) {
 //spec:covers OIDC-CORE-CODE-FLOW: フォームの本文で POST した認可要求が、ログインと同意を経て登録済みの redirect_uri へ交換できるコードを返す。
 //verify:operation PostAuthorize: フォームの本文の認可要求からログインへの 303 と、同意の後のコードと state
 func TestOIDCPostAuthorizationRequestIssuesAnExchangeableCode(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
-	response := browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, nil))
+	response := browser.AuthorizeForm(t, browserAuthorizationQuery(codeVerifier, nil))
 	if response.StatusCode != http.StatusSeeOther || !strings.HasSuffix(response.Header.Get("Location"), "/login") {
 		t.Fatalf("status=%d Location=%q, want 303 to the sign-in page", response.StatusCode, response.Header.Get("Location"))
 	}
-	browser.SignIn(t, "user", stack.UserPassword)
+	browser.SignIn(t, "user", stackUserPassword)
 	redirect := browser.Consent(t, "allow")
-	if !strings.HasPrefix(redirect, stack.BrowserRedirectURI) {
+	if !strings.HasPrefix(redirect, browserRedirectURI) {
 		t.Fatalf("redirect_to=%q does not point at the registered redirect_uri", redirect)
 	}
 	parsed, err := url.Parse(redirect)
@@ -304,41 +264,41 @@ func TestOIDCPostAuthorizationRequestIssuesAnExchangeableCode(t *testing.T) {
 //verify:operation PostAuthorize: 問い合わせだけの値、フォームでない本文、本文の重複への 400 JSON の invalid_request
 func TestOIDCPostAuthorizationRequestReadsOnlyTheFormBody(t *testing.T) {
 	t.Run("query values do not override the body", func(t *testing.T) {
-		s := stack.New(t, stack.WithBrowserFlow())
+		s := newOAuthStack(t, withBrowserFlow())
 		browser := s.Browser(t, tenancydomain.DefaultRealm)
 		overriding := url.Values{
 			"response_type": {"token"},
 			"redirect_uri":  {"https://attacker.example/cb"},
 			"state":         {"from-the-query"},
 		}
-		body := stack.AuthorizationQuery(codeVerifier, nil).Encode()
+		body := browserAuthorizationQuery(codeVerifier, nil).Encode()
 		_ = browser.AuthorizePost(t, "application/x-www-form-urlencoded", body, overriding.Encode()).Body.Close()
-		browser.SignIn(t, "user", stack.UserPassword)
+		browser.SignIn(t, "user", stackUserPassword)
 		redirect, err := url.Parse(browser.Consent(t, "allow"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(redirect.String(), stack.BrowserRedirectURI) || redirect.Query().Get("state") != "opaque-state" {
+		if !strings.HasPrefix(redirect.String(), browserRedirectURI) || redirect.Query().Get("state") != "opaque-state" {
 			t.Fatalf("redirect=%s, want the body's redirect_uri and state", redirect)
 		}
 		exchangeOrFail(t, browser, redirect.Query().Get("code"))
 	})
 
-	duplicated := stack.AuthorizationQuery(codeVerifier, nil)
-	duplicated.Add("client_id", stack.BrowserClientID)
+	duplicated := browserAuthorizationQuery(codeVerifier, nil)
+	duplicated.Add("client_id", browserClientID)
 	for name, request := range map[string]struct{ contentType, body, query string }{
 		"parameters only in the query": {
-			"application/x-www-form-urlencoded", "", stack.AuthorizationQuery(codeVerifier, nil).Encode(),
+			"application/x-www-form-urlencoded", "", browserAuthorizationQuery(codeVerifier, nil).Encode(),
 		},
 		"JSON body": {
-			"application/json", `{"client_id":"` + stack.BrowserClientID + `","response_type":"code"}`, "",
+			"application/json", `{"client_id":"` + browserClientID + `","response_type":"code"}`, "",
 		},
 		"duplicated client_id in the body": {
 			"application/x-www-form-urlencoded", duplicated.Encode(), "",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := stack.New(t, stack.WithBrowserFlow())
+			s := newOAuthStack(t, withBrowserFlow())
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
 			response := browser.AuthorizePost(t, request.contentType, request.body, request.query)
 			if response.StatusCode != http.StatusBadRequest {
@@ -360,36 +320,36 @@ func TestOIDCPostAuthorizationRequestReadsOnlyTheFormBody(t *testing.T) {
 //
 //spec:covers RFC6749-AUTHORIZATION-CODE: POST の本文の request_uri が事前送信した要求を引き、prompt=none がセッションのない要求に login_required を、セッションと同意のある要求にコードを返す。
 func TestOIDCPostAuthorizationRequestHonorsPARAndPromptNone(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
-	response := browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
+	response := browser.AuthorizeForm(t, browserAuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
 	location, err := url.Parse(response.Header.Get("Location"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(location.String(), stack.BrowserRedirectURI) || location.Query().Get("error") != "login_required" {
+	if !strings.HasPrefix(location.String(), browserRedirectURI) || location.Query().Get("error") != "login_required" {
 		t.Fatalf("status=%d Location=%s, want login_required at the redirect_uri", response.StatusCode, location)
 	}
 
-	status, pushed := browser.PushAuthorizationRequest(t, stack.AuthorizationQuery(codeVerifier, nil))
+	status, pushed := browser.PushAuthorizationRequest(t, browserAuthorizationQuery(codeVerifier, nil))
 	if status != http.StatusCreated {
 		t.Fatalf("/par status=%d body=%v", status, pushed)
 	}
 	requestURI, _ := pushed["request_uri"].(string)
-	_ = browser.AuthorizeForm(t, url.Values{"client_id": {stack.BrowserClientID}, "request_uri": {requestURI}}).Body.Close()
-	browser.SignIn(t, "user", stack.UserPassword)
+	_ = browser.AuthorizeForm(t, url.Values{"client_id": {browserClientID}, "request_uri": {requestURI}}).Body.Close()
+	browser.SignIn(t, "user", stackUserPassword)
 	redirect, err := url.Parse(browser.Consent(t, "allow"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	exchangeOrFail(t, browser, redirect.Query().Get("code"))
 
-	response = browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
+	response = browser.AuthorizeForm(t, browserAuthorizationQuery(codeVerifier, map[string]string{"prompt": "none"}))
 	exchangeOrFail(t, browser, codeAtRedirectURI(t, response))
 }
 
-func exchangeOrFail(t *testing.T, browser *stack.Browser, code string) (int, map[string]any) {
+func exchangeOrFail(t *testing.T, browser *oauthBrowser, code string) (int, map[string]any) {
 	t.Helper()
 	status, body := browser.ExchangeCode(t, code, codeVerifier)
 	if status != http.StatusOK {
@@ -402,7 +362,7 @@ func exchangeOrFail(t *testing.T, browser *stack.Browser, code string) (int, map
 func codeAtRedirectURI(t *testing.T, response *http.Response) string {
 	t.Helper()
 	location := response.Header.Get("Location")
-	if !strings.HasPrefix(location, stack.BrowserRedirectURI) {
+	if !strings.HasPrefix(location, browserRedirectURI) {
 		t.Fatalf("status=%d Location=%q does not point at the registered redirect_uri", response.StatusCode, location)
 	}
 	redirect, err := url.Parse(location)
@@ -416,59 +376,13 @@ func codeAtRedirectURI(t *testing.T, response *http.Response) string {
 	return code
 }
 
-func discoveryDocument(t *testing.T, browser *stack.Browser) map[string]any {
+func discoveryDocument(t *testing.T, browser *oauthBrowser) map[string]any {
 	t.Helper()
 	status, document := browser.Get(t, "/.well-known/openid-configuration")
 	if status != http.StatusOK {
 		t.Fatalf("GET /.well-known/openid-configuration status=%d", status)
 	}
 	return document
-}
-
-// verifyIDToken は Discovery の jwks_uri から鍵を読み、id_token_signing_alg_values_supported の方式で
-// 署名を検証して、payload を返す。
-func verifyIDToken(t *testing.T, browser *stack.Browser, discovery map[string]any, idToken string) map[string]any {
-	t.Helper()
-	issuer, _ := discovery["issuer"].(string)
-	jwksURI, _ := discovery["jwks_uri"].(string)
-	if !strings.HasPrefix(jwksURI, issuer) {
-		t.Fatalf("jwks_uri=%q is not under the issuer %q", jwksURI, issuer)
-	}
-	status, rawSet := browser.Get(t, strings.TrimPrefix(jwksURI, issuer))
-	if status != http.StatusOK {
-		t.Fatalf("GET jwks_uri status=%d", status)
-	}
-	encoded, err := json.Marshal(rawSet)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var keys jose.JSONWebKeySet
-	if err := json.Unmarshal(encoded, &keys); err != nil {
-		t.Fatalf("jwks_uri is not a JWK Set: %v", err)
-	}
-	var algorithms []jose.SignatureAlgorithm
-	for _, alg := range stringList(t, discovery["id_token_signing_alg_values_supported"]) {
-		algorithms = append(algorithms, jose.SignatureAlgorithm(alg))
-	}
-	// Core §2 は ID トークンを JWS Compact Serialization で表す。
-	signed, err := jose.ParseSignedCompact(idToken, algorithms)
-	if err != nil {
-		t.Fatalf("the ID Token is not signed with an advertised algorithm %v: %v", algorithms, err)
-	}
-	kid := signed.Signatures[0].Header.KeyID
-	matching := keys.Key(kid)
-	if len(matching) == 0 {
-		t.Fatalf("no key with kid %q in jwks_uri", kid)
-	}
-	payload, err := signed.Verify(matching[0])
-	if err != nil {
-		t.Fatalf("the ID Token signature does not verify with the published key: %v", err)
-	}
-	claims := map[string]any{}
-	if err := json.Unmarshal(payload, &claims); err != nil {
-		t.Fatal(err)
-	}
-	return claims
 }
 
 func stringList(t *testing.T, value any) []string {
@@ -508,22 +422,22 @@ func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 		{"request_uri that PAR did not issue", map[string]string{"request_uri": "https://client.example.org/request.jwt"}, "request_uri_not_supported"},
 	} {
 		t.Run(test.name+" over GET", func(t *testing.T) {
-			s := stack.New(t, stack.WithBrowserFlow())
+			s := newOAuthStack(t, withBrowserFlow())
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
-			assertAuthorizationErrorAtRedirectURI(t, browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, test.extra)), test.want)
+			assertAuthorizationErrorAtRedirectURI(t, browser.Authorize(t, browserAuthorizationQuery(codeVerifier, test.extra)), test.want)
 			s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
 		})
 		t.Run(test.name+" over POST", func(t *testing.T) {
-			s := stack.New(t, stack.WithBrowserFlow())
+			s := newOAuthStack(t, withBrowserFlow())
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
-			assertAuthorizationErrorAtRedirectURI(t, browser.AuthorizeForm(t, stack.AuthorizationQuery(codeVerifier, test.extra)), test.want)
+			assertAuthorizationErrorAtRedirectURI(t, browser.AuthorizeForm(t, browserAuthorizationQuery(codeVerifier, test.extra)), test.want)
 		})
 		t.Run(test.name+" with an unregistered redirect_uri", func(t *testing.T) {
-			s := stack.New(t, stack.WithBrowserFlow())
+			s := newOAuthStack(t, withBrowserFlow())
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
 			extra := map[string]string{"redirect_uri": "https://evil.example.com/callback"}
 			maps.Copy(extra, test.extra)
-			response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier, extra))
+			response := browser.Authorize(t, browserAuthorizationQuery(codeVerifier, extra))
 			if location := response.Header.Get("Location"); location != "" || response.StatusCode < http.StatusBadRequest {
 				t.Fatalf("status=%d Location=%q, want a direct error without a redirect", response.StatusCode, location)
 			}
@@ -531,10 +445,10 @@ func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 	}
 
 	t.Run("an unknown PAR request_uri stays invalid_request_uri", func(t *testing.T) {
-		s := stack.New(t, stack.WithBrowserFlow())
+		s := newOAuthStack(t, withBrowserFlow())
 		browser := s.Browser(t, tenancydomain.DefaultRealm)
 		response := browser.Authorize(t, url.Values{
-			"client_id":   {stack.BrowserClientID},
+			"client_id":   {browserClientID},
 			"request_uri": {"urn:ietf:params:oauth:request_uri:unknown"},
 		})
 		var body map[string]any
@@ -547,10 +461,10 @@ func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 	})
 
 	t.Run("PAR refuses a request object", func(t *testing.T) {
-		s := stack.New(t, stack.WithBrowserFlow())
+		s := newOAuthStack(t, withBrowserFlow())
 		browser := s.Browser(t, tenancydomain.DefaultRealm)
 		status, body := browser.PushAuthorizationRequest(t,
-			stack.AuthorizationQuery(codeVerifier, map[string]string{"request": unsignedRequestObject}))
+			browserAuthorizationQuery(codeVerifier, map[string]string{"request": unsignedRequestObject}))
 		if status != http.StatusBadRequest || body["error"] != "request_not_supported" {
 			t.Fatalf("/par status=%d body=%v, want 400 request_not_supported", status, body)
 		}
@@ -562,7 +476,7 @@ func TestOIDCAuthorizationRejectsRequestObjectsAsUnsupported(t *testing.T) {
 //
 //spec:covers OIDC-DISCOVERY-REQUEST-OBJECT: request object を受け取らないことを request_parameter_supported と request_uri_parameter_supported の false で示す。
 func TestOIDCDiscoveryDeclaresThatRequestObjectsAreUnsupported(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	discovery := discoveryDocument(t, s.Browser(t, tenancydomain.DefaultRealm))
 	for _, field := range []string{"request_parameter_supported", "request_uri_parameter_supported"} {
 		if value, present := discovery[field]; !present || value != false {
@@ -576,7 +490,7 @@ func TestOIDCDiscoveryDeclaresThatRequestObjectsAreUnsupported(t *testing.T) {
 func assertAuthorizationErrorAtRedirectURI(t *testing.T, response *http.Response, want string) {
 	t.Helper()
 	location := response.Header.Get("Location")
-	if !strings.HasPrefix(location, stack.BrowserRedirectURI) {
+	if !strings.HasPrefix(location, browserRedirectURI) {
 		t.Fatalf("status=%d Location=%q, want %s at the registered redirect_uri", response.StatusCode, location, want)
 	}
 	redirect, err := url.Parse(location)
