@@ -1,11 +1,9 @@
 package server_http_test
 
-// docs/modules/authentication/features/sign-in.md の REQ-AUTHENTICATION-007 と、
-// docs/modules/authentication/features/password.md の 008 が宣言する具体例を、ブラウザー経由のログインの入口から観測する。
-//
-// スタックは `testing_stack` が建てる。この具体例群が要求するのは「/authorize から
-// ログインまで」「ログインできる利用者」「失敗回数と流量制限の配線」の 3 つで、
-// `WithBrowserFlow` と `WithLoginThrottle` と `WithEndpointRateLimitReached` が配る。
+// docs/modules/authentication/features/sign-in.md の REQ-AUTHENTICATION-007 と 018 が宣言する具体例のうち、
+// OAuth2 の認可要求から始まるログインが、認可を続けるか拒否してクライアントへ戻すかまでを観測する。
+// ログイン API の拒否の具体例 (EX-AUTHENTICATION-007-02 から 04) は、認可要求に依らないので
+// Authentication のテストが Authentication の経路だけで確かめる。
 //
 // 通常経路の `Then` は Cookie の発行、認可コードの返送、イベントの発行の 3 つに分かれる。
 // 応答だけを読むテストは、コードは返すが記録を残さない実装を通してしまうので、
@@ -59,88 +57,6 @@ func TestBrowserLoginIssuesASessionCookieACodeAndARecord(t *testing.T) {
 		t.Fatalf("redirect=%s が認可コードを運んでいない", redirect)
 	}
 	s.Events.AssertEmitted(t, "UserAuthenticated")
-}
-
-//spec:covers EX-AUTHENTICATION-007-02: SameSite の Cookie とリクエストのトークンが一致しないログイン要求は InvalidRequestError で拒否され、セッション Cookie も認証の記録も残らないことを固定する。
-func TestBrowserLoginWithATamperedCSRFTokenLeavesNoSession(t *testing.T) {
-	t.Parallel()
-	s := stack.New(t, stack.WithBrowserFlow())
-	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	_ = browser.Authorize(t, stack.AuthorizationQuery(browserLoginVerifier, nil)).Body.Close()
-
-	status, body := browser.SignInWithBadCSRF(t, "user", stack.UserPassword)
-	if status != http.StatusForbidden && status != http.StatusBadRequest {
-		t.Fatalf("status=%d body=%v、期待は CSRF の拒否", status, body)
-	}
-	if cookie := browser.SessionCookie(t); cookie != "" {
-		t.Fatalf("CSRF の拒否後にセッション Cookie が発行された: %q", cookie)
-	}
-	s.Events.AssertNotEmitted(t, "UserAuthenticated")
-
-	// 対照: 同じ往復で二重送信が成立すればログインは通る。拒否の理由が CSRF だと示す。
-	browser.SignIn(t, "user", stack.UserPassword)
-	if browser.SessionCookie(t) == "" {
-		t.Fatal("前提が壊れている: CSRF が成立してもセッション Cookie が出ない")
-	}
-}
-
-//spec:covers EX-AUTHENTICATION-007-03: アカウント単位の失敗回数が上限に達すると、正しいパスワードでも RateLimitedError で拒否され、LoginThrottled が残り、セッションが成立しないことを固定する。
-func TestBrowserLoginRefusesTheCorrectPasswordOnceTheAccountIsThrottled(t *testing.T) {
-	// 閾値は 2 にする。具体例が言う 10 回と時間枠 900 秒のうち、観測したいのは
-	// 「上限に達したあとは正しいパスワードでも通らない」ことであって回数ではない。
-	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(2, 100))
-	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	_ = browser.Authorize(t, stack.AuthorizationQuery(browserLoginVerifier, nil)).Body.Close()
-
-	for attempt := range 2 {
-		status, body := browser.SignInAttempt(t, "user", "not-the-password", "198.51.100.9")
-		if status != http.StatusUnauthorized {
-			t.Fatalf("%d 回目の誤ったパスワード status=%d body=%v、期待は 401", attempt+1, status, body)
-		}
-	}
-
-	status, body := browser.SignInAttempt(t, "user", stack.UserPassword, "198.51.100.9")
-	if status != http.StatusTooManyRequests {
-		t.Fatalf("上限到達後の正しいパスワード status=%d body=%v、期待は 429", status, body)
-	}
-	if retryAfter, _ := body["retry_after_seconds"].(float64); retryAfter <= 0 {
-		if problemType, _ := body["type"].(string); problemType == "" {
-			t.Fatalf("429 の応答が RateLimitedError を名乗っていない: %v", body)
-		}
-	}
-	if cookie := browser.SessionCookie(t); cookie != "" {
-		t.Fatalf("流量制限の拒否後にセッション Cookie が発行された: %q", cookie)
-	}
-	s.Events.AssertEmitted(t, "LoginThrottled")
-	s.Events.AssertNotEmitted(t, "UserAuthenticated")
-}
-
-//spec:covers EX-AUTHENTICATION-007-04: 失敗回数によらず、同一 IP からのログイン要求が EndpointRateLimitPolicy の上限に達していると、正しいパスワードでも RateLimitedError で拒否され、セッションが成立しないことを固定する。
-func TestBrowserLoginRefusesTheCorrectPasswordOnceTheEndpointLimitIsReached(t *testing.T) {
-	// 失敗の計数は上限に達していない (10 回まで許す) 構成にする。それでも拒否される
-	// ことが「失敗回数によらず」の観測点である。
-	const clientIP = "203.0.113.5"
-	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(10, 100),
-		stack.WithEndpointRateLimitReached("login", clientIP))
-	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	_ = browser.Authorize(t, stack.AuthorizationQuery(browserLoginVerifier, nil)).Body.Close()
-
-	status, body := browser.SignInAttempt(t, "user", stack.UserPassword, clientIP)
-	if status != http.StatusTooManyRequests {
-		t.Fatalf("status=%d body=%v、期待は 429", status, body)
-	}
-	if cookie := browser.SessionCookie(t); cookie != "" {
-		t.Fatalf("流量制限の拒否後にセッション Cookie が発行された: %q", cookie)
-	}
-	s.Events.AssertNotEmitted(t, "UserAuthenticated")
-
-	// 対照: 上限に達しているのはこの送信元 IP だけである。同じスタックへ別の IP から
-	// 送れば同じ資格情報で通る。拒否が「要求から読んだ送信元 IP」によることを示す。
-	other := s.Browser(t, tenancydomain.DefaultRealm)
-	_ = other.Authorize(t, stack.AuthorizationQuery(browserLoginVerifier, nil)).Body.Close()
-	if status, body := other.SignInAttempt(t, "user", stack.UserPassword, "198.51.100.22"); status != http.StatusOK {
-		t.Fatalf("前提が壊れている: 別の送信元 IP で status=%d body=%v", status, body)
-	}
 }
 
 // 登録期限を過ぎてからの確定は、認証要素を保存せず、セッションを昇格させない。
