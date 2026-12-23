@@ -30,6 +30,9 @@ bun = "1.4.5"
 "aqua:mikefarah/yq" = "4.54.3"
 "aqua:cli/cli" = "2.106.1"
 "github:yusukebe/ax" = { version = "0.1.25", bin = "ax" }
+# 1.1.0 は既定を行ごとの置換に変え、配布物の `sd --version` は 1.0.0 と表示する。
+# AGENTS.md に書いた振る舞い（-F での `$` とバックスラッシュ、一致 0 件の終了コード）は、更新したら確かめ直す。
+"aqua:chmln/sd" = "1.1.0"
 
 # 転送プロキシが必須の環境でも、タスクからの localhost への待ち合わせと検査が
 # 利用者の NO_PROXY に依存せず直接接続できるよう、すべての `mise run` の環境へ
@@ -595,18 +598,6 @@ echo "── specification ──"
 rg -n --no-heading --glob '!generated' "$1" docs spec || true
 echo "── code and tests ──"
 rg -n --no-heading --glob '!docs/**' --glob '!spec/**' --glob '!**/generated/**' "$1" . || true
-'''
-
-# ---- ファイルの編集 ----
-
-[tasks.replace-text]
-description = "Replace a literal string in repository files, writing nothing unless every match check passes"
-# 検索値と置換値を文字どおりに扱い、一致の件数を確かめてから書き込む。
-# srgn は - で始まる値とバックスラッシュを解釈し、エージェントが同じ誤りを繰り返したので置き換えた。
-run = '''
-#!/usr/bin/env sh
-set -eu
-bun run tools/replace-text/src/main.ts "$@"
 '''
 
 # ---- 文書サイト ----
