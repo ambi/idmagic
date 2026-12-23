@@ -70,6 +70,14 @@
 - Then 無効化済みワークフローの WorkflowRun を再試行しても新しいステップを開始しない
 - And エラー "InvalidRequestError"
 
+### Example: EX-IDGOVERNANCE-011-03 Job の関連付けの後で WorkflowRun が取り消される
+
+- Given ワークフローが `enabled` で、`queued` の WorkflowRun "run-1" に Job が関連付けられている
+- When 管理者がワークフローを無効化する
+- And `worker` が "run-1" の Job を取り出す
+- Then "run-1" のアクションは実行されず、ステップは `pending` のまま残る
+- Then Job は成功として終わり、イベントは発行されない
+
 ## Rule: REQ-IDGOVERNANCE-012 別テナントのワークフローとリソースはテナント境界を越えない
 
 ### Example: EX-IDGOVERNANCE-012-01 通常経路

@@ -93,10 +93,12 @@
 
 - 管理者が `enabled` のワークフローを無効化したとき、IdGovernance は、ワークフローを `disabled` にし、`enabled_revision` を外し、`queued` の WorkflowRun をすべて `canceled` にして実行ごとに `LifecycleWorkflowRunCanceled` を発行し、200 とワークフローを返し、`LifecycleWorkflowDisabled` を発行する。
 - ワークフローが `disabled` の間、`running` の WorkflowRun が次のステップを始めるとき、IdGovernance は、現在のステップのチェックポイントの後で実行を `canceled` にする。
+- `worker` が `canceled` の WorkflowRun の Job を取り出したとき、IdGovernance は、アクションを始めず、ステップとイベントを変えずに、Job を成功として終える。
 - ワークフローが `enabled` でない間、User の変更があったとき、IdGovernance は、そのワークフローの WorkflowRun を作らない。
 - `enabled` でないワークフローの無効化を要求された場合、IdGovernance は、400 と `invalid_request` で拒否する。
 - 管理者がワークフローを削除したとき、IdGovernance は、ワークフローを `archived` にし、`queued` の WorkflowRun をキャンセルし、実行の履歴を残し、204 を返し、`LifecycleWorkflowDeleted` を発行する。
-- **例**：EX-IDGOVERNANCE-011-01、EX-IDGOVERNANCE-011-02
+- **判断**：取り消しより先に Job を関連付けた WorkflowRun は、取り消しの後もキューに Job が残る。その Job を失敗として再試行させると、取り消しの結果を処理の障害として報告することになる。
+- **例**：EX-IDGOVERNANCE-011-01、EX-IDGOVERNANCE-011-02、EX-IDGOVERNANCE-011-03
 
 ### 管理者によるワークフローの取得
 

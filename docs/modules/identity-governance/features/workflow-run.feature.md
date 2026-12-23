@@ -33,6 +33,14 @@
 - But キューへの投入が一時的に失敗する
 - Then WorkflowRun は `job_id` が未設定の `queued` 状態で残り、`worker` の定期ディスパッチャーが再走査して重複しない Job を関連付ける
 
+### Example: EX-IDGOVERNANCE-004-03 走査の後で WorkflowRun が取り消される
+
+- Given `job_id` が未設定の `queued` の WorkflowRun "run-1" がある
+- When `worker` の定期ディスパッチャーが "run-1" を走査する
+- And Job を投入する前に、管理者がワークフローを無効化して "run-1" が `canceled` になる
+- Then `lifecycle_workflow_run` の Job はキューに作られない
+- Then "run-1" は `job_id` が未設定の `canceled` のまま残る
+
 ## Rule: REQ-IDGOVERNANCE-005 すでに目的の状態にある操作は `no_op` として扱われる
 
 ### Example: EX-IDGOVERNANCE-005-01 通常経路
