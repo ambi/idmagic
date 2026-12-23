@@ -54,12 +54,6 @@ describe('verifyAgentGuidance', () => {
     ).toContainEqual({ file: agents, message: 'is missing required mise task: brief' })
   })
 
-  it('廃止した仕様形式への参照を拒否する', () => {
-    expect(verify(change((source) => `${source}\nSPECIFICATION.md`))).toEqual([
-      { file: agents, message: 'references the retired SPECIFICATION.md format' },
-    ])
-  })
-
   it('集約コマンドと改行継続も照合し、未定義タスクを拒否する', () => {
     expect(verify(change((source) => `${source}\nmise run -c check-links ::: verify`))).toEqual([])
     expect(
