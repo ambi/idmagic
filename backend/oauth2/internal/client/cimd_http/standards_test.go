@@ -101,7 +101,7 @@ func (h *metadataHost) resolution() (*ClientRepositoryWithCIMD, *[]spec.DomainEv
 	emitted := &[]spec.DomainEvent{}
 	return &ClientRepositoryWithCIMD{
 		OAuth2ClientRepository: newAllowEveryDocument(),
-		Fetcher:                newFetcherWithClient(h.server.Client()),
+		Fetcher:                NewFetcherWithClient(h.server.Client()),
 		Emit:                   func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
 	}, emitted
 }
@@ -298,7 +298,7 @@ func (h *scriptedHost) resolution() (*ClientRepositoryWithCIMD, *[]spec.DomainEv
 	emitted := &[]spec.DomainEvent{}
 	return &ClientRepositoryWithCIMD{
 		OAuth2ClientRepository: newAllowEveryDocument(),
-		Fetcher:                newFetcherWithClient(h.server.Client()),
+		Fetcher:                NewFetcherWithClient(h.server.Client()),
 		Emit:                   func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
 	}, emitted
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -51,6 +52,10 @@ type serverDeps struct {
 	SignIn signInSteps
 	// LoginSessions はログアウトが終わらせるログインセッションである。nil ならセッションを持たない。
 	LoginSessions loginSessions
+	// ApiTokens は管理 API が受ける API アクセストークンと、その主体である。発行と検証は ApiTokens
+	// モジュールが持つので、置いたトークンをそのまま受けるダブルを渡す。nil なら、Bearer は OAuth2 の
+	// アクセストークンとして読み、API アクセストークンは受けない。
+	ApiTokens *testing_http.Identities
 }
 
 // oauth2ApplicationGate は、OAuth2 が受け取る Application のアクセスの判定である。
@@ -108,6 +113,11 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 	}
 	if idm.UserRepo != nil {
 		authenticator.Principals = idm.Principals()
+	}
+	if d.ApiTokens != nil {
+		authenticator.AccessTokens = d.ApiTokens
+		authenticator.ApiTokens = d.ApiTokens
+		authenticator.Principals = d.ApiTokens
 	}
 
 	routes := oauth2.RouteDeps{

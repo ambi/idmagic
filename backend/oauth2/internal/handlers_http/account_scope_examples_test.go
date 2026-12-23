@@ -14,7 +14,6 @@ import (
 	"time"
 
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -23,10 +22,10 @@ import (
 //
 //spec:covers EX-OAUTH2-001-01, RFC9068-DEFAULT-AUDIENCE: account:read に同意した認可コードの交換は、sub が同意した User、aud がレルムの発行者識別子だけ、scope が account:read のトークンを返し、そのトークンで account API の参照は通り撤回は通らない。
 func TestAccountScopedGrantIssuesAUserBoundTokenTheAccountApiAccepts(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow(), stack.WithAccountApi())
+	s := newOAuthStack(t, withBrowserFlow(), withAccountApi())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier,
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"scope": "account:read"}))
 	status, body := browser.ExchangeCode(t, code, codeVerifier)
 	if status != http.StatusOK {
@@ -38,13 +37,13 @@ func TestAccountScopedGrantIssuesAUserBoundTokenTheAccountApiAccepts(t *testing.
 	}
 
 	claims := jwtClaims(t, accessToken)
-	if claims["sub"] != stack.UserID {
-		t.Fatalf("sub=%#v, want %q (同意した利用者)", claims["sub"], stack.UserID)
+	if claims["sub"] != stackUserID {
+		t.Fatalf("sub=%#v, want %q (同意した利用者)", claims["sub"], stackUserID)
 	}
 	if claims["scope"] != "account:read" {
 		t.Fatalf("scope=%#v, want account:read", claims["scope"])
 	}
-	if realmAPI := stack.Issuer + "/realms/" + tenancydomain.DefaultRealm; claims["aud"] != realmAPI {
+	if realmAPI := stackIssuer + "/realms/" + tenancydomain.DefaultRealm; claims["aud"] != realmAPI {
 		t.Fatalf("aud=%#v, want %q (レルムの IdMagic API)", claims["aud"], realmAPI)
 	}
 	// 参照は通る。
@@ -56,7 +55,7 @@ func TestAccountScopedGrantIssuesAUserBoundTokenTheAccountApiAccepts(t *testing.
 	// 書き換えが拒否されることでしか読めない。通るものだけを見るテストは、
 	// スコープを無視して一律に許す実装を素通りさせる。
 	written := accountRequest(t, s, http.MethodPost,
-		"/api/account/v1/consents/"+stack.BrowserClientID+"/revoke", accessToken)
+		"/api/account/v1/consents/"+browserClientID+"/revoke", accessToken)
 	if written == http.StatusOK || written == http.StatusNoContent {
 		t.Fatalf("account:read のトークンで撤回が通った: status=%d", written)
 	}
@@ -70,17 +69,17 @@ func TestAccountScopedGrantIssuesAUserBoundTokenTheAccountApiAccepts(t *testing.
 //
 //spec:covers EX-OAUTH2-001-04, RFC9068-ACCOUNT-AUDIENCE: aud が client_id または別レルムの発行者識別子である account:read のトークンは account API の参照を 401 で拒否され、レルムの発行者識別子を名乗る同じトークンと idmagic.account だけのトークンは通る。
 func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow(), stack.WithAccountApi())
+	s := newOAuthStack(t, withBrowserFlow(), withAccountApi())
 	ctx := s.RealmContext(t, tenancydomain.DefaultRealm)
-	client, err := s.Clients.FindByID(ctx, s.TenantID(t, tenancydomain.DefaultRealm), stack.BrowserClientID)
+	client, err := s.Clients.FindByID(ctx, s.TenantID(t, tenancydomain.DefaultRealm), browserClientID)
 	if err != nil || client == nil {
 		t.Fatalf("client=%v err=%v", client, err)
 	}
-	realmAPI := stack.Issuer + "/realms/" + tenancydomain.DefaultRealm
+	realmAPI := stackIssuer + "/realms/" + tenancydomain.DefaultRealm
 	sign := func(scope string, audiences ...string) string {
 		t.Helper()
 		token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-			Client: client, Sub: stack.UserID, Scopes: strings.Fields(scope), Audiences: audiences,
+			Client: client, Sub: stackUserID, Scopes: strings.Fields(scope), Audiences: audiences,
 			AuthTime: time.Now().Unix(),
 		})
 		if err != nil {
@@ -94,10 +93,10 @@ func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
 		token string
 		want  int
 	}{
-		{"aud が client_id", sign("account:read", stack.BrowserClientID), http.StatusUnauthorized},
-		{"aud が別レルムの発行者識別子", sign("account:read", stack.Issuer+"/realms/other"), http.StatusUnauthorized},
+		{"aud が client_id", sign("account:read", browserClientID), http.StatusUnauthorized},
+		{"aud が別レルムの発行者識別子", sign("account:read", stackIssuer+"/realms/other"), http.StatusUnauthorized},
 		{"対照: aud がレルムの IdMagic API", sign("account:read", realmAPI), http.StatusOK},
-		{"対照: ポータル境界のスコープだけ", sign("openid idmagic.account", stack.BrowserClientID), http.StatusOK},
+		{"対照: ポータル境界のスコープだけ", sign("openid idmagic.account", browserClientID), http.StatusOK},
 	} {
 		if got := accountRequest(t, s, http.MethodGet, "/api/account/v1/consents", tc.token); got != tc.want {
 			t.Errorf("%s: status=%d, want %d", tc.name, got, tc.want)
@@ -106,12 +105,12 @@ func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
 }
 
 // accountRequest は account リソースサーバーへ Bearer で 1 回叩き、状態行を返す。
-func accountRequest(t *testing.T, s *stack.Stack, method, path, token string) int {
+func accountRequest(t *testing.T, s *oauthStack, method, path, token string) int {
 	t.Helper()
 	request := httptest.NewRequest(method,
-		stack.Issuer+"/realms/"+tenancydomain.DefaultRealm+path, http.NoBody)
+		stackIssuer+"/realms/"+tenancydomain.DefaultRealm+path, http.NoBody)
 	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("Origin", stack.Issuer)
+	request.Header.Set("Origin", stackIssuer)
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	return recorder.Code

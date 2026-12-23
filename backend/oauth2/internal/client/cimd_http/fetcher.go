@@ -36,7 +36,7 @@ type Fetcher struct {
 // non-public IP targets (shared dialer from shared/security/safehttp, the
 // same hardening tokens_jose.JWKResolver uses for jwks_uri).
 func NewFetcher() *Fetcher {
-	return newFetcherWithClient(safehttp.NewClient(safehttp.Config{
+	return NewFetcherWithClient(safehttp.NewClient(safehttp.Config{
 		DialTimeout:    2 * time.Second,
 		TLSTimeout:     2 * time.Second,
 		RequestTimeout: 3 * time.Second,
@@ -44,12 +44,15 @@ func NewFetcher() *Fetcher {
 	}))
 }
 
-// newFetcherWithClient lets tests exercise Fetch's status/size/cache logic
+// NewFetcherWithClient lets tests exercise Fetch's status/size/cache logic
 // against an httptest.Server without routing through the SSRF-safe dialer
 // (which rejects loopback targets by design). The dialer itself is covered
 // by shared/security/safehttp's own tests plus
 // TestFetcher_RealFetcherRejectsLoopbackViaSSRFDialer.
-func newFetcherWithClient(client *http.Client) *Fetcher {
+//
+// 公開するのは、OAuth2 の HTTP の経路を組み立てるテストが、同じ取得器で CIMD のライフサイクルを
+// 通すためである。SSRF の防御は client が持つので、本番の組み立ては NewFetcher だけを使う。
+func NewFetcherWithClient(client *http.Client) *Fetcher {
 	return &Fetcher{cache: map[string]cachedDocument{}, client: withoutRedirects(client)}
 }
 

@@ -26,7 +26,7 @@ func replayedFetch(t *testing.T, file, clientIDURL string) *clientdomain.OAuth2C
 		t.Fatal(err)
 	}
 	server := testing_httprecord.Replay{}.Serve(t, rec.Exchange(t, "metadata-document"))
-	client, err := newFetcherWithClient(testing_httprecord.RoutedClient(server)).Fetch(t.Context(), clientIDURL)
+	client, err := NewFetcherWithClient(testing_httprecord.RoutedClient(server)).Fetch(t.Context(), clientIDURL)
 	if err != nil {
 		t.Fatalf("Fetch(%s): %v", clientIDURL, err)
 	}

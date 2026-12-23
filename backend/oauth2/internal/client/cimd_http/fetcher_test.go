@@ -18,7 +18,7 @@ func TestFetcher_FetchRejectsNon200Status(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(srv.Close)
-	f := newFetcherWithClient(srv.Client())
+	f := NewFetcherWithClient(srv.Client())
 	if _, err := f.Fetch(t.Context(), srv.URL+"/client.json"); err == nil {
 		t.Fatal("expected error for non-200 status")
 	}
@@ -30,7 +30,7 @@ func TestFetcher_FetchRejectsOversizedResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`{"client_id":"` + strings.Repeat("a", maxDocumentBytes+1) + `"}`))
 	}))
 	t.Cleanup(srv.Close)
-	f := newFetcherWithClient(srv.Client())
+	f := NewFetcherWithClient(srv.Client())
 	if _, err := f.Fetch(t.Context(), srv.URL+"/client.json"); err == nil {
 		t.Fatal("expected error for oversized response")
 	}
@@ -45,7 +45,7 @@ func TestFetcher_FetchCachesSuccessfulResolution(t *testing.T) {
 		_, _ = fmt.Fprintf(w, `{"client_id":"%s/client.json","client_name":"Example","redirect_uris":["http://127.0.0.1:3000/cb"]}`, srv.URL)
 	}))
 	t.Cleanup(srv.Close)
-	f := newFetcherWithClient(srv.Client())
+	f := NewFetcherWithClient(srv.Client())
 	url := srv.URL + "/client.json"
 	if _, err := f.Fetch(t.Context(), url); err != nil {
 		t.Fatalf("unexpected error on first fetch: %v", err)
@@ -59,14 +59,14 @@ func TestFetcher_FetchCachesSuccessfulResolution(t *testing.T) {
 }
 
 func TestFetcher_FetchRejectsUnsafeURLShapeWithoutNetworkCall(t *testing.T) {
-	f := newFetcherWithClient(http.DefaultClient)
+	f := NewFetcherWithClient(http.DefaultClient)
 	if _, err := f.Fetch(t.Context(), "http://insecure.example.com/client.json"); err == nil {
 		t.Fatal("expected error for non-https client_id URL")
 	}
 }
 
 func TestFetcher_RealFetcherRejectsLoopbackViaSSRFDialer(t *testing.T) {
-	// NewFetcher (not newFetcherWithClient) wires the SSRF-safe dialer; a
+	// NewFetcher (not NewFetcherWithClient) wires the SSRF-safe dialer; a
 	// loopback target must be rejected before any request is attempted.
 	f := NewFetcher()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

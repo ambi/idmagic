@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 // docs/modules/system/features/localization.md の REQ-SYSTEM-013 が宣言する具体例を、実際の
 // 経路を通して観測する。

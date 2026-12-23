@@ -1,7 +1,6 @@
-package cimd_http_test
+package handlers_http_test
 
 import (
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -20,10 +19,11 @@ import (
 	"testing"
 	"time"
 
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -66,27 +66,18 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	repository := &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: registered, Fetcher: cimdhttp.NewTestFetcher(host.Client())}
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAccountApi(),
-		stack.WithOAuth2ClientRepository(repository))
-	admin := s.AdminSessionCookie(t, "default")
-	body, err := json.Marshal(map[string]any{"preferred_username": "cimd-user", "password": "cimd-password-1234567"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodPost, stack.Issuer+"/realms/default/api/admin/v1/users", bytes.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", stack.Issuer)
-	req.Header.Set("X-Csrf-Token", "cimd-csrf")
-	req.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: "cimd-csrf"})
-	req.AddCookie(admin)
-	rec := httptest.NewRecorder()
-	s.Echo.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("本人の公開 API での準備: status=%d body=%s", rec.Code, rec.Body.String())
-	}
+	repository := &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: registered, Fetcher: cimdhttp.NewFetcherWithClient(host.Client())}
+	s := newOAuthStack(t, withAuthorizationCodeFlow(), withTokenIssuance(), withAccountApi(),
+		withOAuth2ClientRepository(repository))
+	// 利用者の作成は IdManagement が持つので、管理 API を通さずに保存先へ置く。
+	now := time.Now().UTC()
+	s.AddSignInUser(t, &userdomain.User{
+		ID: "cimd-user-id", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "cimd-user",
+		PasswordHash: "unused", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+		CreatedAt: now, UpdatedAt: now,
+	}, "cimd-password-1234567")
 	browser := s.Browser(t, "default")
-	query := stack.AuthorizationQuery(verifier, map[string]string{
+	query := browserAuthorizationQuery(verifier, map[string]string{
 		"client_id": clientID, "redirect_uri": redirect, "scope": "openid profile offline_access",
 	})
 	unallowed := maps.Clone(query)
@@ -162,7 +153,7 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	}
 }
 
-func cimdSignedForm(t *testing.T, s *stack.Stack, path string, form url.Values, clientID string, key *rsa.PrivateKey, want int) map[string]any {
+func cimdSignedForm(t *testing.T, s *oauthStack, path string, form url.Values, clientID string, key *rsa.PrivateKey, want int) map[string]any {
 	t.Helper()
 	now := time.Now().UTC()
 	header, err := json.Marshal(map[string]any{"alg": "PS384", "kid": "cimd-key"})
@@ -171,7 +162,7 @@ func cimdSignedForm(t *testing.T, s *stack.Stack, path string, form url.Values, 
 	}
 	payload, err := json.Marshal(map[string]any{
 		"iss": clientID, "sub": clientID,
-		"aud": stack.Issuer + "/realms/default", "jti": rand.Text(), "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+		"aud": stackIssuer + "/realms/default", "jti": rand.Text(), "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +176,7 @@ func cimdSignedForm(t *testing.T, s *stack.Stack, path string, form url.Values, 
 	form.Set("client_id", clientID)
 	form.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
 	form.Set("client_assertion", input+"."+base64.RawURLEncoding.EncodeToString(sig))
-	req := httptest.NewRequest(http.MethodPost, stack.Issuer+"/realms/default"+path, strings.NewReader(form.Encode()))
+	req := httptest.NewRequest(http.MethodPost, stackIssuer+"/realms/default"+path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	s.Echo.ServeHTTP(rec, req)

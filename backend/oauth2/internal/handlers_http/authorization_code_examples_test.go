@@ -3,9 +3,10 @@ package handlers_http_test
 // docs/modules/oauth2/ の認可、同意、トークンの機能仕様の REQ-OAUTH2-005、008、021、022 が宣言する
 // 具体例を、ブラウザー経由の認可からトークンの交換までを 1 本通して観測する。
 //
-// スタックは `testing_stack` が建てる。この具体例群が要求するのは「/authorize から
-// /token まで」と「ログインできる利用者」と「リダイレクト先を登録したクライアント」の
-// 3 つで、`WithBrowserFlow` がその組をまとめて配る。
+// この具体例群が要求するのは「/authorize から /token まで」と「ログインできる利用者」と
+// 「リダイレクト先を登録したクライアント」の 3 つで、`withBrowserFlow` がその組をまとめて配る。
+// ログインの照合は Authentication が持つので、サインインはログインセッションを置いて認可を続ける。
+// サインインから発行までのイベントを並べる通常経路（EX-OAUTH2-005-01）は組み立て地点のテストが確かめる。
 //
 // 通常経路の `Then` はイベントの発行で書かれている。応答だけを読むテストは、トークンは
 // 出すが記録を残さない実装を通してしまうので、発行されたイベントも併せて読む。
@@ -19,46 +20,18 @@ import (
 	"strings"
 	"testing"
 
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 const codeVerifier = "authorization-code-examples-pkce-verifier-0123456789"
 
-//spec:covers EX-OAUTH2-005-01, EX-OAUTH2-021-01: 同意済みの認可リクエストを正しい verifier で交換すると access_token・id_token・refresh_token を Bearer として返し、認証・発行・交換の 5 つのイベントが残る。
-func TestAuthorizationCodeFlowIssuesTheDeclaredTokensAndRecords(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
-	browser := s.Browser(t, tenancydomain.DefaultRealm)
-
-	// offline_access を要求するのは、refresh トークンを返す条件がそれだからである
-	// (REQ-OAUTH2-021)。要求しない経路は EX-OAUTH2-021-02 が別に持つ。
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier,
-		map[string]string{"scope": "openid profile offline_access"}))
-
-	status, body := browser.ExchangeCode(t, code, codeVerifier)
-	if status != http.StatusOK {
-		t.Fatalf("認可コードの交換 status=%d body=%v", status, body)
-	}
-	for _, field := range []string{"access_token", "id_token", "refresh_token"} {
-		if token, _ := body[field].(string); token == "" {
-			t.Fatalf("応答が %s を運んでいない: %v", field, body)
-		}
-	}
-	if body["token_type"] != "Bearer" {
-		t.Fatalf("token_type=%v, want Bearer", body["token_type"])
-	}
-	s.Events.AssertEmitted(t,
-		"UserAuthenticated", "AuthorizationCodeIssued", "AuthorizationCodeRedeemed",
-		"AccessTokenIssued", "RefreshTokenIssued")
-}
-
 //spec:covers EX-OAUTH2-022-01: 認可リクエストで指定した nonce が、交換で得た ID トークンの nonce クレームへそのまま伝播する。
 func TestAuthorizationRequestNoncePropagatesToTheIDToken(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	const nonce = "n-12345"
 
-	code, _ := browser.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier,
+	code, _ := browser.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"scope": "openid", "nonce": nonce}))
 	status, body := browser.ExchangeCode(t, code, codeVerifier)
 	if status != http.StatusOK {
@@ -72,10 +45,10 @@ func TestAuthorizationRequestNoncePropagatesToTheIDToken(t *testing.T) {
 
 //spec:covers EX-OAUTH2-005-02: 未登録の redirect_uri を指定した認可リクエストはリダイレクトせず、IdP がエラーを表示し、認可コードも認可リクエストも作られない。
 func TestAuthorizationRefusesAnUnregisteredRedirectURI(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
-	response := browser.Authorize(t, stack.AuthorizationQuery(codeVerifier,
+	response := browser.Authorize(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"redirect_uri": "https://evil.example.com/callback"}))
 	assertNotRedirected(t, response, "未登録の redirect_uri")
 	s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
@@ -83,10 +56,10 @@ func TestAuthorizationRefusesAnUnregisteredRedirectURI(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005, EX-OAUTH2-005-03: client_id と redirect_uri が登録に決まった要求の拒否は、種類を問わず error、state、iss 付きで redirect_uri へ返り、認可コードは発行されない。
 func TestAuthorizationRedirectsRefusalsOnceTheRedirectURIIsKnown(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 
 	withDuplicate := func(key string, values ...string) url.Values {
-		query := stack.AuthorizationQuery(codeVerifier, nil)
+		query := browserAuthorizationQuery(codeVerifier, nil)
 		query[key] = values
 		return query
 	}
@@ -95,17 +68,17 @@ func TestAuthorizationRedirectsRefusalsOnceTheRedirectURIIsKnown(t *testing.T) {
 		query url.Values
 		want  string
 	}{
-		{name: "prompt に未対応のトークンがある", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "select_account"}), want: "invalid_request"},
-		{name: "prompt が重複する", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "login login"}), want: "invalid_request"},
-		{name: "prompt=none をほかのトークンと併用する", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"prompt": "none login"}), want: "invalid_request"},
+		{name: "prompt に未対応のトークンがある", query: browserAuthorizationQuery(codeVerifier, map[string]string{"prompt": "select_account"}), want: "invalid_request"},
+		{name: "prompt が重複する", query: browserAuthorizationQuery(codeVerifier, map[string]string{"prompt": "login login"}), want: "invalid_request"},
+		{name: "prompt=none をほかのトークンと併用する", query: browserAuthorizationQuery(codeVerifier, map[string]string{"prompt": "none login"}), want: "invalid_request"},
 		// 解析の段で見つかる拒否も、client_id と redirect_uri が決まっていれば redirect_uri へ返す。
 		{name: "nonce が重複する", query: withDuplicate("nonce", "first", "second"), want: "invalid_request"},
 		{name: "scope が重複する", query: withDuplicate("scope", "openid profile", "openid"), want: "invalid_request"},
-		{name: "max_age が数でない", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"max_age": "soon"}), want: "invalid_request"},
-		{name: "response_type がない", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"response_type": ""}), want: "invalid_request"},
-		{name: "response_type が code でない", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"response_type": "token"}), want: "unsupported_response_type"},
-		{name: "登録していないスコープを求める", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "openid phone"}), want: "invalid_scope"},
-		{name: "code_challenge_method が S256 でない", query: stack.AuthorizationQuery(codeVerifier, map[string]string{"code_challenge_method": "plain"}), want: "invalid_request"},
+		{name: "max_age が数でない", query: browserAuthorizationQuery(codeVerifier, map[string]string{"max_age": "soon"}), want: "invalid_request"},
+		{name: "response_type がない", query: browserAuthorizationQuery(codeVerifier, map[string]string{"response_type": ""}), want: "invalid_request"},
+		{name: "response_type が code でない", query: browserAuthorizationQuery(codeVerifier, map[string]string{"response_type": "token"}), want: "unsupported_response_type"},
+		{name: "登録していないスコープを求める", query: browserAuthorizationQuery(codeVerifier, map[string]string{"scope": "openid phone"}), want: "invalid_scope"},
+		{name: "code_challenge_method が S256 でない", query: browserAuthorizationQuery(codeVerifier, map[string]string{"code_challenge_method": "plain"}), want: "invalid_request"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
@@ -117,17 +90,17 @@ func TestAuthorizationRedirectsRefusalsOnceTheRedirectURIIsKnown(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005, EX-OAUTH2-005-10: client_id、redirect_uri、state のいずれかが重複した要求は、先頭の値で redirect_uri を決めずに、リダイレクトしないで拒否する。
 func TestAuthorizationRefusesAmbiguousRedirectionWithoutRedirecting(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 
 	for _, test := range []struct {
 		key, value string
 	}{
-		{key: "client_id", value: stack.BrowserClientID},
-		{key: "redirect_uri", value: stack.BrowserRedirectURI},
+		{key: "client_id", value: browserClientID},
+		{key: "redirect_uri", value: browserRedirectURI},
 		{key: "state", value: "another-state"},
 	} {
 		t.Run(test.key+" が重複する", func(t *testing.T) {
-			query := stack.AuthorizationQuery(codeVerifier, nil)
+			query := browserAuthorizationQuery(codeVerifier, nil)
 			query.Add(test.key, test.value)
 			browser := s.Browser(t, tenancydomain.DefaultRealm)
 			assertNotRedirected(t, browser.Authorize(t, query), test.key+" の重複")
@@ -138,12 +111,12 @@ func TestAuthorizationRefusesAmbiguousRedirectionWithoutRedirecting(t *testing.T
 
 //spec:covers EX-OAUTH2-005-05: prompt=none は UI へリダイレクトせず、セッションが無ければ login_required、同意が無ければ consent_required を state と発行者識別子付きで登録済み redirect_uri へ返す。
 func TestPromptNoneAnswersAtTheRedirectURIWithoutShowingUI(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 
 	// セッションが無い browser。UI へ送られていないことは、リダイレクト先が
 	// 登録済みの redirect_uri であることで読む。
 	anonymous := s.Browser(t, tenancydomain.DefaultRealm)
-	loginRequired := anonymous.Authorize(t, stack.AuthorizationQuery(codeVerifier,
+	loginRequired := anonymous.Authorize(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"prompt": "none"}))
 	assertRedirectedAuthorizationError(t, loginRequired, "login_required")
 
@@ -151,9 +124,9 @@ func TestPromptNoneAnswersAtTheRedirectURIWithoutShowingUI(t *testing.T) {
 	// なく consent_required になる。2 つを分けて読まないと、prompt=none を一律に
 	// login_required で返す実装が通る。
 	signedIn := s.Browser(t, tenancydomain.DefaultRealm)
-	signedIn.Authorize(t, stack.AuthorizationQuery(codeVerifier, nil)).Body.Close()
-	signedIn.SignIn(t, "user", stack.UserPassword)
-	consentRequired := signedIn.Authorize(t, stack.AuthorizationQuery(codeVerifier,
+	signedIn.Authorize(t, browserAuthorizationQuery(codeVerifier, nil)).Body.Close()
+	signedIn.SignIn(t, "user", stackUserPassword)
+	consentRequired := signedIn.Authorize(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"prompt": "none"}))
 	assertRedirectedAuthorizationError(t, consentRequired, "consent_required")
 
@@ -166,27 +139,27 @@ func TestPromptNoneAnswersAtTheRedirectURIWithoutShowingUI(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-008-01, EX-OAUTH2-008-02: 同意済みの認可リクエストは同意 UI を出さずに発行まで進み、prompt=consent は同じ同意があっても同意画面へ戻す。
 func TestConsentScreenAppearsOnlyWhenConsentIsMissingOrRequested(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 
 	// 1 本目で同意を記録する。この 1 本が無いと、2 本目が同意画面を出さない理由が
 	// 「同意済みだから」なのか「同意を読んでいないから」なのか区別できない。
 	first := s.Browser(t, tenancydomain.DefaultRealm)
-	first.AuthorizationCode(t, stack.AuthorizationQuery(codeVerifier, nil))
+	first.AuthorizationCode(t, browserAuthorizationQuery(codeVerifier, nil))
 
 	// 2 本目は同じ scope なので、ログインの直後に同意を挟まず redirect_uri へ進む。
 	second := s.Browser(t, tenancydomain.DefaultRealm)
-	second.Authorize(t, stack.AuthorizationQuery(codeVerifier, nil)).Body.Close()
-	signedIn := second.SignIn(t, "user", stack.UserPassword)
+	second.Authorize(t, browserAuthorizationQuery(codeVerifier, nil)).Body.Close()
+	signedIn := second.SignIn(t, "user", stackUserPassword)
 	redirectTo, _ := signedIn["redirect_to"].(string)
-	if !strings.HasPrefix(redirectTo, stack.BrowserRedirectURI) {
+	if !strings.HasPrefix(redirectTo, browserRedirectURI) {
 		t.Fatalf("同意済みなのにログイン直後の遷移先が redirect_uri ではない: %v", signedIn)
 	}
 
 	// prompt=consent は、同じ同意があっても改めて同意を求める。
 	third := s.Browser(t, tenancydomain.DefaultRealm)
-	third.Authorize(t, stack.AuthorizationQuery(codeVerifier,
+	third.Authorize(t, browserAuthorizationQuery(codeVerifier,
 		map[string]string{"prompt": "consent"})).Body.Close()
-	next, _ := third.SignIn(t, "user", stack.UserPassword)["next"].(string)
+	next, _ := third.SignIn(t, "user", stackUserPassword)["next"].(string)
 	if !strings.HasSuffix(next, "/consent") {
 		t.Fatalf("prompt=consent で同意画面へ進まない: next=%q", next)
 	}
@@ -237,7 +210,7 @@ func assertNoAuthorizationCode(t *testing.T, response *http.Response, what strin
 func assertRedirectedAuthorizationError(t *testing.T, response *http.Response, want string) {
 	t.Helper()
 	location := response.Header.Get("Location")
-	if !strings.HasPrefix(location, stack.BrowserRedirectURI) {
+	if !strings.HasPrefix(location, browserRedirectURI) {
 		body, _ := io.ReadAll(response.Body)
 		t.Fatalf("%s: status=%d Location=%q が登録済みの redirect_uri を指していない body=%s", want, response.StatusCode, location, body)
 	}
@@ -278,11 +251,11 @@ func jwtClaims(t *testing.T, token string) map[string]any {
 
 //spec:covers EX-OAUTH2-009-01: 事前送信は 600 秒以下の expires_in と request_uri を返し、その request_uri で送った認可リクエストは PAR レコードを Used にして PARStored と AuthorizationCodeIssued を残す。
 func TestPushedAuthorizationRequestIsConsumedOnceAndIssuesACode(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := newOAuthStack(t, withBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
 	status, pushed := browser.PushAuthorizationRequest(t,
-		stack.AuthorizationQuery(codeVerifier, nil))
+		browserAuthorizationQuery(codeVerifier, nil))
 	if status != http.StatusCreated {
 		t.Fatalf("/par status=%d body=%v", status, pushed)
 	}
@@ -297,7 +270,7 @@ func TestPushedAuthorizationRequestIsConsumedOnceAndIssuesACode(t *testing.T) {
 	s.Events.AssertEmitted(t, "PARStored")
 
 	code, _ := browser.AuthorizationCode(t, url.Values{
-		"request_uri": {requestURI}, "client_id": {stack.BrowserClientID},
+		"request_uri": {requestURI}, "client_id": {browserClientID},
 	})
 	if code == "" {
 		t.Fatal("request_uri 経由の認可が認可コードを返さない")
@@ -323,11 +296,11 @@ func TestPushedAuthorizationRequestIsConsumedOnceAndIssuesACode(t *testing.T) {
 //
 //spec:covers RFC9101-QUERY-PARAMETERS-IGNORED, EX-OAUTH2-009-03: 重ねた scope と redirect_uri を拒否せず、PAR の redirect_uri へ認可コードを返し、アクセストークンの scope は PAR の値に従う。
 func TestPushedAuthorizationRequestIgnoresParametersDuplicatedInTheQuery(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
-	push := func(browser *stack.Browser) string {
+	s := newOAuthStack(t, withBrowserFlow())
+	push := func(browser *oauthBrowser) string {
 		t.Helper()
 		status, pushed := browser.PushAuthorizationRequest(t,
-			stack.AuthorizationQuery(codeVerifier, map[string]string{"scope": "openid"}))
+			browserAuthorizationQuery(codeVerifier, map[string]string{"scope": "openid"}))
 		if status != http.StatusCreated {
 			t.Fatalf("/par status=%d body=%v", status, pushed)
 		}
@@ -355,9 +328,9 @@ func TestPushedAuthorizationRequestIgnoresParametersDuplicatedInTheQuery(t *test
 	s.Events.AssertNotEmitted(t, "AuthorizationCodeIssued")
 
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
-	code, redirect := browser.AuthorizationCode(t, duplicated(push(browser), stack.BrowserClientID))
-	if got := redirect.Scheme + "://" + redirect.Host + redirect.Path; got != stack.BrowserRedirectURI {
-		t.Fatalf("認可コードの返り先=%q、PAR の redirect_uri %q を期待した", got, stack.BrowserRedirectURI)
+	code, redirect := browser.AuthorizationCode(t, duplicated(push(browser), browserClientID))
+	if got := redirect.Scheme + "://" + redirect.Host + redirect.Path; got != browserRedirectURI {
+		t.Fatalf("認可コードの返り先=%q、PAR の redirect_uri %q を期待した", got, browserRedirectURI)
 	}
 
 	status, body := browser.ExchangeCode(t, code, codeVerifier)
