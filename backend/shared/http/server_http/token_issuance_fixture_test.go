@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -386,15 +385,6 @@ func (f *tiFixture) codeExchangeForm(code string) url.Values {
 	}
 }
 
-func assertNoTokenInBody(t *testing.T, what, body string) {
-	t.Helper()
-	for _, field := range []string{`"access_token"`, `"refresh_token"`, `"id_token"`} {
-		if strings.Contains(body, field) {
-			t.Fatalf("%s: 拒否された応答が %s を運んでいる body=%s", what, field, body)
-		}
-	}
-}
-
 func mustHeader(t *testing.T, token string) map[string]any {
 	t.Helper()
 	if token == "" {
@@ -556,21 +546,4 @@ func (r *eventRecorder) record(event spec.DomainEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.types = append(r.types, event.EventType())
-}
-
-func (r *eventRecorder) emitted() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.types...)
-}
-
-// assertEmitted は、名指したイベント型がすべて発行されていることを確かめる。
-func (r *eventRecorder) assertEmitted(t *testing.T, eventTypes ...string) {
-	t.Helper()
-	emitted := r.emitted()
-	for _, want := range eventTypes {
-		if !slices.Contains(emitted, want) {
-			t.Fatalf("%s が発行されていない: %v", want, emitted)
-		}
-	}
 }
