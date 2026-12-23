@@ -10,7 +10,6 @@ import { checkDocuments } from './check-documents.ts'
 import { checkExecutableExamples } from './check-executable-examples.ts'
 import { checkEventContract } from './check-event-contract.ts'
 import { checkLinks } from './check-links.ts'
-import { checkModuleDependencies } from './check-module-dependencies.ts'
 import { checkPortalApiCalls } from './check-portal-api-calls.ts'
 import { checkRawSql } from './check-raw-sql.ts'
 import { checkSqlClock } from './check-sql-clock.ts'
@@ -37,7 +36,6 @@ export const repositoryChecks: readonly RepositoryCheck[] = [
   { name: 'links', groups: ['all'], run: checkLinks },
   { name: 'terminology', groups: ['all'], run: checkTerminology },
   { name: 'boundaries', groups: ['all'], run: checkBoundaries },
-  { name: 'module-dependencies', groups: ['all'], run: checkModuleDependencies },
   { name: 'raw-sql', groups: ['all'], run: checkRawSql },
   { name: 'portal-api-calls', groups: ['all'], run: checkPortalApiCalls },
   { name: 'sql-concurrency', groups: ['all'], run: checkSqlConcurrency },

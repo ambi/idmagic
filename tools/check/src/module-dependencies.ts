@@ -6,9 +6,11 @@ import {
   RESPONSIBILITY_TABLE_PATH,
 } from './check-boundaries.ts'
 import { moduleContextMap, moduleGroups } from './module-dependency-diagram.ts'
-import type { CheckOutcome } from './runner.ts'
 
-/** 責務表と境界検査の参照に、人が表へ記した関係と負債の区別を加える。 */
+/**
+ * 責務表と境界検査の参照に、人が表へ記した関係と負債の区別を加える。
+ * 関係の表の未知のモジュールと重複は、この図を描く文書サイトの生成（`check-site`）が拒否する。
+ */
 export async function generatedModuleDependencies(snapshot: WorkspaceSnapshot): Promise<string> {
   const analysis = await analyzeModuleBoundaries(snapshot)
   const source = await snapshot.read(RESPONSIBILITY_TABLE_PATH)
@@ -23,12 +25,4 @@ export async function generatedModuleDependencies(snapshot: WorkspaceSnapshot): 
     source,
     debt,
   )
-}
-
-/** 生成図の入力となる関係の表で、未知のモジュールと重複を拒否する。 */
-export async function checkModuleDependencies(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
-  if (!snapshot.exists('backend'))
-    return { ok: true, lines: ['ok  module dependency relationships'] }
-  await generatedModuleDependencies(snapshot)
-  return { ok: true, lines: ['ok  module dependency relationships'] }
 }

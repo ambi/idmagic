@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { BOUNDARY_FIXTURE } from './boundary-fixture.ts'
 import { checkBoundaries } from './check-boundaries.ts'
-import { generatedModuleDependencies } from './check-module-dependencies.ts'
+import { generatedModuleDependencies } from './module-dependencies.ts'
 import { checkSpecificationRules } from './check-specification-rules.ts'
 
 const cleanup: string[] = []
