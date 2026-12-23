@@ -144,8 +144,6 @@ type deviceFixture struct {
 	clientRepo  clientports.OAuth2ClientRepository
 	deviceStore oauthports.DeviceCodeStore
 	authn       *fakeAuthnResolver
-	userCode    string
-	deviceCode  string
 }
 
 func tenantContext(id string) context.Context {
@@ -259,10 +257,10 @@ func newSingleTenantRepo() *singleTenantRepo {
 	}}
 }
 
-func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
+func keyAdminUser(sub string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
+		ID: sub, PreferredUsername: sub, TenantID: "acme", Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -288,7 +286,7 @@ func (r *singleTenantRepo) FindByID(_ context.Context, id string) (*tenancydomai
 	if id == tenancydomain.DefaultTenantID {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydomain.Tenant, error) {
@@ -298,7 +296,7 @@ func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenanc
 	if realm == tenancydomain.DefaultRealm {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {

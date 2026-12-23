@@ -13,7 +13,7 @@ import (
 )
 
 func TestAdminRolePoliciesOmitInternalDocReferences(t *testing.T) {
-	e, _, _ := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -51,7 +51,7 @@ func TestAdminRolePoliciesOmitInternalDocReferences(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-004-02: admin でも system_admin でもない主体のロールポリシー一覧は
 func TestAdminRolePoliciesRequireAdminRole(t *testing.T) {
-	e, _, _ := newKeyAdminServer(t, keyAdminUser("plain", "acme", nil))
+	e := newKeyAdminServer(t, keyAdminUser("plain", "acme", nil))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -64,7 +64,7 @@ func TestAdminRolePoliciesRequireAdminRole(t *testing.T) {
 }
 
 func TestAdminRolePoliciesHideSystemAdminPermissionsFromAdmin(t *testing.T) {
-	e, _, _ := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -79,7 +79,7 @@ func TestAdminRolePoliciesHideSystemAdminPermissionsFromAdmin(t *testing.T) {
 }
 
 func TestAdminRolePoliciesIncludeControlPlanePermissionsForSystemAdmin(t *testing.T) {
-	e, _, _ := newKeyAdminServer(
+	e := newKeyAdminServer(
 		t,
 		keyAdminUser("ops", tenancydomain.DefaultTenantID, []string{"system_admin"}),
 	)
@@ -139,7 +139,7 @@ func hasAdminRolePermission(roles []accesscontrol.AdminRolePolicyResponse, roleN
 //
 //spec:covers EX-OAUTH2-004-01: 認証済みの管理者が受け取るロールポリシー一覧には、参照可能なロールと、
 func TestAdminRolePoliciesListVisibleRolesPermissionsAndInterfaces(t *testing.T) {
-	e, _, _ := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newKeyAdminServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())

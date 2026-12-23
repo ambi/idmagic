@@ -5,15 +5,12 @@ package handlers_http_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 
-	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -27,7 +24,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signingkeys.KeyStore, *[]spec.DomainEvent) {
+func newKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	if actor != nil {
@@ -53,7 +50,7 @@ func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signin
 		Emit:       emit, UserRepo: userRepo,
 		KeyStore: keyStore, AuthnResolver: resolver,
 	})
-	return e, keyStore, &events
+	return e
 }
 
 func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
@@ -62,13 +59,6 @@ func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
-}
-
-func getAdminKeys(e *echo.Echo, path string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	return rec
 }
 
 func newSingleTenantRepo() *singleTenantRepo {
@@ -89,7 +79,7 @@ func (r *singleTenantRepo) FindByID(_ context.Context, id string) (*tenancydomai
 	if id == tenancydomain.DefaultTenantID {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydomain.Tenant, error) {
@@ -99,7 +89,7 @@ func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenanc
 	if realm == tenancydomain.DefaultRealm {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {

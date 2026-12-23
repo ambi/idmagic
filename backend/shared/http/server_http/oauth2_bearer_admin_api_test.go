@@ -75,7 +75,7 @@ func tokenWithScope(sub, scope string) *oauthports.IntrospectionResult {
 }
 
 func TestBearerAccessTokenAuthorizesAdmin(t *testing.T) {
-	admin := keyAdminUser("user_alice", "acme", []string{"admin"})
+	admin := keyAdminUser("user_alice", []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
 		"good": activeToken("user_alice"),
 	}})
@@ -86,7 +86,7 @@ func TestBearerAccessTokenAuthorizesAdmin(t *testing.T) {
 }
 
 func TestBearerMissingTokenIsUnauthorized(t *testing.T) {
-	admin := keyAdminUser("user_alice", "acme", []string{"admin"})
+	admin := keyAdminUser("user_alice", []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{})
 	rec := getWithBearer(e, "")
 	if rec.Code != http.StatusUnauthorized {
@@ -95,7 +95,7 @@ func TestBearerMissingTokenIsUnauthorized(t *testing.T) {
 }
 
 func TestBearerInactiveTokenIsUnauthorized(t *testing.T) {
-	admin := keyAdminUser("user_alice", "acme", []string{"admin"})
+	admin := keyAdminUser("user_alice", []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{}) // 未知 token は Active:false
 	rec := getWithBearer(e, "revoked")
 	if rec.Code != http.StatusUnauthorized {
@@ -131,7 +131,7 @@ func TestBearerInactiveTokenChallengeUsesSubdomainMetadata(t *testing.T) {
 }
 
 func TestBearerWithoutPortalScopeIsForbidden(t *testing.T) {
-	admin := keyAdminUser("user_alice", "acme", []string{"admin"})
+	admin := keyAdminUser("user_alice", []string{"admin"})
 	// admin ロールはあるが token に idmagic.admin scope が無い → fail-closed。
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
 		"good": tokenWithScope("user_alice", "openid profile"),
@@ -147,7 +147,7 @@ func TestBearerWithoutPortalScopeIsForbidden(t *testing.T) {
 }
 
 func TestBearerAccountScopeRejectedOnAdminAPI(t *testing.T) {
-	admin := keyAdminUser("user_alice", "acme", []string{"admin"})
+	admin := keyAdminUser("user_alice", []string{"admin"})
 	// account portal の token (idmagic.account) で admin API を叩く cross-portal 利用を拒否。
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
 		"good": tokenWithScope("user_alice", "openid profile idmagic.account"),
@@ -159,7 +159,7 @@ func TestBearerAccountScopeRejectedOnAdminAPI(t *testing.T) {
 }
 
 func TestBearerNonAdminIsForbidden(t *testing.T) {
-	plain := keyAdminUser("user_bob", "acme", nil)
+	plain := keyAdminUser("user_bob", nil)
 	e := newBearerAdminServer(t, plain, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
 		"good": activeToken("user_bob"),
 	}})

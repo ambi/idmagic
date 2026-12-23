@@ -30,7 +30,7 @@ func (r *singleTenantRepo) FindByID(_ context.Context, id string) (*tenancydomai
 	if id == tenancydomain.DefaultTenantID {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydomain.Tenant, error) {
@@ -40,7 +40,7 @@ func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenanc
 	if realm == tenancydomain.DefaultRealm {
 		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
 
 func (r *singleTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {
