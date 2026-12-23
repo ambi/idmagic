@@ -1033,7 +1033,7 @@ describe('renderDocumentationSite', () => {
             '```',
             '',
             '```console',
-            '$ mise run check-links',
+            '$ mise run check-rule -- links',
             '```',
             '',
             '```',

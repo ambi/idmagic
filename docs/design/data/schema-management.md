@@ -114,7 +114,7 @@ CI の検査は、`psqldef` の不具合でファイル自体が収束しない�
 
 | 規則 | 理由 |
 | --- | --- |
-| `postgres.sql` に SQL コメント（`--`、`/* */`）と `COMMENT ON` を書かない。`mise run check-schema-tables` がコメントを拒否する | `psqldef` は、空のデータベースへの適用で、テーブルの近くのコメントの意味ではなく文面によって、`CREATE INDEX` を `CREATE TABLE` より先に出したことがある（2026-07）。`COMMENT ON` は、カラムの説明を持つテーブルを削除するとき、`DROP TABLE` の後に削除済みのテーブルへの `COMMENT ON` を出す（`psqldef` 3.11.31）。説明の置き場所は[宣言的スキーマ](#宣言的スキーマ)の表が定める |
+| `postgres.sql` に SQL コメント（`--`、`/* */`）と `COMMENT ON` を書かない。`mise run check-rule -- schema-tables` がコメントを拒否する | `psqldef` は、空のデータベースへの適用で、テーブルの近くのコメントの意味ではなく文面によって、`CREATE INDEX` を `CREATE TABLE` より先に出したことがある（2026-07）。`COMMENT ON` は、カラムの説明を持つテーブルを削除するとき、`DROP TABLE` の後に削除済みのテーブルへの `COMMENT ON` を出す（`psqldef` 3.11.31）。説明の置き場所は[宣言的スキーマ](#宣言的スキーマ)の表が定める |
 | 同じカラムへの `CHECK` は一つの制約にまとめる | 二つ並べると差分が収束しない |
 | 複数カラムを対象とする制約には、PostgreSQL のデフォルト名（`<table>_<column>_key`、`<table>_<column>_check`）と衝突しない明示名を付ける | 衝突すると `psqldef` が制約を自動生成とみなし、再適用のときに対応する追加なしで削除する |
 | `CHECK (col IN (...))` の値はアルファベット順に並べる | 順序だけが違う制約の作り直しを出さず、プレビューを実際の変更の信号に保つ |

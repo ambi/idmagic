@@ -30,13 +30,7 @@ describe('mise operational tool boundary', () => {
 
 describe('mise generated OpenAPI dependencies', () => {
   it('compiles the specification before every parallel verification consumer', () => {
-    for (const task of [
-      'check',
-      'check-spec',
-      'check-admin-scopes',
-      'check-api-compat',
-      'check-published-api-compat',
-    ]) {
+    for (const task of ['check', 'check-spec', 'check-contract', 'check-rule']) {
       expect(config.tasks?.[task]?.depends).toContain('compile-spec')
     }
   })

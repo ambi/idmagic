@@ -169,7 +169,7 @@ export function parseTblsSchema(json: unknown): SchemaCatalog {
 
 /**
  * 物理スキーマとテーブル一覧を結合し、データベース設計の一覧の行の順に返す。
- * どの単位で分けて見せるかは描画が決める。`check-schema-tables` を経ずにサイトを作る場合もあるので、
+ * どの単位で分けて見せるかは描画が決める。規則 `schema-tables` を経ずにサイトを作る場合もあるので、
  * どちらかにしかないテーブルがあれば、欠けたリファレンスを作らずに失敗する。
  */
 export function schemaReference(

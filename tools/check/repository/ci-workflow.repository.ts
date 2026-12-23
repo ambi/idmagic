@@ -177,7 +177,9 @@ describe('CI の全体結果', () => {
       .map((step) => step.run ?? '')
     expect(calls.some((run) => run.includes('mise run check-ci-spec --'))).toBe(true)
     expect(taskClosure(config.tasks, 'check-ci-spec').has('check-repository')).toBe(true)
-    expect(calls.some((run) => run.includes('mise run check-published-api-compat'))).toBe(false)
+    expect(calls.some((run) => run.includes('mise run check-rule -- published-api-compat'))).toBe(
+      false,
+    )
   })
 
   /** 実リポジトリを読むツールのテストは test-tools から外してあるので、仕様ジョブが明示して実行する。 */

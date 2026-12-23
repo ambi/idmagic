@@ -124,5 +124,5 @@ skill の一般的な書き方は Anthropic の「Skill authoring best practices
 - `name` は一度決めたら変えない。起動の名前であり、ほかの文書と skill が名前で参照するためである。
 - `description` は、[文章の言語](writing-language.md)に従って日本語で、「〜する。〜のときに使う。」の二文にする。エージェントは description だけを読んで skill を選ぶので、使う場面を書かないと起動されない。
 - skill は手順と、各段階で読む開発文書と設計文書の節へのリンクだけを持つ。規則とその理由は開発文書と設計文書に置き、skill へ写さない。写すと、規則を変えたときに skill が古くなる。
-- `mise run` で呼ぶタスクは `mise.toml` に宣言されていなければならない。`check-agent-guidance` が検査する。
+- `mise run` で呼ぶタスクは `mise.toml` に宣言されていなければならない。規則 `agent-guidance`（`mise run check-docs`）が検査する。
 

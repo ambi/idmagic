@@ -136,8 +136,8 @@ psqldef -U "$PGUSER" -h "$PGHOST" -p "$PGPORT" "$PGDATABASE" \
 ここでは手順に直接かかわる規則だけを置く。
 
 - 保存が必要な既存データの移行を用意する場合は、[構造差分で表現できない変更](../../docs/design/data/schema-management.md#構造差分で表現できない変更)の配置と実行順に従う。
-- `postgres.sql` にコメントを書かない。説明の置き場所と理由は[スキーマ管理](../../docs/design/data/schema-management.md#psqldef-の性質から来る規則)が定め、`mise run check-schema-tables` がコメントを拒否する。
-- テーブルを追加、削除するとき、テーブル種別（`LOGGED` / `UNLOGGED`）や `tenant_id` カラムの区分を変えるときは、`docs/design/data/database.md` の ER 図とテーブル一覧を同じ変更で更新する。`mise run check-schema-tables` が食い違いを検出する。
+- `postgres.sql` にコメントを書かない。説明の置き場所と理由は[スキーマ管理](../../docs/design/data/schema-management.md#psqldef-の性質から来る規則)が定め、`mise run check-rule -- schema-tables` がコメントを拒否する。
+- テーブルを追加、削除するとき、テーブル種別（`LOGGED` / `UNLOGGED`）や `tenant_id` カラムの区分を変えるときは、`docs/design/data/database.md` の ER 図とテーブル一覧を同じ変更で更新する。`mise run check-rule -- schema-tables` が食い違いを検出する。
 - 次の規約は設計ではなく SQL の書き方に関するため、このファイルで維持する。これを超える内容は `docs/design/data/database.md` を参照する:
   - テーブル自身の識別子は `id` とする。別のテーブルから `User` を参照するカラムは `user_id` とし、所有者の参照は `owner_user_id` とする。
   - すべてのテーブルが `created_at` を持つ。作成後にレコードを更新できるテーブルは `updated_at` も持つが、挿入専用または削除専用のレコードは持たない。Domain のタイムスタンプ (`issued_at`、`granted_at`、`occurred_at`、`expires_at`、`revoked_at`、`first_seen`、`last_seen`) はそれぞれの意味を維持し、`created_at` の代わりにはしない。

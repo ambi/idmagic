@@ -34,11 +34,11 @@ E2E を追加するときは、単体、アダプター統合、受け入れの�
 | 実行可能な具体例の表示と実行 | 一次情報の共有とドリフト検査、製品テスト | `mise run check-spec` と対象のテストタスク | 同じ独立した期待結果から表示した例が一致し、その例を被覆する製品テストが通る | リポジトリ内 |
 | モジュールの規範シナリオ `REQ-*` | 単体、アダプター統合、受け入れ | `mise run test-go`、`mise run test-ui-unit` | 当該 ID を `//spec:covers` で名指すテストが通る | リポジトリ内 |
 | [全体の標準仕様](../requirements/standards.md)とモジュールの標準仕様の規範 ID | 引用の検査と対応する実行結果 | `mise run check-spec` と対象のテストタスク | 引用が解決し、必要な対応テストがスキップせず成功する。引用の検査だけでは実行を示さない | リポジトリ内 |
-| 公開契約の OpenAPI、経路、状態コード、イベント語彙 | 契約と実装の差分検査、解析対象外の変更操作の契約テスト | `mise run check-contract-drift`、`mise run check-generated-contract`、`mise run check-status-drift`、`mise run check-event-contract`、`mise run test-go`、`mise run check-published-api-compat` | 解析できた範囲に差分がなく、解析対象外の変更操作に代替証拠がある。互換性は公開状態に応じて判定する | リポジトリ内 |
+| 公開契約の OpenAPI、経路、状態コード、イベント語彙 | 契約と実装の差分検査、解析対象外の変更操作の契約テスト | `mise run check-rule -- contract-drift`、`mise run check-generated-contract`、`mise run check-rule -- status-drift`、`mise run check-rule -- event-contract`、`mise run test-go`、`mise run check-rule -- published-api-compat` | 解析できた範囲に差分がなく、解析対象外の変更操作に代替証拠がある。互換性は公開状態に応じて判定する | リポジトリ内 |
 | 利用者経路とブラウザー固有の振る舞い | E2E | `mise run test-ui-e2e` | 正式な入口から最終効果までが実配線で成立する | リポジトリ内 |
 | WCAG 2.2 のアクセシビリティ規範 | 単体、E2E | `mise run test-ui-unit`、`mise run test-ui-e2e` | 当該規範 ID を名指すテストが通る | リポジトリ内 |
-| 脅威モデルの `THREAT-NNN` と許可しない操作 | セキュリティ検証 | `mise run check-security-controls`、`mise run report-security-test-gaps` と対象のテストタスク | 無作用を観測するテストが実行され成功する。ソース調査の候補と不足件数だけでは実行も検出能力も示さない | リポジトリ内。脅威の状態ごとの証拠は[脅威モデル](../design/security/threat-model.md#状態ごとに求める証拠)が示す |
-| 依存と供給鎖 | 依存監査と Go の到達性解析、シークレット走査、静的解析 | `mise run audit-dependencies`、`mise run check-vulnerability-suppressions`、`mise run lint-repo`、CI の CodeQL | 未処理の既知脆弱性と、理由または期限を欠く抑制が無い | リポジトリ内。成果物の来歴の確認は手段が未定 |
+| 脅威モデルの `THREAT-NNN` と許可しない操作 | セキュリティ検証 | `mise run check-rule -- security-controls`、`mise run report-security-test-gaps` と対象のテストタスク | 無作用を観測するテストが実行され成功する。ソース調査の候補と不足件数だけでは実行も検出能力も示さない | リポジトリ内。脅威の状態ごとの証拠は[脅威モデル](../design/security/threat-model.md#状態ごとに求める証拠)が示す |
+| 依存と供給鎖 | 依存監査と Go の到達性解析、シークレット走査、静的解析 | `mise run audit-dependencies`、`mise run check-rule -- vulnerability-suppressions`、`mise run lint-repo`、CI の CodeQL | 未処理の既知脆弱性と、理由または期限を欠く抑制が無い | リポジトリ内。成果物の来歴の確認は手段が未定 |
 | `SLO-*` を判定する監視資産 | 運用検証 | [宣言的なファイルの検証](continuous-integration.md#宣言的なファイルの検証)が定める | 同じ節が定める | リポジトリ内 |
 | `SLO-*` の達成 | 稼働中の指標の評価 | 監視基盤が記録した指標を[品質要件](../requirements/quality.md#測定境界)の母集団で集計する | 30 日の移動窓で目標を満たす | 実環境が必要 |
 | `CAP-*` のキャパシティ受入れ | 負荷試験 | [キャパシティ設計](../design/performance/capacity.md)の想定ワークロードのデータを投入し、負荷生成器でピークを与える。`mise run test-k6-smoke` は経路の疎通だけを確かめる | ウォームアップ後の 60 分間、必要リクエスト率で対応する SLO を満たす | 実環境が必要 |
@@ -152,7 +152,7 @@ Go テストの直上に、操作 ID と観測する契約を次の形で記す�
 func TestCreateThingContract(t *testing.T) {
 ```
 
-`mise run check-operation-references` は、コロンや観測内容の欠落、未知の操作 ID、直上のテストへ結び付かない宣言をファイルと行番号付きで診断する。
+`mise run check-rule -- operation-references` は、コロンや観測内容の欠落、未知の操作 ID、直上のテストへ結び付かない宣言をファイルと行番号付きで診断する。
 この検査は参照収集器と同じ処理を使い、`mise run check` と `mise run verify` に含まれる。
 受理した参照数は、本文の表明の正しさやテストの実行成功を示さない。
 
@@ -175,7 +175,7 @@ mise run report-contract-evidence -- --changed --base-revision main --target bac
 結果は `.verification/contract-evidence-preflight.json` に保存し、比較基準、実際の変更ファイル、予定するファイル、影響する未解析操作とテスト参照、参照のない操作を示す。
 影響の選択には全体の Go 検証と同じモジュール依存の解析を使い、所有元が分からない経路も候補に残す。
 この照合はテストを実行せず、受理した宣言があっても実行証拠は `not-collected` のまま示す。
-不正な参照の場所と理由は `check-operation-references` で調べる。
+不正な参照の場所と理由は `mise run check-rule -- operation-references` で調べる。
 引数なしの棚卸しは `.verification/contract-evidence-inventory.json` へ出力する。
 
 ### 結果の参照

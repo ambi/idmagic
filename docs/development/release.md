@@ -7,14 +7,14 @@
 状態ファイルの欠落、不正な JSON、未知の値は検査エラーとする。
 
 初回公開前の通常変更は、現在仕様との整合検査と作業記録で完了できる。
-集約検査と CI は `mise run check-published-api-compat` の公開条件を使い、既存バージョン API との互換性を必須判定から外す。
+集約検査と CI は `mise run check-rule -- published-api-compat` の公開条件を使い、既存バージョン API との互換性を必須判定から外す。
 新機能、非推奨、廃止と成熟度の変更にも利用者向け告知断片を要求しない。
 既存コードを変える前の[特性化テスト](specification-first-workflow.md#特性化テスト)も求めない。
 成熟度の昇格には引き続き主要ユースケースの証拠、セキュリティ確認、互換性または移行の結果を残すが、告知文書のパスは初回公開後に要求する。
 
 公開状態は、現在仕様への整合、認可、テナント分離、既存データの保持と移行の検証を免除しない。
 実在する外部消費者への契約を提供する場合は、一般公開に先行しても初回公開と同じ切り替えを行う。
-差分を任意に調べる `mise run check-api-compat` は、公開状態によらず保存済みベースラインと比較する。
+差分を任意に調べる `mise run check-rule -- api-compat` は、公開状態によらず保存済みベースラインと比較する。
 
 ## リリース単位
 
@@ -65,10 +65,10 @@ VM の OS パッケージとコンテナイメージは、それぞれ Ubuntu �
 ## 準備
 
 1. リリースに含める取り込み済みの変更を列挙し、未完了の依存関係が無いことを確認する。
-2. `mise run verify`、`mise run check-published-api-compat`、`mise run spec-diff` を実行し、仕様と実装の差分を読む。初回公開前の保存済みベースラインは下書きなので、互換性ゲートは比較を省略する。
+2. `mise run verify`、`mise run check-rule -- published-api-compat`、`mise run spec-diff` を実行し、仕様と実装の差分を読む。初回公開前の保存済みベースラインは下書きなので、互換性ゲートは比較を省略する。
 3. リリースするバージョンを決め、`VERSION`、`GIT_COMMIT`、`BUILD_DATE` を同じコミットから全バックエンド成果物へ埋め込む。UI も同じコミットから作る。
 4. `mise run update-api-baseline` で公開する OpenAPI の互換性ベースラインを固定し、差分があればリリース準備コミットに含める。初回公開では必要な公開文書も確定し、同じ準備コミットで `spec/release-state.json` の `phase` を `published` にする。通常の機能変更ではこのタスクを実行しない。
-5. `mise run check-published-api-compat` を実行し、公開状態で検査が通ることを確認する。公開済み契約が生じた後は `unpublished` へ戻さない。
+5. `mise run check-rule -- published-api-compat` を実行し、公開状態で検査が通ることを確認する。公開済み契約が生じた後は `unpublished` へ戻さない。
 6. リリースコミットへ `vMAJOR.MINOR.PATCH` タグを付けて push する。そのコミットの公開ジョブを `gh run rerun --job <ジョブ ID>` で再実行する。ジョブ要約のダイジェスト、コミット、バージョンの対応を保存する。
 
 ## 段階的な展開
