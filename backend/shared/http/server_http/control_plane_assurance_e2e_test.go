@@ -39,7 +39,7 @@ func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt
 	if err := f.codes.Save(ctx, record); err != nil {
 		t.Fatal(err)
 	}
-	return f.mustToken(t, f.codeExchangeForm(code, nil)).AccessToken
+	return f.mustToken(t, f.codeExchangeForm(code)).AccessToken
 }
 
 func seedControlPlaneTarget(t *testing.T, f *tiFixture) {

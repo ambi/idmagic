@@ -728,21 +728,40 @@ func (b *oauthBrowser) SignIn(t *testing.T, username, password string) map[strin
 	if err != nil || user == nil {
 		t.Fatalf("SignIn: user %q=%v err=%v", username, user, err)
 	}
-	authn, err := s.Sessions.Create(ctx, user.ID, []string{"pwd"}, time.Now().UTC())
-	if err != nil {
-		t.Fatalf("SignIn: session: %v", err)
+	next := resumeWithLoginSession(t, b.client, b.base, s.TenantID(t, b.realm), s.Sessions, user.ID)
+	result := map[string]any{}
+	for key, value := range next {
+		result[key] = value
 	}
-	base, err := url.Parse(b.base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.client.Jar.SetCookies(base, []*http.Cookie{{Name: authentication.SessionCookie, Value: authn.SessionID, Path: "/"}})
+	return result
+}
 
-	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, b.base+"/authorize/resume", http.NoBody)
+// resumeWithLoginSession は、Authentication のログインの代わりに、sessions に sub のログインセッションを
+// 置いてその Cookie を client へ載せ、`/authorize/resume` から認可を続ける。base はレルムの入口
+// （…/realms/<realm>）、tenantID はセッションを置くテナントである。
+//
+// 返す値は、ログインの API と同じく、続きの画面を next に、クライアントへの応答を redirect_to に持つ。
+// `/authorize/resume` は画面への遷移を 303、クライアントへの応答を 302 で返すので、それぞれを写す。
+func resumeWithLoginSession(
+	t *testing.T, client *http.Client, base, tenantID string,
+	sessions *authentication.SessionManager, sub string,
+) map[string]string {
+	t.Helper()
+	authn, err := sessions.Create(tenantports.WithTenantID(t.Context(), tenantID), sub, []string{"pwd"}, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("login session: %v", err)
+	}
+	target, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	response, err := b.client.Do(request)
+	client.Jar.SetCookies(target, []*http.Cookie{{Name: authentication.SessionCookie, Value: authn.SessionID, Path: "/"}})
+
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/authorize/resume", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		t.Fatalf("GET /authorize/resume: %v", err)
 	}
@@ -752,10 +771,8 @@ func (b *oauthBrowser) SignIn(t *testing.T, username, password string) map[strin
 		raw, _ := io.ReadAll(response.Body)
 		t.Fatalf("GET /authorize/resume status=%d body=%s", response.StatusCode, raw)
 	}
-	// 画面への遷移は 303、クライアントへの応答は 302 で返る。JSON の API はそれぞれを next と
-	// redirect_to で返すので、同じ形へ写す。
 	if response.StatusCode == http.StatusSeeOther {
-		return map[string]any{"next": location}
+		return map[string]string{"next": location}
 	}
-	return map[string]any{"redirect_to": location}
+	return map[string]string{"redirect_to": location}
 }

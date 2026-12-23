@@ -7,6 +7,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
@@ -52,6 +53,8 @@ type serverDeps struct {
 	SignIn signInSteps
 	// LoginSessions はログアウトが終わらせるログインセッションである。nil ならセッションを持たない。
 	LoginSessions loginSessions
+	// RelationChecker は接続先の割当の確認である。AccessControl のメモリ実装を渡す。nil なら確かめない。
+	RelationChecker accessports.RelationChecker
 	// ApiTokens は管理 API が受ける API アクセストークンと、その主体である。発行と検証は ApiTokens
 	// モジュールが持つので、置いたトークンをそのまま受けるダブルを渡す。nil なら、Bearer は OAuth2 の
 	// アクセストークンとして読み、API アクセストークンは受けない。
@@ -136,6 +139,7 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 			RevocationClientID: apitokendomain.BuiltinClientID,
 		},
 		AuthnResolver:    d.AuthnResolver,
+		RelationChecker:  d.RelationChecker,
 		SignIn:           steps,
 		WorkloadVerifier: module.WorkloadVerifier,
 	}
