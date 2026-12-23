@@ -73,9 +73,8 @@ type mdFixture struct {
 	sessions *authentication.SessionManager
 }
 
-// newMetadataFixture は cmd/internal/bootstrap と同じモジュール構成で、メタデータを
-// 配る経路 (`/.well-known/*`、`/jwks`) と、その宣言どおりに動くことを読むための経路
-// (`/authorize`、`/token`、`/userinfo`、保護された管理 API) を 1 つのスタックへ載せる。
+// newMetadataFixture は OAuth2 の経路で、保護リソースのメタデータを配る経路と、その宣言どおりに動くことを
+// 読むための経路 (`/authorize`、`/token`、保護された管理 API) を 1 つのスタックへ載せる。
 //
 // McpResourceServerRepo を空のまま渡さないのは、RFC9728-METADATA が「登録済みの
 // McpResourceServer ごとに」と言っているためである。登録が 0 件のスタックでは、
