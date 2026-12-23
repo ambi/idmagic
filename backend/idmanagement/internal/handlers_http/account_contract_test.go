@@ -13,8 +13,9 @@ import (
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	sessiondomain "github.com/ambi/idmagic/backend/authentication/session/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
+	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -114,17 +115,24 @@ func TestAccountProfileHTTPContracts(t *testing.T) {
 	}
 }
 
+// 同意は OAuth2 が持つので、本人の Granted の同意として決まった 1 件を返すダブルを渡す。
+// OAuth2 に保存した同意がエクスポートに載る結線は組み立て地点のテストが確かめる。
+//
 //verify:operation ExportAccountData: 本人データを含む 200 の JSON 応答
 func TestAccountDataExportHTTPContract(t *testing.T) {
-	f := newIdmRefusalServer(t)
-	read := f.issueApiToken(t, idmRefusalAlice, apitokendomain.ScopeAccountRead)
 	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: idmRefusalAlice, ClientID: idmRefusalClient, Scopes: []string{"openid", "profile"},
-		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	f := newIdmRefusalServer(t, func(server *testing_server.Server) {
+		server.Routes.Consents = func(_ context.Context, sub string) ([]userports.AccountConsent, error) {
+			if sub != idmRefusalAlice {
+				return nil, nil
+			}
+			return []userports.AccountConsent{{
+				ClientID: idmRefusalClient, Scopes: []string{"openid", "profile"},
+				State: string(oauthdomain.ConsentGranted), GrantedAt: now, ExpiresAt: now.Add(time.Hour),
+			}}, nil
+		}
+	})
+	read := f.issueApiToken(t, idmRefusalAlice, apitokendomain.ScopeAccountRead)
 	exported := idmContractJSON(t, f.send(t, idmRefusalRequest{method: http.MethodGet, path: "/api/account/v1/data-export", bearer: read}), http.StatusOK)
 	idmContractTime(t, exported, "exported_at")
 	profile, ok := exported["profile"].(map[string]any)
@@ -194,8 +202,8 @@ func (unavailableConfirmationSender) SendEmail(context.Context, notificationport
 //spec:covers REQ-IDMANAGEMENT-053, EX-IDMANAGEMENT-053-03: 確認メールの送信に失敗すると 503 を返し、メールアドレスを変えず、EmailSent に失敗を記録すること。
 //verify:operation RequestEmailChange: 503 email_delivery_unavailable の Problem Details とメールアドレスの保持
 func TestAccountEmailChangeHTTPContractReportsDeliveryFailure(t *testing.T) {
-	f := newIdmRefusalServer(t, func(deps *httpadapter.Deps) {
-		deps.Notification.EmailSender = unavailableConfirmationSender{}
+	f := newIdmRefusalServer(t, func(server *testing_server.Server) {
+		server.Routes.EmailSender = unavailableConfirmationSender{}
 	})
 	session := f.seedSession(t, "email-contract-unavailable", tenancydomain.DefaultTenantID, idmRefusalAlice, withFreshStepUp)
 	before := *f.user(t, idmRefusalAlice).Email

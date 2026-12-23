@@ -21,6 +21,7 @@ import (
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
@@ -28,7 +29,6 @@ import (
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -44,7 +44,7 @@ type exportTestHandler struct {
 	artifacts *idmmemory.CSVArtifactStore
 }
 
-func newExportTestHandler(t *testing.T, options ...func(*httpadapter.Deps)) exportTestHandler {
+func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server)) exportTestHandler {
 	t.Helper()
 	users := usermemory.NewUserRepository()
 	groups := groupmemory.NewGroupRepository()
@@ -57,28 +57,28 @@ func newExportTestHandler(t *testing.T, options ...func(*httpadapter.Deps)) expo
 	_ = groups.Save(context.Background(), &groupdomain.Group{ID: "g1", TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now})
 	_, _ = groups.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: "g1", UserID: "u1", Source: groupdomain.MembershipSourceManual, CreatedAt: now})
 
-	e := echo.New()
-	deps := httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: users, PasswordHasher: testing_passwords.NewHasher(),
+	server := testing_server.Server{
+		Module: idmanagement.Module{
+			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(), CSVArtifacts: artifacts,
+		},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: testing_passwords.NewHasher()},
+			JobRepo:       jobRepo,
+			EmailSender:   mockEmailSender{},
+		},
 		AuthnResolver: authentication.DemoHeaderResolver{},
-		AgentRepo:     agentmemory.NewAgentRepository(),
-		GroupRepo:     groups,
-		Jobs:          jobs.Module{Repo: jobRepo},
-		IdManagement:  idmanagement.Module{UserRepo: users, GroupRepo: groups, CSVArtifacts: artifacts},
-		EmailSender:   mockEmailSender{},
 	}
 	for _, option := range options {
-		option(&deps)
+		option(&server)
 	}
 	// 投入器と取り消しは、オプションが差し替えたクォータを使うように、オプションの適用後に作る。
-	quotas := deps.Tenancy.QuotaRepo
+	quotas := server.Routes.QuotaRepo
 	if quotas == nil {
 		quotas = tenancy.NewMemoryModule().QuotaRepo
 	}
-	deps.Jobs.Enqueuer = jobs.NewEnqueuer(jobRepo, quotas, func(spec.DomainEvent) {})
-	deps.Jobs.Canceler = jobs.NewCanceler(jobRepo, quotas, func(spec.DomainEvent) {})
-	httpadapter.Register(e, deps)
-	return exportTestHandler{echo: e, users: users, groups: groups, jobRepo: jobRepo, artifacts: artifacts}
+	server.Routes.JobEnqueuer = jobs.NewEnqueuer(jobRepo, quotas, func(spec.DomainEvent) {})
+	server.Routes.JobCanceler = jobs.NewCanceler(jobRepo, quotas, func(spec.DomainEvent) {})
+	return exportTestHandler{echo: testing_server.New(server), users: users, groups: groups, jobRepo: jobRepo, artifacts: artifacts}
 }
 
 // runExportJob drives the queued export Job to succeeded the way the worker
@@ -140,8 +140,8 @@ func TestDataExportHTTPRejectsAnUnavailableJobService(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requested []spec.DomainEvent
-			h := newExportTestHandler(t, func(deps *httpadapter.Deps) {
-				deps.Jobs.Repo = nil
+			h := newExportTestHandler(t, func(deps *testing_server.Server) {
+				deps.Routes.JobRepo = nil
 				deps.Emit = func(event spec.DomainEvent) {
 					if event.EventType() == "DataExportRequested" {
 						requested = append(requested, event)
@@ -198,8 +198,8 @@ func TestDataExportHTTP_GroupCustomColumns(t *testing.T) {
 				}
 			}
 			var events []*idmdomain.DataExportRequested
-			h := newExportTestHandler(t, func(deps *httpadapter.Deps) {
-				deps.IdManagement.GroupAttrSchemaRepo = schemas
+			h := newExportTestHandler(t, func(deps *testing_server.Server) {
+				deps.Module.GroupAttrSchemaRepo = schemas
 				deps.Emit = func(event spec.DomainEvent) {
 					if requested, ok := event.(*idmdomain.DataExportRequested); ok {
 						events = append(events, requested)
@@ -376,8 +376,8 @@ func TestDataExportHTTP_ActiveJobCeilingHasItsOwnCode(t *testing.T) {
 		&tenancydomain.TenantQuota{ActiveJobs: &none}); err != nil {
 		t.Fatal(err)
 	}
-	h := newExportTestHandler(t, func(deps *httpadapter.Deps) {
-		deps.Tenancy.QuotaRepo = quotaRepo
+	h := newExportTestHandler(t, func(deps *testing_server.Server) {
+		deps.Routes.QuotaRepo = quotaRepo
 	})
 	e := h.echo
 	csrf, cookie := adminCSRF(t, e)

@@ -20,12 +20,12 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/backend/oauth2"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
@@ -96,7 +96,7 @@ func TestAdminUserAPICreatesAndDisablesUser(t *testing.T) {
 		t.Fatalf("disabled user=%+v", user)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
+	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/profile", http.NoBody)
 	request.Header.Set("X-Demo-Sub", created.ID)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
@@ -309,12 +309,12 @@ func TestAdminUserAPIRejectsSelfDelete(t *testing.T) {
 	}
 }
 
-// newAdminUserHandler は本番と同じ httpadapter.Register で管理 API を組み立てる。
-// options は組み立ての直前に Deps へ手を入れる。cascade の到達先のように、既定の
-// 組み立てが持たない port を足すテストが使う。
+// newAdminUserHandler は IdManagement の経路だけで管理 API を組み立てる。
+// options は組み立ての直前に Server へ手を入れる。イベントの記録や保存先の差し替えのように、
+// 既定の組み立てが持たない依存を足すテストが使う。
 func newAdminUserHandler(
 	t *testing.T,
-	options ...func(*httpadapter.Deps),
+	options ...func(*testing_server.Server),
 ) (*echo.Echo, *usermemory.UserRepository) {
 	t.Helper()
 	repo := usermemory.NewUserRepository()
@@ -333,26 +333,26 @@ func newAdminUserHandler(
 	} {
 		repo.Seed(user)
 	}
-	e := echo.New()
-	deps := httpadapter.Deps{
-		Issuer:          "http://idp.test",
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")), UserRepo: repo, PasswordHasher: hasher,
-		PasswordHistoryRepo: history, AuthnResolver: authentication.DemoHeaderResolver{},
-		AgentRepo: agentmemory.NewAgentRepository(),
-		GroupRepo: groupmemory.NewGroupRepository(),
-		OAuth2: oauth2.Module{
-			ClientRepo:  oauth2.NewMemoryModule().ClientRepo,
-			ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
+	server := testing_server.Server{
+		Deps: support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
+		Module: idmanagement.Module{
+			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupmemory.NewGroupRepository(),
+			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(repo),
+			RoleDefinitions:       idmtestcontract.CommonDefinedRoles(),
 		},
-		EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(repo),
-		EmailSender:           mockEmailSender{},
-		IdManagement:          idmanagement.Module{RoleDefinitions: idmtestcontract.CommonDefinedRoles()},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{
+				ConsentRepo: oauth2.NewMemoryModule().ConsentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
+			},
+			ClientRepo:  oauth2.NewMemoryModule().ClientRepo,
+			EmailSender: mockEmailSender{},
+		},
+		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	for _, option := range options {
-		option(&deps)
+		option(&server)
 	}
-	httpadapter.Register(e, deps)
-	return e, repo
+	return testing_server.New(server), repo
 }
 
 type mockEmailSender struct{}
@@ -361,29 +361,8 @@ func (m mockEmailSender) SendEmail(ctx context.Context, message notificationport
 	return true
 }
 
-func adminCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	if cookies[0].Path != "/realms/default" {
-		t.Fatalf("csrf cookie path=%q, want /realms/default", cookies[0].Path)
-	}
-	return body.CSRFToken, cookies[0]
+func adminCSRF(*testing.T, *echo.Echo) (string, *http.Cookie) {
+	return testing_server.CSRF()
 }
 
 func adminJSONRequest(

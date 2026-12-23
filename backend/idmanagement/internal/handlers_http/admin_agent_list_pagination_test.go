@@ -11,13 +11,14 @@ import (
 
 	"github.com/ambi/idmagic/backend/authentication"
 
+	"github.com/ambi/idmagic/backend/idmanagement"
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/labstack/echo/v5"
@@ -37,13 +38,10 @@ func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *agentmemory.Agen
 		TenantID: tenancydomain.DefaultTenantID,
 	})
 	agents := agentmemory.NewAgentRepository()
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:      users,
+	e := testing_server.New(testing_server.Server{
+		Deps:          support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
+		Module:        idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: groupmemory.NewGroupRepository()},
 		AuthnResolver: authentication.DemoHeaderResolver{},
-		AgentRepo:     agents,
-		GroupRepo:     groupmemory.NewGroupRepository(),
 	})
 	return e, agents
 }

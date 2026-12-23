@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -29,6 +30,7 @@ type Identities struct {
 	apiTokens     map[string]support.ApiTokenPrincipal
 	session       support.Authentication
 	endedSessions []string
+	audience      []string
 }
 
 // NewIdentities は、主体もトークンも持たない Identities を返す。
@@ -52,6 +54,15 @@ func (i *Identities) IssueApiToken(subject string, scopes ...string) string {
 		TokenID: tokenID, UserID: subject, ClientID: ApiTokenClientID, Scopes: slices.Clone(scopes),
 	}
 	return tokenID
+}
+
+// UseAudience は、置いたトークンが宛てる資源を audience にする。アカウント API は、account
+// スコープを持つトークンの宛先に要求先レルムの発行者識別子を求めるので、アカウント API に提示する
+// テストはそれを渡す。
+func (i *Identities) UseAudience(audience ...string) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.audience = slices.Clone(audience)
 }
 
 // UseSession は、Authorization ヘッダーのない要求を、どれもログインセッション authn で
@@ -107,7 +118,7 @@ func (*Identities) EffectiveRoles(_ context.Context, principal support.Principal
 }
 
 // IntrospectAccessToken は support_http.AccessTokenVerifier を満たす。置いた API アクセストークン
-// だけを有効とし、ほかは無効 (nil) とする。
+// だけを有効とし、ほかは無効 (nil) とする。スコープは置いたとおりに、宛先は UseAudience の値を返す。
 func (i *Identities) IntrospectAccessToken(_ context.Context, token string) (*support.AccessToken, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -115,7 +126,10 @@ func (i *Identities) IntrospectAccessToken(_ context.Context, token string) (*su
 	if !ok {
 		return nil, nil //nolint:nilnil // AccessTokenVerifier は無効なトークンを nil で表す。
 	}
-	return &support.AccessToken{Subject: record.UserID, ClientID: record.ClientID, Managed: true}, nil
+	return &support.AccessToken{
+		Subject: record.UserID, ClientID: record.ClientID, Managed: true,
+		Scope: strings.Join(record.Scopes, " "), Audience: slices.Clone(i.audience),
+	}, nil
 }
 
 // VerifyDPoPProof は support_http.AccessTokenVerifier を満たす。DPoP に束縛したトークンは

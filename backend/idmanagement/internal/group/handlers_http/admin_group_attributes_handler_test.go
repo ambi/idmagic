@@ -14,9 +14,9 @@ import (
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
@@ -33,11 +33,9 @@ func newAdminGroupHandlerWithAttrSchema(t *testing.T) (*echo.Echo, *groupmemory.
 		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          "http://idp.test",
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")), UserRepo: userRepo, GroupRepo: groupRepo,
-		IdManagement:  idmanagement.Module{GroupAttrSchemaRepo: schemaRepo},
+	e := testing_server.New(testing_server.Server{
+		Deps:          support.Deps{PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret"))},
+		Module:        idmanagement.Module{UserRepo: userRepo, GroupRepo: groupRepo, GroupAttrSchemaRepo: schemaRepo},
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return e, schemaRepo

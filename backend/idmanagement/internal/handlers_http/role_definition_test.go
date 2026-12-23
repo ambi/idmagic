@@ -13,10 +13,10 @@ import (
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -55,19 +55,25 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 		t.Fatal(err)
 	}
 	events := &[]spec.DomainEvent{}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(),
-		PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
-		PasswordHasher:  testing_passwords.NewHasher(), AuthnResolver: authentication.DemoHeaderResolver{},
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
-		OAuth2: oauth2.Module{
-			ClientRepo: oauth2.NewMemoryModule().ClientRepo, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
+	e := testing_server.New(testing_server.Server{
+		Deps: support.Deps{
+			PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
+			Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
 		},
-		EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(users),
-		EmailSender:           mockEmailSender{},
-		Emit:                  func(event spec.DomainEvent) { *events = append(*events, event) },
-		IdManagement:          idmanagement.Module{RoleDefinitions: idmmemory.NewRoleDefinitionRepository()},
+		Module: idmanagement.Module{
+			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(),
+			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(users),
+			RoleDefinitions:       idmmemory.NewRoleDefinitionRepository(),
+		},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{
+				ConsentRepo:    oauth2.NewMemoryModule().ConsentRepo,
+				PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+			},
+			ClientRepo:  oauth2.NewMemoryModule().ClientRepo,
+			EmailSender: mockEmailSender{},
+		},
+		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	csrf, cookie := adminCSRF(t, e)
 	return roleDefinitionServer{echo: e, users: users, groups: groups, events: events, csrf: csrf, cookie: cookie}

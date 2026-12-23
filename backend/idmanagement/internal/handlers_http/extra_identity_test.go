@@ -22,7 +22,6 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
-	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
@@ -35,24 +34,14 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/sharedsignals"
 
 	"github.com/labstack/echo/v5"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	"github.com/ambi/idmagic/backend/shared/security/actiontoken"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
-
-type activeAgentTokenIntrospector struct {
-	result *oauthports.IntrospectionResult
-}
-
-func (i activeAgentTokenIntrospector) IntrospectAccessToken(context.Context, string) (*oauthports.IntrospectionResult, error) {
-	return i.result, nil
-}
 
 type identityTestHandler struct {
 	echo     *echo.Echo
@@ -88,19 +77,19 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 	} {
 		repo.Seed(user)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: repo, PasswordHasher: hasher,
-		PasswordHistoryRepo: history, AuthnResolver: authentication.DemoHeaderResolver{},
-		AgentRepo: agentmemory.NewAgentRepository(),
-		GroupRepo: groupRepo,
-		OAuth2: oauth2.Module{
-			ClientRepo:  clientRepo,
-			ConsentRepo: consentRepo,
+	e := testing_server.New(testing_server.Server{
+		Module: idmanagement.Module{
+			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupRepo,
+			EmailChangeTokenStore: tokenStore, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
-		EmailChangeTokenStore: tokenStore,
-		EmailSender:           mockEmailSender{},
-		IdManagement:          idmanagement.Module{RoleDefinitions: idmtestcontract.CommonDefinedRoles()},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{
+				ConsentRepo: consentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
+			},
+			ClientRepo:  clientRepo,
+			EmailSender: mockEmailSender{},
+		},
+		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return identityTestHandler{
 		echo: e, users: repo, tokens: tokenStore, groups: groupRepo, clients: clientRepo, consents: consentRepo,
@@ -231,74 +220,6 @@ func TestAdminAgentLifecycle(t *testing.T) {
 	}
 }
 
-// end to end (KillAgent HTTP → idmusecases.EmitRevoking →
-// sharedsignalsusecases.AgentRevocationReactor.React →
-// AdvanceRevocationEpoch), not just the reactor unit in isolation. Confirms
-// the SCL scenario `kill-switchは既発行トークンをintrospectionで即時無効化する`'s
-// precondition actually gets wired when SharedSignals.Module is configured.
-//
-//spec:covers REQ-SHAREDSIGNALS-001: TestAdminAgentKill_AdvancesRevocationEpoch は composition-root wiring
-func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
-	userRepo := usermemory.NewUserRepository()
-	now := time.Now().UTC()
-	userRepo.Seed(&userdomain.User{
-		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
-		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-		TenantID: tenancydomain.DefaultTenantID,
-	})
-	agentRepo := agentmemory.NewAgentRepository()
-	epochRepo := sharedsignals.NewAgentRevocationEpochRepository()
-
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", UserRepo: userRepo,
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		AgentRepo:     agentRepo,
-		GroupRepo:     groupmemory.NewGroupRepository(),
-		OAuth2:        oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo},
-		SharedSignals: sharedsignals.Module{RevocationEpochRepo: epochRepo},
-	})
-
-	csrf, cookie := adminCSRF(t, e)
-	create := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/agents", csrf, cookie, map[string]any{"name": "kill-me", "kind": "autonomous"})
-	if create.Code != http.StatusCreated {
-		t.Fatalf("register agent status=%d body=%s", create.Code, create.Body.String())
-	}
-	var created struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal(create.Body.Bytes(), &created)
-
-	kill := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/agents/"+created.ID+"/kill", csrf, cookie, nil)
-	if kill.Code != http.StatusNoContent {
-		t.Fatalf("kill agent status=%d body=%s", kill.Code, kill.Body.String())
-	}
-
-	epoch, err := epochRepo.FindByAgent(context.Background(), tenancydomain.DefaultTenantID, created.ID)
-	if err != nil {
-		t.Fatalf("FindByAgent: %v", err)
-	}
-	if epoch == nil {
-		t.Fatal("expected KillAgent to advance the agent's revocation epoch via the composed reactor, got none")
-	}
-	if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: created.ID, ClientID: "agent-client", CreatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	accessTokens := oauth2.Module{TokenIntrospector: activeAgentTokenIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: created.ID, ClientID: "agent-client", JTI: "issued-before-kill", Iat: epoch.Epoch.Add(-time.Second).Unix(), Exp: now.Add(time.Hour).Unix(),
-	}}}.ResourceAccessTokens(agentRepo, epochRepo, nil, nil, nil)
-	verified, err := accessTokens.IntrospectAccessToken(ctx, "issued-before-kill")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if verified != nil {
-		t.Fatalf("verified=%+v, want the token revoked after kill", verified)
-	}
-}
-
 func TestAdminGroupLifecycleExtra(t *testing.T) {
 	e := newIdentityTestHandler(t).echo
 	csrf, cookie := adminCSRF(t, e)
@@ -410,63 +331,6 @@ func TestAdminUserLifecycleExtra(t *testing.T) {
 	enable := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/users/"+userID+"/enable", csrf, cookie, nil)
 	if enable.Code != http.StatusNoContent {
 		t.Fatalf("enable user status=%d body=%s", enable.Code, enable.Body.String())
-	}
-}
-
-// **200 だけでは足りない。** 具体例が言うのは「レスポンスに含まれる」であって
-// 「要求が通る」ではないので、同意を 1 件与えたうえで応答の中身を読み、
-// プロフィールが呼び出し元のものであることまで確かめる。
-//
-//spec:covers EX-IDMANAGEMENT-018-01: 自己サービスのデータエクスポートが、呼び出し元のプロフィールと同意の一覧の両方を運ぶこと。
-func TestAccountDataExport(t *testing.T) {
-	h := newIdentityTestHandler(t)
-	e := h.echo
-	csrf, cookie := adminCSRF(t, e)
-
-	// Seed client and consent
-	clientName := "Client One"
-	client := &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName,
-	}
-	_ = h.clients.Save(context.Background(), client)
-
-	now := time.Now().UTC()
-	consent := &oauthdomain.Consent{
-		UserID: "regular", ClientID: "client-1",
-		Scopes: []string{"openid", "profile"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-		State: oauthdomain.ConsentGranted,
-	}
-	_ = h.consents.Save(context.Background(), tenancydomain.DefaultTenantID, consent)
-
-	// Test Export for regular user
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/data-export", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
-	request.Header.Set("Origin", "http://idp.test")
-	request.Header.Set("X-Csrf-Token", csrf)
-	request.AddCookie(cookie)
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("export data status=%d body=%s", response.Code, response.Body.String())
-	}
-	var exported struct {
-		Profile struct {
-			ID                string `json:"id"`
-			PreferredUsername string `json:"preferred_username"`
-		} `json:"profile"`
-		Consents []struct {
-			ClientID string   `json:"client_id"`
-			Scopes   []string `json:"scopes"`
-		} `json:"consents"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &exported); err != nil {
-		t.Fatalf("decode export: %v body=%s", err, response.Body.String())
-	}
-	if exported.Profile.ID != "regular" {
-		t.Fatalf("エクスポートが呼び出し元のプロフィールでない: %+v", exported.Profile)
-	}
-	if len(exported.Consents) != 1 || exported.Consents[0].ClientID != "client-1" {
-		t.Fatalf("同意の一覧が含まれていない: %+v", exported.Consents)
 	}
 }
 

@@ -24,12 +24,12 @@ import (
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -111,18 +111,17 @@ func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMe
 	artifacts := idmmemory.NewCSVArtifactStore()
 	jobRepo := jobs.NewJobRepository()
 	committer := groupmemory.NewGroupMembershipImportRowCommitter(groups)
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test",
-		Authentication: authentication.Module{
-			AuthnResolver:  authentication.DemoHeaderResolver{},
-			PasswordHasher: testing_passwords.NewHasher(),
-		},
-		IdManagement: idmanagement.Module{
+	e := testing_server.New(testing_server.Server{
+		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, CSVArtifacts: artifacts,
 			GroupMembershipImportCommitter: committer,
 		},
-		Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: testing_passwords.NewHasher()},
+			JobRepo:       jobRepo,
+			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}),
+		},
+		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 
 	planDeps := groupusecases.GroupMembershipImportPlanDeps{
@@ -143,24 +142,7 @@ func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMe
 
 func (h *membershipImportHarness) signIn() {
 	h.t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "user-admin")
-	response := httptest.NewRecorder()
-	h.echo.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		h.t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		h.t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 || body.CSRFToken == "" {
-		h.t.Fatal("csrf session was not issued")
-	}
-	h.csrfToken, h.cookie = body.CSRFToken, cookies[0]
+	h.csrfToken, h.cookie = testing_server.CSRF()
 }
 
 func (h *membershipImportHarness) post(path, body string) *httptest.ResponseRecorder {

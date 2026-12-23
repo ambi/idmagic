@@ -32,9 +32,6 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 
-	"github.com/ambi/idmagic/backend/apitoken"
-	apitokenports "github.com/ambi/idmagic/backend/apitoken/ports"
-
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 
 	"github.com/ambi/idmagic/backend/authentication"
@@ -46,6 +43,7 @@ import (
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/jobs"
@@ -53,18 +51,15 @@ import (
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	emailmemory "github.com/ambi/idmagic/backend/shared/notification/email_memory"
-	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
-	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
 )
@@ -111,9 +106,11 @@ type idmRefusalFixture struct {
 	sessions    sessionports.SessionStore
 	emailTokens *usermemory.EmailChangeTokenStore
 	emails      *emailmemory.NoopEmailSender
-	apiTokens   *apitoken.Service
-	apiTokenDB  apitokenports.Repository
-	events      *[]spec.DomainEvent
+	// identities は管理 API とアカウント API に提示する API アクセストークンである。
+	// トークンの発行、署名、テナントへの束縛は ApiTokens が持ち、それに依る拒否は組み立て地点の
+	// テストが確かめる。ここではスコープとロールの判定に通す。
+	identities *testing_http.Identities
+	events     *[]spec.DomainEvent
 	// consents はアカウントのデータエクスポートが読む先。同意が 1 件も無いテナントでも
 	// 経路自体は通るが、repository が未配線だと nil 参照で落ちる。
 	consents oauthports.ConsentRepository
@@ -132,7 +129,7 @@ const (
 	idmRefusalSecretClient = "client-secret"
 )
 
-func newIdmRefusalServer(t *testing.T, configure ...func(*httpadapter.Deps)) *idmRefusalFixture {
+func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)) *idmRefusalFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -200,15 +197,6 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*httpadapter.Deps)) *id
 		}
 	}
 
-	// 本物の署名器を使う。API アクセストークンのテナント束縛は `aud` と `jti` の照合として
-	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと消える。
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(idmRefusalIssuer, keyStore)
-
-	apiTokenRepo := apitoken.NewRepository()
 	jobRepo := jobs.NewJobRepository()
 	fixture := &idmRefusalFixture{
 		e:           echo.New(),
@@ -222,13 +210,10 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*httpadapter.Deps)) *id
 		sessions:    authentication.NewMemoryModule(nil).SessionStore,
 		emailTokens: usermemory.NewEmailChangeTokenStore(users),
 		emails:      &emailmemory.NoopEmailSender{},
-		apiTokens: apitoken.Module{
-			Repo: apiTokenRepo, TokenIssuer: signer, TokenIntrospector: signer,
-		}.Service(),
-		apiTokenDB: apiTokenRepo,
-		events:     &[]spec.DomainEvent{},
-		consents:   oauth2.NewMemoryModule().ConsentRepo,
-		clients:    oauth2.NewMemoryModule().ClientRepo,
+		identities:  testing_http.NewIdentities(),
+		events:      &[]spec.DomainEvent{},
+		consents:    oauth2.NewMemoryModule().ConsentRepo,
+		clients:     oauth2.NewMemoryModule().ClientRepo,
 	}
 	for _, seed := range []struct {
 		tenantID, clientID string
@@ -251,38 +236,45 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*httpadapter.Deps)) *id
 
 	sessionManager := authentication.Module{SessionStore: fixture.sessions}.NewSessionManager()
 	jobQuotas := tenancy.NewMemoryModule().QuotaRepo
-	deps := httpadapter.Deps{
-		Issuer: idmRefusalIssuer,
-		// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
-		// 署名へ束ねられるので、codec を省くとカーソルの拒否そのものが消える。
-		PaginationCodec: support.NewCursorCodec([]byte("refusal-effects-pagination-secret")),
-		TenantRepo:      tenants,
-		Emit:            func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
-		IdManagement: idmanagement.Module{
+	server := testing_server.Server{
+		Deps: support.Deps{
+			Issuer: idmRefusalIssuer,
+			// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
+			// 署名へ束ねられるので、codec を省くとカーソルの拒否そのものが消える。
+			PaginationCodec: support.NewCursorCodec([]byte("refusal-effects-pagination-secret")),
+			Emit:            func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
+		},
+		TenantRepo: tenants,
+		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, AgentRepo: agents,
 			CSVArtifacts: fixture.artifacts, EmailChangeTokenStore: fixture.emailTokens,
 			AttrSchemaRepo: schemas, GroupAttrSchemaRepo: groupmemory.NewTenantGroupAttributeSchemaRepository(),
 			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
-		Authentication: authentication.Module{
-			SessionStore: fixture.sessions, SessionManager: sessionManager, AuthnResolver: sessionManager,
-			PasswordHasher: testing_passwords.NewHasher(),
-			// 管理 API の作成は履歴の追記まで進む。拒否だけを見ていた間は届かなかった
-			// 経路なので未配線だったが、通常経路を通すと nil 参照で落ちる。
-			PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{
+				ConsentRepo:    fixture.consents,
+				PasswordHasher: testing_passwords.NewHasher(),
+				// 管理 API の作成は履歴の追記まで進む。拒否だけを見ていた間は届かなかった
+				// 経路なので未配線だったが、通常経路を通すと nil 参照で落ちる。
+				PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+			},
+			ClientRepo:  fixture.clients,
+			EmailSender: fixture.emails,
+			JobRepo:     fixture.jobClock,
+			JobEnqueuer: jobs.NewEnqueuer(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
+			JobCanceler: jobs.NewCanceler(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}),
 		},
-		OAuth2:            oauth2.Module{ConsentRepo: fixture.consents, ClientRepo: fixture.clients},
-		Notification:      notificationports.Module{EmailSender: fixture.emails},
-		Jobs:              jobs.Module{Repo: fixture.jobClock, Enqueuer: jobs.NewEnqueuer(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {}), Canceler: jobs.NewCanceler(fixture.jobClock, jobQuotas, func(spec.DomainEvent) {})},
-		ApiTokens:         apitoken.Module{Repo: apiTokenRepo},
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
+		AuthnResolver:  sessionManager,
+		SessionManager: sessionManager,
+		Identities:     fixture.identities,
 	}
+	// ApiTokens が default テナントで発行するトークンと同じく、default のレルムの API へ宛てる。
+	fixture.identities.UseAudience(idmRefusalIssuer + "/realms/" + tenancydomain.DefaultRealm)
 	for _, apply := range configure {
-		apply(&deps)
+		apply(&server)
 	}
-	httpadapter.Register(fixture.e, deps)
+	fixture.e = testing_server.New(server)
 	return fixture
 }
 
@@ -319,28 +311,14 @@ func withFreshStepUp(session *sessiondomain.LoginSession) {
 	session.StepUpAt = time.Now().UTC().Unix()
 }
 
-// issueApiToken は default テナントの利用者に固定した API アクセストークンを発行する。
-// テナント文脈を通して発行するので、`iss` と `aud` がそのままトークンのテナント束縛になる。
-// 越境の拒否は、ここで発行したトークンを別レルムへ提示することで確かめる。
+// issueApiToken は利用者に固定した API アクセストークンを置き、提示する文字列を返す。
+// トークンのテナントへの束縛は ApiTokens が持つので、越境したトークンの拒否は組み立て地点の
+// テストが確かめる。
 func (f *idmRefusalFixture) issueApiToken(
 	t *testing.T, userID string, scopes ...apitokendomain.Scope,
 ) string {
 	t.Helper()
-	tenantID := tenancydomain.DefaultTenantID
-	realm := idmRealmFor(tenantID)
-	ctx := tenantports.WithTenant(
-		context.Background(),
-		&tenancydomain.Tenant{ID: tenantID, Realm: realm},
-		idmRefusalIssuer+"/realms/"+realm,
-		"/realms/"+realm,
-	)
-	token, _, err := f.apiTokens.Issue(
-		ctx, tenantID, userID, "refusal effects", apitokendomain.Scopes(scopes).Strings(), 7, "",
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return f.identities.IssueApiToken(userID, apitokendomain.Scopes(scopes).Strings()...)
 }
 
 // idmRefusalRequest は 1 本のリクエストを組み立てて送る。

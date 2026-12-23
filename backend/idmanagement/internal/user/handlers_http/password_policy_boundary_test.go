@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -16,7 +16,7 @@ import (
 //verify:operation CreateAdminUser: パスワード拒否の422の Problem Details、違反コードと保存とイベントの無変更
 func TestAdminUserAPICreateReturnsOwnerPasswordViolationCodes(t *testing.T) {
 	var events []spec.DomainEvent
-	e, users := newAdminUserHandler(t, func(d *httpadapter.Deps) {
+	e, users := newAdminUserHandler(t, func(d *testing_server.Server) {
 		d.Emit = func(event spec.DomainEvent) { events = append(events, event) }
 	})
 	csrf, cookie := adminCSRF(t, e)

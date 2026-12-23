@@ -19,17 +19,15 @@ import (
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/backend/idmanagement/internal/group/usecases"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/backend/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
-
-	"github.com/labstack/echo/v5"
 )
 
 type unmanagedImportUsers struct{}
@@ -60,45 +58,28 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	hasher := testing_passwords.NewHasher()
 	committer := usermemory.UserImportRowCommitter{Users: users}
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test",
-		Authentication: authentication.Module{
-			AuthnResolver: authentication.DemoHeaderResolver{}, PasswordHasher: hasher,
-		},
-		IdManagement: idmanagement.Module{
+	e := testing_server.New(testing_server.Server{
+		Module: idmanagement.Module{
 			UserRepo: users, CSVArtifacts: artifacts, UserImportCommitter: committer,
 			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
-		Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})},
+		Routes: idmanagement.RouteDeps{
+			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: hasher},
+			JobRepo:       jobRepo,
+			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}),
+		},
+		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
-
-	account := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	account.Header.Set("X-Demo-Sub", "admin")
-	accountResponse := httptest.NewRecorder()
-	e.ServeHTTP(accountResponse, account)
-	if accountResponse.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", accountResponse.Code, accountResponse.Body.String())
-	}
-	var accountBody struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(accountResponse.Body.Bytes(), &accountBody); err != nil {
-		t.Fatal(err)
-	}
-	cookies := accountResponse.Result().Cookies()
-	if len(cookies) == 0 || accountBody.CSRFToken == "" {
-		t.Fatal("csrf session was not issued")
-	}
+	csrf, cookie := testing_server.CSRF()
 
 	post := func(path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		request.Header.Set("Content-Type", "text/csv")
 		request.Header.Set("Origin", "http://idp.test")
-		request.Header.Set("X-Csrf-Token", accountBody.CSRFToken)
+		request.Header.Set("X-Csrf-Token", csrf)
 		request.Header.Set("X-Demo-Sub", "admin")
-		request.AddCookie(cookies[0])
+		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
 		return response

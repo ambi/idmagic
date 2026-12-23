@@ -19,12 +19,12 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userhttp "github.com/ambi/idmagic/backend/idmanagement/internal/user/handlers_http"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -60,13 +60,12 @@ func newAccountServerWithRepo(
 			UserID: user.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
+	e := testing_server.New(testing_server.Server{
 		TenantRepo: tenantRepo,
-		Emit:       func(spec.DomainEvent) {}, UserRepo: userRepo,
-		AttrSchemaRepo: usermemory.NewTenantUserAttributeSchemaRepository(),
-		AuthnResolver:  resolver,
+		Module: idmanagement.Module{
+			UserRepo: userRepo, AttrSchemaRepo: usermemory.NewTenantUserAttributeSchemaRepository(),
+		},
+		AuthnResolver: resolver,
 	})
 	return e, userRepo
 }
@@ -298,16 +297,13 @@ func activeTenant(id, displayName string) *tenancydomain.Tenant {
 	}
 }
 
-// accountProfilePath は自己サービスのプロフィール入口。テナントは default 固定で、
-// パスワード再設定の文脈から取った CSRF の組をそのまま使う。
+// accountProfilePath は自己サービスのプロフィール入口。テナントは default 固定である。
 const accountProfilePath = "/realms/default/api/account/v1/profile"
 
 func patchSettings(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	path := accountProfilePath
-	csrf, cookie := passwordResetContextCSRF(
-		t, e, tenantPrefix(path)+"/api/auth/password-reset-context",
-	)
+	csrf, cookie := testing_server.CSRF()
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -320,39 +316,4 @@ func patchSettings(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecor
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec
-}
-
-func passwordResetContextCSRF(t *testing.T, e *echo.Echo, path string) (string, *http.Cookie) {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("csrf context status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
-}
-
-func tenantPrefix(path string) string {
-	const prefix = "/realms/"
-	if len(path) < len(prefix) || path[:len(prefix)] != prefix {
-		return ""
-	}
-	rest := path[len(prefix):]
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == '/' {
-			return prefix + rest[:i]
-		}
-	}
-	return prefix + rest
 }

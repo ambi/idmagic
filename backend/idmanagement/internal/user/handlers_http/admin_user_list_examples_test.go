@@ -16,10 +16,10 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 )
 
 // adminUserListPage は一覧の 1 ページを、応答から読める形で写し取る。
@@ -207,9 +207,9 @@ func (r countFailingUserRepository) CountFiltered(
 //spec:covers REQ-IDMANAGEMENT-005: 正確な件数の取得が失敗したとき、0 件として成功させずリクエスト全体をサーバーエラーで失敗させること。
 func TestAdminUserListFailsTheRequestWhenTheCountCannotBeRead(t *testing.T) {
 	var repo *usermemory.UserRepository
-	e, seeded := newAdminUserHandler(t, func(deps *httpadapter.Deps) {
-		repo = deps.UserRepo.(*usermemory.UserRepository)
-		deps.UserRepo = countFailingUserRepository{
+	e, seeded := newAdminUserHandler(t, func(server *testing_server.Server) {
+		repo = server.Module.UserRepo.(*usermemory.UserRepository)
+		server.Module.UserRepo = countFailingUserRepository{
 			UserRepository: repo, err: errAdminUserListCountUnavailable,
 		}
 	})

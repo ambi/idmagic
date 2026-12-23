@@ -15,11 +15,12 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -64,12 +65,11 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 		t.Fatal(err)
 	}
 	events := &[]spec.DomainEvent{}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), TenantRepo: tenants,
-		Emit:     func(event spec.DomainEvent) { *events = append(*events, event) },
-		UserRepo: users, AttrSchemaRepo: schemas,
-		OAuth2: oauth2.Module{ConsentRepo: oauth2.NewMemoryModule().ConsentRepo},
+	e := testing_server.New(testing_server.Server{
+		Deps:       support.Deps{Emit: func(event spec.DomainEvent) { *events = append(*events, event) }},
+		TenantRepo: tenants,
+		Module:     idmanagement.Module{UserRepo: users, AttrSchemaRepo: schemas},
+		Routes:     idmanagement.RouteDeps{LifecycleDeps: idmanagement.LifecycleDeps{ConsentRepo: oauth2.NewMemoryModule().ConsentRepo}},
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 			UserID: user.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}},

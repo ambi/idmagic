@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 
 	"github.com/labstack/echo/v5"
@@ -26,29 +27,8 @@ func (m mockEmailSender) SendEmail(ctx context.Context, message notificationport
 	return true
 }
 
-func adminCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	if cookies[0].Path != "/realms/default" {
-		t.Fatalf("csrf cookie path=%q, want /realms/default", cookies[0].Path)
-	}
-	return body.CSRFToken, cookies[0]
+func adminCSRF(*testing.T, *echo.Echo) (string, *http.Cookie) {
+	return testing_server.CSRF()
 }
 
 func adminJSONRequest(
