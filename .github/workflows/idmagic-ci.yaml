@@ -332,8 +332,7 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: 2026.12.3
-      - name: Require a reason and an unexpired deadline on every suppression
-        run: mise run check-vulnerability-suppressions
+      # 抑止の理由と期限は、仕様ジョブの check-ci-spec が登録済みの規則として毎回確かめる。
       # 終了コードを残したまま失敗する。0 は検出なし、1 は検出あり、それ以外は検査器自身の
       # 失敗である。後段のアップロードはこの 3 つ目を SARIF ごと捨てるために status を読む。
       - name: Scan Go and Bun dependencies

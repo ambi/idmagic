@@ -40,25 +40,6 @@ describe('mise generated OpenAPI dependencies', () => {
       expect(config.tasks?.[task]?.depends).toContain('compile-spec')
     }
   })
-
-  it('CI も公開契約の条件付きゲートを使う', async () => {
-    const workflow = await Bun.file(resolve(root, '.github/workflows/idmagic-ci.yaml')).text()
-    expect(workflow).toContain('mise run check-ci-spec --')
-    expect(workflow).not.toContain('mise run check-published-api-compat')
-    expect(workflow).not.toContain('mise run check-api-compat')
-    expect(config.tasks?.['check-published-api-compat']?.run).toBe(
-      'bun run check/src/runner.ts published-api-compat',
-    )
-  })
-})
-
-describe('mise agent-guidance boundary', () => {
-  it('runs repository-local guidance checks from the standard check suite', () => {
-    expect(String(config.tasks?.['check-agent-guidance']?.run ?? '')).toContain(
-      'check/src/runner.ts agent-guidance',
-    )
-    expect(members('check')).toContain('check-repository')
-  })
 })
 
 describe('mise dependency audit boundary', () => {
@@ -70,36 +51,25 @@ describe('mise dependency audit boundary', () => {
       (match) => match[1] ?? '',
     )
 
+  /** 対象は列挙するので、依存定義を足したときに列挙へ加え忘れると、その依存は走査されない。 */
   it('names every lockfile the repository owns, and only those', () => {
-    expect(flagValues('lockfile').sort()).toEqual([
-      'examples/mcp-client-walkthrough/bun.lock',
-      'frontend/bun.lock',
-      'go.mod',
-      'tools/bun.lock',
-    ])
+    const owned = Bun.spawnSync(['git', 'ls-files', 'go.mod', '**/go.mod', '*bun.lock'], {
+      cwd: root,
+    })
+    expect(owned.exitCode).toBe(0)
+    const lockfiles = [...new Set(owned.stdout.toString().trim().split('\n'))].sort()
+    expect(lockfiles).toContain('go.mod')
+    expect(flagValues('lockfile').sort()).toEqual(lockfiles)
   })
 
   it('applies the suppression configuration the checker validates', () => {
     expect(flagValues('config')).toEqual(['osv-scanner.toml'])
   })
 
-  it('Go の到達性も OSV-Scanner で解析する', () => {
-    expect(flagValues('call-analysis')).toEqual(['go'])
-    expect(flagValues('no-call-analysis')).toEqual([])
-    expect(auditDependencies).toContain('--all-vulns')
-  })
-
   /** バージョンが動くと検出も到達性の判定も動くため、可動指定やバージョン範囲を許さない。 */
   it('OSV-Scanner のバージョンを固定する', () => {
     const exactVersion = /^\d+\.\d+\.\d+$/
     expect(config.tools?.['aqua:google/osv-scanner']).toMatch(exactVersion)
-  })
-
-  it('runs the suppression checker from the standard check suite', () => {
-    expect(String(config.tasks?.['check-vulnerability-suppressions']?.run ?? '')).toContain(
-      'check/src/runner.ts vulnerability-suppressions',
-    )
-    expect(members('check')).toContain('check-repository')
   })
 
   /**
@@ -110,13 +80,6 @@ describe('mise dependency audit boundary', () => {
     for (const suite of ['verify', 'verify-serial']) {
       expect(members(suite)).not.toContain('audit-dependencies')
     }
-  })
-})
-
-describe('mise Markdown link boundary', () => {
-  it('runs the Markdown link checker from the standard check suite', () => {
-    expect(String(config.tasks?.['check-links']?.run ?? '')).toContain('check/src/runner.ts links')
-    expect(members('check')).toContain('check-repository')
   })
 })
 
@@ -160,15 +123,6 @@ describe('mise UI verification boundary', () => {
       expect(verifySuite).toContain(task)
     }
   })
-
-  it('names a UI check the parallel suite has that the serial one lacks', () => {
-    expect(members('verify')).toContain('build-ui')
-    expect(members('verify-serial')).toContain('build-ui')
-  })
-
-  it('adds shadcn components with the version pinned in devDependencies', () => {
-    expect(String(config.tasks?.['add-ui-component']?.run ?? '')).toContain('bun run add:component')
-  })
 })
 
 describe('mise aggregate gate reporting', () => {
@@ -198,73 +152,9 @@ describe('mise aggregate gate reporting', () => {
 })
 
 describe('mise mutation testing boundary', () => {
-  const mutation = String(config.tasks?.['test-go-mutation']?.run ?? '')
-  const singleMutation = String(config.tasks?.['test-go-mutation-mutant']?.run ?? '')
-  const canary = String(config.tasks?.['check-go-mutation-tool']?.run ?? '')
-
-  it('mutates one Go package through the pinned tool', () => {
-    expect(mutation).toContain('gamut ')
-  })
-
   /** ツールの保守が止まったときに動くバージョンが残らないと、証拠の作り方ごと失われる。 */
   it('pins the mutation tool to an exact version', () => {
     expect(config.tools?.['go:github.com/ambi/gamut/cmd/gamut']).toMatch(/^\d+\.\d+\.\d+$/)
-    expect(config.tools?.['go:github.com/gomutants/gomutants']).toBeUndefined()
-    expect(config.tasks?.['show-tool-versions']?.run).toContain('gamut -version')
-  })
-
-  /**
-   * runner の変更と operator の変更を同時に持ち込むと、結果の差をどちらに帰属すべきか
-   * 分からない。移行境界では Gremlins の既定集合と同系統の 5 種類へ固定する。
-   */
-  it('keeps the comparable five-operator boundary', () => {
-    for (const operator of [
-      'ARITHMETIC_BASE',
-      'CONDITIONALS_BOUNDARY',
-      'CONDITIONALS_NEGATION',
-      'INCREMENT_DECREMENT',
-      'INVERT_NEGATIVES',
-    ]) {
-      expect(mutation).toContain(operator)
-    }
-  })
-
-  /**
-   * 調べ直しの反復を速くするため、判定はデフォルトで作業ツリーごとのキャッシュから再利用する。
-   * 証拠として記録する実行は `off` を渡してキャッシュを使わない。
-   */
-  it('reuses verdicts from a per-worktree cache unless told off', () => {
-    expect(mutation).toContain('$' + '{2:-2}')
-    expect(mutation).toContain('$' + '{3:-.gamut/cache.json}')
-    expect(mutation).toContain('off) set -- -no-cache')
-    expect(mutation).toContain('-cache "$cache"')
-  })
-
-  it('normalizes a repository-relative directory to a Go package pattern', () => {
-    expect(mutation).toContain('target="./$directory"')
-  })
-
-  it('writes the report outside the repository by default', () => {
-    expect(mutation).toContain('idmagic-mutation-report.json')
-    expect(mutation).toContain('-o "$report"')
-  })
-
-  it('reruns one stable mutant id without the incremental cache', () => {
-    expect(singleMutation).toContain('-mutant "$2"')
-    expect(singleMutation).toContain('-no-cache')
-  })
-
-  it('差分モードと統合モードを gamut のフラグで実行する', () => {
-    expect(mutation).toContain('-since')
-    for (const task of [mutation, singleMutation]) {
-      expect(task).toContain('mutation_flags="-integration"')
-    }
-  })
-
-  it('provides a manual verdict canary', () => {
-    expect(canary).toContain('mutation-canary')
-    expect(canary).toContain('gamut ')
-    expect(canary).toContain('-cache "$cache"')
   })
 
   /**

@@ -180,6 +180,11 @@ describe('CI の全体結果', () => {
     expect(calls.some((run) => run.includes('mise run check-published-api-compat'))).toBe(false)
   })
 
+  /** 実リポジトリを読むツールのテストは test-tools から外してあるので、仕様ジョブが明示して実行する。 */
+  it('実リポジトリを読むツールのテストを仕様ジョブで実行する', () => {
+    expect(taskClosure(config.tasks, 'check-ci-spec').has('check-repository-tests')).toBe(true)
+  })
+
   it('Go の参照検査を通常テストの後に一度だけ実行する', () => {
     const steps = workflow.jobs['go-test']!.steps ?? []
     const tests = steps.findIndex((step) => step.run === 'mise run test-go')

@@ -146,7 +146,7 @@ run = '''
 set -eu
 test "$#" -le 1 || { echo "usage: mise run check-ci-spec -- [base-revision]" >&2; exit 2; }
 # Go の参照検査は CI の Go テスト直後へ置き、そのジョブのビルド結果を利用する。
-mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-generated-infra
+mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-repository-tests ::: check-generated-infra
 '''
 
 [tasks.plan-ci]
