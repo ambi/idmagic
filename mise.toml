@@ -146,7 +146,7 @@ run = '''
 set -eu
 test "$#" -le 1 || { echo "usage: mise run check-ci-spec -- [base-revision]" >&2; exit 2; }
 # Go の参照検査は CI の Go テスト直後へ置き、そのジョブのビルド結果を利用する。
-mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-generated-infra
+mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-repository-tests ::: check-generated-infra
 '''
 
 [tasks.plan-ci]
@@ -276,12 +276,6 @@ mise run -c \
 
 # ---- 仕様と契約の生成 ----
 
-[tasks.check-api-compat]
-description = "Compare OpenAPI against the saved baseline, even before publication"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts api-compat"
-
 [tasks.generate-startup]
 description = "Generate typed startup loaders and route classification from declarations"
 depends = ["setup-tools"]
@@ -308,13 +302,6 @@ description = "Compile TypeSpec, then check runtime route metadata against it"
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run generate-contract/src/main.ts --check"
-
-[tasks.check-published-api-compat]
-# context: concerns=contract
-description = "Enforce OpenAPI compatibility when a published contract exists"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts published-api-compat"
 
 [tasks.check-route-reference]
 description = "Check the route priority reference"
@@ -406,63 +393,46 @@ mise run -c --skip-deps \
   check-generated-infra
 '''
 
-[tasks.check-admin-scopes]
-description = "Check admin API scope declarations"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts admin-scopes"
-
-[tasks.check-agent-guidance]
-# context: targets=.agents,AGENTS.md,tools/check/src/agent-guidance.ts
-description = "Check repository-local agent guidance against the current workflow"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts agent-guidance"
-
+# registry の規則は、変更の種類ごとの group で実行する。規則ごとのタスクは置かない。
+# 一つの規則だけを実行するときは check-rule に規則名を渡す。
 [tasks.check-boundaries]
 # context: concerns=boundary
-description = "Reject forbidden source dependencies"
+description = "Reject forbidden module dependencies and table writes, and check the database design against the schema"
 depends = ["setup-tools"]
 dir = "tools"
-run = "bun run check/src/runner.ts boundaries \"$@\""
+run = "bun run check/src/runner.ts boundary"
 
-[tasks.check-boundary-debt-ratchet]
-description = "Reject boundary violations added beyond a Git revision"
+[tasks.check-code]
+# context: targets=backend,frontend/src
+description = "Reject raw SQL, database-clock reads, unguarded concurrent writes, and portal calls that skip the bearer token"
 depends = ["setup-tools"]
+dir = "tools"
+run = "bun run check/src/runner.ts code"
+
+[tasks.check-contract]
+# context: concerns=contract
+description = "Check the TypeSpec contract against the Go handlers, events, tests, and published baseline"
+depends = ["compile-spec"]
+dir = "tools"
+run = "bun run check/src/runner.ts contract"
+
+[tasks.check-docs]
+# context: targets=docs,.agents,AGENTS.md
+description = "Check Markdown links and anchors, adopted terminology, and agent guidance"
+depends = ["setup-tools"]
+dir = "tools"
+run = "bun run check/src/runner.ts docs"
+
+[tasks.check-rule]
+description = "Run registered repository rules or groups by name"
+depends = ["compile-spec"]
 dir = "tools"
 run = '''
 #!/usr/bin/env sh
 set -eu
-test "$#" -le 1 || { echo "usage: mise run check-boundary-debt-ratchet -- [base-revision]" >&2; exit 2; }
-bun run check/src/runner.ts boundary-debt-ratchet ${1:+--base-revision "$1"}
+test "$#" -ge 1 || { echo "usage: mise run check-rule -- <rule-or-group>..." >&2; exit 2; }
+bun run check/src/runner.ts "$@"
 '''
-
-[tasks.check-contract-drift]
-# context: concerns=contract
-description = "Check TypeSpec request and response bodies against what the Go handlers decode and write"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts contract-drift"
-
-[tasks.check-event-contract]
-description = "Check the published domain event payload vocabulary against the code that reads it"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts event-contract"
-
-[tasks.check-links]
-# context: targets=docs,.agents,AGENTS.md
-description = "Check repository-local Markdown links and anchors"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts links"
-
-[tasks.check-operation-references]
-# context: concerns=contract
-description = "Diagnose malformed operation references and declarations not attached to Go tests"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts operation-references"
 
 [tasks.check-repository]
 description = "Run every registered TypeScript repository check in one process"
@@ -488,18 +458,6 @@ set -eu
 bun test $(fd -e ts -g '*.repository.ts' . --exclude node_modules | sed 's#^#./#')
 '''
 
-[tasks.check-schema-tables]
-description = "Check the table descriptions in the database design against the schema, and reject SQL comments in it"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts schema-tables"
-
-[tasks.check-security-controls]
-description = "Reject guards that cannot refuse and declared refusals no test names"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts security-controls"
-
 # 生成検査と registry の spec group が、check にも含まれる共通の仕様ゲートである。
 [tasks.check-spec]
 # context: targets=spec,docs/modules,docs/requirements
@@ -513,38 +471,6 @@ description = "Check generated specification inputs shared by both check suites"
 depends = ["compile-spec"]
 # 個別入口の前提は残し、この入口では上の依存が生成した OpenAPI を共有する。
 run = "mise run -c --skip-deps check-generated-contract ::: check-site"
-
-[tasks.check-sql-clock]
-# context: targets=backend
-description = "Reject sqlc queries that judge expiry or order by the database clock"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts sql-clock"
-
-[tasks.check-sql-concurrency]
-# context: targets=backend
-description = "Reject unguarded writes after reads of the same table"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts sql-concurrency"
-
-[tasks.check-status-drift]
-description = "Check the status codes TypeSpec declares against the ones the Go handlers write"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts status-drift"
-
-[tasks.check-terminology]
-description = "Check design documents against the adopted terminology"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts terminology"
-
-[tasks.check-unspecified-vocabulary]
-description = "Check vocabulary in requirements and response problem codes in their TypeSpec Context"
-depends = ["compile-spec"]
-dir = "tools"
-run = "bun run check/src/runner.ts unspecified-vocabulary"
 
 [tasks.lint-repo]
 description = "Lint shell scripts, audit workflows, and scan for secrets"
@@ -615,12 +541,6 @@ exec osv-scanner scan source \
 description = "Scan the whole Git history for secrets"
 # 履歴の走査だけは lint-repo に混ぜない。毎回のゲートに入れるには重く、監査として明示的に呼ぶものである。
 run = "betterleaks git . --config .betterleaks.toml --redact --no-banner"
-
-[tasks.check-vulnerability-suppressions]
-description = "Require a reason and an unexpired deadline on every vulnerability suppression"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts vulnerability-suppressions"
 
 # ---- 作業の文脈と仕様の調査 ----
 

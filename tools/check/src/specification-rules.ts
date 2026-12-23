@@ -15,12 +15,8 @@ export type GoDeclarations = { names: Set<string>; qualified: Set<string> }
 /** 機能スライスのコードのディレクトリ。`backend/<module>/<name>/` の直下に層のディレクトリを持つ。 */
 export type CodeSlice = { module: string; name: string; path: string }
 
-export type FeatureSliceDebt = {
-  /** コードのモジュール名から、ハイフンを除いても一致しない文書のモジュール名への対応。 */
-  moduleAliases: Record<string, string>
-  /** 導入時点で仕様のディレクトリを持たなかったコードのディレクトリ。増やさない。 */
-  unmappedSlices: string[]
-}
+/** コードのモジュール名から、ハイフンを除いても一致しない文書のモジュール名への対応。 */
+export type ModuleAliases = Readonly<Record<string, string>>
 
 const FIELD =
   /^- (?:\*\*)?(理由|判断|担保手段|上位の要件|上位の規則|例|要判断)(?:\*\*)?[：:]\s*(.*)$/
@@ -411,40 +407,21 @@ export function codeSlices(directories: string[]): CodeSlice[] {
 export function verifyFeatureSliceSpecifications(
   slices: CodeSlice[],
   specifications: Iterable<{ module: string; feature: string }>,
-  debt: FeatureSliceDebt,
+  moduleAliases: ModuleAliases,
 ): Finding[] {
   const flatten = (name: string) => name.replaceAll('-', '')
   const specificationKeys = new Set(
     [...specifications].map(({ module, feature }) => `${flatten(module)}/${flatten(feature)}`),
   )
-  const unmapped = new Set(debt.unmappedSlices)
   const findings: Finding[] = []
   for (const slice of slices) {
-    const module = debt.moduleAliases[slice.module] ?? slice.module
-    const mapped = specificationKeys.has(`${flatten(module)}/${slice.name}`)
-    if (mapped && unmapped.has(slice.path)) {
-      findings.push({
-        path: slice.path,
-        line: 1,
-        message: `${slice.path} has a feature slice specification now; remove it from tools/check/feature-slice-debt.json`,
-      })
-    } else if (!mapped && !unmapped.has(slice.path)) {
-      findings.push({
-        path: slice.path,
-        line: 1,
-        message: `${slice.path} has no feature slice specification under docs/modules/${module}/`,
-      })
-    }
-  }
-  const existing = new Set(slices.map((slice) => slice.path))
-  for (const path of debt.unmappedSlices) {
-    if (!existing.has(path)) {
-      findings.push({
-        path,
-        line: 1,
-        message: `${path} is no longer a code slice; remove it from tools/check/feature-slice-debt.json`,
-      })
-    }
+    const module = moduleAliases[slice.module] ?? slice.module
+    if (specificationKeys.has(`${flatten(module)}/${slice.name}`)) continue
+    findings.push({
+      path: slice.path,
+      line: 1,
+      message: `${slice.path} has no feature slice specification under docs/modules/${module}/`,
+    })
   }
   return findings
 }

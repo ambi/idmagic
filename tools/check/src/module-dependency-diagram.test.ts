@@ -88,23 +88,6 @@ describe('モジュールの Context Map', () => {
     expect(diagram(map, '全体')).toContain('g2 -->|"使う 1"| g1')
   })
 
-  it('境界の負債の import をラベルで区別し、台帳だけにある辺は足さない', () => {
-    const map = moduleContextMap(
-      moduleGroups(README, 'System'),
-      [{ sourceModule: 'OAuth2', targetModule: 'Tenancy' }],
-      relationships(['| OAuth2 | Tenancy | 使う | 設定を読む |']),
-      [
-        { sourceModule: 'OAuth2', targetModule: 'Tenancy' },
-        { sourceModule: 'Tenancy', targetModule: 'OAuth2' },
-      ],
-    )
-
-    expect(diagram(map, '基盤')).toContain(
-      'm_OAuth2 -->|"使う：設定を読む（境界の負債）"| m_Tenancy',
-    )
-    expect(map).not.toContain('m_Tenancy -->')
-  })
-
   it('責務表にないモジュール、同じ組の重複、未知の関係の種類を拒否する', () => {
     for (const rows of [
       ['| OAuth2 | Unknown | 使う | 公開 HTTP |'],

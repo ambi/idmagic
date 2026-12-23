@@ -1,6 +1,3 @@
-import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
-import type { CheckOutcome } from './runner.ts'
-
 /**
  * リポジトリの根からの `docs/`、またはパッケージから `../` でさかのぼった先の `docs/`。
  * パッケージの中の `testdata/docs/`、URL の途中の `/docs/`、名前としての `docs` は文書のパスではない。
@@ -46,23 +43,4 @@ export function documentPathLiterals(source: string): Array<{ line: number; valu
     }
   }
   return found
-}
-
-/**
- * Go のテストが文書の Markdown を入力にすると、文書だけの変更がテストの結果を変え、
- * 変更の影響からテストを選べなくなる。テストの入力はパッケージの `testdata` に置く。
- */
-export async function checkTestDocumentReads(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
-  const lines: string[] = []
-  const tests = (await snapshot.files('backend')).filter((path) => path.endsWith('_test.go'))
-  for (const path of tests) {
-    for (const literal of documentPathLiterals(await snapshot.read(path)))
-      lines.push(
-        `${path}:${literal.line}: test names documentation ${JSON.stringify(literal.value)}; ` +
-          "move the input to the package's testdata",
-      )
-  }
-  return lines.length
-    ? { ok: false, lines }
-    : { ok: true, lines: [`ok  ${tests.length} Go test file(s) read no documentation`] }
 }

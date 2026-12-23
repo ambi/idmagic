@@ -59,7 +59,7 @@ func (f *idmRefusalFixture) assertAgentRefusalLeavesStateUnchanged(t *testing.T,
 }
 
 // Agent 管理 API の拒否を、TypeSpec が宣言する status と type で書くこと。
-// `mise run check-status-drift` は writeAdminAgentError と changeAgentStatus の中を追跡しないため、
+// `mise run check-rule -- status-drift` は writeAdminAgentError と changeAgentStatus の中を追跡しないため、
 // ユースケースのエラーから status への写像はこの境界で固定する。
 //
 //spec:covers REQ-IDMANAGEMENT-009: Agent の管理操作の拒否が、TypeSpec の宣言する 401、404、409 と type で返ること。

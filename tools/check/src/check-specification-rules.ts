@@ -6,8 +6,8 @@ import type { CheckOutcome } from './runner.ts'
 import {
   codeSlices,
   goDeclarations,
-  type FeatureSliceDebt,
   type Finding,
+  type ModuleAliases,
   verifyEarsStatements,
   verifyFeatureSliceSpecifications,
   verifyRuleFields,
@@ -17,8 +17,8 @@ import {
 import { featureDocument, SHARED_SCENARIOS } from '../../workspace/src/document-layout.ts'
 import { documentKind } from './specification-doc.ts'
 
-/** 仕様のディレクトリと対応しないコードのディレクトリの基準。導入時点の一覧で、減る方向にしか動かさない。 */
-const FEATURE_SLICE_DEBT = 'tools/check/feature-slice-debt.json'
+/** コードのモジュール名が、ハイフンを除いても文書のモジュール名と一致しないもの。 */
+const MODULE_ALIASES: ModuleAliases = { idmanagement: 'identity-management' }
 
 /**
  * 要件文の EARS の構文を確かめるモジュール。要件文を書き直したモジュールから加え、
@@ -94,9 +94,6 @@ export async function checkSpecificationRules(snapshot: WorkspaceSnapshot): Prom
     }
   }
 
-  const debt: FeatureSliceDebt = snapshot.exists(FEATURE_SLICE_DEBT)
-    ? JSON.parse(await snapshot.read(FEATURE_SLICE_DEBT))
-    : { moduleAliases: {}, unmappedSlices: [] }
   const backendDirectories = (await snapshot.files('backend', ['vendor', 'dist', 'build'])).map(
     (path) => posix.dirname(path),
   )
@@ -112,7 +109,7 @@ export async function checkSpecificationRules(snapshot: WorkspaceSnapshot): Prom
     ...verifyFeatureSliceSpecifications(
       codeSlices([...new Set(backendDirectories)]),
       specifications,
-      debt,
+      MODULE_ALIASES,
     ),
   )
 

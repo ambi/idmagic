@@ -19,7 +19,7 @@
 `check` と `check-spec-inputs` は、依存で TypeSpec をコンパイルした後、子タスクを `--skip-deps` で実行する。
 生成した同じ入力を共有し、入れ子の `mise` 呼び出しごとの再コンパイルを避ける。
 個別の生成検査の入口には `compile-spec` の依存を残し、単独実行でも必要な入力を用意する。
-CI の仕様ジョブは `check-ci-spec` で生成検査と全登録規則を実行する。
+CI の仕様ジョブは `check-ci-spec` で生成検査、全登録規則、実リポジトリを読むツールのテスト（`check-repository-tests`）を実行する。
 Go による設定とルートの参照検査は Go テストのジョブへ置き、同じビルド結果を利用する。
 手元の `check` は、それらも含む全体の入口として残す。
 
@@ -28,20 +28,20 @@ SQL の構文解析は一つの CLI プロセス内で本文が同じ成功結�
 この再利用は構文解析の計算に限り、検査結果やテストの成功を別の実行へ持ち越さない。
 
 既存バージョン API の必須互換性ゲートと告知の最低水準は、[公開状態](../../docs/development/release.md#公開状態と日常開発)を共通の入力とする。
-`check-api-compat` は集約に含めず、未公開でも保存済みベースラインとの比較を明示的に行う。
+規則 `api-compat` は集約に含めず、未公開でも保存済みベースラインとの比較を明示的に行う。
 
 規範 ID の引用は[規範 ID の参照](../../docs/development/specification-first-workflow.md#規範-id-をテストから参照する)が定める。
 実際の登録規則とテストは `src/` を参照する。
 
 ## リンクの検査
 
-`check-links` は、作業ツリー内の Markdown の相対リンクとアンカーを検査する。
+規則 `links` は、作業ツリー内の Markdown の相対リンクとアンカーを検査する。
 個人の作業メモを置く `.notes/` は走査から除外し、メモ内のリンクを検査しない。
 Git への登録前でも通常の文書は検査するため、検査対象を追跡済みファイルだけには限定しない。
 
 ## 用語の検査
 
-`check-terminology` は、設計文書が採らないと決めた表記を拒否する。
+規則 `terminology` は、設計文書が採らないと決めた表記を拒否する。
 対象は `docs/` の Markdown と、`src/terminology.ts` の `TERMINOLOGY_ROOT_DOCUMENTS` が挙げるルート直下の文書である。
 生成物は読まない。
 
@@ -55,11 +55,11 @@ Git への登録前でも通常の文書は検査するため、検査対象を�
 
 ## HTTP とイベントの契約の検査
 
-`check-unspecified-vocabulary` は、ハンドラーと共有のエラー変換から読める Problem Details のコードを、操作 ID が属する TypeSpec のモジュールの宣言と照合する。
-`check-event-contract` は、本番 Go コードで値を生成するイベント型の公開名に、同名の TypeSpec モデルがあるかを調べる。
+規則 `unspecified-vocabulary` は、ハンドラーと共有のエラー変換から読める Problem Details のコードを、操作 ID が属する TypeSpec のモジュールの宣言と照合する。
+規則 `event-contract` は、本番 Go コードで値を生成するイベント型の公開名に、同名の TypeSpec モデルがあるかを調べる。
 イベントの型の生成箇所は、発行経路の静的な手がかりとして扱う。
 
-`check-status-drift` と `check-contract-drift` は、契約の不一致が一件でもあれば失敗する。
+規則 `status-drift` と `contract-drift` は、契約の不一致が一件でもあれば失敗する。
 解析漏れは、操作 ID と読めなかった理由を `operation-drift-debt.json` に記録し、検証結果を `unverified` とする。
 検査は、新しい解析漏れ、解消した項目の残存、基準リビジョンの台帳への書き足しを拒否する。
 

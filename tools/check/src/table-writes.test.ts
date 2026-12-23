@@ -181,7 +181,6 @@ describe('tableWriteViolations', () => {
     ).toEqual([
       expect.objectContaining({
         id: 'table-write:Jobs:backend/x/db_postgres/q.sql:Q:update:users:name',
-        debtId: 'table-write:Jobs->IdManagement',
         sourceModule: 'Jobs',
         targetModule: 'IdManagement',
       }),
@@ -197,12 +196,8 @@ describe('tableWriteViolations', () => {
           input({ kind: 'composition' }, 'jobs'),
         ],
         owners,
-      ).violations.map((violation) => violation.debtId),
-    ).toEqual([
-      'table-write:Jobs->共通基盤',
-      'table-write:shared->Jobs',
-      'table-write:System->Jobs',
-    ])
+      ).violations.map((violation) => `${violation.sourceModule}->${violation.targetModule}`),
+    ).toEqual(['Jobs->共通基盤', 'shared->Jobs', 'System->Jobs'])
   })
 
   it('accepts writes to owned tables and shared infrastructure written by a shared library', () => {

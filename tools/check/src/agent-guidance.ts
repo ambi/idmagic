@@ -36,12 +36,6 @@ export function verifyAgentGuidance(
         findings.push({ file: document.file, message: `calls an undeclared mise task: ${task}` })
       }
     }
-    if (document.source.includes('SPECIFICATION.md')) {
-      findings.push({
-        file: document.file,
-        message: 'references the retired SPECIFICATION.md format',
-      })
-    }
   }
 
   for (const [file, markers] of requiredMarkers) {

@@ -13,7 +13,7 @@ import {
   UI_PAGE_DIRECTORY,
 } from '../../workspace/src/document-layout.ts'
 import { createWorkspaceSnapshot, discoverGeneratedOpenApi } from '../../workspace/src/workspace.ts'
-import { generatedModuleDependencies } from '../../check/src/check-module-dependencies.ts'
+import { generatedModuleDependencies } from '../../check/src/module-dependencies.ts'
 import { declaredTables, describedTables } from '../../check/src/schema-tables.ts'
 import { renderDocumentationSite, type SourceDocument } from './render.ts'
 import { parseTblsSchema, schemaReference } from './schema-reference.ts'

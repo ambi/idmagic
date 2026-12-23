@@ -26,7 +26,7 @@ const ARROWS: Record<RelationshipKind, string> = {
 
 const RELATIONSHIP_HEADER = '| 利用元 | 利用先 | 関係の種類 | 関係 |'
 
-type Edge = ModuleDependency & { kind: RelationshipKind; label?: string; debt: boolean }
+type Edge = ModuleDependency & { kind: RelationshipKind; label?: string }
 
 /** 責務表の行を、直前の H3 の区分ごとに集める。組み立て地点の行は図に含めない。 */
 export function moduleGroups(markdown: string, composition: string): ModuleGroup[] {
@@ -65,9 +65,8 @@ export function moduleContextMap(
   groups: readonly ModuleGroup[],
   dependencies: readonly ModuleDependency[],
   markdown = '',
-  debt: readonly ModuleDependency[] = [],
 ): string {
-  const edges = contextMapEdges(groups, dependencies, markdown, debt)
+  const edges = contextMapEdges(groups, dependencies, markdown)
   const sections = [
     ['### 全体', overviewDiagram(groups, edges)],
     ...groups.map((group) => [`### ${group.name}`, groupDiagram(group, edges)]),
@@ -81,12 +80,10 @@ function contextMapEdges(
   groups: readonly ModuleGroup[],
   dependencies: readonly ModuleDependency[],
   markdown: string,
-  debt: readonly ModuleDependency[],
 ): Edge[] {
   const key = ({ sourceModule, targetModule }: ModuleDependency) =>
     `${sourceModule}:${targetModule}`
   const imports = new Set(dependencies.map(key))
-  const debts = new Set(debt.map(key))
   const modules = new Set(groups.flatMap((group) => group.modules))
   const declared = new Map<string, Edge>()
   let inRelationships = false
@@ -125,14 +122,13 @@ function contextMapEdges(
       targetModule,
       kind: kind as RelationshipKind,
       label,
-      debt: imports.has(edgeKey) && debts.has(edgeKey),
     })
   }
   for (const dependency of dependencies) {
     const edgeKey = key(dependency)
     if (declared.has(edgeKey)) continue
     if (!modules.has(dependency.sourceModule) || !modules.has(dependency.targetModule)) continue
-    declared.set(edgeKey, { ...dependency, kind: '使う', debt: debts.has(edgeKey) })
+    declared.set(edgeKey, { ...dependency, kind: '使う' })
   }
   return [...declared.values()]
 }
@@ -187,7 +183,7 @@ function groupDiagram(group: ModuleGroup, edges: readonly Edge[]): string {
   for (const module of outside)
     lines.push(`  ${nodeId(module)}["${mermaidText(module)}"]:::outside`)
   for (const edge of relevant) {
-    const text = `${edge.kind}${edge.label ? `：${edge.label}` : ''}${edge.debt ? '（境界の負債）' : ''}`
+    const text = `${edge.kind}${edge.label ? `：${edge.label}` : ''}`
     lines.push(
       `  ${nodeId(edge.sourceModule)} ${ARROWS[edge.kind]}|"${mermaidText(text)}"| ${nodeId(edge.targetModule)}`,
     )

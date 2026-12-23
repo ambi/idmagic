@@ -24,7 +24,7 @@ describe('task-specific context', () => {
     expect(plan.reading.map((one) => one.location)).toContain(
       'docs/modules/identity-management/README.md#責務と境界',
     )
-    expect(plan.tasks.map((one) => one.location)).toContain('check-contract-drift')
+    expect(plan.tasks.map((one) => one.location)).toContain('check-contract')
   })
 
   it('offers real module entries as opt-in neighbors and does not read their bodies', async () => {
@@ -74,7 +74,7 @@ describe('task-specific context', () => {
     expect(plan.reading.map((one) => one.location)).toContain(
       'docs/development/writing-language.md',
     )
-    expect(plan.tasks.map((one) => one.location)).toContain('check-links')
+    expect(plan.tasks.map((one) => one.location)).toContain('check-docs')
     expect(plan.tasks.map((one) => one.location)).not.toContain('lint-go')
     expect(plan.reading.some((one) => one.location.includes('coding-style'))).toBe(false)
     expect(plan.reading.some((one) => one.location.startsWith('spec/'))).toBe(false)

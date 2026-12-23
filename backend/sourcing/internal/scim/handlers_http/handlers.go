@@ -161,7 +161,7 @@ func (h *Handler) handleGetServiceProviderConfig(c *echo.Context) error {
 // the one page holds every resource: totalResults and itemsPerPage are the
 // resource count and startIndex is 1. It is a literal type of its own, not
 // scimdomain.ListResponse, so that each handler writes the body it returns
-// where check-contract-drift can compare it with the contract.
+// where the contract-drift rule can compare it with the contract.
 type discoveryListResponse struct {
 	Schemas      []string `json:"schemas"`
 	TotalResults int      `json:"totalResults"`

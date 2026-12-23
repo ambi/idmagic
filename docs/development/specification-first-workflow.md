@@ -27,7 +27,7 @@
 | 選択した故障を検出する境界で RED を確認する | `work-on-issue` | 観測可能な境界の最小テスト |
 | GREEN にして、必要な内部の振る舞いと外側のアダプターをリファクタリングする | `work-on-issue` | 各境界の局所テスト |
 | 構造変更時に現在の設計を同期する | `update-design` | `mise run check-boundaries` |
-| 派生ビューを再生成する | `build-site` | `mise run check-published-api-compat` |
+| 派生ビューを再生成する | `build-site` | `mise run check-rule -- published-api-compat` |
 | 実装と検証範囲をレビューする | `code-review` | リスクに応じて選んだ証拠、[変更に応じた最終検査](#最終検査の選択) |
 | 完了を記録して取り込む | `commit`、`merge-without-pr` または Pull Request | Pull Request の説明（またはマージコミットの本文）、[最終検査](#最終検査の選択) |
 
@@ -137,7 +137,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 
 - `mise run build-site` で、OpenAPI のモジュールごとのタグと `site/index.html` ができることを確かめる。
 - TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `backend/shared/spec/operations_gen.go` を変更と一緒にコミットする。
-- `mise run check-published-api-compat` で、公開状態に応じた互換性を検査する。
+- `mise run check-rule -- published-api-compat` で、公開状態に応じた互換性を検査する。
   ベースラインは、リリースの手順の `mise run update-api-baseline` でだけ更新する。
 - `spec/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。
 
@@ -263,8 +263,8 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 | 出力 | 候補の読み方 | 記録先 |
 | --- | --- | --- |
 | `mise run check-spec` が拒否した状態遷移表（マトリクス形式）の空のセル、遷移の表と食い違う遷移 | セルの結果を決めていない、または二つの表のどちらかが誤っている | 結果を決めたら、表と、その結果を述べる要件を同じ変更で直す。決められない場合は、現在の挙動を表に書き、issue を起票する |
-| `mise run check-unspecified-vocabulary` が名指したエラーコードとドメインイベント | そのエラーを返す条件、またはそのイベントを発行する条件を、どの要件も述べていない | (a) なら要件を書き、`tools/check/unspecified-vocabulary-debt.json` から項目を消す。(c) で宣言ごと消すなら、宣言を消して項目も消す。新しい項目を許容リストへ足して検査を通すことはしない |
-| `mise run check-event-contract` が名指した、本番コードのどこも値を作らないドメインイベント | イベントを宣言しているが、発行する経路がない。監査ログを読む側からは、その操作が一度も起きていないことと区別できない | 発行すべきなら経路を実装し、`tools/check/event-emission-debt.json` から項目を消す。発行しないと決めたら、宣言ごと消して項目も消す。新しい項目を負債へ足して検査を通すことはしない |
+| `mise run check-rule -- unspecified-vocabulary` が名指したエラーコードとドメインイベント | そのエラーを返す条件、またはそのイベントを発行する条件を、どの要件も述べていない | (a) なら要件を書き、`tools/check/unspecified-vocabulary-debt.json` から項目を消す。(c) で宣言ごと消すなら、宣言を消して項目も消す。新しい項目を許容リストへ足して検査を通すことはしない |
+| `mise run check-rule -- event-contract` が名指した、本番コードのどこも値を作らないドメインイベント | イベントを宣言しているが、発行する経路がない。監査ログを読む側からは、その操作が一度も起きていないことと区別できない | 発行すべきなら経路を実装し、`tools/check/event-emission-debt.json` から項目を消す。発行しないと決めたら、宣言ごと消して項目も消す。新しい項目を負債へ足して検査を通すことはしない |
 | 状態遷移表から予測するモデルベースのテストの失敗 | 表と実装のどちらが正しいかを、まだ誰も決めていない | 表が正しければ (c) として実装を直す。実装の挙動を維持するなら (a) として表と要件を直す |
 | `mise run spec-review-candidates` の候補 | 規範 ID を引くテストが実行しないコード。仕様にない振る舞いか、不要なコードか、仕様の細部ではない実装か | 分類の結果を issue の設計に記録する。(a) は要件とテスト、(c) は実装の変更か起票、不要なコードは削除 |
 | ミューテーションテストの生存した変異 | 等価な変異か、テストの不足か、仕様にない振る舞いか | 等価な変異とテストの不足は Pull Request の説明に残す。仕様にない振る舞いは分類する |
@@ -472,7 +472,7 @@ IDだけでは何を観測したか分からず、検査対象を増やさずに
    その後、変更箇所を被覆する最小のパッケージ別またはファイル別テストを実行する。
    Go は[通常テストと race 検査](testing.md#go-の通常テストと-race-検査)、UI は `mise run test-ui-unit-file -- <file>` を使い、その他は `mise tasks` が示すタスクから選ぶ。
 5. 振る舞いが GREEN になったら、変更した層を担当する検査を実行する。
-   Go では `mise run lint-go`、仕様を再生成した管理 API または DTO では `mise run check-contract-drift` と `mise run check-published-api-compat` を使う。
+   Go では `mise run lint-go`、仕様を再生成した管理 API または DTO では `mise run check-rule -- contract-drift` と `mise run check-rule -- published-api-compat` を使う。
 6. 変更したパッケージと、それを使う側への影響を確認してテストの対象を広げる。
    Go の複数パッケージと逆依存には `mise run test-go-changed` を使う。
 7. 追加検査の要否は [追加検査の費用対効果](testing.md#追加検査の費用対効果)に従って判断し、選んだ検査を行う。
@@ -511,7 +511,7 @@ OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とす
 選んだタスク、対象、選択理由は、Pull Request の説明の `## 検証` に書く。
 
 - 文書だけなら、触れた参照、形式、エージェント指示などの検査を選ぶ。
-  たとえば開発規約と実装スキルだけの変更には `check-links` と `check-agent-guidance` を使う。
+  たとえば開発規約と実装スキルだけの変更には `check-docs` を使う。
 - コードを変えたら、作業を終える前に `mise run verify-changed -- [base]` を実行する。
   このタスクは、差分が届き得る層だけを選び、Go は変更したパッケージとそのテストの逆依存に絞って lint とテストを実行する。
   `check` と `lint-repo`（シェルスクリプト、ワークフロー、秘密情報の検査）は、変更があれば常に実行する。
@@ -643,7 +643,7 @@ issue の設計に、入力の参照、適用した D1〜D8、候補ごとの制
 手順が相談を求める条件（入力の不足、相反する利点、保証を変えうる未決事項）に当たれば、エージェントは候補と問いを利用者へ示し、推測で確定しない。
 
 規範要素の担当も移す場合は、`REQ-<MODULE>-NNN` のシナリオを改番せず、廃止と後継の指定によって移し、以前の識別子を解決できる状態に保つ。
-`update-design` を使って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-boundary-debt-ratchet`、`mise run check-spec` をゲートとして実行する。
+`update-design` を使って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-spec` をゲートとして実行する。
 宣言を変えると形式上の違反は消えるので、ゲートを通ったことを境界が妥当であることの証拠にしない。
 
 ## 記録とコミット

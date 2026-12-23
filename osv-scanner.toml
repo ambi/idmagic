@@ -1,7 +1,7 @@
 # 依存脆弱性の抑止。`mise run audit-dependencies` が --config でこのファイルを渡す。
 #
 # 各項目は reason と effectiveUntil を必ず持つ。OSV-Scanner はどちらも任意として扱うが、
-# effectiveUntil の無い抑止は永久に見直されないので、`mise run check-vulnerability-suppressions`
+# effectiveUntil の無い抑止は永久に見直されないので、`mise run check-rule -- vulnerability-suppressions`
 # が両方を必須にして期限切れを拒否する。運用は SECURITY.md に書いてある。
 
 [[PackageOverrides]]

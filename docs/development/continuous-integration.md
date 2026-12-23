@@ -17,7 +17,7 @@ push と Pull Request の CI のジョブは次のとおりである。
 | --- | --- | --- | --- |
 | `plan`（Plan verification groups） | 毎回 | 差分から選ぶ検査群 | 出力の JSON と job summary に、群ごとの選択と理由が出る |
 | `spec`（Verify specification and repository tools） | 毎回 | TypeSpec、生成物の照合、リポジトリ検査、`tools/` のテスト・型検査・lint、シェル、ワークフロー、シークレット | 失敗したステップのタスクを手元で実行する |
-| `dependency-audit` | 毎回 | Go と Bun の依存の既知の脆弱性、抑制の理由と期限 | 結果は code scanning にも SARIF で上がる |
+| `dependency-audit` | 毎回 | Go と Bun の依存の既知の脆弱性。抑制の理由と期限は `spec` が検査する | 結果は code scanning にも SARIF で上がる |
 | `go-lint`（Lint Go） | 選択：Go | golangci-lint、OpenLDAP のタグ付きコード | ログの指摘 |
 | `go-test`（Test Go） | 選択：Go | Go の単体・統合テスト（PostgreSQL 必須）、設定・ルート優先度・ゲートウェイの参照 | job summary の要約と artifact `verification-evidence` |
 | `go-directory`（Test Go against real directories） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
@@ -68,7 +68,7 @@ frontend の変更は UI とブラウザー、backend の局所変更は Go と�
 workflow 全体の paths フィルターは置かず、計画は毎回起動し、最終チェックは先行ジョブの失敗時も起動する。
 GitHub Actions の [依存ジョブと `always()` の仕様](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds)に従う。
 ジョブごとに必要な依存だけを準備する。
-仕様ジョブは `check-ci-spec` で生成物とリポジトリ規則を検査する。
+仕様ジョブは `check-ci-spec` で生成物、リポジトリ規則、実リポジトリの設定と文書を読むツールのテストを検査する。
 公開 API の互換性検査もこの中で実行し、直後に同じ検査を繰り返さない。
 設定、ルート優先度、ゲートウェイの Go 参照検査は、通常テストの直後に同じジョブで実行する。
 Go テストが作ったビルド結果を利用し、仕様ジョブでバックエンドを別にコンパイルする費用を避ける。

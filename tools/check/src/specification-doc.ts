@@ -1,5 +1,5 @@
 import { specificationRules, validateSpecificationDeclarations } from './feature-specification.ts'
-import { sentenceCount } from './standard-row-debt.ts'
+import { sentenceCount } from './standard-rows.ts'
 import MarkdownIt from 'markdown-it'
 import { posix } from 'node:path'
 import { parseScenarioDocument } from './gherkin-scenarios.ts'

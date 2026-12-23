@@ -70,6 +70,10 @@ export const TERMINOLOGY_RULES: readonly TerminologyRule[] = [
   { term: '非キー列', adopt: '「非キーカラム」' },
   { term: 'ランブック', adopt: '「運用手順書」' },
   { term: 'ドメイン設計文書', adopt: '「モジュール設計文書」' },
+  // 文書体系を指すときにしか現れない旧い名前。「正本」は所有者を指す一般名でもあるので規則にしない。
+  { term: '正準文書', adopt: '「一次情報源」' },
+  { term: '正準 Markdown', adopt: '「一次情報源の Markdown」' },
+  { term: '正準Markdown', adopt: '「一次情報源の Markdown」' },
 ]
 
 /** 用語を固定する文書のうち、リポジトリ root 直下にあるもの。 */

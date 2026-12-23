@@ -44,5 +44,4 @@ export const BOUNDARY_FIXTURE: Record<string, string> = {
     '-- name: AddOrder :exec\nINSERT INTO orders (id, supply_id) VALUES ($1, $2);\n',
   'backend/shared/counter/db_postgres/counters.sql':
     '-- name: Hit :exec\nUPDATE counters SET hits = hits + 1 WHERE key = $1;\n',
-  'tools/check/boundary-debt.json': '{"violations":[]}\n',
 }
