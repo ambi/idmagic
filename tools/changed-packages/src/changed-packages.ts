@@ -10,7 +10,7 @@
  * deployment assets, the frontend gateway configuration). Listing each one
  * would miss the next test that starts reading a file, so a path that no
  * package claims selects every package, unless it lies under a prefix no Go
- * test reads. `docs/` is one: `test-document-reads` rejects Go tests that name
+ * test reads. `docs/` is one: `test-inputs` rejects Go tests that name
  * it.
  */
 

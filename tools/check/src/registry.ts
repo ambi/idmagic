@@ -19,8 +19,7 @@ import { checkSpecificationRules } from './check-specification-rules.ts'
 import { checkStateMachines } from './check-state-machines.ts'
 import { checkStatusDrift } from './check-status-drift.ts'
 import { checkTerminology } from './check-terminology.ts'
-import { checkTestDocumentReads } from './test-document-reads.ts'
-import { checkToolTestInputs } from './tool-test-inputs.ts'
+import { checkTestInputs } from './check-test-inputs.ts'
 import { checkUnspecifiedVocabulary } from './check-unspecified-vocabulary.ts'
 import { checkVulnerabilitySuppressions } from './check-vulnerability-suppressions.ts'
 import type { RepositoryCheck } from './runner.ts'
@@ -38,8 +37,7 @@ export const repositoryChecks: readonly RepositoryCheck[] = [
   { name: 'portal-api-calls', groups: ['all'], run: checkPortalApiCalls },
   { name: 'sql-concurrency', groups: ['all'], run: checkSqlConcurrency },
   { name: 'sql-clock', groups: ['all'], run: checkSqlClock },
-  { name: 'test-document-reads', groups: ['all'], run: checkTestDocumentReads },
-  { name: 'tool-test-inputs', groups: ['all'], run: checkToolTestInputs },
+  { name: 'test-inputs', groups: ['all'], run: checkTestInputs },
   { name: 'agent-guidance', groups: ['all'], run: checkAgentGuidance },
   { name: 'admin-scopes', groups: ['all'], run: checkAdminScopes },
   { name: 'contract-drift', groups: ['all'], run: checkContractDrift },
