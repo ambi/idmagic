@@ -7,7 +7,10 @@ import (
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	"github.com/ambi/idmagic/backend/jobs"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	"github.com/ambi/idmagic/backend/shared/kernel"
+	"github.com/ambi/idmagic/backend/tenancy"
 
 	"github.com/ambi/idmagic/backend/idgovernance/internal/testing_contract"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -25,8 +28,13 @@ func TestPersistenceContract(t *testing.T) {
 func TestWorkflowRunContract(t *testing.T) {
 	testing_contract.RunWorkflowRuns(t, func(t *testing.T) testing_contract.WorkflowRunFixture {
 		t.Helper()
+		runs := NewLifecycleWorkflowRunRepository()
+		jobRepo := jobs.NewJobRepository()
+		queue := RunJobQueue{Runs: runs, Emit: func(spec.DomainEvent) {}, NewEnqueuer: func(emit func(spec.DomainEvent)) jobsports.Enqueuer {
+			return jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, emit)
+		}}
 		return testing_contract.WorkflowRunFixture{
-			Runs: NewLifecycleWorkflowRunRepository(), TenantA: "tenant-a", TenantB: "tenant-b",
+			Runs: runs, Jobs: queue, JobRepo: jobRepo, TenantA: "tenant-a", TenantB: "tenant-b",
 			WorkflowID: "workflow-1", UserIDs: []string{newUserID(t), newUserID(t), newUserID(t)}, OtherWorkflowID: "workflow-2", Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 			NewID: func() string {
 				id, err := spec.NewUUIDv4()

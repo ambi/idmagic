@@ -34,6 +34,7 @@ type Querier interface {
 	ListUnenqueuedLifecycleWorkflowRuns(ctx context.Context, limit int32) ([]*ListUnenqueuedLifecycleWorkflowRunsRow, error)
 	LockAccessReview(ctx context.Context, arg LockAccessReviewParams) (*LockAccessReviewRow, error)
 	LockAccessReviewPlan(ctx context.Context, arg LockAccessReviewPlanParams) (*LockAccessReviewPlanRow, error)
+	LockUnenqueuedLifecycleWorkflowRun(ctx context.Context, arg LockUnenqueuedLifecycleWorkflowRunParams) (string, error)
 	ReadyAccessReviewPlans(ctx context.Context, nextStartAt pgtype.Timestamptz) ([]*ReadyAccessReviewPlansRow, error)
 	ResetFailedLifecycleWorkflowSteps(ctx context.Context, runID string) error
 	RetryLifecycleWorkflowRun(ctx context.Context, arg RetryLifecycleWorkflowRunParams) (int64, error)

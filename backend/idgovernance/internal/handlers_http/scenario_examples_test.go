@@ -74,9 +74,13 @@ func newGovernanceStack(t *testing.T) *governanceStack {
 	}
 	s := &governanceStack{
 		users: idmanagement.NewMemoryModule().UserRepo, groups: idmanagement.NewMemoryModule().GroupRepo,
-		apps: application.NewMemoryModule().Repo, workflows: igmemory.NewLifecycleWorkflowRepository(),
-		runs: igmemory.NewLifecycleWorkflowRunRepository(), jobs: jobs.NewJobRepository(),
+		apps: application.NewMemoryModule().Repo, jobs: jobs.NewJobRepository(),
 	}
+	gov := idgovernance.NewMemoryModule(s.users).WithMemoryJobs(func(emit func(spec.DomainEvent)) jobsports.Enqueuer {
+		return jobs.NewEnqueuer(s.jobs, tenancy.NewMemoryModule().QuotaRepo, emit)
+	})
+	s.workflows = gov.LifecycleWorkflowRepo.(*igmemory.LifecycleWorkflowRepository)
+	s.runs = gov.LifecycleWorkflowRunRepo.(*igmemory.LifecycleWorkflowRunRepository)
 	schemas := idmanagement.NewMemoryModule().AttrSchemaRepo
 	if err := schemas.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: acmeTenant, CreatedAt: now, UpdatedAt: now,
@@ -102,7 +106,7 @@ func newGovernanceStack(t *testing.T) *governanceStack {
 		IdManagement:  idmanagement.Module{UserRepo: s.users, GroupRepo: s.groups, AttrSchemaRepo: schemas},
 		Application:   application.Module{Repo: s.apps, AssignmentRepo: application.NewMemoryModule().AssignmentRepo},
 		Jobs:          jobs.Module{Repo: s.jobs, Enqueuer: jobs.NewEnqueuer(s.jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})},
-		IdGovernance:  idgovernance.Module{LifecycleWorkflowRepo: s.workflows, LifecycleWorkflowRunRepo: s.runs},
+		IdGovernance:  gov,
 	})
 	return s
 }

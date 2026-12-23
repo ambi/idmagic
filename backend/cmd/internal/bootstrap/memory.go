@@ -18,8 +18,10 @@ import (
 	"github.com/ambi/idmagic/backend/idgovernance"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	"github.com/ambi/idmagic/backend/jobs"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/provisioning"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
@@ -64,7 +66,11 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 	authnModule := authentication.NewMemoryModule(idmModule.UserRepo)
 	idmModule = idmModule.WithMemoryImports(authnModule.PasswordHistoryRepo, tenancyModule.QuotaRepo, auditModule.AuditEventRepo)
 	userRepo := idmModule.UserRepo
-	governanceModule := idgovernance.NewMemoryModule(userRepo)
+	jobsModule := jobs.NewMemoryModule()
+	// 投入は実行の記録の排他の中で行うので、取り消しと投入はどちらか先に確定した側に従う。
+	governanceModule := idgovernance.NewMemoryModule(userRepo).WithMemoryJobs(func(emit func(spec.DomainEvent)) jobsports.Enqueuer {
+		return jobs.NewEnqueuer(jobsModule.Repo, tenancyModule.QuotaRepo, emit)
+	})
 	wsFedModule := wsfederation.NewMemoryModule()
 	signInPolicyModule := signinpolicy.NewMemoryModule()
 	applicationModule := application.NewMemoryModule().WithMemoryMicrosoft365(wsFedModule.CreateMemoryEntra, tenancyModule.QuotaRepo)
@@ -95,7 +101,7 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 		Saml:             saml.NewMemoryModule(),
 		Sourcing:         sourcing.NewMemoryModule(),
 		ApiTokens:        apitoken.NewMemoryModule(),
-		Jobs:             jobs.NewMemoryModule(),
+		Jobs:             jobsModule,
 		Application:      applicationModule,
 		SignInPolicy:     signInPolicyModule,
 		Provisioning:     provisioningModule,

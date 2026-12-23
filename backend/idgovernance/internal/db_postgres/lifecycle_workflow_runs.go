@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
 	igdomain "github.com/ambi/idmagic/backend/idgovernance/internal/domain"
 	igports "github.com/ambi/idmagic/backend/idgovernance/internal/ports"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -216,17 +220,60 @@ func (r *LifecycleWorkflowRunRepository) ListUnenqueuedRuns(ctx context.Context,
 	return out, nil
 }
 
-func (r *LifecycleWorkflowRunRepository) AttachJob(ctx context.Context, tenantID, runID, jobID string) (bool, error) {
-	var parsedJobID pgtype.UUID
-	if err := parsedJobID.Scan(jobID); err != nil {
+// RunJobQueue は、実行の行をロックして待機中を確かめ、Jobs の投入と関連付けを同じ Tx で確定する。
+// 取り消しは同じ行を更新するので、取り消しと投入は先に確定した側に従う。
+type RunJobQueue struct {
+	Pool sharedpg.DB
+	// EnqueuerInTx は、tx で投入し、使用量も同じ tx で加算し、イベントを emit に預ける Jobs の投入器を返す。
+	EnqueuerInTx func(tx pgx.Tx, emit func(spec.DomainEvent)) jobsports.Enqueuer
+	Emit         func(spec.DomainEvent)
+}
+
+var _ igports.LifecycleWorkflowRunJobQueue = RunJobQueue{}
+
+func (q RunJobQueue) EnqueueRunJob(ctx context.Context, tenantID, runID string, input jobsports.EnqueueInput, now time.Time) (bool, error) {
+	tx, err := q.Pool.Begin(ctx)
+	if err != nil {
 		return false, err
 	}
-	affected, err := New(r.Pool).AttachLifecycleWorkflowRunJob(ctx, AttachLifecycleWorkflowRunJobParams{
-		TenantID: tenantID,
-		ID:       runID,
-		JobID:    parsedJobID,
-	})
-	return affected == 1, err
+	var events []spec.DomainEvent
+	committed := false
+	defer func() {
+		_ = tx.Rollback(ctx)
+		for _, event := range events {
+			// ロールバックした投入の JobEnqueued は捨て、使用量の拒否の通知だけを発行する。
+			if _, refused := event.(*tenancydomain.QuotaExceeded); committed || refused {
+				q.Emit(event)
+			}
+		}
+	}()
+	queries := New(tx)
+	if _, err := queries.LockUnenqueuedLifecycleWorkflowRun(ctx, LockUnenqueuedLifecycleWorkflowRunParams{TenantID: tenantID, ID: runID}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	job, err := q.EnqueuerInTx(tx, func(event spec.DomainEvent) { events = append(events, event) }).Enqueue(ctx, input, now)
+	if err != nil {
+		return false, err
+	}
+	var jobID pgtype.UUID
+	if err := jobID.Scan(job.ID); err != nil {
+		return false, err
+	}
+	affected, err := queries.AttachLifecycleWorkflowRunJob(ctx, AttachLifecycleWorkflowRunJobParams{TenantID: tenantID, ID: runID, JobID: jobID})
+	if err != nil {
+		return false, err
+	}
+	if affected != 1 {
+		return false, fmt.Errorf("lifecycle workflow run %s changed while its row was locked", runID)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	committed = true
+	return true, nil
 }
 
 func (r *LifecycleWorkflowRunRepository) ListSteps(ctx context.Context, tenantID, runID string) ([]igdomain.WorkflowStep, error) {

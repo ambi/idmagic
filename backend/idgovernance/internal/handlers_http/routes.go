@@ -11,7 +11,6 @@ import (
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
-	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 
@@ -28,8 +27,8 @@ type Deps struct {
 
 	LifecycleWorkflowRepo    igports.LifecycleWorkflowRepository
 	LifecycleWorkflowRunRepo igports.LifecycleWorkflowRunRepository
-	// JobEnqueuer は、ライフサイクルの実行のジョブを投入する。
-	JobEnqueuer jobsports.Enqueuer
+	// RunJobs は、ライフサイクルの実行の Job の投入と関連付けを一つに確定する。
+	RunJobs igports.LifecycleWorkflowRunJobQueue
 	// UserRepo/GroupRepo and ApplicationRepo/AssignmentRepo/EmailSender are only
 	// used by dry-run (DryRunLifecycleWorkflow) to evaluate actions'
 	// current state without mutating record contexts.

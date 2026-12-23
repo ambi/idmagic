@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/kernel"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	sharedmem "github.com/ambi/idmagic/backend/shared/storage/db_memory"
 
 	igdomain "github.com/ambi/idmagic/backend/idgovernance/internal/domain"
 	igports "github.com/ambi/idmagic/backend/idgovernance/internal/ports"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 )
 
 type LifecycleWorkflowRunRepository struct {
@@ -184,14 +186,38 @@ func (r *LifecycleWorkflowRunRepository) ListUnenqueuedRuns(_ context.Context, l
 	return out, nil
 }
 
-func (r *LifecycleWorkflowRunRepository) AttachJob(_ context.Context, tenantID, runID, jobID string) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	run := r.runs[runKey(tenantID, runID)]
-	// ジョブは待機中の実行にだけ割り当てる。一覧の後に取り消した実行へは投入しない。
+// RunJobQueue は、実行の記録の排他を保ったまま、待機中の確認、Job の投入、関連付けを行う。
+// 取り消しも同じ排他を取るので、投入の途中に割り込めない。
+type RunJobQueue struct {
+	Runs *LifecycleWorkflowRunRepository
+	// NewEnqueuer は、発行するイベントを emit に預ける Jobs の投入器を返す。
+	NewEnqueuer func(emit func(spec.DomainEvent)) jobsports.Enqueuer
+	// Emit は、預かったイベントを排他の外で発行する。
+	Emit func(spec.DomainEvent)
+}
+
+var _ igports.LifecycleWorkflowRunJobQueue = RunJobQueue{}
+
+func (q RunJobQueue) EnqueueRunJob(ctx context.Context, tenantID, runID string, input jobsports.EnqueueInput, now time.Time) (bool, error) {
+	var events []spec.DomainEvent
+	attached, err := q.enqueueLocked(ctx, tenantID, runID, input, now, func(event spec.DomainEvent) { events = append(events, event) })
+	for _, event := range events {
+		q.Emit(event)
+	}
+	return attached, err
+}
+
+func (q RunJobQueue) enqueueLocked(ctx context.Context, tenantID, runID string, input jobsports.EnqueueInput, now time.Time, emit func(spec.DomainEvent)) (bool, error) {
+	q.Runs.mu.Lock()
+	defer q.Runs.mu.Unlock()
+	run := q.Runs.runs[runKey(tenantID, runID)]
 	if run == nil || run.Status != igdomain.WorkflowRunQueued || run.JobID != nil {
 		return false, nil
 	}
-	run.JobID = &jobID
+	job, err := q.NewEnqueuer(emit).Enqueue(ctx, input, now)
+	if err != nil {
+		return false, err
+	}
+	run.JobID = &job.ID
 	return true, nil
 }

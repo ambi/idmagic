@@ -443,6 +443,22 @@ func (q *Queries) ListUnenqueuedLifecycleWorkflowRuns(ctx context.Context, limit
 	return items, nil
 }
 
+const lockUnenqueuedLifecycleWorkflowRun = `-- name: LockUnenqueuedLifecycleWorkflowRun :one
+SELECT id FROM lifecycle_workflow_runs WHERE tenant_id=$1 AND id=$2 AND status='queued' AND job_id IS NULL FOR UPDATE
+`
+
+type LockUnenqueuedLifecycleWorkflowRunParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) LockUnenqueuedLifecycleWorkflowRun(ctx context.Context, arg LockUnenqueuedLifecycleWorkflowRunParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockUnenqueuedLifecycleWorkflowRun, arg.TenantID, arg.ID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const resetFailedLifecycleWorkflowSteps = `-- name: ResetFailedLifecycleWorkflowSteps :exec
 UPDATE lifecycle_workflow_steps SET outcome='pending',error_code=NULL,completed_at=NULL WHERE run_id=$1 AND outcome='failed'
 `

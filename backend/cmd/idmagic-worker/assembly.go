@@ -81,7 +81,7 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 		return deps.IdGovernance.AdvanceAccessReviews(ctx, accessReviews, now)
 	})
 	go periodic(ctx, s.LifecycleWorkflowDispatch, true, s.Now, "lifecycle workflow dispatch failed", func(now time.Time) error {
-		return deps.IdGovernance.DispatchQueuedRuns(ctx, enqueuer, 100, now)
+		return deps.IdGovernance.DispatchQueuedRuns(ctx, emit, 100, now)
 	})
 	// 同じ Tx の捕捉は成功したが直後の投入に失敗したプロビジョニングタスクを、Jobs へ渡し直す。
 	dispatch := deps.Provisioning.Dispatcher(enqueuer, emit)

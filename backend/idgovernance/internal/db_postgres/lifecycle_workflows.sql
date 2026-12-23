@@ -38,6 +38,9 @@ SELECT id,tenant_id,workflow_id,revision,source_occurrence_id,target_user_id,tri
 -- name: ListUnenqueuedLifecycleWorkflowRuns :many
 SELECT id,tenant_id,workflow_id,revision,source_occurrence_id,target_user_id,trigger_kind,changed_fields,actions,status,job_id,triggered_at FROM lifecycle_workflow_runs WHERE status='queued' AND job_id IS NULL ORDER BY triggered_at LIMIT $1;
 
+-- name: LockUnenqueuedLifecycleWorkflowRun :one
+SELECT id FROM lifecycle_workflow_runs WHERE tenant_id=$1 AND id=$2 AND status='queued' AND job_id IS NULL FOR UPDATE;
+
 -- name: AttachLifecycleWorkflowRunJob :execrows
 UPDATE lifecycle_workflow_runs SET job_id=$3,updated_at=now() WHERE tenant_id=$1 AND id=$2 AND status='queued' AND job_id IS NULL;
 

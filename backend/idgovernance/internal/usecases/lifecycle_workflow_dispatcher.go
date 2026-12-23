@@ -24,7 +24,8 @@ import (
 type (
 	LifecycleWorkflowDispatcherDeps struct {
 		RunRepo igports.LifecycleWorkflowRunRepository
-		Jobs    jobsports.Enqueuer
+		// Jobs は、待機中の確認、Job の投入、関連付けを一つの確定にする。
+		Jobs igports.LifecycleWorkflowRunJobQueue
 	}
 	lifecycleWorkflowJobParams struct {
 		RunID string `json:"run_id"`
@@ -63,8 +64,10 @@ type LifecycleWorkflowExecutorDeps struct {
 }
 
 // DispatchQueuedLifecycleWorkflowRuns is safe to invoke after every mutation and
-// periodically from the worker. A failed enqueue leaves job_id null, allowing a
-// later invocation to recover it; Jobs' dedup key collapses racing dispatchers.
+// periodically from the worker. A failed enqueue leaves neither a job nor job_id,
+// allowing a later invocation to recover it. A run canceled or attached after the
+// scan gets no job, because the queue re-checks the run in the same commit as the
+// enqueue; Jobs' dedup key remains a second guard against racing dispatchers.
 func DispatchQueuedLifecycleWorkflowRuns(ctx context.Context, deps LifecycleWorkflowDispatcherDeps, limit int, now time.Time) error {
 	runs, err := deps.RunRepo.ListUnenqueuedRuns(ctx, limit)
 	if err != nil {
@@ -76,12 +79,9 @@ func DispatchQueuedLifecycleWorkflowRuns(ctx context.Context, deps LifecycleWork
 			return marshalErr
 		}
 		dedup := "lifecycle-workflow-run:" + run.ID
-		job, enqueueErr := deps.Jobs.Enqueue(ctx, jobsports.EnqueueInput{TenantID: run.TenantID, Kind: LifecycleWorkflowRunJobKind, Params: params, DedupKey: &dedup}, now)
-		if enqueueErr != nil {
+		input := jobsports.EnqueueInput{TenantID: run.TenantID, Kind: LifecycleWorkflowRunJobKind, Params: params, DedupKey: &dedup}
+		if _, enqueueErr := deps.Jobs.EnqueueRunJob(ctx, run.TenantID, run.ID, input, now); enqueueErr != nil {
 			return enqueueErr
-		}
-		if _, attachErr := deps.RunRepo.AttachJob(ctx, run.TenantID, run.ID, job.ID); attachErr != nil {
-			return attachErr
 		}
 	}
 	return nil
@@ -102,7 +102,15 @@ func LifecycleWorkflowRunHandler(deps LifecycleWorkflowExecutorDeps) func(contex
 		if err != nil {
 			return nil, err
 		}
-		if run == nil || run.TenantID != job.TenantID || run.Status.Terminal() {
+		if run == nil || run.TenantID != job.TenantID {
+			return nil, fmt.Errorf("lifecycle workflow run not runnable")
+		}
+		// 取り消しより先に関連付けた Job は、取り消しの後もキューに残る。取り消しは処理の障害ではないので、
+		// アクションを始めずに成功で終える。イベントは取り消した操作が発行済みである。
+		if run.Status == igdomain.WorkflowRunCanceled {
+			return json.Marshal(map[string]string{"run_id": run.ID, "status": string(run.Status)})
+		}
+		if run.Status.Terminal() {
 			return nil, fmt.Errorf("lifecycle workflow run not runnable")
 		}
 		steps, err := deps.RunRepo.ListSteps(ctx, job.TenantID, run.ID)

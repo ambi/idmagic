@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ambi/idmagic/backend/shared/idempotency"
 	idempotencypg "github.com/ambi/idmagic/backend/shared/idempotency/db_postgres"
 
@@ -20,8 +22,10 @@ import (
 	"github.com/ambi/idmagic/backend/idgovernance"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	"github.com/ambi/idmagic/backend/jobs"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/provisioning"
+	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
@@ -106,7 +110,11 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	})
 
 	userRepo := idmModule.UserRepo
-	governanceModule := idgovernance.NewPostgresModule(resilientDB, userRepo, idmanagement.UserWriterInTx)
+	// 実行の行のロック、Job の投入、使用量の加算、関連付けを一つの Tx で確定する。
+	governanceModule := idgovernance.NewPostgresModule(resilientDB, userRepo, idmanagement.UserWriterInTx).
+		WithPostgresJobs(func(tx pgx.Tx, emit func(spec.DomainEvent)) jobsports.Enqueuer {
+			return jobs.NewEnqueuerInTx(tx, tenancy.QuotaRepositoryInTx(tx), emit)
+		})
 	applicationModule := application.NewPostgresModule(resilientDB, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
 		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,

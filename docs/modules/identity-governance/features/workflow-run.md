@@ -70,7 +70,9 @@
 - WorkflowRun を確定したとき、IdGovernance は、`lifecycle_workflow_run` の Job をキューへ投入し、WorkflowRun に関連付ける。
 - キューへの投入が一時的に失敗した場合、IdGovernance は、WorkflowRun を `job_id` のない `queued` のまま残す。
 - `worker` の定期のディスパッチャーが `job_id` のない `queued` の WorkflowRun を走査したとき、IdGovernance は、重複しない Job を関連付ける。
-- **例**：EX-IDGOVERNANCE-004-01、EX-IDGOVERNANCE-004-02
+- 走査した WorkflowRun が、Job の投入の確定より先に `canceled` になるか Job を関連付けられた場合、IdGovernance は、Job を投入せず、WorkflowRun を変えない。
+- **判断**：WorkflowRun が `queued` で Job を持たないことの確認、Job の投入、関連付けを一つの確定にする。投入の後で関連付けを拒むだけでは、取り消した WorkflowRun の Job がキューに残る。
+- **例**：EX-IDGOVERNANCE-004-01、EX-IDGOVERNANCE-004-02、EX-IDGOVERNANCE-004-03
 
 #### REQ-IDGOVERNANCE-006 値が変わらない属性更新と動的グループのアクション指定は境界条件として扱われる
 
@@ -133,6 +135,7 @@ IdManagement は、User を変更するときに、このモジュールが実�
 保存した WorkflowRun は `job_id` のない `queued` で残る。
 `worker` のディスパッチャーは、一定の間隔で `queued` の WorkflowRun を 100 件ずつ読み、重複しない `lifecycle_workflow_run` の Job を関連付ける。
 Job の投入に失敗しても、次の走査で関連付け直す。
+関連付けは WorkflowRun ごとに、Jobs の投入と同じ確定に収める（[信頼性](#信頼性)）。
 
 | アクション | 記録の正を持つモジュールへの書き込み |
 | --- | --- |
@@ -157,3 +160,11 @@ bootstrap が管理 API と同じ保存先、イベントの配信点、通知�
 ステップは、実行するたびに結果をチェックポイントとして記録する。
 プロセスが止まっても、Job の再試行は記録した結果を読み、`failed` と未完了のステップだけを実行する。
 各ステップの前にワークフローの状態を読み直し、無効化または削除されていれば、次のステップの前で打ち切る。
+
+ディスパッチャーは、WorkflowRun が `queued` で Job を持たないことの確認、Job の投入、関連付けを一つの確定にする。
+PostgreSQL では、WorkflowRun の行をロックして確かめ、Jobs が呼び出し側の Tx に結ぶ投入器で投入し、同じ Tx で関連付ける。使用量の加算も同じ Tx に入る。
+WorkflowRun の取り消しは同じ行を更新するので、取り消しと投入はどちらか先に確定した側に従う。
+取り消しが先なら Job を作らず、投入が先なら取り消しの後に残る Job を `worker` が何もせずに成功で終える。
+PostgreSQL では、途中で失敗すると Job、使用量、関連付けのどれも残らず、次の走査で投入し直す。
+`JobEnqueued` は確定の後で発行する。
+メモリの保存先は、WorkflowRun の記録の排他を保ったまま確かめ、投入し、関連付ける。
