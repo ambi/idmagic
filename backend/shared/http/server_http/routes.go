@@ -463,8 +463,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	d.IdGovernance.RegisterRoutes(g, idgovernance.RouteDeps{
 		AgentRepo: d.IdManagement.AgentRepo,
 		Deps:      d.Deps, Authenticator: authenticator,
-		JobEnqueuer: jobEnqueuer,
-		UserRepo:    d.IdManagement.UserRepo, GroupRepo: d.IdManagement.GroupRepo,
+		UserRepo: d.IdManagement.UserRepo, GroupRepo: d.IdManagement.GroupRepo,
 		ApplicationRepo: d.Application.Repo, AssignmentRepo: d.Application.AssignmentRepo,
 		Notifier:       d.Notification.Notifier,
 		AttrSchemaRepo: d.IdManagement.AttrSchemaRepo,

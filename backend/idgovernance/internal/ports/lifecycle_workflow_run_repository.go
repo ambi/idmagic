@@ -7,6 +7,7 @@ import (
 	igdomain "github.com/ambi/idmagic/backend/idgovernance/internal/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 )
 
 // LifecycleWorkflowRunRepository holds the durable handoff record. SaveRun
@@ -16,7 +17,6 @@ type LifecycleWorkflowRunRepository interface {
 	FindRun(ctx context.Context, tenantID, runID string) (*igdomain.WorkflowRun, error)
 	ListRuns(ctx context.Context, tenantID, workflowID string, limit int) ([]*igdomain.WorkflowRun, error)
 	ListUnenqueuedRuns(ctx context.Context, limit int) ([]*igdomain.WorkflowRun, error)
-	AttachJob(ctx context.Context, tenantID, runID, jobID string) (attached bool, err error)
 	ListSteps(ctx context.Context, tenantID, runID string) ([]igdomain.WorkflowStep, error)
 	StartRun(ctx context.Context, tenantID, runID string, now time.Time) (started bool, err error)
 	CheckpointStep(ctx context.Context, tenantID, runID string, step igdomain.WorkflowStep) error
@@ -26,6 +26,15 @@ type LifecycleWorkflowRunRepository interface {
 	// returns the canceled runs so callers can emit LifecycleWorkflowRunCanceled
 	// per run.
 	CancelQueuedByWorkflow(ctx context.Context, tenantID, workflowID string, now time.Time) ([]*igdomain.WorkflowRun, error)
+}
+
+// LifecycleWorkflowRunJobQueue は、WorkflowRun が queued で Job を持たないことの確認、Job の投入、関連付けを
+// 一つの確定にする。取り消しと投入は、どちらか先に確定した側に従う。
+type LifecycleWorkflowRunJobQueue interface {
+	// EnqueueRunJob は、WorkflowRun が queued で job_id を持たない間に限り input の Job を投入して関連付け、
+	// true を返す。取り消し済みか関連付け済みなら、投入せずに false を返す。
+	// 失敗したときは関連付けを残さない。PostgreSQL の実装は、投入した Job と使用量の加算も残さない。
+	EnqueueRunJob(ctx context.Context, tenantID, runID string, input jobsports.EnqueueInput, now time.Time) (attached bool, err error)
 }
 
 // UserWorkflowCapture is the transaction boundary for a User mutation and its

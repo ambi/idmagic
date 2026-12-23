@@ -9,12 +9,17 @@ import (
 	igdomain "github.com/ambi/idmagic/backend/idgovernance/internal/domain"
 	igports "github.com/ambi/idmagic/backend/idgovernance/internal/ports"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	"github.com/ambi/idmagic/backend/shared/testing_roundtrip"
 )
 
 // WorkflowRunFixture の WorkflowID と OtherWorkflowID は TenantA の保存済みのワークフローである。NewID は UUID を返す。
 type WorkflowRunFixture struct {
-	Runs            igports.LifecycleWorkflowRunRepository
+	Runs igports.LifecycleWorkflowRunRepository
+	// Jobs は Runs の実行へ JobRepo の Job を投入して関連付ける。
+	Jobs            igports.LifecycleWorkflowRunJobQueue
+	JobRepo         jobsports.JobRepository
 	TenantA         string
 	TenantB         string
 	WorkflowID      string
@@ -104,7 +109,7 @@ func workflowRunRoundTrip(t *testing.T, f WorkflowRunFixture) {
 	t.Helper()
 	ctx := context.Background()
 	run, steps := newWorkflowRun(f, f.WorkflowID, f.UserIDs[0], f.Now)
-	jobOwned := testing_roundtrip.Except("JobID", "ジョブは AttachJob が割り当てる")
+	jobOwned := testing_roundtrip.Except("JobID", "ジョブは EnqueueRunJob が割り当てる")
 	testing_roundtrip.RequireFullyPopulated(t, *run, jobOwned)
 	saveRun(t, f, run, steps)
 	got := findRun(t, f, f.TenantA, run.ID)
@@ -235,10 +240,26 @@ func workflowRunCheckpointAndRetry(t *testing.T, f WorkflowRunFixture) {
 	}
 }
 
-// workflowRunAttachJob は、ジョブのない待機中の実行を発火の古い順に返し、ジョブを一度だけ割り当て、待機でない実行には
-// 割り当てないことを確かめる。キューの投入の回復は、この一覧と割り当てで二重の投入を防ぐ。
+// runJobInput は、ディスパッチャーと同じ重複排除のキーを持つ実行の Job の投入である。種類は Jobs が登録済みのものを使う。
+func runJobInput(tenantID, runID string) jobsports.EnqueueInput {
+	dedup := "lifecycle-workflow-run:" + runID
+	return jobsports.EnqueueInput{TenantID: tenantID, Kind: jobsdomain.KindNoopEcho, Params: []byte(`{}`), DedupKey: &dedup}
+}
+
+// runJobs は、キューを読み戻して tenantID の実行の Job を返す。
+func runJobs(t *testing.T, f WorkflowRunFixture, tenantID string) []*jobsdomain.Job {
+	t.Helper()
+	jobs, err := f.JobRepo.ListByTenantAndKinds(context.Background(), tenantID, []jobsdomain.JobKind{jobsdomain.KindNoopEcho}, 0)
+	if err != nil {
+		t.Fatalf("ListByTenantAndKinds: %v", err)
+	}
+	return jobs
+}
+
+// workflowRunAttachJob は、ジョブのない待機中の実行を発火の古い順に返し、Job の投入と関連付けを待機中の実行へ一度だけ行い、
+// 別のテナントと待機でない実行には Job を作らないことを、キューと実行の両方を読み戻して確かめる。
 //
-//spec:covers REQ-IDGOVERNANCE-004, REQ-IDGOVERNANCE-011: ジョブのない待機中の実行を発火の古い順に返し、ジョブは待機中の実行へ一度だけ割り当て、取り消した実行には割り当てないこと。
+//spec:covers REQ-IDGOVERNANCE-004, REQ-IDGOVERNANCE-011: ジョブのない待機中の実行を発火の古い順に返し、Job は待機中の実行へ一度だけ投入して関連付け、取り消した実行には投入しないこと。
 func workflowRunAttachJob(t *testing.T, f WorkflowRunFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -264,24 +285,36 @@ func workflowRunAttachJob(t *testing.T, f WorkflowRunFixture) {
 	if !slices.Equal(order, mine) {
 		t.Fatalf("ListUnenqueuedRuns の順 = %v、発火の古い順 %v のはず", order, mine)
 	}
-	jobID := f.NewID()
-	if attached, err := f.Runs.AttachJob(ctx, f.TenantB, mine[0], jobID); err != nil || attached {
-		t.Fatalf("別のテナントの AttachJob = (%v, %v)", attached, err)
+	if attached, err := f.Jobs.EnqueueRunJob(ctx, f.TenantB, mine[0], runJobInput(f.TenantB, mine[0]), f.Now); err != nil || attached {
+		t.Fatalf("別のテナントの EnqueueRunJob = (%v, %v)", attached, err)
 	}
-	if attached, err := f.Runs.AttachJob(ctx, f.TenantA, mine[0], jobID); err != nil || !attached {
-		t.Fatalf("AttachJob = (%v, %v)、true のはず", attached, err)
+	if jobs := runJobs(t, f, f.TenantB); len(jobs) != 0 {
+		t.Fatalf("別のテナントの Job = %d 件、0 件のはず", len(jobs))
 	}
-	if attached, err := f.Runs.AttachJob(ctx, f.TenantA, mine[0], f.NewID()); err != nil || attached {
-		t.Fatalf("二度目の AttachJob = (%v, %v)、false のはず", attached, err)
+	if attached, err := f.Jobs.EnqueueRunJob(ctx, f.TenantA, mine[0], runJobInput(f.TenantA, mine[0]), f.Now); err != nil || !attached {
+		t.Fatalf("EnqueueRunJob = (%v, %v)、true のはず", attached, err)
 	}
-	if got := findRun(t, f, f.TenantA, mine[0]); got == nil || got.JobID == nil || *got.JobID != jobID {
-		t.Fatalf("ジョブを割り当てた実行 = %+v", got)
+	if attached, err := f.Jobs.EnqueueRunJob(ctx, f.TenantA, mine[0], runJobInput(f.TenantA, mine[0]), f.Now); err != nil || attached {
+		t.Fatalf("二度目の EnqueueRunJob = (%v, %v)、false のはず", attached, err)
+	}
+	jobs := runJobs(t, f, f.TenantA)
+	if len(jobs) != 1 {
+		t.Fatalf("Job = %d 件、関連付けた 1 件のはず", len(jobs))
+	}
+	if got := findRun(t, f, f.TenantA, mine[0]); got == nil || got.JobID == nil || *got.JobID != jobs[0].ID {
+		t.Fatalf("ジョブを割り当てた実行 = %+v、Job %s のはず", got, jobs[0].ID)
 	}
 	if err := f.Runs.CompleteRun(ctx, f.TenantA, mine[1], igdomain.WorkflowRunCanceled, f.Now); err != nil {
 		t.Fatalf("CompleteRun: %v", err)
 	}
-	if attached, err := f.Runs.AttachJob(ctx, f.TenantA, mine[1], f.NewID()); err != nil || attached {
-		t.Fatalf("取り消した実行の AttachJob = (%v, %v)、false のはず", attached, err)
+	if attached, err := f.Jobs.EnqueueRunJob(ctx, f.TenantA, mine[1], runJobInput(f.TenantA, mine[1]), f.Now); err != nil || attached {
+		t.Fatalf("取り消した実行の EnqueueRunJob = (%v, %v)、false のはず", attached, err)
+	}
+	if jobs := runJobs(t, f, f.TenantA); len(jobs) != 1 {
+		t.Fatalf("取り消した実行への投入の後の Job = %d 件、1 件のままのはず", len(jobs))
+	}
+	if got := findRun(t, f, f.TenantA, mine[1]); got == nil || got.JobID != nil {
+		t.Fatalf("取り消した実行 = %+v、ジョブを持たないはず", got)
 	}
 	pending, err = f.Runs.ListUnenqueuedRuns(ctx, 1000)
 	if err != nil {

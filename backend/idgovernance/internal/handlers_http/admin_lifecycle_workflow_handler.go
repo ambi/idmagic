@@ -352,8 +352,11 @@ func (d Deps) handleRetryLifecycleWorkflowRun(c *echo.Context) error {
 	if err != nil {
 		return r.Status400(c, workflowRejected(err))
 	}
-	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(c.Request().Context(), igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: d.LifecycleWorkflowRunRepo, Jobs: d.JobEnqueuer}, 1, time.Now().UTC()); err != nil {
-		return err
+	// 投入を結んでいなければ、再試行した実行は定期のディスパッチャーが投入する。
+	if d.RunJobs != nil {
+		if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(c.Request().Context(), igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: d.LifecycleWorkflowRunRepo, Jobs: d.RunJobs}, 1, time.Now().UTC()); err != nil {
+			return err
+		}
 	}
 	return r.Status200(c, contract.JSON(toWorkflowRunResponse(view)))
 }

@@ -64,6 +64,12 @@ func (l *eventLog) count(eventType string) int {
 	return n
 }
 
+func (l *eventLog) len() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.events)
+}
+
 // hookedUsers は User の保存のあとに差し込みを呼ぶ。ステップの実行中に管理者の操作が
 // 割り込む状況と、保存の回数を観測するために使う。
 type hookedUsers struct {
@@ -265,9 +271,14 @@ func (f *governanceFixture) outcomes(t *testing.T, runID string) []igdomain.Work
 
 // runWorker は dispatcher で Job を投入し、worker と同じ Runner に、その Job が終わるまで
 // 実行させる。バックオフは再試行を待たずに観測できるよう短くする。
+// dispatch は、runs から未投入の実行を一覧し、f.jobs へ Job を投入して関連付ける。
+func (f *governanceFixture) dispatch(runs igports.LifecycleWorkflowRunRepository) error {
+	return igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: runs, Jobs: testRunJobQueue(f.runs, f.jobs)}, 10, f.now)
+}
+
 func (f *governanceFixture) runWorker(t *testing.T, run *igdomain.WorkflowRun) *jobsdomain.Job {
 	t.Helper()
-	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testJobEnqueuer(f.jobs)}, 10, f.now); err != nil {
+	if err := f.dispatch(f.runs); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := f.runs.FindRun(f.ctx, "tenant-a", run.ID)
@@ -417,7 +428,7 @@ func TestUserMutationCapturesARunThatConvergesOnRedeliveryAndGetsAJob(t *testing
 		t.Fatalf("redelivered steps = %d, %v; want none", len(steps), err)
 	}
 
-	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testJobEnqueuer(f.jobs)}, 10, f.now); err != nil {
+	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testRunJobQueue(f.runs, f.jobs)}, 10, f.now); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := f.runs.FindRun(f.ctx, "tenant-a", run.ID)
@@ -437,14 +448,14 @@ func TestTransientEnqueueFailureLeavesTheRunForTheDispatcher(t *testing.T) {
 	run := onlyRun(t, f.runsOf(t, workflow.ID))
 
 	failing := &failOnceJobRepository{JobRepository: f.jobs, fail: true}
-	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testJobEnqueuer(failing)}, 10, f.now); err == nil {
+	if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testRunJobQueue(f.runs, failing)}, 10, f.now); err == nil {
 		t.Fatal("the failed enqueue must surface")
 	}
 	if stored, err := f.runs.FindRun(f.ctx, "tenant-a", run.ID); err != nil || stored.Status != igdomain.WorkflowRunQueued || stored.JobID != nil {
 		t.Fatalf("run after the failed enqueue = %+v, %v; want queued without job_id", stored, err)
 	}
 	for range 2 {
-		if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testJobEnqueuer(failing)}, 10, f.now); err != nil {
+		if err := igusecases.DispatchQueuedLifecycleWorkflowRuns(f.ctx, igusecases.LifecycleWorkflowDispatcherDeps{RunRepo: f.runs, Jobs: testRunJobQueue(f.runs, failing)}, 10, f.now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -455,6 +466,43 @@ func TestTransientEnqueueFailureLeavesTheRunForTheDispatcher(t *testing.T) {
 	jobs, err := f.jobs.ListByTenantAndKinds(f.ctx, "tenant-a", []jobsdomain.JobKind{igusecases.LifecycleWorkflowRunJobKind}, 0)
 	if err != nil || len(jobs) != 1 || jobs[0].ID != *stored.JobID {
 		t.Fatalf("jobs = %d, %v; want only the attached job", len(jobs), err)
+	}
+}
+
+// cancelAfterListing は、未投入の実行を一覧した直後、ディスパッチャーが Job を投入する前に cancel を確定させる。
+type cancelAfterListing struct {
+	igports.LifecycleWorkflowRunRepository
+	cancel func()
+}
+
+func (c cancelAfterListing) ListUnenqueuedRuns(ctx context.Context, limit int) ([]*igdomain.WorkflowRun, error) {
+	runs, err := c.LifecycleWorkflowRunRepository.ListUnenqueuedRuns(ctx, limit)
+	c.cancel()
+	return runs, err
+}
+
+//spec:covers EX-IDGOVERNANCE-004-03: ディスパッチャーが走査した後、Job の投入より先に無効化で WorkflowRun が canceled になると、lifecycle_workflow_run の Job はキューに作られず、WorkflowRun は job_id のない canceled のまま残ることを、一覧と投入の間に取り消しを確定させて固定する。
+func TestARunCanceledAfterTheScanGetsNoJob(t *testing.T) {
+	f := newGovernanceFixture(t)
+	workflow := f.enabledWorkflow(t, igdomain.WorkflowTrigger{Kind: igdomain.WorkflowTriggerUserCreated}, igdomain.WorkflowAction{Kind: igdomain.WorkflowActionDisableUser})
+	f.createUser(t, "alice")
+	run := onlyRun(t, f.runsOf(t, workflow.ID))
+
+	racing := cancelAfterListing{LifecycleWorkflowRunRepository: f.runs, cancel: func() {
+		if _, err := igusecases.DisableLifecycleWorkflow(f.ctx, f.workflowDeps(), workflow.ID, workflow.CurrentRevision, "admin", f.now); err != nil {
+			t.Errorf("disable: %v", err)
+		}
+	}}
+	if err := f.dispatch(racing); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs, err := f.jobs.ListByTenantAndKinds(f.ctx, "tenant-a", []jobsdomain.JobKind{igusecases.LifecycleWorkflowRunJobKind}, 0)
+	if err != nil || len(jobs) != 0 {
+		t.Fatalf("jobs = %d, %v; want none for a run canceled before the enqueue", len(jobs), err)
+	}
+	if stored, err := f.runs.FindRun(f.ctx, "tenant-a", run.ID); err != nil || stored.Status != igdomain.WorkflowRunCanceled || stored.JobID != nil {
+		t.Fatalf("run = %+v, %v; want canceled without job_id", stored, err)
 	}
 }
 
@@ -742,6 +790,39 @@ func TestARetriedRunOfADisabledWorkflowStartsNoStep(t *testing.T) {
 	}
 	if _, err := igusecases.RetryLifecycleWorkflowRun(f.ctx, f.workflowDeps(), run.ID); err == nil {
 		t.Fatal("retrying a run of a disabled workflow must be refused")
+	}
+}
+
+//spec:covers EX-IDGOVERNANCE-011-03: Job を関連付けた後で無効化により canceled になった WorkflowRun の Job を worker が取り出すと、アクションを始めず、ステップを pending のまま残し、イベントを発行せずに Job を成功で終えることを固定する。
+func TestTheJobOfARunCanceledAfterDispatchSucceedsWithoutActions(t *testing.T) {
+	f := newGovernanceFixture(t)
+	f.seedGroup(t, "tenant-a", "engineering")
+	workflow := f.enabledWorkflow(t, igdomain.WorkflowTrigger{Kind: igdomain.WorkflowTriggerUserCreated}, igdomain.WorkflowAction{Kind: igdomain.WorkflowActionAddGroupMember, GroupID: "engineering"})
+	f.createUser(t, "alice")
+	run := onlyRun(t, f.runsOf(t, workflow.ID))
+	if err := f.dispatch(f.runs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := igusecases.DisableLifecycleWorkflow(f.ctx, f.workflowDeps(), workflow.ID, workflow.CurrentRevision, "admin", f.now); err != nil {
+		t.Fatal(err)
+	}
+	eventsBefore := f.events.len()
+
+	job := f.runWorker(t, run)
+	if job.Status != jobsdomain.StatusSucceeded || job.Attempts != 1 {
+		t.Fatalf("job = status %q after %d attempt(s), want succeeded on the first attempt", job.Status, job.Attempts)
+	}
+	if got := f.outcomes(t, run.ID); !slices.Equal(got, []igdomain.WorkflowStepOutcome{igdomain.WorkflowStepPending}) {
+		t.Fatalf("steps = %v, want [pending]", got)
+	}
+	if members, err := f.groups.ListMembersByGroup(f.ctx, "tenant-a", "engineering"); err != nil || len(members) != 0 {
+		t.Fatalf("members = %+v, %v; want no action", members, err)
+	}
+	if after := f.events.len(); after != eventsBefore {
+		t.Fatalf("events = %d after the worker, want %d", after, eventsBefore)
+	}
+	if stored, err := f.runs.FindRun(f.ctx, "tenant-a", run.ID); err != nil || stored.Status != igdomain.WorkflowRunCanceled {
+		t.Fatalf("run = %+v, %v; want canceled", stored, err)
 	}
 }
 
