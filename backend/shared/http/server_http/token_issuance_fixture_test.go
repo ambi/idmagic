@@ -17,7 +17,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -541,4 +543,34 @@ func refreshRequest(token string, extra url.Values) url.Values {
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}}
 	maps.Copy(form, extra)
 	return form
+}
+
+// eventRecorder は Register が配る Emit を受けて、発行されたイベント型を順に覚える。
+// スタックは httptest.Server 越しに動くので、記録は排他しないと data race になる。
+type eventRecorder struct {
+	mu    sync.Mutex
+	types []string
+}
+
+func (r *eventRecorder) record(event spec.DomainEvent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.types = append(r.types, event.EventType())
+}
+
+func (r *eventRecorder) emitted() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.types...)
+}
+
+// assertEmitted は、名指したイベント型がすべて発行されていることを確かめる。
+func (r *eventRecorder) assertEmitted(t *testing.T, eventTypes ...string) {
+	t.Helper()
+	emitted := r.emitted()
+	for _, want := range eventTypes {
+		if !slices.Contains(emitted, want) {
+			t.Fatalf("%s が発行されていない: %v", want, emitted)
+		}
+	}
 }

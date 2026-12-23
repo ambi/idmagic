@@ -120,3 +120,19 @@ func (r *eventRecorder) assertEmitted(t *testing.T, eventTypes ...string) {
 		}
 	}
 }
+
+// authTransaction は `/api/auth/transaction` が返す認可トランザクションである。
+type authTransaction struct {
+	Kind              string `json:"kind"`
+	CSRFToken         string `json:"csrf_token"`
+	CanRememberDevice bool   `json:"can_remember_device"`
+}
+
+func readBody(t *testing.T, response *http.Response) string {
+	t.Helper()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return string(body)
+}

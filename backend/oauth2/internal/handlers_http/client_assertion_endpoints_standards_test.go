@@ -1,4 +1,4 @@
-package server_http_test
+package handlers_http_test
 
 import (
 	"net/http"

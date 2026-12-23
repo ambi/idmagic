@@ -1,9 +1,9 @@
-package server_http_test
+package handlers_http_test
 
 // docs/modules/oauth2/standards.md のうち、ブラウザーのリダイレクトを使わずに承認を
 // 取る 2 つのグラントが持つ 9 件の標準要件を観測する。
 //
-// 入口は Register が組み立てたスタックへの HTTP である。デバイス認可も CIBA も、
+// 入口は OAuth2 の経路を組み立てたスタックへの HTTP である。ログインはログインセッションを置いて認可を続けることで代える。デバイス認可も CIBA も、
 // 「機械が要求を起こし、人が別の画面で決め、機械が繰り返し取りに来る」という 3 者に
 // 分かれて立っており、どれか 1 つの単体テストでは配線の落ちた実装を素通りさせる。
 //
@@ -26,7 +26,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,7 +42,7 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -64,53 +63,24 @@ const (
 	nigNoOpenIDClientID = "non-interactive-no-openid-client"
 	nigRedirectURI      = "https://console.example/cb"
 	nigUsername         = "alice"
+	nigUserID           = "user_alice"
 	nigPassword         = "non-interactive-password-1234"
 	nigScope            = "openid profile payments"
 	nigDetailType       = spec.ApprovedOperationDetailType
 	nigVerifier         = "non-interactive-grant-standards-pkce-verifier-0123456789"
 )
 
-// countingApprovalStore は保存された承認要求を数える。「拒否した要求は起票しない」を、
+// nigCountingApprovalStore は保存された承認要求を数える。「拒否した要求は起票しない」を、
 // 保存そのものの回数で読む。保存層を後から覗く形にすると、保存して削除した実装と
 // 区別できない。
-type countingApprovalStore struct {
+type nigCountingApprovalStore struct {
 	oauthports.ApprovalRequestStore
 	saves atomic.Int64
 }
 
-func (s *countingApprovalStore) Save(ctx context.Context, rec *oauthdomain.ApprovalRequest) error {
+func (s *nigCountingApprovalStore) Save(ctx context.Context, rec *oauthdomain.ApprovalRequest) error {
 	s.saves.Add(1)
 	return s.ApprovalRequestStore.Save(ctx, rec)
-}
-
-// eventRecorder は Register が配る Emit を受けて、発行されたイベント型を順に覚える。
-// スタックは httptest.Server 越しに動くので、記録は排他しないと data race になる。
-type eventRecorder struct {
-	mu    sync.Mutex
-	types []string
-}
-
-func (r *eventRecorder) record(event spec.DomainEvent) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.types = append(r.types, event.EventType())
-}
-
-func (r *eventRecorder) emitted() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.types...)
-}
-
-// assertEmitted は、名指したイベント型がすべて発行されていることを確かめる。
-func (r *eventRecorder) assertEmitted(t *testing.T, eventTypes ...string) {
-	t.Helper()
-	emitted := r.emitted()
-	for _, want := range eventTypes {
-		if !slices.Contains(emitted, want) {
-			t.Fatalf("%s が発行されていない: %v", want, emitted)
-		}
-	}
 }
 
 type nigFixture struct {
@@ -119,11 +89,13 @@ type nigFixture struct {
 	assertionKey *testing_clientauth.PrivateKeyJWT
 	devices      oauthports.DeviceCodeStore
 	approvals    oauthports.ApprovalRequestStore
-	counted      *countingApprovalStore
+	counted      *nigCountingApprovalStore
 	events       *eventRecorder
+	// sessions はログインの代わりにログインセッションを置く先である。
+	sessions *authentication.SessionManager
 }
 
-// newNonInteractiveGrantFixture は本番と同じ Register でデバイス認可、CIBA、トークン、
+// newNonInteractiveGrantFixture は OAuth2 の経路でデバイス認可、CIBA、トークン、
 // 認可、Discovery、動的クライアント登録を 1 つのスタックへ載せる。routes_e2e_test.go の
 // newServer を使わないのは、あちらが CIBA グラントも authorization_details の type
 // 登録簿も配線しておらず、本項目の 8 件の標準要件がその配線ごと観測できないためである。
@@ -184,7 +156,7 @@ func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 	email := "alice@example.com"
 	users := idmanagement.NewMemoryModule().UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: nigUsername, PasswordHash: passwordHash,
+		ID: nigUserID, PreferredUsername: nigUsername, PasswordHash: passwordHash,
 		Email: &email, EmailVerified: true,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
@@ -207,19 +179,15 @@ func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 	devices := oauth2.NewMemoryModule().DeviceCodeStore
 	approvals := oauth2.NewMemoryModule().ApprovalRequestStore
-	counted := &countingApprovalStore{ApprovalRequestStore: approvals}
+	counted := &nigCountingApprovalStore{ApprovalRequestStore: approvals}
 
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
 	events := &eventRecorder{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          nigIssuer,
-		TenantRepo:      tenants,
-		Contract:        spec.CurrentRuntimeContract(),
-		StartupComplete: startupComplete,
-		ShuttingDown:    &atomic.Bool{},
-		Emit:            events.record,
+	registerOAuth2Server(e, serverDeps{
+		Issuer:     nigIssuer,
+		TenantRepo: tenants,
+		Contract:   spec.CurrentRuntimeContract(),
+		Emit:       events.record,
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
 			RequestStore:    oauth2.NewMemoryModule().RequestStore,
@@ -237,15 +205,13 @@ func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
-		PasswordHasher:    hasher,
-		SessionManager:    sessionManager,
 		AuthnResolver:     sessionManager,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return &nigFixture{
 		server: server, base: server.URL + "/realms/default", assertionKey: assertionKey,
-		devices: devices, approvals: approvals, counted: counted, events: events,
+		devices: devices, approvals: approvals, counted: counted, events: events, sessions: sessionManager,
 	}
 }
 
@@ -314,9 +280,8 @@ func (f *nigFixture) signIn(t *testing.T) (*http.Client, string) {
 	if login.Kind != "login" {
 		t.Fatalf("最初の transaction が login ではない: %+v", login)
 	}
-	next := postJSON[browserFlow](t, client, f.base+"/api/auth/login", login.CSRFToken,
-		map[string]string{"username": nigUsername, "password": nigPassword})
-	if next.RedirectTo == "" {
+	next := resumeWithLoginSession(t, client, f.base, tenancydomain.DefaultTenantID, f.sessions, nigUserID)
+	if next["redirect_to"] == "" {
 		consent := getJSON[authTransaction](t, client, f.base+"/api/auth/transaction")
 		if consent.Kind != "consent" {
 			t.Fatalf("2 番目の transaction が consent ではない: %+v", consent)
@@ -324,13 +289,15 @@ func (f *nigFixture) signIn(t *testing.T) (*http.Client, string) {
 		postJSON[map[string]string](t, client, f.base+"/api/auth/consent", consent.CSRFToken,
 			map[string]string{"action": "allow"})
 	}
-	account := getJSON[struct {
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, f.base+"/api/auth/account")
-	if account.CSRFToken == "" {
-		t.Fatal("サインイン後に CSRF トークンが得られない")
+	// サインイン後の CSRF トークンは Authentication の `/api/auth/account` が配るので、二重送信の Cookie を
+	// 自分で置く。
+	const csrf = "nig-csrf-token"
+	target, err := url.Parse(f.base)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return client, account.CSRFToken
+	client.Jar.SetCookies(target, []*http.Cookie{{Name: support.CSRFCookie, Value: csrf, Path: "/realms/default"}})
+	return client, csrf
 }
 
 // idToken は正式な認可コードフローを 1 周して ID トークンを 1 本得る。
@@ -348,10 +315,8 @@ func (f *nigFixture) idToken(t *testing.T) string {
 		t.Fatalf("GET /authorize: %v", err)
 	}
 	_ = response.Body.Close()
-	login := getJSON[authTransaction](t, client, f.base+"/api/auth/transaction")
-	next := postJSON[browserFlow](t, client, f.base+"/api/auth/login", login.CSRFToken,
-		map[string]string{"username": nigUsername, "password": nigPassword})
-	redirect := next.RedirectTo
+	next := resumeWithLoginSession(t, client, f.base, tenancydomain.DefaultTenantID, f.sessions, nigUserID)
+	redirect := next["redirect_to"]
 	if redirect == "" {
 		consent := getJSON[authTransaction](t, client, f.base+"/api/auth/transaction")
 		result := postJSON[map[string]string](t, client, f.base+"/api/auth/consent", consent.CSRFToken,
@@ -520,7 +485,7 @@ func nigDiscovery(t *testing.T, base string) map[string]any {
 
 // assertOAuthError は応答が拒否であり、その本文が期待したエラーコードであり、
 // 資格情報を 1 つも運んでいないことを読む。
-func assertOAuthError(t *testing.T, what string, status int, body map[string]any, code string) {
+func assertGrantRefused(t *testing.T, what string, status int, body map[string]any, code string) {
 	t.Helper()
 	if status == http.StatusOK {
 		t.Fatalf("%s: 拒否されるべき要求が 200 で通った body=%v", what, body)
@@ -592,7 +557,7 @@ func TestDeviceAuthorizationIssuesCodesAndTakesTheResourceOwnerDecision(t *testi
 	deniedUserCode, _ := denied["user_code"].(string)
 	fixture.decideUserCode(t, browser, deniedUserCode, "deny")
 	status, body = fixture.exchangeDeviceCode(t, deniedCode)
-	assertOAuthError(t, "拒否された device_code", status, body, "access_denied")
+	assertGrantRefused(t, "拒否された device_code", status, body, "access_denied")
 }
 
 // RFC 8628 §3.1 は `scope` を OPTIONAL とし、RFC 6749 §3.3 は省略時に既定値で処理するか
@@ -623,7 +588,7 @@ func TestDeviceAuthorizationDefaultsAnOmittedScopeToOpenID(t *testing.T) {
 	status, body = fixture.postFormWith(t, "/device_authorization", url.Values{}, func(request *http.Request) {
 		request.SetBasicAuth(nigNoOpenIDClientID, nigClientSecret)
 	})
-	assertOAuthError(t, "openid を登録していないクライアントの省略", status, body, "invalid_scope")
+	assertGrantRefused(t, "openid を登録していないクライアントの省略", status, body, "invalid_scope")
 }
 
 // authorization_pending、slow_down、expired_token のポーリングセマンティクスを守る。
@@ -648,25 +613,25 @@ func TestDeviceCodePollingSemantics(t *testing.T) {
 
 	// 判断前の 1 回目は authorization_pending。
 	status, body := fixture.exchangeDeviceCode(t, deviceCode)
-	assertOAuthError(t, "判断前の 1 回目", status, body, "authorization_pending")
+	assertGrantRefused(t, "判断前の 1 回目", status, body, "authorization_pending")
 
 	// 間隔を空けずに続けると slow_down。間隔の判定を持たない実装はここで
 	// authorization_pending のままになる。
 	status, body = fixture.exchangeDeviceCode(t, deviceCode)
-	assertOAuthError(t, "間隔を空けない 2 回目", status, body, "slow_down")
+	assertGrantRefused(t, "間隔を空けない 2 回目", status, body, "slow_down")
 
 	// 間隔を空ければ、同じ device_code が再び authorization_pending へ戻る。
 	// slow_down が終端でないことは、これでしか読めない。
 	fixture.advanceDeviceClock(t, userCode, time.Duration(interval+30)*time.Second)
 	status, body = fixture.exchangeDeviceCode(t, deviceCode)
-	assertOAuthError(t, "間隔を空けた 3 回目", status, body, "authorization_pending")
+	assertGrantRefused(t, "間隔を空けた 3 回目", status, body, "authorization_pending")
 
 	// 有効期限を過ぎれば expired_token。人が承認したあとであっても変わらない。
 	browser, _ := fixture.signIn(t)
 	fixture.decideUserCode(t, browser, userCode, "approve")
 	fixture.advanceDeviceClock(t, userCode, 2*oauthdomain.DeviceCodeTTL)
 	status, body = fixture.exchangeDeviceCode(t, deviceCode)
-	assertOAuthError(t, "期限切れの device_code", status, body, "expired_token")
+	assertGrantRefused(t, "期限切れの device_code", status, body, "expired_token")
 }
 
 // クライアント認証済みのバックチャネル認証リクエストを受け付ける。scope は必須で
@@ -733,7 +698,7 @@ func TestBackchannelAuthenticationRequestResolvesExactlyOneHintForAnAuthenticate
 		t.Run(testCase.name, func(t *testing.T) {
 			before := fixture.counted.saves.Load()
 			status, body := fixture.startBackchannelAuthentication(t, testCase.overrides, testCase.client)
-			assertOAuthError(t, testCase.name, status, body, testCase.code)
+			assertGrantRefused(t, testCase.name, status, body, testCase.code)
 			if created := fixture.counted.saves.Load() - before; created != 0 {
 				t.Fatalf("%s: 拒否したのに承認要求が %d 件起票された", testCase.name, created)
 			}
@@ -776,21 +741,21 @@ func TestCibaPollModeSemanticsAndSingleUseExchange(t *testing.T) {
 	// 判断前は authorization_pending、間隔を空けなければ slow_down。
 	authReqID := start(t)
 	status, body := fixture.exchangeAuthReqID(t, authReqID)
-	assertOAuthError(t, "判断前の 1 回目", status, body, "authorization_pending")
+	assertGrantRefused(t, "判断前の 1 回目", status, body, "authorization_pending")
 	status, body = fixture.exchangeAuthReqID(t, authReqID)
-	assertOAuthError(t, "間隔を空けない 2 回目", status, body, "slow_down")
+	assertGrantRefused(t, "間隔を空けない 2 回目", status, body, "slow_down")
 
 	// 拒否は access_denied。判断があったことと、判断が拒否であったことが
 	// authorization_pending と割れる。
 	settle(t, "deny")
 	status, body = fixture.exchangeAuthReqID(t, authReqID)
-	assertOAuthError(t, "拒否された auth_req_id", status, body, "access_denied")
+	assertGrantRefused(t, "拒否された auth_req_id", status, body, "access_denied")
 
 	// 期限切れは expired_token。判断が付く前に期限が来た場合である。
 	expiring := start(t)
 	fixture.advanceApprovalClock(t, expiring, 2*oauthdomain.ApprovalRequestMaxTTL)
 	status, body = fixture.exchangeAuthReqID(t, expiring)
-	assertOAuthError(t, "期限切れの auth_req_id", status, body, "expired_token")
+	assertGrantRefused(t, "期限切れの auth_req_id", status, body, "expired_token")
 
 	// 承認は 1 回だけトークンになる。2 回目は invalid_grant で、何も出ない。
 	approved := start(t)
@@ -803,7 +768,7 @@ func TestCibaPollModeSemanticsAndSingleUseExchange(t *testing.T) {
 		t.Fatalf("承認済みの交換がアクセストークンを返さない: %v", body)
 	}
 	status, body = fixture.exchangeAuthReqID(t, approved)
-	assertOAuthError(t, "消費済みの auth_req_id", status, body, "invalid_grant")
+	assertGrantRefused(t, "消費済みの auth_req_id", status, body, "invalid_grant")
 }
 
 // binding_message を承認画面に表示し、クライアント、要求スコープ、authorization_details と
@@ -959,7 +924,7 @@ func TestSignedBackchannelRequestObjectIsNotAccepted(t *testing.T) {
 	status, body := fixture.startBackchannelAuthentication(t, map[string]string{
 		"login_hint": "", "scope": "", "request": requestObject,
 	}, true)
-	assertOAuthError(t, "署名済み JWT だけの要求", status, body, "invalid_request")
+	assertGrantRefused(t, "署名済み JWT だけの要求", status, body, "invalid_request")
 	if created := fixture.counted.saves.Load() - before; created != 0 {
 		t.Fatalf("署名済み JWT だけの要求が承認要求を %d 件起票した", created)
 	}
