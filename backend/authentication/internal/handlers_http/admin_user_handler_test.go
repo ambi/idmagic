@@ -7,15 +7,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/authentication"
+	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/authentication/internal/testing_server"
+	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
+	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -47,6 +51,41 @@ func rootTestCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
 	return body.CSRFToken, cookies[0]
 }
 
+// recordingAuthorization は、どの要求にも同じ認可要求を返し、ログインがそれを続けた回数を記録する。
+// 条件はテナントのデフォルトのポリシーに委ねる。認可要求の検証と応答の規則は OAuth2 のテストが、
+// ログインと結線した振る舞いは組み立て地点のテストが確かめる。
+type recordingAuthorization struct {
+	continued atomic.Int32
+}
+
+func (a *recordingAuthorization) Find(*echo.Context) (signinports.Authorization, error) {
+	return a, nil
+}
+
+func (*recordingAuthorization) ClientID() string { return "client" }
+
+func (*recordingAuthorization) Requirement(*echo.Context, *authdomain.AuthenticationContext) (signinports.SignInRequirement, error) {
+	return signinports.SignInRequirement{TenantDefault: true}, nil
+}
+
+func (*recordingAuthorization) EnrollmentPolicy(*echo.Context, string) (*policydomain.MfaEnrollmentPolicy, error) {
+	return nil, nil //nolint:nilnil // 登録の方針を持たないことを nil で表す。
+}
+
+func (*recordingAuthorization) DeniedRedirect(*echo.Context, string, string) (string, error) {
+	return "/denied", nil
+}
+
+func (a *recordingAuthorization) ContinueAfterPassword(c *echo.Context, _ *authdomain.AuthenticationContext) error {
+	a.continued.Add(1)
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (a *recordingAuthorization) ContinueAfterSecondFactor(c *echo.Context, _ *authdomain.AuthenticationContext) error {
+	a.continued.Add(1)
+	return c.NoContent(http.StatusNoContent)
+}
+
 func TestDisabledUserCannotLogIn(t *testing.T) {
 	repo := idmanagement.NewMemoryModule().UserRepo
 	hasher := testing_passwords.NewHasher()
@@ -60,7 +99,7 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
 	})
-	authorization := &testing_server.PendingAuthorization{Client: "client"}
+	authorization := &recordingAuthorization{}
 	e := testing_server.New(&testing_server.Server{
 		Module:         authentication.Module{PasswordHasher: hasher},
 		Routes:         authentication.RouteDeps{UserRepo: repo},
@@ -86,7 +125,7 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `"urn:idmagic:error:invalid_credentials"`) {
 		t.Fatalf("unexpected body=%s", response.Body.String())
 	}
-	if got := authorization.Continued(); got != 0 {
+	if got := authorization.continued.Load(); got != 0 {
 		t.Fatalf("disabled login continued the authorization %d times", got)
 	}
 }

@@ -19,7 +19,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/backend/authentication"
-	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -27,7 +26,6 @@ import (
 	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -159,62 +157,6 @@ type NoPendingAuthorizations struct{}
 // Find は signinports.PendingAuthorizations を満たす。
 func (NoPendingAuthorizations) Find(*echo.Context) (signinports.Authorization, error) {
 	return nil, &signinports.AuthorizationUnavailableError{Reason: "no authorization transaction is available"}
-}
-
-// PendingAuthorization は、どの要求にも同じ認可要求を返し、ログインがそれを続けた回数を記録する。
-// Requirement はテナントのデフォルトのポリシーに委ねる条件を返す。認可を続けると 204 を書く。
-// 認可要求の検証と応答の規則は OAuth2 のテストが、ログインと結線した振る舞いは組み立て地点の
-// テストが確かめる。
-type PendingAuthorization struct {
-	Client string
-
-	mu        sync.Mutex
-	continued int
-}
-
-// Find は signinports.PendingAuthorizations を満たす。
-func (a *PendingAuthorization) Find(*echo.Context) (signinports.Authorization, error) { return a, nil }
-
-// ClientID は signinports.Authorization を満たす。
-func (a *PendingAuthorization) ClientID() string { return a.Client }
-
-// Requirement は signinports.Authorization を満たす。
-func (*PendingAuthorization) Requirement(*echo.Context, *authdomain.AuthenticationContext) (signinports.SignInRequirement, error) {
-	return signinports.SignInRequirement{TenantDefault: true}, nil
-}
-
-// EnrollmentPolicy は signinports.Authorization を満たす。登録の方針を持たない。
-func (*PendingAuthorization) EnrollmentPolicy(*echo.Context, string) (*policydomain.MfaEnrollmentPolicy, error) {
-	return nil, nil //nolint:nilnil // 方針を持たないことを nil で表す。
-}
-
-// DeniedRedirect は signinports.Authorization を満たす。
-func (*PendingAuthorization) DeniedRedirect(*echo.Context, string, string) (string, error) {
-	return "/denied", nil
-}
-
-// ContinueAfterPassword は signinports.Authorization を満たす。
-func (a *PendingAuthorization) ContinueAfterPassword(c *echo.Context, _ *authdomain.AuthenticationContext) error {
-	return a.markContinued(c)
-}
-
-// ContinueAfterSecondFactor は signinports.Authorization を満たす。
-func (a *PendingAuthorization) ContinueAfterSecondFactor(c *echo.Context, _ *authdomain.AuthenticationContext) error {
-	return a.markContinued(c)
-}
-
-// Continued は、ログインが認可を続けた回数を返す。
-func (a *PendingAuthorization) Continued() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.continued
-}
-
-func (a *PendingAuthorization) markContinued(c *echo.Context) error {
-	a.mu.Lock()
-	a.continued++
-	a.mu.Unlock()
-	return c.NoContent(http.StatusNoContent)
 }
 
 var errProvisioningUnavailable = errors.New("testing_server: federated user provisioning is not configured")
