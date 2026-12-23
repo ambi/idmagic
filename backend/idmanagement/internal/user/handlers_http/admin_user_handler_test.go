@@ -333,7 +333,7 @@ func newAdminUserHandler(
 	} {
 		repo.Seed(user)
 	}
-	server := testing_server.Server{
+	server := moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: idmanagement.Module{
 			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupmemory.NewGroupRepository(),
@@ -350,9 +350,9 @@ func newAdminUserHandler(
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	for _, option := range options {
-		option(&server)
+		option(&server.Server)
 	}
-	return testing_server.New(server), repo
+	return newModuleServer(server), repo
 }
 
 type mockEmailSender struct{}

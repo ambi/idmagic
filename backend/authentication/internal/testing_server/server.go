@@ -6,6 +6,10 @@
 // メモリ実装を、判断や作用だけのポートなら決まった結果を返すダブルを渡す。
 // セッションの失効が OAuth2 のトークンまで届くこと、ログインが認可要求を続けることのように、
 // ほかのモジュールと結線した振る舞いは組み立て地点のテストが確かめる。
+//
+// このパッケージは `_test.go` ではないので、ほかのモジュールの非公開のパッケージを import すると、
+// モジュール間の依存として数えられる。テナントの解決と主体の引き当てのように、ほかのモジュールの
+// 部品が要るものは欄で受け取り、各テストパッケージの `_test.go` が渡す。
 package testing_server
 
 import (
@@ -20,22 +24,29 @@ import (
 
 	"github.com/ambi/idmagic/backend/authentication"
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
-	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 // DefaultIssuer は、Server の Issuer が空のときの発行者である。
 const DefaultIssuer = "http://idp.test"
 
+// TenantMiddleware は、Tenancy の HTTPMiddleware と同じ形の、テナントの解決である。
+type TenantMiddleware func(issuer, baseDomain string) (host, path echo.MiddlewareFunc)
+
 // Server は、Authentication の経路だけを組み立てる入力である。
 type Server struct {
 	support.Deps
+
+	// Tenants は TenantRepo のテナントを要求から解決する。必須である。
+	Tenants TenantMiddleware
+	// Principals は主体とロールの引き当てである。組み立て地点と同じく IdManagement の User から引く
+	// 部品を渡す。nil なら、セッションとトークンの主体は解決されない。
+	Principals support.PrincipalDirectory
 
 	// Module は Authentication が所有する保存先と部品である。SessionManager が nil で SessionStore が
 	// あれば、その保存先で SessionManager を作る。AuthnResolver が nil なら SessionManager を使う。
@@ -81,10 +92,7 @@ func New(s *Server) *echo.Echo {
 	authenticator := &support.Authenticator{
 		Sessions:   module.SessionAuthentications(),
 		Privileged: module.PrivilegedAuthentications(),
-	}
-	if s.Routes.UserRepo != nil {
-		// 主体とロールは、組み立て地点と同じく IdManagement の User から引く。
-		authenticator.Principals = idmanagement.Module{UserRepo: s.Routes.UserRepo}.Principals()
+		Principals: s.Principals,
 	}
 	if s.Identities != nil {
 		authenticator.AccessTokens = s.Identities
@@ -110,7 +118,10 @@ func New(s *Server) *echo.Echo {
 		provisionUser = refuseProvisioning
 	}
 
-	hostTenant, pathTenant := tenancy.Module{TenantRepo: s.TenantRepo}.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	if s.Tenants == nil {
+		panic("testing_server: Server.Tenants is required")
+	}
+	hostTenant, pathTenant := s.Tenants(deps.Issuer, deps.TenantBaseDomain)
 	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
 		module.RegisterRoutes(g, routes, s.SessionTokens, authorizations)
 		module.RegisterFederationRoutes(g, routes, provisionUser)

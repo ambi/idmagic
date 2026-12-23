@@ -96,7 +96,7 @@ func newStepUpServer(t *testing.T) (*echo.Echo, *sessionmemory.SessionStore, *[]
 	federationRepos := federationmemory.NewRepositories()
 	var events []spec.DomainEvent
 
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Emit:       func(ev spec.DomainEvent) { events = append(events, ev) },
 		TenantRepo: tenantRepo,
 		Module: authentication.Module{

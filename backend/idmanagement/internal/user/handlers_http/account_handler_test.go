@@ -60,7 +60,7 @@ func newAccountServerWithRepo(
 			UserID: user.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}
 	}
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		TenantRepo: tenantRepo,
 		Module: idmanagement.Module{
 			UserRepo: userRepo, AttrSchemaRepo: usermemory.NewTenantUserAttributeSchemaRepository(),

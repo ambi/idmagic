@@ -100,7 +100,7 @@ func TestDisabledUserCannotLogIn(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now,
 	})
 	authorization := &recordingAuthorization{}
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Module:         authentication.Module{PasswordHasher: hasher},
 		Routes:         authentication.RouteDeps{UserRepo: repo},
 		Authorizations: authorization,

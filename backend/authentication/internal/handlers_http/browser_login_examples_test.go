@@ -90,7 +90,7 @@ func newBrowserLoginServer(t *testing.T, opts browserLoginOptions) *browserLogin
 	if opts.rateLimitedIP != "" {
 		server.RateLimiter = loginLimitReachedFor{ip: opts.rateLimitedIP}
 	}
-	return &browserLoginServer{e: testing_server.New(server), events: events}
+	return &browserLoginServer{e: newModuleServer(server), events: events}
 }
 
 // loginLimitReachedFor は、ip からのログインだけをエンドポイントの流量制限の上限に達しているとする。

@@ -21,7 +21,6 @@ import (
 
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
-	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -42,7 +41,7 @@ func newAdminGroupHandler(t *testing.T) (*echo.Echo, *groupmemory.GroupRepositor
 		ID: "alice", PreferredUsername: "alice", PasswordHash: "unused",
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: idmanagement.Module{
 			UserRepo: userRepo, GroupRepo: groupRepo, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),

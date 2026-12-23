@@ -34,7 +34,7 @@ func newAdminAuthEventBucketPaginationHandler(t *testing.T) (*echo.Echo, *authnm
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	store := authnmemory.NewAuthEventBucketStore()
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: authentication.Module{
 			AuthnResolver:        authusecases.DemoHeaderResolver{},

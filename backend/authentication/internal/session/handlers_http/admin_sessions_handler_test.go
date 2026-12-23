@@ -54,7 +54,7 @@ func newAdminSessionsFixture(t *testing.T) adminSessionsFixture {
 	sessionStore := authmemory.NewSessionStore()
 	sessionTokens := &testing_server.SessionTokens{}
 
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
 			AuthnResolver:     authusecases.DemoHeaderResolver{},
 			TrustedDeviceRepo: trusteddevicememory.NewTrustedDeviceRepository(),

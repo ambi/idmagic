@@ -17,7 +17,6 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
-	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
@@ -65,7 +64,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 		t.Fatal(err)
 	}
 	events := &[]spec.DomainEvent{}
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo: tenants,
 		Module:     idmanagement.Module{UserRepo: users, AttrSchemaRepo: schemas},

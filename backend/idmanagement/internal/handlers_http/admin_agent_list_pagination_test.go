@@ -16,7 +16,6 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
-	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -38,7 +37,7 @@ func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *agentmemory.Agen
 		TenantID: tenancydomain.DefaultTenantID,
 	})
 	agents := agentmemory.NewAgentRepository()
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module:          idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: groupmemory.NewGroupRepository()},
 		AuthnResolver:   authentication.DemoHeaderResolver{},

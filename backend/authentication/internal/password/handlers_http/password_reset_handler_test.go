@@ -213,7 +213,7 @@ func newPasswordResetHandler(
 	if err := historyRepo.Add(context.Background(), "user-alice", hash, now); err != nil {
 		t.Fatal(err)
 	}
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
 			PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
 			PasswordResetTokenStore: tokenStore, TrustedDeviceRepo: trusteddevicememory.NewTrustedDeviceRepository(),

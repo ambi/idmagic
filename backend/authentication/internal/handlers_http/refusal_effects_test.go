@@ -249,7 +249,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 	for _, option := range options {
 		option(server)
 	}
-	fixture.e = testing_server.New(server)
+	fixture.e = newModuleServer(server)
 	return fixture
 }
 

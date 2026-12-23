@@ -37,7 +37,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	"github.com/ambi/idmagic/backend/shared/security/actiontoken"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -77,7 +76,7 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 	} {
 		repo.Seed(user)
 	}
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
 			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupRepo,
 			EmailChangeTokenStore: tokenStore, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),

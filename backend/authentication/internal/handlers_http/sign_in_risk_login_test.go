@@ -117,7 +117,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}
 
 	server := &riskServer{}
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Emit: func(event spec.DomainEvent) {
 			server.mu.Lock()
 			defer server.mu.Unlock()

@@ -61,7 +61,7 @@ func newAccountHandlerFixture(t *testing.T) *accountHandlerFixture {
 	recoveryRepo := recoverymemory.NewRecoveryCodeRepository()
 	policies := signinpolicy.NewMemoryModule().DefaultRepo
 
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
 			AuthnResolver:          authusecases.DemoHeaderResolver{},
 			MfaFactorRepo:          factors,

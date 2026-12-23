@@ -236,7 +236,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 
 	sessionManager := authentication.Module{SessionStore: fixture.sessions}.NewSessionManager()
 	jobQuotas := tenancy.NewMemoryModule().QuotaRepo
-	server := testing_server.Server{
+	server := moduleServer{
 		Issuer: idmRefusalIssuer,
 		// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
 		// 署名へ束ねられるので、codec を省くとカーソルの拒否そのものが消える。
@@ -270,9 +270,9 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 	// ApiTokens が default テナントで発行するトークンと同じく、default のレルムの API へ宛てる。
 	fixture.identities.UseAudience(idmRefusalIssuer + "/realms/" + tenancydomain.DefaultRealm)
 	for _, apply := range configure {
-		apply(&server)
+		apply(&server.Server)
 	}
-	fixture.e = testing_server.New(server)
+	fixture.e = newModuleServer(server)
 	return fixture
 }
 

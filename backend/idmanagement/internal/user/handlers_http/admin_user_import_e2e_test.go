@@ -58,7 +58,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	hasher := testing_passwords.NewHasher()
 	committer := usermemory.UserImportRowCommitter{Users: users}
 
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
 			UserRepo: users, CSVArtifacts: artifacts, UserImportCommitter: committer,
 			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),

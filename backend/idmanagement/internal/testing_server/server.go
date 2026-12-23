@@ -6,6 +6,10 @@
 // メモリ実装を、判断や作用だけのポートなら決まった結果を返すダブルを渡す。
 // User を止めたときの失効、完全削除が Authentication の資格情報へ届くことのように、ほかの
 // モジュールと結線した振る舞いは組み立て地点のテストが確かめる。
+//
+// このパッケージは `_test.go` ではないので、ほかのモジュールの非公開のパッケージを import すると、
+// モジュール間の依存として数えられる。テナントの解決とセッションの解決のように、ほかのモジュールの
+// 部品が要るものは欄で受け取り、各テストパッケージの `_test.go` が渡す。
 package testing_server
 
 import (
@@ -14,20 +18,21 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/backend/authentication"
-	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
+	idmhttpdeps "github.com/ambi/idmagic/backend/idmanagement/internal/deps_http"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
 // DefaultIssuer は、Server の Issuer が空のときの発行者である。
 const DefaultIssuer = "http://idp.test"
+
+// TenantMiddleware は、Tenancy の HTTPMiddleware と同じ形の、テナントの解決である。
+type TenantMiddleware func(issuer, baseDomain string) (host, path echo.MiddlewareFunc)
 
 // Server は、IdManagement の経路だけを組み立てる入力である。
 type Server struct {
@@ -35,16 +40,20 @@ type Server struct {
 
 	Module     idmanagement.Module
 	TenantRepo tenantports.TenantRepository
+	// Tenants は TenantRepo のテナントを要求から解決する。必須である。
+	Tenants TenantMiddleware
 	// Routes は、経路が共通基盤とほかのモジュールから受け取る依存である。Deps、Authenticator、
-	// TenantRepo は New が埋める。Reactor と UserCredentials が nil なら何もしないダブルを、
-	// ValidateInitialPassword と AccountIdentity が nil なら組み立て地点と同じ Authentication の
-	// 部品を使う。Consents が nil なら同意を持たないとする。AttrSchemaRepo と GroupAttrSchemaRepo が nil なら Module の保存先を使う。
+	// TenantRepo は New が埋める。Reactor と UserCredentials が nil なら何もしないダブルを使う。
+	// Consents が nil なら同意を持たないとする。AttrSchemaRepo と GroupAttrSchemaRepo が nil なら
+	// Module の保存先を使う。
 	Routes idmanagement.RouteDeps
-	// AuthnResolver は、管理 API とアカウント API の要求を認証するログインセッションである。
-	AuthnResolver authdomain.AuthenticationContextResolver
-	// SessionManager は、ログインセッションを保存して終わらせる Authentication の部品である。
-	// nil でなければ、Routes.SessionStore が nil のとき、完全削除がその保存先のセッションを消す。
-	SessionManager *authentication.SessionManager
+	// Sessions と Privileged は、管理 API とアカウント API の要求を認証するログインセッションと、
+	// 制御面の操作が求める保証である。組み立て地点と同じ Authentication の部品を渡す。
+	Sessions   support.SessionAuthenticator
+	Privileged support.PrivilegedAuthentication
+	// AccountIdentity は、New が組み立てる認証器から、本人の識別の操作を作る。Routes.AccountIdentity が
+	// nil のときに使う。
+	AccountIdentity func(*support.Authenticator) idmhttpdeps.AccountIdentity
 	// Identities は、管理 API に提示するアクセストークンと API アクセストークンである。
 	// nil ならトークンは認証されない。
 	Identities *testing_http.Identities
@@ -62,12 +71,7 @@ func New(s Server) *echo.Echo {
 	if deps.Emit == nil {
 		deps.Emit = func(spec.DomainEvent) {}
 	}
-	// セッションの解決と制御面の保証は、組み立て地点と同じ Authentication の部品で行う。
-	sessions := authentication.Module{AuthnResolver: s.AuthnResolver, SessionManager: s.SessionManager}
-	authenticator := &support.Authenticator{
-		Sessions:   sessions.SessionAuthentications(),
-		Privileged: sessions.PrivilegedAuthentications(),
-	}
+	authenticator := &support.Authenticator{Sessions: s.Sessions, Privileged: s.Privileged}
 	if s.Module.UserRepo != nil {
 		authenticator.Principals = s.Module.Principals()
 	}
@@ -86,20 +90,14 @@ func New(s Server) *echo.Echo {
 	if routes.GroupAttrSchemaRepo == nil {
 		routes.GroupAttrSchemaRepo = s.Module.GroupAttrSchemaRepo
 	}
-	if routes.SessionStore == nil && s.SessionManager != nil {
-		routes.SessionStore = s.SessionManager.Store
-	}
 	if routes.Reactor == nil {
 		routes.Reactor = NoRevocation{}
 	}
 	if routes.UserCredentials == nil {
 		routes.UserCredentials = NoCredentials{}
 	}
-	if routes.ValidateInitialPassword == nil {
-		routes.ValidateInitialPassword = authentication.ValidateInitialPassword
-	}
-	if routes.AccountIdentity == nil {
-		routes.AccountIdentity = authentication.AccountIdentity(authenticator)
+	if routes.AccountIdentity == nil && s.AccountIdentity != nil {
+		routes.AccountIdentity = s.AccountIdentity(authenticator)
 	}
 	if routes.Consents == nil {
 		routes.Consents = NoConsents
@@ -109,7 +107,10 @@ func New(s Server) *echo.Echo {
 		routes.Notifier = &template.Notifier{Sender: routes.EmailSender}
 	}
 
-	hostTenant, pathTenant := tenancy.Module{TenantRepo: s.TenantRepo}.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	if s.Tenants == nil {
+		panic("testing_server: Server.Tenants is required")
+	}
+	hostTenant, pathTenant := s.Tenants(deps.Issuer, deps.TenantBaseDomain)
 	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
 		s.Module.RegisterRoutes(g, routes)
 	})

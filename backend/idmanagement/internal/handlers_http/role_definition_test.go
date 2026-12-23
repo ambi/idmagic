@@ -13,7 +13,6 @@ import (
 	agentmemory "github.com/ambi/idmagic/backend/idmanagement/internal/agent/db_memory"
 	idmmemory "github.com/ambi/idmagic/backend/idmanagement/internal/db_memory"
 	groupmemory "github.com/ambi/idmagic/backend/idmanagement/internal/group/db_memory"
-	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	usermemory "github.com/ambi/idmagic/backend/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
@@ -55,7 +54,7 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 		t.Fatal(err)
 	}
 	events := &[]spec.DomainEvent{}
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
 		Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
 		Module: idmanagement.Module{

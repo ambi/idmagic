@@ -59,7 +59,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 	sm := sessionusecases.NewSessionManager(store)
 	federationRepos := federationmemory.NewRepositories()
 
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		TenantRepo: tenantRepo,
 		Routes:     authentication.RouteDeps{UserRepo: userRepo},
 		Module: authentication.Module{

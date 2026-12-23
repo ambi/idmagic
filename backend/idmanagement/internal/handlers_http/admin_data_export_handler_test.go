@@ -57,7 +57,7 @@ func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server))
 	_ = groups.Save(context.Background(), &groupdomain.Group{ID: "g1", TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now})
 	_, _ = groups.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: "g1", UserID: "u1", Source: groupdomain.MembershipSourceManual, CreatedAt: now})
 
-	server := testing_server.Server{
+	server := moduleServer{
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(), CSVArtifacts: artifacts,
 		},
@@ -69,7 +69,7 @@ func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server))
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	for _, option := range options {
-		option(&server)
+		option(&server.Server)
 	}
 	// 投入器と取り消しは、オプションが差し替えたクォータを使うように、オプションの適用後に作る。
 	quotas := server.Routes.QuotaRepo
@@ -78,7 +78,7 @@ func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server))
 	}
 	server.Routes.JobEnqueuer = jobs.NewEnqueuer(jobRepo, quotas, func(spec.DomainEvent) {})
 	server.Routes.JobCanceler = jobs.NewCanceler(jobRepo, quotas, func(spec.DomainEvent) {})
-	return exportTestHandler{echo: testing_server.New(server), users: users, groups: groups, jobRepo: jobRepo, artifacts: artifacts}
+	return exportTestHandler{echo: newModuleServer(server), users: users, groups: groups, jobRepo: jobRepo, artifacts: artifacts}
 }
 
 // runExportJob drives the queued export Job to succeeded the way the worker

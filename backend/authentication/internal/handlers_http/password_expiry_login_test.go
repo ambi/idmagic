@@ -107,7 +107,7 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 
 	memory := authentication.NewMemoryModule(nil)
 	events := &[]spec.DomainEvent{}
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Issuer:     expiryTestIssuer,
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo: tenants,

@@ -111,7 +111,7 @@ func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMe
 	artifacts := idmmemory.NewCSVArtifactStore()
 	jobRepo := jobs.NewJobRepository()
 	committer := groupmemory.NewGroupMembershipImportRowCommitter(groups)
-	e := testing_server.New(testing_server.Server{
+	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, CSVArtifacts: artifacts,
 			GroupMembershipImportCommitter: committer,

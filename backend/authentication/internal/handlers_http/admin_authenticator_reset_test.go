@@ -150,7 +150,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 	}
 
 	server := &resetServer{module: module}
-	e := testing_server.New(&testing_server.Server{
+	e := newModuleServer(&testing_server.Server{
 		Emit: func(event spec.DomainEvent) {
 			server.mu.Lock()
 			defer server.mu.Unlock()
