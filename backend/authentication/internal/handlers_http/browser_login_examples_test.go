@@ -26,6 +26,7 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -49,6 +50,8 @@ type browserLoginOptions struct {
 	accountFailures int
 	// rateLimitedIP は、エンドポイントの流量制限の上限に達している送信元 IP である。
 	rateLimitedIP string
+	// metrics は、ログイン API が記録する計数の送り先である。nil なら記録しない。
+	metrics support.Metrics
 }
 
 func newBrowserLoginServer(t *testing.T, opts browserLoginOptions) *browserLoginServer {
@@ -80,6 +83,9 @@ func newBrowserLoginServer(t *testing.T, opts browserLoginOptions) *browserLogin
 		Emit:   func(event spec.DomainEvent) { *events = append(*events, event) },
 		Module: module,
 		Routes: authentication.RouteDeps{UserRepo: users},
+	}
+	if opts.metrics != nil {
+		server.Metrics = opts.metrics
 	}
 	if opts.rateLimitedIP != "" {
 		server.RateLimiter = loginLimitReachedFor{ip: opts.rateLimitedIP}

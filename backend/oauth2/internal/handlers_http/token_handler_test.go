@@ -43,7 +43,7 @@ type tokenFixture struct {
 	userRepo  userports.UserRepository
 }
 
-func newTokenServer(t *testing.T) tokenFixture {
+func newTokenServer(t *testing.T, options ...func(*serverDeps)) tokenFixture {
 	t.Helper()
 	clientRepo := oauth2memory.NewClientRepository()
 
@@ -107,6 +107,9 @@ func newTokenServer(t *testing.T) tokenFixture {
 		Realm:  tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	})
+	for _, option := range options {
+		option(&deps)
+	}
 
 	registerOAuth2Server(e, deps)
 
