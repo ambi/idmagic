@@ -1,7 +1,7 @@
-package server_http_test
+package handlers_http_test
 
 // FAPI 2.0 Security Profile を選択したクライアントだけが追加の制約を受けることを、
-// Register が組み立てたスタックの `/authorize`、`/register`、`/token` から観測する。
+// OAuth2 の経路を組み立てたスタックの `/authorize`、`/register`、`/token` から観測する。
 //
 // **観測は必ず対で読む。** 制約を受けるクライアントと受けないクライアントは、
 // `fapi_profile` 以外のすべてが同じである。クライアント認証方式も鍵も付与された
@@ -26,7 +26,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,11 +36,9 @@ import (
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	testingpasswords "github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -132,15 +129,11 @@ func newFapiProfileFixture(t *testing.T) *fpFixture {
 	signer := oauth2.NewJWTSigner(fpIssuer, keyStore)
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          fpIssuer,
-		TenantRepo:      tenants,
-		StartupComplete: startupComplete,
-		ShuttingDown:    &atomic.Bool{},
-		Contract:        spec.CurrentRuntimeContract(),
+	registerOAuth2Server(e, serverDeps{
+		Issuer:     fpIssuer,
+		TenantRepo: tenants,
+		Contract:   spec.CurrentRuntimeContract(),
 		OAuth2: oauth2.Module{
 			ClientRepo:   clients,
 			ConsentRepo:  oauth2.NewMemoryModule().ConsentRepo,
@@ -157,13 +150,9 @@ func newFapiProfileFixture(t *testing.T) *fpFixture {
 			TokenIssuer:                signer,
 			TokenIntrospector:          signer,
 		},
-		IdManagement: idmanagement.Module{UserRepo: users},
-		Authentication: authentication.Module{
-			PasswordHasher: hasher,
-			SessionManager: sessionManager,
-			AuthnResolver:  sessionManager,
-		},
-		SigningKeys: signingkeys.Module{KeyStore: keyStore},
+		UserRepo:      users,
+		AuthnResolver: sessionManager,
+		KeyStore:      keyStore,
 	})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
