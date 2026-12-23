@@ -643,7 +643,7 @@ issue の設計に、入力の参照、適用した D1〜D8、候補ごとの制
 手順が相談を求める条件（入力の不足、相反する利点、保証を変えうる未決事項）に当たれば、エージェントは候補と問いを利用者へ示し、推測で確定しない。
 
 規範要素の担当も移す場合は、`REQ-<MODULE>-NNN` のシナリオを改番せず、廃止と後継の指定によって移し、以前の識別子を解決できる状態に保つ。
-`update-design` を使って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-boundary-debt-ratchet`、`mise run check-spec` をゲートとして実行する。
+`update-design` を使って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-spec` をゲートとして実行する。
 宣言を変えると形式上の違反は消えるので、ゲートを通ったことを境界が妥当であることの証拠にしない。
 
 ## 記録とコミット

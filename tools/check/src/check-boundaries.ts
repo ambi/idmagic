@@ -3,17 +3,13 @@ import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import {
   findBoundaryViolations,
   goImportPaths,
-  groupBoundaryViolations,
   ownerOf,
-  parseBoundaryDebt,
   parseLogicalArchitecture,
-  reconcileBoundaryDebt,
   isResponsibilityHeader,
   type BoundaryAnalysis,
-  type BoundaryDebtGroup,
   type GoSource,
 } from './boundary-fitness.ts'
-import type { CheckOptions, CheckOutcome } from './runner.ts'
+import type { CheckOutcome } from './runner.ts'
 import { describedTables, tableOwners } from './schema-tables.ts'
 import { SQLC_CONFIG_PATH, sqlcQueryInputs } from './sqlc-inputs.ts'
 import {
@@ -25,27 +21,10 @@ import {
   type QueryWriter,
 } from './table-writes.ts'
 
-const DEFAULT_OPTIONS: CheckOptions = { verbose: false, listUnresolved: false }
-
 /** 責務表を置くモジュール設計文書の入口。依存の図も同じ文書の印の間に置く。 */
 export const RESPONSIBILITY_TABLE_PATH = 'docs/modules/README.md'
-/** 基準 revision との比較では、表を論理アーキテクチャに置いていた revision も読む。 */
-const EARLIER_RESPONSIBILITY_TABLE_PATH = 'docs/design/architecture/logical.md'
 const BACKEND_DESIGN_PATH = 'docs/design/application/backend.md'
 const DATABASE_DESIGN_PATH = 'docs/design/data/database.md'
-export const BOUNDARY_DEBT_PATH = 'tools/check/boundary-debt.json'
-
-/** 境界検査が読む入力。基準 revision の比較は、この範囲だけを取り出して同じ判定を行う。 */
-export const BOUNDARY_INPUT_PATHS = [
-  'go.mod',
-  'backend',
-  'infra/schema',
-  SQLC_CONFIG_PATH,
-  RESPONSIBILITY_TABLE_PATH,
-  EARLIER_RESPONSIBILITY_TABLE_PATH,
-  BACKEND_DESIGN_PATH,
-  DATABASE_DESIGN_PATH,
-]
 
 const EXCLUDED_DIRECTORIES = [
   '.git',
@@ -57,37 +36,16 @@ const EXCLUDED_DIRECTORIES = [
   'generated',
 ]
 
-export async function checkBoundaries(
-  snapshot: WorkspaceSnapshot,
-  options: CheckOptions = DEFAULT_OPTIONS,
-): Promise<CheckOutcome> {
+export async function checkBoundaries(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const lines = await layerFindings(snapshot)
-  // `backend/` を持たない作業ツリーには、モジュールの宣言と台帳を求めない。
+  // `backend/` を持たない作業ツリーには、モジュールの宣言を求めない。
   if (!snapshot.exists('backend')) {
     return { ok: lines.length === 0, lines: lines.length > 0 ? lines : ['ok  module boundaries'] }
   }
-  if (!snapshot.exists(BOUNDARY_DEBT_PATH)) {
-    throw new Error(`${BOUNDARY_DEBT_PATH} is required to ratchet boundary debt`)
-  }
   const analysis = await analyzeModuleBoundaries(snapshot)
   lines.push(...analysis.diagnostics.map((diagnostic) => `input: ${diagnostic}`))
-  const debtFindings = reconcileBoundaryDebt(
-    analysis.violations,
-    parseBoundaryDebt(await snapshot.read(BOUNDARY_DEBT_PATH)),
-  )
-  lines.push(...debtFindings.map((finding) => `${BOUNDARY_DEBT_PATH}: ${finding.message}`))
-  if (options.listUnresolved) {
-    const unrecordedGroupIds = new Set(
-      debtFindings
-        .filter((finding) => finding.kind === 'unrecorded-violation')
-        .map((finding) => finding.id.split('#')[0] ?? finding.id),
-    )
-    lines.push(
-      ...groupBoundaryViolations(analysis.violations)
-        .filter((group) => unrecordedGroupIds.has(group.id))
-        .map((group) => `boundary-debt-entry ${proposedDebtEntry(group)}`),
-    )
-  }
+  // 違反を免除する台帳は持たない。違反は依存を取り除くか、責務表の宣言を変えて解消する。
+  lines.push(...analysis.violations.map((violation) => `fail  ${violation.message}`))
   return {
     ok: lines.length === 0,
     lines: lines.length > 0 ? lines : ['ok  module boundaries'],
@@ -96,7 +54,7 @@ export async function checkBoundaries(
 
 /**
  * 責務表、テーブルの所有、sqlc の入力を宣言として読み、import とテーブルへの書き込みを判定する。
- * 宣言や SQL を読めないことは違反ではなく診断として返し、台帳で免除させない。
+ * 宣言や SQL を読めないことは違反ではなく診断として返す。
  */
 export async function analyzeModuleBoundaries(
   snapshot: WorkspaceSnapshot,
@@ -165,9 +123,8 @@ export async function analyzeModuleBoundaries(
 }
 
 async function responsibilityTable(snapshot: WorkspaceSnapshot): Promise<string> {
-  for (const path of [RESPONSIBILITY_TABLE_PATH, EARLIER_RESPONSIBILITY_TABLE_PATH]) {
-    if (!snapshot.exists(path)) continue
-    const source = await snapshot.read(path)
+  if (snapshot.exists(RESPONSIBILITY_TABLE_PATH)) {
+    const source = await snapshot.read(RESPONSIBILITY_TABLE_PATH)
     if (source.split(/\r?\n/).some(isResponsibilityHeader)) return source
   }
   throw new Error(`${RESPONSIBILITY_TABLE_PATH} must contain the module responsibility table`)
@@ -219,14 +176,4 @@ async function layerFindings(snapshot: WorkspaceSnapshot): Promise<string[]> {
     }
   }
   return lines
-}
-
-function proposedDebtEntry(group: BoundaryDebtGroup): string {
-  return JSON.stringify({
-    id: group.id,
-    sourceModule: group.sourceModule,
-    ...(group.targetModule ? { targetModule: group.targetModule } : {}),
-    violations: group.violationIds,
-    reason: `${group.paths[0]} remains across ${group.violationIds.length} observed path(s); replace this text with the concrete coupling and the reference that requires it.`,
-  })
 }

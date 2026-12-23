@@ -34,7 +34,7 @@ async function failureFor(files: Record<string, string>): Promise<string> {
 }
 
 describe('checkBoundaries module rules', () => {
-  it('サイトの生成図は本番 import と関係の表と負債を合わせ、テストの import を除く', async () => {
+  it('サイトの生成図は本番 import と関係の表を合わせ、テストの import を除く', async () => {
     const root = await boundaryWorkspace({
       'docs/modules/README.md':
         BOUNDARY_FIXTURE['docs/modules/README.md']! +
@@ -43,20 +43,9 @@ describe('checkBoundaries module rules', () => {
         'package customer\nimport _ "example.com/product/backend/supplier/domain"\n',
       'backend/supplier/service_test.go':
         'package supplier\nimport _ "example.com/product/backend/customer/domain"\n',
-      'tools/check/boundary-debt.json': JSON.stringify({
-        violations: [
-          {
-            id: 'private-import:Customer:Supplier',
-            sourceModule: 'Customer',
-            targetModule: 'Supplier',
-            violations: ['private-import:Customer:Supplier:model'],
-            reason: '移行中のモデル参照をこの組に限定して記録する。',
-          },
-        ],
-      }),
     })
     const diagram = await generatedModuleDependencies(createWorkspaceSnapshot(root))
-    expect(diagram).toContain('m_Customer ==>|"変換：モデルを変換（境界の負債）"| m_Supplier')
+    expect(diagram).toContain('m_Customer ==>|"変換：モデルを変換"| m_Supplier')
     // テストだけの import は辺にしない。
     expect(diagram).not.toContain('m_Supplier ==>')
     expect(diagram).not.toContain('m_Supplier -->')
@@ -110,7 +99,7 @@ describe('checkBoundaries module rules', () => {
         'backend/customer/internal/usecases/service.go':
           'package usecases\nimport "example.com/product/backend/supplier/usecases"\n',
       }),
-    ).toContain('private-import:Customer->Supplier')
+    ).toContain('Customer imports private package backend/supplier/usecases from Supplier')
   })
 
   it('domain から同じモジュールのアダプターへの import を拒否する', async () => {
@@ -139,7 +128,7 @@ describe('checkBoundaries module rules', () => {
         'backend/customer/db_postgres/supplies.sql':
           '-- name: Reserve :exec\nUPDATE supplies SET stock = stock - 1 WHERE id = $1;\n',
       }),
-    ).toContain('table-write:Customer->Supplier')
+    ).toContain('Customer updates supplies owned by Supplier')
   })
 
   it('rejects a shared library writing a module table', async () => {
@@ -148,7 +137,7 @@ describe('checkBoundaries module rules', () => {
         'backend/shared/counter/db_postgres/orders.sql':
           '-- name: Purge :exec\nDELETE FROM orders;\n',
       }),
-    ).toContain('table-write:shared->Customer')
+    ).toContain('shared deletes orders owned by Customer')
   })
 
   it('checks a query input added under another directory once sqlc declares it', async () => {
@@ -158,7 +147,7 @@ describe('checkBoundaries module rules', () => {
         '-- name: Touch :exec\nUPDATE orders SET supply_id = NULL;\n',
     })
 
-    expect(lines).toContain('table-write:Supplier->Customer')
+    expect(lines).toContain('Supplier updates orders owned by Customer')
   })
 
   it('diagnoses an undescribed write target owner and an unclassified query input', async () => {
@@ -186,8 +175,10 @@ describe('checkBoundaries module rules', () => {
     ).toContain('Sync: the SQL parser does not expose this statement')
   })
 
-  it('rejects a ledger id that no observed violation has', async () => {
+  it('退役した負債台帳に載せても、非公開パッケージの import を拒否する', async () => {
     const lines = await failureFor({
+      'backend/customer/internal/usecases/service.go':
+        'package usecases\nimport "example.com/product/backend/supplier/usecases"\n',
       'tools/check/boundary-debt.json': JSON.stringify({
         violations: [
           {
@@ -203,29 +194,8 @@ describe('checkBoundaries module rules', () => {
       }),
     })
 
-    expect(lines).toContain('no observed violation belongs to this entry')
-  })
-
-  it('rejects a debt entry without a concrete reason', async () => {
-    const root = await boundaryWorkspace({
-      'backend/customer/internal/usecases/service.go':
-        'package usecases\nimport "example.com/product/backend/supplier/usecases"\n',
-      'tools/check/boundary-debt.json': JSON.stringify({
-        violations: [
-          {
-            id: 'private-import:Customer->Supplier',
-            sourceModule: 'Customer',
-            targetModule: 'Supplier',
-            violations: [
-              'private-import:Customer:backend/customer/internal/usecases->backend/supplier/usecases',
-            ],
-          },
-        ],
-      }),
-    })
-
-    await expect(checkBoundaries(createWorkspaceSnapshot(root))).rejects.toThrow(
-      'every entry needs id, sourceModule, optional targetModule, violations, and reason',
+    expect(lines).toContain(
+      'fail  Customer imports private package backend/supplier/usecases from Supplier',
     )
   })
 })

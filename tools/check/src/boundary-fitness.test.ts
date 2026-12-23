@@ -3,9 +3,7 @@ import {
   findBoundaryViolations,
   goImportPaths,
   parseLogicalArchitecture,
-  reconcileBoundaryDebt,
   responsibilityCategories,
-  type BoundaryDebtEntry,
   type GoSource,
 } from './boundary-fitness.ts'
 
@@ -284,7 +282,7 @@ describe('findBoundaryViolations dependency rules', () => {
     ).toEqual([
       expect.objectContaining({
         id: 'private-import:Customer:backend/customer/internal/usecases->backend/supplier/internal/usecases',
-        debtId: 'private-import:Customer->Supplier',
+        targetModule: 'Supplier',
       }),
     ])
   })
@@ -406,50 +404,5 @@ describe('goImportPaths', () => {
 
   it('ignores string literals outside import declarations', () => {
     expect(goImportPaths('package domain\nconst Store = "example.com/a/store"\n')).toEqual([])
-  })
-})
-
-describe('reconcileBoundaryDebt', () => {
-  const violation = {
-    id: 'private-import:Customer:backend/customer/usecases->backend/supplier/usecases',
-    debtId: 'private-import:Customer->Supplier',
-    kind: 'private-import' as const,
-    sourceModule: 'Customer',
-    targetModule: 'Supplier',
-    path: 'backend/customer/usecases -> backend/supplier/usecases',
-    message: 'Customer reaches a private package in Supplier',
-  }
-
-  it('reports an unrecorded violation', () => {
-    expect(reconcileBoundaryDebt([violation], [])).toEqual([
-      expect.objectContaining({ kind: 'unrecorded-violation', id: violation.debtId }),
-    ])
-  })
-
-  it('reports stale debt and accepts an exact reasoned entry', () => {
-    const matching: BoundaryDebtEntry = {
-      id: violation.debtId,
-      sourceModule: 'Customer',
-      targetModule: 'Supplier',
-      violations: [violation.id],
-      reason: 'Customer still constructs the legacy supplier workflow directly.',
-    }
-    expect(reconcileBoundaryDebt([violation], [matching])).toEqual([])
-    expect(reconcileBoundaryDebt([], [matching])).toEqual([
-      expect.objectContaining({ kind: 'stale-debt', id: violation.debtId }),
-    ])
-  })
-
-  it('reports a ledger id that no observed violation has', () => {
-    const padded: BoundaryDebtEntry = {
-      id: violation.debtId,
-      sourceModule: 'Customer',
-      targetModule: 'Supplier',
-      violations: [violation.id, 'private-import:Customer:backend/customer/x->backend/supplier/y'],
-      reason: 'Customer still constructs the legacy supplier workflow directly.',
-    }
-    expect(reconcileBoundaryDebt([violation], [padded])).toEqual([
-      expect.objectContaining({ kind: 'stale-debt' }),
-    ])
   })
 })

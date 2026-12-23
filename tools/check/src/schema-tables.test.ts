@@ -314,20 +314,20 @@ describe('undrawnTables', () => {
       '```',
     ].join('\n')
 
-  it('accepts ER diagrams that draw every declared table', () => {
+  it('宣言したすべてのテーブルを描いた ER 図を受け付ける', () => {
     const names = declared.map((table) => table.name)
     const markdown = `${diagram(names.slice(0, 1))}\n\n${diagram(names.slice(1))}`
     expect(undrawnTables(declared, diagramEntities(markdown))).toEqual([])
   })
 
-  it('reports a declared table no ER diagram draws', () => {
+  it('どの ER 図も描いていない宣言済みのテーブルを報告する', () => {
     const names = declared.map((table) => table.name).filter((name) => name !== 'users')
     expect(
       undrawnTables(declared, diagramEntities(diagram(names))).map((finding) => finding.message),
     ).toEqual(['users is declared in the schema but no ER diagram draws it'])
   })
 
-  it('does not read an entity-like line outside an ER diagram', () => {
+  it('ER 図の外にあるエンティティに似た行を読まない', () => {
     const names = declared.map((table) => table.name)
     const markdown = ['```text', ...names.map((name) => `    ${name} {`), '```'].join('\n')
     expect(diagramEntities(markdown)).toEqual(new Set())

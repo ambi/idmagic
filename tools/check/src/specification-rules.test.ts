@@ -302,12 +302,12 @@ describe('verifyFeatureSliceSpecifications', () => {
           { module: 'demo', feature: 'session' },
           { module: 'id-management', feature: 'user' },
         ],
-        { moduleAliases: { idmgmt: 'id-management' }, unmappedSlices: [] },
+        { idmgmt: 'id-management' },
       ),
     ).toEqual([])
   })
 
-  it('rejects a new slice without a node, and a debt entry that no longer holds', () => {
+  it('機能仕様のないスライスをすべて拒否する', () => {
     expect(
       verifyFeatureSliceSpecifications(
         slices,
@@ -315,14 +315,8 @@ describe('verifyFeatureSliceSpecifications', () => {
           { module: 'demo', feature: 'trusted-device' },
           { module: 'demo', feature: 'session' },
         ],
-        {
-          moduleAliases: {},
-          unmappedSlices: ['backend/demo/session'],
-        },
+        {},
       ).map((finding) => finding.message),
-    ).toEqual([
-      'backend/demo/session has a feature slice specification now; remove it from tools/check/feature-slice-debt.json',
-      'backend/idmgmt/user has no feature slice specification under docs/modules/idmgmt/',
-    ])
+    ).toEqual(['backend/idmgmt/user has no feature slice specification under docs/modules/idmgmt/'])
   })
 })

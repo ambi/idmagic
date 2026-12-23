@@ -35,7 +35,6 @@ export type BoundaryViolationKind =
 
 export type BoundaryViolation = {
   id: string
-  debtId: string
   kind: BoundaryViolationKind
   sourceModule: string
   targetModule?: string
@@ -43,7 +42,7 @@ export type BoundaryViolation = {
   message: string
 }
 
-/** 違反の一覧と、台帳で免除できない入力の誤り。 */
+/** 違反の一覧と、宣言や SQL を読めなかった入力の誤り。 */
 export type BoundaryAnalysis = {
   violations: BoundaryViolation[]
   diagnostics: string[]
@@ -51,29 +50,7 @@ export type BoundaryAnalysis = {
   dependencies: ModuleDependency[]
 }
 
-export type BoundaryDebtEntry = {
-  id: string
-  sourceModule: string
-  targetModule?: string
-  violations: string[]
-  reason: string
-}
-
-export type BoundaryDebtGroup = {
-  id: string
-  sourceModule: string
-  targetModule?: string
-  violationIds: string[]
-  paths: string[]
-}
-
-export type BoundaryDebtFinding = {
-  id: string
-  kind: 'unrecorded-violation' | 'stale-debt' | 'invalid-debt'
-  message: string
-}
-
-/** 組み立て地点の名前。違反の出所として表示し、台帳の項目を分ける。 */
+/** 組み立て地点の名前。違反の出所として表示する。 */
 export const COMPOSITION_NAME = 'System'
 
 /** 共有ライブラリの名前。テーブルの所有者「共通基盤」とは別に、import の出所として表示する。 */
@@ -89,7 +66,7 @@ const COMBINED_RESPONSIBILITY_HEADER =
 const EARLIER_RESPONSIBILITY_HEADER =
   '| モジュール | 公開方式 | 公開パッケージ | Go パッケージ | 責務 |'
 
-/** 過去のリビジョンを使う負債比較でも責務表を読み取る。 */
+/** 責務表の見出し。実装パスと公開方式を一つの表に持つ旧い形式も読む。 */
 export function isResponsibilityHeader(line: string): boolean {
   return [
     RESPONSIBILITY_HEADER,
@@ -328,133 +305,6 @@ export function ownerOf(path: string, architecture: ArchitectureModel): PackageO
   return undefined
 }
 
-export function groupBoundaryViolations(
-  violations: readonly BoundaryViolation[],
-): BoundaryDebtGroup[] {
-  const groups = new Map<string, BoundaryDebtGroup>()
-  for (const violation of violations) {
-    const group = groups.get(violation.debtId) ?? {
-      id: violation.debtId,
-      sourceModule: violation.sourceModule,
-      ...(violation.targetModule ? { targetModule: violation.targetModule } : {}),
-      violationIds: [],
-      paths: [],
-    }
-    group.violationIds.push(violation.id)
-    group.paths.push(violation.path)
-    groups.set(violation.debtId, group)
-  }
-  return [...groups.values()]
-    .map((group) => ({
-      ...group,
-      violationIds: [...new Set(group.violationIds)].sort(),
-      paths: [...new Set(group.paths)].sort(),
-    }))
-    .sort(compareById)
-}
-
-export function parseBoundaryDebt(source: string): BoundaryDebtEntry[] {
-  const parsed = JSON.parse(source) as { violations?: unknown }
-  if (!Array.isArray(parsed.violations)) {
-    throw new Error('tools/check/boundary-debt.json: violations must be an array')
-  }
-  const entries: BoundaryDebtEntry[] = []
-  const ids = new Set<string>()
-  for (const value of parsed.violations) {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      throw new Error('tools/check/boundary-debt.json: every violation must be an object')
-    }
-    const entry = value as Record<string, unknown>
-    if (
-      typeof entry.id !== 'string' ||
-      typeof entry.sourceModule !== 'string' ||
-      typeof entry.reason !== 'string' ||
-      !Array.isArray(entry.violations) ||
-      entry.violations.some((violation) => typeof violation !== 'string') ||
-      (entry.targetModule !== undefined && typeof entry.targetModule !== 'string')
-    ) {
-      throw new Error(
-        'tools/check/boundary-debt.json: every entry needs id, sourceModule, optional targetModule, violations, and reason',
-      )
-    }
-    const violationIds = [...new Set(entry.violations as string[])].sort()
-    if (violationIds.length === 0 || violationIds.length !== entry.violations.length) {
-      throw new Error(`${entry.id}: violations must be a non-empty array of unique ids`)
-    }
-    if (
-      entry.reason.trim().length < 12 ||
-      /^(?:existing|legacy|既存)(?:\s+violation|のため)?[.。]?$/i.test(entry.reason.trim())
-    ) {
-      throw new Error(`${entry.id}: boundary debt reason must explain the concrete coupling`)
-    }
-    if (ids.has(entry.id)) throw new Error(`${entry.id}: duplicate boundary debt id`)
-    ids.add(entry.id)
-    entries.push({
-      id: entry.id,
-      sourceModule: entry.sourceModule,
-      targetModule: entry.targetModule as string | undefined,
-      violations: violationIds,
-      reason: entry.reason,
-    })
-  }
-  return entries.sort(compareById)
-}
-
-export function reconcileBoundaryDebt(
-  violations: readonly BoundaryViolation[],
-  debt: readonly BoundaryDebtEntry[],
-): BoundaryDebtFinding[] {
-  const groups = groupBoundaryViolations(violations)
-  const groupById = new Map(groups.map((group) => [group.id, group]))
-  const debtById = new Map(debt.map((entry) => [entry.id, entry]))
-  const findings: BoundaryDebtFinding[] = []
-  for (const group of groups) {
-    const entry = debtById.get(group.id)
-    if (!entry) {
-      findings.push({
-        id: group.id,
-        kind: 'unrecorded-violation',
-        message: `${group.id}: ${group.violationIds.length} violation(s) are absent from boundary-debt.json`,
-      })
-      continue
-    }
-    if (entry.sourceModule !== group.sourceModule || entry.targetModule !== group.targetModule) {
-      findings.push({
-        id: group.id,
-        kind: 'invalid-debt',
-        message: `${group.id}: debt module fields do not match the observed dependency`,
-      })
-    }
-    const currentIds = new Set(group.violationIds)
-    const debtIds = new Set(entry.violations)
-    for (const id of group.violationIds) {
-      if (debtIds.has(id)) continue
-      findings.push({
-        id: `${group.id}#${id}`,
-        kind: 'unrecorded-violation',
-        message: `${id}: violation is absent from boundary-debt.json entry ${group.id}`,
-      })
-    }
-    for (const id of entry.violations) {
-      if (currentIds.has(id)) continue
-      findings.push({
-        id: `${group.id}#${id}`,
-        kind: 'stale-debt',
-        message: `${id}: no observed violation has this id; remove it from ${group.id}`,
-      })
-    }
-  }
-  for (const entry of debt) {
-    if (groupById.has(entry.id)) continue
-    findings.push({
-      id: entry.id,
-      kind: 'stale-debt',
-      message: `${entry.id}: no observed violation belongs to this entry; remove it`,
-    })
-  }
-  return findings.sort(compareById)
-}
-
 export function compareById(left: { id: string }, right: { id: string }): number {
   return left.id.localeCompare(right.id)
 }
@@ -547,7 +397,6 @@ function importViolation(
     if (source.kind === 'composition') return undefined
     return {
       id: `composition-import:${sourcePackage}->${targetPackage}`,
-      debtId: `composition-import:${sourceName}`,
       kind: 'composition-import',
       sourceModule: sourceName,
       path: `${sourcePackage} -> ${targetPackage}`,
@@ -559,7 +408,6 @@ function importViolation(
   if (source.kind === 'shared') {
     return {
       id: `shared-dependency:${sourcePackage}->${targetName}`,
-      debtId: `shared-dependency:${SHARED_LIBRARY_NAME}->${targetName}`,
       kind: 'shared-dependency',
       sourceModule: SHARED_LIBRARY_NAME,
       targetModule: targetName,
@@ -572,7 +420,6 @@ function importViolation(
   if (source.kind === 'composition' && targetPackage === target.prefix) return undefined
   return {
     id: `private-import:${sourceName}:${sourcePackage}->${targetPackage}`,
-    debtId: `private-import:${sourceName}->${targetName}`,
     kind: 'private-import',
     sourceModule: sourceName,
     targetModule: targetName,
@@ -655,7 +502,6 @@ function cycleViolations(edges: readonly ModuleDependency[]): BoundaryViolation[
     .map(
       (edge): BoundaryViolation => ({
         id: `module-cycle:${edge.sourceModule}->${edge.targetModule}`,
-        debtId: `module-cycle:${edge.sourceModule}->${edge.targetModule}`,
         kind: 'module-cycle',
         sourceModule: edge.sourceModule,
         targetModule: edge.targetModule,

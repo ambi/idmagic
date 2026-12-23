@@ -42,7 +42,7 @@ export type QueryInput = {
 
 export type TableWriteViolation = {
   id: string
-  debtId: string
+
   kind: 'table-write'
   sourceModule: string
   targetModule: string
@@ -246,7 +246,6 @@ export function tableWriteViolations(
           write.table,
           write.columns.join(','),
         ].join(':'),
-        debtId: `table-write:${writerName}->${owner}`,
         kind: 'table-write',
         sourceModule: writerName,
         targetModule: owner,

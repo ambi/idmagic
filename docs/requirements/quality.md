@@ -103,6 +103,6 @@ ISO/IEC 25010:2023 の品質特性ごとに、IdMagic に求める要件と、�
 | インタラクション能力 | 認証の操作は、[全体の標準仕様](standards.md)が採用した WCAG 2.2 の条項（`WCAG22-*`）を満たし、キーボードだけで完了でき、結果と誤りを支援技術へ伝える。数値目標は未定義 | [全体の標準仕様](standards.md)、[ユーザーインターフェース設計](../design/application/user-interface.md) |
 | 信頼性 | [サービス目標](#サービス目標)の非 5xx 比率と可用性の目標、[復旧目標](#復旧目標)を満たす | この文書、[信頼性設計](../design/reliability/README.md) |
 | セキュリティ | 各プロトコルのセキュリティ上の義務は各モジュールの `standards.md` の規範を満たす。個人データの扱いは[全体の標準仕様](standards.md#general-data-protection-regulation)の `GDPR-*` を満たす。[脅威モデル](../design/security/threat-model.md)のすべての脅威に、対応する統制か、再検討の条件を伴う受容を記録する。数値目標は未定義 | [セキュリティ設計](../design/security/README.md)、[脅威モデルの状態ごとに求める証拠](../design/security/threat-model.md#状態ごとに求める証拠) |
-| 保守性 | モジュールの間の依存を[バックエンド設計](../design/application/backend.md#モジュール間の依存規則)の規則に保ち、境界検査で違反を拒否する。数値目標は未定義 | [バックエンド設計](../design/application/backend.md#検査と負債) |
+| 保守性 | モジュールの間の依存を[バックエンド設計](../design/application/backend.md#モジュール間の依存規則)の規則に保ち、境界検査で違反を拒否する。数値目標は未定義 | [バックエンド設計](../design/application/backend.md#依存規則の検査) |
 | 柔軟性 | ローカルの Docker Compose と汎用の Kubernetes の二つのデプロイプロファイルで動く。数値目標は未定義 | [アーキテクチャ設計の制約](../design/architecture/README.md#制約)、[デプロイメントアーキテクチャ](../design/architecture/deployment.md#デプロイプロファイル) |
 | 安全性 | 人の身体、財産、環境への危害を直接もたらす機能を持たないため、要件を設けない | — |

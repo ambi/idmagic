@@ -2,7 +2,6 @@ import { checkAdminScopes } from './check-admin-scopes.ts'
 import { checkAgentGuidance } from './check-agent-guidance.ts'
 import { checkApiCompat, checkPublishedApiCompat } from './check-api-compat.ts'
 import { checkBoundaries } from './check-boundaries.ts'
-import { checkBoundaryDebtRatchet } from './boundary-debt-ratchet.ts'
 import { checkDocumentLayout } from './check-document-layout.ts'
 import { checkContractDrift } from './check-contract-drift.ts'
 import { checkOperationReferences } from './check-operation-references.ts'
@@ -31,7 +30,6 @@ export const repositoryChecks: readonly RepositoryCheck[] = [
   { name: 'state-machines', groups: ['all', 'spec'], run: checkStateMachines },
   { name: 'documents', groups: ['all', 'spec'], run: checkDocuments },
   { name: 'specification-rules', groups: ['all', 'spec'], run: checkSpecificationRules },
-  { name: 'boundary-debt-ratchet', groups: ['all'], run: checkBoundaryDebtRatchet },
   { name: 'document-layout', groups: ['all', 'spec'], run: checkDocumentLayout },
   { name: 'links', groups: ['all'], run: checkLinks },
   { name: 'terminology', groups: ['all'], run: checkTerminology },

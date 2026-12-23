@@ -18,11 +18,7 @@ import {
   verifyDesignDocumentCoverage,
 } from './specification-doc.ts'
 import { verifyMarkdownLinks } from './markdown-links.ts'
-import {
-  STANDARD_ROW_DEBT,
-  type StandardRow,
-  verifyOneObligationPerRow,
-} from './standard-row-debt.ts'
+import { type StandardRow, verifyOneObligationPerRow } from './standard-rows.ts'
 
 const PRODUCT_TREES = ['backend', 'frontend']
 const TEST_FILE = /(?:_test\.go|\.(?:test|spec)\.tsx?)$/
@@ -143,10 +139,7 @@ export async function checkDocuments(
       lines.push(`${supersession.where}: superseding ${supersession.target} does not exist`)
     }
   }
-  const rowFindings = verifyOneObligationPerRow(
-    standardRows,
-    JSON.parse(await snapshot.read(STANDARD_ROW_DEBT).catch(() => '{}')) as Record<string, number>,
-  )
+  const rowFindings = verifyOneObligationPerRow(standardRows)
   failed ||= rowFindings.length > 0
   lines.push(...rowFindings)
 
