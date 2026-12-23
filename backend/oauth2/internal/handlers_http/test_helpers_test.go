@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 )
 
 type testingT interface {
@@ -16,29 +18,13 @@ type testingT interface {
 	Fatalf(format string, args ...any)
 }
 
-func adminCSRF(t testingT, e *echo.Echo) (string, *http.Cookie) {
+// adminCSRF は、ブラウザーの要求が提示する double-submit の CSRF トークンと Cookie の組を返す。
+// トークンを発行する入口は Authentication が持つので、OAuth2 の経路だけを組み立てたサーバーでは、
+// 検査が照合する同じ値の組をここで作る。
+func adminCSRF(t testingT, _ *echo.Echo) (string, *http.Cookie) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	if cookies[0].Path != "/realms/default" {
-		t.Fatalf("csrf cookie path=%q, want /realms/default", cookies[0].Path)
-	}
-	return body.CSRFToken, cookies[0]
+	const token = "admin-csrf-token"
+	return token, &http.Cookie{Name: support.CSRFCookie, Value: token, Path: "/realms/default"}
 }
 
 func adminJSONRequest(

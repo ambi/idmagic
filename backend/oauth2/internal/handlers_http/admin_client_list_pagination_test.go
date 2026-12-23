@@ -17,7 +17,6 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -38,7 +37,7 @@ func newAdminOAuth2ClientPaginationHandler(t *testing.T) (*echo.Echo, *oauth2mem
 	})
 	clients := oauth2memory.NewClientRepository()
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer:          "http://idp.test",
 		Emit:            func(spec.DomainEvent) {},
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),

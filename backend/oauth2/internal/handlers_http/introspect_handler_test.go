@@ -19,7 +19,6 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -43,7 +42,7 @@ func newIntrospectServer(intro *fakeIntrospector, denylist *fakeDenylist) *echo.
 		FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
 	})
 	e := echo.New()
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer:            "http://test",
 		OAuth2:            oauth2.Module{ClientRepo: clientRepo, RefreshStore: oauth2memory.NewRefreshTokenStore()},
 		TokenIntrospector: intro,
@@ -51,7 +50,7 @@ func newIntrospectServer(intro *fakeIntrospector, denylist *fakeDenylist) *echo.
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
 	}
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 	return e
 }
 

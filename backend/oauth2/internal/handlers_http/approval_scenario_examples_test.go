@@ -24,7 +24,6 @@ import (
 	approvalmemory "github.com/ambi/idmagic/backend/oauth2/internal/approval/db_memory"
 	approvaldomain "github.com/ambi/idmagic/backend/oauth2/internal/approval/domain"
 	oauthmemory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -119,7 +118,7 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 		requestedAt: now.Add(-time.Hour), expiresAt: now.Add(-time.Minute),
 	})
 
-	httpadapter.Register(fixture.e, httpadapter.Deps{
+	registerOAuth2Server(fixture.e, serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo, AuthnResolver: fixture.authn,
 		Emit:         func(event spec.DomainEvent) { *events = append(*events, event) },
 		OAuth2:       oauth2.Module{ApprovalRequestStore: store, ClientRepo: clientRepo},

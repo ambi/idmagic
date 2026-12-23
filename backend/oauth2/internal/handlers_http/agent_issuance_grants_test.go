@@ -17,7 +17,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -31,7 +30,7 @@ type agentIssuanceFixture struct {
 func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 	t.Helper()
 	agents := idmanagement.NewMemoryModule().AgentRepo
-	f := newRefusalServer(t, func(d *httpadapter.Deps) {
+	f := newRefusalServer(t, func(d *serverDeps) {
 		d.IdManagement.AgentRepo = agents
 		d.OAuth2.ClientAssertionReplayStore = oauth2memory.NewClientAssertionReplayStore()
 		d.OAuth2.ApprovalRequestStore = oauth2memory.NewApprovalRequestStore()

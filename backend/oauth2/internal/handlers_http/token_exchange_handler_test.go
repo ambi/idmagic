@@ -20,7 +20,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -37,7 +36,7 @@ const (
 
 // newTokenExchangeServer は client_credentials と token-exchange を許可した
 // confidential client を持つ最小サーバを返す。subject_token は client_credentials で発行する。
-func newTokenExchangeServer(t *testing.T, options ...func(*httpadapter.Deps)) string {
+func newTokenExchangeServer(t *testing.T, options ...func(*serverDeps)) string {
 	t.Helper()
 	clientRepo := oauth2memory.NewClientRepository()
 	secretHash := oauthdomain.HashClientSecret(exchClientSecret)
@@ -69,7 +68,7 @@ func newTokenExchangeServer(t *testing.T, options ...func(*httpadapter.Deps)) st
 		t.Fatalf("tenant repo: %v", err)
 	}
 	e := echo.New()
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo,
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: oauth2memory.NewConsentRepository(), RefreshStore: oauth2memory.NewRefreshTokenStore(),
@@ -82,7 +81,7 @@ func newTokenExchangeServer(t *testing.T, options ...func(*httpadapter.Deps)) st
 	for _, option := range options {
 		option(&deps)
 	}
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 	// bare path はテナントの正規ロケーションではないので、
@@ -120,7 +119,7 @@ func (v *recordingWorkloadVerifier) VerifyClientAssertion(context.Context, strin
 //spec:covers REQ-WORKLOADIDENTITY-001: Token Exchange の HTTP 入口が workload verifier の結果を Agent 資格情報へ変換する。
 func TestTokenExchangeIssuesWorkloadCredential(t *testing.T) {
 	verifier := &recordingWorkloadVerifier{}
-	base := newTokenExchangeServer(t, func(deps *httpadapter.Deps) {
+	base := newTokenExchangeServer(t, func(deps *serverDeps) {
 		deps.OAuth2.WorkloadVerifier = verifier
 	})
 	resource := "https://api.example/orders"

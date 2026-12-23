@@ -41,7 +41,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	devicedomain "github.com/ambi/idmagic/backend/oauth2/internal/device/domain"
 	tokendomain "github.com/ambi/idmagic/backend/oauth2/internal/token/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -80,7 +79,7 @@ type refusalFixture struct {
 	events    *[]spec.DomainEvent
 }
 
-func newRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *refusalFixture {
+func newRefusalServer(t *testing.T, options ...func(*serverDeps)) *refusalFixture {
 	t.Helper()
 	now := time.Now().UTC()
 	ctx := context.Background()
@@ -138,7 +137,7 @@ func newRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *refusal
 		users:     users,
 		events:    &[]spec.DomainEvent{},
 	}
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer:     "http://test",
 		TenantRepo: tenants,
 		Emit:       func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
@@ -156,7 +155,7 @@ func newRefusalServer(t *testing.T, options ...func(*httpadapter.Deps)) *refusal
 	for _, option := range options {
 		option(&deps)
 	}
-	httpadapter.Register(fixture.e, deps)
+	registerOAuth2Server(fixture.e, deps)
 	return fixture
 }
 
@@ -616,7 +615,7 @@ func (s *failingKeyStore) GetActiveKey(context.Context, time.Time) (*signingdoma
 //spec:covers EX-OAUTH2-039-01: KeyProvider が到達不能なときトークン発行は拒否され、
 func TestTokenIssuanceFailsClosedWhenKeyProviderIsUnreachable(t *testing.T) {
 	keys := &failingKeyStore{}
-	fixture := newRefusalServer(t, func(deps *httpadapter.Deps) {
+	fixture := newRefusalServer(t, func(deps *serverDeps) {
 		keys.KeyStore = deps.KeyStore
 		deps.KeyStore = keys
 		deps.TokenIssuer = oauth2.NewJWTSigner("http://test", keys)
@@ -660,8 +659,8 @@ func (s *stubRateLimiter) Allow(_ context.Context, policyID, _ string, _ time.Ti
 	return rlports.RateLimitResult{Allowed: true}, nil
 }
 
-func withRateLimiter(limiter rlports.RateLimiter) func(*httpadapter.Deps) {
-	return func(deps *httpadapter.Deps) { deps.RateLimiter = limiter }
+func withRateLimiter(limiter rlports.RateLimiter) func(*serverDeps) {
+	return func(deps *serverDeps) { deps.RateLimiter = limiter }
 }
 
 // 拒否され、認可コードは消費されず、トークンも発行されない。
@@ -959,7 +958,7 @@ func assertionExchangeForm(code, assertion string) url.Values {
 //
 //spec:covers EX-OAUTH2-028-01: 改ざんされた client_assertion での交換は invalid_client で拒否され、
 func TestTokenTamperedClientAssertionIssuesNothingAndLeavesCodeUnredeemed(t *testing.T) {
-	fixture := newRefusalServer(t, func(deps *httpadapter.Deps) {
+	fixture := newRefusalServer(t, func(deps *serverDeps) {
 		deps.OAuth2.ClientAssertionReplayStore = oauth2memory.NewClientAssertionReplayStore()
 	})
 	key := seedPrivateKeyJWTClient(t, fixture)

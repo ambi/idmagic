@@ -27,7 +27,6 @@ import (
 	consentmemory "github.com/ambi/idmagic/backend/oauth2/internal/consent/db_memory"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
@@ -101,7 +100,7 @@ func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 	consents := consentmemory.NewConsentRepository()
 	emitted := &[]spec.DomainEvent{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer:     withdrawalIssuer,
 		Emit:       func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
 		TenantRepo: tenants,

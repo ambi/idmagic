@@ -19,8 +19,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-
 	"github.com/labstack/echo/v5"
 )
 
@@ -145,7 +143,7 @@ func newRegisterServer() registerFixture {
 	tenantModule := tenancy.NewMemoryModule()
 	events := &[]spec.DomainEvent{}
 	e := echo.New()
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer:     "http://test",
 		TenantRepo: tenantModule.TenantRepo,
 		Tenancy:    tenantModule,
@@ -158,7 +156,7 @@ func newRegisterServer() registerFixture {
 		Status: tenancydomain.TenantStatusActive,
 	})
 
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 
 	return registerFixture{
 		e:          e,
