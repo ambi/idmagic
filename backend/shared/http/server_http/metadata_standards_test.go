@@ -1,7 +1,9 @@
 package server_http_test
 
-// docs/modules/oauth2/standards.md のうち、クライアントとリソースサーバーが製品の
-// 設定を読む経路に立つ 7 件の標準要件を観測する。
+// docs/modules/oauth2/standards.md のうち、クライアントが製品の設定を読む経路に立つ標準要件のうち、
+// SigningKeys が公開する JWKS で発行済みトークンを検証するものを観測する。OAuth2 の Discovery と
+// SigningKeys の鍵の公開をそろえる結線は組み立て地点にあるので、ここに置く。保護リソースの
+// メタデータと Bearer の challenge は OAuth2 の HTTP のテストが確かめる。
 //
 // 入口は Register が組み立てたスタックの `/.well-known/openid-configuration`、
 // `/.well-known/oauth-authorization-server`、`/.well-known/oauth-protected-resource`、
@@ -33,7 +35,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,7 +42,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	"github.com/ambi/idmagic/backend/authentication"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -201,13 +201,9 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 }
 
 // document は well-known の 1 文書を取得する。
-func (f *mdFixture) document(t *testing.T, path string, query url.Values) map[string]any {
+func (f *mdFixture) document(t *testing.T, path string) map[string]any {
 	t.Helper()
-	target := f.base + path
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	return getJSON[map[string]any](t, http.DefaultClient, target)
+	return getJSON[map[string]any](t, http.DefaultClient, f.base+path)
 }
 
 // reach は広告された絶対 URL をそのまま 1 回叩き、状態コードを返す。文書が名乗った
@@ -289,45 +285,6 @@ func (f *mdFixture) bearerJSON(t *testing.T, method, advertised, accessToken str
 		t.Fatalf("%s %s の応答が JSON ではない: %v body=%s", method, local, err, raw)
 	}
 	return body
-}
-
-// challenge は保護リソースを 1 回叩き、状態コードと `WWW-Authenticate` を返す。
-func (f *mdFixture) challenge(t *testing.T, path, accessToken string) (int, string) {
-	t.Helper()
-	request, err := http.NewRequest(http.MethodGet, f.base+path, http.NoBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	request.Header.Set("Authorization", "Bearer "+accessToken)
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		t.Fatalf("GET %s: %v", path, err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	_, _ = io.Copy(io.Discard, response.Body)
-	return response.StatusCode, response.Header.Get("WWW-Authenticate")
-}
-
-// challengeParameter は `WWW-Authenticate` から 1 つの認証パラメーターの値を取り出す。
-func challengeParameter(t *testing.T, header, name string) string {
-	t.Helper()
-	for part := range strings.SplitSeq(header, ",") {
-		key, value, found := strings.Cut(strings.TrimSpace(part), "=")
-		if !found {
-			continue
-		}
-		// 先頭の要素は `Bearer error="..."` の形で scheme を伴う。
-		key = strings.TrimSpace(strings.TrimPrefix(key, "Bearer "))
-		if key != name {
-			continue
-		}
-		unquoted, err := strconv.Unquote(strings.TrimSpace(value))
-		if err != nil {
-			t.Fatalf("認証パラメーター %s の値が引用符付き文字列ではない: %q", name, value)
-		}
-		return unquoted
-	}
-	return ""
 }
 
 type mdTokenResponse struct {
@@ -515,29 +472,6 @@ func stringOf(t *testing.T, doc map[string]any, field string) string {
 	return value
 }
 
-// mdMissingScopes は want のうち got に無いものを返す。
-func mdMissingScopes(got, want []string) []string {
-	missing := make([]string, 0, len(want))
-	for _, scope := range want {
-		if !slices.Contains(got, scope) {
-			missing = append(missing, scope)
-		}
-	}
-	return missing
-}
-
-// apiTokenScopeSample は `account`、`management`、SCIM のそれぞれから 1 つずつ選ぶ。
-// AllScopes() をそのまま期待値にすると、製品と同じ式を書き写すだけになり、3 系統の
-// どれかが欠けても気づかない。
-var apiTokenScopeSample = []string{
-	string(apitokendomain.ScopeAccountRead),
-	string(apitokendomain.ScopeAccountWrite),
-	string(apitokendomain.ScopeUsersRead),
-	string(apitokendomain.ScopeTenantsRead),
-	string(apitokendomain.ScopeScimUsersRead),
-	string(apitokendomain.ScopeScimGroupsWrite),
-}
-
 // この標準要件は 1 つの動詞に見えるが、実際は 3 つのことを言っている。JWK Set の形で配ること、
 // 配るのが「検証鍵」であること、配ってよいのが「公開可能な」ものだけであることである。
 // 3 つとも別々に崩せるので、3 つとも読む。
@@ -562,7 +496,7 @@ func TestJWKSPublishesOnlyPublicVerificationKeys(t *testing.T) {
 		t.Fatal("ID トークンが発行されなかった")
 	}
 
-	jwks := fixture.document(t, "/jwks", nil)
+	jwks := fixture.document(t, "/jwks")
 	keys, ok := jwks["keys"].([]any)
 	if !ok || len(keys) == 0 {
 		t.Fatalf("発行済みトークンがあるのに JWK Set が空である: %#v", jwks)
@@ -621,7 +555,7 @@ func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t
 	t.Parallel()
 	fixture := newMetadataFixture(t)
 
-	metadata := fixture.document(t, "/.well-known/oauth-authorization-server", nil)
+	metadata := fixture.document(t, "/.well-known/oauth-authorization-server")
 
 	if got := stringOf(t, metadata, "issuer"); got != mdRealmIssuer {
 		t.Errorf("issuer = %q, want %q", got, mdRealmIssuer)
@@ -658,7 +592,7 @@ func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t
 	// 広告どおりの組み合わせ (authorization_code + S256 + client_secret_basic) で
 	// 発行できること、そのトークンが広告された発行者を名乗ることを対で読む。
 	tokens := fixture.tokens(t)
-	claims := verifyWithPublishedKeys(t, fixture.document(t, "/jwks", nil), tokens.IDToken)
+	claims := verifyWithPublishedKeys(t, fixture.document(t, "/jwks"), tokens.IDToken)
 	issuer, ok := claims["iss"].(string)
 	if !ok {
 		t.Fatalf("発行されたトークンから iss を読めない: %v", claims["iss"])
@@ -687,7 +621,7 @@ func TestOpenIDProviderConfigurationPublishesTheIssuerEndpointsAndCapabilities(t
 	t.Parallel()
 	fixture := newMetadataFixture(t)
 
-	configuration := fixture.document(t, "/.well-known/openid-configuration", nil)
+	configuration := fixture.document(t, "/.well-known/openid-configuration")
 
 	if got := stringOf(t, configuration, "issuer"); got != mdRealmIssuer {
 		t.Errorf("issuer = %q, want %q", got, mdRealmIssuer)
@@ -741,203 +675,5 @@ func TestOpenIDProviderConfigurationPublishesTheIssuerEndpointsAndCapabilities(t
 		stringOf(t, configuration, "userinfo_endpoint"), tokens.AccessToken)
 	if userinfo["sub"] != mdUserID {
 		t.Errorf("userinfo_endpoint が返した sub = %#v, want %q", userinfo["sub"], mdUserID)
-	}
-}
-
-// 指定して Protected Resource Metadata を取得できるようにする。
-//
-// この標準要件が固定しているのは配信の場所と指定の方法である。中身が正しくても、
-// 場所とパラメーター名が違えば適合クライアントは辿り着けない。
-//
-// パラメーター名を実際に読んでいることは、別名で同じ値を送った要求が当のリソースの
-// 文書を返さないことで読む。名前を無視して「URL らしい値」を拾う実装は、指定した
-// つもりのないリソースの文書を返してしまう。
-//
-//spec:covers RFC9728-WELL-KNOWN (required): `/.well-known/oauth-protected-resource` で `resource` を
-func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *testing.T) {
-	t.Parallel()
-	fixture := newMetadataFixture(t)
-
-	metadata := fixture.document(t, "/.well-known/oauth-protected-resource",
-		url.Values{"resource": {mdResourceA}})
-	if got := stringOf(t, metadata, "resource"); got != mdResourceA {
-		t.Errorf("resource = %q, want %q", got, mdResourceA)
-	}
-
-	// 指定は `resource` という名前でしか効かない。別名で送った同じ値は、指定なしと
-	// 同じ realm の文書へ落ちる。
-	byOtherName := fixture.document(t, "/.well-known/oauth-protected-resource",
-		url.Values{"aud": {mdResourceA}})
-	if got := stringOf(t, byOtherName, "resource"); got == mdResourceA {
-		t.Errorf("`aud` で送った値が resource として効いている: %q", got)
-	}
-}
-
-// 対応する `authorization_servers` と対応スコープを含む Protected Resource Metadata を
-// 配信する。
-//
-// 「ごとに」は 2 件以上の登録でしか読めない。1 件だけを見ると、登録から導出する実装と、
-// 登録を無視して固定の 1 文書を返す実装が同じ観測になる。
-//
-// 「登録済みの」は、登録されていないリソースと Disabled なリソースが拒否されることで
-// 読む。要求された値をそのまま書き戻す実装は、この 2 つを通してしまう。
-//
-// `authorization_servers` は、広告された URL が実際に Authorization Server Metadata を
-// 返すことまで読む。到達できない発行者を指す文書は、クライアントの経路を組み立てない。
-//
-//spec:covers RFC9728-METADATA (required): 登録済みの `McpResourceServer` ごとに、対象リソースに
-//spec:covers REQ-OAUTH2-126: 接続先の scopes_supported は段階のスコープと登録のスコープを返す
-func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *testing.T) {
-	t.Parallel()
-	fixture := newMetadataFixture(t)
-
-	for _, testCase := range []struct {
-		resource string
-		scopes   []string
-	}{
-		{mdResourceA, mdScopesA},
-		{mdResourceB, mdScopesB},
-	} {
-		metadata := fixture.document(t, "/.well-known/oauth-protected-resource",
-			url.Values{"resource": {testCase.resource}})
-
-		if got := stringOf(t, metadata, "resource"); got != testCase.resource {
-			t.Errorf("resource = %q, want %q", got, testCase.resource)
-		}
-		// 段階のスコープはすべての接続先が持ち、登録のスコープの前に並ぶ (REQ-OAUTH2-126)。
-		want := append(slices.Clone(spec.McpTierScopes), testCase.scopes...)
-		if got := stringsOf(t, metadata, "scopes_supported"); !slices.Equal(got, want) {
-			t.Errorf("%s の scopes_supported = %v, want %v", testCase.resource, got, want)
-		}
-		servers := stringsOf(t, metadata, "authorization_servers")
-		if !slices.Equal(servers, []string{mdRealmIssuer}) {
-			t.Errorf("%s の authorization_servers = %v, want [%q]", testCase.resource, servers, mdRealmIssuer)
-		}
-		// 広告された認可サーバーが実際にメタデータを配っていること。
-		advertised := servers[0] + "/.well-known/oauth-authorization-server"
-		if status := fixture.reach(t, http.MethodGet, advertised); status != http.StatusOK {
-			t.Errorf("広告された authorization_servers の %q が status=%d を返した", advertised, status)
-		}
-	}
-
-	// 登録されていないリソースと Disabled なリソースは配信の対象ではない。
-	for _, resource := range []string{"https://unregistered.example/mcp", mdDisabledResource} {
-		status := fixture.reach(t, http.MethodGet,
-			mdRealmIssuer+"/.well-known/oauth-protected-resource?resource="+url.QueryEscape(resource))
-		if status != http.StatusBadRequest {
-			t.Errorf("登録されていない、または Disabled な %q に status=%d を返した; want 400", resource, status)
-		}
-	}
-}
-
-// 対する Protected Resource Metadata と `account`、`management`、SCIM の各スコープ、
-// 対応する `bearer_methods_supported` を公開する。
-//
-// この標準要件は 3 つのことを言っている。未指定のときの対象が realm の IdMagic API であること、
-// 3 系統のスコープを載せること、対応する提示方法を載せることである。
-//
-// スコープは 3 系統からそれぞれ標本を取って読む。`AllScopes()` をそのまま期待値に
-// 写すと、製品と同じ式を 2 度書くだけになり、どれか 1 系統が落ちても気づかない。
-//
-// `bearer_methods_supported` は、載っている名前だけでなく、その方法が実際に通ることを
-// 対で読む。`header` と書いてあるのにヘッダー提示が通らない実装は、宣言だけを見ている
-// 限り区別できない。
-//
-//spec:covers RFC9728-IDMAGIC-API (required): `resource` が未指定であれば、realm の IdMagic API に
-func TestProtectedResourceMetadataWithoutAResourceDescribesTheRealmApi(t *testing.T) {
-	t.Parallel()
-	fixture := newMetadataFixture(t)
-
-	metadata := fixture.document(t, "/.well-known/oauth-protected-resource", nil)
-
-	if got := stringOf(t, metadata, "resource"); got != mdRealmIssuer {
-		t.Errorf("resource = %q, want realm の IdMagic API %q", got, mdRealmIssuer)
-	}
-	if servers := stringsOf(t, metadata, "authorization_servers"); !slices.Equal(servers, []string{mdRealmIssuer}) {
-		t.Errorf("authorization_servers = %v, want [%q]", servers, mdRealmIssuer)
-	}
-
-	scopes := stringsOf(t, metadata, "scopes_supported")
-	if missing := mdMissingScopes(scopes, apiTokenScopeSample); len(missing) > 0 {
-		t.Errorf("scopes_supported に %v が無い: %v", missing, scopes)
-	}
-
-	methods := stringsOf(t, metadata, "bearer_methods_supported")
-	if !slices.Contains(methods, "header") {
-		t.Fatalf("bearer_methods_supported に header が無い: %v", methods)
-	}
-
-	// 広告した提示方法が実際に通ること。
-	tokens := fixture.tokens(t)
-	userinfo := fixture.bearerJSON(t, http.MethodGet, mdRealmIssuer+"/userinfo", tokens.AccessToken)
-	if userinfo["sub"] != mdUserID {
-		t.Errorf("header 提示でリソースへ届かなかった: %#v", userinfo)
-	}
-}
-
-// `403 insufficient_scope` レスポンスでは、当該 realm の Protected Resource Metadata URL を
-// `resource_metadata` 認証パラメーターで提示する。
-//
-// この標準要件は 2 つの応答を名指ししているので、2 つとも読む。片方だけを観測すると、拒否の分岐が
-// 2 本あるうち 1 本にしか付けていない実装を見逃す。
-//
-// 提示された URL は、それ自体が Protected Resource Metadata を返すところまで読む。
-// この認証パラメーターの目的は、トークンを持たないクライアントに次の一手を教えることに
-// あるので、辿れない URL では標準要件の言うことが果たされない。
-//
-//spec:covers RFC9728-CHALLENGE (required): ベアラー保護リソースの `401 invalid_token` と
-//spec:covers EX-OAUTH2-044-01, EX-OAUTH2-044-02: 401 と 403 の WWW-Authenticate は、error と必要なスコープ、および辿れる resource_metadata URL を引用符付きの auth-param として運ぶ。
-func TestBearerChallengesPointAtTheRealmProtectedResourceMetadata(t *testing.T) {
-	t.Parallel()
-	fixture := newMetadataFixture(t)
-	tokens := fixture.tokens(t)
-
-	for _, testCase := range []struct {
-		name       string
-		path       string
-		token      string
-		wantStatus int
-		wantError  string
-		// wantScope は insufficient_scope のときだけ立てる。不足したスコープを
-		// 名乗らない challenge は、クライアントに次の一手を教えられない。
-		wantScope string
-	}{
-		{
-			// 検証できないトークンの提示。
-			name: "invalid_token", path: "/api/auth/account", token: "not.a.valid.token",
-			wantStatus: http.StatusUnauthorized, wantError: "invalid_token",
-		},
-		{
-			// 有効だが、この API が要求するスコープを持たないトークンの提示。
-			name: "insufficient_scope", path: "/api/admin/v1/clients", token: tokens.AccessToken,
-			wantStatus: http.StatusForbidden, wantError: "insufficient_scope",
-			wantScope: "idmagic.admin",
-		},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			status, header := fixture.challenge(t, testCase.path, testCase.token)
-			if status != testCase.wantStatus {
-				t.Fatalf("status = %d, want %d (challenge=%q)", status, testCase.wantStatus, header)
-			}
-			if got := challengeParameter(t, header, "error"); got != testCase.wantError {
-				t.Fatalf("error = %q, want %q (challenge=%q)", got, testCase.wantError, header)
-			}
-			if got := challengeParameter(t, header, "scope"); got != testCase.wantScope {
-				t.Fatalf("scope = %q, want %q (challenge=%q)", got, testCase.wantScope, header)
-			}
-
-			advertised := challengeParameter(t, header, "resource_metadata")
-			want := mdRealmIssuer + "/.well-known/oauth-protected-resource"
-			if advertised != want {
-				t.Fatalf("resource_metadata = %q, want %q", advertised, want)
-			}
-
-			// 提示された URL が実際に当の realm の文書を返すこと。
-			metadata := getJSON[map[string]any](t, http.DefaultClient,
-				strings.Replace(advertised, mdRealmIssuer, fixture.base, 1))
-			if got := stringOf(t, metadata, "resource"); got != mdRealmIssuer {
-				t.Errorf("提示された URL が返した resource = %q, want %q", got, mdRealmIssuer)
-			}
-		})
 	}
 }
