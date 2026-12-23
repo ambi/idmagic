@@ -3,10 +3,12 @@ import {
   compareTables,
   declaredTables,
   describedTables,
+  diagramEntities,
   misplacedTables,
   SHARED_INFRASTRUCTURE_OWNER,
   sqlComments,
   tableOwners,
+  undrawnTables,
 } from './schema-tables.ts'
 
 const SQL = [
@@ -299,6 +301,36 @@ describe('compareTables', () => {
     expect(compareTables([], []).map((finding) => finding.message)).toEqual([
       'the schema declares no table',
     ])
+  })
+})
+
+describe('undrawnTables', () => {
+  const declared = declaredTables(SQL)
+  const diagram = (entities: string[]) =>
+    [
+      '```mermaid',
+      'erDiagram',
+      ...entities.flatMap((name) => [`    ${name} {`, '    }']),
+      '```',
+    ].join('\n')
+
+  it('accepts ER diagrams that draw every declared table', () => {
+    const names = declared.map((table) => table.name)
+    const markdown = `${diagram(names.slice(0, 1))}\n\n${diagram(names.slice(1))}`
+    expect(undrawnTables(declared, diagramEntities(markdown))).toEqual([])
+  })
+
+  it('reports a declared table no ER diagram draws', () => {
+    const names = declared.map((table) => table.name).filter((name) => name !== 'users')
+    expect(
+      undrawnTables(declared, diagramEntities(diagram(names))).map((finding) => finding.message),
+    ).toEqual(['users is declared in the schema but no ER diagram draws it'])
+  })
+
+  it('does not read an entity-like line outside an ER diagram', () => {
+    const names = declared.map((table) => table.name)
+    const markdown = ['```text', ...names.map((name) => `    ${name} {`), '```'].join('\n')
+    expect(diagramEntities(markdown)).toEqual(new Set())
   })
 })
 

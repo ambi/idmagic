@@ -1,7 +1,8 @@
 /**
  * データベース設計のテーブル一覧が、物理スキーマの宣言と一致することを確かめる。
  *
- * テーブル名の集合、永続テーブルであること、`tenant_id` の区分を SQL と照合する。
+ * テーブル名の集合、永続テーブルであること、`tenant_id` の区分を SQL と照合し、
+ * すべてのテーブルがいずれかの ER 図に描かれていることを確かめる。
  * 役割は判断を書いた列であり、SQL からは決まらない。
  * 所有モジュールは宣言として読み、境界検査がクエリの書き込み先と照合する。
  */
@@ -169,6 +170,37 @@ export function compareTables(
     }
   }
   return findings
+}
+
+/** Mermaid の `erDiagram` のブロックに描かれたエンティティの名前。 */
+export function diagramEntities(markdown: string): Set<string> {
+  const entities = new Set<string>()
+  let fence: 'other' | 'mermaid' | 'er' | undefined
+  for (const line of markdown.split('\n')) {
+    if (line.startsWith('```')) {
+      fence = fence ? undefined : line.trim() === '```mermaid' ? 'mermaid' : 'other'
+      continue
+    }
+    if (fence === 'mermaid' && line.trim() === 'erDiagram') {
+      fence = 'er'
+      continue
+    }
+    const entity = fence === 'er' ? line.match(/^\s+([a-z0-9_]+) \{/) : null
+    if (entity?.[1]) entities.add(entity[1])
+  }
+  return entities
+}
+
+/** 物理スキーマが宣言するのに、どの ER 図にも描かれていないテーブル。 */
+export function undrawnTables(
+  declared: readonly DeclaredTable[],
+  entities: ReadonlySet<string>,
+): Finding[] {
+  return declared
+    .filter((table) => !entities.has(table.name))
+    .map((table) => ({
+      message: `${table.name} is declared in the schema but no ER diagram draws it`,
+    }))
 }
 
 /** 共通基盤のテーブルを置く区分。共有ライブラリは、ほかのモジュールが前提にする基盤に当たる。 */
