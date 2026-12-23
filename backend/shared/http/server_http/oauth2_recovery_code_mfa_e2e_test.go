@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 //spec:covers REQ-AUTHENTICATION-036: 復旧コードで成立した第二要素が MFA の要求を満たすことを、製品の
 // 正式な入口から通しで観測する。TOTP 認証器を失った利用者にとって復旧コードが唯一の経路

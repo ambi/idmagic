@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 // ブラウザー経路の MFA 登録 (POST /api/auth/mfa/enrollment/totp/{start,confirm}) が、
 // 「登録が許可されていない」と「既に登録済み」を別の code で返すことを固定する。

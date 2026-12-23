@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 import (
 	"crypto/ecdsa"

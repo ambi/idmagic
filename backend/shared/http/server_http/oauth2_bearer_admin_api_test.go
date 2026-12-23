@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 // OIDC RP 化した portal が提示する Bearer access token を
 // resource server として受理する経路を /api/admin/v1/policy/roles 経由で検証する。

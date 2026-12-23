@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 // Application ごとのサインインポリシー (REQ-APPLICATION-009) と、テナントデフォルトの
 // サインインポリシー (REQ-APPLICATION-010) の強制点は OAuth2.Authorize である。
