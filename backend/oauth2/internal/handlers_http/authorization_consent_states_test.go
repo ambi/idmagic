@@ -16,7 +16,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -64,7 +63,7 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			codes := &countingCodeStore{AuthorizationCodeStore: oauth2memory.NewAuthorizationCodeStore()}
 			consents := oauth2memory.NewConsentRepository()
 			authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
-			e, events := newAuthorizeTestServer(t, authn, nil, func(d *httpadapter.Deps) {
+			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
 			})
 			response := runAuthorize(t, e, authorizeQuery(nil))
@@ -141,7 +140,7 @@ func TestAuthorizationConsentStateProgression(t *testing.T) {
 			authn := &authdomain.AuthenticationContext{
 				UserID: "alice", SessionID: "session-alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, ACR: "urn:pwd",
 			}
-			e, events := newAuthorizeTestServer(t, authn, nil, func(d *httpadapter.Deps) {
+			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
 			})
 			response := runAuthorize(t, e, authorizeQuery(url.Values{"state": {"consent-state"}}))
@@ -243,7 +242,7 @@ func TestConsentedAuthorizationResumesWithoutRequestingConsentAgain(t *testing.T
 			ctx := context.Background()
 			requests := &consentStateStore{AuthorizationRequestStore: oauth2memory.NewAuthorizationRequestStore(), share: tc.share}
 			authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
-			e, _ := newAuthorizeTestServer(t, authn, nil, func(d *httpadapter.Deps) { d.OAuth2.RequestStore = requests })
+			e, _ := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) { d.OAuth2.RequestStore = requests })
 			response := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"consent"}}))
 			if err := requests.UpdateState(ctx, requests.id, spec.AuthFlowConsented); err != nil {
 				t.Fatal(err)

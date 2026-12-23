@@ -19,7 +19,6 @@ import (
 	approvalmemory "github.com/ambi/idmagic/backend/oauth2/internal/approval/db_memory"
 	approvaldomain "github.com/ambi/idmagic/backend/oauth2/internal/approval/domain"
 	oauthmemory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
@@ -53,7 +52,7 @@ func TestBackchannelAuthenticateCreatesPendingRequest(t *testing.T) {
 	})
 	store := approvalmemory.NewApprovalRequestStore()
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo,
 		OAuth2:       oauth2.Module{ClientRepo: clientRepo, ApprovalRequestStore: store},
 		IdManagement: idmanagement.Module{UserRepo: userRepo},
@@ -121,7 +120,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "alice-id", AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
 	events := &[]spec.DomainEvent{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo, AuthnResolver: authn,
 		Emit:         func(event spec.DomainEvent) { *events = append(*events, event) },
 		OAuth2:       oauth2.Module{ClientRepo: clientRepo, ApprovalRequestStore: store},
@@ -231,7 +230,7 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 		UserID: "alice", AuthTime: now.Unix(), StepUpAt: now.Unix(),
 	}}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo,
 		OAuth2:        oauth2.Module{ApprovalRequestStore: store},
 		AuthnResolver: authn,

@@ -23,7 +23,6 @@ import (
 	memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/labstack/echo/v5"
@@ -78,7 +77,7 @@ func TestUserInfoInternalErrors(t *testing.T) {
 				beforeUser, _ := users.FindBySubIncludingDeleted(t.Context(), user.ID)
 				beforeClient, _ := clients.FindByID(t.Context(), client.TenantID, client.ClientID)
 				e := echo.New()
-				httpadapter.Register(e, httpadapter.Deps{
+				registerOAuth2Server(e, serverDeps{
 					Issuer: "http://test", UserRepo: users, TokenIntrospector: intro,
 					OAuth2: oauth2.Module{ClientRepo: clients},
 				})

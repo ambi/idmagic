@@ -31,7 +31,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	cryptoadapter "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -72,13 +71,13 @@ func newHintTestServer(t *testing.T) hintTestServer {
 	refreshStore := oauth2memory.NewRefreshTokenStore()
 
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test",
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, RefreshStore: refreshStore,
 			TokenIssuer: signer, TokenIntrospector: signer, IDTokenHintVerifier: signer,
 		},
-		Authentication: authentication.Module{SessionManager: authentication.Module{SessionStore: sessionStore}.NewSessionManager()},
+		LoginSessions: authentication.Module{SessionManager: authentication.Module{SessionStore: sessionStore}.NewSessionManager()}.LogoutSessions(nil),
 	})
 	return hintTestServer{
 		e: e, signer: signer, keyStore: ks,

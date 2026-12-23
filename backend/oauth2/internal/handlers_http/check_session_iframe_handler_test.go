@@ -21,8 +21,6 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-
 	"github.com/labstack/echo/v5"
 )
 
@@ -30,9 +28,9 @@ func newCheckSessionIframeServer() (*echo.Echo, sessionports.SessionStore) {
 	store := authentication.NewMemoryModule(nil).SessionStore
 	sm := authentication.Module{SessionStore: store}.NewSessionManager()
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:         "http://idp.test",
-		Authentication: authentication.Module{SessionManager: sm, AuthnResolver: sm},
+	registerOAuth2Server(e, serverDeps{
+		Issuer:        "http://idp.test",
+		AuthnResolver: sm,
 	})
 	return e, store
 }

@@ -17,7 +17,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	approvaldomain "github.com/ambi/idmagic/backend/oauth2/internal/approval/domain"
 	oauthmemory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -33,7 +32,7 @@ func impactAdmin(t *testing.T, module oauth2.Module) (*echo.Echo, *[]map[string]
 	}
 	events := []map[string]any{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{Issuer: "http://idp.test", UserRepo: users, OAuth2: module, AuthnResolver: authentication.DemoHeaderResolver{}, Emit: func(event spec.DomainEvent) {
+	registerOAuth2Server(e, serverDeps{Issuer: "http://idp.test", UserRepo: users, OAuth2: module, AuthnResolver: authentication.DemoHeaderResolver{}, Emit: func(event spec.DomainEvent) {
 		if event.EventType() != "PermissionImpactChanged" {
 			return
 		}
@@ -146,7 +145,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	payload["scope_hints"] = map[string]any{"openid": hint}
 	impactBody(t, adminJSONRequest(t, admin, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
 	requests := &consentStateStore{AuthorizationRequestStore: oauthmemory.NewAuthorizationRequestStore()}
-	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *httpadapter.Deps) {
+	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *serverDeps) {
 		d.OAuth2.RequestStore = requests
 		d.OAuth2.McpResourceServerRepo = module.McpResourceServerRepo
 		d.OAuth2.AuthzDetailTypeRepo = module.AuthzDetailTypeRepo

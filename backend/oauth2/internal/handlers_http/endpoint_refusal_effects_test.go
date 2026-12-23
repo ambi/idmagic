@@ -35,7 +35,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	devicedomain "github.com/ambi/idmagic/backend/oauth2/internal/device/domain"
 	deviceports "github.com/ambi/idmagic/backend/oauth2/internal/device/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -106,7 +105,7 @@ type endpointFixture struct {
 	approval *countingApprovalStore
 }
 
-func newEndpointServer(t *testing.T, options ...func(*httpadapter.Deps)) *endpointFixture {
+func newEndpointServer(t *testing.T, options ...func(*serverDeps)) *endpointFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -167,7 +166,7 @@ func newEndpointServer(t *testing.T, options ...func(*httpadapter.Deps)) *endpoi
 		devices:  &countingDeviceCodeStore{DeviceCodeStore: oauth2memory.NewDeviceCodeStore()},
 		approval: &countingApprovalStore{ApprovalRequestStore: oauth2memory.NewApprovalRequestStore()},
 	}
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer: "http://test", TenantRepo: tenants,
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: oauth2memory.NewConsentRepository(),
@@ -181,7 +180,7 @@ func newEndpointServer(t *testing.T, options ...func(*httpadapter.Deps)) *endpoi
 	for _, option := range options {
 		option(&deps)
 	}
-	httpadapter.Register(fixture.e, deps)
+	registerOAuth2Server(fixture.e, deps)
 	return fixture
 }
 

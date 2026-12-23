@@ -24,7 +24,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -118,7 +117,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 	consents := oauth2memory.NewConsentRepository()
 	events := &[]spec.DomainEvent{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer:     delegationIssuer,
 		TenantRepo: tenancyModule.TenantRepo,
 		Tenancy:    tenancy.Module{QuotaRepo: tenancyModule.QuotaRepo},

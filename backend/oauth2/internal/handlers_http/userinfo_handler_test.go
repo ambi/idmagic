@@ -36,7 +36,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	tokensJOSE "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -72,7 +71,7 @@ func TestUserInfoAppliesClientClaimMappingPolicy(t *testing.T) {
 	})
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: "user-alice", Scope: "openid", ClientID: "claim-client"}}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", UserRepo: users, TokenIntrospector: intro,
 		OAuth2: oauth2.Module{ClientRepo: clients},
 	})
@@ -171,7 +170,7 @@ func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 	}}
 
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", UserRepo: userRepo,
 		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
 		TokenIntrospector: intro,
@@ -249,7 +248,7 @@ func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 	tenantRepo := newSingleTenantRepo()
 
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer:     "http://test",
 		TenantRepo: tenantRepo, UserRepo: userRepo,
 		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
@@ -342,7 +341,7 @@ func newUserInfoServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDeny
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	})
 	e := echo.New()
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer: "http://test", UserRepo: userRepo,
 		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
 		TokenIntrospector: intro,
@@ -350,7 +349,7 @@ func newUserInfoServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDeny
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
 	}
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 	return e
 }
 
@@ -550,7 +549,7 @@ func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 	}}
 
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", UserRepo: userRepo,
 		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
 		TokenIntrospector: intro,

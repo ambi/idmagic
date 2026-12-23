@@ -23,7 +23,6 @@ import (
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
@@ -47,7 +46,7 @@ func tenantContext(id string) context.Context {
 	}, "https://idp.example/realms/"+id, "/realms/"+id)
 }
 
-func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFixture {
+func newDeviceServer(t *testing.T, options ...func(*serverDeps)) deviceFixture {
 	t.Helper()
 	clientRepo := oauth2memory.NewClientRepository()
 	// テスト用クライアントをシード
@@ -80,7 +79,7 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 		t.Fatal(err)
 	}
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer:     "http://test",
 		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
 		OAuth2: oauth2.Module{
@@ -101,7 +100,7 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 	for _, option := range options {
 		option(&deps)
 	}
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 
 	return deviceFixture{
 		e:           e,

@@ -26,7 +26,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -89,7 +88,7 @@ func newTokenServer(t *testing.T) tokenFixture {
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 
 	e := echo.New()
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer:     "http://test",
 		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
 		OAuth2: oauth2.Module{
@@ -109,7 +108,7 @@ func newTokenServer(t *testing.T) tokenFixture {
 		Status: tenancydomain.TenantStatusActive,
 	})
 
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 
 	return tokenFixture{
 		e:                     e,

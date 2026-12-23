@@ -31,8 +31,6 @@ import (
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	deviceusecases "github.com/ambi/idmagic/backend/oauth2/internal/device/usecases"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -69,7 +67,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 
 	e := echo.New()
 	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo,
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: refreshStore,
@@ -83,7 +81,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 	}); err != nil {
 		t.Fatal(err)
 	}
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 
 	// device_authorization + 承認 (usecase を直接呼び出し、HTTP フォームは token 交換だけに絞る)。
 	authOut, err := deviceusecases.RequestDeviceAuthorization(testing_tenant.Default(t.Context()), deviceusecases.DeviceAuthorizationDeps{

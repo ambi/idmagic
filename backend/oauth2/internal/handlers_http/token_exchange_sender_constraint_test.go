@@ -12,7 +12,6 @@ import (
 	"time"
 
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
@@ -41,7 +40,7 @@ func (k exchDPoPKey) proof(t *testing.T, jti string) string {
 
 func newDPoPTokenExchangeServer(t *testing.T) string {
 	t.Helper()
-	return newTokenExchangeServer(t, func(deps *httpadapter.Deps) {
+	return newTokenExchangeServer(t, func(deps *serverDeps) {
 		deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
 		server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
 		if err != nil || server == nil {
@@ -62,7 +61,7 @@ func TestResourceDPoPPolicyAtTokenEndpoint(t *testing.T) {
 			name = map[bool]string{true: "required", false: "bearer"}[*required]
 		}
 		t.Run(name, func(t *testing.T) {
-			base := newTokenExchangeServer(t, func(deps *httpadapter.Deps) {
+			base := newTokenExchangeServer(t, func(deps *serverDeps) {
 				deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
 				server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
 				if err != nil || server == nil {

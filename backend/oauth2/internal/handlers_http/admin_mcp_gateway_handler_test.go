@@ -20,7 +20,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -80,7 +79,7 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	deps := httpadapter.Deps{
+	deps := serverDeps{
 		Issuer: "http://idp.test",
 		Emit:   func(spec.DomainEvent) {}, UserRepo: users,
 		OAuth2:        oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients},
@@ -94,7 +93,7 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		deps.KeyStore = keyStore
 	}
 	e := echo.New()
-	httpadapter.Register(e, deps)
+	registerOAuth2Server(e, deps)
 	csrf, cookie := adminCSRF(t, e)
 	return &gatewayAdminFixture{e: e, csrf: csrf, cookie: cookie, servers: servers, gateways: deps.OAuth2.McpGatewayRepo}
 }

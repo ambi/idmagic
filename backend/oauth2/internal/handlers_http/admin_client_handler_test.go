@@ -31,7 +31,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -343,7 +342,7 @@ func newAdminOAuth2ClientHandlerUsingModule(t *testing.T, module oauth2.Module, 
 	})
 	events := []spec.DomainEvent{}
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://idp.test",
 
 		Emit: func(event spec.DomainEvent) {

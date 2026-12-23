@@ -1,4 +1,4 @@
-package handlers_http_test
+package server_http_test
 
 import (
 	"bytes"
@@ -22,8 +22,8 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	"github.com/ambi/idmagic/backend/oauth2"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -118,8 +118,8 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	}
 	auth.WebAuthnRP = rp
 	f := &transactionErrorFixture{
-		requests: &transactionFailureStore{AuthorizationRequestStore: memory.NewAuthorizationRequestStore()}, auth: auth,
-		codes: &transactionCodeStore{AuthorizationCodeStore: memory.NewAuthorizationCodeStore()}, user: user,
+		requests: &transactionFailureStore{AuthorizationRequestStore: oauth2.NewMemoryModule().RequestStore}, auth: auth,
+		codes: &transactionCodeStore{AuthorizationCodeStore: oauth2.NewMemoryModule().CodeStore}, user: user,
 		cookie: authentication.SessionCookie + "=" + session.SessionID,
 		users:  func() (*userdomain.User, error) { return users.FindBySub(ctx, user.ID) },
 	}

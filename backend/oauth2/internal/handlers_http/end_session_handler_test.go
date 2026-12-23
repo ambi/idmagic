@@ -22,7 +22,6 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -50,7 +49,7 @@ func newEndSessionServer(t *testing.T) *echo.Echo {
 		CreatedAt:                time.Now().UTC(),
 	})
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
+	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://test", OAuth2: oauth2.Module{ClientRepo: clientRepo},
 	})
 	return e
