@@ -1330,7 +1330,7 @@ op GetAdminMcpGateway(
   @path id: string
 ): AdminMcpGatewaySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError404 | McpResourceServerTemporarilyUnavailable;
 
-@doc("管理者が、自身のテナントに McpGateway を登録する（REQ-OAUTH2-127）。")
+@doc("管理者が、自身のテナントに McpGateway を登録する（REQ-OAUTH2-127）。`upstream_oauth` の上流を API アクセストークンで保存するには `connectors:write` も要る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("CreateAdminMcpGateway")
 @route("/api/admin/v1/mcp-gateways")

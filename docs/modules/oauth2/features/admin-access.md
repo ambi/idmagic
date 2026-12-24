@@ -85,7 +85,7 @@
 - `token_exchange` の中継で上流の URL を `resource` に持つ接続先がテナントにないとき、OAuth2 は、上流の URL を `resource` にし、DPoP の束縛を必須にした接続先を、同じ保存で作る。
 - 管理者が `upstream_oauth` の中継に `connector` を指定したとき、OAuth2 は、[REQ-UPSTREAMOAUTH-001](../../upstream-oauth/features/connector.md#req-upstreamoauth-001-管理者は検証を通ったコネクタを管理できクライアントシークレットは応答に現れない) の検証を通ったコネクタを UpstreamOAuth に作らせ、上流に結び、クライアントシークレットを応答に含めない。
 - `relay` と `resource` の両方を持つ作成か、`relay` を持つ更新を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
-- `connector` を `connector_id` か `token_exchange` と同時に指定した場合と、`connector` がコネクタの検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
+- `connector` を `connector_id` か `token_exchange` と同時に指定したか、`connector` がコネクタの検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
 - `connector` と同じ名前のコネクタがテナントにある場合、OAuth2 は、409 と `connector_conflict` で拒否し、何も保存しない。
 - コネクタを作った後に中継の保存が失敗した場合、OAuth2 は、作ったコネクタを消してから拒否する。
 - 中継の公開パス、上流の URL、認証の方式、規則が Gateway の上流の検証（REQ-OAUTH2-091、REQ-OAUTH2-123、REQ-OAUTH2-127、REQ-OAUTH2-135）を通らない場合、OAuth2 は、Gateway の保存と同じ状態とエラーで拒否し、接続先、Gateway、クライアントのどれも保存しない。
@@ -109,7 +109,7 @@
 #### REQ-OAUTH2-137 接続先は DPoP の束縛を求めるかを持つ
 
 - 管理者が接続先を作成または更新するとき、OAuth2 は、`dpop_bound_access_tokens_required` を真偽値として保存し、一覧と詳細の応答に含める。
-- 作成で省略したとき、OAuth2 は、`resource` の保護リソースのメタデータ（RFC 9728）を読み、`resource` が登録の値と一致し、`dpop_bound_access_tokens_required` が真であるときだけ必須とし、それ以外は不要として保存する。
+- 作成で省略したとき、OAuth2 は、`resource` の保護リソースのメタデータ（RFC 9728）を読み、`resource` が登録の値と一致し、`dpop_bound_access_tokens_required` が真である登録だけを必須とし、それ以外を不要として保存する。
 - メタデータを読むとき、OAuth2 は、[REQ-OAUTH2-095](#req-oauth2-095-公開された-mcp-サーバーからの取得は-prm-が-idmagic-を信頼すると宣言した宛先へだけ一覧取得用のトークンを送る) と同じ URL の順と宛先の制限に従い、資格情報を送らず、5 秒で打ち切る。
 - `relay` のある作成で省略したとき、OAuth2 は、メタデータを読まずに不要として保存する。
 - 属性を持たない既存の登録では、OAuth2 は、DPoP の束縛を必須として扱う。
@@ -145,7 +145,8 @@
 - 存在しない Gateway の取得か更新を受けた場合、OAuth2 は、404 と `mcp_gateway_not_found` で拒否する。
 - Gateway を読んだ後に別の要求が Gateway を変更か削除した場合、OAuth2 は、409 と `mcp_gateway_conflict` で古い更新を拒否する。
 - 別テナントの Gateway の取得、更新、削除を受けたとき、OAuth2 は、存在しない Gateway と同じに扱い、Gateway を変えない。
-- `upstream_oauth` の上流を持つ本文を、`connectors:write` を持たない API アクセストークンで受けた場合、OAuth2 は、403 と `insufficient_scope` で拒否し、何も保存しない。接続先の作成の `relay` にも同じ条件を適用する。
+- `upstream_oauth` の上流を持つ本文を、`connectors:write` を持たない API アクセストークンで受けた場合、OAuth2 は、403 と `insufficient_scope` で拒否し、何も保存しない。
+- `upstream_oauth` の `relay` を持つ接続先の作成を、`connectors:write` を持たない API アクセストークンで受けた場合、OAuth2 は、403 と `insufficient_scope` で拒否し、何も保存しない。
 - 管理者がゲートウェイ コンソールを開いたとき、OAuth2 は、中継する MCP サーバー、集約、自分で運用するゲートウェイを別の画面に示し、マネージド型の Gateway を選ばせない。
 - 管理者がセルフホスト型の Gateway の画面で上流を加えるとき、OAuth2 は、公開パスと接続先を示し、接続先を新しく作るか、どの上流にも対応していない既存の接続先から選ばせる。
 - **判断**：`upstream_oauth` の上流の保存に `connectors:write` を求める。上流の URL は本人の外部サービスのトークンの送信先を決めるので、コネクタを変えられないトークンに送信先だけを変えさせない。
