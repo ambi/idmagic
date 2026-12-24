@@ -5,10 +5,8 @@ import (
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,59 +16,6 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/workloadidentity"
 )
-
-//spec:covers REQ-WORKLOADIDENTITY-020: 外部の JWKS URI を登録と更新で保存し、取得元の重複、欠落、Discovery の失敗を拒否する。
-func TestWAGAdminSavesRemoteKeySource(t *testing.T) {
-	t.Parallel()
-	f := newWAGFixture(t, stack.WithWAGRemoteKeys(workloadidentity.WAGRemoteKeys{
-		Discover: func(context.Context, string) (string, error) { return "", errors.New("metadata issuer mismatch") },
-	}))
-	const uri = "https://keys.example.test/tenant/jwks"
-	registration := func(source map[string]any) map[string]any {
-		value := map[string]any{
-			"name": "Remote WAG keys", "issuer": "https://identity.example.test/issuers/iss_sample", "profile": "claude_managed_agents",
-			"policies": []map[string]any{{"resource": wagResource, "scopes": []string{wagScope}}},
-		}
-		maps.Copy(value, source)
-		return value
-	}
-	provider := requireWAGStatus(t, f.admin(wagRealm, http.MethodPost, wagProvidersPath, registration(map[string]any{"jwks_uri": uri})), http.StatusCreated)
-	path := wagProvidersPath + "/" + provider["id"].(string)
-	read := requireWAGStatus(t, f.admin(wagRealm, http.MethodGet, path, nil), http.StatusOK)
-	if read["jwks_uri"] != uri || read["profile"] != "claude_managed_agents" {
-		t.Fatalf("remote registration = %+v", read)
-	}
-	const rotatedURI = "https://keys.example.test/tenant/rotated"
-	updated := requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"jwks_uri": rotatedURI}), http.StatusOK)
-	if updated["jwks_uri"] != rotatedURI {
-		t.Fatalf("updated registration = %+v", updated)
-	}
-
-	for _, tc := range []struct {
-		name   string
-		method string
-		path   string
-		body   map[string]any
-	}{
-		{"missing key source", http.MethodPost, wagProvidersPath, registration(nil)},
-		{"inline and remote keys", http.MethodPost, wagProvidersPath, registration(map[string]any{"jwks_uri": uri, "jwks": map[string]any{"keys": []any{}}})},
-		{"remote and discovered keys", http.MethodPost, wagProvidersPath, registration(map[string]any{"jwks_uri": uri, "discover_jwks": true})},
-		{"discovery set to false", http.MethodPost, wagProvidersPath, registration(map[string]any{"discover_jwks": false})},
-		{"failed discovery", http.MethodPost, wagProvidersPath, registration(map[string]any{"discover_jwks": true})},
-		{"insecure key URI", http.MethodPost, wagProvidersPath, registration(map[string]any{"jwks_uri": "http://keys.example.test/jwks"})},
-		{"failed discovery on update", http.MethodPatch, path, map[string]any{"discover_jwks": true}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			refusal := requireWAGStatus(t, f.admin(wagRealm, tc.method, tc.path, tc.body), http.StatusBadRequest)
-			if typ, _ := refusal["type"].(string); !strings.HasSuffix(typ, ":invalid_request") {
-				t.Fatalf("refusal = %+v", refusal)
-			}
-		})
-	}
-	if read := requireWAGStatus(t, f.admin(wagRealm, http.MethodGet, path, nil), http.StatusOK); read["jwks_uri"] != rotatedURI {
-		t.Fatalf("refused update changed the registration: %+v", read)
-	}
-}
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-WORKLOADIDENTITY-022, REQ-WORKLOADIDENTITY-023
 func TestWAGClaudeManagedAgentsExchangesAcrossKeyRotation(t *testing.T) {

@@ -315,7 +315,7 @@ func TestMcpGatewayClaimsApprovalOnlyWhenTheConditionRequiresIt(t *testing.T) {
 	t.Parallel()
 	f := newMcpApprovalFixture(t, true)
 	gateway := f.gateway(t)
-	ordinaryToken := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
+	ordinaryToken := f.resourceToken(t, f.clientID, nil)
 	status, body := f.call(t, gateway, ordinaryToken, "execute", `{"amount":80,"currency":"JPY"}`, 1)
 	if status != http.StatusOK {
 		t.Fatalf("ordinary call: %d %s", status, body)
@@ -380,7 +380,7 @@ func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
 	t.Parallel()
 	f := newMcpApprovalFixture(t)
 	gateway := f.gateway(t)
-	ordinaryToken := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
+	ordinaryToken := f.resourceToken(t, f.clientID, nil)
 
 	status, header, body := f.callWithHeader(t, gateway, ordinaryToken, "execute", `{"currency":"JPY","amount":100}`, 1)
 	if status != http.StatusForbidden {
@@ -472,59 +472,6 @@ func (f *mcpApprovalFixture) genericClientTokenFor(t *testing.T, subject string)
 		t.Fatal(err)
 	}
 	return token
-}
-
-//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-093: PEP の資格情報と他人の承認 ID で他人の承認を起票または消費できない。
-func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
-	t.Parallel()
-	f := newMcpApprovalFixture(t)
-	ctx := f.tenantContext()
-	server, err := f.s.McpResourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, agentRevocationResource)
-	if err != nil || server == nil {
-		t.Fatalf("resource server: %v %v", server, err)
-	}
-	f.grantGatewayStage(t, server.ID, "user", stack.AdminUserID)
-	userToken := f.genericClientToken(t)
-	otherToken := f.genericClientTokenFor(t, stack.AdminUserID)
-	form := approvedForm(userToken, "start", approvedParameters)
-	form.Set("approval_start", "true")
-	form.Set("subject", stack.AdminUserID)
-	w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
-	if w.Code != http.StatusOK {
-		t.Fatalf("start: %d %v", w.Code, body)
-	}
-	requireReason(t, body, oauthdomain.ReasonApprovalPending)
-	started := body["approval_request"].(map[string]any)
-	id := started["id"].(string)
-	stored, err := f.s.ApprovalRequests.FindByID(ctx, id)
-	if err != nil || stored == nil || stored.UserID != stack.UserID {
-		t.Fatalf("approval belongs to the claimed subject: %v %v", stored, err)
-	}
-	if status, body := f.portal(ctx, t, http.MethodPost, "/api/account/v1/approval-requests/"+id+"/decision", map[string]any{"decision": "approve"}); status != http.StatusNoContent {
-		t.Fatalf("approval: %d %v", status, body)
-	}
-	wrong := approvedForm(otherToken, "other-use", approvedParameters)
-	wrong.Set("approval_request_id", id)
-	wrong.Set("subject", stack.UserID)
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, wrong)
-	requireReason(t, body, oauthdomain.ReasonApprovalExpired)
-	wrong.Set("approval_start", "true")
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, wrong)
-	requireReason(t, body, oauthdomain.ReasonApprovalPending)
-	otherID := body["approval_request"].(map[string]any)["id"].(string)
-	other, err := f.s.ApprovalRequests.FindByID(ctx, otherID)
-	if err != nil || other == nil || other.UserID != stack.AdminUserID || otherID == id {
-		t.Fatalf("wrong subject start: %v %v", other, err)
-	}
-	use := approvedForm(userToken, "use", approvedParameters)
-	use.Set("approval_request_id", id)
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, use)
-	if body["decision"] != true || body["approved_operation"].(map[string]any)["replayed"] != false {
-		t.Fatalf("the rightful subject could not consume the approval: %v", body)
-	}
-	use.Set("operation_key", "repeat")
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, use)
-	requireReason(t, body, oauthdomain.ReasonApprovalAlreadyUsed)
 }
 
 // portal は本人のアカウントポータルの要求を送る。セッションはパスワードと TOTP で認証済みとし、
@@ -633,33 +580,5 @@ func TestMcpGatewayLeadsAGenericClientThroughHumanApproval(t *testing.T) {
 	}
 	if strings.Contains(log, token) || strings.Contains(log, `"currency"`) || strings.Contains(log, "requestState") {
 		t.Fatalf("credentials, arguments or state logged: %s", log)
-	}
-}
-
-//spec:covers REQ-OAUTH2-093: approval_start の真偽値以外と UUID でない approval_request_id を 400 の invalid_request で拒否すること
-func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
-	t.Parallel()
-	f := newMcpApprovalFixture(t)
-	token := f.genericClientToken(t)
-	for name, change := range map[string]func(url.Values){
-		"approval_start yes":       func(form url.Values) { form.Set("approval_start", "yes") },
-		"approval_start upper":     func(form url.Values) { form.Set("approval_start", "TRUE") },
-		"approval_request_id text": func(form url.Values) { form.Set("approval_request_id", "approval-1") },
-		"approval_request_id upper": func(form url.Values) {
-			form.Set("approval_request_id", "0B6F2C8E-6A59-4F1E-9A0F-3F1D6C2B7A10")
-		},
-	} {
-		form := approvedForm(token, "k", approvedParameters)
-		change(form)
-		w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
-		if w.Code != http.StatusBadRequest || body["error"] != "invalid_request" {
-			t.Errorf("%s: status=%d body=%v", name, w.Code, body)
-		}
-	}
-	form := approvedForm(token, "k", approvedParameters)
-	form.Set("approval_start", "false")
-	form.Set("approval_request_id", "0b6f2c8e-6a59-4f1e-9a0f-3f1d6c2b7a10")
-	if w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form); w.Code != http.StatusOK || body["decision"] != false {
-		t.Fatalf("well-formed inputs: status=%d body=%v", w.Code, body)
 	}
 }

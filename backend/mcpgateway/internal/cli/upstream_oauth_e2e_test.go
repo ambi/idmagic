@@ -1,4 +1,4 @@
-package server_http_test
+package cli_test
 
 import (
 	"crypto/rand"
@@ -23,6 +23,67 @@ import (
 	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
 	"github.com/go-jose/go-jose/v4"
 )
+
+const (
+	externalAPIOrigin    = "https://api.upstream.example"
+	externalTokenURL     = "https://idp.upstream.example/token"
+	externalAuthorizeURL = "https://idp.upstream.example/authorize"
+	externalRevokeURL    = "https://idp.upstream.example/revoke"
+)
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// externalService は外部サービスの認可サーバーと API を演じる。回転した更新トークンの再送を拒否する。
+type externalService struct {
+	mu           sync.Mutex
+	refreshes    int
+	apiAuth      []string
+	refreshToken string
+	accessToken  string
+	expiresIn    int
+	// refreshDelay は更新の応答を遅らせ、並行した要求を更新に重ねる。
+	refreshDelay time.Duration
+}
+
+func (u *externalService) RoundTrip(request *http.Request) (*http.Response, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	recorder := httptest.NewRecorder()
+	switch request.URL.String() {
+	case externalTokenURL:
+		u.token(recorder, request)
+	case externalRevokeURL:
+	default:
+		u.apiAuth = append(u.apiAuth, request.Header.Get("Authorization"))
+		recorder.Header().Set("Set-Cookie", "upstream=1")
+		recorder.Header().Set("Content-Type", "application/json")
+		_, _ = recorder.WriteString(`{"ok":true}`)
+	}
+	return recorder.Result(), nil
+}
+
+func (u *externalService) token(w http.ResponseWriter, request *http.Request) {
+	_ = request.ParseForm()
+	w.Header().Set("Content-Type", "application/json")
+	if request.PostForm.Get("grant_type") == "authorization_code" {
+		u.accessToken, u.refreshToken = "upstream-access-1", "upstream-refresh-1"
+	} else {
+		if request.PostForm.Get("refresh_token") != u.refreshToken {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+			return
+		}
+		u.refreshes++
+		time.Sleep(u.refreshDelay)
+		u.accessToken, u.refreshToken = "upstream-access-refreshed", "upstream-refresh-rotated"
+	}
+	_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer","refresh_token":%q,"expires_in":%d,"scope":"read"}`,
+		u.accessToken, u.refreshToken, u.expiresIn)
+}
 
 //spec:covers REQ-UPSTREAMOAUTH-018, REQ-UPSTREAMOAUTH-016, REQ-UPSTREAMOAUTH-012, REQ-UPSTREAMOAUTH-017: 正式な設定で起動した二台の Gateway で、本人の連携、更新の排他、別人の拒否、永久削除を確認する。
 func TestSelfHostedUpstreamOAuthConnection(t *testing.T) {
@@ -112,7 +173,7 @@ upstream_oauth:
       allowed_scopes: [read]
       rules:
         - {id: mcp, method: POST, origin: %s, path_prefix: /mcp, required_scopes: [read]}
-`, issuer, resource, vaultAPIOrigin, connector, public, write("database", []byte(dsn.String())), write("keyset", keyset), write("login-secret", []byte("browser-secret")), connector, vaultAuthorizeURL, vaultTokenURL, vaultRevokeURL, write("external-secret", []byte("external-secret")), vaultAPIOrigin)))
+`, issuer, resource, externalAPIOrigin, connector, public, write("database", []byte(dsn.String())), write("keyset", keyset), write("login-secret", []byte("browser-secret")), connector, externalAuthorizeURL, externalTokenURL, externalRevokeURL, write("external-secret", []byte("external-secret")), externalAPIOrigin)))
 	if rest {
 		content, err := os.ReadFile(config)
 		if err != nil {
@@ -147,7 +208,7 @@ upstream_oauth:
 		return token
 	}
 	var nonce string
-	idmagic := managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+	idmagic := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		w := httptest.NewRecorder()
 		switch r.URL.Path {
 		case "/realms/default/.well-known/openid-configuration":
@@ -167,11 +228,11 @@ upstream_oauth:
 		}
 		return w.Result(), nil
 	})
-	upstream := &vaultUpstream{expiresIn: 1}
+	upstream := &externalService{expiresIn: 1}
 	var transport http.RoundTripper = upstream
 	if rest {
-		transport = managedMcpTransport(func(r *http.Request) (*http.Response, error) {
-			if r.URL.Host == strings.TrimPrefix(vaultAPIOrigin, "https://") && (r.Method != http.MethodGet || r.URL.Path != "/mcp/document" || r.Header.Get("Cookie") != "") {
+		transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host == strings.TrimPrefix(externalAPIOrigin, "https://") && (r.Method != http.MethodGet || r.URL.Path != "/mcp/document" || r.Header.Get("Cookie") != "") {
 				t.Errorf("unexpected REST request: %s %s", r.Method, r.URL)
 			}
 			return upstream.RoundTrip(r)
@@ -310,7 +371,7 @@ upstream_oauth:
 			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":%q,"params":{"name":%q,"arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, method, name)
 			r := httptest.NewRequest("POST", resource, strings.NewReader(body))
 			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("Mcp-Protocol-Version", mcpProtocolVersion)
+			r.Header.Set("Mcp-Protocol-Version", "2026-07-28")
 			r.Header.Set("Mcp-Method", method)
 			if method == "tools/call" {
 				r.Header.Set("Mcp-Name", name)

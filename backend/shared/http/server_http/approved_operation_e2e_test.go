@@ -67,18 +67,18 @@ func TestResourceAccessRateLimitDoesNotClaimApproval(t *testing.T) {
 	limiter := newResourceAccessLimiter(1)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	token := f.approvedToken(t)
-	if w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm("invalid", "burn", approvedParameters)); w.Code != http.StatusOK {
+	if w, _ := f.evaluate(t, approvedForm("invalid", "burn", approvedParameters)); w.Code != http.StatusOK {
 		t.Fatalf("予算の消費: %d", w.Code)
 	}
 	before := len(f.s.Events.All())
-	if w, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "blocked", approvedParameters)); w.Code != http.StatusTooManyRequests {
+	if w, _ := f.evaluate(t, approvedForm(token, "blocked", approvedParameters)); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("超過: %d", w.Code)
 	}
 	if len(f.s.Events.All()) != before {
 		t.Fatal("超過した評価がイベントを発行した")
 	}
 	limiter.now = limiter.now.Add(time.Minute)
-	w, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "first-use", approvedParameters))
+	w, body := f.evaluate(t, approvedForm(token, "first-use", approvedParameters))
 	approved, _ := body["approved_operation"].(map[string]any)
 	if w.Code != http.StatusOK || body["decision"] != true || approved["replayed"] != false {
 		t.Fatalf("未消費の承認: %d %v", w.Code, body)
@@ -152,21 +152,21 @@ func TestEvaluateApprovedOperationContract(t *testing.T) {
 	rec, authReqID := f.approve(t, agentRevocationResource)
 	token := f.exchange(t, authReqID)
 
-	_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", "{"))
+	_, body := f.evaluate(t, approvedForm(token, "k1", "{"))
 	requireReason(t, body, oauthdomain.ReasonApprovedOperationMismatch)
 
-	recorder, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+	recorder, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 	approved, _ := body["approved_operation"].(map[string]any)
 	digest, _ := approved["operation_digest"].(string)
 	if recorder.Code != http.StatusOK || body["decision"] != true || approved["approval_request_id"] != rec.ID || approved["replayed"] != false || len(digest) != 64 {
 		t.Fatalf("status=%d body=%v", recorder.Code, body)
 	}
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+	_, body = f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 	approved, _ = body["approved_operation"].(map[string]any)
 	if body["decision"] != true || approved["replayed"] != true || approved["operation_digest"] != digest {
 		t.Fatalf("再送 body=%v", body)
 	}
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k2", approvedParameters))
+	_, body = f.evaluate(t, approvedForm(token, "k2", approvedParameters))
 	requireReason(t, body, oauthdomain.ReasonApprovalAlreadyUsed)
 
 	for name, form := range map[string]url.Values{
@@ -175,7 +175,7 @@ func TestEvaluateApprovedOperationContract(t *testing.T) {
 		"制御文字":   approvedForm(token, "k\n1", approvedParameters),
 		"長すぎる引数": approvedForm(token, "k1", `{"a":"`+strings.Repeat("x", 64<<10)+`"}`),
 	} {
-		recorder, _ := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
+		recorder, _ := f.evaluate(t, form)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s: status=%d", name, recorder.Code)
 		}
@@ -188,8 +188,8 @@ func TestEvaluateApprovedOperationContract(t *testing.T) {
 func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 	t.Parallel()
 	f := newApprovedOperationFixture(t)
-	plain := f.resourceToken(t, f.clientID, agentRevocationResource, nil)
-	_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(plain, "k1", approvedParameters))
+	plain := f.resourceToken(t, f.clientID, nil)
+	_, body := f.evaluate(t, approvedForm(plain, "k1", approvedParameters))
 	// client_credentials のトークンは明細を持たないので、関係の判定の後に承認の不足として止まる。
 	requireReason(t, body, oauthdomain.ReasonApprovalRequired)
 
@@ -212,7 +212,7 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 	if strings.Contains(decodeJWTPayload(t, derived), "approval_request_id") {
 		t.Fatal("派生のトークンが承認を継承した")
 	}
-	_, body = f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(derived, "k1", approvedParameters))
+	_, body = f.evaluate(t, approvedForm(derived, "k1", approvedParameters))
 	requireReason(t, body, oauthdomain.ReasonApprovalRequired)
 }
 
@@ -234,7 +234,7 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		if err := f.s.ApprovalRequests.Save(ctx, stored); err != nil {
 			t.Fatal(err)
 		}
-		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 		requireReason(t, body, oauthdomain.ReasonApprovalExpired)
 	})
 	t.Run("記録の消失", func(t *testing.T) {
@@ -243,14 +243,14 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		if err := f.s.ApprovalRequests.DeleteAllForSub(f.tenantContext(), stack.UserID); err != nil {
 			t.Fatal(err)
 		}
-		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 		requireReason(t, body, oauthdomain.ReasonApprovalExpired)
 	})
 	t.Run("Agent の停止", func(t *testing.T) {
 		f := newApprovedOperationFixture(t)
 		token := f.approvedToken(t)
 		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
-		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 		requireReason(t, body, oauthdomain.ReasonTokenRejected)
 	})
 	t.Run("トークンの失効", func(t *testing.T) {
@@ -259,7 +259,7 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 		if status, body := f.post(t, "revoke", f.clientID, url.Values{"token": {token}}); status != http.StatusOK {
 			t.Fatalf("revoke status=%d body=%v", status, body)
 		}
-		_, body := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, approvedForm(token, "k1", approvedParameters))
+		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 		requireReason(t, body, oauthdomain.ReasonTokenRejected)
 	})
 }

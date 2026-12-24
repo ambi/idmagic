@@ -399,3 +399,14 @@ func TestPersonalApiTokenLifecycle(t *testing.T) {
 		t.Fatalf("missing csrf=%d", got.Code)
 	}
 }
+
+func decodeProblemType(t *testing.T, recorder *httptest.ResponseRecorder) string {
+	t.Helper()
+	var problem struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("problem body=%s err=%v", recorder.Body.String(), err)
+	}
+	return problem.Type
+}

@@ -20,6 +20,13 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 )
 
+const (
+	vaultAPIOrigin    = "https://api.upstream.example"
+	vaultTokenURL     = "https://idp.upstream.example/token"
+	vaultAuthorizeURL = "https://idp.upstream.example/authorize"
+	vaultRevokeURL    = "https://idp.upstream.example/revoke"
+)
+
 type managedMcpTransport func(*http.Request) (*http.Response, error)
 
 func (f managedMcpTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -674,4 +681,17 @@ func TestHostedMcpPublicSetupEnforcesAssignments(t *testing.T) {
 	if forwarded != 5 {
 		t.Fatal("disabled or cross-tenant request was forwarded")
 	}
+}
+
+func reflectStrings(value any, want ...string) bool {
+	items, ok := value.([]any)
+	if !ok || len(items) != len(want) {
+		return false
+	}
+	for index, item := range items {
+		if item != want[index] {
+			return false
+		}
+	}
+	return true
 }

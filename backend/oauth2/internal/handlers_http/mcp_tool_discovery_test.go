@@ -1,4 +1,4 @@
-package server_http_test
+package handlers_http_test
 
 import (
 	"context"
@@ -14,8 +14,9 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	ratememory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 const discoveryResource = "https://mcp.example.com/mcp"
@@ -36,7 +37,7 @@ func newDiscoveryMcpServer(issuer string) *discoveryMcpServer {
 }
 
 func (m *discoveryMcpServer) client() *http.Client {
-	return &http.Client{Transport: managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+	return &http.Client{Transport: mcpServerTransport(func(r *http.Request) (*http.Response, error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.requested = append(m.requested, r.Method+" "+r.URL.String())
@@ -78,14 +79,16 @@ func (m *discoveryMcpServer) received() ([]string, []string, []string) {
 	return slices.Clone(m.authorization), slices.Clone(m.proofs), slices.Clone(m.requested)
 }
 
-func newDiscoveryFixture(t *testing.T) (*publicSetupPath, *discoveryMcpServer, string, string) {
+func newDiscoveryFixture(t *testing.T) (*resourceAccessFixture, *discoveryMcpServer, string, string) {
 	t.Helper()
-	server := newDiscoveryMcpServer(stack.Issuer + "/realms/default")
-	f := newPublicSetupPath(t, stack.WithAudit(), stack.WithMcpToolDiscoveryHTTPClient(server.client()))
-	created := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Public files", "resource": discoveryResource, "scopes": []string{"files:read"}}, f.admin, http.StatusCreated)
-	client, _ := f.keyClient(t, "files:read", "client_credentials")
-	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public files", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "files", "resource_server_id": created["id"]}}}, f.admin, 201)
-	return f, server, setupString(t, created, "id"), "/api/admin/v1/mcp-gateways/" + setupString(t, gateway, "id") + "/upstreams/files/tool-discovery"
+	server := newDiscoveryMcpServer(stackIssuer + "/realms/default")
+	f := newResourceAccessFixture(t, routeLimitsOpen{ratememory.NewRateLimiter(nil)}, func(s *oauthStack) {
+		s.deps.OAuth2 = s.deps.OAuth2.WithMcpToolDiscoveryHTTPClient(server.client())
+	})
+	created := f.mustAdmin(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Public files", "resource": discoveryResource, "scopes": []string{"files:read"}}, http.StatusCreated)
+	f.addSecretClient(t, tenancydomain.DefaultTenantID, "files-gateway", "files-gateway-secret")
+	gateway := f.mustAdmin(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public files", "hosting": "self_hosted", "client_id": "files-gateway", "upstreams": []any{map[string]any{"path": "files", "resource_server_id": created["id"]}}}, 201)
+	return f, server, requireString(t, created, "id"), "/api/admin/v1/mcp-gateways/" + requireString(t, gateway, "id") + "/upstreams/files/tool-discovery"
 }
 
 type discoveryReplay struct{ seen map[string]bool }
@@ -103,9 +106,9 @@ func (r *discoveryReplay) RecordIfNew(_ context.Context, jti string, _ int, _ ti
 func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 	t.Parallel()
 	f, server, id, discovery := newDiscoveryFixture(t)
-	before := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
+	before := f.mustAdmin(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, http.StatusOK)
 
-	result := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
+	result := f.mustAdmin(t, http.MethodPost, discovery, nil, http.StatusOK)
 	if result["client_id"] != oauthdomain.McpToolDiscoveryClientID {
 		t.Fatalf("client_id=%v", result["client_id"])
 	}
@@ -135,7 +138,7 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 		if !ok {
 			t.Fatalf("page %d authorization=%q; want DPoP", page, header)
 		}
-		claims := unverifiedClaims(t, token)
+		claims := jwtClaims(t, token)
 		if claims["aud"] != discoveryResource || claims["sub"] != oauthdomain.McpToolDiscoveryClientID || claims["client_id"] != oauthdomain.McpToolDiscoveryClientID || claims["scope"] != "" {
 			t.Fatalf("page %d claims=%v", page, claims)
 		}
@@ -152,13 +155,13 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 		}
 	}
 
-	after := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, f.admin, http.StatusOK)
+	after := f.mustAdmin(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers/"+id, nil, http.StatusOK)
 	if after["updated_at"] != before["updated_at"] || !reflectStrings(after["scopes"], "files:read") {
 		t.Fatalf("registration changed: before=%v after=%v", before, after)
 	}
 
 	var attempted *oauthdomain.McpToolDiscoveryAttempted
-	for _, recorded := range f.s.Events.All() {
+	for _, recorded := range f.Events.All() {
 		if event, ok := recorded.(*oauthdomain.McpToolDiscoveryAttempted); ok {
 			attempted = event
 		}
@@ -176,13 +179,13 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 		status   string
 	}{
 		"other issuer":      {`{"resource":"` + discoveryResource + `","authorization_servers":["https://other.example"]}`, "found"},
-		"resource mismatch": {`{"resource":"https://mcp.example.com/","authorization_servers":["` + stack.Issuer + `/realms/default"]}`, "resource_mismatch"},
+		"resource mismatch": {`{"resource":"https://mcp.example.com/","authorization_servers":["` + stackIssuer + `/realms/default"]}`, "resource_mismatch"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, server, _, discovery := newDiscoveryFixture(t)
 			server.metadata = tc.metadata
-			result := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
+			result := f.mustAdmin(t, http.MethodPost, discovery, nil, http.StatusOK)
 			metadata, _ := result["metadata"].(map[string]any)
 			tools, _ := result["tools"].(map[string]any)
 			if metadata["status"] != tc.status || tools["status"] != "skipped" {
@@ -202,37 +205,41 @@ func TestMcpToolDiscoverySendsNoTokenWithoutTrust(t *testing.T) {
 func TestMcpToolDiscoveryTokenIsRejectedByIdMagic(t *testing.T) {
 	t.Parallel()
 	f, server, _, discovery := newDiscoveryFixture(t)
-	f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
+	f.mustAdmin(t, http.MethodPost, discovery, nil, http.StatusOK)
 	authorization, _, _ := server.received()
 	if len(authorization) == 0 {
 		t.Fatal("no token reached the MCP server")
 	}
 	token := strings.TrimPrefix(authorization[0], "DPoP ")
 
-	clientID, key := f.keyClient(t, "files:read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	introspected := f.signedForm(t, key, clientID, "/introspect", url.Values{"token": {token}}, http.StatusOK)
-	if introspected["active"] != false {
-		t.Fatalf("introspection=%v", introspected)
+	const clientID = "exchanging-client"
+	f.addKeyClient(t, clientID)
+	if status, introspected := f.post(t, "introspect", clientID, url.Values{"token": {token}}); status != http.StatusOK || introspected["active"] != false {
+		t.Fatalf("introspection: status=%d body=%v", status, introspected)
 	}
-	exchanged := f.signedForm(t, key, clientID, "/token", url.Values{
+	status, exchanged := f.post(t, "token", clientID, url.Values{
 		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token": {token},
 		"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "resource": {discoveryResource},
-	}, http.StatusBadRequest)
-	if exchanged["error"] != "invalid_grant" || exchanged["access_token"] != nil {
-		t.Fatalf("exchange=%v", exchanged)
+	})
+	if status != http.StatusBadRequest || exchanged["error"] != "invalid_grant" || exchanged["access_token"] != nil {
+		t.Fatalf("exchange: status=%d body=%v", status, exchanged)
 	}
-	f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers", nil, nil, http.StatusUnauthorized, token)
+	request := httptest.NewRequest(http.MethodGet, stackIssuer+"/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
+	request.Header.Set("Authorization", "Bearer "+token)
+	if recorder, body := f.serve(request); recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("admin API: status=%d body=%v", recorder.Code, body)
+	}
 }
 
 //spec:covers REQ-OAUTH2-095: 取得できない登録と流量の超過は外へ接続せずに拒否する。
 func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) {
 	t.Parallel()
 	f, server, _, discovery := newDiscoveryFixture(t)
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/missing/upstreams/files/tool-discovery", nil, f.admin, http.StatusNotFound)
-	disabled := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled"}, f.admin, http.StatusCreated)
-	client, _ := f.keyClient(t, "read", "client_credentials")
-	gateway := f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Disabled", "hosting": "self_hosted", "client_id": client, "upstreams": []any{map[string]any{"path": "disabled", "resource_server_id": disabled["id"]}}}, f.admin, 201)
-	refused := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways/"+setupString(t, gateway, "id")+"/upstreams/disabled/tool-discovery", nil, f.admin, http.StatusBadRequest)
+	f.mustAdmin(t, http.MethodPost, "/api/admin/v1/mcp-gateways/missing/upstreams/files/tool-discovery", nil, http.StatusNotFound)
+	disabled := f.mustAdmin(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Disabled", "resource": "https://disabled.example.com/mcp", "scopes": []string{"read"}, "state": "disabled"}, http.StatusCreated)
+	f.addSecretClient(t, tenancydomain.DefaultTenantID, "disabled-gateway", "disabled-gateway-secret")
+	gateway := f.mustAdmin(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Disabled", "hosting": "self_hosted", "client_id": "disabled-gateway", "upstreams": []any{map[string]any{"path": "disabled", "resource_server_id": disabled["id"]}}}, 201)
+	refused := f.mustAdmin(t, http.MethodPost, "/api/admin/v1/mcp-gateways/"+requireString(t, gateway, "id")+"/upstreams/disabled/tool-discovery", nil, http.StatusBadRequest)
 	if refused["type"] != "urn:idmagic:error:invalid_mcp_gateway" {
 		t.Fatalf("disabled=%v", refused)
 	}
@@ -241,10 +248,10 @@ func TestMcpToolDiscoveryRejectsUnsupportedRegistrationsAndBursts(t *testing.T) 
 	}
 
 	for range 6 {
-		f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusOK)
+		f.mustAdmin(t, http.MethodPost, discovery, nil, http.StatusOK)
 	}
 	_, _, before := server.received()
-	limited := f.request(t, http.MethodPost, discovery, nil, f.admin, http.StatusTooManyRequests)
+	limited := f.mustAdmin(t, http.MethodPost, discovery, nil, http.StatusTooManyRequests)
 	if limited["error"] != "rate_limited" {
 		t.Fatalf("limited=%v", limited)
 	}

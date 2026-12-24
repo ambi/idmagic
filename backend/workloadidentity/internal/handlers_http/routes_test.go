@@ -34,6 +34,15 @@ import (
 
 func newWorkloadIdentityHandler(t *testing.T, sinks ...func(spec.DomainEvent)) *echo.Echo {
 	t.Helper()
+	return newWorkloadIdentityModuleHandler(t, workloadidentity.Module{
+		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
+		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
+		WAGRepo:         workloadmemory.NewWAGRepository(),
+	}, sinks...)
+}
+
+func newWorkloadIdentityModuleHandler(t *testing.T, module workloadidentity.Module, sinks ...func(spec.DomainEvent)) *echo.Echo {
+	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	now := time.Now().UTC()
 	_ = userRepo.Save(context.Background(), &userdomain.User{
@@ -56,10 +65,6 @@ func newWorkloadIdentityHandler(t *testing.T, sinks ...func(spec.DomainEvent)) *
 	emit := func(spec.DomainEvent) {}
 	if len(sinks) > 0 {
 		emit = sinks[0]
-	}
-	module := workloadidentity.Module{
-		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
 	}
 	deps := support.Deps{Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), Emit: emit}
 	sessions := authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}
