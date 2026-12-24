@@ -36,7 +36,7 @@ flowchart LR
 | [ファイルストレージのライブデモ](live-demo.md) | ローカル開発の環境と AI エージェントの CLI | 自然文でファイルの取得を頼み、端末と管理画面で許可、拒否、割当の取消を確かめる | [認可と人の承認](authorization.md)、[接続](connections.md) |
 | [Agent の ID と認証](identity.md) | ローカル開発の環境 | Agent、認証用クライアント、ワークロードの信頼設定、Agent 自身のトークン | [委任](delegation.md)、[接続](connections.md) |
 | [利用者からの委任とトークン](delegation.md) | ID と認証の Agent と認証用クライアント | 本人の委任、代理実行のトークン、複数 Agent の `act`、ID-JAG、トークンの更新 | [接続](connections.md)、[認可と人の承認](authorization.md) |
-| [MCP と外部サービスの接続](connections.md) | Agent と認証用クライアント。本人の外部接続を使うなら委任 | MCP リソースサーバー、Gateway、公開ツール、UpstreamOAuth のコネクタと本人の接続、Envoy と業務 API の PEP | [認可と人の承認](authorization.md) |
+| [MCP と外部サービスの接続](connections.md) | Agent と認証用クライアント。本人の外部接続を使うなら委任 | MCP サーバー、Gateway、公開ツール、UpstreamOAuth のコネクタと本人の接続、Envoy と業務 API の PEP | [認可と人の承認](authorization.md) |
 | [操作の認可と人の承認](authorization.md) | Agent と接続先。利用者の権限を使うなら委任 | 操作と対象の割当、条件と回数、発行ガードレール、権限の影響、人の承認 | [運用](operations.md) |
 | [Agent の停止、棚卸し、監査](operations.md) | 上のページで作った Agent、委任、接続 | 停止と復旧、所有者と資格情報の交換、棚卸し、外部観測の照合、監査 | なし |
 
@@ -48,10 +48,10 @@ IdMagic は主体、割当、トークンの発行、委任、承認、停止、
 
 | 使い方 | 内容 | IdMagic の役割 | 最初の画面 | 進むページ |
 | --- | --- | --- | --- | --- |
-| 社員の AI アプリ | 社員の AI アプリ（Claude Code、ChatGPT、Cursor など）から、社内の MCP サーバーと API を本人の権限で使う | 接続先の認可サーバー | 「アプリケーション」の「MCP リソースサーバー」 | [ファイルストレージのライブデモ](live-demo.md)、[MCP と外部サービスの接続](connections.md)、[接続先への段階の割り当て](authorization.md#mcp-の接続先への段階の割り当て) |
+| 社員の AI アプリ | 社員の AI アプリ（Claude Code、ChatGPT、Cursor など）から、社内の MCP サーバーと API を本人の権限で使う | 接続先の認可サーバー | 管理コンソールの「MCP サーバー」 | [ファイルストレージのライブデモ](live-demo.md)、[MCP と外部サービスの接続](connections.md)、[接続先への段階の割り当て](authorization.md#mcp-の接続先への段階の割り当て) |
 | アプリ間の ID 連携 | 会社が許可した AI アプリにだけ、業務アプリへのアクセスを ID-JAG で許す | IdP、および社内アプリの認可サーバー | 「アプリケーション」の「Cross App Access」 | [アプリをまたぐアクセス](delegation.md#アプリをまたぐアクセス) |
 | 自律エージェント | 夜間の集計やバッチのような人のいない自律ジョブを、Agent 自身の ID で動かす。CI、コンテナー、SPIFFE の ID を Agent の ID に結び付けられる | Agent の ID 管理と認証 | 「ディレクトリ」の「エージェント」の登録 | [社内文書アシスタントのデモ](demo.md)、[自律エージェントの公開鍵認証](identity.md#自律エージェントの公開鍵認証)、[ワークロードによる認証](identity.md#ワークロードによる認証)、[操作の認可](authorization.md) |
-| 外部 SaaS の代理実行 | サーバー側のエージェントが、本人の外部 SaaS の接続を代わりに使う。外部のトークンは Agent に渡さない | 外部サービスの資格情報の保管 | 「アプリケーション」の「外部サービスの OAuth 設定」 | [利用者の代理実行](delegation.md#利用者の代理実行)、[外部サービスとの OAuth 連携](connections.md#外部サービスとの-oauth-連携) |
+| 外部 SaaS の代理実行 | サーバー側のエージェントが、本人の外部 SaaS の接続を代わりに使う。外部のトークンは Agent に渡さない | 外部サービスの資格情報の保管 | ゲートウェイ コンソールの「MCP サーバー」 | [利用者の代理実行](delegation.md#利用者の代理実行)、[外部サービスとの OAuth 連携](connections.md#外部サービスとの-oauth-連携) |
 
 ### 共通の運用
 
@@ -114,8 +114,8 @@ flowchart LR
 | issuer / realm URL | 認可サーバーの識別子。ローカルでは `http://localhost:5173/realms/default`。公開メタデータの `issuer` で確認する | メタデータ取得、鍵とトークンの検証、信頼設定 |
 | Agent ID | 「エージェント」の登録結果 | 資格情報の紐付け、操作の割当、本人の委任、停止、監査 |
 | 認証用クライアント ID | Agent に紐付けた OAuth クライアントの ID | Agent がトークンを要求するときの `client_id` |
-| Gateway のクライアント ID | 「ゲートウェイ」の登録時に作成または選択する資格情報 | Gateway や業務 API が IdMagic に認可を照会するときの認証 |
-| リソース URI | MCP リソースサーバーなどに登録した保護対象の URI | トークン要求の `resource` と対象の照合。末尾の `/` も含めて一致させる |
+| Gateway のクライアント ID | ゲートウェイ コンソールの「自分で運用するゲートウェイ」の登録時に作成する資格情報 | Gateway や業務 API が IdMagic に認可を照会するときの認証 |
+| リソース URI | MCP サーバーなどに登録した保護対象の URI | トークン要求の `resource` と対象の照合。末尾の `/` も含めて一致させる |
 | ツール名 | MCP の `tools/call` で使う名前 | Gateway の規則、承認の明細、アクセス判定の記録 |
 | 対象 ID | 文書システムなどが決める `handbook` のような識別子 | ツール引数、対象ごとのアクセス権、承認明細 |
 | 所有者 | Agent の管理責任を持つ利用者 | ライフサイクル、棚卸し、ガードレールの承認。所有者であるだけでは本人の代理実行の委任にならない |

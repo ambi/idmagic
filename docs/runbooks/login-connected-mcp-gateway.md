@@ -5,7 +5,7 @@ Cloudflare MCP server portal や IBM ContextForge を OIDC のアプリケーシ
 
 ## IdMagic の設定
 
-1. MCP リソースサーバーとして接続先を登録し、利用者または Group に段階を割り当てる。
+1. 管理コンソールの「MCP サーバー」で、名前と URL を登録し、利用者または Group に段階を割り当てる。
 2. Gateway の OIDC アプリケーションを登録する。連携先が指定するコールバック URL と、`openid profile email` など連携先が求めるスコープを設定する。
 3. アプリケーションの割り当てに Gateway を利用する User または Group を追加する。
 4. アプリケーションの編集画面の OIDC 設定にある「Gateway に公開する接続先の割り当て」で連携先に公開する接続先だけを選び、保存する。

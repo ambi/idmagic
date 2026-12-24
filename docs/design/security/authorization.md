@@ -48,6 +48,7 @@ API アクセストークンの語彙には含めず、管理者だけがクラ�
 | SigningKeys | `signing-keys:*` |
 | Sourcing | `scim:users:*`、`scim:groups:*` |
 | Tenancy | `settings:*`、`tenants:*` |
+| UpstreamOAuth | `connectors:*` |
 | WorkloadIdentity | `workload-identity:*` |
 | WsFederation | `wsfed:*` |
 

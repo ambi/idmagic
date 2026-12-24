@@ -295,6 +295,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-098 | Elevation of privilege | 持ち出した送信者制約付きのトークンをゲートウェイへ持ち込み、別の鍵へ束縛し直す | OAuth2, McpGateway | REQ-OAUTH2-056、REQ-OAUTH2-079 | `covered` |
 | THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
 | THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
+| THREAT-138 | Spoofing | DPoP の必須を宣言しない MCP サーバー宛ての Bearer トークンが盗まれ、期限までほかの提示者に使われる | OAuth2 | REQ-OAUTH2-137、REQ-OAUTH2-133: 宣言した MCP サーバーでは束縛を必須とし、宣言がなければ有効期間を最長 600 秒に限る。提示者は区別できない | `accepted` |
 | THREAT-132 | Information disclosure | ログイン連携型 Gateway が未選択の接続先や別テナントの割当を ID トークンから読む | Application, OAuth2 | REQ-APPLICATION-023、REQ-OAUTH2-138 | `covered` |
 | THREAT-133 | Elevation of privilege | Gateway のセッションに残った古い段階のクレームで、割当を縮小した後も上位のツールを呼び出す | OAuth2, Provisioning | REQ-OAUTH2-138: ID トークン発行時の再評価。Gateway のセッションの短縮と SCIM による停止を運用で設定する | `accepted` |
 
@@ -333,6 +334,12 @@ Cloud Run はデフォルトの公開 URL を無効にし、GKE の Ingress は 
 Gateway のセッションを短く設定し、利用者の無効化と削除は SCIM で伝える（[ADR-ARCH-008](../architecture/decisions.md#adr-arch-008)）。
 Cloudflare の実機によるセッションの停止は未検証である。
 再検討の条件は、Gateway が割当変更の通知を受け取れるようになるか、再ログインまでの遅延を許容できない利用要件が生じたときである。
+
+**THREAT-138（束縛のない MCP のトークン）**：登録で DPoP を必須にするのは、MCP サーバーがメタデータで必須と宣言したときだけである。
+必須をデフォルトにすると、DPoP を使わない AI アプリや Gateway が、名前と URL だけの登録ではつながらない（[REQ-OAUTH2-137](../../modules/oauth2/features/admin-access.md#req-oauth2-137-接続先は-dpop-の束縛を求めるかを持つ)）。
+トークンは宛先を一つに限り、最長 600 秒で失効する。
+送信者の束縛が要る接続先では、MCP サーバーのメタデータで宣言するか、管理 API で必須にする。
+**再検討の条件**は、主要な AI アプリが DPoP に対応したとき、または 600 秒の悪用を許容できない利用要件が生じたときである。
 
 **THREAT-111（マネージド型 Gateway と認証の同時停止）**：初期構成は [API のプレーンを分けない](../../modules/system/decisions.md#api-のプレーンを分けない)判断と同じ基準で、API に同居させる。
 転送の上限と受付制御は資源の消費を抑えるが、CPU、メモリとプロセス停止を隔離しない。
