@@ -4,6 +4,8 @@ package handlers_http
 import (
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -35,6 +37,10 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 		if err := tokens_jose.ValidateJWKSURI(*req.JwksURI); err != nil {
 			return writeOAuthRequestError(c, clientusecases.NewOAuthError("invalid_client_metadata", err.Error()))
 		}
+	}
+	// SSF のスコープは、テナントのすべての失効を外部へ渡す許可なので、管理者だけが与える (REQ-OAUTH2-141)。
+	if slices.ContainsFunc(strings.Fields(req.Scope), spec.IsSsfScope) {
+		return writeOAuthRequestError(c, clientusecases.NewOAuthError("invalid_client_metadata", "ssf scopes require administrator registration"))
 	}
 	in := clientusecases.RegisterClientInput{
 		ClientName:                        req.ClientName,

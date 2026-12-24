@@ -1091,6 +1091,14 @@ description = "Let node-saml judge the SAML responses and logout responses IdMag
 depends = ["setup-tools"]
 run = 'bash scripts/test-saml-consumers.sh'
 
+[tasks.test-easyssf]
+description = "Let the independent SSF receiver easyssf connect to IdMagic and receive its SETs"
+# SSF の送信側を変えたときやリリースの前に手で実行し、CI のゲートには入れない。
+# 手順と結果の読み方は docs/development/easyssf.md に書く。
+depends = ["setup-tools"]
+tools = { java = "temurin-21.0.13+9.0.LTS" }
+run = 'bash scripts/test-easyssf.sh'
+
 [tasks.test-agentgateway]
 description = "Verify IdMagic-issued tokens and assignments with a real agentgateway"
 depends = ["setup-tools"]

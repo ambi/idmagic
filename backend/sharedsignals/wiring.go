@@ -54,10 +54,11 @@ func NewReceivedSecurityEventRepository() ssports.ReceivedSecurityEventRepositor
 }
 
 func NewMemoryModule() Module {
+	streams, deliveries := db_memory.NewLinkedRepositories()
 	return Module{
-		RevocationEpochRepo: NewAgentRevocationEpochRepository(), UserRevocationEpochRepo: NewUserRevocationEpochRepository(), StreamRepo: NewSsfStreamRepository(),
+		RevocationEpochRepo: NewAgentRevocationEpochRepository(), UserRevocationEpochRepo: NewUserRevocationEpochRepository(), StreamRepo: streams,
 		TransmitterConfigRepo: NewSsfTransmitterConfigRepository(), ReceiverConfigRepo: NewSsfReceiverConfigRepository(),
-		DeliveryRepo: NewSecurityEventDeliveryRepository(), ReceivedEventRepo: NewReceivedSecurityEventRepository(),
+		DeliveryRepo: deliveries, ReceivedEventRepo: NewReceivedSecurityEventRepository(),
 	}
 }
 
@@ -73,19 +74,16 @@ func NewPostgresModule(pool sharedpg.DB) Module {
 	}
 }
 
-func (m Module) AgentRevocationReactor(agents agentports.AgentRepository, keys signingports.KeyStore, issuer string, emit func(spec.DomainEvent)) *ssusecases.AgentRevocationReactor {
+func (m Module) AgentRevocationReactor(agents agentports.AgentRepository, emit func(spec.DomainEvent)) *ssusecases.AgentRevocationReactor {
 	return ssusecases.NewAgentRevocationReactor(ssusecases.RevocationReactorDeps{
 		EpochRepo: m.RevocationEpochRepo, UserEpochRepo: m.UserRevocationEpochRepo, AgentRepo: agents,
-		Projector: ssusecases.ProjectorDeps{
-			StreamRepo: m.StreamRepo, TransmitterConfigRepo: m.TransmitterConfigRepo,
-			DeliveryRepo: m.DeliveryRepo, Signer: &sign_jose.Signer{KeyStore: keys}, Issuer: issuer,
-		}, Emit: emit,
+		Projector: ssusecases.ProjectorDeps{StreamRepo: m.StreamRepo, DeliveryRepo: m.DeliveryRepo}, Emit: emit,
 	})
 }
 
 // ProjectAccountLifecycle は RISC の利用者状態変更を購読中の送信先に配送する。
-func (m Module) ProjectAccountLifecycle(ctx context.Context, keys signingports.KeyStore, issuer, tenantID, userID string, kind ssdomain.CaepEventType, at time.Time) error {
-	return ssusecases.ProjectAccountLifecycle(ctx, ssusecases.ProjectorDeps{StreamRepo: m.StreamRepo, TransmitterConfigRepo: m.TransmitterConfigRepo, DeliveryRepo: m.DeliveryRepo, Signer: &sign_jose.Signer{KeyStore: keys}, Issuer: issuer}, tenantID, userID, kind, at)
+func (m Module) ProjectAccountLifecycle(ctx context.Context, tenantID, userID string, kind ssdomain.CaepEventType, at time.Time) error {
+	return ssusecases.ProjectAccountLifecycle(ctx, ssusecases.ProjectorDeps{StreamRepo: m.StreamRepo, DeliveryRepo: m.DeliveryRepo}, tenantID, userID, kind, at)
 }
 
 type RouteDeps struct {
@@ -97,7 +95,9 @@ type RouteDeps struct {
 	// Users と EndUserSessions は、受理した SET の主体を User として反映する。
 	Users           userports.UserRepository
 	EndUserSessions func(ctx context.Context, userID string) error
-	Emit            func(spec.DomainEvent) error
+	// ClientScopes は、受信側が作るストリームの許可を要求ごとに確かめる。
+	ClientScopes ClientScopes
+	Emit         func(spec.DomainEvent) error
 }
 
 func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
@@ -108,8 +108,13 @@ func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
 		ReceivedEventRepo: m.ReceivedEventRepo, EpochRepo: m.RevocationEpochRepo, UserEpochRepo: m.UserRevocationEpochRepo,
 		Users: d.Users, EndUserSessions: d.EndUserSessions,
 		AgentRepo: d.AgentRepo, Verifier: &verify_jose.Verifier{JWKResolver: d.JWKResolver},
-		QuotaRepo: d.QuotaRepo, CheckDeliveryEndpoint: m.CheckDeliveryEndpoint, Emit: d.Emit,
+		QuotaRepo: d.QuotaRepo, CheckDeliveryEndpoint: m.CheckDeliveryEndpoint, ClientScopes: d.ClientScopes, Emit: d.Emit,
 	})
+}
+
+// RegisterPathMetadata は、発行者のホストとパスの間に挟む URL の設定メタデータを公開する。
+func (m Module) RegisterPathMetadata(g *echo.Group, d support.Deps) {
+	handlers_http.RegisterPathMetadata(g, handlers_http.Deps{Deps: d})
 }
 
 // WithDeliveryEndpointCheck は登録時の配送先の検査に、接続時と同じ解決先の検査を使う。
@@ -118,25 +123,30 @@ func (m Module) WithDeliveryEndpointCheck() Module {
 	return m
 }
 
-// DeliveryProcessor は worker の配送のループの一周を返す。keys と issuer は監査の SET を送信時に署名する。
-func (m Module) DeliveryProcessor(keys signingports.KeyStore, issuer string, emit func(spec.DomainEvent) error) func(context.Context, time.Time, int) (int, error) {
-	d := m.deliverDeps(push_http.NewHTTPSecurityEventPusher(), keys, issuer, emit)
-	return func(ctx context.Context, now time.Time, limit int) (int, error) {
-		return ssusecases.ProcessDueDeliveries(ctx, d, now, limit)
-	}
+// ClientScopes は登録済みのクライアントに許可しているスコープを返す。クライアントがなければ nil を返す。
+type ClientScopes = ssusecases.ClientScopes
+
+// DeliverySources は、配送が試行のたびに引くほかのモジュールの値である。
+type DeliverySources struct {
+	Keys signingports.KeyStore
+	// Issuer はテナントの発行者を返す。
+	Issuer       func(ctx context.Context, tenantID string) (string, error)
+	ClientScopes ClientScopes
 }
 
-func (m Module) deliverDeps(pusher ssports.SecurityEventPusher, keys signingports.KeyStore, issuer string, emit func(spec.DomainEvent) error) ssusecases.DeliverDeps {
-	return ssusecases.DeliverDeps{
-		DeliveryRepo: m.DeliveryRepo, TransmitterConfigRepo: m.TransmitterConfigRepo, StreamRepo: m.StreamRepo,
-		Pusher: pusher, Signer: &sign_jose.Signer{KeyStore: keys}, Issuer: issuer, Emit: emit,
-	}
+// DeliveryProcessor は worker の配送のループの一周を返す。
+func (m Module) DeliveryProcessor(sources DeliverySources, emit func(spec.DomainEvent) error) func(context.Context, time.Time, int) (int, error) {
+	return m.DeliveryProcessorWithPusher(push_http.NewHTTPSecurityEventPusher(), sources, emit)
 }
 
 // DeliveryProcessorWithPusher は送信先を差し替えた配送のループの一周を返す。公開アドレスへの
 // 接続の制限を受けない受信側で、組み立てを確かめるテストのためのものである。
-func (m Module) DeliveryProcessorWithPusher(pusher ssports.SecurityEventPusher, keys signingports.KeyStore, issuer string, emit func(spec.DomainEvent) error) func(context.Context, time.Time, int) (int, error) {
-	d := m.deliverDeps(pusher, keys, issuer, emit)
+func (m Module) DeliveryProcessorWithPusher(pusher ssports.SecurityEventPusher, sources DeliverySources, emit func(spec.DomainEvent) error) func(context.Context, time.Time, int) (int, error) {
+	d := ssusecases.DeliverDeps{
+		DeliveryRepo: m.DeliveryRepo, TransmitterConfigRepo: m.TransmitterConfigRepo, StreamRepo: m.StreamRepo,
+		Pusher: pusher, Signer: &sign_jose.Signer{KeyStore: sources.Keys},
+		IssuerFor: sources.Issuer, ClientScopes: sources.ClientScopes, Emit: emit,
+	}
 	return func(ctx context.Context, now time.Time, limit int) (int, error) {
 		return ssusecases.ProcessDueDeliveries(ctx, d, now, limit)
 	}
@@ -166,7 +176,7 @@ func (m Module) CaptureAuditEvent(ctx context.Context, capture AuditCapture, now
 	return ssusecases.CaptureAuditEvent(ctx, m.StreamRepo, m.DeliveryRepo, capture.event(), now)
 }
 
-// PurgeExpiredDeliveries は保持期間を過ぎた終端の配送を消す。
+// PurgeExpiredDeliveries は保持期間を過ぎた配送を、状態を問わず消す。
 func (m Module) PurgeExpiredDeliveries(ctx context.Context, now time.Time) (int64, error) {
-	return m.DeliveryRepo.PurgeSettled(ctx, now.Add(-ssdomain.DeliveryRetention))
+	return m.DeliveryRepo.PurgeCreatedBefore(ctx, now.Add(-ssdomain.DeliveryRetention))
 }

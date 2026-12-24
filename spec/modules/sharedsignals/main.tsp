@@ -369,7 +369,7 @@ model RedeliverDeadLetteredDeliveriesError409 {
   @body body: RedeliverDeadLetteredDeliveriesError409Body;
 }
 
-@doc("管理者が、受信側の復旧の後に、SsfStream の `dead_letter` の配送をすべて `pending` に戻す。SET は作り直さず、同じ `jti` のまま送る。")
+@doc("管理者が、受信側の復旧の後に、SsfStream の `dead_letter` の配送をすべて `pending` に戻す。SET は同じ `jti` と内容のまま、試行の時点の鍵で署名して送る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["shared-signals:write"])
 @TypeSpec.OpenAPI.operationId("RedeliverDeadLetteredDeliveries")
 @route("/api/admin/v1/shared-signals/streams/{stream_id}/deliveries/redeliver")
@@ -424,6 +424,178 @@ op ReceiveSecurityEvent(
   @doc("JWS のコンパクト直列化による Security Event Token そのもの。ボディはトークンそのもので、それを包む JSON オブジェクトではない。")
   @body token: string
 ): ReceiveSecurityEventSuccess_202 | ReceiveSecurityEventError400 | ReceiveSecurityEventError404 | ReceiveSecurityEventError413;
+
+model SsfTransmitterConfigurationSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.SsfTransmitterConfiguration;
+}
+
+@doc("SSF 1.0 の送信側の設定メタデータ。発行者の後に続ける URL である。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("GetSsfTransmitterConfiguration")
+@route("/.well-known/ssf-configuration")
+@get
+op GetSsfTransmitterConfiguration(): SsfTransmitterConfigurationSuccess_200;
+
+@doc("SSF 1.0 の送信側の設定メタデータ。発行者のホストとパスの間に挟む、origin 直下の URL である。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("GetSsfTransmitterPathConfiguration")
+@route("/.well-known/ssf-configuration/realms/{tenant_id}")
+@get
+op GetSsfTransmitterPathConfiguration(@path tenant_id: string): SsfTransmitterConfigurationSuccess_200;
+
+union SsfReceiverError400Body {
+  IdMagic.Contract.InvalidRequestError,
+}
+
+model SsfReceiverError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: SsfReceiverError400Body;
+}
+
+union SsfReceiverError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+}
+
+model SsfReceiverError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: SsfReceiverError403Body;
+}
+
+union SsfReceiverHeldError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.SsfStreamHeldByAdministratorError,
+}
+
+model SsfReceiverHeldError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: SsfReceiverHeldError403Body;
+}
+
+model SsfReceiverError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.SsfStreamAlreadyExistsError;
+}
+
+model SsfReceiverError422 {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.QuotaExceededError;
+}
+
+model SsfReceiverError429 {
+  @statusCode statusCode: 429;
+  @header contentType: "application/problem+json";
+  @header("Retry-After") retryAfter: string;
+  @body body: IdMagic.Contract.SsfVerificationRateLimitedError;
+}
+
+model CreateSsfStreamConfigurationSuccess_201 {
+  @statusCode statusCode: 201;
+  @header cacheControl: "no-store";
+  @body body: IdMagic.Contract.SsfStreamConfiguration;
+}
+
+model SsfStreamConfigurationSuccess_200 {
+  @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @body body: IdMagic.Contract.SsfStreamConfiguration;
+}
+
+model DeleteSsfStreamConfigurationSuccess_204 {
+  @statusCode statusCode: 204;
+}
+
+@doc("`stream_id` を指定したときはその設定、省いたときはクライアントのストリームの配列。")
+union ReadSsfStreamConfigurationSuccessBody {
+  IdMagic.Contract.SsfStreamConfiguration,
+  IdMagic.Contract.SsfStreamConfiguration[],
+}
+
+model ReadSsfStreamConfigurationSuccess_200 {
+  @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @body body: ReadSsfStreamConfigurationSuccessBody;
+}
+
+model SsfStreamStatusSuccess_200 {
+  @statusCode statusCode: 200;
+  @header cacheControl: "no-store";
+  @body body: IdMagic.Contract.SsfStreamStatusBody;
+}
+
+model VerifySsfStreamSuccess_204 {
+  @statusCode statusCode: 204;
+}
+
+@doc("受信側が、自身のクライアントのストリームを作る。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("CreateSsfStreamConfiguration")
+@route("/ssf/stream")
+@post
+op CreateSsfStreamConfiguration(
+  @body body: IdMagic.Contract.SsfStreamCreateRequest
+): CreateSsfStreamConfigurationSuccess_201 | SsfReceiverError400 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfReceiverError409 | SsfReceiverError422;
+
+@doc("受信側が、自身のストリームの設定を読む。`ssf.read` か `ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("ReadSsfStreamConfiguration")
+@route("/ssf/stream")
+@get
+op ReadSsfStreamConfiguration(
+  @query stream_id?: string
+): ReadSsfStreamConfigurationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームの設定のうち、含めた項目だけを変える。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("UpdateSsfStreamConfiguration")
+@route("/ssf/stream")
+@patch(#{ implicitOptionality: false })
+op UpdateSsfStreamConfiguration(
+  @header contentType: "application/json",
+  @body body: IdMagic.Contract.SsfStreamChangeRequest
+): SsfStreamConfigurationSuccess_200 | SsfReceiverError400 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームの設定を置き換える。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("ReplaceSsfStreamConfiguration")
+@route("/ssf/stream")
+@put
+op ReplaceSsfStreamConfiguration(
+  @body body: IdMagic.Contract.SsfStreamChangeRequest
+): SsfStreamConfigurationSuccess_200 | SsfReceiverError400 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームを削除する。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("DeleteSsfStreamConfiguration")
+@route("/ssf/stream")
+@delete
+op DeleteSsfStreamConfiguration(
+  @query stream_id: string
+): DeleteSsfStreamConfigurationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverHeldError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームの状態を読む。`ssf.read` か `ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("ReadSsfStreamStatus")
+@route("/ssf/status")
+@get
+op ReadSsfStreamStatus(
+  @query stream_id: string
+): SsfStreamStatusSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームの状態を変える。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("UpdateSsfStreamStatus")
+@route("/ssf/status")
+@post
+op UpdateSsfStreamStatus(
+  @body body: IdMagic.Contract.SsfStreamStatusBody
+): SsfStreamStatusSuccess_200 | SsfReceiverError400 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverHeldError403 | SsfStreamNotFoundResponse;
+
+@doc("受信側が、自身のストリームへの検証イベントを要求する。`ssf.manage` のスコープを要する。")
+@TypeSpec.OpenAPI.operationId("VerifySsfStream")
+@route("/ssf/verify")
+@post
+op VerifySsfStream(
+  @body body: IdMagic.Contract.SsfVerificationRequest
+): VerifySsfStreamSuccess_204 | SsfReceiverError400 | IdMagic.Contract.AuthenticationRequiredResponse | SsfReceiverError403 | SsfStreamNotFoundResponse | SsfReceiverError429;
 }
 
 }

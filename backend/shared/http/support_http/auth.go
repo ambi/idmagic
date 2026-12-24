@@ -19,6 +19,8 @@ import (
 var (
 	ErrAdminAuthenticationRequired = errors.New("admin authentication required")
 	ErrAdminAccessDenied           = errors.New("admin access denied")
+	// ErrClientTokenRequired は、クライアントのアクセストークンを求める操作に資格情報がないことを表す。
+	ErrClientTokenRequired = errors.New("client access token required")
 )
 
 // ErrAdminAccessRefused は WriteAdminAccessError が拒否の応答を書き終えたことを表す。
@@ -179,15 +181,19 @@ func (accessTokenAuthentication) Pending() bool   { return false }
 
 // SetBearerChallenge writes one RFC 6750 challenge and advertises the RFC 9728
 // metadata endpoint derived from the tenant's canonical issuer and TypeSpec contract.
+// An empty errorCode is for a request without credentials (RFC 6750 §3.1).
 func SetBearerChallenge(c *echo.Context, errorCode, requiredScope string) {
-	params := []string{"Bearer error=" + strconv.Quote(errorCode)}
+	params := []string{}
+	if errorCode != "" {
+		params = append(params, "error="+strconv.Quote(errorCode))
+	}
 	if requiredScope != "" {
 		params = append(params, "scope="+strconv.Quote(requiredScope))
 	}
 	if metadataURL := protectedResourceMetadataURL(c); metadataURL != "" {
 		params = append(params, "resource_metadata="+strconv.Quote(metadataURL))
 	}
-	c.Response().Header().Set("WWW-Authenticate", strings.Join(params, ", "))
+	c.Response().Header().Set("WWW-Authenticate", strings.TrimSpace("Bearer "+strings.Join(params, ", ")))
 }
 
 // StepUpMaxAgeSeconds は、ステップアップ認証を求める操作が許す、直近の認証からの経過秒数である
@@ -343,19 +349,8 @@ func (a *Authenticator) authenticateAccessToken(c *echo.Context, raw, scheme str
 	}
 	// DPoP の検証は証明をリプレイ記録へ書き込むので、ここまでの判定で拒否するトークンの
 	// 証明は記録しない。
-	if token.DPoPBound {
-		if scheme != "dpop" {
-			return nil, &InvalidTokenError{}
-		}
-		// ath is checked against the access token string the client presented,
-		// not against any post-introspection representation of it.
-		jkt, err := a.AccessTokens.VerifyDPoPProof(ctx, DPoPProof{
-			Header: c.Request().Header.Get("DPoP"), Method: c.Request().Method,
-			HTU: RequestHTU(c, ""), AccessToken: raw,
-		})
-		if err != nil || jkt != token.DPoPJKT {
-			return nil, &InvalidTokenError{}
-		}
+	if err := a.verifySenderConstraint(c, token, raw, scheme); err != nil {
+		return nil, err
 	}
 	// resource server のスコープ境界 : admin / account API は対応する
 	// portal scope を要求する。account portal の token で admin API を叩く等の
@@ -401,6 +396,56 @@ func (a *Authenticator) authenticateAccessToken(c *echo.Context, raw, scheme str
 		result.apiTokenScopes = apiToken.Scopes
 	}
 	return result, nil
+}
+
+// verifySenderConstraint は、DPoP に束縛されたトークンが、束縛された鍵の証明とともに届いたかを検証する。
+func (a *Authenticator) verifySenderConstraint(c *echo.Context, token *AccessToken, raw, scheme string) error {
+	if !token.DPoPBound {
+		return nil
+	}
+	if scheme != "dpop" {
+		return &InvalidTokenError{}
+	}
+	// ath is checked against the access token string the client presented,
+	// not against any post-introspection representation of it.
+	jkt, err := a.AccessTokens.VerifyDPoPProof(c.Request().Context(), DPoPProof{
+		Header: c.Request().Header.Get("DPoP"), Method: c.Request().Method,
+		HTU: RequestHTU(c, ""), AccessToken: raw,
+	})
+	if err != nil || jkt != token.DPoPJKT {
+		return &InvalidTokenError{}
+	}
+	return nil
+}
+
+// AuthenticateClient は、クライアント自身を主体とするアクセストークンを検証し、accepted のどれかの
+// スコープを求める。利用者か Agent を主体とするトークンと、管理コンソールが発行したトークンは受けない。
+// 資格情報がなければ ErrClientTokenRequired を返す。Cookie は読まない。
+func (a *Authenticator) AuthenticateClient(c *echo.Context, accepted ...string) (*AccessToken, error) {
+	raw, scheme := authorizationToken(c)
+	if raw == "" {
+		return nil, ErrClientTokenRequired
+	}
+	if a == nil || a.AccessTokens == nil {
+		return nil, &InvalidTokenError{}
+	}
+	token, err := a.AccessTokens.IntrospectAccessToken(c.Request().Context(), raw)
+	if err != nil {
+		return nil, err
+	}
+	issuer := RequestIssuer(c, "")
+	if token == nil || token.Managed || token.ClientID == "" || token.Subject != token.ClientID ||
+		issuer == "" || !slices.Contains(token.Audience, issuer) {
+		return nil, &InvalidTokenError{}
+	}
+	if err := a.verifySenderConstraint(c, token, raw, scheme); err != nil {
+		return nil, err
+	}
+	granted := strings.Fields(token.Scope)
+	if !slices.ContainsFunc(accepted, func(scope string) bool { return slices.Contains(granted, scope) }) {
+		return nil, &InsufficientScopeError{Required: accepted[0]}
+	}
+	return token, nil
 }
 
 // accountScopedTokenNamesRealmAPI は、account スコープを持つトークンの audience がリクエスト先

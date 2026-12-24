@@ -1,7 +1,9 @@
 package oauth2
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -208,6 +210,16 @@ func (m Module) mcpToolDiscoveryFetcher() oauthports.McpServerFetcher {
 // RegisterMcpPathMetadata は経路形式の resource の RFC 9728 メタデータを公開する。
 func (m Module) RegisterMcpPathMetadata(g *echo.Group, deps support.Deps) {
 	oauth2http.RegisterHostedMcpPathMetadata(g, oauth2http.Deps{Deps: deps, McpResourceServerRepo: m.McpResourceServerRepo, McpGatewayRepo: m.McpGatewayRepo})
+}
+
+// RegisteredClientScopes は、登録済みのクライアントにいま許可しているスコープを返す。クライアントがなければ
+// nil を返す。Client ID Metadata Document のクライアントは管理者が許可していないので引かない。
+func (m Module) RegisteredClientScopes(ctx context.Context, tenantID, clientID string) ([]string, error) {
+	client, err := m.ClientRepo.FindByID(ctx, tenantID, clientID)
+	if err != nil || client == nil {
+		return nil, err
+	}
+	return strings.Fields(client.Scope), nil
 }
 
 // SignInContinuation は、Authentication の対話のログインが認証を終えたあとに、認可要求を

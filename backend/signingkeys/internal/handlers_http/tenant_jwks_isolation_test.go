@@ -23,8 +23,9 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// SCL scenario "テナントごとに別の署名鍵で発行する" / TenantJwksIsolation 不変条件。
 // /realms/{tenant_id}/jwks は当該テナントの鍵だけを返す。
+//
+//spec:covers REQ-SIGNINGKEYS-004, REQ-SIGNINGKEYS-017: JWKS は SET の鍵を含む公開対象の用途の鍵を、テナントごとに分けて返すこと。
 func TestPerTenantJwksIsolation(t *testing.T) {
 	tenants := tenancy.NewMemoryModule().TenantRepo
 	for _, id := range []string{"tenant-a", "tenant-b"} {
@@ -46,7 +47,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 		}
 		ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenantID}, "", "")
 		kids := map[string]bool{}
-		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning} {
+		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageSsfSigning} {
 			key, err := keyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
@@ -61,7 +62,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 
 	kidsA := jwksKidSet(t, e, "/realms/tenant-a/jwks")
 	if !maps.Equal(kidsA, ownA) {
-		t.Fatalf("tenant-a jwks = %v, want only its own signing, OIDC, and ID-JAG kids %v", kidsA, ownA)
+		t.Fatalf("tenant-a jwks = %v, want only its own signing, OIDC, ID-JAG, and SSF kids %v", kidsA, ownA)
 	}
 	kidsB := jwksKidSet(t, e, "/realms/tenant-b/jwks")
 	if !maps.Equal(kidsB, ownB) {

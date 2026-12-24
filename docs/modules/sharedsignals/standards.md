@@ -25,33 +25,24 @@ OpenID Shared Signals Framework 1.0 — https://openid.net/specs/openid-sharedsi
 
 | ID | Adoption | Strength | Statement |
 |---|---|---|---|
-| SSF10-SUB-ID | partial | MUST | 送信する SET は最上位に `opaque` 形式の `sub_id` を持つ（Discovery と Stream Management API は提供せず、ストリームは管理者が登録する）。 |
+| SSF10-SUB-ID | required | MUST | 送信する SET は最上位に `sub_id` を持ち、検証イベントと Stream Updated Event ではストリームの識別子を `id` とする `opaque` 形式にする。 |
+| SSF10-METADATA | required | MUST | 発行者のホストとパスの間に `/.well-known/ssf-configuration` を挟んだ URL で設定メタデータを公開し、その `issuer` をストリームの設定の `iss` と SET の `iss` に一致させる（発行者の後に続ける URL でも同じ内容を返す）。 |
+| SSF10-STREAM-CONFIG | partial | MUST | 受信側によるストリームの作成、参照、更新、置換、削除を受け付け、理解しない `events_requested` を無視し、一つの受信側の二つ目の作成を 409 で拒否する（配送方法は Push だけで、主体の追加と削除は提供しない）。 |
+| SSF10-VERIFICATION | required | MUST | 検証の要求の `state` を、検証イベントでそのまま返す。 |
+| SSF10-STREAM-UPDATED | partial | MUST | 受信側の要求によらずに状態を変えたときは Stream Updated Event を、状態を確定した後に非同期で送る（クライアントが許可を失った停止では送らない）。 |
 | SSF10-RECEIVE-SUB-ID | partial | MUST | 最上位の `sub_id` が `iss_sub` または `opaque` の SET は、イベント内の `subject` を省略しても主体を解決して受理する（形式と発行者の検査は RFC9493-SUBID-FORMAT、RFC9493-SUBID-SUPPORTED、RFC9493-SUBID-ISS-SUB に従い、`complex` などの未対応の形式は拒否する）。 |
-| SSF10-STATUS-NO-TRANSMIT | required | MUST | `disabled` のストリームへイベントを送らない（自動無効化を知らせる Stream Updated Event も送らず、`SsfStreamAutoDisabled` で観測する）。 |
+| SSF10-STATUS-NO-TRANSMIT | partial | MUST | `paused` と `disabled` のストリームへ、Stream Updated Event のほかのイベントを送らない（`paused` の間のイベントは保持して再開時に作成順に送り始めるが、再開後に失敗した配送の順序は保証しない）。 |
 
-### SET の理由表記
+## CAEP Interoperability Profile
 
-送信する SET の `reason` は、管理 API の `RevocationReason` と表記を分ける。
-従来の受信者が解釈する値を保つため、次の対応を使う。
-署名済み SET の `Compact` と過去の監査記録は移行で書き換えない。
+CAEP Interoperability Profile 1.0 draft 01 — https://openid.net/specs/openid-caep-interoperability-profile-1_0.html
 
-| 管理 API の値 | SET の reason |
-| --- | --- |
-| `agent_killed` | `AgentKilled` |
-| `agent_disabled` | `AgentDisabled` |
-| `agent_credential_unbound` | `AgentCredentialUnbound` |
-| `agent_deleted` | `AgentDeleted` |
-| `owner_disabled` | `OwnerDisabled` |
-| `owner_deleted` | `OwnerDeleted` |
-| `manual_admin` | `ManualAdmin` |
-| `user_disabled` | `UserDisabled` |
-| `user_soft_deleted` | `UserSoftDeleted` |
-| `user_deleted` | `UserDeleted` |
-| `session_revoked` | `SessionRevoked` |
-| `password_changed` | `PasswordChanged` |
-| `authenticator_changed` | `AuthenticatorChanged` |
-| `refresh_token_reuse` | `RefreshTokenReuse` |
-| `inbound_security_event` | `InboundSecurityEvent` |
+| ID | Adoption | Strength | Statement |
+|---|---|---|---|
+| CAEPINTEROP-RS256 | required | MUST | SET は 2048 ビット以上の鍵の RS256 で署名する。 |
+| CAEPINTEROP-SUBJECT | required | MUST | 利用者と Agent の失効の主体を `iss_sub` 形式で送る。 |
+| CAEPINTEROP-REASON-ADMIN | required | MUST | `session-revoked` は、空でない `reason_admin` を持つ。 |
+| CAEPINTEROP-SCOPES | required | MUST | ストリームの参照に `ssf.read`、すべての管理に `ssf.manage` のスコープを使い、アクセストークンは `Authorization` ヘッダーでだけ受け取る。 |
 
 ## Push-Based Security Event Token (SET) Delivery Using HTTP
 

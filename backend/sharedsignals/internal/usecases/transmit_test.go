@@ -4,225 +4,299 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
+	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	"github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
+	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
+	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
-// TestBuildAndSignSecurityEventToken — RED: RFC 8417 の claims (iss/jti/iat/aud/
-// events) を組み立て、SigningKeys の既存鍵で PS256 署名した compact JWT を返す
-// (決定3/7、既存の JWT 署名鍵管理を再利用する)。
-//
-// おり、かつその署名がテナントの公開鍵で検証を通ることを固定する。claim の有無だけを
-// 見ると、署名の付いていない 3 分割文字列でも通ってしまう。
-//
-//spec:covers RFC8417-SET-SIGNED: 発行した SET が jti/iat/iss/aud/events の 5 つを実際に載せて
-func TestBuildAndSignSecurityEventToken(t *testing.T) {
-	ctx := context.Background()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
-	if err != nil {
-		t.Fatalf("NewInMemoryKeyStore: %v", err)
-	}
-	signer := &sign_jose.Signer{KeyStore: keyStore}
-	reason := ssdomain.RevocationReasonAgentKilled
-	event := ssdomain.CaepEvent{
-		EventType:        ssdomain.CaepEventTypeSessionRevoked,
-		Subject:          ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: "tenant-a", PrincipalID: "agent_1"},
-		Reason:           &reason,
-		EventTimestamp:   time.Date(2026, 8, 8, 12, 0, 0, 0, time.UTC),
-		InitiatingEntity: ssdomain.InitiatingEntityAdmin,
-	}
+const (
+	sessionRevokedURI = "https://schemas.openid.net/secevent/caep/event-type/session-revoked"
+	verificationURI   = "https://schemas.openid.net/secevent/ssf/event-type/verification"
+	streamUpdatedURI  = "https://schemas.openid.net/secevent/ssf/event-type/stream-updated"
+	tenantIssuer      = "https://idp.example/realms/tenant-a"
+	setAudience       = "https://receiver.example/aud"
+)
 
-	set, err := ssusecases.BuildAndSignSecurityEventToken(ctx, signer, "https://idp.example/tenant-a", "https://receiver.example/stream", event)
-	if err != nil {
-		t.Fatalf("BuildAndSignSecurityEventToken: %v", err)
-	}
-	if err := set.Validate(); err != nil {
-		t.Fatalf("built SET fails Validate: %v", err)
-	}
-	if set.Issuer != "https://idp.example/tenant-a" || set.Audience != "https://receiver.example/stream" {
-		t.Fatalf("unexpected iss/aud: %+v", set)
-	}
-	if set.JTI == "" || set.Compact == "" {
-		t.Fatalf("expected non-empty JTI/Compact: %+v", set)
-	}
-
-	parts := strings.Split(set.Compact, ".")
-	if len(parts) != 3 {
-		t.Fatalf("expected a 3-part compact JWT, got %d parts", len(parts))
-	}
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		t.Fatalf("decode payload: %v", err)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
-		t.Fatalf("unmarshal payload: %v", err)
-	}
-	if payload["iss"] != "https://idp.example/tenant-a" || payload["aud"] != "https://receiver.example/stream" {
-		t.Fatalf("payload iss/aud mismatch: %+v", payload)
-	}
-	if payload["jti"] != set.JTI {
-		t.Fatalf("payload jti mismatch: %+v", payload)
-	}
-	iat, ok := payload["iat"].(float64)
-	if !ok || int64(iat) != set.IssuedAt.Unix() {
-		t.Fatalf("expected an iat claim equal to the SET's IssuedAt, got %+v", payload["iat"])
-	}
-	events, ok := payload["events"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected an events claim map, got %T: %+v", payload["events"], payload)
-	}
-	eventClaims, ok := events["https://schemas.openid.net/secevent/caep/event-type/session-revoked"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected the session-revoked event-type URI as key, got %+v", events)
-	}
-	if eventClaims["reason"] != "AgentKilled" {
-		t.Fatalf("expected reason=AgentKilled in event claims, got %+v", eventClaims)
-	}
-	subject, ok := eventClaims["subject"].(map[string]any)
-	if !ok || subject["principal_id"] != "agent_1" {
-		t.Fatalf("expected subject.principal_id=agent_1, got %+v", eventClaims)
-	}
-
-	// 署名そのものを、受信側が使うのと同じ検証器に通す。テナントの公開鍵で検証を
-	// 通ることが「署名済み」の観測であり、3 分割の形だけでは代わりにならない。
-	key, err := keyStore.GetActiveKey(tenantports.WithTenant(ctx, &tenancydomain.Tenant{ID: "tenant-a"}, "", ""), time.Now().UTC())
-	if err != nil {
-		t.Fatalf("GetActiveKey: %v", err)
-	}
-	if _, err := tokens_jose.VerifySecurityEventToken(
-		set.Compact, []map[string]any{key.PublicJWK},
-		"https://idp.example/tenant-a", []string{"https://receiver.example/stream"},
-	); err != nil {
-		t.Fatalf("the issued SET does not verify against the tenant's public key: %v", err)
-	}
+// recordingPusher は届いた SET を記録する。
+type recordingPusher struct {
+	err  error
+	sets []string
 }
 
-// TestBuildAndSignSecurityEventToken_OmitsReasonWhenNil — reason が nil の CAEP
-// イベント (session-revoked 以外のイベント種別を想定) では reason claim を出さない。
-func TestBuildAndSignSecurityEventToken_OmitsReasonWhenNil(t *testing.T) {
-	ctx := context.Background()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
-	if err != nil {
-		t.Fatalf("NewInMemoryKeyStore: %v", err)
-	}
-	signer := &sign_jose.Signer{KeyStore: keyStore}
-	event := ssdomain.CaepEvent{
-		EventType:        ssdomain.CaepEventTypeAssuranceLevelChange,
-		Subject:          ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: "tenant-a", PrincipalID: "agent_1"},
-		EventTimestamp:   time.Now().UTC(),
-		InitiatingEntity: ssdomain.InitiatingEntityPolicy,
-	}
-
-	set, err := ssusecases.BuildAndSignSecurityEventToken(ctx, signer, "https://idp.example/tenant-a", "https://receiver.example/stream", event)
-	if err != nil {
-		t.Fatalf("BuildAndSignSecurityEventToken: %v", err)
-	}
-	parts := strings.Split(set.Compact, ".")
-	payloadBytes, _ := base64.RawURLEncoding.DecodeString(parts[1])
-	var payload map[string]any
-	_ = json.Unmarshal(payloadBytes, &payload)
-	events, ok := payload["events"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected an events claim map, got %T: %+v", payload["events"], payload)
-	}
-	eventClaims, ok := events["https://schemas.openid.net/secevent/caep/event-type/assurance-level-change"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected the assurance-level-change event-type URI as key, got %+v", events)
-	}
-	if _, present := eventClaims["reason"]; present {
-		t.Fatalf("expected no reason claim, got %+v", eventClaims)
-	}
+func (p *recordingPusher) Push(_ context.Context, _, _, compact string) error {
+	p.sets = append(p.sets, compact)
+	return p.err
 }
 
-//spec:covers REQ-SYSTEM-035, REQ-SHAREDSIGNALS-014: 管理 API の理由は小文字でも、署名後の SET は従来の理由表記を保持する。
-func TestRevocationReasonWireRepresentations(t *testing.T) {
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
+// transmitFixture は、実際の鍵で署名して配送する組み立てである。
+type transmitFixture struct {
+	streams    *ssmemory.SsfStreamRepository
+	deliveries *ssmemory.SecurityEventDeliveryRepository
+	keys       signingports.KeyStore
+	pusher     *recordingPusher
+	deps       ssusecases.DeliverDeps
+	now        time.Time
+}
+
+func newTransmitFixture(t *testing.T) *transmitFixture {
+	t.Helper()
+	keys, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
-	key, err := keyStore.GetActiveKey(ctx, time.Now().UTC())
+	streams, deliveries := ssmemory.NewLinkedRepositories()
+	configs := ssmemory.NewSsfTransmitterConfigRepository()
+	f := &transmitFixture{streams: streams, deliveries: deliveries, keys: keys, pusher: &recordingPusher{}, now: time.Date(2026, 8, 8, 12, 0, 0, 0, time.UTC)}
+	if err := streams.Save(t.Context(), &ssdomain.SsfStream{
+		ID: "s1", TenantID: "tenant-a", Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
+		EventTypes: ssdomain.TransmittableEventTypes, CreatedAt: f.now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := configs.Save(t.Context(), "tenant-a", &ssdomain.SsfTransmitterConfig{StreamID: "s1", DeliveryEndpoint: "https://receiver.example", Audience: setAudience, MaxDeliveryAttempts: 8}); err != nil {
+		t.Fatal(err)
+	}
+	f.deps = ssusecases.DeliverDeps{
+		DeliveryRepo: deliveries, TransmitterConfigRepo: configs, StreamRepo: streams, Pusher: f.pusher,
+		Signer:    &sign_jose.Signer{KeyStore: keys},
+		IssuerFor: func(context.Context, string) (string, error) { return tenantIssuer, nil },
+	}
+	return f
+}
+
+// send は、content を内容とする配送を一つ送り、受信側に届いた SET を ssf_signing の公開鍵で検証して返す。
+func (f *transmitFixture) send(t *testing.T, content func(*ssdomain.SecurityEventDelivery)) map[string]any {
+	t.Helper()
+	d := &ssdomain.SecurityEventDelivery{ID: "d-" + t.Name(), TenantID: "tenant-a", StreamID: "s1", SetJTI: "jti-1", Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: f.now}
+	content(d)
+	if err := d.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.deliveries.Save(t.Context(), d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.pusher.sets) == 0 {
+		t.Fatal("no SET was sent")
+	}
+	return f.verified(t, f.pusher.sets[len(f.pusher.sets)-1])
+}
+
+func (f *transmitFixture) ssfKey(t *testing.T) *signingdomain.SigningKey {
+	t.Helper()
+	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), "tenant-a"), signingdomain.KeyUsageSsfSigning)
+	key, err := f.keys.GetActiveKey(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	signer := &sign_jose.Signer{KeyStore: keyStore}
-	for _, tc := range []struct {
-		reason   ssdomain.RevocationReason
-		api, set string
-	}{
-		{ssdomain.RevocationReasonAgentKilled, "agent_killed", "AgentKilled"},
-		{ssdomain.RevocationReasonAgentDisabled, "agent_disabled", "AgentDisabled"},
-		{ssdomain.RevocationReasonAgentCredentialUnbound, "agent_credential_unbound", "AgentCredentialUnbound"},
-		{ssdomain.RevocationReasonAgentDeleted, "agent_deleted", "AgentDeleted"},
-		{ssdomain.RevocationReasonOwnerDisabled, "owner_disabled", "OwnerDisabled"},
-		{ssdomain.RevocationReasonOwnerDeleted, "owner_deleted", "OwnerDeleted"},
-		{ssdomain.RevocationReasonManualAdmin, "manual_admin", "ManualAdmin"},
-		{ssdomain.RevocationReasonUserDisabled, "user_disabled", "UserDisabled"},
-		{ssdomain.RevocationReasonUserSoftDeleted, "user_soft_deleted", "UserSoftDeleted"},
-		{ssdomain.RevocationReasonUserDeleted, "user_deleted", "UserDeleted"},
-		{ssdomain.RevocationReasonSessionRevoked, "session_revoked", "SessionRevoked"},
-		{ssdomain.RevocationReasonPasswordChanged, "password_changed", "PasswordChanged"},
-		{ssdomain.RevocationReasonAuthenticatorChanged, "authenticator_changed", "AuthenticatorChanged"},
-		{ssdomain.RevocationReasonRefreshTokenReuse, "refresh_token_reuse", "RefreshTokenReuse"},
-		{ssdomain.RevocationReasonInboundSecurityEvent, "inbound_security_event", "InboundSecurityEvent"},
-	} {
-		t.Run(tc.api, func(t *testing.T) {
-			apiJSON, err := json.Marshal(tc.reason)
-			if err != nil || string(apiJSON) != `"`+tc.api+`"` || !tc.reason.Valid() {
-				t.Fatalf("API reason=%s, valid=%v, error=%v", apiJSON, tc.reason.Valid(), err)
+	return key
+}
+
+func (f *transmitFixture) verified(t *testing.T, compact string) map[string]any {
+	t.Helper()
+	claims, err := tokens_jose.VerifySecurityEventToken(compact, []map[string]any{f.ssfKey(t).PublicJWK}, tenantIssuer, []string{setAudience})
+	if err != nil {
+		t.Fatalf("the SET does not verify against the ssf_signing key: %v", err)
+	}
+	return claims.Payload
+}
+
+func jwtHeader(t *testing.T, compact string) map[string]any {
+	t.Helper()
+	raw, err := base64.RawURLEncoding.DecodeString(strings.Split(compact, ".")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var header map[string]any
+	if err := json.Unmarshal(raw, &header); err != nil {
+		t.Fatal(err)
+	}
+	return header
+}
+
+func caepDelivery(eventType ssdomain.CaepEventType, subjectType, principal string, reason *ssdomain.RevocationReason, at time.Time) func(*ssdomain.SecurityEventDelivery) {
+	return func(d *ssdomain.SecurityEventDelivery) {
+		d.Event = &ssdomain.CaepEvent{
+			EventType: eventType, Subject: ssdomain.SsfSubject{SubjectType: subjectType, TenantID: "tenant-a", PrincipalID: principal},
+			Reason: reason, EventTimestamp: at, InitiatingEntity: ssdomain.InitiatingEntityAdmin,
+		}
+	}
+}
+
+// クレームの全体を比べるので、独自の subject、sub、exp が残る実装はここで落ちる。
+//
+//spec:covers RFC8417-SET-SIGNED: 送った SET が jti、iat、iss、aud、events を持ち、テナントの公開鍵で検証できる。
+//spec:covers REQ-SHAREDSIGNALS-014, CAEPINTEROP-RS256: SET を ssf_signing の 2048 ビット以上の鍵の RS256 で署名する。
+//spec:covers EX-SHAREDSIGNALS-014-01, SSF10-SUB-ID, CAEPINTEROP-SUBJECT, CAEPINTEROP-REASON-ADMIN: 失効の SET は最上位の iss_sub の主体と空でない reason_admin を持ち、イベントの中に主体を持たない。
+func TestSessionRevokedSetFollowsTheInteroperabilityProfile(t *testing.T) {
+	for _, subjectType := range []string{ssdomain.SsfSubjectTypeAgent, ssdomain.SsfSubjectTypeUser} {
+		t.Run(subjectType, func(t *testing.T) {
+			f := newTransmitFixture(t)
+			reason := ssdomain.RevocationReasonAgentKilled
+			occurred := f.now.Add(-time.Minute)
+			payload := f.send(t, caepDelivery(ssdomain.CaepEventTypeSessionRevoked, subjectType, "principal-1", &reason, occurred))
+			want := map[string]any{
+				"iss": tenantIssuer, "aud": setAudience, "jti": "jti-1", "iat": float64(f.now.Unix()),
+				"sub_id": map[string]any{"format": "iss_sub", "iss": tenantIssuer, "sub": "principal-1"},
+				"events": map[string]any{sessionRevokedURI: map[string]any{
+					"event_timestamp": float64(occurred.Unix()), "initiating_entity": "admin", "reason_admin": map[string]any{"en": "agent_killed"},
+				}},
 			}
-			event := ssdomain.CaepEvent{
-				EventType: ssdomain.CaepEventTypeSessionRevoked,
-				Subject:   ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: "tenant-a", PrincipalID: "agent-1"},
-				Reason:    &tc.reason, EventTimestamp: time.Now().UTC(), InitiatingEntity: ssdomain.InitiatingEntityAdmin,
+			if !reflect.DeepEqual(payload, want) {
+				t.Fatalf("payload = %#v\nwant %#v", payload, want)
 			}
-			set, err := ssusecases.BuildAndSignSecurityEventToken(ctx, signer, "https://issuer.example", "https://receiver.example", event)
-			if err != nil {
-				t.Fatal(err)
+			header := jwtHeader(t, f.pusher.sets[0])
+			if header["alg"] != "RS256" || header["typ"] != "secevent+jwt" || header["kid"] != f.ssfKey(t).Kid {
+				t.Fatalf("header = %v", header)
 			}
-			claims, err := tokens_jose.VerifySecurityEventToken(set.Compact, []map[string]any{key.PublicJWK}, "https://issuer.example", []string{"https://receiver.example"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			events := claims.Payload["events"].(map[string]any)
-			payload := events["https://schemas.openid.net/secevent/caep/event-type/session-revoked"].(map[string]any)
-			if payload["reason"] != tc.set {
-				t.Fatalf("SET reason=%v, want %s", payload["reason"], tc.set)
+			modulus, err := base64.RawURLEncoding.DecodeString(f.ssfKey(t).PublicJWK["n"].(string))
+			if err != nil || len(modulus)*8 < 2048 {
+				t.Fatalf("modulus bits = %d, err=%v", len(modulus)*8, err)
 			}
 		})
 	}
 }
 
-//spec:covers REQ-SHAREDSIGNALS-014: 署名する claims の最上位に opaque の sub_id がある。
-//spec:covers EX-SHAREDSIGNALS-014-01: 失効の SET。
-//spec:covers SSF10-SUB-ID: 最上位の sub_id が opaque の形式で、sub を含まない。
-func TestSignedSetCarriesSubID(t *testing.T) {
-	signer := &capturingSigner{}
-	event := ssdomain.CaepEvent{
-		EventType:        ssdomain.CaepEventTypeSessionRevoked,
-		Subject:          ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: "tenant-a", PrincipalID: "A1"},
-		EventTimestamp:   time.Unix(1700000000, 0),
-		InitiatingEntity: ssdomain.InitiatingEntityAdmin,
+//spec:covers REQ-SYSTEM-035, REQ-SHAREDSIGNALS-014: 管理 API のすべての理由を、同じ値で reason_admin に載せる。
+func TestRevocationReasonsUseTheAdminAPIValues(t *testing.T) {
+	f := newTransmitFixture(t)
+	for reason, api := range map[ssdomain.RevocationReason]string{
+		ssdomain.RevocationReasonAgentKilled:            "agent_killed",
+		ssdomain.RevocationReasonAgentDisabled:          "agent_disabled",
+		ssdomain.RevocationReasonAgentCredentialUnbound: "agent_credential_unbound",
+		ssdomain.RevocationReasonAgentDeleted:           "agent_deleted",
+		ssdomain.RevocationReasonOwnerDisabled:          "owner_disabled",
+		ssdomain.RevocationReasonOwnerDeleted:           "owner_deleted",
+		ssdomain.RevocationReasonManualAdmin:            "manual_admin",
+		ssdomain.RevocationReasonUserDisabled:           "user_disabled",
+		ssdomain.RevocationReasonUserSoftDeleted:        "user_soft_deleted",
+		ssdomain.RevocationReasonUserDeleted:            "user_deleted",
+		ssdomain.RevocationReasonSessionRevoked:         "session_revoked",
+		ssdomain.RevocationReasonPasswordChanged:        "password_changed",
+		ssdomain.RevocationReasonAuthenticatorChanged:   "authenticator_changed",
+		ssdomain.RevocationReasonRefreshTokenReuse:      "refresh_token_reuse",
+		ssdomain.RevocationReasonInboundSecurityEvent:   "inbound_security_event",
+	} {
+		t.Run(api, func(t *testing.T) {
+			if apiJSON, err := json.Marshal(reason); err != nil || string(apiJSON) != `"`+api+`"` || !reason.Valid() {
+				t.Fatalf("API reason=%s, valid=%v, error=%v", apiJSON, reason.Valid(), err)
+			}
+			payload := f.send(t, caepDelivery(ssdomain.CaepEventTypeSessionRevoked, ssdomain.SsfSubjectTypeUser, "u", &reason, f.now))
+			event := payload["events"].(map[string]any)[sessionRevokedURI].(map[string]any)
+			if !reflect.DeepEqual(event["reason_admin"], map[string]any{"en": api}) {
+				t.Fatalf("reason_admin = %v", event["reason_admin"])
+			}
+		})
 	}
-	if _, err := ssusecases.BuildAndSignSecurityEventToken(context.Background(), signer, "https://idp.example", "aud", event); err != nil {
+}
+
+//spec:covers REQ-SHAREDSIGNALS-020: RISC の SET は標準の URI、iss_sub の主体、発生時刻の toe を持つ。
+func TestRiscSetCarriesTheTimeOfTheEvent(t *testing.T) {
+	f := newTransmitFixture(t)
+	occurred := f.now.Add(-90 * time.Second)
+	payload := f.send(t, caepDelivery(ssdomain.RiscEventTypeAccountPurged, ssdomain.SsfSubjectTypeUser, "user-one", nil, occurred))
+	if payload["toe"] != float64(occurred.Unix()) ||
+		!reflect.DeepEqual(payload["events"], map[string]any{"https://schemas.openid.net/secevent/risc/event-type/account-purged": map[string]any{}}) ||
+		!reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "iss_sub", "iss": tenantIssuer, "sub": "user-one"}) {
+		t.Fatalf("payload = %#v", payload)
+	}
+}
+
+//spec:covers REQ-SHAREDSIGNALS-014, SSF10-SUB-ID, SSF10-VERIFICATION: 検証イベントと Stream Updated Event はストリームを opaque の主体とし、state と status と reason をそのまま持つ。
+func TestControlEventsNameTheStream(t *testing.T) {
+	state := `opaque "state" 値`
+	for name, tc := range map[string]struct {
+		content func(*ssdomain.SecurityEventDelivery)
+		events  map[string]any
+	}{
+		"verification": {func(d *ssdomain.SecurityEventDelivery) {
+			d.Verification = &ssdomain.VerificationEvent{State: &state}
+		}, map[string]any{verificationURI: map[string]any{"state": state}}},
+		"verification without state": {func(d *ssdomain.SecurityEventDelivery) {
+			d.Verification = &ssdomain.VerificationEvent{}
+		}, map[string]any{verificationURI: map[string]any{}}},
+		"stream updated": {func(d *ssdomain.SecurityEventDelivery) {
+			d.StreamUpdate = &ssdomain.StreamUpdatedEvent{Status: ssdomain.SsfStreamStatusPaused, Reason: "why"}
+		}, map[string]any{streamUpdatedURI: map[string]any{"status": "paused", "reason": "why"}}},
+		"stream updated without reason": {func(d *ssdomain.SecurityEventDelivery) {
+			d.StreamUpdate = &ssdomain.StreamUpdatedEvent{Status: ssdomain.SsfStreamStatusEnabled}
+		}, map[string]any{streamUpdatedURI: map[string]any{"status": "enabled"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			payload := newTransmitFixture(t).send(t, tc.content)
+			if !reflect.DeepEqual(payload["events"], tc.events) || !reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "opaque", "id": "s1"}) {
+				t.Fatalf("payload = %#v", payload)
+			}
+		})
+	}
+}
+
+// 保持した配送の再開までに鍵が替わっても、受信側は公開中の鍵で検証できる。
+//
+//spec:covers REQ-SHAREDSIGNALS-013, REQ-SHAREDSIGNALS-014: 再試行は jti と iat を含む内容を変えず、試行の時点の有効な鍵で署名し直す。
+func TestRetrySignsTheSameContentWithTheCurrentKey(t *testing.T) {
+	f := newTransmitFixture(t)
+	f.pusher.err = errors.New("down")
+	reason := ssdomain.RevocationReasonUserDisabled
+	before := f.send(t, caepDelivery(ssdomain.CaepEventTypeSessionRevoked, ssdomain.SsfSubjectTypeUser, "u", &reason, f.now))
+	oldKid := jwtHeader(t, f.pusher.sets[0])["kid"]
+	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), "tenant-a"), signingdomain.KeyUsageSsfSigning)
+	if _, err := f.keys.Rotate(ctx, time.Now().UTC(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	subID, ok := signer.claims["sub_id"].(map[string]any)
-	if !ok || subID["format"] != "opaque" || subID["id"] != "A1" {
-		t.Fatalf("sub_id = %#v", signer.claims["sub_id"])
+	f.pusher.err = nil
+	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now.Add(time.Hour), 10); err != nil {
+		t.Fatal(err)
 	}
-	if _, present := signer.claims["sub"]; present {
-		t.Fatal("sub must not be present")
+	if len(f.pusher.sets) != 2 {
+		t.Fatalf("sent %d SETs", len(f.pusher.sets))
+	}
+	if after := f.verified(t, f.pusher.sets[1]); !reflect.DeepEqual(before, after) {
+		t.Fatalf("content changed: %v -> %v", before, after)
+	}
+	if jwtHeader(t, f.pusher.sets[1])["kid"] == oldKid {
+		t.Fatal("the retry reused the retired key")
+	}
+}
+
+//spec:covers REQ-SHAREDSIGNALS-014: 発行者を決められなければ送らず、内部の詳細を残さずに失敗として記録する。
+func TestDeliveryFailsWithoutATenantIssuer(t *testing.T) {
+	for name, issuer := range map[string]func(context.Context, string) (string, error){
+		"error": func(context.Context, string) (string, error) { return "", errors.New("dial tcp 10.0.0.1:5432") },
+		"empty": func(context.Context, string) (string, error) { return "", nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newTransmitFixture(t)
+			f.deps.IssuerFor = issuer
+			if err := f.deliveries.Save(t.Context(), &ssdomain.SecurityEventDelivery{
+				ID: "d", TenantID: "tenant-a", StreamID: "s1", SetJTI: "j", Status: ssdomain.SecurityEventDeliveryStatusPending,
+				CreatedAt: f.now, Verification: &ssdomain.VerificationEvent{},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 10); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := f.deliveries.ListByStream(t.Context(), "tenant-a", "s1")
+			if len(f.pusher.sets) != 0 || got[0].Status != ssdomain.SecurityEventDeliveryStatusFailed || got[0].AttemptCount != 1 ||
+				got[0].LastError == nil || strings.Contains(*got[0].LastError, "10.0.0.1") {
+				t.Fatalf("sent=%d delivery=%+v", len(f.pusher.sets), got[0])
+			}
+		})
 	}
 }
 

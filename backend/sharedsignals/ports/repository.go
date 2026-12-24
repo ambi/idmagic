@@ -29,9 +29,19 @@ type UserRevocationEpochRepository interface {
 type SsfStreamRepository interface {
 	ListAll(ctx context.Context, tenantID string) ([]*ssdomain.SsfStream, error)
 	FindByID(ctx context.Context, tenantID, id string) (*ssdomain.SsfStream, error)
+	// Save は登録と設定の変更を書く。既存のストリームでは、状態とその記録、連続の失敗、検証の時刻を変えない。
+	// 同じクライアントのストリームがすでにあれば ErrClientStreamExists を返す。
 	Save(ctx context.Context, stream *ssdomain.SsfStream) error
 	Delete(ctx context.Context, tenantID, id string) error
-	// RecordDeliveryFailure は連続の失敗を数え、閾値で enabled から disabled にしたときに true を返す。
+	// DeleteUnlessHeld は、管理者が止めたストリームを残して削除し、削除したかを返す。
+	DeleteUnlessHeld(ctx context.Context, tenantID, id string) (bool, error)
+	// ChangeStatus は状態と、それに伴う配送の行を不可分に変える。disabled への変更は未送信の配送を
+	// Stream Updated Event を除いて捨て、enabled への変更は連続の失敗を消して保持した配送の待ち時間をなくす。
+	// 管理者が止めたストリームは、管理者だけが変えられる。ストリームがなければ nil を返す。
+	ChangeStatus(ctx context.Context, tenantID, id string, change ssdomain.StatusChange) (*ssdomain.StatusChangeResult, error)
+	// ReserveVerification は、前の検証から interval が過ぎていれば now を記録して true を返す。
+	ReserveVerification(ctx context.Context, tenantID, id string, now time.Time, interval time.Duration) (bool, error)
+	// RecordDeliveryFailure は連続の失敗を数え、閾値で enabled から paused にしたときに true を返す。
 	RecordDeliveryFailure(ctx context.Context, tenantID, id string, now time.Time) (bool, error)
 	// RecordDeliverySuccess は連続の失敗の記録を消す。
 	RecordDeliverySuccess(ctx context.Context, tenantID, id string) error
@@ -54,12 +64,16 @@ type SsfReceiverConfigRepository interface {
 // SecurityEventDeliveryRepository は outbound SET 配送 (outbox) を永続化する。
 type SecurityEventDeliveryRepository interface {
 	ListByStream(ctx context.Context, tenantID, streamID string) ([]*ssdomain.SecurityEventDelivery, error)
-	// ClaimDue は next_attempt_at <= now の pending/failed 配送を、ストリームごとに perStream 件、
+	// ClaimDue は、停止中のストリームでは Stream Updated Event だけを選ぶ。next_attempt_at <= now の pending/failed 配送を、ストリームごとに perStream 件、
 	// 全体で limit 件まで取得し、next_attempt_at を leaseUntil へ進める。並行した呼び出しは同じ行を返さない。
 	ClaimDue(ctx context.Context, now, leaseUntil time.Time, perStream, limit int) ([]*ssdomain.SecurityEventDelivery, error)
 	Save(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) error
-	// PurgeSettled は before より前に作られた delivered と dead_letter の配送を消す。
-	PurgeSettled(ctx context.Context, before time.Time) (int64, error)
+	// SaveAttempt は試行の結果を既存の行に書く。送信の間に捨てられた配送は作り直さない。
+	SaveAttempt(ctx context.Context, delivery *ssdomain.SecurityEventDelivery) error
+	// DiscardUndelivered は、ストリームの pending と failed の配送をすべて消す。
+	DiscardUndelivered(ctx context.Context, tenantID, streamID string) error
+	// PurgeCreatedBefore は before より前に作られた配送を、状態を問わず消す。
+	PurgeCreatedBefore(ctx context.Context, before time.Time) (int64, error)
 	// RedeliverDeadLettered は stream の dead_letter の配送を不可分に pending へ戻し、
 	// 戻した配送を返す。並行した要求でも、各配送を戻すのは一方だけである。
 	RedeliverDeadLettered(ctx context.Context, tenantID, streamID string) ([]*ssdomain.SecurityEventDelivery, error)

@@ -73,6 +73,7 @@ func TestIDTokenAlgorithmsAreBoundToClientProfileAndKeyUsage(t *testing.T) {
 	}{
 		{signingdomain.KeyUsageIdJagSigning, "RS256"},
 		{signingdomain.KeyUsageSigning, "RS256"},
+		{signingdomain.KeyUsageSsfSigning, "RS256"},
 		{signingdomain.KeyUsage("oidc_signing"), "PS256"},
 	} {
 		key, err := store.GetActiveKey(signingports.WithKeyUsage(ctx, tc.usage), time.Now().UTC())

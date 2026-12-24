@@ -43,7 +43,7 @@
 
 - Given Agent "A1" の失効を購読する送信側のストリームがある
 - When `AgentAccessRevoked` を配送する
-- Then SET の最上位の `sub_id` は `format` が `opaque`、`id` が "A1" である
+- Then SET の最上位の `sub_id` は `format` が `iss_sub`、`iss` がテナントの発行者、`sub` が "A1" である
 
 ## Rule: REQ-SHAREDSIGNALS-015 監査の記録と配送を同時に確定する
 
@@ -80,10 +80,33 @@
 - When 配送を試行する
 - Then 接続せず、試行を失敗として記録する
 
-## Rule: REQ-SHAREDSIGNALS-018 連続失敗でストリームを無効化し、配送を隔離する
+## Rule: REQ-SHAREDSIGNALS-018 連続失敗でストリームを一時停止し、配送を隔離する
 
-### Example: EX-SHAREDSIGNALS-018-01 閾値で無効化する
+### Example: EX-SHAREDSIGNALS-018-01 閾値で一時停止する
 
 - Given ストリームの連続の失敗が 19 回で、最初の失敗から 1 時間が過ぎている
 - When 配送が失敗する
-- Then ストリームは `disabled` になり、"SsfStreamAutoDisabled" が発行される
+- Then ストリームは `paused` になり、"SsfStreamAutoPaused" が発行される
+
+### Example: EX-SHAREDSIGNALS-018-02 停止中の失効は再開後に届く
+
+- Given 送信側のストリーム "S1" が `paused` で、"S2" が `disabled` である
+- When Agent "A1" を失効し、その後に "S1" と "S2" を再有効化する
+- Then "S1" の受信側には "A1" の失効が届く
+- And "S2" の受信側には "A1" の失効が届かない
+
+## Rule: REQ-SHAREDSIGNALS-026 許可を失ったクライアントのストリームへは配送しない
+
+### Example: EX-SHAREDSIGNALS-026-01 ssf.manage の許可を外す
+
+- Given クライアント "C1" のストリーム "S1" に `pending` の配送がある
+- When 管理者が "C1" の `ssf.manage` の許可を外し、`worker` が配送を試行する
+- Then 受信側へ接続せず、"S1" は `disabled` になり、"SsfStreamAutoDisabled" が発行される
+
+## Rule: REQ-SHAREDSIGNALS-027 受信側の要求によらない状態の変更は、Stream Updated Event で受信側へ知らせる
+
+### Example: EX-SHAREDSIGNALS-027-01 管理者が無効化する
+
+- Given 送信側のストリーム "S1" が `enabled` である
+- When 管理者が "S1" を無効化する
+- Then 受信側には、`status` が `disabled` で `sub_id` が "S1" の Stream Updated Event が届く

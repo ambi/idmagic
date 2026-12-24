@@ -25,8 +25,9 @@ enum KeyProvider {
 }
 
 
-@doc("鍵の用途。Signing は PS256 の OAuth 2.0 と OIDC の JWT 署名、OidcSigning は RS256 の ID トークンと同じ登録方式のログアウトトークン、IdJagSigning は ID-JAG、XmlFederationSigning は XML 署名と X.509 のメタデータを扱う。一つのテナントの中でも、用途ごとに有効な鍵は別である。")
+@doc("鍵の用途。Signing は PS256 の OAuth 2.0 と OIDC の JWT 署名、OidcSigning は RS256 の ID トークンと同じ登録方式のログアウトトークン、IdJagSigning は ID-JAG、SsfSigning は RS256 の Security Event Token、XmlFederationSigning は XML 署名と X.509 のメタデータを扱う。一つのテナントの中でも、用途ごとに有効な鍵は別である。")
 enum KeyUsage {
+  SsfSigning: "ssf_signing",
   McpGatewayDPoP: "mcp_gateway_dpop",
   Signing: "signing",
   XmlFederationSigning: "xml_federation_signing",

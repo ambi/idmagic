@@ -14,11 +14,13 @@ const (
 	AuditEventWildcard         = "*"
 	AuditSetEventURIPrefix     = "urn:idmagic:secevent:audit:"
 	MaxAuditEventTypes         = 100
-	AutoDisableFailures        = 20
-	AutoDisableElapsed         = time.Hour
+	AutoPauseFailures          = 20
+	AutoPauseElapsed           = time.Hour
+	AutoPauseReason            = "consecutive delivery failures"
+	PermissionLostReason       = "the client is no longer allowed to manage this stream"
+	VerificationInterval       = time.Minute
 	DeliveryRetention          = 30 * 24 * time.Hour
 	maxDeliveryEndpointLength  = 2048
-	subIDFormatOpaque          = "opaque"
 	auditSetActorTypeUser      = "user"
 	auditSetActorTypeAgent     = "agent"
 	securityEventOutcomePrefix = "SecurityEvent"
@@ -57,20 +59,15 @@ func NewAuditSetEvent(eventID, eventType, tenantID string, occurredAt time.Time,
 }
 
 // SubjectID は SET の sub_id の値を返す。対象、行為者の順に選び、主体のないイベントはテナントを示す。
-func (e AuditSetEvent) SubjectID() map[string]any {
+func (e AuditSetEvent) SubjectID(issuer string) map[string]any {
 	switch {
 	case e.TargetID != "":
-		return OpaqueSubjectID(e.TargetID)
+		return IssSubSubjectID(issuer, e.TargetID)
 	case e.Actor != nil:
-		return OpaqueSubjectID(e.Actor.ID)
+		return IssSubSubjectID(issuer, e.Actor.ID)
 	default:
 		return OpaqueSubjectID(e.TenantID)
 	}
-}
-
-// OpaqueSubjectID は RFC 9493 の opaque の Subject Identifier を返す。
-func OpaqueSubjectID(id string) map[string]any {
-	return map[string]any{"format": subIDFormatOpaque, "id": id}
 }
 
 // CapturableAuditType は種類が捕捉の対象かを返す。配送の結果の記録が配送を生む増幅を防ぐ。
@@ -168,13 +165,3 @@ func IsPublicAddress(addr netip.Addr) bool {
 	}
 	return true
 }
-
-// SsfStreamAutoDisabled は連続の失敗でストリームを自動的に無効化した事実である。
-type SsfStreamAutoDisabled struct {
-	At       time.Time `json:"-"`
-	TenantID string    `json:"tenantId"`
-	StreamID string    `json:"streamId"`
-}
-
-func (e *SsfStreamAutoDisabled) EventType() string     { return "SsfStreamAutoDisabled" }
-func (e *SsfStreamAutoDisabled) OccurredAt() time.Time { return e.At }

@@ -30,7 +30,7 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 		tenantID, _ := decodeJSON(t, response)["id"].(string)
 		ctx := tenantports.WithTenantID(context.Background(), tenantID)
 
-		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning} {
+		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageSsfSigning} {
 			if _, err := keys.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC()); err != nil {
 				t.Fatalf("%s key after creation: %v", usage, err)
 			}

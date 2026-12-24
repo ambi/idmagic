@@ -16,7 +16,7 @@ import (
 	pgfixtures "github.com/ambi/idmagic/backend/shared/testing/fixtures_postgres"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
-	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 type capturingPusher struct{ sets []string }
@@ -55,14 +55,13 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	if err := deps.SigningKeys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(tenantID)
-	if err != nil {
+	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	deps.NewEmitFunc(logging.Default())(&streamedEvent{At: now, TenantID: tenantID, UserID: "u1", Email: "a@example.com"})
 
 	pusher := &capturingPusher{}
-	process := module.DeliveryProcessorWithPusher(pusher, keys, "https://idp.example", func(spec.DomainEvent) error { return nil })
+	process := module.DeliveryProcessorWithPusher(pusher, deps.SecurityEventDeliverySources(), func(spec.DomainEvent) error { return nil })
 	if _, err := process(ctx, now.Add(time.Second), 100); err != nil {
 		t.Fatal(err)
 	}
@@ -80,11 +79,13 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	var claims struct {
 		Events map[string]map[string]any `json:"events"`
 		SubID  map[string]any            `json:"sub_id"`
+		Issuer string                    `json:"iss"`
 	}
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := claims.Events["urn:idmagic:secevent:audit:UserCreated"]; !ok || claims.SubID["id"] != "u1" {
+	if _, ok := claims.Events["urn:idmagic:secevent:audit:UserCreated"]; !ok || claims.SubID["sub"] != "u1" ||
+		claims.Issuer != deps.Issuer+"/realms/acme" || claims.SubID["iss"] != claims.Issuer {
 		t.Fatalf("claims = %s", raw)
 	}
 	if strings.Contains(string(raw), "a@example.com") {

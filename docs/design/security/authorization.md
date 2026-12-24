@@ -18,6 +18,7 @@
 | MCP の一覧取得 | 管理者の操作で、公開された MCP サーバーの `tools/list` を取得する IdMagic 内部の主体 (`urn:idmagic:mcp-tool-discovery`) | 資格情報を持たない。IdMagic が登録の資源だけを宛先として内部で発行し、IdMagic のどの入口でも受け付けない ([REQ-OAUTH2-096](../../modules/oauth2/features/admin-access.md#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない)) |
 
 主体の種類は境界ごとに制限する。管理 API が受け入れるのは User と ApiToken であり、Client の資格情報だけで管理操作へ到達する経路は設けない。
+受信側による SSF のストリームの管理は管理 API ではなく、Client 自身を主体とするアクセストークンだけを受け入れる（[REQ-SHAREDSIGNALS-022](../../modules/sharedsignals/features/stream-management.md#req-sharedsignals-022-ストリームの管理は許可した登録済みのクライアントが自身のストリームにだけ行える)）。
 
 ## スコープの語彙
 
@@ -26,6 +27,10 @@
 粒度スコープは名前空間で区切り、`read` が参照だけを、`write` が変更を許可する。名前空間をまたぐ流用はできず、あるリソースのスコープで別のリソースを操作することはない。
 
 `account:*` のスコープは、レルムの IdMagic API を資源とする。資源の識別子はレルムの発行者識別子であり、`resource` を指定せずに発行した account スコープのトークンと API アクセストークンは、どちらもこの値を `audience` に持つ。account リソースサーバーは、スコープに加えて `audience` がリクエスト先レルムの IdMagic API を含むことを確かめ、含まないトークンを 401 `invalid_token` で拒否する。別の資源へ宛てたトークンを、同じスコープ名を持つという理由だけで受けないためである。ポータル境界のスコープだけを持つトークンは、この検査の対象にしない。
+
+`ssf.read` と `ssf.manage` は、標準が名前を定めた、受信側のクライアントのためのスコープである。
+資源は `account:*` と同じレルムの IdMagic API で、`audience` も同じ値を確かめる。
+API アクセストークンの語彙には含めず、管理者だけがクライアントに許可できる。
 
 | モジュール | 名前空間 |
 |---|---|

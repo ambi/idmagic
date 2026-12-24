@@ -46,19 +46,21 @@ const (
 	KeyUsageIdJagSigning   KeyUsage = "id_jag_signing"
 	KeyUsageMcpGatewayDPoP KeyUsage = "mcp_gateway_dpop"
 	KeyUsageOIDCSigning    KeyUsage = "oidc_signing"
+	// KeyUsageSsfSigning は Security Event Token の署名に使う。
+	KeyUsageSsfSigning KeyUsage = "ssf_signing"
 )
 
 func (u KeyUsage) Valid() bool {
-	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP || u == KeyUsageOIDCSigning
+	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP || u == KeyUsageOIDCSigning || u == KeyUsageSsfSigning
 }
 
 // TenantKeyUsages は、テナントがデフォルトのスコープに持つ鍵の集合の用途である。
 // テナントの作成で、すべての集合の鍵を作る (REQ-SIGNINGKEYS-016)。
-var TenantKeyUsages = []KeyUsage{KeyUsageSigning, KeyUsageOIDCSigning, KeyUsageIdJagSigning, KeyUsageXMLFederationSigning}
+var TenantKeyUsages = []KeyUsage{KeyUsageSigning, KeyUsageOIDCSigning, KeyUsageIdJagSigning, KeyUsageSsfSigning, KeyUsageXMLFederationSigning}
 
 // AlgorithmFor は用途の鍵が宣言する署名方式を返す。
 func AlgorithmFor(usage KeyUsage) SignatureAlgorithm {
-	if usage == KeyUsageIdJagSigning || usage == KeyUsageOIDCSigning {
+	if usage == KeyUsageIdJagSigning || usage == KeyUsageOIDCSigning || usage == KeyUsageSsfSigning {
 		return SigAlgRS256
 	}
 	return SigAlgPS256

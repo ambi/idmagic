@@ -767,7 +767,7 @@ func New(t *testing.T, options ...Option) *Stack {
 		if b.stack.Sessions != nil {
 			lifecycle.SessionStore = b.stack.Sessions.Store
 		}
-		reactor := b.deps.SharedSignals.AgentRevocationReactor(b.deps.IdManagement.AgentRepo, b.deps.SigningKeys.KeyStore, Issuer, b.deps.Emit)
+		reactor := b.deps.SharedSignals.AgentRevocationReactor(b.deps.IdManagement.AgentRepo, b.deps.Emit)
 		b.deps.Sourcing.UserLifecycle = b.deps.IdManagement.UserLifecycleCommands(lifecycle, func(event spec.DomainEvent) error {
 			b.deps.Emit(event)
 			return nil

@@ -340,3 +340,35 @@ func TestRegisterClientReturnsEmptyPostLogoutRedirectURIs(t *testing.T) {
 		t.Fatalf("status=%d post_logout_redirect_uris=%s body=%s", rec.Code, resp["post_logout_redirect_uris"], rec.Body.String())
 	}
 }
+
+// 失効を外部へ渡す許可は、管理者がクライアントに与える。登録のアクセス制御の有無によらず、要求側には与えない。
+//
+//spec:covers REQ-OAUTH2-141: 動的登録は `ssf.` で始まるスコープを 400 invalid_client_metadata で拒否し、クライアントも使用量も残さない。
+//verify:operation RegisterClient: SSF のスコープの 400 invalid_client_metadata
+func TestRegisterClientRejectsSsfScopes(t *testing.T) {
+	for _, scope := range []string{"ssf.read", "openid ssf.manage", "ssf.unknown"} {
+		t.Run(scope, func(t *testing.T) {
+			fix := newRegisterServer()
+			raw, err := json.Marshal(map[string]any{"redirect_uris": []string{"https://app.example/cb"}, "scope": scope})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/realms/default/register", strings.NewReader(string(raw)))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			fix.e.ServeHTTP(rec, req)
+			body := oauthContractJSON(t, rec, http.StatusBadRequest)
+			clients, err := fix.clientRepo.FindAll(t.Context(), tenancydomain.DefaultTenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			usage, err := fix.quotaRepo.GetUsage(t.Context(), tenancydomain.DefaultTenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if body["error"] != "invalid_client_metadata" || len(clients) != 0 || usage.OAuth2Clients != 0 || len(*fix.events) != 0 {
+				t.Fatalf("body=%v clients=%v usage=%d events=%v", body, clients, usage.OAuth2Clients, *fix.events)
+			}
+		})
+	}
+}

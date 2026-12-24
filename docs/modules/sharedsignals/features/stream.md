@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | 送信側と受信側のストリームの登録、更新、無効化と再有効化、削除、配送の状況の参照 |
 | 行為者 | テナント管理者 |
-| 扱わないもの | 受信した SET の検証は[SET の受信](receiver.md)が、配送は[SET の配送](transmitter.md)が扱う |
+| 扱わないもの | 受信した SET の検証は[SET の受信](receiver.md)が、配送は[SET の配送](transmitter.md)が、受信側による管理は[受信側によるストリームの管理](stream-management.md)が扱う |
 
 ## モデル
 
@@ -20,28 +20,38 @@
 
 ### SsfStreamLifecycle
 
-登録時に `enabled` として作成する。無効化すると `disabled` に遷移し、それ以降は配送も受信も行わない。再有効化すれば `enabled` に戻せる。削除はレコードと付随する送信側設定と受信側設定を取り除く終端の操作であり、以後の操作は存在しないストリームとして拒否する。
+登録時に `enabled` として作成する。無効化すると `disabled` に遷移し、それ以降は配送も受信も行わず、その間のイベントは後からも届かない。送信側のストリームは、受信側の要求か連続の配送の失敗で `paused` になり、その間の配送を保持する。どちらも再有効化すれば `enabled` に戻せる。削除はレコードと付随する送信側設定と受信側設定を取り除く終端の操作であり、以後の操作は存在しないストリームとして拒否する。
 
 <!-- spec:state-machine backend/sharedsignals/testdata/SsfStreamLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
 | enabled | initial | 配送と受信を行う |
-| disabled | — | 配送も受信も行わない。再有効化できる |
+| paused | — | 送信側のストリームだけが取る。配送を送らずに保持し、再有効化で作成順に送る |
+| disabled | — | 配送も受信も行わず、配送を保持しない。再有効化できる |
 | deleted | terminal | レコードと付随する設定を削除した |
 
 | From | Event | Guard | To | Effects |
 | --- | --- | --- | --- | --- |
-| enabled | SsfStreamDisabled | — | disabled |  |
+| enabled | SsfStreamPaused | — | paused |  |
+| enabled | SsfStreamAutoPaused | 連続の失敗が閾値に達した | paused | Stream Updated Event の配送を作る |
+| enabled | SsfStreamDisabled | — | disabled | 未送信の配送を消す |
+| enabled | SsfStreamAutoDisabled | ストリームを作ったクライアントが許可を失った | disabled | 未送信の配送を消す |
+| paused | SsfStreamEnabled | — | enabled | 保持した配送の送信を再開する |
+| paused | SsfStreamDisabled | — | disabled | 未送信の配送を消す |
+| paused | SsfStreamAutoDisabled | ストリームを作ったクライアントが許可を失った | disabled | 未送信の配送を消す |
+| disabled | SsfStreamPaused | — | paused |  |
 | disabled | SsfStreamEnabled | — | enabled |  |
 | enabled | SsfStreamDeleted | — | deleted |  |
+| paused | SsfStreamDeleted | — | deleted |  |
 | disabled | SsfStreamDeleted | — | deleted |  |
 
-| State | 無効化 | 再有効化 | 削除 | SET の受信 |
-| --- | --- | --- | --- | --- |
-| enabled | → disabled | 何もしない | → deleted | 何もしない（受信側のストリーム）<br>拒否：400 security_event_rejected（送信側のストリーム） |
-| disabled | 何もしない | → enabled | → deleted | 拒否：400 security_event_rejected |
-| deleted | 拒否：404 ssf_stream_not_found | 拒否：404 ssf_stream_not_found | 拒否：404 ssf_stream_not_found | 拒否：400 security_event_rejected |
+| State | 無効化 | 再有効化 | 一時停止 | 削除 | SET の受信 |
+| --- | --- | --- | --- | --- | --- |
+| enabled | → disabled | 何もしない | → paused | → deleted | 何もしない（受信側のストリーム）<br>拒否：400 security_event_rejected（送信側のストリーム） |
+| paused | → disabled | → enabled | 何もしない | → deleted | 拒否：400 security_event_rejected |
+| disabled | 何もしない | 拒否：403 ssf_stream_held_by_administrator（管理者が止めたストリームへの受信側の要求）<br>→ enabled（それ以外） | 拒否：403 ssf_stream_held_by_administrator（管理者が止めたストリームへの受信側の要求）<br>→ paused（それ以外） | 拒否：403 ssf_stream_held_by_administrator（管理者が止めたストリームへの受信側の要求）<br>→ deleted（それ以外） | 拒否：400 security_event_rejected |
+| deleted | 拒否：404 ssf_stream_not_found | 拒否：404 ssf_stream_not_found | 拒否：404 ssf_stream_not_found | 拒否：404 ssf_stream_not_found | 拒否：400 security_event_rejected |
 
 <!-- /spec:state-machine -->
 
@@ -78,8 +88,10 @@
 
 - 管理者がストリームを無効化または再有効化したとき、SharedSignals は、ストリームを `disabled` または `enabled` にし、204 を返し、`SsfStreamDisabled` または `SsfStreamEnabled` を発行する。
 - ストリームがすでにその状態の間、管理者が無効化または再有効化を要求したとき、SharedSignals は、204 を返し、イベントを発行しない。
+- 受信側か System が `disabled` にしたストリームの間、管理者が無効化を要求したとき、SharedSignals は、以後を[管理者が止めたストリーム](stream-management.md#req-sharedsignals-024-受信側は自身のストリームを止めて再開できるが管理者が止めたストリームは動かせない)として扱う。
 - 受信側のストリームが `disabled` の間、SET を受けたとき、SharedSignals は、400 と `security_event_rejected` で拒否し、失効を反映しない。
 - 送信側のストリームが `disabled` の間、`AgentAccessRevoked` を発行したとき、SharedSignals は、そのストリームの配送を作らない。
+- 送信側のストリームを `disabled` にしたとき、SharedSignals は、そのストリームの `pending` と `failed` の配送を消す。
 - **例**：EX-SHAREDSIGNALS-008-01
 
 ## セキュリティ上の考慮

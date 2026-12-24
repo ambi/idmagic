@@ -44,7 +44,9 @@ type Deps struct {
 	Verifier              ssports.SecurityEventTokenVerifier
 	QuotaRepo             tenantports.QuotaRepository
 	CheckDeliveryEndpoint func(ctx context.Context, endpoint string) error
-	Emit                  func(spec.DomainEvent) error
+	// ClientScopes は、受信側のクライアントにいま許可しているスコープを返す。
+	ClientScopes ssusecases.ClientScopes
+	Emit         func(spec.DomainEvent) error
 }
 
 func (d Deps) adminDeps() ssusecases.AdminStreamDeps {
@@ -77,6 +79,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/shared-signals/streams/:stream_id/deliveries", d.handleListSecurityEventDeliveries)
 	g.POST("/api/admin/v1/shared-signals/streams/:stream_id/deliveries/redeliver", d.handleRedeliverDeadLetteredDeliveries)
 	g.POST("/ssf/streams/:stream_id/events", d.handleReceiveSecurityEvent)
+	registerClientStreamRoutes(g, d)
 }
 
 // handleReceiveSecurityEvent は SCL ReceiveSecurityEvent (access: public):
@@ -116,6 +119,10 @@ type ssfStreamResponse struct {
 	// AuditEventTypes は空でも配列で返す。受信側のストリームでは常に空である。
 	AuditEventTypes []string   `json:"audit_event_types"`
 	Status          string     `json:"status"`
+	StatusChangedBy string     `json:"status_changed_by,omitempty"`
+	StatusReason    string     `json:"status_reason,omitempty"`
+	ClientID        string     `json:"client_id,omitempty"`
+	Description     string     `json:"description,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
 }
@@ -127,7 +134,8 @@ func toSsfStreamResponse(s *ssdomain.SsfStream) ssfStreamResponse {
 	}
 	return ssfStreamResponse{
 		ID: s.ID, TenantID: s.TenantID, Direction: string(s.Direction), EventTypes: caepEventTypesToStrings(s.EventTypes), AuditEventTypes: auditEventTypes,
-		Status: string(s.Status), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		Status: string(s.Status), StatusChangedBy: string(s.StatusChangedBy), StatusReason: s.StatusReason,
+		ClientID: s.ClientID, Description: s.Description, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
 

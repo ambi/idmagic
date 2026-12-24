@@ -19,11 +19,12 @@ import (
 func newAdminStreamDeps(t *testing.T) (ssusecases.AdminStreamDeps, *[]spec.DomainEvent) {
 	t.Helper()
 	events := &[]spec.DomainEvent{}
+	streams, deliveries := ssmemory.NewLinkedRepositories()
 	deps := ssusecases.AdminStreamDeps{
-		StreamRepo:            ssmemory.NewSsfStreamRepository(),
+		StreamRepo:            streams,
 		TransmitterConfigRepo: ssmemory.NewSsfTransmitterConfigRepository(),
 		ReceiverConfigRepo:    ssmemory.NewSsfReceiverConfigRepository(),
-		DeliveryRepo:          ssmemory.NewSecurityEventDeliveryRepository(),
+		DeliveryRepo:          deliveries,
 		Emit:                  func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
 	}
 	return deps, events
@@ -262,16 +263,8 @@ func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 	}
 	if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
 		ID: "d1", TenantID: "tenant-a", StreamID: stream.ID, SetJTI: "jti-1",
-		Set: ssdomain.SecurityEventToken{
-			JTI: "jti-1", Issuer: "https://idp.example", Audience: "aud", IssuedAt: now,
-			Event: ssdomain.CaepEvent{
-				EventType:      ssdomain.CaepEventTypeSessionRevoked,
-				Subject:        ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: "tenant-a", PrincipalID: "agent_1"},
-				EventTimestamp: now, InitiatingEntity: ssdomain.InitiatingEntityAdmin,
-			},
-			Compact: "a.b.c",
-		},
-		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
+		Verification: &ssdomain.VerificationEvent{},
+		Status:       ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed delivery: %v", err)
 	}

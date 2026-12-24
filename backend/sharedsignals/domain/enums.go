@@ -23,17 +23,28 @@ func (d SsfStreamDirection) Valid() bool {
 type SsfStreamStatus string
 
 const (
-	SsfStreamStatusEnabled  SsfStreamStatus = "enabled"
+	SsfStreamStatusEnabled SsfStreamStatus = "enabled"
+	// SsfStreamStatusPaused は送信側だけが取る。配送を送らずに保持する。
+	SsfStreamStatusPaused   SsfStreamStatus = "paused"
 	SsfStreamStatusDisabled SsfStreamStatus = "disabled"
 )
 
 func (s SsfStreamStatus) Valid() bool {
 	switch s {
-	case SsfStreamStatusEnabled, SsfStreamStatusDisabled:
+	case SsfStreamStatusEnabled, SsfStreamStatusPaused, SsfStreamStatusDisabled:
 		return true
 	}
 	return false
 }
+
+// SsfStreamStatusActor はストリームの状態を最後に変えた者である。空は登録の後に変えていないことを表す。
+type SsfStreamStatusActor string
+
+const (
+	SsfStreamStatusActorAdmin    SsfStreamStatusActor = "admin"
+	SsfStreamStatusActorReceiver SsfStreamStatusActor = "receiver"
+	SsfStreamStatusActorSystem   SsfStreamStatusActor = "system"
+)
 
 // CaepEventType は実装する CAEP イベント種別。
 type CaepEventType string
@@ -58,6 +69,11 @@ func (t CaepEventType) Valid() bool {
 
 func (t CaepEventType) IsRISC() bool {
 	return t == RiscEventTypeAccountDisabled || t == RiscEventTypeAccountEnabled || t == RiscEventTypeAccountPurged
+}
+
+// TransmittableEventTypes は IdMagic が実際に送る CAEP と RISC の種類である。
+var TransmittableEventTypes = []CaepEventType{
+	CaepEventTypeSessionRevoked, RiscEventTypeAccountDisabled, RiscEventTypeAccountEnabled, RiscEventTypeAccountPurged,
 }
 
 // RevocationReason は revocation epoch を前進させた起点。

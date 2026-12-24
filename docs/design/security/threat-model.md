@@ -93,6 +93,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | マネージド型 MCP Gateway と上流 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。呼び出し元が送った資格情報と本人の識別情報 |
 | セルフホスト型 Gateway の REST 上流 | 配置先の運用者が選んだ固定の HTTPS 宛先。閉域の宛先も許すため、到達範囲は運用者が管理する。呼び出し元の引数では操作と宛先を増やさず、上流のヘッダーとリダイレクトをクライアントへ渡さない |
 | 公開された MCP サーバーからの取得 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。PRM が宣言する認可サーバーとスコープ、`tools/list` の名前と説明。MCP サーバーへ渡した一覧取得用のトークンの使われ方 |
+| SSF の受信側のクライアント | 指定した配送先と `events_requested`。発行済みのトークンが今の許可を表すこと。自身のストリームだけを操作すること |
 | 永続化と非同期実行 | ジョブの `params` と `result` の中身。ハンドラーが 1 回だけ動くこと |
 | 運用者と制御面 | 実行環境を取れる者。起動時設定の値 |
 | IdMagic と Directory Connector | 公開鍵を持つことだけでは要求元を証明しない。設定した IdMagic への TLS 接続と署名 JWT、tenant、Connector、要求 ID、鍵と設定の世代、期限の束縛を検査する |
@@ -207,6 +208,10 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-087 | Elevation of privilege | 無効化、パスワードの変更、セッションの失効の後も、発行済みの User のトークンで資源へ到達し続けるか、refresh で取り直す | OAuth2, SharedSignals | REQ-SHAREDSIGNALS-012 | `covered` |
 | THREAT-088 | Elevation of privilege | テナントの管理者が配送先に内部のアドレスを指定し、サーバーから内部の資源やメタデータへ到達する | SharedSignals | REQ-SHAREDSIGNALS-017 | `covered` |
 | THREAT-089 | Information disclosure | 監査イベントの配送を通じて、個人情報や資格情報がテナントの外へ渡る | SharedSignals, Audit | REQ-SHAREDSIGNALS-016 | `covered` |
+| THREAT-134 | Information disclosure | 管理者が許可していないクライアントか利用者のトークンでストリームを作り、テナントのすべての失効を集める | SharedSignals, OAuth2 | REQ-SHAREDSIGNALS-022、REQ-OAUTH2-141 | `covered` |
+| THREAT-135 | Tampering | 受信側が別のクライアントのストリームの配送先を変えるか、管理者の停止を外して収集を続ける | SharedSignals | REQ-SHAREDSIGNALS-022、REQ-SHAREDSIGNALS-024 | `covered` |
+| THREAT-136 | Information disclosure | 許可を外したか削除したクライアントのストリームへ、失効を送り続ける | SharedSignals, OAuth2 | REQ-SHAREDSIGNALS-026 | `covered` |
+| THREAT-137 | Information disclosure | `ssf.manage` を許可したクライアントの資格情報を持ち出し、配送先を攻撃者の宛先へ変えて失効を集める | SharedSignals, OAuth2 | REQ-SHAREDSIGNALS-017、REQ-SHAREDSIGNALS-023、REQ-SHAREDSIGNALS-026: 変更を監査の記録に残し、管理者が停止か許可の取り消しで止める。宛先の所有者は確かめない | `accepted` |
 | THREAT-090 | Denial of service | 応答しない配送先への配送が溜まり、ほかのテナントの配送を遅らせる | SharedSignals | REQ-SHAREDSIGNALS-018 | `covered` |
 | THREAT-053 | Tampering | XML 署名の構造を組み替え、検証を通したまま別の内容を主張する | Saml, WsFederation | [Saml の設計判断：XML の処理と Assertion の組み立てを自作しない](../../modules/saml/decisions.md#xml-の処理と-assertion-の組み立てを自作しない)、[Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
 | THREAT-054 | Denial of service | 圧縮された受信リクエストの展開でメモリを枯渇させる | Saml | [Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
@@ -372,6 +377,12 @@ Microsoft Entra ID のアプリ登録は、確認した全ドメインをロッ�
 連携した RP は汎用のアプリ削除から保護し、最後のドメインを解除する場合は、RP を固定して管理者が確認した Application ID と照合する。 [Microsoft 365 の登録](../../modules/application/features/catalog.md#管理者による-microsoft-entra-id-のアプリケーションの登録) [ドメインの解除](../../modules/ws-federation/features/relying-party.md#操作)
 観測を偽って通せるのは、同じ権限で解除を要求できる管理者自身なので、権限の昇格にはならず、自分のテナントの利用者の締め出しに留まる。
 再検討の条件は、照合の結果をほかの自動の判断（署名鍵の切り替えの許可など）の入力にするとき、または Graph を IdMagic から読む方式を採るときである。
+
+**THREAT-137（受信側の資格情報の漏えい）**：SSF は受信側が配送先を自身で決める標準なので、資格情報を持つ者は配送先を変えられる。
+宛先を管理者の承認制にすると、標準の手順だけでは接続を終えられない。
+影響は、許可できる者を管理者に限ることと、SET に主体の識別子と理由のほかの個人情報を含めないことで限る。
+漏えいに気づいたら、管理者はストリームを無効化し、クライアントの許可を外すか資格情報を替える。
+**再検討の条件**は、クライアントごとに配送先のホストを制限したいという要求が出たとき、または `email` などの個人情報を主体に含めるときである。
 
 ## 見直す条件
 

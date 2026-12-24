@@ -21,7 +21,7 @@ type SigningKeyLifecycleDeps struct {
 func RunSigningKeyLifecycle(ctx context.Context, deps SigningKeyLifecycleDeps, now time.Time, cadence, grace time.Duration) error {
 	archive := ArchiveExpiredSigningKeysDeps(deps)
 	// 鍵の集合は主体の作成で始めるので、バッチは鍵を持つ集合だけを回し、集合を作らない。
-	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning} {
+	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageSsfSigning} {
 		scoped := signingports.WithKeyUsage(ctx, usage)
 		scopes, err := deps.KeyStore.KeyScopes(scoped)
 		if err != nil {

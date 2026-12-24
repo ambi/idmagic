@@ -105,7 +105,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	// その識別子は iss と同じレルムの発行者識別子である。どれにも当たらなければ client_id。
 	var aud any = clientID
 	switch {
-	case len(in.Audiences) == 0 && slices.ContainsFunc(in.Scopes, spec.IsAccountScope):
+	case len(in.Audiences) == 0 && slices.ContainsFunc(in.Scopes, spec.NamesRealmAPI):
 		aud = issuer
 	case len(in.Audiences) == 1:
 		aud = in.Audiences[0]

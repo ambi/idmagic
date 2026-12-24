@@ -45,9 +45,8 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	streams := sharedsignalsmemory.NewSsfStreamRepository()
+	streams, deliveries := sharedsignalsmemory.NewLinkedRepositories()
 	configs := sharedsignalsmemory.NewSsfTransmitterConfigRepository()
-	deliveries := sharedsignalsmemory.NewSecurityEventDeliveryRepository()
 	idm := idmanagement.NewMemoryModule()
 	idm.UserRepo = users
 	e := newSharedSignalsServer(t, sharedSignalsServer{
@@ -82,16 +81,17 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 	}
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	if err := ssusecases.ProjectAgentAccessRevoked(ctx, ssusecases.ProjectorDeps{
-		StreamRepo: streams, TransmitterConfigRepo: configs, DeliveryRepo: deliveries,
-		Signer: &sharedsignalssign.Signer{KeyStore: keyStore}, Issuer: "https://idp.example/realms/default",
+		StreamRepo: streams, DeliveryRepo: deliveries,
 	}, &ssdomain.AgentAccessRevoked{
 		At: now, TenantID: tenancydomain.DefaultTenantID, AgentID: "agent-1", Reason: ssdomain.RevocationReasonAgentKilled,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	processed, err := ssusecases.ProcessDueDeliveries(ctx, ssusecases.DeliverDeps{
-		DeliveryRepo: deliveries, TransmitterConfigRepo: configs,
-		Pusher: &sharedsignalspush.HTTPSecurityEventPusher{Client: receiver.Client()},
+		DeliveryRepo: deliveries, TransmitterConfigRepo: configs, StreamRepo: streams,
+		Signer:    &sharedsignalssign.Signer{KeyStore: keyStore},
+		IssuerFor: func(context.Context, string) (string, error) { return "https://idp.example/realms/default", nil },
+		Pusher:    &sharedsignalspush.HTTPSecurityEventPusher{Client: receiver.Client()},
 	}, now.Add(time.Second), 10)
 	if err != nil {
 		t.Fatal(err)

@@ -11310,6 +11310,14 @@
       ],
       "indexes": [
         {
+          "name": "security_event_deliveries_created_idx",
+          "def": "CREATE INDEX security_event_deliveries_created_idx ON public.security_event_deliveries USING btree (created_at)",
+          "table": "public.security_event_deliveries",
+          "columns": [
+            "created_at"
+          ]
+        },
+        {
           "name": "security_event_deliveries_due_idx",
           "def": "CREATE INDEX security_event_deliveries_due_idx ON public.security_event_deliveries USING btree (status, next_attempt_at) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]))",
           "table": "public.security_event_deliveries",
@@ -11324,14 +11332,6 @@
           "table": "public.security_event_deliveries",
           "columns": [
             "id"
-          ]
-        },
-        {
-          "name": "security_event_deliveries_settled_idx",
-          "def": "CREATE INDEX security_event_deliveries_settled_idx ON public.security_event_deliveries USING btree (created_at) WHERE (status = ANY (ARRAY['delivered'::text, 'dead_letter'::text]))",
-          "table": "public.security_event_deliveries",
-          "columns": [
-            "created_at"
           ]
         },
         {
@@ -11704,9 +11704,51 @@
           "name": "first_failure_at",
           "type": "timestamp with time zone",
           "nullable": true
+        },
+        {
+          "name": "status_changed_by",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "status_reason",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "events_requested",
+          "type": "text[]",
+          "nullable": false,
+          "default": "'{}'::text[]"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "last_verification_at",
+          "type": "timestamp with time zone",
+          "nullable": true
         }
       ],
       "indexes": [
+        {
+          "name": "ssf_streams_client_key",
+          "def": "CREATE UNIQUE INDEX ssf_streams_client_key ON public.ssf_streams USING btree (tenant_id, client_id) WHERE (client_id IS NOT NULL)",
+          "table": "public.ssf_streams",
+          "columns": [
+            "tenant_id",
+            "client_id"
+          ]
+        },
         {
           "name": "ssf_streams_pkey",
           "def": "CREATE UNIQUE INDEX ssf_streams_pkey ON public.ssf_streams USING btree (id)",
@@ -11746,9 +11788,19 @@
           ]
         },
         {
+          "name": "ssf_streams_status_changed_by_check",
+          "type": "CHECK",
+          "def": "CHECK ((status_changed_by = ANY (ARRAY['admin'::text, 'receiver'::text, 'system'::text])))",
+          "table": "public.ssf_streams",
+          "referenced_table": "",
+          "columns": [
+            "status_changed_by"
+          ]
+        },
+        {
           "name": "ssf_streams_status_check",
           "type": "CHECK",
-          "def": "CHECK ((status = ANY (ARRAY['enabled'::text, 'disabled'::text])))",
+          "def": "CHECK ((status = ANY (ARRAY['enabled'::text, 'paused'::text, 'disabled'::text])))",
           "table": "public.ssf_streams",
           "referenced_table": "",
           "columns": [

@@ -101,7 +101,7 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 		return bootstrap.RunEphemeralSweepOnce(ctx, deps, now)
 	})
 	// 送信する Security Event Token の配送を、配送自身の試行回数と次の試行時刻に従って進める。
-	deliver := deps.SharedSignals.DeliveryProcessor(deps.SigningKeys.KeyStore, deps.Issuer, emitErr)
+	deliver := deps.SharedSignals.DeliveryProcessor(deps.SecurityEventDeliverySources(), emitErr)
 	go periodic(ctx, s.SharedSignalsDelivery, true, s.Now, "security event delivery processing failed", func(now time.Time) error {
 		_, err := deliver(ctx, now, 100)
 		return err

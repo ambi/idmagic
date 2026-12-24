@@ -39,6 +39,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
+	signingports "github.com/ambi/idmagic/backend/signingkeys/ports"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -108,6 +109,10 @@ type exampleStack struct {
 	received           *recordingReceivedEventRepository
 	quotas             tenantports.QuotaRepository
 	module             sharedsignals.Module
+	keys               signingports.KeyStore
+	// tokens と scopes は、受信側のクライアントのアクセストークンと、現在の許可である。
+	tokens map[string]*support.AccessToken
+	scopes map[string][]string
 }
 
 func newExampleStack(t *testing.T) *exampleStack {
@@ -131,16 +136,23 @@ func newExampleStack(t *testing.T) *exampleStack {
 		t.Fatalf("seed quota: %v", err)
 	}
 
+	streams, deliveries := ssmemory.NewLinkedRepositories()
 	s := &exampleStack{
 		events: &eventLog{}, agents: idmanagement.NewMemoryModule().AgentRepo,
-		streams:            ssmemory.NewSsfStreamRepository(),
+		streams:            streams,
 		transmitterConfigs: &countingTransmitterConfigs{SsfTransmitterConfigRepository: ssmemory.NewSsfTransmitterConfigRepository()},
 		receiverConfigs:    &countingReceiverConfigs{SsfReceiverConfigRepository: ssmemory.NewSsfReceiverConfigRepository()},
-		deliveries:         ssmemory.NewSecurityEventDeliveryRepository(),
+		deliveries:         deliveries,
 		epochs:             ssmemory.NewAgentRevocationEpochRepository(),
 		received:           &recordingReceivedEventRepository{delegate: ssmemory.NewReceivedSecurityEventRepository()},
-		quotas:             quotas,
+		tokens:             map[string]*support.AccessToken{}, scopes: map[string][]string{},
+		quotas: quotas,
 	}
+	keys, err := testing_keys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatalf("key store: %v", err)
+	}
+	s.keys = keys
 	s.module = sharedsignals.Module{
 		RevocationEpochRepo: s.epochs, StreamRepo: s.streams,
 		TransmitterConfigRepo: s.transmitterConfigs, ReceiverConfigRepo: s.receiverConfigs,
@@ -150,6 +162,8 @@ func newExampleStack(t *testing.T) *exampleStack {
 		Module:       s.module,
 		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AgentRepo: s.agents},
 		QuotaRepo:    quotas, Emit: s.events.Record,
+		AccessTokens: stubTokens(s.tokens),
+		ClientScopes: s.clientScopes,
 	})
 	return s
 }
@@ -159,11 +173,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 // テストが確かめる。
 func (s *exampleStack) revokeKilledAgent(t *testing.T) {
 	t.Helper()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	reactor := s.module.AgentRevocationReactor(s.agents, keyStore, exampleIssuer, s.events.Record)
+	reactor := s.module.AgentRevocationReactor(s.agents, s.events.Record)
 	if err := reactor.React(context.Background(), &idmdomain.AgentKilled{
 		At: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ActorUserID: exampleAdmin, AgentID: exampleAgentID,
 	}); err != nil {
@@ -494,10 +504,7 @@ func TestDisabledStreamNeitherReceivesNorTransmits(t *testing.T) {
 		s.revokeKilledAgent(t)
 
 		for streamID, want := range map[string]int{disabled: 0, enabled: 1} {
-			deliveries, err := s.deliveries.ListByStream(context.Background(), tenancydomain.DefaultTenantID, streamID)
-			if err != nil {
-				t.Fatal(err)
-			}
+			deliveries := s.eventDeliveries(t, streamID)
 			if len(deliveries) != want {
 				t.Fatalf("stream %s: %d deliveries, want %d", streamID, len(deliveries), want)
 			}

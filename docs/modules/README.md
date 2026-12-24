@@ -95,7 +95,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | [OAuth2](oauth2/README.md) | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、マネージド型 MCP Gateway。`testing_clientauth` はテスト入力の生成専用 |
 | [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
 | [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
-| [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効 |
+| [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効。`testing_push` は手元の受信側へ送るテスト専用 |
 | [UpstreamOAuth](upstream-oauth/README.md) | `backend/upstreamoauth` | Gateway の共通部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
 | [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 利用者の環境で既存の MCP サーバーの手前に置き、IdMagic の評価が許可した要求だけを転送する別配布の実行単位 |
 

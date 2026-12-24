@@ -85,7 +85,7 @@ func TestAuditCaptureSkips(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-SHAREDSIGNALS-018: 並行した取得は同じ行を返さず、無効化したストリームを返さず、ストリームごとの上限を守る。
+//spec:covers REQ-SHAREDSIGNALS-018: 並行した取得は同じ行を返さず、停止中のストリームを返さず、ストリームごとの上限を守る。
 func TestClaimDueLeasesAndIsolates(t *testing.T) {
 	streams, deliveries, stream := captureFixture(t, []string{"*"})
 	ctx := context.Background()
@@ -128,14 +128,12 @@ func TestClaimDueLeasesAndIsolates(t *testing.T) {
 	if len(second) != 1 || second[0].ID == first[0].ID || second[0].ID == first[1].ID {
 		t.Fatalf("second=%+v", second)
 	}
-	disabled := *stream
-	disabled.Status = ssdomain.SsfStreamStatusDisabled
-	if err := streams.Save(ctx, &disabled); err != nil {
+	if _, err := streams.ChangeStatus(ctx, stream.TenantID, stream.ID, ssdomain.StatusChange{Status: ssdomain.SsfStreamStatusPaused, Actor: ssdomain.SsfStreamStatusActorAdmin, At: now}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := deliveries.ClaimDue(ctx, now.Add(time.Hour), now.Add(2*time.Hour), 10, 1000)
 	if err != nil || len(own(got)) != 0 {
-		t.Fatalf("disabled claim=%d err=%v", len(own(got)), err)
+		t.Fatalf("paused claim=%d err=%v", len(own(got)), err)
 	}
 }
 
@@ -144,30 +142,30 @@ func TestRecordDeliveryFailureThreshold(t *testing.T) {
 	streams, _, stream := captureFixture(t, nil)
 	ctx := context.Background()
 	start := pgtest.Now()
-	for i := 1; i < ssdomain.AutoDisableFailures; i++ {
-		disabled, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(2*time.Hour))
-		if err != nil || disabled {
-			t.Fatalf("failure %d disabled=%v err=%v", i, disabled, err)
+	for i := 1; i < ssdomain.AutoPauseFailures; i++ {
+		paused, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(2*time.Hour))
+		if err != nil || paused {
+			t.Fatalf("failure %d paused=%v err=%v", i, paused, err)
 		}
 	}
 	// 回数は満たすが、最初の失敗の時刻が今回と同じなので経過時間を満たさない別の系列を確かめる。
 	if err := streams.RecordDeliverySuccess(ctx, stream.TenantID, stream.ID); err != nil {
 		t.Fatal(err)
 	}
-	for range ssdomain.AutoDisableFailures {
-		if disabled, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start); err != nil || disabled {
-			t.Fatalf("elapsed not met: disabled=%v err=%v", disabled, err)
+	for range ssdomain.AutoPauseFailures {
+		if paused, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start); err != nil || paused {
+			t.Fatalf("elapsed not met: paused=%v err=%v", paused, err)
 		}
 	}
-	disabled, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(time.Hour))
-	if err != nil || !disabled {
-		t.Fatalf("threshold: disabled=%v err=%v", disabled, err)
+	paused, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(time.Hour))
+	if err != nil || !paused {
+		t.Fatalf("threshold: paused=%v err=%v", paused, err)
 	}
-	if disabled, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(2*time.Hour)); err != nil || disabled {
-		t.Fatalf("already disabled must not report again: %v %v", disabled, err)
+	if paused, err := streams.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, start.Add(2*time.Hour)); err != nil || paused {
+		t.Fatalf("already paused must not report again: %v %v", paused, err)
 	}
 	got, err := streams.FindByID(ctx, stream.TenantID, stream.ID)
-	if err != nil || got.Status != ssdomain.SsfStreamStatusDisabled {
+	if err != nil || got.Status != ssdomain.SsfStreamStatusPaused {
 		t.Fatalf("stream=%+v err=%v", got, err)
 	}
 }

@@ -11,12 +11,8 @@ import (
 // ProjectorDeps holds what ProjectAgentAccessRevoked needs to fan a local
 // revocation out to registered Transmit streams.
 type ProjectorDeps struct {
-	StreamRepo            ssports.SsfStreamRepository
-	TransmitterConfigRepo ssports.SsfTransmitterConfigRepository
-	DeliveryRepo          ssports.SecurityEventDeliveryRepository
-	Signer                ssports.SecurityEventTokenSigner
-	// Issuer is the SET `iss` claim (idmagic's own issuer URL).
-	Issuer string
+	StreamRepo   ssports.SsfStreamRepository
+	DeliveryRepo ssports.SecurityEventDeliveryRepository
 }
 
 // initiatingEntityForReason maps IdManagement/SharedSignals' RevocationReason
@@ -32,10 +28,10 @@ func initiatingEntityForReason(reason ssdomain.RevocationReason) ssdomain.Initia
 }
 
 // ProjectAgentAccessRevoked implements EcosystemPropagation (
-// decision 6): it fans event out to every enabled Transmit SsfStream
-// subscribed to session-revoked, builds and signs one SecurityEventToken per
-// stream, and enqueues each as a pending SecurityEventDelivery for the
-// retry/backoff delivery worker to pick up.
+// decision 6): it fans event out to every Transmit SsfStream that is not
+// disabled and subscribes to session-revoked, and enqueues one pending
+// SecurityEventDelivery per stream. The delivery worker signs the content on
+// each attempt.
 //
 // This is deliberately a separate, best-effort step from LocalRevocation
 // (AdvanceRevocationEpoch): ecosystem propagation must never block or delay
@@ -44,7 +40,7 @@ func initiatingEntityForReason(reason ssdomain.RevocationReason) ssdomain.Initia
 // (log-and-continue) reaction to AgentAccessRevoked, not inline inside the
 // revocation call itself.
 func ProjectAgentAccessRevoked(ctx context.Context, deps ProjectorDeps, event *ssdomain.AgentAccessRevoked) error {
-	return projectSessionRevoked(ctx, deps, ssdomain.CaepEvent{
+	return projectEvent(ctx, deps, ssdomain.CaepEvent{
 		EventType: ssdomain.CaepEventTypeSessionRevoked,
 		Subject: ssdomain.SsfSubject{
 			SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: event.TenantID, PrincipalID: event.AgentID,
@@ -58,7 +54,7 @@ func ProjectAgentAccessRevoked(ctx context.Context, deps ProjectorDeps, event *s
 // ProjectUserAccessRevoked は User の失効を、ProjectAgentAccessRevoked と同じく購読するストリームへ
 // 投影する。ローカルの失効の後に、切り離して呼ぶ (REQ-SHAREDSIGNALS-012)。
 func ProjectUserAccessRevoked(ctx context.Context, deps ProjectorDeps, event *ssdomain.UserAccessRevoked) error {
-	return projectSessionRevoked(ctx, deps, ssdomain.CaepEvent{
+	return projectEvent(ctx, deps, ssdomain.CaepEvent{
 		EventType: ssdomain.CaepEventTypeSessionRevoked,
 		Subject: ssdomain.SsfSubject{
 			SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: event.TenantID, PrincipalID: event.UserID,
@@ -69,7 +65,7 @@ func ProjectUserAccessRevoked(ctx context.Context, deps ProjectorDeps, event *ss
 	}, event.TenantID, event.At)
 }
 
-func projectSessionRevoked(ctx context.Context, deps ProjectorDeps, caepEvent ssdomain.CaepEvent, tenantID string, at time.Time) error {
+func projectEvent(ctx context.Context, deps ProjectorDeps, caepEvent ssdomain.CaepEvent, tenantID string, at time.Time) error {
 	if deps.StreamRepo == nil {
 		return nil
 	}
@@ -78,10 +74,11 @@ func projectSessionRevoked(ctx context.Context, deps ProjectorDeps, caepEvent ss
 		return err
 	}
 	for _, stream := range streams {
-		if stream.Direction != ssdomain.SsfStreamDirectionTransmit || !stream.IsEnabled() || !stream.Subscribes(caepEvent.EventType) {
+		if !stream.KeepsDeliveries() || !stream.Subscribes(caepEvent.EventType) {
 			continue
 		}
-		if err := deliverToStream(ctx, deps, stream, caepEvent, at); err != nil {
+		event := caepEvent
+		if err := enqueue(ctx, deps.DeliveryRepo, stream, at, func(d *ssdomain.SecurityEventDelivery) { d.Event = &event }); err != nil {
 			return err
 		}
 	}
@@ -90,31 +87,18 @@ func projectSessionRevoked(ctx context.Context, deps ProjectorDeps, caepEvent ss
 
 // ProjectAccountLifecycle は RISC の購読者へ利用者の状態変更を配送する。
 func ProjectAccountLifecycle(ctx context.Context, deps ProjectorDeps, tenantID, userID string, kind ssdomain.CaepEventType, at time.Time) error {
-	return projectSessionRevoked(ctx, deps, ssdomain.CaepEvent{EventType: kind, Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: tenantID, PrincipalID: userID}, EventTimestamp: at, InitiatingEntity: ssdomain.InitiatingEntityAdmin}, tenantID, at)
+	return projectEvent(ctx, deps, ssdomain.CaepEvent{EventType: kind, Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: tenantID, PrincipalID: userID}, EventTimestamp: at, InitiatingEntity: ssdomain.InitiatingEntityAdmin}, tenantID, at)
 }
 
-func deliverToStream(ctx context.Context, deps ProjectorDeps, stream *ssdomain.SsfStream, caepEvent ssdomain.CaepEvent, now time.Time) error {
-	config, err := deps.TransmitterConfigRepo.FindByStream(ctx, stream.TenantID, stream.ID)
+// enqueue は、content が内容を設定した pending の配送を一つ作る。
+func enqueue(ctx context.Context, deliveries ssports.SecurityEventDeliveryRepository, stream *ssdomain.SsfStream, now time.Time, content func(*ssdomain.SecurityEventDelivery)) error {
+	delivery, err := ssdomain.NewSecurityEventDelivery(stream.TenantID, stream.ID, now)
 	if err != nil {
 		return err
 	}
-	if config == nil {
-		return nil
-	}
-	set, err := BuildAndSignSecurityEventToken(ctx, deps.Signer, deps.Issuer, config.Audience, caepEvent)
-	if err != nil {
-		return err
-	}
-	id, err := ssdomain.NewSecurityEventDeliveryID()
-	if err != nil {
-		return err
-	}
-	delivery := ssdomain.SecurityEventDelivery{
-		ID: id, TenantID: stream.TenantID, StreamID: stream.ID, SetJTI: set.JTI, Set: set,
-		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
-	}
+	content(delivery)
 	if err := delivery.Validate(); err != nil {
 		return err
 	}
-	return deps.DeliveryRepo.Save(ctx, &delivery)
+	return deliveries.Save(ctx, delivery)
 }

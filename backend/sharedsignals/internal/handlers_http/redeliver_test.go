@@ -6,11 +6,15 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/spec"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
+	"github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
@@ -19,10 +23,13 @@ import (
 type scriptedPusher struct {
 	err      error
 	received []string
+	// refused は、受理しなかった SET である。
+	refused []string
 }
 
 func (p *scriptedPusher) Push(_ context.Context, _, _, compactSET string) error {
 	if p.err != nil {
+		p.refused = append(p.refused, compactSET)
 		return p.err
 	}
 	p.received = append(p.received, compactSET)
@@ -36,23 +43,35 @@ func redeliverPath(streamID string) string {
 func (s *exampleStack) deliverDue(t *testing.T, pusher *scriptedPusher, now time.Time) {
 	t.Helper()
 	if _, err := ssusecases.ProcessDueDeliveries(context.Background(), ssusecases.DeliverDeps{
-		DeliveryRepo: s.deliveries, TransmitterConfigRepo: s.transmitterConfigs, Pusher: pusher,
+		DeliveryRepo: s.deliveries, TransmitterConfigRepo: s.transmitterConfigs, StreamRepo: s.streams, Pusher: pusher,
+		Signer: &sign_jose.Signer{KeyStore: s.keys}, ClientScopes: s.clientScopes, Emit: func(e spec.DomainEvent) error { s.events.Record(e); return nil },
+		IssuerFor: func(context.Context, string) (string, error) { return exampleIssuer + "/realms/default", nil },
 	}, now, 10); err != nil {
 		t.Fatalf("ProcessDueDeliveries: %v", err)
 	}
 }
 
+// eventDeliveries は、状態の変更を知らせる配送を除いた、ストリームの配送を返す。
+func (s *exampleStack) eventDeliveries(t *testing.T, streamID string) []*ssdomain.SecurityEventDelivery {
+	t.Helper()
+	deliveries, err := s.deliveries.ListByStream(t.Context(), tenancydomain.DefaultTenantID, streamID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.DeleteFunc(deliveries, func(d *ssdomain.SecurityEventDelivery) bool { return d.StreamUpdate != nil })
+}
+
 func (s *exampleStack) onlyDelivery(t *testing.T, streamID string) *ssdomain.SecurityEventDelivery {
 	t.Helper()
-	deliveries, err := s.deliveries.ListByStream(context.Background(), tenancydomain.DefaultTenantID, streamID)
-	if err != nil || len(deliveries) != 1 {
-		t.Fatalf("deliveries=%+v err=%v, want one", deliveries, err)
+	deliveries := s.eventDeliveries(t, streamID)
+	if len(deliveries) != 1 {
+		t.Fatalf("deliveries=%+v, want one", deliveries)
 	}
 	return deliveries[0]
 }
 
 // deadLetterOneDelivery は強制終了で配送を作り、受信側の障害で試行を使い切らせる。
-func (s *exampleStack) deadLetterOneDelivery(t *testing.T, streamID string) (*ssdomain.SecurityEventDelivery, time.Time) {
+func (s *exampleStack) deadLetterOneDelivery(t *testing.T, streamID string) (*ssdomain.SecurityEventDelivery, string, time.Time) {
 	t.Helper()
 	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
 	s.revokeKilledAgent(t)
@@ -66,7 +85,7 @@ func (s *exampleStack) deadLetterOneDelivery(t *testing.T, streamID string) (*ss
 	if d.Status != ssdomain.SecurityEventDeliveryStatusDeadLetter {
 		t.Fatalf("delivery=%+v, want dead_letter", d)
 	}
-	return d, now
+	return d, down.refused[0], now
 }
 
 func assertRedeliveredCount(t *testing.T, rec *httptest.ResponseRecorder, want int) {
@@ -85,7 +104,7 @@ func assertRedeliveredCount(t *testing.T, rec *httptest.ResponseRecorder, want i
 func TestRedeliverDeadLetteredDeliveriesReachRecoveredReceiver(t *testing.T) {
 	s := newExampleStack(t)
 	streamID := s.registerTransmitter(t, "https://receiver.example/events")
-	dead, now := s.deadLetterOneDelivery(t, streamID)
+	dead, set, now := s.deadLetterOneDelivery(t, streamID)
 
 	assertRedeliveredCount(t, s.admin(t, http.MethodPost, redeliverPath(streamID), nil), 1)
 	d := s.onlyDelivery(t, streamID)
@@ -107,7 +126,7 @@ func TestRedeliverDeadLetteredDeliveriesReachRecoveredReceiver(t *testing.T) {
 	if d.Status != ssdomain.SecurityEventDeliveryStatusDelivered || d.SetJTI != dead.SetJTI {
 		t.Fatalf("delivery=%+v, want delivered with jti %s", d, dead.SetJTI)
 	}
-	if len(recovered.received) != 1 || recovered.received[0] != dead.Set.Compact {
+	if len(recovered.received) != 1 || !reflect.DeepEqual(setPayload(t, recovered.received[0]), setPayload(t, set)) {
 		t.Fatalf("receiver got %v, want the original SET once", recovered.received)
 	}
 }
@@ -116,7 +135,7 @@ func TestRedeliverDeadLetteredDeliveriesReachRecoveredReceiver(t *testing.T) {
 func TestRedeliveredDeliveryGetsAFullRetryBudget(t *testing.T) {
 	s := newExampleStack(t)
 	streamID := s.registerTransmitter(t, "https://receiver.example/events")
-	_, now := s.deadLetterOneDelivery(t, streamID)
+	_, _, now := s.deadLetterOneDelivery(t, streamID)
 	assertRedeliveredCount(t, s.admin(t, http.MethodPost, redeliverPath(streamID), nil), 1)
 
 	down := &scriptedPusher{err: errors.New("receiver still down")}

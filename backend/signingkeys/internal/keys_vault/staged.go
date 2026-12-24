@@ -17,7 +17,7 @@ import (
 // usesStoredKeys は、プロセスの再起動と別プロセスの更新を永続状態から読み直す用途を選ぶ。
 func usesStoredKeys(ctx context.Context) bool {
 	usage := signingports.KeyUsage(ctx)
-	return usage == signingdomain.KeyUsageXMLFederationSigning || usage == signingdomain.KeyUsageOIDCSigning
+	return usage == signingdomain.KeyUsageXMLFederationSigning || usage == signingdomain.KeyUsageOIDCSigning || usage == signingdomain.KeyUsageSsfSigning
 }
 
 func (s *VaultKeyStore) stateKeys(ctx context.Context, state KeySetState) ([]*signingdomain.SigningKey, error) {

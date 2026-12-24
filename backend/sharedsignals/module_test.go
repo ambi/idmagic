@@ -10,6 +10,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	dbmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	dbpostgres "github.com/ambi/idmagic/backend/sharedsignals/internal/db_postgres"
+	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 )
 
 type unavailableReceiver struct{}
@@ -40,11 +41,17 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 	if err := m.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
 		ID: "delivery-a", TenantID: tenant, StreamID: streamID, SetJTI: "jti-a",
 		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
-		Set: ssdomain.SecurityEventToken{Compact: "header.payload.sig"},
+		Verification: &ssdomain.VerificationEvent{},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	process := m.DeliveryProcessorWithPusher(unavailableReceiver{}, nil, "https://idp.example", nil)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	process := m.DeliveryProcessorWithPusher(unavailableReceiver{}, sharedsignals.DeliverySources{
+		Keys: keys, Issuer: func(context.Context, string) (string, error) { return "https://idp.example", nil },
+	}, nil)
 	allAtLimit := true
 	for attempt := range 4 {
 		now = now.Add(time.Hour)

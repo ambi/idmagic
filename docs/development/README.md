@@ -21,7 +21,7 @@ Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照す
 
 - [テスト方針](testing.md)で、テスト水準、実行境界、テストダブルを選ぶ。
 - [継続的インテグレーション](continuous-integration.md)で、CI の設定と失敗時の切り分けを調べる。
-- [OpenID Foundation の適合試験スイート](conformance-suite.md)で OpenID Connect の適合性を、[独立した SP による SAML の出力の判定](saml-consumers.md)で SAML の相互運用性を確認する。
+- [OpenID Foundation の適合試験スイート](conformance-suite.md)で OpenID Connect の適合性を、[独立した SP による SAML の出力の判定](saml-consumers.md)で SAML の相互運用性を、[easyssf による SSF の接続の確認](easyssf.md)で SSF の相互運用性を確認する。
 - [ブラウザー E2E の実行基盤の比較](e2e-runner-comparison.md)で、採用した実行基盤の理由を読む。
 
 ## リリース

@@ -273,7 +273,7 @@ RFC 9068 — https://www.rfc-editor.org/rfc/rfc9068.html
 |---|---|---|---|
 | RFC9068-CLAIMS | required | MUST | JWT アクセストークンに `iss`、`sub`、`aud`、`exp`、`iat`、`jti`、`client_id` を含める。 |
 | RFC9068-ASYMMETRIC-SIGNATURE | required | MUST | アクセストークンを非対称アルゴリズムで署名し、公開鍵で検証可能にする。 |
-| RFC9068-DEFAULT-AUDIENCE | required | MUST | `resource` を含まないトークン要求では、`scope` からデフォルトのリソースを推定し、`account:` で始まるスコープを含めばレルムの IdMagic API（レルムの発行者識別子）を、含まなければ `client_id` を `aud` に入れる。 |
+| RFC9068-DEFAULT-AUDIENCE | required | MUST | `resource` を含まないトークン要求では、`scope` からデフォルトのリソースを推定し、`account:` か `ssf.` で始まるスコープを含めばレルムの IdMagic API（レルムの発行者識別子）を、含まなければ `client_id` を `aud` に入れる。 |
 | RFC9068-ACCOUNT-AUDIENCE | required | MUST | account リソースサーバーは、レルムの発行者識別子を `aud` に含まない account スコープのトークンを拒否する。 |
 
 ## The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)

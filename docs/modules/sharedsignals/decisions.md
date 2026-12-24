@@ -9,6 +9,7 @@
 | [ADR-SHAREDSIGNALS-002](#adr-sharedsignals-002) | ローカルの失効を外部への伝播より先に確定させる |
 | [ADR-SHAREDSIGNALS-003](#adr-sharedsignals-003) | 受信のエンドポイントを管理 API の認証ではなく SET の検証で守る |
 | [ADR-SHAREDSIGNALS-004](#adr-sharedsignals-004) | テナントへの継続配送を独自 Webhook ではなく SSF で行う |
+| [ADR-SHAREDSIGNALS-005](#adr-sharedsignals-005) | 受信側の認可を、管理者が許可したクライアントの client_credentials に限る |
 
 <a id="adr-sharedsignals-001"></a>
 
@@ -144,3 +145,41 @@ SET を受けられない具体的な受信側が確認できたら、Webhook �
 | --- | --- |
 | REQ-SHAREDSIGNALS-015 | [SET の配送](features/transmitter.md) |
 | REQ-SHAREDSIGNALS-016 | [SET の配送](features/transmitter.md) |
+
+<a id="adr-sharedsignals-005"></a>
+
+## 受信側の認可を、管理者が許可したクライアントの client_credentials に限る
+
+### 背景
+
+標準の受信側は、OAuth 2.0 のアクセストークンでストリームを作り、変える。
+SSF 1.0 は、トークンの取得の方法とストリームの所有の決め方を定めない。
+ストリームは、テナントのすべての利用者と Agent の失効を受信側へ渡す。
+
+### 決定
+
+管理者が `ssf.read` か `ssf.manage` を許可した登録済みのクライアントが、`client_credentials` で得たトークンだけを受け付ける。
+ストリームと SET の `aud` は `client_id` に結び、一つのクライアントに一つのストリームとする。
+トークンのスコープに加えて、管理と配送のたびに、クライアントに今も許可があるかを確かめる。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採らない理由 |
+| --- | --- | --- | --- |
+| 管理者の認可コードと更新トークンで接続する | 受信側の画面から接続を始められる。Apple Business がこの方式である | 接続が一人の管理者の在籍と同意に結び付く | その管理者を止めるとテナントの失効の伝播も止まる |
+| 管理用の API アクセストークンを受信側へ渡す | 新しいスコープが要らない | 受信側がほかのクライアントのストリームも操作できる | 受信側ごとに所有を分けられない |
+| 受信側が動的に自身を登録する | 事前の登録が要らない | 認証のない登録者が失効を受け取れる | テナントの管理者の判断を経ない |
+
+### 結果と再検討の条件
+
+受信側は、発行者の URL とクライアントの資格情報だけで接続を終えられる。
+クライアントの許可を外せば、発行済みのトークンの期限を待たずに管理と配送が止まる。
+認可コードだけに対応する受信製品との接続が必要になったら、管理者の同意をクライアントへの許可に変換する方式を検討する。
+
+### 関連する要件
+
+| 要件 | 機能仕様 |
+| --- | --- |
+| REQ-SHAREDSIGNALS-022 | [受信側によるストリームの管理](features/stream-management.md) |
+| REQ-SHAREDSIGNALS-026 | [SET の配送](features/transmitter.md) |
+| REQ-OAUTH2-141 | [クライアント](../oauth2/features/client.md) |
