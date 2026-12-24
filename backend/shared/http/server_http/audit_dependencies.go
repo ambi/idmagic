@@ -27,7 +27,7 @@ func newAuditAgentActivity(events auditports.AuditEventRepository) agentports.Ag
 }
 
 func (a auditAgentActivity) LastTokenIssuedAt(ctx context.Context, tenantID string, agentIDs []string) (map[string]time.Time, error) {
-	return a.events.LatestByAgent(ctx, tenantID, agentIDs, tokenIssuanceEventTypes)
+	return a.events.LatestByAttribute(ctx, tenantID, "agent.id", agentIDs, tokenIssuanceEventTypes)
 }
 
 // auditUsernameLookup は Audit の要求する ID と存在の有無へ User を変換する。

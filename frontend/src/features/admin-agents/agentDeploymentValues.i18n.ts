@@ -8,7 +8,7 @@ export const agentDeploymentValuesDictionary = defineDictionary(
     tokenEndpoint: 'トークンエンドポイント',
     authMethod: '認証方式（token_endpoint_auth_method）',
     resources: '接続先のリソース（resource）',
-    copy: '{label}をコピー',
+    copy: '{label} をコピー',
   },
   {
     heading: 'Values to set where this agent runs',

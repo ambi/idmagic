@@ -15,14 +15,14 @@ model CrossAppAccessPages {
     @transition(#{event: "発行の許可を追加"}, CrossAppAccessPages.issue) issue: unknown;
     @transition(#{event: "受け入れの許可を追加"}, CrossAppAccessPages.redeem) redeem: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-issue", name: "発行の許可の追加", entry: "Cross App Access", purpose: "対象アプリと発行できる範囲を登録する", content: #["要求元、対象と発行の条件", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-cross-app-access-new-issue", name: "発行の許可の追加", entry: "Cross App Access", purpose: "対象アプリと発行できる範囲を登録する", content: #["一覧から選ぶ要求元のクライアントとシングルサインオンのアプリケーション", "認可サーバー、リソースとスコープ", "authorization_details の種類を置く詳細設定", "作成とキャンセル"]}) @category(Category.authorization)
   issue: PageData<{
-    @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy) save: unknown;
+    @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminOAuth2Clients, IdMagic.Application.Operations.ListAdminApplications, IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-cross-app-access-new-redeem", name: "受け入れの許可の追加", entry: "Cross App Access", purpose: "受け入れる発行者と利用範囲を登録する", content: #["発行者、対象と権限の制約", "作成とキャンセル"]}) @category(Category.authorization)
+  @page(#{...adminContext, id: "admin-cross-app-access-new-redeem", name: "受け入れの許可の追加", entry: "Cross App Access", purpose: "受け入れる発行者と利用範囲を登録する", content: #["一覧から選ぶ ID プロバイダーとクライアント", "スコープ", "作成とキャンセル"]}) @category(Category.authorization)
   redeem: PageData<{
-    @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy) save: unknown;
+    @transition(#{event: "追加", condition: "登録が成功", result: "許可の一覧へ戻る"}, CrossAppAccessPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminOAuth2Clients, IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessRedeemPolicy) save: unknown;
     @transition(#{event: "キャンセル"}, CrossAppAccessPages.list) cancel: unknown;
   }>;
 }

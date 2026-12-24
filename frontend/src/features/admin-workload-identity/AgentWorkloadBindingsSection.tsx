@@ -31,9 +31,12 @@ import { bindingConfirmation } from './presentation'
 export function AgentWorkloadBindingsSection({
   agent,
   csrfToken,
+  onChanged,
 }: {
   agent: AdminAgent
   csrfToken: string
+  // onChanged は、関連付けを変えた後に、同じ画面の資格情報の一覧を読み直させる。
+  onChanged?: () => void
 }) {
   const t = useDictionary(adminWorkloadIdentityDictionary)
   const [bundles, setBundles] = useState<WorkloadTrustBundle[]>()
@@ -91,6 +94,7 @@ export function AgentWorkloadBindingsSection({
         setBindings((current) => [...current, saved])
         setNotice(t.bindingCreatedNotice)
       }
+      onChanged?.()
     } finally {
       setBusy(false)
     }
@@ -118,6 +122,7 @@ export function AgentWorkloadBindingsSection({
         )
         setNotice(action === 'enable' ? t.bindingEnabledNotice : t.bindingDisabledNotice)
       }
+      onChanged?.()
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.genericActionError)
     } finally {

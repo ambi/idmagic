@@ -150,7 +150,7 @@ func (s *AuditEventStore) Count(_ context.Context, q auditports.AuditEventQuery)
 	return count, nil
 }
 
-func (s *AuditEventStore) LatestByAgent(_ context.Context, tenantID string, agentIDs, eventTypes []string) (map[string]time.Time, error) {
+func (s *AuditEventStore) LatestByAttribute(_ context.Context, tenantID, attribute string, values, eventTypes []string) (map[string]time.Time, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	latest := map[string]time.Time{}
@@ -158,9 +158,9 @@ func (s *AuditEventStore) LatestByAgent(_ context.Context, tenantID string, agen
 		if rec.TenantID != tenantID || !slices.Contains(eventTypes, rec.Type) {
 			continue
 		}
-		for _, agentID := range rec.SearchAttributes["agent.id"] {
-			if slices.Contains(agentIDs, agentID) && rec.OccurredAt.After(latest[agentID]) {
-				latest[agentID] = rec.OccurredAt
+		for _, value := range rec.SearchAttributes[attribute] {
+			if slices.Contains(values, value) && rec.OccurredAt.After(latest[value]) {
+				latest[value] = rec.OccurredAt
 			}
 		}
 	}

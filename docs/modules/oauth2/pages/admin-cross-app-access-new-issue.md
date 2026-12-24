@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Cross App Access |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 要求元、対象と発行の条件、作成とキャンセル |
+| 表示内容 | 一覧から選ぶ要求元のクライアントとシングルサインオンのアプリケーション、認可サーバー、リソースとスコープ、authorization_details の種類を置く詳細設定、作成とキャンセル |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 追加 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy | 許可の一覧へ戻る | [Cross App Access](admin-cross-app-access.md) / ready | なし |
+| save | ready | 追加 | 登録が成功 | IdMagic.OAuth2.Operations.ListAdminOAuth2Clients、IdMagic.Application.Operations.ListAdminApplications、IdMagic.OAuth2.Operations.CreateAdminCrossAppAccessIssuePolicy | 許可の一覧へ戻る | [Cross App Access](admin-cross-app-access.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [Cross App Access](admin-cross-app-access.md) / ready | なし |
 
 ## 表示状態

@@ -1,5 +1,6 @@
 import type {
   RoleDefinition,
+  AdminOAuth2Client,
   AgentAccessSummary,
   AdminAgent,
   AgentGuardrailLimits,
@@ -3032,6 +3033,39 @@ export function getDirectoryIngestionRun(
 
 export async function getAgentGuardrailPolicy(agentID: string): Promise<AgentGuardrailPolicySet> {
   return request(`/api/admin/v1/agents/${encodeURIComponent(agentID)}/guardrail-policy`)
+}
+
+export async function getAdminOAuth2Client(clientID: string): Promise<AdminOAuth2Client> {
+  return request<AdminOAuth2Client>(`/api/admin/v1/clients/${encodeURIComponent(clientID)}`)
+}
+
+// allPages はカーソルを最後まで辿る。選択肢を一覧から選ばせる欄では、先頭のページだけを示すと
+// 登録済みの対象を選べなくなる。
+async function allPages<T, Item>(path: string, items: (body: T) => Item[] | null) {
+  const all: Item[] = []
+  let cursor: string | undefined
+  do {
+    const page = await requestPage<T>(
+      `${path}${pageQueryString({ cursor, limit: PICKER_LIST_LIMIT })}`,
+    )
+    all.push(...(items(page.body) ?? []))
+    cursor = page.nextCursor ?? undefined
+  } while (cursor)
+  return all
+}
+
+export async function listAllAdminOAuth2Clients(): Promise<AdminOAuth2Client[]> {
+  return allPages<{ clients: AdminOAuth2Client[] }, AdminOAuth2Client>(
+    '/api/admin/v1/clients',
+    (body) => body.clients,
+  )
+}
+
+export async function listAllAdminApplications(): Promise<AdminApplication[]> {
+  return allPages<{ applications: AdminApplication[] }, AdminApplication>(
+    '/api/admin/v1/applications',
+    (body) => body.applications,
+  )
 }
 
 export async function getAgentAccessSummary(agentID: string): Promise<AgentAccessSummary> {

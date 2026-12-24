@@ -4,6 +4,7 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent, WorkloadTrustBundle } from '../../types'
 import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
+import { agentCredentialListDictionary } from './agentCredentialList.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { credentialFlowDictionary } from './credentialFlow.i18n'
 import { oidcCredentialDictionary } from './oidcCredential.i18n'
@@ -267,4 +268,106 @@ it('asks to register an OIDC workload identity provider when none is enabled', a
   )
   expect(screen.getByRole('button', { name: oidc.create })).toBeDisabled()
   expect(requests.some((request) => request.method === 'POST')).toBe(false)
+})
+
+// detailFetch は一覧の内容の読み取りに応答する。failing の間はクライアントの読み取りを失敗させる。
+function detailFetch(state: { failing: boolean }) {
+  const oidcBundle = { ...spiffeBundle, id: 'tb-2', name: 'Cluster', profile: 'oidc' }
+  const bind = (id: string, bundleID: string, pattern: string, agentID = 'a1') => ({
+    id,
+    trust_bundle_id: bundleID,
+    agent_id: agentID,
+    subject_pattern: pattern,
+    status: 'enabled',
+  })
+  const clients: Record<string, object> = {
+    // 鍵とサムプリントは RFC 7638 の 3.1 節の例である。
+    key: {
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks: {
+        keys: [
+          {
+            kty: 'RSA',
+            kid: '2011-04-29',
+            alg: 'RS256',
+            e: 'AQAB',
+            n: '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw',
+          },
+        ],
+      },
+    },
+    remote: {
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://agent.example/jwks.json',
+    },
+    spiffe: { token_endpoint_auth_method: 'spiffe_jwt' },
+    federated: { token_endpoint_auth_method: 'federated_jwt' },
+  }
+  globalThis.fetch = mock(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/access-summary')) {
+      return Response.json({
+        clients: Object.keys(clients).map((id) => ({
+          client_id: id,
+          scopes: [],
+          missing: false,
+          last_token_issued_at: id === 'key' ? '2026-12-01T00:00:00Z' : undefined,
+        })),
+      })
+    }
+    if (url.endsWith('/trust-bundles')) {
+      return Response.json({ trust_bundles: [spiffeBundle, oidcBundle] })
+    }
+    if (url.endsWith('/tb-1/bindings')) {
+      return Response.json({
+        bindings: [
+          bind('b1', 'tb-1', 'spiffe://example.org/assistant'),
+          bind('b2', 'tb-1', 'spiffe://example.org/other', 'a2'),
+        ],
+      })
+    }
+    if (url.endsWith('/tb-2/bindings')) {
+      return Response.json({ bindings: [bind('b3', 'tb-2', 'system:serviceaccount:prod:bot')] })
+    }
+    const id = url.match(/\/clients\/(\w+)$/)?.[1]
+    if (id) {
+      return state.failing
+        ? new Response(null, { status: 500 })
+        : Response.json({ client_id: id, ...clients[id] })
+    }
+    return Response.json({ agents: [] })
+  }) as unknown as typeof fetch
+  return Object.keys(clients)
+}
+
+//spec:covers REQ-IDMANAGEMENT-104: 一覧は資格情報ごとに認証方式と最終発行を示し、公開鍵はサムプリント、取得先は URL、ワークロードはその種別の主体と連携先を示す。読み取りの失敗中も ID と解除を使える。
+it('shows what identifies each credential', async () => {
+  const cl = agentCredentialListDictionary.en
+  const state = { failing: true }
+  const ids = detailFetch(state)
+  await renderWithRouter(
+    <AdminAgentCredentialsPage agent={{ ...agent, client_ids: ids }} csrfToken="csrf" />,
+  )
+  const row = (id: string) =>
+    screen
+      .getAllByRole('listitem')
+      .find((item) => item.querySelector('code')?.textContent === id) as HTMLElement
+
+  expect(await screen.findByText(cl.loadFailed)).toBeInTheDocument()
+  expect(row('key')).toHaveTextContent(t.unbind)
+
+  state.failing = false
+  fireEvent.click(screen.getByRole('button', { name: cl.retry }))
+  await waitFor(() => expect(row('key')).toHaveTextContent(cl.private_key_jwt))
+  expect(row('key')).toHaveTextContent('kid: 2011-04-29')
+  expect(row('key')).toHaveTextContent('NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs')
+  expect(row('key')).not.toHaveTextContent(cl.neverUsed)
+  expect(row('remote')).toHaveTextContent('https://agent.example/jwks.json')
+  expect(row('remote')).toHaveTextContent(cl.neverUsed)
+  expect(row('spiffe')).toHaveTextContent('spiffe://example.org/assistant')
+  expect(row('spiffe')).toHaveTextContent('SPIRE')
+  expect(row('spiffe')).not.toHaveTextContent('spiffe://example.org/other')
+  expect(row('spiffe')).not.toHaveTextContent('system:serviceaccount')
+  expect(row('federated')).toHaveTextContent('system:serviceaccount:prod:bot')
+  expect(row('federated')).toHaveTextContent('Cluster')
 })

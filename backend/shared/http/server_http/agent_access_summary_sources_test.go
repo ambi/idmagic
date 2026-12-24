@@ -33,7 +33,7 @@ type summaryAuditSource struct {
 	err error
 }
 
-func (s summaryAuditSource) LatestByAgent(context.Context, string, []string, []string) (map[string]time.Time, error) {
+func (s summaryAuditSource) LatestByAttribute(context.Context, string, string, []string, []string) (map[string]time.Time, error) {
 	return nil, s.err
 }
 

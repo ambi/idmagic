@@ -313,19 +313,19 @@ func handleAuditListError(err error) ([]*auditports.AuditEventRecord, error) {
 	return nil, err
 }
 
-func (r *AuditEventRepository) LatestByAgent(ctx context.Context, tenantID string, agentIDs, eventTypes []string) (map[string]time.Time, error) {
+func (r *AuditEventRepository) LatestByAttribute(ctx context.Context, tenantID, attribute string, values, eventTypes []string) (map[string]time.Time, error) {
 	latest := map[string]time.Time{}
-	if len(agentIDs) == 0 || len(eventTypes) == 0 {
+	if len(values) == 0 || len(eventTypes) == 0 {
 		return latest, nil
 	}
-	rows, err := New(r.Pool).LatestAuditEventByAgent(ctx, LatestAuditEventByAgentParams{
-		TenantID: tenantID, AgentIds: agentIDs, EventTypes: eventTypes,
+	rows, err := New(r.Pool).LatestAuditEventByAttribute(ctx, LatestAuditEventByAttributeParams{
+		TenantID: tenantID, AttrName: attribute, AttrValues: values, EventTypes: eventTypes,
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		latest[row.AgentID] = row.Latest
+		latest[row.AttrValue] = row.Latest
 	}
 	return latest, nil
 }

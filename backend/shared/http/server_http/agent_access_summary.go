@@ -24,6 +24,8 @@ type agentAccessClient struct {
 	Name     *string  `json:"name,omitempty"`
 	Scopes   []string `json:"scopes"`
 	Missing  bool     `json:"missing"`
+	// LastTokenIssuedAt はこのクライアントが最後にトークンを得た時刻である。
+	LastTokenIssuedAt *time.Time `json:"last_token_issued_at,omitempty"`
 }
 
 type agentAccessDelegation struct {
@@ -66,6 +68,14 @@ func handleGetAgentAccessSummary(d Deps, authenticator *support.Authenticator, c
 	if err != nil {
 		return err
 	}
+	clientIDs := make([]string, 0, len(bindings))
+	for _, binding := range bindings {
+		clientIDs = append(clientIDs, binding.ClientID)
+	}
+	usedAt, err := d.Audit.AuditEventRepo.LatestByAttribute(ctx, tenantID, "client.id", clientIDs, tokenIssuanceEventTypes)
+	if err != nil {
+		return err
+	}
 	for _, binding := range bindings {
 		client, err := d.OAuth2.ClientRepo.FindByID(ctx, tenantID, binding.ClientID)
 		if err != nil {
@@ -74,6 +84,9 @@ func handleGetAgentAccessSummary(d Deps, authenticator *support.Authenticator, c
 		entry := agentAccessClient{ClientID: binding.ClientID, Scopes: []string{}, Missing: client == nil}
 		if client != nil {
 			entry.Name, entry.Scopes = client.ClientName, strings.Fields(client.Scope)
+		}
+		if last, ok := usedAt[binding.ClientID]; ok {
+			entry.LastTokenIssuedAt = &last
 		}
 		result.Clients = append(result.Clients, entry)
 	}
@@ -88,7 +101,7 @@ func handleGetAgentAccessSummary(d Deps, authenticator *support.Authenticator, c
 			Active: grant.PermitsDelegation(nil, result.AsOf),
 		})
 	}
-	issued, err := d.Audit.AuditEventRepo.LatestByAgent(ctx, tenantID, []string{agentID}, tokenIssuanceEventTypes)
+	issued, err := d.Audit.AuditEventRepo.LatestByAttribute(ctx, tenantID, "agent.id", []string{agentID}, tokenIssuanceEventTypes)
 	if err != nil {
 		return err
 	}
