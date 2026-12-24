@@ -1,10 +1,9 @@
-package server_http_test
+package managed_test
 
-// UpstreamOAuth を製品と同じ `Register` の組み立てで確かめる。上流は通信の層で演じるので、
-// 認可、失効、外向きの要求の形が実際の経路を通る。
+// UpstreamOAuth の管理と本人の操作を、UpstreamOAuth の経路だけを載せたサーバーで確かめる。
+// 上流は通信の層で演じるので、認可、失効、外向きの要求の形が実際の経路を通る。
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -13,112 +12,90 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
-	authentication "github.com/ambi/idmagic/backend/authentication"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/labstack/echo/v5"
+
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	"github.com/ambi/idmagic/backend/upstreamoauth"
+	"github.com/ambi/idmagic/backend/upstreamoauth/managed"
 )
 
 const (
-	vaultAgent        = "A1"
+	vaultIssuer       = "https://idp.example"
+	vaultRealm        = vaultIssuer + "/realms/default"
 	vaultAPIOrigin    = "https://api.upstream.example"
 	vaultTokenURL     = "https://idp.upstream.example/token"
 	vaultAuthorizeURL = "https://idp.upstream.example/authorize"
 	vaultRevokeURL    = "https://idp.upstream.example/revoke"
-	vaultRealm        = stack.Issuer + "/realms/default"
-	vaultResource     = vaultRealm + "/api/upstream-oauth/v1"
-	vaultScope        = "tools:read"
+	// vaultOwner は連携する本人であり、コネクタを管理する管理者でもある。
+	vaultOwner     = "admin-1"
+	vaultOtherUser = "user-1"
 )
 
-// vaultUpstream は上流の認可サーバーと API を演じる。回転した更新トークンの再送を拒否する。
+// vaultUpstream は上流の認可サーバーを演じ、認可コードの交換に届いた PKCE の検証子を覚える。
 type vaultUpstream struct {
-	mu            sync.Mutex
-	verifiers     []string
-	refreshes     int
-	revoked       []string
-	apiAuth       []string
-	refreshToken  string
-	accessToken   string
-	expiresIn     int
-	apiStatusFunc func(authorization string) int
-	// refreshDelay は更新の応答を遅らせ、並行した要求を更新に重ねる。
-	refreshDelay time.Duration
+	verifiers []string
 }
 
 func (u *vaultUpstream) RoundTrip(request *http.Request) (*http.Response, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
+	if err := request.ParseForm(); err != nil {
+		return nil, err
+	}
 	recorder := httptest.NewRecorder()
 	switch request.URL.String() {
 	case vaultTokenURL:
-		u.token(recorder, request)
-	case vaultRevokeURL:
-		_ = request.ParseForm()
-		u.revoked = append(u.revoked, request.PostForm.Get("token"))
-	default:
-		authorization := request.Header.Get("Authorization")
-		u.apiAuth = append(u.apiAuth, authorization)
-		status := http.StatusOK
-		if u.apiStatusFunc != nil {
-			status = u.apiStatusFunc(authorization)
+		if grant := request.PostForm.Get("grant_type"); grant != "authorization_code" {
+			return nil, fmt.Errorf("unexpected grant %q", grant)
 		}
-		recorder.Header().Set("Set-Cookie", "upstream=1")
+		u.verifiers = append(u.verifiers, request.PostForm.Get("code_verifier"))
 		recorder.Header().Set("Content-Type", "application/json")
-		recorder.WriteHeader(status)
-		_, _ = recorder.WriteString(`{"ok":true}`)
+		_, _ = recorder.WriteString(`{"access_token":"upstream-access-1","token_type":"Bearer","refresh_token":"upstream-refresh-1","expires_in":3600,"scope":"read"}`)
+	case vaultRevokeURL:
+	default:
+		return nil, fmt.Errorf("unexpected upstream request to %s", request.URL)
 	}
 	return recorder.Result(), nil
 }
 
-func (u *vaultUpstream) token(w http.ResponseWriter, request *http.Request) {
-	_ = request.ParseForm()
-	w.Header().Set("Content-Type", "application/json")
-	if request.PostForm.Get("grant_type") == "authorization_code" {
-		u.verifiers = append(u.verifiers, request.PostForm.Get("code_verifier"))
-		u.accessToken, u.refreshToken = "upstream-access-1", "upstream-refresh-1"
-	} else {
-		if request.PostForm.Get("refresh_token") != u.refreshToken {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
-			return
-		}
-		u.refreshes++
-		time.Sleep(u.refreshDelay)
-		u.accessToken, u.refreshToken = "upstream-access-refreshed", "upstream-refresh-rotated"
-	}
-	_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer","refresh_token":%q,"expires_in":%d,"scope":"read"}`,
-		u.accessToken, u.refreshToken, u.expiresIn)
-}
+// vaultSession は subject のログインセッションを表す。
+type vaultSession struct{ subject string }
+
+func (s vaultSession) Subject() string      { return s.subject }
+func (vaultSession) AuthenticatedAt() int64 { return 0 }
+func (s vaultSession) Session() string      { return "session-" + s.subject }
+func (vaultSession) Pending() bool          { return false }
 
 type vaultFixture struct {
-	*agentRevocationFixture
+	server      *echo.Echo
+	identities  *testing_http.Identities
+	events      *testing_http.EventLog
 	upstream    *vaultUpstream
-	cookie      *http.Cookie
 	connectorID string
 }
 
 func newVaultFixture(t *testing.T) *vaultFixture {
 	t.Helper()
-	upstream := &vaultUpstream{expiresIn: 3600}
-	f := &vaultFixture{upstream: upstream, agentRevocationFixture: newAgentRevocationFixtureWith(t, []stack.Option{
-		stack.WithAuthorizationCodeFlow(), stack.WithUpstreamOAuth(&http.Client{Transport: upstream}),
-	}, vaultAgent)}
-	f.cookie = f.s.AdminSessionCookie(t, "default")
-	now := time.Now().UTC()
-	if err := f.s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "upstream-oauth", Resource: vaultResource, Name: "upstream OAuth",
-		Scopes: []string{vaultScope}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
+	f := &vaultFixture{identities: testing_http.NewIdentities(), events: &testing_http.EventLog{}, upstream: &vaultUpstream{}}
+	f.identities.AddPrincipal(vaultOwner, tenancydomain.DefaultTenantID, "admin")
+	f.identities.AddPrincipal(vaultOtherUser, tenancydomain.DefaultTenantID)
+	tenants := tenancy.NewMemoryModule()
+	if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
+		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	created := f.session(t, f.cookie, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
+	deps := support.Deps{Issuer: vaultIssuer, Contract: spec.CurrentRuntimeContract(), Emit: f.events.Record}
+	module := upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(&http.Client{Transport: f.upstream})
+	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	f.server = testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
+		managed.Register(module, g, deps, f.identities.Authenticator())
+	})
+	created := f.session(t, vaultOwner, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "revocation_endpoint": vaultRevokeURL,
 		"client_id": "vault-client", "client_secret": "vault-client-secret", "allowed_scopes": []string{"read"},
 		"rules": []map[string]any{{"id": "items", "method": "GET", "origin": vaultAPIOrigin, "path_prefix": "/v1/items", "required_scopes": []string{"read"}}},
@@ -144,7 +121,8 @@ func decodeVault(t *testing.T, recorder *httptest.ResponseRecorder, destination 
 	}
 }
 
-func (f *vaultFixture) session(t *testing.T, cookie *http.Cookie, method, path string, body any) *httptest.ResponseRecorder {
+// session は subject のログインセッションで要求する。subject が空ならセッションを持たない。
+func (f *vaultFixture) session(t *testing.T, subject, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *strings.Reader
 	if body == nil {
@@ -158,30 +136,21 @@ func (f *vaultFixture) session(t *testing.T, cookie *http.Cookie, method, path s
 	}
 	request := httptest.NewRequest(method, vaultRealm+path, reader)
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Origin", stack.Issuer)
+	request.Header.Set("Origin", vaultIssuer)
 	request.Header.Set(support.CSRFHeader, "vault-csrf")
 	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "vault-csrf"})
-	if cookie != nil {
-		request.AddCookie(cookie)
+	f.identities.UseSession(nil)
+	if subject != "" {
+		f.identities.UseSession(vaultSession{subject: subject})
 	}
 	recorder := httptest.NewRecorder()
-	f.s.Echo.ServeHTTP(recorder, request)
+	f.server.ServeHTTP(recorder, request)
 	return recorder
-}
-
-// userCookie は管理者とは別の本人のセッションを作る。
-func (f *vaultFixture) userCookie(t *testing.T) *http.Cookie {
-	t.Helper()
-	authn, err := f.s.Sessions.Create(f.s.RealmContext(t, "default"), stack.UserID, []string{"pwd"}, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID}
 }
 
 func (f *vaultFixture) authorize(t *testing.T) url.Values {
 	t.Helper()
-	response := f.session(t, f.cookie, http.MethodPost, "/api/account/v1/upstream-oauth/connections/"+f.connectorID+"/authorize", map[string]any{})
+	response := f.session(t, vaultOwner, http.MethodPost, "/api/account/v1/upstream-oauth/connections/"+f.connectorID+"/authorize", map[string]any{})
 	if response.Code != http.StatusOK {
 		t.Fatalf("authorize: %d %s", response.Code, response.Body.String())
 	}
@@ -196,9 +165,9 @@ func (f *vaultFixture) authorize(t *testing.T) url.Values {
 	return parsed.Query()
 }
 
-func (f *vaultFixture) callback(t *testing.T, cookie *http.Cookie, query url.Values) string {
+func (f *vaultFixture) callback(t *testing.T, subject string, query url.Values) string {
 	t.Helper()
-	response := f.session(t, cookie, http.MethodGet, "/api/upstream-oauth/v1/callback/"+f.connectorID+"?"+query.Encode(), nil)
+	response := f.session(t, subject, http.MethodGet, "/api/upstream-oauth/v1/callback/"+f.connectorID+"?"+query.Encode(), nil)
 	if response.Code != http.StatusFound {
 		t.Fatalf("callback: %d %s", response.Code, response.Body.String())
 	}
@@ -212,26 +181,9 @@ func (f *vaultFixture) callback(t *testing.T, cookie *http.Cookie, query url.Val
 func (f *vaultFixture) link(t *testing.T) {
 	t.Helper()
 	query := f.authorize(t)
-	if result := f.callback(t, f.cookie, url.Values{"state": {query.Get("state")}, "code": {"code-1"}}); result != "linked" {
+	if result := f.callback(t, vaultOwner, url.Values{"state": {query.Get("state")}, "code": {"code-1"}}); result != "linked" {
 		t.Fatalf("link result = %q", result)
 	}
-}
-
-// subjectToken は本人の認可を経たトークンを演じる。
-func (f *vaultFixture) subjectToken(t *testing.T, details []spec.AuthorizationDetail) string {
-	t.Helper()
-	ctx := f.s.RealmContext(t, "default")
-	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, stack.ResourceServerClientID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token, _, err := f.s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: client, Sub: stack.AdminUserID, Scopes: []string{vaultScope}, AuthorizationDetails: details, Audiences: []string{vaultResource},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
 }
 
 //spec:covers REQ-UPSTREAMOAUTH-005: PKCE と state を持つ連携の開始、REQ-UPSTREAMOAUTH-004: state の本人への束縛と一回性、REQ-UPSTREAMOAUTH-006: 一覧にトークンが現れないこと
@@ -244,36 +196,36 @@ func TestCallbackBindsStateToUserAndConsumesItOnce(t *testing.T) {
 	}
 	callback := url.Values{"state": {query.Get("state")}, "code": {"code-1"}}
 
-	if result := f.callback(t, nil, callback); result != "invalid_state" {
+	if result := f.callback(t, "", callback); result != "invalid_state" {
 		t.Fatalf("without a session: %q", result)
 	}
-	if result := f.callback(t, f.userCookie(t), callback); result != "invalid_state" {
+	if result := f.callback(t, vaultOtherUser, callback); result != "invalid_state" {
 		t.Fatalf("another user: %q", result)
 	}
-	if result := f.callback(t, f.cookie, url.Values{"state": {"forged"}, "code": {"code-1"}}); result != "invalid_state" {
+	if result := f.callback(t, vaultOwner, url.Values{"state": {"forged"}, "code": {"code-1"}}); result != "invalid_state" {
 		t.Fatalf("forged state: %q", result)
 	}
 	if len(f.upstream.verifiers) != 0 {
 		t.Fatal("a refused callback exchanged the code")
 	}
-	f.s.Events.AssertNotEmitted(t, "UpstreamOAuthConnectionLinked")
+	f.events.AssertNotEmitted(t, "UpstreamOAuthConnectionLinked")
 
-	if result := f.callback(t, f.cookie, callback); result != "linked" {
+	if result := f.callback(t, vaultOwner, callback); result != "linked" {
 		t.Fatalf("owner: %q", result)
 	}
 	sum := sha256.Sum256([]byte(f.upstream.verifiers[0]))
 	if base64.RawURLEncoding.EncodeToString(sum[:]) != query.Get("code_challenge") {
 		t.Fatal("the verifier does not match the challenge")
 	}
-	f.s.Events.AssertEmitted(t, "UpstreamOAuthConnectionLinked")
-	if result := f.callback(t, f.cookie, callback); result != "invalid_state" {
+	f.events.AssertEmitted(t, "UpstreamOAuthConnectionLinked")
+	if result := f.callback(t, vaultOwner, callback); result != "invalid_state" {
 		t.Fatalf("replay: %q", result)
 	}
 	if len(f.upstream.verifiers) != 1 {
 		t.Fatal("a replayed state exchanged the code again")
 	}
 
-	list := f.session(t, f.cookie, http.MethodGet, "/api/account/v1/upstream-oauth/connections", nil)
+	list := f.session(t, vaultOwner, http.MethodGet, "/api/account/v1/upstream-oauth/connections", nil)
 	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), "upstream-access") || strings.Contains(list.Body.String(), "upstream-refresh") {
 		t.Fatalf("list: %d %s", list.Code, list.Body.String())
 	}
@@ -282,7 +234,7 @@ func TestCallbackBindsStateToUserAndConsumesItOnce(t *testing.T) {
 	}
 
 	denied := f.authorize(t)
-	if result := f.callback(t, f.cookie, url.Values{"state": {denied.Get("state")}, "error": {"access_denied"}}); result != "denied" {
+	if result := f.callback(t, vaultOwner, url.Values{"state": {denied.Get("state")}, "error": {"access_denied"}}); result != "denied" {
 		t.Fatalf("upstream error: %q", result)
 	}
 }
@@ -292,7 +244,7 @@ func TestLinkingRequiresBrowserSession(t *testing.T) {
 	t.Parallel()
 	f := newVaultFixture(t)
 	f.link(t)
-	token := f.subjectToken(t, nil)
+	token := f.identities.IssueAccessToken(vaultOwner, "tools:read")
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodPost, "/api/account/v1/upstream-oauth/connections/" + f.connectorID + "/authorize"},
 		{http.MethodDelete, "/api/account/v1/upstream-oauth/connections/" + f.connectorID},
@@ -300,7 +252,7 @@ func TestLinkingRequiresBrowserSession(t *testing.T) {
 		request := httptest.NewRequest(tc.method, vaultRealm+tc.path, strings.NewReader("{}"))
 		request.Header.Set("Authorization", "Bearer "+token)
 		recorder := httptest.NewRecorder()
-		f.s.Echo.ServeHTTP(recorder, request)
+		f.server.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "access_denied") {
 			t.Fatalf("%s %s: %d %s", tc.method, tc.path, recorder.Code, recorder.Body.String())
 		}
@@ -311,25 +263,25 @@ func TestLinkingRequiresBrowserSession(t *testing.T) {
 func TestConnectorManagementValidatesAndIsolates(t *testing.T) {
 	t.Parallel()
 	f := newVaultFixture(t)
-	bad := f.session(t, f.cookie, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
+	bad := f.session(t, vaultOwner, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "bad", "authorization_endpoint": "http://idp.example/a", "token_endpoint": vaultTokenURL, "client_id": "c", "client_secret": "s",
 	})
 	if bad.Code != http.StatusBadRequest {
 		t.Fatalf("invalid: %d", bad.Code)
 	}
-	duplicate := f.session(t, f.cookie, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
+	duplicate := f.session(t, vaultOwner, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "client_id": "c", "client_secret": "s",
 	})
 	if duplicate.Code != http.StatusConflict {
 		t.Fatalf("duplicate: %d", duplicate.Code)
 	}
-	if missing := f.session(t, f.cookie, http.MethodGet, "/api/admin/v1/upstream-oauth/connectors/00000000-0000-4000-8000-000000000000", nil); missing.Code != http.StatusNotFound {
+	if missing := f.session(t, vaultOwner, http.MethodGet, "/api/admin/v1/upstream-oauth/connectors/00000000-0000-4000-8000-000000000000", nil); missing.Code != http.StatusNotFound {
 		t.Fatalf("missing: %d", missing.Code)
 	}
-	if forbidden := f.session(t, f.userCookie(t), http.MethodGet, "/api/admin/v1/upstream-oauth/connectors", nil); forbidden.Code != http.StatusForbidden {
+	if forbidden := f.session(t, vaultOtherUser, http.MethodGet, "/api/admin/v1/upstream-oauth/connectors", nil); forbidden.Code != http.StatusForbidden {
 		t.Fatalf("non-admin: %d", forbidden.Code)
 	}
-	renamed := f.session(t, f.cookie, http.MethodPatch, "/api/admin/v1/upstream-oauth/connectors/"+f.connectorID, map[string]any{"name": "renamed"})
+	renamed := f.session(t, vaultOwner, http.MethodPatch, "/api/admin/v1/upstream-oauth/connectors/"+f.connectorID, map[string]any{"name": "renamed"})
 	if renamed.Code != http.StatusOK || !strings.Contains(renamed.Body.String(), `"client_secret_configured":true`) {
 		t.Fatalf("rename: %d %s", renamed.Code, renamed.Body.String())
 	}
@@ -378,7 +330,7 @@ func TestUpstreamOAuthHTTPContracts(t *testing.T) {
 		"name": "contract", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL,
 		"client_id": "c", "client_secret": "contract-secret", "allowed_scopes": []string{"read"}, "rules": []map[string]any{},
 	}
-	createdRecorder := f.session(t, f.cookie, http.MethodPost, base, definition)
+	createdRecorder := f.session(t, vaultOwner, http.MethodPost, base, definition)
 	created := vaultObject(t, createdRecorder, http.StatusCreated)
 	if created["token_endpoint_auth_method"] != "client_secret_basic" || created["client_secret_configured"] != true || created["status"] != "active" {
 		t.Fatalf("created: %v", created)
@@ -387,37 +339,37 @@ func TestUpstreamOAuthHTTPContracts(t *testing.T) {
 		t.Fatal("the secret appeared in the response")
 	}
 	id, _ := created["id"].(string)
-	vaultProblem(t, f.session(t, f.cookie, http.MethodPost, base, definition), http.StatusConflict, "connector_conflict")
-	vaultProblem(t, f.session(t, f.cookie, http.MethodPost, base, map[string]any{"name": "x"}), http.StatusBadRequest, "invalid_request")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodPost, base, definition), http.StatusConflict, "connector_conflict")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodPost, base, map[string]any{"name": "x"}), http.StatusBadRequest, "invalid_request")
 
-	listed := vaultObject(t, f.session(t, f.cookie, http.MethodGet, base, nil), http.StatusOK)
+	listed := vaultObject(t, f.session(t, vaultOwner, http.MethodGet, base, nil), http.StatusOK)
 	if items, _ := listed["items"].([]any); len(items) != 2 {
 		t.Fatalf("listed: %v", listed)
 	}
-	if got := vaultObject(t, f.session(t, f.cookie, http.MethodGet, base+"/"+id, nil), http.StatusOK); got["id"] != id {
+	if got := vaultObject(t, f.session(t, vaultOwner, http.MethodGet, base+"/"+id, nil), http.StatusOK); got["id"] != id {
 		t.Fatalf("got: %v", got)
 	}
 	unknown := base + "/00000000-0000-4000-8000-000000000000"
-	vaultProblem(t, f.session(t, f.cookie, http.MethodGet, unknown, nil), http.StatusNotFound, "connector_not_found")
-	vaultProblem(t, f.session(t, f.cookie, http.MethodPatch, unknown, map[string]any{"name": "y"}), http.StatusNotFound, "connector_not_found")
-	if got := vaultObject(t, f.session(t, f.cookie, http.MethodPatch, base+"/"+id, map[string]any{"status": "disabled"}), http.StatusOK); got["status"] != "disabled" {
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodGet, unknown, nil), http.StatusNotFound, "connector_not_found")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodPatch, unknown, map[string]any{"name": "y"}), http.StatusNotFound, "connector_not_found")
+	if got := vaultObject(t, f.session(t, vaultOwner, http.MethodPatch, base+"/"+id, map[string]any{"status": "disabled"}), http.StatusOK); got["status"] != "disabled" {
 		t.Fatalf("updated: %v", got)
 	}
-	deleted := f.session(t, f.cookie, http.MethodDelete, base+"/"+id, nil)
+	deleted := f.session(t, vaultOwner, http.MethodDelete, base+"/"+id, nil)
 	if deleted.Code != http.StatusNoContent || deleted.Body.Len() != 0 {
 		t.Fatalf("deleted: %d %s", deleted.Code, deleted.Body.String())
 	}
-	vaultProblem(t, f.session(t, f.cookie, http.MethodDelete, base+"/"+id, nil), http.StatusNotFound, "connector_not_found")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodDelete, base+"/"+id, nil), http.StatusNotFound, "connector_not_found")
 
 	account := "/api/account/v1/upstream-oauth/connections/"
-	vaultProblem(t, f.session(t, f.cookie, http.MethodPost, account+f.connectorID+"/authorize", map[string]any{"scopes": []string{"admin"}}), http.StatusBadRequest, "invalid_scope")
-	vaultProblem(t, f.session(t, f.cookie, http.MethodPost, account+"00000000-0000-4000-8000-000000000000/authorize", map[string]any{}), http.StatusNotFound, "connector_not_found")
-	vaultProblem(t, f.session(t, f.cookie, http.MethodDelete, account+f.connectorID, nil), http.StatusNotFound, "connection_not_found")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodPost, account+f.connectorID+"/authorize", map[string]any{"scopes": []string{"admin"}}), http.StatusBadRequest, "invalid_scope")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodPost, account+"00000000-0000-4000-8000-000000000000/authorize", map[string]any{}), http.StatusNotFound, "connector_not_found")
+	vaultProblem(t, f.session(t, vaultOwner, http.MethodDelete, account+f.connectorID, nil), http.StatusNotFound, "connection_not_found")
 	if query := f.authorize(t); query.Get("state") == "" {
 		t.Fatalf("authorize: %v", query)
 	}
 	f.link(t)
-	listing := f.session(t, f.cookie, http.MethodGet, "/api/account/v1/upstream-oauth/connections", nil)
+	listing := f.session(t, vaultOwner, http.MethodGet, "/api/account/v1/upstream-oauth/connections", nil)
 	items, _ := vaultObject(t, listing, http.StatusOK)["items"].([]any)
 	if len(items) != 1 || strings.Contains(listing.Body.String(), "upstream-") {
 		t.Fatalf("listing: %s", listing.Body.String())
@@ -427,7 +379,7 @@ func TestUpstreamOAuthHTTPContracts(t *testing.T) {
 		t.Fatalf("entry: %v", entry)
 	}
 
-	unlinked := f.session(t, f.cookie, http.MethodDelete, account+f.connectorID, nil)
+	unlinked := f.session(t, vaultOwner, http.MethodDelete, account+f.connectorID, nil)
 	if unlinked.Code != http.StatusNoContent || unlinked.Body.Len() != 0 {
 		t.Fatalf("unlinked: %d", unlinked.Code)
 	}

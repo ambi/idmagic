@@ -64,7 +64,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	f.agentKey, f.agentJWK, _ = tpDPoPKey(t)
 	f.gatewayKey, f.gatewayJWK, f.gatewayJKT = tpDPoPKey(t)
 	f.requireResourceDPoP(t)
-	f.token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, func(request *http.Request) {
+	f.token = f.resourceToken(t, agentClientID("A1"), func(request *http.Request) {
 		request.Header.Set("DPoP", tpDPoPProof(t, f.agentKey, f.agentJWK, tpDPoPProofInput{htm: http.MethodPost, htu: tokenEndpoint, jti: "issue", iat: time.Now().UTC()}))
 	})
 	return f

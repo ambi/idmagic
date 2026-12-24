@@ -33,7 +33,7 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 
 	// 読み取りの段階は、変更しないツールをどの対象でも許し、変更度のないツールを許さない。
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_read")}})
-	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	token = f.resourceToken(t, agentClientID("A1"), nil)
 	_ = f.connect(t, token)
 	expect("read_document", "d1", http.StatusOK)
 	expect("read_document", "d2", http.StatusOK)
@@ -42,18 +42,18 @@ func TestConnectionStageCoversToolsByImpact(t *testing.T) {
 	// 「すべて」へ広げても、既発行のトークンは読み取りの段階のスコープしか持たない。
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_all")}, "deletes": []any{tuple("use_read")}})
 	expect("delete_document", "d1", http.StatusForbidden)
-	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	token = f.resourceToken(t, agentClientID("A1"), nil)
 	expect("delete_document", "d1", http.StatusOK)
 	expect("read_document", "d1", http.StatusOK)
 
 	// 読み取りへ縮めると、次の発行で段階を狭める。
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple("use_read")}, "deletes": []any{tuple("use_all")}})
 	expect("delete_document", "d1", http.StatusOK)
-	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	token = f.resourceToken(t, agentClientID("A1"), nil)
 	expect("delete_document", "d1", http.StatusForbidden)
 	expect("read_document", "d1", http.StatusOK)
 	f.writeAssignments(t, map[string]any{"deletes": []any{tuple("use_read")}})
 	expect("read_document", "d1", http.StatusOK)
-	token = f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	token = f.resourceToken(t, agentClientID("A1"), nil)
 	expect("read_document", "d1", http.StatusForbidden)
 }

@@ -156,45 +156,6 @@ func TestWorkloadAuthorizationGrantRefusesOtherTenantsAndInvalidGrants(t *testin
 	requireWAGStatus(t, f.exchange(stack.OtherRealm, otherWAG, wagResource, wagScope), http.StatusOK)
 }
 
-//spec:covers REQ-WORKLOADIDENTITY-020: 発行ポリシーの ID は更新で保たれ、登録時の指定、未知と重複の ID を 400 で拒否し、除いた ID を再び使わない
-func TestWAGProviderKeepsPolicyIDsAcrossUpdates(t *testing.T) {
-	t.Parallel()
-	f := newWAGFixture(t)
-	provider := f.registerProvider(wagRealm, f.key)
-	path := wagProvidersPath + "/" + provider
-	original := requireWAGStatus(t, f.admin(wagRealm, http.MethodGet, path, nil), http.StatusOK)["policies"].([]any)[0].(map[string]any)
-	kept := original["id"].(string)
-	policy := func(id string) map[string]any {
-		value := map[string]any{"resource": wagResource, "scopes": []string{wagScope}}
-		if id != "" {
-			value["id"] = id
-		}
-		return value
-	}
-	updated := requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"policies": []any{policy(kept), policy("")}}), http.StatusOK)
-	policies := updated["policies"].([]any)
-	added := policies[1].(map[string]any)["id"].(string)
-	if policies[0].(map[string]any)["id"] != kept || added == "" || added == kept {
-		t.Fatalf("policies after update: %+v", policies)
-	}
-	for name, body := range map[string]map[string]any{
-		"unknown":   {"policies": []any{policy("not-a-policy-of-this-provider")}},
-		"duplicate": {"policies": []any{policy(kept), policy(kept)}},
-	} {
-		if refusal := requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, body), http.StatusBadRequest); refusal["type"] != "urn:idmagic:error:invalid_request" {
-			t.Fatalf("%s: %+v", name, refusal)
-		}
-	}
-	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"policies": []any{policy(added)}}), http.StatusOK)
-	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, path, map[string]any{"policies": []any{policy(kept)}}), http.StatusBadRequest)
-	created := map[string]any{
-		"name": "With an id", "issuer": "https://other-workloads.example.test", "jwks": wagPublicKeys(f.key), "policies": []any{policy(added)},
-	}
-	if refusal := requireWAGStatus(t, f.admin(wagRealm, http.MethodPost, wagProvidersPath, created), http.StatusBadRequest); refusal["type"] != "urn:idmagic:error:invalid_request" {
-		t.Fatalf("an id on creation: %+v", refusal)
-	}
-}
-
 //spec:covers REQ-OAUTH2-111, REQ-OAUTH2-137: 束縛が必須の接続先への WAG は拒否し、同じアサーションを Bearer の接続先で償還できる。
 func TestWAGResourceDPoPRefusalDoesNotConsumeAssertion(t *testing.T) {
 	t.Parallel()

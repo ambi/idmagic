@@ -309,34 +309,18 @@ func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 	f.requireActive(t, "連鎖に B1 を含まない A1 のトークン", subject)
 }
 
-// 停止した Agent のトークンと、明示的に失効させたトークンは、交換の入力として受け付けない。
+// 強制終了した Agent のトークンは、交換の入力として受け付けない。
 //
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
-func TestTokenExchangeRejectsRevokedSubjectToken(t *testing.T) {
+func TestTokenExchangeRejectsSubjectTokenOfAKilledAgent(t *testing.T) {
 	t.Parallel()
-	t.Run("強制終了した Agent のトークン", func(t *testing.T) {
-		f := newAgentRevocationFixture(t, "A1", "B1")
-		subject := f.clientCredentials(t, agentClientID("A1"))
-		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+	f := newAgentRevocationFixture(t, "A1", "B1")
+	subject := f.clientCredentials(t, agentClientID("A1"))
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
 
-		status, body := f.exchange(t, agentClientID("B1"), subject)
+	status, body := f.exchange(t, agentClientID("B1"), subject)
 
-		if status != http.StatusBadRequest || body["error"] != "invalid_grant" {
-			t.Fatalf("status=%d body=%v、want 400 invalid_grant", status, body)
-		}
-	})
-	t.Run("RFC 7009 で失効させたトークン", func(t *testing.T) {
-		f := newAgentRevocationFixture(t, "A1", "B1")
-		subject := f.clientCredentials(t, agentClientID("A1"))
-		if status, body := f.post(t, "revoke", agentClientID("A1"), url.Values{"token": {subject}, "token_type_hint": {"access_token"}}); status != http.StatusOK {
-			t.Fatalf("revoke status=%d body=%v", status, body)
-		}
-		f.requireInactive(t, "失効させたトークン", subject)
-
-		status, body := f.exchange(t, agentClientID("B1"), subject)
-
-		if status != http.StatusBadRequest || body["error"] != "invalid_grant" {
-			t.Fatalf("status=%d body=%v、want 400 invalid_grant", status, body)
-		}
-	})
+	if status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Fatalf("status=%d body=%v、want 400 invalid_grant", status, body)
+	}
 }

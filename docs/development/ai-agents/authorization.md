@@ -227,7 +227,7 @@ IdMagic の許可の消費だけでは、業務の成功やちょうど一回の
 | --- | --- |
 | 同じスコープの操作を個別に割り当てる | `mise run test-ui-e2e-file -- tests/e2e/agent-demo-operations.spec.ts` |
 | 同意、委任、承認の前に影響を表示する | `mise run test-ui-e2e-file -- tests/e2e/permission-impact.spec.ts` |
-| 発行ガードレール | `mise run test-go-one -- ./backend/shared/http/server_http TestAgentGuardrailLimitsIssuanceThroughToken` |
+| 発行ガードレール | `mise run test-go-one -- ./backend/oauth2/internal/handlers_http TestAgentGuardrailLimitsIssuanceThroughToken` |
 | 利用者の操作から承認を起票し、実行する | `mise run test-go-one -- ./backend/shared/http/server_http TestMcpGatewayLeadsAGenericClientThroughHumanApproval` |
 | 承認による転送を一回に限る | `mise run test-go-one -- ./backend/shared/http/server_http TestMcpGatewayForwardsAnApprovalAtMostOnce` |
 | 自律 Agent が CIBA の明細で承認を得て、ゲートウェイ越しに一回だけ削除する | `mise run test-ui-e2e-file -- tests/e2e/agent-demo-preconfigured.spec.ts` |

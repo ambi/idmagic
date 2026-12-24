@@ -93,7 +93,7 @@ func TestGatewayToolListFollowsTierScopes(t *testing.T) {
 	}
 	tuple := map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": "A1"}
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
-	token := f.resourceToken(t, agentClientID("A1"), agentRevocationResource, nil)
+	token := f.resourceToken(t, agentClientID("A1"), nil)
 	session := f.connect(t, token)
 	result, err := session.ListTools(t.Context(), nil)
 	if err != nil || len(result.Tools) != 1 || result.Tools[0].Name != "read_document" {

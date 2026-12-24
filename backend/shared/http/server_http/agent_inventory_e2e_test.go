@@ -74,7 +74,7 @@ func decodeInventory(t *testing.T, recorder *httptest.ResponseRecorder) map[stri
 //   - bare：束縛がない。
 //   - stopped：200 日前に登録して使っていないが Disabled。止めた Agent は休眠にしない。
 //
-//spec:covers REQ-IDMANAGEMENT-094: 所有者不在、休眠、未束縛の所見、所見による絞り込み、dormant_days の範囲
+//spec:covers REQ-IDMANAGEMENT-094: 所有者不在、休眠、未束縛の所見
 func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	t.Parallel()
 	s := stack.New(t, stack.WithOAuth2Clients(), stack.WithTokenIssuance(), stack.WithApiTokens(), stack.WithAgentRevocation(), stack.WithAudit())
@@ -143,47 +143,5 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	}
 	if got := entries["ghost"].MissingClientIDs; !slices.Equal(got, []string{"client-that-no-longer-exists"}) {
 		t.Errorf("ghost の missing_client_ids=%v", got)
-	}
-
-	t.Run("別のテナントの Agent を返さない", func(t *testing.T) {
-		if err := s.Agents.Save(ctx, &agentdomain.Agent{
-			ID: "foreign", TenantID: stack.OtherRealm, Name: "foreign", Kind: idmdomain.AgentKindAutonomous,
-			OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: longAgo, UpdatedAt: longAgo,
-		}); err != nil {
-			t.Fatal(err)
-		}
-		listed := decodeInventory(t, inventoryRequest(t, s, adminToken, ""))
-		if _, leaked := listed["foreign"]; leaked {
-			t.Fatal("別のテナントの Agent が棚卸しに現れた")
-		}
-	})
-	t.Run("agents:read のないトークンは 403", func(t *testing.T) {
-		usersOnly, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeUsersRead)
-		if recorder := inventoryRequest(t, s, usersOnly, ""); recorder.Code != http.StatusForbidden {
-			t.Fatalf("status=%d body=%s、want 403", recorder.Code, recorder.Body.String())
-		}
-	})
-	t.Run("所見で絞り込む", func(t *testing.T) {
-		filtered := decodeInventory(t, inventoryRequest(t, s, adminToken, "?finding=unbound"))
-		if len(filtered) != 2 || filtered["ghost"].Agent.ID == "" || filtered["bare"].Agent.ID == "" {
-			t.Fatalf("unbound の絞り込み=%v、want ghost と bare", filtered)
-		}
-	})
-	t.Run("dormant_days を延ばすと休眠でなくなる", func(t *testing.T) {
-		longer := decodeInventory(t, inventoryRequest(t, s, adminToken, "?finding=dormant&dormant_days=365"))
-		if len(longer) != 0 {
-			t.Fatalf("365 日では休眠でないはずが %v", longer)
-		}
-	})
-	for name, query := range map[string]string{
-		"dormant_days が 0":   "?dormant_days=0",
-		"dormant_days が 366": "?dormant_days=366",
-		"未知の所見":              "?finding=retired",
-	} {
-		t.Run(name+"は 400", func(t *testing.T) {
-			if recorder := inventoryRequest(t, s, adminToken, query); recorder.Code != http.StatusBadRequest {
-				t.Fatalf("status=%d body=%s、want 400", recorder.Code, recorder.Body.String())
-			}
-		})
 	}
 }

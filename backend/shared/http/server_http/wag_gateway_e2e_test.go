@@ -130,7 +130,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	form.Set("resource_id", "read_document")
 	form.Set("tool_impact", "none")
 	form.Set("approval_start", "true")
-	_, decision := f.evaluate(t, evalResourceServerClient, evalResourceServerSecret, form)
+	_, decision := f.evaluate(t, form)
 	requireReason(t, decision, oauthdomain.ReasonApprovalRequired)
 }
 
