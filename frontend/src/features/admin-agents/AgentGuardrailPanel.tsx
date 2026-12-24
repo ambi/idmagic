@@ -114,6 +114,13 @@ function toLimits(form: FormState): AgentGuardrailLimits {
   }
 }
 
+const ADVANCED_FIELDS = ['detailTypes', 'maxIssuances', 'windowSeconds', 'ttl', 'depth'] as const
+
+function hasAdvancedLimits(policy?: AgentGuardrailPolicy): boolean {
+  const saved = toForm(policy)
+  return ADVANCED_FIELDS.some((name) => saved[name] !== '')
+}
+
 function PolicySummary({ policy }: { policy: AgentGuardrailPolicy }) {
   const t = useDictionary(agentGuardrailDictionary)
   const rows: [string, string | undefined][] = [
@@ -306,6 +313,9 @@ export function AgentGuardrailFields({
   const t = useDictionary(agentGuardrailDictionary)
   const { policies, error, form, checks, set, remove, setRemove } = draft
   const [confirmRemove, setConfirmRemove] = useState(false)
+  // advancedOpen は管理者が開閉した結果であり、開閉する前は保存済みの制限の有無で決める。
+  const [advancedOpen, setAdvancedOpen] = useState<boolean>()
+  const advancedInvalid = ADVANCED_FIELDS.some((name) => checks.problem(name))
   const text = (
     key: 'maxIssuances' | 'windowSeconds' | 'ttl' | 'expiresAt' | 'depth',
     label: string,
@@ -358,46 +368,13 @@ export function AgentGuardrailFields({
                   {...checks.fieldProps('resources')}
                 />
                 <FieldError form={checks} name="resources" />
-                <ActionSelect
-                  id="guardrail-resources-action"
-                  value={form.resourcesAction}
-                  onChange={(v) => set('resourcesAction', v)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="guardrail-detail-types">{t.detailTypesLabel}</Label>
-                <textarea
-                  id="guardrail-detail-types"
-                  className="w-full rounded border border-slate-300 p-2 text-sm"
-                  value={form.detailTypes}
-                  onChange={(event) => set('detailTypes', event.target.value)}
-                  {...checks.fieldProps('detailTypes')}
-                />
-                <FieldError form={checks} name="detailTypes" />
-                <ActionSelect
-                  id="guardrail-detail-types-action"
-                  value={form.detailTypesAction}
-                  onChange={(v) => set('detailTypesAction', v)}
-                />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {text('maxIssuances', t.maxIssuancesLabel)}
-                {text('windowSeconds', t.windowSecondsLabel)}
-              </div>
-              <ActionSelect
-                id="guardrail-rate-action"
-                value={form.rateAction}
-                onChange={(v) => set('rateAction', v)}
-              />
-              {text('expiresAt', t.expiresAtLabel)}
-              <ActionSelect
-                id="guardrail-expires-action"
-                value={form.expiresAction}
-                onChange={(v) => set('expiresAction', v)}
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                {text('ttl', t.ttlLabel)}
-                {text('depth', t.depthLabel)}
+                {form.resources.trim() ? (
+                  <ActionSelect
+                    id="guardrail-resources-action"
+                    value={form.resourcesAction}
+                    onChange={(v) => set('resourcesAction', v)}
+                  />
+                ) : null}
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -407,6 +384,57 @@ export function AgentGuardrailFields({
                 />
                 {t.requireApprovalLabel}
               </label>
+              {text('expiresAt', t.expiresAtLabel)}
+              {form.expiresAt.trim() ? (
+                <ActionSelect
+                  id="guardrail-expires-action"
+                  value={form.expiresAction}
+                  onChange={(v) => set('expiresAction', v)}
+                />
+              ) : null}
+              <details
+                open={advancedInvalid || (advancedOpen ?? hasAdvancedLimits(policies.agent))}
+                onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+              >
+                <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                  {t.advanced}
+                </summary>
+                <div className="mt-4 space-y-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="guardrail-detail-types">{t.detailTypesLabel}</Label>
+                    <textarea
+                      id="guardrail-detail-types"
+                      className="w-full rounded border border-slate-300 p-2 text-sm"
+                      value={form.detailTypes}
+                      onChange={(event) => set('detailTypes', event.target.value)}
+                      {...checks.fieldProps('detailTypes')}
+                    />
+                    <FieldError form={checks} name="detailTypes" />
+                    {form.detailTypes.trim() ? (
+                      <ActionSelect
+                        id="guardrail-detail-types-action"
+                        value={form.detailTypesAction}
+                        onChange={(v) => set('detailTypesAction', v)}
+                      />
+                    ) : null}
+                  </div>
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
+                    {text('maxIssuances', t.maxIssuancesLabel)}
+                    {text('windowSeconds', t.windowSecondsLabel)}
+                  </div>
+                  {form.maxIssuances.trim() || form.windowSeconds.trim() ? (
+                    <ActionSelect
+                      id="guardrail-rate-action"
+                      value={form.rateAction}
+                      onChange={(v) => set('rateAction', v)}
+                    />
+                  ) : null}
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
+                    {text('ttl', t.ttlLabel)}
+                    {text('depth', t.depthLabel)}
+                  </div>
+                </div>
+              </details>
               <div className="flex justify-end gap-2">
                 {policies.agent ? (
                   <Button
