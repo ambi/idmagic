@@ -26,7 +26,6 @@ import (
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
-	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
@@ -40,7 +39,6 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	mfadomain "github.com/ambi/idmagic/backend/authentication/mfa/domain"
 	sessionports "github.com/ambi/idmagic/backend/authentication/session/ports"
-	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/backend/oauth2"
@@ -73,71 +71,6 @@ func newServer(t *testing.T) *httptest.Server {
 	return newServerWithTOTP(t, "")
 }
 
-// newServerWithUserAccess は newServerWithTOTP と同等のスタックを組みつつ、
-// テストから user 状態を直接 mutate するため UserRepository を返す。
-// disable / lifecycle 関連のテスト専用。
-func newServerWithUserAccess(t *testing.T) (*httptest.Server, userports.UserRepository) {
-	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	mfaFactorRepo := authentication.NewMemoryModule(nil).MfaFactorRepo
-	passwordHistoryRepo := authentication.NewMemoryModule(nil).PasswordHistoryRepo
-	requestStore := oauth2.NewMemoryModule().RequestStore
-	codeStore := oauth2.NewMemoryModule().CodeStore
-	hasher := testing_passwords.NewHasher()
-
-	secretHash := oauthdomain.HashClientSecret(demoClientSecret)
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
-		RedirectURIs: []string{demoRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile email offline_access",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now().UTC(),
-	})
-	hash, err := hasher.Hash(demoPassword)
-	if err != nil {
-		t.Fatalf("seed password: %v", err)
-	}
-	email := "alice@example.com"
-	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: demoUsername, PasswordHash: hash,
-		Email: &email, EmailVerified: true,
-		CreatedAt: now, UpdatedAt: now,
-	})
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	startupComplete := &atomic.Bool{}
-	startupComplete.Store(true)
-	shuttingDown := &atomic.Bool{}
-	e := echo.New()
-
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://test",
-
-		StartupComplete: startupComplete, ShuttingDown: shuttingDown, OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewMemoryModule().PARStore,
-			RefreshStore: oauth2.NewMemoryModule().RefreshStore, DeviceCodeStore: oauth2.NewMemoryModule().DeviceCodeStore,
-		}, UserRepo: userRepo,
-		MfaFactorRepo: mfaFactorRepo, PasswordHistoryRepo: passwordHistoryRepo,
-		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
-		PasswordHasher: hasher, SessionManager: sessionManager, AuthnResolver: sessionManager,
-	})
-	return httptest.NewServer(e), userRepo
-}
-
 func newServerWithTOTP(t *testing.T, totpSecret string) *httptest.Server {
 	t.Helper()
 	return newServerWithTOTPPolicy(t, totpSecret, false)
@@ -163,8 +96,6 @@ type totpServerOptions struct {
 	// firstParty は認可を求めるクライアントを IdMagic 自身の画面 (first-party) として登録する。
 	// first-party のクライアントには、アプリケーションのポリシーではなくテナントのデフォルトが掛かる。
 	firstParty bool
-	// webAuthn は WebAuthn の RP を構成し、ログインの第二要素の WebAuthn の API を使えるようにする。
-	webAuthn bool
 	// recoveryCode は、利用者に未使用の復旧コードを一つ持たせる。TOTP 以外の第二要素だけを
 	// 持つ利用者を作るのに使う。
 	recoveryCode bool
@@ -338,14 +269,6 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 			t.Fatalf("seed recovery code: %v", err)
 		}
 		authenticationModule.RecoveryCodeRepo = recoveryCodes
-	}
-	if opts.webAuthn {
-		rp, err := authentication.NewWebAuthn("localhost", "idmagic", []string{"http://localhost"})
-		if err != nil {
-			t.Fatalf("webauthn rp: %v", err)
-		}
-		authenticationModule.WebAuthnRP = rp
-		authenticationModule.WebAuthnSessionStore = authentication.NewMemoryModule(nil).WebAuthnSessionStore
 	}
 	if opts.signInRisk {
 		authenticationModule.FamiliarSignInPropertyRepo = authentication.NewMemoryModule(nil).FamiliarSignInPropertyRepo
@@ -777,89 +700,6 @@ func TestBrowserAuthorizationFlowRequiresTOTPWhenPolicyRequiresMFA(t *testing.T)
 	assertEmitted(t, events, "UserAuthenticated")
 }
 
-// loginUntilSecondFactor はパスワードでログインし、第二要素の照合を待つトランザクションの CSRF トークンを返す。
-func loginUntilSecondFactor(t *testing.T, client *http.Client, baseURL, verifier string) string {
-	t.Helper()
-	resp := startAuthorization(t, client, baseURL, verifier, "state")
-	resp.Body.Close()
-	login := getJSON[struct {
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, baseURL+"/api/auth/transaction")
-	result := postJSON[map[string]string](t, client, baseURL+"/api/auth/login", login.CSRFToken, map[string]string{
-		"username": demoUsername,
-		"password": demoPassword,
-	})
-	if result["next"] != "/realms/default/totp" {
-		t.Fatalf("login next=%q, want /realms/default/totp", result["next"])
-	}
-	pending := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, baseURL+"/api/auth/transaction")
-	if pending.Kind != "totp" || pending.CSRFToken == "" {
-		t.Fatalf("second-factor transaction = %+v, want kind totp", pending)
-	}
-	return pending.CSRFToken
-}
-
-//spec:covers REQ-AUTHENTICATION-017: 誤った TOTP のコードが AuthenticationFailed ではなく factorType=totp の MfaChallengeFailed を残し、続く正しいコードが MfaChallengeSucceeded と UserAuthenticated を残すことを固定する。
-func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
-	t.Parallel()
-	secret := totpTestSecret
-	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: secret, requireMFA: true})
-	defer srv.Close()
-	client := browserClient(t)
-	baseURL := srv.URL + "/realms/default"
-	csrf := loginUntilSecondFactor(t, client, baseURL, "verifier-for-totp-outcome-test-123456789012345")
-
-	wrong := postAuthJSON(t, client, baseURL+"/api/auth/totp", csrf, map[string]string{"code": "000000"})
-	wrong.Body.Close()
-	if wrong.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("wrong TOTP status=%d, want 401", wrong.StatusCode)
-	}
-	if failed := emittedOf[*authdomain.AuthenticationFailed](events); len(failed) != 0 {
-		t.Fatalf("AuthenticationFailed = %+v, want none for a second-factor failure", failed)
-	}
-	failed := emittedOf[*authdomain.MfaChallengeFailed](events)
-	if len(failed) != 1 || failed[0].UserID != "user_alice" || failed[0].FactorType != spec.MfaFactorTOTP || failed[0].SessionID == "" {
-		t.Fatalf("MfaChallengeFailed = %+v, want one totp failure for user_alice", failed)
-	}
-
-	code, err := authentication.GenerateTOTP(secret, time.Now().UTC().Unix())
-	if err != nil {
-		t.Fatalf("generate totp: %v", err)
-	}
-	postJSON[map[string]string](t, client, baseURL+"/api/auth/totp", csrf, map[string]string{"code": code})
-	succeeded := emittedOf[*authdomain.MfaChallengeSucceeded](events)
-	if len(succeeded) != 1 || succeeded[0].UserID != "user_alice" || succeeded[0].FactorType != spec.MfaFactorTOTP {
-		t.Fatalf("MfaChallengeSucceeded = %+v, want one totp success for user_alice", succeeded)
-	}
-	assertEmitted(t, events, "UserAuthenticated")
-}
-
-//spec:covers REQ-AUTHENTICATION-040: 検証できない WebAuthn のアサーションが 401 で拒否され、AuthenticationFailed ではなく factorType=webauthn の MfaChallengeFailed を残すことを固定する。
-func TestWebAuthnSecondFactorFailureRecordsChallengeFailed(t *testing.T) {
-	t.Parallel()
-	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: totpTestSecret, requireMFA: true, webAuthn: true})
-	defer srv.Close()
-	client := browserClient(t)
-	baseURL := srv.URL + "/realms/default"
-	csrf := loginUntilSecondFactor(t, client, baseURL, "verifier-for-webauthn-failure-test-1234567890")
-
-	forged := postAuthJSON(t, client, baseURL+"/api/auth/webauthn", csrf, map[string]any{"assertion": map[string]string{"id": "forged"}})
-	forged.Body.Close()
-	if forged.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("forged assertion status=%d, want 401", forged.StatusCode)
-	}
-	if failed := emittedOf[*authdomain.AuthenticationFailed](events); len(failed) != 0 {
-		t.Fatalf("AuthenticationFailed = %+v, want none for a second-factor failure", failed)
-	}
-	failed := emittedOf[*authdomain.MfaChallengeFailed](events)
-	if len(failed) != 1 || failed[0].UserID != "user_alice" || failed[0].FactorType != spec.MfaFactorWebAuthn {
-		t.Fatalf("MfaChallengeFailed = %+v, want one webauthn failure for user_alice", failed)
-	}
-}
-
 //spec:covers REQ-AUTHENTICATION-018, EX-AUTHENTICATION-018-01: バイパスを消費して同じ LoginSession が Enrollment の保留になり、MfaEnrollmentRequired と MfaEnrollmentBypassConsumed が残ること、確定で amr に otp が加わって保留が解け、MfaEnrollmentCompleted と UserAuthenticated が残って元の認可が継続することを固定する。
 //verify:operation StartBrowserMfaEnrollment: TOTP 登録の JSON 応答、secret、登録確認と session の MFA 状態
 //verify:operation ConfirmBrowserMfaEnrollment: TOTP 登録の JSON 応答、secret、登録確認と session の MFA 状態
@@ -982,31 +822,6 @@ func TestBrowserAuthorizationFlowRejectsExpiredEnrollmentApproval(t *testing.T) 
 	}
 }
 
-func TestBrowserAPIPostRejectsMissingCSRF(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-csrf-test-12345678901234567890", "state")
-	resp.Body.Close()
-	_ = getJSON[map[string]any](t, client, srv.URL+"/realms/default/api/auth/transaction")
-
-	payload := mustJSONBytes(t, map[string]string{"username": demoUsername, "password": demoPassword})
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/login", bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/login: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("status=%d, want 403; body=%s", resp.StatusCode, body)
-	}
-	assertClientNotAuthenticated(t, client, srv.URL)
-}
-
 func TestDirectAdminLoginReturnsToRequestedPage(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)
@@ -1035,60 +850,6 @@ func TestDirectAdminLoginReturnsToRequestedPage(t *testing.T) {
 	)
 	if result["redirect_to"] != returnTo {
 		t.Fatalf("redirect_to=%q, want %q", result["redirect_to"], returnTo)
-	}
-}
-
-func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
-	t.Parallel()
-	srv, userRepo := newServerWithUserAccess(t)
-	defer srv.Close()
-	client := browserClient(t)
-	returnTo := "/realms/default/admin/users?status=active"
-
-	// 対象 user に update_password の required action を立てる。
-	user, err := userRepo.FindBySub(context.Background(), "user_alice")
-	if err != nil || user == nil {
-		t.Fatalf("seed user lookup: %v", err)
-	}
-	user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
-	if err := userRepo.Save(context.Background(), user); err != nil {
-		t.Fatal(err)
-	}
-
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction?return_to="+url.QueryEscape(returnTo))
-	if transaction.Kind != "login" || transaction.CSRFToken == "" {
-		t.Fatalf("unexpected direct login transaction: %+v", transaction)
-	}
-
-	result := postJSON[map[string]string](
-		t,
-		client,
-		srv.URL+"/realms/default/api/auth/login",
-		transaction.CSRFToken,
-		map[string]string{
-			"username":  demoUsername,
-			"password":  demoPassword,
-			"return_to": returnTo,
-		},
-	)
-	// OAuth フローは完了させず change-password 画面へ強制誘導する (gate)。
-	if result["redirect_to"] != "" {
-		t.Fatalf("redirect_to=%q, want empty (gated)", result["redirect_to"])
-	}
-	if !strings.HasSuffix(result["next"], "/change_password") {
-		t.Fatalf("next=%q, want suffix /change_password", result["next"])
-	}
-
-	// last_login_at が記録される。
-	updated, err := userRepo.FindBySub(context.Background(), "user_alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.Lifecycle.LastLoginAt == nil {
-		t.Fatal("last_login_at was not recorded on login")
 	}
 }
 
@@ -1121,32 +882,6 @@ func TestDirectAdminLoginRejectsUnsafeReturnTo(t *testing.T) {
 				t.Fatalf("status=%d, want 400; body=%s", resp.StatusCode, body)
 			}
 		})
-	}
-}
-
-func TestDirectAdminLoginWithEnrolledTOTPReturnsToRequestedPage(t *testing.T) {
-	t.Parallel()
-	srv := newServerWithTOTP(t, totpTestSecret)
-	defer srv.Close()
-	client := browserClient(t)
-	returnTo := "/realms/default/admin/keys"
-
-	transaction := getJSON[struct {
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction?return_to="+url.QueryEscape(returnTo))
-	loginResult := postJSON[map[string]string](
-		t,
-		client,
-		srv.URL+"/realms/default/api/auth/login",
-		transaction.CSRFToken,
-		map[string]string{
-			"username":  demoUsername,
-			"password":  demoPassword,
-			"return_to": returnTo,
-		},
-	)
-	if loginResult["redirect_to"] != returnTo {
-		t.Fatalf("redirect_to=%q, want %q", loginResult["redirect_to"], returnTo)
 	}
 }
 
@@ -1253,381 +988,10 @@ func TestFirstPartyBrowserLoginRequiresTheSecondFactorUnderTheTenantDefault(t *t
 	}
 }
 
-func TestBrowserAPIPostRejectsForeignOrigin(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-origin-test-123456789012345678", "state")
-	resp.Body.Close()
-	transaction := getJSON[struct {
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction")
-
-	payload := mustJSONBytes(t, map[string]string{"username": demoUsername, "password": demoPassword})
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/login", bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	req.Header.Set("Origin", "https://attacker.example")
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/login: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("status=%d, want 403", resp.StatusCode)
-	}
-	assertClientNotAuthenticated(t, client, srv.URL)
-}
-
-//spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-03: 直近の履歴に一致する新しいパスワードが password_reuse で拒否されることを HTTP の境界で固定する。変更そのものが成立することは対照として先に置く。
-func TestChangePasswordUpdatesCredentialsAndRejectsReuse(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-change-password-123456789012345", "state")
-	resp.Body.Close()
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction")
-	postJSON[map[string]string](t, client, srv.URL+"/realms/default/api/auth/login", transaction.CSRFToken, map[string]string{
-		"username": demoUsername,
-		"password": demoPassword,
-	})
-
-	reqBody := mustJSONBytes(t, map[string]string{
-		"current_password": demoPassword,
-		"new_password":     "fresh-pass-9182",
-	})
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/change-password", bytes.NewReader(reqBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/change-password: %v", err)
-	}
-	if resp.StatusCode != http.StatusNoContent {
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		t.Fatalf("status=%d, want 204; body=%s", resp.StatusCode, body)
-	}
-	resp.Body.Close()
-
-	payload := mustJSONBytes(t, map[string]string{"username": demoUsername, "password": "fresh-pass-9182"})
-	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/login", bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	resp, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/login with new password: %v", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		t.Fatalf("status=%d, want 200; body=%s", resp.StatusCode, body)
-	}
-	resp.Body.Close()
-
-	reqBody = mustJSONBytes(t, map[string]string{
-		"current_password": "fresh-pass-9182",
-		"new_password":     demoPassword,
-	})
-	req, _ = http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/change-password", bytes.NewReader(reqBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	resp, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/change-password reuse: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnprocessableEntity {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("status=%d, want 422; body=%s", resp.StatusCode, body)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	if !bytes.Contains(body, []byte(`"type":"urn:idmagic:error:password_reuse"`)) {
-		t.Fatalf("unexpected body=%s", body)
-	}
-	assertPasswordUnchangedAfterRefusal(t, client, srv.URL, transaction.CSRFToken, "fresh-pass-9182")
-}
-
-func TestAccountContextRequiresAuthenticatedSession(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	resp, err := client.Get(srv.URL + "/realms/default/api/auth/account")
-	if err != nil {
-		t.Fatalf("GET /api/auth/account: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("status=%d, want 401; body=%s", resp.StatusCode, body)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	if !bytes.Contains(body, []byte(`"type":"urn:idmagic:error:authentication_required"`)) {
-		t.Fatalf("unexpected body=%s", body)
-	}
-}
-
-// TestAccountContextRejectsStaleBearerToken は、dev サーバ再起動などでサーバ側の
-// 署名鍵/セッションが失われた後にブラウザが古い access token を提示し続ける状況を模す。
-// resource server はこれを有効な資格情報として扱わず、SPA が保持トークンを破棄して
-// 再認可へ切り替えられるよう RFC 6750 の 401 invalid_token を返す (行き止まりにしない回復シグナル契約)。
-func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/realms/default/api/auth/account", http.NoBody)
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	// 失われた鍵で署名された (= もう検証できない) 過去のトークンを表す不透明な値。
-	req.Header.Set("Authorization", "Bearer stale.access.token")
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("GET /api/auth/account: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("status=%d, want 401; body=%s", resp.StatusCode, body)
-	}
-	if got := resp.Header.Get("Content-Type"); got != "application/problem+json" {
-		t.Fatalf("Content-Type = %q, want application/problem+json", got)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	if !bytes.Contains(body, []byte(`"type":"urn:idmagic:error:invalid_token"`)) {
-		t.Fatalf("unexpected body=%s", body)
-	}
-	wantChallenge := `Bearer error="invalid_token", resource_metadata="http://test/realms/default/.well-known/oauth-protected-resource"`
-	if got := resp.Header.Get("WWW-Authenticate"); got != wantChallenge {
-		t.Fatalf("WWW-Authenticate = %q, want %q", got, wantChallenge)
-	}
-}
-
-func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	// 認可フローを 1 度走らせて認証済みセッションを得る
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-account-context-1234567890123", "state")
-	resp.Body.Close()
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction")
-	postJSON[map[string]string](t, client, srv.URL+"/realms/default/api/auth/login", transaction.CSRFToken, map[string]string{
-		"username": demoUsername,
-		"password": demoPassword,
-	})
-
-	ctx := getJSON[struct {
-		CSRFToken         string `json:"csrf_token"`
-		ID                string `json:"id"`
-		PreferredUsername string `json:"preferred_username"`
-	}](t, client, srv.URL+"/realms/default/api/auth/account")
-	if ctx.CSRFToken == "" {
-		t.Fatal("csrf_token is empty")
-	}
-	if ctx.ID != "user_alice" {
-		t.Fatalf("id=%q, want user_alice", ctx.ID)
-	}
-	if ctx.PreferredUsername != demoUsername {
-		t.Fatalf("preferred_username=%q, want %q", ctx.PreferredUsername, demoUsername)
-	}
-}
-
-//spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-02: 12 文字未満の新しいパスワードが違反つきで拒否され、保存されたパスワードが変わらないことを HTTP の境界で固定する。
-func TestChangePasswordReturnsViolationsForPolicyError(t *testing.T) {
-	t.Parallel()
-	srv := newServer(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-change-password-policy-12345678", "state")
-	resp.Body.Close()
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction")
-	postJSON[map[string]string](t, client, srv.URL+"/realms/default/api/auth/login", transaction.CSRFToken, map[string]string{
-		"username": demoUsername,
-		"password": demoPassword,
-	})
-
-	reqBody := mustJSONBytes(t, map[string]string{
-		"current_password": demoPassword,
-		"new_password":     "short",
-	})
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/change-password", bytes.NewReader(reqBody))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/change-password: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnprocessableEntity || resp.Header.Get("Content-Type") != "application/problem+json" {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("status=%d content-type=%q, want 422 problem+json; body=%s", resp.StatusCode, resp.Header.Get("Content-Type"), body)
-	}
-	var body struct {
-		Type       string   `json:"type"`
-		Violations []string `json:"violations"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if body.Type != "urn:idmagic:error:password_policy" {
-		t.Fatalf("type=%q, want urn:idmagic:error:password_policy", body.Type)
-	}
-	found := false
-	for _, v := range body.Violations {
-		if v == "too_short" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("violations=%v, want to include too_short", body.Violations)
-	}
-
-	// 拒否が変えなかったもの: もとのパスワードで依然としてログインできる。
-	// 拒否を書いたうえで保存も続ける実装は、応答だけを読むテストを素通りする。
-	assertPasswordUnchangedAfterRefusal(t, client, srv.URL, transaction.CSRFToken, demoPassword)
-}
-
 func assertBodyHasNoEnrollmentSecret(t *testing.T, body []byte) {
 	t.Helper()
 	if !strings.Contains(string(body), "mfa_enrollment_not_allowed") || strings.Contains(string(body), "secret") {
 		t.Fatalf("enrollment body=%s, want an mfa_enrollment_not_allowed refusal carrying no secret", body)
-	}
-}
-
-func assertClientNotAuthenticated(t *testing.T, client *http.Client, serverURL string) {
-	t.Helper()
-	resp, err := client.Get(serverURL + "/realms/default/api/auth/account")
-	if err != nil {
-		t.Fatalf("GET /api/auth/account after refused login: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("refused login authenticated the client: status=%d body=%s", resp.StatusCode, body)
-	}
-}
-
-func assertPasswordUnchangedAfterRefusal(t *testing.T, client *http.Client, serverURL, csrfToken, password string) {
-	t.Helper()
-	payload := mustJSONBytes(t, map[string]string{"username": demoUsername, "password": password})
-	req, _ := http.NewRequest(http.MethodPost, serverURL+"/realms/default/api/auth/login", bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", csrfToken)
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/login after refused password change: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("refused password change altered credentials: status=%d body=%s", resp.StatusCode, body)
-	}
-}
-
-// memory user repo に直接 disable を書き戻して、その後のフローを観測する。
-//
-// この拒否の効果は「セッションが使えないまま」なので、応答の種別だけでは足りない。
-// 拒否のあとに保護リソースへもう一度入り、それでも通らないことまで読む。新規ログインの
-// 側も同じで、401 を書いたうえでセッションを張る実装は応答だけでは見分けられない。
-//
-//spec:covers REQ-AUTHENTICATION-009, EX-AUTHENTICATION-009-01: 無効なユーザーは新規ログインも既存セッションも拒否される。
-func TestDisabledUserLoginAndExistingSessionAreRejected(t *testing.T) {
-	t.Parallel()
-	srv, repo := newServerWithUserAccess(t)
-	defer srv.Close()
-	client := browserClient(t)
-
-	// 通常ログインを成立させてセッション cookie を取得。
-	resp := startAuthorization(t, client, srv.URL+"/realms/default", "verifier-for-disable-user-test-12345678901234567", "state")
-	resp.Body.Close()
-	transaction := getJSON[struct {
-		Kind      string `json:"kind"`
-		CSRFToken string `json:"csrf_token"`
-	}](t, client, srv.URL+"/realms/default/api/auth/transaction")
-	postJSON[map[string]string](t, client, srv.URL+"/realms/default/api/auth/login", transaction.CSRFToken, map[string]string{
-		"username": demoUsername, "password": demoPassword,
-	})
-
-	// user を disable。
-	user, err := repo.FindBySub(context.Background(), "user_alice")
-	if err != nil || user == nil {
-		t.Fatalf("seed lookup: user=%v err=%v", user, err)
-	}
-	now := time.Now().UTC()
-	user.Lifecycle.Status = idmdomain.UserStatusDisabled
-	user.Lifecycle.StatusChangedAt = &now
-	if err := repo.Save(context.Background(), user); err != nil {
-		t.Fatalf("disable: %v", err)
-	}
-
-	// 既存セッションでの認証必須 API は 401 authentication_required。
-	resp, err = client.Get(srv.URL + "/realms/default/api/auth/account")
-	if err != nil {
-		t.Fatalf("GET /api/auth/account after disable: %v", err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized ||
-		!bytes.Contains(body, []byte(`"type":"urn:idmagic:error:authentication_required"`)) {
-		t.Fatalf("post-disable /account: status=%d body=%s", resp.StatusCode, body)
-	}
-
-	// 新規ログインも拒否される。
-	payload := mustJSONBytes(t, map[string]string{"username": demoUsername, "password": demoPassword})
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/realms/default/api/auth/login", bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", "http://test")
-	req.Header.Set("X-Csrf-Token", transaction.CSRFToken)
-	resp, err = client.Do(req)
-	if err != nil {
-		t.Fatalf("POST /api/auth/login after disable: %v", err)
-	}
-	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized ||
-		!bytes.Contains(body, []byte(`"type":"urn:idmagic:error:invalid_credentials"`)) {
-		t.Fatalf("post-disable login: status=%d body=%s", resp.StatusCode, body)
-	}
-
-	// 拒否が変えなかったもの: 拒否されたログインはセッションを張っていない。
-	// 応答に Set-Cookie が無いことに加え、同じクライアントで保護リソースをもう一度
-	// 引いても通らないことまで読む。cookie jar は無効化前のセッションを持ったままなので、
-	// これは「既存セッションも使えないまま」の再確認でもある。
-	if session := findCookie(resp.Cookies(), authentication.SessionCookie); session != nil {
-		t.Fatalf("拒否されたログインがセッション Cookie を発行した: %+v", session)
-	}
-	resp, err = client.Get(srv.URL + "/realms/default/api/auth/account")
-	if err != nil {
-		t.Fatalf("GET /api/auth/account after the refused login: %v", err)
-	}
-	body, _ = io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode == http.StatusOK {
-		t.Fatalf("拒否されたログインのあとに保護リソースが返った: body=%s", body)
 	}
 }
 

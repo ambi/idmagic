@@ -392,7 +392,7 @@ func TestListJobsIgnoresAnyCrossTenantInput(t *testing.T) {
 
 // 1 件参照、取り消しを提供する。REQ-JOBS-015。
 //
-//spec:covers EX-JOBS-015-01: システム経路は制御面主体に対し、admin ロールなしで全テナントの一覧、
+//spec:covers REQ-JOBS-015, EX-JOBS-015-01: システム経路は制御面主体に対し、admin ロールなしで全テナントの一覧、
 //verify:operation ListSystemJobs: 制御面管理者による 200 の一覧本文に全テナントの Job を含むことを照合する。
 //verify:operation GetSystemJob: 他テナントの Job を指定した GET の 200 本文の識別子、所属、状態と実行情報を照合する。
 //verify:operation CancelSystemJob: 他テナントの Job の取り消しに対する 200 本文と保存後の canceled を照合する。
@@ -460,6 +460,26 @@ func TestCancelSystemJobRefusesATerminalJob(t *testing.T) {
 	}
 	if !after.UpdatedAt.Equal(before.UpdatedAt) || after.Status != before.Status {
 		t.Errorf("a refused cancel changed the job: before=%+v after=%+v", before, after)
+	}
+}
+
+//spec:covers EX-JOBS-015-03: ブラウザーからの要求であることを証明できない取り消しは、Job を変えずに拒否される。
+func TestSystemJobCancelRefusesWithoutBrowserProof(t *testing.T) {
+	srv := newJobsAdminServer(t, jobsAdminUser("root", tenancydomain.DefaultTenantID, []string{"system_admin"}))
+	foreign := srv.acmeJob
+	refused := httptest.NewRecorder()
+	srv.e.ServeHTTP(refused, httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/system/jobs/"+foreign.ID+"/cancel", http.NoBody))
+	if refused.Code != http.StatusForbidden {
+		t.Errorf("status=%d, want %d; body=%s", refused.Code, http.StatusForbidden, refused.Body.String())
+	}
+	// 応答ではなく効果を読む。拒否を書いてから取り消すハンドラーは、応答だけを見る
+	// テストを同じように通過する。
+	got, err := srv.repo.Get(t.Context(), foreign.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != jobsdomain.StatusQueued {
+		t.Fatalf("a refused cancel changed the job to %q", got.Status)
 	}
 }
 
