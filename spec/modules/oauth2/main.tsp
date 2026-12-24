@@ -1339,7 +1339,7 @@ op CreateAdminMcpGateway(
   @body body: IdMagic.Contract.McpGatewayRequest
 ): CreateAdminMcpGatewaySuccess_201 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError422 | McpResourceServerTemporarilyUnavailable;
 
-@doc("管理者が、McpGateway の名前、Gateway のクライアント、上流、集約を更新する。配置方法は変えられない（REQ-OAUTH2-127）。")
+@doc("管理者が、McpGateway の名前、Gateway のクライアント、上流、集約を更新する。配置方法は変えられない（REQ-OAUTH2-127）。`upstream_oauth` の上流を API アクセストークンで保存するには `connectors:write` も要る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("UpdateAdminMcpGateway")
 @route("/api/admin/v1/mcp-gateways/{id}")
@@ -1391,6 +1391,7 @@ model CreateAdminMcpResourceServerError403 {
 union CreateAdminMcpResourceServerError409Body {
   IdMagic.Contract.McpResourceServerExistsError,
   IdMagic.Contract.McpGatewayConflictError,
+  IdMagic.Contract.UpstreamOAuthConnectorConflictError,
 }
 
 model CreateAdminMcpResourceServerError409 {
@@ -1399,7 +1400,7 @@ model CreateAdminMcpResourceServerError409 {
   @body body: CreateAdminMcpResourceServerError409Body;
 }
 
-@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。`relay` を指定すると、マネージド型の Gateway の上流も一体に保存する（REQ-OAUTH2-140）。")
+@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。`relay` を指定すると、マネージド型の Gateway の上流も一体に保存する（REQ-OAUTH2-140）。`upstream_oauth` の `relay` を API アクセストークンで指定するには `connectors:write` も要る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("CreateAdminMcpResourceServer")
 @route("/api/admin/v1/mcp-resource-servers")

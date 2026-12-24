@@ -6,7 +6,7 @@
 | --- | --- |
 | [ADR-TOKEN-VAULT-001](#adr-upstream-oauth-001) | Gateway が上流を代理で呼ぶ |
 | [ADR-TOKEN-VAULT-002](#adr-upstream-oauth-002) | 更新の単一飛行を行のリースで実現する |
-| [ADR-TOKEN-VAULT-003](#adr-upstream-oauth-003) | 外部サービスの OAuth 設定を残し、テンプレートから登録させる |
+| [ADR-TOKEN-VAULT-003](#adr-upstream-oauth-003) | 外部サービスのコネクタを、MCP サーバーの追加画面でテンプレートから登録させる |
 
 <a id="adr-upstream-oauth-001"></a>
 
@@ -66,12 +66,14 @@ REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013
 
 <a id="adr-upstream-oauth-003"></a>
 
-## 外部サービスの OAuth 設定を残し、テンプレートから登録させる
+## 外部サービスのコネクタを、MCP サーバーの追加画面でテンプレートから登録させる
 
 ### 背景
 
-コネクタの登録は、エンドポイント、クライアントの資格情報、スコープ、実行の規則を求める。
+コネクタの登録は、エンドポイント、クライアントの資格情報、スコープを求める。
 外部サービスの文書を読みながらすべてを手で入力するのは、管理者の負担が大きい。
+コネクタだけを登録する画面を管理コンソールに置いていた間は、用途が分からないと利用者が指摘した（#245）。
+コネクタを使うのは、マネージド型の Gateway の中継だけである。
 一方、IdMagic のトークンを受け入れない外部サービスを本人の権限で呼ぶには、そのサービスが発行したトークンを保管する必要がある。
 マネージド型の Gateway も、`upstream_oauth` の上流でこのトークンを使う。
 
@@ -82,22 +84,30 @@ REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013
 | --- | --- |
 | [Auth0 Token Vault](https://auth0.com/docs/secure/call-apis-on-users-behalf/token-vault.md) | Google、Microsoft、Box、Slack、GitHub などの接続とカスタムの接続を並べる |
 | [Descope の Outbound Apps](https://docs.descope.com/identity-federation/outbound-apps/creating-outbound-apps) | 設定済みのアプリのライブラリかカスタムの接続から選ばせる（該当する文だけを確かめた） |
-| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/) | OAuth のエンドポイントを検出し、失敗したときだけ手で入力させる |
+| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/) | MCP サーバーの設定の中で OAuth のエンドポイントを検出し、失敗したときだけ手で入力させる |
+| [Okta](https://help.okta.com/oie/en-us/Content/Topics/ai-agents/ai-agent-mcp-server-brokered-consent.htm) | MCP サーバーの設定の中で、エンドポイント、クライアント ID とシークレット、スコープを入れる。自動登録も選べる |
+| [Azure API Management](https://learn.microsoft.com/en-us/azure/api-management/credentials-how-to-github) | ゲートウェイ製品の中の独立した画面で、プロバイダー、クライアント ID とシークレット、スコープを入れる |
+
+読んだ手順に、トークンの送信先をメソッドとパスで別に入力させるものはなかった。
 
 ### 決定
 
-外部サービスの OAuth 設定を残す。
-登録画面では、Google Workspace、Microsoft 365、Slack、GitHub、Box のテンプレートかカスタムを選ばせる（REQ-UPSTREAMOAUTH-019）。
+コネクタを残し、ゲートウェイ コンソールで MCP サーバーを追加する画面の中で登録させる。
+コネクタだけの登録画面は設けない。
+追加の画面では、Google Workspace、Microsoft 365、Slack、GitHub、Box のテンプレートかカスタムを選ばせる（REQ-UPSTREAMOAUTH-019）。
 テンプレートは画面の初期値であり、公開契約とコネクタの保存の形を変えない。
-実行の規則は行で編集させ、JSON を入力させない。
+中継とコネクタは一度に保存し、途中で失敗したら何も残さない（REQ-OAUTH2-140）。
+トークンの送信先は、中継の登録が持つ上流の URL と公開した操作だけにし、コネクタに実行の規則を持たせない（REQ-UPSTREAMOAUTH-016）。
+複数の上流が一つのコネクタを共有する構成は、登録済みのコネクタを選ばせて残す。
 
 ### 検討した代替案
 
 | 案 | 利点 | 欠点 | 採らない理由 |
 | --- | --- | --- | --- |
-| 外部サービスの OAuth 設定をなくす | 管理する対象が減る | IdMagic のトークンを受け入れない外部サービスを、本人の権限で呼べなくなる | マネージド型の Gateway から外部の SaaS へ届く経路を失う |
+| コネクタをなくす | 管理する対象が減る | IdMagic のトークンを受け入れない外部サービスを、本人の権限で呼べなくなる | マネージド型の Gateway から外部の SaaS へ届く経路を失う |
 | カスタムの入力だけを残す | テンプレートの保守が要らない | 管理者がサービスごとの文書からエンドポイントを写す | 比べた製品の二つが、設定済みのサービスから選ばせている |
-| エンドポイントを検出する | テンプレートのないサービスにも使える | スコープと実行の規則は決まらず、メタデータを公開しないサービスには使えない | 規則の入力が残る。対象の五つのサービスはテンプレートで足りる |
+| エンドポイントを検出する | テンプレートのないサービスにも使える | メタデータを公開しないサービスには使えない | 対象の五つのサービスはテンプレートで足りる。検出と自動登録は #246 で扱う |
+| 実行の規則を残し、上流の URL から初期値を入れる | コネクタだけを見て送信先の範囲が分かる | 上流の登録と同じ値を二か所で保守する | 送信先を決める値は上流の登録にあり、規則が防ぐ誤りは、その登録を変える権限で防ぐ |
 | テンプレートをサーバーに持ち、コネクタから参照する | テンプレートの訂正が登録済みのコネクタに届く | エージェントが呼べる範囲が、管理者の操作なしに変わる | 許可の範囲は、管理者が保存した値だけで決める |
 
 ### 結果と再検討の条件
@@ -107,4 +117,4 @@ REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013
 
 ### 関連する要件
 
-REQ-UPSTREAMOAUTH-001、REQ-UPSTREAMOAUTH-019
+REQ-UPSTREAMOAUTH-001、REQ-UPSTREAMOAUTH-016、REQ-UPSTREAMOAUTH-019

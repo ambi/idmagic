@@ -29,7 +29,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - `token_exchange` の上流を持つ Gateway のクライアントが Token Exchange の grant を宣言していない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - 管理者がマネージド型の Gateway を読んだとき、OAuth2 は、上流の設定と Gateway 専用の下流の公開 JWK を返し、秘密鍵と上流のトークンを返さない。
 - 鍵の提供元を利用できない場合、OAuth2 は、マネージド型の Gateway の作成、更新と取得を 503 と `temporarily_unavailable` で拒否する。
-- 管理者が Gateway の画面でマネージド型の上流を加えるとき、OAuth2 は、公開パスから公開 URL を示し、その URL を `resource` にした接続先を作るか、`resource` が一致する既存の接続先を選ばせる。
+- 管理者がゲートウェイ コンソールで中継する MCP サーバーを加えるとき、OAuth2 は、公開パスから公開 URL を示し、その URL を `resource` にした接続先を同じ保存で作る（REQ-OAUTH2-140）。
 - マネージド型の上流を示すとき、OAuth2 は、配置用の設定とシークレットの代わりに、Agent が接続する公開 URL と迂回を防ぐ条件を管理画面へ示す。
 - **判断**：公開 URL を接続先の `resource` にする。MCP クライアントは接続した URL と保護リソースのメタデータの `resource` が一致することを確かめる（RFC 9728）ので、トークンの `aud` は公開 URL でなければならない。
 - **判断**：公開 URL は Agent の設定へ配られる。公開パスを変えるときは上流を作り直し、古い URL の意味を黙って変えない。接続先の `resource` は更新で変えられないので、上流の公開パスを変えると一致の条件で拒否される。
@@ -41,7 +41,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - 式が Unicode のコードポイント数で 1024 文字を超える場合、OAuth2 は、422 と `field_length_exceeded` で拒否し、`detail` に契約上のフィールド名と上限を示し、保存しない。
 - セルフホスト型の Gateway の上流で `gateway_rules` を受けた場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否する。
 - 規則を保存したとき、OAuth2 は、次の MCP の要求から新しい規則を適用する。
-- 管理者が Gateway の画面を開いたとき、OAuth2 は、マネージド型の上流にだけ、規則のツールごとにツール名、変更度、引数による拒否、承認を求める条件、常に承認を求める指定、上限を編集する欄と、保存した規則の版を示す。
+- 管理者が中継する MCP サーバーの画面を開いたとき、OAuth2 は、ツールごとにツール名と変更度の欄を示し、引数による拒否、承認を求める条件、常に承認を求める指定、上限の欄を、管理者がそのツールの条件を開いたときに示す。
 - 管理者が規則にツールを加えるとき、OAuth2 は、ツール名を入力させるか、MCP サーバーからの取得（[REQ-OAUTH2-095](admin-access.md#req-oauth2-095-公開された-mcp-サーバーからの取得は-prm-が-idmagic-を信頼すると宣言した宛先へだけ一覧取得用のトークンを送る)）の候補から選ばせ、候補では注釈から提案した変更度を初期値にする。
 - 変更度を空にしたツールを示すとき、OAuth2 は、そのツールが「すべて」の段階にだけ含まれることを示す。
 - 管理者が接続先の画面を開いたとき、OAuth2 は、その接続先を中継する Gateway の上流の規則から段階ごとのツールを示し、その Gateway の画面へのリンクを示す。
@@ -81,7 +81,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - `token_exchange` の要求を許可したとき、OAuth2 は、単回使用の交換許可でその上流の URL 宛の DPoP トークンを得て、Gateway 専用の鍵の証明を付ける。
 - 内部からトークンを交換するとき、OAuth2 は、公開 token エンドポイントと同じ grant 宣言、Agent の発行条件、ガードレールと交換ポリシーを適用する。
 - `upstream_oauth` の要求を許可したとき、OAuth2 は、検証済みの主体を UpstreamOAuth へ渡す。
-- UpstreamOAuth が [REQ-UPSTREAMOAUTH-016](../../upstream-oauth/features/execution.md#req-upstreamoauth-016-マネージド型-mcp-の代理転送でも本人の接続と規則を守る) を満たして転送したとき、OAuth2 は、その応答を開く。
+- UpstreamOAuth が [REQ-UPSTREAMOAUTH-016](../../upstream-oauth/features/execution.md#req-upstreamoauth-016-マネージド型-mcp-の代理転送でも本人の接続を守り登録した上流にだけ送る) を満たして転送したとき、OAuth2 は、その応答を開く。
 - 上流へ接続するとき、OAuth2 は、上流に登録した HTTPS の宛先だけを使い、DNS の全アドレスを接続時に検査し、非公開アドレスとリダイレクトによる別の宛先への転送を拒否する。
 - 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - 上流へ送るとき、OAuth2 は、検査した本文を変えず、MCP のメタデータ、Accept、Content-Type だけを送り直し、受信した資格情報、Cookie、Host、転送用ヘッダーを渡さない。
@@ -100,11 +100,11 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 
 #### REQ-OAUTH2-101 上流の本人の接続を復旧する案内を認可拒否と区別する
 
-- 資源アクセスと UpstreamOAuth の呼び出し元およびコネクタの規則を満たす要求に本人の接続がないとき、OAuth2 は、403 の JSON-RPC エラーの `data.upstream_connection` に `reason: connection_required`、上流の `connector_id`、正規 issuer に `/account/connections` を継いだ `uri` を返す。
+- 資源アクセスと UpstreamOAuth の呼び出し元およびコネクタの条件を満たす要求に本人の接続がないとき、OAuth2 は、403 の JSON-RPC エラーの `data.upstream_connection` に `reason: connection_required`、上流の `connector_id`、正規 issuer に `/account/connections` を継いだ `uri` を返す。
 - 同じ要求に本人の再認可が必要なとき、OAuth2 は、同じ案内を `reason: reauthorization_required` で返す。
 - 同じ要求で上流が 401 を返したとき、OAuth2 は、同じ案内を `reason: upstream_credentials_rejected` で返し、本人による再連携と管理者による接続設定の確認を案内し、上流へ要求を再送しない。
 - 復旧の案内を返すとき、OAuth2 は、`Cache-Control: no-store` を付け、`WWW-Authenticate`、上流の本文と資格情報、本人 ID、連携を開始する認可 URL を含めない。
-- 提示トークン、主体、操作割当、コネクタの実行規則、付与スコープのどれかを満たさない場合、OAuth2 は、既存の拒否を返し、復旧の案内を返さない。
+- 提示トークン、主体、操作割当、コネクタの状態のどれかを満たさない場合、OAuth2 は、既存の拒否を返し、復旧の案内を返さない。
 - 接続の状態を読み取れないか上流へ到達できない場合、OAuth2 は、既存の 503 を返し、復旧の案内を返さない。
 - **判断**：本人向け画面への案内は認可の開始と別である。Agent へブラウザーの資格情報を渡さず、画面で認証した本人だけが自分の接続を作り、再呼び出しでも元の本人の接続と権限を確かめる。上流の 401 は下流のトークンを再取得しても直らないため、下流の 401 と区別する。
 
@@ -125,7 +125,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - `tools/call` で未公開のツールか不正な引数を受けたとき、OAuth2 は、要求を拒否する。
 - REQ-OAUTH2-092 の評価、規則、上限を満たしたとき、OAuth2 は、登録された HTTP メソッド、パスと引数の対応から HTTP 要求を構成する。
 - トークン交換を使うとき、OAuth2 は、登録された上流 URL を資格情報の宛先とし、DPoP 証明には実際の HTTP メソッドとクエリを除く URL を使う。
-- 上流 OAuth を使うとき、OAuth2 は、本人の接続とコネクタの規則を実際の HTTP メソッドと URL に対して確かめる。
+- 上流 OAuth を使うとき、OAuth2 は、本人の接続を確かめ、登録した基底 URL の下の、選択した操作の URL にだけ本人のトークンを送る。
 - 上流の応答を受けたとき、OAuth2 は、上流の認証ヘッダーと Cookie を含めずに MCP のツール結果として返す。
 - HTTP の転送中にリダイレクトか失敗を受けたとき、OAuth2 は、要求を自動で再送しない。
 

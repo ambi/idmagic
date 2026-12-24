@@ -22,20 +22,6 @@ enum UpstreamOAuthTokenEndpointAuthMethod {
   client_secret_post: "client_secret_post",
 }
 
-@doc("コネクタが代理実行を許す要求の組。")
-model UpstreamOAuthExecutionRule {
-  @doc("イベントに記す、コネクタの中で一意の規則の ID。")
-  id: string;
-  @doc("`GET`、`HEAD`、`POST`、`PUT`、`PATCH`、`DELETE` のどれか。")
-  method: string;
-  @doc("`https://host[:port]` の形のオリジン。")
-  origin: string;
-  @doc("`/` で始まるパスの接頭辞。セグメントの境界で照合する。")
-  path_prefix: string;
-  @doc("接続の付与スコープに含まれるべきスコープ。`allowed_scopes` の部分集合である。")
-  required_scopes: string[];
-}
-
 @doc("外部サービスのコネクタ。クライアントシークレットは応答に現れない。")
 model UpstreamOAuthConnector {
   id: string;
@@ -49,7 +35,6 @@ model UpstreamOAuthConnector {
   token_endpoint_auth_method: UpstreamOAuthTokenEndpointAuthMethod;
   client_secret_configured: boolean;
   allowed_scopes: string[];
-  rules: UpstreamOAuthExecutionRule[];
   created_at: utcDateTime;
   updated_at: utcDateTime;
 }
@@ -63,7 +48,6 @@ model UpstreamOAuthConnectorCreateRequest {
   token_endpoint_auth_method?: UpstreamOAuthTokenEndpointAuthMethod;
   client_secret: string;
   allowed_scopes: string[];
-  rules: UpstreamOAuthExecutionRule[];
 }
 
 model UpstreamOAuthConnectorUpdateRequest {
@@ -77,7 +61,6 @@ model UpstreamOAuthConnectorUpdateRequest {
   @doc("省略すると保存したシークレットを維持する。")
   client_secret?: string;
   allowed_scopes?: string[];
-  rules?: UpstreamOAuthExecutionRule[];
 }
 
 model UpstreamOAuthConnectorList {
@@ -151,7 +134,7 @@ model UpstreamOAuthConnectionUnlinked { occurredAt: utcDateTime; tenantId: strin
 model UpstreamOAuthConnectionReauthorizationRequired { occurredAt: utcDateTime; tenantId: string; connectorId: string; userId: string; }
 
 @doc("代理実行を上流へ送った。パス、クエリ、本文、トークンを載せない。上流へ到達できなければ `upstreamStatus` は 0 である。")
-model UpstreamOAuthExecutionPerformed { occurredAt: utcDateTime; tenantId: string; connectorId: string; userId: string; agentId: string; ruleId: string; method: string; origin: string; upstreamStatus: int32; }
+model UpstreamOAuthExecutionPerformed { occurredAt: utcDateTime; tenantId: string; connectorId: string; userId: string; agentId: string; method: string; origin: string; upstreamStatus: int32; }
 
 @doc("代理実行を拒否した。上流へは送っていない。")
 model UpstreamOAuthExecutionDenied { occurredAt: utcDateTime; tenantId: string; connectorId: string; userId?: string; agentId?: string; reason: string; }
