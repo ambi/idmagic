@@ -1,6 +1,7 @@
 package handlers_http_test
 
-// IdGovernance の管理 API の具体例を、製品と同じ `Register` の組み立てで観測する。
+// IdGovernance の管理 API の具体例を、組み立て地点と同じ Echo の設定に載せた IdGovernance の
+// 経路で観測する。
 // 拒否の具体例は応答だけでなく、拒否が防いだ効果（保存された定義、WorkflowRun、Job）を
 // 保存先から読み直して確かめる。
 
@@ -14,8 +15,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ambi/idmagic/backend/authentication"
 
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
@@ -35,7 +34,6 @@ import (
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -97,16 +95,14 @@ func newGovernanceStack(t *testing.T) *governanceStack {
 		user.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
 		_ = s.users.Save(context.Background(), user)
 	}
-	s.e = echo.New()
-	httpadapter.Register(s.e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		TenantRepo:    tenants,
-		Tenancy:       tenancy.Module{TenantRepo: tenants},
-		IdManagement:  idmanagement.Module{UserRepo: s.users, GroupRepo: s.groups, AttrSchemaRepo: schemas},
-		Application:   application.Module{Repo: s.apps, AssignmentRepo: application.NewMemoryModule().AssignmentRepo},
-		Jobs:          jobs.Module{Repo: s.jobs, Enqueuer: jobs.NewEnqueuer(s.jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})},
-		IdGovernance:  gov,
+	s.e = newGovernanceServer(governanceServer{
+		Module:     gov,
+		TenantRepo: tenants,
+		Routes: idgovernance.RouteDeps{
+			AgentRepo: idmanagement.NewMemoryModule().AgentRepo,
+			UserRepo:  s.users, GroupRepo: s.groups, AttrSchemaRepo: schemas,
+			ApplicationRepo: s.apps, AssignmentRepo: application.NewMemoryModule().AssignmentRepo,
+		},
 	})
 	return s
 }
@@ -133,7 +129,7 @@ func (s *governanceStack) call(t *testing.T, realm, sub, method, path string, bo
 	request := httptest.NewRequest(method, "/realms/"+realm+path, bytes.NewReader(payload))
 	request.Header.Set("X-Demo-Sub", sub)
 	if method != http.MethodGet {
-		csrf, cookie := s.csrf(t, realm, sub)
+		csrf, cookie := browserCSRF()
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
@@ -142,28 +138,6 @@ func (s *governanceStack) call(t *testing.T, realm, sub, method, path string, bo
 	response := httptest.NewRecorder()
 	s.e.ServeHTTP(response, request)
 	return response
-}
-
-func (s *governanceStack) csrf(t *testing.T, realm, sub string) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/"+realm+"/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", sub)
-	response := httptest.NewRecorder()
-	s.e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account %s/%s status=%d body=%s", realm, sub, response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
 }
 
 // workflowView は管理 API が返すワークフローの表現のうち、具体例が観測する部分である。

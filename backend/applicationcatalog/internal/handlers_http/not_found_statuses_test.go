@@ -143,21 +143,8 @@ type realmClient struct {
 
 func newRealmClient(t *testing.T, e *echo.Echo, realm, sub string) realmClient {
 	t.Helper()
-	response := getAs(e, sub, "/realms/"+realm+"/api/auth/account")
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return realmClient{e: e, realm: realm, sub: sub, csrf: body.CSRFToken, cookie: cookies[0]}
+	csrf, cookie := appCSRF(t, e)
+	return realmClient{e: e, realm: realm, sub: sub, csrf: csrf, cookie: cookie}
 }
 
 func (c realmClient) json(t *testing.T, method, path string, body any) *httptest.ResponseRecorder {

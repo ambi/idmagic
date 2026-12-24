@@ -2,13 +2,10 @@ package handlers_http_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
-
-	"github.com/labstack/echo/v5"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 )
 
 type fakeAuthnResolver struct {
@@ -19,29 +16,10 @@ func (f *fakeAuthnResolver) Resolve(_ context.Context, _ authdomain.Headers) (*a
 	return f.ctx, nil
 }
 
-type testingT interface {
-	Helper()
-	Fatal(args ...any)
-	Fatalf(format string, args ...any)
-}
-
-func passwordResetContextCSRF(t testingT, e *echo.Echo, path string) (string, *http.Cookie) {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("csrf context status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
+// browserCSRF は、パス形式のテナントへのブラウザーの要求が提示する double-submit の CSRF
+// トークンと Cookie の組を返す。照合は Cookie とヘッダーを比べるだけなので、トークンを発行する
+// Authentication の経路を組み立てずに組を作る。
+func browserCSRF() (string, *http.Cookie) {
+	const token = "tenancy-csrf-token"
+	return token, &http.Cookie{Name: support.CSRFCookie, Value: token}
 }

@@ -12,25 +12,48 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idgovernance"
 	igmemory "github.com/ambi/idmagic/backend/idgovernance/internal/db_memory"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/tenancy"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
 
-func newAdminLifecycleWorkflowHandler(t *testing.T) *echo.Echo {
+// engineeringGroupID は、alice を手動のメンバーに持つ Group である。Group と所属は IdManagement が
+// 所有するので、その保存先へ直接置く。
+const engineeringGroupID = "engineering"
+
+func newAdminLifecycleWorkflowHandler(t *testing.T) (*echo.Echo, groupports.GroupRepository) {
 	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
 	workflowRepo := igmemory.NewLifecycleWorkflowRepository()
 	groupRepo := idmanagement.NewMemoryModule().GroupRepo
 	now := time.Now().UTC()
+	tenants := tenancy.NewMemoryModule().TenantRepo
+	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
+		Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := groupRepo.Save(context.Background(), &groupdomain.Group{
+		ID: engineeringGroupID, TenantID: tenancydomain.DefaultTenantID, Name: "engineering",
+		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := groupRepo.AddMember(context.Background(), &groupdomain.GroupMember{
+		GroupID: engineeringGroupID, UserID: "alice", Source: groupdomain.MembershipSourceManual, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	_ = userRepo.Save(context.Background(), &userdomain.User{
 		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
@@ -39,38 +62,12 @@ func newAdminLifecycleWorkflowHandler(t *testing.T) *echo.Echo {
 		ID: "alice", PreferredUsername: "alice", PasswordHash: "unused",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		IdManagement: idmanagement.Module{
-			UserRepo: userRepo, GroupRepo: groupRepo,
-		},
-		IdGovernance: idgovernance.Module{LifecycleWorkflowRepo: workflowRepo},
+	e := newGovernanceServer(governanceServer{
+		Module:     idgovernance.Module{LifecycleWorkflowRepo: workflowRepo},
+		TenantRepo: tenants,
+		Routes:     idgovernance.RouteDeps{UserRepo: userRepo, GroupRepo: groupRepo},
 	})
-	return e
-}
-
-func adminCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
+	return e, groupRepo
 }
 
 func adminJSONRequest(t *testing.T, e *echo.Echo, path, csrf string, cookie *http.Cookie, body any) *httptest.ResponseRecorder {
@@ -96,27 +93,13 @@ func adminJSONRequest(t *testing.T, e *echo.Echo, path, csrf string, cookie *htt
 //
 //verify:operation DryRunLifecycleWorkflow: 200 JSON は対象、定義のリビジョン、評価時刻と no_op の試算を返し、不明な対象は 400 の Problem Details で拒否する。
 func TestAdminLifecycleWorkflowDryRunReflectsActualUserState(t *testing.T) {
-	e := newAdminLifecycleWorkflowHandler(t)
-	csrf, cookie := adminCSRF(t, e)
-
-	group := adminJSONRequest(t, e, "/api/admin/v1/groups", csrf, cookie, map[string]any{"name": "engineering"})
-	if group.Code != http.StatusCreated {
-		t.Fatalf("create group status=%d body=%s", group.Code, group.Body.String())
-	}
-	var createdGroup struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(group.Body.Bytes(), &createdGroup); err != nil {
-		t.Fatal(err)
-	}
-	if add := adminJSONRequest(t, e, "/api/admin/v1/groups/"+createdGroup.ID+"/members/alice", csrf, cookie, nil); add.Code != http.StatusNoContent {
-		t.Fatalf("add member status=%d body=%s", add.Code, add.Body.String())
-	}
+	e, groups := newAdminLifecycleWorkflowHandler(t)
+	csrf, cookie := browserCSRF()
 
 	create := adminJSONRequest(t, e, "/api/admin/v1/lifecycle-workflows", csrf, cookie, map[string]any{
 		"name":    "Joiner",
 		"trigger": map[string]any{"kind": "user_created"},
-		"actions": []map[string]any{{"kind": "add_group_member", "group_id": createdGroup.ID}},
+		"actions": []map[string]any{{"kind": "add_group_member", "group_id": engineeringGroupID}},
 	})
 	if create.Code != http.StatusCreated {
 		t.Fatalf("create workflow status=%d body=%s", create.Code, create.Body.String())
@@ -155,23 +138,12 @@ func TestAdminLifecycleWorkflowDryRunReflectsActualUserState(t *testing.T) {
 	}
 
 	// alice's membership must be untouched by the dry-run.
-	groupsRequest := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/users/alice/groups", http.NoBody)
-	groupsRequest.Header.Set("X-Demo-Sub", "admin")
-	groupsResponse := httptest.NewRecorder()
-	e.ServeHTTP(groupsResponse, groupsRequest)
-	if groupsResponse.Code != http.StatusOK {
-		t.Fatalf("user groups status=%d body=%s", groupsResponse.Code, groupsResponse.Body.String())
-	}
-	var view struct {
-		Groups []struct {
-			ID string `json:"id"`
-		} `json:"groups"`
-	}
-	if err := json.Unmarshal(groupsResponse.Body.Bytes(), &view); err != nil {
+	members, err := groups.ListMembersByGroup(context.Background(), tenancydomain.DefaultTenantID, engineeringGroupID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(view.Groups) != 1 {
-		t.Fatalf("dry-run must not mutate membership: groups=%#v", view.Groups)
+	if len(members) != 1 || members[0].UserID != "alice" {
+		t.Fatalf("dry-run must not mutate membership: members=%#v", members)
 	}
 
 	missingUser := adminJSONRequest(t, e, "/api/admin/v1/lifecycle-workflows/"+createdWorkflow.ID+"/dry-run", csrf, cookie, map[string]any{"target_user_id": "no-such-user"})
@@ -195,26 +167,15 @@ func TestAdminLifecycleWorkflowDryRunReflectsActualUserState(t *testing.T) {
 //
 //spec:covers REQ-IDGOVERNANCE-014: ライフサイクルワークフローの管理は管理者に限られる。
 func TestAdminLifecycleWorkflowRejectsNonAdmin(t *testing.T) {
-	e := newAdminLifecycleWorkflowHandler(t)
-	csrf, cookie := adminCSRF(t, e)
+	e, _ := newAdminLifecycleWorkflowHandler(t)
+	csrf, cookie := browserCSRF()
 
 	// 管理者なら通る本文をそのまま使う。拒否以外の理由で作成が失敗しては、拒否が
 	// 効いていることの証拠にならない。
-	group := adminJSONRequest(t, e, "/api/admin/v1/groups", csrf, cookie, map[string]any{"name": "engineering"})
-	if group.Code != http.StatusCreated {
-		t.Fatalf("create group status=%d body=%s", group.Code, group.Body.String())
-	}
-	var createdGroup struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(group.Body.Bytes(), &createdGroup); err != nil {
-		t.Fatal(err)
-	}
-
 	created := jsonRequestAs(t, e, "alice", "/api/admin/v1/lifecycle-workflows", csrf, cookie, map[string]any{
 		"name":    "Joiner",
 		"trigger": map[string]any{"kind": "user_created"},
-		"actions": []map[string]any{{"kind": "add_group_member", "group_id": createdGroup.ID}},
+		"actions": []map[string]any{{"kind": "add_group_member", "group_id": engineeringGroupID}},
 	})
 	if created.Code != http.StatusForbidden {
 		t.Fatalf("create workflow as a non-admin status=%d body=%s, want 403", created.Code, created.Body.String())
@@ -230,7 +191,7 @@ func TestAdminLifecycleWorkflowRejectsNonAdmin(t *testing.T) {
 	create := adminJSONRequest(t, e, "/api/admin/v1/lifecycle-workflows", csrf, cookie, map[string]any{
 		"name":    "Joiner",
 		"trigger": map[string]any{"kind": "user_created"},
-		"actions": []map[string]any{{"kind": "add_group_member", "group_id": createdGroup.ID}},
+		"actions": []map[string]any{{"kind": "add_group_member", "group_id": engineeringGroupID}},
 	})
 	if create.Code != http.StatusCreated {
 		t.Fatalf("create workflow status=%d body=%s", create.Code, create.Body.String())

@@ -103,16 +103,16 @@ func TestAttributeSchemaRoutesPreserveEveryFieldAndTenantIsolation(t *testing.T)
 			invalid := putUserAttributeSchema(t, e, "/realms/acme"+path, map[string]any{"attributes": []map[string]any{
 				{"key": "invalid", "type": "future_type", "visibility": "admin_readable"},
 			}})
-			assertTenancyProblem(t, invalid, http.StatusUnprocessableEntity, "invalid_attribute_schema")
+			assertSchemaProblem(t, invalid, http.StatusUnprocessableEntity, "invalid_attribute_schema")
 			assertAttributes(read("acme"))
 			if len(*events) != 0 {
 				t.Fatalf("invalid definitions emitted %#v", *events)
 			}
 			getOther := httptest.NewRecorder()
 			e.ServeHTTP(getOther, httptest.NewRequest(http.MethodGet, "/realms/beta"+path, http.NoBody))
-			assertTenancyProblem(t, getOther, http.StatusUnauthorized, "authentication_required")
+			assertSchemaProblem(t, getOther, http.StatusUnauthorized, "authentication_required")
 			putOther := putUserAttributeSchema(t, e, "/realms/beta"+path, map[string]any{"attributes": attributes})
-			assertTenancyProblem(t, putOther, http.StatusUnauthorized, "authentication_required")
+			assertSchemaProblem(t, putOther, http.StatusUnauthorized, "authentication_required")
 			if read("beta") != nil {
 				t.Fatal("cross-tenant request saved a schema")
 			}

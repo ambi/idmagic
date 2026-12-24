@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
@@ -29,8 +27,8 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/signinpolicy"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+
 	"github.com/ambi/idmagic/backend/wsfederation"
 
 	"github.com/labstack/echo/v5"
@@ -59,42 +57,21 @@ func newApplicationHandler(t *testing.T) *echo.Echo {
 		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test",
-
-		Emit: func(spec.DomainEvent) {}, UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo,
+	return newCatalogServer(catalogServer{
 		Application: newCatalogApplicationModule(), SignInPolicy: newCatalogSignInPolicyModule(),
-		Saml: saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2: oauth2.Module{
-			ClientRepo: oauth2.NewMemoryModule().ClientRepo,
-		},
-		WsFederation:  wsfederation.NewMemoryModule(),
-		AuthnResolver: authentication.DemoHeaderResolver{},
+		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
+		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
+		WsFederation: wsfederation.NewMemoryModule(),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
 	})
-	return e
 }
 
-func appCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
+// appCSRF は、default テナントのブラウザーの要求が提示する double-submit の CSRF トークンと
+// Cookie の組を返す。照合は Cookie とヘッダーを比べるだけなので、トークンを発行する
+// Authentication の経路を組み立てずに組を作る。
+func appCSRF(*testing.T, *echo.Echo) (string, *http.Cookie) {
+	const token = "applicationcatalog-csrf-token"
+	return token, &http.Cookie{Name: support.CSRFCookie, Value: token}
 }
 
 func adminJSON(t *testing.T, e *echo.Echo, method, path, csrf string, cookie *http.Cookie, body any) *httptest.ResponseRecorder {

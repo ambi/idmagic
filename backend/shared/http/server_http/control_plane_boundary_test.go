@@ -24,6 +24,7 @@ import (
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -145,6 +146,19 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	return &controlPlaneBoundaryServer{
 		e: e, tenants: tenants, jobs: jobStore, otherJob: otherJob, dataKeys: dataKeyModule, events: events,
 		otherAuditID: "audit-acme", controlAuditID: "audit-control",
+	}
+}
+
+// systemConsoleOrigin は、システムコンソールの要求が提示する Origin である。
+const systemConsoleOrigin = "http://idp.test"
+
+// withSystemConsoleCSRF は、システムコンソールの要求に Origin と double-submit の CSRF
+// トークンを揃える。
+func withSystemConsoleCSRF(token string) func(*http.Request) {
+	return func(req *http.Request) {
+		req.Header.Set("Origin", systemConsoleOrigin)
+		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: token})
+		req.Header.Set(support.CSRFHeader, token)
 	}
 }
 

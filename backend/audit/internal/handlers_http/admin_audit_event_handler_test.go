@@ -33,7 +33,7 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/jobs"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -118,16 +118,12 @@ func newAuditAdminServer(t *testing.T, actor *userdomain.User, events []*auditpo
 			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 		}
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "http://test",
-		Contract: spec.CurrentRuntimeContract(),
+	return newAuditServer(auditServer{
 		// カーソルを発行させる検査 (範囲ごとの束縛) がここの Link ヘッダーを読む。
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		TenantRepo:      newSingleTenantRepo(), UserRepo: userRepo,
-		Audit: auditModule, AuthnResolver: resolver, Jobs: jobModule, Tenancy: tenantModule, Emit: emit,
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")), Emit: emit,
+		Module:     auditModule,
+		TenantRepo: newSingleTenantRepo(), UserRepo: userRepo, AuthnResolver: resolver, Jobs: jobModule,
 	})
-	return e
 }
 
 func auditUser(sub, tenantID string, roles []string) *userdomain.User {
@@ -190,11 +186,8 @@ func TestAdminAuditEventsResolvesUsernameToUserID(t *testing.T) {
 	for _, ev := range events {
 		_ = auditStore.Append(context.Background(), ev)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://test", TenantRepo: newSingleTenantRepo(),
-		UserRepo:      userRepo,
-		Audit:         audit.Module{AuditEventRepo: auditStore},
+	e := newAuditServer(auditServer{
+		Module: audit.Module{AuditEventRepo: auditStore}, TenantRepo: newSingleTenantRepo(), UserRepo: userRepo,
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: admin.ID, AuthTime: now.Unix(), AMR: []string{"pwd", "otp"}}},
 	})
 
@@ -220,11 +213,8 @@ func TestAdminAuditEventsUnknownUsernameReturnsEmptyNotError(t *testing.T) {
 	now := time.Now().UTC()
 	auditStore := auditmemory.NewAuditEventStore(0)
 	_ = auditStore.Append(context.Background(), auditEvent("acme", "UserAuthenticated", "alice", now))
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://test", TenantRepo: newSingleTenantRepo(),
-		UserRepo:      userRepo,
-		Audit:         audit.Module{AuditEventRepo: auditStore},
+	e := newAuditServer(auditServer{
+		Module: audit.Module{AuditEventRepo: auditStore}, TenantRepo: newSingleTenantRepo(), UserRepo: userRepo,
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: admin.ID, AuthTime: now.Unix(), AMR: []string{"pwd", "otp"}}},
 	})
 

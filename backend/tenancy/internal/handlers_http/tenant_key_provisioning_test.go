@@ -2,7 +2,6 @@ package handlers_http_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -15,13 +14,14 @@ import (
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
-// テナントの作成が、テナントを残す前に四つの用途の鍵の集合を作ることを、公開の JWKS と XML の
-// 証明書で観測する。鍵を作れないときは 503 で拒否し、テナントもイベントも残さない。
+// テナントの作成が、テナントを残す前に四つの用途の鍵の集合を作ることを、SigningKeys の鍵ストアと
+// XML の証明書で観測する。鍵を作れないときは 503 で拒否し、テナントもイベントも残さない。
 // 対照の成功側がないと、鍵をまったく作らない実装でも拒否側だけは緑になる。
+// 作った鍵を OAuth2 の JWKS が公開することは、組み立て地点のテストが確かめる。
 //
-//spec:covers REQ-TENANCY-025, REQ-SIGNINGKEYS-016: System 管理者が作ったテナントは作成の直後から JWKS と XML の証明書を公開し、鍵の提供元が鍵を作れなければ 503 key_store_unavailable で拒否してテナントを作らない。
+//spec:covers REQ-TENANCY-025, REQ-SIGNINGKEYS-016: System 管理者が作ったテナントは作成の直後から署名鍵と XML の証明書を持ち、鍵の提供元が鍵を作れなければ 503 key_store_unavailable で拒否してテナントを作らない。
 func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
-	t.Run("created tenant publishes its keys before any signature", func(t *testing.T) {
+	t.Run("created tenant has its keys before any signature", func(t *testing.T) {
 		keys := signingkeys.NewMemoryModule()
 		s := newRulesServer(t, systemAdmin(), rulesOptions{keys: keys})
 
@@ -30,30 +30,9 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 		tenantID, _ := decodeJSON(t, response)["id"].(string)
 		ctx := tenantports.WithTenantID(context.Background(), tenantID)
 
-		want := map[string]bool{}
 		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning} {
-			key, err := keys.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
-			if err != nil {
+			if _, err := keys.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC()); err != nil {
 				t.Fatalf("%s key after creation: %v", usage, err)
-			}
-			want[key.Kid] = true
-		}
-		jwks := s.get(t, "/realms/globex/jwks")
-		requireStatus(t, jwks, http.StatusOK)
-		var body struct {
-			Keys []struct {
-				Kid string `json:"kid"`
-			} `json:"keys"`
-		}
-		if err := json.Unmarshal(jwks.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
-		}
-		if len(body.Keys) != len(want) {
-			t.Fatalf("jwks = %s, want the %d keys created with the tenant", jwks.Body.String(), len(want))
-		}
-		for _, key := range body.Keys {
-			if !want[key.Kid] {
-				t.Fatalf("jwks kid %q is not a key created with the tenant", key.Kid)
 			}
 		}
 		if certificates, err := keys.FederationSigner().Certificates(ctx, time.Now().UTC()); err != nil || len(certificates) != 1 {

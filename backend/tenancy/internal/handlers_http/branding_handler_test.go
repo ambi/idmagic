@@ -23,7 +23,7 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -55,12 +55,9 @@ func newBrandingServer(t *testing.T, actor *userdomain.User, tenants ...*tenancy
 	}
 	events := make([]spec.DomainEvent, 0)
 	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenantRepo,
-		Emit:       emit,
-		Tenancy: tenancy.Module{
+	e := newTenancyServer(tenancyServer{
+		Emit: emit,
+		Module: tenancy.Module{
 			TenantRepo:         tenantRepo,
 			BrandingRepo:       brandingRepo,
 			BrandingAssetStore: assetStore,
@@ -354,7 +351,7 @@ func TestUploadBrandingAssetRejectsSVG(t *testing.T) {
 func patchBranding(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	const path = "/realms/acme/api/admin/v1/tenant/branding"
-	csrf, cookie := passwordResetContextCSRF(t, e, "/realms/acme/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -372,7 +369,7 @@ func patchBranding(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecor
 func uploadBrandingAsset(t *testing.T, e *echo.Echo, data []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	const path = "/realms/acme/api/admin/v1/tenant/branding/assets/logo"
-	csrf, cookie := passwordResetContextCSRF(t, e, tenantPrefix(path)+"/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	part, err := writer.CreateFormFile("file", "logo.png")
@@ -397,7 +394,7 @@ func uploadBrandingAsset(t *testing.T, e *echo.Echo, data []byte) *httptest.Resp
 
 func deleteBrandingAsset(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	csrf, cookie := passwordResetContextCSRF(t, e, tenantPrefix(path)+"/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	req := httptest.NewRequest(http.MethodDelete, path, http.NoBody)
 	req.Header.Set("Origin", "http://idp.test")
 	req.Header.Set("X-Csrf-Token", csrf)
