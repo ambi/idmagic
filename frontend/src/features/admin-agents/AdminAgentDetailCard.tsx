@@ -11,7 +11,6 @@ import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { kindLabel, StatusBadge } from './AdminAgentsShared'
 import { agentResourcesDictionary } from './agentResources.i18n'
-import { agentAccessDictionary } from './AdminAgentAccessPage.i18n'
 
 // accessDecisionsURL は、この Agent の評価の記録に絞った監査の検索を指す。絞り込みは監査の検索に任せ、
 // 停止した後も過去の判定を辿れるよう状態によらず同じ条件にする (REQ-IDMANAGEMENT-107)。
@@ -46,7 +45,6 @@ export function AgentDetailCard({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useDictionary(adminAgentsDictionary)
   const access = useDictionary(agentResourcesDictionary)
-  const accessSummary = useDictionary(agentAccessDictionary)
 
   if (!agent) {
     return (
@@ -167,13 +165,6 @@ export function AgentDetailCard({
 
       <section className="border-t border-slate-100 p-5">
         <div className="mb-4 flex flex-wrap justify-end gap-2">
-          <Button
-            variant="outline"
-            nativeButton={false}
-            render={<a href={tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/access`)} />}
-          >
-            {accessSummary.title}
-          </Button>
           <Button
             variant="outline"
             nativeButton={false}

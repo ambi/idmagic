@@ -7,7 +7,6 @@ model AdminAgentPages {
     @transition(#{event: "登録"}, AdminAgentPages.create) create: unknown;
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "編集", condition: "緊急停止していない"}, AdminAgentPages.edit) edit: unknown;
-    @transition(#{event: "アクセス概要"}, AdminAgentPages.access) access: unknown;
     @transition(#{event: "リソース"}, AdminAgentPages.resources) resources: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "棚卸し"}, AdminAgentPages.inventory) inventory: unknown;
@@ -31,12 +30,15 @@ model AdminAgentPages {
     @transition(#{event: "ワークロード ID 連携先を登録"}, WorkloadIdentityPages.create) registerProvider: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, AdminAgentPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報、責任者と資格情報の概要", "無効化、有効化、緊急停止と削除の確認", "アクセス、リソース、資格情報、ガードレールの入口"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報、責任者と資格情報の概要", "無効化、有効化、緊急停止と削除の確認", "アクセスの節（本人からの委任、接続先の規則と段階、接続確認、ガードレール）", "リソースと資格情報の入口"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{event: "編集"}, AdminAgentPages.edit) edit: unknown;
     @transition(#{...update, event: "有効化または無効化・緊急停止を確認", result: "状態を変更して詳細を再取得する"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.EnableAgent, IdMagic.IdManagement.Operations.DisableAgent, IdMagic.IdManagement.Operations.KillAgent) status: unknown;
     @transition(#{event: "削除を確認", condition: "削除が成功", result: "一覧へ戻る"}, AdminAgentPages.list) @uses(IdMagic.IdManagement.Operations.DeleteAgent) delete: unknown;
-    @transition(#{event: "アクセス概要"}, AdminAgentPages.access) access: unknown;
+    @transition(#{...update, event: "アクセスの情報を再試行", condition: "アクセスの情報の読み取りが失敗", result: "アクセスの節を読み直す"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.GetAgentAccessSummary) retryAccess: unknown;
+    @transition(#{event: "対象リソースサーバーを編集"}, McpResourceServerPages.edit) server: unknown;
+    @transition(#{event: "接続先の画面で割り当てる", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
+    @transition(#{event: "委任したユーザーを開く", data: "ユーザー ID"}, AdminUserPages.detail) user: unknown;
     @transition(#{event: "リソース"}, AdminAgentPages.resources) resources: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
@@ -63,14 +65,6 @@ model AdminAgentPages {
     @transition(#{event: "接続先の画面を開く", data: "接続先の ID"}, McpResourceServerPages.detail) server: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "リソースサーバー"}, McpResourceServerPages.list) resourceServers: unknown;
-    @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
-  }, ReadStates>;
-  @page(#{...adminContext, id: "admin-agent-access-summary", marker: "admin-agent-access", route: "/admin/agents_/$agentId/access", name: "Agent のアクセス概要", entry: "Agent 詳細", purpose: "Agent に関連する認証、委任、リソースへの権限を確認する", content: #["資格情報、本人からの委任と認可詳細", "リソースサーバーの設定と各リソースへのアクセスの説明"]}) @category(Category.agents)
-  access: PageData<{
-    @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
-    @transition(#{event: "対象リソースサーバーを編集"}, McpResourceServerPages.edit) server: unknown;
-    @transition(#{event: "接続先の画面で割り当てる", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
-    @transition(#{event: "委任したユーザーを開く", data: "ユーザー ID"}, AdminUserPages.detail) user: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }, ReadStates>;
 }

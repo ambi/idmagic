@@ -3,7 +3,6 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import * as api from '../../api'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent, AgentGuardrailLimits } from '../../types'
-import { AgentGuardrailPanel } from './AgentGuardrailPanel'
 import { AdminAgentEditPage } from './AdminAgentEditPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentGuardrailDictionary } from './AgentGuardrailPanel.i18n'
@@ -30,7 +29,7 @@ const policy = {
 
 afterEach(() => mock.restore())
 
-describe('AgentGuardrailPanel', () => {
+describe('AgentGuardrailFields', () => {
   it('saves against the version it read and omits blank limits', async () => {
     spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({ agent: policy })
     const put = spyOn(api, 'putAgentGuardrailPolicy').mockResolvedValue({
@@ -89,12 +88,5 @@ describe('AgentGuardrailPanel', () => {
 
     fireEvent.change(expires, { target: { value: '2026-12-31T23:59:59+09:00' } })
     expect(save).toBeEnabled()
-  })
-
-  it('shows policies without a form when read-only', async () => {
-    spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({ tenant_default: policy })
-    await renderWithRouter(<AgentGuardrailPanel agentID="bot" />)
-    await screen.findByText(t.agentNone)
-    expect(screen.getByText('60')).toBeTruthy()
   })
 })

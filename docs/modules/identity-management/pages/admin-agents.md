@@ -32,7 +32,6 @@ Agent を選び、状態と責任者を確認する
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の登録](admin-agent-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 | edit | ready | 編集 | 緊急停止していない | UI 内の操作 | 移動先を表示する | [Agent の編集](admin-agent-edit.md) / ready | なし |
-| access | ready | アクセス概要 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス概要](admin-agent-access-summary.md) / ready | なし |
 | resources | ready | リソース | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソース](admin-agent-resources.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | inventory | ready | 棚卸し | 常時 | UI 内の操作 | 移動先を表示する | [Agent の棚卸し](admin-agent-inventory.md) / ready | なし |

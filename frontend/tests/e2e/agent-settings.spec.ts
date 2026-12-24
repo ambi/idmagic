@@ -1,5 +1,6 @@
 import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
+import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
 import { agentGuardrailDictionary } from '../../src/features/admin-agents/AgentGuardrailPanel.i18n'
 import { fieldErrorDictionary } from '../../src/components/FieldError.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
@@ -72,7 +73,7 @@ test('administrator saves agent profile and guardrails together', async () => {
       ),
     ).toBe(true)
 
-    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
+    await waitForText(view, agentAccessDictionary.en.max_token_ttl_seconds)
     expect(
       await view.evaluate(`(() => {
       return [...document.querySelectorAll('dd')].some(node => node.textContent === '90')
@@ -89,7 +90,7 @@ test('administrator saves agent profile and guardrails together', async () => {
     await setInputValue(view, '#guardrail-ttl', '120')
     await clickLinkByText(view, commonDictionary.en.cancel)
     await waitForPage(view, 'admin-agent-detail')
-    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
+    await waitForText(view, agentAccessDictionary.en.max_token_ttl_seconds)
     expect(
       await view.evaluate(
         `[...document.querySelectorAll('dd')].some(node => node.textContent === '90')`,

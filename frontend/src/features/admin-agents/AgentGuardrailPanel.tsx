@@ -9,7 +9,6 @@ import {
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
-import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import {
@@ -259,32 +258,6 @@ export function useAgentGuardrailDraft(agentID: string, csrfToken: string) {
     save,
     set,
   }
-}
-
-export function AgentGuardrailPanel({ agentID }: { agentID: string }) {
-  const t = useDictionary(agentGuardrailDictionary)
-  const { policies, loadFailed } = useAgentGuardrailPolicies(agentID)
-  return (
-    <Card className="w-full max-w-2xl space-y-4 p-6">
-      <div>
-        <h2 className="text-base font-semibold">{t.title}</h2>
-        <p className="text-sm text-slate-600">{t.description}</p>
-      </div>
-      {loadFailed ? <Alert variant="destructive">{t.loadFailed}</Alert> : null}
-      {policies ? (
-        <>
-          <TenantDefault policy={policies.tenant_default} />
-          {policies.agent ? (
-            <PolicySummary policy={policies.agent} />
-          ) : (
-            <p className="text-sm text-slate-600">{t.agentNone}</p>
-          )}
-        </>
-      ) : !loadFailed ? (
-        <p className="text-sm text-slate-500">{t.loading}</p>
-      ) : null}
-    </Card>
-  )
 }
 
 function TenantDefault({ policy }: { policy?: AgentGuardrailPolicy }) {

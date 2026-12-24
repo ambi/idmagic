@@ -18,7 +18,7 @@ Agent の責任者、状態と利用を管理する
 | 利用者 | テナント管理者 |
 | 入口 | 一覧または棚卸し |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報、責任者と資格情報の概要、無効化、有効化、緊急停止と削除の確認、アクセス、リソース、資格情報、ガードレールの入口 |
+| 表示内容 | 基本情報、責任者と資格情報の概要、無効化、有効化、緊急停止と削除の確認、アクセスの節（本人からの委任、接続先の規則と段階、接続確認、ガードレール）、リソースと資格情報の入口 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -31,7 +31,10 @@ Agent の責任者、状態と利用を管理する
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の編集](admin-agent-edit.md) / ready | なし |
 | status | ready | 有効化または無効化・緊急停止を確認 | 常時 | IdMagic.IdManagement.Operations.EnableAgent、IdMagic.IdManagement.Operations.DisableAgent、IdMagic.IdManagement.Operations.KillAgent | 状態を変更して詳細を再取得する | [Agent 詳細](admin-agent-detail.md) / ready | 対象の識別子と操作の入力値 |
 | delete | ready | 削除を確認 | 削除が成功 | IdMagic.IdManagement.Operations.DeleteAgent | 一覧へ戻る | [Agent 一覧](admin-agents.md) / ready | なし |
-| access | ready | アクセス概要 | 常時 | UI 内の操作 | 移動先を表示する | [Agent のアクセス概要](admin-agent-access-summary.md) / ready | なし |
+| retryAccess | ready | アクセスの情報を再試行 | アクセスの情報の読み取りが失敗 | IdMagic.IdManagement.Operations.GetAgentAccessSummary | アクセスの節を読み直す | [Agent 詳細](admin-agent-detail.md) / ready | 対象の識別子と操作の入力値 |
+| server | ready | 対象リソースサーバーを編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](../../oauth2/pages/admin-mcp-resource-server-edit.md) / ready | なし |
+| assign | ready | 接続先の画面で割り当てる | 常時 | UI 内の操作 | 移動先を表示する | [接続先](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
+| user | ready | 委任したユーザーを開く | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー詳細](admin-user-detail.md) / ready | ユーザー ID |
 | resources | ready | リソース | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソース](admin-agent-resources.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 一覧](admin-agents.md) / ready | なし |
