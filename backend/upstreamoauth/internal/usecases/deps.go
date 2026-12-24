@@ -26,6 +26,7 @@ type Deps struct {
 	Connections upstreamoauthports.ConnectionRepository
 	Attempts    upstreamoauthports.AttemptStore
 	Upstream    upstreamoauthports.UpstreamClient
+	Discovery   upstreamoauthports.DiscoveryClient
 	Emit        func(spec.DomainEvent)
 	Now         func() time.Time
 	// Sleep は更新の待機に使う。テストが時間を進められるよう差し替える。

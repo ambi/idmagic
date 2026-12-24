@@ -18,6 +18,7 @@ import (
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_http"
+	ratelimitmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -74,12 +75,14 @@ type vaultFixture struct {
 	identities  *testing_http.Identities
 	events      *testing_http.EventLog
 	upstream    *vaultUpstream
+	module      upstreamoauth.Module
 	connectorID string
 }
 
-func newVaultFixture(t *testing.T) *vaultFixture {
+// newVaultServer はコネクタのないサーバーを、transport が演じる上流に結んで組み立てる。
+func newVaultServer(t *testing.T, transport http.RoundTripper) *vaultFixture {
 	t.Helper()
-	f := &vaultFixture{identities: testing_http.NewIdentities(), events: &testing_http.EventLog{}, upstream: &vaultUpstream{}}
+	f := &vaultFixture{identities: testing_http.NewIdentities(), events: &testing_http.EventLog{}}
 	f.identities.AddPrincipal(vaultOwner, tenancydomain.DefaultTenantID, "admin")
 	f.identities.AddPrincipal(vaultOtherUser, tenancydomain.DefaultTenantID)
 	tenants := tenancy.NewMemoryModule()
@@ -88,12 +91,20 @@ func newVaultFixture(t *testing.T) *vaultFixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	deps := support.Deps{Issuer: vaultIssuer, Contract: spec.CurrentRuntimeContract(), Emit: f.events.Record}
-	module := upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(&http.Client{Transport: f.upstream})
+	deps := support.Deps{Issuer: vaultIssuer, Contract: spec.CurrentRuntimeContract(), Emit: f.events.Record, RateLimiter: ratelimitmemory.NewRateLimiter(nil)}
+	f.module = upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(&http.Client{Transport: transport})
 	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
 	f.server = testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
-		managed.Register(module, g, deps, f.identities.Authenticator())
+		managed.Register(f.module, g, deps, f.identities.Authenticator())
 	})
+	return f
+}
+
+func newVaultFixture(t *testing.T) *vaultFixture {
+	t.Helper()
+	upstream := &vaultUpstream{}
+	f := newVaultServer(t, upstream)
+	f.upstream = upstream
 	created := f.session(t, vaultOwner, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "revocation_endpoint": vaultRevokeURL,
 		"client_id": "vault-client", "client_secret": "vault-client-secret", "allowed_scopes": []string{"read"},

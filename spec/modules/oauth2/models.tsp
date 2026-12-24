@@ -351,6 +351,8 @@ model McpResourceServerRelay {
   connector_id?: string;
   @doc("`upstream_oauth` の上流と同じ保存で作るコネクタ。API アクセストークンには `connectors:write` も求める。")
   connector?: UpstreamOAuthConnectorCreateRequest;
+  @doc("検出した認可サーバーに、同じ保存で登録するコネクタ。`connector` と `connector_id` とは同時に指定できない。API アクセストークンには `connectors:write` も求める。")
+  discovered_connector?: UpstreamOAuthDiscoveredConnectorRequest;
   @doc("REST の上流でのみ指定する OpenAPI と公開する操作。省略した場合は MCP の上流とする。")
   rest?: McpRestUpstream;
   @doc("公開 URL が受け入れる `Origin` の値。")

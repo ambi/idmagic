@@ -50,6 +50,10 @@ type UpstreamOauthConnector struct {
 	RevocationEndpoint      string
 	ClientID                string
 	TokenEndpointAuthMethod string
+	RegistrationMethod      string
+	Issuer                  string
+	Resource                string
+	ResponseIssRequired     bool
 	SecretKeyVersion        int32
 	SecretCiphertext        []byte
 	AllowedScopes           []byte

@@ -58,6 +58,7 @@
 - 本人が有効なコネクタの接続を画面で開いたとき、UpstreamOAuth は、有効な接続にも再連携の操作を示し、本人限定の連携の開始操作を使う。
 - 本人が `active` のコネクタの連携を開始したとき、UpstreamOAuth は、一度だけ使える `state`、`S256` の PKCE、コネクタごとのリダイレクト先を持つ連携を 10 分の期限で作り、200 と `authorization_url` を返す。
 - 同じ本人とコネクタの連携が進行中のとき、UpstreamOAuth は、それを新しい連携で置き換える。
+- `resource` を持つコネクタの連携を開始したとき、UpstreamOAuth は、認可要求に `resource`（RFC 8707）を付ける。
 - 要求するスコープが省略されたとき、UpstreamOAuth は、コネクタの `allowed_scopes` を要求する。
 - `allowed_scopes` にないスコープを要求された場合、UpstreamOAuth は、400 と `invalid_scope` で拒否する。
 - ブラウザーセッションでない要求を受けた場合、UpstreamOAuth は、403 と `access_denied` で拒否する。
@@ -73,8 +74,10 @@
 - すでに接続があるとき、UpstreamOAuth は、同じ接続のトークンと付与スコープを置き換える。
 - `state` が未知、消費済み、期限切れ、別のコネクタのものである場合、UpstreamOAuth は、接続を変えず、`result=invalid_state` で戻す。
 - セッションの本人が開始した本人と異なるかセッションがない場合、UpstreamOAuth は、`state` を消費せず、接続を変えず、`result=invalid_state` で戻す。
+- `issuer` を持つコネクタで、応答の `iss`（RFC 9207）が保存した `issuer` と一致しないか、`iss` を返すと宣言した認可サーバーの応答に `iss` がない場合、UpstreamOAuth は、`state` を消費し、コードを送らず、接続を変えず、`result=invalid_state` で戻す。
 - 上流が `error` を返した場合、UpstreamOAuth は、`state` を消費し、接続を変えず、`result=denied` で戻す。
 - コードの交換に失敗するか、応答が `access_token` を持たないか、`token_type` が `Bearer` でない場合、UpstreamOAuth は、接続を変えず、`result=exchange_failed` で戻し、`UpstreamOAuthConnectionLinkFailed` を発行する。
+- `resource` を持つコネクタでコードを交換するか更新するとき、UpstreamOAuth は、トークンの要求に `resource` を付ける。
 - 戻り先へ戻すとき、UpstreamOAuth は、上流の値を戻り先に含めない。
 
 ### 本人による一覧と解除

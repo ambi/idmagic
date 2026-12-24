@@ -40,7 +40,7 @@ func TestUpstreamOAuthReencryptionSkipsDisabledKeys(t *testing.T) {
 			ID: id, TenantID: tenant.ID, Name: id, Status: upstreamoauthdomain.ConnectorActive,
 			AuthorizationEndpoint: "https://idp.example/a", TokenEndpoint: "https://idp.example/t",
 			ClientID: id, ClientSecret: "client-secret", TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
-			Version: 1, CreatedAt: now, UpdatedAt: now,
+			RegistrationMethod: upstreamoauthdomain.RegistrationManual, Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := connectors.Create(ctx, connector); err != nil {
 			t.Fatal(err)
@@ -173,7 +173,7 @@ func newConnectionFixture(t *testing.T) connectionFixture {
 		ID: uuid.NewV4().String(), TenantID: tenant.ID, Name: "c", Status: upstreamoauthdomain.ConnectorActive,
 		AuthorizationEndpoint: "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
 		ClientID: "c", ClientSecret: "client-secret", TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
-		Version: 1, CreatedAt: now, UpdatedAt: now,
+		RegistrationMethod: upstreamoauthdomain.RegistrationManual, Version: 1, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := (&db_postgres.ConnectorRepository{Pool: pool, Cipher: cipher}).Create(context.Background(), connector); err != nil {
 		t.Fatal(err)

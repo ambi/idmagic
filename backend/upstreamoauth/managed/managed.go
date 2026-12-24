@@ -58,7 +58,7 @@ func McpConnectorRegistrar(m upstreamoauth.Module, emit func(spec.DomainEvent)) 
 	if m.Connectors == nil {
 		return nil
 	}
-	return mcpConnectorRegistrar{deps: upstreamoauthusecases.Deps{Connectors: m.Connectors, Emit: emit}}
+	return mcpConnectorRegistrar{deps: upstreamoauthusecases.Deps{Connectors: m.Connectors, Discovery: m.Discovery, Emit: emit}}
 }
 
 type mcpConnectorRegistrar struct{ deps upstreamoauthusecases.Deps }
@@ -70,11 +70,27 @@ func (r mcpConnectorRegistrar) CreateConnector(ctx context.Context, in oauthport
 		TokenEndpointAuthMethod: upstreamoauthdomain.TokenEndpointAuthMethod(in.TokenEndpointAuthMethod),
 		ClientSecret:            in.ClientSecret, AllowedScopes: in.AllowedScopes,
 	})
+	return registrarResult(connector, err)
+}
+
+func (r mcpConnectorRegistrar) CreateDiscoveredConnector(ctx context.Context, in oauthports.McpDiscoveredConnectorDefinition) (string, error) {
+	connector, err := upstreamoauthusecases.CreateDiscoveredConnector(ctx, r.deps, upstreamoauthusecases.DiscoveredConnectorInput{
+		TenantID: in.TenantID, TenantIssuer: in.TenantIssuer, Name: in.Name, UpstreamURL: in.UpstreamURL, ConfirmedIssuer: in.ConfirmedIssuer,
+		ClientID: in.ClientID, ClientSecret: in.ClientSecret, AllowedScopes: in.AllowedScopes,
+	})
+	return registrarResult(connector, err)
+}
+
+func registrarResult(connector *upstreamoauthdomain.Connector, err error) (string, error) {
 	switch {
 	case errors.Is(err, upstreamoauthdomain.ErrInvalidConnector):
 		return "", oauthports.ErrMcpConnectorInvalid
 	case errors.Is(err, upstreamoauthports.ErrConnectorConflict):
 		return "", oauthports.ErrMcpConnectorConflict
+	case errors.Is(err, upstreamoauthusecases.ErrAuthorizationServerChanged):
+		return "", oauthports.ErrMcpAuthorizationServerChanged
+	case errors.Is(err, upstreamoauthusecases.ErrClientRegistrationFailed):
+		return "", oauthports.ErrMcpClientRegistrationFailed
 	case err != nil:
 		return "", err
 	}
@@ -92,7 +108,7 @@ func Register(m upstreamoauth.Module,
 	handlers_http.RegisterRoutes(g, handlers_http.Deps{
 		Deps: deps, Authenticator: authenticator,
 		UseCases: upstreamoauthusecases.Deps{
-			Connectors: m.Connectors, Connections: m.Connections, Attempts: m.Attempts, Upstream: m.Upstream,
+			Connectors: m.Connectors, Connections: m.Connections, Attempts: m.Attempts, Upstream: m.Upstream, Discovery: m.Discovery,
 			Emit: deps.Emit,
 		},
 	})

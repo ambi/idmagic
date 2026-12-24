@@ -71,5 +71,10 @@ export function redirectURL(connectorID: string): string {
 
 export function serverErrorMessage(cause: unknown, t: Dictionary, fallback: string): string {
   if (!(cause instanceof AuthenticationAPIError)) return fallback
-  return cause.code === 'connector_conflict' ? t.serviceConflict : cause.message
+  const messages: Record<string, string> = {
+    connector_conflict: t.serviceConflict,
+    authorization_server_changed: t.authorizationServerChanged,
+    client_registration_failed: t.clientRegistrationFailed,
+  }
+  return messages[cause.code ?? ''] ?? cause.message
 }

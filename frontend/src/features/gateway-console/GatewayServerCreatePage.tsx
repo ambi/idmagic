@@ -1,5 +1,5 @@
 import { type FormEvent, useMemo, useState } from 'react'
-import { createMcpResourceServer } from '../../api'
+import { AuthenticationAPIError, createMcpResourceServer } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { GatewayShell } from '../../components/GatewayShell'
 import { Alert } from '../../components/ui/alert'
@@ -16,11 +16,13 @@ import { serverErrorMessage } from './gatewayServers'
 import { RelayFields } from './RelayFields'
 import {
   connectorInput,
+  discoveredConnectorInput,
   emptyRelayForm,
   relaySchema,
   relayValues,
   upstreamInput,
 } from './relayForm'
+import { useUpstreamDiscovery } from './useUpstreamDiscovery'
 
 // GatewayServerCreatePage は、中継する MCP サーバーを一度の保存で登録する。接続先、上流、外部サービスは
 // サーバーがまとめて保存し、失敗したときは何も残さない (REQ-OAUTH2-140)。
@@ -39,6 +41,8 @@ export function GatewayServerCreatePage({
   const [error, setError] = useState('')
   const schema = useMemo(() => relaySchema(t, form, false), [t, form])
   const validation = useFormValidation(schema, relayValues(form))
+  const discovery = useUpstreamDiscovery(csrfToken, setForm)
+  const checking = discovery.state?.status === 'checking'
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -50,15 +54,30 @@ export function GatewayServerCreatePage({
     setError('')
     try {
       const connector = connectorInput(form, connectors)
+      const discovered = discoveredConnectorInput(form)
       const server = await createMcpResourceServer(csrfToken, {
         name: form.name.trim(),
         scopes: [],
-        relay: { ...upstreamInput(form), ...(connector ? { connector } : {}) },
+        relay: {
+          ...upstreamInput(form),
+          ...(connector ? { connector } : {}),
+          ...(discovered ? { discovered_connector: discovered } : {}),
+        },
       })
       window.location.assign(gatewayURL('servers', server.id))
     } catch (cause) {
       setError(serverErrorMessage(cause, t, t.saveFailed))
       setBusy(false)
+      const code = cause instanceof AuthenticationAPIError ? cause.code : ''
+      if (code === 'authorization_server_changed') discovery.check(form.upstreamURL.trim(), true)
+      // 自動の登録を拒まれたら、検出した値を残し、資格情報の入力へ切り替える。
+      if (code === 'client_registration_failed') {
+        setForm((current) =>
+          current.discovered
+            ? { ...current, discovered: { ...current.discovered, registration_method: 'manual' } }
+            : current,
+        )
+      }
     }
   }
 
@@ -112,10 +131,11 @@ export function GatewayServerCreatePage({
             onChange={setForm}
             connectors={connectors}
             editing={false}
+            discovery={discovery}
             t={t}
           />
           <div className="flex gap-2.5 md:col-span-2">
-            <Button type="submit" disabled={busy || !validation.data}>
+            <Button type="submit" disabled={busy || checking || !validation.data}>
               {t.add}
             </Button>
             <Button

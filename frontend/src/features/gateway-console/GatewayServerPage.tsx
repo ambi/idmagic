@@ -144,7 +144,7 @@ export function GatewayServerPage({
       <div className="space-y-4">
         <Card className="space-y-4 p-4">
           <McpConnectionGuide server={server} inGatewayConsole />
-          {savedConnector ? (
+          {savedConnector?.registration_method === 'manual' ? (
             <div className="space-y-1.5 text-sm">
               <p className="font-medium">{t.redirectURL}</p>
               <CopyableValue

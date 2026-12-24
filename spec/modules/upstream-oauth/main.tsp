@@ -60,6 +60,22 @@ model NoContent {
 @post
 op CreateUpstreamOAuthConnector(@body body: IdMagic.Contract.UpstreamOAuthConnectorCreateRequest): ConnectorCreated | InvalidRequest | IdMagic.Contract.AuthenticationRequiredResponse | AdminForbidden | ConnectorConflict;
 
+model DiscoveryRateLimited {
+  @statusCode statusCode: 429;
+  @header contentType: "application/json";
+  @header cacheControl: "no-store";
+  @doc("本文の retry_after_seconds と同じ再試行待ち時間（秒）。")
+  @header("Retry-After") retryAfter: int32;
+  @body body: IdMagic.Contract.RateLimitedError;
+}
+
+@doc("管理者が中継先の URL から、必要な認証と認可サーバーを検出する。何も保存しない（REQ-UPSTREAMOAUTH-020）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["connectors:write"])
+@TypeSpec.OpenAPI.operationId("DiscoverUpstreamOAuth")
+@route("/api/admin/v1/upstream-oauth/discoveries")
+@post
+op DiscoverUpstreamOAuth(@body body: IdMagic.Contract.UpstreamOAuthDiscoveryRequest): { @statusCode statusCode: 200; @body body: IdMagic.Contract.UpstreamOAuthDiscovery; } | InvalidRequest | IdMagic.Contract.AuthenticationRequiredResponse | AdminForbidden | DiscoveryRateLimited;
+
 @doc("管理者がテナントのコネクタを一覧する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["connectors:read"])
 @TypeSpec.OpenAPI.operationId("ListUpstreamOAuthConnectors")
@@ -111,7 +127,14 @@ op UnlinkMyUpstreamOAuthConnection(@path connector_id: string): NoContent | IdMa
 @TypeSpec.OpenAPI.operationId("CompleteUpstreamOAuthConnection")
 @route("/api/upstream-oauth/v1/callback/{connector_id}")
 @get
-op CompleteUpstreamOAuthConnection(@path connector_id: string, @query state?: string, @query code?: string, @query error?: string): { @statusCode statusCode: 302; @header location: string; };
+op CompleteUpstreamOAuthConnection(@path connector_id: string, @query state?: string, @query code?: string, @query error?: string, @query iss?: string): { @statusCode statusCode: 302; @header location: string; };
+
+@doc("上流の認可サーバーが読むクライアント ID の文書を返す（REQ-UPSTREAMOAUTH-022）。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("GetUpstreamOAuthClientMetadataDocument")
+@route("/api/upstream-oauth/v1/clients/{connector_id}")
+@get
+op GetUpstreamOAuthClientMetadataDocument(@path connector_id: string): { @statusCode statusCode: 200; @body body: IdMagic.Contract.UpstreamOAuthClientMetadataDocument; } | ConnectorNotFound;
 
 }
 

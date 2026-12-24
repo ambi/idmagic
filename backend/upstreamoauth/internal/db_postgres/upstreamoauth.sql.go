@@ -263,7 +263,7 @@ func (q *Queries) FindConnection(ctx context.Context, arg FindConnectionParams) 
 }
 
 const findConnector = `-- name: FindConnector :one
-SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors WHERE tenant_id=$1 AND id=$2
+SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, registration_method, issuer, resource, response_iss_required, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors WHERE tenant_id=$1 AND id=$2
 `
 
 type FindConnectorParams struct {
@@ -284,6 +284,10 @@ func (q *Queries) FindConnector(ctx context.Context, arg FindConnectorParams) (*
 		&i.RevocationEndpoint,
 		&i.ClientID,
 		&i.TokenEndpointAuthMethod,
+		&i.RegistrationMethod,
+		&i.Issuer,
+		&i.Resource,
+		&i.ResponseIssRequired,
 		&i.SecretKeyVersion,
 		&i.SecretCiphertext,
 		&i.AllowedScopes,
@@ -313,8 +317,9 @@ func (q *Queries) FindSubjectStatus(ctx context.Context, arg FindSubjectStatusPa
 const insertConnector = `-- name: InsertConnector :execrows
 INSERT INTO upstream_oauth_connectors (
   id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id,
-  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at,
+  registration_method, issuer, resource, response_iss_required
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 ON CONFLICT (tenant_id, name) DO NOTHING
 `
 
@@ -334,6 +339,10 @@ type InsertConnectorParams struct {
 	Version                 int64
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	RegistrationMethod      string
+	Issuer                  string
+	Resource                string
+	ResponseIssRequired     bool
 }
 
 func (q *Queries) InsertConnector(ctx context.Context, arg InsertConnectorParams) (int64, error) {
@@ -353,6 +362,10 @@ func (q *Queries) InsertConnector(ctx context.Context, arg InsertConnectorParams
 		arg.Version,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.RegistrationMethod,
+		arg.Issuer,
+		arg.Resource,
+		arg.ResponseIssRequired,
 	)
 	if err != nil {
 		return 0, err
@@ -461,7 +474,7 @@ func (q *Queries) ListConnectionsPendingReencryption(ctx context.Context, arg Li
 }
 
 const listConnectors = `-- name: ListConnectors :many
-SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors WHERE tenant_id=$1 ORDER BY name
+SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, registration_method, issuer, resource, response_iss_required, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors WHERE tenant_id=$1 ORDER BY name
 `
 
 func (q *Queries) ListConnectors(ctx context.Context, tenantID string) ([]*UpstreamOauthConnector, error) {
@@ -483,6 +496,10 @@ func (q *Queries) ListConnectors(ctx context.Context, tenantID string) ([]*Upstr
 			&i.RevocationEndpoint,
 			&i.ClientID,
 			&i.TokenEndpointAuthMethod,
+			&i.RegistrationMethod,
+			&i.Issuer,
+			&i.Resource,
+			&i.ResponseIssRequired,
 			&i.SecretKeyVersion,
 			&i.SecretCiphertext,
 			&i.AllowedScopes,
@@ -501,7 +518,7 @@ func (q *Queries) ListConnectors(ctx context.Context, tenantID string) ([]*Upstr
 }
 
 const listConnectorsPendingReencryption = `-- name: ListConnectorsPendingReencryption :many
-SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors
+SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, registration_method, issuer, resource, response_iss_required, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors
 WHERE tenant_id=$1 AND secret_key_version <> $2
   AND secret_key_version <> ALL(COALESCE($4::int[], '{}'::int[]))
 ORDER BY id LIMIT $3
@@ -538,6 +555,10 @@ func (q *Queries) ListConnectorsPendingReencryption(ctx context.Context, arg Lis
 			&i.RevocationEndpoint,
 			&i.ClientID,
 			&i.TokenEndpointAuthMethod,
+			&i.RegistrationMethod,
+			&i.Issuer,
+			&i.Resource,
+			&i.ResponseIssRequired,
 			&i.SecretKeyVersion,
 			&i.SecretCiphertext,
 			&i.AllowedScopes,

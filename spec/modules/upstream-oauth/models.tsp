@@ -20,6 +20,15 @@ enum UpstreamOAuthConnectionStatus {
 enum UpstreamOAuthTokenEndpointAuthMethod {
   client_secret_basic: "client_secret_basic",
   client_secret_post: "client_secret_post",
+  @doc("PKCE だけを使う公開クライアント。自動で登録したコネクタだけが持つ。")
+  none: "none",
+}
+
+@doc("コネクタのクライアントを認可サーバーへ登録した方法（REQ-UPSTREAMOAUTH-021）。")
+enum UpstreamOAuthRegistrationMethod {
+  manual: "manual",
+  client_id_metadata_document: "client_id_metadata_document",
+  dynamic: "dynamic",
 }
 
 @doc("外部サービスのコネクタ。クライアントシークレットは応答に現れない。")
@@ -34,6 +43,11 @@ model UpstreamOAuthConnector {
   client_id: string;
   token_endpoint_auth_method: UpstreamOAuthTokenEndpointAuthMethod;
   client_secret_configured: boolean;
+  registration_method: UpstreamOAuthRegistrationMethod;
+  @doc("検出した認可サーバーの発行者。検出で登録していなければ省く。")
+  issuer?: string;
+  @doc("トークンを送ってよい保護リソース。検出で登録していなければ省く。")
+  resource?: string;
   allowed_scopes: string[];
   created_at: utcDateTime;
   updated_at: utcDateTime;
@@ -48,6 +62,74 @@ model UpstreamOAuthConnectorCreateRequest {
   token_endpoint_auth_method?: UpstreamOAuthTokenEndpointAuthMethod;
   client_secret: string;
   allowed_scopes: string[];
+}
+
+@doc("検出した認可サーバーに登録するコネクタ。エンドポイントは受け取らず、保存の時点で読み直す（REQ-UPSTREAMOAUTH-021）。")
+model UpstreamOAuthDiscoveredConnectorRequest {
+  name: string;
+  @doc("管理者が検出の結果で確かめた認可サーバーの発行者。")
+  issuer: string;
+  allowed_scopes: string[];
+  @doc("手入力のクライアント ID。`client_secret` と一緒に指定する。省略した場合は自動で登録する。")
+  client_id?: string;
+  client_secret?: string;
+}
+
+@doc("検出の要求。")
+model UpstreamOAuthDiscoveryRequest {
+  @doc("中継先の MCP サーバーの URL。")
+  url: url;
+}
+
+@doc("中継先が求める認証。")
+enum UpstreamOAuthDiscoveredAuthentication {
+  idmagic_token: "idmagic_token",
+  upstream_oauth: "upstream_oauth",
+  `unknown`: "unknown",
+}
+
+@doc("検出できなかった理由（REQ-UPSTREAMOAUTH-020）。")
+enum UpstreamOAuthDiscoveryFailure {
+  authentication_not_required: "authentication_not_required",
+  metadata_not_found: "metadata_not_found",
+  metadata_invalid: "metadata_invalid",
+  resource_mismatch: "resource_mismatch",
+  authorization_server_metadata_not_found: "authorization_server_metadata_not_found",
+  authorization_server_metadata_invalid: "authorization_server_metadata_invalid",
+  issuer_mismatch: "issuer_mismatch",
+  pkce_not_supported: "pkce_not_supported",
+  unreachable: "unreachable",
+}
+
+@doc("検出した認可サーバー。")
+model UpstreamOAuthDiscoveredAuthorizationServer {
+  issuer: string;
+  resource: string;
+  authorization_endpoint: url;
+  token_endpoint: url;
+  revocation_endpoint?: url;
+  scopes: string[];
+  @doc("資格情報を入力しないときに使う登録方法。`manual` ならクライアント ID とシークレットの入力が要る。")
+  registration_method: UpstreamOAuthRegistrationMethod;
+}
+
+@doc("検出の結果。何も保存していない。")
+model UpstreamOAuthDiscovery {
+  authentication: UpstreamOAuthDiscoveredAuthentication;
+  @doc("`authentication` が `upstream_oauth` のときだけ含む。")
+  authorization_server?: UpstreamOAuthDiscoveredAuthorizationServer;
+  @doc("`authentication` が `unknown` のときだけ含む。")
+  failure?: UpstreamOAuthDiscoveryFailure;
+}
+
+@doc("コネクタごとに公開するクライアント ID の文書（REQ-UPSTREAMOAUTH-022）。")
+model UpstreamOAuthClientMetadataDocument {
+  client_id: url;
+  client_name: string;
+  redirect_uris: url[];
+  grant_types: string[];
+  response_types: string[];
+  token_endpoint_auth_method: "none";
 }
 
 model UpstreamOAuthConnectorUpdateRequest {
@@ -96,6 +178,12 @@ model UpstreamOAuthConnectorNotFoundError is ProblemDetails;
 
 @doc("同じ名前のコネクタがテナントにある。`type` は `urn:idmagic:error:connector_conflict` である。")
 model UpstreamOAuthConnectorConflictError is ProblemDetails;
+
+@doc("管理者が確かめた後に、中継先が宣言する認可サーバーが変わったか、検出できなくなった。`type` は `urn:idmagic:error:authorization_server_changed` である。")
+model UpstreamOAuthAuthorizationServerChangedError is ProblemDetails;
+
+@doc("認可サーバーへクライアントを自動で登録できない。`type` は `urn:idmagic:error:client_registration_failed` である。")
+model UpstreamOAuthClientRegistrationFailedError is ProblemDetails;
 
 @doc("本人の接続がない。`type` は `urn:idmagic:error:connection_not_found` である。")
 model UpstreamOAuthConnectionNotFoundError is ProblemDetails;

@@ -93,6 +93,9 @@ func StartLink(ctx context.Context, deps Deps, in StartLinkInput) (string, error
 	if len(scopes) > 0 {
 		query.Set("scope", strings.Join(scopes, " "))
 	}
+	if connector.Resource != "" {
+		query.Set("resource", connector.Resource)
+	}
 	authorization.RawQuery = query.Encode()
 	return authorization.String(), nil
 }
@@ -111,6 +114,8 @@ func activeConnector(ctx context.Context, deps Deps, tenantID, id string) (*upst
 // CompleteLinkInput はコールバックの入力である。UserID はセッションの本人で、なければ空である。
 type CompleteLinkInput struct {
 	TenantID, ConnectorID, UserID, State, Code, UpstreamError, RedirectURI string
+	// ResponseIssuer は認可応答の iss である (RFC 9207)。
+	ResponseIssuer string
 }
 
 // CompleteLink はコールバックを処理し、戻り先の結果を返す (REQ-UPSTREAMOAUTH-004)。error は
@@ -127,15 +132,19 @@ func CompleteLink(ctx context.Context, deps Deps, in CompleteLinkInput) (string,
 	if attempt == nil {
 		return LinkResultInvalidState, nil
 	}
-	if in.UpstreamError != "" {
-		return LinkResultDenied, nil
-	}
 	connector, err := activeConnector(ctx, deps, in.TenantID, in.ConnectorID)
 	if errors.Is(err, ErrConnectorNotFound) {
 		return LinkResultInvalidState, nil
 	}
 	if err != nil {
 		return LinkResultExchangeFailed, err
+	}
+	// 発行者の合わない応答は、error も含めて使わない。
+	if !connector.AcceptsResponseIssuer(in.ResponseIssuer) {
+		return LinkResultInvalidState, nil
+	}
+	if in.UpstreamError != "" {
+		return LinkResultDenied, nil
 	}
 	failed := &upstreamoauthdomain.UpstreamOAuthConnectionLinkFailed{At: now, TenantID: in.TenantID, ConnectorID: in.ConnectorID, UserID: in.UserID}
 	if in.Code == "" {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"testing"
 	"time"
@@ -134,5 +135,61 @@ func TestPostAuthSendsCredentialsInForm(t *testing.T) {
 		TokenEndpoint: target.URL, ClientID: "c", ClientSecret: "s", AuthMethod: upstreamoauthdomain.AuthMethodClientSecretPost,
 	}, "old"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+//spec:covers REQ-UPSTREAMOAUTH-004: 保護リソースに束縛した公開クライアントは、交換と更新に resource とクライアント ID を付け、シークレットも Basic 認証も送らない。
+func TestTokenRequestsNameTheResource(t *testing.T) {
+	var forms []url.Values
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		forms = append(forms, r.PostForm)
+		if r.Header.Get("Authorization") != "" {
+			t.Errorf("sent Authorization: %s", r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"a","token_type":"Bearer"}`))
+	}))
+	defer target.Close()
+	client := &Client{HTTP: withoutRedirects(target.Client())}
+	config := upstreamoauthports.OAuthClient{
+		TokenEndpoint: target.URL, ClientID: "public", AuthMethod: upstreamoauthdomain.AuthMethodNone, Resource: "https://mcp.example/mcp",
+	}
+	if _, err := client.ExchangeCode(t.Context(), config, "code", "verifier", "https://idp.example/callback"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Refresh(t.Context(), config, "refresh"); err != nil {
+		t.Fatal(err)
+	}
+	for _, form := range forms {
+		if form.Get("resource") != "https://mcp.example/mcp" || form.Get("client_id") != "public" || form.Has("client_secret") {
+			t.Fatalf("form = %v", form)
+		}
+	}
+	if len(forms) != 2 {
+		t.Fatalf("sent %d requests", len(forms))
+	}
+}
+
+//spec:covers REQ-UPSTREAMOAUTH-020: 検出と登録の要求も内部のアドレスへ接続せず、リダイレクトを追わない。
+func TestDiscoveryRequestsAreRestricted(t *testing.T) {
+	reached := 0
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached++
+		http.Redirect(w, r, "/next", http.StatusFound)
+	}))
+	defer target.Close()
+	send := func(client *Client) (statuses []int, errs []error) {
+		status, _, err := client.Probe(t.Context(), target.URL)
+		documentStatus, _, documentErr := client.GetDocument(t.Context(), target.URL)
+		_, registerErr := client.RegisterClient(t.Context(), upstreamoauthports.ClientRegistration{Endpoint: target.URL, AuthMethod: upstreamoauthdomain.AuthMethodNone})
+		return []int{status, documentStatus}, []error{err, documentErr, registerErr}
+	}
+	if _, errs := send(New()); reached != 0 || errs[0] == nil || errs[1] == nil || errs[2] == nil {
+		t.Fatalf("reached %d times, errs = %v", reached, errs)
+	}
+	statuses, errs := send(&Client{HTTP: withoutRedirects(target.Client())})
+	if reached != 3 || statuses[0] != http.StatusFound || statuses[1] != http.StatusFound || !errors.Is(errs[2], upstreamoauthports.ErrClientRegistrationRefused) {
+		t.Fatalf("reached %d times, statuses = %v, errs = %v", reached, statuses, errs)
 	}
 }

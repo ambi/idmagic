@@ -2512,6 +2512,29 @@ func (DiscoverIdentityProviders) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
+// DiscoverUpstreamOAuth は操作 DiscoverUpstreamOAuth が宣言した状態コードの応答だけを書く。
+type DiscoverUpstreamOAuth struct{}
+
+func (DiscoverUpstreamOAuth) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (DiscoverUpstreamOAuth) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (DiscoverUpstreamOAuth) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DiscoverUpstreamOAuth) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (DiscoverUpstreamOAuth) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
+}
+
 // DiscoverWorkloadIssuerMetadata は操作 DiscoverWorkloadIssuerMetadata が宣言した状態コードの応答だけを書く。
 type DiscoverWorkloadIssuerMetadata struct{}
 
@@ -4222,6 +4245,17 @@ func (GetTenantUserAttributeSchema) Status401(c *echo.Context, body Body) error 
 
 func (GetTenantUserAttributeSchema) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+// GetUpstreamOAuthClientMetadataDocument は操作 GetUpstreamOAuthClientMetadataDocument が宣言した状態コードの応答だけを書く。
+type GetUpstreamOAuthClientMetadataDocument struct{}
+
+func (GetUpstreamOAuthClientMetadataDocument) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetUpstreamOAuthClientMetadataDocument) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
 }
 
 // GetUpstreamOAuthConnector は操作 GetUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。

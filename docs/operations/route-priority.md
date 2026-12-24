@@ -131,7 +131,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：243
+経路の数：245
 
 | 経路 | メソッド |
 | --- | --- |
@@ -322,6 +322,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/tenants/{target_tenant_id}/quota` | PUT |
 | `/api/admin/v1/upstream-oauth/connectors` | GET, POST |
 | `/api/admin/v1/upstream-oauth/connectors/{id}` | DELETE, GET, PATCH |
+| `/api/admin/v1/upstream-oauth/discoveries` | POST |
 | `/api/admin/v1/users` | GET, POST |
 | `/api/admin/v1/users/{sub}` | DELETE, GET, PATCH |
 | `/api/admin/v1/users/{sub}/authenticator-reset` | POST |
@@ -355,6 +356,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}/observations` | POST |
 | `/api/admin/v1/wsfed/relying-parties` | DELETE, GET, POST |
 | `/api/upstream-oauth/v1/callback/{connector_id}` | GET |
+| `/api/upstream-oauth/v1/clients/{connector_id}` | GET |
 | `/application-icons/{application_id}/{id}` | GET |
 | `/directory-connector/v1/encryption-capability` | PUT |
 | `/directory-connector/v1/enrollment` | POST |

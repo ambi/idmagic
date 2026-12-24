@@ -58,6 +58,7 @@ MCP の転送では上流の 401 を理由に再送しない。
 - Gateway から検証済みの主体を受け取ったとき、UpstreamOAuth は、モデルの論理積を確かめ、満たした要求だけを転送する。
 - Gateway が MCP の上流への転送を求めたとき、UpstreamOAuth は、Gateway が登録から渡した上流の URL だけに本人のトークンを送る。
 - Gateway が REST の上流への転送を求めたとき、UpstreamOAuth は、登録した基底 URL の下の、管理者が公開した操作のメソッドとパスだけに本人のトークンを送る。
+- コネクタが `resource` を持ち、上流の URL がその `resource` と同じオリジンの、同じパスか下のパスでない場合、UpstreamOAuth は、本人のトークンを送らず、Gateway に拒否を返す。
 - REST の操作の引数が別のパスへ移る値を持つ場合、UpstreamOAuth は、転送の要求を受け取らず、本人のトークンを送らない。
 - Gateway 宛てのトークンで本人の接続を使うとき、UpstreamOAuth は、`authorization_details` と `act` の有無を接続の利用条件にしない。
 - コネクタが無効か、主体が本人を表さない場合、UpstreamOAuth は、上流へ送らず、Gateway に拒否を返し、理由を `UpstreamOAuthExecutionDenied` に記す。

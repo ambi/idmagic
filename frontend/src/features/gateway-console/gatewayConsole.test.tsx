@@ -63,6 +63,7 @@ const connector: UpstreamOAuthConnector = {
   token_endpoint: 'https://github.com/login/oauth/access_token',
   client_id: 'github-client',
   token_endpoint_auth_method: 'client_secret_post',
+  registration_method: 'manual',
   allowed_scopes: ['repo', 'read:user'],
   created_at: '',
   updated_at: '',
@@ -280,6 +281,199 @@ describe('adding a relayed server', () => {
   })
 })
 
+describe('detecting the authentication of the destination', () => {
+  const discovered = {
+    issuer: 'https://login.notes.example',
+    resource: 'https://notes.example/mcp',
+    authorization_endpoint: 'https://login.notes.example/authorize',
+    token_endpoint: 'https://login.notes.example/token',
+    scopes: ['notes.read'],
+    registration_method: 'client_id_metadata_document',
+  }
+  const found = (registration_method = discovered.registration_method) => ({
+    authentication: 'upstream_oauth',
+    authorization_server: { ...discovered, registration_method },
+  })
+  const isDiscovery = (call: Call) => call.path === '/upstream-oauth/discoveries'
+  const enterURL = (value = discovered.resource) => {
+    type(t.upstreamURL, value)
+    fireEvent.blur(screen.getByLabelText(t.upstreamURL))
+  }
+  async function render(
+    discovery: (call: Call) => Response,
+    save: () => Response = () => Response.json({ id: 'new' }, { status: 201 }),
+    connectors: UpstreamOAuthConnector[] = [],
+  ) {
+    const calls = record((call) => (isDiscovery(call) ? discovery(call) : save()))
+    await renderWithRouter(<GatewayServerCreatePage csrfToken="csrf" connectors={connectors} />)
+    type(t.name, 'Notes')
+    type(t.publicPath, 'notes')
+    return calls
+  }
+  const add = () => fireEvent.click(screen.getByRole('button', { name: t.add }))
+
+  //spec:covers REQ-UPSTREAMOAUTH-019, REQ-UPSTREAMOAUTH-021: 自動で登録できる認可サーバーを示して確かめさせ、クライアント ID、シークレット、エンドポイントを入力させずに保存する。
+  it('registers with only the name, public path and URL', async () => {
+    const calls = await render(() => Response.json(found()))
+    enterURL()
+    expect(await screen.findByText(discovered.issuer)).toBeInTheDocument()
+    expect(screen.getByText(t.authorizationServerConfirm)).toBeInTheDocument()
+    expect(screen.getByText(t.serviceDiscoveredAutomatic)).toBeInTheDocument()
+    for (const label of [t.clientId, t.clientSecret, t.tokenEndpoint, t.authorizationEndpoint]) {
+      expect(screen.queryByLabelText(label)).toBeNull()
+    }
+    fireEvent.blur(screen.getByLabelText(t.upstreamURL))
+    add()
+    await waitFor(() => expect(calls).toHaveLength(2))
+    expect(calls[0]?.body).toEqual({ url: discovered.resource })
+    expect(calls[1]?.body).toEqual({
+      name: 'Notes',
+      scopes: [],
+      relay: {
+        path: 'notes',
+        upstream_url: discovered.resource,
+        authentication: 'upstream_oauth',
+        gateway_rules: { tools: {} },
+        discovered_connector: {
+          name: 'Notes',
+          issuer: discovered.issuer,
+          allowed_scopes: ['notes.read'],
+        },
+      },
+    })
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: 自動で登録できない認可サーバーでは、検出したエンドポイントを表示だけにし、クライアント ID とシークレットだけを求める。
+  it('asks only for the client credentials when registration is not automatic', async () => {
+    const calls = await render(() => Response.json(found('manual')))
+    enterURL()
+    expect(await screen.findByText(discovered.token_endpoint)).toBeInTheDocument()
+    expect(screen.getByText(discovered.authorization_endpoint)).toBeInTheDocument()
+    expect(screen.queryByLabelText(t.tokenEndpoint)).toBeNull()
+    expect(screen.getByRole('button', { name: t.add })).toBeDisabled()
+    type(t.clientId, 'client')
+    type(t.clientSecret, 'secret')
+    add()
+    await waitFor(() => expect(calls).toHaveLength(2))
+    expect(calls[1]?.body).toMatchObject({
+      relay: {
+        discovered_connector: {
+          issuer: discovered.issuer,
+          client_id: 'client',
+          client_secret: 'secret',
+        },
+      },
+    })
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: 検出に失敗すると理由を示し、手入力で登録を終えられる。
+  it('explains a failure and lets the administrator finish by hand', async () => {
+    const calls = await render(() =>
+      Response.json({ authentication: 'unknown', failure: 'metadata_not_found' }),
+    )
+    enterURL()
+    expect(await screen.findByText(new RegExp(t.detectMetadataNotFound))).toBeInTheDocument()
+    await chooseSelectValue(screen.getByLabelText(t.authentication), 'upstream_oauth')
+    await chooseSelectValue(screen.getByLabelText(t.serviceChoice), 'custom')
+    type(t.clientId, 'client')
+    type(t.clientSecret, 'secret')
+    type(t.authorizationEndpoint, discovered.authorization_endpoint)
+    type(t.tokenEndpoint, discovered.token_endpoint)
+    add()
+    await waitFor(() => expect(calls).toHaveLength(2))
+    expect(calls[1]?.body).toMatchObject({
+      relay: { connector: { token_endpoint: discovered.token_endpoint, client_id: 'client' } },
+    })
+  })
+
+  it('names every failure and retries', async () => {
+    const failures = {
+      authentication_not_required: t.detectNoAuthentication,
+      metadata_invalid: t.detectMetadataInvalid,
+      resource_mismatch: t.detectResourceMismatch,
+      authorization_server_metadata_not_found: t.detectServerMetadataNotFound,
+      authorization_server_metadata_invalid: t.detectServerMetadataInvalid,
+      issuer_mismatch: t.detectIssuerMismatch,
+      pkce_not_supported: t.detectPKCENotSupported,
+      unreachable: t.detectUnreachable,
+    }
+    const replies = [
+      ...Object.keys(failures).map((failure) =>
+        Response.json({ authentication: 'unknown', failure }),
+      ),
+      Response.json({ error: 'rate_limited', message: 'slow down' }, { status: 429 }),
+      Response.json({ message: 'broken' }, { status: 500 }),
+    ]
+    await render(() => replies.shift()!)
+    enterURL()
+    for (const message of [...Object.values(failures), t.discoverRateLimited, t.detectFailed]) {
+      expect(await screen.findByText(`${message} ${t.detectContinue}`)).toBeInTheDocument()
+      if (replies.length > 0) fireEvent.click(screen.getByRole('button', { name: t.detectRetry }))
+    }
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: 自動の登録を拒まれたら資格情報の入力へ切り替え、認可サーバーが変わっていたら検出し直して確かめさせる。
+  it('recovers from a refused registration and a changed authorization server', async () => {
+    const refusals = ['authorization_server_changed', 'client_registration_failed']
+    const calls = await render(
+      () => Response.json(found('dynamic')),
+      () => Response.json({ error: refusals.shift(), message: 'refused' }, { status: 409 }),
+    )
+    enterURL()
+    await screen.findByText(discovered.issuer)
+    add()
+    expect(await screen.findByText(t.authorizationServerChanged)).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter(isDiscovery)).toHaveLength(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: t.add })).toBeEnabled())
+    add()
+    expect(await screen.findByText(t.clientRegistrationFailed)).toBeInTheDocument()
+    expect(screen.getByLabelText(t.clientId)).toBeInTheDocument()
+    expect(screen.getByText(discovered.token_endpoint)).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: 中継先が IdMagic のトークンを受け付けるなら外部サービスを選ばせず、URL を変えると前の検出の結果を使わない。
+  it('drops the previous result when the URL changes', async () => {
+    let finishFirst = (_: Response) => {}
+    const first = new Promise<Response>((resolve) => (finishFirst = resolve))
+    const calls = await render((call) =>
+      (call.body as { url: string }).url === discovered.resource
+        ? (first as unknown as Response)
+        : Response.json({ authentication: 'idmagic_token' }),
+    )
+    enterURL()
+    expect(await screen.findByText(t.detecting)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t.add })).toBeDisabled()
+    enterURL('https://files.example/mcp')
+    expect(await screen.findByText(t.detectedToken)).toBeInTheDocument()
+    finishFirst(Response.json(found()))
+    await Promise.resolve()
+    add()
+    await waitFor(() => expect(calls).toHaveLength(3))
+    expect(calls[2]?.body).toMatchObject({
+      relay: { upstream_url: 'https://files.example/mcp', authentication: 'token_exchange' },
+    })
+    expect(screen.queryByText(discovered.issuer)).toBeNull()
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: 検出で登録した外部サービスは、その保護リソースの下でない中継先の選択肢に出さない。
+  it('offers a bound service only for its own resource', async () => {
+    await render(
+      () => Response.json({ authentication: 'unknown', failure: 'metadata_not_found' }),
+      undefined,
+      [connector, { ...connector, id: 'c2', name: 'Bound', resource: 'https://bound.example/mcp' }],
+    )
+    type(t.upstreamURL, 'https://notes.example/mcp')
+    await chooseSelectValue(screen.getByLabelText(t.authentication), 'upstream_oauth')
+    fireEvent.click(screen.getByLabelText(t.serviceChoice))
+    expect(
+      await screen.findByRole('option', { name: t.serviceRegistered.replace('{name}', 'GitHub') }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: t.serviceRegistered.replace('{name}', 'Bound') }),
+    ).toBeNull()
+  })
+})
+
 describe('a relayed server', () => {
   const render = (
     current: McpGateway['upstreams'][number],
@@ -372,6 +566,38 @@ describe('a relayed server', () => {
     ])
     expect(calls[2]?.body).toMatchObject({ upstreams: [{ connector_id: 'c1' }] })
     await screen.findByText(t.savedNotice)
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019, REQ-UPSTREAMOAUTH-021: 自動で登録した外部サービスでは、資格情報とリダイレクト URL を示さず、中継先の URL を変えさせず、スコープだけを変えられる。
+  it('hides the credentials of an automatically registered service', async () => {
+    const calls = record((call) => {
+      if (call.method !== 'PATCH') return undefined
+      return call.path.startsWith('/mcp-gateways')
+        ? Response.json({ ...gateway, upstreams: [oauthUpstream] })
+        : Response.json({ ...connector, ...(call.body as object) })
+    })
+    await render(oauthUpstream, [
+      {
+        ...connector,
+        registration_method: 'dynamic',
+        token_endpoint_auth_method: 'none',
+        issuer: 'https://login.example',
+        resource: 'https://upstream.example/mcp',
+      },
+    ])
+    expect(screen.getByText('https://login.example')).toBeInTheDocument()
+    expect(screen.queryByLabelText(t.clientId)).toBeNull()
+    expect(screen.queryByLabelText(t.clientSecret)).toBeNull()
+    expect(screen.queryByText(t.redirectURL)).toBeNull()
+    expect(screen.getByLabelText(t.upstreamURL)).toHaveAttribute('readonly')
+    expect(screen.getByText(t.boundURLHelp)).toBeInTheDocument()
+    type(t.serviceScopes, 'repo')
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await screen.findByText(t.savedNotice)
+    expect(calls[0]).toMatchObject({
+      path: '/upstream-oauth/connectors/c1',
+      body: { allowed_scopes: ['repo'] },
+    })
   })
 })
 

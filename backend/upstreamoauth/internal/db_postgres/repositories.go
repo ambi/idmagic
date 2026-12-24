@@ -72,6 +72,7 @@ func (r *ConnectorRepository) Create(ctx context.Context, c *upstreamoauthdomain
 		ClientID: c.ClientID, TokenEndpointAuthMethod: string(c.TokenEndpointAuthMethod),
 		SecretKeyVersion: version, SecretCiphertext: ciphertext, AllowedScopes: scopes,
 		Version: c.Version, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		RegistrationMethod: string(c.RegistrationMethod), Issuer: c.Issuer, Resource: c.Resource, ResponseIssRequired: c.ResponseIssRequired,
 	})
 	if err != nil {
 		return err
@@ -163,6 +164,8 @@ func (r *ConnectorRepository) toDomain(ctx context.Context, row *UpstreamOauthCo
 		AuthorizationEndpoint: row.AuthorizationEndpoint, TokenEndpoint: row.TokenEndpoint, RevocationEndpoint: row.RevocationEndpoint,
 		ClientID: row.ClientID, TokenEndpointAuthMethod: upstreamoauthdomain.TokenEndpointAuthMethod(row.TokenEndpointAuthMethod),
 		ClientSecret: secret, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		RegistrationMethod: upstreamoauthdomain.RegistrationMethod(row.RegistrationMethod),
+		Issuer:             row.Issuer, Resource: row.Resource, ResponseIssRequired: row.ResponseIssRequired,
 	}
 	if err := json.Unmarshal(row.AllowedScopes, &connector.AllowedScopes); err != nil {
 		return nil, err

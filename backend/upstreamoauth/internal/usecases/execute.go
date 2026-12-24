@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"net/url"
 
 	upstreamoauthdomain "github.com/ambi/idmagic/backend/upstreamoauth/internal/domain"
 )
@@ -16,7 +17,7 @@ type ExecuteInput struct {
 }
 
 func authorize(
-	ctx context.Context, deps Deps, in ExecuteInput, token upstreamoauthdomain.CallerToken, refusal string,
+	ctx context.Context, deps Deps, in ExecuteInput, token upstreamoauthdomain.CallerToken, target *url.URL, refusal string,
 ) (*upstreamoauthdomain.Connector, error) {
 	deny := func(reason string, err error) (*upstreamoauthdomain.Connector, error) {
 		deps.emit(&upstreamoauthdomain.UpstreamOAuthExecutionDenied{
@@ -34,6 +35,9 @@ func authorize(
 	}
 	if err != nil {
 		return nil, ErrTemporarilyUnavailable
+	}
+	if !connector.Covers(target) {
+		return deny("resource_mismatch", ErrAccessDenied)
 	}
 	connection, err := deps.Connections.Find(ctx, in.TenantID, in.ConnectorID, token.Subject)
 	if err != nil {

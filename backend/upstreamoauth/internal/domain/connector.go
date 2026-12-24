@@ -24,6 +24,8 @@ type TokenEndpointAuthMethod string
 const (
 	AuthMethodClientSecretBasic TokenEndpointAuthMethod = "client_secret_basic"
 	AuthMethodClientSecretPost  TokenEndpointAuthMethod = "client_secret_post"
+	// AuthMethodNone は PKCE だけを使う公開クライアントである。自動で登録したコネクタだけが持つ。
+	AuthMethodNone TokenEndpointAuthMethod = "none"
 )
 
 // ErrInvalidConnector はコネクタの定義が REQ-UPSTREAMOAUTH-001 の検証を通らないことを表す。
@@ -42,37 +44,103 @@ type Connector struct {
 	TokenEndpointAuthMethod TokenEndpointAuthMethod
 	ClientSecret            string
 	AllowedScopes           []string
-	Version                 int64
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	RegistrationMethod      RegistrationMethod
+	// Issuer と Resource は検出で登録したコネクタだけが持つ。資格情報はこの発行者に、トークンはこの
+	// 保護リソースに束縛する (REQ-UPSTREAMOAUTH-021)。
+	Issuer   string
+	Resource string
+	// ResponseIssRequired は、iss のない認可応答を拒むことを表す (REQ-UPSTREAMOAUTH-004)。
+	ResponseIssRequired bool
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Validate は REQ-UPSTREAMOAUTH-001 の定義の検証を行う。
 func (c Connector) Validate() error {
-	if strings.TrimSpace(c.Name) == "" || c.ClientID == "" || c.ClientSecret == "" {
-		return fmt.Errorf("%w: name, client_id and client_secret are required", ErrInvalidConnector)
+	if strings.TrimSpace(c.Name) == "" || c.ClientID == "" {
+		return fmt.Errorf("%w: name and client_id are required", ErrInvalidConnector)
+	}
+	if err := c.validateRegistration(); err != nil {
+		return err
 	}
 	if c.Status != ConnectorActive && c.Status != ConnectorDisabled {
 		return fmt.Errorf("%w: unknown status", ErrInvalidConnector)
-	}
-	if c.TokenEndpointAuthMethod != AuthMethodClientSecretBasic && c.TokenEndpointAuthMethod != AuthMethodClientSecretPost {
-		return fmt.Errorf("%w: unknown token_endpoint_auth_method", ErrInvalidConnector)
 	}
 	endpoints := []string{c.AuthorizationEndpoint, c.TokenEndpoint}
 	if c.RevocationEndpoint != "" {
 		endpoints = append(endpoints, c.RevocationEndpoint)
 	}
 	for _, endpoint := range endpoints {
-		if _, err := parseOutboundURL(endpoint); err != nil {
+		if _, err := ParseOutboundURL(endpoint); err != nil {
 			return fmt.Errorf("%w: endpoint: %w", ErrInvalidConnector, err)
 		}
 	}
 	return nil
 }
 
-// parseOutboundURL は外向きの URL の静的な条件を確かめる。実際の接続先の検査は外向きの
+func (c Connector) validateRegistration() error {
+	switch c.RegistrationMethod {
+	case RegistrationManual, RegistrationMetadataDocument, RegistrationDynamic:
+	default:
+		return fmt.Errorf("%w: unknown registration_method", ErrInvalidConnector)
+	}
+	switch c.TokenEndpointAuthMethod {
+	case AuthMethodClientSecretBasic, AuthMethodClientSecretPost:
+		if c.ClientSecret == "" {
+			return fmt.Errorf("%w: client_secret is required", ErrInvalidConnector)
+		}
+	case AuthMethodNone:
+		if c.RegistrationMethod == RegistrationManual || c.ClientSecret != "" {
+			return fmt.Errorf("%w: only a registered public client can omit authentication", ErrInvalidConnector)
+		}
+	default:
+		return fmt.Errorf("%w: unknown token_endpoint_auth_method", ErrInvalidConnector)
+	}
+	return nil
+}
+
+// AcceptsUpdate は、検出で登録したコネクタの束縛を保つ更新かを返す (REQ-UPSTREAMOAUTH-021)。
+func (c Connector) AcceptsUpdate(updated Connector) bool {
+	if c.Issuer == "" {
+		return true
+	}
+	if c.AuthorizationEndpoint != updated.AuthorizationEndpoint || c.TokenEndpoint != updated.TokenEndpoint || c.RevocationEndpoint != updated.RevocationEndpoint {
+		return false
+	}
+	return c.RegistrationMethod == RegistrationManual ||
+		c.ClientID == updated.ClientID && c.ClientSecret == updated.ClientSecret && c.TokenEndpointAuthMethod == updated.TokenEndpointAuthMethod
+}
+
+// AcceptsResponseIssuer は認可応答の iss を RFC 9207 §2.4 に従って照合する。発行者を知らないコネクタは
+// 照合する値を持たないので受け入れる。
+func (c Connector) AcceptsResponseIssuer(iss string) bool {
+	if c.Issuer == "" {
+		return true
+	}
+	if iss == "" {
+		return !c.ResponseIssRequired
+	}
+	return iss == c.Issuer
+}
+
+// Covers は、保管したトークンを target へ送ってよいかを返す。保護リソースと同じオリジンの、同じパスか
+// 下のパスだけを許す (REQ-UPSTREAMOAUTH-016)。
+func (c Connector) Covers(target *url.URL) bool {
+	if c.Resource == "" {
+		return true
+	}
+	resource, err := url.Parse(c.Resource)
+	if err != nil || Origin(resource) != Origin(target) {
+		return false
+	}
+	base := strings.TrimSuffix(resource.EscapedPath(), "/")
+	return target.EscapedPath() == base || strings.HasPrefix(target.EscapedPath(), base+"/")
+}
+
+// ParseOutboundURL は外向きの URL の静的な条件を確かめる。実際の接続先の検査は外向きの
 // クライアントが接続の時点で行う (REQ-UPSTREAMOAUTH-010)。
-func parseOutboundURL(raw string) (*url.URL, error) {
+func ParseOutboundURL(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return nil, errors.New("not a URL")
